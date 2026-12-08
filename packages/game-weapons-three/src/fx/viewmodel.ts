@@ -48,6 +48,7 @@ import { createClipEventHandler } from './viewmodel-events'
 import { anchorsOf, handWorkOf, workWeights } from './hand-work'
 import { createFeedRuntime } from './feed-runtime'
 import { feedSourceOf } from './reload-feed'
+import { BOW_LOWERED, lowerBow } from './bow-lowered'
 import { seatOnModel } from './hand-clearance'
 import { HAND_HOLD, handedHold, holdOfModel, mirrorAnchor, oneHandHold, poseOf, targetsOf } from './hand-hold'
 import type { FeedHand, HandAnchor, Hold } from './hand-hold'
@@ -100,6 +101,10 @@ export interface ViewmodelOptions {
   aimTarget?: () => Vec3 | null
   /** Where the body holds the tool now (`ModuleHost.holdFrame`): the tool is drawn there at its real size in every view; null or absent (no body), the frame of a body's right shoulder under the camera's eye. */
   bodyHold?: () => HoldFrame | null
+  /** Where the body holds the tool at the other hand's shoulder (`ModuleHost.holdFrame`): a bow's bow hand, the bow hangs there while the drawing hand is away (`handAway`). */
+  supportBodyHold?: () => HoldFrame | null
+  /** The hand the host has taken off the tool for a gesture of its own (`PlayerState.handAway`): a bow's drawing hand away, the bow hangs from its bow hand at the side (`lowerBow`). */
+  handAway?: () => ToolHand | null
   /** Where a place of the body is now (`ModuleHost.bodySlot`): the hand goes to the magazine pouch for a new magazine (without it the hand only dips to the gun's own magazine well), and a pack the body wears (the tanks of a flamethrower) hangs on its `back` while the gun is in the hands. */
   bodySlot?: (slot: string) => HandPose | null
   /** Whether the view is the player's own eye (first person): the gun is then held at the hip in the view at its real size (`VIEW_HOLD`: the barrel parallel to the aim, the grip low and right, where the hand reaches) instead of on the body. */
@@ -673,6 +678,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       hand.position.add(motionOffset.applyQuaternion(camera.quaternion))
       if (!session.model.parts.draw) windUp({ hand, frame: camera.quaternion, charge: options.tool?.().charge ?? 0, way: 'view', mirror: side === 'L' })
       hand.updateMatrixWorld(true)
+      hangBow(current, held, dt)
       return
     }
     setLens(null)
@@ -697,16 +703,27 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     if (lift > 1e-4) hand.position.addScaledVector(up.set(0, 1, 0).applyQuaternion(camera.quaternion), lift)
     if (!session.model.parts.draw) windUp({ hand, frame: windFrame.fromArray((options.bodyHold?.() ?? eyeFrame()).quaternion), charge: options.tool?.().charge ?? 0, way: 'body', mirror: side === 'L' })
     hand.updateMatrixWorld(true)
+    hangBow(current, held, dt)
     pullFromWall(dt)
+  }
+  // how far a bow hangs at its bow hand's side while the drawing hand is away (`lowerBow`): 0 held, 1 hanging
+  let hanging = 0
+  const hangBow = (current: Session, held: Hold | null, dt: number): void => {
+    const anchor = held?.place
+    const frame = anchor && current.model.parts.drawHook ? (options.supportBodyHold?.() ?? null) : null
+    hanging += ((frame && options.handAway?.() === side ? 1 : 0) - hanging) * Math.min(1, dt * BOW_LOWERED.rate)
+    if (frame && anchor) lowerBow({ THREE, hand, root: current.model.root, anchor, frame, left: side === 'R', k: hanging })
   }
   const pullFromWall = (dt: number): void => {
     if (!options.contact || !session) return
     ahead.set(0, 0, -1).applyQuaternion(camera.quaternion)
     if (reach === 0) reach = Math.max(0.01, measureReach(session))
     const free = options.contact(camera.position, ahead, WALL_PULL.probe)
-    const want = free === null ? 0 : Math.max(0, Math.min(Math.max(WALL_PULL.max, session.lengthMetres * session.holderScale), reach + WALL_PULL.margin - free))
+    const want = free === null || hanging > 0.5 ? 0 : Math.max(0, Math.min(Math.max(WALL_PULL.max, session.lengthMetres * session.holderScale), reach + WALL_PULL.margin - free))
     pull += (want - pull) * Math.min(1, dt * WALL_PULL.rate)
     if (pull < 1e-4) return
+    // drawn back level: along the eye's own ray, a gun held low before an eye looking down at a wall's foot went up over the head
+    ahead.y = 0
     hand.position.addScaledVector(ahead, -pull)
     hand.updateMatrixWorld(true)
   }

@@ -30,7 +30,7 @@ export type { ProjectileModel, ProjectileQuery } from './projectile-model'
 export { createWorldEffects, WORLD_EFFECTS } from './world-effects'
 export type { WorldEffectIds, WorldEffectsOptions } from './world-effects'
 export { createWeaponFx } from './fx'
-export type { FxLayers, WeaponFx, WeaponFxOptions } from './fx'
+export type { FxLayers, WeaponFx, WeaponFxHands, WeaponFxOptions } from './fx'
 export {
   createWeaponAudio,
   computeShotSound,

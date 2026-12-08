@@ -451,6 +451,11 @@ export interface PlayerState {
   readonly running: boolean
   /** How the camera follows the player (`first`, `shoulder`...); the ids are the host's. */
   readonly cameraMode: string
+  /**
+   * The hand the host has taken off the tool for a gesture of its own now (a take from the floor, a control worked): a bow's drawing hand away, the bow hangs from its bow hand at
+   * the side. Absent or null, both hands are the tool's.
+   */
+  readonly handAway?: ToolHand | null
 }
 
 /** An item a module's object hands over to the player (a pair of jeans taken out of a wardrobe), for `ModuleHost.takeInHand`. */

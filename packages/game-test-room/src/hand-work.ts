@@ -5,7 +5,7 @@
  */
 import type * as THREE_NS from 'three'
 import { squatForDrop } from '@adatechnology/game-contracts'
-import type { HostGesture, ItemControls, ItemControlsHost, KnobTurn, Vec3 } from '@adatechnology/game-contracts'
+import type { HandTargets, HostGesture, ItemControls, ItemControlsHost, KnobTurn, Vec3 } from '@adatechnology/game-contracts'
 import { createGestureHands, createReachBody, createReachPosture, freeHandOf, quaternionOfBasis } from '@adatechnology/game-player'
 import type { BodyHand, GestureHands, GestureRefusal } from '@adatechnology/game-player'
 
@@ -28,8 +28,11 @@ export interface HandWorkDeps {
   avatar(): RoomAvatar | null
   /** The body is down (knocked, dead): a gesture going on stops. */
   down(): boolean
-  /** What the hands hold: a weapon in the right, a weapon in the left (`offTool`), the hand or hands a thing is carried in (`held`), and whether a piece is held. */
-  hands(): { readonly weapon: boolean; readonly offTool: boolean; readonly held: BodyHand | 'both' | null; readonly piece: boolean }
+  /**
+   * What the hands hold: a weapon in the right, a weapon in the left (`offTool`), the hand or hands a thing is carried in (`held`), and whether a piece is held. `weaponIn`: the hand
+   * the weapon stays in when the other is needed, when it is not the right one (a bow in its bow hand: the drawing hand only hooks the string).
+   */
+  hands(): { readonly weapon: boolean; readonly weaponIn?: BodyHand | undefined; readonly offTool: boolean; readonly held: BodyHand | 'both' | null; readonly piece: boolean }
   /** The controls of an object and the host they are lent, or null for an object without any. */
   controlsOf(objectId: string): { readonly controls: ItemControls; readonly host: ItemControlsHost } | null
   rootOf(objectId: string): THREE_NS.Object3D | undefined
@@ -67,9 +70,15 @@ export interface HandWork {
   stoopForUse(on: boolean): void
 }
 
+/** The hand a weapon stays in when the other is needed, when that is not the right one: a drawing hand that hooks a string (`HandTargets.fingers.hook`) holds nothing, the bow hand does. */
+export function weaponHandOf(targets: HandTargets | null): BodyHand | undefined {
+  return targets?.fingers?.hook ? 'L' : targets?.fingersL?.hook ? 'R' : undefined
+}
+
 /** Whether each hand holds something: a weapon or a thing carried keeps its hand, and the other one works a leaf or a control. */
 function holdingOf(hands: ReturnType<HandWorkDeps['hands']>): { R: boolean; L: boolean } {
-  return { R: hands.weapon || hands.held === 'R' || hands.held === 'both', L: hands.offTool || hands.held === 'L' || hands.held === 'both' }
+  const weaponL = hands.weapon && hands.weaponIn === 'L'
+  return { R: (hands.weapon && !weaponL) || hands.held === 'R' || hands.held === 'both', L: weaponL || hands.offTool || hands.held === 'L' || hands.held === 'both' }
 }
 
 /** The hand that carries a thing (not a weapon): it is the one that puts it in a bin or pours it. */
@@ -88,11 +97,10 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
     // a step that would walk into what stands there is not taken: the hand reaches from here (a person stops at the table's edge, never shoves it)
     moveBy: (dx: number, dz: number) => void (deps.blocked(player.x + dx, player.z + dz) || player.moveBy(dx, dz)),
     posture: (squat: number, rise: number) => posed(squat, rise),
+    // only the turn: the eye stays the body's own (the camera's height is the shoulder view's in the third person, and a squat's lowered eye in the first)
     face: (point: readonly [number, number, number], k: number) => {
       const yaw = Math.atan2(-(point[0] - player.x), -(point[2] - player.z))
-      const turn = Math.atan2(Math.sin(yaw - player.yaw), Math.cos(yaw - player.yaw))
-      camera.updateMatrixWorld(true)
-      player.setPose([player.x, camera.getWorldPosition(rest).y, player.z], player.yaw + turn * k, player.pitch)
+      player.turnBy(0, Math.atan2(Math.sin(yaw - player.yaw), Math.cos(yaw - player.yaw)) * k)
     },
   }
   // the posture told to the player: the deepest of a reach's and an item use's stoop
