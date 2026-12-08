@@ -34,6 +34,12 @@ pegada, e que toda arma ou ferramenta nova desse tipo nasça respeitando isso, c
   (machado que crava na madeira prende e pode puxar o escudo), a de quem defende cede se o golpe for mais pesado, os dois materiais sofrem dano
   no ponto (lâmina dentada, cabo rachado, escudo lascado ou amassado) e os dois braços sentem o recuo. O contrato da arma declara as partes e as
   massas; o comportamento não tem número por par de armas.
+- **A arma se gasta e quebra pelo material (pedido do dono em 2026-12-08).** O contrato declara o material de cada parte (aço da lâmina com a sua
+  dureza, madeira ou polímero do cabo, fixação da cabeça), e o desgaste sai da física de cada golpe: o fio cega e lasca quando bate em algo mais
+  duro que ele (pedra, concreto, metal, vidro), quase nada em carne e madeira, e o fio cego corta menos e esmaga mais; o cabo de madeira racha por
+  flexão (golpe que pega no cabo, uso como alavanca), a cabeça afrouxa com o uso, a lâmina fina quebra quando é forçada de lado e o improvisado
+  quebra cedo. A quebra solta pedaços reais (cabo partido, ponta lascada) pelo SDK de destruição, e afiar ou consertar é uma ação com animação
+  (§18). Peça maciça de aço (marreta, pé de cabra) só entorta sob carga absurda. Nenhum contador fixo de golpes no lugar da física.
 - **Os números vêm da física e dos dados da arma:** massa, comprimento, material, força do arco. Nada de número mágico por arma (§16).
 - **O contrato é aberto para crescer.** Um ataque novo (um golpe de cabo, uma rasteira, um ataque de canhoto) entra como uma entrada nova na lista de
   ataques da arma ou da família, com a sua animação, sem mexer nos ataques que já existem nem no código das outras armas.
