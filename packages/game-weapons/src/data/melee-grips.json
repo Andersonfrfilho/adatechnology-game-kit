@@ -1,0 +1,23 @@
+{
+  "note": "How a melee weapon is held (owner, 2026-12-08): `two` in both hands (the left low at the base of the handle, the right higher up it), `either` in one hand by default with both as the player's choice, `one` in one hand only. `throwable`: thrown end over end, it can bite into what it meets.",
+  "weapons": {
+    "axe": { "hands": "two", "throwable": true },
+    "pickaxe": { "hands": "two" },
+    "sledgehammer": { "hands": "two" },
+    "baseball_bat": { "hands": "two" },
+    "nail_bat": { "hands": "two" },
+    "iron_pipe": { "hands": "two" },
+    "crowbar": { "hands": "two" },
+    "katana": { "hands": "two" },
+    "machete": { "hands": "either", "throwable": true },
+    "hatchet": { "hands": "either", "throwable": true },
+    "hammer": { "hands": "either" },
+    "police_baton": { "hands": "either" },
+    "knife": { "hands": "one", "throwable": true },
+    "tactical_knife": { "hands": "one", "throwable": true },
+    "kabar": { "hands": "one", "throwable": true },
+    "meat_cleaver": { "hands": "one", "throwable": true },
+    "sickle": { "hands": "one" },
+    "cast_iron_skillet": { "hands": "one" }
+  }
+}

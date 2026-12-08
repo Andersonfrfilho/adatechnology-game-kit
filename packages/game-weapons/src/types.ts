@@ -392,6 +392,10 @@ export interface WeaponState {
   release(origin?: Vec3, direction?: Vec3): TriggerResult | null
   /** True while a throwable's pin is pulled and the trigger is held. */
   readonly cooking: boolean
+  /** The hands a melee weapon is swung in (`defaultMeleeHands` of its grip until set): in two it hits harder and slower (`meleeHandsScale`). 1 for anything else. */
+  readonly hands: 1 | 2
+  /** Holds a melee weapon in one hand or in two when its grip allows it (`canChangeMeleeHands`); answers the hands it is held in now. */
+  setHands(hands: 1 | 2): 1 | 2
   /** Turns the safety on or off; returns the state it is in now. */
   setSafety(on: boolean): boolean
   /** Thumbs the hammer of a revolver back (true) or lowers it (false); returns the state it is in now. Other weapons have none and return false. */

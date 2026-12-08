@@ -1,5 +1,6 @@
 import { ammoId } from './ammo'
 import { clearSeconds, drawSeconds } from './fire'
+import { canChangeMeleeHands } from './melee-grip'
 import { isReloadable, planReload, reloadStages } from './reload'
 import type { AmmoKind, FireMode, ReloadRequest } from './types'
 import { WeaponCore } from './weapon-core'
@@ -7,6 +8,11 @@ import { EPS, findById } from './weapon-shared'
 
 /** Commands that change the state of a weapon: safety, fault clearing, condition, draw, reload, fire mode and refill. */
 export abstract class WeaponCommands extends WeaponCore {
+  setHands(hands: 1 | 2): 1 | 2 {
+    if (canChangeMeleeHands(this.def.id)) this._hands = hands
+    return this._hands
+  }
+
   setSafety(on: boolean): boolean {
     if (!isReloadable(this.action) || on === this._safety) return this._safety
     this._safety = on

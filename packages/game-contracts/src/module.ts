@@ -403,6 +403,10 @@ export interface HostTool {
   mass?: number
   /** Seconds to bring the tool to the sights, with what is on it. */
   aimSeconds?: number
+  /** The hands a melee weapon is swung in (`WeaponState.hands`): 1 holds a two-handed tool in the working hand alone, at the base of its handle. Absent for anything else. */
+  hands?: 1 | 2
+  /** How far a throw is wound up or a bow drawn while its button is held, 0..1 (hold to charge): the body shows it. Absent when nothing is charging. */
+  charge?: number
   /**
    * The tool in the left hand when the player holds one in each (a pistol in each hand): its own rounds, reload and state. Absent with one tool, which is in the right hand. A tool
    * in each hand is held out, never brought to the eye: the second button pulls the left one's trigger instead.
