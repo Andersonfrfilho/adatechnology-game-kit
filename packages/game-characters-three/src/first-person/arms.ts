@@ -289,6 +289,19 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
 
   const shoulderOf = (sign: 1 | -1, out: THREE_NS.Vector3): THREE_NS.Vector3 => (sign === -1 && rig.shoulderLeft ? out.set(...rig.shoulderLeft) : out.set(rig.shoulder[0] * sign, rig.shoulder[1], rig.shoulder[2]))
   const poleOf = (sign: 1 | -1): THREE_NS.Vector3 => (sign === -1 && rig.elbowPoleLeft ? new THREE.Vector3(...rig.elbowPoleLeft) : new THREE.Vector3(rig.elbowPole[0] * sign, rig.elbowPole[1], rig.elbowPole[2]))
+  /** The role of the arm being drawn (`drawArm`): 1 the working hand's, -1 the support's. */
+  let role: 1 | -1 = 1
+  /** The shoulder and the elbow's pole of the arm on side `sign` as its role shapes them: in a left-handed hold each arm takes the other's, mirrored. */
+  const shoulderFor = (sign: 1 | -1, out: THREE_NS.Vector3): THREE_NS.Vector3 => {
+    shoulderOf(role, out)
+    if (role !== sign) out.x = -out.x
+    return out
+  }
+  const poleFor = (sign: 1 | -1): THREE_NS.Vector3 => {
+    const pole = poleOf(role)
+    if (role !== sign) pole.x = -pole.x
+    return pole
+  }
   const kneePole = new THREE.Vector3(...rig.kneePole)
   /** The shoulder-to-wrist distance past which the shoulder comes forward: the arm with its elbow at `reachBend` (law of cosines), else nearly straight. */
   const reachOf = (sign: 1 | -1): number => {
@@ -379,7 +392,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   const dropped = newPose(THREE)
   // the index finger of each hand that holds a trigger (`HandTargets.fingers` for the right, `fingersL` for the left)
   const indexCurl: { R: number | undefined; L: number | undefined } = { R: undefined, L: undefined }
-  // the right hand hooks a bowstring (`HandTargets.fingers.hook`): its fingers keep the hook and close on nothing else
+  // a hand that hooks a bowstring (`HandTargets.fingers.hook` for the right, `fingersL.hook` for the left): its fingers keep the hook and close on nothing else
   const hooked: { R: boolean; L: boolean } = { R: false, L: false }
   const bone = createTwoBone(THREE)
   const shoulder = new THREE.Vector3()
@@ -422,9 +435,9 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   }
   /** Sets `elbowAt` a forearm from the wrist along `elbowView`, pulled inside the view, and `shoulder` an upper arm behind it toward the body's shoulder; false when the rig has no `elbowView`. */
   const placeElbowInView = (sign: 1 | -1, view: View): boolean => {
-    const way = rig.elbowView?.[sign === 1 ? 0 : 1]
+    const way = rig.elbowView?.[role === 1 ? 0 : 1]
     if (!way) return false
-    elbowAt.set(way[0], way[1], way[2]).setLength(rig.fore).add(wristAt)
+    elbowAt.set(role === sign ? way[0] : -way[0], way[1], way[2]).setLength(rig.fore).add(wristAt)
     for (let pass = 0; pass < ELBOW_VIEW_PASSES; pass++) {
       const depth = Math.max(0.05, -elbowAt.z)
       const high = view.tanV * ELBOW_VIEW_MARGIN * depth
@@ -436,20 +449,22 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     shoulder.sub(elbowAt).setLength(rig.upper).add(elbowAt)
     return true
   }
-  const drawArm = (arm: Arm, pose: Pose, view: View | null): void => {
+  /** `role`: 1 for the working hand's arm, -1 for the support's (the right and the left of a right-handed hold); the elbow is shaped by the role, the shoulder stays on its side. */
+  const drawArm = (arm: Arm, pose: Pose, view: View | null, armRole: 1 | -1): void => {
+    role = armRole
     copyPose(arm.drawn, pose)
     const scale = pose.scale
     // the wrist is where the forearm ends: behind the palm along the fingers
     fingers.set(1, 0, 0).applyQuaternion(pose.q)
     wristAt.copy(pose.p).addScaledVector(fingers, -rig.wrist * scale)
-    shoulderOf(arm.sign, shoulder).add(bobOffset)
+    shoulderFor(arm.sign, shoulder).add(bobOffset)
     const inView = view !== null && placeElbowInView(arm.sign, view)
     if (!inView) {
       // an arm that cannot reach brings its shoulder forward, toward the hand, up to `reachShift`: the shoulders are never on screen, so a weapon held out at the length of a rifle stays in the
       // hands, with the elbow still bent by `reachBend`
-      const excess = shoulder.distanceTo(wristAt) - reachOf(arm.sign)
+      const excess = shoulder.distanceTo(wristAt) - reachOf(role)
       if (excess > 0 && rig.reachShift > 0) shoulder.addScaledVector(towards.subVectors(wristAt, shoulder).normalize(), Math.min(excess, rig.reachShift))
-      solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, poleOf(arm.sign), bone)
+      solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, poleFor(arm.sign), bone)
       elbowAt.copy(bone.joint)
     }
     // the forearm comes to the hand from where the wrist lets it (the hand's own line, bent at most as far as a wrist bends), the elbow a forearm's length behind the wrist and the
@@ -465,7 +480,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
 
   /** Keeps the drawn shoulder within `SHOULDER_LEASH` reach shifts of the body's: an elbow placed for a hand far out (a table, the ground) never drags the shoulder off the body, the hand stops short instead. */
   const keepShoulderOnBody = (sign: 1 | -1): void => {
-    shoulderOf(sign, bodyShoulder).add(bobOffset)
+    shoulderFor(sign, bodyShoulder).add(bobOffset)
     const away = shoulder.distanceTo(bodyShoulder)
     const most = rig.reachShift * SHOULDER_LEASH
     if (away > most) shoulder.sub(bodyShoulder).multiplyScalar(most / away).add(bodyShoulder)
@@ -475,12 +490,12 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   const alignForearmToHand = (arm: Arm, pose: Pose): void => {
     wristAllowedForearm(THREE, { forearm: forearmLine.subVectors(wristAt, elbowAt), hand: pose.q, side: arm.side }, forearmLine)
     elbowAt.copy(wristAt).addScaledVector(forearmLine, -rig.fore)
-    shoulderOf(arm.sign, bodyShoulder).add(bobOffset)
+    shoulderFor(arm.sign, bodyShoulder).add(bobOffset)
     upperLine.subVectors(elbowAt, bodyShoulder).normalize()
     // the elbow folds at least as the rig's `reachBend` (a held tool is never at the end of a straight arm) and at most as an elbow does: the upper arm turns, in the plane of the
     // two, away from or toward the forearm's line
     const fold = upperLine.angleTo(forearmLine)
-    const least = Math.min(rig.reachBend?.[arm.sign === 1 ? 0 : 1] ?? 0, ARM_JOINT_LIMITS.elbowFlexion)
+    const least = Math.min(rig.reachBend?.[role === 1 ? 0 : 1] ?? 0, ARM_JOINT_LIMITS.elbowFlexion)
     const wanted = Math.min(ARM_JOINT_LIMITS.elbowFlexion, Math.max(least, fold))
     if (wanted !== fold) {
       foldAxis.crossVectors(upperLine, forearmLine)
@@ -653,7 +668,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
         }
         modeOf(mode, arm)
         indexCurl[side] = mode === 'target' ? (side === 'R' ? targets?.fingers?.index : targets?.fingersL?.index) : undefined
-        hooked[side] = mode === 'target' && side === 'R' && targets?.fingers?.hook === true
+        hooked[side] = mode === 'target' && (side === 'R' ? targets?.fingers?.hook : targets?.fingersL?.hook) === true
         arm.blend = blendSeconds <= 0 ? 1 : Math.min(1, arm.blend + dt / blendSeconds)
         if (arm.blend >= 1) copyPose(arm.shown, desired)
         else mixPose(THREE, arm.shown, arm.from, desired, ease(arm.blend))
@@ -673,7 +688,9 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
           dropped.p.y -= AWAY_DROP * ease(arm.away)
           pose = dropped
         }
-        drawArm(arm, pose, mode === 'target' && targets?.elbows !== 'body' ? viewOf(state.camera) : null)
+        // a left-handed hold (`HandTargets.working` 'L') gives the left arm the working elbow, out to its side in the view, and the right the support's under the tool: with the
+        // elbows kept by side, a left hand drawing a bow to the face swung its elbow in, down across the view, and the sleeve hid half of it
+        drawArm(arm, pose, mode === 'target' && targets?.elbows !== 'body' ? viewOf(state.camera) : null, mode === 'target' && targets?.working === 'L' ? (-arm.sign as 1 | -1) : arm.sign)
         const shown = arm.away < AWAY_HIDDEN
         for (const part of [arm.anchor, arm.upper, arm.fore, arm.cuff, arm.elbow]) part.visible = shown
       }

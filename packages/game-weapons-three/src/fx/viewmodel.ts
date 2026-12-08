@@ -587,7 +587,10 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     if (Math.abs(ready - readyK) < BORE_READY_LANDED) readyK = ready
     readyOf = session
     const anchor = heldAnchor(heldHold())
-    turnBoreOnto({ THREE, hand, root: session.model.root, muzzle: mark, grip: anchor ? anchor.part.localToWorld(gripAt.copy(anchor.offset)) : null, target, weight: readyK * (1 - sightsK) })
+    const grip = anchor ? anchor.part.localToWorld(gripAt.copy(anchor.offset)) : null
+    // a bow raised to its anchor turns about the nock, held at the face by the string hand: turned about the riser, the nock swung off the anchor by the angle to the crosshair
+    if (grip && parts.string && bowRaise > 0) grip.lerp(parts.string.getWorldPosition(bodyAt), easeAim(bowRaise))
+    turnBoreOnto({ THREE, hand, root: session.model.root, muzzle: mark, grip, target, weight: readyK * (1 - sightsK) })
   }
   const stow = (dt: number): void => {
     const want = options.tool?.().stowed === true ? 1 : 0
@@ -675,14 +678,19 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     setLens(null)
     hand.scale.set(1, 1, 1)
     placeHeldOnBody()
-    // drawn, the bow is raised with the riser at arm's length where a full draw brings the nock to the anchor at the jaw, as the first person's comes to its anchor under the eye
+    // drawn, the bow is raised where a full draw brings the nock to the anchor at the corner of the mouth on the drawing hand's side (`bodySlot` `anchorR`, the body's own face): the arrow
+    // along the aim from there, the riser out ahead of the body turned side-on (`HandTargets.sideOn`), as the first person's comes to its anchor under the eye. A body with no face to
+    // lend keeps the anchor measured from its shoulder (`BODY_HOLD.bowAnchor`)
     const bowString = held?.place ? session.model.parts.string : undefined
     if (bowString && bowRaise > 0) {
       const body = options.bodyHold?.() ?? eyeFrame()
+      const face = options.bodySlot?.(side === 'L' ? 'anchorL' : 'anchorR') ?? null
       const anchor = BODY_HOLD.bowAnchor
       const nock = fullDrawNock(current, bowString)
-      const at = bodyHolder.set(side === 'L' ? -anchor[0] : anchor[0], anchor[1], anchor[2]).multiplyScalar(reachScale(body)).applyQuaternion(windFrame.fromArray(body.quaternion))
-      hand.position.addScaledVector(at.add(up.set(...body.position)).sub(nock), easeAim(bowRaise))
+      const at = face
+        ? bodyHolder.set(...face.position)
+        : bodyHolder.set(side === 'L' ? -anchor[0] : anchor[0], anchor[1], anchor[2]).multiplyScalar(reachScale(body)).applyQuaternion(windFrame.fromArray(body.quaternion)).add(up.set(...body.position))
+      hand.position.addScaledVector(at.sub(nock), easeAim(bowRaise))
     }
     // a body holds the gun on itself (its shoulder, its hands): only a gun with no body under it is raised into the eye's view
     lift += ((options.bodyHold?.() ? 0 : liftToKeepInView()) - lift) * Math.min(1, dt * HAND_IN_VIEW.rate)
@@ -868,8 +876,13 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
         if (side === 'R') targets.fingers = index
         else targets.fingersL = index
       }
-      // a bow's draw hand hooks its string (a Mediterranean draw): the fingers take the hook, not a fist closed round whatever is in the hand
-      if (session.model.parts.drawHook && side === 'R') targets.fingers = { hook: true }
+      // a bow's draw hand hooks its string (a Mediterranean draw): the fingers take the hook, not a fist closed round whatever is in the hand; a left-handed archer draws with the left
+      if (session.model.parts.drawHook) {
+        if (side === 'R') targets.fingers = { hook: true }
+        else targets.fingersL = { hook: true }
+        // raised to draw, the archer stands side-on: the bow arm's shoulder toward the target, the head turned to it
+        targets.sideOn = easeAim(bowRaise)
+      }
       // a drawn bow keeps the string hand at the string, as far from the bow hand as the draw takes it
       const reined = session.model.parts.draw ? targets : limitSupportSpan(targets, side)
       // the span only keeps a hand on the gun within reach of the grip: a hand that goes to the body for a magazine or a round goes where the body is, and the other keeps its hold

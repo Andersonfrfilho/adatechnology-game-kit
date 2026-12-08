@@ -2,8 +2,9 @@
 // forward past what the arm gives. The left button is held down on a recurve in the real room, first and third person; each frame carries the path the crosshair
 // pointed along over the last two seconds (yellow, drawn on the frame from the view directions recorded every frame), and the strip of frames is saved.
 // Prints the measured sway and saves `<out>/bow-hold-<mode>-<seconds>s.png` and `<out>/bow-hold-<mode>-strip.png`. In the third person each frame is also taken from the front and to
-// the left of the archer (`third-quarter`), where the body does not hide the hands: the bow hand round the riser, the draw hand's hook on the string, the arrow along the riser.
-// Run: node build.mjs && node bow-hold-test.mjs <url> [out] [weapon]   (outside CI, CLAUDE.md §9)
+// the side the archer's chest faces once side-on (`third-quarter`: the right for a right-handed archer), where the body does not hide the hands: the bow hand round the riser, the draw
+// hand's hook on the string at the corner of the mouth, the arrow along the riser. `left` as the last argument holds the bow as a left-handed player (`?hand=left`).
+// Run: node build.mjs && node bow-hold-test.mjs <url> [out] [weapon] [left]   (outside CI, CLAUDE.md §9)
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -14,7 +15,8 @@ const require = createRequire(import.meta.url)
 const { chromium } = /** @type {typeof import('playwright')} */ (require(process.env.PLAYWRIGHT_MODULE ?? 'playwright'))
 const base = process.argv[2] && process.argv[2] !== '-' ? process.argv[2] : pathToFileURL(join(here, 'dist/test-room.html')).href
 const out = process.argv[3] ?? join(here, 'shots')
-const weapon = process.argv[4] ?? 'recurve_bow'
+const weapon = process.argv[4] && process.argv[4] !== '-' ? process.argv[4] : 'recurve_bow'
+const left = process.argv[5] === 'left'
 mkdirSync(out, { recursive: true })
 const FRAMES = [1, 3, 5, 7, 9, 11, 13, 15]
 
@@ -23,7 +25,7 @@ const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
 /** @type {string[]} */
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
-await page.goto(`${base}?table=0&ui=0`, { timeout: 180000 })
+await page.goto(`${base}?table=0&ui=0${left ? '&hand=left' : ''}`, { timeout: 180000 })
 await page.waitForFunction(() => window.__testRoom && typeof window.__testRoom.spawn === 'function', null, { timeout: 240000 })
 await page.waitForTimeout(3000)
 
@@ -114,8 +116,8 @@ await page.waitForTimeout(800)
 
 /** @type {Record<string, string[]>} */
 const shots = { first: [], third: [], 'third-quarter': [] }
-/** The third person seen from the front and to the left of the archer at [0, 1.65, 3] facing -z, looking at the hands. */
-const QUARTER = { position: [-1.05, 1.8, 1.75], target: [-0.05, 1.5, 2.65], fov: 38 }
+/** The third person seen from ahead of the archer at [0, 1.65, 3] facing -z, on the side its chest faces side-on (the right; the left for a left-handed one), looking at the hands. */
+const QUARTER = { position: [left ? -1.5 : 1.5, 1.75, 2.0], target: [0, 1.5, 2.75], fov: 38 }
 for (const mode of /** @type {const} */ (['first', 'third'])) {
   console.log(`--- ${weapon}, ${mode} person`)
   await room('r.clear(); r.setSlowMotion(false); r.setDebugCamera(null); r.setCameraMode(a.mode); r.look([0, 1.65, 3], [0, 1.5, -6]); r.setTool(a.weapon)', { mode, weapon })
@@ -145,6 +147,10 @@ for (const mode of /** @type {const} */ (['first', 'third'])) {
   }
   await page.evaluate(() => window.__clearTrail())
   await page.mouse.up()
+  // the shot leaves the bow empty: an arrow is nocked again before the next hold (the button on an empty bow nocks one instead of drawing)
+  await page.waitForTimeout(500)
+  await page.keyboard.press('KeyR')
+  await page.waitForFunction(() => (window.__testRoom.tool?.ammo ?? 0) > 0, null, { timeout: 10000 })
   // the arm rests before the next hold (two thirds back every 5 s): the next one starts steady
   await page.waitForTimeout(25000)
 }

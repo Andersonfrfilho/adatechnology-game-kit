@@ -70,10 +70,10 @@ export interface RoomFirstPersonState {
   contact(origin: [number, number, number], direction: [number, number, number], maxDistance: number): number | null
 }
 
-/** The places of the body a module asks for (`ModuleHost.bodySlot`): where a weapon is put away (`hip`, `belt`, `back`, `sling`) and where the ammunition is carried (`pouchChest`, `pouchBelt`, `pouchBag`, the arrows' `quiver`). */
-export type RoomBodySlot = 'hip' | 'belt' | 'back' | 'sling' | 'pouchChest' | 'pouchBelt' | 'pouchBag' | 'quiver'
+/** The places of the body a module asks for (`ModuleHost.bodySlot`): where a weapon is put away (`hip`, `belt`, `back`, `sling`) and where the ammunition is carried (`pouchChest`, `pouchBelt`, `pouchBag`, the arrows' `quiver`), and the corners of the mouth an archer anchors the string at (`anchorR`, `anchorL`). */
+export type RoomBodySlot = 'hip' | 'belt' | 'back' | 'sling' | 'pouchChest' | 'pouchBelt' | 'pouchBag' | 'quiver' | 'anchorR' | 'anchorL'
 
-const ROOM_BODY_SLOTS: ReadonlySet<string> = new Set<RoomBodySlot>(['hip', 'belt', 'back', 'sling', 'pouchChest', 'pouchBelt', 'pouchBag', 'quiver'])
+const ROOM_BODY_SLOTS: ReadonlySet<string> = new Set<RoomBodySlot>(['hip', 'belt', 'back', 'sling', 'pouchChest', 'pouchBelt', 'pouchBag', 'quiver', 'anchorR', 'anchorL'])
 
 export const isRoomBodySlot = (name: string): name is RoomBodySlot => ROOM_BODY_SLOTS.has(name)
 

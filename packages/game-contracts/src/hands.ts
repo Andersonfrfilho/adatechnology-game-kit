@@ -56,6 +56,12 @@ export interface HandTargets {
    */
   working?: ToolHand
   /**
+   * How far the body turns side-on to the aim, 0 square to it to 1 side-on (an archer at full draw): the supporting hand's shoulder (the bow arm's) toward the target and the feet across
+   * the line, the head turned back to the target, the supporting arm let out straight. The body takes it from the next frame, so the shoulders a tool is placed from
+   * (`ModuleHost.holdFrame`) are the turned ones. Absent, 0.
+   */
+  sideOn?: number
+  /**
    * The shaft of a two-handed tool (a shovel, an axe, a sledgehammer) the support hand (the left one, the right one when `working` is 'L') may slide along, world space: a support grip
    * out of the arm's reach is taken at the nearest point of this segment the hand reaches, the hand still closed on the shaft, as one shortens the grip on a handle. Absent, the support
    * hand goes to its target or stops short of it. `hollow` is where the shaft runs in the closed fist (`HandPose` frame: `along` the fingers from the palm's middle, `depth` out of the
@@ -82,8 +88,11 @@ export interface HandTargets {
    * (a bow's draw hand, `HAND_HOOK`): its fingers take that shape and close on nothing else.
    */
   fingers?: { index?: number; hook?: boolean }
-  /** The same for the left hand (its index on the trigger of a tool of its own, with a tool in each hand); absent, the left hand's fingers all follow `gripL`. */
-  fingersL?: { index?: number }
+  /**
+   * The same for the left hand (its index on the trigger of a tool of its own, with a tool in each hand; `hook`: a left-handed archer's draw hand, the mirror of the right one's hook);
+   * absent, the left hand's fingers all follow `gripL`.
+   */
+  fingersL?: { index?: number; hook?: boolean }
   /**
    * Where the elbows go: `view` puts them on screen beside the hand, out to the side, as a tool held out in front (default); `body` lets them hang down and back by the body, as an item
    * carried close (a can, a bottle), where an elbow out to the side would lift it above the shoulder.
