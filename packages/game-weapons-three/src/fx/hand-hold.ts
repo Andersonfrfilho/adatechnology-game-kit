@@ -149,6 +149,72 @@ export const targetsOf = (THREE: Three, hold: Hold, rootQuaternion: THREE_NS.Qua
   return targets
 }
 
+/** What `targetsInto` writes in place of making objects: the targets, the two poses and the shaft they hold, and the scratch of the sums. */
+export interface TargetsScratch {
+  readonly targets: HandTargets
+  readonly R: HandPose
+  readonly L: HandPose
+  readonly slide: { from: [number, number, number]; to: [number, number, number]; hollow?: { readonly along: number; readonly depth: number } | undefined; round?: boolean }
+  readonly at: THREE_NS.Vector3
+  readonly q: THREE_NS.Quaternion
+  readonly turned: THREE_NS.Quaternion
+  readonly back: THREE_NS.Quaternion
+}
+
+export const createTargetsScratch = (THREE: Three): TargetsScratch => ({
+  targets: {},
+  R: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] },
+  L: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] },
+  slide: { from: [0, 0, 0], to: [0, 0, 0] },
+  at: new THREE.Vector3(),
+  q: new THREE.Quaternion(),
+  turned: new THREE.Quaternion(),
+  back: new THREE.Quaternion(),
+})
+
+/** `poseOf` written into `out`. */
+const poseInto = (anchor: HandAnchor, rootQuaternion: THREE_NS.Quaternion, out: HandPose, s: TargetsScratch): HandPose => {
+  const at = anchor.part.localToWorld(s.at.copy(anchor.offset))
+  const q = s.q.copy(rootQuaternion)
+  if (anchor.restTurn) {
+    anchor.part.getWorldQuaternion(s.turned).normalize()
+    q.multiply(s.back.copy(rootQuaternion).invert().multiply(s.turned).multiply(s.turned.copy(anchor.restTurn).invert()))
+  }
+  q.multiply(anchor.quaternion)
+  out.position[0] = at.x
+  out.position[1] = at.y
+  out.position[2] = at.z
+  out.quaternion[0] = q.x
+  out.quaternion[1] = q.y
+  out.quaternion[2] = q.z
+  out.quaternion[3] = q.w
+  return out
+}
+
+/**
+ * `targetsOf` with no magazine changed and no part worked, written into `s` (the same objects each call): what a tool in the hands asks of the arms several times a frame through a blow
+ * (box-fx `askTheArm`) without making an object per frame (CLAUDE.md §15).
+ */
+export const targetsInto = (hold: Hold, rootQuaternion: THREE_NS.Quaternion, s: TargetsScratch): HandTargets => {
+  const targets = s.targets
+  targets.R = hold.right ? poseInto(hold.right, rootQuaternion, s.R, s) : null
+  targets.L = hold.left ? poseInto(hold.left, rootQuaternion, s.L, s) : null
+  targets.grip = hold.grip
+  targets.gripL = hold.gripLeft
+  targets.scale = hold.scale
+  targets.working = hold.supportHand === 'R' ? 'L' : 'R'
+  const slide = hold.slideLeft
+  if (slide && (hold.supportHand === 'R' ? targets.R : targets.L)) {
+    const into = s.slide
+    slide.part.localToWorld(s.at.copy(slide.from)).toArray(into.from)
+    slide.part.localToWorld(s.at.copy(slide.to)).toArray(into.to)
+    into.hollow = slide.hollow
+    into.round = slide.round === true
+    targets.slideL = into
+  } else targets.slideL = null
+  return targets
+}
+
 const V = (THREE: Three, x: number, y: number, z: number): THREE_NS.Vector3 => new THREE.Vector3(x, y, z)
 
 /** The palm lies on the right (or left) side of a vertical-ish grip, the fingers go forward and wrap around the front of it. `axis` is the way up the grip, in the space of `root`. */

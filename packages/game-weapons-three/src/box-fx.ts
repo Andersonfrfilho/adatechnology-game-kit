@@ -17,7 +17,7 @@ import { BODY_HOLD, createEyeFrame, placeOnBody, placeStowed, reachScale } from 
 import { VIEW_HOLD, placeInView } from './fx/view-hold'
 import { restOnBody } from './fx/rest-hold'
 import { createWindUp } from './fx/wind-up'
-import { handedHold, holdOfProp, oneHandAtBase, oneHandHold, restedHold, targetsOf } from './fx/hand-hold'
+import { createTargetsScratch, handedHold, holdOfProp, oneHandAtBase, oneHandHold, restedHold, targetsInto, targetsOf } from './fx/hand-hold'
 import type { Hold, RestedHold } from './fx/hand-hold'
 import { TOOL_MOTIONS, sampleToolMotion } from './fx/tool-motion'
 import type { ToolMotion } from './fx/tool-motion'
@@ -237,18 +237,16 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
    * brought to the shaft and swung the far end off it (58 to 113 degrees through a pickaxe's or an axe's blow, the left palm 3 cm off the haft). A few passes: the turn moves the
    * support grip, and the chest turns toward it.
    */
-  const askTheArm = (body: HoldFrame): void => {
+  const askTheArm = (body: HoldFrame, held: Hold): void => {
     const ask = options.trialReach
     if (!ask || !model) return
     for (let pass = 0; pass < ARM_PASSES; pass++) {
-      const held = heldHold()
-      if (!held) return
       hand.updateMatrixWorld(true)
-      const targets = targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)
+      const targets = targetsInto(held, model.getWorldQuaternion(q2), askScratch)
       const asked = targets[side]
       const gave = ask(targets)?.[side]
       if (!asked || !gave) return
-      seatTurn.set(...gave.quaternion).multiply(seatAsked.set(...asked.quaternion).invert())
+      seatTurn.fromArray(gave.quaternion).multiply(seatAsked.fromArray(asked.quaternion).invert())
       if (2 * Math.acos(Math.min(1, Math.abs(seatTurn.w))) < SEAT_STILL.angle) return
       turnAboutGrip(seatTurn)
       keepInReach(body)
@@ -353,6 +351,8 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const q2 = new THREE.Quaternion()
   const seatTurn = new THREE.Quaternion()
   const seatAsked = new THREE.Quaternion()
+  // the targets the blow asks the arms for, written in place on each pass (`askTheArm`)
+  const askScratch = createTargetsScratch(THREE)
   // in third person, a tool rigid in the hand rests where the hand rests: its pose in the body's frame once the arm brought the hand to it (`seat`), null until then
   let restSeat: { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion } | null = null
   const frameTurn = new THREE.Quaternion()
@@ -659,7 +659,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         // the wind-up is in the body's own frame (its facing), not the tool's placement, which the hold turned
         windUp({ hand, frame: windFrame.fromArray(body.quaternion), charge: options.tool?.().charge ?? 0, way: 'body', mirror: side === 'L', turnAboutGrip })
         if (motion) keepInReach(body)
-        if (motion && support && !options.firstPerson?.()) askTheArm(body)
+        if (motion && support && carried && !options.firstPerson?.()) askTheArm(body, carried)
       }
       stow(dt)
       for (const body of [...bodies]) {
