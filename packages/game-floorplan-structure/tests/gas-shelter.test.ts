@@ -83,6 +83,16 @@ describe('the gas cylinder stands in an outdoor shelter by default; in the kitch
     }
   })
 
+  it('the valve stands on the wall beside the stove, where it is seen and reached, not hidden behind it', () => {
+    let beside = 0
+    for (const { result, cylinder } of shelters) {
+      const valve = cylinder.valve as { x: number; z: number }
+      const stove = result.items.find((item) => item.id === cylinder.link)!
+      if (!inside(valve.x, valve.z, stove.aabb as Box)) beside++
+    }
+    expect(beside, 'valves beside their stove').toBeGreaterThan(shelters.length * 0.8)
+  })
+
   it('the copper line leaves the shelter by its side and runs exposed on the facade before it goes into the wall, never across a door', () => {
     let exposed = 0
     for (const { result, cylinder } of shelters) {

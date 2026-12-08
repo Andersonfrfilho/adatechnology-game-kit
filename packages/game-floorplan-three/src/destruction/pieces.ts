@@ -8,6 +8,7 @@ import type { HoldOn, HouseRecord, Kernel, PieceAperture, PieceRecord, Shared } 
 import type { HouseStructure, HouseStructurePart, HouseSupport, StructureMeshItem } from './types.js';
 import { HOLD_TOUCH, groundJointStrength, standsOnGround } from './hold.js';
 import { panelViewOf } from './panels.js';
+import { roofFramingCellsOf } from '../construction-stages/roof-framing-stage.js';
 
 /** Roles of the house's parts a piece hangs on (`holdOn: 'wall'`); the lot's walls (pieces tagged `wall`) hold too. */
 const WALL_ROLES = new Set(['wall', 'partition', 'column']);
@@ -17,6 +18,10 @@ const SPAN_ROLES = new Set(['beam', 'slab']);
 const HOLD_REACH = 0.2;
 /** A shower's door hangs on its enclosure, fixed to the bathroom wall at most this far from the door. */
 const SHOWER_DOOR_REACH = 1;
+/** Kilograms of pine in a stretch of the roof's timber (a few rafters, battens and a length of purlin over 2 x 2 m of plan). */
+const ROOF_FRAMING_MASS = 18;
+/** Metres between a stretch of the roof's timber over a wall and the wall's top (its plate lies on the bond beam). */
+const ROOF_FRAMING_REACH = 0.3;
 
 export function installDestructionPieces(K: Kernel, shared: Shared): void {
   const { THREE, floorAtY, pieceRecord } = K;
@@ -44,6 +49,9 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           else if (tp === 'shower_door') tagObject(id, [g], 'tempered_glass', null, { holdOn: 'wall', holdJoint: 'hinge', holdReach: SHOWER_DOOR_REACH, mass: 25 });
           else if (tp === 'gate_leaf' || tp === 'mailbox_door') tagObject(id, [g], 'steel', null, { holdOn: 'wall', holdJoint: 'hinge', mass: 30 });
         }
+        // the roof's timber in stretches (construction stages): pine nailed to the stretch toward the wall, the stretches over a wall resting on its plate
+        const framing = root.getObjectByName('stage:7:roof_framing');
+        for (const cell of framing ? roofFramingCellsOf(framing) : []) tagObject(cell.id, [cell.group], 'wood_soft', null, { mass: ROOF_FRAMING_MASS, tags: ['roof_timber'], ...(cell.holder ? { holder: cell.holder, holdJoint: 'nail' } : { holdOn: 'wall', holdJoint: 'nail', holdReach: ROOF_FRAMING_REACH }) });
         for (const def of shared.inter.defs.values()) { if (!def.outer) continue; if (/^gate/.test(def.kind)) tagObject(def.name, [def.outer], 'steel', null, { holdOn: 'wall', holdJoint: def.kind === 'gate_sliding' ? 'slide' : 'hinge', mass: 80, tags: ['gate'] }); else if (def.kind === 'swing' || def.kind === 'drawer') tagObject(def.name, [def.outer], 'mdf', null, { holdOn: 'floor', holdJoint: def.kind === 'drawer' ? 'slide' : 'hinge', mass: 6 }); }
       }
   /** The opening a piece declares in plan coordinates (the glass of a frame, the bay of a grille) as the `aperture` of its part, about the part's centre. */

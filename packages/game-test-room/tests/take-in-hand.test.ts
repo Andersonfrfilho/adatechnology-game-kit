@@ -22,8 +22,8 @@ const jeans = (position: Vec3 = AT): HostTakenItem => ({
 })
 
 /** A room with a module that keeps the host it is lent, as the houses' module does. */
-function roomWithHost(): { room: ReturnType<typeof makeRoom>; host: ModuleHost } {
-  const room = makeRoom()
+function roomWithHost(maxCarryKg?: number): { room: ReturnType<typeof makeRoom>; host: ModuleHost } {
+  const room = makeRoom(maxCarryKg === undefined ? {} : { maxCarryKg })
   let lent: ModuleHost | null = null
   room.loadModule({ id: 'shelf', name: 'Shelf', group: 'Test', items: () => [], attach: (host) => {
       lent = host
@@ -64,5 +64,33 @@ describe('an item a module hands over goes to the hand', () => {
     const spawned = room.log.entries({ type: 'spawn' })
     expect(new Set(spawned.map((e) => e.itemId))).toEqual(new Set(['taken_jeans']))
     expect(new Set(spawned.map((e) => e.objectId)).size).toBe(2)
+  })
+
+  it('an item the hand cannot close on is never left lying by the furniture: no object of it stays in the room', () => {
+    // a hand that carries next to nothing: the egg carton is too heavy for it
+    const { room, host } = roomWithHost(0.001)
+    room.look([AT[0], AT[1] + 0.4, AT[2] + 1], AT)
+    const heavy: HostTakenItem = { ...jeans(), itemId: 'eggs', name: 'Dúzia de ovos', physical: { weightKg: 0.7, size: [0.3, 0.07, 0.11] } }
+
+    expect(host.takeInHand?.(heavy)).toBe(false)
+    for (let frame = 0; frame < 60; frame++) room.update(1 / 60)
+
+    expect(room.log.entries({ type: 'grab' })).toEqual([])
+    const spawned = room.log.entries({ type: 'spawn' }).map((e) => e.objectId)
+    expect(spawned).toHaveLength(1)
+    expect(room.spawned().map((o) => o.objectId)).not.toContain(spawned[0])
+  })
+
+  it('taking a second item puts the one in hand away: it is never left hanging in the air where the hand was', () => {
+    const { room, host } = roomWithHost()
+    room.look([AT[0], AT[1] + 0.4, AT[2] + 1], AT)
+    expect(host.takeInHand?.(jeans())).toBe(true)
+    const first = room.log.entries({ type: 'spawn' })[0]?.objectId
+    expect(host.takeInHand?.(jeans([AT[0] + 0.2, AT[1], AT[2]]))).toBe(true)
+    for (let frame = 0; frame < 60; frame++) room.update(1 / 60)
+
+    expect(room.log.entries({ type: 'grab' })).toHaveLength(2)
+    // into the bag: out of the world
+    expect(room.spawned().map((o) => o.objectId)).not.toContain(first)
   })
 })

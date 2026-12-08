@@ -44,7 +44,7 @@ import { createPlayer, PLAYER_RADIUS } from './player'
 import type { PlayerSlam } from './player'
 import { createRoomPush, PUSH_REACH } from './furniture-push'
 import { bodySlotPose } from './carry-poses'
-import { heldStepClear } from './held-clear'
+import { createHeldStep } from './held-clear'
 import { createHeldHands } from './held-hands'
 import { twistTargets } from './twist-hand'
 import type { RoomPushRider, RoomPushTarget } from './furniture-push'
@@ -201,10 +201,7 @@ const MAX_STRIDE_SPEED = 10
 const v3 = (v: THREE_NS.Vector3): Vec3 => [v.x, v.y, v.z]
 const dist3 = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 
-/**
- * Create the test room. See `TestRoomOptions`. The room owns a renderer, scene and camera unless you pass them; with your own renderer you call
- * `room.update(dt)` every frame and render yourself.
- */
+/** Create the test room (`TestRoomOptions`): it owns a renderer, scene and camera unless you pass them; with your own renderer, call `room.update(dt)` each frame. */
 /**
  * The sound key of a vehicle's door, hood or trunk lid (`vehicle_door_shut`...): a car leaf has its own sounds, not those of its sheet metal. The part's
  * role tag (`door`, `hood`, `lid`, from game-vehicles) says which; an untagged leaf counts as a door.
@@ -3004,10 +3001,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     heldTilt = 0
   }
 
-  /**
-   * The click with bare hands: a punch (`strikeClips.hand`, the clip plays on the body and the blow lands at its impact). With something in the hands the
-   * click lets it go; E grabs and drops, the right button grabs or throws.
-   */
+  /** The click with bare hands: a punch (`strikeClips.hand`, played on the body, the blow at its impact); with something in hand it lets go (E grabs/drops). */
   const handUse = (): UseStatus => {
     if (!heldPiece) return useTool(FIXED_DT, false)
     grab()
@@ -3109,7 +3103,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     },
   }
   const handTake = createHandTake(world, (objectId, piece, point, hands) => grabPiece(objectId, piece, point, hands))
-  const takeInHand = createTakenInHand({ catalog: catalogMap, spawn: (itemId, position) => spawn(itemId, position), pieceOf: (objectId) => rendererPieces.get(objectId), grab: (objectId, piece, point, hands) => grabPiece(objectId, piece, point, hands) })
+  const takeInHand = createTakenInHand({ catalog: catalogMap, spawn: (itemId, position) => spawn(itemId, position), pieceOf: (objectId) => rendererPieces.get(objectId), grab: (objectId, piece, point, hands) => grabPiece(objectId, piece, point, hands), remove: (objectId) => removeEntry(objectId) })
   const bag = createRoomBag(bagHost, { maxKg: maxCarry, ...(typeof options.inventory === 'object' ? options.inventory : {}) })
   if (bagEnabled) container.appendChild(bag.element)
   const heldHands = createHeldHands({
@@ -3158,6 +3152,8 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       say(t('hud.too_heavy', { name: nameOf(objectId), kg: num(kg, 0) }))
       return false
     }
+    // what the hand already carries goes into the bag (or, the bag full, is let go): never left hanging in the air where the hand was
+    if (heldPiece && heldPiece !== piece && !(bagEnabled && bag.storeHeld().ok)) releaseHeld()
     const toolWeapon = entryOf(objectId)?.item?.weapon
     const toolEntry = entries.get(objectId)
     if (toolWeapon && toolEntry && arsenal.weapons.has(toolWeapon)) {
@@ -3208,14 +3204,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     return true
   }
 
-  const heldBox = new THREE.Box3()
-  /** The step the hand asks of the carried item, kept out of the scenery's walls (`heldStepClear`). */
-  const heldStep = (root: THREE_NS.Object3D, objectId: string, move: Vec3): Vec3 => {
-    root.updateMatrixWorld(true)
-    heldBox.setFromObject(root)
-    return heldStepClear({ world, objectId, box: { min: heldBox.min.toArray(), max: heldBox.max.toArray() }, move, arenaLimit: arenaSize })
-  }
-
+  const heldStep = createHeldStep({ world, bounds: new THREE.Box3(), arenaLimit: arenaSize })
   const gripQuat = new THREE.Quaternion()
   const followHeld = (dt: number): void => {
     const piece = heldPiece
@@ -3432,10 +3421,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     }
   }
 
-  /**
-   * Where the opening use (`ModuleItemSeal.openUse`) is at `time`: the hand's stroke over its `turn` keys (`twistStroke`), then the part rising off until its
-   * `open` key (or its end).
-   */
+  /** Where the opening use (`ModuleItemSeal.openUse`) is at `time`: the hand's stroke over its `turn` keys (`twistStroke`), then the part rising off until its `open` key. */
   const openingProgress = (def: ItemUseDef, time: number): { stroke: TwistStroke; lift: number } => {
     const keys = [...def.keys].sort((a, b) => a.t - b.t)
     const turning = keys.findIndex((k) => k.action === 'turn')
