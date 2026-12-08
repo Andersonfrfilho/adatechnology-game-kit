@@ -55,7 +55,9 @@ const heldOnBody = (id: string, side: Side): Held | null => {
   if (!model) return null
   model.updateWorldMatrix(true, false)
   const player = new THREE.Vector3(...room.playerPosition)
-  const at = new THREE.Vector3().setFromMatrixPosition(model.matrixWorld).sub(player)
+  // its place is where the hand holds it (its handle's mark): a tool lying on its side has its origin on one face, which a tool flipped over for the other hand carries to the other face
+  const handle = model.getObjectByName('handle')
+  const at = (handle ? handle.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3().setFromMatrixPosition(model.matrixWorld)).sub(player)
   const axis = new THREE.Vector3().setFromMatrixColumn(model.matrixWorld, 0).normalize()
   const hand = (of: Side): THREE.Vector3 | null => {
     const pose = body.reached?.(of)
