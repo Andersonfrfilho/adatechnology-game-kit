@@ -110,6 +110,8 @@ export function createPlantObject(THREE: ThreeNS, plant: PlantMesh, materials?: 
       mesh.userData.destructionPart = { id: pc.id, kind: pc.kind, parent: pc.parent, material: id, materialKey: pc.material, ...(pc.radius === undefined ? {} : { radius: pc.radius, length: pc.length, axis: pc.axis, base: pc.base }) }
       // leaves, flowers and spines are hit by shots and blades but bodies go through them, as through the plant's collider (only trunk, stem and cactus body)
       if (isPassablePiece(pc)) mesh.userData.destructionPassable = true
+      // what loose leaves lie on (`userData.solids` of game-destruction-three, read for a passable mesh), in the mesh's space
+      if (pc.cores && isPassablePiece(pc)) mesh.userData.solids = pc.cores.map((core) => ({ center: [core.center[0] - pc.pivot[0], core.center[1] - pc.pivot[1], core.center[2] - pc.pivot[2]], half: [...core.half], rotation: [0, 0, 0, 1], kind: 'box' }))
       g.add(mesh)
     }
     g.userData = { collider: plant.collider, bendable: plant.bendable, thorny: plant.thorny, species: plant.species, bounds: plant.bounds, pieces: plant.pieces, separable: true }

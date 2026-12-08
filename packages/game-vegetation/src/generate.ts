@@ -1,4 +1,4 @@
-import type { Condition, GenerateOptions, Lod, PartKind, PieceGeometry, PieceKind, PlantMesh, PlantPiece, PlantSpec, Season, Vec3 } from './types'
+import type { Condition, GenerateOptions, Lod, PartKind, PieceCore, PieceGeometry, PieceKind, PlantMesh, PlantPiece, PlantSpec, Season, Vec3 } from './types'
 import { materialKeyForPart, type MaterialKey } from './destruction'
 import { Rng, hashMix, toSeed } from './rng'
 import { MeshBuilder } from './geometry/builder'
@@ -361,6 +361,7 @@ function buildPieces(parts: PlantMesh['parts'], builders: Record<PartKind, MeshB
       const parentTag = hang ? hang.parent : m.parent
       const parentId = parentTag !== undefined && primary.has(parentTag) ? idOf(parentTag, primary.get(parentTag)!) : undefined
       const geom = WOOD_KINDS.has(m.kind) ? pieceGeometry(tag, m, builders, scale) : undefined
+      const cores = part === 'foliage' ? coresOf(builders.foliage, r.tag, scale) : undefined
       out.push({
         id: idOf(tag, part),
         kind: m.kind,
@@ -372,11 +373,25 @@ function buildPieces(parts: PlantMesh['parts'], builders: Record<PartKind, MeshB
         pivot,
         bounds: { min, max },
         ...(geom ?? {}),
+        ...(cores ? { cores } : {}),
       })
     }
   }
   regraftCrowns(out)
   return out
+}
+
+/** The cores of the shells of leaves drawn under the builder tag `tag` (`MeshBuilder.cores`), scaled as the plant and cut at the ground the leaves are lifted onto; undefined when none. */
+function coresOf(builder: MeshBuilder, tag: string, scale: number): PieceCore[] | undefined {
+  const cores: PieceCore[] = []
+  for (const core of builder.cores) {
+    if (core.tag !== tag) continue
+    const top = (core.center[1] + core.half[1]) * scale
+    const bottom = Math.max(0, (core.center[1] - core.half[1]) * scale)
+    if (top <= bottom) continue
+    cores.push({ center: [core.center[0] * scale, (top + bottom) / 2, core.center[2] * scale], half: [core.half[0] * scale, (top - bottom) / 2, core.half[2] * scale] })
+  }
+  return cores.length > 0 ? cores : undefined
 }
 
 /** Two pieces closer than this (m) touch. */

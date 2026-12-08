@@ -58,6 +58,17 @@ export interface PlantPiece {
   axis?: Vec3
   /** wood pieces: the first point of the centreline (plant space), the end the piece hangs from */
   base?: Vec3
+  /**
+   * Leaves drawn as shells (the clumps of a crown): the core of each shell, a box inside it (plant space). Bodies go through the leaves, so leaves that come loose lie on
+   * these (`userData.solids` of their mesh), never on the fruit or the twig under them.
+   */
+  cores?: PieceCore[]
+}
+
+/** The core of a shell of leaves: an upright box inside it (plant space, meters). */
+export interface PieceCore {
+  center: Vec3
+  half: Vec3
 }
 
 /** The straight-tube fit of a wood piece (what a chopping or sawing rule needs: how thick, how long, which way). */

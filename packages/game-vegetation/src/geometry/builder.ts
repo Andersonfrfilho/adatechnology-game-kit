@@ -16,6 +16,8 @@ export class MeshBuilder {
   tag = ''
   /** centerlines of the tubes drawn so far with the piece tag they were drawn under (see `tube`), for piece geometry */
   tubes: { tag: string; path: Vec3[]; radii: number[] }[] = []
+  /** the cores of the shells of leaves drawn so far (see `clump`) with the piece tag they were drawn under: boxes inside the leaves, for `PlantPiece.cores` */
+  cores: { tag: string; center: Vec3; half: Vec3 }[] = []
   /** after `build`: contiguous triangle-index ranges per tag, in index units (3 per triangle) */
   ranges: { tag: string; indexStart: number; indexCount: number }[] = []
 
