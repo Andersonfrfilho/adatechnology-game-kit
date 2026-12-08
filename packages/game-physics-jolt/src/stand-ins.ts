@@ -45,8 +45,8 @@ const CATCH_UP_TURN = 0.06
 const HELD = 0.05
 /** How far (m) off the hull a free step leaves the boxes at most (the guess of a turning hull's path): further, something held them. */
 const DRIFT = 0.02
-/** How fast (m/s) no hull goes: a hull that moved further than this in a step was put there (a reset), and its boxes go along at once. */
-const JUMP_SPEED = 150
+/** How far (m) a hull's step may differ from what its speed took it: further, it was put there (a reset, a move by hand), and its boxes go along at once. */
+const JUMP = 0.25
 
 const addCapped = (to: [number, number, number], add: readonly number[], cap: number): void => {
   const length = Math.hypot(add[0]!, add[1]!, add[2]!)
@@ -147,6 +147,8 @@ export const createStandIn = (world: StandInWorld, chassis: BodyId, first: reado
   /** The velocity the boxes were given for the last step, and what it came out as: a contact that held them back changed it. */
   const commanded = new Float64Array(6)
   const moved = new Float64Array(6)
+  /** The hull's own velocity after the last step. */
+  const hull = new Float64Array(6)
   const wasHeld = (id: BodyId): boolean => {
     world.readVelocity(id, moved, 0)
     return Math.hypot(moved[0]! - commanded[0]!, moved[1]! - commanded[1]!, moved[2]! - commanded[2]!) > HELD
@@ -207,6 +209,8 @@ export const createStandIn = (world: StandInWorld, chassis: BodyId, first: reado
         shaped = undefined
         lastStep = -2
         isResting = false
+        wasFresh = true
+        commanded.fill(0)
         reshape()
         const made = body as BodyId | undefined
         if (made !== undefined) for (const other of ignored) world.ignorePair(made, other, true)
@@ -253,7 +257,8 @@ export const createStandIn = (world: StandInWorld, chassis: BodyId, first: reado
     }
     isResting = false
     // a hull put somewhere else while awake takes its boxes along at once, as one asleep does
-    if (lastStep === step - 1 && Math.hypot(pose[0]! - last[0]!, pose[1]! - last[1]!, pose[2]! - last[2]!) > JUMP_SPEED * h) {
+    world.readVelocity(chassis, hull, 0)
+    if (lastStep === step - 1 && Math.hypot(pose[0]! - last[0]! - hull[0]! * h, pose[1]! - last[1]! - hull[1]! * h, pose[2]! - last[2]! - hull[2]! * h) > JUMP) {
       world.setPose(body, [pose[0]!, pose[1]!, pose[2]!], [pose[3]!, pose[4]!, pose[5]!, pose[6]!], false)
       world.setVelocity(body, STILL, STILL)
       commanded.fill(0)

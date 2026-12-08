@@ -63,12 +63,15 @@ import { readContacts, watchContacts } from './watched-contacts'
 
 const NO_HIT = (): void => undefined
 
-/** The box around a body's shape, in its frame: a hull's stand-in until its host names the boxes. */
+/** The box around a body's shape, in its frame (from its origin): a hull's stand-in until its host names the boxes. */
 const boundsBoxOf = (body: JoltNS.Body): readonly StandInBox[] => {
-  const bounds = body.GetShape().GetLocalBounds()
+  const shape = body.GetShape()
+  const bounds = shape.GetLocalBounds()
+  // the shape's bounds are about its centre of mass; the body's pose is its origin
+  const mass = shape.GetCenterOfMass()
   const centre = bounds.GetCenter()
   const extent = bounds.GetExtent()
-  return [{ center: [centre.GetX(), centre.GetY(), centre.GetZ()], half: [extent.GetX(), extent.GetY(), extent.GetZ()], rotation: [0, 0, 0, 1] }]
+  return [{ center: [centre.GetX() + mass.GetX(), centre.GetY() + mass.GetY(), centre.GetZ() + mass.GetZ()], half: [extent.GetX(), extent.GetY(), extent.GetZ()], rotation: [0, 0, 0, 1] }]
 }
 
 /**
@@ -874,6 +877,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     if (properties.centreOfMass) moveCentreOfMass(this, e, properties.centreOfMass)
     e.kitMass = properties.inertia ? { mass: properties.mass, inertia: properties.inertia } : { mass: properties.mass }
     this.putMass(e, e.body.GetShape(), e.kitMass)
+    this.standIns.get(id)?.refit(boundsBoxOf(e.body))
   }
 
   setMotionQuality(id: BodyId, quality: 'discrete' | 'linearCast'): void {

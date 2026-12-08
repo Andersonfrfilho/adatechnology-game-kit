@@ -79,6 +79,11 @@ describe('the stand-in boxes keep to their hull', () => {
   it('a hull put far away while awake takes its boxes along at once', async () => {
     const { world, hull, standIn } = await setUp()
     for (let i = 0; i < 10; i++) world.stepFixed(1 / 60)
+    world.setPose(hull, [2, 5, 0], [0, 0, 0, 1], true)
+    world.stepFixed(1 / 60)
+    // a short move by hand is not motion: the boxes are not thrown after it
+    expect(speedOf(world, standIn)).toBeLessThan(12)
+    expect(distance(world, hull, standIn)).toBeLessThan(0.3)
     world.setPose(hull, [60, 5, 0], [0, 0, 0, 1], true)
     for (let i = 0; i < 2; i++) world.stepFixed(1 / 60)
     expect(distance(world, hull, standIn)).toBeLessThan(0.3)
@@ -94,6 +99,21 @@ describe('the stand-in boxes keep to their hull', () => {
     world.stepFixed(1 / 60)
     expect(speedOf(world, standIn)).toBeLessThan(12)
     expect(distance(world, hull, standIn)).toBeLessThan(0.3)
+    world.dispose()
+  })
+
+  it('the box around a hull whose centre of mass is off its origin stands where the hull is drawn, and follows a new mass', async () => {
+    const world = (await createJoltEngine()).createWorld({ fixedStep: 1 / 60 }) as JoltWorld
+    const hull = world.createBody({ shape: { kind: 'compound', children: [{ shape: { kind: 'box', half: [0.5, 0.3, 2] }, position: [0, 1, 1] }] }, motion: 'dynamic', mass: 1000, position: [0, 5, 0], gravityFactor: 0, layer: 'vehicle', user: 2 })
+    world.stepFixed(1 / 60)
+    const of = (id: BodyId): number[] => {
+      const bounds = world.bodies.get(id)!.body.GetWorldSpaceBounds()
+      return [bounds.mMin.GetY(), bounds.mMax.GetY(), bounds.mMin.GetZ(), bounds.mMax.GetZ()].map((x) => Math.round(x * 100) / 100)
+    }
+    const standIn = world.standInOf!(hull)!
+    expect(of(standIn)).toEqual(of(hull))
+    world.setMassProperties(hull, { mass: 600 })
+    expect(world.massOf(world.standInOf!(hull)!)).toBeCloseTo(600, 3)
     world.dispose()
   })
 
