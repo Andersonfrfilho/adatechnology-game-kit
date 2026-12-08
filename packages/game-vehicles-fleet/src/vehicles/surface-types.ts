@@ -4,6 +4,7 @@
  */
 import type { CarSpec, Greenhouse, LabelArgument, TumbleSpec, VehicleContext, WarpFn, WarpOptions } from '@adatechnology/game-vehicles'
 import type { Box3, ColorRepresentation, Material, Mesh, Object3D, Vector3 } from 'three'
+import type { RoofTop } from './roof-mount'
 
 /** A point on the bodywork and its outward normal. */
 export interface SurfHit {
@@ -210,6 +211,8 @@ export interface CarDetailCtx {
   wrapR: number
   bF: BumperSpec & { wrap?: number }
   bR: BumperSpec & { wrap?: number }
+  /** The top of the drawn roof: what a piece standing on the roof stands on. */
+  roofTop: RoofTop
   /** Left here by a model's own `extra`: its mast antenna and whether it has a hood ornament. */
   antenna?: Object3D
   hoodOrn?: boolean

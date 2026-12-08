@@ -6,7 +6,7 @@ import type { BufferGeometry, ColorRepresentation, Material, Mesh, MeshStandardM
 import type { AlongU, BodyOptions, CreaseOptions, SampledGrid, SideGrid, SideGridSpec, SloftOptions, CarDetailCtx, CarDetailKit, CarWarp, FleetCarSpec, LidPoint, CarGreenhouse, GridSpec, OutlineSpec, SkinSpec, SkinVertex, Surf, SurfGrid, SurfHit } from './surface-types'
 import type { FleetContext } from '../context'
 import { WIPER_FOOT, WIPER_LIFT, WIPER_REACH, WIPER_RISE, tagWiper, wiperReachOn } from './moving-parts'
-import { FIN_BASE_HALF_LENGTH, FIN_BASE_HALF_WIDTH, FIN_BASE_INTO_FIN, FIN_BASE_SEGMENTS, markRoofMount, roofBase, roofTopOf } from './roof-mount'
+import { FIN_BASE_HALF_LENGTH, FIN_BASE_HALF_WIDTH, FIN_BASE_INTO_FIN, FIN_BASE_SEGMENTS, markRoofMount, roofBase, roofFoot, roofTopOf } from './roof-mount'
 import type { RoofTop } from './roof-mount'
 
 /* Group A, motorcycles and cars. Uses only the kit API.
@@ -1228,7 +1228,7 @@ export function installMotorcyclesCars(fx: FleetContext): void {
       rx = function (y: number) {
         return profX(it, y, false)
       }
-    const I = { fx: fx, rx: rx, W: W, hw: hw, by: by, gh: gh, T: T, Wf: Wf, S: S, gap: gapMaterial(s.col) } as CarDetailCtx
+    const I = { fx: fx, rx: rx, W: W, hw: hw, by: by, gh: gh, T: T, Wf: Wf, S: S, roofTop, gap: gapMaterial(s.col) } as CarDetailCtx
     I.fxB = S.endX(1, by + 0.2)
     I.rxB = S.endX(-1, by + 0.2)
     const K = mkKit(c, S, I)
@@ -2023,6 +2023,14 @@ export function installMotorcyclesCars(fx: FleetContext): void {
         [1.18, 0.31, 0.2, wheelOpts('hubcap')],
         [-1.4, 0.31, 0.2, wheelOpts('hubcap')],
       ]
+      const sides = s.extra
+      let radio: Mesh | undefined
+      s.extra = function (c2: VehicleContext, I: CarDetailCtx) {
+        sides?.(c2, I)
+        /* short radio antenna at the rear of the roof, leaning back */
+        const footX = I.gh.rt + 0.12
+        radio = markRoofMount(c2.rod(roofFoot({ top: I.roofTop, x: footX, z: 0.3, vector: (x, y, z) => new V3(x, y, z) }), new V3(footX - 0.17, roofAt(I.gh, footX) + 0.2, 0.3), 0.005, MT.trim, { r2: 0.003 }))
+      }
       car(c, s)
       const m = c.meta,
         lit = c.state === 'damaged' ? 0.05 : 0.75,
@@ -2043,11 +2051,8 @@ export function installMotorcyclesCars(fx: FleetContext): void {
         c.text(trl('texts.n_24h_cooperative_3333_1000'), 1.5, 0.075, -0.9, 0.72, z, f, { fg: '#2c5f8a', size: 0.78, w: 1280, h: 64 })
         c.roundBox(3.4, 0.05, 0.01, 0.005, CM('#2c5f8a'), -0.25, 0.58, s2 * (m.width! / 2 + 0.003))
       })
-      /* short radio antenna, leaning back */
-      const prev = c.rod(new V3(-1.45, m.top! - 0.03, 0.3), new V3(-1.62, m.top! + 0.2, 0.3), 0.005, MT.trim, { r2: 0.003 })
-      c.deform.push(prev)
       /* the light bar and the antenna belong to the roof: they go off from a dent and go away when the roof is torn off */
-      c.zone('roof', null, null, lamps.concat([prev]), {
+      c.zone('roof', null, null, radio ? lamps.concat([radio]) : lamps, {
         onBand: function (c2: VehicleContext, b: number) {
           if (b >= 2) lamps[0].material = CM('#6b6135', { roughness: 0.6 })
         },

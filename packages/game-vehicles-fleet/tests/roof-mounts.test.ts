@@ -5,7 +5,7 @@ import { fleetVehicleIds } from '../src'
 import { makeFleetKit } from './helpers/kit'
 
 /**
- * Every piece that stands on a roof (`userData.roofMount`: the fin of the antenna, the feet of the rails), on every vehicle of the fleet: its base
+ * Every piece that stands on a roof (`userData.roofMount`: the fin of the antenna, a rod antenna, the feet of the rails), on every vehicle of the fleet: its base
  * meets the roof under it. The roof is read by rays on what is drawn, so a piece set on the line the roof is drawn from, where the shell rounds
  * that line off, fails here. No vehicle is named: a new model is checked the day it enters the fleet.
  */
@@ -18,6 +18,11 @@ const RAY_FROM = 0.05
 const RAY_FAR = 0.5
 /** Points of a piece within this of its lowest point make its base, metres. */
 const BASE_BAND = 0.002
+/** A rod at most this thick and at least this long, rising from its foot, metres: an antenna. */
+const ROD_RADIUS = 0.012
+const ROD_LENGTH = 0.1
+/** A rod whose foot is within this of the roof line or over it stands on the roof, metres. */
+const ROOF_BAND = 0.1
 
 const baseOf = (mesh: THREE.Mesh): THREE.Vector3[] => {
   const pos = mesh.geometry.attributes.position
@@ -59,4 +64,23 @@ describe('the pieces on the roof of every vehicle of the fleet', () => {
     kit.dispose(item.vehicle)
   }, 120000)
   it('the fleet has pieces on its roofs (the mark is still given)', () => expect(mounts).toBeGreaterThan(0))
+  // the antenna of a car once stood on the roof line plus a guess, unmarked, so the check above never saw it: the taxi's floated 20 cm over the rear of its roof
+  it.each(fleetVehicleIds)('%s: every rod standing at the height of the roof (an antenna) is a piece on the roof', (key) => {
+    const item = buildVehicleItem(kit, key)
+    item.root.updateMatrixWorld(true)
+    const roof = (item.vehicle.meta as { glasshouse?: { roof: number } }).glasshouse?.roof
+    const toVehicle = new THREE.Matrix4().copy(item.vehicle.root.matrixWorld).invert()
+    const unmarked: string[] = []
+    item.root.traverseVisible((o) => {
+      const mesh = o as THREE.Mesh
+      if (roof === undefined || !mesh.isMesh || mesh.geometry.type !== 'CylinderGeometry' || mesh.userData.roofMount) return
+      const { radiusTop, radiusBottom, height } = (mesh.geometry as THREE.CylinderGeometry).parameters
+      if (Math.max(radiusTop, radiusBottom) > ROD_RADIUS || height < ROD_LENGTH) return
+      const foot = new THREE.Vector3(0, -height / 2, 0).applyMatrix4(mesh.matrixWorld).applyMatrix4(toVehicle)
+      const tip = new THREE.Vector3(0, height / 2, 0).applyMatrix4(mesh.matrixWorld).applyMatrix4(toVehicle)
+      if (foot.y >= roof - ROOF_BAND && tip.y - foot.y > height / 2) unmarked.push(`rod at x ${foot.x.toFixed(2)} z ${foot.z.toFixed(2)}`)
+    })
+    expect(unmarked, `${key}: rods on the roof that are not pieces on the roof`).toEqual([])
+    kit.dispose(item.vehicle)
+  }, 120000)
 })

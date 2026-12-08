@@ -1,5 +1,5 @@
 /** Cabin interior: seats, steering wheel, dashboard and bus rows. */
-import type { ColorRepresentation, Material, MeshStandardMaterial, Object3D } from './three-types'
+import type { ColorRepresentation, Material, Mesh, MeshStandardMaterial, Object3D } from './three-types'
 
 import type { SeatRole } from '@adatechnology/game-contracts'
 
@@ -91,6 +91,30 @@ function housingsUnder(c: BuildContext, rect: SideRect): WheelHousing[] {
   })
 }
 
+/** The least a place of a rear bench keeps between the wheel housings, metres: a rear bench of three gives each place about 0.35 to 0.45 m of cushion. */
+const MIN_PLACE_WIDTH = 0.35
+/** How far ahead of a housing's arch the hip line of a bench stands, metres: the sit bones rest on the whole width of the place. */
+const HIP_AHEAD_OF_HOUSING = 0.1
+/** The furthest a bench is brought forward to stand ahead of a housing, metres: further and it takes the legroom of the row. */
+const MAX_BENCH_SHIFT = 0.35
+
+/**
+ * Where a bench of `places` places stands so that its hip line is ahead of the arch of a housing that would leave each place under `MIN_PLACE_WIDTH`
+ * between the housings: just ahead of the arch, as a real rear bench sits ahead of the axle. `x` when no housing narrows it or the arch is too far to reach.
+ */
+function benchAheadOfHousings(c: BuildContext, { x, y, places }: { readonly x: number; readonly y: number; readonly places: number }): number {
+  let ahead = x
+  for (const h of c.wheelHousings) {
+    if (h.x > x || h.z0 <= 0 || y <= h.bottom || (2 * (h.z0 - HOUSING_GAP)) / places >= MIN_PLACE_WIDTH) continue
+    const reachOut = h.r + HOUSING_GAP
+    const dy = y - h.y
+    if (Math.abs(dy) >= reachOut) continue
+    const edge = h.x + Math.sqrt(reachOut * reachOut - dy * dy) + HIP_AHEAD_OF_HOUSING
+    if (edge - x <= MAX_BENCH_SHIFT) ahead = Math.max(ahead, edge)
+  }
+  return ahead
+}
+
 /** A stretch of a floor along the vehicle and its half-width across. */
 type FloorStretch = { readonly x0: number; readonly x1: number; readonly half: number }
 /** A floor slab between `x0` and `x1`, `half` wide each side, with its top and bottom (`y0`, `y1`). */
@@ -131,6 +155,71 @@ function clearOfHousings(c: BuildContext, { rect, z0, z1 }: SeatBox): [number, n
     if (hi > h.z0) hi = Math.min(hi, inner)
   }
   return hi - lo > 0.02 ? [lo, hi] : null
+}
+
+/** A box of a seat as `roundBox` draws it: its length (along the vehicle), height and width, its middle and its turn about the z axis. */
+type SeatPart = { readonly len: number; readonly height: number; readonly width: number; readonly x: number; readonly y: number; readonly z: number; readonly angle: number }
+/** A stretch of a seat part along its long side (`from`..`to`, from its middle, along its length or its height) and what it keeps across (`z0`..`z1`). */
+type PartPiece = { readonly from: number; readonly to: number; readonly z0: number; readonly z1: number }
+/** The pieces of a seat part and the side they run along: its length (a cushion, a base) or its height (a backrest). */
+type PartPieces = { readonly alongLength: boolean; readonly pieces: readonly PartPiece[] }
+/** A piece of a seat shorter or narrower than this is left out, metres. */
+const MIN_PIECE = 0.02
+/** How far inside the faces of the wider piece a narrower piece of the same seat part runs, metres (no two faces in one plane, CLAUDE.md §13). */
+const INSET = 0.002
+
+/**
+ * A seat part cut round the wheel housings it meets, as a real seat is shaped round the arches: only the stretch of the part that meets a housing,
+ * at the part's own height and turn, is cut back to the housing's inner side (with the gap); the rest keeps its whole width. A backrest above the arch
+ * keeps its width while the cushion under it goes round the arch. Null when the part meets no housing.
+ */
+function piecesClearOfHousings(c: BuildContext, part: SeatPart): PartPieces | null {
+  const alongLength = part.len >= part.height
+  const half = (alongLength ? part.len : part.height) / 2
+  const across = (alongLength ? part.height : part.len) / 2
+  const cos = Math.cos(part.angle)
+  const sin = Math.sin(part.angle)
+  const top = part.y + Math.abs(sin) * (part.len / 2) + Math.abs(cos) * (part.height / 2)
+  const z0 = part.z - part.width / 2
+  const z1 = part.z + part.width / 2
+  const cuts = c.wheelHousings.flatMap((h) => {
+    if (top <= h.bottom || (z1 <= h.z0 && z0 >= -h.z0)) return []
+    const dx = h.x - part.x
+    const dy = h.y - part.y
+    const u = dx * cos + dy * sin
+    const v = -dx * sin + dy * cos
+    const reachOut = h.r + HOUSING_GAP
+    const off = Math.max(0, Math.abs(alongLength ? v : u) - across)
+    if (off >= reachOut) return []
+    const along = alongLength ? u : v
+    const reach = Math.sqrt(reachOut * reachOut - off * off)
+    const from = Math.max(-half, along - reach)
+    const to = Math.min(half, along + reach)
+    return from < to ? [{ from, to, h }] : []
+  })
+  if (cuts.length === 0) return null
+  const edges = [...new Set([-half, half, ...cuts.flatMap((cut) => [cut.from, cut.to])])].sort((a, b) => a - b)
+  const pieces: PartPiece[] = []
+  for (let i = 0; i + 1 < edges.length; i++) {
+    const from = edges[i]!
+    const to = edges[i + 1]!
+    if (to - from < MIN_PIECE) continue
+    const middle = (from + to) / 2
+    let lo = z0
+    let hi = z1
+    for (const { from: a, to: b, h } of cuts) {
+      if (middle <= a || middle >= b) continue
+      const inner = h.z0 - HOUSING_GAP
+      if (inner <= 0) hi = lo
+      if (lo < -h.z0) lo = Math.max(lo, -inner)
+      if (hi > h.z0) hi = Math.min(hi, inner)
+    }
+    if (hi - lo < MIN_PIECE) continue
+    const last = pieces[pieces.length - 1]
+    if (last && last.to === from && last.z0 === lo && last.z1 === hi) pieces[pieces.length - 1] = { ...last, to }
+    else pieces.push({ from, to, z0: lo, z1: hi })
+  }
+  return { alongLength, pieces }
 }
 
 /**
@@ -189,7 +278,7 @@ export function installInterior(kit: Kit) {
       return gp
     }
     const PR = o.parent
-    let w = o.w || 0.5
+    const w = o.w || 0.5
     const h = o.h || 0.28
     const mat = o.mat || MATERIALS.seat
     const dir = o.dir || 1
@@ -215,53 +304,53 @@ export function installInterior(kit: Kit) {
     const baseH = Math.max(0.04, h - 0.1)
     const backX = bx - (dir * sl * back) / 2
     const backY = fl + h + (cs * back) / 2 - 0.03
-    const backHalf = { x: Math.abs(cs) * 0.06 + Math.abs(sl) * (back / 2), y: Math.abs(sl) * 0.06 + Math.abs(cs) * (back / 2) }
     const hx = bx - dir * sl * (back + 0.1)
     const hy = fl + h + cs * (back + 0.1) - 0.03
-    const boxesOfSeat = (): SeatBox[] => {
-      const pw = w / n
-      const hw = Math.min(0.26, pw * 0.62)
-      const across = (zc: number, zw: number): { z0: number; z1: number } => ({ z0: zc - zw / 2, z1: zc + zw / 2 })
-      const boxes: SeatBox[] = [
-        { rect: { x0: x - cl * 0.35, x1: x + cl * 0.35, y0: fl, y1: fl + baseH }, ...across(z, w * 0.85) },
-        { rect: { x0: x - cl / 2 - 0.01, x1: x + cl / 2 + 0.01, y0: fl + h - 0.12, y1: fl + h + 0.02 }, ...across(z, w) },
-      ]
-      for (let j = 0; j < n; j++) {
-        const zz = z + (j - (n - 1) / 2) * pw
-        boxes.push({ rect: { x0: backX - backHalf.x, x1: backX + backHalf.x, y0: backY - backHalf.y, y1: backY + backHalf.y }, ...across(zz, pw - (n > 1 ? 0.02 : 0)) })
-        if (o.headrest !== false) boxes.push({ rect: { x0: hx - 0.08, x1: hx + 0.08, y0: hy - 0.14, y1: hy + 0.08 }, ...across(zz, hw) })
-      }
-      return boxes
+    // each part is cut only where it meets a housing (a seat standing on a podium is above them, one hung from a part is not in the body's frame)
+    const isCut = !PR && !podium
+    const drawPart = (part: SeatPart, r: number, partMat: Material, turned: boolean): { mesh: Mesh | null; cut: PartPieces | null } => {
+      const cut = isCut ? piecesClearOfHousings(c, part) : null
+      if (!cut) return { mesh: c.roundBox(part.len, part.height, part.width, r, partMat, part.x, part.y, part.z, turned ? { rot: [0, 0, part.angle], parent: PR } : { parent: PR }), cut }
+      if (cut.pieces.length === 0) return { mesh: null, cut }
+      // a piece narrower than the one next to it runs into it by its rounding, 2 mm inside its faces, so the cushion has no groove where it narrows
+      const holds = (wider: PartPiece | undefined, piece: PartPiece): wider is PartPiece => !!wider && wider.z0 <= piece.z0 && wider.z1 >= piece.z1 && wider.z1 - wider.z0 > piece.z1 - piece.z0
+      const pieces = cut.pieces.map((piece, i) => {
+        const before = cut.pieces[i - 1]
+        const after = cut.pieces[i + 1]
+        const from = holds(before, piece) ? Math.max(before.from + INSET, piece.from - r) : piece.from
+        const to = holds(after, piece) ? Math.min(after.to - INSET, piece.to + r) : piece.to
+        const inset = from < piece.from || to > piece.to ? 2 * INSET : 0
+        const middle = (from + to) / 2
+        const across = (piece.z0 + piece.z1) / 2 - part.z
+        return cut.alongLength
+          ? I.roundedBoxGeometry(to - from, part.height - inset, piece.z1 - piece.z0, r).translate(middle, 0, across)
+          : I.roundedBoxGeometry(part.len - inset, to - from, piece.z1 - piece.z0, r).translate(0, middle, across)
+      })
+      const mesh = c.add(pieces.length === 1 ? pieces[0]! : I.mergeGeometries(pieces), partMat, part.x, part.y, part.z, PR)
+      if (pieces.length > 1) for (const piece of pieces) piece.dispose()
+      if (turned) mesh.rotation.set(0, 0, part.angle)
+      return { mesh, cut }
     }
-    const entersHousing = (box: SeatBox): boolean => {
-      const kept = clearOfHousings(c, box)
-      return !kept || kept[0] !== box.z0 || kept[1] !== box.z1
-    }
-    // a seat one of whose boxes goes into a housing is narrowed whole, to what it keeps clear of the housings: the places by the housings lose what
-    // went into them, the middle one keeps its width, and each place is drawn and seated from what it keeps, so nobody sits past the cushion
-    const seatKept = !PR && boxesOfSeat().some(entersHousing) ? clearOfHousings(c, { rect: seatRect(), z0: z - w / 2, z1: z + w / 2 }) : null
+    const { mesh: base } = drawPart({ len: cl * 0.7, height: baseH, width: w * 0.85, x, y: fl + baseH / 2, z, angle: 0 }, 0.03, MATERIALS.plastic, false)
+    if (podium && base) requestPodium(c, { ...podium, base })
+    const cushion = drawPart({ len: cl, height: 0.12, width: w, x, y: fl + h - 0.05, z, angle: dir * 0.06 }, 0.05, mat, true).cut
+    // who sits on a place sits on the cushion along the hip line (the middle of the cushion): a place by a housing keeps what the cushion keeps there
+    const hipLine = cushion?.pieces.find((piece) => piece.from <= 0 && piece.to >= 0)
+    const pw = w / n
     const places = Array.from({ length: n }, (_, j): { z: number; w: number } => {
-      const place = { z: z + (j - (n - 1) / 2) * (w / n), w: w / n }
-      if (!seatKept) return place
-      const low = Math.max(place.z - place.w / 2, seatKept[0])
-      const high = Math.min(place.z + place.w / 2, seatKept[1])
+      const place = { z: z + (j - (n - 1) / 2) * pw, w: pw }
+      if (!hipLine) return place
+      const low = Math.max(place.z - place.w / 2, hipLine.z0)
+      const high = Math.min(place.z + place.w / 2, hipLine.z1)
       return low === place.z - place.w / 2 && high === place.z + place.w / 2 ? place : { z: (low + high) / 2, w: high - low }
     })
-    if (seatKept) {
-      z = (seatKept[0] + seatKept[1]) / 2
-      w = seatKept[1] - seatKept[0]
-    }
-    const base = c.roundBox(cl * 0.7, baseH, w * 0.85, 0.03, MATERIALS.plastic, x, fl + baseH / 2, z, { parent: PR })
-    if (podium) requestPodium(c, { ...podium, base })
-    c.roundBox(cl, 0.12, w, 0.05, mat, x, fl + h - 0.05, z, { rot: [0, 0, dir * 0.06], parent: PR })
-    for (const { z: zz, w: pw } of places) {
+    // the backrests and headrests stand on the bench's own places, each cut only where it meets a housing
+    for (let j = 0; j < n; j++) {
+      const zz = z + (j - (n - 1) / 2) * pw
       const hw = Math.min(0.26, pw * 0.62)
-      c.roundBox(0.12, back, pw - (n > 1 ? 0.02 : 0), 0.05, mat, backX, backY, zz, {
-        rot: [0, 0, dir * lean],
-        parent: PR,
-      })
+      drawPart({ len: 0.12, height: back, width: pw - (n > 1 ? 0.02 : 0), x: backX, y: backY, z: zz, angle: dir * lean }, 0.05, mat, true)
       if (o.headrest !== false) {
-        c.roundBox(0.09, 0.15, hw, 0.04, mat, hx, hy, zz, { rot: [0, 0, dir * lean], parent: PR })
+        drawPart({ len: 0.09, height: 0.15, width: hw, x: hx, y: hy, z: zz, angle: dir * lean }, 0.04, mat, true)
         ;[-1, 1].forEach(function (q) {
           c.rod(
             new V3(hx, hy - 0.06, zz + q * hw * 0.25),
@@ -429,6 +518,7 @@ export function installInterior(kit: Kit) {
           if (back > 0.44) back -= 0.02
           else x += 0.02
         }
+      if (r > 0) x = benchAheadOfHousings(c, { x, y: fl + seatH * 0.95 - 0.05, places: r === 2 ? 2 : 3 })
       if (r === 0) {
         if (o.front === 'bench') {
           const wb = zi * 2 - 0.62

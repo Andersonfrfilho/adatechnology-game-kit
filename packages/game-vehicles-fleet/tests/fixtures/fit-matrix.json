@@ -95,7 +95,7 @@
       },
       "rear_left": {
         "fits": false,
-        "reason": "legs"
+        "reason": "shoulders"
       },
       "rear_center": {
         "fits": false,
@@ -103,7 +103,7 @@
       },
       "rear_right": {
         "fits": false,
-        "reason": "legs"
+        "reason": "shoulders"
       }
     }
   },
@@ -488,8 +488,7 @@
         "reason": "legs"
       },
       "rear_center": {
-        "fits": false,
-        "reason": "shoulders"
+        "fits": true
       },
       "rear_right": {
         "fits": false,
@@ -524,8 +523,7 @@
         "reason": "legs"
       },
       "rear_center": {
-        "fits": false,
-        "reason": "shoulders"
+        "fits": true
       },
       "rear_right": {
         "fits": false,
@@ -559,8 +557,7 @@
         "reason": "legs"
       },
       "rear_center": {
-        "fits": false,
-        "reason": "shoulders"
+        "fits": true
       },
       "rear_right": {
         "fits": false,
@@ -1682,7 +1679,7 @@
       },
       "rear_left": {
         "fits": false,
-        "reason": "legs"
+        "reason": "shoulders"
       },
       "rear_center": {
         "fits": false,
@@ -1690,7 +1687,7 @@
       },
       "rear_right": {
         "fits": false,
-        "reason": "legs"
+        "reason": "shoulders"
       }
     }
   },
@@ -1897,16 +1894,14 @@
         "fits": true
       },
       "rear_left": {
-        "fits": false,
-        "reason": "head"
+        "fits": true
       },
       "rear_center": {
         "fits": false,
-        "reason": "head"
+        "reason": "shoulders"
       },
       "rear_right": {
-        "fits": false,
-        "reason": "head"
+        "fits": true
       }
     }
   },

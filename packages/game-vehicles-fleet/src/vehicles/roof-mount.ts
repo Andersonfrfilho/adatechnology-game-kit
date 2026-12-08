@@ -60,6 +60,18 @@ export function roofBase({ top, x, z, halfLength, halfWidth, height, vector, geo
   return geometry
 }
 
+export type RoofFootParams = {
+  readonly top: RoofTop
+  readonly x: number
+  readonly z: number
+  readonly vector: (x: number, y: number, z: number) => Vector3
+}
+
+/** The foot of a rod standing on the roof (an antenna): on the drawn roof at (x, z), set a hair into it, never on the line the roof is drawn from plus a guess. */
+export function roofFoot({ top, x, z, vector }: RoofFootParams): Vector3 {
+  return vector(x, top(x, z) - FOOT_INTO_ROOF, z)
+}
+
 /** Marks a piece that stands on the roof: the fleet's guard checks that its base meets the roof. */
 export function markRoofMount<T extends Mesh>(mesh: T): T {
   mesh.userData.roofMount = true

@@ -15,6 +15,11 @@ import { raycastSlab, trianglesInSlab } from './tri-index'
 /** A ray whose direction in the shell's space has less than this along x stays in one slab of it (the side's rays run across the car). */
 const SLAB_STRAIGHT = 1e-12
 
+/** How far a rod standing on the roof (the antenna) is set into it, metres: a hair, so it neither floats nor shows through. */
+const ANTENNA_INTO_ROOF = 0.003
+/** Height a probe of the roof starts from, over any roof, metres. */
+const ROOF_PROBE_FROM = 6
+
 type WheelOptions = Parameters<BuildContext['wheel']>[4] & { track?: number }
 /** A wheel of `kit.car`: [x, radius, width, options]. */
 export type CarWheel = readonly [number, number, number, WheelOptions?]
@@ -74,6 +79,8 @@ export function installCar(kit: Kit) {
   const { makeMaterial, MATERIALS } = I
 
   const shells = new WeakMap<BuildContext, Mesh>()
+  /* the roof shell of a car `kit.car` drew: what its antenna stands on */
+  const roofs = new WeakMap<BuildContext, Mesh>()
   /* the body side of the lower shell at (x, y): the shut lines and trim lie on it, whatever its curvature */
   function sideHitter(c: BuildContext, sd: number): (x: number, y: number) => SideHit | null {
     const shell = shells.get(c)
@@ -103,6 +110,17 @@ export function installCar(kit: Kit) {
       const p = h.point.clone().applyMatrix4(toVehicle)
       return { p, n }
     }
+  }
+
+  /* the top of the drawn roof at x along the middle of the car; the line the roof is drawn from without a roof drawn here or where the probe meets nothing */
+  function drawnTopOf(c: BuildContext, x: number): number {
+    const roof = roofs.get(c)
+    if (!roof) return c.meta.top
+    c.vehicle.updateMatrixWorld(true)
+    const world = c.vehicle.matrixWorld
+    const ray = new THREE.Raycaster(new V3(x, ROOF_PROBE_FROM, 0).applyMatrix4(world), new V3(0, -1, 0).transformDirection(world))
+    const hit = ray.intersectObject(roof, false)[0]
+    return hit ? hit.point.applyMatrix4(world.clone().invert()).y : c.meta.top
   }
 
   /* ================= generic car ================= */
@@ -178,7 +196,7 @@ export function installCar(kit: Kit) {
         }),
       )
     }
-    I.shell(c, { items: ghItems, W: gh.Wg, col: s.roofCol || s.col, T: T, holes: gHoles, sub: intr ? 0.12 : 0.2 })
+    roofs.set(c, I.shell(c, { items: ghItems, W: gh.Wg, col: s.roofCol || s.col, T: T, holes: gHoles, sub: intr ? 0.12 : 0.2 }))
     kit.sideWindows(
       c,
       polys,
@@ -437,7 +455,12 @@ export function installCar(kit: Kit) {
     }
     c.cylinder(0.035, 0.035, 0.22, MATERIALS.steel, br - 0.05, by + 0.04, W * 0.3, 'x')
     m.exhaust = new V3(br - 0.17, by + 0.04, W * 0.3)
-    if (!s.noAntenna && m.roof) c.rod(new V3(m.roof.x0 + 0.1, m.top, 0), new V3(m.roof.x0 - 0.05, m.top + 0.22, 0), 0.008, MATERIALS.trim)
+    if (!s.noAntenna && m.roof) {
+      // the foot stands on the drawn roof, which rounds off the line `m.top` is read from
+      const footX = m.roof.x0 + 0.1
+      const antenna = c.rod(new V3(footX, drawnTopOf(c, footX) - ANTENNA_INTO_ROOF, 0), new V3(m.roof.x0 - 0.05, m.top + 0.22, 0), 0.008, MATERIALS.trim)
+      antenna.userData.roofMount = true
+    }
     /* s.track (or w[3].track): track width from tyre centre to tyre centre; without it the tyre touches the body edge */
     ;(s.wheels || []).forEach(function (w) {
       const tk = (w[3] && w[3].track) || s.track

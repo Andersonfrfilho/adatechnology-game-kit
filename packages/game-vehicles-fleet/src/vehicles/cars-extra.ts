@@ -5,7 +5,7 @@ import { DIVISION_HALF, divisionSpan, doorEdgesOf, doorGlassSplits, greenhouseFo
 import type { FleetContext } from '../context'
 import { SHUT_LINE_RADIUS, markFinishDetail, shutLinePoints } from '@adatechnology/game-vehicles'
 import { WIPER_FOOT, WIPER_LIFT, WIPER_REACH, WIPER_RISE, markSunroof, tagWiper, warpWiperSpindles, wiperReachOn } from './moving-parts'
-import { FIN_BASE_HALF_LENGTH, FIN_BASE_HALF_WIDTH, FIN_BASE_INTO_FIN, FIN_BASE_SEGMENTS, markRoofMount, roofBase, roofTopOf } from './roof-mount'
+import { FIN_BASE_HALF_LENGTH, FIN_BASE_HALF_WIDTH, FIN_BASE_INTO_FIN, FIN_BASE_SEGMENTS, markRoofMount, roofBase, roofFoot, roofTopOf } from './roof-mount'
 import type { RoofTop } from './roof-mount'
 import { CREASE_FOLD_AT, CREASE_FOLD_FADE, CREASE_FOLD_LIFT, CREASE_FOLD_SINK, bodySide, creaseHeightAt, markRaised } from './side-design'
 
@@ -1104,7 +1104,7 @@ export function installCarsExtra(fx: FleetContext): void {
       rx = function (y: number) {
         return profX(it, y, false)
       }
-    const I = { fx: fx, rx: rx, W: W, hw: hw, by: by, gh: gh, T: T, Wf: Wf, S: S, gap: gapMaterial(s.col) } as CarDetailCtx
+    const I = { fx: fx, rx: rx, W: W, hw: hw, by: by, gh: gh, T: T, Wf: Wf, S: S, roofTop, gap: gapMaterial(s.col) } as CarDetailCtx
     I.fxB = S.endX(1, by + 0.2)
     I.rxB = S.endX(-1, by + 0.2)
     const K = mkKit(c, S, I)
@@ -1814,12 +1814,7 @@ export function installCarsExtra(fx: FleetContext): void {
             I.K.skin(Gs, CM('#1d1e20', { roughness: 0.7 }), { yb: 0.53, yt: 0.575, off: 0.008, thick: 0.012, nv: 1, u0: 0.01, u1: 0.99 })
           })
           /* mast antenna at the front of the roof */
-          const an = c.rod(
-            new V3(gh.ft - 0.12, roofAt(gh, gh.ft - 0.12) + 0.04, -0.55),
-            new V3(gh.ft - 0.42, roofAt(gh, gh.ft - 0.12) + 0.5, -0.55),
-            0.004,
-            MT.trim,
-          )
+          const an = markRoofMount(c.rod(roofFoot({ top: I.roofTop, x: gh.ft - 0.12, z: -0.55, vector: (x, y, z) => new V3(x, y, z) }), new V3(gh.ft - 0.42, roofAt(gh, gh.ft - 0.12) + 0.5, -0.55), 0.004, MT.trim))
           c.deform.push(an)
           I.antenna = an
         },
@@ -2127,12 +2122,7 @@ export function installCarsExtra(fx: FleetContext): void {
               { col: hex, h: 0.02 },
             )
           })
-          const an = c.rod(
-            new V3(gh.ft - 0.1, roofAt(gh, gh.ft - 0.1) + 0.04, 0),
-            new V3(gh.ft - 0.4, roofAt(gh, gh.ft - 0.1) + 0.42, 0),
-            0.004,
-            MT.trim,
-          )
+          const an = markRoofMount(c.rod(roofFoot({ top: I.roofTop, x: gh.ft - 0.1, z: 0, vector: (x, y, z) => new V3(x, y, z) }), new V3(gh.ft - 0.4, roofAt(gh, gh.ft - 0.1) + 0.42, 0), 0.004, MT.trim))
           c.deform.push(an)
         },
       })
