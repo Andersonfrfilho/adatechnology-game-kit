@@ -100,4 +100,35 @@ describe('the hands of a blow travel inside the arms', () => {
     expect(checked, 'level and high blows of every family land in the view').toBeGreaterThanOrEqual(14)
   })
 
+  it("the chord is measured from where the trunk's trials put the strike's start (`trunkMotion`), not from a turn about the centre", () => {
+    // the trunk's motion as a turn about `axis` through `centre` by `angle`: p' = R p + (centre − R centre)
+    const motionOf = (axis: Vec3, centre: Vec3, angle: number): { turn: [number, number, number, number]; shift: Vec3 } => {
+      const half = Math.sin(angle / 2)
+      const turn: [number, number, number, number] = [axis[0] * half, axis[1] * half, axis[2] * half, Math.cos(angle / 2)]
+      const cos = Math.cos(angle)
+      const sin = Math.sin(angle)
+      const along = dot(axis, centre) * (1 - cos)
+      const turned: Vec3 = [
+        centre[0] * cos + (axis[1] * centre[2] - axis[2] * centre[1]) * sin + axis[0] * along,
+        centre[1] * cos + (axis[2] * centre[0] - axis[0] * centre[2]) * sin + axis[1] * along,
+        centre[2] * cos + (axis[0] * centre[1] - axis[1] * centre[0]) * sin + axis[2] * along,
+      ]
+      return { turn, shift: minus(centre, turned) }
+    }
+    const path = createHandPath()
+    let differed = 0
+    for (const each of cases) {
+      if (each.attack.stroke.path === 'thrust') continue
+      const input = inputOf(each, fullReach(each, path))
+      const told = solveHandPath(input, path).turnEffective
+      // the trunk's trials saying what the old count assumed give the same path
+      const same = solveHandPath({ ...input, trunkMotion: motionOf([...input.axis], [...input.centre], input.turn.trunk) }, path).turnEffective
+      expect(same, `${each.name}: a trunk turned by its own turn about the centre`).toBeCloseTo(told, 9)
+      // a trunk that had turned the other way at the strike's start puts it ahead of the impact: the chord no longer leads, and the hands' turn is what pays for it
+      const against = solveHandPath({ ...input, trunkMotion: motionOf([...input.axis], [...input.centre], -2 * input.turn.trunk - 1) }, path).turnEffective
+      if (Math.abs(against - told) > 1e-6) differed++
+    }
+    expect(differed, 'swings whose turn the trunk turned against changes').toBeGreaterThanOrEqual(10)
+  })
+
 })

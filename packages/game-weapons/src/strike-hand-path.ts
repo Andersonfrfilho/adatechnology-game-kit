@@ -68,6 +68,11 @@ export interface HandPathInput {
   readonly view: readonly HandPathPlane[] | null
   /** The hold's rest as the blow starts (grip and tool axis); null: the windup starts at the stroke's start. */
   readonly rest: { readonly grip: Vec3; readonly tool: Vec3 } | null
+  /**
+   * The chest at the strike's start in the frame of the chest at the impact (its turn, a unit quaternion `[x, y, z, w]`, and where its origin is), from the body's trials: the trunk's
+   * own motion over the strike, which carries the striking part with the hands. Absent or null, a turn of `turn.trunk` about the axis through the centre.
+   */
+  readonly trunkMotion?: { readonly turn: readonly [number, number, number, number]; readonly shift: Vec3 } | null
 }
 
 export type HandPathSection = 'windup' | 'strike' | 'follow' | 'recover'
@@ -182,6 +187,18 @@ const rotate = (out: Vec3, a: Readonly<Vec3>, axis: Readonly<Vec3>, angle: numbe
   // axis × a = -(a × axis)
   return set(out, a[0] * cos - x * sin + axis[0] * along, a[1] * cos - y * sin + axis[1] * along, a[2] * cos - z * sin + axis[2] * along)
 }
+/** Turns `a` in place by the trunk's turn (`HandPathInput.trunkMotion`): a + 2w(q × a) + 2q × (q × a). */
+const turnByTrunk = (a: Vec3): Vec3 => {
+  const q = body.trunkTurn
+  const w = body.trunkTurnW
+  const x = q[1] * a[2] - q[2] * a[1]
+  const y = q[2] * a[0] - q[0] * a[2]
+  const z = q[0] * a[1] - q[1] * a[0]
+  const xx = q[1] * z - q[2] * y
+  const yy = q[2] * x - q[0] * z
+  const zz = q[0] * y - q[1] * x
+  return set(a, a[0] + 2 * (w * x + xx), a[1] + 2 * (w * y + yy), a[2] + 2 * (w * z + zz))
+}
 /** The unit direction `share` of the way from unit `from` to unit `to` on the great circle, into `out`. */
 const slerpDirection = (out: Vec3, from: Readonly<Vec3>, to: Readonly<Vec3>): Vec3 => {
   const share = want.share
@@ -218,6 +235,7 @@ export const HAND_PATH_SHAPES = 8
 /** The input's vectors, copied once per solve into the solver's own tuples. */
 const body = {
   working: vec(), support: vec(), centre: vec(), axis: vec(), aim: vec(), grip: vec(), tool: vec(), hasRest: false, rest: { grip: vec(), tool: vec() },
+  hasTrunkMotion: false, trunkTurn: vec(), trunkTurnW: 1, trunkShift: vec(),
   sphereCount: 0, sphereCentre: Array.from({ length: HAND_PATH_SHAPES }, vec), sphereRadius: new Float64Array(HAND_PATH_SHAPES),
   capsuleCount: 0, capsuleFrom: Array.from({ length: HAND_PATH_SHAPES }, vec), capsuleTo: Array.from({ length: HAND_PATH_SHAPES }, vec), capsuleRadius: new Float64Array(HAND_PATH_SHAPES),
   planeCount: 0, planeNormal: Array.from({ length: HAND_PATH_SHAPES }, vec), planeOffset: new Float64Array(HAND_PATH_SHAPES),
@@ -237,6 +255,13 @@ const readBody = (input: HandPathInput): void => {
   copy(body.grip, input.impact.grip)
   copy(body.tool, input.impact.tool)
   body.hasRest = input.rest !== null
+  const motion = input.trunkMotion ?? null
+  body.hasTrunkMotion = motion !== null
+  if (motion) {
+    set(body.trunkTurn, motion.turn[0], motion.turn[1], motion.turn[2])
+    body.trunkTurnW = motion.turn[3]
+    copy(body.trunkShift, motion.shift)
+  }
   if (input.rest) {
     copy(body.rest.grip, input.rest.grip)
     copy(body.rest.tool, input.rest.tool)
@@ -506,10 +531,15 @@ const chordLeads = (input: HandPathInput, path: HandPath): boolean => {
   const length = input.tool.length
   addScaled(s.impact, body.grip, body.tool, length)
   addScaled(s.start, first.grip, first.tool, length)
-  // the trunk was wound back by its own turn at the strike's start: about the axis through the centre
-  subtract(s.start, s.start, body.centre)
-  rotate(s.start, s.start, body.axis, input.turn.trunk)
-  addScaled(s.start, s.start, body.centre, 1)
+  // the trunk was where its trials have it at the strike's start; told nothing, wound back by its own turn about the axis through the centre
+  if (body.hasTrunkMotion) {
+    turnByTrunk(s.start)
+    addScaled(s.start, s.start, body.trunkShift, 1)
+  } else {
+    subtract(s.start, s.start, body.centre)
+    rotate(s.start, s.start, body.axis, input.turn.trunk)
+    addScaled(s.start, s.start, body.centre, 1)
+  }
   subtract(s.chord, s.impact, s.start)
   if (lengthOf(s.chord) < 1e-6) return true
   normalize(s.chord)
