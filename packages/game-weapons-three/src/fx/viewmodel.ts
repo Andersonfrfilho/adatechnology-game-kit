@@ -853,6 +853,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       hand.updateMatrixWorld(true)
       // the hold of the gun, with no hand away at the body: the span below keeps the supporting hand within reach of the grip, not of a hand fetching a round from the belt
       const targets = targetsOf(THREE, held, session.model.root.getWorldQuaternion(rootQuaternion), feedHand ? 0 : magazineHand, held.works ? workWeights(held.works, player?.running ?? []) : undefined)
+      // a gun lowered to be reloaded is not held up before the eye: the arms reach it with no view bend (the Remington's left palm stood 3 cm off its pump through the reload)
+      if (targets.slideL?.heldUp && options.tool?.().reloading) targets.slideL = { ...targets.slideL, heldUp: false }
       const trigger = session.model.parts.trigger
       // a gun carried at the hip fires by the thumb on its spade grip: the whole hand, the index too, closes on the handle; any other gun: the index finger of the hand that holds it, on its trigger
       if (session.model.parts.carry === 'hip') targets.fingers = { index: 1 }
