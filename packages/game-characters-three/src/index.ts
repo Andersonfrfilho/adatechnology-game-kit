@@ -91,7 +91,7 @@ export type { HandWater, HandWaterAnchor, HandWaterAnchors, PalmFrame } from './
 export type { AvatarClimbPose, AvatarEvent, AvatarFixturePose, AvatarItemUsePose, AvatarUpdate, PlayPoseOptions, PlayerAvatar, PlayerAvatarColors, PlayerAvatarOptions, PlayerAvatarSpec } from './player/avatar'
 export type { AvatarViewMode } from './player/head-hiding'
 export type { AvatarViewOptions } from './player/avatar'
-export type { ReachView } from './player/arm-reach'
+export type { ReachEnvelope, ReachEnvelopeQuery, ReachView } from './player/arm-reach'
 export { ARM_REACH, HAND_GROUP_BASIS } from './player/arm-reach'
 export { ARM_JOINT_LIMITS, elbowFlexionOf, limitHandToForearm, wristAllowedForearm, wristAnglesOf, wristReachOf } from './joint-limits'
 export type { WristAngles, WristParams } from './joint-limits'

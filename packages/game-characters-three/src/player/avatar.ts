@@ -27,7 +27,7 @@ import { BUILDER_MOUTH, createBestBuilder } from '../rich/best-builder'
 import { createRigAnimator } from '../rich/animator'
 import type { PoseTargets, RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
-import { ARM_REACH, createArmReach, type ReachView } from './arm-reach'
+import { ARM_REACH, createArmReach, type ReachEnvelope, type ReachEnvelopeQuery, type ReachView } from './arm-reach'
 import { createHandWater, palmFrameOf } from './hand-water'
 import { createFingerWrap, type WrapFinger, type WrapHand } from './finger-wrap'
 import { closeTrunk } from './close-trunk'
@@ -275,6 +275,8 @@ export type PlayerAvatar = {
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
   /** That arm's length from the shoulder joint to the middle of the palm, stretched, metres of the world: a shorter body (or arm) reaches less far. */
   armLength(side: 'R' | 'L'): number
+  /** How near and how far from its shoulder joint that arm delivers the palm (`ArmReach.envelope`): exactly where `reach` stops the hand. */
+  reachEnvelope(side: 'R' | 'L', query?: ReachEnvelopeQuery): ReachEnvelope
   /**
    * Brings the hands to where the tool in them asks (`HandTargets`, world space) after `update`: shoulder, elbow and wrist each bend inside the human range, the chest turns and the shoulder
    * blade slides toward a hand out of reach. Null, a strike playing (but one of `body` channels, which leaves the arms to the tool) or the body going down leave
@@ -1184,6 +1186,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     shoulder: (side) => armOf[side].g as unknown as THREE_NS.Object3D,
     reached: (side) => (asked[side] ? armReach.handPose(side) : null),
     armLength: (side) => armReach.length(side),
+    reachEnvelope: (side, query) => armReach.envelope(side, query),
     trialReach(targets, view) {
       if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return null
       root.updateMatrixWorld(true)

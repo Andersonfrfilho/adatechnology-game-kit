@@ -106,7 +106,18 @@ export type ArmReach = {
   trial(targets: HandTargets, view?: ReachView | null): Readonly<Record<Side, HandPose>> | null
   /** The arm's length from the shoulder joint to the middle of the palm, stretched, metres of the world (the rig's own bones, at the body's scale). */
   length(side: Side): number
+  /**
+   * How far from its shoulder joint (as the pose leaves it) this arm delivers the middle of the palm, fingers along the line, metres of the world: `far` is exactly where `apply`
+   * stops the wrist (`wristCap`, the shoulder blade's slide past it, the palm), `near` the wrist with the elbow folded all the way. The same numbers the reach clamps to, so a hand
+   * asked for nearer than `far` lands and one past it stops short.
+   */
+  envelope(side: Side, query?: ReachEnvelopeQuery): ReachEnvelope
 }
+
+/** What the reach is asked with: a view (`ReachView`: its bend holds), the arm supporting (its own bend), a blow (`HandTargets.strike`: no view bend). */
+export type ReachEnvelopeQuery = { readonly view?: boolean; readonly support?: boolean; readonly strike?: boolean }
+/** Metres from the shoulder joint to the middle of the palm, the nearest and the farthest the arm delivers (`ArmReach.envelope`). */
+export type ReachEnvelope = { readonly near: number; readonly far: number }
 
 /**
  * Three-joint reach of the rich body: shoulder (ball), elbow (hinge) and wrist (bend and twist), each kept inside its human range. The hand frame is the one of `HandPose`
@@ -190,6 +201,12 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   const limitOf = (side: Side, upperLength: number, fore: number): number => {
     if (!bendLimit) return (upperLength + fore) * ARM_REACH.slack
     return Math.sqrt(upperLength * upperLength + fore * fore + 2 * upperLength * fore * Math.cos(bendLimit[side === support ? 1 : 0]))
+  }
+
+  /** The farthest from its (slid) shoulder the reach puts the wrist: the elbow kept from locking, and in a view kept at its bend (`limitOf`). */
+  const wristCap = (side: Side, upperLength: number, fore: number): number => {
+    const lockLimit = Math.sqrt(upperLength * upperLength + fore * fore + 2 * upperLength * fore * Math.cos(ARM_REACH.elbowMin))
+    return bendLimit ? Math.min(lockLimit, limitOf(side, upperLength, fore)) : lockLimit
   }
 
   /** The wrist joint and the world orientation of the hand group for a hand pose. */
@@ -303,8 +320,7 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     const pole = side === support ? ARM_REACH.elbowPoleSupport : ARM_REACH.elbowPole
     v.pole.set(pole[0] * arm.outward, pole[1], pole[2]).applyQuaternion(q.body)
     // the elbow keeps a little bend: shorten the line to the wrist rather than lock it
-    const lockLimit = Math.sqrt(up * up + fore * fore + 2 * up * fore * Math.cos(ARM_REACH.elbowMin))
-    const most = bendLimit ? Math.min(lockLimit, limitOf(side, up, fore)) : lockLimit
+    const most = wristCap(side, up, fore)
     const least = Math.sqrt(up * up + fore * fore + 2 * up * fore * Math.cos(ARM_REACH.elbowMax))
     const line = v.c.copy(v.wrist).sub(v.shoulder)
     const distance = Math.min(most, Math.max(least, line.length()))
@@ -543,6 +559,7 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     for (let index = 0; index < 4; index++) into.quaternion[index] = from.quaternion[index] ?? 0
   }
 
+  const envelopeOut = { near: 0, far: 0 }
   const armReach: ArmReach = {
     apply(targets, view) {
       if (!targets || (!targets.R && !targets.L)) return
@@ -601,6 +618,21 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       copyLanded(landed.L, trialKept.landed.L)
       atRest = rest
       return trialPoses
+    },
+    envelope(side, query = {}) {
+      const arm = arms[side]
+      arm.g.updateWorldMatrix(true, false)
+      const { upper: up, fore, palm } = lengthsOf(arm)
+      const kept = { bend: bendLimit, support }
+      bendLimit = query.view && !query.strike ? ARM_REACH.viewBend : null
+      support = query.support ? side : side === 'R' ? 'L' : 'R'
+      const cap = wristCap(side, up, fore)
+      bendLimit = kept.bend
+      support = kept.support
+      const least = Math.sqrt(up * up + fore * fore + 2 * up * fore * Math.cos(ARM_REACH.elbowMax))
+      envelopeOut.near = least
+      envelopeOut.far = cap + ARM_REACH.protraction + palm
+      return envelopeOut
     },
     length(side) {
       // asked every frame by the host's hold frame: the same sum as `lengthsOf`, with no object made
