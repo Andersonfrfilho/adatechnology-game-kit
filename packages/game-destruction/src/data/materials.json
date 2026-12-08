@@ -127,6 +127,21 @@
  },
  {
   "id": "wood_soft",
+  "trickle": {
+   "streams": [
+    {
+     "debris": "dust",
+     "color": 13808778,
+     "perSecond": 1.5,
+     "size": 0.3
+    }
+   ],
+   "seconds": [
+    2,
+    3
+   ],
+   "chance": 0.4
+  },
   "density": 500,
   "hpPerKg": 90,
   "penetration": 9,
@@ -172,6 +187,21 @@
  },
  {
   "id": "wood_hard",
+  "trickle": {
+   "streams": [
+    {
+     "debris": "dust",
+     "color": 13213806,
+     "perSecond": 1.2,
+     "size": 0.3
+    }
+   ],
+   "seconds": [
+    2,
+    3
+   ],
+   "chance": 0.4
+  },
   "density": 750,
   "hpPerKg": 140,
   "penetration": 14,
@@ -216,6 +246,21 @@
  },
  {
   "id": "plywood",
+  "trickle": {
+   "streams": [
+    {
+     "debris": "dust",
+     "color": 14204048,
+     "perSecond": 1.5,
+     "size": 0.3
+    }
+   ],
+   "seconds": [
+    2,
+    3
+   ],
+   "chance": 0.4
+  },
   "density": 600,
   "hpPerKg": 70,
   "penetration": 7,
@@ -263,6 +308,21 @@
  },
  {
   "id": "mdf",
+  "trickle": {
+   "streams": [
+    {
+     "debris": "dust",
+     "color": 12426604,
+     "perSecond": 2.5,
+     "size": 0.35
+    }
+   ],
+   "seconds": [
+    2,
+    4
+   ],
+   "chance": 0.5
+  },
   "density": 750,
   "hpPerKg": 45,
   "penetration": 6,
@@ -404,6 +464,27 @@
  },
  {
   "id": "concrete",
+  "trickle": {
+   "streams": [
+    {
+     "debris": "dust",
+     "color": 10197653,
+     "perSecond": 3,
+     "size": 0.5
+    },
+    {
+     "debris": "chips",
+     "color": 9079172,
+     "perSecond": 2,
+     "size": 0.35
+    }
+   ],
+   "seconds": [
+    2,
+    4
+   ],
+   "chance": 0.5
+  },
   "density": 2300,
   "hpPerKg": 14,
   "penetration": 18,
@@ -449,6 +530,27 @@
  },
  {
   "id": "brick",
+  "trickle": {
+   "streams": [
+    {
+     "debris": "chips",
+     "color": 10242611,
+     "perSecond": 2.5,
+     "size": 0.6
+    },
+    {
+     "debris": "dust",
+     "color": 12168860,
+     "perSecond": 3,
+     "size": 0.5
+    }
+   ],
+   "seconds": [
+    2,
+    5
+   ],
+   "chance": 0.6
+  },
   "density": 1900,
   "hpPerKg": 12,
   "penetration": 14,
@@ -480,6 +582,27 @@
  },
  {
   "id": "plaster",
+  "trickle": {
+   "streams": [
+    {
+     "debris": "ash",
+     "color": 15723491,
+     "perSecond": 2.5,
+     "size": 0.9
+    },
+    {
+     "debris": "dust",
+     "color": 15986922,
+     "perSecond": 2,
+     "size": 0.4
+    }
+   ],
+   "seconds": [
+    2,
+    4
+   ],
+   "chance": 0.6
+  },
   "density": 850,
   "hpPerKg": 18,
   "penetration": 3,
@@ -1032,6 +1155,27 @@
  },
  {
   "id": "mortar",
+  "trickle": {
+   "streams": [
+    {
+     "debris": "dust",
+     "color": 12168860,
+     "perSecond": 3,
+     "size": 0.5
+    },
+    {
+     "debris": "chips",
+     "color": 10787980,
+     "perSecond": 1.5,
+     "size": 0.3
+    }
+   ],
+   "seconds": [
+    2,
+    4
+   ],
+   "chance": 0.5
+  },
   "density": 1900,
   "hpPerKg": 10,
   "penetration": 12,

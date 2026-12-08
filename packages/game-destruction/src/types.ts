@@ -116,6 +116,29 @@ export interface MaterialThermal {
   smoke?: 'white' | 'grey' | 'black'
 }
 
+/** One stream of what keeps falling from a damaged spot (`MaterialTrickle.streams`): a debris kind, its colour and how many a second at the start. */
+export interface TrickleStream {
+  debris: DebrisKind
+  /** `0xRRGGBB`. */
+  color: number
+  /** Particles a second right after the hit; it fades to none over the trickle's life. */
+  perSecond: number
+  /** Multiplier on the debris kind's size (default 1). */
+  size?: number
+}
+
+/**
+ * What keeps falling for a few seconds from a spot the material was damaged at (a hole's edge, a chip, a crater, a breach): loose crumbs and mortar dust
+ * of brick, grit of concrete, flakes of plaster, a little sawdust of wood (`MaterialDef.trickle`).
+ */
+export interface MaterialTrickle {
+  streams: readonly TrickleStream[]
+  /** Seconds it lasts, a random span `[min, max]`. */
+  seconds: [number, number]
+  /** Share of the damaged spots that keep crumbling, 0..1: not every hole does. */
+  chance: number
+}
+
 /** What one kind of blow does to a material where it lands (`MaterialDef.hits`). */
 export interface MaterialHit {
   /**
@@ -182,6 +205,8 @@ export interface MaterialDef {
   hitDebris: DebrisKind
   /** Debris emitted when the part fractures. */
   breakDebris: DebrisKind
+  /** What keeps falling for a few seconds from where it was damaged (see `MaterialTrickle`); none when omitted. */
+  trickle?: MaterialTrickle
   /** A ballistic hit at a grazing angle (below this many degrees from the surface) ricochets; 0 = never (default 0). */
   ricochetDeg?: number
   thermal: MaterialThermal

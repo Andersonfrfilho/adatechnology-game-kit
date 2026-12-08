@@ -1644,7 +1644,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     spalls.push([layer.index, face, lp[0], lp[1], lp[2], radius])
     if (spalls.length > MAX_SPALLS) spalls.shift()
     markDamaged(p)
-    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: layer.index, point: wp, area: Math.PI * radius * radius })
+    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: layer.index, point: wp, area: Math.PI * radius * radius, material: layer.mat.id })
     debris(o, p, layer.mat.hitDebris, wp, normal, 5, 2, src, layer.mat.id)
     setStage(o, p, 1, {}, src)
   }
@@ -1652,7 +1652,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /** A crater in the bare surface of a part (concrete): the surface around the hit flakes off with its dust, drawn as a spall of the core (`layer` -1). */
   const crater = (o: ObjRT, p: PartRT, wp: Vec3, normal: Vec3, radius: number, src?: string) => {
     markDamaged(p)
-    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: -1, point: wp, area: Math.PI * radius * radius })
+    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: -1, point: wp, area: Math.PI * radius * radius, material: p.mat.id })
     debris(o, p, p.mat.breakDebris, wp, normal, 6, 1.5, src)
     setStage(o, p, 1, {}, src)
   }

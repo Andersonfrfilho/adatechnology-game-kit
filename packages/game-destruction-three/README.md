@@ -106,6 +106,7 @@ loose meshes. An invalid range (outside the geometry or empty) throws from `bind
 | `hole` | dark disc decal on the surface (and on the exit side of a through hole); a crack star on transparent materials; sparks on metal | `impact_*` |
 | `crack` | star of jagged white lines on glass (transparent materials) only; an opaque body draws no lines, its damage shows as chips, holes and dents | `impact_*` |
 | `ricochet` | sparks along the reflected direction | `ricochet` |
+| (after `hole`, `spall`, `chip`, `stage`) | some of the damaged spots keep crumbling for 2 to 5 s, as the material's `trickle` says (brick: red crumbs and mortar dust; concrete: dust and grit; plaster: thin flakes; wood: a little sawdust), fewer as they age; at most 12 spots and 6 particles a frame (half on `low`) | |
 | `debris` | a burst of the requested kind (`sparks`, `dust`, `shards`, `splinters`, `chips`, `fibers`, `leaves`, `drips`, `ash`, `smoke`, `steam`) | |
 | `fracture` | part hidden; fragments (boxes, thin irregular prisms for shards) with gravity, ground bounce, settling, sleep and shrink-away; debris burst by style | `shatter_glass`, `crumble`, `splinter`, `impact_*` |
 | `spall` | opaque patch (disc decal) in the colour of the part's core material where a coat came off, under the holes; sits on the face of the mesh the point is nearest to (the thin axis of its world box) | |
