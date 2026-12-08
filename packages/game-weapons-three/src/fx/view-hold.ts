@@ -88,9 +88,11 @@ export type ViewHoldPlacement = {
   readonly mirror?: boolean
   /** How far the tool is at its rest (`Hold.rest`), 0 at the ready hold to 1 at rest (eased by the host through a blow). */
   readonly rest?: number
+  /** The tool has an edge (toward its model's +z, the `bladeEdge` mark): at rest it is carried with that edge ahead. */
+  readonly edged?: boolean
 }
 
-const scratch = { rest: null as THREE_NS.Vector3 | null, xAxis: null as THREE_NS.Vector3 | null, zAxis: null as THREE_NS.Vector3 | null, lean: null as THREE_NS.Quaternion | null, grip: null as THREE_NS.Vector3 | null, hip: null as THREE_NS.Vector3 | null, aimed: null as THREE_NS.Vector3 | null, tilt: null as THREE_NS.Quaternion | null, pitch: null as THREE_NS.Quaternion | null, across: null as THREE_NS.Vector3 | null }
+const scratch = { roll: null as THREE_NS.Quaternion | null, rest: null as THREE_NS.Vector3 | null, xAxis: null as THREE_NS.Vector3 | null, zAxis: null as THREE_NS.Vector3 | null, lean: null as THREE_NS.Quaternion | null, grip: null as THREE_NS.Vector3 | null, hip: null as THREE_NS.Vector3 | null, aimed: null as THREE_NS.Vector3 | null, tilt: null as THREE_NS.Quaternion | null, pitch: null as THREE_NS.Quaternion | null, across: null as THREE_NS.Vector3 | null }
 const ease = (k: number): number => k * k * (3 - 2 * k)
 
 /** Puts the gun in the first-person view (`VIEW_HOLD`): the hand on the camera and turned with it, the holder at the hip pose eased to the sights by `aim`, plus `offset`. */
@@ -104,9 +106,18 @@ export function placeInView(placement: ViewHoldPlacement): void {
   scratch.xAxis ??= new THREE.Vector3(1, 0, 0)
   scratch.zAxis ??= new THREE.Vector3(0, 0, 1)
   // and by its lean across the view, the head toward the upper hand's side (`rest.lean`), turned first
-  const lean = (hold.rest?.lean ?? 0) * resting * (placement.mirror ? -1 : 1)
-  const restGrip = hold.rest ? scratch.rest.set(hold.rest.grip[0], hold.rest.grip[1], hold.rest.grip[2]).applyAxisAngle(scratch.zAxis, -(hold.rest.lean ?? 0)).applyAxisAngle(scratch.xAxis, -hold.rest.tilt) : null
-  const gripAt = (axis: 0 | 1 | 2): number => hold.grip[axis] + ((restGrip ? restGrip.getComponent(axis) : hold.grip[axis]) - hold.grip[axis]) * resting
+  const side = placement.mirror ? -1 : 1
+  const lean = (hold.rest?.lean ?? 0) * resting * side
+  // a blade at rest is turned a quarter about its length after the tilt (`roll` below), and its grip with it: the mirror of the grip is taken first, then turned back
+  const roll = placement.edged && hold.rest?.tilt ? -Math.sign(hold.rest.tilt) * (Math.PI / 2) : 0
+  const restGrip = hold.rest
+    ? scratch.rest.set(side * hold.rest.grip[0], hold.rest.grip[1], hold.rest.grip[2]).applyAxisAngle(scratch.zAxis, -side * (hold.rest.lean ?? 0)).applyAxisAngle(scratch.xAxis, -hold.rest.tilt).applyAxisAngle(scratch.zAxis, -roll)
+    : null
+  // the grip on the side the hold is on: the ready hold's mirrored, the rest's already is
+  const gripAt = (axis: 0 | 1 | 2): number => {
+    const ready = axis === 0 ? side * hold.grip[0] : hold.grip[axis]
+    return ready + ((restGrip ? restGrip.getComponent(axis) : ready) - ready) * resting
+  }
   holder.scale.setScalar(1)
   hand.position.copy(camera.position)
   hand.quaternion.copy(camera.quaternion)
@@ -118,16 +129,21 @@ export function placeInView(placement: ViewHoldPlacement): void {
     scratch.tilt ??= new THREE.Quaternion()
     hand.quaternion.multiply(scratch.tilt.setFromAxisAngle(new THREE.Vector3(1, 0, 0), tilt))
   }
+  // the model lies down the view with its edge (+z) to the right (x); a blade at rest is turned a quarter about its length, the edge down (-y), which the tilt that stands it up turns
+  // ahead: carried edge to the right it showed its flat to the eye, and the hands' knuckles (toward the edge) faced out of the body's side
+  if (roll && resting > 0) {
+    scratch.roll ??= new THREE.Quaternion()
+    hand.quaternion.multiply(scratch.roll.setFromAxisAngle(scratch.zAxis, roll * resting))
+  }
   hand.scale.setScalar(1)
   holder.position.set(0, 0, 0)
   hand.updateMatrixWorld(true)
   scratch.hip ??= new THREE.Vector3()
   const hip = scratch.hip
-  const side = placement.mirror ? -1 : 1
   if (right) {
     scratch.grip ??= new THREE.Vector3()
     const grip = hand.worldToLocal(right.part.localToWorld(scratch.grip.copy(right.offset)))
-    hip.set(side * gripAt(0) - grip.x, gripAt(1) - grip.y, gripAt(2) - grip.z)
+    hip.set(gripAt(0) - grip.x, gripAt(1) - grip.y, gripAt(2) - grip.z)
   } else hip.set(side * NO_GRIP_REAR[0], NO_GRIP_REAR[1], NO_GRIP_REAR[2] + box.min.x)
   // aimed: the gun's sight line on the line of the eye, `fromRear` along it at `distance` ahead; the holder turns model (x, y, z) to the eye's (z, y, -x)
   const k = ease(Math.max(0, Math.min(1, placement.aim)))

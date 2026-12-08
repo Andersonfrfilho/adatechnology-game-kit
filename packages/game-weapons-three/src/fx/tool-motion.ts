@@ -4,6 +4,7 @@
  * the arms alike, in the first-person view and on the body.
  */
 
+import type * as THREE_NS from 'three'
 import { MELEE_FAMILIES } from '@adatechnology/game-weapons'
 
 /** One key of a motion: the share of its time (0..1), the offset from the hold (metres) and the turn (radians, Euler x then y then z: x raises the point, y swings it to the left, z rolls it about itself). */
@@ -159,4 +160,31 @@ export function sampleToolMotion(motion: ToolMotion, at: number): Omit<ToolMotio
   const s = b.at > a.at ? ease((t - a.at) / (b.at - a.at)) : 1
   const mix = (p: readonly number[], q: readonly number[]): [number, number, number] => [p[0]! + (q[0]! - p[0]!) * s, p[1]! + (q[1]! - p[1]!) * s, p[2]! + (q[2]! - p[2]!) * s]
   return { offset: mix(a.offset, b.offset), turn: mix(a.turn, b.turn) }
+}
+
+/**
+ * The turn about a tool's own length (radians, about the placement's z: the tool lies down -z with its edge toward +x) that has its edge (`bladeEdge`) lead the blow: facing the way the
+ * head goes through the motion's fastest stretch between two keys (the strike), at the middle of that stretch, square to the length. `toHead`: from the point the motion turns about (the
+ * grip, or where the hold hangs from) to the middle of the head, at the hold, in the placement's frame. 0 when no stretch moves the head across its length (a thrust leads with the point).
+ */
+export function edgeLeadRoll(THREE: typeof THREE_NS, motion: ToolMotion, toHead: THREE_NS.Vector3): number {
+  const keys = motion.keys
+  const euler = new THREE.Euler()
+  const head = (key: Omit<ToolMotionKey, 'at'>, out: THREE_NS.Vector3): THREE_NS.Vector3 =>
+    out.copy(toHead).applyEuler(euler.set(key.turn[0], key.turn[1], key.turn[2])).add(new THREE.Vector3(key.offset[0], key.offset[1], key.offset[2]))
+  let fastest = -1
+  let way: THREE_NS.Vector3 | null = null
+  let middle = 0
+  for (let k = 1; k < keys.length; k++) {
+    const a = keys[k - 1]!, b = keys[k]!
+    const step = head(b, new THREE.Vector3()).sub(head(a, new THREE.Vector3()))
+    const speed = step.length() / Math.max(1e-6, b.at - a.at)
+    if (speed > fastest) [fastest, way, middle] = [speed, step, (a.at + b.at) / 2]
+  }
+  if (!way) return 0
+  // the way in the tool's own frame halfway through the stretch; its part across the length is where the edge should face
+  const turn = sampleToolMotion(motion, middle).turn
+  const local = way.applyQuaternion(new THREE.Quaternion().setFromEuler(euler.set(turn[0], turn[1], turn[2])).invert())
+  if (Math.hypot(local.x, local.y) < 0.3 * local.length()) return 0
+  return Math.atan2(local.y, local.x)
 }

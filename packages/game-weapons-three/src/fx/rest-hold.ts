@@ -1,8 +1,8 @@
 import type * as THREE_NS from 'three'
 import type { HoldFrame } from '@adatechnology/game-contracts'
 
-import { reachScale } from './body-hold'
-import type { HandAnchor } from './hand-hold'
+import { BODY_HOLD, reachScale } from './body-hold'
+import type { HandAnchor, MirrorPlane } from './hand-hold'
 
 /**
  * How a body carries a tool held by its handle at rest, in third person (owner, 2026-12-08). The rest is written as the working hand's pose, wrist straight, so the arm always reaches
@@ -21,18 +21,37 @@ export const REST_HOLD = {
     across: 0,
   },
   /**
-   * In two hands, a low ready: both forearms ahead, the fists before the belly and the lower chest, the handle diagonal across the body, the head before the working shoulder and no
-   * higher than it, clear of the face. `grip` is the working (upper) hand's, straight ahead of its own shoulder and a little out, so the forearm reaching it points ahead as the rest's
-   * axes have it (a fist before the belly was reached with the forearm across the body, and the straight wrist asked bent to 0.8 of its range). The handle leans across the body
-   * only so far (`across`): leaned more, it ran toward the side a third-person camera on the right looks from, and the near fist hid the far one (owner, 2026-12-08).
+   * In two hands, a low ready with the working arm drawn in (owner, 2026-12-08, repouso-lado.jpg: both arms reached out nearly straight and leaned the same way): its upper arm hangs
+   * straight down at the ribs (`upperArm`, radians ahead of straight down), the elbow bent near a right angle (`elbow`, the flexion), so the upper fist is at the lower chest, close to
+   * the body, holding the haft up there; the forearm is then a little above level, the handle about square to it leans its head a little back and its base
+   * ahead and low, where the support hand holds it farther out. The wrist bends a little toward the little finger (`radial` below 0) and the handle leans across the body to the
+   * working side (`across`), so a long haft's head stands beside the face, over the working shoulder: bent toward the thumb, or upright, it came back into the face as a blow ended. The
+   * working grip and the forearm's way follow from the arm (`armRest`), at the body's own reach.
    */
   two: {
-    grip: [0.06, -0.3, -0.34],
-    forearmDown: 0.55,
-    radial: 0.2,
-    across: 0.3,
+    upperArm: 0,
+    elbow: 1.75,
+    radial: -0.05,
+    across: 0.6,
   },
 } as const
+
+/** A rest written as the working hand's grip and the forearm's way: one hand's as it is, two hands' from the arm that holds it there (`armRest`). */
+type Rest = { readonly grip: readonly [number, number, number]; readonly forearmDown: number; readonly radial: number; readonly across: number }
+
+/**
+ * The working hand's grip and its forearm's way from an arm bent as `REST_HOLD.two` says: the upper arm and the forearm (to the middle of the palm) each half of the arm's reach
+ * (`BODY_HOLD.reach`, a grown body's; scaled to the body with the grip), in the shoulder's vertical plane ahead, the fist straight ahead of its shoulder.
+ */
+const armRest = ({ upperArm, elbow, radial, across }: (typeof REST_HOLD)['two']): Rest => {
+  const segment = BODY_HOLD.reach / 2
+  const forearm = upperArm + elbow
+  const ahead = segment * (Math.sin(upperArm) + Math.sin(forearm))
+  const down = segment * (Math.cos(upperArm) + Math.cos(forearm))
+  return { grip: [0, -down, -ahead], forearmDown: Math.PI / 2 - forearm, radial, across }
+}
+
+const RESTS: Readonly<Record<'one' | 'two', Rest>> = { one: REST_HOLD.one, two: armRest(REST_HOLD.two) }
 
 export type RestOnBody = {
   readonly THREE: typeof THREE_NS
@@ -47,6 +66,8 @@ export type RestOnBody = {
   readonly headToWorking: boolean
   /** A left-handed player's: the mirror image across the body's middle plane. */
   readonly mirror: boolean
+  /** The tool's own middle plane its left-hand hold is mirrored across (`Hold.mirrorPlane`; z when absent). */
+  readonly mirrorPlane?: MirrorPlane
 }
 
 const scratch = {
@@ -59,7 +80,7 @@ const scratch = {
 }
 
 /** The tool's frame at rest (model x toward the head, z the edge's way), right-handed, in the body's own frame. */
-const restAxes = (rest: (typeof REST_HOLD)['one' | 'two'], lean: number, out: THREE_NS.Vector3[]): void => {
+const restAxes = (rest: Rest, lean: number, out: THREE_NS.Vector3[]): void => {
   const [axis, edge, side] = out as [THREE_NS.Vector3, THREE_NS.Vector3, THREE_NS.Vector3]
   // the forearm ahead and down, the handle square to it and up; the wrist's bend toward the thumb turns both about the back of the hand
   const toward = rest.forearmDown - rest.radial
@@ -80,12 +101,14 @@ export const restOnBody = (placement: RestOnBody): void => {
   scratch.now ??= new THREE.Quaternion()
   scratch.vectors ??= Array.from({ length: 5 }, () => new THREE.Vector3())
   const [axis, edge, side, grip, now] = scratch.vectors as [THREE_NS.Vector3, THREE_NS.Vector3, THREE_NS.Vector3, THREE_NS.Vector3, THREE_NS.Vector3]
-  const rest = placement.twoHands ? REST_HOLD.two : REST_HOLD.one
+  const rest = placement.twoHands ? RESTS.two : RESTS.one
   restAxes(rest, placement.twoHands ? (placement.headToWorking ? rest.across : -rest.across) : 0, scratch.vectors)
-  // a left hand is the mirror of a right one, and so is its tool: across the body's middle plane, with the model's z (the side the mirrored anchors are on) the other way
+  // a left hand is the mirror of a right one, and so is its tool: across the body's middle plane, with the tool's middle plane its anchors were mirrored across (`mirrorPlane`) the
+  // other way. Across its flat middle (y) a blade keeps its edge ahead; across z the edge went back
   if (placement.mirror) {
     axis.x = -axis.x
-    edge.set(edge.x, -edge.y, -edge.z)
+    if (placement.mirrorPlane === 'y') edge.x = -edge.x
+    else edge.set(edge.x, -edge.y, -edge.z)
   }
   side.crossVectors(edge, axis)
   const yaw = scratch.yaw.setFromEuler(scratch.euler.set(0, scratch.euler.setFromQuaternion(scratch.yaw.set(...frame.quaternion), 'YXZ').y, 0, 'YXZ'))

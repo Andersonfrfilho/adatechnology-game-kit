@@ -15,6 +15,8 @@ export type DrawItemWeaponParams = {
   /** Quarter turns about z after `turn`: stands a flat item up on its edge (the brass knuckles worn with the rings facing forward). */
   readonly roll?: number
   readonly flip: boolean
+  /** The way the blade's edge faces in the item model's own frame (`WeaponItemModel.edge`): the drawn weapon is turned about its length so that edge faces +z. */
+  readonly edge?: readonly [number, number, number] | undefined
   /** Where the hands close, as fractions of the length from its middle (-0.5 the tail, 0.5 the head): the right hand's `handle`, the left hand's `support`. */
   readonly grips?: WeaponGrips | undefined
 }
@@ -83,6 +85,23 @@ function reachOfHalves({ THREE, root }: Context): number[] {
 function headToPositiveX(context: Context, flip: boolean): void {
   const reach = reachOfHalves(context)
   if (reach[0] > reach[1] !== flip) context.root.rotateOnWorldAxis(new context.THREE.Vector3(0, 1, 0), Math.PI)
+}
+
+/**
+ * A blade's edge to +z, the way every hold, rest and blow of the kit takes for it (the knuckles toward the edge, `holdOfProp`): laying the item flat and turning its head to +x leave
+ * the edge on whichever side of the length the item model drew it, so an axe drawn with its bit to -z was carried and swung with the edge toward the body (owner, 2026-12-08).
+ * The edge is given in the item's own frame (`root`'s): a half turn about the length (x) takes it from -z to +z and keeps the head at +x and the flat side across y.
+ */
+function edgeToPositiveZ(context: Context, edge: readonly [number, number, number] | undefined): void {
+  if (!edge) return
+  const { THREE, group, root } = context
+  root.updateMatrix()
+  const way = new THREE.Vector3(...edge).applyQuaternion(root.quaternion)
+  if (way.z < 0) root.rotateOnWorldAxis(new THREE.Vector3(1, 0, 0), Math.PI)
+  // an empty `bladeEdge`: the tool has an edge, toward +z (the hands turn it so the edge faces ahead at rest and leads a blow)
+  const marker = new THREE.Object3D()
+  marker.name = 'bladeEdge'
+  group.add(marker)
 }
 
 /**
@@ -161,7 +180,7 @@ function restOnFloor({ THREE, group, root }: Context, grips: WeaponGrips): void 
   })
 }
 
-export function drawItemWeapon({ THREE, def, items, itemId, turn, roll, flip, grips }: DrawItemWeaponParams): THREE_NS.Group {
+export function drawItemWeapon({ THREE, def, items, itemId, turn, roll, flip, edge, grips }: DrawItemWeaponParams): THREE_NS.Group {
   const { root } = (items ?? DEFAULT_ITEM_MODELS).build(THREE, { id: itemId, category: 'weapon', size: [0, 0, 0], model: itemId })
   const group = markKitOrigin(new THREE.Group(), { owner: 'game-weapons-three', kind: 'weapon', id: def.id })
   group.name = def.id
@@ -169,6 +188,7 @@ export function drawItemWeapon({ THREE, def, items, itemId, turn, roll, flip, gr
   const context: Context = { THREE, group, root }
   layFlat(context, turn, roll)
   headToPositiveX(context, flip)
+  edgeToPositiveZ(context, edge)
   restOnFloor(context, grips ?? ONE_HAND_GRIP)
   return group
 }
