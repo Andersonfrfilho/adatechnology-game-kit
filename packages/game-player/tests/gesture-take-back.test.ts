@@ -55,6 +55,24 @@ describe('the hand takes an arrow back to the quiver', () => {
     expect(distance(held.at(-1)!.position, QUIVER), 'let go at the quiver').toBeLessThan(0.08)
   })
 
+  it('stopped before the hand had it, the take is let go of once (null), so the host can take it again', () => {
+    const { hands } = setup()
+    const carried: (HandPose | null)[] = []
+    hands.start({ gesture: 'pick_up', at: () => [0.2, 0.02, -0.35], onAct: () => undefined, carryTo: () => QUIVER, carry: (hand) => void carried.push(hand) })
+    hands.step(1 / 60)
+    hands.cancel()
+    expect(carried).toEqual([null])
+  })
+
+  it('the hand carries what it took by the front of the body, below the shoulder, on its way to a quiver on the back', () => {
+    const { hands } = setup()
+    const held: HandPose[] = []
+    hands.start({ gesture: 'pick_up', at: () => [0.2, 0.02, -0.35], onAct: () => undefined, carryTo: () => QUIVER, carry: (hand) => void (hand && held.push(hand)) })
+    for (let k = 0; k < 240 && hands.busy; k++) hands.step(1 / 60)
+    // up off the floor while still ahead of the body (-z), not on the straight line from the floor to the back, which is behind the eye by the time it is that high
+    expect(held.some((pose) => pose.position[1] > 0.6 && pose.position[2] < -0.25)).toBe(true)
+  })
+
   it('pull_out: the other hand is braced on the target round the arrow while the working one draws it straight out', () => {
     const { hands, crouches } = setup({ R: true, L: false })
     const shaft: Vec3 = [0, 1.3, -0.55]

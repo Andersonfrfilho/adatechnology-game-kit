@@ -73,7 +73,7 @@ export interface GestureHands {
   cancel(): void
 }
 
-type Going = { readonly start: GestureStart; readonly hand: BodyHand; readonly turn: KnobTurn | null; readonly timeline: GestureTimeline; readonly reach: ReachPlan; progress: GestureProgress; elapsed: number; held: boolean }
+type Going = { readonly start: GestureStart; readonly hand: BodyHand; readonly turn: KnobTurn | null; readonly timeline: GestureTimeline; readonly reach: ReachPlan; progress: GestureProgress; elapsed: number; held: boolean; letGo: boolean }
 
 /** Whether the hand holds the thing now: from the act's start until it gets to where it is kept. */
 const holds = (progress: GestureProgress): boolean => progress.phase === 'act' || (progress.phase === 'back' && progress.progress < GESTURE_CARRY_SHARE && !progress.done)
@@ -96,7 +96,8 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
     going = null
     // the body stands back up at its own pace (`step` goes on moving it)
     body.release()
-    if (was?.held) was.start.carry?.(null)
+    // let go of what it holds, or of what it went for (a take stopped before the hand had it); once only
+    if (was && !was.letGo) was.start.carry?.(null)
   }
   /** The working hand's pose now, for a gesture whose thing goes with the hand. */
   const handPoseOf = (now: Going, rest: Pose): HandPose | null => {
@@ -114,6 +115,7 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
       now.start.carry(handPoseOf(now, deps.restOf(now.hand)))
     } else if (now.held) {
       now.held = false
+      now.letGo = true
       now.start.carry(null)
     }
   }
@@ -135,7 +137,7 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
       const reach = body.plan([shoulder[0], shoulder[1], shoulder[2]], [at[0], at[1], at[2]])
       if (!reach.ok) return { ok: false, reason: reach.reason ?? 'too_high' }
       const timeline = createGestureTimeline(start.gesture, undefined, start.carryTo !== undefined)
-      going = { start, hand, turn: start.turn?.() ?? null, timeline, reach, progress: timeline.advance(0), elapsed: 0, held: false }
+      going = { start, hand, turn: start.turn?.() ?? null, timeline, reach, progress: timeline.advance(0), elapsed: 0, held: false, letGo: false }
       return { ok: true, hand }
     },
     step(dt) {

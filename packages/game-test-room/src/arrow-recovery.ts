@@ -39,6 +39,11 @@ export interface ArrowRecoveryDeps {
   readonly gesture?: ((gesture: HostGesture) => boolean) | undefined
   readonly quiverAt?: (() => Vec3 | null) | undefined
   readonly recovered?: ((caliberId: string, kind: 'arrow' | 'point') => void) | undefined
+  /**
+   * The layer the hand is drawn on (the first-person layer in the first person, drawn over the world with the depth cleared): what the hand carries is drawn on it too, or the
+   * hand covers it. Absent, the world's (0).
+   */
+  readonly handLayer?: (() => number) | undefined
   /** How far a lodged one is drawn into the face, metres. */
   readonly embed: number
 }
@@ -63,8 +68,20 @@ export function createArrowRecovery(deps: ArrowRecoveryDeps): ArrowRecovery {
   const handAt = new THREE.Vector3()
   const handTurn = new THREE.Quaternion()
   const ONE = new THREE.Vector3(1, 1, 1)
-  type Taking = { readonly item: ArrowLeft; local: THREE_NS.Matrix4 | null; readonly at: [number, number, number]; frozen: boolean }
+  type Taking = { readonly item: ArrowLeft; local: THREE_NS.Matrix4 | null; readonly at: [number, number, number]; frozen: boolean; layer: number }
   let taking: Taking | null = null
+  let layerNow = 0
+  // the world's layer always, the hand's too: drawn with the hand, the hand covers it only where it is in front of it
+  const onLayer = (node: THREE_NS.Object3D): void => {
+    node.layers.set(0)
+    if (layerNow !== 0) node.layers.enable(layerNow)
+  }
+  const drawWithHand = (now: Taking, layer: number): void => {
+    if (now.layer === layer) return
+    layerNow = layer
+    now.item.model.traverse(onLayer)
+    now.layer = layer
+  }
 
   /** Unit vector from its front end back along it, into `out`. */
   const backOf = (item: ArrowLeft, out: THREE_NS.Vector3): THREE_NS.Vector3 => out.copy(item.axis).applyQuaternion(item.model.quaternion).negate()
@@ -135,11 +152,12 @@ export function createArrowRecovery(deps: ArrowRecoveryDeps): ArrowRecovery {
       now.local = hand.clone().invert().multiply(now.item.model.matrix)
     }
     if (pose && now.local) {
+      drawWithHand(now, deps.handLayer?.() ?? 0)
       now.item.model.matrix.multiplyMatrices(hand, now.local).decompose(now.item.model.position, now.item.model.quaternion, now.item.model.scale)
       return
     }
     taking = null
-    if (!now.local) return
+    if (!now.local) return drawWithHand(now, 0)
     discardObject3D(now.item.model)
     const { caliberId, kind, spreadDeg } = now.item
     if (kind === 'point') deps.quiver.putPoint(caliberId)
@@ -155,8 +173,10 @@ export function createArrowRecovery(deps: ArrowRecoveryDeps): ArrowRecovery {
       const item = left[index]!
       const at: [number, number, number] = [0, 0, 0]
       gripOf(item, at)
-      const now: Taking = { item, local: null, at, frozen: false }
+      const now: Taking = { item, local: null, at, frozen: false, layer: 0 }
       taking = now
+      // seen with the hand that goes for it from the start: the open hand over it covers it no more than it does
+      drawWithHand(now, deps.handLayer?.() ?? 0)
       const quiver = deps.quiverAt
       const brace = item.lying ? null : braceOf(item)
       const started = deps.gesture({
@@ -178,7 +198,10 @@ export function createArrowRecovery(deps: ArrowRecoveryDeps): ArrowRecovery {
         ...(brace ? { brace: () => brace } : {}),
         ...(quiver ? { carryTo: () => quiver() ?? at } : {}),
       })
-      if (!started && taking === now) taking = null
+      if (!started && taking === now) {
+        taking = null
+        drawWithHand(now, 0)
+      }
       return started
     },
     clear() {

@@ -54,6 +54,9 @@ export interface GestureTimeline {
 /** Share of the back phase of a gesture that carries (`carryTo`) the hand takes to get there: it lets go there and comes back to rest in the rest of it. */
 export const GESTURE_CARRY_SHARE = 0.6
 
+/** Where a carried thing is shown on its way to where it is kept: this far ahead of the shoulder and below it, metres, by this share of the carry. */
+export const CARRY_SHOWN = { ahead: 0.35, below: 0.3, share: 0.5 } as const
+
 export function createGestureTimeline(gesture: BodyGesture, timing: GestureTiming = GESTURE_TIMING, carries = false): GestureTimeline {
   const reach = timing.reach
   const act = timing.act[gesture]
@@ -223,7 +226,11 @@ export function gestureHandPose(params: GestureHandParams): GestureHand {
   const carryTo = params.carryTo
   if (carryTo) {
     const there: Pose = { position: carryTo, quaternion: rest.quaternion }
-    if (progress < GESTURE_CARRY_SHARE) return { pose: blendPoses(actPose(gesture, frame, 1), there, progress / GESTURE_CARRY_SHARE), grip: gripOut, index }
+    // by the front of the body first, low in the view, where the eye sees what the hand took; then on down to where it is kept
+    const carried = progress / GESTURE_CARRY_SHARE
+    const shown: Pose = { position: add(add(params.shoulder, frame.way, CARRY_SHOWN.ahead), UP, -CARRY_SHOWN.below), quaternion: rest.quaternion }
+    if (carried < CARRY_SHOWN.share) return { pose: blendPoses(actPose(gesture, frame, 1), shown, carried / CARRY_SHOWN.share), grip: gripOut, index }
+    if (progress < GESTURE_CARRY_SHARE) return { pose: blendPoses(shown, there, (carried - CARRY_SHOWN.share) / (1 - CARRY_SHOWN.share)), grip: gripOut, index }
     const home = (progress - GESTURE_CARRY_SHARE) / (1 - GESTURE_CARRY_SHARE)
     return { pose: blendPoses(there, rest, home), grip: gripOut + (OPEN_HAND - gripOut) * home, index: index + (1 - index) * home }
   }

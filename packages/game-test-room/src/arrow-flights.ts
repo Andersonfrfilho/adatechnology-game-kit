@@ -73,6 +73,8 @@ export interface ArrowFlightsContext {
   readonly gesture?: ((gesture: HostGesture) => boolean) | undefined
   /** Where the quiver is on the body now, world space. */
   readonly quiverAt?: (() => Vec3 | null) | undefined
+  /** The layer the hand is drawn on, for what it carries (`ArrowRecoveryDeps.handLayer`). */
+  readonly handLayer?: (() => number) | undefined
   /** An arrow (or a point) of the calibre went back into the quiver. */
   readonly recovered?: ((caliberId: string, kind: 'arrow' | 'point') => void) | undefined
 }
@@ -137,7 +139,7 @@ export const createArrowFlights = (context: ArrowFlightsContext): ArrowFlights =
   }
 
   const holdOf = (at: Vec3): LodgedHold | undefined => (lastHit?.object && lastHit.part ? { object: lastHit.object, part: lastHit.part, point: at } : undefined)
-  const recovery = createArrowRecovery({ THREE, left, quiver, gesture: context.gesture, quiverAt: context.quiverAt, recovered: context.recovered, embed: ARROW_FLIGHTS.embed })
+  const recovery = createArrowRecovery({ THREE, left, quiver, gesture: context.gesture, quiverAt: context.quiverAt, handLayer: context.handLayer, recovered: context.recovered, embed: ARROW_FLIGHTS.embed })
 
   const keep = (item: ArrowLeft): void => {
     left.push(item)
