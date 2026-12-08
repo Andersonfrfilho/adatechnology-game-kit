@@ -104,6 +104,7 @@ export interface TestRoomItem {
 export interface SceneryFollower {
   restore?(): void
   dispose?(): void
+  /** Draws what the world did to the object since the last call. Called each frame in the simulation and again before the frame is drawn: cheap when nothing changed. */
   update?(): void
   blocks?(x: number, z: number, radius: number, y0: number, y1: number): boolean
   /** Whether the world object `objectId` (the object, or a piece that came loose of it) is answered for by `blocks` instead of by its drawn boxes. */
