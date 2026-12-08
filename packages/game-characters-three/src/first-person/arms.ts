@@ -434,8 +434,12 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     shoulder.sub(elbowAt).setLength(rig.upper).add(elbowAt)
     return true
   }
-  const drawArm = (arm: Arm, pose: Pose, view: View | null): void => {
-    copyPose(arm.drawn, pose)
+  /**
+   * Solves the arm for a hand pose (camera space): `shoulder`, `elbowAt` and `bone` are left as the arm will be drawn, and `out` the hand where it lands (short of `pose` out of reach,
+   * turned back into the wrist's range). Draws nothing: `drawArm` draws what this solves, `trial` only reads it.
+   */
+  const solveArmInto = (arm: Arm, pose: Pose, view: View | null, out: Pose): Pose => {
+    copyPose(out, pose)
     const scale = pose.scale
     // the wrist is where the forearm ends: behind the palm along the fingers
     fingers.set(1, 0, 0).applyQuaternion(pose.q)
@@ -458,7 +462,20 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       keepShoulderOnBody(arm.sign)
       solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, towards.copy(elbowAt).sub(shoulder).add(elbowAt).sub(wristAt), bone)
     }
-    finishArm(arm, pose, scale)
+    limitHandToForearm(THREE, { forearm: forearmLine.subVectors(bone.end, bone.joint), hand: pose.q, side: arm.side }, out.q)
+    fingers.set(1, 0, 0).applyQuaternion(out.q)
+    out.p.copy(bone.end).addScaledVector(fingers, rig.wrist * scale)
+    return out
+  }
+  // what `trial` asks and finds, written in place
+  const trialAsked = newPose(THREE)
+  const trialLanded = newPose(THREE)
+  const trialAt = new THREE.Vector3()
+  const trialTurn = new THREE.Quaternion()
+  const trialPoses: Record<'R' | 'L', HandPose> = { R: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }, L: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] } }
+  const drawArm = (arm: Arm, pose: Pose, view: View | null): void => {
+    solveArmInto(arm, pose, view, arm.drawn)
+    finishArm(arm, pose)
   }
 
   /** Keeps the drawn shoulder within `SHOULDER_LEASH` reach shifts of the body's: an elbow placed for a hand far out (a table, the ground) never drags the shoulder off the body, the hand stops short instead. */
@@ -510,11 +527,9 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   }
 
   /** Puts the hand on the end of the forearm (out of reach, short of the target) and the sleeve on the bones `bone` holds; the hand turns back into the wrist's range where the forearm could not follow it. */
-  const finishArm = (arm: Arm, pose: Pose, scale: number): void => {
-    limitHandToForearm(THREE, { forearm: forearmLine.subVectors(bone.end, bone.joint), hand: pose.q, side: arm.side }, arm.drawn.q)
-    fingers.set(1, 0, 0).applyQuaternion(arm.drawn.q)
-    palmAt.copy(bone.end).addScaledVector(fingers, rig.wrist * scale)
-    arm.drawn.p.copy(palmAt)
+  const finishArm = (arm: Arm, pose: Pose): void => {
+    const scale = pose.scale
+    palmAt.copy(arm.drawn.p)
     arm.anchor.position.copy(palmAt)
     arm.anchor.quaternion.copy(arm.drawn.q)
     arm.anchor.scale.setScalar(scale)
@@ -705,6 +720,26 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       if (!held || run) return
       arm.anchor.updateWorldMatrix(true, true)
       fingerWrap.wrap(arm.hand.wrap, held, arm.drawn.grip)
+    },
+    trial(targets, camera) {
+      camera.updateWorldMatrix(true, false)
+      camera.matrixWorld.decompose(camPosition, camQuaternion, camScale)
+      camInverse.copy(camQuaternion).invert()
+      const view = targets.elbows !== 'body' ? viewOf(camera) : null
+      for (const side of ['R', 'L'] as const) {
+        const arm = arms[side]
+        const target = targets[side]
+        const asked = target ? toCamera(target, 1, targets.scale ?? 1, trialAsked) : null
+        const landed = asked && !behindEye(asked) ? solveArmInto(arm, asked, view, trialLanded) : arm.drawn
+        const out = trialPoses[side]
+        trialAt.copy(landed.p).applyQuaternion(camQuaternion).add(camPosition)
+        trialTurn.copy(camQuaternion).multiply(landed.q)
+        out.position[0] = trialAt.x
+        out.position[1] = trialAt.y
+        out.position[2] = trialAt.z
+        trialTurn.toArray(out.quaternion)
+      }
+      return trialPoses
     },
     handPose(side) {
       const pose = arms[side].drawn
