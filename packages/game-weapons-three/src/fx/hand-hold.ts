@@ -350,7 +350,12 @@ function namedHold(THREE: Three, model: WeaponModel, holderScale: number): Hold 
  */
 function bowHold(THREE: Three, model: WeaponModel, holderScale: number): Hold {
   const { parts } = model
-  const left: HandAnchor | null = parts.holdLeft ? { part: parts.holdLeft, offset: V(THREE, -HAND_HOLD.palm, 0, 0), quaternion: handFrame(THREE, V(THREE, 1, 0, 0), V(THREE, 0, 0, -1)) } : null
+  // the riser runs through the hollow of the bow hand's fist (along the hand's z, up the bow), the palm on its left face and the fingers round its front: an offset of the palm alone
+  // left the riser beside the hollow, and the palm seated against it closed the fingers on air
+  const fist = handFrame(THREE, V(THREE, 1, 0, 0), V(THREE, 0, 0, -1))
+  const grip = parts.holdLeft
+  const hollow = grip?.parent ? fistRound(haftHalf(THREE, grip.parent, grip.position, V(THREE, 0, 0, 1))) : HAND_FIST
+  const left: HandAnchor | null = grip ? { part: grip, offset: V(THREE, -hollow.along, hollow.depth, 0).applyQuaternion(fist), quaternion: fist } : null
   const right: HandAnchor | null = parts.holdRight ? { part: parts.holdRight, offset: V(THREE, 0, 0, 0), quaternion: handFrame(THREE, V(THREE, 1, 0, 0), V(THREE, 0, 0, 1)) } : null
   return { right, left, leftMagazine: null, place: left, scale: holderScale, grip: HAND_HOLD.closed, gripLeft: HAND_HOLD.closed }
 }

@@ -606,6 +606,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   }
   // a bow's string follows the aim (and snaps forward with the shot); a crossbow is cocked while it holds a bolt; the arrow is on it while there is one to shoot
   let drawAmount = 0
+  /** How far a bow is raised to the aim (0 at rest, 1 held up while it is drawn): it follows whether the string is being drawn, not how far, so the riser stays at arm's length as the string comes back or creeps forward. */
+  let bowRaise = 0
   const windUp = createWindUp(THREE)
   const windFrame = new THREE.Quaternion()
   const drawString = (current: Session, dt: number): void => {
@@ -618,7 +620,16 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const want = cocking ?? (!loaded ? 0 : drawn === 'loaded' ? 1 : Math.max(options.aim?.() ?? 0, options.tool?.().charge ?? 0))
     drawAmount = cocking ?? drawAmount + (want - drawAmount) * Math.min(1, dt * (drawn === 'loaded' ? BOW_DRAW.cockRate : BOW_DRAW.aimRate))
     draw(drawAmount)
+    if (drawn !== 'loaded') bowRaise += ((want > 0 ? 1 : 0) - bowRaise) * Math.min(1, dt * BOW_DRAW.aimRate)
     if (arrow) arrow.visible = loaded
+  }
+  /** Where the nock of `string` is at a full draw, world (in `bodyAt`), the bow as it is placed now: the string is drawn there and back to `drawAmount`. */
+  const fullDrawNock = (current: Session, string: THREE_NS.Object3D): THREE_NS.Vector3 => {
+    hand.updateMatrixWorld(true)
+    current.model.parts.draw?.(1)
+    string.getWorldPosition(bodyAt)
+    current.model.parts.draw?.(drawAmount)
+    return bodyAt
   }
   const placeHeld = (dt = 0): void => {
     if (!session) return
@@ -651,13 +662,10 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
         hand.quaternion.slerpQuaternions(bodyTurn, hand.quaternion.clone(), k)
         holder.position.lerpVectors(bodyHolder, holder.position, k)
       }
-      // a bow comes up as its string is drawn, until the nock is at the anchor under the eye: the arrow on the string lies along the eye's aim
+      // a bow comes up when its string is drawn, the riser at arm's length where a full draw brings the nock to the anchor under the eye: the arrow lies along the eye's aim, and
+      // only the string and the draw hand come back (a bow moved with the draw brought the riser to the face, and the creep of a tired arm pushed it out again)
       const string = kind === 'bow' ? session.model.parts.string : undefined
-      if (string && drawAmount > 0) {
-        hand.updateMatrixWorld(true)
-        const nock = string.getWorldPosition(bodyAt)
-        hand.position.addScaledVector(camera.localToWorld(bodyHolder.set(...BOW_ANCHOR)).sub(nock), easeAim(drawAmount))
-      }
+      if (string && bowRaise > 0) hand.position.addScaledVector(camera.localToWorld(bodyHolder.set(...BOW_ANCHOR)).sub(fullDrawNock(current, string)), easeAim(bowRaise))
       // the step's bob and the sway behind the turn of the view, in the eye's frame
       hand.position.add(motionOffset.applyQuaternion(camera.quaternion))
       if (!session.model.parts.draw) windUp({ hand, frame: camera.quaternion, charge: options.tool?.().charge ?? 0, way: 'view', mirror: side === 'L' })
@@ -667,15 +675,14 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     setLens(null)
     hand.scale.set(1, 1, 1)
     placeHeldOnBody()
-    // drawn, the bow comes back with the string until the nock is at the anchor at the jaw, as the first person's comes to its anchor under the eye
+    // drawn, the bow is raised with the riser at arm's length where a full draw brings the nock to the anchor at the jaw, as the first person's comes to its anchor under the eye
     const bowString = held?.place ? session.model.parts.string : undefined
-    if (bowString && drawAmount > 0) {
+    if (bowString && bowRaise > 0) {
       const body = options.bodyHold?.() ?? eyeFrame()
       const anchor = BODY_HOLD.bowAnchor
-      hand.updateMatrixWorld(true)
-      const nock = bowString.getWorldPosition(bodyAt)
+      const nock = fullDrawNock(current, bowString)
       const at = bodyHolder.set(side === 'L' ? -anchor[0] : anchor[0], anchor[1], anchor[2]).multiplyScalar(reachScale(body)).applyQuaternion(windFrame.fromArray(body.quaternion))
-      hand.position.addScaledVector(at.add(up.set(...body.position)).sub(nock), easeAim(drawAmount))
+      hand.position.addScaledVector(at.add(up.set(...body.position)).sub(nock), easeAim(bowRaise))
     }
     // a body holds the gun on itself (its shoulder, its hands): only a gun with no body under it is raised into the eye's view
     lift += ((options.bodyHold?.() ? 0 : liftToKeepInView()) - lift) * Math.min(1, dt * HAND_IN_VIEW.rate)

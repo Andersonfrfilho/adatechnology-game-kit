@@ -94,8 +94,7 @@ function buildStandingBow(kit: ModelKit, options: ModelOptions): BuiltModel {
   const riser = compound ? M.dark : M.wood
   const limb = compound ? M.poly : M.wood
   const riserHalf = compound ? 0.15 : 0.13
-  box(group, 0.034, riserHalf * 2, 0.03, riser, 0, 0, 0)
-  box(group, 0.04, 0.1, 0.034, M.rubber, -0.008, -0.01, 0)
+  parts.bowGrip = [box(group, 0.034, riserHalf * 2, 0.03, riser, 0, 0, 0), box(group, 0.04, 0.1, 0.034, M.rubber, -0.008, -0.01, 0)]
   box(group, 0.02, 0.012, 0.04, M.steel, 0.012, SHELF_Y - 0.006, 0)
   const sweep = compound ? 0.04 : 0.2
   const curl = compound ? 0 : 0.14
