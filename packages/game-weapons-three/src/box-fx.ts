@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import type { GunshotSpace } from './audio/gunshot'
 import { FIRST_PERSON_LAYER } from '@adatechnology/game-contracts'
-import type { EffectSink, HandPose, HandSeat, HandTargets, HoldFrame, HostEvent, HostTool, MuzzlePose, ToolHand } from '@adatechnology/game-contracts'
+import type { EffectSink, HandPose, HandSeat, HandTargets, HoldFrame, HostEvent, HostTool, MuzzlePose, ToolHand, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 import type { LightBudget, RenderPools } from '@adatechnology/game-render-three'
 import { createRng, muzzleEnergy } from '@adatechnology/game-weapons'
@@ -67,6 +67,8 @@ export interface WeaponFxOptions {
   bodyHold?: () => HoldFrame | null
   /** The places of the body (`ModuleHost.bodySlot`): a pack the body wears (the tanks of a flamethrower) hangs on its `back` while the gun is in the hands, and a reload takes the new magazine or round from its pouch. */
   bodySlot?: (slot: string) => HandPose | null
+  /** Where the crosshair is on (`ModuleHost.aimTarget`): the bore of the gun in the hands is turned onto it, in every view; without it the bore stays parallel to the aim. */
+  aimTarget?: () => Vec3 | null
   /** Where the body holds a tool in the left hand (`ModuleHost.holdFrame('L')`), for the left hand's weapon with a weapon in each hand; without it, a body's left shoulder under the eye. */
   leftBodyHold?: () => HoldFrame | null
   /** The player is left-handed (their choice): the tool in the hands is held by the left hand on the grip and the right supporting, the mirror image of the right-handed hold. Default false. */

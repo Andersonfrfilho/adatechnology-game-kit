@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
-import type { TestableModule } from '@adatechnology/game-contracts'
+import type { ModuleHost, TestableModule } from '@adatechnology/game-contracts'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
 
 import { createWeaponsTestModule } from '../src'
@@ -22,7 +22,11 @@ afterEach(() => {
 
 const ids = [...arsenal.weapons.values()].filter((def) => def.action.kind === 'firearm' || def.category === 'launcher' || def.category === 'flame').filter((def) => hasWeaponModel(def.id)).map((def) => def.id)
 
-/** The weapons module, recording every lens it lends the first-person layer. */
+/**
+ * The weapons module, recording every lens it lends the first-person layer. The host lends no crosshair point: the gun is then held as the body holds it, in both views, before its bore
+ * is turned onto the point each view's crosshair is on (the eye's ray and the shoulder view's meet the world at different points; `bore-on-aim.test.ts` checks that turn).
+ */
+const withoutAimTarget = ({ aimTarget: _aimTarget, ...host }: ModuleHost): ModuleHost => host
 const recording = (lenses: Array<number | null>): TestableModule => {
   const module = createWeaponsTestModule({ locale: 'en', sound: false, arsenal })
   const attach = module.attach
@@ -31,7 +35,7 @@ const recording = (lenses: Array<number | null>): TestableModule => {
     ...module,
     attach: (host) =>
       attach.call(module, {
-        ...host,
+        ...withoutAimTarget(host),
         ...(host.setViewmodelFov ? { setViewmodelFov: (degrees: number | null) => (lenses.push(degrees), host.setViewmodelFov?.(degrees)) } : {}),
       }),
   }

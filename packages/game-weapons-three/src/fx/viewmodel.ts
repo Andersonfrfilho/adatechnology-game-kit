@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import { createToolClipPlayer, FIRST_PERSON_LAYER, toolAnimationStep, warnOnce } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
-import type { AnimationPose, EffectPose, EffectSink, HandTargets, HostEvent, HostTool, HostToolAttachment, MuzzlePose, ToolAnimationStep, ToolClipPlayer, ToolHand, HandPose, HoldFrame } from '@adatechnology/game-contracts'
+import type { AnimationPose, EffectPose, EffectSink, HandTargets, HostEvent, HostTool, HostToolAttachment, MuzzlePose, ToolAnimationStep, ToolClipPlayer, ToolHand, HandPose, HoldFrame, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 import { createRng, muzzleEnergy } from '@adatechnology/game-weapons'
 import type { Arsenal, CaliberDef, FittedAttachment, MountKind, WeaponDef } from '@adatechnology/game-weapons'
@@ -32,6 +32,7 @@ import type { VfxRenderer } from '@adatechnology/game-vfx-three'
 import { createEffects } from './effects'
 import { createLayers } from './layers'
 import { createEyeFrame, limitSupportSpan, placeOnBody, placeStowed } from './body-hold'
+import { turnBoreOnto } from './bore-on-target'
 import { BOW_ANCHOR, VIEW_HOLD, heldOnBody, placeInView, toWorldLens, viewKindOf } from './view-hold'
 import type { ViewHoldKind } from './view-hold'
 import { createWornPackRig } from './worn-pack-rig'
@@ -52,6 +53,12 @@ import { HAND_HOLD, handedHold, holdOfModel, mirrorAnchor, oneHandHold, poseOf, 
 import type { FeedHand, HandAnchor, Hold } from './hand-hold'
 
 const PI = Math.PI
+/** The actions whose tool shoots along its bore: its muzzle is turned onto the point the crosshair is on (`turnBoreOnto`). A blade or a thrown tool is held as the body holds it. */
+const BORE_AIMED: ReadonlySet<string> = new Set(['firearm', 'launcher', 'flame', 'extinguisher'])
+/** How fast (per second) the bore comes onto the crosshair as the tool gets ready to shoot, and leaves it for a reload. */
+const BORE_READY_RATE = 6
+/** Closer than this to ready (or to put away) the easing lands: an easing that never arrives turned the gun a millionth every frame and the parts moved for ever. */
+const BORE_READY_LANDED = 1e-3
 /** How fast the string follows the aim (per second), and how fast a crossbow is cocked. */
 export const BOW_DRAW = { aimRate: 6, cockRate: 1.1 } as const
 const HEAT_DISPLAY_MAX_FALLBACK = 750
@@ -88,6 +95,8 @@ export interface ViewmodelOptions {
   surfaceAt?: (x: number, z: number) => string | undefined
   /** Where the world is: the distance from a point along a direction to the first surface (not the weapon in the hands), or null. The weapon in the hands comes back from a wall it would go through. */
   contact?: LaserRaycast
+  /** Where the crosshair is on (`ModuleHost.aimTarget`): the bore is turned onto it (`turnBoreOnto`), so the barrel points where the shot lands; absent, it stays parallel to the aim. */
+  aimTarget?: () => Vec3 | null
   /** Where the body holds the tool now (`ModuleHost.holdFrame`): the tool is drawn there at its real size in every view; null or absent (no body), the frame of a body's right shoulder under the camera's eye. */
   bodyHold?: () => HoldFrame | null
   /** Where a place of the body is now (`ModuleHost.bodySlot`): the hand goes to the magazine pouch for a new magazine (without it the hand only dips to the gun's own magazine well), and a pack the body wears (the tanks of a flamethrower) hangs on its `back` while the gun is in the hands. */
@@ -424,9 +433,22 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     return true
   }
 
-  /** Seats the places of the hands on the gun as it is now, accessories included (`seatOnModel`). */
+  /**
+   * Seats the places of the hands on the gun as it is now, accessories included (`seatOnModel`), with the hand group at rest: a palm in the middle of a part (a bow's riser) leaves it by
+   * either face, and the turn the last tool left the hands in (its bore turned onto the crosshair) picked the face by the rounding of the world's numbers.
+   */
+  const seatAt = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
   const seatHands = (model: WeaponModel): void => {
-    if (madeHold) hold = seatOnModel(THREE, model, madeHold)
+    if (!madeHold) return
+    seatAt.position.copy(hand.position)
+    seatAt.quaternion.copy(hand.quaternion)
+    hand.position.set(0, 0, 0)
+    hand.quaternion.identity()
+    hand.updateMatrixWorld(true)
+    hold = seatOnModel(THREE, model, madeHold)
+    hand.position.copy(seatAt.position)
+    hand.quaternion.copy(seatAt.quaternion)
+    hand.updateMatrixWorld(true)
   }
   const syncAttachments = (current: Session, tool: HostTool | undefined): void => {
     if (!current.attachments || tool?.weapon !== current.id) return
@@ -541,8 +563,30 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   let stowK = 0
   const stowFrom = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), holder: new THREE.Vector3() }
   const place = (dt = 0): void => {
+    sightsK = 0
     placeHeld(dt)
+    aimBore(dt)
     stow(dt)
+  }
+  // the bore of what shoots (a gun, a launcher, a nozzle) goes through the point the crosshair is on, in every view and at every pitch: the shot leaves the muzzle along the barrel
+  const gripAt = new THREE.Vector3()
+  // how far the gun is brought to the eye this frame: its sights are then on the crosshair, and the bore stays parallel under them
+  let sightsK = 0
+  // how ready to shoot the tool is, eased (`BORE_READY_RATE`): a gun being reloaded is not aimed (the hands are at its magazine), a bow is aimed as its string is drawn
+  let readyK = 1
+  // the tool readyK was eased for: a tool just taken in the hands starts as ready as it is
+  let readyOf: Session | null = null
+  const aimBore = (dt: number): void => {
+    const target = options.aimTarget?.()
+    const mark = session?.model.parts.muzzle
+    if (!target || !session || !mark || !BORE_AIMED.has(session.def.action.kind)) return
+    const parts = session.model.parts
+    const ready = options.tool?.().reloading ? 0 : parts.draw && parts.drawn !== 'loaded' ? drawAmount : 1
+    readyK = readyOf === session ? readyK + (ready - readyK) * Math.min(1, dt * BORE_READY_RATE) : ready
+    if (Math.abs(ready - readyK) < BORE_READY_LANDED) readyK = ready
+    readyOf = session
+    const anchor = heldAnchor(heldHold())
+    turnBoreOnto({ THREE, hand, root: session.model.root, muzzle: mark, grip: anchor ? anchor.part.localToWorld(gripAt.copy(anchor.offset)) : null, target, weight: readyK * (1 - sightsK) })
   }
   const stow = (dt: number): void => {
     const want = options.tool?.().stowed === true ? 1 : 0
@@ -593,6 +637,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       placeHeldOnBody()
       const motionOffset = viewMotion(dt, aim)
       const k = easeAim(aim)
+      sightsK = k
       if (k > 0) {
         bodyAt.copy(hand.position)
         bodyTurn.copy(hand.quaternion)
