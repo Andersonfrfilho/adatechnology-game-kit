@@ -3,7 +3,7 @@ import { mirrorPoseClip } from '@adatechnology/game-characters'
 import type { PoseClip } from '@adatechnology/game-characters'
 import type { BlowPhases, HandPose, HandTargets } from '@adatechnology/game-contracts'
 
-import type { ReachView } from './arm-reach'
+import type { ReachEnvelope, ReachEnvelopeQuery, ReachView } from './arm-reach'
 import type { Outfit } from './outfit'
 import type { AvatarClimbPose, AvatarFixturePose, AvatarItemUsePose, AvatarViewOptions, PlayerAvatar } from './avatar'
 import type { BodySlotName } from './body-slots'
@@ -18,6 +18,8 @@ export type RoomAvatarLike = {
   hand(side: 'R' | 'L'): THREE_NS.Object3D
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
   armLength(side: 'R' | 'L'): number
+  /** How near and how far from the shoulder joint that arm delivers the palm (`PlayerAvatar.reachEnvelope`). */
+  reachEnvelope(side: 'R' | 'L', query?: ReachEnvelopeQuery): ReachEnvelope
   /** A place on the body that takes a weapon put away (`PlayerAvatar.slot`): the room answers `ModuleHost.bodySlot` from it. */
   slot(name: BodySlotName): THREE_NS.Object3D
   /** What the body wears (`PlayerAvatar.outfit`). */
@@ -174,6 +176,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
     hand: (side) => avatar.hand(side),
     shoulder: (side) => avatar.shoulder(side),
     armLength: (side) => avatar.armLength(side),
+    reachEnvelope: (side, query) => avatar.reachEnvelope(side, query),
     slot: (name) => avatar.slot(name),
     outfit: avatar.outfit,
     reach: (targets, view) => avatar.reach(targets, view),

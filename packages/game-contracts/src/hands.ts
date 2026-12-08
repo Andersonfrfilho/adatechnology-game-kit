@@ -32,6 +32,20 @@ export interface HoldFrame extends HandPose {
   readonly reach?: number
   /** That shoulder's joint, world space: the pocket (`position`) is inside it, and `reach` is measured from here. Absent, the pocket stands in for it. */
   readonly joint?: Vec3
+  /**
+   * How near and how far from `joint` this arm delivers the middle of the palm in a blow (`HandTargets.strike`), metres of the world: exactly where the body's reach stops the hand.
+   * A tool decides where its blow lands inside it. Absent, a body that does not say.
+   */
+  readonly strike?: { readonly near: number; readonly far: number }
+}
+
+/**
+ * The hands are in a blow (a cut, a chop, a thrust), not holding a tool up to be seen: `weight` 0 to 1 through it. The arm is thrown out as far as it goes (no view bend on either
+ * arm) and the body commits (`commitStep` metres of the hips stepping toward the blow at impact).
+ */
+export interface HandStrike {
+  readonly weight: number
+  readonly commitStep: number
 }
 
 /**
@@ -62,6 +76,8 @@ export interface HandTargets {
    * Absent, the hands are not at rest.
    */
   restSupport?: HandPose | null
+  /** The hands are in a blow (`HandStrike`); absent or weight 0, a tool held. */
+  strike?: HandStrike | null
   /** How closed the fingers are, 0 open to 1 closed on a grip. Default 1. */
   grip?: number
   /** The same for the left hand, when it differs from `grip` (a hand laid on a forend is looser than the one on the trigger). */

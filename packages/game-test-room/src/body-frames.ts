@@ -16,7 +16,7 @@ const AIM_REACH = 200
 export type BodyFramesDeps = {
   readonly THREE: typeof THREE_NS
   readonly camera: THREE_NS.Object3D
-  readonly avatar: () => Pick<RoomAvatar, 'shoulder' | 'armLength' | 'eye'> | null
+  readonly avatar: () => Pick<RoomAvatar, 'shoulder' | 'armLength' | 'eye' | 'reachEnvelope'> | null
   /** The view's turn: yaw and pitch, radians. */
   readonly view: () => { readonly yaw: number; readonly pitch: number }
   /** The third-person view is on with a body in it. */
@@ -28,6 +28,9 @@ export type BodyFramesDeps = {
   /** The simulation's clock: the world the crosshair meets moves only when it runs. */
   readonly now: () => number
 }
+
+/** A blow is reached with the room's view, which gives way to the blow (no view bend: `HandTargets.strike`). */
+const STRIKE_QUERY = { view: true, strike: true } as const
 
 export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thirdRay, ray, now }: BodyFramesDeps) {
   const pocketAt = new THREE.Vector3()
@@ -55,7 +58,9 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
       aimTurn.setFromEuler(aimEuler.set(pitch, yaw, 0, 'YXZ'))
       const position: [number, number, number] = [pocketAt.x, pocketAt.y, pocketAt.z]
       const quaternion: [number, number, number, number] = [aimTurn.x, aimTurn.y, aimTurn.z, aimTurn.w]
-      return body?.armLength ? { position, quaternion, joint, reach: body.armLength(hand) } : { position, quaternion, joint }
+      const strike = body?.reachEnvelope?.(hand, STRIKE_QUERY)
+      const frame = body?.armLength ? { position, quaternion, joint, reach: body.armLength(hand) } : { position, quaternion, joint }
+      return strike ? { ...frame, strike: { near: strike.near, far: strike.far } } : frame
     },
     /** Where the crosshair's ray meets the world (`ModuleHost.aimTarget`), or the point `AIM_REACH` along it. */
     aimTarget(): Vec3 {

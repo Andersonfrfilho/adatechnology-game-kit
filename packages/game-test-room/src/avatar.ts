@@ -89,6 +89,8 @@ export interface RoomAvatar {
   shoulder?(side: 'R' | 'L'): THREE_NS.Object3D
   /** That arm's length from the shoulder joint to the middle of the palm, stretched (world metres): the room lends it with `holdFrame` so a tool is held where this body's hand gets to. */
   armLength?(side: 'R' | 'L'): number
+  /** How near and how far from the shoulder joint that arm delivers the palm in a blow (`HoldFrame.strike`): exactly where its reach stops the hand. */
+  reachEnvelope?(side: 'R' | 'L', query: { readonly view?: boolean; readonly strike?: boolean }): { readonly near: number; readonly far: number }
   /** A place on the body that takes a weapon put away (`hip`, `back`): the room answers `ModuleHost.bodySlot` from it. */
   slot?(name: RoomBodySlot): THREE_NS.Object3D
   /** What the body wears (`PlayerAvatar.outfit` of game-characters-three): a garment is drawn on the parts it covers and rides the bones. */

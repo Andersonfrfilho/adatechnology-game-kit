@@ -50,25 +50,25 @@ const rayOf = (side: 'R' | 'L', pitch: number, yaw: number): THREE.Vector3 => {
 }
 
 const missOf = (avatar: Avatar, side: 'R' | 'L', pose: HandPose, view: ReachView, strike: boolean): number => {
-  const targets: HandTargets = { [side]: pose, [side === 'R' ? 'L' : 'R']: null, working: side, ...(strike ? { strike: { weight: 1, commitStep: 0 } } : {}) } as HandTargets
+  const targets: HandTargets = { [side]: pose, [side === 'R' ? 'L' : 'R']: null, working: side, ...(strike ? { strike: { weight: 1, commitStep: 0 } } : {}) }
   const got = avatar.trialReach(targets, view)![side]
   return Math.hypot(got.position[0] - pose.position[0], got.position[1] - pose.position[1], got.position[2] - pose.position[2])
 }
 
 describe('the reach envelope is where the reach stops the hand', () => {
-  for (const side of ['R', 'L'] as const) {
+  for (const strike of [false, true]) for (const side of ['R', 'L'] as const) {
     for (const [name, pitch] of Object.entries(PITCHES)) {
       for (const yaw of YAWS) {
-        it(`${side === 'R' ? 'right' : 'left'} arm, ${name}, ${yaw} rad toward its side`, () => {
+        it(`${strike ? 'a blow' : 'held'}, ${side === 'R' ? 'right' : 'left'} arm, ${name}, ${yaw} rad toward its side`, () => {
           const avatar = standing()
           const view = viewOf(avatar)
           const joint = avatar.shoulder(side).getWorldPosition(new THREE.Vector3())
           const ray = rayOf(side, pitch, yaw)
-          const { far, near } = avatar.reachEnvelope(side, { view: true })
+          const { far, near } = avatar.reachEnvelope(side, { view: true, strike })
           expect(near).toBeLessThan(far)
-          const inside = missOf(avatar, side, handOnRay(joint, ray, far - INSIDE), view, false)
-          const past = missOf(avatar, side, handOnRay(joint, ray, far + PAST), view, false)
-          if (process.env.ENV_REPORT) console.log(`ENV ${side} ${name} ${yaw} far ${far.toFixed(3)} near ${near.toFixed(3)} inside ${inside.toFixed(4)} past ${past.toFixed(4)}`)
+          const inside = missOf(avatar, side, handOnRay(joint, ray, far - INSIDE), view, strike)
+          const past = missOf(avatar, side, handOnRay(joint, ray, far + PAST), view, strike)
+          if (process.env.ENV_REPORT) console.log(`ENV ${strike} ${side} ${name} ${yaw} far ${far.toFixed(3)} near ${near.toFixed(3)} inside ${inside.toFixed(4)} past ${past.toFixed(4)}`)
           expect(inside, `inside far ${far.toFixed(3)}: off by ${inside.toFixed(4)}`).toBeLessThanOrEqual(LANDS)
           expect(past, `past far ${far.toFixed(3)}: off by ${past.toFixed(4)}`).toBeGreaterThan(MISSES)
         })
