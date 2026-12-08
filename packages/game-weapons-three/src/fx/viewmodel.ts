@@ -57,6 +57,8 @@ const PI = Math.PI
 const BORE_AIMED: ReadonlySet<string> = new Set(['firearm', 'launcher', 'flame', 'extinguisher'])
 /** How fast (per second) the bore comes onto the crosshair as the tool gets ready to shoot, and leaves it for a reload. */
 const BORE_READY_RATE = 6
+/** Closer than this to ready (or to put away) the easing lands: an easing that never arrives turned the gun a millionth every frame and the parts moved for ever. */
+const BORE_READY_LANDED = 1e-3
 /** How fast the string follows the aim (per second), and how fast a crossbow is cocked. */
 export const BOW_DRAW = { aimRate: 6, cockRate: 1.1 } as const
 const HEAT_DISPLAY_MAX_FALLBACK = 750
@@ -431,9 +433,22 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     return true
   }
 
-  /** Seats the places of the hands on the gun as it is now, accessories included (`seatOnModel`). */
+  /**
+   * Seats the places of the hands on the gun as it is now, accessories included (`seatOnModel`), with the hand group at rest: a palm in the middle of a part (a bow's riser) leaves it by
+   * either face, and the turn the last tool left the hands in (its bore turned onto the crosshair) picked the face by the rounding of the world's numbers.
+   */
+  const seatAt = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
   const seatHands = (model: WeaponModel): void => {
-    if (madeHold) hold = seatOnModel(THREE, model, madeHold)
+    if (!madeHold) return
+    seatAt.position.copy(hand.position)
+    seatAt.quaternion.copy(hand.quaternion)
+    hand.position.set(0, 0, 0)
+    hand.quaternion.identity()
+    hand.updateMatrixWorld(true)
+    hold = seatOnModel(THREE, model, madeHold)
+    hand.position.copy(seatAt.position)
+    hand.quaternion.copy(seatAt.quaternion)
+    hand.updateMatrixWorld(true)
   }
   const syncAttachments = (current: Session, tool: HostTool | undefined): void => {
     if (!current.attachments || tool?.weapon !== current.id) return
@@ -568,6 +583,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const parts = session.model.parts
     const ready = options.tool?.().reloading ? 0 : parts.draw && parts.drawn !== 'loaded' ? drawAmount : 1
     readyK = readyOf === session ? readyK + (ready - readyK) * Math.min(1, dt * BORE_READY_RATE) : ready
+    if (Math.abs(ready - readyK) < BORE_READY_LANDED) readyK = ready
     readyOf = session
     const anchor = heldAnchor(heldHold())
     turnBoreOnto({ THREE, hand, root: session.model.root, muzzle: mark, grip: anchor ? anchor.part.localToWorld(gripAt.copy(anchor.offset)) : null, target, weight: readyK * (1 - sightsK) })
