@@ -1,5 +1,6 @@
 import type * as THREE_NS from 'three'
 import type { MaterialId, PartSettlement, Vec3 } from '@adatechnology/game-destruction'
+import type { EnclosedPart } from './enclosed-parts'
 import type { PlateRect } from './plate-cut'
 import type { PlatePiece } from './plate-fracture'
 import type { Piece } from './types'
@@ -282,6 +283,8 @@ export interface Bound {
   isSplit: boolean
   /** The host's per-frame work for this object (`BindOptions.onFrame`). */
   onFrame?: (dt: number) => void
+  /** Its parts drawn hidden inside others (`userData.revealedBy`), until one of those leaves (`enclosed-parts.ts`). */
+  enclosed?: EnclosedPart[]
   /** Node between the root and its children that carries the settlement and tilt of the soil (`settle` events), made on the first one. */
   soilNode?: THREE_NS.Object3D
   /** The root's world matrix when it was last read for the world: an object whose matrix did not change is not decomposed again. */

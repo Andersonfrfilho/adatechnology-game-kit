@@ -11,6 +11,7 @@ import type { AssembledClip } from './animations'
 import { clusterStatics, layInStretches } from './cluster'
 import type { CastWith } from './cluster'
 import { createDrawRecorder, NOOP_API } from './draw-recorder'
+import { revealersOf } from './enclosed'
 import type { RecordedPrimitive } from './geometry'
 import { fluidOf } from './fluid'
 import { jointsOf } from './joints'
@@ -68,6 +69,11 @@ export function assembleHouseholdType({ household, type, castWith = castWithMemb
   const unique = createIds()
   const partIds = partIdsOf(spec, unique)
   const pieces = bodyPiecesOf({ type, spec, clusters, statics: recorder.statics, unique })
+  const byId = new Map(pieces.map((piece) => [piece.id, piece]))
+  for (const [id, revealedBy] of revealersOf({ pieces, statics: recorder.statics })) {
+    const piece = byId.get(id)
+    if (piece) piece.revealedBy = revealedBy
+  }
   const movers = moverPiecesOf({ spec, recorded: recorder.movers, partIds })
   const parts = partsOf({ type, spec, pieces, all: [...pieces, ...movers], massKg: def?.massKg, hold: planted ? 'ground' : mounted ? 'wall' : 'none' })
   const joints = jointsOf({ spec, pieces, movers, statics: recorder.statics })

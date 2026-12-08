@@ -4,6 +4,7 @@ import { breakSoundKeys, impactSoundKeys, ricochetSoundKeys } from './audio/impa
 import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, blastShove, drainDetached, warnOnce } from '@adatechnology/game-contracts'
 import { worldAirSolids } from './air-solids'
 import { TEAR_RIM_SHADE } from './cloth-tear'
+import { enclosedPartsOf, isEnclosedMesh, openedEnclosures, openedPartOf, showEnclosed } from './enclosed-parts'
 import { createVfx, effectForEvent, EVENT_EFFECTS_MAP } from '@adatechnology/game-vfx'
 import type { GameEvent } from '@adatechnology/game-vfx'
 import type { VfxWorld } from '@adatechnology/game-vfx'
@@ -964,6 +965,8 @@ class Renderer implements DestructionRenderer {
       const markHosts = hostIds.map((h) => bound.parts.get(h)).filter((h): h is PartVis => !!h && h !== pv)
       if (pv && markHosts.length) pv.markHosts = markHosts
     }
+    const enclosed = enclosedPartsOf(bound.parts.values())
+    if (enclosed.length) bound.enclosed = enclosed
     this.bounds.set(objectId, bound)
     for (const pv of bound.parts.values()) this.tagPart(pv, objectId)
     if (this.o.fitBoxesAhead !== false) this.prefitPartBoxes(bound)
@@ -2084,7 +2087,7 @@ class Renderer implements DestructionRenderer {
     for (const pv of b.parts.values()) {
       if (pv.gone !== 'none') continue
       // a passable mesh (leaves, water) is hit by rays but is no body: the bodies are not all a ray can hit
-      if (pv.meshes.some((mv) => mv.loose || !this.visuals.shown(mv) || this.visuals.drawnElsewhere(mv) || isPassable(mv.mesh))) return true
+      if (pv.meshes.some((mv) => mv.loose || (!this.visuals.shown(mv) && !isEnclosedMesh(mv.mesh)) || this.visuals.drawnElsewhere(mv) || isPassable(mv.mesh))) return true
     }
     return false
   }
@@ -2102,7 +2105,7 @@ class Renderer implements DestructionRenderer {
       const material = this.world.part(id, pv.id)?.material ?? pv.material
       const surface = material ? surfaceOf(material, this.world.materials.get(material)) : undefined
       pv.meshes.forEach((mv, k) => {
-        if (mv.loose || !this.visuals.shown(mv) || isPassable(mv.mesh)) return
+        if (mv.loose || (!this.visuals.shown(mv) && !isEnclosedMesh(mv.mesh)) || isPassable(mv.mesh)) return
         for (const solid of drawnSolidsOf(this.THREE, this.visuals, mv, `${pv.id}:${k}`, budget)) solids.push(surface ? this.withSurface(solid, surface) : solid)
       })
     }
@@ -2242,6 +2245,7 @@ class Renderer implements DestructionRenderer {
     this.staticDirty.add(ev.object)
     this.releaseBatched(ev.object)
     this.hitPoints.note(ev, this.time)
+    this.revealEnclosed(ev)
     if (ev.type === 'fracture' || ev.type === 'detach' || ev.type === 'collapse' || ev.type === 'burnout' || ev.type === 'destroyed') this.broken.add(ev.object)
     switch (ev.type) {
       case 'damage':
@@ -3500,6 +3504,11 @@ class Renderer implements DestructionRenderer {
           mv.moved = true
         }
       }
+    }
+    if (from.enclosed) {
+      const moved = from.enclosed.filter(({ part }) => nb.parts.has(part.id))
+      if (moved.length) nb.enclosed = moved
+      from.enclosed = from.enclosed.filter(({ part }) => from.parts.has(part.id))
     }
     this.bounds.set(newId, nb)
     // where the world has it: the pose it came off at, until it is told otherwise (what lies on it sees it move from there in its first update)
@@ -5022,6 +5031,7 @@ class Renderer implements DestructionRenderer {
 
   private restoreHome(home: string): void {
     const homeBound = this.bounds.get(home)
+    // what comes back whole is enclosed again
     for (const b of [...this.bounds.values()]) {
       for (const [pid, pv] of [...b.parts]) {
         if (pv.home !== home) continue
@@ -5045,6 +5055,24 @@ class Renderer implements DestructionRenderer {
         this.staticDirty.add(b.id)
       }
     }
+    if (homeBound) {
+      const enclosed = enclosedPartsOf(homeBound.parts.values())
+      if (enclosed.length) homeBound.enclosed = enclosed
+      else delete homeBound.enclosed
+    }
+  }
+
+  /** Shows the enclosed parts of the event's object that a neighbour left (`enclosed-parts.ts`): the bricks inside a pier show once the pier is opened. */
+  private revealEnclosed(ev: DestructionEvent): void {
+    const b = this.bounds.get(ev.object)
+    if (!b?.enclosed) return
+    const groups = this.world.state(ev.object)?.groups ?? []
+    const shown = openedEnclosures({ enclosed: b.enclosed, parts: b.parts, groups, opened: openedPartOf(ev) })
+    if (shown.length === 0) return
+    for (const part of shown) showEnclosed(part)
+    const left = b.enclosed.filter((part) => !shown.includes(part) && part.part.gone === 'none')
+    if (left.length) b.enclosed = left
+    else delete b.enclosed
   }
 
   clear(): void {

@@ -523,7 +523,7 @@
     },
     "household/bbq": {
       "draws": 8,
-      "triangles": 6624,
+      "triangles": 5616,
       "materials": 2
     },
     "household/clothesline": {
@@ -543,7 +543,7 @@
     },
     "household/fireplace": {
       "draws": 6,
-      "triangles": 8412,
+      "triangles": 7212,
       "materials": 3
     },
     "household/outhouse": {
@@ -593,12 +593,12 @@
     },
     "household/gourmet_counter": {
       "draws": 14,
-      "triangles": 7224,
+      "triangles": 5016,
       "materials": 3
     },
     "household/gourmet_counter_small": {
       "draws": 14,
-      "triangles": 4416,
+      "triangles": 3552,
       "materials": 3
     },
     "household/fountain": {

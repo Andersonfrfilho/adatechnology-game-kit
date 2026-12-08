@@ -41,16 +41,19 @@ export function bricks(c: Ctx, x0: number, y0: number, z0: number, x1: number, y
   const half = JOINT / 2
   for (let course = 0; course < courses; course++) {
     const lengthwise = layout(a1 - a0, length, (course + Number(startsWithHalf)) % 2 ? length / 2 : length)
-    for (const [bAt, bSize] of across) {
-      for (const [aAt, aSize] of lengthwise) {
+    across.forEach(([bAt, bSize], acrossIndex) => {
+      lengthwise.forEach(([aAt, aSize], alongIndex) => {
         const shadeOf = shade(color, 0.94 + (((course * 7 + Math.round(aAt * 100) + Math.round(bAt * 100)) % 5) * 0.025))
         const ya = y0 + course * rise + half
         const yb = y0 + (course + 1) * rise - half
         const [pa0, pa1, pb0, pb1] = [a0 + aAt + half, a0 + aAt + aSize - half, b0 + bAt + half, b0 + bAt + bSize - half]
-        if (alongX) c.b('plain', pa0, ya, pb0, pa1, yb, pb1, shadeOf)
-        else c.b('plain', pb0, ya, pa0, pb1, yb, pa1, shadeOf)
-      }
-    }
+        const lay = (): void => (alongX ? c.b('plain', pa0, ya, pb0, pa1, yb, pb1, shadeOf) : c.b('plain', pb0, ya, pa0, pb1, yb, pa1, shadeOf))
+        // a brick with a brick of this box on every side (a course under and over it, a brick before, after, in front and behind) is never seen while they stand
+        const inside = course > 0 && course < courses - 1 && acrossIndex > 0 && acrossIndex < across.length - 1 && alongIndex > 0 && alongIndex < lengthwise.length - 1
+        if (inside) c.enclosed(lay)
+        else lay()
+      })
+    })
   }
 }
 

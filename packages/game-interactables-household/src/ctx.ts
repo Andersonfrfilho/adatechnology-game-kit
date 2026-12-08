@@ -46,6 +46,8 @@ export class Ctx {
   readonly hd: number
   private off: Vec3 = [0, 0, 0]
   private cur: Vec3[] | null = null
+  /** Inside `enclosed` on a host that only draws: blocks are measured, not drawn. */
+  private unseen = 0
 
   constructor(
     readonly type: string,
@@ -102,6 +104,23 @@ export class Ctx {
     else draw()
   }
 
+  /**
+   * Draws blocks that are enclosed (`HouseholdApi.enclosed`): every face against the masonry around them. A host that only draws (no destruction, so nothing ever
+   * opens the masonry) draws none of them; their place still counts for the object's measures.
+   */
+  enclosed(draw: () => void): void {
+    if (this.api.enclosed) {
+      this.api.enclosed(draw)
+      return
+    }
+    this.unseen++
+    try {
+      draw()
+    } finally {
+      this.unseen--
+    }
+  }
+
   /** Box given by its two opposite corners. */
   b(m: Material, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: number, ry = 0, rx = 0, rz = 0): void {
     this.box(m, (x0 + x1) / 2, Math.min(y0, y1), (z0 + z1) / 2, Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), color, ry, rx, rz)
@@ -111,6 +130,7 @@ export class Ctx {
   box(m: Material, x: number, y: number, z: number, w: number, h: number, d: number, color: number, ry = 0, rx = 0, rz = 0): void {
     const o = this.off
     this.track({ kind: 'box', M: this.M, material: m, x, y, z, w, h, d, color, ry, rx, rz })
+    if (this.unseen > 0) return
     this.api.box(this.M, m, x - o[0], y - o[1], z - o[2], w, h, d, color, ry, rx, rz)
   }
 
