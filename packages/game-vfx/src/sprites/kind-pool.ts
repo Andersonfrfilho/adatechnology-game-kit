@@ -1,9 +1,13 @@
 import type { SpriteKindDef } from './kinds'
-import { slideAlong } from '../enclosures'
-import type { Confiner } from '../enclosures'
+import { slideInto } from '../enclosures'
+import type { ConfineMove, Confiner } from '../enclosures'
 
 /** A carried sprite stops this share of its size off a wall it is outside of. */
 const PAD_OF_SIZE = 0.35
+/** The step handed to the confiner, reused: eight numbers passed to a call are boxed on the heap, one object is not. */
+const STEP: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5 }
+/** A sprite's velocity as `slideInto` writes it, reused. */
+const VELOCITY = { vx: 0.5, vy: 0.5, vz: 0.5 }
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v)
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
@@ -248,13 +252,25 @@ export class SpriteKindPool {
       let z = this.position[i3 + 2]! + vz * dt
       const confiner = host.confiner
       if (def.carried && confiner && !confiner.empty) {
-        const pad = this.size0[i]! * lerp(1, def.grow, t) * PAD_OF_SIZE
-        if (confiner.confine(this.position[i3]!, this.position[i3 + 1]!, this.position[i3 + 2]!, x, y, z, pad, dt)) {
+        STEP.x0 = this.position[i3]!
+        STEP.y0 = this.position[i3 + 1]!
+        STEP.z0 = this.position[i3 + 2]!
+        STEP.x1 = x
+        STEP.y1 = y
+        STEP.z1 = z
+        STEP.pad = this.size0[i]! * lerp(1, def.grow, t) * PAD_OF_SIZE
+        if (confiner.confineMove(STEP, dt)) {
           const out = confiner.out
           x = out.x
           y = out.y
           z = out.z
-          ;[vx, vy, vz] = slideAlong(out, vx, vy, vz)
+          VELOCITY.vx = vx
+          VELOCITY.vy = vy
+          VELOCITY.vz = vz
+          slideInto(out, VELOCITY)
+          vx = VELOCITY.vx
+          vy = VELOCITY.vy
+          vz = VELOCITY.vz
         }
       }
       if (def.ground !== 'none') {
