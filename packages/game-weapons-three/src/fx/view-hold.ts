@@ -43,8 +43,9 @@ export const VIEW_HOLD: Readonly<Record<ViewHoldKind, Hold>> = {
   // view with its head out toward the upper hand's side and held out at a forearm and a half, so both hands are seen on the handle and the head stands at the edge of the view, not
   // over its right half (straight up before the eye it hid the right of the view and the lower hand was below it); the upper fist out at the right and at the height of the
   // breastbone, so the forearm comes in from the bottom right corner beside it rather than in front of it, and the lower fist is in the lower third of the view, not under its edge
-  // (owner, 2026-12-08: both hands clearly in view); a blow is drawn from the ready hold (`grip`, `tilt`)
-  tool: { grip: [0.21, -0.31, -0.36], sights: { distance: 0.3, fromRear: 0.1 }, tilt: 0.3, rest: { grip: [0.3, -0.14, -0.58], tilt: BODY_HOLD.toolRestTilt, lean: -0.7 } },
+  // (owner, 2026-12-08: both hands clearly in view); a blow is drawn from the ready hold (`grip`, `tilt`). The upper fist 35 cm out: with the edge turned ahead (`edgeToPositiveZ`) an
+  // axe's bit stands ahead of its haft, nearer the eye's line, and at 30 cm it drew the head in from the edge of the view
+  tool: { grip: [0.21, -0.31, -0.36], sights: { distance: 0.3, fromRear: 0.1 }, tilt: 0.3, rest: { grip: [0.35, -0.14, -0.58], tilt: BODY_HOLD.toolRestTilt, lean: -0.7 } },
   // the gun at the hip, its rear grip low and to the right, the barrels ahead of the body; it has no sights to bring to the eye
   hip: { grip: [0.34, -0.28, -0.4], sights: { distance: 0.6, fromRear: 0.1 } },
   // the lens of the long guns and the tools: a gun beside a blade in the other hand is drawn through the same one

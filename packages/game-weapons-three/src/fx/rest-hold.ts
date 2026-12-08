@@ -32,7 +32,7 @@ export const REST_HOLD = {
     upperArm: 0,
     elbow: 1.75,
     radial: -0.05,
-    across: 0.6,
+    across: 0.38,
   },
 } as const
 

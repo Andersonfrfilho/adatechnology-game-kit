@@ -65,14 +65,15 @@ const SHOVEL_SWING: ToolMotion = {
 
 /**
  * A knife's cut (`short_blade` of game-weapons' melee families), turned about the grip: drawn up and back by the right shoulder with the edge laid back, then the hand
- * sweeps down and across the chest with the blade laid flat across the view, point to the left (the clip's impact, 0.2 s of 0.46), carried on past the left hip and back.
+ * sweeps down and across the chest with the blade laid flat, point ahead and to the left (the clip's impact, 0.2 s of 0.46): pointed square to the left, the hand's sweep
+ * ran along the blade and the edge did not lead the cut. Carried on past the left hip and back.
  */
 const KNIFE_SLASH: ToolMotion = {
   pivot: 'grip',
   keys: [
     { at: 0, ...HOLD },
     { at: 0.28, offset: [0.07, 0.2, 0.05], turn: [0.5, -0.9, 0] },
-    { at: 0.43, offset: [-0.14, 0.06, -0.07], turn: [0.1, 0.9, 0] },
+    { at: 0.43, offset: [-0.14, 0.06, 0], turn: [0.1, 0.85, 0] },
     { at: 0.62, offset: [-0.2, -0.08, 0], turn: [-0.2, 1.3, 0] },
     { at: 1, ...HOLD },
   ],
@@ -129,13 +130,29 @@ const ONE_HAND_CHOP: ToolMotion = {
   ],
 }
 
+/**
+ * An axe, a pickaxe or a katana cut down in both hands (`two_hand_swing`), the hands' path with the tool turned about them: raised back over the right shoulder, the hands by it and
+ * the head laid back above and behind it, then brought down on a slant across the body through where it hits, in front of the chest with the tool held up a little ahead and to the left
+ * (the clip's impact, 0.28 s of 0.6: pointed down there, a katana's long blade went along its length, point first), carried on down toward the left hip and back. The head goes across its length, so the edge leads it (`edgeLeadRoll`); swung flat as a shovel's
+ * swing, the head hardly crossed the body and no turn of the tool could make its edge lead.
+ */
+const TWO_HAND_CHOP: ToolMotion = {
+  pivot: 'grip',
+  keys: [
+    { at: 0, ...HOLD },
+    { at: 0.3, offset: [0.14, 0.12, 0.08], turn: [1.9, -0.7, 0.3] },
+    { at: 0.47, offset: [-0.04, -0.02, -0.06], turn: [0.15, 0.45, 0] },
+    { at: 0.67, offset: [-0.16, -0.12, -0.04], turn: [-0.8, 0.8, -0.2] },
+    { at: 1, ...HOLD },
+  ],
+}
+
 /** The motions of each family of melee blows (`MELEE_FAMILIES` of game-weapons), by the motion names of its blows. */
 export const FAMILY_MOTIONS: ReadonlyMap<string, ReadonlyMap<string, ToolMotion>> = new Map([
   ['short_blade', new Map([['slash', KNIFE_SLASH], ['stab', KNIFE_STAB]])],
   ['one_hand_swing', new Map([['chop', ONE_HAND_CHOP]])],
   ['bat_swing', new Map([['bat_swing', BAT_SWING]])],
-  // an axe or a pickaxe swung with both hands goes as the shovel's swing
-  ['two_hand_swing', new Map([['swing', SHOVEL_SWING]])],
+  ['two_hand_swing', new Map([['swing', TWO_HAND_CHOP]])],
 ])
 
 /** The motions of each tool by weapon id, then by motion name: the shovel's own, and every weapon of a melee family moves as its family. A game adds its own tools' motions to this map. */
@@ -146,6 +163,25 @@ export const TOOL_MOTIONS: ReadonlyMap<string, ReadonlyMap<string, ToolMotion>> 
     return motions ? family.weapons.map((weapon) => [weapon, motions] as const) : []
   }),
 ])
+
+/** The steps the strike is taken in when its edge's way is summed (`edgeLeadRoll`). */
+const EDGE_STEPS = 16
+
+/** The mirror images of motions, made once each (`mirrorToolMotion`). */
+const MIRRORED = new WeakMap<ToolMotion, ToolMotion>()
+
+/**
+ * A motion for the left hand: the mirror image of one written for the right across the body's middle plane (x), its offsets to the other side and its turns about y and z the other
+ * way. Drawn as written, a left-handed two-hand chop was raised by the right shoulder across the body, the right arm held it back and the head hardly moved.
+ */
+export function mirrorToolMotion(motion: ToolMotion): ToolMotion {
+  const known = MIRRORED.get(motion)
+  if (known) return known
+  const keys = motion.keys.map((key) => ({ at: key.at, offset: [-key.offset[0], key.offset[1], key.offset[2]] as const, turn: [key.turn[0], -key.turn[1], -key.turn[2]] as const }))
+  const mirrored: ToolMotion = { ...motion, keys }
+  MIRRORED.set(motion, mirrored)
+  return mirrored
+}
 
 /** Smooth in and out between two keys. */
 const ease = (s: number): number => s * s * (3 - 2 * s)
@@ -164,27 +200,37 @@ export function sampleToolMotion(motion: ToolMotion, at: number): Omit<ToolMotio
 
 /**
  * The turn about a tool's own length (radians, about the placement's z: the tool lies down -z with its edge toward +x) that has its edge (`bladeEdge`) lead the blow: facing the way the
- * head goes through the motion's fastest stretch between two keys (the strike), at the middle of that stretch, square to the length. `toHead`: from the point the motion turns about (the
+ * head goes through the motion's fastest stretch between two keys (the strike), summed step by step in the tool's frame of each step, square to the length. `toHead`: from the point the motion turns about (the
  * grip, or where the hold hangs from) to the middle of the head, at the hold, in the placement's frame. 0 when no stretch moves the head across its length (a thrust leads with the point).
  */
 export function edgeLeadRoll(THREE: typeof THREE_NS, motion: ToolMotion, toHead: THREE_NS.Vector3): number {
   const keys = motion.keys
   const euler = new THREE.Euler()
-  const head = (key: Omit<ToolMotionKey, 'at'>, out: THREE_NS.Vector3): THREE_NS.Vector3 =>
-    out.copy(toHead).applyEuler(euler.set(key.turn[0], key.turn[1], key.turn[2])).add(new THREE.Vector3(key.offset[0], key.offset[1], key.offset[2]))
+  const turn = new THREE.Quaternion()
+  const head = (at: number, out: THREE_NS.Vector3): THREE_NS.Vector3 => {
+    const key = sampleToolMotion(motion, at)
+    return out.copy(toHead).applyEuler(euler.set(key.turn[0], key.turn[1], key.turn[2])).add(new THREE.Vector3(key.offset[0], key.offset[1], key.offset[2]))
+  }
   let fastest = -1
-  let way: THREE_NS.Vector3 | null = null
-  let middle = 0
+  let from = 0
+  let to = 0
   for (let k = 1; k < keys.length; k++) {
     const a = keys[k - 1]!, b = keys[k]!
-    const step = head(b, new THREE.Vector3()).sub(head(a, new THREE.Vector3()))
-    const speed = step.length() / Math.max(1e-6, b.at - a.at)
-    if (speed > fastest) [fastest, way, middle] = [speed, step, (a.at + b.at) / 2]
+    const speed = head(b.at, new THREE.Vector3()).sub(head(a.at, new THREE.Vector3())).length() / Math.max(1e-6, b.at - a.at)
+    if (speed > fastest) [fastest, from, to] = [speed, a.at, b.at]
   }
-  if (!way) return 0
-  // the way in the tool's own frame halfway through the stretch; its part across the length is where the edge should face
-  const turn = sampleToolMotion(motion, middle).turn
-  const local = way.applyQuaternion(new THREE.Quaternion().setFromEuler(euler.set(turn[0], turn[1], turn[2])).invert())
-  if (Math.hypot(local.x, local.y) < 0.3 * local.length()) return 0
-  return Math.atan2(local.y, local.x)
+  if (fastest <= 0) return 0
+  // step by step through that stretch, the way the head goes in the tool's own frame as it is turned then: the tool turns as it cuts, and the edge faces the sum
+  const sum = new THREE.Vector3()
+  const before = head(from, new THREE.Vector3())
+  const after = new THREE.Vector3()
+  for (let step = 1; step <= EDGE_STEPS; step++) {
+    const at = from + ((to - from) * step) / EDGE_STEPS
+    head(at, after)
+    const middle = sampleToolMotion(motion, at - (to - from) / (2 * EDGE_STEPS)).turn
+    sum.add(before.sub(after).negate().applyQuaternion(turn.setFromEuler(euler.set(middle[0], middle[1], middle[2])).invert()))
+    before.copy(after)
+  }
+  if (Math.hypot(sum.x, sum.y) < 0.3 * sum.length()) return 0
+  return Math.atan2(sum.y, sum.x)
 }

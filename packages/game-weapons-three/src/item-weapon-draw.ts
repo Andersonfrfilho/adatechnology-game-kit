@@ -15,8 +15,8 @@ export type DrawItemWeaponParams = {
   /** Quarter turns about z after `turn`: stands a flat item up on its edge (the brass knuckles worn with the rings facing forward). */
   readonly roll?: number
   readonly flip: boolean
-  /** The way the blade's edge faces in the item model's own frame (`WeaponItemModel.edge`): the drawn weapon is turned about its length so that edge faces +z. */
-  readonly edge?: readonly [number, number, number] | undefined
+  /** Where the blade's edge is (`WeaponItemModel.edge`): the drawn weapon is turned about its length so that edge faces +z. */
+  readonly edge?: BladeEdge | undefined
   /** Where the hands close, as fractions of the length from its middle (-0.5 the tail, 0.5 the head): the right hand's `handle`, the left hand's `support`. */
   readonly grips?: WeaponGrips | undefined
 }
@@ -38,6 +38,15 @@ export interface WeaponGrips {
 
 /** The right hand a third of the length from the tail: a one-handed tool held by its handle. */
 const ONE_HAND_GRIP: WeaponGrips = { handle: -0.35 }
+
+/**
+ * Where a blade's edge is: a way in the item model's own frame, or the side of a curved blade it is on, read from the model's curve (`curvedSide`): a katana's or a machete's on the
+ * outside of its curve (`convex`), a sickle's on the inside (`concave`).
+ */
+export type BladeEdge = readonly [number, number, number] | 'convex' | 'concave'
+
+/** The slices along the head half of a blade its outline is read in (`curvedSide`). */
+const CURVE_SLICES = 10
 
 type Context = { readonly THREE: typeof THREE_NS; readonly group: THREE_NS.Group; readonly root: THREE_NS.Object3D }
 
@@ -92,16 +101,68 @@ function headToPositiveX(context: Context, flip: boolean): void {
  * the edge on whichever side of the length the item model drew it, so an axe drawn with its bit to -z was carried and swung with the edge toward the body (owner, 2026-12-08).
  * The edge is given in the item's own frame (`root`'s): a half turn about the length (x) takes it from -z to +z and keeps the head at +x and the flat side across y.
  */
-function edgeToPositiveZ(context: Context, edge: readonly [number, number, number] | undefined): void {
+function edgeToPositiveZ(context: Context, edge: BladeEdge | undefined): void {
   if (!edge) return
   const { THREE, group, root } = context
   root.updateMatrix()
-  const way = new THREE.Vector3(...edge).applyQuaternion(root.quaternion)
-  if (way.z < 0) root.rotateOnWorldAxis(new THREE.Vector3(1, 0, 0), Math.PI)
+  const side = typeof edge === 'string' ? curvedSide(context) * (edge === 'convex' ? 1 : -1) : new THREE.Vector3(...edge).applyQuaternion(root.quaternion).z
+  if (side < 0) root.rotateOnWorldAxis(new THREE.Vector3(1, 0, 0), Math.PI)
   // an empty `bladeEdge`: the tool has an edge, toward +z (the hands turn it so the edge faces ahead at rest and leads a blow)
   const marker = new THREE.Object3D()
   marker.name = 'bladeEdge'
   group.add(marker)
+}
+
+/**
+ * The side across the length (+1 for +z, -1 for -z) the head half of an item laid flat bows out to: its outline is read slice by slice along x, and the side whose outline bulges
+ * farther out past the straight line from its first slice to its last is the outside of the curve. A katana bows the whole blade, both outlines with it; a machete's belly bulges
+ * where its spine runs nearly straight.
+ */
+export function curvedSide({ THREE, group, root }: Context): number {
+  group.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(root)
+  const from = (box.min.x + box.max.x) / 2
+  const width = (box.max.x - from) / CURVE_SLICES
+  const low = new Array<number>(CURVE_SLICES).fill(Infinity)
+  const high = new Array<number>(CURVE_SLICES).fill(-Infinity)
+  // along every edge of every triangle, not only at the corners: a blade cut from a few corners leaves most slices with none
+  const a = new THREE.Vector3()
+  const b = new THREE.Vector3()
+  const point = new THREE.Vector3()
+  const add = (): void => {
+    const slice = Math.min(CURVE_SLICES - 1, Math.floor((point.x - from) / width))
+    if (slice < 0) return
+    low[slice] = Math.min(low[slice]!, point.z)
+    high[slice] = Math.max(high[slice]!, point.z)
+  }
+  root.traverse((node) => {
+    const mesh = node as THREE_NS.Mesh
+    const position = mesh.isMesh ? mesh.geometry.getAttribute('position') : undefined
+    if (!position) return
+    const index = mesh.geometry.getIndex()
+    const corners = index ? index.count : position.count
+    const corner = (at: number): number => (index ? index.getX(at) : at)
+    for (let face = 0; face + 2 < corners; face += 3) {
+      for (let side = 0; side < 3; side++) {
+        a.fromBufferAttribute(position, corner(face + side)).applyMatrix4(mesh.matrixWorld)
+        b.fromBufferAttribute(position, corner(face + ((side + 1) % 3))).applyMatrix4(mesh.matrixWorld)
+        for (let step = 0; step <= CURVE_SLICES; step++) {
+          point.lerpVectors(a, b, step / CURVE_SLICES)
+          add()
+        }
+      }
+    }
+  })
+  // how far an outline stands out past its chord, on average through the middle slices (toward +z)
+  const bulge = (line: number[]): number => {
+    const filled = line.map((z, slice) => [slice, z] as const).filter(([, z]) => Number.isFinite(z))
+    if (filled.length < 3) return 0
+    const [first, firstZ] = filled[0]!
+    const [last, lastZ] = filled[filled.length - 1]!
+    const inner = filled.slice(1, -1)
+    return inner.reduce((sum, [slice, z]) => sum + z - (firstZ + ((lastZ - firstZ) * (slice - first)) / (last - first)), 0) / inner.length
+  }
+  return bulge(high) >= -bulge(low) ? 1 : -1
 }
 
 /**

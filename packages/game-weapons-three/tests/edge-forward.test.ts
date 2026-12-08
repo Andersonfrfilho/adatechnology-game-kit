@@ -41,13 +41,64 @@ const toolInHand = (room: TestRoom, id: string): THREE.Object3D => {
   return found[0]!
 }
 
-/** The way the edge faces in the world: the item model's own edge (`WeaponItemModel.edge`), through the item's root as drawn. */
+/**
+ * The way the edge faces in the world: the item model's own edge (`WeaponItemModel.edge`), through the item's root as drawn; a curved blade's, the side of its curve it is drawn to
+ * (+z of the drawn weapon, which `the side of a curved blade` checks against the model's own curve).
+ */
 const edgeWay = (model: THREE.Object3D, id: string): THREE.Vector3 => {
   const edge = defaultWeaponProps().get(id)?.edge
   expect(edge, `${id} says where its edge is`).toBeDefined()
+  if (typeof edge === 'string') return new THREE.Vector3(0, 0, 1).applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion())).normalize()
   const root = model.children[0]!
   root.updateWorldMatrix(true, false)
   return new THREE.Vector3(...edge!).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion())).normalize()
+}
+
+/** The outline of the head half of a drawn weapon, slice by slice along its length: the farthest out each slice reaches toward +z and toward -z. */
+const outlineOf = (model: THREE.Object3D, slices: number): { high: number[]; low: number[] } => {
+  model.updateMatrixWorld(true)
+  const toModel = model.matrixWorld.clone().invert()
+  const box = new THREE.Box3()
+  const points: THREE.Vector3[] = []
+  model.traverse((node) => {
+    const mesh = node as THREE.Mesh
+    const position = mesh.isMesh ? mesh.geometry.getAttribute('position') : undefined
+    if (!position) return
+    const matrix = toModel.clone().multiply(mesh.matrixWorld)
+    const index = mesh.geometry.getIndex()
+    const corners = index ? index.count : position.count
+    const at = (corner: number): THREE.Vector3 => new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(corner) : corner).applyMatrix4(matrix)
+    // along the edges of the triangles: a blade cut from a few corners has none in most slices
+    for (let face = 0; face + 2 < corners; face += 3) {
+      for (let side = 0; side < 3; side++) {
+        const [from, to] = [at(face + side), at(face + ((side + 1) % 3))]
+        for (let step = 0; step <= 12; step++) {
+          const point = from.clone().lerp(to, step / 12)
+          box.expandByPoint(point)
+          points.push(point)
+        }
+      }
+    }
+  })
+  const from = (box.min.x + box.max.x) / 2
+  const high = new Array<number>(slices).fill(-Infinity)
+  const low = new Array<number>(slices).fill(Infinity)
+  for (const point of points) {
+    const slice = Math.min(slices - 1, Math.floor(((point.x - from) / (box.max.x - from)) * slices))
+    if (slice < 0) continue
+    high[slice] = Math.max(high[slice]!, point.z)
+    low[slice] = Math.min(low[slice]!, point.z)
+  }
+  return { high, low }
+}
+
+/** How far the middle of an outline stands out past the straight line between its ends (toward +z). */
+const sagitta = (line: number[]): number => {
+  const filled = line.map((z, slice) => [slice, z] as const).filter(([, z]) => Number.isFinite(z))
+  const [first, firstZ] = filled[0]!
+  const [last, lastZ] = filled[filled.length - 1]!
+  const inner = filled.slice(1, -1)
+  return inner.reduce((sum, [slice, z]) => sum + z - firstZ - ((lastZ - firstZ) * (slice - first)) / (last - first), 0) / inner.length
 }
 
 const roomFor = (camera: 'first' | 'third', hand: 'R' | 'L'): TestRoom => {
@@ -184,6 +235,28 @@ describe('a blow lands edge first', () => {
       }
     }
   }
+})
+
+describe('the side of a curved blade', () => {
+  // a katana's edge is on the outside of its curve, its spine on the inside, the point turning toward the spine; a machete's belly bulges on the edge side past a nearly straight spine
+  for (const id of ['katana', 'machete']) {
+    it(`${id}: the edge is drawn on the outside of the curve`, () => {
+      const { high, low } = outlineOf(buildItemWeaponModel(THREE, { id }, itemModels)!, 10)
+      // the edge side (+z) bulges out past its chord more than the other side does past its own
+      expect(sagitta(high), `${id}: the edge side's outline bulges out ${sagitta(high).toFixed(3)}, the spine side's ${(-sagitta(low)).toFixed(3)}`).toBeGreaterThan(-sagitta(low))
+    })
+  }
+  // a sickle's edge is on the inside of its hook: from the line of its handle the hook curls toward the edge side
+  it('sickle: the edge is drawn on the inside of the hook', () => {
+    const model = buildItemWeaponModel(THREE, { id: 'sickle' }, itemModels)!
+    model.updateMatrixWorld(true)
+    // where the hand closes on the handle (`holdOfProp`'s mark)
+    const handle = model.getObjectByName('handle')!.getWorldPosition(new THREE.Vector3())
+    const { high, low } = outlineOf(model, 8)
+    const middle = high.map((z, slice) => (z + low[slice]!) / 2).filter((z) => Number.isFinite(z))
+    const hook = middle.reduce((sum, z) => sum + z, 0) / middle.length
+    expect(hook, `the hook's middle ${hook.toFixed(3)} past the handle's ${handle.z.toFixed(3)}`).toBeGreaterThan(handle.z)
+  })
 })
 
 // the weapon models are built once here only to check every edged tool has one

@@ -19,7 +19,7 @@ import { restOnBody } from './fx/rest-hold'
 import { createWindUp } from './fx/wind-up'
 import { createTargetsScratch, handedHold, holdOfProp, oneHandAtBase, oneHandHold, restedHold, targetsInto, targetsOf } from './fx/hand-hold'
 import type { Hold, RestedHold } from './fx/hand-hold'
-import { TOOL_MOTIONS, edgeLeadRoll, sampleToolMotion } from './fx/tool-motion'
+import { TOOL_MOTIONS, edgeLeadRoll, mirrorToolMotion, sampleToolMotion } from './fx/tool-motion'
 import type { ToolMotion } from './fx/tool-motion'
 import type { ItemModels } from './item-models'
 import { BODY_ACTIONS } from './props'
@@ -31,6 +31,13 @@ const TOOL_REACH = 0.47
 const REACH_PASSES = 6
 /** Passes of asking the arms for the working grip's turn through a blow in two hands (`askTheArm`): each turn moves the support grip the chest turns toward. */
 const ARM_PASSES = 3
+/**
+ * The head a tool on the body keeps clear of (`clearOfHead`): its middle from the working shoulder's pocket (the other side, up, a little ahead; metres of a grown body, in the body's
+ * yaw frame, mirrored for the left shoulder) and how far from it the tool's length keeps, with the tool's own half-thickness added.
+ */
+const HEAD_CLEAR = { fromPocket: [-0.175, 0.305, -0.01], radius: 0.19 } as const
+/** The most of a tool's half-thickness counted around its length: an axe's bit or a cleaver's blade reach out on one side only. */
+const TOOL_RADIUS_MAX = 0.07
 
 export interface WeaponFxOptions {
   /** The item models of game-items-three (`itemModels` there) that draw the weapons the gallery did not model; default `itemModels` there (deprecated: pass it). */
@@ -178,6 +185,24 @@ interface Body {
 }
 
 /** The presentation of a weapon the gallery did not draw (the generic archetypes): a low-poly prop in the hands, a dip on reload and a casing per shot. */
+/** The box (model space) of a model's vertices past `fromX` along its length: the far end that a tool's head or barrel is. */
+const farQuarterOf = (THREE: typeof THREE_NS, model: THREE_NS.Object3D, fromX: number): THREE_NS.Box3 => {
+  const box = new THREE.Box3()
+  const point = new THREE.Vector3()
+  model.updateMatrixWorld(true)
+  const toModel = new THREE.Matrix4().copy(model.matrixWorld).invert()
+  model.traverse((node) => {
+    const position = (node as THREE_NS.Mesh).isMesh ? (node as THREE_NS.Mesh).geometry.getAttribute('position') : undefined
+    if (!position) return
+    const toHere = new THREE.Matrix4().multiplyMatrices(toModel, node.matrixWorld)
+    for (let i = 0; i < position.count; i++) {
+      point.fromBufferAttribute(position, i).applyMatrix4(toHere)
+      if (point.x >= fromX) box.expandByPoint(point)
+    }
+  })
+  return box
+}
+
 export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const { THREE, scene, camera, arsenal, groundAt } = options
   const audio = options.audio ?? null
@@ -324,6 +349,52 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     if (axis.lengthSq() < 1e-12) return
     turnAboutGrip(turn.setFromAxisAngle(axis.normalize(), now - needed))
   }
+  const headScratch = { head: new THREE.Vector3(), back: new THREE.Vector3(), front: new THREE.Vector3(), along: new THREE.Vector3(), axis: new THREE.Vector3(), turn: new THREE.Quaternion(), yaw: new THREE.Quaternion(), euler: new THREE.Euler() }
+  /**
+   * A tool on the body never passes through the head (`HEAD_CLEAR`): where its length comes nearer the head's middle than the head and the tool's thickness allow, it turns about the
+   * working grip away from the head by the least angle that clears it. Going back from a bat's follow-through over the left shoulder to the rest before the chest, the barrel was
+   * blended straight through the face.
+   */
+  const clearOfHead = (body: HoldFrame): void => {
+    const working = heldAnchor(heldHold())
+    if (!model || !working) return
+    const { head, back, front, along, yaw, euler } = headScratch
+    const scale = reachScale(body)
+    yaw.setFromEuler(euler.set(0, euler.setFromQuaternion(yaw.set(...body.quaternion), 'YXZ').y, 0, 'YXZ'))
+    head.set(side === 'L' ? -HEAD_CLEAR.fromPocket[0] : HEAD_CLEAR.fromPocket[0], HEAD_CLEAR.fromPocket[1], HEAD_CLEAR.fromPocket[2]).multiplyScalar(scale).applyQuaternion(yaw)
+    head.add(v.set(...body.position))
+    hand.updateMatrixWorld(true)
+    const grip = working.part.localToWorld(gripBefore.copy(working.offset))
+    model.localToWorld(back.copy(backOf))
+    model.localToWorld(front.copy(frontOf))
+    along.copy(front).sub(back)
+    const length = along.length()
+    if (length < 1e-6) return
+    along.divideScalar(length)
+    // the nearest point of the tool's length to the head: none clears when it is far enough
+    const share = Math.max(0, Math.min(length, v2.copy(head).sub(back).dot(along)))
+    const nearest = v2.copy(back).addScaledVector(along, share)
+    const far = front.distanceTo(grip) >= back.distanceTo(grip) ? front : back
+    if (nearest.distanceTo(head) < (HEAD_CLEAR.radius + toolRadius) * scale) awayFromHead(head, grip, far, (HEAD_CLEAR.radius + toolRadius) * scale, yaw)
+    // the bulk at the far end (a sledge's head, a bat's barrel) is thicker than the length's line allows for
+    model.localToWorld(front.copy(endOf))
+    if (front.distanceTo(head) < (HEAD_CLEAR.radius + endRadius) * scale) awayFromHead(head, grip, front, (HEAD_CLEAR.radius + endRadius) * scale, yaw)
+  }
+  /** Turns the tool about the grip so the way from the grip to a point of it passes the head at `clearance`, by the least angle. */
+  const awayFromHead = (head: THREE.Vector3, grip: THREE.Vector3, point: THREE.Vector3, clearance: number, yaw: THREE.Quaternion): void => {
+    const { along: way, axis, turn } = headScratch
+    // from the grip, the angle between the way to that point past the head and the head; turned out to the angle at which it clears
+    const toHead = v2.copy(head).sub(grip)
+    const distance = toHead.length()
+    if (distance <= clearance) return
+    way.copy(point).sub(grip)
+    const now = way.angleTo(toHead)
+    const needed = Math.asin(clearance / distance)
+    if (now >= needed) return
+    axis.crossVectors(toHead, way)
+    if (axis.lengthSq() < 1e-12) axis.set(0, 1, 0).applyQuaternion(yaw).cross(toHead)
+    turnAboutGrip(turn.setFromAxisAngle(axis.normalize(), needed - now))
+  }
   let dip = 0
   let reloading = false
   const v = new THREE.Vector3()
@@ -349,6 +420,9 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const supportAnchor = (current: Hold | null): Hold['right'] => (side === 'L' ? (current?.right ?? null) : (current?.left ?? null))
   let rear = 0
   let lengthMetres = 0
+  // the tool's length as a line through the middle of its box, model space, and how thick it is around that line (`clearOfHead`)
+  const backOf = new THREE.Vector3()
+  let toolRadius = 0
   const q = new THREE.Quaternion()
   const bodyFrame = new THREE.Quaternion()
   const q2 = new THREE.Quaternion()
@@ -387,6 +461,9 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   }
   // the front end of the prop in its own space (x along it)
   const frontOf = new THREE.Vector3()
+  /** The middle of the tool's far quarter in model space and half its thickness there (`clearOfHead`). */
+  const endOf = new THREE.Vector3()
+  let endRadius = 0
   // first person: the tool and the arms are drawn on the first-person layer through the world's lens, held as a tool in one hand (`VIEW_HOLD.tool`), carried point up
   const restBox = new THREE.Box3()
   const noMotion = new THREE.Vector3()
@@ -414,6 +491,12 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     rear = new THREE.Box3().setFromObject(model).min.x
     lengthMetres = length
     frontOf.copy(new THREE.Box3().setFromObject(model).getCenter(v)).setX(rear + length)
+    backOf.copy(frontOf).setX(rear)
+    const size = new THREE.Box3().setFromObject(model).getSize(v)
+    toolRadius = Math.min(TOOL_RADIUS_MAX, Math.max(size.y, size.z) / 2)
+    const end = farQuarterOf(THREE, model, rear + length * 0.75)
+    end.getCenter(endOf)
+    endRadius = Math.max(end.getSize(v).y, v.z) / 2
     model.quaternion.copy(pointForward)
     restSeat = null
     hand.add(model)
@@ -591,7 +674,9 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       }
       if (!weapon) return
       if (event.type === 'motion') {
-        const clip = TOOL_MOTIONS.get(event.weapon)?.get(event.motion)
+        const written = TOOL_MOTIONS.get(event.weapon)?.get(event.motion)
+        // a left hand makes the mirror image of the motion written for the right
+        const clip = written && side === 'L' ? mirrorToolMotion(written) : written
         if (clip && event.duration > 0) motion = { clip, elapsed: 0, duration: event.duration, roll: edgeRollOf(clip) }
       }
       if (event.type === 'shot') onShot(weapon)
@@ -678,7 +763,9 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         applyMotion(bodyFrame.copy(placedFrom.quaternion), placedFrom.quaternion)
         // the wind-up is in the body's own frame (its facing), not the tool's placement, which the hold turned
         windUp({ hand, frame: windFrame.fromArray(body.quaternion), charge: options.tool?.().charge ?? 0, way: 'body', mirror: side === 'L', turnAboutGrip })
+        if (rigid) clearOfHead(body)
         if (motion) keepInReach(body)
+        if (rigid) clearOfHead(body)
         if (motion && support && carried && !options.firstPerson?.()) askTheArm(body, carried)
       }
       stow(dt)

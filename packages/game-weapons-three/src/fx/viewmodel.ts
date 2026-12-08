@@ -872,7 +872,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       const anchor = hold?.leftMagazine ?? hold?.left ?? null
       if (!session || !anchor) return null
       hand.updateMatrixWorld(true)
-      return poseOf(side === 'L' ? mirrorAnchor(anchor) : anchor, session.model.root.getWorldQuaternion(rootQuaternion))
+      return poseOf(side === 'L' ? mirrorAnchor(anchor, hold?.mirrorPlane, hold?.mirrorAt) : anchor, session.model.root.getWorldQuaternion(rootQuaternion))
     },
     get inHand() {
       return session?.id ?? null

@@ -2,7 +2,7 @@ import type * as THREE_NS from 'three'
 import type { WeaponDef } from '@adatechnology/game-weapons'
 
 import { drawItemWeapon } from './item-weapon-draw'
-import type { WeaponGrips } from './item-weapon-draw'
+import type { BladeEdge, WeaponGrips } from './item-weapon-draw'
 import { DEFAULT_ITEM_MODELS } from './item-models'
 import type { ItemModels } from './item-models'
 import { buildExplosiveModel, hasExplosiveModel } from './models/explosives'
@@ -19,10 +19,11 @@ export interface WeaponItemModel {
   /** Turn it end for end after the head is found (the head is the narrow end: a knife's blade, a screwdriver's tip, an extinguisher's nozzle). */
   readonly flip?: boolean
   /**
-   * The way a blade's edge faces in the item model's own frame, before it is laid down (the axe's bit drawn to +x, the katana's edge to -z): the weapon is drawn with that edge toward
-   * +z, the edge every hold and blow of the kit leads with. Absent on a tool with no edge (a club, a hammer, a pickaxe's two points).
+   * Where a blade's edge is (`BladeEdge`): the way it faces in the item model's own frame, before it is laid down (the axe's bit drawn to +x), or for a blade curved along its length
+   * the side of the curve, read from the model (a katana's and a machete's edge on the outside, `convex`). The weapon is drawn with that edge toward +z, the edge every hold and blow
+   * of the kit leads with. Absent on a tool with no edge (a club, a hammer, a pickaxe's two points).
    */
-  readonly edge?: readonly [number, number, number]
+  readonly edge?: BladeEdge
   /** Where the hands close on a long tool (both hands on a shovel's shaft); one hand on its handle when absent. */
   readonly grips?: WeaponGrips
 }
@@ -34,7 +35,8 @@ export const SHIPPED_WEAPON_ITEM_MODELS: ReadonlyArray<readonly [string, WeaponI
   ['blowtorch', { item: 'gas_torch', flip: true }],
   ['crossbow', { turn: 1 }],
   // the edge of each blade, where its item model draws it (`edge`): a knife's on the side whose line rises to the point (the belly; the spine drops or is clipped to it), a cleaver's
-  // on the long side away from its handle and its thick spine, a sickle's on the inside of the hook, on the side the hook reaches
+  // on the long side away from its handle and its thick spine, a sickle's on the inside of the hook, on the side the hook reaches (the inside of its curve, where a katana's or a
+  // machete's is on the outside: its hook turns back on itself, so the side is given, not read from the curve)
   ['knife', { flip: true, edge: [0, 0, -1] }],
   ['tactical_knife', { edge: [0, 0, -1] }],
   ['meat_cleaver', { flip: true, edge: [0, 0, 1] }],
@@ -46,7 +48,7 @@ export const SHIPPED_WEAPON_ITEM_MODELS: ReadonlyArray<readonly [string, WeaponI
   ['shovel', { grips: { handle: -0.46, support: -0.22, round: true } }],
   // the blade of the KA-BAR and of the katana is the narrow end of the lying item, so the head is turned to +x; the katana is held with both hands on its long handle (the left 11 cm behind the right: 0.1122 of its 0.98 m; carried 15 cm apart, still under the guard); the brass knuckles lie with the ring row across the strike
   ['kabar', { flip: true, edge: [0, 0, -1] }],
-  ['katana', { flip: true, edge: [0, 0, -1], grips: { handle: -0.35, support: -0.4622, rest: -0.31 } }],
+  ['katana', { flip: true, edge: 'convex', grips: { handle: -0.35, support: -0.4622, rest: -0.31 } }],
   ['brass_knuckles', { turn: 1, roll: 1, grips: { handle: -0.35, handleAt: [-0.045, 0.03] } }],
   // a club is swung with both hands at the knob end as a batter holds it: the left hand below at the knob, the right just above it. A sledgehammer swung level is held the same way:
   // with the right hand 20 cm up the haft, the 20 cm below it went through the hips on the backswing. Carried between blows the right hand is up the haft (`rest`), two fists
@@ -61,7 +63,7 @@ export const SHIPPED_WEAPON_ITEM_MODELS: ReadonlyArray<readonly [string, WeaponI
   ['axe', { edge: [1, 0, 0], grips: { handle: -0.2, support: -0.44, rest: -0.13 } }],
   ['pickaxe', { grips: { handle: -0.22, support: -0.44 } }],
   // held in one hand, or in two by the player's choice (`MELEE_GRIPS` `either`): the left at the base, the right a hand's width (about 9 cm) above it; in one hand the right takes the base
-  ['machete', { edge: [0, 1, 0], grips: { handle: -0.27, support: -0.42 } }],
+  ['machete', { edge: 'convex', grips: { handle: -0.27, support: -0.42 } }],
   ['hatchet', { edge: [0, 0, -1], grips: { handle: -0.14, support: -0.39 } }],
   ['hammer', { grips: { handle: -0.14, support: -0.38 } }],
   ['police_baton', { grips: { handle: -0.25, support: -0.42 } }],
