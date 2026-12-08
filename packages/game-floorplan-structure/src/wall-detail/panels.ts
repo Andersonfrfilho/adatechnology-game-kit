@@ -25,6 +25,7 @@ export interface WallSplit {
 
 export const LINTEL_DEPTH = 0.2
 export const LINTEL_BEARING = 0.2
+export const SILL_BEAM_DEPTH = 0.1
 const MIN_PIECE = 0.05
 
 interface Frame {

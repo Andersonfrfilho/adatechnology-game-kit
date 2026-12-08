@@ -35,3 +35,5 @@ export type * from './utilities/types'
 export type { Utilities } from './utilities'
 export type { Electrical, EnergyConfig, EnergyMode } from './utilities/electrical'
 export type { Gas, GasMeter } from './utilities/gas'
+
+export { countViolations, validateSpec, validateStructure } from './validate'
