@@ -13,6 +13,9 @@ import { arsenal, keyR, stubRenderer } from './support/reload-room'
 // 4.3 ms a frame on average in first person and 7.0 ms in third, with frames of 56 and 110 ms; a glock 5.9/5.1 ms, a Remington 870 2.7/3.3 ms. A search looked at the drawn
 // triangles all in one call (8–13 ms a search), and a part shrunk to nothing to hide it (a shell in the tube) made a bone walk millions of empty cells.
 // The wrap is timed where the room calls it (`grasp` of the arms and of the body), nothing else; its work is counted in units of `FINGER_WRAP_WORK` (a triangle or a cell looked at).
+// CI judges only the units, which are exact; the milliseconds read 0.6 ms of mean on a quiet machine and failed on a loaded runner, so they are judged only when asked
+// (FINGER_WRAP_MS=1: the daily GPU run, tools/gpu/nightly-gpu.mjs, or by hand) and logged otherwise (the owner's choice, 2026-12-08, as `frame-cost-kb`).
+const JUDGE_MS = process.env.FINGER_WRAP_MS === '1'
 
 const rooms: TestRoom[] = []
 afterEach(() => {
@@ -20,8 +23,16 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-/** What the wrap cost each frame of the reload: milliseconds (mean, 99th percentile, most) and units of work (mean, most). */
-type Cost = { readonly frames: number; readonly mean: number; readonly p99: number; readonly max: number; readonly meanUnits: number; readonly maxUnits: number }
+/** What the wrap cost each frame of the reload: milliseconds (mean, 99th percentile, most) and units of work (mean, most, all of the reload). */
+type Cost = {
+  readonly frames: number
+  readonly mean: number
+  readonly p99: number
+  readonly max: number
+  readonly meanUnits: number
+  readonly maxUnits: number
+  readonly totalUnits: number
+}
 type Spent = { ms: number; units: number }
 
 const timed = (by: { grasp?: (side: 'R' | 'L', held: THREE.Object3D | null) => void }, spent: Spent): void => {
@@ -72,8 +83,16 @@ const reloadWrapCost = (id: string, camera: 'first' | 'third'): Cost => {
     else if (started) break
   }
   const sorted = [...ms].sort((x, y) => x - y)
-  const mean = (values: number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length
-  return { frames: ms.length, mean: mean(ms), p99: sorted[Math.floor(sorted.length * 0.99)] ?? 0, max: sorted.at(-1) ?? 0, meanUnits: mean(units), maxUnits: Math.max(...units) }
+  const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0)
+  return {
+    frames: ms.length,
+    mean: sum(ms) / ms.length,
+    p99: sorted[Math.floor(sorted.length * 0.99)] ?? 0,
+    max: sorted.at(-1) ?? 0,
+    meanUnits: sum(units) / units.length,
+    maxUnits: Math.max(...units),
+    totalUnits: sum(units),
+  }
 }
 
 /**
@@ -83,15 +102,32 @@ const reloadWrapCost = (id: string, camera: 'first' | 'third'): Cost => {
 const FRAME_UNITS = 2 * FINGER_WRAP.budget + 2 * 4500
 /** A frame's mean work: 0.3 ms at ~60 ns a unit. */
 const MEAN_UNITS = 5000
+/**
+ * The work each reload did when the clock left CI (2026-12-08): all of the reload and its most in a frame, in units. The same code reads the same units on every run, so a
+ * reload over its own number did more work: a regression CI catches without a clock. A change that does less lowers the number here; one that does more is a decision, not a fix.
+ */
+const MEASURED: Readonly<Record<string, Readonly<Record<'first' | 'third', { readonly total: number; readonly max: number }>>>> = {
+  fn_m240b: { first: { total: 450592, max: 4158 }, third: { total: 521716, max: 5227 } },
+  glock_17: { first: { total: 111463, max: 3883 }, third: { total: 167586, max: 4576 } },
+  remington_870: { first: { total: 33975, max: 2769 }, third: { total: 236095, max: 3944 } },
+}
 
 describe('closing the fingers through a reload costs a share of a frame, in either camera', () => {
   it.each([['fn_m240b'], ['glock_17'], ['remington_870']])('%s', (id) => {
     for (const camera of ['first', 'third'] as const) {
       const cost = reloadWrapCost(id, camera)
-      console.log(`[wrap-cost] ${id} ${camera}: ${cost.frames} frames, mean ${cost.mean.toFixed(3)} ms, p99 ${cost.p99.toFixed(3)} ms, max ${cost.max.toFixed(3)} ms; units mean ${cost.meanUnits.toFixed(0)}, max ${cost.maxUnits}`)
+      console.log(
+        `[wrap-cost] ${id} ${camera}: ${cost.frames} frames, mean ${cost.mean.toFixed(3)} ms, p99 ${cost.p99.toFixed(3)} ms, max ${cost.max.toFixed(3)} ms; ` +
+          `units mean ${cost.meanUnits.toFixed(0)}, max ${cost.maxUnits}, total ${cost.totalUnits}`,
+      )
       expect(cost.frames, `${camera}: the reload ran`).toBeGreaterThan(30)
       expect(cost.maxUnits, `${camera}: the most work of a frame`).toBeLessThanOrEqual(FRAME_UNITS)
       expect(cost.meanUnits, `${camera}: the mean work of a frame`).toBeLessThanOrEqual(MEAN_UNITS)
+      const measured = MEASURED[id]?.[camera]
+      expect(measured, `${id} ${camera}: a measured count`).toBeDefined()
+      expect(cost.totalUnits, `${camera}: the work of the whole reload, against the measured`).toBeLessThanOrEqual(measured?.total ?? 0)
+      expect(cost.maxUnits, `${camera}: the most work of a frame, against the measured`).toBeLessThanOrEqual(measured?.max ?? 0)
+      if (!JUDGE_MS) continue
       // the clock with room for a loaded machine (a collection of the heap lands in a frame now and then): before, 2.7–7.0 ms on average and 21–110 ms at most
       expect(cost.mean, `${camera}: mean ms`).toBeLessThan(0.6)
       expect(cost.p99, `${camera}: 99th percentile ms`).toBeLessThan(2)
