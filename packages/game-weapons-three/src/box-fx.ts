@@ -29,6 +29,8 @@ import { buildWeaponModel } from './weapon-item-model'
 const TOOL_REACH = 0.47
 /** The most rounds of pulling a tool in two hands toward each shoulder in turn (`keepInReach`); they settle in two or three. */
 const REACH_PASSES = 6
+/** Passes of asking the arms for the working grip's turn through a blow in two hands (`askTheArm`): each turn moves the support grip the chest turns toward. */
+const ARM_PASSES = 3
 
 export interface WeaponFxOptions {
   /** The item models of game-items-three (`itemModels` there) that draw the weapons the gallery did not model; default `itemModels` there (deprecated: pass it). */
@@ -80,6 +82,11 @@ export interface WeaponFxOptions {
    * hands within the support arm's reach too (`keepInReach`). Without it only the working arm's reach is kept.
    */
   supportBodyHold?: () => HoldFrame | null
+  /**
+   * Where the body's arms would bring each hand for these targets now (`ModuleHost.trialReach`): through a blow of a tool in two hands in the third person, the tool is turned about the
+   * working grip by what that wrist and forearm cannot give, before the body reaches. Without it the host's `seat` turns it after the reach.
+   */
+  trialReach?: (targets: HandTargets) => Readonly<Partial<Record<ToolHand, HandPose>>> | null
   /** The player is left-handed (their choice): the tool in the hands is held by the left hand on the grip and the right supporting, the mirror image of the right-handed hold. Default false. */
   leftHanded?: boolean
   /** Whether the view is the player's own eye: the gallery's guns are then framed in the view (`VIEW_HOLD`) instead of held on the body. */
@@ -223,6 +230,29 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     hand.updateMatrixWorld(true)
     if (anchor) hand.position.add(gripBefore.sub(anchor.part.localToWorld(gripAfter.copy(anchor.offset))))
     hand.updateMatrixWorld(true)
+  }
+  /**
+   * A blow of a tool in two hands asks the working grip only for the turns its arm gives (`trialReach`: the forearm's twist and the wrist's bend, each in its range): the tool is turned
+   * about that grip by what the arm falls short of, and kept in both arms' reach again. Seated after the reach instead (`seat`), that turn came after the support hand had been
+   * brought to the shaft and swung the far end off it (58 to 113 degrees through a pickaxe's or an axe's blow, the left palm 3 cm off the haft). A few passes: the turn moves the
+   * support grip, and the chest turns toward it.
+   */
+  const askTheArm = (body: HoldFrame): void => {
+    const ask = options.trialReach
+    if (!ask || !model) return
+    for (let pass = 0; pass < ARM_PASSES; pass++) {
+      const held = heldHold()
+      if (!held) return
+      hand.updateMatrixWorld(true)
+      const targets = targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)
+      const asked = targets[side]
+      const gave = ask(targets)?.[side]
+      if (!asked || !gave) return
+      seatTurn.set(...gave.quaternion).multiply(seatAsked.set(...asked.quaternion).invert())
+      if (2 * Math.acos(Math.min(1, Math.abs(seatTurn.w))) < SEAT_STILL.angle) return
+      turnAboutGrip(seatTurn)
+      keepInReach(body)
+    }
   }
   const reachScratch = {
     point: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), grip: new THREE.Vector3(), along: new THREE.Vector3(), haft: new THREE.Vector3(),
@@ -629,6 +659,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         // the wind-up is in the body's own frame (its facing), not the tool's placement, which the hold turned
         windUp({ hand, frame: windFrame.fromArray(body.quaternion), charge: options.tool?.().charge ?? 0, way: 'body', mirror: side === 'L', turnAboutGrip })
         if (motion) keepInReach(body)
+        if (motion && support && !options.firstPerson?.()) askTheArm(body)
       }
       stow(dt)
       for (const body of [...bodies]) {

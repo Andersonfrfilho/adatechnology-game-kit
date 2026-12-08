@@ -99,6 +99,11 @@ export type ArmReach = {
   restore(): void
   /** Where a hand is now (world space, `HandPose`): the palm and the hand's turn, as the pose and the last `apply` left them inside the arm's range. */
   handPose(side: Side): HandPose
+  /**
+   * Where `apply(targets, view)` would bring each hand, with the arms, the chest and what the reach keeps from frame to frame put back after: a tool asks this before the reach so it
+   * asks the hand only for what the arm gives. Null after an `apply` not yet put back (`restore`). The same objects each call, written in place.
+   */
+  trial(targets: HandTargets, view?: ReachView | null): Readonly<Record<Side, HandPose>> | null
   /** The arm's length from the shoulder joint to the middle of the palm, stretched, metres of the world (the rig's own bones, at the body's scale). */
   length(side: Side): number
 }
@@ -471,7 +476,27 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   /** A hand the last reach left where `pose` asks it. */
   const isAt = (side: Side, pose: HandPose): boolean => isNear(poseOfHand(side), pose)
 
-  return {
+  // what a trial reach changes of the reach's own memory, put back after it, and the hands it found
+  const trialKept = {
+    swivel: { R: 0, L: 0 },
+    landed: { R: { ...armPose(), at: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] } as HandPose, has: false }, L: { ...armPose(), at: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] } as HandPose, has: false } },
+  }
+  const trialPoses: Record<Side, HandPose> = { R: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }, L: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] } }
+  const copyLanded = (into: (typeof landed)['R'], from: (typeof landed)['R']): void => {
+    into.position.copy(from.position)
+    into.g.copy(from.g)
+    into.el.copy(from.el)
+    into.hand.copy(from.hand)
+    into.at.position.splice(0, 3, ...from.at.position)
+    into.at.quaternion.splice(0, 4, ...from.at.quaternion)
+    into.has = from.has
+  }
+  const copyPose = (into: HandPose, from: HandPose): void => {
+    into.position.splice(0, 3, ...from.position)
+    into.quaternion.splice(0, 4, ...from.quaternion)
+  }
+
+  const armReach: ArmReach = {
     apply(targets, view) {
       if (!targets || (!targets.R && !targets.L)) return
       const working: Side = targets.working === 'L' ? 'L' : 'R'
@@ -512,6 +537,24 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     },
     handPose: (side) => poseOfHand(side),
     restore,
+    trial(targets, view) {
+      if (applied) return null
+      trialKept.swivel.R = swivel.R
+      trialKept.swivel.L = swivel.L
+      copyLanded(trialKept.landed.R, landed.R)
+      copyLanded(trialKept.landed.L, landed.L)
+      const rest = atRest
+      armReach.apply(targets, view)
+      copyPose(trialPoses.R, poseOfHand('R'))
+      copyPose(trialPoses.L, poseOfHand('L'))
+      restore()
+      swivel.R = trialKept.swivel.R
+      swivel.L = trialKept.swivel.L
+      copyLanded(landed.R, trialKept.landed.R)
+      copyLanded(landed.L, trialKept.landed.L)
+      atRest = rest
+      return trialPoses
+    },
     length(side) {
       // asked every frame by the host's hold frame: the same sum as `lengthsOf`, with no object made
       const arm = arms[side]
@@ -519,4 +562,5 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       return (arm.el.position.length() + arm.hand.position.length() + ARM_REACH.palm) * arm.g.getWorldScale(lengthScale).y
     },
   }
+  return armReach
 }

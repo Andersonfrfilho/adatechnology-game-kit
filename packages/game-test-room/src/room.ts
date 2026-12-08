@@ -4352,6 +4352,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       }
     },
     holdFrame: (hand) => bodyFrames.holdFrame(hand),
+    // the reach the room makes after the modules (`reachAvatar`), tried with the same view: a module asks it so it asks the hands only for what the arms give
+    trialReach: (targets) => avatar?.trialReach?.(targets, reachView) ?? null,
     aimTarget: () => bodyFrames.aimTarget(),
     bodySlot: (slot) => (isRoomBodySlot(slot) ? bodySlotPose(avatar?.slot?.(slot)) : null),
     reachFor: (reach) => void (avatar ? doors.reachFor(reach) : reach.onGrip?.()),

@@ -10,7 +10,7 @@ import type { EnvironmentBus } from './environment'
 import type { HostSolid } from './footprint'
 import type { RainCover } from './rain-cover'
 import type { EffectSink } from './effects'
-import type { HandPose, HandSeat, HandTargetSource, HeldTool, HoldFrame, MuzzleSource, ToolHand } from './hands'
+import type { HandPose, HandSeat, HandTargets, HandTargetSource, HeldTool, HoldFrame, MuzzleSource, ToolHand } from './hands'
 import type { GaitId, SurfaceId } from './foley'
 import type { ContainerSpec } from './fluids'
 import type { DeferredQueue, DeferredQueueOptions, FramePhase } from './frame'
@@ -629,6 +629,13 @@ export interface ModuleHost {
    * (`HeldTool`): the host's hands close their fingers and thumbs on it.
    */
   setHandTargets?(source: HandTargetSource | null, seat?: HandSeat, held?: HeldTool): () => void
+  /**
+   * Where the host's arms would bring each hand for `targets` now (world space, `HandPose`), the arms left as they were: on the target, or short of it or turned from it where the arm
+   * stops as a person's does. A module asks it before the host reaches, so the tool it moves asks the hands only for what the arms give (a blow in two hands turns its tool by what
+   * the working wrist cannot, instead of being turned by the host's `seat` after it, which swings the far end off the other hand). Null while the host's arms follow their own pose;
+   * a host without arms leaves it out.
+   */
+  trialReach?(targets: HandTargets): Readonly<Partial<Record<ToolHand, HandPose>>> | null
   /**
    * Lends the host the muzzle of the tool the module draws in the hands: the host reads `source` at each shot and puts the tracer (and, unless the module draws one, the flash) there, at the
    * muzzle of the model and not at a guess in front of the eye. Pass null (or call the returned function) to let go. A host that draws no shot effects leaves it out.

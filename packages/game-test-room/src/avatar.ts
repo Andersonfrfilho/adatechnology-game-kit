@@ -130,6 +130,11 @@ export interface RoomAvatar {
    */
   reached?(side: 'R' | 'L'): HandPose | null
   /**
+   * Where `reach(targets, view)` would bring each hand now, with the arms put back after: the room lends it to the modules (`ModuleHost.trialReach`), so a tool asks the hands only for
+   * what the arms give before the room reaches. Null where `reach` would leave the arms to the pose. An avatar without it leaves the module to the room's `seat`.
+   */
+  trialReach?(targets: HandTargets, view?: RoomReachView): Readonly<Record<'R' | 'L', HandPose>> | null
+  /**
    * Closes the fingers of a hand on the thing the room seated in it (`held`, world space): each finger until it touches the drawn surface. The room calls it after it seats a held
    * thing in the hand `reached` answered, in both views; null leaves the fingers as `reach` closed them. An avatar without it keeps the closure of `HandTargets.grip`.
    */
