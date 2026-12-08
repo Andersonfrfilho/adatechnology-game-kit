@@ -30,6 +30,8 @@ export interface HandPose {
 export interface HoldFrame extends HandPose {
   /** The length of that arm from the shoulder joint to the middle of the palm, stretched (metres of the world). Absent, a grown body's. */
   readonly reach?: number
+  /** That shoulder's joint, world space: the pocket (`position`) is inside it, and `reach` is measured from here. Absent, the pocket stands in for it. */
+  readonly joint?: Vec3
 }
 
 /**

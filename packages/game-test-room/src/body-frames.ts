@@ -47,6 +47,7 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
       if (!shoulder) return null
       const { yaw, pitch } = view()
       shoulder.getWorldPosition(pocketAt)
+      const joint: [number, number, number] = [pocketAt.x, pocketAt.y, pocketAt.z]
       // the view's right at this yaw is (cos, 0, -sin): the pocket is that much inside the joint (toward the right of the view for the left shoulder)
       const inward = hand === 'L' ? -SHOULDER_POCKET_IN : SHOULDER_POCKET_IN
       pocketAt.x -= Math.cos(yaw) * inward
@@ -54,7 +55,7 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
       aimTurn.setFromEuler(aimEuler.set(pitch, yaw, 0, 'YXZ'))
       const position: [number, number, number] = [pocketAt.x, pocketAt.y, pocketAt.z]
       const quaternion: [number, number, number, number] = [aimTurn.x, aimTurn.y, aimTurn.z, aimTurn.w]
-      return body?.armLength ? { position, quaternion, reach: body.armLength(hand) } : { position, quaternion }
+      return body?.armLength ? { position, quaternion, joint, reach: body.armLength(hand) } : { position, quaternion, joint }
     },
     /** Where the crosshair's ray meets the world (`ModuleHost.aimTarget`), or the point `AIM_REACH` along it. */
     aimTarget(): Vec3 {

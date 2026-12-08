@@ -62,7 +62,9 @@ const leftShoulderOptions = (options: WeaponFxOptions): WeaponFxOptions => {
 const createHandFx = (handOptions: WeaponFxOptions, layers: FxLayers, hand: ToolHand, oneHand?: () => boolean): HandFx => {
   const leftHanded = hand === 'R' && handOptions.leftHanded === true
   const options = leftHanded ? leftShoulderOptions(handOptions) : handOptions
-  const box = createBoxFx({ ...options, layers, ...(hand === 'L' ? { hand } : {}), ...(leftHanded ? { leftHanded: true } : {}), ...(oneHand ? { oneHand } : {}) })
+  // the support hand of a tool in two hands is the other one: its shoulder is the left for a right-handed hold and the right for a left-handed one
+  const supportBodyHold = hand === 'R' ? (leftHanded ? handOptions.bodyHold : handOptions.leftBodyHold) : undefined
+  const box = createBoxFx({ ...options, layers, ...(supportBodyHold ? { supportBodyHold } : {}), ...(hand === 'L' ? { hand } : {}), ...(leftHanded ? { leftHanded: true } : {}), ...(oneHand ? { oneHand } : {}) })
   const model = createViewmodel({
     ...(hand === 'L' ? { hand } : {}),
     ...(leftHanded ? { leftHanded: true } : {}),
