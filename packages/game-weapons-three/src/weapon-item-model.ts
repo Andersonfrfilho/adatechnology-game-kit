@@ -46,9 +46,14 @@ export const SHIPPED_WEAPON_ITEM_MODELS: ReadonlyArray<readonly [string, WeaponI
   ['iron_pipe', { grips: { handle: -0.29, support: -0.41 } }],
   ['crowbar', { grips: { handle: -0.3, support: -0.42 } }],
   ['sledgehammer', { grips: { handle: -0.31, support: -0.42 } }],
-  // an axe and a pickaxe are swung with both hands as the shovel is (the `two_hand_swing` family): the right at the end of the haft, the left up it toward the head
-  ['axe', { grips: { handle: -0.44, support: -0.2 } }],
-  ['pickaxe', { grips: { handle: -0.44, support: -0.2 } }],
+  // an axe and a pickaxe held upright in both hands (owner, 2026-12-08): the left low at the base of the haft, the right a forearm higher up it
+  ['axe', { grips: { handle: -0.2, support: -0.44 } }],
+  ['pickaxe', { grips: { handle: -0.22, support: -0.44 } }],
+  // held in one hand, or in two by the player's choice (`MELEE_GRIPS` `either`): the left at the base, the right a hand's width (about 9 cm) above it; in one hand the right takes the base
+  ['machete', { grips: { handle: -0.27, support: -0.42 } }],
+  ['hatchet', { grips: { handle: -0.14, support: -0.39 } }],
+  ['hammer', { grips: { handle: -0.14, support: -0.38 } }],
+  ['police_baton', { grips: { handle: -0.25, support: -0.42 } }],
   // a spear is thrust with both hands on the shaft, a forearm apart
   ['improvised_spear', { grips: { handle: -0.35, support: -0.12 } }],
 ]

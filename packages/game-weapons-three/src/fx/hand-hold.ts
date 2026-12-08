@@ -17,8 +17,10 @@ export const HAND_HOLD = {
   gripUp: 0.006,
   /** A two-handed tool's shaft, for the left hand to slide along: from this share of the way from the right grip to the left one (a hand's width off the right hand)... */
   slideFrom: 0.35,
-  /** ...to this share, past the left grip toward the head. */
+  /** ...to this share, past the left grip... */
   slideTo: 1.8,
+  /** ...but no nearer the end of the haft than half a hand's width. */
+  slideEnd: 0.045,
   /** How far down the grip the supporting hand of a pistol sits from the middle. */
   supportDown: 0.036,
   /** Where along the handguard (0 the receiver, 1 the end of the forend) the supporting hand closes. */
@@ -294,23 +296,26 @@ export function holdOfProp(THREE: Three, group: THREE_NS.Object3D, category: str
   const handle = group.getObjectByName('handle') ?? group.getObjectByName('body') ?? group
   const head = group.getObjectByName('head')
   const size = (object: THREE_NS.Object3D): THREE_NS.Vector3 => new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3())
-  // the handle's long axis is x: the fingers wrap about it, the palm on the right
-  const wrap = handFrame(THREE, V(THREE, 0, 1, 0), V(THREE, 0, 0, 1))
+  // the handle's long axis is x, the head at +x: each fist closes round it with the thumb and the index toward the head (a hammer grip), the fingers wrapping round its -y side.
+  // The right palm is on its +z side facing -z, the left palm on its -z side facing +z: held upright, the palms face each other across the handle (owner, 2026-12-08). The right hand's
+  // `HandPose` z runs from the thumb to the little finger and the left's from the little finger to the thumb (`HAND_GROUP_BASIS`), so both have z along -x and +x as the frame turns
+  const wrap = handFrame(THREE, V(THREE, 0, -1, 0), V(THREE, 0, 0, 1))
+  const wrapLeft = handFrame(THREE, V(THREE, 0, -1, 0), V(THREE, 0, 0, -1))
   // from the hollow of the fist to the middle of the palm, in the tool's space
-  const palmFromHollow = V(THREE, -HAND_FIST.along, HAND_FIST.depth, 0).applyQuaternion(wrap)
-  const round = (on: THREE_NS.Object3D): THREE_NS.Vector3 => on.position.clone().add(palmFromHollow)
-  const right: HandAnchor = { part: group, offset: round(handle), quaternion: wrap }
+  const round = (on: THREE_NS.Object3D, frame: THREE_NS.Quaternion): THREE_NS.Vector3 => on.position.clone().add(V(THREE, -HAND_FIST.along, HAND_FIST.depth, 0).applyQuaternion(frame))
+  const right: HandAnchor = { part: group, offset: round(handle, wrap), quaternion: wrap }
   // a long gun's head is its barrel: the left hand under it
   const long = head && ['smg', 'carbine', 'rifle', 'sniper', 'shotgun', 'crossbow', 'flame'].includes(category)
   const headSize = head ? size(head) : null
   const support = group.getObjectByName('support')
   const left: HandAnchor | null = support
-    ? { part: group, offset: round(support), quaternion: wrap }
+    ? { part: group, offset: round(support, wrapLeft), quaternion: wrapLeft }
     : long && head && headSize ? { part: group, offset: head.position.clone().add(V(THREE, -headSize.x * 0.15, -headSize.y / 2 - HAND_HOLD.palm, 0)), quaternion: forendFrame(THREE) } : null
-  // a two-handed tool's shaft runs from a hand's width ahead of the right hand, past the left grip, toward the head
-  const slideLeft = support && left
-    ? { part: group, from: right.offset.clone().lerp(left.offset, HAND_HOLD.slideFrom), to: right.offset.clone().lerp(left.offset, HAND_HOLD.slideTo) }
-    : null
+  // a two-handed tool's shaft runs from a hand's width off the right hand, past the left grip, never past the end of the haft
+  const tail = new THREE.Box3().setFromObject(group).min.x + HAND_HOLD.slideEnd
+  const slideTo = support && left ? right.offset.clone().lerp(left.offset, HAND_HOLD.slideTo) : null
+  if (slideTo && left && slideTo.x < tail) slideTo.lerp(left.offset, (tail - slideTo.x) / Math.max(1e-6, left.offset.x - slideTo.x))
+  const slideLeft = support && left && slideTo ? { part: group, from: right.offset.clone().lerp(left.offset, HAND_HOLD.slideFrom), to: slideTo } : null
   // a hand on a shaft closes around it like the other one; under a long gun's barrel it only cradles it
   return { right, left, leftMagazine: null, scale, grip: HAND_HOLD.closed, gripLeft: support ? HAND_HOLD.closed : HAND_HOLD.forend, slideLeft }
 }

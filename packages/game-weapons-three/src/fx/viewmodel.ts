@@ -51,6 +51,7 @@ import { feedSourceOf } from './reload-feed'
 import { seatOnModel } from './hand-clearance'
 import { HAND_HOLD, handedHold, holdOfModel, mirrorAnchor, oneHandHold, poseOf, targetsOf } from './hand-hold'
 import type { FeedHand, HandAnchor, Hold } from './hand-hold'
+import { createWindUp } from './wind-up'
 
 const PI = Math.PI
 /** The actions whose tool shoots along its bore: its muzzle is turned onto the point the crosshair is on (`turnBoreOnto`). A blade or a thrown tool is held as the body holds it. */
@@ -605,13 +606,16 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   }
   // a bow's string follows the aim (and snaps forward with the shot); a crossbow is cocked while it holds a bolt; the arrow is on it while there is one to shoot
   let drawAmount = 0
+  const windUp = createWindUp(THREE)
+  const windFrame = new THREE.Quaternion()
   const drawString = (current: Session, dt: number): void => {
     const { draw, drawn, arrow } = current.model.parts
     if (!draw) return
     const loaded = (options.tool?.().ammo ?? 1) > 0
     // a crossbow is cocked by the hand of its reload: the string goes back with the hand that pulls it
     const cocking = drawn === 'loaded' && !loaded && feedHand ? feedHand.worked : null
-    const want = cocking ?? (!loaded ? 0 : drawn === 'loaded' ? 1 : (options.aim?.() ?? 0))
+    // a bow held drawn (`HostTool.charge`) draws its string as far as the hold has gone, aimed or not
+    const want = cocking ?? (!loaded ? 0 : drawn === 'loaded' ? 1 : Math.max(options.aim?.() ?? 0, options.tool?.().charge ?? 0))
     drawAmount = cocking ?? drawAmount + (want - drawAmount) * Math.min(1, dt * (drawn === 'loaded' ? BOW_DRAW.cockRate : BOW_DRAW.aimRate))
     draw(drawAmount)
     if (arrow) arrow.visible = loaded
@@ -656,6 +660,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       }
       // the step's bob and the sway behind the turn of the view, in the eye's frame
       hand.position.add(motionOffset.applyQuaternion(camera.quaternion))
+      if (!session.model.parts.draw) windUp({ hand, frame: camera.quaternion, charge: options.tool?.().charge ?? 0, way: 'view', mirror: side === 'L' })
       hand.updateMatrixWorld(true)
       return
     }
@@ -665,6 +670,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     // a body holds the gun on itself (its shoulder, its hands): only a gun with no body under it is raised into the eye's view
     lift += ((options.bodyHold?.() ? 0 : liftToKeepInView()) - lift) * Math.min(1, dt * HAND_IN_VIEW.rate)
     if (lift > 1e-4) hand.position.addScaledVector(up.set(0, 1, 0).applyQuaternion(camera.quaternion), lift)
+    if (!session.model.parts.draw) windUp({ hand, frame: windFrame.fromArray((options.bodyHold?.() ?? eyeFrame()).quaternion), charge: options.tool?.().charge ?? 0, way: 'body', mirror: side === 'L' })
     hand.updateMatrixWorld(true)
     pullFromWall(dt)
   }

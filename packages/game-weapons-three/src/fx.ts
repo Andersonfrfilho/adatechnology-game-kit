@@ -135,7 +135,8 @@ export function createWeaponFx(options: WeaponFxOptions): WeaponFx {
   let supportL = 0
   let supportR = 0
   const leftHeld = (): boolean => (left?.model.inHand ?? left?.box.inHand ?? null) !== null
-  const right = createHandFx(options, layers, 'R', leftHeld)
+  // the right hand holds its tool alone with a tool in the left, or a melee weapon the player holds in one hand (`HostTool.hands`)
+  const right = createHandFx(options, layers, 'R', () => leftHeld() || options.tool?.().hands === 1)
   const { box, model } = right
   const putAwayLeft = (): void => {
     left?.box.unequip()
