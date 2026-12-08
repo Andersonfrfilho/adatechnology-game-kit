@@ -97,6 +97,8 @@ const room = createTestRoom({
   debris: {
     ...(params.get('blastDebris') === '1' ? { blast: {} } : {}),
     ...(params.get('tilesUnderParts') === '1' ? { tilesUnderParts: true } : {}),
+    // ?blastTiles=N: the engine lays the N nearest ground tiles at the blast itself (default 0)
+    ...(params.get('blastTiles') ? { blastGroundTiles: Number(params.get('blastTiles')) } : {}),
     ...(params.get('workBudget') ? { workBudget: { budgetMs: Number(params.get('workBudget')) } } : {}),
     jitWarmUp: params.get('warmup') === '0' ? false : { engine: /** @type {any} */ (window).__joltEngine },
   },

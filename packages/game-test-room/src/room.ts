@@ -477,6 +477,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     ...(options.debris?.maxAwakePieces !== undefined ? { maxAwakePieces: options.debris.maxAwakePieces } : {}),
     ...(options.debris?.maxAwakeFragments !== undefined ? { maxAwakeFragments: options.debris.maxAwakeFragments } : {}),
     ...(options.debris?.tilesUnderParts ? { tilesUnderParts: true } : {}),
+    ...(options.debris?.blastGroundTiles !== undefined ? { blastGroundTiles: options.debris.blastGroundTiles } : {}),
     ...(options.debris?.jitWarmUp !== undefined ? { jitWarmUp: options.debris.jitWarmUp } : {}),
     ...(options.debris?.workBudget ? { workBudget: options.debris.workBudget } : {}),
     ...(options.debris?.settledBatches === false ? {} : { settledBatches: options.debris?.settledBatches ?? {} }),

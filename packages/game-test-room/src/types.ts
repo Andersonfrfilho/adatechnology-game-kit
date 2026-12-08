@@ -362,6 +362,8 @@ export interface TestRoomOptions {
     blast?: BlastDebrisOptions
     /** Lay the engine's ground under each part of a loose piece, not under the box of the whole piece (`RendererOptions.tilesUnderParts`; default off). */
     tilesUnderParts?: boolean
+    /** The most ground tiles the engine lays at a blast, nearest first (`RendererOptions.blastGroundTiles`; default 0: laid as pieces reach them). */
+    blastGroundTiles?: number
     /** The destruction renderer's JIT warm-up (`RendererOptions.jitWarmUp`; default on): `false` turns it off, `{ engine }` heats the engine the room's physics runs on. */
     jitWarmUp?: boolean | JitWarmUpOptions
     /** The explosion's deferred work in a frame budget of work units, nearest the player first (`RendererOptions.workBudget`; the player is the camera); omitted, off: the clock cuts it as before. */
