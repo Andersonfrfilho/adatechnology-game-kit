@@ -638,6 +638,19 @@ const store = (sample: HandPathSample, input: HandPathInput): void => {
   sample.clear = clearOf(input, sample.grip, sample.tool)
 }
 
+/**
+ * Writes a sample no reach admits where it was asked (the grip nearest its shell on the line, the support at its rest), not held: every sample of a solve is written by it. Left as
+ * an earlier solve had it, a table that did not fit drew what the solve before it had (another distance's follow-through), so the same table drew differently after other probes.
+ */
+const storeUnreached = (sample: HandPathSample, input: HandPathInput): void => {
+  fit.radius = allowedRadii(input, s.base, s.direction) ? allowed.nearest : want.radius
+  fit.slide = input.slide?.rest ?? 0
+  store(sample, input)
+  if (arm.on && input.path !== 'thrust') edgeOfArc(sample)
+  else copy(sample.edge, arm.impactEdge)
+  sample.held = false
+}
+
 /** Solves an arc's sample at `want` (turn, cock, offset); a tool unclear of the body gives the wrist's cock back first. False when no reach admits it. */
 const solveArcSample = (input: HandPathInput, sample: HandPathSample): boolean => {
   const cock = want.cock
@@ -651,7 +664,10 @@ const solveArcSample = (input: HandPathInput, sample: HandPathSample): boolean =
     rotate(s.direction, frame.radial, body.axis, want.turn)
     addScaled(s.base, body.centre, body.axis, want.offset)
     rotate(s.tool, body.tool, body.axis, want.turn + want.cock)
-    if (!fitRadius(input, s.base, s.direction, s.tool)) return false
+    if (!fitRadius(input, s.base, s.direction, s.tool)) {
+      storeUnreached(sample, input)
+      return false
+    }
     store(sample, input)
     if (arm.on) edgeOfArc(sample)
     if (!checkHeld(sample)) continue
@@ -673,7 +689,10 @@ const solveThrustSample = (input: HandPathInput, sample: HandPathSample): boolea
   want.cock = 0
   want.offset = 0
   want.least = -Infinity
-  if (!fitRadius(input, s.base, s.direction, s.tool)) return false
+  if (!fitRadius(input, s.base, s.direction, s.tool)) {
+    storeUnreached(sample, input)
+    return false
+  }
   store(sample, input)
   copy(sample.edge, arm.impactEdge)
   return checkHeld(sample)
@@ -716,34 +735,49 @@ const chordLeads = (input: HandPathInput, path: HandPath): boolean => {
   return dot(s.across, s.chord) >= CHORD_LEAD
 }
 
-/** The strike's schedule: the hands' turn is fastest at the impact; the wrist's cock and the axis offset are gone there with no speed. */
-const strikeWant = (share: number): void => {
+/**
+ * The strike's schedule: the hands' turn is fastest at the impact; the wrist's cock and the axis offset are gone there with no speed. The cock never comes back once the wrist gave
+ * it up: `ceiling` is the cock the sample before kept. Each sample taken alone, one the arm held only with half its cock between two that kept it all flicked the tool 16 degrees back
+ * and forth across the strike's start, and which sample that was turned on a millimetre of the decision.
+ */
+const strikeWant = (share: number, ceiling: number): void => {
   const ease = (1 - share) * (1 - share)
   want.turn = schedule.handsTurn * (1 - share * share)
-  want.cock = schedule.cock * ease
+  want.cock = Math.min(schedule.cock * ease, ceiling)
   want.offset = frame.offset + schedule.crossing * ease
 }
 
-/** Solves the strike samples of an arc on `schedule`; false when a sample fails a reach or the view, or the chord does not lead. */
-const strikeArc = (input: HandPathInput, path: HandPath): boolean => {
+/**
+ * Solves the strike samples of an arc on `schedule`; false when a sample fails a reach or the view, or the chord does not lead. A search stops at the first that fails; `whole`
+ * (the schedule drawn) solves them all.
+ */
+const strikeArc = (input: HandPathInput, path: HandPath, whole = false): boolean => {
   const count = HAND_PATH_SAMPLES.strike
+  let ceiling = Infinity
+  let passed = true
   for (let k = 0; k <= count; k++) {
     const sample = path.samples[START.strike + k]!
-    strikeWant(k / count)
-    if (!solveArcSample(input, sample) || !inView(sample.grip)) return false
+    strikeWant(k / count, ceiling)
+    if (!solveArcSample(input, sample) || !inView(sample.grip)) {
+      if (!whole) return false
+      passed = false
+    }
+    ceiling = sample.cock
   }
-  return chordLeads(input, path)
+  return chordLeads(input, path) && passed
 }
 
 /** How many strike samples of an arc on `schedule` leave the tool unclear (all of them when one has no reach). */
 const unclearStrikeSamples = (input: HandPathInput, path: HandPath): number => {
   const count = HAND_PATH_SAMPLES.strike
   let unclear = 0
+  let ceiling = Infinity
   for (let k = 0; k < count; k++) {
     const sample = path.samples[START.strike + k]!
-    strikeWant(k / count)
+    strikeWant(k / count, ceiling)
     if (!solveArcSample(input, sample)) return count
     if (!sample.clear) unclear++
+    ceiling = sample.cock
   }
   return unclear
 }
@@ -766,21 +800,26 @@ const chooseCrossing = (input: HandPathInput, path: HandPath): void => {
   schedule.crossing = best
 }
 
-const strikeThrust = (input: HandPathInput, path: HandPath): boolean => {
+const strikeThrust = (input: HandPathInput, path: HandPath, whole = false): boolean => {
   const count = HAND_PATH_SAMPLES.strike
+  let passed = true
   for (let k = 0; k <= count; k++) {
     const share = k / count
     const sample = path.samples[START.strike + k]!
     want.radius = schedule.handsTurn * (1 - share * share)
-    if (!solveThrustSample(input, sample) || !sample.clear || !inView(sample.grip)) return false
+    if (!solveThrustSample(input, sample) || !sample.clear || !inView(sample.grip)) {
+      if (!whole) return false
+      passed = false
+    }
   }
-  return true
+  return passed
 }
 
-/** The follow-through: fastest at the impact, at rest at its end; the turn (or a thrust's push) is `schedule.value`. */
-const followSection = (input: HandPathInput, path: HandPath): boolean => {
+/** The follow-through: fastest at the impact, at rest at its end; the turn (or a thrust's push) is `schedule.value`. A search stops at the first sample that fails; `whole` solves them all. */
+const followSection = (input: HandPathInput, path: HandPath, whole = false): boolean => {
   const count = HAND_PATH_SAMPLES.follow
   const thrust = input.path === 'thrust'
+  let passed = true
   for (let k = 0; k <= count; k++) {
     const share = k / count
     const sample = path.samples[START.follow + k]!
@@ -791,10 +830,12 @@ const followSection = (input: HandPathInput, path: HandPath): boolean => {
       want.cock = 0
       want.offset = frame.offset
     }
-    if (!(thrust ? solveThrustSample(input, sample) : solveArcSample(input, sample))) return false
-    if ((k > 0 && !sample.clear) || !inView(sample.grip)) return false
+    if (!(thrust ? solveThrustSample(input, sample) : solveArcSample(input, sample)) || (k > 0 && !sample.clear) || !inView(sample.grip)) {
+      if (!whole) return false
+      passed = false
+    }
   }
-  return true
+  return passed
 }
 
 const TRY_TURN = 0
@@ -990,7 +1031,7 @@ const solveArc = (input: HandPathInput, path: HandPath): void => {
   }
   schedule.handsTurn = turned
   schedule.cock = cocked
-  strikeArc(input, path)
+  strikeArc(input, path, true)
   path.handsTurn = turned
   path.wristCock = cocked
   path.crossing = schedule.crossing
@@ -999,7 +1040,7 @@ const solveArc = (input: HandPathInput, path: HandPath): void => {
   largestPassing(TRY_FOLLOW)
   path.followTurn = schedule.found
   schedule.value = schedule.found
-  followSection(input, path)
+  followSection(input, path, true)
 }
 
 const solveThrust = (input: HandPathInput, path: HandPath): void => {
@@ -1009,7 +1050,7 @@ const solveThrust = (input: HandPathInput, path: HandPath): void => {
   largestPassing(TRY_DRAW)
   path.drawBack = schedule.found
   schedule.handsTurn = schedule.found
-  strikeThrust(input, path)
+  strikeThrust(input, path, true)
   path.handsTurn = 0
   path.wristCock = 0
   path.crossing = 0
@@ -1018,7 +1059,7 @@ const solveThrust = (input: HandPathInput, path: HandPath): void => {
   largestPassing(TRY_FOLLOW)
   path.drawFollow = schedule.found
   schedule.value = schedule.found
-  followSection(input, path)
+  followSection(input, path, true)
 }
 
 /** Puts the impact sample on the decided pose, whatever the samples before it settled to. */
