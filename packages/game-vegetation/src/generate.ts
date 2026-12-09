@@ -422,31 +422,51 @@ function coresOf(builder: MeshBuilder, tag: string, scale: number): PieceCore[] 
  */
 const TWIG = 0.015
 
-/** The cylinders along the segments of the tubes drawn under the builder tag `tag` (`MeshBuilder.tubes`), scaled as the plant; undefined when none was drawn. */
-function woodSolids(builder: MeshBuilder, tag: string, scale: number): PieceSolid[] | undefined {
-  const solids: PieceSolid[] = []
-  for (const { tag: drawn, path, radii } of builder.tubes) {
-    if (drawn !== tag) continue
-    for (let i = 1; i < path.length; i++) {
-      const a = path[i - 1]!
-      const b = path[i]!
-      const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
-      const length = Math.hypot(d[0], d[1], d[2])
-      if (!(length > 0)) continue
-      const [x, y, z] = [d[0] / length, d[1] / length, d[2] / length]
-      // the turn of y onto the segment: about y x d, by the angle between them (half the turn upside down)
-      const w = 1 + y
-      const q: [number, number, number, number] = w < 1e-9 ? [1, 0, 0, 0] : [z, 0, -x, w]
-      const ql = Math.hypot(...q)
-      const radius = Math.min(radii[i - 1] ?? 0, radii[i] ?? 0) * scale
-      solids.push({
-        center: [((a[0] + b[0]) / 2) * scale, ((a[1] + b[1]) / 2) * scale, ((a[2] + b[2]) / 2) * scale],
-        half: [radius, (length / 2) * scale, radius],
-        rotation: [q[0] / ql, q[1] / ql, q[2] / ql, q[3] / ql],
-      })
-    }
+/** The cylinder along `a` to `b` (plant space, scaled by `scale`), of radius `radius` (m): a solid along its own y. */
+function woodSolid(a: Vec3, b: Vec3, radius: number, scale: number): PieceSolid | undefined {
+  const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+  const length = Math.hypot(d[0], d[1], d[2])
+  if (!(length > 0)) return undefined
+  const [x, y, z] = [d[0] / length, d[1] / length, d[2] / length]
+  // the turn of y onto the segment: about y x d, by the angle between them (half the turn upside down)
+  const w = 1 + y
+  const q: [number, number, number, number] = w < 1e-9 ? [1, 0, 0, 0] : [z, 0, -x, w]
+  const ql = Math.hypot(...q)
+  return {
+    center: [((a[0] + b[0]) / 2) * scale, ((a[1] + b[1]) / 2) * scale, ((a[2] + b[2]) / 2) * scale],
+    half: [radius, (length / 2) * scale, radius],
+    rotation: [q[0] / ql, q[1] / ql, q[2] / ql, q[3] / ql],
   }
-  const held = heldWood(solids, (solid) => solid.half[0])
+}
+
+/**
+ * The cylinders along the segments of the tubes drawn under the builder tag `tag` (`MeshBuilder.tubes`), scaled as the plant; undefined when none was drawn. A piece whose
+ * wood is all twig (`TWIG`) past the flare at the foot of each tube (`FLARE_SKIP`: a rose's canes, a tuft of flower stems) is held by one cylinder a tube, from its foot to its
+ * tip. Held segment by segment, a planter's flowers were a hundred cylinders a centimetre long; and the rose, held by the flares of its canes alone (a hair over `TWIG`, so the
+ * canes above them were twigs left out), lay on a rim with its canes through the floor and swung there under it, never asleep (broken-catalogue-settles,
+ * planter_bed_small).
+ */
+function woodSolids(builder: MeshBuilder, tag: string, scale: number): PieceSolid[] | undefined {
+  const segments: PieceSolid[] = []
+  const stems: PieceSolid[] = []
+  let thickBody = false
+  for (const { tag: drawn, path, radii } of builder.tubes) {
+    if (drawn !== tag || path.length < 2) continue
+    let total = 0
+    for (let i = 1; i < path.length; i++) total += Math.hypot(path[i]![0] - path[i - 1]![0], path[i]![1] - path[i - 1]![1], path[i]![2] - path[i - 1]![2])
+    let along = 0
+    for (let i = 1; i < path.length; i++) {
+      const solid = woodSolid(path[i - 1]!, path[i]!, Math.min(radii[i - 1] ?? 0, radii[i] ?? 0) * scale, scale)
+      if (!solid) continue
+      segments.push(solid)
+      const length = (solid.half[1] * 2) / scale
+      if (solid.half[0] >= TWIG && along + length / 2 >= total * FLARE_SKIP) thickBody = true
+      along += length
+    }
+    const stem = woodSolid(path[0]!, path[path.length - 1]!, Math.min(...radii.slice(0, path.length)) * scale, scale)
+    if (stem) stems.push(stem)
+  }
+  const held = thickBody ? heldWood(segments, (solid) => solid.half[0]) : stems
   return held.length > 0 ? held : undefined
 }
 
