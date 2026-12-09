@@ -869,7 +869,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         const kind = isOneHand() && def?.action.kind === 'firearm' ? 'dual' : sideHandled ? 'guard' : 'tool'
         // a tool rigid in the fist rests upright and leaves its rest for the ready hold of its blow (`VIEW_HOLD.tool.rest`), as on the body
         const rest = def && RIGID_IN_HAND.has(def.action.kind) ? 1 - (motion ? blowWeight(motion.elapsed / motion.duration) : 0) : 0
-        placeInView({ THREE, hand, holder: model, camera, right: heldAnchor(held), box: restBox, kind, aim: 0, offset: noMotion, rest, edged: model.getObjectByName('bladeEdge') !== undefined, ...(side === 'L' ? { mirror: true } : {}) })
+        placeInView({ THREE, hand, holder: model, camera, right: heldAnchor(held), box: restBox, kind, aim: 0, offset: noMotion, rest, edged: model.getObjectByName('bladeEdge') !== undefined, ...(side === 'L' ? { mirror: true, ...(held?.mirrorPlane ? { mirrorPlane: held.mirrorPlane } : {}) } : {}) })
         hand.position.add(v.set(0, -0.12 * dip, 0.05 * kick).applyQuaternion(camera.quaternion))
         windUp({ hand, frame: camera.quaternion, charge: options.tool?.().charge ?? 0, way: 'view', mirror: side === 'L', turnAboutGrip, lean: (VIEW_HOLD[kind].rest?.lean ?? 0) * rest * (side === 'L' ? -1 : 1) })
         applyMotion(camera.quaternion)
