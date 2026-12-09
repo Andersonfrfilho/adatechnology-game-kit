@@ -36,6 +36,32 @@ export interface ArmShell {
   readonly far: number
   /** The most the wrist turns the hand across the forearm in a blow's swing, radians (its bend toward the thumb and toward the little finger together). Absent, a body that does not say. */
   readonly cock?: number
+  /** The arm's bones and joint ranges, for a blow that keeps every hand it asks one the arm holds (`ArmBones`). Absent, a body that does not say. */
+  readonly bones?: ArmBones
+}
+
+/**
+ * An arm as its reach bends it, in the chest's frame of its `ArmShell` (metres of the world, radians): the elbow on its circle round the line from the shoulder to the wrist, from the
+ * side `pole` names and at most `swivel` round either way; the wrist bending the hand off the forearm's line inside the ellipse its four ranges make; the forearm turning about its
+ * own line at most `twist` either way. A hand is one the arm holds iff some swivel puts both inside.
+ */
+export interface ArmBones {
+  /** Shoulder joint to elbow, elbow to wrist. */
+  readonly upper: number
+  readonly fore: number
+  /** The least and the most distance from the shoulder joint to the wrist (the elbow's fold and its least bend). */
+  readonly least: number
+  readonly most: number
+  /** Where the elbow points with no swivel (unit, chest-local), and the most swivel either way. */
+  readonly pole: Vec3
+  readonly swivel: number
+  /** The wrist's ranges: toward the palm, toward the back of the hand, toward the thumb, toward the little finger. */
+  readonly flexion: number
+  readonly extension: number
+  readonly radial: number
+  readonly ulnar: number
+  /** The forearm's turn about its own line either way (pronation and supination). */
+  readonly twist: number
 }
 
 /** Where a body holds a tool (`ModuleHost.holdFrame`): the pocket of a shoulder turned to the aim, and how far that arm reaches. */
