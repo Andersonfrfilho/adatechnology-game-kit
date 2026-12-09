@@ -95,7 +95,8 @@ export const DESTRUCTION: Record<string, TypeDestruction> = {
   bunk_bed: { body: { material: 'wood_soft', joint: 'screw' }, parts: [] },
   wood_stove: {
     body: { material: 'cast_iron', joint: 'bolt' },
-    parts: [['firebox_door', { material: 'cast_iron', joint: 'hinge', piece: 'door' }]],
+    // the window of the door is glass-ceramic: it breaks as glass (`glass`, annealed, the closest: it shatters, it does not dice as tempered glass does)
+    parts: [['firebox_door', { material: 'cast_iron', joint: 'hinge', piece: 'door' }], ['firebox_glass', { material: 'glass', joint: 'clip', piece: 'glass' }]],
   },
   fireplace: { body: { material: 'brick', joint: 'mortar', units: BRICKWORK }, parts: [] },
   outhouse: {

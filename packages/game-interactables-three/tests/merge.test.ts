@@ -210,4 +210,12 @@ describe('merged groups keep the host material', () => {
     const merged = res.parts['slat_1']
     expect(merged.children.length).toBeGreaterThanOrEqual(2)
   })
+
+  it('parts of one group that break as different materials stay apart: the wood stove window is not merged into its iron door (lista de defeitos §8.4.3)', () => {
+    const { res } = make('wood_stove', { merge: true })
+    expect(res.parts['firebox_glass']).not.toBe(res.parts['firebox_door'])
+    const tags = new Set<string>()
+    res.parts['firebox_glass']!.traverse((o) => { if ((o as THREE.Mesh).isMesh) tags.add(`${String(o.userData.destructionPart)}:${String(o.userData.destructionMaterial)}`) })
+    expect([...tags]).toEqual(['firebox_glass:glass'])
+  })
 })

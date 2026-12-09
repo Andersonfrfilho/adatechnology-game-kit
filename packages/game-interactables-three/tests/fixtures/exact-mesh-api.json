@@ -1080,14 +1080,15 @@
   ]
  },
  "household/wood_stove:high": {
-  "hash": "26c0d8d4",
+  "hash": "40a1610b",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh a241b269",
    "0/1 Mesh 14961fe3",
    "0/2 Group f78766bf",
    "0/2/0 Mesh d9699104",
-   "0/2/1 Mesh 1ffc4ff5"
+   "0/3 Group 19d4065f",
+   "0/3/0 Mesh fbc1e190"
   ]
  },
  "household/fireplace:high": {
@@ -2064,13 +2065,14 @@
   ]
  },
  "household/wood_stove:game": {
-  "hash": "234ad994",
+  "hash": "45bd4c28",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 5a19aabc",
    "0/1 Group 5257e764",
    "0/1/0 Mesh cf10b93c",
-   "0/1/1 Mesh b9c0c41d"
+   "0/2 Group adc46f08",
+   "0/2/0 Mesh d3079274"
   ]
  },
  "household/fireplace:game": {
