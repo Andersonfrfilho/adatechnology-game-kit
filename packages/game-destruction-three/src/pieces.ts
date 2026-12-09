@@ -828,8 +828,7 @@ export class PieceSystem {
     this.kitEnergy.begin(b)
     const c = this.centerOf(b, this.p)
     // its speed is that of its centre of mass, where the engine has it (`massShift`)
-    const mass = b.massShift ?? b.massCentre
-    if (mass) c.add(this.ax.set(mass[0], mass[1], mass[2]).applyQuaternion(b.root.quaternion))
+    if (b.massShift) c.add(this.ax.set(b.massShift[0], b.massShift[1], b.massShift[2]).applyQuaternion(b.root.quaternion))
     const rx = c.x - point[0]
     const ry = c.y - point[1]
     const rz = c.z - point[2]
