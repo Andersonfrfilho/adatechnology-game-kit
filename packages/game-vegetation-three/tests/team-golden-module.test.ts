@@ -56,9 +56,8 @@ const myModule = () => createVegetationTestModule({ locale: 'en', GameVegetation
 // swings), the 30 cm trunk 208 to 244 hp (25 to 29 swings), the shot mango crown 5879 to 172 hp (294 kg of leaves to 8.6 kg), the dead trunk chars 4% in place of 5%. So a spec keeps
 // the artifact's parts but its fill and mass, and a check keeps its pass or fail but those numbers. The falls change with the weights: when the axe opens trunk~branch1, the artifact's
 // second swing opened 6 more joints at once (crowns of 424 kg on their branches: 8487 hp of foliage), and their fall gave the impact and fracture lines; now only branch1 and its
-// 8 kg crown come off (one landing, 1643 J). The sawn ipe branch lands at 589 J in place of 1600 J, brushes the trunk (a 7 mm dent) and its 1.4 kg crown comes off its flowers.
-// The heavier trunks take more swings (each swing is a melee line) and fall otherwise (veg_axe_fells_crown: a landing less, a loosened and a fracture more). These scenarios keep
-// the same spawns and tools, and every check must pass. The dead tree's branches carry 8 times the wood they had (fill 0.1 to about 0.8), so none burns out in the 120 s of
+// 8 kg crown come off (one landing, 1345 J). The heavier trunks take more swings (each swing is a melee line) and fall otherwise (veg_axe_fells_crown: 6 pieces fall on
+// their own in place of 7). These scenarios keep the same spawns and tools, and every check must pass. The dead tree's branches carry 8 times the wood they had (fill 0.1 to about 0.8), so none burns out in the 120 s of
 // veg_dead_burns_faster (the artifact had 5 burnout lines); the dead trunk still burns and the living one does not.
 const unweighed = (checks: readonly { label: string; ok: boolean }[]): unknown =>
   checks.map((check) => ({
@@ -66,12 +65,13 @@ const unweighed = (checks: readonly { label: string; ok: boolean }[]): unknown =
     label: check.label
       .replace(/\(hp \d+\)/, '(hp _)')
       .replace(/after \d+ swings/, 'after _ swings')
+      .replace(/\d+ piece\(s\) falling as/, '_ piece(s) falling as')
       .replace(/\d+ joint detach\(es\) \(joints open when the trunk/, '_ joint detach(es) (joints open when the trunk')
       .replace(/hp \d+\/\d+/, 'hp _/_')
       .replace(/hp \d+ to \d+/, 'hp _ to _')
       .replace(/dead burning yes, (\d+) C, char \d+%/, 'dead burning yes, $1 C, char _%'),
   }))
-const WEIGHED_FALLS: ReadonlySet<string> = new Set(['veg_axe_fells_crown', 'veg_axe_fells_30cm', 'veg_axe_cuts_branch_joint', 'veg_saw_cuts_branch'])
+const WEIGHED_FALLS: ReadonlySet<string> = new Set(['veg_axe_fells_crown', 'veg_axe_fells_30cm', 'veg_axe_cuts_branch_joint'])
 const unburnt = (lines: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(lines).filter(([key]) => key !== 'event:burnout'))
 const unswung = (checks: readonly { label: string; ok: boolean }[]): unknown => checks.map((check) => ({ ...check, label: check.label.replace(/after \d+ swing\(s\)/, 'after _ swing(s)') }))
 const MANGO_FALL_ORDER: ReadonlySet<string> = new Set(['veg_axe_fells_30cm', 'veg_axe_cuts_branch_joint', 'veg_machete_arm'])
