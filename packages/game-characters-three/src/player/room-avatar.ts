@@ -187,7 +187,11 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
     outfit: avatar.outfit,
     reach: (targets, view) => avatar.reach(targets, view),
     reached: (side) => avatar.reached(side),
-    trialReach: (targets, view) => avatar.trialReach(targets, view),
+    // a blow tried before its clip plays (`HandStrike.clip`) is tried on the clip `strike` will play: a left hand's is the mirror
+    trialReach: (targets, view) => {
+      const clip = targets.strike?.clip ? strikes.get(targets.strike.clip) : undefined
+      return avatar.trialReach(targets, view, clip ? (targets.working === 'L' ? leftOf(clip) : clip) : null)
+    },
     grasp: (side, held) => avatar.grasp(side, held),
     strike: (clipId, strikeOptions) => {
       const clip = strikes.get(clipId)

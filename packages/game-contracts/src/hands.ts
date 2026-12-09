@@ -72,6 +72,11 @@ export interface HandStrike {
    * decided on trials at the strike, at the impact and just before it rides the body it will have. Absent, the impact (the commit at `weight`).
    */
   readonly at?: number
+  /**
+   * For a trial only: the blow's clip (an attack clip's id) when the body does not play it yet, as a blow decided before its clip starts asks it. The body is tried as `play` would
+   * start that clip now (from its first frame, its weight coming in from the one the body's clip has now); a body already playing it is tried on its own run.
+   */
+  readonly clip?: string
 }
 
 /** Shares of the body's own ranges a blow turns, bends and carries through (the hips' turn, the chest's turn, the trunk's lean, the turn past the impact): never metres. */

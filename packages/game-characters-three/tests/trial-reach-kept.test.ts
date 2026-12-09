@@ -81,7 +81,7 @@ describe('a trial on the body the last one read', () => {
                 const got = numbersOf(kept.trialReach(atTargets, null))
                 if (afterFirst < 0) afterFirst = posed
                 // another moment in between: the next trial poses the body afresh
-                fresh.trialReach({ ...atTargets, strike: { ...atTargets.strike, at: phases.windup ?? 0.01 } }, null)
+                fresh.trialReach({ ...atTargets, strike: { ...atTargets.strike, at: 0.01 } }, null)
                 const want = numbersOf(fresh.trialReach(atTargets, null))
                 expect(got.length).toBeGreaterThan(0)
                 expect(got).toEqual(want)

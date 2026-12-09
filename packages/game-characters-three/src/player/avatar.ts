@@ -303,7 +303,8 @@ export type PlayerAvatar = {
    * Where `reach(targets, view)` would bring each hand now, the arms put back after (`ArmReach.trial`): a tool asks it before the reach, so it asks the hands only for what the arms give.
    * Null where `reach` would leave the arms to the pose (a strike playing, the body going down) or after a `reach` not yet undone by `update`.
    */
-  trialReach(targets: HandTargets, view?: ReachView | null): TrialPoses | null
+  /** `planned`: the clip `HandStrike.clip` names, as the caller plays it (a left hand's mirrored); absent, the clip of that id the body knows. */
+  trialReach(targets: HandTargets, view?: ReachView | null, planned?: PoseClip | null): TrialPoses | null
   /**
    * Closes the fingers of a hand `reach` brought to a thing on that thing as drawn (`held`, world space, already put in the hand): each finger until it touches its surface
    * (`createFingerWrap`). Null, or a hand `reach` asked nothing of, leaves the fingers as `reach` closed them. Call it after the thing was seated in the hand.
@@ -633,6 +634,17 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   let time = 0
   let fall = 0
   let run: ClipRun | null = null
+  const liveRun = (): ClipRun | null => run
+  // the run `play` would start now, for a trial of a blow whose clip the body does not play yet (`HandStrike.clip`): one scratch, written in place
+  const planned: ClipRun = { clip: null as unknown as PoseClip, time: 0, weight: 0, target: 1, blend: 0 }
+  const plannedRun = (clip: PoseClip): ClipRun => {
+    planned.clip = clip
+    planned.time = 0
+    planned.weight = run?.weight ?? 0
+    planned.target = 1
+    planned.blend = blendDefault
+    return planned
+  }
   const listeners = new Set<(event: AvatarEvent) => void>()
 
   const emit = (event: AvatarEvent, onEvent?: (event: AvatarEvent) => void): void => {
@@ -1078,7 +1090,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     return trialObjects
   }
   /** Writes what a trial at `strike` reads of the body into `trialKey.now`; true when it is what the last trial read. An absent number is written as `ABSENT`. */
-  const sameTrialKey = (strike: HandStrike | null | undefined, working: 'R' | 'L', tried: boolean): boolean => {
+  const sameTrialKey = (strike: HandStrike | null | undefined, working: 'R' | 'L', tried: boolean, run: ClipRun | null): boolean => {
     const objects = objectsOfTrial()
     const size = 34 + objects.length * 10
     if (trialKey.now.length !== size) {
@@ -1126,7 +1138,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     return same
   }
   /** Keeps the key `sameTrialKey` last wrote, for the trial that read the body. */
-  const keepTrialKey = (): void => {
+  const keepTrialKey = (run: ClipRun | null): void => {
     trialKey.last.set(trialKey.now)
     trialKey.has = true
     trialKey.run = run
@@ -1329,14 +1341,17 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       const arm = armReach.envelope(side, query)
       return query?.strike ? { near: arm.near, far: arm.far, step: strikeCommit.stepRange() } : arm
     },
-    trialReach(targets, view) {
+    trialReach(targets, view, planned) {
       const jointOf = (side: 'R' | 'L'): Vec3 => (armOf[side].g as unknown as THREE_NS.Object3D).getWorldPosition(trialJoint).toArray() as unknown as Vec3
+      const strike = targets.strike
+      // a blow whose clip the body does not play yet is tried as `play` would start it now (`HandStrike.clip`)
+      const clip = strike?.clip ? (planned ?? clips.get(strike.clip) ?? null) : null
+      const run = clip && clip !== liveRun()?.clip ? plannedRun(clip) : liveRun()
       if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return null
       // a blow is tried on the body it will have at the moment asked (`HandStrike.at`; absent, its impact, committed by the weight asked), then put back as it is now
-      const strike = targets.strike
       const tried = !!strike?.commit && strike.weight > 0
       // the body as the last trial read it: reached on again, posed and put back not again
-      if (sameTrialKey(strike, targets.working === 'L' ? 'L' : 'R', tried)) {
+      if (sameTrialKey(strike, targets.working === 'L' ? 'L' : 'R', tried, run)) {
         const again = armReach.trial(targets, view, true)
         if (!again || !tried) return again
         return { ...again, shoulders: { R: [...trialKept.shoulders.R] as unknown as Vec3, L: [...trialKept.shoulders.L] as unknown as Vec3 }, chest: { position: [...trialKept.chest.position] as unknown as Vec3, quaternion: [...trialKept.chest.quaternion] as [number, number, number, number] } }
@@ -1385,7 +1400,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         for (let i = 0; i < 3; i++) (trialKept.chest.position as unknown as number[])[i] = poses.chest!.position[i]!
         for (let i = 0; i < 4; i++) trialKept.chest.quaternion[i] = poses.chest!.quaternion[i]!
       }
-      if (trial) keepTrialKey()
+      if (trial) keepTrialKey(run)
       if (tried) {
         strikeCommit.restore()
         if (before) animator.setPose(rig, before as PoseTargets)
