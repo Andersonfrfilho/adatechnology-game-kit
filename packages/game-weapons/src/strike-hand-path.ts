@@ -3,12 +3,11 @@
  * and the hands sweep the rest about the arc's centre; every sample's working grip is put at the radius nearest the impact's that keeps it inside its arm's shell, and the support
  * hand slides on the haft to the place inside its own shell nearest its authored spacing. A turn no reach admits (or that brings the tool into the head or the trunk, out of the
  * view, or makes the striking part come in along the edge less than half) shortens the windup: `turnEffective` is what is left of the stroke's turn, never more than it. Told the
- * working arm's bones (`HandPathInput.wrist`), a sample's hand must also be one that arm holds (some swivel of its elbow keeps the wrist's bend and the forearm's turn in range), or
- * the turn that asks it is given up the same way.
+ * body's own arm (`HandPathInput.hold`, the trial of the arm drawn), a strike or follow-through sample's tool (the windup's end, the impact, the follow-through) must also be one that
+ * arm holds, or the turn that asks it is given up the same way.
  * Pure arithmetic on Vec3 tuples, three.js-free; the table is the caller's scratch and nothing is allocated per solve.
  */
-import { HAND_FIST, HAND_PALM } from '@adatechnology/game-contracts'
-import type { ArmBones, ArmShell, Vec3 } from '@adatechnology/game-contracts'
+import type { ArmShell, Vec3 } from '@adatechnology/game-contracts'
 
 import type { StrokePath } from './melee-attacks'
 
@@ -47,21 +46,20 @@ export interface HandPathTurn {
   readonly minTurnShare: number
 }
 
-/** A hand's frame (`HandPose` axes, unit, chest-local): `fingers` from the wrist to the knuckles, `back` the back of the hand. */
-export interface HandPathHand {
-  readonly fingers: Vec3
-  readonly back: Vec3
-}
-
-/** The working arm and its hand at the impact and at the rest: the hand turns with the tool through the blow, so every sample's hand is known and checked against the arm. */
-export interface HandPathWrist {
-  readonly bones: ArmBones
-  /** The working hand's side: a left hand is the right one mirrored (its z is the thumb's side). */
-  readonly side: 'R' | 'L'
-  /** The hand on the grip at the impact, as the tool is held there. */
-  readonly impact: HandPathHand
-  /** The hand at the hold's rest; null: the windup starts at the strike's start. */
-  readonly rest: HandPathHand | null
+/**
+ * The body's own arm, asked of every sample (specs/golpe-na-mira-design.md §2.5: one source of truth per body). The hand is rigid to the tool, so the tool's frame (its length and its
+ * edge, unit, chest-local) says the hand's; the tool turns through the blow as the stroke draws it, and each sample's is asked of the arm.
+ */
+export interface HandPathHold {
+  /** The tool's edge at the impact, square to `impact.tool`. */
+  readonly impactEdge: Vec3
+  /** The edge at the hold's rest, square to `rest.tool`; null: the edge at the windup's other end. */
+  readonly restEdge: Vec3 | null
+  /**
+   * Whether the working arm holds the tool as `sample` has it: its grip, `tool` and `edge`, chest-local at the sample's moment (`section`, `share`). The body's trial of the arm the
+   * player sees; asked of the strike's and the follow-through's samples while the table is built, never per frame (the windup and the recovery turn between ends it holds).
+   */
+  readonly holds: (sample: Readonly<HandPathSample>) => boolean
 }
 
 export interface HandPathInput {
@@ -93,8 +91,8 @@ export interface HandPathInput {
    * own motion over the strike, which carries the striking part with the hands. Absent or null, a turn of `turn.trunk` about the axis through the centre.
    */
   readonly trunkMotion?: { readonly turn: readonly [number, number, number, number]; readonly shift: Vec3 } | null
-  /** The working arm and hand (`HandPathWrist`); absent or null: the shells alone bound the hands. */
-  readonly wrist?: HandPathWrist | null
+  /** The body's own arm (`HandPathHold`); absent or null: the shells alone bound the hands. */
+  readonly hold?: HandPathHold | null
 }
 
 export type HandPathSection = 'windup' | 'strike' | 'follow' | 'recover'
@@ -112,12 +110,11 @@ export interface HandPathSample {
   readonly grip: Vec3
   readonly support: Vec3
   readonly tool: Vec3
-  /** The working hand's frame here (`HandPathHand`), when the input names the arm. */
-  readonly fingers: Vec3
-  readonly back: Vec3
+  /** The tool's edge here (unit, square to `tool`), when the input names the arm (`HandPathHold`). */
+  readonly edge: Vec3
   /** The tool clears the head and the trunk here. */
   clear: boolean
-  /** The working arm holds this sample's hand (true when the input names no arm). */
+  /** The working arm holds this sample's tool (true when the input names no arm). */
   held: boolean
 }
 
@@ -129,7 +126,7 @@ export interface HandPath {
   fits: boolean
   /** Every sample's tool clears the head and the trunk. */
   clear: boolean
-  /** Every sample's hand is one the working arm holds (true when the input names no arm). */
+  /** Every sample's tool is one the working arm holds (true when the input names no arm). */
   held: boolean
   /** The stroke's turn the blow keeps: trunk, wrist and hands (a thrust: the share of the draw back kept, times `windUp`). Never more than `turn.windUp`. */
   turnEffective: number
@@ -177,7 +174,7 @@ export const createHandPath = (): HandPath => {
   for (const section of SECTIONS) {
     const count = HAND_PATH_SAMPLES[section]
     for (let k = 0; k <= count; k++) {
-      samples.push({ section, share: k / count, turn: 0, radius: 0, cock: 0, slide: 0, offset: 0, grip: vec(), support: vec(), tool: vec(), fingers: vec(), back: vec(), clear: true, held: true })
+      samples.push({ section, share: k / count, turn: 0, radius: 0, cock: 0, slide: 0, offset: 0, grip: vec(), support: vec(), tool: vec(), edge: vec(), clear: true, held: true })
     }
   }
   return {
@@ -498,10 +495,8 @@ const inView = (point: Readonly<Vec3>): boolean => {
   return true
 }
 
-// ---- the working arm and its hand ----
+// ---- the working arm: the tool's frame through the blow, asked of the body ----
 
-/** Steps of the elbow's swivel tried for a hand (radians between them): its circle from one end of its range to the other. */
-const SWIVEL_STEP = 0.05
 /** A quaternion `[x, y, z, w]` of doubles. */
 type Quat = [number, number, number, number]
 const quat = (): Quat => {
@@ -512,45 +507,18 @@ const quat = (): Quat => {
   out[3] = 1
   return out
 }
-/** The arm the input names, copied once per solve: its bones, the hand at the impact and the rest, the tool's length in the hand's frame. */
-const arm = {
-  on: false, mirrored: false, upper: 0.5, fore: 0.5, least: 0.5, most: 0.5, swivel: 0.5, flexion: 0.5, extension: 0.5, radial: 0.5, ulnar: 0.5, twist: 0.5, pole: vec(),
-  impactFingers: vec(), impactBack: vec(), hasRest: false, restFingers: vec(), restBack: vec(), toolX: 0.5, toolY: 0.5, toolZ: 0.5,
-}
-const w = {
-  across: vec(), wrist: vec(), line: vec(), side: vec(), base: vec(), elbow: vec(), forearm: vec(), along: vec(), fold: vec(), x: vec(), z: vec(), gx: vec(), gy: vec(), gz: vec(),
-  turned: vec(), fingers: vec(), back: vec(), from: quat(), to: quat(), part: quat(), local: quat(),
-}
-const NO_REST: HandPathHand = { fingers: [1, 0, 0], back: [0, 1, 0] }
+/** The arm the input names, copied once per solve: the tool's edge at the impact and at the rest, and the body's trial. */
+const arm = { on: false, impactEdge: vec(), hasRest: false, restEdge: vec(), holds: null as HandPathHold['holds'] | null }
+const w = { across: vec(), side: vec(), turned: vec(), length: vec(), edge: vec(), from: quat(), to: quat(), part: quat() }
 
 const readArm = (input: HandPathInput): void => {
-  const wrist = input.wrist ?? null
-  arm.on = wrist !== null
-  if (!wrist) return
-  const { bones } = wrist
-  arm.mirrored = wrist.side === 'R'
-  arm.upper = bones.upper
-  arm.fore = bones.fore
-  arm.least = bones.least
-  arm.most = bones.most
-  arm.swivel = bones.swivel
-  arm.flexion = bones.flexion
-  arm.extension = bones.extension
-  arm.radial = bones.radial
-  arm.ulnar = bones.ulnar
-  arm.twist = bones.twist
-  normalize(copy(arm.pole, bones.pole))
-  copy(arm.impactFingers, wrist.impact.fingers)
-  copy(arm.impactBack, wrist.impact.back)
-  arm.hasRest = wrist.rest !== null
-  const rest = wrist.rest ?? NO_REST
-  copy(arm.restFingers, rest.fingers)
-  copy(arm.restBack, rest.back)
-  // the tool's length in the hand's frame: the hand is rigid to the tool through the blow
-  cross(w.across, arm.impactFingers, arm.impactBack)
-  arm.toolX = dot(body.tool, arm.impactFingers)
-  arm.toolY = dot(body.tool, arm.impactBack)
-  arm.toolZ = dot(body.tool, w.across)
+  const hold = input.hold ?? null
+  arm.on = hold !== null
+  arm.holds = hold ? hold.holds : null
+  if (!hold) return
+  copy(arm.impactEdge, hold.impactEdge)
+  arm.hasRest = hold.restEdge !== null
+  if (hold.restEdge) copy(arm.restEdge, hold.restEdge)
 }
 
 /** The turn of the frame whose columns are `x`, `y` and `x × y`, into `out` (Shepperd). */
@@ -623,119 +591,30 @@ const slerpQuat = (out: Quat, from: Readonly<Quat>, to: Readonly<Quat>): Quat =>
   return out
 }
 
-/** The hand of an arc's sample: the impact's turned with the tool about the axis by `want.turn + want.cock`, into the sample. */
-const handOfArc = (sample: HandPathSample): void => {
-  rotate(sample.fingers, arm.impactFingers, body.axis, want.turn + want.cock)
-  rotate(sample.back, arm.impactBack, body.axis, want.turn + want.cock)
+/** The edge of an arc's sample: the impact's turned with the tool about the axis by `want.turn + want.cock`, into the sample. */
+const edgeOfArc = (sample: HandPathSample): void => {
+  rotate(sample.edge, arm.impactEdge, body.axis, want.turn + want.cock)
 }
 
 /**
- * The hand of a windup or recovery sample `want.share` of the way between two hands, the way the stroke draws it: the hands' turns slerped, then turned the least so the tool's
+ * The edge of a windup or recovery sample `want.share` of the way between two tools, the way the stroke draws it: the tools' turns slerped, then turned the least so the tool's
  * length lies on the sample's (`s.tool`). Into the sample.
  */
-const handBetween = (sample: HandPathSample, fromFingers: Readonly<Vec3>, fromBack: Readonly<Vec3>, toFingers: Readonly<Vec3>, toBack: Readonly<Vec3>): void => {
-  quatOfFrame(w.from, fromFingers, fromBack)
-  quatOfFrame(w.to, toFingers, toBack)
+const edgeBetween = (sample: HandPathSample, from: BetweenEnd, to: BetweenEnd): void => {
+  quatOfFrame(w.from, from.tool, from.edge)
+  quatOfFrame(w.to, to.tool, to.edge)
   slerpQuat(w.part, w.from, w.to)
-  turnBy(w.fingers, w.part, set(w.turned, 1, 0, 0))
-  turnBy(w.back, w.part, set(w.turned, 0, 1, 0))
-  cross(w.across, w.fingers, w.back)
-  set(w.turned, arm.toolX * w.fingers[0] + arm.toolY * w.back[0] + arm.toolZ * w.across[0], arm.toolX * w.fingers[1] + arm.toolY * w.back[1] + arm.toolZ * w.across[1], arm.toolX * w.fingers[2] + arm.toolY * w.back[2] + arm.toolZ * w.across[2])
-  normalize(w.turned)
-  cross(w.side, w.turned, s.tool)
+  turnBy(w.length, w.part, set(w.turned, 1, 0, 0))
+  turnBy(w.edge, w.part, set(w.turned, 0, 1, 0))
+  cross(w.side, w.length, s.tool)
   const sin = lengthOf(w.side)
-  const angle = Math.atan2(sin, dot(w.turned, s.tool))
-  if (sin > 1e-12) {
-    normalize(w.side)
-    rotate(w.fingers, w.fingers, w.side, angle)
-    rotate(w.back, w.back, w.side, angle)
-  }
-  copy(sample.fingers, w.fingers)
-  copy(sample.back, w.back)
+  if (sin > 1e-12) rotate(w.edge, w.edge, normalize(w.side), Math.atan2(sin, dot(w.length, s.tool)))
+  copy(sample.edge, w.edge)
 }
 
-/** Whether the wrist is inside its range with the forearm along the unit `forearm` (elbow to wrist) and the hand `fingers`, `back` (z mirrored for a right hand). */
-const wristBends = (forearm: Readonly<Vec3>, fingers: Readonly<Vec3>, back: Readonly<Vec3>): boolean => {
-  const x = dot(forearm, fingers)
-  const y = dot(forearm, back)
-  cross(w.z, fingers, back)
-  const z = arm.mirrored ? -dot(forearm, w.z) : dot(forearm, w.z)
-  const across = Math.hypot(y, z)
-  if (across < 1e-12) return x > 0
-  const swing = Math.atan2(across, x)
-  const flexion = (swing * y) / across
-  const deviation = (swing * z) / across
-  return Math.hypot(flexion / (flexion >= 0 ? arm.flexion : arm.extension), deviation / (deviation >= 0 ? arm.ulnar : arm.radial)) <= 1 + 1e-9
-}
-
-/**
- * Whether the forearm's turn about its own line is inside its range: the hand group's turn (the body's hand bone, `HAND_GROUP_BASIS` of game-characters-three: its y up the fingers'
- * way backwards, its x out of the back of a left hand and out of the palm of a right one) in the forearm bone's frame (x across the elbow's fold, y from the wrist to the elbow),
- * its twist about that y.
- */
-const forearmTurns = (fingers: Readonly<Vec3>, back: Readonly<Vec3>): boolean => {
-  // the forearm bone: x = (−upper arm) × fold, y = −forearm, z = x × y
-  subtract(w.along, w.elbow, body.working)
-  normalize(w.along)
-  addScaled(w.fold, w.forearm, w.along, -dot(w.forearm, w.along))
-  if (lengthOf(w.fold) < 1e-9) return true
-  normalize(w.fold)
-  cross(w.x, w.fold, w.along)
-  set(w.side, -w.forearm[0], -w.forearm[1], -w.forearm[2])
-  cross(w.z, w.x, w.side)
-  // the hand group: y = −fingers, x = ∓back, z = ∓(fingers × back) (a right hand's signs negative)
-  const sign = arm.mirrored ? -1 : 1
-  cross(w.across, fingers, back)
-  set(w.gx, sign * back[0], sign * back[1], sign * back[2])
-  set(w.gy, -fingers[0], -fingers[1], -fingers[2])
-  set(w.gz, sign * w.across[0], sign * w.across[1], sign * w.across[2])
-  quatOfColumns(
-    w.local,
-    dot(w.x, w.gx), dot(w.x, w.gy), dot(w.x, w.gz),
-    dot(w.side, w.gx), dot(w.side, w.gy), dot(w.side, w.gz),
-    dot(w.z, w.gx), dot(w.z, w.gy), dot(w.z, w.gz),
-  )
-  let twist = 2 * Math.atan2(w.local[1], w.local[3])
-  if (twist > Math.PI) twist -= 2 * Math.PI
-  else if (twist <= -Math.PI) twist += 2 * Math.PI
-  return Math.abs(twist) <= arm.twist + 1e-9
-}
-
-/**
- * Whether the working arm holds a hand on `grip` turned `fingers`, `back` (chest-local): its palm where the fist closes on the grip, its wrist behind the palm, and some swivel of
- * the elbow round the line from the shoulder to that wrist that keeps the wrist's bend and the forearm's turn in their ranges. The distance to the wrist is kept in the arm's
- * reach as the arm keeps it (`ArmBones.least`, `most`).
- */
-const armHolds = (grip: Readonly<Vec3>, fingers: Readonly<Vec3>, back: Readonly<Vec3>): boolean => {
-  // the middle of the palm is the fist's hollow back along the fingers and up toward the back of the hand; the wrist behind it
-  addScaled(w.wrist, grip, fingers, -HAND_FIST.along - HAND_PALM.fromWrist)
-  addScaled(w.wrist, w.wrist, back, HAND_FIST.depth)
-  subtract(w.line, w.wrist, body.working)
-  const distance = Math.max(arm.least, Math.min(arm.most, lengthOf(w.line)))
-  normalize(w.line)
-  addScaled(w.wrist, body.working, w.line, distance)
-  const upper = arm.upper
-  const cosine = Math.max(-1, Math.min(1, (upper * upper + distance * distance - arm.fore * arm.fore) / (2 * upper * distance)))
-  const sine = Math.sqrt(1 - cosine * cosine)
-  addScaled(w.base, arm.pole, w.line, -dot(arm.pole, w.line))
-  if (lengthOf(w.base) < 1e-9) return true
-  normalize(w.base)
-  const steps = Math.round(arm.swivel / SWIVEL_STEP)
-  for (let k = 0; k <= 2 * steps; k++) {
-    // from the pole's side outward, both ways
-    const turn = ((k + 1) >> 1) * (k & 1 ? 1 : -1) * SWIVEL_STEP
-    rotate(w.side, w.base, w.line, turn)
-    addScaled(w.elbow, body.working, w.line, upper * cosine)
-    addScaled(w.elbow, w.elbow, w.side, upper * sine)
-    normalize(subtract(w.forearm, w.wrist, w.elbow))
-    if (wristBends(w.forearm, fingers, back) && forearmTurns(fingers, back)) return true
-  }
-  return false
-}
-
-/** Marks whether the working arm holds the sample's hand (always, with no arm named). */
+/** Marks whether the working arm holds the sample's tool (always, with no arm named): the body's trial. */
 const checkHeld = (sample: HandPathSample): boolean => {
-  sample.held = !arm.on || armHolds(sample.grip, sample.fingers, sample.back)
+  sample.held = arm.holds === null || arm.holds(sample)
   return sample.held
 }
 
@@ -769,7 +648,7 @@ const solveArcSample = (input: HandPathInput, sample: HandPathSample): boolean =
     rotate(s.tool, body.tool, body.axis, want.turn + want.cock)
     if (!fitRadius(input, s.base, s.direction, s.tool)) return false
     store(sample, input)
-    if (arm.on) handOfArc(sample)
+    if (arm.on) edgeOfArc(sample)
     if (!checkHeld(sample)) continue
     if (tries === 3 || sample.clear || want.cock === 0) return true
     if (heldTry < 0) {
@@ -791,8 +670,7 @@ const solveThrustSample = (input: HandPathInput, sample: HandPathSample): boolea
   want.least = -Infinity
   if (!fitRadius(input, s.base, s.direction, s.tool)) return false
   store(sample, input)
-  copy(sample.fingers, arm.impactFingers)
-  copy(sample.back, arm.impactBack)
+  copy(sample.edge, arm.impactEdge)
   return checkHeld(sample)
 }
 
@@ -925,28 +803,20 @@ const tryValue = (mode: number): boolean => {
   const path = solving.path!
   if (mode === TRY_TURN) {
     schedule.handsTurn = schedule.value
-    return strikeArc(input, path) && betweenHeld(input, path, 'windup')
+    return strikeArc(input, path)
   }
   if (mode === TRY_COCK) {
     schedule.handsTurn = 0
     schedule.cock = schedule.value
-    return strikeArc(input, path) && betweenHeld(input, path, 'windup')
+    return strikeArc(input, path)
   }
   if (mode === TRY_DRAW) {
     schedule.handsTurn = schedule.value
-    return strikeThrust(input, path) && betweenHeld(input, path, 'windup')
+    return strikeThrust(input, path)
   }
-  return followSection(input, path) && betweenHeld(input, path, 'recover')
+  return followSection(input, path)
 }
 
-/** Whether the arm holds every hand of the windup (or the recovery) to the samples just solved (always, with no arm named). */
-const betweenHeld = (input: HandPathInput, path: HandPath, section: 'windup' | 'recover'): boolean => {
-  if (!arm.on) return true
-  fillBetween(input, path, section)
-  const start = START[section]
-  for (let k = 0; k <= HAND_PATH_SAMPLES[section]; k++) if (!path.samples[start + k]!.held) return false
-  return true
-}
 
 /** Sets `schedule.found` to the largest value in `[0, schedule.found]` that passes in the role `mode` names (0 when not even 0 does): the whole, else a bisection. */
 const largestPassing = (mode: number): void => {
@@ -1010,15 +880,16 @@ const solveBetween = (input: HandPathInput, sample: HandPathSample, from: Betwee
       fit.slide = input.slide?.rest ?? 0
     }
     store(sample, input)
-    if (arm.on) handBetween(sample, from.fingers, from.back, to.fingers, to.back)
-    checkHeld(sample)
-    if (sample.clear && sample.held) break
+    if (sample.clear) break
   }
+  // the windup's and the recovery's tools are the stroke's turn between ends the arm holds (the rest, the strike's start, the follow-through's end): not asked of it
+  if (arm.on) edgeBetween(sample, from, to)
+  sample.held = true
   describeOnArc(input, sample)
 }
-/** An end of a windup or a recovery: the working grip, the tool's length, the hand. */
-type BetweenEnd = { readonly grip: Readonly<Vec3>; readonly tool: Readonly<Vec3>; readonly fingers: Readonly<Vec3>; readonly back: Readonly<Vec3> }
-const restEnd = { grip: vec(), tool: vec(), fingers: vec(), back: vec() }
+/** An end of a windup or a recovery: the working grip, the tool's length and its edge. */
+type BetweenEnd = { readonly grip: Readonly<Vec3>; readonly tool: Readonly<Vec3>; readonly edge: Readonly<Vec3> }
+const restEnd = { grip: vec(), tool: vec(), edge: vec() }
 /** Steps (2 cm each) a windup or recovery sample is carried out from its shoulder to clear the body. */
 const BETWEEN_OUT_STEPS = 20
 
@@ -1035,8 +906,11 @@ const fillBetween = (input: HandPathInput, path: HandPath, section: 'windup' | '
   }
   copy(restEnd.grip, rest.grip)
   copy(restEnd.tool, rest.tool)
-  copy(restEnd.fingers, arm.hasRest ? arm.restFingers : end.fingers)
-  copy(restEnd.back, arm.hasRest ? arm.restBack : end.back)
+  // with no edge at the rest, the other end's, laid square to the rest's tool
+  copy(restEnd.edge, arm.hasRest ? arm.restEdge : end.edge)
+  if (!arm.hasRest) addScaled(restEnd.edge, restEnd.edge, restEnd.tool, -dot(restEnd.edge, restEnd.tool))
+  if (lengthOf(restEnd.edge) < 1e-9) copy(restEnd.edge, end.edge)
+  normalize(restEnd.edge)
   for (let k = 0; k <= count; k++) {
     want.share = k / count
     const sample = path.samples[start + k]!
@@ -1131,8 +1005,7 @@ const placeImpact = (input: HandPathInput, path: HandPath): void => {
   impact.slide = slideFor(input, body.grip, body.tool) ? probe.slide : (input.slide?.rest ?? 0)
   addScaled(impact.support, impact.grip, impact.tool, -impact.slide)
   impact.clear = clearOf(input, impact.grip, impact.tool)
-  copy(impact.fingers, arm.impactFingers)
-  copy(impact.back, arm.impactBack)
+  copy(impact.edge, arm.impactEdge)
   checkHeld(impact)
 }
 
