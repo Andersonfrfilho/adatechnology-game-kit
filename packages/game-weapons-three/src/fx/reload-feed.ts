@@ -11,7 +11,8 @@ type Three = typeof THREE_NS
 /** The event of a clip that says where the hand is in its trip to the body: it leaves for the place (`fetch`), closes on the item (`grab`), puts it in (`seat`) and is back on the gun (`done`). */
 export const FEED_EVENT = 'feed'
 export type FeedStep = 'fetch' | 'grab' | 'seat' | 'done'
-export type FeedTimes = Readonly<Record<FeedStep, number>>
+/** The times of the trip; `held`: the hand holds the item from the start (`heldTrip`) and makes no trip to the body. */
+export type FeedTimes = Readonly<Record<FeedStep, number>> & { readonly held: boolean }
 
 const FAMILIES = data.families as Readonly<Record<string, FeedSource>>
 const OVERRIDES = data.weapons as Readonly<Record<string, Partial<FeedSource>>>
@@ -26,12 +27,14 @@ export const feedSourceOf = (model: WeaponModel, weaponId: string): FeedSource |
 /** The times (clip seconds) of the trip of the hand, or null for a clip that makes none. */
 export const feedTimesOf = (clip: AnimationClipSpec): FeedTimes | null => {
   const found: Partial<Record<FeedStep, number>> = {}
+  let held = false
   for (const event of clip.events ?? []) {
     const step = event.type === FEED_EVENT ? (event.data?.['step'] as FeedStep | undefined) : undefined
     if (step) found[step] = event.t
+    if (step && event.data?.['held'] === true) held = true
   }
   const { fetch, grab, seat, done } = found
-  return fetch === undefined || grab === undefined || seat === undefined || done === undefined ? null : { fetch, grab, seat, done }
+  return fetch === undefined || grab === undefined || seat === undefined || done === undefined ? null : { fetch, grab, seat, done, held }
 }
 
 /** How the hand goes (fractions): it reaches the receiver this far into the time before it leaves, and stays on the item this share of the trip back. */

@@ -7,7 +7,7 @@ import { ArrowFlight, ArrowQuiver, arrowImpact, arrowResistance, arrowShaftOfCal
 import type { ArrowImpact, ArrowStrike, ArrowTargetMaterial, ArrowWorld, Shot } from '@adatechnology/game-weapons'
 
 import { createArrowRecovery } from './arrow-recovery'
-import type { ArrowLeft } from './arrow-recovery'
+import type { ArrowLeft, NockPoint } from './arrow-recovery'
 import type { ProjectileQuery, Vec3 } from './types'
 
 /**
@@ -45,7 +45,7 @@ export type ArrowPiecesOf = (model: THREE_NS.Object3D, breakAt: number, pointOff
 export interface ArrowFlightsContext {
   readonly THREE: typeof THREE_NS
   readonly scene: THREE_NS.Object3D
-  readonly projectileModel?: ((query: ProjectileQuery) => { readonly model: THREE_NS.Object3D; readonly axis?: readonly [number, number, number] } | null | undefined) | undefined
+  readonly projectileModel?: ((query: ProjectileQuery) => { readonly model: THREE_NS.Object3D; readonly axis?: readonly [number, number, number]; readonly nock?: number | undefined } | null | undefined) | undefined
   /** The first thing solid between two points of the path, how far along it, the object and part it is (what holds an arrow left in it) and the face's normal there. */
   readonly probe: (origin: Vec3, direction: Vec3, maxDistance: number) => { readonly distance: number; readonly object?: string | undefined; readonly part?: string | undefined; readonly normal?: Vec3 | undefined } | null
   /** Hands every event of the destruction world to `listener`: what lets an arrow go. */
@@ -75,8 +75,10 @@ export interface ArrowFlightsContext {
   readonly quiverAt?: (() => Vec3 | null) | undefined
   /** The layer the hand is drawn on, for what it carries (`ArrowRecoveryDeps.handLayer`). */
   readonly handLayer?: (() => number) | undefined
-  /** An arrow (or a point) of the calibre went back into the quiver. */
-  readonly recovered?: ((caliberId: string, kind: 'arrow' | 'point') => void) | undefined
+  /** Where the string of an empty bow of the calibre is (`ArrowRecoveryDeps.nockAt`). */
+  readonly nockAt?: ((caliberId: string) => NockPoint | null) | undefined
+  /** An arrow (or a point) of the calibre was taken back: into the quiver, or nocked on the empty bow (`nocked`). */
+  readonly recovered?: ((caliberId: string, kind: 'arrow' | 'point', nocked: boolean) => void) | undefined
 }
 
 export interface ArrowFlights {
@@ -93,7 +95,7 @@ export interface ArrowFlights {
   readonly struck: number
 }
 
-type InFlight = { readonly shot: Shot; readonly flight: ArrowFlight; readonly model: THREE_NS.Object3D; readonly axis: THREE_NS.Vector3; readonly length: number }
+type InFlight = { readonly shot: Shot; readonly flight: ArrowFlight; readonly model: THREE_NS.Object3D; readonly axis: THREE_NS.Vector3; readonly length: number; readonly nock: number }
 /** A thing let go by what held it, or off the face it struck, falling: it strikes nothing on its way down. */
 type Falling = { readonly flight: ArrowFlight; readonly item: ArrowLeft }
 
@@ -139,7 +141,7 @@ export const createArrowFlights = (context: ArrowFlightsContext): ArrowFlights =
   }
 
   const holdOf = (at: Vec3): LodgedHold | undefined => (lastHit?.object && lastHit.part ? { object: lastHit.object, part: lastHit.part, point: at } : undefined)
-  const recovery = createArrowRecovery({ THREE, left, quiver, gesture: context.gesture, quiverAt: context.quiverAt, handLayer: context.handLayer, recovered: context.recovered, embed: ARROW_FLIGHTS.embed })
+  const recovery = createArrowRecovery({ THREE, left, quiver, gesture: context.gesture, quiverAt: context.quiverAt, nockAt: context.nockAt, handLayer: context.handLayer, recovered: context.recovered, embed: ARROW_FLIGHTS.embed })
 
   const keep = (item: ArrowLeft): void => {
     left.push(item)
@@ -161,7 +163,7 @@ export const createArrowFlights = (context: ArrowFlightsContext): ArrowFlights =
     const into = Math.min(depth, ARROW_FLIGHTS.embed)
     const tip: Vec3 = [strike.point[0] + dx * into, strike.point[1] + dy * into, strike.point[2] + dz * into]
     pose(item, tip, strike.direction)
-    const kept: ArrowLeft = { model: item.model, axis: item.axis, length: item.length, caliberId: item.shot.caliberId, kind: 'arrow', spreadDeg: 0, hold: holdOf(tip), lying: false, follow: null }
+    const kept: ArrowLeft = { model: item.model, axis: item.axis, length: item.length, nock: item.nock, caliberId: item.shot.caliberId, kind: 'arrow', spreadDeg: 0, hold: holdOf(tip), lying: false, follow: null }
     follow(kept)
     keep(kept)
   }
@@ -187,14 +189,14 @@ export const createArrowFlights = (context: ArrowFlightsContext): ArrowFlights =
     if (impact.outcome === 'lodged') return lodge(item, strike, impact.depth)
     const base = { axis: item.axis, caliberId: item.shot.caliberId, hold: undefined, lying: false, follow: null }
     if (impact.outcome === 'bent') return drop({ ...base, ...bent(item, impact.kink), kind: 'arrow', spreadDeg: impact.spreadDeg }, strike.point, impact.rebound, normal)
-    if (impact.outcome !== 'broken') return drop({ ...base, model: item.model, length: item.length, kind: 'arrow', spreadDeg: impact.spreadDeg }, strike.point, impact.rebound, normal)
+    if (impact.outcome !== 'broken') return drop({ ...base, model: item.model, length: item.length, nock: item.nock, kind: 'arrow', spreadDeg: impact.spreadDeg }, strike.point, impact.rebound, normal)
     breakUp(item, strike, impact, normal, base)
   }
 
   /** A bent arrow drawn with its kink: the shaft cut at `bendAt` and its back turned by the kink about the cut (the same cut as a broken one's pieces); drawn straight without pieces. */
-  const bent = (item: InFlight, kink: number): { model: THREE_NS.Object3D; length: number } => {
+  const bent = (item: InFlight, kink: number): { model: THREE_NS.Object3D; length: number; nock: number } => {
     const pieces = context.arrowPieces?.(item.model, ARROW_FLIGHTS.bendAt, false)
-    if (!pieces) return { model: item.model, length: item.length }
+    if (!pieces) return { model: item.model, length: item.length, nock: item.nock }
     discardObject3D(item.model)
     const model = new THREE.Group()
     model.name = 'arrow-bent'
@@ -202,7 +204,7 @@ export const createArrowFlights = (context: ArrowFlightsContext): ArrowFlights =
     pieces.back.model.rotation.z = kink
     model.add(pieces.front.model, pieces.back.model)
     scene.add(model)
-    return { model, length: pieces.front.length + pieces.back.length * Math.cos(kink) }
+    return { model, length: pieces.front.length + pieces.back.length * Math.cos(kink), nock: pieces.front.length + (item.nock - pieces.front.length) * Math.cos(kink) }
   }
 
   /** A broken arrow: its front and back fall off the face, and the point when it came off; without pieces it lies whole, not taken back. */
@@ -287,7 +289,7 @@ export const createArrowFlights = (context: ArrowFlightsContext): ArrowFlights =
       along.set(ox + ax * reach - from[0], oy + ay * reach - from[1], oz + az * reach - from[2]).normalize()
       const direction = quiver.loose(shot.caliberId, [along.x, along.y, along.z])
       const flight = new ArrowFlight({ origin: from, direction, speed: shot.speed, ...(drag === undefined ? {} : { dragPer100m: drag }) })
-      const item: InFlight = { shot, flight, model: custom.model, axis, length }
+      const item: InFlight = { shot, flight, model: custom.model, axis, length, nock: custom.nock ?? length }
       pose(item, from, direction)
       scene.add(custom.model)
       flying.push(item)

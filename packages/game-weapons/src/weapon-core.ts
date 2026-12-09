@@ -235,6 +235,10 @@ export abstract class WeaponCore {
             this.reloadTail = 0
           } else this.finishReload(doneAt)
         } else this.reloadEnd += this.loadStep
+      } else if (this.reloadKind === 'in_hand') {
+        // the round the hand held: in, the reserve untouched
+        this._ammo = Math.min(this._capacity, this._ammo + 1)
+        this.finishReload(doneAt)
       } else {
         const take = Math.min(this._capacity - this._ammo, this.reserve)
         this._ammo += take

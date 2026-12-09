@@ -292,6 +292,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   let feedCued = false
   const rootQuaternion = new THREE.Quaternion()
   const muzzleAt = new THREE.Vector3()
+  const nockAt = new THREE.Vector3()
   const muzzleAlong = new THREE.Vector3()
 
   // what leaves the muzzle this frame, emitted once the clips have posed the gun (the kick of the shot moves it after the event)
@@ -629,7 +630,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     drawAmount = cocking ?? drawAmount + (want - drawAmount) * Math.min(1, dt * (drawn === 'loaded' ? BOW_DRAW.cockRate : BOW_DRAW.aimRate))
     draw(drawAmount)
     if (drawn !== 'loaded') bowRaise += ((want > 0 ? 1 : 0) - bowRaise) * Math.min(1, dt * BOW_DRAW.aimRate)
-    if (arrow) arrow.visible = loaded
+    // the arrow is on the string from the moment the hand nocks it, not only once the rule's reload is over: no frame between the hand's arrow and the string's
+    if (arrow) arrow.visible = loaded || feedHand?.seated === true
   }
   /** Where the nock of `string` is at a full draw, world (in `bodyAt`), the bow as it is placed now: the string is drawn there and back to `drawAmount`. */
   const fullDrawNock = (current: Session, string: THREE_NS.Object3D): THREE_NS.Vector3 => {
@@ -876,7 +878,13 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       if (lens) toWorldLens(camera, at, worldFovOf(), lens.fov)
       const along = muzzleAlong.set(1, 0, 0).applyQuaternion(session.model.root.getWorldQuaternion(rootQuaternion)).normalize()
       const kind = session.def.action.kind
-      return { position: [at.x, at.y, at.z], direction: [along.x, along.y, along.z], drawsFlash: kind === 'firearm' || kind === 'launcher' }
+      const pose = { position: [at.x, at.y, at.z] as Vec3, direction: [along.x, along.y, along.z] as Vec3, drawsFlash: kind === 'firearm' || kind === 'launcher' }
+      // a bow's nock, where the hand puts an arrow it holds (a crossbow's string is cocked first: none)
+      const { string, draw, drawn } = session.model.parts
+      if (!string || !draw || drawn === 'loaded') return pose
+      // where the hands are drawn (the first-person layer's own space): the hand and what it holds go there, drawn with the same lens
+      const nock = worldPositionOf(session, string, nockAt)
+      return { ...pose, loadAt: [nock.x, nock.y, nock.z] }
     },
     heldObject: () => (session ? hand : null),
     handTargets() {

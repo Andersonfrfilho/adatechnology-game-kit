@@ -53,6 +53,12 @@ export interface GestureStart {
   carryTo?(): Vec3
   /** The hand's pose while it holds the thing (from the act's start until it lets go where `carryTo` is), then null once: the thing goes with the hand. */
   carry?(hand: HandPose | null): void
+  /** The line of the shaft the hand closes round, world space (`HostGesture.shaft`): the shaft runs through the fist. */
+  shaft?(): Vec3
+  /** What the hand holds now, for its fingers to close on (`HostGesture.held`). */
+  held?(): unknown
+  /** The line what it carries is put on where it is carried (`HostGesture.carryAlong`). */
+  carryAlong?(): Vec3 | null
 }
 
 /** Why a gesture did not start: another one goes on, no hand can do it (both hold something, or none holds the thing to put in), the body has no arm for it, or the point is above what the arm reaches on tiptoe. */
@@ -64,6 +70,8 @@ export interface GestureHands {
   readonly busy: boolean
   /** The hand of the gesture going on. */
   readonly hand: BodyHand | null
+  /** The thing the gesture's hand holds now (`GestureStart.held`) and that hand, for its fingers to close on it; null while it holds nothing. */
+  readonly held: { readonly hand: BodyHand; readonly thing: unknown } | null
   /** Starts a gesture; nothing is done when it is refused (the reason says why). */
   start(start: GestureStart): GestureStartResult
   step(dt: number): void
@@ -104,7 +112,7 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
     const shoulder = deps.shoulder(now.hand)
     if (!shoulder) return null
     const { start, progress } = now
-    const worked = gestureHandPose({ gesture: start.gesture, hand: now.hand, phase: progress.phase, progress: progress.progress, shoulder, rest, at: start.at(), yaw: deps.yaw(), turn: now.turn, carryTo: start.carryTo?.() ?? null })
+    const worked = gestureHandPose({ gesture: start.gesture, hand: now.hand, phase: progress.phase, progress: progress.progress, shoulder, rest, at: start.at(), yaw: deps.yaw(), turn: now.turn, carryTo: start.carryTo?.() ?? null, shaft: start.shaft?.() ?? null, carryAlong: start.carryAlong?.() ?? null })
     return { position: [worked.pose.position[0], worked.pose.position[1], worked.pose.position[2]], quaternion: [worked.pose.quaternion[0], worked.pose.quaternion[1], worked.pose.quaternion[2], worked.pose.quaternion[3]] }
   }
   /** Hands the thing the hand's pose while the hand holds it, and lets it go (null) once the hand gets to where it is kept. */
@@ -126,6 +134,10 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
     },
     get hand() {
       return going?.hand ?? null
+    },
+    get held() {
+      const thing = going && holds(going.progress) ? (going.start.held?.() ?? null) : null
+      return going && thing !== null ? { hand: going.hand, thing } : null
     },
     start(start) {
       if (going) return { ok: false, reason: 'busy' }
@@ -164,10 +176,12 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
       if (!shoulder) return base
       const rest = base?.[hand] ?? deps.restOf(hand)
       const carryTo = start.carryTo?.() ?? null
-      const worked = gestureHandPose({ gesture: start.gesture, hand, phase: progress.phase, progress: progress.progress, shoulder, rest, at: start.at(), yaw: deps.yaw(), turn, carryTo })
+      const worked = gestureHandPose({ gesture: start.gesture, hand, phase: progress.phase, progress: progress.progress, shoulder, rest, at: start.at(), yaw: deps.yaw(), turn, carryTo, shaft: start.shaft?.() ?? null, carryAlong: start.carryAlong?.() ?? null })
       const [x, y, z] = worked.pose.position
       const [qx, qy, qz, qw] = worked.pose.quaternion
       const pose: HandPose = { position: [x, y, z], quaternion: [qx, qy, qz, qw] }
+      // what the hand holds goes with the hand as the frame draws it (the hand's rest and the place it carries to as they are now, after the tools moved), not as the step saw them
+      if (going.held && holds(progress)) start.carry?.(pose)
       const out: HandTargets =
         hand === 'R'
           ? { ...(base ?? {}), R: pose, grip: worked.grip, fingers: { index: worked.index } }

@@ -127,6 +127,11 @@ export interface MuzzlePose {
   readonly direction: Vec3
   /** The module draws the muzzle flash itself: the host draws none of its own. */
   readonly drawsFlash: boolean
+  /**
+   * Where a round the hand holds is put in by hand, as drawn now: the nock on a bow's string. In the space the hands are drawn in (the first-person layer's own, not moved to the world's
+   * lens as `position` is): the hand and what it holds are drawn there with the same lens. Absent for a tool not loaded that way.
+   */
+  readonly loadAt?: Vec3
 }
 
 /** A hand of the body: `R` the right, `L` the left. A tool in one hand alone is in the right; the left holds one of its own only with a tool in each hand (`HostTool.offHand`). */

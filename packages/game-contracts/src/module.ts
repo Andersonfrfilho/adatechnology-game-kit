@@ -489,6 +489,19 @@ export interface HostGesture {
   carryTo?(): Vec3
   /** The hand's pose (world space) from the act's start while it holds the thing, then null once it let go of it where it is kept or the gesture stopped: the thing goes with the hand. */
   carry?(hand: HandPose | null): void
+  /**
+   * The line of a shaft the hand closes round (an arrow taken by its middle), world space, a unit vector, asked every frame: the hand comes to it turned so that the shaft runs
+   * through its fist (`HAND_FIST`, the hollow on `at`). Absent, the hand comes to `at` as the gesture turns it.
+   */
+  shaft?(): Vec3
+  /** What the hand holds now (an engine-side host's three.js object), null while it holds nothing: the fingers close on it as on any held thing. */
+  held?(): unknown
+  /**
+   * The line what the hand carries is put on where it is carried (an arrow onto a bowstring), world space, a unit vector, asked every frame: the hand arrives a fist round that line, its
+   * hollow (`HAND_FIST`) on `carryTo`, the hand's z (`HandPose`: toward the little finger) this way, so that what it holds comes out the right way round. Null or absent, the hand
+   * arrives turned as it rests.
+   */
+  carryAlong?(): Vec3 | null
 }
 
 /** A leaf a module moves itself, for the host's hand (`ModuleHost.reachFor`). */

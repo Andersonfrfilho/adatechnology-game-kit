@@ -202,6 +202,8 @@ export interface ProjectileQuery {
 export interface ProjectileModel {
   model: THREE_NS.Object3D
   axis?: Vec3
+  /** An arrow's nock: metres from the origin back along `axis` to where a string takes it (its drawing may reach past it, the cap the string sits in). Absent, the far end of the drawing. */
+  nock?: number
   /** What the engine makes of it when the room steps its pieces with one: the collider of the model (centred on it), its mass and how it rolls. Without it the room flies the projectile itself. */
   body?: ProjectileBody
 }

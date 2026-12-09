@@ -341,7 +341,8 @@ export interface TriggerResult {
   fault?: FaultId
 }
 
-export type ReloadRequest = 'auto' | 'full' | 'one_by_one'
+/** `in_hand` loads one round the shooter already holds (`ReloadKind` `in_hand`): it does not take from the reserve, and needs none. */
+export type ReloadRequest = 'auto' | 'full' | 'one_by_one' | 'in_hand'
 
 /** What the weapon is busy with right now, and between which seconds of its own clock. */
 export interface WeaponPhase {
@@ -434,7 +435,7 @@ export interface WeaponState {
   draw(): void
   /**
    * Start a reload; false when there is nothing to do. `auto` picks by the weapon (one by one when it loads that way, a magazine swap
-   * otherwise); `full` loads a revolver all at once (speed loader); `one_by_one` forces round by round.
+   * otherwise); `full` loads a revolver all at once (speed loader); `one_by_one` forces round by round; `in_hand` puts in one round the shooter holds (no fetch, the reserve untouched).
    */
   reload(kind?: ReloadRequest): boolean
   cycleMode(): FireMode

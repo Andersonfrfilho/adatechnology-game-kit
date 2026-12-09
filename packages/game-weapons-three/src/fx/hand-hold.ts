@@ -87,6 +87,8 @@ export interface FeedHand {
   readonly receiver: string
   /** How far the hand has worked that place before it leaves for the item, 0..1: a crossbow's string pulled back to its latch, while the hand holds it, before the bolt is fetched. */
   readonly worked: number
+  /** The item is in its place (the trip's last stretch, the hand going back to the gun): what the gun shows loaded shows from here (a bow's arrow on its string). */
+  readonly seated: boolean
 }
 
 type Three = typeof THREE_NS
@@ -501,6 +503,8 @@ export const handedHold = (hold: Hold, side: 'R' | 'L'): Hold => {
     slideLeft: hold.slideLeft ? { ...hold.slideLeft, from: hold.slideLeft.from.clone().setZ(-hold.slideLeft.from.z), to: hold.slideLeft.to.clone().setZ(-hold.slideLeft.to.z) } : null,
     place: mirror(hold.place),
     ...(hold.works ? { works: hold.works.map(otherHandWork) } : {}),
+    // the hand that fetches and puts in the next round changes hands too (a left-handed archer nocks with the left), to the mirror of the place it puts it in
+    ...(hold.feed ? { feed: { source: { ...hold.feed.source, hand: hold.feed.source.hand === 'R' ? ('L' as const) : ('R' as const) }, receiver: mirror(hold.feed.receiver) } } : {}),
   }
 }
 

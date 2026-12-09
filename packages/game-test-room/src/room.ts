@@ -27,7 +27,7 @@ import { WATER_ENTRY_SPEED, WATER_SPLASH_SOUND, WAVE_GRIP, WAVE_WAKE, waterEntry
 import { setDownRotation } from './set-down'
 import { createRoomHandWork, GESTURE_STEP_GAP, reachRoomOf, weaponHandOf } from './hand-work'
 import { partInspectOf } from './part-inspect'
-import type { Detonation, MountKind, Shot, TriggerResult, Use, WeaponState } from '@adatechnology/game-weapons'
+import type { Detonation, MountKind, ReloadRequest, Shot, TriggerResult, Use, WeaponState } from '@adatechnology/game-weapons'
 import { createItemUse, ITEM_USES, LIQUIDS, resolveStrings as resolveFluidStrings } from '@adatechnology/game-fluids'
 import type { FluidEvent, StainState } from '@adatechnology/game-fluids'
 import { WATER_SHOT_BY_CALIBER, waterShotClassOf } from '@adatechnology/game-vfx'
@@ -2111,8 +2111,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   // what is left of it is the physics of the blow with the stuff it met; whole ones are taken back into the quiver, and the bow or crossbow of that calibre gets the round back
   const bodyGesture = (gesture: HostGesture): boolean => (avatar?.shoulder ? handWork.hostGesture(gesture) : (gesture.onAct(), true)) // the body's hands play it (§18); without arms it is done at once
   const arrows = createArrowFlights({ THREE, scene, projectileModel: options.projectileModel, arrowPieces: options.arrowPieces, dragOf: (caliberId) => arsenal.calibers.get(caliberId)?.dragPer100m, probe: (origin, direction, max) => withoutHeld(() => world.raycast(origin, direction, max)), events: (listener) => world.on('*', listener), groundAt, ground: kit.ground.view.group,
-    materialAt: (object, part, at) => world.materials.get((object && part && object !== GROUND_ID ? world.part(object, part)?.material : undefined) ?? terrain.columnAt(at[0], at[2]).material), softReference: world.materials.get('wood_hard'), rootOf: (object) => entryOf(object)?.so.root, quiverAt: () => bodySlotPose(avatar?.slot?.('quiver'))?.position ?? null, handLayer: () => (cameraMode === 'first' ? FIRST_PERSON_LAYER : 0),
-    gesture: bodyGesture, recovered: (caliberId, kind) => { const state = kind === 'arrow' ? [tool, offTool].find((one) => one?.caliber?.id === caliberId) : undefined; if (state) state.reserve += 1 }, strike: (s, strike) => {
+    materialAt: (object, part, at) => world.materials.get((object && part && object !== GROUND_ID ? world.part(object, part)?.material : undefined) ?? terrain.columnAt(at[0], at[2]).material), softReference: world.materials.get('wood_hard'), rootOf: (object) => entryOf(object)?.so.root, quiverAt: () => bodySlotPose(avatar?.slot?.('quiver'))?.position ?? null, nockAt: (caliberId) => { const hand: ToolHand = offTool?.caliber?.id === caliberId ? 'L' : 'R'; const state = toolOf(hand)?.state; const pose = state?.caliber?.id === caliberId && state.ammo < 1 && !state.reloading ? muzzleSource?.(hand) : null; return pose?.loadAt ? { at: pose.loadAt, along: pose.direction } : null }, handLayer: () => (cameraMode === 'first' ? FIRST_PERSON_LAYER : 0),
+    gesture: bodyGesture, recovered: (caliberId, kind, nocked) => { const state = kind === 'arrow' ? [tool, offTool].find((one) => one?.caliber?.id === caliberId) : undefined; if (state && !(nocked && startReload(state === offTool ? 'L' : 'R', 'in_hand'))) state.reserve += 1 }, strike: (s, strike) => {
     const pushes = new Map<string, { impulse: Vec3; point: Vec3 }>()
     const energy = s.energyAt(strike.travelled)
     const r0 = withoutHeld(() => landShot({ ...s, origin: strike.from, direction: strike.direction }, world.shoot(strike.from, strike.direction, energy, s.caliber, 'player', shotExtras(s, strike.travelled)), pushes))
@@ -3077,7 +3077,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** A thing being used goes by its use's pose before the eye (to the mouth, under a tap) and the hand follows it, in both views: the camera is the eye here in both (`reachAvatar`). */
   const useHands = createUseHands({ workingHand: () => heldHands.hand, otherHand: () => offHand.hand, workEntry: () => entries.held ?? undefined, otherEntry: () => (offHand.piece ? entryOf(offHand.piece.objectId) : undefined), player: () => useItemPlayer })
   // the things in the hands ride them as drawn and the fingers close on them (`hand-grasp.ts`)
-  const handGrasp = createHandGrasp({ THREE, heldRoot: () => heldPiece?.root ?? null, heldLocal, heldHands, useHands, offHand, twisting: () => twisting !== null, targets: () => lastHand.targets, pushing: () => push.active, lentTool: (side) => lent.tool(side) })
+  const handGrasp = createHandGrasp({ THREE, heldRoot: () => heldPiece?.root ?? null, heldLocal, heldHands, useHands, offHand, twisting: () => twisting !== null, targets: () => lastHand.targets, pushing: () => push.active, lentTool: (side) => lent.tool(side), gestureHeld: () => gestureHands.held })
   const seatUsedItem = handGrasp.seatUsed
   const graspLentTool = handGrasp.graspLent
   const seatOff = handGrasp.seatOff
@@ -4173,10 +4173,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
   /** Reloads the tool of a hand. With a tool in each hand one hand holds the other weapon: a reload waits while the other one runs, and R reloads the right, then the left. */
   /** Reloads the tool of a hand; answers whether the reload started. */
-  function startReload(hand: ToolHand = 'R'): boolean {
+  function startReload(hand: ToolHand = 'R', request: ReloadRequest = 'auto'): boolean {
     const slot = toolOf(hand)
     if (!slot) return false
-    const started = slot.state.reload()
+    const started = slot.state.reload(request)
     flushEvents(slot.id, slot.state, undefined, hand)
     return started
   }

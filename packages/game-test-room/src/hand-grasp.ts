@@ -31,6 +31,8 @@ export type HandGraspDeps = {
   readonly pushing: () => boolean
   /** The tool the module lends to a hand (`LentHands.tool`). */
   readonly lentTool: (side: 'R' | 'L') => unknown
+  /** What a gesture's hand holds now (an arrow being taken back: `GestureHands.held`): that hand's fingers close on it, not on the tool. */
+  readonly gestureHeld: () => { readonly hand: 'R' | 'L'; readonly thing: unknown } | null
 }
 
 export function createHandGrasp(deps: HandGraspDeps) {
@@ -50,8 +52,9 @@ export function createHandGrasp(deps: HandGraspDeps) {
     graspLent(by: Grasper): void {
       const targets = deps.targets()
       if (!targets || deps.pushing() || heldRoot()) return
+      const taken = deps.gestureHeld()
       for (const side of ['R', 'L'] as const) {
-        const tool = targets[side] ? deps.lentTool(side) : null
+        const tool = taken?.hand === side ? taken.thing : targets[side] ? deps.lentTool(side) : null
         if (tool) by.grasp?.(side, tool as THREE_NS.Object3D)
       }
     },
