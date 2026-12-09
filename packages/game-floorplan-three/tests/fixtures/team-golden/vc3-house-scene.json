@@ -3566,7 +3566,7 @@
   },
   "media_terrea_moderna_3/house": {
    "objects": 405,
-   "hash": "49220e0",
+   "hash": "95948b96",
    "lines": [
     "Group p180,0,0 q0,0,0,1 s1,1,1",
     "Group p0,0,0 q0,0,0,1 s1,1,1",
@@ -3586,7 +3586,7 @@
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v11056:9bf9fa5f i16392 bbox-0.8882,-0.0001,-5.5477,12.0118,0.8527,20.0904 mat:MeshStandardMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v13380:6d35b415 i13380 bbox5.6788,0.1229,-5.6956,11.7389,1.1694,19.0529 mat:MeshStandardMaterial:ffffff:1",
     "Group p0,0,0 q0,0,0,1 s1,1,1",
-    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v2145:b851bbee i8109 bbox-1.3764,0,21.7536,11.4534,7.8116,24.6896 mat:MeshStandardMaterial:ffffff:1",
+    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v2145:3c4f5bf7 i8109 bbox-1.3764,0,21.7536,11.4534,7.8116,24.6896 mat:MeshStandardMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v9720:21025327 i9720 bbox-1.7156,1.3199,21.4552,13.0632,9.3942,26.9727 mat:MeshStandardMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v1620:c3fa1558 i1620 bbox-1.4298,1.1092,21.7032,10.7428,7.6461,24.9068 mat:MeshStandardMaterial:ffffff:1",
     "Group p9.65,0,-5.5 q0,0,0,1 s1,1,1",
@@ -3977,7 +3977,7 @@
   },
   "media_terrea_moderna_3/lot": {
    "objects": 25,
-   "hash": "5a01b0ae",
+   "hash": "518c270c",
    "lines": [
     "Group p0,0,0 q0,0,0,1 s1,1,1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v576:13ab88cd i864 bbox-1.105,0,-5.66,12.105,2.39,24.605 mat:MeshLambertMaterial:ffffff:1",
@@ -3995,7 +3995,7 @@
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v11056:9bf9fa5f i16392 bbox-0.8882,-0.0001,-5.5477,12.0118,0.8527,20.0904 mat:MeshStandardMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v13380:6d35b415 i13380 bbox5.6788,0.1229,-5.6956,11.7389,1.1694,19.0529 mat:MeshStandardMaterial:ffffff:1",
     "Group p0,0,0 q0,0,0,1 s1,1,1",
-    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v2145:b851bbee i8109 bbox-1.3764,0,21.7536,11.4534,7.8116,24.6896 mat:MeshStandardMaterial:ffffff:1",
+    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v2145:3c4f5bf7 i8109 bbox-1.3764,0,21.7536,11.4534,7.8116,24.6896 mat:MeshStandardMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v9720:21025327 i9720 bbox-1.7156,1.3199,21.4552,13.0632,9.3942,26.9727 mat:MeshStandardMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v1620:c3fa1558 i1620 bbox-1.4298,1.1092,21.7032,10.7428,7.6461,24.9068 mat:MeshStandardMaterial:ffffff:1",
     "Group p9.65,0,-5.5 q0,0,0,1 s1,1,1",
