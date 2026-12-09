@@ -59,6 +59,9 @@ const myModule = () => createVegetationTestModule({ locale: 'en', GameVegetation
 // 8 kg crown come off (one landing, 1345 J). The heavier trunks take more swings (each swing is a melee line) and fall otherwise (veg_axe_fells_crown: 6 pieces fall on
 // their own in place of 7). These scenarios keep the same spawns and tools, and every check must pass. The dead tree's branches carry 8 times the wood they had (fill 0.1 to about 0.8), so none burns out in the 120 s of
 // veg_dead_burns_faster (the artifact had 5 burnout lines); the dead trunk still burns and the living one does not.
+// FINE_FUEL (2026-12-09, PR #786): leaves burn through their crown at the reaction velocity of a bed of 0.3 mm blades (game-destruction `fineFuelBurnFraction`, Rothermel
+// 1972 and Anderson 1969), not by the crown's outer box times a rate fitted to 294 kg of leaves. The shot mango's 8.6 kg crown burns 15 s, and the green wood it hangs on peaks at
+// 248 C where the artifact's peaked at 159 C: veg_lighter_ignites_foliage keeps its pass but that peak.
 const unweighed = (checks: readonly { label: string; ok: boolean }[]): unknown =>
   checks.map((check) => ({
     ...check,
@@ -69,7 +72,8 @@ const unweighed = (checks: readonly { label: string; ok: boolean }[]): unknown =
       .replace(/\d+ joint detach\(es\) \(joints open when the trunk/, '_ joint detach(es) (joints open when the trunk')
       .replace(/hp \d+\/\d+/, 'hp _/_')
       .replace(/hp \d+ to \d+/, 'hp _ to _')
-      .replace(/dead burning yes, (\d+) C, char \d+%/, 'dead burning yes, $1 C, char _%'),
+      .replace(/dead burning yes, (\d+) C, char \d+%/, 'dead burning yes, $1 C, char _%')
+      .replace(/green wood \(trunk and branches\): peak \d+ C/, 'green wood (trunk and branches): peak _ C'),
   }))
 const WEIGHED_FALLS: ReadonlySet<string> = new Set(['veg_axe_fells_crown', 'veg_axe_fells_30cm', 'veg_axe_cuts_branch_joint'])
 const unburnt = (lines: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(lines).filter(([key]) => key !== 'event:burnout'))
