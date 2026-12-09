@@ -40,6 +40,8 @@ export interface StrikeDecision {
 const DISTANCE_TOLERANCE = 0.005
 const STEP_TOLERANCE = 0.01
 const CHOKE_TOLERANCE = 0.02
+/** Halvings of the hips' step tried when the whole step brings the body too near the surface (to an eighth of it). */
+const STEP_HALVINGS = 3
 
 export const createStrikeDecision = (): StrikeDecision => ({ distance: 0, onSurface: false, choke: 0, commitStep: 0, close: false })
 
@@ -87,12 +89,26 @@ const decided = (out: StrikeDecision, distance: number, onSurface: boolean, chok
 
 const tooFar = (query: StrikeQuery, want: number, out: StrikeDecision): StrikeDecision => {
   const { surface, stepRange } = query
-  if (surface !== null && stepRange > 0 && tryAt(query, want, 0, stepRange) === 'fits') {
-    return decided(out, want, true, 0, leastPassing(0, stepRange, STEP_TOLERANCE, (step) => tryAt(query, want, 0, step) === 'fits'))
+  if (surface !== null && stepRange > 0) {
+    // the least step that reaches the surface, looked for under the most the hips step; a full step that brings the body too near (a two-handed swing left no room to wind up,
+    // and stopped 3 mm short of a wall 8 mm past the arm) is halved until one is not
+    let most = stepRange
+    let fit = tryAt(query, want, 0, most)
+    for (let halving = 0; fit === 'too-near' && halving < STEP_HALVINGS; halving++) {
+      most /= 2
+      fit = tryAt(query, want, 0, most)
+    }
+    if (fit === 'fits') return decided(out, want, true, 0, leastPassing(0, most, STEP_TOLERANCE, (step) => tryAt(query, want, 0, step) === 'fits'))
   }
-  // in the air the arm swings out to its reach; a surface beyond the step is missed by the stepping body's reach
-  const step = surface === null ? 0 : stepRange
-  return decided(out, farthestReached(query, Math.min(query.bounds.near, want), want, step), false, 0, step)
+  // in the air the arm swings out to its reach; a surface beyond the step is missed by the stepping body's reach, when stepping reaches any of the aim: a step that lowers the
+  // chest under a point aimed high can take the hands off all of it, and the search then ended on the bracket's near end, unreached (a knife stabbed up at a wall a hair past
+  // the arm was swung from behind the eye). Standing, the arm's own reach
+  const near = Math.min(query.bounds.near, want)
+  if (surface !== null && stepRange > 0) {
+    const stepped = farthestReached(query, near, want, stepRange)
+    if (tryAt(query, stepped, 0, stepRange) !== 'too-far') return decided(out, stepped, false, 0, stepRange)
+  }
+  return decided(out, farthestReached(query, near, want, 0), false, 0, 0)
 }
 
 const tooNear = (query: StrikeQuery, want: number, out: StrikeDecision): StrikeDecision => {
