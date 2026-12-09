@@ -764,6 +764,13 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       // through a family blow the body commits to it and the arms are thrown out for it (`HandTargets.strike`)
       const strike = strikeBlow.handStrike()
       if (strike) targets.strike = strike
+      // and the support hand holds the haft where the stroke's table slides it (`StrikeBlow.supportShift`), in both cameras
+      const supporting = side === 'L' ? targets.R : targets.L
+      if (supporting && strikeBlow.supportShift(v)) {
+        supporting.position[0] += v.x
+        supporting.position[1] += v.y
+        supporting.position[2] += v.z
+      }
       return isCarriedAtRest && restSupportAt && !options.firstPerson?.() ? { ...targets, restSupport: restSupportAt } : targets
     },
     seat(reached) {

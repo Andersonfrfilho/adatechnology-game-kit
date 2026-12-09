@@ -62,6 +62,11 @@ export interface StrikeBlow {
   place(time: number, hand: THREE_NS.Object3D): boolean
   /** The blow as the body is asked to commit to it (`HandTargets.strike`), or null. */
   handStrike(): HandStrike | null
+  /**
+   * How far (world) the support hand's place on the haft is from the hold's own, as the stroke's table slides it at the last `place` (`HandPathSample.slide` against the authored
+   * spacing), into `out`; false with no drawn blow or one hand.
+   */
+  supportShift(out: THREE_NS.Vector3): boolean
   /** Where the decided blow lands, or null before the decision or with no blow. */
   landing(): StrikeLanding | null
   /** The stroke's turn the decided blow keeps and the one its contract asks (radians; a thrust: shares of the arm's range): `Θ_eff` and `Θ`. */
@@ -126,6 +131,8 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   const blow = { attack: null as MeleeAttack | null, phases: null as BlowPhases | null, duration: 0, model: null as THREE_NS.Object3D | null, hand: null as THREE_NS.Object3D | null, id: '', decided: false, failed: false }
   const reach = { surface: null as number | null, near: 0, far: 0, step: 0, trialStep: Number.NaN, twoHands: false }
   const turns = { effective: 0, asked: 0 }
+  /** The support hand's shift along the haft at the last `place` (world). */
+  const placed = { shift: new THREE.Vector3(), drawn: false }
 
   /** The chest the body has at `at` seconds into the blow, committed with the hips stepped in by `step`: the body's own trial. */
   const chestAt = (at: number, step: number, out: ChestScratch): boolean => {
@@ -517,6 +524,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
       blow.id = id
       blow.decided = false
       blow.failed = false
+      placed.drawn = false
       strikePointOf(THREE, model, attack.with, local.strike)
       edgeDirectionOf(THREE, model, id, local.edge)
       commit.hipTurn = attack.commit.hipTurn
@@ -547,10 +555,19 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
       readChest(live, chest.live)
       stroke.at(time, chest.live, pose)
       toward(hand)
+      // the support's place on the haft (the table's slide) against the authored one, along the tool's length
+      v.a.copy(local.along).applyQuaternion(pose.quaternion)
+      placed.shift.copy(v.a).multiplyScalar(slideRange.rest - v.b.subVectors(pose.grip, pose.support).dot(v.a))
+      placed.drawn = true
       return true
     },
     handStrike() {
       return blow.attack && !blow.failed ? strike : null
+    },
+    supportShift(out) {
+      if (!blow.attack || blow.failed || !blow.decided || !reach.twoHands || !placed.drawn) return false
+      out.copy(placed.shift)
+      return true
     },
     landing() {
       if (!blow.decided) return null
