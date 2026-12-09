@@ -40,6 +40,8 @@ export type RoomAvatarLike = {
   reached(side: 'R' | 'L'): HandPose | null
   /** Where `reach` would bring each hand now, the arms put back after (`RoomAvatar.trialReach`). */
   trialReach(targets: HandTargets, view?: ReachView | null): TrialPoses | null
+  /** `read` on the body as its `update` left it, also after a reach (`PlayerAvatar.whileUpdated`, `RoomAvatar.whileUpdated`). */
+  whileUpdated<T>(read: () => T): T
   /** Closes the fingers of a hand on the thing seated in it (`RoomAvatar.grasp`). */
   grasp(side: 'R' | 'L', held: THREE_NS.Object3D | null): void
   /** Plays a strike on the body (the only source of it, in both views) and answers the seconds to its impact (`RoomAvatar.strike`). */
@@ -193,6 +195,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
       return avatar.trialReach(targets, view, clip ? (targets.working === 'L' ? leftOf(clip) : clip) : null)
     },
     grasp: (side, held) => avatar.grasp(side, held),
+    whileUpdated: (read) => avatar.whileUpdated(read),
     strike: (clipId, strikeOptions) => {
       const clip = strikes.get(clipId)
       if (!clip) return null

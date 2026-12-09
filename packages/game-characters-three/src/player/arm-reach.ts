@@ -99,6 +99,12 @@ export type ArmReach = {
   apply(targets: HandTargets | null, view?: ReachView | null): void
   /** Puts back what the last `apply` changed, so the pose and its smoothing see only their own numbers next frame. */
   restore(): void
+  /**
+   * Sets the last `apply` aside without touching the arms, for a body its owner has put back to the pose it had before that reach (a trial asked after the reach); answers whether
+   * one was on. `resume` with that answer puts it back.
+   */
+  suspend(): boolean
+  resume(applied: boolean): void
   /** Where a hand is now (world space, `HandPose`): the palm and the hand's turn, as the pose and the last `apply` left them inside the arm's range. */
   handPose(side: Side): HandPose
   /**
@@ -788,6 +794,14 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     },
     handPose: (side) => poseOfHand(side),
     restore,
+    suspend() {
+      const was = applied
+      applied = false
+      return was
+    },
+    resume(was) {
+      applied = was
+    },
     trial(targets, view, reuse = false) {
       if (applied) return null
       if (!targets || (!targets.R && !targets.L)) {

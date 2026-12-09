@@ -29,6 +29,7 @@ import { createRigAnimator } from '../rich/animator'
 import type { PoseTargets, RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
 import { ARM_REACH, createArmReach, type ReachEnvelope, type ReachEnvelopeQuery, type ReachView } from './arm-reach'
+import { createUpdatedPose } from './updated-pose'
 import { commitWeightsInto, createStrikeCommit, type CommitWeights, type StrikeCommitAsk } from './strike-commit'
 import { createHandWater, palmFrameOf } from './hand-water'
 import { createFingerWrap, type WrapFinger, type WrapHand } from './finger-wrap'
@@ -301,10 +302,12 @@ export type PlayerAvatar = {
   reached(side: 'R' | 'L'): HandPose | null
   /**
    * Where `reach(targets, view)` would bring each hand now, the arms put back after (`ArmReach.trial`): a tool asks it before the reach, so it asks the hands only for what the arms give.
-   * Null where `reach` would leave the arms to the pose (a strike playing, the body going down) or after a `reach` not yet undone by `update`.
+   * Null where `reach` would leave the arms to the pose (a strike playing, the body going down). Asked after a `reach`, it answers for the body `update` left (`whileUpdated`).
+   * `planned`: the clip `HandStrike.clip` names, as the caller plays it (a left hand's mirrored); absent, the clip of that id the body knows.
    */
-  /** `planned`: the clip `HandStrike.clip` names, as the caller plays it (a left hand's mirrored); absent, the clip of that id the body knows. */
   trialReach(targets: HandTargets, view?: ReachView | null, planned?: PoseClip | null): TrialPoses | null
+  /** `read` on the body as `update` left it: after a `reach`, put back to its pose before that reach for the call, then to the reached one, number for number (`updated-pose`). */
+  whileUpdated<T>(read: () => T): T
   /**
    * Closes the fingers of a hand `reach` brought to a thing on that thing as drawn (`held`, world space, already put in the hand): each finger until it touches its surface
    * (`createFingerWrap`). Null, or a hand `reach` asked nothing of, leaves the fingers as `reach` closed them. Call it after the thing was seated in the hand.
@@ -1146,6 +1149,77 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     trialKey.ask = committed.ask
   }
 
+  const trialOnPose = (targets: HandTargets, view: ReachView | null | undefined, planned: PoseClip | null | undefined): TrialPoses | null => {
+    const jointOf = (side: 'R' | 'L'): Vec3 => (armOf[side].g as unknown as THREE_NS.Object3D).getWorldPosition(trialJoint).toArray() as unknown as Vec3
+    const strike = targets.strike
+    // a blow whose clip the body does not play yet is tried as `play` would start it now (`HandStrike.clip`)
+    const clip = strike?.clip ? (planned ?? clips.get(strike.clip) ?? null) : null
+    const run = clip && clip !== liveRun()?.clip ? plannedRun(clip) : liveRun()
+    if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return null
+    // a blow is tried on the body it will have at the moment asked (`HandStrike.at`; absent, its impact, committed by the weight asked), then put back as it is now
+    const tried = !!strike?.commit && strike.weight > 0
+    // the body as the last trial read it: reached on again, posed and put back not again
+    if (sameTrialKey(strike, targets.working === 'L' ? 'L' : 'R', tried, run)) {
+      const again = armReach.trial(targets, view, true)
+      if (!again || !tried) return again
+      return { ...again, shoulders: { R: [...trialKept.shoulders.R] as unknown as Vec3, L: [...trialKept.shoulders.L] as unknown as Vec3 }, chest: { position: [...trialKept.chest.position] as unknown as Vec3, quaternion: [...trialKept.chest.quaternion] as [number, number, number, number] } }
+    }
+    // and on the clip's own pose at that moment: its trunk turns and bends between now and then too (read and put back once per blow, not per frame)
+    if (tried) strikeCommit.restore()
+    const phases = tried && run ? phasesOfClip(run.clip) : null
+    const before = phases && run ? readPose() : null
+    if (tried) {
+      const at = strike.at ?? phases?.impact
+      if (before && phases && run && at !== undefined) {
+        const sampled = filterPoseChannels(samplePoseClip(run.clip, at), run.clip.channels ?? 'full')
+        const blended: Record<string, number> = {}
+        // the clip's weight as it will be then (`stepClip` takes it in by the clip's own time): a blow tried as it starts has its clip still coming in. It goes over the pose
+        // under the clip, which the pose now holds with the clip in at its weight now
+        const weight = run.blend <= 0 ? run.target : clamp(run.weight + ((run.target ? 1 : -1) * (at - run.time)) / run.blend, 0, 1)
+        const now = run.weight > 0 && run.weight < 1 ? filterPoseChannels(samplePoseClip(run.clip, run.time), run.clip.channels ?? 'full') : null
+        for (const [name, value] of Object.entries(sampled)) {
+          if (!(name in before)) continue
+          const under = now && name in now ? (before[name]! - now[name]! * run.weight) / (1 - run.weight) : before[name]!
+          blended[name] = under + (value - under) * weight
+        }
+        animator.setPose(rig, blended as PoseTargets)
+      }
+      // the commit as the live blow has it then (`commitLive`), or the impact's at the weight asked
+      if (strike.at !== undefined && phases && run && strike.commit) commitWeightsInto(phases, run.clip.duration, strike.at, strike.commit.followTurn, atTrial)
+      else {
+        atTrial.turn = strike.weight
+        atTrial.step = strike.weight
+      }
+      strikeCommit.apply({ strike, working: targets.working === 'L' ? 'L' : 'R' }, atTrial)
+    }
+    root.updateMatrixWorld(true)
+    const trial = armReach.trial(targets, view)
+    let poses: TrialPoses | null = trial
+    if (tried && trial) {
+      const chest = rig.upper as unknown as THREE_NS.Object3D
+      chest.getWorldPosition(trialChest.at)
+      chest.getWorldQuaternion(trialChest.turn)
+      poses = {
+        ...trial,
+        shoulders: { R: jointOf('R'), L: jointOf('L') },
+        chest: { position: [trialChest.at.x, trialChest.at.y, trialChest.at.z], quaternion: [trialChest.turn.x, trialChest.turn.y, trialChest.turn.z, trialChest.turn.w] },
+      }
+      for (const side of ['R', 'L'] as const) for (let i = 0; i < 3; i++) (trialKept.shoulders[side] as unknown as number[])[i] = poses.shoulders![side][i]!
+      for (let i = 0; i < 3; i++) (trialKept.chest.position as unknown as number[])[i] = poses.chest!.position[i]!
+      for (let i = 0; i < 4; i++) trialKept.chest.quaternion[i] = poses.chest!.quaternion[i]!
+    }
+    if (trial) keepTrialKey(run)
+    if (tried) {
+      strikeCommit.restore()
+      if (before) animator.setPose(rig, before as PoseTargets)
+      if (committed.live && committed.ask) strikeCommit.apply(committed.ask as StrikeCommitAsk, committed.weights)
+      root.updateMatrixWorld(true)
+    }
+    return poses
+  }
+
+  // the body as `update` left it, kept at the first `reach` after the update: a trial or a read after that reach answers for it (`whileUpdated`)
+  const updatedPose = createUpdatedPose(root, armReach)
   return {
     root,
     rig,
@@ -1158,6 +1232,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     },
     update(dt, state = {}) {
       poseEpoch++
+      updatedPose.updated()
       armReach.restore()
       strikeCommit.restore()
       bodyFoam.update(state.foam)
@@ -1342,75 +1417,22 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       return query?.strike ? { near: arm.near, far: arm.far, step: strikeCommit.stepRange() } : arm
     },
     trialReach(targets, view, planned) {
-      const jointOf = (side: 'R' | 'L'): Vec3 => (armOf[side].g as unknown as THREE_NS.Object3D).getWorldPosition(trialJoint).toArray() as unknown as Vec3
-      const strike = targets.strike
-      // a blow whose clip the body does not play yet is tried as `play` would start it now (`HandStrike.clip`)
-      const clip = strike?.clip ? (planned ?? clips.get(strike.clip) ?? null) : null
-      const run = clip && clip !== liveRun()?.clip ? plannedRun(clip) : liveRun()
-      if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return null
-      // a blow is tried on the body it will have at the moment asked (`HandStrike.at`; absent, its impact, committed by the weight asked), then put back as it is now
-      const tried = !!strike?.commit && strike.weight > 0
-      // the body as the last trial read it: reached on again, posed and put back not again
-      if (sameTrialKey(strike, targets.working === 'L' ? 'L' : 'R', tried, run)) {
-        const again = armReach.trial(targets, view, true)
-        if (!again || !tried) return again
-        return { ...again, shoulders: { R: [...trialKept.shoulders.R] as unknown as Vec3, L: [...trialKept.shoulders.L] as unknown as Vec3 }, chest: { position: [...trialKept.chest.position] as unknown as Vec3, quaternion: [...trialKept.chest.quaternion] as [number, number, number, number] } }
-      }
-      // and on the clip's own pose at that moment: its trunk turns and bends between now and then too (read and put back once per blow, not per frame)
-      if (tried) strikeCommit.restore()
-      const phases = tried && run ? phasesOfClip(run.clip) : null
-      const before = phases && run ? readPose() : null
-      if (tried) {
-        const at = strike.at ?? phases?.impact
-        if (before && phases && run && at !== undefined) {
-          const sampled = filterPoseChannels(samplePoseClip(run.clip, at), run.clip.channels ?? 'full')
-          const blended: Record<string, number> = {}
-          // the clip's weight as it will be then (`stepClip` takes it in by the clip's own time): a blow tried as it starts has its clip still coming in. It goes over the pose
-          // under the clip, which the pose now holds with the clip in at its weight now
-          const weight = run.blend <= 0 ? run.target : clamp(run.weight + ((run.target ? 1 : -1) * (at - run.time)) / run.blend, 0, 1)
-          const now = run.weight > 0 && run.weight < 1 ? filterPoseChannels(samplePoseClip(run.clip, run.time), run.clip.channels ?? 'full') : null
-          for (const [name, value] of Object.entries(sampled)) {
-            if (!(name in before)) continue
-            const under = now && name in now ? (before[name]! - now[name]! * run.weight) / (1 - run.weight) : before[name]!
-            blended[name] = under + (value - under) * weight
-          }
-          animator.setPose(rig, blended as PoseTargets)
-        }
-        // the commit as the live blow has it then (`commitLive`), or the impact's at the weight asked
-        if (strike.at !== undefined && phases && run && strike.commit) commitWeightsInto(phases, run.clip.duration, strike.at, strike.commit.followTurn, atTrial)
-        else {
-          atTrial.turn = strike.weight
-          atTrial.step = strike.weight
-        }
-        strikeCommit.apply({ strike, working: targets.working === 'L' ? 'L' : 'R' }, atTrial)
-      }
-      root.updateMatrixWorld(true)
-      const trial = armReach.trial(targets, view)
-      let poses: TrialPoses | null = trial
-      if (tried && trial) {
-        const chest = rig.upper as unknown as THREE_NS.Object3D
-        chest.getWorldPosition(trialChest.at)
-        chest.getWorldQuaternion(trialChest.turn)
-        poses = {
-          ...trial,
-          shoulders: { R: jointOf('R'), L: jointOf('L') },
-          chest: { position: [trialChest.at.x, trialChest.at.y, trialChest.at.z], quaternion: [trialChest.turn.x, trialChest.turn.y, trialChest.turn.z, trialChest.turn.w] },
-        }
-        for (const side of ['R', 'L'] as const) for (let i = 0; i < 3; i++) (trialKept.shoulders[side] as unknown as number[])[i] = poses.shoulders![side][i]!
-        for (let i = 0; i < 3; i++) (trialKept.chest.position as unknown as number[])[i] = poses.chest!.position[i]!
-        for (let i = 0; i < 4; i++) trialKept.chest.quaternion[i] = poses.chest!.quaternion[i]!
-      }
-      if (trial) keepTrialKey(run)
-      if (tried) {
-        strikeCommit.restore()
-        if (before) animator.setPose(rig, before as PoseTargets)
-        if (committed.live && committed.ask) strikeCommit.apply(committed.ask as StrikeCommitAsk, committed.weights)
-        root.updateMatrixWorld(true)
-      }
+      const back = updatedPose.toUpdated()
+      const poses = trialOnPose(targets, view, planned)
+      if (back) updatedPose.backToReached()
       return poses
+    },
+    whileUpdated(read) {
+      const back = updatedPose.toUpdated()
+      try {
+        return read()
+      } finally {
+        if (back) updatedPose.backToReached()
+      }
     },
     reach(targets, view) {
       poseEpoch++
+      updatedPose.reaching()
       if (targets?.strike && targets.strike.weight > 0) keepStrike(targets.strike, targets.working === 'L' ? 'L' : 'R')
       handWater.update(targets?.water)
       asked.R = !!targets?.R

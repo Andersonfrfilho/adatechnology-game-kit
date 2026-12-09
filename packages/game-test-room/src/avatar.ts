@@ -143,6 +143,11 @@ export interface RoomAvatar {
    */
   trialReach?(targets: HandTargets, view?: RoomReachView): ReachTrial | null
   /**
+   * `read` on the body as its `update` left it: after the room's reach, the body is put back to its pose before that reach for the call and then to the reached one. The room
+   * reads its hold frames through it, so a module asking after the reach (a deferred job) reads what it would before. A body without it is read as it is.
+   */
+  whileUpdated?<T>(read: () => T): T
+  /**
    * Closes the fingers of a hand on the thing the room seated in it (`held`, world space): each finger until it touches the drawn surface. The room calls it after it seats a held
    * thing in the hand `reached` answered, in both views; null leaves the fingers as `reach` closed them. An avatar without it keeps the closure of `HandTargets.grip`.
    */

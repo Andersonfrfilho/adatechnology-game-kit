@@ -16,7 +16,7 @@ const AIM_REACH = 200
 export type BodyFramesDeps = {
   readonly THREE: typeof THREE_NS
   readonly camera: THREE_NS.Object3D
-  readonly avatar: () => Pick<RoomAvatar, 'shoulder' | 'chest' | 'armShell' | 'armLength' | 'eye' | 'reachEnvelope'> | null
+  readonly avatar: () => Pick<RoomAvatar, 'shoulder' | 'chest' | 'armShell' | 'armLength' | 'eye' | 'reachEnvelope' | 'whileUpdated'> | null
   /** The first-person arms' shell of a side while they are drawn (`RoomFirstPersonArms.shell`), null in the third person. */
   readonly firstShell?: (side: ToolHand) => { readonly near: number; readonly far: number } | null
   /** The view's turn: yaw and pitch, radians. */
@@ -50,30 +50,36 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
   const triedShoulders = { R: new THREE.Vector3(), L: new THREE.Vector3() }
   const triedBody = { shoulder: (side: 'R' | 'L'): THREE_NS.Vector3 => triedShoulders[side] }
   const chestTurn = new THREE.Quaternion()
+  const frameOf = (body: ReturnType<BodyFramesDeps['avatar']>, hand: ToolHand): HoldFrame | null => {
+    const shoulder = body?.shoulder?.(hand)
+    if (!shoulder) return null
+    const { yaw, pitch } = view()
+    shoulder.getWorldPosition(pocketAt)
+    const joint: [number, number, number] = [pocketAt.x, pocketAt.y, pocketAt.z]
+    // the view's right at this yaw is (cos, 0, -sin): the pocket is that much inside the joint (toward the right of the view for the left shoulder)
+    const inward = hand === 'L' ? -SHOULDER_POCKET_IN : SHOULDER_POCKET_IN
+    pocketAt.x -= Math.cos(yaw) * inward
+    pocketAt.z += Math.sin(yaw) * inward
+    aimTurn.setFromEuler(aimEuler.set(pitch, yaw, 0, 'YXZ'))
+    const position: [number, number, number] = [pocketAt.x, pocketAt.y, pocketAt.z]
+    const quaternion: [number, number, number, number] = [aimTurn.x, aimTurn.y, aimTurn.z, aimTurn.w]
+    const strike = body?.reachEnvelope?.(hand, STRIKE_QUERY)
+    const chestBone = body?.chest?.()
+    const chest = chestBone ? { position: chestBone.getWorldPosition(pocketAt).toArray() as Vec3, quaternion: chestBone.getWorldQuaternion(chestTurn).toArray() as [number, number, number, number] } : null
+    const bodyShell = body?.armShell?.(hand)
+    const first = firstShell?.(hand)
+    const shell = bodyShell ? { joint: [...bodyShell.joint] as Vec3, near: Math.max(bodyShell.near, first?.near ?? 0), far: Math.min(bodyShell.far, first?.far ?? Infinity), ...(bodyShell.cock !== undefined ? { cock: bodyShell.cock } : {}) } : null
+    const frame = { position, quaternion, joint, ...(body?.armLength ? { reach: body.armLength(hand) } : {}), ...(chest ? { chest } : {}), ...(shell ? { shell } : {}) }
+    return strike ? { ...frame, strike: { near: strike.near, far: strike.far, ...(strike.step !== undefined ? { step: strike.step } : {}) } } : frame
+  }
   return {
-    /** The pocket of the body's shoulder, turned to the aim, in both views; null for no body or a body that names no shoulder. */
+    /**
+     * The pocket of the body's shoulder, turned to the aim, in both views; null for no body or a body that names no shoulder. Read on the body as its `update` left it, also when
+     * asked after the room's reach (a module's deferred job), so it is the frame a decision before the reach reads (`RoomAvatar.whileUpdated`).
+     */
     holdFrame(hand: ToolHand = 'R'): HoldFrame | null {
       const body = avatar()
-      const shoulder = body?.shoulder?.(hand)
-      if (!shoulder) return null
-      const { yaw, pitch } = view()
-      shoulder.getWorldPosition(pocketAt)
-      const joint: [number, number, number] = [pocketAt.x, pocketAt.y, pocketAt.z]
-      // the view's right at this yaw is (cos, 0, -sin): the pocket is that much inside the joint (toward the right of the view for the left shoulder)
-      const inward = hand === 'L' ? -SHOULDER_POCKET_IN : SHOULDER_POCKET_IN
-      pocketAt.x -= Math.cos(yaw) * inward
-      pocketAt.z += Math.sin(yaw) * inward
-      aimTurn.setFromEuler(aimEuler.set(pitch, yaw, 0, 'YXZ'))
-      const position: [number, number, number] = [pocketAt.x, pocketAt.y, pocketAt.z]
-      const quaternion: [number, number, number, number] = [aimTurn.x, aimTurn.y, aimTurn.z, aimTurn.w]
-      const strike = body?.reachEnvelope?.(hand, STRIKE_QUERY)
-      const chestBone = body?.chest?.()
-      const chest = chestBone ? { position: chestBone.getWorldPosition(pocketAt).toArray() as Vec3, quaternion: chestBone.getWorldQuaternion(chestTurn).toArray() as [number, number, number, number] } : null
-      const bodyShell = body?.armShell?.(hand)
-      const first = firstShell?.(hand)
-      const shell = bodyShell ? { joint: [...bodyShell.joint] as Vec3, near: Math.max(bodyShell.near, first?.near ?? 0), far: Math.min(bodyShell.far, first?.far ?? Infinity), ...(bodyShell.cock !== undefined ? { cock: bodyShell.cock } : {}) } : null
-      const frame = { position, quaternion, joint, ...(body?.armLength ? { reach: body.armLength(hand) } : {}), ...(chest ? { chest } : {}), ...(shell ? { shell } : {}) }
-      return strike ? { ...frame, strike: { near: strike.near, far: strike.far, ...(strike.step !== undefined ? { step: strike.step } : {}) } } : frame
+      return body?.whileUpdated ? body.whileUpdated(() => frameOf(body, hand)) : frameOf(body, hand)
     },
     /** Where the crosshair's ray meets the world (`ModuleHost.aimTarget`), or the point `AIM_REACH` along it. */
     aimTarget(): Vec3 {
