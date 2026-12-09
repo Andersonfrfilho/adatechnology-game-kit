@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
-import { FIRST_PERSON_LAYER } from '@adatechnology/game-contracts'
+import { FIRST_PERSON_LAYER, HAND_FIST } from '@adatechnology/game-contracts'
 
 import { createWeaponsTestModule, projectileModel, splitArrowModel } from '../src'
 import { roomPhysics } from './support/room-physics'
@@ -15,7 +15,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-/** How near the arrow the palm that takes it closes (metres). */
+/** How near the arrow the hollow of the fist that takes it closes (metres). */
 const GRAB_REACH = 0.03
 /** The face of the room's target wall toward the player: the brick wall at z = -11, its bricks 0.2 m deep (`arena.ts`, `brickWallSpec`). */
 const WALL_FACE_Z = -10.9
@@ -58,6 +58,9 @@ const arrowOnTheFloor = (atTheWall: boolean): Take => {
   room.look([0, 1.5, 0], [0, 0, -6])
   room.use()
   for (let frame = 0; frame < 240; frame++) room.update(1 / 60)
+  // the bow reloaded from the quiver: the arrow taken goes into the quiver (an empty bow has it nocked on its string instead, `bow-take-nock.test.ts`)
+  room.reload()
+  for (let frame = 0; frame < 120; frame++) room.update(1 / 60)
   const arrow = room.scene.children.find((child) => /arrow/.test(child.name))
   if (!arrow) throw new Error('the arrow did not come to lie anywhere')
   if (atTheWall) {
@@ -114,7 +117,8 @@ describe('an arrow taken off the floor in the first person', () => {
     let grab = { reach: Infinity, view: new THREE.Vector3() }
     for (let frame = 0; frame < 240; frame++) {
       room.update(1 / 60)
-      const now = grabOf(take, () => palm.getWorldPosition(new THREE.Vector3()), room.camera)
+      // the hollow of the closed fist, where the shaft runs
+      const now = grabOf(take, () => palm.localToWorld(new THREE.Vector3(HAND_FIST.along, -HAND_FIST.depth, 0)), room.camera)
       if (now && now.reach < grab.reach) grab = now
     }
     expect(room.tool.reserve).toBe(reserve + 1)
@@ -150,7 +154,8 @@ describe('an arrow carried from the floor to the quiver in the first person', ()
       room.update(1 / 60)
       room.scene.updateMatrixWorld(true)
       room.camera.updateMatrixWorld(true)
-      const hand = palm.getWorldPosition(new THREE.Vector3())
+      // the hollow of the closed fist, where the shaft runs (the hand's origin is the middle of its palm, off the shaft by the fist's depth)
+      const hand = palm.localToWorld(new THREE.Vector3(HAND_FIST.along, -HAND_FIST.depth, 0))
       held = held || distanceTo(arrow, hand) < GRAB_REACH
       if (!held || room.tool.reserve !== reserve) continue
       carried++
@@ -168,7 +173,7 @@ describe('an arrow carried from the floor to the quiver in the first person', ()
       if (seen) seenFrames++
       const inView = behind || seen
       const reach = distanceTo(arrow, hand)
-      if (!shown || !drawn || !inView || reach >= GRAB_REACH) missing.push(`frame ${frame}: shown ${shown}, on the hand's layer ${drawn}, view ${view.x.toFixed(2)},${view.y.toFixed(2)}, palm ${reach.toFixed(3)} m`)
+      if (!shown || !drawn || !inView || reach >= GRAB_REACH) missing.push(`frame ${frame}: shown ${shown}, on the hand's layer ${drawn}, view ${view.x.toFixed(2)},${view.y.toFixed(2)}, fist ${reach.toFixed(3)} m`)
     }
     expect(room.tool.reserve, 'it went into the quiver').toBe(reserve + 1)
     expect(carried, 'the hand carried it').toBeGreaterThan(10)
@@ -179,7 +184,7 @@ describe('an arrow carried from the floor to the quiver in the first person', ()
 
 /**
  * An arrow at the very foot of the room's wall (owner, 2026-12-08: the squat over it took the head and the chest into the wall): the body takes it without any of itself but its
- * arms going into the wall, at every frame of the take, the deepest squat included, in both views, and the palm of the taking hand still closes on the arrow.
+ * arms going into the wall, at every frame of the take, the deepest squat included, in both views, and the taking hand still closes on the arrow: the hollow of its fist on the shaft.
  */
 describe('an arrow taken from the foot of a wall', () => {
   for (const mode of ['first', 'third'] as const) {
@@ -187,7 +192,14 @@ describe('an arrow taken from the foot of a wall', () => {
       const take = arrowOnTheFloor(true)
       const { room, avatar } = take
       const firstPalm = room.scene.getObjectByName('first-person-arms')!.getObjectByName('first-person-hand-R')!
-      const bodyPalm = avatar.root.getObjectByName('hand_group_R')!
+      // the hollow of the closed fist, where the shaft runs: the first-person hand's frame is the hand's pose; the body's hand is where its last reach put it (`reached`, a `HandPose`)
+      const fistOf = (): THREE.Vector3 => {
+        if (mode === 'first') return firstPalm.localToWorld(new THREE.Vector3(HAND_FIST.along, -HAND_FIST.depth, 0))
+        const pose = avatar.reached('R')
+        if (!pose) return new THREE.Vector3(Infinity, Infinity, Infinity)
+        const turn = new THREE.Quaternion(pose.quaternion[0], pose.quaternion[1], pose.quaternion[2], pose.quaternion[3])
+        return new THREE.Vector3(HAND_FIST.along, -HAND_FIST.depth, 0).applyQuaternion(turn).add(new THREE.Vector3(pose.position[0], pose.position[1], pose.position[2]))
+      }
       const reserve = room.tool.reserve
       pressE()
       room.setCameraMode(mode)
@@ -198,7 +210,7 @@ describe('an arrow taken from the foot of a wall', () => {
         room.update(1 / 60)
         front = Math.min(front, bodyFrontOf(avatar))
         deepest = Math.max(deepest, room.avatarState().squat ?? 0)
-        const now = grabOf(take, () => (mode === 'first' ? firstPalm : bodyPalm).getWorldPosition(new THREE.Vector3()), room.camera)
+        const now = grabOf(take, fistOf, room.camera)
         if (now) grab = Math.min(grab, now.reach)
       }
       expect(room.tool.reserve).toBe(reserve + 1)

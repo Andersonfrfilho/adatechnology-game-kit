@@ -126,7 +126,7 @@ export interface GestureHandParams {
   readonly carryTo?: Vec3Tuple | null
   /** The line of a shaft the hand closes round (a unit vector, world space): the shaft runs through the fist's hollow (`HAND_FIST`), on `at`. */
   readonly shaft?: Vec3Tuple | null
-  /** The line what it carries is put on at `carryTo` (a unit vector, world space): the hand arrives a fist round it, the hollow on `carryTo`, the hand's z this way. */
+  /** The line what it carries is put on at `carryTo` (a unit vector, world space): the hand arrives a fist round it, the hollow on `carryTo`, the hand's z this way, turned the least from its rest. */
   readonly carryAlong?: Vec3Tuple | null
 }
 
@@ -165,9 +165,26 @@ const fistRound = (at: Vec3Tuple, shaft: Vec3Tuple, axes: { readonly x: Vec3Tupl
   return { position: add(add(at, x, -HAND_FIST.along), y, HAND_FIST.depth), quaternion: quaternionOfBasis(x, y, z) }
 }
 
+/**
+ * The fist round a line through `at` (its hollow there, the hand's z along `along`), turned the least from `from`: the swing that brings `from`'s z onto the line, the roll about it
+ * kept, so the arm that carries the hand turned as `from` gets it there (a roll chosen anew from the knuckles asked a body's wrist 60 to 75 degrees past its range).
+ */
+const fistSwung = (at: Vec3Tuple, along: Vec3Tuple, from: QuatTuple): Pose => {
+  const z = rotateVector(from, [0, 0, 1])
+  const axis = cross(z, along)
+  const sine = Math.hypot(axis[0], axis[1], axis[2])
+  const cosine = dot(z, along)
+  // opposite ways: half a turn about the knuckles
+  const swing = sine < 1e-6 ? (cosine > 0 ? ([0, 0, 0, 1] as QuatTuple) : axisTurn(rotateVector(from, [1, 0, 0]), Math.PI)) : axisTurn([axis[0] / sine, axis[1] / sine, axis[2] / sine], Math.atan2(sine, cosine))
+  const quaternion = multiplyQuaternions(swing, from)
+  return { position: add(at, rotateVector(quaternion, [-HAND_FIST.along, HAND_FIST.depth, 0])), quaternion }
+}
+
 /** Where the hand is and how it is turned `k` (0..1) into the act, from the point it works (`at`), the way to it (`way`), the side (`side`) and the hand's turn there (`q`). */
 const actPose = (gesture: BodyGesture, frame: Frame, k: number): Pose => {
   const { at, way, side, q, turn } = frame
+  // a shaft lying along the way to it: the knuckles turn in across the body, as a wrist turns (out to the side of their own arm, the wrist past its range: the arm left the hand short of the shaft)
+  const inward = add([0, 0, 0], side, -1)
   switch (gesture) {
     case 'press':
       // the finger goes in onto the button and comes off it
@@ -193,13 +210,13 @@ const actPose = (gesture: BodyGesture, frame: Frame, k: number): Pose => {
     case 'pick_up': {
       // bent down to the ground, the hand over the thing, palm down, closes on it (round its shaft: the shaft through the fist) and lifts it a little
       const flat = quaternionOfBasis(way, UP, cross(way, UP))
-      const taken = frame.shaft ? fistRound(at, frame.shaft, { x: way, z: cross(way, UP), fallback: side }) : { position: add(at, UP, 0.02), quaternion: flat }
+      const taken = frame.shaft ? fistRound(at, frame.shaft, { x: way, z: cross(way, UP), fallback: inward }) : { position: add(at, UP, 0.02), quaternion: flat }
       // the fingers close on it first (`TAKE_CLOSE`), then it leaves the ground: it never rises in an open hand
       return { position: add(taken.position, UP, 0.08 * Math.max(0, (k - TAKE_CLOSE) / (1 - TAKE_CLOSE))), quaternion: taken.quaternion }
     }
     case 'pull_out': {
       // the fist round the shaft draws it straight back out of what holds it
-      const taken = frame.shaft ? fistRound(at, frame.shaft, { x: way, z: cross(way, side), fallback: side }) : { position: at, quaternion: q }
+      const taken = frame.shaft ? fistRound(at, frame.shaft, { x: way, z: cross(way, side), fallback: inward }) : { position: at, quaternion: q }
       return { position: add(taken.position, way, -0.3 * k), quaternion: taken.quaternion }
     }
     case 'put_in':
@@ -261,9 +278,7 @@ export function gestureHandPose(params: GestureHandParams): GestureHand {
   const carryTo = params.carryTo
   if (carryTo) {
     const along = params.carryAlong
-    const there: Pose = along
-      ? fistRound(carryTo, along, { x: rotateVector(rest.quaternion, [1, 0, 0]), z: null, fallback: rotateVector(rest.quaternion, [0, 1, 0]) })
-      : { position: carryTo, quaternion: rest.quaternion }
+    const there: Pose = along ? fistSwung(carryTo, along, rest.quaternion) : { position: carryTo, quaternion: rest.quaternion }
     // by the front of the body first, low in the view, where the eye sees what the hand took; then on down to where it is kept
     const carried = progress / GESTURE_CARRY_SHARE
     const shown: Pose = { position: add(add(params.shoulder, frame.way, CARRY_SHOWN.ahead), UP, -CARRY_SHOWN.below), quaternion: rest.quaternion }

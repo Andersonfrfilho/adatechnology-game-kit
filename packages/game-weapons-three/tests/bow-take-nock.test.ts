@@ -19,8 +19,18 @@ afterEach(() => {
 /** How near the string the nock of the arrow the hand brings is when the hand lets go of it (metres). */
 const NOCK_REACH = 0.01
 
+/**
+ * Where the shot is loosed from and at, and where the eye looks at the arrow from (above and behind its middle): `near`, a shot from the room's middle; `far`, the page's own path (the
+ * player steps back 3 m and shoots at the floor 9 m ahead: the arrow lies farther and the take starts from farther, the prints' path, bugs-prints/flechas).
+ */
+const PATHS = {
+  near: { from: [0, 1.5, 0], to: [0, 0, -6], eye: [0, 1.5, 1.2] },
+  far: { from: [0, 1.5, 3], to: [0, 0, -9], eye: [0.1, 1.65, 1.1] },
+} as const
+
 /** The page's path (`examples/test-room`): a compound bow in the hands, a shot at the floor (the bow is empty after it: a bow is not reloaded on its own), the view on the arrow lying there. */
-const emptyBowOverArrow = (dominantHand: 'R' | 'L'): { room: TestRoom; arrow: THREE.Object3D } => {
+const emptyBowOverArrow = (dominantHand: 'R' | 'L', path: keyof typeof PATHS = 'near'): { room: TestRoom; arrow: THREE.Object3D } => {
+  const way = PATHS[path]
   const container = document.createElement('div')
   document.body.appendChild(container)
   const avatar = createPlayerAvatar(THREE, { cascade: false })
@@ -30,7 +40,7 @@ const emptyBowOverArrow = (dominantHand: 'R' | 'L'): { room: TestRoom; arrow: TH
   room.setAvatar(toRoomAvatar(avatar))
   room.setTool('bow_compound')
   for (let frame = 0; frame < 60; frame++) room.update(1 / 60)
-  room.look([0, 1.5, 0], [0, 0, -6])
+  room.look([...way.from], [...way.to])
   room.use()
   for (let frame = 0; frame < 240; frame++) room.update(1 / 60)
   const arrow = room.scene.children.find((child) => /arrow/.test(child.name))
@@ -38,7 +48,7 @@ const emptyBowOverArrow = (dominantHand: 'R' | 'L'): { room: TestRoom; arrow: TH
   const lying = new THREE.Box3().setFromObject(arrow).getCenter(new THREE.Vector3())
   // E aims from the eye: the view on the arrow is taken in the first person, the camera changed once the take began (as the wall test does)
   room.setCameraMode('first')
-  room.look([lying.x, 1.5, lying.z + 1.2], lying.toArray())
+  room.look([lying.x + way.eye[0], way.eye[1], lying.z + way.eye[2]], lying.toArray())
   for (let frame = 0; frame < 30; frame++) room.update(1 / 60)
   return { room, arrow }
 }
@@ -90,10 +100,10 @@ const fistOn = (hand: THREE.Object3D, arrow: THREE.Object3D): { off: number; tou
  * string, it is in the closed fist (first person): its shaft within `IN_FIST` of the fist's hollow and the fingers on it.
  */
 describe('an arrow taken while the bow is empty', () => {
-  for (const camera of ['first', 'third'] as const) {
+  for (const [camera, path] of [['first', 'near'], ['third', 'near'], ['first', 'far'], ['third', 'far']] as const) {
     for (const hand of ['R', 'L'] as const) {
-      it(`is nocked on the string (${camera} person, ${hand === 'R' ? 'right' : 'left'}-handed)`, () => {
-        const { room, arrow } = emptyBowOverArrow(hand)
+      it(`is nocked on the string (${camera} person, ${hand === 'R' ? 'right' : 'left'}-handed, ${path})`, () => {
+        const { room, arrow } = emptyBowOverArrow(hand, path)
         const lying = arrow.position.clone()
         expect(arrow.name, 'a whole arrow lies there').toMatch(/^arrow:/)
         const reserve = room.tool.reserve
