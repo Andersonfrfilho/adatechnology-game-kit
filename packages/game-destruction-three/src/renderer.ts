@@ -1317,7 +1317,8 @@ class Renderer implements DestructionRenderer {
     const [cx, cy, cz] = body.localCenter
     const points: Vec3[] = []
     for (const mv of this.meshesOf(b)) {
-      if (!this.visuals.shown(mv) || mv.host) continue
+      // a body goes through a passable mesh (a cactus's spines), so it gives the round body no reach: one that declares its solids (a crown's cores) lies on them (`shownBoxes`)
+      if (!this.visuals.shown(mv) || mv.host || (isPassable(mv.mesh) && !builtSolidsOf(mv.mesh))) continue
       const pos = (mv.mesh.geometry as THREE_NS.BufferGeometry).getAttribute('position')
       if (!pos) continue
       mv.mesh.updateWorldMatrix(true, false)
@@ -1373,7 +1374,7 @@ class Renderer implements DestructionRenderer {
    */
   private drawnShareOf(b: Bound, body: PieceBody, inside: (q: Vec3) => boolean): number {
     const inv = specFrameInverse(this.THREE, b.root)
-    const meshes = this.meshesOf(b).filter((mv) => this.visuals.shown(mv) && !mv.host).map((mv) => {
+    const meshes = this.meshesOf(b).filter((mv) => this.visuals.shown(mv) && !mv.host && !(isPassable(mv.mesh) && !builtSolidsOf(mv.mesh))).map((mv) => {
       mv.mesh.updateWorldMatrix(true, false)
       return { mesh: mv.mesh, built: builtSolidsOf(mv.mesh), back: new this.THREE.Matrix4().multiplyMatrices(inv, mv.mesh.matrixWorld).invert() }
     })
