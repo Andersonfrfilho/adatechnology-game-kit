@@ -33,6 +33,14 @@ const KEY_LENGTH = 16 + 3 + 2 * 27 + 16 + 14 + 3 + 14
 const ABSENT = -1e300
 /** Thrown inside a prepared decision when its frame's time is spent (`StrikeBlow.queue`), caught where it was started: made once. */
 const OUT_OF_TIME = new Error('strike-blow: the prepared decision ran out of its frame')
+/** Below this turn (radians) a table holds no turn: neither a cock nor a hands' turn the arm gives (`fits` rejects it for a stroke that asks one). */
+const NO_TURN = 1e-3
+/**
+ * The distances along the aim, in steps of `NEIGHBOUR_STEP` metres from the decided one, at which the arm is asked again when the decided table does not fit with it (`decide`):
+ * nearer first. Only a blow in the air moves: one on a surface keeps its point.
+ */
+const NEIGHBOURS = [-1, 1, -2, 2] as const
+const NEIGHBOUR_STEP = 0.04
 /** The table's samples, all sections (`HandPathInput.hold`'s chests are tried once a sample). */
 const SAMPLE_COUNT = HAND_PATH_SAMPLES.windup + HAND_PATH_SAMPLES.strike + HAND_PATH_SAMPLES.follow + HAND_PATH_SAMPLES.recover + 4
 
@@ -445,7 +453,8 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     trunkMotion.shift[1] = v.a.y
     trunkMotion.shift[2] = v.a.z
     solveHandPath(input, handPath)
-    if (handPath.reached && leads) return 'fits'
+    // a table fits when the path does (`HandPath.fits`: reached, every sample held when the arm is asked) and swings as its stroke asks: one that holds none of a turn asked is no blow
+    if (handPath.fits && (turn.windUp <= NO_TURN || handPath.turnEffective > NO_TURN) && leads) return 'fits'
     // no hold of the tool on the point is in the arms' reach: the point is past them
     if (hold.unreached) return 'too-far'
     return beyondReach(v.grip) ? 'too-far' : 'too-near'
@@ -765,8 +774,21 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     decideStrike(query, decision)
     // the table is the decided impact's (the last probe may have been another distance)
     decidedProbe.commitStep = decision.commitStep
+    // the arm is asked only for the decided table, and for its neighbours when it does not fit with it; none fitting, the decided table is drawn
     input.hold = options.trialReach ? holdPort : null
-    fits(decision.distance, decidedProbe)
+    if (fits(decision.distance, decidedProbe) !== 'fits' && input.hold && !decision.onSurface) {
+      let found = false
+      for (const step of NEIGHBOURS) {
+        const distance = decision.distance + step * NEIGHBOUR_STEP
+        if (distance < reach.near || distance > reach.far) continue
+        if (fits(distance, decidedProbe) === 'fits') {
+          decision.distance = distance
+          found = true
+          break
+        }
+      }
+      if (!found) fits(decision.distance, decidedProbe)
+    }
     input.hold = null
     strike.commitStep = decision.commitStep
     landing.distance = decision.distance
