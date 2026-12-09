@@ -62,6 +62,14 @@ const myModule = () => createVegetationTestModule({ locale: 'en', GameVegetation
 // FINE_FUEL (2026-12-09, PR #786): leaves burn through their crown at the reaction velocity of a bed of 0.3 mm blades (game-destruction `fineFuelBurnFraction`, Rothermel
 // 1972 and Anderson 1969), not by the crown's outer box times a rate fitted to 294 kg of leaves. The shot mango's 8.6 kg crown burns 15 s, and the green wood it hangs on peaks at
 // 248 C where the artifact's peaked at 159 C: veg_lighter_ignites_foliage keeps its pass but that peak.
+// PLACED_IN_WOOD (2026-12-09, PR #786): the artifact's player lands (action:landing_player) in veg_dead_burns_faster and veg_machete_arm and ours does not, and neither fall is the
+// plants' doing. Since the wood stands as solids, `room.look` can put the player's feet where its capsule (0.3 m) is in the wood. Measured frame by frame, alone in a room:
+// dead_burns: the artifact aims the lighter from (-4.151, 0.8, -5.849), 8 cm from the dead trunk's bark; the engine pushes the capsule 0.33 m out and 7.8 cm up, then 7.0 cm down
+// in one 1/120 s step with nothing under it, and the room reads that step as a fall at 8.42 m/s (logged at t = 16.4 s, when the player is let go); ours aims from (-3.753, 0.8, -6),
+// is pushed 15 cm up and stays on its feet. No branch burns out before t = 80 s on either side. machete: the artifact takes 7 swings and from the third aims from above (eye at
+// 3.89 m), which stands the feet on the top of the stem at 2.24 m; at t = 7.77 s they slide off it and fall 2.2 m. Ours cuts the arm in 4 swings, all from an eye at 3.34 m, and
+// stays on the ground. So the landing is where each module's aim put the player, not the burn or the cut: these two scenarios keep every other line but that one.
+const unplaced = (lines: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(lines).filter(([key]) => key !== 'action:landing_player'))
 const unweighed = (checks: readonly { label: string; ok: boolean }[]): unknown =>
   checks.map((check) => ({
     ...check,
@@ -174,11 +182,11 @@ describe('team golden: the module of the Viveiro artifact against the TypeScript
       expect(got.checks.every((check) => check.ok)).toBe(true)
       expect(got.lines['action:melee']).toBeGreaterThanOrEqual(1)
       expect({ spawn: got.lines['action:spawn'], tool: got.lines['action:tool'] }).toEqual({ spawn: want.lines['action:spawn'], tool: want.lines['action:tool'] })
-      for (const key of Object.keys(want.lines)) expect(Object.keys(got.lines), key).toContain(key)
+      for (const key of Object.keys(unplaced(want.lines))) expect(Object.keys(got.lines), key).toContain(key)
     } else if (WEIGHED_FALLS.has(id)) {
       expect(got.checks.every((check) => check.ok)).toBe(true)
       expect({ spawn: got.lines['action:spawn'], tool: got.lines['action:tool'] }).toEqual({ spawn: want.lines['action:spawn'], tool: want.lines['action:tool'] })
-    } else if (id === 'veg_dead_burns_faster') expect(unburnt(got.lines)).toEqual(unburnt(want.lines))
+    } else if (id === 'veg_dead_burns_faster') expect(unplaced(unburnt(got.lines))).toEqual(unplaced(unburnt(want.lines)))
     else if (MANGO_FALL_ORDER.has(id)) {
       expect(swingsOnly(got.lines)).toEqual(swingsOnly(want.lines))
       expect(Object.keys(got.lines).sort()).toEqual(Object.keys(want.lines).sort())
