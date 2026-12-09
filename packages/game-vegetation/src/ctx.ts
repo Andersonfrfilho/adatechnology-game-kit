@@ -1,4 +1,4 @@
-import type { Collider, Condition, DamageMaterial, Lod, PieceGeometry, PieceKind, Season, Vec3 } from './types'
+import type { Collider, Condition, DamageMaterial, Lod, PieceGeometry, PieceKind, PieceSolid, Season, Vec3 } from './types'
 import type { Rng } from './rng'
 import type { MeshBuilder } from './geometry/builder'
 
@@ -36,6 +36,8 @@ export interface PieceMeta {
   parent?: string
   pivot?: Vec3
   geom?: PieceGeometry
+  /** the cylinders the piece is held by when it was drawn elsewhere (the plant in a pot): its tubes are not in this plant's builders */
+  solids?: PieceSolid[]
 }
 
 export interface ArchResult {

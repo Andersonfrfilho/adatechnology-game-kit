@@ -112,6 +112,8 @@ export function createPlantObject(THREE: ThreeNS, plant: PlantMesh, materials?: 
       if (isPassablePiece(pc)) mesh.userData.destructionPassable = true
       // what loose leaves lie on (`userData.solids` of game-destruction-three, read for a passable mesh), in the mesh's space
       if (pc.cores && isPassablePiece(pc)) mesh.userData.solids = pc.cores.map((core) => ({ center: [core.center[0] - pc.pivot[0], core.center[1] - pc.pivot[1], core.center[2] - pc.pivot[2]], half: [...core.half], rotation: [0, 0, 0, 1], kind: 'box' }))
+      // what the wood is held by (`userData.solids` of game-destruction-three): the cylinders of its centreline, never the box round a bent branch
+      else if (pc.solids) mesh.userData.solids = pc.solids.map((solid) => ({ center: [solid.center[0] - pc.pivot[0], solid.center[1] - pc.pivot[1], solid.center[2] - pc.pivot[2]], half: [...solid.half], rotation: [...solid.rotation], kind: 'cylinder' }))
       g.add(mesh)
     }
     g.userData = { collider: plant.collider, bendable: plant.bendable, thorny: plant.thorny, species: plant.species, bounds: plant.bounds, pieces: plant.pieces, separable: true }

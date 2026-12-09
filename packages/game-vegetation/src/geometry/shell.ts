@@ -1,9 +1,9 @@
 import type { Vec3 } from '../types'
-import { add, mul, norm, sub, dot, clamp, smooth, lerp, dist, type Frame, toWorld } from '../math'
+import { add, mul, norm, sub, dot, cross, clamp, smooth, lerp, dist, type Frame, toWorld } from '../math'
 import { jitter, lighten, mix, shade } from '../color'
 import { Rng } from '../rng'
 import type { MeshBuilder } from './builder'
-import { icoTemplate } from './ico'
+import { icoTemplate, type IcoTemplate } from './ico'
 import { leaf } from './leaf'
 
 export interface ShellVertex {
@@ -32,16 +32,20 @@ export interface ShellOptions {
 /** Faceted, noisy, flat shaded ellipsoid shell. Returns the displaced vertices. */
 export function icoShell(b: MeshBuilder, o: ShellOptions): ShellVertex[] {
   const tpl = icoTemplate(o.detail)
+  let least = Infinity
   const verts: ShellVertex[] = tpl.verts.map((u) => {
     let r = 1 + (o.rng && o.noise ? o.rng.gauss() * o.noise : 0)
     let y = u[1]
     if (o.flatBottom && y < 0) y *= 1 - o.flatBottom * 0.7 * Math.min(1, -y * 1.4)
     r = Math.max(0.5, r)
+    least = Math.min(least, r)
     const l: Vec3 = [u[0] * o.radii[0] * r, y * o.radii[1] * r, u[2] * o.radii[2] * r]
     const p = o.frame ? toWorld(o.frame, l) : add(o.center, l)
     return { p, dir: u, h: clamp((u[1] + 1) / 2, 0, 1) }
   })
   const origin = o.frame ? o.frame.o : o.center
+  // every vertex is pushed out at least `least` along its direction, so the shell holds the unit template's inner sphere scaled by that
+  if (!o.frame) b.shells.push({ tag: b.tag, center: o.center, radii: o.radii, reach: least * inradiusOf(tpl), flatBottom: o.flatBottom ?? 0 })
   const colors = verts.map((v) => o.color(v))
   const sways = verts.map((v) => o.sway(v))
   for (const [a, bb, c] of tpl.faces) {
@@ -84,6 +88,33 @@ export function shellCore(center: Vec3, radii: Vec3, shape: { readonly noise: nu
   const down = up * (1 - 0.7 * shape.flatBottom)
   return { center: [center[0], center[1] + (up - down) / 2, center[2]], half: [radii[0] * least, (up + down) / 2, radii[2] * least] }
 }
+
+/** How far from its centre the nearest flat face of a unit template is. */
+function inradiusOf(tpl: IcoTemplate): number {
+  let least = 1
+  for (const [a, b, c] of tpl.faces) {
+    const [pa, pb, pc] = [tpl.verts[a]!, tpl.verts[b]!, tpl.verts[c]!]
+    const n = norm(cross(sub(pb, pa), sub(pc, pa)))
+    least = Math.min(least, Math.abs(dot(n, pa)))
+  }
+  return least
+}
+
+/**
+ * The upright cylinders inside a shell drawn with no frame (`MeshBuilder.shells`): a wide one and a narrow tall one, their rims on the sphere of radius `reach` (the share of
+ * each radius every face of the shell is past, see `icoShell`), so together they reach near the shell's top and bottom; their bottoms raised as the shell's is flattened.
+ */
+export function shellCylinders(center: Vec3, radii: Vec3, shape: { readonly reach: number; readonly flatBottom: number }): { center: Vec3; half: Vec3 }[] {
+  return SHELL_RINGS.map((ring) => {
+    const radius = Math.min(radii[0], radii[2]) * shape.reach * ring
+    const up = radii[1] * shape.reach * Math.sqrt(1 - ring * ring)
+    const down = up * (1 - 0.7 * shape.flatBottom)
+    return { center: [center[0], center[1] + (up - down) / 2, center[2]], half: [radius, (up + down) / 2, radius] }
+  })
+}
+
+/** The radii of the cylinders of `shellCylinders`, as a share of the sphere they are inside. */
+const SHELL_RINGS = [Math.SQRT1_2, 0.4]
 
 /** Leaf clump: deformed low poly shell with gradient colors and optional small leaves on the surface. Its core goes to `b.cores` under the piece it is drawn for. */
 export function clump(b: MeshBuilder, o: ClumpOptions): void {

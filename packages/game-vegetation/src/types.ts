@@ -63,6 +63,18 @@ export interface PlantPiece {
    * these (`userData.solids` of their mesh), never on the fruit or the twig under them.
    */
   cores?: PieceCore[]
+  /**
+   * Wood pieces drawn as tubes: a cylinder along each segment of the centreline of each tube drawn for the piece, as wide as the segment's narrower end, so a tapered segment holds no air at its thin end (plant space). Bodies meet
+   * the wood by these (`userData.solids` of its mesh), not by the box round a bent or leaning piece, which is mostly air.
+   */
+  solids?: PieceSolid[]
+}
+
+/** A cylinder a wood piece is held by: along the y of its box, turned by `rotation` (x, y, z, w), about `center` (plant space, meters). */
+export interface PieceSolid {
+  center: Vec3
+  half: Vec3
+  rotation: [number, number, number, number]
 }
 
 /** The core of a shell of leaves: an upright box inside it (plant space, meters). */

@@ -25,12 +25,16 @@ const WOOD = new Set(['trunk', 'branch', 'stem', 'arm', 'pad'])
 const Z_FIGHTING_FIXES: ReadonlySet<string> = new Set(['coconut_palm', 'mandacaru', 'prickly_pear', 'potted_fern', 'araucaria'])
 // Spec of the plants' destruction (2026-12-07, owner: plants only from the vegetation SDK; CLAUDE.md §12): a fruit hangs from the piece the top of its stalk is in, and a mango's
 // stalk reaches into the fruit (it ended 3 to 4 cm over the fruit's shell). Pieces and ids stay the artifact's; a fruit's parent and the stalk's bounds moved.
-const FRUIT_HANG_FIXES: ReadonlySet<string> = new Set(['mango_tree', 'prickly_pear'])
+// Wood held by its centreline (2026-12-09, CLAUDE.md §12): a fruit hangs from wood measured by its tubes, not by its box; a coconut whose stalk top is in the leaning trunk's box
+// but off its tube hangs on the crown, as the artifact's other coconuts already do.
+const FRUIT_HANG_FIXES: ReadonlySet<string> = new Set(['mango_tree', 'prickly_pear', 'coconut_palm'])
 // Owner decision (2026-12-07, branch fix/lista-bugs-varredura): the trunk keeps its own crown, and each crown of a broadleaf tree hangs on the wood it grows on (fitTree moves each branch
 // point once; a crown that touches no wood is not drawn). The artifact hands every clump to the nearest branch end, so a mango's crown pieces (their count, order and parents) and
 // its wood bounds differ; the trunk, branches and fruit keep the artifact's ids, kinds and parents.
 const CROWN_HANG_FIXES: ReadonlySet<string> = new Set(['mango_tree'])
-const plain = (pieces: PlantPiece[]): unknown => JSON.parse(JSON.stringify(pieces))
+// Wood held by its centreline (2026-12-09, CLAUDE.md §12: the engine holds what is drawn): a wood piece also lists the cylinders the engine holds it by (`solids`), which the artifact
+// never had; the drawing and every other field of the piece stay the artifact's.
+const plain = (pieces: PlantPiece[]): unknown => JSON.parse(JSON.stringify(pieces.map((piece) => ({ ...piece, solids: undefined }))))
 
 describe('team golden: Viveiro piece geometry', () => {
   const cases = IDS.flatMap((id) => [1, 2, 3, 4, 5].map((seed) => [id, seed] as const))
