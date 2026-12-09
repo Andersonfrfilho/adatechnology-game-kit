@@ -36,6 +36,9 @@ export type PoseTargets = Partial<
   Record<'lean' | 'twist' | 'side' | 'drop' | 'headX' | 'headY' | 'headZ' | 'armR' | 'armL' | 'elbR' | 'elbL' | 'armRz' | 'armLz' | 'legL' | 'legR' | 'kneeL' | 'kneeR', number>
 >
 
+/** The parts of a pose a paced driver may move (a reach's squat: the drop of the hips, the lean of the trunk, the thighs and the knees). */
+export type PacedPart = 'drop' | 'lean' | 'legL' | 'legR' | 'kneeL' | 'kneeR'
+
 export type RigAnimatorOptions = {
   /** Gait profile by the type name the rig carries (`rig.type`); a type that is not here walks like the first type of the Bestiário (the slow one). */
   readonly gaits?: Readonly<Record<string, GaitProfile>>
@@ -52,6 +55,11 @@ export type RigAnimator = {
   animate(root: THREE_NS.Object3D, time: number, stride?: StrideParams): void
   /** Moves every joint a fraction toward the value the animation left on it, from the hips to the head (the Bestiário's `cascade`). */
   cascade(rig: RichRig, dt: number): void
+  /**
+   * Carries the change `delta` a paced driver gave a part of the pose through the cascade: its eased value moves by it at once, so the cascade eases only the rest of the part's change
+   * (a driver that already eased its change is never eased twice). Before the first `cascade`, nothing.
+   */
+  carry(rig: RichRig, part: PacedPart, delta: number): void
   setPose(rig: RichRig, targets: PoseTargets): void
   lerpPose: typeof lerpPose
 }
@@ -144,6 +152,14 @@ export const createRigAnimator = (options: RigAnimatorOptions = {}): RigAnimator
         rig.cur.set(joint, value)
         ;(joint[0] as unknown as Record<string, number>)[joint[1]] = value
       }
+    },
+    carry(rig, part, delta) {
+      if (!rig.cur || !rig.jl) return
+      const [legL, legR] = rig.legs as [RigLeg, RigLeg]
+      const node: Node3 | Euler3 =
+        part === 'drop' ? rig.fig.position : part === 'lean' ? rig.upper.rotation : part === 'legL' ? legL.g.rotation : part === 'legR' ? legR.g.rotation : part === 'kneeL' ? legL.kn.rotation : legR.kn.rotation
+      const axis = part === 'drop' ? 'y' : 'x'
+      for (const joint of rig.jl) if (joint[0] === node && joint[1] === axis) rig.cur.set(joint, (rig.cur.get(joint) as number) + delta)
     },
     setPose(rig, q) {
       if (q.lean != null) rig.upper.rotation.x = q.lean

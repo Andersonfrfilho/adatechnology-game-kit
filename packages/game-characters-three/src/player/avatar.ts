@@ -25,7 +25,7 @@ import type { BodySlotName } from './body-slots'
 import { buildHand, buildPalm } from '../rich/accessories/hands'
 import { BUILDER_MOUTH, createBestBuilder, isShoeMesh, SHOE_ANKLE } from '../rich/best-builder'
 import { createRigAnimator } from '../rich/animator'
-import type { PoseTargets, RichRig } from '../rich/animator'
+import type { PacedPart, PoseTargets, RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
 import { ARM_REACH, createArmReach, type ReachView } from './arm-reach'
 import { createHandWater, palmFrameOf } from './hand-water'
@@ -37,6 +37,15 @@ import { createHeadHider } from './head-hiding'
 import type { AvatarViewMode } from './head-hiding'
 
 const TWO_PI = Math.PI * 2
+/** How near the drawn hips are to where the pose puts them for the body to be posed (`PlayerAvatar.posed`), metres: still enough that the hand closing then is not carried on past it. */
+const POSED_HIP = 0.003
+/** How near the drawn trunk's bow is to where a look down puts it for the body to be posed, radians: the shoulders, ~0.45 m above the hips, within ~1.5 mm. */
+const POSED_BOW = 0.003
+/**
+ * The rule of a paced part: a part of the pose a driver already moves at a body's pace (the squat and the rise, `createReachPosture` of game-player) is drawn where the driver says.
+ * The cascade eases a pose's change once; its driver's change is carried through it (`RigAnimator.carry`), and only the rest of the change (a walk's swing, another pose) is eased.
+ */
+const PACED_BY_POSTURE = ['drop', 'lean', 'legL', 'legR', 'kneeL', 'kneeR'] as const satisfies readonly PacedPart[]
 const MAX_GAIT = 1.4
 const CLIP_BLEND = 0.12
 const CLIP_CASCADE = 5
@@ -181,9 +190,12 @@ export type AvatarUpdate = {
   /** Accepted for the game's state; the gait depends on the speed alone, as in the team game. */
   running?: boolean
   crouch?: boolean
-  /** How deep the body squats to get a hand down to a low point, 0 standing to 1 the deepest (`planReach` of game-player: the shoulder goes `REACH.squat` down and forward at 1). */
+  /**
+   * How deep the body squats to get a hand down to a low point, 0 standing to 1 the deepest (`planReach` of game-player: the shoulder goes `REACH.squat` down and forward at 1).
+   * Paced: its driver already moves it at a body's pace (`createReachPosture`), so the body draws it as given, the cascade not easing it again (`PACED_BY_POSTURE`).
+   */
   squat?: number
-  /** How far the body is risen on its toes, metres (a hand reaching above the head): the body goes up, the heels off the floor. */
+  /** How far the body is risen on its toes, metres (a hand reaching above the head): the body goes up, the heels off the floor. Paced, as `squat`. */
   rise?: number
   down?: boolean
   /**
@@ -195,6 +207,8 @@ export type AvatarUpdate = {
   armed?: boolean
   /** The camera pitch the game's `playerArmCode()` reads (`view.pitch`). */
   pitch?: number
+  /** The pitch is moved by a paced driver (a reach's nod, game-player `ReachBodyPort.look`): the trunk bows over it as it is, not eased again. Left out, it is eased (a look of the mouse). */
+  pitchPaced?: boolean
   /** Leg yaw toward the step while armed (the game's `P.hip`, radians). */
   hip?: number
   /** Whether the player is carrying an item in the right hand. */
@@ -296,6 +310,12 @@ export type PlayerAvatar = {
   reach(targets: HandTargets | null, view?: ReachView | null): void
   /** Where the hand is after `update` and `reach` (world space, `HandPose`): on its target, or as far as the arm took it, or where a strike's clip has it; null for a hand the last `reach` asked nothing of. */
   reached(side: 'R' | 'L'): HandPose | null
+  /**
+   * The body as drawn has come to the pose `update` was given: its hips within `POSED_HIP` of where the pose puts them, its trunk within `POSED_BOW` of its bow over a look down.
+   * The joints ease toward a pose (the cascade): a paced part is drawn as its driver gives it (`PACED_BY_POSTURE`), the rest of a change eases after it was asked; a hand worked
+   * from the body waits for this, not only for the posture it asked.
+   */
+  posed(): boolean
   /**
    * Where `reach(targets, view)` would bring each hand now, the arms put back after (`ArmReach.trial`): a tool asks it before the reach, so it asks the hands only for what the arms give.
    * Null where `reach` would leave the arms to the pose (a strike playing, the body going down) or after a `reach` not yet undone by `update`.
@@ -525,6 +545,10 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const easedEye = (ease: number, out: THREE_NS.Vector3): THREE_NS.Vector3 => out.copy(eyeLocal).sub(baseLocal).applyAxisAngle(bendAxisLocal, -ease).add(baseLocal)
   const across = (point: THREE_NS.Vector3): number => Math.hypot(point.x, point.z)
   let bob = 0 // the vertical bob the gait adds to the hips target, taken off the eye by `1 - eyeBob`
+  /** How far the drawn hips are from where the pose puts them, after the cascade (`posed`). */
+  let hipLag = 0
+  /** How far the drawn trunk's bow over a look down is from where the look puts it, radians (`posed`). */
+  let bowLag = 0
   let hipWithoutBob: number | null = null // the hips' cascade run again on the target with no bob, so the bob left after smoothing can be told apart
 
   const legRestX = rig.legs.map((leg) => leg.g.position.x)
@@ -899,6 +923,35 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
    * The feet of a reach: up on the toes by `rise` metres (a hand reaching above the head: the body goes up, each shoe tips toe down, the heel off the floor) or flat on the
    * floor in a squat `squat` deep (the shin leans back over the foot, so the shoe turns back by as much and stays flat).
    */
+  // the squat and the rise last drawn by their driver (`carryPaced`); null while a pose over them had the parts
+  let pacedSquat: number | null = null
+  let pacedRise: number | null = null
+  /** How much a paced part moves when the squat goes from `from` to `to` (`squatPose`, its parts linear in the depth but the drop of the hips). */
+  const squatStep = (part: PacedPart, from: number, to: number): number => {
+    const [legL, legR] = rig.legs as [RichRig['legs'][number], RichRig['legs'][number]]
+    const step = to - from
+    if (part === 'drop') return -(squatHipDrop(to) - squatHipDrop(from)) * heightScale
+    if (part === 'lean') return BODY_SQUAT.lean * step
+    if (part === 'legL' || part === 'legR') return -((part === 'legL' ? legL : legR).base + BODY_SQUAT.thigh) * step
+    return (2 * BODY_SQUAT.thigh - (part === 'kneeL' ? legL : legR).kBase) * step
+  }
+  /** Carries what the squat's and the rise's driver moved since the last frame through the cascade (`RigAnimator.carry`), and through the hips' bob-free twin. */
+  const carryPaced = (squat: number | null, rise: number | null): void => {
+    let drop = rise !== null && pacedRise !== null ? (rise - pacedRise) * heightScale : 0
+    if (squat !== null && pacedSquat !== null && squat !== pacedSquat) {
+      for (const part of PACED_BY_POSTURE) {
+        if (part === 'drop') drop += squatStep(part, pacedSquat, squat)
+        else animator.carry(rig, part, squatStep(part, pacedSquat, squat))
+      }
+    }
+    if (drop) {
+      animator.carry(rig, 'drop', drop)
+      if (hipWithoutBob !== null) hipWithoutBob += drop
+    }
+    pacedSquat = squat
+    pacedRise = rise
+  }
+
   const placeFeet = (rise: number, squat: number): void => {
     const share = Math.min(1, Math.max(0, rise / TIPTOE_RISE))
     rig.fig.position.y += rise * heightScale
@@ -1151,6 +1204,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       stepClip(clipDt, down, Boolean(state.crouch || seat))
       const cascadeDt = run && !run.clip.loop ? clipDt * clipCascade : dt
       const targetWithoutBob = rig.fig.position.y - bob
+      // the squat and the rise were eased by their driver: carried through the cascade, not eased twice (`PACED_BY_POSTURE`); a pose over them (a climb, a door) is not theirs
+      const posedOver = down || seat || state.crouch || state.climb || state.fixture || state.push || state.door
+      if (smooth) carryPaced(posedOver ? null : Math.min(1, Math.max(0, state.squat ?? 0)), down || seat ? null : (state.rise ?? 0))
       if (smooth) animator.cascade(rig, cascadeDt)
       // looking down the head bends forward on the neck, as a person's does to see their own body: on top of the pose, smoothed like the head, taken off again
       // at the start of the next update so the pose and its smoothing never carry it. Lying face up the face's level is the ceiling: a look toward the feet is that
@@ -1163,9 +1219,11 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       tilt.rotation.y = -sideOn.head
       rig.headG.rotation.y += sideOn.head
       const bowTarget = nodTarget > 0 && lay === 0 ? trunkBowFor(state.pitch ?? 0) * Math.max(0, 1 - rig.upper.rotation.x / BOW_POSE_LEAN) : 0
-      bow = smooth ? stepCascade(bow, bowTarget, dt, 'head') : bowTarget
+      bow = smooth && !state.pitchPaced ? stepCascade(bow, bowTarget, dt, 'head') : bowTarget
+      bowLag = Math.abs(bowTarget - bow)
       rig.upper.rotation.x += bow
       hipWithoutBob = smooth && hipWithoutBob !== null ? stepCascade(hipWithoutBob, targetWithoutBob, cascadeDt, 'hip') : targetWithoutBob
+      hipLag = Math.abs(targetWithoutBob - hipWithoutBob)
       bob = rig.fig.position.y - hipWithoutBob
       // the hands close for a punch and open for a shove, whatever the clip is called (a combo has a jab, a cross, a hook, an uppercut); a clip with no impact,
       // such as the fighting guard, closes them with a `grip` event
@@ -1260,6 +1318,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     outfit,
     shoulder: (side) => (shouldersReached ? posedShoulder[side] : (armOf[side].g as unknown as THREE_NS.Object3D)),
     reached: (side) => (asked[side] ? armReach.handPose(side) : null),
+    posed: () => hipLag <= POSED_HIP && bowLag <= POSED_BOW,
     armLength: (side) => armReach.length(side),
     trialReach(targets, view) {
       if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return null

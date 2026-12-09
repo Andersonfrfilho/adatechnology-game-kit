@@ -1609,7 +1609,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     feetPrev = [x, z]
     avatarState.running = !player.crouching && (player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))
-    avatarState.crouch = crouchForced || player.crouching || push.isBent; avatarState.squat = player.squat; avatarState.rise = player.rise
+    avatarState.crouch = crouchForced || player.crouching || push.isBent; avatarState.squat = player.squat; avatarState.rise = player.rise; avatarState.pitchPaced = handWork.nodding
     avatarState.down = downForced || Boolean(player.knocked?.down || (player.knocked?.lying ?? 0) > 0.5)
     // a blast falls the body the way it pushed it; a module's own knock-down keeps the avatar's pick
     avatarState.fallForward = downForced ? undefined : player.knockedForward

@@ -164,6 +164,8 @@ export interface ReachBodyPort {
   look?(point: Vec3Tuple | null, k: number): boolean
   /** The body's posture, every step while it changes: how deep it squats (0 standing to 1 the deepest) and how far it is risen on its toes (metres). */
   posture?(crouch: number, rise: number): void
+  /** The body as drawn has come to the posture it was told (a body that eases its joints after it draws it later); without it, at once. */
+  posed?(): boolean
   /** Which way the body faces now (facing (-sin, -cos)); with `room`, the reach keeps the squatting body out of what is solid. */
   yaw?(): number
   /** What is solid round the body (walls, fixed pieces), or null where nothing is known. */
@@ -288,8 +290,9 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
       posture.step(dt)
       port?.posture?.(posture.crouch, posture.rise)
     },
+    // the drawn body, not only the posture asked: a body still easing down carries the shoulder (and the hand reaching from it) on down after the posture is there
     get settled() {
-      return posture.settled
+      return posture.settled && (port?.posed?.() ?? true)
     },
     release() {
       plan = null

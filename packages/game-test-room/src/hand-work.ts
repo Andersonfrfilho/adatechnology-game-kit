@@ -51,6 +51,8 @@ export interface HandWorkDeps {
 
 export interface HandWork {
   readonly gestures: GestureHands
+  /** The head is nodding to a hand at work, or back from it (`ReachBodyPort.look`): a paced driver moves the pitch. */
+  readonly nodding: boolean
   /** The hand that works a leaf: the free one; null (and the player told) when both hold something. */
   freeHand(): BodyHand | null
   /** Works a control of an object: the hand goes to it and the object reacts when the hand is there. */
@@ -114,6 +116,8 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
     // a step that would walk into what stands there is not taken: the hand reaches from here (a person stops at the table's edge, never shoves it)
     moveBy: (dx: number, dz: number) => void (deps.blocked(player.x + dx, player.z + dz) || player.moveBy(dx, dz)),
     posture: (squat: number, rise: number) => posed(squat, rise),
+    // the body as drawn, not only as asked: a hand that closed before the drawn body got down took the thing where the shoulder had not yet brought it
+    posed: () => deps.avatar()?.posed?.() ?? true,
     yaw: () => player.yaw,
     room: () => deps.room?.() ?? null,
     // only the turn: the eye stays the body's own (the camera's height is the shoulder view's in the third person, and a squat's lowered eye in the first)
@@ -247,6 +251,9 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
   const USE_STOOP = { ok: true, reason: null, crouch: squatForDrop(CROUCH_DROP), rise: 0 } as const
   return {
     gestures,
+    get nodding() {
+      return lookedFrom !== null
+    },
     takeReach,
     stoopForUse: (on) => useStoop.aim(USE_STOOP, on ? 1 : 0),
     freeHand: () => {
