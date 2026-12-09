@@ -91,10 +91,11 @@ describe('a vehicle thrown up by its own tank blast', () => {
     expect(LIFT_DEBT.filter((key) => !over.some((line) => line.startsWith(`${key}:`))), 'a model left the debt: take it off the list').toEqual([])
   })
 
-  // the class guard: every model, a charge from a firecracker to a bomb: no NaN, nothing past what the wave can give, more charge never lifts less
-  it('across the whole fleet and from a tiny to a huge charge the rise is finite, within the wave bound and never falls as the charge grows', () => {
-    const problems: string[] = []
-    for (const key of fleetVehicleIds) {
+  // the class guard: every model, a charge from a firecracker to a bomb: no NaN, nothing past what the wave can give, more charge never lifts less.
+  // One test per model: a single test over the 69 of them blocks the worker for a minute and vitest's RPC to the main process times out.
+  for (const key of fleetVehicleIds) {
+    it(`${key}: from a tiny to a huge charge the rise is finite, within the wave bound and never falls as the charge grows`, () => {
+      const problems: string[] = []
       let previous = 0
       for (const energy of SWEEP_ENERGIES) {
         const rise = riseOf(key, energy)
@@ -104,7 +105,7 @@ describe('a vehicle thrown up by its own tank blast', () => {
         if (rise.height + 1e-6 < previous) problems.push(`${key} @ ${energy} J: ${rise.height.toFixed(3)} m under the ${previous.toFixed(3)} m of the smaller charge`)
         previous = rise.height
       }
-    }
-    expect(problems).toEqual([])
-  })
+      expect(problems).toEqual([])
+    })
+  }
 })
