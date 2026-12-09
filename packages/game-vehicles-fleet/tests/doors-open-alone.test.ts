@@ -12,11 +12,12 @@ import { makeFleetKit } from './helpers/kit'
 type Clip = { id: string; keys: Array<{ parts: Record<string, unknown> }> }
 
 describe('the doors of the fleet', () => {
-  it('each door has its own opening and closing clip, moving only that door', () => {
-    const kit = makeFleetKit()
-    const wrong: string[] = []
-    let doors = 0
-    for (const key of fleetVehicleIds) {
+  const kit = makeFleetKit()
+  let doors = 0
+  // one test per vehicle, not one for the whole fleet: a single test that builds 69 vehicles blocks the worker for over a minute and vitest's RPC times out
+  for (const key of fleetVehicleIds) {
+    it(`${key}: each door has its own opening and closing clip, moving only that door`, () => {
+      const wrong: string[] = []
       const item = buildVehicleItem(kit, key)
       const clips = (createVehicleDestructible(kit, item.vehicle, { id: key, frame: item.root }) as unknown as { animations(): Clip[] }).animations()
       const all = Object.keys(clips.find((clip) => clip.id === 'open_doors')?.keys.at(-1)?.parts ?? {})
@@ -27,8 +28,11 @@ describe('the doors of the fleet', () => {
           if (!moved.length || moved.some((part) => part !== door)) wrong.push(`${key} ${verb}_${door}: ${moved.join(',') || 'missing'}`)
         }
       }
-    }
+      expect(wrong).toEqual([])
+    })
+  }
+
+  it('the fleet has its doors', () => {
     expect(doors).toBeGreaterThan(80)
-    expect(wrong).toEqual([])
   })
 })
