@@ -33,8 +33,9 @@ const FRUIT_HANG_FIXES: ReadonlySet<string> = new Set(['mango_tree', 'prickly_pe
 // its wood bounds differ; the trunk, branches and fruit keep the artifact's ids, kinds and parents.
 const CROWN_HANG_FIXES: ReadonlySet<string> = new Set(['mango_tree'])
 // Wood held by its centreline (2026-12-09, CLAUDE.md §12: the engine holds what is drawn): a wood piece also lists the cylinders the engine holds it by (`solids`), which the artifact
-// never had; the drawing and every other field of the piece stay the artifact's.
-const plain = (pieces: PlantPiece[]): unknown => JSON.parse(JSON.stringify(pieces.map((piece) => ({ ...piece, solids: undefined }))))
+// never had; the drawing and every other field of the piece stay the artifact's. So does the volume it encloses (`volume`, its mass in the destructible), which the artifact
+// never measured.
+const plain = (pieces: PlantPiece[]): unknown => JSON.parse(JSON.stringify(pieces.map((piece) => ({ ...piece, solids: undefined, volume: undefined }))))
 
 describe('team golden: Viveiro piece geometry', () => {
   const cases = IDS.flatMap((id) => [1, 2, 3, 4, 5].map((seed) => [id, seed] as const))

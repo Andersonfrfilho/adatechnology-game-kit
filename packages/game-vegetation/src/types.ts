@@ -68,6 +68,11 @@ export interface PlantPiece {
    * the wood by these (`userData.solids` of its mesh), not by the box round a bent or leaning piece, which is mostly air.
    */
   solids?: PieceSolid[]
+  /**
+   * What its drawing encloses (m^3): the wood of its tubes, the flesh of its fruit, or for leaves the clumps they fill (mostly air). What its mass is reckoned from
+   * (`plantDestructibleSpec`); none for what is drawn otherwise (a pot, its soil).
+   */
+  volume?: number
 }
 
 /** A cylinder a wood piece is held by: along the y of its box, turned by `rotation` (x, y, z, w), about `center` (plant space, meters). */

@@ -395,11 +395,35 @@ function buildPieces(parts: PlantMesh['parts'], builders: Record<PartKind, MeshB
         ...(geom ?? {}),
         ...(cores ? { cores } : {}),
         ...(solids ? { solids } : {}),
+        ...volumeOf(builders[part], r.tag, scale),
       })
     }
   }
   regraftCrowns(out)
   return out
+}
+
+/**
+ * What the drawing of the builder tag `tag` encloses (m^3, scaled as the plant): its tubes as cones cut between each two rings of their centreline, its shells (leaf
+ * clumps, fruit) as ellipsoids, the lower half flattened as `icoShell` flattens it. None when nothing was drawn as tubes or shells (a pot, a cactus pad's own mesh).
+ */
+function volumeOf(builder: MeshBuilder, tag: string, scale: number): { volume?: number } {
+  let volume = 0
+  for (const { tag: drawn, path, radii } of builder.tubes) {
+    if (drawn !== tag) continue
+    for (let i = 1; i < path.length; i++) {
+      const a = radii[i - 1] ?? 0
+      const b = radii[i] ?? 0
+      const length = Math.hypot(path[i]![0] - path[i - 1]![0], path[i]![1] - path[i - 1]![1], path[i]![2] - path[i - 1]![2])
+      volume += (Math.PI / 3) * length * (a * a + a * b + b * b)
+    }
+  }
+  for (const shell of builder.shells) {
+    if (shell.tag !== tag) continue
+    const [rx, ry, rz] = shell.radii
+    volume += (2 / 3) * Math.PI * rx * ry * rz * (2 - 0.7 * shell.flatBottom)
+  }
+  return volume > 0 ? { volume: volume * scale * scale * scale } : {}
 }
 
 /** The cores of the shells of leaves drawn under the builder tag `tag` (`MeshBuilder.cores`), scaled as the plant and cut at the ground the leaves are lifted onto; undefined when none. */
