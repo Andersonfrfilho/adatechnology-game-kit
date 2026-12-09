@@ -9,7 +9,7 @@
  * as a thrower knows (one turn of a throwing axe at about 4 m). It bites into what it meets when its edge or point leads and it has the energy to sink deep enough to hold its weight.
  */
 
-import type { BowDraw } from './types'
+import type { BowDraw } from './bow-types'
 
 /** A wind-up: seconds to the full charge, the work at full charge (J) and the share a tap gives. */
 export interface ChargeRule {
