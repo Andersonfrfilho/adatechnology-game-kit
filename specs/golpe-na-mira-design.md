@@ -519,3 +519,22 @@ Commits on `feat/golpe-na-mira-r3`: 826aee39a (3p swivel scan), a3d8c8454 (hold 
     - the room gives the modules a drain point before `reachAvatar`;
     - or the avatar, `holdFrame` and the 1p arms answer for the body as `update` left it (kept per update), whenever they're asked;
     - or the job runs in the module phase and the host's budget is told what it spent there.
+- **Way 2 chosen and built (ba680665b): the body answers as its `update` left it.** The avatar keeps that pose at the first `reach` after an update. `trialReach` and `whileUpdated` put it back for the call, then put the reached pose back, number for number. The room's `holdFrame` reads through `whileUpdated`. The 1p arms needed no change. Test trial-after-reach: a hold frame and a drawn or body trial in the idle drain equal the module phase's, 3p and 1p. The byte-identical suites are unchanged.
+- **Prepared decision (28940cde1).**
+  - While a family tool is held and no blow is drawn, the next blow is decided in a deferred job (`weapons.blow-decision`, idle, priority 150).
+  - Each unit replays the decision on the same inputs, reading back the trials it already asked, and stops past its deadline after one new trial.
+  - The key holds the eye, the aim, both hold frames, the hand group, the hold's targets and the grip. It also holds the body's chest tried on the clip at its start and at its strike: without those, the first blow was prepared on a body still coming into its hold, and drew differently.
+  - `begin` takes the prepared decision on a matching key. Otherwise it decides at once and counts the fallback (`blows_decided_late`).
+  - The decision is now made at `begin` on both paths, before the body plays the clip (`HandStrike.clip`, and `clipHand` for a left-handed one-hand hold).
+  - Test blow-prepared, 3p and 1p (axe in two hands, machete, knife):
+    - three blows on a held aim are all prepared and start in under 2 ms;
+    - they draw number for number as a module without queues, whose blows are all late;
+    - an aim moved in the attack's frame falls back.
+  - Cost: `pending` 0.24 ms a frame while a tool is held (outside the budget's count); units 8 ms against the 8 ms budget, max 10.3 ms.
+  - Gates moved 130 → 132 (of 409 in edge-forward, aim-strike, melee-grip and melee-hands-first). The new failures are 3p left katana edge lead 0.478, 3p knife aimed high 0.187, and 1p left kabar fist 36 mm; 1p right crowbar now passes. They come from deciding at the attack's start rather than its first drawn frame.
+- **`fits` reads `path.fits` (0319c4c08).** A stroke that asks a turn fits only with a turn over 1 mrad. The probes ask no arm. The decided table is solved with the arm, and when it doesn't fit, the arm is asked at its neighbours along the aim (∓0.04 m and ∓0.08 m, nearer first; a blow on a surface keeps its point).
+  - Tables drawn with no turn: 289/1197 → 238/1126.
+  - Tables that don't fit: 118 → 82.
+  - Gates 132 → 135.
+  - Most tables left with no turn are held and reached: the arm gives no turn at any neighbour. That needs the solver's turn search, not more distances.
+- **Attempt 1 again (held table, the stroke plays the arm's turns): not committed.** On 0319c4c08 the gates went 135 → 137. Edge-forward hatchet broke in 1p two hands both sides and 3p left one hand (edge lead −0.70 and −0.59), and 1p right skillet and crowbar fists left the haft. Fixed: 3p katana and pickaxe aimed level, 3p left axe, 1p right baton. Patch kept at ~/.cache/gk-bugs-tmp/zz-heldtable-att1-on-0319c4c08.patch.
