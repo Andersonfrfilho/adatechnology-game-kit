@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import type { GunshotSpace } from './audio/gunshot'
-import { FIRST_PERSON_LAYER } from '@adatechnology/game-contracts'
-import type { BlowPhases, EffectSink, HandPose, ReachTrial, ReachTrialOf, HandSeat, HandTargets, HoldFrame, HostEvent, HostTool, MuzzlePose, ToolHand, Vec3 } from '@adatechnology/game-contracts'
+import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, FIRST_PERSON_LAYER } from '@adatechnology/game-contracts'
+import type { BlowPhases, DeferredQueue, DeferredQueueOptions, EffectSink, HandPose, ReachTrial, ReachTrialOf, HandSeat, HandTargets, HoldFrame, HostEvent, HostTool, MuzzlePose, ToolHand, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 import type { LightBudget, RenderPools } from '@adatechnology/game-render-three'
 import { createRng, meleeFamilyOf, meleeGripOf, muzzleEnergy } from '@adatechnology/game-weapons'
@@ -96,6 +96,10 @@ export interface WeaponFxOptions {
    * trials of its moments (the chest it will have then) and held at its impact as the drawn arm holds it there (`createStrikeBlow`).
    */
   trialReach?: (targets: HandTargets, who?: ReachTrialOf) => ReachTrial | null
+  /** The phases of the body's attack clip (`ModuleHost.strikePhases`): a blow of a held melee tool is decided before the attack asks it, with them. */
+  strikePhases?: (clipId: string) => BlowPhases | null
+  /** Registers a deferred queue with the host's frame budget (`ModuleHost.defer`): where the next blow lands is decided there while the tool is held up. */
+  defer?: (queue: DeferredQueue, options: DeferredQueueOptions) => () => void
   /** The player is left-handed (their choice): the tool in the hands is held by the left hand on the grip and the right supporting, the mirror image of the right-handed hold. Default false. */
   leftHanded?: boolean
   /** Whether the view is the player's own eye: the gallery's guns are then framed in the view (`VIEW_HOLD`) instead of held on the body. */
@@ -139,6 +143,8 @@ export interface BoxFx {
   supportTarget(): HandPose | null
   /** The front end of the tool in the hands (world space) where its shot, flame or foam leaves, and the way it points; null for a tool with none (a blade, a bare hand). This presentation draws no muzzle flash. */
   muzzle(): MuzzlePose | null
+  /** Blows begun with the decision made before the attack, and blows decided at it (`StrikeBlow.decisions`). */
+  blowDecisions(): { readonly prepared: number; readonly late: number; readonly beginMs: number }
   /** Casings and magazines currently on the floor or in the air. */
   readonly casings: number
   readonly magazines: number
@@ -516,6 +522,28 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       return true
     },
   })
+  // where the next blow lands is decided in the host's budget while the tool is held up (`StrikeBlow.prepare`): the blows of the family come in turn, the first again after `reset`
+  const offBlowQueue = options.defer?.(strikeBlow.queue, DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.BLOW_DECISION])
+  const lastBlow = { family: '', index: -1, since: Infinity }
+  const clipPhases = new Map<string, BlowPhases | null>()
+  const phasesOf = (clip: string): BlowPhases | null => {
+    let phases = clipPhases.get(clip)
+    if (phases === undefined) clipPhases.set(clip, (phases = options.strikePhases?.(clip) ?? null))
+    return phases
+  }
+  /** The blow the attack would start now with the tool held, for `prepare`; nothing outside a family, with no body's phases or while a motion plays. */
+  const prepareNext = (): void => {
+    const family = offBlowQueue && inHand && model && !motion && def && RIGID_IN_HAND.has(def.action.kind) ? meleeFamilyOf(inHand) : undefined
+    if (!family || family.attacks.length === 0) {
+      strikeBlow.prepare(null, null, 0, null, '', null)
+      return
+    }
+    const index = lastBlow.family === family.id && lastBlow.since <= family.reset ? (lastBlow.index + 1) % family.attacks.length : 0
+    const attack = family.attacks[index]!
+    const phases = phasesOf(attack.clip)
+    if (phases) strikeBlow.prepare(attack, phases, attack.seconds, model, inHand!, hand)
+    else strikeBlow.prepare(null, null, 0, null, '', null)
+  }
   // in third person, a tool rigid in the hand rests where the hand rests: its pose in the body's frame once the arm brought the hand to it (`seat`), null until then
   let restSeat: { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion } | null = null
   const frameTurn = new THREE.Quaternion()
@@ -806,8 +834,13 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         if (clip && event.duration > 0) motion = { clip, elapsed: 0, duration: event.duration, roll: edgeRollOf(clip), phases: event.phases ?? null }
         // a blow of a melee family is drawn as its attack says (`MeleeAttack`), on the body clip's phases
         const attack = meleeFamilyOf(event.weapon)?.attacks.find((each) => each.id === event.motion)
-        if (attack && event.phases && model && motion) strikeBlow.begin(attack, event.phases, event.duration, model, event.weapon)
-        else strikeBlow.end()
+        if (attack && event.phases && model && motion) {
+          const family = meleeFamilyOf(event.weapon)!
+          lastBlow.family = family.id
+          lastBlow.index = family.attacks.indexOf(attack)
+          lastBlow.since = 0
+          strikeBlow.begin(attack, event.phases, event.duration, model, event.weapon, hand)
+        } else strikeBlow.end()
       }
       if (event.type === 'shot') onShot(weapon)
       else if (event.type === 'empty') audio?.click()
@@ -910,6 +943,8 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         if (motion && support && carried && !stroking && !options.firstPerson?.()) askTheArm(body, carried)
       }
       stow(dt)
+      lastBlow.since += dt
+      prepareNext()
       for (const body of [...bodies]) {
         stepBody(body, dt)
         if (body.age > LIFETIME_S) removeBody(body)
@@ -927,7 +962,9 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     clearLoose() {
       for (const body of [...bodies]) removeBody(body)
     },
+    blowDecisions: () => strikeBlow.decisions(),
     dispose() {
+      offBlowQueue?.()
       for (const body of [...bodies]) removeBody(body)
       hand.removeFromParent()
       brass.dispose()

@@ -4352,6 +4352,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       }
     },
     holdFrame: (hand) => bodyFrames.holdFrame(hand),
+    // the phases a blow of a clip will carry in its `motion` event, before it is asked (a module prepares where the blow lands while the tool is held up)
+    strikePhases: (clipId) => avatar?.strikePhases?.(clipId) ?? null,
     // the reach the room makes after the modules (`reachAvatar`), tried with the same view; 'drawn' in first person: the arms of the view (ModuleHost.trialReach), on the body's shoulders at `strike.at`
     trialReach: (targets, who) => (who !== 'body' && cameraMode === 'first' && firstPersonArms?.trial ? firstPersonArms.trial(targets, camera, targets.strike?.at !== undefined ? bodyFrames.triedBody(avatar?.trialReach?.(targets, reachView)) : null) : (avatar?.trialReach?.(targets, reachView) ?? null)),
     aimTarget: () => bodyFrames.aimTarget(),

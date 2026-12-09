@@ -7,7 +7,8 @@
  * through its blow carries it. Nothing is allocated per frame.
  */
 import type * as THREE_NS from 'three'
-import type { ArmShell, BlowPhases, HandPose, HandStrike, HandTargets, HoldFrame, ReachTrial, ReachTrialOf, StrikeCommitShares, ToolHand, Vec3 } from '@adatechnology/game-contracts'
+import { DEFERRED_QUEUE_ID } from '@adatechnology/game-contracts'
+import type { ArmShell, BlowPhases, DeferredQueue, HandPose, HandStrike, HandTargets, HoldFrame, ReachTrial, ReachTrialOf, StrikeCommitShares, ToolHand, Vec3 } from '@adatechnology/game-contracts'
 import { CHORD_LEAD, HAND_PATH_SAMPLES, createHandPath, createStrikeDecision, decideStrike, handPathSectionStart, solveHandPath } from '@adatechnology/game-weapons'
 import type { HandPath, HandPathHold, HandPathInput, HandPathSample, MeleeAttack, StrikeFit, StrikeProbe, StrikeQuery } from '@adatechnology/game-weapons'
 
@@ -26,6 +27,12 @@ const HOLD_COCKS = 4
 const HELD_TURN_SLACK = 0.01
 /** Times the impact's hold is asked again with the tool the arm gave, until the arm gives it back (`holdAtImpact`). */
 const HOLD_SETTLE = 6
+/** Numbers of the inputs a decision reads (`keyInto`): the eye, the aim, both hold frames, the hand group, the hold's targets, the grip and the body's chest tried at two moments. */
+const KEY_LENGTH = 16 + 3 + 2 * 27 + 16 + 14 + 3 + 14
+/** What a key holds where an input is absent (no aim target, one hand). */
+const ABSENT = -1e300
+/** Thrown inside a prepared decision when its frame's time is spent (`StrikeBlow.queue`), caught where it was started: made once. */
+const OUT_OF_TIME = new Error('strike-blow: the prepared decision ran out of its frame')
 /** The table's samples, all sections (`HandPathInput.hold`'s chests are tried once a sample). */
 const SAMPLE_COUNT = HAND_PATH_SAMPLES.windup + HAND_PATH_SAMPLES.strike + HAND_PATH_SAMPLES.follow + HAND_PATH_SAMPLES.recover + 4
 
@@ -62,8 +69,20 @@ export interface StrikeLanding {
 }
 
 export interface StrikeBlow {
-  /** Starts a blow of `attack` lasting `duration` seconds with the clip's phases, struck with `model` (weapon `id`). */
-  begin(attack: MeleeAttack, phases: BlowPhases, duration: number, model: THREE_NS.Object3D, id: string): void
+  /**
+   * Starts a blow of `attack` lasting `duration` seconds with the clip's phases, struck with `model` (weapon `id`) hanging in `hand`, before the body plays its clip. Where it lands
+   * is the decision `prepare` made for it when every input it reads is the same, else it is decided now (`decisions`).
+   */
+  begin(attack: MeleeAttack, phases: BlowPhases, duration: number, model: THREE_NS.Object3D, id: string, hand: THREE_NS.Object3D): void
+  /**
+   * The blow the attack would start now, while the tool is held and no blow is drawn (null: none): its decision is made ahead in `queue`, in the host's budget, on the inputs it reads
+   * then; a changed input starts it again.
+   */
+  prepare(attack: MeleeAttack | null, phases: BlowPhases | null, duration: number, model: THREE_NS.Object3D | null, id: string, hand: THREE_NS.Object3D | null): void
+  /** The prepared decision as a deferred job (`DeferredQueue`): a unit runs it on, the trials it already asked kept, until the frame's time is spent. */
+  readonly queue: DeferredQueue
+  /** Blows begun with the prepared decision, blows decided at the attack (none prepared, or an input changed), and the milliseconds the last `begin` took. */
+  decisions(): { readonly prepared: number; readonly late: number; readonly beginMs: number }
   end(): void
   /** Whether a family blow is being drawn. */
   readonly active: boolean
@@ -141,7 +160,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   const holdPort: Writable<HandPathHold> & { impactEdge: Vec3; restEdge: Vec3 } = { impactEdge: [0, 0, 1], restEdge: [0, 0, 1], holds: (sample) => sampleHeld(sample) }
   const commit: Writable<StrikeCommitShares> = { hipTurn: 0, chestTurn: 0, lean: 0, followTurn: 0 }
   const strike: { weight: number; commitStep: number; commit: StrikeCommitShares } = { weight: 1, commitStep: 0, commit }
-  const trial: { weight: number; commitStep: number; commit: StrikeCommitShares; at: number } = { weight: 1, commitStep: 0, commit, at: 0 }
+  const trial: { weight: number; commitStep: number; commit: StrikeCommitShares; at: number; clip: string; clipHand: ToolHand } = { weight: 1, commitStep: 0, commit, at: 0, clip: '', clipHand: 'R' }
   const landing = { point: new THREE.Vector3(), distance: 0, onSurface: false }
   const decidedProbe: StrikeProbe = { choke: 0, commitStep: 0, close: false }
   const blow = { attack: null as MeleeAttack | null, phases: null as BlowPhases | null, duration: 0, model: null as THREE_NS.Object3D | null, hand: null as THREE_NS.Object3D | null, id: '', decided: false, failed: false }
@@ -150,6 +169,173 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   /** The support hand's shift along the haft at the last `place` (world). */
   const placed = { shift: new THREE.Vector3(), drawn: false }
 
+  /**
+   * The prepared decision (`prepare`, `queue`): the blow it is for, the inputs it read (`key`), and the trials it asked, kept in order (`journal`), so a unit that runs out of its
+   * frame starts the decision again on the same inputs and asks the body only past them. `ready`: the decision is made for `key`.
+   */
+  const prep = {
+    attack: null as MeleeAttack | null, phases: null as BlowPhases | null, duration: 0, model: null as THREE_NS.Object3D | null, id: '', hand: null as THREE_NS.Object3D | null,
+    keyLength: 0, ready: false, decided: false, on: false, calls: 0, kept: 0, fresh: 0, deadline: 0, clock: null as (() => number) | null,
+  }
+  const prepKey = new Float64Array(KEY_LENGTH)
+  const liveKey = new Float64Array(KEY_LENGTH)
+  const counts = { prepared: 0, late: 0, beginMs: 0 }
+  /** Each trial a decision asked: whether the body answered, and what it read of the answer (a body's chest: position and turn; the working hand: position and turn). */
+  const journal: Array<{ ok: boolean; numbers: Float64Array }> = []
+  const asked = { ok: false, numbers: new Float64Array(7) }
+  const preparedHand = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+  /**
+   * The body's trial for `targets` (`ModuleHost.trialReach`), read into numbers: the chest with `body`, the working hand with `drawn`; null where it does not answer. In a prepared
+   * decision a trial already asked is read back, and a new one past the frame's time stops it (`OUT_OF_TIME`).
+   */
+  const ask = (targets: HandTargets, who: ReachTrialOf): Float64Array | null => {
+    const at = prep.on ? prep.calls++ : -1
+    if (at >= 0 && at < prep.kept) {
+      const kept = journal[at]!
+      return kept.ok ? kept.numbers : null
+    }
+    if (at >= 0 && prep.fresh > 0 && prep.clock!() >= prep.deadline) {
+      targets.strike = null
+      throw OUT_OF_TIME
+    }
+    const tried = options.trialReach!(targets, who)
+    const out = at >= 0 ? (journal[at] ??= { ok: false, numbers: new Float64Array(7) }) : asked
+    const pose = who === 'body' ? tried?.chest : tried?.[options.working()]
+    out.ok = !!pose
+    if (pose) {
+      for (let i = 0; i < 3; i++) out.numbers[i] = pose.position[i]!
+      for (let i = 0; i < 4; i++) out.numbers[3 + i] = pose.quaternion[i]!
+    }
+    if (at >= 0) {
+      prep.kept++
+      prep.fresh++
+    }
+    return out.ok ? out.numbers : null
+  }
+  /** The numbers of a hold frame into the key at `k` (27 of them, `ABSENT` for what it lacks); the next index. */
+  const frameInto = (out: Float64Array, k: number, frame: HoldFrame | null | undefined): number => {
+    for (let i = 0; i < 3; i++) out[k++] = frame?.position[i] ?? ABSENT
+    for (let i = 0; i < 4; i++) out[k++] = frame?.quaternion[i] ?? ABSENT
+    for (let i = 0; i < 3; i++) out[k++] = frame?.joint?.[i] ?? ABSENT
+    out[k++] = frame?.reach ?? ABSENT
+    for (let i = 0; i < 3; i++) out[k++] = frame?.chest?.position[i] ?? ABSENT
+    for (let i = 0; i < 4; i++) out[k++] = frame?.chest?.quaternion[i] ?? ABSENT
+    for (let i = 0; i < 3; i++) out[k++] = frame?.shell?.joint[i] ?? ABSENT
+    out[k++] = frame?.shell?.near ?? ABSENT
+    out[k++] = frame?.shell?.far ?? ABSENT
+    out[k++] = frame?.shell?.cock ?? ABSENT
+    out[k++] = frame?.strike?.near ?? ABSENT
+    out[k++] = frame?.strike?.far ?? ABSENT
+    out[k++] = frame?.strike?.step ?? ABSENT
+    return k
+  }
+  const probe: { weight: number; commitStep: number; commit: StrikeCommitShares; at: number; clip: string; clipHand: ToolHand } = { weight: 1, commitStep: 0, commit, at: 0, clip: '', clipHand: 'R' }
+  /**
+   * Every input a decision reads, into `out`: the eye, the aim, both hold frames, the hand group the tool hangs in, the hold's targets and the grip; and, for what of the body the
+   * frames don't show (the clip it plays and how far it has come in), its chest tried on the blow `attack` at the clip's start and at its strike.
+   */
+  const keyInto = (out: Float64Array, hand: THREE_NS.Object3D, model: THREE_NS.Object3D, attack: MeleeAttack, phases: BlowPhases): boolean => {
+    camera.updateWorldMatrix(true, false)
+    let k = 0
+    for (let i = 0; i < 16; i++) out[k++] = camera.matrixWorld.elements[i]!
+    const target = options.aimTarget?.() ?? null
+    for (let i = 0; i < 3; i++) out[k++] = target ? target[i]! : ABSENT
+    k = frameInto(out, k, options.bodyHold?.())
+    k = frameInto(out, k, options.supportBodyHold?.())
+    hand.updateMatrixWorld(true)
+    for (let i = 0; i < 16; i++) out[k++] = model.matrixWorld.elements[i]!
+    const targets = options.targetsNow()
+    for (const side of ['R', 'L'] as const) {
+      const pose = targets?.[side]
+      for (let i = 0; i < 3; i++) out[k++] = pose ? pose.position[i]! : ABSENT
+      for (let i = 0; i < 4; i++) out[k++] = pose ? pose.quaternion[i]! : ABSENT
+    }
+    if (!options.gripNow(v.c) || !targets) return false
+    out[k++] = v.c.x
+    out[k++] = v.c.y
+    out[k++] = v.c.z
+    commit.hipTurn = attack.commit.hipTurn
+    commit.chestTurn = attack.commit.chestTurn
+    commit.lean = attack.commit.lean
+    commit.followTurn = attack.commit.followTurn
+    probe.clip = attack.clip
+    probe.clipHand = options.working()
+    for (let moment = 0; moment < 2; moment++) {
+      probe.at = moment === 0 ? 0 : phases.strike
+      targets.strike = probe
+      const chestThen = options.trialReach?.(targets, 'body')?.chest
+      targets.strike = null
+      for (let i = 0; i < 3; i++) out[k++] = chestThen ? chestThen.position[i]! : ABSENT
+      for (let i = 0; i < 4; i++) out[k++] = chestThen ? chestThen.quaternion[i]! : ABSENT
+    }
+    return k === KEY_LENGTH
+  }
+  const keyIsKept = (): boolean => {
+    for (let i = 0; i < KEY_LENGTH; i++) if (liveKey[i] !== prepKey[i]) return false
+    return true
+  }
+  const forgetPrepared = (): void => {
+    prep.ready = false
+    prep.kept = 0
+    prep.keyLength = 0
+  }
+  /** Whether the prepared decision has work left: its inputs read again, and started over on a change. */
+  const preparing = (): boolean => {
+    if (!prep.attack || !prep.hand || !prep.model || !prep.phases || blow.attack || !options.trialReach) return false
+    if (!keyInto(liveKey, prep.hand, prep.model, prep.attack, prep.phases)) return false
+    if (prep.keyLength === 0 || !keyIsKept()) {
+      prepKey.set(liveKey)
+      prep.keyLength = KEY_LENGTH
+      prep.ready = false
+      prep.kept = 0
+    }
+    return !prep.ready
+  }
+  /** One unit of the prepared decision: it runs on from the trials it kept until it is made or the frame's time is spent. */
+  const runPrepared = (deadline: number, clock: () => number): number => {
+    if (!preparing()) return 0
+    const hand = prep.hand!
+    preparedHand.position.copy(hand.position)
+    preparedHand.quaternion.copy(hand.quaternion)
+    blow.attack = prep.attack
+    blow.phases = prep.phases
+    blow.duration = prep.duration
+    blow.model = prep.model
+    blow.id = prep.id
+    strikePointOf(THREE, prep.model!, prep.attack!.with, local.strike)
+    edgeDirectionOf(THREE, prep.model!, prep.id, local.edge)
+    prep.on = true
+    prep.calls = 0
+    prep.fresh = 0
+    prep.deadline = deadline
+    prep.clock = clock
+    try {
+      prep.decided = decide(hand)
+      prep.ready = true
+    } catch (error) {
+      if (error !== OUT_OF_TIME) throw error
+    } finally {
+      prep.on = false
+      prep.clock = null
+      blow.attack = null
+      blow.model = null
+      blow.hand = null
+      hand.position.copy(preparedHand.position)
+      hand.quaternion.copy(preparedHand.quaternion)
+      hand.updateMatrixWorld(true)
+    }
+    return 1
+  }
+  const clockNow = (): number => performance.now()
+  const queue: DeferredQueue = {
+    id: DEFERRED_QUEUE_ID.BLOW_DECISION,
+    pending: () => (preparing() ? 1 : 0),
+    run: (deadline, clock) => runPrepared(deadline, clock),
+    flush: () => {
+      runPrepared(Infinity, clockNow)
+    },
+  }
+
   /** The chest the body has at `at` seconds into the blow, committed with the hips stepped in by `step`: the body's own trial. */
   const chestAt = (at: number, step: number, out: ChestScratch): boolean => {
     const targets = options.targetsNow()
@@ -157,11 +343,11 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     trial.at = at
     trial.commitStep = step
     targets.strike = trial
-    const tried = options.trialReach(targets, 'body')
+    const tried = ask(targets, 'body')
     targets.strike = null
-    if (!tried?.chest) return false
-    out.position.fromArray(tried.chest.position)
-    out.quaternion.fromArray(tried.chest.quaternion)
+    if (!tried) return false
+    out.position.fromArray(tried, 0)
+    out.quaternion.fromArray(tried, 3)
     return true
   }
   /** The chests of the blow's moments for a step: tried once per step (the decision probes a few distances at the same one). */
@@ -406,10 +592,10 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     trial.at = blow.phases!.impact
     trial.commitStep = step
     targets.strike = trial
-    const gave = options.trialReach!(targets, 'drawn')?.[options.working()]
+    const gave = ask(targets, 'drawn')
     targets.strike = null
     if (!gave) return false
-    q.a.fromArray(gave.quaternion).multiply(q.b.fromArray(asked.quaternion).invert())
+    q.a.fromArray(gave, 3).multiply(q.b.fromArray(asked.quaternion).invert())
     directionIn(chest.impact, v.held.copy(v.tool).applyQuaternion(chest.impact.quaternion).applyQuaternion(q.a), v.held).normalize()
     directionIn(chest.impact, v.heldEdge.copy(v.edge).applyQuaternion(chest.impact.quaternion).applyQuaternion(q.a), v.heldEdge).normalize()
     return true
@@ -539,10 +725,10 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
       trial.at = at
       trial.commitStep = step
       targets.strike = trial
-      const gave = options.trialReach(targets, 'drawn')?.[options.working()]
+      const gave = ask(targets, 'drawn')
       targets.strike = null
       if (gave) {
-        held = q.a.fromArray(gave.quaternion).angleTo(q.b.fromArray(asked.quaternion)) <= HELD_TURN_SLACK
+        held = q.a.fromArray(gave, 3).angleTo(q.b.fromArray(asked.quaternion)) <= HELD_TURN_SLACK
       }
     }
     hand.position.copy(heldKept.position)
@@ -563,6 +749,9 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     measureTool(blow.model!)
     if (!readBody(hand, working) || !readAim(working)) return false
     const thrust = attack.stroke.path === 'thrust'
+    // the body is tried on the blow's clip, which it plays only once the attack has started it (`HandStrike.clip`)
+    trial.clip = attack.clip
+    trial.clipHand = options.working()
     input.path = attack.stroke.path
     turn.windUp = attack.stroke.windUpTurn
     turn.follow = attack.stroke.followTurn
@@ -602,7 +791,15 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     hand.updateMatrixWorld(true)
   }
   return {
-    begin(attack, phases, duration, model, id) {
+    begin(attack, phases, duration, model, id, hand) {
+      const started = performance.now()
+      // the prepared decision is the blow's when it was made for this blow on the inputs it reads now
+      const prepared =
+        prep.ready && prep.decided && prep.attack === attack && prep.model === model && prep.id === id && prep.hand === hand && prep.duration === duration &&
+        prep.phases !== null && prep.phases.strike === phases.strike && prep.phases.impact === phases.impact && prep.phases.recover === phases.recover &&
+        keyInto(liveKey, hand, model, attack, phases) && keyIsKept()
+      forgetPrepared()
+      prep.attack = null
       blow.attack = attack
       blow.phases = phases
       blow.duration = duration
@@ -618,8 +815,34 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
       commit.lean = attack.commit.lean
       commit.followTurn = attack.commit.followTurn
       strike.commitStep = 0
+      blow.hand = hand
+      if (prepared) {
+        counts.prepared++
+        blow.decided = true
+        strike.commitStep = decision.commitStep
+        counts.beginMs = performance.now() - started
+        return
+      }
+      // decided now, on the hold as the attack finds it (the body not yet playing the blow's clip, `HandStrike.clip`)
+      counts.late++
+      blow.decided = decide(hand)
+      blow.failed = !blow.decided
+      counts.beginMs = performance.now() - started
     },
+    prepare(attack, phases, duration, model, id, hand) {
+      if (attack === prep.attack && phases === prep.phases && duration === prep.duration && model === prep.model && id === prep.id && hand === prep.hand) return
+      forgetPrepared()
+      prep.attack = attack
+      prep.phases = phases
+      prep.duration = duration
+      prep.model = model
+      prep.id = id
+      prep.hand = hand
+    },
+    queue,
+    decisions: () => counts,
     end() {
+      forgetPrepared()
       blow.attack = null
       blow.model = null
       blow.hand = null

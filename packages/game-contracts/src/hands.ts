@@ -77,6 +77,8 @@ export interface HandStrike {
    * start that clip now (from its first frame, its weight coming in from the one the body's clip has now); a body already playing it is tried on its own run.
    */
   readonly clip?: string
+  /** The hand that strikes with `clip`: `L` plays its mirror (a left-handed blow). Absent, the working hand (`HandTargets.working`). */
+  readonly clipHand?: ToolHand
 }
 
 /** Shares of the body's own ranges a blow turns, bends and carries through (the hips' turn, the chest's turn, the trunk's lean, the turn past the impact): never metres. */

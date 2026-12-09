@@ -1,5 +1,5 @@
 import type * as THREE_NS from 'three'
-import type { AreaPlacement, BenchChange, DestructibleSpec, HandTargets, HostTool, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ReachTrialOf, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
+import type { AreaPlacement, BenchChange, DeferredQueue, DeferredQueueOptions, DestructibleSpec, HandTargets, HostTool, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ReachTrialOf, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
 import type { EngineSink } from '@adatechnology/game-audio'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import { createArsenal, genericWeapons, roundsToWarningOf } from '@adatechnology/game-weapons'
@@ -135,7 +135,7 @@ interface Text {
   fuseLength: string
   fuseLengthHint: string
   layers: Record<'muzzle_flash' | 'casings' | 'magazines', string>
-  metrics: Record<'casings_live' | 'magazines_live' | 'heat' | 'rounds_to_warning', string>
+  metrics: Record<'casings_live' | 'magazines_live' | 'heat' | 'rounds_to_warning' | 'blows_prepared' | 'blows_decided_late' | 'blow_begin_ms', string>
 }
 
 const TEXT: Record<string, Text> = {
@@ -173,7 +173,7 @@ const TEXT: Record<string, Text> = {
     fuseLength: 'Dynamite fuse length',
     fuseLengthHint: 'Metres of safety fuse (131 s per metre): a long one is set down lit, for a delayed trap',
     layers: { muzzle_flash: 'Muzzle flash', casings: 'Ejected casings', magazines: 'Dropped magazines' },
-    metrics: { casings_live: 'Casings in the scene', magazines_live: 'Magazines in the scene', heat: 'Barrel temperature above ambient', rounds_to_warning: 'Rounds to the heat warning (cyclic rate, from cold)' },
+    metrics: { casings_live: 'Casings in the scene', magazines_live: 'Magazines in the scene', heat: 'Barrel temperature above ambient', rounds_to_warning: 'Rounds to the heat warning (cyclic rate, from cold)', blows_prepared: 'Melee blows decided before the attack', blows_decided_late: 'Melee blows decided at the attack (not prepared)', blow_begin_ms: 'Time the last melee blow took to start' },
   },
   'pt-BR': {
     group: 'Armas',
@@ -209,7 +209,7 @@ const TEXT: Record<string, Text> = {
     fuseLength: 'Pavio da dinamite',
     fuseLengthHint: 'Metros de pavio de segurança (131 s por metro): um longo é posto no chão aceso, para armadilha com atraso',
     layers: { muzzle_flash: 'Clarão do cano', casings: 'Cápsulas ejetadas', magazines: 'Pentes que caem' },
-    metrics: { casings_live: 'Cápsulas na cena', magazines_live: 'Pentes na cena', heat: 'Temperatura do cano acima do ambiente', rounds_to_warning: 'Tiros até o aviso de calor (cadência, a frio)' },
+    metrics: { casings_live: 'Cápsulas na cena', magazines_live: 'Pentes na cena', heat: 'Temperatura do cano acima do ambiente', rounds_to_warning: 'Tiros até o aviso de calor (cadência, a frio)', blows_prepared: 'Golpes decididos antes do ataque', blows_decided_late: 'Golpes decididos no ataque (sem preparo)', blow_begin_ms: 'Tempo que o último golpe levou para começar' },
   },
 }
 const textOf = (locale: string): Text => TEXT[locale] ?? (TEXT.en as Text)
@@ -430,6 +430,9 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       { id: 'magazines_live', name: text.metrics.magazines_live, read: () => fx?.magazines ?? 0 },
       { id: 'heat', name: text.metrics.heat, unit: '°C', max: arsenal.rules.heat.displayMax, digits: 0, read: barrelCelsius },
       { id: 'rounds_to_warning', name: text.metrics.rounds_to_warning, read: roundsToWarning },
+      { id: 'blows_prepared', name: text.metrics.blows_prepared, read: () => fx?.blowDecisions().prepared ?? 0 },
+      { id: 'blows_decided_late', name: text.metrics.blows_decided_late, read: () => fx?.blowDecisions().late ?? 0 },
+      { id: 'blow_begin_ms', name: text.metrics.blow_begin_ms, unit: 'ms', digits: 2, read: () => fx?.blowDecisions().beginMs ?? 0 },
       ...accessoryMetrics(accessoryText, () => host?.tool() ?? EMPTY_TOOL),
     ],
     attach(lent) {
@@ -475,6 +478,8 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
         ...(lent.aimTarget ? { aimTarget: () => lent.aimTarget?.() ?? null } : {}),
         ...(lent.holdFrame ? { bodyHold: () => lent.holdFrame?.() ?? null, leftBodyHold: () => lent.holdFrame?.('L') ?? null } : {}),
         ...(lent.trialReach ? { trialReach: (targets: HandTargets, who?: ReachTrialOf) => lent.trialReach?.(targets, who) ?? null } : {}),
+        ...(lent.strikePhases ? { strikePhases: (clipId: string) => lent.strikePhases?.(clipId) ?? null } : {}),
+        ...(lent.defer ? { defer: (queue: DeferredQueue, queueOptions: DeferredQueueOptions) => lent.defer!(queue, queueOptions) } : {}),
         ...(lent.bodySlot ? { bodySlot: (slot: string) => lent.bodySlot?.(slot) ?? null } : {}),
         firstPerson: () => lent.player().cameraMode === 'first',
         // the lens of the gun in first person, how far it is brought to the eye (the right button) and how the body moves (the bob and the sway follow it)

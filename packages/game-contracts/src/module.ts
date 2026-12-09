@@ -650,6 +650,8 @@ export interface ModuleHost {
    * (where a blow lands is decided on the body, so the hit is the same in both views).
    */
   trialReach?(targets: HandTargets, who?: ReachTrialOf): ReachTrial | null
+  /** The phases of the body's attack clip `clipId` (`ATTACK_CLIPS` id), as the `motion` event of a blow of it carries them, before any blow asks it; null for a clip the body doesn't know. */
+  strikePhases?(clipId: string): BlowPhases | null
   /**
    * Lends the host the muzzle of the tool the module draws in the hands: the host reads `source` at each shot and puts the tracer (and, unless the module draws one, the flash) there, at the
    * muzzle of the model and not at a guess in front of the eye. Pass null (or call the returned function) to let go. A host that draws no shot effects leaves it out.

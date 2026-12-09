@@ -39,6 +39,8 @@ export interface WeaponFx {
   /** Casings and magazines currently on the floor or in the air. */
   readonly casings: number
   readonly magazines: number
+  /** Melee blows begun with the decision made before the attack, and blows decided at it, both hands. */
+  blowDecisions(): { readonly prepared: number; readonly late: number; readonly beginMs: number }
   /** The room was cleared: the casings and magazines on the floor or in the air go, with their bodies in the physics world. */
   clearLoose(): void
   dispose(): void
@@ -220,6 +222,11 @@ export function createWeaponFx(options: WeaponFxOptions): WeaponFx {
     },
     get magazines() {
       return box.magazines + model.magazines + (left ? left.box.magazines + left.model.magazines : 0)
+    },
+    blowDecisions() {
+      const right = box.blowDecisions()
+      const other = left?.box.blowDecisions()
+      return { prepared: right.prepared + (other?.prepared ?? 0), late: right.late + (other?.late ?? 0), beginMs: Math.max(right.beginMs, other?.beginMs ?? 0) }
     },
     clearLoose() {
       box.clearLoose()
