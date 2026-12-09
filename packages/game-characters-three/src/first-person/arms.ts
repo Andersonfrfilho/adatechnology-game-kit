@@ -670,6 +670,8 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
 
   /** A hand target further behind the plane of the eye than `BEHIND_EYE` (camera space, the view looks down -z): it has left the view. */
   const behindEye = (pose: Pose): boolean => pose.p.z > BEHIND_EYE
+  /** Whether a hand's target is reached for: in front of the eye, or anywhere while it holds a tool in a blow (the hand does not let go of the haft where the eye cannot see it). */
+  const reachedFor = (pose: Pose): boolean => !behindEye(pose) || strikeShoulders.weight > 0
   const modeOf = (key: string, arm: Arm): void => {
     if (arm.mode === key) return
     copyPose(arm.from, arm.shown)
@@ -763,7 +765,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
         const arm = arms[side]
         const target = targets?.[side]
         let mode: string
-        if (stance?.follow && target && !behindEye(toCamera(target, (side === 'L' ? targets?.gripL : undefined) ?? targets?.grip ?? 1, targets?.scale ?? 1, desired))) {
+        if (stance?.follow && target && reachedFor(toCamera(target, (side === 'L' ? targets?.gripL : undefined) ?? targets?.grip ?? 1, targets?.scale ?? 1, desired))) {
           mode = 'target'
         } else if (stance?.follow && target) {
           // a hand that goes behind the eye (to a pouch on the hip, a quiver at the back) leaves the view: the arm is not drawn reaching where the view never sees, from shoulders put
@@ -852,7 +854,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
         const arm = arms[side]
         const target = targets[side]
         const asked = target ? toCamera(target, 1, targets.scale ?? 1, trialAsked) : null
-        const landed = asked && !behindEye(asked) ? solveArmInto(arm, asked, view, trialLanded) : arm.drawn
+        const landed = asked && reachedFor(asked) ? solveArmInto(arm, asked, view, trialLanded) : arm.drawn
         const out = trialPoses[side]
         trialAt.copy(landed.p).applyQuaternion(camQuaternion).add(camPosition)
         trialTurn.copy(camQuaternion).multiply(landed.q)

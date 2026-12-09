@@ -125,3 +125,43 @@ describe('the first-person support hand slides on the haft it cannot reach (R3)'
     })
   }
 })
+
+describe('a hand on a tool in a blow holds it behind the eye too', () => {
+  const bodyOf = (camera: THREE.Object3D): { shoulder(side: 'R' | 'L'): THREE.Vector3 } => ({
+    shoulder: (side) => new THREE.Vector3(side === 'R' ? 0.19 : -0.19, -0.2, 0.05).applyMatrix4(camera.matrixWorld),
+  })
+  for (const side of ['R', 'L'] as const) {
+    it(`${side === 'R' ? 'right' : 'left'} hand: a windup over the shoulder, behind the plane of the eye and back, the fist where the arm reaches within 2 cm every frame, the trial the drawing`, () => {
+      const camera = lens()
+      const arms = createFirstPersonArms(THREE)
+      const body = bodyOf(camera)
+      const sign = side === 'R' ? 1 : -1
+      const raw = (k: number): HandTargets => ({ [side]: inWorld(camera, (0.12 + 0.18 * k) * sign, -0.15 + 0.2 * k, -0.35 + 0.6 * k, 0, -1.4 * sign), working: side, strike: { weight: 1, commitStep: 0 } })
+      // the hand where the arm reaches for each raw pose (the trial's answer): a target the arm holds, in front of the eye or behind it
+      const held = (k: number): HandTargets => {
+        const trial = arms.trial(raw(k), camera, body)[side]
+        return { [side]: { position: [...trial.position], quaternion: [...trial.quaternion] }, working: side, strike: { weight: 1, commitStep: 0 } }
+      }
+      for (let frame = 0; frame < 30; frame++) arms.update(DT, { camera, stance: 'hold', targets: held(0), body })
+      let worst = 0
+      let worstFrame = -1
+      let behind = 0
+      for (let frame = 0; frame <= 60; frame++) {
+        const k = frame <= 30 ? frame / 30 : (60 - frame) / 30
+        const targets = held(k)
+        const asked = new THREE.Vector3(...targets[side]!.position)
+        if (asked.clone().applyMatrix4(camera.matrixWorld.clone().invert()).z > 0.1) behind++
+        arms.update(DT, { camera, stance: 'hold', targets, body })
+        const off = drawn(arms, camera, side).distanceTo(asked)
+        if (off > worst) {
+          worst = off
+          worstFrame = frame
+        }
+        const trial = arms.trial(targets, camera, body)
+        expect(drawn(arms, camera, side).distanceTo(new THREE.Vector3(...trial[side].position)), `frame ${frame}: the trial off the drawn hand`).toBeLessThanOrEqual(0.001)
+      }
+      expect(behind, 'frames behind the eye').toBeGreaterThan(10)
+      expect(worst, `the fist ${worst.toFixed(3)} m off where the arm reaches (frame ${worstFrame})`).toBeLessThanOrEqual(0.02)
+    })
+  }
+})
