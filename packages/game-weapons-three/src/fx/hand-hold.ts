@@ -547,7 +547,8 @@ export const handedHold = (hold: Hold, side: 'R' | 'L'): Hold => {
 export const oneHandHold = (hold: Hold, hand: 'R' | 'L'): Hold => {
   const works = hold.works?.filter((work) => work.hand === 'R')
   if (hand === 'R') return { ...hold, left: null, leftMagazine: null, slideLeft: null, ...(works ? { works } : {}) }
-  return { ...hold, right: null, left: hold.right ? mirrorAnchor(hold.right, hold.mirrorPlane, hold.mirrorAt) : null, leftMagazine: null, slideLeft: null, gripLeft: hold.grip, works: [] }
+  // the left hand works it (`HandTargets.working`): the right is the one that would support, as in a left-handed hold (`handedHold`)
+  return { ...hold, right: null, left: hold.right ? mirrorAnchor(hold.right, hold.mirrorPlane, hold.mirrorAt) : null, leftMagazine: null, slideLeft: null, gripLeft: hold.grip, works: [], supportHand: 'R' }
 }
 
 /**
