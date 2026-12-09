@@ -574,3 +574,11 @@ Three tries, none committed:
 What is left after try 3 is mostly the strike and the follow-through in 3p: hand turn median 17 degrees in the strike and 24 in the follow-through. That is the edge-leads rule against the held edge, the parked Attempt 1.
 
 **Clip at `begin`.** The chests the decision tries at `begin` on the planned run (`plannedRun`, clip not yet playing) equal the live chests to the digit on every frame of the blow except the first (1.2 to 1.6 degrees, the frame the clip comes in), and the body's trial on the live clip shows the same first-frame difference. So the clip planned is the clip that plays. The 0.6 mm at the air blow's impact doesn't come from the clip. Its source isn't found.
+
+### 12.8 The impact on the clock's step (2026-12-09)
+
+The 0.6 mm (0.70 to 0.99 mm along the aim on the stabs) was time, not place. The clips mark their impact between two steps of the 60 Hz clock (knife_stab 0.18 s, shovel_swing 0.28 s, jab 0.11 s and others), and the body fires the impact on the first step that reaches it, 3.3 ms later. The blow was decided for the clip's own time and drawn at that step.
+
+- One source: `strikePhases` (game-characters-three, `room-avatar.ts`) answers the impact on the step that fires it (`ceil(t × 60) / 60`, by division so 0.2 and 0.3 stay exact). Strike and recover stay as the clip marks them. The clips and `clipPhases` are untouched.
+- Test: `game-characters-three/tests/strike-phases-step.test.ts`, 8 of 14 fail on the old code.
+- Gates (aim-strike, melee-grip, melee-hands-first): 128 → 117, no new failure. aim-strike 38 → 27: the two-hand axe, katana and pickaxe air blows in 1p and the axe in 3p.
