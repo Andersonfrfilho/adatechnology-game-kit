@@ -55,7 +55,7 @@ export function installVegetationBridge(K: Kernel, shared: Shared): void {
   }
   // the crown radius and height (m) of a species at full size
   function speciesSize(V: VegetationContext, id: string, seed: number): { radius: number; height: number } {
-    const key = id + '|' + seed; let r = V.sizes.get(key); if (!r) { r = V.G.generate ? V.G.generate(speciesOf(V, id).toSpec(id), { seed }).bounds : { radius: 0, height: 0 }; V.sizes.set(key, r); } return r;
+    const key = id + '|' + seed; let r = V.sizes.get(key); if (!r) { r = V.G.plantBounds ? V.G.plantBounds(speciesOf(V, id).toSpec(id), { seed }) : V.G.generate ? V.G.generate(speciesOf(V, id).toSpec(id), { seed }).bounds : { radius: 0, height: 0 }; V.sizes.set(key, r); } return r;
   }
   // the species of a potted plant whose crown reaches no further than `reach` from its stem, the one picked first if it fits, scaled down to fit if none does at full size
   // the species of a potted plant whose crown reaches no further than `reach` from its stem, the one picked first if it fits, scaled down to fit if none does at full size

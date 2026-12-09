@@ -56,6 +56,17 @@ function groundLiftAt(x: number, z: number): number {
 }
 
 export function generate(spec: PlantSpec, opts: GenerateOptions = {}): PlantMesh {
+  return build(spec, opts, false)
+}
+
+/** The crown radius and height of the plant `generate` builds with the same options: the same numbers, without parting its faces or cutting its pieces (they are read before either). */
+export function plantBounds(spec: PlantSpec, opts: GenerateOptions = {}): PlantMesh['bounds'] {
+  return build(spec, opts, true)
+}
+
+function build(spec: PlantSpec, opts: GenerateOptions, boundsOnly: true): PlantMesh['bounds']
+function build(spec: PlantSpec, opts: GenerateOptions, boundsOnly: false): PlantMesh
+function build(spec: PlantSpec, opts: GenerateOptions, boundsOnly: boolean): PlantMesh | PlantMesh['bounds'] {
   const gen = GENERATORS[spec.archetype]
   if (!gen) throw new Error(`game-vegetation: unknown archetype "${(spec as { archetype: string }).archetype}"`)
   const seed = toSeed(opts.seed)
@@ -139,6 +150,7 @@ export function generate(spec: PlantSpec, opts: GenerateOptions = {}): PlantMesh
       if (pos[i + 1] > height) height = pos[i + 1]
     }
   }
+  if (boundsOnly) return { radius, height }
   // after scaling: the gap is kept in metres of the drawn plant
   separateFaces(Object.entries(parts).map(([key, mesh]) => ({ positions: mesh.positions, indices: mesh.indices, doubleSided: DOUBLE_SIDED.has(key as PartKind), pieces: builders[key as PartKind].ranges })))
   const pieces = buildPieces(parts, builders, pieceMeta, rootId, condition, scale)
