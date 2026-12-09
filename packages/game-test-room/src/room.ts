@@ -1711,7 +1711,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     seated[options.dominantHand ?? 'R'] = working
     const again = !targets || push.active || heldPiece || useItemPlayer || doors.handTargets() ? undefined : lent.reseat(seated)
     if (again === undefined) return false
-    lastHand.targets = again
+    lastHand.targets = gestureHands.targets(again) // read again with the gesture's hand kept on the gesture (a take with the bow in the other hand)
     lastHand.triggerFinger = again?.fingers?.index ?? null
     return true
   }
@@ -3077,7 +3077,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** A thing being used goes by its use's pose before the eye (to the mouth, under a tap) and the hand follows it, in both views: the camera is the eye here in both (`reachAvatar`). */
   const useHands = createUseHands({ workingHand: () => heldHands.hand, otherHand: () => offHand.hand, workEntry: () => entries.held ?? undefined, otherEntry: () => (offHand.piece ? entryOf(offHand.piece.objectId) : undefined), player: () => useItemPlayer })
   // the things in the hands ride them as drawn and the fingers close on them (`hand-grasp.ts`)
-  const handGrasp = createHandGrasp({ THREE, heldRoot: () => heldPiece?.root ?? null, heldLocal, heldHands, useHands, offHand, twisting: () => twisting !== null, targets: () => lastHand.targets, pushing: () => push.active, lentTool: (side) => lent.tool(side), gestureHeld: () => gestureHands.held })
+  const handGrasp = createHandGrasp({ THREE, heldRoot: () => heldPiece?.root ?? null, heldLocal, heldHands, useHands, offHand, twisting: () => twisting !== null, targets: () => lastHand.targets, pushing: () => push.active, lentTool: (side) => lent.tool(side), gestureHeld: () => gestureHands.held, drawnHand: (by, side) => (by === firstPersonArms ? lent.drawnHand(firstPersonArms, side) : (avatar?.reached?.(side) ?? null)), gestureDrawn: (side, pose) => gestureHands.drawn(side, pose) })
   const seatUsedItem = handGrasp.seatUsed
   const graspLentTool = handGrasp.graspLent
   const seatOff = handGrasp.seatOff

@@ -96,6 +96,33 @@ describe('the hand takes an arrow back to the quiver', () => {
     expect(carried.at(-1)).toBeNull()
   })
 
+  it('a host that draws the body after the step: the hand closes on the arrow where the frame draws it, not where the step saw the body', () => {
+    // the avatar draws the squat after the gesture's step and eases into it (the page, first person, 2026-12-08: the drawn shoulder still 3 cm a frame on its way down as the act
+    // began, and the step's hand, clamped to the arm's reach from there, took the arrow 7 cm above where it lay and carried it that far off the fist)
+    const crouches: number[] = []
+    let drawnSquat = 0
+    const hands = createGestureHands({
+      shoulder: (hand) => [hand === 'R' ? 0.2 : -0.2, 1.3 - squatShoulder(drawnSquat)[0], -squatShoulder(drawnSquat)[1]],
+      restOf: () => REST,
+      holding: () => ({ R: false, L: false }),
+      yaw: () => 0,
+      body: { at: () => [0, 0], moveBy: () => undefined, face: () => undefined, posture: (crouch) => void crouches.push(crouch) },
+    })
+    const arrow: Vec3 = [0.2, 0.02, -0.35]
+    const carried: HandPose[] = []
+    hands.start({ gesture: 'pick_up', at: () => arrow, onAct: () => undefined, carryTo: () => QUIVER, carry: (hand) => void (hand && carried.push(hand)) })
+    let taken: { readonly first: HandPose; readonly drawn: HandPose } | null = null
+    for (let k = 0; k < 240 && hands.busy && !taken; k++) {
+      const before = carried.length
+      hands.step(1 / 60)
+      drawnSquat += ((crouches.at(-1) ?? 0) - drawnSquat) * 0.25
+      const drawn = hands.targets(null)?.R
+      if (drawn && carried.length > before) taken = { first: carried[before]!, drawn }
+    }
+    expect(taken, 'the hand took it').not.toBeNull()
+    expect(distance(taken!.first.position, taken!.drawn.position), 'first held where the hand is drawn').toBeLessThan(1e-9)
+  })
+
   it('a gesture stopped while the hand holds the arrow lets it go', () => {
     const { hands } = setup()
     const carried: (HandPose | null)[] = []

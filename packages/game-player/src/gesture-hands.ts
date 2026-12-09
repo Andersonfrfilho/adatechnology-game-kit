@@ -77,11 +77,20 @@ export interface GestureHands {
   step(dt: number): void
   /** The frame's targets with the working hand put on the gesture; the other hand keeps what it had. */
   targets(base: HandTargets | null): HandTargets | null
+  /**
+   * The gesture's hand as the view draws it (world, `HandPose`), after the arms reached: what it holds goes with that hand, not with the target the arm may stop short of (the
+   * first-person hand kept off the floor in front of the eye, a body's arm out of reach). Call it after the arms are drawn, every frame; a hand that is not the gesture's does nothing.
+   */
+  drawn(hand: BodyHand, pose: HandPose | null): void
   /** Stops the gesture going on, without working the thing. */
   cancel(): void
 }
 
-type Going = { readonly start: GestureStart; readonly hand: BodyHand; readonly turn: KnobTurn | null; readonly timeline: GestureTimeline; readonly reach: ReachPlan; progress: GestureProgress; elapsed: number; held: boolean; letGo: boolean }
+type Going = { readonly start: GestureStart; readonly hand: BodyHand; readonly turn: KnobTurn | null; readonly timeline: GestureTimeline; readonly reach: ReachPlan; progress: GestureProgress; elapsed: number; held: boolean; letGo: boolean; hosted: boolean }
+
+/** What a hand closed round a shaft it holds adds to the targets (`HandTargets.roundFist`), made once. */
+const ROUND_FIST = { R: { roundFist: 'R' }, L: { roundFist: 'L' } } as const satisfies Record<BodyHand, Pick<HandTargets, 'roundFist'>>
+const NO_FIST: Pick<HandTargets, 'roundFist'> = {}
 
 /** Whether the hand holds the thing now: from the act's start until it gets to where it is kept. */
 const holds = (progress: GestureProgress): boolean => progress.phase === 'act' || (progress.phase === 'back' && progress.progress < GESTURE_CARRY_SHARE && !progress.done)
@@ -120,7 +129,9 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
     if (!now.start.carry) return
     if (holds(now.progress)) {
       now.held = true
-      now.start.carry(handPoseOf(now, deps.restOf(now.hand)))
+      // a host that draws the hands (`targets`) hands it the pose the frame draws: the step sees the body as the last frame drew it, and a hand clamped to the arm's reach from a
+      // shoulder still on its way down took the arrow 7 cm above where it lay (the page, first person)
+      if (!now.hosted) now.start.carry(handPoseOf(now, deps.restOf(now.hand)))
     } else if (now.held) {
       now.held = false
       now.letGo = true
@@ -134,6 +145,10 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
     },
     get hand() {
       return going?.hand ?? null
+    },
+    drawn(hand, pose) {
+      if (!pose || !going || going.hand !== hand || !going.held || !holds(going.progress)) return
+      going.start.carry?.(pose)
     },
     get held() {
       const thing = going && holds(going.progress) ? (going.start.held?.() ?? null) : null
@@ -149,7 +164,7 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
       const reach = body.plan([shoulder[0], shoulder[1], shoulder[2]], [at[0], at[1], at[2]])
       if (!reach.ok) return { ok: false, reason: reach.reason ?? 'too_high' }
       const timeline = createGestureTimeline(start.gesture, undefined, start.carryTo !== undefined)
-      going = { start, hand, turn: start.turn?.() ?? null, timeline, reach, progress: timeline.advance(0), elapsed: 0, held: false, letGo: false }
+      going = { start, hand, turn: start.turn?.() ?? null, timeline, reach, progress: timeline.advance(0), elapsed: 0, held: false, letGo: false, hosted: false }
       return { ok: true, hand }
     },
     step(dt) {
@@ -172,6 +187,7 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
     targets(base) {
       if (!going) return base
       const { hand, start, progress, turn } = going
+      going.hosted = true
       const shoulder = deps.shoulder(hand)
       if (!shoulder) return base
       const rest = base?.[hand] ?? deps.restOf(hand)
@@ -181,11 +197,14 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
       const [qx, qy, qz, qw] = worked.pose.quaternion
       const pose: HandPose = { position: [x, y, z], quaternion: [qx, qy, qz, qw] }
       // what the hand holds goes with the hand as the frame draws it (the hand's rest and the place it carries to as they are now, after the tools moved), not as the step saw them
-      if (going.held && holds(progress)) start.carry?.(pose)
+      const holding = going.held && holds(progress)
+      if (holding) start.carry?.(pose)
+      // the hand goes as far as the arm does, as the body's reach was planned (`HandTargets.reachOut`), and turns on the shaft closed in its fist where its wrist turns no further
+      const fist = holding && start.shaft ? ROUND_FIST[hand] : NO_FIST
       const out: HandTargets =
         hand === 'R'
-          ? { ...(base ?? {}), R: pose, grip: worked.grip, fingers: { index: worked.index } }
-          : { ...(base ?? {}), L: pose, gripL: worked.grip, fingersL: { index: worked.index }, slideL: null }
+          ? { ...(base ?? {}), R: pose, grip: worked.grip, fingers: { index: worked.index }, reachOut: hand, ...fist }
+          : { ...(base ?? {}), L: pose, gripL: worked.grip, fingersL: { index: worked.index }, slideL: null, reachOut: hand, ...fist }
       return start.brace ? braced(out, going, start.brace(), carryTo !== null, base) : out
     },
     cancel: stop,

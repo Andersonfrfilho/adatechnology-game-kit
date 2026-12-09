@@ -71,6 +71,11 @@ export interface ArrowRecovery {
 const AIM_SLACK = 0.08
 /** Where the hand closes on a stuck shaft: this far out of the face. */
 const GRIP_OUT = 0.1
+/**
+ * Where the hand closes on an arrow it takes to the string of an empty bow: this far ahead of its nock, the fist just ahead of the fletching (to 0.095 m from the nock, `buildArrow` in
+ * game-weapons-three's `models/bow.ts`: a fist on the vanes stays open on them) and behind the bow's grip (the brace height, 0.18 m).
+ */
+const NOCK_HOLD = 0.14
 /** How far beside the shaft the other hand is braced on the face. */
 const BRACE_SIDE = 0.14
 /** The hand this near (metres) where it puts an arrow on the string, the arrow turns onto the string's line, its nock onto the string; all the way at `NOCK_SNAP`. */
@@ -143,14 +148,17 @@ export function createArrowRecovery(deps: ArrowRecoveryDeps): ArrowRecovery {
     return best
   }
 
-  /** How far back from its front end the hand closes on it: a stuck one out of the face, a lying one at its middle. */
-  const gripAlong = (item: ArrowLeft): number => (item.lying ? item.length / 2 : Math.min(item.length, deps.embed + GRIP_OUT))
+  /**
+   * How far back from its front end the hand closes on it: a stuck one out of the face, a lying one at its middle; one going to the string of an empty bow near its nock (`NOCK_HOLD`),
+   * where a fist at its middle would lie past the bow's grip and out of the arm's reach.
+   */
+  const gripAlong = (item: ArrowLeft): number =>
+    item.kind === 'arrow' && deps.nockAt?.(item.caliberId) ? Math.max(0, (item.nock ?? item.length) - NOCK_HOLD) : item.lying ? item.length / 2 : Math.min(item.length, deps.embed + GRIP_OUT)
 
-  /** Where the hand closes on it. */
-  const gripOf = (item: ArrowLeft, out: [number, number, number]): void => {
+  /** Where the hand closes on it, `k` back from its front end. */
+  const gripOf = (item: ArrowLeft, k: number, out: [number, number, number]): void => {
     backOf(item, back)
     const p = item.model.position
-    const k = gripAlong(item)
     out[0] = p.x + back.x * k
     out[1] = p.y + back.y * k
     out[2] = p.z + back.z * k
@@ -234,8 +242,8 @@ export function createArrowRecovery(deps: ArrowRecoveryDeps): ArrowRecovery {
       if (index < 0) return false
       const item = left[index]!
       const at: [number, number, number] = [0, 0, 0]
-      gripOf(item, at)
       const now: Taking = { item, local: null, at, frozen: false, layer: 0, grip: gripAlong(item) }
+      gripOf(item, now.grip, at)
       taking = now
       // seen with the hand that goes for it from the start: the open hand over it covers it no more than it does
       drawWithHand(now, deps.handLayer?.() ?? 0)
@@ -245,7 +253,7 @@ export function createArrowRecovery(deps: ArrowRecoveryDeps): ArrowRecovery {
         gesture: item.lying ? 'pick_up' : 'pull_out',
         // the point is asked every frame: it follows the arrow until the hand has it, then stays where the hand took it
         at: () => {
-          if (!now.frozen) gripOf(item, at)
+          if (!now.frozen) gripOf(item, now.grip, at)
           return at
         },
         // a body without arms takes it at once: it goes straight into the quiver
