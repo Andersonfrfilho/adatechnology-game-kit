@@ -41,6 +41,11 @@ const NO_TURN = 1e-3
  */
 const NEIGHBOURS = [-1, 1, -2, 2] as const
 const NEIGHBOUR_STEP = 0.04
+/**
+ * Halvings between a neighbour that fits and the one before it toward the decided distance that did not (0.04 m to 5 mm, the decision's own resolution): the arm's farthest is
+ * kept, not cut by a whole step. A left-handed kabar whose arm let go a hair inside its reach struck 4 cm short, and its fist slid 2 cm off the haft.
+ */
+const NEIGHBOUR_HALVINGS = 3
 /** The table's samples, all sections (`HandPathInput.hold`'s chests are tried once a sample). */
 const SAMPLE_COUNT = HAND_PATH_SAMPLES.windup + HAND_PATH_SAMPLES.strike + HAND_PATH_SAMPLES.follow + HAND_PATH_SAMPLES.recover + 4
 
@@ -782,7 +787,18 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
         const distance = decision.distance + step * NEIGHBOUR_STEP
         if (distance < reach.near || distance > reach.far) continue
         if (fits(distance, decidedProbe) === 'fits') {
-          decision.distance = distance
+          let good = distance
+          let bad = distance - Math.sign(step) * NEIGHBOUR_STEP
+          let last = true
+          for (let i = 0; i < NEIGHBOUR_HALVINGS; i++) {
+            const middle = (good + bad) / 2
+            last = fits(middle, decidedProbe) === 'fits'
+            if (last) good = middle
+            else bad = middle
+          }
+          // the table drawn is the one that fits (the last halving may have tried another)
+          if (!last) fits(good, decidedProbe)
+          decision.distance = good
           found = true
           break
         }
