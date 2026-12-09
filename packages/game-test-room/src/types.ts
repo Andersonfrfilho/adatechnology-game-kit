@@ -232,9 +232,9 @@ export interface RoomFirstPersonArms {
   update(dt: number, state: { camera: THREE_NS.Object3D; targets?: HandTargets | null; stance?: string; speed?: number; running?: boolean; crouch?: boolean; foam?: BodyFoamAmounts; body?: { shoulder(side: 'R' | 'L'): THREE_NS.Vector3 } | null }): void
   /**
    * Where `update` would draw each hand for these targets (`FirstPersonArms.trial`), world space: the room lends it to the tools as the arms the player sees
-   * (`ModuleHost.trialReach(targets, 'drawn')` in the first person).
+   * (`ModuleHost.trialReach(targets, 'drawn')` in the first person). `body`: the body's shoulders in the pose tried (a blow tried at `HandStrike.at`); absent, the last update's.
    */
-  trial?(targets: HandTargets, camera: THREE_NS.Object3D): Readonly<Record<'R' | 'L', HandPose>>
+  trial?(targets: HandTargets, camera: THREE_NS.Object3D, body?: { shoulder(side: 'R' | 'L'): THREE_NS.Vector3 } | null): Readonly<Record<'R' | 'L', HandPose>>
   /** How near and how far from its shoulder (the body's, in a blow) this arm delivers the palm (`FirstPersonArms.shell`): the room intersects it with the body's (`HoldFrame.shell`). */
   shell?(side: 'R' | 'L'): { readonly near: number; readonly far: number }
   /** Plays a strike of the arms in the view (a punch, a shove, a kick's foot: `createFirstPersonArms` with `clips`), the same id the body plays; false when it has none of that id. */

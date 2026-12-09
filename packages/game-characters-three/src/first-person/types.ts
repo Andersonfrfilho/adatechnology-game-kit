@@ -131,9 +131,9 @@ export type FirstPersonArms = {
   /**
    * Where `update` would draw each hand for these targets with `camera` as the eye, as a `HandPose` in the world (a hand with no target, or one gone behind the eye, where it is drawn
    * now): the same solve as the drawing, nothing drawn. A tool asks it, as it asks the body's `trialReach`, so it asks the hands the player sees only for what these arms give.
-   * The same objects each call, written in place.
+   * The same objects each call, written in place. `body`: the body's shoulders a blow's arms hang from in the pose tried (a body's own trial at `HandStrike.at`); absent, the last update's.
    */
-  trial(targets: HandTargets, camera: THREE_NS.Object3D): Readonly<Record<'R' | 'L', HandPose>>
+  trial(targets: HandTargets, camera: THREE_NS.Object3D, body?: FirstPersonArmsState['body']): Readonly<Record<'R' | 'L', HandPose>>
   /** The camera-space pose the hand is drawn at (for tests and for hosts that attach things to it). */
   handPose(side: 'R' | 'L'): { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion; grip: number }
   /** Closes the fingers of a hand on the thing seated in it (`held`, drawn in the world), each until it touches it, as far as the hand's grip asks (the body's `grasp`). Call after the thing was seated in the hand; null leaves them. */

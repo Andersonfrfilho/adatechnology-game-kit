@@ -841,11 +841,11 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       arm.anchor.updateWorldMatrix(true, true)
       fingerWrap.wrap(arm.hand.wrap, held, arm.drawn.grip, slideWayOf === side ? slideWay : null)
     },
-    trial(targets, camera) {
+    trial(targets, camera, body) {
       camera.updateWorldMatrix(true, false)
       camera.matrixWorld.decompose(camPosition, camQuaternion, camScale)
       camInverse.copy(camQuaternion).invert()
-      readStrikeShoulders(targets, strikeBody)
+      readStrikeShoulders(targets, body ?? strikeBody)
       readSlide(targets)
       const view = targets.elbows !== 'body' ? viewOf(camera) : null
       for (const side of ['R', 'L'] as const) {

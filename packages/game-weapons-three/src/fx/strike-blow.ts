@@ -1,0 +1,564 @@
+/**
+ * A family blow drawn as its attack says (specs/golpe-na-mira-design.md §2.3, §2.4 rev. 3 and rev. 4, §2.6): where it lands is decided once as the blow starts (`decideStrike`),
+ * with the hands' path solved in the chest's frame (`solveHandPath`) as the probe of whether the body lands it; the body's own trials at the strike's start, the impact and just
+ * before it lend the chest the path rides then. At the impact the tool is the one the drawn arm holds there with its edge (a thrust: its point) going the family's way, and the
+ * sweep's plane is that held tool's: nothing turns the tool after it. The table is built once; each frame the tool is the stroke carried by the chest as the body has it now (`HoldFrame.chest`), from the hold's
+ * rest through the windup, the strike and the follow-through and back to it, nothing blended in the world. The impact point is kept in the chest's frame, so a body that walks
+ * through its blow carries it. Nothing is allocated per frame.
+ */
+import type * as THREE_NS from 'three'
+import type { ArmShell, BlowPhases, HandPose, HandStrike, HandTargets, HoldFrame, ReachTrial, ReachTrialOf, StrikeCommitShares, ToolHand, Vec3 } from '@adatechnology/game-contracts'
+import { CHORD_LEAD, HAND_PATH_SAMPLES, createHandPath, createStrikeDecision, decideStrike, solveHandPath } from '@adatechnology/game-weapons'
+import type { HandPath, HandPathInput, MeleeAttack, StrikeFit, StrikeProbe, StrikeQuery } from '@adatechnology/game-weapons'
+
+import { edgeDirectionOf, farQuarterOf, strikePointOf } from './strike-point'
+import { createStrikeStroke, sweepInto } from './strike-stroke'
+
+/** Turns of the held tool about its striking way tried round the whole circle at the impact (`holdAtImpact`), then halved this many times about the best. */
+const HOLD_STEPS = 12
+const HOLD_REFINE = 4
+/** Steps each way of the wrist's cock tried about the best turn, out to half its range (`holdAtImpact`). */
+const HOLD_COCKS = 4
+
+export interface StrikeSlide {
+  /** The ends of the shaft the support hand slides on, and where it holds it, in the model's own space. */
+  readonly from: THREE_NS.Vector3
+  readonly to: THREE_NS.Vector3
+  readonly rest: THREE_NS.Vector3
+}
+
+export interface StrikeBlowOptions {
+  readonly THREE: typeof THREE_NS
+  readonly camera: THREE_NS.Object3D
+  /** The hand that works the tool. */
+  readonly working: () => ToolHand
+  readonly aimTarget?: () => Vec3 | null
+  readonly bodyHold?: () => HoldFrame | null
+  /** The support arm's frame; null with the tool in one hand. */
+  readonly supportBodyHold?: () => HoldFrame | null
+  readonly trialReach?: (targets: HandTargets, who?: ReachTrialOf) => ReachTrial | null
+  /** The targets of the hold as the tool is posed now (a scratch of the caller's, written in place). */
+  readonly targetsNow: () => HandTargets | null
+  /** The working grip of the blow in the model's own space, into `out`. */
+  readonly gripNow: (out: THREE_NS.Vector3) => THREE_NS.Vector3 | null
+  /** The shaft the support hand slides on (model space) into `out`; false with one hand. */
+  readonly slideNow: (out: StrikeSlide) => boolean
+}
+
+/** Where a decided blow lands: the point (world, as the chest carries it now), its distance along the aim from the eye at the decision and whether it is a surface. */
+export interface StrikeLanding {
+  readonly point: THREE_NS.Vector3
+  readonly distance: number
+  readonly onSurface: boolean
+}
+
+export interface StrikeBlow {
+  /** Starts a blow of `attack` lasting `duration` seconds with the clip's phases, struck with `model` (weapon `id`). */
+  begin(attack: MeleeAttack, phases: BlowPhases, duration: number, model: THREE_NS.Object3D, id: string): void
+  end(): void
+  /** Whether a family blow is being drawn. */
+  readonly active: boolean
+  /** Puts `hand` (the group `model` hangs in) where the stroke has the tool at `time` seconds into the blow; false when it cannot (no chest, no decision). */
+  place(time: number, hand: THREE_NS.Object3D): boolean
+  /** The blow as the body is asked to commit to it (`HandTargets.strike`), or null. */
+  handStrike(): HandStrike | null
+  /** Where the decided blow lands, or null before the decision or with no blow. */
+  landing(): StrikeLanding | null
+  /** The stroke's turn the decided blow keeps and the one its contract asks (radians; a thrust: shares of the arm's range): `Θ_eff` and `Θ`. */
+  turns(): { readonly effective: number; readonly asked: number } | null
+}
+
+type Writable<T> = { -readonly [K in keyof T]: T[K] }
+type ChestScratch = { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
+
+/** The angle of `turn`'s part about the unit `axis` (swing–twist), in (−π, π]. */
+const twistAbout = (turn: THREE_NS.Quaternion, axis: THREE_NS.Vector3): number => {
+  const angle = 2 * Math.atan2(turn.x * axis.x + turn.y * axis.y + turn.z * axis.z, turn.w)
+  return angle > Math.PI ? angle - 2 * Math.PI : angle <= -Math.PI ? angle + 2 * Math.PI : angle
+}
+
+const shellInto = (out: Writable<ArmShell> & { joint: Vec3; cock: number }, from: ArmShell): void => {
+  out.joint[0] = from.joint[0]
+  out.joint[1] = from.joint[1]
+  out.joint[2] = from.joint[2]
+  out.near = from.near
+  out.far = from.far
+  out.cock = from.cock ?? 0
+}
+
+export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
+  const { THREE, camera } = options
+  const stroke = createStrikeStroke(THREE)
+  const decision = createStrikeDecision()
+  const handPath: HandPath = createHandPath()
+  const chestOf = (): ChestScratch => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion() })
+  const chest = { now: chestOf(), strike: chestOf(), impact: chestOf(), before: chestOf(), recover: chestOf(), live: chestOf(), inverse: new THREE.Quaternion() }
+  const v = {
+    origin: new THREE.Vector3(), direction: new THREE.Vector3(), pivot: new THREE.Vector3(), other: new THREE.Vector3(), point: new THREE.Vector3(), a: new THREE.Vector3(),
+    b: new THREE.Vector3(), grip: new THREE.Vector3(), edge: new THREE.Vector3(), up: new THREE.Vector3(), held: new THREE.Vector3(), heldEdge: new THREE.Vector3(),
+    c: new THREE.Vector3(), across: new THREE.Vector3(), cocked: new THREE.Vector3(), sweep: new THREE.Vector3(), axis: new THREE.Vector3(), tool: new THREE.Vector3(), centre: new THREE.Vector3(), drawn: new THREE.Vector3(),
+  }
+  const local = { strike: new THREE.Vector3(), grip: new THREE.Vector3(), edge: new THREE.Vector3(), along: new THREE.Vector3(), restTurn: new THREE.Quaternion(), point: new THREE.Vector3() }
+  const slide: StrikeSlide = { from: new THREE.Vector3(), to: new THREE.Vector3(), rest: new THREE.Vector3() }
+  const q = { a: new THREE.Quaternion(), b: new THREE.Quaternion(), model: new THREE.Quaternion() }
+  const basis = new THREE.Matrix4()
+  const kept = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+  /** The impact's hold search (`holdAtImpact`): the way the striking part goes in, two axes across it, and whether no hold it tried was in the arms' reach. */
+  const hold = { way: new THREE.Vector3(), first: new THREE.Vector3(), second: new THREE.Vector3(), unreached: false }
+  const pose = { grip: new THREE.Vector3(), support: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+  const workingShell = { joint: [0, 0, 0] as Vec3, near: 0, far: 0, cock: 0 }
+  const supportShell = { joint: [0, 0, 0] as Vec3, near: 0, far: 0, cock: 0 }
+  const slideRange = { min: 0, max: 0, rest: 0 }
+  const restPose = { grip: [0, 0, 0] as Vec3, tool: [0, 0, 0] as Vec3 }
+  const impact = { grip: [0, 0, 0] as Vec3, tool: [0, 0, 0] as Vec3 }
+  const trunkMotion = { turn: [0, 0, 0, 1] as [number, number, number, number], shift: [0, 0, 0] as Vec3 }
+  const tool = { length: 0, butt: 0, halfWidth: 0 }
+  const turn: Writable<HandPathInput['turn']> = { windUp: 0, follow: 0, trunk: 0, trunkFollow: 0, wristLag: 0, wristRange: 0, minTurnShare: 0 }
+  const input: Writable<HandPathInput> & { centre: Vec3; axis: Vec3; aim: Vec3 } = {
+    path: 'arc', working: workingShell, support: null, slide: null, tool, impact, centre: [0, 0, 0], axis: [1, 0, 0], aim: [0, 0, -1], turn,
+    clearance: { spheres: [], capsules: [] }, view: null, rest: null, trunkMotion,
+  }
+  const commit: Writable<StrikeCommitShares> = { hipTurn: 0, chestTurn: 0, lean: 0, followTurn: 0 }
+  const strike: { weight: number; commitStep: number; commit: StrikeCommitShares } = { weight: 1, commitStep: 0, commit }
+  const trial: { weight: number; commitStep: number; commit: StrikeCommitShares; at: number } = { weight: 1, commitStep: 0, commit, at: 0 }
+  const landing = { point: new THREE.Vector3(), distance: 0, onSurface: false }
+  const decidedProbe: StrikeProbe = { choke: 0, commitStep: 0, close: false }
+  const blow = { attack: null as MeleeAttack | null, phases: null as BlowPhases | null, duration: 0, model: null as THREE_NS.Object3D | null, hand: null as THREE_NS.Object3D | null, id: '', decided: false, failed: false }
+  const reach = { surface: null as number | null, near: 0, far: 0, step: 0, trialStep: Number.NaN, twoHands: false }
+  const turns = { effective: 0, asked: 0 }
+
+  /** The chest the body has at `at` seconds into the blow, committed with the hips stepped in by `step`: the body's own trial. */
+  const chestAt = (at: number, step: number, out: ChestScratch): boolean => {
+    const targets = options.targetsNow()
+    if (!targets || !options.trialReach) return false
+    trial.at = at
+    trial.commitStep = step
+    targets.strike = trial
+    const tried = options.trialReach(targets, 'body')
+    targets.strike = null
+    if (!tried?.chest) return false
+    out.position.fromArray(tried.chest.position)
+    out.quaternion.fromArray(tried.chest.quaternion)
+    return true
+  }
+  /** The chests of the blow's moments for a step: tried once per step (the decision probes a few distances at the same one). */
+  const triedFor = (step: number): void => {
+    if (step === reach.trialStep) return
+    reach.trialStep = step
+    const phases = blow.phases!
+    const before = (phases.impact - phases.strike) / HAND_PATH_SAMPLES.strike
+    // a body that lends no trial is the chest as it is now through the whole blow: the trunk gives none of the stroke's turn
+    for (const [at, out] of [[phases.strike, chest.strike], [phases.impact, chest.impact], [phases.impact - before, chest.before], [phases.recover, chest.recover]] as const) {
+      if (!chestAt(at, step, out)) {
+        out.position.copy(chest.now.position)
+        out.quaternion.copy(chest.now.quaternion)
+      }
+    }
+  }
+  /** `world` into the frame of the chest `c` (a point), into `out`. */
+  const pointIn = (c: ChestScratch, world: THREE_NS.Vector3, out: THREE_NS.Vector3): THREE_NS.Vector3 => out.copy(world).sub(c.position).applyQuaternion(chest.inverse.copy(c.quaternion).invert())
+  const directionIn = (c: ChestScratch, world: THREE_NS.Vector3, out: THREE_NS.Vector3): THREE_NS.Vector3 => out.copy(world).applyQuaternion(chest.inverse.copy(c.quaternion).invert())
+
+  /** The tool's own measures from the model: length to the striking point, back to the butt, half its width, the support hand's slide along it. */
+  const measureTool = (model: THREE_NS.Object3D): void => {
+    local.along.copy(local.strike).sub(local.grip)
+    tool.length = local.along.length()
+    local.along.normalize()
+    // the model's own frame: its length, its edge square to it (as the stroke lays it, `createStrikeStroke`)
+    v.edge.copy(local.edge).addScaledVector(local.along, -local.edge.dot(local.along))
+    if (v.edge.lengthSq() < 1e-10) v.edge.set(0, 0, 1).addScaledVector(local.along, -local.along.z)
+    v.edge.normalize()
+    q.model.setFromRotationMatrix(basis.makeBasis(local.along, v.up.crossVectors(v.edge, local.along), v.edge)).invert()
+    const box = farQuarterOf(THREE, model, -Infinity)
+    let butt = 0
+    for (let corner = 0; corner < 8; corner++) {
+      v.a.set(corner & 1 ? box.max.x : box.min.x, corner & 2 ? box.max.y : box.min.y, corner & 4 ? box.max.z : box.min.z)
+      butt = Math.max(butt, v.b.copy(local.grip).sub(v.a).dot(local.along))
+    }
+    tool.butt = butt
+    box.getSize(v.a)
+    tool.halfWidth = Math.min(v.a.x, v.a.y, v.a.z) / 2
+    reach.twoHands = options.slideNow(slide)
+    if (!reach.twoHands) {
+      input.slide = null
+      return
+    }
+    // the support hand holds the haft `σ` from the working grip toward the butt (`HandPathInput.slide`)
+    const from = v.a.copy(local.grip).sub(slide.from).dot(local.along)
+    const to = v.b.copy(local.grip).sub(slide.to).dot(local.along)
+    slideRange.min = Math.min(from, to)
+    slideRange.max = Math.max(from, to)
+    slideRange.rest = Math.max(slideRange.min, Math.min(slideRange.max, v.a.copy(local.grip).sub(slide.rest).dot(local.along)))
+    input.slide = slideRange
+  }
+
+  /** The hands' path that lands the striking part `distance` along the aim, solved into `handPath`, and whether the body lands it. */
+  const fits = (distance: number, probe: Readonly<StrikeProbe>): StrikeFit => {
+    const attack = blow.attack!
+    triedFor(probe.commitStep)
+    const thrust = attack.stroke.path === 'thrust'
+    v.point.copy(v.origin).addScaledVector(v.direction, distance)
+    pointIn(chest.impact, v.point, local.point)
+    directionIn(chest.impact, v.direction, v.a)
+    input.aim[0] = v.a.x
+    input.aim[1] = v.a.y
+    input.aim[2] = v.a.z
+    v.centre.fromArray(workingShell.joint)
+    if (attack.stroke.pivot === 'shoulders' && input.support) v.centre.add(v.b.fromArray(supportShell.joint)).multiplyScalar(0.5)
+    input.centre[0] = v.centre.x
+    input.centre[1] = v.centre.y
+    input.centre[2] = v.centre.z
+    // the tool as the working arm holds it on the point (§2.4 rev. 4); the sweep's plane is the held tool's length and its edge. No hold the arm gives leads with its edge (a
+    // thrust: its point): the impact is past or inside the arm, as its grip says
+    const leads = holdAtImpact(attack, probe.commitStep)
+    impact.tool[0] = v.tool.x
+    impact.tool[1] = v.tool.y
+    impact.tool[2] = v.tool.z
+    impact.grip[0] = v.grip.x
+    impact.grip[1] = v.grip.y
+    impact.grip[2] = v.grip.z
+    if (thrust) axisOf(v.tool)
+    else axisAcross()
+    turn.trunk = twistAbout(q.a.copy(chest.impact.quaternion).invert().multiply(chest.strike.quaternion), v.axis)
+    turn.trunkFollow = twistAbout(q.a.copy(chest.impact.quaternion).invert().multiply(chest.recover.quaternion), v.axis)
+    // the chest at the strike's start as the impact's chest sees it: the trunk's own motion over the strike
+    q.a.copy(chest.impact.quaternion).invert().multiply(chest.strike.quaternion)
+    trunkMotion.turn[0] = q.a.x
+    trunkMotion.turn[1] = q.a.y
+    trunkMotion.turn[2] = q.a.z
+    trunkMotion.turn[3] = q.a.w
+    pointIn(chest.impact, chest.strike.position, v.a)
+    trunkMotion.shift[0] = v.a.x
+    trunkMotion.shift[1] = v.a.y
+    trunkMotion.shift[2] = v.a.z
+    solveHandPath(input, handPath)
+    if (handPath.reached && leads) return 'fits'
+    // no hold of the tool on the point is in the arms' reach: the point is past them
+    if (hold.unreached) return 'too-far'
+    return beyondReach(v.grip) ? 'too-far' : 'too-near'
+  }
+  /** The family's sweep at the impact, chest-local, into `v.sweep`. */
+  const sweepOf = (attack: MeleeAttack): void => {
+    if (attack.stroke.sweep) sweepInto(attack.stroke.sweep, v.direction, options.working() === 'L', v.sweep)
+    else v.sweep.set(0, 1, 0)
+    directionIn(chest.impact, v.sweep, v.sweep)
+  }
+  /**
+   * The tool at the impact as the working arm holds it (§2.4 rev. 4), chest-local: its length `v.tool`, its edge `v.edge`, the grip `v.grip` behind the point on it; true when its edge
+   * goes the family's way (a thrust: its point along the aim) by at least `CHORD_LEAD`. A swing asks the edge along the family's sweep with the tool turned round it, a thrust the point
+   * along the aim with the edge turned round it; the arm (the body's trial at the impact: its reach, the wrist's cock and swing limits, the forearm's twist) answers each with the turn
+   * it holds, and the answer whose edge (point) leads most, its grip behind the point inside the arm's shell, is asked once more with its head on the point and laid as the arm holds
+   * it then. A body that lends no trial holds it along the arc's radius (a thrust: the aim) with the edge along the sweep.
+   */
+  const holdAtImpact = (attack: MeleeAttack, step: number): boolean => {
+    const thrust = attack.stroke.path === 'thrust'
+    sweepOf(attack)
+    // the way the striking part goes in (`hold.way`) and two axes across it, the first from the radius (a thrust: the sweep across the aim)
+    if (thrust) hold.way.fromArray(input.aim)
+    else hold.way.copy(v.sweep)
+    hold.first.copy(thrust ? v.sweep : v.a.copy(local.point).sub(v.centre)).addScaledVector(hold.way, -hold.first.dot(hold.way))
+    if (hold.first.lengthSq() < 1e-10) hold.first.set(0, 1, 0).addScaledVector(hold.way, -hold.way.y)
+    hold.first.normalize()
+    hold.second.crossVectors(hold.way, hold.first)
+    holdTurned(thrust, 0, 0)
+    hold.unreached = false
+    const hand = blow.hand
+    if (!options.trialReach || !hand) return true
+    kept.position.copy(hand.position)
+    kept.quaternion.copy(hand.quaternion)
+    // round the whole circle, nearest the radius first (a tie keeps it), then halving about the best
+    let best = Number.NaN
+    let bestLead = -Infinity
+    for (let k = 0; k < HOLD_STEPS; k++) {
+      const angle = ((k + 1) >> 1) * (k & 1 ? 1 : -1) * ((2 * Math.PI) / HOLD_STEPS)
+      const lead = heldLead(thrust, angle, 0, step)
+      if (lead > bestLead + 1e-9) {
+        bestLead = lead
+        best = angle
+      }
+    }
+    for (let refine = 1, size = Math.PI / HOLD_STEPS; refine <= HOLD_REFINE && !Number.isNaN(best); refine++, size /= 2) {
+      const from = best
+      for (let sign = -1; sign <= 1; sign += 2) {
+        const lead = heldLead(thrust, from + sign * size, 0, step)
+        if (lead > bestLead + 1e-9) {
+          bestLead = lead
+          best = from + sign * size
+        }
+      }
+    }
+    // then the wrist's cock about that turn, within its range (`ArmShell.cock`)
+    let bestCock = 0
+    for (let k = 1; k <= HOLD_COCKS && !Number.isNaN(best); k++) {
+      for (let sign = -1; sign <= 1; sign += 2) {
+        const cock = (sign * k * workingShell.cock) / (2 * HOLD_COCKS)
+        const lead = heldLead(thrust, best, cock, step)
+        if (lead > bestLead + 1e-9) {
+          bestLead = lead
+          bestCock = cock
+        }
+      }
+    }
+    let leads = bestLead > -Infinity
+    hold.unreached = !leads
+    if (leads) {
+      heldLead(thrust, best, bestCock, step)
+      // the held tool asked with its head on the point, and laid as the arm holds it there: nothing turns it after this
+      heldInto()
+      leads = heldAt(hand, step)
+      if (leads) heldInto()
+      leads = leads && heldInShells(v.grip, v.tool) && (thrust ? v.tool.dot(hold.way) : v.edge.dot(hold.way)) >= CHORD_LEAD
+    } else holdTurned(thrust, 0, 0)
+    hand.position.copy(kept.position)
+    hand.quaternion.copy(kept.quaternion)
+    hand.updateMatrixWorld(true)
+    return leads
+  }
+  /** The tool asked at the impact turned `angle` round its striking way (`hold`): its length, edge and grip into `v.tool`, `v.edge`, `v.grip`. */
+  const holdTurned = (thrust: boolean, angle: number, cock: number): void => {
+    v.cocked.copy(hold.first).multiplyScalar(Math.cos(angle)).addScaledVector(hold.second, Math.sin(angle))
+    if (thrust) {
+      v.tool.copy(hold.way)
+      v.edge.copy(v.cocked)
+    } else {
+      v.tool.copy(v.cocked)
+      v.edge.copy(hold.way)
+    }
+    // the wrist's cock turns the tool and its edge together about the fist's axis across both
+    if (cock !== 0) {
+      v.across.crossVectors(v.edge, v.tool).normalize()
+      v.tool.applyAxisAngle(v.across, cock)
+      v.edge.applyAxisAngle(v.across, cock)
+    }
+    v.grip.copy(local.point).addScaledVector(v.tool, -tool.length)
+  }
+  /** The tool the arm held (`heldAt`) laid as asked: its length, its edge square to it, its grip behind the point. */
+  const heldInto = (): void => {
+    v.tool.copy(v.held)
+    v.edge.copy(v.heldEdge).addScaledVector(v.tool, -v.heldEdge.dot(v.tool)).normalize()
+    v.grip.copy(local.point).addScaledVector(v.tool, -tool.length)
+  }
+  /**
+   * How far the edge (a thrust: the point) of the tool the working arm holds, asked at `angle` (`holdTurned`), leads the way the striking part goes in; the held tool in `v.held`,
+   * `v.heldEdge`. −Infinity where the arm does not answer or the grip behind the point on the held tool is outside its shell.
+   */
+  const heldLead = (thrust: boolean, angle: number, cock: number, step: number): number => {
+    holdTurned(thrust, angle, cock)
+    if (!heldAt(blow.hand!, step)) return -Infinity
+    if (!heldInShells(v.b.copy(local.point).addScaledVector(v.held, -tool.length), v.held)) return -Infinity
+    return thrust ? v.held.dot(hold.way) : v.heldEdge.dot(hold.way) / Math.max(1e-9, Math.sqrt(1 - Math.min(1, v.heldEdge.dot(v.held) ** 2)))
+  }
+  /**
+   * Whether a tool held at `grip` along `along` (chest-local, unit) is in the arms' reach: the grip in the working arm's shell and, with two hands, some place on the haft the support
+   * slides to (`slideRange`) in the support's.
+   */
+  const heldInShells = (grip: THREE_NS.Vector3, along: THREE_NS.Vector3): boolean => {
+    const working = grip.distanceTo(v.a.fromArray(workingShell.joint))
+    if (working > workingShell.far || working < workingShell.near) return false
+    if (!input.support || !input.slide) return true
+    // the support's distance from its shoulder over the haft is least at the place nearest it and most at an end of the slide
+    v.a.fromArray(supportShell.joint).sub(grip)
+    const nearest = Math.max(slideRange.min, Math.min(slideRange.max, -v.a.dot(along)))
+    const least = v.c.copy(v.a).addScaledVector(along, nearest).length()
+    const most = Math.max(v.c.copy(v.a).addScaledVector(along, slideRange.min).length(), v.c.copy(v.a).addScaledVector(along, slideRange.max).length())
+    return least <= supportShell.far && most >= supportShell.near
+  }
+  /** Poses the impact asked (`v.grip`, `v.tool`, `v.edge`) and reads the tool the arm holds there into `v.held` and `v.heldEdge` (chest-local), the arm's turn of the hand into `q.a`; false when the body does not answer. */
+  const heldAt = (hand: THREE_NS.Object3D, step: number): boolean => {
+    pose.quaternion.setFromRotationMatrix(basis.makeBasis(v.tool, v.up.crossVectors(v.edge, v.tool), v.edge)).multiply(q.model).premultiply(chest.impact.quaternion)
+    pose.grip.copy(v.grip).applyQuaternion(chest.impact.quaternion).add(chest.impact.position)
+    toward(hand)
+    const targets = options.targetsNow()
+    const asked = targets?.[options.working()]
+    if (!targets || !asked) return false
+    trial.at = blow.phases!.impact
+    trial.commitStep = step
+    targets.strike = trial
+    const gave = options.trialReach!(targets, 'drawn')?.[options.working()]
+    targets.strike = null
+    if (!gave) return false
+    q.a.fromArray(gave.quaternion).multiply(q.b.fromArray(asked.quaternion).invert())
+    directionIn(chest.impact, v.held.copy(v.tool).applyQuaternion(chest.impact.quaternion).applyQuaternion(q.a), v.held).normalize()
+    directionIn(chest.impact, v.heldEdge.copy(v.edge).applyQuaternion(chest.impact.quaternion).applyQuaternion(q.a), v.heldEdge).normalize()
+    return true
+  }
+  /** The swing's axis across the held tool and its edge (`ê × û`): the striking part comes into the impact along the edge. */
+  const axisAcross = (): void => {
+    v.axis.crossVectors(v.edge, v.tool).normalize()
+    input.axis[0] = v.axis.x
+    input.axis[1] = v.axis.y
+    input.axis[2] = v.axis.z
+  }
+  /** The arc's axis (chest-local, into `v.axis` and the input): turning about it by a positive angle winds the hands back against the sweep. */
+  const axisOf = (radial: THREE_NS.Vector3): void => {
+    v.axis.crossVectors(v.sweep, radial)
+    // a sweep along the radius (a thrust's none) turns about any line across it
+    if (v.axis.lengthSq() < 1e-10) v.axis.set(1, 0, 0).cross(radial)
+    if (v.axis.lengthSq() < 1e-10) v.axis.set(0, 0, 1).cross(radial)
+    v.axis.normalize()
+    input.axis[0] = v.axis.x
+    input.axis[1] = v.axis.y
+    input.axis[2] = v.axis.z
+  }
+  /** Whether an impact the arms do not land is past them (else inside their fold): the working grip `grip` (chest-local) against its shell, then the haft against the support's. */
+  const beyondReach = (grip: THREE_NS.Vector3): boolean => {
+    const working = grip.distanceTo(v.a.fromArray(workingShell.joint))
+    if (working > workingShell.far) return true
+    if (working < workingShell.near || !input.support || !input.slide) return false
+    // the support's nearest place on the haft to its shoulder
+    v.a.fromArray(impact.tool)
+    v.b.fromArray(supportShell.joint).sub(grip)
+    const along = Math.max(input.slide.min, Math.min(input.slide.max, -v.b.dot(v.a)))
+    return v.b.addScaledVector(v.a, along).length() > supportShell.far
+  }
+
+  /** The aim's line from the eye, the surface it is on within the stepping reach, and the bracket of the search along it. */
+  const readAim = (working: HoldFrame): boolean => {
+    if (!working.strike) return false
+    const attack = blow.attack!
+    camera.getWorldPosition(v.origin)
+    const target = options.aimTarget?.() ?? null
+    if (target) v.direction.fromArray(target).sub(v.origin)
+    else camera.getWorldDirection(v.direction)
+    const seen = target ? v.direction.length() : null
+    v.direction.normalize()
+    v.pivot.fromArray(working.joint ?? working.position)
+    const support = reach.twoHands ? options.supportBodyHold?.() : null
+    if (attack.stroke.pivot === 'shoulders' && support) v.pivot.add(v.other.fromArray(support.joint ?? support.position)).multiplyScalar(0.5)
+    reach.step = attack.commit.step === 'never' ? 0 : (working.strike.step ?? 0)
+    reach.near = alongTo(working.strike.near + tool.length)
+    reach.far = alongTo(working.strike.far + tool.length)
+    reach.surface = seen !== null && seen <= alongTo(working.strike.far + tool.length + reach.step) ? seen : null
+    return true
+  }
+  /** Distance along the aim from the eye to where it leaves the sphere of `radius` about the pivot. */
+  const alongTo = (radius: number): number => {
+    const toPivot = v.other.copy(v.pivot).sub(v.origin)
+    const along = toPivot.dot(v.direction)
+    const aside = toPivot.lengthSq() - along * along
+    return along + Math.sqrt(Math.max(0, radius * radius - aside))
+  }
+
+  /** The body's frames as the blow starts: the shells, the chest now, and the hold's rest (the tool's pose now) in the chest's frame. */
+  const readBody = (hand: THREE_NS.Object3D, working: HoldFrame): boolean => {
+    if (!working.chest || !working.shell) return false
+    const support = reach.twoHands ? options.supportBodyHold?.() : null
+    if (reach.twoHands && !support?.shell) return false
+    shellInto(workingShell, working.shell)
+    input.support = support?.shell ? (shellInto(supportShell, support.shell), supportShell) : null
+    readChest(working.chest, chest.now)
+    const model = blow.model!
+    hand.updateMatrixWorld(true)
+    pointIn(chest.now, model.localToWorld(v.a.copy(local.grip)), v.b)
+    restPose.grip[0] = v.b.x
+    restPose.grip[1] = v.b.y
+    restPose.grip[2] = v.b.z
+    model.getWorldQuaternion(q.a)
+    directionIn(chest.now, v.a.copy(local.along).applyQuaternion(q.a), v.b)
+    restPose.tool[0] = v.b.x
+    restPose.tool[1] = v.b.y
+    restPose.tool[2] = v.b.z
+    input.rest = restPose
+    local.restTurn.copy(chest.now.quaternion).invert().multiply(q.a)
+    return true
+  }
+  const readChest = (from: HandPose, out: ChestScratch): void => {
+    out.position.fromArray(from.position)
+    out.quaternion.fromArray(from.quaternion)
+  }
+
+  const decide = (hand: THREE_NS.Object3D): boolean => {
+    const attack = blow.attack!
+    blow.hand = hand
+    const working = options.bodyHold?.()
+    if (!working || !options.gripNow(local.grip)) return false
+    measureTool(blow.model!)
+    if (!readBody(hand, working) || !readAim(working)) return false
+    const thrust = attack.stroke.path === 'thrust'
+    input.path = attack.stroke.path
+    turn.windUp = attack.stroke.windUpTurn
+    turn.follow = attack.stroke.followTurn
+    turn.wristLag = thrust ? 0 : attack.stroke.wristLag
+    turn.wristRange = working.shell?.cock ?? 0
+    reach.trialStep = Number.NaN
+    const query: StrikeQuery = { surface: reach.surface, bounds: { near: reach.near, far: reach.far }, stepRange: reach.step, fits }
+    decideStrike(query, decision)
+    // the table is the decided impact's (the last probe may have been another distance)
+    decidedProbe.commitStep = decision.commitStep
+    fits(decision.distance, decidedProbe)
+    strike.commitStep = decision.commitStep
+    landing.distance = decision.distance
+    landing.onSurface = decision.onSurface
+    turns.effective = handPath.turnEffective
+    turns.asked = turn.windUp
+    stroke.build({
+      input, path: handPath, phases: blow.phases!, duration: blow.duration, strikeLocal: local.strike, gripLocal: local.grip, edgeLocal: local.edge,
+      impactChest: chest.impact, beforeImpactChest: chest.before, before: (blow.phases!.impact - blow.phases!.strike) / HAND_PATH_SAMPLES.strike, rest: local.restTurn,
+    })
+    return true
+  }
+
+  /** Puts `hand` so the model's grip is at `pose.grip` and the model turned as `pose.quaternion`. */
+  const toward = (hand: THREE_NS.Object3D): void => {
+    const model = blow.model!
+    hand.quaternion.copy(pose.quaternion).multiply(q.b.copy(model.quaternion).invert())
+    hand.position.set(0, 0, 0)
+    hand.updateMatrixWorld(true)
+    model.localToWorld(v.drawn.copy(local.grip))
+    hand.position.copy(pose.grip).sub(v.drawn)
+    hand.updateMatrixWorld(true)
+  }
+  return {
+    begin(attack, phases, duration, model, id) {
+      blow.attack = attack
+      blow.phases = phases
+      blow.duration = duration
+      blow.model = model
+      blow.id = id
+      blow.decided = false
+      blow.failed = false
+      strikePointOf(THREE, model, attack.with, local.strike)
+      edgeDirectionOf(THREE, model, id, local.edge)
+      commit.hipTurn = attack.commit.hipTurn
+      commit.chestTurn = attack.commit.chestTurn
+      commit.lean = attack.commit.lean
+      commit.followTurn = attack.commit.followTurn
+      strike.commitStep = 0
+    },
+    end() {
+      blow.attack = null
+      blow.model = null
+      blow.hand = null
+      blow.decided = false
+      blow.failed = false
+    },
+    get active() {
+      return blow.attack !== null && !blow.failed
+    },
+    place(time, hand) {
+      if (!blow.attack || !blow.model || blow.failed) return false
+      if (!blow.decided) {
+        blow.decided = decide(hand)
+        blow.failed = !blow.decided
+        if (blow.failed) return false
+      }
+      const live = options.bodyHold?.()?.chest
+      if (!live) return false
+      readChest(live, chest.live)
+      stroke.at(time, chest.live, pose)
+      toward(hand)
+      return true
+    },
+    handStrike() {
+      return blow.attack && !blow.failed ? strike : null
+    },
+    landing() {
+      if (!blow.decided) return null
+      const live = options.bodyHold?.()?.chest
+      if (live) readChest(live, chest.live)
+      landing.point.copy(local.point).applyQuaternion(chest.live.quaternion).add(chest.live.position)
+      return landing
+    },
+    turns: () => (blow.decided ? turns : null),
+  }
+}

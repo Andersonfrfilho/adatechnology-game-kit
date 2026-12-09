@@ -4,7 +4,7 @@
  * crosshair is on (`ModuleHost.aimTarget`), where the bore of the tool in the hands is turned.
  */
 import type * as THREE_NS from 'three'
-import type { HoldFrame, ToolHand, Vec3 } from '@adatechnology/game-contracts'
+import type { HoldFrame, ReachTrial, ToolHand, Vec3 } from '@adatechnology/game-contracts'
 
 import type { RoomAvatar } from './avatar'
 
@@ -46,6 +46,9 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
   const bodyEyes = new THREE.Object3D()
   const shoulderR = new THREE.Vector3()
   const shoulderL = new THREE.Vector3()
+  // the shoulders of a tried pose (`triedBody`)
+  const triedShoulders = { R: new THREE.Vector3(), L: new THREE.Vector3() }
+  const triedBody = { shoulder: (side: 'R' | 'L'): THREE_NS.Vector3 => triedShoulders[side] }
   const chestTurn = new THREE.Quaternion()
   return {
     /** The pocket of the body's shoulder, turned to the aim, in both views; null for no body or a body that names no shoulder. */
@@ -101,6 +104,17 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
         const joint = avatar()?.shoulder?.(side)
         return joint ? joint.getWorldPosition(at) : at
       },
+    },
+    /**
+     * The body's shoulders as a trial of it has them (`ReachTrial.shoulders`, a blow tried at its moment), for the first-person arms' trial of that moment: the same object, written
+     * in place; null when the trial names no shoulders.
+     */
+    triedBody(trial: ReachTrial | null | undefined): { shoulder(side: 'R' | 'L'): THREE_NS.Vector3 } | null {
+      const tried = trial?.shoulders
+      if (!tried?.R || !tried.L) return null
+      triedShoulders.R.fromArray(tried.R)
+      triedShoulders.L.fromArray(tried.L)
+      return triedBody
     },
     /** The shoulder joint of `side` in the world, or null with no body or one that names no shoulder. */
     shoulderAt: (side: 'R' | 'L') => avatar()?.shoulder?.(side).getWorldPosition(pocketAt).toArray() ?? null,
