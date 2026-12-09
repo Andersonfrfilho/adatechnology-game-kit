@@ -625,3 +625,22 @@ Tries:
 What a fix needs, as measured: the solver must know the tool as drawn (cause 3: its head's width across the haft and its far end), and the windup's tool path must be a choice of the table, not the fixed great circle (cause 2), drawn by the stroke from the samples. Both are changes to the windup that §12.7 left to the owner (Cause B: the windup's samples asked of the arm runs into the swivel), so this stops here with the two patches and the test.
 
 **Try A landed** (coordinator's ruling, 2026-12-09): R7 was in the design and never wired, the root of cause 1. The per-frame test is in the tree (`game-weapons-three/tests/strike-clear-of-body.test.ts`) with `KNOWN`, a ledger that only shrinks: the 16 cases still into the head (the overhead windups at frames 3 and 4, the left bats' recovery at frame 34) and the right police baton through the trunk at frame 1 (5.3 cm), each at its measured depth rounded up to the millimetre. A case off the ledger fails past 5 mm, a case on it fails past its depth, and a case on it that clears fails until it is taken off. Without the clearance (before this commit) 17 cases go past 5 mm: 2 off the ledger (left axe, left iron pipe) and 11 deeper than their ledger depth.
+
+### 12.12 The solver's tool as drawn and the windup's path (2026-12-09): measured, stopped
+
+On top of R7 (a06b447f0). Measured with `strike-clear-of-body.test.ts` (depth into the head per case, worst frame) and the gates.
+
+**Cause 3, the tool as drawn (patch `zz-tool-as-drawn-c3.patch`).** `HandPathInput.tool.parts` (game-weapons, `HandPathToolPart`): the tool's solids, each mesh a stretch along the length from the working grip and how far its vertices reach off it, measured once per model and hold in `strike-blow.ts` (at most `HAND_PATH_SHAPES`, the two nearest merged); `clearOf` keeps every part out of the body instead of one segment the thinnest side thick.
+
+- Clears 7 ledger cases: right axe, pickaxe, katana (to 1.3 mm), meat cleaver, police baton (head and trunk), left pickaxe, katana; left iron pipe to 3.4 mm, left bat 3.1 → 2.2 cm.
+- New: left axe 1.3 cm into the head at frame 3 (off the ledger); right bat 3.22 cm (ledger 3.2), right iron pipe 2.05 cm (ledger 2.0).
+- Gates: hands-first 1p axe passes in both hands, 1p crowbar fails in both (fist 2.7 mm and 0.5 mm past 2 cm off the haft, frames 9 and 27). aim-strike and melee-grip unchanged.
+- Why: the fatter tool leaves more windup samples unclear, and an unclear sample is kept at the farthest step out (cause 2). Not committed: new failures.
+
+**Cause 2, the windup's path, two tries, both with cause 3 under them.**
+
+- Try 1 (`zz-windup-tip-att1.patch`, §12.11 try B): each unclear sample's tool tipped away from what it goes into, 10° a step to 90°; the stroke draws the samples' tools.
+- Try 2 (`zz-windup-bump-att2-with-c3.patch`): one tip per section chosen by the table, a bump θ · sin(π · share) (none at the rest or the strike's start) toward the side away from the deepest sample's shape, the least θ (to 90°) that leaves the fewest samples unclear and the shallowest; an unclear sample kept where it goes least deep, not the farthest; the stroke draws the samples' tools. Clears the bats, iron pipes and right katana, but new: right axe 2.9 cm (frame 4), left police baton 2.9 cm (frame 19), right sledgehammer and both crowbars through the trunk (4.9, 1.8, 2.2 cm at frame 5). In the axe's, crowbar's and sledgehammer's final tables one windup sample (the 5th or 6th of 8) stays unclear at every tip to 90° and every step out: the hands themselves pass beside the head on the chord from the rest to the strike's start.
+- The least-deep keep alone (`zz-least-deep-with-c3.patch`, no tip) is worse than the farthest: right crowbar 8.6 cm, right iron pipe 4.6, left nail bat 9.8.
+
+Cause 2 failed twice: stopped. What the measures point at: the windup's grip path, not only its tool. The chord from the rest's grip to the strike's start passes the hands beside the head on an overhead lift, and no tool turn about grips there clears it; the grips need a path of their own (around the head, as the arm lifts), which is the windup asked of the arm (§12.7, Cause B).
