@@ -184,11 +184,12 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
 
   /**
    * The prepared decision (`prepare`, `queue`): the blow it is for, the inputs it read (`key`), and the trials it asked, kept in order (`journal`), so a unit that runs out of its
-   * frame starts the decision again on the same inputs and asks the body only past them. `ready`: the decision is made for `key`.
+   * frame starts the decision again on the same inputs and asks the body only past them. `ready`: the decision is made for `key`. `checked`: the key was read again since the
+   * last update (`prepare`), which is the queue's work too: read in `pending`, outside the frame's budget, it cost 0.24 ms a frame.
    */
   const prep = {
     attack: null as MeleeAttack | null, phases: null as BlowPhases | null, duration: 0, model: null as THREE_NS.Object3D | null, id: '', hand: null as THREE_NS.Object3D | null,
-    keyLength: 0, ready: false, decided: false, on: false, calls: 0, kept: 0, fresh: 0, deadline: 0, clock: null as (() => number) | null,
+    keyLength: 0, ready: false, checked: false, decided: false, on: false, calls: 0, kept: 0, fresh: 0, deadline: 0, clock: null as (() => number) | null,
   }
   const prepKey = new Float64Array(KEY_LENGTH)
   const liveKey = new Float64Array(KEY_LENGTH)
@@ -306,7 +307,8 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   }
   /** One unit of the prepared decision: it runs on from the trials it kept until it is made or the frame's time is spent. */
   const runPrepared = (deadline: number, clock: () => number): number => {
-    if (!preparing()) return 0
+    prep.checked = true
+    if (!preparing()) return 1
     const hand = prep.hand!
     preparedHand.position.copy(hand.position)
     preparedHand.quaternion.copy(hand.quaternion)
@@ -342,7 +344,8 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   const clockNow = (): number => performance.now()
   const queue: DeferredQueue = {
     id: DEFERRED_QUEUE_ID.BLOW_DECISION,
-    pending: () => (preparing() ? 1 : 0),
+    // the key is read in `run`, on the frame's budget: here only whether a read or a decision is due
+    pending: () => (prep.attack && prep.hand && prep.model && prep.phases && !blow.attack && options.trialReach && (!prep.checked || !prep.ready) ? 1 : 0),
     run: (deadline, clock) => runPrepared(deadline, clock),
     flush: () => {
       runPrepared(Infinity, clockNow)
@@ -868,6 +871,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
       counts.beginMs = performance.now() - started
     },
     prepare(attack, phases, duration, model, id, hand) {
+      prep.checked = false
       if (attack === prep.attack && phases === prep.phases && duration === prep.duration && model === prep.model && id === prep.id && hand === prep.hand) return
       forgetPrepared()
       prep.attack = attack
