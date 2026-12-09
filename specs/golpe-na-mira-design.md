@@ -141,7 +141,7 @@ Replaces the rigid arc about a world pivot (rev. 1–2). Why the old constructio
 **Turn budget (no new numbers).** `Θ = stroke.windUpTurn`, split:
 1. Trunk `Θ_T` = angle about `n̂_h` of `C(t_imp)·C(t_strike)⁻¹`, read from two body trials (`at = strike`, `at = impact`), not estimated.
 2. Wrist `β_w = min(stroke.wristLag, wristRange)`; `wristRange` = radial–ulnar range the arm solver already clamps (from `arm-reach.ts`; name it in `ARM_REACH` if it's inline).
-3. Hands `φ_w = max(0, Θ − Θ_T − β_w)`.
+3. Hands `φ_w = max(0, Θ − β_w)` (rev. §12.4: `Θ` is measured in the view's frame, the arm's sweep and the wrist's lag; the trunk carries the chest's frame the table is in and adds to `Θ` in the world, so it takes none of `φ_w`). A wrist that holds no cock from 0 is scanned down from `β_w` for the band it holds, and the hands take what it gives back.
 4. If `φ_w` doesn't fit, `Θ_eff < Θ`: windup shortens; edge still leads (§10.3); never out of reach.
 Schedule over the strike window, `u` = share strike start → impact: `φ(u) = φ_w·(1 − u)²`, `β(u) = β_w·(1 − u)²` (uncock ends at impact). Follow-through mirrors with `followTurn` and `commit.followTurn`.
 
@@ -472,3 +472,13 @@ Commits on `feat/golpe-na-mira-r3`: 826aee39a (3p swivel scan), a3d8c8454 (hold 
   - Θ_eff that dropped (edge-forward): machete R 1.33 → 0.99, axe R 1.98 → 1.28 and 1.23, kabar L 1.63 → 0.09, axe L 1.98 → 1.23. Strike-start sample unheld in those: the body at the strike's start does not turn the hand as asked even with no hands' turn (the trunk's turn alone).
   - Still not explained by the arm: the 1p fist off the haft (melee-hands-first 22), the 3p palm off the handle (melee-grip 68), the 2-hand surface aim-line miss (R10).
 - **Not changed, with the owner:** lying-grab-sweep's broom (the kick's setup was built on the walking drift) and finger-wrap +42.
+
+### 12.4 The hands swing the tool (2026-12-09)
+
+- **Section split of the misses** (probes, melee-grip and melee-hands-first, per frame): 3p turn miss median by section windup 0.10, strike 0.75, impact 0.70, follow 0.77, recover 0.08 rad. The asked sections were the worst. The per-frame swivel is ruled out: a reach started fresh gives the same medians.
+- **The stroke played a turn the table never held:** `turn.impact` laid along the impact velocity against the table's held edge, off by a median of 0.46–0.60 rad in the strike and follow. Playing the table's frames dropped the 3p held-section misses to 0.003–0.08 rad, but edge-forward went 5 → 13. The reason was upstream: `handsTurn` was 0 in 38 of 52 blows, so the head went only with the trunk.
+- **Why the hands did not turn:** the budget `φ_w = Θ − Θ_T − β_w` counted the trunk twice. `Θ` and `wristLag` are measured from the authored tool motion in the view's frame (`attack-strokes-measured.test.ts`: `wristLag = Θ − gripArc`), so the trunk is not in `Θ`. The trunk trials gave 0.56–1.03 rad, and the wrist took `min(lag, range)` ≈ 0.87, which left 0 for the hands. Fixed: `φ_w = Θ − β_w`, `turnEffective = min(Θ, β + φ)`. A cock band the wrist holds only past a least value (0 fails, 0.2–0.5 passes) is scanned down in `PASS_SCAN` steps, and the hands then take `Θ − β` with that cock. Test: `strike-hand-path.test.ts` "the arms swing the tool" (9 swings short on the old code). Edge-forward 5 → 1 from the solver alone. The 10 tables left with no turn are ones where neither a cock nor a hands' turn passes.
+- **Same double count, not changed here:** the follow-through `follow − trunkFollow`.
+- **1p fist off the haft:** every 1p frame over 100 mm (180/180 melee-hands-first, 315/315 melee-grip) is a target behind the eye (`BEHIND_EYE` 0.1 m: the arm parks at rest) or the blend back from it. None is the solver's grip, σ or the camera conversion.
+- **Follow-up (§15 cost):** a pure-maths arm solver in place of the body trial (0.36 ms a 3p trial, 88% of it `armReach.trial`) would make the decision affordable without amortising it.
+

@@ -100,6 +100,21 @@ describe('the hands of a blow travel inside the arms', () => {
     expect(checked, 'level and high blows of every family land in the view').toBeGreaterThanOrEqual(14)
   })
 
+  it("the arms swing the tool: the hands' turn keeps at least the arm's measured share of the stroke's, whatever the trunk turns", () => {
+    // the stroke's turn is measured in the frame of the view (`attack-strokes-measured.test.ts` of game-weapons-three): the arm's sweep and the wrist's lag, no trunk in it. The table
+    // is solved in the chest's frame, which the trunk carries: the trunk's turn comes on top and takes none of the hands' (specs/golpe-na-mira-design.md §12.4)
+    const path = createHandPath()
+    const short: string[] = []
+    for (const each of cases) {
+      const stroke = each.attack.stroke
+      if (stroke.path === 'thrust') continue
+      solveHandPath(inputOf(each, fullReach(each, path)), path)
+      const least = stroke.windUpTurn - stroke.wristLag
+      if (path.handsTurn < least - EXACT) short.push(`${each.name} ${path.handsTurn.toFixed(3)} < ${least.toFixed(3)}`)
+    }
+    expect(short, 'swings whose hands turn less than the arm does').toEqual([])
+  })
+
   it("the chord is measured from where the trunk's trials put the strike's start (`trunkMotion`), not from a turn about the centre", () => {
     // the trunk's motion as a turn about `axis` through `centre` by `angle`: p' = R p + (centre − R centre)
     const motionOf = (axis: Vec3, centre: Vec3, angle: number): { turn: [number, number, number, number]; shift: Vec3 } => {

@@ -34,7 +34,10 @@ export interface HandPathTurn {
   readonly windUp: number
   /** The same after the impact (`StrokeShape.followTurn`). */
   readonly follow: number
-  /** The trunk's turn about the arc's axis from the strike's start to the impact, read from the body's trials. */
+  /**
+   * The trunk's turn about the arc's axis from the strike's start to the impact, read from the body's trials. It carries the chest's frame the table is solved in, so it comes on top
+   * of `windUp` (measured in the view's frame: the arm's sweep and the wrist's lag) and takes none of the hands' turn; it only moves where the strike's start is (the chord's lead).
+   */
   readonly trunk: number
   /** The trunk's turn about the arc's axis from the impact to the follow-through's end. */
   readonly trunkFollow: number
@@ -128,7 +131,7 @@ export interface HandPath {
   clear: boolean
   /** Every sample's tool is one the working arm holds (true when the input names no arm). */
   held: boolean
-  /** The stroke's turn the blow keeps: trunk, wrist and hands (a thrust: the share of the draw back kept, times `windUp`). Never more than `turn.windUp`. */
+  /** The stroke's turn the blow keeps in the chest's frame: wrist and hands (a thrust: the share of the draw back kept, times `windUp`). Never more than `turn.windUp`. */
   turnEffective: number
   /** The hands' turn at the strike's start, the wrist's cock there, the hands' turn at the follow-through's end (negative), the offset along the axis at the strike's start. */
   handsTurn: number
@@ -155,6 +158,8 @@ const RADIUS_STEP = 0.01
 const RADIUS_REFINE = 10
 /** Turn bisection: 14 halvings of the budget. */
 const TURN_REFINE = 14
+/** Steps down from the whole a cock that fails at 0 is scanned in, for the band the wrist holds. */
+const PASS_SCAN = 8
 /** Offsets along the axis tried to clear the tool, metres: from 2 cm to 16 cm either side. */
 const CROSSING_STEP = 0.02
 const CROSSING_STEPS = 8
@@ -818,18 +823,34 @@ const tryValue = (mode: number): boolean => {
 }
 
 
-/** Sets `schedule.found` to the largest value in `[0, schedule.found]` that passes in the role `mode` names (0 when not even 0 does): the whole, else a bisection. */
+/**
+ * Sets `schedule.found` to the largest value in `[0, schedule.found]` that passes in the role `mode` names: the whole, else a bisection from 0. When 0 fails too, a cock is
+ * bisected from the largest of `PASS_SCAN` steps down from the whole that passes (a wrist holds a cock only past some least one); anything else is 0.
+ */
 const largestPassing = (mode: number): void => {
   const most = schedule.found
   schedule.value = most
   if (tryValue(mode)) return
-  schedule.value = 0
-  if (!tryValue(mode)) {
-    schedule.found = 0
-    return
-  }
   let low = 0
   let high = most
+  schedule.value = 0
+  if (!tryValue(mode)) {
+    if (mode !== TRY_COCK) {
+      schedule.found = 0
+      return
+    }
+    let k = 1
+    for (; k < PASS_SCAN; k++) {
+      schedule.value = most * (1 - k / PASS_SCAN)
+      if (tryValue(mode)) break
+    }
+    if (k === PASS_SCAN) {
+      schedule.found = 0
+      return
+    }
+    low = most * (1 - k / PASS_SCAN)
+    high = most * (1 - (k - 1) / PASS_SCAN)
+  }
   for (let i = 0; i < TURN_REFINE; i++) {
     schedule.value = (low + high) / 2
     if (tryValue(mode)) low = schedule.value
@@ -939,9 +960,10 @@ const readImpact = (input: HandPathInput, path: HandPath): boolean => {
 const EXACT_SHELL = 1e-9
 
 const solveArc = (input: HandPathInput, path: HandPath): void => {
-  const { windUp, trunk, wristLag, wristRange, follow, trunkFollow } = input.turn
-  const cock = Math.min(wristLag, wristRange, Math.max(0, windUp - trunk))
-  const handsTurn = Math.max(0, windUp - trunk - cock)
+  const { windUp, wristLag, wristRange, follow, trunkFollow } = input.turn
+  // the stroke's turn is the view's (the arm's sweep and the wrist's lag): the trunk, which carries the chest's frame, adds to it in the world and takes none of the hands'
+  const cock = Math.min(wristLag, wristRange, windUp)
+  const handsTurn = Math.max(0, windUp - cock)
   schedule.handsTurn = handsTurn
   schedule.cock = cock
   chooseCrossing(input, path)
@@ -957,8 +979,14 @@ const solveArc = (input: HandPathInput, path: HandPath): void => {
       schedule.found = cock
       largestPassing(TRY_COCK)
       cocked = schedule.found
+      // the turn the wrist could not cock is the hands' to make, with the cock it holds
+      if (cocked > 0) {
+        schedule.cock = cocked
+        schedule.found = Math.max(0, windUp - cocked)
+        largestPassing(TRY_TURN)
+        turned = schedule.found
+      }
     }
-    turned = 0
   }
   schedule.handsTurn = turned
   schedule.cock = cocked
@@ -966,7 +994,7 @@ const solveArc = (input: HandPathInput, path: HandPath): void => {
   path.handsTurn = turned
   path.wristCock = cocked
   path.crossing = schedule.crossing
-  path.turnEffective = Math.min(windUp, trunk + cocked + turned)
+  path.turnEffective = Math.min(windUp, cocked + turned)
   schedule.found = Math.max(0, follow - trunkFollow)
   largestPassing(TRY_FOLLOW)
   path.followTurn = schedule.found
