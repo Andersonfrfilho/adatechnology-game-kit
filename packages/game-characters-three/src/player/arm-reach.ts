@@ -103,9 +103,10 @@ export type ArmReach = {
   handPose(side: Side): HandPose
   /**
    * Where `apply(targets, view)` would bring each hand, with the arms, the chest and what the reach keeps from frame to frame put back after: a tool asks this before the reach so it
-   * asks the hand only for what the arm gives. Null after an `apply` not yet put back (`restore`). The same objects each call, written in place.
+   * asks the hand only for what the arm gives. Null after an `apply` not yet put back (`restore`). The same objects each call, written in place. `reuse`: the body is as it was at
+   * the last trial (its caller knows it is), and that trial's frames of the body are reached on again instead of read: the same answers, without reading the scene.
    */
-  trial(targets: HandTargets, view?: ReachView | null): Readonly<Record<Side, HandPose>> | null
+  trial(targets: HandTargets, view?: ReachView | null, reuse?: boolean): Readonly<Record<Side, HandPose>> | null
   /** The arm's length from the shoulder joint to the middle of the palm, stretched, metres of the world (the rig's own bones, at the body's scale). */
   length(side: Side): number
   /**
@@ -173,7 +174,8 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     upperTurn: new THREE.Quaternion(), turn: new THREE.Quaternion(), twist: 0,
     relative: { R: new THREE.Matrix4(), L: new THREE.Matrix4() }, parent: { R: new THREE.Matrix4(), L: new THREE.Matrix4() }, parentInverse: { R: new THREE.Matrix4(), L: new THREE.Matrix4() },
     shoulder: { R: new THREE.Vector3(), L: new THREE.Vector3() }, scale: { R: 1, L: 1 }, swivel: { R: 0, L: 0 },
-    hand: { R: newPoseOf(), L: newPoseOf() }, reached: { R: false, L: false }, kept: new THREE.Quaternion(), at: new THREE.Vector3(), scratch: new THREE.Vector3(), m: new THREE.Matrix4(),
+    hand: { R: newPoseOf(), L: newPoseOf() }, reached: { R: false, L: false }, reuse: false, readTwist: 0,
+    handNow: { R: newPoseOf(), L: newPoseOf() }, readParentInverse: { R: new THREE.Matrix4(), L: new THREE.Matrix4() }, kept: new THREE.Quaternion(), at: new THREE.Vector3(), scratch: new THREE.Vector3(), m: new THREE.Matrix4(),
   }
   function newPoseOf(): HandPose {
     return { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }
@@ -192,8 +194,12 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       const arm = arms[side]
       frames.relative[side].multiplyMatrices(frames.m, arm.g.parent!.matrixWorld)
       frames.scale[side] = arm.g.getWorldScale(frames.scratch).y
+      // a hand not asked hangs as the pose has it: kept with its shoulder's parent, for the chest's turn to carry
+      frames.readParentInverse[side].copy(arm.g.parent!.matrixWorld).invert()
+      copyPose(frames.handNow[side], poseOfHand(side))
     }
-    turnChestTo(upper.rotation.y)
+    frames.readTwist = upper.rotation.y
+    turnChestTo(frames.readTwist)
   }
   /** The chest turned to `twist` about its own y (`upper.rotation.y`, as `turnChest` turns it): the chest, the shoulders' parents and the shoulders, recomposed. */
   const turnChestTo = (twist: number): void => {
@@ -744,8 +750,10 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       // with it, and the hand landed off the place it had just been asked for (a shovel at rest 12 degrees off its grip, an axe 7): reaching what a reach gave changes nothing.
       const kept = !trialing && applied && !!asked && isAt(working, asked)
       support = working === 'L' ? 'R' : 'L'
-      if (trialing) readFrames()
-      else {
+      if (trialing) {
+        if (frames.reuse) turnChestTo(frames.readTwist)
+        else readFrames()
+      } else {
         if (kept) restoreArm(support)
         else {
           // any other reach starts again from the pose, not from the last one
@@ -780,7 +788,7 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     },
     handPose: (side) => poseOfHand(side),
     restore,
-    trial(targets, view) {
+    trial(targets, view, reuse = false) {
       if (applied) return null
       if (!targets || (!targets.R && !targets.L)) {
         copyPose(trialPoses.R, poseOfHand('R'))
@@ -789,21 +797,18 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       }
       // the reach in vector maths on the frames the pose has (`frames`): the scene, the elbows' memory and the landed arms are left as they are
       trialing = true
+      frames.reuse = reuse
       frames.swivel.R = swivel.R
       frames.swivel.L = swivel.L
       frames.reached.R = false
       frames.reached.L = false
       const rest = atRest
-      const twist = upper.rotation.y
       armReach.apply(targets, view)
       for (const side of SIDES) {
         if (frames.reached[side]) copyPose(trialPoses[side], frames.hand[side])
-        else {
-          // an arm not reached hangs as the pose has it, carried by the chest's turn
-          const now = poseOfHand(side)
-          if (frames.twist === twist) copyPose(trialPoses[side], now)
-          else poseThrough(frames.parent[side], poseThrough(frames.m.copy(arms[side].g.parent!.matrixWorld).invert(), now, trialPoses[side]), trialPoses[side])
-        }
+        // an arm not reached hangs as the pose has it, carried by the chest's turn
+        else if (frames.twist === frames.readTwist) copyPose(trialPoses[side], frames.handNow[side])
+        else poseThrough(frames.parent[side], poseThrough(frames.readParentInverse[side], frames.handNow[side], trialPoses[side]), trialPoses[side])
       }
       trialing = false
       atRest = rest

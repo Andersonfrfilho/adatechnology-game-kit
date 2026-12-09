@@ -72,6 +72,8 @@ const LIE = { knee: 0.08, armZ: 0.12, elbow: -0.1 }
 const DOWN = { thighWalk: 0.5, shinSwing: 0.85, shinBend: 1.3, armHigh: -2.8, armLow: -0.35, armWave: 0.3, armZ: 0.5, armZWave: 0.3, tilt: 1.5, roll: 0.3, hipY: 0.16, hipZ: 0.6, hipZFlip: 1.2 } // :29-:47, :74
 /** `playerHand()`: the elbow-to-hand offset of the weapon hand (the weapon hand is the puppet's right, at -x). */
 const HAND_OFFSET = { x: 0, y: -0.33, z: 0.04 }
+/** A number absent from a trial's key (`sameTrialKey`): never one the body has. */
+const ABSENT = -1e300
 
 /** Where a tried reach brings each hand, and for a blow tried at its impact where the shoulder joints are then (world space): the blow swings about them. */
 export type TrialPoses = Readonly<Record<'R' | 'L', HandPose>> & { readonly shoulders?: Readonly<Record<'R' | 'L', Vec3>>; readonly chest?: HandPose }
@@ -394,6 +396,14 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const shells = { R: { joint: [0, 0, 0] as [number, number, number], near: 0, far: 0, cock: 0 }, L: { joint: [0, 0, 0] as [number, number, number], near: 0, far: 0, cock: 0 } }
   const trialChest = { at: new THREE.Vector3(), turn: new THREE.Quaternion() }
   const atTrial: CommitWeights = { turn: 0, step: 0 }
+  /**
+   * The body a trial reached on, kept for the next one while nothing it reads has changed (a blow's decision asks the arm hundreds of times at one moment of its clip): the moment asked
+   * and the blow's commit, the clip as it runs, the live commit, the body's frames from its parent to each hand (place, turn, scale), and a count every call that changes the body
+   * moves on (`poseEpoch`). Equal keys reach on the frames the last trial read (`ArmReach.trial` `reuse`), with the shoulders and the chest it read: the same answers.
+   */
+  let poseEpoch = 0
+  const trialKey = { now: new Float64Array(0), last: new Float64Array(0), has: false, run: null as ClipRun | null, clip: null as PoseClip | null, ask: null as unknown }
+  const trialKept = { shoulders: { R: [0, 0, 0] as Vec3, L: [0, 0, 0] as Vec3 }, chest: { position: [0, 0, 0] as Vec3, quaternion: [0, 0, 0, 1] as [number, number, number, number] } }
   for (const side of ['R', 'L'] as const) {
     sockets[side].name = `hand_${side}`
     sockets[side].position.set(HAND_OFFSET.x, HAND_OFFSET.y, HAND_OFFSET.z)
@@ -433,7 +443,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   })
   // the hands the last `reach` asked for: only those hold a tool to seat
   const asked = { R: false, L: false }
-  const armReach = createArmReach(THREE, rig, { R: hands.find((hand) => hand.side < 0)!.hg, L: hands.find((hand) => hand.side > 0)!.hg })
+  const reachHands = { R: hands.find((hand) => hand.side < 0)!.hg, L: hands.find((hand) => hand.side > 0)!.hg }
+  const armReach = createArmReach(THREE, rig, reachHands)
   type HandStrikeKept = { weight: number; commitStep: number; commit: StrikeCommitShares | null }
   // the blow's commit (`HandTargets.strike`): the last one the hands were asked with, kept for the blow's clip, and its weights now
   const strikeCommit = createStrikeCommit(THREE, rig)
@@ -1057,6 +1068,72 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   // the places a weapon is put away, read off the body at rest before it ever moves
   const slots = createBodySlots(THREE, rig, root, heightScale)
 
+  // the objects a trial reads, from the chest up to the root and from each hand up to the chest (`trialKey`)
+  const trialObjects: THREE_NS.Object3D[] = []
+  const objectsOfTrial = (): THREE_NS.Object3D[] => {
+    if (trialObjects.length) return trialObjects
+    const chest = rig.upper as unknown as THREE_NS.Object3D
+    for (let at: THREE_NS.Object3D | null = chest; at; at = at === root ? null : at.parent) trialObjects.push(at)
+    for (const side of ['R', 'L'] as const) for (let at: THREE_NS.Object3D | null = reachHands[side] as unknown as THREE_NS.Object3D; at && at !== chest; at = at.parent) trialObjects.push(at)
+    return trialObjects
+  }
+  /** Writes what a trial at `strike` reads of the body into `trialKey.now`; true when it is what the last trial read. An absent number is written as `ABSENT`. */
+  const sameTrialKey = (strike: HandStrike | null | undefined, working: 'R' | 'L', tried: boolean): boolean => {
+    const objects = objectsOfTrial()
+    const size = 34 + objects.length * 10
+    if (trialKey.now.length !== size) {
+      trialKey.now = new Float64Array(size)
+      trialKey.last = new Float64Array(size)
+      trialKey.has = false
+    }
+    const key = trialKey.now
+    let k = 0
+    key[k++] = poseEpoch
+    key[k++] = tried ? 1 : 0
+    key[k++] = working === 'L' ? 1 : 0
+    key[k++] = strike?.weight ?? ABSENT
+    key[k++] = strike?.commitStep ?? ABSENT
+    key[k++] = strike?.at ?? ABSENT
+    const commit = strike?.commit
+    key[k++] = commit ? commit.hipTurn : ABSENT
+    key[k++] = commit ? commit.chestTurn : ABSENT
+    key[k++] = commit ? commit.lean : ABSENT
+    key[k++] = commit ? commit.followTurn : ABSENT
+    key[k++] = fall
+    key[k++] = run ? run.time : ABSENT
+    key[k++] = run ? run.weight : ABSENT
+    key[k++] = run ? run.target : ABSENT
+    key[k++] = run ? run.blend : ABSENT
+    key[k++] = committed.live ? 1 : 0
+    key[k++] = committed.weights.turn
+    key[k++] = committed.weights.step
+    const parent = root.parent
+    for (let i = 0; i < 16; i++) key[k++] = parent ? parent.matrixWorld.elements[i]! : ABSENT
+    for (const at of objects) {
+      key[k++] = at.position.x
+      key[k++] = at.position.y
+      key[k++] = at.position.z
+      key[k++] = at.quaternion.x
+      key[k++] = at.quaternion.y
+      key[k++] = at.quaternion.z
+      key[k++] = at.quaternion.w
+      key[k++] = at.scale.x
+      key[k++] = at.scale.y
+      key[k++] = at.scale.z
+    }
+    let same = trialKey.has && trialKey.run === run && trialKey.clip === (run?.clip ?? null) && trialKey.ask === committed.ask
+    for (let i = 0; same && i < size; i++) same = key[i] === trialKey.last[i]
+    return same
+  }
+  /** Keeps the key `sameTrialKey` last wrote, for the trial that read the body. */
+  const keepTrialKey = (): void => {
+    trialKey.last.set(trialKey.now)
+    trialKey.has = true
+    trialKey.run = run
+    trialKey.clip = run?.clip ?? null
+    trialKey.ask = committed.ask
+  }
+
   return {
     root,
     rig,
@@ -1068,6 +1145,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       return run ? run.clip.id : null
     },
     update(dt, state = {}) {
+      poseEpoch++
       armReach.restore()
       strikeCommit.restore()
       bodyFoam.update(state.foam)
@@ -1228,6 +1306,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       armsHider.setView(viewOptions?.arms ? mode : 'third', camera)
     },
     play(clip, playOptions = {}) {
+      poseEpoch++
       const found = typeof clip === 'string' ? clips.get(clip) : clip
       if (!found) throw new Error(`Unknown pose clip: ${String(clip)}`)
       run = { clip: found, time: 0, weight: run?.weight ?? 0, target: 1, blend: playOptions.blend ?? blendDefault, ...(playOptions.onEvent ? { onEvent: playOptions.onEvent } : {}) }
@@ -1235,6 +1314,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       run.time = 0
     },
     stop() {
+      poseEpoch++
       if (run) run.target = 0
     },
     hand: (side) => sockets[side],
@@ -1254,7 +1334,13 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return null
       // a blow is tried on the body it will have at the moment asked (`HandStrike.at`; absent, its impact, committed by the weight asked), then put back as it is now
       const strike = targets.strike
-      const tried = strike?.commit && strike.weight > 0
+      const tried = !!strike?.commit && strike.weight > 0
+      // the body as the last trial read it: reached on again, posed and put back not again
+      if (sameTrialKey(strike, targets.working === 'L' ? 'L' : 'R', tried)) {
+        const again = armReach.trial(targets, view, true)
+        if (!again || !tried) return again
+        return { ...again, shoulders: { R: [...trialKept.shoulders.R] as unknown as Vec3, L: [...trialKept.shoulders.L] as unknown as Vec3 }, chest: { position: [...trialKept.chest.position] as unknown as Vec3, quaternion: [...trialKept.chest.quaternion] as [number, number, number, number] } }
+      }
       // and on the clip's own pose at that moment: its trunk turns and bends between now and then too (read and put back once per blow, not per frame)
       if (tried) strikeCommit.restore()
       const phases = tried && run ? phasesOfClip(run.clip) : null
@@ -1295,7 +1381,11 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
           shoulders: { R: jointOf('R'), L: jointOf('L') },
           chest: { position: [trialChest.at.x, trialChest.at.y, trialChest.at.z], quaternion: [trialChest.turn.x, trialChest.turn.y, trialChest.turn.z, trialChest.turn.w] },
         }
+        for (const side of ['R', 'L'] as const) for (let i = 0; i < 3; i++) (trialKept.shoulders[side] as unknown as number[])[i] = poses.shoulders![side][i]!
+        for (let i = 0; i < 3; i++) (trialKept.chest.position as unknown as number[])[i] = poses.chest!.position[i]!
+        for (let i = 0; i < 4; i++) trialKept.chest.quaternion[i] = poses.chest!.quaternion[i]!
       }
+      if (trial) keepTrialKey()
       if (tried) {
         strikeCommit.restore()
         if (before) animator.setPose(rig, before as PoseTargets)
@@ -1305,6 +1395,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       return poses
     },
     reach(targets, view) {
+      poseEpoch++
       if (targets?.strike && targets.strike.weight > 0) keepStrike(targets.strike, targets.working === 'L' ? 'L' : 'R')
       handWater.update(targets?.water)
       asked.R = !!targets?.R
