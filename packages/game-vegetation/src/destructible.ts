@@ -122,7 +122,12 @@ function partOf({ view, offset, ids, potted, movable }: PartParams): PartSpec {
   const material = ids[piece.material]
   const { shape, rotation } = shapeOf(view, size)
   const part: Mutable<PartSpec> = { id: view.id, material, shape, position, tags: tagsOf(view, material) }
-  if (rotation) part.rotation = rotation
+  if (rotation) {
+    part.rotation = rotation
+    // the root a plant grows from leans from where it grows: its middle is the middle of its centreline, which starts at the soil (not the middle of the box round a bent one,
+    // which left the foot of a leaning stem over the soil it stands in)
+    if (!view.parent && ROOT_KINDS.has(piece.kind) && piece.base && piece.axis && piece.length) for (let k = 0; k < 3; k++) position[k] = piece.base[k]! + offset[k]! + piece.axis[k]! * (piece.length / 2)
+  }
   part.fill = fillOf(view, material)
   if (piece.kind === 'fruit' || view.sub === 'wood') part.mass = 15
   if (piece.kind === 'trunk') part.grain = 'y'

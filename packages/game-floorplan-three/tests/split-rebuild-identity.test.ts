@@ -50,11 +50,12 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // recorded again when a concrete slab came to be cast as blocks over its steel (`CAGED_ROLES`): the world holds its units; and when a door's frame came to
 // declare its doorway as its aperture (the rays and the blast pass the open doorway): without the aperture the old hashes come back, the split is untouched
 // recorded again when desks got a drawer and hampers and water tanks a lid; and when the roof came to be laid in patches and its drawn timber to rest on the
-// timber under it; and when each lighting point came to be a piece of the house hung from what is over it
+// timber under it; and when each lighting point came to be a piece of the house hung from what is over it; and when the houses came to draw their pictures and mirrors
+// as framed panels, the water tank stand as concrete and the sawn-board furniture board by board (101ceea3f, 31fbccf97, 55fc2d3c9: the world the charge goes off in holds other parts)
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, '490f59c09f18a87e5278c37a65f69438ee4314121012a65e3d65ed3cd6b70f88'],
-    ['sobrado', 2, 'a0a8c3961c24f5a69ea5ea878b7e0352c72c1f535a5769aefdb1c362b8831e14'],
+    ['single_storey_a', 1, '409d7e7a6988400c9df165e03c545ebfa1ef7879e1a40727d0cc3b6e06d9b96b'],
+    ['sobrado', 2, 'b7275ba2d0a522877b95032f632d946481e6793a638b9ea80f05982d912180b4'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)
