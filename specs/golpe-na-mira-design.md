@@ -552,3 +552,25 @@ None of them came from the first drawn frame's dt: the decision reads the rest w
 - **Gates:** 135 → 134 (cock ceiling) → 131 (knife fallback, every sample written, neighbour halvings) → 129 (step halvings). Per suite: edge-forward 1, aim-strike 38, melee-grip 68, melee-hands-first 22. No failure is new against the 130 before the prepared decision. 1p right crowbar now passes.
 - **The key check, charged to the budget (2cc2b3c28).** `pending` read the whole key every frame: both hold frames and two body trials, 0.24 ms median, p90 0.30, outside the budget. Now `prepare` (called by every update) marks the key unread, `pending` only reports that a read or a decision is due, and the read runs in `run`. `pending` costs 0.0004 ms median, 0.0005 ms at p90. Test `blow-prepared-pending`: no body trial is asked inside `pending`.
 - **Attempt 1 (held table): parked.** The hatchet regression shows that the edge-leads-the-head rule and the held edge still disagree when the hands turn little. The patch is kept outside the tree.
+
+### 12.7 Windup and recovery asked of the arm (Cause B): stopped, measured (2026-12-09)
+
+Section split measured on melee-grip and melee-hands-first, per frame. The probe is a copy of each test that logs every frame's value with the blow section, and it has been removed. Failing tests are counted by the section of their worst frame. At HEAD 3603ed2d8:
+
+- 1p turn: windup 17, recover 9, strike 4, follow 1.
+- 3p turn: windup 13, recover 13, follow 4, strike 4.
+- 1p fist off the haft (hands-first): recover 12, windup 10.
+
+Three tries, none committed:
+
+1. **The arm asked of every windup and recovery sample; a table it doesn't hold doesn't fit.** Gate tests 90 → 91 (one new failure, 1p left kabar), none fixed. The misses don't move. At the attack, 3 to 5 windup samples and up to 8 recovery samples aren't held, and no neighbour fits, so the decided table is drawn anyway.
+2. **The sample the arm doesn't hold is laid as the arm holds it there (`HandPathHold.lay`, settled three times).** The test results don't change at all. The cause is two sources for one turn: `strike-stroke`'s `betweenInto` draws the windup and recovery turn as its own slerp between the ends. It reads only the samples' grips and slides, never their tool or edge, so whatever the table asks there is never drawn.
+3. **The stroke draws the table's turn at each windup and recovery sample, eased between samples (the ends kept as the stroke's).** Frames over the limit, 3p turn: windup 133 → 59, recover 145 → 49. 1p fist off the haft: windup 66 → 67, recover 48 → 40. Gate tests 90 → 88: 1p right kabar, knife and tactical knife pass. But 1p right crowbar now fails, 55 mm at the windup's last frames.
+   - The crowbar's laid turn jumps 34 degrees between windup samples 5 and 6.
+   - The probe asked the body's trial at each drawn frame. In 3p the trial equals the drawn hand to the digit, in turn and in position. In 1p the hatchet's trial gave 16 mm where the drawn fist was 33 mm off.
+   - The frames that miss sit between two samples the arm holds, where the turn it holds for the eased target changes fast: the arm's swivel folds. That is the swivel search, decision (b), the owner's.
+   - Patch kept outside the tree: `~/.cache/gk-bugs-tmp/zz-causeB-table-turn.patch` (probes included).
+
+What is left after try 3 is mostly the strike and the follow-through in 3p: hand turn median 17 degrees in the strike and 24 in the follow-through. That is the edge-leads rule against the held edge, the parked Attempt 1.
+
+**Clip at `begin`.** The chests the decision tries at `begin` on the planned run (`plannedRun`, clip not yet playing) equal the live chests to the digit on every frame of the blow except the first (1.2 to 1.6 degrees, the frame the clip comes in), and the body's trial on the live clip shows the same first-frame difference. So the clip planned is the clip that plays. The 0.6 mm at the air blow's impact doesn't come from the clip. Its source isn't found.
