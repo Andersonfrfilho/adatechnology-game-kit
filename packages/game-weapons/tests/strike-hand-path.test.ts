@@ -10,7 +10,7 @@ import type { ArmShell, Vec3 } from '@adatechnology/game-contracts'
 
 import { createHandPath, handPathPointsInto, solveHandPath } from '../src'
 import type { HandPathPlane } from '../src'
-import { EXACT, HALF_WIDTH, HEAD, LEFT, RIGHT, SLIDE, TORSO, cases, dot, fullReach, inputOf, length, minus, plus, unit } from './support/hand-path-body'
+import { EXACT, HALF_WIDTH, HEAD, LEFT, RIGHT, SLIDE, TORSO, TRUNK_SHARE, cases, dot, fullReach, inputOf, length, minus, plus, unit } from './support/hand-path-body'
 
 /** The impact to a millimetre. */
 const IMPACT_WITHIN = 0.001
@@ -113,6 +113,20 @@ describe('the hands of a blow travel inside the arms', () => {
       if (path.handsTurn < least - EXACT) short.push(`${each.name} ${path.handsTurn.toFixed(3)} < ${least.toFixed(3)}`)
     }
     expect(short, 'swings whose hands turn less than the arm does').toEqual([])
+  })
+
+  it("the follow-through is the arms' too: the trunk's turn after the impact takes none of it", () => {
+    // `followTurn` is measured in the view's frame like the strike's turn; the trunk that turns on past the impact carries the chest's frame and adds to it in the world
+    const path = createHandPath()
+    const taken: string[] = []
+    for (const each of cases) {
+      if (each.attack.stroke.path === 'thrust') continue
+      const input = inputOf(each, fullReach(each, path))
+      const alone = solveHandPath(input, path).followTurn
+      const turned = solveHandPath({ ...input, turn: { ...input.turn, trunkFollow: TRUNK_SHARE * input.turn.follow } }, path).followTurn
+      if (Math.abs(turned - alone) > EXACT) taken.push(`${each.name} ${alone.toFixed(3)} → ${turned.toFixed(3)}`)
+    }
+    expect(taken, 'swings whose follow-through the trunk took').toEqual([])
   })
 
   it("the chord is measured from where the trunk's trials put the strike's start (`trunkMotion`), not from a turn about the centre", () => {

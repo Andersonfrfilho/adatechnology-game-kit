@@ -39,7 +39,7 @@ export interface HandPathTurn {
    * of `windUp` (measured in the view's frame: the arm's sweep and the wrist's lag) and takes none of the hands' turn; it only moves where the strike's start is (the chord's lead).
    */
   readonly trunk: number
-  /** The trunk's turn about the arc's axis from the impact to the follow-through's end. */
+  /** The trunk's turn about the arc's axis from the impact to the follow-through's end: like `trunk`, it carries the chest's frame and takes none of `follow` (the view's). */
   readonly trunkFollow: number
   /** Radians the tool trails the hands at the strike's start (`StrokeShape.wristLag`). */
   readonly wristLag: number
@@ -960,7 +960,7 @@ const readImpact = (input: HandPathInput, path: HandPath): boolean => {
 const EXACT_SHELL = 1e-9
 
 const solveArc = (input: HandPathInput, path: HandPath): void => {
-  const { windUp, wristLag, wristRange, follow, trunkFollow } = input.turn
+  const { windUp, wristLag, wristRange, follow } = input.turn
   // the stroke's turn is the view's (the arm's sweep and the wrist's lag): the trunk, which carries the chest's frame, adds to it in the world and takes none of the hands'
   const cock = Math.min(wristLag, wristRange, windUp)
   const handsTurn = Math.max(0, windUp - cock)
@@ -995,7 +995,7 @@ const solveArc = (input: HandPathInput, path: HandPath): void => {
   path.wristCock = cocked
   path.crossing = schedule.crossing
   path.turnEffective = Math.min(windUp, cocked + turned)
-  schedule.found = Math.max(0, follow - trunkFollow)
+  schedule.found = Math.max(0, follow)
   largestPassing(TRY_FOLLOW)
   path.followTurn = schedule.found
   schedule.value = schedule.found
