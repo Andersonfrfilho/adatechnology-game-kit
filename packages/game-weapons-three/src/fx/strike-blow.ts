@@ -29,6 +29,21 @@ const HELD_TURN_SLACK = 0.01
 const HOLD_SETTLE = 6
 /** Numbers of the inputs a decision reads (`keyInto`): the eye, the aim, both hold frames, the hand group, the hold's targets, the grip and the body's chest tried at two moments. */
 const KEY_LENGTH = 16 + 3 + 2 * 27 + 16 + 14 + 3 + 14
+/** Steps a second of the fixed clock the body and the blow are drawn on (`game-runtime`'s scheduler, the room's update). */
+const STEPS_PER_SECOND = 60
+/** Below this share of a step a time is on the step's grid (floating point only). */
+const ON_STEP = 1e-6
+/**
+ * A clip's phases with its impact at the first step of the fixed clock that reaches it, the step the body fires the impact on, into `out`: a blow decided for the clip's own time
+ * between two steps was drawn a step later, 3.3 ms past it (a stab 0.7 to 1 mm farther along its aim than decided). By division, so a time on the grid (0.2, 0.3) stays exact.
+ */
+export const impactOnStep = (phases: BlowPhases, out: { strike: number; impact: number; recover: number }): BlowPhases => {
+  out.strike = phases.strike
+  // never before the clip starts (an impact at 0 stays 0, not -0)
+  out.impact = Math.max(0, Math.ceil(phases.impact * STEPS_PER_SECOND - ON_STEP)) / STEPS_PER_SECOND
+  out.recover = phases.recover
+  return out
+}
 /** What a key holds where an input is absent (no aim target, one hand). */
 const ABSENT = -1e300
 /** Thrown inside a prepared decision when its frame's time is spent (`StrikeBlow.queue`), caught where it was started: made once. */
@@ -176,6 +191,8 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   const trial: { weight: number; commitStep: number; commit: StrikeCommitShares; at: number; clip: string; clipHand: ToolHand } = { weight: 1, commitStep: 0, commit, at: 0, clip: '', clipHand: 'R' }
   const landing = { point: new THREE.Vector3(), distance: 0, onSurface: false }
   const decidedProbe: StrikeProbe = { choke: 0, commitStep: 0, close: false }
+  // the phases a blow is drawn on (`impactOnStep`), the blow's and the prepared one's own
+  const onStep = { blow: { strike: 0, impact: 0, recover: 0 }, prep: { strike: 0, impact: 0, recover: 0 } }
   const blow = { attack: null as MeleeAttack | null, phases: null as BlowPhases | null, duration: 0, model: null as THREE_NS.Object3D | null, hand: null as THREE_NS.Object3D | null, id: '', decided: false, failed: false }
   const reach = { surface: null as number | null, near: 0, far: 0, step: 0, trialStep: Number.NaN, twoHands: false }
   const turns = { effective: 0, asked: 0 }
@@ -188,8 +205,8 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
    * last update (`prepare`), which is the queue's work too: read in `pending`, outside the frame's budget, it cost 0.24 ms a frame.
    */
   const prep = {
-    attack: null as MeleeAttack | null, phases: null as BlowPhases | null, duration: 0, model: null as THREE_NS.Object3D | null, id: '', hand: null as THREE_NS.Object3D | null,
-    keyLength: 0, ready: false, checked: false, decided: false, on: false, calls: 0, kept: 0, fresh: 0, deadline: 0, clock: null as (() => number) | null,
+    attack: null as MeleeAttack | null, phases: null as BlowPhases | null, clipPhases: null as BlowPhases | null, duration: 0, model: null as THREE_NS.Object3D | null, id: '',
+    hand: null as THREE_NS.Object3D | null, keyLength: 0, ready: false, checked: false, decided: false, on: false, calls: 0, kept: 0, fresh: 0, deadline: 0, clock: null as (() => number) | null,
   }
   const prepKey = new Float64Array(KEY_LENGTH)
   const liveKey = new Float64Array(KEY_LENGTH)
@@ -313,7 +330,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     preparedHand.position.copy(hand.position)
     preparedHand.quaternion.copy(hand.quaternion)
     blow.attack = prep.attack
-    blow.phases = prep.phases
+    blow.phases = impactOnStep(prep.phases!, onStep.blow)
     blow.duration = prep.duration
     blow.model = prep.model
     blow.id = prep.id
@@ -837,12 +854,12 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
       // the prepared decision is the blow's when it was made for this blow on the inputs it reads now
       const prepared =
         prep.ready && prep.decided && prep.attack === attack && prep.model === model && prep.id === id && prep.hand === hand && prep.duration === duration &&
-        prep.phases !== null && prep.phases.strike === phases.strike && prep.phases.impact === phases.impact && prep.phases.recover === phases.recover &&
-        keyInto(liveKey, hand, model, attack, phases) && keyIsKept()
+        prep.clipPhases !== null && prep.clipPhases.strike === phases.strike && prep.clipPhases.impact === phases.impact && prep.clipPhases.recover === phases.recover &&
+        keyInto(liveKey, hand, model, attack, impactOnStep(phases, onStep.blow)) && keyIsKept()
       forgetPrepared()
       prep.attack = null
       blow.attack = attack
-      blow.phases = phases
+      blow.phases = impactOnStep(phases, onStep.blow)
       blow.duration = duration
       blow.model = model
       blow.id = id
@@ -872,10 +889,11 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     },
     prepare(attack, phases, duration, model, id, hand) {
       prep.checked = false
-      if (attack === prep.attack && phases === prep.phases && duration === prep.duration && model === prep.model && id === prep.id && hand === prep.hand) return
+      if (attack === prep.attack && phases === prep.clipPhases && duration === prep.duration && model === prep.model && id === prep.id && hand === prep.hand) return
       forgetPrepared()
       prep.attack = attack
-      prep.phases = phases
+      prep.clipPhases = phases
+      prep.phases = phases ? impactOnStep(phases, onStep.prep) : null
       prep.duration = duration
       prep.model = model
       prep.id = id

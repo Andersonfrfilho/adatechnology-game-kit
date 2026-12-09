@@ -11,16 +11,6 @@ import type { AvatarViewMode } from './head-hiding'
 import type { THREE_NS } from '../three'
 import type { BodyFoamAmounts } from './body-foam'
 
-/** Steps a second of the fixed clock the body and the blow run on (`game-runtime`'s scheduler, the room's update). */
-const STEPS_PER_SECOND = 60
-/** Below this share of a step an event time is on the step's grid (floating point only). */
-const ON_STEP = 1e-6
-/**
- * The impact a clip marks, at the first step of the fixed clock that reaches it: the step the clip fires its impact event on. A blow decided at the clip's own time between two
- * steps was drawn a step later, 3.3 ms past it: a stab 0.7 mm farther along its aim than decided.
- */
-const impactOnStep = (phases: BlowPhases): BlowPhases => ({ ...phases, impact: Math.ceil(phases.impact * STEPS_PER_SECOND - ON_STEP) / STEPS_PER_SECOND })
-
 /** What `@adatechnology/game-test-room` calls a `RoomAvatar`, restated here so this package does not depend on the room. */
 export type RoomAvatarLike = {
   root: THREE_NS.Object3D
@@ -219,8 +209,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
     },
     strikePhases: (clipId) => {
       const clip = strikes.get(clipId)
-      const phases = clip ? phasesOfClip(clip) : null
-      return phases ? impactOnStep(phases) : null
+      return clip ? phasesOfClip(clip) : null
     },
   }
 }
