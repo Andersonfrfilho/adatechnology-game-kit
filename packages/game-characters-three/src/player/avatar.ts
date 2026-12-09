@@ -23,7 +23,7 @@ import { createOutfit, type Outfit } from './outfit'
 import { createBodySlots } from './body-slots'
 import type { BodySlotName } from './body-slots'
 import { buildHand, buildPalm } from '../rich/accessories/hands'
-import { BUILDER_MOUTH, createBestBuilder, isShoeMesh } from '../rich/best-builder'
+import { BUILDER_MOUTH, createBestBuilder, isShoeMesh, SHOE_ANKLE } from '../rich/best-builder'
 import { createRigAnimator } from '../rich/animator'
 import type { PoseTargets, RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
@@ -360,6 +360,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   /** The shoes of the legs it has (a tiptoe tips them). */
   const shoes: THREE_NS.Object3D[] = []
   body.traverse((object) => void (isShoeMesh(object) && shoes.push(object)))
+  /** Where each shoe sits as built, from the ankle it turns about (`SHOE_ANKLE`). */
+  const shoeFromAnkle = shoes.map((shoe) => [shoe.position.y - SHOE_ANKLE[1], shoe.position.z - SHOE_ANKLE[2]] as const)
 
   // walk: the profile follows the speed (arm swing and bob are the shader's numbers times the stride)
   const profile: { -readonly [K in keyof GaitProfile]: GaitProfile[K] } = { f: 1.1, a: 0.28, k: 0.35, arm: WALK_ARM, bob: WALK_BOB }
@@ -900,7 +902,17 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const placeFeet = (rise: number, squat: number): void => {
     const share = Math.min(1, Math.max(0, rise / TIPTOE_RISE))
     rig.fig.position.y += rise * heightScale
-    for (const shoe of shoes) shoe.rotation.x = TIPTOE_SHOE * share - BODY_SQUAT.thigh * squat
+    const tip = TIPTOE_SHOE * share - BODY_SQUAT.thigh * squat
+    const cos = Math.cos(tip)
+    const sin = Math.sin(tip)
+    // about the ankle, not the shoe's middle: the foot stays on the end of the shin
+    for (let index = 0; index < shoes.length; index++) {
+      const shoe = shoes[index]!
+      const [y, z] = shoeFromAnkle[index]!
+      shoe.rotation.x = tip
+      shoe.position.y = SHOE_ANKLE[1] + y * cos - z * sin
+      shoe.position.z = SHOE_ANKLE[2] + y * sin + z * cos
+    }
   }
 
   /** The squat of a hand reaching low, `depth` deep (`BODY_SQUAT` of game-contracts, the geometry the reach plans with): thighs forward, knees bent twice as far, the trunk over them. */

@@ -30,6 +30,8 @@ export const isHairMesh = (object: THREE_NS.Object3D): boolean => HAIR.has(objec
 /** The shoes (a body up on its toes tips them toe down), kept out of the rig so the built body stays byte for byte what it was. */
 const SHOES = new WeakSet<THREE_NS.Object3D>()
 export const isShoeMesh = (object: THREE_NS.Object3D): boolean => SHOES.has(object)
+/** Where the shin ends in its knee group, the ankle: a shoe tipped for a squat or a rise turns about it, so the foot stays on the leg. */
+export const SHOE_ANKLE: readonly [number, number, number] = [0, -0.38, 0]
 
 export type BestLegRig = { g: THREE_NS.Group; kn: THREE_NS.Group; s: number; base: number; kBase: number; lost: boolean | undefined }
 export type BestArmRig = { g: THREE_NS.Group; el: THREE_NS.Group; s: number; base: number; eBase: number }
