@@ -84,6 +84,8 @@ cases.push(['destruction/spall', () => destroyed(({ world, d }) => world.hitPart
 // breach, spall and fracture once more when a shot came to dent sheet metal round its hole, not the whole panel (79e82188f, MAX_WIDEN): the same objects, the dented sheets keep their shape away from the hole
 // every house recorded again, breach, spall and fracture with them, when the house came to draw its plants only from the vegetation SDK (aca8447d9, owner's decision 2026-12-07): one mesh per plant piece, more objects
 // 22 houses, breach, spall and fracture once more when the flowers came to share the foliage's material (2fa811377): the same objects, one material fewer
+// media_terrea_moderna (its fruit tree) when each fruit came to hang its stalk's length below where the stalk leaves the leaves, and fracture when a loose piece's engine
+// body came to have its centre of mass where the kit has the weight of its parts (`massCentre`): the same objects, only where the fruit hangs and where the debris lands
 cases.push(['destruction/fracture', () => destroyed(({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }))])
 // the specimens include rural typologies: their pack is registered when the first specimen is drawn (after the houses)
 let rural = false
