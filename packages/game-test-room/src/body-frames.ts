@@ -16,7 +16,7 @@ const AIM_REACH = 200
 export type BodyFramesDeps = {
   readonly THREE: typeof THREE_NS
   readonly camera: THREE_NS.Object3D
-  readonly avatar: () => Pick<RoomAvatar, 'shoulder' | 'chest' | 'armShell' | 'armLength' | 'eye' | 'reachEnvelope' | 'whileUpdated'> | null
+  readonly avatar: () => Pick<RoomAvatar, 'shoulder' | 'chest' | 'armShell' | 'clearance' | 'armLength' | 'eye' | 'reachEnvelope' | 'whileUpdated'> | null
   /** The first-person arms' shell of a side while they are drawn (`RoomFirstPersonArms.shell`), null in the third person. */
   readonly firstShell?: (side: ToolHand) => { readonly near: number; readonly far: number } | null
   /** The view's turn: yaw and pitch, radians. */
@@ -69,7 +69,8 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
     const bodyShell = body?.armShell?.(hand)
     const first = firstShell?.(hand)
     const shell = bodyShell ? { joint: [...bodyShell.joint] as Vec3, near: Math.max(bodyShell.near, first?.near ?? 0), far: Math.min(bodyShell.far, first?.far ?? Infinity), ...(bodyShell.cock !== undefined ? { cock: bodyShell.cock } : {}) } : null
-    const frame = { position, quaternion, joint, ...(body?.armLength ? { reach: body.armLength(hand) } : {}), ...(chest ? { chest } : {}), ...(shell ? { shell } : {}) }
+    const clearance = body?.clearance?.()
+    const frame = { position, quaternion, joint, ...(body?.armLength ? { reach: body.armLength(hand) } : {}), ...(chest ? { chest } : {}), ...(shell ? { shell } : {}), ...(clearance ? { clearance } : {}) }
     return strike ? { ...frame, strike: { near: strike.near, far: strike.far, ...(strike.step !== undefined ? { step: strike.step } : {}) } } : frame
   }
   return {

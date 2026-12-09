@@ -8,8 +8,8 @@
  */
 import type * as THREE_NS from 'three'
 import { DEFERRED_QUEUE_ID } from '@adatechnology/game-contracts'
-import type { ArmShell, BlowPhases, DeferredQueue, HandPose, HandStrike, HandTargets, HoldFrame, ReachTrial, ReachTrialOf, StrikeCommitShares, ToolHand, Vec3 } from '@adatechnology/game-contracts'
-import { CHORD_LEAD, HAND_PATH_SAMPLES, createHandPath, createStrikeDecision, decideStrike, handPathSectionStart, solveHandPath } from '@adatechnology/game-weapons'
+import type { ArmShell, BlowPhases, BodyClearance, DeferredQueue, HandPose, HandStrike, HandTargets, HoldFrame, ReachTrial, ReachTrialOf, StrikeCommitShares, ToolHand, Vec3 } from '@adatechnology/game-contracts'
+import { CHORD_LEAD, HAND_PATH_SAMPLES, HAND_PATH_SHAPES, createHandPath, createStrikeDecision, decideStrike, handPathSectionStart, solveHandPath } from '@adatechnology/game-weapons'
 import type { HandPath, HandPathHold, HandPathInput, HandPathSample, MeleeAttack, StrikeFit, StrikeProbe, StrikeQuery } from '@adatechnology/game-weapons'
 
 import { edgeDirectionOf, farQuarterOf, strikePointOf } from './strike-point'
@@ -27,8 +27,15 @@ const HOLD_COCKS = 4
 const HELD_TURN_SLACK = 0.01
 /** Times the impact's hold is asked again with the tool the arm gave, until the arm gives it back (`holdAtImpact`). */
 const HOLD_SETTLE = 6
-/** Numbers of the inputs a decision reads (`keyInto`): the eye, the aim, both hold frames, the hand group, the hold's targets, the grip and the body's chest tried at two moments. */
-const KEY_LENGTH = 16 + 3 + 2 * 27 + 16 + 14 + 3 + 14
+/** Numbers of the body's clearance in a key (`clearanceInto`): each sphere's middle and radius, each capsule's ends and radius, as many as a table takes. */
+const CLEARANCE_KEY = HAND_PATH_SHAPES * 4 + HAND_PATH_SHAPES * 7
+/**
+ * Numbers of the inputs a decision reads (`keyInto`): the eye, the aim, both hold frames, the body's clearance, the hand group, the hold's targets, the grip and the body's chest
+ * tried at two moments.
+ */
+const KEY_LENGTH = 16 + 3 + 2 * 27 + CLEARANCE_KEY + 16 + 14 + 3 + 14
+/** A body that names no head or trunk: the table keeps the tool out of nothing. */
+const NO_CLEARANCE: BodyClearance = { spheres: [], capsules: [] }
 /** Steps a second of the fixed clock the body and the blow are drawn on (`game-runtime`'s scheduler, the room's update). */
 const STEPS_PER_SECOND = 60
 /** Below this share of a step a time is on the step's grid (floating point only). */
@@ -180,7 +187,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   const turn: Writable<HandPathInput['turn']> = { windUp: 0, follow: 0, trunk: 0, trunkFollow: 0, wristLag: 0, wristRange: 0, minTurnShare: 0 }
   const input: Writable<HandPathInput> & { centre: Vec3; axis: Vec3; aim: Vec3 } = {
     path: 'arc', working: workingShell, support: null, slide: null, tool, impact, centre: [0, 0, 0], axis: [1, 0, 0], aim: [0, 0, -1], turn,
-    clearance: { spheres: [], capsules: [] }, view: null, rest: null, trunkMotion,
+    clearance: NO_CLEARANCE, view: null, rest: null, trunkMotion,
   }
   /** The body's arm asked of each sample (`HandPathHold`): the chest of each sample's moment, tried once a step, and the hand put back after each trial. */
   const sampleChests = Array.from({ length: SAMPLE_COUNT }, () => ({ ...chestOf(), step: Number.NaN }))
@@ -243,6 +250,21 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     }
     return out.ok ? out.numbers : null
   }
+  /** The numbers of the body's clearance into the key at `k` (`CLEARANCE_KEY` of them, `ABSENT` for a shape it lacks); the next index. */
+  const clearanceInto = (out: Float64Array, k: number, clearance: BodyClearance | undefined): number => {
+    for (let i = 0; i < HAND_PATH_SHAPES; i++) {
+      const sphere = clearance?.spheres[i]
+      for (let j = 0; j < 3; j++) out[k++] = sphere ? sphere.centre[j]! : ABSENT
+      out[k++] = sphere ? sphere.radius : ABSENT
+    }
+    for (let i = 0; i < HAND_PATH_SHAPES; i++) {
+      const capsule = clearance?.capsules[i]
+      for (let j = 0; j < 3; j++) out[k++] = capsule ? capsule.from[j]! : ABSENT
+      for (let j = 0; j < 3; j++) out[k++] = capsule ? capsule.to[j]! : ABSENT
+      out[k++] = capsule ? capsule.radius : ABSENT
+    }
+    return k
+  }
   /** The numbers of a hold frame into the key at `k` (27 of them, `ABSENT` for what it lacks); the next index. */
   const frameInto = (out: Float64Array, k: number, frame: HoldFrame | null | undefined): number => {
     for (let i = 0; i < 3; i++) out[k++] = frame?.position[i] ?? ABSENT
@@ -271,8 +293,10 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     for (let i = 0; i < 16; i++) out[k++] = camera.matrixWorld.elements[i]!
     const target = options.aimTarget?.() ?? null
     for (let i = 0; i < 3; i++) out[k++] = target ? target[i]! : ABSENT
-    k = frameInto(out, k, options.bodyHold?.())
+    const working = options.bodyHold?.()
+    k = frameInto(out, k, working)
     k = frameInto(out, k, options.supportBodyHold?.())
+    k = clearanceInto(out, k, working?.clearance)
     hand.updateMatrixWorld(true)
     for (let i = 0; i < 16; i++) out[k++] = model.matrixWorld.elements[i]!
     const targets = options.targetsNow()
@@ -711,6 +735,8 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     restPose.tool[1] = v.b.y
     restPose.tool[2] = v.b.z
     input.rest = restPose
+    // the head and the trunk the tool keeps out of, in the chest's frame as the shells are (specs/golpe-na-mira-design.md §2.4 rev. 3, R7)
+    input.clearance = working.clearance ?? NO_CLEARANCE
     local.restTurn.copy(chest.now.quaternion).invert().multiply(q.a)
     v.a.copy(local.edgeSquare).applyQuaternion(local.restTurn)
     holdPort.restEdge[0] = v.a.x

@@ -1,7 +1,7 @@
 import { ATTACK_CLIPS, phasesOfClip } from '@adatechnology/game-characters-people'
 import { mirrorPoseClip } from '@adatechnology/game-characters'
 import type { PoseClip } from '@adatechnology/game-characters'
-import type { ArmShell, BlowPhases, HandPose, HandTargets } from '@adatechnology/game-contracts'
+import type { ArmShell, BlowPhases, BodyClearance, HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import type { ReachEnvelope, ReachEnvelopeQuery, ReachView } from './arm-reach'
 import type { Outfit } from './outfit'
@@ -21,6 +21,8 @@ export type RoomAvatarLike = {
   chest(): THREE_NS.Object3D
   /** That arm's shell in a blow (`PlayerAvatar.armShell`). */
   armShell(side: 'R' | 'L'): ArmShell
+  /** The head and the trunk a blow's tool keeps out of (`PlayerAvatar.clearance`); absent, a body that does not say. */
+  clearance?(): BodyClearance
   armLength(side: 'R' | 'L'): number
   /** How near and how far from the shoulder joint that arm delivers the palm (`PlayerAvatar.reachEnvelope`). */
   reachEnvelope(side: 'R' | 'L', query?: ReachEnvelopeQuery): ReachEnvelope
@@ -183,6 +185,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
     shoulder: (side) => avatar.shoulder(side),
     chest: () => avatar.chest(),
     armShell: (side) => avatar.armShell(side),
+    clearance: () => avatar.clearance(),
     armLength: (side) => avatar.armLength(side),
     reachEnvelope: (side, query) => avatar.reachEnvelope(side, query),
     slot: (name) => avatar.slot(name),

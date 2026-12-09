@@ -14,7 +14,7 @@ import {
 } from '@adatechnology/game-characters'
 import type { GaitProfile, PoseClip, PoseClipEvent, PoseClipRegistry } from '@adatechnology/game-characters'
 import { PLUNGE_STROKE_SECONDS } from '@adatechnology/game-contracts'
-import type { ArmShell, BlowPhases, HandPose, HandStrike, HandTargets, StrikeCommitShares, Vec3 } from '@adatechnology/game-contracts'
+import type { ArmShell, BlowPhases, BodyClearance, HandPose, HandStrike, HandTargets, StrikeCommitShares, Vec3 } from '@adatechnology/game-contracts'
 import { phasesOfClip } from '@adatechnology/game-characters-people'
 
 import preset from '../presets/player-avatar.json'
@@ -287,6 +287,11 @@ export type PlayerAvatar = {
   chest(): THREE_NS.Object3D
   /** Where that arm delivers the palm in a blow, about its shoulder in the chest's frame (`ArmShell`, `ArmReach.shell`): the same object per side, written in place. */
   armShell(side: 'R' | 'L'): ArmShell
+  /**
+   * The head and the trunk a blow's tool keeps out of, in the chest's frame (`BodyClearance`): the head a ball about the middle of its meshes, as wide as their widest side; the
+   * trunk two rods side by side, as deep as its meshes and reaching their width and height. The same object, written in place.
+   */
+  clearance(): BodyClearance
   /** That arm's length from the shoulder joint to the middle of the palm, stretched, metres of the world: a shorter body (or arm) reaches less far. */
   armLength(side: 'R' | 'L'): number
   /** How near and how far from its shoulder joint that arm delivers the palm (`ArmReach.envelope`): exactly where `reach` stops the hand. */
@@ -398,6 +403,78 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const armOf = { R: rig.arms[1]!, L: rig.arms[0]! }
   const trialJoint = new THREE.Vector3()
   const shells = { R: { joint: [0, 0, 0] as [number, number, number], near: 0, far: 0, cock: 0 }, L: { joint: [0, 0, 0] as [number, number, number], near: 0, far: 0, cock: 0 } }
+  // the head and the trunk a blow's tool keeps out of (`clearance`): measured once from the meshes, in the head's and the chest's own frames, then carried into the chest's frame
+  const clearanceOut = {
+    spheres: [{ centre: [0, 0, 0] as [number, number, number], radius: 0 }],
+    capsules: [0, 1].map(() => ({ from: [0, 0, 0] as [number, number, number], to: [0, 0, 0] as [number, number, number], radius: 0 })),
+  }
+  const clearanceScratch = { measured: false, head: new THREE.Vector3(), headRadius: 0, trunk: new THREE.Box3(), at: new THREE.Vector3(), point: new THREE.Vector3(), turn: new THREE.Quaternion(), scale: new THREE.Vector3() }
+  const measureClearance = (): void => {
+    const upper = rig.upper as unknown as THREE_NS.Object3D
+    const headG = rig.headG as unknown as THREE_NS.Object3D
+    const arms = rig.arms.map((arm) => arm.g as unknown as THREE_NS.Object3D)
+    upper.updateWorldMatrix(true, true)
+    const box = new THREE.Box3()
+    const unionInto = (into: THREE_NS.Box3, root: THREE_NS.Object3D, frame: THREE_NS.Object3D, skip: readonly THREE_NS.Object3D[]): void => {
+      const toFrame = frame.matrixWorld.clone().invert()
+      const toMesh = new THREE.Matrix4()
+      const point = new THREE.Vector3()
+      // each vertex carried into the frame (a mesh's own box turned with it would be wider than the mesh)
+      const visit = (node: THREE_NS.Object3D): void => {
+        if (skip.includes(node)) return
+        const mesh = node as THREE_NS.Mesh
+        const position = mesh.isMesh ? mesh.geometry?.getAttribute('position') : undefined
+        if (position) {
+          toMesh.multiplyMatrices(toFrame, mesh.matrixWorld)
+          for (let i = 0; i < position.count; i++) into.expandByPoint(point.fromBufferAttribute(position, i).applyMatrix4(toMesh))
+        }
+        node.children.forEach(visit)
+      }
+      visit(root)
+    }
+    unionInto(box.makeEmpty(), headG, headG, [])
+    const size = box.getSize(new THREE.Vector3())
+    box.getCenter(clearanceScratch.head)
+    clearanceScratch.headRadius = (Math.max(size.x, size.y, size.z) / 2) * headG.getWorldScale(new THREE.Vector3()).y
+    unionInto(clearanceScratch.trunk.makeEmpty(), upper, upper, [...arms, headG])
+    clearanceScratch.measured = true
+  }
+  const clearanceOf = (): BodyClearance => {
+    if (!clearanceScratch.measured) measureClearance()
+    const { at, turn, scale, trunk } = clearanceScratch
+    const upper = rig.upper as unknown as THREE_NS.Object3D
+    upper.updateWorldMatrix(true, false)
+    upper.getWorldPosition(at)
+    upper.getWorldQuaternion(turn).invert()
+    // the head's middle, world, then in the chest's frame (position and turn only)
+    const head = clearanceOut.spheres[0]!
+    const centre = (rig.headG as unknown as THREE_NS.Object3D).localToWorld(clearanceScratch.point.copy(clearanceScratch.head)).sub(at).applyQuaternion(turn)
+    head.centre[0] = centre.x
+    head.centre[1] = centre.y
+    head.centre[2] = centre.z
+    head.radius = clearanceScratch.headRadius
+    // the trunk: its box in the chest's own frame, scaled to metres; two rods as deep as it, their sides at its sides, their ends at its top and bottom
+    upper.getWorldScale(scale)
+    const s = scale.y
+    const halfWidth = ((trunk.max.x - trunk.min.x) / 2) * s
+    const radius = Math.min(halfWidth, ((trunk.max.z - trunk.min.z) / 2) * s)
+    const middleX = ((trunk.max.x + trunk.min.x) / 2) * s
+    const middleZ = ((trunk.max.z + trunk.min.z) / 2) * s
+    const bottom = trunk.min.y * s + radius
+    const top = Math.max(bottom, trunk.max.y * s - radius)
+    for (let i = 0; i < 2; i++) {
+      const rod = clearanceOut.capsules[i]!
+      const x = middleX + (i === 0 ? -1 : 1) * (halfWidth - radius)
+      rod.from[0] = x
+      rod.from[1] = bottom
+      rod.from[2] = middleZ
+      rod.to[0] = x
+      rod.to[1] = top
+      rod.to[2] = middleZ
+      rod.radius = radius
+    }
+    return clearanceOut
+  }
   const trialChest = { at: new THREE.Vector3(), turn: new THREE.Quaternion() }
   const atTrial: CommitWeights = { turn: 0, step: 0 }
   /**
@@ -1410,6 +1487,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     shoulder: (side) => armOf[side].g as unknown as THREE_NS.Object3D,
     chest: () => rig.upper as unknown as THREE_NS.Object3D,
     armShell: (side) => armReach.shell(side, shells[side]),
+    clearance: clearanceOf,
     reached: (side) => (asked[side] ? armReach.handPose(side) : null),
     armLength: (side) => armReach.length(side),
     reachEnvelope(side, query) {

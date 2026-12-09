@@ -38,6 +38,28 @@ export interface ArmShell {
   readonly cock?: number
 }
 
+/** A ball of the body (`BodyClearance`): its middle and radius, metres of the world. */
+export interface ClearanceSphere {
+  readonly centre: Vec3
+  readonly radius: number
+}
+
+/** A rounded rod of the body (`BodyClearance`): the segment along its middle and its radius, metres of the world. */
+export interface ClearanceCapsule {
+  readonly from: Vec3
+  readonly to: Vec3
+  readonly radius: number
+}
+
+/**
+ * What of the body a tool in its hands keeps out of through a blow: the head and the trunk, in the chest's frame (`HoldFrame.chest`, position and turn only), metres of the world
+ * (specs/golpe-na-mira-design.md §2.4 rev. 3, R7): they ride the chest as the shoulders do.
+ */
+export interface BodyClearance {
+  readonly spheres: readonly ClearanceSphere[]
+  readonly capsules: readonly ClearanceCapsule[]
+}
+
 /** Where a body holds a tool (`ModuleHost.holdFrame`): the pocket of a shoulder turned to the aim, and how far that arm reaches. */
 export interface HoldFrame extends HandPose {
   /** The length of that arm from the shoulder joint to the middle of the palm, stretched (metres of the world). Absent, a grown body's. */
@@ -56,6 +78,8 @@ export interface HoldFrame extends HandPose {
   readonly chest?: HandPose
   /** Where this arm delivers the palm in a blow, about its shoulder in `chest`'s frame (`ArmShell`): in the first person, the body's and the view's arms' together. Absent, a body that does not say. */
   readonly shell?: ArmShell
+  /** The head and the trunk a blow's tool keeps out of, in `chest`'s frame (`BodyClearance`). Absent, a body that does not say. */
+  readonly clearance?: BodyClearance
 }
 
 /**
