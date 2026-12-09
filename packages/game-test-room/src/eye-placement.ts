@@ -30,7 +30,7 @@ export type EyePlacement = {
  * The body's eyes are the camera of the first-person view and where the room aims, shoots and reaches from in both views; they are ahead of the player's middle
  * (0.2 m standing, more crouched or down), so they are pulled back out of whatever stands in between: by the body itself when it can (`RoomAvatar.eyeWithin`).
  * A view a script asked for (scenarios, the test table, the view an area opens on) is kept exactly until the player moves, so a scripted aim is measured from
- * the point it asked for; the body then stands back once so that its eyes are at that point, never around it (a view from the body's middle looks down through its
+ * the point it asked for; the body then stands back until its eyes are at that point, and stays, never around it (a view from the body's middle looks down through its
  * own collar).
  */
 export const createEyePlacement = (options: EyePlacementOptions): EyePlacement => {
@@ -40,13 +40,13 @@ export const createEyePlacement = (options: EyePlacementOptions): EyePlacement =
   const eyeAt = new THREE.Vector3()
   const rootAt = new THREE.Vector3()
   let standing = false
-  // the body stood behind this scripted view: it stays there, so a head moved by the body's own motion (a blow's turn and lean) never walks it
+  // the body's eyes reached this scripted view (the body took the view's posture: its pitch, crouch): it stays there, so a head moved later by the body's own
+  // motion (a blow's turn and lean) never walks it
   let stood = false
-  /** The body moves once so that its eyes stand where the scripted view is; the view itself does not move. */
+  /** The body moves until its eyes stand where the scripted view is, then stays; the view itself does not move. */
   const standBehindView = (avatar: RoomAvatar & { eye(out?: THREE_NS.Vector3): THREE_NS.Vector3 }, settled: boolean): void => {
     if (settled && !standing && !stood) {
       standing = true
-      stood = true
       avatar.eye(eyeAt)
       avatar.root.getWorldPosition(rootAt)
       const dx = scriptedView.x - (eyeAt.x - rootAt.x) - player.x
@@ -54,7 +54,7 @@ export const createEyePlacement = (options: EyePlacementOptions): EyePlacement =
       if (Math.hypot(dx, dz) > 1e-3) {
         player.moveBy(dx, dz)
         scriptedAt = [player.x, player.z]
-      }
+      } else stood = true
       standing = false
     }
     camera.position.copy(scriptedView)
