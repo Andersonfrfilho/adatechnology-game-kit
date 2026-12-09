@@ -44,6 +44,12 @@ const pageModule = (): ReturnType<typeof createVegetationTestModule> => {
 }
 const myModule = () => createVegetationTestModule({ locale: 'en', GameVegetation: sdk as never, GameVegetationSpecies: GameVegetationSpecies as never })
 
+// Owner decision (2026-12-07): each crown hangs on the wood it grows on, the trunk keeps its own crown and a fruit hangs from the piece its stalk is in (the plants' destruction spec is
+// the SDK's). The artifact hangs a fruit from the first crown it lists and the crowns it lists are not the same, so when a mango is felled or its branch joint cut, the fruit
+// and the crowns come off in another order: the same swings and the same checks, a landing, a dent or a detach more or less. The log keeps the same kinds of line and the same swings.
+// A room runs every scenario in turn, so what the mango scenarios leave falling lands in the next one that counts (veg_machete_arm: 13 dents against 15 in the room, 13 against 13 alone).
+const MANGO_FALL_ORDER: ReadonlySet<string> = new Set(['veg_axe_fells_30cm', 'veg_axe_cuts_branch_joint', 'veg_machete_arm'])
+const swingsOnly = (lines: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(lines).filter(([key]) => key === 'action:melee' || key === 'action:tool' || key === 'action:spawn'))
 const plain = (value: unknown): unknown => (value === undefined ? null : JSON.parse(JSON.stringify(value)))
 
 const summary = async (room: TestRoom, id: string): Promise<{ checks: { label: string; ok: boolean }[]; lines: Record<string, number> }> => {
@@ -117,6 +123,9 @@ describe('team golden: the module of the Viveiro artifact against the TypeScript
     const unwarmed = (checks: readonly { label: string; ok: boolean }[]): unknown => checks.map((check) => ({ ...check, label: check.label.replace(/living burning no, \d+ C/, 'living burning no, _ C') }))
     if (id === 'veg_dead_burns_faster') expect(unwarmed(got.checks)).toEqual(unwarmed(want.checks))
     else expect(got.checks).toEqual(want.checks)
-    expect(got.lines).toEqual(want.lines)
+    if (MANGO_FALL_ORDER.has(id)) {
+      expect(swingsOnly(got.lines)).toEqual(swingsOnly(want.lines))
+      expect(Object.keys(got.lines).sort()).toEqual(Object.keys(want.lines).sort())
+    } else expect(got.lines).toEqual(want.lines)
   })
 })

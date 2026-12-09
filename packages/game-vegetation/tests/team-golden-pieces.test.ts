@@ -26,6 +26,10 @@ const Z_FIGHTING_FIXES: ReadonlySet<string> = new Set(['coconut_palm', 'mandacar
 // Spec of the plants' destruction (2026-12-07, owner: plants only from the vegetation SDK; CLAUDE.md §12): a fruit hangs from the piece the top of its stalk is in, and a mango's
 // stalk reaches into the fruit (it ended 3 to 4 cm over the fruit's shell). Pieces and ids stay the artifact's; a fruit's parent and the stalk's bounds moved.
 const FRUIT_HANG_FIXES: ReadonlySet<string> = new Set(['mango_tree', 'prickly_pear'])
+// Owner decision (2026-12-07, branch fix/lista-bugs-varredura): the trunk keeps its own crown, and each crown of a broadleaf tree hangs on the wood it grows on (fitTree moves each branch
+// point once; a crown that touches no wood is not drawn). The artifact hands every clump to the nearest branch end, so a mango's crown pieces (their count, order and parents) and
+// its wood bounds differ; the trunk, branches and fruit keep the artifact's ids, kinds and parents.
+const CROWN_HANG_FIXES: ReadonlySet<string> = new Set(['mango_tree'])
 const plain = (pieces: PlantPiece[]): unknown => JSON.parse(JSON.stringify(pieces))
 
 describe('team golden: Viveiro piece geometry', () => {
@@ -34,6 +38,15 @@ describe('team golden: Viveiro piece geometry', () => {
     const spec = teamSpecies.toSpec(teamSpecies.getSpecies(id))
     const want = teamEngine.generate(spec, { seed }).pieces
     const got = generate(spec, { seed }).pieces
+    if (CROWN_HANG_FIXES.has(id)) {
+      const shape = (pieces: PlantPiece[]): unknown => pieces.filter((piece) => piece.kind !== 'crown').map((piece) => [piece.id, piece.kind, piece.kind === 'fruit' ? null : piece.parent])
+      expect(shape(got)).toEqual(shape(want))
+      const ids = new Set(got.map((piece) => piece.id))
+      const crowns = got.filter((piece) => piece.kind === 'crown')
+      expect(crowns.some((piece) => piece.id === 'crown' && piece.parent === 'trunk')).toBe(true)
+      for (const crown of crowns) expect(ids.has(crown.parent as string), `${crown.id} hangs on ${crown.parent}`).toBe(true)
+      return
+    }
     if (FRUIT_HANG_FIXES.has(id)) {
       const shape = (pieces: PlantPiece[]): unknown => pieces.map((piece) => [piece.id, piece.kind, piece.kind === 'fruit' ? null : piece.parent])
       expect(shape(got)).toEqual(shape(want))
