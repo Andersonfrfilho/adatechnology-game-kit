@@ -12,13 +12,17 @@ const TOP_Y = 0.78
 /** Muzzle energy (J) of the room's 9 mm pistol round. */
 const PISTOL_JOULES = 500
 
-/** A long table of the catalogue's kind: a top on four corner legs that only stand on the floor. */
+/**
+ * A long table of the catalogue's kind: a top on four corner legs that only stand on the floor. It is 1.2 m deep: the weight of a table is high in its top, and a
+ * 0.9 m one that the crate takes down lands on the corner with its weight a few cm inside its long side; the turn it carries takes it on over that side onto its top
+ * (on the crate), as a real one would, and which corner ends lower is then not the one over the leg that went.
+ */
 const tableSpec = (): DestructibleSpec => ({
   name: 'long_table',
   tags: ['furniture'],
   parts: [
-    { id: 'top', material: 'wood_hard', shape: { kind: 'box', size: [2.4, 0.04, 0.9] }, position: [0, TOP_Y - 0.02, 0] },
-    ...([[-1.15, -0.4], [-1.15, 0.4], [1.15, -0.4], [1.15, 0.4]] as const).map(([x, z], i) => ({
+    { id: 'top', material: 'wood_hard', shape: { kind: 'box', size: [2.4, 0.04, 1.2] }, position: [0, TOP_Y - 0.02, 0] },
+    ...([[-1.15, -0.55], [-1.15, 0.55], [1.15, -0.55], [1.15, 0.55]] as const).map(([x, z], i) => ({
       id: `leg_${i + 1}`,
       material: 'wood_hard',
       shape: { kind: 'box' as const, size: [0.05, TOP_Y - 0.04, 0.05] as [number, number, number] },
@@ -86,7 +90,7 @@ function legShotUnderCrate(seconds: number): { legBroken: boolean; crateIsPiece:
   drawn.root.updateMatrixWorld(true)
   return {
     legBroken,
-    cornerDrop: corner(1.2, 0.45) - corner(-1.2, -0.45),
+    cornerDrop: corner(1.2, 0.6) - corner(-1.2, -0.6),
     crateIsPiece: renderer.piece('crate') !== null,
     crateDrop: crateY - box.root.position.y,
     tableTilt: (2 * Math.acos(Math.min(1, Math.abs(q.w))) * 180) / Math.PI,

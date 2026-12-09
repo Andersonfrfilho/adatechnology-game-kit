@@ -117,7 +117,7 @@ const clumpNoise = (style: CrownStyle): number => (style === 'lumpy' || style ==
 /** How flat the bottom of a styled clump is (see `icoShell`). */
 const clumpFlatBottom = (style: CrownStyle): number => (style === 'umbrella' || style === 'dome' ? 0.75 : 0.5)
 /** The most a clump of radius `r` and squash `sq` can be lifted over the tip it grows on and still hold it: inside its flattened bottom with the noise two deviations in. */
-const tipHold = (style: CrownStyle, r: number, sq: number): number => r * sq * (1 - 0.7 * clumpFlatBottom(style)) * (1 - 2 * clumpNoise(style))
+export const tipHold = (style: CrownStyle, r: number, sq: number): number => r * sq * (1 - 0.7 * clumpFlatBottom(style)) * (1 - 2 * clumpNoise(style))
 
 const fakeTip = (r: Rng, level = 1): Tip => ({ p: [0, 0, 0], dir: [0, 1, 0], size: 1, level, seed: r.seed(), keep: r.next(), roll: r.next() })
 

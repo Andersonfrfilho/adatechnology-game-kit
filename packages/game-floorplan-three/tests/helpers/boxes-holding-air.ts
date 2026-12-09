@@ -56,21 +56,63 @@ const entryOf = (solid: Solid, local: readonly number[], axis: number, way: numb
   return along + 0.01 - Math.sqrt(radius * radius - off * off)
 }
 
-/**
- * Whether a point lies inside one closed drawn mesh: a ray from it along each of three directions crosses the drawn triangles an odd number of times (crossings at one distance, an edge shared by two triangles, count once).
- * A mesh that is not closed (a board of one face, an open shell) gives an even count on some axis, so a point in it is never taken for inside.
- */
 /** Three directions near the axes but not on them: a ray along an axis through the middle of a drawn lathe runs along the edges of its triangles. */
-const PARITY_DIRECTIONS = [new THREE.Vector3(1, 0.0731, 0.0517), new THREE.Vector3(0.0613, 1, 0.0897), new THREE.Vector3(0.0419, 0.0773, 1)].map((v) => v.normalize())
+const ENCLOSING_DIRECTIONS = [new THREE.Vector3(1, 0.0731, 0.0517), new THREE.Vector3(0.0613, 1, 0.0897), new THREE.Vector3(0.0419, 0.0773, 1)].map((v) => v.normalize())
 
+/** The triangles of each mesh in the world, nine numbers each (read once per mesh). */
+const worldTriangles = new WeakMap<THREE.Mesh, Float64Array>()
+
+const trianglesOf = (mesh: THREE.Mesh): Float64Array => {
+  const known = worldTriangles.get(mesh)
+  if (known) return known
+  const position = mesh.geometry.getAttribute('position')
+  const index = mesh.geometry.getIndex()
+  const count = index ? index.count : position.count
+  const out = new Float64Array(count * 3)
+  const v = new THREE.Vector3()
+  for (let i = 0; i < count; i++) {
+    v.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(mesh.matrixWorld)
+    out[3 * i] = v.x
+    out[3 * i + 1] = v.y
+    out[3 * i + 2] = v.z
+  }
+  worldTriangles.set(mesh, out)
+  return out
+}
+
+/**
+ * How many times one drawn mesh winds round a point: the solid angle its triangles, as drawn, span seen from the point, over a whole sphere's (the generalized winding number,
+ * Jacobson et al. 2013). Outside every shell it is 0; inside one closed shell 1 (-1 drawn inside out); inside two closed shells of the mesh that overlap (a branch drawn into its
+ * trunk) 2, where the parity of the crossings read even and took the wood for air; in a closed cavity (a shell inside out within a shell) 0. A leaf of one face inside a shell of
+ * leaves moves it by the little sky the leaf covers, not by a whole crossing.
+ */
+const windingOf = (mesh: THREE.Mesh, point: THREE.Vector3): number => {
+  const t = trianglesOf(mesh)
+  let sum = 0
+  for (let i = 0; i < t.length; i += 9) {
+    const ax = t[i]! - point.x, ay = t[i + 1]! - point.y, az = t[i + 2]! - point.z
+    const bx = t[i + 3]! - point.x, by = t[i + 4]! - point.y, bz = t[i + 5]! - point.z
+    const cx = t[i + 6]! - point.x, cy = t[i + 7]! - point.y, cz = t[i + 8]! - point.z
+    const la = Math.hypot(ax, ay, az), lb = Math.hypot(bx, by, bz), lc = Math.hypot(cx, cy, cz)
+    const det = ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)
+    const div = la * lb * lc + (ax * bx + ay * by + az * bz) * lc + (bx * cx + by * cy + bz * cz) * la + (cx * ax + cy * ay + cz * az) * lb
+    sum += 2 * Math.atan2(det, div)
+  }
+  return sum / (4 * Math.PI)
+}
+
+/**
+ * Whether a point lies inside a closed drawn mesh: the mesh winds round it at least half a turn (`windingOf`), and a ray from it along each of three directions meets the
+ * mesh. A board of one face never winds half a turn round anything, and two boards with the sides open (a point between them) let a ray out by a side, so neither is taken
+ * for inside; a point in a real cavity (the hollow of a dish, a shell inside out within a shell) is wound 0 times.
+ */
 const isInsideDrawn = (meshes: readonly THREE.Mesh[], point: THREE.Vector3): boolean => {
   const caster = new THREE.Raycaster()
-  return meshes.some((mesh) => PARITY_DIRECTIONS.every((direction) => {
+  const enclosed = (mesh: THREE.Mesh): boolean => ENCLOSING_DIRECTIONS.every((direction) => {
     caster.set(point, direction)
-    const distances = caster.intersectObject(mesh, false).map((hit) => hit.distance)
-    const crossings = distances.filter((d, i) => i === 0 || d - distances[i - 1]! > 1e-6).length
-    return crossings % 2 === 1
-  }))
+    return caster.intersectObject(mesh, false).length > 0
+  })
+  return meshes.some((mesh) => Math.abs(windingOf(mesh, point)) >= 0.5 && enclosed(mesh))
 }
 
 /** Every box the engine holds of the thing whose inside is not drawn: a ray goes in by one of its faces and meets nothing of the thing for more than `AIR`. */

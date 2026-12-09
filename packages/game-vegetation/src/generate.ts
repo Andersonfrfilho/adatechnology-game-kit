@@ -1,7 +1,8 @@
-import type { Condition, GenerateOptions, Lod, PartKind, PieceCore, PieceGeometry, PieceKind, PlantMesh, PlantPiece, PlantSpec, Season, Vec3 } from './types'
+import type { Condition, GenerateOptions, Lod, PartKind, PieceCore, PieceGeometry, PieceSolid, PieceKind, PlantMesh, PlantPiece, PlantSpec, Season, Vec3 } from './types'
 import { materialKeyForPart, type MaterialKey } from './destruction'
 import { Rng, hashMix, toSeed } from './rng'
 import { MeshBuilder } from './geometry/builder'
+import { shellCylinders } from './geometry/shell'
 import { separateFaces } from './geometry/separate'
 import type { ArchResult, Ctx, PieceMeta } from './ctx'
 import { generateBroadleafTree } from './archetypes/broadleaf-tree'
@@ -223,6 +224,10 @@ function clusterFruit(ctx: Ctx, n: number): void {
       const m = /^fruit(\d+)$/.exec(b.triTag[t])
       if (m) b.triTag[t] = `fruit${cluster[Number(m[1])]}`
     }
+    for (const shell of b.shells) {
+      const m = /^fruit(\d+)$/.exec(shell.tag)
+      if (m) shell.tag = `fruit${cluster[Number(m[1])]}`
+    }
   }
   for (let i = 0; i < n; i++) ctx.pieceMeta.delete(`fruit${i}`)
   for (let k = 0; k < MAX_FRUIT_PIECES; k++) ctx.pieceMeta.set(`fruit${k}`, { kind: 'fruit', parent: undefined })
@@ -308,6 +313,17 @@ function buildPieces(parts: PlantMesh['parts'], builders: Record<PartKind, MeshB
       }
     }
   }
+  // the wood drawn as tubes that holds (`woodSolids`), segment by segment (scaled as the positions): a fruit hangs from wood it reaches, not from the box round a bent
+  // branch, which is mostly air
+  const woodOf = new Map<string, { a: Vec3; b: Vec3; r: number }[]>()
+  for (const part of PART_ORDER) {
+    for (const { tag, path, radii } of builders[part].tubes) {
+      const segments = woodOf.get(tag || rootId) ?? []
+      for (let i = 1; i < path.length; i++) segments.push({ a: mulVec(path[i - 1]!, scale), b: mulVec(path[i]!, scale), r: Math.min(radii[i - 1] ?? 0, radii[i] ?? 0) * scale })
+      woodOf.set(tag || rootId, segments)
+    }
+  }
+  for (const [tag, segments] of woodOf) woodOf.set(tag, heldWood(segments, (segment) => segment.r))
   const fruitHang = new Map<string, { parent?: string; pivot: Vec3 }>()
   const PRIORITY: Partial<Record<PieceKind, number>> = { branch: 0, pad: 0, arm: 0, stem: 1, trunk: 1, crown: 2 }
   for (const [tag, box] of tagBox) {
@@ -322,12 +338,15 @@ function buildPieces(parts: PlantMesh['parts'], builders: Record<PartKind, MeshB
       const pk = meta.get(ptag)?.kind
       if (pk === undefined || PRIORITY[pk] === undefined) continue
       let d = 0
-      // measured from the top of the fruit (where its stalk starts): it hangs from what that point is in or nearest to
-      const p = [cx, box.max[1], cz]
+      // measured from the top of the fruit (where its stalk starts): it hangs from what that point is in or nearest to; wood also by its tubes, which the fruit must reach
+      // (a branch's box is mostly air)
+      const p: Vec3 = [cx, box.max[1], cz]
       for (let a = 0; a < 3; a++) {
         const o = p[a] < pb.min[a] ? pb.min[a] - p[a] : p[a] > pb.max[a] ? p[a] - pb.max[a] : 0
         d += o * o
       }
+      const wood = woodOf.get(ptag)
+      if (wood && wood.length > 0) d = Math.max(d, Math.min(...wood.map((segment) => Math.max(0, segmentBoxDistance(box, segment.a, segment.b) - segment.r) ** 2)))
       const pr = PRIORITY[pk]!
       if (d < bd - 1e-9 || (Math.abs(d - bd) <= 1e-9 && pr < bp)) {
         bd = d
@@ -374,6 +393,7 @@ function buildPieces(parts: PlantMesh['parts'], builders: Record<PartKind, MeshB
       const parentId = parentTag !== undefined && primary.has(parentTag) ? idOf(parentTag, primary.get(parentTag)!) : undefined
       const geom = WOOD_KINDS.has(m.kind) ? pieceGeometry(tag, m, builders, scale) : undefined
       const cores = part === 'foliage' ? coresOf(builders.foliage, r.tag, scale) : undefined
+      const solids = primary.get(tag) !== part ? undefined : m.solids ? m.solids.map((solid) => scaledSolid(solid, scale)) : WOOD_KINDS.has(m.kind) ? woodSolids(builders[part], r.tag, scale) : m.kind === 'fruit' ? fruitSolids(builders[part], r.tag, scale) : undefined
       out.push({
         id: idOf(tag, part),
         kind: m.kind,
@@ -386,11 +406,36 @@ function buildPieces(parts: PlantMesh['parts'], builders: Record<PartKind, MeshB
         bounds: { min, max },
         ...(geom ?? {}),
         ...(cores ? { cores } : {}),
+        ...(solids ? { solids } : {}),
+        ...volumeOf(builders[part], r.tag, scale),
       })
     }
   }
   regraftCrowns(out)
   return out
+}
+
+/**
+ * What the drawing of the builder tag `tag` encloses (m^3, scaled as the plant): its tubes as cones cut between each two rings of their centreline, its shells (leaf
+ * clumps, fruit) as ellipsoids, the lower half flattened as `icoShell` flattens it. None when nothing was drawn as tubes or shells (a pot, a cactus pad's own mesh).
+ */
+function volumeOf(builder: MeshBuilder, tag: string, scale: number): { volume?: number } {
+  let volume = 0
+  for (const { tag: drawn, path, radii } of builder.tubes) {
+    if (drawn !== tag) continue
+    for (let i = 1; i < path.length; i++) {
+      const a = radii[i - 1] ?? 0
+      const b = radii[i] ?? 0
+      const length = Math.hypot(path[i]![0] - path[i - 1]![0], path[i]![1] - path[i - 1]![1], path[i]![2] - path[i - 1]![2])
+      volume += (Math.PI / 3) * length * (a * a + a * b + b * b)
+    }
+  }
+  for (const shell of builder.shells) {
+    if (shell.tag !== tag) continue
+    const [rx, ry, rz] = shell.radii
+    volume += (2 / 3) * Math.PI * rx * ry * rz * (2 - 0.7 * shell.flatBottom)
+  }
+  return volume > 0 ? { volume: volume * scale * scale * scale } : {}
 }
 
 /** The cores of the shells of leaves drawn under the builder tag `tag` (`MeshBuilder.cores`), scaled as the plant and cut at the ground the leaves are lifted onto; undefined when none. */
@@ -405,6 +450,104 @@ function coresOf(builder: MeshBuilder, tag: string, scale: number): PieceCore[] 
   }
   return cores.length > 0 ? cores : undefined
 }
+
+/**
+ * Wood thinner than this radius (m) on a piece that has thicker wood holds nothing up: a twig bends under what lands on it. It is drawn, but is no solid of its piece
+ * (`woodSolids`) nor what a fruit hangs from; held by its tips, a fallen branch kept shaking on the branches under it in the engine and never slept
+ * (broken-catalogue-settles, tree_large and tree_small).
+ */
+const TWIG = 0.015
+
+/** The cylinder along `a` to `b` (plant space, scaled by `scale`), of radius `radius` (m): a solid along its own y. */
+function woodSolid(a: Vec3, b: Vec3, radius: number, scale: number): PieceSolid | undefined {
+  const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+  const length = Math.hypot(d[0], d[1], d[2])
+  if (!(length > 0)) return undefined
+  const [x, y, z] = [d[0] / length, d[1] / length, d[2] / length]
+  // the turn of y onto the segment: about y x d, by the angle between them (half the turn upside down)
+  const w = 1 + y
+  const q: [number, number, number, number] = w < 1e-9 ? [1, 0, 0, 0] : [z, 0, -x, w]
+  const ql = Math.hypot(...q)
+  return {
+    center: [((a[0] + b[0]) / 2) * scale, ((a[1] + b[1]) / 2) * scale, ((a[2] + b[2]) / 2) * scale],
+    half: [radius, (length / 2) * scale, radius],
+    rotation: [q[0] / ql, q[1] / ql, q[2] / ql, q[3] / ql],
+  }
+}
+
+/**
+ * The cylinders along the segments of the tubes drawn under the builder tag `tag` (`MeshBuilder.tubes`), scaled as the plant; undefined when none was drawn. A piece whose
+ * wood is all twig (`TWIG`) past the flare at the foot of each tube (`FLARE_SKIP`: a rose's canes, a tuft of flower stems) is held by one cylinder a tube, from its foot to its
+ * tip. Held segment by segment, a planter's flowers were a hundred cylinders a centimetre long; and the rose, held by the flares of its canes alone (a hair over `TWIG`, so the
+ * canes above them were twigs left out), lay on a rim with its canes through the floor and swung there under it, never asleep (broken-catalogue-settles,
+ * planter_bed_small).
+ */
+function woodSolids(builder: MeshBuilder, tag: string, scale: number): PieceSolid[] | undefined {
+  const segments: PieceSolid[] = []
+  const stems: PieceSolid[] = []
+  let thickBody = false
+  for (const { tag: drawn, path, radii } of builder.tubes) {
+    if (drawn !== tag || path.length < 2) continue
+    let total = 0
+    for (let i = 1; i < path.length; i++) total += Math.hypot(path[i]![0] - path[i - 1]![0], path[i]![1] - path[i - 1]![1], path[i]![2] - path[i - 1]![2])
+    let along = 0
+    for (let i = 1; i < path.length; i++) {
+      const solid = woodSolid(path[i - 1]!, path[i]!, Math.min(radii[i - 1] ?? 0, radii[i] ?? 0) * scale, scale)
+      if (!solid) continue
+      segments.push(solid)
+      const length = (solid.half[1] * 2) / scale
+      if (solid.half[0] >= TWIG && along + length / 2 >= total * FLARE_SKIP) thickBody = true
+      along += length
+    }
+    const stem = woodSolid(path[0]!, path[path.length - 1]!, Math.min(...radii.slice(0, path.length)) * scale, scale)
+    if (stem) stems.push(stem)
+  }
+  const held = thickBody ? heldWood(segments, (solid) => solid.half[0]) : stems
+  return held.length > 0 ? held : undefined
+}
+
+/** The wood of a piece that holds: what is not a twig (`TWIG`), or all of it when it is all twigs (a planter's stems). */
+function heldWood<T>(wood: T[], radiusOf: (segment: T) => number): T[] {
+  const thick = wood.filter((segment) => radiusOf(segment) >= TWIG)
+  return thick.length > 0 ? thick : wood
+}
+
+/** The cylinders inside each shell drawn under the builder tag `tag` (`MeshBuilder.shells`, `shellCylinders`), scaled as the plant; undefined when none was drawn. */
+function fruitSolids(builder: MeshBuilder, tag: string, scale: number): PieceSolid[] | undefined {
+  const solids = builder.shells
+    .filter((shell) => shell.tag === tag)
+    .flatMap((shell) => shellCylinders(shell.center, shell.radii, shell))
+    .map((cylinder): PieceSolid => scaledSolid({ ...cylinder, rotation: [0, 0, 0, 1] }, scale))
+  return solids.length > 0 ? solids : undefined
+}
+
+const mulVec = (v: Vec3, k: number): Vec3 => [v[0] * k, v[1] * k, v[2] * k]
+
+/** Distance from `p` to the segment from `a` to `b`. */
+/** The least distance from the segment `a`-`b` to the box (convex along the segment, so a ternary search finds it). */
+function segmentBoxDistance(box: { min: Vec3; max: Vec3 }, a: Vec3, b: Vec3): number {
+  const at = (t: number): number => {
+    let d = 0
+    for (let k = 0; k < 3; k++) {
+      const v = a[k]! + (b[k]! - a[k]!) * t
+      const o = v < box.min[k]! ? box.min[k]! - v : v > box.max[k]! ? v - box.max[k]! : 0
+      d += o * o
+    }
+    return d
+  }
+  let lo = 0
+  let hi = 1
+  for (let i = 0; i < 40; i++) {
+    const m1 = lo + (hi - lo) / 3
+    const m2 = hi - (hi - lo) / 3
+    if (at(m1) <= at(m2)) hi = m2
+    else lo = m1
+  }
+  return Math.sqrt(Math.min(at(0), at(1), at((lo + hi) / 2)))
+}
+
+/** A solid scaled as the plant. */
+const scaledSolid = (solid: PieceSolid, scale: number): PieceSolid => ({ center: [solid.center[0] * scale, solid.center[1] * scale, solid.center[2] * scale], half: [solid.half[0] * scale, solid.half[1] * scale, solid.half[2] * scale], rotation: [...solid.rotation] })
 
 /** Two pieces closer than this (m) touch. */
 const CROWN_TOUCH = 0.01

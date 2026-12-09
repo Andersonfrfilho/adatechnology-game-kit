@@ -18,6 +18,8 @@ export class MeshBuilder {
   tubes: { tag: string; path: Vec3[]; radii: number[] }[] = []
   /** the cores of the shells of leaves drawn so far (see `clump`) with the piece tag they were drawn under: boxes inside the leaves, for `PlantPiece.cores` */
   cores: { tag: string; center: Vec3; half: Vec3 }[] = []
+  /** the upright shells drawn so far (see `icoShell`) with the piece tag they were drawn under: what a fruit is held by (`PlantPiece.solids`) */
+  shells: { tag: string; center: Vec3; radii: Vec3; reach: number; flatBottom: number }[] = []
   /** after `build`: contiguous triangle-index ranges per tag, in index units (3 per triangle) */
   ranges: { tag: string; indexStart: number; indexCount: number }[] = []
 

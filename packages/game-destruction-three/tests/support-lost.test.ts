@@ -16,15 +16,15 @@ const bottom = (o: THREE.Object3D): number => {
   return new THREE.Box3().setFromObject(o).min.y
 }
 
-/** A table of the furniture catalogue: a top on four legs, each a part of its own, standing on the floor. */
-const table = (world: FakeWorld, scene: THREE.Scene, renderer: ReturnType<typeof createDestructionRenderer>) => {
+/** A table of the furniture catalogue: a top on four legs, each a part of its own, standing on the floor; `depth` m deep, the legs 5 cm in from its long sides. */
+const table = (world: FakeWorld, scene: THREE.Scene, renderer: ReturnType<typeof createDestructionRenderer>, depth = 0.8) => {
   const legIds = ['leg_0', 'leg_1', 'leg_2', 'leg_3']
   world.addObject('table', [partState('top', 'wood', { mass: 12 }), ...legIds.map((id) => partState(id, 'wood', { mass: 1.5 }))])
-  const top = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.04, 0.8))
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.04, depth))
   top.position.y = 0.76
   const legs = legIds.map((_, i) => {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.74, 0.05))
-    leg.position.set(i & 1 ? 0.75 : -0.75, 0.37, i & 2 ? 0.35 : -0.35)
+    leg.position.set(i & 1 ? 0.75 : -0.75, 0.37, (i & 2 ? 1 : -1) * (depth / 2 - 0.05))
     return leg
   })
   const root = new THREE.Group()
@@ -72,19 +72,34 @@ describe('what lay on a support that is gone falls', () => {
     expect(bottom(root)).toBeLessThan(0.06)
   })
 
-  it('a table missing one leg goes over toward the gap: its centre stands on the line between the two legs beside it, balanced on an edge', () => {
+  // The bare table does not go over: the top's middle is on the line between the two legs beside the gap, and the three legs left pull the weight of the whole
+  // inside that line (12 kg top, 1.5 kg legs: 5.8 cm on the 0.8 m table), so a real table missing one leg stands. What sends it over is weight on the side of the
+  // gap: a load of 8 kg (books, a box) near the corner over the missing leg puts the weight of table and load outside the line. Past a few degrees the table's own
+  // weight, high in its top, is outside too, so it goes on down to the corner and stays there even when the load slides off. The table is 1.2 m deep: a 0.8 m one
+  // lands on the corner with its weight only 7 cm inside its long side and the turn it carries takes it on over that side onto its top, as a real one would.
+  it('a table missing one leg with a load near the gap goes over toward the gap: the weight of the two is outside the line between the two legs beside it', () => {
     const scene = new THREE.Scene()
     const world = new FakeWorld()
     const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world: world.asWorld() })
-    const { top, breakLeg } = table(world, scene, renderer)
+    const { top, breakLeg } = table(world, scene, renderer, 1.2)
+    world.addObject('books', [partState('body', 'wood', { mass: 8 })])
+    const books = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.25))
+    books.position.y = 0.05
+    const load = new THREE.Group()
+    load.add(books)
+    load.position.set(-0.6, 0.78, -0.45)
+    scene.add(load)
+    load.updateMatrixWorld(true)
+    renderer.bind('books', load, { parts: { body: books } })
+    renderer.makePiece('books')
     run(renderer, 3)
     breakLeg(0)
     run(renderer, 4)
     expect(renderer.piece('table')).not.toBeNull()
     // the corner over the gap (leg 0 at -x, -z) comes down to the floor; the one across stays up
     top.updateMatrixWorld(true)
-    const gap = new THREE.Vector3(-0.75, 0, -0.35).applyMatrix4(top.matrixWorld)
-    const across = new THREE.Vector3(0.75, 0, 0.35).applyMatrix4(top.matrixWorld)
+    const gap = new THREE.Vector3(-0.75, 0, -0.55).applyMatrix4(top.matrixWorld)
+    const across = new THREE.Vector3(0.75, 0, 0.55).applyMatrix4(top.matrixWorld)
     expect(gap.y).toBeLessThan(0.15)
     expect(across.y).toBeGreaterThan(gap.y + 0.3)
   })

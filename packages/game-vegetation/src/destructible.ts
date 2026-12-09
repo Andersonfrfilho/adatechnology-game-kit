@@ -26,6 +26,13 @@ export const plantSectionPrefix = (index: number, count: number): string => (cou
 
 /** Fraction of the volume of the shape that is solid, by destruction material. */
 const FILL: Readonly<Record<string, number>> = { green_wood: 0.5, wood_soft: 0.5, foliage: 0.035, flowers: 0.03, flesh_fruit: 0.8, ceramic: 0.2, soil: 0.7, cactus: 0.5, fabric: 0.3 }
+/**
+ * Fresh leaves in a cubic metre of a clump of them (kg): a leaf area density of 2 m^2 of leaf per m^3 (the dense end of what is measured through forest canopies, about
+ * 0.5 to 2: Lalic & Mihailovic 2004, J. Appl. Meteorol. 43; the clumps are where a crown's leaves are, the gaps between them left out) times 0.2 kg of fresh leaf per
+ * m^2 (a dry leaf mass per area near 0.08 kg/m^2, typical of broadleaves in Poorter et al. 2009, New Phytol. 182, with 60% of the fresh leaf water). A crown 2 m across
+ * with a leaf area index of 4 carries about 2.5 kg of leaves.
+ */
+const LEAF_KG_PER_M3 = 0.4
 /** Kinds of piece whose straight-tube fit (radius, length, axis) is their shape. */
 const TUBE_KINDS: ReadonlySet<string> = new Set(['trunk', 'branch', 'arm', 'stem'])
 /** Kinds of piece that stand as the root of a plant fixed where it grows (or hangs). */
@@ -79,6 +86,9 @@ function shapeOf(view: PieceView, size: Vec3): { shape: PartSpec['shape']; rotat
   return { shape, rotation: [Math.atan2(axis[2], axis[1]), 0, -Math.asin(Math.max(-1, Math.min(1, axis[0])))] }
 }
 
+const shapeVolume = (shape: PartSpec['shape']): number =>
+  shape.kind === 'box' ? shape.size[0] * shape.size[1] * shape.size[2] : shape.kind === 'cylinder' ? Math.PI * shape.radius * shape.radius * shape.height : (4 / 3) * Math.PI * shape.radius ** 3
+
 function fillOf(view: PieceView, material: string): number {
   if (view.sub === 'spines') return 0.02
   if (view.sub === 'flowers') return 0.01
@@ -129,7 +139,11 @@ function partOf({ view, offset, ids, potted, movable }: PartParams): PartSpec {
     if (!view.parent && ROOT_KINDS.has(piece.kind) && piece.base && piece.axis && piece.length) for (let k = 0; k < 3; k++) position[k] = piece.base[k]! + offset[k]! + piece.axis[k]! * (piece.length / 2)
   }
   part.fill = fillOf(view, material)
-  if (piece.kind === 'fruit' || view.sub === 'wood') part.mass = 15
+  // what is drawn as tubes and fruit weighs its own volume of its material (the destruction material's density): the share of the part's shape it fills;
+  // leaves weigh what the leaves in their clumps do
+  const volume = piece.volume ?? 0
+  if (volume > 0 && (piece.part === 'wood' || piece.part === 'fruit')) part.fill = Math.min(1, volume / shapeVolume(shape))
+  if (volume > 0 && piece.part === 'foliage' && piece.material === 'foliage') part.mass = volume * LEAF_KG_PER_M3
   if (piece.kind === 'trunk') part.grain = 'y'
   // a terracotta pot breaks in 1 to 3 shots of 9 mm
   if (piece.kind === 'pot') Object.assign(part, { mass: 2.4, hp: 25 })

@@ -122,3 +122,31 @@ describe('the climb onto an edge', () => {
     expect(createLedgeClimb({ ledge, from: [0, 0, 0.1], yaw: 0 }).step(0.36).feet[1]).toBeCloseTo(2.4 - 2.25, 1)
   })
 })
+
+describe('an edge felt across the body width, not only along its middle line', () => {
+  // an open-front frame 0.84 m wide, 2 m tall, 0.45 m deep, face 0.5 m away: two side panels, a back, a top and shelves spaced so the middle line passes between them
+  const frame = (shelfAt: number[]): Array<{ half: Vec3; at: Vec3 }> => {
+    const z = -0.5 - 0.225
+    return [
+      { half: [0.03, 1, 0.225], at: [-0.42, 1, z] },
+      { half: [0.03, 1, 0.225], at: [0.42, 1, z] },
+      { half: [0.43, 1, 0.01], at: [0, 1, -0.5 - 0.44] },
+      { half: [0.43, 0.01, 0.225], at: [0, 1.99, z] },
+      ...shelfAt.map((y) => ({ half: [0.41, 0.01, 0.225] as Vec3, at: [0, y, z] as Vec3 })),
+    ]
+  }
+
+  it('an open-front frame (edges only at its sides, back beyond the hands) is found and its top taken', async () => {
+    const { ledge } = await verdictOf(frame([]))
+    expect(ledge?.edge).not.toBeNull()
+    expect(ledge!.edge![1]).toBeCloseTo(2, 1)
+  })
+
+  it('a shelf top grazing the probe height is found whatever its tiny offset', async () => {
+    for (const offset of [-6e-8, 0, 6e-8, 0.004])
+      for (const y of [0.55, 0.95]) {
+        const { ledge } = await verdictOf(frame([y + offset]))
+        expect(ledge?.edge, `shelf at ${y} + ${offset}`).not.toBeNull()
+      }
+  })
+})

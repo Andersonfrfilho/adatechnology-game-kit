@@ -42,7 +42,7 @@ function adrift(plant: PlantMesh, movable: boolean, touch: boolean): string[] {
  * prickly pear. Their joints still reach the root (the first check has no ledger). This list only shrinks: a species fixed leaves it, a new species never enters it
  * (eucalyptus left it and flamboyant went from 12 to 6 when each mass of leaves went whole to the crown of the wood it sits on, `crownPicker`).
  */
-const KNOWN_ADRIFT: Readonly<Record<string, number>> = { mango_tree: 20, flamboyant: 6, pitanga_bush_tree: 2, prickly_pear: 2 }
+const KNOWN_ADRIFT: Readonly<Record<string, number>> = { flamboyant: 6, prickly_pear: 2 }
 
 const pottedLoose = (id: string): boolean => {
   const spec = toSpec(id)
