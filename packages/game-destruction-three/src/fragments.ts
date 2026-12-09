@@ -328,6 +328,8 @@ const FRAGMENT_SEED = 0x51ed270b
 /** Fragments asleep whose ground is looked at again each update, in turn, and how far (m) over it one may lie before it falls: the table it lay on broke. */
 const SUPPORT_CHECKS = 32
 const SUPPORT_GAP = 0.02
+/** How far down (per metre out to it, about 8.5 degrees) a top past a pile's edge may be and still hold a fragment lying across the two (`isHeldPastEdge`). */
+const HELD_SLOPE = 0.15
 /** Share of its size a fragment slides on the floor it keeps before whether it lies on a ridge (`ridgeUnder`) is asked again. */
 const RIDGE_RETELL = 0.1
 /** How far (m) above a falling fragment's bottom a resting top may be and still be what it lands on: a step it slides up onto rather than sinks into. */
@@ -1119,16 +1121,7 @@ export class FragmentSystem {
     at.ridgeZ = p.z
     if (floor <= this.o.groundAt(p.x, p.z) + SUPPORT_GAP) return (f.ridgeWay = null)
     const c = this.corners
-    writeCorners({ e, half: f.half, corners: c })
-    const low = this.lowCorners
-    for (let i = 0; i < 8; i++) {
-      let k = i
-      while (k > 0 && c[3 * low[k - 1]! + 1]! > c[3 * i + 1]!) {
-        low[k] = low[k - 1]!
-        k--
-      }
-      low[k] = i
-    }
+    const low = this.sortCorners(f, e)
     for (let k = 0; k < 4; k++) {
       const i = low[k]!
       if (surfaceAt(p.x + c[3 * i]!, p.y, p.z + c[3 * i + 2]!) >= floor - SUPPORT_GAP) return (f.ridgeWay = null)
@@ -1143,6 +1136,52 @@ export class FragmentSystem {
     const angle = f.seq * RIDGE_TURN + f.ridgeTries * RIDGE_TURN
     f.ridgeWay = tilt > SUPPORT_GAP && d > 1e-6 && f.ridgeTries === 1 ? { x: lx / d, z: lz / d } : { x: Math.cos(angle), z: Math.sin(angle) }
     return (at.ridge = f.ridgeWay)
+  }
+
+  /** Its corners about its centre (`corners`) and their indices lowest first (`lowCorners`). */
+  private sortCorners(f: Live, e: ArrayLike<number>): number[] {
+    const c = this.corners
+    writeCorners({ e, half: f.half, corners: c })
+    const low = this.lowCorners
+    for (let i = 0; i < 8; i++) {
+      let k = i
+      while (k > 0 && c[3 * low[k - 1]! + 1]! > c[3 * i + 1]!) {
+        low[k] = low[k - 1]!
+        k--
+      }
+      low[k] = i
+    }
+    return low
+  }
+
+  /**
+   * Whether something past the edge of the pile (`top` high) holds the side the fragment would go over on (`way`): one of its four lowest corners on that side is over a top,
+   * built or another fragment's, no lower than `HELD_SLOPE` of the way out to it below the pile's (and `SUPPORT_GAP` at most), or above it (under its centre). Then it lies across the two, as a plank across a step does. Without it a
+   * sheet lying on a shelf with one edge on the sheet next to it (3 mm up) was tipped off that edge each step, turned up and spun; a scrap lying across a sofa's pile and the
+   * rail of its back went from one to the other, and so did one across two scraps 1 cm apart in height, for good (property-break, seed 20261128, case 124;
+   * broken-catalogue-settles, sofa_xl).
+   */
+  private isHeldPastEdge(f: Live, e: ArrayLike<number>, way: { readonly x: number; readonly z: number }, top: number): boolean {
+    const p = f.mesh.position
+    const c = this.corners
+    const low = this.sortCorners(f, e)
+    for (let k = 0; k < 4; k++) {
+      const i = low[k]!
+      const x = c[3 * i]!, z = c[3 * i + 2]!
+      const out = x * way.x + z * way.z
+      if (out <= 0) continue
+      // a top lower than the pile's holds it only as far down as the fragment would lie almost flat across the two: a chip with its far end over the ground a chip's
+      // thickness down still goes over (chips-on-a-pile-stand)
+      const floor = top - Math.min(SUPPORT_GAP, out * HELD_SLOPE)
+      const below = this.o.surfaceAt ? this.o.surfaceAt(p.x + x, p.y, p.z + z) : this.o.groundAt(p.x + x, p.z + z)
+      if (below >= floor) return true
+      for (const other of this.list) {
+        if (other === f || other.dying || other.wedgeNormal) continue
+        const box = (other.box ??= restingBox(other))
+        if (box.top >= floor && box.top <= p.y && shadowsOverlap(POINT, box.shadow, box.x - p.x - x, box.z - p.z - z)) return true
+      }
+    }
+    return false
   }
 
   /** The way off a ridge ran into a wall: the chip goes off the other side of the ridge (turned round in place, a few times at most), or null when it is walled in on both. */
@@ -1492,8 +1531,12 @@ export class FragmentSystem {
     if (!f.wedgeNormal) return false
     const p = f.mesh.position
     const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
-    writeCorners({ e, half: this.scaledHalf(f, f.dying ? f.fade : 1), corners: this.corners })
-    let clearance = Infinity
+    const half = this.scaledHalf(f, f.dying ? f.fade : 1)
+    writeCorners({ e, half, corners: this.corners })
+    // under its middle too, at its lowest: held over a rail narrower than itself, every corner over nothing, it fell through the rail's top, was put back on it out of that face
+    // (`keepOutOfFaces`) and fell again, for good (property-break, seed 20261128, case 145: a scrap of foam in a sofa)
+    const bottom = p.y - (Math.abs(e[1]) * half.x + Math.abs(e[5]) * half.y + Math.abs(e[9]) * half.z)
+    let clearance = bottom - (this.o.surfaceAt ? this.o.surfaceAt(p.x, bottom + WEDGE_MARGIN, p.z) : this.o.groundAt(p.x, p.z))
     for (let i = 0; i < 8; i++) {
       const cy = p.y + this.corners[3 * i + 1]!
       const x = p.x + this.corners[3 * i]!, z = p.z + this.corners[3 * i + 2]!
@@ -1691,7 +1734,8 @@ export class FragmentSystem {
           z -= cz
         }
         const d = Math.hypot(x, z)
-        this.offEdge = d > 1e-6 ? { x: x / d, z: z / d } : { x: 1, z: 0 }
+        const way = d > 1e-6 ? { x: x / d, z: z / d } : { x: 1, z: 0 }
+        if (!this.isHeldPastEdge(f, e, way, top)) this.offEdge = way
       }
     }
     return top
