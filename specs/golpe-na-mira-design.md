@@ -482,4 +482,11 @@ Commits on `feat/golpe-na-mira-r3`: 826aee39a (3p swivel scan), a3d8c8454 (hold 
 - **1p fist off the haft:** every 1p frame over 100 mm (180/180 melee-hands-first, 315/315 melee-grip) is a target behind the eye (`BEHIND_EYE` 0.1 m: the arm parks at rest) or the blend back from it. None is the solver's grip, σ or the camera conversion.
 - **Follow-up (§15 cost):** a pure-maths arm solver in place of the body trial (0.36 ms a 3p trial, 88% of it `armReach.trial`) would make the decision affordable without amortising it.
 - **1p behind the eye, fixed:** while a hand holds a tool in a blow (`strikeShoulders.weight > 0`), the 1p arm keeps solving to its target behind the eye, with no switch to rest and no blend back, and `trial` answers the same solve. Free hands and hands outside a blow (a pouch, a quiver) still park. Test: `first-person-trial.test.ts` "a hand on a tool in a blow holds it behind the eye too". melee-hands-first worst fist off the haft 0.41 m → 0.12 m, most failures now 26–65 mm in the windup (frames 3–11) and the recovery (frames 34–40): the unasked sections. Count 24 → 23/58.
+- **Amortised decision, measured before building it (2026-12-09, edge-forward blows, load about 9):**
+  - The decision as it stands (probes on the shells, the arm asked only for the final table): median 194 ms, p90 512 ms, max 736 ms; median 309 arm trials, max 743.
+  - The arm asked in every probe (needed so `fits` can reject a table that holds no turn and `decideStrike` can choose another distance): median 644 ms, p90 2.1 s, max 3.2 s; median 1259 trials, max 3548.
+  - The windups are 0.12–0.20 s, 7–12 frames. At the host's whole default budget (4 ms a frame), a windup gives 28–48 ms.
+  - So the blow would wait in its windup about 0.6 s at the median and up to 13 s, before also asking the windup's and recovery's 18 samples.
+  - Not built. The arm solver itself has to get cheaper first: a pure-maths arm in place of the body trial, 0.36 ms a trial, 88% of it `armReach.trial`.
+  - `fits` also never reads `path.fits` or the turn: a table with no turn returns 'fits' when it reaches and leads, the arm asked or not (9 of 52 blows have no hands' turn, 3 do not fit).
 
