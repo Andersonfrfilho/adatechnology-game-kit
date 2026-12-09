@@ -107,8 +107,16 @@ describe('team golden: the module of the Viveiro artifact against the TypeScript
       const s = plain(spec) as { parts: { id: string }[]; joints: { a: string; b: string }[] }
       return { ...s, parts: s.parts.filter((part) => !/^fruit/.test(part.id)), joints: s.joints.filter((joint) => !/^fruit/.test(joint.a) && !/^fruit/.test(joint.b)) }
     }
-    if (/^mango/.test(id)) expect(unhung(gotSpec)).toEqual(unhung(wantSpec))
-    else expect(plain(gotSpec)).toEqual(plain(wantSpec))
+    // a leaning root (2026-12-09, CLAUDE.md §12: nothing broken floats): the root piece a plant grows from, when it leans, is the box turned about the middle of its centreline, which
+    // starts at the soil (the artifact turned it about the middle of the box round it, which left its foot over the soil). Only that part's position moves; its size, turn and every
+    // other part, joint and clip stay the artifact's
+    const unleaned = (spec: unknown): unknown => {
+      const s = spec as { parts: { id: string; rotation?: unknown; position?: unknown }[]; joints: { a: string; b: string }[] }
+      const root = s.parts.find((part) => !s.joints.some((joint) => joint.b === part.id))
+      return { ...s, parts: s.parts.map((part) => (part === root && part.rotation ? { ...part, position: null } : part)) }
+    }
+    if (/^mango/.test(id)) expect(unleaned(unhung(gotSpec))).toEqual(unleaned(unhung(wantSpec)))
+    else expect(unleaned(plain(gotSpec))).toEqual(unleaned(plain(wantSpec)))
     expect(plain(got.animations)).toEqual(plain(want.animations))
     expect((wantSpec as { parts: unknown[] }).parts.length).toBeGreaterThan(0)
   })
