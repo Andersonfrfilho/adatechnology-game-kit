@@ -507,3 +507,15 @@ Commits on `feat/golpe-na-mira-r3`: 826aee39a (3p swivel scan), a3d8c8454 (hold 
     - a resumable search, generators or a state machine, in game-weapons. That package has its own no-alloc test.
     - a replay on a body frozen at the blow's start, with every input the decision reads captured then: the targets, the chest, the shells, the aim and the live pose under the clip.
   - At 4 ms a frame, the measured decision would wait 7 frames (0.11 s) at the median, 16 (0.27 s) at p90 and 25 (0.42 s) at the max.
+- **Prepared decision while the aim is held (2026-12-09): blocked on where the host's queues run.**
+  - Done (e88f3fa0e): a blow can be tried before its clip plays (`HandStrike.clip`, trials only). The avatar tries it on the run `play` would start now; equal number for number to the same body tried right after `strike` (trial-planned-clip, both hands, five moments).
+  - The blocker: the decision is made in the modules' `lateSimulate` frame, on the body `update` posed. The host drains `DeferredQueue`s in `present` and `idle`, after the room's `reachAvatar`, which turns the chest and draws the arms. A job in the drain reads a different body.
+  - Measured on a held axe after 90 still frames (a probe module with `onFrame` and an idle queue). Frame to frame the module phase is exactly still (0 difference).
+    - Module phase against the idle drain, 3p: chest quaternion off by 0.087 in w (about 10°); `holdFrame` pocket off by 0.05. The body trial (`'drawn'`, `at` 0.2, the clip named) answered in the module phase but returned null in the drain.
+    - 1p: chest off by 0.295 in w (about 34°), pocket by 0.05 to 0.09, and the drawn trial's hand by up to 0.11.
+  - Why: the avatar trial blends the clip over the pose it reads now (`readPose`), which in the drain is the reached pose. `holdFrame` reads the chest bone live. The 1p arms trial reads their drawn state.
+  - So a prepared table computed in the drain can't equal the decision made at the attack, and every attack would fall back.
+  - Ways out, each outside the weapons package:
+    - the room gives the modules a drain point before `reachAvatar`;
+    - or the avatar, `holdFrame` and the 1p arms answer for the body as `update` left it (kept per update), whenever they're asked;
+    - or the job runs in the module phase and the host's budget is told what it spent there.
