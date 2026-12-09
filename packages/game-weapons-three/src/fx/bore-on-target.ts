@@ -20,7 +20,7 @@ export type BoreOnTarget = {
 /** A target nearer than this past the muzzle (a gun into a wall, the crosshair on the gun itself) leaves the bore as it was held: a line through it would swing the gun about. */
 const NEAREST_AHEAD = 0.1
 
-const scratch = { muzzle: null as THREE_NS.Vector3 | null, along: null as THREE_NS.Vector3 | null, pivot: null as THREE_NS.Vector3 | null, want: null as THREE_NS.Vector3 | null, turn: null as THREE_NS.Quaternion | null, root: null as THREE_NS.Quaternion | null }
+const scratch = { muzzle: null as THREE_NS.Vector3 | null, along: null as THREE_NS.Vector3 | null, pivot: null as THREE_NS.Vector3 | null, want: null as THREE_NS.Vector3 | null, turn: null as THREE_NS.Quaternion | null, root: null as THREE_NS.Quaternion | null, axis: null as THREE_NS.Vector3 | null }
 
 /**
  * Turns the tool in the hands so the line of its bore goes through the point the crosshair is on, as a shooter points a gun at what they look at: held where the body holds it (the
@@ -34,14 +34,18 @@ export function turnBoreOnto({ THREE, hand, root, muzzle, grip, target, weight =
   scratch.want ??= new THREE.Vector3()
   scratch.turn ??= new THREE.Quaternion()
   scratch.root ??= new THREE.Quaternion()
+  scratch.axis ??= new THREE.Vector3()
   hand.updateMatrixWorld(true)
   const at = muzzle.getWorldPosition(scratch.muzzle)
   const along = scratch.along.set(1, 0, 0).applyQuaternion(root.getWorldQuaternion(scratch.root)).normalize()
   const pivot = grip ? scratch.pivot.copy(at).addScaledVector(along, scratch.want.copy(grip).sub(at).dot(along)) : scratch.pivot.copy(at)
   const want = scratch.want.set(...target).sub(pivot)
   if (weight <= 0 || want.length() < pivot.distanceTo(at) + NEAREST_AHEAD || want.dot(along) <= 0) return
-  const turn = scratch.turn.setFromUnitVectors(along, want.normalize())
-  if (weight < 1) turn.slerp(scratch.root.identity(), 1 - weight)
+  // the share `weight` of the turn that brings the bore onto the target: the same axis, `weight` of the angle
+  want.normalize()
+  const angle = along.angleTo(want) * Math.min(weight, 1)
+  const axis = scratch.axis.crossVectors(along, want)
+  const turn = axis.lengthSq() > 1e-12 ? scratch.turn.setFromAxisAngle(axis.normalize(), angle) : scratch.turn.setFromUnitVectors(along, want)
   hand.position.sub(pivot).applyQuaternion(turn).add(pivot)
   hand.quaternion.premultiply(turn)
   hand.updateMatrixWorld(true)

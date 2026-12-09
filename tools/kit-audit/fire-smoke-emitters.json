@@ -364,6 +364,14 @@
       "what": "Rastro de fumaça 3D do míssil (smoke_trail): um puff de fumaça do mundo a cada 25 cm do caminho"
     },
     {
+      "file": "packages/game-vfx/src/emitters/tracer.ts",
+      "emitter": "core:addGlow",
+      "count": 1,
+      "class": "sprite",
+      "what": "Ponto de luz do traçante (a bala acesa em voo)",
+      "reason": "é o brilho da própria bala traçante, que leva a luz junto; não é chama nem fumaça (o rastro de fumaça do míssil é linha 3D)"
+    },
+    {
       "file": "packages/game-vfx/src/explosion.ts",
       "emitter": "core:addFire",
       "count": 1,
