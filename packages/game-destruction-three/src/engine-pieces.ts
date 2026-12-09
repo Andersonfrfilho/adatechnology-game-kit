@@ -2083,9 +2083,12 @@ export class EnginePieces {
       link.motion = 0
       b.gaining = false
     }
-    // only what the kit changed goes back: writing the pose wakes the body and starts its sleep timer again; so does one that is starting to fall too slowly yet for the engine
-    // to tell it from one at rest (`gaining`), which must not sleep on the way
-    if (moved || ((b.gaining || swinging) && !b.sleeping)) this.world.setPose(link.id, pos, [this.pose[3], this.pose[4], this.pose[5], this.pose[6]], true)
+    // only what the kit changed goes back: writing the pose wakes the body and starts its sleep timer again
+    if (moved) this.world.setPose(link.id, pos, [this.pose[3], this.pose[4], this.pose[5], this.pose[6]], true)
+    // one that is starting to fall too slowly yet for the engine to tell it from one at rest (`gaining`), or swinging, must not sleep on the way: its sleep timer starts
+    // again and nothing else is touched (its own pose written back at every step, a jump for the engine, kept a piece whose weight is off its middle rocking: it
+    // never came to rest)
+    else if ((b.gaining || swinging) && !b.sleeping) this.world.keepAwake(link.id)
     if (moved) this.world.setVelocity(link.id, [v[0], v[1], v[2]], [w[0], w[1], w[2]])
     // what is written back is what the next update compares against: a change from outside differs from it
     link.pos[0] = pos[0]

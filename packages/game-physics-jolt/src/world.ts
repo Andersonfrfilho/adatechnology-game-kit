@@ -629,6 +629,10 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.bi.ActivateBody(this.entry(id).id)
   }
 
+  keepAwake(id: BodyId): void {
+    this.bi.ResetSleepTimer(this.entry(id).id)
+  }
+
   sleep(id: BodyId): void {
     this.bi.DeactivateBody(this.entry(id).id)
   }
