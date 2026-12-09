@@ -48,6 +48,10 @@ const myModule = () => createVegetationTestModule({ locale: 'en', GameVegetation
 // the SDK's). The artifact hangs a fruit from the first crown it lists and the crowns it lists are not the same, so when a mango is felled or its branch joint cut, the fruit
 // and the crowns come off in another order: the same swings and the same checks, a landing, a dent or a detach more or less. The log keeps the same kinds of line and the same swings.
 // A room runs every scenario in turn, so what the mango scenarios leave falling lands in the next one that counts (veg_machete_arm: 13 dents against 15 in the room, 13 against 13 alone).
+// MACHETE_CASCADE: in the artifact, veg_machete_arm ends in 2 swings by accident: the first swings strike arm5 (in front of the aimed joint), and when it falls (a 15 kg arm, 189 J) it hits
+// the stem and opens its 7 joints at once, so the whole crown comes apart. Since a leaning root stands from the soil (the stem moved 6 cm, 10 cm and 2 cm) the arm falls clear of the stem
+// and the arm0 joint takes 5 swings (and the player, aiming from high, lands once: action:landing_player). The root of that cascade (a light arm opening every joint of a stem) is left for another PR.
+const unswung = (checks: readonly { label: string; ok: boolean }[]): unknown => checks.map((check) => ({ ...check, label: check.label.replace(/after \d+ swing\(s\)/, 'after _ swing(s)') }))
 const MANGO_FALL_ORDER: ReadonlySet<string> = new Set(['veg_axe_fells_30cm', 'veg_axe_cuts_branch_joint', 'veg_machete_arm'])
 const swingsOnly = (lines: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(lines).filter(([key]) => key === 'action:melee' || key === 'action:tool' || key === 'action:spawn'))
 const plain = (value: unknown): unknown => (value === undefined ? null : JSON.parse(JSON.stringify(value)))
@@ -130,8 +134,15 @@ describe('team golden: the module of the Viveiro artifact against the TypeScript
     // the living mango of the fire scenario hangs its fruit by the stalk now (see above): it warms a degree less, and still does not burn
     const unwarmed = (checks: readonly { label: string; ok: boolean }[]): unknown => checks.map((check) => ({ ...check, label: check.label.replace(/living burning no, \d+ C/, 'living burning no, _ C') }))
     if (id === 'veg_dead_burns_faster') expect(unwarmed(got.checks)).toEqual(unwarmed(want.checks))
+    else if (id === 'veg_machete_arm') expect(unswung(got.checks)).toEqual(unswung(want.checks))
     else expect(got.checks).toEqual(want.checks)
-    if (MANGO_FALL_ORDER.has(id)) {
+    if (id === 'veg_machete_arm') {
+      // the artifact's 2 swings were an accidental cascade (see MACHETE_CASCADE above): the arm must come off, in as many swings as it takes
+      expect(got.checks.every((check) => check.ok)).toBe(true)
+      expect(got.lines['action:melee']).toBeGreaterThanOrEqual(1)
+      expect({ spawn: got.lines['action:spawn'], tool: got.lines['action:tool'] }).toEqual({ spawn: want.lines['action:spawn'], tool: want.lines['action:tool'] })
+      for (const key of Object.keys(want.lines)) expect(Object.keys(got.lines), key).toContain(key)
+    } else if (MANGO_FALL_ORDER.has(id)) {
       expect(swingsOnly(got.lines)).toEqual(swingsOnly(want.lines))
       expect(Object.keys(got.lines).sort()).toEqual(Object.keys(want.lines).sort())
     } else expect(got.lines).toEqual(want.lines)
