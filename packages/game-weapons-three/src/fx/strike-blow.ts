@@ -8,8 +8,8 @@
  */
 import type * as THREE_NS from 'three'
 import type { ArmShell, BlowPhases, HandPose, HandStrike, HandTargets, HoldFrame, ReachTrial, ReachTrialOf, StrikeCommitShares, ToolHand, Vec3 } from '@adatechnology/game-contracts'
-import { CHORD_LEAD, HAND_PATH_SAMPLES, createHandPath, createStrikeDecision, decideStrike, solveHandPath } from '@adatechnology/game-weapons'
-import type { HandPath, HandPathInput, MeleeAttack, StrikeFit, StrikeProbe, StrikeQuery } from '@adatechnology/game-weapons'
+import { CHORD_LEAD, HAND_PATH_SAMPLES, createHandPath, createStrikeDecision, decideStrike, handPathSectionStart, solveHandPath } from '@adatechnology/game-weapons'
+import type { HandPath, HandPathHold, HandPathInput, HandPathSample, MeleeAttack, StrikeFit, StrikeProbe, StrikeQuery } from '@adatechnology/game-weapons'
 
 import { edgeDirectionOf, farQuarterOf, strikePointOf } from './strike-point'
 import { createStrikeStroke, sweepInto } from './strike-stroke'
@@ -19,6 +19,15 @@ const HOLD_STEPS = 12
 const HOLD_REFINE = 4
 /** Steps each way of the wrist's cock tried about the best turn, out to half its range (`holdAtImpact`). */
 const HOLD_COCKS = 4
+/**
+ * How far the arm may leave the working hand turned from a sample's tool and it still holds it (`HandPathHold.holds`), radians. Where the hand gets to is the shells' (the
+ * decision's and the table's radii); the arm is asked the turn it gives, as the impact's hold asks it (`heldAt`).
+ */
+const HELD_TURN_SLACK = 0.01
+/** Times the impact's hold is asked again with the tool the arm gave, until the arm gives it back (`holdAtImpact`). */
+const HOLD_SETTLE = 6
+/** The table's samples, all sections (`HandPathInput.hold`'s chests are tried once a sample). */
+const SAMPLE_COUNT = HAND_PATH_SAMPLES.windup + HAND_PATH_SAMPLES.strike + HAND_PATH_SAMPLES.follow + HAND_PATH_SAMPLES.recover + 4
 
 export interface StrikeSlide {
   /** The ends of the shaft the support hand slides on, and where it holds it, in the model's own space. */
@@ -103,7 +112,10 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     b: new THREE.Vector3(), grip: new THREE.Vector3(), edge: new THREE.Vector3(), up: new THREE.Vector3(), held: new THREE.Vector3(), heldEdge: new THREE.Vector3(),
     c: new THREE.Vector3(), across: new THREE.Vector3(), cocked: new THREE.Vector3(), sweep: new THREE.Vector3(), axis: new THREE.Vector3(), tool: new THREE.Vector3(), centre: new THREE.Vector3(), drawn: new THREE.Vector3(),
   }
-  const local = { strike: new THREE.Vector3(), grip: new THREE.Vector3(), edge: new THREE.Vector3(), along: new THREE.Vector3(), restTurn: new THREE.Quaternion(), point: new THREE.Vector3() }
+  const local = {
+    strike: new THREE.Vector3(), grip: new THREE.Vector3(), edge: new THREE.Vector3(), along: new THREE.Vector3(), restTurn: new THREE.Quaternion(), point: new THREE.Vector3(),
+    edgeSquare: new THREE.Vector3(),
+  }
   const slide: StrikeSlide = { from: new THREE.Vector3(), to: new THREE.Vector3(), rest: new THREE.Vector3() }
   const q = { a: new THREE.Quaternion(), b: new THREE.Quaternion(), model: new THREE.Quaternion() }
   const basis = new THREE.Matrix4()
@@ -123,6 +135,10 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     path: 'arc', working: workingShell, support: null, slide: null, tool, impact, centre: [0, 0, 0], axis: [1, 0, 0], aim: [0, 0, -1], turn,
     clearance: { spheres: [], capsules: [] }, view: null, rest: null, trunkMotion,
   }
+  /** The body's arm asked of each sample (`HandPathHold`): the chest of each sample's moment, tried once a step, and the hand put back after each trial. */
+  const sampleChests = Array.from({ length: SAMPLE_COUNT }, () => ({ ...chestOf(), step: Number.NaN }))
+  const heldKept = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+  const holdPort: Writable<HandPathHold> & { impactEdge: Vec3; restEdge: Vec3 } = { impactEdge: [0, 0, 1], restEdge: [0, 0, 1], holds: (sample) => sampleHeld(sample) }
   const commit: Writable<StrikeCommitShares> = { hipTurn: 0, chestTurn: 0, lean: 0, followTurn: 0 }
   const strike: { weight: number; commitStep: number; commit: StrikeCommitShares } = { weight: 1, commitStep: 0, commit }
   const trial: { weight: number; commitStep: number; commit: StrikeCommitShares; at: number } = { weight: 1, commitStep: 0, commit, at: 0 }
@@ -175,6 +191,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     v.edge.copy(local.edge).addScaledVector(local.along, -local.edge.dot(local.along))
     if (v.edge.lengthSq() < 1e-10) v.edge.set(0, 0, 1).addScaledVector(local.along, -local.along.z)
     v.edge.normalize()
+    local.edgeSquare.copy(v.edge)
     q.model.setFromRotationMatrix(basis.makeBasis(local.along, v.up.crossVectors(v.edge, local.along), v.edge)).invert()
     const box = farQuarterOf(THREE, model, -Infinity)
     let butt = 0
@@ -226,6 +243,9 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     impact.grip[2] = v.grip.z
     if (thrust) axisOf(v.tool)
     else axisAcross()
+    holdPort.impactEdge[0] = v.edge.x
+    holdPort.impactEdge[1] = v.edge.y
+    holdPort.impactEdge[2] = v.edge.z
     turn.trunk = twistAbout(q.a.copy(chest.impact.quaternion).invert().multiply(chest.strike.quaternion), v.axis)
     turn.trunkFollow = twistAbout(q.a.copy(chest.impact.quaternion).invert().multiply(chest.recover.quaternion), v.axis)
     // the chest at the strike's start as the impact's chest sees it: the trunk's own motion over the strike
@@ -310,10 +330,15 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     hold.unreached = !leads
     if (leads) {
       heldLead(thrust, best, bestCock, step)
-      // the held tool asked with its head on the point, and laid as the arm holds it there: nothing turns it after this
+      // the held tool asked with its head on the point, and laid as the arm holds it there, until the arm gives back the tool it is asked (the table's samples are asked the same):
+      // nothing turns it after this
       heldInto()
-      leads = heldAt(hand, step)
-      if (leads) heldInto()
+      for (let settle = 0; settle < HOLD_SETTLE; settle++) {
+        leads = heldAt(hand, step)
+        if (!leads) break
+        heldInto()
+        if (2 * Math.acos(Math.min(1, Math.abs(q.a.w))) <= HELD_TURN_SLACK) break
+      }
       leads = leads && heldInShells(v.grip, v.tool) && (thrust ? v.tool.dot(hold.way) : v.edge.dot(hold.way)) >= CHORD_LEAD
     } else holdTurned(thrust, 0, 0)
     hand.position.copy(kept.position)
@@ -467,7 +492,63 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     restPose.tool[2] = v.b.z
     input.rest = restPose
     local.restTurn.copy(chest.now.quaternion).invert().multiply(q.a)
+    v.a.copy(local.edgeSquare).applyQuaternion(local.restTurn)
+    holdPort.restEdge[0] = v.a.x
+    holdPort.restEdge[1] = v.a.y
+    holdPort.restEdge[2] = v.a.z
     return true
+  }
+  /** Seconds into the blow of a sample's moment, as the stroke draws it (`createStrikeStroke`: the windup and the recovery eased). */
+  const timeOf = (sample: Readonly<HandPathSample>): number => {
+    const phases = blow.phases!
+    const eased = (share: number): number => 0.5 - Math.sin(Math.asin(1 - 2 * Math.max(0, Math.min(1, share))) / 3)
+    if (sample.section === 'windup') return eased(sample.share) * phases.strike
+    if (sample.section === 'strike') return phases.strike + sample.share * (phases.impact - phases.strike)
+    if (sample.section === 'follow') return phases.impact + sample.share * (phases.recover - phases.impact)
+    return phases.recover + eased(sample.share) * (blow.duration - phases.recover)
+  }
+  /**
+   * Whether the arm the player sees holds the tool as `sample` has it (`HandPathHold.holds`): the model laid on the sample's tool and edge in the chest of its moment, the hand that
+   * holds it asked of the body's trial then, held when the arm turns the hand as asked (`HELD_TURN_SLACK`).
+   */
+  const sampleHeld = (sample: Readonly<HandPathSample>): boolean => {
+    const hand = blow.hand
+    const step = reach.trialStep
+    if (!hand || !options.trialReach) return true
+    const at = timeOf(sample)
+    const index = handPathSectionStart(sample.section) + Math.round(sample.share * HAND_PATH_SAMPLES[sample.section])
+    const moment = sampleChests[index]!
+    if (moment.step !== step) {
+      if (!chestAt(at, step, moment)) {
+        moment.position.copy(chest.now.position)
+        moment.quaternion.copy(chest.now.quaternion)
+      }
+      moment.step = step
+    }
+    v.a.fromArray(sample.tool)
+    v.b.fromArray(sample.edge)
+    pose.quaternion.setFromRotationMatrix(basis.makeBasis(v.a, v.up.crossVectors(v.b, v.a), v.b)).multiply(q.model).premultiply(moment.quaternion)
+    pose.grip.fromArray(sample.grip).applyQuaternion(moment.quaternion).add(moment.position)
+    heldKept.position.copy(hand.position)
+    heldKept.quaternion.copy(hand.quaternion)
+    toward(hand)
+    const targets = options.targetsNow()
+    const asked = targets?.[options.working()]
+    let held = false
+    if (targets && asked) {
+      trial.at = at
+      trial.commitStep = step
+      targets.strike = trial
+      const gave = options.trialReach(targets, 'drawn')?.[options.working()]
+      targets.strike = null
+      if (gave) {
+        held = q.a.fromArray(gave.quaternion).angleTo(q.b.fromArray(asked.quaternion)) <= HELD_TURN_SLACK
+      }
+    }
+    hand.position.copy(heldKept.position)
+    hand.quaternion.copy(heldKept.quaternion)
+    hand.updateMatrixWorld(true)
+    return held
   }
   const readChest = (from: HandPose, out: ChestScratch): void => {
     out.position.fromArray(from.position)
@@ -488,11 +569,16 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     turn.wristLag = thrust ? 0 : attack.stroke.wristLag
     turn.wristRange = working.shell?.cock ?? 0
     reach.trialStep = Number.NaN
+    for (const sampled of sampleChests) sampled.step = Number.NaN
+    // the decision probes distances on the shells and the impact's hold; the arm is asked of the strike's samples once, as the decided impact's table is built
+    input.hold = null
     const query: StrikeQuery = { surface: reach.surface, bounds: { near: reach.near, far: reach.far }, stepRange: reach.step, fits }
     decideStrike(query, decision)
     // the table is the decided impact's (the last probe may have been another distance)
     decidedProbe.commitStep = decision.commitStep
+    input.hold = options.trialReach ? holdPort : null
     fits(decision.distance, decidedProbe)
+    input.hold = null
     strike.commitStep = decision.commitStep
     landing.distance = decision.distance
     landing.onSurface = decision.onSurface
