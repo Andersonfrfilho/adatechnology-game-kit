@@ -101,3 +101,36 @@ describe('the arm shell is exactly where the arm lands', () => {
     })
   }
 })
+
+/**
+ * The elbow's swivel (§12, round 4): the third-person search goes round from last frame's swivel, and where it stops in a hollow it scans the whole range as the first-person arms do. Any
+ * grip the arm reaches, at a roll the forearm's twist gives, lands on its place and its turn. Grips within 5 cm of `near` are left out: the elbow is folded there, its forearm lies along
+ * the line the swivel turns about, and no swivel turns it (a 0.002 rad scan of the whole range left one such grip, 2.6 cm past `near`, 1.17 degrees off).
+ */
+describe('the elbow swivels to where the hand keeps its grip', () => {
+  for (const side of ['R', 'L'] as const) {
+    it(`third person, ${side === 'R' ? 'right' : 'left'} arm`, () => {
+      const body = createPlayerAvatar(THREE, { cascade: false })
+      body.update(DT, { speed: 0, running: false, crouch: false, down: false, armed: false, pitch: 0 })
+      body.root.updateMatrixWorld(true)
+      const shell = body.armShell(side)
+      const chest = body.chest()
+      const chestTurn = chest.getWorldQuaternion(new THREE.Quaternion())
+      const joint = new THREE.Vector3(...shell.joint).applyQuaternion(chestTurn).add(chest.getWorldPosition(new THREE.Vector3()))
+      const ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(chestTurn)
+      const next = random(side === 'R' ? 23 : 29)
+      const missed: string[] = []
+      for (let k = 0; k < TARGETS; k++) {
+        const d = directionOf(next, ahead, 0.3)
+        const distance = shell.near + 0.05 + next() * (shell.far - shell.near - 0.07)
+        const pose = handAt(joint, d, distance, (next() * 2 - 1) * 1.25)
+        const targets: HandTargets = { [side]: pose, [side === 'R' ? 'L' : 'R']: null, working: side, strike: { weight: 1, commitStep: 0, commit: null } }
+        const landed = body.trialReach(targets, null)![side]
+        const turn = new THREE.Quaternion(...landed.quaternion).angleTo(new THREE.Quaternion(...pose.quaternion))
+        const miss = missOf(pose, landed)
+        if (miss > 0.001 || turn > Math.PI / 180) missed.push(`#${k} ${(miss * 1000).toFixed(1)} mm ${((turn * 180) / Math.PI).toFixed(2)}°`)
+      }
+      expect(missed, `${side}: grips the arm reaches but lands off`).toEqual([])
+    })
+  }
+})

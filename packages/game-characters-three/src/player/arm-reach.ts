@@ -33,6 +33,8 @@ export const ARM_REACH = {
   swivelStepMin: 0.05,
   /** What a radian of the elbow's swivel costs against a radian of the hand off its grip: the default side wins a tie. */
   swivelCost: 0.05,
+  /** A hand still this far off its grip (radians) after the search from last frame's swivel has the whole range scanned: that search can stop in a hollow. */
+  swivelScanFrom: (0.5 * Math.PI) / 180,
   /** The most the chest turns to bring the support shoulder toward a far hand. */
   chestTurn: 0.6,
   /** The most a shoulder blade slides toward a far hand (protraction and elevation together). */
@@ -353,6 +355,32 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
           best = turn
         }
       }
+    }
+    // the search from last frame's swivel can stop in a hollow (a hand 4 to 14 degrees off a grip another swivel gives): then the whole range, as the first-person arms search it
+    if (bestError - ARM_REACH.swivelCost * Math.abs(best) > ARM_REACH.swivelScanFrom) {
+      let scanned = 0
+      let scannedError = Number.POSITIVE_INFINITY
+      for (let turn = -ARM_REACH.elbowSwivel; turn <= ARM_REACH.elbowSwivel; turn += ARM_REACH.swivelStep) {
+        const error = swivelError(side, arm, up, fore, turn)
+        if (error < scannedError - 1e-9) {
+          scannedError = error
+          scanned = turn
+        }
+      }
+      for (let step = ARM_REACH.swivelStep / 2; step >= ARM_REACH.swivelStepMin; step /= 2) {
+        const from = scanned
+        for (let sign = -1; sign <= 1; sign += 2) {
+          const turn = from + sign * step
+          if (Math.abs(turn) > ARM_REACH.elbowSwivel) continue
+          const error = swivelError(side, arm, up, fore, turn)
+          if (error < scannedError - 1e-9) {
+            scannedError = error
+            scanned = turn
+          }
+        }
+      }
+      // taken only where it holds the grip: where no swivel does (a hand asked past the wrist), the elbow stays on its path and does not jump between hollows frame to frame
+      if (scannedError < bestError - 1e-9 && scannedError - ARM_REACH.swivelCost * Math.abs(scanned) <= ARM_REACH.swivelScanFrom) best = scanned
     }
     swivel[side] = best
     v.pole.copy(v.base).applyAxisAngle(v.axis, best)
