@@ -1035,12 +1035,16 @@ export class EnginePieces {
     return Math.hypot(v[0], v[1], v[2]) * this.world.fixedStep > SWEEP_SHARE * Math.min(b.halfExtents[0], b.halfExtents[1], b.halfExtents[2])
   }
 
-  /** The body's centre of mass where the piece has it (`PieceBody.massShift`): the shape stays where it is. */
+  /**
+   * The body's centre of mass where the piece has its weight (`PieceBody.massShift`, else `massCentre`): the shape stays where it is. Without it the engine has the centre
+   * where the shape's middle is, and a piece that the kit balances about `massCentre` creeps on the ground under two different weights.
+   */
   private shiftMass(b: PieceBody, link: Link): void {
-    if (link.massShift === b.massShift) return
-    link.massShift = b.massShift
+    const at = b.massShift ?? b.massCentre
+    if (link.massShift === at) return
+    link.massShift = at
     const inertia = this.inertiaOf(b)
-    this.world.setMassProperties(link.id, { mass: b.mass, ...(inertia ? { inertia } : {}), centreOfMass: b.massShift ?? [0, 0, 0] })
+    this.world.setMassProperties(link.id, { mass: b.mass, ...(inertia ? { inertia } : {}), centreOfMass: at ?? [0, 0, 0] })
     // the piece's speed is its centre of mass's (the engine carried the old point's speed over to the new one)
     this.world.setVelocity(link.id, [b.velocity[0], b.velocity[1], b.velocity[2]], [b.angularVelocity[0], b.angularVelocity[1], b.angularVelocity[2]])
   }
