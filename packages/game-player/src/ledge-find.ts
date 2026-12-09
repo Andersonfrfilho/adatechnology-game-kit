@@ -27,6 +27,8 @@ const LIFT = 0.04
 const DROP_PAST = 3.5
 /** Along the edge, the places tried for the body (m from the middle): a post taken to get onto the wall beside it. */
 const SIDE_TRIES = [0, 0.4, -0.4, 0.8, -0.8] as const
+/** Across the body's width and a little past it (m from the middle): where the hands feel for the face and the top, so a frame open in front (a shelf unit) is found by its sides. */
+const FEEL_SIDES = [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3, 0.4, -0.4, 0.5, -0.5] as const
 const NO_ROTATION: Quat = [0, 0, 0, 1]
 const SOLID: QueryFilter = { layers: ['static', 'debris', 'prop', 'vehicle', 'vehiclePiece'] }
 
@@ -49,15 +51,23 @@ export function findLedge({ world, feet, facing, body = CLIMB_BODY, ignore, supp
   const along: Vec3 = [fx, 0, fz]
   const reach = body.radius + FEEL
   const ray = (from: Vec3, direction: Vec3, length: number): Hit | null => world.rayFirst(from, direction, length, filter)
-  const ahead = (height: number, side = 0): Hit | null => ray([feet[0] - fz * side, feet[1] + height, feet[2] + fx * side], along, reach)
+  // the nearest thing across the body's width at a height
+  const ahead = (height: number): (Hit & { readonly side: number }) | null => {
+    let nearest: (Hit & { readonly side: number }) | null = null
+    for (const side of FEEL_SIDES) {
+      const hit = ray([feet[0] - fz * side, feet[1] + height, feet[2] + fx * side], along, reach)
+      if (hit && (!nearest || hit.distance < nearest.distance)) nearest = { distance: hit.distance, side }
+    }
+    return nearest
+  }
   // the lowest face over a step, under the body's head
-  let face: Hit | null = null
+  let face: ReturnType<typeof ahead> = null
   let low = body.stepUp + RISE_STEP / 2
   for (; low <= body.height && !face; low += RISE_STEP) face = ahead(low)
   if (!face) return null
   low -= RISE_STEP
   const depth = face.distance
-  const base: Omit<Ledge, 'edge' | 'landing' | 'width'> = { feet, facing, support: supportOf?.([feet[0] + fx * depth, feet[1] + low, feet[2] + fz * depth], along) ?? null }
+  const base: Omit<Ledge, 'edge' | 'landing' | 'width'> = { feet, facing, support: supportOf?.([feet[0] - fz * face.side + fx * depth, feet[1] + low, feet[2] + fx * face.side + fz * depth], along) ?? null }
   // up the face to where it stops: the edge; a gap in the face with no room behind it (a shelf in a cupboard) is passed for the next one
   const blocked = (height: number): boolean => (ahead(height)?.distance ?? Infinity) < depth + 0.3
   const highest = climbReachOf(body) + LOOK_ABOVE
@@ -82,8 +92,16 @@ function edgeAt({ world, filter, feet, facing, depth, body }: EdgeProbe, open: n
   const ray = (from: Vec3, direction: Vec3, length: number): Hit | null => world.rayFirst(from, direction, length, filter)
   const inside = depth + 0.08
   const over: Vec3 = [feet[0] + fx * inside, feet[1] + open, feet[2] + fz * inside]
-  const down = ray(over, [0, -1, 0], RISE_STEP + 0.05)
-  const top = down ? over[1] - down.distance : over[1] - RISE_STEP / 2
+  // the highest top under the rays across the body's width (not only its middle line, which can pass between the shelves of an open frame)
+  let top = over[1] - RISE_STEP / 2
+  let found = false
+  for (const side of FEEL_SIDES) {
+    const down = ray([over[0] - fz * side, over[1], over[2] + fx * side], [0, -1, 0], RISE_STEP + 0.05)
+    if (down && (!found || over[1] - down.distance > top)) {
+      top = over[1] - down.distance
+      found = true
+    }
+  }
   // the body goes up in front of the face, its head over the top as it pulls: nothing over it on the way
   const from = feet[1] + body.height * 0.55
   const headroom = !ray([feet[0], from, feet[2]], [0, 1, 0], Math.max(0, top + body.crouchedHeight - from))
