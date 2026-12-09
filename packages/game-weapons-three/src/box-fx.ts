@@ -776,7 +776,8 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     seat(reached) {
       const held = heldHold()
       const got = reached[side]
-      if (!model || !def || !held || !got || !RIGID_IN_HAND.has(def.action.kind)) return false
+      // through a family blow the stroke's table is the tool's turn: the arm follows it, the tool is not turned to the arm (`createStrikeBlow`)
+      if (!model || !def || !held || !got || !RIGID_IN_HAND.has(def.action.kind) || strikeBlow.active) return false
       hand.updateMatrixWorld(true)
       const asked = targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)[side]
       if (!asked) return false
