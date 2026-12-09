@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { defaultCharacterClips } from '@adatechnology/game-kit-defaults'
 import { createTestRoom } from '@adatechnology/game-test-room'
+import { HAND_FIST } from '@adatechnology/game-contracts'
 import type { DestructibleSpec } from '@adatechnology/game-contracts'
 import type { TestRoom } from '@adatechnology/game-test-room'
 
@@ -10,7 +11,8 @@ import { frames, handGroupOf, itemOf, stubRenderer } from './support/hand-measur
 import { roomPhysics } from './support/room-physics'
 
 // The hand gets to what it takes (owner, 2026-12-08): the real body in the real room steps up to the thing, squats as deep as it is low or rises on its toes for a high one,
-// and the middle of its palm is on the thing when it closes, a bottle off the floor, a board at the knee, a table and a high board, and an arrow off the ground; either view.
+// and the middle of its palm is on the thing when it closes, a bottle off the floor, a board at the knee, a table and a high board, and the hollow of its fist on an arrow off
+// the ground; either view.
 
 afterEach(() => document.body.replaceChildren())
 
@@ -48,15 +50,23 @@ const palmsOf = (avatar: ReturnType<typeof createPlayerAvatar>): THREE.Vector3[]
   return (['R', 'L'] as const).map((side) => handGroupOf(avatar, side).localToWorld(new THREE.Vector3(0, -0.042, 0)))
 }
 
-/** Plays on in `mode` and measures: the nearest a palm gets to `box`, the deepest squat and the highest rise. */
-const watch = (room: TestRoom, avatar: ReturnType<typeof createPlayerAvatar>, box: THREE.Box3, mode: 'first' | 'third', n = 200) => {
+/** The hollows of the fists the last reach drew (`HAND_FIST`, in the frame of the drawn hand's `HandPose`), world space: where a round shaft runs through a hand closed on it, as the bow-take tests measure it. */
+const hollowsOf = (avatar: ReturnType<typeof createPlayerAvatar>): THREE.Vector3[] =>
+  (['R', 'L'] as const).flatMap((side) => {
+    const pose = avatar.reached(side)
+    if (!pose) return []
+    return [new THREE.Vector3(HAND_FIST.along, -HAND_FIST.depth, 0).applyQuaternion(new THREE.Quaternion(...pose.quaternion)).add(new THREE.Vector3(...pose.position))]
+  })
+
+/** Plays on in `mode` and measures: the nearest a palm (or another point of the hand, `at`) gets to `box`, the deepest squat and the highest rise. */
+const watch = (room: TestRoom, avatar: ReturnType<typeof createPlayerAvatar>, box: THREE.Box3, mode: 'first' | 'third', n = 200, at = palmsOf) => {
   room.setCameraMode(mode)
   let nearest = Infinity
   let squat = 0
   let rise = 0
   for (let k = 0; k < n; k++) {
     room.update(1 / 60)
-    for (const palm of palmsOf(avatar)) nearest = Math.min(nearest, box.distanceToPoint(palm))
+    for (const palm of at(avatar)) nearest = Math.min(nearest, box.distanceToPoint(palm))
     squat = Math.max(squat, room.avatarState().squat ?? 0)
     rise = Math.max(rise, room.avatarState().rise ?? 0)
   }
@@ -85,7 +95,7 @@ describe.each(['first', 'third'] as const)('the hand gets to what it takes, in %
     room.dispose()
   }, 60000)
 
-  it('an arrow lying on the ground: the palm closes on its shaft', () => {
+  it('an arrow lying on the ground: the fist closes on its shaft', () => {
     const ARROW = 'test-arrow'
     const { room, avatar } = roomOf(0, {
       projectileModel: (query: { kind: string }) => {
@@ -110,8 +120,9 @@ describe.each(['first', 'third'] as const)('the hand gets to what it takes, in %
     room.look([middle.x, 1.5, middle.z + 1.2], middle.toArray())
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }))
     window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' }))
-    const seen = watch(room, avatar, box, mode, 240)
-    expect(seen.nearest, 'the palm is on the shaft').toBeLessThan(0.03)
+    // the hand closes into a fist round the shaft: the shaft runs through its hollow, the palm a fist's depth off it
+    const seen = watch(room, avatar, box, mode, 240, hollowsOf)
+    expect(seen.nearest, 'the shaft is in the fist').toBeLessThan(0.03)
     expect(seen.squat).toBeGreaterThan(0.6)
     expect(room.tool.ammo + room.tool.reserve, 'back in the quiver').toBe(before + 1)
     room.dispose()
