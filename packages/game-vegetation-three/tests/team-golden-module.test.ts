@@ -51,6 +51,28 @@ const myModule = () => createVegetationTestModule({ locale: 'en', GameVegetation
 // MACHETE_CASCADE: in the artifact, veg_machete_arm ends in 2 swings by accident: the first swings strike arm5 (in front of the aimed joint), and when it falls (a 15 kg arm, 189 J) it hits
 // the stem and opens its 7 joints at once, so the whole crown comes apart. Since a leaning root stands from the soil (the stem moved 6 cm, 10 cm and 2 cm) the arm falls clear of the stem
 // and the arm0 joint takes 5 swings (and the player, aiming from high, lands once: action:landing_player). The root of that cascade (a light arm opening every joint of a stem) is left for another PR.
+// REAL_MASSES (2026-12-09, PR #786): a plant piece weighs what it is made of (wood and fruit their own volume of their material, leaves 0.4 kg per m3 of crown), where the
+// artifact gave every part its box times a guessed fill (wood 0.8 or 0.1, leaves 0.1 of 150 kg/m3, a fruit 15 kg). Measured in this room: the 15 cm trunk 72 to 84 hp (9 to 10
+// swings), the 30 cm trunk 208 to 244 hp (25 to 29 swings), the shot mango crown 5879 to 172 hp (294 kg of leaves to 8.6 kg), the dead trunk chars 4% in place of 5%. So a spec keeps
+// the artifact's parts but its fill and mass, and a check keeps its pass or fail but those numbers. The falls change with the weights: when the axe opens trunk~branch1, the artifact's
+// second swing opened 6 more joints at once (crowns of 424 kg on their branches: 8487 hp of foliage), and their fall gave the impact and fracture lines; now only branch1 and its
+// 8 kg crown come off (one landing, 1643 J). The sawn ipe branch lands at 589 J in place of 1600 J, brushes the trunk (a 7 mm dent) and its 1.4 kg crown comes off its flowers.
+// The heavier trunks take more swings (each swing is a melee line) and fall otherwise (veg_axe_fells_crown: a landing less, a loosened and a fracture more). These scenarios keep
+// the same spawns and tools, and every check must pass. The dead tree's branches carry 8 times the wood they had (fill 0.1 to about 0.8), so none burns out in the 120 s of
+// veg_dead_burns_faster (the artifact had 5 burnout lines); the dead trunk still burns and the living one does not.
+const unweighed = (checks: readonly { label: string; ok: boolean }[]): unknown =>
+  checks.map((check) => ({
+    ...check,
+    label: check.label
+      .replace(/\(hp \d+\)/, '(hp _)')
+      .replace(/after \d+ swings/, 'after _ swings')
+      .replace(/\d+ joint detach\(es\) \(joints open when the trunk/, '_ joint detach(es) (joints open when the trunk')
+      .replace(/hp \d+\/\d+/, 'hp _/_')
+      .replace(/hp \d+ to \d+/, 'hp _ to _')
+      .replace(/dead burning yes, (\d+) C, char \d+%/, 'dead burning yes, $1 C, char _%'),
+  }))
+const WEIGHED_FALLS: ReadonlySet<string> = new Set(['veg_axe_fells_crown', 'veg_axe_fells_30cm', 'veg_axe_cuts_branch_joint', 'veg_saw_cuts_branch'])
+const unburnt = (lines: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(lines).filter(([key]) => key !== 'event:burnout'))
 const unswung = (checks: readonly { label: string; ok: boolean }[]): unknown => checks.map((check) => ({ ...check, label: check.label.replace(/after \d+ swing\(s\)/, 'after _ swing(s)') }))
 const MANGO_FALL_ORDER: ReadonlySet<string> = new Set(['veg_axe_fells_30cm', 'veg_axe_cuts_branch_joint', 'veg_machete_arm'])
 const swingsOnly = (lines: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(lines).filter(([key]) => key === 'action:melee' || key === 'action:tool' || key === 'action:spawn'))
@@ -108,8 +130,13 @@ describe('team golden: the module of the Viveiro artifact against the TypeScript
     // spec of the plants' destruction (2026-12-07, CLAUDE.md §12): a mango hangs from its stalk, and the stalk reaches into the fruit (it ended 3 to 4 cm over it); the
     // rest of the tree stays the artifact's
     const unhung = (spec: unknown): unknown => {
-      const s = plain(spec) as { parts: { id: string }[]; joints: { a: string; b: string }[] }
+      const s = unweighedSpec(spec) as { parts: { id: string }[]; joints: { a: string; b: string }[] }
       return { ...s, parts: s.parts.filter((part) => !/^fruit/.test(part.id)), joints: s.joints.filter((joint) => !/^fruit/.test(joint.a) && !/^fruit/.test(joint.b)) }
+    }
+    // the parts' fill and mass are their real weights (see REAL_MASSES above)
+    const unweighedSpec = (spec: unknown): unknown => {
+      const s = plain(spec) as { parts: Record<string, unknown>[] }
+      return { ...s, parts: s.parts.map(({ fill: _fill, mass: _mass, ...part }) => part) }
     }
     // a leaning root (2026-12-09, CLAUDE.md §12: nothing broken floats): the root piece a plant grows from, when it leans, is the box turned about the middle of its centreline, which
     // starts at the soil (the artifact turned it about the middle of the box round it, which left its foot over the soil). Only that part's position moves; its size, turn and every
@@ -120,7 +147,7 @@ describe('team golden: the module of the Viveiro artifact against the TypeScript
       return { ...s, parts: s.parts.map((part) => (part === root && part.rotation ? { ...part, position: null } : part)) }
     }
     if (/^mango/.test(id)) expect(unleaned(unhung(gotSpec))).toEqual(unleaned(unhung(wantSpec)))
-    else expect(unleaned(plain(gotSpec))).toEqual(unleaned(plain(wantSpec)))
+    else expect(unleaned(unweighedSpec(gotSpec))).toEqual(unleaned(unweighedSpec(wantSpec)))
     expect(plain(got.animations)).toEqual(plain(want.animations))
     expect((wantSpec as { parts: unknown[] }).parts.length).toBeGreaterThan(0)
   })
@@ -133,16 +160,22 @@ describe('team golden: the module of the Viveiro artifact against the TypeScript
     expect(Object.keys(want.lines).length).toBeGreaterThan(id === 'veg_walk_on_grass' ? 0 : 2)
     // the living mango of the fire scenario hangs its fruit by the stalk now (see above): it warms a degree less, and still does not burn
     const unwarmed = (checks: readonly { label: string; ok: boolean }[]): unknown => checks.map((check) => ({ ...check, label: check.label.replace(/living burning no, \d+ C/, 'living burning no, _ C') }))
-    if (id === 'veg_dead_burns_faster') expect(unwarmed(got.checks)).toEqual(unwarmed(want.checks))
-    else if (id === 'veg_machete_arm') expect(unswung(got.checks)).toEqual(unswung(want.checks))
-    else expect(got.checks).toEqual(want.checks)
+    const gotChecks = unweighed(got.checks) as { label: string; ok: boolean }[]
+    const wantChecks = unweighed(want.checks) as { label: string; ok: boolean }[]
+    if (id === 'veg_dead_burns_faster') expect(unwarmed(gotChecks)).toEqual(unwarmed(wantChecks))
+    else if (id === 'veg_machete_arm') expect(unswung(gotChecks)).toEqual(unswung(wantChecks))
+    else expect(gotChecks).toEqual(wantChecks)
     if (id === 'veg_machete_arm') {
       // the artifact's 2 swings were an accidental cascade (see MACHETE_CASCADE above): the arm must come off, in as many swings as it takes
       expect(got.checks.every((check) => check.ok)).toBe(true)
       expect(got.lines['action:melee']).toBeGreaterThanOrEqual(1)
       expect({ spawn: got.lines['action:spawn'], tool: got.lines['action:tool'] }).toEqual({ spawn: want.lines['action:spawn'], tool: want.lines['action:tool'] })
       for (const key of Object.keys(want.lines)) expect(Object.keys(got.lines), key).toContain(key)
-    } else if (MANGO_FALL_ORDER.has(id)) {
+    } else if (WEIGHED_FALLS.has(id)) {
+      expect(got.checks.every((check) => check.ok)).toBe(true)
+      expect({ spawn: got.lines['action:spawn'], tool: got.lines['action:tool'] }).toEqual({ spawn: want.lines['action:spawn'], tool: want.lines['action:tool'] })
+    } else if (id === 'veg_dead_burns_faster') expect(unburnt(got.lines)).toEqual(unburnt(want.lines))
+    else if (MANGO_FALL_ORDER.has(id)) {
       expect(swingsOnly(got.lines)).toEqual(swingsOnly(want.lines))
       expect(Object.keys(got.lines).sort()).toEqual(Object.keys(want.lines).sort())
     } else expect(got.lines).toEqual(want.lines)
