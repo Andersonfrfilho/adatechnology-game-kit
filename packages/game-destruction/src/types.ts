@@ -104,6 +104,14 @@ export type {
   WindState,
 } from '@adatechnology/game-contracts'
 
+/** The elements a bed of thin fuel is made of. */
+export interface FineFuel {
+  /** Thickness of one element in metres (a leaf blade, a sheet, a cloth). */
+  thicknessM: number
+  /** Density of the element itself (kg/m^3); the material's density when omitted. */
+  particleKgM3?: number
+}
+
 export interface MaterialThermal {
   /** Temperature at which the part catches fire. Omit for non-flammable. */
   ignitionC?: number
@@ -113,6 +121,8 @@ export interface MaterialThermal {
   fuelFraction?: number
   /** Burn speed in kg per second per square metre of surface (wood ~0.012, fabric ~0.05, foliage ~0.08). */
   burnRate?: number
+  /** Thin fuel (leaves, paper, cloth): a loose bed of it burns through by its reaction velocity, not by its outer surface (see `fineFuelBurnFraction`). */
+  fineFuel?: FineFuel
   /** Temperature at which the part starts to melt. Omit for materials that do not melt in game (wood, fabric). */
   meltC?: number
   /** Melt speed: fraction of the part per second per 100 °C above `meltC` (default 0.05). */
