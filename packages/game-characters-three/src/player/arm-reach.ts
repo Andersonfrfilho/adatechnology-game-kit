@@ -381,17 +381,28 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     pure.elbowAt.copy(arm.el.position).multiplyScalar(scale)
     pure.handAt.copy(arm.hand.position).multiplyScalar(scale)
   }
-  const placeArmPure = (side: Side, up: number, fore: number): void => {
-    solveTwoBone(v.shoulder, v.target, up, fore, pure.pole, pureBone)
+  // the arm's lengths and the swivel tried, as fields: a double handed to a call V8 does not inline is boxed on the heap, and a search makes ~50 of them (CLAUDE.md §15)
+  const length = { up: Number.NaN, fore: Number.NaN, turn: Number.NaN, error: Number.NaN }
+  // the steps in small functions: one function of them all goes past what V8 inlines, and the calls it leaves box their doubles
+  const placeArmPure = (side: Side): void => {
+    pureSolve(side)
+    pureBones()
+    pureHand(side)
+  }
+  const pureSolve = (side: Side): void => {
+    solveTwoBone(v.shoulder, v.target, length.up, length.fore, pure.pole, pureBone)
     pure.pose.copy(pure.hand).multiply(handFrame[side])
     pureWrist.forearm = pure.b.copy(pureBone.end).sub(pureBone.joint)
     pureWrist.hand = pure.pose
     pureWrist.side = side
-    if (wristReachOf(wristAnglesInto(THREE, pureWrist, wristAngles)) > 1) {
-      wristAllowedForearm(THREE, pureWrist, pure.b)
-      pure.pole.copy(pureBone.end).addScaledVector(pure.b, -fore).sub(v.shoulder)
-      solveTwoBone(v.shoulder, v.target, up, fore, pure.pole, pureBone)
-    }
+    if (wristReachOf(wristAnglesInto(THREE, pureWrist, wristAngles)) > 1) pureResolve()
+  }
+  const pureResolve = (): void => {
+    wristAllowedForearm(THREE, pureWrist, pure.b)
+    pure.pole.copy(pureBone.end).addScaledVector(pure.b, -length.fore).sub(v.shoulder)
+    solveTwoBone(v.shoulder, v.target, length.up, length.fore, pure.pole, pureBone)
+  }
+  const pureBones = (): void => {
     const along = pure.a.copy(pureBone.joint).sub(v.shoulder).normalize()
     const forearm = pure.b.copy(pureBone.end).sub(pureBone.joint).normalize()
     const fold = pure.c.copy(forearm).addScaledVector(along, -forearm.dot(along))
@@ -407,8 +418,13 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     pure.swing.setFromUnitVectors(reached, pure.b.copy(v.target).sub(v.shoulder).normalize())
     pure.upperTurn.premultiply(pure.swing)
     pure.foreTurn.copy(pure.upperTurn).multiply(pure.elbowTurn)
+  }
+  const pureHand = (side: Side): void => {
     limitTwist(pure.local.copy(pure.foreTurn).invert().multiply(pure.hand))
     pure.hand.copy(pure.foreTurn).multiply(pure.local)
+    pureLimit(side)
+  }
+  const pureLimit = (side: Side): void => {
     pure.elbow.copy(pure.elbowAt).applyQuaternion(pure.upperTurn)
     pureWrist.forearm = pure.b.copy(pure.handAt).applyQuaternion(pure.foreTurn)
     pureWrist.hand = pure.pose.copy(pure.hand).multiply(handFrame[side])
@@ -417,26 +433,29 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   }
 
   /** The hand's turn off its grip with the elbow `turn` round from its default side, plus a little per radian of that swivel so the default side wins a tie. */
-  const swivelError = (side: Side, up: number, fore: number, turn: number): number => {
-    pure.pole.copy(v.base).applyAxisAngle(v.axis, turn)
+  const swivelError = (side: Side): void => {
+    pure.pole.copy(v.base).applyAxisAngle(v.axis, length.turn)
     pure.hand.copy(q.wanted)
-    placeArmPure(side, up, fore)
-    return pure.pose.angleTo(pure.wanted) + ARM_REACH.swivelCost * Math.abs(turn)
+    placeArmPure(side)
+    length.error = pure.pose.angleTo(pure.wanted) + ARM_REACH.swivelCost * Math.abs(length.turn)
   }
 
   /**
    * The swivel the elbow goes round to, from `from` (radians): a few steps down the hand's turn off its grip, and the whole range where that stops in a hollow. Pure: it reads the reach's
    * shoulder, target, default pole (`v.base`), axis and wanted turn, and the arm's offsets (`armFrame`), and writes only scratch.
    */
-  const searchSwivel = (side: Side, up: number, fore: number, from: number): number => {
-    let best = from
-    let bestError = swivelError(side, up, fore, best)
+  const searchSwivel = (side: Side): void => {
+    let best = length.turn
+    swivelError(side)
+    let bestError = length.error
     for (let step = ARM_REACH.swivelStep; step >= ARM_REACH.swivelStepMin; step /= 2) {
       const from = best
       for (let sign = -1; sign <= 1; sign += 2) {
         const turn = from + sign * step
         if (Math.abs(turn) > ARM_REACH.elbowSwivel) continue
-        const error = swivelError(side, up, fore, turn)
+        length.turn = turn
+        swivelError(side)
+        const error = length.error
         if (error < bestError - 1e-9) {
           bestError = error
           best = turn
@@ -448,7 +467,9 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       let scanned = 0
       let scannedError = Number.POSITIVE_INFINITY
       for (let turn = -ARM_REACH.elbowSwivel; turn <= ARM_REACH.elbowSwivel; turn += ARM_REACH.swivelStep) {
-        const error = swivelError(side, up, fore, turn)
+        length.turn = turn
+        swivelError(side)
+        const error = length.error
         if (error < scannedError - 1e-9) {
           scannedError = error
           scanned = turn
@@ -459,7 +480,9 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
         for (let sign = -1; sign <= 1; sign += 2) {
           const turn = from + sign * step
           if (Math.abs(turn) > ARM_REACH.elbowSwivel) continue
-          const error = swivelError(side, up, fore, turn)
+          length.turn = turn
+          swivelError(side)
+          const error = length.error
           if (error < scannedError - 1e-9) {
             scannedError = error
             scanned = turn
@@ -469,7 +492,7 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       // taken only where it holds the grip: where no swivel does (a hand asked past the wrist), the elbow stays on its path and does not jump between hollows frame to frame
       if (scannedError < bestError - 1e-9 && scannedError - ARM_REACH.swivelCost * Math.abs(scanned) <= ARM_REACH.swivelScanFrom) best = scanned
     }
-    return best
+    length.turn = best
   }
 
   /** Where each elbow last went round the line from its shoulder to its wrist (radians): the next frame starts there, unless the hands are asked for a rest. */
@@ -506,13 +529,17 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     // default side, so the rest is a function of the shoulder, the wrist and the grip: started where the path left it, the elbow settled in whichever hollow that was, and a
     // left-handed axe rested with its support hand 8 cm off the mirror of the right-handed one
     const memory = trialing ? frames.swivel : swivel
-    const best = searchSwivel(side, up, fore, atRest ? 0 : Math.max(-ARM_REACH.elbowSwivel, Math.min(ARM_REACH.elbowSwivel, memory[side])))
+    length.up = up
+    length.fore = fore
+    length.turn = atRest ? 0 : Math.max(-ARM_REACH.elbowSwivel, Math.min(ARM_REACH.elbowSwivel, memory[side]))
+    searchSwivel(side)
+    const best = length.turn
     memory[side] = best
     if (trialing) {
       // the arm placed in vector maths: the hand where its bones put it (the palm a palm's length past the wrist), its turn as the forearm and the wrist left it
       pure.pole.copy(v.base).applyAxisAngle(v.axis, best)
       pure.hand.copy(q.wanted)
-      placeArmPure(side, up, fore)
+      placeArmPure(side)
       const at = frames.at.copy(pure.handAt).applyQuaternion(pure.foreTurn).add(pure.elbow.copy(pure.elbowAt).applyQuaternion(pure.upperTurn)).add(v.shoulder)
       q.rest.copy(pure.pose).multiply(handBasis[side])
       at.addScaledVector(v.b.set(0, -1, 0).applyQuaternion(q.rest), palm)
