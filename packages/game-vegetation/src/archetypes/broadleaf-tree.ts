@@ -235,7 +235,8 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
         const c = rgb(r2.pick(f.colors))
         const s = fr * r2.range(0.9, 1.15)
         const drop = s * 3.2
-        const centre: Vec3 = [top[0], top[1] - drop - s * 0.6, top[2]]
+        // it hangs its stalk's length below where the stalk leaves the leaves: hung from the ideal clump's bottom, the stalk came down through the flattened bottom first
+        const centre: Vec3 = [top[0], stalk[1] - drop - s * 0.6, top[2]]
         ctx.fruitItem(() => {
           // the stalk reaches into the fruit, past the top of its shell whichever way the shell is turned
           tube(ctx.wood, [stalk, [top[0], centre[1] + s * 0.6, top[2]]], { sides: 3, radii: [0.008, 0.008], color: () => [0.3, 0.4, 0.2], sway: () => 0.5, end: 'none' })
