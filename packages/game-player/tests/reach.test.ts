@@ -158,4 +158,31 @@ describe('a body that went down keeps the posture for the next reach', () => {
     settle(body, REACH_LINGER.seconds + REACH_POSTURE_SECONDS.up + 0.1)
     expect(body.crouch, 'stood up in the end').toBe(0)
   })
+
+  it('only a squat is held: a body up on its toes comes down off them at once', () => {
+    const body = createReachBody(undefined)
+    expect(body.plan(shoulder, [0, shoulder[1] + REACH.arm + REACH.tiptoe * 0.5, 0]).rise).toBeGreaterThan(0)
+    body.aim(1)
+    settle(body, 1)
+    const up = body.rise
+    body.release()
+    settle(body, REACH_LINGER.seconds * 0.5)
+    expect(body.rise, 'coming down off its toes, not held there for REACH_LINGER').toBeLessThan(up * 0.5)
+  })
+
+  it('a reach from a body already standing up after the hold ends standing, never back in the half squat it passed through', () => {
+    const body = createReachBody(undefined)
+    body.plan(shoulder, [0, 0, -0.4])
+    body.aim(1)
+    settle(body, 1)
+    body.release()
+    settle(body, REACH_LINGER.seconds + REACH_POSTURE_SECONDS.up * 0.4)
+    expect(body.crouch, 'part way up').toBeGreaterThan(0.01)
+    expect(body.plan(shoulder, [0.3, 0, -0.4]).ok).toBe(true)
+    body.aim(1)
+    settle(body, 1)
+    body.aim(0)
+    settle(body, REACH_POSTURE_SECONDS.up + 0.1)
+    expect(body.crouch, 'standing at the end of the reach').toBe(0)
+  })
 })
