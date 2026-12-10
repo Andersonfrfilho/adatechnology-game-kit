@@ -105,7 +105,7 @@ export function planReach(input: ReachInput): ReachPlan {
 export const REACH_POSTURE_SECONDS = { down: 0.4, up: 0.55 } as const
 
 /**
- * How long a body that went down (or up on its toes) for a thing waits in that posture after the reach is over before it stands back up, seconds, and how far from where it
+ * How long a body that went down for a thing (squatted; never one up on its toes) waits in that posture after the reach is over before it stands back up, seconds, and how far from where it
  * stood it may walk meanwhile, metres: another thing taken in that time, nearby and at a like height, is taken from the same posture, the hand alone going (a body that stood up
  * and squatted again for every thing on the floor is not a body); a thing at another height asks the posture it needs (`plan`), from the one it keeps.
  */
@@ -260,12 +260,13 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
       if (found === 'none') next = { ok: false, reason: 'no_room', crouch: 0, rise: 0 }
       stand = found === 'none' ? null : found
       if (stand?.crouch !== undefined) next = { ...next, crouch: stand.crouch }
+      // another reach while the body holds the last one's posture (that reach still on, or after it for `REACH_LINGER`) is made from it and comes back to it, never up and
+      // down again; a body already standing up holds nothing: the posture eases on from where it is and the reach ends standing, never back in a half squat it was passing
+      const held = plan !== null || linger > 0
       plan = next.ok ? next : null
-      // another reach in the posture the body is in (squatted or on its toes from the last one, still held or standing up) is made from it: the body goes on from where it is,
-      // never up and down again
       if (next.ok) {
         linger = 0
-        kept = posture.crouch > 0.01 || posture.rise > 0.005 ? { ok: true, reason: null, crouch: posture.crouch, rise: posture.rise } : null
+        kept = held && (posture.crouch > 0.01 || posture.rise > 0.005) ? { ok: true, reason: null, crouch: posture.crouch, rise: posture.rise } : null
       }
       walked = 0
       there = !port
@@ -336,7 +337,8 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
       stand = null
       there = false
       if (linger > 0) return
-      if (held && (held.crouch > 0.01 || held.rise > 0.005)) {
+      // only a body that went down waits so: one up on its toes for a high thing comes down off them at once, a held tiptoe being no rest for the next take
+      if (held && held.crouch > 0.01) {
         kept = held
         linger = REACH_LINGER.seconds
         const [x, z] = port?.at() ?? lingerAt
