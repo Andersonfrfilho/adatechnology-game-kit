@@ -86,11 +86,11 @@ describe('melee items and the arsenal', () => {
   const arsenal = createArsenal()
   const melee = GOODS_ITEMS.filter((item) => item.category === 'melee')
 
-  it('resolves every `weapon` in the arsenal, and only melee items and the shovel (a tool that digs in hand) carry one', () => {
+  it('resolves every `weapon` in the arsenal, and only melee items, the shovel (a tool that digs in hand) and the lighter and the extinguisher (the goods\' own item of those arsenal weapons) carry one', () => {
     const withWeapon = GOODS_ITEMS.filter((item) => item.weapon !== undefined)
-    expect(withWeapon).toHaveLength(23)
+    expect(withWeapon).toHaveLength(25)
     for (const item of withWeapon) {
-      expect(item.category === 'melee' || item.id === 'shovel', item.id).toBe(true)
+      expect(item.category === 'melee' || ['shovel', 'lighter', 'fire_extinguisher'].includes(item.id), item.id).toBe(true)
       expect(arsenal.weapons.has(item.weapon ?? ''), `${item.id}: ${item.weapon}`).toBe(true)
     }
   })

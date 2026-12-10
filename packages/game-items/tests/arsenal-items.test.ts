@@ -108,7 +108,7 @@ describe('itemsFromArsenal', () => {
     for (const [id, item] of [['rpg_7', 'launcher_rpg_7'], ['m2_flamethrower', 'fire_m2_flamethrower'], ['flamethrower', 'fire_flamethrower'], ['cutting_torch', 'fire_cutting_torch'], ['extinguisher', 'fire_extinguisher']] as const) {
       expect(catalog.get(item), id).toMatchObject({ weapon: id, weight: arsenal.weapons.get(id)?.mass })
     }
-    expect(catalog.get('fire_extinguisher').size).toEqual([0.5, 0.16, 0.16])
+    expect(catalog.get('fire_extinguisher').size).toEqual([0.48, 0.16, 0.16])
   })
 
   it('a weapon another pack already made an item of gets no second one', () => {
