@@ -260,3 +260,12 @@ describe('items test area by instance', () => {
     expect(listItemModels()).toContain(removed)
   })
 })
+
+describe('what the catalogue says of an item reaches the room', () => {
+  it('only the things on wheels (the cart, the wheelbarrow) are wheeled: taken by the handle and pushed, never lifted', () => {
+    const items = createItemsTestModule({ catalog, locale: 'en', translate }).items('en')
+    const wheeled = items.filter((item) => item.wheeled).map((item) => item.catalogId).sort()
+    expect(wheeled).toEqual(catalog.list().filter((def) => def.carry?.wheels).map((def) => def.id).sort())
+    expect(wheeled).toEqual(['shopping_cart', 'wheelbarrow'])
+  })
+})

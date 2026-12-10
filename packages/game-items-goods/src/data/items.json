@@ -3446,6 +3446,7 @@
     "tags": [
       "tool"
     ],
+    "weapon": "lighter",
     "size": [
       0.025,
       0.08,
@@ -3621,6 +3622,7 @@
     "id": "fire_extinguisher",
     "category": "tools",
     "kind": "tool",
+    "weapon": "extinguisher",
     "size": [
       0.16,
       0.48,
@@ -7294,7 +7296,7 @@
       0.47,
       0.1541
     ],
-    "weight": 1.2,
+    "weight": 16.5,
     "stack": 1,
     "shape": "jar",
     "color": 8421504,
@@ -7313,10 +7315,15 @@
     "model": "fuel_jerrycan",
     "fluid": {
       "liquid": "fuel",
-      "liters": 5
+      "liters": 20
+    },
+    "container": {
+      "capacityLiters": 20,
+      "emptyKg": 1.7
     },
     "estimated": [
-      "fluid"
+      "fluid",
+      "container"
     ]
   },
   {
@@ -7328,7 +7335,7 @@
       0.26,
       0.09
     ],
-    "weight": 0.75,
+    "weight": 0.8,
     "stack": 1,
     "shape": "jar",
     "color": 8421504,
@@ -7354,8 +7361,13 @@
       "liquid": "fuel",
       "liters": 1
     },
+    "container": {
+      "capacityLiters": 1,
+      "emptyKg": 0.06
+    },
     "estimated": [
-      "fluid"
+      "fluid",
+      "container"
     ]
   },
   {
@@ -7367,7 +7379,7 @@
       0.26,
       0.09
     ],
-    "weight": 0.85,
+    "weight": 0.89,
     "stack": 1,
     "shape": "jar",
     "color": 8421504,
@@ -7390,8 +7402,13 @@
       "liquid": "diesel",
       "liters": 1
     },
+    "container": {
+      "capacityLiters": 1,
+      "emptyKg": 0.06
+    },
     "estimated": [
-      "fluid"
+      "fluid",
+      "container"
     ]
   },
   {
@@ -7512,8 +7529,13 @@
       "liquid": "fuel",
       "liters": 1
     },
+    "container": {
+      "capacityLiters": 1,
+      "emptyKg": 0.06
+    },
     "estimated": [
-      "fluid"
+      "fluid",
+      "container"
     ]
   },
   {
@@ -7602,7 +7624,7 @@
       0.26,
       0.07
     ],
-    "weight": 1,
+    "weight": 0.95,
     "stack": 1,
     "shape": "jar",
     "color": 8421504,
@@ -7622,8 +7644,13 @@
       "liquid": "motor_oil",
       "liters": 1
     },
+    "container": {
+      "capacityLiters": 1,
+      "emptyKg": 0.07
+    },
     "estimated": [
-      "fluid"
+      "fluid",
+      "container"
     ]
   },
   {

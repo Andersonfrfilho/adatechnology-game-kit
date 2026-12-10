@@ -38,17 +38,16 @@ export function casingCollider(radius: number, length: number): LooseCollider {
   }
 }
 
-/** What a magazine weighs (kg) and how it slides and bounces on a floor. */
-const MAGAZINE_MASS_KG = 0.25
+/** How a magazine slides and bounces on a floor. */
 const MAGAZINE_ROLLING = 0.2
 const MAGAZINE_MATERIAL: Material = { frictionStatic: 0.5, frictionDynamic: 0.4, restitution: 0.2 }
 const LOOSE_MAGAZINE_USER = 101
 
-/** A magazine as its drawn box (`size` in metres, `centre` from the part's origin), so the one that falls out of the gun lands on the floor and on the other loose pieces. */
-export function magazineCollider(size: Vec3, centre: Vec3): LooseCollider {
+/** A magazine as its drawn box (`size` in metres, `centre` from the part's origin) of `massKg` (the empty magazine's, `magazineMass` of game-weapons: the same figure as the catalogue item), so the one that falls out of the gun lands on the floor and on the other loose pieces. */
+export function magazineCollider(size: Vec3, centre: Vec3, massKg: number): LooseCollider {
   return {
     shape: { kind: 'compound', children: [{ shape: { kind: 'box', half: [size[0] / 2, size[1] / 2, size[2] / 2] }, position: centre }] },
-    mass: MAGAZINE_MASS_KG,
+    mass: massKg,
     material: MAGAZINE_MATERIAL,
     rolling: { coefficient: MAGAZINE_ROLLING, radius: Math.min(...size) / 2 },
     user: LOOSE_MAGAZINE_USER,

@@ -104,13 +104,20 @@ export function planReach(input: ReachInput): ReachPlan {
 /** Seconds a body takes down to its deepest squat, and back up from it: getting up is slower than going down. */
 export const REACH_POSTURE_SECONDS = { down: 0.4, up: 0.55 } as const
 
+/**
+ * How long a body that went down (or up on its toes) for a thing waits in that posture after the reach is over before it stands back up, seconds, and how far from where it
+ * stood it may walk meanwhile, metres: another thing taken in that time, nearby and at a like height, is taken from the same posture, the hand alone going (a body that stood up
+ * and squatted again for every thing on the floor is not a body); a thing at another height asks the posture it needs (`plan`), from the one it keeps.
+ */
+export const REACH_LINGER = { seconds: 0.8, walk: 0.15 } as const
+
 export interface ReachPosture {
   /** How deep the body is squatted now, 0..1. */
   readonly crouch: number
   /** How far it is risen on its toes now, metres. */
   readonly rise: number
-  /** Where the body goes: the plan's squat and rise at `weight` (0 standing, 1 the whole plan). */
-  aim(plan: ReachPlan | null, weight: number): void
+  /** Where the body goes: the plan's squat and rise at `weight` (0 `from` the posture kept, or standing without one; 1 the whole plan). */
+  aim(plan: ReachPlan | null, weight: number, from?: ReachPlan | null): void
   /** Moves the body toward where it goes, no faster than a body does (`REACH_POSTURE_SECONDS`), easing in and out. */
   step(dt: number): void
   /** True when the body is where it goes. */
@@ -139,10 +146,11 @@ export function createReachPosture(): ReachPosture {
     get settled() {
       return crouch === crouchTo && rise === riseTo
     },
-    aim(plan, weight) {
+    aim(plan, weight, from) {
       const k = Math.min(1, Math.max(0, weight))
-      crouchTo = plan ? plan.crouch * k : 0
-      riseTo = plan ? plan.rise * k : 0
+      const [crouch0, rise0] = from ? [from.crouch, from.rise] : [0, 0]
+      crouchTo = plan ? crouch0 + (plan.crouch - crouch0) * k : crouch0
+      riseTo = plan ? rise0 + (plan.rise - rise0) * k : rise0
     },
     step(dt) {
       crouch = toward(crouch, crouchTo, 1 / (crouchTo > crouch ? REACH_POSTURE_SECONDS.down : REACH_POSTURE_SECONDS.up), dt)
@@ -187,7 +195,7 @@ export interface ReachBody {
   step(dt: number): void
   /** The posture is where it goes. */
   readonly settled: boolean
-  /** The reach is over: the body stands back up at its own pace (`step` goes on moving it). */
+  /** The reach is over: the body stands back up at its own pace (`step` goes on moving it), after `REACH_LINGER` for another reach to take from the same posture. */
   release(): void
   readonly crouch: number
   readonly rise: number
@@ -213,11 +221,15 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
   let undrawn = 0
   // the stand the body walks to when the plain one leaves the squat no room (side-on to a wall): null, straight at the point
   let stand: ReachStand | null = null
+  // the posture the last reach left the body in, held for `REACH_LINGER` before it stands up, and where it stood then
+  let kept: ReachPlan | null = null
+  let linger = 0
+  const lingerAt: [number, number] = [0, 0]
   const roomy = (shoulder: Vec3Tuple, at: Vec3Tuple, next: ReachPlan): ReachStand | null | 'none' => {
     const room = next.ok && next.crouch > 0 && port?.yaw ? port.room?.() : null
     if (!room || !port?.yaw) return null
     const [x, z] = port.at()
-    return standWithRoom({ room, at, shoulder, from: { x, z, yaw: port.yaw() }, standOff, crouch: next.crouch, arm: REACH.arm })
+    return standWithRoom({ room, at, shoulder, from: { x, z, yaw: port.yaw() }, standOff, crouch: next.crouch, arm: REACH.arm, crouchFor: (off) => squatFor(off, at[1] - shoulder[1]) })
   }
   /** Steps to the stand that leaves the body room and turns to its facing; true once there (or in the way, or walked too long). */
   const toStand = (dt: number, body: ReachBodyPort, to: ReachStand): boolean => {
@@ -247,7 +259,14 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
       const found = roomy(standing, at, next)
       if (found === 'none') next = { ok: false, reason: 'no_room', crouch: 0, rise: 0 }
       stand = found === 'none' ? null : found
+      if (stand?.crouch !== undefined) next = { ...next, crouch: stand.crouch }
       plan = next.ok ? next : null
+      // another reach in the posture the body is in (squatted or on its toes from the last one, still held or standing up) is made from it: the body goes on from where it is,
+      // never up and down again
+      if (next.ok) {
+        linger = 0
+        kept = posture.crouch > 0.01 || posture.rise > 0.005 ? { ok: true, reason: null, crouch: posture.crouch, rise: posture.rise } : null
+      }
       walked = 0
       there = !port
       return next
@@ -283,9 +302,18 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
       return there
     },
     aim(weight) {
-      posture.aim(plan, weight)
+      if (linger > 0) return
+      posture.aim(plan, weight, kept)
     },
     step(dt) {
+      if (linger > 0) {
+        const [x, z] = port?.at() ?? lingerAt
+        linger = Math.hypot(x - lingerAt[0], z - lingerAt[1]) > REACH_LINGER.walk ? 0 : Math.max(0, linger - dt)
+        if (linger === 0) {
+          kept = null
+          posture.aim(null, 0)
+        }
+      }
       // the head nods to the point while the body is at it (squatted over a thing on the floor, the eye sees the hand take it), and back up as the body stands
       const at = plan && there
       if (at) looked = true
@@ -303,9 +331,20 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
       return posture.settled && undrawn <= REACH.undrawn && (port?.posed?.() ?? true)
     },
     release() {
+      const held: ReachPlan | null = plan ? { ok: true, reason: null, crouch: posture.crouch, rise: posture.rise } : null
       plan = null
       stand = null
       there = false
+      if (linger > 0) return
+      if (held && (held.crouch > 0.01 || held.rise > 0.005)) {
+        kept = held
+        linger = REACH_LINGER.seconds
+        const [x, z] = port?.at() ?? lingerAt
+        lingerAt[0] = x
+        lingerAt[1] = z
+        return
+      }
+      kept = null
       posture.aim(null, 0)
     },
     get crouch() {

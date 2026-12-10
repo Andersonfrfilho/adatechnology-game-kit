@@ -1,7 +1,7 @@
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 import type * as THREE_NS from 'three'
 import type { AnimationEventSpec } from '@adatechnology/game-contracts'
-import { muzzleSmokeOf } from '@adatechnology/game-weapons'
+import { magazineMass, muzzleSmokeOf } from '@adatechnology/game-weapons'
 import { casingCollider, magazineCollider } from '../engine-loose'
 import { buildCasing, buildRound } from '../models/cartridge'
 import { EJECT_SCATTER, ejectDirection } from '../models/eject-port'
@@ -116,7 +116,9 @@ export function createClipEventHandler(world: FxWorld, session: Session): (event
     const centre = local.getCenter(vector(0, 0, 0))
     // the old one leaves the gun: the hand is on its way to the body for the new one
     parts.mag.visible = false
-    particles.spawn(copy, toWorld(session, vector(up ? -0.25 : 0.05, up ? 0.9 : -0.3, 0.18)), { kind: 'magazine', life: 25, radius: 0.014, bounce: 0.15, spin: vector(1.5, 0.5, 2.5), collider: magazineCollider([size.x, size.y, size.z], [centre.x, centre.y, centre.z]), onRest: (object) => object.rotation.set(0, object.rotation.y, PI / 2) })
+    // the dropped magazine is the empty one of the weapon's type (the table the catalogue item reads); a weapon with none in the table falls without engine mass
+    const empty = session.caliber && session.def.action.kind === 'firearm' ? magazineMass(session.caliber, session.def.action.magazine)?.emptyKg : undefined
+    particles.spawn(copy, toWorld(session, vector(up ? -0.25 : 0.05, up ? 0.9 : -0.3, 0.18)), { kind: 'magazine', life: 25, radius: 0.014, bounce: 0.15, spin: vector(1.5, 0.5, 2.5), ...(empty === undefined ? {} : { collider: magazineCollider([size.x, size.y, size.z], [centre.x, centre.y, centre.z], empty) }), onRest: (object) => object.rotation.set(0, object.rotation.y, PI / 2) })
   }
 
   const stuckCase = (): void => {

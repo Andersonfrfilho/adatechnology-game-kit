@@ -1,26 +1,28 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 
+import { squatShoulder } from '@adatechnology/game-contracts'
 import type { ItemControls, ItemControlsHost, ModuleHost } from '@adatechnology/game-contracts'
 
 import type { RoomAvatar, TestRoomItem } from '../src'
 import { demoItems } from './fixtures/demo-items'
 import { makeRoom } from './helpers'
 
-/** A body with shoulders and hands: the room's gestures play a hand. */
-const bodyWithArms = (): RoomAvatar => {
+/** A body with shoulders and hands: the room's gestures play a hand. A body squatted is drawn with its shoulders that much lower (`squat`: how deep it is), as the reach plans from them. */
+const bodyWithArms = (squat: () => number = () => 0): RoomAvatar => {
   const root = new THREE.Group()
   const shoulders = { R: new THREE.Object3D(), L: new THREE.Object3D() }
   shoulders.R.position.set(0.2, 1.45, 0)
   shoulders.L.position.set(-0.2, 1.45, 0)
   root.add(shoulders.R, shoulders.L)
-  return { root, update: () => undefined, hand: (side = 'R') => shoulders[side === 'L' ? 'L' : 'R'], shoulder: (side) => shoulders[side] }
+  const lower = (): void => void [shoulders.R, shoulders.L].forEach((shoulder) => (shoulder.position.y = 1.45 - squatShoulder(squat(), [0, 0])[0]))
+  return { root, update: lower, hand: (side = 'R') => shoulders[side === 'L' ? 'L' : 'R'], shoulder: (side) => shoulders[side] }
 }
 
 /** Two cups on the floor before the player, a cup taken in the working hand: the room ready for the second. */
 const twoCups = (body: boolean) => {
   const room = makeRoom({ catalog: demoItems('en'), scenery: { table: null, shelf: null } })
-  if (body) room.setAvatar(bodyWithArms())
+  if (body) room.setAvatar(bodyWithArms(() => room.avatarState().squat ?? 0))
   const first = room.spawn('coffee_cup', [0.25, 0, -0.9], 0)
   const second = room.spawn('coffee_cup', [-0.25, 0, -0.9], 0)
   for (let k = 0; k < 30; k++) room.update(1 / 60)
@@ -28,7 +30,8 @@ const twoCups = (body: boolean) => {
   expect(room.grab()).toBe(true)
   for (let k = 0; k < 120; k++) room.update(1 / 60)
   expect(room.log.entries({ type: 'grab' })).toHaveLength(1)
-  room.look([-0.25, 1.0, 0], [-0.25, 0.05, -0.9])
+  // the body is still down from the first take (it keeps its posture a moment): its eye is lower by the squat, so the look is raised by that much to be the same one
+  room.look([-0.25, 1.0, 0], [-0.25, 0.05 + squatShoulder(room.avatarState().squat ?? 0, [0, 0])[0], -0.9])
   return { room, first, second }
 }
 
@@ -56,14 +59,17 @@ describe('two hands (CLAUDE.md §5, §18): a thing in each hand', () => {
     expect(room.log.entries({ type: 'throw' }).map((e) => e.objectId)).toEqual([first.objectId, second.objectId])
   })
 
-  it('both hands full (a cup in each): another E lets the working hand\'s go, as before, and the other keeps its own', () => {
+  it('both hands full (a cup in each): another E puts the working hand\'s into the bag and takes the new one with it, and the other keeps its own', () => {
     const { room } = twoCups(false)
     room.grab()
     for (let k = 0; k < 10; k++) room.update(1 / 60)
-    room.spawn('coffee_cup', [0, 0, -0.9], 0)
+    const third = room.spawn('coffee_cup', [0, 0, -0.9], 0)
     room.look([0, 1.0, 0], [0, 0.05, -0.9])
     expect(room.grab()).toBe(true)
-    expect(room.log.entries({ type: 'drop' })).toHaveLength(1)
+    for (let k = 0; k < 10; k++) room.update(1 / 60)
+    expect(room.log.entries({ type: 'drop' }), 'nothing let fall, the bag took it').toEqual([])
+    expect(room.log.entries({ type: 'grab' }).at(-1)?.objectId).toBe(third.objectId)
+    expect(room.handsHeld()).toEqual({ working: 'R', other: 'L' })
     expect(room.throwHeld()).toBe(true)
   })
 })

@@ -782,13 +782,13 @@
   ]
  },
  "model/fuel_jerrycan": {
-  "hash": "7ca8da9b",
+  "hash": "3cfada27",
   "nodes": [
    "0 Group e847f035",
    "0/0 Group dadf8d10",
    "0/0/0 Mesh 47d99936",
    "0/0/1 Mesh 158d81e2",
-   "0/0/2 Mesh f285f6d1",
+   "0/0/2 Mesh 892549e5",
    "0/0/3 Mesh bc6f15b8",
    "0/0/4 Mesh eea3be1f"
   ]

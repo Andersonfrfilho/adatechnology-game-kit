@@ -188,6 +188,8 @@ export interface TestableItem {
   movable?: boolean
   /** A big piece that stands on the floor (a sofa, a wardrobe, a fridge) and can be pushed by leaning on it. Default false: what goes in the hand is grabbed, never pushed. */
   pushable?: boolean
+  /** A thing on wheels (a shopping cart, a wheelbarrow): taken by its handle and pushed along, never lifted off the floor. It is pushable, and `grab` starts the push. */
+  wheeled?: boolean
   /** Where a body sits or lies on it: the host can seat the player there. */
   seats?: readonly ItemSeat[]
   /** Ladders on it a body climbs (`ItemLadder`, in the item's frame): the host lets the player climb them. */

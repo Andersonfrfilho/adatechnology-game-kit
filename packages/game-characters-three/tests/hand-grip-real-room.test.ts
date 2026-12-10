@@ -66,6 +66,7 @@ describe('o queijo na boca e na palma, nas duas mãos e nas duas vistas', () => 
 describe('a barra que o punho segura fica no oco dos dedos, atravessada na mão', () => {
   const cases = [
     ['bucket', CARRY_HANDLE_TAG],
+    ['fuel_jerrycan', CARRY_HANDLE_TAG],
     ['cast_iron_skillet', HOLD_PART_TAG],
     ['pan', HOLD_PART_TAG],
     ['wine_glass', HOLD_PART_TAG],
