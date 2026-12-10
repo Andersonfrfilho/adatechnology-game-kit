@@ -3030,11 +3030,27 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       action('grab_refused', text, { objectId, data: { reason: verdict, massKg: Math.round(kg * 10) / 10, loadKg: Math.round(lift.load * 10) / 10, size: lift.size } })
       return false
     }
-    if (!handWork.takeReach.begin(point)) return false // above the hand's reach on tiptoe: not taken, the player told why; low, the body crouches as the hand goes
+    const toolEntry = entries.get(objectId)
+    const isTool = Boolean(toolWeapon && toolEntry && arsenal.weapons.has(toolWeapon))
+    if (!isTool && !handWork.takeReach.begin(point)) return false // above the hand's reach on tiptoe: not taken, the player told why; low, the body crouches as the hand goes
     // what the hand already carries goes into the bag (or, the bag full, is let go): never left hanging in the air where the hand was
     if (heldPiece && heldPiece !== piece && !(bagEnabled && bag.storeHeld().ok)) releaseHeld()
-    const toolEntry = entries.get(objectId)
-    if (toolWeapon && toolEntry && arsenal.weapons.has(toolWeapon)) return pickUpTool(objectId, toolEntry, toolWeapon) && (fire('grab', { held: true, objectId }), true)
+    // a weapon off the floor: the hand reaches it as for any take (the body's one reach, crouching as deep as it lies low) and closes on it, and only then is it the tool in hand
+    if (isTool && toolEntry && toolWeapon) {
+      const toolAt: Vec3 = [0, 0, 0]
+      const toolBox = new THREE.Box3()
+      return bodyGesture({
+        gesture: 'pick_up',
+        at: () => {
+          toolBox.setFromObject(piece.root).getCenter(tmpV)
+          toolAt[0] = tmpV.x
+          toolAt[1] = tmpV.y
+          toolAt[2] = tmpV.z
+          return toolAt
+        },
+        onAct: () => void (entries.get(objectId) && pickUpTool(objectId, toolEntry, toolWeapon) && fire('grab', { held: true, objectId })),
+      })
+    }
     lift.measure(piece, heldLocal, heldSize)
     heldTips = lift.tips(piece, heldLocal)
     // a thing with a carry handle (a bucket) is taken by it and hangs from the hand
