@@ -20,6 +20,8 @@ export interface ProjectileModel {
   readonly model: THREE_NS.Object3D
   readonly axis: [number, number, number]
   readonly body?: LooseCollider
+  /** An arrow's nock: metres from the origin back along `axis` to where the string takes it (the arrow's own origin on the bow's string). */
+  readonly nock?: number
 }
 
 /**
@@ -53,7 +55,7 @@ function arrowProjectile(THREE: typeof THREE_NS, query: ProjectileQuery): Projec
   const tip = new THREE.Box3().setFromObject(arrow).max.x
   arrow.position.x = -tip
   holder.name = `arrow:${query.weapon}`
-  return { model: holder, axis: [1, 0, 0] }
+  return { model: holder, axis: [1, 0, 0], nock: tip }
 }
 
 // a thrown or set down explosive the gallery drew: its model centred on its middle (it tumbles about it in flight), standing axis +y

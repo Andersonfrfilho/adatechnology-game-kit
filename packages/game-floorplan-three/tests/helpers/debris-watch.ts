@@ -102,6 +102,7 @@ export function watchDebris(scene: THREE.Scene, world: DestructionWorld, solidsO
   /** The gap (m) under the lowest corner of the fragment's box down to what is drawn, other fragments and the ground. */
   const gapUnder = (fragment: THREE.Mesh, below: THREE.Object3D[]): number => {
     let gap = Infinity
+    let lowest = Infinity
     for (let i = 0; i < 8; i++) {
       corner.set(i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5, i & 4 ? 0.5 : -0.5).applyMatrix4(fragment.matrixWorld)
       gap = Math.min(gap, corner.y - ground(corner.x, corner.z))
@@ -110,13 +111,21 @@ export function watchDebris(scene: THREE.Scene, world: DestructionWorld, solidsO
       ray.far = SUPPORT_GAP + 0.02
       const hit = ray.intersectObjects(below, false)[0]
       if (hit) gap = Math.min(gap, corner.y - 0.01 - hit.point.y)
+      lowest = Math.min(lowest, corner.y)
     }
+    // a sheet lying across the top of a book touches it at its middle, its ends overhanging: the support is under the centre too
+    ray.set(corner.setFromMatrixPosition(fragment.matrixWorld), DOWN)
+    ray.near = 0
+    ray.far = SUPPORT_GAP + 0.02 + (corner.y - lowest)
+    const under = ray.intersectObjects(below, false)[0]
+    if (under) gap = Math.min(gap, lowest - under.point.y)
     return gap
   }
 
   /** The gap (m) under the lowest corner of the fragment down to what the fragment system knows: the world's parts and the boxes of the other fragments. */
   const shapedGapUnder = (fragment: THREE.Mesh, others: THREE.Mesh[]): number => {
     let gap = Infinity
+    let lowest = Infinity
     for (let i = 0; i < 8; i++) {
       corner.set(i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5, i & 4 ? 0.5 : -0.5).applyMatrix4(fragment.matrixWorld)
       const hit = world.raycast([corner.x, corner.y + 0.01, corner.z], [0, -1, 0], SUPPORT_GAP + 0.02)
@@ -129,7 +138,12 @@ export function watchDebris(scene: THREE.Scene, world: DestructionWorld, solidsO
         const onBox = ray.intersectObject(unitBox, false)[0]
         if (onBox) gap = Math.min(gap, corner.y - 0.01 - onBox.point.y)
       }
+      lowest = Math.min(lowest, corner.y - 0.01)
     }
+    // lying across the top of a part by its middle, the ends overhanging: the world's part under the centre supports it too
+    corner.setFromMatrixPosition(fragment.matrixWorld)
+    const under = world.raycast([corner.x, corner.y, corner.z], [0, -1, 0], SUPPORT_GAP + 0.02 + (corner.y - lowest))
+    if (under) gap = Math.min(gap, lowest - under.point[1]!)
     return gap
   }
 

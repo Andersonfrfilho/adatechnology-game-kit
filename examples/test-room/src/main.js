@@ -31,7 +31,7 @@ import { createShapePool, generate as generateShape } from '@adatechnology/game-
 import { toObject3D } from '@adatechnology/game-shapes-three'
 import { applyLocalSoundPack, parseLocalSoundPack } from '@adatechnology/game-audio'
 import { furnitureSpec, wallPiece } from '@adatechnology/game-floorplan-three'
-import { projectileModel } from '@adatechnology/game-weapons-three'
+import { projectileModel, splitArrowModel } from '@adatechnology/game-weapons-three'
 import { terrainLotsGround } from '@adatechnology/game-terrain-three'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
 import { createKitWorkers, defaultCharacterClips, defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
@@ -117,6 +117,7 @@ const room = explainingBootErrors(locale, () => createTestRoom({
   worldOptions: { chainLinksPerUpdate: 1 },
   // the rocket in flight is the weapons package's own round; the throwables it has no model for stay the room's primitives
   projectileModel: (query) => projectileModel(THREE, query),
+  arrowPieces: (model, breakAt, pointOff) => splitArrowModel(THREE, model, breakAt, pointOff),
   // the punch combo of the people package is an ability: N (or its button) turns it on, and each punch then follows jab, cross, hook, uppercut
   // ?pushForce=2000: the legs that move the loaded bookcase (242 kg), which the default force of the kit does not
   ...(params.get('pushForce') ? { push: { forceN: Number(params.get('pushForce')) } } : {}),

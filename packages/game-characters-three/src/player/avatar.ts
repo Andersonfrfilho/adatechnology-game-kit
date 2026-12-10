@@ -13,7 +13,7 @@ import {
   walkGait,
 } from '@adatechnology/game-characters'
 import type { GaitProfile, PoseClip, PoseClipEvent, PoseClipRegistry } from '@adatechnology/game-characters'
-import { HAND_HOOK, PLUNGE_STROKE_SECONDS } from '@adatechnology/game-contracts'
+import { BODY_SQUAT, HAND_HOOK, PLUNGE_STROKE_SECONDS, squatHipDrop } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import preset from '../presets/player-avatar.json'
@@ -23,9 +23,9 @@ import { createOutfit, type Outfit } from './outfit'
 import { createBodySlots } from './body-slots'
 import type { BodySlotName } from './body-slots'
 import { buildHand, buildPalm } from '../rich/accessories/hands'
-import { BUILDER_MOUTH, createBestBuilder } from '../rich/best-builder'
+import { BUILDER_MOUTH, createBestBuilder, isShoeMesh, SHOE_ANKLE } from '../rich/best-builder'
 import { createRigAnimator } from '../rich/animator'
-import type { PoseTargets, RichRig } from '../rich/animator'
+import type { PacedPart, PoseTargets, RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
 import { ARM_REACH, createArmReach, type ReachView } from './arm-reach'
 import { createHandWater, palmFrameOf } from './hand-water'
@@ -37,6 +37,15 @@ import { createHeadHider } from './head-hiding'
 import type { AvatarViewMode } from './head-hiding'
 
 const TWO_PI = Math.PI * 2
+/** How near the drawn hips are to where the pose puts them for the body to be posed (`PlayerAvatar.posed`), metres: still enough that the hand closing then is not carried on past it. */
+const POSED_HIP = 0.003
+/** How near the drawn trunk's bow is to where a look down puts it for the body to be posed, radians: the shoulders, ~0.45 m above the hips, within ~1.5 mm. */
+const POSED_BOW = 0.003
+/**
+ * The rule of a paced part: a part of the pose a driver already moves at a body's pace (the squat and the rise, `createReachPosture` of game-player) is drawn where the driver says.
+ * The cascade eases a pose's change once; its driver's change is carried through it (`RigAnimator.carry`), and only the rest of the change (a walk's swing, another pose) is eased.
+ */
+const PACED_BY_POSTURE = ['drop', 'lean', 'legL', 'legR', 'kneeL', 'kneeR'] as const satisfies readonly PacedPart[]
 const MAX_GAIT = 1.4
 const CLIP_BLEND = 0.12
 const CLIP_CASCADE = 5
@@ -55,6 +64,11 @@ const RUN_LEAN = 0.16
 const RUN_BOB = 0.05
 const REST_ARM_Z = 0.18 // outward carrying angle: clears hips and pelvis comfortably
 const CROUCH = { thigh: -0.95, thighWalk: 0.3, shin: 1.9, lean: 0.25, drop: -0.35 } // :29, :66, :71
+/** The free arms in the deepest squat: forward over the knees and bent, off the floor (the working one is put on its point by the reach). */
+const SQUAT_ARMS = { arm: -0.7, elbow: -1.0 }
+/** Up on the toes: the rise the shoe's tip is laid for (m) and how far the shoe tips toe down at it (rad): its 13 cm half-length dips its toe that far. */
+const TIPTOE_RISE = 0.1
+const TIPTOE_SHOE = 0.9
 /** A pose that already bends the back this far (a push, a plunge, a run) takes no bow on top. */
 const BOW_POSE_LEAN = 0.3
 const AIMED = { shoulder: -1.42, perAim: 0.85, swing: 0.02, zRight: -0.47, zLeft: 0.29, elbowRight: -0.04, elbowLeft: -0.12 } // :45, :47
@@ -176,6 +190,13 @@ export type AvatarUpdate = {
   /** Accepted for the game's state; the gait depends on the speed alone, as in the team game. */
   running?: boolean
   crouch?: boolean
+  /**
+   * How deep the body squats to get a hand down to a low point, 0 standing to 1 the deepest (`planReach` of game-player: the shoulder goes `REACH.squat` down and forward at 1).
+   * Paced: its driver already moves it at a body's pace (`createReachPosture`), so the body draws it as given, the cascade not easing it again (`PACED_BY_POSTURE`).
+   */
+  squat?: number
+  /** How far the body is risen on its toes, metres (a hand reaching above the head): the body goes up, the heels off the floor. Paced, as `squat`. */
+  rise?: number
   down?: boolean
   /**
    * Which way a body going `down` falls: true face down (pushed from behind, tripped), false on its back (pushed from the front, a blast it faced).
@@ -186,6 +207,8 @@ export type AvatarUpdate = {
   armed?: boolean
   /** The camera pitch the game's `playerArmCode()` reads (`view.pitch`). */
   pitch?: number
+  /** The pitch is moved by a paced driver (a reach's nod, game-player `ReachBodyPort.look`): the trunk bows over it as it is, not eased again. Left out, it is eased (a look of the mouse). */
+  pitchPaced?: boolean
   /** Leg yaw toward the step while armed (the game's `P.hip`, radians). */
   hip?: number
   /** Whether the player is carrying an item in the right hand. */
@@ -271,7 +294,10 @@ export type PlayerAvatar = {
   slot(name: BodySlotName): THREE_NS.Object3D
   /** What the body wears (`Outfit`): garments drawn on the parts they cover, riding the bones in both views. */
   readonly outfit: Outfit
-  /** The joint of a shoulder ('R' the weapon side, at -x): where a long gun's stock rests, just inside it. */
+  /**
+   * The joint of a shoulder ('R' the weapon side, at -x): where a long gun's stock rests, just inside it. Where `update` posed it, not where a reach slid it toward a far hand: a reach
+   * planned from the slid shoulder of a bow's drawing arm stood the body 15 cm too near the thing to take, under the eye.
+   */
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
   /** That arm's length from the shoulder joint to the middle of the palm, stretched, metres of the world: a shorter body (or arm) reaches less far. */
   armLength(side: 'R' | 'L'): number
@@ -284,6 +310,12 @@ export type PlayerAvatar = {
   reach(targets: HandTargets | null, view?: ReachView | null): void
   /** Where the hand is after `update` and `reach` (world space, `HandPose`): on its target, or as far as the arm took it, or where a strike's clip has it; null for a hand the last `reach` asked nothing of. */
   reached(side: 'R' | 'L'): HandPose | null
+  /**
+   * The body as drawn has come to the pose `update` was given: its hips within `POSED_HIP` of where the pose puts them, its trunk within `POSED_BOW` of its bow over a look down.
+   * The joints ease toward a pose (the cascade): a paced part is drawn as its driver gives it (`PACED_BY_POSTURE`), the rest of a change eases after it was asked; a hand worked
+   * from the body waits for this, not only for the posture it asked.
+   */
+  posed(): boolean
   /**
    * Where `reach(targets, view)` would bring each hand now, the arms put back after (`ArmReach.trial`): a tool asks it before the reach, so it asks the hands only for what the arms give.
    * Null where `reach` would leave the arms to the pose (a strike playing, the body going down) or after a `reach` not yet undone by `update`.
@@ -345,6 +377,11 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const body = best.build(spec) as THREE_NS.Object3D
   best.topM()?.color.setHex(options.shirtColor ?? hexOf(preset.shirtColor)) // set by the build above
   const rig = body.userData.rig as RichRig
+  /** The shoes of the legs it has (a tiptoe tips them). */
+  const shoes: THREE_NS.Object3D[] = []
+  body.traverse((object) => void (isShoeMesh(object) && shoes.push(object)))
+  /** Where each shoe sits as built, from the ankle it turns about (`SHOE_ANKLE`). */
+  const shoeFromAnkle = shoes.map((shoe) => [shoe.position.y - SHOE_ANKLE[1], shoe.position.z - SHOE_ANKLE[2]] as const)
 
   // walk: the profile follows the speed (arm swing and bob are the shader's numbers times the stride)
   const profile: { -readonly [K in keyof GaitProfile]: GaitProfile[K] } = { f: 1.1, a: 0.28, k: 0.35, arm: WALK_ARM, bob: WALK_BOB }
@@ -377,6 +414,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const sockets = { R: new THREE.Object3D(), L: new THREE.Object3D() }
   // arms[0] is at +x (the puppet's left), arms[1] at -x: the weapon hand of the game (`playerHand`: shoulder at -x)
   const armOf = { R: rig.arms[1]!, L: rig.arms[0]! }
+  // the shoulders as `update` posed them, kept as a reach moves them (`shoulder`): world space, on objects of their own
+  const posedShoulder = { R: new THREE.Object3D(), L: new THREE.Object3D() }
+  let shouldersReached = false
   for (const side of ['R', 'L'] as const) {
     sockets[side].name = `hand_${side}`
     sockets[side].position.set(HAND_OFFSET.x, HAND_OFFSET.y, HAND_OFFSET.z)
@@ -505,6 +545,10 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const easedEye = (ease: number, out: THREE_NS.Vector3): THREE_NS.Vector3 => out.copy(eyeLocal).sub(baseLocal).applyAxisAngle(bendAxisLocal, -ease).add(baseLocal)
   const across = (point: THREE_NS.Vector3): number => Math.hypot(point.x, point.z)
   let bob = 0 // the vertical bob the gait adds to the hips target, taken off the eye by `1 - eyeBob`
+  /** How far the drawn hips are from where the pose puts them, after the cascade (`posed`). */
+  let hipLag = 0
+  /** How far the drawn trunk's bow over a look down is from where the look puts it, radians (`posed`). */
+  let bowLag = 0
   let hipWithoutBob: number | null = null // the hips' cascade run again on the target with no bob, so the bob left after smoothing can be told apart
 
   const legRestX = rig.legs.map((leg) => leg.g.position.x)
@@ -875,6 +919,72 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     }
   }
 
+  /**
+   * The feet of a reach: up on the toes by `rise` metres (a hand reaching above the head: the body goes up, each shoe tips toe down, the heel off the floor) or flat on the
+   * floor in a squat `squat` deep (the shin leans back over the foot, so the shoe turns back by as much and stays flat).
+   */
+  // the squat and the rise last drawn by their driver (`carryPaced`); null while a pose over them had the parts
+  let pacedSquat: number | null = null
+  let pacedRise: number | null = null
+  /** How much a paced part moves when the squat goes from `from` to `to` (`squatPose`, its parts linear in the depth but the drop of the hips). */
+  const squatStep = (part: PacedPart, from: number, to: number): number => {
+    const [legL, legR] = rig.legs as [RichRig['legs'][number], RichRig['legs'][number]]
+    const step = to - from
+    if (part === 'drop') return -(squatHipDrop(to) - squatHipDrop(from)) * heightScale
+    if (part === 'lean') return BODY_SQUAT.lean * step
+    if (part === 'legL' || part === 'legR') return -((part === 'legL' ? legL : legR).base + BODY_SQUAT.thigh) * step
+    return (2 * BODY_SQUAT.thigh - (part === 'kneeL' ? legL : legR).kBase) * step
+  }
+  /** Carries what the squat's and the rise's driver moved since the last frame through the cascade (`RigAnimator.carry`), and through the hips' bob-free twin. */
+  const carryPaced = (squat: number | null, rise: number | null): void => {
+    let drop = rise !== null && pacedRise !== null ? (rise - pacedRise) * heightScale : 0
+    if (squat !== null && pacedSquat !== null && squat !== pacedSquat) {
+      for (const part of PACED_BY_POSTURE) {
+        if (part === 'drop') drop += squatStep(part, pacedSquat, squat)
+        else animator.carry(rig, part, squatStep(part, pacedSquat, squat))
+      }
+    }
+    if (drop) {
+      animator.carry(rig, 'drop', drop)
+      if (hipWithoutBob !== null) hipWithoutBob += drop
+    }
+    pacedSquat = squat
+    pacedRise = rise
+  }
+
+  const placeFeet = (rise: number, squat: number): void => {
+    const share = Math.min(1, Math.max(0, rise / TIPTOE_RISE))
+    rig.fig.position.y += rise * heightScale
+    const tip = TIPTOE_SHOE * share - BODY_SQUAT.thigh * squat
+    const cos = Math.cos(tip)
+    const sin = Math.sin(tip)
+    // about the ankle, not the shoe's middle: the foot stays on the end of the shin
+    for (let index = 0; index < shoes.length; index++) {
+      const shoe = shoes[index]!
+      const [y, z] = shoeFromAnkle[index]!
+      shoe.rotation.x = tip
+      shoe.position.y = SHOE_ANKLE[1] + y * cos - z * sin
+      shoe.position.z = SHOE_ANKLE[2] + y * sin + z * cos
+    }
+  }
+
+  /** The squat of a hand reaching low, `depth` deep (`BODY_SQUAT` of game-contracts, the geometry the reach plans with): thighs forward, knees bent twice as far, the trunk over them. */
+  const squatPose = (depth: number): PoseTargets => {
+    const legL = rig.legs[0]!
+    const legR = rig.legs[1]!
+    const thigh = BODY_SQUAT.thigh * depth
+    return {
+      legL: legL.base * (1 - depth) - thigh,
+      legR: legR.base * (1 - depth) - thigh,
+      kneeL: legL.kBase * (1 - depth) + 2 * thigh,
+      kneeR: legR.kBase * (1 - depth) + 2 * thigh,
+      lean: BODY_SQUAT.lean * depth,
+      drop: -squatHipDrop(depth) * heightScale,
+    }
+  }
+  /** The free arms of a squat `depth` deep: forward over the knees, bent, off the floor. */
+  const squatArms = (depth: number): PoseTargets => ({ armR: SQUAT_ARMS.arm * depth, armL: SQUAT_ARMS.arm * depth, elbR: SQUAT_ARMS.elbow * depth, elbL: SQUAT_ARMS.elbow * depth })
+
   /** The knocked-down limbs (`:26-:31`, `:40-:43`, `:47`) with the stride at 1, as the game pushes it while down. */
   const downPose = (): PoseTargets => {
     const ph = cycles * TWO_PI
@@ -1028,6 +1138,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     },
     update(dt, state = {}) {
       armReach.restore()
+      shouldersReached = false
       bodyFoam.update(state.foam)
       rig.headG.rotation.y -= sideOn.head
       bendNeck(-nod)
@@ -1060,9 +1171,13 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
           animator.setPose(rig, runningPose(gait, Boolean(state.armed || state.holding || state.itemUse)))
           bob = rig.fig.position.y - rig.dropBase
         }
+        const squat = Math.min(1, Math.max(0, state.squat ?? 0))
         if (state.crouch) {
           animator.setPose(rig, crouchPose(gait))
           bob = rig.fig.position.y - rig.dropBase - CROUCH.drop * heightScale
+        } else if (squat > 0) {
+          animator.setPose(rig, squatPose(squat))
+          bob = rig.fig.position.y - rig.dropBase + squatHipDrop(squat) * heightScale
         }
         if (state.climb) animator.setPose(rig, climbPose(state.climb))
         else if (state.fixture) animator.setPose(rig, fixturePose(state.fixture))
@@ -1078,14 +1193,20 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
             elbL: -0.12,
           })
         }
+        // arms that work nothing do not hang through the floor in a deep squat
+        if (squat > 0 && !state.climb && !state.fixture && !state.push && !state.door && !state.armed && !state.holding && !state.itemUse) animator.setPose(rig, squatArms(squat))
       }
       const lay = seat?.pose === 'lie' ? clamp((seat.progress ?? 1) * 2 - 1, 0, 1) : 0
       if (seat && lay > 0) layBody(seat.surface, lay)
       else placeBody(fall, state.fallForward)
+      placeFeet(down || seat ? 0 : (state.rise ?? 0), down || seat || state.crouch ? 0 : Math.min(1, Math.max(0, state.squat ?? 0)))
       const clipDt = dt * (state.clipRate ?? 1)
       stepClip(clipDt, down, Boolean(state.crouch || seat))
       const cascadeDt = run && !run.clip.loop ? clipDt * clipCascade : dt
       const targetWithoutBob = rig.fig.position.y - bob
+      // the squat and the rise were eased by their driver: carried through the cascade, not eased twice (`PACED_BY_POSTURE`); a pose over them (a climb, a door) is not theirs
+      const posedOver = down || seat || state.crouch || state.climb || state.fixture || state.push || state.door
+      if (smooth) carryPaced(posedOver ? null : Math.min(1, Math.max(0, state.squat ?? 0)), down || seat ? null : (state.rise ?? 0))
       if (smooth) animator.cascade(rig, cascadeDt)
       // looking down the head bends forward on the neck, as a person's does to see their own body: on top of the pose, smoothed like the head, taken off again
       // at the start of the next update so the pose and its smoothing never carry it. Lying face up the face's level is the ceiling: a look toward the feet is that
@@ -1098,9 +1219,11 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       tilt.rotation.y = -sideOn.head
       rig.headG.rotation.y += sideOn.head
       const bowTarget = nodTarget > 0 && lay === 0 ? trunkBowFor(state.pitch ?? 0) * Math.max(0, 1 - rig.upper.rotation.x / BOW_POSE_LEAN) : 0
-      bow = smooth ? stepCascade(bow, bowTarget, dt, 'head') : bowTarget
+      bow = smooth && !state.pitchPaced ? stepCascade(bow, bowTarget, dt, 'head') : bowTarget
+      bowLag = Math.abs(bowTarget - bow)
       rig.upper.rotation.x += bow
       hipWithoutBob = smooth && hipWithoutBob !== null ? stepCascade(hipWithoutBob, targetWithoutBob, cascadeDt, 'hip') : targetWithoutBob
+      hipLag = Math.abs(targetWithoutBob - hipWithoutBob)
       bob = rig.fig.position.y - hipWithoutBob
       // the hands close for a punch and open for a shove, whatever the clip is called (a combo has a jab, a cross, a hook, an uppercut); a clip with no impact,
       // such as the fighting guard, closes them with a `grip` event
@@ -1193,8 +1316,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     hand: (side) => sockets[side],
     slot: (name) => slots[name],
     outfit,
-    shoulder: (side) => armOf[side].g as unknown as THREE_NS.Object3D,
+    shoulder: (side) => (shouldersReached ? posedShoulder[side] : (armOf[side].g as unknown as THREE_NS.Object3D)),
     reached: (side) => (asked[side] ? armReach.handPose(side) : null),
+    posed: () => hipLag <= POSED_HIP && bowLag <= POSED_BOW,
     armLength: (side) => armReach.length(side),
     trialReach(targets, view) {
       if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return null
@@ -1212,6 +1336,12 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       // a clip that drives the arms (a punch) keeps them; one that leaves them (`body`: a shovel's dig) lets the hands stay on the tool
       if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return
       root.updateMatrixWorld(true)
+      // a second reach in the frame keeps the shoulders the first one found: they are the posed ones
+      if (!shouldersReached) {
+        ;(armOf.R.g as unknown as THREE_NS.Object3D).getWorldPosition(posedShoulder.R.position)
+        ;(armOf.L.g as unknown as THREE_NS.Object3D).getWorldPosition(posedShoulder.L.position)
+      }
+      shouldersReached = true
       armReach.apply(targets, view)
       // a hand a tool asks for closes around it, whatever the tool is: a knife, a sword or a bar has no firearm pose to close the fingers for it
       for (const hand of hands) {

@@ -1,14 +1,14 @@
 import type { AnimationClipSpec, AnimationEventSpec } from '@adatechnology/game-contracts'
 import { RELOAD_STAGES } from '@adatechnology/game-weapons'
 import type { ReloadKind } from '@adatechnology/game-weapons'
-import { ROOT, composeClip, cue, feedTrip, move, renamed, sound, stage, turn } from './clip-builder'
+import { ROOT, composeClip, cue, feedTrip, heldTrip, move, renamed, sound, stage, turn } from './clip-builder'
 import type { Tween } from './clip-builder'
 import { BOLT_TRAVEL, BOLT_TURN, LEVER_TURN, PUMP_TRAVEL, REVOLVING, lockedSlideOf, strokeOf } from './context'
 import type { ClipContext } from './context'
 import { boltStroke } from './cycle-clips'
 import { magazineSwap } from './magazine-clips'
 
-const KINDS: readonly ReloadKind[] = ['tactical', 'empty', 'one_by_one']
+const KINDS: readonly Exclude<ReloadKind, 'in_hand'>[] = ['tactical', 'empty', 'one_by_one']
 
 /** Charging handle pulled and released (the page's `charge`): the bolt goes back 0.12 s, then forward 0.06 s, from `start`. */
 const chargeSounds = (start: number): AnimationEventSpec[] => [sound(start, 'charging_handle_pull'), sound(start + 0.2, 'charging_handle_release')]
@@ -187,6 +187,12 @@ function heavyReload(context: ClipContext): Draft {
 const nockReload = (): Draft => ({ tweens: [], events: [sound(0.75, 'shell_insert'), ...feedTrip(0.05, 0.35, 0.75, 1)], end: 1 })
 
 /**
+ * A bow nocked with the arrow the hand already holds (`in_hand`: one picked up while the bow was empty, carried by the host to the string): the drawing hand is at the nock from the start,
+ * fits the arrow on the string (on it from the first frame, `FeedHand.seated`) and settles back on the string; mirrored with the hold for a left-handed archer.
+ */
+const nockFromHand = (): Draft => ({ tweens: [], events: [sound(0.3, 'shell_insert'), ...heldTrip(1)], end: 1 })
+
+/**
  * A crossbow (`ModelParts.drawn` `loaded`): the right hand takes the string at the front and pulls it back to its latch (the viewmodel moves the string with the hand while it works it,
  * up to `fetch`), then fetches a bolt from the quiver and lays it on the rail.
  */
@@ -194,7 +200,7 @@ const cockReload = (): Draft => ({ tweens: [], events: [sound(0.45, 'bolt_lock')
 
 const isTube = (context: ClipContext): boolean => ['pump', 'semi12', 'lever'].includes(context.family)
 
-function draftFor(context: ClipContext, kind: ReloadKind): Draft | undefined {
+function draftFor(context: ClipContext, kind: Exclude<ReloadKind, 'in_hand'>): Draft | undefined {
   const { parts, family } = context
   if (family === 'rocket' || family === 'flame') return heavyReload(context)
   if (family === 'bow') return context.parts.drawn === 'loaded' ? cockReload() : nockReload()
@@ -209,11 +215,20 @@ function draftFor(context: ClipContext, kind: ReloadKind): Draft | undefined {
 }
 
 /** The stages of the rule's reload as markers of the clip, at the fractions the rule puts them. */
-const markers = (context: ClipContext, kind: ReloadKind, duration: number): AnimationEventSpec[] =>
+const markers = (context: ClipContext, kind: Exclude<ReloadKind, 'in_hand'>, duration: number): AnimationEventSpec[] =>
   context.reloadFamily ? RELOAD_STAGES[context.reloadFamily][kind].map((entry) => stage(entry.stage, entry.at * duration)) : []
 
-/** `reload` (a magazine swap or the like), `reload_empty` and `reload_one_by_one`, each only when it differs from the first. */
+/** The reload of a round already in the hand (`reload_in_hand`), for the weapons whose hand puts one in where it is (a bow's string); none for the rest, which play `reload`. */
+const heldDraftFor = (context: ClipContext): Draft | undefined => (context.family === 'bow' && context.parts.drawn !== 'loaded' ? nockFromHand() : undefined)
+
+/** `reload` (a magazine swap or the like), `reload_empty`, `reload_one_by_one` and `reload_in_hand`, each only when it differs from the first. */
 export function reloadClips(context: ClipContext): AnimationClipSpec[] {
+  const clips = loadClips(context)
+  const held = clips.length > 0 ? heldDraftFor(context) : undefined
+  return held ? [...clips, composeClip('reload_in_hand', held.tweens, held.events, held.end)] : clips
+}
+
+function loadClips(context: ClipContext): AnimationClipSpec[] {
   const clips: AnimationClipSpec[] = []
   let first: AnimationClipSpec | undefined
   for (const kind of KINDS) {

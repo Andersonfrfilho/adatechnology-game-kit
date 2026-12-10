@@ -22,6 +22,19 @@ test('size-blind-motion: slerp and spin constants', () => {
   assert.deepEqual(sizeBlind('const SPIN_PULL_GAP = 0.1'), [])
 })
 
+test('size-blind-motion: a pose turn is flagged only as a rate', () => {
+  assert.deepEqual(sizeBlind('out.q.copy(a.q).slerp(b.q, k)'), [])
+  assert.deepEqual(sizeBlind('q.slerp(target, ease(t))\nq.slerp(p, magazine.turn)\nq.slerp(p, 1)'), [])
+  assert.deepEqual(sizeBlind('hand.quaternion.slerpQuaternions(from, to, k)'), [])
+  assert.deepEqual(sizeBlind('q.slerp(target, Math.min(1, dt * RATE))'), [1])
+  assert.deepEqual(sizeBlind('q.slerp(target, 0.1)\nq.slerp(target, Math.min(1, k * 0.9))'), [1, 2])
+  assert.deepEqual(sizeBlind('h.slerpQuaternions(a, b, dt * 4)'), [1])
+  assert.deepEqual(sizeBlind('q.rotateTowards(target, 0.05)'), [1])
+  assert.deepEqual(sizeBlind('q.rotateTowards(target, RATE * dt)'), [1])
+  assert.deepEqual(sizeBlind('q.rotateTowards(target, q.angleTo(target) * w)'), [])
+  assert.deepEqual(sizeBlind('q.rotateTowards(target, dt * speed / radius)'), [])
+})
+
 test('size-blind-motion: copies, zeroes, types and comments are not writes', () => {
   assert.deepEqual(sizeBlind('x = { angularVelocity: [b.angularVelocity[0], b.angularVelocity[1], b.angularVelocity[2]] }'), [])
   assert.deepEqual(sizeBlind('f.ang.set(0, 0, 0)'), [])

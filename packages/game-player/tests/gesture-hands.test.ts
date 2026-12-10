@@ -8,7 +8,7 @@ const REST = { position: [0, 1.1, -0.3] as [number, number, number], quaternion:
 
 function setup(holding = { R: false, L: false }, start: [number, number] = [0, 0], carrying: BodyHand | null = null) {
   const feet: [number, number] = [...start]
-  const stoops: boolean[] = []
+  const crouches: number[] = []
   const state = { able: true }
   const hands = createGestureHands({
     shoulder: (hand) => [feet[0] + (hand === 'R' ? 0.2 : -0.2), 1.45, feet[1]],
@@ -16,9 +16,9 @@ function setup(holding = { R: false, L: false }, start: [number, number] = [0, 0
     holding: () => holding,
     carrying: () => carrying,
     yaw: () => 0,
-    body: { at: () => feet, moveBy: (dx, dz) => ((feet[0] += dx), (feet[1] += dz)), face: () => undefined, stoop: (on) => void stoops.push(on), able: () => state.able },
+    body: { at: () => feet, moveBy: (dx, dz) => ((feet[0] += dx), (feet[1] += dz)), face: () => undefined, posture: (crouch) => void crouches.push(crouch), able: () => state.able },
   })
-  return { hands, feet, stoops, state }
+  return { hands, feet, crouches, state }
 }
 
 describe('the room plays the gesture of a control with the free hand (CLAUDE.md §18)', () => {
@@ -64,11 +64,13 @@ describe('the room plays the gesture of a control with the free hand (CLAUDE.md 
     const low = setup()
     low.hands.start({ gesture: 'turn', at: () => [0.2, 0.81, -0.45], onAct: () => undefined })
     for (let k = 0; k < 120 && low.hands.busy; k++) low.hands.step(1 / 60)
-    expect(low.stoops).toEqual([true, false])
+    expect(Math.max(...low.crouches), 'it bends for it').toBeGreaterThan(0)
+    for (let k = 0; k < 120; k++) low.hands.step(1 / 60)
+    expect(low.crouches.at(-1), 'and stands up again').toBe(0)
     const high = setup()
     high.hands.start({ gesture: 'flip', at: () => [0.2, 1.3, -0.45], onAct: () => undefined })
     for (let k = 0; k < 120 && high.hands.busy; k++) high.hands.step(1 / 60)
-    expect(high.stoops.filter(Boolean)).toEqual([])
+    expect(high.crouches.filter((crouch) => crouch > 0)).toEqual([])
   })
 
   it('one gesture at a time', () => {
@@ -99,15 +101,18 @@ describe('the room plays the gesture of a control with the free hand (CLAUDE.md 
   })
 
   it('the body knocked down in the middle of the gesture: it stops, the thing is not worked and the body stands up from the stoop', () => {
-    const { hands, stoops, state } = setup()
+    const { hands, crouches, state } = setup()
     let acted = false
     hands.start({ gesture: 'turn', at: () => [0.2, 0.81, -0.45], onAct: () => void (acted = true) })
+    // knocked down once it is on its way down to the knob (it steps up to it first)
+    for (let k = 0; k < 60 && crouches.length === 0; k++) hands.step(1 / 60)
     hands.step(1 / 60)
     state.able = false
     hands.step(1 / 60)
     expect(hands.busy).toBe(false)
     for (let k = 0; k < 120; k++) hands.step(1 / 60)
     expect(acted).toBe(false)
-    expect(stoops).toEqual([true, false])
+    expect(Math.max(...crouches)).toBeGreaterThan(0)
+    expect(crouches.at(-1)).toBe(0)
   })
 })

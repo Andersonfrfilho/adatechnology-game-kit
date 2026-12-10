@@ -22,13 +22,15 @@ export type { WorldExplosiveShells } from './world-explosives'
 export type { WorldExplosiveOptions } from './world-explosives'
 export type { ItemModelRequest, ItemModels } from './item-models'
 export { projectileModel } from './projectile-model'
+export { splitArrowModel } from './arrow-pieces'
+export type { ArrowPiece, ArrowPieces } from './arrow-pieces'
 export { LOOSE_ROLLING_RESISTANCE, casingCollider, dropLoose, explosiveCollider, magazineCollider, spawnLoose, syncLoose } from './engine-loose'
 export type { LooseBody, LooseCollider, LooseLaunch, LooseReading } from './engine-loose'
 export type { ProjectileModel, ProjectileQuery } from './projectile-model'
 export { createWorldEffects, WORLD_EFFECTS } from './world-effects'
 export type { WorldEffectIds, WorldEffectsOptions } from './world-effects'
 export { createWeaponFx } from './fx'
-export type { FxLayers, WeaponFx, WeaponFxOptions } from './fx'
+export type { FxLayers, WeaponFx, WeaponFxHands, WeaponFxOptions } from './fx'
 export {
   createWeaponAudio,
   computeShotSound,

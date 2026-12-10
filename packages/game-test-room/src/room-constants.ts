@@ -35,3 +35,5 @@ export const SHOVE_SPEED = 0.04
 export const METRICS_INTERVAL_S = 0.25
 /** Faster than this (m/s) a change of the player's position is a teleport, not walking: the avatar does not stride for it. The player runs at 6.2. */
 export const MAX_STRIDE_SPEED = 10
+/** The destruction events that already play the impact of a blow (a mark, a break): a blow without any of them plays its contact sound itself. */
+export const MARK_EVENTS: ReadonlySet<string> = new Set(['dent', 'hole', 'crack', 'chip', 'stage', 'fracture'])

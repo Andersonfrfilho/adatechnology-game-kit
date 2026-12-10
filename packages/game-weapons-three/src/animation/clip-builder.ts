@@ -48,6 +48,9 @@ export const sound = (t: number, id: string): AnimationEventSpec => {
 export const feedTrip = (fetch: number, grab: number, seat: number, done: number): AnimationEventSpec[] =>
   [['fetch', fetch], ['grab', grab], ['seat', seat], ['done', done]].map(([step, t]) => ({ t: t as number, type: 'feed', data: { step } }))
 
+/** A round the hand already holds (`ReloadKind` `in_hand`): no trip to the body, the hand is at the place from the start and puts it in there, back on the gun at `done`. */
+export const heldTrip = (done: number): AnimationEventSpec[] => feedTrip(0, 0, 0, done).map((event) => ({ ...event, data: { ...event.data, held: true } }))
+
 export const stage = (id: string, t: number): AnimationEventSpec => ({ t, type: STAGE_EVENT, data: { stage: id } })
 
 const valueAt = (tweens: readonly Tween[], t: number, includeInstants: boolean): number => {

@@ -130,6 +130,8 @@ export type HeldHands = {
   clear(): void
   /** A take going on: the hands are on their way to the thing. */
   readonly busy: boolean
+  /** Where the hand of a take is (`reach`, `close`, `lift`, then `hold`) and how far into it, or null with no take. */
+  readonly phase: { readonly phase: TakePhase; readonly progress: number } | null
   /** The weapons on the body now (holstered or slung). */
   readonly away: readonly string[]
   /** The hand the current interaction takes, or null with none going on. */
@@ -258,6 +260,9 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
     slots: withSling(host.slots ?? DEFAULT_BODY_SLOTS),
     get hand() {
       return plan?.hand ?? null
+    },
+    get phase() {
+      return phaseOf()
     },
     get busy() {
       return taking !== null && !taking.held

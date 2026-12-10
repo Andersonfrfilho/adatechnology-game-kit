@@ -50,6 +50,13 @@ import type { TestTable, TestTableOptions } from './test-table'
 
 export type ThreeNamespace = typeof THREE_NS
 
+/** The pieces a broken arrow goes into (game-weapons-three `splitArrowModel`). */
+export type ArrowPiecesOf = (model: THREE_NS.Object3D, breakAt: number, pointOff: boolean) => {
+  readonly front: { readonly model: THREE_NS.Object3D; readonly length: number }
+  readonly back: { readonly model: THREE_NS.Object3D; readonly length: number }
+  readonly point: { readonly model: THREE_NS.Object3D; readonly length: number } | null
+} | null
+
 /** The size of a catalogue item's model, metres: `w` along x, `d` along z, `h` up. */
 export interface ItemSize {
   readonly w: number
@@ -201,6 +208,8 @@ export interface ProjectileQuery {
 export interface ProjectileModel {
   model: THREE_NS.Object3D
   axis?: Vec3
+  /** An arrow's nock: metres from the origin back along `axis` to where a string takes it (its drawing may reach past it, the cap the string sits in). Absent, the far end of the drawing. */
+  nock?: number
   /** What the engine makes of it when the room steps its pieces with one: the collider of the model (centred on it), its mass and how it rolls. Without it the room flies the projectile itself. */
   body?: ProjectileBody
 }
@@ -306,6 +315,8 @@ export interface TestRoomOptions {
    * supplies the real model; where it answers nothing the room draws a plain primitive (a sphere, a cylinder, a box).
    */
   projectileModel?: (query: ProjectileQuery) => ProjectileModel | null | undefined
+  /** The pieces a broken arrow goes into (game-weapons-three `splitArrowModel`): the model the host flew, where its shaft broke (share of its length from the point) and whether the point came off. Absent, a broken arrow lies whole. */
+  arrowPieces?: ArrowPiecesOf
   /** Keys (`KeyboardEvent.code`) that crouch (a tap stays crouched until the next tap, a longer press crouches while held); default `['KeyC']`. Ctrl is left out on purpose: Ctrl+W closes the tab. */
   crouch?: { keys?: string[] }
   /** Spawn these catalogue ids on start, in a row in front of the player. */

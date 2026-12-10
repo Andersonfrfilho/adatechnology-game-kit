@@ -14,7 +14,7 @@ import type { BodyFoamAmounts } from './body-foam'
 /** What `@adatechnology/game-test-room` calls a `RoomAvatar`, restated here so this package does not depend on the room. */
 export type RoomAvatarLike = {
   root: THREE_NS.Object3D
-  update(dt: number, state: { speed: number; running: boolean; crouch: boolean; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null; fixture?: AvatarFixturePose | null; climb?: AvatarClimbPose | null; clipRate?: number; foam?: BodyFoamAmounts }): void
+  update(dt: number, state: { speed: number; running: boolean; crouch: boolean; squat?: number; rise?: number; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; pitchPaced?: boolean; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null; fixture?: AvatarFixturePose | null; climb?: AvatarClimbPose | null; clipRate?: number; foam?: BodyFoamAmounts }): void
   hand(side: 'R' | 'L'): THREE_NS.Object3D
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
   armLength(side: 'R' | 'L'): number
@@ -32,6 +32,8 @@ export type RoomAvatarLike = {
   reach(targets: HandTargets | null, view?: ReachView | null): void
   /** Where a hand ended after `reach` (`RoomAvatar.reached`): the tool held rigid in it goes there. */
   reached(side: 'R' | 'L'): HandPose | null
+  /** The body as drawn has come to its pose (`PlayerAvatar.posed`). */
+  posed(): boolean
   /** Where `reach` would bring each hand now, the arms put back after (`RoomAvatar.trialReach`). */
   trialReach(targets: HandTargets, view?: ReachView | null): Readonly<Record<'R' | 'L', HandPose>> | null
   /** Closes the fingers of a hand on the thing seated in it (`RoomAvatar.grasp`). */
@@ -148,9 +150,12 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
         speed: state.speed,
         running: state.running,
         crouch: state.crouch,
+        ...(state.squat !== undefined ? { squat: state.squat } : {}),
+        ...(state.rise !== undefined ? { rise: state.rise } : {}),
         down: state.down,
         armed: state.armed,
         pitch: -state.pitch,
+        ...(state.pitchPaced ? { pitchPaced: true } : {}),
         ...(state.holding !== undefined ? { holding: state.holding } : {}),
         ...(state.itemUse !== undefined ? { itemUse: state.itemUse } : {}),
         ...(state.push !== undefined ? { push: state.push } : {}),
@@ -176,6 +181,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
     outfit: avatar.outfit,
     reach: (targets, view) => avatar.reach(targets, view),
     reached: (side) => avatar.reached(side),
+    posed: () => avatar.posed(),
     trialReach: (targets, view) => avatar.trialReach(targets, view),
     grasp: (side, held) => avatar.grasp(side, held),
     strike: (clipId, strikeOptions) => {

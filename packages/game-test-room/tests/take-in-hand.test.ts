@@ -1,9 +1,12 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { HANDS_TIMING } from '@adatechnology/game-player'
+import { HANDS_TIMING, REACH_POSTURE_SECONDS } from '@adatechnology/game-player'
 import type { HostTakenItem, ModuleHost, Vec3 } from '@adatechnology/game-contracts'
 
 import { makeRoom } from './helpers'
+
+/** The longest the body takes to get there first: the longest walk up to it (1.5 s) and the deepest squat. */
+const REACH_BODY_SECONDS = 1.5 + REACH_POSTURE_SECONDS.down
 
 const AT: Vec3 = [-2, 1.1, -1]
 
@@ -67,9 +70,9 @@ describe('an item a module hands over goes to the hand', () => {
     }
     // at once, the hand is on its way: nothing is held yet, nothing to throw
     expect(take().room.throwHeld()).toBe(false)
-    // once the hand has reached it and closed on it (createHeldHands: reach, then close), it is in the hand
+    // once the body stepped up and bent for it (game-player createReachBody, owner 2026-12-08) and the hand has reached it and closed on it (createHeldHands: reach, then close), it is in the hand
     const { room } = take()
-    for (let t = 0; t < HANDS_TIMING.reach + HANDS_TIMING.close + 0.1; t += 1 / 60) room.update(1 / 60)
+    for (let t = 0; t < REACH_BODY_SECONDS + HANDS_TIMING.reach + HANDS_TIMING.close + 0.1; t += 1 / 60) room.update(1 / 60)
     expect(room.throwHeld()).toBe(true)
   })
 
