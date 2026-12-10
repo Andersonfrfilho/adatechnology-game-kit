@@ -2970,7 +2970,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const piece = rendererPieces.get(r.object)
     if (piece) return grabPiece(r.object, piece, r.point as Vec3)
     if (handTake.take(r.object, r.part, r.point as Vec3) !== null) return true
-    say(t('hud.cannot_grab', { name: nameOf(r.object) }))
+    // fixed to the wall or the ground (or too heavy to be offered): said and logged with its reason, and still there to be used
+    const text = t('hud.cannot_grab', { name: nameOf(r.object) })
+    say(text)
+    action('grab_refused', text, { objectId: r.object, data: { reason: 'fixed' } })
     return false
   }
   const lift = createPieceLift(THREE, maxCarry, (objectId) => renderer.loadOn(objectId).kg)

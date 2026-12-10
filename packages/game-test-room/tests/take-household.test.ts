@@ -15,13 +15,6 @@ import { householdItems, householdRoom } from './support/household-room'
 
 type Mode = 'first' | 'third'
 
-/** Fixed to the wall or the ground, though the module lists no flag for them (mapa-pegar-do-chao.md, section 4 items 2 and 3): left out until each is marked fixed, never expected. */
-const KNOWN_WRONG: ReadonlyMap<string, string> = new Map<string, string>([
-  ...['wall_socket', 'wall_switch', 'electrical_panel', 'power_meter', 'conduit_run', 'bathroom_cabinet', 'blinds', 'curtain', 'clothesline'].map((id): [string, string] => [id, 'item 2: fixed on the wall, no flag says so']),
-  ['fireplace', 'item 3: a heavy fixed piece with no mass'],
-  ['well', 'item 3: a heavy fixed piece with no mass'],
-])
-
 const rooms: TestRoom[] = []
 afterEach(() => {
   for (const room of rooms.splice(0)) room.dispose()
@@ -37,7 +30,7 @@ const withBody = (room: TestRoom): void => {
   room.setAvatar({ root: body, update: () => undefined, hand: () => new THREE.Object3D(), shoulder: (side) => shoulders[side], setView: () => undefined })
 }
 
-const free = (await householdItems()).filter((item) => !item.pushable && item.movable !== false && !KNOWN_WRONG.has(item.id))
+const free = (await householdItems()).filter((item) => !item.pushable)
 
 describe.each(['first', 'third'] as const)('every free household piece, in %s person', (mode: Mode) => {
   it.each(free.map((item) => [item.id] as const))('%s', async (id) => {
@@ -59,12 +52,20 @@ describe.each(['first', 'third'] as const)('every free household piece, in %s pe
       crouch.push(room.avatarState().squat ?? 0)
     }
     if (!taken) {
-      // refused with its reason (the lift rules' from the mass and box the room measured, or the reach's), and the body never went down for it
-      const lifted = room.log.entries({ type: 'grab_refused' }).at(-1)?.data as { reason: string; massKg: number; size: [number, number, number] } | undefined
-      if (lifted) expect(lifted.reason, 'the lift rules say so too').toBe(liftCheckFor({ massKg: lifted.massKg, size: lifted.size }).verdict)
+      // refused with its reason (the lift rules' from the mass and box the room measured, the reach's, or `fixed` for what is built into the house), and the body never went down for it
+      const refused = room.log.entries({ type: 'grab_refused' }).at(-1)?.data as { reason: string; massKg?: number; size?: [number, number, number] } | undefined
+      if (refused?.reason === 'fixed') expect(piece.movable, 'fixed to the house: not a loose piece').toBe(false)
+      else if (refused) expect(refused.reason, 'the lift rules say so too').toBe(liftCheckFor({ massKg: refused.massKg ?? 0, size: refused.size ?? sizes }).verdict)
       else if (room.log.entries({ type: 'hands_refused' }).length > 0) expect(room.log.entries({ type: 'hands_refused' }).at(-1)?.data, 'the reach says why').toMatchObject({ reason: expect.stringMatching(/too_high|no_room/) })
       else expect(piece.movable, 'not even offered for taking: heavier than the room carries').toBe(false)
+      expect(room.spawned().map((spawned) => spawned.objectId), 'still there, to be used').toContain(piece.objectId)
       expect(Math.max(...crouch), 'never went down for it').toBe(0)
+      return
+    }
+    if (!piece.movable) {
+      // a fixed piece is never lifted; what the hand took is something out of it (a bottle in a sink's cupboard), and the piece stays where it is
+      expect(room.log.entries({ type: 'take_contents' }), 'the hand took a content of it').toHaveLength(1)
+      expect(room.spawned().map((spawned) => spawned.objectId), 'the piece stays').toContain(piece.objectId)
       return
     }
     const grabs = room.log.entries({ type: 'grab' })
@@ -73,6 +74,20 @@ describe.each(['first', 'third'] as const)('every free household piece, in %s pe
     expect(liftCheckFor({ massKg, size: sizes }).verdict, 'the lift rules let it go up').toBe('ok')
     expect(room.handsHeld(), 'one hand or two by the rule of hands.ts').toEqual({ working: interactionHandsFor({ massKg, size: sizes }) === 2 ? 'both' : 'R', other: null })
     expect(crouch.at(-1), 'standing again').toBeLessThan(0.01)
+  })
+})
+
+describe('what is built into the house is refused as fixed, with its reason', () => {
+  const builtIn = ['wall_socket', 'wall_switch', 'electrical_panel', 'power_meter', 'conduit_run', 'bathroom_cabinet', 'blinds', 'curtain', 'clothesline', 'fireplace', 'well']
+  it.each(builtIn.map((id) => [id] as const))('%s', async (id) => {
+    const { room } = await householdRoom()
+    rooms.push(room)
+    withBody(room)
+    const piece = room.spawn(id, [0, 0.005, -0.8], 0)
+    for (let k = 0; k < 40; k++) room.update(1 / 60)
+    expect(piece.movable, 'fixed to the house').toBe(false)
+    const spawnedKg = (room.log.entries({ type: 'spawn' }).at(-1)?.data as { massKg: number }).massKg
+    if (id === 'fireplace' || id === 'well') expect(spawnedKg, 'masonry, far over what a person lifts').toBeGreaterThan(500)
   })
 })
 
