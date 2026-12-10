@@ -1,7 +1,9 @@
 /**
  * Owner, 2026-12-07 (docs/checklist-ajustes.md): vz. 61 in the left hand beside the right one, reload, the left hand let go and the vz. 61 back in the right,
  * a honey jar taken, a second take refused (hands full) and the jar dropped. The left arm stayed stretched out to the table, longer than an arm. After the
- * drop the left hand comes back to the body: its target is never farther from the shoulder than an arm reaches, in first and third person.
+ * drop the left hand comes back to the body: its target is never farther from the shoulder than an arm reaches, in first and third person. Since a click on another
+ * thing with the hands full takes it with the working hand (test-room `take-while-holding.test.ts`), the second take bags the jar instead of refusing and dropping it;
+ * the left arm still has to come back to the body.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
@@ -36,7 +38,7 @@ const run = (room: TestRoom, seconds: number, each?: () => void): void => {
 }
 
 describe('a take refused with the hands full and the jar dropped leave the left arm at the body', () => {
-  it.each(['first', 'third'] as const)('%s person: after the drop the left hand is within an arm of its shoulder', (view) => {
+  it.each(['first', 'third'] as const)('%s person: after the second take the left hand is within an arm of its shoulder', (view) => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [jar('honey'), jar('cracker')], renderer: stubRenderer(), ui: false, arsenal })
@@ -67,9 +69,11 @@ describe('a take refused with the hands full and the jar dropped leave the left 
     expect(room.grab(), 'the jar is taken').toBe(true)
     run(room, 3)
     room.look([0, 1.55, 0.5], [0.3, 0.05, -0.55])
-    expect(room.grab(), 'the second take is refused and the jar dropped').toBe(true)
+    expect(room.grab(), 'the second take bags the jar and takes the cracker').toBe(true)
     const said = room.log.entries().filter((entry) => entry.channel !== 'check').map((entry) => entry.type)
-    expect(said).toEqual(expect.arrayContaining(['hands_refused', 'drop']))
+    expect(said).toEqual(expect.arrayContaining(['pickup_bag']))
+    // the cracker is reached down on the floor as the honey jar was: measured once that take is done, as the first one
+    run(room, 3)
     room.setCameraMode(view)
     room.look([0, 1.7, 0.5], [0, 1.7, -11])
     const shoulder = avatar.shoulder?.('L') ?? null
