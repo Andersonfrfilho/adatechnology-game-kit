@@ -2126,6 +2126,9 @@ importers:
       '@adatechnology/game-items-goods':
         specifier: workspace:^
         version: link:../game-items-goods
+      '@adatechnology/game-items-three':
+        specifier: workspace:^
+        version: link:../game-items-three
       '@types/node':
         specifier: ^22.10.7
         version: 22.20.5
