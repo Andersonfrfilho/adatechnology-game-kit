@@ -717,17 +717,17 @@
       "fuel": 60,
       "noise": 0
     },
-    "mass": 0.05,
+    "mass": 0.02,
     "tags": [
       "fire"
     ],
     "dimensions": {
-      "length": 0.058,
+      "length": 0.08,
       "barrel": 0,
-      "emptyMass": 0.05,
-      "height": 0.038,
-      "width": 0.013,
-      "source": "Zippo windproof lighter datasheet: 58 x 38 x 13 mm"
+      "emptyMass": 0.02,
+      "height": 0.025,
+      "width": 0.012,
+      "source": "the goods catalogue's lighter (items.json, the household item and the model drawn at its size): 80 x 25 x 12 mm, 20 g; the same object, so one set of figures"
     }
   },
   {
@@ -954,17 +954,17 @@
       "charge": 12,
       "noise": 25
     },
-    "mass": 5,
+    "mass": 4,
     "tags": [
       "safety"
     ],
     "dimensions": {
-      "length": 0.5,
+      "length": 0.48,
       "barrel": 0.3,
-      "emptyMass": 5,
+      "emptyMass": 4,
       "height": 0.16,
       "width": 0.16,
-      "source": "ABC dry-powder portable extinguisher of 4.5-6 kg (EN 3-7 class) datasheets: 0.46-0.52 m tall, 0.15-0.17 m across"
+      "source": "the goods catalogue's fire_extinguisher (items.json, the model drawn at its size): 0.48 x 0.16 x 0.16 m, 4 kg, inside the 0.46-0.52 m tall, 0.15-0.17 m across range of ABC dry-powder portable extinguishers (EN 3-7 class datasheets); the same object, so one set of figures"
     }
   }
 ]
