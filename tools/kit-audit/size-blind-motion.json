@@ -2,13 +2,6 @@
   "$comment": "Hits of the size-blind-motion rule (motion.mjs): an angular-velocity write, pose slerp or spin constant that does not cite a half-measure, reach or inertia (regra 12; docs/analise-arquitetura-e-validacao-2026-11.md 10.2, listed on ccfbd5a04). `match` is the start of the line, `anchor` the enclosing function or constant, `risk` the weight in the analysis. Only shrinks: fix the code and take the entry out; a new entry is the owner's decision.",
   "pending": [
     {
-      "file": "packages/game-characters-three/src/first-person/arms.ts",
-      "anchor": "mixPose",
-      "match": "out.q.copy(a.q).slerp(b.q, k)",
-      "risk": "low",
-      "reference": "found by the rule on ccfbd5a04; not in 10.2"
-    },
-    {
       "file": "packages/game-characters-three/src/wounds/flying.ts",
       "anchor": "<module>",
       "match": "const BOUNCE_SPIN = 0.4",
@@ -217,55 +210,6 @@
       "match": "const FIRE_FLICKER_SWAY = 0.25",
       "risk": "low",
       "reference": "found by the rule on ccfbd5a04; not in 10.2"
-    },
-    {
-      "file": "packages/game-weapons-three/src/box-fx.ts",
-      "anchor": "stow",
-      "match": "hand.quaternion.slerpQuaternions(stowFrom.quaternion, hand.quaternion.clone(), k)",
-      "risk": "low",
-      "reference": "found by the rule on ccfbd5a04; not in 10.2"
-    },
-    {
-      "file": "packages/game-weapons-three/src/fx/hand-hold.ts",
-      "anchor": "blendPose",
-      "match": "const q = new THREE.Quaternion(...a.quaternion).slerp(new THREE.Quaternion(...b.quaternion), k)",
-      "risk": "low",
-      "reference": "found by the rule on ccfbd5a04; not in 10.2"
-    },
-    {
-      "file": "packages/game-weapons-three/src/fx/holstered.ts",
-      "anchor": "along",
-      "match": "const quaternion = now.quaternion.copy(motion.start.quaternion).slerp(target.quaternion, ease(t))",
-      "risk": "low",
-      "reference": "found by the rule on ccfbd5a04; not in 10.2"
-    },
-    {
-      "file": "packages/game-weapons-three/src/fx/viewmodel.ts",
-      "anchor": "stow",
-      "match": "hand.quaternion.slerpQuaternions(stowFrom.quaternion, hand.quaternion.clone(), k)",
-      "risk": "low",
-      "reference": "found by the rule on ccfbd5a04; not in 10.2"
-    },
-    {
-      "file": "packages/game-weapons-three/src/box-fx.ts",
-      "anchor": "update",
-      "match": "hand.quaternion.slerp(q2, rest)",
-      "risk": "low",
-      "reference": "fix/armas-continuacao: a pose blend by a 0..1 weight of the clip or the trip (not a speed); entry added by the work, the owner decides whether to keep it"
-    },
-    {
-      "file": "packages/game-weapons-three/src/fx/feed-runtime.ts",
-      "anchor": "placeCarried",
-      "match": "quaternion.copy(magazine.upright).slerp(partQuaternion, magazine.turn)",
-      "risk": "low",
-      "reference": "fix/armas-continuacao: a pose blend by a 0..1 weight of the clip or the trip (not a speed); entry added by the work, the owner decides whether to keep it"
-    },
-    {
-      "file": "packages/game-weapons-three/src/fx/viewmodel.ts",
-      "anchor": "placeHeldOnBody",
-      "match": "hand.quaternion.slerpQuaternions(bodyTurn, hand.quaternion.clone(), k)",
-      "risk": "low",
-      "reference": "fix/armas-continuacao: a pose blend by a 0..1 weight of the clip or the trip (not a speed); entry added by the work, the owner decides whether to keep it"
     }
   ]
 }

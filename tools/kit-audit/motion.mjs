@@ -2,8 +2,11 @@
 // Rules size-blind-motion and own-integrator (docs/analise-arquitetura-e-validacao-2026-11.md, 10.1, 10.2 and 10.4 items 2 and 7; specs/regras/12-objetos-quebrados.md).
 // The defect class: a motion rule written for one size and applied to any size (a fixed rad/s on a 4 m board), and a hand-written integrator beside the rigid-body engine.
 // Both rules read packages/*/src (.ts .js .mjs; not tests, dist or the engine packages) and share one pattern: a counted list that only shrinks.
-//   size-blind-motion: a write to an angular velocity (`.ang.x +=`, `angularVelocity[i] =`, `angularVelocity: [`, `SetAngularVelocity(`), a `slerp` of a pose, or a constant
+//   size-blind-motion: a write to an angular velocity (`.ang.x +=`, `angularVelocity[i] =`, `angularVelocity: [`, `SetAngularVelocity(`), a pose turn at a RATE, or a constant
 //     named *SPIN / *NUDGE / *TOPPLE / *TIP_TURN / *SWAY / *AIM_GAIN set to a number, whose right-hand side does not name a half-measure, reach, radius or inertia.
+//     A pose turn is `.slerp(q, f)`, `.slerpQuaternions(a, b, f)` or `.rotateTowards(q, step)`; its fraction/step argument (cut by balanced parentheses and top-level commas, on the line)
+//     is a rate when it names a time step (TIME_STEP: dt, delta, h...) or holds a bare number other than 0 and 1 (`0.1`, `k * 0.9`). A blend by a progress fraction (k, w, ease(t), rest) is not
+//     a rate: the size is already in the two poses. A rate that cites a size word (SIZE_AWARE) passes. Only a multi-line argument is not seen past the end of its line.
 //     An entry of size-blind-motion.json is `file` + `match` (the start of the line); a line that is in no entry fails; `count` (default 1) is how many equal lines the entry covers.
 //   own-integrator: a line that advances a position, an angle or a speed by a velocity, spin, acceleration or gravity times a time step, outside game-physics and game-physics-jolt.
 //     An entry of own-integrator.json is `file` + `anchor` (the enclosing function) and `lines`, how many such lines it holds; a new anchor, or more lines than recorded, fails.
@@ -22,12 +25,35 @@ const MATCH_LENGTH = 100
 
 const ANGULAR_WRITE =
   /(\.ang\.[xyz]\s*[-+*/]?=(?!=)|\.ang\.(?:set|add|multiplyScalar|copy|addScaledVector)\(|\bangularVelocity(?:\[[^\]]+\])?\s*[-+*/]?=(?!=)|\bangularVelocity\s*:\s*\[|\bangularVelocity\s*:\s*(?=\w)|\.?SetAngularVelocity\(|\bsetAngularVelocity\()/
-const POSE_SLERP = /\.slerp(?:Quaternions)?\(/
+const POSE_TURN = /\.(slerp|slerpQuaternions|rotateTowards)\(/
 const SPIN_CONSTANT = /^\s*(?:export\s+)?const\s+[A-Z0-9_]*(?:SPIN|NUDGE|TOPPLE|TIP_TURN|SWAY|AIM_GAIN)\s*=\s*-?[\d.]+/
 /** What a right-hand side must cite to count as scaled by the body: a half-measure, a reach, a radius, an inertia. */
 const SIZE_AWARE = /reach|inertia|extent|radius|lever|\bhalf|Half|\bhx\b|\bhy\b|\bhz\b|\bsize\b|momentArm/i
 
 const TIME_STEP = String.raw`(?:dt|deltaTime|delta|dtSeconds|step\.dt|h)`
+const TIME_STEP_WORD = new RegExp(String.raw`\b${TIME_STEP}\b`)
+const NUMBER_LITERAL = /(?<![\w.])(?:\d+\.?\d*|\.\d+)(?![\w.])/g
+
+/** The top-level arguments of the call whose `(` is just before `from`, read to the closing parenthesis (or the end of the line). @param {string} line @param {number} from */
+const callArguments = (line, from) => {
+  /** @type {string[]} */
+  const args = ['']
+  let depth = 0
+  for (let at = from; at < line.length; at++) {
+    const char = line[at]
+    if (char === '(' || char === '[' || char === '{') depth++
+    else if (char === ')' || char === ']' || char === '}') {
+      if (depth === 0) break
+      depth--
+    }
+    if (char === ',' && depth === 0) args.push('')
+    else args[args.length - 1] += char
+  }
+  return args
+}
+
+/** Whether the fraction/step argument of a pose turn is a rate: a time step name, or a number other than 0 and 1. @param {string} argument */
+const isRate = (argument) => TIME_STEP_WORD.test(argument) || (argument.match(NUMBER_LITERAL) ?? []).some((literal) => Number(literal) !== 0 && Number(literal) !== 1)
 const MOTION_OPERAND = String.raw`(?:(?<![A-Za-z])vel\w*|\bv[xyz]\b|\.v[xyz]\b|[sS]pin\w*|\bw\b|[aA]ccel\w*|[gG]rav\w*|GRAV\w*|\bg\b|9\.8|\brise\b|\bfall\b|angularVelocity)`
 const INTEGRATION_STEP = new RegExp(String.raw`[-+]=[^;]*\b${MOTION_OPERAND}[^;]*\*\s*\b${TIME_STEP}\b|[-+]=[^;]*\b${TIME_STEP}\b\s*\*[^;]*${MOTION_OPERAND}|addScaledVector\([^)]*(?:vel|velocity)[^)]*,\s*${TIME_STEP}\b`)
 
@@ -74,7 +100,8 @@ export function scanMotion(path, text) {
   lines.forEach((line, index) => {
     const hit = () => ({ file: path, line: index + 1, anchor: anchorOf(lines, index), match: line.trim().slice(0, MATCH_LENGTH), code: (originals[index] ?? '').trim().slice(0, 160) })
     const angular = ANGULAR_WRITE.exec(line)
-    const slerp = POSE_SLERP.exec(line)
+    const turn = POSE_TURN.exec(line)
+    const slerp = turn && isRate(callArguments(line, turn.index + turn[0].length)[turn[1] === 'slerpQuaternions' ? 2 : 1] ?? '') ? turn : null
     const constant = SPIN_CONSTANT.exec(line)
     const written = angular ?? slerp ?? constant
     if (written) {
@@ -162,5 +189,5 @@ export function checkOwnIntegrator(hits, override) {
   return { open, known, stale, size: entries.length }
 }
 
-export const SIZE_BLIND_MESSAGE = 'angular velocity, pose slerp or spin constant that does not cite a half-measure, reach or inertia (regra 12: write it by the speed of the tip, in m/s, or by energy, never a fixed rad/s)'
+export const SIZE_BLIND_MESSAGE = 'angular velocity, pose turn at a rate or spin constant that does not cite a half-measure, reach or inertia (regra 12: write it by the speed of the tip, in m/s, or by energy, never a fixed rad/s)'
 export const OWN_INTEGRATOR_MESSAGE = 'a motion integrator outside game-physics (regra 12: hand the body to the engine with mass and material; a new integrator is the owner\'s decision)'
