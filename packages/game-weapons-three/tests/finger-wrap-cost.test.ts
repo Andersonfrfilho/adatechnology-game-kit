@@ -109,7 +109,7 @@ const MEAN_UNITS = 5000
 const MEASURED: Readonly<Record<string, Readonly<Record<'first' | 'third', { readonly total: number; readonly max: number }>>>> = {
   fn_m240b: { first: { total: 450592, max: 4158 }, third: { total: 521716, max: 5227 } },
   glock_17: { first: { total: 111463, max: 3883 }, third: { total: 167586, max: 4576 } },
-  remington_870: { first: { total: 33975, max: 2769 }, third: { total: 236095, max: 3944 } },
+  remington_870: { first: { total: 33975, max: 2769 }, third: { total: 236137, max: 3944 } }, // +42 (2026-12-10): the support hand slides along the pump (6a0699dad)
 }
 
 describe('closing the fingers through a reload costs a share of a frame, in either camera', () => {
