@@ -3026,7 +3026,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     blades.forget(objectId)
     const kg = piece.mass
     const toolWeapon = entryOf(objectId)?.item?.weapon
-    const verdict = lift.verdict(piece, hands !== undefined)
+    const verdict = lift.verdict(piece)
     if (verdict !== 'ok') {
       const text = t(`hud.${verdict}`, { name: nameOf(objectId), kg: num(verdict === 'pinned' ? lift.load : kg, 0) })
       say(text)
