@@ -3,7 +3,7 @@
 // the takes of its calibre profile (`close` near, `far` from the mid-distance microphone, crossed over by distance); a reload step plays the takes
 // of its cue in the tier of the weapon's weight (light pistols, medium rifles, heavy shotguns); a brass case landing plays the bounces of its floor
 // (Oculus Audio Pack 1, CC BY 4.0: concrete, grass, metal). Without the files the synthesized sounds play.
-import { CASING_DEFAULTS, droppedPartDefaults, sampleBankFromManifest } from '@adatechnology/game-audio'
+import { CASING_DEFAULTS, KIT_SAMPLE_CUTS, droppedPartDefaults, sampleBankFromManifest, withCuts } from '@adatechnology/game-audio'
 import type { SampleDefaults, SampleSound, SfxManifest, SoundBank } from '@adatechnology/game-audio'
 
 import hitData from '../data/reload-sample-hits.json'
@@ -87,5 +87,5 @@ export function weaponSampleBank(options: WeaponSampleOptions): SoundBank {
       ...(isGunshot(sample.id) ? { choke: { voices: 3, fade: 0.06 } } : {}),
     }
   })
-  return { id: bank.id, samples }
+  return { id: bank.id, samples: withCuts(samples, KIT_SAMPLE_CUTS) }
 }

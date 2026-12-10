@@ -1,9 +1,13 @@
+import { bowLaunchSpeed } from './charge'
+import type { BowDraw } from './bow-types'
 import type { CaliberDef, FireMode, FirearmAction, WeaponAction, WeaponRules, WeaponTimings } from './types'
 
 const EPS = 1e-9
 const MANUAL_MODES: ReadonlySet<FireMode> = new Set(['pump', 'bolt', 'lever'])
 
-export const weaponSpeed = (action: FirearmAction, caliber: CaliberDef): number => action.muzzleSpeed ?? caliber.muzzleSpeed * (action.barrel ?? 1)
+/** The speed a round leaves `action` with: a bow's from its draw (`bowLaunchSpeed`), a gun's from its own number or the calibre's over its barrel. */
+export const weaponSpeed = (action: FirearmAction, caliber: CaliberDef, draw?: BowDraw): number =>
+  draw ? bowLaunchSpeed(draw, caliber.bulletGrams) : action.muzzleSpeed ?? caliber.muzzleSpeed * (action.barrel ?? 1)
 
 export const weaponNoise = (action: FirearmAction, caliber: CaliberDef): number => action.noise ?? caliber.noise ?? 0
 

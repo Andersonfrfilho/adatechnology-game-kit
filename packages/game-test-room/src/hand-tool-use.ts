@@ -117,6 +117,13 @@ export const createHandToolEffects = (options: HandToolEffectsOptions): HandTool
         options.sound(turned === 'air' ? 'button_press' : 'lock_desk_open', at(root), 0.6)
         return `effect.key_${turned}`
       }
+      case 'read':
+        return 'effect.read'
+      case 'dress':
+        return 'effect.dressed'
+      case 'press':
+        options.sound('button_press', at(root), 0.4)
+        return 'effect.device_pressed'
       default:
         return undefined
     }

@@ -19,6 +19,15 @@ type DripKind = 'blood' | 'old' | 'bile'
 /** An outfit's colours and gear. */
 type Outfit = { cloth?: number; pants?: number; vest?: number; stripes?: number; mask?: boolean } & ({ hat?: undefined; hatC?: undefined } | { hat: string; hatC: number })
 /** The rig `pose` and the game move: limbs with their rest angles. */
+/** The mouth in the head's own frame (the builder's: the zombie's open mouth and the lips of a living face sit here), where food and drink are taken to. */
+export const BUILDER_MOUTH = [0, 1.69, 0.143] as const
+/** How wide the lips of a living face are drawn, across the mouth (`BUILDER_MOUTH` is their middle): the corners of the mouth are half this to each side. */
+export const BUILDER_LIPS = 0.07
+
+/** The meshes drawn as hair on the scalp (a covering worn later tucks them under it); kept off the scene graph so the drawn bodies stay byte for byte. */
+const HAIR = new WeakSet<THREE_NS.Object3D>()
+export const isHairMesh = (object: THREE_NS.Object3D): boolean => HAIR.has(object)
+
 export type BestLegRig = { g: THREE_NS.Group; kn: THREE_NS.Group; s: number; base: number; kBase: number; lost: boolean | undefined }
 export type BestArmRig = { g: THREE_NS.Group; el: THREE_NS.Group; s: number; base: number; eBase: number }
 export type BestRig = {
@@ -231,30 +240,35 @@ export const createBestBuilder = (host: Three, { types, random = Math.random }: 
       [-1,1].forEach(s=>{const e=ball(Hd,.038,skinM,s*.158,1.79,-.005);e.scale.set(.6,1,.9)});
       const nose=add(Hd,geoBox(.045,.065,.05),skinM,0,1.765,.172);nose.scale.set(V.nose,V.nose,1);if(P.nose)nose.scale.set(1.5,1.4,2.2);
       let covered=false;
+      // the hats are drawn for the average head: widened and raised by this body's own head (`hx`, `hy` about the skull's middle) so the skin stays under them
+      const fitHatsToHead=(from: number)=>{for(const o of Hd.children.slice(from)){o.position.x*=V.hx;o.scale.x*=V.hx;o.position.y=1.8+(o.position.y-1.8)*V.hy;o.scale.y*=V.hy}};
+      const hatsFrom=Hd.children.length;
       if(O.hat){const c=M(O.hatC);covered=true;
         if(O.hat==="cap"){const o=add(Hd,capGeo(.182),c,0,1.84,0);o.scale.set(1,.78,1.02);add(Hd,geoBox(.28,.022,.17),c,0,1.85,.2,.12,0,0)}
         if(O.hat==="helmet"){const o=add(Hd,capGeo(.205,PI*.55),c,0,1.82,-.01);o.scale.set(1,1,1.08)}
         if(O.hat==="hardhat"){const o=add(Hd,capGeo(.198),c,0,1.86,0);o.scale.set(1,1.02,1.08);add(Hd,CYL(.25,.25,.02,24),c,0,1.865,.02)}
         if(O.hat==="fire"){const o=add(Hd,capGeo(.205),c,0,1.86,0);o.scale.set(1,1.02,1.1);const br=add(Hd,CYL(.27,.27,.02,24),c,0,1.86,-.06);br.scale.set(1,1,1.25);add(Hd,geoBox(.09,.08,.02),M(0xd8b040),0,1.96,.205)}
         if(O.hat==="moto"){const o=add(Hd,SPH(.235,20,16),c,0,1.81,-.01);o.scale.set(.98,1.04,1.06);add(Hd,SPH(.226,20,6,PI*.18,PI*.64,PI*.36,PI*.2),new THREE.MeshLambertMaterial({color:0x22303c}),0,1.81,.02)}}
+      fitHatsToHead(hatsFrom);
       if(O.mask)add(Hd,geoBox(.24,.12,.04),M(0xe8eef0),0,1.72,.15);
-      if(!covered&&V.cap){const c=M(V.capC);const o=add(Hd,capGeo(.182),c,0,1.84,0);o.scale.set(1,.78,1.02);add(Hd,geoBox(.28,.022,.17),c,0,1.85,.2,.12,0,0);covered=true}
+      if(!covered&&V.cap){const capFrom=Hd.children.length;const c=M(V.capC);const o=add(Hd,capGeo(.182),c,0,1.84,0);o.scale.set(1,.78,1.02);add(Hd,geoBox(.28,.022,.17),c,0,1.85,.2,.12,0,0);covered=true;fitHatsToHead(capFrom)}
       const hc=M(hairC);
       if(!cut.blown&&!(d===3&&VR()<.6)){
-        const hairCap=(r: number,len: number,tilt: number)=>{const o=add(Hd,capGeo(r+.008,len),hc,0,1.8,-.004);o.scale.set(.97*V.hx,1.15*V.hy,1.04);o.rotation.x=tilt;return o};
-        const backBand=(t0: number,tl: number)=>{const o=add(Hd,SPH(.172,20,8,PI*.85,PI*1.3,t0,tl),hc,0,1.8,0);o.scale.set(.97*V.hx,1.1*V.hy,1.04);return o};
+        const hairCap=(r: number,len: number,tilt: number)=>{const o=add(Hd,capGeo(r+.008,len),hc,0,1.8,-.004);o.scale.set(.97*V.hx,1.15*V.hy,1.04);o.rotation.x=tilt;HAIR.add(o);return o};
+        const backBand=(t0: number,tl: number)=>{const o=add(Hd,SPH(.172,20,8,PI*.85,PI*1.3,t0,tl),hc,0,1.8,0);o.scale.set(.97*V.hx,1.1*V.hy,1.04);HAIR.add(o);return o};
         const hs=V.hair;
         if(!covered&&(hs==="short"||hs==="bun"||hs==="long"))hairCap(.174,PI/2,-.38);
         if(hs==="short"||hs==="bun"||hs==="long")backBand(PI*.45,PI*.22);
-        if(!covered&&hs==="bun")ball(Hd,.085,hc,0,1.92,-.15);
-        if(hs==="long"){const l=add(Hd,CYL(.15,.12,.42,16,1,false,PI*.6,PI*.8),hc,0,1.66,-.02);l.scale.set(1.05,1,1.1)}
+        if(!covered&&hs==="bun")HAIR.add(ball(Hd,.085,hc,0,1.92,-.15));
+        if(hs==="long"){const l=add(Hd,CYL(.15,.12,.42,16,1,false,PI*.6,PI*.8),hc,0,1.66,-.02);l.scale.set(1.05,1,1.1);HAIR.add(l)}
         if(!covered&&hs==="buzz")hairCap(.17,PI*.45,-.32);
         if(hs==="bald")backBand(PI*.42,PI*.2);
-        if(!covered&&hs==="afro"){const a=add(Hd,SPH(.23,16,12,0,PI*2,0,PI*.62),hc,0,1.93,-.08);a.scale.set(1.08,.85,.95)} // não cobre os olhos
+        if(!covered&&hs==="afro"){const a=add(Hd,SPH(.23,16,12,0,PI*2,0,PI*.62),hc,0,1.93,-.08);a.scale.set(1.08,.85,.95);HAIR.add(a)} // não cobre os olhos
       }
       if(V.beard){const b=add(Hd,SPH(.128,16,12),hc,0,1.7,.035);b.scale.set(1.02*V.jaw,.78,1)}
       if(V.glasses){add(Hd,geoBox(.27,.012,.015),M(0x1a1a1a),0,1.84,.175);[-1,1].forEach(s=>{add(Hd,geoBox(.09,.055,.012),new THREE.MeshLambertMaterial({color:0x8fb0c0,transparent:true,opacity:.3}),s*.06,1.817,.18);add(Hd,geoBox(.012,.012,.17),M(0x1a1a1a),s*.15,1.83,.09)})}
       if(P.mouth){const m=add(Hd,geoBox(.1,.09,.03),basic(0x050505),0,1.69,.14)}
+      if(spec.human&&!P.mouth)add(Hd,geoBox(BUILDER_LIPS,.012,.012),M(0x8a4a42),BUILDER_MOUTH[0],BUILDER_MOUTH[1],BUILDER_MOUTH[2]+.004) // lábios: a boca que o corpo leva à comida
       if(P.gore)splat(Hd,0,1.7,.15,.05,0x8a0a0a,3);
       else if(!spec.human){add(Hd,geoBox(.125,.055,.014),M(0x9a5a52),0,1.69,.143);add(Hd,geoBox(.085,.03,.014),M(0x140303),0,1.69,.151)} // boca aberta: lábio claro em volta da abertura escura
       const moto=O.hat==="moto", eyeZ=moto?.245:.162, dim=spec.eyeDim??(P.dim||moto), eye=spec.eye??z.eye;

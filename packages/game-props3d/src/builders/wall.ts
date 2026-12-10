@@ -3,6 +3,12 @@ import type { PropType } from '../catalog'
 import { hex, shade } from '../colors'
 import type { Kit } from '../types'
 import { drawTv, pick } from './shared'
+import { drawFramedPanel, framedPanelPrintZ } from '../framed-panel'
+
+/** The mount board a print lies on. */
+const PICTURE_MOUNT = 0xf4f1e8
+/** Picture glass: clear, a little green at the edge. */
+const PICTURE_GLASS = 0xdde6e8
 
 export function wallBuilders({ kit, atlas }: BuilderContext): Partial<BuilderMap> {
   const B: Partial<BuilderMap> = {}
@@ -11,8 +17,11 @@ export function wallBuilders({ kit, atlas }: BuilderContext): Partial<BuilderMap
     K.box('plain', 0, y + 0.02, d / 2 - (M.visorScene ? 0.02 : 0.018), w - 0.1, 0.035, 0.04, 0x30343a); K.box('plain', 0, y - 0.005, d / 2 - 0.03, w - 0.12, 0.012, 0.07, 0xe6e6e2, 0, 0.45); // slot and flap
     K.box('plain', w / 2 - 0.1, y + h - 0.1, d / 2 + 0.001, 0.05, 0.02, 0.004, 0x2a3a30); K.box('plain', -w / 2 + 0.01, y + 0.02, 0.0, 0.01, h - 0.04, d - 0.02, 0xdcdcd8); };
   const frame = (K: Kit, id: PropType, def: number, large: boolean) => { const { w, d, h } = K.dim(id), y = K.M.y || def, fr = Math.min(w, h) * 0.07 + 0.008, margin = large ? 0.05 : 0.035, A = atlas('picture'), idx = K.M.art != null ? K.M.art % 7 : Math.floor(K.rnd() * 7);
-    const cm = K.color('picture_accent', pick(K, [0x4a3324, 0x1c1c1c, 0xe8e2d4, 0x8a6a44])); K.box('wood', 0, y, 0, w, h, d, K.M.color != null ? hex(K.M.color) : cm);
-    K.box('plain', 0, y + fr, d / 2 + 0.0005, w - 2 * fr, h - 2 * fr, 0.004, 0xf4f1e8); K.plane('atlas_picture', 0, y + h / 2, d / 2 + 0.005, w - 2 * fr - 2 * margin, h - 2 * fr - 2 * margin, 0xffffff, 0, 0, 0, A.uv(idx)); };
+    const cm = K.color('picture_accent', pick(K, [0x4a3324, 0x1c1c1c, 0xe8e2d4, 0x8a6a44]));
+    if (K.M.visorScene) { K.box('wood', 0, y, 0, w, h, d, K.M.color != null ? hex(K.M.color) : cm); K.box('plain', 0, y + fr, d / 2 + 0.0005, w - 2 * fr, h - 2 * fr, 0.004, PICTURE_MOUNT); K.plane('atlas_picture', 0, y + h / 2, d / 2 + 0.005, w - 2 * fr - 2 * margin, h - 2 * fr - 2 * margin, 0xffffff, 0, 0, 0, A.uv(idx)); return; } // the Visor's scene keeps the team's picture
+    // frame bars, a mount board, the print on it and the glass over it, each as thick as the real one (drawFramedPanel); the print lies under the glass
+    drawFramedPanel((m, x, by, z, bw, bh, bd, c, ry, rx) => K.box(m, x, by, z, bw, bh, bd, c, ry, rx), { y, z: 0, width: w, height: h, depth: d, frame: 'wood', frameColor: K.M.color != null ? hex(K.M.color) : cm, backColor: PICTURE_MOUNT, glassColor: PICTURE_GLASS, bar: fr, print: true });
+    K.plane('atlas_picture', 0, y + h / 2, framedPanelPrintZ(0, d), w - 2 * fr - 2 * margin, h - 2 * fr - 2 * margin, 0xffffff, 0, 0, 0, A.uv(idx)); };
   B.picture_small = (M, a) => frame(kit(M, a), 'picture_small', 1.3, false);
   B.picture_large = (M, a) => frame(kit(M, a), 'picture_large', 1.2, true);
   B.mirror = (M, a) => { const K = kit(M, a), { w, d, h } = K.dim('mirror'), y = M.y || 0.9, A = atlas('picture'), cm = K.color('metal', 0x3a3a3c);

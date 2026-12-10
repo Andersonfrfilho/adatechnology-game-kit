@@ -78,9 +78,20 @@ const bottle: Drawer = (c) => {
   return across(c, k.G(k.mesh(k.lathe(profile, seg(c, 14)), k.glass(c.color, 0.6)), k.mesh(k.cyl(r * 0.42, r * 0.42, h * 0.1, seg(c, 10)), k.plastic(shade(c.color, 0.5)), [0, h * 0.45, 0])))
 }
 
+/** Wall of a jar, a share of its radius: glass jars are 2 to 3 mm thick on a 4 to 8 cm radius. */
+const JAR_WALL = 0.05
+
 const jar: Drawer = (c) => {
   const { k, h } = c
-  return across(c, k.G(k.mesh(k.cyl(0.5, 0.5, h * 0.82, seg(c, 14)), k.glass(c.color, 0.55), [0, -h * 0.09, 0]), k.mesh(k.cyl(0.5, 0.5, h * 0.18, seg(c, 14)), k.metal(0xb8913a), [0, h * 0.41, 0])))
+  const bottom = -h / 2
+  const neck = h * 0.32
+  const wall = 0.5 - JAR_WALL
+  const floor = bottom + h * 0.06
+  // the glass is a shell with a floor and an open mouth; the lid is a cap over it, open underneath, so the jar has an inside
+  const glass: Array<[number, number]> = [[0, bottom], [0.5, bottom], [0.5, neck], [wall, neck], [wall, floor], [0, floor]]
+  const top = h / 2
+  const lid: Array<[number, number]> = [[0.5, neck], [0.5, top], [0, top], [0, top - h * 0.02], [wall, top - h * 0.02], [wall, neck]]
+  return across(c, k.G(k.mesh(k.lathe(glass, seg(c, 14)), k.glass(c.color, 0.55)), k.mesh(k.lathe(lid, seg(c, 14)), k.metal(0xb8913a))))
 }
 
 const bag: Drawer = (c) => {
@@ -111,9 +122,14 @@ const fruit: Drawer = (c) => {
   return k.G(k.mesh(sphere, k.food(c.color), [0, -h * 0.04, 0], [0, 0, 0], [w, h * 0.92, d]), k.mesh(k.cyl(h * 0.02, h * 0.02, h * 0.1, 6), k.wood(0x5a3a22), [0, h * 0.45, 0]))
 }
 
+/** Height of the inside floor of a `dish` above its base, as a share of its height. */
+const DISH_FLOOR_SHARE = 0.12
+
 const dish: Drawer = (c) => {
   const { k, w, h, d } = c
-  return k.G(k.mesh(k.cyl(0.5, 0.35, h, seg(c, 16)), k.plastic(c.color), [0, 0, 0], [0, 0, 0], [w, 1, d]))
+  const floor = -h / 2 + h * DISH_FLOOR_SHARE
+  const profile: Array<[number, number]> = [[0, -h / 2], [0.35, -h / 2], [0.5, h / 2], [0.46, h / 2], [0.32, floor], [0, floor]]
+  return k.G(k.mesh(k.lathe(profile, seg(c, 16)), k.plastic(c.color), [0, 0, 0], [0, 0, 0], [w, 1, d]))
 }
 
 /** Height of the inside floor of a `cup` above its base, as a share of its height: where what it holds starts. */

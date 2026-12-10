@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { createDestruction } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '@adatechnology/game-destruction-three'
@@ -8,6 +8,7 @@ import { furnitureSpec } from '../src'
 import { UNSETTLED_DEBT as KNOWN } from './helpers/broken-checks'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
+import { interactives } from './helpers/interactives'
 
 const STEP = 1 / 60
 /** Seconds after the last part broke by which everything loose has come to rest. */
@@ -26,7 +27,7 @@ const types = [...new Set(catalog.map((entry) => entry.type))]
 function unsettled(type: string): string | null {
   let made: ReturnType<typeof furnitureSpec>
   try {
-    made = furnitureSpec(THREE, type, { catalog, document: fakeDocument, options: { chairs: false } })
+    made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument, interactives, options: { chairs: false } })
   } catch {
     return null
   }
@@ -78,14 +79,14 @@ function unsettled(type: string): string | null {
 }
 
 describe('every piece of furniture of the catalogue, broken to the end', () => {
-  it(`nothing of it still moves ${SETTLED} s later (but the debt counted in KNOWN, which only goes down)`, async () => {
-    const found: Record<string, string> = {}
-    for (const type of types) {
-      const what = unsettled(type)
-      if (what) found[type] = what
-      // the whole catalogue is a minute of steps: the worker reads vitest's replies between two pieces, or vitest gives up on it after 60 s
-      await new Promise<void>((resolve) => setImmediate(resolve))
-    }
-    expect(found).toEqual(KNOWN)
+  // one test per piece, not one for the whole catalogue: a single test that steps every piece blocks the worker for minutes and vitest's RPC times out
+  for (const type of types) {
+    it(`${type}: nothing of it still moves ${SETTLED} s later (but the debt counted in KNOWN, which only goes down)`, () => {
+      expect(unsettled(type)).toBe(KNOWN[type] ?? null)
+    })
+  }
+
+  it('KNOWN only lists pieces that are in the catalogue', () => {
+    expect(Object.keys(KNOWN).filter((type) => !types.includes(type))).toEqual([])
   })
 })

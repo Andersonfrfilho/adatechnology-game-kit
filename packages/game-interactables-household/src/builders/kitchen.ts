@@ -23,7 +23,7 @@ export function scrubSecondsOf(clip: string): number {
   if (!use) throw new Error(`No hand use for the washing clip ${clip}`)
   return use.duration
 }
-const CHROME = 0xd2d6da
+export const CHROME = 0xd2d6da
 
 /** What a sink washes as dishes: the tableware and cookware of the goods catalogue (game-items-goods ids). */
 export const DISHES: readonly string[] = ['plate', 'bowl', 'cup', 'wine_glass', 'cutlery', 'knife', 'pot', 'pan']
@@ -36,7 +36,7 @@ const DIRTY_CUP = 0.5
 const DIRTY_CUTLERY = 0.6
 
 /** A thing a sink starts with and its footprint [w, h, d]. */
-type Laid = { readonly stack: ItemStack; readonly size: Vec3 }
+export type Laid = { readonly stack: ItemStack; readonly size: Vec3 }
 
 /** The size of a goods catalogue item, [w, h, d] metres: the catalogue's own, never a copy (an id the catalogue lacks fails here, when the pack is made). */
 function goodsSize(id: string): Vec3 {
@@ -79,13 +79,13 @@ export function layOnFloor(area: { readonly x0: number; readonly x1: number; rea
 }
 
 /** The dishes of a meal left in a sink's bowl, dirty. */
-const DIRTY_DISHES: readonly Laid[] = [
+export const DIRTY_DISHES: readonly Laid[] = [
   laid('plate', { dirt: DIRTY_PLATE }),
   laid('cup', { dirt: DIRTY_CUP }),
   laid('cutlery', { dirt: DIRTY_CUTLERY }),
 ]
 /** What washing up takes, and a clean glass to drink from. */
-const WASHING_THINGS: readonly Laid[] = [
+export const WASHING_THINGS: readonly Laid[] = [
   laid('detergent'),
   laid('sponge'),
   laid('cup'),
@@ -97,14 +97,14 @@ type FloorArea = { readonly x0: number; readonly x1: number; readonly z0: number
  * An open container over the floor of a sink's bowl (`basin`) holding what lies in it, the same things in every room that builds the sink: each group of `things`
  * laid on its own part of the floor (the whole floor when left out).
  */
-function basinContents(c: Ctx, basin: BasinSpec, groups: ReadonlyArray<{ readonly things: readonly Laid[]; readonly area?: FloorArea }>): Laid[] {
+export function basinContents(c: Ctx, basin: BasinSpec, groups: ReadonlyArray<{ readonly things: readonly Laid[]; readonly area?: FloorArea }>): Laid[] {
   const laid = groups.map(({ things, area }) => layOnFloor({ ...(area ?? { x0: basin.from[0], x1: basin.to[0], z0: basin.from[2], z1: basin.to[2] }), y: basin.from[1] }, things))
   c.container({ id: 'in_basin', from: [...basin.from], to: [...basin.to], slots: laid.flatMap((l) => l.slots), contents: laid.flatMap((l) => l.contents) })
   return laid.flatMap((l) => l.left)
 }
 
 /** Washing up at the sink's tap: the dirty dishes in `basin` go clean onto the `rack` spots, one after the other. */
-function washDishes(c: Ctx, basin: BasinSpec, rack: Vec3[]): void {
+export function washDishes(c: Ctx, basin: BasinSpec, rack: Vec3[]): void {
   c.add('uses', {
     id: 'wash_dishes', do: 'wash', fixture: 'tap', surface: 'dishes', clip: 'wash_dishes', label: 'use.wash_dishes',
     needs: [...DISH_NEEDS], dose: { need: 0 }, dishes: { ids: [...DISHES], basin: basin.id, rack }, rinse: { clip: 'rinse_dish', seconds: scrubSecondsOf('rinse_dish') },
@@ -115,7 +115,7 @@ function washDishes(c: Ctx, basin: BasinSpec, rack: Vec3[]): void {
  * Kitchen / bathroom tap: base, stem, curved spout toward +z and a lever part. Returns the outlet position.
  * `y` is the counter top the tap stands on; `basin` the bowl under it, where its stream lands.
  */
-function tap(c: Ctx, x: number, y: number, z: number, id: string, partId: string, basin: BasinSpec): Vec3 {
+export function tap(c: Ctx, x: number, y: number, z: number, id: string, partId: string, basin: BasinSpec): Vec3 {
   c.cyl('metal', x, y - 0.002, z, 0.03, 0.022, STEEL, 'cyl') // sunk 2 mm, so its foot never lies on a rim or counter face
   c.cyl('metal', x, y + 0.02, z, 0.017, 0.19, CHROME, 'cyl') // ends inside the head, not on its top
   c.cyl('metal', x, y + 0.2, z, 0.021, 0.02, STEEL, 'cyl')
@@ -301,6 +301,9 @@ interface SinkOptions {
   depth: number
   counter: number
   steel: boolean
+  /** The x range of the counter slab round the bowl: the whole width of the object when left out (a counter that shares the object with a grill is narrower). */
+  x0?: number
+  x1?: number
 }
 
 /**
@@ -314,15 +317,15 @@ function streamInto(basin: BasinSpec, outlet: Vec3): { reach: number; bowl: { ra
 }
 
 /** Draws the counter and its basin, says the basin (`basins`) and answers it. */
-function counterWithBasin(c: Ctx, o: SinkOptions): BasinSpec {
+export function counterWithBasin(c: Ctx, o: SinkOptions): BasinSpec {
   const { hw, hd } = c
   const y0 = o.top - 0.04
   const zf = hd - HANDLE + 0.02
   const col = o.counter
   // the hole is cut to the basin's outer walls (1 cm), so the basin walls' inner faces never lie on the counter's cut faces
   const g = 0.01
-  c.b('wood', -hw, y0, -hd, o.bx0 - g, o.top, zf, col)
-  c.b('wood', o.bx1 + g, y0, -hd, hw, o.top, zf, col)
+  c.b('wood', o.x0 ?? -hw, y0, -hd, o.bx0 - g, o.top, zf, col)
+  c.b('wood', o.bx1 + g, y0, -hd, o.x1 ?? hw, o.top, zf, col)
   c.b('wood', o.bx0 - g, y0, -hd, o.bx1 + g, o.top, o.bz0 - g, col)
   c.b('wood', o.bx0 - g, y0, o.bz1 + g, o.bx1 + g, o.top, zf, col)
   const wall = o.steel ? 0xc4c8cc : 0xf4f6f6
@@ -346,7 +349,7 @@ function counterWithBasin(c: Ctx, o: SinkOptions): BasinSpec {
 }
 
 /** Spots on a flat drainboard from `x0` to `x1` and `z0` to `z1` at height `y`: two rows of three, front row first. */
-function drainboardSpots(x0: number, x1: number, z0: number, z1: number, y: number): Vec3[] {
+export function drainboardSpots(x0: number, x1: number, z0: number, z1: number, y: number): Vec3[] {
   const spots: Vec3[] = []
   for (const k of [0.7, 0.3]) for (const j of [0.2, 0.5, 0.8]) spots.push([round3(x0 + (x1 - x0) * j), round3(y), round3(z0 + (z1 - z0) * k)])
   return spots
@@ -358,17 +361,20 @@ function drainboardSpots(x0: number, x1: number, z0: number, z1: number, y: numb
  * to the wall. The tailpiece ends under the basin's floor: up to the counter's height it stood 2 to 8 cm out of the bowl behind the drain.
  */
 /** Depth of the kitchen sink's and the bathroom basin's bowls, metres. */
-const KITCHEN_BASIN_DEPTH = 0.2
+export const KITCHEN_BASIN_DEPTH = 0.2
 const BATHROOM_BASIN_DEPTH = 0.14
 /** The tailpiece stops this far under the basin's floor, metres (its top never on the floor's underside). */
 const TAILPIECE_GAP = 0.002
 
-function pipes(c: Ctx, x: number, bottom: number, z: number): void {
+export function pipes(c: Ctx, x: number, bottom: number, z: number): void {
   const wall = -c.hd + 0.002 // into the back panel, past the plinth's back face
-  c.cyl('metal', x, 0.2, z, 0.02, bottom - 0.2 - TAILPIECE_GAP, 0xc8ccd0, 'cyl6')
-  c.rod('plain', 'x', x + 0.06, 0.2, z, 0.02, 0.14, 0xe8e8e8, 'cyl6')
-  c.cyl('plain', x + 0.13, 0.07, z, 0.022, 0.15, 0xe8e8e8, 'cyl6') // trap riser: fatter than the pipes it joins, so their flats never meet
-  c.rod('plain', 'z', x + 0.13, 0.09, (z + wall) / 2, 0.02, z - wall, 0xe8e8e8, 'cyl6')
+  // a drain hangs from the basin and the wall it is screwed to: it holds neither up
+  c.fitting(() => {
+    c.cyl('metal', x, 0.2, z, 0.02, bottom - 0.2 - TAILPIECE_GAP, 0xc8ccd0, 'cyl6')
+    c.rod('plain', 'x', x + 0.06, 0.2, z, 0.02, 0.14, 0xe8e8e8, 'cyl6')
+    c.cyl('plain', x + 0.13, 0.07, z, 0.022, 0.15, 0xe8e8e8, 'cyl6') // trap riser: fatter than the pipes it joins, so their flats never meet
+    c.rod('plain', 'z', x + 0.13, 0.09, (z + wall) / 2, 0.02, z - wall, 0xe8e8e8, 'cyl6')
+  })
 }
 
 export function sinkKitchen(c: Ctx): void {

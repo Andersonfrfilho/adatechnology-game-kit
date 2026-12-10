@@ -127,13 +127,16 @@ export const createCharacter = (w: JoltWorldHost, desc: CharacterDesc): Characte
     return true
   }
 
+  // standing is on ground it can walk: Jolt's `IsSupported` also says yes on steep ground, and the foot of a wall the walker is pressed into is steep ground
+  const standsOnGround = (): boolean => character.GetGroundState() === J.EGroundState_OnGround
+
   const made: JoltCharacter = {
     move: (vx: number, vz: number, dt: number) => {
-      const resting = character.IsSupported() && fall <= 0
+      const standing = standsOnGround()
+      const resting = standing && fall <= 0
       const before = resting ? 0 : fall
       fall = resting ? 0 : before - pull * dt
       // what it stands on carries it (Jolt leaves that to the caller); a jump keeps the platform's sideways speed
-      const standing = character.IsSupported()
       const at = vec3At(J, character.GetGroundVelocity())
       const carryX = standing ? (J.HEAPF32[at] as number) : 0
       const carryY = resting ? (J.HEAPF32[at + 1] as number) : 0
@@ -177,11 +180,11 @@ export const createCharacter = (w: JoltWorldHost, desc: CharacterDesc): Characte
       pushX = 0
       pushZ = 0
     },
-    supported: () => character.IsSupported(),
+    supported: standsOnGround,
     setShape: (nextRadius: number, nextHalfHeight: number) => applyShape(nextRadius, nextHalfHeight, SHAPE_MAX_PENETRATION),
     shadow,
     ground: (out: Float32Array | Float64Array) => {
-      if (!character.IsSupported()) {
+      if (!standsOnGround()) {
         out.set([0, 1, 0, 0, 0, 0, NO_USER])
         return false
       }

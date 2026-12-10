@@ -20,6 +20,8 @@ export const DECISIONS_PATH = join(TOOL_DIR, 'decisions.json')
 export const KINDS_OVERLAY_PATH = join(TOOL_DIR, 'kinds-overlay.json')
 /** The use effects of the kit itself (`build-use-effects.ts`): params added to the game's effects and effects the game does not have. */
 export const KIT_USE_EFFECTS_PATH = join(TOOL_DIR, 'kit-use-effects.json')
+/** Recipes of the kit itself, appended after the team's (`build-kit-recipes.ts`). */
+export const KIT_RECIPES_PATH = join(TOOL_DIR, 'kit-recipes.json')
 export const KIND_TEXTS_PATH = join(TOOL_DIR, 'kind-texts.json')
 export const HOUSEHOLD_ITEMS_PATH = join(TOOL_DIR, 'base', 'household-items.sdk.json')
 export const HOUSEHOLD_NAMES_PATH = join(TOOL_DIR, 'base', 'household-item-names.json')

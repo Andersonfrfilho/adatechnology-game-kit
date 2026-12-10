@@ -132,11 +132,20 @@ describe('safety fuzes of a launched round', () => {
     expect(expectBlast(events, body).at).toBeLessThan(3 * FRAME)
   })
 
-  it('self-destructs after its flight time when it hits nothing', () => {
-    const body = launched([0, 0, -100])
+  it('self-destructs after its flight time when it hits nothing (a round whose data says nothing of its flight: the rule)', () => {
+    const m79 = still.explosives.get('m79_40mm')
+    if (!m79) throw new Error('no m79_40mm')
+    const body = new ExplosiveBody({ explosive: m79, origin: [0, 1, 0], velocity: [0, 0, -76], triggers: ['impact'], armDistance: 14, rules: still.rules.explosives })
     const blast = expectBlast(fly(body, undefined, 60), body)
     expect(blast.detonation.cause).toBe('timer')
     expect(blast.at).toBeCloseTo(still.rules.explosives.selfDestructSeconds, 1)
+  })
+
+  it('a PG-7V that hits nothing self-destructs at its own 4.5 s, in the air', () => {
+    const body = launched([0, 0, -100])
+    const blast = expectBlast(fly(body, undefined, 60), body)
+    expect(blast.detonation.cause).toBe('timer')
+    expect(blast.at).toBeCloseTo(4.5, 2)
   })
 
   it('does not go off at the top of a shot straight up: it stops there only for an instant', () => {

@@ -3,6 +3,8 @@ import type { THREE_NS } from '../three'
 export type AvatarViewMode = 'first' | 'third'
 
 export type HeadHider = {
+  /** Hides the drawables under `root` too, for what is added to the hidden parts later (a garment). */
+  track(root: THREE_NS.Object3D): void
   setView(mode: AvatarViewMode, camera: THREE_NS.Object3D | null): void
 }
 
@@ -21,10 +23,7 @@ const isDrawable = (object: THREE_NS.Object3D): boolean => {
 export const createHeadHider = (roots: readonly THREE_NS.Object3D[]): HeadHider => {
   let isHiding = false
   let viewCamera: THREE_NS.Object3D | null = null
-  const drawables: Drawable[] = []
-  for (const root of roots) root.traverse((object) => isDrawable(object) && drawables.push(object))
-
-  for (const drawable of drawables) {
+  const hook = (drawable: Drawable): void => {
     const previousBefore = drawable.onBeforeRender
     const previousAfter = drawable.onAfterRender
     let saved: Flags[] = []
@@ -47,8 +46,11 @@ export const createHeadHider = (roots: readonly THREE_NS.Object3D[]): HeadHider 
       saved = []
     }
   }
+  const trackRoot = (root: THREE_NS.Object3D): void => root.traverse((object) => isDrawable(object) && hook(object))
+  for (const root of roots) trackRoot(root)
 
   return {
+    track: trackRoot,
     setView(mode, camera) {
       isHiding = mode === 'first' && camera !== null
       viewCamera = camera

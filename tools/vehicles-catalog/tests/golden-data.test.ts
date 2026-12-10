@@ -4,6 +4,7 @@ import { colorFromSeed, fleetCard, fleetDims, fleetStats, fleetVehicleIds, legac
 import { cutFunction, evaluateSlice } from '@adatechnology/golden-tool/cut-source'
 import { describe, expect, it } from 'vitest'
 
+import { sourcedAcceleration } from '../src/acceleration'
 import { extractCards, extractLightFleet, extractRegisters } from '../src/extract'
 import { SOURCE_PATHS } from '../src/paths'
 
@@ -39,13 +40,13 @@ describe('golden: dims and design cards (G-dims, G-stats)', () => {
     }
   })
 
-  it('has the ratings, noise radius and top speed of every card of the Frota document', () => {
+  it('has the ratings, noise radius and top speed of every card of the Frota document (the acceleration of a model with a sourced real 0-100 km/h is the sourced one)', () => {
     const registers = extractRegisters()
     for (const card of extractCards()) {
       const key = registers.find((entry) => entry.name === card.n)!.key
       const id = fleetVehicleIds.find((candidate) => legacyVehicleSeeds[candidate] === key) as string
       const [speed, acceleration, handling, toughness, load, consumption] = card.s
-      expect(fleetStats(id), card.n).toEqual({ speed, acceleration, handling, toughness, load, consumption, noiseRadius: card.r, maxSpeedKmh: card.vmax })
+      expect(fleetStats(id), card.n).toEqual({ speed, acceleration: sourcedAcceleration(id) ?? acceleration, handling, toughness, load, consumption, noiseRadius: card.r, maxSpeedKmh: card.vmax })
       expect(fleetCard(id)?.name, card.n).toBe(card.n)
     }
   })

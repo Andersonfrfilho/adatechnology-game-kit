@@ -31,13 +31,13 @@ describe('puffs through the host effects world', () => {
     expect(sent.values.vy).toBeCloseTo(1, 9)
   })
 
-  it('takes the colour and opacity the exhaust asks for and the fire goes to the additive kind', () => {
+  it('takes the colour and opacity the exhaust asks for, and a sprite of fire is never sent to the host: its fire is the SDK\'s lasting one', () => {
     const { requests, effects } = sink()
     const kit = makeKit({ effects }, false)
     const c = world()
     kit.spawn(c, 'smoke', new THREE.Vector3(), new THREE.Vector3(0, 1, 0), { col: '#3f4245', op: 0.42, s: 0.4, life: 1.5 })
     kit.spawn(c, 'fire', new THREE.Vector3(), new THREE.Vector3(0, 1, 0), { s: 0.6, life: 0.7 })
-    expect(requests.map((request) => request.effect)).toEqual(['particle_puff', 'particle_glow'])
+    expect(requests.map((request) => request.effect)).toEqual(['particle_puff'])
     expect(requests[0]!.values).toMatchObject({ color: 0x3f4245, alpha: 0.42, life: 1.5 })
   })
 

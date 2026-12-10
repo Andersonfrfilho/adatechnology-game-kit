@@ -67,6 +67,10 @@ const checkExplosiveNumbers = (explosive: ExplosiveDef): string[] => {
   if (explosive.burnTolerance !== undefined && !(explosive.burnTolerance >= 0 && explosive.burnTolerance < 1)) problems.push(`explosive "${explosive.id}" has a burn tolerance of ${explosive.burnTolerance}`)
   if (explosive.leak && !(explosive.leak.liters > 0 && explosive.leak.igniteDelay >= 0 && (explosive.leak.hissSeconds ?? 0) >= 0)) problems.push(`explosive "${explosive.id}" has a leak of ${explosive.leak.liters} l that lights after ${explosive.leak.igniteDelay} s`)
   if (explosive.shell && !(explosive.shell.launchSpeed >= 0 && explosive.shell.trailSeconds >= 0)) problems.push(`explosive "${explosive.id}" has a shell that leaves at ${explosive.shell.launchSpeed} m/s and trails fire for ${explosive.shell.trailSeconds} s`)
+  const flight = explosive.flight
+  if (flight && !(flight.mass > 0 && flight.diameter > 0 && flight.drag >= 0 && (flight.selfDestruct ?? 1) > 0)) problems.push(`explosive "${explosive.id}" flies as ${flight.mass} kg, ${flight.diameter} m across, drag ${flight.drag}`)
+  if (flight?.motor && !(flight.motor.ignition >= 0 && flight.motor.burn > 0 && flight.motor.thrust > 0)) problems.push(`explosive "${explosive.id}" has a motor of ${flight.motor.thrust} N for ${flight.motor.burn} s`)
+  if (flight?.tracer && !(flight.tracer.burn > 0)) problems.push(`explosive "${explosive.id}" has a tracer that burns ${flight.tracer.burn} s`)
   if (explosive.tripwire && !(explosive.tripwire.length > 0)) problems.push(`explosive "${explosive.id}" has a trip wire of ${explosive.tripwire.length} m`)
   return problems
 }

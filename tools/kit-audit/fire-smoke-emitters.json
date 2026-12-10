@@ -1,0 +1,784 @@
+{
+  "$comment": "Inventário de fogo, fumaça, vapor, fagulha e rastro (tools/kit-audit/fire-smoke.mjs). class: 3d (fogo/fumaça 3D do SDK), sprite (ponto de propósito, com o motivo), other (não é fogo nem fumaça), defect (sprite no lugar de fogo ou fumaça: a lista só diminui). sites: o que o código chama, por arquivo e tipo, contado; recipes: as receitas do Workshop varridas em tempo de execução (packages/game-vfx/tests/sweep/fire-smoke.test.ts). missing: emissores que se sabe que vão chegar (pelo caminho onde vão morar); a chegada reprova até a entrada ir para sites.",
+  "sites": [
+    {
+      "file": "examples/interactables-showroom/src/showroom.js",
+      "emitter": "three:Sprite",
+      "count": 1,
+      "class": "other",
+      "what": "Marcador do showroom"
+    },
+    {
+      "file": "examples/reference-district/src/game/missing.ts",
+      "emitter": "three:Sprite",
+      "count": 1,
+      "class": "other",
+      "what": "Placa de peça faltando"
+    },
+    {
+      "file": "packages/game-characters-three/src/eyes.ts",
+      "emitter": "three:Sprite",
+      "count": 1,
+      "class": "other",
+      "what": "Brilho dos olhos (criatura)"
+    },
+    {
+      "file": "packages/game-characters-three/src/rich/best-builder.ts",
+      "emitter": "three:Sprite",
+      "count": 1,
+      "class": "other",
+      "what": "Brilho de olhos/acessórios do personagem rico"
+    },
+    {
+      "file": "packages/game-contracts/src/sustained-fires.ts",
+      "emitter": "3d:volumetric_fire",
+      "count": 1,
+      "class": "3d",
+      "what": "SustainedFires: fogo que dura, um por fonte (móveis e veículos)"
+    },
+    {
+      "file": "packages/game-contracts/src/sustained-fires.ts",
+      "emitter": "3d:volumetric_smoke",
+      "count": 1,
+      "class": "3d",
+      "what": "SustainedFires: fumaça que dura, uma por fonte, cor pela causa"
+    },
+    {
+      "file": "packages/game-destruction-three/src/body-fires.ts",
+      "emitter": "3d:vfx.fire",
+      "count": 1,
+      "class": "3d",
+      "what": "Peça em chamas (corpo que queima, segue a peça)"
+    },
+    {
+      "file": "packages/game-destruction-three/src/place-fires.ts",
+      "emitter": "3d:vfx.fire",
+      "count": 1,
+      "class": "3d",
+      "what": "Lugar em chamas (`burnAt`), estilo volumétrico (padrão)"
+    },
+    {
+      "file": "packages/game-destruction-three/src/place-fires.ts",
+      "emitter": "sprite:fire",
+      "count": 1,
+      "class": "defect",
+      "what": "Lugar em chamas no estilo `particles`",
+      "reason": "fireStyle \"particles\" (opção, não é o padrão) desenha o fogo em sprites"
+    },
+    {
+      "file": "packages/game-destruction-three/src/place-fires.ts",
+      "emitter": "sprite:smoke",
+      "count": 1,
+      "class": "defect",
+      "what": "Fumaça do lugar em chamas no estilo `particles`",
+      "reason": "fireStyle \"particles\" (opção) desenha a fumaça em sprites"
+    },
+    {
+      "file": "packages/game-destruction-three/src/renderer.ts",
+      "emitter": "3d:vfx.fire",
+      "count": 1,
+      "class": "3d",
+      "what": "Pavio aceso (fogo curto antes da explosão)"
+    },
+    {
+      "file": "packages/game-destruction-three/src/renderer.ts",
+      "emitter": "sprite:any-kind",
+      "count": 1,
+      "class": "defect",
+      "what": "`emit(kind)` do renderer de destruição",
+      "reason": "aceita fire/smoke/flash do host como sprite; os chamadores da sala usam poeira e lascas, mas a porta deixa pedir fogo em sprite"
+    },
+    {
+      "file": "packages/game-destruction-three/src/renderer.ts",
+      "emitter": "sprite:ash",
+      "count": 2,
+      "class": "sprite",
+      "what": "Cinza que sobe quando uma peça termina de queimar",
+      "reason": "cinza (flocos), não fumaça"
+    },
+    {
+      "file": "packages/game-destruction-three/src/renderer.ts",
+      "emitter": "sprite:smoke",
+      "count": 1,
+      "class": "defect",
+      "what": "Baforada de fumaça quando a peça termina de queimar (burnout)",
+      "reason": "6 bolinhas de fumaça em sprite no fim do fogo; deveria ser um volumetric_smoke curto"
+    },
+    {
+      "file": "packages/game-destruction-three/src/renderer.ts",
+      "emitter": "sprite:sparks",
+      "count": 4,
+      "class": "sprite",
+      "what": "Fagulhas de impacto e de amassado em metal",
+      "reason": "fagulha de verdade, não fogo"
+    },
+    {
+      "file": "packages/game-destruction-three/src/renderer.ts",
+      "emitter": "sprite:steam",
+      "count": 2,
+      "class": "sprite",
+      "what": "Vapor ao apagar o fogo e vazamento de gás",
+      "reason": "vapor/gás curto, não fumaça de fogo; cor branca"
+    },
+    {
+      "file": "packages/game-destruction-three/src/vfx-source.ts",
+      "emitter": "sprite:any-kind",
+      "count": 1,
+      "class": "other",
+      "what": "Repasse do burst com a fonte (vfx-source)"
+    },
+    {
+      "file": "packages/game-fluids-three/src/sprites.ts",
+      "emitter": "sprite:steam",
+      "count": 1,
+      "class": "sprite",
+      "what": "Vapor de líquido quente (panela, caneca)",
+      "reason": "fio de vapor fino de líquido quente; cor branca medida"
+    },
+    {
+      "file": "packages/game-interactables-three/src/effects.ts",
+      "emitter": "3d:flame-cones",
+      "count": 1,
+      "class": "3d",
+      "what": "Anel de chamas em cones 3D das bocas do fogão, fogareiro e lampião"
+    },
+    {
+      "file": "packages/game-interactables-three/src/effects.ts",
+      "emitter": "3d:sustained-fires",
+      "count": 1,
+      "class": "3d",
+      "what": "Fogo e fumaça dos móveis (lareira, fogueira, churrasqueira, fogões, lampião)"
+    },
+    {
+      "file": "packages/game-interactables-three/src/effects.ts",
+      "emitter": "three:Points",
+      "count": 1,
+      "class": "sprite",
+      "what": "Pontos próprios dos móveis sem o mundo de efeitos do host",
+      "reason": "só sem host (aviso warnOnce); toda sala do kit empresta o host"
+    },
+    {
+      "file": "packages/game-interactables-three/src/routed-particles.ts",
+      "emitter": "routed:particle_glow",
+      "count": 1,
+      "class": "sprite",
+      "what": "Brilho de chama dos móveis como ponto",
+      "reason": "só alcançado pelo pool de fogo, que com host nunca é alimentado (fogo vai para SustainedFires); a varredura K prova 0 particle_glow"
+    },
+    {
+      "file": "packages/game-interactables-three/src/routed-particles.ts",
+      "emitter": "routed:particle_puff",
+      "count": 2,
+      "class": "sprite",
+      "what": "Vapor e fumaça avulsa dos móveis como bolinha",
+      "reason": "vapor de chaleira/chuveiro/panela (branco); a fumaça com host vai para SustainedFires"
+    },
+    {
+      "file": "packages/game-interactables-three/src/routed-particles.ts",
+      "emitter": "routed:particle_streak",
+      "count": 1,
+      "class": "sprite",
+      "what": "Fagulhas dos móveis (tomada, curto)",
+      "reason": "fagulha de verdade"
+    },
+    {
+      "file": "packages/game-interactables-three/src/sustained-fire.ts",
+      "emitter": "3d:sustained-fires",
+      "count": 1,
+      "class": "3d",
+      "what": "Ponte dos móveis para o SustainedFires do game-contracts"
+    },
+    {
+      "file": "packages/game-items-three/src/test-area/area.ts",
+      "emitter": "three:Sprite",
+      "count": 1,
+      "class": "other",
+      "what": "Rótulo de texto da área de itens"
+    },
+    {
+      "file": "packages/game-kit-scene/src/street.ts",
+      "emitter": "sprite:any-kind",
+      "count": 1,
+      "class": "other",
+      "what": "Repasse do burst para o mundo de efeitos da rua"
+    },
+    {
+      "file": "packages/game-render-three/src/probes.ts",
+      "emitter": "three:Sprite",
+      "count": 1,
+      "class": "other",
+      "what": "Sonda de aquecimento de shader"
+    },
+    {
+      "file": "packages/game-render-three/src/warmup.ts",
+      "emitter": "three:Points",
+      "count": 1,
+      "class": "other",
+      "what": "Aquecimento de programa"
+    },
+    {
+      "file": "packages/game-render-three/src/warmup.ts",
+      "emitter": "three:Sprite",
+      "count": 1,
+      "class": "other",
+      "what": "Aquecimento de programa"
+    },
+    {
+      "file": "packages/game-test-room/src/arena.ts",
+      "emitter": "three:Sprite",
+      "count": 1,
+      "class": "other",
+      "what": "Rótulo da arena"
+    },
+    {
+      "file": "packages/game-test-room/src/explosives.ts",
+      "emitter": "sprite:smoke",
+      "count": 1,
+      "class": "defect",
+      "what": "Granada de fumaça da sala (lata que solta fumaça colorida)",
+      "reason": "a fumaça da lata são bolinhas de sprite; deveria ser volumetric_smoke com a cor da lata"
+    },
+    {
+      "file": "packages/game-urban-three/src/runoff-cascade.ts",
+      "emitter": "three:Points",
+      "count": 1,
+      "class": "other",
+      "what": "Água de enxurrada"
+    },
+    {
+      "file": "packages/game-vehicles-three/src/test-area/types.ts",
+      "emitter": "3d:volumetric_fire",
+      "count": 1,
+      "class": "3d",
+      "what": "Fogo de veículo da área de veículos"
+    },
+    {
+      "file": "packages/game-vehicles/src/explosion.ts",
+      "emitter": "3d:sustained-fires",
+      "count": 1,
+      "class": "3d",
+      "what": "Fogo e fumaça das peças que voaram em chamas"
+    },
+    {
+      "file": "packages/game-vehicles/src/explosion.ts",
+      "emitter": "3d:volumetric_fire",
+      "count": 1,
+      "class": "3d",
+      "what": "Fogo que fica depois da explosão do veículo"
+    },
+    {
+      "file": "packages/game-vehicles/src/explosion.ts",
+      "emitter": "three:Sprite",
+      "count": 1,
+      "class": "sprite",
+      "what": "Clarão da explosão sem o mundo de efeitos do host",
+      "reason": "só sem host; com host a explosão é car_fuel_tank do catálogo do Lab"
+    },
+    {
+      "file": "packages/game-vehicles/src/lights.ts",
+      "emitter": "three:Sprite",
+      "count": 1,
+      "class": "other",
+      "what": "Halo dos faróis"
+    },
+    {
+      "file": "packages/game-vehicles/src/particles.ts",
+      "emitter": "3d:sustained-fires",
+      "count": 1,
+      "class": "3d",
+      "what": "Fogo e fumaça dos emissores do veículo (motor, radiador, tanque)"
+    },
+    {
+      "file": "packages/game-vehicles/src/particles.ts",
+      "emitter": "three:Sprite",
+      "count": 1,
+      "class": "sprite",
+      "what": "Sprites próprios do veículo sem o host",
+      "reason": "só sem host (aviso warnOnce)"
+    },
+    {
+      "file": "packages/game-vehicles/src/routed-particles.ts",
+      "emitter": "routed:particle_puff",
+      "count": 2,
+      "class": "sprite",
+      "what": "Escapamento e poeira do veículo",
+      "reason": "exceção decidida: o gás fino por cano e a poeira da queda"
+    },
+    {
+      "file": "packages/game-vfx-three/src/sprites.ts",
+      "emitter": "three:Points",
+      "count": 1,
+      "class": "other",
+      "what": "Desenho dos sprites de tipo fixo (o que vai neles é classificado nos emissores)"
+    },
+    {
+      "file": "packages/game-vfx-three/src/workshop-layers.ts",
+      "emitter": "three:Points",
+      "count": 1,
+      "class": "other",
+      "what": "Desenho dos sprites das receitas (classificadas em recipes)"
+    },
+    {
+      "file": "packages/game-vfx/src/effects/particles/single-particles.ts",
+      "emitter": "routed:particle_glow",
+      "count": 1,
+      "class": "sprite",
+      "what": "Receita de um ponto brilhante avulso",
+      "reason": "fica para fagulha/brasa de quem ainda roteia; nenhum fogo do kit pede (varreduras K e frota)"
+    },
+    {
+      "file": "packages/game-vfx/src/effects/particles/single-particles.ts",
+      "emitter": "routed:particle_puff",
+      "count": 1,
+      "class": "sprite",
+      "what": "Receita de uma bolinha avulsa",
+      "reason": "o caminho das bolinhas de propósito (escapamento, poeira, vapor)"
+    },
+    {
+      "file": "packages/game-vfx/src/effects/particles/single-particles.ts",
+      "emitter": "routed:particle_streak",
+      "count": 1,
+      "class": "sprite",
+      "what": "Receita de um risco avulso",
+      "reason": "fagulha"
+    },
+    {
+      "file": "packages/game-vfx/src/emitters/fire.ts",
+      "emitter": "core:addPuff",
+      "count": 2,
+      "class": "3d",
+      "what": "Chamas e fumaça facetadas do fogo 3D"
+    },
+    {
+      "file": "packages/game-vfx/src/emitters/fire.ts",
+      "emitter": "core:addSpark",
+      "count": 1,
+      "class": "3d",
+      "what": "Brasas do fogo 3D"
+    },
+    {
+      "file": "packages/game-vfx/src/emitters/trail.ts",
+      "emitter": "core:addPuff",
+      "count": 1,
+      "class": "3d",
+      "what": "Rastro de fumaça 3D do míssil (smoke_trail): um puff de fumaça do mundo a cada 25 cm do caminho"
+    },
+    {
+      "file": "packages/game-vfx/src/emitters/tracer.ts",
+      "emitter": "core:addGlow",
+      "count": 1,
+      "class": "sprite",
+      "what": "Ponto de luz do traçante (a bala acesa em voo)",
+      "reason": "é o brilho da própria bala traçante, que leva a luz junto; não é chama nem fumaça (o rastro de fumaça do míssil é linha 3D)"
+    },
+    {
+      "file": "packages/game-vfx/src/explosion.ts",
+      "emitter": "core:addFire",
+      "count": 1,
+      "class": "3d",
+      "what": "Fogos que ficam depois da explosão"
+    },
+    {
+      "file": "packages/game-vfx/src/explosion.ts",
+      "emitter": "core:addGlow",
+      "count": 2,
+      "class": "sprite",
+      "what": "Clarão da explosão (halo aditivo de 0,2 a 1,4 s)",
+      "reason": "é o clarão de luz da explosão 3D do Lab, não chama que dura"
+    },
+    {
+      "file": "packages/game-vfx/src/explosion.ts",
+      "emitter": "core:addPuff",
+      "count": 5,
+      "class": "3d",
+      "what": "Bola de fogo, fumaça e poeira facetadas da explosão"
+    },
+    {
+      "file": "packages/game-vfx/src/explosion.ts",
+      "emitter": "core:addSpark",
+      "count": 2,
+      "class": "3d",
+      "what": "Estilhaços e brasas da explosão"
+    },
+    {
+      "file": "packages/game-vfx/src/pools/chunk-motion.ts",
+      "emitter": "core:addPuff",
+      "count": 1,
+      "class": "3d",
+      "what": "Rastro de fumaça facetada do destroço quente"
+    },
+    {
+      "file": "packages/game-vfx/src/pools/chunk-motion.ts",
+      "emitter": "core:addSpark",
+      "count": 1,
+      "class": "3d",
+      "what": "Rastro de brasa do destroço quente"
+    },
+    {
+      "file": "packages/game-vfx/src/spawn.ts",
+      "emitter": "core:addGlow",
+      "count": 1,
+      "class": "sprite",
+      "what": "Halo do destroço quente",
+      "reason": "halo de calor que segue o destroço, não chama"
+    },
+    {
+      "file": "packages/game-vfx/src/workshop/rain.ts",
+      "emitter": "workshop:normal",
+      "count": 1,
+      "class": "other",
+      "what": "Respingo da chuva"
+    },
+    {
+      "file": "packages/game-vfx/src/world.ts",
+      "emitter": "3d:volumetric_fire",
+      "count": 2,
+      "class": "3d",
+      "what": "Fogo 3D por id (play)"
+    },
+    {
+      "file": "packages/game-vfx/src/world.ts",
+      "emitter": "3d:volumetric_smoke",
+      "count": 3,
+      "class": "3d",
+      "what": "Fumaça 3D por id (play)"
+    },
+    {
+      "file": "packages/game-vfx/src/world.ts",
+      "emitter": "core:addFire",
+      "count": 2,
+      "class": "3d",
+      "what": "Fogo 3D (play e fire)"
+    },
+    {
+      "file": "packages/game-vfx/src/world.ts",
+      "emitter": "sprite:any-kind",
+      "count": 1,
+      "class": "other",
+      "what": "API burst do mundo de efeitos (os chamadores estão listados)"
+    },
+    {
+      "file": "packages/game-weapons-three/src/test-area/explosives-bench.ts",
+      "emitter": "3d:vfx.fire",
+      "count": 1,
+      "class": "3d",
+      "what": "Bancada de explosivos: fogo do recipiente"
+    },
+    {
+      "file": "packages/game-weapons-three/src/test-area/explosives-bench.ts",
+      "emitter": "sprite:fire",
+      "count": 3,
+      "class": "defect",
+      "what": "Bancada de explosivos: maçarico do cilindro furado e respingos de fogo",
+      "reason": "fogo em sprite na área de teste de armas; deveria ser volumetric_fire que segue o vazamento"
+    },
+    {
+      "file": "packages/game-weapons-three/src/test-area/explosives-bench.ts",
+      "emitter": "sprite:smoke",
+      "count": 2,
+      "class": "defect",
+      "what": "Bancada de explosivos: fumaça do maçarico",
+      "reason": "fumaça em sprite na área de teste de armas"
+    },
+    {
+      "file": "packages/game-weather-three/src/fog.ts",
+      "emitter": "workshop:normal",
+      "count": 2,
+      "class": "other",
+      "what": "Névoa e cinza do clima"
+    },
+    {
+      "file": "packages/game-weather-three/src/headlights.ts",
+      "emitter": "workshop:streak",
+      "count": 1,
+      "class": "other",
+      "what": "Chuva iluminada pelos faróis"
+    },
+    {
+      "file": "packages/game-weather-three/src/rain-curtain.ts",
+      "emitter": "three:Points",
+      "count": 1,
+      "class": "other",
+      "what": "Cortina de chuva"
+    }
+  ],
+  "missing": [],
+  "recipes": {
+    "block_wall": {
+      "class": "defect",
+      "what": "Receita do Workshop com clarão e fumaça de tiro (block_wall)",
+      "reason": "receita do catálogo do Workshop que nenhum código do kit toca (só a página do Workshop); um jogo que a tocar recebe fumaça de tiro em sprite"
+    },
+    "breach_dust_glass": {
+      "class": "sprite",
+      "what": "Poeira de dano por estágio (breach_dust_glass)",
+      "reason": "poeira do material que trinca e desmorona, não fumaça; o clarão do metal é fagulha",
+      "played": "game-vfx event-effects.json"
+    },
+    "breach_dust_masonry": {
+      "class": "sprite",
+      "what": "Poeira de dano por estágio (breach_dust_masonry)",
+      "reason": "poeira do material que trinca e desmorona, não fumaça; o clarão do metal é fagulha",
+      "played": "game-vfx event-effects.json"
+    },
+    "breach_dust_metal": {
+      "class": "sprite",
+      "what": "Poeira de dano por estágio (breach_dust_metal)",
+      "reason": "poeira do material que trinca e desmorona, não fumaça; o clarão do metal é fagulha",
+      "played": "game-vfx event-effects.json"
+    },
+    "breach_dust_soft": {
+      "class": "sprite",
+      "what": "Poeira de dano por estágio (breach_dust_soft)",
+      "reason": "poeira do material que trinca e desmorona, não fumaça; o clarão do metal é fagulha",
+      "played": "game-vfx event-effects.json"
+    },
+    "building_collapse": {
+      "class": "sprite",
+      "what": "Poeira/cacos de impacto ou quebra (building_collapse)",
+      "reason": "poeira de material e caco de vidro, não fumaça (cinza claro curto); o flash quente é a fagulha do impacto"
+    },
+    "building_fire": {
+      "class": "defect",
+      "what": "Receita do Workshop com fogo/fumaça (building_fire)",
+      "reason": "receita do catálogo do Workshop que nenhum código do kit toca (só a página do Workshop); um jogo que a tocar recebe fogo e fumaça em sprite; o kit usa o fogo 3D (volumetric_fire, explosões do catálogo do Lab)"
+    },
+    "campfire": {
+      "class": "defect",
+      "what": "Receita do Workshop com fogo/fumaça (campfire)",
+      "reason": "receita do catálogo do Workshop que nenhum código do kit toca (só a página do Workshop); um jogo que a tocar recebe fogo e fumaça em sprite; o kit usa o fogo 3D (volumetric_fire, explosões do catálogo do Lab)"
+    },
+    "car_explosion": {
+      "class": "defect",
+      "what": "Receita do Workshop com fogo/fumaça (car_explosion)",
+      "reason": "receita do catálogo do Workshop que nenhum código do kit toca (só a página do Workshop); um jogo que a tocar recebe fogo e fumaça em sprite; o kit usa o fogo 3D (volumetric_fire, explosões do catálogo do Lab)"
+    },
+    "casings_and_magazine": {
+      "class": "defect",
+      "what": "Receita do Workshop com clarão e fumaça de tiro (casings_and_magazine)",
+      "reason": "receita do catálogo do Workshop que nenhum código do kit toca (só a página do Workshop); um jogo que a tocar recebe fumaça de tiro em sprite"
+    },
+    "collapse_dust_glass": {
+      "class": "sprite",
+      "what": "Poeira de dano por estágio (collapse_dust_glass)",
+      "reason": "poeira do material que trinca e desmorona, não fumaça; o clarão do metal é fagulha",
+      "played": "game-vfx event-effects.json"
+    },
+    "collapse_dust_masonry": {
+      "class": "sprite",
+      "what": "Poeira de dano por estágio (collapse_dust_masonry)",
+      "reason": "poeira do material que trinca e desmorona, não fumaça; o clarão do metal é fagulha",
+      "played": "game-vfx event-effects.json"
+    },
+    "collapse_dust_metal": {
+      "class": "sprite",
+      "what": "Poeira de dano por estágio (collapse_dust_metal)",
+      "reason": "poeira do material que trinca e desmorona, não fumaça; o clarão do metal é fagulha",
+      "played": "game-vfx event-effects.json"
+    },
+    "collapse_dust_soft": {
+      "class": "sprite",
+      "what": "Poeira de dano por estágio (collapse_dust_soft)",
+      "reason": "poeira do material que trinca e desmorona, não fumaça; o clarão do metal é fagulha",
+      "played": "game-vfx event-effects.json"
+    },
+    "cough_and_breath": {
+      "class": "sprite",
+      "what": "Hálito e poeira de criatura (cough_and_breath)",
+      "reason": "bafo e poeira de um grito/tosse, não fumaça de fogo"
+    },
+    "door_stages": {
+      "class": "sprite",
+      "what": "Poeira/cacos de impacto ou quebra (door_stages)",
+      "reason": "poeira de material e caco de vidro, não fumaça (cinza claro curto); o flash quente é a fagulha do impacto"
+    },
+    "engine_smoke": {
+      "class": "defect",
+      "what": "Receita do Workshop com fogo/fumaça (engine_smoke)",
+      "reason": "receita do catálogo do Workshop que nenhum código do kit toca (só a página do Workshop); um jogo que a tocar recebe fogo e fumaça em sprite; o kit usa o fogo 3D (volumetric_fire, explosões do catálogo do Lab)"
+    },
+    "explosive_barrel": {
+      "class": "defect",
+      "what": "Receita do Workshop com fogo/fumaça (explosive_barrel)",
+      "reason": "receita do catálogo do Workshop que nenhum código do kit toca (só a página do Workshop); um jogo que a tocar recebe fogo e fumaça em sprite; o kit usa o fogo 3D (volumetric_fire, explosões do catálogo do Lab)"
+    },
+    "glass_burst": {
+      "class": "sprite",
+      "what": "Poeira/cacos de impacto ou quebra (glass_burst)",
+      "reason": "poeira de material e caco de vidro, não fumaça (cinza claro curto); o flash quente é a fagulha do impacto",
+      "played": "game-vfx event-effects.json"
+    },
+    "grenade": {
+      "class": "defect",
+      "what": "Receita do Workshop com fogo/fumaça (grenade)",
+      "reason": "receita do catálogo do Workshop que nenhum código do kit toca (só a página do Workshop); um jogo que a tocar recebe fogo e fumaça em sprite; o kit usa o fogo 3D (volumetric_fire, explosões do catálogo do Lab)"
+    },
+    "hit_point_breakage": {
+      "class": "defect",
+      "what": "Receita do Workshop com clarão e fumaça de tiro (hit_point_breakage)",
+      "reason": "receita do catálogo do Workshop que nenhum código do kit toca (só a página do Workshop); um jogo que a tocar recebe fumaça de tiro em sprite"
+    },
+    "impact": {
+      "class": "sprite",
+      "what": "Poeira/cacos de impacto ou quebra (impact)",
+      "reason": "poeira de material e caco de vidro, não fumaça (cinza claro curto); o flash quente é a fagulha do impacto"
+    },
+    "impact_bodywork": {
+      "class": "sprite",
+      "what": "Tiro na lataria (impact_bodywork)",
+      "reason": "fagulha e poeira de tinta, não fogo nem fumaça",
+      "played": "game-vehicles-three defaultEffectIds"
+    },
+    "impact_concrete": {
+      "class": "sprite",
+      "what": "Poeira/cacos de impacto ou quebra (impact_concrete)",
+      "reason": "poeira de material e caco de vidro, não fumaça (cinza claro curto); o flash quente é a fagulha do impacto",
+      "played": "game-vfx event-effects.json"
+    },
+    "impact_glass": {
+      "class": "sprite",
+      "what": "Poeira/cacos de impacto ou quebra (impact_glass)",
+      "reason": "poeira de material e caco de vidro, não fumaça (cinza claro curto); o flash quente é a fagulha do impacto",
+      "played": "game-vfx event-effects.json"
+    },
+    "impact_metal": {
+      "class": "sprite",
+      "what": "Fagulhas de metal (impact_metal)",
+      "reason": "fagulha de verdade (streak e flash quente de 0,1 s), não fogo",
+      "played": "game-destruction-three renderer"
+    },
+    "infection_phases": {
+      "class": "sprite",
+      "what": "Hálito e poeira de criatura (infection_phases)",
+      "reason": "bafo e poeira de um grito/tosse, não fumaça de fogo"
+    },
+    "iron_railing": {
+      "class": "sprite",
+      "what": "Fagulhas de metal (iron_railing)",
+      "reason": "fagulha de verdade (streak e flash quente de 0,1 s), não fogo"
+    },
+    "metal_door": {
+      "class": "sprite",
+      "what": "Fagulhas de metal (metal_door)",
+      "reason": "fagulha de verdade (streak e flash quente de 0,1 s), não fogo"
+    },
+    "molotov": {
+      "class": "defect",
+      "what": "Receita do Workshop com fogo/fumaça (molotov)",
+      "reason": "receita do catálogo do Workshop que nenhum código do kit toca (só a página do Workshop); um jogo que a tocar recebe fogo e fumaça em sprite; o kit usa o fogo 3D (volumetric_fire, explosões do catálogo do Lab)"
+    },
+    "muzzle_ak": {
+      "class": "defect",
+      "what": "Clarão e fumaça do tiro em terceira pessoa (muzzle_ak)",
+      "reason": "o clarão é um flash curto (ok), mas a fumaça do cano são bolinhas de sprite; a arma em primeira pessoa já desenha a fumaça em sólidos (weapon_smoke_puff). Espera a decisão do dono sobre o visual da fumaça",
+      "played": "game-weapons-three world-effects.json"
+    },
+    "muzzle_barrett": {
+      "class": "defect",
+      "what": "Clarão e fumaça do tiro em terceira pessoa (muzzle_barrett)",
+      "reason": "o clarão é um flash curto (ok), mas a fumaça do cano são bolinhas de sprite; a arma em primeira pessoa já desenha a fumaça em sólidos (weapon_smoke_puff). Espera a decisão do dono sobre o visual da fumaça",
+      "played": "game-weapons-three world-effects.json"
+    },
+    "muzzle_flash": {
+      "class": "defect",
+      "what": "Receita do Workshop com clarão e fumaça de tiro (muzzle_flash)",
+      "reason": "receita do catálogo do Workshop que nenhum código do kit toca (só a página do Workshop); um jogo que a tocar recebe fumaça de tiro em sprite"
+    },
+    "muzzle_glock": {
+      "class": "defect",
+      "what": "Clarão e fumaça do tiro em terceira pessoa (muzzle_glock)",
+      "reason": "o clarão é um flash curto (ok), mas a fumaça do cano são bolinhas de sprite; a arma em primeira pessoa já desenha a fumaça em sólidos (weapon_smoke_puff). Espera a decisão do dono sobre o visual da fumaça",
+      "played": "game-weapons-three world-effects.json"
+    },
+    "muzzle_r870": {
+      "class": "defect",
+      "what": "Clarão e fumaça do tiro em terceira pessoa (muzzle_r870)",
+      "reason": "o clarão é um flash curto (ok), mas a fumaça do cano são bolinhas de sprite; a arma em primeira pessoa já desenha a fumaça em sólidos (weapon_smoke_puff). Espera a decisão do dono sobre o visual da fumaça",
+      "played": "game-weapons-three world-effects.json"
+    },
+    "particle_puff": {
+      "class": "sprite",
+      "what": "Uma bolinha avulsa (particle_puff)",
+      "reason": "o caminho das bolinhas que sobram de propósito: escapamento, poeira da queda, vapor de chaleira/panela; a cor de cada uma é medida pelos testes de cor",
+      "played": "routed-particles de game-vehicles e game-interactables-three"
+    },
+    "penetration": {
+      "class": "defect",
+      "what": "Receita do Workshop com clarão e fumaça de tiro (penetration)",
+      "reason": "receita do catálogo do Workshop que nenhum código do kit toca (só a página do Workshop); um jogo que a tocar recebe fumaça de tiro em sprite"
+    },
+    "pressure_cylinders": {
+      "class": "defect",
+      "what": "Receita do Workshop com fogo/fumaça (pressure_cylinders)",
+      "reason": "receita do catálogo do Workshop que nenhum código do kit toca (só a página do Workshop); um jogo que a tocar recebe fogo e fumaça em sprite; o kit usa o fogo 3D (volumetric_fire, explosões do catálogo do Lab)"
+    },
+    "rebar_expose": {
+      "class": "sprite",
+      "what": "Poeira/cacos de impacto ou quebra (rebar_expose)",
+      "reason": "poeira de material e caco de vidro, não fumaça (cinza claro curto); o flash quente é a fagulha do impacto",
+      "played": "game-vfx event-effects.json"
+    },
+    "scraping_sparks": {
+      "class": "sprite",
+      "what": "Fagulhas de metal (scraping_sparks)",
+      "reason": "fagulha de verdade (streak e flash quente de 0,1 s), não fogo"
+    },
+    "screamer_shriek": {
+      "class": "sprite",
+      "what": "Hálito e poeira de criatura (screamer_shriek)",
+      "reason": "bafo e poeira de um grito/tosse, não fumaça de fogo"
+    },
+    "shopfront_glass": {
+      "class": "sprite",
+      "what": "Poeira/cacos de impacto ou quebra (shopfront_glass)",
+      "reason": "poeira de material e caco de vidro, não fumaça (cinza claro curto); o flash quente é a fagulha do impacto"
+    },
+    "stage_crack_glass": {
+      "class": "sprite",
+      "what": "Poeira de dano por estágio (stage_crack_glass)",
+      "reason": "poeira do material que trinca e desmorona, não fumaça; o clarão do metal é fagulha",
+      "played": "game-vfx event-effects.json"
+    },
+    "stage_crack_masonry": {
+      "class": "sprite",
+      "what": "Poeira de dano por estágio (stage_crack_masonry)",
+      "reason": "poeira do material que trinca e desmorona, não fumaça; o clarão do metal é fagulha",
+      "played": "game-vfx event-effects.json"
+    },
+    "stage_crack_metal": {
+      "class": "sprite",
+      "what": "Poeira de dano por estágio (stage_crack_metal)",
+      "reason": "poeira do material que trinca e desmorona, não fumaça; o clarão do metal é fagulha",
+      "played": "game-vfx event-effects.json"
+    },
+    "stage_crack_soft": {
+      "class": "sprite",
+      "what": "Poeira de dano por estágio (stage_crack_soft)",
+      "reason": "poeira do material que trinca e desmorona, não fumaça; o clarão do metal é fagulha",
+      "played": "game-vfx event-effects.json"
+    },
+    "vehicle_exhaust": {
+      "class": "sprite",
+      "what": "Escapamento do veículo (vehicle_exhaust)",
+      "reason": "exceção decidida: o gás fino por cano é puff, não fogo de dano",
+      "played": "game-vehicles-three defaultEffectIds"
+    },
+    "vehicle_fire": {
+      "class": "defect",
+      "what": "Receita do Workshop com fogo/fumaça (vehicle_fire)",
+      "reason": "receita do catálogo do Workshop que nenhum código do kit toca (só a página do Workshop); um jogo que a tocar recebe fogo e fumaça em sprite; o kit usa o fogo 3D (volumetric_fire, explosões do catálogo do Lab)"
+    },
+    "vehicle_glass_chip": {
+      "class": "sprite",
+      "what": "Poeira/cacos de impacto ou quebra (vehicle_glass_chip)",
+      "reason": "poeira de material e caco de vidro, não fumaça (cinza claro curto); o flash quente é a fagulha do impacto",
+      "played": "game-vehicles-three defaultEffectIds"
+    },
+    "vehicle_glass_shatter": {
+      "class": "sprite",
+      "what": "Poeira/cacos de impacto ou quebra (vehicle_glass_shatter)",
+      "reason": "poeira de material e caco de vidro, não fumaça (cinza claro curto); o flash quente é a fagulha do impacto",
+      "played": "game-vehicles-three defaultEffectIds"
+    }
+  }
+}

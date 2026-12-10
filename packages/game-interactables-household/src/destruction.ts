@@ -24,8 +24,12 @@ const bin: TypeDestruction = { body: { material: 'plastic', joint: 'fused' }, pa
 const upholstery = { material: 'fabric', joint: 'glue' }
 /** The cage of a small concrete pole (the padrão's): 10 mm bars, 10 cm apart (`PartDestruction.reinforcement`). */
 const POLE_CAGE = { material: 'steel', spacing: 0.1, diameter: 0.01 }
-/** Solid fired-clay bricks (23 x 7.5 x 11 cm, the courses the barbecue and the fireplace are drawn in) laid in running bond on cement mortar. */
-const BRICKWORK = { size: [0.23, 0.075, 0.11] as [number, number, number], bond: 'running' as const, mortar: 'mortar' }
+/** The standard solid fired-clay brick (length, course height, width, metres): the unit of `brick_wall_plastered` of `game-destruction`, the one the barbecue and the fireplace are laid with. */
+export const BRICK_SIZE: readonly [number, number, number] = [0.23, 0.075, 0.11]
+/** Standard bricks laid in running bond on cement mortar. */
+const BRICKWORK = { size: [...BRICK_SIZE] as [number, number, number], bond: 'running' as const, mortar: 'mortar' }
+
+const gourmetMasonry: TypeDestruction = { body: { material: 'brick', joint: 'mortar', units: BRICKWORK }, parts: [['door', door('mdf')], ['tap_handle', tap]] }
 
 export const DESTRUCTION: Record<string, TypeDestruction> = {
   fridge: fridgeLike,
@@ -64,7 +68,8 @@ export const DESTRUCTION: Record<string, TypeDestruction> = {
   power_meter: { body: { material: 'plastic', joint: 'screw' }, parts: [['door', door('plastic')], ['main_breaker', mainLever]] },
   tv: { body: { material: 'plastic', joint: 'screw' }, parts: [['power', { material: 'plastic', joint: 'clip', piece: 'button' }]] },
   microwave: { body: { material: 'steel', joint: 'screw' }, parts: [['door', door('steel')], ['dial', knob]] },
-  washing_machine: { body: { material: 'steel', joint: 'screw' }, parts: [['dial', knob], ['door', door('tempered_glass')]] },
+  // the drum turns on its bearing, bolted to the tub: a part of its own
+  washing_machine: { body: { material: 'steel', joint: 'screw' }, parts: [['dial', knob], ['door', door('tempered_glass')], ['drum', { material: 'steel', joint: 'bolt', piece: 'drum' }]] },
   sofa: { body: upholstery, parts: [] },
   armchair: { body: upholstery, parts: [] },
   pouf: { body: upholstery, parts: [] },
@@ -112,6 +117,12 @@ export const DESTRUCTION: Record<string, TypeDestruction> = {
   lantern_lamp: { body: { material: 'copper', joint: 'screw' }, parts: [['wick', knob]] },
   camp_chair: { body: { material: 'aluminium', joint: 'clip' }, parts: [] },
   camp_table: { body: { material: 'aluminium', joint: 'clip' }, parts: [] },
+  // a masonry counter under a stone top: the grill's brickwork and the cabinet's door are its parts
+  gourmet_counter: gourmetMasonry,
+  gourmet_counter_small: gourmetMasonry,
+  // cast stone, the pump's rocker clipped in its box
+  fountain: { body: { material: 'stone', joint: 'mortar' }, parts: [['pump_switch', { material: 'plastic', joint: 'clip', piece: 'rocker' }]] },
+  wall_ac: { body: { material: 'plastic', joint: 'screw' }, parts: [['power', { material: 'plastic', joint: 'clip', piece: 'button' }]] },
   clothesline: { body: { material: 'steel', joint: 'weld' }, parts: [[/^cloth_/, { material: 'fabric', joint: 'tie', piece: 'cloth' }]] },
 }
 

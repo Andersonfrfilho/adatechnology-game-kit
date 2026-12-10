@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STAGE_EVENT, TOOL_CLIP, checkToolClips, createToolClipPlayer, leadClipEvents, sampleClip, scaleClip, toolAnimationStep } from '../src'
+import { STAGE_EVENT, TOOL_CLIP, checkToolClips, createToolClipPlayer, leadClipEvents, sampleClip, scaleClip, toolAnimationStep, turningPointsOf } from '../src'
 import type { AnimationClipSpec, AnimationEventSpec, AnimationPose, HostEvent, ToolRig } from '../src'
 
 const reload: AnimationClipSpec = {
@@ -173,5 +173,54 @@ describe('checkToolClips', () => {
 
   it('reports a clip with no duration', () => {
     expect(checkToolClips({ reload: { ...reload, duration: 0 } }, ['mag']).problems.join('|')).toMatch(/has no duration/)
+  })
+})
+
+describe('a frame never skips the far end of a move', () => {
+  // a slide that goes back 6 cm in 25 ms and returns in 45 ms: the shot of a pistol
+  const shot: AnimationClipSpec = {
+    id: 'shot',
+    duration: 0.2,
+    keys: [
+      { t: 0, parts: { slide: { position: [0, 0, 0] } } },
+      { t: 0.025, parts: { slide: { position: [-0.06, 0, 0] } } },
+      { t: 0.07, parts: { slide: { position: [0, 0, 0] } } },
+      { t: 0.2, parts: { slide: { position: [0, 0, 0] } } },
+    ],
+    events: [{ t: 0.012, type: 'eject_casing' }],
+  }
+  const drawn = (frame: number): number[] => {
+    const xs: number[] = []
+    const events: number[] = []
+    let clock = 0
+    const player = createToolClipPlayer({ clips: { shot }, rig: { setPartPose: (id, pose) => void (id === 'slide' && xs.push(pose.position?.[0] ?? 0)) }, onEvent: () => void events.push(clock) })
+    player.apply({ type: 'play', clip: 'shot' })
+    for (let i = 0; i < Math.ceil(0.3 / frame); i++) {
+      clock += frame
+      player.update(frame)
+    }
+    expect(events).toHaveLength(1)
+    return xs
+  }
+
+  it.each([1 / 60, 1 / 30, 0.05, 0.1])('at frames of %f s the slide is drawn all the way back once and ends forward', (frame) => {
+    const xs = drawn(frame)
+    expect(Math.min(...xs)).toBeCloseTo(-0.06, 6)
+    expect(xs[xs.length - 1]).toBeCloseTo(0, 6)
+  })
+
+  it('the clock is not held: the clip ends on time and its events fire at the frame that passes them', () => {
+    const player = createToolClipPlayer({ clips: { shot }, rig: { setPartPose: () => undefined } })
+    player.apply({ type: 'play', clip: 'shot' })
+    player.update(0.1)
+    expect(player.running[0]?.time).toBeCloseTo(0.1, 9)
+    player.update(0.15)
+    player.update(0.016)
+    expect(player.playing).toEqual([])
+  })
+
+  it('finds the turning points of a part, not the steps of an eased move', () => {
+    expect(turningPointsOf(shot, 'slide')).toEqual([0.025, 0.07])
+    expect(turningPointsOf(shot, 'trigger')).toEqual([])
   })
 })

@@ -37,13 +37,20 @@ export const oneHandCarryPose = (hand: ToolHand, shoulder: readonly number[], ya
 /** A thing carried by its handle (a bucket): the arm hangs at the side, the hand by the hip a little out from the leg and a little ahead (m). */
 const HANGING = { down: 0.6, out: 0.1, ahead: 0.05 } as const
 
-/** Where a hand holds a thing it carries hanging from its handle: the arm down at the side of the body, the hand by the hip. */
+/**
+ * Where a hand holds a thing it carries hanging from its handle: the arm down at the side of the body, the hand by the hip with the fingers down, the back of the hand out and the
+ * thumb ahead, so the fist closes on the handle across the hand and the thing hangs upright under it.
+ */
 export const hangingCarryPose = (hand: ToolHand, shoulder: readonly number[], yaw: number): HandPose => {
   const forward = forwardOf(yaw)
   const right = rightOf(yaw)
   const out = hand === 'R' ? HANGING.out : -HANGING.out
   const at = (i: 0 | 2): number => (shoulder[i] ?? 0) + forward[i] * HANGING.ahead + right[i] * out
-  return sideGrip(hand, [at(0), (shoulder[1] ?? 0) - HANGING.down, at(2)], yaw)
+  const outward = hand === 'R' ? right : [-right[0], 0, -right[2]]
+  const down = [0, -1, 0]
+  // the third axis of the hand's frame is fingers x back of the hand: the thumb (-z of a right hand, +z of a left one) comes out ahead
+  const across = [down[1]! * outward[2]! - down[2]! * outward[1]!, down[2]! * outward[0]! - down[0]! * outward[2]!, down[0]! * outward[1]! - down[1]! * outward[0]!]
+  return { position: [at(0), (shoulder[1] ?? 0) - HANGING.down, at(2)], quaternion: quaternionOfBasis(down, outward, across) }
 }
 
 /** Where the left hand holds a thing it carries alone: low and ahead of the left shoulder. */

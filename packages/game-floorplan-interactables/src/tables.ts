@@ -88,6 +88,10 @@ export const TYPE_MAP: Readonly<Record<string, TypeMapEntry>> = Object.freeze({
   bbq_grill: { type: 'bbq', dim: 'wd' }, // was `churrasqueira`
   bbq_simple: { type: 'bbq', dim: 'wd' }, // was `churrasqueira_simples`
   clothesline: { type: 'clothesline', dim: 'wh' }, // was `varal`
+  gourmet_counter: { type: 'gourmet_counter', dim: 'wd' }, // the plan gives the height of the counter and its hood; the drawing is the counter with its tap
+  gourmet_counter_small: { type: 'gourmet_counter_small', dim: 'wd' }, // as the large one
+  fountain: { type: 'fountain', dim: 'wdh' },
+  wall_ac: { type: 'wall_ac', dim: 'wdh' },
   tool_shelf: { type: 'pantry', variant: 'garage' }, // was `estante_ferr`
   workbench: { type: 'pantry', variant: 'garage' }, // was `bancada_ferr`
   // rural houses and campsite (types of the household pack: rural and camp)

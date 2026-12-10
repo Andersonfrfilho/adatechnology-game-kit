@@ -11,6 +11,7 @@ import type { HouseLoosePiece } from '../adapter-shapes.js';
 import { buildBlueprintStage } from '../construction-stages/blueprint.js';
 import { buildInstallationsStage, buriedSewerOf } from '../construction-stages/installations-stage.js';
 import { openExcavations } from '../construction-stages/excavations.js';
+import { lotGroundWorks } from '../lot/ground-works.js';
 import { routeConduits, routingPlanOf } from '../construction-stages/installation-routes.js';
 import type { RoutableElectrical } from '../construction-stages/installation-routes.js';
 import { buildStructuralStageGroups } from '../construction-stages/structural-stages.js';
@@ -302,6 +303,8 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
 
         // the still meshes cast from a few shadow-only batches; what changes casts its own shadow again (house/shadow-batches.ts)
         const shadowBatches = cfg.shadowBatches === false ? null : createHouseShadowBatches(THREE, root, { queue: cfg.shadowQueue });
+        // the pits the lot's pieces are set into (a pool) and their ladders, in the world: the host's terrain digs the one, its player climbs the other
+        const lotWorks = (): ReturnType<typeof lotGroundWorks> => (shared.ctx.visorScene ? { pits: [], ladders: [], solids: [] } : lotGroundWorks({ THREE, lot: gs.lot, pieces: r.items as unknown as Parameters<typeof lotGroundWorks>[0]['pieces'] }));
         const res: House = {
           version: VERSION, r: r0, name: r.name, quality: h.quality, group: root, house, groups: gs,
           floors: r.floors.map((a, i) => gs['f' + i] || new THREE.Group()), ceilings: r.floors.map((a, i) => gs['t' + i] || null), roof: gs.roof || null, lot: gs.lot || null, ground: gs.ground || null, building: gs.building || null,
@@ -344,7 +347,9 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
             return currentConstructionLevel;
           },
           get constructionLevel() { return currentConstructionLevel; },
-          excavations() { return cs ? openExcavations(THREE, house) : []; },
+          excavations() { return [...(cs ? openExcavations(THREE, house) : []), ...lotWorks().pits]; },
+          ladders() { return lotWorks().ladders; },
+          groundSolids() { return lotWorks().solids; },
           target(o: Eye, opt?: TargetOptions) { enter(h); return targetOf(o, opt); },
           interact(o: Eye, opt?: TargetOptions) { enter(h); const a = targetOf(o, opt); if (!a) return false; return actOn(a.target && a.target.pub ? a.target.pub as HouseInteractable : { id: a.target && a.target.id || a.text, type: a.target && a.target.kit ? a.target.type as string : 'door', label: a.text, ref: a.target, _action: a.action, floor: 0, pos: [], radius: 0 } as HouseInteractable, a); },
           message() { return shared.inter.msg && performance.now() < shared.inter.msg.until ? shared.inter.msg.text : null; },

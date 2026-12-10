@@ -191,11 +191,11 @@ describe('download inside a claude.ai Artifact', () => {
 })
 
 describe('a long run trims the log', () => {
-  it('keeps only the last entries, so a position in the list goes stale but the sequence number stays a valid mark', () => {
+  it('drops the oldest per-frame performance lines, so a position in the list goes stale but the sequence number stays a valid mark', () => {
     const log = createLog()
     log.add({ channel: 'action', type: 'mark', text: 'start' })
     const mark = log.entries().at(-1)!.seq
-    for (let i = 0; i < 6000; i++) log.add({ channel: 'event', type: 'noise', text: `n${i}` })
+    for (let i = 0; i < 6000; i++) log.add({ channel: 'perf', type: 'long_task', text: `n${i}` })
     log.add({ channel: 'event', type: 'after', text: 'after the mark' })
     const all = log.entries()
     expect(all.length).toBeLessThan(6002)
@@ -203,5 +203,39 @@ describe('a long run trims the log', () => {
     expect(all.slice(1)).not.toEqual([])
     expect(all.filter((e) => e.seq > mark).at(-1)?.type).toBe('after')
     expect(all.map((e) => e.seq)).toEqual([...all.map((e) => e.seq)].sort((a, b) => a - b))
+  })
+})
+
+describe('a long session', () => {
+  it('keeps every line of a 29 min session with slow stretches; only the oldest per-frame performance lines go, and the head line says so', () => {
+    const { log, at } = sample()
+    // the rates of the owner's 29 min log: ~20 per-frame performance lines a second while slow, one summary a second, a few events
+    for (let second = 0; second < 29 * 60; second++) {
+      at(second)
+      log.add({ channel: 'event', type: 'hole', text: `hole ${second}` })
+      log.add({ channel: 'perf', type: 'perf_second', text: `second ${second}` })
+      for (let frame = 0; frame < 20; frame++) log.add({ channel: 'perf', type: frame % 2 ? 'long_frame' : 'slow_frame', text: 'slow' })
+    }
+    const all = log.entries()
+    expect(all.filter((e) => e.type === 'hole')).toHaveLength(29 * 60)
+    expect(all.filter((e) => e.type === 'perf_second')).toHaveLength(29 * 60)
+    expect(all.find((e) => e.type === 'hole')?.text).toBe('hole 0')
+    const frameLines = all.filter((e) => e.type === 'slow_frame' || e.type === 'long_frame')
+    expect(frameLines.length).toBeLessThanOrEqual(5000)
+    const head = all[0]
+    expect(head?.type).toBe('log_trimmed')
+    expect(head?.data).toMatchObject({ lines: 29 * 60 * 20 - frameLines.length, from: 0 })
+    expect(head?.text).toContain('slow_frame')
+    // the exported file opens with that line
+    expect(JSON.parse(log.toNDJSON().split('\n')[0] ?? '{}').type).toBe('log_trimmed')
+  })
+
+  it('clearing forgets what was dropped', () => {
+    const { log } = sample()
+    for (let i = 0; i < 5001; i++) log.add({ channel: 'perf', type: 'long_task', text: 'x' })
+    expect(log.entries()[0]?.type).toBe('log_trimmed')
+    log.clear()
+    log.add({ channel: 'perf', type: 'long_task', text: 'y' })
+    expect(log.entries().map((e) => e.type)).toEqual(['long_task'])
   })
 })

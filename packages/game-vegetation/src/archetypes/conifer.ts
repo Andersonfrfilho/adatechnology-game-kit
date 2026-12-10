@@ -1,10 +1,13 @@
 import type { ConiferSpec, Vec3 } from '../types'
 import type { ArchResult, Ctx } from '../ctx'
-import { TAU, add, catmull, dirFromAngles, lerp, mul } from '../math'
+import { TAU, add, catmull, cross, dirFromAngles, lerp, mul, norm, sub } from '../math'
 import { jitter, mix, rgb, shade, tintGreen, lighten } from '../color'
 import { tube } from '../geometry/tube'
 import { leaf } from '../geometry/leaf'
 import { barkColor } from '../geometry/wood'
+
+/** Underside of a cone skirt below its top (m): a needle mat, and well clear of the depth precision. */
+const SKIRT_THICKNESS = 0.01
 
 export function generateConifer(spec: ConiferSpec, ctx: Ctx): ArchResult {
   const rng = ctx.rng
@@ -59,9 +62,12 @@ export function generateConifer(spec: ConiferSpec, ctx: Ctx): ArchResult {
         foliage.flat(apex, a1, a0, shade(lightTop, 0.85), 0.2, [0, 1, 0])
         foliage.flatTri(a0, a1, o1, mix(col, lightTop, 0.2), mix(col, lightTop, 0.2), lightTop, 0.2, 0.2, sw, [0, 1, 0])
         foliage.flatTri(a0, o1, o0, mix(col, lightTop, 0.2), lightTop, lightTop, 0.2, sw, sw, [0, 1, 0])
-        // underside, dark
-        foliage.flatTri(a0, o0, o1, dark, shade(dark, 1.1), shade(dark, 1.1), 0.2, sw, sw, [0, -1, 0])
-        foliage.flatTri(a0, o1, a1, dark, shade(dark, 1.1), dark, 0.2, sw, 0.2, [0, -1, 0])
+        // underside, dark: a skirt thickness below the top, never on its plane (the foliage draws both sides, so they would fight)
+        const up = norm(cross(sub(o1, a0), sub(a1, a0)))
+        const below = mul(up[1] < 0 ? up : mul(up, -1), SKIRT_THICKNESS)
+        const [b0, b1, p0, p1] = [a0, a1, o0, o1].map((p) => add(p, below)) as [Vec3, Vec3, Vec3, Vec3]
+        foliage.flatTri(b0, p0, p1, dark, shade(dark, 1.1), shade(dark, 1.1), 0.2, sw, sw, [0, -1, 0])
+        foliage.flatTri(b0, p1, b1, dark, shade(dark, 1.1), dark, 0.2, sw, 0.2, [0, -1, 0])
       }
       if (ctx.lod === 0) {
         // drooping branchlets poking out of the skirt

@@ -1,4 +1,4 @@
-import { CARRY_HANDLE_TAG } from '@adatechnology/game-contracts'
+import { CARRY_HANDLE_TAG, HOLD_PART_TAG } from '@adatechnology/game-contracts'
 import { shapeGeometries } from '@adatechnology/game-shapes-three'
 import type * as THREE_NS from 'three'
 
@@ -45,6 +45,8 @@ export interface ItemKit {
   glass(color: number, opacity: number): THREE_NS.MeshStandardMaterial
   /** Marks a part as the thing's carry handle (`CARRY_HANDLE_TAG` of game-contracts): a hand takes the thing there and carries it hanging. */
   carryHandle<TObject extends THREE_NS.Object3D>(part: TObject): TObject
+  /** Marks a part as the bar the thing is held by without hanging (`HOLD_PART_TAG` of game-contracts): a pan's handle, a glass's stem. */
+  holdPart<TObject extends THREE_NS.Object3D>(part: TObject): TObject
 }
 
 /** The channels of a hex as r128 (the team's three.js) stores them: each one over 255, as given, with no conversion. */
@@ -70,6 +72,11 @@ export function createItemKit(three: Three): ItemKit {
     return object
   }
   return {
+    holdPart: (part) => {
+      // not enumerable: the bit-for-bit golden of the drawn items lists what a node carries, and the bar a fist holds the thing by is not drawing
+      Object.defineProperty(part.userData, HOLD_PART_TAG, { value: true, enumerable: false })
+      return part
+    },
     carryHandle: (part) => {
       part.userData[CARRY_HANDLE_TAG] = true
       return part

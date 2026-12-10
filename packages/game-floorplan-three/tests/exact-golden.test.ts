@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest'
 import type { HouseDestruction } from '../src/destruction/types'
 import { buildSpecimenMeshes, DEFAULT_SPECIMENS, specimenSpec } from '../src/test-area/specimens'
 import { fakeDocument } from './helpers/fake-document'
-import { THREE, TEMPLATES, houseOf, planOf } from './helpers/houses'
+import { HOUSE_VEGETATION, THREE, TEMPLATES, houseOf, planOf } from './helpers/houses'
 import { physicsOption } from './setup-physics'
 
 /**
@@ -79,10 +79,17 @@ cases.push(['destruction/spall', () => destroyed(({ world, d }) => world.hitPart
 // breach, spall and fracture once more when a door's frame came to declare its doorway as its aperture (the part's box had filled the whole opening): the wave, the
 // chips and the debris now go through an open doorway instead of meeting an invisible frame in it; the same objects, only where what flies lands changes
 // breach, spall and fracture once more when a chip came to end its step outside every part (it no longer lands inside one): only the chips' own poses change, and one chip the breach crushes between two faces is gone
+// spall and fracture once more when every brittle plate came to break under a blast at its elastic limit (095d93c15, Biggs mu = 1): the fracture's charge breaks more glass and tile (984 -> 980 objects)
+// spall and fracture once more when MDF came to bend to its elastic deflection under a blast (03c4be16d, failureGPa 3): the furniture panels near the charge break as their modulus says; the same objects
+// breach, spall and fracture once more when a shot came to dent sheet metal round its hole, not the whole panel (79e82188f, MAX_WIDEN): the same objects, the dented sheets keep their shape away from the hole
+// every house recorded again, breach, spall and fracture with them, when the house came to draw its plants only from the vegetation SDK (aca8447d9, owner's decision 2026-12-07): one mesh per plant piece, more objects
+// 22 houses, breach, spall and fracture once more when the flowers came to share the foliage's material (2fa811377): the same objects, one material fewer
+// media_terrea_moderna (its fruit tree) when each fruit came to hang its stalk's length below where the stalk leaves the leaves, and fracture when a loose piece's engine
+// body came to have its centre of mass where the kit has the weight of its parts (`massCentre`): the same objects, only where the fruit hangs and where the debris lands
 cases.push(['destruction/fracture', () => destroyed(({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }))])
 // the specimens include rural typologies: their pack is registered when the first specimen is drawn (after the houses)
 let rural = false
-for (const def of DEFAULT_SPECIMENS) cases.push([`specimen/${def.id}`, () => (rural || (registerRural(engine), (rural = true)), buildSpecimenMeshes(THREE, specimenSpec(THREE, engine as never, def, { document: fakeDocument }).spec))])
+for (const def of DEFAULT_SPECIMENS) cases.push([`specimen/${def.id}`, () => (rural || (registerRural(engine), (rural = true)), buildSpecimenMeshes(THREE, specimenSpec(THREE, engine as never, def, { document: fakeDocument, vegetation: HOUSE_VEGETATION }).spec))])
 // last: registering the post-apocalyptic pack also gives the engine a seeded distribution of states for plans drawn without one
 let apocalypse = false
 const postApocalyptic = (state: string): Root => {

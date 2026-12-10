@@ -2,6 +2,7 @@ import { engine } from '@adatechnology/game-floorplan'
 import { register as registerCommercial } from '@adatechnology/game-floorplan-commercial'
 import { register as registerResidential } from '@adatechnology/game-floorplan-residential'
 import { register as registerStructure } from '@adatechnology/game-floorplan-structure'
+import { defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import type { StructuredResult } from '@adatechnology/game-floorplan-structure'
 import * as THREE from 'three'
 
@@ -35,9 +36,12 @@ export function planOf(template: keyof typeof TEMPLATES | string, seed: number, 
   return engine.generate(TEMPLATES[template] ?? template, { seed, state, ...extra }) as StructuredResult
 }
 
-/** The plan drawn by a renderer with a canvas-less document. */
+/** The species pack the houses draw their plants from, as a game lends it (the preset's, `game-kit-defaults`). */
+export const HOUSE_VEGETATION = { GameVegetationSpecies: defaultVegetationSpecies() } as const
+
+/** The plan drawn by a renderer with a canvas-less document, its plants from the preset's species unless `options.vegetation` says otherwise. */
 export function houseOf(plan: HousePlan, options: HouseRendererOptions = {}, build: BuildOptions = {}): { house: House; renderer: ReturnType<typeof create> } {
-  const renderer = create(THREE, { document: fakeDocument, ...options })
+  const renderer = create(THREE, { document: fakeDocument, vegetation: HOUSE_VEGETATION, ...options })
   return { renderer, house: renderer.build(plan, { quality: 'high', night: false, ...build }) }
 }
 

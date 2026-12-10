@@ -37,8 +37,8 @@ export const BLAST_FIRE_SAMPLES: Readonly<Record<string, BlastFireSampleDefaults
   fire_loop_plastic: { bus: 'world', gain: 1, loop: { crossfade: 0.6 } },
   // a smoke canister venting: a gas hiss chained like the fire roar (the level comes from the room, by how near the burning canisters are)
   smoke_grenade_hiss: { bus: 'world', gain: 1, loop: { crossfade: 0.8 } },
-  // the motor of a rocket in flight, chained like the roar of a fire (the room sets the level by how near the rocket is)
-  rocket_motor_loop: { bus: 'world', gain: 1, loop: { crossfade: 0.5 } },
+  // the motor of a rocket in flight, chained like the roar of a fire and placed on the round: half its level at 20 m, muffled with the distance, its pitch shifted by its speed (Doppler)
+  rocket_motor_loop: { bus: 'world', gain: 1, loop: { crossfade: 0.5 }, falloff: { model: 'inverse_square', k: 0.0025, minGain: 0.002 }, cutoffK: 0.01 },
   // the ring and the spoon of a hand grenade: a small metal latch
   grenade_pin_pull: fire(0.5),
 }

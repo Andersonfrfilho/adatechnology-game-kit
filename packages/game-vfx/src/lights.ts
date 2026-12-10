@@ -1,6 +1,14 @@
 import type { Rgb } from './color'
 import { hexToRgb, srgbChannelToLinear } from './color'
 
+/** The share of a lasting fire's light reach that does not shrink with it (a candle still lights a little room). */
+const LIGHT_REACH_FLOOR = 0.5
+
+/** The reach of a fire's light against the Lab's, for its `glow`. */
+export function lightReachOf(glow: number): number {
+  return LIGHT_REACH_FLOOR + (1 - LIGHT_REACH_FLOOR) * glow
+}
+
 /** One of the 4 blast lights (L349-365). */
 export interface BlastLight {
   x: number
@@ -95,6 +103,8 @@ export interface FireForLight {
   readonly z: number
   readonly r: number
   readonly fade: number
+  /** How big its light is against the Lab's fire's, 0..1 (`Fire.glow`; 1 when left out). */
+  readonly glow?: number
 }
 
 export interface LightStep {
@@ -119,7 +129,8 @@ function updateBlastLights(pool: LightPool, step: LightStep): BlastLight | null 
   for (const light of pool.blast) {
     light.t += step.dt
     const age = light.t / light.life
-    const level = age < 1 ? light.peak * (light.t < PEAK_HOLD ? 1 : Math.pow(1 - age, 2.2)) * (0.85 + 0.15 * Math.sin(light.t * 60)) : 0
+    // past its peak the flash only fades: the Lab's 0.85 + 0.15 sin(60 t) wobble made the whole scene strobe about 10 times a second
+    const level = age < 1 ? light.peak * (light.t < PEAK_HOLD ? 1 : Math.pow(1 - age, 2.2)) : 0
     light.level = level
     light.intensity = level * step.flashLayer
     if (level > (brightest?.level ?? 0)) brightest = light
@@ -144,8 +155,9 @@ export function updateLights(pool: LightPool, step: LightStep): void {
     light.x = fire.x
     light.y = fire.y + Math.max(0.8, fire.r * 0.6)
     light.z = fire.z
-    light.intensity = (1.4 + fire.r * 0.6) * (0.75 + 0.25 * Math.sin(step.clock * 17 + index * 3) + 0.1 * Math.sin(step.clock * 41)) * fire.fade
-    light.distance = 10 + fire.r * 4
+    const glow = fire.glow ?? 1
+    light.intensity = (1.4 + fire.r * 0.6) * (0.75 + 0.25 * Math.sin(step.clock * 17 + index * 3) + 0.1 * Math.sin(step.clock * 41)) * fire.fade * glow
+    light.distance = (10 + fire.r * 4) * lightReachOf(glow)
   }
   if (brightest && brightness > 0.05) {
     pool.glow.x = brightest.x

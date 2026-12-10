@@ -82,7 +82,8 @@ export function createVegetationMaterials(THREE: ThreeNS, opts: MaterialOptions 
   }
   const wood = make(false, false, 0.95)
   const foliage = make(flat, true, rough)
-  const flowers = make(flat, true, 0.7)
+  // flowers are drawn as leaves are (flat, both faces, vertex-coloured): one material for both keeps a lot or a house at one program and one state for the two
+  const flowers = foliage
   const fruit = make(flat, false, 0.55)
   const spines = make(true, true, 0.8)
   const dir = uniforms.uWindDir.value
@@ -115,7 +116,6 @@ export function createVegetationMaterials(THREE: ThreeNS, opts: MaterialOptions 
     dispose() {
       wood.dispose()
       foliage.dispose()
-      flowers.dispose()
       fruit.dispose()
       spines.dispose()
     },

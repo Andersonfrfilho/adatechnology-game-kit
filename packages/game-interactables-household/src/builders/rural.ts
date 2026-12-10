@@ -165,7 +165,7 @@ export function fireplace(c: Ctx): void {
   masonry(ow, hearthY, zw, hw, mantelY, zs)
   // firebox: back wall and lining in dark brick, floor, smoke shelf under the lintel
   const lin = 0x6f4c3c
-  c.b('plain', -ow, hearthY, zw, ow, openTop, zw + 0.1, shade(lin, 0.9)) // back wall of the firebox
+  bricks(c, -ow, hearthY, zw, ow, openTop, zw + 0.1, shade(lin, 0.9)) // back wall of the firebox
   c.b('plain', -ow, hearthY, zw + 0.1, -ow + 0.04, openTop, zs, lin) // inner side faces
   c.b('plain', ow - 0.04, hearthY, zw + 0.1, ow, openTop, zs, lin)
   c.b('plain', -ow + 0.04, hearthY, zw + 0.1, ow - 0.04, hearthY + 0.03, zs, shade(lin, 0.75)) // firebox floor, raised
@@ -202,7 +202,7 @@ export function fireplace(c: Ctx): void {
   c.add('fuels', { id: 'wood', kind: 'wood', capacity: 12, level: 12 })
   const bed: Vec3 = [0, round3(gy + 0.2), round3(fz)]
   c.add('burners', { id: 'fire', pos: bed, fuel: 'wood', rate: 0.0007, needsIgnition: true })
-  c.add('emitters', { id: 'fire_flame', kind: 'fire', pos: bed, dir: [0, 1, 0], source: 'fire', size: 0.4 })
+  c.add('emitters', { id: 'fire_flame', kind: 'fire', pos: [0, round3(gy + 0.1), round3(fz)], dir: [0, 1, 0], source: 'fire', size: 0.4 })
   c.add('emitters', { id: 'fire_smoke', kind: 'smoke', pos: [0, round3(chimneyTop + 0.02), round3(zw + 0.2)], dir: [0, 1, 0], source: 'fire', size: 0.35 })
   c.interact('ignite_fire', [0, round3(gy + 0.2), round3(zs + 0.1)], { do: 'ignite', burner: 'fire' }, 'prompt.fireplace_ignite', 1.8)
   c.interact('toggle_fire', [0.3, round3(gy + 0.35), round3(zs + 0.1)], { do: 'toggle_burner', burner: 'fire' }, 'prompt.fireplace', 1.8)
@@ -372,36 +372,55 @@ export function outhouse(c: Ctx): void {
 // Well
 // ---------------------------------------------------------------------------------------------------------------------------------
 
+interface WallBlocksParams {
+  from: number
+  to: number
+  /** The two faces of the wall across its length. */
+  across: [number, number]
+  y0: number
+  /** The wall runs along x (else along z). */
+  alongX: boolean
+  count: number
+  color: number
+}
+
+/** One straight run of a masonry wall in `count` equal blocks, a course 44 cm high. */
+function wallBlocks(c: Ctx, { from, to, across, y0, alongX, count, color }: WallBlocksParams): void {
+  const [a0, a1] = [Math.min(...across), Math.max(...across)]
+  const step = (to - from) / count
+  for (let i = 0; i < count; i++) {
+    const [l0, l1] = [from + i * step, from + (i + 1) * step]
+    const tone = shade(color, 0.85 + c.rnd() * 0.3)
+    if (alongX) c.b('plain', l0, y0, a0, l1, y0 + 0.442, a1, tone)
+    else c.b('plain', a0, y0, l0, a1, y0 + 0.442, l1, tone)
+  }
+}
+
 export function well(c: Ctx): void {
   const { hd } = c
   const stoneCol = c.main(0x8d8982)
   const wood = c.wood(0x7a5a3a)
   const rim = 0.9
   const rIn = 0.38
-  const rMid = 0.465
-  const n = 12
-  // stone ring: two courses of 12 blocks, the upper one offset by half a block, a real opening in the middle
-  const bwid = 2 * rMid * Math.tan(Math.PI / n) + 0.012
+  const rOut = 0.55
+  // curb: two courses of stone blocks round a square shaft, the courses lapping at the corners (a long wall and a short one by turns), every block axis-aligned so its box is its stone
   for (let course = 0; course < 2; course++) {
-    for (let i = 0; i < n; i++) {
-      const a = ((i + course * 0.5) / n) * Math.PI * 2
-      const px = Math.sin(a) * rMid
-      const pz = Math.cos(a) * rMid
-      // neighbours overlap at the joints: every other block is 2 mm lower on top and higher at the bottom, so their faces never share a plane (CLAUDE.md §13)
-      const k = i % 2 ? 0.002 : 0
-      c.box('plain', px, course * 0.45 + 0.004 + k, pz, bwid, 0.442 - 2 * k, 0.17, shade(stoneCol, 0.85 + c.rnd() * 0.3), Math.atan2(px, pz))
+    const y0 = course * 0.45
+    const longAlongX = course === 0
+    for (const side of [-1, 1]) {
+      wallBlocks(c, { from: -rOut, to: rOut, across: [side * rIn, side * rOut], y0, alongX: longAlongX, count: 3, color: stoneCol })
+      wallBlocks(c, { from: -rIn, to: rIn, across: [side * rIn, side * rOut], y0, alongX: !longAlongX, count: 2, color: stoneCol })
     }
   }
-  for (let i = 0; i < n; i++) {
-    const a = ((i + 0.25) / n) * Math.PI * 2
-    const px = Math.sin(a) * 0.47
-    const pz = Math.cos(a) * 0.47
-    const k = i % 2 ? 0.002 : 0
-    c.box('plain', px, rim + k, pz, bwid + 0.03, 0.05 - 2 * k, 0.25, shade(stoneCol, 1.05 + c.rnd() * 0.12), Math.atan2(px, pz)) // coping slabs
+  // coping slabs on top: they hang 1.5 cm over the curb, clear of the posts
+  const lip = rOut + 0.015
+  for (const side of [-1, 1]) {
+    for (const [from, to] of [[-lip, 0], [0, lip]] as const) c.b('plain', from, rim, Math.min(side * rIn, side * lip), to, rim + 0.05, Math.max(side * rIn, side * lip), shade(stoneCol, 1.05 + c.rnd() * 0.12))
+    c.b('plain', Math.min(side * rIn, side * lip), rim, -rIn, Math.max(side * rIn, side * lip), rim + 0.05, rIn, shade(stoneCol, 1.05 + c.rnd() * 0.12))
   }
-  // shaft: dark wall floor and the water surface well below the rim
-  c.cyl('plain', 0, 0, 0, rIn + 0.01, 0.1, 0x4a4742, 'cyl')
-  c.cyl('water', 0, 0.1, 0, rIn, 0.01, 0x3a6a86, 'cyl')
+  // shaft: dark floor filling the opening and the water surface just under its top
+  c.b('plain', -rIn, 0, -rIn, rIn, 0.1, rIn, 0x4a4742)
+  c.b('water', -rIn + 0.004, 0.1, -rIn + 0.004, rIn - 0.004, 0.11, rIn - 0.004, 0x3a6a86)
   // frame: two posts, cross beam, gabled roof
   for (const s of [-1, 1]) c.b('wood', s * 0.62 - 0.05, 0, -0.05, s * 0.62 + 0.05, 1.898, 0.05, wood) // under the beam's top
   c.b('wood', -0.68, 1.8, -0.06, 0.68, 1.9, 0.06, shade(wood, 0.9))
@@ -409,7 +428,7 @@ export function well(c: Ctx): void {
     // the two slopes cross at the ridge: one is 4 mm shorter, so their end faces never share a plane
     const e = s > 0 ? 0 : 0.004
     c.box('wood', 0, 1.99, s * 0.33, 1.46 - e, 0.04, 0.8, shade(wood, 0.85), 0, s * 0.5)
-    c.box('plain', 0, 2.02, s * 0.33, 1.44 - e, 0.01, 0.78, 0x56463a, 0, s * 0.5)
+    c.box('wood', 0, 2.02, s * 0.33, 1.44 - e, 0.01, 0.78, 0x56463a, 0, s * 0.5)
   }
   c.b('wood', -0.69, 2.05, -0.03, 0.69, 2.12, 0.03, shade(wood, 0.7)) // ridge board
   // trough in front, hollow with water in it, and the chute that pours into it
@@ -471,7 +490,11 @@ export function well(c: Ctx): void {
   c.interact('use_water', [0.7, spindleY + 0.2, 0], { do: 'toggle_fixture', fixture: 'water' }, 'prompt.well', 1.6)
   c.interact('use_water_bucket', [0, 0.95, 0.35], { do: 'toggle_fixture', fixture: 'water' }, 'prompt.well', 1.6)
   c.spec.colliders = []
-  c.collider('ring', -0.55, 0, -0.55, 0.55, rim + 0.05, 0.55)
+  // the curb is four walls round an open shaft, not a block
+  c.collider('curb_back', -0.565, 0, -0.565, 0.565, rim + 0.05, -rIn)
+  c.collider('curb_front', -0.565, 0, rIn, 0.565, rim + 0.05, 0.565)
+  c.collider('curb_left', -0.565, 0, -rIn, -rIn, rim + 0.05, rIn)
+  c.collider('curb_right', rIn, 0, -rIn, 0.565, rim + 0.05, rIn)
   c.collider('post_l', -0.67, 0, -0.07, -0.57, 1.9, 0.07)
   c.collider('post_r', 0.57, 0, -0.07, 0.67, 1.9, 0.07)
   c.collider('trough', -0.3, 0, tz0, 0.3, 0.3, tz1)

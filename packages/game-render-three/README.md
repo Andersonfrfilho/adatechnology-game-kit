@@ -17,6 +17,8 @@ numbers fixed after boot.
   program only in the shadow pass, never in `compile`. `shadowCasterProbes(THREE)` adds lit casters with and without a map on each side, for the
   casters that appear only in play.
 - `createFog(THREE, scene, { stable: true })`: `clear()` leaves a neutral linear fog (near 6.0e4, far 6.4e4) instead of `null`.
+- `liquidBodyMaterial(THREE, { color, opacity, gloss }, envMap?)`: the one material of a body of liquid (a glass, a sink, the water in the cupped hands);
+  `game-fluids-three` draws its liquids with it and `game-characters-three` the water on the palms, so water is one material wherever it is.
 - `createGeometryPool()` / `createMaterialPool()`: keys, use counts, `retain`/`register`, `own` for per-frame materials, `trim` at load
   points, and a development warning when a pooled resource is disposed directly.
 - `createStaticBatcher(THREE, root, options)`: draws the still meshes of an object as one batch per material. The merge copies typed arrays

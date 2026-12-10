@@ -1043,5 +1043,223 @@
       "id": "chemistry",
       "level": 5
     }
+  },
+  {
+    "id": "brewed_coffee",
+    "inputs": [
+      {
+        "item": "coffee",
+        "label": "café em pó"
+      },
+      {
+        "fluid": "water",
+        "label": "água"
+      }
+    ],
+    "tools": [
+      {
+        "anyOf": [
+          "pot"
+        ],
+        "label": "panela"
+      },
+      {
+        "anyOf": [],
+        "world": [
+          "fire"
+        ],
+        "label": "fogo"
+      }
+    ],
+    "seconds": 300,
+    "output": {
+      "effect": "brewed_coffee",
+      "params": {
+        "liquid": "coffee",
+        "liters": 0.5
+      },
+      "text": "Meio litro de café passado: sede −, ânimo +5."
+    },
+    "unresolved": [],
+    "skill": {
+      "id": "cooking",
+      "level": 0
+    }
+  },
+  {
+    "id": "farofa",
+    "inputs": [
+      {
+        "item": "cassava_flour",
+        "label": "farinha de mandioca"
+      },
+      {
+        "item": "butter",
+        "label": "manteiga"
+      },
+      {
+        "any": [
+          "seasoning",
+          "salt"
+        ],
+        "label": "tempero ou sal"
+      }
+    ],
+    "tools": [
+      {
+        "anyOf": [
+          "cast_iron_skillet",
+          "pot"
+        ],
+        "label": "frigideira ou panela"
+      },
+      {
+        "anyOf": [],
+        "world": [
+          "fire"
+        ],
+        "label": "fogo"
+      }
+    ],
+    "seconds": 600,
+    "output": {
+      "effect": "farofa",
+      "params": {},
+      "text": "Fome +12; validade 7 dias."
+    },
+    "unresolved": [],
+    "skill": {
+      "id": "cooking",
+      "level": 0
+    }
+  },
+  {
+    "id": "pancakes",
+    "inputs": [
+      {
+        "item": "flour",
+        "label": "farinha de trigo"
+      },
+      {
+        "item": "eggs",
+        "label": "ovos"
+      },
+      {
+        "fluid": "water",
+        "label": "água"
+      }
+    ],
+    "tools": [
+      {
+        "anyOf": [
+          "cast_iron_skillet"
+        ],
+        "label": "frigideira"
+      },
+      {
+        "anyOf": [],
+        "world": [
+          "fire"
+        ],
+        "label": "fogo"
+      }
+    ],
+    "seconds": 900,
+    "output": {
+      "effect": "pancakes",
+      "params": {},
+      "text": "Fome +18; moral +5."
+    },
+    "unresolved": [],
+    "skill": {
+      "id": "cooking",
+      "level": 1
+    }
+  },
+  {
+    "id": "hot_dog",
+    "inputs": [
+      {
+        "item": "canned_sausages",
+        "label": "salsichas"
+      },
+      {
+        "item": "bread",
+        "label": "pão"
+      },
+      {
+        "item": "ketchup",
+        "label": "ketchup"
+      }
+    ],
+    "tools": [
+      {
+        "anyOf": [
+          "pot"
+        ],
+        "label": "panela"
+      },
+      {
+        "anyOf": [],
+        "world": [
+          "fire"
+        ],
+        "label": "fogo"
+      }
+    ],
+    "seconds": 600,
+    "output": {
+      "effect": "hot_dog",
+      "params": {},
+      "text": "Fome +20; moral +10."
+    },
+    "unresolved": [],
+    "skill": {
+      "id": "cooking",
+      "level": 0
+    }
+  },
+  {
+    "id": "seasoned_rice",
+    "inputs": [
+      {
+        "item": "rice",
+        "label": "arroz"
+      },
+      {
+        "item": "seasoning",
+        "label": "tempero"
+      },
+      {
+        "fluid": "water",
+        "label": "água"
+      }
+    ],
+    "tools": [
+      {
+        "anyOf": [
+          "pot"
+        ],
+        "label": "panela"
+      },
+      {
+        "anyOf": [],
+        "world": [
+          "fire"
+        ],
+        "label": "fogo"
+      }
+    ],
+    "seconds": 1200,
+    "output": {
+      "effect": "seasoned_rice",
+      "params": {},
+      "text": "Fome +25 por porção."
+    },
+    "unresolved": [],
+    "skill": {
+      "id": "cooking",
+      "level": 0
+    }
   }
 ]

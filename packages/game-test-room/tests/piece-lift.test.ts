@@ -80,7 +80,8 @@ describe('E on a stack inside an open fridge takes it, not the door', () => {
     createContentsHand({
       THREE,
       aim: () => ({ origin: [0, 1, 1], direction: [0, 0, -1] }),
-      aimed: () => ({ objectId: 'fridge_1', root }),
+      ray: () => ({ object: 'fridge_1' }),
+      rootOf: () => root,
       entryOf: (item) => (item === 'milk_carton' ? { id: 'item_milk_carton', name: 'Leite', physical: { weightKg: 1.05, size: [0.07, 0.2, 0.07] } } : undefined),
       taken: (item) => (taken.push({ name: item.name, hands: item.hands }), true),
     })

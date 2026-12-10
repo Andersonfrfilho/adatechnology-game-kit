@@ -8,11 +8,13 @@ import { buildItem, createItemsTestModule, CUP_FLOOR_SHARE, ITEM_PREFIX, itemVes
 const catalog = createGoodsItems()
 const built = (id: string): THREE.Object3D => buildItem(THREE, catalog.get(id), { destructible: true }).root
 const layer = (root: THREE.Object3D, name: string): THREE.InstancedMesh | undefined => root.getObjectByName(name) as THREE.InstancedMesh | undefined
+/** The centres of the instances in the world (a model's root is scaled to metres, so its local units are not metres). */
 const instanceCentres = (mesh: THREE.InstancedMesh): THREE.Vector3[] => {
   const m = new THREE.Matrix4()
+  mesh.updateWorldMatrix(true, false)
   return Array.from({ length: mesh.count }, (_, i) => {
     mesh.getMatrixAt(i, m)
-    return new THREE.Vector3().setFromMatrixPosition(m)
+    return new THREE.Vector3().setFromMatrixPosition(m).applyMatrix4(mesh.matrixWorld)
   })
 }
 
@@ -50,7 +52,7 @@ describe('a vessel', () => {
 })
 
 describe('dirt and foam on an item', () => {
-  it('is hidden at 0 and shown at more, on the inside floor of a cup and on the top of a plate', () => {
+  it('is hidden at 0 and shown at more, on the inside floor of a cup and of a plate', () => {
     for (const id of ['cup', 'plate']) {
       const root = built(id)
       const top = new THREE.Box3().setFromObject(root).max.y
@@ -64,8 +66,8 @@ describe('dirt and foam on an item', () => {
       expect(foam?.visible).toBe(true)
       expect(dirt?.count).toBeGreaterThanOrEqual(3)
       const centres = instanceCentres(dirt as THREE.InstancedMesh)
-      if (id === 'cup') for (const c of centres) expect(c.y).toBeLessThan(0.09 * 0.2)
-      else for (const c of centres) expect(c.y).toBeGreaterThan(top)
+      // a plate is a shallow dish: the dirt lies on its floor, under the rim
+      for (const c of centres) expect(c.y).toBeLessThan(top * 0.2)
       setItemFoam(THREE, root, 0)
       expect(foam?.visible).toBe(false)
     }

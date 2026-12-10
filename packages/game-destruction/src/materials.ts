@@ -142,3 +142,15 @@ export const fragility = (ductility: number, thickness: number): number => {
   if (ductility >= 0.3) return 1
   return (1 + (4 * (0.3 - ductility)) / 0.3) * Math.min(25, Math.max(1, (0.02 / Math.max(thickness, 1e-4)) ** 2))
 }
+
+/** Hit points a joule of a melee blow takes off a part (`melee`, before the material's scale and its fragility). */
+export const DMG_PER_J = 0.02
+
+/**
+ * Hit points one blunt blow of `energy` joules takes off a part by its hit points alone: what the world's `melee` subtracts (the energy, times the fragility of the part's
+ * thickness, times the material's blunt scale). Zero for a material that never fails by hit points (`fracture: 'none'`). Bending, ripping and the units of a wall are not counted.
+ */
+export const bluntBlowDamage = (part: PartSpec, material: MaterialDef, energy: number): number => {
+  if (material.fracture === 'none') return 0
+  return energy * fragility(material.ductility, partThickness(part)) * DMG_PER_J * (material.damageScale?.blunt ?? 1)
+}

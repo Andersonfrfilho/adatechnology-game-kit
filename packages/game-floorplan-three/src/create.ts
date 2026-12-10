@@ -39,7 +39,6 @@ import { installFurnitureBuilders } from './furniture/builders.js'
 import { installFurnitureTypeTable } from './furniture/type-table.js'
 import { installFurnitureTaps } from './furniture/taps.js'
 import { installFurnitureFixtures } from './furniture/fixtures.js'
-import { installFurniturePlants } from './furniture/plants.js'
 import { installFurnitureYard } from './furniture/yard.js'
 import { installFurnitureExtraTypes } from './furniture/extra-types.js'
 import { installFurniturePlaceItems } from './furniture/place-items.js'
@@ -122,7 +121,6 @@ export function create(THREE: Three, options: HouseRendererOptions = {}): HouseR
   installFurnitureTypeTable(K, shared)
   installFurnitureTaps(K, shared)
   installFurnitureFixtures(K, shared)
-  installFurniturePlants(K, shared)
   installFurnitureYard(K, shared)
   installFurnitureExtraTypes(K, shared)
   installFurniturePlaceItems(K, shared)

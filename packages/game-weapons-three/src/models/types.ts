@@ -127,6 +127,10 @@ export interface ModelParts {
   holdRight?: THREE_NS.Object3D
   /** Where the supporting hand takes a gun that names it (the carry handle on top): the top of the handle, the palm on it. */
   holdLeft?: THREE_NS.Object3D
+  /** A bow's or a slingshot's grip (the riser and its rubber, the handle): what the bow hand closes round, so it is no solid the hand keeps out of. */
+  bowGrip?: readonly THREE_NS.Object3D[]
+  /** The draw hand hooks the string (a bow's Mediterranean draw, `HAND_HOOK` of game-contracts) instead of taking `holdRight`; a slingshot's pouch is pinched there instead. */
+  drawHook?: boolean
   /** How the body carries it: `hip`, too heavy for the shoulder (a hand-held rotary gun), low at the right hip, level ahead; `mounted`, a gun on its own tripod: the gunner stands behind it with both hands on the grips, waist high ahead of the body. */
   carry?: 'hip' | 'mounted'
   /** Recoil strength of the model (the page's `kick`). */
@@ -162,6 +166,8 @@ export interface ModelParts {
   safety?: THREE_NS.Object3D
   /** The front and rear sight blocks that stand on the weapon's top: each rests on the surface of the part it is a child of (the slide's, the barrel's, the frame's). */
   sights?: THREE_NS.Object3D[]
+  /** The rear sight's hole when it is an aperture (a peep, a pop-up ring): the eye looks through its middle onto the front sight (`sightLineOf`). */
+  aperture?: THREE_NS.Object3D
   muzzle?: THREE_NS.Object3D
   eject?: THREE_NS.Object3D
   /** The side the ejection port faces (default `right`). */

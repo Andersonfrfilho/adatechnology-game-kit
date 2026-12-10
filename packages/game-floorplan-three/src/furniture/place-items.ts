@@ -5,6 +5,8 @@ import type { Aabb } from '../house/solids.js';
 import type { Accumulator, FurnitureApi, Hex, HouseItem, Kernel, KernelFurniturePlaceItems, Mount, Rect, Shared } from '../kernel-types.js';
 import { freeReachOf, PLANT_MIN_REACH, POTTED_PLANT_TYPES } from './plant-room.js';
 import { boundsSince, vertexMark } from './item-bounds.js';
+import { clipPolygon, cutRect, meetsAny } from '../lot/cut-covers.js';
+import { lotPitsInPlan } from '../lot/plan-pits.js';
 
 /** How far over an earlier ground cover a later one that overlaps it is laid, metres. */
 const COVER_STEP = 0.003;
@@ -31,6 +33,8 @@ export function installFurniturePlaceItems(K: Kernel, shared: Shared): void {
     const onWall = (m: HouseItem): boolean => m.category === 'picture' && !hangs(m);
     const ordered = shared.ctx.visorScene ? list : list.filter((m) => !hangs(m) && !onWall(m)).concat(list.filter(onWall), list.filter(hangs));
     const covers: Rect[] = [];
+    // the pits the lot's pieces are set into (a pool), in the plan: no cover of the lot is laid over them
+    const pits: Rect[] = shared.ctx.visorScene ? [] : lotPitsInPlan(list);
     for (const m of ordered) {
       if (m.type === 'stairs') continue;
       const exterior = m.outdoor || m.floor < 0;
@@ -54,6 +58,7 @@ export function installFurniturePlaceItems(K: Kernel, shared: Shared): void {
         const own: Rect = [M.x - M.w / 2, M.z - M.d / 2, M.x + M.w / 2, M.z + M.d / 2], under = covers.filter((c) => c[0] < own[2] - 1e-6 && c[2] > own[0] + 1e-6 && c[1] < own[3] - 1e-6 && c[3] > own[1] + 1e-6).length;
         M.base += COVER_STEP * under;
         covers.push(own);
+        if (meetsAny(own, pits) && T[m.type]) { layCoverRound({ m, M, own, pits, ent: T[m.type], api }); continue; }
       }
       // (outside the Visor's scene) a potted plant spreads its crown only as far as the walls and the furniture round it leave free, and is left out where there is no room
       if (!shared.ctx.visorScene && POTTED_PLANT_TYPES.has(m.type)) {
@@ -92,6 +97,20 @@ export function installFurniturePlaceItems(K: Kernel, shared: Shared): void {
     try { waterTankOfHouse(api); } catch (e) { console.warn('water tank', e); } finally { cursor.stage = stTank; }
     try { decorLights(api); } catch (e) { console.warn('decorLights', e); }
     return noModel;
+  }
+  /** A ground cover that meets a pit is laid as the pieces of it round the pit (a polygon cover clipped to each piece). */
+  function layCoverRound({ m, M, own, pits, ent, api }: { m: HouseItem; M: Mount; own: Rect; pits: readonly Rect[]; ent: Parameters<Kernel['buildItem']>[2]; api: FurnitureApi }): void {
+    const poly = M.poly as number[][] | undefined;
+    for (const piece of cutRect(own, pits)) {
+      const x = (piece[0] + piece[2]) / 2, z = (piece[1] + piece[3]) / 2;
+      const part: Mount = { ...M, x, z, w: piece[2] - piece[0], d: piece[3] - piece[1], ry: 0 };
+      if (poly) {
+        const clipped = clipPolygon(poly.map((p) => [p[0]! + M.x, p[1]! + M.z] as [number, number]), piece);
+        if (clipped.length < 3) continue;
+        part.poly = clipped.map((p) => [p[0] - x, p[1] - z]);
+      }
+      buildItem(m, part, ent, api, cursor.group);
+    }
   }
   /** Notes what the item just drawn laid (`BuildOptions.itemBounds`). */
   function recordBounds(m: HouseItem, mark: ReadonlyMap<Accumulator, number>): void {

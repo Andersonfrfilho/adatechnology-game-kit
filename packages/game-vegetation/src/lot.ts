@@ -1,7 +1,8 @@
 import type { Condition, GenerateOptions, Lod, MeshData, PartKind, PieceKind, Placement, PlantMesh, PlantSpec, Season, Vec3 } from './types'
 import type { MaterialKey } from './destruction'
-import { generate } from './generate'
+import { generate, plantBounds } from './generate'
 import { MeshBuilder } from './geometry/builder'
+import { separateFaces } from './geometry/separate'
 import { hashMix, toSeed } from './rng'
 
 export interface LotColliderData {
@@ -111,8 +112,8 @@ export function buildLot(placements: Placement[], resolveSpec: (id: string) => P
     let plant: PlantMesh | undefined
     if (smallLod !== lod) {
       // small plants (judged by the cheap version) use the cheap LOD
-      const cheap = generate(spec, { ...go, lod: smallLod })
-      if (cheap.bounds.height * p.scale <= smallMax) plant = cheap
+      const cheap = { ...go, lod: smallLod }
+      if (plantBounds(spec, cheap).height * p.scale <= smallMax) plant = generate(spec, cheap)
     }
     plant ??= generate(spec, go)
     total += plant.triangleCount
@@ -183,6 +184,9 @@ export function buildLot(placements: Placement[], resolveSpec: (id: string) => P
     flowers: flowers.build('flowers', 'foliage'),
   }
   for (const k of Object.keys(meshes) as (keyof Lot['meshes'])[]) if (!meshes[k]) delete meshes[k]
+  // each plant is parted from itself in `generate`; here neighbours are parted from each other (a hedge run, a full planter), at their scale
+  const builders = { wood, foliage, flowers }
+  separateFaces((Object.keys(meshes) as (keyof Lot['meshes'])[]).map((k) => ({ positions: meshes[k]!.positions, indices: meshes[k]!.indices, doubleSided: k !== 'wood', pieces: builders[k].ranges })))
   const rangeOf = new Map<string, { mesh: 'wood' | 'foliage' | 'flowers'; indexStart: number; indexCount: number }>()
   for (const [mesh, b] of [['wood', wood], ['foliage', foliage], ['flowers', flowers]] as const) {
     for (const r of b.ranges) if (r.tag) rangeOf.set(r.tag, { mesh, indexStart: r.indexStart, indexCount: r.indexCount })

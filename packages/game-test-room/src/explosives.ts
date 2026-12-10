@@ -25,8 +25,12 @@ const SMOKE_PUFF_SIZE = 5
 const SMOKE_PUFF_ALPHA = 1.5
 /** The hiss of the burning canisters: the loop id, its level next to one canister, the metres at which it is half that, and the most it rises with many. */
 export const SMOKE_HISS = { loop: 'smoke_grenade_hiss', volume: 0.7, halfAt: 6, max: 1 } as const
-/** The motor of a rocket in flight: the loop id, its level next to the rocket, the metres at which it is half that, and the most it rises with many. */
-export const ROCKET_MOTOR = { loop: 'rocket_motor_loop', volume: 0.9, halfAt: 20, max: 1 } as const
+/** The emitter of game-vfx that lays a rocket's smoke along its path. */
+export const ROCKET_TRAIL = 'smoke_trail'
+/** The emitter of game-vfx that makes a burning tracer a bright point riding on its round. */
+export const ROUND_TRACER = 'tracer'
+/** The motor of a rocket in flight: the loop placed on each round while its sustainer burns, and its level (game-audio falls it off, muffles it and shifts it by Doppler). */
+export const ROCKET_MOTOR = { loop: 'rocket_motor_loop', volume: 0.9 } as const
 /** The pin pulled from a hand grenade as it is thrown. */
 export const GRENADE_PIN_SOUND = 'grenade_pin_pull'
 
@@ -66,8 +70,6 @@ interface Projectile {
   engine?: BodyId
   /** Points along its velocity (a rocket). */
   aligned?: boolean
-  /** A rocket whose motor burns in flight (a shaped-charge warhead: RPG-7, AT4, M72), not a 40 mm grenade that only flies point first. */
-  motor?: boolean
   /** The axis of the mesh that points along its velocity (default +y). */
   axis?: THREE_NS.Vector3
   /** Set down where it was used: waits for its trigger instead of flying. */
@@ -78,6 +80,8 @@ interface Projectile {
   attached?: THREE_NS.Object3D[]
   /** A dud: the round hit before it armed, so it no longer flies on its explosive; it falls off what it hit and lies there for these seconds, inert. */
   inert?: number
+  /** The roar of its sustainer while it burns (`ROCKET_MOTOR`), riding the round. */
+  roar?: AudioLoopHandle | undefined
 }
 
 /** What a blast did, summed over everything it reached: the share that got to the most sheltered target (0..1), the pressure multiplier, the fragment hits. */
@@ -105,7 +109,7 @@ export type ExplosivesContext = {
   readonly world: Pick<DestructionWorld, 'raycast' | 'explode'>
   readonly renderer: Pick<DestructionRenderer, 'emit' | 'explode'>
   /** The effects world that draws the blast of an explosive by its id; the renderer keeps the shove on pieces and the sound. */
-  readonly effects: Pick<VfxWorld, 'explosion' | 'spawn'>
+  readonly effects: Pick<VfxWorld, 'explosion' | 'spawn' | 'play'>
   readonly arsenal: Pick<Arsenal, 'explosives' | 'rules'>
   /** The roots of the objects a blast can reach (the arena is not one). */
   readonly objects: () => readonly THREE_NS.Object3D[]
@@ -135,7 +139,7 @@ export type ExplosivesContext = {
   readonly audio?: Pick<AudioEngine, 'loop' | 'play'> | null
   /** A charge that goes off in or over water: the host draws what the water does and says whether it went off under it (then there is no fireball and no fire). */
   readonly water?: (detonation: Detonation) => { readonly underwater: boolean } | null
-  /** The water surface at (x, z), or null where there is none: a round with an impact fuze goes off on it, a thrown charge splashes in and sinks. */
+  /** The water surface at (x, z), or null where there is none: whatever crosses it (a thrown charge, a rocket, a 40 mm grenade) goes in with a splash. */
   readonly waterLevelAt?: (x: number, z: number) => number | null
   /** A thrown charge falls into the water at `point` with `velocity`. */
   readonly splash?: (point: Vec3, velocity: Vec3) => void
@@ -194,7 +198,6 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     return Number.isFinite(narrowest) ? narrowest / 2 : 0
   }
   let smokeHiss: AudioLoopHandle | null = null
-  let rocketMotor: AudioLoopHandle | null = null
 
   // one loop for every canister burning: its level is the canisters' sum, each fading with its distance to the camera
   const hissSmoke = (): void => {
@@ -214,23 +217,15 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     smokeHiss.set({ volume: Math.min(SMOKE_HISS.max, level) })
   }
 
-  // one loop for every rocket in flight, the same way: its level is the rockets' sum, each fading with its distance to the camera
+  // each burning rocket carries its own loop, so its pitch follows its own motion (Doppler) and it stops the instant its sustainer burns out
   const roarRockets = (): void => {
-    if (!context.audio) return
-    const flying = projectiles.filter((projectile) => projectile.motor && projectile.body && !projectile.body.done && !projectile.placed)
-    if (flying.length === 0) {
-      rocketMotor?.stop()
-      rocketMotor = null
-      return
+    for (const rocket of projectiles) {
+      if (!rocket.roar) continue
+      if (!rocket.body?.motorBurning) {
+        rocket.roar.stop()
+        rocket.roar = undefined
+      } else rocket.roar.set({ volume: ROCKET_MOTOR.volume, position: rocket.body.position, velocity: rocket.body.velocity })
     }
-    const at = camera.position
-    let level = 0
-    for (const rocket of flying) {
-      const distance = Math.hypot(rocket.pos.x - at.x, rocket.pos.y - at.y, rocket.pos.z - at.z)
-      level += ROCKET_MOTOR.volume / (1 + (distance / ROCKET_MOTOR.halfAt) ** 2)
-    }
-    rocketMotor ??= context.audio.loop(ROCKET_MOTOR.loop)
-    rocketMotor.set({ volume: Math.min(ROCKET_MOTOR.max, level) })
   }
 
   // a projectile's mesh is its own (geometry, material, the model the host built for it): freed when it leaves the scene, keeping what the scene still draws
@@ -245,8 +240,7 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     smokeSources.length = 0
     smokeHiss?.stop()
     smokeHiss = null
-    rocketMotor?.stop()
-    rocketMotor = null
+    for (const projectile of projectiles) projectile.roar?.stop()
     for (const projectile of projectiles) if (projectile.engine !== undefined && context.physics) dropThrown(context.physics, projectile.engine)
     projectiles.length = 0
     drop(meshes)
@@ -275,7 +269,27 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     return { mesh: custom.model, ...(custom.axis ? { axis: new THREE.Vector3(custom.axis[0], custom.axis[1], custom.axis[2]).normalize() } : {}), ...(custom.body ? { body: custom.body } : {}) }
   }
 
+  /**
+   * Plays a game-vfx emitter on a round for as long as `burns` says (it stops then, or when the round is gone): the sustainer's smoke along its path (`smoke_trail`,
+   * `ExplosiveBody.motorBurning`) from the ignition, the tracer's bright point (`tracer`, `ExplosiveBody.tracerBurning`) from the launch.
+   */
+  const rideOn = (projectile: Projectile, id: string, burns: (body: ExplosiveBody) => boolean, values?: Readonly<Record<string, number>>): void => {
+    const at: { point: [number, number, number] } = { point: [0, 0, 0] }
+    context.effects.play(id, [projectile.pos.x, projectile.pos.y, projectile.pos.z], {
+      ...(values ? { values } : {}),
+      track: () => {
+        if (!projectile.body || !burns(projectile.body)) return null
+        at.point[0] = projectile.pos.x
+        at.point[1] = projectile.pos.y
+        at.point[2] = projectile.pos.z
+        return at
+      },
+    })
+  }
+
   const remove = (projectile: Projectile): void => {
+    projectile.body = undefined
+    projectile.roar?.stop()
     for (const extra of projectile.attached ?? []) {
       const extraAt = meshes.indexOf(extra)
       if (extraAt >= 0) meshes.splice(extraAt, 1)
@@ -310,8 +324,10 @@ export function createExplosives(context: ExplosivesContext): Explosives {
       halfWidth: crossHalfWidth(mesh),
       fire: use.fire,
       age: 0,
-      ...(use.explosive !== undefined ? { body: explosiveBody, aligned: isRocket, motor: isRocket && arsenal.explosives.get(use.explosive)?.kind === 'shaped_charge' } : {}),
+      ...(use.explosive !== undefined ? { body: explosiveBody, aligned: isRocket } : {}),
     })
+    const tracer = explosiveBody?.tracerBurning ? explosiveBody.explosive.flight?.tracer : undefined
+    if (tracer) rideOn(projectiles.at(-1)!, ROUND_TRACER, (body) => body.tracerBurning, { life: tracer.burn })
     if (!isRocket && !isMolotov && use.explosive !== undefined) context.audio?.play(GRENADE_PIN_SOUND, { position: use.origin })
     const key = isRocket ? 'act.launch' : isMolotov ? 'act.throw.molotov' : 'act.throw.grenade'
     action(isRocket ? 'launch_projectile' : 'throw_projectile', translate(key, { weapon: context.toolName(), fuse: format(use.fuse, 1), arm: format(use.armDistance ?? 0, 0) }), {
@@ -436,15 +452,6 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     const point: Vec3 = [from[0] + (to[0] - from[0]) * share, level, from[2] + (to[2] - from[2]) * share]
     return context.waterLevelAt(point[0], point[2]) === null ? null : point
   }
-  // an impact fuze (a rocket, a 40 mm grenade) goes off on the water as on anything hard it meets
-  const impactProbeOf = (halfWidth: number): SurfaceProbe => (from, to) => {
-    const hit = surfaceProbeOf(halfWidth)(from, to)
-    const water = waterCrossing(from, to)
-    if (!water) return hit
-    if (hit && Math.hypot(hit.point[0] - from[0], hit.point[1] - from[1], hit.point[2] - from[2]) < Math.hypot(water[0] - from[0], water[1] - from[1], water[2] - from[2])) return hit
-    return { point: water, normal: [0, 1, 0], ground: true }
-  }
-
   /** The point of the object's box (its center, its corners, the closest to the charge) that takes the most of the blast, or undefined when none is inside the cone. */
   const mostExposedPoint = (box: THREE_NS.Box3, detonation: Detonation): Vec3 | undefined => {
     const { min, max } = box
@@ -590,10 +597,9 @@ export function createExplosives(context: ExplosivesContext): Explosives {
   const stepBody = (projectile: Projectile, body: ExplosiveBody, dt: number): void => {
     const from: Vec3 = [body.position[0], body.position[1], body.position[2]]
     if (projectile.engine !== undefined && context.physics) followEngine(projectile.mesh, projectile.engine, body, context.physics)
-    const isImpactFuzed = body.isTriggeredBy('impact')
-    const events = body.step(dt, isImpactFuzed ? impactProbeOf(projectile.halfWidth) : surfaceProbeOf(projectile.halfWidth))
-    // anything else thrown in falls through the surface with a splash and sinks
-    const entry = isImpactFuzed ? null : waterCrossing(from, body.position)
+    const events = body.step(dt, surfaceProbeOf(projectile.halfWidth))
+    // water is no hard target: whatever crosses its surface (a thrown charge, a rocket, a 40 mm grenade) goes in with a splash, and an impact fuze goes off on what it meets under it
+    const entry = waterCrossing(from, body.position)
     if (entry) context.splash?.(entry, body.velocity)
     projectile.pos.set(body.position[0], body.position[1], body.position[2])
     projectile.mesh.position.copy(projectile.pos)
@@ -605,6 +611,10 @@ export function createExplosives(context: ExplosivesContext): Explosives {
         action('dud', translate('act.dud', { weapon: context.toolName(projectile.weapon), distance: format(body.travelled, 1), arm: format(projectile.armDistance ?? 0, 0) }), { data: { weapon: projectile.weapon, point: event.point } })
         lieInert(projectile, body, event.point)
       } else if (event.type === 'detonate') detonate(projectile, event.detonation)
+      else if (event.type === 'ignite') {
+        rideOn(projectile, ROCKET_TRAIL, (body) => body.motorBurning)
+        projectile.roar = context.audio?.loop(ROCKET_MOTOR.loop)
+      }
     }
   }
 
@@ -617,7 +627,6 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     const rebound = speed > 1e-6 ? Math.min(DUD_REBOUND * speed, DUD_MAX_REBOUND) / speed : 0
     projectile.vel.set(-vx * rebound, -vy * rebound, -vz * rebound)
     projectile.body = undefined
-    projectile.motor = false
     projectile.inert = DUD_LIE_SECONDS
     projectile.mesh.position.copy(projectile.pos)
     projectile.mesh.userData.dud = true

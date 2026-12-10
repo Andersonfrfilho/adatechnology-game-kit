@@ -147,7 +147,7 @@ describe('recipes', () => {
     const recipes = readOutput<Recipe[]>('recipes')
     const inputs = recipes.flatMap((recipe) => recipe.inputs)
     expect(inputs.flatMap((input) => input.world ?? []).sort()).toEqual(['cabinet', 'door', 'soil', 'table'])
-    expect(inputs.filter((input) => input.fluid).map((input) => input.fluid)).toEqual(['water', 'water'])
+    expect(inputs.filter((input) => input.fluid).map((input) => input.fluid)).toEqual(['water', 'water', 'water', 'water', 'water'])
     expect(recipes.flatMap((recipe) => recipe.tools.flatMap((tool) => tool.world ?? [])).every((station) => station === 'fire')).toBe(true)
   })
 })

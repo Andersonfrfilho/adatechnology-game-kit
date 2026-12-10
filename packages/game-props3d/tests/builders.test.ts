@@ -10,15 +10,13 @@ const props = create(undefined, { document: stubDocument() })
  */
 const TOLERANCE = 0.25
 const OVERHANG: Partial<Record<PropType, number>> = {
-  palm_tree: 1.6, // fronds spread well beyond the trunk
   fallen_chair: 0.8, // a 0.5 m chair lying on its side
   double_bed_modern: 0.6, // wide headboard and the two bedside tables
   bbq_simple: 0.45, // firewood stacked next to it
-  pool: 0.4, // coping around the water (0.32 m)
+  pool: 0.5, // the coping reaches 0.47 m past the water: over the tile, the wall and 25 cm onto the deck
   blood_stains: 0.6, // splatter and drag marks
   barricade: 0.55, // planks leaning out of the footprint
   open_door: 0.8, // the leaf swings open
-  slide: 0.95, // ladder and rails
   home_office: 0.7, // chair pulled out in front of the desk
   soaking_tub: 0.65, // step beside the tub
   deck: 0.45, // front step
@@ -29,7 +27,8 @@ describe('catalog', () => {
   it('has a builder for every type and a type for every builder', () => {
     expect([...props.names].sort()).toEqual(TYPE_DEFS.map((t) => t.id).sort())
     expect(props.types.map((t) => t.id).sort()).toEqual([...props.names].sort())
-    expect(props.names.length).toBeGreaterThanOrEqual(57)
+    // 56 until the plants left for the vegetation SDK (owner, 2026-12-07: floor, table and hanging plants, fruit tree, palm)
+    expect(props.names.length).toBeGreaterThanOrEqual(51)
   })
   it('type ids are English snake_case and groups are known', () => {
     for (const t of props.types) {
@@ -41,7 +40,7 @@ describe('catalog', () => {
     }
   })
   it('renames follow the migration examples', () => {
-    for (const id of ['picture_small', 'wall_ac', 'ac_condenser', 'window_boards', 'sandbags', 'floor_plant', 'lawn', 'pool', 'sauna', 'water_bottle_crates'] as const) {
+    for (const id of ['picture_small', 'wall_ac', 'ac_condenser', 'window_boards', 'sandbags', 'lawn', 'pool', 'sauna', 'water_bottle_crates'] as const) {
       expect(props.names).toContain(id)
     }
   })
@@ -131,10 +130,10 @@ describe('item fields', () => {
   })
 
   it('different seeds give different details; the same seed gives the same', () => {
-    const a = JSON.stringify(draw('floor_plant', { seed: 1 }))
-    expect(JSON.stringify(draw('floor_plant', { seed: 2 }))).not.toBe(a)
-    expect(JSON.stringify(draw('floor_plant', { seed: 1 }))).toBe(a)
-    expect(JSON.stringify(draw('floor_plant', { seed: '1' }))).toBe(JSON.stringify(draw('floor_plant', { seed: '1' })))
+    const a = JSON.stringify(draw('clothes_on_floor', { seed: 1 }))
+    expect(JSON.stringify(draw('clothes_on_floor', { seed: 2 }))).not.toBe(a)
+    expect(JSON.stringify(draw('clothes_on_floor', { seed: 1 }))).toBe(a)
+    expect(JSON.stringify(draw('clothes_on_floor', { seed: '1' }))).toBe(JSON.stringify(draw('clothes_on_floor', { seed: '1' })))
   })
 
   it('variants: blinds use wood, window boards can cross', () => {

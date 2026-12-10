@@ -48,7 +48,7 @@ export function specimenSpec(THREE: Three, engine: FloorplanEngineLike, def: Spe
   if (!made) {
     const plan = engine.generate(def.template, { seed: def.seed ?? 1, ...(def.state ? { state: def.state } : {}) })
     // no world: the house is drawn only to describe its structure and thrown away
-    const house = create(THREE, { ...houseOptions, destruction: undefined, destructionRenderer: undefined, interactives: undefined, vegetation: undefined, fleet: null }).build(plan, { quality: 'game', terrain: false, noPerimeter: true })
+    const house = create(THREE, { ...houseOptions, destruction: undefined, destructionRenderer: undefined, interactives: undefined, fleet: null }).build(plan, { quality: 'game', terrain: false, noPerimeter: true })
     const spec = house.structure.spec({ wallDetail: 'coarse', ...(def.portico ? { portico: true } : {}), ...(def.sizing ?? {}) })
     house.dispose()
     made = { spec, plan }

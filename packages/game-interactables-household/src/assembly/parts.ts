@@ -9,6 +9,12 @@ import type { AssembledPiece, BodyPiece } from './pieces'
 
 /** Metres above the floor a piece's foot may stand and still be set in the ground, for a type fixed where it is laid (a pole, a mast). */
 const GROUND_TOUCH = 0.02
+/** How far (m) in front of the backmost piece another may stand and still be screwed to the wall, for a type fixed on the wall (the back plate of an air conditioner). */
+const BACK_FLUSH = 0.002
+/** What is never screwed to a wall: it hangs from what is. */
+const SOFT = new Set(['fabric', 'foam', 'paper', 'foliage'])
+/** What holds a fixed type where it is laid: its foot set in the ground (a pole, a sink), its back screwed to the wall (an air conditioner), or nothing (it stands free). */
+export type PartsHold = 'ground' | 'wall' | 'none'
 /** Side of the blocks a reinforced concrete piece comes off in (`PartSpec.units`), metres: one bay of its cage, as the house's members. */
 const CAGE_UNIT = 0.1
 /** Thinnest concrete piece that holds a cage (two covers and a bar): the pole's rings, a liner or a cap are concrete without steel. */
@@ -65,15 +71,23 @@ interface PartsParams {
   all: readonly AssembledPiece[]
   /** The pack's real mass of the object, kg. */
   massKg: number | undefined
-  planted: boolean
+  hold: PartsHold
 }
 
-export function partsOf({ type, spec, pieces, all, massKg, planted }: PartsParams): AssembledPart[] {
+/** Whether the piece is what holds the object where it is fixed: at its foot on the ground, or flush with its back on the wall. */
+function holdsObject(piece: AssembledPiece, hold: PartsHold, back: number): boolean {
+  if (piece.mover) return false
+  if (hold === 'ground') return piece.box[1] <= GROUND_TOUCH
+  return hold === 'wall' && !SOFT.has(piece.material) && piece.box[2] <= back + BACK_FLUSH
+}
+
+export function partsOf({ type, spec, pieces, all, massKg, hold }: PartsParams): AssembledPart[] {
   const body: Body = spec.destruction ?? {}
   const totalWeight = all.reduce((sum, piece) => sum + weightOf(piece), 0) || 1
+  const back = Math.min(...pieces.filter((piece) => !SOFT.has(piece.material)).map((piece) => piece.box[2]))
   const parts = all.map((piece) => {
     const extra: Partial<PartSpec> = {}
-    if (planted && !piece.mover && piece.box[1] <= GROUND_TOUCH) extra.anchored = true
+    if (holdsObject(piece, hold, back)) extra.anchored = true
     Object.assign(extra, bodyBuildOf(piece, body))
     const own = piece.mover ? piece.tag : undefined
     if (own?.explodes) extra.explodes = { ...own.explodes }

@@ -128,6 +128,8 @@ export interface Player {
   look(position: Vec3, target: Vec3): void
   /** Camera kick in degrees. */
   kick(pitchDeg: number, yawDeg: number): void
+  /** Turns the view by radians that do not come back on their own (a tired arm's sway: the next step turns it back). */
+  turnBy(pitch: number, yaw: number): void
   /** Move the player by a world offset on the floor plane, stopped by the colliders and the arena limit (scripted walks). */
   moveBy(dx: number, dz: number): void
   /** Where the keys ask to go on the floor: a unit `[x, z]`, or `[0, 0]`. */
@@ -142,6 +144,8 @@ export interface Player {
   setSeated(seated: boolean): void
   /** Lowers the eye by this many metres, eased (bending over something low); 0 stands up. */
   setBend(metres: number): void
+  /** Turns the eye down by this many radians over the look, the look itself kept (the eyes on the food raised to the mouth); 0 looks where the look is. */
+  setNod(radians: number): void
   /** Keeps the view within `range` radians of `yaw`, and the pitch between `pitchMin` and `pitchMax` when given; null frees it. */
   setLookLimit(limit: LookLimit | null): void
   /** The floor offset the player tried to walk (keys, `moveBy`, `walk`) since the last call, blocked or not; the call resets it. */
@@ -234,6 +238,8 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   /** Seconds of stun left, and the phase of the sway it gives the view. */
   let stunLeft = 0
   let stunPhase = 0
+  /** How far the eye turns down under the look (`setNod`). */
+  let nod = 0
   /** Which way the view rolls when the body falls: toward the side the shove came from. */
   let rollSide = 1
   const apply = (): void => {
@@ -244,7 +250,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     const sway = Math.min(1, stunLeft / STUN_FULL)
     const swayPitch = STUN_PITCH * sway * Math.sin(stunPhase * 1.3)
     const swayRoll = STUN_ROLL * sway * Math.sin(stunPhase * 0.9 + 1)
-    euler.set(pitch + ((knockedForward ? LYING_PITCH_FACE_DOWN : LYING_PITCH) - pitch) * fallen + swayPitch, yaw, LYING_ROLL * rollSide * fallen + swayRoll, 'YXZ')
+    euler.set(pitch - nod * (1 - fallen) + ((knockedForward ? LYING_PITCH_FACE_DOWN : LYING_PITCH) - pitch) * fallen + swayPitch, yaw, LYING_ROLL * rollSide * fallen + swayRoll, 'YXZ')
     cam.quaternion.setFromEuler(euler)
     const standing = eye - CROUCH_DROP * crouch - bend
     const posY = locomotion.flying ? locomotion.drawnFeet + standing : locomotion.drawnFeet + standing + (LYING_EYE - standing) * fallen
@@ -589,12 +595,23 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       pitch = Math.atan2(dy, Math.hypot(dx, dz))
       apply()
     },
+    setNod(radians) {
+      if (radians === nod) return
+      nod = radians
+      // turned between the room's steps, right before the held thing is placed against the view: the body's eyes go back at once
+      applyMoved()
+    },
     kick(pitchDeg, yawDeg) {
       const before = pitch
       pitch = Math.max(-1.5, Math.min(1.5, pitch + (pitchDeg * Math.PI) / 180))
       yaw += (yawDeg * Math.PI) / 180
       recoilDebt.pitch += (pitch - before) * recoilReturn.share
       recoilDebt.yaw += ((yawDeg * Math.PI) / 180) * recoilReturn.share
+      applyMoved()
+    },
+    turnBy(dPitch, dYaw) {
+      pitch = Math.max(-1.5, Math.min(1.5, pitch + dPitch))
+      yaw += dYaw
       applyMoved()
     },
     moveBy(dx, dz) {

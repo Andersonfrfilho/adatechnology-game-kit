@@ -3,15 +3,14 @@
 // by one. The area has no items of its own: every piece is the owning module's, by its catalogue id. An id the room does not have is said in the log and fails the
 // scenario, so a piece added to the SDK that does not reach the room breaks the check.
 import type { GroundLayout, ModuleArea, ModuleHost, ModuleScenario, TestableItem, TestableModule } from '@adatechnology/game-contracts'
-import { houseCatalogueCases, houseCatalogueRoomId } from '@adatechnology/game-floorplan-three/testing'
-import { defaultHouseCatalogueContent } from '@adatechnology/game-kit-defaults'
-import { ITEM_PREFIX } from '@adatechnology/game-items-three'
+import { MATERIALS, bluntBlowDamage } from '@adatechnology/game-destruction'
 import type { ItemSize, ScenarioContext, SpawnedObject } from '@adatechnology/game-test-room'
 import type * as ThreeNamespace from 'three'
 
 import type { Locale } from './house-tables-data.js'
-import { PLAN_FURNITURE_WITHOUT_PIECE, houseCatalogue, houseCatalogueIds, layHouseComplete, planCatalogueTypes } from './house-complete-layout.js'
+import { PLAN_FURNITURE_WITHOUT_PIECE, guardOnlyIds, houseCatalogue, houseCatalogueIds, layHouseComplete, planCatalogueTypes } from './house-complete-layout.js'
 import type { HouseCompleteLayout } from './house-complete-layout.js'
+import { drawnAgain, drawnHitOf, drawnTargetsOf, hiddenMeshes, holdOf, isBroken, isLive, pickAndLetGo, resistsBlows, surfaceHitOf } from './house-trial-measure.js'
 
 export const HOUSE_COMPLETE_ID = 'house_complete'
 /** Type of the log entry that names the catalogue ids the area could not lay. */
@@ -26,7 +25,7 @@ const HAND_TOOL = 'hand'
 const BLOW_ENERGY = 4000
 const MAX_BLOWS = 16
 const SHOT_PULLS = 20
-const SHOTS = 3
+const MAX_SHOT_AIMS = 24
 const USE_SECONDS = 4
 const USE_TRIES = 2
 
@@ -46,6 +45,12 @@ export interface HouseItemTrial {
   readonly picked: boolean
   readonly shot: boolean
   readonly broken: boolean
+  /** The material of every part holds out against the blows (concrete, stone, thick steel): a piece that stays whole is right, not a defect. */
+  readonly resists: boolean
+  /** The invariants the room failed on it once broken and settled: `broken_floating` (left on nothing), `kit_energy` (grupo D, §8.8). */
+  readonly invariants: readonly string[]
+  /** Meshes hidden by the break that were drawn again while it settled (grupo F): 0 when nothing came back. */
+  readonly cameBack: number
   /** What a trial threw, if one did (that trial counts as failed). */
   readonly errors: readonly string[]
 }
@@ -109,33 +114,40 @@ function partTargetsOf(THREE: Three, so: SpawnedObject): Triple[] {
 }
 
 /**
- * Where the player's aim lands on the piece: the room's own aim (`inspect`, what the crosshair names) tried from each eye at the middle of each part, then over a
- * grid of its box (a table's middle is the air under its top, a pool's is water), until it names the piece. The front eye at the middle of the box when none does.
+ * The aims at a piece, one after another: an eye and a point where the room's own aim (`inspect`, what the crosshair names) names the piece, tried from each eye at the
+ * middle of each part, then over a grid of its box (a table's middle is the air under its top, a pool's is water). With `drawn`, only points on what the piece draws and the
+ * middles of its drawn triangles first: a round meets the drawn faces within the shape of a part, so the air of a leafy or lattice piece is no aim for a shot.
  */
-function sightOf({ room, THREE }: Trial, so: SpawnedObject): { eye: Triple; target: Triple } {
+function* aimsOf({ room, THREE }: Trial, so: SpawnedObject, drawn: boolean): Generator<{ eye: Triple; target: Triple }> {
   const box = new THREE.Box3().setFromObject(so.root)
   const z = (box.min.z + box.max.z) / 2
   const grid = HEIGHTS.flatMap((fy) => GRID.map((fx): Triple => [box.min.x + fx * (box.max.x - box.min.x), box.min.y + fy * (box.max.y - box.min.y), z]))
-  const targets = [...partTargetsOf(THREE, so), ...grid]
-  const eyes = eyesOf(THREE, so)
-  for (const eye of eyes) {
+  const targets = drawn ? [...drawnTargetsOf(THREE, so.root), ...partTargetsOf(THREE, so), ...grid] : [...partTargetsOf(THREE, so), ...grid]
+  for (const eye of eyesOf(THREE, so)) {
     for (const target of targets) {
-      room.look(eye, target)
-      if (room.inspect()?.objectId === so.objectId) return { eye, target }
+      const point = drawn ? drawnHitOf(THREE, so.root, eye, target) : target
+      if (!point) continue
+      room.look(eye, point)
+      if (room.inspect()?.objectId === so.objectId) yield { eye, target: point }
     }
   }
-  const centre = box.getCenter(new THREE.Vector3())
-  return { eye: eyes[0] as Triple, target: [centre.x, centre.y, centre.z] }
 }
 
-/** Looks at the piece where the aim names it; returns the point aimed at. */
-function aimAt(trial: Trial, so: SpawnedObject): Triple {
-  const { eye, target } = sightOf(trial, so)
-  trial.room.look(eye, target)
-  return target
+/** Where the player's aim lands on the piece: the first of its aims; the front eye at the middle of the box when none names it. */
+function sightOf(trial: Trial, so: SpawnedObject): { eye: Triple; target: Triple } {
+  const first = aimsOf(trial, so, false).next()
+  if (!first.done) return first.value
+  const centre = new trial.THREE.Box3().setFromObject(so.root).getCenter(new trial.THREE.Vector3())
+  return { eye: eyesOf(trial.THREE, so)[0] as Triple, target: [centre.x, centre.y, centre.z] }
 }
 
-const isLive = (room: Room, objectId: string): boolean => room.spawned().some((so) => so.objectId === objectId)
+/** Looks at the piece where the aim names it; returns the eye and the point aimed at. */
+function aimAt(trial: Trial, so: SpawnedObject): { eye: Triple; target: Triple } {
+  const sight = sightOf(trial, so)
+  trial.room.look(sight.eye, sight.target)
+  return sight
+}
+
 const entriesOf = (room: Room, objectId: string): number => room.log.entries({ objectId }).length
 const isHurt = (room: Room, objectId: string): boolean => (room.world.state(objectId)?.parts ?? []).some((part) => part.status !== 'intact' || part.hp < part.maxHp || part.holes.length > 0)
 
@@ -165,12 +177,8 @@ function tryPick(trial: Trial, so: SpawnedObject): boolean {
   const { room, step } = trial
   room.setTool(HAND_TOOL)
   aimAt(trial, so)
-  if (!room.grab()) return false
-  step(0.2)
   // let go of it where it is: the hands only had to take it
-  room.grab()
-  step(0.3)
-  return true
+  return pickAndLetGo({ room, step })
 }
 
 /** Pulls the trigger until the pistol fires: it waits for its draw, and is reloaded (as the R key does) when its magazine is empty. */
@@ -188,25 +196,39 @@ function tryShot(trial: Trial, so: SpawnedObject): boolean {
   const before = entriesOf(room, so.objectId)
   const reached = (): boolean => !isLive(room, so.objectId) || isHurt(room, so.objectId) || entriesOf(room, so.objectId) > before
   room.setTool(SHOT_TOOL)
-  // the round leaves the muzzle, a hand below the eye: a thin or low piece can take a second or third shot to be hit, as for a player
-  for (let shot = 0; shot < SHOTS && !reached(); shot++) {
-    aimAt(trial, so)
+  // a round meets the drawn faces within the shape of a part, so one aim can miss a leafy or thin piece that another hits: each pull is a new aim, as a player moves the crosshair
+  const aims = aimsOf(trial, so, true)
+  for (let shot = 0; shot < MAX_SHOT_AIMS && !reached(); shot++) {
+    const next = aims.next()
+    const aim = next.done ? sightOf(trial, so) : next.value
+    room.look(aim.eye, aim.target)
     fire(trial)
     step(0.35)
   }
   return reached()
 }
 
-const isBroken = (room: Room, objectId: string): boolean => !isLive(room, objectId) || (room.world.state(objectId)?.parts ?? []).some((part) => part.status !== 'intact')
+/** Seconds a broken piece is left to fall and settle before what is left of it is read (docs/checklist-ajustes.md §0 grupos D e F). */
+const SETTLE_SECONDS = 3
+
+/** The invariants the room failed on a piece (`check`/`fail`): what was left of it on nothing (grupo D), energy a rule of the kit made (§8.8). */
+function failedInvariants(room: Room, objectId: string): string[] {
+  return room.log.entries({ channel: 'check', type: 'fail', objectId }).map((entry) => String((entry.data as { invariant?: unknown } | undefined)?.invariant ?? 'fail'))
+}
+
+const MATERIAL_BY_ID = new Map(MATERIALS.map((material) => [material.id as string, material]))
+const BLOW_RULES = { materialOf: (id: string) => MATERIAL_BY_ID.get(id), damageOf: bluntBlowDamage }
 
 function tryBreak(trial: Trial, so: SpawnedObject): boolean {
   const { room, step } = trial
-  for (let blow = 0; blow < MAX_BLOWS && !isBroken(room, so.objectId); blow++) {
-    const point = aimAt(trial, so)
-    room.world.hit(so.objectId, { type: 'blunt', point, direction: [0, -0.3, -1], energy: BLOW_ENERGY, radius: 0.25, source: 'test' })
+  const intact = holdOf(room, so.objectId)
+  for (let blow = 0; blow < MAX_BLOWS && !isBroken(room, so.objectId, intact); blow++) {
+    const { eye, target } = aimAt(trial, so)
+    const { point, direction } = surfaceHitOf(room, so.objectId, eye, target)
+    room.world.hit(so.objectId, { type: 'blunt', point, direction, energy: BLOW_ENERGY, radius: 0.25, source: 'test' })
     step(0.25)
   }
-  return isBroken(room, so.objectId)
+  return isBroken(room, so.objectId, intact)
 }
 
 /** Runs a trial; one that throws is a failed trial of that piece, said in `errors`, and the next pieces are still tried. */
@@ -221,9 +243,14 @@ function attempt<T>(errors: string[], run: () => T, failed: T): T {
 
 export type HandTrial = Pick<HouseItemTrial, 'item' | 'looked' | 'used' | 'picked' | 'errors'>
 
+/** The hands take pieces up and let them go, one after another (a piece let go of lies at the feet, in front of the next ones); a piece too heavy to lift is not picked. */
+function takeTrialsOf(trial: Trial, pieces: readonly SpawnedObject[], errors: string[][]): boolean[] {
+  return pieces.map((so, index) => attempt(errors[index] as string[], () => tryPick(trial, so), false))
+}
+
 /**
  * What the hands try on every piece, as a player does, a pass at a time so no trial gets in the way of the next one: look at each piece first, then open each
- * one, then pick each one up (a piece let go of lies at the feet, in front of the next ones).
+ * one, then pick each one up.
  */
 export function handTrialsOf(trial: Trial, pieces: readonly SpawnedObject[]): HandTrial[] {
   const errors = pieces.map((): string[] => [])
@@ -233,7 +260,7 @@ export function handTrialsOf(trial: Trial, pieces: readonly SpawnedObject[]): Ha
     return trial.room.inspect()?.objectId === so.objectId
   })
   const used = pieces.map((so, index) => attempt<boolean | null>(errors[index] as string[], () => tryUse(trial, so), false))
-  const picked = pieces.map((so, index) => attempt(errors[index] as string[], () => tryPick(trial, so), false))
+  const picked = takeTrialsOf(trial, pieces, errors)
   return pieces.map((so, index) => ({ item: so.itemId, looked: looked[index] === true, used: used[index] ?? null, picked: picked[index] === true, errors: errors[index] ?? [] }))
 }
 
@@ -241,12 +268,13 @@ export function handTrialsOf(trial: Trial, pieces: readonly SpawnedObject[]): Ha
 export function damageTrialOf(trial: Trial, so: SpawnedObject, hands: HandTrial): HouseItemTrial {
   const errors = [...hands.errors]
   const shot = attempt(errors, () => isLive(trial.room, so.objectId) && tryShot(trial, so), false)
+  const resists = resistsBlows({ room: trial.room, objectId: so.objectId, rules: BLOW_RULES, energy: BLOW_ENERGY, blows: MAX_BLOWS })
   const broken = attempt(errors, () => tryBreak(trial, so), false)
-  return { ...hands, shot, broken, errors }
+  const hidden = hiddenMeshes(so.root)
+  trial.step(SETTLE_SECONDS)
+  const cameBack = drawnAgain(hidden)
+  return { ...hands, shot, broken, resists, invariants: failedInvariants(trial.room, so.objectId), cameBack, errors }
 }
-
-/** The room ids of the cases the guards run and the room must not lay (a plan type the house draws as a household object). */
-const guardOnlyIds = new Set(houseCatalogueCases(defaultHouseCatalogueContent()).filter((entry) => !entry.inRoom).map((entry) => houseCatalogueRoomId({ entry, goodsPrefix: ITEM_PREFIX })))
 
 function scenariosOf(locale: Locale, layout: () => HouseCompleteLayout, three: () => Three | null): Array<ModuleScenario<ScenarioContext>> {
   const T = (pt: string, en: string): string => (locale === 'en' ? en : pt)
@@ -283,20 +311,25 @@ function scenariosOf(locale: Locale, layout: () => HouseCompleteLayout, three: (
           return
         }
         const floor = layout().onFloor
-        const pieces = spawned.filter((so) => floor.has(so.itemId) || layout().onWall.has(so.itemId))
+        const isPiece = (so: SpawnedObject): boolean => floor.has(so.itemId) || layout().onWall.has(so.itemId)
         // every piece is handled before any is shot or broken: debris of a neighbour must not stand between the hand and a door
+        const pieces = spawned.filter(isPiece)
         const hands = handTrialsOf({ room, step, THREE }, pieces)
         const trials = pieces.map((so, index) => {
           const trial = damageTrialOf({ room, step, THREE }, so, hands[index] as HandTrial)
           room.log.add({ channel: 'action', type: HOUSE_COMPLETE_TRIAL_LOG, text: `${trial.item}: ${JSON.stringify(trial)}`, itemId: trial.item, data: { ...trial } })
           return trial
         })
-        const failed = (key: 'looked' | 'shot' | 'broken'): string[] => trials.filter((trial) => !trial[key]).map((trial) => trial.item)
+        const failed = (key: 'looked' | 'shot' | 'broken'): string[] => trials.filter((trial) => !trial[key] && !(key === 'broken' && trial.resists)).map((trial) => trial.item)
         const stuck = trials.filter((trial) => trial.used === false).map((trial) => trial.item)
         expect(failed('looked').length === 0, T(`Vistos pela mira: ${trials.length - failed('looked').length} de ${trials.length}`, `Seen by the aim: ${trials.length - failed('looked').length} of ${trials.length}`), { failed: failed('looked') })
         expect(stuck.length === 0, T(`Portas e gavetas que abriram: ${trials.filter((trial) => trial.used).length}; que não abriram: ${stuck.length}`, `Doors and drawers that opened: ${trials.filter((trial) => trial.used).length}; that did not: ${stuck.length}`), { stuck })
         expect(failed('shot').length === 0, T(`Levaram o tiro: ${trials.length - failed('shot').length} de ${trials.length}`, `Took the shot: ${trials.length - failed('shot').length} of ${trials.length}`), { failed: failed('shot') })
         expect(failed('broken').length === 0, T(`Quebraram: ${trials.length - failed('broken').length} de ${trials.length}`, `Broke: ${trials.length - failed('broken').length} of ${trials.length}`), { failed: failed('broken') })
+        const floating = trials.filter((trial) => trial.invariants.length > 0).map((trial) => `${trial.item}: ${trial.invariants.join(', ')}`)
+        expect(floating.length === 0, T(`Quebrados sem nada no ar nem energia criada: ${trials.length - floating.length} de ${trials.length}`, `Broken with nothing left in the air and no energy made: ${trials.length - floating.length} of ${trials.length}`), { failed: floating })
+        const cameBack = trials.filter((trial) => trial.cameBack > 0).map((trial) => `${trial.item}: ${trial.cameBack}`)
+        expect(cameBack.length === 0, T(`Nada do que quebrou voltou: ${trials.length - cameBack.length} de ${trials.length}`, `Nothing that broke came back: ${trials.length - cameBack.length} of ${trials.length}`), { failed: cameBack })
         expect(true, T(`Pegos com a mão: ${trials.filter((trial) => trial.picked).length} de ${trials.length}`, `Picked up by hand: ${trials.filter((trial) => trial.picked).length} of ${trials.length}`), { picked: trials.filter((trial) => trial.picked).map((trial) => trial.item) })
       },
     },

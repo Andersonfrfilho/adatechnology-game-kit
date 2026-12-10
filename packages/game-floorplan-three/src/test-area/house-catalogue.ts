@@ -36,11 +36,23 @@ export interface HouseCatalogueCase {
   /** The household type a plan type stands as in a house (`TYPE_MAP`), on its `household-assembly` case. */
   readonly householdType?: string
   /**
-   * The whole-house room lays this case. A plan type the house draws as a household object is laid as that object only. A plan plant is laid by its plan
-   * path still: the room's vegetation offers 18 plants, not the species the house draws (the guards run the species; the room moves to them with G1).
+   * The type this case is a size or shape of (`pool_large` of `pool`): the room lays the one object, and the guards still run every size (they are different
+   * assemblies). Absent on the case the room lays.
+   */
+  readonly variantOf?: string
+  /**
+   * The whole-house room lays this case. A plan type the house draws as a household object is laid as that object only; a size variant is laid as its base
+   * object; a plan plant is not laid at all, its species are (`source: 'vegetation'`, the ones the house's vegetation draws).
    */
   readonly inRoom: boolean
 }
+
+/** The residential categories of a plant: what the house draws from `houseVegetationMaps` (or, for the hanging plant, as a pot with no species at all). */
+const PLANT_CATEGORIES: ReadonlySet<string> = new Set(['plant', 'tree', 'tree_large', 'shrub', 'planter_bed', 'garden_bed'])
+
+/** The suffix of a size or shape of one object (`office_desk_large`, `coffee_table_round`). */
+const SIZE_VARIANT = /_(small|medium|large|round)$/
+
 
 /**
  * Types of the residential catalogue that `furnitureSpec` (the public way to draw one piece of furniture) cannot draw on its own, with why. They are not
@@ -88,21 +100,44 @@ function householdTypeOf(type: string): string {
   return entry?.type ?? entry?.compound ?? type
 }
 
+/**
+ * Each type that is a size of another one, to the type the room lays for the object: the base (`pool`) when it is in the list, else the first size listed.
+ * The list is one source's (household, or the plan's furniture), in its order.
+ */
+function variantBases(types: readonly string[]): Map<string, string> {
+  const groups = new Map<string, string[]>()
+  for (const type of types) groups.set(type.replace(SIZE_VARIANT, ''), [...(groups.get(type.replace(SIZE_VARIANT, '')) ?? []), type])
+  const bases = new Map<string, string>()
+  for (const [base, members] of groups) {
+    if (members.length < 2) continue
+    const laid = members.includes(base) ? base : (members[0] as string)
+    for (const member of members) if (member !== laid) bases.set(member, laid)
+  }
+  return bases
+}
+
 function furnitureCases(furniture: HouseCatalogueContent['furniture']): HouseCatalogueCase[] {
-  return planFurnitureTypes(furniture).flatMap((type): HouseCatalogueCase[] => {
+  const types = planFurnitureTypes(furniture)
+  const categoryOf = new Map(furniture.map((entry) => [entry.type, entry.category ?? '']))
+  const { VEG_MAP, VEG_PLANTER } = houseVegetationMaps()
+  const isPlant = (type: string): boolean => PLANT_CATEGORIES.has(categoryOf.get(type) ?? '') || Object.hasOwn(VEG_MAP, type) || Object.hasOwn(VEG_PLANTER, type)
+  const bases = variantBases(types.filter((type) => !Object.hasOwn(TYPE_MAP, type) && !isPlant(type)))
+  return types.flatMap((type): HouseCatalogueCase[] => {
     const plan = { source: 'furniture', type, path: 'plan', id: `furniture:${type}@plan` } as const
     if (Object.hasOwn(TYPE_MAP, type)) {
       const assembled = { source: 'furniture', type, path: 'household-assembly', householdType: householdTypeOf(type), inRoom: false } as const
       return [{ ...plan, inRoom: false }, { ...assembled, id: `furniture:${type}@household-assembly` }]
     }
-    return [{ ...plan, inRoom: true }]
+    const variantOf = bases.get(type)
+    if (variantOf !== undefined) return [{ ...plan, variantOf, inRoom: false }]
+    return [{ ...plan, inRoom: !isPlant(type) }]
   })
 }
 
 function vegetationCases(): HouseCatalogueCase[] {
   const { VEG_MAP, VEG_PLANTER } = houseVegetationMaps()
   const species = new Set([...Object.values(VEG_MAP), ...Object.values(VEG_PLANTER)].flat())
-  return [...species].map((type) => ({ id: `vegetation:${type}`, source: 'vegetation', type, path: 'species', inRoom: false }))
+  return [...species].map((type) => ({ id: `vegetation:${type}`, source: 'vegetation', type, path: 'species', inRoom: true }))
 }
 
 function goodsCases(goods: HouseCatalogueContent['goods']): HouseCatalogueCase[] {
@@ -112,10 +147,15 @@ function goodsCases(goods: HouseCatalogueContent['goods']): HouseCatalogueCase[]
 
 /**
  * Every case of the house catalogue: the household types, the furniture of the plans (a type the house draws as a household object or as plants has its
- * plan path too, both cases, §17), the species the house's vegetation draws and the goods the house keeps.
+ * plan path too, both cases, §17), the species the house's vegetation draws (laid in the room, in place of the plan's local plant drawings) and the goods the house keeps.
  */
 export function houseCatalogueCases(content: HouseCatalogueContent): HouseCatalogueCase[] {
-  const household = content.household.map((type): HouseCatalogueCase => ({ id: `household:${type}`, source: 'household', type, path: 'household-assembly', inRoom: true }))
+  const householdBases = variantBases(content.household)
+  const household = content.household.map((type): HouseCatalogueCase => {
+    const variantOf = householdBases.get(type)
+    const base = { id: `household:${type}`, source: 'household', type, path: 'household-assembly' } as const
+    return variantOf === undefined ? { ...base, inRoom: true } : { ...base, variantOf, inRoom: false }
+  })
   return [...household, ...furnitureCases(content.furniture), ...vegetationCases(), ...goodsCases(content.goods)]
 }
 

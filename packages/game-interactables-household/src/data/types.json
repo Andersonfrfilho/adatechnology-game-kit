@@ -460,7 +460,7 @@
     "y": 0,
     "solid": true,
     "pushable": true,
-    "massKg": 400
+    "massKg": 1400
   },
   {
     "id": "clothesline",
@@ -591,5 +591,49 @@
     "y": 0,
     "solid": true,
     "massKg": 4.5
+  },
+  {
+    "id": "gourmet_counter",
+    "group": "yard",
+    "w": 3,
+    "d": 0.7,
+    "h": 1.15,
+    "y": 0,
+    "solid": true,
+    "massKg": 900,
+    "fixed": true
+  },
+  {
+    "id": "gourmet_counter_small",
+    "group": "yard",
+    "w": 1.8,
+    "d": 0.65,
+    "h": 1.15,
+    "y": 0,
+    "solid": true,
+    "massKg": 600,
+    "fixed": true
+  },
+  {
+    "id": "fountain",
+    "group": "yard",
+    "w": 2,
+    "d": 2,
+    "h": 1.2,
+    "y": 0,
+    "solid": true,
+    "massKg": 1200,
+    "fixed": true
+  },
+  {
+    "id": "wall_ac",
+    "group": "electrical",
+    "w": 0.9,
+    "d": 0.25,
+    "h": 0.28,
+    "y": 2,
+    "solid": true,
+    "massKg": 11,
+    "fixed": true
   }
 ]

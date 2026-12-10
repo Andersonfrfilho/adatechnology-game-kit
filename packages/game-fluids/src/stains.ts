@@ -59,8 +59,19 @@ export const stainArea = (front: number[]): number => {
 
 export const meanRadius = (front: number[]): number => front.reduce((s, v) => s + v, 0) / front.length
 
-/** Thickness (m) a puddle of this liquid cannot get thinner than: 1 mm for water, thicker for viscous liquids. */
-export const minFilm = (def: LiquidDef): number => 0.001 * (1 + 0.8 * Math.log10(Math.max(1, def.viscosity)))
+/** Water's surface tension (N/m) and the gravity a puddle settles under (m/s²). */
+const WATER_TENSION = 0.072
+const GRAVITY = 9.81
+
+/**
+ * Thickness (m) a puddle of this liquid cannot get thinner than: the height surface tension holds a puddle at on a flat floor, `2·√(γ/ρg)·sin(θ/2)` (de Gennes, capillary
+ * length), 3.8 mm for water, about 1 mm for fuel that wets the floor; a viscous liquid stops spreading thicker still (honey, paint, oil).
+ */
+export const minFilm = (def: LiquidDef): number => {
+  const capillary = Math.sqrt((def.surfaceTension ?? WATER_TENSION) / (Math.max(1, def.density) * GRAVITY))
+  const held = 2 * capillary * Math.sin((((def.contactAngle ?? 90) * Math.PI) / 180) / 2)
+  return Math.max(held, 0.001 * (1 + 0.8 * Math.log10(Math.max(1, def.viscosity))))
+}
 
 /** Per-direction growth multipliers: low harmonics plus smoothed seeded noise, so the outline is never a disc. */
 export const makeNoise = (rng: Rng): number[] => {

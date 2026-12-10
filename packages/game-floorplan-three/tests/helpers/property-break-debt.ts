@@ -38,20 +38,20 @@
  * Since a fragment is lifted onto awake debris only where it is over that piece's face, a sliver meets the side of a chip higher than it as a wall and a wedged chip
  * stays held (2026-12-01, measured on all 200 on main 950fc0c, 30 failing before and 16 after, none new): 37, 41, 62, 68, 70, 109, 124, 145, 146, 153, 170, 171, 182
  * and 184 keep the invariants (`MENDED`; 69 and 78 already did on 950fc0c). 156 and 158 were measured as they fail on 950fc0c, before the change: 156 rises (a scrap of
- * 21 cm, 0.68 m) and 158 no longer rises but its debris still moves.
+ * 21 cm, 0.68 m) and 158 no longer rises but its debris still moves. 10 (the gas cylinder) stopped rising once the catalogue said its body is steel, not
+ * the moulded plastic of the default (docs/checklist-ajustes.md §0 grupo E).
+ *
+ * Since the rise guard follows a point of the piece's body, not its box centre (which jumps when a part comes off: a table that loses its legs, 0.34 m to 0.65 m with nothing
+ * moved), 51 (dining_table_small) keeps the invariants (`MENDED`). Of the 200, 55 (sauna: a strip 1 m long set 0.33 m up on the roof's edge), 90, 158 (the sauna), 188 and 197
+ * fail `unsettled`/`rise` as measured on 2026-12-05; 55 and 158 only with the sauna this branch draws, the others also on main.
+ *
+ * Since a fragment on a ledge keeps the surface it came from (55), the rolling radius covers wheel-like compounds (188), a piece resting on a steep top by one corner is
+ * not held by it (90, 197) and a pair born pinned goes to the engine (158) (2026-12-05, measured on all 200): nothing of the 200 fails; 55, 90, 158, 188 and 197 are `MENDED`.
  */
-export const KNOWN: Readonly<Record<string, string>> = {
-  10: 'rise · gas_cylinder',
-  33: 'rise · queen_bed',
-  34: 'rise · wardrobe',
-  53: 'rise · bbq_simple',
-  156: 'rise · sofa_xl',
-  158: 'rise · sauna',
-  161: 'rise · trash_bin',
-}
+export const KNOWN: Readonly<Record<string, string>> = {}
 
 /**
  * Cases of the default seed that failed when `KNOWN` was written and keep the invariants since (see above): `property-break.test.ts` runs each again, alone, so the
  * defect that made it fail cannot come back unseen (the suite itself runs only the first 24).
  */
-export const MENDED: readonly number[] = [37, 41, 62, 68, 70, 109, 124, 145, 146, 153, 170, 171, 182, 184]
+export const MENDED: readonly number[] = [10, 37, 41, 51, 55, 62, 68, 70, 90, 109, 124, 145, 146, 153, 158, 170, 171, 182, 184, 188, 197]

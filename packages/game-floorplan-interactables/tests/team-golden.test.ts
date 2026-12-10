@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import { create } from '../src'
 import { GameInteractables, GameInteractablesHousehold, visorPlanOf, TEMPLATES } from './support/plans'
-import { loadTeamAdapter, normalizeWorld, planToKit, teamSeedKey, teamShape, toKit, withoutSource } from './support/team-shape'
+import { KIT_ONLY_TYPES, loadTeamAdapter, normalizeWorld, planToKit, teamSeedKey, teamShape, toKit, withoutSource } from './support/team-shape'
 
 // The team's own `AdaptadorInterativos` (tests/fixtures/team-golden/adaptador-interativos.js, the IIFE of the page, byte for byte) runs in a vm on the team's `res` rebuilt from
 // the plan of the kit; the port runs on the plan itself. Both answers must be the same after the renaming of MIGRATION.md.
 const Team = loadTeamAdapter()
 const kit = { GameInteractables, GameInteractablesHousehold }
 const teamAdapter = Team.criar({ ...kit, locale: 'pt-BR', regiao: 'br' })
-const adapter = create({ ...kit, locale: 'pt-BR', region: 'br', seedKey: teamSeedKey, visor: true })
+const adapter = create({ ...kit, locale: 'pt-BR', region: 'br', seedKey: teamSeedKey, visor: true, typeMap: KIT_ONLY_TYPES })
 
 const CASES: [string, number, string][] = []
 for (const t of TEMPLATES) for (const seed of [1, 2, 3]) CASES.push([t, seed, 'normal'])

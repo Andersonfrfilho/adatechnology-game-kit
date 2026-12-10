@@ -106,7 +106,8 @@ describe('with the 33 recipes read from the team page', () => {
     const full = makeCatalog(goods)
     const everything = new Map(goods.map((entry) => [entry.id, 99]))
     const world = new Set(recipes.flatMap((recipe) => [...recipe.inputs.flatMap((input) => input.world ?? []), ...recipe.tools.flatMap((tool) => tool.world ?? [])]))
-    expect(recipes).toHaveLength(33)
+    // the 33 of the team page and the 5 the kit added so every ingredient goes into a recipe (docs/checklist-ajustes.md §9.2: coffee, flours, butter, ketchup, seasoning)
+    expect(recipes).toHaveLength(38)
     for (const recipe of recipes) expect(canCraft(recipe, { catalog: full, inventory: everything, world, fluids: { water: 99 } }), recipe.id).toEqual({ isPossible: true, missing: [] })
   })
 

@@ -306,7 +306,7 @@ describe('pieces past the cap stand for the ones left out', () => {
     objectRoom(world, { half: 3, split: 3, material: 'brick', thickness: 0.2 })
     const events = world.explode(ORIGIN, M67.energy, 15, 'test', { charge: M67.charge }).map((result) => result.events)
     // changes with: the pick past the cap, the weights and their energy bound, the drawn pieces (seed stream, mass scale), anything a ray does in brick
-    expect(hashOf(JSON.stringify(events))).toBe('1c368a5d18429')
+    expect(hashOf(JSON.stringify(events))).toBe('d109d81ff4ce6')
   })
 
   it('under the cap nothing is weighted: the event stream of a pipe bomb in a closed room, pinned (the weights never reach it; it changed once, when the drawn masses were scaled to the case both ways)', () => {
@@ -314,7 +314,7 @@ describe('pieces past the cap stand for the ones left out', () => {
     objectRoom(world, { half: 3, split: 3, material: 'brick', thickness: 0.2 })
     const events = world.explode(ORIGIN, PIPE_BOMB.energy, 10, 'test', { charge: PIPE_BOMB.charge }).map((result) => result.events)
     // changes with: the drawn pieces (seed stream, mass scale), drag and reach, anything a ray does in brick; never with the weights (nothing here is over the cap)
-    expect(hashOf(JSON.stringify(events))).toBe('898ce0ab96724')
+    expect(hashOf(JSON.stringify(events))).toBe('133b242bfc2519')
   })
 })
 

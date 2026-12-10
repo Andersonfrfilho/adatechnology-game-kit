@@ -4,11 +4,12 @@ import { sampleClip } from '@adatechnology/game-contracts'
 import { createArsenal } from '@adatechnology/game-weapons'
 import { buildToolClips } from '../src/animation/clip-set'
 import { PISTOL_RELOAD } from '../src/animation/reload-clips'
-import { strokeOf } from '../src/animation/context'
+import { lockedSlideOf, strokeOf } from '../src/animation/context'
 import { CYLINDER_RATE, cylinderAngleOf, drawRevolver, revolverView } from '../src/fx/revolver-cylinder'
 import { feedSourceOf } from '../src/fx/reload-feed'
 import { placeInView } from '../src/fx/view-hold'
 import { MODEL_ENTRIES, buildWeaponModelById } from '../src/models'
+import { sightLineOf } from '../src/models/sight-line'
 import { partRegistry } from '../src/models/part-registry'
 
 const arsenal = createArsenal({ rules: { faults: false } })
@@ -35,21 +36,35 @@ describe('the catalogue has handguns to check', () => {
 })
 
 describe('pistol reload', () => {
-  it('every pistol with a slide racks it on a reload from empty: locked back through the swap, then let go forward, with the sound of it', () => {
+  it('every pistol with a slide racks it on a reload from empty: on the slide stop through the swap, pulled off it to the back of the stroke, then let go forward, with the sound of it', () => {
     const problems: string[] = []
     for (const def of pistols) {
       const { model, clips } = clipsOf(def.id)
       const clip = clips.reload_empty
       if (!model.parts.slide || !clip) continue
       const travel = strokeOf(model.parts)
+      const locked = lockedSlideOf(model.parts)
       const at = (time: number) => sampleClip(clip, 'slide', time).position?.[0] ?? 0
-      if (Math.abs(at(0.3) - travel) > 1e-6) problems.push(`${def.id}: the slide is not back while the magazine is changed (${at(0.3)})`)
+      const { rackAt, pull, release } = PISTOL_RELOAD
+      if (!(locked > travel + 1e-4 && locked < -1e-4)) problems.push(`${def.id}: the slide stop does not hold the slide short of the rear of its stroke (${locked} of ${travel})`)
+      if (Math.abs(at(0.3) - locked) > 1e-6) problems.push(`${def.id}: the slide is not on the slide stop while the magazine is changed (${at(0.3)})`)
+      if (Math.abs(at(rackAt + pull) - travel) > 1e-6) problems.push(`${def.id}: the rack does not pull the slide to the back of its stroke (${at(rackAt + pull)} of ${travel})`)
+      if (!(at(rackAt + pull / 2) < locked - 1e-5)) problems.push(`${def.id}: the slide does not go back while the hand pulls it (${at(rackAt + pull / 2)})`)
       if (Math.abs(at(clip.duration) - 0) > 1e-6) problems.push(`${def.id}: the slide ends the reload at ${at(clip.duration)}, not forward`)
-      const middle = at(PISTOL_RELOAD.rackAt + PISTOL_RELOAD.release / 2)
-      if (!(middle > travel + 1e-6 && middle < -1e-6)) problems.push(`${def.id}: the slide is not moving at the rack (${middle})`)
+      const middle = at(rackAt + pull + release / 2)
+      if (!(middle > travel + 1e-6 && middle < -1e-6)) problems.push(`${def.id}: the slide is not running home after the rack (${middle})`)
       if (!clip.events?.some((event) => event.type === 'sound' && event.data?.id === 'slide_release')) problems.push(`${def.id}: no slide sound`)
     }
     expect(problems).toEqual([])
+  })
+
+  it('the last round leaves the slide on the slide stop, where a pistol picked up empty has it', () => {
+    for (const def of pistols) {
+      const { model, clips } = clipsOf(def.id)
+      const last = clips.shot_last
+      if (!model.parts.slide || !last) continue
+      expect(sampleClip(last, 'slide', last.duration).position?.[0], def.id).toBeCloseTo(lockedSlideOf(model.parts), 6)
+    }
   })
 
   it('a tactical reload does not touch the slide', () => {
@@ -179,16 +194,20 @@ describe('aimed down the sights in first person', () => {
       const camera = new THREE.PerspectiveCamera()
       const box = new THREE.Box3().setFromObject(model.root)
       const sights = model.parts.sights ?? []
-      const sightTop = Math.min(...sights.map((sight) => new THREE.Box3().setFromObject(sight).max.y))
-      placeInView({ THREE, hand, holder, camera, right: null, box, kind: 'handgun', aim: 1, offset: new THREE.Vector3(), ...(Number.isFinite(sightTop) ? { sightTop } : {}) })
+      const sightLine = sightLineOf(THREE, model)
+      placeInView({ THREE, hand, holder, camera, right: null, box, kind: 'handgun', aim: 1, offset: new THREE.Vector3(), sightLine })
       hand.updateMatrixWorld(true)
       const front = sights.map((sight) => new THREE.Box3().setFromObject(sight))
       if (front.length === 0) {
         problems.push(`${def.id}: no sights drawn`)
         continue
       }
-      const top = Math.min(...front.map((sight) => sight.max.y))
-      if (Math.abs(top) > 1e-6) problems.push(`${def.id}: the sights are ${top} m from the line of the eye`)
+      // the line over the sights is the line of the eye: the front sight's top on it, nothing of the sights above it
+      const tip = model.root.localToWorld(sightLine.front.clone())
+      if (Math.abs(tip.y) > 1e-4 || Math.abs(tip.x) > 1e-4) problems.push(`${def.id}: the front sight is (${tip.x}, ${tip.y}) m off the line of the eye`)
+      const top = Math.max(...front.map((sight) => sight.max.y))
+      // the front blade tilts with the line it is aimed along: its flat top rises a fraction of a millimetre over its length
+      if (top > 5e-4) problems.push(`${def.id}: a sight stands ${top} m above the line of the eye`)
       for (const sight of front) if (Math.abs((sight.min.x + sight.max.x) / 2) > 0.003) problems.push(`${def.id}: a sight is off the middle of the screen (${(sight.min.x + sight.max.x) / 2})`)
     }
     expect(problems).toEqual([])

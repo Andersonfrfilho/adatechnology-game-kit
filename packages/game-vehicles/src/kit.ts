@@ -332,6 +332,8 @@ export function createVehicleKit(options: VehicleKitOptions): VehicleKit {
   }
   /** Releases the geometries of a built vehicle (shared particle geometries and materials are kept). */
   kit.dispose = function (c: BuildContext) {
+    c.emitterFires?.clear()
+    c.trailFires?.clear()
     if (Array.isArray(c.vfxHandles) && c.vfxHandles.length > 0) {
       const effects = kit.effects?.()
       for (const handle of c.vfxHandles) effects?.stop?.(handle)

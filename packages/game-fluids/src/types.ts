@@ -26,6 +26,10 @@ export interface LiquidDef {
   /** Viscosity relative to water (water 1, oil 60, honey 3000). Slows streams and stain spread, thickens drops. */
   viscosity: number
   density: number
+  /** Surface tension, N/m (water 0.072, alcohol 0.022): with the density it sets how thick a puddle stays on a floor (`minFilm`). Default water's. */
+  surfaceTension?: number
+  /** Contact angle on a common floor (tile, concrete, wood), degrees: 90 a puddle that beads at its edge, smaller a liquid that wets the floor and spreads thin. Default 90. */
+  contactAngle?: number
   /** Seconds a thin stain takes to dry at 20 °C (water 600, fuel 120, oil never = 0). */
   dryTime: number
   /** Leaves a permanent mark after drying (coffee, blood, oil, paint). */

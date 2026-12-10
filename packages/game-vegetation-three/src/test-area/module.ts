@@ -64,7 +64,7 @@ export function createVegetationTestModule(options: VegetationTestOptions = {}):
     if (!mats) mats = sdk.createVegetationMaterials((THREE ?? three) as never) as unknown as MaterialsLike
     return mats
   }
-  const plants = createPlants(sdk, species, (THREE) => materials(THREE), options.seed ?? PLANT_SEED)
+  const plants = createPlants(sdk, species, (THREE) => materials(THREE), options.seed ?? PLANT_SEED, options.extraSpecies)
   const placed = new Map<string, Placed>()
   const settings = { seed: 1, quality: 'high' as 'high' | 'game', lod: 0 as Lod, condition: 'healthy' as Condition, season: 'spring' as Season, wind: 0.35, gust: 0.15 }
   let nursery: Nursery | null = null
@@ -226,7 +226,7 @@ export function createVegetationTestModule(options: VegetationTestOptions = {}):
     get placed() {
       return placed
     },
-    itemIds: VEGETATION_ITEM_IDS,
+    itemIds: plants.allDefs.map((def) => def.id),
     materials,
     tick: (t: number) => {
       if (mats) mats.update(t)

@@ -80,14 +80,15 @@ describe('first person: looking down the neck bends and the eye sees the legs', 
       return { thigh, shoe }
     })
 
-  it('standing and looking straight down, the eye sees a thigh and a foot past the chest', () => {
-    const avatar = settle({ pitch: 1.5 })
-    const camera = eyeCamera(avatar, 1.5)
-    const legs = legParts(avatar)
-    const seen = legs.flatMap(({ thigh, shoe }) => [firstSeen(avatar, camera, frontOf(avatar, thigh)) === thigh, firstSeen(avatar, camera, frontOf(avatar, shoe)) === shoe])
-    // standing, one leg may be behind the other: at least a thigh and a foot show, not the chest in their place
-    expect(seen.filter((isSeen, index) => isSeen && index % 2 === 0).length, 'a thigh is seen').toBeGreaterThan(0)
-    expect(seen.filter((isSeen, index) => isSeen && index % 2 === 1).length, 'a foot is seen').toBeGreaterThan(0)
+  it('standing and looking down, the eye sees a thigh and a foot past the chest, and from a steep look both feet', () => {
+    for (const pitch of [1.1, 1.3, 1.5]) {
+      const avatar = settle({ pitch })
+      const camera = eyeCamera(avatar, pitch)
+      const [front, back] = legParts(avatar).map(({ thigh, shoe }) => ({ thigh: firstSeen(avatar, camera, frontOf(avatar, thigh)) === thigh, shoe: firstSeen(avatar, camera, frontOf(avatar, shoe)) === shoe }))
+      expect(front, `${pitch} rad down: the leg ahead shows a thigh and a foot, not the chest in their place`).toEqual({ thigh: true, shoe: true })
+      // the leg behind the other hides its thigh behind the belly, as a person's does; its foot shows once the look is steep
+      if (pitch >= 1.3) expect(back!.shoe, `${pitch} rad down: the foot of the leg behind shows`).toBe(true)
+    }
   })
 
   it('looking level or up the eye stays exactly where it was: the aim and the reach start from the same place', () => {
@@ -97,7 +98,7 @@ describe('first person: looking down the neck bends and the eye sees the legs', 
     }
   })
 
-  it('looking down the eye turns about the base of the neck: it comes forward and down, never further from the neck than it is', () => {
+  it('looking down the back bows and the neck bends: the eye comes forward and down, past the belly, and keeps its distance from the neck', () => {
     const level = settle({ pitch: 0 })
     const down = settle({ pitch: 1.5 })
     const neckBase = (avatar: Avatar): THREE.Vector3 => {
@@ -108,11 +109,11 @@ describe('first person: looking down the neck bends and the eye sees the legs', 
     const toBody = (avatar: Avatar, point: THREE.Vector3): THREE.Vector3 => point.clone().applyMatrix4(new THREE.Matrix4().copy(avatar.root.matrixWorld).invert())
     const before = toBody(level, level.eye())
     const after = toBody(down, down.eye())
-    expect(after.z, 'the eye comes forward').toBeGreaterThan(before.z + 0.03)
+    expect(after.z, 'the eye comes forward past the belly').toBeGreaterThan(before.z + 0.15)
     expect(after.y, 'and down').toBeLessThan(before.y)
-    // the neck's base stays where it was (it is the trunk's), and the eye keeps its distance from it
-    expect(toBody(down, neckBase(down)).distanceTo(toBody(level, neckBase(level)))).toBeLessThan(1e-6)
-    expect(Math.abs(after.distanceTo(toBody(down, neckBase(down))) - before.distanceTo(toBody(level, neckBase(level))))).toBeLessThan(0.01)
+    // the base of the neck comes forward with the bowed back, and the eye keeps its distance from it
+    expect(toBody(down, neckBase(down)).z, 'the neck base leans out with the back').toBeGreaterThan(toBody(level, neckBase(level)).z + 0.1)
+    expect(Math.abs(after.distanceTo(toBody(down, neckBase(down))) - before.distanceTo(toBody(level, neckBase(level))))).toBeLessThan(0.02)
   })
 })
 

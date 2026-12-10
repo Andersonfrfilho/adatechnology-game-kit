@@ -57,6 +57,7 @@ export const WATER_SHOT_BY_CALIBER: Readonly<Record<string, WaterShotClass>> = {
   '50bmg': 'sniper',
   arrow: 'arrow',
   crossbow_bolt: 'arrow',
+  steel_ball: 'arrow',
 }
 
 /** What is known of a round that has no calibre in the table: its mass in grams, speed in m/s and diameter in millimetres. */

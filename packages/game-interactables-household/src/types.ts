@@ -9,6 +9,21 @@ export type { Vec3, ObjectSpec, Primitive }
  */
 export interface HouseholdApi extends PropsApi {
   part(id: string, pivot: Vec3, ry: number, draw: () => void): void
+  /**
+   * What `draw` draws is a fitting (a drain, a supply pipe): it hangs from what it is fixed to and carries none of it, so it never holds a basin up once the cabinet
+   * under it is gone. A host that draws only calls `draw`.
+   */
+  fitting?(draw: () => void): void
+  /**
+   * What `draw` draws is enclosed: every face of it lies against the masonry around it (a brick inside a solid pier), so it is never seen while that stands. It is a
+   * piece like any other (its mass, its solids, how it breaks); only its drawing waits. A host that only draws leaves it out (`Ctx.enclosed`).
+   */
+  enclosed?(draw: () => void): void
+  /**
+   * Draws the static piece `part` (just drawn through `part`) hidden, until one of `revealedBy` (the pieces around it) leaves its place or is broken: then the host
+   * shows it, so a wall that breaks shows the bricks inside it.
+   */
+  hidden?(part: string, revealedBy: readonly string[]): void
 }
 
 export interface ContentsEntry {

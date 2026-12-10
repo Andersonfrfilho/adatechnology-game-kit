@@ -9,11 +9,12 @@ import { boxesApartAlongGround, levelBoxesApart, shapeContact } from './piece-co
 import type { ContactShape, ShapeContact } from './piece-contacts'
 import type { BlastQuery, BodyId, PhysicsLoop } from '@adatechnology/game-physics'
 import { createEngineImpacts } from './engine-impacts'
+import { createEngineLandings } from './engine-landings'
 import type { EngineImpactsOptions } from './engine-impacts'
 import { EnginePieces } from './engine-pieces'
 import type { RestingLoad } from './engine-load'
 import type { GroundTileInfo } from './types'
-import { KitEnergyLedger } from './kit-energy'
+import { KitEnergyLedger, kineticEnergyOf } from './kit-energy'
 import type { KitEnergyOver, KitRule } from './kit-energy'
 import type { StaticSolid } from './engine-pieces'
 import type { GroundGrid } from './engine-ground'
@@ -153,6 +154,8 @@ const STEEP_MARGIN = 1.1
 const SLOPE_MIN_NORMAL = 0.5
 /** A piece whose face is this close (cosine, about 10 degrees) to the slope under it lies flat on it. */
 const LIES_FLAT = 0.985
+/** The corners a face rests on a slope by: one that touches it by fewer is leaning on something besides the slope. */
+const FACE_CORNERS = 3
 /** A piece moving faster than this (m/s) or turning faster than this (rad/s) wakes what lies asleep on it. */
 /** How often (s) the far and old rule looks at the pieces. */
 const KEEP_EVERY = 0.5
@@ -327,6 +330,8 @@ export class PieceSystem {
    * of a shelf made inside it) is where the engine has it; moved out of the splinter by the kit, it was moved 4 cm into the side of the case beside it.
    */
   private readonly apartBorn = new Map<string, readonly PieceBody[]>()
+  /** When each marked pair last got half as deep and how deep it was then (-1 until measured): one that does not halve in twice the time `SEPARATE_SPEED` needs for it is held by something else (`apartDeep`). */
+  private readonly apartSince = new Map<string, { readonly at: number; readonly depth: number }>()
   /** Pieces torn apart by a joint that tears (a wire and the pole it hung from): the engine leaves each pair alone for good, by `apartKey`. */
   private readonly tethered = new Set<string>()
   /** The object ids alive in this update (`apartAll`), kept to make no set per frame. */
@@ -391,6 +396,14 @@ export class PieceSystem {
   /** Contact blows on the fixed parts become `blunt` hits of `destruction` (`engine-impacts.ts`). Returns the way to stop it. */
   contactHits(destruction: DestructionWorld, options?: EngineImpactsOptions): () => void {
     return createEngineImpacts(this.loop, this.engine.statics, destruction, options, (body) => this.engine.pieceOfBody(body)?.debris === true)
+  }
+
+  /** The blows that stop a loose piece (not debris) where it meets something become `stopMotion` of `destruction` (`engine-landings.ts`). Returns the way to stop it. */
+  landings(destruction: DestructionWorld): () => void {
+    return createEngineLandings(this.loop, destruction, (body) => {
+      const piece = this.engine.pieceOfBody(body)
+      return piece && !piece.debris ? piece.objectId : undefined
+    })
   }
 
   /**
@@ -502,6 +515,7 @@ export class PieceSystem {
         const key = apartKey(b.objectId, o.objectId)
         keys.add(key)
         this.apartBorn.set(key, born.includes(o) ? [b, o] : [b])
+        this.apartSince.set(key, { at: this.time, depth: -1 })
       }
     }
     if (keys.size === 0) return keys
@@ -512,11 +526,18 @@ export class PieceSystem {
       const a = byObject.get(key.slice(0, cut))
       const b = byObject.get(key.slice(cut + 1))
       const hit = a && b ? this.deepContact(a, b) : null
-      if (!a || !b || !hit) {
+      const since = this.apartSince.get(key)
+      // a pair whose depth has not halved in the time to cover it at the fastest it is put apart (twice that, and a memory) is pinned: a board born between two others a board's
+      // width apart has no room along the ground. It is the engine's, which lifts it out over them, instead of pushed for good while the engine wakes it
+      if (hit && since && since.depth >= 0 && hit.depth <= since.depth / 2) this.apartSince.set(key, { at: this.time, depth: hit.depth })
+      const pinned = !!hit && !!since && since.depth >= 0 && this.time - since.at > (2 * since.depth) / SEPARATE_SPEED + PUSH_MEMORY_SECONDS
+      if (!a || !b || !hit || pinned) {
         keys.delete(key)
         this.apartBorn.delete(key)
+        this.apartSince.delete(key)
         continue
       }
+      if (since && since.depth < 0) this.apartSince.set(key, { at: this.time, depth: hit.depth })
       const bornIn = this.apartBorn.get(key)
       const ima = a.held || a.sleeping || (bornIn && !bornIn.includes(a)) ? 0 : 1 / a.mass
       const imb = b.held || b.sleeping || (bornIn && !bornIn.includes(b)) ? 0 : 1 / b.mass
@@ -679,6 +700,11 @@ export class PieceSystem {
     }
   }
 
+  /** The ground the removed pieces laid goes back now (`EnginePieces.releaseIdleGround`). */
+  releaseGround(): void {
+    this.engine.releaseIdleGround()
+  }
+
   clear(): void {
     this.trail?.clear()
     this.engine.clear()
@@ -693,6 +719,7 @@ export class PieceSystem {
     this.apartSteps.clear()
     this.apartKeys.clear()
     this.apartBorn.clear()
+    this.apartSince.clear()
     this.surfaceGrid.clear()
     this.cellIndex.clear()
     this.cellLists.length = 0
@@ -764,7 +791,23 @@ export class PieceSystem {
   /** `impulse` given by a rule of the kit on its own, measured by its name (`kitEnergy`). */
   ruleImpulse(rule: KitRule, b: PieceBody, impulse: Vec3, point?: Vec3): void {
     this.kitEnergy.begin(b)
+    const allowance = this.kitEnergy.allowance(rule, b)
+    const before = kineticEnergyOf(b)
+    const velocity = [...b.velocity] as Vec3
+    const spin = [...b.angularVelocity] as Vec3
     this.impulse(b, impulse, point)
+    const given = kineticEnergyOf(b) - before
+    if (given > allowance) {
+      // a push that starts a fall gives no more than the fall: held to what the piece's own weight can release (none, for one already in its lowest pose)
+      b.velocity[0] = velocity[0]
+      b.velocity[1] = velocity[1]
+      b.velocity[2] = velocity[2]
+      b.angularVelocity[0] = spin[0]
+      b.angularVelocity[1] = spin[1]
+      b.angularVelocity[2] = spin[2]
+      const share = Math.sqrt(allowance / given)
+      if (share > 0) this.impulse(b, [impulse[0] * share, impulse[1] * share, impulse[2] * share], point)
+    }
     this.kitEnergy.end(rule, b)
   }
 
@@ -785,7 +828,8 @@ export class PieceSystem {
     this.kitEnergy.begin(b)
     const c = this.centerOf(b, this.p)
     // its speed is that of its centre of mass, where the engine has it (`massShift`)
-    if (b.massShift) c.add(this.ax.set(b.massShift[0], b.massShift[1], b.massShift[2]).applyQuaternion(b.root.quaternion))
+    const mass = b.massShift ?? b.massCentre
+    if (mass) c.add(this.ax.set(mass[0], mass[1], mass[2]).applyQuaternion(b.root.quaternion))
     const rx = c.x - point[0]
     const ry = c.y - point[1]
     const rz = c.z - point[2]
@@ -1180,12 +1224,13 @@ export class PieceSystem {
   /**
    * Whether `b` lies flat on a settled top (asleep) tilted past what the friction of the two holds (a laptop on a table top gone over at 42 degrees, held by 0.49 up to 26),
    * with every corner that touches on it: it slides, it does not sleep there, and one asleep there wakes. Held by anything else (the floor, a flat top, a side it leans on, a
-   * pile still moving) it is not this case: the contacts hold or move it.
+   * pile still moving) it is not this case: the contacts hold or move it. A face lies on a slope by three corners at least (`FACE_CORNERS`): a board that touches a steep top
+   * by one corner leans on something else too, and the engine holds it (a pile of branches woke each other for good, property-break, cases 90 and 197).
    */
   private onSteepSupport(b: PieceBody): boolean {
     const c = this.centerOf(b, this.p)
     const e = this.m.makeRotationFromQuaternion(b.root.quaternion).elements
-    let touching = false
+    let touching = 0
     for (const [sx, sy, sz] of this.samples(b, false)) {
       const y = c.y + e[1] * sx + e[5] * sy + e[9] * sz
       if (this.supportAt(b, c.x + e[0] * sx + e[4] * sy + e[8] * sz, y, c.z + e[2] * sx + e[6] * sy + e[10] * sz, STEP) < y - SUPPORT_GAP) continue
@@ -1199,9 +1244,9 @@ export class PieceSystem {
       let flat = 0
       for (let axis = 0; axis < 12; axis += 4) flat = Math.max(flat, Math.abs(e[axis] * n[0] + e[axis + 1] * n[1] + e[axis + 2] * n[2]))
       if (flat < LIES_FLAT) return false
-      touching = true
+      touching++
     }
-    return touching
+    return touching >= FACE_CORNERS
   }
 
   /** The piece sleeps where it lies: its speeds are dropped, nothing moves it. */

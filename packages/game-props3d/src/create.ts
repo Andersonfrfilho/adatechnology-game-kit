@@ -4,7 +4,6 @@ import { ceilingBuilders } from './builders/ceiling'
 import { floorBuilders } from './builders/floors'
 import { furnitureBuilders } from './builders/furniture'
 import { houseStateBuilders } from './builders/house-state'
-import { plantBuilders } from './builders/plants'
 import { wallBuilders } from './builders/wall'
 import { yardBuilders } from './builders/yard'
 import { createCover } from './cover'
@@ -39,7 +38,6 @@ export function create(_three?: unknown, options: Props3dOptions = {}): Props3d 
     {},
     ceilingBuilders(ctx),
     wallBuilders(ctx),
-    plantBuilders(ctx),
     furnitureBuilders(ctx),
     floorBuilders(ctx),
     yardBuilders(ctx),

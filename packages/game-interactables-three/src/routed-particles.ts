@@ -11,6 +11,8 @@ export interface ParticleEffectRequest {
 /** The host's effects world as far as the particles need it (`EffectSink` of `game-contracts` fits). */
 export interface ParticleEffects {
   play(request: ParticleEffectRequest): unknown
+  /** Ends a lasting effect (a fire) by what `play` returned. */
+  stop?(handle: unknown): void
 }
 
 export interface RoutedParticle {

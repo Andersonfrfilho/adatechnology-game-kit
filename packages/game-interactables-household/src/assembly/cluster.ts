@@ -8,6 +8,11 @@ const MAX_PIECES: Readonly<Record<string, number>> = {
   service_entrance: 32,
   service_mast: 24,
   bbq: 30,
+  well: 64,
+  gourmet_counter: 36,
+  gourmet_counter_small: 36,
+  fountain: 12,
+  wall_ac: 10,
   clothesline: 24,
   dog_house: 24,
   gas_bottle: 6,
@@ -32,8 +37,13 @@ const SKIN_GAP = 0.001
 const SKIN_COVER = 0.9
 /** Smallest piece of its own (screws, hinges, handles are smaller in every direction and join the nearest piece), metres. */
 const SPECK = 0.02
+/** A board is sawn this many times longer than it is wide and wide than it is thick (a plank of a wall, a slat); thinner than `BOARD_MIN` it is a veneer, a skin. */
+const BOARD_RATIO = 3
+const BOARD_MIN = 0.01
 
 export interface Cluster {
+  /** A fitting's piece (`RecordedPrimitive.fitting`): never merged with the body it hangs from. */
+  fitting: boolean
   indices: number[]
   box: Box6
   vol: number
@@ -61,7 +71,7 @@ export function layInStretches(statics: RecordedPrimitive[]): void {
       const args = prim.args.slice()
       args[3] = y + (h * k) / count
       args[6] = h / count
-      return { fn: prim.fn, args, member: id, ...describePrimitive(prim.fn, args) }
+      return { fn: prim.fn, args, member: id, ...describePrimitive(prim.fn, args), ...(prim.fitting ? { fitting: true as const } : {}) }
     })
     statics.splice(i, 1, ...stretches)
   }
@@ -83,7 +93,7 @@ function hostOf(pieces: readonly Cluster[], small: Cluster): Cluster | undefined
   let best: Cluster | undefined
   let bestScore = Infinity
   for (const q of pieces) {
-    if (q === small || glassy(q) !== glassy(small)) continue
+    if (q === small || glassy(q) !== glassy(small) || q.fitting !== small.fitting) continue
     const score = boxGap(small.box, q.box) * 1000 - Math.log(boxVolume(q.box))
     if (score < bestScore) {
       bestScore = score
@@ -97,15 +107,55 @@ interface ClusterParams {
   type: string
   statics: readonly RecordedPrimitive[]
   castWith?: CastWith
+  /** The unit the body is laid in (`PartDestruction.units.size`): a plain block no bigger than it is one unit, a piece of its own. */
+  unit?: readonly number[]
+}
+
+/** How much bigger than the unit a laid block may be (a brick stretched to close a course) and still be one unit. */
+const UNIT_STRETCH = 1.15
+
+/** Whether the primitive is a plain block that fits inside the unit's size, in whatever way it lies. */
+function fitsUnit(prim: RecordedPrimitive, unit: readonly number[]): boolean {
+  if (prim.fn !== 'box' || prim.key !== 'plain') return false
+  const side = [0, 1, 2].map((k) => prim.aabb[k + 3] - prim.aabb[k]).sort((a, b) => a - b)
+  const limit = [...unit].sort((a, b) => a - b)
+  return side.every((value, k) => value <= limit[k] * UNIT_STRETCH && value >= 0.01)
+}
+
+/** Whether the block is turned off the grid the masonry is laid on (a lump of charcoal in its tray), never a brick. */
+function isTurned(prim: RecordedPrimitive): boolean {
+  const [ry = 0, rx = 0, rz = 0] = prim.args.slice(9) as number[]
+  return ry !== 0 || rx !== 0 || rz !== 0
+}
+
+/** Whether the primitive is one unit of the masonry (a brick, a closer cut from one): a block that fits the unit's size, laid square. */
+function isUnitBlock(prim: RecordedPrimitive, unit: readonly number[]): boolean {
+  if (!fitsUnit(prim, unit) || isTurned(prim)) return false
+  // a brick cut to close a course is shorter, never thinner than its height and width: a pipe or a rod of the same length is not one
+  const [, height, width] = [0, 1, 2].map((k) => prim.aabb[k + 3] - prim.aabb[k]).sort((a, b) => a - b)
+  return height >= Math.min(...unit) / UNIT_STRETCH && width >= Math.min(...unit) / UNIT_STRETCH
+}
+
+/** Whether the primitive is one sawn board (a plank, a slat): its own piece, nailed to the next, never glued into a lump whose strength is many boards'. */
+function isBoard(prim: RecordedPrimitive): boolean {
+  if (prim.fn !== 'box' || prim.key !== 'wood') return false
+  const [thick, wide, long] = [0, 1, 2].map((k) => prim.aabb[k + 3] - prim.aabb[k]).sort((a, b) => a - b)
+  return thick >= BOARD_MIN && wide >= BOARD_RATIO * thick && long >= BOARD_RATIO * wide
 }
 
 /**
  * Clusters the static primitives into at most the type's count of pieces: skins go with the panel they cover, collars with their stretch, specks with the nearest piece,
  * then the smallest join their neighbours.
  */
-export function clusterStatics({ type, statics, castWith }: ClusterParams): Cluster[] {
+export function clusterStatics({ type, statics, castWith, unit }: ClusterParams): Cluster[] {
   const max = MAX_PIECES[type] ?? DEFAULT_MAX_PIECES
-  let pieces: Cluster[] = statics.map((p, i) => ({ indices: [i], box: p.aabb.slice(), vol: p.vol, keys: new Set([p.key]), area: { [p.key]: p.vol } }))
+  const clusterOf = (p: RecordedPrimitive, i: number): Cluster => ({ fitting: p.fitting === true, indices: [i], box: p.aabb.slice(), vol: p.vol, keys: new Set([p.key]), area: { [p.key]: p.vol } })
+  // masonry: every brick is a piece of its own, laid as the wall is, never merged into a slab of many
+  const units = unit ? statics.flatMap((p, i) => (isUnitBlock(p, unit) ? [clusterOf(p, i)] : [])) : []
+  const laid = new Set(units.map((cluster) => cluster.indices[0]))
+  let pieces: Cluster[] = statics.flatMap((p, i) => (laid.has(i) ? [] : [clusterOf(p, i)]))
+  // boards: every plank is a piece of its own, as a brick is; it takes its skins and nails, but is never merged into another, and is not counted against the type's count
+  const boards = new Set(pieces.filter((p) => isBoard(statics[p.indices[0]])))
   const join = (host: Cluster, piece: Cluster) => {
     merge(host, piece)
     pieces = pieces.filter((q) => q !== piece)
@@ -121,20 +171,24 @@ export function clusterStatics({ type, statics, castWith }: ClusterParams): Clus
     if (glassy(p) || pieces.length < 2) continue
     const thin = thinnestOf(p.box)
     if (thin > SKIN_MAX) continue
-    const host = pieces.find((q) => q !== p && !glassy(q) && thinnestOf(q.box) > thin && boxGap(p.box, q.box) <= SKIN_GAP && coverOf(p.box, q.box) >= SKIN_COVER)
+    const host = pieces.find((q) => q !== p && !glassy(q) && q.fitting === p.fitting && thinnestOf(q.box) > thin && boxGap(p.box, q.box) <= SKIN_GAP && coverOf(p.box, q.box) >= SKIN_COVER)
     if (host) join(host, p)
   }
+  // masonry: a small block turned off the grid is no brick (charcoal in its tray): it is part of what it lies on, never a stone left lying once the tray is gone
+  if (unit) for (const p of pieces.slice()) if (pieces.length > 1 && p.indices.length === 1 && fitsUnit(statics[p.indices[0]], unit) && isTurned(statics[p.indices[0]])) absorb(p)
   // collars, feet and caps cast with a stretch of a member are that stretch's concrete, never a ring left on the stub
   for (const p of pieces.slice()) {
-    if (p.indices.length !== 1 || statics[p.indices[0]].member !== undefined) continue
-    const host = pieces.find((q) => q !== p && q.indices.some((i) => statics[i].member !== undefined) && castWith?.(q.box, p.box))
+    if (p.indices.length !== 1 || statics[p.indices[0]].member !== undefined || boards.has(p)) continue
+    const host = pieces.find((q) => q !== p && q.fitting === p.fitting && q.indices.some((i) => statics[i].member !== undefined) && castWith?.(q.box, p.box))
     if (host) join(host, p)
   }
   for (const p of pieces.slice()) if (sizeOf(p) < SPECK && pieces.length > 1 && !glassy(p)) absorb(p)
-  while (pieces.length > max) {
-    const candidates = pieces.filter((p) => !glassy(p) || pieces.filter(glassy).length > 3)
-    const small = (candidates.length ? candidates : pieces).reduce((m, p) => (boxVolume(p.box) < boxVolume(m.box) ? p : m))
+  while (pieces.length - boards.size > max) {
+    // a fitting joins only a fitting: one with none to join stays a piece of its own
+    const loose = pieces.filter((p) => !boards.has(p))
+    const candidates = loose.filter((p) => (!glassy(p) || pieces.filter(glassy).length > 3) && hostOf(pieces, p) !== undefined)
+    const small = (candidates.length ? candidates : loose).reduce((m, p) => (boxVolume(p.box) < boxVolume(m.box) ? p : m))
     if (!absorb(small)) break
   }
-  return pieces.sort((a, b) => boxVolume(b.box) - boxVolume(a.box))
+  return [...pieces, ...units].sort((a, b) => boxVolume(b.box) - boxVolume(a.box))
 }

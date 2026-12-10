@@ -41,6 +41,11 @@ export {
   computeGunshot,
   computeCasingSound,
   computeFlyby,
+  computeRocketLaunch,
+  LAUNCH_HALF_AT,
+  ROCKET_BLAST_SAMPLE,
+  ROCKET_TAIL_SAMPLE,
+  TAIL_SYNTH_GAIN,
   GUNSHOT_PROFILES,
   GUNSHOT_SAMPLE,
   GUNSHOT_SAMPLE_IDS,
@@ -73,6 +78,9 @@ export type {
   CasingSound,
   FlybySound,
   LaunchKind,
+  RocketLaunchInput,
+  RocketLaunchLayer,
+  RocketLaunchPlayed,
   WeaponSampleOptions,
 } from './audio'
 export { buildProp, weaponProp, BODY_ACTIONS } from './props'
@@ -107,5 +115,5 @@ export type { ViewHoldKind } from './fx/view-hold'
 export { VIEW_MOTION } from './fx/viewmodel'
 export { FAMILY_MOTIONS, TOOL_MOTIONS, sampleToolMotion } from './fx/tool-motion'
 export type { ToolMotion, ToolMotionKey } from './fx/tool-motion'
-export { GROUND_SLOT, HOLSTER_PLACEMENT, HOLSTER_TOSS, SLING_HANG, buildHolsterRig, createHolsteredWeapons, holsteredModel } from './fx/holstered'
+export { GROUND_SLOT, HOLSTER_PLACEMENT, HOLSTER_THROW, HOLSTER_TOSS, THROWN_SLOT, SLING_HANG, buildHolsterRig, createHolsteredWeapons, holsteredModel } from './fx/holstered'
 export type { HolsterRig, HolsteredWeapons, HolsteredWeaponsOptions } from './fx/holstered'

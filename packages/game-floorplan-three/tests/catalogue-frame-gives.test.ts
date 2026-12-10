@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { createDestruction } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '@adatechnology/game-destruction-three'
@@ -16,7 +16,7 @@ const types = [...new Set(catalog.map((entry) => entry.type))]
 /** The piece as the catalogue has it, or null when it has no parts to break. */
 const madeOf = (type: string): ReturnType<typeof furnitureSpec> | null => {
   try {
-    const made = furnitureSpec(THREE, type, { catalog, document: fakeDocument, options: { chairs: false } })
+    const made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument, options: { chairs: false } })
     return made.spec.parts.length > 0 ? made : null
   } catch {
     return null

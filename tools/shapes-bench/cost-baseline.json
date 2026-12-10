@@ -53,7 +53,7 @@
     "weapons/barrett_mrad": 450,
     "weapons/taurus_t4_civil": 358,
     "weapons/fn_scar_l": 322,
-    "weapons/colt_python": 258,
+    "weapons/colt_python": 253,
     "animals/horse": 116,
     "animals/wild_boar": 124,
     "characters/person:zilda": 199,
@@ -88,12 +88,12 @@
     },
     "props3d/picture_small": {
       "draws": 6,
-      "triangles": 26,
+      "triangles": 74,
       "materials": 3
     },
     "props3d/picture_large": {
       "draws": 6,
-      "triangles": 26,
+      "triangles": 74,
       "materials": 3
     },
     "props3d/mirror": {
@@ -115,21 +115,6 @@
       "draws": 4,
       "triangles": 48,
       "materials": 2
-    },
-    "props3d/floor_plant": {
-      "draws": 4,
-      "triangles": 188,
-      "materials": 2
-    },
-    "props3d/table_plant": {
-      "draws": 4,
-      "triangles": 124,
-      "materials": 2
-    },
-    "props3d/hanging_plant": {
-      "draws": 8,
-      "triangles": 188,
-      "materials": 4
     },
     "props3d/tv_stand": {
       "draws": 8,
@@ -198,28 +183,28 @@
     },
     "props3d/gourmet_counter": {
       "draws": 6,
-      "triangles": 936,
+      "triangles": 768,
       "materials": 3
     },
     "props3d/sauna": {
       "draws": 10,
-      "triangles": 1236,
+      "triangles": 1248,
       "materials": 5
     },
     "props3d/soaking_tub": {
       "draws": 8,
-      "triangles": 420,
+      "triangles": 1140,
       "materials": 4
     },
     "props3d/pool": {
       "draws": 8,
-      "triangles": 224,
+      "triangles": 440,
       "materials": 4
     },
     "props3d/deck": {
-      "draws": 4,
-      "triangles": 102,
-      "materials": 2
+      "draws": 2,
+      "triangles": 444,
+      "materials": 1
     },
     "props3d/sun_lounger": {
       "draws": 6,
@@ -227,28 +212,18 @@
       "materials": 3
     },
     "props3d/garden_bed": {
-      "draws": 6,
-      "triangles": 3700,
-      "materials": 3
-    },
-    "props3d/fruit_tree": {
-      "draws": 6,
-      "triangles": 3600,
-      "materials": 3
-    },
-    "props3d/palm_tree": {
       "draws": 4,
-      "triangles": 1016,
+      "triangles": 60,
       "materials": 2
     },
     "props3d/pergola": {
-      "draws": 4,
-      "triangles": 256,
-      "materials": 2
+      "draws": 2,
+      "triangles": 192,
+      "materials": 1
     },
     "props3d/slide": {
       "draws": 4,
-      "triangles": 228,
+      "triangles": 252,
       "materials": 2
     },
     "props3d/swing": {
@@ -259,11 +234,6 @@
     "props3d/bbq_simple": {
       "draws": 6,
       "triangles": 1056,
-      "materials": 3
-    },
-    "props3d/garage_car": {
-      "draws": 6,
-      "triangles": 672,
       "materials": 3
     },
     "props3d/window_boards": {
@@ -413,7 +383,7 @@
     },
     "household/shower": {
       "draws": 12,
-      "triangles": 552,
+      "triangles": 564,
       "materials": 3
     },
     "household/toilet": {
@@ -473,7 +443,7 @@
     },
     "household/washing_machine": {
       "draws": 10,
-      "triangles": 504,
+      "triangles": 888,
       "materials": 3
     },
     "household/sofa": {
@@ -486,9 +456,19 @@
       "triangles": 648,
       "materials": 4
     },
+    "household/pouf": {
+      "draws": 6,
+      "triangles": 180,
+      "materials": 3
+    },
     "household/dining_chair": {
       "draws": 6,
       "triangles": 180,
+      "materials": 3
+    },
+    "household/upholstered_chair": {
+      "draws": 6,
+      "triangles": 276,
       "materials": 3
     },
     "household/bed_double": {
@@ -500,6 +480,11 @@
       "draws": 6,
       "triangles": 504,
       "materials": 3
+    },
+    "household/box_bed": {
+      "draws": 8,
+      "triangles": 432,
+      "materials": 4
     },
     "household/bench": {
       "draws": 4,
@@ -533,12 +518,12 @@
     },
     "household/dog_house": {
       "draws": 8,
-      "triangles": 708,
+      "triangles": 612,
       "materials": 4
     },
     "household/bbq": {
       "draws": 8,
-      "triangles": 1788,
+      "triangles": 5616,
       "materials": 2
     },
     "household/clothesline": {
@@ -558,17 +543,17 @@
     },
     "household/fireplace": {
       "draws": 6,
-      "triangles": 1044,
+      "triangles": 7212,
       "materials": 3
     },
     "household/outhouse": {
       "draws": 12,
-      "triangles": 1380,
+      "triangles": 1332,
       "materials": 3
     },
     "household/well": {
       "draws": 16,
-      "triangles": 1104,
+      "triangles": 912,
       "materials": 5
     },
     "household/cooler": {
@@ -605,6 +590,26 @@
       "draws": 4,
       "triangles": 228,
       "materials": 2
+    },
+    "household/gourmet_counter": {
+      "draws": 14,
+      "triangles": 5016,
+      "materials": 3
+    },
+    "household/gourmet_counter_small": {
+      "draws": 14,
+      "triangles": 3552,
+      "materials": 3
+    },
+    "household/fountain": {
+      "draws": 8,
+      "triangles": 504,
+      "materials": 3
+    },
+    "household/wall_ac": {
+      "draws": 4,
+      "triangles": 144,
+      "materials": 1
     },
     "items/model:canned_beans": {
       "draws": 5,
@@ -1072,9 +1077,9 @@
       "materials": 5
     },
     "items/model:bucket": {
-      "draws": 6,
-      "triangles": 228,
-      "materials": 4
+      "draws": 4,
+      "triangles": 324,
+      "materials": 2
     },
     "items/model:binoculars": {
       "draws": 10,
@@ -1157,9 +1162,9 @@
       "materials": 7
     },
     "items/model:pot": {
-      "draws": 7,
-      "triangles": 312,
-      "materials": 6
+      "draws": 5,
+      "triangles": 392,
+      "materials": 5
     },
     "items/model:cordless_drill": {
       "draws": 8,
@@ -1432,8 +1437,8 @@
       "materials": 4
     },
     "items/model:car_battery_12v": {
-      "draws": 6,
-      "triangles": 112,
+      "draws": 11,
+      "triangles": 172,
       "materials": 5
     },
     "items/model:car_key": {
@@ -1482,8 +1487,8 @@
       "materials": 3
     },
     "items/model:cooler_box": {
-      "draws": 5,
-      "triangles": 60,
+      "draws": 12,
+      "triangles": 144,
       "materials": 2
     },
     "items/model:corn_seeds": {
@@ -1822,9 +1827,9 @@
       "materials": 3
     },
     "items/model:watering_can": {
-      "draws": 7,
-      "triangles": 244,
-      "materials": 2
+      "draws": 6,
+      "triangles": 364,
+      "materials": 1
     },
     "items/model:wheelbarrow": {
       "draws": 14,
@@ -1850,6 +1855,421 @@
       "draws": 7,
       "triangles": 296,
       "materials": 1
+    },
+    "items/model:soap": {
+      "draws": 1,
+      "triangles": 236,
+      "materials": 1
+    },
+    "items/model:shampoo": {
+      "draws": 4,
+      "triangles": 356,
+      "materials": 4
+    },
+    "items/model:toothpaste": {
+      "draws": 5,
+      "triangles": 228,
+      "materials": 5
+    },
+    "items/model:toothbrush": {
+      "draws": 5,
+      "triangles": 60,
+      "materials": 5
+    },
+    "items/model:plunger": {
+      "draws": 4,
+      "triangles": 216,
+      "materials": 3
+    },
+    "items/model:canned_food": {
+      "draws": 8,
+      "triangles": 312,
+      "materials": 8
+    },
+    "items/model:flour": {
+      "draws": 5,
+      "triangles": 60,
+      "materials": 5
+    },
+    "items/model:cereal_box": {
+      "draws": 5,
+      "triangles": 132,
+      "materials": 5
+    },
+    "items/model:butter": {
+      "draws": 3,
+      "triangles": 36,
+      "materials": 3
+    },
+    "items/model:ketchup": {
+      "draws": 5,
+      "triangles": 344,
+      "materials": 5
+    },
+    "items/model:ham": {
+      "draws": 8,
+      "triangles": 96,
+      "materials": 8
+    },
+    "items/model:yogurt": {
+      "draws": 5,
+      "triangles": 240,
+      "materials": 5
+    },
+    "items/model:apple": {
+      "draws": 3,
+      "triangles": 332,
+      "materials": 3
+    },
+    "items/model:tomato": {
+      "draws": 7,
+      "triangles": 348,
+      "materials": 2
+    },
+    "items/model:frozen_meat": {
+      "draws": 7,
+      "triangles": 84,
+      "materials": 7
+    },
+    "items/model:ice_cream": {
+      "draws": 4,
+      "triangles": 352,
+      "materials": 4
+    },
+    "items/model:frozen_pizza": {
+      "draws": 10,
+      "triangles": 256,
+      "materials": 6
+    },
+    "items/model:frozen_vegetables": {
+      "draws": 7,
+      "triangles": 84,
+      "materials": 7
+    },
+    "items/model:plate": {
+      "draws": 2,
+      "triangles": 352,
+      "materials": 2
+    },
+    "items/model:bowl": {
+      "draws": 2,
+      "triangles": 352,
+      "materials": 2
+    },
+    "items/model:cup": {
+      "draws": 2,
+      "triangles": 192,
+      "materials": 2
+    },
+    "items/model:cutlery": {
+      "draws": 12,
+      "triangles": 180,
+      "materials": 3
+    },
+    "items/model:pan": {
+      "draws": 2,
+      "triangles": 236,
+      "materials": 2
+    },
+    "items/model:deodorant": {
+      "draws": 5,
+      "triangles": 320,
+      "materials": 5
+    },
+    "items/model:toilet_paper": {
+      "draws": 2,
+      "triangles": 224,
+      "materials": 2
+    },
+    "items/model:towel": {
+      "draws": 6,
+      "triangles": 72,
+      "materials": 6
+    },
+    "items/model:detergent": {
+      "draws": 4,
+      "triangles": 296,
+      "materials": 4
+    },
+    "items/model:bleach": {
+      "draws": 6,
+      "triangles": 300,
+      "materials": 6
+    },
+    "items/model:sponge": {
+      "draws": 5,
+      "triangles": 60,
+      "materials": 5
+    },
+    "items/model:jacket": {
+      "draws": 9,
+      "triangles": 108,
+      "materials": 3
+    },
+    "items/model:socks": {
+      "draws": 8,
+      "triangles": 96,
+      "materials": 8
+    },
+    "items/model:underwear": {
+      "draws": 3,
+      "triangles": 36,
+      "materials": 3
+    },
+    "items/model:hat": {
+      "draws": 2,
+      "triangles": 304,
+      "materials": 2
+    },
+    "items/model:scarf": {
+      "draws": 12,
+      "triangles": 144,
+      "materials": 12
+    },
+    "items/model:blanket": {
+      "draws": 12,
+      "triangles": 144,
+      "materials": 12
+    },
+    "items/model:pillow": {
+      "draws": 2,
+      "triangles": 56,
+      "materials": 2
+    },
+    "items/model:documents": {
+      "draws": 6,
+      "triangles": 72,
+      "materials": 6
+    },
+    "items/model:wallet": {
+      "draws": 7,
+      "triangles": 104,
+      "materials": 4
+    },
+    "items/model:phone_charger": {
+      "draws": 3,
+      "triangles": 140,
+      "materials": 3
+    },
+    "items/model:notebook": {
+      "draws": 6,
+      "triangles": 72,
+      "materials": 6
+    },
+    "items/model:pen": {
+      "draws": 6,
+      "triangles": 220,
+      "materials": 6
+    },
+    "items/model:crumpled_paper": {
+      "draws": 1,
+      "triangles": 80,
+      "materials": 1
+    },
+    "items/model:empty_bottle": {
+      "draws": 2,
+      "triangles": 368,
+      "materials": 2
+    },
+    "items/model:food_scraps": {
+      "draws": 12,
+      "triangles": 264,
+      "materials": 12
+    },
+    "items/model:plastic_bag": {
+      "draws": 4,
+      "triangles": 280,
+      "materials": 1
+    },
+    "items/model:bill": {
+      "draws": 7,
+      "triangles": 120,
+      "materials": 3
+    },
+    "items/model:letter": {
+      "draws": 5,
+      "triangles": 60,
+      "materials": 5
+    },
+    "items/model:flyer": {
+      "draws": 7,
+      "triangles": 84,
+      "materials": 4
+    },
+    "items/model:postcard": {
+      "draws": 7,
+      "triangles": 84,
+      "materials": 4
+    },
+    "items/model:tongs": {
+      "draws": 5,
+      "triangles": 96,
+      "materials": 2
+    },
+    "items/model:skewers": {
+      "draws": 9,
+      "triangles": 332,
+      "materials": 3
+    },
+    "items/model:firelighter": {
+      "draws": 8,
+      "triangles": 176,
+      "materials": 2
+    },
+    "items/model:paint_can": {
+      "draws": 6,
+      "triangles": 348,
+      "materials": 4
+    },
+    "items/model:ice_pack": {
+      "draws": 3,
+      "triangles": 36,
+      "materials": 3
+    },
+    "items/model:sandwich": {
+      "draws": 5,
+      "triangles": 60,
+      "materials": 5
+    },
+    "items/model:branch": {
+      "draws": 4,
+      "triangles": 144,
+      "materials": 2
+    },
+    "items/model:stick": {
+      "draws": 3,
+      "triangles": 120,
+      "materials": 2
+    },
+    "items/model:feather": {
+      "draws": 3,
+      "triangles": 168,
+      "materials": 2
+    },
+    "items/model:bread_mold": {
+      "draws": 6,
+      "triangles": 152,
+      "materials": 6
+    },
+    "items/model:glass_jar": {
+      "draws": 2,
+      "triangles": 288,
+      "materials": 2
+    },
+    "items/model:broomstick": {
+      "draws": 3,
+      "triangles": 144,
+      "materials": 3
+    },
+    "items/model:barrel": {
+      "draws": 5,
+      "triangles": 360,
+      "materials": 2
+    },
+    "items/model:access_badge": {
+      "draws": 8,
+      "triangles": 96,
+      "materials": 5
+    },
+    "items/model:insulin": {
+      "draws": 5,
+      "triangles": 204,
+      "materials": 5
+    },
+    "items/model:leftover_meal": {
+      "draws": 9,
+      "triangles": 184,
+      "materials": 5
+    },
+    "items/model:disinfectant": {
+      "draws": 7,
+      "triangles": 344,
+      "materials": 5
+    },
+    "items/model:seasoning": {
+      "draws": 4,
+      "triangles": 344,
+      "materials": 4
+    },
+    "items/model:stapler": {
+      "draws": 3,
+      "triangles": 104,
+      "materials": 3
+    },
+    "items/model:remote_control": {
+      "draws": 9,
+      "triangles": 344,
+      "materials": 9
+    },
+    "items/model:dvd": {
+      "draws": 5,
+      "triangles": 96,
+      "materials": 5
+    },
+    "items/model:cable_bundle": {
+      "draws": 4,
+      "triangles": 204,
+      "materials": 2
+    },
+    "items/model:shoe_polish": {
+      "draws": 3,
+      "triangles": 192,
+      "materials": 3
+    },
+    "items/model:laundry_powder": {
+      "draws": 8,
+      "triangles": 132,
+      "materials": 5
+    },
+    "items/model:broom": {
+      "draws": 4,
+      "triangles": 152,
+      "materials": 4
+    },
+    "items/model:rubber_gloves": {
+      "draws": 3,
+      "triangles": 204,
+      "materials": 3
+    },
+    "items/model:fabric_softener": {
+      "draws": 4,
+      "triangles": 288,
+      "materials": 4
+    },
+    "items/model:clothespins": {
+      "draws": 11,
+      "triangles": 168,
+      "materials": 4
+    },
+    "items/model:electrical_tape": {
+      "draws": 2,
+      "triangles": 192,
+      "materials": 2
+    },
+    "items/model:full_trash_bag": {
+      "draws": 5,
+      "triangles": 280,
+      "materials": 2
+    },
+    "items/model:food_packaging": {
+      "draws": 5,
+      "triangles": 192,
+      "materials": 3
+    },
+    "items/model:wine_glass": {
+      "draws": 2,
+      "triangles": 264,
+      "materials": 2
+    },
+    "items/model:book": {
+      "draws": 6,
+      "triangles": 72,
+      "materials": 5
+    },
+    "items/model:eyeglasses": {
+      "draws": 12,
+      "triangles": 144,
+      "materials": 2
     },
     "items/shape:can": {
       "draws": 4,
@@ -1883,7 +2303,7 @@
     },
     "items/shape:dish": {
       "draws": 1,
-      "triangles": 64,
+      "triangles": 160,
       "materials": 1
     },
     "items/shape:cloth": {
@@ -1898,7 +2318,7 @@
     },
     "items/shape:jar": {
       "draws": 2,
-      "triangles": 112,
+      "triangles": 280,
       "materials": 2
     },
     "items/shape:paper": {
@@ -2042,18 +2462,18 @@
       "materials": 6
     },
     "weapons/taurus_82": {
-      "draws": 52,
-      "triangles": 5604,
+      "draws": 47,
+      "triangles": 6036,
       "materials": 6
     },
     "weapons/sw_686": {
-      "draws": 64,
-      "triangles": 7152,
+      "draws": 58,
+      "triangles": 7656,
       "materials": 6
     },
     "weapons/sw_model_29": {
-      "draws": 52,
-      "triangles": 5604,
+      "draws": 47,
+      "triangles": 6036,
       "materials": 6
     },
     "weapons/hk_mp5a3": {
@@ -2078,12 +2498,12 @@
     },
     "weapons/fn_p90": {
       "draws": 50,
-      "triangles": 3236,
+      "triangles": 3452,
       "materials": 7
     },
     "weapons/kriss_vector": {
-      "draws": 236,
-      "triangles": 33724,
+      "draws": 238,
+      "triangles": 34240,
       "materials": 9
     },
     "weapons/thompson_m1a1": {
@@ -2093,7 +2513,7 @@
     },
     "weapons/cz_scorpion_evo_3": {
       "draws": 250,
-      "triangles": 36060,
+      "triangles": 36276,
       "materials": 8
     },
     "weapons/mac_10": {
@@ -2118,7 +2538,7 @@
     },
     "weapons/benelli_m4": {
       "draws": 178,
-      "triangles": 24568,
+      "triangles": 24784,
       "materials": 8
     },
     "weapons/franchi_spas_12": {
@@ -2127,8 +2547,8 @@
       "materials": 6
     },
     "weapons/kel_tec_ksg": {
-      "draws": 94,
-      "triangles": 13124,
+      "draws": 96,
+      "triangles": 13424,
       "materials": 7
     },
     "weapons/saiga_12": {
@@ -2163,7 +2583,7 @@
     },
     "weapons/ak_12": {
       "draws": 310,
-      "triangles": 44604,
+      "triangles": 44820,
       "materials": 10
     },
     "weapons/imbel_ia2": {
@@ -2173,12 +2593,12 @@
     },
     "weapons/taurus_t4": {
       "draws": 336,
-      "triangles": 48472,
+      "triangles": 48688,
       "materials": 9
     },
     "weapons/colt_m4a1": {
       "draws": 316,
-      "triangles": 45252,
+      "triangles": 45684,
       "materials": 9
     },
     "weapons/colt_m16a2": {
@@ -2188,12 +2608,12 @@
     },
     "weapons/hk416": {
       "draws": 362,
-      "triangles": 52372,
+      "triangles": 52588,
       "materials": 9
     },
     "weapons/steyr_aug_a1": {
       "draws": 50,
-      "triangles": 4420,
+      "triangles": 4852,
       "materials": 10
     },
     "weapons/fn_fal": {
@@ -2213,52 +2633,52 @@
     },
     "weapons/m14_ebr": {
       "draws": 398,
-      "triangles": 56232,
+      "triangles": 57312,
       "materials": 9
     },
     "weapons/svd_dragunov": {
       "draws": 118,
-      "triangles": 19480,
+      "triangles": 20560,
       "materials": 9
     },
     "weapons/fn_scar_h": {
       "draws": 354,
-      "triangles": 51220,
+      "triangles": 51652,
       "materials": 8
     },
     "weapons/knights_sr_25_mk11": {
       "draws": 470,
-      "triangles": 66828,
+      "triangles": 67908,
       "materials": 9
     },
     "weapons/hk_psg_1": {
       "draws": 146,
-      "triangles": 18236,
+      "triangles": 19316,
       "materials": 9
     },
     "weapons/steyr_ssg_69": {
       "draws": 78,
-      "triangles": 10288,
+      "triangles": 11368,
       "materials": 10
     },
     "weapons/barrett_mrad": {
       "draws": 450,
-      "triangles": 63080,
+      "triangles": 64160,
       "materials": 10
     },
     "weapons/cheytac_m200": {
       "draws": 174,
-      "triangles": 21444,
+      "triangles": 22524,
       "materials": 10
     },
     "weapons/remington_700": {
       "draws": 78,
-      "triangles": 10288,
+      "triangles": 11368,
       "materials": 10
     },
     "weapons/m24_sws": {
       "draws": 88,
-      "triangles": 11536,
+      "triangles": 12616,
       "materials": 10
     },
     "weapons/mosin_nagant_91_30": {
@@ -2268,17 +2688,17 @@
     },
     "weapons/accuracy_awm": {
       "draws": 136,
-      "triangles": 15980,
+      "triangles": 17060,
       "materials": 10
     },
     "weapons/sako_trg_42": {
       "draws": 136,
-      "triangles": 15824,
+      "triangles": 16904,
       "materials": 10
     },
     "weapons/barrett_m82a1": {
       "draws": 166,
-      "triangles": 21228,
+      "triangles": 22308,
       "materials": 9
     },
     "weapons/ruger_10_22": {
@@ -2308,7 +2728,7 @@
     },
     "weapons/hunting_rifle_30_06": {
       "draws": 78,
-      "triangles": 10288,
+      "triangles": 11368,
       "materials": 10
     },
     "weapons/fn_minimi": {
@@ -2327,23 +2747,23 @@
       "materials": 10
     },
     "weapons/rpg_7": {
-      "draws": 52,
-      "triangles": 4308,
+      "draws": 54,
+      "triangles": 4700,
       "materials": 7
     },
     "weapons/m72_law": {
-      "draws": 28,
-      "triangles": 2612,
+      "draws": 32,
+      "triangles": 3436,
       "materials": 7
     },
     "weapons/at4": {
-      "draws": 24,
-      "triangles": 2784,
+      "draws": 26,
+      "triangles": 3040,
       "materials": 5
     },
     "weapons/carl_gustaf_m4": {
-      "draws": 34,
-      "triangles": 3796,
+      "draws": 36,
+      "triangles": 4188,
       "materials": 5
     },
     "weapons/m2_flamethrower": {
@@ -2363,7 +2783,7 @@
     },
     "weapons/remington_700_300wm": {
       "draws": 78,
-      "triangles": 10288,
+      "triangles": 11368,
       "materials": 10
     },
     "weapons/hk_mp5sd3": {
@@ -2378,7 +2798,7 @@
     },
     "weapons/taurus_t4_civil": {
       "draws": 358,
-      "triangles": 51772,
+      "triangles": 51988,
       "materials": 9
     },
     "weapons/taurus_th380": {
@@ -2412,13 +2832,13 @@
       "materials": 8
     },
     "weapons/hk_g36": {
-      "draws": 158,
-      "triangles": 18856,
+      "draws": 164,
+      "triangles": 19896,
       "materials": 11
     },
     "weapons/hk_g36k": {
-      "draws": 150,
-      "triangles": 17656,
+      "draws": 156,
+      "triangles": 18696,
       "materials": 11
     },
     "weapons/hk_g36c": {
@@ -2478,7 +2898,7 @@
     },
     "weapons/fn_scar_l": {
       "draws": 322,
-      "triangles": 46420,
+      "triangles": 46852,
       "materials": 8
     },
     "weapons/m1_garand": {
@@ -2488,7 +2908,7 @@
     },
     "weapons/accuracy_l96a1": {
       "draws": 132,
-      "triangles": 15380,
+      "triangles": 16460,
       "materials": 10
     },
     "weapons/mossberg_590": {
@@ -2517,13 +2937,13 @@
       "materials": 8
     },
     "weapons/colt_python": {
-      "draws": 258,
-      "triangles": 9732,
+      "draws": 253,
+      "triangles": 10164,
       "materials": 9
     },
     "weapons/fn_ps90": {
-      "draws": 56,
-      "triangles": 4652,
+      "draws": 60,
+      "triangles": 5240,
       "materials": 8
     },
     "weapons/bt_mp9": {
@@ -2543,12 +2963,12 @@
     },
     "weapons/iwi_tavor": {
       "draws": 184,
-      "triangles": 26616,
+      "triangles": 26636,
       "materials": 10
     },
     "weapons/l85a2": {
       "draws": 224,
-      "triangles": 29452,
+      "triangles": 30124,
       "materials": 12
     },
     "weapons/winchester_1887": {
@@ -2583,8 +3003,48 @@
     },
     "weapons/m32_mgl": {
       "draws": 116,
-      "triangles": 12280,
+      "triangles": 12472,
       "materials": 8
+    },
+    "weapons/m203": {
+      "draws": 86,
+      "triangles": 12068,
+      "materials": 4
+    },
+    "weapons/gp_25": {
+      "draws": 28,
+      "triangles": 3572,
+      "materials": 4
+    },
+    "weapons/ag36": {
+      "draws": 34,
+      "triangles": 4472,
+      "materials": 4
+    },
+    "weapons/pistol_22": {
+      "draws": 72,
+      "triangles": 10212,
+      "materials": 8
+    },
+    "weapons/bow_compound": {
+      "draws": 58,
+      "triangles": 7456,
+      "materials": 5
+    },
+    "weapons/recurve_bow": {
+      "draws": 48,
+      "triangles": 6664,
+      "materials": 5
+    },
+    "weapons/crossbow": {
+      "draws": 54,
+      "triangles": 7564,
+      "materials": 6
+    },
+    "weapons/slingshot": {
+      "draws": 22,
+      "triangles": 2608,
+      "materials": 5
     },
     "animals/cow": {
       "draws": 104,
@@ -2653,12 +3113,12 @@
     },
     "vehicles/compact_hatch:lite": {
       "draws": 10,
-      "triangles": 19181,
+      "triangles": 21015,
       "materials": 6
     },
     "vehicles/midsize_pickup:lite": {
       "draws": 10,
-      "triangles": 16931,
+      "triangles": 18261,
       "materials": 6
     },
     "vehicles/sport_bike:lite": {
@@ -2668,62 +3128,62 @@
     },
     "characters/person:zilda": {
       "draws": 199,
-      "triangles": 20040,
+      "triangles": 20176,
       "materials": 18
     },
     "characters/person:arnaldo": {
       "draws": 181,
-      "triangles": 19748,
+      "triangles": 19884,
       "materials": 13
     },
     "characters/person:val": {
       "draws": 171,
-      "triangles": 19336,
+      "triangles": 19472,
       "materials": 13
     },
     "characters/person:mariana": {
       "draws": 177,
-      "triangles": 19375,
+      "triangles": 19511,
       "materials": 14
     },
     "characters/person:criancas": {
       "draws": 503,
-      "triangles": 58548,
+      "triangles": 58956,
       "materials": 27
     },
     "characters/person:brasa": {
       "draws": 194,
-      "triangles": 19704,
+      "triangles": 19840,
       "materials": 20
     },
     "characters/person:bigode": {
       "draws": 193,
-      "triangles": 19644,
+      "triangles": 19780,
       "materials": 15
     },
     "characters/person:italo": {
       "draws": 171,
-      "triangles": 19016,
+      "triangles": 19152,
       "materials": 12
     },
     "characters/person:rafa": {
       "draws": 171,
-      "triangles": 19672,
+      "triangles": 19808,
       "materials": 13
     },
     "characters/person:jessica": {
       "draws": 177,
-      "triangles": 19220,
+      "triangles": 19356,
       "materials": 16
     },
     "characters/person:nelson": {
       "draws": 181,
-      "triangles": 20816,
+      "triangles": 20952,
       "materials": 16
     },
     "characters/person:rosa": {
       "draws": 205,
-      "triangles": 20524,
+      "triangles": 20660,
       "materials": 17
     },
     "characters/best:Lento": {
@@ -2812,12 +3272,12 @@
       "materials": 0
     },
     "vegetation/mango_tree": {
-      "draws": 92,
+      "draws": 90,
       "triangles": 3826,
       "materials": 3
     },
     "vegetation/mango_young_15": {
-      "draws": 92,
+      "draws": 90,
       "triangles": 3714,
       "materials": 3
     },
@@ -2827,9 +3287,9 @@
       "materials": 3
     },
     "vegetation/yellow_ipe": {
-      "draws": 42,
+      "draws": 34,
       "triangles": 3894,
-      "materials": 3
+      "materials": 2
     },
     "vegetation/coconut_palm": {
       "draws": 22,
@@ -2839,7 +3299,7 @@
     "vegetation/banana_with_bunch": {
       "draws": 10,
       "triangles": 1517,
-      "materials": 4
+      "materials": 3
     },
     "vegetation/araucaria": {
       "draws": 6,
@@ -2854,7 +3314,7 @@
     "vegetation/hibiscus_shrub": {
       "draws": 6,
       "triangles": 2410,
-      "materials": 3
+      "materials": 2
     },
     "vegetation/boxwood_hedge": {
       "draws": 8,
@@ -2864,37 +3324,37 @@
     "vegetation/rose_bush_red": {
       "draws": 6,
       "triangles": 1220,
-      "materials": 3
+      "materials": 2
     },
     "vegetation/sunflower": {
       "draws": 4,
       "triangles": 828,
-      "materials": 2
+      "materials": 1
     },
     "vegetation/mandacaru": {
       "draws": 30,
       "triangles": 2148,
-      "materials": 3
+      "materials": 2
     },
     "vegetation/prickly_pear": {
       "draws": 38,
       "triangles": 756,
-      "materials": 4
+      "materials": 3
     },
     "vegetation/crown_cactus": {
       "draws": 8,
       "triangles": 906,
-      "materials": 4
+      "materials": 3
     },
     "vegetation/potted_fern": {
       "draws": 6,
-      "triangles": 804,
+      "triangles": 816,
       "materials": 2
     },
     "vegetation/potted_cactus": {
       "draws": 10,
-      "triangles": 900,
-      "materials": 4
+      "triangles": 912,
+      "materials": 3
     },
     "vegetation/lawn_tuft": {
       "draws": 2,
@@ -2903,8 +3363,8 @@
     },
     "vegetation/nursery:1": {
       "draws": 50,
-      "triangles": 118140,
-      "materials": 27
+      "triangles": 118492,
+      "materials": 26
     },
     "urban/pole:concrete": {
       "draws": 8,
@@ -2932,9 +3392,9 @@
       "materials": 1
     },
     "urban/patterns": {
-      "draws": 1774,
-      "triangles": 124724,
-      "materials": 151
+      "draws": 1682,
+      "triangles": 123068,
+      "materials": 145
     },
     "urban/pole:concrete-failing": {
       "draws": 6,
@@ -2977,39 +3437,39 @@
       "materials": 4
     },
     "houses/single_storey_a": {
-      "draws": 253,
-      "triangles": 72374,
-      "materials": 18
+      "draws": 257,
+      "triangles": 70290,
+      "materials": 19
     },
     "houses/apartment_basic": {
-      "draws": 268,
-      "triangles": 51926,
-      "materials": 14
+      "draws": 294,
+      "triangles": 47858,
+      "materials": 15
     },
     "houses/townhouse": {
-      "draws": 453,
-      "triangles": 99474,
-      "materials": 18
+      "draws": 501,
+      "triangles": 101094,
+      "materials": 19
     },
     "houses/mid_modern_single_storey": {
-      "draws": 377,
-      "triangles": 96030,
-      "materials": 17
+      "draws": 398,
+      "triangles": 97641,
+      "materials": 18
     },
     "houses/apartment_modern": {
-      "draws": 307,
-      "triangles": 53608,
-      "materials": 16
+      "draws": 317,
+      "triangles": 45426,
+      "materials": 17
     },
     "houses/market": {
-      "draws": 218,
-      "triangles": 48458,
-      "materials": 14
+      "draws": 216,
+      "triangles": 48542,
+      "materials": 13
     },
     "houses/pharmacy": {
-      "draws": 168,
-      "triangles": 34942,
-      "materials": 13
+      "draws": 174,
+      "triangles": 34022,
+      "materials": 14
     },
     "shapes/three:cylinder-cached": {
       "draws": 1,
@@ -3073,142 +3533,142 @@
     },
     "vehicles/taxi:lite": {
       "draws": 10,
-      "triangles": 19299,
+      "triangles": 21309,
       "materials": 6
     },
     "vehicles/entry_hatch:lite": {
       "draws": 10,
-      "triangles": 16036,
+      "triangles": 18204,
       "materials": 6
     },
     "vehicles/electric_hatch:lite": {
       "draws": 10,
-      "triangles": 17960,
+      "triangles": 20378,
       "materials": 6
     },
     "vehicles/midsize_sedan:lite": {
       "draws": 10,
-      "triangles": 19286,
+      "triangles": 21070,
       "materials": 6
     },
     "vehicles/police_sedan:lite": {
       "draws": 10,
-      "triangles": 20161,
+      "triangles": 22314,
       "materials": 6
     },
     "vehicles/highway_police_sedan:lite": {
       "draws": 10,
-      "triangles": 20001,
+      "triangles": 22154,
       "materials": 6
     },
     "vehicles/beetle:lite": {
       "draws": 10,
-      "triangles": 11538,
+      "triangles": 11826,
       "materials": 6
     },
     "vehicles/boxy_hatch:lite": {
       "draws": 10,
-      "triangles": 15869,
+      "triangles": 17780,
       "materials": 6
     },
     "vehicles/family_hatch:lite": {
       "draws": 10,
-      "triangles": 18603,
+      "triangles": 20318,
       "materials": 6
     },
     "vehicles/rideshare_hatch:lite": {
       "draws": 10,
-      "triangles": 18710,
+      "triangles": 20526,
       "materials": 6
     },
     "vehicles/turbo_hatch:lite": {
       "draws": 10,
-      "triangles": 19105,
+      "triangles": 21066,
       "materials": 6
     },
     "vehicles/fastback_sedan:lite": {
       "draws": 10,
-      "triangles": 21672,
+      "triangles": 23522,
       "materials": 6
     },
     "vehicles/classic_six_sedan:lite": {
       "draws": 10,
-      "triangles": 17032,
+      "triangles": 19519,
       "materials": 6
     },
     "vehicles/v8_coupe:lite": {
       "draws": 10,
-      "triangles": 24136,
+      "triangles": 26467,
       "materials": 6
     },
     "vehicles/compact_suv:lite": {
       "draws": 10,
-      "triangles": 16751,
+      "triangles": 18094,
       "materials": 6
     },
     "vehicles/hybrid_suv:lite": {
       "draws": 10,
-      "triangles": 16705,
+      "triangles": 18140,
       "materials": 6
     },
     "vehicles/midsize_suv:lite": {
       "draws": 10,
-      "triangles": 16338,
+      "triangles": 17681,
       "materials": 6
     },
     "vehicles/large_suv:lite": {
       "draws": 10,
-      "triangles": 17490,
+      "triangles": 18829,
       "materials": 6
     },
     "vehicles/compact_pickup:lite": {
       "draws": 10,
-      "triangles": 15215,
+      "triangles": 16419,
       "materials": 6
     },
     "vehicles/crossover_pickup:lite": {
       "draws": 10,
-      "triangles": 16049,
+      "triangles": 17386,
       "materials": 6
     },
     "vehicles/monster_truck:lite": {
       "draws": 10,
-      "triangles": 27441,
+      "triangles": 28867,
       "materials": 6
     },
     "vehicles/cargo_van:lite": {
       "draws": 10,
-      "triangles": 15324,
+      "triangles": 16212,
       "materials": 6
     },
     "vehicles/ambulance:lite": {
       "draws": 10,
-      "triangles": 19346,
+      "triangles": 20234,
       "materials": 6
     },
     "vehicles/box_truck:lite": {
       "draws": 10,
-      "triangles": 18352,
+      "triangles": 18592,
       "materials": 6
     },
     "vehicles/tanker_truck:lite": {
       "draws": 10,
-      "triangles": 21360,
+      "triangles": 21600,
       "materials": 6
     },
     "vehicles/school_bus:lite": {
       "draws": 10,
-      "triangles": 17682,
+      "triangles": 18162,
       "materials": 6
     },
     "vehicles/city_bus:lite": {
       "draws": 10,
-      "triangles": 18914,
+      "triangles": 19394,
       "materials": 6
     },
     "vehicles/armored_truck:lite": {
       "draws": 10,
-      "triangles": 26426,
+      "triangles": 26666,
       "materials": 6
     },
     "vehicles/tractor:lite": {
@@ -3218,27 +3678,27 @@
     },
     "vehicles/light_4x4:lite": {
       "draws": 10,
-      "triangles": 17058,
+      "triangles": 18156,
       "materials": 6
     },
     "vehicles/troop_truck:lite": {
       "draws": 6,
-      "triangles": 21335,
+      "triangles": 21575,
       "materials": 4
     },
     "vehicles/apc_6x6:lite": {
       "draws": 6,
-      "triangles": 23660,
+      "triangles": 24720,
       "materials": 4
     },
     "vehicles/armored_car_6x6:lite": {
       "draws": 6,
-      "triangles": 18788,
+      "triangles": 20068,
       "materials": 4
     },
     "vehicles/battle_tank:lite": {
       "draws": 6,
-      "triangles": 26628,
+      "triangles": 26796,
       "materials": 4
     },
     "vehicles/transport_helicopter:lite": {
@@ -3345,81 +3805,6 @@
       "draws": 8,
       "triangles": 16572,
       "materials": 5
-    },
-    "household/pouf": {
-      "draws": 6,
-      "triangles": 180,
-      "materials": 3
-    },
-    "household/upholstered_chair": {
-      "draws": 6,
-      "triangles": 276,
-      "materials": 3
-    },
-    "household/box_bed": {
-      "draws": 8,
-      "triangles": 432,
-      "materials": 4
-    },
-    "items/model:soap": {
-      "draws": 1,
-      "triangles": 236,
-      "materials": 1
-    },
-    "items/model:shampoo": {
-      "draws": 4,
-      "triangles": 356,
-      "materials": 4
-    },
-    "items/model:toothpaste": {
-      "draws": 5,
-      "triangles": 228,
-      "materials": 5
-    },
-    "items/model:toothbrush": {
-      "draws": 5,
-      "triangles": 60,
-      "materials": 5
-    },
-    "items/model:plunger": {
-      "draws": 4,
-      "triangles": 216,
-      "materials": 3
-    },
-    "weapons/m203": {
-      "draws": 86,
-      "triangles": 12068,
-      "materials": 4
-    },
-    "weapons/gp_25": {
-      "draws": 28,
-      "triangles": 3572,
-      "materials": 4
-    },
-    "weapons/ag36": {
-      "draws": 34,
-      "triangles": 4472,
-      "materials": 4
-    },
-    "weapons/pistol_22": {
-      "draws": 72,
-      "triangles": 10212,
-      "materials": 8
-    },
-    "weapons/bow_compound": {
-      "draws": 58,
-      "triangles": 7456,
-      "materials": 5
-    },
-    "weapons/recurve_bow": {
-      "draws": 48,
-      "triangles": 6664,
-      "materials": 5
-    },
-    "weapons/crossbow": {
-      "draws": 54,
-      "triangles": 7564,
-      "materials": 6
     }
   }
 }

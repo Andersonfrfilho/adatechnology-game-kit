@@ -36,6 +36,8 @@ Unused generated fallbacks: every weapon keeps its `generated/` file even when i
 
 `projectileModel(THREE, { weapon, explosive, kind })` gives a host the model of the round a launcher fires (the RPG-7's PG-7V, the Carl Gustaf's 84 mm round, the rocket of the disposable tubes; the same code the weapon in the hands uses to fly it), long axis +x, or `null`. It is the hook the test room's `projectileModel` option takes. The gallery has no model yet for the throwables (M67, molotov, pipe bomb, dynamite, C4, Claymore, flashbang) nor for the grenade launchers (M203, GP-25, AG36: their rounds), so those answer `null`.
 
+A rocket launch sounds in layers (`computeRocketLaunch`, pure): the tube's low thump, the charge's crack, the recorded burst (`rocket_launch_blast`, the first 0.5 s of each `rocket_launch` take, a cut of game-audio's `KIT_SAMPLE_CUTS` registered by both `kitSampleBank` and `weaponSampleBank`, without the motor's hiss) and the field's echo, which comes later, darker and as a larger share of the sound the farther the listener is; every layer arrives `distance / 343` s late. `onLaunch` tells the host each layer. The motor in flight is not part of the launch: the host places `rocket_motor_loop` on the round while its sustainer burns (`ExplosiveBody.motorBurning`, `ignite`/`burnout` events of game-weapons), with its velocity for the Doppler shift.
+
 `createWeaponsTestModule({ flyRocket: false })` (and `createWeaponFx`) keeps the viewmodel from flying a rocket of its own out of the launcher, for a host that draws the projectile itself (the test room does, with `projectileModel`): one round flies, not two. The backblast stays.
 
 ## Área de explosivos (`explosives_area`)

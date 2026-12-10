@@ -180,6 +180,8 @@ async function main() {
   if (results.some((result) => result.name === 'build' && result.ok)) results.push(run({ name: 'soak-broken', command: 'node', args: ['tools/ci/soak-broken.mjs', '--seconds', '60'], env: quiet }))
   // the KB each catalogue item allocates a frame at rest, judged (CI judges only the counts: the bytes move from run to run with what ran before; tools/cleanup-check/README.md)
   if (results.some((result) => result.name === 'build' && result.ok)) results.push(run({ name: 'frame-cost-kb', command: 'pnpm', args: ['--filter', '@adatechnology/cleanup-check-tool', 'exec', 'vitest', 'run', 'tests/frame-cost.test.ts'], env: { ...quiet, FRAME_COST_KB: '1' } }))
+  // the ms of closing the fingers on a gun through a reload, judged (CI judges only the units of work, which are exact: the clock failed on a loaded runner; the test's header)
+  if (results.some((result) => result.name === 'build' && result.ok)) results.push(run({ name: 'finger-wrap-ms', command: 'pnpm', args: ['--filter', '@adatechnology/game-weapons-three', 'exec', 'vitest', 'run', 'tests/finger-wrap-cost.test.ts'], env: { ...quiet, FINGER_WRAP_MS: '1' } }))
   const failed = results.filter((result) => !result.ok)
   const status =failed.length ? `FAILED ${failed.map((result) => result.name).join(', ')}` : 'PASSED'
   writeFileSync(join(reportDir, 'STATUS'), `${status} ${sha}\n`)

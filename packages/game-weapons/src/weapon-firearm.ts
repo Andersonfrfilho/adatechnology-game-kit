@@ -116,7 +116,7 @@ export abstract class WeaponFirearm extends WeaponAttachments {
     const isFirstRound = res.shots.length === 0
     // the load in the weapon: a round of the table may weigh and leave at other numbers than the calibre's own
     const load = this.ammoTable ? resolveLoad(cal, this.ammoTable, this._ammoKind) : null
-    const speed = load && load.speed !== cal.muzzleSpeed ? weaponSpeed(a, cal) * (load.speed / cal.muzzleSpeed) : weaponSpeed(a, cal)
+    const speed = load && load.speed !== cal.muzzleSpeed ? weaponSpeed(a, cal, this.def.bowDraw) * (load.speed / cal.muzzleSpeed) : weaponSpeed(a, cal, this.def.bowDraw)
     const grams = load ? load.grams : cal.bulletGrams
     const energy = 0.5 * (grams / 1000) * speed * speed
     const drag = cal.dragPer100m ?? 0.1
@@ -143,8 +143,8 @@ export abstract class WeaponFirearm extends WeaponAttachments {
         weapon: this.def.id,
       }
       if (source !== undefined) shot.source = source
-      // an arrow or a bolt is slow enough to fly an arc the host follows
-      if (cal.kind === 'arrow' || cal.kind === 'bolt') shot.flies = true
+      // an arrow, a bolt or a slingshot ball is slow enough to fly an arc the host follows
+      if (cal.kind === 'arrow' || cal.kind === 'bolt' || cal.kind === 'ball') shot.flies = true
       if (load) {
         shot.ammo = load.kind
         shot.penetration = { ...load.penetration }

@@ -148,7 +148,7 @@ export function handSolidsOf(model: WeaponModel, hold: Hold): Record<'R' | 'L', 
   const held = (hand: 'R' | 'L'): THREE_NS.Object3D[] => [
     ...(hold.works ?? []).filter((work) => work.hand === hand).map((work) => work.anchor.part),
     ...(hold.feed?.source.hand === hand && receiver ? [receiver] : []),
-    ...(hand === 'R' ? [model.parts.safety, model.parts.grip] : [model.parts.foreGrip, model.parts.pump]).flatMap((part) => (part ? [part] : [])),
+    ...(hand === 'R' ? [model.parts.safety, model.parts.grip] : [model.parts.foreGrip, model.parts.pump, ...(model.parts.bowGrip ?? [])]).flatMap((part) => (part ? [part] : [])),
   ].filter((part) => part !== model.root)
   model.root.updateWorldMatrix(true, true)
   return { R: solidsOf(model.root, held('R')), L: solidsOf(model.root, held('L')) }

@@ -642,6 +642,12 @@
       "impact": {
         "response": "tear",
         "pushImpulse": false
+      },
+      "use": {
+        "clip": "wear",
+        "sounds": [
+          "cloth"
+        ]
       }
     }
   },
@@ -813,6 +819,12 @@
       "impact": {
         "response": "tear",
         "pushImpulse": false
+      },
+      "use": {
+        "clip": "read",
+        "sounds": [
+          "page"
+        ]
       }
     }
   },

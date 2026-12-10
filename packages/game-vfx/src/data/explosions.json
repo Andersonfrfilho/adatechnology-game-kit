@@ -492,7 +492,7 @@
     "smoke": {
       "color": 6972767,
       "count": 16,
-      "life": 6
+      "life": 3.6
     },
     "dust": {
       "color": 9407106,
@@ -541,7 +541,7 @@
     "smoke": {
       "color": 6972767,
       "count": 18,
-      "life": 6.5
+      "life": 3.6
     },
     "dust": {
       "color": 9407106,
@@ -592,7 +592,7 @@
     "smoke": {
       "color": 6972767,
       "count": 18,
-      "life": 7
+      "life": 3.6
     },
     "dust": {
       "color": 9407106,

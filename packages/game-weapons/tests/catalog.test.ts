@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { ARCHETYPE_IDS, CALIBERS, DEFAULT_LOADOUT, EXPLOSIVES, WEAPONS, checkArsenal, createArsenal, nominalFuse } from '../src'
+import { ARCHETYPE_IDS, CALIBERS, DEFAULT_LOADOUT, EXPLOSIVES, WEAPONS, bowLaunchSpeed, checkArsenal, createArsenal, nominalFuse } from '../src'
 import type { WeaponDef } from '../src'
 
 const arsenal = createArsenal()
@@ -12,8 +12,15 @@ describe('shipped catalog', () => {
     expect(checkArsenal(arsenal)).toEqual([])
   })
 
+  it('refuses a tracer that does not burn', () => {
+    const at4 = arsenal.explosives.get('at4_84mm')
+    const flight = at4?.flight
+    if (!at4 || !flight) throw new Error('no at4 flight')
+    expect(() => createArsenal({ explosives: [{ ...at4, flight: { ...flight, tracer: { burn: 0 } } }] })).toThrow('explosive "at4_84mm" has a tracer that burns 0 s')
+  })
+
   it('has the calibres, explosives and weapons of the team deliveries', () => {
-    expect(CALIBERS).toHaveLength(34)
+    expect(CALIBERS).toHaveLength(35)
     expect(EXPLOSIVES).toHaveLength(20)
     expect(WEAPONS.filter((def) => def.sources?.includes('gallery'))).toHaveLength(79)
     expect(ARCHETYPE_IDS).toHaveLength(43)
@@ -61,7 +68,8 @@ describe('energy', () => {
   it('is half the bullet mass times the weapon speed squared, in physical ranges', () => {
     for (const def of firearms) {
       const caliber = arsenal.calibers.get(def.action.caliber)
-      const speed = def.action.muzzleSpeed ?? (caliber?.muzzleSpeed ?? 0) * (def.action.barrel ?? 1)
+      // a bow's arrow leaves with the energy its draw stored, not at the calibre's speed
+      const speed = def.bowDraw && caliber ? bowLaunchSpeed(def.bowDraw, caliber.bulletGrams) : (def.action.muzzleSpeed ?? (caliber?.muzzleSpeed ?? 0) * (def.action.barrel ?? 1))
       expect(arsenal.energy(def.id), def.id).toBeCloseTo(0.5 * ((caliber?.bulletGrams ?? 0) / 1000) * speed * speed, 6)
     }
     for (const def of firearms.filter((entry) => entry.action.caliber === '9x19')) {

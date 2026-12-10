@@ -7,12 +7,16 @@ import type { ActionEntry, ActionKeys, ActionMenu, ActionRunners, ActionTarget }
 import type { RoomText } from './inventory-types'
 
 /** The E actions, first the one E does first. */
-const E_ORDER: readonly string[] = ['open', 'control', 'grab', 'push']
+const E_ORDER: readonly string[] = ['take', 'read', 'open', 'control', 'grab', 'push']
+/** What the aim lands on inside a piece: when it is there, E is about it and not about the piece. */
+const INSIDE: readonly string[] = ['take', 'read']
 const orderOf = (entry: ActionEntry): number => E_ORDER.indexOf(entry.id.startsWith('control:') ? 'control' : entry.id)
 
 /** What E may do among the actions of a piece, by priority; the unavailable left out. */
 export function eActions(entries: readonly ActionEntry[]): ActionEntry[] {
-  return entries.filter((entry) => entry.available !== false && orderOf(entry) >= 0).sort((a, b) => orderOf(a) - orderOf(b))
+  const inside = entries.filter((entry) => INSIDE.includes(entry.id))
+  const wanted = inside.length > 0 ? inside : entries
+  return wanted.filter((entry) => entry.available !== false && orderOf(entry) >= 0).sort((a, b) => orderOf(a) - orderOf(b))
 }
 
 export interface AimedActionsOptions {
@@ -25,6 +29,8 @@ export interface AimedActionsOptions {
   readonly say: (text: string) => void
   /** The object the aim lands on within reach, or null. */
   readonly aimed: () => string | null
+  /** The object the body stands in (a shower stall), whose own uses E and U reach without aiming at it (the eye under a shower looks at the wall), or null. */
+  readonly around?: () => string | null
   readonly title: (objectId: string) => string
   readonly target: (objectId: string) => ActionTarget
   readonly run: (objectId: string) => ActionRunners
@@ -32,8 +38,11 @@ export interface AimedActionsOptions {
 
 export interface AimedActions {
   readonly menu: ActionMenu
-  /** E pressed with the hand free: does the one thing the piece allows or offers the choice. False when the aim allows nothing E does. */
-  pressE(): boolean
+  /**
+   * E pressed: does the one thing the piece aimed at allows or offers the choice; when the aim allows nothing, or the hand is `holding` a piece, the uses of what the
+   * body stands in (shampoo under the shower, with the bottle in the hand). False when nothing is there for E to do.
+   */
+  pressE(holding?: boolean): boolean
 }
 
 export function createAimedActions(o: AimedActionsOptions): AimedActions {
@@ -45,15 +54,17 @@ export function createAimedActions(o: AimedActionsOptions): AimedActions {
     ...(o.onOpen ? { onOpen: o.onOpen } : {}),
     onNothing: () => o.say(o.t('act.menu.nothing')),
     entries: () => {
-      const objectId = o.aimed()
+      const objectId = o.aimed() ?? o.around?.() ?? null
       return objectId ? { title: o.title(objectId), entries: entriesOf(objectId) } : null
     },
   })
   return {
     menu,
-    pressE() {
-      const objectId = o.aimed()
-      const choice = objectId ? eActions(entriesOf(objectId)) : []
+    pressE(holding = false) {
+      const aimed = holding ? null : o.aimed()
+      const aimedChoice = aimed ? eActions(entriesOf(aimed)) : []
+      const objectId = aimedChoice.length > 0 ? aimed : (o.around?.() ?? null)
+      const choice = aimedChoice.length > 0 ? aimedChoice : objectId ? eActions(entriesOf(objectId)).filter((entry) => entry.id.startsWith('control:')) : []
       const [first] = choice
       if (!objectId || !first) return false
       if (choice.length === 1) first.run()

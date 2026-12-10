@@ -67,7 +67,7 @@ describe('with the effects read from the team game', () => {
   const catalog = makeCatalog([item('bandage', { category: 'medical' }), item('ibuprofen', { category: 'medical' }), item('machete', { category: 'melee' })], { useEffects: goods })
 
   it('loads the nine effects of the team game in order, the wash of the kit and its lighter, radio, key and cutlery', () => {
-    expect(catalog.useEffects.map((entry) => entry.id)).toEqual(['eat_and_drink', 'dress_wound', 'painkiller', 'calm_down', 'clean_wound', 'wash', 'assemble_molotov', 'toggle_light', 'ignite', 'radio_call', 'turn_key', 'eat_with_cutlery', 'swap_bag', 'equip_melee'])
+    expect(catalog.useEffects.map((entry) => entry.id)).toEqual(['eat_and_drink', 'dress_wound', 'painkiller', 'calm_down', 'clean_wound', 'wash', 'assemble_molotov', 'toggle_light', 'ignite', 'radio_call', 'turn_key', 'eat_with_cutlery', 'swap_bag', 'equip_melee', 'wear_clothing', 'read_text', 'operate_device'])
   })
 
   it('uses a bandage, an analgesic (+15) and a melee weapon as the game does', () => {

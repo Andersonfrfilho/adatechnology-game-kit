@@ -3,6 +3,8 @@ import type { AssemblyFlex, Crack, DamageType, DebrisKind, DestructionEvent, Fra
 import { breakSoundKeys, impactSoundKeys, ricochetSoundKeys } from './audio/impact-keys'
 import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, blastShove, drainDetached, warnOnce } from '@adatechnology/game-contracts'
 import { worldAirSolids } from './air-solids'
+import { TEAR_RIM_SHADE } from './cloth-tear'
+import { enclosedPartsOf, isEnclosedMesh, openedEnclosures, openedPartOf, showEnclosed } from './enclosed-parts'
 import { createVfx, effectForEvent, EVENT_EFFECTS_MAP } from '@adatechnology/game-vfx'
 import type { GameEvent } from '@adatechnology/game-vfx'
 import type { VfxWorld } from '@adatechnology/game-vfx'
@@ -17,12 +19,12 @@ import { FragmentSystem } from './fragments'
 import type { MovingSolid } from './fragments'
 import { GroundSpots } from './ground'
 import type { Bound, HostVis, MeshVis, PartBox, PartVis, PieceBody, PieceRound } from './internal'
-import { isTurned } from './internal'
+import { boxCorners, isTurned } from './internal'
 import { drawnSolidsOf } from './drawn-solids'
 import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
 import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
 import { severMesh, unsever } from './sever-mesh'
-import { builtSolidsOf, isRoundSolid, takenOverVersionOf } from './built-solids'
+import { builtSolidsOf, isPassable, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
 import { BodyFires } from './body-fires'
 import type { BuiltSolid } from './built-solids'
@@ -43,7 +45,7 @@ import { HingeBars } from './hinge-bars'
 import { partHintOf, specFrameInverse } from './spec'
 import { surfaceOf } from './friction'
 import { kitOriginOf, markKitOrigin } from '@adatechnology/game-contracts'
-import { debrisColor, debrisLook, fragmentTone } from '@adatechnology/game-destruction'
+import { debrisColor, debrisLook, fragmentTone, TEAR_CALIBERS } from '@adatechnology/game-destruction'
 import { familyPlay, HitPoints } from './debris-events'
 import type { FamilyPlay } from './debris-events'
 import type { DeferredQueue, WarmUpProbes } from '@adatechnology/game-contracts'
@@ -86,13 +88,24 @@ const CRATER_MIN_RADIUS = 0.012
 const CRATER_LIGHTEN = 0.12
 const WOOD_RIM = 1.5
 /**
- * A round through sheet metal (an appliance's shell, a car's body) bends the edge of its hole in and knocks the paint off round it: bare steel shows in a ring a little
- * wider than the hole, the bright dent of the metal family (`DebrisMark` 'dent'). Radius per hole diameter, its least (m), and the colour of bare steel where the
- * material gives none of its own (`visual.innerColor`).
+ * A round through sheet metal (an appliance's shell, a car's body) tears its hole into petals bent in, wipes the lip black and knocks the paint off round it in chips
+ * (`sheet-puncture.ts`, the metal family's `DebrisMark` 'dent'). The hole per round's diameter (its petals tear a little past the round) and its least radius (m), and
+ * the colour of bare steel where the material gives none of its own (`visual.innerColor`).
  */
-const METAL_RIM = 1.6
-const METAL_RIM_MIN = 0.005
+const METAL_HOLE = 1.25
+const METAL_HOLE_MIN = 0.002
 const BARE_STEEL = 0xc4c8cc
+/**
+ * On paint as light as bare steel (a white appliance) the bare ring would not show: the bowl the round pushes in faces away from the light, so its bare metal is drawn
+ * shaded this much. Least luminance step (0..1) between the paint and its bare ring.
+ */
+const METAL_RIM_CONTRAST = 0.2
+const DENT_SHADE = 0.62
+/**
+ * Metres behind a torn cloth part within which what it covers shows in the tear (the padding of a cushion cover, the mattress under a sheet): a cover lies on what it
+ * covers; past this the round only crossed air, and the tear shows the dark inside.
+ */
+const COVER_BACKING_REACH = 0.1
 
 type Ev<T extends DestructionEvent['type']> = Extract<DestructionEvent, { type: T }>
 
@@ -147,6 +160,12 @@ const SURFACE_INSIDE = 0.001
 const SURFACE_STEP = 0.15
 /** The least (m) a corner of a loose piece must move in an update for the debris to see it move: less is the engine's jitter of a piece at rest. */
 const MOVER_MIN_MOVE = 0.001
+/**
+ * A loose piece carries the debris on it only as far as its own motion took it in the update: its speed (the larger of the update's start and end, so a landing that stopped it
+ * still counts), its turn times its reach, twice over, plus this (m). A piece put somewhere (back over the ground by the engine's net, lifted out of what it was made in) jumped
+ * there: what lay on it is not thrown with it (a crown put back 6.8 m up flung its splinters 9 km).
+ */
+const MOVER_JUMP_SLACK = 0.05
 /** Rays a moving piece's sweep casts at most to get past what else is on the way to its own parts. */
 const MOVER_RAYS = 4
 const STATIC_SPAN = 3
@@ -184,7 +203,7 @@ const PREFIT_SLICE_MS = 1
 /** Most meshes a loose piece of furniture touches the ground by, each by its own corners (`setContacts`); one with more stands on its box. */
 const CONTACT_MESHES = 12
 /** Most meshes of a loose piece other pieces land on one by one (`partBoxes`: a shelf's boards, not the box around the shelf; the shelf unit of the catalogue has 65); one with more is landed on by its box. */
-const PART_BOX_MESHES = 96
+const PART_BOX_MESHES = 600
 /** Points of the drawing looked at to tell a round piece (per mesh), how alike its two other sides must be (share of the larger) and how far past their circle a point may be. */
 const ROUND_SAMPLES = 400
 const ROUND_SIDES = 0.12
@@ -713,6 +732,7 @@ class Renderer implements DestructionRenderer {
   private scanTimer = 0
   private disposed = false
   private stopContactHits: (() => void) | null = null
+  private readonly stopLandings: () => void
   private readonly box: THREE_NS.Box3
   private readonly tmpQ: THREE_NS.Quaternion
   /** The pieces that moved this update, as the fragments see them (`collectMovers`), and the record kept per piece. */
@@ -722,6 +742,8 @@ class Renderer implements DestructionRenderer {
   private readonly sweepDirection: Vec3 = [0, 0, 0]
   private readonly sweepHit: RayHitInto = { object: '', part: '', point: [0, 0, 0], normal: [0, 0, 0], distance: 0, terrain: false }
   private readonly movers = new WeakMap<Bound, MovingSolid & { box: number[]; delta: number[] }>()
+  /** Each moving piece's speed (m/s) and turn (rad/s) when the movers were last read: what its move in this update can be judged by (`MOVER_JUMP_SLACK`). */
+  private readonly moverMotion = new WeakMap<Bound, { speed: number; turn: number }>()
   private readonly moverFrom: THREE_NS.Matrix4
   private readonly moverTo: THREE_NS.Matrix4
   private readonly moverBox: THREE_NS.Box3
@@ -864,6 +886,8 @@ class Renderer implements DestructionRenderer {
     if (o.rayBroadPhase) this.world.setRayBroadPhase(this.pieceSys.rayBroadPhase())
     // a shot lands where the part is drawn (a round post, a bent pipe), not on the box the world knows it by
     this.world.setSurfaceTracer((query) => this.traceSurface(query))
+    // the blow that stops a loose piece pulls its laid masonry apart at the mortar (`stopMotion`): brickwork that lands hard does not lie as one slab
+    this.stopLandings = this.pieceSys.landings(this.world)
     if (o.contactHits) this.stopContactHits = this.pieceSys.contactHits(this.world, o.contactHits === true ? undefined : o.contactHits)
     this.unsubscribe = this.world.on('*', (ev) => {
       if (ev.type === 'explode') this.coverWhenWentOff.set(ev, this.coverAround(ev))
@@ -933,6 +957,7 @@ class Renderer implements DestructionRenderer {
     }
     const bound: Bound = { id: objectId, root, sync: options.syncTransform !== false, parts: new Map(), lastPos: null, lastQuat: null, piece: null, isSplit: false }
     if (options.onFrame) bound.onFrame = options.onFrame
+    if (this.world.fixedInPlace(objectId)) bound.laidFixed = true
     const hosts = new Map<Mesh, HostVis>()
     for (const pid of partIds) bound.parts.set(pid, this.makePartVis(objectId, pid, state?.parts.find((p) => p.id === pid)?.material ?? '', byPart.get(pid) ?? [], hosts))
     for (const [pid, meshes] of byPart) {
@@ -943,6 +968,8 @@ class Renderer implements DestructionRenderer {
       const markHosts = hostIds.map((h) => bound.parts.get(h)).filter((h): h is PartVis => !!h && h !== pv)
       if (pv && markHosts.length) pv.markHosts = markHosts
     }
+    const enclosed = enclosedPartsOf(bound.parts.values())
+    if (enclosed.length) bound.enclosed = enclosed
     this.bounds.set(objectId, bound)
     for (const pv of bound.parts.values()) this.tagPart(pv, objectId)
     if (this.o.fitBoxesAhead !== false) this.prefitPartBoxes(bound)
@@ -1290,7 +1317,8 @@ class Renderer implements DestructionRenderer {
     const [cx, cy, cz] = body.localCenter
     const points: Vec3[] = []
     for (const mv of this.meshesOf(b)) {
-      if (!this.visuals.shown(mv) || mv.host) continue
+      // a body goes through a passable mesh (a cactus's spines), so it gives the round body no reach: one that declares its solids (a crown's cores) lies on them (`shownBoxes`)
+      if (!this.visuals.shown(mv) || mv.host || (isPassable(mv.mesh) && !builtSolidsOf(mv.mesh))) continue
       const pos = (mv.mesh.geometry as THREE_NS.BufferGeometry).getAttribute('position')
       if (!pos) continue
       mv.mesh.updateWorldMatrix(true, false)
@@ -1346,7 +1374,7 @@ class Renderer implements DestructionRenderer {
    */
   private drawnShareOf(b: Bound, body: PieceBody, inside: (q: Vec3) => boolean): number {
     const inv = specFrameInverse(this.THREE, b.root)
-    const meshes = this.meshesOf(b).filter((mv) => this.visuals.shown(mv) && !mv.host).map((mv) => {
+    const meshes = this.meshesOf(b).filter((mv) => this.visuals.shown(mv) && !mv.host && !(isPassable(mv.mesh) && !builtSolidsOf(mv.mesh))).map((mv) => {
       mv.mesh.updateWorldMatrix(true, false)
       return { mesh: mv.mesh, built: builtSolidsOf(mv.mesh), back: new this.THREE.Matrix4().multiplyMatrices(inv, mv.mesh.matrixWorld).invert() }
     })
@@ -1563,7 +1591,7 @@ class Renderer implements DestructionRenderer {
     this.measureCost()
     this.updateFading(dt)
     // the scraps ask the world what is under and in front of them: it has the pieces where they are now, and the scraps learn which moved since it last had them
-    this.collectMovers()
+    this.collectMovers(dt)
     this.syncTransforms()
     this.fragments.update(dt)
     // what goes on at a part (fire, leaks, trickling grit) reads where the part is after the bodies moved this frame, not a frame behind
@@ -2062,7 +2090,8 @@ class Renderer implements DestructionRenderer {
     if (!b) return false
     for (const pv of b.parts.values()) {
       if (pv.gone !== 'none') continue
-      if (pv.meshes.some((mv) => mv.loose || !this.visuals.shown(mv) || this.visuals.drawnElsewhere(mv))) return true
+      // a passable mesh (leaves, water) is hit by rays but is no body: the bodies are not all a ray can hit
+      if (pv.meshes.some((mv) => mv.loose || (!this.visuals.shown(mv) && !isEnclosedMesh(mv.mesh)) || this.visuals.drawnElsewhere(mv) || isPassable(mv.mesh))) return true
     }
     return false
   }
@@ -2080,7 +2109,7 @@ class Renderer implements DestructionRenderer {
       const material = this.world.part(id, pv.id)?.material ?? pv.material
       const surface = material ? surfaceOf(material, this.world.materials.get(material)) : undefined
       pv.meshes.forEach((mv, k) => {
-        if (mv.loose || !this.visuals.shown(mv)) return
+        if (mv.loose || (!this.visuals.shown(mv) && !isEnclosedMesh(mv.mesh)) || isPassable(mv.mesh)) return
         for (const solid of drawnSolidsOf(this.THREE, this.visuals, mv, `${pv.id}:${k}`, budget)) solids.push(surface ? this.withSurface(solid, surface) : solid)
       })
     }
@@ -2122,7 +2151,7 @@ class Renderer implements DestructionRenderer {
       let taken = 0
       for (const mv of this.meshesOf(b)) {
         if (!mv.loose && this.visuals.shown(mv)) taken += takenOverVersionOf(mv.mesh)
-        if (mv.host || mv.loose || !this.visuals.shown(mv)) continue
+        if (mv.host || mv.loose || !this.visuals.shown(mv) || isPassable(mv.mesh)) continue
         this.visuals.worldBox(mv, box)
         if (box.isEmpty() || box.max.x - box.min.x > STATIC_SPAN || box.max.z - box.min.z > STATIC_SPAN) continue
         this.visuals.fittedBoxes(mv, out)
@@ -2174,7 +2203,7 @@ class Renderer implements DestructionRenderer {
     const b = this.bounds.get(pc.objectId)
     if (b) {
       for (const mv of this.meshesOf(b)) {
-        if (this.visuals.shown(mv)) this.visuals.fittedBoxes(mv, boxes)
+        if (this.visuals.shown(mv) && !isPassable(mv.mesh)) this.visuals.fittedBoxes(mv, boxes)
       }
     }
     this.pieceBoxes.set(pc, { at: this.time, boxes })
@@ -2220,6 +2249,7 @@ class Renderer implements DestructionRenderer {
     this.staticDirty.add(ev.object)
     this.releaseBatched(ev.object)
     this.hitPoints.note(ev, this.time)
+    this.revealEnclosed(ev)
     if (ev.type === 'fracture' || ev.type === 'detach' || ev.type === 'collapse' || ev.type === 'burnout' || ev.type === 'destroyed') this.broken.add(ev.object)
     switch (ev.type) {
       case 'damage':
@@ -2255,6 +2285,7 @@ class Renderer implements DestructionRenderer {
         const pv = this.partVis(ev.object, ev.part)
         if (pv) this.settlement.forget(pv)
         this.onFracture(ev)
+        this.releaseIfFloating(ev.object)
         break
       }
       case 'subside':
@@ -2262,6 +2293,7 @@ class Renderer implements DestructionRenderer {
         break
       case 'detach':
         this.onDetach(ev)
+        this.releaseIfFloating(ev.object)
         break
       case 'settle':
         this.onSettle(ev.object)
@@ -2597,10 +2629,52 @@ class Renderer implements DestructionRenderer {
     const drawnHere = (mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(pv.id) === true
     const core = look.mark === 'crater' && !def?.hits?.ballistic?.crater && !drawnHere ? def?.visual?.innerColor : undefined
     if (core !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(CRATER_MIN_RADIUS, diameter * CRATER_RADIUS), lighten(core, CRATER_LIGHTEN))
-    // sheet metal shows bare bright steel round the hole, where the paint came off the bent edge
-    if (look.mark === 'dent') this.visuals.addSpall(mv, wp, normal, Math.max(METAL_RIM_MIN, diameter * METAL_RIM), def?.visual?.innerColor ?? BARE_STEEL)
-    // a round through what tears (cloth, foam, paper) leaves a small ragged hole, not a punched disc
-    this.visuals.addHole(mv, wp, normal, diameter, def?.fracture === 'tear' ? hashNumbers(time, point[0], point[1], point[2]) : undefined)
+    // sheet metal tears into petals bent in round the round, wiped black on the lip, with bare metal out to where the paint chipped off
+    if (look.mark === 'dent') {
+      const seed = hashNumbers(time, point[0], point[1], point[2], diameter * 1e4)
+      this.visuals.addPuncture(mv, wp, normal, { radius: Math.max(METAL_HOLE_MIN, diameter * 0.5 * METAL_HOLE), paint: this.partColor(pv, def) ?? fallbackColor(def), bare: this.metalRim(pv, def), seed })
+      return
+    }
+    // a round through what tears (cloth, foam, paper) tears it: the frayed rim a little wider than the round and what lies behind showing in it, as a coat that tears
+    // does (`onSpall`), whether the cloth is a coat of the part or the part itself (a cover drawn as its own part); a coat that tears tears in its own `spall` event
+    const tears = def?.fracture === 'tear'
+    if (tears && !this.world.layers(pv.home, pv.id).some((layer) => this.world.materials.get(layer.material)?.fracture === 'tear')) {
+      const cloth = this.partColor(pv, def) ?? fallbackColor(def)
+      const core = def?.visual?.innerColor ?? this.coverBacking(pv, point, normal) ?? shadeHex(cloth, TEAR_RIM_SHADE * TEAR_RIM_SHADE)
+      this.visuals.addTear(mv, wp, normal, { radius: diameter * TEAR_CALIBERS, cloth, core, seed: hashNumbers(time, point[0], point[1], point[2], diameter * 1e4) })
+    }
+    // the round's own small ragged hole in the middle of it, not a punched disc
+    this.visuals.addHole(mv, wp, normal, diameter, tears ? hashNumbers(time, point[0], point[1], point[2]) : undefined)
+  }
+
+  /** The bare metal round a hole in sheet metal: as it is, or shaded where the paint is as light as it (the bowl of the dent faces away from the light). */
+  private metalRim(pv: PartVis, def: MaterialDef | undefined): number {
+    const bare = def?.visual?.innerColor ?? BARE_STEEL
+    const paint = this.partColor(pv, def)
+    if (paint === null) return bare
+    return Math.abs(hexLuminance(bare) - hexLuminance(paint)) < METAL_RIM_CONTRAST ? shadeHex(bare, DENT_SHADE) : bare
+  }
+
+  /** The colour of what a torn cloth part covers, behind `point` (world) on the face of `normal`: the next part of the same object within `COVER_BACKING_REACH`, else null. */
+  private coverBacking(pv: PartVis, point: Vec3, normal: THREE_NS.Vector3): number | null {
+    if (typeof this.world.raycast !== 'function') return null
+    const d: Vec3 = [-normal.x, -normal.y, -normal.z]
+    let from: Vec3 = point
+    let left = COVER_BACKING_REACH
+    // the ray starts inside the cloth part itself: step through it to what lies behind
+    for (let step = 0; step < 4 && left > 0; step++) {
+      const hit = this.world.raycast(from, d, left)
+      if (!hit || hit.object !== pv.home) return null
+      if (hit.part !== pv.id) {
+        const behind = this.partVis(hit.object, hit.part)
+        const def = behind ? this.world.materials.get(behind.material) : undefined
+        return def?.visual?.innerColor ?? (behind ? this.partColor(behind, def) : null)
+      }
+      const advance = Math.max(hit.distance, 0) + 0.001
+      from = [from[0] + d[0] * advance, from[1] + d[1] * advance, from[2] + d[2] * advance]
+      left -= advance
+    }
+    return null
   }
 
   private onCrack(ev: Ev<'crack'>): void {
@@ -3435,6 +3509,11 @@ class Renderer implements DestructionRenderer {
         }
       }
     }
+    if (from.enclosed) {
+      const moved = from.enclosed.filter(({ part }) => nb.parts.has(part.id))
+      if (moved.length) nb.enclosed = moved
+      from.enclosed = from.enclosed.filter(({ part }) => from.parts.has(part.id))
+    }
     this.bounds.set(newId, nb)
     // where the world has it: the pose it came off at, until it is told otherwise (what lies on it sees it move from there in its first update)
     nb.lastWorld = Float64Array.from(group.matrixWorld.elements)
@@ -3688,7 +3767,8 @@ class Renderer implements DestructionRenderer {
     if (partId !== undefined && (!pv || pv.gone !== 'none')) return out
     const boxes: number[] = []
     for (const mv of pv ? pv.meshes : this.meshesOf(b)) {
-      if (!this.visuals.shown(mv)) continue
+      // bodies go through a passable mesh, so it stands as nothing; one that declares its solids (a crown's clump cores) lies on them, as the piece does (`setContacts`)
+      if (!this.visuals.shown(mv) || (isPassable(mv.mesh) && !builtSolidsOf(mv.mesh))) continue
       // a mesh that says what it was built from stands as those solids (an L of walls is two boards, not the box of the air between them); others as their box
       if (!mv.host && builtSolidsOf(mv.mesh)) {
         boxes.length = 0
@@ -3716,12 +3796,13 @@ class Renderer implements DestructionRenderer {
     }
   }
 
+  /** What a break left with no support (no anchor held, nothing under it) is let go as the break reaches it; `checkBroken` then finds nothing for it to release. */
   private releaseIfFloating(objectId: string): boolean {
     const b = this.bounds.get(objectId)
     if (!b || b.piece || this.pieceSys.get(objectId) || !this.autoSplit || UNCHECKED_KINDS.has(this.kindOf(b)) || this.heldByWorld(objectId)) return false
     const boxes = this.shownBoxes(objectId)
     if (boxes.length === 0) return false
-    // the object as it was whole (it has not moved: it is no piece): one that hung (a wall cabinet, a lamp) is held by what it hangs on, not checked here
+    // the object as it was whole (it has not moved: it is no piece): one that hung (a wall cabinet, a lamp) is held by what it hangs on, not checked here, while its anchors hold
     const whole = new this.THREE.Box3()
     const wholeBoxes: Array<[number, number, number, number, number, number]> = []
     for (const pv of b.parts.values()) {
@@ -3730,7 +3811,8 @@ class Renderer implements DestructionRenderer {
         if (!whole.isEmpty()) wholeBoxes.push([whole.min.x, whole.min.y, whole.min.z, whole.max.x, whole.max.y, whole.max.z])
       }
     }
-    if (!this.standsOn(objectId, wholeBoxes) || this.standsOn(objectId, boxes)) return false
+    // what hung by its anchors and lost them (heldByWorld is false by now) is checked as what is left of it, not as it was whole: it never stood on anything
+    if ((!b.laidFixed && !this.standsOn(objectId, wholeBoxes)) || this.standsOn(objectId, boxes)) return false
     const piece = this.makePiece(objectId)
     ;(b.piece ?? (piece as PieceBody)).apart = true
     this.setContacts(b, b.piece ?? (piece as PieceBody), this.meshesOf(b).filter((mv) => this.visuals.shown(mv)))
@@ -3935,13 +4017,17 @@ class Renderer implements DestructionRenderer {
    * The loose pieces that moved since the world was last told where they are (`FragmentSystemOptions.movers`), read before it is told: each with the box it took then and
    * takes now, its move, and a ray through its own parts.
    */
-  private collectMovers(): void {
+  private collectMovers(dt: number): void {
     const out = this.moving
     out.length = 0
     for (const b of this.bounds.values()) {
       const piece = b.piece
       const was = b.lastWorld
-      if (!piece || piece.sleeping || !b.sync || !was || !this.world.has(b.id)) continue
+      if (!piece) continue
+      const motion = { speed: Math.hypot(...piece.velocity), turn: Math.hypot(...piece.angularVelocity) }
+      const lastMotion = this.moverMotion.get(b) ?? motion
+      this.moverMotion.set(b, motion)
+      if (piece.sleeping || !b.sync || !was || !this.world.has(b.id)) continue
       b.root.updateWorldMatrix(true, false)
       const now = b.root.matrixWorld.elements
       let same = true
@@ -3961,7 +4047,11 @@ class Renderer implements DestructionRenderer {
       this.drawnBoxOf(b.root, this.moverBox)
       const back = this.moverFrom.fromArray(solid.delta).invert()
       // a piece the engine keeps awake but that moves no corner of what it draws by a millimetre carries nothing and comes at nothing: the debris on it sleeps
-      if (this.farthestCorner(back) < MOVER_MIN_MOVE) continue
+      const move = this.farthestCorner(back)
+      if (move < MOVER_MIN_MOVE) continue
+      const reach = Math.hypot(...piece.halfExtents)
+      const could = (Math.max(motion.speed, lastMotion.speed) + Math.max(motion.turn, lastMotion.turn) * reach) * dt * 2 + MOVER_JUMP_SLACK
+      if (move > could) continue
       this.growBox(box)
       this.growBox(box, back)
       out.push(solid)
@@ -4117,18 +4207,29 @@ class Renderer implements DestructionRenderer {
     const [cx, cy, cz] = body.localCenter
     const points: Vec3[] = []
     const boxes: PartBox[] = []
-    for (const mv of meshes) {
+    // bodies go through a passable mesh (a crown of leaves): a piece that has anything else stands and is met by that; one that is all leaves keeps its box. A passable
+    // mesh that declares its solids (a crown's clump cores) lies on them: a crown that broke off with a fruit rests on its leaves, not rocking on the fruit
+    const solid = meshes.filter((mv) => !isPassable(mv.mesh) || (builtSolidsOf(mv.mesh)?.length ?? 0) > 0)
+    const held = solid.length > 0 ? solid : meshes
+    for (const mv of held) {
       mv.mesh.updateWorldMatrix(true, false)
       this.visuals.localBox(mv, lb)
       if (lb.isEmpty()) continue
       m4.multiplyMatrices(inv, mv.mesh.matrixWorld)
+      const first = boxes.length
       this.partBoxesOf(mv, { lb, m4, from: [cx, cy, cz], fitWhole }, boxes)
+      // leaves held by their solids touch the ground by those, not by the corners of the leaves
+      if (isPassable(mv.mesh) && held === solid) {
+        for (const box of boxes.slice(first)) points.push(...boxCorners(box))
+        continue
+      }
       lb.applyMatrix4(m4)
       for (let i = 0; i < 8; i++) points.push([(i & 1 ? lb.max.x : lb.min.x) - cx, (i & 2 ? lb.max.y : lb.min.y) - cy, (i & 4 ? lb.max.z : lb.min.z) - cz])
     }
     body.contacts = points.length > 0 && meshes.length <= CONTACT_MESHES ? points : undefined
-    // one box turned as drawn (a roof sheet lying askew) is kept too: the box of the piece would be the air around it
-    body.partBoxes = boxes.length > 1 || (boxes.length === 1 && isTurned(boxes[0])) ? boxes : undefined
+    // one box turned as drawn (a roof sheet lying askew) is kept too: the box of the piece would be the air around it; and so is one box of a piece that has meshes a
+    // body goes through (a crown's core once its fruit is gone): the piece's box is the box round the leaves, and the ground would meet the leaves
+    body.partBoxes = boxes.length > 1 || (boxes.length === 1 && (isTurned(boxes[0]) || (held === solid && meshes.some((mv) => isPassable(mv.mesh))))) ? boxes : undefined
     body.massCentre = this.massCentreOf(b, body)
   }
 
@@ -4718,7 +4819,7 @@ class Renderer implements DestructionRenderer {
     if (reason === 'melted') {
       this.ground.add('puddle', c.x, c.z, clamp(footprint * 0.55, 0.05, 1), this.partColor(pv, def) ?? fallbackColor(def), objectId)
     } else {
-      this.ground.add('ash', c.x, c.z, clamp(footprint * 0.35, 0.04, 0.5), 0x1d1a18, objectId)
+      // the ash is the flakes that fall from where the part was and lie where they land, not a disc laid on the floor under it
       this.vfx.burst('ash', [c.x, bb.max.y, c.z], [0, 1, 0], 10, 0.8, { source: objectId })
     }
   }
@@ -4935,6 +5036,7 @@ class Renderer implements DestructionRenderer {
 
   private restoreHome(home: string): void {
     const homeBound = this.bounds.get(home)
+    // what comes back whole is enclosed again
     for (const b of [...this.bounds.values()]) {
       for (const [pid, pv] of [...b.parts]) {
         if (pv.home !== home) continue
@@ -4958,6 +5060,24 @@ class Renderer implements DestructionRenderer {
         this.staticDirty.add(b.id)
       }
     }
+    if (homeBound) {
+      const enclosed = enclosedPartsOf(homeBound.parts.values())
+      if (enclosed.length) homeBound.enclosed = enclosed
+      else delete homeBound.enclosed
+    }
+  }
+
+  /** Shows the enclosed parts of the event's object that a neighbour left (`enclosed-parts.ts`): the bricks inside a pier show once the pier is opened. */
+  private revealEnclosed(ev: DestructionEvent): void {
+    const b = this.bounds.get(ev.object)
+    if (!b?.enclosed) return
+    const groups = this.world.state(ev.object)?.groups ?? []
+    const shown = openedEnclosures({ enclosed: b.enclosed, parts: b.parts, groups, opened: openedPartOf(ev) })
+    if (shown.length === 0) return
+    for (const part of shown) showEnclosed(part)
+    const left = b.enclosed.filter((part) => !shown.includes(part) && part.part.gone === 'none')
+    if (left.length) b.enclosed = left
+    else delete b.enclosed
   }
 
   clear(): void {
@@ -5005,6 +5125,7 @@ class Renderer implements DestructionRenderer {
     this.primedBurning.clear()
     this.vfx.sprites().clear()
     this.ownVfx?.world.clear()
+    this.pieceSys.releaseGround()
   }
 
   reset(): void {
@@ -5075,6 +5196,7 @@ class Renderer implements DestructionRenderer {
     if (this.o.rayBroadPhase) this.world.setRayBroadPhase(null)
     this.world.setSurfaceTracer(null)
     this.stopContactHits?.()
+    this.stopLandings()
     this.clear()
     for (const id of [...this.bounds.keys()]) this.unbind(id)
     this.fragments.dispose()
@@ -5088,6 +5210,17 @@ class Renderer implements DestructionRenderer {
     this.ownVfx?.dispose()
     this.disposed = true
   }
+}
+
+/** `color` (0xRRGGBB) with each channel times `k` (0..1): the same colour in shadow. */
+function shadeHex(color: number, k: number): number {
+  const ch = (shift: number) => Math.round(((color >> shift) & 0xff) * k) << shift
+  return ch(16) | ch(8) | ch(0)
+}
+
+/** Relative luminance (0..1, Rec. 709 weights on the sRGB channels) of `color` (0xRRGGBB). */
+function hexLuminance(color: number): number {
+  return (0.2126 * ((color >> 16) & 0xff) + 0.7152 * ((color >> 8) & 0xff) + 0.0722 * (color & 0xff)) / 255
 }
 
 /** `color` (0xRRGGBB) a share `t` of the way to white. */

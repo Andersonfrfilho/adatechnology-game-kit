@@ -4,9 +4,11 @@ import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import { ATTACK_CLIPS, FIRST_PERSON_CLIPS } from '@adatechnology/game-characters-people'
 import { ARM_JOINT_LIMITS, ARM_REACH, HAND_GROUP_BASIS, createFirstPersonArms, createPlayerAvatar, elbowFlexionOf, toRoomAvatar, wristAnglesOf, wristReachOf } from '@adatechnology/game-characters-three'
+import { HAND_FIST } from '@adatechnology/game-contracts'
 import { MELEE_FAMILIES, meleeFamilyOf } from '@adatechnology/game-weapons'
 
 import { createWeaponsTestModule } from '../src'
+import { fistHollow, fistOffHaft } from './support/haft'
 import { roomPhysics } from './support/room-physics'
 import { arsenal, stubRenderer } from './support/reload-room'
 
@@ -19,12 +21,18 @@ type Situation = { readonly look: 'level' | 'high' | 'low'; readonly walk: boole
 const LEVEL: Situation = { look: 'level', walk: false }
 /** Where the eye looks for each `look`, from [0, 1.7, 5]. */
 const LOOK_AT: Readonly<Record<Situation['look'], [number, number, number]>> = { level: [0, 1.6, -11], high: [0, 9, -11], low: [0, -6, -11] }
-type Worst = { bend: number; across: number; fold: number; view: number; body: number; palm: number; turn: number; support: number; wrist: number; elbow: number; head: number; frame: Record<string, string> }
+type Worst = { haft: number; drawnHaft: number; bend: number; across: number; fold: number; view: number; body: number; palm: number; turn: number; support: number; wrist: number; elbow: number; head: number; frame: Record<string, string> }
 
 const BARE = new Set(['hand', 'kick', 'shove', 'fists'])
 const ids = [...arsenal.weapons.values()].filter((def) => (def.action.kind === 'melee' || def.action.kind === 'tool') && !BARE.has(def.id)).map((def) => def.id)
 const TWO_HANDED = new Set(MELEE_FAMILIES.filter((family) => family.id === 'bat_swing' || family.id === 'two_hand_swing').flatMap((family) => family.weapons))
 const DEGREES = 180 / Math.PI
+/** How far (m) the hollow of a fist may be off the middle of the haft it holds: well inside a haft's radius (1.0 to 3.0 cm across the catalogue). */
+const HAFT_IN_FIST = 0.008
+/** The same for the fist as the body draws it, which may stand off the hold as far as the palm checks allow: the haft's axis still inside the hollow of the curled fingers. */
+const HAFT_IN_DRAWN_FIST = 0.016
+/** Worn through their rings, not closed round a haft: the brass knuckles. */
+const NO_HAFT = new Set(['brass_knuckles'])
 // the third person's hand group: `HandPose`'s axes in its space (game-characters-three `HAND_GROUP_BASIS`)
 const poseOfGroup = (side: 'R' | 'L'): THREE.Quaternion => {
   const { x, y, z } = HAND_GROUP_BASIS[side]
@@ -172,7 +180,7 @@ const depthIntoHead = (room: TestRoom, head: THREE.Box3): number => {
 
 const measure = (camera: Camera, id: string, situation: Situation = LEVEL): Worst => {
   const { room, drawn, head, body } = setupRoom(camera, situation)
-  const worst: Worst = { bend: 0, across: 0, fold: 0, view: 0, body: 0, palm: 0, turn: 0, support: 0, wrist: 0, elbow: 0, head: 0, frame: {} }
+  const worst: Worst = { haft: 0, drawnHaft: 0, bend: 0, across: 0, fold: 0, view: 0, body: 0, palm: 0, turn: 0, support: 0, wrist: 0, elbow: 0, head: 0, frame: {} }
   const keep = (key: Exclude<keyof Worst, 'frame'>, value: number, frame: string): void => {
     if (value <= worst[key]) return
     worst[key] = value
@@ -187,11 +195,20 @@ const measure = (camera: Camera, id: string, situation: Situation = LEVEL): Wors
       const hand = target ? drawn(side) : null
       if (!target || !hand) continue
       let off = hand.palm.distanceTo(new THREE.Vector3(...target.position))
+      // the tool in the hand, in its own space (x along it): the hand's holder turns it to point ahead
+      const tool = room.scene.getObjectByName('weapon-in-hand')?.getObjectByName(id)
       if (side === 'L' && targets.slideL) {
-        const shaft = new THREE.Line3(new THREE.Vector3(...targets.slideL.from), new THREE.Vector3(...targets.slideL.to))
-        off = Math.min(off, shaft.closestPointToPoint(hand.palm, true, new THREE.Vector3()).distanceTo(hand.palm))
+        // a fist on a shaft may slide along it and close round it at any turn about it: the palm stays at its grip's distance from the shaft's axis, within the slide
+        const palm = new THREE.Vector3(...target.position)
+        const turn = new THREE.Quaternion(...target.quaternion)
+        const toAxis = tool ? fistHollow(tool, palm, turn).sub(palm) : new THREE.Vector3(HAND_FIST.along, -HAND_FIST.depth, 0).applyQuaternion(turn)
+        const axis = new THREE.Line3(new THREE.Vector3(...targets.slideL.from).add(toAxis), new THREE.Vector3(...targets.slideL.to).add(toAxis))
+        const radius = axis.closestPointToPoint(new THREE.Vector3(...target.position), false, new THREE.Vector3()).distanceTo(new THREE.Vector3(...target.position))
+        off = Math.min(off, Math.abs(axis.closestPointToPoint(hand.palm, true, new THREE.Vector3()).distanceTo(hand.palm) - radius))
       }
       if (side === 'L') supported = true
+      if (tool && !NO_HAFT.has(id)) keep('haft', fistOffHaft(tool, new THREE.Vector3(...target.position), new THREE.Quaternion(...target.quaternion)), frame)
+      if (tool && !NO_HAFT.has(id) && frame === 'held') keep('drawnHaft', fistOffHaft(tool, hand.palm, hand.turn), frame)
       keep(side === 'R' ? 'palm' : 'support', off, frame)
       if (side === 'R') keep('turn', hand.turn.angleTo(new THREE.Quaternion(...target.quaternion)) * DEGREES, frame)
       if (hand.shoulder && hand.elbow && hand.wrist) {
@@ -229,6 +246,9 @@ const measure = (camera: Camera, id: string, situation: Situation = LEVEL): Wors
 /** Every check of a held tool through its blows. */
 const expectHeld = (w: Worst, headDepth = 0.005): void => {
   const at = (key: string): string => w.frame[key] ?? 'held'
+  // the haft runs through the hollow of each fist that holds it (owner, 2026-12-03: the axe's hands beside the haft, the blade in the air)
+  expect(w.haft, `a hand is asked to close beside the haft, not round it (${at('haft')})`).toBeLessThan(HAFT_IN_FIST)
+  expect(w.drawnHaft, `a drawn fist is not closed round the haft`).toBeLessThan(HAFT_IN_DRAWN_FIST)
   expect(w.palm, `the right palm leaves the handle (${at('palm')})`).toBeLessThan(0.02)
   expect(w.turn, `the tool turns loose in the fist (${at('turn')})`).toBeLessThan(12)
   expect(w.support, `the left palm leaves the shaft (${at('support')})`).toBeLessThan(0.02)

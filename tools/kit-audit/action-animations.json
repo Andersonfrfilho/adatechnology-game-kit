@@ -58,6 +58,18 @@
       "symbol": "planTakeSequence",
       "test": "packages/game-player/tests/take-sequence.test.ts"
     },
+    "menu:take": {
+      "animation": "a mão alcança o que está dentro da peça, fecha e levanta (planTakeSequence)",
+      "file": "packages/game-player/src/take-sequence.ts",
+      "symbol": "planTakeSequence",
+      "test": "packages/game-player/tests/take-sequence.test.ts"
+    },
+    "menu:read": {
+      "animation": "a mão tira o papel de dentro da peça e o leva diante dos olhos (gesto read)",
+      "file": "packages/game-items/src/hand-use.ts",
+      "symbol": "createHandUse",
+      "test": "packages/game-items/tests/hand-use.test.ts"
+    },
     "menu:push": {
       "animation": "as mãos agarram, empurram e forçam (grip, push, strain)",
       "file": "packages/game-player/src/furniture-push.ts",
@@ -138,6 +150,12 @@
     },
     "use:put_in": {
       "animation": "a mão leva o que segura para dentro e solta (put_in)",
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
+    },
+    "use:put_on": {
+      "animation": "a mão leva a panela que segura até a boca de fogo e a assenta (gesto put_in, GESTURE_OF_USE.put_on)",
       "file": "packages/game-player/src/gesture-hands.ts",
       "symbol": "createGestureHands",
       "test": "packages/game-player/tests/gesture-hands.test.ts"

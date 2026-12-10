@@ -1,4 +1,6 @@
 export { createFluidRenderer } from './renderer'
 export { smoothOutline } from './stains'
+export { liquidBodyMaterial } from '@adatechnology/game-render-three'
+export type { LiquidMaterialThree } from '@adatechnology/game-render-three'
 export type { BindOptions, FluidQuality, FluidRenderer, FluidRendererOptions, FluidRendererStats, ThreeLib } from './types'
 export * from './film'

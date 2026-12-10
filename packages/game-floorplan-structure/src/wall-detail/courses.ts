@@ -15,6 +15,8 @@ export interface CourseSpec {
 }
 
 const MIN_UNIT = 0.02
+/** How much taller than its unit a course may be laid (the courses of a wall share its height): past it the wall takes one more course, of cut units. */
+const MAX_STRETCH = 1.1
 
 interface Cell {
   from: number
@@ -54,7 +56,9 @@ export function splitIntoCourses(wall: StructurePart, openings: readonly Opening
   const from = alongU ? wall.aabb[0] : wall.aabb[1]
   const to = alongU ? wall.aabb[2] : wall.aabb[3]
   const cross: [number, number] = alongU ? [wall.aabb[1], wall.aabb[3]] : [wall.aabb[0], wall.aabb[2]]
-  const rows = Math.max(1, Math.round((wall.y1 - wall.y0) / spec.rowHeight))
+  const height = wall.y1 - wall.y0
+  const rounded = Math.max(1, Math.round(height / spec.rowHeight))
+  const rows = spec.unitLength && height / rounded > spec.rowHeight * MAX_STRETCH ? rounded + 1 : rounded
   const rowHeight = (wall.y1 - wall.y0) / rows
   const cells: Cell[] = []
   for (let row = 0; row < rows; row++) {

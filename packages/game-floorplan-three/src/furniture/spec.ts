@@ -2,15 +2,24 @@ import { inferJoints, MATERIALS, partMass } from '@adatechnology/game-destructio
 import { structureFill } from './structure-fill.js'
 import { holdLooseGroups } from './hold-loose.js'
 import type { Drawn } from './drawn.js'
+import { DOOR_ITEM, DRAWER_ITEM, openingMotion, openingPanels } from './openings.js'
+import { PLAN_FURNITURE_HAND_PARTS } from './plan-uses.js'
 import { upholster } from './upholstery.js'
+import { furnitureGroundWorks } from './ground-works.js'
+import { householdFurniture, interactiveTypeOf } from './household-furniture.js'
+import type { FurnitureInteractives } from './household-furniture.js'
 import { markKitOrigin } from '@adatechnology/game-contracts'
+import { plantFurnitureSpec, withPlanterPlants } from './plant-spec.js'
 import type { DestructibleSpec, JointSpec, PartSpec } from '@adatechnology/game-contracts'
 
 import { residentialItems } from '@adatechnology/game-floorplan-residential'
 
+import type { FurnitureOpening, FurnitureSpecResult } from './spec-result.js'
+import type { SpeciesLibrary } from '../adapter-shapes.js'
+
 import { create } from '../create.js'
 import type * as THREE_NS from 'three'
-import type { BuildContext, Frame, FurnitureApi, HouseRendererInternal, Mount, Three } from '../kernel-types.js'
+import type { BuildContext, Frame, FurnitureApi, HouseRendererInternal, Mount, RecordedCall, Three } from '../kernel-types.js'
 
 /** What `furnitureSpec` reads of a catalogue entry (the items of `game-floorplan-residential` and the other packs have more). */
 export interface FurnitureCatalogEntry {
@@ -46,26 +55,13 @@ export interface FurnitureSpecOptions {
   catalog?: readonly FurnitureCatalogEntry[]
   /** The `document` the house renderer makes its textures with (default the global one). */
   document?: unknown
+  /** The interactables kit (`GameInteractablesHousehold`, `GameInteractablesThree`): a type the house draws as an object of it (`INTERACTIVE_FURNITURE_TYPES`) is drawn by that object's assembly and needs it. */
+  interactives?: FurnitureInteractives
+  /** The species pack of the vegetation SDK (`defaultVegetationSpecies()` of `game-kit-defaults`, or the game's own): a plant type or a planter is drawn from it, and fails without it (`MissingVegetationSpeciesError`). */
+  vegetationSpecies?: SpeciesLibrary
 }
 
-export interface FurnitureSpecResult {
-  /** One part per box or cylinder the builder drew, origin at the centre of the footprint on the floor. */
-  spec: DestructibleSpec
-  /** Draws the piece: one mesh per part, named by the part id, coloured as the builder coloured it. */
-  build(THREE: Three): THREE_NS.Group
-  /** The widest high horizontal part and the height of its upper face (what loose things rest on), or null when the piece has none. */
-  /** What loose things rest on. A solid top is boards: `parts` are all of them, `part` the one in the middle. */
-  top: { part: string; y: number; parts?: string[] } | null
-  /** Size the piece was drawn at. */
-  size: { w: number; d: number; h: number }
-  /** Where the water leaves the taps the builder drew (a sink, a tub), in the space of the spec; empty for furniture without a tap. */
-  spouts: Array<[number, number, number]>
-  /**
-   * The piece is fixed where it is laid, not a loose body: a part hangs on the wall behind it (a range hood, a shower head, a curtain rod), it is set into the ground
-   * (the legs of a swing), it is a tree standing in the ground by its trunk, or it is installed (a toilet, a basin, a shower stall: plumbed and bolted in).
-   */
-  fixed: boolean
-}
+export type { FurnitureOpening, FurnitureSpecResult } from './spec-result.js'
 
 
 const WOOD_THIN = 0.035
@@ -250,7 +246,7 @@ function shadeBoard(color: number, board: number): number {
 const FLOOR_TOUCH = 0.005
 const LOOSE = new Set(['paper'])
 /** Never loose in the world: set in the ground by a post or roots (a mailbox, a clothesline, a small tree) or built in masonry on the spot (a brick barbecue). */
-const PLANTED = new Set(['mailbox', 'correio', 'clothesline', 'tree_small', 'fruit_tree', 'bbq_simple'])
+const PLANTED = new Set(['mailbox', 'correio', 'clothesline', 'bbq_simple'])
 /** Installed in the house: plumbed and bolted to the floor or the wall (a toilet, a basin, a shower stall, a laundry tub). Fixed until blows tear it off. */
 const INSTALLED = new Set(['toilet', 'washbasin', 'pedestal_basin', 'shower', 'shower_large', 'laundry_tub'])
 /**
@@ -269,6 +265,8 @@ const BASE_MATERIAL: Record<string, string> = {
   plant: 'foliage',
   picture: 'paper',
   emissive: 'glass',
+  // cast in place (a water tank's stand): drawn plain, never moulded plastic
+  concrete: 'concrete',
 }
 
 // one house renderer per three.js namespace: it makes the type table the builders hang from
@@ -282,6 +280,41 @@ function rendererOf(THREE: Three, document: unknown): HouseRendererInternal {
   return r
 }
 
+/** A water surface the builder drew (`plane('water')`), in the piece's space: a plane, `rotation` in the order YXZ. */
+interface DrawnWater {
+  readonly position: [number, number, number]
+  readonly size: [number, number]
+  readonly rotation: [number, number, number]
+  readonly color: number
+}
+
+/** The part whose box holds the point from under it (the floor of a pool under its water): the water goes with it. */
+function partUnder(point: readonly number[], drawn: readonly Drawn[]): string | null {
+  let best: Drawn | null = null
+  for (const part of drawn) {
+    if (point[0]! < part.min[0] || point[0]! > part.max[0] || point[2]! < part.min[2] || point[2]! > part.max[2] || part.max[1] > point[1]! + 1e-6) continue
+    if (!best || part.max[1] > best.max[1]) best = part
+  }
+  return best?.id ?? null
+}
+
+/**
+ * The surface of the water: see-through, both faces drawn (it is seen from under it too), carried by the part under it. A body goes through it (`destructionPassable`):
+ * measured as a solid of that part it would be a floor at the water line, and the body would walk on the water instead of going in.
+ */
+function waterMesh(T3: Three, water: DrawnWater, part: string | null): THREE_NS.Mesh {
+  const material = new T3.MeshStandardMaterial({ color: water.color, transparent: true, opacity: 0.6, roughness: 0.08, metalness: 0.1, side: T3.DoubleSide, depthWrite: false })
+  const mesh = new T3.Mesh(new T3.PlaneGeometry(water.size[0], water.size[1]), material)
+  mesh.name = 'water_surface'
+  mesh.position.set(...water.position)
+  mesh.rotation.set(water.rotation[0], water.rotation[1], water.rotation[2], 'YXZ')
+  mesh.castShadow = false
+  mesh.receiveShadow = true
+  mesh.userData.destructionPassable = true
+  if (part) mesh.userData.destructionPart = part
+  return mesh
+}
+
 interface RecordOptions {
   /** Destruction material per builder material key, over the defaults. */
   materials: Record<string, string>
@@ -290,14 +323,26 @@ interface RecordOptions {
   carcass?: boolean
   /** Destruction material of a drawn part by its id, over its key's (`FurnitureDef.partMaterials`: a TV's screen is drawn dark metal and is glass). */
   byPart?: Readonly<Record<string, string>>
+  /** The kit's moving part being drawn now (`cursor.group`): what is drawn in a `K.part` is tagged with it. */
+  groupOf?: () => string
 }
 
 /** Runs `run` with a recording stand-in for the drawing api and turns what it drew into a spec, a drawing and the top. `root` is the frame of the piece (the builder's `M`). */
-function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureApi) => void, opts: RecordOptions): Pick<FurnitureSpecResult, 'spec' | 'build' | 'top' | 'fixed'> {
+function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureApi) => void, opts: RecordOptions): Pick<FurnitureSpecResult, 'spec' | 'build' | 'top' | 'fixed'> & { calls: RecordedCall[]; callParts: Array<string | null>; groups: Map<string, string> } {
   const o = { chairs: opts.chairs }
   const materialOf = { ...BASE_MATERIAL, ...opts.materials }
   const drawn: Drawn[] = []
+  // the calls in the house's form (`RecordedCall`, the frame left out) and the part each drew: the fronts that open are read from them (`openingPanels`)
+  const calls: RecordedCall[] = []
+  const callParts: Array<string | null> = []
+  const call = (kind: RecordedCall[0], args: unknown[], draw: () => void): void => {
+    const before = drawn.length
+    draw()
+    calls.push([kind, args])
+    callParts.push(drawn.length > before ? (drawn[drawn.length - 1] as Drawn).id : null)
+  }
   const counters = new Map<string, number>()
+  const waters: DrawnWater[] = []
   const q = new THREE.Quaternion()
   const eul = new THREE.Euler()
   const xyz = new THREE.Euler()
@@ -331,20 +376,27 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
       xyz.setFromQuaternion(q, 'XYZ')
       rotation = [xyz.x, xyz.y, xyz.z]
     }
-    drawn.push({ id: `${key}_${n}`, key, shape, position: [px - root.x, py, pz - root.z], rotation, color, min, max })
+    const group = opts.groupOf?.()
+    drawn.push({ id: `${key}_${n}`, key, shape, position: [px - root.x, py, pz - root.z], rotation, color, min, max, ...(group?.startsWith('part:') ? { group } : {}) })
   }
 
   const A: FurnitureApi = {
     box(M: Frame, mat: string, x: number, y: number, z: number, bw: number, bh: number, bd: number, color: number, ry = 0, rx = 0, rz = 0): void {
       const [px, pz] = loc(M, x, z)
-      record(M, mat, { kind: 'box', size: [bw, bh, bd] }, px, M.base + y + bh / 2, pz, rx, M.ry + ry, rz, color)
+      // only what is drawn in the piece's own frame is read for its fronts, as the house reads it
+      call(M === root ? 'box' : 'leaf', [mat, x, y, z, bw, bh, bd, color, ry, rx, rz], () => record(M, mat, { kind: 'box', size: [bw, bh, bd] }, px, M.base + y + bh / 2, pz, rx, M.ry + ry, rz, color))
     },
     cylinder(M: Frame, mat: string, x: number, y: number, z: number, r: number, ch: number, color: number, rx = 0, rz = 0): void {
       const [px, pz] = loc(M, x, z)
-      record(M, mat, { kind: 'cylinder', radius: r, height: ch }, px, M.base + y + (rx || rz ? 0 : ch / 2), pz, rx || 0, M.ry, rz || 0, color)
+      call(M === root ? 'cylinder' : 'leaf', [mat, x, y, z, r, ch, color, rx, rz], () => record(M, mat, { kind: 'cylinder', radius: r, height: ch }, px, M.base + y + (rx || rz ? 0 : ch / 2), pz, rx || 0, M.ry, rz || 0, color))
     },
     leaf(): void {},
-    plane(): void {},
+    plane(M: Frame, mat: string, x: number, y: number, z: number, pw: number, ph: number, color: number, ry = 0, rx = 0, rz = 0): void {
+      // water is no solid, but it is drawn: a pool's surface, laid on what holds it
+      if (mat !== 'water') return
+      const [px, pz] = loc(M, x, z)
+      waters.push({ position: [px - root.x, M.base + y, pz - root.z], size: [pw, ph], rotation: [rx, M.ry + ry, rz], color })
+    },
     light(): void {},
   }
   run(A)
@@ -453,10 +505,12 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
       mesh.receiveShadow = true
       group.add(mesh)
     }
+    for (const water of waters) group.add(waterMesh(T3, water, partUnder(water.position, drawn)))
     return group
   }
 
-  return { spec, build, top, fixed }
+  const groups = new Map(drawn.flatMap((p): Array<[string, string]> => (p.group ? [[p.id, p.group]] : [])))
+  return { spec, build, top, fixed, calls, callParts, groups }
 }
 
 /**
@@ -483,6 +537,11 @@ export const furnitureCatalogEntry = (type: string, catalog?: readonly Furniture
   (catalog ?? (residentialItems as unknown as readonly FurnitureCatalogEntry[])).find((i) => i.type === type)
 
 export function furnitureSpec(THREE: Three, type: string, opts: FurnitureSpecOptions = {}): FurnitureSpecResult {
+  const householdType = interactiveTypeOf(type)
+  if (householdType) return { ...householdFurniture({ type, householdType, kit: opts.interactives }), openings: [] }
+  // a plant is a species of the vegetation SDK, never a drawing of the house
+  const plant = plantFurnitureSpec({ type, seed: Math.round(opts.seed ?? 1), species: opts.vegetationSpecies })
+  if (plant) return plant
   const renderer = rendererOf(THREE, opts.document)
   const ent = renderer.types[type]
   if (!ent) throw new Error(`game-floorplan-three: no builder for the furniture type "${type}"`)
@@ -513,15 +572,62 @@ export function furnitureSpec(THREE: Three, type: string, opts: FurnitureSpecOpt
         shared.ctx = saved.ctx
       }
     },
-    { materials: { plain, ...o.materials }, chairs: o.chairs, carcass: SHELVING.test(type), ...(entry?.partMaterials ? { byPart: entry.partMaterials } : {}) },
+    { materials: { plain, ...o.materials }, chairs: o.chairs, carcass: SHELVING.test(type), ...(entry?.partMaterials ? { byPart: entry.partMaterials } : {}), groupOf: () => String(K.cursor.group ?? '') },
   )
+  const openings = [...frontOpenings(type, made, { depth: d, width: w }), ...partOpenings(K.PARTS.slice(before), made, root)]
   const spouts = K.PARTS.slice(before)
     .filter((p) => p.type === 'water_tap')
     .map((p): [number, number, number] => [p.pos[0] - root.x, p.pos[1], p.pos[2] - root.z])
   K.PARTS.length = before
   if (entry?.massKg !== undefined) shareMass(made.spec.parts, entry.massKg)
-  return { spec: made.spec, build: made.build, top: made.top, size: { w, d, h }, spouts, fixed: made.fixed }
+  const works = furnitureGroundWorks(type, { w, d })
+  const result: FurnitureSpecResult = { spec: made.spec, build: made.build, top: made.top, size: { w, d, h }, spouts, fixed: made.fixed, openings, ...(works.pits.length > 0 ? { pits: works.pits } : {}), ...(works.ladders.length > 0 ? { ladders: works.ladders } : {}) }
+  return withPlanterPlants(result, { type, seed, species: opts.vegetationSpecies })
 }
+
+type Recorded = Pick<FurnitureSpecResult, 'spec'> & { readonly calls: readonly RecordedCall[]; readonly callParts: ReadonlyArray<string | null> }
+
+/**
+ * The drawers and doors of a piece the house opens (`DRAWER_ITEM`, `DOOR_ITEM`, a desk's drawer), read from its calls as the house reads them (`openingPanels`): each front
+ * with its pull, and a drawer with the box behind it (`_drawer<n>_` boards of `hollowCases` at the height of its front).
+ */
+function frontOpenings(type: string, made: Recorded, size: { readonly depth: number; readonly width: number }): FurnitureOpening[] {
+  const drawer = DRAWER_ITEM.test(type) || PLAN_FURNITURE_HAND_PARTS[type] === 'drawer'
+  if (!drawer && !DOOR_ITEM.test(type)) return []
+  const params = { ...size, drawer }
+  const ids = new Set(made.spec.parts.map((part) => part.id))
+  const { panels } = openingPanels(made.calls, params)
+  return panels.flatMap((panel, k): FurnitureOpening[] => {
+    const own = [panel.i, ...panel.members].map((i) => made.callParts[i]).filter((id): id is string => !!id && ids.has(id))
+    const box = drawer
+      ? made.spec.parts.filter((part) => /_drawer\d+_/.test(part.id) && (part.position?.[1] ?? 0) > panel.y0 && (part.position?.[1] ?? 0) < panel.y1).map((part) => part.id)
+      : []
+    const parts = [...new Set([...own, ...box])]
+    return parts.length ? [{ id: `${drawer ? 'drawer' : 'door'}_${k}`, parts, ...openingMotion(panel, params) }] : []
+  })
+}
+
+/** The lids and doors the builder drew as moving parts of the kit (`K.part` with `opens`: a hamper's lid, a water tank's hatch), with the parts drawn in them. */
+function partOpenings(entries: ReadonlyArray<{ readonly name: string; readonly pos: readonly number[]; readonly meta: { readonly id?: string; readonly lid?: unknown; readonly opens?: { readonly type?: string; readonly axis?: readonly number[]; readonly angle?: number; readonly dist?: number } } }>, made: Recorded & { readonly groups: ReadonlyMap<string, string> }, root: Mount): FurnitureOpening[] {
+  return entries.flatMap((entry): FurnitureOpening[] => {
+    const opens = entry.meta.opens
+    // a lid or a hatch the hand lifts (`meta.lid`); a tap's lever or a switch turns the water or the light, not an opening
+    if (!opens || entry.meta.lid === undefined || (opens.type !== 'swing' && opens.type !== 'slide')) return []
+    const parts = made.spec.parts.filter((part) => made.groups.get(part.id) === entry.name).map((part) => part.id)
+    if (!parts.length) return []
+    const pivot: [number, number, number] = [(entry.pos[0] ?? 0) - root.x, entry.pos[1] ?? 0, (entry.pos[2] ?? 0) - root.z]
+    const axis: [number, number, number] = [opens.axis?.[0] ?? 0, opens.axis?.[1] ?? 1, opens.axis?.[2] ?? 0]
+    const id = `lid_${entry.meta.id ?? entry.name}`.replace(/[^a-z0-9_]/g, '_')
+    return [opens.type === 'slide' ? { id, parts, kind: 'drawer', pivot, axis, travel: opens.dist ?? 0 } : { id, parts, kind: 'lid', pivot, axis, angle: opens.angle ?? 0 }]
+  })
+}
+
+/** What a piece weighs, kg: its parts' own masses (the catalogue's real mass, shared), or each part's volume times the density of its material. */
+export const pieceMassKg = (spec: DestructibleSpec): number =>
+  spec.parts.reduce((sum, part) => {
+    const material = MATERIALS.find((m) => m.id === part.material)
+    return sum + (part.mass ?? (material ? partMass(part, material) : 0))
+  }, 0)
 
 /** The catalogue's real mass shared by the parts as their own weight goes (a washing machine is its drum and motor, not the 1 mm steel the drawing shows). */
 function shareMass(parts: PartSpec[], massKg: number): void {

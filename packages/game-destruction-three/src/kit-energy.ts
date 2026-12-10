@@ -31,6 +31,8 @@ const GRAVITY = 9.81
  */
 export const KIT_ENERGY_RESOLUTION = 0.001
 const REST_HEIGHT = KIT_ENERGY_RESOLUTION
+/** The part of the ruler's limit a held-back push aims at, so the float error of the energy it measures never lands it over. */
+const ALLOWANCE_SHARE = 0.999
 
 /** One rule gave a piece more energy in one episode than the piece's own fall would (J). */
 export type KitEnergyOver = {
@@ -146,6 +148,16 @@ export class KitEnergyLedger {
     open.over[index] = 1
     tally.overs++
     this.onOver?.({ rule, objectId: body.objectId, given, fall: open.fall })
+  }
+
+  /**
+   * Energy (J) `rule` may still give `body` in the episode `begin` opened before it is more than the piece's own fall: a rule that only starts a fall is held to it, so a piece
+   * already lying in its lowest pose is not pushed at all.
+   */
+  allowance(rule: KitRule, body: PieceBody): number {
+    const episode = this.episodes.get(body)
+    const limit = ((episode?.fall ?? fallEnergyOf(body)) + body.mass * GRAVITY * KIT_ENERGY_RESOLUTION) * ALLOWANCE_SHARE
+    return Math.max(0, limit - (episode?.given[RULES.indexOf(rule)] ?? 0))
   }
 
   tally(): KitRuleTally[] {

@@ -145,6 +145,12 @@ A fluid with `contains.outflow` (object-local direction) leaves a hole that way 
 run out (`detach` with `by: 'break'`), when a part is lost (`'part_lost'`) or when a tool finishes the work (`'tool'`). `ObjectState.groups` lists
 the connected pieces; index 0 keeps the object's id (the anchored one, else the heaviest).
 
+`stopMotion(id, energy, direction)` tells the world a loose object's own motion was stopped by a blow (the three.js renderer calls it from the engine's
+contact when a loose piece lands or hits something, `engine-landings.ts`). Every unit of its laid masonry (parts with `units` on `mortar` joints) is
+stopped with it: each joint takes the inertia of the unit it holds, `m v c / 2L` (the body stopped from `v = sqrt(2 W / M)` while the stress wave
+crosses it and comes back), and opens when that passes the bond, the masonry's `strength.tensileMPa` over the face the units share (`bond-impact.ts`).
+Brickwork that lands hard comes apart into bricks and clumps, never as one slab.
+
 ### Parts set in the ground
 
 A part set in the ground (a pole, a post, the footing of a lot wall) is held by the soil round its buried base: `embedmentStrength(kind, { depth, width, soil })` gives

@@ -30,8 +30,6 @@ const PARTS: Record<string, (b: UrbanBuilder) => void> = {
   building_alone: (b) => void kit.block.building(b, 0, 0, 12, 14, 20, 0x8a8a86, { lit: 0.2, shop: 1 }),
   fence: (b) => kit.props.fence(b, 0, 0, 9, 4, 1.2, 0x5a4630),
   tent: (b) => kit.props.tent(b, 2, 3, 0.4, 6, 8),
-  pine: (b) => kit.props.pine(b, 1, 2, 1.4),
-  tree: (b) => kit.props.tree(b, 1, 2, 1.2),
   container: (b) => kit.props.container(b, 3, 0, 4, 0.2, 0x8a3a2a),
   watchtower_plain: (b) => kit.props.watchtower(b, 0, 0, false),
   watchtower_searchlight: (b) => kit.props.watchtower(b, 2, -3, true),

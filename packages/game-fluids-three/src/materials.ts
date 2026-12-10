@@ -1,5 +1,6 @@
 import type * as THREE_NS from 'three'
 import type { LiquidDef } from '@adatechnology/game-fluids'
+import { liquidBodyMaterial } from '@adatechnology/game-render-three'
 import { clamp } from './util'
 import type { ThreeLib } from './types'
 
@@ -37,14 +38,7 @@ export class MaterialCache {
   liquidBody(def: LiquidDef): THREE_NS.MeshStandardMaterial {
     let m = this.body.get(def.id)
     if (!m) {
-      m = this.make({
-        color: def.color,
-        opacity: def.opacity,
-        transparent: def.opacity < 0.999,
-        roughness: clamp(1 - def.gloss * 0.9, 0.04, 1),
-        envMapIntensity: 0.5 + def.gloss * 0.9,
-        depthWrite: def.opacity >= 0.999,
-      })
+      m = liquidBodyMaterial(this.THREE, def, this.envMap)
       this.body.set(def.id, m)
     }
     return m

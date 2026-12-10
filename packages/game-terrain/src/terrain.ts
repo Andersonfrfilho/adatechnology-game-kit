@@ -1,6 +1,6 @@
 import { TNT_JOULES } from '@adatechnology/game-contracts'
 import type { Hit } from '@adatechnology/game-contracts'
-import { DEFAULT_BAR_DIAMETER, DEFAULT_BAR_YIELD_JOULES, DEFAULT_BAR_YIELD_PA, DEFAULT_PROFILE, TERRAIN_MATERIALS, TERRAIN_PROFILES } from './catalog'
+import { DEFAULT_BAR_DIAMETER, DEFAULT_BAR_YIELD_JOULES, DEFAULT_BAR_YIELD_PA, DEFAULT_PROFILE, PIT_WATER, TERRAIN_MATERIALS, TERRAIN_PROFILES } from './catalog'
 import { createCrackStore, CRACK_REFERENCE_JOULES } from './cracks'
 import { createDebrisStore } from './debris'
 import { lossOf, SLIDE_LOSS_MIN_LOWERING, tallyLowered, voidUnder } from './ground-loss'
@@ -153,6 +153,8 @@ export function createTerrain(options: TerrainOptions): Terrain {
   }
   const base = Float32Array.from(surface)
   const hasWater = profileList.some((profile) => profile.water)
+  /** The water of the pits dug now (`GroundExcavation.water`): the rectangle and the height of its surface. */
+  const pitWaters: { readonly rect: readonly [number, number, number, number]; readonly level: number; readonly liquid: string }[] = []
   const dug = new Float32Array(vertexCount)
   const loose = new Float32Array(vertexCount)
   const scorch = new Float32Array(vertexCount)
@@ -211,6 +213,7 @@ export function createTerrain(options: TerrainOptions): Terrain {
 
   function applyLayout(layout: GroundLayout): void {
     currentLayout = layout
+    pitWaters.length = 0
     profileIndex.fill(profileId(layout.surface))
     for (const zone of layout.zones ?? []) {
       const index = profileId(zone.surface)
@@ -269,6 +272,7 @@ export function createTerrain(options: TerrainOptions): Terrain {
         touchVertex(column, row)
       }
     }
+    if (excavation.water) pitWaters.push({ rect: excavation.rect, level: (options.baseHeight?.((ex0 + ex1) / 2, (ez0 + ez1) / 2) ?? 0) - excavation.water.level, liquid: excavation.water.liquid ?? 'water' })
   }
 
   /** Lowers the ground under the water, in a bank from the edge of each pool. */
@@ -436,8 +440,26 @@ export function createTerrain(options: TerrainOptions): Terrain {
     return { column, row, index: row * stride + column }
   }
 
+  /** The water of a dug pit at (x, z), or null. */
+  function pitWaterAt(x: number, z: number): { liquid: string; level: number; depth: number } | null {
+    for (const pit of pitWaters) {
+      if (x < pit.rect[0] || x > pit.rect[2] || z < pit.rect[1] || z > pit.rect[3]) continue
+      const depth = pit.level - heightAt(x, z)
+      return depth > WATER_MINIMUM ? { liquid: pit.liquid, level: pit.level, depth } : null
+    }
+    return null
+  }
+  /** How the water at (x, z) drags and takes blows: its profile's, or a pit's. */
+  const waterPropsAt = (x: number, z: number): { readonly drag: number; readonly blowShare: Partial<Record<TerrainBlow, number>> } | null =>
+    profileList[profileIndex[vertexOf(x, z).index]!]!.water ?? (pitWaterAt(x, z) ? PIT_WATER : null)
+
   function waterAt(x: number, z: number): { liquid: string; level: number; depth: number } | null {
-    if (!hasWater || !contains(x, z)) return null
+    if (!contains(x, z)) return null
+    if (pitWaters.length > 0) {
+      const pit = pitWaterAt(x, z)
+      if (pit) return pit
+    }
+    if (!hasWater) return null
     const { index } = vertexOf(x, z)
     const water = profileList[profileIndex[index]!]!.water
     if (!water) return null
@@ -455,7 +477,7 @@ export function createTerrain(options: TerrainOptions): Terrain {
   }
   function walkFactorAt(x: number, z: number): number {
     if (!contains(x, z)) return 1
-    const water = waterAt(x, z) ? profileList[profileIndex[vertexOf(x, z).index]!]!.water : null
+    const water = waterAt(x, z) ? waterPropsAt(x, z) : null
     return Math.min(water?.drag ?? 1, exposedAt(x, z).footing?.drag ?? 1)
   }
   function ripple(x: number, z: number, radius: number): void {
@@ -721,7 +743,7 @@ export function createTerrain(options: TerrainOptions): Terrain {
     const point: [number, number, number] = [x, heightAt(x, z), z]
     const startLayer = stratumAtDepth(profile, start.depth)
     if (start.loose <= 0 && materials.get(startLayer.stratum.material)!.units) return strikeUnits(blow, spec, startLayer, profile, point)
-    const blowEnergy = spec.energy * (waterHere ? (profile.water?.blowShare[blow] ?? 1) : 1)
+    const blowEnergy = spec.energy * (waterHere ? (waterPropsAt(x, z)?.blowShare[blow] ?? 1) : 1)
     let energy = blowEnergy
     let depth = start.depth
     let radius = 0

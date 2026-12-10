@@ -11,8 +11,11 @@ export interface DrawRecorder {
   api: HouseholdApi
   statics: RecordedPrimitive[]
   movers: Map<string, RecordedMover>
-  /** Replays the statics into one `part` group per piece of the assembly; `laid` are the statics the pieces were planned on (a member laid in stretches). */
-  flush(pieces: ReadonlyArray<{ id: string; indices: readonly number[] }>, laid?: readonly RecordedPrimitive[]): void
+  /**
+   * Replays the statics into one `part` group per piece of the assembly; `laid` are the statics the pieces were planned on (a member laid in stretches). A piece with
+   * `revealedBy` is drawn hidden until one of those leaves (`HouseholdApi.hidden`).
+   */
+  flush(pieces: ReadonlyArray<{ id: string; indices: readonly number[]; revealedBy?: readonly string[] }>, laid?: readonly RecordedPrimitive[]): void
 }
 
 /** An api that draws nothing: the assembly only measures what the builder draws. */
@@ -28,7 +31,25 @@ export function createDrawRecorder(inner: HouseholdApi): DrawRecorder {
   const statics: RecordedPrimitive[] = []
   const movers = new Map<string, RecordedMover>()
   const stack: string[] = []
+  let fittings = 0
+  let enclosures = 0
   const api = {
+    fitting(draw: () => void) {
+      fittings++
+      try {
+        draw()
+      } finally {
+        fittings--
+      }
+    },
+    enclosed(draw: () => void) {
+      enclosures++
+      try {
+        draw()
+      } finally {
+        enclosures--
+      }
+    },
     light: (...args: Parameters<NonNullable<HouseholdApi['light']>>) => inner.light?.(...args),
     part(id: string, pivot: [number, number, number], ry: number, draw: () => void) {
       stack.push(id)
@@ -39,7 +60,7 @@ export function createDrawRecorder(inner: HouseholdApi): DrawRecorder {
   } as HouseholdApi
   for (const fn of KINDS) {
     ;(api as unknown as Record<PrimitiveKind, AnyCall>)[fn] = (...args: unknown[]) => {
-      const prim: RecordedPrimitive = { fn, args, ...describePrimitive(fn, args) }
+      const prim: RecordedPrimitive = { fn, args, ...describePrimitive(fn, args), ...(fittings > 0 ? { fitting: true as const } : {}), ...(enclosures > 0 ? { enclosed: true as const } : {}) }
       const open = stack[stack.length - 1]
       if (open === undefined) {
         statics.push(prim)
@@ -54,6 +75,7 @@ export function createDrawRecorder(inner: HouseholdApi): DrawRecorder {
       inner.part(piece.id, [0, 0, 0], 0, () => {
         for (const i of piece.indices) callOf(inner, laid[i].fn)(...laid[i].args)
       })
+      if (piece.revealedBy) inner.hidden?.(piece.id, piece.revealedBy)
     }
   }
   return { api, statics, movers, flush }

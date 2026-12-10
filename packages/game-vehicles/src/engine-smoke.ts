@@ -1,12 +1,12 @@
 /**
  * Smoke out of a damaged engine bay as a plume: many small, see-through puffs that leave the top of the bay, climb, widen, drift with the
- * wind and thin out. The colour says the cause: coolant steam is white, oil burning on the hot block is light grey, and only a fire of
- * rubber or fuel gives black smoke. Pure numbers: `particles.ts` turns each puff into a sprite (or a request to the host's effects world).
+ * wind and thin out. The colour says the cause (`SMOKE_COLOR_OF_CAUSE` of game-contracts, the one table every smoke of the kit reads): coolant
+ * steam is white, oil burning on the hot block is black, a fire's smoke is dark grey. Pure numbers: `particles.ts` turns each puff into a sprite (or a request to the host's effects world).
  */
 
-/** What is burning or boiling under the hood. */
-export const SmokeCause = { STEAM: 'steam', OIL: 'oil', FIRE: 'fire' } as const
-export type SmokeCause = (typeof SmokeCause)[keyof typeof SmokeCause]
+import { SMOKE_COLOR_OF_CAUSE, SmokeCause } from '@adatechnology/game-contracts'
+
+export { SmokeCause }
 
 /** Colour and peak opacity of one puff of a cause. */
 export interface SmokeLook {
@@ -15,9 +15,9 @@ export interface SmokeLook {
 }
 
 export const SMOKE_LOOKS: Readonly<Record<SmokeCause, SmokeLook>> = {
-  [SmokeCause.STEAM]: { color: 0xe2e6e8, alpha: 0.18 },
-  [SmokeCause.OIL]: { color: 0xa9aeb2, alpha: 0.2 },
-  [SmokeCause.FIRE]: { color: 0x232324, alpha: 0.3 },
+  [SmokeCause.STEAM]: { color: SMOKE_COLOR_OF_CAUSE.steam, alpha: 0.18 },
+  [SmokeCause.OIL]: { color: SMOKE_COLOR_OF_CAUSE.oil, alpha: 0.2 },
+  [SmokeCause.FIRE]: { color: SMOKE_COLOR_OF_CAUSE.fire, alpha: 0.3 },
 }
 
 /** The emitter kinds of `kit.addEmitter` that are smoke, and the cause each one draws. */

@@ -1,5 +1,45 @@
 import data from '../data/models.json'
 
+import { cannedFood } from './canned-food'
+import { flour } from './flour'
+import { cerealBox } from './cereal-box'
+import { butter } from './butter'
+import { ketchup } from './ketchup'
+import { ham } from './ham'
+import { yogurt } from './yogurt'
+import { apple } from './apple'
+import { tomato } from './tomato'
+import { frozenMeat } from './frozen-meat'
+import { iceCream } from './ice-cream'
+import { frozenPizza } from './frozen-pizza'
+import { frozenVegetables } from './frozen-vegetables'
+import { plate } from './plate'
+import { bowl } from './bowl'
+import { cup } from './cup'
+import { cutlery } from './cutlery'
+import { pan } from './pan'
+import { deodorant } from './deodorant'
+import { toiletPaper } from './toilet-paper'
+import { towel } from './towel'
+import { detergent } from './detergent'
+import { bleach } from './bleach'
+import { sponge } from './sponge'
+import { jacket } from './jacket'
+import { socks } from './socks'
+import { underwear } from './underwear'
+import { hat } from './hat'
+import { scarf } from './scarf'
+import { blanket } from './blanket'
+import { pillow } from './pillow'
+import { documents } from './documents'
+import { wallet } from './wallet'
+import { phoneCharger } from './phone-charger'
+import { notebook } from './notebook'
+import { pen } from './pen'
+import { crumpledPaper } from './crumpled-paper'
+import { emptyBottle } from './empty-bottle'
+import { foodScraps } from './food-scraps'
+
 import { cannedBeans } from './canned-beans'
 import { waterBottle } from './water-bottle'
 import { rice } from './rice'
@@ -255,6 +295,45 @@ import { wateringCan } from './watering-can'
 import { wheelbarrow } from './wheelbarrow'
 import { windupAlarmClock } from './windup-alarm-clock'
 import type { ItemModelBuilder, ItemModelEntry } from './builder'
+import { plasticBag } from './plastic-bag'
+import { bill } from './bill'
+import { letter } from './letter'
+import { flyer } from './flyer'
+import { postcard } from './postcard'
+import { tongs } from './tongs'
+import { skewers } from './skewers'
+import { firelighter } from './firelighter'
+import { paintCan } from './paint-can'
+import { icePack } from './ice-pack'
+import { sandwich } from './sandwich'
+import { branch } from './branch'
+import { stick } from './stick'
+import { feather } from './feather'
+import { breadMold } from './bread-mold'
+import { glassJar } from './glass-jar'
+import { broomstick } from './broomstick'
+import { barrel } from './barrel'
+import { accessBadge } from './access-badge'
+import { insulin } from './insulin'
+import { leftoverMeal } from './leftover-meal'
+import { disinfectant } from './disinfectant'
+import { seasoning } from './seasoning'
+import { stapler } from './stapler'
+import { remoteControl } from './remote-control'
+import { dvd } from './dvd'
+import { cableBundle } from './cable-bundle'
+import { shoePolish } from './shoe-polish'
+import { laundryPowder } from './laundry-powder'
+import { broom } from './broom'
+import { rubberGloves } from './rubber-gloves'
+import { fabricSoftener } from './fabric-softener'
+import { clothespins } from './clothespins'
+import { electricalTape } from './electrical-tape'
+import { fullTrashBag } from './full-trash-bag'
+import { foodPackaging } from './food-packaging'
+import { wineGlass } from './wine-glass'
+import { book } from './book'
+import { eyeglasses } from './eyeglasses'
 
 /** The builder of each model of the showcase, by catalog id. */
 const BUILDERS: Readonly<Record<string, ItemModelBuilder>> = {
@@ -512,6 +591,84 @@ const BUILDERS: Readonly<Record<string, ItemModelBuilder>> = {
   toothpaste: toothpaste,
   toothbrush: toothbrush,
   plunger: plunger,
+  canned_food: cannedFood,
+  flour: flour,
+  cereal_box: cerealBox,
+  butter: butter,
+  ketchup: ketchup,
+  ham: ham,
+  yogurt: yogurt,
+  apple: apple,
+  tomato: tomato,
+  frozen_meat: frozenMeat,
+  ice_cream: iceCream,
+  frozen_pizza: frozenPizza,
+  frozen_vegetables: frozenVegetables,
+  plate: plate,
+  bowl: bowl,
+  cup: cup,
+  cutlery: cutlery,
+  pan: pan,
+  deodorant: deodorant,
+  toilet_paper: toiletPaper,
+  towel: towel,
+  detergent: detergent,
+  bleach: bleach,
+  sponge: sponge,
+  jacket: jacket,
+  socks: socks,
+  underwear: underwear,
+  hat: hat,
+  scarf: scarf,
+  blanket: blanket,
+  pillow: pillow,
+  documents: documents,
+  wallet: wallet,
+  phone_charger: phoneCharger,
+  notebook: notebook,
+  pen: pen,
+  crumpled_paper: crumpledPaper,
+  empty_bottle: emptyBottle,
+  food_scraps: foodScraps,
+  plastic_bag: plasticBag,
+  bill: bill,
+  letter: letter,
+  flyer: flyer,
+  postcard: postcard,
+  tongs: tongs,
+  skewers: skewers,
+  firelighter: firelighter,
+  paint_can: paintCan,
+  ice_pack: icePack,
+  sandwich: sandwich,
+  branch: branch,
+  stick: stick,
+  feather: feather,
+  bread_mold: breadMold,
+  glass_jar: glassJar,
+  broomstick: broomstick,
+  barrel: barrel,
+  access_badge: accessBadge,
+  insulin: insulin,
+  leftover_meal: leftoverMeal,
+  disinfectant: disinfectant,
+  seasoning: seasoning,
+  stapler: stapler,
+  remote_control: remoteControl,
+  dvd: dvd,
+  cable_bundle: cableBundle,
+  shoe_polish: shoePolish,
+  laundry_powder: laundryPowder,
+  broom: broom,
+  rubber_gloves: rubberGloves,
+  fabric_softener: fabricSoftener,
+  clothespins: clothespins,
+  electrical_tape: electricalTape,
+  full_trash_bag: fullTrashBag,
+  food_packaging: foodPackaging,
+  wine_glass: wineGlass,
+  book: book,
+  eyeglasses: eyeglasses,
 }
 
 /** The 24 models of the showcase in the page's order: the entry of `data/models.json` (generated by `tools/items-catalog`) and the builder ported from the page. */

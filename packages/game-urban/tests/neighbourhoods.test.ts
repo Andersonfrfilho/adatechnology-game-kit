@@ -66,11 +66,20 @@ describe('neighbourhood patterns', () => {
     expect(b.parts.some((part) => part.shape === 'prism')).toBe(false)
   })
 
-  it('a plant provider replaces the pines and the trees', () => {
+  it('a plant provider replaces the default one', () => {
     const seen: string[] = []
     const b = kit.builder()
     kit.neighbourhoods.get('mountain_resort').compose(b, { x: 0, z: 0 }, { providers: { plant: (request) => void seen.push(request.kind) } })
     expect(seen).toHaveLength(10)
+    expect(b.parts.some((part) => part.shape === 'placement' && part.kind === 'plant')).toBe(false)
+  })
+
+  it('without a provider every plant of a pattern is a species of the vegetation SDK, never a drawn cone or ball', () => {
+    const b = kit.builder()
+    const plan = kit.neighbourhoods.get('mountain_resort').compose(b, { x: 0, z: 0 })
+    const placed = b.parts.filter((part) => part.shape === 'placement' && part.kind === 'plant')
+    expect(plan.plants).toHaveLength(10)
+    expect(placed).toHaveLength(10)
     expect(b.parts.some((part) => part.shape === 'cone' && part.radius > 1)).toBe(false)
   })
 

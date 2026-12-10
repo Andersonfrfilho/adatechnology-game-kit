@@ -4,7 +4,7 @@ import type * as THREE_NS from 'three'
 import type { AreaPlacement, BenchChange, DestructibleSpec, ModuleArea, ModuleControl, ModuleHost, ModuleItemUse, ModuleItemWash, ModuleLayer, ModuleMetric, ModuleScenario, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
 import { furnitureSpec } from '@adatechnology/game-floorplan-three'
 import { rng } from '@adatechnology/game-interactables'
-import { canCraft, craft, createFindsProvider, freshness, ITEM_CATEGORIES, itemFluid } from '@adatechnology/game-items'
+import { canCraft, craft, createFindsProvider, freshness, ITEM_CATEGORIES, itemFluid, standsUpright } from '@adatechnology/game-items'
 import type { FindStack, FindsProvider, FindsQuery, ItemDef, ItemsCatalog, RecipeDef } from '@adatechnology/game-items'
 
 import { ITEM_PREFIX, SHELF_HEIGHT, SHOWCASE_PREFIX, shelvesLayout } from '../area-layout'
@@ -354,8 +354,9 @@ export function createItemsTestModule(options: ItemsTestModuleOptions): ItemsTes
 
   /** An open vessel of the catalogue (`container.capacityLiters`: a cup, a wine glass), empty: the tap fills it and the player drinks from it. */
   const vesselOf = (def: ItemDef): Pick<TestableItem, 'fluid'> => {
-    const shape = def.model !== undefined && modelSet.builder(def.model) ? undefined : shapeOf(def)
-    const vessel = itemVessel({ size: def.size, ...(def.container?.capacityLiters === undefined ? {} : { capacityLiters: def.container.capacityLiters }), ...(shape === undefined ? {} : { shape }) })
+    const model = def.model !== undefined && modelSet.builder(def.model) ? def.model : undefined
+    const shape = model === undefined ? shapeOf(def) : undefined
+    const vessel = itemVessel({ size: def.size, ...(def.container?.capacityLiters === undefined ? {} : { capacityLiters: def.container.capacityLiters }), ...(shape === undefined ? {} : { shape }), ...(model === undefined ? {} : { model }) })
     return vessel ? { fluid: { container: vessel.container, uses: ['drink', 'sip', 'pour', 'pour_out'], offset: vessel.offset } } : {}
   }
 
@@ -414,6 +415,9 @@ export function createItemsTestModule(options: ItemsTestModuleOptions): ItemsTes
     thumbnail: itemThumbnailSvg(drawable(def)),
     ...usesOf(def),
     ...washOf(def),
+    // a cup, a bottle, a jar stands on its base and the hand carries it so (docs/checklist-ajustes.md §0 grupo B)
+    ...(standsUpright({ shape: shapeOf(drawable(def)), size: def.size, ...(itemFluid(def) ? { fluid: itemFluid(def) } : {}) }) ? { upright: true } : {}),
+    ...(def.supportGrip ? { supportGripDistance: def.supportGrip.distance } : {}),
     catalogId: def.id,
     // what the item spends at each use (detergent, soap): the room takes its doses and shows what is left
     ...(def.consumable ? { consumable: def.consumable } : {}),

@@ -5,11 +5,14 @@ import { EXPLOSIONS, EXPLOSION_ALIASES } from './catalog'
 import { hexToLinearRgb } from './color'
 import { DEFAULT_GRAVITY, DEFAULT_WIND } from './constants'
 import type { RandomMode, VfxCore } from './core'
-import { addFire, createFirePool, updateFires } from './emitters/fire'
+import { addFire, createFirePool, SMOKE_RISE_ABOVE_FIRE, SMOKE_RISE_PER_RADIUS, updateFires } from './emitters/fire'
+import { addTrail, createTrailPool, updateTrails } from './emitters/trail'
+import { addTracer, endTracer, updateTracers } from './emitters/tracer'
+import type { Tracer } from './emitters/tracer'
 import type { Fire } from './emitters/fire'
 import { GAME_EFFECTS } from './effects/catalog'
 import { createEffectPlayer } from './effects/player'
-import type { EffectPlayer, PlayOptions } from './effects/player'
+import type { EffectPlayer, EffectTrack, PlayOptions } from './effects/player'
 import type { EffectDef } from './effects/types'
 import { Enclosures } from './enclosures'
 import type { VfxEnclosure } from './enclosures'
@@ -48,6 +51,9 @@ import type { Vec3Tuple } from './workshop/types'
 import type { AreaCap, ExplosionDef, FireBody, Follow, GroundDebris, LodBands, ScreenState, VfxLayer, VfxProfile, VfxProfileName, VfxSideRequest, VfxStats, Vec3Like } from './types'
 import { VFX_LAYERS } from './types'
 
+/** The effects of the world's fire the host plays by id (`EffectSink.play`): flames with their smoke and embers, and the smoke alone. */
+const VOLUMETRIC_IDS = ['volumetric_fire', 'volumetric_smoke', 'smoke_trail', 'tracer']
+
 export interface VfxOptions {
   readonly seed?: number
   /** `per_event` (default): every explosion draws from a stream of its own seed, so a LAN client repeats it from a few bytes. `shared`: one stream for everything, like the Lab page (the goldens). */
@@ -60,6 +66,11 @@ export interface VfxOptions {
   readonly areaCap?: AreaCap | false
   /** Height of the ground for what bounces. Default: the `ground` field, else flat at 0. */
   readonly groundAt?: (x: number, z: number) => number
+  /**
+   * Height of the ground the scorch and dirt marks are laid on: what stays where it is (the terrain, a slab), never what stands on it (a table top, a counter) that
+   * breaks, tips or is carried off and would leave the mark draped in the air over where it stood. Default `groundAt`.
+   */
+  readonly markGroundAt?: (x: number, z: number) => number
   /** A surface that keeps no mark here (water): a blast over it leaves no crater, scorch or rim of rock. */
   readonly marklessAt?: (x: number, z: number) => boolean
   /** Ground a blast opens a dirt crater in (soil, sand, snow). Where it answers false (rock, asphalt, a slab) a blast leaves only soot. Default everywhere. */
@@ -194,7 +205,7 @@ export interface VfxWorld {
   screen(): Readonly<ScreenState>
   stats(): VfxStats
   pools(): VfxPoolsView
-  /** The host's own ground height (`VfxOptions.groundAt`), or undefined when the effects land on the vfx `ground` field: what a renderer lays the scorch and dirt marks on, so they line a crater the host's terrain dug. */
+  /** The host's own ground height for the marks (`VfxOptions.markGroundAt`, else `groundAt`), or undefined when the effects land on the vfx `ground` field: what a renderer lays the scorch and dirt marks on, so they line a crater the host's terrain dug. */
   readonly hostGroundAt: ((x: number, z: number) => number) | undefined
   /** The live lingering fires, oldest first. */
   fires(): readonly Fire[]
@@ -213,9 +224,27 @@ export interface VfxWorld {
 }
 
 const FIRE_CAPACITY = 64
+const TRAIL_CAPACITY = 32
 const RING_CAPACITY = 16
 const SHOCK_CAPACITY = 16
 const AUTO_SEED = 0x2545f491
+
+/** A live place for a fire to follow: the fire reads x, y and z in turn every frame, and the thing's pose is asked once, on x (`null` leaves it where it was). */
+function followOf(track: EffectTrack): { readonly x: number; readonly y: number; readonly z: number } {
+  let point: readonly [number, number, number] = [0, 0, 0]
+  return {
+    get x() {
+      point = track()?.point ?? point
+      return point[0]
+    },
+    get y() {
+      return point[1]
+    },
+    get z() {
+      return point[2]
+    },
+  }
+}
 
 function resolveProfile(profile: VfxOptions['profile']): VfxProfile {
   if (profile === undefined) return PROFILES.medium
@@ -269,6 +298,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
     glows: createGlowPool(profile.glows),
     chunks: createChunkPool(profile.chunks, sharedRandom),
     fires: createFirePool(FIRE_CAPACITY, sharedRandom),
+    trails: createTrailPool(TRAIL_CAPACITY, sharedRandom),
     shocks: createShockPool(SHOCK_CAPACITY),
     rings: createRingPool(RING_CAPACITY),
     lights: createLightPool(),
@@ -318,6 +348,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
   }
 
   let engine: WorkshopEngine | undefined
+  const tracers: Tracer[] = []
   let player: EffectPlayer | undefined
   const effects = options.effects ?? GAME_EFFECTS
   const view = { get position(): Vec3Tuple { return [camera.x, camera.y, camera.z] }, forward: (local: readonly number[]): Vec3Tuple => [local[0] ?? 0, local[1] ?? 0, local[2] ?? 0] }
@@ -331,20 +362,56 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
   }
 
   return {
-    hostGroundAt: options.groundAt,
+    hostGroundAt: options.markGroundAt ?? options.groundAt,
     play(id, point, playOptions = {}) {
-      if (id === 'volumetric_fire') {
+      if (id === 'smoke_trail') {
+        // the world's 3D smoke laid along the path of what flies (a rocket's motor): it follows `track` and stops when `track` answers null or `stop(handle)`
         const values = playOptions.values
         const handle = ++handles.next
+        const track = playOptions.track
+        addTrail(core, streamOf(playOptions.seed), {
+          follow: track ? () => track()?.point ?? null : () => point,
+          ...(values?.spacing !== undefined ? { spacing: values.spacing } : {}),
+          ...(values?.radius !== undefined ? { radius: values.radius } : {}),
+          ...(values?.life !== undefined ? { life: values.life } : {}),
+          ...(values?.smokeHeat !== undefined ? { heat: values.smokeHeat } : {}),
+          ...(values?.smokeColor !== undefined ? { color: hexToLinearRgb(values.smokeColor) } : {}),
+        }, handle)
+        return handle
+      }
+      if (id === 'tracer') {
+        // the bright point of a round's burning tracer: it rides on `track` for `values.life` seconds and goes out when `track` answers null or `stop(handle)`
+        const values = playOptions.values
+        const handle = ++handles.next
+        const track = playOptions.track
+        tracers.push(addTracer(core, workshop().lights, {
+          follow: track ? () => track()?.point ?? null : () => point,
+          ...(values?.life !== undefined ? { life: values.life } : {}),
+          ...(values?.radius !== undefined ? { radius: values.radius } : {}),
+          ...(values?.intensity !== undefined ? { intensity: values.intensity } : {}),
+          ...(values?.color !== undefined ? { color: values.color } : {}),
+        }, handle))
+        return handle
+      }
+      if (id === 'volumetric_fire' || id === 'volumetric_smoke') {
+        const values = playOptions.values
+        const handle = ++handles.next
+        const radius = values?.radius ?? 0.55
+        // smoke only: no flames and no embers (`rate` 0), and the puffs are born at the point, not above the flames the fire would have
+        const smokeOnly = id === 'volumetric_smoke'
         addFire(core, streamOf(playOptions.seed), {
           x: point[0],
-          y: point[1],
+          y: smokeOnly ? point[1] - SMOKE_RISE_ABOVE_FIRE - radius * SMOKE_RISE_PER_RADIUS : point[1],
           z: point[2],
-          r: values?.radius ?? 0.55,
+          r: radius,
           life: values?.life ?? 24,
-          ...(values?.rate !== undefined ? { rate: values.rate } : {}),
+          ...(values?.height !== undefined ? { h: values.height } : {}),
+          ...(smokeOnly ? { rate: 0 } : values?.rate !== undefined ? { rate: values.rate } : {}),
           ...(values?.smoke !== undefined ? { smoke: values.smoke } : {}),
+          ...(values?.smokeScale !== undefined ? { smokeScale: values.smokeScale } : {}),
+          ...(values?.smokeHeat !== undefined ? { smokeHeat: values.smokeHeat } : {}),
           ...(values?.smokeColor !== undefined ? { color: hexToLinearRgb(values.smokeColor) } : {}),
+          ...(playOptions.track ? { follow: followOf(playOptions.track), fy: smokeOnly ? -(SMOKE_RISE_ABOVE_FIRE + radius * SMOKE_RISE_PER_RADIUS) : 0 } : {}),
         }, handle)
         return handle
       }
@@ -364,7 +431,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
     sprites: () => spriteSystem,
     workshop,
     peekWorkshop: () => engine,
-    effectIds: () => ('volumetric_fire' in effects ? Object.keys(effects) : [...Object.keys(effects), 'volumetric_fire']),
+    effectIds: () => [...Object.keys(effects), ...VOLUMETRIC_IDS.filter((id) => !(id in effects))],
     explosion(id, point, explosionOptions = {}) {
       const base = definitionOf(id)
       if (!base) return null
@@ -411,6 +478,13 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
       player?.stop(handle)
       const fires = core.fires
       for (let index = fires.items.length - 1; index >= 0; index--) if (fires.items[index]!.handle === handle) fires.removeAt(index)
+      const trails = core.trails
+      for (let index = trails.items.length - 1; index >= 0; index--) if (trails.items[index]!.handle === handle) trails.removeAt(index)
+      for (let index = tracers.length - 1; index >= 0; index--) {
+        if (tracers[index]!.handle !== handle) continue
+        endTracer(tracers[index]!)
+        tracers.splice(index, 1)
+      }
     },
     clearSource(source) {
       const keep = (record: { source: string | undefined }, gone: string): boolean => record.source !== gone
@@ -419,7 +493,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
         pool.compact(keep, source)
         return before - pool.count
       }
-      return drop(core.fires) + drop(core.puffs) + drop(core.sparks) + drop(core.chunks) + drop(core.glows) + spriteSystem.clearSource(source)
+      return drop(core.fires) + drop(core.trails) + drop(core.puffs) + drop(core.sparks) + drop(core.chunks) + drop(core.glows) + spriteSystem.clearSource(source)
     },
     setLayer(layer, on) {
       layers[layer] = on
@@ -447,10 +521,12 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
       try {
         updatePuffs(core.puffs, dt, wind, enclosures)
         updateSparks(core.sparks, { dt, groundAt })
-        updateGlows(core.glows, dt)
+        updateTracers(tracers)
+        updateGlows(core.glows, dt, camera)
         updateShocks(core.shocks, core.puffs.items, dt)
         updateChunks(core, dt)
         updateFires(core, dt)
+        updateTrails(core)
         updateLights(core.lights, { dt, flashLayer: layers.flash ? 1 : 0, clock: core.clock.time, fires: core.fires.items })
         updateScreen(core.screen, dt)
         spriteSystem.update(dt)
@@ -491,7 +567,8 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
     time: () => core.clock.time,
     randomState: () => sharedRandom.state,
     clear() {
-      for (const pool of [core.puffs, core.sparks, core.glows, core.chunks, core.fires, core.shocks, core.rings] as OrderedPool<object>[]) pool.clear()
+      for (const pool of [core.puffs, core.sparks, core.glows, core.chunks, core.fires, core.trails, core.shocks, core.rings] as OrderedPool<object>[]) pool.clear()
+      tracers.length = 0
       core.marks.clear()
       core.schedule.clear()
       core.areaCap?.clear()

@@ -1,5 +1,6 @@
 export { createHousehold, HOUSEHOLD_ITEM_IDS, HOUSEHOLD_TYPES, HOUSEHOLD_REGIONS } from './create'
 export { STOVE_WALL_GAP } from './builders/kitchen'
+export { BRICK_SIZE } from './destruction'
 export { WALL_PLATE } from './builders/electrical'
 export { createRecorder } from './recorder'
 export type { HouseholdRecorder, RecordedPart } from './recorder'
@@ -19,5 +20,6 @@ export { assembleHouseholdType, createHouseholdAssemblies, drawHouseholdAssembly
 export type { AssembledDestructible, HouseholdAssemblies, HouseholdAssembly, HouseholdLocale } from './assembly/assemble'
 export type { AssembledPart } from './assembly/parts'
 export type { AssembledJoint } from './assembly/joints'
+export type { SlotSupports } from './assembly/supports'
 export type { AssembledPiece, BodyPiece, MoverPiece } from './assembly/pieces'
 export type { CastWith } from './assembly/cluster'

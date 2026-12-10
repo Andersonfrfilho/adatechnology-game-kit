@@ -7,7 +7,7 @@ import { register as registerRural } from '@adatechnology/game-floorplan-rural'
 
 import { createFloorplanTestModule } from '../../src'
 import type { FloorplanTestOptions } from '../../src'
-import { THREE, planOf } from './houses'
+import { HOUSE_VEGETATION, THREE, planOf } from './houses'
 import { fakeDocument } from './fake-document'
 import { physicsOption } from '../setup-physics'
 
@@ -36,7 +36,7 @@ export function fakeRoom(options: FloorplanTestOptions = {}) {
   const clears = new Set<() => void>()
   const looks: Array<{ eye: number[]; target: number[] }> = []
   const bench = { values: new Map<string, unknown>(), layers: new Map<string, boolean>(), listeners: new Set<(c: BenchChange) => void>(), sheets: [] as (BenchSheet | null)[], patches: [] as [string, ControlPatch][] }
-  const moduleOptions = { engine, locale: 'en', world, renderer, house: { document: fakeDocument }, ...options }
+  const moduleOptions = { engine, locale: 'en', world, renderer, house: { document: fakeDocument, vegetation: HOUSE_VEGETATION }, ...options }
   const module = createFloorplanTestModule(moduleOptions)
   let counter = 0
   const host = {

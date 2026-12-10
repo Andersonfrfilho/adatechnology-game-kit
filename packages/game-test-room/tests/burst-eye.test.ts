@@ -61,3 +61,37 @@ describe('a burst with the trigger held', () => {
     expect(burst.worstDistance).toBeLessThan(EYE_TOLERANCE)
   })
 })
+
+/**
+ * The eyes looking down at a bite (`setNod`, game-player `mouthNod`) turn the view between the room's steps, right before the held thing is placed against the camera:
+ * the view stood at the player's own eye, 18 cm behind the body's, so the food and the fist went behind the eye in first person and the bite showed an empty floor.
+ */
+describe('o olhar que desce para a mordida (setNod)', () => {
+  it('deixa a vista nos olhos do corpo em todo quadro em que o aceno muda', () => {
+    const camera = new THREE.PerspectiveCamera()
+    const bodyEye = new THREE.Vector3()
+    const placeEye = (): void => {
+      bodyEye.set(player.x, player.feet + 1.7, player.z).add(BODY_EYE_OFFSET)
+      camera.position.copy(bodyEye)
+      camera.updateMatrixWorld(true)
+    }
+    const player = createPlayer(THREE, {
+      camera,
+      dom: document.createElement('div'),
+      colliders: [],
+      limit: 50,
+      start: [0, 0, 5],
+      hooks: { primaryDown: () => undefined, primaryUp: () => undefined, secondary: () => undefined, key: () => undefined, wheel: () => undefined },
+      afterView: () => placeEye(),
+    })
+    let worstDistance = 0
+    for (let frame = 0; frame <= 30; frame++) {
+      player.update(FRAME)
+      placeEye()
+      player.setNod((0.6 * frame) / 30)
+      worstDistance = Math.max(worstDistance, camera.position.distanceTo(bodyEye))
+    }
+    player.dispose()
+    expect(worstDistance).toBeLessThan(EYE_TOLERANCE)
+  })
+})

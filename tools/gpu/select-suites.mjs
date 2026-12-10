@@ -60,6 +60,8 @@ export const BASE_PACKAGES = [
   '@adatechnology/game-characters',
   // game-kit-defaults composes the house catalogue (game-interactables-household, drawn with game-props3d) since spec 024
   '@adatechnology/game-props3d',
+  // game-characters-three draws the water in the cupped hands with the fluid SDK's material: the fluids load wherever a body does
+  '@adatechnology/game-fluids',
 ]
 /** The share of the area pages a package must be loaded by to count as base. */
 export const BASE_SHARE = 0.75

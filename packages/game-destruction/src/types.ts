@@ -104,6 +104,14 @@ export type {
   WindState,
 } from '@adatechnology/game-contracts'
 
+/** The elements a bed of thin fuel is made of. */
+export interface FineFuel {
+  /** Thickness of one element in metres (a leaf blade, a sheet, a cloth). */
+  thicknessM: number
+  /** Density of the element itself (kg/m^3); the material's density when omitted. */
+  particleKgM3?: number
+}
+
 export interface MaterialThermal {
   /** Temperature at which the part catches fire. Omit for non-flammable. */
   ignitionC?: number
@@ -113,6 +121,8 @@ export interface MaterialThermal {
   fuelFraction?: number
   /** Burn speed in kg per second per square metre of surface (wood ~0.012, fabric ~0.05, foliage ~0.08). */
   burnRate?: number
+  /** Thin fuel (leaves, paper, cloth): a loose bed of it burns through by its reaction velocity, not by its outer surface (see `fineFuelBurnFraction`). */
+  fineFuel?: FineFuel
   /** Temperature at which the part starts to melt. Omit for materials that do not melt in game (wood, fabric). */
   meltC?: number
   /** Melt speed: fraction of the part per second per 100 °C above `meltC` (default 0.05). */
@@ -212,6 +222,12 @@ export interface MaterialDef {
    */
   cellular?: boolean
   /**
+   * Strain at break in tension (a fraction: 0.2 is 20 %). A sheet that stretches at least `ROUND_PASS_ELONGATION` before it breaks (woven cloth 15–30 %, leather
+   * 30–60 %, rubber 300–700 %) parts its fibres round a bullet, as the cloth of a soft armour does: the round goes through and leaves in it only the work of
+   * crossing it. One that stretches less (paper 1–3 %, ISO 1924-2) bursts and takes the whole shock. Default 0.
+   */
+  elongation?: number
+  /**
    * Thickness of one sheet, in metres, for a material that comes in sheets (paper). A `tear` part much thicker than a sheet is a stack of them (a book,
    * a ream, a magazine) and comes apart as thin loose scraps (`Fragment.inner` for the pages) instead of slabs as thick as the part.
    */
@@ -252,6 +268,13 @@ export interface MaterialDef {
    * masonry 0.4). With it the wave work on a part is turned into the share of the part it breaks (`failureWork`); without it the part takes the work at `DMG_PER_J`.
    */
   failureMPa?: number
+  /**
+   * Modulus of elasticity in GPa of a plate of the material failing under a blast: how far it bends at its failure stress, at most its thickness (`failureWork`); without it the plate
+   * bends through its thickness. Grey cast iron 100 (ASTM A48 class 20 to 30: 69 to 117), vitreous china 70 (porcelain 67 to 150), glass 70, MDF 3 (EN 622-5 1.9 to 2.7, North
+   * American mills 2.7 to 3.5). Masonry has none: elastic flexure is not how a wall holds, and with it a grenade breaks brick panels from 10 m. Its own field, not `elastic`: that one
+   * also makes a frame of the material flex (`assemblyFlex`).
+   */
+  failureGPa?: number
   /**
    * Load a structural part of this material carries per square metre of cross-section, in kg (game-tuned: concrete 444 000, brick 40 000,
    * softwood 100 000, steel 2 000 000). Default 20 000. See `PartSpec.structure`.
@@ -707,6 +730,13 @@ export interface DestructionWorld {
   /** Apply a hit to a known part (e.g. after the host's own raycast). */
   hitPart(objectId: string, partId: string, hit: Hit): HitResult
   /**
+   * The object's own motion was stopped by a blow of `energy` J along `direction` (a loose piece landing, a piece thrown into a wall: the host's contact with what it met).
+   * Every part is stopped with it, so each joint carries the inertia of the part it holds: laid masonry (units on `mortar`) lets go where that passes the bond of the
+   * mortar (`strength.tensileMPa` of the masonry over the face the units share), and brickwork that lands hard comes apart into bricks and clumps. Nothing else is
+   * damaged here (the blow on the part it landed on is a `hit`). An object still anchored, or unknown, is left as it is. Returns the events.
+   */
+  stopMotion(objectId: string, energy: number, direction: Vec3, source?: string): DestructionEvent[]
+  /**
    * A blast in world space against every object in range. With `options` (else `DestructionOptions.blast`) the blast can be sheltered by what
    * stands in the way, throw the fragments of what it breaks and gain pressure in an enclosed volume; each `HitResult.blast` says what it did to
    * that target, and a `blast` event sums it up.
@@ -912,6 +942,8 @@ export interface PartRuntime {
   cuts?: Record<number, number>
   /** Where along its long axis (part space) the part broke across (`cuts`). */
   cutAt?: number
+  /** Joules of blunt blows a thin ductile sheet (a casing, a slat) took so far: it rips when they add up to the work of tearing it (`SHEET_TEAR_MAX`). */
+  sheetWork?: number
   /** Plastic rotation in radians a reinforced beam or slab took in bending (blasts add it up; `flexure.failRotationDeg` breaks it). */
   hinge?: number
   /** Largest angular distortion the ground taken from under its support gave this part so far (`groundLoss`): it cracks again only past it. */

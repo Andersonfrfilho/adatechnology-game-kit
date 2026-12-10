@@ -5,12 +5,12 @@ import type { BusySink } from './busy'
 import type { ModuleBench, ModuleControl, ModuleLayer, ModuleMetric } from './bench'
 import type { CarryHands, DestructibleSpec, GroundLoss, Vec3 } from './destruction'
 import type { DestructibleImpl } from './impact'
-import type { BodyGesture, ItemControls, ItemTool } from './item-controls'
+import type { BodyGesture, ItemControls, ItemTool, KnobTurn } from './item-controls'
 import type { EnvironmentBus } from './environment'
 import type { HostSolid } from './footprint'
 import type { RainCover } from './rain-cover'
 import type { EffectSink } from './effects'
-import type { HandPose, HandSeat, HandTargetSource, HoldFrame, MuzzleSource, ToolHand } from './hands'
+import type { HandPose, HandSeat, HandTargets, HandTargetSource, HeldTool, HoldFrame, MuzzleSource, ToolHand } from './hands'
 import type { GaitId, SurfaceId } from './foley'
 import type { ContainerSpec } from './fluids'
 import type { DeferredQueue, DeferredQueueOptions, FramePhase } from './frame'
@@ -95,6 +95,26 @@ export interface ItemSeat {
   eye?: number
   /** Where the body stands when it gets up. */
   exit: Vec3
+  /** A point the body passes on its way to the seat (the doorway of a cabin): it walks to it first, then to the seat, instead of straight through what lies between. Default: straight. */
+  entry?: Vec3
+}
+
+/**
+ * A ladder on an item that a body climbs (the ladder out of a swimming pool, a loft ladder), in the item's own frame. The climber faces the ladder from `foot`, puts the feet
+ * on the rungs in turn and the hands on the rails, and gets off at `exit` on top; the host drives the climb (`createLadderClimb` of game-player).
+ */
+export interface ItemLadder {
+  id: string
+  /** Where the climber's feet stand at the foot of the ladder, facing it (the floor of the pool under the water). */
+  foot: Vec3
+  /** The middle of each rung or tread between the rails, lowest first: the feet go on them in turn. */
+  rungs: readonly Vec3[]
+  /** Half the distance between the rails (the hands take them at this distance either side of the middle). */
+  railHalfWidth: number
+  /** The middle of the top of the rails (the bend over the edge): the highest hold of the hands. */
+  grip: Vec3
+  /** Where the feet stand once off the ladder on top (the deck past the edge). */
+  exit: Vec3
 }
 
 /** A picture of an item for catalogues and inventories: a hand-made `svg`, or `render` to have the host draw the 3D model (camera angles in radians, `wear` 0 new, 1 worn, 2 ruined). */
@@ -134,6 +154,10 @@ export interface TestableItem {
   /** The module's own destruction: parts, hits and state are its business. The world hosts it next to its own objects. `id` is the object id the host gives it: `DestructibleImpl.id` must be that id. */
   impl?: (root: unknown, id: string) => DestructibleImpl
   fluid?: ModuleItemFluid
+  /** The item stands on its base (a cup, a bottle, a jar, a plate; `standsUpright` of game-items): a hand carries it upright, its +y along the thumb. */
+  upright?: boolean
+  /** A long bar held in two hands (a broom, a spear): how far along it (m) the support hand closes from the working one (`ItemDef.supportGrip`). */
+  supportGripDistance?: number
   /** The item is a sealed container: it is opened first (with a tool or by hand), and a breach may spoil it (`SealSpec`). */
   seal?: ModuleItemSeal
   /** The item is used up in the hand without a liquid (eaten, taken, applied): the hand use and what it gives. */
@@ -166,6 +190,13 @@ export interface TestableItem {
   pushable?: boolean
   /** Where a body sits or lies on it: the host can seat the player there. */
   seats?: readonly ItemSeat[]
+  /** Ladders on it a body climbs (`ItemLadder`, in the item's frame): the host lets the player climb them. */
+  ladders?: readonly ItemLadder[]
+  /**
+   * The ground the item is set into, in its own frame (a swimming pool dug into the lot): the host's terrain opens each pit under it where it is laid, so nothing of the
+   * floor is drawn over it, and fills it again when the item goes.
+   */
+  pits?: readonly GroundExcavation[]
   /** What it sounds like in the hand (picked up, opened, used) and the sound set of its doors and lids. */
   sounds?: ItemSounds
   /** Building it takes a noticeable time (a vehicle, a district): the host's catalogue shows its loading indicator while it spawns one. `true`, or the text to show. */
@@ -224,6 +255,11 @@ export interface GroundExcavation {
   readonly depth: number
   readonly toDepth?: number
   readonly along?: 'x' | 'z'
+  /**
+   * Water the pit holds (a swimming pool): `level` metres under the untouched surface, of `liquid` (a fluids id, default `water`). The host's ground answers it as water (a body
+   * wades in it, a blow splashes on it); the piece that lines the pit draws it.
+   */
+  readonly water?: { readonly level: number; readonly liquid?: string }
 }
 
 /** What the floor is made of. `surface` is a ground profile id (`lawn`, `road`, `concrete_slab`, `tile_floor`...); a host that does not know it uses its default. */
@@ -367,6 +403,10 @@ export interface HostTool {
   mass?: number
   /** Seconds to bring the tool to the sights, with what is on it. */
   aimSeconds?: number
+  /** The hands a melee weapon is swung in (`WeaponState.hands`): 1 holds a two-handed tool in the working hand alone, at the base of its handle. Absent for anything else. */
+  hands?: 1 | 2
+  /** How far a throw is wound up or a bow drawn while its button is held, 0..1 (hold to charge): the body shows it. Absent when nothing is charging. */
+  charge?: number
   /**
    * The tool in the left hand when the player holds one in each (a pistol in each hand): its own rounds, reload and state. Absent with one tool, which is in the right hand. A tool
    * in each hand is held out, never brought to the eye: the second button pulls the left one's trigger instead.
@@ -436,6 +476,8 @@ export interface HostGesture {
   at(): Vec3
   /** The hand got there: the module works the thing now. */
   onAct(): void
+  /** How the knob of a `turn` turns, world space (`KnobTurn`), asked as the gesture starts (the knob's way before it is worked): the hand turns with it. Absent, a quarter turn of the hand. */
+  turn?(): KnobTurn | null
 }
 
 /** A leaf a module moves itself, for the host's hand (`ModuleHost.reachFor`). */
@@ -515,6 +557,11 @@ export interface ModuleHost {
   scene: unknown
   camera: unknown
   locale: string
+  /**
+   * The player's working hand, their choice: 'R' for a right-handed player, 'L' for a left-handed one. Every animation of the hands has both versions and a module plays
+   * the one of this hand (the weapon held left-handed, the item used in the left hand). A host that does not ask leaves it out: right-handed.
+   */
+  dominantHand?(): 'R' | 'L'
   /** Height of whatever things rest on at (x, z): the floor, a table, a counter. */
   groundAt(x: number, z: number): number
   /** Material id of the floor at (x, z) (`concrete`, `soil`, `wood_hard`...): what a dropped case or a footstep lands on. Optional; undefined where the host does not know. */
@@ -578,9 +625,17 @@ export interface ModuleHost {
   /**
    * Lends the host the place of the hands for the tool in the module's hands (a weapon's grip and handguard): the host that draws the player's arms reads `source` every frame, after the
    * frame hooks have run, and puts the hands there. Pass null (or call the returned function) to let go. A host without arms leaves it out. `seat` is told where the hands ended
-   * (`HandSeat`), so a tool rigid in the hand goes with a hand the arm could not bring all the way; the host then reads `source` again for the other hand.
+   * (`HandSeat`), so a tool rigid in the hand goes with a hand the arm could not bring all the way; the host then reads `source` again for the other hand. `held` answers the tool each hand holds as drawn
+   * (`HeldTool`): the host's hands close their fingers and thumbs on it.
    */
-  setHandTargets?(source: HandTargetSource | null, seat?: HandSeat): () => void
+  setHandTargets?(source: HandTargetSource | null, seat?: HandSeat, held?: HeldTool): () => void
+  /**
+   * Where the host's arms would bring each hand for `targets` now (world space, `HandPose`), the arms left as they were: on the target, or short of it or turned from it where the arm
+   * stops as a person's does. A module asks it before the host reaches, so the tool it moves asks the hands only for what the arms give (a blow in two hands turns its tool by what
+   * the working wrist cannot, instead of being turned by the host's `seat` after it, which swings the far end off the other hand). Null while the host's arms follow their own pose;
+   * a host without arms leaves it out.
+   */
+  trialReach?(targets: HandTargets): Readonly<Partial<Record<ToolHand, HandPose>>> | null
   /**
    * Lends the host the muzzle of the tool the module draws in the hands: the host reads `source` at each shot and puts the tracer (and, unless the module draws one, the flash) there, at the
    * muzzle of the model and not at a guess in front of the eye. Pass null (or call the returned function) to let go. A host that draws no shot effects leaves it out.
@@ -599,9 +654,16 @@ export interface ModuleHost {
    */
   holdFrame?(hand?: ToolHand): HoldFrame | null
   /**
+   * Where the line of the aim (the crosshair) meets the world now, world space: the eye's ray in first person, the shoulder view's in third; a point at the host's reach along it when it
+   * meets nothing. A module turns the bore of the tool in the hands onto it, so the barrel points at what the crosshair is on in every view and at every pitch (two guns converge on it).
+   * A host with no crosshair leaves it out: the bore then stays parallel to the aim.
+   */
+  aimTarget?(): Vec3 | null
+  /**
    * Where a place on the player's body that takes a weapon put away is now (world space; `hip`, `back`), or where the ammunition is carried (`pouchChest`: the plate carrier's magazine row,
    * `pouchBelt`: the pistol-magazine pouch on the belt, `pouchBag`: the dump bag at the hip; the top of what the pouch holds, where the hand closes on it): its origin just off the cloth,
-   * `quaternion` the body's turn (+z its front, -x the weapon side, y up). Null for a host with no body or a body without that place.
+   * `quaternion` the body's turn (+z its front, -x the weapon side, y up). `anchorR` and `anchorL` are the corners of the mouth, on the face: where an archer's draw hand brings the
+   * string (the anchor), turned with the head. Null for a host with no body or a body without that place.
    */
   bodySlot?(slot: string): HandPose | null
   /**
@@ -646,6 +708,11 @@ export interface ModuleHost {
    * limits the look and gets the player up at the seat's exit, animated. A host without a seated player leaves it out.
    */
   seating?: HostSeating
+  /**
+   * The ladders a module's own objects bring (the ladder of a house's swimming pool), in world space: the host lets the player climb them as it does an item's
+   * (`TestableItem.ladders`). Each call replaces what the module handed before; an empty list takes them away. A host without a climbing body leaves it out.
+   */
+  setLadders?(ladders: readonly ItemLadder[]): void
   /** Lent only to a module that declares controls, layers or metrics. */
   bench?: ModuleBench
   /** The host's shared sound engine; a module that makes sound uses it when lent and stays silent (or brings its own) when not. */

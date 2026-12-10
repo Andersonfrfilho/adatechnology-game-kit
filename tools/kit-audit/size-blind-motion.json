@@ -234,8 +234,8 @@
     },
     {
       "file": "packages/game-weapons-three/src/fx/holstered.ts",
-      "anchor": "step",
-      "match": "place(entry, { position: motion.start.position.clone().lerp(target.position, k), quaternion: motion.",
+      "anchor": "along",
+      "match": "const quaternion = now.quaternion.copy(motion.start.quaternion).slerp(target.quaternion, ease(t))",
       "risk": "low",
       "reference": "found by the rule on ccfbd5a04; not in 10.2"
     },

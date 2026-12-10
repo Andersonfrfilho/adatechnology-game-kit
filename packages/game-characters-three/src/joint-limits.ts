@@ -48,6 +48,11 @@ const forearmInHand = (THREE: Three, params: WristParams, out: THREE_NS.Vector3)
  * The wrist's angles for a forearm and a hand. The hand frame is game-contracts `HandPose`: x from the wrist to the knuckles, y the back of the hand, z the little-finger side of a right hand; a left
  * hand is the right one mirrored, so its z is the thumb side. With a straight wrist the forearm runs along the hand's +x.
  */
+/** `wristAnglesOf` written into `out` (the arm's reach asks it many times a frame, CLAUDE.md §15). */
+export function wristAnglesInto(THREE: Three, params: WristParams, out: { flexion: number; deviation: number }): WristAngles {
+  return anglesInto(THREE, params, out)
+}
+
 export function wristAnglesOf(THREE: Three, params: WristParams): WristAngles {
   const angles = anglesInto(THREE, params, { flexion: 0, deviation: 0 })
   return { flexion: angles.flexion, deviation: angles.deviation }

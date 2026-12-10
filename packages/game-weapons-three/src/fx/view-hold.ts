@@ -1,5 +1,6 @@
 import type * as THREE_NS from 'three'
 
+import type { EyeRule, SightLine } from '../models/sight-line'
 import type { ModelParts } from '../models/types'
 import type { HandPose } from '@adatechnology/game-contracts'
 
@@ -11,15 +12,19 @@ import type { HandAnchor, Hold as HandHold } from './hand-hold'
  * How a tool is held in the first-person view: a pistol or a revolver, a rocket launcher, a long gun, a tool in one hand (a blade, a bat, a grenade, a lighter), a gun carried
  * at the hip (a hand-held rotary gun), or a gun in one hand with another in the other hand (`dual`, held out to its side; the left one is its mirror).
  */
-export type ViewHoldKind = 'handgun' | 'launcher' | 'long' | 'tool' | 'hip' | 'dual' | 'bow' | 'mounted'
+export type ViewHoldKind = 'handgun' | 'launcher' | 'long' | 'tool' | 'guard' | 'hip' | 'dual' | 'bow' | 'mounted'
 
 type Hold = {
   /** The right hand's grip at the hip, from the eye (x right, y up, -z ahead, metres). */
   readonly grip: readonly [number, number, number]
   /** Aimed down the sights: how far ahead of the eye the sights sit, and how far back from the rear of the gun they are. */
   readonly sights: { readonly distance: number; readonly fromRear: number }
+  /** Aimed, where the eye is along the gun (`sightLineOf`), in place of `sights`: a gun put to the shoulder has the eye over its comb, not behind its butt. */
+  readonly eye?: EyeRule
   /** Radians the tool is tilted up about the eye's x (a blade carried point up); none for a gun, whose barrel stays on the aim. */
   readonly tilt?: number
+  /** Where a tool rests between its blows, in place of `grip` and `tilt`: held upright before the chest, both hands in the view; a blow leaves it for `grip` and `tilt` and comes back. Its grip is in the eye's frame, as the tool is turned up by `tilt`. */
+  readonly rest?: { readonly grip: readonly [number, number, number]; readonly tilt: number; readonly lean?: number }
 }
 
 /**
@@ -28,10 +33,23 @@ type Hold = {
  * world on a layer of its own with the depth cleared (it never goes into a wall), through the world's own lens: the gun and the arms at their real size.
  */
 export const VIEW_HOLD: Readonly<Record<ViewHoldKind, Hold>> = {
-  long: { grip: [0.2, -0.28, -0.38], sights: { distance: 0.34, fromRear: 0.3 } },
+  // the cheek on the comb: the eye 12 cm ahead of the butt plate (10 to 15 cm on a rifle or a shotgun shouldered), over a comb 2.5 cm under the sights at the least (a shotgun's
+  // drop at the comb is about 3.8 cm); a gun with none, behind it as `sights` puts it
+  long: { grip: [0.2, -0.28, -0.38], sights: { distance: 0.34, fromRear: 0.3 }, eye: { cheek: 0.12, comb: 0.025 } },
   handgun: { grip: [0.13, -0.15, -0.33], sights: { distance: 0.42, fromRear: 0.02 } },
-  launcher: { grip: [0.2, -0.14, -0.3], sights: { distance: 0.18, fromRear: 0.25 } },
-  tool: { grip: [0.21, -0.31, -0.36], sights: { distance: 0.3, fromRear: 0.1 }, tilt: 0.3 },
+  // the eye behind the sight at its eye relief, the tube on the shoulder beside the head
+  launcher: { grip: [0.2, -0.14, -0.3], sights: { distance: 0.18, fromRear: 0.25 }, eye: { cheek: 0.07, relief: 0.06 } },
+  // a tool rests upright (owner, 2026-12-08: never lying forward), its handle as far off vertical as the body's carry (`BODY_HOLD.toolRestTilt`), at a low ready: leaned across the
+  // view with its head out toward the upper hand's side and held out at a forearm and a half, so both hands are seen on the handle and the head stands at the edge of the view, not
+  // over its right half (straight up before the eye it hid the right of the view and the lower hand was below it); the upper fist out at the right and at the height of the
+  // breastbone, so the forearm comes in from the bottom right corner beside it rather than in front of it, and the lower fist is in the lower third of the view, not under its edge
+  // (owner, 2026-12-08: both hands clearly in view); a blow is drawn from the ready hold (`grip`, `tilt`). The upper fist 35 cm out: with the edge turned ahead (`edgeToPositiveZ`) an
+  // axe's bit stands ahead of its haft, nearer the eye's line, and at 30 cm it drew the head in from the edge of the view
+  tool: { grip: [0.21, -0.31, -0.36], sights: { distance: 0.3, fromRear: 0.1 }, tilt: 0.3, rest: { grip: [0.35, -0.14, -0.58], tilt: BODY_HOLD.toolRestTilt, lean: -0.7 } },
+  // a tool on a side handle (a tonfa, the `sideHandle` mark) is laid with its shaft along the forearm (`BoxFx`): carried in guard, the fist low and to the right with the short end
+  // ahead of it tipped up and the long arm running back down along the forearm toward the elbow, the handle leaned in a little as a fist raised before the body turns; its blows are
+  // drawn from the guard a little lower and nearer (`grip`, `tilt`)
+  guard: { grip: [0.2, -0.3, -0.38], sights: { distance: 0.3, fromRear: 0.1 }, tilt: 0.15, rest: { grip: [0.22, -0.22, -0.46], tilt: 0.8, lean: 0.15 } },
   // the gun at the hip, its rear grip low and to the right, the barrels ahead of the body; it has no sights to bring to the eye
   hip: { grip: [0.34, -0.28, -0.4], sights: { distance: 0.6, fromRear: 0.1 } },
   // the lens of the long guns and the tools: a gun beside a blade in the other hand is drawn through the same one
@@ -46,15 +64,15 @@ export const VIEW_HOLD: Readonly<Record<ViewHoldKind, Hold>> = {
 export const viewKindOf = (parts: Pick<ModelParts, 'family' | 'carry'>, oneHand: boolean): ViewHoldKind => (oneHand ? 'dual' : parts.carry === 'hip' ? 'hip' : parts.carry === 'mounted' ? 'mounted' : parts.family === 'pistol' || parts.family === 'revolver' ? 'handgun' : parts.family === 'rocket' ? 'launcher' : 'long')
 
 /**
- * A bow drawn, from the eye (x right, y up, -z ahead, metres): the string's nock at the corner of the mouth, under the eye and a little ahead of it, so the arrow on it lies along the line
- * of the eye's aim (an archer's anchor).
+ * A bow drawn, from the eye (x right, y up, -z ahead, metres): the string's nock at the corner of the mouth on the drawing hand's side (the anchor the third person's body takes,
+ * `bodySlot` `anchorR`: half the lips' width, 3.5 cm, to the right of the face's middle), under the eye and a little ahead of it, so the arrow on it lies along the line of the eye's aim.
+ * The view's eye is the face's middle, between the eyes, not the aiming eye: the nock under it put the string, the arrow and the riser in one plane through the eye, drawn as one line,
+ * and 3 cm to its left (the bow's side, taken for the left of the aiming eye) laid the arrow over the sleeve of the bow arm, which comes up to the riser from the lower left.
  */
-export const BOW_ANCHOR = [0, -0.08, -0.07] as const
+export const BOW_ANCHOR = [0.035, -0.08, -0.07] as const
 
 /** A gun with no grip anchor: the rear of its bore, from the eye. */
 const NO_GRIP_REAR = [0.2, -0.24, -0.12] as const
-/** Aimed, the top of a long gun sits this far under the line of the eye (the eye looks over the rear sight onto the front one). */
-const SIGHT_UNDER_EYE = 0.02
 
 export type ViewHoldPlacement = {
   readonly THREE: typeof THREE_NS
@@ -71,47 +89,88 @@ export type ViewHoldPlacement = {
   readonly aim: number
   /** Added to the holder, in the eye's frame: the bob of the step and the sway. */
   readonly offset: THREE_NS.Vector3
-  /** The height of the lowest top of the model's sights, in its own space: a handgun is aimed with that on the line of the eye, so the sights are at the centre of the screen. */
-  readonly sightTop?: number
+  /** The model's sight line in its own space (`sightLineOf`): aimed, that line is the eye's, so the front sight or the optic is at the centre of the screen. */
+  readonly sightLine?: SightLine
   /** The tool in the left hand: the grip is at the mirror of the right hand's, across the middle of the view (`right` is then the anchor the left hand holds). */
   readonly mirror?: boolean
+  /** How far the tool is at its rest (`Hold.rest`), 0 at the ready hold to 1 at rest (eased by the host through a blow). */
+  readonly rest?: number
+  /** The tool has an edge (toward its model's +z, the `bladeEdge` mark): at rest it is carried with that edge ahead. */
+  readonly edged?: boolean
 }
 
-const scratch = { grip: null as THREE_NS.Vector3 | null, hip: null as THREE_NS.Vector3 | null, aimed: null as THREE_NS.Vector3 | null, tilt: null as THREE_NS.Quaternion | null }
+const scratch = { roll: null as THREE_NS.Quaternion | null, rest: null as THREE_NS.Vector3 | null, xAxis: null as THREE_NS.Vector3 | null, zAxis: null as THREE_NS.Vector3 | null, lean: null as THREE_NS.Quaternion | null, grip: null as THREE_NS.Vector3 | null, hip: null as THREE_NS.Vector3 | null, aimed: null as THREE_NS.Vector3 | null, tilt: null as THREE_NS.Quaternion | null, pitch: null as THREE_NS.Quaternion | null, across: null as THREE_NS.Vector3 | null }
 const ease = (k: number): number => k * k * (3 - 2 * k)
 
 /** Puts the gun in the first-person view (`VIEW_HOLD`): the hand on the camera and turned with it, the holder at the hip pose eased to the sights by `aim`, plus `offset`. */
 export function placeInView(placement: ViewHoldPlacement): void {
   const { THREE, hand, holder, camera, right, box, kind } = placement
   const hold = VIEW_HOLD[kind]
+  const resting = hold.rest ? Math.max(0, Math.min(1, placement.rest ?? 0)) : 0
+  const tilt = (hold.tilt ?? 0) + ((hold.rest?.tilt ?? 0) - (hold.tilt ?? 0)) * resting
+  // the grip is set in the hand's frame, which the tilt turned: the rest's grip, given in the eye's frame, is turned back by the rest's tilt
+  scratch.rest ??= new THREE.Vector3()
+  scratch.xAxis ??= new THREE.Vector3(1, 0, 0)
+  scratch.zAxis ??= new THREE.Vector3(0, 0, 1)
+  // and by its lean across the view, the head toward the upper hand's side (`rest.lean`), turned first
+  const side = placement.mirror ? -1 : 1
+  const lean = (hold.rest?.lean ?? 0) * resting * side
+  // a blade at rest is turned a quarter about its length after the tilt (`roll` below), and its grip with it: the mirror of the grip is taken first, then turned back
+  const roll = placement.edged && hold.rest?.tilt ? -Math.sign(hold.rest.tilt) * (Math.PI / 2) : 0
+  const restGrip = hold.rest
+    ? scratch.rest.set(side * hold.rest.grip[0], hold.rest.grip[1], hold.rest.grip[2]).applyAxisAngle(scratch.zAxis, -side * (hold.rest.lean ?? 0)).applyAxisAngle(scratch.xAxis, -hold.rest.tilt).applyAxisAngle(scratch.zAxis, -roll)
+    : null
+  // the grip on the side the hold is on: the ready hold's mirrored, the rest's already is
+  const gripAt = (axis: 0 | 1 | 2): number => {
+    const ready = axis === 0 ? side * hold.grip[0] : hold.grip[axis]
+    return ready + ((restGrip ? restGrip.getComponent(axis) : ready) - ready) * resting
+  }
   holder.scale.setScalar(1)
   hand.position.copy(camera.position)
   hand.quaternion.copy(camera.quaternion)
-  if (hold.tilt) {
+  if (lean) {
+    scratch.lean ??= new THREE.Quaternion()
+    hand.quaternion.multiply(scratch.lean.setFromAxisAngle(scratch.zAxis, lean))
+  }
+  if (tilt) {
     scratch.tilt ??= new THREE.Quaternion()
-    hand.quaternion.multiply(scratch.tilt.setFromAxisAngle(new THREE.Vector3(1, 0, 0), hold.tilt))
+    hand.quaternion.multiply(scratch.tilt.setFromAxisAngle(new THREE.Vector3(1, 0, 0), tilt))
+  }
+  // the model lies down the view with its edge (+z) to the right (x); a blade at rest is turned a quarter about its length, the edge down (-y), which the tilt that stands it up turns
+  // ahead: carried edge to the right it showed its flat to the eye, and the hands' knuckles (toward the edge) faced out of the body's side
+  if (roll && resting > 0) {
+    scratch.roll ??= new THREE.Quaternion()
+    hand.quaternion.multiply(scratch.roll.setFromAxisAngle(scratch.zAxis, roll * resting))
   }
   hand.scale.setScalar(1)
   holder.position.set(0, 0, 0)
   hand.updateMatrixWorld(true)
   scratch.hip ??= new THREE.Vector3()
   const hip = scratch.hip
-  const side = placement.mirror ? -1 : 1
   if (right) {
     scratch.grip ??= new THREE.Vector3()
     const grip = hand.worldToLocal(right.part.localToWorld(scratch.grip.copy(right.offset)))
-    hip.set(side * hold.grip[0] - grip.x, hold.grip[1] - grip.y, hold.grip[2] - grip.z)
+    hip.set(gripAt(0) - grip.x, gripAt(1) - grip.y, gripAt(2) - grip.z)
   } else hip.set(side * NO_GRIP_REAR[0], NO_GRIP_REAR[1], NO_GRIP_REAR[2] + box.min.x)
-  // aimed: the top of the gun (its sights) on the line of the eye, `fromRear` along it at `distance` ahead; the holder turns model (x, y, z) to the eye's (z, y, -x)
+  // aimed: the gun's sight line on the line of the eye, `fromRear` along it at `distance` ahead; the holder turns model (x, y, z) to the eye's (z, y, -x)
   const k = ease(Math.max(0, Math.min(1, placement.aim)))
   if (k > 0) {
     const along = box.min.x + hold.sights.fromRear
     scratch.aimed ??= new THREE.Vector3()
-    // a handgun's sights are on the line of the eye (the crosshair is on the front sight); a long gun's top sits under it, for the eye to look over the rear sight
-    const aimedTop = kind === 'handgun' && placement.sightTop !== undefined ? placement.sightTop : box.max.y + SIGHT_UNDER_EYE
-    hip.lerp(scratch.aimed.set(0, -aimedTop, along - hold.sights.distance), k)
+    // the eye on the sight line (over the rear sight onto the front one, or through the optic), at the model's x the eye is at; a model with none measured is aimed over its top
+    const sight = placement.sightLine
+    const at = sight?.eye ?? along - hold.sights.distance
+    const lineAtEye = sight ? sight.front.y + sight.slope * (sight.front.x - at) : box.max.y
+    // the sights to one side of the bore (a launcher's, on the left of its tube) are brought over the eye's middle too: the model's z is the eye's x
+    hip.lerp(scratch.aimed.set(-(sight?.front.z ?? 0), -lineAtEye, at), k)
   }
   holder.position.copy(hip).add(placement.offset)
+  // a line that rises toward the rear is levelled: the muzzle comes up about the eye until the front sight is on the middle of the view
+  if (k > 0 && placement.sightLine && placement.sightLine.slope > 0) {
+    scratch.pitch ??= new THREE.Quaternion()
+    scratch.across ??= new THREE.Vector3(1, 0, 0)
+    hand.quaternion.multiply(scratch.pitch.setFromAxisAngle(scratch.across, k * Math.atan(placement.sightLine.slope)))
+  }
   hand.updateMatrixWorld(true)
 }
 
@@ -155,5 +214,8 @@ export const heldOnBody = ({ THREE, hand, holder, frame, rear, lengthMetres, par
     const anchor = hold?.place ?? (mirror ? (hold?.left ?? null) : (hold?.right ?? null))
     return { THREE, hand, holder, frame, rear, lengthMetres, handgun: true, right: anchor, left: null, grip: BODY_HOLD.dualGrip, ...(mirror ? { mirror: true } : {}) }
   }
-  return { THREE, hand, holder, frame, rear, lengthMetres, handgun, hip: parts.carry === 'hip', mounted: parts.carry === 'mounted', right: hold?.place ?? hold?.right ?? null, left: hold?.left ?? null, ...(hold?.place ? { bow: true } : {}) }
+  // a left-handed player's hold (`handedHold`, `mirror`): the left hand on the grip, the right one supporting, every grip at its mirror from the left shoulder
+  const working = (mirror ? hold?.left : hold?.right) ?? null
+  const support = (mirror ? hold?.right : hold?.left) ?? null
+  return { THREE, hand, holder, frame, rear, lengthMetres, handgun, hip: parts.carry === 'hip', mounted: parts.carry === 'mounted', right: hold?.place ?? working, left: support, ...(hold?.place ? { bow: true } : {}), ...(mirror ? { mirror: true } : {}) }
 }

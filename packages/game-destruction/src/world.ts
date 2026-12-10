@@ -12,6 +12,7 @@ import type { PartGrid } from './part-grid'
 import { faceAxis, faceOfNormal, layersEnergy, layersThickness, MAX_SPALLS, outerLayer, resolveLayer, thinAxisOf, thinSidesOf, tornPatchAt } from './layers'
 import type { LayerRT, TornPatch } from './layers'
 import { bendBar, clipBarsToBox, clipBarsToDisc, clipBarsToVolume, isMember, memberStirrups, REBAR_COVER, rebarBars, rebarMass, tearBarsByDisc, TORN_BAR_CURL } from './rebar'
+import { bondBreaks, impactDuration, sharedFaceArea, stopDeceleration } from './bond-impact'
 import {
   GRAVITY, bendGeometry, blastImpulse, isReinforced, isSlender, elasticEnergy, impulseEnergy, isFlexural, lineLoad, momentOfEnergy, resolveFlexure, resolveMasonry, sectionMoments, sectionWidth,
   spanMoment, spanOf, tensionSteel,
@@ -26,7 +27,8 @@ import { BEND_MIN, BEND_MAX, plasticBend, plateHinge, pressedAgainstFloor, snapR
 import { BEAM_SPREAD, DISTORTION_BASE, distortionOf, FOOTPRINT_MAX_SAMPLES, FOOTPRINT_STEP, mergeSettlement, relativeToChord, resolveGroundLoss, SETTLEMENT_POINTS, settlementAt, settlementProfile, smoothProfile, undercutAt } from './ground-loss'
 import { analyzeWind, damperTuning, exposureOf, gustAt, makeGust, meanHeightFactor, resolveWind, shapeAt, stepSway, tensionCapacity } from './wind'
 import type { Gust, ResolvedWind, SwayState, SwaySystem, WindAnalysis, WindCase, WindPartInput } from './wind'
-import { JOINT_DEFAULTS, inferJoints, MATERIALS, partCapacity, partMass, partThickness, partVolume, fragility } from './materials'
+import { JOINT_DEFAULTS, inferJoints, MATERIALS, partCapacity, partMass, partThickness, partVolume, fragility, DMG_PER_J } from './materials'
+import { fineFuelBurnFraction } from './fine-fuel'
 import { aabbOf, createRng, distanceToShape, quat, quatFromEuler, rayShape, rotateVec, shapeArea, shapeBound, shapeDims, surfacePoint, toLocal, toWorld, vec } from './math'
 import { rayShapeInto, rotateVecInto } from './ray-into'
 import { placeProxy, PROXY_PART, rayProxyInto } from './proxy-ray'
@@ -55,13 +57,20 @@ const THIN_SHEET_DISHING = 0.005
 /** Viscosity (mPa·s) past which the flow out of a small hole is laminar and falls with the viscosity (Reynolds of a 9 mm jet about 10): honey and shampoo ooze, oil still runs. */
 const LAMINAR_VISCOSITY = 800
 /** Radius of the patch a round tears out of a coat that tears (cloth, paper), in calibres: a ragged hole a little wider than the round. */
-const TEAR_CALIBERS = 1.1
+export const TEAR_CALIBERS = 1.1
+/**
+ * Strain at break from which a sheet lets a round through by parting round it (`MaterialDef.elongation`): the measured families sit far apart (paper 1–3 %, woven cloth
+ * 15–30 %, leather 30–60 %, rubber 300–700 %), and any value in that gap splits them the same way.
+ */
+const ROUND_PASS_ELONGATION = 0.1
 /** Share of a thin tube's perimeter the holes of one stretch take before its section yields there: a plastic hinge forms and what stands above leans on it (`wearsShell`). */
 const SHELL_YIELD_SHARE = 0.5
 /** Yield of a steel whose material says none (MPa): mild steel. */
 const STEEL_YIELD_MPA = 250
 /** Rays of a box sweep start this far inside its face, so that a box touching a wall still sees it. */
 const SWEEP_BACK = 0.01
+/** Metres past a joint's contact region at which it takes half of a blunt blow to its part: the blow is taken where it lands, not along the whole part. */
+const BLUNT_JOINT_FALLOFF = 0.5
 
 /** Where the rays of a box sweep leave from: a grid on each face the box moves toward. */
 function sweepOrigins(box: { readonly min: Vec3; readonly max: Vec3 }, d: Vec3, spacing: number): Vec3[] {
@@ -91,7 +100,11 @@ function sweepOrigins(box: { readonly min: Vec3; readonly max: Vec3 }, d: Vec3, 
 const THIN_SHEET_CRUSH = 0.0005
 /** Metres: the widest dent a blow leaves on such a sheet; the sheet folds under the fist, the shoe or the corner it lands on, not under the whole reach of the blow. */
 const THIN_SHEET_CONTACT = 0.025
-const DMG_PER_J = 0.02
+/** Metres: a ductile metal wall this thin or thinner (a casing, a slat, a tube of sheet) rips under blows that add up to its work of tearing; a plate only dents. */
+const SHEET_TEAR_MAX = 0.002
+/** Metres of tear a blow loads (the patch of sheet it pulls on) and the strain the sheet is pulled to before it rips: the work of tearing is stress x wall x span x strain. */
+const SHEET_TEAR_SPAN = 0.2
+const SHEET_TEAR_STRAIN = 0.1
 /** How far across the blow (per unit along it) the fragments of a part it broke are spread, by where each lay from the point struck. */
 const THROW_SPREAD = 0.6
 /** Most fragment rays cast by one blast when the charge does not say. */
@@ -330,6 +343,10 @@ interface PartRT {
   pos: Vec3
   mass0: number
   fuel0: number
+  /** Kilograms per second a bed of thin fuel burns through at (0 for other parts). */
+  fineBurn: number
+  /** Outer surface that burns as a solid (m^2): the whole surface, or the share a bed of thin fuel fills of it. */
+  burnArea: number
   area: number
   thickness: number
   /** Slash damage multiplier: longest dimension / 1 m (1..50). */
@@ -992,7 +1009,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }
       if (!c && ps.contains) pst.liters = ps.contains.liters
       const p: PartRT = {
-        spec: ps, mat, st: pst, q: [d.q[0], d.q[1], d.q[2], d.q[3]], pos: [ps.position[0], ps.position[1], ps.position[2]], mass0, fuel0, area: d.area, thickness: d.thickness, cutFactor: d.cutFactor,
+        spec: ps, mat, st: pst, q: [d.q[0], d.q[1], d.q[2], d.q[3]], pos: [ps.position[0], ps.position[1], ps.position[2]], mass0, fuel0, ...fineBurnOf({ ps, mat, mass0, fuel0, area: d.area }), area: d.area, thickness: d.thickness, cutFactor: d.cutFactor,
         dims: [d.dims[0], d.dims[1], d.dims[2]], bound: d.bound, rt: c?.rt ?? { ...freshRuntime(), prevTemp: pst.temperature },
         structural: !!ps.structure && ps.structure.role !== 'none', anchored: !!ps.anchored || ps.structure?.role === 'foundation', cap: d.cap, orphan: false,
         staged, thin: d.thin, layers, span: 0, spanKey: '', restMoment: 0, bendLoad: 0, snap: false,
@@ -3831,6 +3848,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     }
     return Math.sqrt(d2)
   }
+  /** The share of a blunt blow a joint takes at `beyond` m past its contact region: whole at it, a half at `BLUNT_JOINT_FALLOFF`, falling as the square past it. */
+  const bluntShare = (beyond: number): number => 1 / (1 + (beyond / BLUNT_JOINT_FALLOFF) ** 2)
   /** How far from the contact region a blow still counts: half the smallest dimension of the smaller part, at least 6 cm. */
   const jointReachLimit = (o: ObjRT, j: JointRT): number => {
     const pa = o.parts[j.ia], pb = o.parts[j.ib]
@@ -3947,7 +3966,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return (a.embedded === true && a.spec.hostedIn === b.spec.id && a.st.exposed !== true) || (b.embedded === true && b.spec.hostedIn === a.spec.id && b.st.exposed !== true)
   }
 
-  const wearJoints = (o: ObjRT, p: PartRT, amount: number, near?: Vec3, radius = 0.06, src?: string, split = false, span?: number, blast?: { point: Vec3; reach: number }) => {
+  const wearJoints = (o: ObjRT, p: PartRT, amount: number, near?: Vec3, radius = 0.06, src?: string, split = false, span?: number, blast?: { point: Vec3; reach: number }, blow?: Vec3) => {
     if (amount <= 0) return
     const mine = o.byPart.get(p.spec.id)
     if (!mine) return
@@ -3966,7 +3985,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (near && jointReach(o, j, near) > Math.max(radius, jointReachLimit(o, j))) continue
       // a blast shakes loose only the joints near it: the trim fixed on a part (a baseboard, a paving slab) and the ends of a long member alike
       if (blast && jointReach(o, j, blast.point) > Math.max(blast.reach, jointReachLimit(o, j))) continue
-      j.st.hp -= span === undefined ? amount : Math.min(amount, j.st.maxHp) * Math.min(1, span / Math.max(jointLength(o, j), 1e-6))
+      // a blow is taken where it lands: a joint past the contact region takes less of it the farther it is (a knock at the foot of a trunk leaves its crown, 6 m up, on)
+      const shaken = blow ? amount * bluntShare(Math.max(0, jointReach(o, j, blow) - jointReachLimit(o, j))) : amount
+      j.st.hp -= span === undefined ? shaken : Math.min(shaken, j.st.maxHp) * Math.min(1, span / Math.max(jointLength(o, j), 1e-6))
       // the bed of a wall on its foundation holds while most of its length is whole: blasts at a few places along it break those stretches, not the bed
       if (j.st.hp <= 0 && blast && span !== undefined && onFoundation(o, j) && wornShare(o, j, blast.point, span) < JOINT_OPEN_SHARE) j.st.hp = Math.min(j.st.maxHp, 1)
       if (j.st.hp <= 0) {
@@ -3977,6 +3998,35 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         collapseCheck(o, src)
       }
     }
+  }
+
+  /**
+   * A blow that stops the object's own motion (`stopMotion`: a loose piece landing, a piece thrown into a wall) stops every unit of its laid masonry with it: each
+   * mortar joint takes the inertia of the unit it holds and lets go when that passes its bond (`bond-impact.ts`). A body of brick laid on mortar does not land as one
+   * slab: it comes apart at its joints into bricks and the clumps whose joints held. An object still anchored is not moving as a whole and is left as it is.
+   */
+  const stopOwnMotion = (o: ObjRT, energy: number, direction: Vec3, src?: string) => {
+    const kept = o.parts.filter((p) => !isLost(p))
+    if (energy <= 0 || kept.some((p) => p.anchored)) return
+    const mass = kept.reduce((sum, p) => sum + p.st.mass, 0)
+    const boxes = new Map(kept.map((p) => [p, partWorldAabb(o, p)]))
+    let length = 0
+    for (let k = 0; k < 3; k++) length += (Math.max(...kept.map((p) => boxes.get(p)!.max[k])) - Math.min(...kept.map((p) => boxes.get(p)!.min[k]))) * Math.abs(direction[k])
+    const opened: JointRT[] = []
+    for (const j of o.joints) {
+      if (j.st.open || j.spec.kind !== 'mortar') continue
+      const a = o.parts[j.ia], b = o.parts[j.ib]
+      if (!boxes.has(a) || !boxes.has(b) || !isLaidMasonry(a) || !isLaidMasonry(b)) continue
+      const bond = a.mat.strength?.tensileMPa !== undefined && (b.mat.strength?.tensileMPa ?? Infinity) >= a.mat.strength.tensileMPa ? a.mat : b.mat
+      if (bond.strength?.tensileMPa === undefined || bond.strength.elasticGPa === undefined) continue
+      const deceleration = stopDeceleration(energy, mass, impactDuration(Math.max(length, 1e-3), bond.strength.elasticGPa, bond.density))
+      if (!bondBreaks(Math.min(a.st.mass, b.st.mass), deceleration, sharedFaceArea(boxes.get(a)!, boxes.get(b)!), bond.strength.tensileMPa)) continue
+      j.st.hp = 0
+      j.st.open = true
+      j.st.openedBy = 'break'
+      opened.push(j)
+    }
+    if (opened.length > 0) loosened(o, opened, 'break', src)
   }
 
   // -------------------------------------------------------------------------------------------------------------------------------------------
@@ -5459,6 +5509,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * The share of the section of a long part (`severAxis`) a round of `holeWidth` takes where it crosses it: the wood it tears around its track (`SEVER_TRACK` holes wide)
    * over the width of the part across the round, times the share of the depth it got through (`depth`, 1 when it went through). 1 for a part that does not break across.
    */
+  /**
+   * Whether a round tears its exit out of the material (`SEVER_TRACK`, `SEVER_BALLISTIC`): wood splinters along its grain and a brittle board crumbles round the track;
+   * a ductile one (plastic, `ductility` 0.5 or more, no grain) stretches round the round and keeps a clean hole of its own width.
+   */
+  const tearsExit = (mat: MaterialDef): boolean => mat.fracture === 'splinter' || mat.ductility < 0.5
   const roundSection = (o: ObjRT, p: PartRT, d: Vec3, holeWidth: number, depth: number): number => {
     const axis = severAxis(p)
     if (axis < 0) return 1
@@ -5466,7 +5521,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const [a, b] = [0, 1, 2].filter((k) => k !== axis) as [number, number]
     // the round crosses the side it runs along most; the other is the width it holes
     const across = Math.abs(local[a]!) >= Math.abs(local[b]!) ? p.dims[b] : p.dims[a]
-    return Math.min(1, (SEVER_TRACK * holeWidth) / Math.max(across, 1e-6)) * clamp(depth, 0, 1)
+    return Math.min(1, ((tearsExit(p.mat) ? SEVER_TRACK : 1) * holeWidth) / Math.max(across, 1e-6)) * clamp(depth, 0, 1)
   }
 
   const bandOf = (o: ObjRT, p: PartRT, axis: number, origin: Vec3): number => {
@@ -5491,7 +5546,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (axis >= 0 && p.st.hp > 0) {
       const band = bandOf(o, p, axis, origin!)
       const cuts = (p.rt.cuts ??= {})
-      cuts[band] = (cuts[band] ?? 0) + amount * section * (type === 'ballistic' ? SEVER_BALLISTIC : 1)
+      cuts[band] = (cuts[band] ?? 0) + amount * section * (type === 'ballistic' && tearsExit(p.mat) ? SEVER_BALLISTIC : 1)
       if (cuts[band] >= (p.st.maxHp * SEVER_BAND) / p.dims[axis]) {
         p.rt.cutAt = -p.dims[axis] / 2 + (band + 0.5) * SEVER_BAND
         p.st.hp = 0
@@ -5502,7 +5557,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const chained = trigger !== undefined && chainDelayOf(p.spec, trigger) !== undefined
     // a bullet or a blast sets a chained part off after its delay instead of tearing it apart on the spot
     if (chained && p.st.hp <= 0 && p.rt.chainDue === undefined) p.st.hp = Math.min(prev, 1)
-    if (p.st.hp <= 0 && p.mat.fracture === 'none' && !p.spec.explodes) p.st.hp = Math.min(prev, 1)
+    if (p.st.hp <= 0 && p.mat.fracture === 'none' && !p.spec.explodes && !sheetRips) p.st.hp = Math.min(prev, 1)
     // rounds on a reinforced member take its concrete where they land (`wearMember`), block by block, and cut it there: they never strip it whole
     if (p.st.hp <= 0 && type === 'ballistic' && wornLocally(p)) p.st.hp = Math.min(prev, 1)
     // a round, a blow or a blast breaks a plate held by its back where it lands (`chipUnits`, `blastUnits`), the bits there: the rest of it stays on the wall
@@ -5697,7 +5752,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // leaves a hole, it does not shred the box. Brittle, fibrous and layered materials (glass, wood, a solid stack of paper, masonry) take the whole shock, as before.
     const hollowTear = mat.fracture === 'tear' && p.spec.fill !== undefined && p.spec.fill < 0.5
     // a cellular material (foam: `MaterialDef.cellular`) is mostly air, as a hollow shell is: a round crosses a cushion and leaves only what it took to cross it
-    const absorbed = penetrated && ((mat.ductility >= 0.5 && mat.fracture !== 'tear') || hollowTear || mat.cellular === true) ? Math.min(E, thr) : E
+    // a sheet that stretches before it tears (cloth, leather, rubber: `MaterialDef.elongation`) parts round the round and keeps the hole: a rug is holed, never shredded
+    const stretches = (mat.elongation ?? 0) >= ROUND_PASS_ELONGATION
+    const absorbed = penetrated && ((mat.ductility >= 0.5 && mat.fracture !== 'tear') || hollowTear || stretches || mat.cellular === true) ? Math.min(E, thr) : E
     const dmg = applyDamage(o, p, absorbed * DMG_PER_J * scale, 'ballistic', entry, d, absorbed * 0.1, 12, src, weight, roundSection(o, p, d, holeWidth, penetrated ? 1 : ratio))
     // a thin tube holed through and through in one stretch: past half its section it yields there and what it holds leans on what is left; holed all round, nothing holds
     // it up any more and it bends over on the last of the steel (the host lets it go once it has bent flat)
@@ -5768,6 +5825,21 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     collapseCheck(o, src)
   }
 
+  /** A blow is tearing a thin ductile sheet through (`rips`): its hit points may run out although its material never fractures. */
+  let sheetRips = false
+
+  /**
+   * Whether the blows a thin ductile sheet (a wall of `SHEET_TEAR_MAX` or less of a metal that never fractures: a microwave's casing, a blind's slat) took add up to the work of
+   * tearing it. `E` is added to what it took already: a dent is plastic work the sheet keeps, so blows that only dent it one by one rip it in the end.
+   */
+  const rips = (p: PartRT, E: number): boolean => {
+    const { mat } = p
+    const tensile = mat.tension?.ultimateMPa
+    if (mat.fracture !== 'none' || mat.ductility < 0.5 || tensile === undefined || p.thickness > SHEET_TEAR_MAX || p.spec.explodes) return false
+    p.rt.sheetWork = (p.rt.sheetWork ?? 0) + E
+    return p.rt.sheetWork >= tensile * 1e6 * p.thickness * SHEET_TEAR_SPAN * SHEET_TEAR_STRAIN
+  }
+
   const melee = (o: ObjRT, p: PartRT, kind: 'blunt' | 'slash', E: number, point: Vec3, n: Vec3, d: Vec3, contactR: number, src?: string): number => {
     const mat = p.mat
     const thrMm = mat.penetration * p.thickness * 1000
@@ -5801,12 +5873,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // a blow shakes the joints of the part it lands on, except on the terrain a structure stands on (an anchored part tagged `terrain`): a piece that lands on the
     // ground does not loosen every wall that stands on it
     if (kind === 'blunt') {
-      if (!(p.anchored && p.spec.tags?.includes('terrain'))) wearJoints(o, p, E * 0.3, undefined, 0, src)
+      if (!(p.anchored && p.spec.tags?.includes('terrain'))) wearJoints(o, p, E * 0.3, undefined, 0, src, false, undefined, undefined, point)
     } else wearJoints(o, p, E * 0.3, point, 0.06, src)
     if (kind === 'blunt' && E > 0 && p.layers.length > 0) spallOuter(o, p, point, faceOf(o, p, n), n, Math.max(contactR, 0.05), src)
     const scale = mat.damageScale?.[kind] ?? 1
     const snapped = kind === 'blunt' ? bendOrSnap(o, p, E, point, d) : 0
-    const done = applyDamage(o, p, Math.max(snapped, Ec * DMG_PER_J * scale * (kind === 'slash' ? p.cutFactor : 1)), kind, point, d, E * 0.1, 12, src)
+    const ripped = kind === 'blunt' && rips(p, E)
+    const amount = Math.max(snapped, Ec * DMG_PER_J * scale * (kind === 'slash' ? p.cutFactor : 1))
+    sheetRips = ripped
+    const done = applyDamage(o, p, ripped ? Math.max(amount, p.st.hp + 1) : amount, kind, point, d, E * 0.1, 12, src)
+    sheetRips = false
     addBreach(o, p, point, breachAreaOf(p, done, false), E, d, src)
     // a blow that did not open the wall wears the units it lands on
     if (kind === 'blunt') chipUnits(o, p, 'blunt', point, E, d, Math.max(contactR, 0.03), src)
@@ -5847,7 +5923,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const sorted = [...p.dims].sort((a, b) => a - b)
       // a free stick at least four times as long as it is wide spans its length; a plate (or anything held along its length) its short side
       const isBeam = !p.anchored && (sorted[2] ?? 0) >= 4 * Math.max(sorted[1] ?? 0, 1e-6)
-      const fail = failureWork({ failureMPa: mat.failureMPa, ductility: mat.ductility, isGlass: mat.tags?.includes('glass') === true, isBeam, thickness: isBeam ? Math.max(p.thickness, sorted[0] ?? 0) : p.thickness, span: (isBeam ? sorted[2] : sorted[1]) ?? p.thickness, loaded: wave.loaded })
+      const fail = failureWork({ failureMPa: mat.failureMPa, ductility: mat.ductility, isGlass: mat.tags?.includes('glass') === true, isBeam, thickness: isBeam ? Math.max(p.thickness, sorted[0] ?? 0) : p.thickness, span: (isBeam ? sorted[2] : sorted[1]) ?? p.thickness, loaded: wave.loaded, elasticGPa: mat.failureGPa })
       share = wave.pressure < fail.pressure ? 0 : Math.min(1, wave.energy / fail.work)
       if (share === 0) Ein = wave.shock
       else if (share === 1) Ein = Math.max(Ein, p.st.maxHp / DMG_PER_J)
@@ -6944,6 +7020,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   // Fire, heat, melting, leaks
   // -------------------------------------------------------------------------------------------------------------------------------------------
 
+  /** How a part of thin fuel burns: through the bed at its reaction velocity, and by the share of its outer surface the fuel fills. */
+  const fineBurnOf = ({ ps, mat, mass0, fuel0, area }: { ps: PartSpec; mat: MaterialDef; mass0: number; fuel0: number; area: number }): { fineBurn: number; burnArea: number } => {
+    const fine = mat.thermal.fineFuel
+    if (!fine) return { fineBurn: 0, burnArea: area }
+    const volume = partVolume(ps.shape)
+    const filled = volume > 0 ? Math.min(1, mass0 / volume / (fine.particleKgM3 ?? mat.density)) : 1
+    return { fineBurn: fuel0 * fineFuelBurnFraction({ fine, mass: mass0, volume, density: mat.density }), burnArea: area * filled }
+  }
+
   const checkIgnite = (o: ObjRT, p: PartRT, src?: string) => {
     const th = p.mat.thermal
     if (isLost(p) || p.st.burning || th.ignitionC === undefined || p.st.fuel <= 0 || p.st.temperature < th.ignitionC) return
@@ -6960,7 +7045,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   const burnStep = (o: ObjRT, p: PartRT, dt: number) => {
     const th = p.mat.thermal
-    const use = Math.min((th.burnRate ?? 0.01) * p.area * dt, p.st.fuel)
+    // a bed of thin fuel burns through at its reaction velocity, and at its outer surface only by the share of it the fuel fills
+    const use = Math.min(((th.burnRate ?? 0.01) * p.burnArea + p.fineBurn) * dt, p.st.fuel)
     p.st.fuel -= use
     syncMass(p)
     if (p.structural) o.dirty = true
@@ -7395,6 +7481,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (im) return whole(() => (h.type === 'explosive' ? blastImpl(im, h) : implHit(im, h)))
       const o = getObj(objectId)
       return whole(() => doHit(o, h))
+    },
+    stopMotion(objectId, energy, direction, source) {
+      const o = objects.get(objectId)
+      if (!o) return []
+      return run(() => stopOwnMotion(o, energy, vec.normalize(direction, [0, -1, 0]), source)).events
     },
     hitPart(objectId, partId, h) {
       const im = impls.get(objectId)

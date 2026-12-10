@@ -12,8 +12,8 @@
 
 import type { DeepPartial, Shot, Use, Vec3 } from '@adatechnology/game-contracts'
 
-import type { AttachmentDef, AttachmentId, AttachmentInstall, FittedAttachment, MountDef, MountKind, StockDef, StockState, WeaponSnapshot } from './attachment-types'
-import type { CanFit, FitRefusal, IsCompatible } from './attachments'
+import type { AttachmentDef, AttachmentId, AttachmentInstall, FittedAttachment, MountDef, MountKind, StockDef, StockState, WeaponSnapshot, CanFit, FitRefusal, IsCompatible } from './attachment-types'
+import type { BowDraw } from './bow-types'
 import type { ExplosiveBody } from './explosive-body'
 import type { ExplosiveDef, ExplosiveId } from './explosive-types'
 import type { WeaponsStrings } from './locale'
@@ -62,7 +62,7 @@ export interface CaliberDef {
 }
 
 /** The load a calibre ships with is its `kind`; other loads of it are entries of the ammo table (`AmmoDef`). */
-export type AmmoKind = 'fmj' | 'hp' | 'ap' | 'buck' | 'slug' | 'birdshot' | 'rimfire' | 'arrow' | 'bolt' | 'incendiary' | 'tracer'
+export type AmmoKind = 'fmj' | 'hp' | 'ap' | 'buck' | 'slug' | 'birdshot' | 'rimfire' | 'arrow' | 'bolt' | 'ball' | 'incendiary' | 'tracer'
 /** What the core of a projectile is made of. Hard cores strike sparks on metal; lead almost never does. */
 export type AmmoCore = 'lead' | 'lead_steel' | 'steel' | 'hardened_steel' | 'tungsten_carbide' | 'copper' | 'none'
 /** What the outside of a projectile is made of. */
@@ -283,6 +283,8 @@ export interface WeaponDef {
   mass: number
   tags?: string[]
   dimensions?: WeaponDimensions
+  /** A bow's draw: what the arm holding the string back works against (`bowHoldingN`). */
+  bowDraw?: BowDraw
   /** Maker of a real-world model, e.g. `Glock`. */
   maker?: string
   /** The generic weapon whose handling numbers (spread, bloom, range, recoil) this model uses. */
@@ -392,6 +394,10 @@ export interface WeaponState {
   release(origin?: Vec3, direction?: Vec3): TriggerResult | null
   /** True while a throwable's pin is pulled and the trigger is held. */
   readonly cooking: boolean
+  /** The hands a melee weapon is swung in (`defaultMeleeHands` of its grip until set): in two it hits harder and slower (`meleeHandsScale`). 1 for anything else. */
+  readonly hands: 1 | 2
+  /** Holds a melee weapon in one hand or in two when its grip allows it (`canChangeMeleeHands`); answers the hands it is held in now. */
+  setHands(hands: 1 | 2): 1 | 2
   /** Turns the safety on or off; returns the state it is in now. */
   setSafety(on: boolean): boolean
   /** Thumbs the hammer of a revolver back (true) or lowers it (false); returns the state it is in now. Other weapons have none and return false. */

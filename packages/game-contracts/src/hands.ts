@@ -11,6 +11,24 @@ import type { Vec3 } from './destruction'
  */
 export const HAND_PALM = { halfThickness: 0.017, fromWrist: 0.042 } as const
 
+/**
+ * The hollow of a hand closed on a bar, metres, in the frame of a `HandPose` (+x along the fingers, -y out of the palm): the middle of the circle the curled fingers draw (measured on
+ * the body's own fingers closed to the grip of a held thing, `ITEM_GRIP.closed` of game-player). A bar held in the fist (a bucket's bail, a pan's handle, a glass's stem) lies along z
+ * through this point, and a round thing wrapped by the fingers sits that far along them: never in the palm itself, where the forearm and the wrist cut through it.
+ * `thumbSide`: how far the closed fist reaches from its middle along the thumb's way (z toward the thumb), the edge the thumb and the index finger make: a thing whose end must stand clear
+ * of the hand (the rim of a cup at the lips) has to stick out past it.
+ */
+export const HAND_FIST = { along: 0.026, depth: 0.033, thumbSide: 0.046 } as const
+
+/**
+ * A bowstring in a Mediterranean draw (`HandTargets.fingers.hook`), in the frame of a `HandPose` of the right hand: the index, middle and ring fingers hooked, the near joint a little
+ * bent and the far one turned down (`near`, `far`: radians toward the palm, the far one from the near bone's line), the thumb and the little finger closed out of the way. The
+ * string lies in the corner of the hook, under the first bones and behind the bent far ones (`along` the fingers from the palm's middle, `depth` out of the palm, metres), so it pulls
+ * on the inside of the far bones; the nock is between the index and the middle finger (`nockZ`, toward the thumb), the index above the arrow and the two others under it. Measured on
+ * the body's own fingers (game-characters-three's hand: knuckles 3.6 cm from the palm's middle, first bones 3.4 to 3.8 cm, 1.05 cm thick, the fingers 1.8 cm apart).
+ */
+export const HAND_HOOK = { near: 0.3, far: 1.25, along: 0.056, depth: 0.02, nockZ: -0.018 } as const
+
 export interface HandPose {
   position: Vec3
   /** Unit quaternion `[x, y, z, w]`, hand-local to world. */
@@ -21,6 +39,8 @@ export interface HandPose {
 export interface HoldFrame extends HandPose {
   /** The length of that arm from the shoulder joint to the middle of the palm, stretched (metres of the world). Absent, a grown body's. */
   readonly reach?: number
+  /** That shoulder's joint, world space: the pocket (`position`) is inside it, and `reach` is measured from here. Absent, the pocket stands in for it. */
+  readonly joint?: Vec3
 }
 
 /**
@@ -31,26 +51,63 @@ export interface HandTargets {
   R?: HandPose | null
   L?: HandPose | null
   /**
-   * The shaft of a two-handed tool (a shovel, an axe, a sledgehammer) the left hand may slide along, world space: a left grip out of the arm's reach is taken at the nearest point of
-   * this segment the hand reaches, the hand still closed on the shaft, as one shortens the grip on a handle. Absent, the left hand goes to `L` or stops short of it.
+   * The hand on the tool's grip, the one that works it; the other one supports it (its elbow under the tool, the chest turned toward it when it is far). Absent, the right: a left-handed
+   * hold (`ModuleHost.dominantHand` 'L') says 'L'.
    */
-  slideL?: { readonly from: Vec3; readonly to: Vec3 } | null
+  working?: ToolHand
+  /**
+   * How far the body turns side-on to the aim, 0 square to it to 1 side-on (an archer at full draw): the supporting hand's shoulder (the bow arm's) toward the target and the feet across
+   * the line, the head turned back to the target, the supporting arm let out straight. The body takes it from the next frame, so the shoulders a tool is placed from
+   * (`ModuleHost.holdFrame`) are the turned ones. Absent, 0.
+   */
+  sideOn?: number
+  /**
+   * The shaft of a two-handed tool (a shovel, an axe, a sledgehammer) the support hand (the left one, the right one when `working` is 'L') may slide along, world space: a support grip
+   * out of the arm's reach is taken at the nearest point of this segment the hand reaches, the hand still closed on the shaft, as one shortens the grip on a handle. Absent, the support
+   * hand goes to its target or stops short of it. `hollow` is where the shaft runs in the closed fist (`HandPose` frame: `along` the fingers from the palm's middle, `depth` out of the
+   * palm), the point a hand turned about the shaft turns about; absent, `HAND_FIST`'s (the bar it was measured on; a thicker haft sits deeper in the palm). `round`: the shaft turns
+   * freely in the closed fist (a bat, a pipe), so the support hand takes on it all the roll its forearm cannot give; absent, a flat or oval grip (a katana's tsuka, an axe's haft)
+   * that the fist cannot spin in, where the forearm's range still binds.
+   */
+  slideL?: { readonly from: Vec3; readonly to: Vec3; readonly hollow?: { readonly along: number; readonly depth: number }; readonly round?: boolean } | null
+  /**
+   * The hands rest as the body carries the tool (a two-handed tool at rest), and this is the support grip of that carry, world space. The chest turns its support shoulder toward it
+   * when it is far, not toward the support target, and the elbows go round from their default side, not from where the path left them: the rest is a function of the grip and the
+   * body. Turned toward the support grip of a tool seated in the working hand, the chest moved the working shoulder, the hand landed off its rest, and an axe crept 30 degrees.
+   * Absent, the hands are not at rest.
+   */
+  restSupport?: HandPose | null
   /** How closed the fingers are, 0 open to 1 closed on a grip. Default 1. */
   grip?: number
   /** The same for the left hand, when it differs from `grip` (a hand laid on a forend is looser than the one on the trigger). */
   gripL?: number
   /** The size of the hands against life size (a tool drawn smaller than real takes smaller hands). Default 1. */
   scale?: number
-  /** Fingers of the right hand that curl by themselves, 0 extended to 1 fully curled (the index finger of a trigger hand); the others follow `grip`. */
-  fingers?: { index?: number }
-  /** The same for the left hand (its index on the trigger of a tool of its own, with a tool in each hand); absent, the left hand's fingers all follow `gripL`. */
-  fingersL?: { index?: number }
+  /**
+   * Fingers of the right hand that curl by themselves, 0 extended to 1 fully curled (the index finger of a trigger hand); the others follow `grip`. `hook`: the hand hooks a string
+   * (a bow's draw hand, `HAND_HOOK`): its fingers take that shape and close on nothing else.
+   */
+  fingers?: { index?: number; hook?: boolean }
+  /**
+   * The same for the left hand (its index on the trigger of a tool of its own, with a tool in each hand; `hook`: a left-handed archer's draw hand, the mirror of the right one's hook);
+   * absent, the left hand's fingers all follow `gripL`.
+   */
+  fingersL?: { index?: number; hook?: boolean }
   /**
    * Where the elbows go: `view` puts them on screen beside the hand, out to the side, as a tool held out in front (default); `body` lets them hang down and back by the body, as an item
    * carried close (a can, a bottle), where an elbow out to the side would lift it above the shoulder.
    */
   elbows?: 'view' | 'body'
+  /** A handful of water held in the cupped hands, 0 none to 1 full (water drunk from the hands): whoever draws the hands draws it on the palms. Absent, none. */
+  water?: number
 }
+
+/**
+ * The thing a hand holds, as it is drawn now: its three.js `Object3D` (`unknown` here because the contracts do not depend on three.js), or null when that hand holds nothing of the module's.
+ * The host that draws the hands closes each finger and the thumb on its triangles (`createFingerWrap`), as it does for an item in the hand, instead of by a fixed angle that goes through a
+ * thin grip or stops short of a thick one.
+ */
+export type HeldTool = (hand: ToolHand) => unknown
 
 /** Read every frame by whoever draws the arms; answers null while nothing is held. */
 export type HandTargetSource = () => HandTargets | null
@@ -93,3 +150,9 @@ export const FIRST_PERSON_LAYER = 9
  * hanging (`gripOnHandle` of game-player). The model that draws the thing sets it; the host finds it in the drawing.
  */
 export const CARRY_HANDLE_TAG = 'carryHandle'
+
+/**
+ * The `userData` flag of the part of a drawn thing a hand holds it by without it hanging (a frying pan's handle, a wine glass's stem): the fist closes on that bar and the rest of the
+ * thing is held out from it. The model that draws the thing sets it; the host finds it in the drawing.
+ */
+export const HOLD_PART_TAG = 'holdPart'

@@ -47,7 +47,7 @@ import { createHouseTablesAreas } from './house-tables.js'
 import { createHouseCompleteArea } from './house-complete.js'
 import { bootFurnitureRoom as boot } from './boot.js'
 import { createHouseConnectionsArea } from './house-connections.js'
-import { planFurnitureTypes } from './house-complete-layout.js'
+import { houseCatalogue, planFurnitureTypes } from './house-complete-layout.js'
 
 /** @typedef {import('@adatechnology/game-test-room').TestRoom} TestRoom */
 /** @typedef {import('@adatechnology/game-test-room').ModuleReport} ModuleReport */
@@ -196,8 +196,8 @@ function loadSteps(room, options, lang) {
   custom('vehicles', () => loadVehiclesTestModule(room, vehicleOptions), (between) => loadVehiclesTestModuleAsync(room, between, vehicleOptions))
   // the proving ground: a fleet vehicle runs the measured tests on a track, with the vehicle cameras, the mirrors and the certificate board (its own area is `?area=vehicles_proving`; it builds nothing until opened)
   custom('vehicles_proving', () => loadProvingModule(room, { locale: lang, occupant: 'person_nurse' }))
-  // the plants of the Viveiro: cut, shot and burnt next to the house (the module only loads here; its own area is `?area=vegetation`)
-  custom('vegetation', () => loadVegetationTestModule(room, { locale: lang }))
+  // the plants of the Viveiro: cut, shot and burnt next to the house (the module only loads here; its own area is `?area=vegetation`), and the species the whole-house room lays (`?area=house_complete`) as items of it
+  custom('vegetation', () => loadVegetationTestModule(room, { locale: lang, extraSpecies: houseCatalogue().vegetation }))
   // the street poles, the ten neighbourhoods and the terrain patch (the module only loads here; its own area is `?area=urban`)
   mod('urban', () => createUrbanModule({ locale: lang, effects: room.effects }))
   // the player body rides along: the room's camera is the player, so walking here spends stamina and makes footstep noise

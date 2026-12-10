@@ -4,14 +4,14 @@ import { describe, expect, it } from 'vitest'
 import { create } from '../src'
 import { engine, GameInteractables, GameInteractablesHousehold, visorPlanOf } from './support/plans'
 import type { TestPlan } from './support/plans'
-import { loadTeamAdapter, normalizeWorld, planToKit, teamSeedKey, teamShape, withoutSource } from './support/team-shape'
+import { KIT_ONLY_TYPES, loadTeamAdapter, normalizeWorld, planToKit, teamSeedKey, teamShape, withoutSource } from './support/team-shape'
 
 // More of the same comparison with the team's IIFE: a chimney (the kit's plan has none from any template yet, so the test gives the plan one), and the contents the goods
 // catalog answers (ids of `game-items-goods`, without group or pickable).
 const Team = loadTeamAdapter()
 const kit = { GameInteractables, GameInteractablesHousehold }
 const teamAdapter = Team.criar({ ...kit })
-const adapter = create({ ...kit, seedKey: teamSeedKey, visor: true })
+const adapter = create({ ...kit, seedKey: teamSeedKey, visor: true, typeMap: KIT_ONLY_TYPES })
 const clean = (v: unknown) => withoutSource(JSON.parse(JSON.stringify(v)))
 
 function same(r: TestPlan, popts: Record<string, unknown> = {}) {

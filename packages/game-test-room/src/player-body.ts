@@ -11,6 +11,7 @@ import { createFallWatch } from './fall-watch'
 import type { FallReport } from './fall-watch'
 import { LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED, createBlockedTest, stepOut } from './locomotion'
 import type { Locomotion, LocomotionContext } from './locomotion'
+import { PUT_DOWN_REACH, STANDING_EYE_HEIGHT } from './walk-limits'
 
 /** What the engine path needs: the physics services of the room's loop and the numbers of the body. */
 export interface EngineBody {
@@ -48,6 +49,8 @@ const STEP_EASE_RATE = 20
 const ROOF_REACH = 4
 const ROOF_CLEARANCE = 0.01
 const ROOF_LAYERS: readonly Layer[] = ['static', 'debris', 'prop', 'vehicle', 'vehiclePiece']
+/** What a body put down somewhere stands on over the ground: the same bodies it is put on top of. */
+const STAND_LAYERS = ROOF_LAYERS
 /** Seconds a launch may wait for the feet to leave the floor before the landing counts. */
 const LAUNCH_WAIT = 0.25
 /** The skin (m) the engine keeps the character's capsule inflated by (the engine's own default, not set by the kit): the foot rests on the ground as if it were this much rounder. */
@@ -68,6 +71,22 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
   const blockedAt: typeof blockedTest = (x, z, radius, feet, footing) => blockedTest(x, z, radius, feet, footing) || (footing !== 'none' && meetsVehicle(x, z, feet))
   const floorAt = (x: number, z: number): number => o.floorAt?.(x, z) ?? 0
   const stepHeight = engine.stepHeight ?? STEP_HEIGHT
+  /**
+   * Where feet put down at (x, z) come to rest: on the ground, or on what lies on it within a step (the floor of a pool over its dug pit). Put on the ground under a body,
+   * the feet would be inside it (the pool's slab) and the walk stuck there.
+   */
+  /**
+   * Where feet put down at (x, z) with the standing eye at `eye` rest: on the ground, or on the top of what lies on it within a step, up to where that eye puts the feet (the floor of a pool
+   * over its dug pit). Put on the ground under that floor, the feet would be in its slab and the walk stuck there; a seat over the ground is no floor to an eye put down lower.
+   */
+  const restFloorAt = (x: number, z: number, eye: number): number => {
+    const ground = footRestHeight(floorAt, x, z, PLAYER_RADIUS + CHARACTER_SKIN)
+    // as high as that eye puts the feet, not a step over the ground: an eye put over the top of a wardrobe (the end of a climb) stands on it, not on its lowest shelf
+    const reach = eye - STANDING_EYE_HEIGHT + PUT_DOWN_REACH - ground
+    if (reach <= 0) return ground
+    const hit = world.rayFirst([x, ground + reach, z], [0, -1, 0], reach, { layers: STAND_LAYERS })
+    return hit ? Math.max(ground, ground + reach - hit.distance) : ground
+  }
   const mass = engine.mass ?? PLAYER_MASS_KG
   const now = new Float64Array(3)
   const drawn = new Float64Array(3)
@@ -369,7 +388,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       return out
     },
     place(position) {
-      const floor = footRestHeight(floorAt, position[0], position[2], PLAYER_RADIUS + CHARACTER_SKIN)
+      const floor = restFloorAt(position[0], position[2], position[1])
       if (walker.parked) {
         manual[0] = position[0]
         manual[1] = flying ? position[1] : floor

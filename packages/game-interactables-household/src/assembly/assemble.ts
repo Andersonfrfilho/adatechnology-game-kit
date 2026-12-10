@@ -11,6 +11,7 @@ import type { AssembledClip } from './animations'
 import { clusterStatics, layInStretches } from './cluster'
 import type { CastWith } from './cluster'
 import { createDrawRecorder, NOOP_API } from './draw-recorder'
+import { revealersOf } from './enclosed'
 import type { RecordedPrimitive } from './geometry'
 import { fluidOf } from './fluid'
 import { jointsOf } from './joints'
@@ -19,6 +20,8 @@ import { partsOf } from './parts'
 import type { AssembledPart } from './parts'
 import { bodyPiecesOf, createIds, moverPiecesOf, partIdsOf } from './pieces'
 import type { BodyPiece, MoverPiece } from './pieces'
+import { markSlotSupports, slotSupportsOf } from './supports'
+import type { SlotSupports } from './supports'
 
 /** The seed every room draws a household object with, so the furniture room and the house complete show the same object. */
 const ASSEMBLY_SEED = 1
@@ -42,6 +45,8 @@ export interface HouseholdAssembly {
   fluid: ModuleItemFluid | undefined
   /** The static primitives the pieces were planned on (a member laid in stretches). */
   statics: RecordedPrimitive[]
+  /** What each slot of the containers rests on (also written in the slots of `spec` and of every spec `draw` gives, `SlotSpec.on`). */
+  slotSupports: SlotSupports
 }
 
 interface AssembleParams {
@@ -57,24 +62,33 @@ export function assembleHouseholdType({ household, type, castWith = castWithMemb
   const def = household.types.find((t) => t.id === type)
   // what the type fixes where it is laid standing on the floor (a pole, a mast) is set in the ground: the pieces at its foot are anchored, the rest stands on them
   const planted = def?.fixed === true && def.y <= 0
+  // what the type fixes on the wall, above the floor (a split air conditioner, a wall cabinet): the pieces flush with its back are screwed to the wall, the rest hangs from them
+  const mounted = def?.fixed === true && def.y > 0
   if (planted) layInStretches(recorder.statics)
-  const clusters = clusterStatics({ type, statics: recorder.statics, castWith })
+  const clusters = clusterStatics({ type, statics: recorder.statics, castWith, ...(spec.destruction?.units ? { unit: spec.destruction.units.size } : {}) })
   const unique = createIds()
   const partIds = partIdsOf(spec, unique)
   const pieces = bodyPiecesOf({ type, spec, clusters, statics: recorder.statics, unique })
+  const byId = new Map(pieces.map((piece) => [piece.id, piece]))
+  for (const [id, revealedBy] of revealersOf({ pieces, statics: recorder.statics })) {
+    const piece = byId.get(id)
+    if (piece) piece.revealedBy = revealedBy
+  }
   const movers = moverPiecesOf({ spec, recorded: recorder.movers, partIds })
-  const parts = partsOf({ type, spec, pieces, all: [...pieces, ...movers], massKg: def?.massKg, planted })
+  const parts = partsOf({ type, spec, pieces, all: [...pieces, ...movers], massKg: def?.massKg, hold: planted ? 'ground' : mounted ? 'wall' : 'none' })
   const joints = jointsOf({ spec, pieces, movers, statics: recorder.statics })
-  const destructible: AssembledDestructible = { name: type, parts, joints, tags: ['furniture', type], ...(planted ? { fixed: true } : {}) }
+  const destructible: AssembledDestructible = { name: type, parts, joints, tags: ['furniture', type], ...(planted || mounted ? { fixed: true } : {}) }
   const animations = buildAnimations({ spec, ids: partIds, present: new Set(movers.map((m) => m.source.id)) })
   const basinPiece = (pieces.find((p) => p.material === 'ceramic') ?? pieces[0])?.id
   const fluid = fluidOf({ type, basin: spec.basins?.[0], parts, basinPiece })
-  return { type, spec, pieces, movers, partIds, destructible, animations, fluid, statics: recorder.statics }
+  const slotSupports = slotSupportsOf({ spec, pieces, statics: recorder.statics, partIds })
+  markSlotSupports(spec, slotSupports)
+  return { type, spec, pieces, movers, partIds, destructible, animations, fluid, statics: recorder.statics, slotSupports }
 }
 
 /**
  * Draws an assembled object through `api` (the host's mesh api): the movable parts as the builder draws them, the static body as one `part` group per piece of the
- * assembly, so the drawing and the destruction share the same pieces. Returns the spec the builder gave.
+ * assembly, so the drawing and the destruction share the same pieces. Returns the spec the builder gave, its slots marked with what they rest on (`SlotSpec.on`).
  */
 export function drawHouseholdAssembly(params: { household: Household; assembly: HouseholdAssembly; api: HouseholdApi }): ObjectSpec {
   const { household, assembly, api } = params
@@ -82,6 +96,7 @@ export function drawHouseholdAssembly(params: { household: Household; assembly: 
   const item: HouseholdItem = { seed: ASSEMBLY_SEED }
   const spec = household.build(assembly.type, item, recorder.api)
   recorder.flush(assembly.pieces, assembly.statics)
+  markSlotSupports(spec, assembly.slotSupports)
   return spec
 }
 

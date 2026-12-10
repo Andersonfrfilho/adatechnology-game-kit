@@ -1,6 +1,7 @@
 import { isPlaced, launcherUses, sampleArmDistance, throwableUse } from './explosive-use'
 import { sampleFuse } from './fuse'
 import { heatPerRound } from './heat'
+import { meleeHandsScale } from './melee-grip'
 import { isReloadable } from './reload'
 import { normalize } from './rng'
 import type { TriggerResult, Use, Vec3, WeaponAction, WeaponState } from './types'
@@ -100,8 +101,10 @@ export class WeaponRuntime extends WeaponFirearm implements WeaponState {
   protected fireMelee(a: Extract<WeaponAction, { kind: 'melee' }>, origin: Vec3, dir: Vec3, start: number, end: number): TriggerResult {
     const t0 = Math.max(start, this.readyAt)
     if (t0 > end + EPS) return result('cooldown')
-    this.readyAt = t0 + 60 / a.rpm
-    const use: Use = { kind: 'melee', damage: a.damage, energy: a.energy, radius: a.radius, reach: a.reach, origin, direction: dir }
+    // the grip it is held in now against the one its numbers are for: two hands hit harder and slower
+    const grip = meleeHandsScale(this.def, this._hands)
+    this.readyAt = t0 + (60 / a.rpm) * grip.seconds
+    const use: Use = { kind: 'melee', damage: a.damage, energy: a.energy * grip.energy, radius: a.radius, reach: a.reach, origin, direction: dir }
     return result('ok', { uses: [use], noise: a.noise })
   }
 

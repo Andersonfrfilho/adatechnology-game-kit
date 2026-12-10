@@ -26,7 +26,8 @@ export interface MeshData {
 }
 
 /** Kind of a separable piece (see `PlantMesh.pieces`). */
-export type PieceKind = 'trunk' | 'branch' | 'crown' | 'pot' | 'soil' | 'fruit' | 'pad' | 'arm' | 'stem'
+/** `hanger`: the cords and hook a hanging pot hangs from (`PotSpec.hang`). */
+export type PieceKind = 'trunk' | 'branch' | 'crown' | 'pot' | 'soil' | 'fruit' | 'pad' | 'arm' | 'stem' | 'hanger'
 
 /**
  * A separable piece of a plant: a contiguous triangle range of one part's MeshData. A logical piece that spans several
@@ -57,6 +58,34 @@ export interface PlantPiece {
   axis?: Vec3
   /** wood pieces: the first point of the centreline (plant space), the end the piece hangs from */
   base?: Vec3
+  /**
+   * Leaves drawn as shells (the clumps of a crown): the core of each shell, a box inside it (plant space). Bodies go through the leaves, so leaves that come loose lie on
+   * these (`userData.solids` of their mesh), never on the fruit or the twig under them.
+   */
+  cores?: PieceCore[]
+  /**
+   * Wood pieces drawn as tubes: a cylinder along each segment of the centreline of each tube drawn for the piece, as wide as the segment's narrower end, so a tapered segment holds no air at its thin end (plant space). Bodies meet
+   * the wood by these (`userData.solids` of its mesh), not by the box round a bent or leaning piece, which is mostly air.
+   */
+  solids?: PieceSolid[]
+  /**
+   * What its drawing encloses (m^3): the wood of its tubes, the flesh of its fruit, or for leaves the clumps they fill (mostly air). What its mass is reckoned from
+   * (`plantDestructibleSpec`); none for what is drawn otherwise (a pot, its soil).
+   */
+  volume?: number
+}
+
+/** A cylinder a wood piece is held by: along the y of its box, turned by `rotation` (x, y, z, w), about `center` (plant space, meters). */
+export interface PieceSolid {
+  center: Vec3
+  half: Vec3
+  rotation: [number, number, number, number]
+}
+
+/** The core of a shell of leaves: an upright box inside it (plant space, meters). */
+export interface PieceCore {
+  center: Vec3
+  half: Vec3
 }
 
 /** The straight-tube fit of a wood piece (what a chopping or sawing rule needs: how thick, how long, which way). */
@@ -257,6 +286,10 @@ export interface FernSpec {
   frondCount?: number
   frondLength?: number
   color?: Color
+  /** How much the fronds droop, times the archetype's (default 1; a fern trailing over the rim of a hanging pot droops 2 to 3 times as much). */
+  droop?: number
+  /** How steeply the fronds rise from the crown, times the archetype's (default 1). */
+  rise?: number
 }
 export interface RosetteSpec {
   archetype: 'rosette'
@@ -313,6 +346,16 @@ export interface PotSpec {
   shape?: 'terracotta' | 'cylinder' | 'square' | 'cachepot'
   radius?: number
   height?: number
+  color?: Color
+  /** The pot hangs from a ceiling hook by cords from its rim (a hanging planter): the hook stands `drop` m over the rim (piece `hanger`, the root). */
+  hang?: HangSpec
+}
+export interface HangSpec {
+  /** Metres from the rim of the pot up to the hook. */
+  drop: number
+  /** Cords from the rim to the hook (default 3). */
+  cords?: number
+  /** Colour of the cords (default natural cotton rope). */
   color?: Color
 }
 export interface PottedSpec {

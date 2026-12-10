@@ -4,7 +4,7 @@
  * game-player, so the thing is always where the palm is; both hands hold a big thing by its sides. Pure: the room says the shoulders and the thing; this says the targets.
  */
 import type { HandPose, HandTargets, ToolHand } from '@adatechnology/game-contracts'
-import { ITEM_GRIP, blendPoses, handPoseOnItem, itemPoseInHand, multiplyQuaternions } from '@adatechnology/game-player'
+import { ITEM_GRIP, blendPoses, conjugateQuaternion, handPoseOnItem, isHeldAsBar, itemPoseInHand, multiplyQuaternions, staffTargets, supportHandOf } from '@adatechnology/game-player'
 import type { ItemGrip, Pose } from '@adatechnology/game-player'
 
 import { bothHandsCarry, bothHandsOn, hangingCarryPose, oneHandCarryPose } from './carry-poses'
@@ -27,6 +27,8 @@ export type TakeMotionParams = {
   readonly tool: HandTargets | null
   /** The turn the player gives the thing held: about the vertical (R key) and tipped forward (pouring). */
   readonly turn?: { readonly yaw: number; readonly tilt: number }
+  /** The working hand and the support hand's grip on the thing: a bar too long for one hand is held by the working hand's grip, the support hand further along it. */
+  readonly staff?: { readonly working: 'R' | 'L'; readonly support: ItemGrip; readonly supportDistance?: number }
 }
 
 export type TakeMotion = {
@@ -52,7 +54,9 @@ const oneHand = (params: TakeMotionParams, hand: ToolHand, grip: ItemGrip): Take
   const shoulder = params.shoulder(hand)
   if (!shoulder) return null
   // a thing held by its carry handle hangs at the side with the arm down; anything else is held low in front of the shoulder
-  const carried = grip.hanging ? hangingCarryPose(hand, shoulder, params.yaw) : oneHandCarryPose(hand, shoulder, params.yaw)
+  const base = grip.hanging ? hangingCarryPose(hand, shoulder, params.yaw) : oneHandCarryPose(hand, shoulder, params.yaw)
+  const facing: [number, number, number, number] = [0, Math.sin(params.yaw / 2), 0, Math.cos(params.yaw / 2)]
+  const carried = grip.carriedUpright ? { position: base.position, quaternion: multiplyQuaternions(facing, conjugateQuaternion(grip.local.quaternion)) } : base
   const rest = turned(carried, params.yaw, params.turn)
   const onItem = params.item ? handPoseOnItem(params.item, grip) : rest
   const { phase, progress } = params
@@ -83,7 +87,16 @@ const bothHands = (params: TakeMotionParams): TakeMotion | null => {
   return { targets, item: phase === 'lift' || phase === 'hold' ? at : null }
 }
 
+const staffMotion = (params: TakeMotionParams, staff: NonNullable<TakeMotionParams['staff']>, grip: ItemGrip): TakeMotion | null => {
+  const working = oneHand(params, staff.working, grip)
+  const item = working?.item ?? params.item
+  if (!working || !item) return working
+  const support = supportHandOf({ size: params.size, ...(staff.supportDistance !== undefined ? { supportDistance: staff.supportDistance } : {}), working: staff.working, grips: { working: grip, support: staff.support }, item })
+  return { targets: staffTargets(staff.working, working.targets, support, grip.grip), item: working.item }
+}
+
 /** The hands and the thing now. Null without a body to hold it (no shoulders). */
 export function takeMotionOf(params: TakeMotionParams, grip: ItemGrip): TakeMotion | null {
+  if (params.hand === 'both' && params.staff && isHeldAsBar(params.size, params.staff.supportDistance)) return staffMotion(params, params.staff, grip)
   return params.hand === 'both' ? bothHands(params) : oneHand(params, params.hand, grip)
 }

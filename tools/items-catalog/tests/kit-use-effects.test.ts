@@ -24,6 +24,11 @@ describe('the use effects of the kit merged over the game', () => {
     expect(GAME[0]?.params).toBeUndefined()
   })
 
+  it('replaces an effect of the game whole, keeping its place, before the params are merged', () => {
+    const merged = mergeKitUseEffects(GAME, { replaced: { swap_bag: { id: 'swap_bag', effect: 'swap_bag', consumes: true, items: ['backpack'] } }, params: { swap_bag: { clip: 'wear' } }, added: [] })
+    expect(merged[2]).toEqual({ id: 'swap_bag', effect: 'swap_bag', consumes: true, items: ['backpack'], params: { clip: 'wear' } })
+  })
+
   it('refuses an effect placed after one that does not exist', () => {
     expect(() => mergeKitUseEffects(GAME, { params: {}, added: [{ after: 'nothing', effect: { id: 'x', effect: 'x', consumes: false } }] })).toThrow(/not an effect/)
   })

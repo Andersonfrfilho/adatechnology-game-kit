@@ -2,12 +2,15 @@
 import type { BufferGeometry, ColorRepresentation, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from './three-types'
 
 import type { ExplodeOptions, FlyingPiece, VehicleContext, VehicleKit } from './api'
+import { SustainedFires } from '@adatechnology/game-contracts'
 import type { Vec3 } from '@adatechnology/game-contracts'
 
 import { tankBlastLift } from './blast-lift'
 import type { TankBlastLift } from './blast-lift'
 
 import type { BuildContext, Kit, SceneNode } from './types'
+import { createBurningSource, describeTrailFire } from './emitter-fires'
+import type { BurningSource } from './emitter-fires'
 import { SHELL_FIRE } from './engine-smoke'
 
 /** What the blast lift reads of a vehicle's model; handed in by the kit, because the model's own file reaches back here. */
@@ -47,15 +50,32 @@ export function installExplosion(kit: Kit, modelOf: BlastModelOf) {
     const m = c.meta
     return new V3(m.front - 0.6, (m.clearance || 0.3) + 0.3, 0)
   }
-  function worldPointOf(c: BuildContext, local: Vector3): [number, number, number] {
+  /** Where a point of the vehicle (its own frame) is in the world, written into `out`. */
+  function writeWorldPoint(c: BuildContext, local: Vector3, out: [number, number, number]) {
     c.vehicle.updateWorldMatrix(true, false)
-    const wp = local.clone().applyMatrix4(c.vehicle.matrixWorld)
-    return [wp.x, wp.y, wp.z]
+    const wp = worldScratch.copy(local).applyMatrix4(c.vehicle.matrixWorld)
+    out[0] = wp.x
+    out[1] = wp.y
+    out[2] = wp.z
   }
+  const worldScratch = new V3()
+  /** A fire that burns on the vehicle (the engine, the cabin, the tank): the host moves it with the vehicle, so a wreck that is thrown or driven takes its fire along. */
   function startVehicleFire(c: BuildContext, local: Vector3, radius: number, life: number): boolean {
     const effects = kit.effects?.()
     if (!effects) return false
-    const handle = effects.play({ effect: 'volumetric_fire', point: worldPointOf(c, local), values: { radius, life } })
+    const point: [number, number, number] = [0, 0, 0]
+    const pose = { point }
+    const at = local.clone()
+    writeWorldPoint(c, at, point)
+    const handle = effects.play({
+      effect: 'volumetric_fire',
+      point: [point[0], point[1], point[2]],
+      values: { radius, life },
+      track: () => {
+        writeWorldPoint(c, at, point)
+        return pose
+      },
+    })
     if (handle != null) {
       c.vfxHandles = c.vfxHandles || []
       c.vfxHandles.push(handle)
@@ -388,12 +408,45 @@ export function installExplosion(kit: Kit, modelOf: BlastModelOf) {
       }
     }
   }
+  /** The lasting SDK fire and black smoke of a part that flew off burning: they follow it through the air and where it lands. */
+  const trailBurns = new WeakMap<FlyingPiece, { fire: BurningSource; smoke: BurningSource }>()
+  let trailSeq = 0
+  const trailPoint = new V3()
+  function burnTrail(c: BuildContext, fires: SustainedFires, P: FlyingPiece) {
+    let burns = trailBurns.get(P)
+    if (!burns) {
+      burns = { fire: createBurningSource(`${c.fireId}:trail${++trailSeq}`), smoke: createBurningSource(`${c.fireId}:trail${++trailSeq}`) }
+      describeTrailFire(burns.fire, 'fire')
+      describeTrailFire(burns.smoke, 'smoke')
+      trailBurns.set(P, burns)
+    }
+    trailPoint.copy(P.o.position).applyMatrix4(c.effects.matrixWorld)
+    burns.fire.pos[0] = trailPoint.x
+    burns.fire.pos[1] = trailPoint.y
+    burns.fire.pos[2] = trailPoint.z
+    fires.burn(burns.fire)
+    // the smoke is the part's while it flies; once it lies there only its flames are left
+    if (P.landed) return
+    burns.smoke.pos[0] = trailPoint.x
+    burns.smoke.pos[1] = trailPoint.y
+    burns.smoke.pos[2] = trailPoint.z
+    fires.burn(burns.smoke)
+  }
   function tickFlying(c: BuildContext, dt: number) {
+    // with the host's effects a part that burns carries one lasting fire (`SustainedFires`), not a sprite born every few frames
+    let trails: SustainedFires | null = null
+    if (kit.effects?.()) {
+      c.trailFires ??= new SustainedFires(() => kit.effects?.())
+      c.effects.updateWorldMatrix(true, false)
+      trails = c.trailFires
+      trails.begin()
+    }
     ;(c.flying || []).forEach(function (P) {
       if (P.landed) {
         if (P.trail > 0) {
           P.trail -= dt
-          if (c.rand() < dt * 8) kit.spawn(c, 'fire', P.o.position.clone(), new V3(0, 0.8, 0), { s: 0.35, life: 0.5 })
+          if (trails) burnTrail(c, trails, P)
+          else if (c.rand() < dt * 8) kit.spawn(c, 'fire', P.o.position.clone(), new V3(0, 0.8, 0), { s: 0.35, life: 0.5 })
         }
         return
       }
@@ -402,7 +455,8 @@ export function installExplosion(kit: Kit, modelOf: BlastModelOf) {
       P.o.rotation.x += P.w.x * dt
       P.o.rotation.y += P.w.y * dt
       P.o.rotation.z += P.w.z * dt
-      if (P.trail > 0 && c.rand() < dt * 30) {
+      if (P.trail > 0 && trails) burnTrail(c, trails, P)
+      else if (P.trail > 0 && c.rand() < dt * 30) {
         kit.spawn(c, 'fire', P.o.position.clone(), P.v.clone().multiplyScalar(-0.1), { s: 0.45 + c.rand() * 0.3, life: 0.45 })
         if (c.rand() < 0.4) kit.spawn(c, 'smoke', P.o.position.clone(), new V3(0, 0.6, 0), { variant: 'black', s: 0.5, life: 2 })
       }
@@ -421,6 +475,7 @@ export function installExplosion(kit: Kit, modelOf: BlastModelOf) {
         }
       }
     })
+    trails?.settle()
     if (c.bigFx) {
       const F = c.bigFx
       F.t += dt

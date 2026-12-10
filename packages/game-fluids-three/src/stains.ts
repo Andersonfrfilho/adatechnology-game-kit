@@ -33,7 +33,8 @@ interface Fan {
 }
 
 /**
- * One stain: an outer film (the whole flow-front polygon, soft at the rim) and an inner glossy fan at `wetRadius` that recedes while it dries.
+ * One stain: an outer film (the whole flow-front polygon, soft at the rim) and an inner glossy fan at `wetRadius` that recedes while it dries, both in
+ * one colour (the liquid's while wet, turning to its stain colour as it dries).
  * Both are triangle fans with preallocated buffers, lying on the surface plane a hair above it.
  */
 export class StainVisual {
@@ -43,6 +44,7 @@ export class StainVisual {
   private readonly ring: number
   private readonly radii: number[] = []
   private readonly tint: THREE_NS.Color
+  private readonly fresh: THREE_NS.Color
   stainId = ''
   signature = Number.NaN
   triangles = 0
@@ -56,6 +58,7 @@ export class StainVisual {
     this.group = new THREE.Group()
     this.group.name = 'fluid_stain'
     this.tint = new THREE.Color()
+    this.fresh = new THREE.Color()
     this.outer = this.makeFan('fluid_stain_film', 1)
     this.inner = this.makeFan('fluid_stain_wet', 2)
     this.group.add(this.outer.mesh, this.inner.mesh)
@@ -121,26 +124,27 @@ export class StainVisual {
     const wet = clamp(stain.wetness, 0, 1)
     const soakRatio = stain.soaked / (stain.soaked + stain.liters + 1e-6)
 
-    // Outer film: tinted by the liquid, darker while wet and where it soaked in, fainter once only the mark is left.
+    // One liquid, one colour: while wet the whole stain is the liquid's own colour, and only the mark it dries to takes the stain colour. The film and
+    // the glossy wet fan share it, so a pool never reads as a second, darker liquid around a lighter one.
     this.tint.setHex(stain.tint?.dry ?? stainColorOf(def))
-    const dark = 1 - 0.3 * wet - 0.2 * soakRatio
+    this.fresh.setHex(stain.tint?.fresh ?? def.color)
+    this.tint.lerp(this.fresh, wet).multiplyScalar(1 - 0.2 * soakRatio)
     const markAlpha = def.leavesMark ? 0.34 : 0.1
     const aMid = (markAlpha + (0.62 - markAlpha) * wet) * (0.75 + 0.25 * Math.min(1, stain.liters * 20 + soakRatio))
-    this.writeFan(this.outer, stain.center, n, t1, t2, lift, 1, this.tint.r * dark, this.tint.g * dark, this.tint.b * dark, aMid, aMid * 0.45)
+    this.writeFan(this.outer, stain.center, n, t1, t2, lift, 1, this.tint.r, this.tint.g, this.tint.b, aMid, aMid * 0.45)
     this.outer.mesh.visible = true
 
-    // Inner glossy wet fan, centred where the liquid came in, shrinking as it dries.
+    // Inner glossy wet fan, centred where the liquid came in, shrinking as it dries; it fades out at its rim into the film, with no edge between them.
     const wr = clamp(stain.wetRadius, 0, 1)
     const showInner = wr > 0.05 && wet > 0.03
     this.inner.mesh.visible = showInner
     if (showInner) {
-      this.tint.setHex(stain.tint?.fresh ?? def.color)
       const shift = stain.flow ? -mean * 0.1 * (1 - wr) : 0
       const centre: Vec3 = stain.flow
         ? [stain.center[0] + stain.flow[0] * shift, stain.center[1] + stain.flow[1] * shift, stain.center[2] + stain.flow[2] * shift]
         : stain.center
       const a = clamp(def.opacity, 0.2, 0.85) * wet * 0.8
-      this.writeFan(this.inner, centre, n, t1, t2, lift + 0.0007, 0.9 * wr, this.tint.r, this.tint.g, this.tint.b, a, a * 0.5)
+      this.writeFan(this.inner, centre, n, t1, t2, lift + 0.0007, 0.9 * wr, this.tint.r, this.tint.g, this.tint.b, a, 0)
     }
     this.triangles = ring * (showInner ? 2 : 1)
     this.group.visible = true

@@ -14,8 +14,8 @@ describe('the goods pack', () => {
     expect(catalog.categories.size).toBe(14 + 3)
     expect(catalog.places.size).toBe(24)
     expect(catalog.containers.size).toBe(17)
-    expect(catalog.recipes.size).toBe(33)
-    expect(catalog.useEffects).toHaveLength(14)
+    expect(catalog.recipes.size).toBe(38)
+    expect(catalog.useEffects).toHaveLength(17)
   })
 
   it('says what an item works as by its tools, never by its id: the plunger is the only plunger', () => {
@@ -88,15 +88,15 @@ describe('melee items and the arsenal', () => {
 
   it('resolves every `weapon` in the arsenal, and only melee items and the shovel (a tool that digs in hand) carry one', () => {
     const withWeapon = GOODS_ITEMS.filter((item) => item.weapon !== undefined)
-    expect(withWeapon).toHaveLength(22)
+    expect(withWeapon).toHaveLength(23)
     for (const item of withWeapon) {
       expect(item.category === 'melee' || item.id === 'shovel', item.id).toBe(true)
       expect(arsenal.weapons.has(item.weapon ?? ''), `${item.id}: ${item.weapon}`).toBe(true)
     }
   })
 
-  it('leaves without a weapon only the two melee items the decisions explain', () => {
-    expect(melee.filter((item) => item.weapon === undefined).map((item) => item.id).sort()).toEqual(['arrows_and_bolts', 'slingshot'])
+  it('leaves without a weapon only the one melee item the decisions explain (the ammunition)', () => {
+    expect(melee.filter((item) => item.weapon === undefined).map((item) => item.id).sort()).toEqual(['arrows_and_bolts'])
   })
 
   it('gives each generic melee weapon added for an item the reach, noise and mass of that item', () => {

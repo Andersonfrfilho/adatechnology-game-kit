@@ -108,15 +108,12 @@ describe('holes and cracks', () => {
     world.emit({ type: 'hole', object: 'o1', part: 'top', worldPoint: [0, 2.025, 0], hole: { point: [0, 0.025, 0], normal: [0, 1, 0], diameter: 0.02, through: false } })
     world.emit({ type: 'crack', object: 'o1', part: 'top', worldPoint: [0.2, 2.025, 0], crack: { point: [0.2, 0, 0], normal: [0, 1, 0], length: 0.3, rays: 6 } })
     renderer.update(0.016)
-    // steel: entry and exit, each a dark disc over a ring of bare bright steel where the paint came off the bent edge (wider than the hole)
-    expect(a.children.length).toBe(4)
-    expect(a.children.every((c) => c instanceof THREE.Mesh)).toBe(true)
-    const [rim, disc] = [a.children[0] as THREE.Mesh, a.children[1] as THREE.Mesh]
-    expect(rim.scale.x).toBeGreaterThan(disc.scale.x)
-    expect(((rim.material as THREE.MeshBasicMaterial).color.getHex() >> 16) & 0xff).toBeGreaterThan(0xa0)
+    // steel: entry and exit, each one puncture: the hole with its petals, the wipe and the bare metal out to the chipped paint (sheet-steel-hole.test.ts)
+    expect(a.children.length).toBe(2)
+    expect(a.children.every((c) => c instanceof THREE.Mesh && c.userData.puncture !== undefined)).toBe(true)
     expect(b.children.length).toBe(2) // glass: crack stars instead of discs
     expect(b.children.every((c) => c instanceof THREE.LineSegments)).toBe(true)
-    expect(renderer.stats().decals).toBe(6)
+    expect(renderer.stats().decals).toBe(4)
     expect(sounds.filter((k) => k.startsWith('shot_'))).toEqual(['shot_metal', 'shot_glass'])
     renderer.restore('o1')
     expect(a.children.length + b.children.length).toBe(0)
@@ -562,6 +559,30 @@ describe('fire, heat and melt', () => {
     expect(mesh.scale.y).toBe(1)
     expect(mesh.position.y).toBe(0.5)
     expect(renderer.stats().decals).toBe(0)
+  })
+
+  it('a part that burns away leaves its ash as flakes that fall, never a flat black disc laid on the floor under it', () => {
+    const vfx = createVfx({ areaCap: false })
+    const burst = vi.spyOn(vfx, 'burst')
+    const { world, renderer, scene } = setup({ vfx })
+    const st = world.addObject('o1', [partState('shelf', 'wood')])
+    // a shelf board 1.2 m up, as in a bookcase: what it leaves is what falls from it
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.02, 0.3))
+    mesh.position.y = 1.2
+    const root = new THREE.Group()
+    root.add(mesh)
+    scene.add(root)
+    root.updateMatrixWorld(true)
+    renderer.bind('o1', root, { parts: { shelf: mesh } })
+    world.emit({ type: 'ignite', object: 'o1', part: 'shelf', point: [0, 1.2, 0] })
+    renderer.update(1 / 60)
+    st.parts[0].char = 1
+    st.parts[0].status = 'ashes'
+    world.emit({ type: 'burnout', object: 'o1', part: 'shelf', point: [0, 1.2, 0] })
+    for (let i = 0; i < 30; i++) renderer.update(1 / 60)
+    expect(mesh.visible).toBe(false)
+    expect(renderer.stats().decals).toBe(0)
+    expect(burst.mock.calls.some(([kind]) => kind === 'ash')).toBe(true)
   })
 
   it('drips land and leave a puddle', () => {

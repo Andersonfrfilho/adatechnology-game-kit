@@ -130,8 +130,9 @@ export interface KernelCars {
 
 /** The vegetation packages the game injected (`cfg.vegetation`): what the house uses of them. */
 export interface VegetationLibs {
-  G: Pick<typeof Vegetation, 'scatter' | 'buildLot'> & Partial<Pick<typeof Vegetation, 'generate'>> & Pick<typeof VegetationThree, 'createLotObject' | 'createVegetationMaterials'>
-  S: SpeciesLibrary
+  G: Pick<typeof Vegetation, 'scatter' | 'buildLot'> & Partial<Pick<typeof Vegetation, 'generate' | 'plantBounds'>> & Pick<typeof VegetationThree, 'createLotObject' | 'createVegetationMaterials'>
+  /** The species pack lent (`cfg.vegetation.GameVegetationSpecies`); null when none was: a plan with plants then fails (`MissingVegetationSpeciesError`). */
+  S: SpeciesLibrary | null
 }
 
 /** The plants of one group and height, collected by `vegItem` and merged by `assembleVegetation`. */
@@ -588,7 +589,7 @@ export interface HouseInstance {
 /** What `interactables/kit` puts on the kernel. */
 export interface KernelInteractablesKit {
   IVK: InteractablesRefs | null
-  VEG: VegetationLibs | null
+  VEG: VegetationLibs
   vegMaterials(): VegetationThree.VegetationMaterials
 }
 

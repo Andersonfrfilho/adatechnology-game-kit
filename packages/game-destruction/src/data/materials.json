@@ -121,7 +121,8 @@
       "conductive"
     ],
     "compressive": 1500000,
-    "failureMPa": 150
+    "failureMPa": 150,
+    "failureGPa": 100
   },
   {
     "id": "aluminium",
@@ -406,6 +407,7 @@
       }
     },
     "failureMPa": 25,
+    "failureGPa": 3,
     "elastic": {
       "alongGPa": 3.0,
       "shearGPa": 0.8
@@ -446,6 +448,7 @@
     ],
     "compressive": 100000,
     "failureMPa": 45,
+    "failureGPa": 70,
     "elastic": {
       "alongGPa": 70,
       "shearGPa": 29
@@ -485,6 +488,7 @@
       "shelter": 3
     },
     "failureMPa": 120,
+    "failureGPa": 70,
     "elastic": {
       "alongGPa": 70,
       "shearGPa": 29
@@ -519,7 +523,8 @@
       "brittle"
     ],
     "compressive": 150000,
-    "failureMPa": 40
+    "failureMPa": 40,
+    "failureGPa": 70
   },
   {
     "id": "concrete",
@@ -703,6 +708,7 @@
   },
   {
     "id": "rubber",
+    "elongation": 5,
     "splitForm": "strips",
     "density": 1100,
     "hpPerKg": 80,
@@ -736,6 +742,7 @@
   },
   {
     "id": "fabric",
+    "elongation": 0.2,
     "splitForm": "strips",
     "density": 400,
     "hpPerKg": 20,
@@ -757,6 +764,7 @@
       "flameC": 600,
       "fuelFraction": 1,
       "burnRate": 0.05,
+      "fineFuel": { "thicknessM": 0.0005 },
       "conductivity": 0.03,
       "heatCapacity": 0.6,
       "smoke": "grey"
@@ -834,6 +842,7 @@
   },
   {
     "id": "leather",
+    "elongation": 0.4,
     "splitForm": "strips",
     "density": 900,
     "hpPerKg": 50,
@@ -871,6 +880,7 @@
   },
   {
     "id": "paper",
+    "elongation": 0.03,
     "splitForm": "strips",
     "density": 700,
     "hpPerKg": 8,
@@ -892,6 +902,7 @@
       "flameC": 600,
       "fuelFraction": 1,
       "burnRate": 0.06,
+      "fineFuel": { "thicknessM": 0.0001 },
       "conductivity": 0.03,
       "heatCapacity": 0.5,
       "smoke": "grey"
@@ -928,6 +939,7 @@
       "flameC": 700,
       "fuelFraction": 0.8,
       "burnRate": 0.08,
+      "fineFuel": { "thicknessM": 0.0003, "particleKgM3": 700 },
       "conductivity": 0.03,
       "heatCapacity": 0.8,
       "smoke": "white"

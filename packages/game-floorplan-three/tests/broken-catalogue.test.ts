@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { createDestruction } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '@adatechnology/game-destruction-three'
@@ -8,6 +8,7 @@ import { furnitureSpec } from '../src'
 import { type Box, floatingObjects, REST_GAP } from './helpers/broken-checks'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
+import { interactives } from './helpers/interactives'
 
 type PartLike = { readonly id: string; readonly shape: { readonly kind: string; readonly size?: readonly number[]; readonly radius?: number; readonly height?: number }; readonly position?: readonly number[] }
 
@@ -16,6 +17,17 @@ const halfHeight = (part: PartLike): number => (part.shape.size ? part.shape.siz
 const STEP = 1 / 30
 const SECONDS = 5
 
+/** The drawn boxes of a part's passable meshes (leaves, flowers): no body holds them, but a ray meets them where they are drawn. */
+const passableBoxesOf = (scene: THREE.Object3D, part: string): Box[] => {
+  const boxes: Box[] = []
+  scene.traverse((node) => {
+    const mesh = node as THREE.Mesh
+    if (!mesh.isMesh || !mesh.visible || mesh.userData.destructionPart !== part || mesh.userData.destructionPassable !== true) return
+    const box = new THREE.Box3().setFromObject(mesh)
+    boxes.push([box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z])
+  })
+  return boxes
+}
 const inside = (point: readonly number[], boxes: readonly Box[], tolerance: number): boolean =>
   boxes.some((b) => point[0]! > b[0] - tolerance && point[0]! < b[3] + tolerance && point[1]! > b[1] - tolerance && point[1]! < b[4] + tolerance && point[2]! > b[2] - tolerance && point[2]! < b[5] + tolerance)
 
@@ -48,7 +60,7 @@ describe('every piece of furniture of the catalogue, its feet broken', () => {
     let made: ReturnType<typeof furnitureSpec>
     try {
       // alone, as the room's tables stand: chairs around a table are objects of their own in a house
-      made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
+      made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
     } catch {
       return
     }
@@ -84,7 +96,7 @@ describe('every piece of furniture of the catalogue, its feet broken', () => {
         if (!hit || hit.object === 'ground') continue
         // the part the ray met is still drawn there: a dent pushes the drawn surface in (more than the dent's depth, as the renderer shows it) while the part keeps its shape in the world
         const dent = Math.max(0, ...(world.part(hit.object, hit.part)?.dents ?? []).map((d) => d.depth))
-        expect(inside(hit.point, renderer.shownBoxes(hit.object, hit.part), 0.03 + 3 * dent), `${hit.object}/${hit.part} at ${hit.point.map((v) => v.toFixed(2)).join(',')}`).toBe(true)
+        expect(inside(hit.point, [...renderer.shownBoxes(hit.object, hit.part), ...passableBoxesOf(scene, hit.part)], 0.03 + 3 * dent), `${hit.object}/${hit.part} at ${hit.point.map((v) => v.toFixed(2)).join(',')}`).toBe(true)
       }
     }
   })

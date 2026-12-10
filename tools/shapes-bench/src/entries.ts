@@ -22,7 +22,7 @@ import { shapeGeometries } from '@adatechnology/game-shapes-three'
 import { createVehicleKit } from '@adatechnology/game-vehicles'
 import { fleetGroups, installFleet } from '@adatechnology/game-vehicles-fleet'
 import { createVehiclesThree } from '@adatechnology/game-vehicles-three'
-import { defaultVehicleFleet } from '@adatechnology/game-kit-defaults'
+import { defaultVegetationSpecies, defaultVehicleFleet } from '@adatechnology/game-kit-defaults'
 import { createUrban } from '@adatechnology/game-urban'
 import type { UrbanBuilder } from '@adatechnology/game-urban'
 import { generateNetworks } from '@adatechnology/game-urban/networks'
@@ -251,7 +251,7 @@ export function benchEntries(options: EntryOptions = {}): BenchEntry[] {
   registerResidential(floorplanEngine)
   registerCommercial(floorplanEngine)
   registerStructure(floorplanEngine)
-  const houseRenderer = createHouseRenderer(THREE, { document })
+  const houseRenderer = createHouseRenderer(THREE, { document, vegetation: { GameVegetationSpecies: defaultVegetationSpecies() } })
   for (const template of ['single_storey_a', 'apartment_basic', 'townhouse', 'mid_modern_single_storey', 'apartment_modern', 'market', 'pharmacy']) {
     const plan = floorplanEngine.generate(template, { seed: 3, state: 'normal' })
     entries.push({ id: `houses/${template}`, run: () => houseRenderer.build(plan, { quality: 'high', night: false }) })

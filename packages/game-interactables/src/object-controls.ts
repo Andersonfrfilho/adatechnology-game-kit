@@ -15,6 +15,9 @@ import { createWorld } from './world'
 export const CONTROLLED_OBJECT = 'object'
 const MAINS = 'mains'
 const MAINS_TANK = 'water'
+const MAINS_GAS = 'gas'
+/** The gas of the mains never runs out in the time a test goes on (kg). */
+const MAINS_GAS_KG = 1e9
 
 /** World interactions a host that moves the parts itself does on its own (opening, taking, reading, sitting) or that belong to a building (a breaker). */
 const HOST_KINDS: ReadonlySet<Action['do']> = new Set(['toggle_part', 'open_container', 'take', 'read', 'sit', 'toggle_breaker'])
@@ -24,8 +27,8 @@ export interface ObjectControlsOptions {
   readonly locale?: string
   /** The content pack's strings (`Household.strings`). */
   readonly strings?: Partial<Record<InteractablesLocale, Strings>>
-  /** Whether the mains give power and water. Default both: a piece standing on its own in a test room is plugged in and piped. */
-  readonly mains?: { readonly power?: boolean; readonly water?: boolean }
+  /** Whether the mains give power, water and gas. Default all three: a piece standing on its own in a test room is plugged in and piped. */
+  readonly mains?: { readonly power?: boolean; readonly water?: boolean; readonly gas?: boolean }
 }
 
 /** What the object shows now, for its drawing. */
@@ -34,6 +37,8 @@ export interface ObjectControlsState extends UsesState {
   readonly screens: ReadonlyArray<{ readonly device: string; readonly channel: number }>
   /** Fires and smoke of its burners, object-local (the water runs from the parts the host moves). */
   readonly emitters: readonly ActiveEmitter[]
+  /** Ids of its devices that are on and powered now (a wash running, a fridge's compressor): what turns and hums while they run. */
+  readonly running?: readonly string[]
 }
 
 export interface ObjectControls extends ItemControls {
@@ -47,12 +52,18 @@ export interface ObjectControls extends ItemControls {
 const PLUG_FALLBACK: Vec3 = [0, 0.3, 0]
 
 /**
- * A wall socket at each plugged device's plug and, when the mains give water, one tank behind every fixture: the mains of a piece standing on its own. Without water
- * there is no tank at all, since the world takes the first tank it is given as every fixture's default.
+ * A wall socket at each plugged device's plug, when the mains give water one tank behind every fixture and, when they give gas, the gas a burner that takes `auto` fuel
+ * draws from: the mains of a piece standing on its own. Without water there is no tank at all, since the world takes the first tank it is given as every fixture's default.
  */
-function mainsSpec(spec: ObjectSpec, water: boolean): ObjectSpec {
+function mainsSpec(spec: ObjectSpec, supply: { readonly water: boolean; readonly gas: boolean }): ObjectSpec {
   const plugged = (spec.devices ?? []).filter((d) => d.socket !== undefined && !d.circuit)
-  return { type: MAINS, sockets: plugged.map((d, i) => ({ id: `socket_${i}`, pos: d.plug ?? PLUG_FALLBACK })), tanks: water ? [{ id: MAINS_TANK, capacity: 1e9 }] : [] }
+  const needsGas = supply.gas && (spec.burners ?? []).some((burner) => burner.fuel === 'auto')
+  return {
+    type: MAINS,
+    sockets: plugged.map((d, i) => ({ id: `socket_${i}`, pos: d.plug ?? PLUG_FALLBACK })),
+    tanks: supply.water ? [{ id: MAINS_TANK, capacity: 1e9 }] : [],
+    ...(needsGas ? { fuels: [{ id: MAINS_GAS, kind: 'gas' as const, capacity: MAINS_GAS_KG }] } : {}),
+  }
 }
 
 export function createObjectControls(options: ObjectControlsOptions): ObjectControls {
@@ -78,7 +89,7 @@ export function createObjectControls(options: ObjectControlsOptions): ObjectCont
     host?.setPart(part, open)
   }
   const piped = options.mains?.water ?? true
-  world.add(MAINS, mainsSpec(spec, piped), { x: 0, y: 0, z: 0, ry: 0 })
+  world.add(MAINS, mainsSpec(spec, { water: piped, gas: options.mains?.gas ?? true }), { x: 0, y: 0, z: 0, ry: 0 })
   if (piped) world.water.setDefaultTank(`${MAINS}:${MAINS_TANK}`)
   world.add(CONTROLLED_OBJECT, spec, { x: 0, y: 0, z: 0, ry: 0 })
   const uses = createUses({ spec, world, objectId: CONTROLLED_OBJECT })
@@ -101,7 +112,7 @@ export function createObjectControls(options: ObjectControlsOptions): ObjectCont
       // the object stands at the origin of its own world: an interaction's point is object-local, where the hand goes
       const fromWorld: ItemControl[] = interactions().map((i) => {
         const gesture = i.gesture
-        return { id: i.id, label: i.label, available: i.available, ...(i.reason ? { reason: world.t(i.reason) } : {}), ...(gesture ? { gesture, at: [i.pos[0], i.pos[1], i.pos[2]] as const } : {}) }
+        return { id: i.id, label: i.label, available: i.available, ...(i.reason ? { reason: world.t(i.reason) } : {}), ...(gesture ? { gesture, at: [i.pos[0], i.pos[1], i.pos[2]] as const } : {}), ...(i.turn ? { turn: i.turn } : {}) }
       })
       return [...fromWorld, ...uses.list(lent)]
     },
@@ -124,7 +135,8 @@ export function createObjectControls(options: ObjectControlsOptions): ObjectCont
         .filter((d) => d.kind === 'screen' && world.power.isOn(CONTROLLED_OBJECT, d.id) && world.power.isPowered(CONTROLLED_OBJECT, d.id))
         .map((d) => ({ device: d.id, channel: world.power.channel(CONTROLLED_OBJECT, d.id) }))
       const emitters = world.emitters().filter((e) => e.object === CONTROLLED_OBJECT && e.kind !== 'water')
-      return { ...uses.state(), screens, emitters }
+      const running = (spec.devices ?? []).filter((d) => world.power.isOn(CONTROLLED_OBJECT, d.id) && world.power.isPowered(CONTROLLED_OBJECT, d.id)).map((d) => d.id)
+      return { ...uses.state(), screens, emitters, running }
     },
     serialize: () => world.serialize(),
     load: (state) => world.load(state),

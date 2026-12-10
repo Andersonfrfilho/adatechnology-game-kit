@@ -7,14 +7,16 @@ import { register as registerRural } from '@adatechnology/game-floorplan-rural'
 import { countViolations, register as registerStructure, slabsOffSupport, toDestructibleSpec, validateSpec, validateStructure } from '@adatechnology/game-floorplan-structure'
 import type { SourceDoor, Structure } from '@adatechnology/game-floorplan-structure'
 import { MATERIALS, createDestruction, getAssembly } from '@adatechnology/game-destruction'
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import { describe, expect, it } from 'vitest'
 
 import { furnitureSpec } from '../src'
+import { OTHER_DOMAIN_FURNITURE } from '../src/testing'
 import { THREE } from './helpers/houses'
 import { fakeDocument } from './helpers/fake-document'
 import { AT_REST_FAILING } from './helpers/at-rest-failing'
 import { UNMODELLED_ITEM_TYPES } from './helpers/unmodelled-items'
+import { interactives } from './helpers/interactives'
 
 // Every pack of the kit in the engine, as the houses area of the room loads them (examples/floorplan-test-area/src/entry.js).
 registerResidential(engine, { region: 'br' })
@@ -168,8 +170,9 @@ describe('every item a plan places is a piece of the kit with real materials', (
   const unmodelled: string[] = []
   for (const [type, item] of items) {
     if (item.category === 'ground_cover' || type === 'stairs') continue // a floor finish of the lot, the stairs of the structure
+    if (Object.hasOwn(OTHER_DOMAIN_FURNITURE, item.category ?? '')) continue // a vehicle or an outbuilding comes from its own SDK, not a piece of the house
     try {
-      const made = furnitureSpec(THREE, type, { catalog: CATALOG, document: fakeDocument, w: item.w, d: item.d, h: item.h, options: { chairs: false } })
+      const made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: CATALOG, document: fakeDocument, interactives, w: item.w, d: item.d, h: item.h, options: { chairs: false } })
       modelled.push(type)
       it(`${type}: every part of a material of the destruction SDK`, () => {
         expect(made.spec.parts.length).toBeGreaterThan(0)

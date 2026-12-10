@@ -15,7 +15,9 @@
     "tags": [
       "drink",
       "clear"
-    ]
+    ],
+    "surfaceTension": 0.072,
+    "contactAngle": 90
   },
   {
     "id": "coffee",
@@ -37,7 +39,9 @@
     "tags": [
       "drink",
       "hot"
-    ]
+    ],
+    "surfaceTension": 0.066,
+    "contactAngle": 88
   },
   {
     "id": "tea",
@@ -57,7 +61,9 @@
     "tags": [
       "drink",
       "hot"
-    ]
+    ],
+    "surfaceTension": 0.066,
+    "contactAngle": 88
   },
   {
     "id": "milk",
@@ -75,7 +81,9 @@
     },
     "tags": [
       "drink"
-    ]
+    ],
+    "surfaceTension": 0.05,
+    "contactAngle": 92
   },
   {
     "id": "soda",
@@ -94,7 +102,9 @@
     "tags": [
       "drink",
       "sticky"
-    ]
+    ],
+    "surfaceTension": 0.068,
+    "contactAngle": 90
   },
   {
     "id": "juice",
@@ -113,7 +123,9 @@
     "tags": [
       "drink",
       "sticky"
-    ]
+    ],
+    "surfaceTension": 0.062,
+    "contactAngle": 90
   },
   {
     "id": "beer",
@@ -133,7 +145,9 @@
     "tags": [
       "drink",
       "alcohol"
-    ]
+    ],
+    "surfaceTension": 0.045,
+    "contactAngle": 85
   },
   {
     "id": "wine",
@@ -154,7 +168,9 @@
     "tags": [
       "drink",
       "alcohol"
-    ]
+    ],
+    "surfaceTension": 0.05,
+    "contactAngle": 80
   },
   {
     "id": "spirits",
@@ -175,7 +191,9 @@
     "tags": [
       "drink",
       "alcohol"
-    ]
+    ],
+    "surfaceTension": 0.03,
+    "contactAngle": 70
   },
   {
     "id": "fuel",
@@ -197,7 +215,9 @@
     "tags": [
       "fuel",
       "gasoline"
-    ]
+    ],
+    "surfaceTension": 0.022,
+    "contactAngle": 35
   },
   {
     "id": "diesel",
@@ -218,7 +238,9 @@
     },
     "tags": [
       "fuel"
-    ]
+    ],
+    "surfaceTension": 0.028,
+    "contactAngle": 35
   },
   {
     "id": "motor_oil",
@@ -239,7 +261,9 @@
     },
     "tags": [
       "oil"
-    ]
+    ],
+    "surfaceTension": 0.03,
+    "contactAngle": 30
   },
   {
     "id": "cooking_oil",
@@ -261,7 +285,9 @@
     "tags": [
       "oil",
       "food"
-    ]
+    ],
+    "surfaceTension": 0.032,
+    "contactAngle": 30
   },
   {
     "id": "blood",
@@ -281,7 +307,9 @@
     },
     "tags": [
       "organic"
-    ]
+    ],
+    "surfaceTension": 0.058,
+    "contactAngle": 90
   },
   {
     "id": "old_blood",
@@ -301,7 +329,9 @@
     },
     "tags": [
       "organic"
-    ]
+    ],
+    "surfaceTension": 0.058,
+    "contactAngle": 90
   },
   {
     "id": "bile",
@@ -321,7 +351,9 @@
     },
     "tags": [
       "organic"
-    ]
+    ],
+    "surfaceTension": 0.05,
+    "contactAngle": 90
   },
   {
     "id": "sap",
@@ -340,7 +372,9 @@
     "tags": [
       "organic",
       "sticky"
-    ]
+    ],
+    "surfaceTension": 0.05,
+    "contactAngle": 80
   },
   {
     "id": "acid",
@@ -360,7 +394,9 @@
     },
     "tags": [
       "corrosive"
-    ]
+    ],
+    "surfaceTension": 0.07,
+    "contactAngle": 85
   },
   {
     "id": "paint",
@@ -380,7 +416,9 @@
     },
     "tags": [
       "paint"
-    ]
+    ],
+    "surfaceTension": 0.04,
+    "contactAngle": 70
   },
   {
     "id": "bleach",
@@ -400,7 +438,9 @@
     },
     "tags": [
       "corrosive"
-    ]
+    ],
+    "surfaceTension": 0.07,
+    "contactAngle": 85
   },
   {
     "id": "sewage",
@@ -422,7 +462,9 @@
     "tags": [
       "organic",
       "waste"
-    ]
+    ],
+    "surfaceTension": 0.06,
+    "contactAngle": 90
   },
   {
     "id": "honey",
@@ -441,7 +483,9 @@
     "tags": [
       "drink",
       "sticky"
-    ]
+    ],
+    "surfaceTension": 0.05,
+    "contactAngle": 80
   },
   {
     "id": "mud",
@@ -454,7 +498,9 @@
     "gloss": 0.4,
     "tags": [
       "dirty"
-    ]
+    ],
+    "surfaceTension": 0.07,
+    "contactAngle": 90
   },
   {
     "id": "coolant",
@@ -474,7 +520,9 @@
     },
     "tags": [
       "coolant"
-    ]
+    ],
+    "surfaceTension": 0.048,
+    "contactAngle": 95
   },
   {
     "id": "brake_fluid",
@@ -494,7 +542,9 @@
     },
     "tags": [
       "brake_fluid"
-    ]
+    ],
+    "surfaceTension": 0.03,
+    "contactAngle": 70
   },
   {
     "id": "detergent",
@@ -514,7 +564,9 @@
     },
     "tags": [
       "soap"
-    ]
+    ],
+    "surfaceTension": 0.03,
+    "contactAngle": 50
   },
   {
     "id": "shampoo",
@@ -535,7 +587,9 @@
     "tags": [
       "soap",
       "sticky"
-    ]
+    ],
+    "surfaceTension": 0.03,
+    "contactAngle": 50
   },
   {
     "id": "fabric_softener",
@@ -555,7 +609,9 @@
     },
     "tags": [
       "soap"
-    ]
+    ],
+    "surfaceTension": 0.035,
+    "contactAngle": 60
   },
   {
     "id": "disinfectant",
@@ -575,7 +631,9 @@
     },
     "tags": [
       "corrosive"
-    ]
+    ],
+    "surfaceTension": 0.045,
+    "contactAngle": 80
   },
   {
     "id": "yogurt",
@@ -594,7 +652,9 @@
     "tags": [
       "food",
       "sticky"
-    ]
+    ],
+    "surfaceTension": 0.045,
+    "contactAngle": 80
   },
   {
     "id": "toothpaste",
@@ -615,6 +675,8 @@
     "tags": [
       "soap",
       "paste"
-    ]
+    ],
+    "surfaceTension": 0.045,
+    "contactAngle": 80
   }
 ]

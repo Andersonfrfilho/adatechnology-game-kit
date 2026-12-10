@@ -142,6 +142,7 @@ export function createMeshApi(THREE: ThreeLib, options: MeshApiOptions = {}): Me
     if (first !== k) materialAlias[k] = first
   }
 
+  const hiddenParts = new Map<string, readonly string[]>()
   const lightsOut: ThreeNS.Light[] = []
   const sourcesOut: SourceHandle[] = []
 
@@ -185,7 +186,7 @@ export function createMeshApi(THREE: ThreeLib, options: MeshApiOptions = {}): Me
   }
 
   return {
-    api: recorder.api,
+    api: { ...recorder.api, hidden: (part, revealedBy) => void hiddenParts.set(part, [...revealedBy]) },
     materials,
     finish(spec, finishOptions) {
       const materialFor = finishOptions?.materialFor ?? options.materialFor
@@ -216,6 +217,8 @@ export function createMeshApi(THREE: ThreeLib, options: MeshApiOptions = {}): Me
         g.updateMatrix()
         const drawn = of(part.id)
         build(drawn.batches, drawn.points, part.id, g, materialFor)
+        const revealedBy = hiddenParts.get(part.id)
+        if (revealedBy) hide(g, revealedBy)
         rememberRest(g)
         group.add(g)
         parts[part.id] = g
@@ -227,13 +230,39 @@ export function createMeshApi(THREE: ThreeLib, options: MeshApiOptions = {}): Me
   }
 }
 
+/** Draws the meshes of an enclosed part hidden, naming the parts whose leaving shows them (`HouseholdApi.hidden`). */
+function hide(group: ThreeNS.Group, revealedBy: readonly string[]): void {
+  for (const child of group.children) {
+    if (!(child as ThreeNS.Mesh).isMesh) continue
+    child.visible = false
+    child.userData.revealedBy = revealedBy
+  }
+}
+
 /**
  * Copies the spec's destruction tags onto the objects: `userData.destructionMaterial` (SDK material id) and, on part groups,
  * `userData.destructionPart` (the part id, the key @adatechnology/game-destruction-three binds by), `userData.destructionPiece` and
  * `userData.destructionJoint`. Static meshes get the object default; the meshes of a part get the part's tags.
  * Parts merged into a shared group (blind slats) carry the tags of the first part of the group.
  */
+/**
+ * Drawn materials that are a real material of their own, whatever the object is made of: a pane drawn as glass (the window of an oven door, the door of a cabinet,
+ * the screen of a TV, a lantern's globe) breaks as glass, never as the steel or the MDF of the body around it (docs/checklist-ajustes.md §0 grupo G).
+ */
+const DRAWN_MATERIAL: Readonly<Record<string, string>> = { glass: 'glass', emissive: 'glass' }
+
 function tagDestruction(group: ThreeNS.Group, parts: Record<string, ThreeNS.Group>, spec: ObjectSpec): void {
+  tagByBody(group, parts, spec)
+  // what is drawn as a material of its own keeps it, on the body and on every part
+  group.traverse((node) => {
+    const own = DRAWN_MATERIAL[String(node.userData.material ?? '')]
+    const given = String(node.userData.destructionMaterial ?? '')
+    // a part declared as a kind of glass already (tempered glass) keeps its own
+    if (own && (node as ThreeNS.Mesh).isMesh && !given.includes(own)) node.userData.destructionMaterial = own
+  })
+}
+
+function tagByBody(group: ThreeNS.Group, parts: Record<string, ThreeNS.Group>, spec: ObjectSpec): void {
   const body = spec.destruction
   const partGroups = new Set<ThreeNS.Object3D>(Object.values(parts))
   if (body) {

@@ -114,6 +114,8 @@ export type FirstPersonArms = {
   /** `leg: 'left'` plays the foot of the clip (the right foot) as the left one, in a mirror; `hand: 'left'` plays the hands in a mirror (the right hand's punch thrown by the left). */
   play(clip: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): boolean
   stop(): void
+  /** Changes the colours of what the arms and legs wear (a garment put on, `null` giving the first colour back: the sleeve, the cuff, the trousers, the shoes, the skin of gloved hands). */
+  dress(colors: { readonly [Key in keyof FirstPersonColors]?: number | null } & { readonly gloves?: THREE_NS.Object3D | null }): void
   /** The clip being played, or null. */
   readonly playing: string | null
   /** The stance of the last update. */
@@ -123,9 +125,13 @@ export type FirstPersonArms = {
   on(type: 'event', listener: (event: FirstPersonEvent) => void): () => void
   /** The camera-space pose the hand is drawn at (for tests and for hosts that attach things to it). */
   handPose(side: 'R' | 'L'): { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion; grip: number }
+  /** Closes the fingers of a hand on the thing seated in it (`held`, drawn in the world), each until it touches it, as far as the hand's grip asks (the body's `grasp`). Call after the thing was seated in the hand; null leaves them. */
+  grasp(side: 'R' | 'L', held: THREE_NS.Object3D | null): void
   /** Where the arm is drawn, in the camera's space: the shoulder, the elbow and the wrist (for tests of the way an arm reaches a hand). */
   joints(side: 'R' | 'L'): { shoulder: THREE_NS.Vector3; elbow: THREE_NS.Vector3; wrist: THREE_NS.Vector3 }
   /** The foam bubbles drawn now on the arms' hands and forearm (`FirstPersonArmsState.foam`). */
   foam(): Readonly<Record<BodyFoamSurface, number>>
+  /** How full the water drawn now in the arms' cupped hands is, 0..1 (`HandTargets.water` of the targets they follow). */
+  water(): number
   dispose(): void
 }

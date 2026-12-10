@@ -17,6 +17,7 @@
 //   ?ui=0               hide the panels
 //   ?combo=1            start with the punch combo on (N toggles it: jab, cross, hook, uppercut)
 //   ?cam=third          start in third person (V toggles 1st/3rd person at any time; the player's body is in the room)
+//   ?third=1.2,0.45,1.7 the over-the-shoulder view of third person: distance behind, shoulder, height (the room's `thirdPerson`; default the team game's)
 //   ?bodySlots=hip,back where the body puts a weapon away to free the hands (default hip and the long gun's own sling, which every list but the empty one
 //                       gets: a rifle hangs on it and H brings it back; back takes the axes and long tools; ?bodySlots= none: the weapon drops)
 //   ?arena=40           half size of the arena in metres (default 14): the houses area needs room for a whole lot
@@ -61,6 +62,8 @@ const kitWorkers = (() => {
 const deferred = __ROOM_FULL__
 const BENCH_PARAM_PREFIX = 'bench.'
 const locale = params.get('lang') === 'en' ? 'en' : 'pt-BR'
+/** The player's working hand (`?hand=left` plays every hand animation left-handed). */
+const dominantHand = params.get('hand') === 'left' ? 'L' : 'R'
 document.documentElement.lang = locale
 document.title = locale === 'en' ? 'Test room' : 'Sala de testes'
 
@@ -102,6 +105,7 @@ const scenery = isFloorplan || isConnections
 
 // a room that cannot start (no WebGL context on this GPU) says why on the loading screen, not the error of what came after it
 const room = explainingBootErrors(locale, () => createTestRoom({
+  dominantHand,
   THREE,
   // the page's boot made the world and its loop (build.mjs)
   physics: /** @type {any} */ (window).__roomPhysics,
@@ -142,6 +146,7 @@ const room = explainingBootErrors(locale, () => createTestRoom({
   // the first-person view draws arms of its own with the tool in the hands (the viewmodel), over the world with the lens of the tool; the body keeps its arms in third person
   firstPersonArms: createFirstPersonArms(THREE, { rig: { elbowView: [null, null] }, hideWhenIdle: true, clips: defaultCharacterClips().firstPersonClips }),
   strikeComboOn: params.get('combo') === '1',
+  ...(params.has('third') ? { thirdPerson: (([back, side, up]) => ({ back, side, up }))((params.get('third') ?? '').split(',').map(Number)) } : {}),
   ...(params.has('bodySlots') ? { bodySlots: (params.get('bodySlots') ?? '').split(',').filter(Boolean) } : {}),
   // the default page has every ground to try, in lots before the wall; a page that asked for something in particular has the plain floor its tests expect
   ...(deferred && !params.get('area') && !items && !params.get('scenario') && !params.get('scene') ? { ground: terrainLotsGround(locale) } : {}),
@@ -206,8 +211,9 @@ if (room.audio && params.get('localaudio') !== '0' && location.protocol.startsWi
 
 // the player's body (the team game's player, @adatechnology/game-characters-three): seen in third person, hidden in first. V toggles.
 // The first person stays the default; pages that load an area (`window.__THREE` is for them) may start in third.
-// `?body=female` puts a woman's body in (how the body uses things that differ by sex, a toilet)
-room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, params.get('body') === 'female' ? { spec: { fem: true, hs: 'long' }, shirtColor: 0xa8436e } : {}), defaultCharacterClips()))
+// `?body=female` puts a woman's body in (how the body uses things that differ by sex, a toilet); `?hair=short|bun|long|buzz|bald|afro` picks the hair style, `?hairc=RRGGBB` its colour
+const bodySpec = { ...(params.get('body') === 'female' ? { fem: true, hs: 'long' } : {}), ...(params.has('hair') ? { hs: params.get('hair') } : {}), ...(params.has('hairc') ? { hair: params.get('hairc') } : {}) }
+room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { ...(Object.keys(bodySpec).length > 0 ? { spec: bodySpec } : {}), ...(params.get('body') === 'female' ? { shirtColor: 0xa8436e } : {}) }), defaultCharacterClips()))
 if (params.get('cam') === 'third') room.setCameraMode('third')
 // V is the camera; say it once, in the room's language
 room.log.add({ channel: 'action', type: 'hint', text: locale === 'en' ? 'Press V for 1st/3rd person (your body shows in the 3rd).' : 'Aperte V para 1ª/3ª pessoa (seu corpo aparece na 3ª).' })

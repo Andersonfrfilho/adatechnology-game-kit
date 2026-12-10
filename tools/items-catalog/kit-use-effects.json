@@ -1,5 +1,26 @@
 {
-  "$comment": "Use effects of the kit itself, merged after the rules read from the team's game (build-use-effects.ts): `params` adds to an effect of the game (the hand use a host plays for it), `added` puts an effect the game does not have right after the effect named in `after`.",
+  "$comment": "Use effects of the kit itself, merged after the rules read from the team's game (build-use-effects.ts): `params` adds to an effect of the game (the hand use a host plays for it), `added` puts an effect the game does not have right after the effect named in `after`. `replaced` swaps a whole effect of the game by id (the bags of the kit are listed one by one, not by category).",
+  "replaced": {
+    "swap_bag": {
+      "id": "swap_bag",
+      "effect": "swap_bag",
+      "consumes": true,
+      "items": [
+        "fanny_pack",
+        "crossbody_bag",
+        "backpack",
+        "delivery_bag",
+        "hiking_backpack_40l",
+        "military_backpack",
+        "trekking_backpack_70l",
+        "tactical_vest",
+        "tool_belt"
+      ],
+      "params": {
+        "clip": "wear"
+      }
+    }
+  },
   "params": {
     "clean_wound": {
       "clip": "apply_dressing"
@@ -80,6 +101,72 @@
         "params": {
           "clip": "eat_with_cutlery"
         }
+      }
+    },
+    {
+      "after": "equip_melee",
+      "effect": {
+        "id": "wear_clothing",
+        "effect": "wear",
+        "consumes": true,
+        "params": {
+          "clip": "wear"
+        },
+        "category": [
+          "clothing"
+        ]
+      }
+    },
+    {
+      "after": "wear_clothing",
+      "effect": {
+        "id": "read_text",
+        "effect": "read",
+        "consumes": false,
+        "params": {
+          "clip": "read"
+        },
+        "items": [
+          "note",
+          "letter",
+          "bill",
+          "flyer",
+          "postcard",
+          "city_map",
+          "road_map",
+          "documents",
+          "notebook",
+          "photo"
+        ],
+        "category": [
+          "books"
+        ]
+      }
+    },
+    {
+      "after": "read_text",
+      "effect": {
+        "id": "operate_device",
+        "effect": "operate",
+        "consumes": false,
+        "params": {
+          "clip": "operate_device"
+        },
+        "items": [
+          "remote_control",
+          "car_alarm_remote",
+          "mobile_phone",
+          "laptop",
+          "windup_alarm_clock",
+          "cordless_drill",
+          "headlamp",
+          "led_camp_lantern",
+          "night_vision_goggles",
+          "cb_radio",
+          "military_radio",
+          "portable_generator",
+          "electric_fence_energizer"
+        ]
       }
     }
   ]

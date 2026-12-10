@@ -9,7 +9,7 @@ import type { Structure } from '@adatechnology/game-floorplan-structure'
 import { debrisFamily, MATERIALS } from '@adatechnology/game-destruction'
 import type { DebrisFamily, DestructibleSpec } from '@adatechnology/game-destruction'
 import { createHousehold, createRecorder, HOUSEHOLD_TYPES } from '@adatechnology/game-interactables-household'
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import { DEFAULT_MATERIAL_IDS } from '@adatechnology/game-vegetation'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -129,7 +129,7 @@ describe('every part of the kit objects has a real material, and the right one f
     for (const { type } of defaultFurnitureCatalog()) {
       let made: { spec: DestructibleSpec } | undefined
       try {
-        made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } }) as { spec: DestructibleSpec } | undefined
+        made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } }) as { spec: DestructibleSpec } | undefined
       } catch {
         continue
       }
@@ -155,7 +155,7 @@ describe('every part of the kit objects has a real material, and the right one f
   })
 
   it('vegetation materials', () => {
-    const expected: Readonly<Record<string, DebrisFamily>> = { wood: 'wood', woodDry: 'wood', foliage: 'soft', flowers: 'soft', fruit: 'soft', pot: 'masonry', soil: 'soil', cactus: 'soft' }
+    const expected: Readonly<Record<string, DebrisFamily>> = { wood: 'wood', woodDry: 'wood', foliage: 'soft', flowers: 'soft', fruit: 'soft', pot: 'masonry', soil: 'soil', cactus: 'soft', hanger: 'soft' }
     for (const [key, material] of Object.entries(DEFAULT_MATERIAL_IDS)) {
       expect(BY_ID.has(material), `${key} -> ${material}`).toBe(true)
       expect(familyOf(material), key).toBe(expected[key])

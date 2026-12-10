@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backblastEffect, blastEffect, createArsenal } from '../src'
+import { backblastEffect, blastEffect, createArsenal, isMotorBurning, isTracerBurning } from '../src'
 import type { Detonation, ExplosiveBody, ExplosiveEvent, SurfaceProbe, Use, Vec3 } from '../src'
 
 const FRAME = 1 / 60
@@ -87,16 +87,77 @@ describe('rocket launcher (Arsenal §13: arming distance 10 m, backblast 5 m, a 
     expect(body.travelled).toBeGreaterThanOrEqual(10)
   })
 
-  it('drops with gravity (9.8 m/s², jogo.js 68303) and bursts on the ground with the flight time of the speed', () => {
-    const use = useOf('rpg_7')
-    const body = bodyOf(use)
-    const events = run(body, GROUND)
-    const detonation = detonationOf(events)
+  it('drops with gravity (9.8 m/s², jogo.js 68303) and bursts on the ground, slowed by the air (M72: the motor burns out in the tube)', () => {
+    const body = bodyOf(useOf('m72_law'))
+    const detonation = detonationOf(run(body, GROUND))
     const fallTime = Math.sqrt((2 * ORIGIN[1]) / 9.8)
     expect(detonation?.cause).toBe('impact')
     expect(detonation?.at).toBeGreaterThan(fallTime - 2 * FRAME)
     expect(detonation?.at).toBeLessThan(fallTime + 2 * FRAME)
-    expect(detonation?.point[2]).toBeCloseTo(-117 * (detonation?.at ?? 0), 0)
+    // level flight under quadratic drag: x(t) = ln(1 + k·v0·t) / k, k = ½ρ·Cd·A / m of the 66 mm rocket (1 kg, Cd 0.4)
+    const k = (0.5 * 1.225 * 0.4 * Math.PI * 0.033 ** 2) / 1.0
+    const at = detonation?.at ?? 0
+    expect(detonation?.point[2]).toBeCloseTo(-Math.log(1 + k * 145 * at) / k, 0)
+  })
+
+  it('the PG-7V sustainer lights 0.1 s out and carries it further than its 117 m/s launch speed would', () => {
+    const detonation = detonationOf(run(bodyOf(useOf('rpg_7')), GROUND))
+    expect(detonation?.cause).toBe('impact')
+    expect(-(detonation?.point[2] ?? 0)).toBeGreaterThan(117 * (detonation?.at ?? 0))
+  })
+
+  it('tells when the motor burns: the PG-7V lights at 0.1 s and burns out at 1.1 s; the AT4, the M72 and the Carl Gustaf burn out in the tube', () => {
+    const rpg = bodyOf({ ...useOf('rpg_7'), velocity: [0, 117, 0] } as Use)
+    const burning: number[] = []
+    const events: ExplosiveEvent[] = []
+    for (let t = FRAME; t < 3; t += FRAME) {
+      events.push(...rpg.step(FRAME))
+      if (rpg.motorBurning) burning.push(rpg.age)
+    }
+    expect(events.filter((event) => event.type === 'ignite' || event.type === 'burnout')).toEqual([
+      { type: 'ignite', at: 0.1 },
+      { type: 'burnout', at: 1.1 },
+    ])
+    expect(Math.min(...burning)).toBeGreaterThanOrEqual(0.1)
+    expect(Math.max(...burning)).toBeLessThan(1.1)
+    expect(isMotorBurning(arsenal.explosives.get('pg7v')?.flight, 0.6)).toBe(true)
+    for (const tube of ['at4', 'm72_law', 'carl_gustaf_m4']) {
+      const body = bodyOf({ ...useOf(tube), velocity: [0, 200, 0] } as Use)
+      const seen = run(body, undefined, 3)
+      expect(seen.some((event) => event.type === 'ignite')).toBe(false)
+      expect(body.motorBurning).toBe(false)
+    }
+  })
+
+  // the AT4's HEAT round carries a tracer in its fin assembly (US Navy Seabee Combat Handbook, M136: "a fin assembly with tracer element"); no source gives its
+  // burn, so it burns as long as the round takes to reach 550 m, the distance the firer sees the M287 trainer's M939 tracer to (FM 23-25)
+  it('tells when the tracer burns: the AT4 round lights it with the launch and it goes out about 550 m down range; no other round has one', () => {
+    const at4 = bodyOf(useOf('at4'))
+    expect(at4.tracerBurning).toBe(true)
+    const events: ExplosiveEvent[] = []
+    let outAt = Number.NaN
+    for (let t = 0; t < 4 && !at4.done; t += FRAME) {
+      events.push(...at4.step(FRAME))
+      if (!at4.tracerBurning && Number.isNaN(outAt)) outAt = at4.travelled
+    }
+    const burn = arsenal.explosives.get('at4_84mm')?.flight?.tracer?.burn ?? 0
+    expect(events.filter((event) => event.type === 'tracer_out')).toEqual([{ type: 'tracer_out', at: burn }])
+    expect(outAt).toBeGreaterThan(540)
+    expect(outAt).toBeLessThan(580)
+    expect(isTracerBurning(arsenal.explosives.get('at4_84mm')?.flight, burn - 0.01)).toBe(true)
+    expect(isTracerBurning(arsenal.explosives.get('at4_84mm')?.flight, burn)).toBe(false)
+    for (const tube of ['rpg_7', 'm72_law', 'carl_gustaf_m4']) {
+      const body = bodyOf({ ...useOf(tube), velocity: [0, 200, 0] } as Use)
+      expect(body.tracerBurning).toBe(false)
+      expect(run(body, undefined, 3).some((event) => event.type === 'tracer_out')).toBe(false)
+    }
+  })
+
+  it('a round that goes off puts its tracer out with it', () => {
+    const at4 = bodyOf(useOf('at4'))
+    run(at4, wallAt(-30), 1)
+    expect(at4.done).toBe(true)
+    expect(at4.tracerBurning).toBe(false)
   })
 
   it('with unarmedImpact dud it is a dud when the ground is closer than the arming distance, armed when farther', () => {

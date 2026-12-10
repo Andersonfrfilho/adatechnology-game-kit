@@ -82,24 +82,26 @@ describe('the engine bay holds the smoke under the hood', () => {
     const sources = (car.d.vehicle as unknown as { emitters: { kind: string; p: { x: number; y: number; z: number } }[] }).emitters.filter((e) => e.kind !== 'exhaust')
     // the kit still places the engine's sources over the engine (some of them over the lid): where they give off is what changed
     expect(sources.some((e) => e.p.y > bay.top)).toBe(true)
-    car.requests.length = 0
+    // each source is lit once, where it stands, and the host follows it (it may be lit while the engine heats: nothing is cleared)
     car.tick(4)
     // what was given off over the bay's footprint (the exhaust, a tyre on fire beside it and the fuel stain's fire are elsewhere)
     const engineSmoke = car.requests.filter((r) => {
       const at = local(shut, r.point)
       return Math.abs(at[0]) <= shut.halfSize[0] && Math.abs(at[2]) <= shut.halfSize[2]
     })
-    expect(engineSmoke.length).toBeGreaterThan(20)
-    for (const r of engineSmoke) expect(local(shut, r.point)[1], `${r.effect} born at ${r.point.map((v) => v.toFixed(2)).join(' ')}`).toBeLessThanOrEqual(shut.halfSize[1])
+    // one lasting SDK fire or plume per source, not a sprite per puff
+    expect(engineSmoke.length).toBeGreaterThanOrEqual(2)
+    expect(car.requests.some((r) => r.effect === 'particle_glow' || r.effect === 'particle_puff')).toBe(false)
     // inside the closed space itself: under the lid and over the floor
     for (const r of engineSmoke) expect(inside(shut, r.point), `${r.effect} born at ${r.point.map((v) => v.toFixed(2)).join(' ')}`).toBe(true)
     // a flame is born at its full size: all of it under the lid, not only its middle (its tips showed through the hood)
-    const flames = engineSmoke.filter((r) => r.effect === 'particle_glow')
-    expect(flames.length).toBeGreaterThan(5)
+    const flames = engineSmoke.filter((r) => r.effect === 'volumetric_fire')
+    expect(flames.length).toBeGreaterThan(0)
     for (const r of flames) {
-      const size = (r.values as { size: number }).size
-      expect(local(shut, r.point)[1] + size / 2, `a flame ${size.toFixed(2)} m across born at ${r.point.map((v) => v.toFixed(2)).join(' ')}`).toBeLessThanOrEqual(shut.halfSize[1] + 1e-6)
+      const radius = r.values.radius!
+      expect(local(shut, r.point)[1] + radius, `a flame ${radius.toFixed(2)} m wide born at ${r.point.map((v) => v.toFixed(2)).join(' ')}`).toBeLessThanOrEqual(shut.halfSize[1] + 1e-6)
     }
+    expect(engineSmoke.some((r) => r.effect === 'volumetric_smoke')).toBe(true)
   })
 
   it('a shut hood closes the bay: the smoke leaves by the cowl, the seams and the grille, each only at its rate, and nowhere through the lid', () => {

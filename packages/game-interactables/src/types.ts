@@ -11,7 +11,7 @@
  * (front = +z, origin at the center of the footprint on the floor, meters). `World` converts them with the object's `Transform`.
  */
 
-import type { BodyGesture, CarryHands, ItemTool, Thumbnail } from '@adatechnology/game-contracts'
+import type { BodyGesture, CarryHands, ItemTool, KnobTurn, Thumbnail } from '@adatechnology/game-contracts'
 import type { BasinDrain, BasinDrainSave } from './basin-drain'
 import type { PartPhysics } from './part-physics'
 
@@ -36,8 +36,10 @@ export interface Transform {
  * - `scale`: scale along `axis` from 1 to `scale` (blinds being raised, curtains bunching).
  * - `rocker`: small rotation like `hinge`, snaps (switches).
  * - `knob`: rotation like `hinge`, for stove knobs and valves.
+ * - `spin`: turns round `axis` through the pivot for as long as a device that names it runs (`DeviceSpec.turns`: a washing machine's drum, a microwave's
+ *   turntable); no hand toggles it and its t stays 0.
  */
-export type MotionKind = 'hinge' | 'slide' | 'scale' | 'rocker' | 'knob'
+export type MotionKind = 'hinge' | 'slide' | 'scale' | 'rocker' | 'knob' | 'spin'
 
 export interface Motion {
   kind: MotionKind
@@ -163,6 +165,11 @@ export interface SlotSpec {
   part?: string
   /** The item lies on its side, its height along `x` or `z` (a toothbrush or a tube laid on a counter); left out, it stands up. */
   lay?: 'x' | 'z'
+  /**
+   * The destruction parts the stack rests on (the board under it, the drawer it rides in), measured by the object's assembly. The stack stays in the slot only
+   * while one of them is whole and still part of the object; once none is, the host lets it fall as a loose item. Left out, the host measures it from what is drawn.
+   */
+  on?: string[]
 }
 
 export interface ContainerSpec {
@@ -240,6 +247,10 @@ export interface DeviceSpec {
   fixture?: string
   /** For screens: the lit face, object-local (its centre, width and height; it faces +z), where a host draws the picture of the channel. */
   display?: { center: Vec3; w: number; h: number }
+  /** A `spin` part of the same object that turns while this device runs and is powered (a washing machine's drum), at `rpm` turns a minute. */
+  turns?: { part: string; rpm: number }
+  /** Id of the loop sound heard at the object while this device runs and is powered (`washer_wash`, `fridge_hum`); a host that does not know it stays silent. */
+  hum?: string
 }
 
 export interface FuelSourceSpec {
@@ -428,6 +439,8 @@ export interface BowlSpec {
 export type UseSpec =
   | { id: string; do: 'program'; device: string; seconds: number; label: string; access?: string }
   | { id: string; do: 'put_in'; container: string; label: string }
+  /** The thing in the hand that goes on a burner (cookware: a pot, a pan) is set on it. Every burner offers it (`usesOf`): no builder declares it. */
+  | { id: string; do: 'put_on'; burner: string; label: string }
   | { id: string; do: 'empty'; container: string; label: string }
   | { id: string; do: 'fill'; bowl: string; label: string }
   | {
@@ -726,6 +739,8 @@ export interface Interactable {
   kind: Action['do']
   /** What the body does to work it (`GESTURE_OF_ACTION`; CLAUDE.md §18): absent when the host does it with a move of its own (a leaf, a seat, a take). */
   gesture?: BodyGesture
+  /** How the knob of a `turn` goes when this is worked now (axis in the world, the angle from where it stands to where the toggle sends it): the hand turns with it. */
+  turn?: KnobTurn
   pos: Vec3
   radius: number
   /** Current localized prompt as one phrase (`verb` + `object`). It never contains a key hint such as "E:"; the host adds its own. */

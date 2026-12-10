@@ -101,6 +101,10 @@ engine.occludedVoices() // [{ id, lossDb: 42, gain: 0.008, cutoff: 800 }]
   past either starts the extra voices at a guess (the nearest measured voice within 2 m, else the last result for that spot, else clear) without querying,
   and the next `setListener`s measure them first, oldest first, within the same budgets (at least one per call), gliding to the exact measure. A stopped or ended voice keeps its nodes for 0.1 s so a fade is not cut. The reverb send goes through the same lowpass and gain.
   A recipe with `falloff.model: 'none'` (interface, own steps) is never occluded.
+- **Moving loops.** A recorded loop placed with `set({ position, velocity })` plays its takes at the Doppler rate against the listener
+  (`dopplerRate`: `(c + v_listener·u) / (c + v_source·u)`, kept within `DOPPLER_RANGE`; `Listener.velocity` is optional, still by default), higher
+  coming closer and lower going away, and a placed recorded loop is muffled with the distance like a one-shot of the sound (`cutoffK`). A rocket's
+  motor rides its round this way. Recipe loops keep their pitch.
 - Sounds without a `position` and loops are not occluded. The older `occlusion: (point) => 0..1` callback still works (one value when the sound plays).
 - Pure parts: `hitLossDb`, `totalLossDb`, `occlusionState`, `createOcclusionTracker`.
 - `createRaycastOcclusion(world, { maxHits, step, minObjectRadius })` builds the query from any world that answers rays and names a part's material (a
@@ -168,6 +172,9 @@ engine.play('pistol_9mm', { position: [10, 0, -40], environment: 'indoor', delay
   after `loadKitSamples` keeps the kit's numbers for the id (bus, level, falloff) and plays the game's takes; an id the kit lacks is added. A whole
   folder laid out like the kit's, with its own `manifest.json`: `loadKitSamples(engine, { baseUrl: './game-sfx/', id: 'game_samples' })` after the
   kit's. Nothing in the kit changes.
+- **A piece of a take as a sound of its own**: `KIT_SAMPLE_CUTS` (cut id → source id, the second each take starts at, how long it plays), added by
+  `kitSampleBank` and by `withCuts(samples, cuts)` for any bank. `rocket_launch_blast` is the tube's burst of each `rocket_launch` take, without the
+  motor's hiss after it (the motor rides the round while it burns). `kitSampleBank(manifest, { cuts: {} })` adds none.
 - On this machine, `scripts/sfx-dir.mjs` says where the files are: the kit's own folder, or `KIT_SFX_DIR` / `KIT_SFX_INBOX`, or `.sfx-local.json` at
   the repo root (ignored by git) `{ "kit": "../zombiada/assets/sfx", "inbox": "../zombiada/assets/sfx-originais" }` to try a game's set in the
   kit's pages. The test room links them into `dist/sfx/`. Git (CI and pre-commit, `tools/local-audio/local-audio.mjs guard-git`) takes only the

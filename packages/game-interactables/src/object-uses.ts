@@ -3,6 +3,7 @@
  * the hand holds put inside when it fits, a container emptied, a bowl filled from the hand, a basin soiled and washed by its flush. The rules are the data's: the
  * container's inside, the bowl's capacity and what it accepts, the access part that must be open (or closed, for a program).
  */
+import { burnerPlaces, burnerPlaceText } from './burner-place'
 import type { BodyGesture, ControlBodyAction, ControlledHand, ItemControl, ItemControlResult, ItemControlsHost } from '@adatechnology/game-contracts'
 
 import type { BasinDrainState } from './basin-drain'
@@ -82,9 +83,22 @@ type Verdict = { readonly available: true } | { readonly available: false; reado
 const YES: Verdict = { available: true }
 const no = (reason: string, vars?: Record<string, string>): Verdict => ({ available: false, reason, ...(vars ? { vars } : {}) })
 
+/** A burner's top a pot stands on: its point, a little over it (metres). */
+const ON_BURNER = 0.02
+
+/**
+ * The uses of an object: the ones its builder declares, and the ones every object of its kind has by what it is: every burner takes the cookware in the hand
+ * (`put_on`), so a stove, a camp stove or a grill never misses it (docs/checklist-ajustes.md §0 grupo C).
+ */
+export function usesOf(spec: Pick<ObjectSpec, 'uses' | 'burners'>): UseSpec[] {
+  const onBurners = (spec.burners ?? []).map((burner): UseSpec => ({ id: `put_on_${burner.id}`, do: 'put_on', burner: burner.id, label: 'use.put_on' }))
+  return [...(spec.uses ?? []), ...onBurners]
+}
+
 export function createUses(options: UsesOptions): Uses {
   const { spec, world, objectId } = options
-  const all = spec.uses ?? []
+  const all = usesOf(spec)
+  const burners = new Map((spec.burners ?? []).map((b) => [b.id, b]))
   const containers = new Map<string, ContainerSpec>((spec.containers ?? []).map((c) => [c.id, c]))
   const bowls = new Map<string, BowlSpec>((spec.bowls ?? []).map((b) => [b.id, b]))
   const level = new Map<string, number>((spec.bowls ?? []).map((b) => [b.id, Math.min(b.capacity, b.level ?? 0)]))
@@ -116,6 +130,9 @@ export function createUses(options: UsesOptions): Uses {
         if (!c || !accessOpen(host, c.access)) return no('requires_open')
         return fitsInVolume(hand.size, c.volume.half) ? YES : no('not_fit')
       }
+      case 'put_on':
+        if (!hand) return no('hand_empty')
+        return hand.tools?.includes('cookware') ? YES : no('not_cookware')
       case 'empty':
         return accessOpen(host, containers.get(use.container)?.access) ? YES : no('requires_open')
       case 'fill': {
@@ -171,7 +188,12 @@ export function createUses(options: UsesOptions): Uses {
     bowl: world.t(`bowl.${use.do === 'fill' ? (bowls.get(use.bowl)?.holds ?? 'food') : 'food'}`),
   })
 
-  const labelOf = (use: UseSpec, host: ItemControlsHost): string => world.t(use.do === 'put_in' && !host.hand() ? 'use.put_in.none' : use.label, textVars(use, host))
+  const places = burnerPlaces(spec.burners ?? [])
+  const labelOf = (use: UseSpec, host: ItemControlsHost): string => {
+    const text = world.t((use.do === 'put_in' || use.do === 'put_on') && !host.hand() ? `use.${use.do}.none` : use.label, textVars(use, host))
+    const place = use.do === 'put_on' ? burnerPlaceText(places.get(use.burner), (word) => world.t(word)) : ''
+    return place ? `${text} (${place})` : text
+  }
 
   const runUse = (use: UseSpec, host: ItemControlsHost): ItemControlResult => {
     const vars = textVars(use, host)
@@ -184,6 +206,10 @@ export function createUses(options: UsesOptions): Uses {
       case 'put_in': {
         const c = containers.get(use.container) as ContainerSpec
         return host.placeHand(c.volume.center) ? { ok: true, text: world.t('done_put_in', vars) } : { ok: false, text: world.t('not_fit', vars) }
+      }
+      case 'put_on': {
+        const at = burners.get(use.burner)?.pos ?? [0, 0, 0]
+        return host.placeHand([at[0], at[1] + ON_BURNER, at[2]]) ? { ok: true, text: world.t('done_put_on', vars) } : { ok: false, text: world.t('not_fit', vars) }
       }
       case 'empty': {
         const c = containers.get(use.container) as ContainerSpec
@@ -242,7 +268,9 @@ export function createUses(options: UsesOptions): Uses {
           ? containers.get(use.container)?.volume.center
           : use.do === 'fill'
             ? bowls.get(use.bowl)?.center
-            : undefined
+            : use.do === 'put_on'
+              ? burners.get(use.burner)?.pos
+              : undefined
     return at ? { gesture, at: [at[0], at[1], at[2]] } : null
   }
 

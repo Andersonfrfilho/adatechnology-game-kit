@@ -160,7 +160,8 @@ describe('what moving the smoke makes per frame', () => {
     // cabins' stream, and the dust of a blast began to be born from the blast itself; the blast's stones stop at the walls too (546 more stops, and the trail a hot stone leaves follows it off the wall); and when a puff came to keep three
     // cuts, a corner's walls (one probe a turn more for the third cut, each way looked along less often, and the wall a cut holds looked at again from off its face: 1774 fewer stops, the puffs moved as before))
     // and again when a particle inside a closed space began to be held its own pad off the walls (by its middle at the wall, half a flame stood out through a car's roof): 122 more stops
-    expect(stopped, message).toBe(39120)
-    expect(hash.digest('hex'), message).toBe('6d90ecf7f45eab2852ebccda466b4d6569a684b8ea438602d9ece19b418d9a61')
+    // and again when the rocket blasts (at4_84mm among them) stopped smoking for 6.5 s: smoke of at most 4 s, 126 fewer stops
+    expect(stopped, message).toBe(38994)
+    expect(hash.digest('hex'), message).toBe('34853a798398e10d272744322f060a1f940cb4b02b9aebc1735c620900cf3b44')
   })
 })

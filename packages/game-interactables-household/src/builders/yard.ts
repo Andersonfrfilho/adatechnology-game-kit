@@ -114,6 +114,42 @@ export function wheelieBin(c: Ctx): void {
   c.add('damage', { target: 'self', kind: 'plastic', hp: 60 })
 }
 
+/** Facets of the half-pipe roof of the post mailbox. */
+const ARCH_PANELS = 6
+
+/** Half-width at height `y` over the spring line of the arch whose `panels` facets stand `apothem` from its axis (-1 over the top). */
+const archHalfWidth = (y: number, apothem: number, panels: number): number => {
+  let half = Infinity
+  for (let k = 0; k < panels; k++) {
+    const angle = ((k + 0.5) * Math.PI) / panels
+    if (Math.cos(angle) > 1e-9) half = Math.min(half, (apothem - y * Math.sin(angle)) / Math.cos(angle))
+    else if (y * Math.sin(angle) > apothem) return -1
+  }
+  return half
+}
+
+/**
+ * The boards that close the end of an arch of `panels` facets (the D of a post mailbox, back and flap): stacked from the spring line, each as wide as the
+ * outside of the arch at its top, so none sticks out of the arch and together they cover its inside (the room under the facets, `inner` from the axis).
+ * `[bottom, top, half-width]` over the spring line. The old end was a whole disc round the spring line: its lower half hung under the box.
+ */
+export function archEndBoards(outer: number, inner: number, panels: number): [number, number, number][] {
+  const boards: [number, number, number][] = []
+  for (let bottom = 0; bottom < inner - 1e-6;) {
+    const need = archHalfWidth(bottom, inner, panels)
+    let low = bottom
+    let high = outer
+    for (let i = 0; i < 40; i++) {
+      const mid = (low + high) / 2
+      if (archHalfWidth(mid, outer, panels) >= need) low = mid
+      else high = mid
+    }
+    boards.push([bottom, low, archHalfWidth(low, outer, panels)])
+    bottom = low
+  }
+  return boards
+}
+
 export function mailbox(c: Ctx): void {
   const { hd } = c
   const style = c.region.mailbox.style
@@ -133,26 +169,42 @@ export function mailbox(c: Ctx): void {
   const x1 = bw / 2
   const z0 = -hd + 0.02
   c.b('metal', x0, by, z0, x1, by + t, zf, shade(col, 0.85))
-  c.b('metal', x0, by + t, z0, x0 + t, by + bh, zf, col)
-  c.b('metal', x1 - t, by + t, z0, x1, by + bh, zf, col)
-  c.b('metal', x0 + t, by + t, z0, x1 - t, by + bh, z0 + t, shade(col, 0.9))
+  // an arched roof starts at the spring line: the walls stand up to it and the box under it is hollow, so the letters lie in an open cavity
+  const wallTop = style === 'post' ? by + bh - bw / 2 : by + bh
+  c.b('metal', x0, by + t, z0, x0 + t, wallTop, zf, col)
+  c.b('metal', x1 - t, by + t, z0, x1, wallTop, zf, col)
+  c.b('metal', x0 + t, by + t, z0, x1 - t, wallTop, z0 + t, shade(col, 0.9))
   const lin = 0xdadcdc
   // the liner stops 4 mm behind the flap, which closes over the floor's front edge
   c.b('plain', x0 + t, by + t, z0 + t, x1 - t, by + t + 0.003, zf - 0.004, lin)
-  c.b('plain', x0 + t, by + t + 0.003, z0 + t, x0 + t + 0.003, by + bh - 0.01, zf - 0.004, lin)
-  c.b('plain', x1 - t - 0.003, by + t + 0.003, z0 + t, x1 - t, by + bh - 0.01, zf - 0.004, lin)
+  // (up to the spring line only: over it the arch closes in, and a liner up to the top came out through the roof)
+  c.b('plain', x0 + t, by + t + 0.003, z0 + t, x0 + t + 0.003, wallTop - 0.01, zf - 0.004, lin)
+  c.b('plain', x1 - t - 0.003, by + t + 0.003, z0 + t, x1 - t, wallTop - 0.01, zf - 0.004, lin)
+  // the D that closes the arch at the back and on the flap (post style)
+  const outer = (bw / 2) * Math.cos(Math.PI / (2 * ARCH_PANELS))
+  const endBoards = style === 'post' ? archEndBoards(outer, outer - t, ARCH_PANELS) : []
   if (style === 'post') {
-    // arched roof (half cylinder look: full cylinder along z, lower half hidden by the box)
-    c.rod('metal', 'z', 0, by + bh - bw / 2, (z0 + zf) / 2, bw / 2, zf - z0, col, 'cyl')
-    c.b('metal', x0, by + t, z0, x1, by + bh - bw / 2, zf, col) // keeps the lower half solid
+    // arched roof: a half-pipe of facets whose corners stand on the circle of the walls (the lowest on top of them), nothing solid under it
+    const chord = 2 * (bw / 2) * Math.sin(Math.PI / (2 * ARCH_PANELS))
+    for (let k = 0; k < ARCH_PANELS; k++) {
+      const angle = ((k + 0.5) * Math.PI) / ARCH_PANELS
+      const mid = outer - t / 2
+      c.box('metal', round3(mid * Math.cos(angle)), round3(wallTop + mid * Math.sin(angle) - t / 2), (z0 + zf) / 2, round3(chord), t, zf - z0, col, 0, 0, angle + Math.PI / 2)
+    }
+    // the back of the arch, just inside the roof's back edge
+    for (const [bottom, top, half] of endBoards) c.b('metal', -round3(half), round3(wallTop + bottom), z0 + t, round3(half), round3(wallTop + top), z0 + 2 * t, shade(col, 0.9))
   } else {
     c.b('metal', x0 - 0.01, by + bh, z0 - 0.005, x1 + 0.01, by + bh + 0.02, zf + 0.01, shade(col, 1.1)) // flat roof with overhang
     c.b('plain', -0.06, by + bh * 0.5, zf, 0.06, by + bh * 0.5 + 0.045, zf + 0.002, 0xf2f0e6) // address plate
   }
-  // front flap, hinged at the bottom
+  // front flap, hinged at the bottom: on the post box a D, the board up to the spring line and the end of the arch over it
+  const flapColor = shade(col, 1.08)
   dropDoor(c, {
-    id: 'flap', x0: x0 + 0.002, x1: x1 - 0.002, y0: by + t, y1: by + bh, zf: zf + 0.01, t: 0.012, color: shade(col, 1.08), inner: lin, angle: 1.55, handle: 'knob',
+    id: 'flap', x0: x0 + 0.002, x1: x1 - 0.002, y0: by + t, y1: wallTop, zf: zf + 0.01, t: 0.012, color: flapColor, inner: lin, angle: 1.55, handle: 'knob',
     label: 'prompt.mailbox_flap',
+    extra: () => {
+      for (const [bottom, top, half] of endBoards) c.b('plain', -round3(half), round3(wallTop + bottom), zf - 0.002, round3(half), round3(wallTop + top), zf + 0.006, flapColor)
+    },
   })
   if (style === 'post') {
     const fx = x1 + 0.004

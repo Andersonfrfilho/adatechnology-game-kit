@@ -15,7 +15,7 @@ export interface CrownAnchor {
 /**
  * Draw the trunk and every branch as separate wood pieces: 'trunk', then 'branch0'..'branch5' (a main branch, i.e. level 1, with all
  * the branches that grow from it). `draw(branch, index)` draws one branch (index -1 is the trunk).
- * Returns the anchors that `splitCrown` uses to hand foliage to the nearest main branch.
+ * Returns the anchors that `crownPicker` uses to hand each mass of foliage to the branch it grows on.
  */
 export function drawTreeWood(ctx: Ctx, tree: { trunk: Branch; branches: Branch[] }, draw: (br: Branch, index: number) => void): CrownAnchor[] {
   ctx.piece('trunk', 'trunk')
@@ -44,43 +44,64 @@ export function drawTreeWood(ctx: Ctx, tree: { trunk: Branch; branches: Branch[]
   return anchors
 }
 
+/** Distance from `p` to the segment `a`-`b`, with heights divided by `squash` (a squashed clump measured as a ball). */
+function squashedSegmentDistance(p: Vec3, a: Vec3, b: Vec3, squash: number): number {
+  const ab: Vec3 = [b[0] - a[0], (b[1] - a[1]) / squash, b[2] - a[2]]
+  const ap: Vec3 = [p[0] - a[0], (p[1] - a[1]) / squash, p[2] - a[2]]
+  const lengthSq = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2]
+  const t = lengthSq > 0 ? Math.max(0, Math.min(1, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / lengthSq)) : 0
+  return Math.hypot(ap[0] - ab[0] * t, ap[1] - ab[1] * t, ap[2] - ab[2] * t)
+}
+
+/** A mass of leaves: a clump of centre `p`, radius `r`, squashed by `sq` in height. */
+export interface LeafMass {
+  p: Vec3
+  r: number
+  sq: number
+}
+
+/** Hands what is drawn next to the crown of the mass of leaves of centre `center` (see `crownPicker`). */
+export type EnterCrown = (center: Vec3, radius: number, squash: number) => void
+
 /**
- * Relabel the foliage / flower triangles tagged 'crown' so each goes to the crown of the nearest main branch (by triangle center
- * to the nearest branch end). Call after the crown geometry was emitted.
+ * Returns `crownsFor(masses)`, which, given the clumps of the crown, returns `enterCrown`: call it before drawing a mass of leaves (a clump with its leaves, blossoms
+ * and twig, a strip hanging from a branch) and the mass goes, whole, to one crown. The clump nearest the top of the trunk is the trunk's own crown (its leader); every
+ * other mass goes to the crown of the drawn branch it sits deepest in (or nearest to). Handing each triangle to the nearest branch end instead cut clumps into slivers
+ * held by a branch they did not touch.
  */
-export function splitCrown(ctx: Ctx, anchors: CrownAnchor[]): void {
-  if (anchors.length <= 1) {
-    return
-  }
-  for (const b of [ctx.foliage, ctx.flowers, ctx.wood]) {
-    const nTri = b.idx.length / 3
-    for (let t = 0; t < nTri; t++) {
-      if (b.triTag[t] !== 'crown') continue
-      let cx = 0
-      let cy = 0
-      let cz = 0
-      for (let k = 0; k < 3; k++) {
-        const v = b.idx[t * 3 + k] * 3
-        cx += b.pos[v]
-        cy += b.pos[v + 1]
-        cz += b.pos[v + 2]
+export function crownPicker(ctx: Ctx, anchors: CrownAnchor[]): (masses: readonly LeafMass[]) => EnterCrown {
+  const crownOf = new Map(anchors.map((anchor) => [anchor.branchId, anchor.crownId]))
+  const leader = anchors[0]
+  const top = leader?.points[0]
+  const branches = ctx.wood.tubes.filter((tube) => crownOf.has(tube.tag) && tube.tag !== leader?.branchId)
+  const wood = branches.length > 0 ? branches : ctx.wood.tubes.filter((tube) => crownOf.has(tube.tag))
+  return (masses) => {
+    let leaderMass: Vec3 | undefined
+    let leaderGap = Infinity
+    for (const mass of top ? masses : []) {
+      const gap = squashedSegmentDistance(mass.p, top as Vec3, top as Vec3, mass.sq) - mass.r
+      if (gap < leaderGap) {
+        leaderGap = gap
+        leaderMass = mass.p
       }
-      cx /= 3
-      cy /= 3
-      cz /= 3
-      let best = anchors[0]
-      let bd = Infinity
-      for (const a of anchors) {
-        for (const p of a.points) {
-          const d = (p[0] - cx) ** 2 + (p[1] - cy) ** 2 + (p[2] - cz) ** 2
-          if (d < bd) {
-            bd = d
-            best = a
+    }
+    return (center, radius, squash) => {
+      if (leader && center === leaderMass) {
+        ctx.piece(leader.crownId, 'crown', leader.branchId)
+        return
+      }
+      let best = wood[0]?.tag ?? leader?.branchId ?? 'trunk'
+      let bestDepth = Infinity
+      for (const tube of wood) {
+        for (let i = 0; i + 1 < tube.path.length; i++) {
+          const depth = squashedSegmentDistance(center, tube.path[i], tube.path[i + 1], squash) - radius - Math.max(tube.radii[i] ?? 0, tube.radii[i + 1] ?? 0)
+          if (depth < bestDepth) {
+            bestDepth = depth
+            best = tube.tag
           }
         }
       }
-      b.triTag[t] = best.crownId
-      if (!ctx.pieceMeta.has(best.crownId)) ctx.pieceMeta.set(best.crownId, { kind: 'crown', parent: best.branchId })
+      ctx.piece(crownOf.get(best) ?? 'crown', 'crown', best)
     }
   }
 }

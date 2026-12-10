@@ -20,6 +20,8 @@ const WATER_TEMPERATURE = 18
 const FLUIDS: Readonly<Record<string, FluidFixture>> = {
   sink_kitchen: { liters: 4, capacity: 14, size: [0.5, 0.16, 0.36], opening: 0.2 },
   sink_bathroom: { liters: 2, capacity: 6, size: [0.34, 0.12, 0.28], opening: 0.15 },
+  gourmet_counter: { liters: 4, capacity: 14, size: [0.5, 0.16, 0.36], opening: 0.2 },
+  gourmet_counter_small: { liters: 4, capacity: 14, size: [0.5, 0.16, 0.36], opening: 0.2 },
   utility_sink: { liters: 8, capacity: 28, size: [0.5, 0.25, 0.4], opening: 0.22 },
   toilet: { liters: 3, capacity: 6, size: [0.3, 0.18, 0.3], opening: 0.14 },
 }

@@ -53,6 +53,10 @@ export const buildProfessions = ({ elenco, decisions }: PeopleInputs): unknown[]
   })
 
 const range = (values: readonly number[]): [number, number] => [Math.min(...values), Math.max(...values)]
+const toMetres = (factors: readonly [number, number], guideMetres: number | undefined): [number, number] => {
+  if (guideMetres === undefined) throw new Error('characters-catalog: decisions.proportions.guide has no heightMetres')
+  return [Math.round(factors[0] * guideMetres * 100) / 100, Math.round(factors[1] * guideMetres * 100) / 100]
+}
 
 /** Height, build and hunch ranges of each age group, read from the named people of the portraits page (the neutral 1 / 1 / 0 where a body has none). */
 export const buildAgePresets = ({ bodies, decisions }: PeopleInputs): unknown[] =>
@@ -60,10 +64,12 @@ export const buildAgePresets = ({ bodies, decisions }: PeopleInputs): unknown[] 
     const lower = index === 0 ? -1 : (decisions.ageGroups.value[index - 1]?.maxYears ?? -1)
     const inGroup = bodies.filter((entry) => (group.id === 'child' ? entry.isChild : !entry.isChild && entry.years !== undefined && entry.years > lower && entry.years <= group.maxYears))
     const of = (pick: (body: PortraitBody) => number | undefined, neutral: number): number[] => inGroup.map((entry) => pick(entry.body) ?? neutral)
+    const height = range(of((body) => body.h, 1))
     return {
       id: group.id,
       count: inGroup.length,
-      height: range(of((body) => body.h, 1)),
+      height,
+      heightMetres: toMetres(height, decisions.proportions.value.guide.heightMetres),
       build: range(of((body) => body.bulk, 1)),
       hunch: range(of((body) => body.hunch, 0)),
     }

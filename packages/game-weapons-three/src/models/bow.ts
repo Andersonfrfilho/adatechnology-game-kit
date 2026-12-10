@@ -57,10 +57,17 @@ const buildArrow = (kit: ModelKit, parent: Parent, length: number): THREE_NS.Obj
   return arrow
 }
 
-/** The string as two thin boxes from each tip to the nock; `set` moves the nock and lays both boxes along it. */
-const buildString = (kit: ModelKit, parent: Parent, tips: readonly [readonly [number, number, number], readonly [number, number, number]], rest: readonly [number, number, number]): ((nock: THREE_NS.Vector3) => void) => {
+/** The string as two thin boxes from each tip to the nock (a slingshot's bands are thicker and of latex: `look`); `set` moves the nock and lays both boxes along it. */
+export const buildString = (
+  kit: ModelKit,
+  parent: Parent,
+  tips: readonly [readonly [number, number, number], readonly [number, number, number]],
+  rest: readonly [number, number, number],
+  look: { readonly thickness?: number; readonly material?: THREE_NS.Material } = {},
+): ((nock: THREE_NS.Vector3) => void) => {
   const { M, box } = kit
-  const halves = tips.map(() => box(parent, STRING_THICKNESS, 1, STRING_THICKNESS, M.dark, 0, 0, 0))
+  const thickness = look.thickness ?? STRING_THICKNESS
+  const halves = tips.map(() => box(parent, thickness, 1, thickness, look.material ?? M.dark, 0, 0, 0))
   const along = new kit.THREE.Vector3()
   const up = new kit.THREE.Vector3(0, 1, 0)
   const set = (nock: THREE_NS.Vector3): void => {
@@ -87,8 +94,7 @@ function buildStandingBow(kit: ModelKit, options: ModelOptions): BuiltModel {
   const riser = compound ? M.dark : M.wood
   const limb = compound ? M.poly : M.wood
   const riserHalf = compound ? 0.15 : 0.13
-  box(group, 0.034, riserHalf * 2, 0.03, riser, 0, 0, 0)
-  box(group, 0.04, 0.1, 0.034, M.rubber, -0.008, -0.01, 0)
+  parts.bowGrip = [box(group, 0.034, riserHalf * 2, 0.03, riser, 0, 0, 0), box(group, 0.04, 0.1, 0.034, M.rubber, -0.008, -0.01, 0)]
   box(group, 0.02, 0.012, 0.04, M.steel, 0.012, SHELF_Y - 0.006, 0)
   const sweep = compound ? 0.04 : 0.2
   const curl = compound ? 0 : 0.14
@@ -116,6 +122,7 @@ function buildStandingBow(kit: ModelKit, options: ModelOptions): BuiltModel {
   parts.string = string
   parts.arrow = buildArrow(kit, string, ARROW_LENGTH)
   parts.holdRight = kit.mark(string, 0, -0.012, 0)
+  parts.drawHook = true
   parts.holdLeft = kit.mark(group, -0.006, -0.01, 0)
   parts.muzzle = kit.mark(string, ARROW_LENGTH + ARROW_POINT, 0, 0)
   parts.draw = (amount) => {

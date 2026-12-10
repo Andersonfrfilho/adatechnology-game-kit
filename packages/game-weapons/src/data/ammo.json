@@ -512,6 +512,24 @@
       ]
     },
     {
+      "id": "steel_ball:ball",
+      "caliber": "steel_ball",
+      "kind": "ball",
+      "label": "Steel ball (slingshot)",
+      "core": "steel",
+      "jacket": "none",
+      "penetration": {
+        "steel": 0.1,
+        "concrete": 1,
+        "brick": 2,
+        "wood": 8
+      },
+      "basis": "estimated",
+      "sources": [
+        "Estimated from muzzle energy, bullet construction and the published anchors of this file (see _notes); refine with a datasheet."
+      ]
+    },
+    {
       "id": "crossbow_bolt:bolt",
       "caliber": "crossbow_bolt",
       "kind": "bolt",

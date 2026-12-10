@@ -144,6 +144,14 @@ export class FakeWorld {
     return this.hit(id, hit)
   }
 
+  /** A loose piece's motion stopped where it landed (the engine's landing reader): kept apart from `calls`, it changes nothing here. */
+  readonly stops: { id: string; energy: number; direction: Vec3; source?: string }[] = []
+
+  stopMotion(id: string, energy: number, direction: Vec3, source?: string): never[] {
+    this.stops.push({ id, energy, direction, ...(source === undefined ? {} : { source }) })
+    return [] as never[]
+  }
+
   splitGroup(id: string, group: number): string {
     const st = this.objects.get(id) as ObjectState
     const ids = st.groups[group]

@@ -51,9 +51,9 @@ describe('the upholstery burns', () => {
     c.heat('seats', 900, 120)
     const cabin = cabinEnclosure(c.d)!
     expect(cabin).toBeTruthy()
-    c.requests.length = 0
     c.tick(3)
     const inside = c.requests.filter((r) => r.point.every((v, a) => Math.abs(v - cabin.center[a]!) <= cabin.halfSize[a]!))
-    expect(inside.length).toBeGreaterThan(10)
+    expect(inside.length).toBeGreaterThan(0)
+    expect(inside.every((r) => r.effect === 'volumetric_smoke' || r.effect === 'volumetric_fire')).toBe(true)
   })
 })

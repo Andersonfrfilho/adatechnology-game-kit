@@ -102,6 +102,7 @@ if (areas.includes('test-room')) {
   steps.push({ label: 'a tank blast lifts the body by its wave and mass', args: ['examples/test-room/blast-lift-test.mjs'], needs: 'build test-room' })
   // the owner's step: the flamethrower on the sedan until its tank goes, the frame times of the blast and of the smoke after it
   steps.push({ label: 'a burning car blows up and its smoke after', args: ['examples/test-room/car-fire-perf-test.mjs'], needs: 'build test-room' })
+  steps.push({ label: 'fire and smoke look: hearths, a burner, a burning car, a blast', args: ['examples/test-room/fire-smoke-visual-test.mjs'], needs: 'build test-room' })
   // the owner's step: an M32 round into the lawn, the crater left open, the debris small and of the ground around it
   steps.push({ label: 'a blast on the ground leaves its crater open', args: ['examples/test-room/crater-debris-shots.mjs'], needs: 'build test-room' })
   steps.push({ label: 'shot chips pile and stop at the player', args: ['examples/test-room/debris-pile-test.mjs'], needs: 'build test-room' })
@@ -110,6 +111,10 @@ if (areas.includes('test-room')) {
   steps.push({ label: 'sinks in the whole house', args: ['examples/test-room/sink-uses-test.mjs', '-', '-', 'area=house_complete'], needs: 'build test-room' })
   steps.push({ label: 'hygiene: soap, shampoo, teeth and hands', args: ['examples/test-room/hygiene-test.mjs'], needs: 'build test-room' })
   steps.push({ label: 'hygiene in the whole house', args: ['examples/test-room/hygiene-test.mjs', '-', '-', 'area=house_complete'], needs: 'build test-room' })
+  // the bow and thrown weapons (owner, 2026-12-07): the arrow flies its arc, the bow stays in the bow hand, G throws the held weapon and it comes back with its rounds
+  steps.push({ label: 'an arrow flies its arc', args: ['examples/test-room/arrow-arc-test.mjs'], needs: 'build test-room' })
+  steps.push({ label: 'the bow stays in the bow hand', args: ['examples/test-room/bow-hold-test.mjs'], needs: 'build test-room' })
+  steps.push({ label: 'G throws the held weapon', args: ['examples/test-room/weapon-throw-test.mjs'], needs: 'build test-room' })
   // the frames of the opening: every area loads and each frame over 100 ms in the first 20 s is listed (a report; the budget is T11.3 of spec 024)
   steps.push({ label: 'frames of the room opening', args: ['examples/test-room/opening-frames.mjs'], needs: 'build test-room' })
 }

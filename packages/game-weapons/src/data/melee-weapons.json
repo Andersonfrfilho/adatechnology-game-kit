@@ -196,10 +196,57 @@
       "range": 40
     },
     "mass": 1.2,
+    "bowDraw": {
+      "peakN": 178,
+      "letOff": 0,
+      "strokeM": 0.52,
+      "storage": 0.53,
+      "efficiency": 0.8
+    },
     "dimensions": {
       "length": 1.62,
       "barrel": 0.7,
       "emptyMass": 1.1
+    },
+    "tags": [
+      "silent"
+    ]
+  },
+  {
+    "id": "slingshot",
+    "name": "Slingshot",
+    "category": "bow",
+    "action": {
+      "kind": "firearm",
+      "caliber": "steel_ball",
+      "rpm": 20,
+      "modes": [
+        "single"
+      ],
+      "magazine": 1,
+      "reload": 1.2,
+      "barrel": 1,
+      "spreadDeg": 1.2,
+      "bloomDeg": 0.6,
+      "recoveryDegPerS": 3,
+      "recoil": [
+        0.1,
+        0.05
+      ],
+      "range": 25
+    },
+    "mass": 0.15,
+    "bowDraw": {
+      "peakN": 70,
+      "letOff": 0,
+      "strokeM": 0.28,
+      "storage": 0.5,
+      "efficiency": 0.65
+    },
+    "dimensions": {
+      "length": 0.15,
+      "barrel": 0.3,
+      "emptyMass": 0.145
     },
     "tags": [
       "silent"

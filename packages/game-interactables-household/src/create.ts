@@ -16,6 +16,9 @@ import { blinds, curtain } from './builders/windows'
 import { bbq, clothesline } from './builders/outdoor'
 import { campChair, campStove, campTable, campfire, cooler, gasCanister, lanternLamp } from './builders/camp'
 import { fireplace, outhouse, well, woodStove } from './builders/rural'
+import { gourmetCounter } from './builders/gourmet'
+import { fountain } from './builders/fountain'
+import { wallAirConditioner } from './builders/air-conditioner'
 import { dogHouse, mailbox, trashBin, wheelieBin } from './builders/yard'
 import type { BuilderFn, Household, HouseholdApi, HouseholdItem, HouseholdOptions, HouseholdType, HouseholdTypeDef, Region } from './types'
 
@@ -75,6 +78,10 @@ const BUILDERS: Record<string, BuilderFn> = {
   lantern_lamp: lanternLamp,
   camp_chair: campChair,
   camp_table: campTable,
+  gourmet_counter: gourmetCounter,
+  gourmet_counter_small: gourmetCounter,
+  fountain,
+  wall_ac: wallAirConditioner,
 }
 
 const DEFS = typesJson as HouseholdTypeDef[]

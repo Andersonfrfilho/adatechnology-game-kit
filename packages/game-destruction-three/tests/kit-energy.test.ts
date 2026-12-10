@@ -2,8 +2,10 @@ import * as THREE from 'three'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import { describe, expect, it } from 'vitest'
 
+import { createJoltEngine } from '@adatechnology/game-physics-jolt'
 import { createDestructionRenderer } from '../src/renderer'
-import { KIT_RULE, KitEnergyLedger, fallEnergyOf, kineticEnergyOf } from '../src/kit-energy'
+import { PieceSystem } from '../src/pieces'
+import { KIT_ENERGY_RESOLUTION, KIT_RULE, KitEnergyLedger, fallEnergyOf, kineticEnergyOf } from '../src/kit-energy'
 import type { KitEnergyOver } from '../src/kit-energy'
 import type { PieceBody } from '../src/internal'
 import { energyHeightOf } from './energy-ruler'
@@ -190,5 +192,49 @@ describe('no rule of the kit gives a piece more energy than its own fall', () =>
     // plasticLean starts what leans on the steel left across a cut, which no furniture of the catalogue has: tests/plastic-hinge.test.ts guards it, the same way
     // frameRelease is the turn a frame's own give starts, which takes a world that solves frames (this one is the fake): game-test-room's table-loses-a-leg.test.ts guards it
     for (const rule of Object.values(KIT_RULE).filter((one) => one !== KIT_RULE.PLASTIC_LEAN && one !== KIT_RULE.FRAME_RELEASE)) expect(pushed.get(rule), rule).toBeGreaterThan(0)
+  })
+})
+
+describe('a rule that only starts a fall is held to the fall of the piece it pushes', () => {
+  const ruled = async (): Promise<{ system: PieceSystem; dispose: () => void }> => {
+    const engine = await createJoltEngine()
+    const world = engine.createWorld({ fixedStep: 1 / 120, velocityIterations: 20, sleepAfter: 0.5, sleepSpeed: 0.08 })
+    const system = new PieceSystem(THREE, { groundAt: () => 0, gravity: GRAVITY, onHardLanding: () => undefined, scene: new THREE.Scene(), physics: world })
+    return { system, dispose: () => world.dispose() }
+  }
+  const pushDown = (system: PieceSystem, body: PieceBody): void => system.ruleImpulse(KIT_RULE.GO_OVER_IF_BALANCED, body, [0, -body.mass * 0.6, 0], [body.root.position.x + 0.5, 0, body.root.position.z])
+
+  it('a piece lying in its lowest pose has no fall to start: the rule gives it no more than the ruler can tell', async () => {
+    const { system, dispose } = await ruled()
+    const root = new THREE.Object3D()
+    root.position.set(0, 0.1, 0)
+    const body = system.create('lying', root, [0.5, 0.1, 0.4], new THREE.Vector3(), 20)
+    body.velocity.fill(0)
+    body.angularVelocity.fill(0)
+    expect(fallEnergyOf(body)).toBeCloseTo(0, 9)
+    pushDown(system, body)
+    // no more than the ruler's own resolution (1 mm of energy height): the push is cut to it
+    expect(kineticEnergyOf(body)).toBeLessThanOrEqual(body.mass * GRAVITY * KIT_ENERGY_RESOLUTION)
+    expect(system.kitEnergy.tally().find((tally) => tally.rule === KIT_RULE.GO_OVER_IF_BALANCED)?.overs).toBe(0)
+    dispose()
+  })
+
+  it('a piece with a little fall left is given at most that: the give is cut to it, not counted over it', async () => {
+    const { system, dispose } = await ruled()
+    const root = new THREE.Object3D()
+    root.position.set(0, 0.2, 0)
+    // a plank on its side, turned a hair off its lowest pose: about a millijoule to fall
+    const body = system.create('tilted', root, [0.5, 0.1, 0.4], new THREE.Vector3(), 20)
+    root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.02)
+    body.velocity.fill(0)
+    body.angularVelocity.fill(0)
+    const fall = fallEnergyOf(body)
+    expect(fall).toBeGreaterThan(0)
+    expect(fall).toBeLessThan(2)
+    pushDown(system, body)
+    expect(kineticEnergyOf(body)).toBeLessThanOrEqual(fall + body.mass * GRAVITY * KIT_ENERGY_RESOLUTION)
+    expect(kineticEnergyOf(body)).toBeGreaterThan(0)
+    expect(system.kitEnergy.tally().find((tally) => tally.rule === KIT_RULE.GO_OVER_IF_BALANCED)?.overs).toBe(0)
+    dispose()
   })
 })

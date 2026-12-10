@@ -19,6 +19,8 @@ export interface WeaponFx {
   setCondition(condition: string): void
   /** Where the hands take the weapon (world space, read every frame after `update`): the grip and the forend of the model, or the handle of the generic prop; null with nothing in the hands. */
   handTargets(): HandTargets | null
+  /** The weapon a hand holds as drawn (`HeldTool`, a three.js `Object3D`): the left hand's own weapon with one in each hand, else the right one; null with nothing in the hands. The hands close their fingers on it. */
+  held(hand: ToolHand): unknown
   /** Where the arms really took the hands (`HandSeat`): a tool rigid in the hand goes with it; a gun keeps its aim. */
   seat(reached: Parameters<HandSeat>[0]): boolean
   /**
@@ -51,10 +53,21 @@ interface HandFx {
   readonly model: ReturnType<typeof createViewmodel>
 }
 
-const createHandFx = (options: WeaponFxOptions, layers: FxLayers, hand: ToolHand, oneHand?: () => boolean): HandFx => {
-  const box = createBoxFx({ ...options, layers, ...(hand === 'L' ? { hand } : {}), ...(oneHand ? { oneHand } : {}) })
+/** A left-handed player's tool is held from the left shoulder: the body's frame there (`ModuleHost.holdFrame('L')`), or none (the eye's frame on the left) with no body. */
+const leftShoulderOptions = (options: WeaponFxOptions): WeaponFxOptions => {
+  const { bodyHold: _right, ...rest } = options
+  return options.leftBodyHold ? { ...rest, bodyHold: options.leftBodyHold } : rest
+}
+
+const createHandFx = (handOptions: WeaponFxOptions, layers: FxLayers, hand: ToolHand, oneHand?: () => boolean): HandFx => {
+  const leftHanded = hand === 'R' && handOptions.leftHanded === true
+  const options = leftHanded ? leftShoulderOptions(handOptions) : handOptions
+  // the support hand of a tool in two hands is the other one: its shoulder is the left for a right-handed hold and the right for a left-handed one
+  const supportBodyHold = hand === 'R' ? (leftHanded ? handOptions.bodyHold : handOptions.leftBodyHold) : undefined
+  const box = createBoxFx({ ...options, layers, ...(supportBodyHold ? { supportBodyHold } : {}), ...(hand === 'L' ? { hand } : {}), ...(leftHanded ? { leftHanded: true } : {}), ...(oneHand ? { oneHand } : {}) })
   const model = createViewmodel({
     ...(hand === 'L' ? { hand } : {}),
+    ...(leftHanded ? { leftHanded: true } : {}),
     ...(oneHand ? { oneHand } : {}),
     layers,
     ...(options.soundDistance ? { soundDistance: options.soundDistance } : {}),
@@ -75,6 +88,7 @@ const createHandFx = (options: WeaponFxOptions, layers: FxLayers, hand: ToolHand
     ...(options.physics ? { physics: options.physics } : {}),
     ...(options.contact ? { contact: options.contact } : {}),
     ...(options.bodyHold ? { bodyHold: options.bodyHold } : {}),
+    ...(options.aimTarget ? { aimTarget: options.aimTarget } : {}),
     ...(options.bodySlot ? { bodySlot: options.bodySlot } : {}),
     ...(options.firstPerson ? { firstPerson: options.firstPerson } : {}),
     ...(options.viewmodelFov ? { viewmodelFov: options.viewmodelFov } : {}),
@@ -123,7 +137,8 @@ export function createWeaponFx(options: WeaponFxOptions): WeaponFx {
   let supportL = 0
   let supportR = 0
   const leftHeld = (): boolean => (left?.model.inHand ?? left?.box.inHand ?? null) !== null
-  const right = createHandFx(options, layers, 'R', leftHeld)
+  // the right hand holds its tool alone with a tool in the left, or a melee weapon the player holds in one hand (`HostTool.hands`)
+  const right = createHandFx(options, layers, 'R', () => leftHeld() || options.tool?.().hands === 1)
   const { box, model } = right
   const putAwayLeft = (): void => {
     left?.box.unequip()
@@ -159,6 +174,10 @@ export function createWeaponFx(options: WeaponFxOptions): WeaponFx {
     setCondition: (condition) => {
       model.setCondition(condition)
       left?.model.setCondition(condition)
+    },
+    held: (hand) => {
+      const pair = hand === 'L' && left && leftHeld() ? left : right
+      return pair.model.heldObject() ?? pair.box.heldObject()
     },
     handTargets: () => {
       const own = model.handTargets() ?? box.handTargets()

@@ -15,6 +15,8 @@ export interface RoomAvatarItemUse {
   readonly gripL?: number
   /** Which arms a hand use takes (`HandUseDef.body` of game-items): the item to the mouth, or both hands together. Left out, the body goes by `id`. */
   readonly body?: 'mouth' | 'two_hands' | 'hand' | 'reach' | 'body' | 'scalp'
+  /** The hand that holds the item, when it is the left one: the arms take the mirror image of the use. */
+  readonly hand?: 'L'
 }
 
 /** What the room tells the avatar every frame. */
@@ -39,6 +41,8 @@ export interface RoomAvatarState {
   push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null
   /** On a seat: the pose, the height of what the body rests on above the feet, and how far into the seat it is (0 on its feet, 1 seated). */
   seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null
+  /** On a ladder (`ladder-climbing`): rungs climbed so far, with the fraction of the next, and 0 to 1 of the whole climb. */
+  climb?: { readonly stride: number; readonly progress: number } | null
   /** Using a fixture standing (a toilet peed in standing, a plunger worked): the pose, the seconds since it began and 0 to 1 of its length. */
   fixture?: { readonly pose: 'relieve_stand' | 'plunge'; readonly time: number; readonly progress: number } | null
   /** A hand on a door, lid or drawer: `reach` to the handle, `swing` with it (`pull` toward the body or pushed away), `push` (the leaf going away shoved on once the handle is out of reach), `release`, `rattle` on a locked one; `height` of the hand over the feet, metres. */
@@ -66,10 +70,10 @@ export interface RoomFirstPersonState {
   contact(origin: [number, number, number], direction: [number, number, number], maxDistance: number): number | null
 }
 
-/** The places of the body a module asks for (`ModuleHost.bodySlot`): where a weapon is put away (`hip`, `belt`, `back`, `sling`) and where the ammunition is carried (`pouchChest`, `pouchBelt`, `pouchBag`, the arrows' `quiver`). */
-export type RoomBodySlot = 'hip' | 'belt' | 'back' | 'sling' | 'pouchChest' | 'pouchBelt' | 'pouchBag' | 'quiver'
+/** The places of the body a module asks for (`ModuleHost.bodySlot`): where a weapon is put away (`hip`, `belt`, `back`, `sling`) and where the ammunition is carried (`pouchChest`, `pouchBelt`, `pouchBag`, the arrows' `quiver`), and the corners of the mouth an archer anchors the string at (`anchorR`, `anchorL`). */
+export type RoomBodySlot = 'hip' | 'belt' | 'back' | 'sling' | 'pouchChest' | 'pouchBelt' | 'pouchBag' | 'quiver' | 'anchorR' | 'anchorL'
 
-const ROOM_BODY_SLOTS: ReadonlySet<string> = new Set<RoomBodySlot>(['hip', 'belt', 'back', 'sling', 'pouchChest', 'pouchBelt', 'pouchBag', 'quiver'])
+const ROOM_BODY_SLOTS: ReadonlySet<string> = new Set<RoomBodySlot>(['hip', 'belt', 'back', 'sling', 'pouchChest', 'pouchBelt', 'pouchBag', 'quiver', 'anchorR', 'anchorL'])
 
 export const isRoomBodySlot = (name: string): name is RoomBodySlot => ROOM_BODY_SLOTS.has(name)
 
@@ -87,6 +91,12 @@ export interface RoomAvatar {
   armLength?(side: 'R' | 'L'): number
   /** A place on the body that takes a weapon put away (`hip`, `back`): the room answers `ModuleHost.bodySlot` from it. */
   slot?(name: RoomBodySlot): THREE_NS.Object3D
+  /** What the body wears (`PlayerAvatar.outfit` of game-characters-three): a garment is drawn on the parts it covers and rides the bones. */
+  readonly outfit?: {
+    wear(garment: { readonly id: string; readonly slots: readonly ('torso' | 'arms' | 'legs' | 'feet' | 'head' | 'eyes' | 'hands' | 'back')[]; readonly color: number; readonly model?: THREE_NS.Object3D; readonly sleeves?: 'short' | 'long'; readonly fit?: 'helmet' }): void
+    takeOff(id: string): boolean
+    readonly worn: readonly string[]
+  }
   /**
    * Where the body's eyes are after its pose (world space), sampled before `reach`: with it the room draws the body in both views, puts the first-person camera there (pulled back out of
    * walls) and shoots, aims and reaches from there in both views. Without it the room keeps the player's own eye.
@@ -119,6 +129,16 @@ export interface RoomAvatar {
    * for a hand `reach` was not asked to bring. The room tells the module (`HandSeat`), so the tool rigid in that hand goes with it.
    */
   reached?(side: 'R' | 'L'): HandPose | null
+  /**
+   * Where `reach(targets, view)` would bring each hand now, with the arms put back after: the room lends it to the modules (`ModuleHost.trialReach`), so a tool asks the hands only for
+   * what the arms give before the room reaches. Null where `reach` would leave the arms to the pose. An avatar without it leaves the module to the room's `seat`.
+   */
+  trialReach?(targets: HandTargets, view?: RoomReachView): Readonly<Record<'R' | 'L', HandPose>> | null
+  /**
+   * Closes the fingers of a hand on the thing the room seated in it (`held`, world space): each finger until it touches the drawn surface. The room calls it after it seats a held
+   * thing in the hand `reached` answered, in both views; null leaves the fingers as `reach` closed them. An avatar without it keeps the closure of `HandTargets.grip`.
+   */
+  grasp?(side: 'R' | 'L', held: THREE_NS.Object3D | null): void
 }
 
 /** The first-person view the body's hands keep to: the camera, and the room's ray (`contact`) so a hand stops before a wall. */

@@ -27,8 +27,10 @@ export type SpawnOptions = {
 export type BurstOptions = SpawnOptions & { dir?: Vector3; speed?: number; spread?: number; jitter?: number }
 /** `damage` reads how wrecked the source is (0 intact, 1 wrecked): the smoke of an engine thickens as it is hurt. */
 export type EmitterOptions = { world?: boolean; rate?: number; s?: number; dir?: Vector3 | null; damage?: () => number; /** Seconds the source burns before it goes out (`VehicleEmitter.left`). */ burns?: number }
-import { warnOnce } from '@adatechnology/game-contracts'
-import { PLUME_PUFFS, SmokeCause, burnShare, smokeCauseOfEmitter, smokePuff, smokeRate, UNDER_LID, underLid } from './engine-smoke'
+import { SustainedFires, warnOnce } from '@adatechnology/game-contracts'
+import { createBurningSource, describeEmitterFire } from './emitter-fires'
+import type { BurningSource } from './emitter-fires'
+import { burnShare, UNDER_LID, underLid } from './engine-smoke'
 import type { EngineBay } from './engine-smoke'
 import { routedParticleRequest, ROUTED_PARTICLE_TYPES } from './routed-particles'
 import { clamp, hash, smooth } from './util'
@@ -387,22 +389,6 @@ export function installParticles(kit: Kit) {
     return ['#141414', 0.66]
   }
   kit.exhaustLook = exhaustLook
-  /* one puff of an engine-bay plume (engine-smoke.ts): born around the vent, small and see-through, climbing and leaning with the wind */
-  function spawnSmokePuff(c: BuildContext, cause: SmokeCause, scale: number, vent: Vector3) {
-    for (let k = 0; k < PLUME_PUFFS; k++) {
-      const puff = smokePuff({ cause, scale, random: c.rand })
-      const at = vent.clone().add(c.dirToEffects(new V3(puff.offset[0], puff.offset[1], puff.offset[2])))
-      kit.spawn(c, 'smoke', at, new V3(puff.velocity[0], puff.velocity[1], puff.velocity[2]), {
-        col: puff.color,
-        op: puff.alpha,
-        s: puff.size,
-        life: puff.life,
-        growth: puff.growth,
-        lift: puff.lift,
-        drag: puff.drag,
-      })
-    }
-  }
   /* the kit's own sprite puff of the smoke emitters, kept as it always drew it: the host with no effects world (and the team goldens) sees no change */
   function spawnOwnSmokePuff(c: BuildContext, e: VehicleEmitter, p: Vector3) {
     const black = e.kind === 'black' || e.kind === 'oil'
@@ -414,12 +400,45 @@ export function installParticles(kit: Kit) {
   }
   /** A source put under the hood, in the vehicle's space (written over). */
   const bayPoint = new V3()
-  const flamePoint = new V3()
-  const smokePoint = new V3()
+  /** One lasting SDK fire or plume per burning emitter (`SustainedFires`): the flames and smoke of `game-vfx`, never a sprite per puff. */
+  const emitterBurns = new WeakMap<VehicleEmitter, BurningSource>()
+  const burnPoint = new V3()
+  let burnSeq = 0
+  /** Where the emitter burns in the world, written into `out`, and how wide its flames are: under the hood when it is the engine bay's, the flames no wider than the bay (a flame is born with all of it under the lid). */
+  function worldBurnPoint(c: BuildContext, e: VehicleEmitter, out: [number, number, number]): number {
+    const bay = c.meta.bay as EngineBay | undefined
+    const across = e.kind === 'fire' && bay ? Math.min(e.s, Math.max(0, bay.top - bay.floor - UNDER_LID)) : e.s
+    const lidded = !e.world && underLid(bay, e.p, bayPoint, e.kind === 'fire' ? across : 0)
+    burnPoint.copy(lidded ? bayPoint : e.p)
+    if (!e.world) burnPoint.applyMatrix4(c.vehicle.matrix)
+    burnPoint.applyMatrix4(c.effects.matrixWorld)
+    out[0] = burnPoint.x
+    out[1] = burnPoint.y
+    out[2] = burnPoint.z
+    return lidded ? across : e.s
+  }
+  function burnEmitter(c: BuildContext, fires: SustainedFires, e: VehicleEmitter) {
+    let burning = emitterBurns.get(e)
+    if (!burning) {
+      burning = createBurningSource(`${c.fireId}:${++burnSeq}`)
+      emitterBurns.set(e, burning)
+    }
+    describeEmitterFire(burning, e, e.damage?.())
+    burning.size = worldBurnPoint(c, e, burning.pos)
+    fires.burn(burning)
+  }
   function tickEmit(c: BuildContext, dt: number) {
     // the engine-bay plume (engine-smoke.ts) is drawn where the puffs go to the host's effects world: the room and the game
     const plume = !!kit.effects?.()
     let spent = false
+    let fires: SustainedFires | null = null
+    if (plume) {
+      c.emitterFires ??= new SustainedFires(() => kit.effects?.())
+      c.vehicle.updateMatrix()
+      c.effects.updateWorldMatrix(true, false)
+      fires = c.emitterFires
+      fires.begin()
+    }
     c.emitters.forEach(function (e) {
       if (e.kind === 'exhaust') {
         const h = c.engineHealth == null ? 1 : c.engineHealth
@@ -441,58 +460,16 @@ export function installParticles(kit: Kit) {
         }
         share = burnShare(e.left)
       }
-      e.acc += (plume && e.damage ? smokeRate(e.rate, e.damage()) : e.rate) * share * dt
+      // the host's fire burns one lasting fire per emitter (it follows the vehicle, dies down with `left`); the puffs below are for the host with none
+      if (fires && e.kind !== 'exhaust') {
+        burnEmitter(c, fires, e)
+        return
+      }
+      e.acc += e.rate * share * dt
       while (e.acc >= 1) {
         e.acc -= 1
-        // with the host's effects, what the engine gives off is born under the hood (the bay is a closed space to them: `bayEnclosure`); the kit's own
-        // sprites know no closed space and stay where they always were
-        const lidded = plume && !e.world && e.kind !== 'exhaust' && underLid(c.meta.bay as EngineBay | undefined, e.p, bayPoint)
-        const p = e.world ? e.p.clone() : c.toEffects(lidded ? bayPoint : e.p)
-        let scatterX = 0
-        let scatterZ = 0
-        if (e.kind !== 'exhaust') {
-          scatterX = (c.rand() - 0.5) * 0.15
-          scatterZ = (c.rand() - 0.5) * 0.15
-          p.x += scatterX
-          p.z += scatterZ
-        }
-        if (e.kind === 'fire') {
-          const rise = new V3((c.rand() - 0.5) * 0.3, 1.1 + c.rand() * 0.8, (c.rand() - 0.5) * 0.3)
-          const size = (0.45 + c.rand() * 0.45) * e.s
-          const life = 0.55 + c.rand() * 0.35
-          // a flame is born at its full size: in the bay, all of it is born under the hood (smoke is born small, `UNDER_LID` is enough for it)
-          // and it is no bigger than the bay it burns in
-          let at = p
-          let across = size
-          const bay = c.meta.bay as EngineBay | undefined
-          if (plume && !e.world && bay) {
-            const fit = Math.min(size, Math.max(0, bay.top - bay.floor - UNDER_LID))
-            if (underLid(bay, e.p, flamePoint, fit)) {
-              across = fit
-              at = c.toEffects(flamePoint)
-              at.x += scatterX
-              at.z += scatterZ
-            }
-          }
-          kit.spawn(c, 'fire', at, rise, { s: across, life })
-          if (c.rand() < 0.45) {
-            if (plume) {
-              // half a metre over the flame, unless that is over the hood: then with the flame, under it
-              const over = e.world ? null : smokePoint.set(e.p.x, e.p.y + 0.5 * e.s, e.p.z)
-              const held = over !== null && underLid(c.meta.bay as EngineBay | undefined, over, smokePoint)
-              spawnSmokePuff(c, SmokeCause.FIRE, e.s, lidded || held ? c.toEffects(held ? smokePoint : bayPoint) : p.clone().add(new V3(0, 0.5 * e.s, 0)))
-            }
-            else kit.spawn(c, 'smoke', p.clone().add(new V3(0, 0.7 * e.s, 0)), new V3(0, 1.0, 0), { variant: 'black', s: 0.9 * e.s, life: 3.2 })
-          }
-          if (c.rand() < 0.15)
-            kit.spawn(
-              c,
-              'spark',
-              p.clone().add(new V3(0, 0.2, 0)),
-              new V3((c.rand() - 0.5) * 0.6, 1.6 + c.rand(), (c.rand() - 0.5) * 0.6),
-              { life: 0.9 },
-            )
-        } else if (e.kind === 'exhaust') {
+        const p = e.world ? e.p.clone() : c.toEffects(e.p)
+        if (e.kind === 'exhaust') {
           const lk = exhaustLook(c.engineHealth == null ? 1 : c.engineHealth)
           const d = e.dir ? c.dirToEffects(e.dir) : c.dirToEffects(new V3(-1, 0, 0))
           kit.spawn(c, 'smoke', p, d.multiplyScalar(1.1 + c.rand() * 0.4).add(new V3(0, 0.15, 0)), {
@@ -501,13 +478,22 @@ export function installParticles(kit: Kit) {
             s: 0.35 + c.rand() * 0.15,
             life: 1.4 + c.rand() * 0.5,
           })
-        } else {
-          const cause = smokeCauseOfEmitter(e.kind)
-          if (cause && plume) spawnSmokePuff(c, cause, e.s, p)
-          else spawnOwnSmokePuff(c, e, p)
+          continue
         }
+        p.x += (c.rand() - 0.5) * 0.15
+        p.z += (c.rand() - 0.5) * 0.15
+        // the host with no effects world: the kit's own sprites
+        if (e.kind !== 'fire') {
+          spawnOwnSmokePuff(c, e, p)
+          continue
+        }
+        const rise = new V3((c.rand() - 0.5) * 0.3, 1.1 + c.rand() * 0.8, (c.rand() - 0.5) * 0.3)
+        kit.spawn(c, 'fire', p, rise, { s: (0.45 + c.rand() * 0.45) * e.s, life: 0.55 + c.rand() * 0.35 })
+        if (c.rand() < 0.45) kit.spawn(c, 'smoke', p.clone().add(new V3(0, 0.7 * e.s, 0)), new V3(0, 1.0, 0), { variant: 'black', s: 0.9 * e.s, life: 3.2 })
+        if (c.rand() < 0.15) kit.spawn(c, 'spark', p.clone().add(new V3(0, 0.2, 0)), new V3((c.rand() - 0.5) * 0.6, 1.6 + c.rand(), (c.rand() - 0.5) * 0.6), { life: 0.9 })
       }
     })
+    fires?.settle()
     // what burnt out leaves the list, in place: nothing is made on the frames where nothing ended
     if (spent) {
       let kept = 0

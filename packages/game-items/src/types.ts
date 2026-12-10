@@ -115,12 +115,16 @@ export interface ItemDef extends BaseItemDef {
   /** Fractions 0..1 per attack, per body slot covered. */
   protection?: {
     slots: readonly BodySlot[]
+    /** How a worn piece of the head sits: `helmet` is a closed shell that holds the whole head (no brim), where a hat stands on top of it. */
+    fit?: 'helmet'
     bite?: number
     scratch?: number
     warmth?: number
     /** Against projectiles (read by game-characters): `resistance` in penetration units; a stopped projectile does `blunt` of its damage, one that goes through `pass`. */
     ballistic?: { resistance: number; blunt?: number; pass?: number; consumable?: boolean }
   }
+  /** A long bar held in two hands (a broom, a spear, a sword): how far along it (m) the support hand closes from the working one; without it a share of the length (`game-player` `supportDistanceOf`). */
+  supportGrip?: { readonly distance: number }
   carry?: { capacityKg: number; weightReduction: number; quickSlots: number; wheels?: boolean }
   /** Id of the weapon in the arsenal when the item is also one. */
   weapon?: string

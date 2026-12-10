@@ -25,7 +25,7 @@ test('one-assembly: a new path fails, a listed one is pending, a listed one that
     { catalogue: 'household', file: 'a.js', line: 1, code: 'x' },
     { catalogue: 'household', file: 'b.js', line: 3, code: 'y' },
   ]
-  const config = { catalogues: CATALOGUES, pending: [{ catalogue: 'household', file: 'a.js', cause: 'c' }, { catalogue: 'household', file: 'gone.js', cause: 'c' }], sameObject: { tables: '', catalog: '', use: '', cause: '', pending: ['fridge', 'sofa'] } }
+  const config = { catalogues: CATALOGUES, pending: [{ catalogue: 'household', file: 'a.js', cause: 'c' }, { catalogue: 'household', file: 'gone.js', cause: 'c' }], sameObject: { tables: '', catalog: '', routed: '', use: '', cause: '', pending: ['fridge', 'sofa'] } }
   const result = checkAssembly(hits, ['fridge', 'stove'], config)
   assert.deepEqual(result.open.map((path) => path.file), ['b.js'])
   assert.deepEqual(result.known.map((path) => path.file), ['a.js'])

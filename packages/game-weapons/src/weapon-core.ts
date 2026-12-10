@@ -1,5 +1,6 @@
 import { barrelMassOf, decayHeat } from './heat'
 import { isReloadable } from './reload'
+import { defaultMeleeHands } from './melee-grip'
 import { createRng } from './rng'
 import type { AmmoDef, AmmoKind, AmmoQualityDef, CaliberDef, ConditionDef, ExplosiveDef, FaultId, FireMode, ReloadKind, Vec3, WeaponAction, WeaponDef, WeaponEvent, WeaponPhase, WeaponRules } from './types'
 import { EPS, FAULT_RNG_SALT, FUSE_RNG_SALT, findById } from './weapon-shared'
@@ -30,6 +31,8 @@ export abstract class WeaponCore {
   /** Time already advanced by the other of update / trigger in the same frame (so calling both does not count `dt` twice). */
   protected pend: { src: 'update' | 'trigger'; amt: number } | null = null
   protected readyAt = 0
+  /** The hands a melee weapon is swung in. */
+  protected _hands: 1 | 2
   protected latched = false
   /** A throwable whose pin is pulled: the clock it started at, its whole fuse and the aim of the last frame it was held. */
   protected cook: { readonly start: number; readonly fuse: number; origin: Vec3; direction: Vec3 } | null = null
@@ -67,6 +70,7 @@ export abstract class WeaponCore {
     this.def = init.def
     this.caliber = init.caliber
     this.action = init.def.action
+    this._hands = defaultMeleeHands(init.def.id)
     this.rules = init.rules
     this.rng = createRng(init.seed)
     this.faultRng = createRng((init.seed ^ FAULT_RNG_SALT) >>> 0)
@@ -128,6 +132,10 @@ export abstract class WeaponCore {
   get clearing(): boolean {
     return this._clearing
   }
+  get hands(): 1 | 2 {
+    return this._hands
+  }
+
   get safety(): boolean {
     return this._safety
   }

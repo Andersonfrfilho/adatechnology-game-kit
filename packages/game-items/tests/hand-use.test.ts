@@ -32,9 +32,9 @@ describe('hand uses', () => {
     expect(player.pose().position).toEqual([0.22, -0.2, -0.4])
   })
 
-  it('takes medicine to the mouth and keeps both hands together for soap and dressings', () => {
+  it('takes medicine to the mouth, keeps both hands together for soap and winds a dressing round the other forearm', () => {
     expect(handUseOf('take_medicine')?.body).toBe('mouth')
-    expect(handUseOf('apply_dressing')?.body).toBe('two_hands')
+    expect(handUseOf('apply_dressing')?.body).toBe('body')
     expect(handUseOf('use_hygiene')?.body).toBe('two_hands')
   })
 
@@ -157,9 +157,10 @@ describe('eating with cutlery (the owner\'s two hands of 2026-12-01)', () => {
     expect(use?.body).toBe('mouth')
     const bites = use?.keys.filter((key) => key.action === 'bite') ?? []
     expect(bites).toHaveLength(3)
-    // before each bite the fork is over the plate: left of the working hand's rest and low before the chest
+    // before each bite (and the stay at the lips that leads into it) the fork is over the plate: left of the working hand's rest and low before the chest
     for (const bite of bites) {
-      const before = use?.keys[(use?.keys.indexOf(bite) ?? 1) - 1]
+      const earlier = use?.keys.slice(0, use.keys.indexOf(bite)) ?? []
+      const before = earlier.filter((key) => key.position.some((value, axis) => value !== bite.position[axis])).at(-1)
       expect(before?.position[0]).toBeLessThan(0)
       expect(before?.position[1]).toBeLessThan(-0.2)
     }

@@ -52,6 +52,17 @@ describe('vegetation test area', () => {
     expect(module.placed.size).toBe(18)
   })
 
+  it('offers the extra species a room asks for as items of their own, built as their archetype is, and the area still lays only the 18', () => {
+    const room = makeRoom()
+    const extra = ['guava_tree', 'potted_areca', 'daisy', 'ixora_hedge', 'xique_xique', 'mango_tree']
+    const module = createVegetationTestModule({ GameVegetationSpecies, locale: 'pt-BR', extraSpecies: extra })
+    const report = room.loadModule(module as never)
+    expect(report.problems).toEqual([])
+    expect(report.items).toEqual([...VEGETATION_ITEM_IDS, 'guava_tree', 'potted_areca', 'daisy', 'ixora_hedge', 'xique_xique'])
+    expect(room.openArea(VEGETATION_AREA_ID)).toHaveLength(VEGETATION_ITEM_IDS.length)
+    for (const id of extra) expect(room.spawn(id, [0, 0, 0]).itemId).toBe(id)
+  })
+
   it('loads through loadVegetationTestModule and names the plants in the room language', () => {
     const room = makeRoom('en')
     const report = loadVegetationTestModule(room, { GameVegetationSpecies, locale: 'en' }) as { problems: string[]; items: string[] }

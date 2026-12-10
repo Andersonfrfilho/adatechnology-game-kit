@@ -1,13 +1,13 @@
 import type * as THREE_NS from 'three'
 import { createToolClipPlayer, FIRST_PERSON_LAYER, toolAnimationStep, warnOnce } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
-import type { AnimationPose, EffectPose, EffectSink, HandTargets, HostEvent, HostTool, HostToolAttachment, MuzzlePose, ToolAnimationStep, ToolClipPlayer, ToolHand, HandPose, HoldFrame } from '@adatechnology/game-contracts'
+import type { AnimationPose, EffectPose, EffectSink, HandTargets, HostEvent, HostTool, HostToolAttachment, MuzzlePose, ToolAnimationStep, ToolClipPlayer, ToolHand, HandPose, HoldFrame, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 import { createRng, muzzleEnergy } from '@adatechnology/game-weapons'
 import type { Arsenal, CaliberDef, FittedAttachment, MountKind, WeaponDef } from '@adatechnology/game-weapons'
 import { ease } from '../animation/clip-builder'
 import { buildToolClips } from '../animation/clip-set'
-import { strokeOf } from '../animation/context'
+import { lockedSlideOf } from '../animation/context'
 import type { CuePlayed, WeaponAudio } from '../audio'
 import type { GunshotSpace } from '../audio/gunshot'
 import { weaponEventOf } from '../audio/host-events'
@@ -18,6 +18,8 @@ import type { WeaponModel } from '../models'
 import { fitAttachmentModels } from '../models/attachments/fit'
 import type { AttachmentModelRegistry, LaserRaycast } from '../models/attachments/types'
 import { rigUnderbarrel } from '../models/attachments/rig-underbarrel'
+import { sightLineOf } from '../models/sight-line'
+import type { SightLine } from '../models/sight-line'
 import { rigStock } from '../models/rig-stock'
 import { attachmentsKey } from '../attachments-key'
 import { createSurfaceRaycast, VIEWMODEL_NODE_NAME } from '../laser-raycast'
@@ -29,8 +31,9 @@ import { createVfxRenderer } from '@adatechnology/game-vfx-three'
 import type { VfxRenderer } from '@adatechnology/game-vfx-three'
 import { createEffects } from './effects'
 import { createLayers } from './layers'
-import { createEyeFrame, limitSupportSpan, placeOnBody, placeStowed } from './body-hold'
-import { BOW_ANCHOR, heldOnBody, placeInView, toWorldLens, viewKindOf } from './view-hold'
+import { BODY_HOLD, createEyeFrame, limitSupportSpan, placeOnBody, placeStowed, reachScale } from './body-hold'
+import { turnBoreOnto } from './bore-on-target'
+import { BOW_ANCHOR, VIEW_HOLD, heldOnBody, placeInView, toWorldLens, viewKindOf } from './view-hold'
 import type { ViewHoldKind } from './view-hold'
 import { createWornPackRig } from './worn-pack-rig'
 import type { WornPackRig } from './worn-pack-rig'
@@ -46,10 +49,17 @@ import { anchorsOf, handWorkOf, workWeights } from './hand-work'
 import { createFeedRuntime } from './feed-runtime'
 import { feedSourceOf } from './reload-feed'
 import { seatOnModel } from './hand-clearance'
-import { HAND_HOLD, holdOfModel, mirrorAnchor, oneHandHold, poseOf, targetsOf } from './hand-hold'
+import { HAND_HOLD, handedHold, holdOfModel, mirrorAnchor, oneHandHold, poseOf, targetsOf } from './hand-hold'
 import type { FeedHand, HandAnchor, Hold } from './hand-hold'
+import { createWindUp } from './wind-up'
 
 const PI = Math.PI
+/** The actions whose tool shoots along its bore: its muzzle is turned onto the point the crosshair is on (`turnBoreOnto`). A blade or a thrown tool is held as the body holds it. */
+const BORE_AIMED: ReadonlySet<string> = new Set(['firearm', 'launcher', 'flame', 'extinguisher'])
+/** How fast (per second) the bore comes onto the crosshair as the tool gets ready to shoot, and leaves it for a reload. */
+const BORE_READY_RATE = 6
+/** Closer than this to ready (or to put away) the easing lands: an easing that never arrives turned the gun a millionth every frame and the parts moved for ever. */
+const BORE_READY_LANDED = 1e-3
 /** How fast the string follows the aim (per second), and how fast a crossbow is cocked. */
 export const BOW_DRAW = { aimRate: 6, cockRate: 1.1 } as const
 const HEAT_DISPLAY_MAX_FALLBACK = 750
@@ -86,6 +96,8 @@ export interface ViewmodelOptions {
   surfaceAt?: (x: number, z: number) => string | undefined
   /** Where the world is: the distance from a point along a direction to the first surface (not the weapon in the hands), or null. The weapon in the hands comes back from a wall it would go through. */
   contact?: LaserRaycast
+  /** Where the crosshair is on (`ModuleHost.aimTarget`): the bore is turned onto it (`turnBoreOnto`), so the barrel points where the shot lands; absent, it stays parallel to the aim. */
+  aimTarget?: () => Vec3 | null
   /** Where the body holds the tool now (`ModuleHost.holdFrame`): the tool is drawn there at its real size in every view; null or absent (no body), the frame of a body's right shoulder under the camera's eye. */
   bodyHold?: () => HoldFrame | null
   /** Where a place of the body is now (`ModuleHost.bodySlot`): the hand goes to the magazine pouch for a new magazine (without it the hand only dips to the gun's own magazine well), and a pack the body wears (the tanks of a flamethrower) hangs on its `back` while the gun is in the hands. */
@@ -118,6 +130,11 @@ export interface ViewmodelOptions {
   pools?: RenderPools
   /** The hand this viewmodel draws the tool in (default `R`). The left one draws the tool of the left hand with a tool in each hand: held out to the left, its hand on the mirror of the grip. */
   hand?: ToolHand
+  /**
+   * The player holds the tool as a left-handed person does (the player's choice): the left hand on the grip and the right one supporting, each the mirror image of the
+   * right-handed hold (`handedHold`), the gun to the left of the view. Default false. Not the same as `hand: 'L'`, the second tool held alone in the left hand.
+   */
+  leftHanded?: boolean
   /** True while the other hand holds a tool of its own (a tool in each hand): the tool is held in this hand alone, out to its side, and never brought to the eye. */
   oneHand?: () => boolean
 }
@@ -133,6 +150,8 @@ export interface Viewmodel {
   setCondition(condition: string): void
   /** Where the hands take the weapon now (world space), or null with nothing in the hands. The right hand sits on the grip, the left on the forend, and goes to the magazine while it is changed. */
   handTargets(): HandTargets | null
+  /** The gun as drawn in the hands (the node the hands close their fingers on), or null with nothing in the hands. */
+  heldObject(): THREE_NS.Object3D | null
   /** Where the other hand goes to change this gun's magazine with a tool in each hand (the magazine well, world space), or null. */
   supportTarget(): HandPose | null
   /** The muzzle of the model in the hands now (the gallery's `muzzle` mark, world space) and the way the barrel points; null with nothing in the hands or a model with no muzzle. */
@@ -349,7 +368,6 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const length = modelBox.getSize(new THREE.Vector3()).x
     modelRear = modelBox.min.x
     restBox.copy(modelBox)
-    sightTops = (model.parts.sights ?? []).map((sight) => new THREE.Box3().setFromObject(sight).max.y).filter(Number.isFinite)
     // the new model is drawn on the layer of the view it is in (`setLens` puts it there)
     lens = null
     lensLayer = -1
@@ -380,6 +398,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     }
     session.attachments = fitAttachmentModels(model, fitted, kit, { catalogue: arsenal.attachments, isDrawn: () => layers.attachments, areBeamsOn: () => layers.beams, ...(options.attachmentModels ? { overrides: options.attachmentModels } : {}), ...(options.raycast ? { raycast: options.raycast } : {}), ...(options.lights ? { lights: options.lights } : {}) })
     session.attachmentsSignature = attachmentsKey(onTool?.attachments)
+    sightLine = sightLineOf(THREE, model, VIEW_HOLD[viewKindOf(model.parts, false)].eye)
     const action = def.action
     const reloadFamily = action.kind === 'firearm' || action.kind === 'flame' || action.kind === 'launcher' ? action.family : undefined
     const rpm = action.kind === 'firearm' ? action.rpm : 0
@@ -399,7 +418,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       stockFolded = true
     }
     // a pistol picked up empty has its slide locked back, as the last round leaves it (`shot_last`)
-    if (model.parts.family === 'pistol' && model.parts.slide && onTool?.ammo === 0) rig.setPartPose('slide', { position: [strokeOf(model.parts), 0, 0] })
+    if (model.parts.family === 'pistol' && model.parts.slide && onTool?.ammo === 0) rig.setPartPose('slide', { position: [lockedSlideOf(model.parts), 0, 0] })
     applyCondition(kit, model, condition)
     lastAmmo = options.tool?.().ammo ?? 0
     // the recorded shots and reload steps load as the weapon comes to the hands, so the first shot already plays its recording
@@ -415,9 +434,22 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     return true
   }
 
-  /** Seats the places of the hands on the gun as it is now, accessories included (`seatOnModel`). */
+  /**
+   * Seats the places of the hands on the gun as it is now, accessories included (`seatOnModel`), with the hand group at rest: a palm in the middle of a part (a bow's riser) leaves it by
+   * either face, and the turn the last tool left the hands in (its bore turned onto the crosshair) picked the face by the rounding of the world's numbers.
+   */
+  const seatAt = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
   const seatHands = (model: WeaponModel): void => {
-    if (madeHold) hold = seatOnModel(THREE, model, madeHold)
+    if (!madeHold) return
+    seatAt.position.copy(hand.position)
+    seatAt.quaternion.copy(hand.quaternion)
+    hand.position.set(0, 0, 0)
+    hand.quaternion.identity()
+    hand.updateMatrixWorld(true)
+    hold = seatOnModel(THREE, model, madeHold)
+    hand.position.copy(seatAt.position)
+    hand.quaternion.copy(seatAt.quaternion)
+    hand.updateMatrixWorld(true)
   }
   const syncAttachments = (current: Session, tool: HostTool | undefined): void => {
     if (!current.attachments || tool?.weapon !== current.id) return
@@ -429,6 +461,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const fitted = fittedOf(tool.attachments)
     if (tool.suppressed === undefined) current.suppressed = hasSuppressor(fitted)
     current.attachments.sync(fitted)
+    // an optic put on or taken off moves the line the gun is aimed along
+    sightLine = sightLineOf(THREE, current.model, VIEW_HOLD[viewKindOf(current.model.parts, false)].eye)
     seatHands(current.model)
   }
 
@@ -438,7 +472,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   // how far the weapon is raised to keep the hands on it in view
   let lift = 0
   const restBox = new THREE.Box3()
-  let sightTops: number[] = []
+  let sightLine: SightLine | undefined
   // first person: where the body holds the gun, before it is brought to the eye
   const bodyAt = new THREE.Vector3()
   const bodyTurn = new THREE.Quaternion()
@@ -503,11 +537,12 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
 
   // the tool is the body's own, at its real size, in every view
   let modelRear = 0
-  const side: ToolHand = options.hand ?? 'R'
+  const leftHanded = options.leftHanded === true
+  const side: ToolHand = leftHanded ? 'L' : (options.hand ?? 'R')
   const eyeFrame = createEyeFrame(THREE, camera, side)
-  // with a tool in each hand this one is held in its own hand alone; the left hand's is always so
-  const isOneHand = (): boolean => side === 'L' || options.oneHand?.() === true
-  const heldHold = (): Hold | null => (hold && isOneHand() ? oneHandHold(hold, side) : hold)
+  // with a tool in each hand this one is held in its own hand alone; the left hand's is always so (a left-handed player's main tool takes both hands, mirrored)
+  const isOneHand = (): boolean => (side === 'L' && !leftHanded) || options.oneHand?.() === true
+  const heldHold = (): Hold | null => (!hold ? null : isOneHand() ? oneHandHold(hold, side) : leftHanded ? handedHold(hold, 'L') : hold)
   /** The anchor the hand that holds the tool takes: the right grip, or for the left hand its mirror. */
   const heldAnchor = (current: Hold | null): HandAnchor | null => current?.place ?? (side === 'L' ? (current?.left ?? null) : (current?.right ?? null))
   /** How far the weapon, as placed, has to rise for the grips of both hands to stay above `HAND_IN_VIEW.floor` of the view (the grips fixed on the model, not the hands, which move to the port and the magazine, nor a hand on a part that slides). */
@@ -529,8 +564,33 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   let stowK = 0
   const stowFrom = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), holder: new THREE.Vector3() }
   const place = (dt = 0): void => {
+    sightsK = 0
     placeHeld(dt)
+    aimBore(dt)
     stow(dt)
+  }
+  // the bore of what shoots (a gun, a launcher, a nozzle) goes through the point the crosshair is on, in every view and at every pitch: the shot leaves the muzzle along the barrel
+  const gripAt = new THREE.Vector3()
+  // how far the gun is brought to the eye this frame: its sights are then on the crosshair, and the bore stays parallel under them
+  let sightsK = 0
+  // how ready to shoot the tool is, eased (`BORE_READY_RATE`): a gun being reloaded is not aimed (the hands are at its magazine), a bow is aimed as its string is drawn
+  let readyK = 1
+  // the tool readyK was eased for: a tool just taken in the hands starts as ready as it is
+  let readyOf: Session | null = null
+  const aimBore = (dt: number): void => {
+    const target = options.aimTarget?.()
+    const mark = session?.model.parts.muzzle
+    if (!target || !session || !mark || !BORE_AIMED.has(session.def.action.kind)) return
+    const parts = session.model.parts
+    const ready = options.tool?.().reloading ? 0 : parts.draw && parts.drawn !== 'loaded' ? drawAmount : 1
+    readyK = readyOf === session ? readyK + (ready - readyK) * Math.min(1, dt * BORE_READY_RATE) : ready
+    if (Math.abs(ready - readyK) < BORE_READY_LANDED) readyK = ready
+    readyOf = session
+    const anchor = heldAnchor(heldHold())
+    const grip = anchor ? anchor.part.localToWorld(gripAt.copy(anchor.offset)) : null
+    // a bow raised to its anchor turns about the nock, held at the face by the string hand: turned about the riser, the nock swung off the anchor by the angle to the crosshair
+    if (grip && parts.string && bowRaise > 0) grip.lerp(parts.string.getWorldPosition(bodyAt), easeAim(bowRaise))
+    turnBoreOnto({ THREE, hand, root: session.model.root, muzzle: mark, grip, target, weight: readyK * (1 - sightsK) })
   }
   const stow = (dt: number): void => {
     const want = options.tool?.().stowed === true ? 1 : 0
@@ -549,16 +609,30 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   }
   // a bow's string follows the aim (and snaps forward with the shot); a crossbow is cocked while it holds a bolt; the arrow is on it while there is one to shoot
   let drawAmount = 0
+  /** How far a bow is raised to the aim (0 at rest, 1 held up while it is drawn): it follows whether the string is being drawn, not how far, so the riser stays at arm's length as the string comes back or creeps forward. */
+  let bowRaise = 0
+  const windUp = createWindUp(THREE)
+  const windFrame = new THREE.Quaternion()
   const drawString = (current: Session, dt: number): void => {
     const { draw, drawn, arrow } = current.model.parts
     if (!draw) return
     const loaded = (options.tool?.().ammo ?? 1) > 0
     // a crossbow is cocked by the hand of its reload: the string goes back with the hand that pulls it
     const cocking = drawn === 'loaded' && !loaded && feedHand ? feedHand.worked : null
-    const want = cocking ?? (!loaded ? 0 : drawn === 'loaded' ? 1 : (options.aim?.() ?? 0))
+    // a bow held drawn (`HostTool.charge`) draws its string as far as the hold has gone, aimed or not
+    const want = cocking ?? (!loaded ? 0 : drawn === 'loaded' ? 1 : Math.max(options.aim?.() ?? 0, options.tool?.().charge ?? 0))
     drawAmount = cocking ?? drawAmount + (want - drawAmount) * Math.min(1, dt * (drawn === 'loaded' ? BOW_DRAW.cockRate : BOW_DRAW.aimRate))
     draw(drawAmount)
+    if (drawn !== 'loaded') bowRaise += ((want > 0 ? 1 : 0) - bowRaise) * Math.min(1, dt * BOW_DRAW.aimRate)
     if (arrow) arrow.visible = loaded
+  }
+  /** Where the nock of `string` is at a full draw, world (in `bodyAt`), the bow as it is placed now: the string is drawn there and back to `drawAmount`. */
+  const fullDrawNock = (current: Session, string: THREE_NS.Object3D): THREE_NS.Vector3 => {
+    hand.updateMatrixWorld(true)
+    current.model.parts.draw?.(1)
+    string.getWorldPosition(bodyAt)
+    current.model.parts.draw?.(drawAmount)
+    return bodyAt
   }
   const placeHeld = (dt = 0): void => {
     if (!session) return
@@ -567,7 +641,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const held = heldHold()
     const current = session
     const placeHeldOnBody = (): void => {
-      placeOnBody(heldOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: current.lengthMetres, parts: current.model.parts, hold: oneHand ? held : hold, oneHand, mirror: side === 'L' }))
+      placeOnBody(heldOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: current.lengthMetres, parts: current.model.parts, hold: oneHand || leftHanded ? held : hold, oneHand, mirror: side === 'L' }))
       hand.updateMatrixWorld(true)
     }
     if (options.firstPerson?.()) {
@@ -581,33 +655,47 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       placeHeldOnBody()
       const motionOffset = viewMotion(dt, aim)
       const k = easeAim(aim)
+      sightsK = k
       if (k > 0) {
         bodyAt.copy(hand.position)
         bodyTurn.copy(hand.quaternion)
         bodyHolder.copy(holder.position)
-        placeInView({ THREE, hand, holder, camera, right: heldAnchor(held), box: restBox, kind, aim: 1, offset: noOffset, ...(sightTops.length > 0 ? { sightTop: Math.min(...sightTops) } : {}), ...(side === 'L' ? { mirror: true } : {}) })
+        placeInView({ THREE, hand, holder, camera, right: heldAnchor(held), box: restBox, kind, aim: 1, offset: noOffset, ...(sightLine === undefined ? {} : { sightLine }), ...(side === 'L' ? { mirror: true } : {}) })
         hand.position.lerpVectors(bodyAt, hand.position, k)
         hand.quaternion.slerpQuaternions(bodyTurn, hand.quaternion.clone(), k)
         holder.position.lerpVectors(bodyHolder, holder.position, k)
       }
-      // a bow comes up as its string is drawn, until the nock is at the anchor under the eye: the arrow on the string lies along the eye's aim
+      // a bow comes up when its string is drawn, the riser at arm's length where a full draw brings the nock to the anchor under the eye: the arrow lies along the eye's aim, and
+      // only the string and the draw hand come back (a bow moved with the draw brought the riser to the face, and the creep of a tired arm pushed it out again)
       const string = kind === 'bow' ? session.model.parts.string : undefined
-      if (string && drawAmount > 0) {
-        hand.updateMatrixWorld(true)
-        const nock = string.getWorldPosition(bodyAt)
-        hand.position.addScaledVector(camera.localToWorld(bodyHolder.set(...BOW_ANCHOR)).sub(nock), easeAim(drawAmount))
-      }
+      if (string && bowRaise > 0) hand.position.addScaledVector(camera.localToWorld(bodyHolder.set(side === 'L' ? -BOW_ANCHOR[0] : BOW_ANCHOR[0], BOW_ANCHOR[1], BOW_ANCHOR[2])).sub(fullDrawNock(current, string)), easeAim(bowRaise))
       // the step's bob and the sway behind the turn of the view, in the eye's frame
       hand.position.add(motionOffset.applyQuaternion(camera.quaternion))
+      if (!session.model.parts.draw) windUp({ hand, frame: camera.quaternion, charge: options.tool?.().charge ?? 0, way: 'view', mirror: side === 'L' })
       hand.updateMatrixWorld(true)
       return
     }
     setLens(null)
     hand.scale.set(1, 1, 1)
     placeHeldOnBody()
+    // drawn, the bow is raised where a full draw brings the nock to the anchor at the corner of the mouth on the drawing hand's side (`bodySlot` `anchorR`, the body's own face): the arrow
+    // along the aim from there, the riser out ahead of the body turned side-on (`HandTargets.sideOn`), as the first person's comes to its anchor under the eye. A body with no face to
+    // lend keeps the anchor measured from its shoulder (`BODY_HOLD.bowAnchor`)
+    const bowString = held?.place ? session.model.parts.string : undefined
+    if (bowString && bowRaise > 0) {
+      const body = options.bodyHold?.() ?? eyeFrame()
+      const face = options.bodySlot?.(side === 'L' ? 'anchorL' : 'anchorR') ?? null
+      const anchor = BODY_HOLD.bowAnchor
+      const nock = fullDrawNock(current, bowString)
+      const at = face
+        ? bodyHolder.set(...face.position)
+        : bodyHolder.set(side === 'L' ? -anchor[0] : anchor[0], anchor[1], anchor[2]).multiplyScalar(reachScale(body)).applyQuaternion(windFrame.fromArray(body.quaternion)).add(up.set(...body.position))
+      hand.position.addScaledVector(at.sub(nock), easeAim(bowRaise))
+    }
     // a body holds the gun on itself (its shoulder, its hands): only a gun with no body under it is raised into the eye's view
     lift += ((options.bodyHold?.() ? 0 : liftToKeepInView()) - lift) * Math.min(1, dt * HAND_IN_VIEW.rate)
     if (lift > 1e-4) hand.position.addScaledVector(up.set(0, 1, 0).applyQuaternion(camera.quaternion), lift)
+    if (!session.model.parts.draw) windUp({ hand, frame: windFrame.fromArray((options.bodyHold?.() ?? eyeFrame()).quaternion), charge: options.tool?.().charge ?? 0, way: 'body', mirror: side === 'L' })
     hand.updateMatrixWorld(true)
     pullFromWall(dt)
   }
@@ -773,11 +861,13 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       const kind = session.def.action.kind
       return { position: [at.x, at.y, at.z], direction: [along.x, along.y, along.z], drawsFlash: kind === 'firearm' || kind === 'launcher' }
     },
+    heldObject: () => (session ? hand : null),
     handTargets() {
       const held = heldHold()
       if (!session || !held) return null
       hand.updateMatrixWorld(true)
-      const targets = targetsOf(THREE, held, session.model.root.getWorldQuaternion(rootQuaternion), feedHand ? 0 : magazineHand, held.works ? workWeights(held.works, player?.running ?? []) : undefined, feedHand)
+      // the hold of the gun, with no hand away at the body: the span below keeps the supporting hand within reach of the grip, not of a hand fetching a round from the belt
+      const targets = targetsOf(THREE, held, session.model.root.getWorldQuaternion(rootQuaternion), feedHand ? 0 : magazineHand, held.works ? workWeights(held.works, player?.running ?? []) : undefined)
       const trigger = session.model.parts.trigger
       // a gun carried at the hip fires by the thumb on its spade grip: the whole hand, the index too, closes on the handle; any other gun: the index finger of the hand that holds it, on its trigger
       if (session.model.parts.carry === 'hip') targets.fingers = { index: 1 }
@@ -786,9 +876,16 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
         if (side === 'R') targets.fingers = index
         else targets.fingersL = index
       }
+      // a bow's draw hand hooks its string (a Mediterranean draw): the fingers take the hook, not a fist closed round whatever is in the hand; a left-handed archer draws with the left
+      if (session.model.parts.drawHook) {
+        if (side === 'R') targets.fingers = { hook: true }
+        else targets.fingersL = { hook: true }
+        // raised to draw, the archer stands side-on: the bow arm's shoulder toward the target, the head turned to it
+        targets.sideOn = easeAim(bowRaise)
+      }
       // a drawn bow keeps the string hand at the string, as far from the bow hand as the draw takes it
-      const reined = session.model.parts.draw ? targets : limitSupportSpan(targets)
-      // the span only keeps a hand on the gun within reach of the grip: a hand that goes to the body for a magazine goes where the body is
+      const reined = session.model.parts.draw ? targets : limitSupportSpan(targets, side)
+      // the span only keeps a hand on the gun within reach of the grip: a hand that goes to the body for a magazine or a round goes where the body is, and the other keeps its hold
       const placed = feedHand ? { ...reined, [feedHand.hand]: feedHand.pose } : reined
       return placed
     },
@@ -797,7 +894,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       const anchor = hold?.leftMagazine ?? hold?.left ?? null
       if (!session || !anchor) return null
       hand.updateMatrixWorld(true)
-      return poseOf(side === 'L' ? mirrorAnchor(anchor) : anchor, session.model.root.getWorldQuaternion(rootQuaternion))
+      return poseOf(side === 'L' ? mirrorAnchor(anchor, hold?.mirrorPlane, hold?.mirrorAt) : anchor, session.model.root.getWorldQuaternion(rootQuaternion))
     },
     get inHand() {
       return session?.id ?? null

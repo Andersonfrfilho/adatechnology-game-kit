@@ -141,7 +141,7 @@ describe('rural and camping types', () => {
     expect(s.fixtures![0]).toMatchObject({ kind: 'hose', part: 'bucket', tank: 'well_water' })
     // the ring is open in the middle: no box covers the center above the water
     const prims = boxes(b.rec.primitives)
-    expect(prims.filter((p) => p.y >= 0.1 && p.y <= 0.9 && Math.abs(p.x) < 0.3 && Math.abs(p.z) < 0.3 && p.w > 0.1)).toEqual([])
+    expect(prims.filter((p) => p.material !== 'water' && p.y >= 0.1 && p.y <= 0.9 && Math.abs(p.x) < 0.3 && Math.abs(p.z) < 0.3 && p.w > 0.1)).toEqual([])
     expect(prims.filter((p) => p.y < 0.5 && p.h > 0.4 && Math.hypot(p.x, p.z) > 0.4).length).toBeGreaterThanOrEqual(12)
     const { w } = world()
     w.add('well', s, at())

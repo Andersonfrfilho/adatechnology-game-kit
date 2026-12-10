@@ -3,10 +3,12 @@ import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { en, ptBR } from '../src'
+import { en, furnitureSpec, MissingVegetationSpeciesError, ptBR } from '../src'
 import type * as THREE from 'three'
 import type { House, HouseBoxCollider, HouseFurnitureCollider } from '../src'
-import { houseOf, planOf } from './helpers/houses'
+import { houseOf, planOf, THREE as T } from './helpers/houses'
+import { fakeDocument } from './helpers/fake-document'
+import { plantSpeciesOf } from '../src/furniture/plant-spec'
 
 // The fourth slice: what the player does in the house (doors, lights, collision, prompts), the furniture map and the bridges that get their
 // packages injected (interactables, vegetation).
@@ -147,10 +149,11 @@ describe('level of detail by distance', () => {
 describe('the furniture map', () => {
   const plan = planOf('sobrado', 3)
 
-  it('has a builder for every type of item the plan places, except the stairs (their own module)', () => {
+  it('has a builder for every type of item the plan places, except the stairs (their own module) and the plants (species of the vegetation SDK)', () => {
     const { renderer } = houseOf(plan)
     const types = new Set<string>(plan.items.map((i) => i.type))
-    expect([...types].filter((t) => !renderer.types[t])).toEqual(['stairs'])
+    expect([...types].filter((t) => !renderer.types[t] && !plantSpeciesOf(t))).toEqual(['stairs'])
+    expect([...types].filter((t) => plantSpeciesOf(t) && renderer.types[t])).toEqual([])
     for (const entry of Object.values(renderer.types)) expect(typeof entry.f).toBe('function')
   })
 
@@ -176,9 +179,38 @@ describe('bridges that get their packages injected', () => {
     expect(warn).toHaveBeenCalledWith(en['warn.interactablesIncomplete'])
   })
 
-  it('draws no vegetation package without one, and the props keep their plants', () => {
+  it('fails naming the option when a house with plants is built with no species lent: the house never draws a plant of its own, nor leaves it out', () => {
+    let thrown: unknown
+    try {
+      houseOf(plan, { vegetation: { GameVegetation: { ...GameVegetation, ...GameVegetationThree } } })
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toBeInstanceOf(MissingVegetationSpeciesError)
+    expect((thrown as MissingVegetationSpeciesError).option).toBe('vegetation.GameVegetationSpecies')
+    expect((thrown as MissingVegetationSpeciesError).message).toContain('vegetation.GameVegetationSpecies')
+  })
+
+  it('fails naming the option when a plant or a planter is laid alone with no species lent', () => {
+    for (const type of ['tree_small', 'planter_bed']) {
+      let thrown: unknown
+      try {
+        furnitureSpec(T, type, { document: fakeDocument })
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown, type).toBeInstanceOf(MissingVegetationSpeciesError)
+      expect((thrown as MissingVegetationSpeciesError).option).toBe('vegetationSpecies')
+      expect((thrown as MissingVegetationSpeciesError).plantType).toBe(type)
+    }
+  })
+
+  it('plants the garden with the vegetation SDK when only the species are lent: the house never draws a plant of its own', () => {
     const { house } = houseOf(plan)
-    expect(house.vegetation).toBeNull()
+    expect(house.vegetation!.plants).toBeGreaterThan(5)
+    const meshes: string[] = []
+    house.group.traverse((o) => { if ((o as THREE.Mesh).isMesh && /plant|tree|shrub|palm|hedge/.test(o.name) && !o.name.startsWith('veg/')) meshes.push(o.name) })
+    expect(meshes).toEqual([])
   })
 
   it('plants the garden with the vegetation package it is given, one merged object per group', () => {

@@ -637,6 +637,9 @@
     ],
     "estimated": [
       "parts"
+    ],
+    "tools": [
+      "cookware"
     ]
   },
   "camp_stove": {
@@ -825,6 +828,9 @@
     ],
     "estimated": [
       "parts"
+    ],
+    "tools": [
+      "cookware"
     ]
   },
   "improvised_spear": {
@@ -1126,7 +1132,11 @@
     ]
   },
   "tshirt": {
-    "kind": "clothing"
+    "kind": "clothing",
+    "tags": [
+      "clothing",
+      "short_sleeve"
+    ]
   },
   "hoodie": {
     "kind": "clothing"
@@ -1340,19 +1350,32 @@
     ]
   },
   "fanny_pack": {
-    "kind": "bag"
+    "kind": "bag",
+    "tags": [
+      "worn"
+    ]
   },
   "crossbody_bag": {
-    "kind": "bag"
+    "kind": "bag",
+    "tags": [
+      "worn"
+    ]
   },
   "backpack": {
-    "kind": "bag"
+    "kind": "bag",
+    "tags": [
+      "clothing",
+      "worn"
+    ]
   },
   "delivery_bag": {
     "kind": "bag",
     "weight": 2,
     "estimated": [
       "weight"
+    ],
+    "tags": [
+      "worn"
     ]
   },
   "hiking_backpack_40l": {
@@ -1360,13 +1383,22 @@
     "weight": 1.8,
     "estimated": [
       "weight"
+    ],
+    "tags": [
+      "worn"
     ]
   },
   "military_backpack": {
-    "kind": "bag"
+    "kind": "bag",
+    "tags": [
+      "worn"
+    ]
   },
   "trekking_backpack_70l": {
-    "kind": "bag"
+    "kind": "bag",
+    "tags": [
+      "worn"
+    ]
   },
   "rolling_suitcase": {
     "kind": "bag",
@@ -1382,7 +1414,10 @@
     ]
   },
   "tactical_vest": {
-    "kind": "bag"
+    "kind": "bag",
+    "tags": [
+      "worn"
+    ]
   },
   "tool_belt": {
     "kind": "bag",
@@ -1395,6 +1430,9 @@
     ],
     "estimated": [
       "parts"
+    ],
+    "tags": [
+      "worn"
     ]
   },
   "cooler_box": {
@@ -1455,10 +1493,17 @@
     ]
   },
   "batteries": {
-    "kind": "electronics"
+    "kind": "electronics",
+    "tags": [
+      "tool",
+      "power_source"
+    ]
   },
   "battery_9v": {
-    "kind": "electronics"
+    "kind": "electronics",
+    "tags": [
+      "power_source"
+    ]
   },
   "power_bank": {
     "kind": "electronics",
@@ -1467,6 +1512,9 @@
     },
     "estimated": [
       "charge"
+    ],
+    "tags": [
+      "power_source"
     ]
   },
   "folding_solar_panel": {
@@ -1476,6 +1524,9 @@
     },
     "estimated": [
       "charge"
+    ],
+    "tags": [
+      "power_source"
     ]
   },
   "portable_radio": {
@@ -1716,6 +1767,9 @@
     },
     "estimated": [
       "charge"
+    ],
+    "tags": [
+      "power_source"
     ]
   },
   "motor_oil": {
@@ -2142,7 +2196,10 @@
     "kind": "tool"
   },
   "pan": {
-    "kind": "cookware"
+    "kind": "cookware",
+    "tools": [
+      "cookware"
+    ]
   },
   "soap": {
     "kind": "hygiene",
@@ -2166,12 +2223,6 @@
   },
   "shampoo": {
     "kind": "hygiene",
-    "fluid": {
-      "liquid": "shampoo"
-    },
-    "estimated": [
-      "fluid"
-    ],
     "consumable": {
       "form": "liquid",
       "unit": "ml",
@@ -2188,8 +2239,12 @@
       }
     ],
     "estimated": [
+      "fluid",
       "parts"
-    ]
+    ],
+    "fluid": {
+      "liquid": "shampoo"
+    }
   },
   "toothpaste": {
     "kind": "hygiene",
@@ -2420,6 +2475,10 @@
     },
     "estimated": [
       "charge"
+    ],
+    "tags": [
+      "office",
+      "power_source"
     ]
   },
   "notebook": {
@@ -2907,5 +2966,18 @@
   },
   "brass_knuckles": {
     "kind": "melee"
+  },
+  "plunger": {
+    "kind": "tool",
+    "parts": [
+      {
+        "id": "body",
+        "material": "rubber",
+        "thickness": 0.004
+      }
+    ],
+    "tools": [
+      "plunger"
+    ]
   }
 }

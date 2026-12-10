@@ -111,6 +111,8 @@ declare global {
   const GameVegetation: typeof import('@adatechnology/game-vegetation')
   const GameVegetationThree: typeof import('@adatechnology/game-vegetation/three')
   const GameVegetationSpecies: typeof import('@adatechnology/game-vegetation-species')
+  const GameVfx: typeof import('@adatechnology/game-vfx')
+  const GameVfxThree: typeof import('@adatechnology/game-vfx-three')
   const Reflector: typeof import('three/examples/jsm/objects/Reflector.js').Reflector
   const RoomEnvironment: typeof import('three/examples/jsm/environments/RoomEnvironment.js').RoomEnvironment
   /** The recorded sfx the test room page inlines (`examples/test-room/build.mjs`): the manifest and each file as a `data:` url. */
@@ -393,7 +395,23 @@ declare global {
     'crowd-test-area': typeof import('../examples/crowd-test-area/src/entry.js')
   }
 
+  /** A three.js vector as three numbers, as `arrow-arc-test.mjs` and `bow-hold-test.mjs` pass them to the page. */
+  type PageVec3 = [number, number, number]
+  /** What `arrow-arc-test.mjs` records of a node the scene gained: the path flown so far (world position, nose direction). */
+  interface ArrowTrack {
+    object: THREE.Object3D
+    path: { at: THREE.Vector3; nose: THREE.Vector3 }[]
+  }
+
   interface Window {
+    // The recorders `arrow-arc-test.mjs` and `bow-hold-test.mjs` put on their page.
+    __watch?: boolean
+    __arrow: () => ArrowTrack | null
+    __resetArrows: () => void
+    __drawArc: (view: { position: PageVec3; target: PageVec3; fov: number }, eye: PageVec3, aim: PageVec3, label: string) => void
+    __drawTrail: () => number
+    __resetTrail: () => void
+    __clearTrail: () => void
     /** The test room once its content is loaded (`examples/test-room/src/main.js`). */
     __testRoom: TestRoom
     /** The room of a deferred page, before its areas are open. */

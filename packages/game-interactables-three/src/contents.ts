@@ -132,7 +132,7 @@ export function createContentsView(THREE: ThreeLib, options: ContentsViewOptions
           const object = buildItem(stack, THREE)
           if (!object) return
           object.name = `contents_${c.id}_${i}`
-          object.userData.contents = { object: objectId, container: c.id, slot: i, item: stack.type, qty: stack.qty, ...(stack.data ? { data: stack.data } : {}) }
+          object.userData.contents = { object: objectId, container: c.id, slot: i, item: stack.type, qty: stack.qty, ...(stack.data ? { data: stack.data } : {}), ...(slot.on ? { on: slot.on } : {}) }
           place(object, carrierOf(slot.part), slot, slot.part === undefined ? undefined : partsById.get(slot.part))
           now = { type: stack.type, object }
           drawn.set(key, now)
@@ -179,7 +179,8 @@ export interface SlotContentsOptions {
  * Draws the items in a piece's containers for a host that has no interactables world: first what the piece always comes with (`ContainerSpec.contents`, the soap on
  * a washbasin's counter), slot by slot, then what `roll` puts in the slots left free. Each item is laid on its slot like `createContentsView` lays it
  * (`placeOnSlot`), named `contents_<container>_<n>` (n its place among the slots that do not ride a part, which are left out) and tagged
- * `userData.contents = { container, slot, item, qty, data? }`, `slot` its index in the container: the host takes it, and reads its data (a dish's dirt), by those.
+ * `userData.contents = { container, slot, item, qty, data?, on? }`, `slot` its index in the container, `on` what it rests on (`SlotSpec.on`): the host takes it, reads its
+ * data (a dish's dirt) and lets it fall once what it rests on is gone by those.
  */
 export function drawSlotContents(THREE: ThreeLib, group: ThreeNS.Object3D, spec: { readonly containers?: readonly ContainerSpec[] }, options: SlotContentsOptions): ThreeNS.Object3D[] {
   const drawn: ThreeNS.Object3D[] = []
@@ -189,7 +190,7 @@ export function drawSlotContents(THREE: ThreeLib, group: ThreeNS.Object3D, spec:
     group.add(object)
     placeOnSlot(THREE, object, slot.pos, 0, slot.lay)
     object.name = `contents_${container.id}_${at}`
-    object.userData.contents = { container: container.id, slot: index, item: stack.type, qty: stack.qty, ...(stack.data ? { data: stack.data } : {}) }
+    object.userData.contents = { container: container.id, slot: index, item: stack.type, qty: stack.qty, ...(stack.data ? { data: stack.data } : {}), ...(slot.on ? { on: slot.on } : {}) }
     drawn.push(object)
   }
   for (const container of spec.containers ?? []) {

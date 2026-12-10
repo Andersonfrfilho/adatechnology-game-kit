@@ -717,6 +717,10 @@
    "source": "generated",
    "file": "generated/sledgehammer.svg"
   },
+  "slingshot": {
+   "source": "generated",
+   "file": "generated/slingshot.svg"
+  },
   "smg_9mm": {
    "source": "generated",
    "file": "generated/smg_9mm.svg"

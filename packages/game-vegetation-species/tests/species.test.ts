@@ -9,7 +9,7 @@ const REQUIRED = [
   'rose_bush_white', 'sunflower', 'daisy', 'tulip', 'lily', 'marigold', 'periwinkle_pink', 'periwinkle_white', 'hydrangea', 'bird_of_paradise', 'wild_flowers', 'mandacaru',
   'saguaro', 'xique_xique', 'prickly_pear', 'crown_cactus', 'barrel_cactus', 'small_cactus', 'snake_plant', 'agave', 'aloe_vera', 'echeveria', 'lawn_tuft', 'wild_grass_tall',
   'weeds', 'papyrus', 'fern', 'boston_fern', 'bougainvillea_vine', 'ivy', 'passion_fruit_vine', 'potted_fern', 'potted_snake_plant', 'potted_areca', 'potted_cactus',
-  'potted_rose', 'potted_succulents',
+  'potted_rose', 'potted_succulents', 'hanging_fern',
 ]
 
 function budget(archetype: string, id = ''): number {

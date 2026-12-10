@@ -9,12 +9,12 @@ import { clump, clumpLeaves, mergeAnchors, icoShell, octa } from '../geometry/sh
 import { blossom } from '../geometry/flower'
 import { leaf } from '../geometry/leaf'
 import { tube } from '../geometry/tube'
-import { drawTreeWood, splitCrown } from './pieces'
+import { crownPicker, drawTreeWood } from './pieces'
 
 const GOLDEN_ANGLE = 2.399963
 import { inSeason, leafAmount, leafTint } from './shared'
 import { generateDeadTree } from './dead-tree'
-import { styleSkeleton, styledCrown, willowTree, type StyleGroup } from './tree-styles'
+import { styleSkeleton, styledCrown, tipHold, willowTree, type StyleGroup } from './tree-styles'
 
 const DEFAULT_LEAF = [0x4d9a43, 0x5aa84a, 0x428a3e]
 
@@ -70,11 +70,14 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
     const tpts = tree.trunk.pts
     let keepN = tpts.findIndex((q) => q[1] > yMax)
     if (keepN < 0) keepN = tpts.length
-    keepN = Math.max(3, keepN)
+    // ...but it still reaches every main branch that grows from it: cut under one, that branch stood in the air over the trunk
+    const highestBase = Math.max(-Infinity, ...tree.branches.filter((br) => br.level <= 1).map((br) => br.pts[0]?.[1] ?? -Infinity))
+    const reach = tpts.findIndex((q) => q[1] >= highestBase)
+    keepN = Math.max(3, keepN, reach < 0 ? tpts.length : reach + 1)
     tree.trunk = { ...tree.trunk, pts: tpts.slice(0, keepN), radii: tree.trunk.radii.slice(0, keepN) }
   }
   // wood
-  const anchors = drawTreeWood(ctx, tree, (br, i) => drawBranch(ctx.wood, br, bark, ctx.lod, i < 0 ? 0 : i * 0.37))
+  const crownsFor = crownPicker(ctx, drawTreeWood(ctx, tree, (br, i) => drawBranch(ctx.wood, br, bark, ctx.lod, i < 0 ? 0 : i * 0.37)))
   ctx.piece('crown', 'crown', 'trunk')
   const colorFor = (tip: Tip): { base: Vec3; accent?: { color: Vec3; amount: number } } => {
     const pc = palette[Math.floor(tip.roll * palette.length) % palette.length]
@@ -91,8 +94,10 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
 
   let groups: { p: Vec3; r: number; sq?: number }[]
   const squash = shape === 'spreading' ? 0.55 : shape === 'weeping' ? 1.35 : shape === 'columnar' ? 1.05 : 0.78
+  const clumpNoise = ctx.lod === 0 ? (sparse ? 0.3 : 0.17) : 0.14
+  const clumpFlat = shape === 'weeping' ? 0.1 : 0.5
   if (style) {
-    groups = styledCrown(style, { ctx, spec, tree, vis: visible, H: height, R: crownRadius, clearY: height * trunkFraction * 0.95, colorFor, grow, bark, keep: keepThreshold, bloomOn }) as StyleGroup[]
+    groups = styledCrown(style, { ctx, spec, tree, vis: visible, H: height, R: crownRadius, clearY: height * trunkFraction * 0.95, colorFor, grow, bark, keep: keepThreshold, bloomOn, crownsFor }) as StyleGroup[]
   } else {
   const anchors = visible.map((t) => {
     const r = crownRadius * rK * t.size * grow
@@ -118,10 +123,12 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
   const kGroups = ctx.pick(clamp(Math.round(anchors.length * 0.26), 5, 7), clamp(Math.round(anchors.length * 0.26), 5, 7), 6)
   const lg = (sparse && ctx.lod < 2) || anchors.length <= kGroups ? anchors.map((an) => ({ p: an.p, r: an.r, members: [an] })) : mergeAnchors(anchors, kGroups)
   groups = lg
+  const enterCrown = crownsFor(lg.map((g) => ({ p: g.p, r: g.r, sq: squash })))
   for (const g of lg) {
     const t0 = g.members[0].tip
     const { base, accent } = colorFor(t0)
     const rMain = ctx.lod === 2 ? g.r : g.members.length > 1 ? g.r * 0.95 : g.r
+    enterCrown(g.p, rMain, squash)
     const leaves = ctx.lod === 0 && !sparse ? { count: Math.round((6 + rMain * 3) * (ctx.condition === 'dry' ? 0.5 : 1)), length: rMain * 0.34, width: rMain * 0.28 } : undefined
     const o = {
       center: g.p,
@@ -134,8 +141,8 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
       accent,
       leaves,
       swayK: 0.3,
-      noise: ctx.lod === 0 ? (sparse ? 0.3 : 0.17) : 0.14,
-      flatBottom: shape === 'weeping' ? 0.1 : 0.5,
+      noise: clumpNoise,
+      flatBottom: clumpFlat,
       ao: 0.5,
     }
     clump(ctx.foliage, o)
@@ -173,7 +180,9 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
   // blossoms scattered on the crown surface (LOD0 only)
   if (bloomOn && bloom && ctx.lod === 0) {
     const r2 = new Rng(Math.floor(height * 1000) + 77)
+    const enterCrown = crownsFor(groups.map((a) => ({ p: a.p, r: a.r, sq: a.sq ?? squash })))
     for (const a of groups) {
+      enterCrown(a.p, a.r, a.sq ?? squash)
       const n = replaces ? 6 : 5
       for (let i = 0; i < n; i++) {
         const ang = r2.range(0, TAU)
@@ -186,8 +195,6 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
       }
     }
   }
-
-  splitCrown(ctx, anchors)
 
   // fruit
   if (spec.fruit && ctx.condition !== 'dry') {
@@ -219,14 +226,20 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
         const a = groups[i % groups.length]
         const ang = r2.range(0, TAU)
         const rr = a.r * r2.range(0.45, 0.9)
-        const depth = Math.sqrt(Math.max(0, 1 - (rr / a.r) ** 2)) * 0.8
-        const top: Vec3 = [a.p[0] + Math.cos(ang) * rr, a.p[1] - a.r * (a.sq ?? squash) * depth * 0.9, a.p[2] + Math.sin(ang) * rr]
+        const across = Math.sqrt(Math.max(0, 1 - (rr / a.r) ** 2))
+        const sq = a.sq ?? squash
+        const top: Vec3 = [a.p[0] + Math.cos(ang) * rr, a.p[1] - a.r * sq * across * 0.72, a.p[2] + Math.sin(ang) * rr]
+        // the stalk starts inside the leaves, never below the clump's flattened, noisy bottom (`tipHold`), or the fruit hangs from air
+        const hold = style ? tipHold(style, a.r, sq) : a.r * sq * (1 - 0.7 * clumpFlat) * (1 - 2 * clumpNoise)
+        const stalk: Vec3 = [top[0], Math.max(top[1], a.p[1] - hold * across), top[2]]
         const c = rgb(r2.pick(f.colors))
         const s = fr * r2.range(0.9, 1.15)
         const drop = s * 3.2
-        const centre: Vec3 = [top[0], top[1] - drop - s * 0.6, top[2]]
+        // it hangs its stalk's length below where the stalk leaves the leaves: hung from the ideal clump's bottom, the stalk came down through the flattened bottom first
+        const centre: Vec3 = [top[0], stalk[1] - drop - s * 0.6, top[2]]
         ctx.fruitItem(() => {
-          tube(ctx.wood, [top, [top[0], top[1] - drop * 0.8, top[2]]], { sides: 3, radii: [0.008, 0.008], color: () => [0.3, 0.4, 0.2], sway: () => 0.5, end: 'none' })
+          // the stalk reaches into the fruit, past the top of its shell whichever way the shell is turned
+          tube(ctx.wood, [stalk, [top[0], centre[1] + s * 0.6, top[2]]], { sides: 3, radii: [0.008, 0.008], color: () => [0.3, 0.4, 0.2], sway: () => 0.5, end: 'none' })
           if (s < 0.06) octa(ctx.fruit, centre, [s * 0.85, s * 1.2, s * 0.85], (h) => shade(c, 0.7 + h * 0.45), 0.4, i * GOLDEN_ANGLE)
           else icoShell(ctx.fruit, { center: centre, radii: [s * 0.85, s * 1.2, s * 0.85], detail: 0, rng: r2, noise: 0.04, color: (v) => shade(c, 0.7 + v.h * 0.45), sway: () => 0.4 })
         })

@@ -1,4 +1,5 @@
 import type { ContainerRecord } from './build-containers'
+import { loadKitRecipes } from './build-kit-recipes'
 import type { ItemRecord, ProvenanceRecord } from './build-items'
 import { valueOf } from './decisions'
 import type { Sources } from './sources'
@@ -28,7 +29,10 @@ const rarityNames = ({ decisions, ite }: Sources): LocaleRecord =>
   Object.fromEntries(Object.entries(ite.raridades).map(([code, rarity]) => [`rarity.${valueOf(decisions.rarityMap, code, 'rarity')}`, rarity.nome]))
 
 const recipeNames = ({ decisions, ite }: Sources): LocaleRecord =>
-  Object.fromEntries(ite.receitas.map((recipe) => [`recipe.${valueOf(decisions.recipeIds, recipe.nome, 'recipe')}`, recipe.nome]))
+  Object.fromEntries([
+    ...ite.receitas.map((recipe) => [`recipe.${valueOf(decisions.recipeIds, recipe.nome, 'recipe')}`, recipe.nome] as const),
+    ...loadKitRecipes().map(({ name, recipe }) => [`recipe.${recipe.id}`, name] as const),
+  ])
 
 /** The pt-BR texts of the goods pack: the team's own names where the team has them, the SDK's for the household items, `decisions.names` for the rest. */
 export const buildLocale = (

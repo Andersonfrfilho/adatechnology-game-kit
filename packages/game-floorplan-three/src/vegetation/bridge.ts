@@ -3,7 +3,10 @@ import type * as THREE_NS from 'three';
 import type { LotColliderData } from '@adatechnology/game-vegetation';
 import { isMesh } from '@adatechnology/game-shapes-three';
 import type { HouseItem, Kernel, KernelVegetationBridge, Mount, Shared, VegetationContext } from '../kernel-types.js';
+import type { SpeciesLibrary } from '../adapter-shapes.js';
 import { houseVegetationMaps } from './house-species.js';
+import { MissingVegetationSpeciesError } from './missing-species-error.js';
+import { PLANTER_SOIL_TOP, planterPlants } from '../furniture/planter-box.js';
 
 /** The radius a species' crown is measured at is taken this much larger: the lot's level of detail draws it a little apart from the measured one. */
 const PLANT_RADIUS_MARGIN = 1.08;
@@ -18,18 +21,25 @@ export function installVegetationBridge(K: Kernel, shared: Shared): void {
   // plan item -> plan positions (returns true if the vegetation took care of the item; false lets the old builder draw)
   function vegItem(m: HouseItem, M: Mount, group: string): boolean {
     const V: VegetationContext | null = shared.ctx.veg; if (!V) return false; const ids = VEG_MAP[m.type], can = VEG_PLANTER[m.type]; if (!ids && !can) return false;
-    const rnd = rngString(SEED() + '|' + seedKey(m.id) + '|veg'), pick = (l: string[]): string => l[Math.min(l.length - 1, (rnd() * l.length) | 0)] as string, ok = (id: string): boolean => { if (V.ok.has(id)) return V.ok.get(id) === true; let r = true; try { V.S.toSpec(id); } catch (e) { r = false; } V.ok.set(id, r); return r; };
-    const y = (M.base || 0) + (M.y || 0), key = group + '|' + y.toFixed(3); let G = V.groups.get(key); if (!G) V.groups.set(key, G = { group, y, pl: [] });
+    const S = speciesOf(V, m.type);
+    const rnd = rngString(SEED() + '|' + seedKey(m.id) + '|veg'), pick = (l: string[]): string => l[Math.min(l.length - 1, (rnd() * l.length) | 0)] as string, ok = (id: string): boolean => { if (V.ok.has(id)) return V.ok.get(id) === true; let r = true; try { S.toSpec(id); } catch (e) { r = false; } V.ok.set(id, r); return r; };
     const sd = (rnd() * 1e9) | 0;
+    const lst = (ids ?? []).filter(ok);
+    // a hanging plant hangs from the ceiling by its hook (the species' top); a planter's plants stand on its soil, in its masonry (drawn by the house's builder: false)
+    // a plant given a reach is fitted to it first (scaled down to the room round it), so a hung one still meets the ceiling by its hook
+    const fit = M.reach != null && !can && m.type !== 'hedge' && lst.length > 0 ? fitted(V, lst, pick(lst), sd, M.reach) : undefined;
+    const hung = m.type === 'hanging_plant' && lst.length > 0 ? (fit ? fit.height * fit.scale : speciesSize(V, lst[0] as string, sd).height) : null;
+    const y = (M.base || 0) + (hung !== null ? (M.ceiling ?? (M.y || 0) + (M.h || 0)) - hung : (M.y || 0)) + (can ? PLANTER_SOIL_TOP : 0), key = group + '|' + y.toFixed(3); let G = V.groups.get(key); if (!G) V.groups.set(key, G = { group, y, pl: [] });
     if (can) {
-      const ids2 = can.filter(ok); if (!ids2.length) return false; const sw = Math.abs(Math.sin(M.ry || 0)) > 0.7, w = sw ? M.d : M.w, d = sw ? M.w : M.d;
-      const lst = V.G.scatter({ rect: { x: M.x - w / 2 + 0.06, z: M.z - d / 2 + 0.06, w: w - 0.12, d: d - 0.12 } }, [{ species: ids2, density: 4.5, minDistance: 0.32, scale: [0.85, 1.15], prefer: 'any' }], { seed: SEED() + '|' + m.id });
-      for (const p of lst) G.pl.push(p); return lst.length > 0;
+      const ids2 = can.filter(ok); if (!ids2.length) return false; const ry = M.ry || 0, c = Math.cos(ry), sn = Math.sin(ry);
+      // the planter's own scatter (as a planter laid alone carries), turned and placed with the planter
+      for (const p of planterPlants({ species: ids2, w: M.w, d: M.d, seed: SEED() + '|' + m.id })) G.pl.push({ ...p, x: M.x + p.x * c + p.z * sn, z: M.z - p.x * sn + p.z * c, ry });
+      return false;
     }
-    const lst = ids.filter(ok); if (!lst.length) return false;
+    if (!lst.length) return false;
     if (m.type === 'hedge') { const n = Math.max(1, Math.round((M.w || 1) / 0.55)), c = Math.cos(M.ry || 0), sn = Math.sin(M.ry || 0), id = pick(lst); for (let i = 0; i < n; i++) { const lx = -M.w / 2 + (i + 0.5) * M.w / n; G.pl.push({ species: id, x: M.x + lx * c, z: M.z - lx * sn, ry: M.ry || 0, scale: 1, seed: sd + i }); } return true; }
     if (M.reach != null) { // (a plant with no room for any of its species is left out)
-      const fit = fitted(V, lst, pick(lst), sd, M.reach); if (!fit) return true;
+      if (!fit) return true;
       G.pl.push({ species: fit.species, x: M.x, z: M.z, ry: M.ry || 0, scale: fit.scale, seed: sd });
       const r = fit.radius * fit.scale; shared.ctx.itemBounds?.push({ id: m.id, type: m.type, category: m.category ?? null, room: m.room ?? null, floor: m.floor, by: 'vegetation', box: [M.x - r, y, M.z - r, M.x + r, y + fit.height * fit.scale, M.z + r] });
       return true;
@@ -38,9 +48,14 @@ export function installVegetationBridge(K: Kernel, shared: Shared): void {
     if (shared.ctx.itemBounds) { const size = speciesSize(V, species, sd); shared.ctx.itemBounds.push({ id: m.id, type: m.type, category: m.category ?? null, room: m.room ?? null, floor: m.floor, by: 'vegetation', box: [M.x - size.radius, y, M.z - size.radius, M.x + size.radius, y + size.height, M.z + size.radius] }); }
     return true;
   }
+  // the species pack lent to the house: a plant asked for without one stops the build instead of being left out
+  function speciesOf(V: VegetationContext, plantType: string): SpeciesLibrary {
+    if (!V.S) throw new MissingVegetationSpeciesError('vegetation.GameVegetationSpecies', plantType);
+    return V.S;
+  }
   // the crown radius and height (m) of a species at full size
   function speciesSize(V: VegetationContext, id: string, seed: number): { radius: number; height: number } {
-    const key = id + '|' + seed; let r = V.sizes.get(key); if (!r) { r = V.G.generate ? V.G.generate(V.S.toSpec(id), { seed }).bounds : { radius: 0, height: 0 }; V.sizes.set(key, r); } return r;
+    const key = id + '|' + seed; let r = V.sizes.get(key); if (!r) { r = V.G.plantBounds ? V.G.plantBounds(speciesOf(V, id).toSpec(id), { seed }) : V.G.generate ? V.G.generate(speciesOf(V, id).toSpec(id), { seed }).bounds : { radius: 0, height: 0 }; V.sizes.set(key, r); } return r;
   }
   // the species of a potted plant whose crown reaches no further than `reach` from its stem, the one picked first if it fits, scaled down to fit if none does at full size
   // the species of a potted plant whose crown reaches no further than `reach` from its stem, the one picked first if it fits, scaled down to fit if none does at full size
@@ -58,7 +73,7 @@ export function installVegetationBridge(K: Kernel, shared: Shared): void {
     const V: VegetationContext | null = shared.ctx.veg; if (!V) return; let pl = 0, tri = 0; const col: (LotColliderData & { y: number; group: string })[] = [], lod = [0, 0, 0], mats = V.mats();
     for (const G of V.groups.values()) {
       if (!G.pl.length) continue;
-      const lot = V.G.buildLot(G.pl, id => V.S.toSpec(id), Object.assign({ seed: SEED() + '|veg|' + G.group }, V.opts)), obj = V.G.createLotObject(THREE, lot, mats);
+      const lot = V.G.buildLot(G.pl, id => speciesOf(V, id).toSpec(id), Object.assign({ seed: SEED() + '|veg|' + G.group }, V.opts)), obj = V.G.createLotObject(THREE, lot, mats);
       obj.position.y = G.y; obj.name = 'vegetation'; obj.traverse(o => { if (isMesh(o)) { o.castShadow = true; o.receiveShadow = true; o.name = 'veg/' + o.name; o.userData.vegetation = true; } });
       (groups[G.group] || (groups[G.group] = new THREE.Group())).add(obj);
       pl += lot.plantCount - lot.thinnedCount; tri += lot.triangleCount; for (const c of lot.colliders) col.push(Object.assign({ y: G.y, group: G.group }, c)); for (let i = 0; i < 3; i++) lod[i] += lot.lodCounts[i];

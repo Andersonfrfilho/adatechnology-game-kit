@@ -223,6 +223,9 @@ export function normalizeWorld(value: unknown): unknown {
   return typeof value === 'string' ? renameId(value) : value
 }
 
+/** The plan types the kit maps to household objects and the team's table does not: removed from the adapter that is compared with the team's, which has none of them. */
+export const KIT_ONLY_TYPES: Readonly<Record<string, null>> = { gourmet_counter: null, gourmet_counter_small: null, fountain: null, wall_ac: null }
+
 /** The salt of the seeded random the team's adapter used for the ids it created itself (the kit's `seedKey` option gives it back). */
 export const teamSeedKey = (id: string): string =>
   id

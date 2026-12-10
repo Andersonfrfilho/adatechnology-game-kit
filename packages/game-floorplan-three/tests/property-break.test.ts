@@ -1,7 +1,8 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import type { DamageType } from '@adatechnology/game-contracts'
 import * as THREE from 'three'
 import { createDestruction } from '@adatechnology/game-destruction'
+import { createTerrain } from '@adatechnology/game-terrain'
 import { createDestructionRenderer, type Piece } from '@adatechnology/game-destruction-three'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
@@ -11,6 +12,8 @@ import { cornerSpeed, floatingObjects, UNSETTLED_DEBT } from './helpers/broken-c
 import { KNOWN, MENDED } from './helpers/property-break-debt'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
+import { interactives } from './helpers/interactives'
+import { createRiseWatch } from './helpers/rise-watch'
 
 /**
  * The catalogue guards with nobody choosing the case (docs/analise-arquitetura-e-validacao-2026-11.md, 10.3 and 10.4 item 6): a piece of furniture of the catalogue, at a
@@ -28,6 +31,7 @@ const BETWEEN = 0.75
 const AT_REST = 0.3
 /** The guards' limits: `broken-catalogue-spin` (corner gain), `long-debris-settles` (rise and seconds to rest), `broken-catalogue-settles` (what is not at rest). */
 const EARLY_GAIN = 4.5
+/** Most (m) a piece or a fragment may rise above the highest its own motion could have carried it (`reach`): energy the engine made, not a real trip or bounce. */
 const RISE = 0.3
 /** The shortest debris (m, its longest side) the rise is judged on: `long-debris-settles` drops pieces from 10 cm up; a splinter thrown by the blow is the blow's.  */
 const DEBRIS = 0.1
@@ -60,13 +64,16 @@ function violationsOf(c: Case): string[] {
   const entry = catalog.find((one) => one.type === c.type)
   let made: ReturnType<typeof furnitureSpec>
   try {
-    made = furnitureSpec(THREE, c.type, { catalog, document: fakeDocument, options: { chairs: false }, w: (entry?.w ?? 1) * c.wide, d: (entry?.d ?? 1) * c.deep, h: (entry?.h ?? 1) * c.tall })
+    made = furnitureSpec(THREE, c.type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument, interactives, options: { chairs: false }, w: (entry?.w ?? 1) * c.wide, d: (entry?.d ?? 1) * c.deep, h: (entry?.h ?? 1) * c.tall })
   } catch {
     return []
   }
   const scene = new THREE.Scene()
   const world = createDestruction()
-  const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })
+  // the ground the piece is laid in: dug where it is set into it (a pool's pit), as every room and house that lays it digs it (`FurnitureSpecResult.pits`)
+  const ground = made.pits?.length ? createTerrain({ bounds: [-20, -20, 20, 20], cellSize: 0.1, layout: { surface: 'lawn', excavations: made.pits } }) : null
+  const dug = ground ? { groundAt: (x: number, z: number) => ground.heightAt(x, z), terrainAt: (x: number, z: number) => ground.heightAt(x, z) } : {}
+  const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world, ...dug })
   const id = world.add(made.spec, { id: c.type })
   const root = made.build(THREE)
   scene.add(root)
@@ -74,23 +81,15 @@ function violationsOf(c: Case): string[] {
   renderer.bind(id, root)
   if (!made.fixed) renderer.makePiece(id)
   const found: string[] = []
-  const born = new Map<THREE.Object3D, number>()
-  // what rose above where it was first seen (a piece when made, a fragment when thrown): one line for the worst
-  let rose = { by: RISE, what: '' }
+  const rise = createRiseWatch({ limit: RISE, step: STEP })
+  const firstCentres = new Map<object, readonly number[]>()
   const watchRise = (): void => {
-    const seen = new Set<THREE.Object3D>()
     // a piece by its centre of mass in the world (its root may sit anywhere), a fragment by its middle
-    const look = (node: THREE.Object3D, what: string, y: number = node.position.y): void => {
-      seen.add(node)
-      const from = born.get(node) ?? y
-      born.set(node, from)
-      if (y - from > rose.by) rose = { by: y - from, what: `${what} from ${from.toFixed(2)} m up` }
-    }
-    for (const piece of renderer.pieces()) look(piece.root as THREE.Object3D, `piece ${piece.objectId}`, centreOf(piece))
+    for (const piece of renderer.pieces()) rise.look(piece.root as THREE.Object3D, `piece ${piece.objectId}`, materialPointOf(piece, firstCentres))
     scene.traverse((node) => {
-      if (node.name === 'fragment' && Math.max(node.scale.x, node.scale.y, node.scale.z) >= DEBRIS) look(node, `debris ${node.scale.toArray().map((v) => v.toFixed(2)).join(' x ')} m`)
+      if (node.name === 'fragment' && Math.max(node.scale.x, node.scale.y, node.scale.z) >= DEBRIS) rise.look(node, `debris ${node.scale.toArray().map((v) => v.toFixed(2)).join(' x ')} m`, node.position)
     })
-    for (const node of born.keys()) if (!seen.has(node)) born.delete(node)
+    rise.endStep()
   }
   const run = (seconds: number, part: string | null): void => {
     const rested = new Map<Piece, number>()
@@ -126,15 +125,24 @@ function violationsOf(c: Case): string[] {
     run(BETWEEN, part.id)
   })
   run(SETTLED, null)
-  if (rose.what) found.push(`rise: ${rose.what}, ${rose.by.toFixed(2)} m above where it was first seen`)
+  const rose = rise.worst()
+  if (rose) found.push(`rise: ${rose.what}, ${rose.by.toFixed(2)} m above it`)
   for (const floating of floatingObjects(world, renderer, scene)) found.push(`floating: ${floating} is still and held by nothing`)
   const restless = unsettled(scene, renderer, () => run(WATCH, null))
   if (restless && UNSETTLED_DEBT[c.type] !== restless) found.push(`unsettled: its ${restless} still moves ${SETTLED} s after the last part broke`)
   return found
 }
 
-/** Height (m) of the piece's centre of mass in the world. */
-const centreOf = (piece: Piece): number => (piece.root as THREE.Object3D).localToWorld(new THREE.Vector3(...piece.localCenter)).y
+/**
+ * Where the piece's centre was when first seen, carried with it (a point of the body, in the world). The piece's own `localCenter` is the box of what is left of it and moves
+ * when a part breaks off (a table that loses its legs: 0.34 m to 0.65 m with nothing moved), which is no rise of anything.
+ */
+const materialPointOf = (piece: Piece, firstCentres: Map<object, readonly number[]>): THREE.Vector3 => {
+  const root = piece.root as THREE.Object3D
+  const first = firstCentres.get(root) ?? [...piece.localCenter]
+  firstCentres.set(root, first)
+  return root.localToWorld(new THREE.Vector3(...first))
+}
 
 /** What still moves while `watch` runs: 'debris' (a fragment that kept its size moved), 'piece' (a loose piece awake and moving), or null. */
 function unsettled(scene: THREE.Scene, renderer: ReturnType<typeof createDestructionRenderer>, watch: () => void): 'debris' | 'piece' | null {

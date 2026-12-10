@@ -1,5 +1,5 @@
 import type * as THREE_NS from 'three'
-import type { AreaPlacement, BenchChange, DestructibleSpec, HostTool, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
+import type { AreaPlacement, BenchChange, DestructibleSpec, HandTargets, HostTool, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
 import type { EngineSink } from '@adatechnology/game-audio'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import { createArsenal, genericWeapons, roundsToWarningOf } from '@adatechnology/game-weapons'
@@ -455,6 +455,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       let simulatedMs = 0
       const offClock = lent.onFrame((dt) => (simulatedMs += dt * 1000))
       const created = createWeaponFx({
+        ...(lent.dominantHand?.() === 'L' ? { leftHanded: true } : {}),
         onSound: ({ weapon, cue, profile, played }) => lent.log(fill(text.soundCue, { weapon: arsenal.name(weapon), cue: text.soundCues[cue] ?? cue }) + (played === 'sample' ? text.cueRecorded : played === 'fitted' ? text.cueFitted : played === 'carried' ? text.cueCarried : ''), { weapon, cue, weight: profile.weight, material: profile.material, ...(played ? { played } : {}) }, 'sound'),
         THREE: lent.THREE as typeof THREE_NS,
         scene: lent.scene as THREE_NS.Scene,
@@ -471,7 +472,9 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
         // the weapon against a wall asks as often as the laser, on the clock of the simulation (so a fast-forwarded room measures as often per frame)
         contact: createLaserRaycast(lent.THREE as typeof THREE_NS, lent.scene as THREE_NS.Scene, lent.camera as THREE_NS.Camera, { now: () => simulatedMs }),
         ...(lent.bodySlot ? { bodySlot: (slot: string) => lent.bodySlot?.(slot) ?? null } : {}),
+        ...(lent.aimTarget ? { aimTarget: () => lent.aimTarget?.() ?? null } : {}),
         ...(lent.holdFrame ? { bodyHold: () => lent.holdFrame?.() ?? null, leftBodyHold: () => lent.holdFrame?.('L') ?? null } : {}),
+        ...(lent.trialReach ? { trialReach: (targets: HandTargets) => lent.trialReach?.(targets) ?? null } : {}),
         ...(lent.bodySlot ? { bodySlot: (slot: string) => lent.bodySlot?.(slot) ?? null } : {}),
         firstPerson: () => lent.player().cameraMode === 'first',
         // the lens of the gun in first person, how far it is brought to the eye (the right button) and how the body moves (the bob and the sway follow it)
@@ -512,7 +515,15 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       const worldEffects = createWorldEffects({ arsenal })
       // the weapons put away on the body while the hands do something else (`holster` events), where the host's body keeps them
       const bodySlot = lent.bodySlot?.bind(lent)
-      const holstered = bodySlot ? createHolsteredWeapons({ THREE: lent.THREE as typeof THREE_NS, scene: lent.scene as THREE_NS.Scene, arsenal, ...(options.items ? { items: options.items } : {}), bodySlot, holdFrame: () => lent.holdFrame?.('R') ?? null }) : null
+      // the eye's pose while it is the body's (first person), refilled each time it is read
+      const eye = { position: [0, 0, 0] as [number, number, number], quaternion: [0, 0, 0, 1] as [number, number, number, number] }
+      const eyeOfBody = (): typeof eye | null => {
+        if (lent.player().cameraMode !== 'first') return null
+        camera.position.toArray(eye.position)
+        camera.quaternion.toArray(eye.quaternion)
+        return eye
+      }
+      const holstered = bodySlot ? createHolsteredWeapons({ THREE: lent.THREE as typeof THREE_NS, scene: lent.scene as THREE_NS.Scene, arsenal, ...(options.items ? { items: options.items } : {}), bodySlot, holdFrame: () => lent.holdFrame?.('R') ?? null, eye: eyeOfBody }) : null
       const offEvents = lent.on((event) => {
         worldEffects.handle(event, lent.effects)
         if (event.type === 'holster') {
@@ -546,6 +557,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       const offHands = lent.setHandTargets?.(
         () => holstered?.handTargets() ?? created.handTargets(),
         (reached) => !holstered?.handTargets() && created.seat(reached),
+        (hand) => created.held(hand),
       )
       const offMuzzle = lent.setMuzzleSource?.((hand) => created.muzzle(hand))
       const offClear = lent.onClear?.(() => created.clearLoose())

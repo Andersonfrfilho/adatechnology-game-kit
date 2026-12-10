@@ -3,7 +3,7 @@ import { RELOAD_STAGES } from '@adatechnology/game-weapons'
 import type { ReloadKind } from '@adatechnology/game-weapons'
 import { ROOT, composeClip, cue, feedTrip, move, renamed, sound, stage, turn } from './clip-builder'
 import type { Tween } from './clip-builder'
-import { BOLT_TRAVEL, BOLT_TURN, LEVER_TURN, PUMP_TRAVEL, REVOLVING, strokeOf } from './context'
+import { BOLT_TRAVEL, BOLT_TURN, LEVER_TURN, PUMP_TRAVEL, REVOLVING, lockedSlideOf, strokeOf } from './context'
 import type { ClipContext } from './context'
 import { boltStroke } from './cycle-clips'
 import { magazineSwap } from './magazine-clips'
@@ -29,8 +29,8 @@ const boltSounds = (start: number): AnimationEventSpec[] => [sound(start, 'bolt_
 const cycleWithoutEject = (start: number): Draft => ({ tweens: boltStroke(start), events: [], end: start + 0.55 })
 
 // the pistol's reload as the hands do it: the gun cants and rises to let the magazine fall, comes level for the new one, is pushed home with the heel of the support hand and, empty,
-// the slide that the last round left locked back is let go. Seconds and radians of the motion, not of any weapon.
-export const PISTOL_RELOAD = { cant: 0.42, pitch: 0.24, cantHeld: 0.16, tilt: 0.22, straightenAt: 0.34, straighten: 0.22, levelAt: 0.7, level: 0.14, pitchBackAt: 0.6, pitchBack: 0.3, pushAt: 0.7, push: 0.012, pushIn: 0.05, pushOut: 0.07, rackAt: 0.94, release: 0.06 } as const
+// the slide that the last round left on the slide stop is racked: pulled to the rear of its stroke (`pull`) and let go (`release`). Seconds and radians of the motion, not of any weapon.
+export const PISTOL_RELOAD = { cant: 0.42, pitch: 0.24, cantHeld: 0.16, tilt: 0.22, straightenAt: 0.34, straighten: 0.22, levelAt: 0.7, level: 0.14, pitchBackAt: 0.6, pitchBack: 0.3, pushAt: 0.7, push: 0.012, pushIn: 0.05, pushOut: 0.07, rackAt: 0.94, pull: 0.1, release: 0.06 } as const
 
 /** The cant, the rise and the push of a pistol reload (`PISTOL_RELOAD`), the part that does not depend on the slide. */
 function pistolArc(): Tween[] {
@@ -55,12 +55,14 @@ function magazineReload(context: ClipContext, kind: ReloadKind): Draft {
     draft.tweens.push(...pistolArc())
     draft.end = PISTOL_RELOAD.pitchBackAt + PISTOL_RELOAD.pitchBack
     if (kind === 'empty' && parts.slide) {
-      // the slide is back, locked by the last round: it waits there through the swap and goes forward when the support hand takes it (or the thumb hits the stop)
+      // the slide is on the slide stop, where the last round left it: it waits there through the swap, the support hand takes its rear, pulls it off the stop to
+      // the back of its stroke and lets go, and the spring runs it home
       const travel = strokeOf(parts)
-      const { rackAt, release } = PISTOL_RELOAD
-      draft.tweens.push(move('slide', 'x', 0, 0.01, travel, travel), move('slide', 'x', rackAt, release, travel, 0))
-      draft.events.push(sound(rackAt + 0.02, 'slide_release'))
-      draft.end = rackAt + release + 0.08
+      const locked = lockedSlideOf(parts)
+      const { rackAt, pull, release } = PISTOL_RELOAD
+      draft.tweens.push(move('slide', 'x', 0, 0.01, locked, locked), move('slide', 'x', rackAt, pull, locked, travel), move('slide', 'x', rackAt + pull, release, travel, 0))
+      draft.events.push(sound(rackAt + pull + 0.02, 'slide_release'))
+      draft.end = rackAt + pull + release + 0.08
     }
   } else if (family === 'boltmag') {
     const stroke = cycleWithoutEject(swap.end)

@@ -1,0 +1,22 @@
+{
+  "note": "How a melee weapon is held (owner, 2026-12-08): `two` in both hands (the left low at the base of the handle, the right higher up it), `either` in one hand by default with both as the player's choice, `one` in one hand only. `throwable`: thrown end over end, it can bite into what it meets. `contact`: what of it meets the stuff first (a knife's point: blade thickness and the angle its edges meet at; an axe's edge: the length of it that meets a flat face, struck at a slant, and its bevel), from which the stuff's penetration gives the depth.",
+  "weapons": {
+    "axe": { "hands": "two", "throwable": true, "contact": { "lead": "edge", "lengthMm": 40, "angleDeg": 25 } },
+    "pickaxe": { "hands": "two" },
+    "sledgehammer": { "hands": "two" },
+    "baseball_bat": { "hands": "two" },
+    "nail_bat": { "hands": "two" },
+    "iron_pipe": { "hands": "two" },
+    "crowbar": { "hands": "two" },
+    "katana": { "hands": "two" },
+    "machete": { "hands": "either", "throwable": true, "contact": { "lead": "edge", "lengthMm": 60, "angleDeg": 20 } },
+    "hatchet": { "hands": "either", "throwable": true, "contact": { "lead": "edge", "lengthMm": 35, "angleDeg": 25 } },
+    "hammer": { "hands": "either" },
+    "police_baton": { "hands": "one" },
+    "knife": { "hands": "one", "throwable": true, "contact": { "lead": "point", "thicknessMm": 2, "angleDeg": 30 } },
+    "tactical_knife": { "hands": "one", "throwable": true, "contact": { "lead": "point", "thicknessMm": 4, "angleDeg": 35 } },
+    "kabar": { "hands": "one", "throwable": true, "contact": { "lead": "point", "thicknessMm": 4, "angleDeg": 35 } },
+    "meat_cleaver": { "hands": "one", "throwable": true, "contact": { "lead": "edge", "lengthMm": 50, "angleDeg": 30 } },
+    "sickle": { "hands": "one" },
+    "cast_iron_skillet": { "hands": "one" } }
+}

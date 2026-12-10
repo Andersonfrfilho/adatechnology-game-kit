@@ -47,7 +47,9 @@ const BLAST_RADIUS = 6
 // Recorded again when desks came to have a drawer and hampers and water tanks a lid the hand lifts (the house holds other pieces)
 // Recorded again when the roof came to be laid in patches up the slope, its drawn timber to rest on the timber under it, and a blast to loosen only the joints near it
 // Recorded again when each lighting point (its socket and the fitting in it) came to be a piece hung from what is over it, and a charge at contact to tear the steel of the opening it makes
-const RECORDED_BLAST_OUTCOME = '84120e20fe300533374fa8a3070c36b11147a990'
+// Recorded again when every brittle plate came to break under a blast at its elastic limit (Biggs SDOF, mu = 1): more glass and tile break round the charge
+// Recorded again when MDF came to bend to its elastic deflection under a blast (failureGPa 3): the furniture panels near the charge break by their own modulus
+const RECORDED_BLAST_OUTCOME = '68cc361066c7f986ad826b9ceeb9ef11c1ac199f'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

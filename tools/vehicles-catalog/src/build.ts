@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 
 import { fleetVehicleIds, legacyVehicleSeeds } from '@adatechnology/game-vehicles-fleet'
 
+import { sourcedAcceleration } from './acceleration'
 import { extractCards, extractLightFleet, extractRegisters } from './extract'
 import { GAME_SLICE_DIR, GARAGE_ARTIFACT_DIR, OUTPUT_PATHS } from './paths'
 
@@ -49,7 +50,7 @@ export const buildCatalog = (): CatalogFiles => {
   for (const id of fleetVehicleIds) {
     const card = cards.get(id) ?? fail(`no card for "${id}"`)
     const [speed, acceleration, handling, toughness, load, consumption] = card.s
-    stats[id] = { speed, acceleration, handling, toughness, load, consumption, noiseRadius: card.r, maxSpeedKmh: card.vmax }
+    stats[id] = { speed, acceleration: sourcedAcceleration(id) ?? acceleration, handling, toughness, load, consumption, noiseRadius: card.r, maxSpeedKmh: card.vmax }
     texts[id] = {
       name: card.n,
       kind: card.c,

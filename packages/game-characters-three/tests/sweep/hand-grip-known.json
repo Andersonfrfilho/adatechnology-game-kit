@@ -1,0 +1,12 @@
+{
+  "_note": "Itens cujos dedos não tocam a superfície do sólido (folga > 15 mm, medida nos triângulos desde 2026-12-06); a lista só diminui (CLAUDE.md §15).",
+  "ids": [
+    "arrows_and_bolts",
+    "barbed_wire",
+    "recurve_bow",
+    "shopping_cart",
+    "tactical_vest",
+    "tool_belt",
+    "wheelbarrow"
+  ]
+}

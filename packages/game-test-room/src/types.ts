@@ -23,7 +23,7 @@ import type { GraphicsScreen } from '@adatechnology/game-graphics/screen'
 import type { Arsenal, TriggerResult, WeaponDef, WeaponState } from '@adatechnology/game-weapons'
 import type { SpriteKindDef, VfxWorld } from '@adatechnology/game-vfx'
 import type { Terrain, TerrainBudget } from '@adatechnology/game-terrain'
-import type { EffectSink, GroundLayout, Knock, WorkerCoordinator } from '@adatechnology/game-contracts'
+import type { EffectSink, GroundExcavation, GroundLayout, ItemLadder, Knock, WorkerCoordinator } from '@adatechnology/game-contracts'
 import type { SchedulerStats } from '@adatechnology/game-runtime'
 import type { Material, Rolling, ShapeDesc } from '@adatechnology/game-physics'
 import type { FilmBridge, FluidRenderer } from '@adatechnology/game-fluids-three'
@@ -88,6 +88,10 @@ export interface TestRoomItem {
    * within reach or a weapon of the loadout), and refuses while it needs a tool there is not; a hole through it or a leak spoils it for eating and drinking.
    */
   seal?: ModuleItemSeal
+  /** It stands on its base (a cup, a bottle, a jar): the hands carry it upright (`TestableItem.upright`). */
+  upright?: boolean
+  /** How far along a long bar (m) the support hand closes from the working one (`TestableItem.supportGripDistance`). */
+  supportGripDistance?: number
   /** Used up in the hand without a liquid (eaten, taken, applied, `ModuleItemUse`): F plays its hand use and the effect is applied at the end. */
   use?: ModuleItemUse
   /** How it shows being washed: the food left on it and the foam scrubbed onto it (`TestableItem.wash`). */
@@ -113,6 +117,10 @@ export interface TestRoomItem {
   controls?: (root: THREE_NS.Object3D, objectId: string) => ItemControls
   /** Where the player can sit or lie on it (see `TestRoom.sit`). */
   seats?: readonly ItemSeat[]
+  /** The pits it is set into, in its own frame (`TestableItem.pits`, a pool): the room digs them into its ground where the item is laid. */
+  pits?: readonly GroundExcavation[]
+  /** Ladders on it, in its own frame (`TestableItem.ladders`): the body climbs them (`ladder-climbing`). */
+  ladders?: readonly ItemLadder[]
   /** What it sounds like in the hand and the sound set of its doors and lids (`TestableItem.sounds`). */
   sounds?: ItemSounds
   /** Picture for the catalogue, the search results and the aimed-item label: an image URL or inline `<svg…>` markup (see `TestableItem.thumbnail`). */
@@ -226,6 +234,10 @@ export interface RoomFirstPersonArms {
   play?(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): boolean
   /** Where a hand is drawn now, in the space of `root` (the `HandPose` frame): a strike's clip may have it off the tool, and the room seats the tool in it (`HandSeat`). */
   handPose?(side: 'R' | 'L'): { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
+  /** Closes a hand's fingers on the thing seated in it, each until it touches (`FirstPersonArms.grasp`), as the body's (`RoomAvatar.grasp`). */
+  grasp?(side: 'R' | 'L', held: THREE_NS.Object3D | null): void
+  /** Changes the colours the arms and legs of the view wear (`FirstPersonArms.dress`): a garment put on shows on the sleeve, the trousers, the shoes and the hands. */
+  dress?(colors: { readonly skin?: number | null; readonly sleeve?: number | null; readonly cuff?: number | null; readonly trouser?: number | null; readonly shoe?: number | null }): void
   dispose(): void
 }
 
@@ -233,6 +245,8 @@ export interface RoomFirstPersonArms {
 export type RoomGraphicsOptions = KitWorldGraphicsOptions
 
 export interface TestRoomOptions {
+  /** The player's working hand, their choice (`ModuleHost.dominantHand`): 'L' plays every hand animation left-handed. Default 'R'. */
+  dominantHand?: 'R' | 'L'
   THREE: ThreeNamespace
   /** What steps the loose pieces (`RendererOptions.physics`): a `PhysicsLoop` the room steps once per frame before drawing, a world the host steps itself. Required (`createRoomPhysics()` makes a loop); left out, the room throws `RoomPhysicsRequiredError`. */
   physics: PiecePhysics
@@ -552,6 +566,10 @@ export interface TestRoom {
   reload(): void
   /** Play an item use on the held item (`drink`, `pour`...). Returns false when nothing is held or the use does not apply. */
   useItem(useId: string): boolean
+  /** Takes a garment the body wears off (its object id or item id): it comes back as an item lying in front of the player. */
+  takeOff(id: string): boolean
+  /** The item ids of what the body wears, in the order put on. */
+  readonly worn: readonly string[]
   /**
    * Use the current tool once from the camera (tests and scripted demos), as the click does: bare hands punch (or let go of what they hold). `hold` seconds for continuous tools.
    * Answers what the trigger said: `ok` when the tool did something; `drawing` when the draw is not over for the trigger yet (the frame that ends the draw is the trigger's
@@ -568,6 +586,8 @@ export interface TestRoom {
   readonly playerKnock: Readonly<Knock> | null
   /** Grab what the camera looks at (or drop what is held). */
   grab(): boolean
+  /** How the working hand holds the thing seated in it (`gripOfItem`: where the thing is in the hand's frame), null when nothing is seated in a hand. */
+  heldGrip(): { readonly quaternion: readonly [number, number, number, number]; readonly position: readonly [number, number, number] } | null
   /**
    * Sits the player on a seat an item brings (`TestRoomItem.seats`): on `objectId` (default: what the camera looks at, within 3.2 m), on `seatId` (default: the seat nearest the
    * player). Seated, the keys do not walk and the view stays near the seat's facing; a walk key or a jump gets up. Null when there is no seat there.

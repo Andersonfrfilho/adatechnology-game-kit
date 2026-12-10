@@ -103,4 +103,22 @@ describe('the solids of a batch (spec 019)', () => {
     expect(solid.fitted).toBe(true)
     for (let v = 0; v < solid.vertexCount; v++) expect(holds(solid, batch.positions[v * 3]!, batch.positions[v * 3 + 1]!, batch.positions[v * 3 + 2]!)).toBe(true)
   })
+
+  it('a hollow lathe is a ring of boxes round its axis: the hollow is in none of them, the wall and the floor are', () => {
+    const dish: ShapeNode = { kind: 'lathe', points: [[0, 0], [1, 0], [1, 0.4], [0.94, 0.4], [0.94, 0.06], [0, 0.06]], segments: 32 }
+    const solids = solidsOf(dish)
+    expect(solids.length).toBeGreaterThan(8)
+    const inside = (x: number, y: number, z: number): boolean => solids.some((solid) => holds(solid, x, y, z, 0))
+    expect(inside(0, 0.25, 0)).toBe(false)
+    expect(inside(0.5, 0.2, 0.5)).toBe(false)
+    expect(inside(0.8, 0.2, -0.8)).toBe(false)
+    expect(inside(0.97, 0.2, 0)).toBe(true)
+    expect(inside(0, 0.2, -0.97)).toBe(true)
+    expect(inside(0.69, 0.2, 0.69)).toBe(true)
+    expect(inside(0.4, 0.03, 0.4)).toBe(true)
+  })
+
+  it('a lathe that fills to the axis stays one box', () => {
+    expect(solidsOf({ kind: 'lathe', points: [[0, 0], [0.5, 0], [0.4, 1], [0, 1]], segments: 12 })).toHaveLength(1)
+  })
 })

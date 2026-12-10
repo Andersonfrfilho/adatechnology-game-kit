@@ -13,6 +13,13 @@ describe('goods item use', () => {
     expect(goodsItemUse(item('apple'))).toEqual({ clip: 'eat_food', consumes: true, effect: { id: 'consume_nutrition', satiety: 8, hydration: 6 } })
   })
 
+  it('puts clothing on where it is worn: shoes at the feet, the shirt over the head', () => {
+    expect(goodsItemUse(item('sneakers'))?.clip).toBe('wear_feet')
+    expect(goodsItemUse(item('combat_boots'))?.clip).toBe('wear_feet')
+    expect(goodsItemUse(item('tshirt'))?.clip).toBe('wear')
+    for (const id of ['sneakers', 'tshirt']) expect(HAND_USES.some((use) => use.id === goodsItemUse(item(id))?.clip)).toBe(true)
+  })
+
   it('quenches by the volume drunk and the thirst a litre of the liquid quenches (game-fluids), the same as the liquid poured in a cup', () => {
     const water = LIQUIDS.find((liquid) => liquid.id === 'water')!.drink!.thirst
     expect(goodsItemUse(item('water_bottle'))?.effect?.hydration).toBeCloseTo(water * 0.5, 6)

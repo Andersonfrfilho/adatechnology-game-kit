@@ -5,7 +5,8 @@
         "soda_can",
         "beer_can",
         "energy_drink",
-        "empty_can"
+        "empty_can",
+        "deodorant"
       ],
       "rule": {
         "hollow": true,
@@ -41,7 +42,8 @@
         "canned_corn_and_peas",
         "canned_sausages",
         "canned_sardines",
-        "condensed_milk"
+        "condensed_milk",
+        "canned_food"
       ],
       "rule": {
         "hollow": true,
@@ -82,7 +84,13 @@
         "alcohol_70",
         "fuel_jerrycan",
         "shampoo",
-        "toothpaste"
+        "toothpaste",
+        "ketchup",
+        "detergent",
+        "bleach",
+        "empty_bottle",
+        "disinfectant",
+        "fabric_softener"
       ],
       "rule": {
         "hollow": true,
@@ -101,7 +109,9 @@
         "cachaca",
         "communion_wine",
         "honey_jar",
-        "home_preserves"
+        "home_preserves",
+        "glass_jar",
+        "seasoning"
       ],
       "rule": {
         "hollow": true,
@@ -112,6 +122,88 @@
         ]
       }
     },
+    "steel_pot": {
+      "models": [
+        "pot",
+        "pan"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "wall": {
+          "body": 0.0015,
+          "ends": 0.0015
+        }
+      }
+    },
+    "cast_iron_pan": {
+      "models": [
+        "cast_iron_skillet"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "materials": {
+          "metal": "cast_iron"
+        },
+        "wall": {
+          "body": 0.004,
+          "ends": 0.004
+        }
+      }
+    },
+    "plastic_bucket": {
+      "models": [
+        "bucket"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "wall": {
+          "body": 0.003,
+          "ends": 0.003
+        }
+      }
+    },
+    "cooler": {
+      "models": [
+        "cooler_box"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "wall": {
+          "body": 0.02,
+          "ends": 0.02
+        }
+      }
+    },
+    "watering_can": {
+      "models": [
+        "watering_can"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "wall": {
+          "body": 0.0015,
+          "ends": 0.0015
+        }
+      }
+    },
+    "lead_acid_battery": {
+      "models": [
+        "car_battery_12v"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "wall": {
+          "body": 0.003,
+          "ends": 0.003
+        }
+      }
+    },
     "drink_carton": {
       "models": [
         "juice_box",
@@ -120,6 +212,148 @@
       "rule": {
         "hollow": true,
         "welded": true
+      }
+    },
+    "plastic_tub": {
+      "models": [
+        "yogurt",
+        "ice_cream"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "skinTags": [
+          "paper",
+          "food"
+        ]
+      }
+    },
+    "ceramic_tableware": {
+      "models": [
+        "plate",
+        "bowl"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "materials": {
+          "plastic": "ceramic"
+        },
+        "wall": {
+          "body": 0.004,
+          "ends": 0.004
+        }
+      }
+    },
+    "drinking_glass": {
+      "models": [
+        "cup"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "wall": {
+          "body": 0.003,
+          "ends": 0.003
+        }
+      }
+    },
+    "steel_paint_can": {
+      "models": [
+        "paint_can"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "skinTags": [
+          "paper"
+        ],
+        "tessellate": {
+          "cylinder": {
+            "heightSegments": 24,
+            "radialSegments": 40,
+            "capRings": 6
+          },
+          "box": {
+            "widthSegments": 6,
+            "heightSegments": 1,
+            "depthSegments": 4
+          }
+        },
+        "wall": {
+          "body": 0.0004,
+          "ends": 0.0006
+        }
+      }
+    },
+    "stemware": {
+      "models": [
+        "wine_glass"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "wall": {
+          "body": 0.002,
+          "ends": 0.002
+        }
+      }
+    },
+    "wooden_barrel": {
+      "models": [
+        "barrel"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "wall": {
+          "body": 0.02,
+          "ends": 0.02
+        }
+      }
+    },
+    "film_bag": {
+      "models": [
+        "plastic_bag",
+        "full_trash_bag",
+        "food_packaging"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "wall": {
+          "body": 0.0001,
+          "ends": 0.0001
+        }
+      }
+    },
+    "cardboard_box": {
+      "models": [
+        "laundry_powder"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "wall": {
+          "body": 0.0006,
+          "ends": 0.0006
+        }
+      }
+    },
+    "food_tray": {
+      "models": [
+        "leftover_meal"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "skinTags": [
+          "food"
+        ],
+        "wall": {
+          "body": 0.001,
+          "ends": 0.001
+        }
       }
     }
   },
@@ -225,12 +459,58 @@
     "toothpaste": {
       "liquid": "toothpaste",
       "fill": 0.85
+    },
+    "car_battery_12v": {
+      "liquid": "acid",
+      "fill": 0.35,
+      "box": true
+    },
+    "canned_food": {
+      "liquid": "water",
+      "fill": 0.3
+    },
+    "yogurt": {
+      "liquid": "yogurt",
+      "fill": 0.9
+    },
+    "detergent": {
+      "liquid": "detergent",
+      "fill": 0.9
+    },
+    "bleach": {
+      "liquid": "bleach",
+      "fill": 0.9
+    },
+    "paint_can": {
+      "liquid": "paint",
+      "fill": 0.78
+    },
+    "disinfectant": {
+      "liquid": "disinfectant",
+      "fill": 0.7
+    },
+    "fabric_softener": {
+      "liquid": "fabric_softener",
+      "fill": 0.9
     }
   },
   "shapes": {
     "box": {
       "hollow": true,
       "welded": true
+    },
+    "cup": {
+      "hollow": true
+    },
+    "dish": {
+      "hollow": true
+    },
+    "jar": {
+      "hollow": true
     }
+  },
+  "vessels": {
+    "wine_glass": 0.475,
+    "cup": 0.111
   }
 }

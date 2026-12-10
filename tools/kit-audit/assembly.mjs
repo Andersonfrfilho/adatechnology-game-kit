@@ -16,7 +16,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '../..')
 
 /** @typedef {{ owner: string, raw: string[], assembly: string[], use: string }} Catalogue */
-/** @typedef {{ catalogues: Record<string, Catalogue>, pending: { catalogue: string, file: string, cause: string }[], sameObject: { tables: string, catalog: string, use: string, cause: string, pending: string[] } }} AssemblyConfig */
+/** @typedef {{ catalogues: Record<string, Catalogue>, pending: { catalogue: string, file: string, cause: string }[], sameObject: { tables: string, catalog: string, routed: string, use: string, cause: string, pending: string[] } }} AssemblyConfig */
 /** @typedef {{ catalogue: string, file: string, line: number, code: string }} RawHit */
 
 const SCANNED = ['packages', 'examples', 'apps']
@@ -79,7 +79,7 @@ export function rawBuilderHits(files, catalogues) {
  * @param {string} catalogText the source of the residential catalogue
  * @returns {string[]}
  */
-export function sameObjectTypes(tablesText, catalogText) {
+export function sameObjectTypes(tablesText, catalogText, routedText = '') {
   const start = tablesText.indexOf('export const TYPE_MAP')
   if (start < 0) throw new Error('assembly: TYPE_MAP not found in the adapter tables')
   const end = tablesText.indexOf('})', start)
@@ -88,7 +88,8 @@ export function sameObjectTypes(tablesText, catalogText) {
   const mapped = []
   for (const match of body.matchAll(/^\s+(\w+):\s*(\{[^}]*\}|null)/gm)) if (match[2] !== 'null') mapped.push(match[1])
   const planTypes = new Set([...catalogText.matchAll(/\btype:\s*'(\w+)'/g)].map((match) => match[1]))
-  return [...new Set(mapped.filter((type) => planTypes.has(type)))].sort()
+  const routed = new Set((/INTERACTIVE_FURNITURE_TYPES\s*=\s*\[([^\]]*)\]/.exec(routedText)?.[1] ?? '').match(/\w+/g) ?? [])
+  return [...new Set(mapped.filter((type) => planTypes.has(type) && !routed.has(type)))].sort()
 }
 
 /**
@@ -123,7 +124,7 @@ export function assemblyAudit() {
   const config = JSON.parse(readFileSync(join(here, 'assembly.json'), 'utf8'))
   const files = sourceFiles().map((file) => ({ path: relative(root, file), text: readFileSync(file, 'utf8') }))
   const hits = rawBuilderHits(files, config.catalogues)
-  const twoBuilders = sameObjectTypes(readFileSync(join(root, config.sameObject.tables), 'utf8'), readFileSync(join(root, config.sameObject.catalog), 'utf8'))
+  const twoBuilders = sameObjectTypes(readFileSync(join(root, config.sameObject.tables), 'utf8'), readFileSync(join(root, config.sameObject.catalog), 'utf8'), readFileSync(join(root, config.sameObject.routed), 'utf8'))
   return { config, ...checkAssembly(hits, twoBuilders, config) }
 }
 
