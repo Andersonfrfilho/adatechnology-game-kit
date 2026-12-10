@@ -27,8 +27,6 @@ const KNOWN_WRONG: ReadonlyMap<string, string> = new Map([
   ['diesel', 'item 11: a fuel without its container is not a thing to lift'],
   ['kerosene', 'item 11: a fuel without its container is not a thing to lift'],
   ['motor_oil', 'item 11: a fuel without its container is not a thing to lift'],
-  ['firearm_browning_m2', 'item 4: a mounted 38 kg gun is not lifted off the floor'],
-  ['firearm_m134', 'item 4: a 39 kg minigun is not lifted off the floor'],
   ['firearm_recurve_bow', 'item 6: the same bow is also a goods item (two items for one weapon)'],
   ['firearm_crossbow', 'item 6: the same crossbow is also a goods item (two items for one weapon)'],
   ['firearm_slingshot', 'item 6: the same slingshot is also a goods item (two items for one weapon)'],
