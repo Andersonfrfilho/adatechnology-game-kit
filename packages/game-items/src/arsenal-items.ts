@@ -4,8 +4,10 @@ import type { CategoryDef, ItemDef, ItemPack, Rarity } from './types'
 export interface ArsenalWeaponLike {
   readonly id: string
   readonly mass: number
-  readonly action: { readonly kind: string; readonly explosive?: string }
-  readonly dimensions?: { readonly length: number }
+  readonly action: { readonly kind: string; readonly explosive?: string; readonly caliber?: string; readonly magazine?: number }
+  readonly dimensions?: { readonly length: number; readonly height?: number; readonly width?: number }
+  /** What the weapon takes (`MountDef` of game-weapons): a `magazine` mount is a detachable magazine. */
+  readonly mounts?: readonly { readonly kind: string }[]
 }
 
 /** The part of a calibre definition the bridge reads; `CaliberDef` fits it. */
@@ -14,7 +16,7 @@ export interface ArsenalCaliberLike {
   readonly bulletGrams: number
   readonly pellets?: number
   readonly caseType?: string
-  readonly cartridge?: { readonly caseDiameter: number; readonly overallLength: number }
+  readonly cartridge?: { readonly caseDiameter: number; readonly overallLength: number; readonly caseLength: number }
 }
 
 /** The part of an `Arsenal` the bridge reads. */
@@ -39,12 +41,18 @@ export interface ArsenalItemRecord {
 
 export interface ArsenalItemsOptions {
   records?: readonly ArsenalItemRecord[]
+  /** Ids of weapons some other pack already makes an item of (`ItemDef.weapon` of the goods' bows): no second item for the same weapon. */
+  weaponsWithItem?: ReadonlySet<string>
 }
 
 export const ARSENAL_CATEGORIES: readonly CategoryDef[] = [
   { id: 'ammo', name: 'Ammo' },
   { id: 'firearms', name: 'Firearms' },
   { id: 'throwables', name: 'Throwables' },
+  { id: 'magazines', name: 'Magazines' },
+  { id: 'casings', name: 'Spent casings' },
+  { id: 'launchers', name: 'Launchers' },
+  { id: 'fire_tools', name: 'Fire tools' },
 ]
 
 const MM = 0.001
@@ -56,6 +64,25 @@ const CARTRIDGE_MASS_FACTOR = 2.3
 const SHELL_MASS_FACTOR = 1.5
 const BOX_DENSITY_KG_PER_M3 = 600
 const THROWABLE_DENSITY_KG_PER_M3 = 1500
+
+/** The kinds of weapon that are not a firearm or a throwable and still lie on a floor to be taken: launchers, flamethrowers, torches (`heat`), extinguishers. */
+const HAND_CARRIED_KINDS: ReadonlySet<string> = new Set(['launcher', 'flame', 'heat', 'extinguisher'])
+/** A magazine: a stick of rounds in two staggered columns (above `DRUM_ROUNDS` a drum, drawn as the cube that holds the rounds at `DRUM_PACKING`). Estimates (REF), as the boxes above. */
+const DRUM_ROUNDS = 40
+const DRUM_PACKING = 0.4
+const MAG_WALL = 2 * MM
+const MAG_ROW_PITCH = 1.2
+const MAG_FLOOR = 15 * MM
+/** Mass per m3 of the magazine's own box (the shell, the spring and the follower in it): a 17-round 9 mm one is 75 g in its 1.4e-4 m3. */
+const MAG_SHELL_KG_PER_M3 = 550
+/** What a spent case weighs: a share of the solid brass cylinder of its size, as `casingCollider` of game-weapons-three makes it (the case is hollow: a 9 mm one is about 3 g). */
+const BRASS_KG_PER_M3 = 8500
+const CASING_FILL = 0.25
+/** A shotgun hull is polyethylene, not brass (a spent 12 gauge one is about 6 g). */
+const HULL_KG_PER_M3 = 950
+/** The hull of a shotgun shell is drawn on a 70 mm model scale by `buildCasing` of game-weapons-three: its radius, at that scale. */
+const SHELL_RADIUS_AT_70MM = 0.0105
+const SHELL_MODEL_LENGTH = 0.07
 
 const cubeSide = (mass: number, density: number): number => Math.cbrt(mass / density)
 
@@ -108,6 +135,56 @@ const firearmSize = (weapon: ArsenalWeaponLike): [number, number, number] => {
   return [length, height * grow, thickness * grow]
 }
 
+/** A spent case lying on its side: its length and its diameter as `buildCasing` draws it (a shell's hull on the scale of its length). */
+const casingItem = (caliber: ArsenalCaliberLike): ItemDef | undefined => {
+  const cartridge = caliber.cartridge
+  if (!cartridge) return undefined
+  const length = cartridge.caseLength * MM
+  const radius = caliber.caseType === 'shell' ? (SHELL_RADIUS_AT_70MM * length) / SHELL_MODEL_LENGTH : (cartridge.caseDiameter * MM) / 2
+  return {
+    id: `casing_${caliber.id}`,
+    category: 'casings',
+    size: [length, 2 * radius, 2 * radius],
+    weight: Number((Math.PI * radius * radius * length * (caliber.caseType === 'shell' ? HULL_KG_PER_M3 : BRASS_KG_PER_M3) * CASING_FILL).toFixed(5)),
+    stack: 50,
+    shape: 'can',
+    rarity: 'common',
+  }
+}
+
+/** The loaded magazine of `rounds` of a calibre: its box and its mass (the shell plus the rounds, which weigh as in the boxes above). */
+const magazineItem = (caliber: ArsenalCaliberLike, rounds: number): ItemDef | undefined => {
+  const cartridge = caliber.cartridge
+  if (!cartridge) return undefined
+  const diameter = cartridge.caseDiameter * MM
+  const length = cartridge.overallLength * MM
+  const size: [number, number, number] = rounds > DRUM_ROUNDS ? cubeOf((rounds * Math.PI * (diameter / 2) ** 2 * length) / DRUM_PACKING) : [2 * diameter + 2 * MAG_WALL, Math.ceil(rounds / 2) * diameter * MAG_ROW_PITCH + MAG_FLOOR, length + 2 * MAG_WALL]
+  const factor = caliber.caseType === 'shell' ? SHELL_MASS_FACTOR : CARTRIDGE_MASS_FACTOR
+  const loaded = rounds * caliber.bulletGrams * (caliber.pellets ?? 1) * factor * 0.001
+  return {
+    id: `magazine_${caliber.id}_${rounds}`,
+    category: 'magazines',
+    size,
+    weight: Number((size[0] * size[1] * size[2] * MAG_SHELL_KG_PER_M3 + loaded).toFixed(3)),
+    stack: 1,
+    shape: 'box',
+    rarity: 'uncommon',
+  }
+}
+
+const cubeOf = (volume: number): [number, number, number] => {
+  const side = Math.cbrt(volume)
+  return [side, side, side]
+}
+
+/** A launcher, flamethrower, torch or extinguisher: the box the data gives (`dimensions.height`, `width`), else the long gun's box of its length. */
+const handCarriedItem = (weapon: ArsenalWeaponLike): ItemDef => {
+  const dimensions = weapon.dimensions
+  const box: [number, number, number] = dimensions?.height !== undefined && dimensions.width !== undefined ? [dimensions.length, dimensions.height, dimensions.width] : firearmSize(weapon)
+  const launcher = weapon.action.kind === 'launcher'
+  return { id: `${launcher ? 'launcher' : 'fire'}_${weapon.id}`, category: launcher ? 'launchers' : 'fire_tools', size: box, weight: weapon.mass, stack: 1, shape: 'long_tool', rarity: 'unique', weapon: weapon.id }
+}
+
 const weaponItem = (weapon: ArsenalWeaponLike, record: ArsenalItemRecord | undefined): ItemDef => {
   const isFirearm = weapon.action.kind === 'firearm'
   const side = cubeSide(weapon.mass, THROWABLE_DENSITY_KG_PER_M3)
@@ -127,7 +204,8 @@ const recordFor = (records: readonly ArsenalItemRecord[], match: (record: Arsena
 
 /**
  * The arsenal as items, so a bag can carry it: a box `ammo_<caliber>` for every calibre, `firearm_<id>` for every firearm and `throwable_<id>` for every
- * throwable, with the mass and the real dimensions of the `WeaponDef` (`mass`, `dimensions.length`). A record from the team's game (`records`) gives the rounds
+ * throwable, with the mass and the real dimensions of the `WeaponDef` (`mass`, `dimensions.length`), `launcher_<id>` and `fire_<id>` for every launcher, flamethrower, torch and
+ * extinguisher, `casing_<caliber>` for the spent case of every calibre with a cartridge and `magazine_<caliber>_<rounds>` for each magazine a firearm takes (`weaponsWithItem` leaves out the weapons another pack made an item of). A record from the team's game (`records`) gives the rounds
  * per box, the weight and the rarity of what it listed (9x19: 20 rounds, 0.24 kg); the rest are estimated from the calibre (REF): rounds by case type,
  * weight from the bullet. Returns a pack (with the `ammo`, `firearms` and `throwables` categories) for `createItems({ packs })`.
  */
@@ -135,8 +213,25 @@ export const itemsFromArsenal = (arsenal: ArsenalLike, options: ArsenalItemsOpti
   const records = options.records ?? []
   const items: ItemDef[] = []
   for (const caliber of arsenal.calibers.values()) items.push(ammoItem(caliber, recordFor(records, (record) => record.kind === 'ammo_box' && record.caliber === caliber.id)))
+  const magazines = new Set<string>()
+  for (const caliber of arsenal.calibers.values()) {
+    const casing = casingItem(caliber)
+    if (casing) items.push(casing)
+  }
   for (const weapon of arsenal.weapons.values()) {
     const kind = weapon.action.kind
+    if (options.weaponsWithItem?.has(weapon.id)) continue
+    if (HAND_CARRIED_KINDS.has(kind)) {
+      items.push(handCarriedItem(weapon))
+      continue
+    }
+    if (kind === 'firearm' && weapon.mounts?.some((mount) => mount.kind === 'magazine') && weapon.action.caliber !== undefined && weapon.action.magazine !== undefined) {
+      const key = `${weapon.action.caliber}_${weapon.action.magazine}`
+      const caliber = arsenal.calibers.get(weapon.action.caliber)
+      const magazine = !magazines.has(key) && caliber ? magazineItem(caliber, weapon.action.magazine) : undefined
+      if (magazine) items.push(magazine)
+      magazines.add(key)
+    }
     if (kind !== 'firearm' && kind !== 'throwable') continue
     items.push(weaponItem(weapon, recordFor(records, (record) => record.kind === kind && (record.weapon === weapon.id || record.weapon === weapon.action.explosive))))
   }

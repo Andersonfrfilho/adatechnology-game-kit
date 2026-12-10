@@ -16,26 +16,19 @@ import { demoItems } from './fixtures/demo-items'
 import { makeRoom } from './helpers'
 
 // The guard of the class "a thing taken off the floor" (owner, 2026-12-10; the map of what can be taken, bugs-prints/mapa-pegar-do-chao.md): EVERY liftable thing of the goods
-// catalogue and of the arsenal (ammo boxes, firearms, throwables) is taken off the floor, in the first person and the third, and the body crouches to the depth the thing needs
+// catalogue and of the arsenal (ammo boxes, loose magazines and spent casings, firearms, launchers, flamethrowers, torches, extinguishers, throwables) is taken off the floor, in the first person and the third, and the body crouches to the depth the thing needs
 // (`planReach`), the hand goes to it and closes (it is in the hand only then), and the body stands back up with no jump. What the lift rules refuse (too heavy, too bulky) is refused
 // with its reason and the body stays up. One `it` per item (a short one each, vitest's RPC limit): shard it with `--shard` as any suite.
 
 type Mode = 'first' | 'third'
 
-/** Out of the expectation list while they are wrong today (mapa-pegar-do-chao.md, section 4): to be added back when each is fixed, never encoded as expected. */
-const KNOWN_WRONG: ReadonlyMap<string, string> = new Map([
-  ['firearm_recurve_bow', 'item 6: the same bow is also a goods item (two items for one weapon)'],
-  ['firearm_crossbow', 'item 6: the same crossbow is also a goods item (two items for one weapon)'],
-  ['firearm_slingshot', 'item 6: the same slingshot is also a goods item (two items for one weapon)'],
-])
-
-const arsenalItems = itemsFromArsenal(createArsenal()).items
+// the arsenal as the catalogue makes it: a weapon the goods already have an item of (the bows) is not made a second one
+const arsenalItems = itemsFromArsenal(createArsenal(), { weaponsWithItem: new Set(GOODS_ITEMS.flatMap((item) => (item.weapon === undefined ? [] : [item.weapon]))) }).items
 const everyItem: readonly ItemDef[] = [...GOODS_ITEMS, ...arsenalItems]
-const covered = everyItem.filter((item) => !KNOWN_WRONG.has(item.id))
 /** On wheels (`carry.wheels`): taken by the handle and pushed, never lifted from the floor (the cart, the wheelbarrow). */
 const onWheels = (item: ItemDef): boolean => item.carry?.wheels === true
-const lifted = covered.filter((item) => !onWheels(item))
-const wheeled = covered.filter(onWheels)
+const lifted = everyItem.filter((item) => !onWheels(item))
+const wheeled = everyItem.filter(onWheels)
 
 const sizeOf = (item: ItemDef): [number, number, number] => item.size as unknown as [number, number, number]
 
@@ -211,8 +204,8 @@ describe('what the rules refuse is refused with the reason, and the body stays u
 describe('the extremes of the catalogue are among the things taken', () => {
   const side = (item: ItemDef): number => Math.max(...sizeOf(item))
   const thin = (item: ItemDef): number => Math.min(...sizeOf(item))
-  const ids = new Set(covered.map((item) => item.id))
-  const by = (key: (item: ItemDef) => number, pick: 'min' | 'max'): ItemDef => covered.reduce((a, b) => ((pick === 'min' ? key(b) < key(a) : key(b) > key(a)) ? b : a))
+  const ids = new Set(everyItem.map((item) => item.id))
+  const by = (key: (item: ItemDef) => number, pick: 'min' | 'max'): ItemDef => everyItem.reduce((a, b) => ((pick === 'min' ? key(b) < key(a) : key(b) > key(a)) ? b : a))
   it.each([
     ['smallest', by(side, 'min')],
     ['longest', by(side, 'max')],
@@ -222,16 +215,13 @@ describe('the extremes of the catalogue are among the things taken', () => {
     expect(ids.has(item.id)).toBe(true)
   })
   it('round things (a can, a bottle, a roll) are in the list', () => {
-    const shapes = new Set(covered.map((item) => (item as ItemDef & { shape?: string }).shape))
+    const shapes = new Set(everyItem.map((item) => (item as ItemDef & { shape?: string }).shape))
     for (const shape of ['can', 'bottle', 'roll', 'long_tool']) expect(shapes.has(shape), shape).toBe(true)
-  })
-  it('what is left out is only what the map lists as wrong today', () => {
-    expect(everyItem.length - covered.length).toBe([...KNOWN_WRONG.keys()].filter((id) => everyItem.some((item) => item.id === id)).length)
   })
 })
 
 describe('a bulk liquid is never a floor item on its own: it is its vessel filled, in the list and taken like the rest', () => {
-  const ids = new Set(covered.map((item) => item.id))
+  const ids = new Set(everyItem.map((item) => item.id))
   const bulk = everyItem.filter((item) => item.category === 'fuel' && itemFluid(item) && LIQUIDS.some((liquid) => liquid.id === itemFluid(item)!.liquid))
   it('the fuels and the oil are in the guard', () => {
     expect(bulk.map((item) => item.id).sort()).toEqual(['diesel', 'fuel_jerrycan', 'gasoline', 'kerosene', 'motor_oil'])
@@ -258,5 +248,46 @@ describe('the jerrycan, full, is taken by its handle in one hand, in both views'
     const { taken, hands } = take(room, mode)
     expect(taken).toBe(true)
     expect(hands, 'one hand, by the handle').toEqual({ working: 'R', other: null })
+  })
+})
+
+describe('one item per weapon, and what lies on the floor is an item', () => {
+  const arsenal = createArsenal()
+  it('no weapon has two items (the bows are the goods\' own, not also `firearm_<bow>`)', () => {
+    const owners = new Map<string, string[]>()
+    for (const item of everyItem) if (item.weapon !== undefined) owners.set(item.weapon, [...(owners.get(item.weapon) ?? []), item.id])
+    expect([...owners].filter(([, ids]) => ids.length > 1)).toEqual([])
+    for (const bow of ['recurve_bow', 'crossbow', 'slingshot']) expect(owners.get(bow), bow).toEqual([bow])
+  })
+  it('every launcher, flamethrower, torch and extinguisher of the arsenal is an item that goes through the weapon pickup', () => {
+    const kinds = ['launcher', 'flame', 'heat', 'extinguisher']
+    const weapons = [...arsenal.weapons.values()].filter((def) => kinds.includes(def.action.kind))
+    expect(weapons.length).toBeGreaterThanOrEqual(16)
+    for (const def of weapons) {
+      const item = everyItem.find((candidate) => candidate.weapon === def.id)
+      expect(item, def.id).toBeDefined()
+      expect(item!.weight, `${def.id} weighs what the arsenal says`).toBe(def.mass)
+    }
+  })
+  it('every calibre with a cartridge has its spent case as an item, one hand, the size of the case', () => {
+    for (const caliber of arsenal.calibers.values()) {
+      const item = everyItem.find((candidate) => candidate.id === `casing_${caliber.id}`)
+      expect(item !== undefined, caliber.id).toBe(caliber.cartridge !== undefined)
+      if (!item || !caliber.cartridge) continue
+      expect(Math.max(...sizeOf(item)), caliber.id).toBeCloseTo(caliber.cartridge.caseLength / 1000, 5)
+      expect(interactionHandsFor({ massKg: item.weight, size: sizeOf(item) }), `${caliber.id}: one hand`).toBe(1)
+      expect(item.weight, `${caliber.id}: a hollow case, grams (the biggest, the .50 BMG, is about 0.06 kg)`).toBeLessThan(0.1)
+    }
+  })
+  it('every magazine a firearm takes is an item, loaded, with the box its rounds make', () => {
+    for (const def of arsenal.weapons.values()) {
+      const action = def.action
+      const caliber = action.kind === 'firearm' ? arsenal.calibers.get(action.caliber) : undefined
+      if (action.kind !== 'firearm' || !def.mounts?.some((mount) => mount.kind === 'magazine') || caliber?.cartridge === undefined) continue
+      const item = everyItem.find((candidate) => candidate.id === `magazine_${action.caliber}_${action.magazine}`)
+      expect(item, `${def.id}: ${action.caliber} x ${action.magazine}`).toBeDefined()
+      expect(item!.weight, def.id).toBeGreaterThan((action.magazine * caliber.bulletGrams * (caliber.pellets ?? 1)) / 1000)
+      expect(Math.max(...sizeOf(item!)), def.id).toBeGreaterThanOrEqual(caliber.cartridge.overallLength / 1000)
+    }
   })
 })

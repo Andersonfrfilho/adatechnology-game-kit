@@ -86,6 +86,37 @@ describe('itemsFromArsenal', () => {
     }
   })
 
+  it('a spent case per calibre with a cartridge: the 9x19 is 19 mm long, a hollow case of about 3 g', () => {
+    const item = catalog.get('casing_9x19')
+    expect(item.size[0]).toBeCloseTo(0.0193, 3)
+    expect(item.weight).toBeGreaterThan(0.002)
+    expect(item.weight).toBeLessThan(0.0045)
+    expect(item.category).toBe('casings')
+    expect(catalog.byCategory('casings')).toHaveLength([...arsenal.calibers.values()].filter((caliber) => caliber.cartridge).length)
+  })
+
+  it('a magazine per calibre and capacity a detachable-magazine firearm takes, loaded: the Glock 17 stick of 17 is a real hand-sized thing', () => {
+    const item = catalog.get('magazine_9x19_17')
+    expect(item.category).toBe('magazines')
+    expect(item.weight).toBeGreaterThan(0.17)
+    expect(item.weight).toBeLessThan(0.45)
+    expect(Math.max(...(item.size as unknown as number[]))).toBeLessThan(0.2)
+    expect(catalog.byCategory('magazines').length).toBeGreaterThan(30)
+  })
+
+  it('a launcher, flamethrower, torch and extinguisher is an item with the weapon id and its mass, the box the data gives when it gives one', () => {
+    for (const [id, item] of [['rpg_7', 'launcher_rpg_7'], ['m2_flamethrower', 'fire_m2_flamethrower'], ['flamethrower', 'fire_flamethrower'], ['cutting_torch', 'fire_cutting_torch'], ['extinguisher', 'fire_extinguisher']] as const) {
+      expect(catalog.get(item), id).toMatchObject({ weapon: id, weight: arsenal.weapons.get(id)?.mass })
+    }
+    expect(catalog.get('fire_extinguisher').size).toEqual([0.5, 0.16, 0.16])
+  })
+
+  it('a weapon another pack already made an item of gets no second one', () => {
+    const items = itemsFromArsenal(arsenal, { weaponsWithItem: new Set(['recurve_bow', 'crossbow', 'slingshot']) }).items
+    expect(items.some((item) => item.weapon === 'recurve_bow')).toBe(false)
+    expect(itemsFromArsenal(arsenal).items.some((item) => item.weapon === 'recurve_bow')).toBe(true)
+  })
+
   it('works with a structural arsenal (no import of the weapons package)', () => {
     const tiny = itemsFromArsenal({
       weapons: new Map([['pistol', { id: 'pistol', mass: 1, action: { kind: 'firearm' } }]]),

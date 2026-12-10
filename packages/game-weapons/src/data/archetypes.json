@@ -720,7 +720,15 @@
     "mass": 0.05,
     "tags": [
       "fire"
-    ]
+    ],
+    "dimensions": {
+      "length": 0.058,
+      "barrel": 0,
+      "emptyMass": 0.05,
+      "height": 0.038,
+      "width": 0.013,
+      "source": "Zippo windproof lighter datasheet: 58 x 38 x 13 mm"
+    }
   },
   {
     "id": "flamethrower",
@@ -739,7 +747,15 @@
     "mass": 15,
     "tags": [
       "fire"
-    ]
+    ],
+    "dimensions": {
+      "length": 0.8,
+      "barrel": 0.5,
+      "emptyMass": 15,
+      "height": 0.4,
+      "width": 0.2,
+      "source": "estimate: the wand of the M2 flamethrower of launchers.json (1.0 m) shortened to the 15 kg of this generic one; a tank pair 0.4 m tall"
+    }
   },
   {
     "id": "molotov",
@@ -782,7 +798,15 @@
     "tags": [
       "fire",
       "cutting"
-    ]
+    ],
+    "dimensions": {
+      "length": 0.5,
+      "barrel": 0.2,
+      "emptyMass": 4,
+      "height": 0.12,
+      "width": 0.08,
+      "source": "oxy-fuel cutting torch with its mixer and hoses stub (Victor CA2460 class) datasheets, 0.45-0.55 m; the 4 kg is the arsenal mass"
+    }
   },
   {
     "id": "blowtorch",
@@ -800,7 +824,15 @@
     "mass": 0.6,
     "tags": [
       "fire"
-    ]
+    ],
+    "dimensions": {
+      "length": 0.29,
+      "barrel": 0.08,
+      "emptyMass": 0.6,
+      "height": 0.1,
+      "width": 0.08,
+      "source": "hand propane torch (Bernzomatic TS8000 class) datasheets: about 0.29 m with the cylinder, 0.6 kg"
+    }
   },
   {
     "id": "frag_grenade",
@@ -925,6 +957,14 @@
     "mass": 5,
     "tags": [
       "safety"
-    ]
+    ],
+    "dimensions": {
+      "length": 0.5,
+      "barrel": 0.3,
+      "emptyMass": 5,
+      "height": 0.16,
+      "width": 0.16,
+      "source": "ABC dry-powder portable extinguisher of 4.5-6 kg (EN 3-7 class) datasheets: 0.46-0.52 m tall, 0.15-0.17 m across"
+    }
   }
 ]
