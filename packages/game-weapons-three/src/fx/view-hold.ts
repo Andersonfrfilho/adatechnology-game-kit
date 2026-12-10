@@ -6,7 +6,7 @@ import type { HandPose } from '@adatechnology/game-contracts'
 
 import { BODY_HOLD } from './body-hold'
 import type { BodyHoldPlacement } from './body-hold'
-import type { HandAnchor, Hold as HandHold } from './hand-hold'
+import type { HandAnchor, Hold as HandHold, MirrorPlane } from './hand-hold'
 
 /**
  * How a tool is held in the first-person view: a pistol or a revolver, a rocket launcher, a long gun, a tool in one hand (a blade, a bat, a grenade, a lighter), a gun carried
@@ -93,13 +93,18 @@ export type ViewHoldPlacement = {
   readonly sightLine?: SightLine
   /** The tool in the left hand: the grip is at the mirror of the right hand's, across the middle of the view (`right` is then the anchor the left hand holds). */
   readonly mirror?: boolean
+  /**
+   * The plane of the tool its left hand's grip is the mirror of the right one's across (`Hold.mirrorPlane`): across its flat middle (y), the tool in the left hand is turned half
+   * round its length from the right one's turn mirrored. Absent: the turn mirrored only.
+   */
+  readonly mirrorPlane?: MirrorPlane
   /** How far the tool is at its rest (`Hold.rest`), 0 at the ready hold to 1 at rest (eased by the host through a blow). */
   readonly rest?: number
   /** The tool has an edge (toward its model's +z, the `bladeEdge` mark): at rest it is carried with that edge ahead. */
   readonly edged?: boolean
 }
 
-const scratch = { roll: null as THREE_NS.Quaternion | null, rest: null as THREE_NS.Vector3 | null, xAxis: null as THREE_NS.Vector3 | null, zAxis: null as THREE_NS.Vector3 | null, lean: null as THREE_NS.Quaternion | null, grip: null as THREE_NS.Vector3 | null, hip: null as THREE_NS.Vector3 | null, aimed: null as THREE_NS.Vector3 | null, tilt: null as THREE_NS.Quaternion | null, pitch: null as THREE_NS.Quaternion | null, across: null as THREE_NS.Vector3 | null }
+const scratch = { flip: null as THREE_NS.Quaternion | null, unflip: null as THREE_NS.Quaternion | null, flipAxis: null as THREE_NS.Vector3 | null, ready: null as THREE_NS.Vector3 | null, roll: null as THREE_NS.Quaternion | null, rest: null as THREE_NS.Vector3 | null, xAxis: null as THREE_NS.Vector3 | null, zAxis: null as THREE_NS.Vector3 | null, lean: null as THREE_NS.Quaternion | null, grip: null as THREE_NS.Vector3 | null, hip: null as THREE_NS.Vector3 | null, aimed: null as THREE_NS.Vector3 | null, tilt: null as THREE_NS.Quaternion | null, pitch: null as THREE_NS.Quaternion | null, across: null as THREE_NS.Vector3 | null }
 const ease = (k: number): number => k * k * (3 - 2 * k)
 
 /** Puts the gun in the first-person view (`VIEW_HOLD`): the hand on the camera and turned with it, the holder at the hip pose eased to the sights by `aim`, plus `offset`. */
@@ -117,12 +122,31 @@ export function placeInView(placement: ViewHoldPlacement): void {
   const lean = (hold.rest?.lean ?? 0) * resting * side
   // a blade at rest is turned a quarter about its length after the tilt (`roll` below), and its grip with it: the mirror of the grip is taken first, then turned back
   const roll = placement.edged && hold.rest?.tilt ? -Math.sign(hold.rest.tilt) * (Math.PI / 2) : 0
+  // in the left hand the tool is the right one's mirror image, as the left fist holds the mirror of the right one's grip across the tool's flat middle (`mirrorAnchor`, plane y):
+  // the right one's turn mirrored (the lean and the roll the other way), then the turn that is the mirror across the view's x after the one across that middle (`x̂ n` as a quaternion,
+  // n the middle's normal in the hand: a half turn about the tool's length when n is square to x̂, none when it is x̂). Without it a hammer's face, a bat's or a pipe's +z, went backward
+  const flip = placement.mirror === true && placement.mirrorPlane === 'y'
+  const rolled = (flip ? -1 : 1) * roll * resting
+  scratch.flipAxis ??= new THREE.Vector3()
+  scratch.flip ??= new THREE.Quaternion()
+  scratch.unflip ??= new THREE.Quaternion()
+  if (flip) {
+    const normal = scratch.flipAxis.set(0, 1, 0).applyQuaternion(holder.quaternion)
+    const dot = normal.x
+    normal.crossVectors(scratch.xAxis, normal)
+    scratch.flip.set(normal.x, normal.y, normal.z, -dot).normalize()
+    scratch.unflip.copy(scratch.flip).invert()
+  }
+  /** A point given before that turn, in the frame after it. */
+  const unflip = (point: THREE_NS.Vector3): THREE_NS.Vector3 => (flip ? point.applyQuaternion(scratch.unflip!) : point)
   const restGrip = hold.rest
-    ? scratch.rest.set(side * hold.rest.grip[0], hold.rest.grip[1], hold.rest.grip[2]).applyAxisAngle(scratch.zAxis, -side * (hold.rest.lean ?? 0)).applyAxisAngle(scratch.xAxis, -hold.rest.tilt).applyAxisAngle(scratch.zAxis, -roll)
+    ? unflip(scratch.rest.set(side * hold.rest.grip[0], hold.rest.grip[1], hold.rest.grip[2]).applyAxisAngle(scratch.zAxis, -side * (hold.rest.lean ?? 0)).applyAxisAngle(scratch.xAxis, -hold.rest.tilt).applyAxisAngle(scratch.zAxis, -(flip ? -roll : roll)))
     : null
-  // the grip on the side the hold is on: the ready hold's mirrored, the rest's already is
+  // the grip on the side the hold is on: the ready hold's mirrored (in the left hand, in the frame the half turn turned), the rest's already is
+  scratch.ready ??= new THREE.Vector3()
+  const readyGrip = unflip(scratch.ready.set(side * hold.grip[0], hold.grip[1], hold.grip[2]))
   const gripAt = (axis: 0 | 1 | 2): number => {
-    const ready = axis === 0 ? side * hold.grip[0] : hold.grip[axis]
+    const ready = readyGrip.getComponent(axis)
     return ready + ((restGrip ? restGrip.getComponent(axis) : ready) - ready) * resting
   }
   holder.scale.setScalar(1)
@@ -138,10 +162,11 @@ export function placeInView(placement: ViewHoldPlacement): void {
   }
   // the model lies down the view with its edge (+z) to the right (x); a blade at rest is turned a quarter about its length, the edge down (-y), which the tilt that stands it up turns
   // ahead: carried edge to the right it showed its flat to the eye, and the hands' knuckles (toward the edge) faced out of the body's side
-  if (roll && resting > 0) {
+  if (rolled) {
     scratch.roll ??= new THREE.Quaternion()
-    hand.quaternion.multiply(scratch.roll.setFromAxisAngle(scratch.zAxis, roll * resting))
+    hand.quaternion.multiply(scratch.roll.setFromAxisAngle(scratch.zAxis, rolled))
   }
+  if (flip) hand.quaternion.multiply(scratch.flip)
   hand.scale.setScalar(1)
   holder.position.set(0, 0, 0)
   hand.updateMatrixWorld(true)

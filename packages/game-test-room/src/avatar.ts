@@ -4,7 +4,7 @@
  */
 import type * as THREE_NS from 'three'
 import type { Vec3 } from '@adatechnology/game-destruction'
-import type { BodyFoamAmounts, HandPose, HandTargets } from '@adatechnology/game-contracts'
+import type { ArmShell, BlowPhases, BodyClearance, BodyFoamAmounts, HandPose, HandTargets, ReachTrial } from '@adatechnology/game-contracts'
 import { meleeStrikeClips } from '@adatechnology/game-weapons'
 
 export interface RoomAvatarItemUse {
@@ -93,8 +93,16 @@ export interface RoomAvatar {
   hand?(side: 'R' | 'L'): THREE_NS.Object3D
   /** The joint of a shoulder: in third person the room rests a long gun's stock in the pocket just inside the right one (`ModuleHost.holdFrame`). */
   shoulder?(side: 'R' | 'L'): THREE_NS.Object3D
+  /** The chest the shoulders hang from: the room lends it with `holdFrame` (`HoldFrame.chest`), the frame a blow's hands ride. */
+  chest?(): THREE_NS.Object3D
+  /** Where that arm delivers the palm in a blow, about its shoulder in the chest's frame (`ArmShell`): the room lends it with `holdFrame` (`HoldFrame.shell`). */
+  armShell?(side: 'R' | 'L'): ArmShell
+  /** The head and the trunk a blow's tool keeps out of, in the chest's frame (`BodyClearance`): the room lends it with `holdFrame` (`HoldFrame.clearance`). */
+  clearance?(): BodyClearance
   /** That arm's length from the shoulder joint to the middle of the palm, stretched (world metres): the room lends it with `holdFrame` so a tool is held where this body's hand gets to. */
   armLength?(side: 'R' | 'L'): number
+  /** How near and how far from the shoulder joint that arm delivers the palm in a blow (`HoldFrame.strike`): exactly where its reach stops the hand. */
+  reachEnvelope?(side: 'R' | 'L', query: { readonly view?: boolean; readonly strike?: boolean }): { readonly near: number; readonly far: number; readonly step?: number }
   /** A place on the body that takes a weapon put away (`hip`, `back`): the room answers `ModuleHost.bodySlot` from it. */
   slot?(name: RoomBodySlot): THREE_NS.Object3D
   /** What the body wears (`PlayerAvatar.outfit` of game-characters-three): a garment is drawn on the parts it covers and rides the bones. */
@@ -120,6 +128,8 @@ export interface RoomAvatar {
    * before the blow lands (`strikeClips`); an avatar without `strike`, or one that answers null, gets the blow at the click.
    */
   strike?(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): number | null
+  /** The strike, impact and recover seconds of a strike clip, from its events: the room sends them with the tool's `motion`, so the tool strikes on the body's beat. */
+  strikePhases?(clipId: string): BlowPhases | null
   /**
    * The foot the body put down since the last call (its walk cycle reached a heel strike), or null. The room asks after each `update` and sends the footfall to the
    * modules (`HostEvent` `footfall`), so the step is heard on the frame the foot is seen on the ground. Without it the room counts strides by distance.
@@ -141,7 +151,12 @@ export interface RoomAvatar {
    * Where `reach(targets, view)` would bring each hand now, with the arms put back after: the room lends it to the modules (`ModuleHost.trialReach`), so a tool asks the hands only for
    * what the arms give before the room reaches. Null where `reach` would leave the arms to the pose. An avatar without it leaves the module to the room's `seat`.
    */
-  trialReach?(targets: HandTargets, view?: RoomReachView): Readonly<Record<'R' | 'L', HandPose>> | null
+  trialReach?(targets: HandTargets, view?: RoomReachView): ReachTrial | null
+  /**
+   * `read` on the body as its `update` left it: after the room's reach, the body is put back to its pose before that reach for the call and then to the reached one. The room
+   * reads its hold frames through it, so a module asking after the reach (a deferred job) reads what it would before. A body without it is read as it is.
+   */
+  whileUpdated?<T>(read: () => T): T
   /**
    * Closes the fingers of a hand on the thing the room seated in it (`held`, world space): each finger until it touches the drawn surface. The room calls it after it seats a held
    * thing in the hand `reached` answered, in both views; null leaves the fingers as `reach` closed them. An avatar without it keeps the closure of `HandTargets.grip`.

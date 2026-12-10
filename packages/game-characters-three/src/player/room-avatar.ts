@@ -1,11 +1,11 @@
-import { ATTACK_CLIPS } from '@adatechnology/game-characters-people'
+import { ATTACK_CLIPS, phasesOfClip } from '@adatechnology/game-characters-people'
 import { mirrorPoseClip } from '@adatechnology/game-characters'
 import type { PoseClip } from '@adatechnology/game-characters'
-import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
+import type { ArmShell, BlowPhases, BodyClearance, HandPose, HandTargets } from '@adatechnology/game-contracts'
 
-import type { ReachView } from './arm-reach'
+import type { ReachEnvelope, ReachEnvelopeQuery, ReachView } from './arm-reach'
 import type { Outfit } from './outfit'
-import type { AvatarClimbPose, AvatarFixturePose, AvatarItemUsePose, AvatarViewOptions, PlayerAvatar } from './avatar'
+import type { AvatarClimbPose, AvatarFixturePose, AvatarItemUsePose, AvatarViewOptions, PlayerAvatar, TrialPoses } from './avatar'
 import type { BodySlotName } from './body-slots'
 import type { AvatarViewMode } from './head-hiding'
 import type { THREE_NS } from '../three'
@@ -17,7 +17,15 @@ export type RoomAvatarLike = {
   update(dt: number, state: { speed: number; running: boolean; crouch: boolean; squat?: number; rise?: number; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; pitchPaced?: boolean; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null; fixture?: AvatarFixturePose | null; climb?: AvatarClimbPose | null; clipRate?: number; foam?: BodyFoamAmounts }): void
   hand(side: 'R' | 'L'): THREE_NS.Object3D
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
+  /** The chest the shoulders hang from (`PlayerAvatar.chest`). */
+  chest(): THREE_NS.Object3D
+  /** That arm's shell in a blow (`PlayerAvatar.armShell`). */
+  armShell(side: 'R' | 'L'): ArmShell
+  /** The head and the trunk a blow's tool keeps out of (`PlayerAvatar.clearance`); absent, a body that does not say. */
+  clearance?(): BodyClearance
   armLength(side: 'R' | 'L'): number
+  /** How near and how far from the shoulder joint that arm delivers the palm (`PlayerAvatar.reachEnvelope`). */
+  reachEnvelope(side: 'R' | 'L', query?: ReachEnvelopeQuery): ReachEnvelope
   /** A place on the body that takes a weapon put away (`PlayerAvatar.slot`): the room answers `ModuleHost.bodySlot` from it. */
   slot(name: BodySlotName): THREE_NS.Object3D
   /** What the body wears (`PlayerAvatar.outfit`). */
@@ -35,11 +43,15 @@ export type RoomAvatarLike = {
   /** The body as drawn has come to its pose (`PlayerAvatar.posed`). */
   posed(): boolean
   /** Where `reach` would bring each hand now, the arms put back after (`RoomAvatar.trialReach`). */
-  trialReach(targets: HandTargets, view?: ReachView | null): Readonly<Record<'R' | 'L', HandPose>> | null
+  trialReach(targets: HandTargets, view?: ReachView | null): TrialPoses | null
+  /** `read` on the body as its `update` left it, also after a reach (`PlayerAvatar.whileUpdated`, `RoomAvatar.whileUpdated`). */
+  whileUpdated<T>(read: () => T): T
   /** Closes the fingers of a hand on the thing seated in it (`RoomAvatar.grasp`). */
   grasp(side: 'R' | 'L', held: THREE_NS.Object3D | null): void
   /** Plays a strike on the body (the only source of it, in both views) and answers the seconds to its impact (`RoomAvatar.strike`). */
   strike(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): number | null
+  /** The strike, impact and recover seconds of a strike clip `strike` plays, from its own events (`RoomAvatar.strikePhases`); null for an unknown clip or one without them. */
+  strikePhases(clipId: string): BlowPhases | null
   /** The foot the walk put down since the last call (`RoomAvatar.footfall`), or null. */
   footfall(): 'left' | 'right' | null
   /** The avatar it wraps. */
@@ -176,14 +188,23 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
     },
     hand: (side) => avatar.hand(side),
     shoulder: (side) => avatar.shoulder(side),
+    chest: () => avatar.chest(),
+    armShell: (side) => avatar.armShell(side),
+    clearance: () => avatar.clearance(),
     armLength: (side) => avatar.armLength(side),
+    reachEnvelope: (side, query) => avatar.reachEnvelope(side, query),
     slot: (name) => avatar.slot(name),
     outfit: avatar.outfit,
     reach: (targets, view) => avatar.reach(targets, view),
     reached: (side) => avatar.reached(side),
     posed: () => avatar.posed(),
-    trialReach: (targets, view) => avatar.trialReach(targets, view),
+    // a blow tried before its clip plays (`HandStrike.clip`) is tried on the clip `strike` will play: a left hand's is the mirror
+    trialReach: (targets, view) => {
+      const clip = targets.strike?.clip ? strikes.get(targets.strike.clip) : undefined
+      return avatar.trialReach(targets, view, clip ? ((targets.strike?.clipHand ?? targets.working) === 'L' ? leftOf(clip) : clip) : null)
+    },
     grasp: (side, held) => avatar.grasp(side, held),
+    whileUpdated: (read) => avatar.whileUpdated(read),
     strike: (clipId, strikeOptions) => {
       const clip = strikes.get(clipId)
       if (!clip) return null
@@ -194,6 +215,10 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
       guardLeft = punch ? guardHold : 0
       guarding = false
       return impactOf(clip)
+    },
+    strikePhases: (clipId) => {
+      const clip = strikes.get(clipId)
+      return clip ? phasesOfClip(clip) : null
     },
   }
 }

@@ -35,12 +35,91 @@ export interface HandPose {
   quaternion: [number, number, number, number]
 }
 
+/**
+ * Where an arm delivers the middle of the palm in a blow (specs/golpe-na-mira-design.md §2.4 rev. 3): a grip is reachable iff its distance from `joint` is within `[near, far]`,
+ * metres of the world, whatever the hand's turn. `joint` is the shoulder joint in the chest's frame (`HoldFrame.chest`, position and turn only), so the shell rides the trunk.
+ */
+export interface ArmShell {
+  readonly joint: Vec3
+  readonly near: number
+  readonly far: number
+  /** The most the wrist turns the hand across the forearm in a blow's swing, radians (its bend toward the thumb and toward the little finger together). Absent, a body that does not say. */
+  readonly cock?: number
+}
+
+/** A ball of the body (`BodyClearance`): its middle and radius, metres of the world. */
+export interface ClearanceSphere {
+  readonly centre: Vec3
+  readonly radius: number
+}
+
+/** A rounded rod of the body (`BodyClearance`): the segment along its middle and its radius, metres of the world. */
+export interface ClearanceCapsule {
+  readonly from: Vec3
+  readonly to: Vec3
+  readonly radius: number
+}
+
+/**
+ * What of the body a tool in its hands keeps out of through a blow: the head and the trunk, in the chest's frame (`HoldFrame.chest`, position and turn only), metres of the world
+ * (specs/golpe-na-mira-design.md §2.4 rev. 3, R7): they ride the chest as the shoulders do.
+ */
+export interface BodyClearance {
+  readonly spheres: readonly ClearanceSphere[]
+  readonly capsules: readonly ClearanceCapsule[]
+}
+
 /** Where a body holds a tool (`ModuleHost.holdFrame`): the pocket of a shoulder turned to the aim, and how far that arm reaches. */
 export interface HoldFrame extends HandPose {
   /** The length of that arm from the shoulder joint to the middle of the palm, stretched (metres of the world). Absent, a grown body's. */
   readonly reach?: number
   /** That shoulder's joint, world space: the pocket (`position`) is inside it, and `reach` is measured from here. Absent, the pocket stands in for it. */
   readonly joint?: Vec3
+  /**
+   * How near and how far from `joint` this arm delivers the middle of the palm in a blow (`HandTargets.strike`), metres of the world: exactly where the body's reach stops the hand.
+   * A tool decides where its blow lands inside it; `step`: the most the hips step in toward a blow, metres. Absent, a body that does not say.
+   */
+  readonly strike?: { readonly near: number; readonly far: number; readonly step?: number }
+  /**
+   * The chest the shoulders hang from, world space, as the body is now (specs/golpe-na-mira-design.md §2.6 rev. 3): a blow's hands travel on a path in this frame, so the trunk's
+   * turn carries them and the arms' reach, fixed in it, bounds them. Absent, a body that does not say.
+   */
+  readonly chest?: HandPose
+  /** Where this arm delivers the palm in a blow, about its shoulder in `chest`'s frame (`ArmShell`): in the first person, the body's and the view's arms' together. Absent, a body that does not say. */
+  readonly shell?: ArmShell
+  /** The head and the trunk a blow's tool keeps out of, in `chest`'s frame (`BodyClearance`). Absent, a body that does not say. */
+  readonly clearance?: BodyClearance
+}
+
+/**
+ * The hands are in a blow (a cut, a chop, a thrust), not holding a tool up to be seen: `weight` 0 to 1 through it. The arm is thrown out as far as it goes (no view bend on either
+ * arm) and the body commits (`commitStep` metres of the hips stepping toward the blow at impact).
+ */
+export interface HandStrike {
+  readonly weight: number
+  readonly commitStep: number
+  /** How much of each of the body's ranges the blow commits at its impact (shares, 0 to 1; `followTurn` the turn carried on past it): absent, the body commits nothing. */
+  readonly commit?: StrikeCommitShares | null
+  /**
+   * For a trial only (`ModuleHost.trialReach`): the moment of the blow's clip to try, seconds from its start. The body is posed as the clip and the commit have it then, so a stroke
+   * decided on trials at the strike, at the impact and just before it rides the body it will have. Absent, the impact (the commit at `weight`).
+   */
+  readonly at?: number
+  /**
+   * For a trial only: the blow's clip (an attack clip's id) when the body does not play it yet, as a blow decided before its clip starts asks it. The body is tried as `play` would
+   * start that clip now (from its first frame, its weight coming in from the one the body's clip has now); a body already playing it is tried on its own run.
+   */
+  readonly clip?: string
+  /** The hand that strikes with `clip`: `L` plays its mirror (a left-handed blow). Absent, the working hand (`HandTargets.working`). */
+  readonly clipHand?: ToolHand
+}
+
+/** Shares of the body's own ranges a blow turns, bends and carries through (the hips' turn, the chest's turn, the trunk's lean, the turn past the impact): never metres. */
+export interface StrikeCommitShares {
+  readonly hipTurn: number
+  readonly chestTurn: number
+  readonly lean: number
+  readonly followTurn: number
 }
 
 /**
@@ -67,9 +146,19 @@ export interface HandTargets {
    * hand goes to its target or stops short of it. `hollow` is where the shaft runs in the closed fist (`HandPose` frame: `along` the fingers from the palm's middle, `depth` out of the
    * palm), the point a hand turned about the shaft turns about; absent, `HAND_FIST`'s (the bar it was measured on; a thicker haft sits deeper in the palm). `round`: the shaft turns
    * freely in the closed fist (a bat, a pipe), so the support hand takes on it all the roll its forearm cannot give; absent, a flat or oval grip (a katana's tsuka, an axe's haft)
-   * that the fist cannot spin in, where the forearm's range still binds.
+   * that the fist cannot spin in, where the forearm's range still binds. `away`: the support hand is on its way from its grip on the shaft (`from`, the pose it holds there) to the pose
+   * it is given (a magazine, a part it works), `weight` of the way (0..1); the target given is that mix from the grip as asked, and the way starts instead from the point of the shaft
+   * the arm reaches, where the hand is (a hand moves from where it is, not from where its grip was authored). `heldUp`: a tool held up before the eye on its shaft (a gun's forend or
+   * pump): the arms keep the view's bend (`ReachView.reachBend`), which two hands reaching out along a haft (a shovel, an axe) do not.
    */
-  slideL?: { readonly from: Vec3; readonly to: Vec3; readonly hollow?: { readonly along: number; readonly depth: number }; readonly round?: boolean } | null
+  slideL?: {
+    readonly from: Vec3
+    readonly to: Vec3
+    readonly hollow?: { readonly along: number; readonly depth: number }
+    readonly round?: boolean
+    readonly away?: { readonly weight: number; readonly from: HandPose } | null
+    readonly heldUp?: boolean
+  } | null
   /**
    * The hands rest as the body carries the tool (a two-handed tool at rest), and this is the support grip of that carry, world space. The chest turns its support shoulder toward it
    * when it is far, not toward the support target, and the elbows go round from their default side, not from where the path left them: the rest is a function of the grip and the
@@ -77,6 +166,8 @@ export interface HandTargets {
    * Absent, the hands are not at rest.
    */
   restSupport?: HandPose | null
+  /** The hands are in a blow (`HandStrike`); absent or weight 0, a tool held. */
+  strike?: HandStrike | null
   /** How closed the fingers are, 0 open to 1 closed on a grip. Default 1. */
   grip?: number
   /** The same for the left hand, when it differs from `grip` (a hand laid on a forend is looser than the one on the trigger). */

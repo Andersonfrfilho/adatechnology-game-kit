@@ -31,8 +31,7 @@ import type { Detonation, MountKind, ReloadRequest, Shot, TriggerResult, Use, We
 import { createItemUse, ITEM_USES, LIQUIDS, resolveStrings as resolveFluidStrings } from '@adatechnology/game-fluids'
 import type { FluidEvent, StainState } from '@adatechnology/game-fluids'
 import { WATER_SHOT_BY_CALIBER, waterShotClassOf } from '@adatechnology/game-vfx'
-import { createStaticBatcher } from '@adatechnology/game-render-three'
-import type { StaticBatcher } from '@adatechnology/game-render-three'
+import { createStaticBatcher, type StaticBatcher } from '@adatechnology/game-render-three'
 import type { FluidRenderer } from '@adatechnology/game-fluids-three'
 import { checkAnimation, checkBench, sampleClip, checkDestructible, checkSpec, createEnvironmentBus, createRainCover, sealBlock, sealOpener, shotExtras, useToHit } from '@adatechnology/game-contracts'
 import type { AnimationClipSpec, HandPose, HandTargets, MuzzleSource, HostEvent, HostTool, ToolHand, ModuleItemUse, TwistStroke, ModuleBench, HostMovable, ModuleHost, TestableModule, ToolCommand, ToolCommandResult } from '@adatechnology/game-contracts'
@@ -112,8 +111,7 @@ import { releaseObject3D } from '@adatechnology/game-shapes-three'
 import { createFootprints, waterLift, type TerrainLoad } from '@adatechnology/game-terrain'
 import { terrainProfileName } from '@adatechnology/game-terrain-three'
 import { DEFAULT_HAND_STANCES, DEFAULT_STRIKE_CLIPS, THIRD_PERSON_DEFAULTS, isRoomBodySlot, thirdPersonPose } from './avatar'
-import { SHOVEL, biteShareOf, digsWith, shovelful, toolConditionOf } from './shovel'
-import type { ShovelMode, ToolCondition } from './shovel'
+import { SHOVEL, biteShareOf, digsWith, shovelful, toolConditionOf, type ShovelMode, type ToolCondition } from './shovel'
 import type { CameraMode, RoomAvatar, RoomAvatarState, ThirdPersonOptions, ThirdPersonPose } from './avatar'
 import { resolveStrings } from './locale'
 import { createCornerImage } from './corner-image'
@@ -1549,7 +1547,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** The first-person arms take the hands of the tool, on the first-person layer, every frame the eye is the view. */
   const updateFirstPersonArms = (dt: number): void => {
     if (!firstPersonArms || cameraMode !== 'first') return
-    firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch, foam: roomItems.bodyFoam() })
+    firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch, foam: roomItems.bodyFoam(), body: bodyFrames.bodyShoulders })
     // a strike's clip carries the drawn hand (a punch with brass knuckles): the tool goes with it; read after the arms are drawn, never the last frame's hand
     if (lastHand.stance === 'hold') reseat(lastHand.targets, lent.drawnHand(firstPersonArms, options.dominantHand ?? 'R'))
     graspLentTool(firstPersonArms)
@@ -1655,7 +1653,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const handStances: Readonly<Record<string, string>> = options.handStances ?? DEFAULT_HAND_STANCES
   /** The body's hands go to the tool the module placed (a carried piece follows the hand instead, a push poses the hands itself, and a door's hand goes to the handle through the same reach). */
   // the shoulder pocket a stock rests in, the shoulders and the eye a use is measured from (`body-frames.ts`)
-  const bodyFrames = createBodyFrames({ THREE, camera, avatar: () => avatar, view: () => player, thirdActive, thirdRay: () => thirdPose(0), ray: (o, d, max) => rayWorld(o, d, max), now: () => simTime })
+  const bodyFrames = createBodyFrames({ THREE, camera, avatar: () => avatar, view: () => player, thirdActive, thirdRay: () => thirdPose(0), ray: (o, d, max) => rayWorld(o, d, max), now: () => simTime, firstShell: (side) => (cameraMode === 'first' ? (firstPersonArms?.shell?.(side) ?? null) : null) })
   const useEye = bodyFrames.useEye
   const handWork = createRoomHandWork({
     THREE,
@@ -2317,7 +2315,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const familyBlow = side || options.strikeClips?.[id] ? undefined : meleeBlows.next(id, simTime)
     // a tool with motions of its own (a shovel's swing) moves through it while the body swings
     if (!side && digsWith(arsenal.weapons.get(id))) emitHost({ type: 'motion', weapon: id, motion: 'swing', duration: SHOVEL.swingSeconds })
-    else if (familyBlow) emitHost({ type: 'motion', weapon: id, motion: familyBlow.motion, duration: familyBlow.seconds })
+    else if (familyBlow) emitHost({ type: 'motion', weapon: id, motion: familyBlow.motion, duration: familyBlow.seconds, phases: avatar?.strikePhases?.(familyBlow.clip) ?? undefined })
     const stepIndex = comboOn && combo?.tools.includes(id) && combo.steps.length > 0 ? (simTime - comboAt > combo.reset ? 0 : comboNext) : null
     const step = stepIndex === null ? undefined : combo!.steps[stepIndex]
     const clip = step ? step.clip : (familyBlow?.clip ?? strikeClips[id])
@@ -4351,8 +4349,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       }
     },
     holdFrame: (hand) => bodyFrames.holdFrame(hand),
-    // the reach the room makes after the modules (`reachAvatar`), tried with the same view: a module asks it so it asks the hands only for what the arms give
-    trialReach: (targets) => avatar?.trialReach?.(targets, reachView) ?? null,
+    // the phases a blow of a clip will carry in its `motion` event, before it is asked (a module prepares where the blow lands while the tool is held up)
+    strikePhases: (clipId) => avatar?.strikePhases?.(clipId) ?? null,
+    // the reach the room makes after the modules (`reachAvatar`), tried with the same view; 'drawn' in first person: the arms of the view (ModuleHost.trialReach), on the body's shoulders at `strike.at`
+    trialReach: (targets, who) => (who !== 'body' && cameraMode === 'first' && firstPersonArms?.trial ? firstPersonArms.trial(targets, camera, targets.strike?.at !== undefined ? bodyFrames.triedBody(avatar?.trialReach?.(targets, reachView)) : null) : (avatar?.trialReach?.(targets, reachView) ?? null)),
     aimTarget: () => bodyFrames.aimTarget(),
     bodySlot: (slot) => (isRoomBodySlot(slot) ? bodySlotPose(avatar?.slot?.(slot)) : null),
     reachFor: (reach) => void (avatar ? doors.reachFor(reach) : reach.onGrip?.()),
