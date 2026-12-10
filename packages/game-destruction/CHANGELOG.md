@@ -1,5 +1,20 @@
 # @adatechnology/game-destruction
 
+## 0.44.0
+
+### Minor Changes
+
+- 81fa24d: Um furo em material que rasga (`fracture: 'tear'`) sem capa que rasga desenha o rasgo de borda desfiada da capa, do raio que a bala rasga (`TEAR_CALIBERS`, agora exportado), com o que está atrás do pano aparecendo dentro, e o furo da bala por cima: a capa do braço, o tampo da almofada e o lençol do colchão mostram o tiro como a capa da espuma já mostrava.
+
+### Patch Changes
+
+- fad33c8: A blunt blow wears the joints of the part it lands on by how far they are from where it lands: whole within a joint's contact region, half 0.5 m past it, falling as the square beyond (`BLUNT_JOINT_FALLOFF`). It wore every joint of the part by the same share, so a sawn branch knocking a trunk 2.4 m up took the crown 6 m up and every other branch off with it.
+- Updated dependencies [62e8b6a]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [f9b37c3]
+  - @adatechnology/game-contracts@0.59.0
+
 ## 0.43.0
 
 ### Minor Changes

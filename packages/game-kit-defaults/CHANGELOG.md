@@ -1,5 +1,54 @@
 # @adatechnology/game-kit-defaults
 
+## 1.8.1
+
+### Patch Changes
+
+- Updated dependencies [87cf302]
+- Updated dependencies [b48e019]
+- Updated dependencies [7023b19]
+- Updated dependencies [62e8b6a]
+- Updated dependencies [4aa9ce5]
+- Updated dependencies [4bb1cef]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [741ddab]
+- Updated dependencies [fad33c8]
+- Updated dependencies [594ff13]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [d34a01b]
+- Updated dependencies [49cd170]
+- Updated dependencies [81fa24d]
+- Updated dependencies [fd3b09f]
+- Updated dependencies [46f0787]
+- Updated dependencies [499d75c]
+- Updated dependencies [f9b37c3]
+- Updated dependencies [851e2d1]
+- Updated dependencies [c6f8819]
+- Updated dependencies [a485465]
+- Updated dependencies [f46ccd5]
+- Updated dependencies [5964d4d]
+- Updated dependencies [8623a7d]
+  - @adatechnology/game-render-three@0.7.0
+  - @adatechnology/game-fluids-three@0.6.28
+  - @adatechnology/game-vfx@0.25.0
+  - @adatechnology/game-destruction-three@1.12.2
+  - @adatechnology/game-contracts@0.59.0
+  - @adatechnology/game-interactables-household@0.12.0
+  - @adatechnology/game-audio@0.16.7
+  - @adatechnology/game-destruction@0.44.0
+  - @adatechnology/game-vegetation-species@0.4.0
+  - @adatechnology/game-vehicles@0.14.2
+  - @adatechnology/game-vfx-three@0.11.18
+  - @adatechnology/game-urban@1.0.0
+  - @adatechnology/game-items-goods@0.10.8
+  - @adatechnology/game-crowd@0.8.23
+  - @adatechnology/game-fluids@0.8.8
+  - @adatechnology/game-runtime@0.3.23
+  - @adatechnology/game-shapes@0.5.15
+  - @adatechnology/game-terrain@0.9.24
+  - @adatechnology/game-terrain-three@0.7.6
+  - @adatechnology/game-workers@0.1.23
+
 ## 1.8.0
 
 ### Minor Changes

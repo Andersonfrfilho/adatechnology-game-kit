@@ -1,5 +1,19 @@
 # @adatechnology/game-render-three
 
+## 0.7.0
+
+### Minor Changes
+
+- 87cf302: O material do corpo de um líquido (`liquidBodyMaterial`) mora agora no `game-render-three`, o adaptador compartilhado: o `game-fluids-three` desenha os líquidos com ele (e continua a reexportá-lo) e a água nas mãos do `game-characters-three` o importa de lá, sem um adaptador de domínio importar outro. Continua um material só para a água em todo lugar.
+
+### Patch Changes
+
+- Updated dependencies [62e8b6a]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [f9b37c3]
+  - @adatechnology/game-contracts@0.59.0
+
 ## 0.6.0
 
 ### Minor Changes

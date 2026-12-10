@@ -1,5 +1,24 @@
 # @adatechnology/game-items
 
+## 0.11.0
+
+### Minor Changes
+
+- c7b8a98: Usos entre as palmas (lavar as mãos com e sem sabonete, ensaboar-se, lavar e enxaguar a louça: `HandUseDef.between: 'palms'`): as chaves giram o par de mãos a partir das palmas juntas diante do peito (`PALMS_HAND`, `palmsHandTurn`, `itemPoseBetweenPalms`), não os eixos do próprio item, e a outra mão fica de frente para a que segura (`facingHand`), palma com palma, com o item entre elas. Antes a mão que segura saía virada conforme as proporções de cada item (sabonete no dorso, dedos para o olho, braços tortos) e a outra ficava ao lado, com a palma para o mesmo lado. Escovar os dentes passa a levar a ponta da escova à boca (`entersTheMouth`) com a mão ao lado, o dorso para fora.
+
+### Patch Changes
+
+- Updated dependencies [62e8b6a]
+- Updated dependencies [4bb1cef]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [fad33c8]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [81fa24d]
+- Updated dependencies [f9b37c3]
+  - @adatechnology/game-contracts@0.59.0
+  - @adatechnology/game-interactables@0.15.0
+  - @adatechnology/game-destruction@0.44.0
+
 ## 0.10.8
 
 ### Patch Changes

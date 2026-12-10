@@ -1,5 +1,18 @@
 # @adatechnology/game-audio
 
+## 0.16.7
+
+### Patch Changes
+
+- 741ddab: O laço `fire_loop` perde os takes 03 e 04 (chiados de 5,3 e 6,6 kHz): sobra o ronco do take 01, e o fogo não troca mais para outro som.
+- 594ff13: Laço de som gravado (fogo, chuva, motor): cada laço sorteia um take quando começa e fica nele, emendando o take em si mesmo com o crossfade; outro laço do mesmo id sorteia de novo. Antes o laço cruzava para outro take a cada passada, e os takes são gravações diferentes (o `fire_loop_01` é um ronco grave de 2,2 kHz de centroide e -19,7 dB RMS; o `fire_loop_03` e o `fire_loop_04` são chiados de 5,3 e 6,6 kHz, até 9 dB mais baixos): o fogo mudava de som do nada aos 23 s.
+- a485465: O banco de sons ajustados (`fittedSoundBank`, `registerFittedSounds`) monta as receitas uma vez por conjunto de dados e todo motor de som usa as mesmas: antes cada motor (um por mundo, um por sala de teste) refazia todas as envoltórias, uns 35 MB idênticos por motor, e as varreduras de pegada e de boca do `game-characters-three` estouravam os 4 GB de heap. Teste: `tests/fitted-memory.test.ts` (dois motores respondem com a mesma receita; oito motores vivos crescem o heap menos de 4 MB cada, antes 35 MB).
+- Updated dependencies [62e8b6a]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [f9b37c3]
+  - @adatechnology/game-contracts@0.59.0
+
 ## 0.16.6
 
 ### Patch Changes

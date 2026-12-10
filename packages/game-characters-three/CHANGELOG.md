@@ -1,5 +1,29 @@
 # @adatechnology/game-characters-three
 
+## 0.22.6
+
+### Patch Changes
+
+- 87cf302: O material do corpo de um líquido (`liquidBodyMaterial`) mora agora no `game-render-three`, o adaptador compartilhado: o `game-fluids-three` desenha os líquidos com ele (e continua a reexportá-lo) e a água nas mãos do `game-characters-three` o importa de lá, sem um adaptador de domínio importar outro. Continua um material só para a água em todo lugar.
+- 6499fa5: Fechar os dedos na coisa segurada (`createFingerWrap`) custa uma fração de quadro: o fechamento fica guardado por pose relativa, a busca se reparte em vários quadros por um orçamento de unidades (`FINGER_WRAP.budget`) e mantém as pontas fora da arma enquanto anda, peças que são caixas viram 12 triângulos e cada peça passa por uma caixa no quadro da mão antes da grade. Recarga da M240B em 1ª pessoa: de 4,3 ms por quadro na média (pico 56 ms) para 0,1 ms (sob carga). `FINGER_WRAP` e `FINGER_WRAP_WORK` saem em `/testing`.
+- 517f410: Deitado de barriga para cima, um olhar para os pés dobra o pescoço como o de uma pessoa (o queixo para o peito, a cabeça sai do travesseiro): o olho passa por cima do peito e vê os pés. Antes o pescoço não dobrava deitado, o olho ficava abaixo do alto do peito e a primeira pessoa via uma massa de camisa a um palmo da câmera.
+- 8f92f2f: Ferramentas de duas mãos em 3ª pessoa (picareta, machado, lança, katana, pá, marreta, tacos): seguras pelo cabo à frente do peito, de cabeça para cima e cruzadas para o ombro de apoio, nunca no ombro como arma. O repouso é função da pegada e do corpo: o cotovelo procura o giro a partir do lado padrão (não de onde estava); a mão pedida para onde o último alcance a deixou, medido no corpo, fica com aquele braço (o alcance não reproduzia a própria resposta e a ferramenta deslizava quadro a quadro); e o peito gira para a pegada de apoio do repouso (`HandTargets.chestToward`, novo no contrato), não para onde a mão de apoio foi parar. A mão de apoio fechada num cabo que atravessa o punho gira em volta dele para o pulso ficar na sua faixa.
+- 2e01d56: Braços em primeira pessoa: quando o ombro desenhado entra na vista (trazido para a frente por uma mão longe, dentro da geladeira ou do armário, ou atrás de um antebraço deitado ao longo da mão), a manga de cima começa onde a linha do braço sai da vista, e não mais no ombro: a manga não termina mais num corte reto na tela nem aparece solta saindo do ombro.
+- f9b37c3: Os dedos e o polegar fecham na superfície da arma que a mão segura, pelo mesmo `createFingerWrap` dos itens: o polegar não some mais dentro da arma ao mirar. `HeldTool` (game-contracts) é a arma que cada mão segura como desenhada; o módulo a empresta junto com os alvos (`setHandTargets(source, seat, held)`) e a sala chama `grasp` dos braços da 1ª pessoa e do corpo da 3ª com ela. O módulo de armas responde pelo nó desenhado (`Viewmodel.heldObject`, `WeaponFx.held`). O fechamento (`createFingerWrap`) passa a tratar o dedo que toca a coisa em todos os giros (polegar sob o guarda-mão): escolhe o giro com menos dele dentro, medido por paridade de cruzamentos em cada malha.
+- Updated dependencies [87cf302]
+- Updated dependencies [62e8b6a]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [741ddab]
+- Updated dependencies [594ff13]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [f9b37c3]
+- Updated dependencies [a485465]
+  - @adatechnology/game-render-three@0.7.0
+  - @adatechnology/game-contracts@0.59.0
+  - @adatechnology/game-audio@0.16.7
+  - @adatechnology/game-characters@0.2.51
+  - @adatechnology/game-fluids@0.8.8
+
 ## 0.22.5
 
 ### Patch Changes

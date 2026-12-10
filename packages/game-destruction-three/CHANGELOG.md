@@ -1,5 +1,37 @@
 # @adatechnology/game-destruction-three
 
+## 1.12.2
+
+### Patch Changes
+
+- 7023b19: Uma malha sem espessura numa parte (vidro, tela, mostrador ou etiqueta desenhados como plano; `isFlatLayer`) acompanha a superfície do corpo sob um amassado, como a etiqueta (`userData.destructionSkin`), em vez de ser amassada pelos próprios cantos: o vidro da porta do forno não afunda mais atrás da moldura longe do tiro.
+- 4aa9ce5: Parte que queima até virar cinza não deixa mais um disco preto chapado no chão embaixo dela: a cinza é só a das lascas que caem de onde a parte estava e ficam onde pousam. Os discos do chão (`GroundSpots`) ficaram só para a poça do que derrete.
+- 81fa24d: Um furo em material que rasga (`fracture: 'tear'`) sem capa que rasga desenha o rasgo de borda desfiada da capa, do raio que a bala rasga (`TEAR_CALIBERS`, agora exportado), com o que está atrás do pano aparecendo dentro, e o furo da bala por cima: a capa do braço, o tampo da almofada e o lençol do colchão mostram o tiro como a capa da espuma já mostrava.
+- fd3b09f: A loose piece whose passable meshes declare their solids (a crown's clump cores, `userData.solids`) is held by those solids, also when they are its only box (a crown whose fruit broke off was held by the box round its leaves, under the ground, and pushed down at 7 m/s), and touches the ground by their corners. A loose piece carries the debris on it only as far as its own motion moved it in the update: a piece put somewhere (back over the ground by the engine's net) no longer throws what lay on it (a crown put back 6.8 m up flung its splinters 9 km).
+- 499d75c: No plant z-fights (CLAUDE.md §13): `generate` and `buildLot` push apart, by 2.3 mm, faces closer than twice the game depth precision (a conifer's skirt now has its dark underside a centimetre below its top, a pot is closed under its soil). Leaves, flowers, spines and a hanging pot's cords of a separable plant are passable (`userData.destructionPassable`, `isPassablePiece`): shots and blades hit them, bodies go through them. game-destruction-three: a loose piece is met by its meshes that are not passable, and an object with a passable part is always tried by a ray.
+- Updated dependencies [87cf302]
+- Updated dependencies [b48e019]
+- Updated dependencies [62e8b6a]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [741ddab]
+- Updated dependencies [fad33c8]
+- Updated dependencies [594ff13]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [49cd170]
+- Updated dependencies [81fa24d]
+- Updated dependencies [f9b37c3]
+- Updated dependencies [c6f8819]
+- Updated dependencies [a485465]
+- Updated dependencies [5964d4d]
+  - @adatechnology/game-render-three@0.7.0
+  - @adatechnology/game-vfx@0.25.0
+  - @adatechnology/game-contracts@0.59.0
+  - @adatechnology/game-audio@0.16.7
+  - @adatechnology/game-destruction@0.44.0
+  - @adatechnology/game-vfx-three@0.11.18
+  - @adatechnology/game-shapes@0.5.15
+  - @adatechnology/game-terrain@0.9.24
+
 ## 1.12.1
 
 ### Patch Changes

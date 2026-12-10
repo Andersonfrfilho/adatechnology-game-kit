@@ -1,5 +1,22 @@
 # @adatechnology/game-vegetation
 
+## 0.3.0
+
+### Minor Changes
+
+- 46f0787: `plantDestructibleSpec` (game-vegetation): a plant as a destructible object of the contract, in the runtime SDK (it lived only in the test area): one part per piece, joints from each piece to what it grows from, the root anchored. A pot can hang from a ceiling hook (`PotSpec.hang`, piece `hanger`), and the new `hanging_fern` species is a Boston fern hung in a cachepot. A mango's stalk reaches into its fruit, a fruit hangs from the piece its stalk is in, a crown clear of its branch hangs from the wood it touches, and a clipped crown's leader reaches its highest branch.
+- 499d75c: No plant z-fights (CLAUDE.md §13): `generate` and `buildLot` push apart, by 2.3 mm, faces closer than twice the game depth precision (a conifer's skirt now has its dark underside a centimetre below its top, a pot is closed under its soil). Leaves, flowers, spines and a hanging pot's cords of a separable plant are passable (`userData.destructionPassable`, `isPassablePiece`): shots and blades hit them, bodies go through them. game-destruction-three: a loose piece is met by its meshes that are not passable, and an object with a passable part is always tried by a ray.
+
+### Patch Changes
+
+- 2fa8113: Flowers are drawn with the foliage's material (flat, both faces, vertex-coloured; roughness 0.85 instead of 0.7): a plant, a lot or a house that has leaves and flowers uses one material for both, not two. The houses went from 18 to 20 materials when their plants came from the vegetation SDK (wood, foliage and flowers in place of the house's one plant material) and are back at 19, inside their recorded cost.
+- 756a954: `separateFaces` gives the same bytes for less work: welded vertices are found by an integer table instead of a string per vertex, the pair search reads flat arrays, and after a push only the faces that moved are measured again and only their pairs tested again (`SEPARATE_WORK` counts the pairs and the gap tests).
+- Updated dependencies [62e8b6a]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [f9b37c3]
+  - @adatechnology/game-contracts@0.59.0
+
 ## 0.2.1
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @adatechnology/game-props3d
 
+## 1.0.0
+
+### Major Changes
+
+- aca8447: The house and the props draw no plant of their own (owner, 2026-12-07: plants only from the vegetation SDK, no fallback). game-floorplan-three: `plants.ts` is gone; every plant type of a plan is a species of `game-vegetation-species`, drawn one mesh per piece and specced by `plantDestructibleSpec`, with or without a vegetation package lent to the renderer; a planter laid alone carries the plants of the house's own scatter (`planterPlants`). game-props3d: the plant props (`floor_plant`, `table_plant`, `hanging_plant`, `fruit_tree`, `palm_tree` and the plants of the garden bed and the pergola) are gone from the catalogue; the garden bed is its box and soil, the pergola its wooden frame.
+
+### Patch Changes
+
+- 935c8cf: Escorregador (`slide`): a rampa descia por dentro da escada, para trás da plataforma e 0,95 m fora da base da peça. Agora desce para a frente, do lado oposto da escada, termina um degrau acima do chão e a boca apoia em dois pés; a peça cabe na sua base.
+- f46ccd5: A lathe can be tilted like a cylinder (`rx`, `rz`, Euler YXZ about its point): `rx = PI / 2` lays its axis along +z. The washing machine's porthole bowl is one shell of glass 4 mm thick turned round the door's axis (flange in the ring, three narrowing steps into the drum) instead of four closed glass discs stacked: a look through the door crossed eight glass faces and the drum's ribs did not show; it now crosses two.
+  - @adatechnology/game-shapes@0.5.15
+
 ## 0.3.7
 
 ### Patch Changes
