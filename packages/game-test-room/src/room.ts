@@ -2951,6 +2951,11 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     if (heldPiece && offHand.takeAimed()) return true
     if (heldPiece) {
+      // another thing aimed: one the other hand cannot take (two hands, or that hand busy) goes to the working hand, what it held going into the bag, or let go with it full (`grabPiece`)
+      aim()
+      const next = rayWorld([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], GRAB_REACH)
+      const aimedPiece = next ? rendererPieces.get(next.object) : undefined
+      if (next && aimedPiece && aimedPiece !== heldPiece && aimedPiece !== offHand.piece) return grabPiece(next.object, aimedPiece, next.point as Vec3)
       const name = heldName
       releaseHeld()
       action('drop', t('act.drop', { name }))
