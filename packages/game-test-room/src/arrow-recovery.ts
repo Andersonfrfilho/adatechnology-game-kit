@@ -198,7 +198,7 @@ export function createArrowRecovery(deps: ArrowRecoveryDeps): ArrowRecovery {
     along.set(...nock.along).normalize()
     forward.copy(now.item.axis).applyQuaternion(model.quaternion).normalize()
     onString.setFromUnitVectors(forward, along).multiply(model.quaternion)
-    model.quaternion.rotateTowards(onString, model.quaternion.angleTo(onString) * w)
+    model.quaternion.slerp(onString, w)
     front.set(...nock.at).addScaledVector(along, now.item.nock ?? now.item.length)
     model.position.lerp(front, w)
   }

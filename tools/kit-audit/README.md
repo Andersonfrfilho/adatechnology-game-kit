@@ -58,8 +58,8 @@ node tools/kit-audit/audit.mjs --check --rule size-blind-motion   # exit 1 on a 
 node tools/kit-audit/audit.mjs --check --rule own-integrator      # same, against own-integrator.json
 ```
 
-- `size-blind-motion`: a write to an angular velocity (`.ang.x +=`, `.ang.multiplyScalar(`, `angularVelocity[i] =`, `angularVelocity: [`, `SetAngularVelocity(`), a pose `slerp`,
-  or a constant named `*_SPIN`, `*_NUDGE`, `*_TOPPLE`, `*TIP_TURN`, `*_SWAY` or `*AIM_GAIN` set to a number, whose right-hand side does not name a half-measure, reach, radius or
+- `size-blind-motion`: a write to an angular velocity (`.ang.x +=`, `.ang.multiplyScalar(`, `angularVelocity[i] =`, `angularVelocity: [`, `SetAngularVelocity(`), a pose turn at a RATE (`.slerp(q, f)`, `.slerpQuaternions(a, b, f)`, `.rotateTowards(q, step)` whose fraction/step argument names a time step (`dt`, `delta`, `h`...) or holds a bare
+  number other than 0 and 1; a blend by a progress fraction `k`, `w`, `ease(t)` is not a rate, the size is in the two poses), or a constant named `*_SPIN`, `*_NUDGE`, `*_TOPPLE`, `*TIP_TURN`, `*_SWAY` or `*AIM_GAIN` set to a number, whose right-hand side does not name a half-measure, reach, radius or
   inertia. Copies, zeroes and type declarations are not writes. An entry is `file` + `match` (the start of the line) + `anchor` (the function or constant, for the reader) + `risk` +
   `reference` (the row of 10.1/10.2); `count` covers equal lines.
 - `own-integrator`: a line that advances a position, an angle or a speed by a velocity, spin, acceleration or gravity times a time step (`pos.y += vel.y * dt`,
