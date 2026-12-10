@@ -229,7 +229,7 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
     const room = next.ok && next.crouch > 0 && port?.yaw ? port.room?.() : null
     if (!room || !port?.yaw) return null
     const [x, z] = port.at()
-    return standWithRoom({ room, at, shoulder, from: { x, z, yaw: port.yaw() }, standOff, crouch: next.crouch, arm: REACH.arm })
+    return standWithRoom({ room, at, shoulder, from: { x, z, yaw: port.yaw() }, standOff, crouch: next.crouch, arm: REACH.arm, crouchFor: (off) => squatFor(off, at[1] - shoulder[1]) })
   }
   /** Steps to the stand that leaves the body room and turns to its facing; true once there (or in the way, or walked too long). */
   const toStand = (dt: number, body: ReachBodyPort, to: ReachStand): boolean => {
@@ -259,6 +259,7 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
       const found = roomy(standing, at, next)
       if (found === 'none') next = { ok: false, reason: 'no_room', crouch: 0, rise: 0 }
       stand = found === 'none' ? null : found
+      if (stand?.crouch !== undefined) next = { ...next, crouch: stand.crouch }
       plan = next.ok ? next : null
       // another reach in the posture the body is in (squatted or on its toes from the last one, still held or standing up) is made from it: the body goes on from where it is,
       // never up and down again

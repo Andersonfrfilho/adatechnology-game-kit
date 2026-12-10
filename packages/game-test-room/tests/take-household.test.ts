@@ -108,11 +108,8 @@ describe.each(['first', 'third'] as const)('every book of the bookcase, in %s pe
     const taken = room.grab()
     room.setCameraMode(mode)
     for (let k = 0; k < 300; k++) room.update(1 / 60)
-    if (!taken || room.log.entries({ type: 'hands_refused' }).length > 0) {
-      // not within what the body reaches (a low shelf behind the case's front): said to the player with its reason, never a hand through the case
-      expect(room.log.entries({ type: 'hands_refused' }).at(-1)?.data, 'the reach says why').toMatchObject({ reason: expect.stringMatching(/too_high|no_room/) })
-      return
-    }
+    expect(room.log.entries({ type: 'hands_refused' }), 'the body reaches it: no refusal').toEqual([])
+    expect(taken, 'the click takes it').toBe(true)
     const grabs = room.log.entries({ type: 'grab' })
     expect(grabs, 'in the hand').toHaveLength(1)
     expect(grabs[0]?.data).toMatchObject({ hands: 1 })
