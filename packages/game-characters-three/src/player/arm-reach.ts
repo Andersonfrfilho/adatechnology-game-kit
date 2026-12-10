@@ -205,12 +205,15 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     v.wrist.copy(v.palm).addScaledVector(v.a.set(0, -1, 0).applyQuaternion(q.hand), -palm)
   }
 
-  /** Turns the chest so the support shoulder comes toward a hand it cannot reach. */
-  const turnChest = (pose: HandPose): void => {
-    const arm = arms[support]
+  /**
+   * Turns the chest so a shoulder comes toward a hand it cannot reach: by all it is short for the support hand; by what its shoulder blade's slide (`protract`, at most
+   * `ARM_REACH.protraction`) still leaves short for `spare` (the hand a gesture puts on a point, `HandTargets.reachOut`).
+   */
+  const turnChest = (side: Side, pose: HandPose, spare = 0): void => {
+    const arm = arms[side]
     const { upper: up, fore, palm } = lengthsOf(arm)
-    wristOf(support, pose, palm)
-    const excess = arm.g.getWorldPosition(v.shoulder).distanceTo(v.wrist) - limitOf(support, up, fore)
+    wristOf(side, pose, palm)
+    const excess = arm.g.getWorldPosition(v.shoulder).distanceTo(v.wrist) - limitOf(side, up, fore) - spare
     if (excess <= 0) return
     // the left shoulder is at +x of the chest, the right at -x, the front is +z: a turn of -a about y brings the left one forward, of +a the right one
     const chestRadius = Math.hypot(arm.g.position.x, arm.g.position.z) * arm.g.getWorldScale(v.a).y
@@ -590,7 +593,11 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       atRest = !!targets.restSupport
       reachOut = targets.reachOut ?? null
       roundFist = targets.roundFist ?? null
-      if (L && R && !kept) turnChest(targets.restSupport ?? (support === 'L' ? L : R))
+      if (L && R && !kept) turnChest(support, targets.restSupport ?? (support === 'L' ? L : R))
+      // a hand a gesture puts on a point past its arm and its shoulder blade (the string of the bow in the other hand an arrow is nocked on) turns the chest for the rest: the
+      // shoulder blade's slide stops at `ARM_REACH.protraction`, and the hand fell 4 cm short of the string
+      const outHand = reachOut === 'R' ? R : reachOut === 'L' ? L : null
+      if (reachOut && reachOut !== support && outHand && !kept) turnChest(reachOut, outHand, ARM_REACH.protraction)
       if (targets.slideL && support === 'L' && L) L = slideOnShaft(L, targets.slideL)
       if (targets.slideL && support === 'R' && R) R = slideOnShaft(R, targets.slideL)
       const stays = !kept && !!asked && reachLanded(working, working === 'R' ? (R ?? asked) : (L ?? asked))
