@@ -194,6 +194,11 @@ export interface WeaponDimensions {
   readonly barrels?: number
   /** Mass in kg of one barrel; replaces barrel length times the kg per metre of the category (a heavy or quick-change barrel). */
   readonly barrelMass?: number
+  /** The box of a thing that is not a long gun (a lighter, a torch, an extinguisher), metres: `length` is its long side, these are the other two. Without them a firearm box is drawn from `length`. */
+  readonly height?: number
+  readonly width?: number
+  /** Where the figures are from (a datasheet, or the estimate and what it is scaled from). */
+  readonly source?: string
 }
 
 /** What using the item does. Firearms produce ballistic shots; the rest produce one `Use` of their kind. */

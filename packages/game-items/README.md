@@ -56,7 +56,7 @@ const { contents, leftover } = placeFinds(stacks, slots, items)                 
   order of the random draws of their source; the stacks are chosen first and the state of each (age, condition, charge, fill) is drawn after. The count falls with the days of the outbreak
   (`max(floor, 1 - perDay x days)`, none on day 0) and can be scaled by region.
 - **The provider is the floorplan's `FindsProvider` by shape** (`findsFor(query) -> FindStack[]`); this package does not import `game-floorplan`.
-- **The arsenal becomes items:** `itemsFromArsenal(arsenal, { records })` makes `ammo_<caliber>`, `firearm_<id>` and `throwable_<id>`; the game's boxes (`records`) give rounds, weight and rarity, the rest is estimated.
+- **The arsenal becomes items:** `itemsFromArsenal(arsenal, { records, weaponsWithItem })` makes `ammo_<caliber>`, `firearm_<id>`, `throwable_<id>`, `launcher_<id>` and `fire_<id>` (launchers, flamethrowers, torches, extinguishers), the spent `casing_<caliber>` and the loaded `magazine_<caliber>_<rounds>`; a weapon in `weaponsWithItem` (the goods' bows) gets no second item; the game's boxes (`records`) give rounds, weight and rarity, the rest is estimated.
 - Packs also carry `pools` (what a kind of furniture holds), `poolAliases`, `useEffects` and `recipes`; `resolveUse`, `canCraft` and `craft` read them and leave applying the result to the host.
 
 ## API
