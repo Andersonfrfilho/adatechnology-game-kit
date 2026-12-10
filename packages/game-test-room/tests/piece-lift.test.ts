@@ -18,7 +18,6 @@ describe('the hands take what rests on the piece too', () => {
     const lift = createPieceLift(THREE, 60, () => 60)
     expect(lift.verdict(chair())).toBe('pinned')
     expect(lift.load).toBe(60)
-    expect(lift.verdict(chair(), true)).toBe('pinned')
   })
 
   it('with a 2 kg box on it the chair still goes up, box and all; with nothing on it, as before', () => {
@@ -40,9 +39,10 @@ describe('the hands lift by mass and size', () => {
     expect(lift.size.map((v) => Math.round(v * 100) / 100)).toEqual([2, 0.85, 0.9])
   })
 
-  it('a gas bottle (16 kg) goes up; so does a book taken by hand off its shelf', () => {
+  it('a gas bottle (16 kg) goes up; so does a book taken by hand off its shelf, by the same rule (width and lever count for a part too)', () => {
     expect(lift.verdict(boxPiece([0.36, 0.58, 0.36], 16))).toBe('ok')
-    expect(lift.verdict(boxPiece([2, 0.85, 0.9], 45), true)).toBe('ok')
+    expect(lift.verdict(boxPiece([0.04, 0.22, 0.16], 0.3))).toBe('ok')
+    expect(lift.verdict(boxPiece([1.5, 1.5, 0.3], 20))).toBe('too_bulky')
   })
 
   it('the size is measured unrotated: a sofa on its side is the same sofa', () => {

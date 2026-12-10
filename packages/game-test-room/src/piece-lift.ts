@@ -32,10 +32,10 @@ export interface PieceLift {
    */
   bar(piece: Measured, centre: THREE_NS.Vector3, tag: string): PieceBar | null
   /**
-   * The verdict of the hands on the piece, with the weight that rests on it: taking a chair from under a wardrobe takes the wardrobe too. A part taken off by hand (`byHand`)
-   * is the size of a grip, and only its weight counts.
+   * The verdict of the hands on the piece, with the weight that rests on it: taking a chair from under a wardrobe takes the wardrobe too. The same rule for a piece off the
+   * floor, a part taken off a piece of furniture and what comes out of one: its width and its reach lever count as well as its weight.
    */
-  verdict(piece: Measured, byHand?: boolean): PieceLiftVerdict
+  verdict(piece: Measured): PieceLiftVerdict
   /**
    * The tips of the piece as drawn (game-player `UseTips`): for each way along its own axes (+x, -x, +y, -y, +z, -z), the middle of the points of its model at that far side, from
    * its middle `centre` in its own frame, unrotated: a wedge's thin edge, a bottle's cap, a box's face.
@@ -154,9 +154,8 @@ export function createPieceLift(THREE: typeof THREE_NS, maxKg: number, loadOf: L
       const handleBar = bar(piece, middle, CARRY_HANDLE_TAG)
       return { handle: handleBar, part: handleBar ? null : bar(piece, middle, HOLD_PART_TAG), sections: sections(piece, middle) }
     },
-    verdict(piece, byHand = false) {
+    verdict(piece) {
       load = loadOf(piece.objectId)
-      if (byHand) return piece.mass > maxKg ? 'too_heavy' : piece.mass + load > maxKg ? 'pinned' : 'ok'
       measure(piece, centre, size)
       const alone = liftCheckFor({ massKg: piece.mass, size: [size.x, size.y, size.z] }, { maxKg }).verdict
       if (alone !== 'ok' || load === 0) return alone
@@ -171,13 +170,16 @@ export function createPieceLift(THREE: typeof THREE_NS, maxKg: number, loadOf: L
   }
 }
 
-/** The mass of an object from its parts: each part's own mass, or its volume times the density of its material (500 kg/m³ for one unknown) times how full it is. */
+/** Density of a material nobody knows (kg/m³): a drawn thing of unknown stuff weighs its volume at this. */
+export const UNKNOWN_DENSITY_KG_PER_M3 = 500
+
+/** The mass of an object from its parts: each part's own mass, or its volume times the density of its material (`UNKNOWN_DENSITY_KG_PER_M3` for one unknown) times how full it is. */
 export function specMassOf(spec: Pick<DestructibleSpec, 'parts'>, densityOf: (material: string) => number | undefined): number {
   let mass = 0
   for (const part of spec.parts) {
     const s = part.shape
     const volume = s.kind === 'box' ? s.size[0] * s.size[1] * s.size[2] : s.kind === 'cylinder' ? Math.PI * s.radius * s.radius * s.height : (4 / 3) * Math.PI * s.radius ** 3
-    mass += part.mass ?? volume * (densityOf(part.material) ?? 500) * (part.fill ?? 1)
+    mass += part.mass ?? volume * (densityOf(part.material) ?? UNKNOWN_DENSITY_KG_PER_M3) * (part.fill ?? 1)
   }
   return mass
 }

@@ -8,6 +8,8 @@ import type * as THREE_NS from 'three'
 import type { CarryHands, HostTakenItem, Vec3 } from '@adatechnology/game-contracts'
 import { interactionHandsFor } from '@adatechnology/game-player'
 
+import { UNKNOWN_DENSITY_KG_PER_M3 } from './piece-lift'
+
 /** What `userData.contents` of a drawn stack says: the catalogue id of the item and how many. */
 export interface ContentsTag {
   readonly item: string
@@ -69,8 +71,9 @@ export function takeContents(THREE: typeof THREE_NS, hit: ContentsHit, entry: Co
   const box = new THREE.Box3().setFromObject(hit.node)
   const size = box.getSize(new THREE.Vector3())
   const at = box.getCenter(new THREE.Vector3())
-  const physical = entry?.physical
-  const hands: CarryHands = interactionHandsFor({ massKg: physical?.weightKg ?? 0.5, size: physical?.size ?? [size.x, size.y, size.z] })
+  // a stack the catalogue does not know is weighed and measured by its drawing: its box, at the density of unknown stuff (not a flat 0.5 kg whatever it is)
+  const physical = entry?.physical ?? { weightKg: size.x * size.y * size.z * UNKNOWN_DENSITY_KG_PER_M3, size: [size.x, size.y, size.z] as const }
+  const hands: CarryHands = interactionHandsFor({ massKg: physical.weightKg, size: physical.size })
   const drawn = hit.node.clone(true)
   drawn.position.set(0, 0, 0)
   drawn.rotation.set(0, 0, 0)
@@ -84,7 +87,7 @@ export function takeContents(THREE: typeof THREE_NS, hit: ContentsHit, entry: Co
     position: [at.x, box.min.y, at.z],
     build: () => drawn.clone(true),
     hands,
-    ...(physical ? { physical: { weightKg: physical.weightKg, size: [physical.size[0], physical.size[1], physical.size[2]] } } : {}),
+    physical: { weightKg: physical.weightKg, size: [physical.size[0], physical.size[1], physical.size[2]] },
   }
 }
 
