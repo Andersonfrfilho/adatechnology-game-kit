@@ -23,6 +23,10 @@ export interface ArsenalCaliberLike {
 export interface ArsenalLike {
   readonly weapons: ReadonlyMap<string, ArsenalWeaponLike>
   readonly calibers: ReadonlyMap<string, ArsenalCaliberLike>
+  /** Mass in kg of one loaded cartridge of a calibre (`Arsenal.cartridgeKg`). */
+  cartridgeKg(caliber: string): number
+  /** The magazine of `rounds` of a calibre, its empty mass and loaded (`Arsenal.magazineMass`); undefined when there is none. */
+  magazineMass(caliber: string, rounds: number): { emptyKg: number; loadedKg: number } | undefined
 }
 
 /** What the team's game says of a box or an arsenal item (`ammo-boxes.json`, from its `EXTRA` table); it wins over the estimates below. */
@@ -60,8 +64,6 @@ const BOX_TARE_KG = 0.03
 const BOX_WALL = 6 * MM
 const ROUNDS_BY_CASE: Readonly<Record<string, number>> = { tiny: 50, pistol: 50, rifle: 20, shell: 25, big: 10 }
 const DEFAULT_ROUNDS = 12
-const CARTRIDGE_MASS_FACTOR = 2.3
-const SHELL_MASS_FACTOR = 1.5
 const BOX_DENSITY_KG_PER_M3 = 600
 const THROWABLE_DENSITY_KG_PER_M3 = 1500
 
@@ -73,8 +75,6 @@ const DRUM_PACKING = 0.4
 const MAG_WALL = 2 * MM
 const MAG_ROW_PITCH = 1.2
 const MAG_FLOOR = 15 * MM
-/** Mass per m3 of the magazine's own box (the shell, the spring and the follower in it): a 17-round 9 mm one is 75 g in its 1.4e-4 m3. */
-const MAG_SHELL_KG_PER_M3 = 550
 /** What a spent case weighs: a share of the solid brass cylinder of its size, as `casingCollider` of game-weapons-three makes it (the case is hollow: a 9 mm one is about 3 g). */
 const BRASS_KG_PER_M3 = 8500
 const CASING_FILL = 0.25
@@ -87,10 +87,9 @@ const SHELL_MODEL_LENGTH = 0.07
 const cubeSide = (mass: number, density: number): number => Math.cbrt(mass / density)
 
 /** Estimates (REF) for a calibre the game has no box for: rounds by case type, mass of the rounds plus a tare, a box that packs them in a near-square tray. */
-const estimateBox = (caliber: ArsenalCaliberLike): { rounds: number; weight: number; size: [number, number, number] } => {
+const estimateBox = (arsenal: ArsenalLike, caliber: ArsenalCaliberLike): { rounds: number; weight: number; size: [number, number, number] } => {
   const rounds = ROUNDS_BY_CASE[caliber.caseType ?? ''] ?? DEFAULT_ROUNDS
-  const factor = caliber.caseType === 'shell' ? SHELL_MASS_FACTOR : CARTRIDGE_MASS_FACTOR
-  const weight = Number((rounds * caliber.bulletGrams * (caliber.pellets ?? 1) * factor * 0.001 + BOX_TARE_KG).toFixed(3))
+  const weight = Number((rounds * arsenal.cartridgeKg(caliber.id) + BOX_TARE_KG).toFixed(3))
   return { rounds, weight, size: boxSize(caliber, rounds, weight) }
 }
 
@@ -105,8 +104,8 @@ const boxSize = (caliber: ArsenalCaliberLike, rounds: number, weight: number): [
   return [rows * caseDiameter * MM + BOX_WALL, overallLength * MM + BOX_WALL, columns * caseDiameter * MM + BOX_WALL]
 }
 
-const ammoItem = (caliber: ArsenalCaliberLike, record: ArsenalItemRecord | undefined): ItemDef => {
-  const estimate = estimateBox(caliber)
+const ammoItem = (arsenal: ArsenalLike, caliber: ArsenalCaliberLike, record: ArsenalItemRecord | undefined): ItemDef => {
+  const estimate = estimateBox(arsenal, caliber)
   const weight = record?.weight ?? estimate.weight
   return {
     id: record?.id ?? `ammo_${caliber.id}`,
@@ -152,20 +151,19 @@ const casingItem = (caliber: ArsenalCaliberLike): ItemDef | undefined => {
   }
 }
 
-/** The loaded magazine of `rounds` of a calibre: its box and its mass (the shell plus the rounds, which weigh as in the boxes above). */
-const magazineItem = (caliber: ArsenalCaliberLike, rounds: number): ItemDef | undefined => {
+/** The loaded magazine of `rounds` of a calibre: its box and its mass, the arsenal's (`magazineMass`: the empty magazine's real mass plus the cartridges of the calibre data), the same the engine's loose magazine reads. None when the arsenal has no mass for it. */
+const magazineItem = (arsenal: ArsenalLike, caliber: ArsenalCaliberLike, rounds: number): ItemDef | undefined => {
   const cartridge = caliber.cartridge
-  if (!cartridge) return undefined
+  const mass = arsenal.magazineMass(caliber.id, rounds)
+  if (!cartridge || !mass) return undefined
   const diameter = cartridge.caseDiameter * MM
   const length = cartridge.overallLength * MM
   const size: [number, number, number] = rounds > DRUM_ROUNDS ? cubeOf((rounds * Math.PI * (diameter / 2) ** 2 * length) / DRUM_PACKING) : [2 * diameter + 2 * MAG_WALL, Math.ceil(rounds / 2) * diameter * MAG_ROW_PITCH + MAG_FLOOR, length + 2 * MAG_WALL]
-  const factor = caliber.caseType === 'shell' ? SHELL_MASS_FACTOR : CARTRIDGE_MASS_FACTOR
-  const loaded = rounds * caliber.bulletGrams * (caliber.pellets ?? 1) * factor * 0.001
   return {
     id: `magazine_${caliber.id}_${rounds}`,
     category: 'magazines',
     size,
-    weight: Number((size[0] * size[1] * size[2] * MAG_SHELL_KG_PER_M3 + loaded).toFixed(3)),
+    weight: Number(mass.loadedKg.toFixed(3)),
     stack: 1,
     shape: 'box',
     rarity: 'uncommon',
@@ -212,7 +210,7 @@ const recordFor = (records: readonly ArsenalItemRecord[], match: (record: Arsena
 export const itemsFromArsenal = (arsenal: ArsenalLike, options: ArsenalItemsOptions = {}): ItemPack => {
   const records = options.records ?? []
   const items: ItemDef[] = []
-  for (const caliber of arsenal.calibers.values()) items.push(ammoItem(caliber, recordFor(records, (record) => record.kind === 'ammo_box' && record.caliber === caliber.id)))
+  for (const caliber of arsenal.calibers.values()) items.push(ammoItem(arsenal, caliber, recordFor(records, (record) => record.kind === 'ammo_box' && record.caliber === caliber.id)))
   const magazines = new Set<string>()
   for (const caliber of arsenal.calibers.values()) {
     const casing = casingItem(caliber)
@@ -228,7 +226,7 @@ export const itemsFromArsenal = (arsenal: ArsenalLike, options: ArsenalItemsOpti
     if (kind === 'firearm' && weapon.mounts?.some((mount) => mount.kind === 'magazine') && weapon.action.caliber !== undefined && weapon.action.magazine !== undefined) {
       const key = `${weapon.action.caliber}_${weapon.action.magazine}`
       const caliber = arsenal.calibers.get(weapon.action.caliber)
-      const magazine = !magazines.has(key) && caliber ? magazineItem(caliber, weapon.action.magazine) : undefined
+      const magazine = !magazines.has(key) && caliber ? magazineItem(arsenal, caliber, weapon.action.magazine) : undefined
       if (magazine) items.push(magazine)
       magazines.add(key)
     }

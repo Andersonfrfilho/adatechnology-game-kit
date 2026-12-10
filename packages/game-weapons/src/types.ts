@@ -516,6 +516,10 @@ export interface Arsenal {
   loadOf(caliber: CaliberId, kind?: AmmoKind): AmmoLoad
   /** Muzzle energy of a calibre (optionally with a barrel factor). */
   muzzleEnergy(caliber: CaliberId, barrel?: number): number
+  /** Mass in kg of one loaded cartridge of a calibre (a shell: all its pellets). */
+  cartridgeKg(caliber: CaliberId): number
+  /** The magazine of `rounds` of a calibre: its empty mass (`MAGAZINES`, with the source of each figure) and the mass loaded; undefined when no such magazine is in the table. */
+  magazineMass(caliber: CaliberId, rounds: number): { emptyKg: number; loadedKg: number } | undefined
   /** The explosive a `throw` or `place` use carries, ready to fly (`step`) or wait for its trigger; undefined when the use carries none. */
   explosiveBody(use: Use): ExplosiveBody | undefined
   /** Joules of what one use of a weapon delivers: one projectile (or one pellet), a blast, or a melee blow. */

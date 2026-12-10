@@ -104,6 +104,14 @@ describe('itemsFromArsenal', () => {
     expect(catalog.byCategory('magazines').length).toBeGreaterThan(30)
   })
 
+  it('a magazine weighs what the arsenal says (the empty magazine of its table plus the cartridges), the figure the engine drops too', () => {
+    for (const item of catalog.byCategory('magazines')) {
+      const [, ...rest] = item.id.split('_')
+      const rounds = Number(rest.pop())
+      expect(item.weight, item.id).toBeCloseTo(arsenal.magazineMass(rest.join('_'), rounds)!.loadedKg, 3)
+    }
+  })
+
   it('a launcher, flamethrower, torch and extinguisher is an item with the weapon id and its mass, the box the data gives when it gives one', () => {
     for (const [id, item] of [['rpg_7', 'launcher_rpg_7'], ['m2_flamethrower', 'fire_m2_flamethrower'], ['flamethrower', 'fire_flamethrower'], ['cutting_torch', 'fire_cutting_torch'], ['extinguisher', 'fire_extinguisher']] as const) {
       expect(catalog.get(item), id).toMatchObject({ weapon: id, weight: arsenal.weapons.get(id)?.mass })
@@ -121,6 +129,8 @@ describe('itemsFromArsenal', () => {
     const tiny = itemsFromArsenal({
       weapons: new Map([['pistol', { id: 'pistol', mass: 1, action: { kind: 'firearm' } }]]),
       calibers: new Map([['9x19', { id: '9x19', bulletGrams: 7.5, caseType: 'pistol' }]]),
+      cartridgeKg: () => 0.0172,
+      magazineMass: () => undefined,
     })
     expect(tiny.items.map((item) => item.id)).toEqual(['ammo_9x19', 'firearm_pistol'])
   })
