@@ -114,7 +114,7 @@ describe('bench of the weapons module', () => {
       'showcase_weapon', 'showcase_spin', 'showcase_look',
     ])
     expect(bench?.layers().map((layer) => layer.id)).toEqual(['muzzle_flash', 'casings', 'magazines', 'attachments', 'beams'])
-    expect(Object.keys(room.metrics().module).sort()).toEqual(['accessories_fitted', 'aim_time', 'casings_live', 'heat', 'magazines_live', 'rounds_to_warning', 'suppressed', 'weapon_mass'])
+    expect(Object.keys(room.metrics().module).sort()).toEqual(['accessories_fitted', 'aim_time', 'blow_begin_ms', 'blows_decided_late', 'blows_prepared', 'casings_live', 'heat', 'magazines_live', 'rounds_to_warning', 'suppressed', 'weapon_mass'])
   })
 
   it('weapon condition and ammo quality reach the rule, and the metal shows the wear', () => {
