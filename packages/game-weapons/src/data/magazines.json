@@ -13,8 +13,8 @@
     "estimated": true
   },
   "9x19_16": {
-    "emptyKg": 0.073,
-    "source": "no published figure found; estimate: Glock 17 magazine (0.078 kg for 17 rounds of 9x19) scaled per round by (cartridge volume / 9x19 cartridge volume)^(2/3) for 16 rounds of 9x19",
+    "emptyKg": 0.142,
+    "source": "no published figure found; estimate: retail listings of the steel CZ 75/85 16-round magazine (CZ-USA 11101: 5 oz; Chiappa-made CZ 75 magazine: 0.31 lb), not a manufacturer data sheet",
     "estimated": true
   },
   "40sw_11": {
@@ -23,13 +23,12 @@
     "estimated": true
   },
   "45acp_7": {
-    "emptyKg": 0.044,
-    "source": "no published figure found; estimate: Glock 17 magazine (0.078 kg for 17 rounds of 9x19) scaled per round by (cartridge volume / 9x19 cartridge volume)^(2/3) for 7 rounds of 45acp",
-    "estimated": true
+    "emptyKg": 0.071,
+    "source": "US Army FM 23-35 (1940, ibiblio.org/hyperwar/USA/ref/FM/PDFs/FM23-35.pdf) and the M1911A1 maintenance manual: weight of the empty 7-round magazine 0.156 lb (about 71 g); read from a text search of the manuals, the scan itself is not machine-readable"
   },
   "9x18_8": {
-    "emptyKg": 0.033,
-    "source": "no published figure found; estimate: Glock 17 magazine (0.078 kg for 17 rounds of 9x19) scaled per round by (cartridge volume / 9x19 cartridge volume)^(2/3) for 8 rounds of 9x18",
+    "emptyKg": 0.045,
+    "source": "no published figure found; estimate: US Army M1911 steel 7-round magazine (0.071 kg for 7 rounds of 45acp, single-stack steel) scaled per round by (cartridge mass / 45acp cartridge mass)^(2/3) for 8 rounds of 9x18",
     "estimated": true
   },
   "5_7x28_20": {
@@ -38,14 +37,13 @@
     "estimated": true
   },
   "50ae_7": {
-    "emptyKg": 0.063,
-    "source": "no published figure found; estimate: Glock 17 magazine (0.078 kg for 17 rounds of 9x19) scaled per round by (cartridge volume / 9x19 cartridge volume)^(2/3) for 7 rounds of 50ae",
+    "emptyKg": 0.156,
+    "source": "no published figure found; estimate: retail listings of the Magnum Research Desert Eagle .50 AE 7-round steel magazine (MAG50: 5.00 oz and 6 oz, mean 5.5 oz), not a manufacturer data sheet",
     "estimated": true
   },
   "9x19_30": {
-    "emptyKg": 0.181,
-    "source": "no published figure found; estimate: AKM steel 30-round magazine (0.33 kg for 30 rounds of 7_62x39) scaled per round by (cartridge volume / 7_62x39 cartridge volume)^(2/3) for 30 rounds of 9x19",
-    "estimated": true
+    "emptyKg": 0.17,
+    "source": "Wikipedia \"Heckler & Koch MP5\" (en.wikipedia.org/wiki/Heckler_%26_Koch_MP5): 30-round magazine, 0.17 kg empty; retail listings of steel MP5 magazines give 170-180 g"
   },
   "45acp_25": {
     "emptyKg": 0.089,
@@ -53,18 +51,18 @@
     "estimated": true
   },
   "9x19_32": {
-    "emptyKg": 0.083,
-    "source": "no published figure found; estimate: USGI aluminium 30-round STANAG magazine (0.116 kg for 30 rounds of 5_56x45) scaled per round by (cartridge volume / 5_56x45 cartridge volume)^(2/3) for 32 rounds of 9x19",
+    "emptyKg": 0.181,
+    "source": "no published figure found; estimate: MP5 steel 30-round magazine (0.17 kg for 30 rounds of 9x19, steel stick) scaled per round by (cartridge mass / 9x19 cartridge mass)^(2/3) for 32 rounds of 9x19",
     "estimated": true
   },
   "45acp_30": {
-    "emptyKg": 0.107,
-    "source": "no published figure found; estimate: USGI aluminium 30-round STANAG magazine (0.116 kg for 30 rounds of 5_56x45) scaled per round by (cartridge volume / 5_56x45 cartridge volume)^(2/3) for 30 rounds of 45acp",
+    "emptyKg": 0.269,
+    "source": "no published figure found; estimate: MP5 steel 30-round magazine (0.17 kg for 30 rounds of 9x19, steel stick) scaled per round by (cartridge mass / 9x19 cartridge mass)^(2/3) for 30 rounds of 45acp",
     "estimated": true
   },
   "12ga_00buck_8": {
-    "emptyKg": 0.094,
-    "source": "no published figure found; estimate: USGI aluminium 30-round STANAG magazine (0.116 kg for 30 rounds of 5_56x45) scaled per round by (cartridge volume / 5_56x45 cartridge volume)^(2/3) for 8 rounds of 12ga_00buck",
+    "emptyKg": 0.27,
+    "source": "no published figure found; estimate: retail listings of the Saiga-12 8-round polymer magazine (SGM Tactical: 0.58 to 0.63 lb), not a manufacturer data sheet",
     "estimated": true
   },
   "7_62x39_30": {
@@ -72,47 +70,45 @@
     "source": "Wikipedia \"AK-47\": the later ribbed AKM steel 30-round magazine weighs 330 g empty"
   },
   "5_45x39_30": {
-    "emptyKg": 0.284,
-    "source": "no published figure found; estimate: AKM steel 30-round magazine (0.33 kg for 30 rounds of 7_62x39) scaled per round by (cartridge volume / 7_62x39 cartridge volume)^(2/3) for 30 rounds of 5_45x39",
-    "estimated": true
+    "emptyKg": 0.23,
+    "source": "Wikipedia \"AK-74\" (en.wikipedia.org/wiki/AK-74): the empty weight of a 30-round AK-74 box magazine is 230 g"
   },
   "5_56x45_30": {
     "emptyKg": 0.116,
     "source": "USGI-pattern aluminium 30-round STANAG magazine, 4.1 oz weighed empty (ar15.com forum \"mag weights\" thread); the Magpul PMAG 30 is 146 g (Magpul data sheet)"
   },
   "7_62x51_20": {
-    "emptyKg": 0.12,
-    "source": "no published figure found; estimate: USGI aluminium 30-round STANAG magazine (0.116 kg for 30 rounds of 5_56x45) scaled per round by (cartridge volume / 5_56x45 cartridge volume)^(2/3) for 20 rounds of 7_62x51",
-    "estimated": true
+    "emptyKg": 0.26,
+    "source": "Wikipedia \"Heckler & Koch G3\" (en.wikipedia.org/wiki/Heckler_%26_Koch_G3): steel 20-round magazine 260 g (aluminium one 140 g); agrees with the steel M14 20-round magazine, about 9 oz (vietnamgear.com/kit.aspx?kit=353)"
   },
   "7_62x54r_10": {
-    "emptyKg": 0.066,
-    "source": "no published figure found; estimate: USGI aluminium 30-round STANAG magazine (0.116 kg for 30 rounds of 5_56x45) scaled per round by (cartridge volume / 5_56x45 cartridge volume)^(2/3) for 10 rounds of 7_62x54r",
+    "emptyKg": 0.129,
+    "source": "no published figure found; estimate: G3 steel 20-round magazine (0.26 kg for 20 rounds of 7_62x51, steel box) scaled per round by (cartridge mass / 7_62x51 cartridge mass)^(2/3) for 10 rounds of 7_62x54r",
     "estimated": true
   },
   "7_62x51_5": {
-    "emptyKg": 0.03,
-    "source": "no published figure found; estimate: USGI aluminium 30-round STANAG magazine (0.116 kg for 30 rounds of 5_56x45) scaled per round by (cartridge volume / 5_56x45 cartridge volume)^(2/3) for 5 rounds of 7_62x51",
+    "emptyKg": 0.054,
+    "source": "no published figure found; estimate: Magpul PMAG 10 LR/SR GEN M3 (3.8 oz, 0.108 kg for 10 rounds of 7_62x51, polymer) scaled by rounds for 5 rounds of 7_62x51",
     "estimated": true
   },
   "338lapua_10": {
-    "emptyKg": 0.096,
-    "source": "no published figure found; estimate: USGI aluminium 30-round STANAG magazine (0.116 kg for 30 rounds of 5_56x45) scaled per round by (cartridge volume / 5_56x45 cartridge volume)^(2/3) for 10 rounds of 338lapua",
+    "emptyKg": 0.183,
+    "source": "no published figure found; estimate: G3 steel 20-round magazine (0.26 kg for 20 rounds of 7_62x51, steel box) scaled per round by (cartridge mass / 7_62x51 cartridge mass)^(2/3) for 10 rounds of 338lapua",
     "estimated": true
   },
   "408cheytac_7": {
-    "emptyKg": 0.085,
-    "source": "no published figure found; estimate: USGI aluminium 30-round STANAG magazine (0.116 kg for 30 rounds of 5_56x45) scaled per round by (cartridge volume / 5_56x45 cartridge volume)^(2/3) for 7 rounds of 408cheytac",
+    "emptyKg": 0.181,
+    "source": "no published figure found; estimate: G3 steel 20-round magazine (0.26 kg for 20 rounds of 7_62x51, steel box) scaled per round by (cartridge mass / 7_62x51 cartridge mass)^(2/3) for 7 rounds of 408cheytac",
     "estimated": true
   },
   "338lapua_5": {
-    "emptyKg": 0.048,
-    "source": "no published figure found; estimate: USGI aluminium 30-round STANAG magazine (0.116 kg for 30 rounds of 5_56x45) scaled per round by (cartridge volume / 5_56x45 cartridge volume)^(2/3) for 5 rounds of 338lapua",
+    "emptyKg": 0.091,
+    "source": "no published figure found; estimate: G3 steel 20-round magazine (0.26 kg for 20 rounds of 7_62x51, steel box) scaled per round by (cartridge mass / 7_62x51 cartridge mass)^(2/3) for 5 rounds of 338lapua",
     "estimated": true
   },
   "50bmg_10": {
-    "emptyKg": 0.19,
-    "source": "no published figure found; estimate: USGI aluminium 30-round STANAG magazine (0.116 kg for 30 rounds of 5_56x45) scaled per round by (cartridge volume / 5_56x45 cartridge volume)^(2/3) for 10 rounds of 50bmg",
+    "emptyKg": 0.345,
+    "source": "no published figure found; estimate: G3 steel 20-round magazine (0.26 kg for 20 rounds of 7_62x51, steel box; retail listings of the Barrett M82A1 magazine give 0.61 to 0.74 kg but one is a shipping weight and the other unlabeled, so they are not used) scaled per round by (cartridge mass / 7_62x51 cartridge mass)^(2/3) for 10 rounds of 50bmg",
     "estimated": true
   },
   "380acp_12": {
@@ -121,8 +117,8 @@
     "estimated": true
   },
   "9x19_20": {
-    "emptyKg": 0.052,
-    "source": "no published figure found; estimate: USGI aluminium 30-round STANAG magazine (0.116 kg for 30 rounds of 5_56x45) scaled per round by (cartridge volume / 5_56x45 cartridge volume)^(2/3) for 20 rounds of 9x19",
+    "emptyKg": 0.113,
+    "source": "no published figure found; estimate: MP5 steel 30-round magazine (0.17 kg for 30 rounds of 9x19, steel stick) scaled per round by (cartridge mass / 9x19 cartridge mass)^(2/3) for 20 rounds of 9x19",
     "estimated": true
   },
   "4_6x30_40": {
@@ -146,8 +142,8 @@
     "estimated": true
   },
   "7_62x51_10": {
-    "emptyKg": 0.06,
-    "source": "no published figure found; estimate: USGI aluminium 30-round STANAG magazine (0.116 kg for 30 rounds of 5_56x45) scaled per round by (cartridge volume / 5_56x45 cartridge volume)^(2/3) for 10 rounds of 7_62x51",
+    "emptyKg": 0.108,
+    "source": "no published figure found; estimate: Magpul PMAG 10 LR/SR GEN M3 (magpul.com/pmag-10-lr-sr-gen-m3.html: 3.8 oz, 0.108 kg, polymer 10 rounds of 7_62x51) used as is for the polymer 10-round 7_62x51 magazine of the bolt-action rifle",
     "estimated": true
   },
   "5_56x45_25": {
