@@ -71,9 +71,14 @@ const problemOf = (id: string): string | null => {
     const aimed = room.inspect()
     if (aimed?.objectId !== spawned.objectId) return `${id}: a mira num ponto dele acerta ${aimed?.objectId ?? 'nada'}/${aimed?.partId ?? ''} (${room.spawned().map((other) => other.objectId).join(', ')})`
     if (!room.grab()) return room.log.entries({ type: 'grab_refused' }).length > 0 ? null : `${id}: mirado e não pego, sem grab_refused`
-    // a thing that is a tool of the arsenal is equipped: the weapons module draws it in the hand (measured there, `tool-upright-third`, `left-handed-third`)
+    // a thing that is a tool of the arsenal is equipped: the weapons module draws it in the hand (measured there, `tool-upright-third`, `left-handed-third`); the hand
+    // reaches it and closes on it first, and the arsenal picks it up then (`pickup_tool`, game-test-room take-catalogue.test.ts)
     const weapon = (GOODS_ITEMS.find((item) => item.id === id) as { readonly weapon?: string } | undefined)?.weapon
+    for (let k = 0; weapon && k < 6 * 60 && room.log.entries({ type: 'pickup_tool' }).length === 0; k++) frames(room, 1)
     if (weapon) return room.tool.def.id === weapon ? null : `${id}: pego, mas a ferramenta na mão é ${room.tool.def.id}, não ${weapon}`
+    // a thing on wheels (`carry.wheels`: the cart, the wheelbarrow) is taken by its handle and pushed, never lifted (game-test-room take-catalogue.test.ts)
+    const onWheels = (GOODS_ITEMS.find((item) => item.id === id) as { readonly carry?: { readonly wheels?: boolean } } | undefined)?.carry?.wheels === true
+    if (onWheels) return room.push.state?.objectId === spawned.objectId ? null : `${id}: sobre rodas, mas o clique não começou a empurrá-lo`
     // the hand goes to it and brings it in; then the body drawn in third person shows where it is
     frames(room, 120)
     room.setCameraMode('third')
