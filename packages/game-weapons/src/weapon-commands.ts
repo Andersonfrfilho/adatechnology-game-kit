@@ -80,14 +80,16 @@ export abstract class WeaponCommands extends WeaponCore {
 
   reload(request: ReloadRequest = 'auto'): boolean {
     const a = this.action
+    const held = request === 'in_hand'
     if (a.kind === 'throwable') {
-      if (this._ammo >= this._capacity || this.reserve <= 0) return false
+      if (this._ammo >= this._capacity || (!held && this.reserve <= 0)) return false
       this._ammo += 1
-      this.reserve -= 1
+      if (!held) this.reserve -= 1
       return true
     }
     if (!isReloadable(a) || this._reloading || this._fault || this._clearing || this.clock < this.drawEnd - EPS) return false
-    if ((this._ammo >= this._capacity && !this._locked) || this.reserve <= 0) return false
+    // a round from the hand needs room for it, not a reserve
+    if (held ? this._ammo >= this._capacity : (this._ammo >= this._capacity && !this._locked) || this.reserve <= 0) return false
     const plan = planReload(a, this._ammo, this._capacity, this.reserve, request)
     this._reloading = true
     this._hammerCocked = false

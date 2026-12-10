@@ -1,0 +1,90 @@
+{
+  "_notes": "Arrow and bolt shafts as their makers publish them (outside and inside diameter, length cut for the bow, static spine: inches of deflection under 1.94 lb hung at the middle of a 28 in span, ATA/ASTM F2031) and the strength of the stuff they are made of. `elasticGPa` is checked against the spine in tests/arrow-impact.test.ts. `crushMPa` is the axial stress the wall carries before it gives: the compressive strength of the laminate, the yield of the alloy, the maximum crushing strength of the wood along the grain; impact strengths of carbon and wood are estimates (basis). `insert` is the point's glued seat: its bond is what holds the point on when the shaft breaks behind it. `foldDeg` (ductile shafts): the kink an archer can no longer straighten; past it a bent shaft is a broken one. `kinkSpread`: the share of a kink that a bent arrow's flight is thrown off by.",
+  "shafts": [
+    {
+      "id": "carbon_400",
+      "label": "Carbon shaft, 400 spine (Gold Tip Hunter XT 400)",
+      "calibers": ["arrow"],
+      "stuff": "carbon",
+      "behaviour": "brittle",
+      "outerMm": 7.62,
+      "innerMm": 6.25,
+      "lengthM": 0.73,
+      "spineIn": 0.4,
+      "elasticGPa": 70,
+      "crushMPa": 1100,
+      "pointLengthMm": 30,
+      "insert": { "lengthMm": 12.7, "bondMPa": 20 },
+      "basis": "published",
+      "sources": [
+        "Gold Tip Hunter XT 400: OD .300 in, ID .246 in, 9.3 gr/in, spine .400 in",
+        "Pultruded carbon/epoxy tube compressive strength 1.0-1.5 GPa (impact value estimated at the low end)",
+        "Epoxy-bonded insert shear strength ~20 MPa (two-part epoxy lap shear on CFRP)"
+      ]
+    },
+    {
+      "id": "aluminium_2219",
+      "label": "Aluminium bolt shaft 2219 (Easton XX75, 7075 alloy)",
+      "calibers": ["crossbow_bolt"],
+      "stuff": "aluminium",
+      "behaviour": "ductile",
+      "outerMm": 8.73,
+      "innerMm": 7.77,
+      "lengthM": 0.508,
+      "spineIn": 0.33,
+      "elasticGPa": 71.7,
+      "crushMPa": 503,
+      "pointLengthMm": 30,
+      "insert": { "lengthMm": 12.7, "bondMPa": 20 },
+      "foldDeg": 20,
+      "kinkSpread": 0.5,
+      "basis": "published",
+      "sources": [
+        "Easton XX75 2219: OD 22/64 in, wall .019 in, spine .330 in",
+        "Aluminium 7075-T6: E 71.7 GPa, yield 503 MPa (ASM Handbook)"
+      ]
+    },
+    {
+      "id": "aluminium_2213",
+      "label": "Aluminium arrow shaft 2213 (Easton XX75, 7075 alloy)",
+      "calibers": [],
+      "stuff": "aluminium",
+      "behaviour": "ductile",
+      "outerMm": 8.73,
+      "innerMm": 8.07,
+      "lengthM": 0.74,
+      "spineIn": 0.461,
+      "elasticGPa": 71.7,
+      "crushMPa": 503,
+      "pointLengthMm": 25,
+      "insert": { "lengthMm": 12.7, "bondMPa": 20 },
+      "foldDeg": 20,
+      "kinkSpread": 0.5,
+      "basis": "published",
+      "sources": [
+        "Easton XX75 2213: OD 22/64 in, wall .013 in, spine .461 in",
+        "Aluminium 7075-T6: E 71.7 GPa, yield 503 MPa (ASM Handbook)"
+      ]
+    },
+    {
+      "id": "cedar_11_32",
+      "label": "Port Orford cedar shaft 11/32 in",
+      "calibers": [],
+      "stuff": "wood",
+      "behaviour": "brittle",
+      "outerMm": 8.73,
+      "innerMm": 0,
+      "lengthM": 0.74,
+      "elasticGPa": 11.7,
+      "crushMPa": 87.8,
+      "pointLengthMm": 25,
+      "insert": { "lengthMm": 20, "bondMPa": 5 },
+      "basis": "estimated",
+      "sources": [
+        "Wood Handbook (FPL-GTR-282), table 5-3a: Port Orford cedar, 12% moisture, MOE 11.7 GPa, maximum crushing strength parallel to grain 43.9 MPa",
+        "Impact (high strain rate) crushing strength of softwood about twice the static value (estimated)",
+        "Taper-glued point on hot-melt, shear ~5 MPa (estimated)"
+      ]
+    }
+  ]
+}

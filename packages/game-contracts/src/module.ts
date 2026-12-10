@@ -451,6 +451,11 @@ export interface PlayerState {
   readonly running: boolean
   /** How the camera follows the player (`first`, `shoulder`...); the ids are the host's. */
   readonly cameraMode: string
+  /**
+   * The hand the host has taken off the tool for a gesture of its own now (a take from the floor, a control worked): a bow's drawing hand away, the bow hangs from its bow hand at
+   * the side. Absent or null, both hands are the tool's.
+   */
+  readonly handAway?: ToolHand | null
 }
 
 /** An item a module's object hands over to the player (a pair of jeans taken out of a wardrobe), for `ModuleHost.takeInHand`. */
@@ -478,6 +483,25 @@ export interface HostGesture {
   onAct(): void
   /** How the knob of a `turn` turns, world space (`KnobTurn`), asked as the gesture starts (the knob's way before it is worked): the hand turns with it. Absent, a quarter turn of the hand. */
   turn?(): KnobTurn | null
+  /** World point the other hand is braced on, flat, while this one works (the face an arrow is pulled out of); absent, the other hand keeps what it does. */
+  brace?(): Vec3
+  /** World point the hand carries what it took to once the act is done (the quiver); absent, the hand comes back to rest. */
+  carryTo?(): Vec3
+  /** The hand's pose (world space) from the act's start while it holds the thing, then null once it let go of it where it is kept or the gesture stopped: the thing goes with the hand. */
+  carry?(hand: HandPose | null): void
+  /**
+   * The line of a shaft the hand closes round (an arrow taken by its middle), world space, a unit vector, asked every frame: the hand comes to it turned so that the shaft runs
+   * through its fist (`HAND_FIST`, the hollow on `at`). Absent, the hand comes to `at` as the gesture turns it.
+   */
+  shaft?(): Vec3
+  /** What the hand holds now (an engine-side host's three.js object), null while it holds nothing: the fingers close on it as on any held thing. */
+  held?(): unknown
+  /**
+   * The line what the hand carries is put on where it is carried (an arrow onto a bowstring), world space, a unit vector, asked every frame: the hand arrives a fist round that line, its
+   * hollow (`HAND_FIST`) on `carryTo`, the hand's z (`HandPose`: toward the little finger) this way, so that what it holds comes out the right way round. Null or absent, the hand
+   * arrives turned as it rests.
+   */
+  carryAlong?(): Vec3 | null
 }
 
 /** A leaf a module moves itself, for the host's hand (`ModuleHost.reachFor`). */

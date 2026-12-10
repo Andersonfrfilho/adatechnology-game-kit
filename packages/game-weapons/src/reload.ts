@@ -19,6 +19,8 @@ export interface ReloadPlan {
 
 /** Seconds the action takes to be worked after an empty tube is loaded when the rule gives no `timings.cycle`. */
 export const ACTION_WORK_SECONDS = 0.5
+/** Share of the weapon's reload a round already in the hand takes to be put in: the hand's trip to the body for it (the bow's quiver: 0.05 to 0.35 of the clip, and back) is left out. */
+export const HELD_ROUND_SHARE = 0.4
 /** Seconds the last round of an empty tube takes to be seated (the hand puts it in, leaves the port and is back on the grip) before the action is worked. */
 export const ACTION_DELAY_SECONDS = 0.6
 
@@ -41,6 +43,10 @@ const pickKind = (action: ReloadableAction, ammo: number, oneAtATime: boolean, r
 
 /** How a reload goes: tactical (a magazine swap), empty (with the action to work after) or one by one; `full` loads a revolver all at once with a speed loader. */
 export const planReload = (action: ReloadableAction, ammo: number, capacity: number, reserve: number, request: ReloadRequest): ReloadPlan => {
+  if (request === 'in_hand') {
+    const seconds = secondsPerRound(action) ?? baseSeconds(action) * HELD_ROUND_SHARE
+    return { kind: 'in_hand', step: null, first: seconds, total: seconds, rounds: 1, tail: 0 }
+  }
   const perRound = secondsPerRound(action)
   const revolver = action.kind === 'firearm' && action.family === 'revolver'
   const oneAtATime = perRound !== undefined && request !== 'full'
@@ -62,5 +68,6 @@ export const planReload = (action: ReloadableAction, ammo: number, capacity: num
 /** The steps of a reload with the time they happen, scaled to the duration of this weapon's reload. */
 export const reloadStages = (action: ReloadableAction, plan: ReloadPlan, startAt: number): { stage: ReloadStageId; at: number }[] => {
   if (!action.family) return []
-  return RELOAD_STAGES[action.family][plan.kind].map((entry) => ({ stage: entry.stage, at: startAt + entry.at * plan.total }))
+  // a round from the hand goes in as one round of a round-by-round reload does
+  return RELOAD_STAGES[action.family][plan.kind === 'in_hand' ? 'one_by_one' : plan.kind].map((entry) => ({ stage: entry.stage, at: startAt + entry.at * plan.total }))
 }

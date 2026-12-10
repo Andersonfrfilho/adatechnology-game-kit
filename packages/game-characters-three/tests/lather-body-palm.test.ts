@@ -69,7 +69,8 @@ const measure = (mode: CameraMode, fem: boolean, worked: Worked): Measure[] => {
   // a step lets the scripted view go: the eye is the body's own, as when playing
   room.walk([0, 0, 0.05], 0.2)
   room.setCameraMode(mode)
-  for (let i = 0; i < 48; i++) room.update(1 / 60)
+  // the body steps up and squats for the bar on the floor (owner, 2026-12-08): it is used once the hand holds it and the body stands again
+  for (let i = 0; i < 48 || (i < 300 && (!room.avatarState().holding || (room.avatarState().squat ?? 0) > 0)); i++) room.update(1 / 60)
   expect(room.useItem(worked.clip)).toBe(true)
   const root = avatar.root as unknown as THREE.Object3D
   const otherArm = avatar.rig.arms[0]!.g as unknown as THREE.Object3D

@@ -53,13 +53,19 @@ interface HandFx {
   readonly model: ReturnType<typeof createViewmodel>
 }
 
+/** What the weapon's presentation reads of the host's hands besides `WeaponFxOptions`. */
+export interface WeaponFxHands {
+  /** The hand the host has taken off the tool for a gesture of its own (`PlayerState.handAway`): a bow's drawing hand away, the bow hangs from its bow hand at the side. */
+  handAway?: () => ToolHand | null
+}
+
 /** A left-handed player's tool is held from the left shoulder: the body's frame there (`ModuleHost.holdFrame('L')`), or none (the eye's frame on the left) with no body. */
-const leftShoulderOptions = (options: WeaponFxOptions): WeaponFxOptions => {
+const leftShoulderOptions = (options: WeaponFxOptions & WeaponFxHands): WeaponFxOptions & WeaponFxHands => {
   const { bodyHold: _right, ...rest } = options
   return options.leftBodyHold ? { ...rest, bodyHold: options.leftBodyHold } : rest
 }
 
-const createHandFx = (handOptions: WeaponFxOptions, layers: FxLayers, hand: ToolHand, oneHand?: () => boolean): HandFx => {
+const createHandFx = (handOptions: WeaponFxOptions & WeaponFxHands, layers: FxLayers, hand: ToolHand, oneHand?: () => boolean): HandFx => {
   const leftHanded = hand === 'R' && handOptions.leftHanded === true
   const options = leftHanded ? leftShoulderOptions(handOptions) : handOptions
   // the support hand of a tool in two hands is the other one: its shoulder is the left for a right-handed hold and the right for a left-handed one
@@ -88,6 +94,8 @@ const createHandFx = (handOptions: WeaponFxOptions, layers: FxLayers, hand: Tool
     ...(options.physics ? { physics: options.physics } : {}),
     ...(options.contact ? { contact: options.contact } : {}),
     ...(options.bodyHold ? { bodyHold: options.bodyHold } : {}),
+    ...(supportBodyHold ? { supportBodyHold } : {}),
+    ...(options.handAway ? { handAway: options.handAway } : {}),
     ...(options.aimTarget ? { aimTarget: options.aimTarget } : {}),
     ...(options.bodySlot ? { bodySlot: options.bodySlot } : {}),
     ...(options.firstPerson ? { firstPerson: options.firstPerson } : {}),
@@ -120,12 +128,12 @@ const handleHand = (pair: HandFx, event: HostEvent, tool: HostTool): void => {
  * (fire, cycle, jam, clear, safety, the seven reloads); the generic archetypes keep their low-poly prop.
  * With a tool in each hand (`HostTool.offHand`, events with `hand: 'L'`) the left hand gets presentations of its own.
  */
-export function createWeaponFx(options: WeaponFxOptions): WeaponFx {
+export function createWeaponFx(options: WeaponFxOptions & WeaponFxHands): WeaponFx {
   const layers = options.layers ?? createLayers()
   // the left hand's weapon, with a weapon in each hand: made the first time the left hand takes one, and kept (put away) for the next
   let left: HandFx | null = null
-  const leftOptions = (): WeaponFxOptions => {
-    const own: WeaponFxOptions = { ...options, tool: () => options.tool?.().offHand ?? options.tool?.() ?? EMPTY_HAND }
+  const leftOptions = (): WeaponFxOptions & WeaponFxHands => {
+    const own: WeaponFxOptions & WeaponFxHands = { ...options, tool: () => options.tool?.().offHand ?? options.tool?.() ?? EMPTY_HAND }
     // the right hand's presentation sets the lens of the view, and the left one is drawn through it; neither goes to the eye
     delete own.viewmodelFov
     delete own.aim

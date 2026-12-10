@@ -477,6 +477,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
         ...(lent.trialReach ? { trialReach: (targets: HandTargets) => lent.trialReach?.(targets) ?? null } : {}),
         ...(lent.bodySlot ? { bodySlot: (slot: string) => lent.bodySlot?.(slot) ?? null } : {}),
         firstPerson: () => lent.player().cameraMode === 'first',
+        handAway: () => lent.player().handAway ?? null,
         // the lens of the gun in first person, how far it is brought to the eye (the right button) and how the body moves (the bob and the sway follow it)
         ...(lent.setViewmodelFov ? { viewmodelFov: (degrees: number | null) => lent.setViewmodelFov?.(degrees) } : {}),
         aim: () => accessories.aimProgress,

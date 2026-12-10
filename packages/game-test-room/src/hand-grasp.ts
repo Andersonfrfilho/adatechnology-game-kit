@@ -31,6 +31,11 @@ export type HandGraspDeps = {
   readonly pushing: () => boolean
   /** The tool the module lends to a hand (`LentHands.tool`). */
   readonly lentTool: (side: 'R' | 'L') => unknown
+  /** What a gesture's hand holds now (an arrow being taken back: `GestureHands.held`): that hand's fingers close on it, not on the tool. */
+  readonly gestureHeld: () => { readonly hand: 'R' | 'L'; readonly thing: unknown } | null
+  /** Where `by` draws a hand (world, `HandPose`), and what a gesture's hand holds put on that hand as drawn (`GestureHands.drawn`): the arm may stop short of the gesture's target. */
+  readonly drawnHand: (by: Grasper, side: 'R' | 'L') => HandPose | null
+  readonly gestureDrawn: (side: 'R' | 'L', pose: HandPose | null) => void
 }
 
 export function createHandGrasp(deps: HandGraspDeps) {
@@ -50,8 +55,11 @@ export function createHandGrasp(deps: HandGraspDeps) {
     graspLent(by: Grasper): void {
       const targets = deps.targets()
       if (!targets || deps.pushing() || heldRoot()) return
+      const taken = deps.gestureHeld()
+      // the thing the gesture's hand holds onto that hand as drawn first, then its fingers close on it there
+      if (taken) deps.gestureDrawn(taken.hand, deps.drawnHand(by, taken.hand))
       for (const side of ['R', 'L'] as const) {
-        const tool = targets[side] ? deps.lentTool(side) : null
+        const tool = taken?.hand === side ? taken.thing : targets[side] ? deps.lentTool(side) : null
         if (tool) by.grasp?.(side, tool as THREE_NS.Object3D)
       }
     },

@@ -165,7 +165,8 @@ export interface WeaponRules {
   readonly startSafe: boolean
 }
 
-export type ReloadKind = 'tactical' | 'empty' | 'one_by_one'
+/** `in_hand`: one round the shooter already holds is put in (an arrow picked up, nocked on an empty bow): no trip to the body, and the reserve is not touched. */
+export type ReloadKind = 'tactical' | 'empty' | 'one_by_one' | 'in_hand'
 
 export type ReloadStageId =
   | 'magazine_out'

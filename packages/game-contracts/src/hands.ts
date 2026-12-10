@@ -98,6 +98,16 @@ export interface HandTargets {
    * carried close (a can, a bottle), where an elbow out to the side would lift it above the shoulder.
    */
   elbows?: 'view' | 'body'
+  /**
+   * The hand a gesture puts on a point of the world (a button, a thing taken off the floor, the string an arrow is nocked on): it reaches for it with its arm out as far as the arm goes,
+   * as the body's reach was planned (`REACH.arm`), not stopping at the elbow's bend a view keeps for a tool held before the eye (`ReachView.reachBend`). Absent, neither hand.
+   */
+  reachOut?: ToolHand
+  /**
+   * The hand closed round a round shaft that runs across its fist, through its hollow (`HAND_FIST`) along the hand's z (an arrow a gesture takes): a turn about that shaft its wrist cannot
+   * give, the hand takes by turning on the shaft, the shaft staying in the fist, as a round shaft does in a support hand (`slideL.round`). Absent, neither hand.
+   */
+  roundFist?: ToolHand
   /** A handful of water held in the cupped hands, 0 none to 1 full (water drunk from the hands): whoever draws the hands draws it on the palms. Absent, none. */
   water?: number
 }
@@ -127,6 +137,11 @@ export interface MuzzlePose {
   readonly direction: Vec3
   /** The module draws the muzzle flash itself: the host draws none of its own. */
   readonly drawsFlash: boolean
+  /**
+   * Where a round the hand holds is put in by hand, as drawn now: the nock on a bow's string. In the space the hands are drawn in (the first-person layer's own, not moved to the world's
+   * lens as `position` is): the hand and what it holds are drawn there with the same lens. Absent for a tool not loaded that way.
+   */
+  readonly loadAt?: Vec3
 }
 
 /** A hand of the body: `R` the right, `L` the left. A tool in one hand alone is in the right; the left holds one of its own only with a tool in each hand (`HostTool.offHand`). */

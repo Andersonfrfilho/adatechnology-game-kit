@@ -26,6 +26,10 @@ export interface RoomAvatarState {
   /** Shift held. */
   running: boolean
   crouch: boolean
+  /** How deep the body squats for a hand reaching low, 0 standing to 1 the deepest (`REACH.squat` of game-player). */
+  squat?: number
+  /** How far the body is risen on its toes, metres (a hand reaching above the head). */
+  rise?: number
   down: boolean
   /** Which way the body falls while `down`: true face down, false on its back; left out, the avatar picks. A blast falls it the way it pushed. */
   fallForward?: boolean
@@ -33,6 +37,8 @@ export interface RoomAvatarState {
   armed: boolean
   /** Camera pitch, radians, positive looking up (the room's own convention). */
   pitch: number
+  /** The pitch is moved by a paced driver (a reach's nod, `HandWork.nodding`): the body draws the trunk's bow over it as it is (`AvatarUpdate.pitchPaced`). */
+  pitchPaced?: boolean
   /** Whether the player is carrying an item in hand. */
   holding?: boolean
   /** Active scripted item use (`drink`, `sip`, `chug`, `pour`, `open`, `close`, `tilt`). */
@@ -129,6 +135,8 @@ export interface RoomAvatar {
    * for a hand `reach` was not asked to bring. The room tells the module (`HandSeat`), so the tool rigid in that hand goes with it.
    */
   reached?(side: 'R' | 'L'): HandPose | null
+  /** The body as drawn has come to the pose it was given (the joints ease after it): a hand worked from the body waits for it. Without it the body is drawn as posed. */
+  posed?(): boolean
   /**
    * Where `reach(targets, view)` would bring each hand now, with the arms put back after: the room lends it to the modules (`ModuleHost.trialReach`), so a tool asks the hands only for
    * what the arms give before the room reaches. Null where `reach` would leave the arms to the pose. An avatar without it leaves the module to the room's `seat`.

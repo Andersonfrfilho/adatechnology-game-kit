@@ -1,6 +1,6 @@
 import type { ReloadFamily, ReloadKind, ReloadStage } from './types'
 
-type StageTable = Readonly<Record<ReloadKind, readonly ReloadStage[]>>
+type StageTable = Readonly<Record<Exclude<ReloadKind, 'in_hand'>, readonly ReloadStage[]>>
 
 const magazineOut = { stage: 'magazine_out', at: 0 } as const
 // 0.45 s of the 0.82 s magazine swap in the gallery

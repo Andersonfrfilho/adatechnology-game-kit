@@ -114,7 +114,8 @@ export function createFeedRuntime(THREE: Three, hand: THREE_NS.Object3D): FeedRu
       const found = running.map((entry) => ({ entry, times: timesOf(entry.clip) })).find((candidate) => candidate.times !== null)
       const slot = source && bodySlot ? bodySlot(source.slot) : null
       const baseAnchor = source ? (source.hand === 'L' ? hold.left : hold.right) : null
-      if (!source || !found || !found.times || !slot) {
+      // a round already in the hand makes no trip to the body: it needs no place on it
+      if (!source || !found || !found.times || (!slot && !found.times.held)) {
         clear()
         return null
       }
@@ -122,10 +123,14 @@ export function createFeedRuntime(THREE: Three, hand: THREE_NS.Object3D): FeedRu
       const times = found.times
       const rootQuaternion = session.model.root.getWorldQuaternion(new THREE.Quaternion())
       // a hand the gun gives no hold (a flamethrower's, a disposable tube's) starts from the place it takes the item to, or from the body's own
-      const pouch = pouchPose(THREE, slot)
       const own = hold.feed?.receiver ? poseOf(hold.feed.receiver, rootQuaternion) : null
-      const base = baseAnchor ? poseOf(baseAnchor, rootQuaternion) : (own ?? pouch)
+      const base = baseAnchor ? poseOf(baseAnchor, rootQuaternion) : (own ?? (slot ? pouchPose(THREE, slot) : null))
+      if (!base) {
+        clear()
+        return null
+      }
       const receiver = own ?? base
+      const pouch = slot ? pouchPose(THREE, slot) : receiver
       // the part the item is put in moves (a magazine rises into its well): the hand arrives where that will be
       const partId = source.receiver.part
       const part = partId ? ((session.model.parts as unknown as Record<string, THREE_NS.Object3D | undefined>)[partId] ?? null) : null
@@ -148,13 +153,13 @@ export function createFeedRuntime(THREE: Three, hand: THREE_NS.Object3D): FeedRu
           carried.object.name = CARRIED_NAME
           hand.add(carried.object)
         }
-        const upright = new THREE.Quaternion(...slot.quaternion)
+        const upright = new THREE.Quaternion(...(slot ?? pouch).quaternion)
         placeCarried(input, source.item, result.pose, start ? { start, arrival, turn: result.carry ?? 0, upright } : null)
       } else clear()
       if (!result.phase) return null
       // the hand reaches the place by `approach` of the time before it leaves, and works it for the rest
-      const worked = Math.min(1, Math.max(0, (time - times.fetch * FEED_PATH.approach) / (times.fetch * (1 - FEED_PATH.approach))))
-      return { hand: source.hand, pose: result.pose, receiver: source.receiver.anchor, worked }
+      const worked = times.fetch > 0 ? Math.min(1, Math.max(0, (time - times.fetch * FEED_PATH.approach) / (times.fetch * (1 - FEED_PATH.approach)))) : 1
+      return { hand: source.hand, pose: result.pose, receiver: source.receiver.anchor, worked, seated: result.phase === 'seat' }
     },
   }
 }

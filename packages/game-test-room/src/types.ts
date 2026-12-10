@@ -11,6 +11,7 @@
 import type { BlastPacingOptions, KitLoading as RoomLoading, KitWorldGraphicsOptions } from '@adatechnology/game-kit-defaults/world'
 import type { LightBudget } from '@adatechnology/game-render-three'
 import type { BodyVitalsState } from '@adatechnology/game-player'
+import type { ArrowPiecesOf } from './arrow-flights'
 import type * as THREE_NS from 'three'
 import type { AudioEngine } from '@adatechnology/game-audio'
 import type { BlastOptions, DestructibleSpec, DestructionEvent, DestructionOptions, DestructionWorld, Vec3 } from '@adatechnology/game-destruction'
@@ -201,6 +202,8 @@ export interface ProjectileQuery {
 export interface ProjectileModel {
   model: THREE_NS.Object3D
   axis?: Vec3
+  /** An arrow's nock: metres from the origin back along `axis` to where a string takes it (its drawing may reach past it, the cap the string sits in). Absent, the far end of the drawing. */
+  nock?: number
   /** What the engine makes of it when the room steps its pieces with one: the collider of the model (centred on it), its mass and how it rolls. Without it the room flies the projectile itself. */
   body?: ProjectileBody
 }
@@ -306,6 +309,8 @@ export interface TestRoomOptions {
    * supplies the real model; where it answers nothing the room draws a plain primitive (a sphere, a cylinder, a box).
    */
   projectileModel?: (query: ProjectileQuery) => ProjectileModel | null | undefined
+  /** The pieces a broken arrow goes into (game-weapons-three `splitArrowModel`): the model the host flew, where its shaft broke (share of its length from the point) and whether the point came off. Absent, a broken arrow lies whole. */
+  arrowPieces?: ArrowPiecesOf
   /** Keys (`KeyboardEvent.code`) that crouch (a tap stays crouched until the next tap, a longer press crouches while held); default `['KeyC']`. Ctrl is left out on purpose: Ctrl+W closes the tab. */
   crouch?: { keys?: string[] }
   /** Spawn these catalogue ids on start, in a row in front of the player. */

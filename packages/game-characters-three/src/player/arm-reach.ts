@@ -142,6 +142,10 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   const lengthScale = new THREE.Vector3()
   const camera = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), inverse: new THREE.Quaternion(), probe: new THREE.Vector3(), forward: new THREE.Vector3(), fingers: new THREE.Vector3(), hand: new THREE.Quaternion() }
   let bendLimit: readonly [number, number] | null = null
+  /** The hand a gesture puts on a point of the world (`HandTargets.reachOut`): the view's bend does not hold its elbow. */
+  let reachOut: Side | null = null
+  /** The hand closed round a round shaft across its fist (`HandTargets.roundFist`). */
+  let roundFist: Side | null = null
   /** The arm that supports the tool (`HandTargets.working` the other one): the left of a right-handed hold, the right of a left-handed one. */
   let support: Side = 'L'
   const yAxis = new THREE.Vector3(0, 1, 0)
@@ -152,6 +156,8 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   const wrist: { forearm: THREE_NS.Vector3; hand: THREE_NS.Quaternion; side: Side } = { forearm: v.b, hand: q.pose, side: 'R' }
   const newPose = (): HandPose => ({ position: [0, 0, 0], quaternion: [0, 0, 0, 1] })
   const shaftPose = newPose()
+  /** The shaft a hand holds round across its fist (`HandTargets.roundFist`): through the hollow, along the hand's z; written in place. */
+  const fistShaft = { from: [0, 0, 0] as [number, number, number], to: [0, 0, 0] as [number, number, number], round: true }
   const keptPose = newPose()
   const outsidePose = { R: newPose(), L: newPose() }
   const slidPose = newPose()
@@ -188,7 +194,7 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
 
   /** The wrist-to-shoulder distance past which the chest and the shoulder blade move: the arm nearly straight, or with the elbow at the view's bend (law of cosines). */
   const limitOf = (side: Side, upperLength: number, fore: number): number => {
-    if (!bendLimit) return (upperLength + fore) * ARM_REACH.slack
+    if (!bendLimit || side === reachOut) return (upperLength + fore) * ARM_REACH.slack
     return Math.sqrt(upperLength * upperLength + fore * fore + 2 * upperLength * fore * Math.cos(bendLimit[side === support ? 1 : 0]))
   }
 
@@ -363,8 +369,17 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     return Math.abs(along.z) > Math.abs(along.x) && Math.abs(along.z) > Math.abs(along.y)
   }
 
+  /** The shaft across the fist of a hand at `pose`: from the hollow (`HAND_FIST`) a metre along the hand's z. */
+  const shaftInFist = (pose: HandPose): NonNullable<HandTargets['slideL']> => {
+    q.target.fromArray(pose.quaternion)
+    v.a.set(HAND_FIST.along, -HAND_FIST.depth, 0).applyQuaternion(q.target).add(v.palm.fromArray(pose.position)).toArray(fistShaft.from)
+    v.a.add(v.b.set(0, 0, 1).applyQuaternion(q.target)).toArray(fistShaft.to)
+    return fistShaft
+  }
+
   /** A hand the wrist could not turn all the way is reached again with the turn it has, so its palm lands on the grip and not a wrist's swing away from it. */
-  const reach = (side: Side, pose: HandPose, shaft?: HandTargets['slideL']): void => {
+  const reach = (side: Side, pose: HandPose, slide?: HandTargets['slideL']): void => {
+    const shaft = slide ?? (side === roundFist ? shaftInFist(pose) : null)
     let kept = reachOnce(side, pose)
     q.target.fromArray(pose.quaternion)
     if (kept.angleTo(q.target) < WRIST_SETTLED) return
@@ -573,6 +588,8 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
         if (L) L = keepOutside(L, view.keepOutside, outsidePose.L)
       }
       atRest = !!targets.restSupport
+      reachOut = targets.reachOut ?? null
+      roundFist = targets.roundFist ?? null
       if (L && R && !kept) turnChest(targets.restSupport ?? (support === 'L' ? L : R))
       if (targets.slideL && support === 'L' && L) L = slideOnShaft(L, targets.slideL)
       if (targets.slideL && support === 'R' && R) R = slideOnShaft(R, targets.slideL)
@@ -581,6 +598,8 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       if (L && !((kept || stays) && working === 'L')) reach('L', L, support === 'L' ? targets.slideL : null)
       if (!kept && !stays && asked) keepLanded(working)
       bendLimit = null
+      reachOut = null
+      roundFist = null
       support = 'L'
     },
     handPose: (side) => poseOfHand(side),
