@@ -29,6 +29,8 @@ export const REACH = {
   standOffSquatted: 0.2,
   /** How far the body rises on its toes, metres (a heel raise). */
   tiptoe: 0.1,
+  /** How much of the posture's last step the body may not have drawn yet for it to be there, metres of the shoulder (the avatar's `POSED_HIP`). */
+  undrawn: 0.003,
 } as const
 
 /** Why the hand does not go: the point is above what the arm reaches stretched on tiptoe, or no stand round it leaves the squatting body room (`reach-room.ts`). */
@@ -207,6 +209,8 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
   // the point itself, for the head's nod (`facing` is the one ahead of the working shoulder, for the turn)
   const aimed: [number, number, number] = [0, 0, 0]
   let looked = false
+  // how far the posture's last step moved the shoulder, metres: the body draws a step after it is taken, so that much of the posture is not drawn yet (`settled`)
+  let undrawn = 0
   // the stand the body walks to when the plain one leaves the squat no room (side-on to a wall): null, straight at the point
   let stand: ReachStand | null = null
   const roomy = (shoulder: Vec3Tuple, at: Vec3Tuple, next: ReachPlan): ReachStand | null | 'none' => {
@@ -286,13 +290,17 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
       const at = plan && there
       if (at) looked = true
       if (looked && !port?.look?.(at ? aimed : null, Math.min(1, dt * TURN_RATE)) && !at) looked = false
+      undrawn = 0
       if (posture.settled) return
+      const down = squatShoulder(posture.crouch, shoulderMove)[0] - posture.rise
       posture.step(dt)
+      undrawn = Math.abs(squatShoulder(posture.crouch, shoulderMove)[0] - posture.rise - down)
       port?.posture?.(posture.crouch, posture.rise)
     },
-    // the drawn body, not only the posture asked: a body still easing down carries the shoulder (and the hand reaching from it) on down after the posture is there
+    // the drawn body, not only the posture asked: a body still easing down carries the shoulder (and the hand reaching from it) on down after the posture is there. Nor
+    // a last step of the posture the body has not drawn yet (`posed` reads the frame before it): a hand closed on an arrow with the hips 13 mm over where they came to
     get settled() {
-      return posture.settled && (port?.posed?.() ?? true)
+      return posture.settled && undrawn <= REACH.undrawn && (port?.posed?.() ?? true)
     },
     release() {
       plan = null
