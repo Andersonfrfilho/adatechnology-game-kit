@@ -81,6 +81,8 @@ export interface TestRoomItem {
   movable?: boolean
   /** A big piece that stands on the floor (a sofa, a wardrobe, a fridge) and can be pushed by leaning on it (`TestableItem.pushable`). Default false. */
   pushable?: boolean
+  /** A thing on wheels (a shopping cart, a wheelbarrow): taken by its handle and pushed along, never lifted off the floor. It is pushable, and `grab` starts the push. */
+  wheeled?: boolean
   /** Short note shown in the inspector. */
   note?: string
   /** Building it takes a noticeable time (a vehicle): the catalogue shows the loading indicator while it spawns one. `true`, or the text to show. */

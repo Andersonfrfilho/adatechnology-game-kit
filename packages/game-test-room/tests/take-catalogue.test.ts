@@ -22,8 +22,6 @@ type Mode = 'first' | 'third'
 
 /** Out of the expectation list while they are wrong today (mapa-pegar-do-chao.md, section 4): to be added back when each is fixed, never encoded as expected. */
 const KNOWN_WRONG: ReadonlyMap<string, string> = new Map([
-  ['shopping_cart', 'item 7: a cart with wheels is pushed, not lifted'],
-  ['wheelbarrow', 'item 7: a wheelbarrow is pushed, not lifted'],
   ['firearm_recurve_bow', 'item 6: the same bow is also a goods item (two items for one weapon)'],
   ['firearm_crossbow', 'item 6: the same crossbow is also a goods item (two items for one weapon)'],
   ['firearm_slingshot', 'item 6: the same slingshot is also a goods item (two items for one weapon)'],
@@ -32,13 +30,17 @@ const KNOWN_WRONG: ReadonlyMap<string, string> = new Map([
 const arsenalItems = itemsFromArsenal(createArsenal()).items
 const everyItem: readonly ItemDef[] = [...GOODS_ITEMS, ...arsenalItems]
 const covered = everyItem.filter((item) => !KNOWN_WRONG.has(item.id))
+/** On wheels (`carry.wheels`): taken by the handle and pushed, never lifted from the floor (the cart, the wheelbarrow). */
+const onWheels = (item: ItemDef): boolean => item.carry?.wheels === true
+const lifted = covered.filter((item) => !onWheels(item))
+const wheeled = covered.filter(onWheels)
 
 const sizeOf = (item: ItemDef): [number, number, number] => item.size as unknown as [number, number, number]
 
 /** The item as the room spawns it: one box of the catalogue's size and weight (the take reads the mass and the box; the drawing is the goods' own and is not what is guarded). */
 const roomItem = (item: ItemDef, movable?: boolean): TestRoomItem => {
   const spec: DestructibleSpec = { name: item.id, parts: [{ id: 'body', material: 'wood_soft', shape: { kind: 'box', size: sizeOf(item) }, position: [0, sizeOf(item)[1] / 2, 0], mass: item.weight }], joints: [] }
-  return { id: item.id, name: item.id, group: 'guard', build: (T) => buildFromSpec(T as typeof THREE, spec), spec: () => spec, physical: { weightKg: item.weight, size: sizeOf(item) }, ...(movable === undefined ? {} : { movable }), ...(item.weapon ? { weapon: item.weapon } : {}) }
+  return { id: item.id, name: item.id, group: 'guard', build: (T) => buildFromSpec(T as typeof THREE, spec), spec: () => spec, physical: { weightKg: item.weight, size: sizeOf(item) }, ...(movable === undefined ? {} : { movable }), ...(onWheels(item) ? { wheeled: true } : {}), ...(item.weapon ? { weapon: item.weapon } : {}) }
 }
 
 const rooms: TestRoom[] = []
@@ -86,7 +88,7 @@ const take = (room: TestRoom, mode: Mode): { taken: boolean; crouch: number[]; r
 }
 
 describe.each(['first', 'third'] as const)('every liftable thing off the floor, in %s person', (mode) => {
-  it.each(covered.map((item) => [item.id, item] as const))('%s', (_id, item) => {
+  it.each(lifted.map((item) => [item.id, item] as const))('%s', (_id, item) => {
     const { room, box } = roomWith(item)
     expect(liftCheckFor({ massKg: item.weight, size: sizeOf(item) }).verdict, 'the lift rules let it go up').toBe('ok')
     const top = box.max.y
@@ -113,6 +115,39 @@ describe.each(['first', 'third'] as const)('every liftable thing off the floor, 
     for (let k = 1; k < crouch.length; k++) expect(Math.abs(crouch[k]! - crouch[k - 1]!), `no jump frame at ${k}`).toBeLessThan(0.08)
     expect(crouch.at(-1), 'standing again').toBeLessThan(0.01)
     expect(rise.at(-1), 'flat on its feet again').toBeLessThan(0.01)
+  })
+})
+
+describe.each(['first', 'third'] as const)('a thing on wheels is taken by its handle and pushed, never lifted, in %s person', (mode) => {
+  it('the catalogue has them (the cart and the wheelbarrow)', () => {
+    expect(wheeled.map((item) => item.id).sort()).toEqual(['shopping_cart', 'wheelbarrow'])
+  })
+  it.each(wheeled.map((item) => [item.id, item] as const))('%s', (_id, item) => {
+    const { room } = roomWith(item)
+    const id = room.spawned()[0]!.objectId
+    const z0 = room.world.state(id)!.position[2]
+    const handsBefore = room.handsHeld()
+    expect(room.grab(), 'the click starts the push').toBe(true)
+    room.setCameraMode(mode)
+    expect(room.push.state?.objectId, 'it leans on this one').toBe(id)
+    const crouch: number[] = []
+    const rise: number[] = []
+    for (let k = 0; k < 120; k++) {
+      room.update(1 / 60)
+      crouch.push(squatOf(room))
+      rise.push(riseOf(room))
+    }
+    expect(room.push.state?.phase, 'the push went on').toBe('push')
+    room.push.setWalk([0, -1])
+    for (let k = 0; k < 120; k++) room.update(1 / 60)
+    room.push.setWalk(null)
+    expect(room.world.state(id)!.position[2], 'it rolled along with the player').toBeLessThan(z0 - 0.3)
+    room.push.end()
+    for (let k = 0; k < 60; k++) room.update(1 / 60)
+    expect(room.log.entries({ type: 'grab' }), 'never lifted').toEqual([])
+    expect(room.handsHeld(), 'nothing is in the hand: the hands are on the handle of a push').toEqual(handsBefore)
+    expect(Math.max(...crouch, ...rise), 'never crouched for it off the floor').toBe(0)
+    expect(room.spawned(), 'it is still on the floor').toHaveLength(1)
   })
 })
 
