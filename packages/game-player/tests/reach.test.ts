@@ -3,7 +3,7 @@ import { squatShoulder } from '@adatechnology/game-contracts'
 import type { Vec3 } from '@adatechnology/game-contracts'
 
 import { createGestureHands } from '../src/gesture-hands'
-import { REACH, REACH_POSTURE_SECONDS, createReachPosture, planReach } from '../src/reach'
+import { REACH, REACH_LINGER, REACH_POSTURE_SECONDS, createReachBody, createReachPosture, planReach } from '../src/reach'
 
 // One rule for every hand interaction (owner, 2026-12-08; CLAUDE.md §17): the body steps up to a far point, crouches as deep as a low one needs (nothing at table height, a
 // bend at the knee, a full squat at the floor), rises on its toes for a high one, and refuses one above what the arm reaches on tiptoe; it stands back up at its own pace.
@@ -131,5 +131,31 @@ describe('the posture eases at a body pace', () => {
     posture.aim(null, 0)
     for (let k = 0; k < 60; k++) posture.step(1 / 60)
     expect(posture.crouch).toBe(0)
+  })
+})
+
+describe('a body that went down keeps the posture for the next reach', () => {
+  const shoulder: [number, number, number] = [0, 1.3, 0]
+  const settle = (body: ReturnType<typeof createReachBody>, seconds: number): void => {
+    for (let k = 0; k < seconds * 60; k++) body.step(1 / 60)
+  }
+  it('stays down for REACH_LINGER after the reach, then stands; a reach in that time goes on from the posture, never up between', () => {
+    const body = createReachBody(undefined)
+    expect(body.plan(shoulder, [0, 0, -0.4]).crouch).toBeGreaterThan(0.6)
+    body.aim(1)
+    settle(body, 1)
+    const down = body.crouch
+    body.release()
+    settle(body, REACH_LINGER.seconds * 0.9)
+    expect(body.crouch, 'not stood up yet').toBe(down)
+    expect(body.plan(shoulder, [0.3, 0, -0.4]).ok).toBe(true)
+    for (let k = 0; k < 120; k++) {
+      body.aim(0)
+      body.step(1 / 60)
+      expect(body.crouch).toBeGreaterThanOrEqual(down - 1e-9)
+    }
+    body.release()
+    settle(body, REACH_LINGER.seconds + REACH_POSTURE_SECONDS.up + 0.1)
+    expect(body.crouch, 'stood up in the end').toBe(0)
   })
 })

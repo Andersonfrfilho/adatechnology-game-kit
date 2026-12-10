@@ -57,7 +57,7 @@ export { isHeldAsBar, staffTargets, supportDistanceOf, supportHandOf } from './s
 export type { StaffParams } from './staff-hold'
 export { createGestureHands } from './gesture-hands'
 export type { GestureBody, GestureHandDeps, GestureHands, GestureRefusal, GestureStart, GestureStartResult } from './gesture-hands'
-export { REACH, REACH_POSTURE_SECONDS, createReachBody, createReachPosture, planReach, reachStandOff } from './reach'
+export { REACH, REACH_LINGER, REACH_POSTURE_SECONDS, createReachBody, createReachPosture, planReach, reachStandOff } from './reach'
 export { bodyClear, standWithRoom } from './reach-room'
 export type { ReachRoom, ReachStand, StandQuery } from './reach-room'
 export type { ReachBody, ReachBodyPort, ReachInput, ReachPlan, ReachPosture, ReachRefusal } from './reach'

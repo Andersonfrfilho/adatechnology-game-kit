@@ -1,0 +1,164 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import * as THREE from 'three'
+import type { DestructibleSpec } from '@adatechnology/game-contracts'
+import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
+import { itemsFromArsenal } from '@adatechnology/game-items'
+import type { ItemDef } from '@adatechnology/game-items'
+import { liftCheckFor } from '@adatechnology/game-player'
+import { planReach } from '@adatechnology/game-player'
+import { createArsenal } from '@adatechnology/game-weapons'
+
+import { buildFromSpec } from '../src/build-from-spec'
+import type { TestRoom, TestRoomItem } from '../src'
+import { demoItems } from './fixtures/demo-items'
+import { makeRoom } from './helpers'
+
+// The guard of the class "a thing taken off the floor" (owner, 2026-12-10; the map of what can be taken, bugs-prints/mapa-pegar-do-chao.md): EVERY liftable thing of the goods
+// catalogue and of the arsenal (ammo boxes, firearms, throwables) is taken off the floor, in the first person and the third, and the body crouches to the depth the thing needs
+// (`planReach`), the hand goes to it and closes (it is in the hand only then), and the body stands back up with no jump. What the lift rules refuse (too heavy, too bulky) is refused
+// with its reason and the body stays up. One `it` per item (a short one each, vitest's RPC limit): shard it with `--shard` as any suite.
+
+type Mode = 'first' | 'third'
+
+/** Out of the expectation list while they are wrong today (mapa-pegar-do-chao.md, section 4): to be added back when each is fixed, never encoded as expected. */
+const KNOWN_WRONG: ReadonlyMap<string, string> = new Map([
+  ['shopping_cart', 'item 7: a cart with wheels is pushed, not lifted'],
+  ['wheelbarrow', 'item 7: a wheelbarrow is pushed, not lifted'],
+  ['gasoline', 'item 11: a fuel without its container is not a thing to lift'],
+  ['diesel', 'item 11: a fuel without its container is not a thing to lift'],
+  ['kerosene', 'item 11: a fuel without its container is not a thing to lift'],
+  ['motor_oil', 'item 11: a fuel without its container is not a thing to lift'],
+  ['firearm_browning_m2', 'item 4: a mounted 38 kg gun is not lifted off the floor'],
+  ['firearm_m134', 'item 4: a 39 kg minigun is not lifted off the floor'],
+  ['firearm_recurve_bow', 'item 6: the same bow is also a goods item (two items for one weapon)'],
+  ['firearm_crossbow', 'item 6: the same crossbow is also a goods item (two items for one weapon)'],
+  ['firearm_slingshot', 'item 6: the same slingshot is also a goods item (two items for one weapon)'],
+])
+
+const arsenalItems = itemsFromArsenal(createArsenal()).items
+const everyItem: readonly ItemDef[] = [...GOODS_ITEMS, ...arsenalItems]
+const covered = everyItem.filter((item) => !KNOWN_WRONG.has(item.id))
+
+const sizeOf = (item: ItemDef): [number, number, number] => item.size as unknown as [number, number, number]
+
+/** The item as the room spawns it: one box of the catalogue's size and weight (the take reads the mass and the box; the drawing is the goods' own and is not what is guarded). */
+const roomItem = (item: ItemDef, movable?: boolean): TestRoomItem => {
+  const spec: DestructibleSpec = { name: item.id, parts: [{ id: 'body', material: 'wood_soft', shape: { kind: 'box', size: sizeOf(item) }, position: [0, sizeOf(item)[1] / 2, 0], mass: item.weight }], joints: [] }
+  return { id: item.id, name: item.id, group: 'guard', build: (T) => buildFromSpec(T as typeof THREE, spec), spec: () => spec, physical: { weightKg: item.weight, size: sizeOf(item) }, ...(movable === undefined ? {} : { movable }) }
+}
+
+const rooms: TestRoom[] = []
+afterEach(() => {
+  for (const room of rooms.splice(0)) room.dispose()
+  document.body.replaceChildren()
+})
+
+/** A room with a body whose shoulders stand where the avatar's do (1.3 m) and the item on the floor 0.8 m before the player: the box of the item. */
+const roomWith = (item: ItemDef, movable?: boolean): { room: TestRoom; box: THREE.Box3 } => {
+  const room = makeRoom({ scenery: { table: null, shelf: null }, catalog: [...demoItems('en'), roomItem(item, movable)] })
+  rooms.push(room)
+  const body = new THREE.Group()
+  const shoulders = { R: new THREE.Object3D(), L: new THREE.Object3D() }
+  shoulders.R.position.set(0.2, 1.3, 0)
+  shoulders.L.position.set(-0.2, 1.3, 0)
+  body.add(shoulders.R, shoulders.L)
+  room.setAvatar({ root: body, update: () => undefined, hand: () => new THREE.Object3D(), shoulder: (side) => shoulders[side], setView: () => undefined })
+  room.spawn(item.id, [0, 0.005, -0.8], 0)
+  for (let k = 0; k < 40; k++) room.update(1 / 60)
+  const box = new THREE.Box3().setFromObject(room.spawned()[0]!.root)
+  const middle = box.getCenter(new THREE.Vector3())
+  room.look([middle.x, 1.7, middle.z + 0.8], [middle.x, middle.y, middle.z])
+  return { room, box }
+}
+
+const squatOf = (room: TestRoom): number => room.avatarState().squat ?? 0
+const riseOf = (room: TestRoom): number => room.avatarState().rise ?? 0
+
+/** Takes the thing and plays on in `mode` until the hand has it, then until the body stands: each frame's crouch and rise, and the frame the hand had it. */
+const take = (room: TestRoom, mode: Mode): { taken: boolean; crouch: number[]; rise: number[]; heldAt: number } => {
+  const taken = room.grab()
+  room.setCameraMode(mode)
+  const crouch: number[] = []
+  const rise: number[] = []
+  let heldAt = -1
+  for (let k = 0; k < 480; k++) {
+    room.update(1 / 60)
+    crouch.push(squatOf(room))
+    rise.push(riseOf(room))
+    if (heldAt < 0 && room.log.entries({ type: 'grab' }).length > 0) heldAt = k
+  }
+  return { taken, crouch, rise, heldAt }
+}
+
+describe.each(['first', 'third'] as const)('every liftable thing off the floor, in %s person', (mode) => {
+  it.each(covered.map((item) => [item.id, item] as const))('%s', (_id, item) => {
+    const { room, box } = roomWith(item)
+    expect(liftCheckFor({ massKg: item.weight, size: sizeOf(item) }).verdict, 'the lift rules let it go up').toBe('ok')
+    const top = box.max.y
+    const plan = planReach({ shoulder: [0.2, 1.3, 0], at: [0, top, -0.8] })
+    const { taken, crouch, rise, heldAt } = take(room, mode)
+    expect(taken, 'the click takes it').toBe(true)
+    // the hand got there and closed on it: held only then, and after the body went down for it
+    expect(heldAt, 'it ends in the hand').toBeGreaterThan(0)
+    expect(room.log.entries({ type: 'grab' })).toHaveLength(1)
+    expect(Math.max(...crouch), `crouched to the depth ${plan.crouch.toFixed(2)} its top at ${top.toFixed(2)} m asks`).toBeGreaterThanOrEqual(plan.crouch - 0.1)
+    expect(Math.max(...crouch), 'not deeper than the squat there is').toBeLessThanOrEqual(1.001)
+    expect(Math.max(...rise), 'on its toes only for one high').toBeGreaterThanOrEqual(plan.rise > 0 ? 0.05 : 0)
+    const peak = crouch.indexOf(Math.max(...crouch))
+    expect(peak, 'the body was down before the hand had it').toBeLessThanOrEqual(heldAt + 1)
+    for (let k = 1; k < crouch.length; k++) expect(Math.abs(crouch[k]! - crouch[k - 1]!), `no jump frame at ${k}`).toBeLessThan(0.08)
+    expect(crouch.at(-1), 'standing again').toBeLessThan(0.01)
+    expect(rise.at(-1), 'flat on its feet again').toBeLessThan(0.01)
+  })
+})
+
+describe('what the rules refuse is refused with the reason, and the body stays up', () => {
+  const heavy: ItemDef = { id: 'guard_anvil', category: 'tools', size: [0.3, 0.2, 0.2], weight: 70, stack: 1, rarity: 'common' } as unknown as ItemDef
+  const wide: ItemDef = { id: 'guard_sofa', category: 'materials', size: [2, 0.9, 0.85], weight: 45, stack: 1, rarity: 'common' } as unknown as ItemDef
+  const awkward: ItemDef = { id: 'guard_slab', category: 'materials', size: [1.5, 1.5, 0.3], weight: 20, stack: 1, rarity: 'common' } as unknown as ItemDef
+  describe.each(['first', 'third'] as const)('in %s person', (view) => {
+    it.each([
+      [heavy.id, heavy, 'too_heavy'],
+      [wide.id, wide, 'too_bulky'],
+      [awkward.id, awkward, 'too_bulky'],
+    ] as const)('%s: %s', (_id, item, reason) => {
+      // listed as takeable, so the lift rules answer (a thing over what the room carries is not even offered for taking, the next case)
+      const { room } = roomWith(item, true)
+      expect(liftCheckFor({ massKg: item.weight, size: sizeOf(item) }).verdict).toBe(reason)
+      const { taken, crouch, rise } = take(room, view)
+      expect(taken).toBe(false)
+      expect(room.log.entries({ type: 'grab_refused' }).at(-1)?.data).toMatchObject({ reason })
+      expect(Math.max(...crouch, ...rise), 'never went down for it').toBe(0)
+    })
+
+    it('a thing heavier than the room carries is not taken at all, and the body stays up', () => {
+      const { room } = roomWith(heavy)
+      const { taken, crouch, rise } = take(room, view)
+      expect(taken).toBe(false)
+      expect(room.log.entries({ type: 'grab' })).toEqual([])
+      expect(Math.max(...crouch, ...rise), 'never went down for it').toBe(0)
+    })
+  })
+})
+
+describe('the extremes of the catalogue are among the things taken', () => {
+  const side = (item: ItemDef): number => Math.max(...sizeOf(item))
+  const thin = (item: ItemDef): number => Math.min(...sizeOf(item))
+  const ids = new Set(covered.map((item) => item.id))
+  const by = (key: (item: ItemDef) => number, pick: 'min' | 'max'): ItemDef => covered.reduce((a, b) => ((pick === 'min' ? key(b) < key(a) : key(b) > key(a)) ? b : a))
+  it.each([
+    ['smallest', by(side, 'min')],
+    ['longest', by(side, 'max')],
+    ['heaviest that still goes up', by((item) => item.weight, 'max')],
+    ['thinnest', by(thin, 'min')],
+  ] as const)('%s', (_name, item) => {
+    expect(ids.has(item.id)).toBe(true)
+  })
+  it('round things (a can, a bottle, a roll) are in the list', () => {
+    const shapes = new Set(covered.map((item) => (item as ItemDef & { shape?: string }).shape))
+    for (const shape of ['can', 'bottle', 'roll', 'long_tool']) expect(shapes.has(shape), shape).toBe(true)
+  })
+  it('what is left out is only what the map lists as wrong today', () => {
+    expect(everyItem.length - covered.length).toBe([...KNOWN_WRONG.keys()].filter((id) => everyItem.some((item) => item.id === id)).length)
+  })
+})

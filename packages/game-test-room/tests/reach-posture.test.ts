@@ -45,7 +45,8 @@ const take = (room: TestRoom, mode: 'first' | 'third'): { taken: boolean; crouch
   room.setCameraMode(mode)
   const crouch: number[] = []
   const rise: number[] = []
-  for (let k = 0; k < 150; k++) {
+  // the take, the body's linger in its posture (`REACH_LINGER`) and the stand-up
+  for (let k = 0; k < 240; k++) {
     room.update(1 / 60)
     crouch.push(room.avatarState().squat ?? 0)
     rise.push(room.avatarState().rise ?? 0)
