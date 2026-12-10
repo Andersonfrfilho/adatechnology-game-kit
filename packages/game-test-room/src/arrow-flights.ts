@@ -8,7 +8,7 @@ import type { ArrowImpact, ArrowStrike, ArrowTargetMaterial, ArrowWorld, Shot } 
 
 import { createArrowRecovery } from './arrow-recovery'
 import type { ArrowLeft, NockPoint } from './arrow-recovery'
-import type { ProjectileQuery, Vec3 } from './types'
+import type { ArrowPiecesOf, ProjectileQuery, Vec3 } from './types'
 
 /**
  * The arrows and bolts in the air (`Shot.flies`): each flies its arc (game-weapons `ArrowFlight`), drawn by the host's model of it (`projectileModel`, kind `arrow`) along its path, and
@@ -35,12 +35,6 @@ export const ARROW_FLIGHTS = {
   /** Where a bent shaft kinks, share of its length from the point: the front third, behind the point's seat, takes the blow. */
   bendAt: 0.3,
 } as const
-
-export type ArrowPiecesOf = (model: THREE_NS.Object3D, breakAt: number, pointOff: boolean) => {
-  readonly front: { readonly model: THREE_NS.Object3D; readonly length: number }
-  readonly back: { readonly model: THREE_NS.Object3D; readonly length: number }
-  readonly point: { readonly model: THREE_NS.Object3D; readonly length: number } | null
-} | null
 
 export interface ArrowFlightsContext {
   readonly THREE: typeof THREE_NS

@@ -64,7 +64,8 @@ export const lowerBow = (placement: LoweredBow): void => {
   // the turn the whole bow takes, by `k` of it
   root.getWorldQuaternion(scratch.now)
   scratch.want.multiply(scratch.now.invert())
-  hand.quaternion.premultiply(scratch.none.identity().slerp(scratch.want, k))
+  scratch.none.identity()
+  hand.quaternion.premultiply(scratch.none.rotateTowards(scratch.want, scratch.none.angleTo(scratch.want) * k))
   hand.updateMatrixWorld(true)
   grip.set(placement.left ? -BOW_LOWERED.grip[0] : BOW_LOWERED.grip[0], BOW_LOWERED.grip[1], BOW_LOWERED.grip[2]).multiplyScalar(reachScale(frame)).applyQuaternion(yaw).add(at.set(...frame.position))
   hand.position.addScaledVector(grip.sub(anchor.part.localToWorld(at.copy(anchor.offset))), k)
