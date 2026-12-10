@@ -18,8 +18,6 @@ import { arsenal, stubRenderer } from './support/reload-room'
 const DT = 1 / 60
 /** Frames the aim is held before a blow: the decision is ready well before (about 30 ms of trials against the room's 8 ms budget a frame). */
 const HELD = 60
-/** A blow's first frame may cost this much (ms) once its decision was made ahead. */
-const FIRST_FRAME_MS = 2
 /** Trials a deferred unit of the "three blows" room runs per frame (`splitEvery`): the room's progress counts trials, not the machine's milliseconds. */
 const PREPARED_TRIALS = 1000
 
@@ -29,7 +27,8 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-type Counts = { prepared: number; late: number; beginMs: number }
+/** The blow counters, and the body trials (`ModuleHost.trialReach`) the module asked so far: the work a decision does, counted whatever the machine's speed. */
+type Counts = { prepared: number; late: number; trials: number }
 
 /**
  * The module's deferred queues with each unit's frame time spent after `trials` clock reads: a prepared decision stopped at that point of its trials, whatever the machine's speed.
@@ -46,6 +45,7 @@ const splitEvery = (host: ModuleHost, trials: number): ModuleHost['defer'] =>
  * a number, queues whose units stop after that many trials (`splitEvery`).
  */
 const roomFor = (camera: 'first' | 'third', deferred: boolean | number): { room: TestRoom; counts: () => Counts } => {
+  let trials = 0
   const container = document.createElement('div')
   document.body.appendChild(container)
   const arms = createFirstPersonArms(THREE, { rig: { elbowView: [null, null] }, clips: FIRST_PERSON_CLIPS })
@@ -57,7 +57,16 @@ const roomFor = (camera: 'first' | 'third', deferred: boolean | number): { room:
     : {
         ...weapons,
         attach: (host: ModuleHost) =>
-          weapons.attach!(new Proxy(host, { get: (target, key) => (key === 'defer' ? (deferred === false ? undefined : splitEvery(target, deferred)) : Reflect.get(target, key)) })),
+          weapons.attach!(new Proxy(host, { get: (target, key) => {
+            if (key === 'defer') return deferred === false ? undefined : splitEvery(target, deferred)
+            if (key === 'trialReach' && target.trialReach) {
+              return (...args: Parameters<NonNullable<ModuleHost['trialReach']>>) => {
+                trials++
+                return target.trialReach!(...args)
+              }
+            }
+            return Reflect.get(target, key)
+          } })),
       }
   expect(room.loadModule(loaded).problems).toEqual([])
   room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, cascade: false }), { strikeClips: ATTACK_CLIPS }))
@@ -65,7 +74,7 @@ const roomFor = (camera: 'first' | 'third', deferred: boolean | number): { room:
   room.look([0, 1.7, 5], [0, 1.7, -11])
   const metrics = weapons.metrics!('en')
   const read = (id: string): number => Number(metrics.find((metric) => metric.id === id)!.read())
-  return { room, counts: () => ({ prepared: read('blows_prepared'), late: read('blows_decided_late'), beginMs: read('blow_begin_ms') }) }
+  return { room, counts: () => ({ prepared: read('blows_prepared'), late: read('blows_decided_late'), trials }) }
 }
 
 /** The tool as drawn, frame after frame of a blow: the world matrix of every node of the hand group it hangs in. */
@@ -93,13 +102,22 @@ describe('a blow decided before the attack', () => {
           room.setTool(id)
           expect(room.tool.setHands(hands)).toBe(hands)
           for (let blow = 0; blow < 3; blow++) {
-            for (let frame = 0; frame < HELD; frame++) room.update(DT)
+            const { counts } = [ahead, late][at]!
+            for (let frame = 0; frame < HELD - 1; frame++) room.update(DT)
+            // the trials of the aim's last held frame (the hold's own, the decision long made), then the blow's first frame: a prepared blow asks no more at the click,
+            // one decided at the attack asks its whole decision there (counted in trials, not in the frame's milliseconds, which a loaded machine stretches)
+            const beforeHeld = counts().trials
+            room.update(DT)
+            const heldTrials = counts().trials - beforeHeld
             room.use()
-            blows[at]!.push(...drawnBlow(room, 50))
+            blows[at]!.push(...drawnBlow(room, 1))
+            const clickTrials = counts().trials - beforeHeld - heldTrials
+            blows[at]!.push(...drawnBlow(room, 49))
             if (at === 0) {
-              const counts = ahead.counts()
-              expect(counts.prepared, `blow ${blow + 1} was prepared`).toBe(blow + 1)
-              expect(counts.beginMs, `blow ${blow + 1} started in ${counts.beginMs.toFixed(2)} ms`).toBeLessThan(FIRST_FRAME_MS)
+              expect(counts().prepared, `blow ${blow + 1} was prepared`).toBe(blow + 1)
+              expect(clickTrials, `blow ${blow + 1} asked ${clickTrials} trials at the click, a held frame ${heldTrials}`).toBeLessThanOrEqual(heldTrials)
+            } else {
+              expect(clickTrials, `blow ${blow + 1} decided at the click`).toBeGreaterThan(heldTrials)
             }
           }
         }
