@@ -23,6 +23,8 @@ interface AnimatedPart {
   seconds: number
   sound: string
   requires: string | undefined
+  /** `PartSpec.group`: the parts that move together (a door and the window in it). */
+  group: string | undefined
 }
 
 /** The motion's end pose as a quaternion [x, y, z, w] (the engine's own pose math). */
@@ -122,6 +124,7 @@ export function buildAnimations({ spec, ids, present }: AnimationsParams): Assem
       seconds: on ? 0.4 : kind === 'slide' ? 0.8 : 1.1,
       sound: SOUND[piece] ?? 'door',
       requires: p.requires,
+      group: p.group,
     }
   })
   const clips: AssembledClip[] = []
@@ -130,10 +133,13 @@ export function buildAnimations({ spec, ids, present }: AnimationsParams): Assem
   if (doors.length) clips.push(clipOf({ id: 'open_all', list: doors, closing: false, sound: 'door' }), clipOf({ id: 'close_all', list: doors, closing: true, sound: 'door' }))
   if (knobs.length) clips.push(clipOf({ id: 'on_all', list: knobs, closing: false, sound: 'switch' }), clipOf({ id: 'off_all', list: knobs, closing: true, sound: 'switch' }))
   if (info.length > OWN_CLIPS_MAX) return clips
+  // a part of a group moves with the rest of it (the engine moves them together, `PartSpec.group`): one clip for the group, named by its first part
   for (const p of info) {
+    const together = p.group ? info.filter((q) => q.group === p.group) : [p]
+    if (together[0] !== p) continue
     clips.push(
-      clipOf({ id: `${p.on ? 'on' : 'open'}_${p.id}`, list: [p], closing: false, sound: p.sound }),
-      clipOf({ id: `${p.on ? 'off' : 'close'}_${p.id}`, list: [p], closing: true, sound: p.sound }),
+      clipOf({ id: `${p.on ? 'on' : 'open'}_${p.id}`, list: together, closing: false, sound: p.sound }),
+      clipOf({ id: `${p.on ? 'off' : 'close'}_${p.id}`, list: together, closing: true, sound: p.sound }),
     )
   }
   return clips
