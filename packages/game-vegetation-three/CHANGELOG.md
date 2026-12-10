@@ -1,5 +1,22 @@
 # @adatechnology/game-vegetation-three
 
+## 0.3.39
+
+### Patch Changes
+
+- 46f0787: `plantDestructibleSpec` (game-vegetation): a plant as a destructible object of the contract, in the runtime SDK (it lived only in the test area): one part per piece, joints from each piece to what it grows from, the root anchored. A pot can hang from a ceiling hook (`PotSpec.hang`, piece `hanger`), and the new `hanging_fern` species is a Boston fern hung in a cachepot. A mango's stalk reaches into its fruit, a fruit hangs from the piece its stalk is in, a crown clear of its branch hangs from the wood it touches, and a clipped crown's leader reaches its highest branch.
+- Updated dependencies [62e8b6a]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [2fa8113]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [46f0787]
+- Updated dependencies [499d75c]
+- Updated dependencies [f9b37c3]
+- Updated dependencies [756a954]
+  - @adatechnology/game-contracts@0.59.0
+  - @adatechnology/game-vegetation@0.3.0
+  - @adatechnology/game-vegetation-species@0.4.0
+
 ## 0.3.38
 
 ### Patch Changes

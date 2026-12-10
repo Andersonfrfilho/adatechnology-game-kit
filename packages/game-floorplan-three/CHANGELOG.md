@@ -1,5 +1,49 @@
 # @adatechnology/game-floorplan-three
 
+## 14.0.0
+
+### Major Changes
+
+- aca8447: The house and the props draw no plant of their own (owner, 2026-12-07: plants only from the vegetation SDK, no fallback). game-floorplan-three: `plants.ts` is gone; every plant type of a plan is a species of `game-vegetation-species`, drawn one mesh per piece and specced by `plantDestructibleSpec`, with or without a vegetation package lent to the renderer; a planter laid alone carries the plants of the house's own scatter (`planterPlants`). game-props3d: the plant props (`floor_plant`, `table_plant`, `hanging_plant`, `fruit_tree`, `palm_tree` and the plants of the garden bed and the pergola) are gone from the catalogue; the garden bed is its box and soil, the pergola its wooden frame.
+
+### Minor Changes
+
+- 6299565: As espécies das plantas da casa chegam só por opção: `vegetation.GameVegetationSpecies` no renderizador e `vegetationSpecies` no `furnitureSpec` (o preset é `defaultVegetationSpecies()` do `game-kit-defaults`). O adaptador não importa mais o pacote de conteúdo `game-vegetation-species`. Sem as espécies, uma casa com plantas (ou uma planta/floreira montada sozinha) falha com `MissingVegetationSpeciesError`, que diz a opção que falta: a casa nunca desenha planta própria nem a deixa de fora.
+- 35babfc: Os móveis da planta na sala (`furnitureItems`) são empurráveis quando ficam soltos no chão e uma pessoa não os levanta (`isPushedPiece`: não fixos e `liftCheckFor` diferente de `ok`, pela massa real das peças, `pieceMassKg`): a mesa e a bancada gourmet, a estante e o guarda-roupa passam a oferecer "Empurrar".
+
+### Patch Changes
+
+- dc97a9e: Controles de registro (chuveiro, torneira, boca do fogão, válvula do gás): o controle diz para que lado o registro gira agora (`ItemControl.turn`: eixo e ângulo no objeto, abrindo para um lado e fechando para o outro) e o gesto `turn` gira a mão em volta desse eixo e para esse lado (`HostGesture.turn`, `GestureHandParams.turn`), em vez de girar sempre um quarto de volta para o mesmo lado. Vale na sala de teste e na casa.
+- Updated dependencies [87cf302]
+- Updated dependencies [62e8b6a]
+- Updated dependencies [4bb1cef]
+- Updated dependencies [935c8cf]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [2fa8113]
+- Updated dependencies [fad33c8]
+- Updated dependencies [ed40222]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [c7b8a98]
+- Updated dependencies [81fa24d]
+- Updated dependencies [aca8447]
+- Updated dependencies [46f0787]
+- Updated dependencies [499d75c]
+- Updated dependencies [f9b37c3]
+- Updated dependencies [99fe9e1]
+- Updated dependencies [756a954]
+- Updated dependencies [f46ccd5]
+- Updated dependencies [8623a7d]
+  - @adatechnology/game-render-three@0.7.0
+  - @adatechnology/game-contracts@0.59.0
+  - @adatechnology/game-interactables@0.15.0
+  - @adatechnology/game-props3d@1.0.0
+  - @adatechnology/game-vegetation@0.3.0
+  - @adatechnology/game-destruction@0.44.0
+  - @adatechnology/game-player@0.18.0
+  - @adatechnology/game-urban@1.0.0
+  - @adatechnology/game-floorplan-structure@6.3.5
+  - @adatechnology/game-floorplan-interactables@17.0.0
+
 ## 13.5.1
 
 ### Patch Changes

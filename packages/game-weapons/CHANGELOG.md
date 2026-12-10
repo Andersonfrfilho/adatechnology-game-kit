@@ -1,5 +1,22 @@
 # @adatechnology/game-weapons
 
+## 0.18.0
+
+### Minor Changes
+
+- b695b6f: `ExplosiveFlight.tracer` (`burn` seconds from the launch): the AT4 round carries the tracer of its fin assembly (2.3 s, out about 550 m down range).
+  `ExplosiveBody.tracerBurning`, `isTracerBurning` and the `tracer_out` event tell when it burns.
+- ed40222: Guardar a arma (tecla J, spec 025 A4): arma longa vai às costas pela bandoleira só com o acessório `sling` montado; sem ele, cai no chão. `weaponHandsOf(arsenal, id, fitted)` diz se a arma tem bandoleira (`WeaponHands.sling`), `HandWeapon.sling` leva isso ao plano das mãos e `planStow` pendura a arma com bandoleira às costas (`BACK_SLOT`), o peito só com as costas ocupadas. Em 1ª pessoa a mão leva a arma pela vista no caminho entre a mão e o corpo (`HOLSTER_VIEW`, opção `eye` de `createHolsteredWeapons`): antes ela sumia em poucos quadros, sem a mão aparecer. `HeldHands.clear` tira do corpo o que estava guardado ao limpar a sala, e o lugar fica livre para a próxima arma.
+- b3c24d3: Foguete com ar, motor e autodestruição reais (`ExplosiveDef.flight`): o arrasto do ar freia a granada lançada, o motor de sustentação do PG-7V queima de 0,1 a 1,1 s, e só o PG-7V se autodestrói (4,5 s). Disparado para o céu, o foguete sobe, perde velocidade, faz o arco e cai no chão (ou explode no ar no tempo real dele). Granada sem `flight` segue como antes.
+
+### Patch Changes
+
+- Updated dependencies [62e8b6a]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [f9b37c3]
+  - @adatechnology/game-contracts@0.59.0
+
 ## 0.17.3
 
 ### Patch Changes

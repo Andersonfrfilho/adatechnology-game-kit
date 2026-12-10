@@ -1,5 +1,20 @@
 # @adatechnology/game-contracts
 
+## 0.59.0
+
+### Minor Changes
+
+- 62e8b6a: O cano da arma na mão aponta para o que a mira cobre. `ModuleHost.aimTarget()` (novo, opcional) diz onde a linha da mira encontra o mundo (o raio do olho na 1ª pessoa, o da câmera de ombro na 3ª); a sala de teste o empresta (`body-frames.ts`, um raio por quadro) e o `game-weapons-three` gira o que atira (`turnBoreOnto`) em volta do ponto do cano junto da empunhadura até a linha do cano passar por esse ponto, nas duas câmeras e em toda mira; duas armas convergem nele. Mirando pela alça o cano fica paralelo sob ela, e a arma em recarga (ou o arco sem puxar) sai da mira aos poucos. Antes a arma ficava paralela à mira fora da linha do olho (e pistola, submetralhadora curta e duas armas seguiam só metade da inclinação): o cano passava ao lado da mira (até 51° a −70°) e o traçante saía da boca em ângulo com ele.
+
+  Os lugares das mãos são assentados na arma com o grupo da mão em repouso: a palma no meio de uma peça (o punho do arco) saía pela face que o giro da arma anterior escolhia, e o arco depois de uma arma girada ficava 7,6 cm fora da pegada dele.
+
+- dc97a9e: Controles de registro (chuveiro, torneira, boca do fogão, válvula do gás): o controle diz para que lado o registro gira agora (`ItemControl.turn`: eixo e ângulo no objeto, abrindo para um lado e fechando para o outro) e o gesto `turn` gira a mão em volta desse eixo e para esse lado (`HostGesture.turn`, `GestureHandParams.turn`), em vez de girar sempre um quarto de volta para o mesmo lado. Vale na sala de teste e na casa.
+- f9b37c3: Os dedos e o polegar fecham na superfície da arma que a mão segura, pelo mesmo `createFingerWrap` dos itens: o polegar não some mais dentro da arma ao mirar. `HeldTool` (game-contracts) é a arma que cada mão segura como desenhada; o módulo a empresta junto com os alvos (`setHandTargets(source, seat, held)`) e a sala chama `grasp` dos braços da 1ª pessoa e do corpo da 3ª com ela. O módulo de armas responde pelo nó desenhado (`Viewmodel.heldObject`, `WeaponFx.held`). O fechamento (`createFingerWrap`) passa a tratar o dedo que toca a coisa em todos os giros (polegar sob o guarda-mão): escolhe o giro com menos dele dentro, medido por paridade de cruzamentos em cada malha.
+
+### Patch Changes
+
+- 8f92f2f: Ferramentas de duas mãos em 3ª pessoa (picareta, machado, lança, katana, pá, marreta, tacos): seguras pelo cabo à frente do peito, de cabeça para cima e cruzadas para o ombro de apoio, nunca no ombro como arma. O repouso é função da pegada e do corpo: o cotovelo procura o giro a partir do lado padrão (não de onde estava); a mão pedida para onde o último alcance a deixou, medido no corpo, fica com aquele braço (o alcance não reproduzia a própria resposta e a ferramenta deslizava quadro a quadro); e o peito gira para a pegada de apoio do repouso (`HandTargets.chestToward`, novo no contrato), não para onde a mão de apoio foi parar. A mão de apoio fechada num cabo que atravessa o punho gira em volta dele para o pulso ficar na sua faixa.
+
 ## 0.58.0
 
 ### Minor Changes

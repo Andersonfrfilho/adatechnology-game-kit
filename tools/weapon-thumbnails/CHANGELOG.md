@@ -1,5 +1,26 @@
 # @adatechnology/weapon-thumbnails-tool
 
+## 0.0.95
+
+### Patch Changes
+
+- Updated dependencies [b695b6f]
+- Updated dependencies [45d59b7]
+- Updated dependencies [62e8b6a]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [ed40222]
+- Updated dependencies [a755cef]
+- Updated dependencies [2dd8ffd]
+- Updated dependencies [737964d]
+- Updated dependencies [ebeae52]
+- Updated dependencies [bf9d453]
+- Updated dependencies [2dc3844]
+- Updated dependencies [f9b37c3]
+- Updated dependencies [b3c24d3]
+  - @adatechnology/game-weapons@0.18.0
+  - @adatechnology/game-weapons-three@0.33.0
+  - @adatechnology/game-items-three@0.14.9
+
 ## 0.0.94
 
 ### Patch Changes

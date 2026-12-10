@@ -1,5 +1,26 @@
 # @adatechnology/game-urban-three
 
+## 0.7.6
+
+### Patch Changes
+
+- 8623a7d: The urban kit draws no tree of its own: `drawPine`, `drawTree`, `kit.props.pine`, `kit.props.tree`, the `crown` part (`CrownPart`, `b.crown`) and the `trunk`, `pines` and `crowns` colours of `PropColors` are gone. A neighbourhood pattern always plants through the plant provider: without `providers.plant` it uses `createPlantProvider()` (species of `game-vegetation-species`, drawn by the plant resolver of `game-urban-three`).
+- Updated dependencies [87cf302]
+- Updated dependencies [62e8b6a]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [2fa8113]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [46f0787]
+- Updated dependencies [499d75c]
+- Updated dependencies [f9b37c3]
+- Updated dependencies [756a954]
+- Updated dependencies [8623a7d]
+  - @adatechnology/game-render-three@0.7.0
+  - @adatechnology/game-contracts@0.59.0
+  - @adatechnology/game-vegetation@0.3.0
+  - @adatechnology/game-vegetation-species@0.4.0
+  - @adatechnology/game-urban@1.0.0
+
 ## 0.7.5
 
 ### Patch Changes

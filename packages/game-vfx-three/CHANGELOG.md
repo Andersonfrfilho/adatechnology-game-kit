@@ -1,5 +1,25 @@
 # @adatechnology/game-vfx-three
 
+## 0.11.18
+
+### Patch Changes
+
+- 5964d4d: `tracer` emitter: a burning tracer is a hot point with a steady light riding on its round for `values.life` seconds, never under 0.01 rad of the view (`Glow.minAngle`).
+  `smoke_trail` puffs grow with the spacing so the trail stays a line down a long flight. The effect shaders hold what lies past the far plane on it, so a burst or a
+  tracer in the sky is drawn past the view distance. The test room lights the AT4 round's tracer from the launch.
+- Updated dependencies [87cf302]
+- Updated dependencies [b48e019]
+- Updated dependencies [62e8b6a]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [49cd170]
+- Updated dependencies [f9b37c3]
+- Updated dependencies [c6f8819]
+- Updated dependencies [5964d4d]
+  - @adatechnology/game-render-three@0.7.0
+  - @adatechnology/game-vfx@0.25.0
+  - @adatechnology/game-contracts@0.59.0
+
 ## 0.11.17
 
 ### Patch Changes

@@ -1,5 +1,68 @@
 # @adatechnology/game-test-room
 
+## 1.19.0
+
+### Minor Changes
+
+- 62e8b6a: O cano da arma na mão aponta para o que a mira cobre. `ModuleHost.aimTarget()` (novo, opcional) diz onde a linha da mira encontra o mundo (o raio do olho na 1ª pessoa, o da câmera de ombro na 3ª); a sala de teste o empresta (`body-frames.ts`, um raio por quadro) e o `game-weapons-three` gira o que atira (`turnBoreOnto`) em volta do ponto do cano junto da empunhadura até a linha do cano passar por esse ponto, nas duas câmeras e em toda mira; duas armas convergem nele. Mirando pela alça o cano fica paralelo sob ela, e a arma em recarga (ou o arco sem puxar) sai da mira aos poucos. Antes a arma ficava paralela à mira fora da linha do olho (e pistola, submetralhadora curta e duas armas seguiam só metade da inclinação): o cano passava ao lado da mira (até 51° a −70°) e o traçante saía da boca em ângulo com ele.
+
+  Os lugares das mãos são assentados na arma com o grupo da mão em repouso: a palma no meio de uma peça (o punho do arco) saía pela face que o giro da arma anterior escolhia, e o arco depois de uma arma girada ficava 7,6 cm fora da pegada dele.
+
+- 09d816d: Folha desenhada em várias peças (a gaveta da penteadeira e da escrivaninha: frente, puxador e caixa; a porta da sauna: tábua, vidro e maçaneta) é uma folha só: a mão a pega pela frente e o clipe `open_*` move todas as peças juntas (`RoomLeaf.parts`, `createItemLeaves`). Sentar num assento cujo caminho de entrada passa por uma folha do próprio objeto (a sauna) abre a folha com a mão antes de o corpo passar (`SeatingOptions.openWay`); fechada e sem abrir, o corpo não entra. `pushable` do item é lido vivo. E também alcança os usos do objeto em que o corpo está (o box do chuveiro: shampoo na mão debaixo da água), com a mão livre e o olhar em nada, ou com uma peça na mão (`AimedActionsOptions.around`, `RoomControls.standingIn`).
+
+### Patch Changes
+
+- 4bb1cef: O que está numa prateleira cai quando ela some. `SlotSpec.on` diz em que partes de destruição cada vaga se apoia; a montagem da casa (`assembleHouseholdType`) mede isso das tábuas desenhadas logo abaixo da vaga (ou da parte em que ela anda, ou das vagas de baixo) e escreve no spec de todo cômodo que desenha a peça (`HouseholdAssembly.slotSupports`). `drawSlotContents` e `createContentsView` levam o apoio para `userData.contents.on`, e a sala solta a pilha como item solto assim que nenhuma dessas partes está inteira na peça, quando uma parte sai como peça própria e quando a peça tomba mais de 45°.
+- 6a7158a: Água não é alvo duro: foguete e granada de 40 mm (espoleta de impacto) atravessam a superfície com o respingo, como toda carga lançada, e explodem no que encontram debaixo d'água (o fundo, o que estiver nele); a explosão vira a coluna de água branca da explosão submersa, sem bola de fogo em cima do lago.
+- ed40222: Guardar a arma (tecla J, spec 025 A4): arma longa vai às costas pela bandoleira só com o acessório `sling` montado; sem ele, cai no chão. `weaponHandsOf(arsenal, id, fitted)` diz se a arma tem bandoleira (`WeaponHands.sling`), `HandWeapon.sling` leva isso ao plano das mãos e `planStow` pendura a arma com bandoleira às costas (`BACK_SLOT`), o peito só com as costas ocupadas. Em 1ª pessoa a mão leva a arma pela vista no caminho entre a mão e o corpo (`HOLSTER_VIEW`, opção `eye` de `createHolsteredWeapons`): antes ela sumia em poucos quadros, sem a mão aparecer. `HeldHands.clear` tira do corpo o que estava guardado ao limpar a sala, e o lugar fica livre para a próxima arma.
+- 77537fb: O log da sala guarda a sessão inteira: só as linhas de desempenho por quadro (`slow_frame`, `long_frame`, `long_task`, `gc_pause`) têm limite (as 5.000 mais novas); as mais antigas saem e a primeira linha do log (`log_trimmed`) diz quantas saíram, de que tipo e entre que horas. Antes o log inteiro ficava nas últimas 5.000 linhas, e uma sessão de 29 min com quadros lentos chegava só com os últimos 3,5 min.
+- dc97a9e: Controles de registro (chuveiro, torneira, boca do fogão, válvula do gás): o controle diz para que lado o registro gira agora (`ItemControl.turn`: eixo e ângulo no objeto, abrindo para um lado e fechando para o outro) e o gesto `turn` gira a mão em volta desse eixo e para esse lado (`HostGesture.turn`, `GestureHandParams.turn`), em vez de girar sempre um quarto de volta para o mesmo lado. Vale na sala de teste e na casa.
+- c7b8a98: Usos entre as palmas (lavar as mãos com e sem sabonete, ensaboar-se, lavar e enxaguar a louça: `HandUseDef.between: 'palms'`): as chaves giram o par de mãos a partir das palmas juntas diante do peito (`PALMS_HAND`, `palmsHandTurn`, `itemPoseBetweenPalms`), não os eixos do próprio item, e a outra mão fica de frente para a que segura (`facingHand`), palma com palma, com o item entre elas. Antes a mão que segura saía virada conforme as proporções de cada item (sabonete no dorso, dedos para o olho, braços tortos) e a outra ficava ao lado, com a palma para o mesmo lado. Escovar os dentes passa a levar a ponta da escova à boca (`entersTheMouth`) com a mão ao lado, o dorso para fora.
+- f9b37c3: Os dedos e o polegar fecham na superfície da arma que a mão segura, pelo mesmo `createFingerWrap` dos itens: o polegar não some mais dentro da arma ao mirar. `HeldTool` (game-contracts) é a arma que cada mão segura como desenhada; o módulo a empresta junto com os alvos (`setHandTargets(source, seat, held)`) e a sala chama `grasp` dos braços da 1ª pessoa e do corpo da 3ª com ela. O módulo de armas responde pelo nó desenhado (`Viewmodel.heldObject`, `WeaponFx.held`). O fechamento (`createFingerWrap`) passa a tratar o dedo que toca a coisa em todos os giros (polegar sob o guarda-mão): escolhe o giro com menos dele dentro, medido por paridade de cruzamentos em cada malha.
+- 99fe9e1: A mão fecha no que está no punho, não na caixa do item: `gripSectionsOf` mede a seção do desenho no meio de cada eixo e `gripOfItem` (opção `sections`) usa essa seção para a profundidade e o fechamento dos dedos. Um item de cabo comprido (o desentupidor) tinha a caixa da largura da cabeça e os dedos ficavam abertos longe do cabo. A sala de testes mede e passa as seções ao pegar uma peça.
+- c6f8819: Rastro de fumaça dos foguetes: `smoke_trail` é um emissor novo do `game-vfx` (`play('smoke_trail', ponto, { track })`), que deixa a fumaça 3D do mundo ao longo do caminho do que voa, um sopro a cada 25 cm do caminho andado no quadro (sem buraco por mais rápido que seja), com o espaçamento dobrando a cada 160 sopros para caber no pool num voo longo. A sala toca o rastro em todo foguete com motor (RPG-7, M72, AT4, Carl Gustaf) enquanto o motor queima.
+- 5964d4d: `tracer` emitter: a burning tracer is a hot point with a steady light riding on its round for `values.life` seconds, never under 0.01 rad of the view (`Glow.minAngle`).
+  `smoke_trail` puffs grow with the spacing so the trail stays a line down a long flight. The effect shaders hold what lies past the far plane on it, so a burst or a
+  tracer in the sky is drawn past the view distance. The test room lights the AT4 round's tracer from the launch.
+- Updated dependencies [87cf302]
+- Updated dependencies [b695b6f]
+- Updated dependencies [b48e019]
+- Updated dependencies [7023b19]
+- Updated dependencies [62e8b6a]
+- Updated dependencies [4aa9ce5]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [741ddab]
+- Updated dependencies [fad33c8]
+- Updated dependencies [ed40222]
+- Updated dependencies [594ff13]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [c7b8a98]
+- Updated dependencies [49cd170]
+- Updated dependencies [81fa24d]
+- Updated dependencies [fd3b09f]
+- Updated dependencies [499d75c]
+- Updated dependencies [f9b37c3]
+- Updated dependencies [99fe9e1]
+- Updated dependencies [c6f8819]
+- Updated dependencies [b3c24d3]
+- Updated dependencies [a485465]
+- Updated dependencies [5964d4d]
+  - @adatechnology/game-render-three@0.7.0
+  - @adatechnology/game-fluids-three@0.6.28
+  - @adatechnology/game-weapons@0.18.0
+  - @adatechnology/game-vfx@0.25.0
+  - @adatechnology/game-destruction-three@1.12.2
+  - @adatechnology/game-contracts@0.59.0
+  - @adatechnology/game-audio@0.16.7
+  - @adatechnology/game-destruction@0.44.0
+  - @adatechnology/game-player@0.18.0
+  - @adatechnology/game-items@0.11.0
+  - @adatechnology/game-kit-defaults@1.8.1
+  - @adatechnology/game-fluids@0.8.8
+  - @adatechnology/game-runtime@0.3.23
+  - @adatechnology/game-terrain@0.9.24
+  - @adatechnology/game-terrain-three@0.7.6
+
 ## 1.18.0
 
 ### Minor Changes

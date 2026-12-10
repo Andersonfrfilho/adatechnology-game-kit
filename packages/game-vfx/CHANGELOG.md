@@ -1,5 +1,19 @@
 # @adatechnology/game-vfx
 
+## 0.25.0
+
+### Minor Changes
+
+- c6f8819: Rastro de fumaça dos foguetes: `smoke_trail` é um emissor novo do `game-vfx` (`play('smoke_trail', ponto, { track })`), que deixa a fumaça 3D do mundo ao longo do caminho do que voa, um sopro a cada 25 cm do caminho andado no quadro (sem buraco por mais rápido que seja), com o espaçamento dobrando a cada 160 sopros para caber no pool num voo longo. A sala toca o rastro em todo foguete com motor (RPG-7, M72, AT4, Carl Gustaf) enquanto o motor queima.
+- 5964d4d: `tracer` emitter: a burning tracer is a hot point with a steady light riding on its round for `values.life` seconds, never under 0.01 rad of the view (`Glow.minAngle`).
+  `smoke_trail` puffs grow with the spacing so the trail stays a line down a long flight. The effect shaders hold what lies past the far plane on it, so a burst or a
+  tracer in the sky is drawn past the view distance. The test room lights the AT4 round's tracer from the launch.
+
+### Patch Changes
+
+- b48e019: A luz da explosão só se apaga depois do pico: o tremor de ±15 % a ~10 Hz do Laboratório (0,85 + 0,15 sen 60t) fazia a cena piscar enquanto a luz caía. Vale para todas as explosões do catálogo.
+- 49cd170: Míssil: 1 s de chama e 4 s de fumaça. As explosões do M72, AT4 e PG-7V fumam 3,6 s (antes 6 a 7 s) e o rastro do motor vive 2,4 a 4 s (antes até 5 s).
+
 ## 0.24.0
 
 ### Minor Changes

@@ -1,5 +1,53 @@
 # @adatechnology/game-weapons-three
 
+## 0.33.0
+
+### Minor Changes
+
+- 62e8b6a: O cano da arma na mão aponta para o que a mira cobre. `ModuleHost.aimTarget()` (novo, opcional) diz onde a linha da mira encontra o mundo (o raio do olho na 1ª pessoa, o da câmera de ombro na 3ª); a sala de teste o empresta (`body-frames.ts`, um raio por quadro) e o `game-weapons-three` gira o que atira (`turnBoreOnto`) em volta do ponto do cano junto da empunhadura até a linha do cano passar por esse ponto, nas duas câmeras e em toda mira; duas armas convergem nele. Mirando pela alça o cano fica paralelo sob ela, e a arma em recarga (ou o arco sem puxar) sai da mira aos poucos. Antes a arma ficava paralela à mira fora da linha do olho (e pistola, submetralhadora curta e duas armas seguiam só metade da inclinação): o cano passava ao lado da mira (até 51° a −70°) e o traçante saía da boca em ângulo com ele.
+
+  Os lugares das mãos são assentados na arma com o grupo da mão em repouso: a palma no meio de uma peça (o punho do arco) saía pela face que o giro da arma anterior escolhia, e o arco depois de uma arma girada ficava 7,6 cm fora da pegada dele.
+
+- ed40222: Guardar a arma (tecla J, spec 025 A4): arma longa vai às costas pela bandoleira só com o acessório `sling` montado; sem ele, cai no chão. `weaponHandsOf(arsenal, id, fitted)` diz se a arma tem bandoleira (`WeaponHands.sling`), `HandWeapon.sling` leva isso ao plano das mãos e `planStow` pendura a arma com bandoleira às costas (`BACK_SLOT`), o peito só com as costas ocupadas. Em 1ª pessoa a mão leva a arma pela vista no caminho entre a mão e o corpo (`HOLSTER_VIEW`, opção `eye` de `createHolsteredWeapons`): antes ela sumia em poucos quadros, sem a mão aparecer. `HeldHands.clear` tira do corpo o que estava guardado ao limpar a sala, e o lugar fica livre para a próxima arma.
+- f9b37c3: Os dedos e o polegar fecham na superfície da arma que a mão segura, pelo mesmo `createFingerWrap` dos itens: o polegar não some mais dentro da arma ao mirar. `HeldTool` (game-contracts) é a arma que cada mão segura como desenhada; o módulo a empresta junto com os alvos (`setHandTargets(source, seat, held)`) e a sala chama `grasp` dos braços da 1ª pessoa e do corpo da 3ª com ela. O módulo de armas responde pelo nó desenhado (`Viewmodel.heldObject`, `WeaponFx.held`). O fechamento (`createFingerWrap`) passa a tratar o dedo que toca a coisa em todos os giros (polegar sob o guarda-mão): escolhe o giro com menos dele dentro, medido por paridade de cruzamentos em cada malha.
+
+### Patch Changes
+
+- 45d59b7: Ferramentas e lâminas na mão: o oco do punho fecha sobre o eixo do cabo (`HAND_FIST`), medido pelo corte do cabo no ponto da pegada (`crossSectionCentre`), e não mais sobre o centro da caixa do item; machado, cutelo, pé de cabra, foice, martelo e pá deixam de ficar ao lado da mão. O taco recua com as mãos na altura do ombro para não passar pela cabeça, e a mão de apoio da pá desce 27 cm no cabo.
+- 8f92f2f: Ferramentas de duas mãos em 3ª pessoa (picareta, machado, lança, katana, pá, marreta, tacos): seguras pelo cabo à frente do peito, de cabeça para cima e cruzadas para o ombro de apoio, nunca no ombro como arma. O repouso é função da pegada e do corpo: o cotovelo procura o giro a partir do lado padrão (não de onde estava); a mão pedida para onde o último alcance a deixou, medido no corpo, fica com aquele braço (o alcance não reproduzia a própria resposta e a ferramenta deslizava quadro a quadro); e o peito gira para a pegada de apoio do repouso (`HandTargets.chestToward`, novo no contrato), não para onde a mão de apoio foi parar. A mão de apoio fechada num cabo que atravessa o punho gira em volta dele para o pulso ficar na sua faixa.
+- a755cef: Barra de armas: as ferramentas que a Galeria não desenhou (martelo, machado, cutelo, facão, taco, pé de cabra e as outras 30 desenhadas por um item do `game-items-three`) ganham a miniatura do modelo que a mão segura, não mais a caixa genérica do balcão. Causa: o gerador de miniaturas (`tools/weapon-thumbnails`) desenhava o prop de caixas para toda arma sem modelo da Galeria; agora usa o mesmo `buildWeaponModel` da mão (item, explosivo do arremessável, e só então o prop).
+- 2dd8ffd: Recarga cartucho a cartucho (calibre 12 de bomba e semiautomática, alavanca, ferrolho, M32, M79, lança-granadas avulsos): a mão de apoio fica na telha, no guarda-mão ou no punho da frente enquanto a outra vai ao cinto buscar cada cartucho. O limite de alcance entre as mãos media a mão de apoio contra a mão que estava no cinto e a arrastava até 27 cm para fora da arma a cada cartucho; agora mede contra a pega da arma.
+- 737964d: Armas longas com trilho: a massa de mira dianteira fica apoiada no que está embaixo dela (trilho do guarda-mão, bloco de gás ou o cano nu), e não mais a uma altura fixa sobre o eixo do cano. Na CBC Pump ela flutuava 11,2 mm acima do cano (Benelli M4, IMBEL IA2 e Colt M4A1 também). A massa entra em `parts.sights` (`front_sight`).
+- ebeae52: Mira no botão direito em toda arma: o olho vai para a linha das miras da arma (`sightLineOf`): pelo vidro da luneta quando ela tem uma, senão por cima da massa de mira, subindo o que for preciso para passar sobre a alça e o que houver entre o rosto e a massa; a massa (ou o vidro) fica no meio da tela, na frente do plano próximo e à vista. As miras que ficam ao lado do tubo (AT4, Carl Gustaf, RPG-7) levam a arma de lado até o olho, como as reais. A linha é medida no quadro da própria arma, pelas matrizes locais, e dá a mesma em qualquer giro da arma no mundo (antes, medida pelas caixas do mundo, mudava com a câmera). A coronha do M32 desce da dobradiça para trás e fica abaixo da linha do colimador (estava 3,4 cm acima e enchia a vista ao mirar).
+- bf9d453: Miras desenhadas como as reais, para o olho mirando em 1ª pessoa ver o alvo através delas: toda luneta, ponto vermelho e ocular é um tubo aberto em volta do vidro (`tubeX` do kit, sem tampa maciça) e toda alça de dioptro tem o furo (`peep`, `ModelParts.aperture`). A linha das miras de uma arma com dioptro passa pelo meio do furo até o topo da massa (`sightLineOf`). Vale para `scope` (todas as lunetas e ópticas acessório), o PGO-7 do RPG-7, a mira do Carl Gustaf, o colimador do M32, a óptica da alça do G36 e o ponto vermelho sobre ela (a perna da frente da alça vira um arco), o SUSAT do L85A2, a mira do Tavor, a janela da óptica do PS90, a alça rebatível da AT4 e as abas do M72 (dioptro atrás, retículo transparente na frente). O vidro das ópticas (`M.lens`) passa de opacidade 0,9 para 0,35: continua tingido, mas o alvo aparece através dele.
+- 2dc3844: Mira em 1ª pessoa com o olho onde o atirador o põe: nas armas longas, o rosto no pente da coronha, o olho 12 cm à frente da soleira (antes ficava 4 cm atrás dela, e a soleira enchia o pé da vista da CBC Pump); nos lança-rojões, o olho a 6 cm atrás da ocular ou da alça. A linha das miras passa a ser medida só do olho para a frente (`EyeRule` em `sightLineOf`). Arma sem pente onde o rosto deitaria (o lança-granadas de baixo do cano sozinho, um carregador por cima como o do P90) segue com o olho atrás dela.
+- Updated dependencies [87cf302]
+- Updated dependencies [b695b6f]
+- Updated dependencies [b48e019]
+- Updated dependencies [62e8b6a]
+- Updated dependencies [6299565]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [741ddab]
+- Updated dependencies [ed40222]
+- Updated dependencies [594ff13]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [49cd170]
+- Updated dependencies [35babfc]
+- Updated dependencies [aca8447]
+- Updated dependencies [f9b37c3]
+- Updated dependencies [c6f8819]
+- Updated dependencies [b3c24d3]
+- Updated dependencies [a485465]
+- Updated dependencies [5964d4d]
+  - @adatechnology/game-render-three@0.7.0
+  - @adatechnology/game-weapons@0.18.0
+  - @adatechnology/game-vfx@0.25.0
+  - @adatechnology/game-contracts@0.59.0
+  - @adatechnology/game-floorplan-three@14.0.0
+  - @adatechnology/game-audio@0.16.7
+  - @adatechnology/game-vfx-three@0.11.18
+  - @adatechnology/game-items-three@0.14.9
+
 ## 0.32.5
 
 ### Patch Changes

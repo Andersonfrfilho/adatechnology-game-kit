@@ -1,5 +1,16 @@
 # @adatechnology/game-vehicles
 
+## 0.14.2
+
+### Patch Changes
+
+- 851e2d1: Cada porta do veículo tem o seu clipe de abrir e fechar (`open_door_front_left`, `close_door_front_left`…), além do `open_doors` que abre todas. A sala faz uma folha por clipe e pega cada uma pela primeira peça: com um clipe só para as quatro portas, o carro tinha uma folha só, puxada pela porta dianteira esquerda, e o E na porta de trás ou no vidro de outra porta não abria nada (ou abria as quatro, com a mão atravessando o carro).
+- Updated dependencies [62e8b6a]
+- Updated dependencies [8f92f2f]
+- Updated dependencies [dc97a9e]
+- Updated dependencies [f9b37c3]
+  - @adatechnology/game-contracts@0.59.0
+
 ## 0.14.1
 
 ### Patch Changes
