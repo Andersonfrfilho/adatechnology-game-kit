@@ -751,3 +751,40 @@ Measured, third person, blow 1, default look, right hand, with each sample and e
   3. Chosen by the smallest jump between laid samples: always the short way, so nothing changes.
   - The game-weapons layer cannot choose: it sees only the tool, not the arm's twist branch.
 - **Open; the fix belongs in the arm-aware lay.** A sample must be laid on the twist and swivel branch of the sample before it, so the forearm's turn stays continuous: clamp toward the previous twist rather than the nearest end, and seed the swivel with it. Or the drawn windup and recovery must interpolate the arm's state between holds, not the hand's turn. This is a design change to `layHeld` / `arm-reach`, not a limit. Gates unchanged; no code change kept: melee-grip 66, melee-hands-first 20, two-hand-seat 11, aim-strike 18, tool-grip-body 0, edge-forward 129/129.
+
+### 12.18 Arm continuity through the blow: the seed is not enough (2026-12-10)
+
+Measured on `feat/lista-bugs-r2` at e0e28127f with Node 22, test bodies built with `phasesOfClip`. Baseline counts: melee-grip 66, melee-hands-first 20, two-hand-seat 11,
+aim-strike 18, strike-clear-of-body 13, edge-forward 129/129, tool-grip-body 0. Nothing in this section is committed. The patch is
+`~/.cache/gk-bugs-tmp/lista-r2-arm-continuous-wip3.patch`.
+
+- **The guard.** `arm-turn-rate.test.ts` checks every melee weapon (28) × both hands × 1p and 3p. For each pair of drawn frames it reads the forearm's twist and the elbow's swivel. Bound: 2 × 1000°/s × 1/60 s =
+  33.3° per frame. 1000°/s sits at the low end of forearm rotation in fast sport strokes. Throwing reaches higher (humeral rotation, Fleisig et al. 1995, *Am J Sports Med* 23(2)).
+  **At HEAD it fails 72/112.** Most maxima are 140–179° per frame. 1p fails 36/56, 3p 36/56.
+- **Variants tried. None of them keeps the five counts:**
+
+| variant | melee-grip | hands-first | two-hand-seat | aim-strike | clear-of-body | guard failed |
+|---|---|---|---|---|---|---|
+| HEAD | 66 | 20 | 11 | 18 | 13 | 72 |
+| wip2: hard clamp seed ± armStep on twist and swivel, windup/recover only | 65 | 20 | 14 | 18 | 18 | 70 |
+| vA: seed picks the twist **end** only (never clamps a twist in range), trials only, windup/recover | 68 | 20 | 12 | 18 | 17 | 72 |
+| v1: vA + drawn arm keeps last frame's forearm as its seed | 68 | 21 | 12 | 18 | 17 | 72 |
+| vB: v1 + every sample of the path seeded from the one before | 68 | 21 | 12 | 18 | 17 | 72 |
+
+  - On e0e28127f the hard clamp does not starve aim-strike (18). The 18→124 in progress.md came from the bodies without blow phases.
+  - The seed costs holds even as a tie-break between the two twist ends. Some samples are held only on the end nearer the asked turn, and stay held when the neighbour flips.
+- **What the guard sees, traced frame by frame (3p, right-handed axe, blow 1):**
+  - The support forearm flips from +91.7° to −89.9° (frames 8→9). The drawn-arm seed (v1) removes this flip.
+  - Several jumps remain:
+    - The elbow swivels 140–144° in one frame (support f5→f6, working f27→f28). That frame's elbow bend also drops 102°→32°→7° (`elbowMin`). This is the swivel search's full-range scan taking another hollow.
+    - The working forearm turns about 47° a frame in the clip's own windup (f3→f5). The hand target itself turns that fast. This is not the solver.
+    - Recovery frames 27–31: twist 55° → −14° → 89° → 89° → −59°. These are the frames blended into the rest hold.
+  - 1p does not change in any variant (36/56, the same maxima). Its forearm is read off the joints (hinge = upper × forearm). The swivel is searched afresh each frame (`first-person/arms.ts` `swivelForWrist`), with no twist range.
+- **Conclusion.** The forearm seed handles only one of four sources of jumps, and in the decision's trials it costs holds. To pass, a guard at a physiological rate would also need:
+  1. a swivel search that does not take a far hollow in one frame (3p live and 1p);
+  2. a windup target turned no faster than the arm (the clip's or the stroke's ease);
+  3. a recovery-to-rest blend on one twist branch.
+  
+  The counts show that the hold tests (melee-grip, two-hand-seat, clear-of-body) currently pass partly *because* the arm takes the end or hollow nearest the asked turn each sample. A continuous arm
+  must trade some of those holds unless the asked path is made continuous first (§12.17: the lay is per sample). Owner decision: either the asked path is laid arm-aware first (2, 3), or the
+  count rule allows the trade.
