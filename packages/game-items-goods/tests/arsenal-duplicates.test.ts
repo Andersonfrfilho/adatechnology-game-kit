@@ -26,7 +26,7 @@ describe('one item per real object across the goods and the arsenal', () => {
     const clashes: string[] = []
     for (const item of arsenalItems) {
       const weapon = item.weapon === undefined ? undefined : arsenal.weapons.get(item.weapon)
-      const names = new Set([item.id, ...PREFIXES.filter((prefix) => item.id.startsWith(prefix)).map((prefix) => item.id.slice(prefix.length)), ...(weapon ? [weapon.id, snake(weapon.name)] : [])])
+      const names = new Set([item.id, ...PREFIXES.filter((prefix) => item.id.startsWith(prefix)).map((prefix) => item.id.slice(prefix.length)), ...(weapon ? [weapon.id, ...(weapon.name === undefined ? [] : [snake(weapon.name)])] : [])])
       for (const name of names) if (goodsIds.has(name)) clashes.push(`${item.id} ~ ${name}`)
     }
     expect(clashes).toEqual([])
