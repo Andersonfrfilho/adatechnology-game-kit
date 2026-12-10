@@ -20,6 +20,8 @@ const DT = 1 / 60
 const HELD = 60
 /** A blow's first frame may cost this much (ms) once its decision was made ahead. */
 const FIRST_FRAME_MS = 2
+/** Trials a deferred unit of the "three blows" room runs per frame (`splitEvery`): the room's progress counts trials, not the machine's milliseconds. */
+const PREPARED_TRIALS = 1000
 
 const rooms: TestRoom[] = []
 afterEach(() => {
@@ -82,7 +84,9 @@ describe('a blow decided before the attack', () => {
   for (const camera of ['third', 'first'] as const) {
     for (const [id, hands] of [['axe', 2], ['machete', 1], ['knife', 1]] as const) {
       it(`${camera} person, ${id} in ${hands} hand${hands === 2 ? 's' : ''}: three blows on a held aim start at once, as the ones decided at the attack`, () => {
-        const ahead = roomFor(camera, true)
+        // the prepared decision cut by trials, not by the frame's time: on a loaded machine the time-cut queue lagged and the third blow was not prepared within `HELD`
+        // frames (a unit spends up to about 1300 trials, so 1000 finishes one in two frames, whatever the machine's speed)
+        const ahead = roomFor(camera, PREPARED_TRIALS)
         const late = roomFor(camera, false)
         const blows: number[][] = [[], []]
         for (const [at, { room }] of [ahead, late].entries()) {
