@@ -29,17 +29,34 @@ afterEach(() => {
 
 type Counts = { prepared: number; late: number; beginMs: number }
 
-/** A room with the weapons module, a body looking down -z, and the module's blow counters. `deferred: false` lends the module no deferred queues: every blow is decided at the attack. */
-const roomFor = (camera: 'first' | 'third', deferred: boolean): { room: TestRoom; counts: () => Counts } => {
+/**
+ * The module's deferred queues with each unit's frame time spent after `trials` clock reads: a prepared decision stopped at that point of its trials, whatever the machine's speed.
+ */
+const splitEvery = (host: ModuleHost, trials: number): ModuleHost['defer'] =>
+  (queue, options) =>
+    host.defer!({ ...queue, run: (deadline) => {
+      let read = 0
+      return queue.run(deadline, () => (read++ < trials ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY))
+    } }, options)
+
+/**
+ * A room with the weapons module, a body looking down -z, and the module's blow counters. `deferred: false` lends the module no deferred queues: every blow is decided at the attack;
+ * a number, queues whose units stop after that many trials (`splitEvery`).
+ */
+const roomFor = (camera: 'first' | 'third', deferred: boolean | number): { room: TestRoom; counts: () => Counts } => {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const arms = createFirstPersonArms(THREE, { rig: { elbowView: [null, null] }, clips: FIRST_PERSON_CLIPS })
   const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal, firstPersonArms: arms, dominantHand: 'R' })
   rooms.push(room)
   const weapons = createWeaponsTestModule({ locale: 'en', sound: false, arsenal })
-  const loaded: TestableModule = deferred
+  const loaded: TestableModule = deferred === true
     ? weapons
-    : { ...weapons, attach: (host: ModuleHost) => weapons.attach!(new Proxy(host, { get: (target, key) => (key === 'defer' ? undefined : Reflect.get(target, key)) })) }
+    : {
+        ...weapons,
+        attach: (host: ModuleHost) =>
+          weapons.attach!(new Proxy(host, { get: (target, key) => (key === 'defer' ? (deferred === false ? undefined : splitEvery(target, deferred)) : Reflect.get(target, key)) })),
+      }
   expect(room.loadModule(loaded).problems).toEqual([])
   room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { cascade: false }), { strikeClips: ATTACK_CLIPS }))
   room.setCameraMode(camera)
@@ -89,6 +106,34 @@ describe('a blow decided before the attack', () => {
         expect(blows[0]).toEqual(blows[1])
       }, 120000)
     }
+    // a unit stopped inside a sample's trial left that sample's elbow seed on the trial, and the next decision started its unseeded trials from it: the grown body's police baton
+    // went 77 mm into the hip in one run and not in the next, as the frame's time fell (specs/golpe-na-mira-design.md §12.15)
+    it(`${camera} person: blows drawn the same wherever the frame's time stops the prepared decision`, () => {
+      const drawn = (deferred: boolean | number): number[] => {
+        const { room } = roomFor(camera, deferred)
+        room.look([0, 1.7, 5], [0, 1.6, -11])
+        room.setTool('police_baton')
+        const out: number[] = []
+        for (let frame = 0; frame < HELD; frame++) room.update(DT)
+        // the second blow right after the first: decided at the attack, after units of its prepared decision stopped part-way
+        for (let blow = 0; blow < 2; blow++) {
+          room.use()
+          out.push(...drawnBlow(room, 50))
+        }
+        rooms.splice(rooms.indexOf(room), 1)
+        room.dispose()
+        return out
+      }
+      const late = drawn(false)
+      expect(late.length).toBeGreaterThan(0)
+      // the same blows: what a decision made over a few frames replays of its trials is rounded apart from one made at once by 1e-15 (the leaked seed moved the baton by 1.7 m)
+      for (const trials of [20, 63, 130]) {
+        const split = drawn(trials)
+        expect(split.length).toBe(late.length)
+        const apart = split.reduce((most, value, at) => Math.max(most, Math.abs(value - late[at]!)), 0)
+        expect(apart, `units stopped after ${trials} trials draw the blows ${apart} apart`).toBeLessThan(1e-9)
+      }
+    }, 240000)
     it(`${camera} person: an aim moved after the decision was made leaves the blow to the attack`, () => {
       const { room, counts } = roomFor(camera, true)
       room.setTool('axe')

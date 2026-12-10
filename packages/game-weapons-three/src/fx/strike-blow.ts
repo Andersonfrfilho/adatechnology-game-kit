@@ -245,7 +245,9 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
       return kept.ok ? kept.numbers : null
     }
     if (at >= 0 && prep.fresh > 0 && prep.clock!() >= prep.deadline) {
+      // the unit stops inside the sample asking: its elbows' seed goes with it, or the next decision's unseeded trials would start from it (where the frame's time ran out)
       targets.strike = null
+      trial.swivel = undefined
       throw OUT_OF_TIME
     }
     const tried = options.trialReach!(targets, who)
