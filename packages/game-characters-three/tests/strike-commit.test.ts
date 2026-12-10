@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
-import { ATTACK_CLIPS, clipPhases } from '@adatechnology/game-characters-people'
+import { ATTACK_CLIPS, clipPhases, phasesOfClip } from '@adatechnology/game-characters-people'
 
 import { createPlayerAvatar } from '../src'
 
@@ -17,7 +17,7 @@ const COMMIT = { hipTurn: 0.5, chestTurn: 0.5, lean: 0.3, followTurn: 0.4 } as c
 const STEP = 0.18
 
 const standing = (): Avatar => {
-  const avatar = createPlayerAvatar(THREE, { cascade: false })
+  const avatar = createPlayerAvatar(THREE, { cascade: false, phasesOfClip })
   avatar.root.rotation.set(0, Math.PI, 0) // the body's front is +z, the look -z
   avatar.update(DT, { speed: 0, running: false, crouch: false, down: false, armed: false, pitch: 0 })
   avatar.root.updateMatrixWorld(true)

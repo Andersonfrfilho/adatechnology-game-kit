@@ -9,7 +9,7 @@
 // (or death) lays it down, and being grabbed plays the Bestiário clip `grabbed_bitten_human` until the player is let go. three.js comes from the page (`options.THREE`,
 // else `window.__THREE`): the bundle never carries a second copy.
 import { POSE_CLIPS } from '@adatechnology/game-characters'
-import { ATTACK_CLIPS, ATTACK_CLIP_LOCALES } from '@adatechnology/game-characters-people'
+import { ATTACK_CLIPS, ATTACK_CLIP_LOCALES, phasesOfClip } from '@adatechnology/game-characters-people'
 import { PLAYER_DEFAULTS, createPlayer } from '@adatechnology/game-player'
 import { createPlayerTestModule } from '@adatechnology/game-player/testing'
 import { createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
@@ -81,7 +81,7 @@ export function loadInto(room, options = {}) {
   if (!THREE) throw new Error('PlayerArea.loadInto needs three.js: pass { THREE } or expose it as window.__THREE')
   const locale = localeOf(options)
   const previous = /** @type {(import('@adatechnology/game-test-room').RoomAvatar & { avatar?: { dispose?: () => void } }) | null} the body `toRoomAvatar` fitted keeps the player's avatar */ (room.avatar)
-  const avatar = createPlayerAvatar(THREE, options.avatar)
+  const avatar = createPlayerAvatar(THREE, { phasesOfClip, ...options.avatar })
   room.setAvatar(toRoomAvatar(avatar, defaultCharacterClips()))
   previous?.avatar?.dispose?.()
   const playerModule = createModule(options)

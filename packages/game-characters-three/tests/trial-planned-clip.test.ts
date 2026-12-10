@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
-import { ATTACK_CLIPS, clipPhases } from '@adatechnology/game-characters-people'
+import { ATTACK_CLIPS, clipPhases, phasesOfClip } from '@adatechnology/game-characters-people'
 
 import { createPlayerAvatar, toRoomAvatar } from '../src'
 
@@ -14,7 +14,7 @@ const CLIP = 'knife_slash'
 const COMMIT = { hipTurn: 0.5, chestTurn: 0.5, lean: 0.3, followTurn: 0.4 } as const
 
 const standing = (): ReturnType<typeof toRoomAvatar> => {
-  const body = createPlayerAvatar(THREE, { cascade: false })
+  const body = createPlayerAvatar(THREE, { cascade: false, phasesOfClip })
   body.root.rotation.set(0, Math.PI, 0)
   const avatar = toRoomAvatar(body, { strikeClips: ATTACK_CLIPS })
   for (let frame = 0; frame < 30; frame++) avatar.update(DT, { speed: 0, running: false, crouch: false, down: false, armed: false, pitch: 0 })

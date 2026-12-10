@@ -35,7 +35,7 @@ import { projectileModel, splitArrowModel } from '@adatechnology/game-weapons-th
 import { terrainLotsGround } from '@adatechnology/game-terrain-three'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
 import { createKitWorkers, defaultCharacterClips, defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
-import { PUNCH_COMBO } from '@adatechnology/game-characters-people'
+import { PUNCH_COMBO, phasesOfClip } from '@adatechnology/game-characters-people'
 
 // build.mjs defines __ROOM_FULL__: true on the default page (the teams' content is loaded after this script), false on the bare room the other areas build over
 /* global __ROOM_FULL__ */
@@ -214,7 +214,7 @@ if (room.audio && params.get('localaudio') !== '0' && location.protocol.startsWi
 // The first person stays the default; pages that load an area (`window.__THREE` is for them) may start in third.
 // `?body=female` puts a woman's body in (how the body uses things that differ by sex, a toilet); `?hair=short|bun|long|buzz|bald|afro` picks the hair style, `?hairc=RRGGBB` its colour
 const bodySpec = { ...(params.get('body') === 'female' ? { fem: true, hs: 'long' } : {}), ...(params.has('hair') ? { hs: params.get('hair') } : {}), ...(params.has('hairc') ? { hair: params.get('hairc') } : {}) }
-room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { ...(Object.keys(bodySpec).length > 0 ? { spec: bodySpec } : {}), ...(params.get('body') === 'female' ? { shirtColor: 0xa8436e } : {}) }), defaultCharacterClips()))
+room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, ...(Object.keys(bodySpec).length > 0 ? { spec: bodySpec } : {}), ...(params.get('body') === 'female' ? { shirtColor: 0xa8436e } : {}) }), defaultCharacterClips()))
 if (params.get('cam') === 'third') room.setCameraMode('third')
 // V is the camera; say it once, in the room's language
 room.log.add({ channel: 'action', type: 'hint', text: locale === 'en' ? 'Press V for 1st/3rd person (your body shows in the 3rd).' : 'Aperte V para 1ª/3ª pessoa (seu corpo aparece na 3ª).' })

@@ -15,7 +15,6 @@ import {
 import type { GaitProfile, PoseClip, PoseClipEvent, PoseClipRegistry } from '@adatechnology/game-characters'
 import { BODY_SQUAT, HAND_HOOK, PLUNGE_STROKE_SECONDS, squatHipDrop } from '@adatechnology/game-contracts'
 import type { ArmShell, BlowPhases, BodyClearance, HandPose, HandStrike, HandTargets, StrikeCommitShares, Vec3 } from '@adatechnology/game-contracts'
-import { phasesOfClip } from '@adatechnology/game-characters-people'
 
 import preset from '../presets/player-avatar.json'
 import { createBodyFoam } from './body-foam'
@@ -104,6 +103,8 @@ export type PlayerAvatarOptions = {
   readonly shirtColor?: number
   /** The clips `play(id)` finds. Default: a registry with `POSE_CLIPS`. */
   readonly clips?: PoseClipRegistry
+  /** The blow phases a clip's own events mark (`phasesOfClip` of game-characters-people, which the composer gives: the body imports no content). Default: none, so a blow's commit does not move the body. */
+  readonly phasesOfClip?: (clip: Pick<PoseClip, 'events'>) => BlowPhases | null
   /** Seconds to blend a clip in and out. Default 0.12. */
   readonly blend?: number
   /** Seconds the body takes to go down (the shader's `fk` smoothstep). 0 is instant. Default 0.3. */
@@ -414,6 +415,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const animator = createRigAnimator({ gaits: { [rig.type]: profile } })
   const clips = options.clips ?? createPoseClipRegistry(POSE_CLIPS)
   const blendDefault = options.blend ?? CLIP_BLEND
+  const phasesOf = options.phasesOfClip ?? ((): BlowPhases | null => null)
   const fallSeconds = options.fallSeconds ?? FALL_SECONDS
   const smooth = options.cascade ?? true
   const clipCascade = options.clipCascade ?? CLIP_CASCADE
@@ -590,7 +592,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       return
     }
     let phases = phasesByClip.get(run.clip.id)
-    if (phases === undefined) phasesByClip.set(run.clip.id, (phases = phasesOfClip(run.clip)))
+    if (phases === undefined) phasesByClip.set(run.clip.id, (phases = phasesOf(run.clip)))
     if (!phases) return
     commitWeightsInto(phases, run.clip.duration, run.time, ask.strike.commit.followTurn, committed.weights)
     strikeCommit.apply(ask as StrikeCommitAsk, committed.weights)
@@ -1362,7 +1364,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     }
     // and on the clip's own pose at that moment: its trunk turns and bends between now and then too (read and put back once per blow, not per frame)
     if (tried) strikeCommit.restore()
-    const phases = tried && run ? phasesOfClip(run.clip) : null
+    const phases = tried && run ? phasesOf(run.clip) : null
     const before = phases && run ? readPose() : null
     if (tried) {
       const at = strike.at ?? phases?.impact
