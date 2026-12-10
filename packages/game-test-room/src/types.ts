@@ -11,7 +11,6 @@
 import type { BlastPacingOptions, KitLoading as RoomLoading, KitWorldGraphicsOptions } from '@adatechnology/game-kit-defaults/world'
 import type { LightBudget } from '@adatechnology/game-render-three'
 import type { BodyVitalsState } from '@adatechnology/game-player'
-import type { ArrowPiecesOf } from './arrow-flights'
 import type * as THREE_NS from 'three'
 import type { AudioEngine } from '@adatechnology/game-audio'
 import type { BlastOptions, DestructibleSpec, DestructionEvent, DestructionOptions, DestructionWorld, Vec3 } from '@adatechnology/game-destruction'
@@ -50,6 +49,13 @@ import type { CameraMode, KickLeg, PunchHand, RoomAvatar, RoomAvatarState, Third
 import type { TestTable, TestTableOptions } from './test-table'
 
 export type ThreeNamespace = typeof THREE_NS
+
+/** The pieces a broken arrow goes into (game-weapons-three `splitArrowModel`). */
+export type ArrowPiecesOf = (model: THREE_NS.Object3D, breakAt: number, pointOff: boolean) => {
+  readonly front: { readonly model: THREE_NS.Object3D; readonly length: number }
+  readonly back: { readonly model: THREE_NS.Object3D; readonly length: number }
+  readonly point: { readonly model: THREE_NS.Object3D; readonly length: number } | null
+} | null
 
 /** The size of a catalogue item's model, metres: `w` along x, `d` along z, `h` up. */
 export interface ItemSize {
