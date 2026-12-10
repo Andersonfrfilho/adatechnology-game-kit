@@ -4,6 +4,7 @@ import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import { HAND_FIST, HAND_HOOK } from '@adatechnology/game-contracts'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 
 import { createWeaponsTestModule } from '../src'
 import { VIEWMODEL_NODE_NAME } from '../src/laser-raycast'
@@ -175,7 +176,7 @@ describe('a drawn bow in the hands', () => {
     const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: Object.assign(stubRenderer(), { domElement: canvas }), ui: false, arsenal, firstPersonArms: arms, dominantHand: draws })
     rooms.push(room)
     expect(room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal })).problems).toEqual([])
-    room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { cascade: false })))
+    room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, cascade: false })))
     room.setCameraMode(mode)
     room.look([0, 1.7, 5], [0, 1.7, -11])
     room.setTool('recurve_bow')

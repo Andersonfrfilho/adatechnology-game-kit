@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import { ARM_REACH, createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 import type { HandTargets } from '@adatechnology/game-contracts'
 
 import { createWeaponsTestModule } from '../src'
@@ -27,7 +28,7 @@ type Setup = { room: TestRoom; palm: (side: Side) => THREE.Vector3 | null; eye: 
 const setupRoom = (camera: Camera, dominant: Side): Setup => {
   const container = document.createElement('div')
   document.body.appendChild(container)
-  const avatar = createPlayerAvatar(THREE, { cascade: false })
+  const avatar = createPlayerAvatar(THREE, { phasesOfClip, cascade: false })
   const renderer = stubRenderer()
   const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer, ui: false, arsenal, dominantHand: dominant, firstPersonArms: createFirstPersonArms(THREE, {}) })
   rooms.push(room)

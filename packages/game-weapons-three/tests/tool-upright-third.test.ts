@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import type { TestRoomItem } from '@adatechnology/game-test-room'
-import { ATTACK_CLIPS } from '@adatechnology/game-characters-people'
+import { ATTACK_CLIPS, phasesOfClip } from '@adatechnology/game-characters-people'
 import { createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
 import { weaponHandsOf } from '@adatechnology/game-weapons'
 
@@ -45,7 +45,7 @@ const headWay = (id: string, hand: 'R' | 'L'): THREE.Vector3 => {
   const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [itemOf(id)], renderer: stubRenderer(), ui: false, arsenal, dominantHand: hand })
   rooms.push(room)
   room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal }))
-  room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { cascade: false }), { strikeClips: ATTACK_CLIPS }))
+  room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, cascade: false }), { strikeClips: ATTACK_CLIPS }))
   // picked up as a player does, looking down at it from above
   room.setCameraMode('first')
   room.look([0, 1.7, 0.5], [0, 1.7, -11])

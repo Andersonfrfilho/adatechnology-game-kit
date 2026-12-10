@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 
 import { createWeaponsTestModule } from '../src'
 import { roomPhysics } from './support/room-physics'
@@ -29,7 +30,7 @@ const roomWith = (camera: 'first' | 'third', id: string, sling: boolean): { room
   const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer, ui: false, arsenal, firstPersonArms: arms })
   rooms.push(room)
   expect(room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal })).problems).toEqual([])
-  room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { cascade: false })))
+  room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, cascade: false })))
   room.setCameraMode(camera)
   room.setTool(id)
   if (sling) fitSling(room)

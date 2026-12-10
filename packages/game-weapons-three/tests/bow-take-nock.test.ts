@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 import { HAND_FIST } from '@adatechnology/game-contracts'
 
 import { createWeaponsTestModule, projectileModel, splitArrowModel } from '../src'
@@ -33,7 +34,7 @@ const emptyBowOverArrow = (dominantHand: 'R' | 'L', path: keyof typeof PATHS = '
   const way = PATHS[path]
   const container = document.createElement('div')
   document.body.appendChild(container)
-  const avatar = createPlayerAvatar(THREE, { cascade: false })
+  const avatar = createPlayerAvatar(THREE, { phasesOfClip, cascade: false })
   const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal, dominantHand, firstPersonArms: createFirstPersonArms(THREE, {}), projectileModel: (quality) => projectileModel(THREE, quality), arrowPieces: (model, at, point) => splitArrowModel(THREE, model, at, point) })
   rooms.push(room)
   room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal }))

@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import type { DeferredQueue, HandTargets, ModuleHost, ReachTrialOf, TestableModule } from '@adatechnology/game-contracts'
-import { ATTACK_CLIPS, FIRST_PERSON_CLIPS } from '@adatechnology/game-characters-people'
+import { ATTACK_CLIPS, FIRST_PERSON_CLIPS, phasesOfClip } from '@adatechnology/game-characters-people'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
 
 import { createWeaponsTestModule } from '../src'
@@ -44,7 +44,7 @@ describe('a body read after the reach answers as its update left it', () => {
         const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal, firstPersonArms: arms, dominantHand: 'R' })
         rooms.push(room)
         expect(room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal })).problems).toEqual([])
-        const body = createPlayerAvatar(THREE, { cascade: false })
+        const body = createPlayerAvatar(THREE, { phasesOfClip, cascade: false })
         const chestTurn = new THREE.Quaternion()
         const seen = { frame: [] as number[], drain: [] as number[], chestFrame: 0, chestDrain: 0 }
         const probe: TestableModule = {

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
-import { ATTACK_CLIPS } from '@adatechnology/game-characters-people'
+import { ATTACK_CLIPS, phasesOfClip } from '@adatechnology/game-characters-people'
 import { createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
 import { MELEE_FAMILIES } from '@adatechnology/game-weapons'
 
@@ -92,7 +92,7 @@ const depthIntoBody = (room: TestRoom, meshes: readonly THREE.Mesh[], shift: THR
 const measure = (id: string, body: Body): { depth: number; frame: string } => {
   const container = document.createElement('div')
   document.body.appendChild(container)
-  const avatar = createPlayerAvatar(THREE, { cascade: false, ...(body.heightMetres ? { heightMetres: body.heightMetres } : {}) })
+  const avatar = createPlayerAvatar(THREE, { phasesOfClip, cascade: false, ...(body.heightMetres ? { heightMetres: body.heightMetres } : {}) })
   if (body.arm !== 1) shortenArms(avatar, body.arm)
   const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal })
   rooms.push(room)

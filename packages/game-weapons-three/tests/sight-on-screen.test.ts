@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { FIRST_PERSON_CLIPS } from '@adatechnology/game-characters-people'
+import { FIRST_PERSON_CLIPS, phasesOfClip } from '@adatechnology/game-characters-people'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
@@ -130,7 +130,7 @@ function aim(id: string): Aimed {
     return attach(host)
   }
   expect(room.loadModule(module).problems).toEqual([])
-  room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { cascade: false })))
+  room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, cascade: false })))
   room.camera.aspect = VIEW.width / VIEW.height
   room.camera.updateProjectionMatrix()
   room.setCameraMode('first')

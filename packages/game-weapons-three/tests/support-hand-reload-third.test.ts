@@ -4,6 +4,7 @@ import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import type { HandTargets } from '@adatechnology/game-contracts'
 import { createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 
 import { createWeaponsTestModule } from '../src'
 import { roomPhysics } from './support/room-physics'
@@ -29,7 +30,7 @@ const offSegment = (point: readonly number[], from: readonly number[], to: reado
 const worstOffShaft = (id: string): { readonly worst: number; readonly frames: number } => {
   const container = document.createElement('div')
   document.body.appendChild(container)
-  const avatar = toRoomAvatar(createPlayerAvatar(THREE, { cascade: false }))
+  const avatar = toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, cascade: false }))
   let asked: HandTargets | null = null
   const reach = avatar.reach.bind(avatar)
   avatar.reach = (targets: HandTargets | null, view?: Parameters<typeof reach>[1]): void => {

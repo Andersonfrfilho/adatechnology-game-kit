@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import type { HandTargets, ModuleHost } from '@adatechnology/game-contracts'
-import { ATTACK_CLIPS, FIRST_PERSON_CLIPS } from '@adatechnology/game-characters-people'
+import { ATTACK_CLIPS, FIRST_PERSON_CLIPS, phasesOfClip } from '@adatechnology/game-characters-people'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
 
 import { roomPhysics } from './support/room-physics'
@@ -31,7 +31,7 @@ describe('a reach is tried on the arms the player sees, or on the body', () => {
       rooms.push(room)
       let host: ModuleHost | null = null
       room.loadModule({ id: 'probe', name: 'Probe', group: 'Probe', items: () => [], attach: (lent) => ((host = lent), () => undefined) })
-      const avatar = toRoomAvatar(createPlayerAvatar(THREE, { cascade: false }), { strikeClips: ATTACK_CLIPS })
+      const avatar = toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, cascade: false }), { strikeClips: ATTACK_CLIPS })
       room.setAvatar(avatar)
       room.setCameraMode(camera)
       room.look([0, 1.7, 5], [0, 1.7, -11])

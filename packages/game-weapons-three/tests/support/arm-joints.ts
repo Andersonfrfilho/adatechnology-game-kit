@@ -16,6 +16,7 @@ import {
 import { createWeaponsTestModule } from '../../src'
 import { hasWeaponModel } from '../../src/models'
 import { VIEWMODEL_NODE_NAME } from '../../src/laser-raycast'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 import { roomPhysics } from './room-physics'
 import { arsenal, stubRenderer } from './reload-room'
 
@@ -59,7 +60,7 @@ export const setupRoom = (camera: Camera, body: Body): { room: TestRoom; sample:
   const container = document.createElement('div')
   document.body.appendChild(container)
   const arms = createFirstPersonArms(THREE, {})
-  const avatar = createPlayerAvatar(THREE, { cascade: false, ...(body.heightMetres ? { heightMetres: body.heightMetres } : {}) })
+  const avatar = createPlayerAvatar(THREE, { phasesOfClip, cascade: false, ...(body.heightMetres ? { heightMetres: body.heightMetres } : {}) })
   if (body.arm !== 1) shortenArms(avatar, body.arm)
   const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal, firstPersonArms: arms })
   rooms.push(room)

@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { MELEE_FAMILIES } from '@adatechnology/game-weapons'
 import type { MeleeAttack } from '@adatechnology/game-weapons'
-import { ATTACK_CLIPS, clipPhases } from '@adatechnology/game-characters-people'
+import { ATTACK_CLIPS, clipPhases, phasesOfClip } from '@adatechnology/game-characters-people'
 import { ARM_REACH, BODY_COMMIT, createPlayerAvatar } from '@adatechnology/game-characters-three'
 
 import { FAMILY_MOTIONS, sampleToolMotion } from '../src/fx/tool-motion'
@@ -43,7 +43,7 @@ const channelAt = (clipId: string, channel: string, time: number): number => {
 
 /** The arm's strike envelope, metres of the body. */
 const armEnvelope = (): { readonly near: number; readonly far: number } => {
-  const avatar = createPlayerAvatar(THREE, { cascade: false })
+  const avatar = createPlayerAvatar(THREE, { phasesOfClip, cascade: false })
   avatar.update(1 / 60, { speed: 0, running: false, crouch: false, down: false, armed: false, pitch: 0 })
   avatar.root.updateMatrixWorld(true)
   return avatar.reachEnvelope('R', { strike: true })

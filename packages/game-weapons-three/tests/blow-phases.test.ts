@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import type { HostEvent } from '@adatechnology/game-contracts'
-import { ATTACK_CLIPS, FIRST_PERSON_CLIPS, clipPhases } from '@adatechnology/game-characters-people'
+import { ATTACK_CLIPS, FIRST_PERSON_CLIPS, clipPhases, phasesOfClip } from '@adatechnology/game-characters-people'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
 import { MELEE_FAMILIES } from '@adatechnology/game-weapons'
 
@@ -33,7 +33,7 @@ describe('a blow sends the phases of its body clip with the tool motion', () => 
       expect(room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal })).problems).toEqual([])
       const motions: Extract<HostEvent, { type: 'motion' }>[] = []
       room.loadModule({ id: 'probe', name: 'Probe', group: 'Probe', items: () => [], attach: (host) => host.on((event) => void (event.type === 'motion' && motions.push(event))) })
-      room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { cascade: false }), { strikeClips: ATTACK_CLIPS }))
+      room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, cascade: false }), { strikeClips: ATTACK_CLIPS }))
       room.setTool(id)
       for (let frame = 0; frame < 60; frame++) room.update(1 / 60)
       room.use()

@@ -8,6 +8,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom, TestRoomItem } from '@adatechnology/game-test-room'
 import { createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 
 import { createWeaponsTestModule } from '../src'
 import { roomPhysics } from './support/room-physics'
@@ -42,7 +43,7 @@ describe('a take refused with the hands full and the jar dropped leave the left 
     const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [jar('honey'), jar('cracker')], renderer: stubRenderer(), ui: false, arsenal })
     rooms.push(room)
     room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal }))
-    const avatar = createPlayerAvatar(THREE, { cascade: false })
+    const avatar = createPlayerAvatar(THREE, { phasesOfClip, cascade: false })
     room.setAvatar(toRoomAvatar(avatar))
     room.setCameraMode('first')
     room.look([0, 1.7, 0.5], [0, 1.7, -11])

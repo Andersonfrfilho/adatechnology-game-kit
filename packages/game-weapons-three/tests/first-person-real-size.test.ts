@@ -4,6 +4,7 @@ import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import type { ModuleHost, TestableModule } from '@adatechnology/game-contracts'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 
 import { createWeaponsTestModule } from '../src'
 import { hasWeaponModel } from '../src/models'
@@ -48,7 +49,7 @@ const heldPose = (camera: 'first' | 'third', id: string, lenses: Array<number | 
   const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal, firstPersonArms: createFirstPersonArms(THREE, {}) })
   rooms.push(room)
   expect(room.loadModule(recording(lenses)).problems).toEqual([])
-  room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { cascade: false })))
+  room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, cascade: false })))
   room.setCameraMode(camera)
   room.look([0, 1.7, 5], [0, 1.6, -11])
   room.setTool(id)

@@ -11,7 +11,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import type { ModuleHost, Vec3 } from '@adatechnology/game-contracts'
-import { ATTACK_CLIPS, FIRST_PERSON_CLIPS, clipPhases } from '@adatechnology/game-characters-people'
+import { ATTACK_CLIPS, FIRST_PERSON_CLIPS, clipPhases, phasesOfClip } from '@adatechnology/game-characters-people'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
 import { MELEE_FAMILIES, MELEE_GRIPS, meleeFamilyOf } from '@adatechnology/game-weapons'
 
@@ -60,7 +60,7 @@ const roomFor = (camera: 'first' | 'third', hand: 'R' | 'L', look: Look): AimedR
   const attach = module.attach?.bind(module)
   const lend = (lent: ModuleHost): ModuleHost => (host = { ...lent, aimTarget: () => aimed(lent) })
   expect(room.loadModule({ ...module, attach: (lent: ModuleHost) => (attach ? attach(lend(lent)) : () => {}) }).problems).toEqual([])
-  room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { cascade: false }), { strikeClips: ATTACK_CLIPS }))
+  room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, cascade: false }), { strikeClips: ATTACK_CLIPS }))
   room.setCameraMode(camera)
   room.look([0, 1.7, 5], [...LOOK_AT[look]])
   return { room, aimTarget: () => host?.aimTarget?.() ?? null, setSurface: (at) => void (surface = at) }

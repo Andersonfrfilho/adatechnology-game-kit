@@ -8,7 +8,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import type { ModuleHost, TestableModule } from '@adatechnology/game-contracts'
-import { ATTACK_CLIPS, FIRST_PERSON_CLIPS } from '@adatechnology/game-characters-people'
+import { ATTACK_CLIPS, FIRST_PERSON_CLIPS, phasesOfClip } from '@adatechnology/game-characters-people'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
 
 import { createWeaponsTestModule } from '../src'
@@ -60,7 +60,7 @@ const roomFor = (camera: 'first' | 'third', deferred: boolean | number): { room:
           weapons.attach!(new Proxy(host, { get: (target, key) => (key === 'defer' ? (deferred === false ? undefined : splitEvery(target, deferred)) : Reflect.get(target, key)) })),
       }
   expect(room.loadModule(loaded).problems).toEqual([])
-  room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { cascade: false }), { strikeClips: ATTACK_CLIPS }))
+  room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, cascade: false }), { strikeClips: ATTACK_CLIPS }))
   room.setCameraMode(camera)
   room.look([0, 1.7, 5], [0, 1.7, -11])
   const metrics = weapons.metrics!('en')

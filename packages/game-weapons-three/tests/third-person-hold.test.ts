@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import { createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 
 import { createWeaponsTestModule } from '../src'
 import { VIEWMODEL_NODE_NAME } from '../src/laser-raycast'
@@ -22,7 +23,7 @@ describe('the gun on the body in third person', () => {
   it.each(['glock_17', 'ak_47', 'hk_ump9', 'remington_870'])('%s is held at the pocket of the right shoulder, not raised into the view', (id) => {
     const container = document.createElement('div')
     document.body.appendChild(container)
-    const avatar = createPlayerAvatar(THREE, { cascade: false })
+    const avatar = createPlayerAvatar(THREE, { phasesOfClip, cascade: false })
     const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal })
     rooms.push(room)
     room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal }))

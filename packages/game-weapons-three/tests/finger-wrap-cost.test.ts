@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar, TestRoom } from '@adatechnology/game-test-room'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 import { FINGER_WRAP, FINGER_WRAP_WORK } from '@adatechnology/game-characters-three/testing'
 
 import { createWeaponsTestModule } from '../src'
@@ -52,7 +53,7 @@ const reloadWrapCost = (id: string, camera: 'first' | 'third'): Cost => {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const arms = createFirstPersonArms(THREE, {})
-  const avatar: RoomAvatar = toRoomAvatar(createPlayerAvatar(THREE, { cascade: false }))
+  const avatar: RoomAvatar = toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, cascade: false }))
   const spent: Spent = { ms: 0, units: 0 }
   timed(arms, spent)
   timed(avatar, spent)
