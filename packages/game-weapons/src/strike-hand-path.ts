@@ -999,7 +999,8 @@ const carryOut = (input: HandPathInput, sample: HandPathSample): void => {
     copy(s.base, sample.grip)
     copy(s.direction, s.away)
     want.radius = reach * RADIUS_STEP * 2
-    if (!fitRadius(input, s.base, s.direction, s.tool)) {
+    // a step that leaves the grip where it stood (a grip on the elbow's fold, its way out running into the fold) is no step: tried longer, it clears the fold
+    if (!fitRadius(input, s.base, s.direction, s.tool) || fit.radius < EPSILON) {
       reach++
       continue
     }
