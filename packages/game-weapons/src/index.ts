@@ -1,5 +1,7 @@
 export { createRng } from './rng'
 export { AMMO, ammoId, ammoIgnition, resolveLoad } from './ammo'
+export { cartridgeKg, magazineMass, MAGAZINES } from './magazines'
+export type { MagazineMass } from './magazines'
 export { createArsenal, CALIBERS, WEAPONS, EXPLOSIVES, ATTACHMENTS, ARCHETYPE_IDS, DEFAULT_LOADOUT, muzzleEnergy, checkArsenal } from './arsenal'
 export { DEFAULT_RULES, GALLERY_HEAT } from './rules'
 export { barrelMassOf, coolingTimeConstant, decayHeat, roundsToWarning, roundsToWarningOf } from './heat'
