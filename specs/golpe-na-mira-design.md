@@ -723,3 +723,31 @@ tool-grip-body's grown police baton (77 mm at blow 2, frame 22) passed in some r
   - Acceptance by `tableLeads` only: cast_iron_skillet and nail_bat pass, melee-grip 66 → 64, two-hand-seat 11 → 6, aim-strike 18 → 17. But edge-forward 129 → 127 (third person, left-handed meat_cleaver 0.38 and hatchet 0.25): the whole chord leads, but the drawn strike does not.
   - Acceptance also requiring every step of the strike to lead (carried by its share of the trunk's motion): edge-forward 129/129, but no gain (melee-grip and two-hand-seat back to the same sets). Requiring every later chord to the impact instead: left-handed meat_cleaver still 0.38.
   - Hammer 41.7, hatchet 37, machete 34.4, sickle 19.3 and meat_cleaver 54.1 do not fit on any plane up to ±45°. Their table's strike samples are past the arm's hold, so a plane alone does not fix them. Open. Patches: `~/.cache/gk-bugs-tmp/lista-r2-step2-diagonal*.patch`.
+
+### 12.17 Why the arm does not hold the hammer, hatchet, machete, sickle and meat_cleaver (2026-12-10)
+
+Measured, third person, blow 1, default look, right hand, with each sample and each drawn frame asked of the working arm (`arm-reach` `reachOnce`). The numbers come from a throwaway probe: instrumentation in `arm-reach.ts`, `strike-blow.ts` and `strike-stroke.ts`, all removed.
+
+- **§12.16's premise does not hold.** In the final decision, the strike's samples are held (`HandPath.fits` true for the hammer) and `tableLeads` is true for all five tools. The drawn strike turns onto the table by 2.3°–6.4°. The 41.7°/37°/34.4°/19.3°/54.1° in `melee-grip` are one- or two-frame spikes in the **recovery** (frames 20–22) and, for the hatchet, in the windup (frame 3). They are not in the strike.
+- **What binds.** At the spike, the drawn hand needs the forearm twisted past its range, and the wrist bent past its range too:
+
+| tool (R) | frame | hand off | forearm twist asked (limit ±92°) | swivel (limit ±86°) | wrist after twist limit | one limit opened that holds it |
+|---|---|---|---|---|---|---|
+| hammer | 20 | 37.5° | −130° | −144° needed | extension 88°, ulnar 19° | twist ±172° (0.0°), swivel ±172° (0°), flexion/extension ±120° (0°); ulnar 35° does not (28°) |
+| machete | 20 | 34.4° | 126° | at the limit, −86° | — | twist ±172°, swivel −147°, flexion/extension ±120° |
+| sickle | 20 | 29.9° | −99° | 157° needed | extension 99° | swivel ±172°, flexion/extension ±120°; twist does not (27°) |
+| meat_cleaver | 22 | 44.8° | −141° | — | extension 81°, ulnar 33° | none at full; swivel ±172° → 3.0°, flexion/extension ±120° → 4.0° |
+| hatchet | 3 (windup) / 20 | 31.6° / 23.4° | 128° / 18° | at the limit, 86° | ulnar 36°–53° | frame 3: none; frame 20: swivel −172°, flexion/extension ±120° |
+
+  - The left hand stays under 12° on every frame (machete 8.7° worst).
+  - Each fix asks past the human arm: pronation/supination ~80–90° (already 92°), humeral rotation ~170° in all, extension ~60–70°, ulnar ~35°. **No data limit within human ranges holds these frames.** The grip data is not the cause: the hand sits where the model's handle is.
+- **The source: the recovery is laid sample by sample, on opposite ends of the forearm.**
+  - Each windup or recovery sample turns the tool the shortest way between its ends (`solveBetween` → `edgeBetween`). The arm cannot follow that way: the samples ask twists of 163°, 136°, −160° and −121° (hammer, recovery shares 0.125–0.5).
+  - `layHeld` then lays each sample as the arm holds it. Each lay is right on its own: asked again, the arm holds it within 0–1.2°. But one sample is laid at the forearm's +92° end and the next at its −92° end, with the swivel going from −86° to +32°.
+  - So neighbouring held samples are 93°–118° of tool turn apart (hammer 118°, hatchet 105°, machete 112°, knife 52°, cleaver 56°). The drawn hand slerps between two holds that no continuous arm motion joins, and the arm misses at the frames in between.
+- **Tried, not committed** (`~/.cache/gk-bugs-tmp/lista-r2-hold-recover-way-experiment.patch`):
+  1. Unwinding the recovery's roll about the tool by 2π. Rejected: about the tool it is a wrist bend, not a forearm twist. Hammer 37.5° → 62°.
+  2. Turning the recovery the far way round its ends. Unconditionally: machete 34.4° → 4.8° and sickle 29.9° → 7.9°, but hammer → 39°, meat_cleaver → 53.5° and knife 31° → 54°. Chosen by the fewest laid samples: the wrong way for four tools.
+  3. Chosen by the smallest jump between laid samples: always the short way, so nothing changes.
+  - The game-weapons layer cannot choose: it sees only the tool, not the arm's twist branch.
+- **Open; the fix belongs in the arm-aware lay.** A sample must be laid on the twist and swivel branch of the sample before it, so the forearm's turn stays continuous: clamp toward the previous twist rather than the nearest end, and seed the swivel with it. Or the drawn windup and recovery must interpolate the arm's state between holds, not the hand's turn. This is a design change to `layHeld` / `arm-reach`, not a limit. Gates unchanged; no code change kept: melee-grip 66, melee-hands-first 20, two-hand-seat 11, aim-strike 18, tool-grip-body 0, edge-forward 129/129.
