@@ -644,3 +644,44 @@ On top of R7 (a06b447f0). Measured with `strike-clear-of-body.test.ts` (depth in
 - The least-deep keep alone (`zz-least-deep-with-c3.patch`, no tip) is worse than the farthest: right crowbar 8.6 cm, right iron pipe 4.6, left nail bat 9.8.
 
 Cause 2 failed twice: stopped. What the measures point at: the windup's grip path, not only its tool. The chord from the rest's grip to the strike's start passes the hands beside the head on an overhead lift, and no tool turn about grips there clears it; the grips need a path of their own (around the head, as the arm lifts), which is the windup asked of the arm (§12.7, Cause B).
+
+### 12.13 Arm on the whole arc, owner's decision (b) (2026-12-10): built, measured, parked
+
+On top of 31c1d937c. Patch kept outside the tree: `~/.cache/gk-bugs-tmp/zz-arc-arm-chain-wip.patch` (8 files, no probes).
+
+What was built:
+- **Every sample asked of the arm.** §12.7 try 3 without its probes: the windup's and recovery's samples are asked (`HandPathHold.lay`); one the arm doesn't hold is laid as the arm holds it, up to 3 times. The stroke draws the table's turn at every windup and recovery sample, eased between samples (`strike-stroke` `tableTurns`, `betweenInto`). The ends stay the stroke's.
+- **One continuous elbow along the path.** `HandStrike.swivel` (trial only) gives where each elbow's swivel search starts. `ReachTrial.swivel` gives back where it went. The 3p `armReach.trial` seeds `frames.swivel` from it and reports it. `strike-blow` keeps each sample's swivel per trial step and starts a sample from its neighbour before (else after) along the path. The swivels are reset per table, and the prepared decision's journal keeps them (9 numbers a trial), so a replay seeds the same way. 1p isn't chained: `first-person/arms.ts` scans the whole swivel range afresh each frame (no memory), so a seed in the trial would make the table disagree with the drawing.
+- **A laid sample kept out of the body.** A laid windup or recovery tool that isn't clear has its grip carried on out with the laid tool, then laid again.
+- `strike-hand-path-hold.test.ts`: `path.held` now covers the windup and recovery, which this test arm (no `lay`) doesn't hold. The assertion moved to every strike and follow-through sample's `held`. Evidence: the owner's decision (b) asks those samples; the test's own comment said "of the strike's and the follow-through's samples only".
+
+Gates (before at 31c1d937c → after):
+
+| Suite | Before | After |
+|---|---|---|
+| melee-grip | 68 | 67 |
+| melee-hands-first | 23 | 20 |
+| aim-strike | 18 | 18 |
+| two-hand-seat | 16 | 12 |
+| side-handle-baton | 2 | 2 |
+| edge-forward | 129/129 pass | 129/129 pass |
+| strike-stroke | pass | 25/25 pass |
+| game-weapons strike-hand-path* | — | 38/38 pass |
+| tool-grip-body | 4 | **5** (regression) |
+
+The tool-grip-body regression:
+- New failure: short body police baton, 23.7 mm into the trunk at frame 2.
+- Deeper: grown kabar 28 → 55 mm, knife 23 → 44 mm, tactical knife 12 → 38 mm, all at frame 2.
+- Frame 2 lies between the rest (k = 0, kept as the stroke's) and windup sample 1, which is now the arm's laid turn. The drawn tool goes into the trunk or a leg there. The table's clearance (R7 capsules, the trunk from 0.12 to 0.57 m up the chest) doesn't see it: carrying the laid sample out didn't change a number.
+- Not committed because of this. What it needs: the clearance has to cover the legs and the hip, where a one-hand blade rests, and the eased turn between samples has to be checked as well as the samples.
+
+Decision cost, the same 32 late blows (3p and 1p, axe, machete, knife, katana, bat, crowbar, hatchet, baton, two blows each, no deferred queue), ms per decision:
+
+| | min | median | p90 | max |
+|---|---|---|---|---|
+| HEAD | 7.4 | 81.8 | 392 | 463 |
+| Patch | 10.2 | 95.6 | 495 | 625 |
+
+That's about +17% at the median and +35% at the max, mostly the windup's and recovery's trials. Machine under load from another agent's tests, so the absolute numbers are noisy.
+
+Not done: decision 2, edge leads in 3p. The held impact search already lets the edge lead with the wrist within ±`cock` and lets the plane follow the held tool (§12.1). What's missing is the strike and follow-through drawing the table's held turns: Attempt 1 regressed the hatchet (§12.5). Not retried in this round.
