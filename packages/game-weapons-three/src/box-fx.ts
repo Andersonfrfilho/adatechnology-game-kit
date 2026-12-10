@@ -493,6 +493,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     ...(options.bodyHold ? { bodyHold: options.bodyHold } : {}),
     supportBodyHold: () => (isOneHand() ? null : (options.supportBodyHold?.() ?? null)),
     ...(options.trialReach ? { trialReach: options.trialReach } : {}),
+    ...(options.firstPerson ? { firstPerson: options.firstPerson } : {}),
     targetsNow: () => {
       const held = heldHold()
       if (!model || !held) return null

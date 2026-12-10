@@ -96,6 +96,8 @@ export interface StrikeBlowOptions {
   readonly gripNow: (out: THREE_NS.Vector3) => THREE_NS.Vector3 | null
   /** The shaft the support hand slides on (model space) into `out`; false with one hand. */
   readonly slideNow: (out: StrikeSlide) => boolean
+  /** The blow is seen from the eye: the stroke is carried by a chest that moves unlike the body's trials, so the strike keeps its own turn (`StrokeBuild.strikeHeld`). */
+  readonly firstPerson?: () => boolean
 }
 
 /** Where a decided blow lands: the point (world, as the chest carries it now), its distance along the aim from the eye at the decision and whether it is a surface. */
@@ -922,6 +924,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     stroke.build({
       input, path: handPath, phases: blow.phases!, duration: blow.duration, strikeLocal: local.strike, gripLocal: local.grip, edgeLocal: local.edge,
       impactChest: chest.impact, beforeImpactChest: chest.before, before: (blow.phases!.impact - blow.phases!.strike) / HAND_PATH_SAMPLES.strike, rest: local.restTurn, armAsked,
+      strikeHeld: armAsked && options.firstPerson?.() !== true,
     })
     return true
   }

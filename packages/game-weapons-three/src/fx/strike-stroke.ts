@@ -7,7 +7,7 @@
  */
 import type * as THREE_NS from 'three'
 import type { BlowPhases } from '@adatechnology/game-contracts'
-import { handPathSectionStart, HAND_PATH_SAMPLES } from '@adatechnology/game-weapons'
+import { CHORD_LEAD, handPathSectionStart, HAND_PATH_SAMPLES } from '@adatechnology/game-weapons'
 import type { HandPath, HandPathInput, HandPathSample, HandPathSection } from '@adatechnology/game-weapons'
 
 type V3 = THREE_NS.Vector3
@@ -45,6 +45,11 @@ export interface StrokeBuild {
   readonly rest?: Q | null
   /** The table's samples were asked of the working arm (`HandPathInput.hold`): its windup's and recovery's tools and edges are the turns the arm holds, drawn as they are. */
   readonly armAsked?: boolean
+  /**
+   * The strike and follow-through are drawn on the table's tools and edges too, the turns the arm holds there (third person), where its edge leads the strike's chord; absent, they
+   * keep the stroke's own turn, the edge laid along the impact's velocity.
+   */
+  readonly strikeHeld?: boolean
 }
 
 export interface StrikeStroke {
@@ -137,11 +142,13 @@ export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
   const modelTurn = new THREE.Quaternion()
   const scratch = { grip: new THREE.Vector3(), support: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
   /**
-   * Per windup and recovery sample, the turn from the stroke's between its ends to the table's own (its tool and edge, as the arm holds them): identity where the table keeps
-   * the stroke's, so the drawn turn is the table's at every sample and eased between them.
+   * Per sample, the turn from the stroke's own (between the windup's and recovery's ends, the arc's in the strike and follow-through) to the table's (its tool and edge, as
+   * the arm holds them): identity where the table keeps the stroke's, so the drawn turn is the table's at every sample and eased between them.
    */
   const toTable = {
     windup: Array.from({ length: HAND_PATH_SAMPLES.windup + 1 }, () => new THREE.Quaternion()),
+    strike: Array.from({ length: HAND_PATH_SAMPLES.strike + 1 }, () => new THREE.Quaternion()),
+    follow: Array.from({ length: HAND_PATH_SAMPLES.follow + 1 }, () => new THREE.Quaternion()),
     recover: Array.from({ length: HAND_PATH_SAMPLES.recover + 1 }, () => new THREE.Quaternion()),
   }
 
@@ -159,16 +166,20 @@ export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
       out.grip.copy(local.centre).addScaledVector(v.a, interpolate(samples, section, share, FIELD.radius)).addScaledVector(local.axis, interpolate(samples, section, share, FIELD.offset))
       out.quaternion.copy(turn.impact).premultiply(turn.swing.setFromAxisAngle(local.axis, hands + cock))
     }
+    out.quaternion.premultiply(towardTable(section, share))
     supportOf(out, interpolate(samples, section, share, FIELD.slide))
+  }
+  /** The turn onto the table's at `share` of a section: its samples' `toTable`, slerped. */
+  const towardTable = (section: HandPathSection, share: number): THREE_NS.Quaternion => {
+    const count = HAND_PATH_SAMPLES[section]
+    const at = Math.max(0, Math.min(1, share)) * count
+    const k = Math.min(count - 1, Math.floor(at))
+    return turn.part.slerpQuaternions(toTable[section][k]!, toTable[section][k + 1]!, at - k)
   }
   /** A windup or recovery: the grip on the table's samples, the model turning between the section's ends, then onto the table's turn at its samples. */
   const betweenInto = (section: 'windup' | 'recover', share: number, out: StrokePose): void => {
     endsInto(section, share, out)
-    const count = HAND_PATH_SAMPLES[section]
-    const at = Math.max(0, Math.min(1, share)) * count
-    const k = Math.min(count - 1, Math.floor(at))
-    turn.part.slerpQuaternions(toTable[section][k]!, toTable[section][k + 1]!, at - k)
-    out.quaternion.premultiply(turn.part)
+    out.quaternion.premultiply(towardTable(section, share))
     supportOf(out, interpolate(built.path!.samples, section, share, FIELD.slide))
   }
   /** The table's turn of a windup or recovery sample: the model laid on its tool and edge (chest-local). */
@@ -230,19 +241,38 @@ export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
   }
 
   /** The turns from the stroke's windup or recovery onto the table's samples (`toTable`), once per blow: an arm that is not asked leaves them identity. */
-  const tableTurns = (section: 'windup' | 'recover'): void => {
+  const tableTurns = (section: HandPathSection): void => {
     const count = HAND_PATH_SAMPLES[section]
     const start = handPathSectionStart(section)
     for (let k = 0; k <= count; k++) {
       const out = toTable[section][k]!
       out.identity()
-      // the ends are the hold's rest and the strike's start or the follow-through's end, drawn by the hold and by the stroke: the table's turn joins them
-      if (!built.armAsked || k === 0 || k === count) continue
-      endsInto(section, k / count, scratch)
+      // the windup's and recovery's ends are the hold's rest, drawn by the hold, and the strike's start and follow-through's end, the table's already: its turn joins them
+      if (!built.armAsked || ((section === 'windup' || section === 'recover') && (k === 0 || k === count))) continue
+      if (section === 'windup' || section === 'recover') endsInto(section, k / count, scratch)
+      else strokeInto(section, k / count, scratch)
       sampleTurnInto(built.path!.samples[start + k]!, out).multiply(scratch.quaternion.invert())
       // the table keeps the stroke's turn there (to the arithmetic's last places): drawn as it was
       if (2 * Math.acos(Math.min(1, Math.abs(out.w))) < SAME_TURN) out.identity()
     }
+  }
+
+  /**
+   * Whether the table's edge at the impact leads the striking part's chord over the strike by `CHORD_LEAD` (edge-forward's measure), the strike drawn on the table's tools: the
+   * striking part at the strike's start carried into the impact's chest by the trunk's motion (`HandPathInput.trunkMotion`; told none, wound back by its turn about the axis).
+   */
+  const tableLeads = (input: HandPathInput, path: HandPath): boolean => {
+    const first = path.samples[handPathSectionStart('strike')]!
+    const last = path.samples[handPathSectionStart('strike') + HAND_PATH_SAMPLES.strike]!
+    const length = input.tool.length
+    v.point.fromArray(last.grip).addScaledVector(v.a.fromArray(last.tool), length)
+    v.c.fromArray(first.grip).addScaledVector(v.a.fromArray(first.tool), length)
+    const motion = input.trunkMotion ?? null
+    if (motion) v.c.applyQuaternion(turn.part.fromArray(motion.turn)).add(v.a.fromArray(motion.shift))
+    else v.c.sub(local.centre).applyAxisAngle(local.axis, input.turn.trunk).add(local.centre)
+    v.c.subVectors(v.point, v.c)
+    if (v.c.lengthSq() < 1e-12) return true
+    return v.a.fromArray(last.edge).normalize().dot(v.c.normalize()) >= CHORD_LEAD
   }
 
   const localAt = <T extends StrokePose>(time: number, out: T): T => {
@@ -275,6 +305,14 @@ export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
       local.impactTool.fromArray(input.impact.tool).normalize()
       impactTurn(build)
       built.ready = true
+      built.armAsked = build.armAsked ?? false
+      for (const section of ['strike', 'follow'] as const) for (const t of toTable[section]) t.identity()
+      // the table's turn is drawn through the strike and the follow-through only where its edge leads the strike's chord as drawn with it; else the edge laid along the impact's
+      // velocity stays (the edge-leads rule over the held turn: specs/golpe-na-mira-design.md §12.15)
+      if (build.strikeHeld === true) {
+        for (const section of ['strike', 'follow'] as const) tableTurns(section)
+        if (!tableLeads(input, path)) for (const section of ['strike', 'follow'] as const) for (const t of toTable[section]) t.identity()
+      }
       // the windup's ends: the rest, and the stroke's start as the table has it
       strokeInto('strike', 0, scratch)
       turn.start.copy(scratch.quaternion)
@@ -285,7 +323,6 @@ export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
       local.startTool.fromArray(path.samples[handPathSectionStart('strike')]!.tool)
       local.followTool.fromArray(path.samples[handPathSectionStart('follow') + HAND_PATH_SAMPLES.follow]!.tool)
       local.restTool.fromArray(input.rest ? input.rest.tool : path.samples[handPathSectionStart('strike')]!.tool).normalize()
-      built.armAsked = build.armAsked ?? false
       for (const section of ['windup', 'recover'] as const) tableTurns(section)
     },
     localAt,
