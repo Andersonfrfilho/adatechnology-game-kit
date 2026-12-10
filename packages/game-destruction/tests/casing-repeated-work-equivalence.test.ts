@@ -91,15 +91,16 @@ const NEWER_POW = Number(process.versions.node.split('.')[0]) >= 24
 
 // the torn pieces are numbered by each world (`DestructionSnapshot.tears`), not by one counter of the process: the hashes no longer hang on the tests run before
 // recorded again when a blast came to loosen only the joints within the stretch it breaks of a long part, not every joint of it (the roof's rafters lost their far bolts), and when a
-// brittle plate came to break at its elastic limit (`failureWork`: the house's panes and tiles)
+// brittle plate came to break at its elastic limit (`failureWork`: the house's panes and tiles), and when a round came to meet a solid part's depth across the face it came in by
+// (`solidDepthAlong`: the turned object's hashes; the unturned cases did not change)
 const PINNED: Record<string, string> = {
-  'house/m67/3': NEWER_POW ? '67e9a30f6833f1d8a8baa5110d4747e3834e3b57e93dbba85f6d0ba5d06534be' : '67e9a30f6833f1d8a8baa5110d4747e3834e3b57e93dbba85f6d0ba5d06534be',
-  'house/m67/11': NEWER_POW ? 'b870ae41b6567bdfd4927e3f8f7f4fa34de318f9ae64454f7e686ea88c221acd' : 'b870ae41b6567bdfd4927e3f8f7f4fa34de318f9ae64454f7e686ea88c221acd',
-  'house/pipe_bomb/3': NEWER_POW ? 'f1f54a132257bdbd2bb5c59f0dffb95e14e52be6060567ecb55c97319d5cbe84' : '673468dd9ba1b9f9fecefb0fbc821278bce44062f1d22a5503d05aeacfab59ac',
-  'house/pipe_bomb/11': NEWER_POW ? '3b335591e6496fa4d3f5c04c1f39361ce4dd6f444afe8cee0826639817ce7924' : 'df44a9f93a1c901b88f168baf6832272d47696ac83fdfaae7b037508aac058f9',
-  'longWall/m67/3': 'e19d3a7bdc0ba788575927cc56dbb5eb55043e09e3213fbc5cd04fb5cdb1c930',
-  'longWall/m67/11': '66a16d3c25c58f4da791ef0af9facbffc724e5151dc76df4417cbcce6de124e1',
-  'longWall/pipe_bomb/3': '4c357c3685ebf25da56927d7d7628c7239e942f959c6c252f06dcb7f290a4485',
+  'house/m67/3': NEWER_POW ? 'ef25cd3e98a394e10c5f8def70b2bdf08626f15feef7a866e5164cb716ffdf0f' : 'ef25cd3e98a394e10c5f8def70b2bdf08626f15feef7a866e5164cb716ffdf0f',
+  'house/m67/11': NEWER_POW ? 'b6d25f17c1bf2da58bfbf1fce8fff2d51ce462fbebc35f2ccc65cf1d99b946f3' : 'b6d25f17c1bf2da58bfbf1fce8fff2d51ce462fbebc35f2ccc65cf1d99b946f3',
+  'house/pipe_bomb/3': NEWER_POW ? 'c3b2917f3ec400ec2bfdc724d707b1162632b0110afdd11918b571652aa8fb0b' : '0291e8c53c83aa3010b0a1da2f02c5d540a7ea09a60ae8492e347997605d67e5',
+  'house/pipe_bomb/11': NEWER_POW ? 'f2705fcad1acd924c4bef1d3fc09bb7bceec5a8b97e40231abfc923e0f0cf03b' : '17970750d1cfaa42249e23e4158ed5538fb3af4e9b50fa667faf4ca0281a0158',
+  'longWall/m67/3': 'cdc548d8f8cd7519e48d527293cc223c53dccc6d272441abbfd710295098acf9',
+  'longWall/m67/11': '2ca13eb5475c2f91c0c18ba1860903896d6bea6e7a27b4dd29202e853302caad',
+  'longWall/pipe_bomb/3': 'd5900a67968d1a8e563ee964c00e33086b73ec2c70013701c6b7657c64002739',
   'longWall/pipe_bomb/11': 'd484b382229cd2dfaec7a11e5c00128b7e4dd6e79c32dbb6ad9de89d698f0ed8',
 }
 
