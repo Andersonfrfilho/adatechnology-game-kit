@@ -284,7 +284,8 @@ export function mergeParts(THREE: ThreeLib, root: ThreeNS.Group, parts: Record<s
   const bySignature = new Map<string, string[]>()
   for (const p of spec.parts ?? []) {
     if (!p.group || !parts[p.id] || skip.has(p.id)) continue
-    const sig = `${p.group}|${JSON.stringify(p.motion)}`
+    // parts that break as different materials stay apart (a door and the glass in it): merged, they would be one part of the first one's material
+    const sig = `${p.group}|${JSON.stringify(p.motion)}|${p.destruction?.material ?? ''}`
     const list = bySignature.get(sig)
     if (list) list.push(p.id)
     else bySignature.set(sig, [p.id])

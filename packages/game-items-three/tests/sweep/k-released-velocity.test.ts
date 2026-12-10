@@ -19,6 +19,11 @@ const SETTLE_FRAMES = 30
 const EYE_HEIGHT = 1.5
 const LEFT_DOWN_SPEED = 0.8
 const THROW_SPEED = 8
+/**
+ * The most spin (rad/s) a hand can give what it lets go of: about two turns a second, a fast wrist flick. What the piece turns by in the hand is the hand's alone; the
+ * hold drive's correction against what it rests on (a broomstick held tip down wound up 25-47 rad/s) is not, and no hand gives it. The catalogue's highest is 4.8.
+ */
+const MAX_HAND_SPIN = 12
 const BREAKS = new Set(['detach', 'fracture', 'break', 'fluid.splash'])
 
 const catalog = createGoodsItems()
@@ -28,10 +33,16 @@ const run = (room: TestRoom, frames: number): void => {
   for (let i = 0; i < frames; i++) room.update(STEP)
 }
 
-const horizontalSpeed = (room: TestRoom, root: THREE.Object3D, frames: number): number => {
-  const from = root.position.clone()
+/** Where the piece's centre of mass is (`Piece.localCenter` is relative; a piece the engine no longer has as one broke on the throw, which the test leaves out) to the root's origin: a long thing's root is nowhere near it, and turns about the centre, not the root). */
+const centreOf = (room: TestRoom, objectId: string, root: THREE.Object3D): THREE.Vector3 => root.localToWorld(new THREE.Vector3(...(room.renderer.piece(objectId)?.localCenter ?? [0, 0, 0])))
+
+const horizontalSpeed = (room: TestRoom, objectId: string, root: THREE.Object3D, frames: number): number => {
+  root.updateMatrixWorld(true)
+  const from = centreOf(room, objectId, root)
   run(room, frames)
-  return Math.hypot(root.position.x - from.x, root.position.z - from.z) / (frames * STEP)
+  root.updateMatrixWorld(true)
+  const to = centreOf(room, objectId, root)
+  return Math.hypot(to.x - from.x, to.z - from.z) / (frames * STEP)
 }
 
 type Carried = { readonly held: boolean; readonly root: THREE.Object3D }
@@ -78,7 +89,7 @@ describe('grupo K: o item que a mão larga não guarda a velocidade da mão', ()
       }
       carried++
       room.grab()
-      const putDown = horizontalSpeed(room, piece.root, 4)
+      const putDown = horizontalSpeed(room, piece.objectId, piece.root, 4)
       if (putDown > LEFT_DOWN_SPEED) wrong.push(`${item.id}: posto no chão sai a ${putDown.toFixed(1)} m/s`)
       run(room, 60)
       const second = takeAndCarry(room, piece.objectId, piece.root, new THREE.Vector3())
@@ -87,7 +98,9 @@ describe('grupo K: o item que a mão larga não guarda a velocidade da mão', ()
         return
       }
       room.throwHeld(THROW_SPEED)
-      const thrown = horizontalSpeed(room, piece.root, 4)
+      const spin = Math.hypot(...(room.renderer.piece(piece.objectId)?.angularVelocity ?? [0, 0, 0]))
+      if (spin > MAX_HAND_SPIN) wrong.push(`${item.id}: arremessado sai girando a ${spin.toFixed(1)} rad/s`)
+      const thrown = horizontalSpeed(room, piece.objectId, piece.root, 4)
       // what broke when it landed from the hand (a bottle of wine, a paper bag) is no longer the piece the throw was measured on
       const brokeOnThrow = room.log.entries().slice(spawnLogged).some((entry) => BREAKS.has(entry.type))
       if (!brokeOnThrow && Math.abs(thrown - THROW_SPEED) > THROW_SPEED * 0.5) wrong.push(`${item.id}: arremessado a ${THROW_SPEED} m/s sai a ${thrown.toFixed(1)} m/s`)

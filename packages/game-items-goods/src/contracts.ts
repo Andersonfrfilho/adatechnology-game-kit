@@ -1,5 +1,6 @@
 import { checkSpec } from '@adatechnology/game-contracts'
 import type { BodySlot, ContractChecker, DestructibleSpec, SealSpec } from '@adatechnology/game-contracts'
+import { LIQUIDS } from '@adatechnology/game-fluids'
 import { itemFluid } from '@adatechnology/game-items'
 import type { ItemDef, RecipeDef } from '@adatechnology/game-items'
 
@@ -28,8 +29,8 @@ export interface KindedItem extends Omit<ItemDef, 'category' | 'rarity'> {
   readonly nonPerishable?: boolean
   /** Loose dry contents (the flakes of a cereal box, flour, coffee) in their colour (0xRRGGBB): a hole through the item lets out a puff of them. */
   readonly powder?: { readonly color: number }
-  /** A container's capacity (an empty bucket); `fluid` is what it holds now. */
-  readonly container?: { readonly capacityLiters?: number }
+  /** A container's capacity (an empty bucket) and the mass of the empty vessel; `fluid` is what it holds now. */
+  readonly container?: { readonly capacityLiters?: number; readonly emptyKg?: number }
   /** Names of the fields whose value was estimated from the real world, not given by a team: the teams may adjust them. */
   readonly estimated?: readonly string[]
   /** The arsenal caliber an ammunition item belongs to. */
@@ -239,6 +240,14 @@ const liquidContainer: Checker = {
       const problems: string[] = []
       if (typeof fluid.liquid !== 'string' || !SNAKE_CASE.test(fluid.liquid)) problems.push('fluid.liquid must be a liquid id')
       if (!isNumber(fluid.liters) || fluid.liters < 0) problems.push('fluid.liters must be a number >= 0')
+      // a bulk liquid of the fuel kind is never a floor item on its own: the item is the vessel filled, whose mass is the empty vessel plus the liquid (density x volume, `LIQUIDS`)
+      const density = LIQUIDS.find((liquid) => liquid.id === fluid.liquid)?.density
+      if (item.category === 'fuel' && density !== undefined && isNumber(fluid.liters)) {
+        const vessel = item.container
+        if (!isNumber(vessel?.capacityLiters) || vessel.capacityLiters < fluid.liters) problems.push('a bulk liquid needs a container whose capacityLiters holds fluid.liters')
+        else if (!isNumber(vessel.emptyKg) || vessel.emptyKg <= 0) problems.push('a bulk liquid needs the mass of its empty container (container.emptyKg)')
+        else if (Math.abs(item.weight - (vessel.emptyKg + (density * fluid.liters) / LITRES_PER_CUBIC_METRE)) > 0.01) problems.push(`weight ${item.weight} kg is not the empty container ${vessel.emptyKg} kg plus ${fluid.liters} L of ${fluid.liquid} (${Number(((density * fluid.liters) / LITRES_PER_CUBIC_METRE).toFixed(3))} kg)`)
+      }
       return problems
     }
     return isNumber(item.container?.capacityLiters) && (item.container?.capacityLiters ?? 0) > 0 ? [] : ['missing fluid { liquid, liters } or container.capacityLiters']

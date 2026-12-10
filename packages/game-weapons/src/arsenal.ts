@@ -9,6 +9,7 @@ import firearmsJson from './data/firearms.json'
 import launchersJson from './data/launchers.json'
 import { canFit as canFitAttachment } from './attachments'
 import { weaponSpeed } from './fire'
+import { cartridgeKg, magazineMass } from './magazines'
 import meleeWeaponsJson from './data/melee-weapons.json'
 import { checkArsenal, findDuplicateIds } from './check-arsenal'
 import { resolveStrings } from './locale'
@@ -137,6 +138,15 @@ export const createArsenal = (options: ArsenalOptions = {}): Arsenal => {
       const c = calibers.get(caliber)
       if (!c) throw new Error(`game-weapons: unknown calibre "${caliber}"`)
       return muzzleEnergy(c, barrel)
+    },
+    cartridgeKg(caliber) {
+      const c = calibers.get(caliber)
+      if (!c) throw new Error(`game-weapons: unknown calibre "${caliber}"`)
+      return cartridgeKg(c)
+    },
+    magazineMass(caliber, rounds) {
+      const c = calibers.get(caliber)
+      return c ? magazineMass(c, rounds) : undefined
     },
     explosiveBody(use) {
       return createExplosiveBody(use, explosives, rules.explosives)

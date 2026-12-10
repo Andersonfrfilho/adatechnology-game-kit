@@ -1,4 +1,4 @@
-import type { Vec3 } from '@adatechnology/game-interactables'
+import type { Motion, Vec3 } from '@adatechnology/game-interactables'
 import type { Ctx } from '../ctx'
 import { HANDLE } from '../parts'
 import { mix, round3, shade } from '../util'
@@ -108,17 +108,27 @@ export function woodStove(c: Ctx): void {
   const px = side === 'left' ? dx0 : dx1
   const sign = side === 'left' ? -1 : 1
   const hx = side === 'left' ? dx1 - 0.03 : dx0 + 0.03
+  const doorPivot: Vec3 = [px, (dy0 + dy1) / 2, zf]
+  const doorSwing: Motion = { kind: 'hinge', axis: [0, 1, 0], angle: sign * 1.7 }
   c.part(
     'firebox_door',
-    [px, (dy0 + dy1) / 2, zf],
-    { kind: 'hinge', axis: [0, 1, 0], angle: sign * 1.7 },
+    doorPivot,
+    doorSwing,
     () => {
       c.b('metal', dx0, dy0, zf, dx1, dy1, zf + dt, iron)
       c.b('metal', dx0 + 0.025, dy0 + 0.025, zf + dt, dx1 - 0.025, dy1 - 0.025, zf + dt + 0.004, shade(iron, 1.5)) // bezel
-      c.plane('glass', (dx0 + dx1) / 2, (dy0 + dy1) / 2, zf + dt + 0.0065, dx1 - dx0 - 0.07, dy1 - dy0 - 0.07, 0x5a3a2a)
       c.b('metal', hx - 0.008, (dy0 + dy1) / 2 - 0.05, zf + dt + 0.002, hx + 0.008, (dy0 + dy1) / 2 + 0.05, zf + dt + 0.03, 0xb4b8bc) // handle, rooted in the bezel
     },
-    { label: 'prompt.firebox_door', at: [(dx0 + dx1) / 2, (dy0 + dy1) / 2, zf + dt + HANDLE] },
+    { label: 'prompt.firebox_door', at: [(dx0 + dx1) / 2, (dy0 + dy1) / 2, zf + dt + HANDLE], group: 'firebox_door' },
+  )
+  // the door's window, a part of its own that swings with the door: drawn inside the door it was one part with the iron and a round broke it as cast iron (lista de
+  // defeitos §8.4.3). Stove glass is a 4 mm glass-ceramic pane (SCHOTT ROBAX, standard 4 mm), 2 mm proud of the bezel and 4 mm clear of the handle (CLAUDE.md §13)
+  c.part(
+    'firebox_glass',
+    doorPivot,
+    doorSwing,
+    () => c.b('glass', dx0 + 0.042, dy0 + 0.035, zf + dt + 0.006, dx1 - 0.042, dy1 - 0.035, zf + dt + 0.01, 0x5a3a2a),
+    { at: false, group: 'firebox_door' },
   )
   // pot spot on the cooking ring
   const pot = 0.24

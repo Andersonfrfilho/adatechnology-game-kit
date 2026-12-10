@@ -1077,7 +1077,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     else world.add(spec, { id: objectId, position, rotation: [q.x, q.y, q.z, q.w] })
     const e = registerEntry(objectId, item.id, root, spec, item.name, parts, item, true, false)
     // a piece of furniture a module lays as scenery (the crowd bench's sofa) still stands free on the floor and is pushed, like the room's own shelf
-    if (item.pushable && !own) {
+    if ((item.pushable || item.wheeled) && !own) {
       e.free = true
       e.pushable = true
     }
@@ -1158,7 +1158,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const e = registerEntry(objectId, item.id, root, spec, item.name, parts, item, false, movable)
     // heavy by its mass and not said to be fixed: a blast can still push it
     if (!own && !fixed && !movable && item.movable === undefined) e.free = true
-    if (item.pushable) e.pushable = true
+    if (item.pushable || item.wheeled) e.pushable = true
     action('spawn', t('act.spawn', { name: item.name, x: num(pos[0], 1), z: num(pos[2], 1) }), { objectId, itemId: item.id, data: { position: pos, movable, massKg: Math.round(massOfObject(objectId) * 10) / 10 } })
     fire('spawn', e.so)
     return e.so
@@ -2909,7 +2909,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       const weapon = e?.item?.weapon
       const controls = roomControls.of(objectId)?.list(roomControls.hostOf(objectId))
       // a piece is pushed when it stands on the floor to be pushed, and goes in the bag only when the bag takes it now (its weight, volume and length against what is in it)
-      return { seats: seatHolder(objectId)?.seats ?? [], canGrab: !!piece && lift.verdict(piece) === 'ok', canPush: !!e?.pushable, canOpen: leavesOf(objectId).length > 0, canStore: bagEnabled && !!piece && bag.canBag(objectId).ok, ...(controls ? { controls } : {}), ...(heldPiece ? {} : { contents: contentsActions.aimedIn(objectId) ?? undefined }), ...(weapon && arsenal.weapons.has(weapon) ? { weaponId: weapon } : {}) }
+      return { seats: seatHolder(objectId)?.seats ?? [], canGrab: !!piece && !e?.item?.wheeled && lift.verdict(piece) === 'ok', canPush: !!e?.pushable, canOpen: leavesOf(objectId).length > 0, canStore: bagEnabled && !!piece && bag.canBag(objectId).ok, ...(controls ? { controls } : {}), ...(heldPiece ? {} : { contents: contentsActions.aimedIn(objectId) ?? undefined }), ...(weapon && arsenal.weapons.has(weapon) ? { weaponId: weapon } : {}) }
     },
     run: (objectId) => ({
       sit: (pose: 'sit' | 'lie') => void seating.sit(objectId, undefined, pose),
@@ -2951,6 +2951,11 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     if (heldPiece && offHand.takeAimed()) return true
     if (heldPiece) {
+      // another thing aimed: one the other hand cannot take (two hands, or that hand busy) goes to the working hand, what it held going into the bag, or let go with it full (`grabPiece`)
+      aim()
+      const next = rayWorld([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], GRAB_REACH)
+      const aimedPiece = next ? rendererPieces.get(next.object) : undefined
+      if (next && aimedPiece && aimedPiece !== heldPiece && aimedPiece !== offHand.piece) return grabPiece(next.object, aimedPiece, next.point as Vec3)
       const name = heldName
       releaseHeld()
       action('drop', t('act.drop', { name }))
@@ -2965,9 +2970,14 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       return false
     }
     const piece = rendererPieces.get(r.object)
+    // a thing on wheels is taken by its handle and pushed along, never lifted: the click leans on it
+    if (piece && entryOf(r.object)?.item?.wheeled) return (pushByKey = push.begin())
     if (piece) return grabPiece(r.object, piece, r.point as Vec3)
     if (handTake.take(r.object, r.part, r.point as Vec3) !== null) return true
-    say(t('hud.cannot_grab', { name: nameOf(r.object) }))
+    // fixed to the wall or the ground (or too heavy to be offered): said and logged with its reason, and still there to be used
+    const text = t('hud.cannot_grab', { name: nameOf(r.object) })
+    say(text)
+    action('grab_refused', text, { objectId: r.object, data: { reason: 'fixed' } })
     return false
   }
   const lift = createPieceLift(THREE, maxCarry, (objectId) => renderer.loadOn(objectId).kg)
@@ -3020,18 +3030,34 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     blades.forget(objectId)
     const kg = piece.mass
     const toolWeapon = entryOf(objectId)?.item?.weapon
-    const verdict = lift.verdict(piece, hands !== undefined)
+    const verdict = lift.verdict(piece)
     if (verdict !== 'ok') {
       const text = t(`hud.${verdict}`, { name: nameOf(objectId), kg: num(verdict === 'pinned' ? lift.load : kg, 0) })
       say(text)
       action('grab_refused', text, { objectId, data: { reason: verdict, massKg: Math.round(kg * 10) / 10, loadKg: Math.round(lift.load * 10) / 10, size: lift.size } })
       return false
     }
-    if (!handWork.takeReach.begin(point)) return false // above the hand's reach on tiptoe: not taken, the player told why; low, the body crouches as the hand goes
+    const toolEntry = entries.get(objectId)
+    const isTool = Boolean(toolWeapon && toolEntry && arsenal.weapons.has(toolWeapon))
+    if (!isTool && !handWork.takeReach.begin(point)) return false // above the hand's reach on tiptoe: not taken, the player told why; low, the body crouches as the hand goes
     // what the hand already carries goes into the bag (or, the bag full, is let go): never left hanging in the air where the hand was
     if (heldPiece && heldPiece !== piece && !(bagEnabled && bag.storeHeld().ok)) releaseHeld()
-    const toolEntry = entries.get(objectId)
-    if (toolWeapon && toolEntry && arsenal.weapons.has(toolWeapon)) return pickUpTool(objectId, toolEntry, toolWeapon) && (fire('grab', { held: true, objectId }), true)
+    // a weapon off the floor: the hand reaches it as for any take (the body's one reach, crouching as deep as it lies low) and closes on it, and only then is it the tool in hand
+    if (isTool && toolEntry && toolWeapon) {
+      const toolAt: Vec3 = [0, 0, 0]
+      const toolBox = new THREE.Box3()
+      return bodyGesture({
+        gesture: 'pick_up',
+        at: () => {
+          toolBox.setFromObject(piece.root).getCenter(tmpV)
+          toolAt[0] = tmpV.x
+          toolAt[1] = tmpV.y
+          toolAt[2] = tmpV.z
+          return toolAt
+        },
+        onAct: () => void (entries.get(objectId) && pickUpTool(objectId, toolEntry, toolWeapon) && fire('grab', { held: true, objectId })),
+      })
+    }
     lift.measure(piece, heldLocal, heldSize)
     heldTips = lift.tips(piece, heldLocal)
     // a thing with a carry handle (a bucket) is taken by it and hangs from the hand
@@ -4731,6 +4757,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     inventory: () => bag.snapshot(),
     openInventory: (open) => bagEnabled && bag.panel.toggle(open),
     pickToBag: () => bag.pickToBag(),
+    handsHeld: () => ({ working: heldHands.hand, other: offHand.hand }),
     storeHeld: () => bag.storeHeld(),
     equipSlot: (slotId) => bag.equipSlot(slotId),
     dropSlot: (slotId) => bag.dropSlot(slotId),

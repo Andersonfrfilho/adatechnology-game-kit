@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import type { DestructibleSpec } from '@adatechnology/game-contracts'
+import { HANDS_TIMING, REACH_LINGER, REACH_POSTURE_SECONDS } from '@adatechnology/game-player'
 
 import type { TestRoom } from '../src'
 import { makeRoom } from './helpers'
@@ -45,11 +46,15 @@ const take = (room: TestRoom, mode: 'first' | 'third'): { taken: boolean; crouch
   room.setCameraMode(mode)
   const crouch: number[] = []
   const rise: number[] = []
-  for (let k = 0; k < 150; k++) {
+  const frame = (): void => {
     room.update(1 / 60)
     crouch.push(room.avatarState().squat ?? 0)
     rise.push(room.avatarState().rise ?? 0)
   }
+  // the take until the hand has it (a refused one is watched for as long as a take lasts), then the lift, the body's wait in its posture (`REACH_LINGER`) and its stand-up (a tiptoe's 0.1 m eases all along, twice the crouch's time): no frame to
+  // spare past that, so a slow rise still fails the last check
+  for (let k = 0; k < (taken ? 600 : 150) && !(taken && room.log.entries({ type: 'grab' }).length > 0); k++) frame()
+  if (taken) for (let k = 0; k < Math.ceil((HANDS_TIMING.lift + REACH_LINGER.seconds + REACH_POSTURE_SECONDS.up * 2) * 60); k++) frame()
   return { taken, crouch, rise }
 }
 

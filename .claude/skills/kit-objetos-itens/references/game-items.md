@@ -41,7 +41,7 @@ Ordem do registro: pacotes, `patch`, `remove`, `include`. Pacotes também trazem
 | `rollByCategory`, `rollExplicitPool` | os dois portes soltos (ordem de sorteio documentada no código, base dos goldens G-b e G-c) |
 | `placeFinds(stacks, slots, items)`, `toLootTables(items, q)` | pilhas em vagas pelo `fitsSize`; achados como loot tables do `game-interactables` |
 | `spawnData`, `spawnAgeDays`, `depletionFactor`, `scaleCount` | estado ao surgir (idade, condição, carga, enchimento) e esgotamento `max(piso, 1 - queda x dias)` |
-| `itemsFromArsenal(arsenal, { records })` | `ammo_<calibre>`, `firearm_<id>`, `throwable_<id>` a partir de `WeaponDef` (massa, `dimensions.length`); caixa do jogo via `records`, o resto estimado (REF) |
+| `itemsFromArsenal(arsenal, { records, weaponsWithItem })` | `ammo_<calibre>`, `firearm_<id>`, `throwable_<id>`, `launcher_<id>`, `fire_<id>` (lançador, lança-chamas, maçarico, extintor), `casing_<calibre>` (estojo), `magazine_<calibre>_<tiros>` a partir de `WeaponDef`; arma em `weaponsWithItem` (os arcos do goods) não ganha 2º item (massa, `dimensions.length`); caixa do jogo via `records`, o resto estimado (REF) |
 | `DEFAULT_RULES`, `ItemRules` | números do time: raridade, frescor, armazenamento, carga, proteção, `aging`, `inventory`, `use`, `spawn`, `finds` (esgotamento, estados, pools) |
 | `ItemDef`, `ItemPack`, `ContainerDef`, `PoolEntry`, `RecipeDef`, `UseEffectDef`, `FindsQuery`, `FindStack`, `FindsProvider` | tipos |
 

@@ -81,7 +81,7 @@ export interface HouseholdTypeDef {
   fixed?: boolean
   /**
    * Real mass of the whole object, empty, in kg (a fridge 70, a camping table 4.5). The drawing is solid blocks, so a mass from its volume would be far off (a fridge of
-   * two tonnes): a host that builds a physical body splits this mass over the pieces. Absent for what is built into the ground (a fireplace, a well).
+   * two tonnes): a host that builds a physical body splits this mass over the pieces. A fireplace (masonry, ~1.5 t) and a well (stone ring, ~2.5 t) have it too: built into the ground, they are fixed and far over what a person lifts.
    */
   massKg?: number
   /**

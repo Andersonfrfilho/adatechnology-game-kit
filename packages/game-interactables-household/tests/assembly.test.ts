@@ -49,4 +49,11 @@ describe('one assembly of every household object in the SDK (CLAUDE.md §17): ev
     expect(assemblies.assemble('en', 'sink_kitchen').fluid?.container.liquid).toBe('water')
     expect(assemblies.assemble('en', 'wardrobe').fluid).toBeUndefined()
   })
+
+  it('parts of one group open in one clip: the wood stove window swings with its door (lista de defeitos §8.4.3)', () => {
+    const clips = assemblies.assemble('en', 'wood_stove').animations
+    const moved = (id: string) => new Set(clips.find((clip) => clip.id === id)?.keys.flatMap((key) => Object.keys(key.parts ?? {})))
+    expect([...moved('open_firebox_door')].sort()).toEqual(['firebox_door', 'firebox_glass'])
+    expect(clips.some((clip) => clip.id === 'open_firebox_glass')).toBe(false)
+  })
 })

@@ -53,7 +53,7 @@ describe('rural and camping types', () => {
       const b = build('wood_stove', { seed, h: 2.1, flueHeight: 2.0 })
       const s = b.spec
       expect(s.destruction).toMatchObject({ material: 'cast_iron' })
-      expect(s.parts!.map((p) => p.id)).toEqual(['firebox_door'])
+      expect(s.parts!.map((p) => p.id)).toEqual(['firebox_door', 'firebox_glass'])
       expect(s.burners![0]).toMatchObject({ needsIgnition: true, fuel: 'wood' })
       expect(s.fuels![0].kind).toBe('wood')
       const smoke = s.emitters!.find((e) => e.kind === 'smoke')!

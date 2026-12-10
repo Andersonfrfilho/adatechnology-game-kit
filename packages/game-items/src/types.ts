@@ -134,7 +134,7 @@ export interface ItemDef extends BaseItemDef {
    */
   fluid?: { liquid: string; liters?: number }
   /** What it holds to the brim when it is a vessel (a bucket, a cup); `fluid` is what it holds now. */
-  container?: { readonly capacityLiters?: number }
+  container?: { readonly capacityLiters?: number; readonly emptyKg?: number }
   uses?: readonly string[]
   /** What it works as for an object's uses (`ITEM_TOOLS` of game-contracts): a `plunger` pumps a clogged toilet. */
   tools?: readonly ItemTool[]

@@ -81,6 +81,8 @@ export interface TestRoomItem {
   movable?: boolean
   /** A big piece that stands on the floor (a sofa, a wardrobe, a fridge) and can be pushed by leaning on it (`TestableItem.pushable`). Default false. */
   pushable?: boolean
+  /** A thing on wheels (a shopping cart, a wheelbarrow): taken by its handle and pushed along, never lifted off the floor. It is pushable, and `grab` starts the push. */
+  wheeled?: boolean
   /** Short note shown in the inspector. */
   note?: string
   /** Building it takes a noticeable time (a vehicle): the catalogue shows the loading indicator while it spawns one. `true`, or the text to show. */
@@ -762,6 +764,8 @@ export interface TestRoom {
   setDebugCamera(view: { position: Vec3; target: Vec3; fov?: number } | null): void
   /** What the avatar was last given. */
   avatarState(): RoomAvatarState
+  /** The hands on the things taken: the working hand's (`both` when the thing takes two, `interactionHandsFor`) and the other hand's own thing, null with none. */
+  handsHeld(): { readonly working: 'R' | 'L' | 'both' | null; readonly other: 'R' | 'L' | null }
   /** The room's body (game-player `createBodyVitals`): health, hunger, thirst, bleeding and wounds, live (a test may set them; the HUD and the item uses read them). */
   body(): BodyVitalsState
   /** `first` (the camera is the eye) or `third` (over the shoulder). V toggles it when a body is set. Logged as a `camera` action. */

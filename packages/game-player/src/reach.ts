@@ -29,6 +29,8 @@ export const REACH = {
   standOffSquatted: 0.2,
   /** How far the body rises on its toes, metres (a heel raise). */
   tiptoe: 0.1,
+  /** How much of the posture's last step the body may not have drawn yet for it to be there, metres of the shoulder (the avatar's `POSED_HIP`). */
+  undrawn: 0.003,
 } as const
 
 /** Why the hand does not go: the point is above what the arm reaches stretched on tiptoe, or no stand round it leaves the squatting body room (`reach-room.ts`). */
@@ -102,13 +104,20 @@ export function planReach(input: ReachInput): ReachPlan {
 /** Seconds a body takes down to its deepest squat, and back up from it: getting up is slower than going down. */
 export const REACH_POSTURE_SECONDS = { down: 0.4, up: 0.55 } as const
 
+/**
+ * How long a body that went down for a thing (squatted; never one up on its toes) waits in that posture after the reach is over before it stands back up, seconds, and how far from where it
+ * stood it may walk meanwhile, metres: another thing taken in that time, nearby and at a like height, is taken from the same posture, the hand alone going (a body that stood up
+ * and squatted again for every thing on the floor is not a body); a thing at another height asks the posture it needs (`plan`), from the one it keeps.
+ */
+export const REACH_LINGER = { seconds: 0.8, walk: 0.15 } as const
+
 export interface ReachPosture {
   /** How deep the body is squatted now, 0..1. */
   readonly crouch: number
   /** How far it is risen on its toes now, metres. */
   readonly rise: number
-  /** Where the body goes: the plan's squat and rise at `weight` (0 standing, 1 the whole plan). */
-  aim(plan: ReachPlan | null, weight: number): void
+  /** Where the body goes: the plan's squat and rise at `weight` (0 `from` the posture kept, or standing without one; 1 the whole plan). */
+  aim(plan: ReachPlan | null, weight: number, from?: ReachPlan | null): void
   /** Moves the body toward where it goes, no faster than a body does (`REACH_POSTURE_SECONDS`), easing in and out. */
   step(dt: number): void
   /** True when the body is where it goes. */
@@ -137,10 +146,11 @@ export function createReachPosture(): ReachPosture {
     get settled() {
       return crouch === crouchTo && rise === riseTo
     },
-    aim(plan, weight) {
+    aim(plan, weight, from) {
       const k = Math.min(1, Math.max(0, weight))
-      crouchTo = plan ? plan.crouch * k : 0
-      riseTo = plan ? plan.rise * k : 0
+      const [crouch0, rise0] = from ? [from.crouch, from.rise] : [0, 0]
+      crouchTo = plan ? crouch0 + (plan.crouch - crouch0) * k : crouch0
+      riseTo = plan ? rise0 + (plan.rise - rise0) * k : rise0
     },
     step(dt) {
       crouch = toward(crouch, crouchTo, 1 / (crouchTo > crouch ? REACH_POSTURE_SECONDS.down : REACH_POSTURE_SECONDS.up), dt)
@@ -185,7 +195,7 @@ export interface ReachBody {
   step(dt: number): void
   /** The posture is where it goes. */
   readonly settled: boolean
-  /** The reach is over: the body stands back up at its own pace (`step` goes on moving it). */
+  /** The reach is over: the body stands back up at its own pace (`step` goes on moving it), after `REACH_LINGER` for another reach to take from the same posture. */
   release(): void
   readonly crouch: number
   readonly rise: number
@@ -207,13 +217,19 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
   // the point itself, for the head's nod (`facing` is the one ahead of the working shoulder, for the turn)
   const aimed: [number, number, number] = [0, 0, 0]
   let looked = false
+  // how far the posture's last step moved the shoulder, metres: the body draws a step after it is taken, so that much of the posture is not drawn yet (`settled`)
+  let undrawn = 0
   // the stand the body walks to when the plain one leaves the squat no room (side-on to a wall): null, straight at the point
   let stand: ReachStand | null = null
+  // the posture the last reach left the body in, held for `REACH_LINGER` before it stands up, and where it stood then
+  let kept: ReachPlan | null = null
+  let linger = 0
+  const lingerAt: [number, number] = [0, 0]
   const roomy = (shoulder: Vec3Tuple, at: Vec3Tuple, next: ReachPlan): ReachStand | null | 'none' => {
     const room = next.ok && next.crouch > 0 && port?.yaw ? port.room?.() : null
     if (!room || !port?.yaw) return null
     const [x, z] = port.at()
-    return standWithRoom({ room, at, shoulder, from: { x, z, yaw: port.yaw() }, standOff, crouch: next.crouch, arm: REACH.arm })
+    return standWithRoom({ room, at, shoulder, from: { x, z, yaw: port.yaw() }, standOff, crouch: next.crouch, arm: REACH.arm, crouchFor: (off) => squatFor(off, at[1] - shoulder[1]) })
   }
   /** Steps to the stand that leaves the body room and turns to its facing; true once there (or in the way, or walked too long). */
   const toStand = (dt: number, body: ReachBodyPort, to: ReachStand): boolean => {
@@ -243,7 +259,15 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
       const found = roomy(standing, at, next)
       if (found === 'none') next = { ok: false, reason: 'no_room', crouch: 0, rise: 0 }
       stand = found === 'none' ? null : found
+      if (stand?.crouch !== undefined) next = { ...next, crouch: stand.crouch }
+      // another reach while the body holds the last one's posture (that reach still on, or after it for `REACH_LINGER`) is made from it and comes back to it, never up and
+      // down again; a body already standing up holds nothing: the posture eases on from where it is and the reach ends standing, never back in a half squat it was passing
+      const held = plan !== null || linger > 0
       plan = next.ok ? next : null
+      if (next.ok) {
+        linger = 0
+        kept = held && (posture.crouch > 0.01 || posture.rise > 0.005) ? { ok: true, reason: null, crouch: posture.crouch, rise: posture.rise } : null
+      }
       walked = 0
       there = !port
       return next
@@ -279,25 +303,50 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
       return there
     },
     aim(weight) {
-      posture.aim(plan, weight)
+      if (linger > 0) return
+      posture.aim(plan, weight, kept)
     },
     step(dt) {
+      if (linger > 0) {
+        const [x, z] = port?.at() ?? lingerAt
+        linger = Math.hypot(x - lingerAt[0], z - lingerAt[1]) > REACH_LINGER.walk ? 0 : Math.max(0, linger - dt)
+        if (linger === 0) {
+          kept = null
+          posture.aim(null, 0)
+        }
+      }
       // the head nods to the point while the body is at it (squatted over a thing on the floor, the eye sees the hand take it), and back up as the body stands
       const at = plan && there
       if (at) looked = true
       if (looked && !port?.look?.(at ? aimed : null, Math.min(1, dt * TURN_RATE)) && !at) looked = false
+      undrawn = 0
       if (posture.settled) return
+      const down = squatShoulder(posture.crouch, shoulderMove)[0] - posture.rise
       posture.step(dt)
+      undrawn = Math.abs(squatShoulder(posture.crouch, shoulderMove)[0] - posture.rise - down)
       port?.posture?.(posture.crouch, posture.rise)
     },
-    // the drawn body, not only the posture asked: a body still easing down carries the shoulder (and the hand reaching from it) on down after the posture is there
+    // the drawn body, not only the posture asked: a body still easing down carries the shoulder (and the hand reaching from it) on down after the posture is there. Nor
+    // a last step of the posture the body has not drawn yet (`posed` reads the frame before it): a hand closed on an arrow with the hips 13 mm over where they came to
     get settled() {
-      return posture.settled && (port?.posed?.() ?? true)
+      return posture.settled && undrawn <= REACH.undrawn && (port?.posed?.() ?? true)
     },
     release() {
+      const held: ReachPlan | null = plan ? { ok: true, reason: null, crouch: posture.crouch, rise: posture.rise } : null
       plan = null
       stand = null
       there = false
+      if (linger > 0) return
+      // only a body that went down waits so: one up on its toes for a high thing comes down off them at once, a held tiptoe being no rest for the next take
+      if (held && held.crouch > 0.01) {
+        kept = held
+        linger = REACH_LINGER.seconds
+        const [x, z] = port?.at() ?? lingerAt
+        lingerAt[0] = x
+        lingerAt[1] = z
+        return
+      }
+      kept = null
       posture.aim(null, 0)
     },
     get crouch() {

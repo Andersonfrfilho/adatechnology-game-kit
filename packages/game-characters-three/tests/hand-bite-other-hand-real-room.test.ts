@@ -24,6 +24,8 @@ const otherHandBite = (dominant: Side, mode: 'first' | 'third'): { bite: OtherBi
   room.look([0.25, 1.55, 0.3], [0.25, 0.05, -0.6])
   expect(room.grab()).toBe(true)
   frames(room, 120)
+  // the body squatted for the cup keeps that posture a moment for a next take (`REACH_LINGER` of game-player): the cheese is aimed from the standing eye, so from a body stood up
+  for (let k = 0; k < 120 && (room.avatarState().squat ?? 0) > 0; k++) frames(room, 1)
   room.look([-0.25, 1.55, 0.3], [-0.25, 0.02, -0.6])
   expect(room.grab()).toBe(true)
   frames(room, 120)

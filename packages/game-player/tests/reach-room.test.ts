@@ -29,6 +29,17 @@ describe('the room a reach leaves the body (owner, 2026-12-08: the squat over an
     for (const crouch of [0, 0.25, 0.5, 0.75, 1]) expect(bodyClear(room, stand, HIP_Y, crouch)).toBe(true)
   })
 
+  it('a book low in a case (the point a hand deep inside its front): the body kneels at the front and the arm goes in, never refused for room', () => {
+    // a case whose front face is at z = -0.8, 1.7 m tall, and the book 0.1 m inside it, low on a shelf
+    const room: ReachRoom = { solidAt: (at, radius) => at[2] - radius < -0.8 && at[1] - radius < 1.7 }
+    for (const height of [0.55, 0.8, 1.1]) {
+      const body = createReachBody({ at: () => [0, 0], moveBy: () => undefined, face: () => undefined, yaw: () => 0, room: () => room })
+      const plan = body.plan([0.2, SHOULDER_Y, 0], [0.2, height, -0.9])
+      expect(plan.reason, `the book at ${height} m`).toBeNull()
+      expect(plan.ok).toBe(true)
+    }
+  })
+
   it('no stand anywhere leaves room: the reach is refused, and why', () => {
     const body = createReachBody({ at: () => [0, 0], moveBy: () => undefined, face: () => undefined, yaw: () => 0, room: () => boxedIn(0.3) })
     const plan = body.plan([0.2, SHOULDER_Y, 0], [0, 0.03, -1])
