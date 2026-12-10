@@ -4,8 +4,7 @@ import type { DestructibleSpec } from '@adatechnology/game-contracts'
 import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 import { itemsFromArsenal } from '@adatechnology/game-items'
 import type { ItemDef } from '@adatechnology/game-items'
-import { liftCheckFor } from '@adatechnology/game-player'
-import { planReach } from '@adatechnology/game-player'
+import { interactionHandsFor, liftCheckFor, planReach } from '@adatechnology/game-player'
 import { createArsenal } from '@adatechnology/game-weapons'
 
 import { buildFromSpec } from '../src/build-from-spec'
@@ -44,7 +43,7 @@ const sizeOf = (item: ItemDef): [number, number, number] => item.size as unknown
 /** The item as the room spawns it: one box of the catalogue's size and weight (the take reads the mass and the box; the drawing is the goods' own and is not what is guarded). */
 const roomItem = (item: ItemDef, movable?: boolean): TestRoomItem => {
   const spec: DestructibleSpec = { name: item.id, parts: [{ id: 'body', material: 'wood_soft', shape: { kind: 'box', size: sizeOf(item) }, position: [0, sizeOf(item)[1] / 2, 0], mass: item.weight }], joints: [] }
-  return { id: item.id, name: item.id, group: 'guard', build: (T) => buildFromSpec(T as typeof THREE, spec), spec: () => spec, physical: { weightKg: item.weight, size: sizeOf(item) }, ...(movable === undefined ? {} : { movable }) }
+  return { id: item.id, name: item.id, group: 'guard', build: (T) => buildFromSpec(T as typeof THREE, spec), spec: () => spec, physical: { weightKg: item.weight, size: sizeOf(item) }, ...(movable === undefined ? {} : { movable }), ...(item.weapon ? { weapon: item.weapon } : {}) }
 }
 
 const rooms: TestRoom[] = []
@@ -75,7 +74,7 @@ const squatOf = (room: TestRoom): number => room.avatarState().squat ?? 0
 const riseOf = (room: TestRoom): number => room.avatarState().rise ?? 0
 
 /** Takes the thing and plays on in `mode` until the hand has it, then until the body stands: each frame's crouch and rise, and the frame the hand had it. */
-const take = (room: TestRoom, mode: Mode): { taken: boolean; crouch: number[]; rise: number[]; heldAt: number } => {
+const take = (room: TestRoom, mode: Mode): { taken: boolean; crouch: number[]; rise: number[]; heldAt: number; hands: ReturnType<TestRoom['handsHeld']> } => {
   const taken = room.grab()
   room.setCameraMode(mode)
   const crouch: number[] = []
@@ -85,9 +84,10 @@ const take = (room: TestRoom, mode: Mode): { taken: boolean; crouch: number[]; r
     room.update(1 / 60)
     crouch.push(squatOf(room))
     rise.push(riseOf(room))
-    if (heldAt < 0 && room.log.entries({ type: 'grab' }).length > 0) heldAt = k
+    // a thing is in the hand when the take logs it; a weapon, when the arsenal's pickup does (`pickUpTool`)
+    if (heldAt < 0 && room.log.entries().some((entry) => entry.type === 'grab' || entry.type === 'pickup_tool')) heldAt = k
   }
-  return { taken, crouch, rise, heldAt }
+  return { taken, crouch, rise, heldAt, hands: room.handsHeld() }
 }
 
 describe.each(['first', 'third'] as const)('every liftable thing off the floor, in %s person', (mode) => {
@@ -96,11 +96,20 @@ describe.each(['first', 'third'] as const)('every liftable thing off the floor, 
     expect(liftCheckFor({ massKg: item.weight, size: sizeOf(item) }).verdict, 'the lift rules let it go up').toBe('ok')
     const top = box.max.y
     const plan = planReach({ shoulder: [0.2, 1.3, 0], at: [0, top, -0.8] })
-    const { taken, crouch, rise, heldAt } = take(room, mode)
+    const { taken, crouch, rise, heldAt, hands } = take(room, mode)
     expect(taken, 'the click takes it').toBe(true)
-    // the hand got there and closed on it: held only then, and after the body went down for it
-    expect(heldAt, 'it ends in the hand').toBeGreaterThan(0)
-    expect(room.log.entries({ type: 'grab' })).toHaveLength(1)
+    // the hand got there and closed on it: held only then (not at the click), and after the body went down for it
+    expect(heldAt, 'it ends in the hand, after the hand went to it').toBeGreaterThan(0)
+    if (item.weapon) {
+      // a weapon goes through the arsenal's pickup: it is the tool in hand, the object left the floor, and the hands are the weapon's own
+      expect(room.log.entries({ type: 'pickup_tool' }), 'the arsenal picked it up').toHaveLength(1)
+      expect(room.tool.def.id).toBe(item.weapon)
+      expect(room.spawned(), 'off the floor').toHaveLength(0)
+    } else {
+      expect(room.log.entries({ type: 'grab' })).toHaveLength(1)
+      // one hand or two, by the rule of hands.ts (more than 4 kg, or longer than 0.7 m, takes two)
+      expect(hands, 'the hands that hold it').toEqual({ working: interactionHandsFor({ massKg: item.weight, size: sizeOf(item) }) === 2 ? 'both' : 'R', other: null })
+    }
     expect(Math.max(...crouch), `crouched to the depth ${plan.crouch.toFixed(2)} its top at ${top.toFixed(2)} m asks`).toBeGreaterThanOrEqual(plan.crouch - 0.1)
     expect(Math.max(...crouch), 'not deeper than the squat there is').toBeLessThanOrEqual(1.001)
     expect(Math.max(...rise), 'on its toes only for one high').toBeGreaterThanOrEqual(plan.rise > 0 ? 0.05 : 0)
