@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import type { DestructibleSpec } from '@adatechnology/game-contracts'
+import { CARRY_HANDLE_TAG } from '@adatechnology/game-contracts'
 import { LIQUIDS } from '@adatechnology/game-fluids'
 import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
+import { buildItem } from '@adatechnology/game-items-three'
 import { itemFluid, itemsFromArsenal } from '@adatechnology/game-items'
 import type { ItemDef } from '@adatechnology/game-items'
 import { interactionHandsFor, liftCheckFor, planReach } from '@adatechnology/game-player'
@@ -37,10 +39,36 @@ const wheeled = covered.filter(onWheels)
 
 const sizeOf = (item: ItemDef): [number, number, number] => item.size as unknown as [number, number, number]
 
-/** The item as the room spawns it: one box of the catalogue's size and weight (the take reads the mass and the box; the drawing is the goods' own and is not what is guarded). */
+/**
+ * The box of the item's carry handle in its own frame (origin at the bottom centre): the part its model flags with `CARRY_HANDLE_TAG` (a jerrycan's, a bucket's), or null for an
+ * item whose model has none. The room takes a thing by that part and carries it hanging, in one hand up to 25 kg (`hands.ts`).
+ */
+const handleBoxOf = (item: ItemDef): THREE.Box3 | null => {
+  const model = buildItem(THREE, item)
+  model.root.updateWorldMatrix(true, true)
+  let flagged: THREE.Object3D | null = null
+  model.root.traverse((node) => {
+    if (node.userData[CARRY_HANDLE_TAG] === true) flagged = node
+  })
+  return flagged ? new THREE.Box3().setFromObject(flagged) : null
+}
+
+/** The item as the room spawns it: one box of the catalogue's size and weight, with its carry handle where its model has one (the take reads the mass, the box and the handle; the rest of the drawing is the goods' own and is not what is guarded). */
 const roomItem = (item: ItemDef, movable?: boolean): TestRoomItem => {
   const spec: DestructibleSpec = { name: item.id, parts: [{ id: 'body', material: 'wood_soft', shape: { kind: 'box', size: sizeOf(item) }, position: [0, sizeOf(item)[1] / 2, 0], mass: item.weight }], joints: [] }
-  return { id: item.id, name: item.id, group: 'guard', build: (T) => buildFromSpec(T as typeof THREE, spec), spec: () => spec, physical: { weightKg: item.weight, size: sizeOf(item) }, ...(movable === undefined ? {} : { movable }), ...(onWheels(item) ? { wheeled: true } : {}), ...(item.weapon ? { weapon: item.weapon } : {}) }
+  const handle = handleBoxOf(item)
+  const build: TestRoomItem['build'] = (T) => {
+    const group = buildFromSpec(T as typeof THREE, spec)
+    if (handle) {
+      const size = handle.getSize(new THREE.Vector3())
+      const part = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), new THREE.MeshBasicMaterial())
+      part.position.copy(handle.getCenter(new THREE.Vector3()))
+      part.userData[CARRY_HANDLE_TAG] = true
+      group.add(part)
+    }
+    return group
+  }
+  return { id: item.id, name: item.id, group: 'guard', build, spec: () => spec, physical: { weightKg: item.weight, size: sizeOf(item) }, ...(movable === undefined ? {} : { movable }), ...(onWheels(item) ? { wheeled: true } : {}), ...(item.weapon ? { weapon: item.weapon } : {}) }
 }
 
 const rooms: TestRoom[] = []
@@ -105,7 +133,7 @@ describe.each(['first', 'third'] as const)('every liftable thing off the floor, 
     } else {
       expect(room.log.entries({ type: 'grab' })).toHaveLength(1)
       // one hand or two, by the rule of hands.ts (more than 4 kg, or longer than 0.7 m, takes two)
-      expect(hands, 'the hands that hold it').toEqual({ working: interactionHandsFor({ massKg: item.weight, size: sizeOf(item) }) === 2 ? 'both' : 'R', other: null })
+      expect(hands, 'the hands that hold it').toEqual({ working: interactionHandsFor({ massKg: item.weight, size: sizeOf(item), handle: handleBoxOf(item) !== null }) === 2 ? 'both' : 'R', other: null })
     }
     expect(Math.max(...crouch), `crouched to the depth ${plan.crouch.toFixed(2)} its top at ${top.toFixed(2)} m asks`).toBeGreaterThanOrEqual(plan.crouch - 0.1)
     expect(Math.max(...crouch), 'not deeper than the squat there is').toBeLessThanOrEqual(1.001)
@@ -219,5 +247,16 @@ describe('a bulk liquid is never a floor item on its own: it is its vessel fille
     const jerrycan = everyItem.find((item) => item.id === 'fuel_jerrycan')!
     expect(jerrycan.weight).toBeGreaterThan(15)
     expect(interactionHandsFor({ massKg: jerrycan.weight, size: sizeOf(jerrycan), handle: true })).toBe(1)
+  })
+})
+
+describe('the jerrycan, full, is taken by its handle in one hand, in both views', () => {
+  it.each(['first', 'third'] as const)('%s person', (mode) => {
+    const jerrycan = everyItem.find((item) => item.id === 'fuel_jerrycan')!
+    expect(handleBoxOf(jerrycan), 'its model has a carry handle').not.toBeNull()
+    const { room } = roomWith(jerrycan)
+    const { taken, hands } = take(room, mode)
+    expect(taken).toBe(true)
+    expect(hands, 'one hand, by the handle').toEqual({ working: 'R', other: null })
   })
 })

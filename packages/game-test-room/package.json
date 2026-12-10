@@ -75,6 +75,7 @@
     "@adatechnology/game-interactables-household": "workspace:^",
     "@adatechnology/game-interactables-three": "workspace:^",
     "@adatechnology/game-items-goods": "workspace:^",
+    "@adatechnology/game-items-three": "workspace:^",
     "@types/node": "^22.10.7",
     "@types/three": "^0.160.0",
     "happy-dom": "^17.4.4",
