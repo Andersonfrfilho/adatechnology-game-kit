@@ -552,7 +552,9 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
    * right and the left of a right-handed hold); the elbow is shaped by the role, the shoulder stays on its side.
    */
   const solveArmInto = (arm: Arm, pose: Pose, view: View | null, out: Pose, armRole: 1 | -1): Pose => {
-    role = armRole
+    // through a blow the arm is the body's own (its shoulder the body's, its elbow swivelled for the wrist as the body's is): its side's shoulder and pole, as the third person has
+    // them, whatever hand works the tool. The roles shape the view's arms of a held tool (a left-handed bow's working elbow out to the left)
+    role = strikeShoulders.weight > 0 ? arm.sign : armRole
     copyPose(out, pose)
     const scale = pose.scale
     // the wrist is where the forearm ends: behind the palm along the fingers

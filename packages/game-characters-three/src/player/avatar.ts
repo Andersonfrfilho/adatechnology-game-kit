@@ -309,6 +309,8 @@ export type PlayerAvatar = {
    * planned from the slid shoulder of a bow's drawing arm stood the body 15 cm too near the thing to take, under the eye.
    */
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
+  /** The joint of a shoulder as the body is drawn now, the reach's slide of the shoulder blade in: the first-person arms take the body's shoulders through a blow from it. */
+  drawnShoulder(side: 'R' | 'L'): THREE_NS.Object3D
   /** The chest the shoulders hang from (the bone a blow's commit turns and leans): a blow's hands ride its frame (`HoldFrame.chest`). */
   chest(): THREE_NS.Object3D
   /** Where that arm delivers the palm in a blow, about its shoulder in the chest's frame (`ArmShell`, `ArmReach.shell`): the same object per side, written in place. */
@@ -1620,6 +1622,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     slot: (name) => slots[name],
     outfit,
     shoulder: (side) => (shouldersReached ? posedShoulder[side] : (armOf[side].g as unknown as THREE_NS.Object3D)),
+    drawnShoulder: (side) => armOf[side].g as unknown as THREE_NS.Object3D,
     chest: () => rig.upper as unknown as THREE_NS.Object3D,
     armShell: (side) => armReach.shell(side, shells[side]),
     clearance: clearanceOf,

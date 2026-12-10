@@ -16,7 +16,7 @@ const AIM_REACH = 200
 export type BodyFramesDeps = {
   readonly THREE: typeof THREE_NS
   readonly camera: THREE_NS.Object3D
-  readonly avatar: () => Pick<RoomAvatar, 'shoulder' | 'chest' | 'armShell' | 'clearance' | 'armLength' | 'eye' | 'reachEnvelope' | 'whileUpdated'> | null
+  readonly avatar: () => Pick<RoomAvatar, 'shoulder' | 'drawnShoulder' | 'chest' | 'armShell' | 'clearance' | 'armLength' | 'eye' | 'reachEnvelope' | 'whileUpdated'> | null
   /** The first-person arms' shell of a side while they are drawn (`RoomFirstPersonArms.shell`), null in the third person. */
   readonly firstShell?: (side: ToolHand) => { readonly near: number; readonly far: number } | null
   /** The view's turn: yaw and pitch, radians. */
@@ -108,7 +108,8 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
     bodyShoulders: {
       shoulder: (side: 'R' | 'L'): THREE_NS.Vector3 => {
         const at = side === 'R' ? shoulderR : shoulderL
-        const joint = avatar()?.shoulder?.(side)
+        const body = avatar()
+        const joint = body?.drawnShoulder?.(side) ?? body?.shoulder?.(side)
         return joint ? joint.getWorldPosition(at) : at
       },
     },

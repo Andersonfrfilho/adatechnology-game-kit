@@ -17,6 +17,8 @@ export type RoomAvatarLike = {
   update(dt: number, state: { speed: number; running: boolean; crouch: boolean; squat?: number; rise?: number; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; pitchPaced?: boolean; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null; fixture?: AvatarFixturePose | null; climb?: AvatarClimbPose | null; clipRate?: number; foam?: BodyFoamAmounts }): void
   hand(side: 'R' | 'L'): THREE_NS.Object3D
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
+  /** The joint of a shoulder as the body is drawn now (`PlayerAvatar.drawnShoulder`). */
+  drawnShoulder(side: 'R' | 'L'): THREE_NS.Object3D
   /** The chest the shoulders hang from (`PlayerAvatar.chest`). */
   chest(): THREE_NS.Object3D
   /** That arm's shell in a blow (`PlayerAvatar.armShell`). */
@@ -188,6 +190,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
     },
     hand: (side) => avatar.hand(side),
     shoulder: (side) => avatar.shoulder(side),
+    drawnShoulder: (side) => avatar.drawnShoulder(side),
     chest: () => avatar.chest(),
     armShell: (side) => avatar.armShell(side),
     clearance: () => avatar.clearance(),

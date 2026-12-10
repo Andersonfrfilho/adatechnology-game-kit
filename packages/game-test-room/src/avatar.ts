@@ -93,6 +93,11 @@ export interface RoomAvatar {
   hand?(side: 'R' | 'L'): THREE_NS.Object3D
   /** The joint of a shoulder: in third person the room rests a long gun's stock in the pocket just inside the right one (`ModuleHost.holdFrame`). */
   shoulder?(side: 'R' | 'L'): THREE_NS.Object3D
+  /**
+   * The joint of a shoulder as the body is drawn now, a reach's slide of the shoulder blade toward a far hand in (`shoulder` leaves it out: a reach is planned from the posed
+   * one): the first-person arms take the body's shoulders through a blow from it, so the hands land where the body's do. Absent, `shoulder`.
+   */
+  drawnShoulder?(side: 'R' | 'L'): THREE_NS.Object3D
   /** The chest the shoulders hang from: the room lends it with `holdFrame` (`HoldFrame.chest`), the frame a blow's hands ride. */
   chest?(): THREE_NS.Object3D
   /** Where that arm delivers the palm in a blow, about its shoulder in the chest's frame (`ArmShell`): the room lends it with `holdFrame` (`HoldFrame.shell`). */
