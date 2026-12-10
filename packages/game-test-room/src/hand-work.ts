@@ -236,7 +236,7 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
       }
       // the take waits while the body steps up to the thing
       const walking = taking && take?.phase === 'reach' && !takeBody.there && !takeBody.approach(dt, takeAt, shoulderR())
-      takeBody.aim(!take || walking ? 0 : take.phase === 'lift' ? 1 - take.progress : 1)
+      takeBody.aim(!take || walking ? 0 : 1)
       takeBody.step(dt)
       if (!useStoop.settled) {
         useStoop.step(dt)
