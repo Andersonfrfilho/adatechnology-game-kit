@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import type { DestructibleSpec } from '@adatechnology/game-contracts'
+import { LIQUIDS } from '@adatechnology/game-fluids'
 import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
-import { itemsFromArsenal } from '@adatechnology/game-items'
+import { itemFluid, itemsFromArsenal } from '@adatechnology/game-items'
 import type { ItemDef } from '@adatechnology/game-items'
 import { interactionHandsFor, liftCheckFor, planReach } from '@adatechnology/game-player'
 import { createArsenal } from '@adatechnology/game-weapons'
@@ -23,10 +24,6 @@ type Mode = 'first' | 'third'
 const KNOWN_WRONG: ReadonlyMap<string, string> = new Map([
   ['shopping_cart', 'item 7: a cart with wheels is pushed, not lifted'],
   ['wheelbarrow', 'item 7: a wheelbarrow is pushed, not lifted'],
-  ['gasoline', 'item 11: a fuel without its container is not a thing to lift'],
-  ['diesel', 'item 11: a fuel without its container is not a thing to lift'],
-  ['kerosene', 'item 11: a fuel without its container is not a thing to lift'],
-  ['motor_oil', 'item 11: a fuel without its container is not a thing to lift'],
   ['firearm_recurve_bow', 'item 6: the same bow is also a goods item (two items for one weapon)'],
   ['firearm_crossbow', 'item 6: the same crossbow is also a goods item (two items for one weapon)'],
   ['firearm_slingshot', 'item 6: the same slingshot is also a goods item (two items for one weapon)'],
@@ -167,5 +164,25 @@ describe('the extremes of the catalogue are among the things taken', () => {
   })
   it('what is left out is only what the map lists as wrong today', () => {
     expect(everyItem.length - covered.length).toBe([...KNOWN_WRONG.keys()].filter((id) => everyItem.some((item) => item.id === id)).length)
+  })
+})
+
+describe('a bulk liquid is never a floor item on its own: it is its vessel filled, in the list and taken like the rest', () => {
+  const ids = new Set(covered.map((item) => item.id))
+  const bulk = everyItem.filter((item) => item.category === 'fuel' && itemFluid(item) && LIQUIDS.some((liquid) => liquid.id === itemFluid(item)!.liquid))
+  it('the fuels and the oil are in the guard', () => {
+    expect(bulk.map((item) => item.id).sort()).toEqual(['diesel', 'fuel_jerrycan', 'gasoline', 'kerosene', 'motor_oil'])
+    for (const item of bulk) expect(ids.has(item.id), item.id).toBe(true)
+  })
+  it.each(bulk.map((item) => [item.id, item] as const))('%s weighs its empty vessel plus its liquid, and the vessel holds it', (_id, item) => {
+    const fluid = itemFluid(item)!
+    expect(item.container?.emptyKg ?? 0, 'the empty vessel has a mass').toBeGreaterThan(0)
+    expect(item.container?.capacityLiters ?? 0).toBeGreaterThanOrEqual(fluid.liters)
+    expect(item.weight).toBeCloseTo((item.container?.emptyKg ?? 0) + (LIQUIDS.find((liquid) => liquid.id === fluid.liquid)!.density * fluid.liters) / 1000, 2)
+  })
+  it('the jerrycan, full, is carried hanging by its handle in one hand (it is the weight of the liquid that decides, not the bare liquid)', () => {
+    const jerrycan = everyItem.find((item) => item.id === 'fuel_jerrycan')!
+    expect(jerrycan.weight).toBeGreaterThan(15)
+    expect(interactionHandsFor({ massKg: jerrycan.weight, size: sizeOf(jerrycan), handle: true })).toBe(1)
   })
 })
