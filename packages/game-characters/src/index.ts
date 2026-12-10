@@ -98,3 +98,5 @@ export type {
   SegmentStatus,
 } from './types'
 export * from './pose-clips'
+export { ARM_POSE_SIZE, ARM_RESIDUAL_SIZE, ARM_STATE_SIZE, ARM_TARGET_SIZE, armBlend, armForward, armStep, armTrack, turnBetween } from './arm/arm-chain'
+export type { ArmChainSpec, ArmSwingLimits } from './arm/arm-chain'
