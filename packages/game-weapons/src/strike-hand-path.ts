@@ -194,34 +194,88 @@ export const createHandPath = (): HandPath => {
 }
 
 // ---- tuple arithmetic (no allocation: every result goes into a given tuple) ----
+// No helper takes or gives a double: a double handed to or returned from a call V8 does not inline is boxed on the heap, and which calls it inlines changes with the engine (Node 22
+// inlined less of this file than Node 24, and a solve touched 3-7 KB). A factor or an angle goes in through `scalar[IN]`, a dot product or a length comes out of `scalar[OUT]`.
 
-const set = (out: Vec3, x: number, y: number, z: number): Vec3 => {
+const scalar = new Float64Array(2)
+const IN = 0
+const OUT = 1
+
+const copy = (out: Vec3, a: Readonly<Vec3>): Vec3 => {
+  out[0] = a[0]
+  out[1] = a[1]
+  out[2] = a[2]
+  return out
+}
+const negate = (out: Vec3, a: Readonly<Vec3>): Vec3 => {
+  out[0] = -a[0]
+  out[1] = -a[1]
+  out[2] = -a[2]
+  return out
+}
+/** `scalar[OUT] = a · b` */
+const dot = (a: Readonly<Vec3>, b: Readonly<Vec3>): void => {
+  scalar[OUT] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+/** `scalar[OUT] = |a|` */
+const lengthOf = (a: Readonly<Vec3>): void => {
+  scalar[OUT] = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
+}
+/** `out = a + b` */
+const add = (out: Vec3, a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => {
+  out[0] = a[0] + b[0]
+  out[1] = a[1] + b[1]
+  out[2] = a[2] + b[2]
+  return out
+}
+/** `out = a + scalar[IN]·b` */
+const addScaled = (out: Vec3, a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => {
+  const k = scalar[IN]
+  out[0] = a[0] + k * b[0]
+  out[1] = a[1] + k * b[1]
+  out[2] = a[2] + k * b[2]
+  return out
+}
+const subtract = (out: Vec3, a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => {
+  out[0] = a[0] - b[0]
+  out[1] = a[1] - b[1]
+  out[2] = a[2] - b[2]
+  return out
+}
+const cross = (out: Vec3, a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => {
+  const x = a[1] * b[2] - a[2] * b[1]
+  const y = a[2] * b[0] - a[0] * b[2]
+  const z = a[0] * b[1] - a[1] * b[0]
   out[0] = x
   out[1] = y
   out[2] = z
   return out
 }
-const copy = (out: Vec3, a: Readonly<Vec3>): Vec3 => set(out, a[0], a[1], a[2])
-const dot = (a: Readonly<Vec3>, b: Readonly<Vec3>): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-const lengthOf = (a: Readonly<Vec3>): number => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
-/** `out = a + k·b` */
-const addScaled = (out: Vec3, a: Readonly<Vec3>, b: Readonly<Vec3>, k: number): Vec3 => set(out, a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2])
-const subtract = (out: Vec3, a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => set(out, a[0] - b[0], a[1] - b[1], a[2] - b[2])
-const cross = (out: Vec3, a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => set(out, a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
 const normalize = (out: Vec3): Vec3 => {
-  const size = lengthOf(out)
-  return size > EPSILON ? set(out, out[0] / size, out[1] / size, out[2] / size) : out
+  const size = Math.sqrt(out[0] * out[0] + out[1] * out[1] + out[2] * out[2])
+  if (!(size > EPSILON)) return out
+  out[0] = out[0] / size
+  out[1] = out[1] / size
+  out[2] = out[2] / size
+  return out
 }
-/** `a` turned about the unit `axis` by `angle` (Rodrigues), into `out` (which may be `a`). */
-const rotate = (out: Vec3, a: Readonly<Vec3>, axis: Readonly<Vec3>, angle: number): Vec3 => {
+/** `a` turned about the unit `axis` by `scalar[IN]` radians (Rodrigues), into `out` (which may be `a`). */
+const rotate = (out: Vec3, a: Readonly<Vec3>, axis: Readonly<Vec3>): Vec3 => {
+  const angle = scalar[IN]
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
-  const along = dot(axis, a) * (1 - cos)
+  const along = (axis[0] * a[0] + axis[1] * a[1] + axis[2] * a[2]) * (1 - cos)
   const x = a[1] * axis[2] - a[2] * axis[1]
   const y = a[2] * axis[0] - a[0] * axis[2]
   const z = a[0] * axis[1] - a[1] * axis[0]
   // axis × a = -(a × axis)
-  return set(out, a[0] * cos - x * sin + axis[0] * along, a[1] * cos - y * sin + axis[1] * along, a[2] * cos - z * sin + axis[2] * along)
+  const rx = a[0] * cos - x * sin + axis[0] * along
+  const ry = a[1] * cos - y * sin + axis[1] * along
+  const rz = a[2] * cos - z * sin + axis[2] * along
+  out[0] = rx
+  out[1] = ry
+  out[2] = rz
+  return out
 }
 /** Turns `a` in place by the trunk's turn (`HandPathInput.trunkMotion`): a + 2w(q × a) + 2q × (q × a). */
 const turnByTrunk = (a: Vec3): Vec3 => {
@@ -233,18 +287,24 @@ const turnByTrunk = (a: Vec3): Vec3 => {
   const xx = q[1] * z - q[2] * y
   const yy = q[2] * x - q[0] * z
   const zz = q[0] * y - q[1] * x
-  return set(a, a[0] + 2 * (w * x + xx), a[1] + 2 * (w * y + yy), a[2] + 2 * (w * z + zz))
+  a[0] = a[0] + 2 * (w * x + xx)
+  a[1] = a[1] + 2 * (w * y + yy)
+  a[2] = a[2] + 2 * (w * z + zz)
+  return a
 }
 /** The unit direction `share` of the way from unit `from` to unit `to` on the great circle, into `out`. */
 const slerpDirection = (out: Vec3, from: Readonly<Vec3>, to: Readonly<Vec3>): Vec3 => {
   const share = want.share
-  const cosine = Math.max(-1, Math.min(1, dot(from, to)))
+  const cosine = Math.max(-1, Math.min(1, from[0] * to[0] + from[1] * to[1] + from[2] * to[2]))
   const angle = Math.acos(cosine)
   if (angle < 1e-6) return copy(out, to)
   const sin = Math.sin(angle)
   const a = Math.sin((1 - share) * angle) / sin
   const b = Math.sin(share * angle) / sin
-  return normalize(set(out, from[0] * a + to[0] * b, from[1] * a + to[1] * b, from[2] * a + to[2] * b))
+  out[0] = from[0] * a + to[0] * b
+  out[1] = from[1] * a + to[1] * b
+  out[2] = from[2] * a + to[2] * b
+  return normalize(out)
 }
 
 // ---- scratch ----
@@ -255,8 +315,8 @@ const s = {
   direction: vec(), base: vec(), tool: vec(), grip: vec(), toJoint: vec(), butt: vec(), tip: vec(), closest: vec(), segment: vec(), other: vec(), across: vec(), chord: vec(),
   start: vec(), impact: vec(), lerp: vec(), gap: vec(), away: vec(),
 }
-/** What a sample is asked: the hands' turn, the wrist's cock, the offset along the axis, the radius wanted along the line and the least one, the share of its section. */
-const want = { turn: 0.5, cock: 0.5, offset: 0.5, radius: 0.5, least: 0.5, share: 0.5, heldCock: 0.5 }
+/** What a sample is asked: the hands' turn, the wrist's cock, the offset along the axis, the radius wanted along the line and the least one, the share of its section; `ceiling`: the most cock a strike sample keeps. */
+const want = { turn: 0.5, cock: 0.5, offset: 0.5, radius: 0.5, least: 0.5, share: 0.5, heldCock: 0.5, ceiling: 0.5 }
 /** The last radial fit: the radius, the support's place on the haft; `probe`: a radius tried and the support's place found for it (NaN: none). */
 const fit = { radius: 0.5, slide: 0.5 }
 const probe = { radius: 0.5, slide: 0.5 }
@@ -294,7 +354,9 @@ const readBody = (input: HandPathInput): void => {
   const motion = input.trunkMotion ?? null
   body.hasTrunkMotion = motion !== null
   if (motion) {
-    set(body.trunkTurn, motion.turn[0], motion.turn[1], motion.turn[2])
+    body.trunkTurn[0] = motion.turn[0]
+    body.trunkTurn[1] = motion.turn[1]
+    body.trunkTurn[2] = motion.turn[2]
     body.trunkTurnW = motion.turn[3]
     copy(body.trunkShift, motion.shift)
   }
@@ -330,8 +392,10 @@ const slideFor = (input: HandPathInput, grip: Readonly<Vec3>, tool: Readonly<Vec
   probe.slide = 0
   if (!shell || !slide) return true
   subtract(s.toJoint, grip, body.support)
-  const b = dot(s.toJoint, tool)
-  const c = dot(s.toJoint, s.toJoint)
+  dot(s.toJoint, tool)
+  const b = scalar[OUT]
+  dot(s.toJoint, s.toJoint)
+  const c = scalar[OUT]
   probe.slide = Number.NaN
   const outer = b * b - c + shell.far * shell.far
   if (outer < 0) return false
@@ -360,8 +424,10 @@ const slideFor = (input: HandPathInput, grip: Readonly<Vec3>, tool: Readonly<Vec
 const allowedRadii = (input: HandPathInput, base: Readonly<Vec3>, direction: Readonly<Vec3>): boolean => {
   const shell = input.working
   subtract(s.toJoint, base, body.working)
-  const b = dot(s.toJoint, direction)
-  const c = dot(s.toJoint, s.toJoint)
+  dot(s.toJoint, direction)
+  const b = scalar[OUT]
+  dot(s.toJoint, s.toJoint)
+  const c = scalar[OUT]
   allowed.count = 0
   const outer = b * b - c + shell.far * shell.far
   if (outer < 0) return false
@@ -403,7 +469,9 @@ const allowedRadii = (input: HandPathInput, base: Readonly<Vec3>, direction: Rea
 const probeHolds = (input: HandPathInput, base: Readonly<Vec3>, direction: Readonly<Vec3>, tool: Readonly<Vec3>): boolean => {
   const radius = probe.radius
   const admitted = (allowed.count > 0 && radius >= allowed.low0 && radius <= allowed.high0) || (allowed.count > 1 && radius >= allowed.low1 && radius <= allowed.high1)
-  return admitted && slideFor(input, addScaled(s.grip, base, direction, radius), tool)
+  if (!admitted) return false
+  scalar[IN] = radius
+  return slideFor(input, addScaled(s.grip, base, direction), tool)
 }
 
 /**
@@ -449,11 +517,14 @@ const fitRadius = (input: HandPathInput, base: Readonly<Vec3>, direction: Readon
 const segmentPointSquared = (from: Readonly<Vec3>, to: Readonly<Vec3>, point: Readonly<Vec3>): void => {
   subtract(s.segment, to, from)
   subtract(s.other, point, from)
-  const span = dot(s.segment, s.segment)
-  const k = span > EPSILON ? Math.max(0, Math.min(1, dot(s.other, s.segment) / span)) : 0
-  addScaled(s.closest, from, s.segment, k)
+  dot(s.segment, s.segment)
+  const span = scalar[OUT]
+  dot(s.other, s.segment)
+  scalar[IN] = span > EPSILON ? Math.max(0, Math.min(1, scalar[OUT] / span)) : 0
+  addScaled(s.closest, from, s.segment)
   subtract(s.other, point, s.closest)
-  probe.radius = dot(s.other, s.other)
+  dot(s.other, s.other)
+  probe.radius = scalar[OUT]
 }
 
 /** Squared distance between the segments `a0`–`a1` and `b0`–`b1` (Ericson, Real-Time Collision Detection 5.1.9), into `probe.radius`. */
@@ -480,14 +551,18 @@ const segmentSegmentSquared = (a0: Readonly<Vec3>, a1: Readonly<Vec3>, b0: Reado
   const y = ry + d1y * first - d2y * second
   const z = rz + d1z * first - d2z * second
   probe.radius = x * x + y * y + z * z
-  set(s.gap, x, y, z)
+  s.gap[0] = x
+  s.gap[1] = y
+  s.gap[2] = z
 }
 
 /** Whether the tool held at `grip` along `tool` clears every shape. */
 const clearOf = (input: HandPathInput, grip: Readonly<Vec3>, tool: Readonly<Vec3>): boolean => {
   const { length, butt, halfWidth } = input.tool
-  addScaled(s.butt, grip, tool, -butt)
-  addScaled(s.tip, grip, tool, length)
+  scalar[IN] = -butt
+  addScaled(s.butt, grip, tool)
+  scalar[IN] = length
+  addScaled(s.tip, grip, tool)
   for (let i = 0; i < body.sphereCount; i++) {
     const keep = body.sphereRadius[i]! + halfWidth
     segmentPointSquared(s.butt, s.tip, body.sphereCentre[i]!)
@@ -507,15 +582,17 @@ const clearOf = (input: HandPathInput, grip: Readonly<Vec3>, tool: Readonly<Vec3
  */
 const awayFromBody = (input: HandPathInput, grip: Readonly<Vec3>, tool: Readonly<Vec3>): boolean => {
   const { length, butt, halfWidth } = input.tool
-  addScaled(s.butt, grip, tool, -butt)
-  addScaled(s.tip, grip, tool, length)
+  scalar[IN] = -butt
+  addScaled(s.butt, grip, tool)
+  scalar[IN] = length
+  addScaled(s.tip, grip, tool)
   let deepest = 0
   for (let i = 0; i < body.sphereCount; i++) {
     segmentPointSquared(s.butt, s.tip, body.sphereCentre[i]!)
     const depth = body.sphereRadius[i]! + halfWidth - Math.sqrt(probe.radius)
     if (depth <= deepest) continue
     deepest = depth
-    set(s.away, -s.other[0], -s.other[1], -s.other[2])
+    negate(s.away, s.other)
   }
   for (let i = 0; i < body.capsuleCount; i++) {
     segmentSegmentSquared(s.butt, s.tip, body.capsuleFrom[i]!, body.capsuleTo[i]!)
@@ -524,13 +601,18 @@ const awayFromBody = (input: HandPathInput, grip: Readonly<Vec3>, tool: Readonly
     deepest = depth
     copy(s.away, s.gap)
   }
-  if (deepest <= 0 || lengthOf(s.away) < EPSILON) return false
+  if (deepest <= 0) return false
+  lengthOf(s.away)
+  if (scalar[OUT] < EPSILON) return false
   normalize(s.away)
   return true
 }
 
 const inView = (point: Readonly<Vec3>): boolean => {
-  for (let i = 0; i < body.planeCount; i++) if (dot(body.planeNormal[i]!, point) + body.planeOffset[i]! < 0) return false
+  for (let i = 0; i < body.planeCount; i++) {
+    dot(body.planeNormal[i]!, point)
+    if (scalar[OUT] + body.planeOffset[i]! < 0) return false
+  }
   return true
 }
 
@@ -548,7 +630,11 @@ const quat = (): Quat => {
 }
 /** The arm the input names, copied once per solve: the tool's edge at the impact and at the rest, and the body's trial. */
 const arm = { on: false, impactEdge: vec(), hasRest: false, restEdge: vec(), holds: null as HandPathHold['holds'] | null, lay: null as HandPathHold['lay'] | null }
-const w = { across: vec(), side: vec(), turned: vec(), length: vec(), edge: vec(), from: quat(), to: quat(), part: quat() }
+const w = { across: vec(), side: vec(), length: vec(), edge: vec(), from: quat(), to: quat(), part: quat() }
+const X_AXIS = vec()
+X_AXIS[0] = 1
+const Y_AXIS = vec()
+Y_AXIS[1] = 1
 
 const readArm = (input: HandPathInput): void => {
   const hold = input.hold ?? null
@@ -564,9 +650,9 @@ const readArm = (input: HandPathInput): void => {
 /** The turn of the frame whose columns are `x`, `y` and `x × y`, into `out` (Shepperd). */
 const quatOfFrame = (out: Quat, x: Readonly<Vec3>, y: Readonly<Vec3>): Quat => {
   cross(w.across, x, y)
-  return quatOfColumns(out, x[0], y[0], w.across[0], x[1], y[1], w.across[1], x[2], y[2], w.across[2])
-}
-const quatOfColumns = (out: Quat, m00: number, m01: number, m02: number, m10: number, m11: number, m12: number, m20: number, m21: number, m22: number): Quat => {
+  const m00 = x[0], m01 = y[0], m02 = w.across[0]
+  const m10 = x[1], m11 = y[1], m12 = w.across[1]
+  const m20 = x[2], m21 = y[2], m22 = w.across[2]
   const trace = m00 + m11 + m22
   if (trace > 0) {
     const k = 0.5 / Math.sqrt(trace + 1)
@@ -603,7 +689,13 @@ const turnBy = (out: Vec3, q: Readonly<Quat>, a: Readonly<Vec3>): Vec3 => {
   const xx = q[1] * z - q[2] * y
   const yy = q[2] * x - q[0] * z
   const zz = q[0] * y - q[1] * x
-  return set(out, a[0] + 2 * (q[3] * x + xx), a[1] + 2 * (q[3] * y + yy), a[2] + 2 * (q[3] * z + zz))
+  const rx = a[0] + 2 * (q[3] * x + xx)
+  const ry = a[1] + 2 * (q[3] * y + yy)
+  const rz = a[2] + 2 * (q[3] * z + zz)
+  out[0] = rx
+  out[1] = ry
+  out[2] = rz
+  return out
 }
 /** `want.share` of the way from `from` to `to` on the shorter arc, into `out`. */
 const slerpQuat = (out: Quat, from: Readonly<Quat>, to: Readonly<Quat>): Quat => {
@@ -633,7 +725,8 @@ const slerpQuat = (out: Quat, from: Readonly<Quat>, to: Readonly<Quat>): Quat =>
 
 /** The edge of an arc's sample: the impact's turned with the tool about the axis by `want.turn + want.cock`, into the sample. */
 const edgeOfArc = (sample: HandPathSample): void => {
-  rotate(sample.edge, arm.impactEdge, body.axis, want.turn + want.cock)
+  scalar[IN] = want.turn + want.cock
+  rotate(sample.edge, arm.impactEdge, body.axis)
 }
 
 /**
@@ -644,11 +737,17 @@ const edgeBetween = (sample: HandPathSample, from: BetweenEnd, to: BetweenEnd): 
   quatOfFrame(w.from, from.tool, from.edge)
   quatOfFrame(w.to, to.tool, to.edge)
   slerpQuat(w.part, w.from, w.to)
-  turnBy(w.length, w.part, set(w.turned, 1, 0, 0))
-  turnBy(w.edge, w.part, set(w.turned, 0, 1, 0))
+  turnBy(w.length, w.part, X_AXIS)
+  turnBy(w.edge, w.part, Y_AXIS)
   cross(w.side, w.length, s.tool)
-  const sin = lengthOf(w.side)
-  if (sin > 1e-12) rotate(w.edge, w.edge, normalize(w.side), Math.atan2(sin, dot(w.length, s.tool)))
+  lengthOf(w.side)
+  const sin = scalar[OUT]
+  if (sin > 1e-12) {
+    normalize(w.side)
+    dot(w.length, s.tool)
+    scalar[IN] = Math.atan2(sin, scalar[OUT])
+    rotate(w.edge, w.edge, w.side)
+  }
   copy(sample.edge, w.edge)
 }
 
@@ -667,9 +766,11 @@ const store = (sample: HandPathSample, input: HandPathInput): void => {
   sample.offset = want.offset
   sample.radius = fit.radius
   sample.slide = fit.slide
-  addScaled(sample.grip, s.base, s.direction, fit.radius)
+  scalar[IN] = fit.radius
+  addScaled(sample.grip, s.base, s.direction)
   copy(sample.tool, s.tool)
-  addScaled(sample.support, sample.grip, sample.tool, -fit.slide)
+  scalar[IN] = -fit.slide
+  addScaled(sample.support, sample.grip, sample.tool)
   sample.clear = clearOf(input, sample.grip, sample.tool)
 }
 
@@ -696,9 +797,12 @@ const solveArcSample = (input: HandPathInput, sample: HandPathSample): boolean =
   for (let tries = 0; tries < 4; tries++) {
     if (tries === 3 && heldTry < 0) return false
     want.cock = tries === 0 ? cock : tries === 1 ? cock / 2 : tries === 2 ? 0 : want.heldCock
-    rotate(s.direction, frame.radial, body.axis, want.turn)
-    addScaled(s.base, body.centre, body.axis, want.offset)
-    rotate(s.tool, body.tool, body.axis, want.turn + want.cock)
+    scalar[IN] = want.turn
+    rotate(s.direction, frame.radial, body.axis)
+    scalar[IN] = want.offset
+    addScaled(s.base, body.centre, body.axis)
+    scalar[IN] = want.turn + want.cock
+    rotate(s.tool, body.tool, body.axis)
     if (!fitRadius(input, s.base, s.direction, s.tool)) {
       storeUnreached(sample, input)
       return false
@@ -718,7 +822,7 @@ const solveArcSample = (input: HandPathInput, sample: HandPathSample): boolean =
 /** Solves a thrust's sample drawn back `want.radius` metres along the aim (negative: pushed on past the impact); its draw is kept in `radius`. */
 const solveThrustSample = (input: HandPathInput, sample: HandPathSample): boolean => {
   copy(s.base, body.grip)
-  set(s.direction, -body.aim[0], -body.aim[1], -body.aim[2])
+  negate(s.direction, body.aim)
   copy(s.tool, body.tool)
   want.turn = 0
   want.cock = 0
@@ -747,38 +851,46 @@ const START = { windup: sectionStart('windup'), strike: sectionStart('strike'), 
 const chordLeads = (input: HandPathInput, path: HandPath): boolean => {
   const first = path.samples[START.strike]!
   const length = input.tool.length
-  addScaled(s.impact, body.grip, body.tool, length)
-  addScaled(s.start, first.grip, first.tool, length)
+  scalar[IN] = length
+  addScaled(s.impact, body.grip, body.tool)
+  addScaled(s.start, first.grip, first.tool)
   // the trunk was where its trials have it at the strike's start; told nothing, wound back by its own turn about the axis through the centre
   if (body.hasTrunkMotion) {
     turnByTrunk(s.start)
-    addScaled(s.start, s.start, body.trunkShift, 1)
+    add(s.start, s.start, body.trunkShift)
   } else {
     subtract(s.start, s.start, body.centre)
-    rotate(s.start, s.start, body.axis, input.turn.trunk)
-    addScaled(s.start, s.start, body.centre, 1)
+    scalar[IN] = input.turn.trunk
+    rotate(s.start, s.start, body.axis)
+    add(s.start, s.start, body.centre)
   }
   subtract(s.chord, s.impact, s.start)
-  if (lengthOf(s.chord) < 1e-6) return true
+  lengthOf(s.chord)
+  if (scalar[OUT] < 1e-6) return true
   normalize(s.chord)
   // the edge leads the way the striking part moves at the impact: the turn running down, across the tool
   subtract(s.other, s.impact, body.centre)
   cross(s.across, s.other, body.axis)
-  addScaled(s.across, s.across, body.tool, -dot(s.across, body.tool))
-  if (lengthOf(s.across) < 1e-6) return true
+  dot(s.across, body.tool)
+  scalar[IN] = -scalar[OUT]
+  addScaled(s.across, s.across, body.tool)
+  lengthOf(s.across)
+  if (scalar[OUT] < 1e-6) return true
   normalize(s.across)
-  return dot(s.across, s.chord) >= CHORD_LEAD
+  dot(s.across, s.chord)
+  return scalar[OUT] >= CHORD_LEAD
 }
 
 /**
  * The strike's schedule: the hands' turn is fastest at the impact; the wrist's cock and the axis offset are gone there with no speed. The cock never comes back once the wrist gave
- * it up: `ceiling` is the cock the sample before kept. Each sample taken alone, one the arm held only with half its cock between two that kept it all flicked the tool 16 degrees back
+ * it up: `want.ceiling` is the cock the sample before kept. Each sample taken alone, one the arm held only with half its cock between two that kept it all flicked the tool 16 degrees back
  * and forth across the strike's start, and which sample that was turned on a millimetre of the decision.
  */
-const strikeWant = (share: number, ceiling: number): void => {
+const strikeWant = (k: number): void => {
+  const share = k / HAND_PATH_SAMPLES.strike
   const ease = (1 - share) * (1 - share)
   want.turn = schedule.handsTurn * (1 - share * share)
-  want.cock = Math.min(schedule.cock * ease, ceiling)
+  want.cock = Math.min(schedule.cock * ease, want.ceiling)
   want.offset = frame.offset + schedule.crossing * ease
 }
 
@@ -788,16 +900,16 @@ const strikeWant = (share: number, ceiling: number): void => {
  */
 const strikeArc = (input: HandPathInput, path: HandPath, whole = false): boolean => {
   const count = HAND_PATH_SAMPLES.strike
-  let ceiling = Infinity
+  want.ceiling = Infinity
   let passed = true
   for (let k = 0; k <= count; k++) {
     const sample = path.samples[START.strike + k]!
-    strikeWant(k / count, ceiling)
+    strikeWant(k)
     if (!solveArcSample(input, sample) || !inView(sample.grip)) {
       if (!whole) return false
       passed = false
     }
-    ceiling = sample.cock
+    want.ceiling = sample.cock
   }
   return chordLeads(input, path) && passed
 }
@@ -806,13 +918,13 @@ const strikeArc = (input: HandPathInput, path: HandPath, whole = false): boolean
 const unclearStrikeSamples = (input: HandPathInput, path: HandPath): number => {
   const count = HAND_PATH_SAMPLES.strike
   let unclear = 0
-  let ceiling = Infinity
+  want.ceiling = Infinity
   for (let k = 0; k < count; k++) {
     const sample = path.samples[START.strike + k]!
-    strikeWant(k / count, ceiling)
+    strikeWant(k)
     if (!solveArcSample(input, sample)) return count
     if (!sample.clear) unclear++
-    ceiling = sample.cock
+    want.ceiling = sample.cock
   }
   return unclear
 }
@@ -940,11 +1052,17 @@ const largestPassing = (mode: number): void => {
 /** The arc parameters of a sample placed in Cartesian terms (a windup or a recovery): its turn about the axis from the radial, its radius in the arc's plane, its offset along the axis. */
 const describeOnArc = (input: HandPathInput, sample: HandPathSample): void => {
   subtract(s.other, sample.grip, body.centre)
-  sample.offset = dot(s.other, body.axis)
-  addScaled(s.other, s.other, body.axis, -sample.offset)
-  sample.radius = lengthOf(s.other)
+  dot(s.other, body.axis)
+  sample.offset = scalar[OUT]
+  scalar[IN] = -sample.offset
+  addScaled(s.other, s.other, body.axis)
+  lengthOf(s.other)
+  sample.radius = scalar[OUT]
   cross(s.across, frame.radial, s.other)
-  sample.turn = Math.atan2(dot(s.across, body.axis), dot(frame.radial, s.other))
+  dot(s.across, body.axis)
+  const along = scalar[OUT]
+  dot(frame.radial, s.other)
+  sample.turn = Math.atan2(along, scalar[OUT])
   sample.cock = 0
 }
 
@@ -958,11 +1076,14 @@ const solveBetween = (input: HandPathInput, sample: HandPathSample, from: Betwee
   const fromTool = from.tool
   const toGrip = to.grip
   const toTool = to.tool
-  addScaled(s.lerp, fromGrip, subtract(s.other, toGrip, fromGrip), want.share)
+  subtract(s.other, toGrip, fromGrip)
+  scalar[IN] = want.share
+  addScaled(s.lerp, fromGrip, s.other)
   slerpDirection(s.tool, fromTool, toTool)
   copy(s.base, body.working)
   subtract(s.direction, s.lerp, s.base)
-  const chord = lengthOf(s.direction)
+  lengthOf(s.direction)
+  const chord = scalar[OUT]
   normalize(s.direction)
   want.turn = 0
   want.cock = 0
@@ -1014,7 +1135,8 @@ const layHeld = (input: HandPathInput, sample: HandPathSample): boolean => {
   for (let settle = 0; !checkHeld(sample) && arm.lay && settle < LAY_SETTLE; settle++) {
     if (!arm.lay(sample)) break
     laid = true
-    addScaled(sample.support, sample.grip, sample.tool, -sample.slide)
+    scalar[IN] = -sample.slide
+    addScaled(sample.support, sample.grip, sample.tool)
     sample.clear = clearOf(input, sample.grip, sample.tool)
   }
   return laid
@@ -1042,8 +1164,13 @@ const fillBetween = (input: HandPathInput, path: HandPath, section: 'windup' | '
   copy(restEnd.tool, rest.tool)
   // with no edge at the rest, the other end's, laid square to the rest's tool
   copy(restEnd.edge, arm.hasRest ? arm.restEdge : end.edge)
-  if (!arm.hasRest) addScaled(restEnd.edge, restEnd.edge, restEnd.tool, -dot(restEnd.edge, restEnd.tool))
-  if (lengthOf(restEnd.edge) < 1e-9) copy(restEnd.edge, end.edge)
+  if (!arm.hasRest) {
+    dot(restEnd.edge, restEnd.tool)
+    scalar[IN] = -scalar[OUT]
+    addScaled(restEnd.edge, restEnd.edge, restEnd.tool)
+  }
+  lengthOf(restEnd.edge)
+  if (scalar[OUT] < 1e-9) copy(restEnd.edge, end.edge)
   normalize(restEnd.edge)
   for (let k = 0; k <= count; k++) {
     want.share = k / count
@@ -1058,14 +1185,18 @@ const fillBetween = (input: HandPathInput, path: HandPath, section: 'windup' | '
 /** The impact's frame: its radial (unit, in the arc's plane), its radius and its offset along the axis; whether both arms land it. */
 const readImpact = (input: HandPathInput, path: HandPath): boolean => {
   subtract(frame.rawImpact, body.grip, body.centre)
-  frame.offset = dot(frame.rawImpact, body.axis)
-  addScaled(frame.radial, frame.rawImpact, body.axis, -frame.offset)
-  frame.radius = lengthOf(frame.radial)
+  dot(frame.rawImpact, body.axis)
+  frame.offset = scalar[OUT]
+  scalar[IN] = -frame.offset
+  addScaled(frame.radial, frame.rawImpact, body.axis)
+  lengthOf(frame.radial)
+  frame.radius = scalar[OUT]
   normalize(frame.radial)
   copy(path.radial, frame.radial)
   path.impactRadius = frame.radius
   path.impactOffset = frame.offset
-  const toWorking = lengthOf(subtract(s.other, body.grip, body.working))
+  lengthOf(subtract(s.other, body.grip, body.working))
+  const toWorking = scalar[OUT]
   if (toWorking < input.working.near - EXACT_SHELL || toWorking > input.working.far + EXACT_SHELL) return false
   return slideFor(input, body.grip, body.tool)
 }
@@ -1144,7 +1275,8 @@ const placeImpact = (input: HandPathInput, path: HandPath): void => {
   impact.offset = frame.offset
   impact.radius = input.path === 'thrust' ? 0 : frame.radius
   impact.slide = slideFor(input, body.grip, body.tool) ? probe.slide : (input.slide?.rest ?? 0)
-  addScaled(impact.support, impact.grip, impact.tool, -impact.slide)
+  scalar[IN] = -impact.slide
+  addScaled(impact.support, impact.grip, impact.tool)
   impact.clear = clearOf(input, impact.grip, impact.tool)
   copy(impact.edge, arm.impactEdge)
   checkHeld(impact)
