@@ -92,10 +92,20 @@ const ammoItem = (caliber: ArsenalCaliberLike, record: ArsenalItemRecord | undef
   }
 }
 
-/** A firearm's size from its length: height and thickness grow with it (a pistol 0.2 m is 0.10 x 0.03, a rifle 1 m is 0.20 x 0.05). Without a length, one from the mass. */
+/** The densest a firearm's box gets, kg/m3: the steel pistols of the arsenal (a 1911, a P226, a Makarov) are 1750-1850 of their box; nothing longer is denser. */
+const FIREARM_BOX_DENSITY_KG_PER_M3 = 1850
+
+/**
+ * A firearm's size from its length: height and thickness grow with it (a pistol 0.2 m is 0.10 x 0.03, a rifle 1 m is 0.20 x 0.05). Without a length, one from the mass.
+ * A heavy gun (a 39 kg minigun 0.8 m long) would come out a sliver denser than steel in that box: its height and thickness grow together until the box holds its mass
+ * at the density of the densest pistol.
+ */
 const firearmSize = (weapon: ArsenalWeaponLike): [number, number, number] => {
   const length = weapon.dimensions?.length ?? 0.15 + 0.2 * weapon.mass
-  return [length, 0.08 + 0.12 * length, 0.02 + 0.03 * length]
+  const height = 0.08 + 0.12 * length
+  const thickness = 0.02 + 0.03 * length
+  const grow = Math.max(1, Math.sqrt(weapon.mass / FIREARM_BOX_DENSITY_KG_PER_M3 / (length * height * thickness)))
+  return [length, height * grow, thickness * grow]
 }
 
 const weaponItem = (weapon: ArsenalWeaponLike, record: ArsenalItemRecord | undefined): ItemDef => {

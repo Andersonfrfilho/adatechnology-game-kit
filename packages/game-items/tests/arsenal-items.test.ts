@@ -79,6 +79,13 @@ describe('itemsFromArsenal', () => {
     expect(createItems({ packs: [first] }).get('ammo_9x19').weight).toBeGreaterThan(0)
   })
 
+  it('no firearm box holds its mass denser than steel pistols are (a 39 kg minigun is no sliver)', () => {
+    for (const item of itemsFromArsenal(arsenal).items.filter((it) => it.category === 'firearms')) {
+      const [a, b, c] = item.size as unknown as [number, number, number]
+      expect(item.weight / (a * b * c), item.id).toBeLessThanOrEqual(1850 * 1.001)
+    }
+  })
+
   it('works with a structural arsenal (no import of the weapons package)', () => {
     const tiny = itemsFromArsenal({
       weapons: new Map([['pistol', { id: 'pistol', mass: 1, action: { kind: 'firearm' } }]]),
