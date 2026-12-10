@@ -19,7 +19,7 @@ import type { PendingGround } from './engine-ground-schedule'
 import { SOLID_RING } from './engine-ground-ring'
 import { NO_SOLID, SOLID_STRIDE, buildSolidVolume, sameNumbers, sameSolid } from './engine-ground-solid'
 import type { SolidVolume } from './engine-ground-solid'
-import { HOLD_NEWTONS, holdDrive, holdForceOf } from './engine-hold'
+import { HOLD_NEWTONS, holdDrive, holdForceOf, turnBetween } from './engine-hold'
 import { restingLoad } from './engine-load'
 import type { PieceSpan, RestingLoad } from './engine-load'
 import { createEngineRayBroadPhase } from './engine-rays'
@@ -264,6 +264,9 @@ interface Link {
   readonly quat: number[]
   readonly vel: number[]
   readonly ang: number[]
+  /** The rotation the hand gave the held piece at the last frame, and how fast (rad/s) it turned it that frame: what the piece keeps on release, never the hold drive's own spin. */
+  readonly handQuat: number[]
+  readonly handTurn: number[]
   held: boolean
   sleeping: boolean
   /** The update it was last handed in (`update`): one not handed any more is removed. */
@@ -1006,7 +1009,7 @@ export class EnginePieces {
       const user = users[i] as number
       const id = ids[i] as BodyId
       const link: Link = {
-        id, groundAtSleep: NaN, user, shapeKey: this.shapeKey(b), shapeFrom: this.shapeFrom(b), pos: [c.x, c.y, c.z], quat: [q.x, q.y, q.z, q.w], vel: [...b.velocity], ang: [...b.angularVelocity],
+        id, groundAtSleep: NaN, user, shapeKey: this.shapeKey(b), shapeFrom: this.shapeFrom(b), pos: [c.x, c.y, c.z], quat: [q.x, q.y, q.z, q.w], vel: [...b.velocity], ang: [...b.angularVelocity], handQuat: [q.x, q.y, q.z, q.w], handTurn: [0, 0, 0],
         held: b.held, sleeping: b.sleeping, seen: this.updates, frozen: false, before: [0, 0, 0], beforeVy: 0, stepped: false, side: [1, 1], isSlipping: false, motion: 0, gaining: 0,
         swept: descs[i]!.continuous === true,
       }
@@ -1078,13 +1081,30 @@ export class EnginePieces {
     }
   }
 
-  /** The hand's drive wrote the body's speed but not `link.vel`: what the kit says on release (zero for a piece put down, a throw's own speed) is compared against the body's, not the stale one. */
-  private forgetHandVelocity(link: Link): void {
+  /**
+   * The hand's drive wrote the body's speed but not `link.vel`: what the kit says on release (zero for a piece put down, a throw's own speed) is compared against the body's, not the stale one.
+   * The spin is not the body's: that is the drive's correction against what the piece rests on (a broom held upright with its tip on the floor wound up 47 rad/s fighting the
+   * contact), which no hand gave. It leaves with the spin of the hand's own turning of it (`handTurn`).
+   */
+  private forgetHandVelocity(b: PieceBody, link: Link): void {
     this.world.readVelocity(link.id, this.velocity, 0)
     for (let i = 0; i < 3; i++) {
       link.vel[i] = this.velocity[i]!
-      link.ang[i] = this.velocity[3 + i]!
+      link.ang[i] = link.handTurn[i]!
+      b.angularVelocity[i] = link.handTurn[i]!
     }
+    this.world.setVelocity(link.id, [this.velocity[0]!, this.velocity[1]!, this.velocity[2]!], [link.handTurn[0]!, link.handTurn[1]!, link.handTurn[2]!])
+  }
+
+  /** The hand's own turning of the held piece this frame: how its rotation changed since the last (the drive's correction against contacts is not it). */
+  private followHandTurn(b: PieceBody, link: Link, dt: number): void {
+    const q = b.root.quaternion
+    const turn = turnBetween([link.handQuat[0]!, link.handQuat[1]!, link.handQuat[2]!, link.handQuat[3]!], [q.x, q.y, q.z, q.w])
+    for (let i = 0; i < 3; i++) link.handTurn[i] = dt > 0 ? turn[i]! / dt : 0
+    link.handQuat[0] = q.x
+    link.handQuat[1] = q.y
+    link.handQuat[2] = q.z
+    link.handQuat[3] = q.w
   }
 
   private passThroughHolder(id: BodyId, ignore: boolean): void {
@@ -1105,9 +1125,11 @@ export class EnginePieces {
     if (b.held !== link.held) {
       link.held = b.held
       this.passThroughHolder(link.id, b.held)
-      if (!b.held) this.forgetHandVelocity(link)
+      if (!b.held) this.forgetHandVelocity(b, link)
+      else this.followHandTurn(b, link, 0)
     }
     if (b.held) {
+      this.followHandTurn(b, link, dt)
       this.driveHeld(b, link, h)
       return
     }
