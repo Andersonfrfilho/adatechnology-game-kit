@@ -1,13 +1,8 @@
-import type { AttachmentDef, AttachmentInstall, FittedAttachment, MountDef, MountKind } from './attachment-types'
+import type { AttachmentDef, AttachmentInstall, CanFit, FittedAttachment, IsCompatible, MountDef, MountKind } from './attachment-types'
 import type { CaliberDef, WeaponDef } from './types'
 import { weaponSpeed } from './fire'
 
-export type FitRefusal = 'no_mount' | 'interface' | 'caliber' | 'category' | 'occupied' | 'blocked' | 'rejected'
-
-export type CanFit = { readonly ok: true; readonly mount: MountKind } | { readonly ok: false; readonly reason: FitRefusal }
-
-/** What a game adds to the rule: false keeps the accessory off the weapon whatever the mounts say. */
-export type IsCompatible = (def: WeaponDef, attachment: AttachmentDef, fitted: readonly FittedAttachment[]) => boolean
+export type { CanFit, FitRefusal, IsCompatible } from './attachment-types'
 
 export interface CanFitContext {
   readonly caliber: CaliberDef | null

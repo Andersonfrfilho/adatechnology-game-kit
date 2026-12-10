@@ -2323,13 +2323,15 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const clip = step ? step.clip : (familyBlow?.clip ?? strikeClips[id])
     // a kick uses the leg the option says (alternating from the right), a punch the hand (the same way) or the one of its combo step, whatever the avatar does with them
     const leg = id === 'kick' ? (kickLeg === 'alternate' ? nextLeg : kickLeg) : undefined
-    const hand = side ? side.hand : step ? step.hand : punchTools.has(id) ? (punchHand === 'alternate' ? nextHand : punchHand) : undefined
+    // a punch tool held in one hand (brass knuckles) punches with that hand: alternating, or the right first, threw the bare hand for a left-handed player
+    const held = lastHand.targets?.R && !lastHand.targets.L ? 'right' : lastHand.targets?.L && !lastHand.targets.R ? 'left' : undefined
+    const hand = side ? side.hand : step ? step.hand : punchTools.has(id) ? (held ?? (punchHand === 'alternate' ? nextHand : punchHand)) : familyBlow && options.dominantHand === 'L' ? 'left' : undefined
     const limb = leg ? { leg } : hand ? { hand } : undefined
     const seconds = clip === undefined ? null : (avatar?.strike?.(clip, limb) ?? null)
     // the first-person arms play the same blow (their clip of that id, same length and impact), so the fist, the push and the foot are seen in the view too
     if (seconds !== null && clip !== undefined) firstPersonArms?.play?.(clip, limb)
     if (leg && seconds !== null && kickLeg === 'alternate') nextLeg = leg === 'right' ? 'left' : 'right'
-    if (!step && !side && hand && seconds !== null && punchHand === 'alternate') nextHand = hand === 'right' ? 'left' : 'right'
+    if (!step && !side && !held && hand && seconds !== null && punchHand === 'alternate') nextHand = hand === 'right' ? 'left' : 'right'
     if (step && stepIndex !== null) {
       comboNext = (stepIndex + 1) % combo!.steps.length
       comboAt = simTime

@@ -1,5 +1,5 @@
 export * from './types'
-export { generate, archetypes } from './generate'
+export { generate, plantBounds, archetypes } from './generate'
 export { createRng, hashString } from './rng'
 export { buildLot, extractPlant, hideLotPlant } from './lot'
 export type { Lot, LotColliderData, BuildLotOptions, LotPiece, LotPlantPieces, ExtractedPlant } from './lot'

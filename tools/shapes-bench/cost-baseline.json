@@ -88,12 +88,12 @@
     },
     "props3d/picture_small": {
       "draws": 6,
-      "triangles": 26,
+      "triangles": 74,
       "materials": 3
     },
     "props3d/picture_large": {
       "draws": 6,
-      "triangles": 26,
+      "triangles": 74,
       "materials": 3
     },
     "props3d/mirror": {
@@ -212,18 +212,18 @@
       "materials": 3
     },
     "props3d/garden_bed": {
-      "draws": 6,
-      "triangles": 3700,
-      "materials": 3
+      "draws": 4,
+      "triangles": 60,
+      "materials": 2
     },
     "props3d/pergola": {
-      "draws": 4,
-      "triangles": 256,
-      "materials": 2
+      "draws": 2,
+      "triangles": 192,
+      "materials": 1
     },
     "props3d/slide": {
       "draws": 4,
-      "triangles": 228,
+      "triangles": 252,
       "materials": 2
     },
     "props3d/swing": {
@@ -443,7 +443,7 @@
     },
     "household/washing_machine": {
       "draws": 10,
-      "triangles": 780,
+      "triangles": 888,
       "materials": 3
     },
     "household/sofa": {
@@ -3272,12 +3272,12 @@
       "materials": 0
     },
     "vegetation/mango_tree": {
-      "draws": 92,
+      "draws": 90,
       "triangles": 3826,
       "materials": 3
     },
     "vegetation/mango_young_15": {
-      "draws": 92,
+      "draws": 90,
       "triangles": 3714,
       "materials": 3
     },
@@ -3287,9 +3287,9 @@
       "materials": 3
     },
     "vegetation/yellow_ipe": {
-      "draws": 42,
+      "draws": 34,
       "triangles": 3894,
-      "materials": 3
+      "materials": 2
     },
     "vegetation/coconut_palm": {
       "draws": 22,
@@ -3299,7 +3299,7 @@
     "vegetation/banana_with_bunch": {
       "draws": 10,
       "triangles": 1517,
-      "materials": 4
+      "materials": 3
     },
     "vegetation/araucaria": {
       "draws": 6,
@@ -3314,7 +3314,7 @@
     "vegetation/hibiscus_shrub": {
       "draws": 6,
       "triangles": 2410,
-      "materials": 3
+      "materials": 2
     },
     "vegetation/boxwood_hedge": {
       "draws": 8,
@@ -3324,37 +3324,37 @@
     "vegetation/rose_bush_red": {
       "draws": 6,
       "triangles": 1220,
-      "materials": 3
+      "materials": 2
     },
     "vegetation/sunflower": {
       "draws": 4,
       "triangles": 828,
-      "materials": 2
+      "materials": 1
     },
     "vegetation/mandacaru": {
       "draws": 30,
       "triangles": 2148,
-      "materials": 3
+      "materials": 2
     },
     "vegetation/prickly_pear": {
       "draws": 38,
       "triangles": 756,
-      "materials": 4
+      "materials": 3
     },
     "vegetation/crown_cactus": {
       "draws": 8,
       "triangles": 906,
-      "materials": 4
+      "materials": 3
     },
     "vegetation/potted_fern": {
       "draws": 6,
-      "triangles": 804,
+      "triangles": 816,
       "materials": 2
     },
     "vegetation/potted_cactus": {
       "draws": 10,
-      "triangles": 900,
-      "materials": 4
+      "triangles": 912,
+      "materials": 3
     },
     "vegetation/lawn_tuft": {
       "draws": 2,
@@ -3363,8 +3363,8 @@
     },
     "vegetation/nursery:1": {
       "draws": 50,
-      "triangles": 118140,
-      "materials": 27
+      "triangles": 118492,
+      "materials": 26
     },
     "urban/pole:concrete": {
       "draws": 8,
@@ -3392,9 +3392,9 @@
       "materials": 1
     },
     "urban/patterns": {
-      "draws": 1774,
-      "triangles": 124724,
-      "materials": 151
+      "draws": 1682,
+      "triangles": 123068,
+      "materials": 145
     },
     "urban/pole:concrete-failing": {
       "draws": 6,
@@ -3437,29 +3437,29 @@
       "materials": 4
     },
     "houses/single_storey_a": {
-      "draws": 245,
-      "triangles": 72012,
-      "materials": 18
+      "draws": 257,
+      "triangles": 70290,
+      "materials": 19
     },
     "houses/apartment_basic": {
-      "draws": 286,
-      "triangles": 47682,
-      "materials": 14
+      "draws": 294,
+      "triangles": 47858,
+      "materials": 15
     },
     "houses/townhouse": {
-      "draws": 481,
-      "triangles": 102634,
-      "materials": 18
+      "draws": 501,
+      "triangles": 101094,
+      "materials": 19
     },
     "houses/mid_modern_single_storey": {
-      "draws": 380,
-      "triangles": 95180,
-      "materials": 17
+      "draws": 398,
+      "triangles": 97641,
+      "materials": 18
     },
     "houses/apartment_modern": {
-      "draws": 309,
-      "triangles": 46882,
-      "materials": 16
+      "draws": 317,
+      "triangles": 45426,
+      "materials": 17
     },
     "houses/market": {
       "draws": 216,
@@ -3467,9 +3467,9 @@
       "materials": 13
     },
     "houses/pharmacy": {
-      "draws": 172,
-      "triangles": 35156,
-      "materials": 13
+      "draws": 174,
+      "triangles": 34022,
+      "materials": 14
     },
     "shapes/three:cylinder-cached": {
       "draws": 1,

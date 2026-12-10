@@ -21,7 +21,8 @@ const SAME_TURN = (10 * Math.PI) / 180
 /** Tipped this far (radians) from standing, the thing lies. */
 const LYING = Math.PI / 4
 
-type InHand = { readonly at: THREE.Vector3; readonly turn: THREE.Quaternion; readonly tipped: number }
+/** `bar`: the thing's long axis in its own frame; `round`: its other two sizes are the same, so how it is rolled about that axis is no pose (a plain pole). */
+type InHand = { readonly at: THREE.Vector3; readonly turn: THREE.Quaternion; readonly tipped: number; readonly bar: THREE.Vector3; readonly round: boolean }
 
 /** The thing in the working hand after it was taken from the floor (knocked over first when `knocked`): its place and turn in the hand's frame, and how far it lay tipped. */
 const takenFrom = (id: string, knocked: boolean): InHand | null => {
@@ -31,10 +32,17 @@ const takenFrom = (id: string, knocked: boolean): InHand | null => {
     room.setCameraMode('first')
     frames(room, 10)
     room.look([0, 1.55, 0.5], [0, 1.55, -5])
-    const spawned = room.spawn(`item_${id}`, [0, 0, -0.5], 0)
+    // a stride in front of the feet: the foot of the kick reaches only so far (the ray of `footRay` is a metre long), and a thing further than that was never hit and fell by itself
+    const spawned = room.spawn(`item_${id}`, [0, 0, 0.3], 0)
+    spawned.root.updateWorldMatrix(true, true)
+    const size = new THREE.Box3().setFromObject(spawned.root).getSize(new THREE.Vector3()).toArray()
+    const long = size.indexOf(Math.max(...size))
+    const [a, b] = size.filter((_, k) => k !== long) as [number, number]
+    const bar = new THREE.Vector3().setComponent(long, 1)
+    const round = Math.abs(a - b) < 0.1 * Math.max(a, b)
     frames(room, 90)
     if (knocked) {
-      room.look([0, 1.55, 0.5], [0, 0.6, -0.5])
+      room.look([0, 1.55, 0.5], [0, 0.5, 0.3])
       room.kick()
       frames(room, 240)
     }
@@ -56,7 +64,7 @@ const takenFrom = (id: string, knocked: boolean): InHand | null => {
     const inverse = handTurn.clone().invert()
     spawned.root.updateWorldMatrix(true, false)
     const at = spawned.root.getWorldPosition(new THREE.Vector3()).sub(new THREE.Vector3(...hand.position)).applyQuaternion(inverse)
-    return { at, turn: inverse.multiply(spawned.root.getWorldQuaternion(new THREE.Quaternion())), tipped }
+    return { at, turn: inverse.multiply(spawned.root.getWorldQuaternion(new THREE.Quaternion())), tipped, bar, round }
   } finally {
     room.dispose()
   }
@@ -79,7 +87,8 @@ describe('varredura: o que se segura pela barra é pego deitado como em pé', ()
       if (knocked.tipped < LYING) continue
       lying++
       const off = knocked.at.distanceTo(standing.at)
-      const angle = knocked.turn.angleTo(standing.turn)
+      // a pole is the same in the hand rolled any way about its length: what has to match is where it points
+      const angle = standing.round ? standing.bar.clone().applyQuaternion(knocked.turn).angleTo(standing.bar.clone().applyQuaternion(standing.turn)) : knocked.turn.angleTo(standing.turn)
       if (off > SAME_PLACE || angle > SAME_TURN) wrong.push(`${id}: taken lying sits ${(off * 100).toFixed(1)} cm and ${((angle * 180) / Math.PI).toFixed(0)}° from where it sat taken standing`)
     }
     expect(wrong, wrong.join('\n')).toEqual([])

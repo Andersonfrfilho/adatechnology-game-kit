@@ -12,8 +12,8 @@
 
 import type { DeepPartial, Shot, Use, Vec3 } from '@adatechnology/game-contracts'
 
-import type { AttachmentDef, AttachmentId, AttachmentInstall, FittedAttachment, MountDef, MountKind, StockDef, StockState, WeaponSnapshot } from './attachment-types'
-import type { CanFit, FitRefusal, IsCompatible } from './attachments'
+import type { AttachmentDef, AttachmentId, AttachmentInstall, FittedAttachment, MountDef, MountKind, StockDef, StockState, WeaponSnapshot, CanFit, FitRefusal, IsCompatible } from './attachment-types'
+import type { BowDraw } from './bow-types'
 import type { ExplosiveBody } from './explosive-body'
 import type { ExplosiveDef, ExplosiveId } from './explosive-types'
 import type { WeaponsStrings } from './locale'
@@ -194,24 +194,6 @@ export interface WeaponDimensions {
   readonly barrels?: number
   /** Mass in kg of one barrel; replaces barrel length times the kg per metre of the category (a heavy or quick-change barrel). */
   readonly barrelMass?: number
-}
-
-/**
- * A bow's draw: the most force (N) on the string through the draw, and the share of it the cams of a compound bow take off at full draw (0 for a recurve, a longbow or a slingshot). The
- * round leaves with the energy the draw stored, less what moves the limbs, the string and the cams (`bowLaunchSpeed`): the bow, not the calibre, sets how fast it goes.
- */
-export interface BowDraw {
-  readonly peakN: number
-  readonly letOff: number
-  /** The power stroke (m): how far the string goes from where it rests to full draw (0.52 m for a 28-inch draw with a 7-inch brace height). */
-  readonly strokeM: number
-  /**
-   * The energy the draw stores, as a share of `peakN` × `strokeM`: the area under the force-draw curve. About half for a recurve, whose force grows near straight with the draw; more for
-   * a compound, whose cams reach the peak early and hold it through most of the draw.
-   */
-  readonly storage: number
-  /** The share of the stored energy the round leaves with (dynamic efficiency): the rest moves the limbs, the string and the cams. */
-  readonly efficiency: number
 }
 
 /** What using the item does. Firearms produce ballistic shots; the rest produce one `Use` of their kind. */

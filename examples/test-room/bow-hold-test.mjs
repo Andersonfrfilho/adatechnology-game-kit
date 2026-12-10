@@ -35,7 +35,8 @@ const room = (/** @type {string} */ code, /** @type {unknown} */ arg = undefined
 // every frame: the view's direction and the room's clock; drawn: the last two seconds of it seen from the current view, and a crosshair at the centre
 await page.evaluate(() => {
   const r = window.__testRoom
-  const V = r.camera.position.constructor
+  const V = /** @type {typeof import('three').Vector3} */ (r.camera.position.constructor)
+  /** @type {{ at: number, d: import('three').Vector3 }[]} */
   const trail = []
   const canvas = document.createElement('canvas')
   canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:99999'
@@ -52,6 +53,7 @@ await page.evaluate(() => {
     canvas.width = innerWidth
     canvas.height = innerHeight
     const g = canvas.getContext('2d')
+    if (!g) throw new Error('no 2d context')
     g.clearRect(0, 0, canvas.width, canvas.height)
     const eye = new V()
     r.camera.getWorldPosition(eye)
@@ -59,7 +61,7 @@ await page.evaluate(() => {
     const cy = canvas.height / 2
     const points = trail.map((p) => {
       const s = eye.clone().addScaledVector(p.d, 20).project(r.camera)
-      return [((s.x + 1) / 2) * canvas.width, ((1 - s.y) / 2) * canvas.height]
+      return /** @type {[number, number]} */ ([((s.x + 1) / 2) * canvas.width, ((1 - s.y) / 2) * canvas.height])
     })
     const path = (/** @type {number} */ scale, /** @type {number} */ ox, /** @type {number} */ oy) => {
       g.beginPath()
@@ -101,7 +103,7 @@ await page.evaluate(() => {
     g.stroke()
     // the spread of the trail, in degrees
     let most = 0
-    const last = trail.at(-1)?.d
+    const last = /** @type {import('three').Vector3} */ (trail.at(-1)?.d)
     for (const p of trail) most = Math.max(most, (Math.acos(Math.min(1, p.d.dot(last))) * 180) / Math.PI)
     return most
   }

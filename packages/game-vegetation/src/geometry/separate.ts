@@ -22,6 +22,8 @@ const CELL_SPAN = 2 * CELL_RANGE
 const ROUNDS = 16
 /** Faces within this (m) are paired once, before the rounds: more than all the rounds can push a face. */
 const NEAR = ROUNDS * FACE_GAP * 1.05 + FACE_GAP
+/** Cells with more faces than this tell their faces apart by the axes they start in, so each pair is met in its own cell only. */
+const GROUPED_CELL = 24
 /** Positions closer than this (m) are one vertex for the islands. */
 const WELD = 1e-5
 
@@ -228,6 +230,7 @@ function nearPairsOf(batches: readonly FaceBatch[], faces: readonly Face[]): num
   const cells = new Map<number, number[]>()
   const large: number[] = []
   const isLarge = new Uint8Array(faces.length)
+  const firstCell = new Int32Array(faces.length * 3)
   const cellOf = (v: number): number => Math.floor(v / CELL)
   const keyOf = (x: number, y: number, z: number): number => ((x + CELL_RANGE) * CELL_SPAN + (y + CELL_RANGE)) * CELL_SPAN + (z + CELL_RANGE)
   faces.forEach((face, index) => {
@@ -238,6 +241,7 @@ function nearPairsOf(batches: readonly FaceBatch[], faces: readonly Face[]): num
       isLarge[index] = 1
       return
     }
+    firstCell.set([x0, y0, z0], index * 3)
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) {
       const key = keyOf(x, y, z)
       const list = cells.get(key)
@@ -255,25 +259,49 @@ function nearPairsOf(batches: readonly FaceBatch[], faces: readonly Face[]): num
     bounds.set(face.box, index * 6)
     twoSided[index] = batches[face.batch]!.doubleSided ? 1 : 0
   })
+  /** Whether faces `ia` < `ib`, met in `cell`, are a pair: facesNear(a, b, NEAR, NEAR_PARALLEL) over the flat arrays, and met first in this cell. */
+  const isPair = (cell: number, ia: number, ib: number): boolean => {
+    const an = ia * 3, ab = ia * 6, bn = ib * 3, bb = ib * 6
+    const facing = normal[an]! * normal[bn]! + normal[an + 1]! * normal[bn + 1]! + normal[an + 2]! * normal[bn + 2]!
+    if (Math.abs(facing) < NEAR_PARALLEL) return false
+    if (facing < 0 && !twoSided[ia] && !twoSided[ib]) return false
+    if (bounds[ab]! > bounds[bb + 3]! + NEAR || bounds[bb]! > bounds[ab + 3]! + NEAR) return false
+    if (bounds[ab + 1]! > bounds[bb + 4]! + NEAR || bounds[bb + 1]! > bounds[ab + 4]! + NEAR) return false
+    if (bounds[ab + 2]! > bounds[bb + 5]! + NEAR || bounds[bb + 2]! > bounds[ab + 5]! + NEAR) return false
+    // a pair met in several cells counts in the cell of its common box corner only
+    return cell === keyOf(cellOf(Math.max(bounds[ab]!, bounds[bb]!) - NEAR), cellOf(Math.max(bounds[ab + 1]!, bounds[bb + 1]!) - NEAR), cellOf(Math.max(bounds[ab + 2]!, bounds[bb + 2]!) - NEAR))
+  }
   for (const [cell, list] of cells) {
-    for (let x = 0; x < list.length; x++) {
-      const ia = list[x]!
-      const an = ia * 3, ab = ia * 6
-      for (let y = x + 1; y < list.length; y++) {
-        const ib = list[y]!
-        const bn = ib * 3, bb = ib * 6
-        // facesNear(a, b, NEAR, NEAR_PARALLEL), over the flat arrays
-        const facing = normal[an]! * normal[bn]! + normal[an + 1]! * normal[bn + 1]! + normal[an + 2]! * normal[bn + 2]!
-        if (Math.abs(facing) < NEAR_PARALLEL) continue
-        if (facing < 0 && !twoSided[ia] && !twoSided[ib]) continue
-        if (bounds[ab]! > bounds[bb + 3]! + NEAR || bounds[bb]! > bounds[ab + 3]! + NEAR) continue
-        if (bounds[ab + 1]! > bounds[bb + 4]! + NEAR || bounds[bb + 1]! > bounds[ab + 4]! + NEAR) continue
-        if (bounds[ab + 2]! > bounds[bb + 5]! + NEAR || bounds[bb + 2]! > bounds[ab + 5]! + NEAR) continue
-        // a pair met in several cells counts in the cell of its common box corner only
-        if (cell !== keyOf(cellOf(Math.max(bounds[ab]!, bounds[bb]!) - NEAR), cellOf(Math.max(bounds[ab + 1]!, bounds[bb + 1]!) - NEAR), cellOf(Math.max(bounds[ab + 2]!, bounds[bb + 2]!) - NEAR))) continue
-        pairs.push(ia, ib)
+    if (list.length <= GROUPED_CELL) {
+      for (let x = 0; x < list.length; x++) for (let y = x + 1; y < list.length; y++) if (isPair(cell, list[x]!, list[y]!)) pairs.push(list[x]!, list[y]!)
+      continue
+    }
+    // a crowded cell: a pair counts here only when, along each axis, one of its faces starts in this cell (the cell of their common box corner), so the faces are told apart by the
+    // axes they start in (a bit each) and only the groups whose bits together make all three are tried against each other; the pairs found come back in the order of the plain
+    // double loop (by the lower face, then the higher)
+    const cx = Math.floor(cell / (CELL_SPAN * CELL_SPAN)) - CELL_RANGE, cy = Math.floor(cell / CELL_SPAN) % CELL_SPAN - CELL_RANGE, cz = cell % CELL_SPAN - CELL_RANGE
+    const groups: number[][] = [[], [], [], [], [], [], [], []]
+    for (const face of list) groups[(firstCell[face * 3] === cx ? 1 : 0) | (firstCell[face * 3 + 1] === cy ? 2 : 0) | (firstCell[face * 3 + 2] === cz ? 4 : 0)]!.push(face)
+    const found: number[] = []
+    for (let m1 = 0; m1 < 8; m1++) {
+      for (let m2 = m1; m2 < 8; m2++) {
+        if ((m1 | m2) !== 7) continue
+        const first = groups[m1]!, second = groups[m2]!
+        for (let x = 0; x < first.length; x++) {
+          const fa = first[x]!, an = fa * 3
+          const nax = normal[an]!, nay = normal[an + 1]!, naz = normal[an + 2]!
+          for (let y = m1 === m2 ? x + 1 : 0; y < second.length; y++) {
+            const fb = second[y]!, bn = fb * 3
+            // most pairs of a crowded cell fail on the normals: tested here, before the call
+            if (Math.abs(nax * normal[bn]! + nay * normal[bn + 1]! + naz * normal[bn + 2]!) < NEAR_PARALLEL) continue
+            const ia = fa < fb ? fa : fb, ib = fa < fb ? fb : fa
+            if (isPair(cell, ia, ib)) found.push(ia * faces.length + ib)
+          }
+        }
       }
     }
+    found.sort((a, b) => a - b)
+    for (const code of found) pairs.push(Math.floor(code / faces.length), code % faces.length)
   }
   for (const ia of large) for (let ib = 0; ib < faces.length; ib++) if (ib !== ia && (!isLarge[ib] || ib > ia) && facesNear(batches, faces[ia]!, faces[ib]!, NEAR, NEAR_PARALLEL)) pairs.push(ia, ib)
   return pairs

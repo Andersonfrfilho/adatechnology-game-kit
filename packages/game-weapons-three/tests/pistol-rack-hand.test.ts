@@ -48,16 +48,13 @@ const rack = (weapon: string, view: 'first' | 'third') => {
 describe('an empty pistol is racked by the support hand on the slide, in first and third person', () => {
   it('the catalogue has pistols', () => expect(pistols.length).toBeGreaterThan(10))
 
-  it.each(['first', 'third'] as const)('%s person: every pistol pulls its slide off the stop with the support hand riding it', (view) => {
-    const problems: string[] = []
-    for (const weapon of pistols) {
-      const { atLock, pulled, frames, spread } = rack(weapon, view)
-      if (!atLock) problems.push(`${weapon}: the empty slide is not on the slide stop`)
-      if (!pulled) problems.push(`${weapon}: the slide is never pulled to the back of its stroke`)
-      if (frames < 2) problems.push(`${weapon}: the support hand has no target while the slide is pulled (${frames} frames)`)
-      else if (spread > 0.01) problems.push(`${weapon}: the support hand slips on the slide while pulling it (${spread.toFixed(3)} m)`)
-      disposeRooms()
-    }
-    expect(problems).toEqual([])
-  }, 600_000)
+  // one test per pistol and camera: a single test over the whole catalogue ran 67 s in CI and blocked the worker past birpc's 60 s ("Timeout calling onTaskUpdate")
+  const cases = (['first', 'third'] as const).flatMap((view) => pistols.map((weapon) => [view, weapon] as const))
+  it.each(cases)('%s person: %s pulls its slide off the stop with the support hand riding it', (view, weapon) => {
+    const { atLock, pulled, frames, spread } = rack(weapon, view)
+    expect(atLock, `${weapon}: the empty slide is not on the slide stop`).toBe(true)
+    expect(pulled, `${weapon}: the slide is never pulled to the back of its stroke`).toBe(true)
+    expect(frames, `${weapon}: the support hand has no target while the slide is pulled (${frames} frames)`).toBeGreaterThanOrEqual(2)
+    expect(spread, `${weapon}: the support hand slips on the slide while pulling it (${spread.toFixed(3)} m)`).toBeLessThanOrEqual(0.01)
+  })
 })

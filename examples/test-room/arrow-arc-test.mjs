@@ -35,7 +35,8 @@ const room = (/** @type {string} */ code, /** @type {unknown} */ arg = undefined
 // what the scene gains after the loose is recorded every frame; the arrow is the thing among them that flies farthest
 await page.evaluate(() => {
   const r = window.__testRoom
-  const V = r.camera.position.constructor
+  const V = /** @type {typeof import('three').Vector3} */ (r.camera.position.constructor)
+  /** @type {ArrowTrack[]} */
   const added = []
   const add = r.scene.add.bind(r.scene)
   r.scene.add = (...objects) => {
@@ -58,7 +59,7 @@ await page.evaluate(() => {
     let far = 0
     for (const item of added) {
       if (item.path.length < 2 || !String(item.object.name).startsWith('arrow:')) continue
-      const travel = item.path[0].at.distanceTo(item.path.at(-1).at)
+      const travel = item.path[0].at.distanceTo(item.path[item.path.length - 1].at)
       if (travel > far) {
         far = travel
         best = item
@@ -74,15 +75,16 @@ await page.evaluate(() => {
   window.__drawArc = (view, eye, aim, label) => {
     canvas.width = innerWidth
     canvas.height = innerHeight
-    const cam = new r.camera.constructor(view.fov, innerWidth / innerHeight, 0.01, 400)
+    const cam = new (/** @type {typeof import('three').PerspectiveCamera} */ (r.camera.constructor))(view.fov, innerWidth / innerHeight, 0.01, 400)
     cam.position.set(...view.position)
     cam.lookAt(...view.target)
     cam.updateMatrixWorld(true)
     const g = canvas.getContext('2d')
+    if (!g) throw new Error('no 2d context')
     g.clearRect(0, 0, canvas.width, canvas.height)
-    const screen = (p) => {
+    const screen = (/** @type {import('three').Vector3} */ p) => {
       const s = p.clone().project(cam)
-      return [((s.x + 1) / 2) * canvas.width, ((1 - s.y) / 2) * canvas.height]
+      return /** @type {[number, number]} */ ([((s.x + 1) / 2) * canvas.width, ((1 - s.y) / 2) * canvas.height])
     }
     const from = new V(...eye)
     const dir = new V(...aim)
@@ -100,7 +102,7 @@ await page.evaluate(() => {
       g.beginPath()
       arrow.path.forEach((p, i) => (i === 0 ? g.moveTo : g.lineTo).call(g, ...screen(p.at)))
       g.stroke()
-      const last = arrow.path.at(-1)
+      const last = arrow.path[arrow.path.length - 1]
       const [x, y] = screen(last.at)
       g.strokeStyle = '#00e5ff'
       g.lineWidth = 3
@@ -126,8 +128,11 @@ await page.mouse.click(480, 270)
 await page.waitForTimeout(800)
 
 // the room's things stand within 30 m of the middle: the shots go out from 30 m along +z, over the open ground
+/** @type {[number, number, number]} */
 const origin = [0, 1.65, 30]
+/** @type {[number, number, number]} */
 const ahead = [0, 0, 1]
+/** @type {[number, number, number]} */
 const side = [ahead[2], 0, -ahead[0]]
 
 for (const shot of SHOTS) {
@@ -153,8 +158,10 @@ for (const shot of SHOTS) {
   // the side view: level shots across the first 50 m, the high one the whole climb
   const level = shot.pitchDeg < 45
   const mid = level ? 25 : 12
+  /** @type {[number, number, number]} */
   const centre = [origin[0] + ahead[0] * mid, level ? 2 : 32, origin[2] + ahead[2] * mid]
   const back = level ? 70 : 75
+  /** @type {{ position: [number, number, number], target: [number, number, number], fov: number }} */
   const view = { position: [centre[0] + side[0] * back, centre[1], centre[2] + side[2] * back], target: centre, fov: level ? 45 : 50 }
   await room('r.setSlowMotion(true); r.setDebugCamera(a)', view)
   const exact = await room('const d = r.camera.position.clone(); r.camera.getWorldDirection(d); const p = r.camera.position; return { eye: [p.x, p.y, p.z], aim: [d.x, d.y, d.z] }')
@@ -190,9 +197,9 @@ for (const shot of SHOTS) {
         next += 10
       }
     }
-    const last = arrow.path.at(-1)
+    const last = arrow.path[arrow.path.length - 1]
     const first = arrow.path[0]
-    const angle = (n) => (Math.atan2(n.y, Math.hypot(n.x, n.z)) * 180) / Math.PI
+    const angle = (/** @type {import('three').Vector3} */ n) => (Math.atan2(n.y, Math.hypot(n.x, n.z)) * 180) / Math.PI
     return { rows, apex: apex.toFixed(1), landed: last.at.toArray().map((v) => v.toFixed(2)), loosedNose: angle(first.nose).toFixed(1), landingNose: angle(last.nose).toFixed(1), points: arrow.path.length }
   }, exact)
   console.log(JSON.stringify(measured))

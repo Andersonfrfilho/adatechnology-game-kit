@@ -87,8 +87,9 @@ export const createThrownBlades = (host: ThrownBladesHost): ThrownBlades => {
       // turning top forward: the axis across the throw, level (up × direction)
       const across: Vec3 = [direction[2], 0, -direction[0]]
       const run = length(across)
-      const spin = thrownSpinOf(speed)
-      piece.angularVelocity = run > 1e-6 ? [(across[0] / run) * spin, 0, (across[2] / run) * spin] : [spin, 0, 0]
+      // the hand's speed over the arm's lever (`thrownSpinOf`): the throw turns the blade as fast as the arm turned it
+      const leverSpin = thrownSpinOf(speed)
+      piece.angularVelocity = run > 1e-6 ? [(across[0] / run) * leverSpin, 0, (across[2] / run) * leverSpin] : [leverSpin, 0, 0]
       holds.delete(objectId)
       flying.push({ objectId, from: at(piece), contact })
     },

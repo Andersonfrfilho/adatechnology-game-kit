@@ -1035,12 +1035,16 @@ export class EnginePieces {
     return Math.hypot(v[0], v[1], v[2]) * this.world.fixedStep > SWEEP_SHARE * Math.min(b.halfExtents[0], b.halfExtents[1], b.halfExtents[2])
   }
 
-  /** The body's centre of mass where the piece has it (`PieceBody.massShift`): the shape stays where it is. */
+  /**
+   * The body's centre of mass where the piece has its weight (`PieceBody.massShift`, else `massCentre`): the shape stays where it is. Without it the engine has the centre
+   * where the shape's middle is, and a piece that the kit balances about `massCentre` creeps on the ground under two different weights.
+   */
   private shiftMass(b: PieceBody, link: Link): void {
-    if (link.massShift === b.massShift) return
-    link.massShift = b.massShift
+    const at = b.massShift ?? b.massCentre
+    if (link.massShift === at) return
+    link.massShift = at
     const inertia = this.inertiaOf(b)
-    this.world.setMassProperties(link.id, { mass: b.mass, ...(inertia ? { inertia } : {}), centreOfMass: b.massShift ?? [0, 0, 0] })
+    this.world.setMassProperties(link.id, { mass: b.mass, ...(inertia ? { inertia } : {}), centreOfMass: at ?? [0, 0, 0] })
     // the piece's speed is its centre of mass's (the engine carried the old point's speed over to the new one)
     this.world.setVelocity(link.id, [b.velocity[0], b.velocity[1], b.velocity[2]], [b.angularVelocity[0], b.angularVelocity[1], b.angularVelocity[2]])
   }
@@ -2079,9 +2083,12 @@ export class EnginePieces {
       link.motion = 0
       b.gaining = false
     }
-    // only what the kit changed goes back: writing the pose wakes the body and starts its sleep timer again; so does one that is starting to fall too slowly yet for the engine
-    // to tell it from one at rest (`gaining`), which must not sleep on the way
-    if (moved || ((b.gaining || swinging) && !b.sleeping)) this.world.setPose(link.id, pos, [this.pose[3], this.pose[4], this.pose[5], this.pose[6]], true)
+    // only what the kit changed goes back: writing the pose wakes the body and starts its sleep timer again
+    if (moved) this.world.setPose(link.id, pos, [this.pose[3], this.pose[4], this.pose[5], this.pose[6]], true)
+    // one that is starting to fall too slowly yet for the engine to tell it from one at rest (`gaining`), or swinging, must not sleep on the way: its sleep timer starts
+    // again and nothing else is touched (its own pose written back at every step, a jump for the engine, kept a piece whose weight is off its middle rocking: it
+    // never came to rest)
+    else if ((b.gaining || swinging) && !b.sleeping) this.world.keepAwake(link.id)
     if (moved) this.world.setVelocity(link.id, [v[0], v[1], v[2]], [w[0], w[1], w[2]])
     // what is written back is what the next update compares against: a change from outside differs from it
     link.pos[0] = pos[0]

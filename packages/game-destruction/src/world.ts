@@ -28,6 +28,7 @@ import { BEAM_SPREAD, DISTORTION_BASE, distortionOf, FOOTPRINT_MAX_SAMPLES, FOOT
 import { analyzeWind, damperTuning, exposureOf, gustAt, makeGust, meanHeightFactor, resolveWind, shapeAt, stepSway, tensionCapacity } from './wind'
 import type { Gust, ResolvedWind, SwayState, SwaySystem, WindAnalysis, WindCase, WindPartInput } from './wind'
 import { JOINT_DEFAULTS, inferJoints, MATERIALS, partCapacity, partMass, partThickness, partVolume, fragility, DMG_PER_J } from './materials'
+import { fineFuelBurnFraction } from './fine-fuel'
 import { aabbOf, createRng, distanceToShape, quat, quatFromEuler, rayShape, rotateVec, shapeArea, shapeBound, shapeDims, surfacePoint, toLocal, toWorld, vec } from './math'
 import { rayShapeInto, rotateVecInto } from './ray-into'
 import { placeProxy, PROXY_PART, rayProxyInto } from './proxy-ray'
@@ -342,6 +343,10 @@ interface PartRT {
   pos: Vec3
   mass0: number
   fuel0: number
+  /** Kilograms per second a bed of thin fuel burns through at (0 for other parts). */
+  fineBurn: number
+  /** Outer surface that burns as a solid (m^2): the whole surface, or the share a bed of thin fuel fills of it. */
+  burnArea: number
   area: number
   thickness: number
   /** Slash damage multiplier: longest dimension / 1 m (1..50). */
@@ -1004,7 +1009,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }
       if (!c && ps.contains) pst.liters = ps.contains.liters
       const p: PartRT = {
-        spec: ps, mat, st: pst, q: [d.q[0], d.q[1], d.q[2], d.q[3]], pos: [ps.position[0], ps.position[1], ps.position[2]], mass0, fuel0, area: d.area, thickness: d.thickness, cutFactor: d.cutFactor,
+        spec: ps, mat, st: pst, q: [d.q[0], d.q[1], d.q[2], d.q[3]], pos: [ps.position[0], ps.position[1], ps.position[2]], mass0, fuel0, ...fineBurnOf({ ps, mat, mass0, fuel0, area: d.area }), area: d.area, thickness: d.thickness, cutFactor: d.cutFactor,
         dims: [d.dims[0], d.dims[1], d.dims[2]], bound: d.bound, rt: c?.rt ?? { ...freshRuntime(), prevTemp: pst.temperature },
         structural: !!ps.structure && ps.structure.role !== 'none', anchored: !!ps.anchored || ps.structure?.role === 'foundation', cap: d.cap, orphan: false,
         staged, thin: d.thin, layers, span: 0, spanKey: '', restMoment: 0, bendLoad: 0, snap: false,
@@ -7026,6 +7031,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   // Fire, heat, melting, leaks
   // -------------------------------------------------------------------------------------------------------------------------------------------
 
+  /** How a part of thin fuel burns: through the bed at its reaction velocity, and by the share of its outer surface the fuel fills. */
+  const fineBurnOf = ({ ps, mat, mass0, fuel0, area }: { ps: PartSpec; mat: MaterialDef; mass0: number; fuel0: number; area: number }): { fineBurn: number; burnArea: number } => {
+    const fine = mat.thermal.fineFuel
+    if (!fine) return { fineBurn: 0, burnArea: area }
+    const volume = partVolume(ps.shape)
+    const filled = volume > 0 ? Math.min(1, mass0 / volume / (fine.particleKgM3 ?? mat.density)) : 1
+    return { fineBurn: fuel0 * fineFuelBurnFraction({ fine, mass: mass0, volume, density: mat.density }), burnArea: area * filled }
+  }
+
   const checkIgnite = (o: ObjRT, p: PartRT, src?: string) => {
     const th = p.mat.thermal
     if (isLost(p) || p.st.burning || th.ignitionC === undefined || p.st.fuel <= 0 || p.st.temperature < th.ignitionC) return
@@ -7042,7 +7056,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   const burnStep = (o: ObjRT, p: PartRT, dt: number) => {
     const th = p.mat.thermal
-    const use = Math.min((th.burnRate ?? 0.01) * p.area * dt, p.st.fuel)
+    // a bed of thin fuel burns through at its reaction velocity, and at its outer surface only by the share of it the fuel fills
+    const use = Math.min(((th.burnRate ?? 0.01) * p.burnArea + p.fineBurn) * dt, p.st.fuel)
     p.st.fuel -= use
     syncMass(p)
     if (p.structural) o.dirty = true

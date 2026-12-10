@@ -1,6 +1,6 @@
 import type { Condition, GenerateOptions, Lod, MeshData, PartKind, PieceKind, Placement, PlantMesh, PlantSpec, Season, Vec3 } from './types'
 import type { MaterialKey } from './destruction'
-import { generate } from './generate'
+import { generate, plantBounds } from './generate'
 import { MeshBuilder } from './geometry/builder'
 import { separateFaces } from './geometry/separate'
 import { hashMix, toSeed } from './rng'
@@ -112,8 +112,8 @@ export function buildLot(placements: Placement[], resolveSpec: (id: string) => P
     let plant: PlantMesh | undefined
     if (smallLod !== lod) {
       // small plants (judged by the cheap version) use the cheap LOD
-      const cheap = generate(spec, { ...go, lod: smallLod })
-      if (cheap.bounds.height * p.scale <= smallMax) plant = cheap
+      const cheap = { ...go, lod: smallLod }
+      if (plantBounds(spec, cheap).height * p.scale <= smallMax) plant = generate(spec, cheap)
     }
     plant ??= generate(spec, go)
     total += plant.triangleCount

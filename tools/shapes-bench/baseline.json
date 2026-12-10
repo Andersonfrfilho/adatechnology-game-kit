@@ -185,8 +185,8 @@
       "ms": 0.5952
     },
     "household/bbq": {
-      "ratio": 0.8872,
-      "ms": 0.8577
+      "ratio": 2.2145,
+      "ms": 2.0269
     },
     "household/bed_double": {
       "ratio": 0.2249,
@@ -257,8 +257,8 @@
       "ms": 0.4352
     },
     "household/fireplace": {
-      "ratio": 0.4038,
-      "ms": 0.3904
+      "ratio": 2.3572,
+      "ms": 2.1574
     },
     "household/fridge": {
       "ratio": 1.3254,
@@ -365,8 +365,8 @@
       "ms": 3.2698
     },
     "household/washing_machine": {
-      "ratio": 0.3957,
-      "ms": 0.3825
+      "ratio": 0.9748,
+      "ms": 0.5955
     },
     "household/well": {
       "ratio": 0.5607,
@@ -381,32 +381,32 @@
       "ms": 0.4209
     },
     "houses/apartment_basic": {
-      "ratio": 43.335,
-      "ms": 41.8936
+      "ratio": 106.4751,
+      "ms": 97.4514
     },
     "houses/apartment_modern": {
-      "ratio": 59.2014,
-      "ms": 57.2324
+      "ratio": 151.2045,
+      "ms": 138.3899
     },
     "houses/market": {
-      "ratio": 40.4165,
-      "ms": 39.0722
+      "ratio": 49.5308,
+      "ms": 45.3331
     },
     "houses/mid_modern_single_storey": {
-      "ratio": 116.2721,
-      "ms": 112.4048
+      "ratio": 461.5946,
+      "ms": 422.4745
     },
     "houses/pharmacy": {
-      "ratio": 34.3042,
-      "ms": 33.1632
+      "ratio": 54.1909,
+      "ms": 49.5982
     },
     "houses/single_storey_a": {
-      "ratio": 64.5787,
-      "ms": 62.4308
+      "ratio": 176.0607,
+      "ms": 161.1395
     },
     "houses/townhouse": {
-      "ratio": 131.3366,
-      "ms": 126.9683
+      "ratio": 377.2139,
+      "ms": 345.245
     },
     "items/model:activated_charcoal": {
       "ratio": 0.0955,
@@ -1833,8 +1833,8 @@
       "ms": 1.4259
     },
     "vegetation/nursery:1": {
-      "ratio": 436.5859,
-      "ms": 422.0648
+      "ratio": 1112.7107,
+      "ms": 1018.4085
     },
     "vegetation/potted_cactus": {
       "ratio": 0.4951,

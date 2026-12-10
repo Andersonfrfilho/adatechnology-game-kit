@@ -764,6 +764,7 @@
       "flameC": 600,
       "fuelFraction": 1,
       "burnRate": 0.05,
+      "fineFuel": { "thicknessM": 0.0005 },
       "conductivity": 0.03,
       "heatCapacity": 0.6,
       "smoke": "grey"
@@ -901,6 +902,7 @@
       "flameC": 600,
       "fuelFraction": 1,
       "burnRate": 0.06,
+      "fineFuel": { "thicknessM": 0.0001 },
       "conductivity": 0.03,
       "heatCapacity": 0.5,
       "smoke": "grey"
@@ -937,6 +939,7 @@
       "flameC": 700,
       "fuelFraction": 0.8,
       "burnRate": 0.08,
+      "fineFuel": { "thicknessM": 0.0003, "particleKgM3": 700 },
       "conductivity": 0.03,
       "heatCapacity": 0.8,
       "smoke": "white"

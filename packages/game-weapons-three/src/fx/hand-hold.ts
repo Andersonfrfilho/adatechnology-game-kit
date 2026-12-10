@@ -69,6 +69,13 @@ export interface Hold {
   gripLeft: number
   /** The hand that supports and changes the magazine (`leftMagazine` is where it goes): the left one for a right-handed player, the right one for a left-handed one (`handedHold`). Default 'L'. */
   supportHand?: 'R' | 'L'
+  /**
+   * The plane the tool is its own mirror image across, where the other hand's hold is mirrored (`mirrorAnchor`): a gun's middle plane (z = 0, the default), a tool laid flat its flat
+   * middle (`holdOfProp`). Mirrored across z, a blade's edge (+z) went to its back: a left-handed body carried and swung it edge to the rear.
+   */
+  mirrorPlane?: MirrorPlane
+  /** Where that plane is along its axis, in the space of the anchors' part (0 when absent): a tool laid flat rests on its side (y from 0 up), its middle half its thickness up. */
+  mirrorAt?: number
   /** The shaft of a two-handed tool the support hand (`supportHand`) may slide along when its grip is out of reach (`HandTargets.slideL`), in the space of `part`. */
   slideLeft?: { readonly part: THREE_NS.Object3D; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3; readonly hollow?: { readonly along: number; readonly depth: number }; readonly round?: boolean } | null
   /** Where the weapon is held in place when that is not the right hand: the hand that holds a bow out (the riser), while the right hand draws the string. */
@@ -454,8 +461,12 @@ export function holdOfProp(THREE: Three, group: THREE_NS.Object3D, category: str
     ? { part: group, from: right.offset.clone().lerp(left.offset, HAND_HOLD.slideFrom), to: slideTo, hollow: supportHollow, round: group.getObjectByName('roundHaft') !== undefined }
     : null
   // a hand on a shaft closes around it like the other one; under a long gun's barrel it only cradles it
-  return { right, left, leftMagazine: null, scale, grip: HAND_HOLD.closed, gripLeft: support ? HAND_HOLD.closed : HAND_HOLD.forend, slideLeft, rightRest }
+  // a long gun's prop stands upright (its middle plane z = 0); any other prop lies flat, mirrored across the flat plane through its handle's axis (the middle of the whole tool is off
+  // that axis where a head or a blade stands out more on one face: a shovel's left-handed fists were 3.6 cm off its haft)
+  return { right, left, leftMagazine: null, scale, grip: HAND_HOLD.closed, gripLeft: support ? HAND_HOLD.closed : HAND_HOLD.forend, slideLeft, rightRest, ...(long ? { mirrorPlane: 'z' as const } : { mirrorPlane: 'y' as const, mirrorAt: handle === group ? middleY(boxIn(THREE, group, group)) : handle.position.y }) }
 }
+
+const middleY = (box: THREE_NS.Box3): number => (box.min.y + box.max.y) / 2
 
 /** What `restedHold` writes into: kept by its caller, so a frame makes no hold of its own. */
 export type RestedHold = { hold: Hold | null; right: HandAnchor | null }
@@ -472,15 +483,26 @@ export const restedHold = (hold: Hold, share: number, out: RestedHold): Hold => 
   return out.hold
 }
 
-/** The same point of the tool for the other hand: across the tool's middle plane (its z = 0), the hand mirrored with it (a left hand is the mirror image of a right one). */
-export const mirrorAnchor = (anchor: HandAnchor): HandAnchor => {
+/** The middle plane of a tool its other hand's hold is mirrored across (`Hold.mirrorPlane`). */
+export type MirrorPlane = 'y' | 'z'
+
+/**
+ * The same point of the tool for the other hand: across the tool's middle plane (`plane` = `at`; z = 0, a gun's, unless said), the hand mirrored with it (a left hand is the mirror image of a
+ * right one, its own frame mirrored across its z, `HAND_GROUP_BASIS`). Across y the hand's frame is that mirror turned half round the tool's length (y = z mirrored, then turned about x).
+ */
+export const mirrorAnchor = (anchor: HandAnchor, plane: MirrorPlane = 'z', at = 0): HandAnchor => {
   const q = anchor.quaternion.clone()
-  q.set(-q.x, -q.y, q.z, q.w)
-  return { part: anchor.part, offset: anchor.offset.clone().setZ(-anchor.offset.z), quaternion: q }
+  if (plane === 'z') {
+    q.set(-q.x, -q.y, q.z, q.w)
+    return { part: anchor.part, offset: anchor.offset.clone().setZ(2 * at - anchor.offset.z), quaternion: q }
+  }
+  // M_y R M_z = (M_y R M_y)(M_y M_z), and M_y M_z is the half turn about x: (-x, y, -z, w) times (1, 0, 0, 0)
+  q.set(q.w, -q.z, -q.y, q.x)
+  return { part: anchor.part, offset: anchor.offset.clone().setY(2 * at - anchor.offset.y), quaternion: q }
 }
 
 /** The other hand's version of a hand work: what the right hand did to a part, the left hand does to the same part (the mirror image of the hold). */
-const otherHandWork = (work: HandWork): HandWork => ({ ...work, hand: work.hand === 'R' ? 'L' : 'R', anchor: mirrorAnchor(work.anchor) })
+const otherHandWork = (work: HandWork, plane: MirrorPlane, at: number): HandWork => ({ ...work, hand: work.hand === 'R' ? 'L' : 'R', anchor: mirrorAnchor(work.anchor, plane, at) })
 
 /**
  * The hold of a left-handed player (`side` 'L'): each hand takes the mirror image of where the other one held the tool, across its middle plane (z = 0), so the
@@ -489,7 +511,10 @@ const otherHandWork = (work: HandWork): HandWork => ({ ...work, hand: work.hand 
  */
 export const handedHold = (hold: Hold, side: 'R' | 'L'): Hold => {
   if (side === 'R') return hold
-  const mirror = (anchor: HandAnchor | null | undefined): HandAnchor | null => (anchor ? mirrorAnchor(anchor) : null)
+  const plane = hold.mirrorPlane ?? 'z'
+  const at = hold.mirrorAt ?? 0
+  const mirror = (anchor: HandAnchor | null | undefined): HandAnchor | null => (anchor ? mirrorAnchor(anchor, plane, at) : null)
+  const across = (point: THREE_NS.Vector3): THREE_NS.Vector3 => (plane === 'y' ? point.clone().setY(2 * at - point.y) : point.clone().setZ(2 * at - point.z))
   return {
     ...hold,
     right: mirror(hold.left),
@@ -500,9 +525,9 @@ export const handedHold = (hold: Hold, side: 'R' | 'L'): Hold => {
     grip: hold.gripLeft,
     gripLeft: hold.grip,
     // the shaft the support hand slides along is the same shaft, across the middle plane with the hands
-    slideLeft: hold.slideLeft ? { ...hold.slideLeft, from: hold.slideLeft.from.clone().setZ(-hold.slideLeft.from.z), to: hold.slideLeft.to.clone().setZ(-hold.slideLeft.to.z) } : null,
+    slideLeft: hold.slideLeft ? { ...hold.slideLeft, from: across(hold.slideLeft.from), to: across(hold.slideLeft.to) } : null,
     place: mirror(hold.place),
-    ...(hold.works ? { works: hold.works.map(otherHandWork) } : {}),
+    ...(hold.works ? { works: hold.works.map((work) => otherHandWork(work, plane, at)) } : {}),
     // the hand that fetches and puts in the next round changes hands too (a left-handed archer nocks with the left), to the mirror of the place it puts it in
     ...(hold.feed ? { feed: { source: { ...hold.feed.source, hand: hold.feed.source.hand === 'R' ? ('L' as const) : ('R' as const) }, receiver: mirror(hold.feed.receiver) } } : {}),
   }
@@ -515,7 +540,7 @@ export const handedHold = (hold: Hold, side: 'R' | 'L'): Hold => {
 export const oneHandHold = (hold: Hold, hand: 'R' | 'L'): Hold => {
   const works = hold.works?.filter((work) => work.hand === 'R')
   if (hand === 'R') return { ...hold, left: null, leftMagazine: null, slideLeft: null, ...(works ? { works } : {}) }
-  return { ...hold, right: null, left: hold.right ? mirrorAnchor(hold.right) : null, leftMagazine: null, slideLeft: null, gripLeft: hold.grip, works: [] }
+  return { ...hold, right: null, left: hold.right ? mirrorAnchor(hold.right, hold.mirrorPlane, hold.mirrorAt) : null, leftMagazine: null, slideLeft: null, gripLeft: hold.grip, works: [] }
 }
 
 /**

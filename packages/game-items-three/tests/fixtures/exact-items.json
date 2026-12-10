@@ -5394,39 +5394,39 @@
   ]
  },
  "model/hatchet": {
-  "hash": "1a4ee282",
+  "hash": "8d7139ca",
   "nodes": [
    "0 Group 16e04efb",
-   "0/0 Group 2eafe5c6",
+   "0/0 Group 709f9372",
    "0/0/0 Mesh c2c3b177",
    "0/0/1 Mesh 2e3d7697",
    "0/0/2 Mesh 21fcab82",
    "0/0/3 Mesh c4adc48f",
-   "0/0/4 Mesh 875a1264",
-   "0/0/5 Mesh ad4a9aa1"
+   "0/0/4 Mesh 54a04d65",
+   "0/0/5 Mesh 1074b3cc"
   ]
  },
  "model/hatchet:merged": {
-  "hash": "cfdfb532",
+  "hash": "9860292b",
   "nodes": [
    "0 Group 16e04efb",
-   "0/0 Mesh 5caa40e0",
-   "0/1 Mesh 6ac3765a",
-   "0/2 Mesh 169d987a",
-   "0/3 Mesh fc6adca8",
-   "0/4 Mesh f6f9f04e"
+   "0/0 Mesh b3a8d41e",
+   "0/1 Mesh 34b56863",
+   "0/2 Mesh cd00eff2",
+   "0/3 Mesh 85c66ddb",
+   "0/4 Mesh 9afd9009"
   ]
  },
  "model/hatchet:lod": {
-  "hash": "6e741561",
+  "hash": "999c2246",
   "nodes": [
    "0 LOD 221bae6c",
    "0/0 Group 44f8d1f1",
-   "0/0/0 Mesh ff576b8f",
-   "0/0/1 Mesh 550df69f",
-   "0/0/2 Mesh d3127f7a",
-   "0/0/3 Mesh 1cc0a670",
-   "0/0/4 Mesh 69caea7",
+   "0/0/0 Mesh e9985d55",
+   "0/0/1 Mesh 62356a0e",
+   "0/0/2 Mesh bdb7ca56",
+   "0/0/3 Mesh 5d081e99",
+   "0/0/4 Mesh 2acc4cf8",
    "0/1 Group df51818f",
    "0/1/0 Mesh 58412d35",
    "0/1/1 Mesh 96c12b61",

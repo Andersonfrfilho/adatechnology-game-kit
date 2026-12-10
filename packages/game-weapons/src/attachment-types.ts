@@ -1,4 +1,4 @@
-import type { CaliberId, DataSource, FireMode, WeaponCategory, WeaponId } from './types'
+import type { CaliberId, DataSource, FireMode, WeaponCategory, WeaponDef, WeaponId } from './types'
 
 export type AttachmentId = string
 
@@ -136,3 +136,11 @@ export interface WeaponSnapshot {
   readonly ammoKind?: string
   readonly underbarrel?: WeaponSnapshot
 }
+
+// What `canFit` answers, here and not in `attachments.ts` so `types.ts` reads it without importing the rule (which reaches `fire.ts`).
+export type FitRefusal = 'no_mount' | 'interface' | 'caliber' | 'category' | 'occupied' | 'blocked' | 'rejected'
+
+export type CanFit = { readonly ok: true; readonly mount: MountKind } | { readonly ok: false; readonly reason: FitRefusal }
+
+/** What a game adds to the rule: false keeps the accessory off the weapon whatever the mounts say. */
+export type IsCompatible = (def: WeaponDef, attachment: AttachmentDef, fitted: readonly FittedAttachment[]) => boolean

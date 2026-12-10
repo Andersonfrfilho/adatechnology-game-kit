@@ -173,9 +173,9 @@ describe('a bookcase pushed over onto its back', () => {
     expect(inBoard, whereInBoard).toBeLessThanOrEqual(halfThinnestBoard())
   })
 
-  // Since Jolt's push out of an overlap is kept to what it is per second when the step is cut (`perStep`), one run ends a book 1.3 cm in a board, a few
-  // millimetres past half the thinnest one. Its cause is not found yet (§16): this fails, with what it measured, until it is.
-  it.fails('pending, cause not found: pushed at 2000 N·s, fixed step 1/60 s, at 15 frames a second (1.3 cm at 0.33 s), a book goes into a board of the case', () => {
+  // This run left a book 1.5 cm in a board (more than half the thinnest one) while the engine turned each piece about the middle of its box, not about where the
+  // kit has its weight: a book and a board turned about the wrong point met harder than they should. With the centre of mass where the weight is (e12920fb7) it stays out.
+  it('pushed at 2000 N·s at mid height, fixed step 1/60 s, at 15 frames a second: no book goes into a board of the case', () => {
     const { inBoard, whereInBoard } = fallOver(2000, 1.2, 1 / 15, 1 / 60)
     expect(inBoard, whereInBoard).toBeLessThanOrEqual(halfThinnestBoard())
   })

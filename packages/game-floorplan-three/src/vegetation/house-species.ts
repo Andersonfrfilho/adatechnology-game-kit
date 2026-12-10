@@ -1,4 +1,4 @@
-import { buildLot, generate, scatter } from '@adatechnology/game-vegetation'
+import { buildLot, generate, plantBounds, scatter } from '@adatechnology/game-vegetation'
 import { createLotObject, createVegetationMaterials } from '@adatechnology/game-vegetation/three'
 
 import type { SpeciesLibrary } from '../adapter-shapes.js'
@@ -6,7 +6,7 @@ import type { VegetationLibs } from '../kernel-types-systems.js'
 import type { HouseVegetationOptions } from '../types.js'
 
 /** The vegetation SDK the house generates its plants with, unless a game hands its own (`cfg.vegetation.GameVegetation`). The species come only by option. */
-export const HOUSE_VEGETATION_GENERATOR: VegetationLibs['G'] = { buildLot, generate, scatter, createLotObject, createVegetationMaterials }
+export const HOUSE_VEGETATION_GENERATOR: VegetationLibs['G'] = { buildLot, generate, plantBounds, scatter, createLotObject, createVegetationMaterials }
 
 /** The species pack in the vegetation a game lends the house (`{ GameVegetationSpecies }`, or one object with `toSpec`), or null when it lent none. */
 export function lentSpeciesOf(vegetation: HouseVegetationOptions | null | undefined): SpeciesLibrary | null {

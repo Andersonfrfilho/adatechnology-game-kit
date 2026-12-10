@@ -39,21 +39,21 @@
   ]
  },
  "props3d/picture_small:high": {
-  "hash": "22a39ae7",
+  "hash": "c5672ea3",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh beac7884",
-   "0/1 Mesh df1341ad",
-   "0/2 Mesh c47241ae"
+   "0/0 Mesh 5692a149",
+   "0/1 Mesh 8af382d6",
+   "0/2 Mesh 43726338"
   ]
  },
  "props3d/picture_large:high": {
-  "hash": "7f1cf8ac",
+  "hash": "37b55b2c",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh a9f7b9ad",
-   "0/1 Mesh 8fcd14a3",
-   "0/2 Mesh 926edbd0"
+   "0/0 Mesh dfaa586f",
+   "0/1 Mesh 569fb92e",
+   "0/2 Mesh 31729b93"
   ]
  },
  "props3d/mirror:high": {
@@ -1281,19 +1281,21 @@
   ]
  },
  "props3d/picture_small:game": {
-  "hash": "96643d2c",
+  "hash": "fbbfa355",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 4b42a6a1",
-   "0/1 Mesh 26c30b7a"
+   "0/0 Mesh 327ec33b",
+   "0/1 Mesh e56e97ae",
+   "0/2 Mesh 5ab5afbe"
   ]
  },
  "props3d/picture_large:game": {
-  "hash": "b23af383",
+  "hash": "d56cacd4",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh e1f9b3d2",
-   "0/1 Mesh f79d2eb4"
+   "0/0 Mesh ec8c1761",
+   "0/1 Mesh d9b1186",
+   "0/2 Mesh 66b6dfa3"
   ]
  },
  "props3d/mirror:game": {

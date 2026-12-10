@@ -111,6 +111,10 @@ if (areas.includes('test-room')) {
   steps.push({ label: 'sinks in the whole house', args: ['examples/test-room/sink-uses-test.mjs', '-', '-', 'area=house_complete'], needs: 'build test-room' })
   steps.push({ label: 'hygiene: soap, shampoo, teeth and hands', args: ['examples/test-room/hygiene-test.mjs'], needs: 'build test-room' })
   steps.push({ label: 'hygiene in the whole house', args: ['examples/test-room/hygiene-test.mjs', '-', '-', 'area=house_complete'], needs: 'build test-room' })
+  // the bow and thrown weapons (owner, 2026-12-07): the arrow flies its arc, the bow stays in the bow hand, G throws the held weapon and it comes back with its rounds
+  steps.push({ label: 'an arrow flies its arc', args: ['examples/test-room/arrow-arc-test.mjs'], needs: 'build test-room' })
+  steps.push({ label: 'the bow stays in the bow hand', args: ['examples/test-room/bow-hold-test.mjs'], needs: 'build test-room' })
+  steps.push({ label: 'G throws the held weapon', args: ['examples/test-room/weapon-throw-test.mjs'], needs: 'build test-room' })
   // the frames of the opening: every area loads and each frame over 100 ms in the first 20 s is listed (a report; the budget is T11.3 of spec 024)
   steps.push({ label: 'frames of the room opening', args: ['examples/test-room/opening-frames.mjs'], needs: 'build test-room' })
 }

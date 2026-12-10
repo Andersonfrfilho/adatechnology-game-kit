@@ -13,8 +13,9 @@ describe('melee grips (owner, 2026-12-08): data in the SDK, two hands hit harder
   it('the owner’s split: two hands, either, one only, and the throwable blades', () => {
     const of = (hands: string): string[] => ids.filter((id) => MELEE_GRIPS[id]?.hands === hands).sort()
     expect(of('two')).toEqual(['axe', 'baseball_bat', 'crowbar', 'iron_pipe', 'katana', 'nail_bat', 'pickaxe', 'sledgehammer'])
-    expect(of('either')).toEqual(['hammer', 'hatchet', 'machete', 'police_baton'])
-    expect(of('one')).toEqual(['cast_iron_skillet', 'kabar', 'knife', 'meat_cleaver', 'sickle', 'tactical_knife'])
+    expect(of('either')).toEqual(['hammer', 'hatchet', 'machete'])
+    // the police baton is a side-handle baton (a tonfa): the fist on its side handle, the long arm along the forearm, never in two hands (owner, 2026-12-08)
+    expect(of('one')).toEqual(['cast_iron_skillet', 'kabar', 'knife', 'meat_cleaver', 'police_baton', 'sickle', 'tactical_knife'])
     expect(ids.filter((id) => MELEE_GRIPS[id]?.throwable).sort()).toEqual(['axe', 'hatchet', 'kabar', 'knife', 'machete', 'meat_cleaver', 'tactical_knife'])
     expect(defaultMeleeHands('axe')).toBe(2)
     expect(defaultMeleeHands('machete')).toBe(1)
