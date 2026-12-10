@@ -13,7 +13,7 @@ import { blendPoses } from './hand-math'
 import type { Pose } from './hand-math'
 import type { BodyHand } from './hands'
 import { createReachBody } from './reach'
-import type { ReachBodyPort, ReachPlan } from './reach'
+import type { ReachBody, ReachBodyPort, ReachPlan } from './reach'
 
 /** The body on the floor a gesture moves (`ReachBodyPort`: where it stands, a step, a turn, its posture), and whether it can work a thing at all. */
 export interface GestureBody extends ReachBodyPort {
@@ -34,6 +34,11 @@ export interface GestureHandDeps {
   yaw(): number
   /** The body on the floor, for the steps up to a point out of the arm's reach; without it the hand goes from where the body stands. */
   readonly body?: GestureBody
+  /**
+   * The body's one reach (posture, linger, steps) when the host shares it with another hand's take: a gesture plans, aims and releases it as any reach and the host steps it
+   * once a frame, so the posture one hand left is the one the other goes on from. Without it the gestures own theirs and step it.
+   */
+  readonly reach?: ReachBody
 }
 
 /** How far short of the end of its reach the hand waits for the body to get down, seconds. */
@@ -107,7 +112,7 @@ const postureWeight = (now: Going): number => (now.progress.phase === 'back' ? 1
 
 export function createGestureHands(deps: GestureHandDeps): GestureHands {
   let going: Going | null = null
-  const body = createReachBody(deps.body)
+  const body = deps.reach ?? createReachBody(deps.body)
   const stop = (): void => {
     const was = going
     going = null
@@ -168,7 +173,7 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
       return { ok: true, hand }
     },
     step(dt) {
-      body.step(dt)
+      if (!deps.reach) body.step(dt)
       if (!going) return
       const now = going
       // the body knocked down or fallen in the middle: the hand never gets there, nothing is worked

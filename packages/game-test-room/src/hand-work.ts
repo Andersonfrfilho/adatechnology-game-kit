@@ -150,7 +150,13 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
     reachRise = rise
     player.posture(Math.max(reachSquat, useStoop.crouch), reachRise)
   }
+  const takeAt: [number, number, number] = [0, 0, 0]
+  /** A take's reach owns the body's posture (its lift and hold after it do not). */
+  let taking = false
+  // the body's one reach: a take with either hand and a gesture go on from the posture the last one left (CLAUDE.md §17)
+  const takeBody = createReachBody(port)
   const gestures = createGestureHands({
+    reach: takeBody,
     shoulder: (hand) => deps.avatar()?.shoulder?.(hand).getWorldPosition(rest).toArray() ?? null,
     restOf: (hand) => {
       camera.updateMatrixWorld(true)
@@ -198,7 +204,11 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
   /** Plays the gesture; on a refusal says why and answers false, or works the thing at once for a body without an arm (`orNow`). */
   const play = (gesture: HostGesture, orNow: boolean): boolean => {
     const started = gestures.start(gesture)
-    if (started.ok) return true
+    // the gesture plans the body's reach from the posture the take left, and owns it from here (the take's lift going on does not aim or release it)
+    if (started.ok) {
+      taking = false
+      return true
+    }
     const refused = refusalText(started.reason)
     if (refused !== null) refuse(started.reason, refused)
     else if (orNow) gesture.onAct()
@@ -206,9 +216,6 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
   }
 
   // the body of a take: the same reach as a gesture's (walked up to, squatted or risen at a body's pace; the stand-up after the lift is its own phase)
-  const takeBody = createReachBody(port)
-  const takeAt: [number, number, number] = [0, 0, 0]
-  let taking = false
   const shoulderR = (): [number, number, number] | null => {
     const shoulder = deps.avatar()?.shoulder?.('R').getWorldPosition(rest)
     return shoulder ? [shoulder.x, shoulder.y, shoulder.z] : null
@@ -236,7 +243,8 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
       }
       // the take waits while the body steps up to the thing
       const walking = taking && take?.phase === 'reach' && !takeBody.there && !takeBody.approach(dt, takeAt, shoulderR())
-      takeBody.aim(!take || walking ? 0 : 1)
+      // the posture is the take's while its reach goes on (it is held after); a gesture (the other hand's take among them) aims it otherwise
+      if (taking || (take && take.phase !== 'hold')) takeBody.aim(!take || walking ? 0 : 1)
       takeBody.step(dt)
       if (!useStoop.settled) {
         useStoop.step(dt)

@@ -33,7 +33,9 @@ const roomWith = (spots: readonly Spot[]): TestRoom => {
   shoulders.R.position.set(0.2, 1.3, 0)
   shoulders.L.position.set(-0.2, 1.3, 0)
   body.add(shoulders.R, shoulders.L)
-  room.setAvatar({ root: body, update: () => undefined, hand: () => new THREE.Object3D(), shoulder: (side) => shoulders[side], setView: () => undefined })
+  // a body drawn squatted has its shoulders that much lower (the reach plans from the shoulder as drawn)
+  const lower = (): void => void [shoulders.R, shoulders.L].forEach((s) => (s.position.y = 1.3 - squatShoulder(room.avatarState().squat ?? 0, move)[0]))
+  room.setAvatar({ root: body, update: lower, hand: () => new THREE.Object3D(), shoulder: (side) => shoulders[side], setView: () => undefined })
   for (const spot of spots) room.spawn('glass_bottle', [spot.at[0], (spot.high ?? 0) + 0.01, spot.at[2]], 0)
   for (let k = 0; k < 30; k++) room.update(1 / 60)
   middles.set(room, room.spawned().map((piece) => new THREE.Box3().setFromObject(piece.root).getCenter(new THREE.Vector3())))
@@ -104,6 +106,31 @@ describe.each(['first', 'third'] as const)('a body that went down for a thing, i
     expect(after.at(-1), 'standing again').toBeLessThan(0.01)
   })
 
+  it('a one-hand thing 0.3 m off, clicked with the first still in the right hand, goes to the left hand from the same crouch: one body, one posture', () => {
+    const room = roomWith([{ at: [0, 0, -0.8] }, { at: [0.3, 0, -0.8] }])
+    const first = takeFirst(room, mode)
+    const down = Math.max(...first)
+    expect(down, 'crouched for the first').toBeGreaterThan(0.6)
+    const between: number[] = []
+    play(room, 0.3, between)
+    room.setCameraMode('first')
+    aimAt(room, 1)
+    // the first stays in the hand: the click takes the next with the other one, never putting the first away
+    expect(room.grab()).toBe(true)
+    room.setCameraMode(mode)
+    for (let k = 0; k < 600 && room.log.entries({ type: 'grab' }).length < 2; k++) {
+      room.update(1 / 60)
+      between.push(room.avatarState().squat ?? 0)
+    }
+    const grabs = room.log.entries({ type: 'grab' })
+    expect(grabs, 'the second is in the other hand').toHaveLength(2)
+    expect(grabs[1]?.data, 'by the left hand').toMatchObject({ hand: 'L' })
+    expect(room.log.entries({ type: 'drop' }), 'nothing was let go').toEqual([])
+    expect(room.handsHeld(), 'the first is still in the right hand, the second in the left').toEqual({ working: 'R', other: 'L' })
+    expect(Math.min(...between), 'never up from the crouch between the two takes').toBeGreaterThan(Math.min(down, between.at(-1)!) - 0.02)
+    expect(Math.min(...between), 'still deep').toBeGreaterThan(0.6)
+  })
+
   it('a second thing far off the crouch of a first, or after the body walked away, finds it standing: the posture is not held for ever', () => {
     const room = roomWith([{ at: [0, 0, -0.8] }])
     takeFirst(room, mode)
@@ -118,6 +145,8 @@ describe.each(['first', 'third'] as const)('a body that went down for a thing, i
     expect(Math.max(...first)).toBeGreaterThan(0.6)
     const rest: number[] = []
     play(room, 0.3, rest)
+    // the first goes into the bag: the right hand takes the next (the other hand's reach is another arm's, another number)
+    expect(room.storeHeld().ok).toBe(true)
     // aimed from the eye, as the first was; the view is the camera's alone, the body is the same
     room.setCameraMode('first')
     aimAt(room, 1)

@@ -4731,6 +4731,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     inventory: () => bag.snapshot(),
     openInventory: (open) => bagEnabled && bag.panel.toggle(open),
     pickToBag: () => bag.pickToBag(),
+    handsHeld: () => ({ working: heldHands.hand, other: offHand.hand }),
     storeHeld: () => bag.storeHeld(),
     equipSlot: (slotId) => bag.equipSlot(slotId),
     dropSlot: (slotId) => bag.dropSlot(slotId),

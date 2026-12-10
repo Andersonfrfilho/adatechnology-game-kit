@@ -769,6 +769,8 @@ export interface TestRoom {
   setDebugCamera(view: { position: Vec3; target: Vec3; fov?: number } | null): void
   /** What the avatar was last given. */
   avatarState(): RoomAvatarState
+  /** The hands on the things taken: the working hand's (`both` when the thing takes two, `interactionHandsFor`) and the other hand's own thing, null with none. */
+  handsHeld(): { readonly working: 'R' | 'L' | 'both' | null; readonly other: 'R' | 'L' | null }
   /** The room's body (game-player `createBodyVitals`): health, hunger, thirst, bleeding and wounds, live (a test may set them; the HUD and the item uses read them). */
   body(): BodyVitalsState
   /** `first` (the camera is the eye) or `third` (over the shoulder). V toggles it when a body is set. Logged as a `camera` action. */
