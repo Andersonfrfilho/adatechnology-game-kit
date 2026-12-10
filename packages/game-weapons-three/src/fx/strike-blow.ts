@@ -25,6 +25,8 @@ const HOLD_COCKS = 4
  * decision's and the table's radii); the arm is asked the turn it gives, as the impact's hold asks it (`heldAt`).
  */
 const HELD_TURN_SLACK = 0.01
+/** Numbers a trial is read into (`ask`): the pose's place and turn, then the right and the left elbow's swivel (NaN when the arms do not say). */
+const TRIAL_NUMBERS = 9
 /** Times the impact's hold is asked again with the tool the arm gave, until the arm gives it back (`holdAtImpact`). */
 const HOLD_SETTLE = 6
 /** Numbers of the body's clearance in a key (`clearanceInto`): each sphere's middle and radius, each capsule's ends and radius, as many as a table takes. */
@@ -192,10 +194,18 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   /** The body's arm asked of each sample (`HandPathHold`): the chest of each sample's moment, tried once a step, and the hand put back after each trial. */
   const sampleChests = Array.from({ length: SAMPLE_COUNT }, () => ({ ...chestOf(), step: Number.NaN }))
   const heldKept = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
-  const holdPort: Writable<HandPathHold> & { impactEdge: Vec3; restEdge: Vec3 } = { impactEdge: [0, 0, 1], restEdge: [0, 0, 1], holds: (sample) => sampleHeld(sample) }
+  const holdPort: Writable<HandPathHold> & { impactEdge: Vec3; restEdge: Vec3 } = { impactEdge: [0, 0, 1], restEdge: [0, 0, 1], holds: (sample) => sampleHeld(sample), lay: (sample) => layHeld(sample) }
   const commit: Writable<StrikeCommitShares> = { hipTurn: 0, chestTurn: 0, lean: 0, followTurn: 0 }
   const strike: { weight: number; commitStep: number; commit: StrikeCommitShares } = { weight: 1, commitStep: 0, commit }
-  const trial: { weight: number; commitStep: number; commit: StrikeCommitShares; at: number; clip: string; clipHand: ToolHand } = { weight: 1, commitStep: 0, commit, at: 0, clip: '', clipHand: 'R' }
+  const trial: { weight: number; commitStep: number; commit: StrikeCommitShares; at: number; clip: string; clipHand: ToolHand; swivel: { R?: number; L?: number } | undefined } = {
+    weight: 1, commitStep: 0, commit, at: 0, clip: '', clipHand: 'R', swivel: undefined,
+  }
+  /**
+   * Where each elbow went round in the trial of each sample, at the trial step it was asked (`HandStrike.swivel`): a sample starts its elbows from a neighbour already asked, so the
+   * table is reached on one continuous elbow along the path, not on a swivel found afresh per sample that folds between two of them (specs/golpe-na-mira-design.md §12.13).
+   */
+  const sampleSwivels = Array.from({ length: SAMPLE_COUNT }, () => ({ R: 0, L: 0, step: Number.NaN }))
+  const swivelSeed = { R: 0, L: 0 }
   const landing = { point: new THREE.Vector3(), distance: 0, onSurface: false }
   const decidedProbe: StrikeProbe = { choke: 0, commitStep: 0, close: false }
   // the phases a blow is drawn on (`impactOnStep`), the blow's and the prepared one's own
@@ -220,7 +230,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   const counts = { prepared: 0, late: 0, beginMs: 0 }
   /** Each trial a decision asked: whether the body answered, and what it read of the answer (a body's chest: position and turn; the working hand: position and turn). */
   const journal: Array<{ ok: boolean; numbers: Float64Array }> = []
-  const asked = { ok: false, numbers: new Float64Array(7) }
+  const asked = { ok: false, numbers: new Float64Array(TRIAL_NUMBERS) }
   const preparedHand = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
   /**
    * The body's trial for `targets` (`ModuleHost.trialReach`), read into numbers: the chest with `body`, the working hand with `drawn`; null where it does not answer. In a prepared
@@ -237,12 +247,14 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
       throw OUT_OF_TIME
     }
     const tried = options.trialReach!(targets, who)
-    const out = at >= 0 ? (journal[at] ??= { ok: false, numbers: new Float64Array(7) }) : asked
+    const out = at >= 0 ? (journal[at] ??= { ok: false, numbers: new Float64Array(TRIAL_NUMBERS) }) : asked
     const pose = who === 'body' ? tried?.chest : tried?.[options.working()]
     out.ok = !!pose
     if (pose) {
       for (let i = 0; i < 3; i++) out.numbers[i] = pose.position[i]!
       for (let i = 0; i < 4; i++) out.numbers[3 + i] = pose.quaternion[i]!
+      out.numbers[7] = tried?.swivel?.R ?? Number.NaN
+      out.numbers[8] = tried?.swivel?.L ?? Number.NaN
     }
     if (at >= 0) {
       prep.kept++
@@ -501,6 +513,8 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     trunkMotion.shift[0] = v.a.x
     trunkMotion.shift[1] = v.a.y
     trunkMotion.shift[2] = v.a.z
+    // each table's elbows start from the arm's own, not from another distance's samples
+    for (const sampled of sampleSwivels) sampled.step = Number.NaN
     solveHandPath(input, handPath)
     // a table fits when the path does (`HandPath.fits`: reached, every sample held when the arm is asked) and swings as its stroke asks: one that holds none of a turn asked is no blow
     if (handPath.fits && (turn.windUp <= NO_TURN || handPath.turnEffective > NO_TURN) && leads) return 'fits'
@@ -758,9 +772,34 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
    * holds it asked of the body's trial then, held when the arm turns the hand as asked (`HELD_TURN_SLACK`).
    */
   const sampleHeld = (sample: Readonly<HandPathSample>): boolean => {
-    const hand = blow.hand
+    if (!blow.hand || !options.trialReach) return true
+    return askSample(sample) && asking.angle <= HELD_TURN_SLACK
+  }
+  /** The working hand's turn the arm gave for the one a sample asked (world, `asking.turn`), their angle, and the chest of the sample's moment. */
+  const asking = { angle: 0, turn: new THREE.Quaternion(), moment: null as ChestScratch | null }
+  /** Lays a windup's or a recovery's `sample` as the arm holds it (`HandPathHold.lay`): its tool and edge turned by the turn the arm gave, in the chest of its moment. */
+  const layHeld = (sample: HandPathSample): boolean => {
+    if (!blow.hand || !options.trialReach || !askSample(sample)) return false
+    const moment = asking.moment!
+    directionIn(moment, v.held.fromArray(sample.tool).applyQuaternion(moment.quaternion).applyQuaternion(asking.turn), v.held).normalize()
+    directionIn(moment, v.heldEdge.fromArray(sample.edge).applyQuaternion(moment.quaternion).applyQuaternion(asking.turn), v.heldEdge)
+    v.heldEdge.addScaledVector(v.held, -v.heldEdge.dot(v.held)).normalize()
+    v.held.toArray(sample.tool)
+    v.heldEdge.toArray(sample.edge)
+    return true
+  }
+  /** Asks the body's trial for the working hand holding `sample`'s tool (`asking`); false when it does not answer. */
+  /** The elbows a sample's trial starts from: the sample before it along the path, else the one after, asked at this trial step; none, the arm's own (undefined). */
+  const seedFrom = (index: number, step: number): typeof swivelSeed | undefined => {
+    const seed = sampleSwivels[index - 1]?.step === step ? sampleSwivels[index - 1]! : sampleSwivels[index + 1]?.step === step ? sampleSwivels[index + 1]! : null
+    if (!seed) return undefined
+    swivelSeed.R = seed.R
+    swivelSeed.L = seed.L
+    return swivelSeed
+  }
+  const askSample = (sample: Readonly<HandPathSample>): boolean => {
+    const hand = blow.hand!
     const step = reach.trialStep
-    if (!hand || !options.trialReach) return true
     const at = timeOf(sample)
     const index = handPathSectionStart(sample.section) + Math.round(sample.share * HAND_PATH_SAMPLES[sample.section])
     const moment = sampleChests[index]!
@@ -780,21 +819,34 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     toward(hand)
     const targets = options.targetsNow()
     const asked = targets?.[options.working()]
-    let held = false
+    let answered = false
+    asking.moment = moment
     if (targets && asked) {
       trial.at = at
       trial.commitStep = step
+      trial.swivel = seedFrom(index, step)
       targets.strike = trial
       const gave = ask(targets, 'drawn')
       targets.strike = null
+      trial.swivel = undefined
+      if (gave && !Number.isNaN(gave[7]!) && !Number.isNaN(gave[8]!)) {
+        const kept = sampleSwivels[index]!
+        kept.R = gave[7]!
+        kept.L = gave[8]!
+        kept.step = step
+      }
       if (gave) {
-        held = q.a.fromArray(gave, 3).angleTo(q.b.fromArray(asked.quaternion)) <= HELD_TURN_SLACK
+        q.a.fromArray(gave, 3)
+        q.b.fromArray(asked.quaternion)
+        asking.angle = q.a.angleTo(q.b)
+        asking.turn.copy(q.a).multiply(q.b.invert())
+        answered = true
       }
     }
     hand.position.copy(heldKept.position)
     hand.quaternion.copy(heldKept.quaternion)
     hand.updateMatrixWorld(true)
-    return held
+    return answered
   }
   const readChest = (from: HandPose, out: ChestScratch): void => {
     out.position.fromArray(from.position)
@@ -860,6 +912,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
       reach.near = alongTo(working.strike!.near + tool.length)
       reach.far = alongTo(working.strike!.far + tool.length)
     }
+    const armAsked = input.hold !== null
     input.hold = null
     strike.commitStep = decision.commitStep
     landing.distance = decision.distance
@@ -868,7 +921,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     turns.asked = turn.windUp
     stroke.build({
       input, path: handPath, phases: blow.phases!, duration: blow.duration, strikeLocal: local.strike, gripLocal: local.grip, edgeLocal: local.edge,
-      impactChest: chest.impact, beforeImpactChest: chest.before, before: (blow.phases!.impact - blow.phases!.strike) / HAND_PATH_SAMPLES.strike, rest: local.restTurn,
+      impactChest: chest.impact, beforeImpactChest: chest.before, before: (blow.phases!.impact - blow.phases!.strike) / HAND_PATH_SAMPLES.strike, rest: local.restTurn, armAsked,
     })
     return true
   }

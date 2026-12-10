@@ -112,6 +112,11 @@ export interface HandStrike {
   readonly clip?: string
   /** The hand that strikes with `clip`: `L` plays its mirror (a left-handed blow). Absent, the working hand (`HandTargets.working`). */
   readonly clipHand?: ToolHand
+  /**
+   * For a trial only: where each elbow's swivel search starts (radians round the line from the shoulder to the wrist, `ReachTrial.swivel`), as the sample before it along the blow's
+   * path left it, so the samples of one blow are reached on one continuous elbow and not each from the arm's last drawn frame. Absent, a side starts where the arm last was.
+   */
+  readonly swivel?: Readonly<Partial<Record<ToolHand, number>>>
 }
 
 /** Shares of the body's own ranges a blow turns, bends and carries through (the hips' turn, the chest's turn, the trunk's lean, the turn past the impact): never metres. */

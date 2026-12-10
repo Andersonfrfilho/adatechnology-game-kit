@@ -157,9 +157,11 @@ describe('the hands\' path asks only tools the body\'s arm holds', () => {
         const hand = handOn(sample.tool as Vec3, sample.edge as Vec3)
         expect(pastRange(sample.grip as Vec3, hand.fingers, hand.back), `${sample.section} ${sample.share.toFixed(2)}: past the wrist's or the forearm's range`).toBeLessThanOrEqual(SLACK)
       }
-      expect(path.held).toBe(true)
+      // the windup's and the recovery's samples are asked too (specs/golpe-na-mira-design.md §12.13): this arm lays none of them (`HandPathHold.lay` absent), so `path.held` speaks for
+      // them as well, and the strike's and the follow-through's are the ones it holds
+      for (const sample of path.samples) if (sample.section === 'strike' || sample.section === 'follow') expect(sample.held, `${sample.section} ${sample.share.toFixed(2)}`).toBe(true)
       expect(path.turnEffective).toBeGreaterThan(0)
-      // asked while the table is built, of the strike's and the follow-through's samples only: a bounded number of trials per table
+      // asked while the table is built, of every sample: a bounded number of trials per table
       expect(counted).toBeGreaterThan(0)
       expect(counted).toBeLessThan(600)
     })

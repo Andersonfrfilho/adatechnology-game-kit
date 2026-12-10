@@ -91,7 +91,7 @@ const HAND_OFFSET = { x: 0, y: -0.33, z: 0.04 }
 const ABSENT = -1e300
 
 /** Where a tried reach brings each hand, and for a blow tried at its impact where the shoulder joints are then (world space): the blow swings about them. */
-export type TrialPoses = Readonly<Record<'R' | 'L', HandPose>> & { readonly shoulders?: Readonly<Record<'R' | 'L', Vec3>>; readonly chest?: HandPose }
+export type TrialPoses = Readonly<Record<'R' | 'L', HandPose>> & { readonly shoulders?: Readonly<Record<'R' | 'L', Vec3>>; readonly chest?: HandPose; readonly swivel?: Readonly<Record<'R' | 'L', number>> }
 
 export type PlayerAvatarSpec = Record<string, unknown>
 

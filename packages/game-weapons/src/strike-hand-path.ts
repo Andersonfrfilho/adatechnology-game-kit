@@ -60,9 +60,14 @@ export interface HandPathHold {
   readonly restEdge: Vec3 | null
   /**
    * Whether the working arm holds the tool as `sample` has it: its grip, `tool` and `edge`, chest-local at the sample's moment (`section`, `share`). The body's trial of the arm the
-   * player sees; asked of the strike's and the follow-through's samples while the table is built, never per frame (the windup and the recovery turn between ends it holds).
+   * player sees; asked of every sample while the table is built, never per frame: a windup or a recovery the arm does not hold is a table that does not fit.
    */
   readonly holds: (sample: Readonly<HandPathSample>) => boolean
+  /**
+   * Lays `sample`'s `tool` and `edge` as the working arm holds them on its grip at its moment (the turn the body's trial gives for the one asked); false when the body does not
+   * answer. Asked of a windup's or a recovery's sample the arm does not hold: their tool is the stroke's turn between two ends, which the arm may not give on the way.
+   */
+  readonly lay?: (sample: HandPathSample) => boolean
 }
 
 export interface HandPathInput {
@@ -248,7 +253,7 @@ const slerpDirection = (out: Vec3, from: Readonly<Vec3>, to: Readonly<Vec3>): Ve
 const frame = { radial: vec(), radius: 0.5, offset: 0.5, rawImpact: vec() }
 const s = {
   direction: vec(), base: vec(), tool: vec(), grip: vec(), toJoint: vec(), butt: vec(), tip: vec(), closest: vec(), segment: vec(), other: vec(), across: vec(), chord: vec(),
-  start: vec(), impact: vec(), lerp: vec(),
+  start: vec(), impact: vec(), lerp: vec(), gap: vec(), away: vec(),
 }
 /** What a sample is asked: the hands' turn, the wrist's cock, the offset along the axis, the radius wanted along the line and the least one, the share of its section. */
 const want = { turn: 0.5, cock: 0.5, offset: 0.5, radius: 0.5, least: 0.5, share: 0.5, heldCock: 0.5 }
@@ -475,6 +480,7 @@ const segmentSegmentSquared = (a0: Readonly<Vec3>, a1: Readonly<Vec3>, b0: Reado
   const y = ry + d1y * first - d2y * second
   const z = rz + d1z * first - d2z * second
   probe.radius = x * x + y * y + z * z
+  set(s.gap, x, y, z)
 }
 
 /** Whether the tool held at `grip` along `tool` clears every shape. */
@@ -492,6 +498,34 @@ const clearOf = (input: HandPathInput, grip: Readonly<Vec3>, tool: Readonly<Vec3
     segmentSegmentSquared(s.butt, s.tip, body.capsuleFrom[i]!, body.capsuleTo[i]!)
     if (probe.radius < keep * keep) return false
   }
+  return true
+}
+
+/**
+ * The way out of the body for the tool held at `grip` along `tool` (unit, into `s.away`): from the nearest point of the shape it goes deepest into toward the tool's nearest point,
+ * the shape's own outward normal there, not the line from the shoulder (which has no way where the grip passes by the joint). False when it clears every shape or no way is defined.
+ */
+const awayFromBody = (input: HandPathInput, grip: Readonly<Vec3>, tool: Readonly<Vec3>): boolean => {
+  const { length, butt, halfWidth } = input.tool
+  addScaled(s.butt, grip, tool, -butt)
+  addScaled(s.tip, grip, tool, length)
+  let deepest = 0
+  for (let i = 0; i < body.sphereCount; i++) {
+    segmentPointSquared(s.butt, s.tip, body.sphereCentre[i]!)
+    const depth = body.sphereRadius[i]! + halfWidth - Math.sqrt(probe.radius)
+    if (depth <= deepest) continue
+    deepest = depth
+    set(s.away, -s.other[0], -s.other[1], -s.other[2])
+  }
+  for (let i = 0; i < body.capsuleCount; i++) {
+    segmentSegmentSquared(s.butt, s.tip, body.capsuleFrom[i]!, body.capsuleTo[i]!)
+    const depth = body.capsuleRadius[i]! + halfWidth - Math.sqrt(probe.radius)
+    if (depth <= deepest) continue
+    deepest = depth
+    copy(s.away, s.gap)
+  }
+  if (deepest <= 0 || lengthOf(s.away) < EPSILON) return false
+  normalize(s.away)
   return true
 }
 
@@ -513,13 +547,14 @@ const quat = (): Quat => {
   return out
 }
 /** The arm the input names, copied once per solve: the tool's edge at the impact and at the rest, and the body's trial. */
-const arm = { on: false, impactEdge: vec(), hasRest: false, restEdge: vec(), holds: null as HandPathHold['holds'] | null }
+const arm = { on: false, impactEdge: vec(), hasRest: false, restEdge: vec(), holds: null as HandPathHold['holds'] | null, lay: null as HandPathHold['lay'] | null }
 const w = { across: vec(), side: vec(), turned: vec(), length: vec(), edge: vec(), from: quat(), to: quat(), part: quat() }
 
 const readArm = (input: HandPathInput): void => {
   const hold = input.hold ?? null
   arm.on = hold !== null
   arm.holds = hold ? hold.holds : null
+  arm.lay = hold?.lay ?? null
   if (!hold) return
   copy(arm.impactEdge, hold.impactEdge)
   arm.hasRest = hold.restEdge !== null
@@ -933,25 +968,61 @@ const solveBetween = (input: HandPathInput, sample: HandPathSample, from: Betwee
   want.cock = 0
   want.offset = 0
   want.least = 0
-  for (let out = 0; out <= BETWEEN_OUT_STEPS; out++) {
-    want.radius = chord + out * RADIUS_STEP * 2
-    if (out > 0 && want.radius > input.working.far + RADIUS_STEP * 2) break
-    if (!fitRadius(input, s.base, s.direction, s.tool)) {
-      // no place on the way holds the support: the working grip stays on the chord, nearest its shell
-      fit.radius = allowedRadii(input, s.base, s.direction) ? allowed.nearest : want.radius
-      fit.slide = input.slide?.rest ?? 0
-    }
-    store(sample, input)
-    if (sample.clear) break
+  want.radius = chord
+  if (!fitRadius(input, s.base, s.direction, s.tool)) {
+    // no place on the way holds the support: the working grip stays on the chord, nearest its shell
+    fit.radius = allowedRadii(input, s.base, s.direction) ? allowed.nearest : want.radius
+    fit.slide = input.slide?.rest ?? 0
   }
-  // the windup's and the recovery's tools are the stroke's turn between ends the arm holds (the rest, the strike's start, the follow-through's end): not asked of it
+  store(sample, input)
+  carryOut(input, sample)
+  // the windup's and the recovery's tools are the stroke's turn between its ends (the rest, the strike's start, the follow-through's end), asked of the arm as the strike's are;
+  // a turn the arm does not give on the way is laid as it holds the tool there
   if (arm.on) edgeBetween(sample, from, to)
-  sample.held = true
+  if (layHeld(input, sample) && !sample.clear) {
+    // the tool as the arm holds it is the one drawn, so it is the one kept out of the body: carried out from where it was laid, then laid again there
+    carryOut(input, sample)
+    layHeld(input, sample)
+  }
   describeOnArc(input, sample)
+}
+/**
+ * Carries a sample's grip out of the body with its tool as it is, a step at a time along the way out of the shape it goes deepest into (`awayFromBody`), each step put back in the
+ * working shell with the support on the haft. A step no place admits is tried longer before the next way is asked (at most `BETWEEN_OUT_STEPS` tries in all).
+ */
+const carryOut = (input: HandPathInput, sample: HandPathSample): void => {
+  copy(s.tool, sample.tool)
+  want.least = 0
+  let reach = 1
+  for (let tries = 0; tries < BETWEEN_OUT_STEPS && !sample.clear; tries++) {
+    if (!awayFromBody(input, sample.grip, sample.tool)) return
+    copy(s.base, sample.grip)
+    copy(s.direction, s.away)
+    want.radius = reach * RADIUS_STEP * 2
+    if (!fitRadius(input, s.base, s.direction, s.tool)) {
+      reach++
+      continue
+    }
+    reach = 1
+    store(sample, input)
+  }
+}
+/** Lays `sample` as the working arm holds it (`HandPathHold.lay`) until the arm gives back the tool it is asked (at most `LAY_SETTLE` times); whether it was laid. */
+const layHeld = (input: HandPathInput, sample: HandPathSample): boolean => {
+  let laid = false
+  for (let settle = 0; !checkHeld(sample) && arm.lay && settle < LAY_SETTLE; settle++) {
+    if (!arm.lay(sample)) break
+    laid = true
+    addScaled(sample.support, sample.grip, sample.tool, -sample.slide)
+    sample.clear = clearOf(input, sample.grip, sample.tool)
+  }
+  return laid
 }
 /** An end of a windup or a recovery: the working grip, the tool's length and its edge. */
 type BetweenEnd = { readonly grip: Readonly<Vec3>; readonly tool: Readonly<Vec3>; readonly edge: Readonly<Vec3> }
 const restEnd = { grip: vec(), tool: vec(), edge: vec() }
+/** Times a windup or recovery sample the arm does not hold is laid as it holds it and asked again (the impact's hold settles the same way). */
+const LAY_SETTLE = 3
 /** Steps (2 cm each) a windup or recovery sample is carried out from its shoulder to clear the body. */
 const BETWEEN_OUT_STEPS = 20
 

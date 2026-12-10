@@ -293,6 +293,8 @@ export type ReachTrial = Readonly<Partial<Record<ToolHand, HandPose>>> & {
   readonly shoulders?: Readonly<Partial<Record<ToolHand, Vec3>>>
   /** The chest in that pose, world space (`HoldFrame.chest`): a blow tried at a moment of it (`HandStrike.at`) lends the frame its hands ride then. */
   readonly chest?: HandPose
+  /** Where each elbow went round the line from its shoulder to its wrist in that reach (radians, `HandStrike.swivel`). Absent, arms that do not say. */
+  readonly swivel?: Readonly<Partial<Record<ToolHand, number>>>
 }
 
 export type HostEvent =

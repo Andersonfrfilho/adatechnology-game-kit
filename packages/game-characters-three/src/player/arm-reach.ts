@@ -111,9 +111,9 @@ export type ArmReach = {
   /**
    * Where `apply(targets, view)` would bring each hand, with the arms, the chest and what the reach keeps from frame to frame put back after: a tool asks this before the reach so it
    * asks the hand only for what the arm gives. Null after an `apply` not yet put back (`restore`). The same objects each call, written in place. `reuse`: the body is as it was at
-   * the last trial (its caller knows it is), and that trial's frames of the body are reached on again instead of read: the same answers, without reading the scene.
+   * the last trial (its caller knows it is), and that trial's frames of the body are reached on again instead of read: the same answers, without reading the scene. `swivel`: where each elbow went round (`ReachTrial.swivel`).
    */
-  trial(targets: HandTargets, view?: ReachView | null, reuse?: boolean): Readonly<Record<Side, HandPose>> | null
+  trial(targets: HandTargets, view?: ReachView | null, reuse?: boolean): (Readonly<Record<Side, HandPose>> & { readonly swivel: Readonly<Record<Side, number>> }) | null
   /** The arm's length from the shoulder joint to the middle of the palm, stretched, metres of the world (the rig's own bones, at the body's scale). */
   length(side: Side): number
   /**
@@ -757,7 +757,9 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     frames.reached[side] = true
     return true
   }
-  const trialPoses: Record<Side, HandPose> = { R: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }, L: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] } }
+  const trialPoses: Record<Side, HandPose> & { swivel: Record<Side, number> } = {
+    R: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }, L: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }, swivel: { R: 0, L: 0 },
+  }
   // index by index: a spread into `splice` makes an array per call (CLAUDE.md §15)
   function copyPose(into: HandPose, from: HandPose): void {
     for (let index = 0; index < 3; index++) into.position[index] = from.position[index] ?? 0
@@ -840,8 +842,9 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       // the reach in vector maths on the frames the pose has (`frames`): the scene, the elbows' memory and the landed arms are left as they are
       trialing = true
       frames.reuse = reuse
-      frames.swivel.R = swivel.R
-      frames.swivel.L = swivel.L
+      // a blow's samples asked in order along its path start each elbow where the sample before left it (`HandStrike.swivel`)
+      frames.swivel.R = targets.strike?.swivel?.R ?? swivel.R
+      frames.swivel.L = targets.strike?.swivel?.L ?? swivel.L
       frames.reached.R = false
       frames.reached.L = false
       const rest = atRest
@@ -852,6 +855,8 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
         else if (frames.twist === frames.readTwist) copyPose(trialPoses[side], frames.handNow[side])
         else poseThrough(frames.parent[side], poseThrough(frames.readParentInverse[side], frames.handNow[side], trialPoses[side]), trialPoses[side])
       }
+      trialPoses.swivel.R = frames.swivel.R
+      trialPoses.swivel.L = frames.swivel.L
       trialing = false
       atRest = rest
       return trialPoses

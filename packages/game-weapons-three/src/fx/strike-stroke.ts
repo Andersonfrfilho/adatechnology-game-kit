@@ -43,6 +43,8 @@ export interface StrokeBuild {
   readonly before: number
   /** The model's turn at rest in the chest's frame (the hold's pose as the blow starts); absent, the windup keeps the stroke's start turn. */
   readonly rest?: Q | null
+  /** The table's samples were asked of the working arm (`HandPathInput.hold`): its windup's and recovery's tools and edges are the turns the arm holds, drawn as they are. */
+  readonly armAsked?: boolean
 }
 
 export interface StrikeStroke {
@@ -111,6 +113,9 @@ const interpolate = (samples: readonly HandPathSample[], section: HandPathSectio
     + (-2 * t3 + 3 * t2) * valueOf(samples[start + k + 1]!, field) + (t3 - t2) * h * slopeAt(samples, start, count, k + 1, field)
 }
 
+/** Below this angle (radians) the table's turn of a windup or recovery sample is the stroke's own. */
+const SAME_TURN = 1e-6
+
 const smooth = (k: number): number => {
   const c = Math.max(0, Math.min(1, k))
   return c * c * (3 - 2 * c)
@@ -119,7 +124,7 @@ const smooth = (k: number): number => {
 export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
   const built = {
     ready: false, thrust: false, strike: 0, impact: 0, recover: 0, duration: 0, handsTurn: 0, followTurn: 0, input: null as HandPathInput | null, path: null as HandPath | null,
-    hasRest: false,
+    hasRest: false, armAsked: false,
   }
   const local = {
     centre: new THREE.Vector3(), axis: new THREE.Vector3(), radial: new THREE.Vector3(), aim: new THREE.Vector3(), impactGrip: new THREE.Vector3(), impactTool: new THREE.Vector3(),
@@ -131,6 +136,14 @@ export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
   const basis = new THREE.Matrix4()
   const modelTurn = new THREE.Quaternion()
   const scratch = { grip: new THREE.Vector3(), support: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+  /**
+   * Per windup and recovery sample, the turn from the stroke's between its ends to the table's own (its tool and edge, as the arm holds them): identity where the table keeps
+   * the stroke's, so the drawn turn is the table's at every sample and eased between them.
+   */
+  const toTable = {
+    windup: Array.from({ length: HAND_PATH_SAMPLES.windup + 1 }, () => new THREE.Quaternion()),
+    recover: Array.from({ length: HAND_PATH_SAMPLES.recover + 1 }, () => new THREE.Quaternion()),
+  }
 
   /** The arc's (or thrust's) grip and turn at a share of the strike or follow-through, chest-local. */
   const strokeInto = (section: 'strike' | 'follow', share: number, out: StrokePose): void => {
@@ -148,8 +161,25 @@ export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
     }
     supportOf(out, interpolate(samples, section, share, FIELD.slide))
   }
-  /** A windup or recovery: the grip on the table's samples, the model turning between the section's ends. */
+  /** A windup or recovery: the grip on the table's samples, the model turning between the section's ends, then onto the table's turn at its samples. */
   const betweenInto = (section: 'windup' | 'recover', share: number, out: StrokePose): void => {
+    endsInto(section, share, out)
+    const count = HAND_PATH_SAMPLES[section]
+    const at = Math.max(0, Math.min(1, share)) * count
+    const k = Math.min(count - 1, Math.floor(at))
+    turn.part.slerpQuaternions(toTable[section][k]!, toTable[section][k + 1]!, at - k)
+    out.quaternion.premultiply(turn.part)
+    supportOf(out, interpolate(built.path!.samples, section, share, FIELD.slide))
+  }
+  /** The table's turn of a windup or recovery sample: the model laid on its tool and edge (chest-local). */
+  const sampleTurnInto = (sample: Readonly<HandPathSample>, out: THREE_NS.Quaternion): THREE_NS.Quaternion => {
+    v.a.fromArray(sample.tool).normalize()
+    v.c.fromArray(sample.edge).addScaledVector(v.a, -v.c.dot(v.a)).normalize()
+    v.up.crossVectors(v.c, v.a)
+    return out.setFromRotationMatrix(basis.makeBasis(v.a, v.up, v.c)).multiply(modelTurn)
+  }
+  /** A windup's or recovery's grip on the table's samples, the model turning between the section's ends. */
+  const endsInto = (section: 'windup' | 'recover', share: number, out: StrokePose): void => {
     const samples = built.path!.samples
     out.grip.set(interpolate(samples, section, share, FIELD.gripX), interpolate(samples, section, share, FIELD.gripY), interpolate(samples, section, share, FIELD.gripZ))
     out.quaternion.slerpQuaternions(section === 'windup' ? turn.rest : turn.end, section === 'windup' ? turn.start : turn.rest, share)
@@ -160,7 +190,6 @@ export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
     v.a.copy(from).applyQuaternion(turn.part)
     v.b.copy(local.alongModel).applyQuaternion(out.quaternion)
     out.quaternion.premultiply(turn.swing.setFromUnitVectors(v.b, v.a))
-    supportOf(out, interpolate(samples, section, share, FIELD.slide))
   }
   const supportOf = (out: StrokePose, slide: number): void => {
     v.b.copy(local.alongModel).applyQuaternion(out.quaternion)
@@ -198,6 +227,22 @@ export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
   const edgeFallback = (input: HandPathInput): void => {
     v.edge.set(0, 1, 0).addScaledVector(local.impactTool, -local.impactTool.y)
     if (v.edge.lengthSq() < 1e-8) v.edge.fromArray(input.axis).cross(local.impactTool)
+  }
+
+  /** The turns from the stroke's windup or recovery onto the table's samples (`toTable`), once per blow: an arm that is not asked leaves them identity. */
+  const tableTurns = (section: 'windup' | 'recover'): void => {
+    const count = HAND_PATH_SAMPLES[section]
+    const start = handPathSectionStart(section)
+    for (let k = 0; k <= count; k++) {
+      const out = toTable[section][k]!
+      out.identity()
+      // the ends are the hold's rest and the strike's start or the follow-through's end, drawn by the hold and by the stroke: the table's turn joins them
+      if (!built.armAsked || k === 0 || k === count) continue
+      endsInto(section, k / count, scratch)
+      sampleTurnInto(built.path!.samples[start + k]!, out).multiply(scratch.quaternion.invert())
+      // the table keeps the stroke's turn there (to the arithmetic's last places): drawn as it was
+      if (2 * Math.acos(Math.min(1, Math.abs(out.w))) < SAME_TURN) out.identity()
+    }
   }
 
   const localAt = <T extends StrokePose>(time: number, out: T): T => {
@@ -240,6 +285,8 @@ export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
       local.startTool.fromArray(path.samples[handPathSectionStart('strike')]!.tool)
       local.followTool.fromArray(path.samples[handPathSectionStart('follow') + HAND_PATH_SAMPLES.follow]!.tool)
       local.restTool.fromArray(input.rest ? input.rest.tool : path.samples[handPathSectionStart('strike')]!.tool).normalize()
+      built.armAsked = build.armAsked ?? false
+      for (const section of ['windup', 'recover'] as const) tableTurns(section)
     },
     localAt,
     at(time, chest, out) {

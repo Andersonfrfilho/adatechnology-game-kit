@@ -685,3 +685,14 @@ Decision cost, the same 32 late blows (3p and 1p, axe, machete, knife, katana, b
 That's about +17% at the median and +35% at the max, mostly the windup's and recovery's trials. Machine under load from another agent's tests, so the absolute numbers are noisy.
 
 Not done: decision 2, edge leads in 3p. The held impact search already lets the edge lead with the wrist within ±`cock` and lets the plane follow the held tool (§12.1). What's missing is the strike and follow-through drawing the table's held turns: Attempt 1 regressed the hatchet (§12.5). Not retried in this round.
+
+### 12.14 The arm on the whole arc, kept out of the body (2026-12-10)
+
+The §12.13 patch is in, with the windup's and recovery's carry-out changed at the root:
+
+- Cause (knife, blow 2): windup sample 3 sat inside the trunk. Its chord point lay about 1 cm from the shoulder joint, so the old carry-out "along shoulder → chord point" had no defined direction. The loop also stopped at the first `fitRadius` failure, so sample 4 jumped and the drawn hand crossed the belly at frame 2.
+- Fix, `strike-hand-path.ts`: `awayFromBody` takes the outward normal of the shape the tool goes deepest into, from the nearest point on the shape to the tool's nearest point. `segmentSegmentSquared` now also leaves the gap vector. `carryOut` steps the grip out along that normal, back in the working shell with the support on the haft. When a step is not admitted, it tries a longer one (at most `BETWEEN_OUT_STEPS` tries) instead of giving up. It runs after the chord placement and again after the arm lays the tool.
+- tool-grip-body: 5 failed → 1 failed (or 0 on some runs). Kabar 54.9 → 0 mm, knife 44.0 → 0, tactical 38.3 → 0, short police baton 23.7 → 0 (at HEAD: 28, 23, 12). The one left is the grown police baton, about 77 mm at blow 2 frame 22. It was already failing at HEAD (75 mm). It is in the strike or follow-through, not the windup. It passed in one run and failed in the next, so it depends on timing.
+- Gates after: melee-grip 67, melee-hands-first 20, two-hand-seat 12, aim-strike 18 failed. All other gates pass: edge-forward 129/129, strike-stroke 25/25, one-hand-working, left-carry-mirror, strike-past-reach, blow-*, bow-*, strike-hand-path* (38), game-weapons melee-grip, arm-shell. The four failing counts are the same as the patch alone.
+- Tried and dropped: checking between samples (3 places on the grip line with the tool turned between, and carrying the free sample out where the pair cuts the body). It made two-hand-seat 12 → 15, and 13 even with the sample laid again after the push. The axe went from passing to failing, and the pickaxe went from 14° to 39°. It was not needed for the gate. Removed.
+- Not done: hips and legs in `BodyClearance` (avatar `clearanceOf` still gives the head and two trunk rods). The knives cleared without them. The grown police baton's 77 mm at frame 22 may be where they matter.
