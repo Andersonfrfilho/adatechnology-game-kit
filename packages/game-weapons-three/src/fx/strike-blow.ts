@@ -819,37 +819,46 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     turn.wristRange = working.shell?.cock ?? 0
     reach.trialStep = Number.NaN
     for (const sampled of sampleChests) sampled.step = Number.NaN
-    // the decision probes distances on the shells and the impact's hold; the arm is asked of the strike's samples once, as the decided impact's table is built
-    input.hold = null
-    const query: StrikeQuery = { surface: reach.surface, bounds: { near: reach.near, far: reach.far }, stepRange: reach.step, fits }
-    decideStrike(query, decision)
-    // the table is the decided impact's (the last probe may have been another distance)
-    decidedProbe.commitStep = decision.commitStep
-    // the arm is asked only for the decided table, and for its neighbours when it does not fit with it; none fitting, the decided table is drawn
-    input.hold = options.trialReach ? holdPort : null
-    if (fits(decision.distance, decidedProbe) !== 'fits' && input.hold && !decision.onSurface) {
-      let found = false
-      for (const step of NEIGHBOURS) {
-        const distance = decision.distance + step * NEIGHBOUR_STEP
-        if (distance < reach.near || distance > reach.far) continue
-        if (fits(distance, decidedProbe) === 'fits') {
-          let good = distance
-          let bad = distance - Math.sign(step) * NEIGHBOUR_STEP
-          let last = true
-          for (let i = 0; i < NEIGHBOUR_HALVINGS; i++) {
-            const middle = (good + bad) / 2
-            last = fits(middle, decidedProbe) === 'fits'
-            if (last) good = middle
-            else bad = middle
+    // aimed past the reach (R3, specs/golpe-na-mira-design.md §0): when no hold the arm gives lands anywhere on the aim's line (a short body under a view aimed over its
+    // shoulder), the blow is decided once more along the same way from its pivot, so it swings through the air at its reach toward what is aimed at, not from the bracket's
+    // near end behind the eye
+    for (let pass = 0; pass < 2; pass++) {
+      // the decision probes distances on the shells and the impact's hold; the arm is asked of the strike's samples once, as the decided impact's table is built
+      input.hold = null
+      const query: StrikeQuery = { surface: reach.surface, bounds: { near: reach.near, far: reach.far }, stepRange: reach.step, fits }
+      decideStrike(query, decision)
+      // the table is the decided impact's (the last probe may have been another distance)
+      decidedProbe.commitStep = decision.commitStep
+      // the arm is asked only for the decided table, and for its neighbours when it does not fit with it; none fitting, the decided table is drawn
+      input.hold = options.trialReach ? holdPort : null
+      if (fits(decision.distance, decidedProbe) !== 'fits' && input.hold && !decision.onSurface) {
+        let found = false
+        for (const step of NEIGHBOURS) {
+          const distance = decision.distance + step * NEIGHBOUR_STEP
+          if (distance < reach.near || distance > reach.far) continue
+          if (fits(distance, decidedProbe) === 'fits') {
+            let good = distance
+            let bad = distance - Math.sign(step) * NEIGHBOUR_STEP
+            let last = true
+            for (let i = 0; i < NEIGHBOUR_HALVINGS; i++) {
+              const middle = (good + bad) / 2
+              last = fits(middle, decidedProbe) === 'fits'
+              if (last) good = middle
+              else bad = middle
+            }
+            // the table drawn is the one that fits (the last halving may have tried another)
+            if (!last) fits(good, decidedProbe)
+            decision.distance = good
+            found = true
+            break
           }
-          // the table drawn is the one that fits (the last halving may have tried another)
-          if (!last) fits(good, decidedProbe)
-          decision.distance = good
-          found = true
-          break
         }
+        if (!found) fits(decision.distance, decidedProbe)
       }
-      if (!found) fits(decision.distance, decidedProbe)
+      if (pass > 0 || !hold.unreached || reach.surface !== null) break
+      v.origin.copy(v.pivot)
+      reach.near = alongTo(working.strike!.near + tool.length)
+      reach.far = alongTo(working.strike!.far + tool.length)
     }
     input.hold = null
     strike.commitStep = decision.commitStep
