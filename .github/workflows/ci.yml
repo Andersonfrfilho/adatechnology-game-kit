@@ -11,7 +11,39 @@ concurrency:
   group: ci-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
+# least privilege: the `changes` job asks the API for the files of the pull request and nothing writes
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
+  # Whether a pull request changes documentation only (tools/ci/docs-only.mjs). Then the build, the typecheck, the test matrix, the goldens, the bench and the
+  # layer check are skipped; `lint` stays (it is the one check that reads docs: kit-audit and the tools' tests) and `ci-ok` accepts exactly those skips.
+  # Fail safe: on push (main always runs everything), on any other event, or when the file list cannot be read or is empty, docsOnly is false.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docsOnly: ${{ steps.docs.outputs.docsOnly }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci
+
+      - id: docs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # renames list both names; the API stops at 3000 files, which is no docs-only pull request anyway
+          if [ "$EVENT" = "pull_request" ] && gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/changed.txt"; then
+            node tools/ci/docs-only.mjs "$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
+          else
+            echo "docsOnly=false" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -64,6 +96,8 @@ jobs:
   # The workspace is built once here and every job that needs it downloads the dist folders (workspace packages resolve each other through
   # dist), instead of each job spending two minutes on its own `pnpm build`.
   build:
+    needs: changes
+    if: needs.changes.outputs.docsOnly != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -116,6 +150,8 @@ jobs:
   # them to SHARDS as package -> shard count, and each shard is a job of its own: its files dealt by the seconds each took on CI (test-support/test-durations.json,
   # test-support/weighted-sequencer.mjs), not by vitest's hash of the path.
   matrix:
+    needs: changes
+    if: needs.changes.outputs.docsOnly != 'true'
     runs-on: ubuntu-latest
     outputs:
       include: ${{ steps.set.outputs.include }}
@@ -208,6 +244,8 @@ jobs:
 
   # The goldens must give the same hashes on a newer Node (V8 changed Math.pow's last bit between Node 22 and 24); one cheap job, not the whole matrix.
   goldens-node-24:
+    needs: changes
+    if: needs.changes.outputs.docsOnly != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -238,6 +276,8 @@ jobs:
   # Fails when a builder is twice as slow as its baseline, or a group (props3d, household, items, weapons, animals...) 1.5 times, after
   # re-timing the suspects; the table goes to the job summary and the run to an artifact (bench --baseline-from turns it into a baseline).
   shapes-bench:
+    needs: changes
+    if: needs.changes.outputs.docsOnly != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -268,6 +308,8 @@ jobs:
 
   # Layer rules and package.json policy (spec 005). Both read sources only, so no build is needed.
   architecture:
+    needs: changes
+    if: needs.changes.outputs.docsOnly != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -285,14 +327,30 @@ jobs:
       - run: pnpm check:packages
 
   # One stable required check; Release waits on the whole "CI" workflow.
+  # Every job must succeed. A job may be skipped only when `changes` succeeded and said docsOnly: those are the jobs behind that condition (their dependents
+  # `typecheck` and `test` are skipped with them). A skip for any other reason (a failed or cancelled dependency) and `lint` or `changes` not running fail it.
   ci-ok:
     if: always()
-    needs: [lint, build, typecheck, test, goldens-node-24, shapes-bench, architecture]
+    needs: [changes, lint, build, typecheck, test, goldens-node-24, shapes-bench, architecture]
     runs-on: ubuntu-latest
     steps:
       - name: Check results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "true" ]; then
-            echo "A required job did not succeed: ${{ join(needs.*.result, ', ') }}"
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          docs_only=$(echo "$NEEDS" | jq -r 'if .changes.result == "success" then .changes.outputs.docsOnly else "false" end')
+          echo "docsOnly: $docs_only"
+          bad=$(echo "$NEEDS" | jq -r --arg docs "$docs_only" '
+            ["build", "typecheck", "test", "goldens-node-24", "shapes-bench", "architecture"] as $skippable
+            | to_entries[]
+            | select(
+                (.value.result == "success"
+                  or (.value.result == "skipped" and $docs == "true" and ([.key] | inside($skippable))))
+                | not)
+            | "\(.key) (\(.value.result))"')
+          if [ -n "$bad" ]; then
+            echo "A required job did not succeed:"
+            echo "$bad"
             exit 1
           fi
