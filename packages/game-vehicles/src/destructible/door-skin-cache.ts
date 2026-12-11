@@ -18,6 +18,9 @@ import type { DoorShellEdges } from './door-shell'
 
 /** The body must stand still this many frames after a change before the job is made again: a crash dents over many frames. */
 const QUIET_FRAMES = 30
+/** After a door or lid was cut off, the body is done changing once its cut is mended: the job is made again after this many still frames, so the
+ *  next door torn (a second blast, the door beside it) finds its skin cut over what the first left on the body. */
+const QUIET_AFTER_CUT = 2
 /** A mesh's frame may differ from the job's by this much, per matrix element, before its door is cut in the frame (the car drove: the same frame, other rounding). */
 const FRAME_TOLERANCE = 1e-6
 /** The attributes the cut keeps, in its order (`cutGeometry`). */
@@ -137,6 +140,8 @@ export class DoorSkinCache {
   /** What the meshes of the last job were at the last frame: a change starts the count of quiet frames, after which the job is made again. */
   private seen = new Map<Mesh, { geometry: BufferGeometry; versions: number[] }>()
   private quiet = -1
+  /** a door or lid was cut off since the last job: the body is made again after `QUIET_AFTER_CUT` still frames instead of `QUIET_FRAMES` */
+  private cut = false
   private disposed = false
   private cached = 0
   private fallback = 0
@@ -182,7 +187,7 @@ export class DoorSkinCache {
       changed = true
     })
     if (changed) this.quiet = 0
-    else if (this.quiet >= 0 && ++this.quiet >= QUIET_FRAMES) this.submit()
+    else if (this.quiet >= 0 && ++this.quiet >= (this.cut ? QUIET_AFTER_CUT : QUIET_FRAMES)) this.submit()
   }
 
   /**
@@ -211,6 +216,7 @@ export class DoorSkinCache {
 
   private submit(): void {
     this.quiet = -1
+    this.cut = false
     // with no worker the job would run on this thread in one piece: the doors are cut in the frame instead
     if (this.disposed || this.workers.stats().workers === 0) return
     const { THREE, c, I } = this.host
@@ -293,6 +299,7 @@ export class DoorSkinCache {
    * (the door is cut in the frame, and the miss counted).
    */
   take(id: string, inv: Matrix4): CachedDoorSkin | null {
+    this.cut = true
     const snap = this.snap
     if (!snap) return this.miss('not-ready')
     const at = snap.doors.findIndex((d) => d.id === id)
