@@ -1,0 +1,39 @@
+# 026 — Tarefas (revisão 2, 2026-12-11)
+
+Aceite de toda task: `pnpm --filter <pacote> typecheck`, `pnpm --filter <pacote> test`, as guardas da spec medidas antes e depois (uma suíte por vez, `--maxWorkers=4`, carga < 16),
+commit isolado que diz se é raiz ou remendo. Nenhum teto sobe. Mesmo passo falhou duas vezes pelo mesmo motivo: parar e levar a escolha ao dono.
+
+## Fase 0 — Guardas antes da correção
+> 🤖 Modelo: `sonnet`
+
+- [x] T0.1 `strike-track-rest` e o sinal do `hinge` (#797, `7dca6b4db`).
+- [ ] T0.2 `strike-path-step` em `game-weapons` (puro): capturar da sala as entradas reais da tabela das 18 armas × 2 mãos × 3 miras como fixture (o corpo sintético não cruza a
+      cabeça) e medir o passo entre amostras vizinhas. Teto escrito no valor medido.
+- [ ] T0.3 `strike-hand-speed` e `strike-table-residual` em `game-weapons-three`, com tetos no valor medido. 🧠 os tetos-meta de velocidade precisam de fonte: conferir a
+      referência de anatomia nas fontes primárias antes de virarem régua.
+- [ ] T0.4 `architecture` do #797: `strikeArmSpecOf` sai do import adaptador→adaptador (a spec do braço vai pelo contrato ou o corpo entrega a spec pronta em `ArmShell`).
+
+## Fase 1 — Caminho contínuo (abordagem A, B, E)
+> 🤖 Modelo: `sonnet` (T1.1 é 🧠: decide o construtor do caminho que as outras herdam)
+
+- [ ] T1.1 🧠 Desenho do construtor do preparo e da volta em `strike-hand-path.ts` (`fillBetween`/`solveBetween`/`carryOut`): caminho único em torno do ombro, folga do corpo como
+      envelope contínuo, passo igual. Decide também o preparo compacto quando o caminho não cabe no tempo do clipe.
+- [ ] T1.2 Implementar; `strike-path-step` ≤ 2×; `strike-hand-path*` (38), `strike-stroke`, `strike-hand-path-alloc` verdes.
+- [ ] T1.3 Emendas com derivada contínua em `strike-stroke.ts` (`endsInto`, `strokeInto`); `strike-hand-speed` cai ao teto-meta.
+- [ ] T1.4 Medir todas as guardas; folha quadro a quadro de machete, hammer, baseball_bat, axe contra a main.
+
+## Fase 2 — Alcance e pegada (C, D, H)
+> 🤖 Modelo: `sonnet` (T2.2 é 🧠)
+
+- [ ] T2.1 Escápula na marcha (só essa parte do `5ad3d2499`), contrato v2 de `HandStrikeTrack`.
+- [ ] T2.2 🧠 Pegada por golpe: segunda pegada da estocada e junta do cabo do cassetete; onde mora o dado e quem lê. Diagnóstico do `side_handle/jab` (sem causa confirmada).
+- [ ] T2.3 Implementar a pegada da estocada; `strike-table-residual` da `short_blade/stab` ao teto.
+- [ ] T2.4 Implementar a junta do cabo; `side-handle-baton` e o resíduo do cassetete ao teto.
+- [ ] T2.5 Ferramentas sem família: família ou fora com motivo, uma task por ferramenta (`haiku` onde for só dado).
+
+## Fase 3 — As vistas tocam a trilha (F, G)
+> 🤖 Modelo: `sonnet` (T3.1 é 🧠)
+
+- [ ] T3.1 🧠 Ferramenta na mão da trilha sem a compensação de rolo; como cada vista alcança o punho da trilha do próprio ombro.
+- [ ] T3.2 3ª pessoa; T3.3 1ª pessoa; T3.4 mão de apoio na marcha (`strike-support-held`).
+- [ ] T3.5 Todas as guardas da spec a zero ou com o número e o motivo; prova visual completa (§5) contra a main e a referência real.
