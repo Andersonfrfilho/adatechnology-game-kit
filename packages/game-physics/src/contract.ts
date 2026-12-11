@@ -670,6 +670,12 @@ export interface PhysicsWorld {
   /** A sphere swept along the ray: every body it meets, nearest first. */
   sphereCastAll(from: Vec3, direction: Vec3, length: number, radius: number, out: RayHit[], filter?: QueryFilter): number
   /**
+   * The bodies whose bounding box a cube of half side `radius`, swept from `from` along the segment, meets (the start included), into `out` (cleared; each body once, in
+   * no set order); returns the count. The engine's broad phase only: no shape is tested, so it names every body `sphereCastAll` would and some it would not, at one
+   * check per body where a mesh or a height field the cast touches is one per triangle. For a caller that only narrows what it tests itself.
+   */
+  boundsCastAll(from: Vec3, direction: Vec3, length: number, radius: number, out: BodyId[], filter?: QueryFilter): number
+  /**
    * The bounds and the horizontal speed of what moves in the world, for a host that keeps ground under it: one row of `AWAKE_BOUNDS_STRIDE` numbers per awake dynamic body
    * and per character (`AWAKE_KIND_BODY` or `AWAKE_KIND_CHARACTER`, its id, min x y z, max x y z, vx, vz). A kinematic body is not listed, nor a body in `skip`.
    * Returns how many rows there are and writes only the ones that fit `out`: a caller that gets more than `out` holds grows it and reads again. A solver with

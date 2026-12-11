@@ -18,7 +18,7 @@ const MATERIAL: Material = { frictionStatic: 0.6, frictionDynamic: 0.5, restitut
  * bodies the statics hold, and names the same objects.
  */
 describe('the engine broad phase leaves the ground out of its fat ray', () => {
-  it('a ray along the ground meets the house beside it with no call per ground triangle', async () => {
+  it('a ray along the ground meets the house beside it with no shape tested: no call per triangle of the ground', async () => {
     const world = (await createJoltEngine()).createWorld({ maxBodies: 256 }) as JoltWorld
     const heights = new Float32Array(SIZE * SIZE)
     for (let z = 0; z < SIZE; z++) for (let x = 0; x < SIZE; x++) heights[z * SIZE + x] = 0.1 * Math.sin(x * 0.7) * Math.cos(z * 0.5)
@@ -41,8 +41,8 @@ describe('the engine broad phase leaves the ground out of its fat ray', () => {
     }
     expect(broad.candidates!.met()).toEqual(['house'])
     expect(broad.mayMeet('house')).toBe(true)
-    // the wall's own hits only: the ground under the 20 m the ray runs along it was more than a hundred
-    expect(calls).toBeLessThan(10)
+    // no narrow phase at all: the ground under the 20 m the ray runs along it was more than a hundred calls
+    expect(calls).toBe(0)
     world.dispose()
   })
 })

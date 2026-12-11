@@ -291,6 +291,47 @@ export const sphereCastAll = (w: JoltWorldHost, c: Cast & { readonly radius: num
 
 const byDistance = (a: RayHit, b: RayHit): number => a.distance - b.distance
 
+// what one `boundsCastAll` fills and asks of each body: set for the query and let go after it (a query never runs inside another)
+let boundsOut: BodyId[] = []
+let boundsAmong: ReadonlySet<BodyId> | null = null
+let boundsIgnore: readonly BodyId[] | null = null
+const NO_OUT: BodyId[] = []
+
+/** The bodies whose bounds a box swept along the segment meets (`PhysicsWorld.boundsCastAll`): the broad phase's tree only, one call into JavaScript per body. */
+export const boundsCastAll = (w: JoltWorldHost, c: Cast & { readonly radius: number }, out: BodyId[], filter?: QueryFilter): number => {
+  const J = w.J
+  if (filter?.among && filter.ignore && filter.ignore.length > 0) throw new Error('QueryFilter: `among` and `ignore` together; leave the ignored bodies out of `among`')
+  if (!w.boundsCast) {
+    const collector = new J.CastShapeBodyCollectorJS()
+    collector.Reset = () => undefined
+    // a `BroadPhaseCastResult` starts with its `BodyID`, one uint32
+    collector.AddHit = (pointer: number) => {
+      const id = J.HEAPU32[pointer >> 2] as BodyId
+      if (boundsAmong && !boundsAmong.has(id)) return
+      if (boundsIgnore && boundsIgnore.includes(id)) return
+      boundsOut.push(id)
+    }
+    w.boundsCast = { collector, cast: new J.AABoxCast() }
+  }
+  const { collector, cast } = w.boundsCast
+  const box = cast.mBox
+  box.mMin.Set(c.from[0] - c.radius, c.from[1] - c.radius, c.from[2] - c.radius)
+  box.mMax.Set(c.from[0] + c.radius, c.from[1] + c.radius, c.from[2] + c.radius)
+  cast.mDirection.Set(c.direction[0] * c.length, c.direction[1] * c.length, c.direction[2] * c.length)
+  out.length = 0
+  boundsOut = out
+  boundsAmong = filter?.among ?? null
+  boundsIgnore = filter?.ignore && filter.ignore.length > 0 ? filter.ignore : null
+  try {
+    w.system.GetBroadPhaseQuery().CastAABox(cast, collector, w.bpFilter, filterFor(w, filter))
+  } finally {
+    boundsOut = NO_OUT
+    boundsAmong = null
+    boundsIgnore = null
+  }
+  return out.length
+}
+
 /** The deepest overlap of a body with the fixed bodies where it stands, and the way out of it (`PhysicsWorld.penetration`). */
 export const penetration = (w: JoltWorldHost, id: BodyId, out: Float64Array, among?: ReadonlySet<BodyId>): number => {
   const J = w.J

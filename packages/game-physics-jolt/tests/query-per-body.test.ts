@@ -76,6 +76,44 @@ describe('queries over a big ground answer one hit per body', () => {
     world.dispose()
   })
 
+  it('boundsCastAll names every body sphereCastAll meets (the start too), each once, from the broad phase alone', async () => {
+    const { world, ground, crate } = await build()
+    const centre = (SIZE * CELL) / 2
+    let seed = 7
+    const random = (): number => {
+      seed = (seed * 16807) % 2147483647
+      return seed / 2147483647
+    }
+    const crates = [crate]
+    for (let i = 0; i < 40; i++) {
+      const half: [number, number, number] = [0.1 + random() * 0.6, 0.1 + random() * 0.6, 0.1 + random() * 0.6]
+      crates.push(world.createBody({ shape: { kind: 'box', half }, motion: 'static', position: [centre - 12 + random() * 24, half[1] + random() * 2, centre - 12 + random() * 24], user: 2 }))
+    }
+    const hits: RayHit[] = []
+    const bodies: BodyId[] = []
+    let met = 0
+    for (let i = 0; i < 300; i++) {
+      const from: [number, number, number] = [centre - 12 + random() * 24, random() * 3, centre - 12 + random() * 24]
+      const yaw = random() * Math.PI * 2
+      const pitch = (random() - 0.5) * 0.6
+      const direction: [number, number, number] = [Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch)]
+      const length = 0.3 + random() * 15
+      world.sphereCastAll!(from, direction, length, 0.25, hits)
+      world.boundsCastAll!(from, direction, length, 0.25, bodies)
+      expect(new Set(bodies).size).toBe(bodies.length)
+      for (const hit of hits) expect(bodies).toContain(hit.body)
+      met += hits.length
+      // only these bodies: the ground is left out, the crates the cast meets stay
+      world.boundsCastAll!(from, direction, length, 0.25, bodies, { among: new Set(crates) })
+      expect(bodies).not.toContain(ground)
+      for (const hit of hits) if (hit.body !== ground) expect(bodies).toContain(hit.body)
+    }
+    expect(met).toBeGreaterThan(100)
+    // a cast of no length still names what its box starts in
+    expect(world.boundsCastAll!([centre + 3, 1, centre], [1, 0, 0], 0, 0.1, bodies, { among: new Set([crate]) })).toBe(1)
+    world.dispose()
+  })
+
   it('the heap does not grow over 220 blasts (a result kept per triangle held megabytes after the first) of overlaps and casts on the ground', async () => {
     const { world } = await build()
     const centre = (SIZE * CELL) / 2

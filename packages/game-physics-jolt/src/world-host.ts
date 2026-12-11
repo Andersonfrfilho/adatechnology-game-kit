@@ -57,6 +57,8 @@ export interface JoltWorldHost {
   readonly bodyFilter: JoltNS.BodyFilter
   /** The body filter of a query with `QueryFilter.ignore` (made on first use): cleared and loaded for each query. */
   ignoreFilter: JoltNS.IgnoreMultipleBodiesFilter | null
+  /** The broad phase cast of `boundsCastAll` and its collector (made on first use). */
+  boundsCast: { readonly collector: JoltNS.CastShapeBodyCollectorJS; readonly cast: JoltNS.AABoxCast } | null
   readonly shapeFilter: JoltNS.ShapeFilter
   /** The query layer filters by the bit mask of the layers each lets through. */
   readonly layerFilters: Map<number, JoltNS.ObjectLayerFilterJS>
