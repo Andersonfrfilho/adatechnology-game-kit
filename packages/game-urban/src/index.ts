@@ -5,6 +5,15 @@ export { createUrbanBuilder } from './scene'
 export type { UrbanBuilder, UrbanBuilderOptions } from './scene'
 export { DEFAULT_POLES, POLE_SHAPES } from './poles'
 export {
+  composeModularLuminaire,
+  DEFAULT_CATEGORY_POLES,
+  DEFAULT_MODULAR_LUMINAIRES,
+  DEFAULT_MODULAR_SUPPORTS,
+  toTrussStabilityInput,
+  TRANSMISSION_TOWERS,
+} from './poles/index'
+export type { LuminaireComposeOptions } from './poles/index'
+export {
   KIT_POLE_MATERIALS,
   LUMINAIRE_HEAD_IDS,
   MODULAR_GAP,
