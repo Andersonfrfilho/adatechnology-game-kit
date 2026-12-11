@@ -78,6 +78,11 @@ const NEIGHBOUR_HALVINGS = 3
 const TRACK_SAMPLES = 96
 /** The least the tool's tip keeps off a ball of the body (the head) past its radius, metres, in the march; and how many times a sample pushes its wrist out to keep it. */
 const TRACK_TIP_CLEAR = 0.15
+/**
+ * The share of the arm's length (shoulder to wrist) the marched arm reaches with its shoulder blade at rest: a wrist the stroke draws farther off is reached by the blade sliding
+ * toward it (`HandStrikeTrack.slides`), within the slide its shell counts, never by the arm stretched past its bones.
+ */
+const MARCH_REACH = 0.95
 const TRACK_CLEAR_TRIES = 3
 const SAMPLE_COUNT = HAND_PATH_SAMPLES.windup + HAND_PATH_SAMPLES.strike + HAND_PATH_SAMPLES.follow + HAND_PATH_SAMPLES.recover + 4
 
@@ -210,7 +215,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   // the blow's working arm marched once (`marchTrack`) and played back by `place`; `marched` the arm it was marched with
   const track: { -readonly [K in keyof HandStrikeTrack]: HandStrikeTrack[K] } & { shoulder: Vec3; reference: Vec3; bones: { upper: number; fore: number; palm: number; right: Vec3 } } = {
     version: HAND_STRIKE_TRACK_VERSION, id: 0, hand: 'R', count: 0, times: new Float64Array(TRACK_SAMPLES), states: new Float64Array(TRACK_SAMPLES * ARM_STATE_SIZE),
-    shoulder: [0, 0, 0], bones: { upper: 0, fore: 0, palm: 0, right: [1, 0, 0] }, reference: [0, 0, 1], time: 0, chest: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] },
+    slides: new Float64Array(TRACK_SAMPLES * 3), shoulder: [0, 0, 0], bones: { upper: 0, fore: 0, palm: 0, right: [1, 0, 0] }, reference: [0, 0, 1], time: 0, chest: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] },
   }
   const marched: { spec: ArmChainSpec | null; ready: boolean } = { spec: null, ready: false }
   // the hand rigid on the tool (`toward`): the middle of the palm and the hand's turn in the tool's frame (grip and `pose.quaternion`)
@@ -218,7 +223,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   const marchScratch = {
     target: new Float64Array(ARM_TARGET_SIZE), seed: new Float64Array(ARM_STATE_SIZE), fk: new Float64Array(ARM_POSE_SIZE),
     pose: { grip: new THREE.Vector3(), support: new THREE.Vector3(), quaternion: new THREE.Quaternion() }, hand: new THREE.Vector3(), turn: new THREE.Quaternion(), tip: new THREE.Vector3(),
-    push: new THREE.Vector3(),
+    push: new THREE.Vector3(), shoulder: [0, 0, 0] as Vec3, slide: 0,
   }
   const trial: { weight: number; commitStep: number; commit: StrikeCommitShares; at: number; clip: string; clipHand: ToolHand; swivel: { R?: number; L?: number } | undefined } = {
     weight: 1, commitStep: 0, commit, at: 0, clip: '', clipHand: 'R', swivel: undefined,
@@ -906,7 +911,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
 
   /** How far the tool's tip the arm's state at `at` holds is inside the body's balls by `TRACK_TIP_CLEAR`, and which way out (`marchScratch.push`, unit); 0 clear. */
   const tipInside = (at: number): number => {
-    armForward(marched.spec!, track.shoulder, track.states, at, marchScratch.fk, 0)
+    armForward(marched.spec!, marchScratch.shoulder, track.states, at, marchScratch.fk, 0)
     toolOfArm(marchScratch.fk, marchScratch.pose)
     const tip = marchScratch.tip.copy(local.along).multiplyScalar(tool.length).applyQuaternion(marchScratch.pose.quaternion).add(marchScratch.pose.grip)
     let deepest = 0
@@ -928,6 +933,24 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
    * branch changed between frames. Where the arm's tip would come within `TRACK_TIP_CLEAR` of a ball of the body (the head), the sample's wrist is pushed out and the step taken
    * again from the same state. Runs inside the decision (already the deferred `BLOW_DECISION` job): no worker category of its own. False with no arm to march (a body with no bones).
    */
+  /**
+   * The shoulder sample `k` hangs from (`marchScratch.shoulder`) and its slide (`track.slides`): the shoulder blade slid toward the wrist asked (`marchScratch.target`) by what it lies
+   * past `MARCH_REACH` of the arm, at most `marchScratch.slide`.
+   */
+  const slideTo = (k: number): void => {
+    const target = marchScratch.target
+    const dx = target[0]! - track.shoulder[0]
+    const dy = target[1]! - track.shoulder[1]
+    const dz = target[2]! - track.shoulder[2]
+    const off = Math.sqrt(dx * dx + dy * dy + dz * dz)
+    const slid = off > 1e-9 ? Math.min(marchScratch.slide, Math.max(0, off - MARCH_REACH * (track.bones.upper + track.bones.fore))) / off : 0
+    for (let i = 0; i < 3; i++) {
+      const by = (i === 0 ? dx : i === 1 ? dy : dz) * slid
+      track.slides[k * 3 + i] = by
+      marchScratch.shoulder[i] = track.shoulder[i]! + by
+    }
+  }
+
   const marchTrack = (hand: THREE_NS.Object3D, working: HoldFrame): boolean => {
     marched.ready = false
     const bones = working.shell?.bones
@@ -973,6 +996,8 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     track.reference[2] = v.c.z
     const spec = strikeArmSpecOf(track.hand, track.bones, track.reference)
     marched.spec = spec
+    // the most the shoulder blade slides: what the shell counts past the bones' reach and the palm
+    marchScratch.slide = Math.max(0, working.shell!.far - bones.palm - MARCH_REACH * (bones.upper + bones.fore))
     for (let k = 0; k < count; k++) {
       const time = (blow.duration * k) / (count - 1)
       track.times[k] = time
@@ -981,15 +1006,19 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
       v.c.set(0, 0, 0)
       for (let tries = 0; ; tries++) {
         targetAt(time, v.c)
+        slideTo(k)
         if (k === 0) {
           // from rest: every joint at zero, the wrist where it is asked
           marchScratch.seed.fill(0)
           marchScratch.seed[0] = target[0]!
           marchScratch.seed[1] = target[1]!
           marchScratch.seed[2] = target[2]!
-          armStep(spec, track.shoulder, marchScratch.seed, 0, target, 0, Infinity, states, at, null, 0)
+          armStep(spec, marchScratch.shoulder, marchScratch.seed, 0, target, 0, Infinity, states, at, null, 0)
         } else {
-          armStep(spec, track.shoulder, states, at - ARM_STATE_SIZE, target, 0, time - track.times[k - 1]!, states, at, null, 0)
+          // the sample before carried along by the shoulder blade's slide since it, so its joints are the same arm about the shoulder they step from
+          for (let i = 0; i < ARM_STATE_SIZE; i++) marchScratch.seed[i] = states[at - ARM_STATE_SIZE + i]!
+          for (let i = 0; i < 3; i++) marchScratch.seed[i] = marchScratch.seed[i]! + track.slides[k * 3 + i]! - track.slides[(k - 1) * 3 + i]!
+          armStep(spec, marchScratch.shoulder, marchScratch.seed, 0, target, 0, time - track.times[k - 1]!, states, at, null, 0)
         }
         const inside = tipInside(at)
         if (inside <= 0 || tries >= TRACK_CLEAR_TRIES) break

@@ -92,8 +92,10 @@ const measure = (id: string, hand: 'R' | 'L'): Worst => {
     for (let k = 0; k < track.count; k++) {
       const at = k * ARM_STATE_SIZE
       const s = track.states
-      armForward(spec, track.shoulder, s, at, pose, 0)
-      const now = hingeOf(track.shoulder, pose)
+      // the shoulder this sample's arm hangs from: the march's, its shoulder blade slid as the track says
+      const shoulder: [number, number, number] = [0, 1, 2].map((i) => track.shoulder[i]! + track.slides[k * 3 + i]!) as [number, number, number]
+      armForward(spec, shoulder, s, at, pose, 0)
+      const now = hingeOf(shoulder, pose)
       const twist = s[at + 4]!
       const swingY = s[at + 5]!
       const swingZ = s[at + 6]!

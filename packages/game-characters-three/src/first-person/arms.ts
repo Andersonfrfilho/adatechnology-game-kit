@@ -1,7 +1,7 @@
-import { clipEventsBetween, sampleFirstPersonClip } from '@adatechnology/game-characters'
-import type { FirstPersonClip, FirstPersonSampleChannel } from '@adatechnology/game-characters'
-import { markKitOrigin } from '@adatechnology/game-contracts'
-import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
+import { ARM_POSE_SIZE, ARM_STATE_SIZE, armBlend, armForward, clipEventsBetween, sampleFirstPersonClip } from '@adatechnology/game-characters'
+import type { ArmChainSpec, FirstPersonClip, FirstPersonSampleChannel } from '@adatechnology/game-characters'
+import { HAND_STRIKE_TRACK_VERSION, markKitOrigin } from '@adatechnology/game-contracts'
+import type { HandPose, HandStrikeTrack, HandTargets } from '@adatechnology/game-contracts'
 
 import playerPreset from '../presets/player-avatar.json'
 import preset from '../presets/first-person-arms.json'
@@ -15,6 +15,7 @@ import type { HandMesh } from './hand'
 import { ARM_JOINT_LIMITS, limitHandToForearm, wristAllowedForearm, wristAnglesInto, wristAnglesOf, wristReachOf } from '../joint-limits'
 import { ARM_REACH } from '../player/arm-reach'
 import { createShaftGrip, type Shaft } from '../player/shaft-grip'
+import { strikeArmSpecOf } from '../player/strike-arm-spec'
 import { createTwoBone, solveTwoBone, TWO_BONE_EPS } from './ik'
 import type {
   FirstPersonArms,
@@ -29,6 +30,8 @@ import type {
 } from './types'
 
 const DEFAULT_BLEND = 0.18
+/** The share of a blow's track at each end where the view's own arm blends into the track's joints and back out (`HandStrike.track`), as the body's reach does. */
+const TRACK_ENDS = 0.1
 const ELBOW_SEGMENTS = 8
 /** An arm is stretched to this fraction of its length before the shoulder moves toward the target. */
 const REACH_SLACK = 0.97
@@ -37,6 +40,12 @@ const SHOULDER_LEASH = 2
 /** An elbow put in the view stays this fraction inside its edges, and is pulled in this many times (each pull keeps the forearm's length). */
 const ELBOW_VIEW_MARGIN = 0.86
 const ELBOW_VIEW_PASSES = 4
+/**
+ * A blow's hand played from its track stays this fraction inside the view's edges and at least `STRIKE_VIEW_DEPTH` m ahead of the eye: a windup the body draws beside or behind the
+ * head is brought, the whole arm moved as one and the hand's turn kept, to the nearest place on screen (a first-person view shows the blow it cannot see).
+ */
+const STRIKE_VIEW_MARGIN = 0.9
+const STRIKE_VIEW_DEPTH = 0.25
 
 type View = { tanV: number; tanH: number; near: number }
 /** How far behind the plane of the eye (m) a hand target may go and still be reached for in the view: a held gun climbing under sustained fire brings its grip to within 5 cm of that plane (`behindEye`). */
@@ -362,6 +371,83 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     if (strikeShoulders.weight <= 0 || !body) return
     for (const side of ['R', 'L'] as const) strikeShoulders[side].copy(body.shoulder(side)).sub(camPosition).applyQuaternion(camInverse)
   }
+  /**
+   * A blow's working arm played from its track (`HandStrike.track`, golpe-antebraco), as the third person's body plays it: the joints at the track's time (`armBlend` of the two
+   * samples about it, `armForward` on the march's chain), carried by the track's chest into the camera's space from the drawn shoulder, each bone the rig's length along the
+   * chain's line, so the forearm's twist and the wrist's swing are the march's and no reach is solved for the arm. At the blow's ends (`TRACK_ENDS` of it) the view's own arm
+   * blends in and out.
+   */
+  const strikePlay = {
+    track: null as HandStrikeTrack | null,
+    id: -1,
+    spec: null as ArmChainSpec | null,
+    state: new Float64Array(ARM_STATE_SIZE),
+    pose: new Float64Array(ARM_POSE_SIZE),
+    chest: new THREE.Quaternion(),
+    elbow: new THREE.Vector3(),
+    wrist: new THREE.Vector3(),
+    hand: new THREE.Quaternion(),
+    line: new THREE.Vector3(),
+    at: new THREE.Vector3(),
+    /** The shoulder blade's slide now (`HandStrikeTrack.slides`, chest-local) and the shoulder the march hung the arm from with it. */
+    slide: [0, 0, 0] as [number, number, number],
+    shoulder: [0, 0, 0] as [number, number, number],
+  }
+  /** The track the arm of `side` plays now, or null (no blow, another hand's, another layout, a trial). */
+  const strikeTrackOf = (side: 'R' | 'L'): HandStrikeTrack | null => {
+    const track = strikePlay.track
+    if (!track || track.version !== HAND_STRIKE_TRACK_VERSION || track.hand !== side || track.count < 2) return null
+    if (track.id !== strikePlay.id || !strikePlay.spec) {
+      strikePlay.id = track.id
+      strikePlay.spec = strikeArmSpecOf(track.hand, track.bones, track.reference)
+    }
+    return track
+  }
+  /** The track's joints at its time into `bone`, `elbowAt` and `out` (camera space, from `shoulder`), blended with the view's own arm already there by `1 - share`. */
+  const playStrikeInto = (track: HandStrikeTrack, pose: Pose, out: Pose): void => {
+    const spec = strikePlay.spec!
+    const end = track.times[track.count - 1]!
+    const ramp = TRACK_ENDS * end
+    const share = ramp > 0 ? Math.max(0, Math.min(1, track.time / ramp, (end - track.time) / ramp)) : 1
+    let k = 0
+    while (k < track.count - 2 && track.times[k + 1]! <= track.time) k++
+    const span = track.times[k + 1]! - track.times[k]!
+    const between = span > 0 ? Math.max(0, Math.min(1, (track.time - track.times[k]!) / span)) : 0
+    // the shoulder the march hung this moment's arm from: its shoulder blade slid as the track says (`HandStrikeTrack.slides`), and the drawn shoulder slid the same
+    for (let i = 0; i < 3; i++) strikePlay.slide[i] = track.slides[k * 3 + i]! + (track.slides[(k + 1) * 3 + i]! - track.slides[k * 3 + i]!) * between
+    for (let i = 0; i < 3; i++) strikePlay.shoulder[i] = track.shoulder[i]! + strikePlay.slide[i]!
+    armBlend(spec, strikePlay.shoulder, track.states, k * ARM_STATE_SIZE, track.states, (k + 1) * ARM_STATE_SIZE, between, strikePlay.state, 0)
+    armForward(spec, strikePlay.shoulder, strikePlay.state, 0, strikePlay.pose, 0)
+    const p = strikePlay.pose
+    const from = strikePlay.shoulder
+    // the chest's frame into the camera's: the world's turn of the chest, then the camera's inverse
+    strikePlay.chest.fromArray(track.chest.quaternion).premultiply(camInverse)
+    strikePlay.line.set(p[0]! - from[0], p[1]! - from[1], p[2]! - from[2]).applyQuaternion(strikePlay.chest).normalize()
+    shoulder.add(strikePlay.at.fromArray(strikePlay.slide).applyQuaternion(strikePlay.chest).multiplyScalar(share))
+    strikePlay.elbow.copy(shoulder).addScaledVector(strikePlay.line, rig.upper)
+    strikePlay.line.set(p[3]! - p[0]!, p[4]! - p[1]!, p[5]! - p[2]!).applyQuaternion(strikePlay.chest).normalize()
+    strikePlay.wrist.copy(strikePlay.elbow).addScaledVector(strikePlay.line, rig.fore)
+    strikePlay.hand.set(p[6]!, p[7]!, p[8]!, p[9]!).premultiply(strikePlay.chest)
+    if (share < 1) {
+      strikePlay.elbow.lerp(elbowAt, 1 - share)
+      strikePlay.wrist.lerp(bone.end, 1 - share)
+      strikePlay.hand.slerp(out.q, 1 - share)
+    }
+    elbowAt.copy(strikePlay.elbow)
+    bone.joint.copy(strikePlay.elbow)
+    bone.end.copy(strikePlay.wrist)
+    out.q.copy(strikePlay.hand)
+    fingers.set(1, 0, 0).applyQuaternion(out.q)
+    out.p.copy(bone.end).addScaledVector(fingers, rig.wrist * pose.scale)
+    if (!lens) return
+    // the hand kept on screen: the nearest point of the view's cone to the palm, and the arm moved the way the palm is
+    const z = Math.min(out.p.z, -STRIKE_VIEW_DEPTH)
+    const x = Math.max(-1, Math.min(1, out.p.x / (STRIKE_VIEW_MARGIN * lens.tanH * -z))) * STRIKE_VIEW_MARGIN * lens.tanH * -z
+    const y = Math.max(-1, Math.min(1, out.p.y / (STRIKE_VIEW_MARGIN * lens.tanV * -z))) * STRIKE_VIEW_MARGIN * lens.tanV * -z
+    strikePlay.at.set(x, y, z).sub(out.p)
+    if (strikePlay.at.lengthSq() === 0) return
+    for (const joint of [elbowAt, bone.joint, bone.end, out.p, shoulder]) joint.add(strikePlay.at)
+  }
 
   const euler = new THREE.Euler(0, 0, 0, 'YZX')
   const quaternionOf = (r: readonly [number, number, number]): THREE_NS.Quaternion => new THREE.Quaternion().setFromEuler(euler.set(r[0], r[1], r[2], 'YZX'))
@@ -586,6 +672,9 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     limitHandToForearm(THREE, { forearm: forearmLine.subVectors(bone.end, bone.joint), hand: pose.q, side: arm.side }, out.q)
     fingers.set(1, 0, 0).applyQuaternion(out.q)
     out.p.copy(bone.end).addScaledVector(fingers, rig.wrist * scale)
+    // a blow's working arm is its track's (`playStrikeInto`): what was solved above only blends in at the blow's ends
+    const track = strikeTrackOf(arm.side)
+    if (track) playStrikeInto(track, pose, out)
     return out
   }
   // the body the last update was given, for a trial between updates
@@ -766,6 +855,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       const targets = state.targets ?? null
       strikeBody = state.body
       readStrikeShoulders(targets, strikeBody)
+      strikePlay.track = targets?.strike?.track ?? null
       readSlide(targets)
       // the way of the shaft the support hand slides along, world, for its wrap (`grasp`): only in a blow, where it slides (`slideSupport`)
       if (targets?.slideL && strikeShoulders.weight > 0) {
@@ -871,6 +961,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       camera.matrixWorld.decompose(camPosition, camQuaternion, camScale)
       camInverse.copy(camQuaternion).invert()
       readStrikeShoulders(targets, body ?? strikeBody)
+      strikePlay.track = null
       readSlide(targets)
       const view = targets.elbows !== 'body' ? viewOf(camera) : null
       for (const side of ['R', 'L'] as const) {
