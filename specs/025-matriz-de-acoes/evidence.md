@@ -150,3 +150,27 @@ Sem navegador nem GPU (§9). Logs longos fora do repositório, no scratchpad da 
   `dealByDuration` com os tempos em `test-durations.json`. Medido nesta máquina com carga 9–14; o CI deve recalibrar com `tools/ci/weights.mjs --update`.
 - `test-durations.json`: os arquivos da A2 ainda não existem, então nada deles entrou; entraram os dois arquivos novos destes passos:
   `game-weapons-three tests/action-timeline-weapons.test.ts` 13,6 s e `game-characters-three tests/action-timeline.test.ts` 2,6 s.
+
+## TA.0b — arbitragem da mão no SDK
+
+A escolha de qual alvo cada mão segue saiu de `packages/game-test-room/src/room.ts` (`reachAvatar`) para
+`packages/game-player/src/hand-arbitration.ts`: `arbitrateHands(sources: HandSources): HandArbitration`, função pura
+(sem estado, sem three.js), exportada por `@adatechnology/game-player`. A sala só a chama. `room.ts`: 5155 → 5152 linhas (−3).
+
+Ordem que o código da sala aplicava, e que a função preserva (da mais forte para a mais fraca, por mão):
+empurrão (nenhum alvo) > trilhos da escada > gesto (só a mão dele) > peça da mão de apoio (só essa mão) > maçaneta da porta
+(sobre o que as mãos seguram) > o que as mãos seguram: com peça na mão, torção da tampa > carga (uso da peça / carga das mãos);
+sem peça, carga (uso de mãos vazias / carga das mãos) > ferramenta na mão. As fontes são lidas na mesma ordem e nas mesmas
+condições de antes (a carga é lida mesmo sob empurrão, como antes).
+
+| Comando | Resultado |
+|---|---|
+| `npx vitest run tests/hand-arbitration.test.ts` (game-player) | 30 passed |
+| mutação: trocar gesto ↔ mão de apoio | 3 failed (o teste pega a troca) |
+| mutação: trocar torção ↔ carga | 2 failed |
+| `pnpm --filter @adatechnology/game-player typecheck` | pass |
+| `pnpm --filter @adatechnology/game-player test` | 33 files, 289 tests passed |
+| `pnpm --filter @adatechnology/game-test-room typecheck` | pass |
+| `pnpm --filter @adatechnology/game-test-room test` (suíte inteira) | 174 files passed, 2 skipped; 2471 tests passed, 7 skipped |
+| `node tools/kit-audit/audit.mjs --check` | exit 0 (one-assembly: 0 caminhos novos; every-action-animated: 0 novas) |
+| `npx eslint` nos arquivos mudados | 0 errors (room.ts: aviso max-lines antigo) |
