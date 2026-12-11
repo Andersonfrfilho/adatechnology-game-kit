@@ -32,7 +32,7 @@ await page.addInitScript(() => {
   /** @type {Array<[number, number]>} */
   const work = []
   let frameAt = -1
-  window.__work = work
+  Object.assign(window, { __work: work })
   window.requestAnimationFrame = (cb) => raf((ts) => {
     const start = performance.now()
     try {
@@ -106,7 +106,7 @@ if (kind === 'car') {
   // the room's blastAt logs an action, not a world event: the blast's clock opens right before the call
   // inside an animation frame, as a fuse running out in the game: its cost is that frame's work
   await room(`window.__ok = null; requestAnimationFrame(() => { window.__ex = performance.now(); window.__exT = undefined; window.__ok = r.blastAt('m67', ${JSON.stringify(AT)}) })`)
-  await page.waitForFunction(() => window.__ok !== null, null, { timeout: 30000 })
+  await page.waitForFunction(() => Reflect.get(window, '__ok') !== null, null, { timeout: 30000 })
   if (!(await room('return window.__ok'))) throw new Error('explosion-peak-test: blastAt m67 refused')
 }
 while ((await room('return window.__ex')) === null && Date.now() - t0 < 120000) await page.waitForTimeout(100)
