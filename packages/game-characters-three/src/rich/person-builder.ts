@@ -17,6 +17,7 @@ import { HAND_ITEMS } from './accessories/hand-items'
 import { HATS } from './accessories/hats'
 import { EXTRAS } from './accessories/extras'
 import type { LightBudget, SourceHandle } from '@adatechnology/game-render-three'
+import { withLimbs } from './limbs'
 import { createPersonKit } from './person-kit'
 import type { ArmRig, BodySegment, DogRig, LegRig, PersonCharacter, PersonGroupSpec, PersonSpec } from './types'
 
@@ -136,9 +137,10 @@ export const createPersonBuilder = (host: Three, options: PersonBuilderOptions =
     const mount=new THREE.Group();mount.position.set(0,-.04,.015);hg.add(mount);
     g.rotation.z=s*.07;
     arms.push({g,el,hg,mount,s,fingers,th});}
+  const limbs=withLimbs({},arms,legs);
   // extras
   for(const e of sp.ex||[]){const [k,c]=e;const m=c!==undefined?cmat(c):topM; // the page passed null; an entry without a colour now takes the top's instead of a mesh without material
-    EXTRAS[k]?.({ THREE, PI, U, Hd, root, add, Bx, cmat, ring, torsoGeo, legs, arms, fem, topM, m, e, k, headG, fig, upper, skinM, sp, splat, R, ball, cap, hc });
+    EXTRAS[k]?.({ THREE, PI, U, Hd, root, add, Bx, cmat, ring, torsoGeo, legs, arms, limbs, fem, topM, m, e, k, headG, fig, upper, skinM, sp, splat, R, ball, cap, hc });
   }
   // back weapon
   if(sp.back==='shotgun'){const g=new THREE.Group();g.position.set(0,1.22,-.2-(exHas('backpack')?.22:0));g.rotation.z=.75;U.add(g);
@@ -150,22 +152,25 @@ export const createPersonBuilder = (host: Three, options: PersonBuilderOptions =
     const metal=cmat(0x8a9096,{metalness:.7,roughness:.35}),dark=cmat(0x1c1d1f,{metalness:.6,roughness:.45}),woodM=cmat(0x6a3a1c);
     HAND_ITEMS[kind]?.({ THREE, PI, add, Bx, cmat, g, metal, dark, woodM, lights: options.lights, sources: lightSources });
   }
-  const [rightArm, leftArm] = arms as [ArmRig, ArmRig];
-  item(sp.hand,rightArm.mount);item(sp.lhand,leftArm.mount);
-  if(sp.hand)rightArm.hold=true;
-  if(sp.lhand)leftArm.hold=true;
+  // the page's `hand` is the item in the hand it calls the right one: the arm at +x, which the kit calls the left (the page's field names stay, the drawing does not change)
+  item(sp.hand,limbs.armL.mount);item(sp.lhand,limbs.armR.mount);
+  if(sp.hand)limbs.armL.hold=true;
+  if(sp.lhand)limbs.armR.hold=true;
   // zombie blood + mouth (stage 4)
   const zb: THREE_NS.Object3D[]=[];for(let i=0;i<4;i++)splat(U,-.15+R()*.3,1.2+R()*.25,.17,.035+R()*.025,0x3b1d14,3,zb);{const mb=stainM(0x8a0a0a,{roughness:.1,metalness:.15});splat(Hd,0,1.672,.152,.026,0x8a0a0a,2,zb,'skin');
     const st=add(Hd,new THREE.CylinderGeometry(.0035,.0025,.05,6).translate(0,-.025,0),mb,.03,1.676,.15);zb.push(st);const dg=add(Hd,new THREE.SphereGeometry(.007,8,6),mb,.03,1.626,.15);dg.userData.zdrop=1;zb.push(dg);}zb.forEach(b=>b.visible=false);
   // body segments: each one hangs from a joint; a cut at a joint takes everything after it
   const tag=(o: THREE_NS.Object3D,seg: string)=>o.traverse(m=>{if((m as THREE_NS.Mesh).isMesh&&m.userData.seg===undefined)m.userData.seg=seg;});
-  arms.forEach((a,k)=>{tag(a.mount,'item');tag(a.hg,'hand'+k);tag(a.el,'fArm'+k);tag(a.g,'uArm'+k);a.g.children[0]!.userData.joint=1;a.el.children[0]!.userData.joint=1;});
-  legs.forEach((l,k)=>{tag(l.kn,'shin'+k);tag(l.g,'thigh'+k);l.kn.children[0]!.userData.joint=1;});
+  const sideKey=(s: number)=>s>0?'L':'R';
+  // the segment ids keep the page's numbering (the team's goldens and the cut hierarchy name them so): arms 0 at +x, 1 at -x; legs 0 at -x, 1 at +x
+  const armId=(s: number)=>s>0?0:1,legId=(s: number)=>s>0?1:0;
+  arms.forEach(a=>{const k=armId(a.s);tag(a.mount,'item');tag(a.hg,'hand'+k);tag(a.el,'fArm'+k);tag(a.g,'uArm'+k);a.g.children[0]!.userData.joint=1;a.el.children[0]!.userData.joint=1;});
+  legs.forEach(l=>{const k=legId(l.s);tag(l.kn,'shin'+k);tag(l.g,'thigh'+k);l.kn.children[0]!.userData.joint=1;});
   tag(headG,'head');tag(U,'torso');tag(fig,'pelvis');
-  const SIDE=['esquerdo','direito'],LSIDE=['direita','esquerda'];
+  const SIDE={L:'esquerdo',R:'direito'},LSIDE={L:'esquerda',R:'direita'};
   const segs: Record<string, BodySegment>={head:{node:headG,label:'Cabeça',hp:40,r:.07,flip:1},torso:{label:'Tronco',hp:120},pelvis:{label:'Quadril',hp:90}};
-  arms.forEach((a,k)=>{segs['uArm'+k]={node:a.g,label:'Braço '+SIDE[k],hp:60,r:.085,arm:k,kind:'shoulder'};segs['fArm'+k]={node:a.el,label:'Antebraço '+SIDE[k],hp:45,r:.065,arm:k,kind:'elbow'};segs['hand'+k]={node:a.hg,label:'Mão '+SIDE[k],hp:25,r:.05,arm:k,kind:'wrist'};});
-  legs.forEach((l,k)=>{segs['thigh'+k]={node:l.g,label:'Coxa '+LSIDE[k],hp:80,r:.1,leg:k};segs['shin'+k]={node:l.kn,label:'Canela e pé '+LSIDE[k],hp:55,r:.08,leg:k};});
+  arms.forEach(a=>{const k=armId(a.s),sd=sideKey(a.s);segs['uArm'+k]={node:a.g,label:'Braço '+SIDE[sd],hp:60,r:.085,arm:sd,kind:'shoulder'};segs['fArm'+k]={node:a.el,label:'Antebraço '+SIDE[sd],hp:45,r:.065,arm:sd,kind:'elbow'};segs['hand'+k]={node:a.hg,label:'Mão '+SIDE[sd],hp:25,r:.05,arm:sd,kind:'wrist'};});
+  legs.forEach(l=>{const k=legId(l.s),sd=sideKey(l.s);segs['thigh'+k]={node:l.g,label:'Coxa '+LSIDE[sd],hp:80,r:.1,leg:sd};segs['shin'+k]={node:l.kn,label:'Canela e pé '+LSIDE[sd],hp:55,r:.08,leg:sd};});
   for(const k in segs){const seg=segs[k]!;seg.max=seg.hp;seg.state='ok';}
   const mouth=add(Hd,Bx(.1,.04,.02),cmat(0x3a0a08),0,1.69,.145);mouth.visible=false;
   // dog
@@ -181,7 +186,7 @@ export const createPersonBuilder = (host: Three, options: PersonBuilderOptions =
     const tail=new THREE.Group();tail.position.set(0,.48,-.28);dog.add(tail);add(tail,new THREE.CylinderGeometry(.02,.012,.24,16).rotateX(PI/2).translate(0,0,-.1),dm,0,0,0,.6,0,0);
     dog.userData={tail,dlegs} satisfies DogRig;}
   root.traverse(o=>{if((o as THREE_NS.Mesh).isMesh)o.userData.idx=idx;});
-  return {lightSources,mv:Object.assign({},MOVES_IDLE),phase:0,turnA:0,segs,dmg:{leg:0,dead:0},pends:[],limp:[0,0],skirt:!!sp.pants.skirt,root,fig,upper,headG,arms,legs,skinM,base:new THREE.Color(sp.skin),eyeM,bags,zb,mouth,dog,hunch:sp.hunch||0,ph:R()*6};
+  return withLimbs({lightSources,mv:Object.assign({},MOVES_IDLE),phase:0,turnA:0,segs,dmg:{leg:0,dead:0},pends:[],limp:{L:0,R:0},skirt:!!sp.pants.skirt,root,fig,upper,headG,arms,legs,skinM,base:new THREE.Color(sp.skin),eyeM,bags,zb,mouth,dog,hunch:sp.hunch||0,ph:R()*6},arms,legs);
 }
   const MOVES_IDLE = MOVES.idle
   function pose(c: PersonCharacter,z: boolean,W: number,t: number){
@@ -193,9 +198,9 @@ export const createPersonBuilder = (host: Three, options: PersonBuilderOptions =
   c.fig.position.y=-W*Math.abs(Math.sin(ph))*.035;
   c.headG.rotation.y=reduce?0:Math.sin(p*.5)*.25*(z?.3:1)*(W?.4:1)*(t?1:0);
   c.headG.rotation.x=-hunch*.6+(z?.15:0);c.headG.rotation.z=z?.22:0;
-  c.legs.forEach((l,k)=>{const phi=ph+(k?Math.PI:0);const amp=z&&k===0?.18:(c.skirt?.3:.42);
-    l.g.rotation.x=-W*Math.sin(phi)*amp+(z&&!W?(k?-.1:.08):0);
-    l.kn.rotation.x=W*(Math.max(0,Math.cos(phi))*(z&&k===0?.25:.85)+.06)+(W?0:.03)});
+  c.legs.forEach(l=>{const left=l.s>0;const phi=ph+(left?Math.PI:0);const amp=z&&!left?.18:(c.skirt?.3:.42);
+    l.g.rotation.x=-W*Math.sin(phi)*amp+(z&&!W?(left?-.1:.08):0);
+    l.kn.rotation.x=W*(Math.max(0,Math.cos(phi))*(z&&!left?.25:.85)+.06)+(W?0:.03)});
   c.arms.forEach(a=>{const raise=z?1:0;const base=a.hold?-.2:0;const swing=-a.s*Math.sin(ph)*(z?.12:.42)*W*(a.grip?0:1);
     a.g.rotation.x=(a.grip&&!z?-.75:base-raise*(z?1.12:1.3))+swing+(z&&!reduce&&t?Math.sin(p*3+a.s*2)*.08:0);
     a.g.rotation.z=a.s*(.07+(z?.1:0))+(a.grip&&!z?-a.s*.35:0);

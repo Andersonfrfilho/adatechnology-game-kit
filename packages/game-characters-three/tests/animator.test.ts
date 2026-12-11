@@ -71,21 +71,21 @@ describe('cascade, setPose and the loose bits', () => {
     const rig = body.userData.rig as RichRig
     animator.animate0(body, 0)
     animator.cascade(rig, 0.016)
-    const before = rig.arms[0]!.g.rotation.x
-    animator.setPose(rig, { armR: before + 1 })
+    const before = rig.armL.g.rotation.x
+    animator.setPose(rig, { armL: before + 1 })
     animator.cascade(rig, 0.1)
-    expect(rig.arms[0]!.g.rotation.x).toBeCloseTo(before + 0.9 * 1, 6)
+    expect(rig.armL.g.rotation.x).toBeCloseTo(before + 0.9 * 1, 6)
   })
 
   it('setPose names the joints it moves and leaves the rest', () => {
     const body = best.build({ type: 'Lento', decay: 0, seed: 1, phase: 0 }) as THREE.Object3D
     const rig = body.userData.rig as RichRig
-    const knee = rig.legs[1]!.kn.rotation.x
-    animator.setPose(rig, { lean: 0.5, drop: -0.1, kneeL: 1.2 })
+    const knee = rig.legL.kn.rotation.x
+    animator.setPose(rig, { lean: 0.5, drop: -0.1, kneeR: 1.2 })
     expect(rig.upper.rotation.x).toBe(0.5)
     expect(rig.fig.position.y).toBeCloseTo(rig.dropBase - 0.1, 12)
-    expect(rig.legs[0]!.kn.rotation.x).toBe(1.2)
-    expect(rig.legs[1]!.kn.rotation.x).toBe(knee)
+    expect(rig.legR.kn.rotation.x).toBe(1.2)
+    expect(rig.legL.kn.rotation.x).toBe(knee)
   })
 
   it('without a rig it does nothing; lerpPose starts a missing joint at its target', () => {

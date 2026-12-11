@@ -72,7 +72,7 @@ function bodyReader(host: TimelineHost, body: TimelineBody): (camera: TimelineCa
   const THREE = body.avatar.three
   const rig = body.avatar.rig
   const node = (n: unknown): THREE_NS.Object3D => n as THREE_NS.Object3D
-  // the side of a limb: the puppet's left is +x (game-characters-three `avatar.ts`, arms[0] at +x)
+  // the side of a limb: the puppet's left is +x (the body's own convention, `limbs.ts`)
   const sideOf = (limb: THREE_NS.Object3D): 'L' | 'R' => (limb.position.x > 0 ? 'L' : 'R')
   const groupToPose = {
     R: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...HAND_GROUP_BASIS.R.x), new THREE.Vector3(...HAND_GROUP_BASIS.R.y), new THREE.Vector3(...HAND_GROUP_BASIS.R.z))),

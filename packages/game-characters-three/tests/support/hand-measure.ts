@@ -103,7 +103,7 @@ export const barOf = (part: THREE.Object3D): { middle: THREE.Vector3; direction:
   return { middle: new THREE.Box3().setFromObject(part).getCenter(new THREE.Vector3()), direction: new THREE.Vector3().setFromMatrixColumn(part.matrixWorld, axis).normalize() }
 }
 export const handGroupOf = (avatar: ReturnType<typeof createPlayerAvatar>, side: Side): THREE.Object3D => {
-  const arm = avatar.rig.arms[side === 'R' ? 1 : 0]!.el as unknown as THREE.Object3D
+  const arm = (side === 'R' ? avatar.rig.armR : avatar.rig.armL).el as unknown as THREE.Object3D
   return arm.getObjectByName(side === 'R' ? 'hand_group_R' : 'hand_group_L')!
 }
 export const distanceToSegment = (point: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3): number => {

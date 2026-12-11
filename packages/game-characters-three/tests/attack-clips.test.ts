@@ -6,7 +6,7 @@ import { mirrorPoseClip } from '@adatechnology/game-characters'
 import { createPlayerAvatar } from '../src'
 
 /** The joint names `setPose` of the rich body knows. */
-const BODY_JOINTS = ['lean', 'twist', 'side', 'drop', 'headX', 'headY', 'headZ', 'armR', 'armL', 'elbR', 'elbL', 'armRz', 'armLz', 'legL', 'legR', 'kneeL', 'kneeR']
+const BODY_JOINTS = ['lean', 'twist', 'side', 'drop', 'headX', 'headY', 'headZ', 'armL', 'armR', 'elbL', 'elbR', 'armLz', 'armRz', 'legR', 'legL', 'kneeR', 'kneeL']
 
 describe('attack clips on the player body', () => {
   it('only name joints the body has', () => {
@@ -17,10 +17,10 @@ describe('attack clips on the player body', () => {
     for (const clip of ATTACK_CLIPS) {
       const avatar = createPlayerAvatar(THREE, { cascade: false })
       avatar.update(1 / 60, { speed: 0 })
-      const armWeapon = avatar.rig.arms[1]!
+      const armWeapon = avatar.rig.armR
       const restArm = armWeapon.g.rotation.x
-      // the right leg (legs[0], at -x, beside the weapon arm): the one the first-person kick shows
-      const kneeRight = avatar.rig.legs[0]!.kn
+      // the right leg (`legR`, at -x, beside the weapon arm): the one the first-person kick shows
+      const kneeRight = avatar.rig.legR.kn
       const restKnee = kneeRight.rotation.x
       avatar.play(clip)
       let armMoved = 0
@@ -29,7 +29,7 @@ describe('attack clips on the player body', () => {
         avatar.update(1 / 60, { speed: 0 })
         armMoved = Math.max(armMoved, Math.abs(armWeapon.g.rotation.x - restArm))
         kneeMoved = Math.max(kneeMoved, Math.abs(kneeRight.rotation.x - restKnee))
-        for (const value of [armWeapon.g.rotation.x, avatar.rig.upper.rotation.x, avatar.rig.legs[0]!.g.rotation.x]) expect(Number.isFinite(value)).toBe(true)
+        for (const value of [armWeapon.g.rotation.x, avatar.rig.upper.rotation.x, avatar.rig.legR.g.rotation.x]) expect(Number.isFinite(value)).toBe(true)
       }
       // a clip of `body` channels (a shovel's dig) leaves the arms to the hands on the tool: they do not move by it
       if (clip.channels === 'body') expect(armMoved, clip.id).toBeLessThan(1e-6)
@@ -44,14 +44,14 @@ describe('attack clips on the player body', () => {
       const avatar = createPlayerAvatar(THREE, { cascade: false })
       avatar.update(1 / 60, { speed: 0 })
       const clip = ATTACK_CLIPS.find((c) => c.id === clipId)!
-      const [legRight, legLeft] = avatar.rig.legs as [typeof avatar.rig.legs[0], typeof avatar.rig.legs[0]]
-      const rest = { right: avatar.rig.arms[1]!.g.rotation.x, left: avatar.rig.arms[0]!.g.rotation.x, legRight: legRight.g.rotation.x, legLeft: legLeft.g.rotation.x }
+      const { legR: legRight, legL: legLeft } = avatar.rig
+      const rest = { right: avatar.rig.armR.g.rotation.x, left: avatar.rig.armL.g.rotation.x, legRight: legRight.g.rotation.x, legLeft: legLeft.g.rotation.x }
       avatar.play(mirror ? mirrorPoseClip(clip, `${clip.id}_left`) : clip)
       const most = { right: 0, left: 0, legRight: 0, legLeft: 0 }
       for (let step = 0; step < Math.ceil(clip.duration * 60); step++) {
         avatar.update(1 / 60, { speed: 0 })
-        most.right = Math.max(most.right, rest.right - avatar.rig.arms[1]!.g.rotation.x)
-        most.left = Math.max(most.left, rest.left - avatar.rig.arms[0]!.g.rotation.x)
+        most.right = Math.max(most.right, rest.right - avatar.rig.armR.g.rotation.x)
+        most.left = Math.max(most.left, rest.left - avatar.rig.armL.g.rotation.x)
         most.legRight = Math.max(most.legRight, rest.legRight - legRight.g.rotation.x)
         most.legLeft = Math.max(most.legLeft, rest.legLeft - legLeft.g.rotation.x)
       }
@@ -72,7 +72,7 @@ describe('attack clips on the player body', () => {
   it('reach the pose of the strike by its impact with the cascade on (the joints hurry while a clip that does not loop plays)', () => {
     const avatar = createPlayerAvatar(THREE)
     for (let i = 0; i < 30; i++) avatar.update(1 / 60, { speed: 0 })
-    const arm = avatar.rig.arms[1]!.g
+    const arm = avatar.rig.armR.g
     avatar.play(ATTACK_CLIPS.find((c) => c.id === 'punch_right')!)
     for (let i = 0; i < Math.round(0.16 * 60); i++) avatar.update(1 / 60, { speed: 0 })
     expect(arm.rotation.x).toBeLessThan(-1.2)
@@ -80,6 +80,6 @@ describe('attack clips on the player body', () => {
     for (let i = 0; i < 30; i++) slow.update(1 / 60, { speed: 0 })
     slow.play(ATTACK_CLIPS.find((c) => c.id === 'punch_right')!)
     for (let i = 0; i < Math.round(0.16 * 60); i++) slow.update(1 / 60, { speed: 0 })
-    expect(slow.rig.arms[1]!.g.rotation.x).toBeGreaterThan(arm.rotation.x + 0.3)
+    expect(slow.rig.armR.g.rotation.x).toBeGreaterThan(arm.rotation.x + 0.3)
   })
 })

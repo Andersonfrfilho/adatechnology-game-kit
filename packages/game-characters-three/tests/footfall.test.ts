@@ -8,15 +8,15 @@ type Body = ReturnType<typeof toRoomAvatar>
 /** Walks the body `seconds` at `speed` and answers each footfall with the frame it came on and the forward reach of each foot then. */
 const walk = (body: Body, seconds: number, speed: number, running = false) => {
   const falls: { frame: number; foot: 'left' | 'right'; ahead: { left: number; right: number } }[] = []
-  const footZ = (index: 0 | 1): number => {
-    const knee = body.avatar.rig.legs[index]!.kn as unknown as THREE.Object3D
+  const footZ = (side: 'L' | 'R'): number => {
+    const knee = (side === 'L' ? body.avatar.rig.legL : body.avatar.rig.legR).kn as unknown as THREE.Object3D
     return body.root.worldToLocal(knee.getWorldPosition(new THREE.Vector3())).z
   }
   for (let frame = 0; frame < Math.round(seconds * 60); frame++) {
     body.update(1 / 60, { speed, running, crouch: false, down: false, armed: false, pitch: 0 })
     body.root.updateMatrixWorld(true)
     const foot = body.footfall()
-    if (foot) falls.push({ frame, foot, ahead: { left: footZ(0), right: footZ(1) } })
+    if (foot) falls.push({ frame, foot, ahead: { left: footZ('L'), right: footZ('R') } })
   }
   return falls
 }

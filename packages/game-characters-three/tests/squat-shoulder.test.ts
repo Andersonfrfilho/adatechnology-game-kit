@@ -10,7 +10,7 @@ import { createPlayerAvatar } from '../src'
 describe('the squat of a hand reaching low', () => {
   it('puts the shoulder where the plan says, at every depth, the feet on the floor', () => {
     const avatar = createPlayerAvatar(THREE)
-    const shoulder = avatar.rig.arms[1]!.g as unknown as THREE.Object3D
+    const shoulder = avatar.rig.armR.g as unknown as THREE.Object3D
     const legs = avatar.rig.legs.map((leg) => leg.g as unknown as THREE.Object3D)
     const pose = (squat: number) => {
       for (let k = 0; k < 240; k++) avatar.update(1 / 60, { squat })

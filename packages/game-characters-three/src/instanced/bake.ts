@@ -2,7 +2,7 @@ import { shapeGeometries } from '@adatechnology/game-shapes-three'
 import type { Three, THREE_NS } from '../three'
 
 /** The pose a body is baked in: every joint at rest, so the shader's animation starts from a neutral body (G 66017 `BAKE_NEUTRO`). */
-export const BAKE_NEUTRAL_POSE = { lean: 0, armL: 0, armR: 0, elbL: 0, elbR: 0, legL: 0, legR: 0, kneeL: 0, kneeR: 0, headX: 0, headZ: 0, drop: 0, armOut: 0, neck: 0, headFwd: 0 } as const
+export const BAKE_NEUTRAL_POSE = { lean: 0, armR: 0, armL: 0, elbR: 0, elbL: 0, legR: 0, legL: 0, kneeR: 0, kneeL: 0, headX: 0, headZ: 0, drop: 0, armOut: 0, neck: 0, headFwd: 0 } as const
 
 type Rig = {
   readonly P: { readonly s: number; readonly bulk: number }
