@@ -214,8 +214,7 @@ Todas: `REPORT=1` primeiro, depois ledger que só diminui (`checkCatalogueLedger
   visível na fase está dentro do frustum e com escala > 0 (as duas mãos que "somem" na calibre 12); (d) a parte que corta ou bate (lâmina, cabeça) está
   presa à pega: a distância lâmina–pega no espaço da mão é a do modelo, ± 5 mm (machado com a lâmina no ar).
 - **CI, matriz completa** (resposta do dono 2). **Custo:** ≈ 180 armas × 2 câmeras × 2 andares × 3 miras = ≈ 2160 testes, cada um com a linha do tempo
-  inteira (≈ 8 ações × 24 amostras); ≈ 0,2–0,4 s por teste, ≈ 7–14 min de CPU. Dividida em 6 arquivos (câmera × mira), cada um com `it.each` por arma ×
-  andar (≈ 360 testes, ≈ 70–145 s por arquivo); `game-weapons-three` passa de 4 para 8 shards (ver "Divisão no CI").
+  inteira (≈ 8 ações × 24 amostras); ≈ 0,2–0,4 s por teste, ≈ 7–14 min de CPU. Medido na TA.0 (2026-12-11): ≈ 1–1,2 s por caso, ≈ 40 min de CPU; 6 arquivos não cabem em 150 s. Decisão do dono: matriz completa no CI em ≈ 20 arquivos (câmera × mira × terço do arsenal) e ≈ 16 shards em `game-weapons-three`; o número exato sai da medição do passo 6 da TA.0.
 - **Mutação:** inverter a mão de `round_in` do Colt Python faz falhar; zerar a escala da mão esquerda num quadro da recarga da CBC Pump faz falhar.
 - **Não cobre:** o polegar que some ao mirar (1.7) só se a malha do dedo existir como osso; se for malha fundida, fica com A14 (corte de malha).
 - **Invariante:** I6 (1ª espelha a 3ª: a posição da mão no mundo é a mesma nas duas, ± 2 cm) e I11 (mão presa ao que segura). **Classe futura:** arma

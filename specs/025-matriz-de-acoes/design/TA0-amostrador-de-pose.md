@@ -59,3 +59,9 @@ Um caso A2 ≈ 5 s de jogo ≈ 1–1,2 s → 2160 casos ≈ 40 min de CPU: **6 a
 1. Divisão da A2 (6 arquivos não cabem).
 2. §17 só vale para o jogo se o jogo usa a arbitragem da sala.
 3. A19: o `RichRig` não tem tornozelo nem clavícula.
+
+## Respostas do dono (2026-12-11)
+1. A2: matriz completa no CI em ≈ 20 arquivos (câmera × mira × terço do arsenal) e ≈ 16 shards; o número exato sai do passo 6.
+2. Arbitragem dos alvos da mão vai para `game-player` (TA.0b), antes de a A2 ligar.
+3. A19: tornozelo, clavícula e os demais ossos e juntas que a anatomia e as guardas pedirem entram no `RichRig` (TA.4.0 🧠) antes da A19.
+4. Teclas no `PoseHost` (desvio do passo 1): `createHeadlessRoom` devolve o host com `key(code, down)`, que despacha o `KeyboardEvent` na janela; a sala não ganha método novo e o amostrador não conhece o DOM.

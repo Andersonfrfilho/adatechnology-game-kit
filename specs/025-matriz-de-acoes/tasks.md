@@ -24,9 +24,11 @@ célula em `evidence.md` e a registra na `action-matrix.json` quando a T0.1 exis
 | Task | O quê | Mecânica? | Aceite por comando? | Estado |
 |---|---|---|---|---|
 | TA.0 🧠 | T0.3 adiantada: `ActionCase` e `CatalogueSource` em `game-contracts`, `test-support/action-fuzz.ts` com teste de determinismo; e o amostrador da linha do tempo de uma ação (arma ou uso × câmera × andar × mira → 24 amostras de pose), exportado pelo pacote dono do corpo, que A2, A14, A15, A18 e A19 usam (um caminho só, §17) | não | sim | ○ |
-| TA.1 | = T1.4.1 – T1.4.4 (A2 mãos na arma em toda a ação, com golpe, toda recarga, lançadores e arremesso; CI de 4 para 8 shards) | ver Fase 1 | sim | ○ |
+| TA.0b | Arbitragem dos alvos da mão (porta > uso > carregar > arma > gesto > outra mão > empurrar) sai de `game-test-room/src/room.ts:1683-1716` para `game-player` como função pura sobre `HandTargets`; a sala só chama; testes da sala verdes; teste unitário da ordem (decisão do dono 2026-12-11: não se sabe se o jogo usa a sala) | não | sim | ○ |
+| TA.1 | = T1.4.1 – T1.4.4 (A2 mãos na arma em toda a ação, com golpe, toda recarga, lançadores e arremesso; matriz completa no CI em ≈ 20 arquivos e ≈ 16 shards, número exato da medição do passo 6 da TA.0 — decisão do dono 2026-12-11) | ver Fase 1 | sim | ○ |
 | TA.2 | = T3.1.1 – T3.1.3 (A15 usos do corpo), com o item (e): comida e bebida na boca durante toda a janela | ver Fase 3 | sim | ○ |
 | TA.3 | = T3.2.1 – T3.2.3 e T3.3 (A14 corpo na câmera, 1ª ↔ 3ª ± 2 cm) | ver Fase 3 | sim | ○ |
+| TA.4.0 🧠 | Tornozelo, clavícula e os demais ossos e juntas que a anatomia e as guardas pedirem no `RichRig` (`game-characters-three/src/rich/`; autorizado pelo dono em 2026-12-11): desenho com `architect` em `opus`; toda animação existente igual fora desses ossos; validação do §5 com print por câmera | não | parcial (print) | ○ |
 | TA.4.1 | A19 relatório: `BODY_JOINT_LIMITS` (ombro, coluna, pescoço, quadril, joelho, tornozelo; fonte anatômica por número) e varredura de toda pose de ação; **mostrar a lista de limites ao dono antes da TA.4.2** | não | sim | ○ |
 | TA.4.2 / TA.4.3 | A19 ledger e guarda em 2 arquivos (câmera); mutação (joelho hiperestendido 10° no correr) | sim | sim | ○ |
 | TA.5.0 🧠 | Soltura do arremesso vira dado do SDK: o clipe declara a amostra de soltura, a do pino e a do pavio; `game-test-room/src/weapon-throw.ts` passa a só ler (§1, §17) | não | sim | ○ |
