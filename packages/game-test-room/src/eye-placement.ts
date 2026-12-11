@@ -46,7 +46,7 @@ export const createEyePlacement = (options: EyePlacementOptions): EyePlacement =
   /** The body moves so that its eyes stand where the scripted view is; the view itself does not move. */
   const standBehindView = (avatar: RoomAvatar & { eye(out?: THREE_NS.Vector3): THREE_NS.Vector3 }, settled: boolean): void => {
     avatar.eye(eyeAt)
-    belowEye = scriptedView.y < eyeAt.y - 0.05
+    belowEye = Math.abs(scriptedView.y - eyeAt.y) > 0.04
     if (settled && !standing) {
       standing = true
       avatar.root.getWorldPosition(rootAt)
