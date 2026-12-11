@@ -1,4 +1,4 @@
-import { EDGE_NETWORK, NETWORK_ENDS, NETWORK_FLOW } from './classes'
+import { EDGE_NETWORK, NETWORK_ENDS, NETWORK_FLOW, isNonRadialEdgeKind } from './classes'
 import type { NetworkEdge, NetworkKind, NetworkNode } from './types'
 
 /** The networks indexed: nodes and edges by id, and the edges in and out of each node. Edges whose ends are missing are kept but link nothing. */
@@ -28,6 +28,7 @@ export function buildNetworkGraph(input: { readonly nodes: readonly NetworkNode[
   for (const edge of input.edges) {
     if (edges.has(edge.id)) continue
     edges.set(edge.id, edge)
+    if (isNonRadialEdgeKind(edge.kind)) continue
     if (!nodes.has(edge.from) || !nodes.has(edge.to)) continue
     out.set(edge.from, [...(out.get(edge.from) ?? []), edge])
     into.set(edge.to, [...(into.get(edge.to) ?? []), edge])
@@ -41,9 +42,21 @@ export function buildNetworkGraph(input: { readonly nodes: readonly NetworkNode[
 }
 
 function sourcesOf(graph: NetworkGraph, network: NetworkKind): string[] {
-  if (network === 'lighting') return [...connectedNodes(graph, 'power_lv')]
+  if (network === 'lighting' || network === 'signal' || network === 'cctv') return [...connectedNodes(graph, 'power_lv')]
   const kinds = NETWORK_ENDS[network]
   const ends = [...graph.nodes.values()].filter((node) => kinds.includes(node.kind) && node.carries.includes(network)).map((node) => node.id)
+  if (network === 'power_hv') {
+    // A substation that receives an incoming tx_line is a downstream substation fed by HV; root substations have no incoming HV.
+    return ends.filter((id) => graph.incoming(id, 'power_hv').length === 0)
+  }
+  if (network === 'power_mv') {
+    const hv = connectedNodes(graph, 'power_hv')
+    return ends.filter((id) => {
+      const node = graph.nodes.get(id)
+      if (node?.kind === 'substation' && node.carries.includes('power_hv')) return hv.has(id)
+      return true
+    })
+  }
   if (network !== 'power_lv') return ends
   const medium = connectedNodes(graph, 'power_mv')
   return ends.filter((id) => medium.has(id))

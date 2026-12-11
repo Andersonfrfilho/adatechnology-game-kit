@@ -25,7 +25,7 @@ Aceite de toda task:
 - [x] T1.1 🧠 Desenho do modelo modular em `packages/game-urban/src/pole-modular.ts`: `BaseMountSpec`, `MastProfileSpec`, `BracketSpec`, `LuminaireHeadSpec`, metadados físicos (`material`, `role`, `jointKind`, `reinforcement`, `thickness`, `grain`, `solids`) e regra `GAP >= 0.002` m.
 - [x] T1.2 Catálogo de bases, fustes, braços e os **19 cabeçotes de iluminação** (Imagem 2) em `game-urban/src/poles/luminaires.ts` + registry extensível em `createUrban`. Aceite: `poles-luminaires.test.ts` sem sobreposições nem `GAP < 0.002`.
 - [x] T1.3 Catálogo das **12 categorias** (Imagem 1) + **pórticos / postes H / estaiados / escorados** (Imagem 3) + **torres 69–500 kV** (Imagem 4) em `game-urban/src/poles/` (`categories.ts`, `transmission.ts`, `index.ts` + `modularPoles` em `createUrban`). *(Escalada `flash_lite` → `flash` registrada em `evidence.md`.)*
-- [ ] T1.4 🧠 Evolução de `packages/game-urban/src/networks/`:
+- [x] T1.4 🧠 Evolução de `packages/game-urban/src/networks/`:
       - `corridors.ts`: traçados poligonais/curvos sobre `groundAt` (aceitando `street`, `avenue`, `highway`, `rail`, `transmission`) + marcação automática de estai (`guyed`) em deflexões de ângulo;
       - `substation` + `riser_pole` (transição aéreo ↔ banco de dutos subterrâneo) + arestas `tx_line`, `shield_wire`, `rail_messenger`, `rail_contact`, `guy_wire`, `riser_drop`;
       - presets de geração por contexto (`village_rural`, `suburb_residential`, `urban_center`, `highway_corridor`) conectando `cities/` ao `generateNetworks`.

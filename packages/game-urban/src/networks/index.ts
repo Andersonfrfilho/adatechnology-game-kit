@@ -3,7 +3,18 @@
  * lighting, telecom, sewer, drainage and water, the graph that ties each one to its source, the rules as patchable numbers and the
  * validator. The lot side is the `UtilityConnection` of game-contracts.
  */
-export { CONNECTION_NETWORK, EDGE_CLASS, EDGE_NETWORK, NETWORK_ENDS, NETWORK_FLOW, POWER_DUCTS, isAerialEdgeKind, isDuctEdgeKind } from './classes'
+export {
+  CONNECTION_NETWORK,
+  EDGE_CLASS,
+  EDGE_NETWORK,
+  NETWORK_ENDS,
+  NETWORK_FLOW,
+  POWER_DUCTS,
+  isAerialEdgeKind,
+  isDuctEdgeKind,
+  isNonRadialEdgeKind,
+  isTransitionEdgeKind,
+} from './classes'
 export { NETWORK_VIOLATION } from './codes'
 export type { NetworkViolation, NetworkViolationCode } from './codes'
 export { buildNetworkGraph, circuitOf, connectedNodes, edgeLength } from './graph'
@@ -66,3 +77,22 @@ export type { BayKind, KerbObstacles, KerbSide, ParkedCar, ParkedChoice, Parking
 export { TREE_RULES, TREE_VIOLATION, distanceToSegment, planTrees, treeSiteOf, validateTrees, violationsOf } from './trees'
 export type { PlacedTree, TreeSite, TreeSpecies, TreeViolation, TreeViolationCode } from './trees'
 export { PLANTING_BED, planBeds } from './beds'
+export {
+  NETWORK_CONTEXT_PRESETS,
+  composeCityNetworks,
+  corridorRunsOf,
+  layHighwayCorridor,
+  layRailCatenary,
+  layRiserTransition,
+  layTransmissionCorridor,
+  samplePolylineStations,
+} from './corridors'
+export type {
+  ComposeCityNetworksParams,
+  CorridorBuildResult,
+  CorridorKind,
+  CorridorRun,
+  CorridorStation,
+  NetworkContextId,
+  NetworkContextPreset,
+} from './corridors'
