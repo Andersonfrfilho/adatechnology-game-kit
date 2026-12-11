@@ -101,7 +101,7 @@ export const throwableUse = (params: ThrowableUseParams): Use => {
     ...blastNumbers(explosive),
     radius: action.radius,
     explosive: explosive.id,
-    trigger: fuse > 0 || inHand ? 'timer' : 'impact',
+    trigger: inHand || (fuse > 0 && !explosive.triggers?.includes('impact')) ? 'timer' : 'impact',
     armDistance: 0,
     ...(explosive.stunSeconds !== undefined ? { stunSeconds: explosive.stunSeconds } : {}),
   }

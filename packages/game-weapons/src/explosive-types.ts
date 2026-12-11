@@ -130,6 +130,11 @@ export interface ExplosiveDef {
   readonly burnRate?: number
   /** Scatter of the burn rate as a fraction, sampled per throw (0.1 = ±10%). */
   readonly burnTolerance?: number
+  /**
+   * Lit by hand before it is thrown (a molotov's rag): the pull starts the lighting, which takes `seconds`; let go before it catches and nothing is thrown. Once lit, its
+   * `fuseLength` burns at `burnRate` as a safety fuse does, and held past that the fire reaches what it holds in the hand. It still bursts on impact when thrown.
+   */
+  readonly ignition?: { readonly seconds: number }
   readonly stunSeconds?: number
   /** A smoke canister: it makes smoke for `seconds` and does not explode (energy and radii are 0). */
   readonly smoke?: ExplosiveSmoke

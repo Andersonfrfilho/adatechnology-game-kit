@@ -42,6 +42,12 @@
       "radius": 4,
       "seconds": 9
     },
+    "fuseLength": 0.08,
+    "burnRate": 150,
+    "burnTolerance": 0.15,
+    "ignition": {
+      "seconds": 1.2
+    },
     "triggers": [
       "impact"
     ],
