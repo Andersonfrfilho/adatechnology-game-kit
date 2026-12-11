@@ -19,7 +19,7 @@
     "eyeForwardOfHeadHeight": { "value": 0.33, "reason": "eye centre in front of the head joint as a share of head height; no opened source" },
     "eyeRadius": { "value": 0.0068, "reason": "globe radius as a share of stature; no opened source" },
     "chinForwardOfHeadHeight": { "value": 0.45, "reason": "chin in front of the jaw joint as a share of head height; no opened source" },
-    "trunkSplit": { "lumbar": 0.1, "thoracic": 0.3, "neck": 0.6, "reason": "pelvis to lumbar to thoracic to neck joints at 0.10, 0.30 and 1.00 of the hip-to-C7 length; no opened source for the vertebral level heights" },
+    "trunkSplit": { "lumbar": 0.1, "thoracic": 0.3, "neck": 0.6, "reason": "pelvis to lumbar 0.10, lumbar to thoracic 0.30 and thoracic to neck 0.60 of the hip-to-C7 length; no opened source for the vertebral level heights" },
     "claviclePivot": { "dropFromC7": 0.02, "halfWidth": 0.012, "forward": 0.014, "reason": "sternoclavicular joint relative to C7, in stature fractions; no opened source" },
     "metacarpalAtOfHand": { "value": 0.43, "reason": "finger base (MCP) along the hand length from the wrist; no opened source" },
     "phalanxOfHand": { "proximal": 0.26, "middle": 0.17, "distal": 0.14, "reason": "phalanx lengths as shares of the hand length, for the middle finger; no opened source" },
