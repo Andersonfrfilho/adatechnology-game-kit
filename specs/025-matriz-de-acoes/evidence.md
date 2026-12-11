@@ -101,3 +101,52 @@ Sem navegador nem GPU (§9). Logs longos fora do repositório, no scratchpad da 
 - Portões: `game-weapons-three typecheck` — passou; `action-timeline-weapons`, `arm-joints-first`, `arm-joints-third`, `hand-on-grip-first`,
   `hand-on-grip-third`, `handgun-reload-arms`, `melee-grip`, `reload-grip` — 8 arquivos, 986 testes, passaram (579 s, carga 11–14).
   `node tools/kit-audit/audit.mjs --check` — passou. eslint dos arquivos — limpo.
+
+### Passo 6 — medida: 20 armas × 12 combinações pelo amostrador
+
+- Rodada única (arquivo de medida temporário, fora do git), `node`/vitest com happy-dom e Jolt, sem GPU. Carga (`/proc/loadavg`, 1 min) **11,4 no início e
+  9,0 no fim** (portão: < 20). 240 casos em 262,5 s de teste (271,8 s com coleta).
+- Escolha: o enumerador do SDK (`arsenal.weapons`, `createArsenal({ seed: 1, rules: { faults: false } })`), filtrado como a A2 usará (arma de fogo, lançador e
+  lança-chamas com `hasWeaponModel`; lâmina e ferramenta com massa), 20 por passo fixo `floor(i · n / 20)` — determinístico, sem id literal. Driver: o primeiro
+  de `weaponDrivers` (`fire`; `blow` nas lâminas). Combinações: câmera (1ª, 3ª) × marcha (parado, andando) × mira (alta, reta, baixa). Corpo de `arm-joints`.
+  Cada caso conta a sala nova, o amostrador inteiro e a liberação da sala.
+
+| arma | ação | fases | s de jogo | s por caso (média · mín · máx) |
+|---|---|---|---|---|
+| pistol_9mm | firearm | 10 | 5,5 | 1,22 · 0,97 · 1,93 |
+| rifle_7_62x39 | firearm | 10 | 6,3 | 1,25 · 1,12 · 1,45 |
+| hammer | melee | 5 | 4,2 | 0,88 · 0,82 · 0,99 |
+| flamethrower | flame | 10 | 4,6 | 0,97 · 0,78 · 1,13 |
+| glock_19 | firearm | 8 | 5,2 | 1,25 · 1,12 · 1,36 |
+| fn_five_seven | firearm | 8 | 5,3 | 1,24 · 1,08 · 1,47 |
+| uzi | firearm | 8 | 5,9 | 1,41 · 1,20 · 1,65 |
+| benelli_m4 | firearm | 9 | 5,3 | 1,22 · 1,12 · 1,38 |
+| ak_12 | firearm | 8 | 6,0 | 1,26 · 1,16 · 1,35 |
+| hk_g3a3 | firearm | 8 | 6,2 | 1,09 · 0,97 · 1,23 |
+| cheytac_m200 | firearm | 10 | 6,7 | 1,18 · 1,04 · 1,39 |
+| cbc_122 | firearm | 11 | 6,2 | 0,97 · 0,84 · 1,11 |
+| remington_700_300wm | firearm | 11 | 5,3 | 0,96 · 0,86 · 1,07 |
+| mini_uzi | firearm | 8 | 5,9 | 0,98 · 0,92 · 1,07 |
+| sig_mpx | firearm | 8 | 6,1 | 1,05 · 0,93 · 1,17 |
+| accuracy_l96a1 | firearm | 10 | 6,7 | 1,10 · 0,95 · 1,20 |
+| mp40 | firearm | 8 | 6,4 | 1,00 · 0,85 · 1,16 |
+| rpg_7 | launcher | 7 | 8,0 | 1,18 · 0,97 · 1,61 |
+| ag36 | launcher | 9 | 5,5 | 0,97 · 0,88 · 1,06 |
+| police_baton | melee | 5 | 4,2 | 0,68 · 0,64 · 0,77 |
+
+- Por eixo (média, s): câmera 1ª 1,08 · 3ª 1,11; marcha parado 1,07 · andando 1,12; mira alta 1,08 · reta 1,10 · baixa 1,09. Por ação: arma de fogo 1,15
+  (180 casos), lançador 1,07, lança-chamas 0,97, golpe 0,78. Todos: média 1,09, mediana 1,09, p95 1,39, **máx 1,93 s** (≈ 0,2 s por segundo de jogo, o
+  desenho previa 1–1,2 s por caso).
+- **Tamanho da A2** (contado no mesmo enumerador): 145 armas de `fire`, 28 lâminas/ferramentas (`blow` + `throw`), 9 arremessáveis (`throw`) = 210 drivers por
+  combinação. Por combinação ≈ 145 × 1,13 + 28 × 0,78 + 37 × 0,7 (arremesso estimado pelo tempo de jogo: 3,5 s) ≈ **212 s**; × 12 combinações ≈ **2 540 s
+  ≈ 42 min de CPU** (o desenho estimou 40).
+
+**Divisão proposta da A2** (limites: arquivo ≤ 150 s, teste ≤ 60 s, job de shard ≤ 8 min):
+- **24 arquivos** = câmera (2) × mira (3) × quarto do arsenal (4), em `game-weapons-three/tests/action-matrix/<câmera>-<mira>-q<1..4>.test.ts`; cada um com as
+  duas marchas × ≈ 53 drivers ≈ 106 casos ≈ **106 s** de teste + ≈ 10 s de coleta ≈ 116 s (23 % de folga sob 150 s). Os quartos saem do enumerador por
+  índice (`i % 4`), não por lista de ids. Com terços (18 arquivos, a resposta 1 do dono) cada arquivo daria ≈ 141 s + coleta ≈ 151 s: no limite, por isso quartos.
+- **Teste**: um `it.each` por caso (driver × marcha): ≤ 2 s medido, longe dos 60 s.
+- **Shards**: ≈ 2 540 s + 24 × 10 s ≈ 2 780 s ÷ 480 s → mínimo 6; proposta **7 shards só da A2** (≈ 400 s cada, 17 % de folga), repartidos por
+  `dealByDuration` com os tempos em `test-durations.json`. Medido nesta máquina com carga 9–14; o CI deve recalibrar com `tools/ci/weights.mjs --update`.
+- `test-durations.json`: os arquivos da A2 ainda não existem, então nada deles entrou; entraram os dois arquivos novos destes passos:
+  `game-weapons-three tests/action-timeline-weapons.test.ts` 13,6 s e `game-characters-three tests/action-timeline.test.ts` 2,6 s.

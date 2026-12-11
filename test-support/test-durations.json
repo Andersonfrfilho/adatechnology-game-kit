@@ -245,6 +245,7 @@
   },
   "@adatechnology/game-weapons-three": {
     "tests/accessory-bench.test.ts": 28.1,
+    "tests/action-timeline-weapons.test.ts": 13.6,
     "tests/animation.test.ts": 1.6,
     "tests/arm-joints-first.test.ts": 262.2,
     "tests/arm-joints-third.test.ts": 262.2,
@@ -321,5 +322,8 @@
     "tests/world-effects.test.ts": 0,
     "tests/worn-pack-hose.test.ts": 0.1,
     "tests/z-fighting.test.ts": 13.6
+  },
+  "@adatechnology/game-characters-three": {
+    "tests/action-timeline.test.ts": 2.6
   }
 }
