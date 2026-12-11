@@ -928,10 +928,10 @@ export const DEFAULT_CATEGORY_POLES: readonly ModularSupportSpec[] = [
       {
         id: 'riser_conduit',
         kind: 'cylinder',
-        center: [0.232, 5, 0],
+        center: [0.27 + MODULAR_GAP, 5.01, 0],
         radiusTop: 0.05,
         radiusBottom: 0.05,
-        height: 10,
+        height: 9.98,
         segments: 6,
         color: 0x333333,
         role: 'equipment',
