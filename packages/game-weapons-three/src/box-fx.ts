@@ -146,8 +146,11 @@ export interface BoxFx {
   dispose(): void
 }
 
-/** Tools that sit rigid in the fist and are not aimed: the hand that holds one decides where it is, so it never turns loose in a hand the arm could not turn all the way. */
-const RIGID_IN_HAND: ReadonlySet<string> = new Set(['melee', 'tool'])
+/**
+ * Tools that sit rigid in the fist and are not aimed: the hand that holds one decides where it is, so it never turns loose in a hand the arm could not turn all the way. A throwable
+ * (a bottle, a grenade) is one: carried upright in the fist at rest as a hammer is, its top up; placed as an aimed gun, it lay level ahead along the aim.
+ */
+const RIGID_IN_HAND: ReadonlySet<string> = new Set(['melee', 'tool', 'throwable'])
 /** The share of a blow at its start and its end in which the tool goes from the hand's rest to the ready placement of the clip and back. */
 const BLOW_EASE = 0.2
 /** How much of the ready placement a blow uses at `t` (0..1 of its time): 0 at the ends, 1 through its middle, eased. */
