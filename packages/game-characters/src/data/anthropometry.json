@@ -38,7 +38,12 @@
   { "id": "biacromialBreadth", "fraction": 0.2244, "landmark": "surface", "population": "F", "source": "S4" },
   { "id": "hipBreadth", "fraction": 0.1969, "landmark": "surface", "population": "M", "source": "S4", "note": "standing hip breadth" },
   { "id": "hipBreadth", "fraction": 0.2173, "landmark": "surface", "population": "F", "source": "S4", "note": "standing hip breadth" },
-  { "id": "kneeHeight", "fraction": 0.285, "landmark": "surface", "population": "M", "source": "S1" }
+  { "id": "kneeHeight", "fraction": 0.285, "landmark": "surface", "population": "M", "source": "S1" },
+  { "id": "ankleHeight", "fraction": 0.039, "landmark": "surface", "population": "M", "source": "S1", "note": "lateral malleolus height" },
+  { "id": "ankleHeight", "fraction": 0.0415, "landmark": "surface", "population": "M", "source": "S4", "note": "lateral malleolus height" },
+  { "id": "ankleHeight", "fraction": 0.0385, "landmark": "surface", "population": "F", "source": "S4", "note": "lateral malleolus height" },
+  { "id": "cervicaleHeight", "fraction": 0.864, "landmark": "surface", "population": "M", "source": "S4", "note": "C7 height standing" },
+  { "id": "cervicaleHeight", "fraction": 0.857, "landmark": "surface", "population": "F", "source": "S4", "note": "C7 height standing" }
  ], "inertia": [
   { "segment": "head", "massFraction": 0.0694, "comFraction": 0.5002, "comLandmark": "vertex to cervicale, from the vertex", "population": "M", "source": "S3" },
   { "segment": "head", "massFraction": 0.0668, "comFraction": 0.4841, "comLandmark": "vertex to cervicale, from the vertex", "population": "F", "source": "S3" },
@@ -130,6 +135,9 @@
   { "joint": "ankle", "motion": "plantarflexion", "valueDeg": 36, "kind": "mean-active", "source": "S6" },
   { "joint": "toe", "motion": "extension", "valueDeg": 70, "kind": "reference-normal", "source": "S8", "note": "MTP" },
   { "joint": "toe", "motion": "flexion", "valueDeg": 45, "kind": "reference-normal", "source": "S8", "note": "MTP" },
+  { "joint": "thumbCMC", "motion": "abduction", "valueDeg": 60, "kind": "reference-normal", "source": "S8", "note": "palmar and radial, added to the AAOS table by Hendriks 2020" },
+  { "joint": "thumbMCP", "motion": "flexion", "valueDeg": 50, "kind": "reference-normal", "source": "S8" },
+  { "joint": "thumbIP", "motion": "flexion", "valueDeg": 80, "kind": "reference-normal", "source": "S8" },
   { "joint": "fingerMCP", "motion": "flexion", "valueDeg": 80, "kind": "reference-normal", "source": "S8" },
   { "joint": "fingerPIP", "motion": "flexion", "valueDeg": 90, "kind": "reference-normal", "source": "S8" },
   { "joint": "fingerDIP", "motion": "flexion", "valueDeg": 65, "kind": "reference-normal", "source": "S8" }
