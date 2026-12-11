@@ -15,3 +15,5 @@ export { AIM_LOOK, SAMPLES_PER_PHASE, firstPersonArmOf, sampleActionTimeline } f
 export type { TimelineBody, TimelineHost } from './testing/action-timeline'
 export { handUseDrivers, locomotionDriver, pickUpDrivers } from './testing/action-drivers'
 export type { TimedUse, UseSubject } from './testing/action-drivers'
+export { MANNEQUIN_AREA_ID, MANNEQUIN_ROW, createMannequinTestModule } from './test-area/mannequin-module'
+export type { MannequinBodyId, MannequinTestModule, MannequinTestOptions } from './test-area/mannequin-module'
