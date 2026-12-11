@@ -46,7 +46,7 @@ export interface VehicleDestructibleOptions {
    */
   creaseQueue?: CreaseQueue
   /** The game's coordinator (CLAUDE.md §14): with workers, each door's skin is cut ahead of time (`vehicles.door-skin`), not in the frame it swings or tears. */
-  workers?: WorkerCoordinator
+  workers?: WorkerCoordinator | (() => WorkerCoordinator | undefined)
   /**
    * `surfaceRay` tests every triangle through `Raycaster.intersectObjects` of three.js instead of the triangle index. The hits are the same
    * (tests/surface-ray-exact of the fleet compares the two); this is the reference path for those tests, slower by far on a heavy model.

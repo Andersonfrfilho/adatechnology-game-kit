@@ -239,9 +239,12 @@ export class VehicleVisuals implements CreaseWork {
   private readonly holes = new Map<string, InstancedMesh[]>()
   readonly hood: { id: string; open: number; sign: number } | null
   /** The doors' skins cut ahead of time by the workers (`door-skin-cache.ts`), when the car was given a coordinator. */
-  private readonly doorSkins: DoorSkinCache | null
+  private doorSkins: DoorSkinCache | null = null
+  /** The coordinator the car is given, or the way to ask for it: a car built before its host attached (the scenery) takes it in `pump`. */
+  private readonly workersOf: () => WorkerCoordinator | undefined
 
-  constructor(kit: VehicleKit, c: VehicleContext, model: VehicleModel, workers?: WorkerCoordinator) {
+  constructor(kit: VehicleKit, c: VehicleContext, model: VehicleModel, workers?: WorkerCoordinator | (() => WorkerCoordinator | undefined)) {
+    this.workersOf = typeof workers === 'function' ? workers : () => workers
     ;(c as { smoothLater?: (mesh: Obj) => void }).smoothLater = (mesh) => this.smoothLater(mesh)
     this.kit = kit
     this.c = c
@@ -278,7 +281,13 @@ export class VehicleVisuals implements CreaseWork {
       else if (p.role === 'battery' && p.mechanical) this.makeBattery(p)
       else if (p.role === 'hitch') this.makeHitch(p)
     }
-    this.doorSkins = workers ? new DoorSkinCache({ THREE: this.THREE, c, I: this.I, depth: DOOR_SKIN_DEPTH, panel: DOOR_SHELL_PANEL, doors: () => this.doorSpecs() }, workers) : null
+    this.startDoorSkins()
+  }
+
+  /** Starts the doors' skin cache once the car has a coordinator (at once, or in a later `pump` when its host attached after it was built). */
+  private startDoorSkins(): void {
+    const workers = this.workersOf()
+    if (workers) this.doorSkins = new DoorSkinCache({ THREE: this.THREE, c: this.c, I: this.I, depth: DOOR_SKIN_DEPTH, panel: DOOR_SHELL_PANEL, doors: () => this.doorSpecs() }, workers)
   }
 
   /** The doors whose skin is still on the body, with the rectangle their cut takes before the side's face is measured (`takeSkin`). */
@@ -1726,7 +1735,8 @@ export class VehicleVisuals implements CreaseWork {
   }
   /** Spends at most `budgetMs` finishing the pending normal smoothing. Call once per frame. */
   pump(budgetMs = 2.5): void {
-    this.doorSkins?.watch()
+    if (this.doorSkins) this.doorSkins.watch()
+    else this.startDoorSkins()
     if (this.tornThisFrame) {
       this.tornThisFrame = false
       return

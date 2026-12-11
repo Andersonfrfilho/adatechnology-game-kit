@@ -93,4 +93,21 @@ describe('the doors’ skins cut ahead of time in a worker (CLAUDE.md §14)', ()
     expect(d.doorSkinCache()).toMatchObject({ submitted: 2, ready: true })
     expect(workers.jobs).toBe(2)
   }, 120000)
+
+  it('a car built before its host attached takes the coordinator in its next frame and cuts the doors ahead of time from then on', async () => {
+    const kit = makeFleetKit('en')
+    const item = buildVehicleItem(kit, 'midsize_sedan')
+    const workers = syncWorkers()
+    const lent: { host?: WorkerCoordinator } = {}
+    const d = createVehicleDestructible(kit, item.vehicle, { id: 'sedan', frame: item.root, workers: () => lent.host })
+    d.update!(1 / 60)
+    expect(d.doorSkinCache()).toBeNull()
+    lent.host = workers
+    d.update!(1 / 60)
+    await settle()
+    expect(d.doorSkinCache()).toMatchObject({ submitted: 1, ready: true })
+    item.root.getObjectByName('door_front_left')!.rotation.y = 0.6
+    d.update!(1 / 60)
+    expect(d.doorSkinCache()).toMatchObject({ cached: 1, fallback: 0 })
+  }, 120000)
 })
