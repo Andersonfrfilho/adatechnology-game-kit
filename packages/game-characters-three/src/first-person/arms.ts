@@ -46,8 +46,6 @@ const ELBOW_VIEW_PASSES = 4
  */
 const STRIKE_VIEW_MARGIN = 0.9
 const STRIKE_VIEW_DEPTH = 0.25
-/** The share of the view's arm (`rig.upper + rig.fore`) a blow's played hand is reached with before the shoulder blade slides after it. */
-const STRIKE_REACH = 0.98
 
 type View = { tanV: number; tanH: number; near: number }
 /** How far behind the plane of the eye (m) a hand target may go and still be reached for in the view: a held gun climbing under sustained fire brings its grip to within 5 cm of that plane (`behindEye`). */
@@ -391,9 +389,6 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     hand: new THREE.Quaternion(),
     line: new THREE.Vector3(),
     at: new THREE.Vector3(),
-    palm: new THREE.Vector3(),
-    /** The wrist the view's own arm was solved to this frame, blended in at the blow's ends. */
-    own: new THREE.Vector3(),
     /** The shoulder blade's slide now (`HandStrikeTrack.slides`, chest-local) and the shoulder the march hung the arm from with it. */
     slide: [0, 0, 0] as [number, number, number],
     shoulder: [0, 0, 0] as [number, number, number],
@@ -429,23 +424,13 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     strikePlay.chest.fromArray(track.chest.quaternion).premultiply(camInverse)
     strikePlay.line.set(p[0]! - from[0], p[1]! - from[1], p[2]! - from[2]).applyQuaternion(strikePlay.chest).normalize()
     shoulder.add(strikePlay.at.fromArray(strikePlay.slide).applyQuaternion(strikePlay.chest).multiplyScalar(share))
+    strikePlay.elbow.copy(shoulder).addScaledVector(strikePlay.line, rig.upper)
+    strikePlay.line.set(p[3]! - p[0]!, p[4]! - p[1]!, p[5]! - p[2]!).applyQuaternion(strikePlay.chest).normalize()
+    strikePlay.wrist.copy(strikePlay.elbow).addScaledVector(strikePlay.line, rig.fore)
     strikePlay.hand.set(p[6]!, p[7]!, p[8]!, p[9]!).premultiply(strikePlay.chest)
-    // the hand where the track holds the tool (the palm in the world, by the chest the blow was placed with, into the camera's space), so the tool seated in it stays on the aim;
-    // the view's arm, its own bones from its own shoulder, reaches it with the elbow on the track's side, the shoulder blade following a hand past its reach
-    fingers.set(1, 0, 0).applyQuaternion(strikePlay.hand)
-    strikePlay.palm.fromArray(track.chest.position).sub(camPosition).applyQuaternion(camInverse)
-    strikePlay.palm.add(strikePlay.at.set(p[3]!, p[4]!, p[5]!).applyQuaternion(strikePlay.chest)).addScaledVector(fingers, track.bones.palm)
-    strikePlay.wrist.copy(strikePlay.palm).addScaledVector(fingers, -rig.wrist * pose.scale)
-    const reach = STRIKE_REACH * (rig.upper + rig.fore)
-    const past = strikePlay.at.subVectors(strikePlay.wrist, shoulder).length() - reach
-    if (past > 0) shoulder.addScaledVector(strikePlay.at.normalize(), past)
-    strikePlay.own.copy(bone.end)
-    solveTwoBone(shoulder, strikePlay.wrist, rig.upper, rig.fore, strikePlay.line, bone)
-    strikePlay.elbow.copy(bone.joint)
-    strikePlay.wrist.copy(bone.end)
     if (share < 1) {
       strikePlay.elbow.lerp(elbowAt, 1 - share)
-      strikePlay.wrist.lerp(strikePlay.own, 1 - share)
+      strikePlay.wrist.lerp(bone.end, 1 - share)
       strikePlay.hand.slerp(out.q, 1 - share)
     }
     elbowAt.copy(strikePlay.elbow)
