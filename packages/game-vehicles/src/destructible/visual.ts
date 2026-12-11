@@ -672,12 +672,32 @@ export class VehicleVisuals implements CreaseWork {
       return false
     }
     // the skin's height at a point: null where the probe finds no skin near the door's plane, NaN where it finds the wheel or the arch's dark liner
+    // the probe of the impact kit (`probe`), hit for hit, with the car walked once for the whole edge instead of once per point: nothing moves
+    // while the edge is probed, so the world matrices and the meshes a probe may stop on (shown, no mark, no ghost) are the same for every point
+    this.c.root.updateMatrixWorld(true)
+    const toWorld = this.c.vehicle.matrixWorld
+    const toVehicle = new THREE.Matrix4().copy(toWorld).invert()
+    const targets: Object3D[] = [this.c.vehicle]
+    const gather = (o: Object3D): void => {
+      if (!o.visible || o.userData.decal || o.userData.ghost) return
+      targets.push(o)
+      for (const child of o.children) gather(child)
+    }
+    for (const child of this.c.vehicle.children) gather(child)
+    const ray = new THREE.Raycaster()
+    ray.layers.enableAll()
+    ray.far = 3
+    const down = new THREE.Vector3(0, 0, -side).transformDirection(toWorld)
+    const start = side * (Math.max(Math.abs(B.z0), Math.abs(B.z1)) + 1)
     const skinAt = (x: number, y: number): number | null => {
-      const h = this.I.probe(this.c, new THREE.Vector3(x, y, side * (Math.max(Math.abs(B.z0), Math.abs(B.z1)) + 1)), new THREE.Vector3(0, 0, -side), 3) as { p: Vector3; obj: Obj } | null
-      if (!h) return null
-      const dark = (h.obj.material?.color?.getHSL({ h: 0, s: 0, l: 0 }).l ?? 1) < DOOR_LINER_DARK
-      if (onWheel(h.obj) || (dark && !h.obj.userData.doorShell)) return Number.NaN
-      return Math.abs(h.p.z - flat) < DOOR_EDGE_REACH ? h.p.z : null
+      ray.set(new THREE.Vector3(x, y, start).applyMatrix4(toWorld), down)
+      const hit = raycastIndexed(THREE, ray, targets).find((h) => !!h.face)
+      if (!hit) return null
+      const obj = hit.object as Obj
+      const z = hit.point.clone().applyMatrix4(toVehicle).z
+      const dark = (obj.material?.color?.getHSL({ h: 0, s: 0, l: 0 }).l ?? 1) < DOOR_LINER_DARK
+      if (onWheel(obj) || (dark && !obj.userData.doorShell)) return Number.NaN
+      return Math.abs(z - flat) < DOOR_EDGE_REACH ? z : null
     }
     const heights = loop.map((point) => {
       const [x, y] = point

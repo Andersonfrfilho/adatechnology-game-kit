@@ -112,3 +112,63 @@ describe('a door is a closed volume with depth', () => {
     }
   })
 })
+
+describe('the weld of a door skin', () => {
+  /** The weld as it was first written, cells looked up by their name: the reference the hashed weld must give again, edge for edge and in the same order. */
+  const freeEdgesByName = (positions: ArrayLike<number>): number[][] => {
+    const WELD = 1e-5
+    const cellOf = (v: number): number => Math.round(v / WELD)
+    const points: number[] = []
+    const cells = new Map<string, number[]>()
+    const ids: number[] = []
+    for (let i = 0; i < positions.length / 3; i++) {
+      const [x, y, z] = [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!]
+      let found: number | undefined
+      for (let a = -1; a <= 1 && found === undefined; a++)
+        for (let b = -1; b <= 1 && found === undefined; b++)
+          for (let c = -1; c <= 1 && found === undefined; c++)
+            for (const id of cells.get(`${cellOf(x) + a},${cellOf(y) + b},${cellOf(z) + c}`) ?? []) {
+              if (Math.abs(points[id * 3]! - x) <= WELD && Math.abs(points[id * 3 + 1]! - y) <= WELD && Math.abs(points[id * 3 + 2]! - z) <= WELD) {
+                found = id
+                break
+              }
+            }
+      if (found === undefined) {
+        found = points.length / 3
+        points.push(x, y, z)
+        const key = `${cellOf(x)},${cellOf(y)},${cellOf(z)}`
+        cells.set(key, [...(cells.get(key) ?? []), found])
+      }
+      ids.push(found)
+    }
+    const uses = new Map<string, { count: number; from: number; to: number }>()
+    for (let t = 0; t < ids.length; t += 3)
+      for (let k = 0; k < 3; k++) {
+        const a = ids[t + k]!
+        const b = ids[t + ((k + 1) % 3)]!
+        if (a === b) continue
+        const key = a < b ? `${a}:${b}` : `${b}:${a}`
+        const use = uses.get(key)
+        if (use) use.count++
+        else uses.set(key, { count: 1, from: a, to: b })
+      }
+    const corner = (id: number): number[] => [points[id * 3]!, points[id * 3 + 1]!, points[id * 3 + 2]!].map((v) => Math.fround(v))
+    return [...uses.values()].filter((use) => use.count === 1).map((use) => [...corner(use.to), ...corner(use.from)])
+  }
+
+  it('finds the same free edges, in the same order, as the weld by cell name, with corners a hair apart and across cell borders', () => {
+    let seed = 7
+    const random = (): number => {
+      seed = (seed * 16807) % 2147483647
+      return seed / 2147483647
+    }
+    for (const jitter of [0, 4e-6, 9e-6, 2e-5]) {
+      // every corner moved by up to `jitter`: below the weld some corners still meet, above it the skin falls apart into loose triangles
+      const skin = curvedSkin(1).map((v) => v + (random() - 0.5) * 2 * jitter)
+      const shell = doorShell({ positions: skin, side: 1 })
+      const reference = freeEdgesByName(skin)
+      expect(shell.freeEdges).toBe(reference.length)
+      reference.forEach((edge, i) => expect(Array.from(shell.flange.subarray(i * 18, i * 18 + 6))).toEqual(edge))
+    }
+  })
+})
