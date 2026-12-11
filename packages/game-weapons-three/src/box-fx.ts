@@ -24,6 +24,7 @@ import type { ToolMotion } from './fx/tool-motion'
 import type { ItemModels } from './item-models'
 import { BODY_ACTIONS } from './props'
 import { buildWeaponModel } from './weapon-item-model'
+import { handModelOf } from './hand-model'
 
 /** How far from the shoulder pocket of the body (`bodyHold`) the hand reaches with a tool in a blow, metres of a grown body (scaled by the body's arm reach, `reachScale`). */
 const TOOL_REACH = 0.47
@@ -534,7 +535,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     inHand = null
     def = arsenal.weapons.get(weapon) ?? null
     if (!def || BODY_ACTIONS.has(def.id)) return
-    model = buildWeaponModel(THREE, def, options.items)
+    model = handModelOf(THREE, buildWeaponModel(THREE, def, options.items))
     restBox.setFromObject(model)
     inLens = false
     const length = new THREE.Box3().setFromObject(model).getSize(v).x
