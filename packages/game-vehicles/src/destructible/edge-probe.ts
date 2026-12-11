@@ -41,6 +41,8 @@ type MeshEntry = {
   /** per kept triangle: its box seen down the rays (min u, min v, max u, max v), grown by the slack; empty when the rays are not seen down */
   feet: Float64Array
   across: Across | null
+  /** the feet of the rays seen across them (min u, min v, max u, max v): what the grid is laid over */
+  foot: readonly number[] | null
   grid: Grid | null
 }
 type Entry = { mesh: MeshEntry } | { other: Object3D }
@@ -75,9 +77,33 @@ function boundsOf(P: BufferAttribute): Float64Array {
  * `raycastIndexed` itself.
  */
 export function edgeProbe(THREE: Three, targets: readonly Object3D[], toWorld: Matrix4, down: Vector3, rect: EdgeProbeRect): (x: number, y: number) => EdgeHit | undefined {
-  const ray = new THREE.Raycaster()
-  ray.layers.enableAll()
-  ray.far = rect.far
+  const built = buildEdgeProbe(THREE, toWorld, down, rect)
+  for (const object of targets) built.add(object)
+  return built.probe(targets, toWorld, down)
+}
+
+function joined<T extends Uint32Array | Float64Array>(into: T, a: T, b: T): T {
+  into.set(a)
+  into.set(b, a.length)
+  return into
+}
+
+/** The triangles a mesh holds, as the probe's scan of it walks them: what a piece of the scan costs. */
+export function trianglesOf(object: Object3D): number {
+  const geo = (object as Mesh).geometry
+  if (!(object as Mesh).isMesh || !geo?.attributes?.position) return 0
+  return Math.floor((geo.index ? geo.index.count : geo.attributes.position.count) / 3)
+}
+
+/**
+ * `edgeProbe` made a piece at a time: `add` scans one target, or the triangles `from`..`to` of it (the costly part, `trianglesOf` it; the pieces of
+ * a mesh added in order keep what one scan of it keeps), `probe` answers the rays. What a scan keeps is in
+ * the mesh's own frame and the rectangle is the vehicle's, so a car that moves rigidly between the scans and the rays (pushed by the blast) gets the
+ * same triangles; `probe` takes the frame and the way down as they are then. The meshes must keep their shape from the first `add` to the last ray.
+ */
+export function buildEdgeProbe(THREE: Three, toWorld: Matrix4, down: Vector3, rect: EdgeProbeRect): { add(object: Object3D, from?: number, to?: number): void; probe(targets: readonly Object3D[], toWorld: Matrix4, down: Vector3): (x: number, y: number) => EdgeHit | undefined } {
+  const layers = new THREE.Raycaster().layers
+  layers.enableAll()
   const xs = [Math.min(rect.x0, rect.x1), Math.max(rect.x0, rect.x1)]
   const ys = [Math.min(rect.y0, rect.y1), Math.max(rect.y0, rect.y1)]
   // the rays' starts at the rectangle's corners, each followed by where that ray's reach ends
@@ -88,10 +114,47 @@ export function edgeProbe(THREE: Three, targets: readonly Object3D[], toWorld: M
       corners.push(o, o.clone().addScaledVector(down, rect.far))
     }
   const entries: Entry[] = []
-  for (const object of targets) {
-    if (!object.layers.test(ray.layers)) continue
-    if (!indexable(THREE, object)) entries.push({ other: object })
-    else entries.push({ mesh: meshEntry(THREE, object as Mesh, corners, down) })
+  return {
+    add(object, from = 0, to = Infinity) {
+      if (!object.layers.test(layers)) return
+      if (!indexable(THREE, object)) {
+        if (from === 0) entries.push({ other: object })
+        return
+      }
+      const piece = meshEntry(THREE, object as Mesh, corners, down, from, to)
+      const last = entries[entries.length - 1]
+      // the next piece of the mesh scanned last: its triangles follow the ones kept, in index order
+      if (from > 0 && last && 'mesh' in last && last.mesh.mesh === object) {
+        const kept = last.mesh
+        kept.tris = joined(new Uint32Array(kept.tris.length + piece.tris.length), kept.tris, piece.tris)
+        kept.feet = joined(new Float64Array(kept.feet.length + piece.feet.length), kept.feet, piece.feet)
+        kept.grid = null
+      } else entries.push({ mesh: piece })
+      // the mesh's last piece lays its grid: the rays find it ready
+      const entry = (entries[entries.length - 1] as { mesh: MeshEntry }).mesh
+      if (to >= trianglesOf(object) && entry.foot) entry.grid = gridOf(entry.feet, ...(entry.foot as [number, number, number, number]))
+    },
+    probe: (targets, toWorldNow, downNow) => {
+      for (const e of entries) if ('mesh' in e && e.mesh.grid === null && e.mesh.foot) e.mesh.grid = gridOf(e.mesh.feet, ...(e.mesh.foot as [number, number, number, number]))
+      return probeOf(THREE, entries, targets, toWorldNow, downNow, rect, xs, ys)
+    },
+  }
+}
+
+function probeOf(THREE: Three, scanned: readonly Entry[], targets: readonly Object3D[], toWorld: Matrix4, down: Vector3, rect: EdgeProbeRect, xs: number[], ys: number[]): (x: number, y: number) => EdgeHit | undefined {
+  const ray = new THREE.Raycaster()
+  ray.layers.enableAll()
+  ray.far = rect.far
+  // only what is still among the targets (a piece thrown off since its scan is not), where each mesh stands now: as at its scan unless the car moved
+  const live = new Set(targets)
+  const entries = scanned.filter((entry) => live.has('mesh' in entry ? entry.mesh.mesh : entry.other))
+  for (const entry of entries) {
+    if (!('mesh' in entry)) continue
+    const e = entry.mesh
+    const geo = e.mesh.geometry
+    if (geo.boundingSphere === null) geo.computeBoundingSphere()
+    e.sphere.copy(geo.boundingSphere!).applyMatrix4(e.mesh.matrixWorld)
+    e.inverse.copy(e.mesh.matrixWorld).invert()
   }
   const local = new THREE.Ray()
   const a = new THREE.Vector3()
@@ -173,7 +236,8 @@ export function edgeProbe(THREE: Three, targets: readonly Object3D[], toWorld: M
 const slackOf = (...values: number[]): number => PROBE_SLACK * (1 + Math.max(...values.map(Math.abs)))
 
 /** What `raycastIndexed` works out for `mesh` per ray, worked out once, and the triangles a ray from the rectangle (`corners`) can reach. */
-function meshEntry(THREE: Three, mesh: Mesh, corners: readonly Vector3[], down: Vector3): MeshEntry {
+/** The entry of the triangles `from`..`to` of a mesh, its grid left to lay once every piece of it is in. */
+function meshEntry(THREE: Three, mesh: Mesh, corners: readonly Vector3[], down: Vector3, from: number, to: number): MeshEntry {
   const geo = mesh.geometry
   if (geo.boundingSphere === null) geo.computeBoundingSphere()
   const sphere = geo.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld)
@@ -188,6 +252,7 @@ function meshEntry(THREE: Three, mesh: Mesh, corners: readonly Vector3[], down: 
     tris: new Uint32Array(0),
     feet: new Float64Array(0),
     across: null,
+    foot: null,
     grid: null,
   }
   const swept = corners.map((p) => p.clone().applyMatrix4(inverse))
@@ -235,8 +300,8 @@ function meshEntry(THREE: Three, mesh: Mesh, corners: readonly Vector3[], down: 
   const count = ix ? ix.count : P.count
   const first = Math.max(0, geo.drawRange.start)
   const last = Math.min(count, geo.drawRange.start + geo.drawRange.count)
-  const t0 = Math.ceil(first / 3)
-  const t1 = Math.floor(last / 3)
+  const t0 = Math.max(Math.ceil(first / 3), from)
+  const t1 = Math.min(Math.floor(last / 3), to)
   const ti = builtRayIndex(geo)
   const tris: number[] = []
   const feet: number[] = []
@@ -293,7 +358,7 @@ function meshEntry(THREE: Three, mesh: Mesh, corners: readonly Vector3[], down: 
   if (!seen) return entry
   entry.feet = Float64Array.from(feet)
   entry.across = { ux: u.x, uy: u.y, uz: u.z, vx: v.x, vy: v.y, vz: v.z }
-  entry.grid = gridOf(entry.feet, fu0, fv0, fu1, fv1)
+  entry.foot = [fu0, fv0, fu1, fv1]
   return entry
 }
 

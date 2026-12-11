@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { edgeProbe } from '../src/destructible/edge-probe'
+import { buildEdgeProbe, edgeProbe, trianglesOf } from '../src/destructible/edge-probe'
 import { raycastIndexed, triIndexOf } from '../src/tri-index'
 
 /** The bits of a hit: the object and every number of the point, -0 and NaN told apart. */
@@ -68,6 +68,25 @@ describe('the probe along a door’s edge', () => {
         if (got) hits++
       }
     expect(hits).toBeGreaterThan(500)
+  })
+
+  it('scanned a piece of each mesh at a time, in any size of piece, answers every ray as scanned whole', () => {
+    const { vehicle, targets } = scene()
+    const toWorld = vehicle.matrixWorld
+    const down = new THREE.Vector3(0, 0, -1).transformDirection(toWorld)
+    const rect = { x0: -1.4, x1: 1.3, y0: -0.45, y1: 0.4, start: 2, far: 3 }
+    const whole = edgeProbe(THREE, targets, toWorld, down, rect)
+    for (const size of [1, 7, 500, 4096]) {
+      const built = buildEdgeProbe(THREE, toWorld, down, rect)
+      for (const t of targets) for (let from = 0; from === 0 || from < trianglesOf(t); from += size) built.add(t, from, from + size)
+      const probe = built.probe(targets, toWorld, down)
+      for (let i = -2; i <= 42; i += 2)
+        for (let j = -2; j <= 22; j += 2) {
+          const x = rect.x0 + ((rect.x1 - rect.x0) * i) / 40
+          const y = rect.y0 + ((rect.y1 - rect.y0) * j) / 20
+          expect(bitsOf(probe(x, y))).toBe(bitsOf(whole(x, y)))
+        }
+    }
   })
 
   it('takes the first of two meshes in the same plane, as the sorted hits do', () => {
