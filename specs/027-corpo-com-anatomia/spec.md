@@ -1,6 +1,6 @@
 # 027 — Corpo com anatomia
 
-Pedido do dono (2026-12-11): "faz a anatomia direito de todo o corpo do personagem", "a anatomia é prioridade", "deve ter sala de teste", "deve ficar no SDK". Na mesma conversa:
+Pedido do dono (2026-12-11; "porque é dela que outras animações de movimento saem"): "faz a anatomia direito de todo o corpo do personagem", "a anatomia é prioridade", "deve ter sala de teste", "deve ficar no SDK". Na mesma conversa:
 escudo na outra mão, destro e canhoto, armas de duas mãos, defesa com o item da mão, golpes de mão (ataque e defesa), chute e defesa com a perna, levar golpe dependendo de onde
 pegar, olhos que piscam, respiração do corpo.
 
@@ -37,6 +37,11 @@ Um corpo único no SDK, para jogador, pessoas, fardados e zumbis (a multidão in
 5. **Esquerda e direita com uma convenção só**, e mão dominante como propriedade do personagem.
 6. **Vida**: respiração de caixa torácica e ombros ligada ao fôlego; olhos que piscam e olham dentro do limite de olho e pescoço. Dado por tipo (zumbi não respira igual).
 7. **Reação a golpe por zona, lado e força**, para jogador e personagens, em 1ª e 3ª pessoa.
+10. **Órgãos** (dono, 2026-12-11): cérebro, olhos, coração, pulmões, fígado, estômago, intestinos, rins, grandes vasos e medula como volumes dentro dos segmentos, na posição
+   e no tamanho da tabela anatômica (fonte na fase 0), presos ao esqueleto (acompanham a pose). O acerto (tiro, lâmina, golpe) é resolvido pelo caminho dentro do corpo: o que
+   atravessa, em que ordem, com osso na frente ou não (costela, crânio). Cada órgão tem a sua consequência como dado (sangramento, fôlego, consciência, perna que não responde),
+   lida pelo `game-player`/`game-infection`/zumbis (no zumbi só o cérebro para). Levantar antes o que `game-characters/src/damage` e as feridas já têm (§1). Guardas: todo órgão
+   dentro do seu segmento em todo corpo do catálogo e em toda pose; trajetórias de referência (frente, lado, costas) acertam os órgãos esperados.
 8. **Sala de teste** `examples/characters-test-area` (`?area=`), regra §4: cada junta varrida de limite a limite, cada corpo do catálogo (altura × sexo × idade × tipo), cada
    reação, com print por câmera (§5), e os contratos genéricos em `game-test-room`/`game-contracts`.
 9. **Guardas de catálogo** (specs 024/025): todo corpo e todo clipe do catálogo passam pelas guardas de limite, proporção, cápsula = desenho, equilíbrio e simetria; corpo, clipe

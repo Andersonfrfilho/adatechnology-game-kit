@@ -45,6 +45,10 @@ task; saída longa em arquivo.
 - [ ] T4.2 Olhos: piscar e olhar com limite; levantar antes o que o rosto desenhado tem.
 - [ ] T4.3 Reação a golpe por zona × lado × força; o jogador apanha com zona; o golpe do jogador alcança as pernas. Guarda: toda combinação tem reação dentro dos limites.
 
+- [ ] T4.4 🧠 Desenho dos órgãos: lista, volumes (elipsoides/cápsulas no quadro do segmento), tabela de posição com fonte, ossos que protegem, consequência por órgão como dado.
+- [ ] T4.5 Órgãos puros em `game-characters` + resolução do caminho do acerto dentro do corpo; guardas `organs-inside-body` e `organ-paths`.
+- [ ] T4.6 Sala: vista de raio-x do corpo (órgãos e ossos) e trajetórias de teste com print.
+
 ## Fase 5 — Fecho
 > 🤖 Modelo: `sonnet` (`haiku` para T5.2)
 
