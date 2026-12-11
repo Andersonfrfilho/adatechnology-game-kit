@@ -193,7 +193,11 @@ describe('T6.26: cars run over the crowd (veiculos.md 7.8)', () => {
     expect(first.hits).toBeGreaterThan(4)
     expect(JSON.parse(first.registry).length).toBeGreaterThan(0)
     expect(second).toEqual(first)
-    expect(first.hash).toBe('725bab10')
+    // The recorded scene, not determinism (that is the line above): Jolt orders the contacts it solves by the
+    // ids of their bodies, so any body made before the corpses (a hull's stand-in boxes, even a still box far
+    // away) shifts the ids and gives another, equally reproducible, scene. Record the new hash when a change
+    // adds or removes a body on purpose; a hash that differs between the two runs is the real failure.
+    expect(first.hash).toBe('9a87b2b6')
   })
 
   it('the heap is what it was after three warm-up cycles: makes and throws away the run-over, the agents and the corpses', { timeout: 120000 }, async () => {
