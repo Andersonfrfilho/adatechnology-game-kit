@@ -65,7 +65,7 @@ export type WeaponThrow = {
   /** The tool picked up goes back into the world at the feet as the object it was, damage and all. */
   putDown(): void
   /** The tool picked up goes back into the world upright at `point` (e.g. a skillet set on a burner), damage and all. */
-  putDownAt(point: Vec3): boolean
+  putDownAt(point: Vec3, yaw?: number): boolean
   /** An object taken out of the world comes back with its damage: at the feet, or ahead along the aim when `thrown`. */
   respawn(itemId: string, saved: SavedObject | null, thrown: boolean): string
   /** The weapon picked up as `objectId` gets back the rounds and accessories it was thrown with; false for an object that was never a weapon in hand. */
@@ -157,12 +157,12 @@ export const createWeaponThrow = (host: WeaponThrowHost): WeaponThrow => {
       const objectId = respawn(tool.itemId, tool.saved, false)
       host.report('drop', { objectId, itemId: tool.itemId, name: tool.name })
     },
-    putDownAt(point) {
+    putDownAt(point, yawOverride) {
       const tool = host.carried.get()
       if (!tool) return false
       host.carried.set(null)
       host.release(tool.weaponId)
-      const yaw = host.feet().yaw
+      const yaw = yawOverride ?? host.feet().yaw
       // cast_iron_skillet's pan bowl is centered at local x = -0.09 m (handle extends to +X), so shift spawn by +0.09 m along local +X to center the pan on the burner
       const at: Vec3 = tool.itemId === 'cast_iron_skillet' || tool.itemId === 'item_cast_iron_skillet'
         ? [point[0] + 0.09 * Math.cos(yaw), point[1], point[2] - 0.09 * Math.sin(yaw)]

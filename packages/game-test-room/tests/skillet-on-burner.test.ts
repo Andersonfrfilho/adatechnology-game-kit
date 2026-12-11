@@ -23,13 +23,13 @@ function skilletModule(): TestableModule {
         ...(use ? { use } : {}),
         build: () => {
           const g = new THREE.CylinderGeometry(0.125, 0.125, sy, 12)
-          g.translate(0, sy / 2, 0)
+          g.translate(-0.09, sy / 2, 0)
           const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial())
           m.name = 'test_skillet_mesh'
           return m
         },
         spec: {
-          parts: [{ id: 'body', shape: { kind: 'cylinder' as const, radius: 0.125, height: sy }, position: [0, sy / 2, 0] as const, material: 'steel' as const, thickness: 0.003 }],
+          parts: [{ id: 'body', shape: { kind: 'cylinder' as const, radius: 0.125, height: sy }, position: [-0.09, sy / 2, 0] as const, material: 'steel' as const, thickness: 0.003 }],
           joints: [],
         },
       },
@@ -97,6 +97,57 @@ describe('10.1: frigideira de ferro (cast_iron_skillet) é arma e peça de cozin
           }
         }
       }
+    } finally {
+      room.dispose()
+    }
+  })
+
+  it('ao colocar 4 frigideiras com parede atrás do fogão, gira os cabos para evitar a parede e as outras panelas', async () => {
+    const { room } = await householdRoom()
+    room.loadModule(skilletModule())
+    room.loadModule({
+      id: 'test_wall',
+      name: 'Test wall',
+      group: 'Props',
+      items: () => [
+        {
+          id: 'back_wall',
+          name: 'Back wall',
+          movable: false,
+          build: () => new THREE.Mesh(new THREE.BoxGeometry(2, 2.5, 0.2), new THREE.MeshBasicMaterial()),
+          spec: { parts: [{ id: 'wall', shape: { kind: 'box' as const, size: [2, 2.5, 0.2] as const }, position: [0, 1.25, 0] as const, material: 'concrete' as const, massKg: 0 }], joints: [] },
+        },
+      ],
+      scenarios: () => [],
+    })
+    try {
+      room.spawn('back_wall', [0, 0, -2.95], 0)
+      const stove = room.spawn('stove', [0, 0, -2.5], 0)
+      runFor(room, 0.2)
+
+      const burnerControls = ['control:use.put_on_burner_1', 'control:use.put_on_burner_2', 'control:use.put_on_burner_3', 'control:use.put_on_burner_4']
+      const placedIds: string[] = []
+      for (const control of burnerControls) {
+        const skillet = room.spawn('cast_iron_skillet', [0, 0, -0.8], 0)
+        runFor(room, 0.1)
+        lookAt(room, skillet.root)
+        expect(room.grab(), control).toBe(true)
+        runFor(room, 0.5)
+        lookAt(room, stove.root)
+        press('KeyU')
+        expect(menuIsOpen()).toBe(true)
+        expect(choose(control), control).toBe(true)
+        runFor(room, 0.4)
+        const spawned = room.spawned().filter((s) => s.itemId === 'cast_iron_skillet' && !placedIds.includes(s.objectId))
+        expect(spawned.length).toBeGreaterThanOrEqual(1)
+        const newest = spawned.at(-1)!
+        placedIds.push(newest.objectId)
+        expect(newest.root.position.y, `${control}: stays on stove`).toBeGreaterThan(0.75)
+        // Handle tip along local +X must not cross into the back wall (z <= -2.85)
+        const handleTip = new THREE.Vector3(0.21, 0, 0).applyQuaternion(newest.root.quaternion).add(newest.root.position)
+        expect(handleTip.z, `${control}: handle clear of back wall`).toBeGreaterThan(-2.85)
+      }
+      expect(placedIds).toHaveLength(4)
     } finally {
       room.dispose()
     }
