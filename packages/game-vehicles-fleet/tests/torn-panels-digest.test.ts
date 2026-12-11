@@ -40,8 +40,11 @@ const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_fron
    under the rear skirt (hitch-seat.ts) and became a receiver, a swan neck, a collar and a ball instead of a bar and a ball: 930 to 932 nodes. Retaken when a cut that takes every triangle of a mesh stopped leaving that
    mesh, empty, on the car (a shot read it and threw): 932 to 922 nodes, the ten that go drew nothing, and the 922 left are main's bit for bit.
    Retaken with the review of the sedan's front and rear (2026-12-04): the windshield and the rear window sit on the greenhouse shell with one rubber
-   ring each instead of four bars, each lamp has a dark rim, each plate a holder and the hood's opening a flange: 922 to 923 nodes. */
-const GOLDEN_DIGEST = '923:443365879'
+   ring each instead of four bars, each lamp has a dark rim, each plate a holder and the hood's opening a flange: 922 to 923 nodes. Retaken when a
+   blast decided the doors it tears off before its dent (blast-tear.ts): the four doors torn here take their skin off the body before the dent and
+   the dent bends the pieces with it, instead of cutting a body already dented; what hangs on each hinge is measured on the undented side: 923 to
+   924 nodes. */
+const GOLDEN_DIGEST = '924:3676839703'
 
 function digestOf(root: Object3D): string {
   let h = 2166136261

@@ -202,6 +202,8 @@ export class VehicleVisuals implements CreaseWork {
   private readonly syncPlates = new Map<string, () => void>()
   /** Doors and lids whose own skin was cut from the body and hung on the hinge (true), or that had none to take and keep the plate (false). */
   private readonly skins = new Map<string, boolean>()
+  /** Doors cut ahead of a blast's dent (`cutBeforeDent`), with what hangs on their hinge when they come off. */
+  private readonly tornAhead = new Map<string, Obj[]>()
   /** How high each door's cut reaches. */
   private readonly doorTops = new Map<string, number>()
   /**
@@ -303,6 +305,32 @@ export class VehicleVisuals implements CreaseWork {
   /** Lets go of what this car keeps for later (the doors' skins cut ahead of time). */
   dispose(): void {
     this.doorSkins?.dispose()
+    this.tornAhead.clear()
+  }
+  /**
+   * The doors a blast tears off take their skin off the body before its dent (`doorsTornBy`): the body is still what the workers cut ahead of time, so the
+   * cut is theirs, and the dent then bends the door's sheet and shell with the body (they join `c.deform` until `takeSkin` hangs them on the hinge).
+   */
+  cutBeforeDent(ids: readonly string[]): void {
+    const dent: Obj[] = []
+    for (const id of ids) {
+      const p = this.byId.get(id)
+      const piv = this.plates.get(id)
+      const z = p && this.zone(p)
+      if (!p || !z || p.role !== 'door' || !piv || piv.parent !== this.c.vehicle || this.skins.has(id) || this.gone.has(id) || this.tornAhead.has(id)) continue
+      // a door standing open already hangs its skin on the hinge
+      if (Math.abs(piv.rotation.x) + Math.abs(piv.rotation.y) + Math.abs(piv.rotation.z) > 1e-3) continue
+      this.c.root.updateMatrixWorld(true)
+      try {
+        const { objs, skin } = this.cutDoor(id, p, z, this.I.worldInverseOf(this.c), piv, true)
+        this.tornAhead.set(id, objs)
+        dent.push(...skin)
+      } catch {
+        // cut again when it comes off, as before
+      }
+    }
+    const deform: Mesh[] = this.c.deform ?? []
+    for (const o of dent) if ((o as Mesh).isMesh && o.parent && !deform.includes(o as Mesh)) deform.push(o as Mesh)
   }
 
   // ---- lookups -----------------------------------------------------------------------------------------------------------------------------
@@ -502,40 +530,9 @@ export class VehicleVisuals implements CreaseWork {
     let objs: Obj[] = []
     try {
       if (p.role === 'door') {
-        const [u0, u1, v0, top] = this.doorRect(z)
-        this.doorTops.set(id, top)
-        // cut ahead of time by the workers when the car is as the job read it; otherwise here, in this frame
-        const cached = this.doorSkins?.take(id, inv) ?? null
-        let pcs: Obj[]
-        let dirty: Set<Obj>
-        if (cached) {
-          pcs = cached.pieces as Obj[]
-          dirty = cached.dirty as Set<Obj>
-        } else {
-          dirty = new Set<Obj>()
-          // down to where the side turns under the car: the rocker below stays on the body, or the door's edge folds 20 cm deep under it
-          const rect = [u0, u1, Math.max(v0, this.sideFaceBottom(z, inv)), top]
-          pcs = (I.cutPanel(this.c, z, rect, true, dirty, { anyN: true }) as Array<{ mesh?: Obj }>).map((x) => x.mesh).filter((m): m is Obj => !!m)
-        }
-        // torn off by a blast, the body's normals are smoothed over the next frames, never all in the frame of the blast
-        if (torn) this.mendLater(dirty)
-        else this.mend(dirty)
-        if (pcs.length) {
-          // the cut reaches into the body behind the door (a wheel house, the floor): that goes back to the body instead of hanging under the open door
-          if (!cached) leaveDeepSkinOnBody(this.THREE, pcs, { toVehicle: inv, side: z.side < 0 ? -1 : 1, depth: DOOR_SKIN_DEPTH })
-          const panes = this.leafGlass.get(z.id) ?? []
-          const seals = panes.map((g) => I.paneSeals.get(g) as Obj | undefined).filter((s): s is Obj => !!s)
-          const mirrors = this.mirrorsOn(z)
-          const frames = this.framesAround(panes, inv)
-          const thin = I.followersIn(this.c, z, inv) as Obj[]
-          const followers = [...thin, ...this.doorTrimIn(z, inv).filter((o) => !thin.includes(o))]
-            .filter((o) => !this.takeSeam(o, id, z, inv) && !this.inFloor(o, piv, z, inv))
-            .map((o) => this.fitToDoor(o, z, inv))
-            .filter((o): o is Obj => o !== null)
-          // the channel at the end of the door's window stays on the body, hidden while the door stands open (the door's own frame closes its window)
-          for (const channel of this.channelsOf(z, inv)) this.seams.set(channel, (this.seams.get(channel) ?? new Set<string>()).add(id))
-          objs = [...pcs, ...this.shellOf(pcs, z, inv, undefined, this.cardPlane(followers, z), cached?.shell), ...followers.filter((o) => !o.userData.doorChannel), ...panes, ...seals, ...mirrors, ...frames.filter((o) => !o.userData.doorChannel)]
-        }
+        // cut before the blast's dent when the blast tears it off (`cutBeforeDent`); otherwise here
+        objs = this.tornAhead.get(id) ?? this.cutDoor(id, p, z, inv, piv, torn).objs
+        this.tornAhead.delete(id)
       } else {
         const opening = this.lidOpening(p, z)
         const region = opening.region
@@ -579,6 +576,48 @@ export class VehicleVisuals implements CreaseWork {
     piv.quaternion.copy(q)
     this.c.root.updateMatrixWorld(true)
     return objs.length > 0
+  }
+  /**
+   * Cuts a door's skin out of the body with what goes with it (window, seals, mirror, frame, trim), still hanging on the vehicle: the pieces to hang on the
+   * hinge (`objs`) and, of them, the door's own sheet and shell (`skin`). The hinge closed.
+   */
+  private cutDoor(id: string, p: PartDef, z: DamageZone, inv: Matrix4, piv: Object3D, torn: boolean): { objs: Obj[]; skin: Obj[] } {
+    const I = this.I
+    const [u0, u1, v0, top] = this.doorRect(z)
+    this.doorTops.set(id, top)
+    // cut ahead of time by the workers when the car is as the job read it; otherwise here, in this frame
+    const cached = this.doorSkins?.take(id, inv) ?? null
+    let pcs: Obj[]
+    let dirty: Set<Obj>
+    if (cached) {
+      pcs = cached.pieces as Obj[]
+      dirty = cached.dirty as Set<Obj>
+    } else {
+      dirty = new Set<Obj>()
+      // down to where the side turns under the car: the rocker below stays on the body, or the door's edge folds 20 cm deep under it
+      const rect = [u0, u1, Math.max(v0, this.sideFaceBottom(z, inv)), top]
+      pcs = (I.cutPanel(this.c, z, rect, true, dirty, { anyN: true }) as Array<{ mesh?: Obj }>).map((x) => x.mesh).filter((m): m is Obj => !!m)
+    }
+    // torn off by a blast, the body's normals are smoothed over the next frames, never all in the frame of the blast
+    if (torn) this.mendLater(dirty)
+    else this.mend(dirty)
+    if (!pcs.length) return { objs: [], skin: [] }
+    // the cut reaches into the body behind the door (a wheel house, the floor): that goes back to the body instead of hanging under the open door
+    if (!cached) leaveDeepSkinOnBody(this.THREE, pcs, { toVehicle: inv, side: z.side < 0 ? -1 : 1, depth: DOOR_SKIN_DEPTH })
+    const panes = this.leafGlass.get(z.id) ?? []
+    const seals = panes.map((g) => I.paneSeals.get(g) as Obj | undefined).filter((s): s is Obj => !!s)
+    const mirrors = this.mirrorsOn(z)
+    const frames = this.framesAround(panes, inv)
+    const thin = I.followersIn(this.c, z, inv) as Obj[]
+    const followers = [...thin, ...this.doorTrimIn(z, inv).filter((o) => !thin.includes(o))]
+      .filter((o) => !this.takeSeam(o, id, z, inv) && !this.inFloor(o, piv, z, inv))
+      .map((o) => this.fitToDoor(o, z, inv))
+      .filter((o): o is Obj => o !== null)
+    // the channel at the end of the door's window stays on the body, hidden while the door stands open (the door's own frame closes its window)
+    for (const channel of this.channelsOf(z, inv)) this.seams.set(channel, (this.seams.get(channel) ?? new Set<string>()).add(id))
+    const shell = this.shellOf(pcs, z, inv, undefined, this.cardPlane(followers, z), cached?.shell)
+    const objs = [...pcs, ...shell, ...followers.filter((o) => !o.userData.doorChannel), ...panes, ...seals, ...mirrors, ...frames.filter((o) => !o.userData.doorChannel)]
+    return { objs, skin: [...pcs, ...shell] }
   }
   /** The skin closed into a door with depth: the fold all round its real edge, in the paint, and the inner panel behind it, in the door card's grey. */
   /** Where the body's side under a door stops being a face and turns in under the car (`sideFaceBottom`). */
