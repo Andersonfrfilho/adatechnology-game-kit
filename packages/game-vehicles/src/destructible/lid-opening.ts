@@ -22,10 +22,10 @@ export type LidKind = 'trunk' | 'tailgate' | 'drop_gate' | 'panel'
 
 /**
  * A region's signed distance as numbers, not a closure: the same arithmetic runs in the frame and in a worker (`lidSdfOf`). A trunk lid is the strip of the rear face
- * between the seam's uprights and the outline drawn on top of the deck, a tailgate its lower panel and its window's frame, anything else a box.
+ * between the seam's uprights and the outline drawn on top of the deck, a tailgate its lower panel and its window's frame, anything else the box of its extent.
  */
 export type LidSdfShape =
-  | { readonly kind: 'box'; readonly box: ZoneBox }
+  | { readonly kind: 'extent'; readonly box: ZoneBox }
   | {
       readonly kind: 'trunk'
       readonly edge: number
@@ -191,7 +191,7 @@ export function polygonSdf(points: ReadonlyArray<readonly [number, number]>, u: 
 
 /** The signed distance of a region given as numbers (`LidSdfShape`): what `LidRegion.sdf` answers. */
 export function lidSdfOf(shape: LidSdfShape): (x: number, y: number, z: number) => number {
-  if (shape.kind === 'box') {
+  if (shape.kind === 'extent') {
     const { box } = shape
     return (x, y, z) => boxSdf(box, x, y, z)
   }
@@ -334,7 +334,7 @@ export function lidOpeningOf(input: LidOpeningInput): LidOpening {
     const floor = input.bed?.y ?? box.y0
     const bounds: ZoneBox = { x0: box.x0, x1: innerRear + GATE_LINER, y0: floor, y1: box.y1 + GATE_OVER_TOP, z0: box.z0, z1: box.z1 }
     const rear = skin.rear(floor + SKIN_PROBE_INSET, cz) ?? box.x0 + REAR_SKIN_FALLBACK
-    return { kind: 'drop_gate', region: regionOf({ kind: 'box', box: bounds }, bounds, GATE_OUTWARD, true), hinge: { x: rear + GATE_HINGE_INSET, y: floor }, openAngle: DROP_GATE_OPEN, takesRearGlass: false, bay: null }
+    return { kind: 'drop_gate', region: regionOf({ kind: 'extent', box: bounds }, bounds, GATE_OUTWARD, true), hinge: { x: rear + GATE_HINGE_INSET, y: floor }, openAngle: DROP_GATE_OPEN, takesRearGlass: false, bay: null }
   }
   const seam = readSeam(input.seam)
   if (seam && kind === 'trunk') {
@@ -375,5 +375,5 @@ export function lidOpeningOf(input: LidOpeningInput): LidOpening {
   const hingeY = Math.min(box.y1 - PANEL_HINGE_INSET, skin.top(hingeX, cz) ?? Infinity)
   const tub = bayOf(input, { x1: box.x1 - PANEL_INSET, top: hingeY, halfWidth: (box.z1 - box.z0) / 2 })
   const bay = tub ? { ...tub, ...lipOf({ skin, tub, bottom: bounds.y0, halfWidth: (bounds.z1 - bounds.z0) / 2 }) } : null
-  return { kind: 'panel', region: regionOf({ kind: 'box', box: bounds }, bounds, LID_OUTWARD), hinge: { x: hingeX, y: hingeY }, openAngle: -TRUNK_LID_OPEN, takesRearGlass: false, bay }
+  return { kind: 'panel', region: regionOf({ kind: 'extent', box: bounds }, bounds, LID_OUTWARD), hinge: { x: hingeX, y: hingeY }, openAngle: -TRUNK_LID_OPEN, takesRearGlass: false, bay }
 }
