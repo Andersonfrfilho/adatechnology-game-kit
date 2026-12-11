@@ -4,6 +4,7 @@ import { BodyLimitError, DEFAULT_MATERIAL, FIXED_LAYERS, LAYERS, LAYER_PAIRS } f
 import type {
   BodyDesc,
   BodyId,
+  StandInBox,
   CharacterDesc,
   CharacterId,
   CharacterShape,
@@ -41,6 +42,8 @@ import { makeListener } from './contacts'
 import type { BodyEntry, JointEntry, JoltCharacter, RagdollEntry, VehicleEntry, WatchedContacts } from './entries'
 import { earlySleeperOf, sleepEarly } from './early-sleep'
 import type { EarlySleeper } from './early-sleep'
+import { createStandIn } from './stand-ins'
+import type { StandIn } from './stand-ins'
 import { roll, touch, updateFriction } from './friction'
 import { breakJoints, createGroup, createJoint, createRagdoll, jointAngles, releaseGroup, removeJoint, removeRagdoll } from './joints'
 import { boundsCastAll, contactBodies, overlapShape, overlapSphere, penetration, rayAll, rayFirst, sphereCastAll } from './queries'
@@ -59,6 +62,17 @@ import { createVehicle, driveVehicle, rebuildVehicle, removeVehicle, settleVehic
 import { readContacts, watchContacts } from './watched-contacts'
 
 const NO_HIT = (): void => undefined
+
+/** The box around a body's shape, in its frame (from its origin): a hull's stand-in until its host names the boxes. */
+const boundsBoxOf = (body: JoltNS.Body): readonly StandInBox[] => {
+  const shape = body.GetShape()
+  const bounds = shape.GetLocalBounds()
+  // the shape's bounds are about its centre of mass; the body's pose is its origin
+  const mass = shape.GetCenterOfMass()
+  const centre = bounds.GetCenter()
+  const extent = bounds.GetExtent()
+  return [{ center: [centre.GetX() + mass.GetX(), centre.GetY() + mass.GetY(), centre.GetZ() + mass.GetZ()], half: [extent.GetX(), extent.GetY(), extent.GetZ()], rotation: [0, 0, 0, 1] }]
+}
 
 /**
  * The kit's physics contract over one Jolt `PhysicsSystem`. Its fields without `private` are the adapter's own: the files beside this one (contacts, friction,
@@ -159,6 +173,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   readonly sweepers = new Map<number, boolean>()
   /** The bodies that sleep by their own rule (`BodyDesc.sleep`), by body key. */
   readonly earlySleepers = new Map<number, EarlySleeper>()
+  /** The stand-in boxes of every hull (a body of layer `vehicle`), by the hull's id (`setStandIns`). */
+  private readonly standIns = new Map<number, StandIn>()
   /** `WorldDesc.shortestTurnStep`. */
   readonly shortestTurnStep: number
   /** Jolt's share of an overlap it pushes out in a step (`perStep`), as the world was made with it. */
@@ -345,6 +361,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     if (desc.continuous && desc.motion === 'dynamic') this.sweepers.set(key, true)
     const sleeper = earlySleeperOf(desc, body.GetShape().GetLocalBounds().GetExtent().Length())
     if (sleeper) this.earlySleepers.set(key, sleeper)
+    if (desc.layer === 'vehicle' && desc.motion === 'dynamic') this.standIns.set(key, createStandIn(this, key as BodyId, boundsBoxOf(body), desc.user))
     const mp = desc.motion === 'dynamic' ? body.GetMotionProperties().GetInverseMass() : 0
     const entry: BodyEntry = {
       body,
@@ -383,7 +400,18 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     const key = this.register(desc, body)
     if (hulls) this.hulls.set(key, hulls)
     this.bi.AddBody(body.GetID(), desc.sleeping || desc.motion === 'static' ? this.J.EActivation_DontActivate : this.J.EActivation_Activate)
+    this.makeStandIns([key])
     return key
+  }
+
+  /** The stand-in bodies of hulls just added: a body limit met here takes the hulls back out, so no hull is left without its boxes. */
+  private makeStandIns(keys: readonly BodyId[]): void {
+    try {
+      for (const key of keys) this.standIns.get(key)?.make()
+    } catch (error) {
+      for (const key of keys) this.removeBody(key)
+      throw error
+    }
   }
 
   createBodies(descs: readonly BodyDesc[]): BodyId[] {
@@ -421,6 +449,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.bi.AddBodiesFinalize(ref, descs.length, state, J.EActivation_DontActivate)
     J.destroy(ids)
     for (let i = 0; i < descs.length; i++) if (!descs[i].sleeping && descs[i].motion !== 'static') this.bi.ActivateBody(this.entry(out[i]).id)
+    this.makeStandIns(out)
     return out
   }
 
@@ -482,6 +511,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.rollers.delete(id)
     this.sweepers.delete(id)
     this.earlySleepers.delete(id)
+    this.standIns.get(id)?.dispose()
+    this.standIns.delete(id)
   }
 
   /**
@@ -501,6 +532,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.bi.SetShape(e.id, made, dynamic && !kit, this.J.EActivation_Activate)
     if (kit) this.putMass(e, made, kit)
     made.Release()
+    this.standIns.get(id)?.refit(boundsBoxOf(e.body))
   }
 
   updateHeights(id: BodyId, region: HeightRegion, heights: ArrayLike<number>): boolean {
@@ -715,6 +747,11 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.bi.InvalidateContactCache(this.entry(a).id)
   }
 
+  ignoredWith(id: BodyId): readonly BodyId[] {
+    const low = id & 0xffff
+    return [...(this.ignoredBy.get(low) ?? [])].map((key) => (Math.floor(key / 65536) === low ? key % 65536 : Math.floor(key / 65536)) as BodyId)
+  }
+
   /** Puts an ignored pair key in the set and in the per-body index (also what a saved state restores). */
   addIgnoredKey(key: number): void {
     this.ignored.add(key)
@@ -786,6 +823,14 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     return jointAngles(this, id)
   }
 
+  setStandIns(hull: BodyId, boxes: readonly StandInBox[]): void {
+    this.standIns.get(hull)?.setBoxes(boxes)
+  }
+
+  standInOf(hull: BodyId): BodyId | undefined {
+    return this.standIns.get(hull)?.id()
+  }
+
   createVehicle(desc: VehicleDesc): VehicleId {
     return createVehicle(this, desc)
   }
@@ -824,6 +869,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
 
   setChildShape(id: BodyId, child: number, shape: ShapeDesc | null, pose?: { readonly position: Vec3; readonly rotation?: Quat }): void {
     setChildShape(this, id, child, shape, pose)
+    this.standIns.get(id)?.refit(boundsBoxOf(this.entry(id).body))
   }
 
   setMassProperties(id: BodyId, properties: MassProperties): void {
@@ -832,6 +878,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     if (properties.centreOfMass) moveCentreOfMass(this, e, properties.centreOfMass)
     e.kitMass = properties.inertia ? { mass: properties.mass, inertia: properties.inertia } : { mass: properties.mass }
     this.putMass(e, e.body.GetShape(), e.kitMass)
+    this.standIns.get(id)?.refit(boundsBoxOf(e.body))
   }
 
   setMotionQuality(id: BodyId, quality: 'discrete' | 'linearCast'): void {
@@ -951,6 +998,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   /** One step of `h` with no accumulator and no clearing: the loop's (`createPhysicsLoop`) calls this once per fixed step and `clearEvents` once per frame. */
   stepFixed(h: number): void {
     this.stepCount++
+    for (const standIn of this.standIns.values()) standIn.step(h)
     // which bodies are swept is settled once, for the fixed step: by step h, as without the cut (a cut step would let a body move n times faster along with
     // what carries it before it is swept again); Jolt then sweeps a swept body in each step it moves its cast share in
     if (this.sweepers.size > 0) settleSweeps(this, h)
@@ -983,7 +1031,9 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   }
 
   restoreState(data: Uint8Array): boolean {
-    return restoreState(this, data)
+    if (!restoreState(this, data)) return false
+    for (const standIn of this.standIns.values()) standIn.reset()
+    return true
   }
 
   /** The whole wasm heap (bytes): fixed in this build, shared by every world. */
