@@ -1,0 +1,112 @@
+/**
+ * The consequences of a blast that need not show in the blast's own frame (a door's skin hung on its hinge, the band round its edge, the strip
+ * across it, the throw of what came off), each run in a fixed later step of the vehicle's simulation instead of all in the frame of the flash.
+ *
+ * A table, never a clock (as `EVENT_APPLY_WEIGHT` of game-destruction-three): every step carries a weight in fixed units, and the step it runs in is
+ * decided when it is queued, from the weights already queued and the budget of a step alone. The same blast gives the same schedule on any machine,
+ * with the doors' skins cut by the workers or by the main thread (§14): what may differ from cutting it all in the blast's frame is only the delay.
+ */
+
+/** Units one fixed step runs at most: ~4 ms of the costs the weights were measured from (node, midsize sedan, 2026-12-11). */
+export const CONSEQUENCE_UNITS_PER_STEP = 1000
+
+/**
+ * What a step of each kind costs, in units of `CONSEQUENCE_UNITS_PER_STEP` (1 unit ~ 4 µs). Measured in node on the midsize sedan (2026-12-11):
+ * hanging a door's cut skin on its hinge ~1.5 ms; the probe of its edge ~0.1 µs a triangle scanned (`edgeScan` is per thousand triangles), its
+ * rays and band ~2 ms a side; the strip across a door ~4 ms; throwing a part off ~0.5 ms; any other part's visual ~2 ms.
+ */
+export const CONSEQUENCE_WEIGHT = {
+  skin: 400,
+  edgeScan: 25,
+  edgeSide: 500,
+  strips: 1000,
+  fling: 150,
+  part: 500,
+} as const
+
+export type ConsequenceKind = keyof typeof CONSEQUENCE_WEIGHT
+
+/** One step as it was queued: what it is, its weight, and the step of the queue it runs in. */
+export interface ConsequenceEntry {
+  readonly kind: ConsequenceKind
+  /** Whose step it is (a part's id), for the schedule a test compares. */
+  readonly key: string
+  readonly units: number
+  readonly step: number
+}
+
+export interface ConsequenceQueue {
+  /**
+   * Queues `run` with `units` (at least 1) and answers the step it runs in: after what is queued, in the last step that still has room, or alone
+   * in a step of its own when it weighs more than a step holds. Never the step being run: what is queued in a step runs from the next one on.
+   */
+  push(kind: ConsequenceKind, key: string, units: number, run: () => void): number
+  /** Runs the steps due now, then moves to the next step. Call once per fixed step of the simulation. */
+  tick(): void
+  /** Steps queued and not yet run. */
+  pending(): number
+  /** The step `tick` runs next. */
+  now(): number
+  /** Units the step `step` was given: the budget it was filled to. */
+  unitsAt(step: number): number
+  /** Runs everything queued now, in order (a car rebuilt or disposed, a test that settles). */
+  flush(): void
+  /** Every step queued since the queue was made, in order, with its step: the schedule two runs of the same blast must share. */
+  schedule(): readonly ConsequenceEntry[]
+}
+
+type Queued = ConsequenceEntry & { readonly run: () => void }
+
+export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): ConsequenceQueue {
+  const queued: Queued[] = []
+  const log: ConsequenceEntry[] = []
+  const filled = new Map<number, number>()
+  let current = 0
+  let running = false
+  let tail = 0
+  let tailUnits = 0
+
+  const runDue = (all: boolean): void => {
+    if (running) return
+    running = true
+    try {
+      // a step may queue more (a door's edge queues its rays once its probe is built); those run in their own step, never this one
+      while (queued.length > 0 && (all || queued[0]!.step <= current)) queued.shift()!.run()
+    } finally {
+      running = false
+    }
+  }
+
+  return {
+    push(kind, key, units, run) {
+      const weight = Math.max(1, Math.ceil(units))
+      const first = current + 1
+      if (tail < first) {
+        tail = first
+        tailUnits = 0
+      }
+      if (tailUnits > 0 && tailUnits + weight > budget) {
+        tail++
+        tailUnits = 0
+      }
+      tailUnits += weight
+      filled.set(tail, tailUnits)
+      const entry: ConsequenceEntry = { kind, key, units: weight, step: tail }
+      log.push(entry)
+      queued.push({ ...entry, run })
+      return tail
+    },
+    tick() {
+      runDue(false)
+      filled.delete(current)
+      current++
+    },
+    pending: () => queued.length,
+    now: () => current,
+    unitsAt: (step) => filled.get(step) ?? 0,
+    flush() {
+      runDue(true)
+    },
+    schedule: () => log,
+  }
+}
