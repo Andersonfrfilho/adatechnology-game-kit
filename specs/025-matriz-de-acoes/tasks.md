@@ -14,6 +14,29 @@ Aceite de toda task: `pnpm --filter <pacote> typecheck`, `pnpm --filter <pacote>
 
 Estado: ○ a fazer · ◐ em andamento · ● feito.
 
+## Fase A — Animação primeiro (régua de animação; decisão do dono em 2026-12-11)
+> 🤖 Modelo: `sonnet` (tasks `.2`/`.3` → `haiku`; TA.0 e TA.5.0 são 🧠 — validar com `architect` em `opus` antes de implementar)
+
+Por quê: cerca de 18% dos últimos 300 commits corrigem animação uma arma por vez, cada uma com o seu teste (130 arquivos em `game-weapons-three/tests`),
+e os itens voltam reabertos por falta de prova. Esta fase constrói a régua antes de qualquer outra guarda. Ela não depende da A0: cada guarda anota a sua
+célula em `evidence.md` e a registra na `action-matrix.json` quando a T0.1 existir. Nenhum item é corrigido nesta fase: o que falha vira ledger.
+
+| Task | O quê | Mecânica? | Aceite por comando? | Estado |
+|---|---|---|---|---|
+| TA.0 🧠 | T0.3 adiantada: `ActionCase` e `CatalogueSource` em `game-contracts`, `test-support/action-fuzz.ts` com teste de determinismo; e o amostrador da linha do tempo de uma ação (arma ou uso × câmera × andar × mira → 24 amostras de pose), exportado pelo pacote dono do corpo, que A2, A14, A15, A18 e A19 usam (um caminho só, §17) | não | sim | ○ |
+| TA.1 | = T1.4.1 – T1.4.4 (A2 mãos na arma em toda a ação, com golpe, toda recarga, lançadores e arremesso; CI de 4 para 8 shards) | ver Fase 1 | sim | ○ |
+| TA.2 | = T3.1.1 – T3.1.3 (A15 usos do corpo), com o item (e): comida e bebida na boca durante toda a janela | ver Fase 3 | sim | ○ |
+| TA.3 | = T3.2.1 – T3.2.3 e T3.3 (A14 corpo na câmera, 1ª ↔ 3ª ± 2 cm) | ver Fase 3 | sim | ○ |
+| TA.4.1 | A19 relatório: `BODY_JOINT_LIMITS` (ombro, coluna, pescoço, quadril, joelho, tornozelo; fonte anatômica por número) e varredura de toda pose de ação; **mostrar a lista de limites ao dono antes da TA.4.2** | não | sim | ○ |
+| TA.4.2 / TA.4.3 | A19 ledger e guarda em 2 arquivos (câmera); mutação (joelho hiperestendido 10° no correr) | sim | sim | ○ |
+| TA.5.0 🧠 | Soltura do arremesso vira dado do SDK: o clipe declara a amostra de soltura, a do pino e a do pavio; `game-test-room/src/weapon-throw.ts` passa a só ler (§1, §17) | não | sim | ○ |
+| TA.5.1 | A18 relatório: todo arremessável × câmera × mira | não | sim | ○ |
+| TA.5.2 / TA.5.3 | A18 ledger e guarda; mutação (soltura 6 amostras atrasada) | sim | sim | ○ |
+| TA.6 | Folha de aprovação: `pnpm check:<área> --sheet=<ação>` gera família × ação × câmera × mira com o `writeStrip` de `tools/check-area/phase-zero.mjs`; a rodada noturna (`nightly-gpu.mjs`) gera as das classes cujos arquivos de animação mudaram; fora do CI (§9) | não | sim (gera e lista os arquivos) | ○ |
+| TA.7 | `docs/checklist-ajustes.md`: cada item de animação aberto (§1, §2, §7, §9.2, §10) ganha a guarda e o ledger que o acham; item sem guarda = parar e registrar | sim | sim (grep) | ○ |
+
+Depois da Fase A, toda correção de animação é medida assim: a entrada sai do ledger da guarda e a folha da classe vai anexada ao PR.
+
 ## Fase 0 — Matriz viva e sorteio
 > 🤖 Modelo: `sonnet` (T0.1 é 🧠 — validar o desenho da matriz com `architect` em `opus` antes de implementar; T0.4 → `haiku`)
 
@@ -22,7 +45,7 @@ Estado: ○ a fazer · ◐ em andamento · ● feito.
 | T0.1 🧠 | A0: tipos `ActionRequirement` e `TypeRequirement` em `game-contracts`; `tools/kit-audit/matrix.mjs` lê linhas (catálogos e itens), colunas (fontes de `actions.mjs` + dano), cruza com os `requires` e calcula as células; reprova ação sem `requires`, célula sem guarda e catálogo sem contrato de tipo; detecção de "amostra" (vetor literal de ids no teste citado) | não | sim (`audit.mjs --check`) | ○ |
 | T0.2 | `action-requires.ts` em cada pacote dono de ação (`game-weapons`, `game-interactables`, `game-items`, `game-vehicles`, `game-destruction`) com o `requires` e o `test` de cada ação (testes existentes; Gn da 024 e An desta spec como `pending`); `matrix-samples.json` com as amostras do inventário | sim | sim | ○ |
 | T0.2b | `type-requires.ts` em cada pacote dono de catálogo (categoria → propriedades: cadeira → assento, revólver → tambor, pistola → ferrolho, carro de passageiro → banco com porta...); relatório dos itens que não cumprem, ledger `type-contract-ledger.json` | sim | sim | ○ |
-| T0.3 | `ActionCase` e `CatalogueSource` em `game-contracts` (só tipos); `test-support/action-fuzz.ts` (mulberry32, extremos calculados do SDK) com teste próprio de determinismo | não | sim | ○ |
+| T0.3 | (adiantada para a TA.0) `ActionCase` e `CatalogueSource` em `game-contracts` (só tipos); `test-support/action-fuzz.ts` (mulberry32, extremos calculados do SDK) com teste próprio de determinismo | não | sim | ○ |
 | T0.4 | Mutações da A0 (ação nova sem `requires`; cadeira sem assento; `holstered` com vetor literal) e `evidence.md` | sim | sim | ○ |
 
 Não existe célula marcada à mão como "não se aplica": a célula é calculada pelas propriedades (resposta do dono 1). A regra de ação cuja guarda ainda
@@ -40,9 +63,9 @@ a regra passa a apontar o teste.
 | T1.2.2 / T1.2.3 | A3 ledger e guarda; mutação (massa da calibre 12 deslocada) | ○ |
 | T1.3.1 | A4 relatório: coldre e costas (acessório `sling`) no catálogo vivo, 1ª pessoa fora do frustum; arma longa sem `sling` guardada cai no chão | ○ |
 | T1.3.2 / T1.3.3 | A4 ledger e guarda; mutação (coldre no centro do quadril) | ○ |
-| T1.4.1 | A2 relatório: matriz completa (toda arma × 1ª/3ª × parado/andando × mira alta/reta/baixa, toda ação da linha do tempo); (b) mão de apoio municia; (c) mãos visíveis; (d) lâmina–pega | ○ |
-| T1.4.2 / T1.4.3 | A2 ledger e guarda em 6 arquivos (câmera × mira), `it.each` por arma × andar; mutações (mão do `round_in` do Colt Python invertida; escala zero na CBC Pump) | ○ |
-| T1.4.4 | CI: `game-weapons-three` de 4 para 8 em `SHARDS` (`ci.yml`), tempos em `test-durations.json`; conferir no CI que nenhum teste passa de 60 s, nenhum arquivo de 150 s e nenhum shard de 8 min (números em `evidence.md`) | ○ |
+| T1.4.1 | (roda na Fase A) A2 relatório: matriz completa (toda arma × 1ª/3ª × parado/andando × mira alta/reta/baixa, toda ação da linha do tempo); (b) mão de apoio municia; (c) mãos visíveis; (d) lâmina–pega | ○ |
+| T1.4.2 / T1.4.3 | (roda na Fase A) A2 ledger e guarda em 6 arquivos (câmera × mira), `it.each` por arma × andar; mutações (mão do `round_in` do Colt Python invertida; escala zero na CBC Pump) | ○ |
+| T1.4.4 | (roda na Fase A) CI: `game-weapons-three` de 4 para 8 em `SHARDS` (`ci.yml`), tempos em `test-durations.json`; conferir no CI que nenhum teste passa de 60 s, nenhum arquivo de 150 s e nenhum shard de 8 min (números em `evidence.md`) | ○ |
 | T1.5 | Noturno: prints de A2/A3/A4 (3 casos sorteados por dia) em `action-matrix-prints.mjs` | ○ |
 
 ## Fase 2 — Veículos
@@ -60,11 +83,11 @@ a regra passa a apontar o teste.
 
 | Task | O quê | Estado |
 |---|---|---|
-| T3.1.1 | A15 relatório: palma, cápsula da mão, cotovelo e punho, mãos espelhadas, sentido do giro, em todo uso de `hand-uses.json` e `item-uses.json`, 1ª e 3ª | ○ |
-| T3.1.2 / T3.1.3 | A15 ledger e guarda; mutação (giro do registro invertido) | ○ |
-| T3.2.1 | A14 relatório: contrato da câmera no `game-test-room`; corpo no frustum e no plano próximo em toda pose de ação (deitar, sentar, pegar no armário, usos, mirar); 1ª ↔ 3ª ± 2 cm | ○ |
-| T3.2.2 / T3.2.3 | A14 ledger e guarda; mutação (câmera deitada 10 cm mais baixa) | ○ |
-| T3.3 | CI: A14 e A15 em 2 arquivos cada (por câmera); `game-characters-three` entra em `SHARDS` com 2; tempos em `test-durations.json` | ○ |
+| T3.1.1 | (roda na Fase A) A15 relatório: palma, cápsula da mão, cotovelo e punho, mãos espelhadas, sentido do giro, em todo uso de `hand-uses.json` e `item-uses.json`, 1ª e 3ª | ○ |
+| T3.1.2 / T3.1.3 | (roda na Fase A) A15 ledger e guarda; mutação (giro do registro invertido) | ○ |
+| T3.2.1 | (roda na Fase A) A14 relatório: contrato da câmera no `game-test-room`; corpo no frustum e no plano próximo em toda pose de ação (deitar, sentar, pegar no armário, usos, mirar); 1ª ↔ 3ª ± 2 cm | ○ |
+| T3.2.2 / T3.2.3 | (roda na Fase A) A14 ledger e guarda; mutação (câmera deitada 10 cm mais baixa) | ○ |
+| T3.3 | (roda na Fase A) CI: A14 e A15 em 2 arquivos cada (por câmera); `game-characters-three` entra em `SHARDS` com 2; tempos em `test-durations.json` | ○ |
 
 ## Fase 4 — Dano e peça solta
 > 🤖 Modelo: `sonnet` para A9 e T4.2.1; `haiku` para T4.2.2 (ligar a A5 pacote por pacote é mecânico)
@@ -122,8 +145,10 @@ a regra passa a apontar o teste.
 ```text
 /oh-my-claudecode:autopilot Execute a spec specs/025-matriz-de-acoes/ do adatechnology-game-kit (leia spec.md, plan.md e tasks.md antes de começar,
 e CLAUDE.md, specs/regras/04, 05, 07, 09, 12, 13, 17 e 18, e a spec 024, da qual esta usa o checkCatalogueLedger e o houseCatalogueCases()).
-Trabalhe num worktree próprio a partir da origin/main. Uma fase por vez, na ordem do tasks.md (0 → 1 armas → 2 veículos → 3 corpo → 4 dano e peça
+Trabalhe num worktree próprio a partir da origin/main. Uma fase por vez, na ordem do tasks.md (A animação → 0 → 1 armas → 2 veículos → 3 corpo → 4 dano e peça
 solta → 5 estado e item → 6 desempenho, projétil e efeito → 7 → 8), um PR por fase.
+Fase A: TA.0 e TA.5.0 🧠 → validar com architect model=opus antes de implementar; TA.4.1 para e mostra a lista de limites das articulações ao dono
+antes da TA.4.2; a TA.6 (folha de aprovação) usa a GPU da máquina, nunca no CI, e só com no máximo duas sessões pesadas.
 Modelos: T0.1 🧠 → validar o desenho da matriz por propriedades com architect model=opus antes de implementar; tasks .1 (relatório) → executor model=sonnet;
 tasks .2 e .3 (ledger, guarda ligada, mutação) → executor model=haiku, salvo onde o tasks.md diz outro; T4.2.2 → executor model=haiku por pacote;
 revisão de cada PR → code-reviewer model=sonnet.
