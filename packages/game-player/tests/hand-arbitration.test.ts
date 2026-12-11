@@ -129,6 +129,28 @@ describe('arbitrateHands: which target each hand follows', () => {
     expect(tagOf(targets, 'L')).toBe('offHand')
   })
 
+  it('a piece in the hand never falls back to the tool pose', () => {
+    let toolRead = false
+    const targets = arbitrateHands({ ...EMPTY, piece: true, tool: () => ((toolRead = true), on('tool')) }).targets
+    expect(tagOf(targets)).toBe('none')
+    expect(toolRead).toBe(false)
+  })
+
+  it('reads only the use that decides: bare hands skip the view, a use out of view falls to the carry', () => {
+    const read: string[] = []
+    const use = {
+      inView: () => (read.push('inView'), false),
+      bare: () => (read.push('bare'), on('bare')),
+      withPiece: () => (read.push('withPiece'), on('usePiece')),
+    }
+    expect(tagOf(arbitrateHands({ ...EMPTY, use }).targets)).toBe('bare')
+    expect(read).toEqual(['bare'])
+    read.length = 0
+    const carry = () => (read.push('carry'), on('carry'))
+    expect(tagOf(arbitrateHands({ ...EMPTY, use, piece: true, carry }).targets)).toBe('carry')
+    expect(read).toEqual(['inView', 'carry'])
+  })
+
   it('reads each source once, from what the hands hold up to the gesture, and the hold even under a push', () => {
     const read: string[] = []
     const sources: HandSources = {
