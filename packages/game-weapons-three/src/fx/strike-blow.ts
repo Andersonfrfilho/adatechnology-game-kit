@@ -216,7 +216,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   // the hand rigid on the tool (`toward`): the middle of the palm and the hand's turn in the tool's frame (grip and `pose.quaternion`)
   const handInTool = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), inverse: new THREE.Quaternion() }
   const marchScratch = {
-    target: new Float64Array(ARM_TARGET_SIZE), seed: new Float64Array(ARM_STATE_SIZE), fk: new Float64Array(ARM_POSE_SIZE),
+    target: new Float64Array(ARM_TARGET_SIZE), last: new Float64Array(ARM_TARGET_SIZE), seed: new Float64Array(ARM_STATE_SIZE), fk: new Float64Array(ARM_POSE_SIZE),
     pose: { grip: new THREE.Vector3(), support: new THREE.Vector3(), quaternion: new THREE.Quaternion() }, hand: new THREE.Vector3(), turn: new THREE.Quaternion(), tip: new THREE.Vector3(),
     push: new THREE.Vector3(),
   }
@@ -989,12 +989,13 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
           marchScratch.seed[2] = target[2]!
           armStep(spec, track.shoulder, marchScratch.seed, 0, target, 0, Infinity, states, at, null, 0)
         } else {
-          armStep(spec, track.shoulder, states, at - ARM_STATE_SIZE, target, 0, time - track.times[k - 1]!, states, at, null, 0)
+          armStep(spec, track.shoulder, states, at - ARM_STATE_SIZE, target, 0, time - track.times[k - 1]!, states, at, null, 0, marchScratch.last, 0)
         }
         const inside = tipInside(at)
         if (inside <= 0 || tries >= TRACK_CLEAR_TRIES) break
         v.c.addScaledVector(marchScratch.push, inside)
       }
+      marchScratch.last.set(target)
     }
     track.count = count
     track.id++

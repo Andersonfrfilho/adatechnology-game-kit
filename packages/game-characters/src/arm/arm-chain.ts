@@ -87,7 +87,7 @@ const POSE = new Float64Array(ARM_POSE_SIZE)
  * The numbers handed between the module's own functions: a double passed to a call V8 has not inlined is boxed on the heap, one read off a Float64Array is not (the hands' path
  * of game-weapons does the same). The swivel tried, the step (radians), the previous swivel, twist and swing (or the twist and swing to lay), and the cost found.
  */
-const ARG = new Float64Array(9)
+const ARG = new Float64Array(10)
 const SWIVEL = 0
 const STEP = 1
 const BEFORE = 2
@@ -97,6 +97,8 @@ const SWING_Z = 5
 const COST = 6
 const NEAR = 7
 const FAR = 8
+/** What a line's turn costs the swivel's step (`carriedSwivel`). */
+const TURN = 9
 
 const dot3 = (a: Float64Array, b: Float64Array): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!
 
@@ -390,6 +392,9 @@ export const armForward = (spec: ArmChainSpec, shoulder: ArrayLike<number>, stat
 /**
  * The previous elbow carried onto the asked wrist's line by the least turn, as a swivel on that line (unwrapped against the previous one): the elbow that has not gone round the
  * line at all, into `ARG[BEFORE]`. The swivel's reference turns with the line in its own way; measured from here, the step bounds how far the elbow really goes round.
+ * The measure is per span, and two spans' measures do not add up: the elbow carried straight from the first line to the third differs from the one carried through the second
+ * by the area the three lines enclose on the unit sphere (at most about half the product of the two turns; `1 - cos` of the turn is twice that over two). `ARG[TURN]` is that
+ * `1 - cos` of this span's line turn: `armStep` takes it off the step, so that a frame crossing from one span into the next, whose line's turn is the same size, still turns the elbow by no more than the rate.
  */
 const carriedSwivel = (spec: ArmChainSpec, shoulder: ArrayLike<number>, prev: Float64Array, prevAt: number, target: Float64Array, targetAt: number): void => {
   const swivel = prev[prevAt + 3]!
@@ -408,6 +413,7 @@ const carriedSwivel = (spec: ArmChainSpec, shoulder: ArrayLike<number>, prev: Fl
   ARG[SWIVEL] = 0
   frameAt(spec, shoulder)
   const c = dot3(LINE, D)
+  ARG[TURN] = 1 - c
   if (1 + c <= TINY) {
     ARG[BEFORE] = swivel
     return
@@ -449,7 +455,7 @@ const holdWrist = (spec: ArmChainSpec, shoulder: ArrayLike<number>, prev: Float6
     ASKED[1] = FROM[1]! + (askedY - FROM[1]!) * share
     ASKED[2] = FROM[2]! + (askedZ - FROM[2]!) * share
     carriedSwivel(spec, shoulder, prev, prevAt, ASKED, 0)
-    if (Math.abs(ARG[BEFORE]!) > spec.swivel + step) far = share
+    if (Math.abs(ARG[BEFORE]!) > spec.swivel + Math.max(0, step - ARG[TURN]!)) far = share
     else near = share
   }
   ASKED[0] = FROM[0]! + (askedX - FROM[0]!) * near
@@ -459,10 +465,30 @@ const holdWrist = (spec: ArmChainSpec, shoulder: ArrayLike<number>, prev: Float6
 }
 
 /**
+ * The asked wrist (`ASKED`) held to how fast an arm closes on a hand it fell behind: it goes no farther from the previous wrist than the asked hand itself moved since `last`,
+ * plus what the arm's own turning gains in `dt`. The farthest point of the arm, `upper + fore` from the shoulder, turns at no more than `rate` (the joints' rate), so it gains no more
+ * than `rate × (upper + fore)` on a hand it follows. A wrist held back by `holdWrist` thus catches up at that speed, and is not let go in one span.
+ */
+const catchUp = (spec: ArmChainSpec, prev: Float64Array, prevAt: number, target: Float64Array, targetAt: number, last: Float64Array, lastAt: number, dt: number): void => {
+  const moved = Math.sqrt((target[targetAt]! - last[lastAt]!) ** 2 + (target[targetAt + 1]! - last[lastAt + 1]!) ** 2 + (target[targetAt + 2]! - last[lastAt + 2]!) ** 2)
+  const allowed = moved + spec.rate * (spec.upper + spec.fore) * dt
+  const dx = ASKED[0]! - prev[prevAt]!
+  const dy = ASKED[1]! - prev[prevAt + 1]!
+  const dz = ASKED[2]! - prev[prevAt + 2]!
+  const far = Math.sqrt(dx * dx + dy * dy + dz * dz)
+  if (!(far > allowed)) return
+  const share = allowed / far
+  ASKED[0] = prev[prevAt]! + dx * share
+  ASKED[1] = prev[prevAt + 1]! + dy * share
+  ASKED[2] = prev[prevAt + 2]! + dz * share
+}
+
+/**
  * One step of the arm toward `target` (at `targetAt`) from `prev` (at `prevAt`), `dt` seconds on, into `out` (at `outAt`; it may be `prev`): no joint moves by more than
  * `rate × dt` (`dt` Infinity: a first solve, every joint free within its limits). The wrist goes where it is asked within reach, held back where the line it asks would carry the
  * elbow past its range faster than the rate (`holdWrist`); the elbow's swivel is searched within the step for
  * the hand the arm can lay nearest the asked one, then the twist and the swing are laid. `residual` (at `residualAt`), when given: the wrist's and the hand's gap left.
+ * `last` (at `lastAt`), when given: the target of the step before, which bounds how fast a wrist that fell behind catches up (`catchUp`).
  */
 export const armStep = (
   spec: ArmChainSpec,
@@ -476,23 +502,27 @@ export const armStep = (
   outAt: number,
   residual: Float64Array | null,
   residualAt: number,
+  last: Float64Array | null = null,
+  lastAt = 0,
 ): void => {
   axesOfSpec(spec)
   axesOf(target, targetAt + 3)
   const step = spec.rate * dt
   for (let i = 0; i < ARM_TARGET_SIZE; i++) ASKED[i] = target[targetAt + i]!
+  if (last) catchUp(spec, prev, prevAt, target, targetAt, last, lastAt, dt)
   carriedSwivel(spec, shoulder, prev, prevAt, ASKED, 0)
-  if (Math.abs(ARG[BEFORE]!) > spec.swivel + step) holdWrist(spec, shoulder, prev, prevAt, step)
+  if (Math.abs(ARG[BEFORE]!) > spec.swivel + Math.max(0, step - ARG[TURN]!)) holdWrist(spec, shoulder, prev, prevAt, step)
   const before = ARG[BEFORE]!
+  const swivelStep = Math.max(0, step - ARG[TURN]!)
   ARG[STEP] = step
   ARG[TWIST] = prev[prevAt + 4]!
   ARG[SWING_Y] = prev[prevAt + 5]!
   ARG[SWING_Z] = prev[prevAt + 6]!
-  let low = Math.max(-spec.swivel, before - step)
-  let high = Math.min(spec.swivel, before + step)
+  let low = Math.max(-spec.swivel, before - swivelStep)
+  let high = Math.min(spec.swivel, before + swivelStep)
   // an elbow still past its range by more than the step (a state handed in past it) comes back toward it by the step, never set on it in one jump
   if (low > high) {
-    low = before > spec.swivel ? before - step : before + step
+    low = before > spec.swivel ? before - swivelStep : before + swivelStep
     high = low
   }
   let best = clamp(before, low, high)
@@ -587,7 +617,7 @@ export const armTrack = (
   for (let k = 0; k < count; k++) {
     const dt = k === 0 ? 0 : times[k]! - times[k - 1]!
     if (k === 0) armStep(spec, shoulder, seed, 0, targets, 0, dt, states, 0, residuals, 0)
-    else armStep(spec, shoulder, states, (k - 1) * ARM_STATE_SIZE, targets, k * ARM_TARGET_SIZE, dt, states, k * ARM_STATE_SIZE, residuals, k * ARM_RESIDUAL_SIZE)
+    else armStep(spec, shoulder, states, (k - 1) * ARM_STATE_SIZE, targets, k * ARM_TARGET_SIZE, dt, states, k * ARM_STATE_SIZE, residuals, k * ARM_RESIDUAL_SIZE, targets, (k - 1) * ARM_TARGET_SIZE)
   }
 }
 
