@@ -64,3 +64,6 @@ commit isolado que diz se é raiz ou remendo. Nenhum teto sobe. Mesmo passo falh
       nomes), e pose de defesa por família (uma mão: arma atravessada à frente da cabeça/tronco; duas mãos: cabo na horizontal entre as mãos; com escudo: o escudo). Destro e
       canhoto, 1ª e 3ª pessoa. Guarda de entrada: item que pode defender sem pose de defesa falha. O efeito no dano recebido é do pacote de combate/jogador: levantar o que
       existe antes (§1) e, se não existir, spec própria; aqui entram o dado, a pose e a transição guarda ↔ defesa.
+- [ ] T1.12 **Golpes de mão** (dono, 2026-12-11): mão vazia é uma família como as outras (`unarmed`): guarda de punhos, soco direto, cruzado, empurrão (levantar primeiro o que
+      o `game-player` já tem de empurrão, §1), defesa com os antebraços. Destro e canhoto, 1ª e 3ª pessoa. Mesma tabela, mesma trilha de braço e mesmas guardas de teste das
+      armas (passo, velocidade, juntas, repouso), com a "ferramenta" de comprimento zero: o ponto de impacto são os nós dos dedos. Entra na guarda de entrada (T0.5).
