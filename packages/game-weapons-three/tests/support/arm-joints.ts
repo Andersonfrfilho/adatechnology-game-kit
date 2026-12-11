@@ -48,8 +48,8 @@ const HAND_GROUP_TO_POSE = {
 
 /** Shortens the body's arms (upper arm and forearm) to `arm` of their length, as a body built with shorter arms. */
 const shortenArms = (avatar: ReturnType<typeof createPlayerAvatar>, arm: number): void => {
-  for (const [index, side] of [[1, 'R'], [0, 'L']] as const) {
-    const elbow = avatar.rig.arms[index]!.el as unknown as THREE.Object3D
+  for (const side of ['R', 'L'] as const) {
+    const elbow = (side === 'R' ? avatar.rig.armR : avatar.rig.armL).el as unknown as THREE.Object3D
     elbow.position.multiplyScalar(arm)
     elbow.getObjectByName(`hand_group_${side}`)?.position.multiplyScalar(arm)
     elbow.getObjectByName(`hand_${side}`)?.position.multiplyScalar(arm)
@@ -79,7 +79,7 @@ export const setupRoom = (
       const wristOfHand = arm.hand.position.clone().addScaledVector(fingers, -FIRST_PERSON_RIG.wrist * (room.handState().targets?.scale ?? 1))
       return { shoulder: arm.shoulder, elbow: arm.elbow, wrist: arm.wrist, hand: arm.hand.quaternion, joint: wristOfHand.distanceTo(arm.wrist), palm: arm.palm, turn: arm.turn }
     }
-    const arm = side === 'R' ? avatar.rig.arms[1]! : avatar.rig.arms[0]!
+    const arm = side === 'R' ? avatar.rig.armR : avatar.rig.armL
     const upper = arm.g as unknown as THREE.Object3D
     const elbow = arm.el as unknown as THREE.Object3D
     const group = elbow.getObjectByName(`hand_group_${side}`)

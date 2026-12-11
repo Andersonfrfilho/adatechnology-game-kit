@@ -82,7 +82,7 @@ await tab.evaluate(() => {
         if (!o.isMesh || hidden.includes(o)) return
         box.setFromObject(o)
         const d = box.distanceToPoint(camera.position)
-        out.push({ d, at: o.parent === rig.arms[0].el || o.parent === rig.arms[1].el ? 'forearm' : rig.upper.getObjectById(o.id) ? 'upper' : rig.legs.some((/** @type {{ g: Node }} */ l) => l.g.getObjectById(o.id)) ? 'leg' : 'other' })
+        out.push({ d, at: o.parent === rig.armL.el || o.parent === rig.armR.el ? 'forearm' : rig.upper.getObjectById(o.id) ? 'upper' : rig.legs.some((/** @type {{ g: Node }} */ l) => l.g.getObjectById(o.id)) ? 'leg' : 'other' })
       })
       return out.sort((a, b) => a.d - b.d).slice(0, 3).map((x) => ({ at: x.at, d: Math.round(x.d * 1000) / 1000 }))
     },
