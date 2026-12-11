@@ -28,7 +28,10 @@ describe('a body swimming', () => {
     // the body lies behind the eyes (the front is +z): the knees go back and up toward the water's line
     expect(knees.z).toBeLessThan(standingKnees.z - 0.5)
     expect(knees.y).toBeGreaterThan(standingKnees.y + 0.5)
-    expect(avatar.eye().distanceTo(standingEye)).toBeLessThan(0.35)
+    // the eye stays where the swim holds it (the camera's in first person): within 3 cm (a breath) of the standing body's, at a crawl and floating still
+    expect(avatar.eye().distanceTo(standingEye)).toBeLessThan(0.03)
+    settle(avatar, { swim: { stroke: 0.8, moving: 0 } })
+    expect(avatar.eye().distanceTo(standingEye)).toBeLessThan(0.03)
   })
 
   it('the arms take turns over the head stroke by stroke', () => {

@@ -290,6 +290,8 @@ export type PlayerAvatar = {
    * it fills that vector.
    */
   eyeWithin(ahead: number, out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /** How high over the feet the eyes stand at rest (m): the height a body floating in water keeps out of it. */
+  readonly eyeHeight: number
   /** In 'first' with a camera, the head and neck are not drawn for that camera only (shadows, mirrors and every other camera still see them); 'third' draws them. */
   setView(mode: AvatarViewMode, camera: THREE_NS.Object3D | null, options?: AvatarViewOptions): void
   play(clip: string | PoseClip, options?: PlayPoseOptions): void
@@ -543,6 +545,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const hips = (rig.fig as unknown as THREE_NS.Object3D).children.filter((child) => (child as THREE_NS.Mesh).isMesh)
   const eyeClip = createEyeClip(THREE, { roots: [rig.upper as unknown as THREE_NS.Object3D, ...hips, ...rig.legs.map((leg) => leg.g as unknown as THREE_NS.Object3D)], neck: rig.headG as unknown as THREE_NS.Object3D })
   const eyeLocal = new THREE.Vector3()
+  const swimEyeShift = new THREE.Vector3()
   const baseLocal = new THREE.Vector3() // the base of the neck in the body's frame, as `update` left it (`eyeWithin`)
   const bendAxisLocal = new THREE.Vector3(1, 0, 0) // the axis the neck bends about, in the body's frame
   const rootInverse = new THREE.Matrix4()
@@ -598,6 +601,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     return {
       hipHeight,
       eyeHeight: eyeSocket.getWorldPosition(new THREE.Vector3()).y,
+      /** Where the eye stands in the body's frame at rest: a swimming body keeps it there (`swimBody`, `update`). */
+      eyeAtRest: eyeSocket.getWorldPosition(new THREE.Vector3()),
       ...restingClearance(),
       hipBelowTrunk: hipHeight - hipY,
       thigh: hipY - kneeY,
@@ -800,8 +805,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   /** The body in the water pitched face down about its eyes, which stay where they stand (the view is theirs): upright floating still, near flat at a crawl. */
   const swimBody = (moving: number): void => {
     tilt.rotation.set(SWIM.tread + (SWIM.prone - SWIM.tread) * clamp(moving, 0, 1), 0, 0, 'XYZ')
-    const eye = new THREE.Vector3(0, rigMeasures.eyeHeight, 0)
-    tilt.position.copy(eye).sub(eye.clone().applyEuler(tilt.rotation))
+    tilt.position.copy(rigMeasures.eyeAtRest).sub(rigMeasures.eyeAtRest.clone().applyEuler(tilt.rotation))
   }
 
   /** A fixture used standing (`AvatarUpdate.fixture`): eased in over the first fifth and out over the last tenth of its length. */
@@ -1292,6 +1296,12 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       })
       root.updateMatrixWorld(true)
       root.worldToLocal(eyeSocket.getWorldPosition(eyeLocal))
+      // in the water the turn of the body and of the head (`swimBody`, `SWIM.head`) would carry the eye off where the swim holds it: the body slides so it is back there
+      if (state.swim && !down && !seat) {
+        tilt.position.add(swimEyeShift.copy(rigMeasures.eyeAtRest).sub(eyeLocal))
+        root.updateMatrixWorld(true)
+        root.worldToLocal(eyeSocket.getWorldPosition(eyeLocal))
+      }
       eyeLocal.y -= (1 - eyeBob) * bob
       // what `eyeWithin` draws the eye back along: the base of the neck and the axis it bends about, in the body's frame
       if (neckBend) {
@@ -1300,6 +1310,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       }
       root.worldToLocal((rig.upper as unknown as THREE_NS.Object3D).getWorldPosition(hipLocal))
     },
+    eyeHeight: rigMeasures.eyeHeight,
     eye(out = new THREE.Vector3()) {
       root.updateWorldMatrix(true, false)
       return root.localToWorld(out.copy(eyeLocal))

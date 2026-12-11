@@ -146,6 +146,30 @@ describe('the dug pool in the room', () => {
     }
   })
 
+  it('a body whose eyes stand lower than the room\'s 1.7 m floats them out of the water all the same: the swim keeps the eyes the view is drawn from over the surface', { timeout: 120000 }, async () => {
+    const world = (await createJoltEngine()).createWorld({ ...KIT_WORLD })
+    const room = makeRoom({ physics: world, scenery: { table: null, shelf: null, target_wall: null } as never })
+    try {
+      const EYES = 1.55
+      room.setAvatar({ root: new THREE.Group(), update: () => undefined, standingEyeHeight: EYES })
+      room.loadModule(poolModule)
+      const ladder = pool.ladders![0]!
+      room.spawn('furniture_pool', AT, 0)
+      for (let i = 0; i < 30; i++) room.update(STEP, { live: true })
+      const floor = ladder.foot[1]
+      const waterTop = -pool.pits![0]!.water!.level
+      room.look([AT[0] - 1.5, floor + 1.7, AT[2]], [AT[0] - 1.5, floor + 1.7, AT[2] - 10])
+      for (let i = 0; i < 180; i++) room.update(STEP, { live: true })
+      expect(room.log.entries({ type: 'swim' }).length).toBeGreaterThan(0)
+      // the body's own eyes, not the room's 1.7 m, are the ones out of the water
+      expect(room.playerPosition[1] + EYES).toBeGreaterThan(waterTop + 0.1)
+      expect(room.playerPosition[1] + EYES).toBeLessThan(waterTop + 0.25)
+    } finally {
+      room.dispose()
+      world.dispose()
+    }
+  })
+
   it('both hands take the rails: the weapon in hand goes to the body for the climb and comes back on top, and the view goes down to the hands', { timeout: 120000 }, async () => {
     const world = (await createJoltEngine()).createWorld({ ...KIT_WORLD })
     const room = makeRoom({ physics: world, scenery: { table: null, shelf: null, target_wall: null } as never })

@@ -49,8 +49,23 @@ const seenOnFace = (corners: readonly Vector[], face: number): { u: number; v: n
   return seen
 }
 
-/** Files the triangles by the cube faces and cells they cover as seen from `centre`; answers the crossings of a ray from `centre`. */
-export const radialCrossings = (THREE: Three, centre: Vector, triangles: readonly THREE_NS.Triangle[]): ((direction: Vector) => number[]) => {
+type Radial = (direction: Vector) => number[]
+/** The filing of a list of triangles already made from a point (a head's skin is filed once for every part of a hat fitted over it), by the list and the point. */
+const filed = new WeakMap<readonly THREE_NS.Triangle[], { readonly x: number; readonly y: number; readonly z: number; readonly radial: Radial }>()
+
+/**
+ * Files the triangles by the cube faces and cells they cover as seen from `centre`; answers the crossings of a ray from `centre`. The same list from the same point is filed once
+ * and a direction asked again is answered from what was found (the triangles must not move in between: a list is a snapshot, as `trianglesIn` makes it).
+ */
+export const radialCrossings = (THREE: Three, centre: Vector, triangles: readonly THREE_NS.Triangle[]): Radial => {
+  const known = filed.get(triangles)
+  if (known && known.x === centre.x && known.y === centre.y && known.z === centre.z) return known.radial
+  const radial = fileRadial(THREE, centre, triangles)
+  filed.set(triangles, { x: centre.x, y: centre.y, z: centre.z, radial })
+  return radial
+}
+
+const fileRadial = (THREE: Three, centre: Vector, triangles: readonly THREE_NS.Triangle[]): Radial => {
   const cells: THREE_NS.Triangle[][] = Array.from({ length: 6 * CELLS * CELLS }, () => [])
   for (const triangle of triangles) {
     const corners = [triangle.a, triangle.b, triangle.c].map((point) => point.clone().sub(centre))
@@ -64,8 +79,16 @@ export const radialCrossings = (THREE: Three, centre: Vector, triangles: readonl
       for (let u = uFrom; u <= uTo; u++) for (let v = vFrom; v <= vTo; v++) cells[(face * CELLS + u) * CELLS + v]!.push(triangle)
     }
   }
-  return (direction) => votedCrossings(THREE, centre, direction, (ray) => {
-    const { face, u, v } = faceOf(ray.direction)
-    return hitsAmong(THREE, ray, cells[(face * CELLS + cellOf(u)) * CELLS + cellOf(v)]!)
-  })
+  const answered = new Map<string, number[]>()
+  return (direction) => {
+    const key = `${direction.x},${direction.y},${direction.z}`
+    const known = answered.get(key)
+    if (known) return known
+    const found = votedCrossings(THREE, centre, direction, (ray) => {
+      const { face, u, v } = faceOf(ray.direction)
+      return hitsAmong(THREE, ray, cells[(face * CELLS + cellOf(u)) * CELLS + cellOf(v)]!)
+    })
+    answered.set(key, found)
+    return found
+  }
 }

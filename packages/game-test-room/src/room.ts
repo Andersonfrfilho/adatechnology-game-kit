@@ -841,7 +841,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     onClimb: (ladder) => action('ladder_climb', t('act.ladder_climb'), { data: { ladder: ladder.id } }),
     onTop: (ladder) => action('ladder_top', t('act.ladder_top'), { data: { ladder: ladder.id } }),
     // a jump in front of an edge takes it when the body's measures say it can (game-player `climbVerdict`)
-    swimming: createSwimming({ player, waterAt: terrain.waterAt, floorAt: (x, z, ground) => Math.max(groundAt(x, z), footing(x, z, 0.25, ground).floor), onDrown: (health) => vitals.body.harm(health, 'drowned'), onSwim: () => action('swim', t('act.swim')), onWade: () => action('wade', t('act.wade')) }),
+    swimming: createSwimming({ player, waterAt: terrain.waterAt, floorAt: (x, z, ground) => Math.max(groundAt(x, z), footing(x, z, 0.25, ground).floor), onDrown: (health) => vitals.body.harm(health, 'drowned'), onSwim: () => action('swim', t('act.swim')), onWade: () => action('wade', t('act.wade')), eyeHeight: () => avatar?.standingEyeHeight }),
     ledges: createLedgeProbe({ THREE, player, physics: () => kit.physics.services?.world ?? null, world, renderer, rootOf: (objectId) => entries.get(objectId)?.so.root, log: (type, data) => action(type, t(`act.${type}`, { reason: String(data.reason) }), { data }) }),
   })
   const bodyActions = createBodyActions({ THREE, player, seating, rootOf: (objectId) => entries.get(objectId)?.so.root, groundAt: (x, z) => groundAt(x, z) })
@@ -4306,7 +4306,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     rainCover,
     groundAt,
     // the terrain's material where the floor is the top; a table or a counter answers undefined (the module's default)
-    surfaceAt: (x, z) => (Math.max(sceneryTopAt(x, z), restingTopAt(x, z)) > terrain.heightAt(x, z) ? undefined : terrain.columnAt(x, z).material),
+    surfaceAt: (x, z) => (Math.max(sceneryTopAt(x, z), restingTopAt(x, z)) > terrain.heightAt(x, z) ? undefined : terrain.columnAt(x, z).material), waterAt: terrain.waterAt,
     setGround: (layout) => groundWorks.lay(layout),
     setLadders: groundWorks.setHostLadders, ...groundHostOf(kit.ground, fluids), holdLiquid: vessels.held.hold, ...physicsHostOf({ physics: { services: kit.physics.services && player.ignoringOwnBody(kit.physics.services) } }, options.workers),
     effects: vfx,

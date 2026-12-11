@@ -28,6 +28,8 @@ export type Fog = {
   update(sample: WeatherSample, sky: THREE_NS.Color, zone?: ZoneFog): void
   /** Takes the fog off the scene (a layer switched off). */
   clear(): void
+  /** The eye under a liquid's surface: a linear fog of the liquid's colour from `near` to `far` (`underwater.ts`) instead of the weather's. */
+  submerge(color: number, near: number, far: number): void
 }
 
 export type FogOptions = {
@@ -61,6 +63,14 @@ export function createFog(THREE: ThreeLib, scene: { fog: unknown }, options: Fog
       const fog = scene.fog as { color: THREE_NS.Color }
       fog.color.copy(sky)
     },
+    submerge(color, near, far) {
+      const current = scene.fog as (THREE_NS.Fog & { isFog?: boolean }) | null | undefined
+      if (current?.isFog) {
+        current.color.set(color)
+        current.near = near
+        current.far = far
+      } else scene.fog = new THREE.Fog(color, near, far)
+    },
     clear() {
       scene.fog = kept && (kept as { isFog?: boolean }).isFog ? (kept as THREE_NS.Fog).clone() : (kept ?? null)
     },
@@ -76,6 +86,7 @@ function stableFog(THREE: ThreeLib, scene: THREE_NS.Scene, options: FogOptions):
       else controller.useExp2(sky.getHex(), values.density)
       ;(scene.fog as { color: THREE_NS.Color }).color.copy(sky)
     },
+    submerge: (color, near, far) => void controller.useLinear(color, near, far),
     clear: () => controller.clear(),
   }
 }

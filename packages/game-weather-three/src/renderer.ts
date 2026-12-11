@@ -18,6 +18,8 @@ import type { RainCurtain } from './rain-curtain'
 import { createSky } from './sky'
 import type { HostSun, Sky } from './sky'
 import type { ThreeLib, Vec3, WeatherProfileName, WeatherSource, ZoneFog } from './types'
+import { underwaterViewAt } from './underwater'
+import type { UnderwaterView, WaterAt } from './underwater'
 
 /** The parts the renderer draws, each of which a layer switches. */
 export const WEATHER_LAYERS = ['far_rain', 'near_rain', 'mist', 'fog', 'sky', 'lightning', 'headlights', 'haze'] as const
@@ -46,6 +48,8 @@ export type WeatherRendererOptions = {
   /** The host's sun (its `DirectionalLight`): the sun disc of the sky dome sits in its direction. Without it the disc follows the hour. */
   readonly sun?: HostSun
   readonly layers?: Partial<Record<WeatherLayerId, boolean>>
+  /** The liquid under the eye (`Terrain.waterAt`): with the camera under its surface the view is the liquid's (`underwater.ts`), not the sky's and the weather's fog. */
+  readonly waterAt?: WaterAt
 }
 
 export type WeatherRenderer = {
@@ -56,6 +60,8 @@ export type WeatherRenderer = {
   readonly lightning: Lightning
   readonly headlights: Headlights
   readonly haze: HeatHaze
+  /** The view of the liquid the camera is under now, null over the water. */
+  readonly underwater: UnderwaterView | null
   /** Draws the weather of the source for a frame of `dt` seconds. Call once per frame, after the weather advanced. */
   update(dt: number): void
   setLayer(id: WeatherLayerId, on: boolean): void
@@ -85,6 +91,27 @@ export function createWeatherRenderer(THREE: ThreeLib, options: WeatherRendererO
   let zone = options.zone
   let time = 0
   const eye: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 }
+  let underwater: UnderwaterView | null = null
+  /** The host's own background while the eye is under water (no sky of ours writes it back), put back when the eye comes out. */
+  let dryBackground: unknown = undefined
+
+  /** Under the surface the liquid is all the eye sees: its colour behind everything and its fog, the sky dome hidden; out of it the sky and the weather's fog come back. */
+  const viewUnder = (view: UnderwaterView | null): void => {
+    if (view) {
+      if (!underwater) dryBackground = scene.background
+      const background = scene.background as THREE_NS.Color | null
+      if (background && (background as { isColor?: boolean }).isColor && background !== dryBackground) background.set(view.color)
+      else scene.background = new THREE.Color(view.color)
+      fog.submerge(view.color, view.near, view.far)
+      if (sky.object) sky.object.visible = false
+    } else if (underwater) {
+      scene.background = dryBackground as THREE_NS.Scene['background']
+      if (sky.object) sky.object.visible = on.get('sky') === true
+      // with the weather's fog off the host's own fog comes back; with it on, this frame's update already wrote it
+      if (on.get('fog') !== true) fog.clear()
+    }
+    underwater = view
+  }
 
   const switchedOff = (id: WeatherLayerId): void => {
     if (id === 'far_rain') curtain.object.visible = false
@@ -103,6 +130,9 @@ export function createWeatherRenderer(THREE: ThreeLib, options: WeatherRendererO
     lightning,
     headlights,
     haze,
+    get underwater() {
+      return underwater
+    },
     update(dt) {
       time += dt
       const sample = weather.sample()
@@ -115,6 +145,7 @@ export function createWeatherRenderer(THREE: ThreeLib, options: WeatherRendererO
       const ownSky = on.get('sky') === true
       const color = ownSky ? sky.update(sample, zone, dt) : background && (background as { isColor?: boolean }).isColor ? background : sky.color
       if (on.get('fog')) fog.update(sample, color, zone)
+      viewUnder(options.waterAt ? underwaterViewAt(options.waterAt, eye) : null)
       if (on.get('lightning')) lightning.update(sample, ownSky ? (scene.background as THREE_NS.Color) : undefined)
       if (on.get('far_rain')) curtain.update(sample, eye, time, sample.sun)
       if (on.get('haze')) haze.update(sample, time)

@@ -22,6 +22,8 @@ export type SwimmingOptions = {
   onDrown?(health: number): void
   onSwim?(): void
   onWade?(): void
+  /** How high over the feet the eyes the view is drawn from stand (the body's own, `RoomAvatar.eye`): the swim floats those out of the water. Default 1.7. */
+  eyeHeight?(): number | undefined
 }
 
 export type Swimming = {
@@ -35,7 +37,10 @@ export type Swimming = {
 
 export function createSwimming(o: SwimmingOptions): Swimming {
   const { player } = o
-  let swim: Swim = createSwim({ from: player.position, eyeHeight: STANDING_EYE })
+  const eyeHeightNow = (): number => o.eyeHeight?.() ?? STANDING_EYE
+  // asked first at the first update: the host's body may not be made yet when the swimming is
+  let eyeHeight = STANDING_EYE
+  let swim: Swim = createSwim({ from: player.position, eyeHeight })
   let swimming = false
   const waterUnder = (): SwimWater | null => {
     const [x, , z] = player.position
@@ -54,6 +59,11 @@ export function createSwimming(o: SwimmingOptions): Swimming {
   return {
     update(dt) {
       if (player.flying || player.knocked) return
+      // out of the water the body may change (another avatar, its size): the swim takes the eyes of the body that goes in
+      if (!swimming && eyeHeightNow() !== eyeHeight) {
+        eyeHeight = eyeHeightNow()
+        swim = createSwim({ from: player.position, eyeHeight })
+      }
       const step = swim.step(dt, waterUnder(), { feet: player.position, wish: player.walkIntent, up: held(UP_KEYS), down: held(DOWN_KEYS) })
       if (!swim.swimming) {
         if (swimming) {
@@ -78,7 +88,8 @@ export function createSwimming(o: SwimmingOptions): Swimming {
     },
     release() {
       if (swimming) toWalk()
-      swim = createSwim({ from: player.position, eyeHeight: STANDING_EYE })
+      eyeHeight = eyeHeightNow()
+      swim = createSwim({ from: player.position, eyeHeight })
     },
   }
 }

@@ -38,6 +38,7 @@ export type KitWeather = {
 /**
  * The default weather of a world: `game-weather` decides what the sky does and `game-weather-three` draws the sky dome with the sun at the host sun's direction, the clouds, the moon, the rain and the fog. The host's
  * sun and ambient fill follow the daylight the weather reports, so a night is dark and an overcast day flat; the rain wets the ground (`TERRAIN_WET`) and rings in the puddles of the paving.
+ * A camera under the terrain's water (a pool, a pond) sees the water, not the sky (`WeatherRendererOptions.waterAt`).
  */
 export function attachWeather(THREE: typeof THREE_NS, world: KitWorld, { state, hour, seed, fog, timeScale = HELD_TIME_SCALE, dimLights = true }: KitWeatherOptions): KitWeather {
   const weather = createWeather({ seed, start: state, startHour: hour, timeScale, autoSchedule: false })
@@ -51,6 +52,7 @@ export function attachWeather(THREE: typeof THREE_NS, world: KitWorld, { state, 
     lights: world.lights,
     sun: world.sun,
     random: world.random,
+    waterAt: (x, z) => terrain.waterAt(x, z),
     puddleAt: (x, z) => isPuddleSpot(x, z, TERRAIN_WET.value) && HARD_PATTERNS.has(terrain.material(terrain.columnAt(x, z).material).pattern ?? 'plain'),
     ...(fog === undefined ? {} : { zone: fog }),
   })

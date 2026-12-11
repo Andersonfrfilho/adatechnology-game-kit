@@ -593,6 +593,8 @@ export interface ModuleHost {
   groundAt(x: number, z: number): number
   /** Material id of the floor at (x, z) (`concrete`, `soil`, `wood_hard`...): what a dropped case or a footstep lands on. Optional; undefined where the host does not know. */
   surfaceAt?(x: number, z: number): string | undefined
+  /** The liquid whose surface is over (x, z) (a pool, a pond) and its level, null where there is none. Optional; a host without water leaves it out. */
+  waterAt?(x: number, z: number): { readonly liquid: string; readonly level: number } | null
   /** Replaces the floor layout of the host's terrain (zones of grass, road, paving, water...) when a module changes its lot or area. */
   setGround?(layout: GroundLayout): void
   /**

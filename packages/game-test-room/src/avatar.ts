@@ -93,6 +93,8 @@ export interface RoomAvatar {
   update(dt: number, state: RoomAvatarState): void
   /** A socket at a hand: the carried item follows `hand('R')` in third person. */
   hand?(side: 'R' | 'L'): THREE_NS.Object3D
+  /** How high over the feet the body's eyes stand at rest (m): the swim floats them out of the water. Without it the room's 1.7. */
+  readonly standingEyeHeight?: number
   /** The joint of a shoulder: in third person the room rests a long gun's stock in the pocket just inside the right one (`ModuleHost.holdFrame`). */
   shoulder?(side: 'R' | 'L'): THREE_NS.Object3D
   /** That arm's length from the shoulder joint to the middle of the palm, stretched (world metres): the room lends it with `holdFrame` so a tool is held where this body's hand gets to. */

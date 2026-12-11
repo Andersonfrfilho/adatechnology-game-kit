@@ -92,6 +92,7 @@ export function createWeatherVisual(options: WeatherVisualOptions = {}): Weather
         ...(options.zone ? { zone: options.zone } : {}),
         ...(options.puddles ? { puddles: options.puddles } : {}),
         ...(options.puddleAt ? { puddleAt: options.puddleAt } : {}),
+        ...(host.waterAt ? { waterAt: (x: number, z: number) => host.waterAt?.(x, z) ?? null } : {}),
         ...(options.headlights ? { headlights: options.headlights } : {}),
         ...(options.layers ? { layers: options.layers } : {}),
         ...sunOption(options.sun ?? sunOf(host.scene as THREE_NS.Scene)),
