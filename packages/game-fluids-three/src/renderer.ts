@@ -131,7 +131,7 @@ export function createFluidRenderer(THREE: ThreeLib, options: FluidRendererOptio
         v.assign(def, materials)
         stainsActive.set(s.id, v)
       }
-      v.update(s, def, profile)
+      v.update(s, def, profile, options.groundAt)
     }
   }
 

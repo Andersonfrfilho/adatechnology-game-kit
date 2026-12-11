@@ -949,7 +949,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     items: roomItems.hostFor,
     rootOf: (objectId) => entries.get(objectId)?.so.root,
     hand: () => handOf(heldPiece && entries.held),
-    placeHeld: (point) => placeHeldAt(point),
+    placeHeld: (point, awayFrom) => placeHeldAt(point, awayFrom),
     decant: (litres) => (entries.held?.containerId ? fluids.decant(entries.held.containerId, litres) : 0),
     play: (objectId, clipId) => playAnimation(clipId, objectId),
     leafOpening: (objectId, part) => (leavesOf(objectId).some((leaf) => leaf.part === part || leaf.parts?.includes(part)) ? doors.opening(objectId, part) : null),
@@ -1543,7 +1543,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (firstPersonArms) firstPersonArms.root.visible = cameraMode === 'first'
     if (!avatar) return
     // one body for both views: in first person the camera sits at its eyes and only the head (and the arms, when the view draws arms of its own) is kept out of that camera
-    avatar.root.visible = cameraMode === 'third' || !!avatar.eye
+    avatar.root.visible = cameraMode === 'third' || (!!avatar.eye && !eyeInBody())
     avatar.setView?.(cameraMode, camera, { arms: firstPersonArms !== null })
   }
   /** The first-person arms take the hands of the tool, on the first-person layer, every frame the eye is the view. */
@@ -1636,9 +1636,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     avatar.update(dt, avatarState)
     avatar.root.updateMatrixWorld(true)
     placeEye(true)
+    avatar.root.visible = cameraMode === 'third' || (!!avatar.eye && !eyeInBody())
     if (dt > 0 && thirdActive()) thirdPose(dt) // the boom eases back out only here: the render and the aim read it with dt 0
   }
-  const { lookAt, placeEye } = createEyePlacement({ THREE, player, avatar: () => avatar, rayWorld: (origin, direction, max) => rayWorld(origin, direction, max), camera })
+  const { lookAt, placeEye, inBody: eyeInBody } = createEyePlacement({ THREE, player, avatar: () => avatar, rayWorld: (origin, direction, max) => rayWorld(origin, direction, max), camera })
   // ----- the first-person arms: where the tool in the hands asks them to be (a module lends it), else the carried item, else nothing
   const lent = createLentHands(THREE)
   // the muzzle of the weapon a module draws in the hands (`setMuzzleSource`): the shots' tracers and flash leave from there
@@ -2726,6 +2727,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   let heldName = ''
   let heldYaw = 0
   let heldTilt = 0
+  const restTilt = (): number => {
+    const id = entries.held?.item?.id ?? entries.held?.so.itemId ?? ''
+    return id === 'remote_control' || id === 'item_remote_control' || id === 'car_alarm_remote' || id === 'item_car_alarm_remote' ? 1.75 : 0
+  }
   let tiltKey = 0
   const heldLocal = new THREE.Vector3()
   const heldSize = new THREE.Vector3(0.2, 0.2, 0.2)
@@ -2760,13 +2765,66 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
   /** What the hand holds, as an object's controls take it (`ControlledHand`): the piece held, its size and the liquid in it. */
   const handOf = (e: Entry | null | undefined): ControlledHand | null => {
-    const liquid = e?.containerId ? fluids.container(e.containerId) : null
-    if (!e || !heldPiece) return null
+    if (!e || !heldPiece) {
+      if (!carriedTool) return null
+      const item = catalogMap.get(carriedTool.itemId)
+      return { itemId: carriedTool.itemId, name: carriedTool.name, kg: item?.physical?.weightKg ?? 1, size: item?.physical?.size ?? [0.25, 0.05, 0.25], ...(item?.tools ? { tools: item.tools } : {}) }
+    }
+    const liquid = e.containerId ? fluids.container(e.containerId) : null
     return { itemId: e.so.itemId, name: e.name, kg: heldPiece.mass, size: e.item?.physical?.size ?? [heldSize.x, heldSize.y, heldSize.z], ...(e.item?.tools ? { tools: e.item.tools } : {}), ...(liquid?.liquid && liquid.liters > 0 ? { liquid: { kind: liquid.liquid, litres: liquid.liters, closed: liquid.closed } } : {}) }
   }
+  /** Picks a yaw for a handled skillet on a burner so its handle points outward when clear and avoids walls and other pans. */
+  const chooseSkilletYaw = (point: Vec3, baseYaw: number, awayFrom?: Vec3): number => {
+    const outYaw = awayFrom && Math.hypot(point[0] - awayFrom[0], point[2] - awayFrom[2]) > 0.02
+      ? Math.atan2(-(point[2] - awayFrom[2]), point[0] - awayFrom[0])
+      : baseYaw - Math.PI / 2
+    const candidates = [
+      outYaw,
+      outYaw + Math.PI / 4,
+      outYaw - Math.PI / 4,
+      outYaw + Math.PI / 2,
+      outYaw - Math.PI / 2,
+      outYaw + (3 * Math.PI) / 4,
+      outYaw - (3 * Math.PI) / 4,
+      outYaw + Math.PI,
+    ]
+    const others: Array<{ readonly x: number; readonly z: number }> = []
+    for (const e of entries.values()) {
+      if (e.arena || e.so.objectId === entries.heldId) continue
+      if (Math.abs(e.so.root.position.y - point[1]) > 0.25) continue
+      if (!e.item?.tools?.includes('cookware')) continue
+      others.push({ x: e.so.root.position.x, z: e.so.root.position.z })
+    }
+    let bestYaw = candidates[0]!
+    let bestScore = -Infinity
+    for (const yaw of candidates) {
+      const hx = Math.cos(yaw)
+      const hz = -Math.sin(yaw)
+      const hit = rayWorld([point[0], point[1] + 0.04, point[2]], [hx, 0, hz], 0.36)
+      const wallClear = hit ? hit.distance : 0.36
+      let minPan = 1
+      for (const o of others) {
+        for (const r of [0.14, 0.24]) {
+          const d = Math.hypot(point[0] + hx * r - o.x, point[2] + hz * r - o.z)
+          if (d < minPan) minPan = d
+        }
+      }
+      if (!hit && minPan >= 0.18) return yaw
+      const score = Math.min(wallClear, minPan)
+      if (score > bestScore) {
+        bestScore = score
+        bestYaw = yaw
+      }
+    }
+    return bestYaw
+  }
   /** The piece held let go still at a world point (put into a bin, a drum). */
-  const placeHeldAt = (point: Vec3): boolean => {
-    if (!heldPiece) return false
+  const placeHeldAt = (point: Vec3, awayFrom?: Vec3): boolean => {
+    if (!heldPiece) {
+      const id = carriedTool?.itemId ?? ''
+      const yaw = id === 'cast_iron_skillet' || id === 'item_cast_iron_skillet' ? chooseSkilletYaw(point, player.yaw, awayFrom) : undefined
+      return weaponThrow.putDownAt(point, yaw)
+    }
     heldVel.fill(0)
     const q = setDownRotation(heldPiece.root.quaternion.toArray() as Quat)
     heldPiece.root.position.set(point[0], point[1], point[2]); heldPiece.root.quaternion.fromArray(q)
@@ -3072,7 +3130,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     piece.held = true
     piece.sleeping = false
     heldYaw = 0
-    heldTilt = 0
+    heldTilt = restTilt()
     heldVel[0] = heldVel[1] = heldVel[2] = 0
     playSound(pickupSoundOf(entries.held?.item?.sounds, world.materials.get(heaviestMaterial(objectId) ?? '')), point, Math.min(1, 0.45 + kg * 0.1))
     action('grab', t('act.grab', { name: heldName, kg: num(kg, 1) }), { objectId, itemId: entryOf(objectId)?.so.itemId, data: { massKg: Math.round(kg * 10) / 10, ...(hands ? { hands } : {}) } })
@@ -3917,8 +3975,11 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     else player.takeWish()
     stepAvatar(isPaused ? 0 : dt)
     stepFeet(isPaused ? 0 : dt)
-    if (tiltKey || heldTilt > 0) {
-      heldTilt = Math.max(0, Math.min(2.4, heldTilt + (tiltKey ? 2.2 : -3) * dt))
+    const baseTilt = restTilt()
+    if (tiltKey || heldTilt !== baseTilt) {
+      heldTilt = tiltKey
+        ? Math.min(2.4, heldTilt + 2.2 * dt)
+        : Math.max(baseTilt, heldTilt - 3 * dt)
     }
     // a click that was pressed and let go between two frames still counts (useFirst stays until a frame reads it)
     if ((useHeld || useFirst) && !isPaused && !push.active) {
