@@ -38,6 +38,10 @@ task; saída longa em arquivo.
 - [ ] T3.2 Centro de massa e apoio puros; guarda `body-balance` (todo clipe em pé mantém o centro sobre o apoio, ou declara que cai).
 - [ ] T3.3 Mão dominante como propriedade do personagem; arma e clipe leem dela.
 
+- [ ] T3.4 🧠 Desenho do ragdoll de vivo: quando entra (impulso, apoio perdido), limites da tabela, mistura com a pose, como levanta, orçamento por faixa.
+- [ ] T3.5 Ragdoll de vivo sobre o `game-physics`/Jolt que o cadáver já usa (§1: portar `body/ragdoll.ts`, não refazer); guardas: nenhuma junta passa do limite caindo, nada
+      atravessa o chão, mesmo resultado no passo fixo; medição de quadro com 1, 20 e 100 corpos caindo.
+
 ## Fase 4 — Vida e reação
 > 🤖 Modelo: `sonnet`
 

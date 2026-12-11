@@ -74,7 +74,10 @@ Rosto falante, dedos independentes por tendão, roupa com simulação, ragdoll a
 - A cadeia genérica toca o braço que a 026 acabou de consertar: as guardas da 026 são a rede; nenhuma pode piorar.
 - Custo de quadro com horda: limites e cadeias no corpo inteiro por zumbi; orçar por faixa e medir na sala (multidão usa o corpo reduzido).
 
-## Perguntas abertas ao dono
-1. Cabeça estilizada (+41%): fica ou vai ao padrão?
-2. Qual tamanho vale: o puro (1,80 m) ou o desenhado (×0,908)? Proposta: o puro, e o desenho cresce.
-3. Ragdoll para vivo (cair de verdade ao levar golpe forte) entra nesta spec ou depois?
+## Decisões do dono (2026-12-11)
+1. **Tamanho e proporção por medida, não por escala.** A altura declarada é a altura real, e cada altura (e sexo, idade) tem as suas medidas de segmento tiradas da tabela
+   antropométrica; desenho e modelo de acerto são feitos das mesmas medidas. Some a escala uniforme e o `RICH_HEIGHT_NORM`. (Leitura da sessão da resposta "cada altura vai
+   ter medidas variadas e você ajusta conforme a medida".) Onde a tabela não tem a faixa (crianças por idade), o valor entra como estimativa declarada até haver fonte.
+2. **Cabeça na proporção real** (0,13 da altura no adulto; criança com a proporção da idade). Chapéus, capacetes, cabelos e rostos seguem.
+3. **Ragdoll para vivo entra nesta spec**: quem leva golpe forte ou perde o apoio cai por física, com os limites de junta da tabela (os de hoje, do cadáver, estão curtos), e
+   levanta. Custo de quadro com horda medido por faixa; a multidão usa o corpo reduzido.
