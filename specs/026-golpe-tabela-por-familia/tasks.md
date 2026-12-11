@@ -43,3 +43,11 @@ commit isolado que diz se é raiz ou remendo. Nenhum teto sobe. Mesmo passo falh
 - [ ] T3.1 🧠 Ferramenta na mão da trilha sem a compensação de rolo; como cada vista alcança o punho da trilha do próprio ombro.
 - [ ] T3.2 3ª pessoa; T3.3 1ª pessoa; T3.4 mão de apoio na marcha (`strike-support-held`).
 - [ ] T3.5 Todas as guardas da spec a zero ou com o número e o motivo; prova visual completa (§5) contra a main e a referência real.
+
+## Fase 1b — postura de guarda (decisão do dono, 2026-12-11) · `sonnet`, desenho 🧠 na sessão principal
+- [ ] T1.3 🧠 Desenho: a guarda de cada família (onde ficam mão, ferramenta e mão de apoio; fonte por família) e de onde o jogo a lê (um dado por família, no pacote dono).
+- [ ] T1.4 Guarda como pose de repouso com arma branca na mão, 3ª e 1ª pessoa, parado e andando; o preparo sai dela. Aceite: `strike-hand-speed` preparo e volta ≤ 8 m/s nas
+      famílias de uma mão e de duas mãos; `strike-track-rest` em zero; print por câmera.
+- [ ] T1.5 Cotovelo preso solta o punho de uma vez (`holdWrist`) e soma do giro entre intervalos (`arm-blow-track` 10 de 37).
+- [ ] T1.6 Degrau da tabela na estocada e no golpe de virada com mira baixa.
+- [ ] T1.7 Empurrão de `tipInside` contínuo.
