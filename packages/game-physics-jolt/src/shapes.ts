@@ -91,6 +91,7 @@ const trimeshSettings = (J: Jolt, shape: Extract<ShapeDesc, { kind: 'trimesh' }>
   }
   const materials = new J.PhysicsMaterialList()
   const s = new J.MeshShapeSettings(verts, tris, materials)
+  s.mBuildQuality = J.MeshShapeSettings_EBuildQuality_FavorBuildSpeed
   J.destroy(f3)
   J.destroy(t)
   J.destroy(verts)
