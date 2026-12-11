@@ -20,6 +20,8 @@ export {
 } from './body/height'
 export type { BodyTypeId } from './body/height'
 export { ANTHROPOMETRY_RATIOS, ANTHROPOMETRY_SOURCE, bodyMeasures } from './body/measures'
+export { ANTHROPOMETRY_REFERENCE, lengthRuler, rangeRuler } from './body/anthropometry'
+export type { AnthropometryTable, InertiaEntry, LengthEntry, LengthLandmark, NoRulerEntry, Population, RangeEntry, RangeKind, Ruler } from './body/anthropometry'
 export type { BodyMeasuresParams } from './body/measures'
 export { createRig, GAME_BONES, JOINT_PARENTS } from './body/rig'
 export { ragdollOfRig, RAGDOLL_LIMITS } from './body/ragdoll'
