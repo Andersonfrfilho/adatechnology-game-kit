@@ -45,6 +45,12 @@ export interface ConsequenceQueue {
    * in a step of its own when it weighs more than a step holds. Never the step being run: what is queued in a step runs from the next one on.
    */
   push(kind: ConsequenceKind, key: string, units: number, run: () => void): number
+  /**
+   * Queues `run` in the first step not before `from` with room for it (a step that is not after the one being run is the next one; a step heavier than the budget
+   * takes an empty step): a step with a frame of its own, as a cut the workers give back in a frame that is known when it is submitted (`door-tear.ts`). The units
+   * count against that step's budget, and the steps `push` queues later go around them. Answers the step, decided now from the table and never from a clock.
+   */
+  pushFrom(kind: ConsequenceKind, key: string, from: number, units: number, run: () => void): number
   /** Runs the steps due now, then moves to the next step. Call once per fixed step of the simulation. */
   tick(): void
   /** Steps queued and not yet run. */
@@ -68,7 +74,6 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
   let current = 0
   let running = false
   let tail = 0
-  let tailUnits = 0
 
   const runDue = (all: boolean): void => {
     if (running) return
@@ -81,24 +86,35 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
     }
   }
 
+  /** In order of step; entries of one step in the order they were queued. */
+  const insert = (entry: Queued): void => {
+    let at = queued.length
+    while (at > 0 && queued[at - 1]!.step > entry.step) at--
+    queued.splice(at, 0, entry)
+  }
+
   return {
+    pushFrom(kind, key, from, units, run) {
+      const weight = Math.max(1, Math.ceil(units))
+      let step = Math.max(current + 1, Math.floor(from))
+      while ((filled.get(step) ?? 0) > 0 && (filled.get(step) ?? 0) + weight > budget) step++
+      filled.set(step, (filled.get(step) ?? 0) + weight)
+      const entry: ConsequenceEntry = { kind, key, units: weight, queued: current, step }
+      log.push(entry)
+      insert({ ...entry, run })
+      return step
+    },
     push(kind, key, units, run) {
       const weight = Math.max(1, Math.ceil(units))
-      const first = current + 1
-      if (tail < first) {
-        tail = first
-        tailUnits = 0
-      }
-      if (tailUnits > 0 && tailUnits + weight > budget) {
-        tail++
-        tailUnits = 0
-      }
-      tailUnits += weight
-      filled.set(tail, tailUnits)
-      const entry: ConsequenceEntry = { kind, key, units: weight, queued: current, step: tail }
+      // after what is queued, in the first step with room (the steps `pushFrom` filled count): never the step being run
+      let step = Math.max(tail, current + 1)
+      while ((filled.get(step) ?? 0) > 0 && (filled.get(step) ?? 0) + weight > budget) step++
+      tail = step
+      filled.set(step, (filled.get(step) ?? 0) + weight)
+      const entry: ConsequenceEntry = { kind, key, units: weight, queued: current, step }
       log.push(entry)
-      queued.push({ ...entry, run })
-      return tail
+      insert({ ...entry, run })
+      return step
     },
     tick() {
       runDue(false)

@@ -67,4 +67,25 @@ describe('consequence queue', () => {
     expect(ran).toEqual(['a', 'b', 'c'])
     expect(q.pending()).toBe(0)
   })
+
+  it('runs a step queued from a frame in that frame when it has room, ahead of later ones and behind earlier ones, and queues around the units it holds', () => {
+    const q = createConsequenceQueue(1000)
+    const ran: Array<[string, number]> = []
+    const note = (name: string) => (): void => void ran.push([name, q.now()])
+    expect(q.pushFrom('skin', 'late', 4, 400, note('late'))).toBe(4)
+    expect(q.pushFrom('skin', 'early', 2, 400, note('early'))).toBe(2)
+    // a step that is not after the one being run is the next one
+    expect(q.pushFrom('fling', 'now', 0, 150, note('now'))).toBe(1)
+    // a regular step goes after what is queued, past the steps pushFrom filled to the budget, never over it
+    expect(q.push('edgeScan', 'p', 500, note('p'))).toBe(1)
+    expect(q.push('edgeScan', 'q', 500, note('q'))).toBe(2)
+    expect(q.push('edgeScan', 'r', 500, note('r'))).toBe(3)
+    expect(q.push('edgeScan', 's', 500, note('s'))).toBe(3)
+    expect(q.push('edgeScan', 't', 600, note('t'))).toBe(4)
+    expect([1, 2, 3, 4].map((s) => q.unitsAt(s))).toEqual([650, 900, 1000, 1000])
+    // a step from a frame whose room is taken goes to the next with room
+    expect(q.pushFrom('skin', 'full', 3, 400, note('full'))).toBe(5)
+    while (q.pending() > 0) q.tick()
+    expect(ran).toEqual([['now', 1], ['p', 1], ['early', 2], ['q', 2], ['r', 3], ['s', 3], ['late', 4], ['t', 4], ['full', 5]])
+  })
 })
