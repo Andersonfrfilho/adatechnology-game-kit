@@ -50,6 +50,13 @@ Um corpo único no SDK, para jogador, pessoas, fardados e zumbis (a multidão in
 Em cima deste corpo, em spec seguinte (combate corpo a corpo): defesa com o item, escudo, golpes de mão, chute e defesa com a perna. Os clipes que já existem
 (`game-characters-people/data/attack-clips.json`: soco, jab, gancho, uppercut, guarda de luta, empurrão, chute frontal, recuos) são portados, não refeitos (§1).
 
+## Ordem (dono, 2026-12-11)
+Primeiro o personagem base do SDK inteiro: esqueleto, anatomia, órgãos, limites, equilíbrio, reação. **Depois o zumbi vira uma variante dele**, com os ajustes que precisar, como
+dado: postura e marcha, o que cada órgão faz (só o cérebro para), respiração, dor e reação a golpe, juntas quebradas ou soltas, força. Nenhum esqueleto, limite ou tabela próprios
+do zumbi; o que ele muda é um desvio declarado sobre o corpo base, e cai nas mesmas guardas. Fardados e profissões seguem o mesmo molde. Bichos ficam fora desta spec.
+Medido em 2026-12-11 (`evidence.md`, medição 1): toda junta desenhada está a 0,908 da junta que o acerto usa (ombro 12–17 cm fora), a cápsula cobre 10% da cabeça e da mão
+desenhadas, o jogador não tem corpo de acerto, e braços e pernas do avatar usam convenções de lado opostas.
+
 ## Onde mora (§1, §2, §3)
 - `game-characters` (puro): esqueleto, tabela antropométrica, juntas e limites (JSON em `src/data/`), cadeia genérica, centro de massa, equilíbrio, zonas.
 - `game-characters-three`: rig desenhado lendo o esqueleto puro, respiração, olhos, pose com limites.
