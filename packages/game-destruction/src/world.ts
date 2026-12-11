@@ -3117,14 +3117,18 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * The ray grid: each object's bounding sphere in the cells of `RAY_CELL` metres its box covers, so a short ray (the air's step, below the engine's broad
    * phase) asks only the objects in the cells its segment's box covers instead of every object of a house. An object bigger than `RAY_GRID_BIG` cells a side
    * (the ground) or outside the grid's reach is always asked. Kept, not rebuilt: an object is placed again only when it moved (`markMoved`) or the set of
-   * objects changed; the cells' arrays are kept and reused, so a steady frame allocates nothing here.
+   * objects changed; the cells' arrays are kept and reused, so a steady frame allocates nothing here. A cell is a metre: the rays it serves are a few centimetres
+   * (the air's steps, a piece's slide) among debris a hand apart, and at 2 m each of them looked at some 37 objects of a blast's room besides the big ones.
    */
-  const RAY_CELL = 2
-  const RAY_GRID_BIG = 4
-  /** Cells a side the grid reaches each way from the origin: 512 cells of 2 m, ±1 km. The cell key stays a small integer (`ix + iy·1024 + iz·1024²` < 2³⁰). */
-  const RAY_GRID_HALF = 512
-  /** A ray whose box covers more cells than this scans every object (what the grid would gather is most of them). */
-  const RAY_GRID_MAX_CELLS = 64
+  const RAY_CELL = 1
+  /** An object whose sphere spans this many cells on a side (8 m) is always asked, not placed: the house, the ground. */
+  const RAY_GRID_BIG = 8
+  /** Cells the grid reaches each way from the origin across the ground: 1024 cells of 1 m, ±1 km, as when a cell was 2 m. */
+  const RAY_GRID_HALF = 1024
+  /** Cells it reaches up and down: ±128 m (a tower, a crater). The cell key stays a small integer (`ix + iz·2048 + iy·2048²` < 2³⁰). */
+  const RAY_GRID_HALF_UP = 128
+  /** A ray whose box covers more cells than this scans every object (what the grid would gather is most of them): 512 m³, as before the cell was a metre. */
+  const RAY_GRID_MAX_CELLS = 512
   interface GridSpan {
     x0: number
     y0: number
@@ -3145,7 +3149,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   // `| 0`: a whole number held as a small integer, so the key of a cell is never a heap number (a key that is one allocates at every lookup)
   const cellOf = (v: number): number => Math.floor(v / RAY_CELL) | 0
   const inGrid = (c: number): boolean => c >= -RAY_GRID_HALF && c < RAY_GRID_HALF
-  const cellKey = (ix: number, iy: number, iz: number): number => (ix + RAY_GRID_HALF + (iy + RAY_GRID_HALF) * 1024 + (iz + RAY_GRID_HALF) * 1048576) | 0
+  const inGridUp = (c: number): boolean => c >= -RAY_GRID_HALF_UP && c < RAY_GRID_HALF_UP
+  const cellKey = (ix: number, iy: number, iz: number): number => (ix + RAY_GRID_HALF + (iz + RAY_GRID_HALF) * 2048 + (iy + RAY_GRID_HALF_UP) * 4194304) | 0
   const cellAt = (key: number): ObjRT[] => {
     let cell = gridCells.get(key)
     if (!cell) {
@@ -3180,7 +3185,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const r = o.br
     const x0 = cellOf(c[0] - r), y0 = cellOf(c[1] - r), z0 = cellOf(c[2] - r)
     const x1 = cellOf(c[0] + r), y1 = cellOf(c[1] + r), z1 = cellOf(c[2] + r)
-    const big = !(x1 - x0 < RAY_GRID_BIG && y1 - y0 < RAY_GRID_BIG && z1 - z0 < RAY_GRID_BIG) || !(inGrid(x0) && inGrid(y0) && inGrid(z0) && inGrid(x1) && inGrid(y1) && inGrid(z1))
+    const big = !(x1 - x0 < RAY_GRID_BIG && y1 - y0 < RAY_GRID_BIG && z1 - z0 < RAY_GRID_BIG) || !(inGrid(x0) && inGridUp(y0) && inGrid(z0) && inGrid(x1) && inGridUp(y1) && inGrid(z1))
     if (span?.placed && span.big === big && (big || (span.x0 === x0 && span.y0 === y0 && span.z0 === z0 && span.x1 === x1 && span.y1 === y1 && span.z1 === z1))) return
     if (span) unplace(o, span)
     else {
@@ -3251,7 +3256,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   const objectsInBox = (bounds: SweepBounds): number =>
     objectsInCells(cellOf(bounds.min[0]), cellOf(bounds.min[1]), cellOf(bounds.min[2]), cellOf(bounds.max[0]), cellOf(bounds.max[1]), cellOf(bounds.max[2]))
   const objectsInCells = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): number => {
-    if (!(inGrid(x0) && inGrid(y0) && inGrid(z0) && inGrid(x1) && inGrid(y1) && inGrid(z1))) return -1
+    if (!(inGrid(x0) && inGridUp(y0) && inGrid(z0) && inGrid(x1) && inGridUp(y1) && inGrid(z1))) return -1
     if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > RAY_GRID_MAX_CELLS) return -1
     refreshGrid()
     const stamp = ++gridQuery

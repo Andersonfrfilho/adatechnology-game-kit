@@ -126,6 +126,19 @@ describe('sweepBox broad phase', () => {
     expect(broad.sweepProbe().broadVisits).toBeLessThan(20)
   })
 
+  it('the ray grid is as fine as the short queries it serves: a short ray among debris 0.8 m apart looks at the few around it', () => {
+    // the debris of a blast lies a hand apart; the air's steps and a piece's slide are a few centimetres long: a cell far wider than they are names every
+    // piece of a room's corner to each of them
+    const world = createDestruction()
+    for (let ix = 0; ix < 10; ix++)
+      for (let iz = 0; iz < 10; iz++)
+        world.add({ parts: [{ id: 'body', material: 'wood_soft', shape: { kind: 'box', size: [0.3, 0.2, 0.25] }, position: [0, 0, 0] }], joints: [] }, { id: `piece${ix}_${iz}`, position: [ix * 0.8 + 0.1, 0.5, iz * 0.8 + 0.1], rotation: [0, 0, 0, 1] })
+    const box = { min: [3.3, 0.45, 3.3] as Vec3, max: [3.4, 0.55, 3.4] as Vec3 }
+    world.sweepBox(box, [1, 0, 0], 0.05)
+    expect(world.sweepProbe().broadVisits).toBeGreaterThan(0)
+    expect(world.sweepProbe().broadVisits).toBeLessThanOrEqual(4)
+  })
+
   it('never tries the shapes of an object or a hosted body whose bounds the sweep does not reach', () => {
     const scene = (broadPhase: boolean): DestructionWorld => {
       const world = createDestruction({ broadPhase })
