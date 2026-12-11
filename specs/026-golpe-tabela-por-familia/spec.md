@@ -27,7 +27,7 @@ Seis tentativas de desenho, todas revertidas (medições em `bugs-prints/golpe-a
 |---|---|---|---|
 | 1 | limitar o `shell` do golpe a 0,95·(braço+antebraço)+palma | aim-strike 18 → 45–49/125 | a linha da mira fica fora do braço sem escápula (facas, cutelo, frigideira sem pega) |
 | 2 | ferramenta posta pela cinemática direta do braço marchado (passo 1b/1c) | aim-strike 93–113/125 | a ferramenta sai da mira que a tabela garante |
-| 3 | assento (`seat`) pela cinemática direta (passo 2) | sem ganho na pegada | mesma raiz: a mão da trilha não é a mão da tabela |
+| 3 | assento (`seat`) pela cinemática direta (passo 2) | guardas não melhoraram (A-DONE, `passo2/seat-fk.patch`) | mesma raiz: a mão da trilha não é a mão da tabela |
 | 4 | `wip-q7`: giro só no plano do arco, estado do braço por rolagem | aim-strike 94/125 com a ferramenta assentada na mão desenhada | a mão direita melhora (torção ~0, machadinha passa); mão esquerda e 1ª pessoa desenham outro ombro |
 | 5 | escápula na marcha + 3ª e 1ª pessoa tocam a trilha (`5ad3d2499`) | pegada 66 → 68, mãos 20 → 36, assento 11 → 16, lateral 2 → 4, tool-grip 1 → 3; playback 72 → 44/76 (s3) | o braço desenhado vem da trilha e a ferramenta e a mão de apoio seguem a tabela |
 | 6 | q7 + IK de dois ossos do punho em 1ª e 3ª pessoa (`d16fb7c14`) | aim 19, mãos 26, assento 16, clear 21/39, lateral 3, tool-grip 10, edge 0 → 9, pose 30/38; playback 12/76 | a IK conserta o toque na trilha e quebra o resto: a ferramenta deixa a mão da tabela |
