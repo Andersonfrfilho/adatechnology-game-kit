@@ -47,7 +47,7 @@
     "burnTolerance": 0.15,
     "ignition": {
       "seconds": 1.2,
-      "flame": 0.06,
+      "flame": 0.15,
       "smoke": 0.6,
       "with": "lighter"
     },
