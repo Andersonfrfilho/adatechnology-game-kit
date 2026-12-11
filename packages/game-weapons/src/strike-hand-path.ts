@@ -324,6 +324,8 @@ const probe = { radius: 0.5, slide: 0.5 }
 const allowed = { count: 0, low0: 0.5, high0: 0.5, low1: 0.5, high1: 0.5, nearest: 0.5 }
 /** The schedule being tried: the hands' turn at the strike's start, the wrist's cock, the axis offset, a follow's turn or a thrust's draw; `value` the bisection's candidate. */
 const schedule = { handsTurn: 0.5, cock: 0.5, crossing: 0.5, value: 0.5, found: 0.5 }
+/** The hand's least distance (m) from its shoulder a windup or recovery sample is carried to (0: no floor); set while one is solved. */
+const between = { floor: 0 }
 const solving = { input: null as HandPathInput | null, path: null as HandPath | null }
 const noRest = { grip: vec(), tool: vec() }
 /** The most clearance shapes and view planes a solve takes. */
@@ -1078,20 +1080,22 @@ const solveBetween = (input: HandPathInput, sample: HandPathSample, from: Betwee
   const toTool = to.tool
   slerpDirection(s.tool, fromTool, toTool)
   copy(s.base, body.working)
-  // the grip goes round its shoulder: the direction turns on the great circle between the two ends' and the radius runs between theirs. A straight chord between the hip and the
-  // overhead passes a hand's breadth from the shoulder, and the shell put the hand there with the elbow folded to its stop (a hand at the shoulder, owner 2026-12-11).
-  subtract(s.segment, fromGrip, s.base)
-  lengthOf(s.segment)
+  // the grip keeps the chord between the two ends but never comes nearer its shoulder than the nearer of the ends: a straight chord between the hip and the overhead passes a
+  // hand's breadth from the shoulder, and the shell put the hand there with the elbow folded to its stop (a hand at the shoulder, owner 2026-12-11)
+  subtract(s.other, toGrip, fromGrip)
+  scalar[IN] = want.share
+  addScaled(s.lerp, fromGrip, s.other)
+  subtract(s.direction, s.lerp, s.base)
+  lengthOf(s.direction)
+  const onChord = scalar[OUT]
+  normalize(s.direction)
+  lengthOf(subtract(s.segment, fromGrip, s.base))
   const fromRadius = scalar[OUT]
-  subtract(s.closest, toGrip, s.base)
-  lengthOf(s.closest)
+  lengthOf(subtract(s.closest, toGrip, s.base))
   const toRadius = scalar[OUT]
-  normalize(s.segment)
-  normalize(s.closest)
-  if (fromRadius < EPSILON) copy(s.segment, s.closest)
-  if (toRadius < EPSILON) copy(s.closest, s.segment)
-  slerpDirection(s.direction, s.segment, s.closest)
-  const chord = fromRadius + (toRadius - fromRadius) * want.share
+  const nearest = Math.min(fromRadius, toRadius)
+  between.floor = 0.62 * nearest
+  const chord = Math.max(onChord, 0.85 * nearest)
   want.turn = 0
   want.cock = 0
   want.offset = 0
@@ -1112,6 +1116,7 @@ const solveBetween = (input: HandPathInput, sample: HandPathSample, from: Betwee
     carryOut(input, sample)
     layHeld(input, sample)
   }
+  between.floor = 0
   describeOnArc(input, sample)
 }
 /**
@@ -1133,7 +1138,21 @@ const carryOut = (input: HandPathInput, sample: HandPathSample): void => {
       continue
     }
     reach = 1
+    const keptSlide = sample.slide
+    copy(s.lerp, sample.grip)
     store(sample, input)
+    // a windup or recovery sample is not carried to a hand nearer its shoulder than the elbow's bend there allows: it keeps the last place it cleared less of (`between.floor`)
+    if (between.floor > 0) {
+      lengthOf(subtract(s.gap, sample.grip, body.working))
+      if (scalar[OUT] < between.floor) {
+        copy(sample.grip, s.lerp)
+        sample.slide = keptSlide
+        scalar[IN] = -keptSlide
+        addScaled(sample.support, sample.grip, sample.tool)
+        sample.clear = clearOf(input, sample.grip, sample.tool)
+        return
+      }
+    }
   }
 }
 /** Lays `sample` as the working arm holds it (`HandPathHold.lay`) until the arm gives back the tool it is asked (at most `LAY_SETTLE` times); whether it was laid. */
