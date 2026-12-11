@@ -168,7 +168,7 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
     key(2.4, { 'jaw.opening': 40 }, { label: 'jaw open' }),
     key(3.6, {}),
     key(4.2, { 'eyeL.elevation': 15, 'eyeR.elevation': 15, 'eyeL.adduction': 25, 'eyeR.adduction': -30 }, { label: 'eyes' }),
-    key(5.4, { 'eyeL.elevation': -20, 'eyeR.elevation': -20, 'eyeL.adduction': -30, 'eyeR.adduction': 30 }),
+    key(5.4, { 'eyeL.elevation': -20, 'eyeR.elevation': -20, 'eyeL.adduction': -25, 'eyeR.adduction': 25 }),
     key(6.6, {}),
   ]),
 ]
