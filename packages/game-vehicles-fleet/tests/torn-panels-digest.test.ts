@@ -44,8 +44,11 @@ const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_fron
    blast decided the doors it tears off before its dent (blast-tear.ts): the four doors torn here take their skin off the body before the dent and
    the dent bends the pieces with it, instead of cutting a body already dented; what hangs on each hinge is measured on the undented side: 923 to
    924 nodes. Retaken when the lid it tears off was decided with the doors too, and came off the body before the dent (the dent bends it with the body): 924 to
-   923 nodes. */
-const GOLDEN_DIGEST = '923:1327937270'
+   923 nodes. Retaken when what a blast shows went to a queue of fixed steps after its frame (consequence-queue.ts): a torn door hangs its skin, scans
+   its edges, cuts its strip and flies in the steps after the blast, so the nine blasts fired here without a frame between them all dent the body before
+   the first door's edges are read, and the pieces join the scene in another order: 923 to 931 nodes. Draining the queue after each blast instead gives
+   the same 922 meshes as the old path, 921 of them bit for bit. */
+const GOLDEN_DIGEST = '931:892930283'
 
 function digestOf(root: Object3D): string {
   let h = 2166136261

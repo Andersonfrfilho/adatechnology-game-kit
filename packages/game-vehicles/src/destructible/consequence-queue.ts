@@ -11,15 +11,17 @@
 export const CONSEQUENCE_UNITS_PER_STEP = 1000
 
 /**
- * What a step of each kind costs, in units of `CONSEQUENCE_UNITS_PER_STEP` (1 unit ~ 4 µs). Measured in node on the midsize sedan (2026-12-11):
- * hanging a door's cut skin on its hinge ~1.5 ms; the probe of its edge ~0.1 µs a triangle scanned (`edgeScan` is per thousand triangles), its
- * rays and band ~2 ms a side; the strip across a door ~4 ms; throwing a part off ~0.5 ms; any other part's visual ~2 ms.
+ * What a step of each kind costs, in units of `CONSEQUENCE_UNITS_PER_STEP` (a step's 1000 units aimed at 4 ms). Measured in node on the midsize sedan
+ * (2026-12-11, idle machine): hanging a door's cut skin on its hinge 1.0-1.6 ms; a step of the scan of the car for its edge (`edgeScan`, per thousand
+ * triangles scanned) 0.4-6.7 ms, the rays of a side 0.3-3.3 ms, the band 0.7 ms; a step of the strips across a door (`strips`, per thousand triangles
+ * of the meshes that may be one) 0.15-4.8 ms; throwing a part off 0.1-0.2 ms; any other part's visual up to 0.4 ms.
  */
 export const CONSEQUENCE_WEIGHT = {
   skin: 400,
-  edgeScan: 25,
+  edgeScan: 40,
   edgeSide: 500,
-  strips: 1000,
+  edgeBand: 150,
+  strips: 25,
   fling: 150,
   part: 500,
 } as const
@@ -32,6 +34,8 @@ export interface ConsequenceEntry {
   /** Whose step it is (a part's id), for the schedule a test compares. */
   readonly key: string
   readonly units: number
+  /** The step it was queued in, and the step it runs in. */
+  readonly queued: number
   readonly step: number
 }
 
@@ -91,7 +95,7 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
       }
       tailUnits += weight
       filled.set(tail, tailUnits)
-      const entry: ConsequenceEntry = { kind, key, units: weight, step: tail }
+      const entry: ConsequenceEntry = { kind, key, units: weight, queued: current, step: tail }
       log.push(entry)
       queued.push({ ...entry, run })
       return tail

@@ -4,6 +4,7 @@ import type { AnimationClipSpec, DestructibleImpl, Vec3, WorkerCoordinator } fro
 import type { IgnitionRules } from '@adatechnology/game-contracts'
 import type { ArmourLevel, ArmourLevelId } from './armour'
 import type { CreaseQueue } from './crease-queue'
+import type { ConsequenceQueue } from './consequence-queue'
 import type { VehicleModel } from './model'
 import type { VehicleContext } from '../api'
 import type { DoorSkinCacheStats, PartSink } from './visual'
@@ -99,6 +100,8 @@ export interface VehicleDestructible extends DestructibleImpl {
    * decided, or decided but not torn): 0 when the forecast plays the blast as it goes.
    */
   tearForecast(): { readonly blasts: number; readonly doors: number; readonly wrong: number }
+  /** The steps a blast left to show after its own frame (a door's skin, edges and throw), run one fixed step at a time by `update`. */
+  consequences(): ConsequenceQueue
   /** What the damage leaves for driving: each tyre's health where it stands, the brakes, the engine and the shocks (0 gone .. 1 whole). */
   driveReport(): DriveReport
   /**
