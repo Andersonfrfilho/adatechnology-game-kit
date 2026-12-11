@@ -7,7 +7,7 @@ import type { BuildContext, Kit, SceneNode } from './types'
 import { clamp, hash, markDecal } from './util'
 import { raycastIndexed } from './tri-index'
 import { dentVertices, positionBounds } from './impact-dent'
-import type { DentSpec } from './impact-dent'
+import type { DentSpec, ImpactLater } from './impact-dent'
 
 /** The dent of one impact: point, direction into the body, radius, depth, ripple phase and the body centre it never crosses. */
 type DentSpot = { p: Vector3; dir: Vector3; R: number; depth: number; ph: number; C: Vector3 }
@@ -281,7 +281,11 @@ export function installImpact(kit: Kit) {
     const cab = m.cabin && !c.flipped && !c.rollState ? m.cabin : null
     const spec: DentSpec = { px: p.x, py: p.y, pz: p.z, dx: dir.x, dy: dir.y, dz: dir.z, R: H.R, depth: H.depth, ph: H.ph, cx: H.C.x, cy: H.C.y, cz: H.C.z, maxD, cab }
     const bounds = new Float64Array(10)
-    c.deform.forEach(function (msh) {
+    // a blast's frame only records the dent (`later.dent`): the car's body is dented by `destructible/blast-shape.ts`, off the frame, and the marks are left in a step of the queue
+    const later: ImpactLater | undefined = opts.later
+    if (later) later.dent(spec)
+    const toDent = later ? [] : c.deform
+    toDent.forEach(function (msh) {
       if (!msh.parent || !msh.visible) return
       rel.multiplyMatrices(gInv, msh.matrixWorld)
       const g = msh.geometry
@@ -384,20 +388,25 @@ export function installImpact(kit: Kit) {
       }
     }
     /* stain (config.impactStain) and scratches only where there is bodywork (bikes and motorcycles are hollow) */
-    const surf = findSurface(c, p, dir)
-    if (surf) {
-      if (kit.config.impactStain && !opts.noStain && force > 0.45 && !air && m.kind !== 'boat') {
-        const sp = surf.p.clone().addScaledVector(surf.n, 0.002)
-        markDecal(
-          kit.splat(c, sp, surf.n, 0.08 + force * 0.04, {
-            fluid: kit.config.impactStain,
-            obj: surf.obj,
-            glass: !!(surf.obj && surf.obj.userData.glass),
-          }).grp,
-        )
+    const at = later ? p.clone() : p
+    const leaveMarks = (): void => {
+      const surf = findSurface(c, at, dir)
+      if (surf) {
+        if (kit.config.impactStain && !opts.noStain && force > 0.45 && !air && m.kind !== 'boat') {
+          const sp = surf.p.clone().addScaledVector(surf.n, 0.002)
+          markDecal(
+            kit.splat(c, sp, surf.n, 0.08 + force * 0.04, {
+              fluid: kit.config.impactStain,
+              obj: surf.obj,
+              glass: !!(surf.obj && surf.obj.userData.glass),
+            }).grp,
+          )
+        }
+        scratches(c, surf.p, surf.n.clone().negate(), force)
       }
-      scratches(c, surf.p, surf.n.clone().negate(), force)
     }
+    if (later) later.surface(leaveMarks)
+    else leaveMarks()
     hit.forEach(function (pt) {
       c.log.push(pt)
     })

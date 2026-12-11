@@ -94,6 +94,11 @@ export interface TaskHandle<Out> {
   readonly promise: Promise<Out>
   /** Where the collected result came from; `null` before `collect` or the promise settles. */
   readonly source: WorkerResultSource | null
+  /**
+   * Whether the worker's answer is back, so that `collect` returns it at once instead of running the kernel here. Read it to take a result only when it is free
+   * (a coordinator that cannot tell leaves it out: read as false).
+   */
+  readonly ready?: boolean
   /** Drops a job not yet collected: it leaves the queue, or its answer is thrown away. */
   cancel(): void
 }

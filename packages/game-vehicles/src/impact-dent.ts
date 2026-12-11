@@ -136,3 +136,11 @@ export function positionBounds(arr: ArrayLike<number>, count: number, out: Float
   out[8] = cz
   out[9] = Math.sqrt(far2)
 }
+
+/** What a blast's frame hands `kit.impact` (`options.later`) instead of the dent's loops and the marks: where the dent's numbers go, and where the work on the surface is queued. */
+export type ImpactLater = {
+  /** The dent, as `dentVertices` takes it: the body is dented later, in `destructible/blast-shape.ts`. */
+  dent(spec: DentSpec): void
+  /** The stain and scratches on the surface the impact found (`findSurface` and what it leaves), to run in a later step. */
+  surface(run: () => void): void
+}

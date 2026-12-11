@@ -25,6 +25,7 @@ import type { ConsequenceQueue } from './consequence-queue'
 import { closeDoorSkin, cutStripOverDoor, isDoorSeam, leaveDeepSkinOnBody, sideFaceBottom } from './door-open'
 import { DoorSkinCache } from './door-skin-cache'
 import { DOOR_TEAR_FRAMES, DoorTears } from './door-tear'
+import type { ImpactLater } from '../impact-dent'
 import type { DoorTearStats } from './door-tear'
 import type { CachedDoorSkin, DoorSkinCacheStats, DoorSkinSpec } from './door-skin-cache'
 export type { DoorSkinCacheStats } from './door-skin-cache'
@@ -206,6 +207,8 @@ export class VehicleVisuals implements CreaseWork {
   private readonly afterTear = new Map<string, { p: PartDef; piv: Object3D; go: () => void }>()
   /** The leaves torn since the last flush, whose cut is not yet submitted (`flushTears`). */
   private readonly wanted = new Set<string>()
+  /** The leaves a snapshot step already queued will make jobs for (null: none queued). */
+  private snapshotIds: Set<string> | null = null
   /** How high each door's cut reaches. */
   private readonly doorTops = new Map<string, number>()
   /**
@@ -248,7 +251,7 @@ export class VehicleVisuals implements CreaseWork {
   constructor(kit: VehicleKit, c: VehicleContext, model: VehicleModel, workers?: WorkerCoordinator | (() => WorkerCoordinator | undefined), tearFrames: number = DOOR_TEAR_FRAMES) {
     this.workersOf = typeof workers === 'function' ? workers : () => workers
     this.tearFrames = tearFrames
-    this.tears = new DoorTears({ THREE: kit.THREE, c, I: (kit as unknown as { _: KitShared })._, depth: DOOR_SKIN_DEPTH, panel: DOOR_SHELL_PANEL, doors: () => this.doorSpecs() }, this.workersOf)
+    this.tears = new DoorTears({ THREE: kit.THREE, c, I: (kit as unknown as { _: KitShared })._, depth: DOOR_SKIN_DEPTH, panel: DOOR_SHELL_PANEL, doors: () => this.doorSpecs() }, this.workersOf, (mesh) => this.smoothing.delete(mesh as Obj), tearFrames)
     ;(c as { smoothLater?: (mesh: Obj) => void }).smoothLater = (mesh) => this.smoothLater(mesh)
     this.kit = kit
     this.c = c
@@ -335,6 +338,14 @@ export class VehicleVisuals implements CreaseWork {
   doorTearStats(): DoorTearStats {
     return this.tears.stats()
   }
+  /**
+   * What a blast's impact leaves to later (`kit.impact`'s `later`): the dent is recorded and made by the car's job (`door-tear.ts`), the stain and scratches wait in a step of
+   * `queue`. Undefined with `tearFrames: 0`: the impact dents the body in the frame, as a bullet's does.
+   */
+  blastLater(queue: ConsequenceQueue): ImpactLater | undefined {
+    if (this.tearFrames <= 0) return undefined
+    return { dent: (spec) => this.tears.record(spec), surface: (run) => void queue.push('surface', 'blast', CONSEQUENCE_WEIGHT.surface, run) }
+  }
   /** Where a blast's consequences wait (`impl.explosive`), and whether what is detached now goes there instead of happening at once. */
   private later: ConsequenceQueue | null = null
   private deferring = false
@@ -358,22 +369,47 @@ export class VehicleVisuals implements CreaseWork {
    * submitted, and the step that hangs each skin is queued in its fixed frame; the throw follows it (`applyTear`). A leaf with no cut to wait for is cut by a step of its own.
    */
   private flushTears(): void {
-    if (!this.wanted.size || !this.later) return
+    if ((!this.wanted.size && !this.tears.hasFresh()) || !this.later) return
     const q = this.later
     const ids = [...this.wanted]
     this.wanted.clear()
-    const dues = this.tearFrames > 0 ? this.tears.schedule(ids, q.now(), this.tearFrames, this.placeTear(q)) : new Map<string, number>()
-    for (const id of ids) {
-      const entry = this.afterTear.get(id)
-      if (dues.has(id) || !entry) continue
-      this.afterTear.delete(id)
-      this.skinStep(entry.p, entry.piv, entry.go)
+    if (this.tearFrames <= 0) {
+      for (const id of ids) this.cutInStep(id)
+      return
     }
+    // the car is snapshotted once the steps this blast queued before it (the other parts it tears off, some of them cut the body) have run: a job made from a body they then change would be dropped
+    if (this.snapshotIds) {
+      for (const id of ids) this.snapshotIds.add(id)
+      return
+    }
+    const at = q.lastStep()
+    if (at <= q.now()) {
+      this.snapshot(ids, q)
+      return
+    }
+    this.snapshotIds = new Set(ids)
+    q.pushFrom('snapshot', 'blast', at, CONSEQUENCE_WEIGHT.snapshot, () => {
+      const waiting = [...(this.snapshotIds ?? [])]
+      this.snapshotIds = null
+      this.deferInto(q, () => this.snapshot(waiting, q))
+    })
+  }
+  /** Snapshots the car for the recorded impacts and the leaves `ids` and queues what the job's frames hang. */
+  private snapshot(ids: readonly string[], q: ConsequenceQueue): void {
+    const dues = this.tears.schedule(ids, q, this.placeTear(q))
+    for (const id of ids) if (!dues.has(id)) this.cutInStep(id)
+  }
+  /** A leaf with no cut to wait for is cut by a step of its own. */
+  private cutInStep(id: string): void {
+    const entry = this.afterTear.get(id)
+    if (!entry) return
+    this.afterTear.delete(id)
+    this.skinStep(entry.p, entry.piv, entry.go)
   }
   /** Queues the step that hangs a leaf's skin in the first frame not before `earliest` with room, and answers it: the frame its cut is due. */
-  private placeTear(q: ConsequenceQueue): (id: string, earliest: number) => number {
-    return (id, earliest) => {
-      const due: number = q.pushFrom('skin', id, earliest, CONSEQUENCE_WEIGHT.skin, () => this.deferInto(q, () => this.applyTear(id, due, q)))
+  private placeTear(q: ConsequenceQueue): (id: string, earliest: number, units: number) => number {
+    return (id, earliest, units) => {
+      const due: number = q.pushFrom('skin', id, earliest, units, () => this.deferInto(q, () => this.applyTear(id, due, q)), this.tears)
       return due
     }
   }
@@ -387,7 +423,7 @@ export class VehicleVisuals implements CreaseWork {
       return
     }
     if (this.tears.mustRedo(id)) {
-      this.tears.schedule([id], q.now(), this.tearFrames, this.placeTear(q))
+      this.tears.schedule([id], q, this.placeTear(q), true)
       return
     }
     // the throw is queued before the skin's edges so the steps they take count against the step it holds
@@ -1688,17 +1724,24 @@ export class VehicleVisuals implements CreaseWork {
       mesh.material = glows ? dark : dull
     })
   }
-  /** The lens of a light breaks and its unit stays (damaged) or goes (destroyed). */
+  /**
+   * The lens of a light breaks and its unit stays (damaged) or goes (destroyed). In a blast's frame the lens, its rim and its bulb change in a step of the queue (the
+   * rim is a walk over the lens's triangles, 2-9 ms on a van); nothing reads the lamp in that frame but the glow's own update, which sees it a few frames later.
+   */
   breakLight(p: PartDef, gone: boolean): void {
-    this.darkenGlowIn(p)
-    for (const L of this.lampsOf(p)) {
-      L.lensMaterial = p.material
-      this.kit.breakLight(this.c, L, new this.THREE.Vector3(p.box.center[0] > 0 ? -1 : 1, 0, 0))
-      if (gone) {
-        if (L.group) L.group.visible = false
-        L.broken = 'gone'
+    const run = (): void => {
+      this.darkenGlowIn(p)
+      for (const L of this.lampsOf(p)) {
+        L.lensMaterial = p.material
+        this.kit.breakLight(this.c, L, new this.THREE.Vector3(p.box.center[0] > 0 ? -1 : 1, 0, 0))
+        if (gone) {
+          if (L.group) L.group.visible = false
+          L.broken = 'gone'
+        }
       }
     }
+    if (this.deferring) this.toLater('part', p.id, CONSEQUENCE_WEIGHT.part, run)
+    else run()
     if (gone) this.gone.add(p.id)
   }
   /** Glass: cracks (laminated) or shatters (tempered); returns whether it broke. */

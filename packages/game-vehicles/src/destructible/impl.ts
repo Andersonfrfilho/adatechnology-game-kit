@@ -847,15 +847,20 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     // the doors the blast tears off are decided first (`doorsTornAhead`, counted by `tearForecast`); their skin is cut after the dent, off the frame
     // (`door-tear.ts`): the dent below bends the body, and the leaves that come off hang what it left of them a fixed number of frames later
     let ahead: Set<string> | null = null
+    let dentAt: { at: Vector3; force: number } | null = null
     const drawnBefore = new Set(visualDone)
     if (vis && E >= 3000) {
       const at = v.clone().addScaledVector(dir, -0.1).setY(clamp(v.y, 0.3, 1.2))
       const force = clamp(0.4 + E / 60000, 0.4, 1.4)
       ahead = doorsTornAhead(v, radius, E, h.tnt, I.impactTankLoad(c, at, force))
-      kit.impact(c, at, dir, force, { noStain: true })
+      dentAt = { at, force }
     }
-    // the blast's frame does the wave and who it hit; what that shows (a skin hung, edges, a part thrown) waits in the steps after it
-    if (vis) vis.deferInto(consequences, () => blastConsequences(h, v, radius, E, dir, out))
+    // the blast's frame does the wave and who it hit; the dent, the marks and what the wave shows (a skin hung, edges, a part thrown) wait in the steps after it
+    if (vis)
+      vis.deferInto(consequences, () => {
+        if (dentAt) kit.impact(c, dentAt.at, dir, dentAt.force, { noStain: true, later: vis!.blastLater(consequences) })
+        blastConsequences(h, v, radius, E, dir, out)
+      })
     else blastConsequences(h, v, radius, E, dir, out)
     if (ahead) {
       const torn = model.parts.filter((d) => (d.role === 'door' || d.role === 'lid') && visualDone.has(d.id) && !drawnBefore.has(d.id)).map((d) => d.id)

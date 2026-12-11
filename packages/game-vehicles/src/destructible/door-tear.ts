@@ -1,31 +1,47 @@
 /**
- * The doors and lids a blast tears off, cut AFTER the blast's dent and delivered in a fixed frame (CLAUDE.md §14, lane `sim`). In the frame of the blast the car
- * only snapshots the arrays of the meshes a torn leaf cuts (a copy, ~1-2 ms) and submits one job per leaf to `vehicles.door-tear`; `DOOR_TEAR_FRAMES` frames later,
- * the leaf with the lowest id first and one leaf a frame after it, the main thread collects the cut (the worker's answer when it is back, the same kernel run here
- * when it is not, so the same bytes) and only wraps its arrays in geometries and hangs them. A mesh that changed between the snapshot and the delivery (a second
- * blast, a crash) makes the cut stale: it is dropped and made again from a new snapshot with a new fixed frame.
+ * What a blast does to a car's body, off the frame of the blast (CLAUDE.md §14, lane `sim`, kind `vehicles.door-tear`): the dent of its impacts and the cut of every
+ * door and lid it tears off are one job per car (`blast-shape.ts`). In the frame of the blast the car only records the impacts and snapshots the arrays of the meshes
+ * (a copy, ~1-2 ms) and submits the job. `BLAST_DENT_FRAME` frames later the dented arrays are swapped into the meshes; `DOOR_TEAR_FRAMES` frames after the blast the
+ * leaf with the lowest id hangs its cut and each next one a frame after it. A worker's answer is taken when it is back; with no worker, or one that is late, the same kernel
+ * runs on this thread in pieces the queue slices (a mesh's dent, a door's cut) and the bytes are the same. A mesh that changed between the snapshot and the frame it is
+ * hung (a bullet, a crash, a second blast) makes the job stale: it is made again from a new snapshot, carrying what was not hung yet.
  */
 import type { TaskHandle, WorkerCoordinator } from '@adatechnology/game-contracts'
 import type { BufferGeometry, Matrix4, Mesh } from '../three-types'
+import type { DentSpec } from '../impact-dent'
 import { storeTriIndex } from '../tri-index'
+import { applyBlastDent } from './blast-dent-apply'
+import { BlastShape } from './blast-shape'
+import type { BlastDentMesh, BlastShapeJob, BlastShapeResult, DoorTearResult } from './blast-shape'
+import { CONSEQUENCE_WEIGHT } from './consequence-queue'
+import type { ConsequenceQueue } from './consequence-queue'
 import { FRAME_TOLERANCE, doorJobOf, doorTargets, hangPieces, sourceOf, versionsOf } from './door-skin-cache'
 import type { CachedDoorSkin, DoorSkinHost, Source } from './door-skin-cache'
-import type { DoorSkinJob, DoorSkinMesh } from './door-skin-kind'
+import type { DoorSkinMesh } from './door-skin-kind'
 import { doorTearKind } from './door-tear-kind'
-import type { DoorTearResult } from './door-tear-kind'
 
-/** Frames between the blast and the first leaf's cut being hung (250 ms at 60 Hz): the time a worker has to cut it, and the fireball's to hide the car. One constant. */
-export const DOOR_TEAR_FRAMES = 15
-/** A cut made again after the body changed under it this many times is then cut in the frame as before (a body that never stands still). */
+/** Frames between a blast and its dent being hung on the body (67 ms at 60 Hz): the time the fireball has to cover the car and the worker to make the job. One constant. */
+export const BLAST_DENT_FRAME = 4
+/**
+ * Frames between a blast and the first torn leaf's cut being hung: the frame after the dent's. The job gives the dent and every cut at once, so a leaf has no reason to wait
+ * longer than that for its cut; and the steps after a leaf's skin (its edges, its strips) take the longer, a drain that grows by what a leaf waits.
+ */
+export const DOOR_TEAR_FRAMES = BLAST_DENT_FRAME + 1
+/** A job made again after the body changed under it this many times is then dented here at once and its leaves cut in the frame as before (a body that never stands still). */
 const MAX_REDO = 3
+/** The most a dent moves a vertex (`kit.impact`'s depth is capped under it), metres: a mesh this far outside an impact's reach before it may be inside it after another's dent. */
+const REACH_MARGIN = 0.3
 
 export type DoorTearStats = {
-  /** Jobs made (one per leaf, again after a stale one). */
+  /** Jobs made (a blast's, and again after a stale one). */
   readonly submitted: number
   /** Cuts hung, by where the answer was made: a worker on time, or this thread (a late worker, no worker, or asked before its frame). */
   readonly applied: number
   readonly fallback: number
-  /** Cuts dropped because a mesh changed after the snapshot, and cuts made again after one. */
+  /** Meshes dented from a job's answer, and from the kernel run here. */
+  readonly dents: number
+  readonly dentFallback: number
+  /** Jobs dropped because a mesh changed after the snapshot, and leaves cut again after one. */
   readonly stale: number
   readonly redone: number
   /** Leaves waiting for their frame. */
@@ -33,25 +49,43 @@ export type DoorTearStats = {
 }
 
 type Watched = { mesh: Mesh; geometry: BufferGeometry; versions: number[]; count: number; rel: Float64Array | null }
-type Pending = {
-  due: number
-  job: DoorSkinJob
+/** One impact of a blast and the meshes it has been hung on. */
+type Impact = { readonly spec: DentSpec; readonly done: Set<Mesh> }
+type Batch = {
+  readonly shape: BlastShapeJob
   /** The mesh each index of the job is. */
-  meshes: Mesh[]
-  watched: Watched[]
-  handle: TaskHandle<DoorTearResult> | null
-  redo: number
-  /** The leaves before this one in its job: the job's body is the one they leave, so each must be hung (`take`) before this one. */
-  chain: Set<string>
-  /** A leaf of its chain was dropped without being hung: the body this job read is not the one the car will have. */
-  broken: boolean
+  readonly meshes: Mesh[]
+  readonly dentOf: Mesh[]
+  readonly watched: Watched[]
+  readonly impacts: Impact[]
+  /** The leaves of the job in the order of the cuts, and the frame each is due. */
+  readonly ids: string[]
+  readonly due: Map<string, number>
+  readonly taken: Set<string>
+  readonly gone: Set<string>
+  readonly handle: TaskHandle<BlastShapeResult> | null
+  readonly dentDue: number
+  readonly redo: number
+  result: BlastShapeResult | null
+  run: BlastShape | null
+  gated: boolean
+  /** The meshes of the dent hung so far, by their index in `dentMeshes`. */
+  readonly hungSet: Set<number>
+  dentApplied: boolean
+  /** From this leaf on, the cuts read a body a leaf before it did not leave (it was dropped): made again. */
+  brokenFrom: number
 }
 
 export class DoorTears {
-  private readonly pending = new Map<string, Pending>()
+  private batch: Batch | null = null
+  private readonly impacts: Impact[] = []
+  private queue: ConsequenceQueue | null = null
+  private place: ((id: string, earliest: number, units: number) => number) | null = null
   private submitted = 0
   private applied = 0
   private fallback = 0
+  private dents = 0
+  private dentFallback = 0
   private stale = 0
   private redone = 0
   private disposed = false
@@ -59,56 +93,80 @@ export class DoorTears {
   constructor(
     private readonly host: DoorSkinHost,
     private readonly workersOf: () => WorkerCoordinator | undefined,
+    /** A mesh was dented: what the car smooths of it later is the old body's. */
+    private readonly dented: (mesh: Mesh) => void,
+    /** Frames between a blast and its first leaf's cut being hung (`DOOR_TEAR_FRAMES`). */
+    private readonly delay: number = DOOR_TEAR_FRAMES,
   ) {}
 
   stats(): DoorTearStats {
-    return { submitted: this.submitted, applied: this.applied, fallback: this.fallback, stale: this.stale, redone: this.redone, pending: this.pending.size }
+    const b = this.batch
+    const pending = b ? b.ids.filter((id) => !b.taken.has(id) && !b.gone.has(id)).length : 0
+    return { submitted: this.submitted, applied: this.applied, fallback: this.fallback, dents: this.dents, dentFallback: this.dentFallback, stale: this.stale, redone: this.redone, pending }
+  }
+
+  /** An impact of a blast, to be hung on the body by the next `schedule`. */
+  record(spec: DentSpec): void {
+    if (!this.disposed) this.impacts.push({ spec, done: new Set() })
+  }
+
+  /** Whether an impact is recorded and not yet in a job. */
+  hasFresh(): boolean {
+    return this.impacts.some((i) => !this.batch?.impacts.includes(i))
   }
 
   dueOf(id: string): number | undefined {
-    return this.pending.get(id)?.due
+    return this.batch?.due.get(id)
   }
 
-  /** Whether a mesh the leaf's cut reads (its meshes and the body's skin) changed since its snapshot; a mesh that left the car unchanged (a bumper thrown) did not, and the cut may still be made again. */
+  /** Whether the leaf's cut must be made again: a mesh it reads (its meshes and the body's skin) changed since the snapshot, or a leaf before it was dropped. */
   mustRedo(id: string): boolean {
-    const p = this.pending.get(id)
-    return !!p && p.redo < MAX_REDO && this.changed(p)
+    const b = this.batch
+    const at = b ? b.ids.indexOf(id) : -1
+    return !!b && at >= 0 && b.redo < MAX_REDO && (at >= b.brokenFrom || this.changed(b))
   }
 
-  private changed(p: Pending): boolean {
-    if (p.broken) return true
-    const { THREE, c } = this.host
-    const inv = this.host.I.worldInverseOf(c) as Matrix4
-    const rel = new THREE.Matrix4()
-    return p.watched.some((w) => {
-      const g = w.mesh.geometry
-      if (g !== w.geometry || (g.attributes.position?.count ?? -1) !== w.count) return true
-      if (!versionsOf(g).every((v, i) => v === w.versions[i])) return true
-      if (!w.rel) return false
-      rel.multiplyMatrices(inv, w.mesh.matrixWorld)
-      return rel.elements.some((e, k) => Math.abs(e - w.rel![k]!) > FRAME_TOLERANCE)
-    })
+  private changed(b: Batch): boolean {
+    return b.watched.some((w) => this.watchChanged(w))
+  }
+
+  private watchChanged(w: Watched): boolean {
+    const { THREE, c, I } = this.host
+    const g = w.mesh.geometry
+    if (g !== w.geometry || (g.attributes.position?.count ?? -1) !== w.count) return true
+    if (!versionsOf(g).every((v, i) => v === w.versions[i])) return true
+    if (!w.rel) return false
+    const rel = new THREE.Matrix4().multiplyMatrices(I.worldInverseOf(c) as Matrix4, w.mesh.matrixWorld)
+    return rel.elements.some((e, k) => Math.abs(e - w.rel![k]!) > FRAME_TOLERANCE)
   }
 
   /**
-   * Snapshots the car now (right after a dent) for the leaves `ids` and every leaf still waiting (their body changed under them: made again), and submits one
-   * job per leaf. The leaf of the lowest id is due `delay` frames after `frame` and each next one at least a frame after it, in the frame `place` gives for the
-   * earliest it may have (the queue's: the first with room). Answers the frame of each leaf it made a job for; a leaf with no spec (the gate of a bed) or a mesh the cut cannot read is left out, for the caller to cut in the frame.
+   * Snapshots the car now for the recorded impacts, the leaves `ids` and every leaf still waiting, and submits the job. The dent is queued for `BLAST_DENT_FRAME` frames
+   * after `frame` and the leaf of the lowest id is due `DOOR_TEAR_FRAMES` after it and each next one at least a frame after (in the frame `place` gives for the earliest it may
+   * have: the queue's first with room). Answers the frame of each leaf it made a cut for; a leaf with no spec (the gate of a bed) or a mesh the cut cannot read is left out,
+   * for the caller to cut in the frame.
    */
-  schedule(ids: readonly string[], frame: number, delay: number, place: (id: string, earliest: number) => number): Map<string, number> {
+  schedule(ids: readonly string[], q: ConsequenceQueue, place: (id: string, earliest: number, units: number) => number, stale = false): Map<string, number> {
     const out = new Map<string, number>()
     if (this.disposed) return out
-    const wanted = new Set([...this.pending.keys(), ...ids])
-    const redo = new Map<string, number>()
-    for (const id of this.pending.keys()) redo.set(id, this.pending.get(id)!.redo + 1)
-    for (const p of this.pending.values()) p.handle?.cancel()
-    this.pending.clear()
+    const frame = q.now()
+    const old = this.batch
+    const live = old ? old.ids.filter((id) => !old.taken.has(id) && !old.gone.has(id)) : []
+    const redo = old ? (stale ? old.redo + 1 : old.redo) : 0
+    old?.handle?.cancel()
+    // what the job it replaces still has queued (its gate, its slices, the skins of its leaves) is not run: its units go back to the steps
+    if (old) q.retire(this)
+    this.batch = null
+    this.queue = q
+    this.place = place
+    const wanted = new Set([...live, ...ids])
     const { THREE, c, I } = this.host
     c.root.updateMatrixWorld(true)
     const inv = I.worldInverseOf(c) as Matrix4
     const specs = this.host.doors().filter((s) => wanted.has(s.id)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    if (!specs.length) return out
-    // one copy of what the leaves read, shared by their jobs: a leaf's meshes in full, the rest of the body's skin by its corners alone (the side's face under a door)
+    const impacts = [...this.impacts]
+    if (!specs.length && !impacts.length) return out
+    // one copy of what the job reads, shared by the dent and every leaf: a leaf's meshes in full, the rest of the body's skin by its corners alone (the side's face under a door)
     const index = new Map<Mesh, number>()
     const meshes: Mesh[] = []
     const add = (mesh: Mesh): number => {
@@ -145,59 +203,210 @@ export class DoorTears {
       if (!targeted.has(i)) return { names: ['position'], sizes: [3], arrays: src.arrays, index: null, rel: relation, piece: Float64Array.from(piece.elements), box }
       return { names: (['position', 'color', 'uv'] as const).filter((name) => !!g.attributes[name]), sizes: src.sizes, arrays: src.arrays, index: src.index instanceof Uint32Array ? src.index : src.index ? Uint32Array.from(src.index) : null, rel: relation, piece: Float64Array.from(piece.elements), box }
     })
+    // the meshes an impact may reach, with the impacts that have not been hung on each: the kernel makes the exact test, this one only leaves out what cannot be reached
+    const dentMeshes: BlastDentMesh[] = []
+    const dentOf: Mesh[] = []
+    deform.forEach((mesh, d) => {
+      const g = mesh.geometry
+      const attribute = g.attributes.position as { array: unknown; isInterleavedBufferAttribute?: boolean; normalized?: boolean }
+      if (!mesh.parent || !mesh.visible || !(attribute.array instanceof Float32Array) || attribute.isInterleavedBufferAttribute || attribute.normalized || Object.keys(g.morphAttributes).length > 0) return
+      if (!g.boundingSphere) g.computeBoundingSphere()
+      const sphere = g.boundingSphere!
+      const m = all[deformIds[d]!]!
+      const rel = new THREE.Matrix4().fromArray(m.rel as unknown as number[])
+      const centre = sphere.center.clone().applyMatrix4(rel)
+      const reach = sphere.radius * rel.getMaxScaleOnAxis() + REACH_MARGIN
+      const specs: number[] = []
+      impacts.forEach((impact, k) => {
+        if (impact.done.has(mesh)) return
+        const s = impact.spec
+        if (Math.hypot(centre.x - s.px, centre.y - s.py, centre.z - s.pz) <= s.R + reach) specs.push(k)
+      })
+      if (!specs.length) return
+      const p0 = g.userData.p0 as Float32Array | undefined
+      dentMeshes.push({ mesh: deformIds[d]!, irel: Float64Array.from(rel.clone().invert().elements), sphere: Float64Array.of(sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius), p0: p0 ?? null, smooth: !!g.userData.crease && !g.index, specs })
+      dentOf.push(mesh)
+    })
+    if (!specs.length && !dentMeshes.length) {
+      this.impacts.length = 0
+      return out
+    }
+    const watchedOf = (i: number): Watched => ({
+      mesh: meshes[i]!,
+      geometry: meshes[i]!.geometry,
+      versions: versionsOf(meshes[i]!.geometry),
+      count: meshes[i]!.geometry.attributes.position!.count,
+      // a leaf's cut is made in the frames of its meshes; a dent is local to the mesh and does not care that it swung since
+      rel: targeted.has(i) ? all[i]!.rel : null,
+    })
+    const shape: BlastShapeJob = { cut: { meshes: all, deform: deformIds, doors }, dents: impacts.map((i) => i.spec), dentMeshes }
     const workers = this.workersOf()
-    const watchedOf = (i: number): Watched => ({ mesh: meshes[i]!, geometry: meshes[i]!.geometry, versions: versionsOf(meshes[i]!.geometry), count: meshes[i]!.geometry.attributes.position!.count, rel: targeted.has(i) ? all[i]!.rel : null })
-    // one job per leaf, in the order of the ids: the leaves of a blast cut the same meshes of the body's side, so a leaf's job cuts the leaves before it first, and answers its own
-    let due = frame + delay - 1
+    const handle = workers?.submit ? workers.submit(doorTearKind, shape, { frame, latencyFrames: BLAST_DENT_FRAME - 1 }) : null
+    this.submitted++
+    if (live.length) this.redone += live.length
+    const batch: Batch = {
+      shape,
+      meshes,
+      dentOf,
+      watched: meshes.map((_, i) => watchedOf(i)),
+      impacts,
+      ids: specs.map((s) => s.id),
+      due: new Map(),
+      taken: new Set(),
+      gone: new Set(),
+      handle,
+      dentDue: frame + BLAST_DENT_FRAME,
+      redo,
+      result: null,
+      run: null,
+      gated: false,
+      hungSet: new Set(),
+      dentApplied: dentMeshes.length === 0,
+      brokenFrom: Number.POSITIVE_INFINITY,
+    }
+    this.batch = batch
+    this.queueDent(batch, q)
+    // no worker: the kernel runs here in slices of the queue, the dents of the meshes before the cuts of the leaves, each leaf in a step of its own
+    const sliced = handle ? frame : this.queueSlices(batch, q, frame)
+    // the leaf of the lowest id first, each next at least a frame after it; with no worker, after the slices that make the cuts
+    let due = Math.max(frame + this.delay, sliced + 1) - 1
     specs.forEach((spec, k) => {
-      const used = [...new Set([...deformIds, ...doors.slice(0, k + 1).flatMap((door) => door.targets.map((t) => t.mesh))])].sort((a, b) => a - b)
-      const local = new Map(used.map((g, i) => [g, i]))
-      const job: DoorSkinJob = {
-        meshes: used.map((g) => {
-          const m = all[g]!
-          // a mesh only a later leaf cuts is read by its corners alone here
-          return doors.slice(0, k + 1).some((door) => door.targets.some((t) => t.mesh === g)) ? m : { ...m, names: ['position'], sizes: [3], arrays: [m.arrays[0]!], index: null }
-        }),
-        deform: deformIds.map((g) => local.get(g)!),
-        doors: doors.slice(0, k + 1).map((door) => ({ ...door, targets: door.targets.map((t) => ({ mesh: local.get(t.mesh)!, whole: t.whole })) })),
-      }
-      due = place(spec.id, Math.max(frame + delay + k, due + 1))
-      const handle = workers?.submit ? workers.submit(doorTearKind, job, { frame, latencyFrames: due - frame }) : null
-      this.submitted++
-      if (redo.has(spec.id)) this.redone++
-      this.pending.set(spec.id, { due, job, meshes: used.map((g) => meshes[g]!), watched: used.map(watchedOf), handle, redo: redo.get(spec.id) ?? 0, chain: new Set(specs.slice(0, k).map((s) => s.id)), broken: false })
+      due = place(spec.id, Math.max(frame + this.delay + k, due + 1), handle ? CONSEQUENCE_WEIGHT.skin : CONSEQUENCE_WEIGHT.skin + CONSEQUENCE_WEIGHT.shapeCut)
+      batch.due.set(spec.id, due)
       out.set(spec.id, due)
     })
+    if (redo >= MAX_REDO && !batch.dentApplied) this.hangAll(batch)
     return out
   }
 
   /**
-   * The cut of a leaf, hung on the vehicle as `cutPanel` and `leaveDeepSkinOnBody` would leave the body: collected at its frame (`frame` is not before it: the
-   * worker's answer, or the same kernel run here) or, asked before, made here now from the snapshot. Null when the leaf has no cut waiting or the body changed
-   * under it (the cut is dropped: `mustRedo`, or the caller cuts it in the frame).
+   * The gate of the dent, a frame before it is due: it takes the worker's answer when it is back and queues a step, in the dent's frame, for each mesh the dent changed,
+   * weighed by its vertices (a heavy car's dent takes a few frames from there on, one mesh at a time, never more than a step holds).
+   */
+  private queueDent(batch: Batch, q: ConsequenceQueue): void {
+    if (batch.dentApplied) return
+    q.pushFrom('dent', 'gate', batch.dentDue - 1, 1, () => this.gate(batch, q), this)
+  }
+
+  /** The slices of the kernel for a car with no worker, from the step after `frame`: each mesh's dent (a leaf's cut is made in the step that hangs its skin, a step of its own: it weighs a step). Answers the last step of them. */
+  private queueSlices(batch: Batch, q: ConsequenceQueue, frame: number): number {
+    const live = (): boolean => this.batch === batch
+    let last = frame
+    batch.shape.dentMeshes.forEach((dm, k) => {
+      const units = (batch.shape.cut.meshes[dm.mesh]!.arrays[0]!.length / 3 * CONSEQUENCE_WEIGHT.shapeDent) / 1000
+      last = Math.max(
+        last,
+        q.pushFrom('shapeDent', `dent:${k}`, frame + 1, units, () => {
+          if (live()) this.main(batch).dentMesh(k)
+        }, this),
+      )
+    })
+    return last
+  }
+
+  /** The kernel as this thread runs it, made when first asked for. */
+  private main(batch: Batch): BlastShape {
+    return (batch.run ??= new BlastShape(batch.shape))
+  }
+
+  /** A frame before the dent's: a job whose meshes changed is made again; otherwise the worker's answer is taken when it is back, and the swaps of the meshes it dented are queued for the dent's frame. */
+  private gate(batch: Batch, q: ConsequenceQueue): void {
+    if (this.batch !== batch || batch.gated) return
+    if (this.changed(batch)) {
+      this.restart(q)
+      return
+    }
+    if (batch.handle?.ready && !batch.result) batch.result = batch.handle.collect(q.now())
+    batch.gated = true
+    batch.shape.dentMeshes.forEach((dm, k) => {
+      const mesh = batch.dentOf[k]!
+      // what is known of the mesh's dent: the answer's, or what the kernel made here already; unknown only when the worker is late (its dent is made in the step that hangs it)
+      const known = batch.result ? batch.result.dents[k]! : batch.run?.dentedMesh(k)
+      if (known === null) {
+        this.hang(batch, k, mesh)
+        return
+      }
+      const vertices = batch.shape.cut.meshes[dm.mesh]!.arrays[0]!.length / 3
+      const units = (vertices * (CONSEQUENCE_WEIGHT.dent + (known === undefined ? CONSEQUENCE_WEIGHT.shapeDent : 0))) / 1000
+      q.pushFrom('dent', `mesh:${k}`, batch.dentDue, units, () => this.hangMesh(batch, k, q), this)
+    })
+  }
+
+  private restart(q: ConsequenceQueue): void {
+    this.stale++
+    if (this.place) this.schedule([], q, this.place, true)
+  }
+
+  /** Hangs the dent of mesh `k` of the job: the answer's, or the kernel's run here. */
+  private hangMesh(batch: Batch, k: number, q: ConsequenceQueue): void {
+    if (this.batch !== batch || batch.hungSet.has(k)) return
+    const dm = batch.shape.dentMeshes[k]!
+    const mesh = batch.dentOf[k]!
+    if (this.watchChanged(batch.watched[dm.mesh]!)) {
+      this.restart(q)
+      return
+    }
+    this.hang(batch, k, mesh)
+  }
+
+  private hang(batch: Batch, k: number, mesh: Mesh): void {
+    const dm = batch.shape.dentMeshes[k]!
+    const result = batch.result ? batch.result.dents[k]! : this.main(batch).dentMesh(k)
+    if (batch.result) this.dents++
+    else this.dentFallback++
+    if (result) {
+      applyBlastDent(this.host.THREE, mesh, result)
+      this.dented(mesh)
+      const w = batch.watched[dm.mesh]!
+      w.versions = versionsOf(mesh.geometry)
+    }
+    for (const s of dm.specs) batch.impacts[s]!.done.add(mesh)
+    batch.hungSet.add(k)
+    if (batch.hungSet.size === batch.shape.dentMeshes.length) {
+      batch.dentApplied = true
+      // an impact hung on every mesh it can reach is done; one a second blast recorded since stays for the next job
+      for (const impact of batch.impacts) this.impacts.splice(this.impacts.indexOf(impact), 1)
+    }
+  }
+
+  /** Every dent of the job now, from the kernel run here: a leaf asked for before the dent's frame, or a job made again too many times. */
+  private hangAll(batch: Batch): void {
+    batch.gated = true
+    batch.shape.dentMeshes.forEach((_, k) => {
+      if (!batch.hungSet.has(k)) this.hang(batch, k, batch.dentOf[k]!)
+    })
+  }
+
+  /**
+   * The cut of a leaf, hung on the vehicle as `cutPanel` and `leaveDeepSkinOnBody` would leave the body: collected at its frame (`frame` is not before the job's: the
+   * worker's answer when it is back, otherwise the kernel run here) or, asked before, made here now from the snapshot. Null when the leaf has no cut waiting or the body
+   * changed under it (the cut is dropped: `mustRedo`, or the caller cuts it in the frame).
    */
   take(id: string, inv: Matrix4, frame: number): CachedDoorSkin | null {
-    const p = this.pending.get(id)
-    if (!p || this.disposed) return null
-    if (p.chain.size > 0 || this.changed(p)) {
+    const b = this.batch
+    const at = b ? b.ids.indexOf(id) : -1
+    if (!b || at < 0 || this.disposed || b.taken.has(id) || b.gone.has(id)) return null
+    if (b.ids.slice(0, at).some((other) => !b.taken.has(other) && !b.gone.has(other)) || this.changed(b)) {
       this.stale++
-      this.drop(id, p)
+      this.cancel(id)
       return null
     }
-    this.pending.delete(id)
+    // the dent comes first: the cut is made on the body the dent left
+    if (!b.dentApplied) this.hangAll(b)
     let result: DoorTearResult
-    if (p.handle && frame >= p.due) {
-      result = p.handle.collect(frame)
-      if (p.handle.source === 'main') this.fallback++
-    } else {
-      p.handle?.cancel()
-      result = doorTearKind.run(p.job)
-      this.fallback++
-    }
+    if (b.result) result = b.result.doors[at]!
+    else if (b.handle?.ready && frame >= b.dentDue) {
+      b.result = b.handle.collect(frame)
+      result = b.result.doors[at]!
+    } else result = this.main(b).cutDoor(at)
+    this.applied++
+    if (!b.result) this.fallback++
+    b.taken.add(id)
     const { THREE, c, I } = this.host
+    const meshes = b.meshes
     const dirty = new Set<Mesh>()
     for (const cut of result.cuts) {
-      const mesh = p.meshes[cut.mesh]!
+      const mesh = meshes[cut.mesh]!
       const geometry = new THREE.BufferGeometry()
       cut.names.forEach((name, a) => geometry.setAttribute(name, new THREE.BufferAttribute(cut.body[a]!, cut.sizes[a]!)))
       geometry.userData.crease = true
@@ -214,40 +423,39 @@ export class DoorTears {
         if (c.deform?.includes(mesh)) c.deform.splice(c.deform.indexOf(mesh), 1)
       }
     }
-    // the leaves after this one read the body it left: what they watch of these meshes is now this cut's
-    for (const other of this.pending.values()) {
-      other.chain.delete(id)
-      for (const cut of result.cuts) {
-        const mesh = p.meshes[cut.mesh]!
-        for (const w of other.watched) {
-          if (w.mesh !== mesh) continue
-          w.geometry = mesh.geometry
-          w.versions = versionsOf(mesh.geometry)
-          w.count = mesh.geometry.attributes.position!.count
-        }
+    // the leaves after this one read the body it left: what the job watches of these meshes is now this cut's
+    for (const cut of result.cuts) {
+      const mesh = meshes[cut.mesh]!
+      for (const w of b.watched) {
+        if (w.mesh !== mesh) continue
+        w.geometry = mesh.geometry
+        w.versions = versionsOf(mesh.geometry)
+        w.count = mesh.geometry.attributes.position!.count
       }
     }
-    const pieces = hangPieces(this.host, result.parts, result.cuts, p.meshes, inv)
-    this.applied++
+    const pieces = hangPieces(this.host, result.parts, result.cuts, meshes, inv)
+    if (b.ids.every((other) => b.taken.has(other) || b.gone.has(other)) && b.dentApplied) this.batch = null
     return { pieces, dirty, shell: { panels: result.parts.map((x) => x.panel), positions: result.shellPositions, edges: { points: result.shellPoints, free: result.shellFree, first: result.shellFirst } } }
   }
 
-  /** Drops a cut that will not be hung: the leaves whose job cut it first read a body the car will not have. */
-  private drop(id: string, p: Pending): void {
-    p.handle?.cancel()
-    this.pending.delete(id)
-    for (const other of this.pending.values()) if (other.chain.has(id)) other.broken = true
-  }
-
+  /** Drops a leaf's cut that will not be hung: the leaves after it read a body it did not leave. */
   cancel(id: string): void {
-    const p = this.pending.get(id)
-    if (p) this.drop(id, p)
+    const b = this.batch
+    const at = b ? b.ids.indexOf(id) : -1
+    if (!b || at < 0 || b.taken.has(id) || b.gone.has(id)) return
+    b.gone.add(id)
+    b.brokenFrom = Math.min(b.brokenFrom, at + 1)
+    if (b.ids.every((other) => b.taken.has(other) || b.gone.has(other)) && b.dentApplied) {
+      b.handle?.cancel()
+      this.batch = null
+    }
   }
 
-  /** Lets go of every cut waiting: no job is collected, nothing is hung. */
+  /** Lets go of everything waiting: no job is collected, nothing is hung. */
   dispose(): void {
     this.disposed = true
-    for (const p of this.pending.values()) p.handle?.cancel()
-    this.pending.clear()
+    this.batch?.handle?.cancel()
+    this.batch = null
+    this.impacts.length = 0
   }
 }

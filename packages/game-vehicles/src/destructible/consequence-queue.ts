@@ -24,6 +24,13 @@ export const CONSEQUENCE_WEIGHT = {
   strips: 25,
   fling: 150,
   part: 500,
+  /** Hanging a dented mesh on the car (`blast-dent-apply.ts`), per thousand vertices; the blast's marks on the surface (`findSurface`, stain, scratches); the snapshot a blast's job is made from. */
+  dent: 2,
+  surface: 800,
+  snapshot: 400,
+  /** The kernel of the blast's shape (`blast-shape.ts`) run here, no worker: a mesh's dent and normals per thousand vertices, and a door's cut in a step of its own. */
+  shapeDent: 60,
+  shapeCut: 1000,
 } as const
 
 export type ConsequenceKind = keyof typeof CONSEQUENCE_WEIGHT
@@ -50,7 +57,11 @@ export interface ConsequenceQueue {
    * takes an empty step): a step with a frame of its own, as a cut the workers give back in a frame that is known when it is submitted (`door-tear.ts`). The units
    * count against that step's budget, and the steps `push` queues later go around them. Answers the step, decided now from the table and never from a clock.
    */
-  pushFrom(kind: ConsequenceKind, key: string, from: number, units: number, run: () => void): number
+  pushFrom(kind: ConsequenceKind, key: string, from: number, units: number, run: () => void, tag?: object): number
+  /** Takes out every queued step that `pushFrom` gave this `tag` and gives its units back to its step: what a job superseded by another no longer needs. */
+  retire(tag: object): void
+  /** The last step anything is queued in (the step being run when the queue is empty). */
+  lastStep(): number
   /** Runs the steps due now, then moves to the next step. Call once per fixed step of the simulation. */
   tick(): void
   /** Steps queued and not yet run. */
@@ -65,7 +76,7 @@ export interface ConsequenceQueue {
   schedule(): readonly ConsequenceEntry[]
 }
 
-type Queued = ConsequenceEntry & { readonly run: () => void }
+type Queued = ConsequenceEntry & { readonly run: () => void; readonly tag?: object }
 
 export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): ConsequenceQueue {
   const queued: Queued[] = []
@@ -94,14 +105,15 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
   }
 
   return {
-    pushFrom(kind, key, from, units, run) {
-      const weight = Math.max(1, Math.ceil(units))
+    pushFrom(kind, key, from, units, run, tag) {
+      // a piece the queue cannot split (a mesh's normals, a door's cut) is as heavy as the step it takes alone
+      const weight = Math.min(budget, Math.max(1, Math.ceil(units)))
       let step = Math.max(current + 1, Math.floor(from))
       while ((filled.get(step) ?? 0) > 0 && (filled.get(step) ?? 0) + weight > budget) step++
       filled.set(step, (filled.get(step) ?? 0) + weight)
       const entry: ConsequenceEntry = { kind, key, units: weight, queued: current, step }
       log.push(entry)
-      insert({ ...entry, run })
+      insert({ ...entry, run, ...(tag ? { tag } : {}) })
       return step
     },
     push(kind, key, units, run) {
@@ -116,6 +128,17 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
       insert({ ...entry, run })
       return step
     },
+    retire(tag) {
+      for (let at = queued.length - 1; at >= 0; at--) {
+        const e = queued[at]!
+        if (e.tag !== tag) continue
+        queued.splice(at, 1)
+        filled.set(e.step, Math.max(0, (filled.get(e.step) ?? 0) - e.units))
+        const logged = log.findIndex((l) => l.step === e.step && l.kind === e.kind && l.key === e.key && l.queued === e.queued && l.units === e.units)
+        if (logged >= 0) log.splice(logged, 1)
+      }
+    },
+    lastStep: () => (queued.length ? queued[queued.length - 1]!.step : current),
     tick() {
       runDue(false)
       filled.delete(current)

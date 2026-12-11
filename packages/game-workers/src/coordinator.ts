@@ -403,6 +403,9 @@ export function createWorkerCoordinator(options: CoordinatorOptions = {}): Worke
     get source() {
       return job.source
     },
+    get ready() {
+      return (job.state === 'done' || job.state === 'settled') && job.source === 'worker' && !job.error
+    },
     collect(at: number): Out {
       if (at < job.dueFrame) throw new Error(`${job.kindId}: collected in frame ${at}, before its due frame ${job.dueFrame}`)
       if (job.state === 'cancelled') throw new WorkerTaskCancelled(job.kindId)
