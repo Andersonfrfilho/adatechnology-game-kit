@@ -47,6 +47,8 @@ By hand, with the same options as `createWorkerCoordinator`: `createKitWorkers({
 
 `createKitWorld(THREE, options)` wires what every game wires the same way: renderer, scene and camera (the game's own when handed in), the sun and the ambient fill, the terrain and its ground, the destruction world and its renderer, liquids and film, water, sound with the occlusion of the world, effects, the light budget and the program warm-up, physics, workers, the scheduler with its phases, and the loop. It is async because of Jolt's wasm; `createKitWorldSync(THREE, options)` makes the same world at once when the physics needs no engine loaded (a `PhysicsLoop` or a `SeamWorld` of the game), as the test room does.
 
+`fireLook` (a `PuffLook` of `game-vfx-three`) sets how every flame and puff of smoke of the world is drawn: opacity of flames and smoke, depth writing, facet detail. Default the Lab's faceted opaque look; `LIGHT_SMOKE` gives light translucent smoke (checklist 10.16).
+
 ```ts
 const world = await createKitWorld(THREE, { container, bounds: [-40, -40, 40, 40], workers: createKitWorkers() })
 world.frame.beforeWorld((dt) => player.update(dt)) // inside the one `room.simulate` entry, before the world's own step

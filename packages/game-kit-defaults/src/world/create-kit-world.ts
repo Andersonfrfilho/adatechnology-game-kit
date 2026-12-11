@@ -68,7 +68,7 @@ function assembleKitWorld<TRecord>({ THREE, options, physics }: { readonly THREE
   const fluids = createFluidWorld({ fluids: options.fluids, locale, liquids: options.liquids, groundAt: ground.at, surfaces: options.surfaces ?? [] })
   lazy.fluids = fluids.fluids
   const budget = createRenderBudget({ THREE, scene, camera, gl, lightSizes: options.lightSizes })
-  const effects = createEffects({ THREE, scene, lights: budget.lights, camera, container: view.container, quality, pointScale: view.pointScale, terrain: ground.terrain, groundAt: ground.at, particles: options.debris?.particles })
+  const effects = createEffects({ THREE, scene, lights: budget.lights, camera, container: view.container, quality, pointScale: view.pointScale, terrain: ground.terrain, groundAt: ground.at, particles: options.debris?.particles, fireLook: options.fireLook })
   // a bonnet, a door, a slab of a collapse thrown by an effect is a body of the world: it lands, leans and meets the player as every loose thing does
   if (physics.services) lendEffectBodies({ workshop: effects.world.workshop(), world: physics.services.world, densityOf: (id) => world.materials.get(id)?.density })
   const water = createWater({ THREE, scene, terrain: ground.terrain })

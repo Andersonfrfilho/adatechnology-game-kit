@@ -115,6 +115,8 @@ export interface Swim {
   readonly state: SwimStep
   /** The body floats or is under water (the host's walk and gravity hold off while it does). */
   readonly swimming: boolean
+  /** The float body in the world while the body swims, null on the feet: a body the player owns, which its own queries leave out. */
+  readonly body: BodyId | null
   /** Takes the body out of the world and stops following the loop. */
   dispose(): void
 }
@@ -314,6 +316,9 @@ export function createSwim(physics: SwimServices, { from, eyeHeight, rules }: Sw
     },
     get swimming() {
       return mode !== 'wade'
+    },
+    get body() {
+      return body
     },
     dispose() {
       stopPhase()

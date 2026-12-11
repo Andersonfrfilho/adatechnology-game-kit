@@ -61,7 +61,7 @@ export function createLedgeProbe(o: LedgeProbeOptions): LedgeClimbing {
     find() {
       const physics = ledgeWorldOf({ physics: o.physics(), world, renderer })
       const yaw = player.yaw
-      const ledge = findLedge({ world: physics, feet: player.position, facing: [-Math.sin(yaw), -Math.cos(yaw)], ...(player.shadowBody() !== undefined ? { ignore: [player.shadowBody()!] } : {}), supportOf })
+      const ledge = findLedge({ world: physics, feet: player.position, facing: [-Math.sin(yaw), -Math.cos(yaw)], ignore: player.ownBodies(), supportOf })
       if (!ledge) return null
       if (lastOwner) owners.set(ledge, lastOwner)
       return { ledge, verdict: climbVerdict(ledge) }
