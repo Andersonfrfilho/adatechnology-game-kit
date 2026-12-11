@@ -3,7 +3,7 @@ import type * as THREE_NS from 'three'
 import { SPRITE_KINDS, createVfx, patchSpriteKinds } from '@adatechnology/game-vfx'
 import type { GroundDebris, SpriteKindDef } from '@adatechnology/game-vfx'
 import { createVfxRenderer } from '@adatechnology/game-vfx-three'
-import type { VfxRenderer } from '@adatechnology/game-vfx-three'
+import type { PuffLook, VfxRenderer } from '@adatechnology/game-vfx-three'
 import type { LightBudget } from '@adatechnology/game-render-three'
 import type { Terrain } from '@adatechnology/game-terrain'
 
@@ -42,6 +42,7 @@ export function createEffects(options: {
   readonly terrain: Terrain
   readonly groundAt: (x: number, z: number) => number
   readonly particles?: Readonly<Record<string, Partial<SpriteKindDef> | null>>
+  readonly fireLook?: PuffLook
 }): KitWorldEffects {
   const { THREE, terrain } = options
   return createVfxRenderer(THREE, {
@@ -51,6 +52,7 @@ export function createEffects(options: {
     overlay: options.container,
     quality: options.quality,
     pointScale: options.pointScale,
+    ...(options.fireLook ? { puffLook: options.fireLook } : {}),
     vfx: createVfx({
       profile: options.quality,
       ...(options.particles ? { sprites: { kinds: patchSpriteKinds(SPRITE_KINDS, options.particles) } } : {}),

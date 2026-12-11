@@ -7,6 +7,8 @@ import type { FluidWorld, LiquidDef, SurfaceSpec } from '@adatechnology/game-flu
 import type { TerrainBudget } from '@adatechnology/game-terrain'
 import type { StaticBatchQueue, LightBudget, ProgramWarmup, RenderPools } from '@adatechnology/game-render-three'
 
+import type { PuffLook } from '@adatechnology/game-vfx-three'
+
 import type { BlastPacingOptions } from './blast-pacing'
 import type { KitWorldDebrisOptions, KitWorldDestruction } from './destruction'
 import type { KitWorldEffects } from './effects'
@@ -62,6 +64,8 @@ export type KitWorldOptions = {
   /** The player's graphics settings, only on a renderer the host makes. Default off. */
   readonly graphics?: boolean | KitWorldGraphicsSetup
   readonly debris?: KitWorldDebrisOptions
+  /** The look of every flame and puff of smoke of the world (`PuffLook` of `game-vfx-three`: opacity of flames and smoke, depth writing, facet detail). Default the Lab's faceted opaque look; `LIGHT_SMOKE` gives light translucent smoke. */
+  readonly fireLook?: PuffLook
   /** Spreads a large blast over frames with the world held. On by default (`{}`); `false` sets every blast off in its frame. */
   readonly blastPacing?: BlastPacingOptions | false
   readonly blastShove?: BlastShoveOptions

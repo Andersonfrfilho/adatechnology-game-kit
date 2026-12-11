@@ -5,7 +5,7 @@ import type { Puff, VfxWorld } from '../src'
 
 /**
  * The fires of the world (a hearth, a campfire, a barbecue, a burning part, a car) burn as big as what burns: their flames no wider than the fire, a light in
- * proportion to it, and flames and smoke drawn soft and see-through (`Puff.soft`), while a blast's residual fire keeps the Lab's look. Every source goes through
+ * proportion to it, while a blast's residual fire keeps the Lab's size. Both are drawn alike, as the Lab's faceted puffs (game-vfx-three, one puff layer). Every source goes through
  * one of the two ways a host lights a lasting fire: `play('volumetric_fire')` (household emitters by `SustainedFires`, the vehicles) or `fire()` (burning parts).
  * Radii are the sources' own: the emitters' `size` × 0.5 (`SustainedFires`), a part's half width, a car's fire.
  */
@@ -46,13 +46,12 @@ function burn(source: Source): { widest: number; light: number; reach: number; p
   return { widest, light, reach, puffs: [...puffs] }
 }
 
-describe('a lasting fire burns as big as what burns, soft and see-through', () => {
-  it.each(SOURCES)('$name: flames no wider than the fire, every flame and puff of smoke soft', (source) => {
+describe('a lasting fire burns as big as what burns', () => {
+  it.each(SOURCES)('$name: flames no wider than the fire', (source) => {
     const { widest, puffs } = burn(source)
     expect(puffs.length).toBeGreaterThan(0)
     // a flame ball's radius is `s1`: on a hearth 0.4 m wide the Lab's were 0.3 m, wider than the fire
     expect(widest).toBeLessThanOrEqual(source.radius)
-    expect(puffs.filter((puff) => puff.soft !== true).length).toBe(0)
   })
 
   it.each(SOURCES)('$name: a light in proportion to the fire', (source) => {
@@ -75,7 +74,7 @@ describe('a lasting fire burns as big as what burns, soft and see-through', () =
     expect(widest).toBeGreaterThan(LASTING_FIRE_FULL_RADIUS * 0.5)
   })
 
-  it("a blast's residual fire keeps the Lab's solid flames and smoke", () => {
+  it("a blast's residual fire keeps the Lab's flames and smoke", () => {
     const vfx = createVfx({ seed: 11 })
     vfx.explosion('fuel_pump', [0, 0, 0], { seed: 3 })
     let seenFire = false
@@ -85,6 +84,5 @@ describe('a lasting fire burns as big as what burns, soft and see-through', () =
     }
     expect(seenFire).toBe(true)
     expect(flames(vfx).length + smoke(vfx).length).toBeGreaterThan(0)
-    expect(vfx.pools().puffs.items.some((puff) => puff.soft)).toBe(false)
   })
 })
