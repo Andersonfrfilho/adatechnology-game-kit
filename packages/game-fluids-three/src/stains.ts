@@ -102,7 +102,7 @@ export class StainVisual {
   }
 
   /** Rebuild the vertices from the stain state (skipped when nothing changed). */
-  update(stain: StainState, def: LiquidDef, profile: QualityProfile): void {
+  update(stain: StainState, def: LiquidDef, profile: QualityProfile, groundAt?: (x: number, z: number) => number): void {
     const sig =
       stain.center[0] * 3 +
       stain.center[1] * 5 +
@@ -131,7 +131,8 @@ export class StainVisual {
     this.tint.lerp(this.fresh, wet).multiplyScalar(1 - 0.2 * soakRatio)
     const markAlpha = def.leavesMark ? 0.34 : 0.1
     const aMid = (markAlpha + (0.62 - markAlpha) * wet) * (0.75 + 0.25 * Math.min(1, stain.liters * 20 + soakRatio))
-    this.writeFan(this.outer, stain.center, n, t1, t2, lift, 1, this.tint.r, this.tint.g, this.tint.b, aMid, aMid * 0.45)
+    const groundSample = groundAt && stain.surface === 'ground' ? groundAt : undefined
+    this.writeFan(this.outer, stain.center, n, t1, t2, lift, 1, this.tint.r, this.tint.g, this.tint.b, aMid, aMid * 0.45, groundSample)
     this.outer.mesh.visible = true
 
     // Inner glossy wet fan, centred where the liquid came in, shrinking as it dries; it fades out at its rim into the film, with no edge between them.
@@ -144,7 +145,7 @@ export class StainVisual {
         ? [stain.center[0] + stain.flow[0] * shift, stain.center[1] + stain.flow[1] * shift, stain.center[2] + stain.flow[2] * shift]
         : stain.center
       const a = clamp(def.opacity, 0.2, 0.85) * wet * 0.8
-      this.writeFan(this.inner, centre, n, t1, t2, lift + 0.0007, 0.9 * wr, this.tint.r, this.tint.g, this.tint.b, a, 0)
+      this.writeFan(this.inner, centre, n, t1, t2, lift + 0.0007, 0.9 * wr, this.tint.r, this.tint.g, this.tint.b, a, 0, groundSample)
     }
     this.triangles = ring * (showInner ? 2 : 1)
     this.group.visible = true
@@ -163,10 +164,11 @@ export class StainVisual {
     b: number,
     aCentre: number,
     aRim: number,
+    groundAt?: (x: number, z: number) => number,
   ): void {
     const ring = this.ring
     const px = center[0] + n[0] * lift
-    const py = center[1] + n[1] * lift
+    const py = (groundAt ? groundAt(center[0], center[2]) + lift : center[1] + n[1] * lift)
     const pz = center[2] + n[2] * lift
     fan.position[0] = px
     fan.position[1] = py
@@ -185,9 +187,11 @@ export class StainVisual {
       const c = Math.cos(a) * this.radii[i] * scale
       const s = Math.sin(a) * this.radii[i] * scale
       const o = (1 + i) * 3
-      fan.position[o] = px + t1[0] * c + t2[0] * s
-      fan.position[o + 1] = py + t1[1] * c + t2[1] * s
-      fan.position[o + 2] = pz + t1[2] * c + t2[2] * s
+      const vx = px + t1[0] * c + t2[0] * s
+      const vz = pz + t1[2] * c + t2[2] * s
+      fan.position[o] = vx
+      fan.position[o + 1] = groundAt ? groundAt(vx, vz) + lift : py + t1[1] * c + t2[1] * s
+      fan.position[o + 2] = vz
       const k = (1 + i) * 4
       fan.color[k] = r
       fan.color[k + 1] = g
