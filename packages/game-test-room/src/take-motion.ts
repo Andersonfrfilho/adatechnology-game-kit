@@ -55,7 +55,7 @@ const turned = (pose: HandPose, yaw: number, turn: TakeMotionParams['turn']): Po
 const oneHand = (params: TakeMotionParams, hand: ToolHand, grip: ItemGrip): TakeMotion | null => {
   const shoulder = params.shoulder(hand)
   if (!shoulder) return null
-  // a thing held by its carry handle hangs at the side with the arm down; anything else is held in view in first person or low in front of the shoulder in third
+  // a thing held by its carry handle hangs at the side with the arm down; anything else is held in view when an eye is given, or low in front of the shoulder
   const base = grip.hanging ? hangingCarryPose(hand, shoulder, params.yaw) : params.eye ? firstPersonCarryPose(hand, params.eye, params.yaw) : oneHandCarryPose(hand, shoulder, params.yaw)
   const facing: [number, number, number, number] = [0, Math.sin(params.yaw / 2), 0, Math.cos(params.yaw / 2)]
   const carried = grip.carriedUpright ? { position: base.position, quaternion: multiplyQuaternions(facing, conjugateQuaternion(grip.local.quaternion)) } : base
@@ -90,7 +90,8 @@ const bothHands = (params: TakeMotionParams): TakeMotion | null => {
 }
 
 const staffMotion = (params: TakeMotionParams, staff: NonNullable<TakeMotionParams['staff']>, grip: ItemGrip): TakeMotion | null => {
-  const working = oneHand(params, staff.working, grip)
+  // long bars/shafts stay low by the shoulder so the support hand reaches the shaft cleanly
+  const working = oneHand({ ...params, eye: null }, staff.working, grip)
   const item = working?.item ?? params.item
   if (!working || !item) return working
   const support = supportHandOf({ size: params.size, ...(staff.supportDistance !== undefined ? { supportDistance: staff.supportDistance } : {}), working: staff.working, grips: { working: grip, support: staff.support }, item })
