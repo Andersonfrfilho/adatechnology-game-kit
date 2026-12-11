@@ -81,6 +81,14 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
     },
     /** The shoulder joint of `side` in the world, or null with no body or one that names no shoulder. */
     shoulderAt: (side: 'R' | 'L') => avatar()?.shoulder?.(side).getWorldPosition(pocketAt).toArray() ?? null,
+    /** Body eye position for carrying an item in view (same in first and third person so switching views keeps the same hand pose). */
+    carryEye: (): readonly [number, number, number] | null => {
+      const body = avatar()
+      if (!thirdActive() || !body?.eye) return [camera.position.x, camera.position.y, camera.position.z]
+      body.eye(bodyEyes.position)
+      bodyEyes.updateMatrixWorld(true)
+      return [bodyEyes.position.x, bodyEyes.position.y, bodyEyes.position.z]
+    },
     /** What a use is measured from. */
     useEye(): THREE_NS.Object3D {
       const body = avatar()

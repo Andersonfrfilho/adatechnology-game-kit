@@ -10,7 +10,7 @@ export const UNMODELLED_ITEM_TYPES: ReadonlySet<string> = new Set<string>([
   'conveyor_line', 'cooler', 'corral', 'cot', 'crash_cart', 'dispensing_counter', 'donation_cabinet', 'evidence_rack', 'farm_table', 'farm_well',
   'fireplace', 'firewood', 'forklift', 'fuel_pump_island', 'furnace', 'gondola_run', 'gun_counter', 'hammock', 'hay_bale', 'hospital_bed',
   'improvised_bed', 'industrial_counter', 'investigation_board', 'library_stack', 'lift_post', 'locker_bank_6', 'locker_bank_9', 'log_bench',
-  'log_table', 'long_gun_rack', 'machine_shed', 'medical_crate', 'medicine_cabinet', 'metal_press', 'oil_drum', 'oil_lamp', 'outhouse',
+  'log_table', 'long_gun_rack', 'medical_crate', 'medicine_cabinet', 'metal_press', 'oil_drum', 'oil_lamp', 'outhouse',
   'oxygen_cylinder', 'pallet_rack', 'patient_monitor', 'pew', 'plank_shelf', 'reading_table', 'reception_counter', 'reload_bench', 'rifle_trestle',
   'rocking_chair', 'rustic_sink', 'sacristy_table', 'safe', 'scarecrow', 'school_desk', 'shooting_bench', 'silo', 'sleeping_bag', 'sleeping_pad',
   'stretcher', 'target_frame', 'tractor', 'trophy_head', 'vaccine_fridge', 'vault_shelf', 'veranda_post', 'weapon_locker', 'well', 'wood_stove',
