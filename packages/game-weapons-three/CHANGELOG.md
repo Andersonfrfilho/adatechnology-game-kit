@@ -1,5 +1,23 @@
 # @adatechnology/game-weapons-three
 
+## 0.34.0
+
+### Minor Changes
+
+- 94dcbd7: `weaponDrivers(def, { THREE, arsenal })` em `@adatechnology/game-weapons-three/testing` (spec 025, TA.0 passo 5): as ações de uma arma para o amostrador de pose de `game-characters-three` — `fire` (sacar, mirar, dois tiros, uma fase por passo do clipe de recarga — os marcadores de estágio, ou os passos do clipe quando ele não os tem —, alimentação tiro a tiro, guardar; lançadores pelo mesmo caminho), `blow` (os golpes da família) e `throw` (carregar e arremessar).
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-audio@0.16.8
+  - @adatechnology/game-floorplan-three@14.0.1
+  - @adatechnology/game-items-three@0.14.10
+  - @adatechnology/game-render-three@0.7.1
+  - @adatechnology/game-vfx-three@0.11.19
+  - @adatechnology/game-weapons@0.18.1
+
 ## 0.33.1
 
 ### Patch Changes

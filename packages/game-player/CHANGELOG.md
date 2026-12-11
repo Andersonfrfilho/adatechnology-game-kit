@@ -1,5 +1,17 @@
 # @adatechnology/game-player
 
+## 0.19.0
+
+### Minor Changes
+
+- 995c13a: A escolha de qual alvo cada mão segue (empurrão, trilhos da escada, gesto, peça da mão de apoio, maçaneta da porta, uso, carga e ferramenta na mão) sai da sala de teste e vai para o `game-player` como função pura, `arbitrateHands(sources)`: qualquer jogo que desenhe um corpo põe as mãos no mesmo lugar que a sala (CLAUDE.md §17). A sala só a chama; nada muda no que as mãos fazem.
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+
 ## 0.18.1
 
 ### Patch Changes
