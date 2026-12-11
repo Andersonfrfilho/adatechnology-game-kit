@@ -78,11 +78,19 @@ const fitHatOnHead = (THREE: Three, params: HatOnHeadParams): void => {
 const fittedMeshesOf = (params: HatOnHeadParams): THREE_NS.Mesh[] => [...params.hat.flatMap(meshesUnder), ...params.hair]
 
 /**
+ * The fits made, per three namespace: the head under a hat is drawn the same by every person builder (nothing of the builder's options reaches it), so a fit is made once for the
+ * whole program, not once per builder. A fit takes hundreds of milliseconds (`tuckHair` casts rays from every point of the hair); made per builder it was made again for every
+ * cast, crowd and room that makes its own builder. The keys are the hat kinds times the hair styles and faces: a bounded set.
+ */
+const fitsByThree = new WeakMap<Three, Map<string, readonly THREE_NS.BufferGeometry[]>>()
+
+/**
  * A survivor's head is drawn the same for the same hat, hair and face (the builder scales the body around it), so the fit is made once per such head and its geometry shared,
  * marked so releasing one survivor does not free what the others draw.
  */
 export const createHatFitter = (THREE: Three): ((params: HatOnHeadParams) => void) => {
-  const fitted = new Map<string, readonly THREE_NS.BufferGeometry[]>()
+  const fitted = fitsByThree.get(THREE) ?? new Map<string, readonly THREE_NS.BufferGeometry[]>()
+  fitsByThree.set(THREE, fitted)
   return (params) => {
     if (params.hat.length === 0) return
     const meshes = fittedMeshesOf(params)
@@ -95,7 +103,17 @@ export const createHatFitter = (THREE: Three): ((params: HatOnHeadParams) => voi
       })
       return
     }
-    fitHatOnHead(THREE, params)
+    // the fit is made in the head's own space, cut off from the body it is drawn on: through the body's scale the head's triangles come out a rounding apart from one body
+    // to another, and a fit shared by every body must be the same whichever body made it first
+    const { space } = params
+    const body = space.parent
+    space.parent = null
+    try {
+      fitHatOnHead(THREE, params)
+    } finally {
+      space.parent = body
+      space.updateWorldMatrix(true, true)
+    }
     const geometries = fittedMeshesOf(params).map((mesh) => mesh.geometry)
     markShared(...geometries)
     fitted.set(key, geometries)

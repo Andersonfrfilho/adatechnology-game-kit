@@ -44,3 +44,22 @@ describe('a cloth hat over a crown it holds costs what it is drawn with', () => 
     expect(personTriangles(spec(hair, hat)) - personTriangles(spec(hair))).toBeLessThanOrEqual(drawnTriangles(hat))
   })
 })
+
+/** The geometries a person is drawn with. */
+const geometriesUnder = (root: THREE.Object3D): Set<THREE.BufferGeometry> => {
+  const geometries = new Set<THREE.BufferGeometry>()
+  root.traverse((object) => (object as THREE.Mesh).isMesh && geometries.add((object as THREE.Mesh).geometry))
+  return geometries
+}
+
+/** The geometries a second builder draws the person with that the first did not: what is made again for every builder. */
+const madeAgain = (person: PersonSpec): number => {
+  const first = geometriesUnder(createPersonBuilder(THREE, { random: createRng(7), createCanvas }).build(person).root)
+  return [...geometriesUnder(createPersonBuilder(THREE, { random: createRng(7), createCanvas }).build(person).root)].filter((geometry) => !first.has(geometry)).length
+}
+
+describe('a hat is fitted to a head once, not once per person builder', () => {
+  it.each(['cap', 'beret', 'bandana', 'hardhat'] as const)('a second builder wears a %s over short hair with the fit the first made', (hat) => {
+    expect(madeAgain(spec('short', hat))).toBeLessThanOrEqual(madeAgain(spec('short')))
+  })
+})
