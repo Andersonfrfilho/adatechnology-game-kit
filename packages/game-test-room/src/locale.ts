@@ -92,6 +92,7 @@ const en: RoomStrings = {
     'ev.collapse': '{obj}: collapsed, {pieces} fell ({mass} kg): {parts}',
     'ev.stain_ignite': 'The {liquid} stain at x {x} · z {z} caught fire and will burn for about {seconds} s',
     'ev.stain_burned': 'The burning stain burned itself out',
+    'ev.swim_unavailable': 'No swimming: the physics is a world the host steps itself, and the swimmer floats in a loop (pass `physics: await createRoomPhysics()`); the body walks the floor of the water',
     'ev.fire_dries': 'Fire dried the wet stains nearby',
 
     'fl.fill': '{who}: filled with {liquid} (+{liters} l)',
@@ -666,6 +667,7 @@ const ptBR: RoomStrings = {
     'ev.collapse': '{obj}: desabou, caíram {pieces} ({mass} kg): {parts}',
     'ev.stain_ignite': 'A mancha de {liquid} em x {x} · z {z} pegou fogo e vai queimar por uns {seconds} s',
     'ev.stain_burned': 'A mancha em chamas se consumiu',
+    'ev.swim_unavailable': 'Sem natação: a física é um mundo que o anfitrião passa sozinho, e o nadador flutua num laço (passe `physics: await createRoomPhysics()`); o corpo anda no fundo da água',
     'ev.fire_dries': 'O fogo secou as manchas molhadas por perto',
 
     'fl.fill': '{who}: encheu de {liquid} (+{liters} l)',

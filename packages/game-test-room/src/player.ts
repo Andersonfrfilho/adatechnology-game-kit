@@ -113,6 +113,10 @@ export interface Player {
   ignoringOwnBody(services: PhysicsServices): PhysicsServices
   /** The body the world sees of the player (engine only), for what the player carries to pass through. */
   shadowBody(): BodyId | undefined
+  /** Every body of the world the player owns: the walker's shadow and any body a module lends (`lendOwnBody`, the swimmer's float body while it swims). A query that leaves the player out ignores all of them. */
+  ownBodies(): readonly BodyId[]
+  /** A module's body of the player, read when the player's own bodies are asked: null while it has none. */
+  lendOwnBody(source: () => BodyId | null): void
   /** The body is a walker in the physics world (`PlayerOptions.engine`). */
   readonly engine: boolean
   toggleFly(): boolean
@@ -242,6 +246,17 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     crouchPress = null
   }
   const euler = new THREE.Euler(0, 0, 0, 'YXZ')
+  const lent: Array<() => BodyId | null> = []
+  const ownBodies = (): readonly BodyId[] => {
+    const own: BodyId[] = []
+    const shadow = locomotion.shadowBody?.()
+    if (shadow !== undefined) own.push(shadow)
+    for (const source of lent) {
+      const body = source()
+      if (body !== null) own.push(body)
+    }
+    return own
+  }
   const locomotion: Locomotion = o.engine ? createEngineLocomotion(o, o.start, o.engine) : createOwnLocomotion(o, o.start)
 
   /** The knock of a blast on the body, while it lasts. */
@@ -516,8 +531,10 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     get flying() {
       return locomotion.flying
     },
-    ignoringOwnBody: (services) => servicesIgnoringOwnShadow(services, () => locomotion.shadowBody?.()),
+    ignoringOwnBody: (services) => servicesIgnoringOwnShadow(services, ownBodies),
     shadowBody: () => locomotion.shadowBody?.(),
+    ownBodies,
+    lendOwnBody: (source) => void lent.push(source),
     toggleFly: () => locomotion.toggleFly(),
     setFly: (enabled) => locomotion.setFly(enabled),
     get crouching() {

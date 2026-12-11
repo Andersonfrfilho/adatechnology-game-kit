@@ -1,7 +1,7 @@
 /**
  * The room's swimming, for every water the terrain holds (a pool's pit, a pond): a body in water deeper than its chest leaves the floor and swims
  * (`createSwim` of game-player), a float body in the room's physics world: the walk keys stroke it across, the world's walls and colliders stop it; Space goes
- * up, Ctrl or the crouch key goes down, and let go it floats back to the surface. A room with no physics world has no water to swim in: the body wades. Under water the breath runs out and then the body drowns a little every second. It climbs out the
+ * up, Ctrl or the crouch key goes down, and let go it floats back to the surface. A room whose physics is a world the host steps itself (no loop) has no water to swim in: the body wades, and `onUnavailable` says so when the swimming is made (the room logs `swim_unavailable`). Under water the breath runs out and then the body drowns a little every second. It climbs out the
  * way it climbs anything: the pool's ladder and the edge are taken by the ladder climb, which hands the body back here when it leaves the water.
  */
 import { createSwim } from '@adatechnology/game-player'
@@ -22,6 +22,8 @@ export type SwimmingOptions = {
   floorAt(x: number, z: number, ground: number): number
   /** Health lost to drowning in this frame. */
   onDrown?(health: number): void
+  /** Once, when the swimming is made over no physics: the water has no body to float, and the room says it (the body wades). */
+  onUnavailable?(): void
   onSwim?(): void
   onWade?(): void
 }
@@ -38,6 +40,9 @@ export type Swimming = {
 export function createSwimming(o: SwimmingOptions): Swimming {
   const { player } = o
   let swim: Swim | null = null
+  if (o.physics() === null) o.onUnavailable?.()
+  // the float body is the player's own: the queries that leave the player out leave it out
+  player.lendOwnBody(() => swim?.body ?? null)
   const swimOf = (): Swim | null => {
     if (swim) return swim
     const physics = o.physics()
