@@ -1543,7 +1543,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (firstPersonArms) firstPersonArms.root.visible = cameraMode === 'first'
     if (!avatar) return
     // one body for both views: in first person the camera sits at its eyes and only the head (and the arms, when the view draws arms of its own) is kept out of that camera
-    avatar.root.visible = cameraMode === 'third' || !!avatar.eye
+    avatar.root.visible = cameraMode === 'third' || (!!avatar.eye && !eyeInBody())
     avatar.setView?.(cameraMode, camera, { arms: firstPersonArms !== null })
   }
   /** The first-person arms take the hands of the tool, on the first-person layer, every frame the eye is the view. */
@@ -1636,9 +1636,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     avatar.update(dt, avatarState)
     avatar.root.updateMatrixWorld(true)
     placeEye(true)
+    avatar.root.visible = cameraMode === 'third' || (!!avatar.eye && !eyeInBody())
     if (dt > 0 && thirdActive()) thirdPose(dt) // the boom eases back out only here: the render and the aim read it with dt 0
   }
-  const { lookAt, placeEye } = createEyePlacement({ THREE, player, avatar: () => avatar, rayWorld: (origin, direction, max) => rayWorld(origin, direction, max), camera })
+  const { lookAt, placeEye, inBody: eyeInBody } = createEyePlacement({ THREE, player, avatar: () => avatar, rayWorld: (origin, direction, max) => rayWorld(origin, direction, max), camera })
   // ----- the first-person arms: where the tool in the hands asks them to be (a module lends it), else the carried item, else nothing
   const lent = createLentHands(THREE)
   // the muzzle of the weapon a module draws in the hands (`setMuzzleSource`): the shots' tracers and flash leave from there

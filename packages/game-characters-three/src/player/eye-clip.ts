@@ -19,7 +19,7 @@ export type EyeClipOptions = {
 }
 
 /** The lens cut stands this far past the near plane, metres: a part that close is a blur of colour at best, a sliver at worst. */
-export const LENS_MARGIN = 0.025
+export const LENS_MARGIN = 0.06
 
 type Drawable = THREE_NS.Object3D & { material?: THREE_NS.Material | THREE_NS.Material[] }
 type Saved = { material: THREE_NS.Material; planes: THREE_NS.Plane[] | null }

@@ -24,6 +24,8 @@ export type EyePlacement = {
    * own move (its view applied) only places the camera, so the player is never moved in the middle of a move.
    */
   placeEye(settled?: boolean): void
+  /** True when a scripted `room.look` placed the camera below the avatar's eyes (inside its collar/chest). */
+  inBody(): boolean
 }
 
 /**
@@ -40,11 +42,13 @@ export const createEyePlacement = (options: EyePlacementOptions): EyePlacement =
   const eyeAt = new THREE.Vector3()
   const rootAt = new THREE.Vector3()
   let standing = false
+  let belowEye = false
   /** The body moves so that its eyes stand where the scripted view is; the view itself does not move. */
   const standBehindView = (avatar: RoomAvatar & { eye(out?: THREE_NS.Vector3): THREE_NS.Vector3 }, settled: boolean): void => {
+    avatar.eye(eyeAt)
+    belowEye = scriptedView.y < eyeAt.y - 0.05
     if (settled && !standing) {
       standing = true
-      avatar.eye(eyeAt)
       avatar.root.getWorldPosition(rootAt)
       const dx = scriptedView.x - (eyeAt.x - rootAt.x) - player.x
       const dz = scriptedView.z - (eyeAt.z - rootAt.z) - player.z
@@ -58,6 +62,7 @@ export const createEyePlacement = (options: EyePlacementOptions): EyePlacement =
     camera.updateMatrixWorld(true)
   }
   return {
+    inBody: () => belowEye,
     lookAt(eye, target) {
       player.look(eye, target)
       scriptedAt = [player.x, player.z]
@@ -65,13 +70,17 @@ export const createEyePlacement = (options: EyePlacementOptions): EyePlacement =
     },
     placeEye(settled = false) {
       const avatar = options.avatar()
-      if (!avatar?.eye) return
+      if (!avatar?.eye) {
+        belowEye = false
+        return
+      }
       const withEye = avatar as RoomAvatar & { eye(out?: THREE_NS.Vector3): THREE_NS.Vector3 }
       if (scriptedAt) {
         const [walkX, walkZ] = player.walkIntent
         if (!walkX && !walkZ && Math.hypot(player.x - scriptedAt[0], player.z - scriptedAt[1]) < 1e-6) return standBehindView(withEye, settled)
         scriptedAt = null
       }
+      belowEye = false
       withEye.eye(eyeAt)
       const dx = eyeAt.x - player.x
       const dz = eyeAt.z - player.z
