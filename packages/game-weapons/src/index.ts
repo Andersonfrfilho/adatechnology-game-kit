@@ -44,3 +44,5 @@ export { MELEE_GRIPS, SWING_BODY, canChangeMeleeHands, defaultMeleeHands, meleeG
 export type { BladeContact, MeleeGrip, MeleeGrips, MeleeHands, MeleeSwing, SwingBody } from './melee-grip'
 export { BLADE_BITE, BOW_CHARGE, THROW_CHARGE, bowHoldingN, bowLaunchSpeed, bowShotOf, chargeShareOf, throwSpeedOf, thrownBladeBites, thrownSpinOf } from './charge'
 export type { BladeBiteParams, ChargeRule } from './charge'
+export { THROW_STYLES, throwSpecOf, throwStylesOf } from './throw-styles'
+export type { ThrowRequirement, ThrowSpec, ThrowSpecs, ThrowStyleId } from './throw-styles'
