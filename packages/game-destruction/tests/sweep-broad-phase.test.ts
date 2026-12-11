@@ -109,6 +109,23 @@ describe('sweepBox broad phase', () => {
     }
   })
 
+  it('looks only at the objects near the sweep, not at every object of the world, and still finds what the brute force finds', () => {
+    // a room's worth of small pieces spread over 120 m, as the debris of a blast in a house: a short sweep among them
+    const scene = (broadPhase: boolean): DestructionWorld => {
+      const world = createDestruction({ broadPhase })
+      for (let index = 0; index < 300; index++) world.add({ parts: [{ id: 'body', material: 'wood_soft', shape: { kind: 'box', size: [0.3, 0.2, 0.25] }, position: [0, 0, 0] }], joints: [] }, { id: `piece${index}`, position: [(index % 20) * 6 - 60, 0.5, Math.floor(index / 20) * 6 - 45], rotation: [0, 0, 0, 1] })
+      return world
+    }
+    const broad = scene(true)
+    const brute = scene(false)
+    const box = { min: [-0.1, 0.4, 0.9] as Vec3, max: [0.1, 0.6, 1.1] as Vec3 }
+    const expected = brute.sweepBox(box, [0, 0, -1], 4)
+    expect(expected?.object).toBe('piece150')
+    expect(broad.sweepBox(box, [0, 0, -1], 4)).toEqual(expected)
+    expect(broad.sweepProbe().broadVisits).toBeGreaterThan(0)
+    expect(broad.sweepProbe().broadVisits).toBeLessThan(20)
+  })
+
   it('never tries the shapes of an object or a hosted body whose bounds the sweep does not reach', () => {
     const scene = (broadPhase: boolean): DestructionWorld => {
       const world = createDestruction({ broadPhase })
