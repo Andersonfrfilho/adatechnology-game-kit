@@ -49,7 +49,7 @@ const items = [
   { type: 'barn', category: 'barn', w: 10, d: 14, h: 10, exactOnly: true },
   { type: 'silo', category: 'silo', w: 6, d: 6, h: 12, exactOnly: true },
   { type: 'hay_bale', category: 'hay_bale', w: 1.2, d: 1.2, h: 1.2, exactOnly: true },
-  { type: 'machine_shed', category: 'machine_shed', w: 11, d: 9, h: 4, exactOnly: true },
+  { type: 'machine_shed', category: 'outbuilding', w: 11, d: 9, h: 4, exactOnly: true },
   { type: 'scarecrow', category: 'scarecrow', w: 0.6, d: 0.6, h: 2.6, exactOnly: true },
 ]
 
@@ -77,7 +77,7 @@ const libraries = (kit: SlotKit) => {
     farm_back: (room: { w: number; d: number }) => [
       center('barn', 0, 0, [10, 14], { '=barn': 1 }, { required: true, facing: 'v-', clearance: 0.5, slide: 0, ...spot(room, 28, 7.5) }),
       center('silo', 0, 0, [6, 6], { '=silo': 1 }, { required: true, clearance: 0.5, slide: 0, ...spot(room, 40, 5) }),
-      center('machine_shed', 0, 0, [11, 9], { '=machine_shed': 1 }, { required: true, facing: 'v-', clearance: 0.5, slide: 0, ...spot(room, 6.5, 5) }),
+      center('machine_shed', 0, 0, [11, 9], { '=machine_shed': 1 }, { required: true, facing: 'v-', clearance: 0.5, slide: 0, ...spot(room, 6.5, 5.5) }),
       center('second_tractor', 0, 0, [2, 3.2], { '=tractor': 1 }, { required: true, facing: 'v+', clearance: 0.4, slide: 0, ...spot(room, 6.5, 12.5) }),
       center('scarecrow', 0, 0, [0.6, 0.6], { '=scarecrow': 1 }, { required: true, clearance: 0, slide: 0, ...spot(room, 13, 12.5) }),
       ...Array.from({ length: HAY_BALES }, (_, index) => center('hay_bale_' + index, 0, 0, [1.2, 1.2], { '=hay_bale': 1 }, { required: true, clearance: 0, slide: 0, ...spot(room, 14.5 + (index % 5) * 1.5, 2.5 + Math.floor(index / 5) * 1.5) })),
