@@ -1,6 +1,7 @@
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import type * as THREE_NS from 'three'
 
+import { markVessel } from '../fx/vessel-liquid'
 import { modelKit } from './kit'
 import type { ModelKit } from './kit'
 
@@ -25,21 +26,26 @@ const grenade: ExplosiveBuilder = (kit, group) => {
   kit.mark(group, 0, 0.032, 0).name = 'handle'
 }
 
-/** The molotov as drawn, in metres: the bottle's body and neck, and the tip of the rag stuffed in the neck, where it burns once lit (`wick`). */
+/**
+ * The molotov as drawn, in metres: the bottle's body and neck, the inside of its body (the glass 3 mm thick) where its fuel lies (`liquid`, a vessel mark), and the tip
+ * of the rag stuffed in the neck, where it burns once lit (`wick`).
+ */
 export const MOLOTOV_PARTS = {
   body: { radius: 0.036, height: 0.17 },
+  inside: { radius: 0.033, bottom: 0.004, height: 0.166 },
   neck: { radius: 0.012, height: 0.06, y: 0.2 },
   wick: { x: -0.007, y: 0.288 },
 } as const
 
-// the gallery drew the burning rag as a fixed orange cone over it; the flame is the SDK's fire now, lit on the `wick` mark while the rag burns (`WICK_FIRE`)
+// the gallery drew the burning rag as a fixed orange cone over it; the flame is the SDK's fire now, lit on the `wick` mark while the rag burns (`createWickFire`)
 const molotov: ExplosiveBuilder = (kit, group) => {
   const { M, cylinderY, box } = kit
-  const { body, neck, wick } = MOLOTOV_PARTS
+  const { body, inside, neck, wick } = MOLOTOV_PARTS
   cylinderY(group, body.radius, body.height, M.bottle, 0, body.height / 2, 0, 10)
   cylinderY(group, neck.radius, neck.height, M.bottle, 0, neck.y, 0, 8, body.radius)
   box(group, 0.03, 0.08, 0.02, M.white, 0.005, 0.25, 0, 0.3)
   kit.mark(group, wick.x, wick.y, 0).name = 'wick'
+  markVessel(kit.mark(group, 0, inside.bottom, 0), { kind: 'cylinder', radius: inside.radius, height: inside.height })
   kit.mark(group, 0, body.height / 2, 0).name = 'handle'
 }
 

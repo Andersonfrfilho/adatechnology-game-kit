@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import type { GunshotSpace } from './audio/gunshot'
 import { FIRST_PERSON_LAYER } from '@adatechnology/game-contracts'
-import type { EffectSink, HandPose, HandSeat, HandTargets, HoldFrame, HostEvent, HostTool, MuzzlePose, ToolHand, Vec3 } from '@adatechnology/game-contracts'
+import type { EffectSink, HandPose, HandSeat, HandTargets, HoldFrame, HostEvent, HostLiquid, HostTool, MuzzlePose, ToolHand, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 import type { LightBudget, RenderPools } from '@adatechnology/game-render-three'
 import { createRng, meleeGripOf, muzzleEnergy } from '@adatechnology/game-weapons'
@@ -26,6 +26,8 @@ import { BODY_ACTIONS } from './props'
 import { buildWeaponModel } from './weapon-item-model'
 import { handModelOf } from './hand-model'
 import { createWickFire } from './fx/wick-fire'
+import { vesselLiquidOf } from './fx/vessel-liquid'
+import { createRagLighting } from './fx/rag-lighting'
 
 /** How far from the shoulder pocket of the body (`bodyHold`) the hand reaches with a tool in a blow, metres of a grown body (scaled by the body's arm reach, `reachScale`). */
 const TOOL_REACH = 0.47
@@ -108,6 +110,8 @@ export interface WeaponFxOptions {
   motion?: () => { readonly speed: number; readonly running: boolean }
   /** The host's effects: the muzzle flash, smoke, backblast and flame jet of the gallery models are recipes it plays; without it the viewmodel makes a world of its own for them. */
   effects?: EffectSink
+  /** The host's liquids (`ModuleHost.holdLiquid`): what a weapon is filled with (a molotov's fuel) is drawn in its vessel while it is in the hand. */
+  holdLiquid?: (object: THREE_NS.Object3D, liquid: HostLiquid) => () => void
   /** The most casings and magazines alive at once (`host.particleLimit`), read at each spawn; without it the viewmodel keeps a cap of its own. */
   particleLimit?: () => number | undefined
   /** The host's light budget (`host.lights`): the rocket in flight and the weapon light ask it for a light; without it they create lights of their own (deprecated, removed in the next major). */
@@ -212,7 +216,13 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const { THREE, scene, camera, arsenal, groundAt } = options
   const audio = options.audio ?? null
   // the SDK's fire on a lit rag in the hand (a molotov's), from the rag's catching to the throw
-  const wickFire = createWickFire(THREE, () => options.effects)
+  const wickFire = createWickFire(THREE, {
+    effects: () => options.effects,
+    flameOf: (weapon) => {
+      const action = arsenal.weapons.get(weapon)?.action
+      return action?.kind === 'throwable' && action.explosive !== undefined ? arsenal.explosives.get(action.explosive)?.ignition : undefined
+    },
+  })
   const random = createRng(options.seed ?? 1)
   const layers = options.layers ?? createLayers()
   const bodies: Body[] = []
@@ -410,6 +420,10 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const leftHanded = options.leftHanded === true
   const side: ToolHand = leftHanded ? 'L' : (options.hand ?? 'R')
   const eyeFrame = createEyeFrame(THREE, camera, side)
+  const ragLighting = createRagLighting({ THREE, scene, arsenal, side, effects: () => options.effects, ...(options.items ? { items: options.items } : {}) })
+  // where the free hand goes this frame to light the rag (`ragLighting`), null when it does not
+  let lightingPose: HandPose | null = null
+  const facing = new THREE.Vector3()
   const isOneHand = (): boolean => (side === 'L' && !leftHanded) || options.oneHand?.() === true
   // a tool made for two hands has its handle mark where the upper hand goes: taken in one, the hand goes to the base; a one-hand tool's handle mark is already its one-hand grip
   const oneHanded = (held: Hold): Hold => (def && meleeGripOf(def.id)?.hands === 'two' ? oneHandAtBase(held, side) : oneHandHold(held, side))
@@ -535,8 +549,22 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     hand.traverse((node) => node.layers.set(layer))
   }
 
+  // the liquid the weapon in the hand holds (`holdLiquid`), taken out with it
+  let dropLiquid: (() => void) | null = null
+  const releaseLiquid = (): void => {
+    dropLiquid?.()
+    dropLiquid = null
+  }
+  const fillVessel = (weaponDef: WeaponDef, held: THREE_NS.Object3D): void => {
+    const explosive = weaponDef.action.kind === 'throwable' && weaponDef.action.explosive !== undefined ? arsenal.explosives.get(weaponDef.action.explosive) : undefined
+    const vessel = explosive?.contents && options.holdLiquid ? vesselLiquidOf(held, explosive.contents) : null
+    if (vessel) dropLiquid = options.holdLiquid?.(vessel.object, vessel.liquid) ?? null
+  }
+
   const equip = (weapon: string): void => {
     wickFire.out()
+    ragLighting.stop()
+    releaseLiquid()
     if (model) hand.remove(model)
     model = null
     inHand = null
@@ -573,6 +601,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     hand.add(model)
     inHand = def.id
     hold = holdOfProp(THREE, model, def.category, 1)
+    fillVessel(def, model)
   }
 
   // a point near the gun, an offset in camera space turned into the world
@@ -697,6 +726,8 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   return {
     unequip() {
       wickFire.out()
+      ragLighting.stop()
+      releaseLiquid()
       if (model) hand.remove(model)
       if (inLens) setLens(false)
       model = null
@@ -719,9 +750,11 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       if (!model || !held) return null
       hand.updateMatrixWorld(true)
       const targets = targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)
-      return isCarriedAtRest && restSupportAt && !options.firstPerson?.() ? { ...targets, restSupport: restSupportAt } : targets
+      if (lightingPose) targets[side === 'L' ? 'R' : 'L'] = lightingPose
+      return isCarriedAtRest && restSupportAt && !options.firstPerson?.() && !lightingPose ? { ...targets, restSupport: restSupportAt } : targets
     },
     seat(reached) {
+      ragLighting.seat(reached[side === 'L' ? 'R' : 'L'] ?? null)
       const held = heldHold()
       const got = reached[side]
       if (!model || !def || !held || !got || !RIGID_IN_HAND.has(def.action.kind)) return false
@@ -746,6 +779,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       }
       if (!weapon) return
       wickFire.handle(event)
+      ragLighting.handle(event)
       if (event.type === 'motion') {
         const written = TOOL_MOTIONS.get(event.weapon)?.get(event.motion)
         // a left hand makes the mirror image of the motion written for the right
@@ -760,6 +794,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     },
     update(dt) {
       wickFire.update(model)
+      lightingPose = ragLighting.update(dt, model?.getObjectByName('wick') ?? null, camera.getWorldDirection(facing))
       kick *= Math.exp(-dt * 14)
       if (motion) {
         motion.elapsed += dt
@@ -867,6 +902,8 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     },
     dispose() {
       wickFire.out()
+      ragLighting.dispose()
+      releaseLiquid()
       for (const body of [...bodies]) removeBody(body)
       hand.removeFromParent()
       brass.dispose()
