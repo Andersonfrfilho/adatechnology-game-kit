@@ -473,6 +473,8 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const q2 = new THREE.Quaternion()
   const seatTurn = new THREE.Quaternion()
   const seatAsked = new THREE.Quaternion()
+  /** The working hand a blow's joint track drew the tool in (`StrikeBlow.heldHand`), the hand the tool is seated against through it. */
+  const trackHand = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
   // the targets the blow asks the arms for, written in place on each pass (`askTheArm`)
   const askScratch = createTargetsScratch(THREE)
   // the targets a blow's decision and its arm's answer are asked with, written in place (`createStrikeBlow`)
@@ -805,16 +807,27 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     seat(reached) {
       const held = heldHold()
       const got = reached[side]
-      // through a family blow the stroke's table is the tool's turn: the arm follows it, the tool is not turned to the arm (`createStrikeBlow`)
-      if (!model || !def || !held || !got || !RIGID_IN_HAND.has(def.action.kind) || strikeBlow.active) return false
+      // through a family blow the stroke's table is the tool's turn and the arm follows it; once the blow carries its joint track the drawn arm plays the track
+      // (`HandStrike.track`) and the tool is drawn in the track's hand at the blow's grip (`StrikeBlow.heldHand`): it is seated in the hand the body drew, at that grip
+      if (!model || !def || !held || !got || !RIGID_IN_HAND.has(def.action.kind)) return false
+      const tracked = strikeBlow.active && !!strikeBlow.handStrike()?.track
+      if (strikeBlow.active && !tracked) return false
       hand.updateMatrixWorld(true)
-      const asked = targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)[side]
-      if (!asked) return false
+      if (tracked) {
+        if (!strikeBlow.heldHand(trackHand)) return false
+        v.copy(trackHand.position)
+        seatAsked.copy(trackHand.quaternion)
+      } else {
+        const asked = targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)[side]
+        if (!asked) return false
+        v.set(...asked.position)
+        seatAsked.set(...asked.quaternion)
+      }
       // the turn from where the grip asked the hand to be to where the hand is, about the grip: the whole tool takes it
-      seatTurn.set(...got.quaternion).multiply(seatAsked.set(...asked.quaternion).invert())
-      const off = Math.hypot(got.position[0] - asked.position[0], got.position[1] - asked.position[1], got.position[2] - asked.position[2])
+      seatTurn.set(...got.quaternion).multiply(seatAsked.invert())
+      const off = Math.hypot(got.position[0] - v.x, got.position[1] - v.y, got.position[2] - v.z)
       if (off < SEAT_STILL.distance && 2 * Math.acos(Math.min(1, Math.abs(seatTurn.w))) < SEAT_STILL.angle) return false
-      hand.position.sub(v.set(...asked.position)).applyQuaternion(seatTurn).add(v.set(...got.position))
+      hand.position.sub(v).applyQuaternion(seatTurn).add(v.set(...got.position))
       hand.quaternion.premultiply(seatTurn)
       hand.updateMatrixWorld(true)
       return true

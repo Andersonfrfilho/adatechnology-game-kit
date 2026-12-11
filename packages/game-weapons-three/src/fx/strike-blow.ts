@@ -12,7 +12,7 @@ import type { ArmShell, BlowPhases, BodyClearance, DeferredQueue, HandPose, Hand
 import { CHORD_LEAD, HAND_PATH_SAMPLES, HAND_PATH_SHAPES, createHandPath, createStrikeDecision, decideStrike, handPathSectionStart, solveHandPath } from '@adatechnology/game-weapons'
 import type { HandPath, HandPathHold, HandPathInput, HandPathSample, MeleeAttack, StrikeFit, StrikeProbe, StrikeQuery } from '@adatechnology/game-weapons'
 
-import { ARM_POSE_SIZE, ARM_STATE_SIZE, ARM_TARGET_SIZE, armForward, armStep } from '@adatechnology/game-characters'
+import { ARM_POSE_SIZE, ARM_RESIDUAL_SIZE, ARM_STATE_SIZE, ARM_TARGET_SIZE, armBlend, armForward, armStep } from '@adatechnology/game-characters'
 import type { ArmChainSpec } from '@adatechnology/game-characters'
 import { strikeArmSpecOf } from '@adatechnology/game-characters-three'
 import { edgeDirectionOf, farQuarterOf, strikePointOf } from './strike-point'
@@ -84,6 +84,24 @@ const TRACK_TIP_CLEAR = 0.15
  */
 const MARCH_REACH = 0.95
 const TRACK_CLEAR_TRIES = 3
+/**
+ * The rolls of the hand about the tool's length tried at each sample of the march (`marchTrack`), evenly round the haft: rolling the fist round the haft keeps the tool's line, its
+ * grip and its tip (the aim's), so only the forearm's twist and the wrist change. The arm takes, through the whole blow, the rolls it holds best nearest its neutral twist
+ * (semi-pronation): the table no longer asks a twist past the arm's limit (golpe-antebraco passo 3, the hand left 58° off it).
+ */
+const TRACK_ROLLS = 24
+/** The most the roll's choice moves between two samples, in steps of the roll's grid (15°). */
+const TRACK_ROLL_REACH = 1
+/**
+ * What the roll's choice weighs against a radian of the hand left unmatched (`marchTrack`): a metre of the wrist left short, a radian of the forearm's twist off neutral, a radian
+ * of the elbow folded past `TRACK_ELBOW_FOLD` (the wrist rolled round the haft comes nearer the shoulder), and a radian of roll between samples (the fist does not spin on the haft).
+ */
+const TRACK_WRIST_COST = 4
+const TRACK_TWIST_COST = 0.3
+const TRACK_ELBOW_COST = 3
+const TRACK_ROLL_COST = 0.4
+/** The elbow's flexion (radians from straight) past which the roll's choice pays for it: a little under the 130° a person's windup stays within. */
+const TRACK_ELBOW_FOLD = (125 * Math.PI) / 180
 const SAMPLE_COUNT = HAND_PATH_SAMPLES.windup + HAND_PATH_SAMPLES.strike + HAND_PATH_SAMPLES.follow + HAND_PATH_SAMPLES.recover + 4
 
 export interface StrikeSlide {
@@ -140,6 +158,11 @@ export interface StrikeBlow {
   readonly active: boolean
   /** Puts `hand` (the group `model` hangs in) where the stroke has the tool at `time` seconds into the blow; false when it cannot (no chest, no decision). */
   place(time: number, hand: THREE_NS.Object3D): boolean
+  /**
+   * The working hand that holds the tool as the last `place` drew it from the blow's joint track (world: the middle of the palm and the hand's turn, as `HandTargets` lays a hand),
+   * into `out`; false with no track drawn. Through such a blow the tool is seated in the drawn hand at this hold, not at the rest's.
+   */
+  heldHand(out: { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion }): boolean
   /** The blow as the body is asked to commit to it (`HandTargets.strike`), or null. */
   handStrike(): HandStrike | null
   /**
@@ -220,11 +243,29 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   const marched: { spec: ArmChainSpec | null; ready: boolean } = { spec: null, ready: false }
   // the hand rigid on the tool (`toward`): the middle of the palm and the hand's turn in the tool's frame (grip and `pose.quaternion`)
   const handInTool = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), inverse: new THREE.Quaternion() }
+  /**
+   * The two grips the hand moves between through a blow (`gripAt`): the one the arm makes at rest (`rest`: the hold's hand asked a turn past the joints, so the tool drawn in the
+   * arm's hand starts the blow where the body draws it now) and the one the impact's hold was laid for (`asked`, `holdAtImpact`).
+   */
+  const grips = {
+    rest: { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() },
+    asked: { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() },
+  }
   const marchScratch = {
     target: new Float64Array(ARM_TARGET_SIZE), seed: new Float64Array(ARM_STATE_SIZE), fk: new Float64Array(ARM_POSE_SIZE),
-    pose: { grip: new THREE.Vector3(), support: new THREE.Vector3(), quaternion: new THREE.Quaternion() }, hand: new THREE.Vector3(), turn: new THREE.Quaternion(), tip: new THREE.Vector3(),
-    push: new THREE.Vector3(), shoulder: [0, 0, 0] as Vec3, slide: 0,
+    pose: { grip: new THREE.Vector3(), support: new THREE.Vector3(), quaternion: new THREE.Quaternion() },
+    aimed: { grip: new THREE.Vector3(), support: new THREE.Vector3(), quaternion: new THREE.Quaternion() }, hand: new THREE.Vector3(), turn: new THREE.Quaternion(), tip: new THREE.Vector3(),
+    push: new THREE.Vector3(), roll: new THREE.Quaternion(), trial: new Float64Array(ARM_STATE_SIZE), residual: new Float64Array(ARM_RESIDUAL_SIZE), blend: new Float64Array(ARM_STATE_SIZE), shoulder: [0, 0, 0] as Vec3, slide: 0,
+    chest: chestOf(), axis: new THREE.Vector3(), edge: new THREE.Vector3(), want: new THREE.Vector3(), normal: new THREE.Vector3(), mean: new THREE.Vector3(),
+    tips: Array.from({ length: TRACK_SAMPLES }, () => new THREE.Vector3()), axes: Array.from({ length: TRACK_SAMPLES }, () => new THREE.Vector3()),
+    edges: Array.from({ length: TRACK_SAMPLES }, () => new THREE.Vector3()), cov: new Float64Array(9), still: new THREE.Vector3(), plane: new THREE.Vector3(),
+    chains: new Float64Array(TRACK_ROLLS * ARM_STATE_SIZE), moved: new Float64Array(TRACK_ROLLS * ARM_STATE_SIZE), cost: new Float64Array(TRACK_ROLLS), next: new Float64Array(TRACK_ROLLS),
+    from: new Int8Array(TRACK_SAMPLES * TRACK_ROLLS), rolls: new Float64Array(TRACK_SAMPLES),
   }
+  /** The tool's roll in the fist through the blow (`gripRoll`, radians about its length): the grip on the haft the march chose so the edge lies in the arc the arm swings. */
+  const gripRoll = { angle: 0 }
+  /** The working hand as `place` last drew it (world: the middle of the palm and its turn), the hand the tool is seated in through a blow with its track (`StrikeBlow.heldHand`). */
+  const drawnHand = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), drawn: false }
   const trial: { weight: number; commitStep: number; commit: StrikeCommitShares; at: number; clip: string; clipHand: ToolHand; swivel: { R?: number; L?: number } | undefined } = {
     weight: 1, commitStep: 0, commit, at: 0, clip: '', clipHand: 'R', swivel: undefined,
   }
@@ -883,8 +924,22 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     out.quaternion.fromArray(from.quaternion)
   }
 
-  /** The tool's pose (`out`: grip and turn, chest-local) the arm's pose `fk` (`armForward`) holds, the hand rigid on it (`handInTool`). */
-  const toolOfArm = (fk: Float64Array, out: { grip: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion }): void => {
+  /**
+   * The hand on the tool at `time` into the blow (`handInTool`): the arm's rest grip through the windup's start, the impact's by the strike's start and through it, back to the
+   * rest's by the blow's end, eased between (the fist working round the haft as the windup gathers, never a jump).
+   */
+  const gripAt = (time: number): void => {
+    const phases = blow.phases!
+    const share = time < phases.strike ? time / Math.max(1e-6, phases.strike) : time > phases.recover ? (blow.duration - time) / Math.max(1e-6, blow.duration - phases.recover) : 1
+    const clamped = Math.max(0, Math.min(1, share))
+    const eased = clamped * clamped * (3 - 2 * clamped)
+    handInTool.position.copy(grips.rest.position).lerp(grips.asked.position, eased)
+    handInTool.quaternion.copy(grips.rest.quaternion).slerp(grips.asked.quaternion, eased)
+    handInTool.inverse.copy(handInTool.quaternion).invert()
+  }
+  /** The tool's pose (`out`: grip and turn, chest-local) the arm's pose `fk` (`armForward`) holds at `time`, the hand rigid on it (`handInTool`, `gripAt`). */
+  const toolOfArm = (fk: Float64Array, time: number, out: { grip: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion }): void => {
+    gripAt(time)
     const turn = marchScratch.turn.set(fk[6]!, fk[7]!, fk[8]!, fk[9]!)
     // the middle of the palm: the palm's length on from the wrist along the hand's x
     const palm = marchScratch.hand.set(1, 0, 0).applyQuaternion(turn).multiplyScalar(track.bones.palm).add(v.a.set(fk[3]!, fk[4]!, fk[5]!))
@@ -892,9 +947,20 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     out.grip.copy(handInTool.position).applyQuaternion(out.quaternion).negate().add(palm)
   }
 
-  /** The wrist and the hand's turn (`marchScratch.target`, chest-local) that hold the tool as the stroke draws it at `time`, the wrist pushed by `push`. */
-  const targetAt = (time: number, push: THREE_NS.Vector3): void => {
+  /**
+   * The wrist and the hand's turn (`marchScratch.target`, chest-local) that hold the tool as the stroke draws it at `time`, the tool turned `roll` in the arc's plane about
+   * the point it strikes with (`marchScratch.plane`: its edge kept in it), the wrist pushed by `push`.
+   */
+  const targetAt = (time: number, push: THREE_NS.Vector3, roll: number): void => {
+    gripAt(time)
     const drawn = stroke.localAt(time, marchScratch.pose)
+    if (roll !== 0) {
+      // turned about the point it strikes with, so that point keeps the stroke's path (the aim's, the arc's) and only the haft's line moves
+      const pivot = marchScratch.axis.subVectors(local.strike, local.grip).applyQuaternion(drawn.quaternion).add(drawn.grip)
+      marchScratch.roll.setFromAxisAngle(marchScratch.plane, roll)
+      drawn.grip.sub(pivot).applyQuaternion(marchScratch.roll).add(pivot)
+      drawn.quaternion.premultiply(marchScratch.roll)
+    }
     const turn = marchScratch.turn.copy(drawn.quaternion).multiply(handInTool.quaternion)
     const palm = marchScratch.hand.copy(handInTool.position).applyQuaternion(drawn.quaternion).add(drawn.grip)
     // the wrist: the palm's length back from the middle of the palm along the hand's x
@@ -910,9 +976,9 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
   }
 
   /** How far the tool's tip the arm's state at `at` holds is inside the body's balls by `TRACK_TIP_CLEAR`, and which way out (`marchScratch.push`, unit); 0 clear. */
-  const tipInside = (at: number): number => {
+  const tipInside = (at: number, time: number): number => {
     armForward(marched.spec!, marchScratch.shoulder, track.states, at, marchScratch.fk, 0)
-    toolOfArm(marchScratch.fk, marchScratch.pose)
+    toolOfArm(marchScratch.fk, time, marchScratch.pose)
     const tip = marchScratch.tip.copy(local.along).multiplyScalar(tool.length).applyQuaternion(marchScratch.pose.quaternion).add(marchScratch.pose.grip)
     let deepest = 0
     for (const sphere of input.clearance.spheres) {
@@ -951,6 +1017,13 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     }
   }
 
+  /** The shoulder (`out`, chest-local) the track's arm hangs from `share` of the way from sample `k` to the next: the hold's shoulder and its slide between them. */
+  const slidShoulder = (k: number, share: number, out: Vec3): Vec3 => {
+    const next = Math.min(k + 1, track.count - 1)
+    for (let i = 0; i < 3; i++) out[i] = track.shoulder[i]! + track.slides[k * 3 + i]! + (track.slides[next * 3 + i]! - track.slides[k * 3 + i]!) * share
+    return out
+  }
+
   const marchTrack = (hand: THREE_NS.Object3D, working: HoldFrame): boolean => {
     marched.ready = false
     const bones = working.shell?.bones
@@ -967,9 +1040,10 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     hand.updateMatrixWorld(true)
     if (!asked) return false
     q.a.copy(pose.quaternion).invert()
-    handInTool.position.fromArray(asked.position).sub(pose.grip).applyQuaternion(q.a)
-    handInTool.quaternion.copy(q.a).multiply(q.b.fromArray(asked.quaternion))
-    handInTool.inverse.copy(handInTool.quaternion).invert()
+    grips.asked.position.fromArray(asked.position).sub(pose.grip).applyQuaternion(q.a)
+    grips.asked.quaternion.copy(q.a).multiply(q.b.fromArray(asked.quaternion))
+    grips.rest.position.copy(grips.asked.position)
+    grips.rest.quaternion.copy(grips.asked.quaternion)
     track.hand = options.working()
     track.bones.upper = bones.upper
     track.bones.fore = bones.fore
@@ -985,7 +1059,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     v.c.set(0, 0, 0)
     marchScratch.push.set(0, 0, 0)
     for (let k = 0; k < count; k++) {
-      targetAt((blow.duration * k) / (count - 1), marchScratch.push)
+      targetAt((blow.duration * k) / (count - 1), marchScratch.push, 0)
       marchScratch.tip.set(target[0]! - track.shoulder[0], target[1]! - track.shoulder[1], target[2]! - track.shoulder[2])
       if (marchScratch.tip.lengthSq() > 1e-12) v.c.add(marchScratch.tip.normalize())
     }
@@ -998,14 +1072,32 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     marched.spec = spec
     // the most the shoulder blade slides: what the shell counts past the bones' reach and the palm
     marchScratch.slide = Math.max(0, working.shell!.far - bones.palm - MARCH_REACH * (bones.upper + bones.fore))
+    // the hand on the tool at rest is the one the arm can make there: the hold's hand asked a turn past the joints (the forearm's twist at its limit and the hand still 0.8 rad
+    // off on a two-handed club), so the tool drawn in the arm's hand would have started the blow turned that far
+    targetAt(0, marchScratch.still, 0)
+    slideTo(0)
+    marchScratch.seed.fill(0)
+    marchScratch.seed[0] = target[0]!
+    marchScratch.seed[1] = target[1]!
+    marchScratch.seed[2] = target[2]!
+    armStep(spec, marchScratch.shoulder, marchScratch.seed, 0, target, 0, Infinity, marchScratch.trial, 0, null, 0)
+    armForward(spec, marchScratch.shoulder, marchScratch.trial, 0, marchScratch.fk, 0)
+    stroke.localAt(0, pose)
+    q.a.copy(pose.quaternion).invert()
+    const fk = marchScratch.fk
+    grips.rest.quaternion.set(fk[6]!, fk[7]!, fk[8]!, fk[9]!)
+    grips.rest.position.set(1, 0, 0).applyQuaternion(grips.rest.quaternion).multiplyScalar(track.bones.palm).add(v.a.set(fk[3]!, fk[4]!, fk[5]!)).sub(pose.grip).applyQuaternion(q.a)
+    grips.rest.quaternion.premultiply(q.a)
+    if (strokePlaneOf()) rollsOf(spec, count)
+    else marchScratch.rolls.fill(0)
     for (let k = 0; k < count; k++) {
       const time = (blow.duration * k) / (count - 1)
       track.times[k] = time
       const at = k * ARM_STATE_SIZE
-      marchScratch.push.set(0, 0, 0)
+      const roll = marchScratch.rolls[k]!
       v.c.set(0, 0, 0)
       for (let tries = 0; ; tries++) {
-        targetAt(time, v.c)
+        targetAt(time, v.c, roll)
         slideTo(k)
         if (k === 0) {
           // from rest: every joint at zero, the wrist where it is asked
@@ -1020,7 +1112,7 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
           for (let i = 0; i < 3; i++) marchScratch.seed[i] = marchScratch.seed[i]! + track.slides[k * 3 + i]! - track.slides[(k - 1) * 3 + i]!
           armStep(spec, marchScratch.shoulder, marchScratch.seed, 0, target, 0, time - track.times[k - 1]!, states, at, null, 0)
         }
-        const inside = tipInside(at)
+        const inside = tipInside(at, time)
         if (inside <= 0 || tries >= TRACK_CLEAR_TRIES) break
         v.c.addScaledVector(marchScratch.push, inside)
       }
@@ -1028,7 +1120,201 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
     track.count = count
     track.id++
     marched.ready = true
+    gripRollOf()
     return true
+  }
+
+  /**
+   * The hand's roll about the haft at each of the march's samples (`marchScratch.rolls`, radians, unwrapped): every roll of the grid is held by its own arm through the blow, each
+   * sample laid at once from its own last (the joints' rate aside, so the choice sees where the arm can be, not how fast); the rolls through the blow are the cheapest path
+   * (`TRACK_*_COST`) moving at most `TRACK_ROLL_REACH` steps a sample, from the hold's own roll the least away.
+   */
+  const rollsOf = (spec: ArmChainSpec, count: number): void => {
+    const m = marchScratch
+    const step = (2 * Math.PI) / TRACK_ROLLS
+    const target = m.target
+    // each roll's path carries the arm it steps (the joints' rate bound and the twist's branch the march itself will meet), from the cheapest of its neighbours before
+    for (let k = 0; k < count; k++) {
+      const time = (blow.duration * k) / (count - 1)
+      const dt = k === 0 ? Infinity : time - (blow.duration * (k - 1)) / (count - 1)
+      for (let j = 0; j < TRACK_ROLLS; j++) {
+        const roll = j <= TRACK_ROLLS / 2 ? j * step : (j - TRACK_ROLLS) * step
+        const at = j * ARM_STATE_SIZE
+        targetAt(time, m.still, roll)
+        slideTo(k)
+        const shoulder = m.shoulder
+        let best = Infinity
+        let from = j
+        for (let d = k === 0 ? 0 : -TRACK_ROLL_REACH; d <= (k === 0 ? 0 : TRACK_ROLL_REACH); d++) {
+          const i = (j + d + TRACK_ROLLS) % TRACK_ROLLS
+          if (k === 0) {
+            m.seed.fill(0)
+            m.seed[0] = target[0]!
+            m.seed[1] = target[1]!
+            m.seed[2] = target[2]!
+            armStep(spec, shoulder, m.seed, 0, target, 0, dt, m.trial, 0, m.residual, 0)
+          } else armStep(spec, shoulder, m.chains, i * ARM_STATE_SIZE, target, 0, dt, m.trial, 0, m.residual, 0)
+          // the elbow's flexion from the shoulder-to-wrist reach
+          const reach = Math.hypot(m.trial[0]! - shoulder[0], m.trial[1]! - shoulder[1], m.trial[2]! - shoulder[2])
+          const upper = track.bones.upper
+          const fore = track.bones.fore
+          const inner = Math.acos(Math.max(-1, Math.min(1, (upper * upper + fore * fore - reach * reach) / (2 * upper * fore))))
+          const here =
+            m.residual[1]! + TRACK_WRIST_COST * m.residual[0]! + TRACK_TWIST_COST * Math.abs(m.trial[4]!) + TRACK_ELBOW_COST * Math.max(0, Math.PI - inner - TRACK_ELBOW_FOLD)
+          const cost = (k === 0 ? TRACK_ROLL_COST * Math.abs(roll) : m.cost[i]! + TRACK_ROLL_COST * Math.abs(d) * step) + here
+          if (cost < best) {
+            best = cost
+            from = i
+            for (let n = 0; n < ARM_STATE_SIZE; n++) m.moved[at + n] = m.trial[n]!
+          }
+        }
+        m.next[j] = best
+        m.from[k * TRACK_ROLLS + j] = from
+      }
+      m.cost.set(m.next)
+      m.chains.set(m.moved)
+    }
+    let j = 0
+    for (let i = 1; i < TRACK_ROLLS; i++) if (m.cost[i]! < m.cost[j]!) j = i
+    // back from the cheapest end, then unwrapped from the start so a roll never jumps a turn
+    for (let k = count - 1; k >= 0; k--) {
+      m.rolls[k] = j
+      if (k > 0) j = m.from[k * TRACK_ROLLS + j]!
+    }
+    let last = 0
+    for (let k = 0; k < count; k++) {
+      const index = m.rolls[k]!
+      const wrapped = index <= TRACK_ROLLS / 2 ? index * step : (index - TRACK_ROLLS) * step
+      const roll = k === 0 ? wrapped : last + Math.atan2(Math.sin(wrapped - last), Math.cos(wrapped - last))
+      m.rolls[k] = roll
+      last = roll
+    }
+  }
+
+  /** The chest at `time` between the strike's start and the recovery (world): the body's trials at the strike, just before the impact, at it and at the recovery, turned between. */
+  const chestBetween = (time: number, out: ChestScratch): void => {
+    const phases = blow.phases!
+    const before = phases.impact - (phases.impact - phases.strike) / HAND_PATH_SAMPLES.strike
+    const knots = time <= before ? [phases.strike, before, chest.strike, chest.before] as const : time <= phases.impact ? [before, phases.impact, chest.before, chest.impact] as const : [phases.impact, phases.recover, chest.impact, chest.recover] as const
+    const span = knots[1] - knots[0]
+    const share = span > 0 ? Math.max(0, Math.min(1, (time - knots[0]) / span)) : 0
+    out.position.copy(knots[2].position).lerp(knots[3].position, share)
+    out.quaternion.copy(knots[2].quaternion).slerp(knots[3].quaternion, share)
+  }
+
+  /**
+   * The tool's roll in the fist for the blow (`gripRoll`): the arc is the one the marched arm swings, not one the family asks. The tip the arm's tool sweeps from the strike's start
+   * to the recovery (world, the chest of each moment) is fitted a plane; through the impact and the follow-through the edge is wanted in it, square to the tool's length and going the
+   * way the tip goes, and the grip on the haft is the mean roll that lays it there (the edge comes from the grip, never from a twist past the forearm's limit). A thrust or a tool whose
+   * tip sweeps no plane keeps the hold's grip.
+   */
+  /** The least-squares plane's normal (`out`, unit) of `marchScratch.tips[first..last]`; false for fewer than three or all in one place. */
+  const planeOf = (first: number, last: number, out: THREE_NS.Vector3): boolean => {
+    const m = marchScratch
+    const n = last - first + 1
+    if (n < 3) return false
+    m.mean.set(0, 0, 0)
+    for (let k = first; k <= last; k++) m.mean.add(m.tips[k]!)
+    m.mean.divideScalar(n)
+    // the covariance's least eigenvector (power iteration on its trace less it)
+    const c = m.cov
+    c.fill(0)
+    for (let k = first; k <= last; k++) {
+      v.a.copy(m.tips[k]!).sub(m.mean)
+      const x = v.a.x
+      const y = v.a.y
+      const z = v.a.z
+      c[0] = c[0]! + x * x
+      c[1] = c[1]! + x * y
+      c[2] = c[2]! + x * z
+      c[4] = c[4]! + y * y
+      c[5] = c[5]! + y * z
+      c[8] = c[8]! + z * z
+    }
+    c[3] = c[1]!
+    c[6] = c[2]!
+    c[7] = c[5]!
+    const trace = c[0]! + c[4]! + c[8]!
+    if (trace < 1e-8) return false
+    for (let i = 0; i < 9; i++) c[i] = (i % 4 === 0 ? trace : 0) - c[i]!
+    out.set(0.3, 0.5, 0.8).normalize()
+    for (let i = 0; i < 200; i++) {
+      out.set(c[0]! * out.x + c[1]! * out.y + c[2]! * out.z, c[3]! * out.x + c[4]! * out.y + c[5]! * out.z, c[6]! * out.x + c[7]! * out.y + c[8]! * out.z)
+      if (out.lengthSq() < 1e-30) return false
+      out.normalize()
+    }
+    return true
+  }
+  /**
+   * The plane the stroke's tip sweeps through the strike (`marchScratch.plane`, chest-local): the march turns the tool only in it, so the arm takes the tool's line it can hold
+   * and the edge stays in the arc. False when the strike draws no plane (the march then takes the table's turn).
+   */
+  const strokePlaneOf = (): boolean => {
+    const phases = blow.phases!
+    const m = marchScratch
+    let first = -1
+    let last = -1
+    for (let k = 0; k < TRACK_SAMPLES; k++) {
+      const time = (blow.duration * k) / (TRACK_SAMPLES - 1)
+      if (time < phases.strike || time > phases.recover) continue
+      const drawn = stroke.localAt(time, m.pose)
+      m.tips[k]!.copy(local.along).multiplyScalar(tool.length).applyQuaternion(drawn.quaternion).add(drawn.grip)
+      if (first < 0) first = k
+      last = k
+    }
+    return first >= 0 && planeOf(first, last, m.plane)
+  }
+  const gripRollOf = (): void => {
+    gripRoll.angle = 0
+    const phases = blow.phases!
+    const spec = marched.spec!
+    const m = marchScratch
+    const first = track.times.findIndex((time) => time >= phases.strike)
+    let last = first
+    if (first < 0) return
+    for (let k = first; k < track.count && track.times[k]! <= phases.recover; k++) {
+      armForward(spec, slidShoulder(k, 0, m.shoulder), track.states, k * ARM_STATE_SIZE, m.fk, 0)
+      toolOfArm(m.fk, track.times[k]!, m.pose)
+      chestBetween(track.times[k]!, m.chest)
+      m.axes[k]!.copy(local.along).applyQuaternion(m.pose.quaternion).applyQuaternion(m.chest.quaternion)
+      m.edges[k]!.copy(local.edgeSquare).applyQuaternion(m.pose.quaternion).applyQuaternion(m.chest.quaternion)
+      m.tips[k]!.copy(local.along).multiplyScalar(tool.length).applyQuaternion(m.pose.quaternion).add(m.pose.grip).applyQuaternion(m.chest.quaternion).add(m.chest.position)
+      last = k
+    }
+    if (!planeOf(first, last, m.normal)) return
+    const normal = m.normal
+    // the way the edge faces along the arc: the side the tip goes
+    let way = 0
+    for (let k = first + 1; k < last; k++) {
+      v.b.subVectors(m.tips[k + 1]!, m.tips[k - 1]!)
+      way += m.want.crossVectors(normal, m.axes[k]!).dot(v.b)
+    }
+    const sign = way >= 0 ? 1 : -1
+    let sin = 0
+    let cos = 0
+    for (let k = first; k <= last; k++) {
+      if (track.times[k]! < phases.impact) continue
+      const axis = m.axes[k]!
+      const want = m.want.crossVectors(normal, axis).multiplyScalar(sign)
+      // a tool along the plane's normal has no edge in it: it weighs nothing
+      const weight = want.length()
+      if (weight < 1e-6) continue
+      want.divideScalar(weight)
+      const edge = m.edge.copy(m.edges[k]!)
+      sin += weight * v.a.crossVectors(edge, want).dot(axis)
+      cos += weight * edge.dot(want)
+    }
+    if (sin * sin + cos * cos < 1e-12) return
+    gripRoll.angle = Math.atan2(sin, cos)
+  }
+  /** The grip's roll at `time` into the blow: none at rest, the blow's from the strike's start to the recovery, eased in through the windup and out through the recovery. */
+  const gripRollAt = (time: number): number => gripRoll.angle * blowShareAt(time)
+  /** 0 at rest, 1 from the strike's start to the recovery, eased in through the windup and out through the recovery. */
+  const blowShareAt = (time: number): number => {
+    const phases = blow.phases!
+    const share = time < phases.strike ? time / Math.max(1e-6, phases.strike) : time > phases.recover ? (blow.duration - time) / Math.max(1e-6, blow.duration - phases.recover) : 1
+    const eased = Math.max(0, Math.min(1, share))
+    return eased * eased * (3 - 2 * eased)
   }
 
   const decide = (hand: THREE_NS.Object3D): boolean => {
@@ -1190,18 +1476,62 @@ export const createStrikeBlow = (options: StrikeBlowOptions): StrikeBlow => {
       const live = options.bodyHold?.()?.chest
       if (!live) return false
       readChest(live, chest.live)
-      stroke.at(time, chest.live, pose)
-      if (marched.ready) {
-        // the track plays at the blow's time, carried by the chest as it is now (the arm that draws it reads both, `HandStrikeTrack`)
+      drawnHand.drawn = false
+      if (marched.ready && marched.spec) {
+        // the tool where the marched arm holds it (the table asks only what the arm gives): the joints blended at `time` between the two samples about it, the tool rigid in the
+        // fist at the blow's grip (`gripRollAt`), the support on the haft where the table slides it; carried by the chest as it is now, which the arm that draws the track reads too
+        stroke.localAt(time, pose)
+        const slid = v.b.subVectors(pose.grip, pose.support).dot(v.a.copy(local.along).applyQuaternion(pose.quaternion))
+        const last = track.count - 1
+        const at = Math.max(0, Math.min(blow.duration, time))
+        let k = 0
+        while (k < last - 1 && track.times[k + 1]! <= at) k++
+        const span = track.times[k + 1]! - track.times[k]!
+        const share = span > 0 ? Math.min(1, Math.max(0, (at - track.times[k]!) / span)) : 0
+        const shoulder = slidShoulder(k, share, marchScratch.shoulder)
+        armBlend(marched.spec, shoulder, track.states, k * ARM_STATE_SIZE, track.states, (k + 1) * ARM_STATE_SIZE, share, marchScratch.blend, 0)
+        armForward(marched.spec, shoulder, marchScratch.blend, 0, marchScratch.fk, 0)
+        toolOfArm(marchScratch.fk, at, pose)
+        const fk = marchScratch.fk
+        drawnHand.quaternion.set(fk[6]!, fk[7]!, fk[8]!, fk[9]!)
+        drawnHand.position.set(1, 0, 0).applyQuaternion(drawnHand.quaternion).multiplyScalar(track.bones.palm).add(v.c.set(fk[3]!, fk[4]!, fk[5]!))
+        drawnHand.position.applyQuaternion(chest.live.quaternion).add(chest.live.position)
+        drawnHand.quaternion.premultiply(chest.live.quaternion)
+        drawnHand.drawn = true
+        // the point it strikes with on the stroke's (the aim's) through the strike: the hand turns the haft about the fist onto it, the arm's reach short of it left
+        const onto = blowShareAt(at)
+        if (onto > 0) {
+          const aimed = marchScratch.aimed
+          stroke.localAt(at, aimed)
+          v.a.subVectors(local.strike, local.grip).applyQuaternion(aimed.quaternion).add(aimed.grip).sub(pose.grip)
+          v.b.subVectors(local.strike, local.grip).applyQuaternion(pose.quaternion)
+          if (v.a.lengthSq() > 1e-12 && v.b.lengthSq() > 1e-12) {
+            marchScratch.roll.setFromUnitVectors(v.b.normalize(), v.a.normalize())
+            pose.quaternion.premultiply(q.b.identity().slerp(marchScratch.roll, onto))
+          }
+        }
+        v.a.copy(local.along).applyQuaternion(pose.quaternion)
+        // the blow's grip: the fist rolled round the haft so the edge lies in the arm's arc
+        pose.quaternion.premultiply(marchScratch.roll.setFromAxisAngle(v.a, gripRollAt(at)))
+        pose.support.copy(pose.grip).addScaledVector(v.a, -slid)
+        pose.grip.applyQuaternion(chest.live.quaternion).add(chest.live.position)
+        pose.support.applyQuaternion(chest.live.quaternion).add(chest.live.position)
+        pose.quaternion.premultiply(chest.live.quaternion)
         track.time = time
         for (let i = 0; i < 3; i++) track.chest.position[i] = live.position[i]!
         for (let i = 0; i < 4; i++) track.chest.quaternion[i] = live.quaternion[i]!
-      }
+      } else stroke.at(time, chest.live, pose)
       toward(hand)
       // the support's place on the haft (the table's slide) against the authored one, along the tool's length
       v.a.copy(local.along).applyQuaternion(pose.quaternion)
       placed.shift.copy(v.a).multiplyScalar(slideRange.rest - v.b.subVectors(pose.grip, pose.support).dot(v.a))
       placed.drawn = true
+      return true
+    },
+    heldHand(out) {
+      if (!blow.attack || blow.failed || !drawnHand.drawn) return false
+      out.position.copy(drawnHand.position)
+      out.quaternion.copy(drawnHand.quaternion)
       return true
     },
     handStrike() {

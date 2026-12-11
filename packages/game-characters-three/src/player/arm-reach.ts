@@ -79,6 +79,8 @@ const SHAFT_TURNS = 6
 const HELD_STILL = 0.001
 /** The share of a blow's track at each end where the reach blends into the track's joints and back out (`HandStrike.track`). */
 const TRACK_ENDS = 0.1
+/** The share of the arm's bones a played track's wrist is reached with before the shoulder blade slides after it (`playTrack`). */
+const TRACK_REACH = 0.98
 type ReachArm = { readonly g: THREE_NS.Object3D; readonly el: THREE_NS.Object3D; readonly hand: THREE_NS.Object3D; readonly outward: 1 | -1 }
 type ArmPose = { readonly position: THREE_NS.Vector3; readonly g: THREE_NS.Quaternion; readonly el: THREE_NS.Quaternion; readonly hand: THREE_NS.Quaternion }
 
@@ -675,15 +677,23 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     arm.g.position.copy(saved.arms[side].position)
     arm.g.updateWorldMatrix(true, true)
     arm.g.getWorldPosition(v.shoulder).add(v.a.fromArray(play.slide).applyQuaternion(play.chest).multiplyScalar(share))
-    arm.g.position.copy(arm.g.parent!.worldToLocal(v.a.copy(v.shoulder)))
-    arm.g.updateMatrixWorld(true)
     armBlend(spec, play.shoulder, track.states, k * ARM_STATE_SIZE, track.states, (k + 1) * ARM_STATE_SIZE, between, play.state, 0)
     // the blow's ends: into the track from the arm as drawn the frame before it began, out of it to the arm reached now, bone by bone, so no frame jumps to another arm
     const from = track.time < track.times[track.count - 1]! / 2 ? play.entry : play.bones
     if (share < 1 && from === play.bones) saveArm(side, play.bones)
     armForward(spec, play.shoulder, play.state, 0, play.pose, 0)
+    // the wrist where the track holds the tool (in the world, by the chest the blow was placed with), so the tool seated in the hand stays on the aim: the body's shoulder under the
+    // clip is not quite the march's, so the arm reaches it from where it is, the elbow on the track's side, the shoulder blade following a wrist past the arm's reach
+    v.target.set(play.pose[3]!, play.pose[4]!, play.pose[5]!).applyQuaternion(play.chest).add(v.a.fromArray(track.chest.position))
+    const { upper, fore } = lengthsOf(arm)
+    const past = v.a.subVectors(v.target, v.shoulder).length() - TRACK_REACH * (upper + fore)
+    if (past > 0) v.shoulder.addScaledVector(v.a.normalize(), past)
+    arm.g.position.copy(arm.g.parent!.worldToLocal(v.a.copy(v.shoulder)))
+    arm.g.updateMatrixWorld(true)
     fromTrack(0, v.elbow)
-    fromTrack(3, v.target)
+    solveTwoBone(v.shoulder, v.target, upper, fore, v.elbow.sub(v.shoulder), bone)
+    v.elbow.copy(bone.joint)
+    v.target.copy(bone.end)
     // upper arm: local -y runs to the elbow, local +z is the side the forearm folds toward (as `placeArm`)
     const along = v.a.copy(v.elbow).sub(v.shoulder).normalize()
     const forearm = v.b.copy(v.target).sub(v.elbow).normalize()
