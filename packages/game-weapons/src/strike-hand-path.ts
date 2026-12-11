@@ -1069,57 +1069,6 @@ const describeOnArc = (input: HandPathInput, sample: HandPathSample): void => {
 }
 
 /**
- * A windup or recovery sample `want.share` of the way between two poses: the grip on the chord between them, put in the working shell along the line from its shoulder (nearest
- * the chord's point) with the support on the haft; the tool turning on the great circle between the two axes. A tool that would cross the body is carried farther out along that
- * line, as far as the arm reaches.
- */
-const solveBetween = (input: HandPathInput, sample: HandPathSample, from: BetweenEnd, to: BetweenEnd): void => {
-  const fromGrip = from.grip
-  const fromTool = from.tool
-  const toGrip = to.grip
-  const toTool = to.tool
-  slerpDirection(s.tool, fromTool, toTool)
-  copy(s.base, body.working)
-  // the grip keeps the chord between the two ends but never comes nearer its shoulder than the nearer of the ends: a straight chord between the hip and the overhead passes a
-  // hand's breadth from the shoulder, and the shell put the hand there with the elbow folded to its stop (a hand at the shoulder, owner 2026-12-11)
-  subtract(s.other, toGrip, fromGrip)
-  scalar[IN] = want.share
-  addScaled(s.lerp, fromGrip, s.other)
-  subtract(s.direction, s.lerp, s.base)
-  lengthOf(s.direction)
-  const onChord = scalar[OUT]
-  normalize(s.direction)
-  lengthOf(subtract(s.segment, fromGrip, s.base))
-  const fromRadius = scalar[OUT]
-  lengthOf(subtract(s.closest, toGrip, s.base))
-  const toRadius = scalar[OUT]
-  const nearest = Math.min(fromRadius, toRadius)
-  between.floor = 0.62 * nearest
-  const chord = Math.max(onChord, 0.85 * nearest)
-  want.turn = 0
-  want.cock = 0
-  want.offset = 0
-  want.least = 0
-  want.radius = chord
-  if (!fitRadius(input, s.base, s.direction, s.tool)) {
-    // no place on the way holds the support: the working grip stays on the chord, nearest its shell
-    fit.radius = allowedRadii(input, s.base, s.direction) ? allowed.nearest : want.radius
-    fit.slide = input.slide?.rest ?? 0
-  }
-  store(sample, input)
-  carryOut(input, sample)
-  // the windup's and the recovery's tools are the stroke's turn between its ends (the rest, the strike's start, the follow-through's end), asked of the arm as the strike's are;
-  // a turn the arm does not give on the way is laid as it holds the tool there
-  if (arm.on) edgeBetween(sample, from, to)
-  if (layHeld(input, sample) && !sample.clear) {
-    // the tool as the arm holds it is the one drawn, so it is the one kept out of the body: carried out from where it was laid, then laid again there
-    carryOut(input, sample)
-    layHeld(input, sample)
-  }
-  between.floor = 0
-  describeOnArc(input, sample)
-}
-/**
  * Carries a sample's grip out of the body with its tool as it is, a step at a time along the way out of the shape it goes deepest into (`awayFromBody`), each step put back in the
  * working shell with the support on the haft. A step no place admits is tried longer before the next way is asked (at most `BETWEEN_OUT_STEPS` tries in all).
  */
@@ -1175,9 +1124,165 @@ const LAY_SETTLE = 3
 /** Steps (2 cm each) a windup or recovery sample is carried out from its shoulder to clear the body. */
 const BETWEEN_OUT_STEPS = 20
 
-const fillBetween = (input: HandPathInput, path: HandPath, section: 'windup' | 'recover'): void => {
+// ---- windup and recovery: one path round the shoulder ----
+// The path is built whole and sampled after: an arc round the working shoulder between the two poses, one detour round the body, then equal steps.
+
+/** Points of the longest windup or recovery. */
+const PATH_POINTS = Math.max(HAND_PATH_SAMPLES.windup, HAND_PATH_SAMPLES.recover) + 1
+/** Samples either side of the span the body is crossed in that the detour takes to fall to nothing (smoothstep). */
+const DETOUR_FALL = 3
+/** The detour's growth when a sample still crosses the body, and how often it is tried. */
+const DETOUR_GROWTH = 1.25
+const DETOUR_TRIES = 6
+/** Two directions from the shoulder this near to opposite (cosine) turn by the outside and the front of the body. */
+const OPPOSITE = -0.98
+/** The path: the points on the arc and on the detoured path (grip, tool, the length run so far); the directions of its ends and the way between opposites. */
+const lay = {
+  arc: Array.from({ length: PATH_POINTS }, vec), grip: Array.from({ length: PATH_POINTS }, vec), tool: Array.from({ length: PATH_POINTS }, vec), length: new Float64Array(PATH_POINTS), fromDir: vec(), toDir: vec(), via: vec(), detour: vec(), opposite: false, fromRadius: 0.5, toRadius: 0.5, gain: 1, peak: 0.5,
+}
+/** A sample set down only to be measured (where the body sends it, whether it clears). */
+const trial: HandPathSample = {
+  section: 'windup', share: 0, turn: 0, radius: 0, cock: 0, slide: 0, offset: 0, grip: vec(), support: vec(), tool: vec(), edge: vec(), clear: true, held: true,
+}
+
+/** Sets `sample` at `point` pulled back along its line from the shoulder into the working shell with the support on the haft, its tool as given; the sample's own place is not read. */
+const placeSample = (input: HandPathInput, sample: HandPathSample, point: Readonly<Vec3>, tool: Readonly<Vec3>): void => {
+  subtract(s.direction, point, body.working)
+  lengthOf(s.direction)
+  want.radius = scalar[OUT]
+  normalize(s.direction)
+  copy(s.base, body.working)
+  copy(s.tool, tool)
+  want.turn = 0
+  want.cock = 0
+  want.offset = 0
+  want.least = 0
+  if (!fitRadius(input, s.base, s.direction, s.tool)) {
+    fit.radius = allowedRadii(input, s.base, s.direction) ? allowed.nearest : want.radius
+    fit.slide = input.slide?.rest ?? 0
+  }
+  store(sample, input)
+}
+
+/** Point `k` of `count` on the arc round the working shoulder: the direction turns the short way between the ends' (by the outside and the front when they are opposite), the radius runs linearly. */
+const arcPoint = (k: number, count: number, from: BetweenEnd, to: BetweenEnd): void => {
+  const share = k / count
+  if (lay.opposite) {
+    want.share = share <= 0.5 ? share * 2 : share * 2 - 1
+    if (share <= 0.5) slerpDirection(s.direction, lay.fromDir, lay.via)
+    else slerpDirection(s.direction, lay.via, lay.toDir)
+  } else {
+    want.share = share
+    slerpDirection(s.direction, lay.fromDir, lay.toDir)
+  }
+  scalar[IN] = Math.max(lay.fromRadius + (lay.toRadius - lay.fromRadius) * share, between.floor)
+  addScaled(lay.arc[k]!, body.working, s.direction)
+  want.share = share
+  slerpDirection(lay.tool[k]!, from.tool, to.tool)
+}
+
+/** The weight of the detour at sample `k` when the body is crossed from `first` to `last`: one between, falling to nothing by smoothstep either side and at the path's two ends. */
+const detourWeight = (k: number, count: number, first: number, last: number): number => {
+  if (k <= 0 || k >= count) return 0
+  const away = k < first ? first - k : k > last ? k - last : 0
+  const t = Math.max(0, 1 - away / DETOUR_FALL)
+  return t * t * (3 - 2 * t)
+}
+
+/**
+ * The windup or recovery between `from` and `to` as one path: the grips on an arc round the working shoulder; where that crosses the body, ONE detour (the deepest one the old way out
+ * would give, with a smooth window of samples) added; the polyline then sampled at equal steps. The strike's start and the follow-through's end (and the rest) are the path's ends.
+ */
+const layBetween = (input: HandPathInput, path: HandPath, section: 'windup' | 'recover', from: BetweenEnd, to: BetweenEnd): void => {
   const count = HAND_PATH_SAMPLES[section]
   const start = START[section]
+  // the arc
+  subtract(lay.fromDir, from.grip, body.working)
+  lengthOf(lay.fromDir)
+  lay.fromRadius = scalar[OUT]
+  normalize(lay.fromDir)
+  subtract(lay.toDir, to.grip, body.working)
+  lengthOf(lay.toDir)
+  lay.toRadius = scalar[OUT]
+  normalize(lay.toDir)
+  between.floor = 0.62 * Math.min(lay.fromRadius, lay.toRadius)
+  dot(lay.fromDir, lay.toDir)
+  lay.opposite = scalar[OUT] < OPPOSITE
+  if (lay.opposite) {
+    // the way round the body: out to the working side and to the front, never behind
+    subtract(s.other, body.working, body.support)
+    normalize(s.other)
+    add(lay.via, body.aim, s.other)
+    normalize(lay.via)
+  }
+  for (let k = 0; k <= count; k++) arcPoint(k, count, from, to)
+  // the body: where the arc crosses it, the way out the sample would take; the deepest, over the span it is needed in
+  copy(lay.grip[0]!, from.grip)
+  copy(lay.grip[count]!, to.grip)
+  let first = count + 1
+  let last = -1
+  lay.peak = 0
+  for (let k = 1; k < count; k++) {
+    placeSample(input, trial, lay.arc[k]!, lay.tool[k]!)
+    copy(lay.arc[k]!, trial.grip)
+    if (trial.clear) continue
+    carryOut(input, trial)
+    subtract(s.gap, trial.grip, lay.arc[k]!)
+    lengthOf(s.gap)
+    if (scalar[OUT] < EPSILON) continue
+    first = Math.min(first, k)
+    last = k
+    if (scalar[OUT] > lay.peak) {
+      lay.peak = scalar[OUT]
+      copy(lay.detour, s.gap)
+    }
+  }
+  lay.gain = 1
+  for (let tries = 0; tries <= DETOUR_TRIES; tries++) {
+    let clear = true
+    for (let k = 1; k < count; k++) {
+      scalar[IN] = lay.peak > 0 ? lay.gain * detourWeight(k, count, first, last) : 0
+      addScaled(s.lerp, lay.arc[k]!, lay.detour)
+      placeSample(input, trial, s.lerp, lay.tool[k]!)
+      copy(lay.grip[k]!, trial.grip)
+      clear = clear && trial.clear
+    }
+    if (clear) break
+    lay.gain *= DETOUR_GROWTH
+  }
+  // equal steps
+  lay.length[0] = 0
+  for (let k = 1; k <= count; k++) {
+    lengthOf(subtract(s.gap, lay.grip[k]!, lay.grip[k - 1]!))
+    lay.length[k] = lay.length[k - 1]! + scalar[OUT]
+  }
+  const total = lay.length[count]!
+  let at = 0
+  for (let k = 0; k <= count; k++) {
+    const sample = path.samples[start + k]!
+    const along = (total * k) / count
+    while (at < count - 1 && lay.length[at + 1]! < along) at++
+    const span = lay.length[at + 1]! - lay.length[at]!
+    const part = span > EPSILON ? Math.max(0, Math.min(1, (along - lay.length[at]!) / span)) : 0
+    subtract(s.other, lay.grip[at + 1]!, lay.grip[at]!)
+    scalar[IN] = part
+    addScaled(s.lerp, lay.grip[at]!, s.other)
+    want.share = part
+    slerpDirection(s.tool, lay.tool[at]!, lay.tool[at + 1]!)
+    placeSample(input, sample, s.lerp, s.tool)
+    want.share = k / count
+    // the windup's and the recovery's tools are the stroke's turn between its ends, asked of the arm as the strike's are; a turn the arm does not give on the way is laid as it holds the tool
+    if (arm.on) edgeBetween(sample, from, to)
+    if (layHeld(input, sample) && !sample.clear) {
+      carryOut(input, sample)
+      layHeld(input, sample)
+    }
+    describeOnArc(input, sample)
+  }
+  between.floor = 0
+}
+
+const fillBetween = (input: HandPathInput, path: HandPath, section: 'windup' | 'recover'): void => {
   const strikeStart = path.samples[START.strike]!
   const followEnd = path.samples[START.follow + HAND_PATH_SAMPLES.follow]!
   const end = section === 'windup' ? strikeStart : followEnd
@@ -1198,12 +1303,8 @@ const fillBetween = (input: HandPathInput, path: HandPath, section: 'windup' | '
   lengthOf(restEnd.edge)
   if (scalar[OUT] < 1e-9) copy(restEnd.edge, end.edge)
   normalize(restEnd.edge)
-  for (let k = 0; k <= count; k++) {
-    want.share = k / count
-    const sample = path.samples[start + k]!
-    if (section === 'windup') solveBetween(input, sample, restEnd, strikeStart)
-    else solveBetween(input, sample, followEnd, restEnd)
-  }
+  if (section === 'windup') layBetween(input, path, section, restEnd, strikeStart)
+  else layBetween(input, path, section, followEnd, restEnd)
 }
 
 // ---- the solve ----
