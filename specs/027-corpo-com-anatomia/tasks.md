@@ -75,6 +75,10 @@ anatomias**: força (fraco, médio, forte) × gordura (magro, médio, gordo) × 
 - [ ] T4b.5 Pegar (chão, mesa, prateleira alta) com as duas mãos dominantes.
 - [ ] T4b.6 Cansar: fôlego do `game-player` muda postura, respiração, velocidade e amplitude de todas as outras.
 - [ ] T4b.7 Golpes: os da spec 026 e os clipes de soco e chute do `-people` passam a rodar sobre o corpo novo (a spec de combate continua daí).
+- [ ] T4b.7b Levantamento do que falta (dono, 2026-12-11: "se sentir falta de animações e ações, já add"): cruzar o catálogo de ações do kit (`kit-audit`
+      `every-action-animated`, usos de mão, objetos interativos, veículos, itens) com o catálogo de animações; o que uma ação precisa e não tem entra aqui sem nova consulta ao
+      dono, com a lista no relatório. Candidatas já vistas: correr, andar agachado, subir e descer escada e degrau, escalar/pular obstáculo, nadar, abrir porta, empurrar e
+      puxar objeto, carregar peso, comer e beber, curar-se, mancar ferido, olhar em volta, virar no lugar, parar e arrancar, entrar e sair de veículo.
 - [ ] T4b.8 **Guarda de matriz** (spec 025): toda animação × os 54 corpos × 1ª e 3ª pessoa: juntas dentro dos limites, pés no chão, nada atravessa o próprio corpo (braço na
       barriga do gordo, coxa no tronco ao agachar), centro de massa sobre o apoio, velocidade das juntas sob o teto. Animação ou corpo novos entram sozinhos na matriz.
 - [ ] T4b.9 Sala: grade animação × corpo em `examples/characters-test-area`, com folha de quadros por animação e print por câmera (§5).
