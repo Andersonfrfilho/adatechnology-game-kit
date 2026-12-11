@@ -7,8 +7,9 @@
  */
 import type * as THREE_NS from 'three'
 import type { HandPose, HandTargets, ItemLadder, Vec3 } from '@adatechnology/game-contracts'
-import { createLadderClimb, createLedgeClimb, ladderToClimb } from '@adatechnology/game-player'
+import { SWIM_DEFAULTS, createLadderClimb, createLedgeClimb, ladderToClimb } from '@adatechnology/game-player'
 import type { ClimbVerdict, LadderClimb, LadderClimbStep, Ledge } from '@adatechnology/game-player'
+import type { RoomAvatarState } from './avatar'
 import type { Player } from './player'
 import type { Swimming } from './swimming'
 
@@ -61,6 +62,8 @@ export type LadderClimbing = {
   bodyYaw(viewYaw: number): number
   /** Where the hands hold the rails, null off a ladder. */
   handTargets(): HandTargets | null
+  /** The body's pose for the avatar: on a ladder (`climb`) or in the water (`swim`), each null when the body is not. */
+  avatarPose(): Pick<RoomAvatarState, 'climb' | 'swim'>
   /** Lets go of the ladder without moving the player (the room is reset). */
   release(): void
 }
@@ -165,6 +168,14 @@ export function createLadderClimbing(o: LadderClimbingOptions): LadderClimbing {
     },
     get step() {
       return climb?.state ?? null
+    },
+    avatarPose() {
+      const step = climb?.state
+      const swim = o.swimming?.step ?? null
+      return {
+        climb: step && step.phase !== 'done' ? { stride: step.stride, progress: step.progress } : null,
+        swim: swim && !climb ? { stroke: swim.stroke, moving: Math.min(1, Math.hypot(swim.velocity[0], swim.velocity[2]) / SWIM_DEFAULTS.surfaceSpeed) } : null,
+      }
     },
     bodyYaw(viewYaw) {
       return climb ? climb.state.yaw : viewYaw

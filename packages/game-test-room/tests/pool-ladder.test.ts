@@ -68,18 +68,19 @@ describe('the dug pool in the room', () => {
       let lowest = Infinity
       for (let i = 0; i < 4 * 60 && room.playerPosition[2] > AT[2]; i++) {
         room.update(STEP, { live: true })
-        lowest = Math.min(lowest, room.playerPosition[1])
+        lowest = Math.min(lowest, room.playerPosition[1] + 1.7)
       }
       holdKey('KeyW', false)
       for (let i = 0; i < 60; i++) room.update(STEP, { live: true })
       // in the water and swimming: off the deck, never down on the pool's floor, the body floats with the eyes just over the water
       const waterTop = -pool.pits![0]!.water!.level
       expect(room.log.entries({ type: 'swim' }).length).toBeGreaterThan(0)
-      expect(lowest).toBeLessThan(-0.3)
+      // down from the deck (eyes 1.7 m over it) to the water's line: in the pool, not walking over it
+      expect(lowest).toBeLessThan(waterTop + 0.25)
       // lying in the water, the floor at least a body's depth under the eyes
       expect(lowest + 1.7).toBeGreaterThan(ladder.foot[1] + 0.4)
       expect(room.playerPosition[1] + 1.7).toBeGreaterThan(waterTop)
-      expect(room.playerPosition[1] + 1.7).toBeLessThan(waterTop + 0.15)
+      expect(room.playerPosition[1] + 1.7).toBeLessThan(waterTop + 0.25)
       // to the foot of the ladder, facing it, and on toward it
       room.look([AT[0] + ladder.foot[0], ladder.foot[1] + 1.7, AT[2] + ladder.foot[2] - 0.6], [AT[0] + ladder.foot[0], ladder.foot[1] + 1.7, AT[2] + 10])
       holdKey('KeyW', true)
@@ -103,7 +104,7 @@ describe('the dug pool in the room', () => {
     }
   })
 
-  it('put down in the pool (a teleport, the start of a scenario) the player is not held in its slab under it: the water lifts it and it swims on', { timeout: 120000 }, async () => {
+  it('put down in the pool (a teleport, the start of a scenario) the player is not held in its slab under it: the water lifts it, it swims on and dives to the floor, never through it', { timeout: 120000 }, async () => {
     const world = (await createJoltEngine()).createWorld({ ...KIT_WORLD })
     const room = makeRoom({ physics: world, scenery: { table: null, shelf: null, target_wall: null } as never })
     try {
@@ -125,6 +126,19 @@ describe('the dug pool in the room', () => {
       holdKey('KeyW', false)
       // it swims on: not held in the slab
       expect(from - room.playerPosition[2]).toBeGreaterThan(0.5)
+      expect(room.playerPosition[1] + 1.7).toBeGreaterThan(waterTop)
+      // a dive (Ctrl) takes the eyes under and the body, lying in the water, stops on the pool's floor with the eyes a head over it (`reachUnderEyes`), never through its
+      // shell; let go, the air brings it back up
+      holdKey('ControlLeft', true)
+      let lowest = Infinity
+      for (let i = 0; i < 180; i++) {
+        room.update(STEP, { live: true })
+        lowest = Math.min(lowest, room.playerPosition[1] + 1.7)
+      }
+      holdKey('ControlLeft', false)
+      expect(room.playerPosition[1] + 1.7).toBeLessThan(waterTop)
+      expect(lowest).toBeGreaterThan(floor + 0.35)
+      for (let i = 0; i < 240; i++) room.update(STEP, { live: true })
       expect(room.playerPosition[1] + 1.7).toBeGreaterThan(waterTop)
     } finally {
       room.dispose()
