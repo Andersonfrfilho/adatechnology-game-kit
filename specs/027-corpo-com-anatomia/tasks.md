@@ -1,0 +1,53 @@
+# 027 — Tarefas
+
+Aceite de toda task: `pnpm --filter <pacote> typecheck`, `pnpm --filter <pacote> test`, guardas da spec medidas antes e depois (uma suíte por vez), commit isolado que diz se é
+raiz ou remendo, print da sala por câmera quando muda o que se vê (§5). Nenhum teto sobe. Mesmo passo falhou duas vezes pelo mesmo motivo: parar e levar ao dono. Um agente por
+task; saída longa em arquivo.
+
+## Fase 0 — Referência e guardas que medem o corpo de hoje
+> 🤖 Modelo: `sonnet` (T0.1 é 🧠: escolhe as fontes que viram régua)
+
+- [ ] T0.1 🧠 Tabela de referência com fonte primária conferida: proporções por estatura (adulto M/F, criança por idade), amplitude por junta e eixo, velocidade angular máxima,
+      fração de massa e de centro de massa por segmento. Cada número com fonte ou marcado estimativa. `design/T0.1-referencia.md` + `game-characters/src/data/anthropometry.json`.
+- [ ] T0.2 Guarda `body-proportions`: todo corpo do catálogo (altura × sexo × idade × tipo), puro e desenhado, contra a tabela; teto no medido de hoje.
+- [ ] T0.3 Guarda `body-hit-matches-drawn`: cápsula de acerto contra a malha desenhada, por segmento (distância e cobertura); mede os 14 cm do ombro.
+- [ ] T0.4 Guarda `body-joint-limits`: todo clipe e toda pose procedural do catálogo amostrados quadro a quadro contra a amplitude da tabela (joelho para trás, torção etc.).
+- [ ] T0.5 Guarda `body-sides`: uma convenção de esquerda/direita; lista o que a contradiz hoje.
+- [ ] T0.6 Sala: `examples/characters-test-area` ganha a varredura de juntas e a grade de corpos, com prints de base (`pnpm check:characters`).
+
+## Fase 1 — Um esqueleto, um tamanho
+> 🤖 Modelo: `sonnet` (T1.1 é 🧠)
+
+- [ ] T1.1 🧠 Desenho do esqueleto: juntas, eixos, pais, convenção de lados, como o desenho lê o puro, como a multidão reduz. Resolve as perguntas abertas 1 e 2 com o dono.
+- [ ] T1.2 Esqueleto puro novo com as juntas que faltam; `haiku` para os renomes de lado.
+- [ ] T1.3 Rig desenhado lê o puro; some `RICH_HEIGHT_NORM`; `body-hit-matches-drawn` a zero.
+- [ ] T1.4 Proporções da tabela; roupas, acessórios, armas na mão, assentos: regravar com tabela e print (goldens autorizados caso a caso pelo dono).
+
+## Fase 2 — Juntas com limites e cadeia genérica
+> 🤖 Modelo: `sonnet` (T2.1 é 🧠)
+
+- [ ] T2.1 🧠 Desenho da cadeia genérica a partir de `arm-chain.ts` (N ossos, limites por eixo, velocidade, sem alocação) e de como poses e clipes passam por ela.
+- [ ] T2.2 Limites como dado; `setPose` e camadas procedurais passam pelos limites; `body-joint-limits` a zero.
+- [ ] T2.3 Cadeia genérica; o braço vira um caso dela, com as guardas da 026 sem piora.
+- [ ] T2.4 Perna (quadril, joelho, tornozelo, pé no chão) e coluna/pescoço na cadeia, 3ª e 1ª pessoa.
+
+## Fase 3 — Equilíbrio e lados
+> 🤖 Modelo: `sonnet` (T3.1 é 🧠)
+
+- [ ] T3.1 🧠 Desenho do equilíbrio: centro de massa, apoio, o que o corpo ajusta e em que ordem.
+- [ ] T3.2 Centro de massa e apoio puros; guarda `body-balance` (todo clipe em pé mantém o centro sobre o apoio, ou declara que cai).
+- [ ] T3.3 Mão dominante como propriedade do personagem; arma e clipe leem dela.
+
+## Fase 4 — Vida e reação
+> 🤖 Modelo: `sonnet`
+
+- [ ] T4.1 Respiração de tórax e ombros ligada ao fôlego; dado por tipo; 1ª pessoa acompanha.
+- [ ] T4.2 Olhos: piscar e olhar com limite; levantar antes o que o rosto desenhado tem.
+- [ ] T4.3 Reação a golpe por zona × lado × força; o jogador apanha com zona; o golpe do jogador alcança as pernas. Guarda: toda combinação tem reação dentro dos limites.
+
+## Fase 5 — Fecho
+> 🤖 Modelo: `sonnet` (`haiku` para T5.2)
+
+- [ ] T5.1 Regra em `specs/regras/` (corpo e animação: o que todo corpo, junta e clipe novos têm de cumprir) e guarda de entrada no catálogo.
+- [ ] T5.2 README e referência da skill `kit-pessoas-bichos`.
+- [ ] T5.3 Medição de quadro com horda na sala, por faixa (AMD incluída).
