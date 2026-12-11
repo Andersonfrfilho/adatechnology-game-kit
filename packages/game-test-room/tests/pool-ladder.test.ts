@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { furnitureSpec } from '@adatechnology/game-floorplan-three'
-import { KIT_WORLD } from '@adatechnology/game-physics'
+import { KIT_WORLD, createPhysicsLoop } from '@adatechnology/game-physics'
 import { createJoltEngine } from '@adatechnology/game-physics-jolt'
 import type { DestructibleSpec } from '@adatechnology/game-destruction'
 import type { ScenarioContext } from '../src'
@@ -52,7 +52,7 @@ describe('the dug pool in the room', () => {
 
   it('the player walks off the deck into the water, swims in it (deeper than the chest: it floats, the eyes out, off the floor) and climbs out by the ladder onto the deck within a few seconds', { timeout: 120000 }, async () => {
     const world = (await createJoltEngine()).createWorld({ ...KIT_WORLD })
-    const room = makeRoom({ physics: world, scenery: { table: null, shelf: null, target_wall: null } as never })
+    const room = makeRoom({ physics: createPhysicsLoop(world), scenery: { table: null, shelf: null, target_wall: null } as never })
     try {
       room.loadModule(poolModule)
       const ladder = pool.ladders![0]!
@@ -106,7 +106,7 @@ describe('the dug pool in the room', () => {
 
   it('put down in the pool (a teleport, the start of a scenario) the player is not held in its slab under it: the water lifts it, it swims on and dives to the floor, never through it', { timeout: 120000 }, async () => {
     const world = (await createJoltEngine()).createWorld({ ...KIT_WORLD })
-    const room = makeRoom({ physics: world, scenery: { table: null, shelf: null, target_wall: null } as never })
+    const room = makeRoom({ physics: createPhysicsLoop(world), scenery: { table: null, shelf: null, target_wall: null } as never })
     try {
       room.loadModule(poolModule)
       const ladder = pool.ladders![0]!

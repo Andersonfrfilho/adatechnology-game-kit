@@ -43,7 +43,7 @@ export type { BodyVitals, BodyVitalsOptions, BodyVitalsState, ItemEffect, ItemEf
 export { createVehicleBoarding, VEHICLE_BOARDING_DEFAULTS } from './vehicle-boarding'
 export { LADDER_CLIMB_DEFAULTS, createLadderClimb, ladderToClimb } from './ladder-climb'
 export { SWIM_DEFAULTS, createSwim, deepEnoughToSwim } from './swim'
-export type { Swim, SwimInput, SwimMode, SwimParams, SwimRules, SwimStep, SwimWater } from './swim'
+export type { Swim, SwimInput, SwimMode, SwimParams, SwimRules, SwimServices, SwimStep, SwimWater } from './swim'
 export { CLIMB_BODY, LEDGE_HANG_SECONDS, climbReachOf, climbVerdict, hangImpulseOf, supportBears } from './climb-body'
 export type { ClimbBody, ClimbRefusal, ClimbVerdict, Ledge, LedgeSupport } from './climb-body'
 export { findLedge } from './ledge-find'
