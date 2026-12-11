@@ -61,6 +61,15 @@ declarar é **volume** (uma armadura grossa, uma mochila): o movimento lê esse 
 sem regravar nada. Skin que precise de osso a mais (rabo, capa, cabelo comprido) declara uma cadeia **secundária** simulada, pendurada numa junta, que nunca realimenta o corpo.
 Guarda: toda skin do catálogo roda a matriz de animações inteira sem arquivo de animação próprio, e um teste de arquitetura proíbe a camada 3 de ser importada pelas 1 e 2.
 
+## Princípio: um personagem só, em toda sala (dono, 2026-12-11)
+Toda sala de teste (`examples/*-test-area`, `game-test-room`, o app de desktop) e todo pacote que põe uma pessoa em cena (armas, veículos, móveis, casas, multidão, histórias)
+usa o personagem do SDK, pelo mesmo ponto de entrada; nenhum tem boneco, pose ou clipe próprios. As animações ficam num **catálogo único** em `game-characters` (registro por
+nome, como o catálogo de itens): animação adicionada ali aparece sozinha em todo lugar que lista ou toca animações (a grade da sala de personagens, a sala de armas, o avatar do
+jogador, a multidão no corpo reduzido) e entra sozinha na matriz de guardas. Um pacote que precise de um movimento novo (recarregar, abrir porta, dirigir) **registra no catálogo
+do SDK**, no pacote dono do movimento, nunca localmente.
+Guardas: `kit-audit` ganha a regra "pessoa só do SDK" (nenhum pacote ou exemplo fora dos donos constrói corpo, pose ou clipe: o levantamento de hoje vira a lista de pendentes,
+que só diminui); teste que percorre as salas e confere que a lista de animações de cada uma é a do catálogo.
+
 ## Ordem (dono, 2026-12-11)
 Primeiro o personagem base do SDK inteiro: esqueleto, anatomia, órgãos, limites, equilíbrio, reação. **Depois o zumbi vira uma variante dele**, com os ajustes que precisar, como
 dado: postura e marcha, o que cada órgão faz (só o cérebro para), respiração, dor e reação a golpe, juntas quebradas ou soltas, força. Nenhum esqueleto, limite ou tabela próprios

@@ -13,6 +13,8 @@ task; saída longa em arquivo.
 - [ ] T0.3 Guarda `body-hit-matches-drawn`: cápsula de acerto contra a malha desenhada, por segmento (distância e cobertura); mede os 14 cm do ombro.
 - [ ] T0.4 Guarda `body-joint-limits`: todo clipe e toda pose procedural do catálogo amostrados quadro a quadro contra a amplitude da tabela (joelho para trás, torção etc.).
 - [ ] T0.5 Guarda `body-sides`: uma convenção de esquerda/direita; lista o que a contradiz hoje.
+- [ ] T0.7 Levantamento (só leitura): quem constrói pessoa, pose ou clipe fora de `game-characters*` (salas, armas, veículos, móveis, multidão, histórias, app de desktop) e por
+      que ponto de entrada; vira a lista de pendentes da regra "pessoa só do SDK" no `kit-audit`.
 - [ ] T0.6 Sala: `examples/characters-test-area` ganha a varredura de juntas e a grade de corpos, com prints de base (`pnpm check:characters`).
 
 ## Fase 1 — Um esqueleto, um tamanho
@@ -94,5 +96,6 @@ anatomias**: força (fraco, médio, forte) × gordura (magro, médio, gordo) × 
 > 🤖 Modelo: `sonnet` (`haiku` para T5.2)
 
 - [ ] T5.1 Regra em `specs/regras/` (corpo e animação: o que todo corpo, junta e clipe novos têm de cumprir) e guarda de entrada no catálogo.
+- [ ] T5.1b Catálogo único de animações em `game-characters` e a regra "pessoa só do SDK" no `kit-audit` a zero: toda sala e todo pacote leem o personagem e as animações do SDK.
 - [ ] T5.2 README e referência da skill `kit-pessoas-bichos`.
 - [ ] T5.3 Medição de quadro com horda na sala, por faixa (AMD incluída).
