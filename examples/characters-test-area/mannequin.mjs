@@ -30,15 +30,15 @@ const FRAMES = 8
 const written = []
 /** @param {(...args: any[]) => any} fn @param {any} [arg] */
 const run = (fn, arg) => tab.evaluate(fn, arg)
-/** @param {number[]} eye @param {number[]} target */
-const look = async (eye, target) => {
-  await run(([e, t]) => /** @type {any} */ (window).__testRoom.look(e, t), [eye, target])
-  await tab.waitForTimeout(400)
+/** @param {number[]} eye @param {number[]} target @param {number} [fov] */
+const look = async (eye, target, fov = 28) => {
+  await run(([e, t, fov]) => /** @type {any} */ (window).__testRoom.setDebugCamera({ position: e, target: t, fov }), [eye, target, fov])
+  await tab.waitForTimeout(900)
 }
 /** @param {string} id @param {number} seconds */
 const seek = async (id, seconds) => {
   await run(([s, t]) => { const m = /** @type {any} */ (window).__mannequin; if (s) m.select(s); m.seek(t) }, [id, seconds])
-  await tab.waitForTimeout(350)
+  await tab.waitForTimeout(900)
 }
 /** @param {string} file */
 const shot = async (file) => {
@@ -73,19 +73,34 @@ const strip = async (file, id, eye, target, cropFraction = 0.34) => {
 }
 
 try {
+  // the area, with the room's panels hidden and the sky the same as the contact sheets (the same setup as tools/check-area/contact-sheet.mjs)
+  await run((id) => {
+    const room = /** @type {any} */ (window).__testRoom
+    try { room.clear() } catch { /* the room keeps what it cannot clear */ }
+    room.openArea(id)
+    const canvas = document.querySelector('canvas')
+    const app = document.getElementById('app')
+    if (app) for (const element of app.querySelectorAll('*')) if (element !== canvas && !element.contains(canvas)) /** @type {HTMLElement} */ (element).style.visibility = 'hidden'
+    if (room.paused) room.resume()
+    room.environment.set({ nightFactor: 0, rain: 0, windX: 0, windZ: 0, windSpeed: 0, gust: 0, wetness: 0 })
+  }, 'mannequin_area')
+  await tab.waitForTimeout(2000)
   // the row of the extremes: front, side, back (the bodies turn, the camera stays)
   const FRONT = 0
   const SIDE = -Math.PI / 2
   const BACK = Math.PI
   await seek('walk', 0)
+  await run(() => /** @type {any} */ (window).__mannequin.setStageVisible(false))
   const rowEye = [-0.85, 1.15, 10.5]
   const rowTarget = [-0.85, 0.95, 3]
   for (const [name, yaw] of /** @type {[string, number][]} */ ([['front', FRONT], ['side', SIDE], ['back', BACK]])) {
     await run((y) => { for (const m of /** @type {any} */ (window).__mannequin.row) m.root.rotation.y = y }, yaw)
-    await look(rowEye, rowTarget)
+    await look(rowEye, rowTarget, 36)
     await shot(`row-${name}.png`)
+    if (process.env.MANNEQUIN_QUICK) break
   }
   await run(() => { for (const m of /** @type {any} */ (window).__mannequin.row) m.root.rotation.y = 0 })
+  if (process.env.MANNEQUIN_QUICK) throw new Error('quick check done')
   // the average male and female close, front and side (the row bodies turn; the camera goes to each)
   for (const [index, name] of /** @type {[number, string][]} */ ([[5, 'male'], [6, 'female']])) {
     for (const [view, yaw] of /** @type {[string, number][]} */ ([['front', FRONT], ['side', SIDE]])) {
@@ -96,6 +111,7 @@ try {
       await run(([i]) => { /** @type {any} */ (window).__mannequin.row[i].root.rotation.y = 0 }, [index])
     }
   }
+  await run(() => /** @type {any} */ (window).__mannequin.setStageVisible(true))
   // hands close: the left wrist of the stage, open and pinching
   for (const [id, t, name] of /** @type {[string, number, string][]} */ ([['fingers_open_close', 0, 'open'], ['fingers_open_close', 1.2, 'closed'], ['fingers_pinch', 1.2, 'pinch']])) {
     await seek(id, t)
@@ -105,8 +121,8 @@ try {
   }
   // the strips of 8 frames
   await run(() => { /** @type {any} */ (window).__mannequin.stage.setLayers({}) })
-  const side = [3.4, 0.95, 0]
-  const front = [0, 1.0, 3.6]
+  const side = [4.8, 0.95, 0]
+  const front = [0, 1.0, 4.8]
   const aim = [0, 0.9, 0]
   for (const [id, eye] of /** @type {[string, number[]][]} */ ([['run', side], ['walk', side], ['touch_toes', side], ['trunk_twist', front], ['hip_turn', front], ['arm_sweep', front]])) {
     await strip(`strip-${id}.png`, id, eye, aim, id === 'run' || id === 'walk' ? 0.4 : 0.34)

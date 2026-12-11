@@ -31,6 +31,8 @@ export type MannequinTestModule = TestableModule & {
   seek(seconds: number): void
   select(sequenceId: string): void
   durationOf(sequenceId: string): number
+  /** Hides or shows the stage mannequin and its caption (for prints of the row). */
+  setStageVisible(visible: boolean): void
   readonly sequenceIds: readonly string[]
   readonly stage: Mannequin | null
   readonly row: readonly Mannequin[]
@@ -178,6 +180,10 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     },
     select,
     durationOf: (sequenceId) => (sequenceId === 'sweep_all' ? pure.jointSweeps(skeletonOf(settings.body)) : pure.DEMO_SEQUENCES.find((sequence) => sequence.id === sequenceId))?.duration ?? 0,
+    setStageVisible(visible) {
+      if (stage) stage.root.visible = visible
+      if (label) label.visible = visible
+    },
     sequenceIds,
     get stage() {
       return stage
