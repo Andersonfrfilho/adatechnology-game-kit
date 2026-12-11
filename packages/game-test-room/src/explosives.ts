@@ -318,7 +318,7 @@ export function createExplosives(context: ExplosivesContext): Explosives {
       weapon: context.toolId(),
       armDistance: use.armDistance ?? 0,
       fuse: use.fuse,
-      burstOnImpact: isMolotov && use.fuse <= 0,
+      burstOnImpact: isMolotov && use.trigger !== 'timer',
       energy: use.energy,
       radius: use.radius,
       halfWidth: crossHalfWidth(mesh),

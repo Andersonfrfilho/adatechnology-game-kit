@@ -328,9 +328,10 @@ export type HostEvent =
   | { type: 'feed'; weapon: string; hand?: ToolHand }
   /**
    * A throwable with a timer fuse is cooked: the trigger pulls the pin (`start`, `fuse` is the whole fuse), releasing throws it with what is left of
-   * the fuse (`throw`), and holding past the fuse sets it off in the hand (`burst`, `fuse` 0).
+   * the fuse (`throw`), and holding past the fuse sets it off in the hand (`burst`, `fuse` 0). One lit by hand (a molotov's rag) first has `light` (the off hand lights it, `fuse` the
+   * seconds that takes) and `start` when it catches; let go before that, `out`: the lighting stops and nothing is thrown.
    */
-  | { type: 'cook'; weapon: string; phase: 'start' | 'throw' | 'burst'; fuse: number; hand?: ToolHand }
+  | { type: 'cook'; weapon: string; phase: 'light' | 'out' | 'start' | 'throw' | 'burst'; fuse: number; hand?: ToolHand }
   /** An accessory went on (`fit`), came off (`remove`) or broke (`break`) at `mount`; `duration` is the seconds the work takes, on `fit` and `remove`. */
   | { type: 'attachment'; weapon: string; action: 'fit' | 'remove' | 'break'; attachment: string; mount: string; duration?: number; hand?: ToolHand }
   /** A light or a laser was turned on or off. */

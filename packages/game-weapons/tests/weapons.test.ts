@@ -261,7 +261,10 @@ describe('non-firearms', () => {
   })
 
   it('molotov carries fire', () => {
-    const u = createArsenal().create('molotov').trigger(O, D, 0.016, false).uses[0]
+    const molotov = createArsenal().create('molotov')
+    molotov.trigger(O, D, 0, false)
+    molotov.trigger(O, D, 2, true)
+    const u = molotov.release(O, D)?.uses[0] ?? { kind: 'none' }
     // area e duração do fogo vêm do explosivo (jogo.js fogoRes [4, 9], 68068), não do arquétipo antigo do SDK (1,5 m, 12 s)
     expect(u.kind === 'throw' && u.fire).toEqual({ temperature: 700, radius: 4, seconds: 9 })
   })
