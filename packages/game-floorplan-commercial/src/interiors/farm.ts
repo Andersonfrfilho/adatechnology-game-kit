@@ -49,7 +49,7 @@ const items = [
   { type: 'barn', category: 'barn', w: 10, d: 14, h: 10, exactOnly: true },
   { type: 'silo', category: 'silo', w: 6, d: 6, h: 12, exactOnly: true },
   { type: 'hay_bale', category: 'hay_bale', w: 1.2, d: 1.2, h: 1.2, exactOnly: true },
-  { type: 'machine_shed', category: 'outbuilding', w: 11, d: 9, h: 4, exactOnly: true },
+  { type: 'machine_shed', category: 'machine_shed', w: 11, d: 9, h: 4, exactOnly: true },
   { type: 'scarecrow', category: 'scarecrow', w: 0.6, d: 0.6, h: 2.6, exactOnly: true },
 ]
 

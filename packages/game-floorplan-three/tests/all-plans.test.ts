@@ -5,7 +5,7 @@ import { postApocalypticStates, register as registerPostApocalyptic } from '@ada
 import { register as registerResidential } from '@adatechnology/game-floorplan-residential'
 import { register as registerRural } from '@adatechnology/game-floorplan-rural'
 import { countViolations, register as registerStructure, slabsOffSupport, toDestructibleSpec, validateSpec, validateStructure } from '@adatechnology/game-floorplan-structure'
-import type { SourceDoor, Structure } from '@adatechnology/game-floorplan-structure'
+import type { Outbuilding, SourceDoor, Structure } from '@adatechnology/game-floorplan-structure'
 import { MATERIALS, createDestruction, getAssembly } from '@adatechnology/game-destruction'
 import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import { describe, expect, it } from 'vitest'
@@ -30,7 +30,7 @@ const STATES = ['normal', ...postApocalypticStates] as const
 const MATERIAL_IDS = new Set(MATERIALS.map((material) => material.id))
 const CATALOG = defaultFurnitureCatalog()
 
-type Plan = FloorplanResult & { structure: Structure; doors: SourceDoor[] }
+type Plan = FloorplanResult & { structure: Structure; doors: SourceDoor[]; outbuildings?: readonly Outbuilding[] }
 type Options = Readonly<Record<string, unknown>>
 interface TemplateInfo {
   readonly id: string
@@ -156,8 +156,10 @@ function itemsOfAllPlans(): Map<string, ResultItem> {
     for (const options of variantsOf(template)) {
       for (const state of STATES) {
         const plan = generate(template.id, { seed: 1, state, ...options })
+        // an item the structure turned into an outbuilding is a room of the plan (walls, door, roof), never a piece: the house replaces it by the enclosure
+        const enclosures = new Set((plan.outbuildings ?? []).map((building) => building.id))
         // a state marker with no size (open doors, ransacked drawers) is not a piece: the house draws only the sized ones (furniture/place-items)
-        for (const item of [...plan.items, ...plan.stateItems.filter((marker) => marker.w != null && marker.d != null)]) if (!out.has(item.type)) out.set(item.type, item)
+        for (const item of [...plan.items.filter((placed) => !enclosures.has(placed.id)), ...plan.stateItems.filter((marker) => marker.w != null && marker.d != null)]) if (!out.has(item.type)) out.set(item.type, item)
       }
     }
   }
