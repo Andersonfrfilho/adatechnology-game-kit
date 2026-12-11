@@ -75,6 +75,8 @@ que só diminui); teste que percorre as salas e confere que a lista de animaçõ
 A primeira skin do corpo novo, e a skin padrão da sala de teste, é um **boneco anatômico articulado**: cada segmento do esqueleto é uma peça rígida separada, com a junta à
 mostra (esfera no ombro e no quadril, dobradiça no cotovelo, joelho e falanges), dedo por dedo, coluna em vértebras agrupadas, bacia e caixa torácica distintas, pé com
 calcanhar e ponta. Gerado só das medidas e das juntas do corpo puro (nenhum número próprio), então mostra exatamente o que o esqueleto faz, em qualquer das anatomias.
+- **Com rosto, mas boneco** (dono): olhos (globo que gira, pálpebras que piscam), nariz, boca (mandíbula e lábios que abrem e fecham), sobrancelhas e orelhas, em formas
+  simples e sem pele, cabelo ou traço de pessoa. É no boneco que se validam olhar, piscar, expressões e fala; o rosto de cada personagem é skin por cima dos mesmos canais.
 - É a prova do princípio da skin: todo movimento é desenhado e validado no boneco; a pele, a roupa e o zumbi vêm depois e não mudam nada.
 - Camadas de leitura ligáveis na sala: eixos e arco de limite de cada junta (verde dentro, vermelho no limite), centro de massa e polígono de apoio, pontos de contato de pés
   e mãos, rastro da mão e do pé, e raio-x com órgãos e ossos (fase 4).
