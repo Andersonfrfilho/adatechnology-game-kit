@@ -51,9 +51,10 @@ const cellHash = (cx: number, cy: number, cz: number): number => Math.imul(cx, 7
  * Cells are found by a number hash, with the cell's coordinates checked, in the same order of neighbours and of corners within a cell as a lookup by
  * the cell's name: the same ids, without building a string per neighbour (the weld was a third of a torn-off door's cost in the frame of a car blast).
  */
-function weld(positions: ArrayLike<number>): { readonly ids: Int32Array; readonly points: number[] } {
+function weld(positions: ArrayLike<number>): { readonly ids: Int32Array; readonly points: number[]; readonly first: number[] } {
   const ids = new Int32Array(positions.length / 3)
   const points: number[] = []
+  const first: number[] = []
   const cellOfPoint: number[] = []
   const cells = new Map<number, number[]>()
   const near = (x: number, y: number, z: number, cx: number, cy: number, cz: number): number | undefined => {
@@ -79,6 +80,7 @@ function weld(positions: ArrayLike<number>): { readonly ids: Int32Array; readonl
     let id = near(x, y, z, cx, cy, cz)
     if (id === undefined) {
       id = points.length / 3
+      first.push(i)
       points.push(x, y, z)
       cellOfPoint.push(cx, cy, cz)
       const key = cellHash(cx, cy, cz)
@@ -88,7 +90,7 @@ function weld(positions: ArrayLike<number>): { readonly ids: Int32Array; readonl
     }
     ids[i] = id
   }
-  return { ids, points }
+  return { ids, points, first }
 }
 
 /** The edges used by one triangle only, in the direction that triangle runs them (`count`: how many welded corners there are). */
@@ -118,18 +120,20 @@ export type DoorShellEdges = {
   readonly points: ArrayLike<number>
   /** The free edges, two corner numbers each. */
   readonly free: ArrayLike<number>
+  /** The corner of the skin each welded corner is (the first one welded to it): the same skin, a hair moved, has its welded corners where these corners are. */
+  readonly first?: ArrayLike<number>
 }
 
 /** The welded corners and free edges of a skin's triangles (`DoorShellParams.positions`): what `doorShell` closes, worked out apart (a worker does it before the door comes off). */
 export function doorShellEdges(positions: ArrayLike<number>): DoorShellEdges {
-  const { ids, points } = weld(positions)
+  const { ids, points, first } = weld(positions)
   const pairs = freeEdgesOf(ids, points.length / 3)
   const free = new Int32Array(pairs.length * 2)
   pairs.forEach(([a, b], i) => {
     free[i * 2] = a
     free[i * 2 + 1] = b
   })
-  return { points: Float64Array.from(points), free }
+  return { points: Float64Array.from(points), free, first: Int32Array.from(first) }
 }
 
 /**

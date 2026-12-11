@@ -184,7 +184,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
   let deadEngine = false
   let steerSign = 1
   let specCache: DestructibleSpec | null = null
-  /** The blasts whose torn doors were decided first, the doors they tore off, and the doors the forecast got wrong (`tearForecast`). */
+  /** The blasts whose torn doors and lids were decided first, the ones they tore off, and the ones the forecast got wrong (`tearForecast`). */
   const tears = { blasts: 0, doors: 0, wrong: 0 }
 
   const frame = (): Object3D => (options.frame ?? c.root) as Object3D
@@ -875,7 +875,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
       if (share >= FIREBALL_NOTICE) p.temp = Math.max(p.temp, AMBIENT + (d.ignitionC + 1 - AMBIENT) * share)
     }
     if (ahead) {
-      const torn = model.parts.filter((d) => d.role === 'door' && visualDone.has(d.id) && !drawnBefore.has(d.id)).map((d) => d.id)
+      const torn = model.parts.filter((d) => (d.role === 'door' || d.role === 'lid') && visualDone.has(d.id) && !drawnBefore.has(d.id)).map((d) => d.id)
       tears.blasts++
       tears.doors += torn.length
       tears.wrong += torn.filter((t) => !ahead!.has(t)).length + [...ahead].filter((t) => !torn.includes(t)).length

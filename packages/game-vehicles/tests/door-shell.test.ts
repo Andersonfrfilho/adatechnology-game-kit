@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { buildVehicleItem, createVehicleDestructible } from '../src'
-import { DOOR_SHELL_DEPTH, DOOR_SHELL_MAX_DEPTH, DOOR_SHELL_MIN_DEPTH, doorShell, openEdgeCount } from '../src/destructible/door-shell'
+import { DOOR_SHELL_DEPTH, DOOR_SHELL_MAX_DEPTH, DOOR_SHELL_MIN_DEPTH, doorShell, doorShellEdges, openEdgeCount } from '../src/destructible/door-shell'
 import { makeKit } from './helpers/kit'
 
 /** A curved strip of skin, as the cut leaves it: a grid of triangles bulging out across the car, open on all four edges. */
@@ -170,5 +170,21 @@ describe('the weld of a door skin', () => {
       expect(shell.freeEdges).toBe(reference.length)
       reference.forEach((edge, i) => expect(Array.from(shell.flange.subarray(i * 18, i * 18 + 6))).toEqual(edge))
     }
+  })
+
+  it('gives each welded corner as the skin corner it first met: the skin a hair moved has its welded corners at those corners', () => {
+    const skin = curvedSkin(1)
+    const edges = doorShellEdges(skin)
+    const first = edges.first!
+    expect(first.length * 3).toBe(edges.points.length)
+    for (let id = 0; id < first.length; id++) for (let k = 0; k < 3; k++) expect(edges.points[id * 3 + k]).toBe(skin[first[id]! * 3 + k])
+    // the closed shell of the moved skin, with the points read at the first corners, is the shell worked out on the moved skin
+    const moved = skin.map((v) => v + 3e-7)
+    const points = new Float64Array(first.length * 3)
+    for (let id = 0; id < first.length; id++) for (let k = 0; k < 3; k++) points[id * 3 + k] = moved[first[id]! * 3 + k]!
+    const own = doorShell({ positions: moved, side: 1 })
+    const reused = doorShell({ positions: moved, side: 1 }, { points, free: edges.free, first })
+    expect(Array.from(reused.flange)).toEqual(Array.from(own.flange))
+    expect(Array.from(reused.inner)).toEqual(Array.from(own.inner))
   })
 })

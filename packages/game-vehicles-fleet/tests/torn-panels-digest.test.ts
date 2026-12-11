@@ -43,8 +43,9 @@ const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_fron
    ring each instead of four bars, each lamp has a dark rim, each plate a holder and the hood's opening a flange: 922 to 923 nodes. Retaken when a
    blast decided the doors it tears off before its dent (blast-tear.ts): the four doors torn here take their skin off the body before the dent and
    the dent bends the pieces with it, instead of cutting a body already dented; what hangs on each hinge is measured on the undented side: 923 to
-   924 nodes. */
-const GOLDEN_DIGEST = '924:3676839703'
+   924 nodes. Retaken when the lid it tears off was decided with the doors too, and came off the body before the dent (the dent bends it with the body): 924 to
+   923 nodes. */
+const GOLDEN_DIGEST = '923:1327937270'
 
 function digestOf(root: Object3D): string {
   let h = 2166136261

@@ -1,6 +1,6 @@
 /**
- * Which doors a blast tears off, decided before anything is drawn. The doors' skins are cut ahead of time by the workers (`door-skin-cache.ts`) on the body as it
- * stands; the dent of the blast changes that body, so the door it tears off has to come off before the dent to use the cut. The blast is played over a copy of the
+ * Which doors and lids a blast tears off, decided before anything is drawn. Their skins are cut ahead of time by the workers (`door-skin-cache.ts`) on the body as it
+ * stands; the dent of the blast changes that body, so the door or lid it tears off has to come off before the dent to use the cut. The blast is played over a copy of the
  * numbers the parts and joints hold, by the rules the destructible applies to them (`hpAfterBlow`, `JOINT_WEAR`, `componentsOf`): nothing of the vehicle changes.
  */
 import type { JointDef, PartDef } from './model'
@@ -56,7 +56,7 @@ export type BlastTearHost<P> = {
 }
 
 /**
- * The doors the blast `wave` tears off (each whose coming off the destructible would draw), with the tank's own blast when the charge bursts it: played as
+ * The doors and lids the blast `wave` tears off (each whose coming off the destructible would draw), with the tank's own blast when the charge bursts it: played as
  * `explosive` plays it (the charge's wave over every part, then the tank's verdict and its wave), over copies of the hp of parts and joints.
  */
 export function doorsTornBy<P>(host: BlastTearHost<P>, wave: BlastWave<P>): Set<string> {
@@ -84,7 +84,7 @@ export function doorsTornBy<P>(host: BlastTearHost<P>, wave: BlastWave<P>): Set<
   let hubGroup = new Set(groups()[0] ?? [])
   const draw = (d: PartDef): void => {
     drawn.add(d.id)
-    if (d.role === 'door') torn.add(d.id)
+    if (d.role === 'door' || d.role === 'lid') torn.add(d.id)
   }
   const openJoint = (j: JointDef, partLost: boolean): void => {
     if (open.has(j)) return

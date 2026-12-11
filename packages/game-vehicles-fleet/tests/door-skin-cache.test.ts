@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Mesh, Object3D } from 'three'
 import type { TaskKind, WorkerCoordinator } from '@adatechnology/game-contracts'
 import { buildVehicleItem, createVehicleDestructible } from '@adatechnology/game-vehicles'
+import { fleetVehicleIds } from '../src'
 import { makeFleetKit } from './helpers/kit'
 
 const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_front', 'lid', 'fender_front_left', 'bumper_rear', 'door_rear_left']
@@ -110,4 +111,39 @@ describe('the doors’ skins cut ahead of time in a worker (CLAUDE.md §14)', ()
     d.update!(1 / 60)
     expect(d.doorSkinCache()).toMatchObject({ cached: 1, fallback: 0 })
   }, 120000)
+
+  // one vehicle per test: a test holding the thread for the whole fleet starves vitest's own messages (`Timeout calling onTaskUpdate`)
+  const lidsCached: Record<string, number> = {}
+  it.each(fleetVehicleIds)('%s: the rear leaf opened with the skin the workers cut is the leaf cut in the frame, bit for bit', async (key) => {
+    const car = async (workers?: WorkerCoordinator) => {
+      const kit = makeFleetKit('en')
+      const item = buildVehicleItem(kit, key)
+      const d = createVehicleDestructible(kit, item.vehicle, { id: key, frame: item.root, workers })
+      await settle()
+      return { item, d }
+    }
+    const plain = await car()
+    const cached = await car(syncWorkers())
+    const id = 'lid'
+    // a model with no leaf to open (the plate is made where the model draws a skin to open) has nothing to compare
+    if (!plain.item.root.getObjectByName(id)) return
+    for (const X of [plain, cached]) {
+      X.item.root.getObjectByName(id)!.rotation.y = 0.6
+      X.d.update!(1 / 60)
+    }
+    // the pieces' normals are smoothed over the next frames in the frame's cut, at once in the workers': the same once both are done
+    for (let frame = 0; frame < 300; frame++) for (const X of [plain, cached]) X.d.update!(1 / 60)
+    expect(digestOf(cached.item.root)).toBe(digestOf(plain.item.root))
+    const stats = cached.d.doorSkinCache()!
+    lidsCached[key] = stats.cached
+    // a lid taken from the cache or cut in the frame for a reason the cache counts (the gate of a bed, a body the job read otherwise)
+    expect(stats.cached + stats.fallback).toBeGreaterThanOrEqual(1)
+    cached.d.dispose?.()
+    plain.d.dispose?.()
+  }, 120000)
+
+  it('takes the rear leaf from the cache on most of the fleet (the check above is not empty)', () => {
+    const taken = Object.values(lidsCached).filter((n) => n > 0).length
+    expect(taken).toBeGreaterThan(Object.keys(lidsCached).length / 2)
+  })
 })

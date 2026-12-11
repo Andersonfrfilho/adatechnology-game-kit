@@ -300,10 +300,25 @@ export type DoorShellMeshParams = {
 export function closeDoorSkin(three: unknown, meshes: readonly unknown[], params: DoorShellMeshParams): unknown[] {
   const THREE = three as Three
   const toVehicle = params.toVehicle as Matrix4
-  const positions: ArrayLike<number> = params.shell ? params.shell.positions : skinCorners(THREE, meshes as readonly Mesh[], toVehicle)
+  // the weld the workers worked out (which corners are one, which edges are free) is read on the corners as the pieces stand now, so a skin moved a hair since
+  // the job gives the numbers of the frame's own cut
+  const cached = params.shell
+  const live = !cached || cached.edges.first ? skinCorners(THREE, meshes as readonly Mesh[], toVehicle) : null
+  let positions: ArrayLike<number>
+  let edges: DoorShellEdges | undefined
+  if (cached && live && cached.edges.first && live.length === cached.positions.length) {
+    const first = cached.edges.first
+    const points = new Float64Array(first.length * 3)
+    for (let id = 0; id < first.length; id++) for (let k = 0; k < 3; k++) points[id * 3 + k] = live[first[id]! * 3 + k]!
+    positions = live
+    edges = { points, free: cached.edges.free, first }
+  } else if (cached && !cached.edges.first) {
+    positions = cached.positions
+    edges = cached.edges
+  } else positions = live!
   if (!positions.length) return []
   const shellParams = { positions, side: params.side, ...(params.outward ? { outward: params.outward } : {}), ...(params.flat !== undefined ? { flat: params.flat } : {}) }
-  const shell = params.shell ? doorShell(shellParams, params.shell.edges) : doorShell(shellParams)
+  const shell = edges ? doorShell(shellParams, edges) : doorShell(shellParams)
   const out: Mesh[] = []
   for (const [array, material] of [
     [shell.flange, params.paint],

@@ -8,6 +8,9 @@
 import { WORKER_KIND_DEFAULTS, WORKER_KIND_ID } from '@adatechnology/game-contracts'
 import type { TaskKind } from '@adatechnology/game-contracts'
 import { doorShellEdges } from './door-shell'
+import type { DoorShellEdges } from './door-shell'
+import { lidSdfOf } from './lid-opening'
+import type { LidSdfShape } from './lid-opening'
 
 /** The skin's outer surface is looked for in bands this tall: the side of a car leans in towards the roof (`splitDoorSkin`). */
 const SKIN_BAND = 0.05
@@ -38,6 +41,14 @@ export type DoorSkinMesh = {
   readonly box: Float64Array
 }
 
+/** A lid (the leaf at the rear: a trunk lid, a tailgate) cut by a region in place of a door's rectangle (`cutPanel`'s `region`): its shape as numbers, the side its skin faces and how much a face may turn from it. */
+export type DoorSkinLid = {
+  readonly shape: LidSdfShape
+  /** Null: every face inside the region is the leaf's. */
+  readonly outward: readonly [number, number, number] | null
+  readonly facing: number
+}
+
 /** One door: its zone's box, the rectangle the cut takes, and the meshes it cuts (`whole`: the mesh goes with the door as it is). */
 export type DoorSkinDoor = {
   readonly id: string
@@ -52,6 +63,8 @@ export type DoorSkinDoor = {
   /** A piece is a panel of the shell when the middle of its three sizes is at least this, metres (`DOOR_SHELL_PANEL`). */
   readonly panel: number
   readonly targets: readonly { readonly mesh: number; readonly whole: boolean }[]
+  /** A lid, not a door: it is cut by this region (the rectangle, the side's face and the skin's split are a door's), and its skin is all of what it takes. */
+  readonly lid?: DoorSkinLid
 }
 
 export type DoorSkinJob = {
@@ -96,6 +109,8 @@ export type DoorSkinDoorResult = {
   readonly shellPositions: Float64Array
   readonly shellPoints: Float64Array
   readonly shellFree: Int32Array
+  /** The corner each welded corner is (`DoorShellEdges.first`). */
+  readonly shellFirst: Int32Array
 }
 
 export type DoorSkinResult = {
@@ -129,6 +144,88 @@ function rectSdf(door: DoorSkinDoor, rect: readonly number[], rel: Float64Array)
     q = Math.max(q, rect[0]! - v[ax[0]]!, v[ax[0]]! - rect[1]!, rect[2]! - v[ax[1]]!, v[ax[1]]! - rect[3]!)
     q = Math.max(q, lo - v[a]!, v[a]! - hi)
     return q
+  }
+}
+
+/** A lid's region seen from a mesh's frame (`cutPanel`: the corner through the mesh's matrix, then the region's own distance). */
+function lidSdf(shape: LidSdfShape, rel: Float64Array): (x: number, y: number, z: number) => number {
+  const sdf = lidSdfOf(shape)
+  const v = new Float64Array(3)
+  return (x, y, z) => {
+    applyTo(rel, x, y, z, v)
+    return sdf(v[0]!, v[1]!, v[2]!)
+  }
+}
+
+/**
+ * `cutPanel`'s `sel` for a region that has a side its skin faces: the triangle's normal, turned by the mesh's normal matrix, is within `facing` (a cosine) of
+ * `outward`. `Matrix3.getNormalMatrix`, `Vector3.crossVectors`, `applyMatrix3` and `normalize` of three.js, written out on the same numbers in the same order.
+ */
+function facingOf(rel: ArrayLike<number>, outward: readonly number[], facing: number): (t: CutTri) => boolean {
+  const n11 = rel[0]!
+  const n21 = rel[1]!
+  const n31 = rel[2]!
+  const n12 = rel[4]!
+  const n22 = rel[5]!
+  const n32 = rel[6]!
+  const n13 = rel[8]!
+  const n23 = rel[9]!
+  const n33 = rel[10]!
+  const t11 = n33 * n22 - n32 * n23
+  const t12 = n32 * n13 - n33 * n12
+  const t13 = n23 * n12 - n22 * n13
+  const det = n11 * t11 + n21 * t12 + n31 * t13
+  const e = new Float64Array(9)
+  if (det !== 0) {
+    const detInv = 1 / det
+    e[0] = t11 * detInv
+    e[1] = (n31 * n23 - n33 * n21) * detInv
+    e[2] = (n32 * n21 - n31 * n22) * detInv
+    e[3] = t12 * detInv
+    e[4] = (n33 * n11 - n31 * n13) * detInv
+    e[5] = (n31 * n12 - n32 * n11) * detInv
+    e[6] = t13 * detInv
+    e[7] = (n21 * n13 - n23 * n11) * detInv
+    e[8] = (n22 * n11 - n21 * n12) * detInv
+  }
+  // the transpose
+  let tmp = e[1]!
+  e[1] = e[3]!
+  e[3] = tmp
+  tmp = e[2]!
+  e[2] = e[6]!
+  e[6] = tmp
+  tmp = e[5]!
+  e[5] = e[7]!
+  e[7] = tmp
+  const ox = outward[0]!
+  const oy = outward[1]!
+  const oz = outward[2]!
+  return (t) => {
+    const A = t[0]!
+    const B = t[1]!
+    const C = t[2]!
+    const e1x = B[0]! - A[0]!
+    const e1y = B[1]! - A[1]!
+    const e1z = B[2]! - A[2]!
+    const e2x = C[0]! - A[0]!
+    const e2y = C[1]! - A[1]!
+    const e2z = C[2]! - A[2]!
+    let nx = e1y * e2z - e1z * e2y
+    let ny = e1z * e2x - e1x * e2z
+    let nz = e1x * e2y - e1y * e2x
+    const scale = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz)
+    nx *= scale
+    ny *= scale
+    nz *= scale
+    let x = e[0]! * nx + e[3]! * ny + e[6]! * nz
+    let y = e[1]! * nx + e[4]! * ny + e[7]! * nz
+    let z = e[2]! * nx + e[5]! * ny + e[8]! * nz
+    const unit = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
+    x *= unit
+    y *= unit
+    z *= unit
+    return x * ox + y * oy + z * oz > facing
   }
 }
 
@@ -442,9 +539,10 @@ function pickCorners(P: Float32Array, flags: Uint8Array, wanted: number): Float3
 }
 
 /** Whether a triangle of the corners, read as the body stores them (float32), has any corner inside `sdf`. */
-function reaches(t: CutTri, sdf: (x: number, y: number, z: number) => number): boolean {
+function reaches(t: CutTri, sdf: (x: number, y: number, z: number) => number, selects: ((t: CutTri) => boolean) | null): boolean {
   const f = t.map((v) => [Math.fround(v[0]!), Math.fround(v[1]!), Math.fround(v[2]!)])
   if (degenerate(f)) return false
+  if (selects && !selects(f)) return false
   return f.some((v) => sdf(v[0]!, v[1]!, v[2]!) < 0)
 }
 
@@ -452,8 +550,9 @@ function reaches(t: CutTri, sdf: (x: number, y: number, z: number) => number): b
 function cutDoor(job: DoorSkinJob, door: DoorSkinDoor): DoorSkinDoorResult {
   const { meshes } = job
   const box = { x0: door.box[0]!, y0: door.box[1]!, x1: door.box[3]!, y1: door.box[4]! }
-  const faces = job.deform.map((i) => ({ positions: meshes[i]!.arrays[0]!, count: meshes[i]!.arrays[0]!.length / 3, matrix: meshes[i]!.rel }))
-  const bottom = sideFaceBottomOf(faces, box, door.side)
+  const faces = door.lid ? [] : job.deform.map((i) => ({ positions: meshes[i]!.arrays[0]!, count: meshes[i]!.arrays[0]!.length / 3, matrix: meshes[i]!.rel }))
+  // a lid has no side face under it: its region is the whole cut
+  const bottom = door.lid ? door.rect[2]! : sideFaceBottomOf(faces, box, door.side)
   const rect = [door.rect[0]!, door.rect[1]!, Math.max(door.rect[2]!, bottom), door.rect[3]!]
   const cuts: DoorSkinCut[] = []
   const parts: { mesh: number; cut: number; positions: Float32Array; matrix: Float64Array; whole: boolean }[] = []
@@ -469,7 +568,8 @@ function cutDoor(job: DoorSkinJob, door: DoorSkinDoor): DoorSkinDoorResult {
       const a = mesh.names.indexOf(name)
       if (a >= 0) used.push(a)
     }
-    const sdf = rectSdf(door, rect, mesh.rel)
+    const sdf = door.lid ? lidSdf(door.lid.shape, mesh.rel) : rectSdf(door, rect, mesh.rel)
+    const selects = door.lid?.outward ? facingOf(mesh.rel, door.lid.outward, door.lid.facing) : null
     const touched: number[] = []
     const keptStart: number[] = [0]
     const kept: CutTri[] = []
@@ -478,6 +578,7 @@ function cutDoor(job: DoorSkinJob, door: DoorSkinDoor): DoorSkinDoorResult {
     for (let t = 0; t < triangles; t++) {
       const tri = readTri(mesh, used, t)
       if (degenerate(tri)) continue
+      if (selects && !selects(tri)) continue
       const d = [sdf(tri[0]![0]!, tri[0]![1]!, tri[0]![2]!), sdf(tri[1]![0]!, tri[1]![1]!, tri[1]![2]!), sdf(tri[2]![0]!, tri[2]![1]!, tri[2]![2]!)]
       const ins = (d[0]! < 0 ? 1 : 0) + (d[1]! < 0 ? 1 : 0) + (d[2]! < 0 ? 1 : 0)
       if (ins === 0) continue
@@ -496,11 +597,14 @@ function cutDoor(job: DoorSkinJob, door: DoorSkinDoor): DoorSkinDoorResult {
     cuts.push({ mesh: target.mesh, touched: Int32Array.from(touched), keptStart: Int32Array.from(keptStart), kept: fillTris(kept, sizes), names: used.map((a) => mesh.names[a]!), sizes, piece })
     parts.push({ mesh: target.mesh, cut: cuts.length - 1, positions: piece[0]!, matrix: mesh.piece, whole: false })
   }
-  const flags = skinFlagsOf(
-    parts.map((p) => ({ positions: p.positions, matrix: p.matrix })),
-    door.side < 0 ? -1 : 1,
-    door.depth,
-  )
+  // a lid's skin is all of what its region took: nothing lay deeper that goes back to the body
+  const flags = door.lid
+    ? parts.map((p) => new Uint8Array(p.positions.length / 9).fill(1))
+    : skinFlagsOf(
+        parts.map((p) => ({ positions: p.positions, matrix: p.matrix })),
+        door.side < 0 ? -1 : 1,
+        door.depth,
+      )
   const shellCorners: Float32Array[] = []
   const shellMatrices: Float64Array[] = []
   const out: DoorSkinPart[] = parts.map((p, i) => {
@@ -526,8 +630,8 @@ function cutDoor(job: DoorSkinJob, door: DoorSkinDoor): DoorSkinDoorResult {
       positions.push(at[0]!, at[1]!, at[2]!)
     }
   })
-  const edges = positions.length ? doorShellEdges(positions) : { points: new Float64Array(0), free: new Int32Array(0) }
-  return { id: door.id, bottom: rect[2]!, cuts, parts: out, shellPositions: Float64Array.from(positions), shellPoints: Float64Array.from(edges.points), shellFree: Int32Array.from(edges.free) }
+  const edges: DoorShellEdges = positions.length ? doorShellEdges(positions) : { points: new Float64Array(0), free: new Int32Array(0), first: new Int32Array(0) }
+  return { id: door.id, bottom: rect[2]!, cuts, parts: out, shellPositions: Float64Array.from(positions), shellPoints: Float64Array.from(edges.points), shellFree: Int32Array.from(edges.free), shellFirst: Int32Array.from(edges.first ?? []) }
 }
 
 /**
@@ -535,14 +639,16 @@ function cutDoor(job: DoorSkinJob, door: DoorSkinDoor): DoorSkinDoorResult {
  * the rectangle (`rect` with the bottom the job measured). The cut leaves every other triangle as it is.
  */
 export function doorReaches(door: DoorSkinDoor, rect: readonly number[], rel: ArrayLike<number>): (P: ArrayLike<number>, o: number) => boolean {
-  const sdf = rectSdf(door, rect, Float64Array.from(rel))
+  const own = Float64Array.from(rel)
+  const sdf = door.lid ? lidSdf(door.lid.shape, own) : rectSdf(door, rect, own)
+  const selects = door.lid?.outward ? facingOf(own, door.lid.outward, door.lid.facing) : null
   return (P, o) => {
     const t: CutTri = [
       [P[o]!, P[o + 1]!, P[o + 2]!],
       [P[o + 3]!, P[o + 4]!, P[o + 5]!],
       [P[o + 6]!, P[o + 7]!, P[o + 8]!],
     ]
-    return reaches(t, sdf)
+    return reaches(t, sdf, selects)
   }
 }
 
@@ -605,6 +711,7 @@ export const doorSkinKind: TaskKind<DoorSkinJob, DoorSkinResult> = Object.freeze
       d.shellPositions.buffer as ArrayBuffer,
       d.shellPoints.buffer as ArrayBuffer,
       d.shellFree.buffer as ArrayBuffer,
+      d.shellFirst.buffer as ArrayBuffer,
       ...d.parts.map((p) => p.skin.buffer as ArrayBuffer),
       ...d.cuts.flatMap((c) => [c.touched.buffer as ArrayBuffer, c.keptStart.buffer as ArrayBuffer, ...c.kept.map((a) => a.buffer as ArrayBuffer), ...c.piece.map((a) => a.buffer as ArrayBuffer)]),
     ]),

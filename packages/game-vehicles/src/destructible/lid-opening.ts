@@ -20,9 +20,29 @@ export type LidSeamPoint = { readonly y: number; readonly z: number; readonly to
 
 export type LidKind = 'trunk' | 'tailgate' | 'drop_gate' | 'panel'
 
+/**
+ * A region's signed distance as numbers, not a closure: the same arithmetic runs in the frame and in a worker (`lidSdfOf`). A trunk lid is the strip of the rear face
+ * between the seam's uprights and the outline drawn on top of the deck, a tailgate its lower panel and its window's frame, anything else a box.
+ */
+export type LidSdfShape =
+  | { readonly kind: 'box'; readonly box: ZoneBox }
+  | {
+      readonly kind: 'trunk'
+      readonly edge: number
+      readonly xRearTop: number
+      readonly rearHalf: number
+      readonly topRearHalf: number
+      readonly bottom: number
+      readonly deckLow: number
+      readonly top: ReadonlyArray<readonly [number, number]>
+    }
+  | { readonly kind: 'tailgate'; readonly lower: ZoneBox; readonly upper: ZoneBox; readonly outline: ReadonlyArray<readonly [number, number]> | null }
+
 /** Where the leaf's skin is, as a signed distance in the vehicle's coordinates (negative inside), and a box that holds all of it. */
 export type LidRegion = {
   sdf(x: number, y: number, z: number): number
+  /** `sdf` as numbers (`lidSdfOf(shape)` is `sdf`). */
+  readonly shape: LidSdfShape
   readonly bounds: ZoneBox
   /** The side the leaf's skin faces (a face turned away from it is the body behind the leaf); null: every face inside the region is the leaf. */
   readonly outward: readonly [number, number, number] | null
@@ -169,6 +189,32 @@ export function polygonSdf(points: ReadonlyArray<readonly [number, number]>, u: 
   return inside ? -nearest : nearest
 }
 
+/** The signed distance of a region given as numbers (`LidSdfShape`): what `LidRegion.sdf` answers. */
+export function lidSdfOf(shape: LidSdfShape): (x: number, y: number, z: number) => number {
+  if (shape.kind === 'box') {
+    const { box } = shape
+    return (x, y, z) => boxSdf(box, x, y, z)
+  }
+  if (shape.kind === 'trunk') {
+    const { edge, xRearTop, rearHalf, topRearHalf, bottom, deckLow, top } = shape
+    return (x, y, z) => {
+      const k = Math.max(0, Math.min(1, (x - edge) / (xRearTop - edge)))
+      const rearPart = Math.max(Math.abs(z) - (rearHalf + (topRearHalf - rearHalf) * k), bottom - y, x - xRearTop)
+      const topPart = Math.max(polygonSdf(top, x, z), deckLow - y, xRearTop - x - PARTS_OVERLAP)
+      return Math.min(rearPart, topPart)
+    }
+  }
+  const { lower, upper, outline } = shape
+  // the pane narrows towards the roof: the frame follows its outline, so the pillars beside it stay on the body
+  const upperSdf = outline ? (x: number, y: number, z: number): number => Math.max(polygonSdf(outline, y, z) - GLASS_FRAME, upper.x0 - x, x - upper.x1) : (x: number, y: number, z: number): number => boxSdf(upper, x, y, z)
+  return (x, y, z) => Math.min(boxSdf(lower, x, y, z), upperSdf(x, y, z))
+}
+
+/** A region from its shape: the box that holds it, the side its skin faces, and whether it is a wall with two faces. */
+function regionOf(shape: LidSdfShape, bounds: ZoneBox, outward: LidRegion['outward'], wall?: boolean): LidRegion {
+  return { sdf: lidSdfOf(shape), shape, bounds, outward, ...(wall ? { wall } : {}) }
+}
+
 /** The rear face part and the top part of a drawn seam; null when the model draws none. */
 function readSeam(seam: readonly LidSeamPoint[] | undefined): { rearHalf: number; bottom: number; rearTop: number; top: Array<[number, number]> } | null {
   if (!seam || seam.length < 3) return null
@@ -288,7 +334,7 @@ export function lidOpeningOf(input: LidOpeningInput): LidOpening {
     const floor = input.bed?.y ?? box.y0
     const bounds: ZoneBox = { x0: box.x0, x1: innerRear + GATE_LINER, y0: floor, y1: box.y1 + GATE_OVER_TOP, z0: box.z0, z1: box.z1 }
     const rear = skin.rear(floor + SKIN_PROBE_INSET, cz) ?? box.x0 + REAR_SKIN_FALLBACK
-    return { kind: 'drop_gate', region: { sdf: (x, y, z) => boxSdf(bounds, x, y, z), bounds, outward: GATE_OUTWARD, wall: true }, hinge: { x: rear + GATE_HINGE_INSET, y: floor }, openAngle: DROP_GATE_OPEN, takesRearGlass: false, bay: null }
+    return { kind: 'drop_gate', region: regionOf({ kind: 'box', box: bounds }, bounds, GATE_OUTWARD, true), hinge: { x: rear + GATE_HINGE_INSET, y: floor }, openAngle: DROP_GATE_OPEN, takesRearGlass: false, bay: null }
   }
   const seam = readSeam(input.seam)
   if (seam && kind === 'trunk') {
@@ -301,16 +347,11 @@ export function lidOpeningOf(input: LidOpeningInput): LidOpening {
     const edge = Math.min(xRearTop - DECK_EDGE_GAP, skin.rear(seam.rearTop, 0) ?? box.x0 + REAR_SKIN_FALLBACK)
     const deckLow = seam.rearTop - DECK_EDGE_DROP
     const bounds: ZoneBox = { x0: box.x0 - REGION_PAST_REAR, x1: xFront, y0: seam.bottom, y1: box.y1 + REGION_OVER_TOP, z0: -topHalf, z1: topHalf }
-    const sdf = (x: number, y: number, z: number): number => {
-      const k = Math.max(0, Math.min(1, (x - edge) / (xRearTop - edge)))
-      const rearPart = Math.max(Math.abs(z) - (seam.rearHalf + (topRearHalf - seam.rearHalf) * k), seam.bottom - y, x - xRearTop)
-      const topPart = Math.max(polygonSdf(seam.top, x, z), deckLow - y, xRearTop - x - PARTS_OVERLAP)
-      return Math.min(rearPart, topPart)
-    }
+    const shape: LidSdfShape = { kind: 'trunk', edge, xRearTop, rearHalf: seam.rearHalf, topRearHalf, bottom: seam.bottom, deckLow, top: seam.top }
     const hingeY = skin.top(xFront - DECK_EDGE_GAP, 0) ?? box.y1 - PANEL_HINGE_INSET
     const tub = bayOf(input, { x1: xFront - BAY_BEHIND_HINGE, top: hingeY, halfWidth: topHalf + BAY_PAST_OPENING })
     const bay = tub ? { ...tub, ...lipOf({ skin, tub, bottom: seam.bottom, halfWidth: seam.rearHalf }) } : null
-    return { kind: 'trunk', region: { sdf, bounds, outward: LID_OUTWARD }, hinge: { x: xFront, y: hingeY }, openAngle: -TRUNK_LID_OPEN, takesRearGlass: false, bay }
+    return { kind: 'trunk', region: regionOf(shape, bounds, LID_OUTWARD), hinge: { x: xFront, y: hingeY }, openAngle: -TRUNK_LID_OPEN, takesRearGlass: false, bay }
   }
   if (kind === 'tailgate' && input.rearGlass) {
     // a tailgate: the rear face inside the seam (the panel of the zone when the model draws none) and, over it, the rear window in its frame
@@ -322,12 +363,11 @@ export function lidOpeningOf(input: LidOpeningInput): LidOpening {
     const bounds = union(lower, upper)
     // the pane narrows towards the roof: the frame follows its outline, so the pillars beside it stay on the body
     const outline = input.rearGlassOutline && input.rearGlassOutline.length >= 3 ? input.rearGlassOutline : null
-    const upperSdf = outline ? (x: number, y: number, z: number): number => Math.max(polygonSdf(outline, y, z) - GLASS_FRAME, upper.x0 - x, x - upper.x1) : (x: number, y: number, z: number): number => boxSdf(upper, x, y, z)
-    const sdf = (x: number, y: number, z: number): number => Math.min(boxSdf(lower, x, y, z), upperSdf(x, y, z))
+    const shape: LidSdfShape = { kind: 'tailgate', lower, upper, outline }
     // the luggage space goes from the floor to the sill of the window: the cabin is over it
     const tub = bayOf(input, { x1: input.rearSeatX === undefined ? box.x1 - PANEL_INSET : input.rearSeatX - SEAT_BACK_BEHIND_HIP, top: glass.y0 - BAY_UNDER_DECK, halfWidth: Math.max(half, (glass.z1 - glass.z0) / 2) + BAY_PAST_OPENING })
     const bay = tub ? { ...tub, ...lipOf({ skin, tub, bottom, halfWidth: half }) } : null
-    return { kind, region: { sdf, bounds, outward: null }, hinge: { x: glass.x1, y: glass.y1 }, openAngle: -TAILGATE_OPEN, takesRearGlass: true, bay }
+    return { kind, region: regionOf(shape, bounds, null), hinge: { x: glass.x1, y: glass.y1 }, openAngle: -TAILGATE_OPEN, takesRearGlass: true, bay }
   }
   // no seam drawn: the panel of the zone, hinged on the skin over its front edge
   const bounds: ZoneBox = { x0: box.x0, x1: box.x1, y0: box.y0 + PANEL_INSET, y1: box.y1 + REGION_OVER_TOP, z0: box.z0 + PANEL_INSET, z1: box.z1 - PANEL_INSET }
@@ -335,5 +375,5 @@ export function lidOpeningOf(input: LidOpeningInput): LidOpening {
   const hingeY = Math.min(box.y1 - PANEL_HINGE_INSET, skin.top(hingeX, cz) ?? Infinity)
   const tub = bayOf(input, { x1: box.x1 - PANEL_INSET, top: hingeY, halfWidth: (box.z1 - box.z0) / 2 })
   const bay = tub ? { ...tub, ...lipOf({ skin, tub, bottom: bounds.y0, halfWidth: (bounds.z1 - bounds.z0) / 2 }) } : null
-  return { kind: 'panel', region: { sdf: (x, y, z) => boxSdf(bounds, x, y, z), bounds, outward: LID_OUTWARD }, hinge: { x: hingeX, y: hingeY }, openAngle: -TRUNK_LID_OPEN, takesRearGlass: false, bay }
+  return { kind: 'panel', region: regionOf({ kind: 'box', box: bounds }, bounds, LID_OUTWARD), hinge: { x: hingeX, y: hingeY }, openAngle: -TRUNK_LID_OPEN, takesRearGlass: false, bay }
 }

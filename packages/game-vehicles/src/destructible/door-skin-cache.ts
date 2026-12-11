@@ -9,9 +9,10 @@ import type { WorkerCoordinator } from '@adatechnology/game-contracts'
 import type { BufferGeometry, Matrix4, Mesh } from '../three-types'
 import type { BuildContext, KitShared, Three } from '../types'
 import type { DamageZone } from '../api'
+import type { ZoneBox } from '../zone-core'
 import { storeTriIndex } from '../tri-index'
 import { doorReaches, doorSkinKind, sideFaceBottomOf, triangleHash } from './door-skin-kind'
-import type { DoorSkinDoor, DoorSkinJob, DoorSkinMesh, DoorSkinResult } from './door-skin-kind'
+import type { DoorSkinDoor, DoorSkinJob, DoorSkinLid, DoorSkinMesh, DoorSkinResult } from './door-skin-kind'
 import { pickTriangles } from './door-open'
 import type { DoorShellEdges } from './door-shell'
 
@@ -22,8 +23,14 @@ const FRAME_TOLERANCE = 1e-6
 /** The attributes the cut keeps, in its order (`cutGeometry`). */
 const CUT_ATTRIBUTES = ['position', 'color', 'uv'] as const
 
-/** One door the car may take a skin for: its id, zone and the rectangle the cut takes before the side's face is measured (`takeSkin`). */
-export type DoorSkinSpec = { readonly id: string; readonly zone: DamageZone; readonly rect: readonly [number, number, number, number] }
+/** What a lid is cut by instead of a rectangle: the region as numbers for the job, its distance and its box for the car (`cutPanel`'s `region`). */
+export type DoorSkinLidSpec = DoorSkinLid & { readonly bounds: ZoneBox; sdf(x: number, y: number, z: number): number }
+
+/**
+ * One door (or lid) the car may take a skin for: its id, zone and the rectangle the cut takes before the side's face is measured (`takeSkin`); a lid has a
+ * region (`lid`) and no rectangle.
+ */
+export type DoorSkinSpec = { readonly id: string; readonly zone: DamageZone; readonly rect: readonly [number, number, number, number]; readonly lid?: DoorSkinLidSpec }
 
 /** What the cache gives `takeSkin` for a door: its pieces (the skin hung on the vehicle), the body meshes it cut, and its shell's corners and edges. */
 export type CachedDoorSkin = {
@@ -148,7 +155,7 @@ export class DoorSkinCache {
     if (snap) {
       for (const l of snap.result.lookup) bytes += bytesOf([l.hashes, l.order])
       for (const d of snap.result.doors) {
-        bytes += bytesOf([d.shellPositions, d.shellPoints, d.shellFree, ...d.parts.map((p) => p.skin)])
+        bytes += bytesOf([d.shellPositions, d.shellPoints, d.shellFree, d.shellFirst, ...d.parts.map((p) => p.skin)])
         for (const cut of d.cuts) bytes += bytesOf([cut.touched, cut.keptStart, ...cut.kept, ...cut.piece])
       }
       for (const src of snap.sources) bytes += bytesOf([...src.arrays, ...(src.index ? [src.index] : [])])
@@ -176,6 +183,24 @@ export class DoorSkinCache {
     })
     if (changed) this.quiet = 0
     else if (this.quiet >= 0 && ++this.quiet >= QUIET_FRAMES) this.submit()
+  }
+
+  /**
+   * The meshes a door or lid cuts now, as `cutPanel` finds them: what the zone reaches (a lid's region has a box of its own) that is a sheet of the body and has
+   * triangles, and for a lid the meshes that go whole only when the middle of the mesh is inside the region.
+   */
+  private targetsOf(spec: DoorSkinSpec, inv: Matrix4): Target[] {
+    const { THREE, c, I } = this.host
+    const z = spec.zone
+    const lid = spec.lid
+    const found = (I.panelTargets(c, z, lid ? { ...z, box: lid.bounds } : z, inv) as Target[]).filter((t) => t.o.geometry.attributes.position!.count > 0)
+    if (!lid) return found
+    const centre = new THREE.Vector3()
+    return found.filter((t) => {
+      if (!t.whole) return true
+      I.localBox(c, t.o, inv).getCenter(centre)
+      return lid.sdf(centre.x, centre.y, centre.z) < 0
+    })
   }
 
   private miss(reason: string): null {
@@ -206,9 +231,10 @@ export class DoorSkinCache {
     }
     const doors: DoorSkinDoor[] = specs.map((spec) => {
       const z = spec.zone
-      const targets = (I.panelTargets(c, z, z, inv) as Target[]).filter((t) => t.o.geometry.attributes.position!.count > 0).map((t) => ({ mesh: add(t.o), whole: t.whole }))
+      const targets = this.targetsOf(spec, inv).map((t) => ({ mesh: add(t.o), whole: t.whole }))
       const B = z.box
-      return { id: spec.id, box: [B.x0, B.y0, B.z0, B.x1, B.y1, B.z1], axis: I.axisOf(z.dir) as number, rect: [...spec.rect], side: z.side, depth: this.host.depth, panel: this.host.panel, targets }
+      const lid = spec.lid ? { shape: spec.lid.shape, outward: spec.lid.outward, facing: spec.lid.facing } : undefined
+      return { id: spec.id, box: [B.x0, B.y0, B.z0, B.x1, B.y1, B.z1], axis: I.axisOf(z.dir) as number, rect: [...spec.rect], side: z.side, depth: this.host.depth, panel: this.host.panel, targets, ...(lid ? { lid } : {}) }
     })
     const deform = ((c.deform ?? []) as Mesh[]).filter((m) => m.geometry?.attributes.position)
     const deformIds = deform.map(add)
@@ -274,10 +300,11 @@ export class DoorSkinCache {
     const door = snap.result.doors[at]
     if (!spec || !door || door.id !== id) return this.miss('no-door')
     const { THREE, c, I } = this.host
-    const z = this.host.doors().find((d) => d.id === id)?.zone
-    if (!z) return this.miss('no-door')
+    const own = this.host.doors().find((d) => d.id === id)
+    const z = own?.zone
+    if (!own || !z) return this.miss('no-door')
     // the meshes the door cuts now are the job's, whole or cut as the job had them, in the job's frames
-    const live = (I.panelTargets(c, z, z, inv) as Target[]).filter((t) => t.o.geometry.attributes.position!.count > 0)
+    const live = this.targetsOf(own, inv)
     if (live.length !== spec.targets.length || live.some((t, i) => t.o !== snap.meshes[spec.targets[i]!.mesh] || t.whole !== spec.targets[i]!.whole)) return this.miss('targets')
     const rel = new THREE.Matrix4()
     for (const t of spec.targets) {
@@ -289,7 +316,7 @@ export class DoorSkinCache {
     }
     // the bottom of the side's face under the door, measured on the body's skin as it stands, where the job measured it
     const deform = ((c.deform ?? []) as Mesh[]).filter((m) => m.geometry?.attributes.position)
-    const skinChanged = deform.length !== snap.deform.length || deform.some((m, i) => m !== snap.deform[i] || !unchanged(m.geometry, snap.sources[snap.meshes.indexOf(m)]!))
+    const skinChanged = !spec.lid && (deform.length !== snap.deform.length || deform.some((m, i) => m !== snap.deform[i] || !unchanged(m.geometry, snap.sources[snap.meshes.indexOf(m)]!)))
     if (skinChanged) {
       const faces = deform.map((m) => {
         const P = m.geometry.attributes.position!.array as ArrayLike<number>
@@ -368,7 +395,7 @@ export class DoorSkinCache {
       piece.geometry = skin
     })
     this.cached++
-    return { pieces, dirty, shell: { panels: door.parts.map((p) => p.panel), positions: door.shellPositions, edges: { points: door.shellPoints, free: door.shellFree } } }
+    return { pieces, dirty, shell: { panels: door.parts.map((p) => p.panel), positions: door.shellPositions, edges: { points: door.shellPoints, free: door.shellFree, first: door.shellFirst } } }
   }
 
   /**
