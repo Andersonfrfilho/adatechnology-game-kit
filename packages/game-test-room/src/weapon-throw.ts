@@ -163,7 +163,7 @@ export const createWeaponThrow = (host: WeaponThrowHost): WeaponThrow => {
       host.carried.set(null)
       host.release(tool.weaponId)
       const objectId = respawnAt(tool.itemId, tool.saved, point, host.feet().yaw)
-      host.free('work')
+      host.free('hand')
       host.report('drop', { objectId, itemId: tool.itemId, name: tool.name })
       return true
     },

@@ -6,14 +6,13 @@ describe('365 & 385: viscous pour stream and grounded non-circular stains', () =
     const world = createFluids({ seed: 1 })
     const can = world.addContainer(
       {
-        id: 'paint_can',
         capacity: 1,
         liters: 0.4,
         liquid: 'paint',
         shape: { kind: 'cylinder', radius: 0.05, height: 0.14 },
         opening: 0.015,
       },
-      { position: [0, 1.2, 0] },
+      { id: 'paint_can', position: [0, 1.2, 0] },
     )
     // Tilt 92 deg around X (gentle pour, rate < 0.04 L/s)
     const angle = (92 * Math.PI) / 180
@@ -28,8 +27,8 @@ describe('365 & 385: viscous pour stream and grounded non-circular stains', () =
 
     // Tiny water leak still renders as thin drops
     const bottle = world.addContainer(
-      { id: 'water_bottle', capacity: 1, liters: 0.8, liquid: 'water', shape: { kind: 'cylinder', radius: 0.04, height: 0.2 }, opening: 0.015 },
-      { position: [2, 1.2, 0] },
+      { capacity: 1, liters: 0.8, liquid: 'water', shape: { kind: 'cylinder', radius: 0.04, height: 0.2 }, opening: 0.015 },
+      { id: 'water_bottle', position: [2, 1.2, 0] },
     )
     world.puncture(bottle, [0.04, 0.05, 0], [1, 0, 0], 0.003)
     for (let i = 0; i < 10; i++) world.update(0.05)
