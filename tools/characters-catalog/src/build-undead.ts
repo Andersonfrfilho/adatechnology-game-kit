@@ -25,6 +25,10 @@ const withoutEvidence = (ability: Readonly<Record<string, unknown>> | undefined)
   return rest
 }
 
+/** The team's pose names call the arm at +x `R` and the leg at -x `L`; the kit has one convention, left is +x (spec 027), so every arm and leg side name swaps. */
+const kitSides = (posture: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(posture).map(([key, value]) => [key.replace(/^(arm|elb|knee|leg)([RL])(z?)$/, (_all, joint: string, side: string, z: string) => `${joint}${side === 'R' ? 'L' : 'R'}${z}`), value]))
+
 export const buildTypes = ({ game, bestiary, bench, decisions }: CatalogInputs): unknown[] => {
   const { typeSpeeds, drownedSpawn } = decisions
   const rows = game.categories.map((category) => {
@@ -58,7 +62,7 @@ export const buildTypes = ({ game, bestiary, bench, decisions }: CatalogInputs):
       ...(category.corpos === undefined ? {} : { bodyCount: category.corpos }),
       ...(category.crawl ? { crawls: true } : {}),
       ...(decisions.childTypePool.value.exclude.includes(id) ? { childEligible: false } : {}),
-      posture: game.bestTypes[category.nome] ?? {},
+      posture: kitSides(game.bestTypes[category.nome] ?? {}),
       gait: bestiary.gaits[category.nome] ?? {},
       abilities: withoutEvidence(decisions.abilities.value[id]),
       text: text ? { 'pt-BR': { role: text.role, ai: text.ai, counter: text.counter, voice: text.voice } } : {},
