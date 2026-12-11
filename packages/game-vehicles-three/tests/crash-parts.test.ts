@@ -27,7 +27,7 @@ interface Scene {
   readonly dispose: () => void
 }
 
-const sceneOf = async (id = MODEL, options: { readonly cache?: ReturnType<typeof createHullPlanCache>; readonly at?: Vec3 } = {}): Promise<Scene> => {
+const sceneOf = async (id = MODEL, options: { readonly cache?: ReturnType<typeof createHullPlanCache>; readonly at?: Vec3; readonly standIns?: true } = {}): Promise<Scene> => {
   const world = (await createJoltEngine()).createWorld(KIT_WORLD) as JoltWorld
   world.createBody({ shape: { kind: 'box', half: [50, 0.5, 50] }, motion: 'static', position: [0, -0.5, 0], user: -1 })
   const { vehicle, frame, dispose } = build(id)
@@ -35,9 +35,13 @@ const sceneOf = async (id = MODEL, options: { readonly cache?: ReturnType<typeof
   colliders.pieces()
   const initial = colliders.hulls()
   const totalMass = vehicle.model.parts.reduce((sum, part) => sum + part.mass, 0)
-  const parts = createCrashParts({ THREE, world, vehicle, frame, colliders, mass: { mass: totalMass, centre: [0, 0.5, 0], inertia: [totalMass * 0.4, totalMass * 0.8, totalMass * 0.9] } })
+  // the hull is made after the parts (from their shape): the boxes are asked for by it later
+  const made: { hull?: BodyId } = {}
+  const proxy = options.standIns ? { proxy: () => (made.hull === undefined ? undefined : world.standInOf?.(made.hull)) } : {}
+  const parts = createCrashParts({ THREE, world, vehicle, frame, colliders, mass: { mass: totalMass, centre: [0, 0.5, 0], inertia: [totalMass * 0.4, totalMass * 0.8, totalMass * 0.9] }, ...proxy })
   const at = options.at ?? [0, 0.02, 0]
   const chassis = world.createBody({ shape: parts.shape(), motion: 'dynamic', mass: totalMass, inertia: [totalMass * 0.4, totalMass * 0.8, totalMass * 0.9], position: at, layer: 'vehicle', user: 1 })
+  made.hull = chassis
   parts.bind(chassis)
   frame.position.set(...at)
   frame.updateMatrixWorld(true)
@@ -106,6 +110,25 @@ const releaseAll = (scene: Scene): void => {
 }
 
 describe('T6.9: what the part does once it is a body', () => {
+  it("a part that comes off does not meet the car's stand-in boxes while it is inside them, and meets them once clear", async () => {
+    const scene = await sceneOf(MODEL, { standIns: true })
+    const { world, parts, chassis } = scene
+    advance(scene, 2)
+    const door = doorOf(scene)
+    unbolt(scene, door)
+    // the hull lost the door's hulls: its boxes are the new box around it, and what ignored the old ones ignores these
+    const standIn = world.standInOf!(chassis)!
+    expect(standIn).toBeDefined()
+    const body = parts.partBodies().get(door)!
+    const isIgnored = (): boolean => world.ignored.has(world.pairKey(body, standIn))
+    expect(isIgnored()).toBe(true)
+    world.setPose(body, [8, 1, 0], [0, 0, 0, 1], true)
+    // the look at whether it is clear comes every `CLEAR_CHECK_STEPS` (30)
+    advance(scene, 31)
+    expect(isIgnored()).toBe(false)
+    scene.dispose()
+  })
+
   it('the drawing follows the body, falls and rests; nothing is flung', async () => {
     const scene = await sceneOf()
     const { vehicle, parts, world } = scene
