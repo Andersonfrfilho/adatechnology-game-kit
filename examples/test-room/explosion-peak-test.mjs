@@ -132,7 +132,9 @@ const result = await room(`const f = window.__frames, ex = window.__ex
   const slow = r.log.entries({ type: 'slow_frame' }).filter((e) => e.t >= exT - 0.1 && e.t <= exT + 2.6).map((e) => ({ dt: +(e.t - exT).toFixed(2), ...e.data }))
   const busy = (a, b) => { const d = window.__work.filter(([at, ms]) => at + ms >= ex + a && at < ex + b).map(([, ms]) => +ms.toFixed(1)); const s = [...d].sort((x, y) => x - y)
     return { frames: s.length, meanMs: +(s.reduce((t, x) => t + x, 0) / Math.max(1, s.length)).toFixed(1), p95Ms: s[Math.floor(s.length * 0.95)] ?? 0, maxMs: s[s.length - 1] ?? 0, worst5: s.slice(-5).reverse(), over16: s.filter((x) => x > 16.7).length, first10: d.slice(0, 10) } }
-  return { peak: win(0, 2500), after: win(2500, 6000), before: win(-3000, 0), workPeak: busy(0, 2500), workAfter: busy(2500, 6000), slow }`)
+  // each frame's work in the peak, [start - blast, ms]: what a CPU profile's samples are summed over (cpu-per-frame.mjs)
+  const framesPeak = window.__work.filter(([at, ms]) => at + ms >= ex && at < ex + 2500).map(([at, ms]) => [+(at - ex).toFixed(2), +ms.toFixed(2)])
+  return { peak: win(0, 2500), after: win(2500, 6000), before: win(-3000, 0), workPeak: busy(0, 2500), workAfter: busy(2500, 6000), slow, framesPeak }`)
 writeFileSync(join(outDir, `peak-${kind}-${label}.json`), JSON.stringify({ kind, label, gpu, errors, ...result }, null, 1))
 console.log(kind, label, gpu, '\n interval peak', JSON.stringify(result.peak), '\n work peak', JSON.stringify(result.workPeak), '\n work after', JSON.stringify(result.workAfter), '\n errors', errors.length)
 await browser.close()
