@@ -162,6 +162,40 @@ describe('the arm as a chain of joints', () => {
     expect(pinned).toBeLessThan(300)
   })
 
+  it('a wrist thrown across the body is held back: the elbow stays in its range and never goes round faster than the rate, pinned or not', () => {
+    const next = seeded(29)
+    const state = REST.slice()
+    const before = new Float64Array(ARM_STATE_SIZE)
+    const posed = new Float64Array(ARM_POSE_SIZE)
+    const pose = new Float64Array(ARM_POSE_SIZE)
+    const residual = new Float64Array(ARM_RESIDUAL_SIZE)
+    const step = RIGHT_ARM.rate * FRAME
+    let worstRound = 0
+    let held = 0
+    for (let i = 0; i < 600; i++) {
+      before.set(state)
+      armStep(RIGHT_ARM, RIGHT_SHOULDER, before, 0, targetOf(RIGHT_ARM, randomState(RIGHT_ARM, RIGHT_SHOULDER, next)), 0, FRAME, state, 0, residual, 0)
+      armForward(RIGHT_ARM, RIGHT_SHOULDER, before, 0, posed, 0)
+      armForward(RIGHT_ARM, RIGHT_SHOULDER, state, 0, pose, 0)
+      worstRound = Math.max(worstRound, Math.abs(swivelBetween(turnsOf(RIGHT_SHOULDER, posed), turnsOf(RIGHT_SHOULDER, pose))))
+      if (residual[0]! > 1e-6) held++
+      expect(Math.abs(state[3]!)).toBeLessThanOrEqual(RIGHT_ARM.swivel)
+    }
+    expect(worstRound).toBeLessThanOrEqual(step + 1e-6)
+    // the hold is the exception: most wrists asked are had
+    expect(held).toBeLessThan(300)
+  })
+
+  it('a state handed in past the elbow\'s range comes back toward it within the rate, never by a jump', () => {
+    const step = RIGHT_ARM.rate * FRAME
+    const prev = REST.slice()
+    prev[3] = RIGHT_ARM.swivel + 3 * step
+    const out = new Float64Array(ARM_STATE_SIZE)
+    armStep(RIGHT_ARM, RIGHT_SHOULDER, prev, 0, targetOf(RIGHT_ARM, prev), 0, FRAME, out, 0, null, 0)
+    expect(out[3]).toBeGreaterThanOrEqual(prev[3]! - step - 1e-9)
+    expect(out[3]).toBeLessThan(prev[3]!)
+  })
+
   it('a whole move gives the same bytes every time', () => {
     const next = seeded(31)
     const count = 40
