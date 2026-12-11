@@ -1663,7 +1663,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     THREE,
     camera,
     player,
-    avatar: () => avatar, room: () => reachRoomOf({ physics: kit.physics.services?.world ?? null, renderer, own: player.shadowBody() }),
+    avatar: () => avatar, room: () => reachRoomOf({ physics: kit.physics.services?.world ?? null, renderer, own: player.ownBodies() }),
     down: () => Boolean(player.knocked) || avatarState.down,
     hands: () => ({ weapon: toolId !== 'hand', weaponIn: toolId === 'hand' ? undefined : weaponHandOf(lent.source?.() ?? null), offTool: offToolId !== null, held: heldWith(heldHands.hand, offHand.hand), piece: heldPiece !== null }),
     controlsOf: (objectId) => {

@@ -38,6 +38,8 @@ export type Swimming = {
 export function createSwimming(o: SwimmingOptions): Swimming {
   const { player } = o
   let swim: Swim | null = null
+  // the float body is the player's own: the queries that leave the player out leave it out
+  player.lendOwnBody(() => swim?.body ?? null)
   const swimOf = (): Swim | null => {
     if (swim) return swim
     const physics = o.physics()
