@@ -3,6 +3,7 @@
  * is pressed under it (`tuckHair`), or a cloth hat lies over it, so neither the scalp nor the hair comes out through the crown.
  */
 import { encloseHead } from '../../player/outfit-enclose'
+import { radialCrossings } from '../../player/outfit-radial'
 import { smoothNormals, subdivided, trianglesIn } from '../../player/outfit-surface'
 import { tuckHair } from '../../player/outfit-tuck'
 import { markShared } from '@adatechnology/game-shapes-three'
@@ -11,7 +12,10 @@ import type { Three, THREE_NS } from '../../three'
 
 /** Cloth hats lie over the hair (a beret over a bun, a bandana over an afro); a stiff shell presses the hair under it instead. */
 const CLOTH_KINDS: ReadonlySet<string> = new Set(['beret', 'bandana'])
-/** The longest edge of a cloth hat (m, in its own space): cloth bends anywhere, so it is drawn fine enough to follow what it lies over. */
+/**
+ * The longest edge of a cloth hat that the fit of the hat as drawn does not hold (m, in its own space): cloth bends anywhere, so it is drawn fine enough to follow what it lies
+ * over. A cloth hat the fit as drawn already holds (a beret over a bald or short crown) keeps the triangles it was drawn with: drawing it fine there only multiplies them.
+ */
 const CLOTH_STEP = 0.02
 
 const meshesUnder = (root: THREE_NS.Object3D): THREE_NS.Mesh[] => {
@@ -39,14 +43,29 @@ export type HatOnHeadParams = {
   readonly key: string
 }
 
+/** Whether no point of what lies under the hat (skin and hair, in `space`) comes out past the hat's outer face along its direction from the middle of the head. */
+const holds = (THREE: Three, hat: readonly THREE_NS.Object3D[], under: readonly (readonly THREE_NS.Triangle[])[], space: THREE_NS.Object3D, centre: THREE_NS.Vector3): boolean => {
+  space.updateWorldMatrix(true, true)
+  const shell = radialCrossings(THREE, centre, hat.flatMap((part) => trianglesIn(THREE, part, space)))
+  const isOut = (point: THREE_NS.Vector3): boolean => {
+    const out = point.clone().sub(centre)
+    const outer = shell(out).at(-1)
+    return outer !== undefined && out.length() > outer
+  }
+  return !under.some((triangles) => triangles.some((triangle) => isOut(triangle.a) || isOut(triangle.b) || isOut(triangle.c)))
+}
+
 const fitHatOnHead = (THREE: Three, params: HatOnHeadParams): void => {
   const { space, centre, hat, hair, kind } = params
   if (hat.length === 0) return
   space.updateWorldMatrix(true, true)
   const skin = params.skin.map((mesh) => trianglesIn(THREE, mesh, space))
   if (CLOTH_KINDS.has(kind)) {
-    for (const mesh of hat.flatMap(meshesUnder)) drapeable(THREE, mesh)
     const under = [...skin, ...hair.map((mesh) => trianglesIn(THREE, mesh, space))]
+    const asDrawn = hat.map((part) => encloseHead(THREE, part, { skin: under, space, centre }))
+    if (holds(THREE, hat, under, space, centre)) return
+    for (const putBack of asDrawn) putBack()
+    for (const mesh of hat.flatMap(meshesUnder)) drapeable(THREE, mesh)
     for (const part of hat) encloseHead(THREE, part, { skin: under, space, centre })
     return
   }
