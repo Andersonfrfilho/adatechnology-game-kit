@@ -24,8 +24,11 @@ import { CONSEQUENCE_UNITS_PER_STEP, CONSEQUENCE_WEIGHT } from './consequence-qu
 import type { ConsequenceQueue } from './consequence-queue'
 import { closeDoorSkin, cutStripOverDoor, isDoorSeam, leaveDeepSkinOnBody, sideFaceBottom } from './door-open'
 import { DoorSkinCache } from './door-skin-cache'
+import { DOOR_TEAR_FRAMES, DoorTears } from './door-tear'
+import type { DoorTearStats } from './door-tear'
 import type { CachedDoorSkin, DoorSkinCacheStats, DoorSkinSpec } from './door-skin-cache'
 export type { DoorSkinCacheStats } from './door-skin-cache'
+export type { DoorTearStats } from './door-tear'
 import { buildTrunkBay, TRUNK_CARPET_COLOR, TRUNK_CARPET_ROUGHNESS } from './trunk-bay'
 import { LID_FACING, LID_OUTWARD } from './lid-opening'
 import { measureLidOpening, rearPanesOf } from './lid-measure'
@@ -195,8 +198,14 @@ export class VehicleVisuals implements CreaseWork {
   private readonly syncPlates = new Map<string, () => void>()
   /** Doors and lids whose own skin was cut from the body and hung on the hinge (true), or that had none to take and keep the plate (false). */
   private readonly skins = new Map<string, boolean>()
-  /** Doors cut ahead of a blast's dent (`cutBeforeDent`), with what hangs on their hinge when they come off. */
-  private readonly tornAhead = new Map<string, Obj[]>()
+  /** The doors and lids a blast tears, cut after its dent and delivered in a fixed frame (`door-tear.ts`). */
+  private readonly tears: DoorTears
+  /** Frames the cut of a torn leaf takes (`DOOR_TEAR_FRAMES`); 0: the leaf is cut by the step that hangs its skin, on this thread, as before. */
+  private readonly tearFrames: number
+  /** What each leaf waiting for its cut does once its skin is hung: the throw (`detach`). */
+  private readonly afterTear = new Map<string, { p: PartDef; piv: Object3D; go: () => void }>()
+  /** The leaves torn since the last flush, whose cut is not yet submitted (`flushTears`). */
+  private readonly wanted = new Set<string>()
   /** How high each door's cut reaches. */
   private readonly doorTops = new Map<string, number>()
   /**
@@ -236,8 +245,10 @@ export class VehicleVisuals implements CreaseWork {
   /** The coordinator the car is given, or the way to ask for it: a car built before its host attached (the scenery) takes it in `pump`. */
   private readonly workersOf: () => WorkerCoordinator | undefined
 
-  constructor(kit: VehicleKit, c: VehicleContext, model: VehicleModel, workers?: WorkerCoordinator | (() => WorkerCoordinator | undefined)) {
+  constructor(kit: VehicleKit, c: VehicleContext, model: VehicleModel, workers?: WorkerCoordinator | (() => WorkerCoordinator | undefined), tearFrames: number = DOOR_TEAR_FRAMES) {
     this.workersOf = typeof workers === 'function' ? workers : () => workers
+    this.tearFrames = tearFrames
+    this.tears = new DoorTears({ THREE: kit.THREE, c, I: (kit as unknown as { _: KitShared })._, depth: DOOR_SKIN_DEPTH, panel: DOOR_SHELL_PANEL, doors: () => this.doorSpecs() }, this.workersOf)
     ;(c as { smoothLater?: (mesh: Obj) => void }).smoothLater = (mesh) => this.smoothLater(mesh)
     this.kit = kit
     this.c = c
@@ -317,7 +328,12 @@ export class VehicleVisuals implements CreaseWork {
   /** Lets go of what this car keeps for later (the doors' skins cut ahead of time). */
   dispose(): void {
     this.doorSkins?.dispose()
-    this.tornAhead.clear()
+    this.tears.dispose()
+    this.afterTear.clear()
+  }
+  /** The cuts of the torn doors and lids: made, hung, from where, dropped. */
+  doorTearStats(): DoorTearStats {
+    return this.tears.stats()
   }
   /** Where a blast's consequences wait (`impl.explosive`), and whether what is detached now goes there instead of happening at once. */
   private later: ConsequenceQueue | null = null
@@ -330,8 +346,67 @@ export class VehicleVisuals implements CreaseWork {
     try {
       run()
     } finally {
-      ;[this.later, this.deferring] = was
+      try {
+        if (!was[1]) this.flushTears()
+      } finally {
+        ;[this.later, this.deferring] = was
+      }
     }
+  }
+  /**
+   * The leaves a blast (or the queue's steps after it) tore while consequences were queued: once the blast's dent is on the body, their cut is snapshotted and
+   * submitted, and the step that hangs each skin is queued in its fixed frame; the throw follows it (`applyTear`). A leaf with no cut to wait for is cut by a step of its own.
+   */
+  private flushTears(): void {
+    if (!this.wanted.size || !this.later) return
+    const q = this.later
+    const ids = [...this.wanted]
+    this.wanted.clear()
+    const dues = this.tearFrames > 0 ? this.tears.schedule(ids, q.now(), this.tearFrames, this.placeTear(q)) : new Map<string, number>()
+    for (const id of ids) {
+      const entry = this.afterTear.get(id)
+      if (dues.has(id) || !entry) continue
+      this.afterTear.delete(id)
+      this.skinStep(entry.p, entry.piv, entry.go)
+    }
+  }
+  /** Queues the step that hangs a leaf's skin in the first frame not before `earliest` with room, and answers it: the frame its cut is due. */
+  private placeTear(q: ConsequenceQueue): (id: string, earliest: number) => number {
+    return (id, earliest) => {
+      const due: number = q.pushFrom('skin', id, earliest, CONSEQUENCE_WEIGHT.skin, () => this.deferInto(q, () => this.applyTear(id, due, q)))
+      return due
+    }
+  }
+  /** Hangs the skin of a leaf whose cut is due now and queues its throw for the next step; a cut made stale by a dent in the meantime is made again from a new snapshot. */
+  private applyTear(id: string, due: number, q: ConsequenceQueue): void {
+    if (this.tears.dueOf(id) !== due) return
+    const entry = this.afterTear.get(id)
+    const piv = this.plates.get(id)
+    if (!piv || piv.parent !== this.c.vehicle || this.skins.has(id)) {
+      this.tears.cancel(id)
+      return
+    }
+    if (this.tears.mustRedo(id)) {
+      this.tears.schedule([id], q.now(), this.tearFrames, this.placeTear(q))
+      return
+    }
+    // the throw is queued before the skin's edges so the steps they take count against the step it holds
+    this.afterTear.delete(id)
+    if (entry) q.pushFrom('fling', id, q.now() + 1, CONSEQUENCE_WEIGHT.fling, entry.go)
+    this.skins.set(id, this.takeSkin(id, piv, true))
+  }
+  /** The step that hangs a leaf's skin on this thread, cutting it there (no worker, or a leaf the cut ahead cannot take), and the throw after it. */
+  private skinStep(p: PartDef, piv: Object3D, go: () => void): void {
+    this.toLater(
+      'skin',
+      p.id,
+      CONSEQUENCE_WEIGHT.skin,
+      () => {
+        if (!this.skins.has(p.id) && piv.parent === this.c.vehicle) this.skins.set(p.id, this.takeSkin(p.id, piv, true))
+        this.toLater('fling', p.id, CONSEQUENCE_WEIGHT.fling, go)
+      },
+      true,
+    )
   }
   /** Queues a step; one that `defers` queues in its turn what it detaches (a skin queues its edges), any other does it then. */
   private toLater(kind: keyof typeof CONSEQUENCE_WEIGHT, key: string, units: number, run: () => void, defers = false): void {
@@ -397,33 +472,6 @@ export class VehicleVisuals implements CreaseWork {
     // the strips weigh what they look at: a mesh passed over at the first test costs nothing
     inGroups('strips', (this.c.vehicle.children as Obj[]).filter((o) => this.mayStrip(o, piv)), (g) => strips(g.map((p) => p.o)))
   }
-  /**
-   * The doors and lids a blast tears off take their skin off the body before its dent (`doorsTornBy`): the body is still what the workers cut ahead of time, so the
-   * cut is theirs, and the dent then bends the leaf's sheet and shell with the body (they join `c.deform` until `takeSkin` hangs them on the hinge).
-   */
-  cutBeforeDent(ids: readonly string[]): void {
-    const dent: Obj[] = []
-    for (const id of ids) {
-      const p = this.byId.get(id)
-      const piv = this.plates.get(id)
-      const z = p && this.zone(p)
-      if (!p || !z || (p.role !== 'door' && p.role !== 'lid') || !piv || piv.parent !== this.c.vehicle || this.skins.has(id) || this.gone.has(id) || this.tornAhead.has(id)) continue
-      // a door standing open already hangs its skin on the hinge
-      if (Math.abs(piv.rotation.x) + Math.abs(piv.rotation.y) + Math.abs(piv.rotation.z) > 1e-3) continue
-      this.c.root.updateMatrixWorld(true)
-      try {
-        const inv = this.I.worldInverseOf(this.c)
-        const { objs, skin } = p.role === 'door' ? this.cutDoor(id, p, z, inv, piv, true) : this.cutLid(id, p, z, inv)
-        this.tornAhead.set(id, objs)
-        dent.push(...skin)
-      } catch {
-        // cut again when it comes off, as before
-      }
-    }
-    const deform: Mesh[] = this.c.deform ?? []
-    for (const o of dent) if ((o as Mesh).isMesh && o.parent && !deform.includes(o as Mesh)) deform.push(o as Mesh)
-  }
-
   // ---- lookups -----------------------------------------------------------------------------------------------------------------------------
   private zone(p: PartDef): DamageZone | undefined {
     return p.zoneId ? this.kit.zonesOf(this.c).find((z) => z.id === p.zoneId) : undefined
@@ -621,13 +669,9 @@ export class VehicleVisuals implements CreaseWork {
     let objs: Obj[] = []
     try {
       if (p.role === 'door') {
-        // cut before the blast's dent when the blast tears it off (`cutBeforeDent`); otherwise here
-        objs = this.tornAhead.get(id) ?? this.cutDoor(id, p, z, inv, piv, torn).objs
-        this.tornAhead.delete(id)
+        objs = this.cutDoor(id, p, z, inv, piv, torn).objs
       } else {
-        // cut before the blast's dent when the blast tears it off (`cutBeforeDent`); otherwise here
-        objs = this.tornAhead.get(id) ?? this.cutLid(id, p, z, inv).objs
-        this.tornAhead.delete(id)
+        objs = this.cutLid(id, p, z, inv).objs
         // the luggage space under a lid that opens
         const bay = objs.length > 0 ? this.lidOpening(p, z).bay : null
         if (bay) this.trunkBay(bay)
@@ -658,8 +702,8 @@ export class VehicleVisuals implements CreaseWork {
     const I = this.I
     const opening = this.lidOpening(p, z)
     const region = opening.region
-    // cut ahead of time by the workers when the car is as the job read it; otherwise here, in this frame
-    const cached = this.doorSkins?.take(id, inv) ?? null
+    // cut by the job a blast's dent made (`door-tear.ts`), ahead of time by the workers when the car is as the job read it; otherwise here, in this frame
+    const cached = this.tears.take(id, inv, this.later?.now() ?? Number.MAX_SAFE_INTEGER) ?? this.doorSkins?.take(id, inv) ?? null
     const pcs = cached ? this.hangCutLid(cached) : this.cutZone(z, region)
     // the gate of a bed is a wall with two faces: its outer sheet is the leaf, and the rest of the wall leaves the body with it
     if (pcs.length && region.wall) this.cutZone(z, { ...region, outward: null }, false)
@@ -697,8 +741,8 @@ export class VehicleVisuals implements CreaseWork {
     const I = this.I
     const [u0, u1, v0, top] = this.doorRect(z)
     this.doorTops.set(id, top)
-    // cut ahead of time by the workers when the car is as the job read it; otherwise here, in this frame
-    const cached = this.doorSkins?.take(id, inv) ?? null
+    // cut by the job a blast's dent made (`door-tear.ts`), ahead of time by the workers when the car is as the job read it; otherwise here, in this frame
+    const cached = this.tears.take(id, inv, this.later?.now() ?? Number.MAX_SAFE_INTEGER) ?? this.doorSkins?.take(id, inv) ?? null
     let pcs: Obj[]
     let dirty: Set<Obj>
     if (cached) {
@@ -1848,11 +1892,11 @@ export class VehicleVisuals implements CreaseWork {
       const piv = p.role === 'door' || p.role === 'lid' ? this.plates.get(p.id) : undefined
       const go = (): void => void this.detachNow(p, o, orElse)
       if (!piv || this.skins.has(p.id)) this.toLater('part', p.id, CONSEQUENCE_WEIGHT.part, () => this.detachNow(p, o, orElse))
-      else
-        this.toLater('skin', p.id, CONSEQUENCE_WEIGHT.skin, () => {
-          if (!this.skins.has(p.id) && piv.parent === this.c.vehicle) this.skins.set(p.id, this.takeSkin(p.id, piv, true))
-          this.toLater('fling', p.id, CONSEQUENCE_WEIGHT.fling, go)
-        }, true)
+      else if (piv.parent === this.c.vehicle) {
+        // the leaf's cut waits for the flush at the end of the blast's frame, when its dent is on the body: its skin is hung in a fixed frame, and it goes after it
+        this.afterTear.set(p.id, { p, piv, go })
+        this.wanted.add(p.id)
+      } else this.skinStep(p, piv, go)
       return true
     }
     return this.detachNow(p, o, orElse)

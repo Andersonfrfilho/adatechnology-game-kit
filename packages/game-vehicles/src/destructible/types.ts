@@ -7,7 +7,7 @@ import type { CreaseQueue } from './crease-queue'
 import type { ConsequenceQueue } from './consequence-queue'
 import type { VehicleModel } from './model'
 import type { VehicleContext } from '../api'
-import type { DoorSkinCacheStats, PartSink } from './visual'
+import type { DoorSkinCacheStats, DoorTearStats, PartSink } from './visual'
 import type { SurfaceReadCounts } from '../surface-snapshot'
 
 export interface VehicleDestructibleOptions {
@@ -48,6 +48,12 @@ export interface VehicleDestructibleOptions {
   creaseQueue?: CreaseQueue
   /** The game's coordinator (CLAUDE.md §14): with workers, each door's skin is cut ahead of time (`vehicles.door-skin`), not in the frame it swings or tears. */
   workers?: WorkerCoordinator | (() => WorkerCoordinator | undefined)
+  /**
+   * Frames between a blast and the first torn door or lid hanging its skin and leaving (default `DOOR_TEAR_FRAMES`, 15): their skin is cut after the blast's dent, by a
+   * worker when there is one and by the same kernel on the main thread when not (CLAUDE.md §14), and delivered in that fixed frame, one leaf a frame after the other in
+   * the order of their ids. 0: the cut is done on the main thread by the step that hangs the skin, as it was before the workers did it.
+   */
+  tearFrames?: number
   /**
    * `surfaceRay` tests every triangle through `Raycaster.intersectObjects` of three.js instead of the triangle index. The hits are the same
    * (tests/surface-ray-exact of the fleet compares the two); this is the reference path for those tests, slower by far on a heavy model.
@@ -95,6 +101,8 @@ export interface VehicleDestructible extends DestructibleImpl {
   detachedParts(): string[]
   /** The doors' skins cut ahead of time (`VehicleDestructibleOptions.workers`): doors that took one, doors cut in the frame and why, bytes held. Null without workers or headless. */
   doorSkinCache(): DoorSkinCacheStats | null
+  /** The cuts of the doors and lids a blast tears off (`tearFrames`): jobs made, cuts hung and by whom, cuts dropped as stale, leaves waiting. Null headless. */
+  doorTears(): DoorTearStats | null
   /**
    * The blasts whose torn doors were decided before their dent (`doorsTornBy`), the doors they tore off, and the doors decided wrong (torn but not
    * decided, or decided but not torn): 0 when the forecast plays the blast as it goes.

@@ -271,7 +271,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     vis?.dispose()
     // the steps a blast left belong to the visuals they were queued by
     consequences = createConsequenceQueue()
-    vis = headless ? null : new VehicleVisuals(kit, c, model, options.workers)
+    vis = headless ? null : new VehicleVisuals(kit, c, model, options.workers, options.tearFrames)
     releaseCrease = vis && options.creaseQueue ? options.creaseQueue.track(vis) : undefined
     recomputeGroups()
   }
@@ -844,15 +844,14 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     const dir = away.lengthSq() > 1e-6 ? away.normalize() : new V3(0, 1, 0)
     const nearest = Math.min(...model.parts.map((d) => distToBox(d, v)))
     if (nearest > radius) return
-    // the doors the blast tears off are decided first, and take their skin off the body before its dent: the body is still what the workers cut ahead of
-    // time, and the dent bends the pieces with it (`cutBeforeDent`)
+    // the doors the blast tears off are decided first (`doorsTornAhead`, counted by `tearForecast`); their skin is cut after the dent, off the frame
+    // (`door-tear.ts`): the dent below bends the body, and the leaves that come off hang what it left of them a fixed number of frames later
     let ahead: Set<string> | null = null
     const drawnBefore = new Set(visualDone)
     if (vis && E >= 3000) {
       const at = v.clone().addScaledVector(dir, -0.1).setY(clamp(v.y, 0.3, 1.2))
       const force = clamp(0.4 + E / 60000, 0.4, 1.4)
       ahead = doorsTornAhead(v, radius, E, h.tnt, I.impactTankLoad(c, at, force))
-      vis.cutBeforeDent([...ahead])
       kit.impact(c, at, dir, force, { noStain: true })
     }
     // the blast's frame does the wave and who it hit; what that shows (a skin hung, edges, a part thrown) waits in the steps after it
@@ -1350,6 +1349,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
       vis?.dispose()
     },
     doorSkinCache: () => vis?.doorSkinStats() ?? null,
+    doorTears: () => vis?.doorTearStats() ?? null,
     tearForecast: () => ({ ...tears }),
     consequences: () => consequences,
     disassemble,

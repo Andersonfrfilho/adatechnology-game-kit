@@ -165,6 +165,7 @@ export const WORKER_KIND_ID = {
   WORLD_REGION: 'world.region',
   VEHICLE_HULL_PLAN: 'vehicles.hull-plan',
   VEHICLE_DOOR_SKIN: 'vehicles.door-skin',
+  VEHICLE_DOOR_TEAR: 'vehicles.door-tear',
 } as const
 
 /** Default schedule of the kit's kinds; each kind carries its own copy, a game overrides any of them by id. */
@@ -177,6 +178,8 @@ export const WORKER_KIND_DEFAULTS = {
   [WORKER_KIND_ID.WORLD_REGION]: { lane: 'background', priority: 10, latencyFrames: 10, late: 'drop' },
   [WORKER_KIND_ID.VEHICLE_HULL_PLAN]: { lane: 'build', priority: 120, late: 'keep-waiting' },
   [WORKER_KIND_ID.VEHICLE_DOOR_SKIN]: { lane: 'build', priority: 110, late: 'keep-waiting' },
+  // a torn door's cut after the blast's dent: the leaf leaves in a fixed frame, so the lane is `sim` (the same bytes with or without a worker); 15 frames = 250 ms at 60 Hz
+  [WORKER_KIND_ID.VEHICLE_DOOR_TEAR]: { lane: 'sim', priority: 260, latencyFrames: 15, late: 'sync' },
 } as const satisfies Readonly<Record<string, WorkerKindSchedule>>
 
 /** The name of the error an awaited job with a transferred input (`transferAwaitedInput`) rejects with when its worker died holding it. */

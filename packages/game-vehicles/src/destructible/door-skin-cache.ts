@@ -12,7 +12,7 @@ import type { DamageZone } from '../api'
 import type { ZoneBox } from '../zone-core'
 import { storeTriIndex } from '../tri-index'
 import { doorReaches, doorSkinKind, sideFaceBottomOf, triangleHash } from './door-skin-kind'
-import type { DoorSkinDoor, DoorSkinJob, DoorSkinLid, DoorSkinMesh, DoorSkinResult } from './door-skin-kind'
+import type { DoorSkinDoor, DoorSkinJob, DoorSkinLid, DoorSkinMesh, DoorSkinPart, DoorSkinResult } from './door-skin-kind'
 import { pickTriangles } from './door-open'
 import type { DoorShellEdges } from './door-shell'
 
@@ -22,7 +22,7 @@ const QUIET_FRAMES = 30
  *  next door torn (a second blast, the door beside it) finds its skin cut over what the first left on the body. */
 const QUIET_AFTER_CUT = 2
 /** A mesh's frame may differ from the job's by this much, per matrix element, before its door is cut in the frame (the car drove: the same frame, other rounding). */
-const FRAME_TOLERANCE = 1e-6
+export const FRAME_TOLERANCE = 1e-6
 /** The attributes the cut keeps, in its order (`cutGeometry`). */
 const CUT_ATTRIBUTES = ['position', 'color', 'uv'] as const
 
@@ -67,16 +67,16 @@ export type DoorSkinHost = {
 }
 
 /** A mesh as the job read it: its geometry, the arrays of the attributes the cut keeps and its index (the same arrays, not copies). */
-type Source = { geometry: BufferGeometry; versions: number[]; arrays: Float32Array[]; sizes: number[]; index: ArrayLike<number> | null; triangles: number }
+export type Source = { geometry: BufferGeometry; versions: number[]; arrays: Float32Array[]; sizes: number[]; index: ArrayLike<number> | null; triangles: number }
 type Snapshot = { generation: number; result: DoorSkinResult; meshes: Mesh[]; sources: Source[]; rels: Float64Array[]; doors: DoorSkinDoor[]; deform: Mesh[] }
-type Target = { o: Mesh; whole: boolean }
+export type Target = { o: Mesh; whole: boolean }
 
 /** The versions of the attributes the cut reads: a dent or a burn changes one. */
-function versionsOf(geometry: BufferGeometry): number[] {
+export function versionsOf(geometry: BufferGeometry): number[] {
   return CUT_ATTRIBUTES.map((name) => (geometry.attributes[name] as { version?: number } | undefined)?.version ?? -1)
 }
 
-function unchanged(geometry: BufferGeometry, src: Source): boolean {
+export function unchanged(geometry: BufferGeometry, src: Source): boolean {
   if (geometry !== src.geometry) return false
   const versions = versionsOf(geometry)
   return versions.every((v, i) => v === src.versions[i])
@@ -92,7 +92,7 @@ function bytesOf(arrays: readonly ArrayLike<number>[]): number {
  * A geometry's arrays of the attributes the cut keeps, or null when the cut could not read one (interleaved, a position not in 3); with `copy`, copies
  * of them (a dent writes the mesh's arrays where they are: the job's source must stay as the job read it).
  */
-function sourceOf(geometry: BufferGeometry, copy = false): Source | null {
+export function sourceOf(geometry: BufferGeometry, copy = false): Source | null {
   const names = CUT_ATTRIBUTES.filter((name) => !!geometry.attributes[name])
   const arrays: Float32Array[] = []
   for (const name of names) {
@@ -131,6 +131,79 @@ function cornersOf(m: Source, k: number, out: Float64Array): Float64Array {
     out[c * 3 + 2] = P[v * 3 + 2]!
   }
   return out
+}
+
+/**
+ * The meshes a door or lid cuts now, as `cutPanel` finds them: what the zone reaches (a lid's region has a box of its own) that is a sheet of the body and has
+ * triangles, and for a lid the meshes that go whole only when the middle of the mesh is inside the region.
+ */
+export function doorTargets(host: DoorSkinHost, spec: DoorSkinSpec, inv: Matrix4): Target[] {
+  const { THREE, c, I } = host
+  const z = spec.zone
+  const lid = spec.lid
+  const found = (I.panelTargets(c, z, lid ? { ...z, box: lid.bounds } : z, inv) as Target[]).filter((t) => t.o.geometry.attributes.position!.count > 0)
+  if (!lid) return found
+  const centre = new THREE.Vector3()
+  return found.filter((t) => {
+    if (!t.whole) return true
+    I.localBox(c, t.o, inv).getCenter(centre)
+    return lid.sdf(centre.x, centre.y, centre.z) < 0
+  })
+}
+
+/** One door as the job reads it: its zone's box, the rectangle (or the lid's region) and the meshes it cuts, by their index in the job. */
+export function doorJobOf(host: DoorSkinHost, spec: DoorSkinSpec, targets: readonly { readonly mesh: number; readonly whole: boolean }[]): DoorSkinDoor {
+  const z = spec.zone
+  const B = z.box
+  const lid = spec.lid ? { shape: spec.lid.shape, outward: spec.lid.outward, facing: spec.lid.facing } : undefined
+  return { id: spec.id, box: [B.x0, B.y0, B.z0, B.x1, B.y1, B.z1], axis: host.I.axisOf(z.dir) as number, rect: [...spec.rect], side: z.side, depth: host.depth, panel: host.panel, targets, ...(lid ? { lid } : {}) }
+}
+
+/** What `hangPieces` reads of a cut: the arrays of the piece cut out. */
+export type CutPiece = { readonly names: readonly string[]; readonly sizes: readonly number[]; readonly piece: readonly Float32Array[] }
+
+/**
+ * The pieces a door's cut gives, hung on the vehicle where their mesh is (a part that goes whole is its mesh), then what lay deeper going back to the body as a mesh of its
+ * own (`leaveDeepSkinOnBody`): the piece keeps the door's skin. The hinge closed, `inv` the vehicle's inverse.
+ */
+export function hangPieces(host: DoorSkinHost, parts: readonly DoorSkinPart[], cuts: readonly CutPiece[], meshes: readonly Mesh[], inv: Matrix4): Mesh[] {
+  const { THREE, c } = host
+  const rel = new THREE.Matrix4()
+  const pieces: Mesh[] = parts.map((part) => {
+    const mesh = meshes[part.mesh]!
+    if (part.cut < 0) return mesh
+    const cut = cuts[part.cut]!
+    const g = new THREE.BufferGeometry()
+    cut.names.forEach((name, a) => g.setAttribute(name, new THREE.BufferAttribute(cut.piece[a]!.slice(), cut.sizes[a]!)))
+    g.setAttribute('normal', new THREE.BufferAttribute(cut.piece[cut.names.length]!.slice(), 3))
+    g.userData.crease = true
+    const pm = new THREE.Mesh(g, mesh.material)
+    pm.castShadow = true
+    pm.receiveShadow = true
+    rel.multiplyMatrices(inv, mesh.matrixWorld).decompose(pm.position, pm.quaternion, pm.scale)
+    c.vehicle.add(pm)
+    pm.updateMatrixWorld(true)
+    return pm
+  })
+  parts.forEach((part, i) => {
+    const piece = pieces[i]!
+    const flags = Array.from(part.skin, (f) => f === 1)
+    if (!flags.includes(true) || !flags.includes(false) || !piece.parent) return
+    const geometry = piece.geometry.index ? piece.geometry.toNonIndexed() : piece.geometry
+    const skin = pickTriangles(THREE, geometry, flags, true) as BufferGeometry
+    const deep = pickTriangles(THREE, geometry, flags, false) as BufferGeometry
+    if (geometry !== piece.geometry) geometry.dispose()
+    const body = new THREE.Mesh(deep, piece.material)
+    body.position.copy(piece.position)
+    body.quaternion.copy(piece.quaternion)
+    body.scale.copy(piece.scale)
+    body.castShadow = piece.castShadow
+    body.receiveShadow = piece.receiveShadow
+    piece.parent.add(body)
+    piece.geometry.dispose()
+    piece.geometry = skin
+  })
+  return pieces
 }
 
 export class DoorSkinCache {
@@ -190,22 +263,8 @@ export class DoorSkinCache {
     else if (this.quiet >= 0 && ++this.quiet >= (this.cut ? QUIET_AFTER_CUT : QUIET_FRAMES)) this.submit()
   }
 
-  /**
-   * The meshes a door or lid cuts now, as `cutPanel` finds them: what the zone reaches (a lid's region has a box of its own) that is a sheet of the body and has
-   * triangles, and for a lid the meshes that go whole only when the middle of the mesh is inside the region.
-   */
   private targetsOf(spec: DoorSkinSpec, inv: Matrix4): Target[] {
-    const { THREE, c, I } = this.host
-    const z = spec.zone
-    const lid = spec.lid
-    const found = (I.panelTargets(c, z, lid ? { ...z, box: lid.bounds } : z, inv) as Target[]).filter((t) => t.o.geometry.attributes.position!.count > 0)
-    if (!lid) return found
-    const centre = new THREE.Vector3()
-    return found.filter((t) => {
-      if (!t.whole) return true
-      I.localBox(c, t.o, inv).getCenter(centre)
-      return lid.sdf(centre.x, centre.y, centre.z) < 0
-    })
+    return doorTargets(this.host, spec, inv)
   }
 
   private miss(reason: string): null {
@@ -236,11 +295,8 @@ export class DoorSkinCache {
       return i
     }
     const doors: DoorSkinDoor[] = specs.map((spec) => {
-      const z = spec.zone
       const targets = this.targetsOf(spec, inv).map((t) => ({ mesh: add(t.o), whole: t.whole }))
-      const B = z.box
-      const lid = spec.lid ? { shape: spec.lid.shape, outward: spec.lid.outward, facing: spec.lid.facing } : undefined
-      return { id: spec.id, box: [B.x0, B.y0, B.z0, B.x1, B.y1, B.z1], axis: I.axisOf(z.dir) as number, rect: [...spec.rect], side: z.side, depth: this.host.depth, panel: this.host.panel, targets, ...(lid ? { lid } : {}) }
+      return doorJobOf(this.host, spec, targets)
     })
     const deform = ((c.deform ?? []) as Mesh[]).filter((m) => m.geometry?.attributes.position)
     const deformIds = deform.map(add)
@@ -367,40 +423,7 @@ export class DoorSkinCache {
       }
     }
     // the pieces cut out, hung on the vehicle where their mesh is, then what lay deeper going back to the body (`leaveDeepSkinOnBody`)
-    const pieces: Mesh[] = door.parts.map((part) => {
-      const mesh = snap.meshes[part.mesh]!
-      if (part.cut < 0) return mesh
-      const cut = door.cuts[part.cut]!
-      const g = new THREE.BufferGeometry()
-      cut.names.forEach((name, a) => g.setAttribute(name, new THREE.BufferAttribute(cut.piece[a]!.slice(), cut.sizes[a]!)))
-      g.setAttribute('normal', new THREE.BufferAttribute(cut.piece[cut.names.length]!.slice(), 3))
-      g.userData.crease = true
-      const pm = new THREE.Mesh(g, mesh.material)
-      pm.castShadow = true
-      pm.receiveShadow = true
-      rel.multiplyMatrices(inv, mesh.matrixWorld).decompose(pm.position, pm.quaternion, pm.scale)
-      c.vehicle.add(pm)
-      pm.updateMatrixWorld(true)
-      return pm
-    })
-    door.parts.forEach((part, i) => {
-      const piece = pieces[i]!
-      const flags = Array.from(part.skin, (f) => f === 1)
-      if (!flags.includes(true) || !flags.includes(false) || !piece.parent) return
-      const geometry = piece.geometry.index ? piece.geometry.toNonIndexed() : piece.geometry
-      const skin = pickTriangles(THREE, geometry, flags, true) as BufferGeometry
-      const deep = pickTriangles(THREE, geometry, flags, false) as BufferGeometry
-      if (geometry !== piece.geometry) geometry.dispose()
-      const body = new THREE.Mesh(deep, piece.material)
-      body.position.copy(piece.position)
-      body.quaternion.copy(piece.quaternion)
-      body.scale.copy(piece.scale)
-      body.castShadow = piece.castShadow
-      body.receiveShadow = piece.receiveShadow
-      piece.parent.add(body)
-      piece.geometry.dispose()
-      piece.geometry = skin
-    })
+    const pieces = hangPieces(this.host, door.parts, door.cuts, snap.meshes, inv)
     this.cached++
     return { pieces, dirty, shell: { panels: door.parts.map((p) => p.panel), positions: door.shellPositions, edges: { points: door.shellPoints, free: door.shellFree, first: door.shellFirst } } }
   }

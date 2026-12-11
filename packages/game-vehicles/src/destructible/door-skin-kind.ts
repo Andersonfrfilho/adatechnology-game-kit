@@ -547,7 +547,7 @@ function reaches(t: CutTri, sdf: (x: number, y: number, z: number) => number, se
 }
 
 /** One door's cut of the original meshes. */
-function cutDoor(job: DoorSkinJob, door: DoorSkinDoor): DoorSkinDoorResult {
+export function cutDoor(job: DoorSkinJob, door: DoorSkinDoor): DoorSkinDoorResult {
   const { meshes } = job
   const box = { x0: door.box[0]!, y0: door.box[1]!, x1: door.box[3]!, y1: door.box[4]! }
   const faces = door.lid ? [] : job.deform.map((i) => ({ positions: meshes[i]!.arrays[0]!, count: meshes[i]!.arrays[0]!.length / 3, matrix: meshes[i]!.rel }))
