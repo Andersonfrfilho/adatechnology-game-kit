@@ -116,6 +116,7 @@ export type { SeatOptions, DashboardOptions, InteriorOptions, BusRowsOptions } f
 export type { Puddle, PuddleLobe, Splat } from './fluids'
 export type { ZoneDef } from './zone-derive'
 export { crackedGlassMaterial } from './glass-damage'
+export { trunkCarpetMaterial } from './destructible/trunk-bay'
 export { CABIN_CATEGORIES, CABIN_MINIMUMS, CABIN_SOURCE, ENTRY_DUCK_FACTOR, cabinMinimumOf } from './cabin'
 export type { CabinCategory, CabinDoorMinimum, CabinMinimum } from './cabin'
 export { hullPlanKind, planHulls } from './hull-plan-kind'

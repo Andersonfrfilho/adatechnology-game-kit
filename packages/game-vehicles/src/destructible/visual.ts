@@ -21,7 +21,7 @@ import { closeDoorSkin, cutStripOverDoor, isDoorSeam, leaveDeepSkinOnBody, sideF
 import { DoorSkinCache } from './door-skin-cache'
 import type { CachedDoorSkin, DoorSkinCacheStats, DoorSkinSpec } from './door-skin-cache'
 export type { DoorSkinCacheStats } from './door-skin-cache'
-import { buildTrunkBay } from './trunk-bay'
+import { buildTrunkBay, TRUNK_CARPET_COLOR, TRUNK_CARPET_ROUGHNESS } from './trunk-bay'
 import { LID_FACING, LID_OUTWARD } from './lid-opening'
 import { measureLidOpening, rearPanesOf } from './lid-measure'
 import type { LidBay, LidOpening, LidRegion } from './lid-opening'
@@ -55,8 +55,7 @@ const DOOR_DEPTH = 0.07
 const DOOR_SKIN_DEPTH = 0.09
 /** A part that goes with a lid lies this near its region, metres. */
 const LID_FOLLOWER_NEAR = 0.03
-/** The carpet of the trunk and the rubber seal along its sill: a lit dark grey, never black. */
-const TRUNK_CARPET_COLOR = '#3a3c3f'
+/** The rubber seal along the trunk's sill: a lit dark grey, never black (the carpet's is `TRUNK_CARPET_COLOR`). */
 const TRUNK_SEAL_COLOR = '#2a2b2d'
 /** A part of the model within this of a door's zone and no larger than this, metres, is a part of the door (a pull, a knob, a speaker). */
 const DOOR_TRIM_MARGIN = 0.03
@@ -660,7 +659,7 @@ export class VehicleVisuals implements CreaseWork {
    * along the sill, so the opening shows the luggage space and not the dark inside of the body.
    */
   private trunkBay(bay: LidBay): void {
-    const carpet = this.I.makeMaterial(TRUNK_CARPET_COLOR, { roughness: 0.95 }).clone()
+    const carpet = this.I.makeMaterial(TRUNK_CARPET_COLOR, { roughness: TRUNK_CARPET_ROUGHNESS }).clone()
     const seal = this.I.makeMaterial(TRUNK_SEAL_COLOR, { roughness: 0.7 })
     for (const mesh of buildTrunkBay(this.THREE, { bay, carpet, seal })) this.c.vehicle.add(mesh)
   }
