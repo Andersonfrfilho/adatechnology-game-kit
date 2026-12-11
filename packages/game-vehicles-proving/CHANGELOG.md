@@ -1,5 +1,13 @@
 # @adatechnology/game-vehicles-proving
 
+## 0.4.22
+
+### Patch Changes
+
+- Updated dependencies [9f6c698]
+  - @adatechnology/game-physics@0.13.0
+  - @adatechnology/game-vehicles-driving@0.4.8
+
 ## 0.4.21
 
 ### Patch Changes

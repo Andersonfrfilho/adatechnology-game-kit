@@ -1,5 +1,12 @@
 # @adatechnology/game-weapons-three
 
+## 0.33.1
+
+### Patch Changes
+
+- Updated dependencies [9f6c698]
+  - @adatechnology/game-physics@0.13.0
+
 ## 0.33.0
 
 ### Minor Changes

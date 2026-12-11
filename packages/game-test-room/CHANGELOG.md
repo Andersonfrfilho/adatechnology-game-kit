@@ -1,5 +1,16 @@
 # @adatechnology/game-test-room
 
+## 1.19.1
+
+### Patch Changes
+
+- Updated dependencies [9f6c698]
+  - @adatechnology/game-physics@0.13.0
+  - @adatechnology/game-physics-jolt@0.9.0
+  - @adatechnology/game-destruction-three@1.12.3
+  - @adatechnology/game-kit-defaults@1.8.2
+  - @adatechnology/game-player@0.18.1
+
 ## 1.19.0
 
 ### Minor Changes

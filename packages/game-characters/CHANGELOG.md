@@ -1,5 +1,12 @@
 # @adatechnology/game-characters
 
+## 0.2.52
+
+### Patch Changes
+
+- Updated dependencies [9f6c698]
+  - @adatechnology/game-physics@0.13.0
+
 ## 0.2.51
 
 ### Patch Changes

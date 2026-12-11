@@ -1,5 +1,12 @@
 # @adatechnology/game-vehicles-driving
 
+## 0.4.8
+
+### Patch Changes
+
+- Updated dependencies [9f6c698]
+  - @adatechnology/game-physics@0.13.0
+
 ## 0.4.7
 
 ### Patch Changes
