@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { createTestRoom } from '@adatechnology/game-test-room'
-import type { TestRoom } from '@adatechnology/game-test-room'
+import { createHeadlessRoom } from '@adatechnology/game-test-room'
+import type { HeadlessRoom, TestRoom } from '@adatechnology/game-test-room'
 import {
   ARM_JOINT_LIMITS,
   FIRST_PERSON_RIG,
@@ -18,7 +18,7 @@ import { createWeaponsTestModule } from '../../src'
 import { hasWeaponModel } from '../../src/models'
 import { VIEWMODEL_NODE_NAME } from '../../src/laser-raycast'
 import { roomPhysics } from './room-physics'
-import { arsenal, stubRenderer } from './reload-room'
+import { arsenal } from './reload-room'
 
 // Every weapon of the catalogue, in each camera, held, fired and reloaded empty: each arm bends at its joints (shoulder, elbow, wrist) and only as far as a human arm does
 // (`ARM_JOINT_LIMITS`). A hand the arm cannot follow showed a wrist bent at a right angle and the forearm leaving the hand at the side (owner, 2026-11-30, HK UMP9 in first person).
@@ -56,13 +56,14 @@ const shortenArms = (avatar: ReturnType<typeof createPlayerAvatar>, arm: number)
   }
 }
 
-export const setupRoom = (camera: Camera, body: Body): { room: TestRoom; sample: (side: 'R' | 'L') => Joints | null } => {
-  const container = document.createElement('div')
-  document.body.appendChild(container)
+export const setupRoom = (
+  camera: Camera,
+  body: Body,
+): { room: HeadlessRoom; sample: (side: 'R' | 'L') => Joints | null; avatar: ReturnType<typeof createPlayerAvatar>; arms: ReturnType<typeof createFirstPersonArms> } => {
   const arms = createFirstPersonArms(THREE, {})
   const avatar = createPlayerAvatar(THREE, { cascade: false, ...(body.heightMetres ? { heightMetres: body.heightMetres } : {}) })
   if (body.arm !== 1) shortenArms(avatar, body.arm)
-  const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal, firstPersonArms: arms })
+  const room = createHeadlessRoom({ physics: roomPhysics(), THREE, catalog: [], arsenal, firstPersonArms: arms })
   rooms.push(room)
   expect(room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal })).problems).toEqual([])
   room.setAvatar(toRoomAvatar(avatar))
@@ -89,7 +90,7 @@ export const setupRoom = (camera: Camera, body: Body): { room: TestRoom; sample:
     const palm = group.localToWorld(new THREE.Vector3(0, -0.042, 0))
     return { shoulder: upper.getWorldPosition(new THREE.Vector3()), elbow: elbow.getWorldPosition(new THREE.Vector3()), wrist: group.getWorldPosition(new THREE.Vector3()), hand, joint: 0, palm, turn: hand }
   }
-  return { room, sample }
+  return { room, sample, avatar, arms }
 }
 
 /** The frames the hold has settled in (the first half second blends from the hand's last place): held and fired, not the reload's hand trips. */

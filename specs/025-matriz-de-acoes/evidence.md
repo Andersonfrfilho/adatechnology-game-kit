@@ -77,3 +77,27 @@ Sem navegador nem GPU (§9). Logs longos fora do repositório, no scratchpad da 
   testes), `game-test-room tests/headless-room.test.ts`, `game-characters-three` `action-timeline` + `hand-bite-real-room` + `first-person-arms` (41 testes)
   — passaram. `game-weapons-three` `arm-joints-first`, `arm-joints-third`, `melee-grip`, `reload-grip`: 4 arquivos, 634 testes, passaram (451 s, carga 2–9).
   `node tools/kit-audit/audit.mjs --check` — passou.
+
+### Passo 5 — `weaponDrivers`
+
+- `game-weapons-three/src/test-area/action-drivers.ts`, exportado por `./testing`: `weaponDrivers(def, { THREE, arsenal })` devolve `weapon:<id>:fire` (arma de
+  fogo, lançador, lança-chamas: `draw`, `aim`, `shot 1`, `shot 2`, `reload: <passo>`…, `reload: end`, `feed N`, `stow`), `weapon:<id>:blow` (lâmina/ferramenta:
+  `draw`, `aim`, `blow N` com o número de golpes da família como `melee-grip`, `stow`) e `weapon:<id>:throw` (lâmina, ferramenta, arremessável: `draw`, `aim`,
+  `charge` com G segurado, `throw` até a soltura da sala). Olho e mira de partida de `arm-joints`/`melee-grip` ([0, 1.7, 5] → [0, 1.6, -11]).
+- **Desvios:** (a) a assinatura leva `{ THREE, arsenal }`: as fases da recarga vêm dos clipes do modelo (`buildToolClips`), que precisam do three.js e do
+  calibre. (b) **Os estágios da recarga nem sempre estão no clipe:** os marcadores `stage` só existem quando a ação tem `family` (o M79 tem: `barrels_open`,
+  `casings_eject`, `rounds_in`, `barrels_close`); a pistola de 9 mm não tem `family`, o clipe dela não tem marcador e a regra também não emite `reload_stage`.
+  Para esses, uma fase por passo do próprio clipe (`drop_magazine + feed`, `feed 2`…; os `sound` ficam de fora). A última fase vai até o fim do clipe ou dos
+  segundos de recarga da regra, o que vier depois (pistola: clipe 0,9 s, regra 2,0 s), mais 0,5 s. As fases são janelas de tempo: o `PoseHost` não expõe
+  `tool.reloading`. (c) `aim` é a mira do caso mantida 0,5 s: mirar pela alça (botão direito) é do mouse, não de tecla, e o `PoseHost` só tem teclas.
+  (d) `tests/support/arm-joints.ts` `setupRoom` passou a montar a sala por `createHeadlessRoom` e devolve também `avatar` e `arms` (o teste do amostrador usa o
+  mesmo corpo da varredura); sem mudança de comportamento.
+- Escolha por filtro do enumerador do SDK, sem id literal: a primeira pistola desenhada (`pistol_9mm`), o primeiro lançador (`m79`), a primeira lâmina ou
+  ferramenta com massa (`hammer`; o chute e o empurrão têm massa 0, são o corpo).
+- Teste `game-weapons-three/tests/action-timeline-weapons.test.ts` (7 testes, 13,6 s): fases de cada família; pistola e lançador nas duas câmeras, parado,
+  mira reta: a palma depois do saque fica a < 2 mm da que `arm-joints` lê no mesmo quadro (sala própria, `setTool` + 60 quadros), e em `aim`/`shot N` a
+  palma fica < 2 cm do alvo e o giro ≤ 15° (limites de `arm-joints`); martelo nas duas câmeras: palma < 2 cm e giro < 12° em `aim` e nos golpes (limites de
+  `melee-grip`). Passou.
+- Portões: `game-weapons-three typecheck` — passou; `action-timeline-weapons`, `arm-joints-first`, `arm-joints-third`, `hand-on-grip-first`,
+  `hand-on-grip-third`, `handgun-reload-arms`, `melee-grip`, `reload-grip` — 8 arquivos, 986 testes, passaram (579 s, carga 11–14).
+  `node tools/kit-audit/audit.mjs --check` — passou. eslint dos arquivos — limpo.
