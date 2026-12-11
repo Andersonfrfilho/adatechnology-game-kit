@@ -23,6 +23,11 @@ task; saída longa em arquivo.
 - [ ] T1.1 🧠 Desenho do esqueleto: juntas, eixos, pais, convenção de lados, como o desenho lê o puro, como a multidão reduz. Resolve as perguntas abertas 1 e 2 com o dono.
 - [ ] T1.2 Esqueleto puro novo com as juntas que faltam; `haiku` para os renomes de lado.
 - [ ] T1.3 Rig desenhado lê o puro; some `RICH_HEIGHT_NORM`; `body-hit-matches-drawn` a zero.
+- [ ] T1.3b **Boneco anatômico** como primeira skin do esqueleto novo e skin padrão da sala: peças rígidas por segmento, juntas à mostra, dedo por dedo; camadas de leitura
+      (eixos e limites, centro de massa e apoio, contatos, rastros). Sem z-fighting (§13: `coincidentFacesOf` a zero). É nele que o dono aprova o corpo novo no print.
+- [ ] T1.3c Sala: cena de movimentos do boneco em `examples/characters-test-area`: varredura de cada junta de limite a limite, e as sequências de leitura pedidas pelo dono:
+      dedos (abrir, fechar, pinça), mãos e punhos, cotovelos, braços, pernas, alongamentos (tocar o pé, abrir as pernas, braço atrás da cabeça, torção de tronco), viradas de
+      quadril, corrida. Folha de quadros por sequência, 3 corpos dos extremos.
 - [ ] T1.4 Proporções da tabela; roupas, acessórios, armas na mão, assentos: regravar com tabela e print (goldens autorizados caso a caso pelo dono).
 
 ## Fase 2 — Juntas com limites e cadeia genérica

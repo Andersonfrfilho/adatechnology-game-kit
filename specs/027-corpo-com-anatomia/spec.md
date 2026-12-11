@@ -70,6 +70,17 @@ do SDK**, no pacote dono do movimento, nunca localmente.
 Guardas: `kit-audit` ganha a regra "pessoa só do SDK" (nenhum pacote ou exemplo fora dos donos constrói corpo, pose ou clipe: o levantamento de hoje vira a lista de pendentes,
 que só diminui); teste que percorre as salas e confere que a lista de animações de cada uma é a do catálogo.
 
+## O boneco anatômico (dono, 2026-12-11)
+"Em vez da cápsula, algo como um boneco anatômico para vermos os movimentos: dedos, braços, mãos, cotovelo, pernas, alongamentos, viradas de quadril, corrida."
+A primeira skin do corpo novo, e a skin padrão da sala de teste, é um **boneco anatômico articulado**: cada segmento do esqueleto é uma peça rígida separada, com a junta à
+mostra (esfera no ombro e no quadril, dobradiça no cotovelo, joelho e falanges), dedo por dedo, coluna em vértebras agrupadas, bacia e caixa torácica distintas, pé com
+calcanhar e ponta. Gerado só das medidas e das juntas do corpo puro (nenhum número próprio), então mostra exatamente o que o esqueleto faz, em qualquer das anatomias.
+- É a prova do princípio da skin: todo movimento é desenhado e validado no boneco; a pele, a roupa e o zumbi vêm depois e não mudam nada.
+- Camadas de leitura ligáveis na sala: eixos e arco de limite de cada junta (verde dentro, vermelho no limite), centro de massa e polígono de apoio, pontos de contato de pés
+  e mãos, rastro da mão e do pé, e raio-x com órgãos e ossos (fase 4).
+- Substitui as cápsulas e cilindros que hoje fazem papel de pessoa (o caminhante da área de vegetação, os braços da 1ª pessoa em cilindros).
+- Fica no SDK como skin de verdade (`game-characters-three`), utilizável por qualquer jogo como manequim, boneco de treino ou alvo.
+
 ## Ordem (dono, 2026-12-11)
 Primeiro o personagem base do SDK inteiro: esqueleto, anatomia, órgãos, limites, equilíbrio, reação. **Depois o zumbi vira uma variante dele**, com os ajustes que precisar, como
 dado: postura e marcha, o que cada órgão faz (só o cérebro para), respiração, dor e reação a golpe, juntas quebradas ou soltas, força. Nenhum esqueleto, limite ou tabela próprios
