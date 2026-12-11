@@ -284,11 +284,10 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   const defaultGround = options.ground ?? DEFAULT_GROUND_LAYOUT
   // the ground laid with the pits of the items in it dug, and the ladders of the items and of the module (`room-ground-works.ts`)
   const groundWorks = createRoomGroundWorks({ terrain, wakeRegion: (x, z, radius) => renderer.wakeRegion(x, z, radius), base: defaultGround })
-  const layGround = groundWorks.lay
 
   // what was spilt on a top goes with it (pushed, tipped over, broken or burnt away); a vessel that breaks and a part that leaks let their liquid fall
   const rootOf = (id: string): THREE_NS.Object3D | undefined => renderer.piece(id)?.root ?? entries.get(id)?.so.root
-  const vessels = createVessels({ world, fluids, view: fluidView })
+  const vessels = createVessels({ THREE, world, fluids, view: fluidView })
   const partLeaks = createPartLeaks({ THREE, world, fluids, rootOf })
   const topStains = createTopStains({ THREE, world, fluids, tops: arena.tops, objects: arena.objects, rootOf })
   const itemUseDefs = [...ITEM_USES, ...(options.itemUses ?? [])]
@@ -1361,7 +1360,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     burningStains.length = 0
     // every fire sound goes with the fires (the renderer's parts are cleared below without their burn_end)
     kit.sound.destruction?.reset()
-    layGround(defaultGround)
+    groundWorks.lay(defaultGround)
     for (const id of [...entries.keys()]) if (!entries.get(id)?.arena) removeEntry(id)
     clearLoose()
     for (const e of entries.values()) {
@@ -2505,7 +2504,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     camera,
     world,
     renderer,
-    effects: vfx.world,
+    effects: vfx.world, fires: vfx, holdLiquid: vessels.held.hold,
     arsenal,
     objects: () => [...entries.values()].filter((e) => !e.arena).map((e) => e.so.root),
     bodies: crossingBodies,
@@ -3799,6 +3798,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   let qualityName: 'low' | 'medium' | 'high' = quality
 
   const syncContainers = (sdt: number): void => {
+    vessels.held.sync(sdt)
     const drinkingHeld = useItemPlayer !== null && (useItemName === 'drink' || useItemName === 'sip' || useItemName === 'chug')
     for (const e of entries.values()) {
       if (!e.containerId) continue
@@ -4305,8 +4305,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     groundAt,
     // the terrain's material where the floor is the top; a table or a counter answers undefined (the module's default)
     surfaceAt: (x, z) => (Math.max(sceneryTopAt(x, z), restingTopAt(x, z)) > terrain.heightAt(x, z) ? undefined : terrain.columnAt(x, z).material),
-    setGround: (layout) => layGround(layout),
-    setLadders: groundWorks.setHostLadders, ...groundHostOf(kit.ground, fluids), ...physicsHostOf({ physics: { services: kit.physics.services && player.ignoringOwnBody(kit.physics.services) } }, options.workers),
+    setGround: (layout) => groundWorks.lay(layout),
+    setLadders: groundWorks.setHostLadders, ...groundHostOf(kit.ground, fluids), holdLiquid: vessels.held.hold, ...physicsHostOf({ physics: { services: kit.physics.services && player.ignoringOwnBody(kit.physics.services) } }, options.workers),
     effects: vfx,
     particleLimit: () => options.debris?.particleLimit ?? DEFAULT_PARTICLE_LIMIT,
     lights,
@@ -4627,7 +4627,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     clear()
     const mod = [...modules.values()].find((m) => m.id === area || m.group === area)
     groundWorks.setHostLadders([])
-    layGround(mod?.ground ?? DEFAULT_GROUND_LAYOUT)
+    groundWorks.lay(mod?.ground ?? DEFAULT_GROUND_LAYOUT)
     const label = mod?.group ?? S.groups[area] ?? area
     ui?.showGroup(label)
     activeBench = mod && benches.has(mod.id) ? mod.id : lastBench()

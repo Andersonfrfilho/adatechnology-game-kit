@@ -1,8 +1,10 @@
 import { markKitOrigin } from '@adatechnology/game-contracts'
+import type { VesselShape } from '@adatechnology/game-contracts'
 import type * as THREE_NS from 'three'
 
 import { explosiveCollider } from './engine-loose'
 import type { LooseCollider } from './engine-loose'
+import { vesselOf } from './fx/vessel-liquid'
 import { buildWeaponModelById } from './models'
 import { buildExplosiveModel } from './models/explosives'
 import { modelKit } from './models/kit'
@@ -22,6 +24,8 @@ export interface ProjectileModel {
   readonly body?: LooseCollider
   /** An arrow's nock: metres from the origin back along `axis` to where the string takes it (the arrow's own origin on the bow's string). */
   readonly nock?: number
+  /** The vessel it is (a molotov's bottle): its mark at the inner bottom centre and inner shape, where the host draws what the explosive is filled with. */
+  readonly vessel?: { readonly object: THREE_NS.Object3D; readonly shape: VesselShape }
 }
 
 /**
@@ -68,5 +72,6 @@ function explosiveProjectile(THREE: typeof THREE_NS, query: ProjectileQuery): Pr
   model.position.sub(centre)
   holder.add(model)
   const body = query.kind === 'grenade' && query.explosive !== undefined ? explosiveCollider(THREE, query.explosive) : undefined
-  return { model: holder, axis: [0, 1, 0], ...(body ? { body } : {}) }
+  const vessel = vesselOf(holder)
+  return { model: holder, axis: [0, 1, 0], ...(body ? { body } : {}), ...(vessel ? { vessel } : {}) }
 }

@@ -46,7 +46,14 @@
     "burnRate": 150,
     "burnTolerance": 0.15,
     "ignition": {
-      "seconds": 1.2
+      "seconds": 1.2,
+      "flame": 0.06,
+      "smoke": 0.6,
+      "with": "lighter"
+    },
+    "contents": {
+      "liquid": "fuel",
+      "liters": 0.5
     },
     "triggers": [
       "impact"

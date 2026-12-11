@@ -602,6 +602,12 @@ export interface ModuleHost {
   onCrater?(listener: (crater: GroundLoss) => void): () => void
   /** Runs a liquid out of a point of the world (a broken pipe) until the returned function is called. A host without liquids leaves it out. */
   addTap?(tap: HostTap): () => void
+  /**
+   * Puts a liquid of the host's liquids in an object the module draws and moves itself (the fuel in a molotov's bottle in the hand): the host draws it in `object` (a
+   * three.js `Object3D`, its +Y the vessel's up and its origin the inner bottom centre) and keeps it on the object's pose every frame, so it levels as the object tilts.
+   * The returned function takes it out. A host without liquids leaves it out.
+   */
+  holdLiquid?(object: unknown, liquid: HostLiquid): () => void
   tool(): HostTool
   /** The player now: where, which way, crouching, how fast and how the camera follows. A `player` event tells when crouching or the camera mode changes. */
   player(): PlayerState
@@ -814,6 +820,11 @@ export interface HostSeating {
   stand(): boolean
   /** The seat the player is on, or null. */
   readonly current: HostSeatState | null
+}
+
+/** A liquid in an object a module draws (`ModuleHost.holdLiquid`): the container the host's liquids keep for it. */
+export interface HostLiquid {
+  readonly container: ContainerSpec
 }
 
 /** A liquid running out of a fixed point (`ModuleHost.addTap`): the host's liquids (`game-fluids` ids: `water`, `sewage`...) at `rate` litres per second. */

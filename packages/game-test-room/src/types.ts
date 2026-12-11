@@ -23,7 +23,7 @@ import type { GraphicsScreen } from '@adatechnology/game-graphics/screen'
 import type { Arsenal, TriggerResult, WeaponDef, WeaponState } from '@adatechnology/game-weapons'
 import type { SpriteKindDef, VfxWorld } from '@adatechnology/game-vfx'
 import type { Terrain, TerrainBudget } from '@adatechnology/game-terrain'
-import type { EffectSink, GroundExcavation, GroundLayout, ItemLadder, Knock, WorkerCoordinator } from '@adatechnology/game-contracts'
+import type { EffectSink, GroundExcavation, GroundLayout, ItemLadder, Knock, VesselShape, WorkerCoordinator } from '@adatechnology/game-contracts'
 import type { SchedulerStats } from '@adatechnology/game-runtime'
 import type { Material, Rolling, ShapeDesc } from '@adatechnology/game-physics'
 import type { FilmBridge, FluidRenderer } from '@adatechnology/game-fluids-three'
@@ -214,6 +214,8 @@ export interface ProjectileModel {
   nock?: number
   /** What the engine makes of it when the room steps its pieces with one: the collider of the model (centred on it), its mass and how it rolls. Without it the room flies the projectile itself. */
   body?: ProjectileBody
+  /** The vessel it is (a molotov's bottle): the mark at its inner bottom centre and its inner shape, where what the explosive is filled with (`ExplosiveDef.contents`) is drawn. */
+  vessel?: { readonly object: THREE_NS.Object3D; readonly shape: VesselShape }
 }
 
 /** The body of a thrown projectile in the physics engine. */
