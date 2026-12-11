@@ -85,7 +85,7 @@ desenhadas, o jogador não tem corpo de acerto, e braços e pernas do avatar usa
 - Nada no jogo. three.js só em `*-three`.
 
 ## Fora
-Rosto falante, dedos independentes por tendão, roupa com simulação, ragdoll ativo completo (fica o equilíbrio por centro de massa; ragdoll de vivo é decisão depois da fase 4).
+Dedos independentes por tendão, roupa com simulação, ragdoll ativo completo (fica o equilíbrio por centro de massa; ragdoll de vivo é decisão depois da fase 4).
 
 ## Riscos ditos antes
 - Mudar proporção e tamanho redesenha todo personagem: goldens de pessoas, zumbis, roupas, armas na mão, assentos de veículo e móveis mudam. É a fase mais cara; vai com tabela

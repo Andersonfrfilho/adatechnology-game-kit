@@ -49,6 +49,14 @@ task; saída longa em arquivo.
 
 - [ ] T4.1 Respiração de tórax e ombros ligada ao fôlego; dado por tipo; 1ª pessoa acompanha.
 - [ ] T4.2 Olhos: piscar e olhar com limite; levantar antes o que o rosto desenhado tem.
+- [ ] T4.2b 🧠 Desenho do rosto (dono, 2026-12-11: "animações do rosto, piscar, cabelo, falar"): o rosto como parte do esqueleto e não da skin: mandíbula (já existe),
+      pálpebras, sobrancelhas, cantos da boca, lábios, bochechas como canais anatômicos (0–1 ou graus, com limite), que toda skin de rosto lê pelo contrato `BodySkin`. Levantar
+      antes o que o rosto desenhado tem hoje.
+- [ ] T4.2c Piscar (espontâneo, por foco, ao levar susto ou golpe) e expressões base (neutro, dor, esforço, medo, raiva, cansaço) ligadas ao estado do corpo (ferida, fôlego).
+- [ ] T4.2d Falar: boca dirigida pelo som (visemas a partir do áudio ou do texto da fala; `game-audio` e `game-stories` são os donos da fala: levantar o que existe), com
+      respiração e cabeça acompanhando. Sem voz gravada, a boca segue o ritmo do texto.
+- [ ] T4.2e Cabelo: cadeia secundária simulada presa à cabeça (o caso geral de "peça solta" do princípio da skin): balança com o movimento e o vento (`game-weather`), não
+      atravessa ombros nem chapéu, comprimento e rigidez como dado do penteado. Orçamento por faixa; a multidão usa cabelo rígido.
 - [ ] T4.3 Reação a golpe por zona × lado × força; o jogador apanha com zona; o golpe do jogador alcança as pernas. Guarda: toda combinação tem reação dentro dos limites.
 
 - [ ] T4.4 🧠 Desenho dos órgãos: lista, volumes (elipsoides/cápsulas no quadro do segmento), tabela de posição com fonte, ossos que protegem, consequência por órgão como dado.
