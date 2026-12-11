@@ -5,7 +5,7 @@ import { LIGHT_PRIORITY } from '@adatechnology/game-render-three'
 import { shapeGeometries } from '@adatechnology/game-shapes-three'
 import type { LightBudget, SourceHandle } from '@adatechnology/game-render-three'
 import { DEFAULT_POLES } from '@adatechnology/game-urban'
-import type { DistributionSpec, LampShares, PoleDef } from '@adatechnology/game-urban'
+import type { DistributionSpec, LampShares, ModularSupportSpec, PoleDef } from '@adatechnology/game-urban'
 import { networkLampsOf, slotsOfPole } from '@adatechnology/game-urban/networks'
 import type { NetworkLamp, NetworkSurface, UtilityNetworks } from '@adatechnology/game-urban/networks'
 
@@ -13,6 +13,8 @@ import { flickerGroupOf, flickerGroupPhase, flickerLevel, physicalIntensityOf } 
 import { drawPieces } from './draw-pieces'
 import { drawWires } from './draw-wires'
 import type { SpanRange } from './draw-wires'
+import { drawModularNodes, worldAnchorOf } from './modular-draw'
+import type { ModularPoleRegistry, ModularSignalAspect } from './modular-draw'
 import { piecesOf } from './pieces'
 import { indexOf, poleFramesOf, worldOf } from './pole-frames'
 import { guysOf, wireRunsOf } from './wire-runs'
@@ -33,6 +35,8 @@ export type NetworkDrawOptions = {
   readonly surfaceAt?: (x: number, z: number) => NetworkSurface
   /** The pole registry the nodes' `spec` ids are read from (`urban.poles`). Default the kit's `DEFAULT_POLES`. */
   readonly poles?: { get(id: string): { readonly def: PoleDef } }
+  /** Modular pole/tower/signal/CCTV registry (`DEFAULT_MODULAR_SUPPORTS` fallback when omitted or missing an id). */
+  readonly modularPoles?: ModularPoleRegistry
   /** Spans within this of the focus (`setFocus`) are tubes, the others lines. Default 90 m. */
   readonly nearDistance?: number
   readonly root?: THREE_NS.Object3D
@@ -56,7 +60,28 @@ export type DrawnNetworks = {
   animate(t: number): void
   /** Cuts or gives back the power of street lights (`light` node ids, a `NetworkOutage.lights`): a cut lamp's lens goes dark and its light out. */
   setLampsPowered(ids: readonly string[], on: boolean): void
+  /** Hides a modular node's instanced parts (e.g. while promoted to active physics/destruction). */
+  hidePole(id: string): void
+  /** Restores a previously hidden modular node's instanced parts. */
+  restorePole(id: string): void
+  /** Hides or restores a single span by id in both near tubes and far lines. */
+  setSpanVisible(id: string, visible: boolean): void
+  /** Switches a traffic signal node's aspect (`'red' | 'amber' | 'green' | 'off'`). */
+  setSignalAspect(id: string, aspect: ModularSignalAspect): void
+  /** Cuts or restores power to CCTV nodes. */
+  setCctvPowered(ids: readonly string[], on: boolean): void
   dispose(): void
+}
+
+const isDistributionSpecResolver = (poles: NetworkDrawOptions['poles']): ((id: string) => boolean) => {
+  return (id) => {
+    try {
+      const def = poles ? poles.get(id).def : DEFAULT_POLES.find((pole) => pole.id === id)
+      return def !== undefined && slotsOfPole({ id, shape: 'distribution', spec: def.spec }) !== undefined
+    } catch {
+      return false
+    }
+  }
 }
 
 const specResolver = (poles: NetworkDrawOptions['poles']): ((id: string) => DistributionSpec) => {
@@ -67,6 +92,8 @@ const specResolver = (poles: NetworkDrawOptions['poles']): ((id: string) => Dist
   }
 }
 
+export type { ModularSupportSpec }
+
 /**
  * Draws the aerial networks of `game-urban/networks`: the distribution poles (masts instanced per spec, hardware and cylinders instanced), the
  * conductors merged per class with the sag the network was laid with, guys at the corner and end poles, the lamps lit by their state
@@ -74,15 +101,33 @@ const specResolver = (poles: NetworkDrawOptions['poles']): ((id: string) => Dist
  */
 export function drawNetworks(THREE: Three, { networks, options, budget, physicalLights }: { readonly networks: UtilityNetworks; readonly options: NetworkDrawOptions; readonly budget?: LightBudget; readonly physicalLights?: boolean }): DrawnNetworks {
   const root = markKitOrigin(options.root ?? new THREE.Group(), { owner: 'game-urban-three', kind: 'networks' })
+  const isDist = isDistributionSpecResolver(options.poles)
   const specOf = specResolver(options.poles)
   const index = indexOf(networks)
-  const frames = new Map(poleFramesOf({ networks, index, specOf }).map((frame) => [frame.id, frame]))
+  const modular = drawModularNodes(THREE, {
+    networks,
+    ...(options.modularPoles ? { modularPoles: options.modularPoles } : {}),
+    isNight: options.isNight ?? false,
+    isDistributionSpec: isDist,
+  })
+  const legacyNetworks: UtilityNetworks =
+    modular.nodes.size === 0
+      ? networks
+      : { ...networks, nodes: networks.nodes.filter((node) => !modular.nodes.has(node.id)) }
+  const frames = new Map(poleFramesOf({ networks: legacyNetworks, index, specOf }).map((frame) => [frame.id, frame]))
   const guys = guysOf({ index, frames, ...(options.surfaceAt ? { surfaceAt: options.surfaceAt } : {}) })
-  const wires = drawWires(THREE, { runs: wireRunsOf({ frames, index }, networks.edges), guys })
+  const wires = drawWires(THREE, {
+    runs: wireRunsOf(
+      { frames, index, ...(modular.nodes.size > 0 ? { modularNodes: modular.nodes } : {}) },
+      networks.edges,
+    ),
+    guys,
+  })
   const pieces = piecesOf({ frames, index, guys })
   const drawn = drawPieces(THREE, { masts: pieces.masts, boxes: pieces.boxes, cylinders: pieces.cylinders, specOf })
   const lamps = networkLampsOf({ networks, shares: options.lamps ?? ALL_LAMPS_WORK, isNight: options.isNight ?? false })
   const byPole = new Map(lamps.map((lamp) => [lamp.pole, lamp]))
+  const lampById = new Map(lamps.map((lamp) => [lamp.id, lamp]))
   const lensMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff })
   const lenses = new THREE.InstancedMesh(new (shapeGeometries(THREE).BoxGeometry)(1, 1, 1), lensMaterial, Math.max(pieces.lenses.length, 1))
   lenses.name = 'network:lenses'
@@ -107,10 +152,17 @@ export function drawNetworks(THREE: Three, { networks, options, budget, physical
   const intensities = new Map<string, number>()
   for (const lamp of lamps) {
     const frame = frames.get(lamp.pole)
-    if (!lamp.on || !frame || !budget) continue
-    const { light } = frame.spec
+    const modEntry = frame ? undefined : modular.nodes.get(lamp.pole)
+    if (modEntry) modular.setNodeLit(lamp.pole, lamp.on)
+    if (!lamp.on || !budget) continue
+    const light = frame ? frame.spec.light : modEntry?.spec.light
+    if (!light) continue
     const bulb = new THREE.Object3D()
-    bulb.position.set(...worldOf(frame, [light.reach ?? frame.spec.lamp.reach, light.y, light.z ?? 0]))
+    if (frame) {
+      bulb.position.set(...worldOf(frame, [light.reach ?? frame.spec.lamp.reach, light.y, light.z ?? 0]))
+    } else if (modEntry) {
+      bulb.position.set(...worldAnchorOf(modEntry.node, [light.reach ?? 0, light.y, light.z ?? 0]))
+    }
     root.add(bulb)
     const intensity = physicalLights ? physicalIntensityOf({ intensity: light.intensity, distance: light.distance, decay: 2, y: light.y }) : light.intensity
     const source = budget.addSource({ owner: 'urban.light', priority: LIGHT_PRIORITY.street, color: light.color, intensity, distance: light.distance, decay: 2, position: [0, 0, 0], follow: bulb })
@@ -121,14 +173,14 @@ export function drawNetworks(THREE: Three, { networks, options, budget, physical
       animators.push((t) => source.update({ intensity: cut.has(lamp.id) ? 0 : intensity * flickerLevel(t, phase) }))
     }
   }
-  root.add(...drawn.meshes, ...wires.near, wires.far, lenses)
+  root.add(...drawn.meshes, ...modular.meshes, ...wires.near, wires.far, lenses)
   const nearDistance = options.nearDistance ?? NEAR_DISTANCE
   return {
     root,
     lamps,
     lights,
     spans: wires.spans,
-    drawCalls: () => ({ near: [...drawn.meshes, ...wires.near, lenses].filter((mesh) => mesh.visible && (!(mesh instanceof THREE.InstancedMesh) || mesh.count > 0)).length, far: wires.far.visible ? 1 : 0 }),
+    drawCalls: () => ({ near: [...drawn.meshes, ...modular.meshes, ...wires.near, lenses].filter((mesh) => mesh.visible && (!(mesh instanceof THREE.InstancedMesh) || mesh.count > 0)).length, far: wires.far.visible ? 1 : 0 }),
     setFocus: (x, z) => wires.setFocus(x, z, nearDistance),
     animate(t) {
       for (const step of animators) step(t)
@@ -142,16 +194,27 @@ export function drawNetworks(THREE: Three, { networks, options, budget, physical
         else cut.add(id)
         const slots = on ? lensSlots.get(id) : lensSlots.get(`${id}:unlit`)
         for (const { slot, color: lens } of slots ?? []) lenses.setColorAt(slot, color.set(lens))
+        const lamp = lampById.get(id)
+        if (lamp && modular.nodes.has(lamp.pole)) modular.setNodeLit(lamp.pole, on)
+        else if (modular.nodes.has(id)) modular.setNodeLit(id, on)
         const light = lights.find((entry) => entry.lamp.id === id)
         light?.source.update({ intensity: on ? (intensities.get(id) ?? 0) : 0 })
       }
       if (lenses.instanceColor) lenses.instanceColor.needsUpdate = true
+    },
+    hidePole: (id) => modular.hideNode(id),
+    restorePole: (id) => modular.restoreNode(id),
+    setSpanVisible: (id, visible) => wires.setSpanVisible(id, visible),
+    setSignalAspect: (id, aspect) => modular.setSignalAspect(id, aspect),
+    setCctvPowered(ids, on) {
+      for (const id of ids) modular.setNodeLit(id, on)
     },
     dispose() {
       for (const light of lights) light.source.remove()
       root.parent?.remove(root)
       wires.dispose()
       drawn.dispose()
+      modular.dispose()
       lenses.dispose()
       lenses.geometry.dispose()
       lensMaterial.dispose()

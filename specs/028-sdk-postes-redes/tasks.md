@@ -37,7 +37,7 @@ Aceite de toda task:
 > 🤖 Modelo: `flash` (`T2.1` e `T2.3` são 🧠 — `pro`; `T2.5` → `flash_lite`)
 
 - [x] T2.1 🧠 Desenho do `buildPoleAssembly` único (§17) em `packages/game-urban-three/src/networks/pole-assembly.ts`: a mesma descrição gera matrizes para `InstancedMesh` (Tier 0) e raiz `THREE.Group` com `userData.solids` + `userData.destructionPart` + `markKitOrigin` (Tier 1 e sala de teste).
-- [ ] T2.2 Instancing e buffers mesclados estendidos em `game-urban-three/src/networks/`: suportar os 19 cabeçotes modulares, bandeira, CCTV, semáforo (lentes R/A/V), solar (painel + bateria), catenária ferroviária (mensageiro + contato + pêndulos), pórticos, torres 69–500 kV, `riser_pole` e `guy_wire` + âncoras.
+- [x] T2.2 Instancing e buffers mesclados estendidos em `game-urban-three/src/networks/`: suportar os 19 cabeçotes modulares, bandeira, CCTV, semáforo (lentes R/A/V), solar (painel + bateria), catenária ferroviária (mensageiro + contato + pêndulos), pórticos, torres 69–500 kV, `riser_pole` e `guy_wire` + âncoras.
 - [ ] T2.3 🧠 `PolePromotionManager` em `game-urban-three/src/networks/pole-promotion.ts`:
       - espacialização leve (Tier 0) para tiro/explosão/veículo;
       - promoção via `DeferredQueue` + `PoleDestructionPort` (sem importar `game-destruction-three`);
