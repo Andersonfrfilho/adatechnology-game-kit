@@ -48,6 +48,7 @@ do checklist que a guarda pega como cobertura principal ou parcial.
 
 | Fase | Guardas | Itens que pegam | Custo de escrever | Por que nesta ordem |
 |---|---|---|---|---|
+| A | A2, A15 (+e), A14, A19, A18, folha de aprovação | animação de §1, §2, §7, §9.2, §10 | alto (A2) | decisão do dono em 2026-12-11: animação é o maior gargalo (≈18% dos commits, itens reabertos sem prova); a régua vem antes de qualquer correção nova |
 | 0 | A0 matriz, `actionFuzz`, contrato `ActionCase` | 0 (pega o futuro) | médio | toda guarda seguinte se registra na matriz |
 | 1 | A1, A3, A4, A2 (armas) | 13 (1.3–1.8, 2.1–2.4, 2.7 + extensões de 1.1, 1.2) | alto (A2) | §1 é a prioridade do dono; §2 sai junto, mesmo pacote |
 | 2 | A12, A13 (veículos) | 7 (4.1, 4.3, 4.4, 4.7, 4.9, 4.11, 4.12) | médio | maior bloco depois das armas; o sedã D3/D4 entra como dívida |

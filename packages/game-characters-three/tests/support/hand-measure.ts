@@ -4,7 +4,7 @@ import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 import { itemFluid, standsUpright } from '@adatechnology/game-items'
 import { buildItem, shapeOf } from '@adatechnology/game-items-three'
 import type { DrawableItem } from '@adatechnology/game-items-three'
-import { createTestRoom } from '@adatechnology/game-test-room'
+import { createHeadlessRoom } from '@adatechnology/game-test-room'
 import type { TestRoom, TestRoomItem } from '@adatechnology/game-test-room'
 import { expect } from 'vitest'
 import * as THREE from 'three'
@@ -14,10 +14,7 @@ import { roomPhysics } from './room-physics'
 
 export type Side = 'R' | 'L'
 
-export const stubRenderer = (): THREE.WebGLRenderer => {
-  const dom = document.createElement('canvas')
-  return { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
-}
+export { headlessRenderer as stubRenderer } from '@adatechnology/game-test-room'
 
 export const goods = (id: string): DrawableItem & { readonly weight?: number } => GOODS_ITEMS.find((item) => item.id === id) as unknown as DrawableItem & { readonly weight?: number }
 
@@ -46,9 +43,7 @@ export const CHEESE = itemOf('cheese', { use: { clip: 'eat_food', consumes: true
 
 export const setup = (items: TestRoomItem[], dominantHand: Side, withArms = false) => {
   const arms = withArms ? createFirstPersonArms(THREE, { rig: { elbowView: [null, null] }, hideWhenIdle: true, clips: defaultCharacterClips().firstPersonClips }) : undefined
-  const container = document.createElement('div')
-  document.body.appendChild(container)
-  const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: items, renderer: stubRenderer(), ui: false, scenery: { table: null, shelf: null }, dominantHand, ...(arms ? { firstPersonArms: arms } : {}) })
+  const room = createHeadlessRoom({ physics: roomPhysics(), THREE, catalog: items, scenery: { table: null, shelf: null }, dominantHand, ...(arms ? { firstPersonArms: arms } : {}) })
   const avatar = createPlayerAvatar(THREE)
   const body = toRoomAvatar(avatar, defaultCharacterClips())
   room.setAvatar(body)

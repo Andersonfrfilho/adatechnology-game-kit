@@ -1,17 +1,14 @@
 import { expect } from 'vitest'
 import * as THREE from 'three'
 import { createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
-import { createTestRoom } from '@adatechnology/game-test-room'
+import { createHeadlessRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar, TestRoom } from '@adatechnology/game-test-room'
 
 type HandState = ReturnType<TestRoom['handState']>
 import { createArsenal } from '@adatechnology/game-weapons'
 import { roomPhysics } from './room-physics'
 import { createWeaponsTestModule } from '../../src'
-export function stubRenderer(): THREE.WebGLRenderer {
-  const dom = document.createElement('canvas')
-  return { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
-}
+export { headlessRenderer as stubRenderer } from '@adatechnology/game-test-room'
 
 export const arsenal = createArsenal({ seed: 1, rules: { faults: false } })
 
@@ -24,9 +21,7 @@ export function disposeRooms(): void {
 }
 
 export function setup(): { room: TestRoom; last: () => HandState } {
-  const container = document.createElement('div')
-  document.body.appendChild(container)
-  const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal })
+  const room = createHeadlessRoom({ physics: roomPhysics(), THREE, catalog: [], arsenal })
   rooms.push(room)
   expect(room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal })).problems).toEqual([])
   const avatar: RoomAvatar = { root: new THREE.Group(), update: () => undefined, strike: () => null }
@@ -44,9 +39,7 @@ export const keyR = (): boolean => window.dispatchEvent(new KeyboardEvent('keydo
 
 /** A room with the player's real body (its pouches, its arms): `view` is the camera the reload is watched from. */
 export function setupWithBody(view: 'first' | 'third'): { room: TestRoom; last: () => HandState; slotAt: (name: string) => THREE.Vector3 | null } {
-  const container = document.createElement('div')
-  document.body.appendChild(container)
-  const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal })
+  const room = createHeadlessRoom({ physics: roomPhysics(), THREE, catalog: [], arsenal })
   rooms.push(room)
   expect(room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal })).problems).toEqual([])
   const avatar = createPlayerAvatar(THREE)

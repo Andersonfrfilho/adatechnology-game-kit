@@ -214,8 +214,7 @@ Todas: `REPORT=1` primeiro, depois ledger que só diminui (`checkCatalogueLedger
   visível na fase está dentro do frustum e com escala > 0 (as duas mãos que "somem" na calibre 12); (d) a parte que corta ou bate (lâmina, cabeça) está
   presa à pega: a distância lâmina–pega no espaço da mão é a do modelo, ± 5 mm (machado com a lâmina no ar).
 - **CI, matriz completa** (resposta do dono 2). **Custo:** ≈ 180 armas × 2 câmeras × 2 andares × 3 miras = ≈ 2160 testes, cada um com a linha do tempo
-  inteira (≈ 8 ações × 24 amostras); ≈ 0,2–0,4 s por teste, ≈ 7–14 min de CPU. Dividida em 6 arquivos (câmera × mira), cada um com `it.each` por arma ×
-  andar (≈ 360 testes, ≈ 70–145 s por arquivo); `game-weapons-three` passa de 4 para 8 shards (ver "Divisão no CI").
+  inteira (≈ 8 ações × 24 amostras); ≈ 0,2–0,4 s por teste, ≈ 7–14 min de CPU. Medido na TA.0 (2026-12-11): ≈ 1–1,2 s por caso, ≈ 40 min de CPU; 6 arquivos não cabem em 150 s. Decisão do dono: matriz completa no CI em ≈ 20 arquivos (câmera × mira × terço do arsenal) e ≈ 16 shards em `game-weapons-three`; o número exato sai da medição do passo 6 da TA.0.
 - **Mutação:** inverter a mão de `round_in` do Colt Python faz falhar; zerar a escala da mão esquerda num quadro da recarga da CBC Pump faz falhar.
 - **Não cobre:** o polegar que some ao mirar (1.7) só se a malha do dedo existir como osso; se for malha fundida, fica com A14 (corte de malha).
 - **Invariante:** I6 (1ª espelha a 3ª: a posição da mão no mundo é a mesma nas duas, ± 2 cm) e I11 (mão presa ao que segura). **Classe futura:** arma
@@ -354,7 +353,9 @@ Todas: `REPORT=1` primeiro, depois ledger que só diminui (`checkCatalogueLedger
 - **Mora:** `game-characters-three/tests/hand-uses-catalogue.test.ts`, enumerando `hand-uses.json` (`game-items`) e `item-uses.json` (`game-fluids`).
 - **Predicado:** para todo uso × {1ª, 3ª} em 24 amostras: (a) o item da mão fica do lado da palma (normal da palma · item > 0) e não cruza a cápsula
   da mão (escova, sabonete); (b) cotovelo entre 5° e 150°, punho a ≤ 80° (braço torto); (c) uso declarado bimanual espelhado tem as mãos espelhadas no
-  plano do corpo (lavar as mãos); (d) mão que gira uma parte gira para o mesmo lado da parte (sinal da velocidade angular igual: registro do chuveiro).
+  plano do corpo (lavar as mãos); (d) mão que gira uma parte gira para o mesmo lado da parte (sinal da velocidade angular igual: registro do chuveiro);
+  (e) em comer e beber, o item fica na boca, ± 3 cm, durante toda a janela declarada da mordida ou do gole, não só no quadro da mordida (estende o
+  `mouth-sweep`, acrescentado em 2026-12-11).
 - **CI.** **Custo:** < 20 s. **Mutação:** inverter o sinal do giro da mão do registro faz (d) falhar.
 - **Não cobre:** se o gesto parece natural (print). **Invariante:** I11. **Classe futura:** uso novo das mãos.
 
@@ -371,6 +372,36 @@ Todas: `REPORT=1` primeiro, depois ledger que só diminui (`checkCatalogueLedger
 - **Predicado:** toda tecla registrada pela sala ou por um módulo carregado aparece no F1; o log baixado cobre a sessão inteira (linhas de
   desempenho repetidas resumidas) e, quando corta, tem a linha de aviso com quantas linhas saíram.
 - **CI.** **Custo:** < 2 s. **Mutação:** registrar uma tecla sem texto de ajuda faz falhar. **Classe futura:** tecla nova de qualquer módulo.
+
+### A18 — Arremesso solta na hora certa (C02, acrescentada em 2026-12-11)
+- **Por quê:** a A2 confere a mão na pega durante o arremesso, mas não o objeto saindo dela. Hoje o momento da soltura é decidido na sala
+  (`game-test-room/src/weapon-throw.ts`, `host.release`), não no SDK: a guarda não tem o que ler e cada sala pode soltar num quadro diferente (§17).
+- **Pré-requisito (🧠):** a soltura vira dado do SDK: o clipe de arremesso declara a amostra de soltura (e, na granada, a do pino; no molotov, a do
+  pavio aceso) no pacote dono do arremesso (`game-weapons`/`game-weapons-three`, decisão validada com `architect`); a sala só lê.
+- **Mora:** `game-weapons-three/tests/throw-release-catalogue.test.ts`.
+- **Predicado:** para toda arma arremessável (granada, molotov, faca, ferramenta com `thrown`) × {1ª, 3ª} × {mira alta, reta, baixa}, em 24 amostras:
+  (a) antes da amostra de soltura, o objeto está na pega da mão, ± 2 cm; (b) na soltura, a posição inicial do corpo rígido é a da mão, ± 2 cm, e a
+  velocidade inicial está a ≤ 10° da direção da mão naquela amostra; (c) depois da soltura nada fica desenhado na mão; (d) a ordem dos estados é a
+  declarada (pino antes da soltura; pavio aceso antes da soltura).
+- **CI.** **Custo:** ≈ 30 armas × 2 × 3 × 24 amostras: < 15 s. **Mutação:** atrasar a soltura em 6 amostras faz (a) e (b) falharem.
+- **Não cobre:** o arco do voo (A7). **Invariante:** I11. **Classe futura:** arremessável novo, câmera nova.
+
+### A19 — Articulações do corpo inteiro em toda pose de ação (C21, C22, acrescentada em 2026-12-11)
+- **Por quê:** `ARM_JOINT_LIMITS` (`game-characters-three/src/joint-limits.ts`) só tem cotovelo e punho, e só as armas são medidas contra ele.
+  Ombro, coluna, pescoço, quadril, joelho e tornozelo não têm limite, e é aí que estão o 10.19b (junta furando a pele) e os golpes que torcem o tronco.
+- **Mora:** limites em `joint-limits.ts` (`BODY_JOINT_LIMITS`, cada número com a fonte anatômica citada no comentário; a lista vai ao dono antes de a
+  guarda ligar); teste em `game-characters-three/tests/body-joints-catalogue.test.ts`.
+- **Predicado:** para toda pose que uma ação põe no corpo (locomoção parado/andando/correndo/agachado, todo golpe de `attack-clips.json`, todo estágio
+  de recarga, todo uso da A15, pegar do chão e do armário, arremesso) × {1ª, 3ª}, em 24 amostras: (a) toda junta dentro do seu limite; (b) a esfera de
+  toda junta fica dentro da cápsula da pele do segmento (10.19b).
+- **CI.** **Custo:** ≈ 150 poses × 2 × 24 amostras: < 30 s, 2 arquivos (por câmera). **Mutação:** joelho hiperestendido em 10° num quadro do correr faz
+  (a) falhar.
+- **Não cobre:** se o movimento parece natural (folha de aprovação). **Invariante:** I11. **Classe futura:** clipe novo, golpe novo, uso novo.
+
+### Folha de aprovação de animação (acrescentada em 2026-12-11)
+O que a guarda não decide (o gesto parece natural?) o dono decide de olho, numa folha por classe: família × ação × câmera × mira, tiras de quadros
+(0, 6, 12, 18, 24) geradas pelo `writeStrip` de `tools/check-area/phase-zero.mjs`. Roda à mão (`pnpm check:<área> --sheet=<ação>`) e na rodada noturna
+para as classes cujos arquivos de animação mudaram no dia; nunca no CI (§9). Todo PR que corrige animação anexa a folha da classe que mexeu.
 
 ## O que pega no futuro
 
