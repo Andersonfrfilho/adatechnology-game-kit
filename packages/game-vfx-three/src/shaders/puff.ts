@@ -28,7 +28,7 @@ void main(){
 }`
 
 export const PUFF_FRAGMENT = `${GL_NOISE}
-uniform vec3 uLight;uniform vec3 uSky;uniform vec3 uGround;uniform vec3 uGlowPos;uniform vec3 uGlowCol;uniform float uGlowI;
+uniform vec3 uLight;uniform vec3 uSky;uniform vec3 uGround;uniform vec3 uGlowPos;uniform vec3 uGlowCol;uniform float uGlowI;uniform float uFlameOpacity;uniform float uSmokeOpacity;
 varying vec4 vK;varying vec4 vK2;varying vec4 vK3;varying vec3 vWP;varying vec3 vL;varying vec4 vD;varying vec3 vC;
 vec3 L(vec3 c){return pow(c,vec3(2.2));}
 vec3 ramp(float h){
@@ -58,13 +58,16 @@ void main(){
   float gi=uGlowI/(1.+dg*dg*.05)*(.3+.7*max(dot(N,tg/dg),0.));
   col+=uGlowCol*gi*alb*1.6;
   float h=heat*(.72+.56*n)+heat*(-N.y)*.18;
+  float hot=0.;
   if(h>.05){
     float hq=floor(h*5.+.5)/5.;
     vec3 fc=ramp(clamp(hq,0.,1.2))*(1.1+3.1*hq);
-    col=mix(col,fc,smoothstep(.04,.2,h));
+    hot=smoothstep(.04,.2,h);
+    col=mix(col,fc,hot);
   }
   if(kind>2.5&&kind<3.5){col+=vec3(.02,.025,.03);}
-  gl_FragColor=vec4(col,1.);
+  // the same puff is flame where it is hot and smoke where it is not: one layer, the look of each in a uniform (PuffLook), 1 and 1 the Lab's opaque
+  gl_FragColor=vec4(col,mix(uSmokeOpacity,uFlameOpacity,hot));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`

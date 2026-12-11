@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { VfxWorld } from '@adatechnology/game-vfx'
 
-import { createVfxRenderer, PUFF_FRAGMENT, SOFT_PUFF_FRAGMENT } from '../src'
+import { createVfxRenderer, LIGHT_SMOKE, PUFF_FRAGMENT, SOFT_PUFF_FRAGMENT } from '../src'
+import type { PuffLook } from '../src'
 import { createFakeCanvas } from './fake-canvas'
 
 type PuffMesh = THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>
@@ -50,5 +51,46 @@ describe('every burning thing draws the faceted 3D fire and smoke, in one puff l
     expect(puffs).toBeGreaterThan(0)
     expect(mesh.geometry.instanceCount).toBe(puffs)
     renderer.dispose()
+  })
+})
+
+describe('the look of the one puff layer is set by options', () => {
+  const layer = (puffLook?: PuffLook): PuffMesh => {
+    const scene = new THREE.Scene()
+    const renderer = createVfxRenderer(THREE, { scene, camera: new THREE.PerspectiveCamera(), vfx: { seed: 5 }, createCanvas: createFakeCanvas, reducedMotion: true, ...(puffLook ? { puffLook } : {}) })
+    renderer.world.play('volumetric_fire', at, { values: { radius: 0.3, life: 60, smoke: 1 } })
+    for (let frame = 0; frame < 90; frame++) renderer.update(1 / 60)
+    const meshes = puffMeshes(scene)
+    expect(meshes.map((mesh) => mesh.name)).toEqual(['vfx-puffs'])
+    expect(meshes[0]!.geometry.instanceCount).toBe(renderer.world.pools().puffs.count)
+    return meshes[0]!
+  }
+  const uniform = (mesh: PuffMesh, name: string): number => mesh.material.uniforms[name]!.value as number
+
+  it('defaults to opaque flames and smoke written to depth, 240 vertices', () => {
+    const mesh = layer()
+    expect([uniform(mesh, 'uFlameOpacity'), uniform(mesh, 'uSmokeOpacity')]).toEqual([1, 1])
+    expect([mesh.material.transparent, mesh.material.depthWrite, mesh.geometry.getAttribute('position').count]).toEqual([false, true, 240])
+  })
+
+  it('LIGHT_SMOKE is translucent smoke under opaque flames, no depth written, same layer', () => {
+    const mesh = layer(LIGHT_SMOKE)
+    expect([uniform(mesh, 'uFlameOpacity'), uniform(mesh, 'uSmokeOpacity')]).toEqual([1, 0.5])
+    expect([mesh.material.transparent, mesh.material.depthWrite]).toEqual([true, false])
+    expect(mesh.material.fragmentShader).toBe(PUFF_FRAGMENT)
+  })
+
+  it('flame and smoke opacity are separate, and translucent flames alone make the layer transparent', () => {
+    const mesh = layer({ flameOpacity: 0.4 })
+    expect([uniform(mesh, 'uFlameOpacity'), uniform(mesh, 'uSmokeOpacity'), mesh.material.transparent, mesh.material.depthWrite]).toEqual([0.4, 1, true, false])
+  })
+
+  it('writesDepth is the host\'s to set, and opacity is held to 0..1', () => {
+    const mesh = layer({ smokeOpacity: 3, flameOpacity: 0.5, writesDepth: true })
+    expect([uniform(mesh, 'uSmokeOpacity'), mesh.material.transparent, mesh.material.depthWrite]).toEqual([1, true, true])
+  })
+
+  it('detail sets the facets: 0 is 60 vertices, 1 is 240, 2 is 540', () => {
+    expect([0, 1, 2].map((detail) => layer({ detail }).geometry.getAttribute('position').count)).toEqual([60, 240, 540])
   })
 })

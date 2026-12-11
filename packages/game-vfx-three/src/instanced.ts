@@ -48,11 +48,45 @@ function writeCut(into: Float32Array, n: number, cut: PuffCut): void {
 
 const PUFF_DETAIL: Record<PuffStyle, number> = { faceted: 1, soft: 2 }
 
+/**
+ * The look of the one puff layer (`VfxRendererOptions.puffLook`): how its flames and its smoke are drawn, for every fire and every blast alike. Changing it
+ * changes the material and the geometry of the layer; it never adds a layer or a path. It applies to the faceted style (the default); the soft style keeps its own alpha
+ * and takes only `detail`. The defaults are the faceted 3D standard of the Lab (PR #664): opaque flames and smoke, written to depth.
+ */
+export interface PuffLook {
+  /** Subdivisions of each puff's icosahedron, 0..4: 0 is 20 faces (60 vertices), 1 the Lab's 80 (240), 2 is 180 (540). Default 1 (faceted), 2 (soft). */
+  readonly detail?: number
+  /** How much of what is behind a flame it hides, 0..1 (the hot part of a puff). Default 1. */
+  readonly flameOpacity?: number
+  /** How much of what is behind a puff of smoke it hides, 0..1. Default 1. */
+  readonly smokeOpacity?: number
+  /**
+   * Whether the puffs write to the depth buffer. Default true while flames and smoke are both opaque. A translucent look (either opacity under 1) makes the layer
+   * transparent and, unless this says true, stops it writing depth, so the puffs behind show through; the puffs of the layer are not sorted by distance, so a translucent
+   * look blends in the order the pool holds them (good for thin smoke, approximate near the camera), and writing depth with it hides what is behind each puff.
+   */
+  readonly writesDepth?: boolean
+}
+
+/** The look of 10.16 (checklist): light, translucent faceted smoke over the opaque flames of the Lab. Opacity 0.5 is the share that item chose (`LASTING_SMOKE_OPACITY` of old). Not the default. */
+export const LIGHT_SMOKE: PuffLook = { smokeOpacity: 0.5, writesDepth: false }
+
+const unit = (value: number | undefined): number => Math.min(1, Math.max(0, value ?? 1))
+
+/** What the layer draws with, from the style and the host's `PuffLook`: the numbers its material and geometry take. */
+export function resolvePuffLook(style: PuffStyle, look: PuffLook = {}): { detail: number; flameOpacity: number; smokeOpacity: number; transparent: boolean; writesDepth: boolean } {
+  const flameOpacity = unit(look.flameOpacity)
+  const smokeOpacity = unit(look.smokeOpacity)
+  const transparent = flameOpacity < 1 || smokeOpacity < 1
+  return { detail: Math.min(4, Math.max(0, Math.round(look.detail ?? PUFF_DETAIL[style]))), flameOpacity, smokeOpacity, transparent, writesDepth: look.writesDepth ?? !transparent }
+}
+
 /** Every puff of the pool, a blast's and a lasting fire's alike, in one layer drawn in one style: no second path for some fires. */
-export function createPuffLayer(THREE: ThreeLib, pool: OrderedPool<Puff>, uniforms: PuffUniforms, style: PuffStyle = 'faceted'): DrawnLayer {
+export function createPuffLayer(THREE: ThreeLib, pool: OrderedPool<Puff>, uniforms: PuffUniforms, style: PuffStyle = 'faceted', look: PuffLook = {}): DrawnLayer {
+  const resolved = resolvePuffLook(style, look)
   const capacity = pool.capacity
   const geometry = new THREE.InstancedBufferGeometry()
-  geometry.setAttribute('position', new THREE.IcosahedronGeometry(1, PUFF_DETAIL[style]).getAttribute('position'))
+  geometry.setAttribute('position', new THREE.IcosahedronGeometry(1, resolved.detail).getAttribute('position'))
   const a = new Float32Array(capacity * 4)
   const d = new Float32Array(capacity * 4)
   const c = new Float32Array(capacity * 3)
@@ -69,7 +103,13 @@ export function createPuffLayer(THREE: ThreeLib, pool: OrderedPool<Puff>, unifor
   geometry.instanceCount = 0
   // faceted puffs are solid (opaque, written to depth, dissolved by noise as they age); soft ones are seen through and sorted with the transparent effects
   const material = style === 'faceted'
-    ? new THREE.ShaderMaterial({ uniforms: uniforms as never, vertexShader: PUFF_VERTEX, fragmentShader: PUFF_FRAGMENT })
+    ? new THREE.ShaderMaterial({
+      uniforms: { ...uniforms, uFlameOpacity: { value: resolved.flameOpacity }, uSmokeOpacity: { value: resolved.smokeOpacity } } as never,
+      vertexShader: PUFF_VERTEX,
+      fragmentShader: PUFF_FRAGMENT,
+      transparent: resolved.transparent,
+      depthWrite: resolved.writesDepth,
+    })
     : new THREE.ShaderMaterial({ uniforms: uniforms as never, vertexShader: SOFT_PUFF_VERTEX, fragmentShader: SOFT_PUFF_FRAGMENT, transparent: true, depthWrite: false })
   const mesh = new THREE.Mesh(geometry, material)
   mesh.name = 'vfx-puffs'

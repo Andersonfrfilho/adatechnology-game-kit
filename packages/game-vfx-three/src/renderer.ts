@@ -74,7 +74,7 @@ export function createVfxRenderer(THREE: ThreeLib, options: VfxRendererOptions):
     uTime: { value: 0 },
   }
   // every flame, fireball and puff of smoke, a blast's and a lasting fire's alike, in the one puff layer: the Lab's faceted volumes by default
-  const puffs = createPuffLayer(THREE, pools.puffs, uniforms, options.puffStyle ?? 'faceted')
+  const puffs = createPuffLayer(THREE, pools.puffs, uniforms, options.puffStyle ?? 'faceted', options.puffLook)
   const sparks = createSparkLayer(THREE, pools.sparks)
   const glows = createGlowLayer(THREE, pools.glows)
   const rockGeometry = new THREE.DodecahedronGeometry(0.5, 0)

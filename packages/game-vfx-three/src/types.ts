@@ -2,7 +2,7 @@ import type * as THREE_NS from 'three'
 import type { EffectSink, WarmUpProbes } from '@adatechnology/game-contracts'
 import type { LightBudget } from '@adatechnology/game-render-three'
 import type { ScreenState, VfxOptions, VfxProfileName, VfxWorld } from '@adatechnology/game-vfx'
-import type { PuffStyle } from './instanced'
+import type { PuffLook, PuffStyle } from './instanced'
 
 /** The only three.js members the renderer needs at runtime. Pass your own `THREE` instance (the whole namespace works). */
 export type ThreeLib = Pick<
@@ -89,6 +89,8 @@ export interface VfxRendererOptions {
    * they age; `soft`, round translucent puffs that thin out at the edge and with age. Every puff, a blast's and a lasting fire's alike, is drawn in it.
    */
   puffStyle?: PuffStyle
+  /** The look of the one puff layer: opacity of flames and smoke, depth writing, facet detail (`PuffLook`). Default the Lab's faceted opaque look; `LIGHT_SMOKE` is the light translucent smoke. */
+  puffLook?: PuffLook
   /** Direction towards the light the puffs are shaded with. Default the Lab's moon. */
   lightDirection?: readonly [number, number, number]
   /** Pixels of point size per metre at a distance of one metre for the sprite kinds; roughly `viewportHeight / (2 * tan(fov / 2))`. Default 700. */
