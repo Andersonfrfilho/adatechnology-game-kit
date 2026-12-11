@@ -66,6 +66,10 @@ anatomias**: força (fraco, médio, forte) × gordura (magro, médio, gordo) × 
 - [ ] T4b.2 Parado e respiração (parado, andando, agachado, cansado); pescoço e olhar.
 - [ ] T4b.3 Andar, correr, agachar e andar agachado, com pé no chão (sem escorregar) e bacia que acompanha.
 - [ ] T4b.4 Pular (impulso, voo, queda com amortecimento pelos joelhos) e rolar.
+- [ ] T4b.4b Cair (empurrado, tropeço, golpe: para a frente, para trás, de lado, com as mãos amortecendo) e levantar de cada posição; ligado ao ragdoll de vivo (T3.5): a queda
+      é física, o amortecimento e o levantar são animação sobre a pose em que caiu.
+- [ ] T4b.4c Sentar (cadeira, sofá, banco de veículo, chão; o avatar já resolve as pernas sentado: portar) e deitar (cama, chão; de costas, de lado, de bruços), entrar e sair,
+      com a altura do assento e as medidas do corpo decidindo a pose.
 - [ ] T4b.5 Pegar (chão, mesa, prateleira alta) com as duas mãos dominantes.
 - [ ] T4b.6 Cansar: fôlego do `game-player` muda postura, respiração, velocidade e amplitude de todas as outras.
 - [ ] T4b.7 Golpes: os da spec 026 e os clipes de soco e chute do `-people` passam a rodar sobre o corpo novo (a spec de combate continua daí).
