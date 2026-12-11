@@ -318,6 +318,9 @@ export class DoorTears {
     }
     if (batch.handle?.ready && !batch.result) batch.result = batch.handle.collect(q.now())
     batch.gated = true
+    // the dent is hung on every mesh in ONE step, in the dent's frame: the body is never drawn half dented
+    const reached: number[] = []
+    let units = 0
     batch.shape.dentMeshes.forEach((dm, k) => {
       const mesh = batch.dentOf[k]!
       // what is known of the mesh's dent: the answer's, or what the kernel made here already; unknown only when the worker is late (its dent is made in the step that hangs it)
@@ -327,9 +330,10 @@ export class DoorTears {
         return
       }
       const vertices = batch.shape.cut.meshes[dm.mesh]!.arrays[0]!.length / 3
-      const units = (vertices * (CONSEQUENCE_WEIGHT.dent + (known === undefined ? CONSEQUENCE_WEIGHT.shapeDent : 0))) / 1000
-      q.pushFrom('dent', `mesh:${k}`, batch.dentDue, units, () => this.hangMesh(batch, k, q), this)
+      units += (vertices * (CONSEQUENCE_WEIGHT.dent + (known === undefined ? CONSEQUENCE_WEIGHT.shapeDent : 0))) / 1000
+      reached.push(k)
     })
+    if (reached.length) q.pushFrom('dent', 'meshes', batch.dentDue, units, () => this.hangMeshes(batch, reached, q), this)
   }
 
   private restart(q: ConsequenceQueue): void {
@@ -337,16 +341,15 @@ export class DoorTears {
     if (this.place) this.schedule([], q, this.place, true)
   }
 
-  /** Hangs the dent of mesh `k` of the job: the answer's, or the kernel's run here. */
-  private hangMesh(batch: Batch, k: number, q: ConsequenceQueue): void {
-    if (this.batch !== batch || batch.hungSet.has(k)) return
-    const dm = batch.shape.dentMeshes[k]!
-    const mesh = batch.dentOf[k]!
-    if (this.watchChanged(batch.watched[dm.mesh]!)) {
+  /** Hangs the dent of the meshes `ks` of the job at once: the answer's, or the kernel's run here; none of them when one changed since the snapshot (the job is made again). */
+  private hangMeshes(batch: Batch, ks: readonly number[], q: ConsequenceQueue): void {
+    if (this.batch !== batch) return
+    const todo = ks.filter((k) => !batch.hungSet.has(k))
+    if (todo.some((k) => this.watchChanged(batch.watched[batch.shape.dentMeshes[k]!.mesh]!))) {
       this.restart(q)
       return
     }
-    this.hang(batch, k, mesh)
+    for (const k of todo) this.hang(batch, k, batch.dentOf[k]!)
   }
 
   private hang(batch: Batch, k: number, mesh: Mesh): void {
