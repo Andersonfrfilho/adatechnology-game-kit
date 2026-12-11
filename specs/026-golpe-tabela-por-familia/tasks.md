@@ -51,3 +51,11 @@ commit isolado que diz se é raiz ou remendo. Nenhum teto sobe. Mesmo passo falh
 - [ ] T1.5 Cotovelo preso solta o punho de uma vez (`holdWrist`) e soma do giro entre intervalos (`arm-blow-track` 10 de 37).
 - [ ] T1.6 Degrau da tabela na estocada e no golpe de virada com mira baixa.
 - [ ] T1.7 Empurrão de `tipInside` contínuo.
+
+### Requisitos do dono para a guarda e os golpes (2026-12-11)
+- [ ] T1.8 **Escudo na outra mão**: guarda e golpe de arma de uma mão com escudo de defesa na mão livre (o escudo fica à frente do corpo na guarda e não é atravessado pelo
+      golpe). Levantar primeiro o que o kit já tem de escudo (catálogo de itens/armas, `kit_owner`); se não existir, a peça nasce no pacote dono (§1) antes de entrar aqui.
+- [ ] T1.9 **Destro e canhoto**: toda guarda e todo golpe valem para as duas mãos dominantes (canhoto = espelho; arma na esquerda, escudo na direita). As guardas da spec já
+      rodam R e L; a guarda de postura entra nas mesmas.
+- [ ] T1.10 **Armas de duas mãos**: guarda própria (as duas mãos no cabo, mão de apoio medida no cabo o golpe inteiro), destro e canhoto (qual mão vai à frente).
+- Guarda de entrada (T0.5) cobre os três: arma de uma mão, arma de uma mão + escudo, arma de duas mãos, cada uma × destro/canhoto.
