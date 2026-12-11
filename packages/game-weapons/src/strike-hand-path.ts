@@ -1076,15 +1076,22 @@ const solveBetween = (input: HandPathInput, sample: HandPathSample, from: Betwee
   const fromTool = from.tool
   const toGrip = to.grip
   const toTool = to.tool
-  subtract(s.other, toGrip, fromGrip)
-  scalar[IN] = want.share
-  addScaled(s.lerp, fromGrip, s.other)
   slerpDirection(s.tool, fromTool, toTool)
   copy(s.base, body.working)
-  subtract(s.direction, s.lerp, s.base)
-  lengthOf(s.direction)
-  const chord = scalar[OUT]
-  normalize(s.direction)
+  // the grip goes round its shoulder: the direction turns on the great circle between the two ends' and the radius runs between theirs. A straight chord between the hip and the
+  // overhead passes a hand's breadth from the shoulder, and the shell put the hand there with the elbow folded to its stop (a hand at the shoulder, owner 2026-12-11).
+  subtract(s.segment, fromGrip, s.base)
+  lengthOf(s.segment)
+  const fromRadius = scalar[OUT]
+  subtract(s.closest, toGrip, s.base)
+  lengthOf(s.closest)
+  const toRadius = scalar[OUT]
+  normalize(s.segment)
+  normalize(s.closest)
+  if (fromRadius < EPSILON) copy(s.segment, s.closest)
+  if (toRadius < EPSILON) copy(s.closest, s.segment)
+  slerpDirection(s.direction, s.segment, s.closest)
+  const chord = fromRadius + (toRadius - fromRadius) * want.share
   want.turn = 0
   want.cock = 0
   want.offset = 0
