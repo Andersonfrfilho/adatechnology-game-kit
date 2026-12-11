@@ -104,6 +104,20 @@ anatomias**: força (fraco, médio, forte) × gordura (magro, médio, gordo) × 
       (ou a interação declara que não alcança), nada atravessa, juntas dentro dos limites, os dois em equilíbrio ou caindo de propósito.
 - [ ] T4c.6 Sala: pares de corpos lado a lado em `examples/characters-test-area`, folha de quadros por interação.
 
+## Fase 4d — O corpo e o cenário (dono, 2026-12-11: "se apoiar em paredes, pegar para pular, escalar, esconder...")
+> 🤖 Modelo: `sonnet` (T4d.1 é 🧠)
+
+- [ ] T4d.1 🧠 Desenho: o cenário oferece **pontos de apoio** (borda, parapeito, parede, quina, degrau, cobertura baixa e alta) como dado das peças do SDK dono (paredes de
+      `game-floorplan-three`, móveis, veículos, terreno), descobertos por consulta e não marcados à mão em cada mapa; o corpo resolve mãos, pés e bacia nesses pontos pela cadeia,
+      com as medidas de cada corpo decidindo o que alcança (o baixo não pega a borda que a alta pega; o gordo não passa na fresta). Levantar o que existe (§1).
+- [ ] T4d.2 Apoiar-se: mão na parede ao parar perto, encostar de costas ou de ombro, apoiar em mesa ou balcão, cansado ou ferido usa mais apoio.
+- [ ] T4d.3 Pegar a borda para pular, subir e passar por cima (muro, janela, capô), pendurar-se e subir, descer pendurado; escalar (escada de mão, grade, parede com apoios).
+- [ ] T4d.4 Esconder-se: cobertura baixa e alta (agachado atrás, de lado na quina), espiar por cima e pela quina, deitar atrás de obstáculo, entrar embaixo ou dentro (mesa,
+      cama, armário, carro) quando o corpo cabe pelas medidas.
+- [ ] T4d.5 Guarda de matriz: cada ação × os corpos dos extremos × as peças do catálogo que oferecem o apoio: mãos e pés no ponto (≤ 2 cm), juntas nos limites, nada atravessa
+      a peça, o que não alcança ou não cabe é recusado em vez de esticado. Peça nova com apoio entra sozinha.
+- [ ] T4d.6 Sala: pista de obstáculos em `examples/characters-test-area` (muros de várias alturas, janela, quina, mesa, escada), folha de quadros por ação.
+
 ## Fase 5 — Fecho
 > 🤖 Modelo: `sonnet` (`haiku` para T5.2)
 
