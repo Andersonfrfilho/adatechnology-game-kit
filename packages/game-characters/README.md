@@ -45,3 +45,15 @@ samplePoseClip(clips.get('grabbed_bitten_human')!, 2.5) // { lean, headY, armL, 
 
 Event types: `impact` is the moment the blow, bite or hit lands (the game applies the damage when it fires); `phase` carries `data.label`, a locale key. Any other type is the game's.
 `clipEventsBetween` returns an event once, for the interval it falls in `(t0, t1]`.
+
+## Skeleton (`skeleton` namespace, spec 027 T1.1, built beside the old rig)
+
+Not wired into the rig, the drawn body or damage yet; nothing that exists changes behaviour.
+
+- `skeleton.bodyMeasuresOf({ stature, sex, age, build })`: bone lengths between joint centres, widths, reference heights, girths, head at the proportion of the age, mass and
+  centre of mass per segment, from `src/data/anthropometry.json` (cited) and `src/skeleton/estimates.json` (declared estimates, each with its reason). `build` changes girths
+  and mass only. `stackedStature` closes on the stature by construction.
+- `skeleton.JOINT_DEFS` (`src/skeleton/joints.json`): 56 joints, parent, kind, axes and a range per axis; each range end cites a row of the table, is neutral by definition,
+  or is an estimate with its reason. The right side is the left mirrored in code.
+- `skeleton.buildSkeleton(measures)` and `skeleton.poseSkeleton(skeleton, pose, out)`: reference pose (y up, +z forward, left = +x), forward kinematics from swing-twist and
+  hinge angles in degrees, clamped to the ranges (the swing to an elliptic cone); returns how many angles it clamped, no allocation per call.
