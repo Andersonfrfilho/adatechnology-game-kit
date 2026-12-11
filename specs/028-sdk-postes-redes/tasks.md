@@ -22,7 +22,7 @@ Aceite de toda task:
 ## Fase 1 — Catálogo modular, corredores, torres e grafo elétrico (`game-urban`)
 > 🤖 Modelo: `flash` (`T1.1` e `T1.4` são 🧠 — `pro`; `T1.2` e `T1.3` são dados/builders mecânicos — `flash_lite`)
 
-- [ ] T1.1 🧠 Desenho do modelo modular em `packages/game-urban/src/pole-modular.ts`: `BaseMountSpec`, `MastProfileSpec`, `BracketSpec`, `LuminaireHeadSpec`, metadados físicos (`material`, `role`, `jointKind`, `reinforcement`, `thickness`, `grain`, `solids`) e regra `GAP >= 0.002` m.
+- [x] T1.1 🧠 Desenho do modelo modular em `packages/game-urban/src/pole-modular.ts`: `BaseMountSpec`, `MastProfileSpec`, `BracketSpec`, `LuminaireHeadSpec`, metadados físicos (`material`, `role`, `jointKind`, `reinforcement`, `thickness`, `grain`, `solids`) e regra `GAP >= 0.002` m.
 - [ ] T1.2 Catálogo de bases, fustes, braços e os **19 cabeçotes de iluminação** (Imagem 2) em `game-urban/src/data/luminaires.ts` + registry extensível em `createUrban`. Aceite: `pole-modular.test.ts` sem sobreposições nem `GAP < 0.002`.
 - [ ] T1.3 Catálogo das **12 categorias** (Imagem 1) + **pórticos / postes H / estaiados / escorados** (Imagem 3) + **torres 69–500 kV** (Imagem 4) em `game-urban/src/poles/` (`distribution_steel`, `distribution_wood`, `flagpole`, `cctv_pole`, `traffic_signal`, `telecom_monopole`, `solar_lamp`, `rail_catenary`, `high_mast_lighting`, `transmission_towers`, `portal_gantry`).
 - [ ] T1.4 🧠 Evolução de `packages/game-urban/src/networks/`:
