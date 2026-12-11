@@ -15,6 +15,9 @@ import { doorReaches, doorSkinKind, sideFaceBottomOf, triangleHash } from './doo
 import type { DoorSkinDoor, DoorSkinJob, DoorSkinLid, DoorSkinMesh, DoorSkinResult } from './door-skin-kind'
 import { pickTriangles } from './door-open'
 import type { DoorShellEdges } from './door-shell'
+import { DoorStrips, gatherDoorStrips } from './door-strip-cache'
+export { cutStripCached } from './door-strip-cache'
+import type { StripCutParams } from './door-open'
 
 /** The body must stand still this many frames after a change before the job is made again: a crash dents over many frames. */
 const QUIET_FRAMES = 30
@@ -52,6 +55,8 @@ export type DoorSkinCacheStats = {
   readonly reasons: Readonly<Record<string, number>>
   /** Bytes the cache holds: the answer, and the arrays of the meshes it read that the car no longer draws. */
   readonly bytes: number
+  /** Strips along the side a door took with it as the job cut them, and strips cut in the frame (dented or moved by the blast, or not in the job). */
+  readonly strips: { readonly cached: number; readonly fallback: number }
 }
 
 /** What the cache needs of the car's visuals. */
@@ -68,7 +73,7 @@ export type DoorSkinHost = {
 
 /** A mesh as the job read it: its geometry, the arrays of the attributes the cut keeps and its index (the same arrays, not copies). */
 type Source = { geometry: BufferGeometry; versions: number[]; arrays: Float32Array[]; sizes: number[]; index: ArrayLike<number> | null; triangles: number }
-type Snapshot = { generation: number; result: DoorSkinResult; meshes: Mesh[]; sources: Source[]; rels: Float64Array[]; doors: DoorSkinDoor[]; deform: Mesh[] }
+type Snapshot = { generation: number; result: DoorSkinResult; meshes: Mesh[]; sources: Source[]; rels: Float64Array[]; doors: DoorSkinDoor[]; deform: Mesh[]; strips: DoorStrips }
 type Target = { o: Mesh; whole: boolean }
 
 /** The versions of the attributes the cut reads: a dent or a burn changes one. */
@@ -139,12 +144,15 @@ export class DoorSkinCache {
   private snap: Snapshot | null = null
   /** What the meshes of the last job were at the last frame: a change starts the count of quiet frames, after which the job is made again. */
   private seen = new Map<Mesh, { geometry: BufferGeometry; versions: number[] }>()
+  /** The bodies the doors taken from this job left of meshes unchanged since it: the strips it cut over them (`DoorStrips`). */
+  private skinned = new Map<Mesh, { geometry: BufferGeometry; versions: number[] }>()
   private quiet = -1
   /** a door or lid was cut off since the last job: the body is made again after `QUIET_AFTER_CUT` still frames instead of `QUIET_FRAMES` */
   private cut = false
   private disposed = false
   private cached = 0
   private fallback = 0
+  private readonly stripCount = { cached: 0, fallback: 0 }
   private readonly reasons: Record<string, number> = {}
 
   constructor(
@@ -164,8 +172,9 @@ export class DoorSkinCache {
         for (const cut of d.cuts) bytes += bytesOf([cut.touched, cut.keptStart, ...cut.kept, ...cut.piece])
       }
       for (const src of snap.sources) bytes += bytesOf([...src.arrays, ...(src.index ? [src.index] : [])])
+      bytes += snap.strips.bytes()
     }
-    return { submitted: this.submittedCount, ready: snap !== null, cached: this.cached, fallback: this.fallback, reasons: { ...this.reasons }, bytes }
+    return { submitted: this.submittedCount, ready: snap !== null, cached: this.cached, fallback: this.fallback, reasons: { ...this.reasons }, bytes, strips: { ...this.stripCount } }
   }
 
   /** Drops the answer and every array it keeps; a job still out is thrown away when it comes back. */
@@ -174,6 +183,7 @@ export class DoorSkinCache {
     this.generation++
     this.snap = null
     this.seen.clear()
+    this.skinned.clear()
   }
 
   /** Once a frame: after a change on a mesh the last job read, the job is made again once the body stood still `QUIET_FRAMES`. */
@@ -235,9 +245,12 @@ export class DoorSkinCache {
       }
       return i
     }
+    const own = new Map<DoorSkinSpec, Map<Mesh, { mesh: number; whole: boolean }>>()
     const doors: DoorSkinDoor[] = specs.map((spec) => {
       const z = spec.zone
-      const targets = this.targetsOf(spec, inv).map((t) => ({ mesh: add(t.o), whole: t.whole }))
+      const found = this.targetsOf(spec, inv)
+      const targets = found.map((t) => ({ mesh: add(t.o), whole: t.whole }))
+      own.set(spec, new Map(found.map((t, i) => [t.o, targets[i]!])))
       const B = z.box
       const lid = spec.lid ? { shape: spec.lid.shape, outward: spec.lid.outward, facing: spec.lid.facing } : undefined
       return { id: spec.id, box: [B.x0, B.y0, B.z0, B.x1, B.y1, B.z1], axis: I.axisOf(z.dir) as number, rect: [...spec.rect], side: z.side, depth: this.host.depth, panel: this.host.panel, targets, ...(lid ? { lid } : {}) }
@@ -279,19 +292,30 @@ export class DoorSkinCache {
         box: Float64Array.of(bb.min.x, bb.min.y, bb.min.z, bb.max.x, bb.max.y, bb.max.z),
       }
     })
+    // the strips the doors take with them (`door-strip-cache.ts`): a change on one makes the job again, as on a mesh the doors cut
+    const strips = gatherDoorStrips(this.host, specs, inv, (spec) => new Map([...(own.get(spec) ?? [])].map(([o, t]) => [o, { ...t, job: jobMeshes[t.mesh]! }])))
     this.seen = new Map(meshes.map((m, i) => [m, { geometry: sources[i]!.geometry, versions: sources[i]!.versions }]))
+    for (const r of strips.records) if (!this.seen.has(r.mesh)) this.seen.set(r.mesh, { geometry: r.geometry, versions: r.versions })
     const generation = ++this.generation
     this.submittedCount++
-    const job: DoorSkinJob = { meshes: jobMeshes, deform: deformIds, doors }
+    const job: DoorSkinJob = { meshes: jobMeshes, deform: deformIds, doors, strips: strips.job }
     this.workers
       .run(doorSkinKind, job)
       .then((result) => {
         if (this.disposed || (this.snap && this.snap.generation > generation)) return
-        this.snap = { generation, result, meshes, sources, rels, doors, deform }
+        this.snap = { generation, result, meshes, sources, rels, doors, deform, strips: new DoorStrips(strips.records, [...result.strips]) }
+        this.skinned.clear()
       })
       .catch(() => {
         this.reasons['job-failed'] = (this.reasons['job-failed'] ?? 0) + 1
       })
+  }
+
+  /** A strip over a door as the job cut it (`DoorStrips.take`), or null: it is cut in the frame. */
+  strip(params: StripCutParams): Mesh | null {
+    const over = this.snap?.strips.take(this.host.THREE, params, (mesh) => this.skinned.get(mesh)) ?? null
+    this.stripCount[over ? 'cached' : 'fallback']++
+    return over
   }
 
   /**
@@ -333,7 +357,7 @@ export class DoorSkinCache {
     }
     // each mesh cut, as it stands, against its source: the triangles the door reaches unchanged, and nothing changed since reaching into the door
     const rect = [spec.rect[0]!, spec.rect[1]!, door.bottom, spec.rect[3]!]
-    const plans: { mesh: number; ops: Int32Array; now: Source; total: number }[] = []
+    const plans: { mesh: number; ops: Int32Array; now: Source; total: number; same: boolean }[] = []
     for (const t of spec.targets) {
       if (t.whole) continue
       const mesh = snap.meshes[t.mesh]!
@@ -346,7 +370,7 @@ export class DoorSkinCache {
       if (!lookup) return this.miss('changed')
       const plan = this.plan(src, now, lookup, cut ?? null, same, doorReaches(spec, rect, snap.rels[t.mesh]!))
       if (!plan) return this.miss('changed')
-      if (cut) plans.push({ mesh: t.mesh, ops: plan.ops, now, total: plan.total })
+      if (cut) plans.push({ mesh: t.mesh, ops: plan.ops, now, total: plan.total, same })
     }
     // the body: each mesh cut is what it is now with the triangles the door reaches replaced by what the door leaves of them
     const dirty = new Set<Mesh>()
@@ -359,6 +383,7 @@ export class DoorSkinCache {
       if (geometry.attributes.position!.count) {
         I.refreshBounds(geometry)
         dirty.add(mesh)
+        if (p.same) this.skinned.set(mesh, { geometry, versions: versionsOf(geometry) })
       } else {
         // an empty mesh breaks every later raycast over the vehicle
         geometry.dispose()

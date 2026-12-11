@@ -11,6 +11,8 @@ import { doorShellEdges } from './door-shell'
 import type { DoorShellEdges } from './door-shell'
 import { lidSdfOf } from './lid-opening'
 import type { LidSdfShape } from './lid-opening'
+import { cutDoorStrips, doorStripBuffers } from './door-strip-kind'
+import type { DoorStripCut, DoorStripJob } from './door-strip-kind'
 
 /** The skin's outer surface is looked for in bands this tall: the side of a car leans in towards the roof (`splitDoorSkin`). */
 const SKIN_BAND = 0.05
@@ -72,6 +74,8 @@ export type DoorSkinJob = {
   /** The body's skin meshes (`c.deform`), where the side's face is looked for. */
   readonly deform: readonly number[]
   readonly doors: readonly DoorSkinDoor[]
+  /** The strips along the side the doors take with them (`door-strip-kind.ts`). */
+  readonly strips?: DoorStripJob
 }
 
 /** What a door's cut does to one mesh it cuts. */
@@ -117,10 +121,12 @@ export type DoorSkinResult = {
   readonly doors: readonly DoorSkinDoorResult[]
   /** Per mesh a door cuts, its triangles by `triangleHash` (ascending, then by triangle): a triangle of the mesh as it stands is found among them. */
   readonly lookup: readonly { readonly mesh: number; readonly hashes: Uint32Array; readonly order: Uint32Array }[]
+  /** The job's strips cut at their doors' edges, in its order. */
+  readonly strips: readonly DoorStripCut[]
 }
 
 /** `Vector3.applyMatrix4`, with its divide by w. */
-function applyTo(e: ArrayLike<number>, x: number, y: number, z: number, out: Float64Array): Float64Array {
+export function applyTo(e: ArrayLike<number>, x: number, y: number, z: number, out: Float64Array): Float64Array {
   const w = 1 / (e[3]! * x + e[7]! * y + e[11]! * z + e[15]!)
   out[0] = (e[0]! * x + e[4]! * y + e[8]! * z + e[12]!) * w
   out[1] = (e[1]! * x + e[5]! * y + e[9]! * z + e[13]!) * w
@@ -129,7 +135,7 @@ function applyTo(e: ArrayLike<number>, x: number, y: number, z: number, out: Flo
 }
 
 type CutVertex = number[]
-type CutTri = CutVertex[]
+export type CutTri = CutVertex[]
 
 /** The cut's signed distance of a door's rectangle, seen from a mesh's frame (negative inside), as `cutPanel` measures it. */
 function rectSdf(door: DoorSkinDoor, rect: readonly number[], rel: Float64Array): (x: number, y: number, z: number) => number {
@@ -230,7 +236,7 @@ function facingOf(rel: ArrayLike<number>, outward: readonly number[], facing: nu
 }
 
 /** A triangle of a mesh (without its index) with the attributes the cut keeps, each corner one list (`cutGeometry`'s `readTri`). */
-function readTri(mesh: DoorSkinMesh, used: readonly number[], t: number): CutTri {
+export function readTri(mesh: Pick<DoorSkinMesh, 'sizes' | 'arrays' | 'index'>, used: readonly number[], t: number): CutTri {
   const tri: CutTri = []
   for (let k = 0; k < 3; k++) {
     const vi = mesh.index ? mesh.index[t * 3 + k]! : t * 3 + k
@@ -251,7 +257,7 @@ function lerp(P: CutVertex, Q: CutVertex, k: number): CutVertex {
   return o
 }
 
-function clip(t: CutTri, d: readonly number[], s: number): CutTri {
+export function clip(t: CutTri, d: readonly number[], s: number): CutTri {
   const out: CutTri = []
   for (let i = 0; i < 3; i++) {
     const j = (i + 1) % 3
@@ -263,12 +269,12 @@ function clip(t: CutTri, d: readonly number[], s: number): CutTri {
   return out
 }
 
-function fan(poly: CutTri, arr: CutTri[]): void {
+export function fan(poly: CutTri, arr: CutTri[]): void {
   for (let i = 1; i < poly.length - 1; i++) arr.push([poly[0]!, poly[i]!, poly[i + 1]!])
 }
 
 /** Whether the cut leaves a triangle as it is: too small to have a normal, or with no corner inside (`cutGeometry`'s `testTri`). */
-function degenerate(t: CutTri): boolean {
+export function degenerate(t: CutTri): boolean {
   const A = t[0]!
   const B = t[1]!
   const C = t[2]!
@@ -289,7 +295,7 @@ function trianglesOf(mesh: DoorSkinMesh): number {
 }
 
 /** Triangles into one array per attribute (`cutGeometry`'s `fill`). */
-function fillTris(tris: readonly CutTri[], sizes: readonly number[]): Float32Array[] {
+export function fillTris(tris: readonly CutTri[], sizes: readonly number[]): Float32Array[] {
   const out = sizes.map((size) => new Float32Array(tris.length * 3 * size))
   const w = sizes.map(() => 0)
   for (const t of tris) {
@@ -667,7 +673,8 @@ export function cutDoorSkins(job: DoorSkinJob): DoorSkinResult {
     const order = Uint32Array.from({ length: n }, (_, t) => t).sort((a, b) => all[a]! - all[b]! || a - b)
     return { mesh: i, hashes: Uint32Array.from(order, (t) => all[t]!), order }
   })
-  return { doors: job.doors.map((door) => cutDoor(job, door)), lookup }
+  const doors = job.doors.map((door) => cutDoor(job, door))
+  return { doors, lookup, strips: cutDoorStrips(job, doors) }
 }
 
 /** A hash of the bits of a triangle's corners (positions as 32-bit words, through the index when there is one). */
@@ -715,6 +722,7 @@ export const doorSkinKind: TaskKind<DoorSkinJob, DoorSkinResult> = Object.freeze
       ...d.parts.map((p) => p.skin.buffer as ArrayBuffer),
       ...d.cuts.flatMap((c) => [c.touched.buffer as ArrayBuffer, c.keptStart.buffer as ArrayBuffer, ...c.kept.map((a) => a.buffer as ArrayBuffer), ...c.piece.map((a) => a.buffer as ArrayBuffer)]),
     ]),
+    ...doorStripBuffers(result.strips),
   ],
   warmup: WARMUP,
 })

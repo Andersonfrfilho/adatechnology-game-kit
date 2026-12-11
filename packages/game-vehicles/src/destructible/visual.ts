@@ -18,8 +18,8 @@ import type { Box3 } from '../three-types'
 import type { CreaseWork } from './crease-queue'
 import { subdivideNear } from './subdivide-near'
 import { edgeProbe } from './edge-probe'
-import { closeDoorSkin, cutStripOverDoor, isDoorSeam, leaveDeepSkinOnBody, sideFaceBottom } from './door-open'
-import { DoorSkinCache } from './door-skin-cache'
+import { closeDoorSkin, isDoorSeam, leaveDeepSkinOnBody, sideFaceBottom } from './door-open'
+import { DoorSkinCache, cutStripCached } from './door-skin-cache'
 import type { CachedDoorSkin, DoorSkinCacheStats, DoorSkinSpec } from './door-skin-cache'
 export type { DoorSkinCacheStats } from './door-skin-cache'
 import { buildTrunkBay, TRUNK_CARPET_COLOR, TRUNK_CARPET_ROUGHNESS } from './trunk-bay'
@@ -743,7 +743,7 @@ export class VehicleVisuals implements CreaseWork {
     if (box.isEmpty() || (box.min.x >= x0 - DOOR_FIT_SLACK && box.max.x <= x1 + DOOR_FIT_SLACK)) return o
     if (Math.min(box.max.x, x1) - Math.max(box.min.x, x0) < DOOR_FIT_MIN) return null
     const toVehicle = new this.THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)
-    const over = cutStripOverDoor(this.kit, { strip: o, toVehicle, x0, x1 }) as Obj
+    const over = cutStripCached(this.kit, this.doorSkins, { strip: o, toVehicle, x0, x1 }) as Obj
     over.position.copy(o.position)
     over.quaternion.copy(o.quaternion)
     over.scale.copy(o.scale)
@@ -962,7 +962,7 @@ export class VehicleVisuals implements CreaseWork {
       const toVehicle = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)
       // the part over the door is the same strip, cut at the door's two edges, and it goes with the door; each cut is a plane across the strip,
       // exact without subdividing (and a painted livery keeps its texture)
-      const over = cutStripOverDoor(this.kit, { strip: o, toVehicle, x0, x1 }) as Obj
+      const over = cutStripCached(this.kit, this.doorSkins, { strip: o, toVehicle, x0, x1 }) as Obj
       // a strip that lay all over the door goes with it whole: no mesh without triangles stays on the body
       if (!hasTriangles(o)) {
         o.parent?.remove(o)
