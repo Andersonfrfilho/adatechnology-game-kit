@@ -6,7 +6,7 @@
  *
  * The blow's arm marched once through the table (the joint track, golpe-antebraco 2026-12-11), two more, written before the fix with no list of exceptions: through the impact and
  * the follow-through the blade lies in the arc's plane (`BLADE_OFF_ARC`: the plane of the tool's length and its edge against the plane the tip sweeps from the strike's start to the
- * follow-through's end, fitted), never rolled across it as the machete and the cleaver were (5° and 85° on neighbouring frames, the clubs 20-60°: the forearm's twist held at its
+ * follow-through's end, fitted; a tool with no edge, its length in that plane), never rolled across it as the machete and the cleaver were (5° and 85° on neighbouring frames, the clubs 20-60°: the forearm's twist held at its
  * limit and changing ends); and the tip keeps `TIP_CLEAR` off the head at every frame (the bats' and the stabbing knives' tips passed within 15 cm of it in the windup).
  */
 import { afterEach, describe, expect, it } from 'vitest'
@@ -17,7 +17,7 @@ import { ATTACK_CLIPS, FIRST_PERSON_CLIPS, phasesOfClip } from '@adatechnology/g
 import { createFirstPersonArms, createPlayerAvatar, elbowFlexionOf, toRoomAvatar } from '@adatechnology/game-characters-three'
 import { MELEE_FAMILIES } from '@adatechnology/game-weapons'
 
-import { createWeaponsTestModule } from '../src'
+import { createWeaponsTestModule, defaultWeaponProps } from '../src'
 import { edgeDirectionOf, strikePointOf } from '../src/fx/strike-point'
 import { roomPhysics } from './support/room-physics'
 import { arsenal, stubRenderer } from './support/reload-room'
@@ -100,6 +100,9 @@ const measure = (id: string, hand: 'R' | 'L'): Worst => {
     const clip = ATTACK_CLIPS.find((each) => each.id === family.blows[blow]!.clip)
     const phases = clip ? phasesOfClip(clip) : null
     const tips: THREE.Vector3[] = []
+    // a tool with an edge lays its blade in the arc (the plane of its length and its edge against the arc's); one with none, a club, a baton or a pick, swings its length in it
+    // (the angle of its length off the arc's plane): one rule for each class, none for a tool
+    const edged = !!defaultWeaponProps().get(id)?.edge
     const blades: Array<{ normal: THREE.Vector3; frame: number }> = []
     room.use()
     for (let frame = 0; frame < BLOW_FRAMES; frame++) {
@@ -128,13 +131,18 @@ const measure = (id: string, hand: 'R' | 'L'): Worst => {
       if (time < phases.impact) continue
       model.getWorldQuaternion(turn)
       const along = tipLocal.clone().sub(buttLocal).normalize()
+      if (!edged) {
+        blades.push({ normal: along.applyQuaternion(turn), frame })
+        continue
+      }
       const edge = edgeLocal.clone().addScaledVector(along, -edgeLocal.dot(along)).normalize()
       blades.push({ normal: along.cross(edge).applyQuaternion(turn).normalize(), frame })
     }
     const arc = planeNormalOf(tips)
     if (!arc) continue
     for (const blade of blades) {
-      const off = Math.acos(Math.min(1, Math.abs(blade.normal.dot(arc)))) * DEGREES
+      const cos = Math.min(1, Math.abs(blade.normal.dot(arc)))
+      const off = (edged ? Math.acos(cos) : Math.asin(cos)) * DEGREES
       if (off > worst.blade) {
         worst.blade = off
         worst.frame.blade = `${family.id} blow ${blow + 1}, frame ${blade.frame}`
