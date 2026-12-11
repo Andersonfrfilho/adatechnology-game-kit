@@ -418,6 +418,11 @@ export interface QueryFilter {
   readonly layers?: readonly Layer[]
   /** Bodies the query leaves out before the narrow phase (a corpse asking what is in its way does not meet its own parts). */
   readonly ignore?: readonly BodyId[]
+  /**
+   * Only these bodies: the others are left out before the narrow phase, one check per body the broad phase found, where a mesh or a heightfield the query only touches
+   * (the ground under a ray along it) is one call per triangle. Not with `ignore`: leave those out of the set instead.
+   */
+  readonly among?: ReadonlySet<BodyId>
 }
 
 /**

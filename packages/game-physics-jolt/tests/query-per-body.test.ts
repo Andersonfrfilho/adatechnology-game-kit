@@ -45,6 +45,37 @@ describe('queries over a big ground answer one hit per body', () => {
     world.dispose()
   })
 
+  it('`among` leaves the ground out before the narrow phase: the same crate hit, with no call into JavaScript per triangle of the ground', async () => {
+    const { world, crate } = await build()
+    const centre = (SIZE * CELL) / 2
+    const collector = world.castCollector
+    const add = collector.AddHit
+    let calls = 0
+    collector.AddHit = (pointer: number) => {
+      calls++
+      add(pointer)
+    }
+    const all: RayHit[] = []
+    const only: RayHit[] = []
+    // a fat ray along the ground, as the destruction world's broad phase casts one from a blast to a part beside it
+    world.sphereCastAll!([centre - 10, 0.35, centre], [1, 0, 0], 20, 0.3, all)
+    const everyBody = calls
+    calls = 0
+    expect(world.sphereCastAll!([centre - 10, 0.35, centre], [1, 0, 0], 20, 0.3, only, { among: new Set([crate]) })).toBe(1)
+    const held = calls
+    collector.AddHit = add
+    report('query-among-calls', { everyBody, held })
+    expect(everyBody).toBeGreaterThan(100)
+    expect(held).toBeLessThan(10)
+    expect(only[0]!.body).toBe(crate)
+    expect(only[0]!.distance).toBe(all.find((hit) => hit.body === crate)!.distance)
+    const inside: BodyId[] = []
+    expect(world.overlapSphere!([centre + 3, 0.5, centre], 1, inside, { among: new Set([crate]) })).toBe(1)
+    expect(inside).toEqual([crate])
+    expect(() => world.overlapSphere!([centre, 0.5, centre], 1, inside, { among: new Set([crate]), ignore: [crate] })).toThrow()
+    world.dispose()
+  })
+
   it('the heap does not grow over 220 blasts (a result kept per triangle held megabytes after the first) of overlaps and casts on the ground', async () => {
     const { world } = await build()
     const centre = (SIZE * CELL) / 2

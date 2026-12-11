@@ -13,7 +13,7 @@ const LONGEST_RAY = 2000
  * near it. The air asks one per puff of smoke per frame, 4 mm to 2 cm long (measured: 62 a frame after an M32 blast in the test room).
  */
 const SHORTEST_RAY = RAY_MARGIN
-const FIXED_ONLY: QueryFilter = { layers: ['static', 'vehiclePiece'] }
+const FIXED_LAYERS: QueryFilter['layers'] = ['static', 'vehiclePiece']
 
 /** Whether the segment (origin, unit direction, length) comes within `RAY_MARGIN` of the box (min x, y, z then max x, y, z): the slab test on the box grown by the margin. */
 const segmentMeetsBox = (origin: Vec3, direction: Vec3, length: number, box: Float64Array): boolean => {
@@ -48,6 +48,9 @@ export const createEngineRayBroadPhase = (world: SeamWorld, statics: EngineStati
   const metList: string[] = []
   const from: Vec3 = [0, 0, 0]
   const toward: Vec3 = [0, 0, 0]
+  // only the bodies it holds, which name an object: the ground is fixed too, and a fat ray along it was one call into JavaScript per triangle it touched (30 to 60 ms in
+  // the frame a gas bottle blows, the fireball's rays to the parts round it)
+  const held: QueryFilter = { layers: FIXED_LAYERS, among: statics.ids }
   return {
     begin(origin, direction, maxDistance) {
       if (!(maxDistance <= LONGEST_RAY) || maxDistance < SHORTEST_RAY) return false
@@ -59,7 +62,7 @@ export const createEngineRayBroadPhase = (world: SeamWorld, statics: EngineStati
       toward[0] = direction[0]
       toward[1] = direction[1]
       toward[2] = direction[2]
-      const count = world.sphereCastAll(from, toward, maxDistance, RAY_MARGIN, hits, FIXED_ONLY)
+      const count = world.sphereCastAll(from, toward, maxDistance, RAY_MARGIN, hits, held)
       for (let i = 0; i < count; i++) {
         const owner = statics.ownerOf.get(hits[i]!.body)
         if (owner !== undefined && !met.has(owner)) {
@@ -74,7 +77,7 @@ export const createEngineRayBroadPhase = (world: SeamWorld, statics: EngineStati
           metList.push(owner)
         }
       }
-      const around = world.overlapSphere(from, RAY_MARGIN, inside, FIXED_ONLY)
+      const around = world.overlapSphere(from, RAY_MARGIN, inside, held)
       for (let i = 0; i < around; i++) {
         const owner = statics.ownerOf.get(inside[i]!)
         if (owner !== undefined && !met.has(owner)) {
