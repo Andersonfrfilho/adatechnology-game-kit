@@ -50,7 +50,7 @@ describe('the dug pool in the room', () => {
     expect(ladder.exit[2]).toBeGreaterThan(z1)
   })
 
-  it('the player walks off the deck into the water, stands on its floor and climbs out by the ladder onto the deck within a few seconds', { timeout: 120000 }, async () => {
+  it('the player walks off the deck into the water, swims in it (deeper than the chest: it floats, the eyes out, off the floor) and climbs out by the ladder onto the deck within a few seconds', { timeout: 120000 }, async () => {
     const world = (await createJoltEngine()).createWorld({ ...KIT_WORLD })
     const room = makeRoom({ physics: world, scenery: { table: null, shelf: null, target_wall: null } as never })
     try {
@@ -72,9 +72,14 @@ describe('the dug pool in the room', () => {
       }
       holdKey('KeyW', false)
       for (let i = 0; i < 60; i++) room.update(STEP, { live: true })
-      // in the water, on the pool's floor: the ground under it was dug, nothing holds the body up at the deck
-      expect(lowest).toBeLessThan(ladder.foot[1] + 0.15)
-      expect(room.playerPosition[1]).toBeCloseTo(ladder.foot[1], 1)
+      // in the water and swimming: off the deck, never down on the pool's floor, the body floats with the eyes just over the water
+      const waterTop = -pool.pits![0]!.water!.level
+      expect(room.log.entries({ type: 'swim' }).length).toBeGreaterThan(0)
+      expect(lowest).toBeLessThan(-0.3)
+      // lying in the water, the floor at least a body's depth under the eyes
+      expect(lowest + 1.7).toBeGreaterThan(ladder.foot[1] + 0.4)
+      expect(room.playerPosition[1] + 1.7).toBeGreaterThan(waterTop)
+      expect(room.playerPosition[1] + 1.7).toBeLessThan(waterTop + 0.15)
       // to the foot of the ladder, facing it, and on toward it
       room.look([AT[0] + ladder.foot[0], ladder.foot[1] + 1.7, AT[2] + ladder.foot[2] - 0.6], [AT[0] + ladder.foot[0], ladder.foot[1] + 1.7, AT[2] + 10])
       holdKey('KeyW', true)
@@ -98,7 +103,7 @@ describe('the dug pool in the room', () => {
     }
   })
 
-  it('put down in the pool (a teleport, the start of a scenario) the player stands on its floor, not in its slab under it, and walks on', { timeout: 120000 }, async () => {
+  it('put down in the pool (a teleport, the start of a scenario) the player is not held in its slab under it: the water lifts it and it swims on', { timeout: 120000 }, async () => {
     const world = (await createJoltEngine()).createWorld({ ...KIT_WORLD })
     const room = makeRoom({ physics: world, scenery: { table: null, shelf: null, target_wall: null } as never })
     try {
@@ -107,17 +112,20 @@ describe('the dug pool in the room', () => {
       room.spawn('furniture_pool', AT, 0)
       for (let i = 0; i < 30; i++) room.update(STEP, { live: true })
       const floor = ladder.foot[1]
+      const waterTop = -pool.pits![0]!.water!.level
       room.look([AT[0] - 1.5, floor + 1.7, AT[2]], [AT[0] - 1.5, floor + 1.7, AT[2] - 10])
       expect(room.playerPosition[1]).toBeCloseTo(floor, 1)
-      for (let i = 0; i < 30; i++) room.update(STEP, { live: true })
-      expect(room.playerPosition[1]).toBeCloseTo(floor, 1)
+      for (let i = 0; i < 90; i++) room.update(STEP, { live: true })
+      // never under the floor, lifted to the surface with the eyes out
+      expect(room.playerPosition[1]).toBeGreaterThan(floor - 0.3)
+      expect(room.playerPosition[1] + 1.7).toBeGreaterThan(waterTop)
       const from = room.playerPosition[2]
       holdKey('KeyW', true)
       for (let i = 0; i < 60; i++) room.update(STEP, { live: true })
       holdKey('KeyW', false)
-      // it walks on the floor: not held in the slab
+      // it swims on: not held in the slab
       expect(from - room.playerPosition[2]).toBeGreaterThan(0.5)
-      expect(room.playerPosition[1]).toBeCloseTo(floor, 1)
+      expect(room.playerPosition[1] + 1.7).toBeGreaterThan(waterTop)
     } finally {
       room.dispose()
       world.dispose()

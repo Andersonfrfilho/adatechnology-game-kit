@@ -10,6 +10,7 @@ import type { HandPose, HandTargets, ItemLadder, Vec3 } from '@adatechnology/gam
 import { createLadderClimb, createLedgeClimb, ladderToClimb } from '@adatechnology/game-player'
 import type { ClimbVerdict, LadderClimb, LadderClimbStep, Ledge } from '@adatechnology/game-player'
 import type { Player } from './player'
+import type { Swimming } from './swimming'
 
 const STANDING_EYE = 1.7
 /** How far either side of the ladder the view may turn while climbing (rad). */
@@ -30,6 +31,8 @@ export type LadderClimbingOptions = {
   onTop?(ladder: ItemLadder): void
   /** The edges a jump takes: the one in front of the body now, measured and judged; null when nothing taller than a step is in front. */
   readonly ledges?: LedgeClimbing
+  /** The body in deep water swims (`createSwimming`); a ladder or an edge taken from the water hands it to the climb. */
+  readonly swimming?: Swimming
 }
 
 /** The edge side of the climb, the room's: what is in front, what to do when the body cannot take it, and the log. */
@@ -110,6 +113,7 @@ export function createLadderClimbing(o: LadderClimbingOptions): LadderClimbing {
     player.setWalkHeld(true)
   }
   const take = (found: ItemLadder): void => {
+    o.swimming?.release()
     begin(createLadderClimb({ ladder: found, from: player.position, yaw: player.yaw }))
     ladder = found
     o.onClimb?.(found)
@@ -119,13 +123,15 @@ export function createLadderClimbing(o: LadderClimbingOptions): LadderClimbing {
     const jumpDown = player.keys.has('Space')
     const pressed = jumpDown && !jumpWasDown
     jumpWasDown = jumpDown
-    if (!pressed || !o.ledges || !player.grounded) return false
+    // a swimmer at the surface takes the pool's edge as a body on its feet takes a wall's
+    if (!pressed || !o.ledges || !(player.grounded || o.swimming?.step?.mode === 'surface')) return false
     const found = o.ledges.find()
     if (!found) return false
     if (!found.verdict.ok || !found.ledge.edge || !found.ledge.landing) {
       o.ledges.refused?.(found.ledge, found.verdict)
       return false
     }
+    o.swimming?.release()
     begin(createLedgeClimb({ ledge: { ...found.ledge, edge: found.ledge.edge, landing: found.ledge.landing }, from: player.position, yaw: player.yaw }))
     ledge = found.ledge
     o.ledges.onClimb?.(found.ledge)
@@ -137,7 +143,10 @@ export function createLadderClimbing(o: LadderClimbingOptions): LadderClimbing {
         if (player.flying || player.knocked) return
         const found = ladderToClimb({ ladders: o.ladders(), feet: player.position, wish: player.walkIntent })
         if (found) take(found)
-        else if (!jumpAt()) return
+        else if (!jumpAt()) {
+          o.swimming?.update(dt)
+          return
+        }
       }
       const current = climb
       if (!current) return
@@ -174,6 +183,7 @@ export function createLadderClimbing(o: LadderClimbingOptions): LadderClimbing {
     },
     release() {
       if (climb) letGo()
+      o.swimming?.release()
     },
   }
 }
