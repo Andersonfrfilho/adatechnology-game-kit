@@ -3119,7 +3119,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     contentsActions.update(dt)
     player.setNod(useNod(useHands.work() ?? useHands.other(), cameraMode === 'first'))
     offHand.follow(useHands.other())
-    heldHands.carry({ shoulder: bodyFrames.shoulderAt, yaw: player.yaw, tool: () => lent.source?.() ?? null, turn: { yaw: heldYaw, tilt: heldTilt } })
+    heldHands.carry({ shoulder: bodyFrames.shoulderAt, eye: bodyFrames.carryEye(), yaw: player.yaw, tool: () => lent.source?.() ?? null, turn: { yaw: heldYaw, tilt: heldTilt } })
     if (!piece) return
     camera.updateMatrixWorld(true)
     const root = piece.root

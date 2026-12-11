@@ -7,7 +7,7 @@ import type { HandPose, HandTargets, ToolHand } from '@adatechnology/game-contra
 import { ITEM_GRIP, blendPoses, conjugateQuaternion, handPoseOnItem, isHeldAsBar, itemPoseInHand, multiplyQuaternions, staffTargets, supportHandOf } from '@adatechnology/game-player'
 import type { ItemGrip, Pose } from '@adatechnology/game-player'
 
-import { bothHandsCarry, bothHandsOn, hangingCarryPose, oneHandCarryPose } from './carry-poses'
+import { bothHandsCarry, bothHandsOn, firstPersonCarryPose, hangingCarryPose, oneHandCarryPose } from './carry-poses'
 
 export type TakePhase = 'reach' | 'close' | 'lift' | 'hold'
 
@@ -18,6 +18,8 @@ export type TakeMotionParams = {
   /** How far into the phase, 0..1, eased. */
   readonly progress: number
   readonly shoulder: (hand: ToolHand) => readonly number[] | null
+  /** Eye world position when carried in first person (`camera.position`), or null in third person. */
+  readonly eye?: readonly number[] | null
   readonly yaw: number
   /** The thing's box in its own frame (m). */
   readonly size: readonly [number, number, number]
@@ -53,8 +55,8 @@ const turned = (pose: HandPose, yaw: number, turn: TakeMotionParams['turn']): Po
 const oneHand = (params: TakeMotionParams, hand: ToolHand, grip: ItemGrip): TakeMotion | null => {
   const shoulder = params.shoulder(hand)
   if (!shoulder) return null
-  // a thing held by its carry handle hangs at the side with the arm down; anything else is held low in front of the shoulder
-  const base = grip.hanging ? hangingCarryPose(hand, shoulder, params.yaw) : oneHandCarryPose(hand, shoulder, params.yaw)
+  // a thing held by its carry handle hangs at the side with the arm down; anything else is held in view in first person or low in front of the shoulder in third
+  const base = grip.hanging ? hangingCarryPose(hand, shoulder, params.yaw) : params.eye ? firstPersonCarryPose(hand, params.eye, params.yaw) : oneHandCarryPose(hand, shoulder, params.yaw)
   const facing: [number, number, number, number] = [0, Math.sin(params.yaw / 2), 0, Math.cos(params.yaw / 2)]
   const carried = grip.carriedUpright ? { position: base.position, quaternion: multiplyQuaternions(facing, conjugateQuaternion(grip.local.quaternion)) } : base
   const rest = turned(carried, params.yaw, params.turn)
