@@ -1,4 +1,5 @@
 export { createVehicleKit } from './kit'
+export { GLOSSY_ROUGHNESS, reflects } from './materials'
 export { carDoorEdges, DIVISION_HALF, divisionSpan, doorEdgesOf, doorGlassSplits, seamOnDoorEdge, splitSidePolys } from './door-edges'
 export type { CarDoorEdges, DoorGreenhouse, GlassSplit } from './door-edges'
 export { GREENHOUSE_FOOT_DROP, greenhouseFootOf } from './greenhouse-foot'

@@ -19,6 +19,13 @@ export interface TextTextureOptions {
   [option: string]: unknown
 }
 
+/** At or below this roughness an opaque finish is a mirror to the eye (piano black, gloss plastic, enamel): what it shows is what it reflects. */
+export const GLOSSY_ROUGHNESS = 0.3
+
+/** Whether a material shows its surroundings: metal, or an opaque glossy finish. A glass (transparent) keeps its own tint. */
+export const reflects = (material: Pick<THREE_NS.MeshStandardMaterial, 'metalness' | 'roughness' | 'transparent'>): boolean =>
+  material.metalness >= 0.6 || (!material.transparent && material.roughness <= GLOSSY_ROUGHNESS)
+
 export function installMaterials(kit: Kit) {
   const THREE = kit.THREE
   const I = kit._
@@ -28,8 +35,9 @@ export function installMaterials(kit: Kit) {
   const RUST = new THREE.Color('#5e3220')
   /* kit.configure({ palette: { rust } }) changes the rust tone of aged paint */
   const cache: Record<string, THREE_NS.MeshStandardMaterial> = {}
-  /* studio environment map (canvas cube): without it every very metallic material (chrome, reflector, aluminium) renders almost black.
-       Grey-blue sky, a light band on the horizon and a dark floor. It is added automatically to every material with metalness >= 0.6. */
+  /* studio environment map (canvas cube): without it every very metallic material (chrome, reflector, aluminium) renders almost black, and so does
+       every opaque glossy one (a piano-black pillar trim shows only what it reflects). Grey-blue sky, a light band on the horizon and a dark floor.
+       It is added automatically to every material `reflects` picks. */
   let envTex: THREE_NS.CubeTexture | null = null
   function studioEnvironment(): THREE_NS.CubeTexture {
     if (envTex) return envTex
@@ -81,9 +89,9 @@ export function installMaterials(kit: Kit) {
       const o2: MaterialOptions = Object.assign({}, o)
       delete o2.noEnv
       const mt = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.8, metalness: 0, flatShading: false }, o2))
-      if (!o.envMap && o.noEnv !== true && mt.metalness >= 0.6) {
+      if (!o.envMap && o.noEnv !== true && reflects(mt)) {
         mt.envMap = studioEnvironment()
-        if (o.envMapIntensity == null) mt.envMapIntensity = 0.55 + (mt.metalness - 0.6) * 1.6
+        if (o.envMapIntensity == null) mt.envMapIntensity = 0.55 + Math.max(0, mt.metalness - 0.6) * 1.6
       }
       cache[key] = mt
     }
