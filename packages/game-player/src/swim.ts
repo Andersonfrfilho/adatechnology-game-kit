@@ -37,10 +37,10 @@ export interface SwimRules {
   readonly strokeLength: number
 }
 
-/** A grown body in still water: it floats with the eyes a few centimetres out, crawls at about a metre a second and holds its breath half a minute. */
+/** A grown body in still water: it floats with the eyes a hand out of the water (the mouth at it), crawls at about a metre a second and holds its breath half a minute. */
 export const SWIM_DEFAULTS: SwimRules = {
   chestShare: 0.72,
-  eyeAbove: 0.06,
+  eyeAbove: 0.15,
   reachUnderEyes: 0.45,
   surfaceSpeed: 1.1,
   underSpeed: 0.9,

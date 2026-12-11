@@ -841,7 +841,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     onClimb: (ladder) => action('ladder_climb', t('act.ladder_climb'), { data: { ladder: ladder.id } }),
     onTop: (ladder) => action('ladder_top', t('act.ladder_top'), { data: { ladder: ladder.id } }),
     // a jump in front of an edge takes it when the body's measures say it can (game-player `climbVerdict`)
-    swimming: createSwimming({ player, waterAt: terrain.waterAt, floorAt: (x, z) => Math.max(groundAt(x, z), footing(x, z, 0.25, player.position[1]).floor), onDrown: (health) => vitals.body.harm(health, 'drowned'), onSwim: () => action('swim', t('act.swim')), onWade: () => action('wade', t('act.wade')) }),
+    swimming: createSwimming({ player, waterAt: terrain.waterAt, floorAt: (x, z, ground) => Math.max(groundAt(x, z), footing(x, z, 0.25, ground).floor), onDrown: (health) => vitals.body.harm(health, 'drowned'), onSwim: () => action('swim', t('act.swim')), onWade: () => action('wade', t('act.wade')) }),
     ledges: createLedgeProbe({ THREE, player, physics: () => kit.physics.services?.world ?? null, world, renderer, rootOf: (objectId) => entries.get(objectId)?.so.root, log: (type, data) => action(type, t(`act.${type}`, { reason: String(data.reason) }), { data }) }),
   })
   const bodyActions = createBodyActions({ THREE, player, seating, rootOf: (objectId) => entries.get(objectId)?.so.root, groundAt: (x, z) => groundAt(x, z) })
@@ -1627,7 +1627,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         ? { id: 'tilt', position: [0.2, -0.1, -0.38], rotation: [-heldTilt, 0, 0] }
         : null
     const climb = climbing.step
-    avatarState.climb = climb && climb.phase !== 'done' ? { stride: climb.stride, progress: climb.progress } : null
+    Object.assign(avatarState, climbing.avatarPose())
     // on a ladder the body is where the climb has it (the player's own feet stay on the ground under it), facing the ladder
     if (climb) avatar.root.position.set(climb.feet[0], climb.feet[1], climb.feet[2])
     else avatar.root.position.set(x, player.drawnFeet, z)

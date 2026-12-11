@@ -16,8 +16,8 @@ export type SwimmingOptions = {
   readonly player: Player
   /** The water standing at a point on the floor: its top and how deep it is there; null where there is none. */
   waterAt(x: number, z: number): { readonly level: number; readonly depth: number } | null
-  /** The floor the body stands on there (the pool's shell over the dug ground, a step): the swim never goes under it. */
-  floorAt(x: number, z: number): number
+  /** The floor the body stands on there (the pool's shell over the dug ground, a step), the highest top within a step over `ground` (the water's ground): the swim never goes under it. */
+  floorAt(x: number, z: number, ground: number): number
   /** Health lost to drowning in this frame. */
   onDrown?(health: number): void
   onSwim?(): void
@@ -40,7 +40,10 @@ export function createSwimming(o: SwimmingOptions): Swimming {
   const waterUnder = (): SwimWater | null => {
     const [x, , z] = player.position
     const here = o.waterAt(x, z)
-    return here ? { level: here.level, floor: Math.max(here.level - here.depth, o.floorAt(x, z)) } : null
+    if (!here) return null
+    // asked from the water's ground, not from the feet: a swimmer's feet hang anywhere in the water, and a top asked from them is the deck at the edge or nothing at all
+    const ground = here.level - here.depth
+    return { level: here.level, floor: Math.max(ground, o.floorAt(x, z, ground)) }
   }
   const held = (codes: readonly string[]): boolean => codes.some((code) => player.keys.has(code))
   const toWalk = (): void => {
