@@ -193,6 +193,15 @@ function rayIndexOf(geo: BufferGeometry): TriIndex | undefined {
   return ti
 }
 
+/** The complete, current index of a geometry a ray already has (the shared one or the rays' own), without building one: undefined when there is none. */
+export function builtRayIndex(geo: BufferGeometry): TriIndex | undefined {
+  for (const store of [cache, rayCache]) {
+    const ti = store.get(geo)
+    if (ti && isCurrent(geo, ti) && ti.builtBlocks === blockCount(ti.triangles)) return ti
+  }
+  return undefined
+}
+
 /** Children of a node of the block tree: a ray that crosses a node reads this many boxes below it. */
 const BLOCK_FANOUT = 8
 /** The levels of boxes a ray reads above the blocks of a mesh, the widest first: `levels[0]` holds boxes of `BLOCK_FANOUT` blocks, each level above holds boxes of `BLOCK_FANOUT` of the one below, and the last holds one box. */
@@ -275,7 +284,7 @@ function scratchOf(THREE: Three): RayScratch {
 }
 
 /** The meshes `Mesh.raycast` of three.js would answer the same way as the index: its own raycast, one material, positions only, no skin or morph. */
-function indexable(THREE: Three, object: Object3D): boolean {
+export function indexable(THREE: Three, object: Object3D): boolean {
   const mesh = object as Mesh & { isSkinnedMesh?: boolean; isInstancedMesh?: boolean; isBatchedMesh?: boolean }
   const geo = mesh.geometry
   // a mesh with a raycast of its own (a decal that rays pass through) answers for itself

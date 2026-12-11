@@ -17,6 +17,7 @@ import { raycastIndexed, warmTriIndex } from '../tri-index'
 import type { Box3 } from '../three-types'
 import type { CreaseWork } from './crease-queue'
 import { subdivideNear } from './subdivide-near'
+import { edgeProbe } from './edge-probe'
 import { closeDoorSkin, cutStripOverDoor, isDoorSeam, leaveDeepSkinOnBody, sideFaceBottom } from './door-open'
 import { DoorSkinCache } from './door-skin-cache'
 import type { CachedDoorSkin, DoorSkinCacheStats, DoorSkinSpec } from './door-skin-cache'
@@ -808,14 +809,10 @@ export class VehicleVisuals implements CreaseWork {
       for (const child of o.children) gather(child)
     }
     for (const child of this.c.vehicle.children) gather(child)
-    const ray = new THREE.Raycaster()
-    ray.layers.enableAll()
-    ray.far = 3
     const down = new THREE.Vector3(0, 0, -side).transformDirection(toWorld)
-    const start = side * (Math.max(Math.abs(B.z0), Math.abs(B.z1)) + 1)
+    const probe = edgeProbe(THREE, targets, toWorld, down, { x0, x1, y0, y1, start: side * (Math.max(Math.abs(B.z0), Math.abs(B.z1)) + 1), far: 3 })
     const skinAt = (x: number, y: number): number | null => {
-      ray.set(new THREE.Vector3(x, y, start).applyMatrix4(toWorld), down)
-      const hit = raycastIndexed(THREE, ray, targets).find((h) => !!h.face)
+      const hit = probe(x, y)
       if (!hit) return null
       const obj = hit.object as Obj
       const z = hit.point.clone().applyMatrix4(toVehicle).z
