@@ -309,6 +309,22 @@ export function installZoneDent(kit: Kit) {
     const pad = 1e-3
     return { lo: lo.map((x) => x - pad), hi: hi.map((x) => x + pad) }
   }
+  /* the meshes `cutPanel` cuts for a zone, in order: what `dentTargets` finds in `reach` (the zone's box or a region's) that is a sheet of the body, and
+     whether it goes with the leaf whole (not a skin mesh, and inside the box but for 2 cm) */
+  function panelTargets(c: BuildContext, z: DamageZone, reach: DamageZone, inv: Matrix4): Array<DentTarget & { whole: boolean }> {
+    const B = reach.box
+    return dentTargets(c, reach, inv)
+      .filter(function (t) {
+        // the cabin's furniture (and the glass grains lying on it) is no sheet of the body, even in a zone that cuts every mesh (`cutAll`, `anyMesh`)
+        return !t.o.userData.glass && !t.o.userData.cabin && (t.deform || z.cutAll || z.anyMesh || (c.paints && c.paints.has(t.o.material as Material)))
+      })
+      .map(function (t) {
+        if (!t.o.geometry.attributes.position.count) return { ...t, whole: false }
+        const bb = I.localBox(c, t.o, inv)
+        const whole = bb.min.x >= B.x0 - 0.02 && bb.max.x <= B.x1 + 0.02 && bb.min.y >= B.y0 - 0.02 && bb.max.y <= B.y1 + 0.02 && bb.min.z >= B.z0 - 0.02 && bb.max.z <= B.z1 + 0.02
+        return { ...t, whole: whole && !t.deform }
+      })
+  }
   /* cuts the skin inside a rectangle of the zone; returns the cut piece (or null). rect: [u0, u1, v0, v1] absolute. `o.pieceTasks` (a Map) takes the smoothing of the kept pieces as tasks to run later, by mesh. */
   function cutPanel(c: BuildContext, z: DamageZone, rect: number[], keep: boolean, dirty: Set<Object3D>, o?: CutPanelOptions | null): PanelPiece[] {
     o = o || {}
@@ -325,10 +341,7 @@ export function installZoneDent(kit: Kit) {
     // the meshes a region reaches are looked for in its own box, which can leave the zone's (a tailgate reaches up to the roof)
     const reach: DamageZone = region ? { ...z, box: region.bounds } : z
     const B = reach.box
-    const T = dentTargets(c, reach, inv).filter(function (t) {
-      // the cabin's furniture (and the glass grains lying on it) is no sheet of the body, even in a zone that cuts every mesh (`cutAll`, `anyMesh`)
-      return !t.o.userData.glass && !t.o.userData.cabin && (t.deform || z.cutAll || z.anyMesh || (c.paints && c.paints.has(t.o.material as Material)))
-    })
+    const T = panelTargets(c, z, reach, inv)
     const pieces: PanelPiece[] = []
     const rel = new THREE.Matrix4()
     const v = new V3()
@@ -340,18 +353,10 @@ export function installZoneDent(kit: Kit) {
       if (!g.attributes.position.count) return
       rel.multiplyMatrices(inv, msh.matrixWorld)
       nm.getNormalMatrix(rel)
-      const bb = I.localBox(c, msh, inv)
-      const whole =
-        bb.min.x >= B.x0 - 0.02 &&
-        bb.max.x <= B.x1 + 0.02 &&
-        bb.min.y >= B.y0 - 0.02 &&
-        bb.max.y <= B.y1 + 0.02 &&
-        bb.min.z >= B.z0 - 0.02 &&
-        bb.max.z <= B.z1 + 0.02
-      if (whole && !t.deform) {
+      if (t.whole) {
         // a mesh that fits the box of a region is the leaf's only when it stands inside the region itself
         if (region) {
-          bb.getCenter(v)
+          I.localBox(c, msh, inv).getCenter(v)
           if (region.sdf(v.x, v.y, v.z) >= 0) return
         }
         pieces.push({ mesh: msh, whole: true })
@@ -432,7 +437,7 @@ export function installZoneDent(kit: Kit) {
     return piv
   }
 
-  const shared = { sm, subdivIn, dentTargets, zoneDent, cutPanel, pivotOf }
+  const shared = { sm, subdivIn, dentTargets, panelTargets, zoneDent, cutPanel, pivotOf }
 
   Object.assign(I, shared)
 

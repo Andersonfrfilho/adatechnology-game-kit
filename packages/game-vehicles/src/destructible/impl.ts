@@ -21,7 +21,7 @@ import type {
   ToolKind,
   Vec3,
 } from '@adatechnology/game-contracts'
-import type { SurfaceRay, SurfaceRayHit } from '@adatechnology/game-contracts'
+import type { SurfaceRay, SurfaceRayHit, WorkerCoordinator } from '@adatechnology/game-contracts'
 import { ARMOUR_LEVELS, armourLevelOf } from './armour'
 import type { ArmourLevel, ArmourLevelId } from './armour'
 import { chargeFireball, DEFAULT_BLAST_IMPULSE, fireballDose, waveWork, ignitionChance, ignitionDose, resolveIgnitionRules, sparkTargetFactor, type IgnitionRules } from '@adatechnology/game-contracts'
@@ -31,8 +31,7 @@ import { clamp, rng, strHash } from '../util'
 import { engineBayVent } from '../engine-smoke'
 import { buildVehicleModel, kindOf, type JointDef, type PartDef, type PartRole, type VehicleModel } from './model'
 import type { CreaseQueue } from './crease-queue'
-import { VehicleVisuals } from './visual'
-import type { PartSink } from './visual'
+import { VehicleVisuals, type DoorSkinCacheStats, type PartSink } from './visual'
 import { createVehicleClips } from './clips'
 import { createVehicleProxy } from './proxy-measure'
 import { createSurfaceSnapshot } from '../surface-snapshot'
@@ -80,6 +79,8 @@ export interface VehicleDestructibleOptions {
    * nobody registered the queue with a budget, each vehicle smooths in its own `update` (2.5 ms a frame), as always.
    */
   creaseQueue?: CreaseQueue
+  /** The game's coordinator (CLAUDE.md §14): with workers, each door's skin is cut ahead of time (`vehicles.door-skin`), not in the frame it swings or tears. */
+  workers?: WorkerCoordinator
   /**
    * `surfaceRay` tests every triangle through `Raycaster.intersectObjects` of three.js instead of the triangle index. The hits are the same
    * (tests/surface-ray-exact of the fleet compares the two); this is the reference path for those tests, slower by far on a heavy model.
@@ -125,6 +126,8 @@ export interface VehicleDestructible extends DestructibleImpl {
   rollover(side?: number): void
   /** Part ids that are no longer attached to the main body. */
   detachedParts(): string[]
+  /** The doors' skins cut ahead of time (`VehicleDestructibleOptions.workers`): doors that took one, doors cut in the frame and why, bytes held. Null without workers or headless. */
+  doorSkinCache(): DoorSkinCacheStats | null
   /** What the damage leaves for driving: each tyre's health where it stands, the brakes, the engine and the shocks (0 gone .. 1 whole). */
   driveReport(): DriveReport
   /**
@@ -368,7 +371,8 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     igniteRand = rng(strHash(`${c.key}|${id}|ignition|${options.seed ?? 0}`))
     steerSign = rand() < 0.5 ? -1 : 1
     releaseCrease?.()
-    vis = headless ? null : new VehicleVisuals(kit, c, model)
+    vis?.dispose()
+    vis = headless ? null : new VehicleVisuals(kit, c, model, options.workers)
     releaseCrease = vis && options.creaseQueue ? options.creaseQueue.track(vis) : undefined
     recomputeGroups()
   }
@@ -1401,7 +1405,9 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     dispose: () => {
       releaseCrease?.()
       releaseCrease = undefined
+      vis?.dispose()
     },
+    doorSkinCache: () => vis?.doorSkinStats() ?? null,
     disassemble,
     extinguish,
     serialize: () => ({

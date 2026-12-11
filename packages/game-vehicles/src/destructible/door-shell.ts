@@ -112,8 +112,31 @@ function freeEdgesOf(ids: Int32Array, count: number): Array<[number, number]> {
   return free
 }
 
-/** Closes a skin into a shell: the inner panel behind it and the fold along every free edge, so no edge of the door is left open. */
-export function doorShell(params: DoorShellParams): DoorShellResult {
+/** The welded corners of a skin and its free edges (two welded corners each, in the direction the skin runs them): the part of `doorShell` that does not depend on where the inner panel stands. */
+export type DoorShellEdges = {
+  /** The welded corners, three numbers each. */
+  readonly points: ArrayLike<number>
+  /** The free edges, two corner numbers each. */
+  readonly free: ArrayLike<number>
+}
+
+/** The welded corners and free edges of a skin's triangles (`DoorShellParams.positions`): what `doorShell` closes, worked out apart (a worker does it before the door comes off). */
+export function doorShellEdges(positions: ArrayLike<number>): DoorShellEdges {
+  const { ids, points } = weld(positions)
+  const pairs = freeEdgesOf(ids, points.length / 3)
+  const free = new Int32Array(pairs.length * 2)
+  pairs.forEach(([a, b], i) => {
+    free[i * 2] = a
+    free[i * 2 + 1] = b
+  })
+  return { points: Float64Array.from(points), free }
+}
+
+/**
+ * Closes a skin into a shell: the inner panel behind it and the fold along every free edge, so no edge of the door is left open. `edges`, the
+ * skin's own (`doorShellEdges(params.positions)`), when they were worked out before.
+ */
+export function doorShell(params: DoorShellParams, edges: DoorShellEdges = doorShellEdges(params.positions)): DoorShellResult {
   const depth = params.depth ?? DOOR_SHELL_DEPTH
   const [ox, oy, oz] = params.outward ?? [0, 0, params.side < 0 ? -1 : 1]
   const { positions } = params
@@ -140,19 +163,21 @@ export function doorShell(params: DoorShellParams): DoorShellResult {
       inner.set(sink(positions[t + from * 3]!, positions[t + from * 3 + 1]!, positions[t + from * 3 + 2]!), t + to * 3)
     }
   }
-  const { ids, points } = weld(positions)
-  const free = freeEdgesOf(ids, points.length / 3)
-  const flange = new Float32Array(free.length * 18)
+  const { points, free } = edges
+  const edgeCount = free.length / 2
+  const flange = new Float32Array(edgeCount * 18)
   const corner = (id: number, sunk: boolean): [number, number, number] => {
     const [x, y, z] = [points[id * 3]!, points[id * 3 + 1]!, points[id * 3 + 2]!]
     return sunk ? sink(x, y, z) : [x, y, z]
   }
-  free.forEach(([a, b], i) => {
+  for (let i = 0; i < edgeCount; i++) {
+    const a = free[i * 2]!
+    const b = free[i * 2 + 1]!
     // the skin runs a -> b along this edge: the fold runs it back, b -> a, down to the inner panel
     const quad = [corner(b, false), corner(a, false), corner(a, true), corner(b, false), corner(a, true), corner(b, true)]
     quad.forEach((p, k) => flange.set(p, i * 18 + k * 3))
-  })
-  return { flange, inner, freeEdges: free.length }
+  }
+  return { flange, inner, freeEdges: edgeCount }
 }
 
 /** Free edges of a set of triangles taken together, longer than `minLength` metres (default any): zero when they close a volume. */

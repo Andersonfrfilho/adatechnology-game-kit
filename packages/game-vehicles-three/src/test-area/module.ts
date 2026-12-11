@@ -203,7 +203,8 @@ export function createVehiclesTestModule(options: VehiclesTestOptions = {}): Tes
       const r = root as { userData: Record<string, unknown> }
       const kit = r.userData.kit as VehicleKit
       // the host's fluid world lays what leaks, as much as came out: the car draws no puddle of its own
-      const d = createVehicleDestructible(kit, r.userData.vehicle as VehicleContext, { id, frame: root, name: text.items[itemKey] ?? key, creaseQueue, puddles: false })
+      // the doors' skins cut ahead of time by the host's workers (CLAUDE.md §14), so a blast or the first swing of a door takes them without cutting in its frame
+      const d = createVehicleDestructible(kit, r.userData.vehicle as VehicleContext, { id, frame: root, name: text.items[itemKey] ?? key, creaseQueue, puddles: false, workers: host?.workers })
       tapEffects(d, () => {
         const entry = placed.get((root as THREE_NS.Object3D).uuid)
         return (entry?.paint ?? primaryPaint(r.userData.vehicle as VehicleContext))?.color.getHex()
