@@ -53,6 +53,26 @@ task; saída longa em arquivo.
 - [ ] T4.5 Órgãos puros em `game-characters` + resolução do caminho do acerto dentro do corpo; guardas `organs-inside-body` e `organ-paths`.
 - [ ] T4.6 Sala: vista de raio-x do corpo (órgãos e ossos) e trajetórias de teste com print.
 
+## Fase 4b — Animações principais sobre o corpo novo (dono, 2026-12-11)
+> 🤖 Modelo: `sonnet` (T4b.1 é 🧠)
+
+Lista do dono: parado, agachar, andar, respirar (parado e em cada uma das outras), movimento do pescoço, braços, pernas, pegar, golpes, cansar, rolar, pular. **Em todas as
+anatomias**: força (fraco, médio, forte) × gordura (magro, médio, gordo) × altura (baixo, médio, alto) × sexo (homem, mulher) = 54 corpos, mais crianças e os desvios por tipo.
+
+- [ ] T4b.1 🧠 Desenho: cada animação como alvo anatômico (onde vão pés, bacia, mãos, olhar; tempo; esforço) resolvido pela cadeia sobre as medidas do corpo, e não como ângulos
+      gravados para um corpo só: é isso que faz a mesma animação servir ao baixo gordo e à alta magra (passo proporcional à perna, barriga que afasta o braço, agachamento
+      limitado pela coxa). O que muda com força e cansaço (velocidade, amplitude, tremor) e com a massa (inércia, oscilação) entra como dado. Levantar antes o que existe
+      (14 clipes de corpo, marcha em `gait/`, agachar/sentar no avatar, clipes de ataque do `-people`) e portar (§1).
+- [ ] T4b.2 Parado e respiração (parado, andando, agachado, cansado); pescoço e olhar.
+- [ ] T4b.3 Andar, correr, agachar e andar agachado, com pé no chão (sem escorregar) e bacia que acompanha.
+- [ ] T4b.4 Pular (impulso, voo, queda com amortecimento pelos joelhos) e rolar.
+- [ ] T4b.5 Pegar (chão, mesa, prateleira alta) com as duas mãos dominantes.
+- [ ] T4b.6 Cansar: fôlego do `game-player` muda postura, respiração, velocidade e amplitude de todas as outras.
+- [ ] T4b.7 Golpes: os da spec 026 e os clipes de soco e chute do `-people` passam a rodar sobre o corpo novo (a spec de combate continua daí).
+- [ ] T4b.8 **Guarda de matriz** (spec 025): toda animação × os 54 corpos × 1ª e 3ª pessoa: juntas dentro dos limites, pés no chão, nada atravessa o próprio corpo (braço na
+      barriga do gordo, coxa no tronco ao agachar), centro de massa sobre o apoio, velocidade das juntas sob o teto. Animação ou corpo novos entram sozinhos na matriz.
+- [ ] T4b.9 Sala: grade animação × corpo em `examples/characters-test-area`, com folha de quadros por animação e print por câmera (§5).
+
 ## Fase 5 — Fecho
 > 🤖 Modelo: `sonnet` (`haiku` para T5.2)
 
