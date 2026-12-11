@@ -344,7 +344,7 @@ export class VehicleVisuals implements CreaseWork {
    */
   blastLater(queue: ConsequenceQueue): ImpactLater | undefined {
     if (this.tearFrames <= 0) return undefined
-    return { dent: (spec) => this.tears.record(spec), surface: (run) => void queue.push('surface', 'blast', CONSEQUENCE_WEIGHT.surface, run) }
+    return { dent: (spec) => this.tears.record(spec), surface: (run) => void queue.push('surface', 'blast', CONSEQUENCE_WEIGHT.surface, run, this.skinVertices()) }
   }
   /** Where a blast's consequences wait (`impl.explosive`), and whether what is detached now goes there instead of happening at once. */
   private later: ConsequenceQueue | null = null
@@ -407,9 +407,9 @@ export class VehicleVisuals implements CreaseWork {
     this.skinStep(entry.p, entry.piv, entry.go)
   }
   /** Queues the step that hangs a leaf's skin in the first frame not before `earliest` with room, and answers it: the frame its cut is due. */
-  private placeTear(q: ConsequenceQueue): (id: string, earliest: number, units: number) => number {
-    return (id, earliest, units) => {
-      const due: number = q.pushFrom('skin', id, earliest, units, () => this.deferInto(q, () => this.applyTear(id, due, q)), this.tears)
+  private placeTear(q: ConsequenceQueue): (id: string, earliest: number, units: number, count: number) => number {
+    return (id, earliest, units, count) => {
+      const due: number = q.pushFrom('skin', id, earliest, units, () => this.deferInto(q, () => this.applyTear(id, due, q)), this.tears, count)
       return due
     }
   }
@@ -442,12 +442,17 @@ export class VehicleVisuals implements CreaseWork {
         this.toLater('fling', p.id, CONSEQUENCE_WEIGHT.fling, go)
       },
       true,
+      this.skinVertices(),
     )
   }
-  /** Queues a step; one that `defers` queues in its turn what it detaches (a skin queues its edges), any other does it then. */
-  private toLater(kind: keyof typeof CONSEQUENCE_WEIGHT, key: string, units: number, run: () => void, defers = false): void {
+  /** Vertices of the body's skin: what a step that takes, mends or measures the body walks (`consequence-cost.ts`). */
+  private skinVertices(): number {
+    return (this.c.deform ?? []).reduce((n, m) => n + (m.geometry.attributes.position?.count ?? 0), 0)
+  }
+  /** Queues a step; one that `defers` queues in its turn what it detaches (a skin queues its edges), any other does it then. `count`: what the step is handed to process. */
+  private toLater(kind: keyof typeof CONSEQUENCE_WEIGHT, key: string, units: number, run: () => void, defers = false, count?: number): void {
     const q = this.later!
-    q.push(kind, key, units, defers ? () => this.deferInto(q, run) : run)
+    q.push(kind, key, units, defers ? () => this.deferInto(q, run) : run, count)
   }
   /**
    * The edges, trim and strip of a door whose skin was just hung (with the hinge closed): at once, or, while consequences are queued, the scan of the
@@ -484,7 +489,7 @@ export class VehicleVisuals implements CreaseWork {
       let tris = 0
       const close = (): void => {
         const g = group
-        if (g.length) this.toLater(kind, id, units(tris), closed(() => run(g)))
+        if (g.length) this.toLater(kind, id, units(tris), closed(() => run(g)), false, tris)
         group = []
         tris = 0
       }
@@ -500,7 +505,8 @@ export class VehicleVisuals implements CreaseWork {
       close()
     }
     inGroups('edgeScan', job.targets, (g) => g.forEach((p) => job.scan(p.o, p.from, p.to)))
-    for (let side = 0; side < DOOR_EDGE_SIDES; side++) this.toLater('edgeSide', id, CONSEQUENCE_WEIGHT.edgeSide, closed(() => job.rays(side)))
+    const targetTris = job.targets.reduce((n, o) => n + trianglesOf(o), 0)
+    for (let side = 0; side < DOOR_EDGE_SIDES; side++) this.toLater('edgeSide', id, CONSEQUENCE_WEIGHT.edgeSide, closed(() => job.rays(side)), false, targetTris)
     this.toLater('edgeBand', id, CONSEQUENCE_WEIGHT.edgeBand, closed(() => {
       job.finish()
       this.liftDoorTrim(objs, z)

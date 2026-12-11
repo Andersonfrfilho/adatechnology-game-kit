@@ -80,7 +80,7 @@ export class DoorTears {
   private batch: Batch | null = null
   private readonly impacts: Impact[] = []
   private queue: ConsequenceQueue | null = null
-  private place: ((id: string, earliest: number, units: number) => number) | null = null
+  private place: ((id: string, earliest: number, units: number, count: number) => number) | null = null
   private submitted = 0
   private applied = 0
   private fallback = 0
@@ -146,7 +146,7 @@ export class DoorTears {
    * have: the queue's first with room). Answers the frame of each leaf it made a cut for; a leaf with no spec (the gate of a bed) or a mesh the cut cannot read is left out,
    * for the caller to cut in the frame.
    */
-  schedule(ids: readonly string[], q: ConsequenceQueue, place: (id: string, earliest: number, units: number) => number, stale = false): Map<string, number> {
+  schedule(ids: readonly string[], q: ConsequenceQueue, place: (id: string, earliest: number, units: number, count: number) => number, stale = false): Map<string, number> {
     const out = new Map<string, number>()
     if (this.disposed) return out
     const frame = q.now()
@@ -270,8 +270,10 @@ export class DoorTears {
     const sliced = handle ? frame : this.queueSlices(batch, q, frame)
     // the leaf of the lowest id first, each next at least a frame after it; with no worker, after the slices that make the cuts
     let due = Math.max(frame + this.delay, sliced + 1) - 1
+    // what a leaf's step walks: the vertices of the body's skin
+    const skinVertices = deformIds.reduce((n, i) => n + shape.cut.meshes[i]!.arrays[0]!.length / 3, 0)
     specs.forEach((spec, k) => {
-      due = place(spec.id, Math.max(frame + this.delay + k, due + 1), handle ? CONSEQUENCE_WEIGHT.skin : CONSEQUENCE_WEIGHT.skin + CONSEQUENCE_WEIGHT.shapeCut)
+      due = place(spec.id, Math.max(frame + this.delay + k, due + 1), handle ? CONSEQUENCE_WEIGHT.skin : CONSEQUENCE_WEIGHT.skin + CONSEQUENCE_WEIGHT.shapeCut, skinVertices)
       batch.due.set(spec.id, due)
       out.set(spec.id, due)
     })

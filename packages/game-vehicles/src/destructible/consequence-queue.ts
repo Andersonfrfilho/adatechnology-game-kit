@@ -1,3 +1,5 @@
+import { costUnits, isCostKind } from './consequence-cost'
+
 /**
  * The consequences of a blast that need not show in the blast's own frame (a door's skin hung on its hinge, the band round its edge, the strip
  * across it, the throw of what came off), each run in a fixed later step of the vehicle's simulation instead of all in the frame of the flash.
@@ -17,6 +19,9 @@ export const CONSEQUENCE_UNITS_PER_STEP = 1000
  * of the meshes that may be one) 0.15-4.8 ms; throwing a part off 0.1-0.2 ms; any other part's visual up to 0.4 ms.
  */
 export const CONSEQUENCE_WEIGHT = {
+  // `skin`, `surface`, `strips`, `edgeScan` and `edgeSide` reserve less than they cost (`consequence-cost.ts`, `COST_PER_THOUSAND`): giving the step its truthful units
+  // (edgeScan 250, strips 225 per 1000 triangles) made 26 of the 69 models drain in more than the 40 steps `blast-consequences` allows, so they stay as measured
+  // before and the pairs are on the ratchet list of the fleet's `consequence-cost.test.ts`, which may only shrink.
   skin: 400,
   edgeScan: 40,
   edgeSide: 500,
@@ -44,6 +49,9 @@ export interface ConsequenceEntry {
   /** The step it was queued in, and the step it runs in. */
   readonly queued: number
   readonly step: number
+  /** What the step was handed to process (vertices or triangles, by kind) and what that costs by `consequence-cost.ts`: kept for the guard, never used to schedule. */
+  readonly count?: number
+  readonly cost?: number
 }
 
 export interface ConsequenceQueue {
@@ -51,13 +59,13 @@ export interface ConsequenceQueue {
    * Queues `run` with `units` (at least 1) and answers the step it runs in: after what is queued, in the last step that still has room, or alone
    * in a step of its own when it weighs more than a step holds. Never the step being run: what is queued in a step runs from the next one on.
    */
-  push(kind: ConsequenceKind, key: string, units: number, run: () => void): number
+  push(kind: ConsequenceKind, key: string, units: number, run: () => void, count?: number): number
   /**
    * Queues `run` in the first step not before `from` with room for it (a step that is not after the one being run is the next one; a step heavier than the budget
    * takes an empty step): a step with a frame of its own, as a cut the workers give back in a frame that is known when it is submitted (`door-tear.ts`). The units
    * count against that step's budget, and the steps `push` queues later go around them. Answers the step, decided now from the table and never from a clock.
    */
-  pushFrom(kind: ConsequenceKind, key: string, from: number, units: number, run: () => void, tag?: object): number
+  pushFrom(kind: ConsequenceKind, key: string, from: number, units: number, run: () => void, tag?: object, count?: number): number
   /** Takes out every queued step that `pushFrom` gave this `tag` and gives its units back to its step: what a job superseded by another no longer needs. */
   retire(tag: object): void
   /** The last step anything is queued in (the step being run when the queue is empty). */
@@ -75,6 +83,10 @@ export interface ConsequenceQueue {
   /** Every step queued since the queue was made, in order, with its step: the schedule two runs of the same blast must share. */
   schedule(): readonly ConsequenceEntry[]
 }
+
+/** The count a step was handed and its cost, for the kinds that walk geometry. */
+const counted = (kind: ConsequenceKind, count: number | undefined): { count?: number; cost?: number } =>
+  count !== undefined && isCostKind(kind) ? { count, cost: costUnits(kind, count) } : {}
 
 type Queued = ConsequenceEntry & { readonly run: () => void; readonly tag?: object }
 
@@ -105,25 +117,25 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
   }
 
   return {
-    pushFrom(kind, key, from, units, run, tag) {
+    pushFrom(kind, key, from, units, run, tag, count) {
       // a piece the queue cannot split (a mesh's normals, a door's cut) is as heavy as the step it takes alone
       const weight = Math.min(budget, Math.max(1, Math.ceil(units)))
       let step = Math.max(current + 1, Math.floor(from))
       while ((filled.get(step) ?? 0) > 0 && (filled.get(step) ?? 0) + weight > budget) step++
       filled.set(step, (filled.get(step) ?? 0) + weight)
-      const entry: ConsequenceEntry = { kind, key, units: weight, queued: current, step }
+      const entry: ConsequenceEntry = { kind, key, units: weight, queued: current, step, ...counted(kind, count) }
       log.push(entry)
       insert({ ...entry, run, ...(tag ? { tag } : {}) })
       return step
     },
-    push(kind, key, units, run) {
+    push(kind, key, units, run, count) {
       const weight = Math.max(1, Math.ceil(units))
       // after what is queued, in the first step with room (the steps `pushFrom` filled count): never the step being run
       let step = Math.max(tail, current + 1)
       while ((filled.get(step) ?? 0) > 0 && (filled.get(step) ?? 0) + weight > budget) step++
       tail = step
       filled.set(step, (filled.get(step) ?? 0) + weight)
-      const entry: ConsequenceEntry = { kind, key, units: weight, queued: current, step }
+      const entry: ConsequenceEntry = { kind, key, units: weight, queued: current, step, ...counted(kind, count) }
       log.push(entry)
       insert({ ...entry, run })
       return step

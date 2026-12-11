@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import type { Mesh, Object3D } from 'three'
+import type { TaskKind, WorkerCoordinator } from '@adatechnology/game-contracts'
+import { buildVehicleItem, createVehicleDestructible } from '@adatechnology/game-vehicles'
+import { makeFleetKit } from './helpers/kit'
+
+/**
+ * The geometry a blast leaves after its queue has drained, byte for byte, on four models, with the skins cut in the frame and by the workers. A step of the queue that is
+ * split in pieces (`consequence-queue.ts`) changes when the car is drawn, never what it is drawn as: these digests were taken at c8d22f714, before the leaf's step was sliced.
+ */
+const MODELS: Record<string, readonly string[]> = {
+  midsize_sedan: ['door_front_left', 'lid'],
+  compact_hatch: ['lid', 'door_front_right'],
+  cargo_van: ['door_front_left'],
+  midsize_pickup: ['door_front_left', 'lid'],
+}
+const EXPECTED: Record<string, string> = {
+  'midsize_sedan:frame': '759:290092786',
+  'midsize_sedan:workers': '759:290092786',
+  'compact_hatch:frame': '772:3261517491',
+  'compact_hatch:workers': '772:3261517491',
+  'cargo_van:frame': '458:1686420429',
+  'cargo_van:workers': '458:1686420429',
+  'midsize_pickup:frame': '586:925326339',
+  'midsize_pickup:workers': '586:925326339',
+}
+
+const syncWorkers = (): WorkerCoordinator =>
+  ({ run<I, O>(kind: TaskKind<I, O>, input: I): Promise<O> { return Promise.resolve(kind.run(input)) }, stats: () => ({ workers: 1, kinds: [] }) }) as unknown as WorkerCoordinator
+const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
+
+function digestOf(root: Object3D): string {
+  let h = 2166136261
+  const mix = (v: number): void => {
+    h = Math.imul(h ^ v, 16777619) >>> 0
+  }
+  let meshes = 0
+  root.updateMatrixWorld(true)
+  root.traverse((obj) => {
+    const o = obj as Mesh
+    if (!o.isMesh || !o.geometry) return
+    meshes++
+    mix(o.visible ? 1 : 0)
+    for (const name of Object.keys(o.geometry.attributes).sort()) {
+      const arr = o.geometry.attributes[name]!.array
+      const bits = new Uint32Array(arr.buffer, arr.byteOffset, arr.length)
+      for (let i = 0; i < bits.length; i++) mix(bits[i]!)
+    }
+    const index = o.geometry.index
+    if (index) for (let i = 0; i < index.array.length; i++) mix(index.array[i]!)
+    for (const e of o.matrixWorld.elements) mix(Math.round(e * 1e5))
+  })
+  return `${meshes}:${h}`
+}
+
+describe('the leaf a blast tears off is the same geometry whichever way its step is cut', () => {
+  it.each(Object.entries(MODELS).flatMap(([model, parts]) => [[model, parts, false] as const, [model, parts, true] as const]))('%s (workers: %s)', async (model, parts, withWorkers) => {
+    const kit = makeFleetKit('en')
+    const item = buildVehicleItem(kit, model)
+    const d = createVehicleDestructible(kit, item.vehicle, { id: model, frame: item.root, ...(withWorkers ? { workers: syncWorkers() } : {}) })
+    await settle()
+    const ids = d.describe().parts.map((p) => p.id)
+    for (const part of parts.filter((p) => ids.includes(p))) {
+      d.hit({ type: 'explosive', point: d.partWorldCenter(part), energy: 400000, radius: 3 })
+      for (let f = 0; f < 60; f++) d.update!(1 / 60)
+      await settle()
+    }
+    for (let f = 0; f < 300; f++) d.update!(1 / 60)
+    const key = `${model}:${withWorkers ? 'workers' : 'frame'}`
+    expect(digestOf(item.root)).toBe(EXPECTED[key])
+    d.dispose?.()
+  }, 120000)
+})
