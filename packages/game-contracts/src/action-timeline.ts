@@ -44,7 +44,7 @@ export interface PoseSample {
 
 /**
  * What a sampler drives the action through: the public inputs of a headless test room, restated here (as `RoomAvatarLike` restates the room's avatar)
- * so this package does not depend on the room. `TScene` and `TCamera` are the renderer's scene and camera, opaque to the contract.
+ * so this package does not depend on the room. The keys are the host's own (`key`): a headless room presses them on its window, the room itself has no method for them. `TScene` and `TCamera` are the renderer's scene and camera, opaque to the contract.
  */
 export interface PoseHost<TScene = unknown, TCamera = unknown> {
   update(dt: number): void
@@ -58,6 +58,8 @@ export interface PoseHost<TScene = unknown, TCamera = unknown> {
   reload(): void
   spawn(itemId: string, position?: Vec3, rotationY?: number): { objectId: string; itemId: string }
   grab(): boolean
+  /** Presses (`down`) or lets go of the key `code` (a `KeyboardEvent.code`: `KeyW`, `KeyF`, `ShiftLeft`), as the player's keyboard does. */
+  key(code: string, down: boolean): void
   readonly scene: TScene
   readonly camera: TCamera
   readonly log: { entries(filter?: { type?: string; objectId?: string }): readonly { readonly type: string }[] }

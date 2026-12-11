@@ -12,6 +12,7 @@ import {
   wristAnglesOf,
   wristReachOf,
 } from '@adatechnology/game-characters-three'
+import { firstPersonArmOf } from '@adatechnology/game-characters-three/testing'
 
 import { createWeaponsTestModule } from '../../src'
 import { hasWeaponModel } from '../../src/models'
@@ -70,16 +71,12 @@ export const setupRoom = (camera: Camera, body: Body): { room: TestRoom; sample:
   const fingers = new THREE.Vector3()
   const sample = (side: 'R' | 'L'): Joints | null => {
     if (camera === 'first') {
-      const joints = arms.joints(side)
-      const hand = arms.handPose(side)
+      // the arms are drawn in the camera's space, the targets are in the world: the pose sampler's one reading of the first-person arm
+      const arm = firstPersonArmOf(arms, room.camera, side)
       // the forearm must end where the hand's wrist is: the palm a wrist's length behind along the hand's own fingers
-      fingers.set(1, 0, 0).applyQuaternion(hand.quaternion)
-      const wristOfHand = hand.position.clone().addScaledVector(fingers, -FIRST_PERSON_RIG.wrist * (room.handState().targets?.scale ?? 1))
-      // the arms are drawn in the camera's space; the targets are in the world
-      room.camera.updateMatrixWorld(true)
-      const palm = hand.position.clone().applyMatrix4(room.camera.matrixWorld)
-      const turn = room.camera.getWorldQuaternion(new THREE.Quaternion()).multiply(hand.quaternion)
-      return { ...joints, hand: hand.quaternion, joint: wristOfHand.distanceTo(joints.wrist), palm, turn }
+      fingers.set(1, 0, 0).applyQuaternion(arm.hand.quaternion)
+      const wristOfHand = arm.hand.position.clone().addScaledVector(fingers, -FIRST_PERSON_RIG.wrist * (room.handState().targets?.scale ?? 1))
+      return { shoulder: arm.shoulder, elbow: arm.elbow, wrist: arm.wrist, hand: arm.hand.quaternion, joint: wristOfHand.distanceTo(arm.wrist), palm: arm.palm, turn: arm.turn }
     }
     const arm = side === 'R' ? avatar.rig.arms[1]! : avatar.rig.arms[0]!
     const upper = arm.g as unknown as THREE.Object3D

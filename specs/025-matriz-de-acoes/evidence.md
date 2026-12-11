@@ -46,3 +46,34 @@ strings) e `log` só expõe `entries({ type, objectId })`.
 - `node tools/kit-audit/audit.mjs --check` — passou.
 
 Sem navegador nem GPU (§9). Logs longos fora do repositório, no scratchpad da sessão.
+
+## TA.0 passos 4–6
+
+### Passo 4 — amostrador e drivers do corpo
+
+- `PoseHost.key(code, down)` voltou ao contrato (resposta 4 do dono). `createHeadlessRoom` devolve `HeadlessRoom` = `TestRoom & { key }`: `key` despacha o
+  `KeyboardEvent` na janela, onde a sala e o jogador escutam; a sala não ganhou método. `tests/headless-room.test.ts` confere que W segurado anda e solto para.
+- `game-characters-three/src/testing/action-timeline.ts`, exportado por `./testing` (a entrada já existia): `sampleActionTimeline(host, { avatar, arms, held? }, driver, case)`.
+  `setup` do driver → câmera do caso → mira (`AIM_LOOK`: as miras de `arm-joints`/`melee-grip`, de [0, 1.7, 5] a y 1.6 | 9 | -6 em z -11) → teclas da marcha
+  (W; Shift+W; C) seguradas em todas as fases. Cada fase em dt fixo 1/60, um retrato por quadro, 24 amostras por `u_k = k/23` pelo quadro mais próximo.
+  Juntas: as do `RichRig` sempre (também em 1ª pessoa, onde o corpo está escondido) e, em 1ª, as dos braços da vista (`view_shoulder_*`, `view_elbow_*`,
+  `view_wrist_*`; só posição: os braços da vista não têm giro de osso, ombro e cotovelo levam o giro da câmera). Mãos: em 3ª a palma do `hand_group` (como
+  `arm-joints`), em 1ª `firstPersonArmOf`.
+- `firstPersonArmOf(arms, camera, side)` absorve `arm-joints.ts:72-82`; `arm-joints.ts` passou a chamá-lo (um caminho, §17), sem mudança de comportamento.
+- `action-drivers.ts`: `locomotionDriver()`, `pickUpDrivers(itemIds, camera)` e `handUseDrivers(handUses, itemUses, subjectOf)`.
+  **Desvios:** (a) `handUseDrivers` recebe um terceiro argumento, `subjectOf(use) → { itemId, key? } | null`: o driver precisa de uma coisa do catálogo da sala
+  que ofereça o uso, e o pacote não importa `game-items`/`game-fluids` em tempo de execução (os usos entram por parâmetro, tipados por estrutura).
+  (b) `pickUpDrivers` recebe a câmera do caso: a sala só mira a pega pela 1ª pessoa, então a fase `take` mira lá e devolve a vista à câmera do caso.
+- Teste `game-characters-three/tests/action-timeline.test.ts` (5 testes, ≈ 2,6 s): 24 amostras por fase (beber, locomoção, pegar), determinismo (duas
+  rodadas → JSON idêntico), I6 beber parado e andando, corpo escondido posado.
+- **Achado 1 (I6, beber parado):** a mão direita fica a **21,5 cm** entre 1ª e 3ª pessoa no início do gole (e ≈ 4 cm no alto, junto da boca). Não é
+  desenho: os **alvos** que a sala pede já diferem por câmera (3ª segura a garrafa em z −0,18, 1ª em z +0,03; no gole y 1,57 × 1,53). Andando, as duas
+  câmeras recebem os mesmos alvos e o I6 dá 0 cm. Causa: a arbitragem dos alvos da mão na sala (`room.ts`, vai para `game-player` na TA.0b). Ficou na lista
+  `KNOWN_I6` do teste (`'drink still': 0.215`), que só diminui; nenhuma pose foi mexida.
+- **Achado 2 (corpo escondido):** em 1ª pessoa o `RichRig` escondido **continua sendo posado**: no gole a mão do corpo sobe e desce junto da da vista
+  (< 10 cm do pulso da vista), e depois do gole os ossos do corpo em 1ª são idênticos aos da 3ª. A A14 pode ler o corpo em 1ª. Nota: sem alvos (fase
+  `after`), os braços da vista (`hideWhenIdle`) e o corpo ficam a ≈ 50 cm um do outro — os braços estão escondidos, não é I6 visível.
+- Portões: `typecheck` de `game-contracts`, `game-test-room`, `game-characters-three`, `game-weapons-three` — passaram. `game-contracts` (26 arquivos, 159
+  testes), `game-test-room tests/headless-room.test.ts`, `game-characters-three` `action-timeline` + `hand-bite-real-room` + `first-person-arms` (41 testes)
+  — passaram. `game-weapons-three` `arm-joints-first`, `arm-joints-third`, `melee-grip`, `reload-grip`: 4 arquivos, 634 testes, passaram (451 s, carga 2–9).
+  `node tools/kit-audit/audit.mjs --check` — passou.

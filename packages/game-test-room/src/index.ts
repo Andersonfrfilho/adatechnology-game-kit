@@ -1,6 +1,6 @@
 export { createTestRoom } from './room'
 export { createHeadlessRoom, headlessRenderer } from './headless-room'
-export type { HeadlessRoomOptions } from './headless-room'
+export type { HeadlessRoom, HeadlessRoomOptions } from './headless-room'
 export { RoomPhysicsRequiredError, createRoomPhysics } from './room-physics'
 export { DEFAULT_HAND_STANCES, DEFAULT_STRIKE_CLIPS } from './avatar'
 export { brickWallSpec } from './items'
