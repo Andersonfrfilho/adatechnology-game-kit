@@ -1249,7 +1249,9 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     }
     // a tyre losing air, a fire, a leak draining the tank: the parts change with no event
     if (wearing || leaks.size > 0) statusCache = undefined
-    afterBlast(out)
+    // the tank's own blast is handled here, a fuse after its hit: what it detaches waits in the queue like the consequences of a blast hit
+    if (vis) vis.deferInto(consequences, () => afterBlast(out))
+    else afterBlast(out)
     afterRoll(out)
     if (wasSimulating || out.length > 0 || handledBefore !== (blastHandled ? 1 : 0) + (rollHandled ? 2 : 0)) touched()
     applyEffects()
