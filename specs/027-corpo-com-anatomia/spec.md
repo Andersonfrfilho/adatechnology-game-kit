@@ -50,6 +50,17 @@ Um corpo único no SDK, para jogador, pessoas, fardados e zumbis (a multidão in
 Em cima deste corpo, em spec seguinte (combate corpo a corpo): defesa com o item, escudo, golpes de mão, chute e defesa com a perna. Os clipes que já existem
 (`game-characters-people/data/attack-clips.json`: soco, jab, gancho, uppercut, guarda de luta, empurrão, chute frontal, recuos) são portados, não refeitos (§1).
 
+## Princípio: a skin não toca no movimento (dono, 2026-12-11)
+"Quando botarmos uma skin não mudamos nada para recriar os movimentos." Três camadas, com dependência num sentido só:
+1. **Esqueleto e medidas** (puro): juntas, limites, massa. Não sabe que existe aparência.
+2. **Movimento** (puro): animações como alvos anatômicos resolvidos sobre o esqueleto. Só lê a camada 1.
+3. **Skin** (`*-three` e pacotes de conteúdo): pele, rosto, cabelo, roupa, armadura, o zumbi apodrecido, um personagem novo inteiro. Só **lê** juntas e medidas, por um contrato
+   (`BodySkin`: a que junta cada peça se prende, que volume ocupa em volta do segmento). Nenhuma skin escreve pose, cria osso ou traz animação própria.
+Consequências: trocar de skin é trocar um dado; todo movimento existente roda na skin nova sem mudar uma linha; movimento novo roda em todas as skins. O que a skin pode
+declarar é **volume** (uma armadura grossa, uma mochila): o movimento lê esse volume como parte do corpo para não atravessar (o braço afasta da armadura como afasta da barriga),
+sem regravar nada. Skin que precise de osso a mais (rabo, capa, cabelo comprido) declara uma cadeia **secundária** simulada, pendurada numa junta, que nunca realimenta o corpo.
+Guarda: toda skin do catálogo roda a matriz de animações inteira sem arquivo de animação próprio, e um teste de arquitetura proíbe a camada 3 de ser importada pelas 1 e 2.
+
 ## Ordem (dono, 2026-12-11)
 Primeiro o personagem base do SDK inteiro: esqueleto, anatomia, órgãos, limites, equilíbrio, reação. **Depois o zumbi vira uma variante dele**, com os ajustes que precisar, como
 dado: postura e marcha, o que cada órgão faz (só o cérebro para), respiração, dor e reação a golpe, juntas quebradas ou soltas, força. Nenhum esqueleto, limite ou tabela próprios
