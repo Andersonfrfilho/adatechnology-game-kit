@@ -73,6 +73,19 @@ anatomias**: força (fraco, médio, forte) × gordura (magro, médio, gordo) × 
       barriga do gordo, coxa no tronco ao agachar), centro de massa sobre o apoio, velocidade das juntas sob o teto. Animação ou corpo novos entram sozinhos na matriz.
 - [ ] T4b.9 Sala: grade animação × corpo em `examples/characters-test-area`, com folha de quadros por animação e print por câmera (§5).
 
+## Fase 4c — Interação entre personagens (dono, 2026-12-11)
+> 🤖 Modelo: `sonnet` (T4c.1 é 🧠)
+
+- [ ] T4c.1 🧠 Desenho: interação como contato entre dois corpos com anatomias diferentes: pontos de contato anatômicos nos dois (mão ↔ ombro, mão ↔ mão, braço ↔ tronco),
+      resolvidos pelas duas cadeias ao mesmo tempo, com papéis (quem conduz, quem cede), peso e força de cada um, e equilíbrio dos dois. Levantar antes o que existe: empurrão do
+      `game-player`, agarrão e mordida dos zumbis, `game-crowd` (esbarrão, queda), `game-stories` (§1).
+- [ ] T4c.2 Empurrar e ser empurrado; esbarrar; segurar e ser segurado (agarrão do zumbi, soltar-se).
+- [ ] T4c.3 Golpe que acerta outro corpo: o contato para onde acertou (a arma não atravessa), quem apanha reage pela zona (T4.3), quem bate sente o impacto.
+- [ ] T4c.4 Entregar e receber item; ajudar a levantar; carregar ou arrastar um corpo (ferido, cadáver).
+- [ ] T4c.5 Guarda de matriz: toda interação × pares de corpos dos extremos (baixo × alta, magro × gordo, fraco × forte, adulto × criança): as mãos chegam ao ponto de contato
+      (ou a interação declara que não alcança), nada atravessa, juntas dentro dos limites, os dois em equilíbrio ou caindo de propósito.
+- [ ] T4c.6 Sala: pares de corpos lado a lado em `examples/characters-test-area`, folha de quadros por interação.
+
 ## Fase 5 — Fecho
 > 🤖 Modelo: `sonnet` (`haiku` para T5.2)
 
