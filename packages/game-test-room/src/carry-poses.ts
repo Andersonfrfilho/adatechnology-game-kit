@@ -11,7 +11,7 @@ export { quaternionOfBasis } from '@adatechnology/game-player'
 /** How far under the shoulder and ahead of it the left hand holds a small thing (m). */
 const OFF_HAND = { down: 0.4, ahead: 0.3, inward: 0.04 } as const
 /** How far under the eye, ahead of it and out to its side a hand holds a small thing in first person (m), matching the start of `hand-uses.json`. */
-const FIRST_PERSON_CARRY = { down: 0.2, ahead: 0.42, out: 0.22 } as const
+const FIRST_PERSON_CARRY = { down: 0.2, ahead: 0.38, out: 0.22 } as const
 /** A big thing held in both hands: its middle this far under the shoulders and ahead of them past half its depth (m); the palms this far off its sides. */
 const BOTH_HANDS = { down: 0.32, ahead: 0.18, palm: 0.02 } as const
 
