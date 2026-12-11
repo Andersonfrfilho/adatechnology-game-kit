@@ -783,16 +783,16 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     const crawl = (offset: number): number => -Math.PI / 2 - (Math.PI / 2) * Math.cos(phase + offset)
     const kick = SWIM.kick * Math.sin(phase * 2) * moving
     return {
-      armR: crawl(0) * moving + SWIM.scullArm * (1 - moving),
-      armL: crawl(Math.PI) * moving + SWIM.scullArm * (1 - moving),
-      armRz: REST_ARM_Z + (SWIM.scullZ - REST_ARM_Z) * (1 - moving),
-      armLz: -REST_ARM_Z - (SWIM.scullZ - REST_ARM_Z) * (1 - moving),
-      elbR: SWIM.elbow,
+      armL: crawl(0) * moving + SWIM.scullArm * (1 - moving),
+      armR: crawl(Math.PI) * moving + SWIM.scullArm * (1 - moving),
+      armLz: REST_ARM_Z + (SWIM.scullZ - REST_ARM_Z) * (1 - moving),
+      armRz: -REST_ARM_Z - (SWIM.scullZ - REST_ARM_Z) * (1 - moving),
       elbL: SWIM.elbow,
-      legR: kick - (SWIM.treadKnee / 2) * (1 - moving),
-      legL: -kick - (SWIM.treadKnee / 2) * (1 - moving),
-      kneeR: SWIM.treadKnee * (1 - moving) + Math.max(0, kick),
-      kneeL: SWIM.treadKnee * (1 - moving) + Math.max(0, -kick),
+      elbR: SWIM.elbow,
+      legL: kick - (SWIM.treadKnee / 2) * (1 - moving),
+      legR: -kick - (SWIM.treadKnee / 2) * (1 - moving),
+      kneeL: SWIM.treadKnee * (1 - moving) + Math.max(0, kick),
+      kneeR: SWIM.treadKnee * (1 - moving) + Math.max(0, -kick),
       lean: 0,
       headX: SWIM.head * moving,
     }

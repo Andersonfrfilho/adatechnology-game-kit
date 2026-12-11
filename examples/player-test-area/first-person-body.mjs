@@ -36,7 +36,7 @@ await tab.evaluate(() => {
   const room = window.__testRoom
   const avatar = /** @type {PlayerRoomAvatar} */ (room.avatar).avatar
   /** @typedef {import('three').Object3D} Node */
-  const rig = /** @type {{ headG: Node; upper: Node; arms: { el: Node }[]; legs: { g: Node }[] }} the rig's nodes are three.js objects */ (/** @type {unknown} */ (avatar.rig))
+  const rig = /** @type {{ headG: Node; upper: Node; armL: { el: Node }; armR: { el: Node }; legs: { g: Node }[] }} the rig's nodes are three.js objects */ (/** @type {unknown} */ (avatar.rig))
   const Hd = rig.headG.children[0]
   // the eyes of the builder, in the head's own frame (best-builder: eyes at y 1.815, z about 0.16)
   const EYES = new T.Vector3(0, 1.815, 0.16)
