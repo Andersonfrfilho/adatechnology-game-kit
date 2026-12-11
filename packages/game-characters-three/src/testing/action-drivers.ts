@@ -80,8 +80,11 @@ export function pickUpDrivers(itemIds: readonly string[], camera: PoseCamera): A
 
 /** A use of a held thing (game-items `HandUseDef`, game-fluids `ItemUseDef`): what the driver needs of it. */
 export type TimedUse = { readonly id: string; readonly duration: number }
-/** The thing a use is played on and the key that plays it (the room: F the first use of what is held, C and V the second and the third). Null: no thing offers the use. */
-export type UseSubject = { readonly itemId: string; readonly key?: 'KeyF' | 'KeyC' | 'KeyV' } | null
+/**
+ * The thing a use is played on (F, the first use of what is held). Null: no thing offers the use. The second use is Shift+F and C crouches, so a use other
+ * than the first is not reachable through `PoseHost.key` yet (it sends no modifier): such a use returns null until the host can press it.
+ */
+export type UseSubject = { readonly itemId: string; readonly key?: 'KeyF' } | null
 
 /** The time after a use's own keys the hand is watched going back to its hold. */
 const AFTER_USE = 0.5

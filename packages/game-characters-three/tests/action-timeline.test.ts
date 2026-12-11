@@ -56,7 +56,7 @@ describe('sampleActionTimeline: the pose of an action, read from the body the ro
 
 /**
  * The cases where the room still asks the hands for another place in each camera (m, the worst gap): standing, the first-person view holds the bottle 21 cm nearer the eye
- * before the drink and lifts it 4 cm less to the mouth, its targets themselves differ (the room's arbitration of the hand targets, `room.ts`, moving to game-player in TA.0b).
+ * before the drink and lifts it 4 cm less to the mouth, its targets themselves differ: the room asks the hands for another place in each camera (the cause is open; TA.0b moved the arbitration to game-player without changing it, so it does not fix this).
  * Walking, both cameras get the same targets. A list that only shrinks.
  */
 const KNOWN_I6: Readonly<Record<string, number>> = { 'drink still': 0.215 }
@@ -77,7 +77,11 @@ describe('I6 through the sampler', () => {
       })
       const known = KNOWN_I6[`drink ${gait}`]
       if (known === undefined) expect(worst, `the right hand is ${(worst * 100).toFixed(1)} cm apart between the cameras at ${at}`).toBeLessThan(0.02)
-      else expect(worst, `the right hand is ${(worst * 100).toFixed(1)} cm apart between the cameras at ${at}, past the known ${(known * 100).toFixed(1)} cm`).toBeLessThanOrEqual(known + 0.005)
+      else {
+        // the ledger only shrinks: never past the recorded gap (rounded up to the millimetre), and an entry that is fixed must leave the list
+        expect(worst, `the right hand is ${(worst * 100).toFixed(1)} cm apart between the cameras at ${at}, past the known ${(known * 100).toFixed(1)} cm`).toBeLessThanOrEqual(known)
+        expect(worst, `drink ${gait} now meets I6 (${(worst * 100).toFixed(1)} cm): take it out of KNOWN_I6`).toBeGreaterThanOrEqual(0.02)
+      }
     })
   }
 })
