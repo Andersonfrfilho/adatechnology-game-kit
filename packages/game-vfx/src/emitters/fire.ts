@@ -110,6 +110,18 @@ const SMOKE_PER_HEIGHT = 2
 /** Where a fire's smoke is born above its top: a fixed rise plus a share of its radius (a smoke-only fire is placed by subtracting both). */
 export const SMOKE_RISE_ABOVE_FIRE = 0.6
 export const SMOKE_RISE_PER_RADIUS = 0.3
+/** The Lab's flames: born this far over the fire, climbing at 0.6..1.4 m/s with this buoyancy, and its embers born this far over it (a full fire's; a smaller lasting one's scale with it). */
+const FLAME_BIRTH_RISE = 0.05
+const FLAME_BUOYANCY = 3.2
+const EMBER_BIRTH_RISE = 0.4
+/** The Lab's flame is born a ball this wide (radius, m) and shrinks this much a second; a smaller lasting fire's in proportion to it. */
+const FLAME_BIRTH_SIZE = 0.1
+const FLAME_SHRINK = -0.08
+
+/** Where the smoke of a lasting fire `radius` wide is born over its top: the Lab's rise for a full fire, a smaller one's in proportion to its size (a rag smokes at its flame, not 0.6 m over it). */
+export function smokeRiseOf(radius: number): number {
+  return (SMOKE_RISE_ABOVE_FIRE + radius * SMOKE_RISE_PER_RADIUS) * Math.min(1, Math.max(0, radius) / LASTING_FIRE_FULL_RADIUS)
+}
 
 function positionOf(follow: Follow | FireBody): { x: number; y: number; z: number } {
   return 'position' in follow ? follow.position : follow
@@ -138,11 +150,15 @@ function emitFlames(core: VfxCore, fire: Fire, radius: number, dt: number): void
     const distance = Math.sqrt(random.next()) * radius
     // drawn in the order the Lab wrote the flame's numbers, so the stream gives each the same number it did
     FLAME.x = fire.x + Math.cos(angle) * distance
-    FLAME.y = fire.y + 0.05 + heightOf(fire)
+    // a flame climbs as high as the fire is big: the Lab's for a full fire, a rag's a hand's breadth (`glow` is the fire's share of a full one)
+    FLAME.y = fire.y + FLAME_BIRTH_RISE * fire.glow + heightOf(fire)
     FLAME.z = fire.z + Math.sin(angle) * distance
-    FLAME.vx = random.between(-0.2, 0.2)
-    FLAME.vy = random.between(0.6, 1.4)
-    FLAME.vz = random.between(-0.2, 0.2)
+    FLAME.vx = random.between(-0.2, 0.2) * fire.glow
+    FLAME.vy = random.between(0.6, 1.4) * fire.glow
+    FLAME.vz = random.between(-0.2, 0.2) * fire.glow
+    FLAME.buoy = FLAME_BUOYANCY * fire.glow
+    FLAME.s0 = FLAME_BIRTH_SIZE * fire.glow
+    FLAME.sg = FLAME_SHRINK * fire.glow
     FLAME.s1 = random.between(0.28, 0.46) * (0.8 + Math.min(radius, 3) * 0.22) * fire.glow
     FLAME.life = random.between(0.45, 0.85)
     FLAME.h0 = random.between(1, 1.25)
@@ -160,11 +176,12 @@ function emitSmoke(core: VfxCore, fire: Fire, radius: number, dt: number): void 
   while (fire.smokeAcc >= 1 && core.layers.smoke) {
     fire.smokeAcc -= 1
     SMOKE.x = fire.x + random.between(-radius, radius) * 0.5
-    SMOKE.y = fire.y + fire.h + SMOKE_RISE_ABOVE_FIRE + radius * SMOKE_RISE_PER_RADIUS
+    SMOKE.y = fire.y + fire.h + (fire.lasting ? smokeRiseOf(radius) : SMOKE_RISE_ABOVE_FIRE + radius * SMOKE_RISE_PER_RADIUS)
     SMOKE.z = fire.z + random.between(-radius, radius) * 0.5
     SMOKE.vy = random.between(0.8, 1.5)
-    SMOKE.s0 = 0.25 * fire.smokeScale
-    SMOKE.s1 = (0.6 + Math.min(radius, 2) * 0.3) * fire.smokeScale
+    // a small fire's smoke leaves it as wide as it is, and spreads as it rises (`sg`)
+    SMOKE.s0 = 0.25 * fire.smokeScale * fire.glow
+    SMOKE.s1 = (0.6 + Math.min(radius, 2) * 0.3) * fire.smokeScale * fire.glow
     SMOKE.sg = 0.3 * fire.smokeScale
     SMOKE.life = random.between(4, 6.5)
     SMOKE.h0 = fire.smokeHeat
@@ -180,8 +197,8 @@ function emitEmber(core: VfxCore, fire: Fire, radius: number, dt: number): void 
   const random = fire.rng
   if (fire.rate <= 0 || !(random.next() < dt * 6 * fire.fade && core.layers.shrapnel)) return
   addSpark(core, {
-    x: fire.x + random.between(-radius, radius) * 0.6, y: fire.y + 0.4 + heightOf(fire), z: fire.z + random.between(-radius, radius) * 0.6,
-    vx: random.between(-0.4, 0.4), vy: random.between(1.5, 3.2), vz: random.between(-0.4, 0.4),
+    x: fire.x + random.between(-radius, radius) * 0.6, y: fire.y + EMBER_BIRTH_RISE * fire.glow + heightOf(fire), z: fire.z + random.between(-radius, radius) * 0.6,
+    vx: random.between(-0.4, 0.4) * fire.glow, vy: random.between(1.5, 3.2) * fire.glow, vz: random.between(-0.4, 0.4) * fire.glow,
     life: random.between(0.8, 1.6), w: 0.025, st: 0.02, kind: 4, g: -0.6, drag: 1.2, source: fire.source,
   })
 }

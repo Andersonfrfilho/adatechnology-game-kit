@@ -42,6 +42,7 @@ export const createOwnLocomotion = (o: LocomotionContext, start: Vec3): Locomoti
   let flying = false
   let flyY = 0
   let seated = false
+  let afloat = false
   // the eye eases over a rim and falls into a hole instead of jumping with every cell of the ground
   const followFloor = (dt: number): void => {
     stepLag *= Math.exp(-STEP_EASE_RATE * dt)
@@ -130,6 +131,11 @@ export const createOwnLocomotion = (o: LocomotionContext, start: Vec3): Locomoti
       y = 0
       vy = 0
     },
+    setAfloat(value) {
+      afloat = value
+      y = 0
+      vy = 0
+    },
     hold: () => undefined,
     canStand: (x, z) => !blocked(x, z),
     moveBy: move,
@@ -142,7 +148,7 @@ export const createOwnLocomotion = (o: LocomotionContext, start: Vec3): Locomoti
     place(position: Vec3) {
       px.x = position[0]
       px.z = position[2]
-      floorLevel = restFloor(position[1])
+      floorLevel = afloat ? position[1] - STANDING_EYE_HEIGHT : restFloor(position[1])
       stepLag = 0
       y = 0
       flyY = position[1]
@@ -201,6 +207,7 @@ export const createOwnLocomotion = (o: LocomotionContext, start: Vec3): Locomoti
       if ((input.walkX || input.walkZ) && !input.walkHeld) move(input.walkX * speed * dt, input.walkZ * speed * dt)
       walked = dt > 0 ? Math.hypot(px.x - fromX, px.z - fromZ) / dt : 0
       running = input.running && walked > 0
+      if (afloat) return
       if (seated) {
         followFloor(dt)
         return

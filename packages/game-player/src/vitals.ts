@@ -80,7 +80,7 @@ export interface BodyVitalsOptions {
 
 export interface BodyVitalsState extends VitalsBody {
   alive: boolean
-  /** Why it died (`hunger_thirst`, `bled_out`), empty while alive. */
+  /** Why it died (`hunger_thirst`, `bled_out`, or what `harm` named: `drowned`), empty while alive. */
   cause: string
 }
 
@@ -92,6 +92,8 @@ export interface BodyVitals {
   /** Moves the body on `dt` seconds of the game. */
   update(dt: number, input?: { readonly running?: boolean }): void
   apply(effect: ItemEffect): ItemEffectResult
+  /** Takes `amount` of health for `cause` (water in the lungs: `drowned`); the body dies of it at 0. */
+  harm(amount: number, cause: string): void
   reset(): void
 }
 
@@ -117,6 +119,14 @@ export function createBodyVitals(options: BodyVitalsOptions = {}): BodyVitals {
       }
     },
     apply: (effect) => (state.alive ? applyItemEffect(state, effect, { maxHealth, needs: rules }) : NOTHING),
+    harm(amount, cause) {
+      if (!state.alive || amount <= 0) return
+      state.health -= amount
+      if (state.health > 0) return
+      state.health = 0
+      state.alive = false
+      state.cause = cause
+    },
     reset() {
       Object.assign(state, fresh())
     },

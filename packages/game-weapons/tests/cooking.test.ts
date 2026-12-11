@@ -137,13 +137,46 @@ describe('a flashbang is cooked against its sampled fuse', () => {
   })
 })
 
-describe('what is not a timer throwable is not cooked', () => {
-  it('a molotov (impact) is thrown on the pull', () => {
-    const weapon = arsenal.create('molotov')
-    expect(weapon.trigger(ORIGIN, AIM, 0, false).uses[0]).toMatchObject({ kind: 'throw', trigger: 'impact', fuse: 0 })
+describe('a molotov is lit by hand, then its rag burns down toward the bottle in the hand', () => {
+  const molotov = arsenal.explosives.get('molotov')
+  const lighting = molotov?.ignition?.seconds ?? 0
+  const rag = (molotov?.fuseLength ?? 0) * (molotov?.burnRate ?? 0)
+
+  it('the pull starts lighting the rag: nothing leaves the hand, and let go before it catches nothing is thrown', () => {
+    expect(lighting).toBeGreaterThan(0)
+    const weapon = arsenal.create('molotov', { seed: 2 })
+    const bottles = weapon.ammo
+    expect(hold(weapon, lighting / 2)).toEqual([])
+    expect(weapon.cooking).toBe(true)
+    expect(weapon.release()).toBeNull()
+    expect(cookEvents(weapon).map((event) => event.type === 'cook' && event.phase)).toEqual(['light', 'out'])
     expect(weapon.cooking).toBe(false)
+    expect(weapon.ammo).toBe(bottles)
+  })
+
+  it('lit and thrown, it still bursts on impact, carrying its fire, with the rag that is left', () => {
+    const weapon = arsenal.create('molotov', { seed: 2 })
+    hold(weapon, lighting + 1)
+    const phases = cookEvents(weapon).map((event) => (event.type === 'cook' ? event.phase : ''))
+    expect(phases).toEqual(['light', 'start'])
+    const thrown = throwOf(weapon.release(ORIGIN, AIM))
+    expect(thrown).toMatchObject({ trigger: 'impact', fire: { temperature: 700 } })
+    expect(thrown.inHand).toBeUndefined()
+    expect(thrown.fuse).toBeGreaterThan(0)
+    expect(thrown.velocity[2]).toBeLessThan(0)
+  })
+
+  it('held lit past the rag, the fire reaches the bottle in the hand', () => {
+    expect(rag).toBeGreaterThan(lighting)
+    const weapon = arsenal.create('molotov', { seed: 2 })
+    const uses = hold(weapon, lighting + rag * 1.3)
+    expect(uses).toMatchObject([{ kind: 'throw', inHand: true, fire: { temperature: 700 } }])
+    expect(cookEvents(weapon).map((event) => event.type === 'cook' && event.phase)).toEqual(['light', 'start', 'burst'])
     expect(weapon.release()).toBeNull()
   })
+})
+
+describe('what is not a timer throwable is not cooked', () => {
 
   it('C4 and the Claymore (remote and wire) are set down on the pull', () => {
     for (const id of ['c4', 'claymore']) {

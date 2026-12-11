@@ -69,6 +69,8 @@ const checkExplosiveNumbers = (explosive: ExplosiveDef): string[] => {
   if (explosive.shell && !(explosive.shell.launchSpeed >= 0 && explosive.shell.trailSeconds >= 0)) problems.push(`explosive "${explosive.id}" has a shell that leaves at ${explosive.shell.launchSpeed} m/s and trails fire for ${explosive.shell.trailSeconds} s`)
   const flight = explosive.flight
   if (flight && !(flight.mass > 0 && flight.diameter > 0 && flight.drag >= 0 && (flight.selfDestruct ?? 1) > 0)) problems.push(`explosive "${explosive.id}" flies as ${flight.mass} kg, ${flight.diameter} m across, drag ${flight.drag}`)
+  if (explosive.ignition && !(explosive.ignition.seconds > 0 && explosive.ignition.flame > 0 && explosive.ignition.smoke >= 0)) problems.push(`explosive "${explosive.id}" is lit in ${explosive.ignition.seconds} s with a flame of ${explosive.ignition.flame} m smoking ${explosive.ignition.smoke}/s`)
+  if (explosive.contents && !(explosive.contents.liters > 0 && explosive.contents.liquid.length > 0)) problems.push(`explosive "${explosive.id}" holds ${explosive.contents.liters} l of "${explosive.contents.liquid}"`)
   if (flight?.motor && !(flight.motor.ignition >= 0 && flight.motor.burn > 0 && flight.motor.thrust > 0)) problems.push(`explosive "${explosive.id}" has a motor of ${flight.motor.thrust} N for ${flight.motor.burn} s`)
   if (flight?.tracer && !(flight.tracer.burn > 0)) problems.push(`explosive "${explosive.id}" has a tracer that burns ${flight.tracer.burn} s`)
   if (explosive.tripwire && !(explosive.tripwire.length > 0)) problems.push(`explosive "${explosive.id}" has a trip wire of ${explosive.tripwire.length} m`)
@@ -132,6 +134,7 @@ export const checkArsenal = ({ weapons, calibers, explosives, attachments, ammo,
   ...[...weapons.values()].flatMap((def) => [...checkFirearm(def, calibers), ...checkTimings(def), ...checkExplosiveReference(def, explosives), ...checkFitted(def, attachments)]),
   ...[...(attachments?.values() ?? [])].flatMap((attachment) => checkAttachment(attachment, weapons)),
   ...[...explosives.values()].flatMap(checkExplosiveNumbers),
+  ...[...explosives.values()].flatMap((explosive) => (explosive.ignition && !weapons.has(explosive.ignition.with) ? [`explosive "${explosive.id}" is lit with unknown weapon "${explosive.ignition.with}"`] : [])),
   ...checkAmmo(ammo, calibers),
   ...checkRuleDefaults(rules),
 ]

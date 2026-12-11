@@ -100,6 +100,7 @@ import { createBodyActions } from './body-actions'
 import { createSeatKey } from './seat-key'
 import { createSeating } from './seating'
 import { createLadderClimbing } from './ladder-climbing'
+import { createSwimming } from './swimming'
 import { createLedgeProbe } from './ledge-probe'
 import { createFooting } from './player-footing'
 import { createKickLight } from './kick-light'
@@ -284,11 +285,10 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   const defaultGround = options.ground ?? DEFAULT_GROUND_LAYOUT
   // the ground laid with the pits of the items in it dug, and the ladders of the items and of the module (`room-ground-works.ts`)
   const groundWorks = createRoomGroundWorks({ terrain, wakeRegion: (x, z, radius) => renderer.wakeRegion(x, z, radius), base: defaultGround })
-  const layGround = groundWorks.lay
 
   // what was spilt on a top goes with it (pushed, tipped over, broken or burnt away); a vessel that breaks and a part that leaks let their liquid fall
   const rootOf = (id: string): THREE_NS.Object3D | undefined => renderer.piece(id)?.root ?? entries.get(id)?.so.root
-  const vessels = createVessels({ world, fluids, view: fluidView })
+  const vessels = createVessels({ THREE, world, fluids, view: fluidView })
   const partLeaks = createPartLeaks({ THREE, world, fluids, rootOf })
   const topStains = createTopStains({ THREE, world, fluids, tops: arena.tops, objects: arena.objects, rootOf })
   const itemUseDefs = [...ITEM_USES, ...(options.itemUses ?? [])]
@@ -841,6 +841,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     onClimb: (ladder) => action('ladder_climb', t('act.ladder_climb'), { data: { ladder: ladder.id } }),
     onTop: (ladder) => action('ladder_top', t('act.ladder_top'), { data: { ladder: ladder.id } }),
     // a jump in front of an edge takes it when the body's measures say it can (game-player `climbVerdict`)
+    swimming: createSwimming({ player, physics: () => kit.physics.services ?? null, waterAt: terrain.waterAt, floorAt: (x, z, ground) => Math.max(groundAt(x, z), footing(x, z, 0.25, ground).floor), onDrown: (health) => vitals.body.harm(health, 'drowned'), onSwim: () => action('swim', t('act.swim')), onWade: () => action('wade', t('act.wade')) }),
     ledges: createLedgeProbe({ THREE, player, physics: () => kit.physics.services?.world ?? null, world, renderer, rootOf: (objectId) => entries.get(objectId)?.so.root, log: (type, data) => action(type, t(`act.${type}`, { reason: String(data.reason) }), { data }) }),
   })
   const bodyActions = createBodyActions({ THREE, player, seating, rootOf: (objectId) => entries.get(objectId)?.so.root, groundAt: (x, z) => groundAt(x, z) })
@@ -1361,7 +1362,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     burningStains.length = 0
     // every fire sound goes with the fires (the renderer's parts are cleared below without their burn_end)
     kit.sound.destruction?.reset()
-    layGround(defaultGround)
+    groundWorks.lay(defaultGround)
     for (const id of [...entries.keys()]) if (!entries.get(id)?.arena) removeEntry(id)
     clearLoose()
     for (const e of entries.values()) {
@@ -1626,7 +1627,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         ? { id: 'tilt', position: [0.2, -0.1, -0.38], rotation: [-heldTilt, 0, 0] }
         : null
     const climb = climbing.step
-    avatarState.climb = climb && climb.phase !== 'done' ? { stride: climb.stride, progress: climb.progress } : null
+    Object.assign(avatarState, climbing.avatarPose())
     // on a ladder the body is where the climb has it (the player's own feet stay on the ground under it), facing the ladder
     if (climb) avatar.root.position.set(climb.feet[0], climb.feet[1], climb.feet[2])
     else avatar.root.position.set(x, player.drawnFeet, z)
@@ -2503,7 +2504,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     camera,
     world,
     renderer,
-    effects: vfx.world,
+    effects: vfx.world, fires: vfx, holdLiquid: vessels.held.hold,
     arsenal,
     objects: () => [...entries.values()].filter((e) => !e.arena).map((e) => e.so.root),
     bodies: crossingBodies,
@@ -3854,6 +3855,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   let qualityName: 'low' | 'medium' | 'high' = quality
 
   const syncContainers = (sdt: number): void => {
+    vessels.held.sync(sdt)
     const drinkingHeld = useItemPlayer !== null && (useItemName === 'drink' || useItemName === 'sip' || useItemName === 'chug')
     for (const e of entries.values()) {
       if (!e.containerId) continue
@@ -4363,8 +4365,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     groundAt,
     // the terrain's material where the floor is the top; a table or a counter answers undefined (the module's default)
     surfaceAt: (x, z) => (Math.max(sceneryTopAt(x, z), restingTopAt(x, z)) > terrain.heightAt(x, z) ? undefined : terrain.columnAt(x, z).material),
-    setGround: (layout) => layGround(layout),
-    setLadders: groundWorks.setHostLadders, ...groundHostOf(kit.ground, fluids), ...physicsHostOf({ physics: { services: kit.physics.services && player.ignoringOwnBody(kit.physics.services) } }, options.workers),
+    setGround: (layout) => groundWorks.lay(layout),
+    setLadders: groundWorks.setHostLadders, ...groundHostOf(kit.ground, fluids), holdLiquid: vessels.held.hold, ...physicsHostOf({ physics: { services: kit.physics.services && player.ignoringOwnBody(kit.physics.services) } }, options.workers),
     effects: vfx,
     particleLimit: () => options.debris?.particleLimit ?? DEFAULT_PARTICLE_LIMIT,
     lights,
@@ -4685,7 +4687,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     clear()
     const mod = [...modules.values()].find((m) => m.id === area || m.group === area)
     groundWorks.setHostLadders([])
-    layGround(mod?.ground ?? DEFAULT_GROUND_LAYOUT)
+    groundWorks.lay(mod?.ground ?? DEFAULT_GROUND_LAYOUT)
     const label = mod?.group ?? S.groups[area] ?? area
     ui?.showGroup(label)
     activeBench = mod && benches.has(mod.id) ? mod.id : lastBench()
