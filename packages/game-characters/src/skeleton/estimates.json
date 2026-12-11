@@ -1,0 +1,37 @@
+{
+  "note": "Every number here is a declared estimate: no opened source in T0.1 gives it. Each carries the reason. Cited numbers live in src/data/anthropometry.json. Fractions are of standing stature H unless the name says otherwise.",
+  "age": {
+    "keys": [2, 4, 8, 12, 18],
+    "headHeight": { "values": [0.25, 0.18, 0.15, 0.138, 0.13], "reason": "children: head about 1/4 of stature at 2, 1/6 at 6, 1/7.5 adult is from memory in T0.1 (marked F?); 0.13 at 18 is the cited adult S1 value; the others are interpolated" },
+    "legFactor": { "values": [0.8, 0.88, 0.94, 0.98, 1], "reason": "children: thigh and shank as a share of the adult fraction; no open table (T0.1 1b: segment fractions by age not found)" },
+    "armFactor": { "values": [0.88, 0.92, 0.96, 0.99, 1], "reason": "children: upper arm and forearm as a share of the adult fraction; no open table (T0.1 1b)" },
+    "bmi": { "values": [16.5, 15.5, 16, 18.5, null], "reason": "children: body mass index of the age; no opened source, null is the adult of the sex (ANSUR II means, S4)" }
+  },
+  "fractions": {
+    "neck": { "male": 0.071, "female": 0.078, "reason": "head joint to C7: the cited C7 height (S4, 0.864 / 0.857) minus the head joint height; the head joint is an estimate (half the head height below the vertex)" },
+    "headJointBelowVertex": { "value": 0.5, "reason": "atlanto-occipital joint at half the vertex-to-chin height below the vertex (share of head height); no opened source" },
+    "hipJointSpacing": { "value": 0.55, "reason": "femoral head centres apart as a share of the standing hip breadth (S4); no opened source for the joint-centre spacing" },
+    "shoulderJointAtAcromion": { "value": 0, "reason": "shoulder joint centre placed at the acromion (height and half the biacromial breadth, S4); the glenohumeral centre sits a few cm lower and medial" },
+    "headBreadthOfHeadHeight": { "value": 0.66, "reason": "head breadth as a share of vertex-to-chin height; no opened source" },
+    "headDepthOfHeadHeight": { "value": 0.83, "reason": "head depth (glabella to back) as a share of vertex-to-chin height; no opened source" },
+    "interocular": { "value": 0.036, "reason": "eye centres apart as a share of stature; no opened source" },
+    "eyeBelowVertexOfHeadHeight": { "value": 0.43, "reason": "eye centre below the vertex as a share of head height; no opened source (T0.1 noRuler eyeHeightStanding)" },
+    "eyeForwardOfHeadHeight": { "value": 0.33, "reason": "eye centre in front of the head joint as a share of head height; no opened source" },
+    "eyeRadius": { "value": 0.0068, "reason": "globe radius as a share of stature; no opened source" },
+    "chinForwardOfHeadHeight": { "value": 0.45, "reason": "chin in front of the jaw joint as a share of head height; no opened source" },
+    "trunkSplit": { "lumbar": 0.1, "thoracic": 0.3, "neck": 0.6, "reason": "pelvis to lumbar to thoracic to neck joints at 0.10, 0.30 and 1.00 of the hip-to-C7 length; no opened source for the vertebral level heights" },
+    "claviclePivot": { "dropFromC7": 0.02, "halfWidth": 0.012, "forward": 0.014, "reason": "sternoclavicular joint relative to C7, in stature fractions; no opened source" },
+    "metacarpalAtOfHand": { "value": 0.43, "reason": "finger base (MCP) along the hand length from the wrist; no opened source" },
+    "phalanxOfHand": { "proximal": 0.26, "middle": 0.17, "distal": 0.14, "reason": "phalanx lengths as shares of the hand length, for the middle finger; no opened source" },
+    "fingerLength": { "middle": 1, "index": 0.95, "ring": 0.93, "little": 0.75, "reason": "finger length against the middle finger; no opened source" },
+    "fingerSpacing": { "index": 0.0087, "middle": 0, "ring": -0.0087, "little": -0.0165, "reason": "finger bases along the front-to-back direction of the hand, as stature fractions; no opened source" },
+    "thumb": { "cmcBelowWristOfHand": 0.12, "forward": 0.02, "metacarpal": 0.25, "proximal": 0.17, "distal": 0.14, "reason": "thumb base and bone lengths as shares of the hand length (forward as a stature fraction); no opened source" },
+    "foot": { "ankleFromHeelOfFoot": 0.22, "ballFromHeelOfFoot": 0.72, "ballHeightOfAnkleHeight": 0.2, "reason": "ankle and ball-of-foot positions along the foot length and the ball height; no opened source" }
+  },
+  "girths": {
+    "male": { "neck": 0.2, "chest": 0.55, "waist": 0.47, "hip": 0.55, "thigh": 0.31, "calf": 0.21, "upperArm": 0.17, "forearm": 0.145, "head": 0.31 },
+    "female": { "neck": 0.18, "chest": 0.52, "waist": 0.42, "hip": 0.57, "thigh": 0.33, "calf": 0.21, "upperArm": 0.15, "forearm": 0.13, "head": 0.31 },
+    "reason": "girths as stature fractions at build 1: placeholders in a plausible range, no opened source in T0.1; they scale with build"
+  },
+  "buildMassExponent": { "value": 2, "reason": "mass grows with the square of the build factor (width and depth); no opened source" }
+}

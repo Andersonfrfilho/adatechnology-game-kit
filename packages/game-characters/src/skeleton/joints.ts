@@ -41,7 +41,7 @@ const idOf = (base: string, side: Side | null): string => (side === null ? base 
  * Every joint of the body, parents before children. The right side is the mirror of the left one (axes mirrored as pseudovectors, ranges equal), made here
  * from the one definition in `joints.json`: no right-hand entry exists to drift from the left.
  */
-export const expandJoints = (file: RawFile = raw as RawFile): readonly JointDef[] => {
+export const expandJoints = (file: RawFile = raw as unknown as RawFile): readonly JointDef[] => {
   const sidedBases = new Set(file.joints.filter((joint) => joint.sided).map((joint) => joint.id))
   const out: JointDef[] = []
   for (const joint of file.joints) {
