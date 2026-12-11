@@ -68,7 +68,7 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
     const chest = chestBone ? { position: chestBone.getWorldPosition(pocketAt).toArray() as Vec3, quaternion: chestBone.getWorldQuaternion(chestTurn).toArray() as [number, number, number, number] } : null
     const bodyShell = body?.armShell?.(hand)
     const first = firstShell?.(hand)
-    const shell = bodyShell ? { joint: [...bodyShell.joint] as Vec3, near: Math.max(bodyShell.near, first?.near ?? 0), far: Math.min(bodyShell.far, first?.far ?? Infinity), ...(bodyShell.cock !== undefined ? { cock: bodyShell.cock } : {}) } : null
+    const shell = bodyShell ? { joint: [...bodyShell.joint] as Vec3, near: Math.max(bodyShell.near, first?.near ?? 0), far: Math.min(bodyShell.far, first?.far ?? Infinity), ...(bodyShell.cock !== undefined ? { cock: bodyShell.cock } : {}), ...(bodyShell.bones ? { bones: { ...bodyShell.bones, right: [...bodyShell.bones.right] as Vec3 } } : {}) } : null
     const clearance = body?.clearance?.()
     const frame = { position, quaternion, joint, ...(body?.armLength ? { reach: body.armLength(hand) } : {}), ...(chest ? { chest } : {}), ...(shell ? { shell } : {}), ...(clearance ? { clearance } : {}) }
     return strike ? { ...frame, strike: { near: strike.near, far: strike.far, ...(strike.step !== undefined ? { step: strike.step } : {}) } } : frame
@@ -126,6 +126,14 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
     },
     /** The shoulder joint of `side` in the world, or null with no body or one that names no shoulder. */
     shoulderAt: (side: 'R' | 'L') => avatar()?.shoulder?.(side).getWorldPosition(pocketAt).toArray() ?? null,
+    /** Body eye position for carrying an item in view (same in first and third person so switching views keeps the same hand pose). */
+    carryEye: (): readonly [number, number, number] | null => {
+      const body = avatar()
+      if (!thirdActive() || !body?.eye) return [camera.position.x, camera.position.y, camera.position.z]
+      body.eye(bodyEyes.position)
+      bodyEyes.updateMatrixWorld(true)
+      return [bodyEyes.position.x, bodyEyes.position.y, bodyEyes.position.z]
+    },
     /** What a use is measured from. */
     useEye(): THREE_NS.Object3D {
       const body = avatar()

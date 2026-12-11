@@ -258,17 +258,59 @@ export function thirdPersonPose(input: ThirdPersonInput, options: Required<Third
   const d: Vec3 = [-Math.sin(input.yaw) * cy, Math.sin(input.pitch), -Math.cos(input.yaw) * cy]
   const rx = Math.cos(input.yaw)
   const rz = -Math.sin(input.yaw)
-  const pivot: Vec3 = [input.x + rx * options.side, input.feet + (input.crouch ? options.crouchUp : options.up), input.z + rz * options.side]
+  const pivotY = input.feet + (input.crouch ? options.crouchUp : options.up)
+  const head: Vec3 = [input.x, pivotY, input.z]
+  const ray: FreeProbe = (o, dir, max) => {
+    const r = probe(o, dir, max)
+    return r !== null && r <= max ? r : null
+  }
+  // Keep the shoulder pivot on the player's side of any wall beside them.
+  const sideHit = ray(head, [rx, 0, rz], options.side + options.margin)
+  let side = sideHit !== null ? Math.max(0, sideHit - options.margin) : options.side
   const dx = -d[0] * options.back
   const dy = -d[1] * options.back + options.lift
   const dz = -d[2] * options.back
   const wanted = Math.hypot(dx, dy, dz)
   const dir: Vec3 = [dx / wanted, dy / wanted, dz / wanted]
-  let free = wanted
-  for (const o of options.probes) {
-    const hit = probe([pivot[0] + rx * o, pivot[1], pivot[2] + rz * o], dir, wanted)
-    if (hit !== null) free = Math.min(free, Math.max(options.minDistance, hit - options.margin))
+  const clampHit = (hit: number | null): number => (hit === null ? wanted : Math.max(options.minDistance, hit - options.margin))
+  const scanBack = (p: Vec3): number => {
+    let best = wanted
+    for (const o of options.probes) {
+      let off = o
+      if (o !== 0) {
+        const s = Math.sign(o)
+        const oHit = ray(p, [rx * s, 0, rz * s], Math.abs(o) + options.margin)
+        if (oHit !== null) off = s * Math.max(0, oHit - options.margin)
+      }
+      best = Math.min(best, clampHit(ray([p[0] + rx * off, p[1], p[2] + rz * off], dir, wanted)))
+    }
+    for (const v of [0.15, -0.15]) {
+      const s = Math.sign(v)
+      const vHit = ray(p, [0, s, 0], Math.abs(v) + options.margin)
+      const vy = vHit !== null ? s * Math.max(0, vHit - options.margin) : v
+      if (vy !== 0) best = Math.min(best, clampHit(ray([p[0], p[1] + vy, p[2]], dir, wanted)))
+    }
+    return best
   }
-  const at = (distance: number): Vec3 => [pivot[0] + dir[0] * distance, Math.max(0.1, pivot[1] + dir[1] * distance), pivot[2] + dir[2] * distance]
+  let pivot: Vec3 = [head[0] + rx * side, pivotY, head[2] + rz * side]
+  let free = scanBack(pivot)
+  const atFrom = (p: Vec3, distance: number): Vec3 => [p[0] + dir[0] * distance, Math.max(0.1, p[1] + dir[1] * distance), p[2] + dir[2] * distance]
+  // Also ensure the direct line from the head to the camera never cuts across a wall corner.
+  const cam0 = atFrom(pivot, free)
+  const tx = cam0[0] - head[0]
+  const ty = cam0[1] - head[1]
+  const tz = cam0[2] - head[2]
+  const len = Math.hypot(tx, ty, tz)
+  if (len > 1e-4) {
+    const headHit = ray(head, [tx / len, ty / len, tz / len], len)
+    if (headHit !== null) {
+      const safeLen = Math.max(options.minDistance, headHit - options.margin)
+      const k = Math.min(1, safeLen / len)
+      side *= k
+      free *= k
+      pivot = [head[0] + rx * side, pivotY, head[2] + rz * side]
+    }
+  }
+  const at = (distance: number): Vec3 => atFrom(pivot, distance)
   return { position: at(free), at, pivot, direction: d, wanted, free }
 }

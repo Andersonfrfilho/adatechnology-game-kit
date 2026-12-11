@@ -76,6 +76,10 @@ const W = new Float64Array(3)
 /** The previous line and elbow, carried onto the new line. */
 const LINE = new Float64Array(3)
 const CARRIED = new Float64Array(3)
+/** The target a step lays the arm to: the asked one, its wrist held back where the asked line would carry the elbow past its range faster than the rate. */
+const ASKED = new Float64Array(ARM_TARGET_SIZE)
+/** The previous state's wrist (the step may write over it). */
+const FROM = new Float64Array(3)
 /** The inverse at one swivel: twist, swing y, swing z, cost. */
 const SOLVED = new Float64Array(4)
 const POSE = new Float64Array(ARM_POSE_SIZE)
@@ -428,8 +432,36 @@ const costAt = (spec: ArmChainSpec, shoulder: ArrayLike<number>, target: Float64
 }
 
 /**
+ * The asked wrist held back on its way from the previous one, into `ASKED`, as far on as the asked line still carries the previous elbow to no more than a step past its range;
+ * the carried swivel into `ARG[BEFORE]`. The line swept across the body turns the elbow round it with it: asked in one step, the elbow would land past its range by more than the
+ * rate can bring back, and the limit then set it there in one jump. The arm wins: the wrist goes as far as the elbow can follow and the gap is the residual.
+ */
+const holdWrist = (spec: ArmChainSpec, shoulder: ArrayLike<number>, prev: Float64Array, prevAt: number, step: number): void => {
+  for (let i = 0; i < 3; i++) FROM[i] = prev[prevAt + i]!
+  const askedX = ASKED[0]!
+  const askedY = ASKED[1]!
+  const askedZ = ASKED[2]!
+  let near = 0
+  let far = 1
+  for (let i = 0; i < BISECT; i++) {
+    const share = (near + far) / 2
+    ASKED[0] = FROM[0]! + (askedX - FROM[0]!) * share
+    ASKED[1] = FROM[1]! + (askedY - FROM[1]!) * share
+    ASKED[2] = FROM[2]! + (askedZ - FROM[2]!) * share
+    carriedSwivel(spec, shoulder, prev, prevAt, ASKED, 0)
+    if (Math.abs(ARG[BEFORE]!) > spec.swivel + step) far = share
+    else near = share
+  }
+  ASKED[0] = FROM[0]! + (askedX - FROM[0]!) * near
+  ASKED[1] = FROM[1]! + (askedY - FROM[1]!) * near
+  ASKED[2] = FROM[2]! + (askedZ - FROM[2]!) * near
+  carriedSwivel(spec, shoulder, prev, prevAt, ASKED, 0)
+}
+
+/**
  * One step of the arm toward `target` (at `targetAt`) from `prev` (at `prevAt`), `dt` seconds on, into `out` (at `outAt`; it may be `prev`): no joint moves by more than
- * `rate × dt` (`dt` Infinity: a first solve, every joint free within its limits). The wrist goes where it is asked within reach; the elbow's swivel is searched within the step for
+ * `rate × dt` (`dt` Infinity: a first solve, every joint free within its limits). The wrist goes where it is asked within reach, held back where the line it asks would carry the
+ * elbow past its range faster than the rate (`holdWrist`); the elbow's swivel is searched within the step for
  * the hand the arm can lay nearest the asked one, then the twist and the swing are laid. `residual` (at `residualAt`), when given: the wrist's and the hand's gap left.
  */
 export const armStep = (
@@ -448,22 +480,29 @@ export const armStep = (
   axesOfSpec(spec)
   axesOf(target, targetAt + 3)
   const step = spec.rate * dt
-  carriedSwivel(spec, shoulder, prev, prevAt, target, targetAt)
+  for (let i = 0; i < ARM_TARGET_SIZE; i++) ASKED[i] = target[targetAt + i]!
+  carriedSwivel(spec, shoulder, prev, prevAt, ASKED, 0)
+  if (Math.abs(ARG[BEFORE]!) > spec.swivel + step) holdWrist(spec, shoulder, prev, prevAt, step)
   const before = ARG[BEFORE]!
   ARG[STEP] = step
   ARG[TWIST] = prev[prevAt + 4]!
   ARG[SWING_Y] = prev[prevAt + 5]!
   ARG[SWING_Z] = prev[prevAt + 6]!
-  const low = Math.max(-spec.swivel, before - step)
-  const high = Math.min(spec.swivel, before + step)
+  let low = Math.max(-spec.swivel, before - step)
+  let high = Math.min(spec.swivel, before + step)
+  // an elbow still past its range by more than the step (a state handed in past it) comes back toward it by the step, never set on it in one jump
+  if (low > high) {
+    low = before > spec.swivel ? before - step : before + step
+    high = low
+  }
   let best = clamp(before, low, high)
   ARG[SWIVEL] = best
-  costAt(spec, shoulder, target, targetAt)
+  costAt(spec, shoulder, ASKED, 0)
   let bestCost = ARG[COST]!
   let spacing = (high - low) / GRID
   for (let i = 0; i <= GRID && spacing > 0; i++) {
     ARG[SWIVEL] = low + spacing * i
-    costAt(spec, shoulder, target, targetAt)
+    costAt(spec, shoulder, ASKED, 0)
     if (ARG[COST]! < bestCost) {
       bestCost = ARG[COST]!
       best = ARG[SWIVEL]!
@@ -476,7 +515,7 @@ export const armStep = (
       const swivel = centre + spacing * i
       if (i === 0 || swivel < low || swivel > high) continue
       ARG[SWIVEL] = swivel
-      costAt(spec, shoulder, target, targetAt)
+      costAt(spec, shoulder, ASKED, 0)
       if (ARG[COST]! < bestCost) {
         bestCost = ARG[COST]!
         best = swivel
@@ -485,18 +524,18 @@ export const armStep = (
   }
   // the grid's best leaves the hand a little off where an elbow a spacing away lays it whole: the edge between them, bisected, lays it whole
   ARG[SWIVEL] = best
-  costAt(spec, shoulder, target, targetAt)
+  costAt(spec, shoulder, ASKED, 0)
   if (SOLVED[3]! > 0 && spacing > 0) {
     for (let side = -1; side <= 1; side += 2) {
       let whole = best + spacing * side
       if (whole < low || whole > high) continue
       ARG[SWIVEL] = whole
-      costAt(spec, shoulder, target, targetAt)
+      costAt(spec, shoulder, ASKED, 0)
       if (SOLVED[3]! > 0) continue
       let off = best
       for (let i = 0; i < BISECT; i++) {
         ARG[SWIVEL] = (off + whole) / 2
-        costAt(spec, shoulder, target, targetAt)
+        costAt(spec, shoulder, ASKED, 0)
         if (SOLVED[3]! > 0) off = ARG[SWIVEL]!
         else whole = ARG[SWIVEL]!
       }
@@ -508,9 +547,9 @@ export const armStep = (
     }
   }
   // lay the arm at the swivel found (the scratch holds the last one tried)
-  W[0] = target[targetAt]!
-  W[1] = target[targetAt + 1]!
-  W[2] = target[targetAt + 2]!
+  W[0] = ASKED[0]!
+  W[1] = ASKED[1]!
+  W[2] = ASKED[2]!
   ARG[SWIVEL] = best
   frameAt(spec, shoulder)
   solveHand(spec)

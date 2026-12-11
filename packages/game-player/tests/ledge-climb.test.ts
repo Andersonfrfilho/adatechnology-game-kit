@@ -56,6 +56,24 @@ describe('what a body climbs: one rule from its measures', () => {
     expect((await verdictOf([block(6)])).verdict).toMatchObject({ ok: false, reason: 'no_edge' })
   })
 
+  it('overhead eaves (open underneath, slatted or solid) within 3.06 m are climbed onto; over 3.06 m are refused as too_high', async () => {
+    // beam at 2.40 m with slatted top (0.06 m slats spaced 0.41 m, open underneath)
+    const slats = [-0.615, -0.205, 0.205, 0.615].map((x) => ({ half: [0.03, 0.04, 1.5] as Vec3, at: [x, 2.56, -2.0] as Vec3 }))
+    const beam = { half: [1.5, 0.08, 0.04] as Vec3, at: [0, 2.44, -0.54] as Vec3 }
+    const pergola = await verdictOf([beam, ...slats])
+    expect(pergola.verdict?.ok).toBe(true)
+    expect(pergola.ledge!.landing![1]).toBeCloseTo(2.6, 1)
+
+    // overhead eaves at 2.95 m (<= 3.06 m)
+    const highEaves = await verdictOf([{ half: [1.5, 0.1, 1.0] as Vec3, at: [0, 2.85, -1.5] as Vec3 }])
+    expect(highEaves.verdict?.ok).toBe(true)
+    expect(highEaves.ledge!.landing![1]).toBeCloseTo(2.95, 1)
+
+    // overhead eaves at 3.20 m (> 3.06 m)
+    const tooHighEaves = await verdictOf([{ half: [1.5, 0.1, 1.0] as Vec3, at: [0, 3.1, -1.5] as Vec3 }])
+    expect(tooHighEaves.verdict).toMatchObject({ ok: false, reason: 'too_high' })
+  })
+
   it('a top under a ceiling has no room for the body: refused', async () => {
     const { verdict } = await verdictOf([block(1.6), { half: [3, 0.1, 3], at: [0, 2.3, -1] }])
     expect(verdict).toMatchObject({ ok: false, reason: 'no_room' })

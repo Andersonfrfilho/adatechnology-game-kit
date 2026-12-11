@@ -45,6 +45,16 @@ export interface ArmShell {
   readonly far: number
   /** The most the wrist turns the hand across the forearm in a blow's swing, radians (its bend toward the thumb and toward the little finger together). Absent, a body that does not say. */
   readonly cock?: number
+  /** The arm's bones and the body's right, for a module that marches the arm itself (`HandStrikeTrack`). Absent, a body that does not say: no track is marched for it. */
+  readonly bones?: ArmBones
+}
+
+/** An arm's lengths (metres: shoulder to elbow, elbow to wrist, wrist to the middle of the palm) and the body's right (unit, chest-local: from the left shoulder to the right). */
+export interface ArmBones {
+  readonly upper: number
+  readonly fore: number
+  readonly palm: number
+  readonly right: Vec3
 }
 
 /** A ball of the body (`BodyClearance`): its middle and radius, metres of the world. */
@@ -117,6 +127,44 @@ export interface HandStrike {
    * path left it, so the samples of one blow are reached on one continuous elbow and not each from the arm's last drawn frame. Absent, a side starts where the arm last was.
    */
   readonly swivel?: Readonly<Partial<Record<ToolHand, number>>>
+  /**
+   * The working arm of the blow marched once through its table (`HandStrikeTrack`): whoever draws the arm plays these joints back, never solving the arm anew in a frame. Absent or
+   * null (a trial, a blow with no table, a body with no `ArmShell.bones`), the arm reaches the targets as it reaches a held tool.
+   */
+  readonly track?: HandStrikeTrack | null
+}
+
+/** The layout of `HandStrikeTrack` its readers know: a reader of another version reaches the targets instead. */
+export const HAND_STRIKE_TRACK_VERSION = 1
+/** Numbers of one sample of `HandStrikeTrack.states` (the arm chain's state: the wrist, the elbow's swivel, the forearm's twist, the wrist's two swings). */
+export const HAND_STRIKE_TRACK_STATE = 7
+
+/**
+ * A blow's working arm marched once, when its table is laid (golpe-antebraco, 2026-12-11): at `count` moments of the blow (`times`, seconds from its start, rising) the arm chain's
+ * state (`states`, `HAND_STRIKE_TRACK_STATE` numbers a sample: the wrist in the chest's frame, the elbow's swivel, the forearm's twist unwrapped, the wrist's swing toward the back
+ * of the hand and toward its little-finger side), each sample stepped from the one before within the arm's ranges and rate. A reader blends the joints at `time` between the two
+ * samples about it and carries them by `chest` as it is then; the shoulder is `shoulder` and the arm `bones`, both of the march. Written in place by its module.
+ */
+export interface HandStrikeTrack {
+  readonly version: typeof HAND_STRIKE_TRACK_VERSION
+  /** A new march, a new id. */
+  readonly id: number
+  readonly hand: ToolHand
+  readonly count: number
+  readonly times: Float64Array
+  readonly states: Float64Array
+  /** The shoulder joint the arm was marched from (chest-local). */
+  readonly shoulder: Vec3
+  readonly bones: ArmBones
+  /**
+   * The direction (chest-local, unit) the arm's elbow swivel is measured from (`ArmChainSpec.reference`): the mean of the blow's shoulder-to-wrist lines, so no line of the blow
+   * comes near its opposite, where the swivel's zero turns over.
+   */
+  readonly reference: Vec3
+  /** Seconds into the blow now. */
+  readonly time: number
+  /** The chest the samples are carried by now (world). */
+  readonly chest: HandPose
 }
 
 /** Shares of the body's own ranges a blow turns, bends and carries through (the hips' turn, the chest's turn, the trunk's lean, the turn past the impact): never metres. */

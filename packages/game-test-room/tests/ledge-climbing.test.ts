@@ -2,7 +2,7 @@
 // within a few seconds; a wall higher than the body's jump and reach (3.06 m) refuses it and the jump stays a jump; a free pantry hung on tips toward the player.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { wallPiece } from '@adatechnology/game-floorplan-three'
+import { furnitureSpec, wallPiece } from '@adatechnology/game-floorplan-three'
 import type { DestructibleSpec } from '@adatechnology/game-destruction'
 import type { TestableModule } from '@adatechnology/game-contracts'
 import type { ScenarioContext, TestRoom } from '../src'
@@ -134,6 +134,35 @@ describe('jump, take the edge and climb', () => {
       expect(room.log.entries({ type: 'ledge_top' })).toHaveLength(1)
       // where the eye of the climb put the feet: the top, a second later still
       expect(room.playerPosition[1]).toBeCloseTo(box.max.y, 1)
+    } finally {
+      room.dispose()
+    }
+  })
+
+  it('under the eaves of a pergola (beam at 2.36-2.60 m, within reach 2.25 + jump 0.81 = 3.06 m, open underneath), jumping takes the eaves and climbs onto the top', { timeout: 120000 }, () => {
+    const pergola = furnitureSpec(THREE, 'pergola', { document: fakeDocument as unknown as Document })
+    const room = makeRoom({ physics: roomPhysics(), scenery: { table: null, shelf: null, target_wall: null } as never })
+    room.loadModule({
+      id: 'climb_pergola',
+      name: 'Climb pergola',
+      group: 'Climb',
+      items: () => [{ id: 'pergola', name: 'pergola', movable: false, build: (T: unknown) => pergola.build(T as typeof THREE), spec: pergola.spec as DestructibleSpec }],
+      scenarios: () => [],
+    })
+    try {
+      const piece = room.spawn('pergola', [0, 0, -3], 0)
+      run(room, 0.5)
+      const box = new THREE.Box3().setFromObject(piece.root)
+      // Stand in front of the open span (x = 0, between the corner posts) facing the front eaves
+      room.look([0, 1.7, box.max.z + 0.35], [0, 1.7, -10])
+      run(room, 0.2)
+      jump(room)
+      let seconds = 0
+      for (; seconds < 4 && !room.log.entries({ type: 'ledge_top' }).length; seconds += STEP) room.update(STEP, { live: true })
+      run(room, 0.5)
+      expect(room.log.entries({ type: 'ledge_climb' })).toHaveLength(1)
+      expect(room.log.entries({ type: 'ledge_top' })).toHaveLength(1)
+      expect(room.playerPosition[1]).toBeGreaterThan(2.2)
     } finally {
       room.dispose()
     }

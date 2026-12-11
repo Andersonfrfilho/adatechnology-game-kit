@@ -60,10 +60,11 @@ export function findLedge({ world, feet, facing, body = CLIMB_BODY, ignore, supp
     }
     return nearest
   }
-  // the lowest face over a step, under the body's head
+  // the lowest face over a step, within the jump and reach (a wall from the ground, or an overhead beam/eaves like a pergola)
   let face: ReturnType<typeof ahead> = null
   let low = body.stepUp + RISE_STEP / 2
-  for (; low <= body.height && !face; low += RISE_STEP) face = ahead(low)
+  const searchTop = climbReachOf(body)
+  for (; low <= searchTop && !face; low += RISE_STEP) face = ahead(low)
   if (!face) return null
   low -= RISE_STEP
   const depth = face.distance
@@ -113,32 +114,40 @@ function edgeAt({ world, filter, feet, facing, depth, body }: EdgeProbe, open: n
   return { edge, landing: headroom ? landingOf(world, filter, edge, facing, body) : null, width }
 }
 
-type LandingProbe = { readonly world: LedgeWorld; readonly filter: QueryFilter; readonly edge: Vec3; readonly facing: Flat; readonly fits: (feet: Vec3) => boolean }
+type LandingProbe = { readonly world: LedgeWorld; readonly filter: QueryFilter; readonly edge: Vec3; readonly facing: Flat; readonly radius: number; readonly fits: (feet: Vec3) => boolean }
 
 /** Where the body stands once up: the first place along the edge where a crouched body fits on the top, or past a thin top on the ground behind it. */
 function landingOf(world: LedgeWorld, filter: QueryFilter, edge: Vec3, facing: Flat, body: ClimbBody): Vec3 | null {
   const halfHeight = (body.crouchedHeight - 2 * body.radius) / 2
   const fits = (feet: Vec3): boolean =>
     world.overlapShape({ kind: 'capsule', halfHeight, radius: body.radius }, [feet[0], feet[1] + LIFT + halfHeight + body.radius, feet[2]], NO_ROTATION, [], filter) === 0
-  const probe: LandingProbe = { world, filter, edge, facing, fits }
+  const probe: LandingProbe = { world, filter, edge, facing, radius: body.radius, fits }
+  let drop: Vec3 | null = null
   for (const into of [body.radius + 0.1, body.radius + 0.4])
     for (const side of SIDE_TRIES) {
       const feet = landingAt(probe, into, side)
-      if (feet) return feet
+      if (!feet) continue
+      if (feet[1] >= edge[1] - 0.1) return feet
+      drop ??= feet
     }
-  return null
+  return drop
 }
 
-/** The body `into` metres past the face and `side` along the edge: on the top, or (a thin wall) down on the other side, fitting there and over the top on its way. */
-function landingAt({ world, filter, edge, facing, fits }: LandingProbe, into: number, side: number): Vec3 | null {
+/** The body `into` metres past the face and `side` along the edge: on the top (probed across the body's width so slatted tops support it), or (a thin wall) down on the other side, fitting there and over the top on its way. */
+function landingAt({ world, filter, edge, facing, radius, fits }: LandingProbe, into: number, side: number): Vec3 | null {
   const [fx, fz] = facing
   const x = edge[0] + fx * into - fz * side
   const z = edge[2] + fz * into + fx * side
-  const under = world.rayFirst([x, edge[1] + 0.3, z], [0, -1, 0], 0.3 + DROP_PAST, filter)
-  if (!under) return null
-  const y = edge[1] + 0.3 - under.distance
+  let y = -Infinity
+  for (const span of [0, radius * 0.4, -radius * 0.4, radius * 0.75, -radius * 0.75]) {
+    const under = world.rayFirst([x - fz * span, edge[1] + 0.3, z + fx * span], [0, -1, 0], 0.3 + DROP_PAST, filter)
+    if (!under) continue
+    const hitY = edge[1] + 0.3 - under.distance
+    if (hitY <= edge[1] + 0.05 && hitY > y) y = hitY
+  }
+  if (!Number.isFinite(y)) return null
   const feet: Vec3 = [x, y, z]
-  if (y > edge[1] + 0.05 || !fits(feet)) return null
+  if (!fits(feet)) return null
   if (y < edge[1] - 0.1 && !fits([edge[0] + fx * 0.1, edge[1], edge[2] + fz * 0.1])) return null
   return feet
 }

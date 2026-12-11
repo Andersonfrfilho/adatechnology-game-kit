@@ -27,6 +27,11 @@
       "reason": "the leaf of a door, not a leaf of a plant"
     },
     {
+      "file": "packages/game-destruction-three/src/engine-statics.ts",
+      "domain": "vehicles",
+      "reason": "`solid.vehicle` is the physics layer tag of a static solid (a vehicle's stand-in boxes vs its drawn parts), not a vehicle built outside game-vehicles-three"
+    },
+    {
       "file": "packages/game-floorplan-three/src/furniture/spec.ts",
       "domain": "plants",
       "reason": "the recorder of furnitureSpec: `leaf` is the kernel's generic primitive of a hinged leaf (a door, a lid), not a plant"
