@@ -5,6 +5,7 @@
  * runs it in pieces the queue slices (`BlastShape.dentMesh`, `BlastShape.cutDoor`), and the bytes are the same.
  */
 import { dentVertices, positionBounds } from '../impact-dent'
+import { triBlocksOf } from '../tri-index'
 import type { DentSpec } from '../impact-dent'
 import { creaseNormals, cutDoor } from './door-skin-kind'
 import type { DoorSkinCut, DoorSkinDoorResult, DoorSkinJob, DoorSkinMesh } from './door-skin-kind'
@@ -23,6 +24,10 @@ export type DoorTearCut = {
   readonly body: readonly Float32Array[]
   /** The min and max of each triangle of `body` (6 numbers), as the triangle index of the body stores them. */
   readonly boxes: Float64Array
+  /** The blocks and sub-boxes over `boxes` (`triBlocksOf`) and the bounds of `body` (`positionBounds`), for the mesh to keep them ready. */
+  readonly blocks: Float64Array
+  readonly subs: Float64Array
+  readonly bounds: Float64Array
 }
 
 /** One door's cut, ready: `cuts` and `parts` as `DoorSkinDoorResult` has them (a part's `cut` indexes `cuts`), the shell as the cut measured it. */
@@ -194,11 +199,14 @@ export class BlastShape {
       const door = cutDoor({ ...this.job.cut, meshes: this.meshes }, this.job.cut.doors[this.doors.length]!)
       const cuts: DoorTearCut[] = door.cuts.map((cut) => {
         const { body, boxes } = bodyOf(this.meshes[cut.mesh]!, cut)
-        return { mesh: cut.mesh, names: cut.names, sizes: cut.sizes, piece: cut.piece, body, boxes }
+        const built = triBlocksOf(boxes)
+        const bounds = new Float64Array(10)
+        positionBounds(body[0]!, body[0]!.length / 3, bounds)
+        return { mesh: cut.mesh, names: cut.names, sizes: cut.sizes, piece: cut.piece, body, boxes, blocks: built.blocks, subs: built.subs, bounds }
       })
       // the doors after this one read the body it left
       for (const cut of cuts) this.meshes[cut.mesh] = { ...this.meshes[cut.mesh]!, names: cut.names, sizes: cut.sizes, arrays: cut.body, index: null }
-      this.doors.push({ id: door.id, bottom: door.bottom, cuts, parts: door.parts, shellPositions: door.shellPositions, shellPoints: door.shellPoints, shellFree: door.shellFree, shellFirst: door.shellFirst })
+      this.doors.push({ id: door.id, bottom: door.bottom, cuts, parts: door.parts, shellPositions: door.shellPositions, shellPoints: door.shellPoints, shellFree: door.shellFree, shellFirst: door.shellFirst, shell: door.shell })
     }
     return this.doors[d]!
   }

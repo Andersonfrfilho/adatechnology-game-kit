@@ -150,36 +150,42 @@ export function doorShell(params: DoorShellParams, edges: DoorShellEdges = doorS
   const floor = outermost - DOOR_SHELL_MAX_DEPTH
   // a corner moved in by the depth, but never deeper than the whole door may be
   const { flat } = params
-  const sink = (x: number, y: number, z: number): [number, number, number] => {
+  // each corner is written straight into its array: a tuple per corner made this the longest step of a torn-off leaf (4-6 ms for a lid's 14000 corners)
+  const sinkInto = (out: Float32Array, at: number, x: number, y: number, z: number): void => {
     const along = x * ox + y * oy + z * oz
     const want = flat === undefined ? depth : along - Math.min(flat, along - DOOR_SHELL_MIN_DEPTH)
     const move = Math.max(0, Math.min(want, along - floor))
-    return [x - ox * move, y - oy * move, z - oz * move]
+    out[at] = x - ox * move
+    out[at + 1] = y - oy * move
+    out[at + 2] = z - oz * move
   }
   const inner = new Float32Array(positions.length)
   for (let t = 0; t < positions.length; t += 9) {
     // the same triangle moved in, its winding reversed so it faces into the car
-    for (const [to, from] of [
-      [0, 0],
-      [1, 2],
-      [2, 1],
-    ] as const) {
-      inner.set(sink(positions[t + from * 3]!, positions[t + from * 3 + 1]!, positions[t + from * 3 + 2]!), t + to * 3)
-    }
+    sinkInto(inner, t, positions[t]!, positions[t + 1]!, positions[t + 2]!)
+    sinkInto(inner, t + 3, positions[t + 6]!, positions[t + 7]!, positions[t + 8]!)
+    sinkInto(inner, t + 6, positions[t + 3]!, positions[t + 4]!, positions[t + 5]!)
   }
   const { points, free } = edges
   const edgeCount = free.length / 2
   const flange = new Float32Array(edgeCount * 18)
-  const corner = (id: number, sunk: boolean): [number, number, number] => {
-    const [x, y, z] = [points[id * 3]!, points[id * 3 + 1]!, points[id * 3 + 2]!]
-    return sunk ? sink(x, y, z) : [x, y, z]
+  const plain = (out: Float32Array, at: number, id: number): void => {
+    out[at] = points[id * 3]!
+    out[at + 1] = points[id * 3 + 1]!
+    out[at + 2] = points[id * 3 + 2]!
   }
+  const sunk = (out: Float32Array, at: number, id: number): void => sinkInto(out, at, points[id * 3]!, points[id * 3 + 1]!, points[id * 3 + 2]!)
   for (let i = 0; i < edgeCount; i++) {
     const a = free[i * 2]!
     const b = free[i * 2 + 1]!
+    const o = i * 18
     // the skin runs a -> b along this edge: the fold runs it back, b -> a, down to the inner panel
-    const quad = [corner(b, false), corner(a, false), corner(a, true), corner(b, false), corner(a, true), corner(b, true)]
-    quad.forEach((p, k) => flange.set(p, i * 18 + k * 3))
+    plain(flange, o, b)
+    plain(flange, o + 3, a)
+    sunk(flange, o + 6, a)
+    plain(flange, o + 9, b)
+    sunk(flange, o + 12, a)
+    sunk(flange, o + 15, b)
   }
   return { flange, inner, freeEdges: edgeCount }
 }

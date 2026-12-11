@@ -6,6 +6,7 @@
 import { WORKER_KIND_DEFAULTS, WORKER_KIND_ID } from '@adatechnology/game-contracts'
 import type { TaskKind } from '@adatechnology/game-contracts'
 import { blastShape } from './blast-shape'
+import { shellBuffers } from './door-shell-build'
 import type { BlastShapeJob, BlastShapeResult } from './blast-shape'
 
 const IDENTITY = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
@@ -37,8 +38,9 @@ const buffers = (result: BlastShapeResult): ArrayBuffer[] => [
     door.shellPoints.buffer as ArrayBuffer,
     door.shellFree.buffer as ArrayBuffer,
     door.shellFirst.buffer as ArrayBuffer,
+    ...shellBuffers(door.shell),
     ...door.parts.map((p) => p.skin.buffer as ArrayBuffer),
-    ...door.cuts.flatMap((c) => [c.boxes.buffer as ArrayBuffer, ...c.piece.map((a) => a.buffer as ArrayBuffer), ...c.body.map((a) => a.buffer as ArrayBuffer)]),
+    ...door.cuts.flatMap((c) => [c.boxes.buffer as ArrayBuffer, c.blocks.buffer as ArrayBuffer, c.subs.buffer as ArrayBuffer, c.bounds.buffer as ArrayBuffer, ...c.piece.map((a) => a.buffer as ArrayBuffer), ...c.body.map((a) => a.buffer as ArrayBuffer)]),
   ]),
 ]
 

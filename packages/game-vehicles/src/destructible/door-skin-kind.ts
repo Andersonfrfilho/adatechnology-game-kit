@@ -9,7 +9,9 @@ import { WORKER_KIND_DEFAULTS, WORKER_KIND_ID } from '@adatechnology/game-contra
 import type { TaskKind } from '@adatechnology/game-contracts'
 import { doorShellEdges } from './door-shell'
 import type { DoorShellEdges } from './door-shell'
-import { lidSdfOf } from './lid-opening'
+import { buildShell, shellBuffers } from './door-shell-build'
+import type { BuiltShell } from './door-shell-build'
+import { LID_OUTWARD, lidSdfOf } from './lid-opening'
 import type { LidSdfShape } from './lid-opening'
 
 /** The skin's outer surface is looked for in bands this tall: the side of a car leans in towards the roof (`splitDoorSkin`). */
@@ -65,6 +67,8 @@ export type DoorSkinDoor = {
   readonly targets: readonly { readonly mesh: number; readonly whole: boolean }[]
   /** A lid, not a door: it is cut by this region (the rectangle, the side's face and the skin's split are a door's), and its skin is all of what it takes. */
   readonly lid?: DoorSkinLid
+  /** Where the shell's flat inner panel stands (`doorShell`'s `flat`: the door card's plane), when the car knew it at the job; a leaf whose card stands elsewhere has its shell made again. */
+  readonly flat?: number
 }
 
 export type DoorSkinJob = {
@@ -111,6 +115,8 @@ export type DoorSkinDoorResult = {
   readonly shellFree: Int32Array
   /** The corner each welded corner is (`DoorShellEdges.first`). */
   readonly shellFirst: Int32Array
+  /** The shell closed and ready (`buildShell`), or null when the skin has no corners. */
+  readonly shell: BuiltShell | null
 }
 
 export type DoorSkinResult = {
@@ -631,7 +637,9 @@ export function cutDoor(job: DoorSkinJob, door: DoorSkinDoor): DoorSkinDoorResul
     }
   })
   const edges: DoorShellEdges = positions.length ? doorShellEdges(positions) : { points: new Float64Array(0), free: new Int32Array(0), first: new Int32Array(0) }
-  return { id: door.id, bottom: rect[2]!, cuts, parts: out, shellPositions: Float64Array.from(positions), shellPoints: Float64Array.from(edges.points), shellFree: Int32Array.from(edges.free), shellFirst: Int32Array.from(edges.first ?? []) }
+  // a lid is closed towards the inside of its trunk, forwards and down; a door across the car, its inner panel on the door card's plane
+  const shell = buildShell(positions, edges, door.side < 0 ? -1 : 1, door.lid ? (door.lid.outward ?? LID_OUTWARD) : undefined, door.flat)
+  return { id: door.id, bottom: rect[2]!, cuts, parts: out, shellPositions: Float64Array.from(positions), shellPoints: Float64Array.from(edges.points), shellFree: Int32Array.from(edges.free), shellFirst: Int32Array.from(edges.first ?? []), shell }
 }
 
 /**
@@ -712,6 +720,7 @@ export const doorSkinKind: TaskKind<DoorSkinJob, DoorSkinResult> = Object.freeze
       d.shellPoints.buffer as ArrayBuffer,
       d.shellFree.buffer as ArrayBuffer,
       d.shellFirst.buffer as ArrayBuffer,
+      ...shellBuffers(d.shell),
       ...d.parts.map((p) => p.skin.buffer as ArrayBuffer),
       ...d.cuts.flatMap((c) => [c.touched.buffer as ArrayBuffer, c.keptStart.buffer as ArrayBuffer, ...c.kept.map((a) => a.buffer as ArrayBuffer), ...c.piece.map((a) => a.buffer as ArrayBuffer)]),
     ]),

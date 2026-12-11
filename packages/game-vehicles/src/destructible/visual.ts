@@ -251,7 +251,7 @@ export class VehicleVisuals implements CreaseWork {
   constructor(kit: VehicleKit, c: VehicleContext, model: VehicleModel, workers?: WorkerCoordinator | (() => WorkerCoordinator | undefined), tearFrames: number = DOOR_TEAR_FRAMES) {
     this.workersOf = typeof workers === 'function' ? workers : () => workers
     this.tearFrames = tearFrames
-    this.tears = new DoorTears({ THREE: kit.THREE, c, I: (kit as unknown as { _: KitShared })._, depth: DOOR_SKIN_DEPTH, panel: DOOR_SHELL_PANEL, doors: () => this.doorSpecs() }, this.workersOf, (mesh) => this.smoothing.delete(mesh as Obj), tearFrames)
+    this.tears = new DoorTears({ THREE: kit.THREE, c, I: (kit as unknown as { _: KitShared })._, depth: DOOR_SKIN_DEPTH, panel: DOOR_SHELL_PANEL, doors: () => this.doorSpecs(), cardPlane: (z) => this.cardPlaneAt(z) }, this.workersOf, (mesh) => this.smoothing.delete(mesh as Obj), tearFrames)
     ;(c as { smoothLater?: (mesh: Obj) => void }).smoothLater = (mesh) => this.smoothLater(mesh)
     this.kit = kit
     this.c = c
@@ -834,7 +834,7 @@ export class VehicleVisuals implements CreaseWork {
     })
     for (const piece of panels) piece.userData.doorSkin = true
     // the corners and edges the workers measured, when they measured these same panels
-    const shell = cached && cached.panels.length === skin.length && skin.every((piece, i) => panels.includes(piece) === cached.panels[i]) ? { shell: { positions: cached.positions, edges: cached.edges } } : {}
+    const shell = cached && cached.panels.length === skin.length && skin.every((piece, i) => panels.includes(piece) === cached.panels[i]) ? { shell: { positions: cached.positions, edges: cached.edges, built: cached.built } } : {}
     const meshes = closeDoorSkin(this.THREE, panels, { toVehicle: inv, side: z.side < 0 ? -1 : 1, paint, liner, ...(outward ? { outward } : {}), ...(flat !== undefined ? { flat } : {}), ...shell }) as Obj[]
     meshes.forEach((mesh, i) => {
       // closeDoorSkin gives the fold first, then the inner panel
@@ -969,6 +969,12 @@ export class VehicleVisuals implements CreaseWork {
     const size = box.getSize(new this.THREE.Vector3())
     if (box.getCenter(new this.THREE.Vector3()).y > z.box.y1) return false
     return size.x > (z.box.x1 - z.box.x0) * 0.4 && size.y > (z.box.y1 - z.box.y0) * 0.3 && size.z < DOOR_DEPTH * 1.5 && o.material?.color?.getHSL({ h: 0, s: 0, l: 0 }).l < DOOR_LINER_DARK
+  }
+  /** Where `cardPlane` will find the card of a door that comes off now: of what the door's cut takes along (before the fit to the door), for the job that closes its shell. */
+  private cardPlaneAt(z: DamageZone): number | undefined {
+    const inv = this.I.worldInverseOf(this.c)
+    const thin = this.I.followersIn(this.c, z, inv) as Obj[]
+    return this.cardPlane([...thin, ...this.doorTrimIn(z, inv).filter((o) => !thin.includes(o))], z)
   }
   /** A front door carries the mirror drawn at its corner. */
   private mirrorsOn(z: DamageZone): Obj[] {

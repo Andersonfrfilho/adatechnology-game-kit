@@ -15,6 +15,7 @@ import { doorReaches, doorSkinKind, sideFaceBottomOf, triangleHash } from './doo
 import type { DoorSkinDoor, DoorSkinJob, DoorSkinLid, DoorSkinMesh, DoorSkinPart, DoorSkinResult } from './door-skin-kind'
 import { pickTriangles } from './door-open'
 import type { DoorShellEdges } from './door-shell'
+import type { BuiltShell } from './door-shell-build'
 
 /** The body must stand still this many frames after a change before the job is made again: a crash dents over many frames. */
 const QUIET_FRAMES = 30
@@ -39,7 +40,7 @@ export type DoorSkinSpec = { readonly id: string; readonly zone: DamageZone; rea
 export type CachedDoorSkin = {
   readonly pieces: Mesh[]
   readonly dirty: Set<Mesh>
-  readonly shell: { readonly panels: readonly boolean[]; readonly positions: ArrayLike<number>; readonly edges: DoorShellEdges }
+  readonly shell: { readonly panels: readonly boolean[]; readonly positions: ArrayLike<number>; readonly edges: DoorShellEdges; readonly built: BuiltShell | null }
 }
 
 export type DoorSkinCacheStats = {
@@ -62,6 +63,8 @@ export type DoorSkinHost = {
   /** How deep a door's skin reaches, and the size of a panel the shell closes (`DOOR_SKIN_DEPTH`, `DOOR_SHELL_PANEL`). */
   readonly depth: number
   readonly panel: number
+  /** Where the door card's plane is for a door, as `takeSkin` will find it (the job closes the door's shell on it); undefined for a door with no card. Left out, the shell is made on this thread when the door has a card. */
+  cardPlane?(zone: DamageZone): number | undefined
   /** The doors whose skin is still on the body. */
   doors(): DoorSkinSpec[]
 }
@@ -156,7 +159,8 @@ export function doorJobOf(host: DoorSkinHost, spec: DoorSkinSpec, targets: reado
   const z = spec.zone
   const B = z.box
   const lid = spec.lid ? { shape: spec.lid.shape, outward: spec.lid.outward, facing: spec.lid.facing } : undefined
-  return { id: spec.id, box: [B.x0, B.y0, B.z0, B.x1, B.y1, B.z1], axis: host.I.axisOf(z.dir) as number, rect: [...spec.rect], side: z.side, depth: host.depth, panel: host.panel, targets, ...(lid ? { lid } : {}) }
+  const flat = spec.lid ? undefined : host.cardPlane?.(z)
+  return { id: spec.id, box: [B.x0, B.y0, B.z0, B.x1, B.y1, B.z1], axis: host.I.axisOf(z.dir) as number, rect: [...spec.rect], side: z.side, depth: host.depth, panel: host.panel, targets, ...(lid ? { lid } : {}), ...(!lid && flat !== undefined ? { flat } : {}) }
 }
 
 /** What `hangPieces` reads of a cut: the arrays of the piece cut out. */
@@ -425,7 +429,7 @@ export class DoorSkinCache {
     // the pieces cut out, hung on the vehicle where their mesh is, then what lay deeper going back to the body (`leaveDeepSkinOnBody`)
     const pieces = hangPieces(this.host, door.parts, door.cuts, snap.meshes, inv)
     this.cached++
-    return { pieces, dirty, shell: { panels: door.parts.map((p) => p.panel), positions: door.shellPositions, edges: { points: door.shellPoints, free: door.shellFree, first: door.shellFirst } } }
+    return { pieces, dirty, shell: { panels: door.parts.map((p) => p.panel), positions: door.shellPositions, edges: { points: door.shellPoints, free: door.shellFree, first: door.shellFirst }, built: door.shell } }
   }
 
   /**

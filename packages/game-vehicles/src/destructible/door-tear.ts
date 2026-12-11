@@ -415,11 +415,12 @@ export class DoorTears {
       const geometry = new THREE.BufferGeometry()
       cut.names.forEach((name, a) => geometry.setAttribute(name, new THREE.BufferAttribute(cut.body[a]!, cut.sizes[a]!)))
       geometry.userData.crease = true
-      storeTriIndex(geometry, cut.boxes)
+      storeTriIndex(geometry, cut.boxes, cut)
       mesh.geometry.dispose()
       mesh.geometry = geometry
       if (geometry.attributes.position!.count) {
-        I.refreshBounds(geometry)
+        // the bounds come ready from the kernel, over the same triangles' boxes
+        I.applyBounds(geometry, cut.bounds)
         dirty.add(mesh)
       } else {
         // an empty mesh breaks every later raycast over the vehicle
@@ -440,7 +441,7 @@ export class DoorTears {
     }
     const pieces = hangPieces(this.host, result.parts, result.cuts, meshes, inv)
     if (b.ids.every((other) => b.taken.has(other) || b.gone.has(other)) && b.dentApplied) this.batch = null
-    return { pieces, dirty, shell: { panels: result.parts.map((x) => x.panel), positions: result.shellPositions, edges: { points: result.shellPoints, free: result.shellFree, first: result.shellFirst } } }
+    return { pieces, dirty, shell: { panels: result.parts.map((x) => x.panel), positions: result.shellPositions, edges: { points: result.shellPoints, free: result.shellFree, first: result.shellFirst }, built: result.shell } }
   }
 
   /** Drops a leaf's cut that will not be hung: the leaves after it read a body it did not leave. */

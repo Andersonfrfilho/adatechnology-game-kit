@@ -8,11 +8,14 @@
  *
  * | kind     | count     | worst ms / 1000 | units / 1000 | typical ms / 1000 |
  * |----------|-----------|-----------------|--------------|-------------------|
- * | skin     | vertices  | 0.27            | 70           | 0.10-0.19         |
+ * | skin     | vertices  | 0.107           | 30           | 0.02-0.05         |
  * | surface  | vertices  | 0.06            | 15           | 0.03-0.05         |
  * | strips   | triangles | 0.89            | 225          | 0.22-0.41         |
  * | edgeScan | triangles | 1.00            | 250          | 0.19-0.35         |
  * | edgeSide | triangles | 0.10            | 25           | 0.02-0.06         |
+ *
+ * `skin` was recalibrated the same day, after the leaf's shell, the triangle index and the bounds of what the cut leaves came ready from the kernel of the car's job (`door-shell-build.ts`,
+ * `blast-shape.ts`): the step now only hangs arrays and takes the followers; sedan, hatch, van and pickup, door and lid, a worker that answers in time, 1-minute load 5-9.
  */
 export const COST_UNITS_PER_STEP = 1000
 
@@ -34,7 +37,7 @@ export type CostKind = keyof typeof COST_KINDS
 
 /** Units per 1000 of the count (vertices or triangles, by kind): 250 units are 1 ms at the calibration load. */
 export const COST_PER_THOUSAND: Record<CostKind, number> = {
-  skin: 70,
+  skin: 30,
   surface: 15,
   strips: 225,
   edgeScan: 250,
