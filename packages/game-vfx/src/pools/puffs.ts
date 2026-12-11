@@ -65,8 +65,6 @@ export interface Puff {
   readonly cuts: readonly [PuffCut, PuffCut, PuffCut]
   /** It meets the bodies the host moves about (`ConfineMove.bodies`): not when it is short-lived or small (`meetsBodies` of its life and largest size). */
   bodies: boolean
-  /** Drawn soft and see-through (the flames and smoke of a lasting fire), never as the Lab's solid faceted ball (a blast's fireball and smoke). */
-  soft: boolean
 }
 
 export type PuffInit = Partial<Omit<Puff, 'seed' | 'age' | 'heat' | 'size' | 't' | 'rng' | 'cuts' | 'bodies'>>
@@ -88,7 +86,7 @@ export function createPuffPool(capacity: number): OrderedPool<Puff> {
   return new OrderedPool<Puff>(capacity, () => ({
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0.2, s1: 1, sg: 0.1, gk: 6, life: 3, t: 0, h0: 0, hl: 0.4, drag: 3, buoy: 0.5, grav: 0, kind: 0, seed: 0, wind: 1,
     color: SMOKE_COLORS.grey, ring: null, ph: 0, th: 0, rng: placeholder, age: 0, heat: 0, size: 0, source: undefined,
-    cuts: [createCut(), createCut(), createCut()], bodies: true, soft: false,
+    cuts: [createCut(), createCut(), createCut()], bodies: true,
   }))
 }
 
@@ -124,7 +122,6 @@ export function spawnPuff(pool: OrderedPool<Puff>, random: RandomStream, init: P
   puff.heat = 0
   puff.size = 0
   puff.source = init.source
-  puff.soft = init.soft ?? false
   puff.bodies = meetsBodies(puff.life, Math.max(puff.s0, puff.s1))
   clearCuts(puff)
   return puff

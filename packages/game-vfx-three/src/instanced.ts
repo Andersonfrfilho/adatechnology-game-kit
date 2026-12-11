@@ -48,17 +48,8 @@ function writeCut(into: Float32Array, n: number, cut: PuffCut): void {
 
 const PUFF_DETAIL: Record<PuffStyle, number> = { faceted: 1, soft: 2 }
 
-/** Which puffs of the pool a layer draws (`Puff.soft`): all, only the Lab's solid ones, or only the soft ones of lasting fires; and how see-through its smoke is. */
-export interface PuffLayerOptions {
-  readonly only?: 'all' | 'solid' | 'soft'
-  /** Multiplies the smoke's opacity of a `soft` layer, 0..1 (default 1); what still burns keeps its own. */
-  readonly smokeOpacity?: number
-}
-
-const drawsPuff = (only: 'all' | 'solid' | 'soft', puff: Puff): boolean => only === 'all' || (only === 'soft') === puff.soft
-
-export function createPuffLayer(THREE: ThreeLib, pool: OrderedPool<Puff>, uniforms: PuffUniforms, style: PuffStyle = 'faceted', layer: PuffLayerOptions = {}): DrawnLayer {
-  const only = layer.only ?? 'all'
+/** Every puff of the pool, a blast's and a lasting fire's alike, in one layer drawn in one style: no second path for some fires. */
+export function createPuffLayer(THREE: ThreeLib, pool: OrderedPool<Puff>, uniforms: PuffUniforms, style: PuffStyle = 'faceted'): DrawnLayer {
   const capacity = pool.capacity
   const geometry = new THREE.InstancedBufferGeometry()
   geometry.setAttribute('position', new THREE.IcosahedronGeometry(1, PUFF_DETAIL[style]).getAttribute('position'))
@@ -79,16 +70,15 @@ export function createPuffLayer(THREE: ThreeLib, pool: OrderedPool<Puff>, unifor
   // faceted puffs are solid (opaque, written to depth, dissolved by noise as they age); soft ones are seen through and sorted with the transparent effects
   const material = style === 'faceted'
     ? new THREE.ShaderMaterial({ uniforms: uniforms as never, vertexShader: PUFF_VERTEX, fragmentShader: PUFF_FRAGMENT })
-    : new THREE.ShaderMaterial({ uniforms: { ...uniforms, uOpacity: { value: layer.smokeOpacity ?? 1 } } as never, vertexShader: SOFT_PUFF_VERTEX, fragmentShader: SOFT_PUFF_FRAGMENT, transparent: true, depthWrite: false })
+    : new THREE.ShaderMaterial({ uniforms: uniforms as never, vertexShader: SOFT_PUFF_VERTEX, fragmentShader: SOFT_PUFF_FRAGMENT, transparent: true, depthWrite: false })
   const mesh = new THREE.Mesh(geometry, material)
-  mesh.name = only === 'soft' ? 'vfx-puffs-soft' : 'vfx-puffs'
+  mesh.name = 'vfx-puffs'
   mesh.frustumCulled = false
   return {
     mesh,
     sync() {
       let n = 0
       for (const p of pool.items) {
-        if (!drawsPuff(only, p)) continue
         a[n * 4] = p.x
         a[n * 4 + 1] = p.y
         a[n * 4 + 2] = p.z

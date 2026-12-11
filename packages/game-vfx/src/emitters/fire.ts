@@ -40,7 +40,7 @@ export interface Fire {
   source: string | undefined
   /**
    * A lasting fire of the world (a hearth, a campfire, a burning part, a car: everything `fire` and `volumetric_fire` light) and not the residual fire of a blast,
-   * which stays the Lab's: its flames and its light are sized by what burns (`LASTING_FIRE`) and its flames and smoke are drawn soft and see-through (`Puff.soft`).
+   * which stays the Lab's: its flames and its light are sized by what burns (`LASTING_FIRE`). Its flames and smoke are drawn as every puff is, the Lab's faceted volumes.
    */
   lasting: boolean
   /** How big the flames and the light of this fire are against the Lab's, 0..1, from its radius now (1 for the Lab's fire). */
@@ -98,11 +98,6 @@ export function addFire(core: VfxCore, random: RandomStream, init: FireInit, han
  * (some 0.3 m balls of fire) and its light (1.4 at 10 m) are a blast's burning fuel, and on a hearth 0.4 m wide they stood taller than the hearth and lit the room like a fire.
  */
 export const LASTING_FIRE_FULL_RADIUS = 0.6
-/**
- * How much of the smoke of a lasting fire one puff hides behind it, 0..1 (the renderer's default): wood smoke from a hearth or a campfire is a thin veil you see the
- * wall through, not the Lab's solid ball of a blast's smoke. The renderer takes another (`VfxRendererOptions.lastingSmokeOpacity`).
- */
-export const LASTING_SMOKE_OPACITY = 0.5
 
 /** Flames and smoke grow with the height that burns: a burning bookcase gives off far more than a burning plank lying flat. Per metre of height. */
 const FLAMES_PER_HEIGHT = 1.5
@@ -133,8 +128,8 @@ const heightOf = (fire: Fire): number => (fire.h > 0 ? fire.rng.next() * fire.h 
 const isBody = (follow: Follow | FireBody): follow is FireBody => 'radius' in follow && 'height' in follow
 
 /** The numbers of one flame and of one puff of smoke, filled in place for every puff a fire gives off: a burning fire makes nothing per frame (`spawnPuff` copies them). */
-const FLAME: PuffInit = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0.1, s1: 0, sg: -0.08, life: 0, h0: 0, hl: 0, drag: 1.5, buoy: 3.2, color: SMOKE_COLORS.black, kind: 0, wind: 0.4, source: undefined, soft: false }
-const SMOKE: PuffInit = { x: 0, y: 0, z: 0, vy: 0, s0: 0, s1: 0, sg: 0, life: 0, h0: 0, hl: 0, drag: 0.6, buoy: 0.55, color: SMOKE_COLORS.black, kind: 0, source: undefined, soft: false }
+const FLAME: PuffInit = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0.1, s1: 0, sg: -0.08, life: 0, h0: 0, hl: 0, drag: 1.5, buoy: 3.2, color: SMOKE_COLORS.black, kind: 0, wind: 0.4, source: undefined }
+const SMOKE: PuffInit = { x: 0, y: 0, z: 0, vy: 0, s0: 0, s1: 0, sg: 0, life: 0, h0: 0, hl: 0, drag: 0.6, buoy: 0.55, color: SMOKE_COLORS.black, kind: 0, source: undefined }
 
 /** How big the flames and light of `fire` are against the Lab's at `radius`: 1 for a blast's fire, in proportion to the radius for a lasting fire smaller than the full one. */
 export function glowOf(fire: Pick<Fire, 'lasting'>, radius: number): number {
@@ -165,7 +160,6 @@ function emitFlames(core: VfxCore, fire: Fire, radius: number, dt: number): void
     FLAME.hl = random.between(0.35, 0.6)
     FLAME.color = fire.color
     FLAME.source = fire.source
-    FLAME.soft = fire.lasting
     addPuff(core, random, FLAME)
   }
 }
@@ -188,7 +182,6 @@ function emitSmoke(core: VfxCore, fire: Fire, radius: number, dt: number): void 
     SMOKE.hl = fire.smokeHeat
     SMOKE.color = fire.color
     SMOKE.source = fire.source
-    SMOKE.soft = fire.lasting
     addPuff(core, random, SMOKE)
   }
 }

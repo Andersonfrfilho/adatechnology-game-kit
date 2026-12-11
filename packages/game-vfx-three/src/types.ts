@@ -86,14 +86,9 @@ export interface VfxRendererOptions {
   createCanvas?: () => CanvasLike
   /**
    * How flames, fireballs and smoke puffs are drawn: `faceted` (default), the Lab's solid low-poly volumes with banded light and a heat ramp in bands, dissolved by noise as
-   * they age; `soft`, round translucent puffs that thin out at the edge and with age.
+   * they age; `soft`, round translucent puffs that thin out at the edge and with age. Every puff, a blast's and a lasting fire's alike, is drawn in it.
    */
   puffStyle?: PuffStyle
-  /**
-   * How see-through the smoke of a lasting fire (a hearth, a campfire, a burning part, a car) is, 0..1: the share one puff hides behind it. Default
-   * `LASTING_SMOKE_OPACITY` of `game-vfx`. Its flames and smoke are always drawn soft; a blast's are drawn in `puffStyle`.
-   */
-  lastingSmokeOpacity?: number
   /** Direction towards the light the puffs are shaded with. Default the Lab's moon. */
   lightDirection?: readonly [number, number, number]
   /** Pixels of point size per metre at a distance of one metre for the sprite kinds; roughly `viewportHeight / (2 * tan(fov / 2))`. Default 700. */
