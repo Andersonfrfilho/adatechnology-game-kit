@@ -85,3 +85,71 @@ Regra de passagem: nenhuma guarda sobe; cada passo da abordagem mede todas, uma 
 ## Fora de escopo
 
 Animação de golpe de animais e de veículos; mudar limites humanos do braço; recriar a tabela de armas de fogo (§5 de armas é outra spec).
+
+---
+
+## Revisão 2 (2026-12-11, à tarde): a raiz medida mudou
+
+Medições em `bugs-prints/golpe-antebraco/progresso-r7.md` e `r7/`; anatomia em `bugs-prints/golpe-antebraco/anatomia/` (`referencia-movimentos.md`,
+`auditoria-modelo.md`, `inventario-animacoes.md`). O que esta revisão diz vale sobre as seções acima onde houver conflito.
+
+### O que estava errado na seção "A raiz medida"
+
+1. **O braço da trilha tinha o giro do antebraço meia volta fora** (`strikeArmSpecOf`, sinal de `hinge`): o zero era o polegar para baixo, e a faixa de ±92° cobria a metade
+   impossível. Com a arma parada na mão a trilha já estava com giro e swivel no limite e a mão 29–57° fora da desenhada; com o sinal certo, 0,0–0,1°.
+   Corrigido no #797 (`7dca6b4db`), guarda `strike-track-rest` (36 de 38 falham sem a correção, 38 de 38 passam com ela).
+   Consequência: os números das tentativas 1–6 e das três de r6 (0,08–0,11 m, "giro e swivel presos no limite quase o golpe inteiro", o transporte do polo) foram medidos com esse
+   braço e **não valem como raiz**. A compensação do `wip-q7` (`rollsOf`, `gripRollOf`: "o rolo mais perto do giro neutro") foi escrita em cima do zero errado: reaplicada com o
+   sinal certo, tira a ferramenta 10–56° da pegada em repouso. Não reaplicar.
+2. **O preparo e a volta da tabela têm um buraco.** `fillBetween`/`solveBetween` resolvem cada amostra sozinha (ponto na corda, posto no alcance, empurrado para fora do corpo por
+   `carryOut`), sem olhar a vizinha. Nas 18 armas e nas duas mãos: maior passo entre amostras vizinhas do preparo 27–75 cm (as outras 8–14 cm); na volta 18–76 cm; caminho da mão
+   no preparo 119–158 cm em 0,14 s; velocidade máxima do punho 27–84 m/s. No martelo a palma anda 56,5 cm num quadro com o peito parado e a mão desenhada gira 117° nesse quadro.
+   É o defeito do print do dono (antebraço dobrando errado na subida). O corpo sintético dos testes de `game-weapons` não mostra (passos de 8 cm): a corda dele não cruza a cabeça.
+
+### Resíduo honesto da tabela contra o braço certo (3ª pessoa, 1360 quadros, `r7/residual-fix.csv`)
+
+Mão pedida pela ferramenta da tabela contra a mão da trilha, no mesmo instante: 35% dos quadros até 2°, 52% até 10°, 32% acima de 30°.
+
+| Família / golpe | Desvio médio | Pior ponto | Causa (verificada ou hipótese) |
+|---|---|---|---|
+| `short_blade/slash`; `one_hand_swing/chop` | 2–7° (esquerda), até 34° (direita) | 126–145° nos quadros 3–5 | buraco do preparo (verificado) |
+| `two_hand_swing/swing` | 7–17° | 38–104° em t≈0,81 | emenda seguimento→volta (hipótese: mesmo buraco, na volta) |
+| `bat_swing` | 27–34° | 58–73° em t≈0,29; palma até 20 cm fora | emenda preparo→golpe; escápula fora da marcha (verificado no código); divisão tronco/braço (hipótese) |
+| `short_blade/stab` | 48–61° | 150–178° em t≈0,83 | pegada de martelo pedida ao longo do antebraço: o mínimo é 60° com 30° de desvio ulnar (verificado no código); volta |
+| `side_handle/jab` e `flip_swing` | 62–86° | o golpe quase inteiro | `flip_swing`: falta a junta do cabo (a haste gira em torno do cabo; hoje é rígida na mão). `jab`: sem causa confirmada |
+
+### Abordagem revista (substitui a ordem 1–5)
+
+A. **Caminho contínuo no preparo e na volta.** A pegada vai do repouso ao início do golpe por um caminho único em torno do ombro (direção por giro, raio interpolado), com a
+   folga do corpo aplicada ao caminho inteiro (envelope contínuo, nunca amostra a amostra) e as amostras a passo igual. A volta é o mesmo construtor ao contrário.
+B. **Velocidade da mão como régua.** A duração de cada fase tem de caber no caminho: teto de velocidade linear do punho por fase. Onde o caminho não couber no tempo do clipe,
+   encurta-se o caminho (preparo compacto), não se sobe o teto.
+C. **Escápula na marcha** (reaplicar só essa parte do `5ad3d2499`): o alcance da tabela e o da trilha passam a ser o mesmo número.
+D. **Segunda pegada para a estocada** (sabre: ferramenta ao longo do antebraço, até ~15–30° dele) e **junta do cabo** no cassetete (`flip_swing`). Dados em `melee-grips.json`
+   e `hand-hold.ts`; a tabela lê a pegada do golpe, não a da arma.
+E. **Emendas com derivada contínua** entre preparo, golpe, seguimento e volta (hoje o giro da ferramenta salta de 0 para 1000–1700°/s no início do golpe).
+F. **Só então a ferramenta na mão da trilha e as duas vistas tocando a trilha**, sem a compensação de rolo. O punho de cada vista alcança o punho da trilha a partir do próprio ombro
+   (o ombro do corpo se mexe até 16 cm sob o clipe; a 1ª pessoa tem outros ossos); o giro e o lado do cotovelo vêm da trilha.
+G. **Duas mãos:** a mão de apoio entra na marcha (cadeia fechada verificada amostra a amostra), não só a distância ao ombro.
+H. **Ferramentas sem família** (martelo de unha, chave inglesa, chave de fenda, pé de cabra, serra, estilete, lança improvisada, motosserra): cada uma recebe família ou fica
+   listada como fora, com o motivo. Hoje o golpe delas cai no clique sem animação.
+
+Fora desta spec, registrado para decisão do dono: faixa própria do ombro (hoje só o swivel de ±86°), punho com desvio acoplado à flexão, giro do antebraço em 80/85° em vez de
+±92°. Mexem no braço que **todas** as ações de mão usam (armas de fogo, usos de item, gestos, porta, volante, escada: `inventario-animacoes.md`), não só no golpe.
+
+### Guardas novas (tetos escritos antes de corrigir, nunca subidos, catálogo inteiro, as duas mãos, mira nível/alta/baixa)
+
+| Guarda | O que mede | Base medida | Meta |
+|---|---|---|---|
+| `strike-track-rest` (feita, #797) | no 1º quadro do golpe a mão da trilha é a desenhada (≤ 2°); giro e swivel a mais de 0,05 rad do fim | 0/38 | 0 |
+| `strike-path-step` | maior passo entre amostras vizinhas de uma fase ÷ passo mediano da fase | 3–9× no preparo, 36/36 falham em 2× | ≤ 2× |
+| `strike-hand-speed` | velocidade linear do punho na trilha, por fase | 27–84 m/s, 36/36 acima de 15 | preparo e volta ≤ 8 m/s; golpe e seguimento ≤ 15 m/s (**números a confirmar com fonte**: a referência de anatomia só tem fonte aberta para o beisebol) |
+| `strike-table-residual` | mão pedida pela tabela contra a mão da trilha, por família | médias da tabela acima | ≤ 5° de média e ≤ 15° de pico por família |
+| `strike-support-held` | a mão de apoio alcança o cabo em toda amostra (cadeia fechada) | não medido | 0 falhas |
+
+As guardas da tabela "Guardas e tetos" acima continuam valendo com os mesmos tetos.
+
+### Prova visual (§5)
+
+Folha quadro a quadro por golpe (7 golpes × uma arma por família, e as armas dos prints do dono), 3ª pessoa de lado e por cima do ombro e 1ª pessoa, lado a lado com a main e com
+a referência real citada. Só depois das fases A–C: antes disso a folha mostra o defeito conhecido.
