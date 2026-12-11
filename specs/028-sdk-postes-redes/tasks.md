@@ -29,7 +29,7 @@ Aceite de toda task:
       - `corridors.ts`: traçados poligonais/curvos sobre `groundAt` (aceitando `street`, `avenue`, `highway`, `rail`, `transmission`) + marcação automática de estai (`guyed`) em deflexões de ângulo;
       - `substation` + `riser_pole` (transição aéreo ↔ banco de dutos subterrâneo) + arestas `tx_line`, `shield_wire`, `rail_messenger`, `rail_contact`, `guy_wire`, `riser_drop`;
       - presets de geração por contexto (`village_rural`, `suburb_residential`, `urban_center`, `highway_corridor`) conectando `cities/` ao `generateNetworks`.
-- [ ] T1.5 `PowerNetworkRuntime` em `packages/game-urban/src/networks/power-runtime.ts`: estado vivo de cortes por duto enterrado, vão aéreo, isolador, trafo e subestação, mantendo `solar_lamp` (`offGrid: true`) aceso até dano próprio. Aceite: `power-runtime.test.ts` + `corridors.test.ts` + `validate-networks` verdes.
+- [x] T1.5 `PowerNetworkRuntime` em `packages/game-urban/src/networks/power-runtime.ts`: estado vivo de cortes por duto enterrado, vão aéreo, isolador, trafo e subestação, mantendo `solar_lamp` (`offGrid: true`) aceso até dano próprio. Aceite: `power-runtime.test.ts` + `corridors.test.ts` + `validate-networks` verdes.
 
 ---
 

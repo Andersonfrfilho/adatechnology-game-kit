@@ -96,3 +96,5 @@ export type {
   NetworkContextId,
   NetworkContextPreset,
 } from './corridors'
+export { createPowerNetworkRuntime } from './power-runtime'
+export type { PowerNetworkRuntime, PowerNetworkSnapshot, PowerOutageDiff } from './power-runtime'
