@@ -42,5 +42,7 @@ export function drawBranch(b: MeshBuilder, br: Branch, bark: Vec3, lod: Lod, see
     color: barkColor(bark, lv, seed),
     sway: (t) => (lv === 0 ? 0.03 * t : clamp(0.06 * lv + 0.22 * t, 0, 0.5)),
     end: br.broken ? 'flat' : 'point',
+    // trunk and main limbs are the pieces that come off whole: their foot is closed; a twig's foot stays sunk in its limb
+    start: br.level <= 1 ? 'flat' : 'none',
   })
 }

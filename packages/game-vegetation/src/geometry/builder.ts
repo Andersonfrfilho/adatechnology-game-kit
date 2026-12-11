@@ -4,6 +4,27 @@ import { linearToSrgb, srgbToLinear } from '../color'
 type ColorArg = Vec3
 
 /** Accumulates triangles with per-vertex color / sway. Colors are given as sRGB and converted to linear in `build`. */
+/** Where a drawn shape's vertices are in the builder (`vertexStart` to `vertexEnd`), and how far they moved on the whole once drawn (`shift`, meters of the built plant: faces parted by `separateFaces`). */
+export interface DrawnRange {
+  vertexStart: number
+  vertexEnd: number
+  shift?: Vec3
+}
+
+export interface DrawnTube extends DrawnRange {
+  tag: string
+  path: Vec3[]
+  radii: number[]
+  /** sides of its rings: a ring of few sides is a polygon well inside the circle of its radius */
+  sides: number
+}
+
+export interface DrawnShell extends DrawnRange {
+  tag: string
+  center: Vec3
+  radii: Vec3
+}
+
 export class MeshBuilder {
   pos: number[] = []
   nor: number[] = []
@@ -15,7 +36,9 @@ export class MeshBuilder {
   /** tag given to the triangles emitted from now on */
   tag = ''
   /** centerlines of the tubes drawn so far with the piece tag they were drawn under (see `tube`), for piece geometry */
-  tubes: { tag: string; path: Vec3[]; radii: number[] }[] = []
+  tubes: DrawnTube[] = []
+  /** upright shells drawn so far (`icoShell` without a frame) with their piece tag, for piece solids (a palm's knob atop its trunk) */
+  shells: DrawnShell[] = []
   /** after `build`: contiguous triangle-index ranges per tag, in index units (3 per triangle) */
   ranges: { tag: string; indexStart: number; indexCount: number }[] = []
 

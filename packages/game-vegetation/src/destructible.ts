@@ -64,19 +64,19 @@ function viewsOf(sections: readonly PlantSection[]): PieceView[] {
 }
 
 /** The shape and rotation of a piece: its real thickness for a wood piece (2 x radius along its axis), its bounds otherwise. */
-function shapeOf(view: PieceView, size: Vec3): { shape: PartSpec['shape']; rotation: Vec3 | null } {
+function shapeOf(view: PieceView, size: Vec3): { shape: PartSpec['shape']; rotation: Vec3 | null; tube: boolean } {
   const { piece } = view
   const round = piece.kind === 'trunk' || piece.kind === 'pot'
   if (view.sub || !((piece.radius ?? 0) > 0) || !((piece.length ?? 0) > 0) || !TUBE_KINDS.has(piece.kind)) {
-    return { shape: round ? { kind: 'cylinder', radius: Math.max(size[0], size[2]) / 2, height: size[1] } : { kind: 'box', size }, rotation: null }
+    return { shape: round ? { kind: 'cylinder', radius: Math.max(size[0], size[2]) / 2, height: size[1] } : { kind: 'box', size }, rotation: null, tube: false }
   }
   const radius = Math.max(piece.radius as number, 0.01)
   const length = Math.max(piece.length as number, 0.02)
   const shape: PartSpec['shape'] = piece.kind === 'trunk' ? { kind: 'cylinder', radius, height: length } : { kind: 'box', size: [radius * 2, length, radius * 2] }
   const axis = piece.axis
   // the y axis of the shape along the axis of the piece (Euler XYZ: x = atan2(az, ay), z = -asin(ax))
-  if (!axis || !(Math.hypot(axis[0], axis[2]) > 0.02) || !(axis[1] > -0.99)) return { shape, rotation: null }
-  return { shape, rotation: [Math.atan2(axis[2], axis[1]), 0, -Math.asin(Math.max(-1, Math.min(1, axis[0])))] }
+  if (!axis || !(Math.hypot(axis[0], axis[2]) > 0.02) || !(axis[1] > -0.99)) return { shape, rotation: null, tube: true }
+  return { shape, rotation: [Math.atan2(axis[2], axis[1]), 0, -Math.asin(Math.max(-1, Math.min(1, axis[0])))], tube: true }
 }
 
 function fillOf(view: PieceView, material: string): number {
@@ -118,9 +118,14 @@ function partOf({ view, offset, ids, potted, movable }: PartParams): PartSpec {
   const min = drawn(piece.bounds.min)
   const max = drawn(piece.bounds.max)
   const size: Vec3 = [Math.max(max[0] - min[0], 0.02), Math.max(max[1] - min[1], 0.02), Math.max(max[2] - min[2], 0.02)]
-  const position: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2]
+  const { shape, rotation, tube } = shapeOf(view, size)
+  // a tube stands on its own foot, along its axis: the box round the whole piece (a branch with the twigs it carries, a rose's canes) has its middle elsewhere, and a stem
+  // set there stood over the soil it grows from
+  const { base, axis } = piece
+  const position: Vec3 = tube && base && axis
+    ? [0, 1, 2].map((k) => (base[k] ?? 0) + (axis[k] ?? 0) * ((piece.length as number) / 2) + (offset[k] ?? 0)) as Vec3
+    : [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2]
   const material = ids[piece.material]
-  const { shape, rotation } = shapeOf(view, size)
   const part: Mutable<PartSpec> = { id: view.id, material, shape, position, tags: tagsOf(view, material) }
   if (rotation) part.rotation = rotation
   part.fill = fillOf(view, material)

@@ -110,6 +110,9 @@ export function createPlantObject(THREE: ThreeNS, plant: PlantMesh, materials?: 
       mesh.userData.destructionPart = { id: pc.id, kind: pc.kind, parent: pc.parent, material: id, materialKey: pc.material, ...(pc.radius === undefined ? {} : { radius: pc.radius, length: pc.length, axis: pc.axis, base: pc.base }) }
       // leaves, flowers and spines are hit by shots and blades but bodies go through them, as through the plant's collider (only trunk, stem and cactus body)
       if (isPassablePiece(pc)) mesh.userData.destructionPassable = true
+      // wood, pot and fruit collide as the cylinders they are drawn as (in the mesh's space, about the pivot), not as the box around a bent branch or a tapered pot; a crown
+      // that broke off lies on the cores of its clumps
+      if (pc.solids) mesh.userData.solids = pc.solids.map((solid) => ({ ...solid, center: [solid.center[0] - pc.pivot[0], solid.center[1] - pc.pivot[1], solid.center[2] - pc.pivot[2]] }))
       g.add(mesh)
     }
     g.userData = { collider: plant.collider, bendable: plant.bendable, thorny: plant.thorny, species: plant.species, bounds: plant.bounds, pieces: plant.pieces, separable: true }

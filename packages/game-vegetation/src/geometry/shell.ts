@@ -32,6 +32,8 @@ export interface ShellOptions {
 /** Faceted, noisy, flat shaded ellipsoid shell. Returns the displaced vertices. */
 export function icoShell(b: MeshBuilder, o: ShellOptions): ShellVertex[] {
   const tpl = icoTemplate(o.detail)
+  const drawn = o.frame ? undefined : { tag: b.tag, center: [...o.center] as Vec3, radii: [...o.radii] as Vec3, vertexStart: b.vertexCount, vertexEnd: b.vertexCount }
+  if (drawn) b.shells.push(drawn)
   const verts: ShellVertex[] = tpl.verts.map((u) => {
     let r = 1 + (o.rng && o.noise ? o.rng.gauss() * o.noise : 0)
     let y = u[1]
@@ -48,6 +50,7 @@ export function icoShell(b: MeshBuilder, o: ShellOptions): ShellVertex[] {
     const hint = sub(add(add(verts[a].p, verts[bb].p), verts[c].p), mul(origin, 3))
     b.flatTri(verts[a].p, verts[bb].p, verts[c].p, colors[a], colors[bb], colors[c], sways[a], sways[bb], sways[c], hint)
   }
+  if (drawn) drawn.vertexEnd = b.vertexCount
   return verts
 }
 

@@ -12,6 +12,9 @@ import { leafAmount } from './shared'
 
 const DEFAULT_LEAF = [0x3f8a3a, 0x4a9a42, 0x357a38]
 
+/** The radius of a stem at its foot, a share of the bush's radius. */
+const STEM_FOOT = 0.05
+
 export function generateShrub(spec: ShrubSpec, ctx: Ctx): ArchResult {
   const rng = ctx.rng
   const shape = spec.shape ?? 'round'
@@ -114,9 +117,12 @@ export function generateShrub(spec: ShrubSpec, ctx: Ctx): ArchResult {
   // stems from the ground to the lower clumps
   for (let i = 0; i < nStems; i++) {
     const a = anchors[i % anchors.length]
-    const base: Vec3 = [a.p[0] * 0.12, 0, a.p[2] * 0.12]
     const mid: Vec3 = [a.p[0] * 0.5, a.p[1] * 0.5, a.p[2] * 0.5]
-    tube(ctx.wood, [base, mid, [a.p[0] * 0.85, a.p[1] * 0.85, a.p[2] * 0.85]], { sides: ctx.pick(5, 4, 3), radii: [R * 0.05, R * 0.04, R * 0.025], color: (t) => shade(stemC, 0.7 + 0.4 * t), sway: (t) => 0.1 + 0.3 * t, end: 'point' })
+    // the foot stands on the ground with the low edge of its ring: sunk, the ring of a leaning stem was pressed flat onto the ground (`generate`) and the stem bent at its foot
+    const [footX, footZ] = [a.p[0] * 0.12, a.p[2] * 0.12]
+    const lean = Math.hypot(mid[0] - footX, mid[2] - footZ) / Math.hypot(mid[0] - footX, mid[1], mid[2] - footZ)
+    const base: Vec3 = [footX, R * STEM_FOOT * lean, footZ]
+    tube(ctx.wood, [base, mid, [a.p[0] * 0.85, a.p[1] * 0.85, a.p[2] * 0.85]], { sides: ctx.pick(5, 4, 3), radii: [R * STEM_FOOT, R * 0.04, R * 0.025], color: (t) => shade(stemC, 0.7 + 0.4 * t), sway: (t) => 0.1 + 0.3 * t, end: 'point', start: 'flat' })
   }
   anchors.forEach((a, idx) => {
     const crn = idx % 2 === 0

@@ -26,7 +26,8 @@ const Z_FIGHTING_FIXES: ReadonlySet<string> = new Set(['coconut_palm', 'mandacar
 // Spec of the plants' destruction (2026-12-07, owner: plants only from the vegetation SDK; CLAUDE.md §12): a fruit hangs from the piece the top of its stalk is in, and a mango's
 // stalk reaches into the fruit (it ended 3 to 4 cm over the fruit's shell). Pieces and ids stay the artifact's; a fruit's parent and the stalk's bounds moved.
 const FRUIT_HANG_FIXES: ReadonlySet<string> = new Set(['mango_tree', 'prickly_pear'])
-const plain = (pieces: PlantPiece[]): unknown => JSON.parse(JSON.stringify(pieces))
+// `solids` is newer than the artifact (the cylinders a wood, pot or fruit piece is held as): every other field stays the artifact's
+const plain = (pieces: PlantPiece[]): unknown => JSON.parse(JSON.stringify(pieces.map(({ solids: _solids, ...piece }) => piece)))
 
 describe('team golden: Viveiro piece geometry', () => {
   const cases = IDS.flatMap((id) => [1, 2, 3, 4, 5].map((seed) => [id, seed] as const))

@@ -38,6 +38,10 @@ function drawHanger(ctx: Ctx, { hang, rim, top }: HangerParams): void {
 
 /** How far up its wall a pot's base stands (m): over twice the game's depth precision, so it never fights the surface the pot stands on. */
 const POT_BASE_LIFT = 0.003
+/** The soil's height in the pot, a share of the pot's. */
+const SOIL_HEIGHT = 0.93
+/** How far (m) under the soil the lid that closes the pot lies: hidden, and clear of the soil disc for the depth buffer (`FACE_GAP` of separateFaces is 2.2 mm). */
+const POT_LID_DEPTH = 0.005
 
 /** Plant in a pot: pot shell, soil disc, then the wrapped plant generated at the same lod / condition / season. */
 export function generatePotted(spec: PottedSpec, ctx: Ctx): ArchResult {
@@ -83,9 +87,19 @@ export function generatePotted(spec: PottedSpec, ctx: Ctx): ArchResult {
     const a1 = ((i + 1) / sides) * TAU
     ctx.wood.flatTri([0, lift, 0], [Math.cos(a0) * base, lift, Math.sin(a0) * base], [Math.cos(a1) * base, lift, Math.sin(a1) * base], shade(col, 0.6), shade(col, 0.6), shade(col, 0.6), 0, 0, 0, [0, -1, 0])
   }
+  // the pot is full of soil: a lid on its wall just under the soil disc closes it, and it is the closed solid it is held as (`PlantPiece.solids`), not an empty shell
+  const soilY = h * SOIL_HEIGHT
+  const lidY = soilY - POT_LID_DEPTH
+  const k = Math.max(1, prof.findIndex((p) => p.y >= lidY))
+  const [below, above] = [prof[k - 1]!, prof[k]!]
+  const lidR = below.r + ((above.r - below.r) * (lidY - below.y)) / (above.y - below.y || 1)
+  for (let i = 0; i < sides; i++) {
+    const a0 = (i / sides) * TAU
+    const a1 = ((i + 1) / sides) * TAU
+    ctx.wood.flatTri([0, lidY, 0], [Math.cos(a1) * lidR, lidY, Math.sin(a1) * lidR], [Math.cos(a0) * lidR, lidY, Math.sin(a0) * lidR], shade(col, 0.5), shade(col, 0.5), shade(col, 0.5), 0, 0, 0, [0, 1, 0])
+  }
   // soil disc
   ctx.piece('soil', 'soil', 'pot')
-  const soilY = h * 0.93
   const soil: Vec3 = [0.22, 0.15, 0.1]
   const rim = (prof[prof.length - 2]?.r ?? R) * 0.96
   for (let i = 0; i < sides; i++) {
@@ -103,7 +117,12 @@ export function generatePotted(spec: PottedSpec, ctx: Ctx): ArchResult {
     const tags = new Array<string>(mesh.triangleCount).fill('')
     for (const pc of inner.pieces) {
       if (pc.part !== part) continue
-      if (!ctx.pieceMeta.has(pc.id)) ctx.pieceMeta.set(pc.id, { kind: pc.kind, parent: pc.parent, pivot: [pc.pivot[0], pc.pivot[1] + yOff, pc.pivot[2]], ...(pc.radius === undefined || pc.length === undefined || !pc.axis || !pc.base ? {} : { geom: { radius: pc.radius, length: pc.length, axis: pc.axis, base: [pc.base[0], pc.base[1] + yOff, pc.base[2]] as Vec3 } }) })
+      // the plant's tubes stay in its own builders: the solids of its pieces come with them, raised onto the soil
+      const solids = pc.solids?.map((solid) => ({ ...solid, center: [solid.center[0], solid.center[1] + yOff, solid.center[2]] as Vec3 }))
+      const known = ctx.pieceMeta.get(pc.id)
+      if (!known) ctx.pieceMeta.set(pc.id, { kind: pc.kind, parent: pc.parent, pivot: [pc.pivot[0], pc.pivot[1] + yOff, pc.pivot[2]], ...(pc.radius === undefined || pc.length === undefined || !pc.axis || !pc.base ? {} : { geom: { radius: pc.radius, length: pc.length, axis: pc.axis, base: [pc.base[0], pc.base[1] + yOff, pc.base[2]] as Vec3 } }), ...(solids ? { solids } : {}) })
+      // the root stem's name is taken before the pot is drawn (`generate`): it gets the solids of the plant's stem
+      else if (solids && !known.solids) known.solids = solids
       for (let t = pc.indexStart / 3; t < (pc.indexStart + pc.indexCount) / 3; t++) tags[t] = pc.id
     }
     return (t) => tags[t]

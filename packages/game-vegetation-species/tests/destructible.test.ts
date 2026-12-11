@@ -86,4 +86,24 @@ describe('every species is a destructible object held together', () => {
     const cords = plant.pieces.find((piece) => piece.id === 'hanger')
     expect((cords?.bounds.max[1] ?? 0) - (pot?.bounds.max[1] ?? 0)).toBeGreaterThan(0.4)
   })
+
+  it.each(listIds())('%s: a wood part stands on its foot, the base of its piece (a stem in a planter grows from the soil, not over it)', (id) => {
+    const wrong: string[] = []
+    for (let seed = 1; seed <= 5; seed++) {
+      const plant = generate(toSpec(id), { seed, species: id })
+      const spec = plantDestructibleSpec(plant, { movable: pottedLoose(id) })
+      for (const piece of plant.pieces) {
+        const part = spec.parts.find((p) => p.id === plantPartId(piece.id))
+        if (!part || !piece.base || !piece.axis || !(piece.length !== undefined && piece.length > 0.02) || !(piece.radius !== undefined && piece.radius > 0.01)) continue
+        // the wood parts drawn as a tube of the piece's thickness and length (a section, a pad, a pot keep the box of their bounds)
+        const { shape } = part
+        const tube = shape.kind === 'cylinder' ? shape.height === piece.length : shape.kind === 'box' && shape.size[1] === piece.length && shape.size[0] === shape.size[2]
+        if (!tube) continue
+        const foot = [0, 1, 2].map((k) => (part.position[k] ?? 0) - (piece.axis?.[k] ?? 0) * (piece.length ?? 0) / 2)
+        const off = Math.hypot(...foot.map((v, k) => v - (piece.base?.[k] ?? 0)))
+        if (off > 1e-6) wrong.push(`seed ${seed}: ${part.id} foot ${off.toFixed(3)} m off the base`)
+      }
+    }
+    expect(wrong.slice(0, 10)).toEqual([])
+  })
 })

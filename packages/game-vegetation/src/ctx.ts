@@ -1,4 +1,4 @@
-import type { Collider, Condition, DamageMaterial, Lod, PieceGeometry, PieceKind, Season, Vec3 } from './types'
+import type { Collider, Condition, DamageMaterial, Lod, PieceGeometry, PieceSolid, PieceKind, Season, Vec3 } from './types'
 import type { Rng } from './rng'
 import type { MeshBuilder } from './geometry/builder'
 
@@ -36,6 +36,8 @@ export interface PieceMeta {
   parent?: string
   pivot?: Vec3
   geom?: PieceGeometry
+  /** the piece's solids when an archetype knows them (a plant set in a pot keeps those of its own pieces), unscaled; else they are fitted from the tubes drawn under its tag */
+  solids?: PieceSolid[]
 }
 
 export interface ArchResult {

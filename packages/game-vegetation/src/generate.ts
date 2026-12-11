@@ -1,8 +1,9 @@
-import type { Condition, GenerateOptions, Lod, PartKind, PieceGeometry, PieceKind, PlantMesh, PlantPiece, PlantSpec, Season, Vec3 } from './types'
+import type { Condition, GenerateOptions, Lod, PartKind, PieceGeometry, PieceKind, PieceSolid, PlantMesh, PlantPiece, PlantSpec, Season, Vec3 } from './types'
 import { materialKeyForPart, type MaterialKey } from './destruction'
 import { Rng, hashMix, toSeed } from './rng'
-import { MeshBuilder } from './geometry/builder'
+import { MeshBuilder, type DrawnRange } from './geometry/builder'
 import { separateFaces } from './geometry/separate'
+import { keepSolidsApart } from './solids-apart'
 import type { ArchResult, Ctx, PieceMeta } from './ctx'
 import { generateBroadleafTree } from './archetypes/broadleaf-tree'
 import { generateDeadTree } from './archetypes/dead-tree'
@@ -140,8 +141,12 @@ export function generate(spec: PlantSpec, opts: GenerateOptions = {}): PlantMesh
     }
   }
   // after scaling: the gap is kept in metres of the drawn plant
+  const drawnAt = new Map(Object.entries(parts).map(([key, mesh]) => [key as PartKind, mesh.positions.slice()]))
   separateFaces(Object.entries(parts).map(([key, mesh]) => ({ positions: mesh.positions, indices: mesh.indices, doubleSided: DOUBLE_SIDED.has(key as PartKind), pieces: builders[key as PartKind].ranges })))
+  for (const [key, before] of drawnAt) recordShifts(builders[key], before, parts[key]!.positions)
   const pieces = buildPieces(parts, builders, pieceMeta, rootId, condition, scale)
+  // a piece that comes off is born where it was drawn: none is held inside another (`keepSolidsApart`)
+  keepSolidsApart(pieces)
   const collider = res.collider ? { kind: 'cylinder' as const, radius: res.collider.radius * scale, height: res.collider.height * scale } : null
   return {
     parts,
@@ -269,6 +274,125 @@ function pieceGeometry(tag: string, m: PieceMeta, builders: Record<PartKind, Mes
   return { radius: radius * scale, length: total * scale, axis: [(b[0] - a[0]) / d, (b[1] - a[1]) / d, (b[2] - a[2]) / d], base: [a[0] * scale, a[1] * scale, a[2] * scale] }
 }
 
+/** How far each tube and shell of a builder moved on the whole when faces were parted (`separateFaces`): the mean move of its vertices, so its solids stand where it is drawn. */
+function recordShifts(builder: MeshBuilder, before: Float32Array, after: Float32Array): void {
+  for (const drawn of [...builder.tubes, ...builder.shells]) {
+    const count = drawn.vertexEnd - drawn.vertexStart
+    if (count <= 0) continue
+    const shift: Vec3 = [0, 0, 0]
+    for (let v = drawn.vertexStart * 3; v < drawn.vertexEnd * 3; v += 3) for (let a = 0; a < 3; a++) shift[a] += (after[v + a] - before[v + a]) / count
+    if (shift.some((c) => c !== 0)) drawn.shift = shift
+  }
+}
+
+/**
+ * Pieces held as the solids they are drawn as (`pieceSolids`): wood, the pot, a fruit drawn as a shell (a coconut held as the box round it is air at its corners), a crown by
+ * the cores of its clumps (its leaves let a body through, but a crown that broke off lies on them, not on the fruit it carries).
+ */
+const SOLID_KINDS: ReadonlySet<PieceKind> = new Set<PieceKind>([...WOOD_KINDS, 'pot', 'fruit', 'crown'])
+/** How much (m) the radius of a tube may change along one of its cylinders: a stretch that tapers more is cut in up to `MAX_TAPER_CUTS`. */
+const TAPER_STEP = 0.02
+const MAX_TAPER_CUTS = 8
+
+/** The radius of the circle as large as a ring of `sides` drawn round a circle of radius 1 (a square ring 0.8, a triangle 0.64): what a tube of few sides holds. */
+const roundOf = (sides: number): number => Math.sqrt((sides / (2 * Math.PI)) * Math.sin((2 * Math.PI) / sides))
+
+const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+
+/** The cylinder held inside a shell, as shares of how far its nearest vertex is (0.8² + 0.6² = 1: its rims touch the ellipsoid through that vertex). */
+const SHELL_ACROSS = 0.8
+const SHELL_UP = 0.6
+/** A flat face between three vertices passes nearer the middle than they are: an icosphere of 80 faces, by its inradius. */
+const SHELL_FACETS = 0.9
+/** A stretch of centreline shorter than this (m, unscaled) is no solid of its own: the next one covers it. */
+const MIN_STRETCH = 1e-4
+
+/** The cylinder along +y turned onto the stretch from `a` to `b`, `radius` round it (plant space). */
+function stretchSolid(a: Vec3, b: Vec3, radius: number): PieceSolid | undefined {
+  const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+  const length = Math.hypot(d[0], d[1], d[2])
+  if (length < MIN_STRETCH) return undefined
+  const [x, y, z] = [d[0] / length, d[1] / length, d[2] / length]
+  // the turn from +y onto (x, y, z): about +y x d, by the angle between them; straight down is half a turn about x
+  const w = 1 + y
+  const q: [number, number, number, number] = w < 1e-9 ? [1, 0, 0, 0] : [z, 0, -x, w]
+  const n = Math.hypot(q[0], q[1], q[2], q[3])
+  return { center: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], half: [radius, length / 2, radius], rotation: [q[0] / n, q[1] / n, q[2] / n, q[3] / n], kind: 'cylinder' }
+}
+
+/**
+ * The solids a wood, pot or fruit piece is drawn as (`PieceSolid`, plant space, scaled), from the tubes drawn under its tag in `builder`: a wood piece a cylinder per stretch of each
+ * centreline (its mean radius over the stretch, cut where it tapers), a pot one round body from its foot to its rim (its mean radius over its height: a pot's inside is open, and a cylinder per stretch
+ * of its wall would hold the air in it). A shell drawn under the piece (a palm's knob) is the cylinder inside it. An archetype that set them (`PieceMeta.solids`) wins. Empty when nothing of the kind was drawn under the tag (a cactus pad).
+ */
+function pieceSolids({ tag, meta: m, builder, scale, positions }: PieceSolidsParams): PieceSolid[] {
+  const scaled = (p: Vec3): Vec3 => [p[0] * scale, p[1] * scale, p[2] * scale]
+  // a drawn point where it ended up: scaled, then moved as its shape was when its faces were parted
+  const placed = (p: Vec3, shift: Vec3 | undefined): Vec3 => [p[0] * scale + (shift?.[0] ?? 0), p[1] * scale + (shift?.[1] ?? 0), p[2] * scale + (shift?.[2] ?? 0)]
+  if (m.solids) return m.solids.map((solid) => ({ ...solid, center: scaled(solid.center), half: scaled(solid.half) }))
+  const out: PieceSolid[] = []
+  for (const tube of builder.tubes) {
+    if (tube.tag !== tag || tube.path.length < 2) continue
+    const { path, radii } = tube
+    if (m.kind === 'pot') {
+      let area = 0
+      let height = 0
+      for (let i = 1; i < path.length; i++) {
+        const l = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1], path[i][2] - path[i - 1][2])
+        area += ((radii[i - 1] + radii[i]) / 2) * l
+        height += l
+      }
+      const solid = height > 0 ? stretchSolid(placed(path[0], tube.shift), placed(path[path.length - 1], tube.shift), (area / height) * scale * roundOf(tube.sides)) : undefined
+      if (solid) out.push(solid)
+      continue
+    }
+    for (let i = 1; i < path.length; i++) {
+      // a stretch that tapers is cut so each cylinder stands off its wall by at most half a step (a trunk's flared foot)
+      const a = placed(path[i - 1], tube.shift)
+      const b = placed(path[i], tube.shift)
+      const [ra, rb] = [radii[i - 1] * scale * roundOf(tube.sides), radii[i] * scale * roundOf(tube.sides)]
+      const cuts = Math.min(MAX_TAPER_CUTS, Math.max(1, Math.ceil(Math.abs(rb - ra) / TAPER_STEP)))
+      for (let k = 0; k < cuts; k++) {
+        const [u, v] = [k / cuts, (k + 1) / cuts]
+        const solid = stretchSolid(lerp3(a, b, u), lerp3(a, b, v), ra + (rb - ra) * ((u + v) / 2))
+        if (solid) out.push(solid)
+      }
+    }
+  }
+  for (const shell of builder.shells) if (shell.tag === tag) out.push(shellCore(placed(shell.center, shell.shift), scaled(shell.radii), positions, shell))
+  return out
+}
+
+interface PieceSolidsParams {
+  readonly tag: string
+  readonly meta: PieceMeta
+  readonly builder: MeshBuilder
+  readonly scale: number
+  /** the drawn (scaled, parted) positions of the part the builder drew */
+  readonly positions: Float32Array
+}
+
+/**
+ * The cylinder inside a drawn shell (a crown's clump, a coconut): as far out as its nearest vertex allows, measured on what was drawn (a clump is dented by its noise
+ * and flattened under), up to its nearest vertex above and down to its nearest below.
+ */
+function shellCore(center: Vec3, radii: Vec3, positions: Float32Array, range: DrawnRange): PieceSolid {
+  let across = Infinity
+  let up = Infinity
+  let down = Infinity
+  for (let v = range.vertexStart * 3; v < range.vertexEnd * 3; v += 3) {
+    const n: Vec3 = [(positions[v] - center[0]) / radii[0], (positions[v + 1] - center[1]) / radii[1], (positions[v + 2] - center[2]) / radii[2]]
+    const reach = Math.hypot(n[0], n[1], n[2])
+    across = Math.min(across, reach)
+    if (n[1] >= 0) up = Math.min(up, reach)
+    else down = Math.min(down, reach)
+  }
+  across *= SHELL_FACETS * SHELL_ACROSS
+  const top = center[1] + (up === Infinity ? 0 : up) * SHELL_FACETS * SHELL_UP * radii[1]
+  const bottom = center[1] - (down === Infinity ? 0 : down) * SHELL_FACETS * SHELL_UP * radii[1]
+  return { center: [center[0], (top + bottom) / 2, center[2]], half: [radii[0] * across, (top - bottom) / 2, radii[2] * across], rotation: [0, 0, 0, 1], kind: 'cylinder' }
+}
+
 /** Turn the builders' tag ranges into pieces with ids, materials, pivots and bounds (positions already scaled). */
 function buildPieces(parts: PlantMesh['parts'], builders: Record<PartKind, MeshBuilder>, meta: Map<string, PieceMeta>, rootId: string, condition: Condition, scale: number): PlantPiece[] {
   const primary = new Map<string, PartKind>()
@@ -361,6 +485,7 @@ function buildPieces(parts: PlantMesh['parts'], builders: Record<PartKind, MeshB
       const parentTag = hang ? hang.parent : m.parent
       const parentId = parentTag !== undefined && primary.has(parentTag) ? idOf(parentTag, primary.get(parentTag)!) : undefined
       const geom = WOOD_KINDS.has(m.kind) ? pieceGeometry(tag, m, builders, scale) : undefined
+      const solids = SOLID_KINDS.has(m.kind) && primary.get(tag) === part ? pieceSolids({ tag, meta: m, builder: builders[part], scale, positions: mesh.positions }) : []
       out.push({
         id: idOf(tag, part),
         kind: m.kind,
@@ -372,6 +497,7 @@ function buildPieces(parts: PlantMesh['parts'], builders: Record<PartKind, MeshB
         pivot,
         bounds: { min, max },
         ...(geom ?? {}),
+        ...(solids.length > 0 ? { solids } : {}),
       })
     }
   }

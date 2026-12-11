@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { describe, expect, it } from 'vitest'
 
 import { boxesHoldingAir } from './helpers/boxes-holding-air'
@@ -63,5 +64,25 @@ describe('the measure of air a box of the engine holds', () => {
     root.updateMatrixWorld(true)
     const inside: Solid = { center: [0, 0, 0], half: [0.8, 0.8, 0.8], rotation: [0, 0, 0, 1] }
     expect(boxesHoldingAir(root, held(inside))).toEqual([])
+  })
+
+  it('a cylinder inside a branch where a twig runs sunk in it, both closed and drawn in one mesh, holds material, not air', () => {
+    const branch = new THREE.CylinderGeometry(0.1, 0.1, 1, 16)
+    const twig = new THREE.CylinderGeometry(0.08, 0.08, 1.2, 16).translate(0.06, 0, 0)
+    const root = new THREE.Group()
+    root.add(new THREE.Mesh(mergeGeometries([branch, twig])!, new THREE.MeshBasicMaterial()))
+    root.updateMatrixWorld(true)
+    const inside: Solid = { center: [0, 0, 0], half: [0.09, 0.45, 0.09], rotation: [0, 0, 0, 1], round: true }
+    expect(boxesHoldingAir(root, held(inside))).toEqual([])
+  })
+
+  it('a cylinder down an open pipe beside a closed one in the same mesh is still flagged', () => {
+    const pipe = new THREE.CylinderGeometry(0.1, 0.1, 1, 16, 1, true)
+    const post = new THREE.CylinderGeometry(0.1, 0.1, 1, 16).translate(0.5, 0, 0)
+    const root = new THREE.Group()
+    root.add(new THREE.Mesh(mergeGeometries([pipe.toNonIndexed(), post.toNonIndexed()])!, new THREE.MeshBasicMaterial()))
+    root.updateMatrixWorld(true)
+    const down: Solid = { center: [0, 0, 0], half: [0.09, 0.45, 0.09], rotation: [0, 0, 0, 1], round: true }
+    expect(boxesHoldingAir(root, held(down)).length).toBeGreaterThan(0)
   })
 })

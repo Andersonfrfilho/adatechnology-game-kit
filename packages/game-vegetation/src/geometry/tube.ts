@@ -1,6 +1,6 @@
 import type { Vec3 } from '../types'
 import { add, cross, mul, norm, perp, sub, TAU, dot } from '../math'
-import type { MeshBuilder } from './builder'
+import type { DrawnTube, MeshBuilder } from './builder'
 
 export interface TubeOptions {
   sides: number
@@ -12,6 +12,8 @@ export interface TubeOptions {
   sway: (t: number) => number
   /** close the far end: 'point' adds a short rounded tip, 'flat' a flat cap, 'none' leaves it open */
   end?: 'point' | 'flat' | 'none'
+  /** close the first end with a flat cap ('none', the default, leaves it open): a branch sunk in its parent is then a closed solid, as it is held (`PlantPiece.solids`) */
+  start?: 'flat' | 'none'
   /** smooth radial normals (default true) or flat faces */
   smooth?: boolean
   /** radius jitter per ring vertex for a hand-cut look, 0..0.3 */
@@ -41,7 +43,8 @@ export function pathFrames(path: Vec3[]): { t: Vec3; n: Vec3; b: Vec3 }[] {
 export function tube(b: MeshBuilder, path: Vec3[], o: TubeOptions): void {
   const n = path.length
   if (n < 2) return
-  b.tubes.push({ tag: b.tag, path, radii: o.radii })
+  const drawn: DrawnTube = { tag: b.tag, path: path.map((p): Vec3 => [p[0], p[1], p[2]]), radii: o.radii.slice(), sides: o.sides, vertexStart: b.vertexCount, vertexEnd: b.vertexCount }
+  b.tubes.push(drawn)
   const frames = pathFrames(path)
   const S = o.sides
   const smooth = o.smooth !== false
@@ -108,6 +111,13 @@ export function tube(b: MeshBuilder, path: Vec3[], o: TubeOptions): void {
       b.flatTri(rings[last][i].p, rings[last][j].p, path[last], rings[last][i].c, rings[last][j].c, tc, sw(last), sw(last), sw(last), frames[last].t)
     }
   }
+  if (o.start === 'flat') {
+    const c0 = rings[0][0].c
+    const back = mul(frames[0].t, -1)
+    // a fan over the ring itself: S - 2 triangles, no centre vertex
+    for (let i = 1; i < S - 1; i++) b.flatTri(rings[0][0].p, rings[0][i + 1].p, rings[0][i].p, c0, rings[0][i + 1].c, rings[0][i].c, sw(0), sw(0), sw(0), back)
+  }
+  drawn.vertexEnd = b.vertexCount
 }
 
 export interface RibbedOptions {
@@ -132,7 +142,8 @@ export interface RibbedInfo {
 
 /** Ribbed column (cactus): 2*ribs vertices per ring alternating ridge and valley, flat shaded. */
 export function ribbedTube(b: MeshBuilder, path: Vec3[], o: RibbedOptions): RibbedInfo {
-  b.tubes.push({ tag: b.tag, path, radii: o.radii })
+  const drawn: DrawnTube = { tag: b.tag, path: path.map((p): Vec3 => [p[0], p[1], p[2]]), radii: o.radii.slice(), sides: o.ribs * 2, vertexStart: b.vertexCount, vertexEnd: b.vertexCount }
+  b.tubes.push(drawn)
   const frames = pathFrames(path)
   const pts = path.slice()
   const radii = o.radii.slice()
@@ -186,5 +197,6 @@ export function ribbedTube(b: MeshBuilder, path: Vec3[], o: RibbedOptions): Ribb
     const j = (i + 1) % S
     b.flatTri(lastRing[i].p, lastRing[j].p, apex, lastRing[i].c, lastRing[j].c, lastRing[0].c, swayAt(N - 1), swayAt(N - 1), swayAt(N - 1), add(lastRing[i].nr, lastF.t))
   }
+  drawn.vertexEnd = b.vertexCount
   return info
 }

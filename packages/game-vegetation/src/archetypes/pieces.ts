@@ -1,6 +1,7 @@
 import type { Vec3 } from '../types'
 import type { Ctx } from '../ctx'
 import type { Branch } from '../geometry/branches'
+import type { DrawnRange, DrawnShell, MeshBuilder } from '../geometry/builder'
 
 /** Maximum number of separate main branches a tree is split into (more are merged into the last). */
 export const MAX_MAIN_BRANCHES = 6
@@ -82,5 +83,44 @@ export function splitCrown(ctx: Ctx, anchors: CrownAnchor[]): void {
       b.triTag[t] = best.crownId
       if (!ctx.pieceMeta.has(best.crownId)) ctx.pieceMeta.set(best.crownId, { kind: 'crown', parent: best.branchId })
     }
+    b.shells = splitShells(b)
   }
+}
+
+/** Share of a clump's triangles a crown must have to be held by its core too: a clump split between two crowns holds both, a sliver of it neither. */
+const CLUMP_SHARE = 0.25
+
+/**
+ * The crown clumps handed to the crowns that drew them: each to every crown with `CLUMP_SHARE` of its triangles, and a crown that has no such clump to the one it has
+ * most of (a crown is never left without a core to lie on).
+ */
+function splitShells(b: MeshBuilder): DrawnShell[] {
+  const out: DrawnShell[] = b.shells.filter((shell) => shell.tag !== 'crown')
+  const crowns = b.shells.filter((shell) => shell.tag === 'crown').map((shell) => ({ shell, count: trianglesByTag(b, shell) }))
+  const held = new Set<string>()
+  for (const { shell, count } of crowns) {
+    const total = [...count.values()].reduce((sum, n) => sum + n, 0)
+    for (const [tag, n] of count) {
+      if (n < total * CLUMP_SHARE) continue
+      out.push({ ...shell, tag })
+      held.add(tag)
+    }
+  }
+  const tags = new Set(crowns.flatMap(({ count }) => [...count.keys()]))
+  for (const tag of tags) {
+    if (held.has(tag)) continue
+    const most = crowns.reduce<{ shell: DrawnShell; n: number } | undefined>((best, { shell, count }) => ((count.get(tag) ?? 0) > (best?.n ?? 0) ? { shell, n: count.get(tag) ?? 0 } : best), undefined)
+    if (most) out.push({ ...most.shell, tag })
+  }
+  return out
+}
+
+/** How many of the triangles drawn in a vertex range went to each tag. */
+function trianglesByTag(b: MeshBuilder, range: DrawnRange): Map<string, number> {
+  const count = new Map<string, number>()
+  for (let t = 0; t < b.idx.length / 3; t++) {
+    const v = b.idx[t * 3]
+    if (v >= range.vertexStart && v < range.vertexEnd) count.set(b.triTag[t], (count.get(b.triTag[t]) ?? 0) + 1)
+  }
+  return count
 }

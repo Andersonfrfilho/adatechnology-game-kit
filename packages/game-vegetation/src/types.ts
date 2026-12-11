@@ -58,6 +58,19 @@ export interface PlantPiece {
   axis?: Vec3
   /** wood pieces: the first point of the centreline (plant space), the end the piece hangs from */
   base?: Vec3
+  /** wood, pot and fruit pieces: the solids the piece is drawn as (plant space), a cylinder per stretch of its centreline, the pot one round body, a round fruit the cylinder inside it; see `PieceSolid` */
+  solids?: PieceSolid[]
+}
+
+/**
+ * One solid a piece is drawn as, in plant space (meters): a cylinder along its own y, `half` = [radius, half its length, radius], turned by `rotation` (x, y, z, w) from +y to
+ * the stretch of centreline it covers. Read by game-destruction-three as `userData.solids` (`createPlantObject`): the piece collides as what is drawn, not as the box around a bent branch.
+ */
+export interface PieceSolid {
+  center: Vec3
+  half: Vec3
+  rotation: [number, number, number, number]
+  kind: 'cylinder'
 }
 
 /** The straight-tube fit of a wood piece (what a chopping or sawing rule needs: how thick, how long, which way). */

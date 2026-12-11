@@ -57,20 +57,78 @@ const entryOf = (solid: Solid, local: readonly number[], axis: number, way: numb
 }
 
 /**
- * Whether a point lies inside one closed drawn mesh: a ray from it along each of three directions crosses the drawn triangles an odd number of times (crossings at one distance, an edge shared by two triangles, count once).
- * A mesh that is not closed (a board of one face, an open shell) gives an even count on some axis, so a point in it is never taken for inside.
+ * Whether a point lies inside a closed drawn mesh, or one closed solid it draws (`islandsOf`): a ray from it along each of three directions crosses its triangles an odd number of times (crossings at one distance, an edge shared by two triangles, count once).
+ * A solid that is not closed (a board of one face, an open shell) gives an even count on some axis, so a point in it is never taken for inside.
  */
 /** Three directions near the axes but not on them: a ray along an axis through the middle of a drawn lathe runs along the edges of its triangles. */
 const PARITY_DIRECTIONS = [new THREE.Vector3(1, 0.0731, 0.0517), new THREE.Vector3(0.0613, 1, 0.0897), new THREE.Vector3(0.0419, 0.0773, 1)].map((v) => v.normalize())
 
 const isInsideDrawn = (meshes: readonly THREE.Mesh[], point: THREE.Vector3): boolean => {
   const caster = new THREE.Raycaster()
-  return meshes.some((mesh) => PARITY_DIRECTIONS.every((direction) => {
+  const inside = (drawn: THREE.Mesh): boolean => PARITY_DIRECTIONS.every((direction) => {
     caster.set(point, direction)
-    const distances = caster.intersectObject(mesh, false).map((hit) => hit.distance)
+    const distances = caster.intersectObject(drawn, false).map((hit) => hit.distance)
     const crossings = distances.filter((d, i) => i === 0 || d - distances[i - 1]! > 1e-6).length
     return crossings % 2 === 1
-  }))
+  })
+  // the whole mesh (a pot's wall, base and lid drawn apart close it together), or one of the closed solids it draws (a branch and a twig sunk in it)
+  return meshes.some((mesh) => inside(mesh) || islandsOf(mesh).some(inside))
+}
+
+/** Corners closer than this (m) are one: the faces of a box and the cap of a tube are drawn with corners of their own. */
+const WELD = 1e-5
+const islands = new WeakMap<THREE.Mesh, THREE.Mesh[]>()
+
+/**
+ * The solids one mesh draws, each its own mesh in the same place: its triangles joined by shared corners. A branch and the twigs sunk in it are drawn in one mesh, each
+ * closed on its own; a point inside both crosses two surfaces each way and the parity of the whole mesh would take it for outside.
+ */
+const islandsOf = (mesh: THREE.Mesh): THREE.Mesh[] => {
+  const known = islands.get(mesh)
+  if (known) {
+    for (const island of known) island.matrixWorld.copy(mesh.matrixWorld)
+    return known
+  }
+  const position = mesh.geometry.getAttribute('position')
+  const index = mesh.geometry.getIndex()
+  const corners = index ? index.count : position.count
+  const cornerAt = (i: number): number => (index ? index.getX(i) : i)
+  const parent = Array.from({ length: corners / 3 }, (_, t) => t)
+  const root = (t: number): number => {
+    while (parent[t] !== t) t = parent[t] = parent[parent[t]!]!
+    return t
+  }
+  const firstAt = new Map<string, number>()
+  for (let i = 0; i < corners; i++) {
+    const v = cornerAt(i)
+    const key = `${Math.round(position.getX(v) / WELD)},${Math.round(position.getY(v) / WELD)},${Math.round(position.getZ(v) / WELD)}`
+    const t = Math.floor(i / 3)
+    const first = firstAt.get(key)
+    if (first === undefined) firstAt.set(key, t)
+    else parent[root(t)] = root(first)
+  }
+  const byRoot = new Map<number, number[]>()
+  for (let t = 0; t < parent.length; t++) {
+    const list = byRoot.get(root(t)) ?? []
+    list.push(t)
+    byRoot.set(root(t), list)
+  }
+  const made = [...byRoot.values()].map((triangles) => {
+    const points = new Float32Array(triangles.length * 9)
+    triangles.forEach((t, k) => {
+      for (let c = 0; c < 3; c++) {
+        const v = cornerAt(t * 3 + c)
+        points.set([position.getX(v), position.getY(v), position.getZ(v)], k * 9 + c * 3)
+      }
+    })
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.BufferAttribute(points, 3))
+    const island = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+    island.matrixWorld.copy(mesh.matrixWorld)
+    return island
+  })
+  islands.set(mesh, made)
+  return made
 }
 
 /** Every box the engine holds of the thing whose inside is not drawn: a ray goes in by one of its faces and meets nothing of the thing for more than `AIR`. */
