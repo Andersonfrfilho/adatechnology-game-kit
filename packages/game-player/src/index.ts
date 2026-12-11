@@ -68,3 +68,5 @@ export type { ReachBody, ReachBodyPort, ReachInput, ReachPlan, ReachPosture, Rea
 export type { GestureHand, GestureHandChoice, GestureHandParams, GesturePhase, GestureProgress, GestureTimeline, GestureTiming } from './gesture'
 export { DRAW_HOLD_DEFAULTS, archerHoldN, createDrawHold, steadyHoldSeconds } from './draw-hold'
 export type { DrawHold, DrawHoldOptions, DrawHoldRules } from './draw-hold'
+export { createThrowTimeline } from './throw-timeline'
+export type { ThrowHand, ThrowRelease, ThrowTimeline, ThrowTimelineClip, ThrowTimelineSpec } from './throw-timeline'
