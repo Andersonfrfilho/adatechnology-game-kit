@@ -30,6 +30,7 @@ export type MannequinTestModule = TestableModule & {
   /** For the room page and the checks: pauses at `seconds` of the sequence. */
   seek(seconds: number): void
   select(sequenceId: string): void
+  durationOf(sequenceId: string): number
   readonly sequenceIds: readonly string[]
   readonly stage: Mannequin | null
   readonly row: readonly Mannequin[]
@@ -176,6 +177,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       step(0)
     },
     select,
+    durationOf: (sequenceId) => (sequenceId === 'sweep_all' ? pure.jointSweeps(skeletonOf(settings.body)) : pure.DEMO_SEQUENCES.find((sequence) => sequence.id === sequenceId))?.duration ?? 0,
     sequenceIds,
     get stage() {
       return stage

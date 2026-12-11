@@ -5,10 +5,10 @@
 import { createCharacters } from '@adatechnology/game-characters'
 import { createPeoplePack, PROFESSIONS } from '@adatechnology/game-characters-people'
 import { bloodLookOfAge } from '@adatechnology/game-characters-three'
-import { BODY_MATERIAL_DEF, CHARACTERS_AREA_ID, createCharactersTestModule, registerBodyMaterial } from '@adatechnology/game-characters-three/testing'
+import { BODY_MATERIAL_DEF, CHARACTERS_AREA_ID, MANNEQUIN_AREA_ID, createCharactersTestModule, createMannequinTestModule, registerBodyMaterial } from '@adatechnology/game-characters-three/testing'
 import { UNDEAD_TYPES, createUndead, createUndeadPack, getUndeadAge } from '@adatechnology/game-characters-undead'
 
-export { BODY_MATERIAL_DEF, createCharactersTestModule, registerBodyMaterial }
+export { BODY_MATERIAL_DEF, createCharactersTestModule, createMannequinTestModule, registerBodyMaterial }
 
 /** The module with the kit's own packs; options replace or extend any of them (the game's numbers, its own professions). */
 /** @param {Partial<Parameters<typeof createCharactersTestModule>[0]>} [options] */
@@ -38,6 +38,10 @@ export function loadInto(room, options = {}) {
   // the world's materials are a read-only map to the rest of the kit; the room's own world takes the body material before the module loads
   registerBodyMaterial(/** @type {{ readonly materials: Map<string, unknown> }} */ (/** @type {unknown} */ (room.world)))
   const report = room.loadModule(createModule({ fluids: room.fluids, film: room.film, ...options, locale: lang }))
-  room.openArea(CHARACTERS_AREA_ID)
+  // the anatomical mannequin (spec 027): its own area beside the characters, opened with `?area=mannequin_area`; the checks reach it as `window.__mannequin`
+  const mannequin = createMannequinTestModule({ locale: lang })
+  room.loadModule(mannequin)
+  globalThis.__mannequin = mannequin
+  room.openArea(new URLSearchParams(globalThis.location?.search ?? '').get('area') === MANNEQUIN_AREA_ID ? MANNEQUIN_AREA_ID : CHARACTERS_AREA_ID)
   return report
 }

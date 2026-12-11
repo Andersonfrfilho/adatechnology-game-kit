@@ -115,3 +115,5 @@ try {
 } finally {
   await opened.browser.close()
 }
+// the anatomical mannequin (spec 027): its prints in shots/mannequin, on a page of their own
+if (!process.env.SKIP_MANNEQUIN) await import('./mannequin.mjs')
