@@ -87,8 +87,10 @@ describe('TS.4: the room car on the engine loop', () => {
     const { world, loop } = scene
     expect(world.bodyCount).toBe(scene.fixedBodies)
     const car = stepUntilBuilt(scene)
-    expect(world.bodyCount).toBe(scene.fixedBodies + 1)
+    // the hull and its stand-in boxes, one body each
+    expect(world.bodyCount).toBe(scene.fixedBodies + 2)
     expect(world.has(car.chassis()!)).toBe(true)
+    expect(world.has(world.standInOf!(car.chassis()!)!)).toBe(true)
     world.setVelocity(car.chassis()!, [0, 0, CRASH_SPEED], [0, 0, 0])
     for (let step = 0; step < 900; step++) loop.stepFixed(1)
     const stats = car.parts()!.stats()

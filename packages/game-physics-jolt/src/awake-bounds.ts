@@ -16,7 +16,8 @@ export const readAwakeBounds = (w: JoltWorldHost, out: Float64Array, skip?: Read
     const key = ids.at(i).GetIndexAndSequenceNumber()
     if (skip?.has(key as BodyId)) continue
     const e = w.bodies.get(key)
-    if (!e || e.body.GetMotionType() !== J.EMotionType_Dynamic) continue
+    // a hull's stand-in boxes go where the hull goes: the hull is the body that moves
+    if (!e || e.layer === 'vehicleProxy' || e.body.GetMotionType() !== J.EMotionType_Dynamic) continue
     if (rows < capacity) {
       const o = rows * AWAKE_BOUNDS_STRIDE
       const heap = J.HEAPF32

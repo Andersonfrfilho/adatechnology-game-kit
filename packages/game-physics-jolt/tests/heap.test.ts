@@ -485,6 +485,15 @@ describe('T6.21: 200 parked cars from shared compounds of hulls, 20 of them dama
     world.removeBody(world.createBody({ shape: { kind: 'shared', id: warm }, motion: 'dynamic', mass: 800, position: [0, 1, 0], sleeping: true, user: 0 }))
     world.releaseSharedShape(warm)
     world.step(1 / 30)
+    // Jolt's broadphase tree takes its nodes from pages of 256 (32 KB) made as needed and kept for reuse until the world goes, and a rebuild holds the old tree and the
+    // new one at once: as many parked bodies (each hull with its stand-in boxes) twice over grow the pages to what this scene needs, before the count starts
+    for (let cycle = 0; cycle < 2; cycle++) {
+      const parked = Array.from({ length: PARKED }, (_, i) => world.createBody({ shape: { kind: 'box', half: [1, 0.7, 2.2] }, motion: 'dynamic', mass: 1200, position: [(i % 20) * 6, 0.7, Math.floor(i / 20) * 8], sleeping: true, layer: 'vehicle', user: i }))
+      world.step(1 / 30)
+      for (const car of parked) world.removeBody(car)
+      world.step(1 / 30)
+      world.step(1 / 30)
+    }
     const base = world.memoryInUse()
     const shapes = Array.from({ length: MODELS }, (_, model) => world.createSharedShape(realCar(model)))
     const afterShapes = world.memoryInUse()
@@ -517,6 +526,15 @@ describe('T6.21: 200 parked cars from shared compounds of hulls, 20 of them dama
     world.removeBody(world.createBody({ shape: { kind: 'shared', id: warm }, motion: 'dynamic', mass: 800, position: [0, 1, 0], sleeping: true, user: 0 }))
     world.releaseSharedShape(warm)
     world.step(1 / 30)
+    // Jolt's broadphase tree takes its nodes from pages of 256 (32 KB) made as needed and kept for reuse until the world goes, and a rebuild holds the old tree and the
+    // new one at once: as many parked bodies (each hull with its stand-in boxes) twice over grow the pages to what this scene needs, before the count starts
+    for (let cycle = 0; cycle < 2; cycle++) {
+      const parked = Array.from({ length: PARKED }, (_, i) => world.createBody({ shape: { kind: 'box', half: [1, 0.7, 2.2] }, motion: 'dynamic', mass: 1200, position: [(i % 20) * 6, 0.7, Math.floor(i / 20) * 8], sleeping: true, layer: 'vehicle', user: i }))
+      world.step(1 / 30)
+      for (const car of parked) world.removeBody(car)
+      world.step(1 / 30)
+      world.step(1 / 30)
+    }
     const base = world.memoryInUse()
     const shapes = Array.from({ length: MODELS }, (_, model) => world.createSharedShape(realCar(model)))
     const cars = Array.from({ length: PARKED }, (_, i) => world.createBody({ shape: { kind: 'shared', id: shapes[i % MODELS]! }, motion: 'dynamic', mass: 1200, position: [(i % 20) * 6, 0.7, Math.floor(i / 20) * 8], sleeping: true, layer: 'vehicle', user: i }))
