@@ -67,3 +67,8 @@ commit isolado que diz se é raiz ou remendo. Nenhum teto sobe. Mesmo passo falh
 - [ ] T1.12 **Golpes de mão** (dono, 2026-12-11): mão vazia é uma família como as outras (`unarmed`): guarda de punhos, soco direto, cruzado, empurrão (levantar primeiro o que
       o `game-player` já tem de empurrão, §1), defesa com os antebraços. Destro e canhoto, 1ª e 3ª pessoa. Mesma tabela, mesma trilha de braço e mesmas guardas de teste das
       armas (passo, velocidade, juntas, repouso), com a "ferramenta" de comprimento zero: o ponto de impacto são os nós dos dedos. Entra na guarda de entrada (T0.5).
+- [ ] T1.13 **Perna: chute e defesa** (dono, 2026-12-11: "defesa com a perna de chute"; leitura da sessão: chute como ataque e a perna erguida como defesa, a confirmar com o
+      dono). A perna não tem hoje a cadeia do braço (trilha de juntas com limites e velocidade): levantar primeiro o que o corpo já faz com as pernas (clipes, IK de pé) e
+      decidir se o núcleo `arm-chain` vira uma cadeia genérica de dois ossos (quadril/joelho/tornozelo com os seus limites) antes de desenhar o golpe. Chute frontal (empurra,
+      já existe empurrão no `game-player`?) e defesa com a canela; equilíbrio: o corpo fica num pé só, o clipe do corpo tem de acompanhar. Destro e canhoto, 1ª e 3ª pessoa.
+      Depois dos golpes de mão (T1.12).
