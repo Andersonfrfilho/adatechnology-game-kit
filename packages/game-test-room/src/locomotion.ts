@@ -68,6 +68,8 @@ export interface Locomotion {
   setFly(enabled: boolean): void
   /** Seated, the body stays where the pose put it: it does not fall and takes nothing from the floor. */
   setSeated(seated: boolean): void
+  /** Afloat (swimming), the body is held in the water where the pose put its eye, the floor far under it or not: it does not fall nor stand on what is below. */
+  setAfloat(afloat: boolean): void
   canStand(x: number, z: number): boolean
   moveBy(dx: number, dz: number): void
   takeWish(): [number, number]
