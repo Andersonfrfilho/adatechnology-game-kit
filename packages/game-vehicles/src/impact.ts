@@ -6,6 +6,8 @@ import type { Puddle } from './fluids'
 import type { BuildContext, Kit, SceneNode } from './types'
 import { clamp, hash, markDecal } from './util'
 import { raycastIndexed } from './tri-index'
+import { dentVertices, positionBounds } from './impact-dent'
+import type { DentSpec } from './impact-dent'
 
 /** The dent of one impact: point, direction into the body, radius, depth, ripple phase and the body centre it never crosses. */
 type DentSpot = { p: Vector3; dir: Vector3; R: number; depth: number; ph: number; C: Vector3 }
@@ -273,17 +275,17 @@ export function installImpact(kit: Kit) {
     const rel = new THREE.Matrix4()
     const irel = new THREE.Matrix4()
     const v = new V3()
-    const v0 = new V3()
     const w = new V3()
     const sc = new V3()
     const local = new V3()
     const cab = m.cabin && !c.flipped && !c.rollState ? m.cabin : null
+    const spec: DentSpec = { px: p.x, py: p.y, pz: p.z, dx: dir.x, dy: dir.y, dz: dir.z, R: H.R, depth: H.depth, ph: H.ph, cx: H.C.x, cy: H.C.y, cz: H.C.z, maxD, cab }
+    const bounds = new Float64Array(10)
     c.deform.forEach(function (msh) {
       if (!msh.parent || !msh.visible) return
       rel.multiplyMatrices(gInv, msh.matrixWorld)
       const g = msh.geometry
       const pos = g.attributes.position
-      let changed = false
       if (!g.boundingSphere) g.computeBoundingSphere()
       sc.setFromMatrixScale(rel)
       v.copy(g.boundingSphere!.center).applyMatrix4(rel)
@@ -295,26 +297,8 @@ export function installImpact(kit: Kit) {
       local.copy(p).applyMatrix4(irel)
       const reach = H.R / Math.max(1e-6, Math.min(sc.x, sc.y, sc.z))
       const reach2 = reach * reach
-      const arr = pos.array
-      for (let i = 0; i < pos.count; i++) {
-        const dx = arr[3 * i] - local.x
-        const dy = arr[3 * i + 1] - local.y
-        const dz = arr[3 * i + 2] - local.z
-        if (dx * dx + dy * dy + dz * dz >= reach2) continue
-        v.fromBufferAttribute(pos, i).applyMatrix4(rel)
-        const a = dentField(v, H)
-        if (a <= 0) continue
-        v.addScaledVector(dir, a)
-        v0.set(p0[3 * i], p0[3 * i + 1], p0[3 * i + 2]).applyMatrix4(rel)
-        w.subVectors(v, v0)
-        if (w.length() > maxD) v.copy(v0).add(w.setLength(maxD))
-        /* the bodywork does not enter the cabin: it stops at the outer face of the liner (meta.cabin) */
-        if (cab && v0.x > cab.x0 && v0.x < cab.x1 && v0.y > cab.y0 && v0.y < cab.y1 && Math.abs(v0.z) >= cab.z && Math.abs(v.z) < cab.z)
-          v.z = (v0.z > 0 ? 1 : -1) * cab.z
-        v.applyMatrix4(irel)
-        pos.setXYZ(i, v.x, v.y, v.z)
-        changed = true
-      }
+      const arr = pos.array as Float32Array
+      const changed = dentVertices(arr, p0, pos.count, rel.elements, irel.elements, local.x, local.y, local.z, reach2, spec)
       if (changed) {
         pos.needsUpdate = true
         // with drawn damage the creased normals are smoothed in slices by the frame budget (`c.smoothLater`); without it, now
@@ -332,26 +316,11 @@ export function installImpact(kit: Kit) {
           sphere.radius = Math.sqrt(far2)
         } else {
           const box = g.boundingBox ?? (g.boundingBox = new THREE.Box3())
-          let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity
-          for (let i = 0; i < pos.count * 3; i += 3) {
-            const x = arr[i], y = arr[i + 1], z = arr[i + 2]
-            if (x < x0) x0 = x
-            if (y < y0) y0 = y
-            if (z < z0) z0 = z
-            if (x > x1) x1 = x
-            if (y > y1) y1 = y
-            if (z > z1) z1 = z
-          }
-          box.min.set(x0, y0, z0)
-          box.max.set(x1, y1, z1)
-          box.getCenter(sphere.center)
-          const cx = sphere.center.x, cy = sphere.center.y, cz = sphere.center.z
-          let far2 = 0
-          for (let i = 0; i < pos.count * 3; i += 3) {
-            const dx = cx - arr[i], dy = cy - arr[i + 1], dz = cz - arr[i + 2]
-            far2 = Math.max(far2, dx * dx + dy * dy + dz * dz)
-          }
-          sphere.radius = Math.sqrt(far2)
+          positionBounds(arr, pos.count, bounds)
+          box.min.set(bounds[0]!, bounds[1]!, bounds[2]!)
+          box.max.set(bounds[3]!, bounds[4]!, bounds[5]!)
+          sphere.center.set(bounds[6]!, bounds[7]!, bounds[8]!)
+          sphere.radius = bounds[9]!
         }
       }
     })
