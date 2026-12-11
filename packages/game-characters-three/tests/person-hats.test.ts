@@ -82,8 +82,9 @@ const measure = (hat: string, hair: string): Count => {
 }
 
 describe('a survivor\'s hat holds the head and the hair under it (10.19a)', () => {
-  it('no skin and no hair comes out through any hat kind, for every hair style', () => {
-    const through = HAT_KINDS.flatMap((hat) => HAIR_STYLES.map((hair) => measure(hat, hair))).filter((count) => count.skin + count.hair > 0)
-    expect(through.map((count) => `${count.name}: skin ${count.skin}, hair ${count.hair}, up to ${(count.most * 1000).toFixed(1)} mm`)).toEqual([])
+  // one case per hat and hair style: each builds a whole person, and the whole catalogue in one case outran the time a case is given on a loaded machine
+  it.each(HAT_KINDS.flatMap((hat) => HAIR_STYLES.map((hair) => [hat, hair] as const)))('no skin and no hair comes out through a %s over %s hair', (hat, hair) => {
+    const count = measure(hat, hair)
+    expect(count.skin + count.hair > 0 ? [`${count.name}: skin ${count.skin}, hair ${count.hair}, up to ${(count.most * 1000).toFixed(1)} mm`] : []).toEqual([])
   })
 })
