@@ -381,4 +381,20 @@ describe('a job that waits for its frame', () => {
     expect(bodyKey(d)).toBe(body)
     expect(watch.orphans()).toEqual(orphansBefore)
   })
+
+  it('two blasts a few frames apart leave the car as the same two blasts dented in their frames do: both dents on the meshes no cut touched, and the leaves of both gone', () => {
+    const run = (tearFrames: number | undefined, workers?: WorkerCoordinator) => {
+      const { d } = car(workers, tearFrames)
+      blast(d, 'door_front_left')
+      for (let f = 0; f < 3; f++) d.update!(1 / 60)
+      blast(d, 'door_rear_right')
+      drain(d)
+      return { gone: d.detachedParts().slice().sort(), key: bodyKey(d, true) }
+    }
+    const later = run(undefined, fakeWorkers('ontime'))
+    const inFrame = run(0)
+    expect(later.gone).toEqual(inFrame.gone)
+    expect(later.gone.length).toBeGreaterThan(0)
+    expect(later.key).toBe(inFrame.key)
+  })
 })

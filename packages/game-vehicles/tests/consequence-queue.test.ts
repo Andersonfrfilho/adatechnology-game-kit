@@ -88,4 +88,23 @@ describe('consequence queue', () => {
     while (q.pending() > 0) q.tick()
     expect(ran).toEqual([['now', 1], ['p', 1], ['early', 2], ['q', 2], ['r', 3], ['s', 3], ['late', 4], ['t', 4], ['full', 5]])
   })
+
+  it('retire takes out every step of one tag and gives its units back, leaving the others and the schedule of what remains', () => {
+    const q = createConsequenceQueue(1000)
+    const job = {}
+    const ran: string[] = []
+    q.pushFrom('skin', 'a', 2, 600, () => ran.push('a'), job)
+    q.pushFrom('dent', 'b', 2, 300, () => ran.push('b'), job)
+    q.pushFrom('skin', 'other', 2, 100, () => ran.push('other'))
+    expect(q.unitsAt(2)).toBe(1000)
+    q.retire(job)
+    expect(q.unitsAt(2)).toBe(100)
+    expect(q.pending()).toBe(1)
+    expect(q.schedule().map((e) => e.key)).toEqual(['other'])
+    while (q.pending() > 0) q.tick()
+    expect(ran).toEqual(['other'])
+    // a tag nothing was queued with changes nothing
+    q.retire({})
+    expect(q.pending()).toBe(0)
+  })
 })
