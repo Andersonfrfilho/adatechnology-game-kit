@@ -153,7 +153,7 @@ export const drawnJoints = (rig: RestRig): Joints => {
   rig.root.updateMatrixWorld(true)
   const upperOf = rig.upper.children[0]!
   const out = {} as Joints
-  out.hip = world(rig.fig, [0, 0.9, 0])
+  out.hip = world(rig.fig, [0, 0.92, 0])
   out.spine = world(rig.upper)
   out.neck = world(upperOf, [0, 1.56, 0])
   out.head = world(rig.headG)
