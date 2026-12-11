@@ -64,6 +64,8 @@ export type WeaponThrow = {
   throw(speed: number): boolean
   /** The tool picked up goes back into the world at the feet as the object it was, damage and all. */
   putDown(): void
+  /** The tool picked up goes back into the world upright at `point` (e.g. a skillet set on a burner), damage and all. */
+  putDownAt(point: Vec3): boolean
   /** An object taken out of the world comes back with its damage: at the feet, or ahead along the aim when `thrown`. */
   respawn(itemId: string, saved: SavedObject | null, thrown: boolean): string
   /** The weapon picked up as `objectId` gets back the rounds and accessories it was thrown with; false for an object that was never a weapon in hand. */
@@ -78,19 +80,22 @@ export const createWeaponThrow = (host: WeaponThrowHost): WeaponThrow => {
   const flights: Flight[] = []
   /** The weapon states that rode with the objects thrown, by object id; an object gone from the world is forgotten at the next throw. */
   const riding = new Map<string, WeaponSnapshot>()
-  const respawn = (itemId: string, saved: SavedObject | null, thrown: boolean): string => {
-    const { origin, direction } = host.aim()
-    const feet = host.feet()
-    const x = thrown ? origin[0] + direction[0] * 0.5 : feet.x - Math.sin(feet.yaw) * 0.7
-    const z = thrown ? origin[2] + direction[2] * 0.5 : feet.z - Math.cos(feet.yaw) * 0.7
-    const y = thrown ? origin[1] - 0.3 + direction[1] * 0.5 : host.groundAt(x, z)
-    const objectId = host.spawn(itemId, [x, y, z], feet.yaw)
+  const respawnAt = (itemId: string, saved: SavedObject | null, point: Vec3, yaw: number): string => {
+    const objectId = host.spawn(itemId, point, yaw)
     if (!saved) return objectId
     const pose = host.world.state(objectId)
     host.world.loadObject(saved, objectId)
     if (pose) host.world.setTransform(objectId, [pose.position[0], pose.position[1], pose.position[2]], [pose.rotation[0], pose.rotation[1], pose.rotation[2], pose.rotation[3]] as Quat)
     host.redraw(objectId)
     return objectId
+  }
+  const respawn = (itemId: string, saved: SavedObject | null, thrown: boolean): string => {
+    const { origin, direction } = host.aim()
+    const feet = host.feet()
+    const x = thrown ? origin[0] + direction[0] * 0.5 : feet.x - Math.sin(feet.yaw) * 0.7
+    const z = thrown ? origin[2] + direction[2] * 0.5 : feet.z - Math.cos(feet.yaw) * 0.7
+    const y = thrown ? origin[1] - 0.3 + direction[1] * 0.5 : host.groundAt(x, z)
+    return respawnAt(itemId, saved, [x, y, z], feet.yaw)
   }
   const launch = (flight: Flight): void => {
     const objectId = respawn(flight.itemId, flight.saved, true)
@@ -151,6 +156,16 @@ export const createWeaponThrow = (host: WeaponThrowHost): WeaponThrow => {
       host.release(tool.weaponId)
       const objectId = respawn(tool.itemId, tool.saved, false)
       host.report('drop', { objectId, itemId: tool.itemId, name: tool.name })
+    },
+    putDownAt(point) {
+      const tool = host.carried.get()
+      if (!tool) return false
+      host.carried.set(null)
+      host.release(tool.weaponId)
+      const objectId = respawnAt(tool.itemId, tool.saved, point, host.feet().yaw)
+      host.free('work')
+      host.report('drop', { objectId, itemId: tool.itemId, name: tool.name })
+      return true
     },
     respawn,
     restore(objectId) {

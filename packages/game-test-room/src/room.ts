@@ -2763,13 +2763,17 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
   /** What the hand holds, as an object's controls take it (`ControlledHand`): the piece held, its size and the liquid in it. */
   const handOf = (e: Entry | null | undefined): ControlledHand | null => {
-    const liquid = e?.containerId ? fluids.container(e.containerId) : null
-    if (!e || !heldPiece) return null
+    if (!e || !heldPiece) {
+      if (!carriedTool) return null
+      const item = catalogMap.get(carriedTool.itemId)
+      return { itemId: carriedTool.itemId, name: carriedTool.name, kg: item?.physical?.weightKg ?? 1, size: item?.physical?.size ?? [0.25, 0.05, 0.25], ...(item?.tools ? { tools: item.tools } : {}) }
+    }
+    const liquid = e.containerId ? fluids.container(e.containerId) : null
     return { itemId: e.so.itemId, name: e.name, kg: heldPiece.mass, size: e.item?.physical?.size ?? [heldSize.x, heldSize.y, heldSize.z], ...(e.item?.tools ? { tools: e.item.tools } : {}), ...(liquid?.liquid && liquid.liters > 0 ? { liquid: { kind: liquid.liquid, litres: liquid.liters, closed: liquid.closed } } : {}) }
   }
   /** The piece held let go still at a world point (put into a bin, a drum). */
   const placeHeldAt = (point: Vec3): boolean => {
-    if (!heldPiece) return false
+    if (!heldPiece) return weaponThrow.putDownAt(point)
     heldVel.fill(0)
     const q = setDownRotation(heldPiece.root.quaternion.toArray() as Quat)
     heldPiece.root.position.set(point[0], point[1], point[2]); heldPiece.root.quaternion.fromArray(q)
