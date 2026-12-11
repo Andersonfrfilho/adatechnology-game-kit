@@ -537,6 +537,8 @@ export interface SweepProbe {
   readonly shapeTests: number
   /** Objects and hosted bodies at least one part of which was tried shape by shape, in the order first tried. */
   readonly shapeTested: readonly string[]
+  /** Objects the broad phase looked at before the rays (`DestructionOptions.broadPhase`): the ones the ray grid names near the sweep, 0 without a broad phase. */
+  readonly broadVisits: number
 }
 
 export interface DestructionOptions {

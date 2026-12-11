@@ -95,7 +95,7 @@ export const downhill = (normal: Vec3): { dir: Vec3; slope: number } => {
   return slope < 1e-6 ? { dir: [0, 0, 0], slope: 0 } : { dir: scale(d, 1 / slope), slope }
 }
 
-/** Creates a stain at `center` (on the surface) with a small starting front. */
+/** Creates a stain at `center` (on the surface) with a small, organically varied starting front clamped inside the surface. */
 export const createStain = (
   id: string,
   surfaceId: string,
@@ -104,26 +104,32 @@ export const createStain = (
   center: Vec3,
   liters: number,
   rng: Rng,
+  surface?: StainSurface,
 ): StainInt => {
   const r0 = clamp(Math.sqrt(liters / 1000 / minFilm(def) / Math.PI) * 0.4, 0.012, 0.12)
-  return {
+  const noise = makeNoise(rng)
+  const stain: StainInt = {
     id,
     surface: surfaceId,
     liquid: def.id,
     center: [center[0], center[1], center[2]],
-    front: new Array(SAMPLES).fill(r0),
+    front: noise.map((m) => Math.max(0.008, r0 * m)),
     liters,
     soaked: 0,
     wetness: 1,
     wetRadius: 1,
     normal: basis.normal,
     tangent: basis.t1,
-    noise: makeNoise(rng),
+    noise,
     sinceInflow: 0,
     dry: 0,
     mark: false,
     age: 0,
   }
+  if (surface) {
+    for (let i = 0; i < SAMPLES; i++) stain.front[i] = Math.min(stain.front[i], edgeLimit(stain, surface, i))
+  }
+  return stain
 }
 
 /** Adds liquid to a stain (rewets a dried mark). `velocity` makes the front stretch the way the liquid came in. */

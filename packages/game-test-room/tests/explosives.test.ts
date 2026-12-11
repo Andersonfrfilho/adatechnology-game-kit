@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import * as THREE from 'three'
 import { explosivePart } from '@adatechnology/game-destruction'
 import { createArsenal } from '@adatechnology/game-weapons'
 import type { DestructibleSpec } from '@adatechnology/game-destruction'
@@ -259,12 +260,91 @@ describe('cooking a grenade in the room (hold the trigger)', () => {
     expect(room.log.entries({ type: 'blast_player' })).toHaveLength(1)
   })
 
-  it('a molotov and a rocket are still thrown on the pull, not on the release', () => {
+  it('a molotov is lit by hand first: let go before the rag catches, nothing is thrown; held through the lighting, it flies', () => {
     const room = makeRoom()
     equip(room, 'molotov')
     room.look([0, 1.7, 5], [0, 0.6, -3])
     room.use()
+    expect(room.log.entries({ type: 'throw_projectile' })).toHaveLength(0)
+    room.use(2)
     expect(room.log.entries({ type: 'throw_projectile' })).toHaveLength(1)
+  })
+
+  it('a lit molotov flies with the SDK fire on its rag, the one it had in the hand, and the fire goes out as it bursts', () => {
+    const room = makeRoom()
+    const effects = room.effects as unknown as { play: (request: { effect: string; track?: () => { point: readonly number[] } | null }) => unknown; stop?: (handle: unknown) => void }
+    const play = effects.play.bind(effects)
+    const stop = effects.stop?.bind(effects)
+    const fires: { handle: unknown; track?: () => { point: readonly number[] } | null }[] = []
+    const stopped: unknown[] = []
+    effects.play = (request) => {
+      const handle = play(request)
+      if (request.effect === 'volumetric_fire') fires.push({ handle, ...(request.track ? { track: request.track } : {}) })
+      return handle
+    }
+    effects.stop = (handle) => {
+      stopped.push(handle)
+      stop?.(handle)
+    }
+    equip(room, 'molotov')
+    room.look([0, 1.7, 5], [0, 0.6, -3])
+    room.use(2)
+    const inHand = fires.length
+    run(room, 0.1)
+    const flying = fires.slice(inHand)
+    expect(flying, 'a fire on the flying bottle').toHaveLength(1)
+    const point = flying[0]?.track?.()?.point
+    expect(point?.[1], 'up in the air, at the rag').toBeGreaterThan(0.5)
+    run(room, 4)
+    expect(stopped, 'out once it burst').toContain(flying[0]?.handle)
+  })
+})
+
+describe('liquids in what a module draws (holdLiquid) and in a thrown vessel', () => {
+  const fuelIn = (room: TestRoom): { liters: number; position: readonly number[] | undefined }[] =>
+    room.fluids.containers().filter((container) => container.liquid === 'fuel').map((container) => ({ liters: container.liters, position: container.position }))
+  const BOTTLE = { kind: 'cylinder', radius: 0.033, height: 0.166 } as const
+  const filled = { container: { capacity: 0.56, liquid: 'fuel', liters: 0.5, shape: BOTTLE, opening: 0, closed: true } }
+
+  it('a module puts a liquid in its own object: the host keeps it on the object as it moves and takes it out when told', () => {
+    const room = makeRoom()
+    let host: ModuleHost | undefined
+    room.loadModule({ id: 'bottle', name: 'bottle', group: 'bottle', items: () => [], attach: (lent) => {
+      host = lent
+      return () => undefined
+    } })
+    const bottle = new THREE.Group()
+    bottle.position.set(1, 1.2, 0)
+    room.scene.add(bottle)
+    const drop = host?.holdLiquid?.(bottle, filled)
+    expect(fuelIn(room).map((fuel) => fuel.liters)).toEqual([0.5])
+    bottle.position.set(2, 1.5, -1)
+    run(room, 0.05)
+    expect(fuelIn(room)[0]?.position).toEqual([2, 1.5, -1])
+    drop?.()
+    expect(fuelIn(room)).toEqual([])
+  })
+
+  it('a lit molotov flies with its fuel in its bottle, and the fuel is gone with the bottle when it bursts', () => {
+    const room = makeRoom({
+      projectileModel: (query) => {
+        if (query.kind !== 'molotov') return null
+        const model = new THREE.Group()
+        const inside = new THREE.Object3D()
+        inside.position.y = -0.08
+        model.add(inside)
+        return { model, axis: [0, 1, 0], vessel: { object: inside, shape: BOTTLE } }
+      },
+    })
+    equip(room, 'molotov')
+    room.look([0, 1.7, 5], [0, 0.6, -3])
+    room.use(2)
+    run(room, 0.1)
+    const flying = fuelIn(room)
+    expect(flying.map((fuel) => fuel.liters)).toEqual([room.arsenal.explosives.get('molotov')?.contents?.liters])
+    expect(flying[0]?.position?.[1], 'up in the air').toBeGreaterThan(0.5)
+    run(room, 4)
+    expect(fuelIn(room), 'gone with the bottle that burst').toEqual([])
   })
 })
 

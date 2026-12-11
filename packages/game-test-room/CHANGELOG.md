@@ -1,5 +1,33 @@
 # @adatechnology/game-test-room
 
+## 1.20.0
+
+### Minor Changes
+
+- a188b1f: Amostrador de pose da matriz de ações (spec 025, TA.0 passo 4). `PoseHost` ganha `key(code, down)`; `createHeadlessRoom` devolve `HeadlessRoom`, a sala com o teclado do jogador (`key` despacha o `KeyboardEvent` na janela; a sala não ganha método). `@adatechnology/game-characters-three/testing` exporta `sampleActionTimeline` (24 amostras por fase em passo fixo de 1/60 s, lidas do corpo que a sala posou), `firstPersonArmOf` (a leitura única do braço de primeira pessoa), `locomotionDriver`, `pickUpDrivers` e `handUseDrivers`.
+- a66e7f1: `createHeadlessRoom(options)` e `headlessRenderer()`: a sala de teste sem tela (um contêiner no documento e um renderizador que não desenha), o caminho único com que os testes de cada pacote montam a sala (spec 025, TA.0). Quem chama passa a física e libera a sala ao fim do teste.
+
+### Patch Changes
+
+- 995c13a: A escolha de qual alvo cada mão segue (empurrão, trilhos da escada, gesto, peça da mão de apoio, maçaneta da porta, uso, carga e ferramenta na mão) sai da sala de teste e vai para o `game-player` como função pura, `arbitrateHands(sources)`: qualquer jogo que desenhe um corpo põe as mãos no mesmo lugar que a sala (CLAUDE.md §17). A sala só a chama; nada muda no que as mãos fazem.
+- Updated dependencies [a188b1f]
+- Updated dependencies [995c13a]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-player@0.19.0
+  - @adatechnology/game-audio@0.16.8
+  - @adatechnology/game-destruction@0.44.1
+  - @adatechnology/game-destruction-three@1.12.4
+  - @adatechnology/game-fluids@0.8.9
+  - @adatechnology/game-fluids-three@0.6.29
+  - @adatechnology/game-items@0.11.1
+  - @adatechnology/game-kit-defaults@1.8.3
+  - @adatechnology/game-render-three@0.7.1
+  - @adatechnology/game-runtime@0.3.24
+  - @adatechnology/game-terrain@0.9.25
+  - @adatechnology/game-terrain-three@0.7.7
+  - @adatechnology/game-weapons@0.18.1
+
 ## 1.19.1
 
 ### Patch Changes

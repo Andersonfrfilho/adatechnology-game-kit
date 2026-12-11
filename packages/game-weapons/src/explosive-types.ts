@@ -130,6 +130,15 @@ export interface ExplosiveDef {
   readonly burnRate?: number
   /** Scatter of the burn rate as a fraction, sampled per throw (0.1 = ±10%). */
   readonly burnTolerance?: number
+  /**
+   * Lit by hand before it is thrown (a molotov's rag): the pull starts the lighting, which takes `seconds`; let go before it catches and nothing is thrown. Once lit, its
+   * `fuseLength` burns at `burnRate` as a safety fuse does, and held past that the fire reaches what it holds in the hand. It still bursts on impact when thrown.
+   * `flame` is the width (m) of the fire on the lit rag, in the hand and in flight, `smoke` the puffs a second of soot it gives off, and `with` the weapon id of what lights it
+   * (the arsenal's `lighter`), brought to the rag by the free hand.
+   */
+  readonly ignition?: { readonly seconds: number; readonly flame: number; readonly smoke: number; readonly with: string }
+  /** What it is filled with (a molotov's fuel): a liquid of `game-fluids` and how many litres, drawn in its vessel while it is in the hand and in flight. */
+  readonly contents?: { readonly liquid: string; readonly liters: number }
   readonly stunSeconds?: number
   /** A smoke canister: it makes smoke for `seconds` and does not explode (energy and radii are 0). */
   readonly smoke?: ExplosiveSmoke

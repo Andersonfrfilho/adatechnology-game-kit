@@ -1,5 +1,12 @@
 # @adatechnology/game-contracts
 
+## 0.60.0
+
+### Minor Changes
+
+- a188b1f: Amostrador de pose da matriz de ações (spec 025, TA.0 passo 4). `PoseHost` ganha `key(code, down)`; `createHeadlessRoom` devolve `HeadlessRoom`, a sala com o teclado do jogador (`key` despacha o `KeyboardEvent` na janela; a sala não ganha método). `@adatechnology/game-characters-three/testing` exporta `sampleActionTimeline` (24 amostras por fase em passo fixo de 1/60 s, lidas do corpo que a sala posou), `firstPersonArmOf` (a leitura única do braço de primeira pessoa), `locomotionDriver`, `pickUpDrivers` e `handUseDrivers`.
+- 9a6f9c3: Tipos da matriz de ações (spec 025, TA.0): `ActionCase` e `CatalogueSource` (um caso sorteado de ação sobre um item de catálogo) e os da linha do tempo de uma ação: `TimelineCase`, `JointSample`, `PoseSample`, `ActionPhase`, `ActionDriver` e `PoseHost` (as entradas públicas da sala sem tela, reescritas no contrato para não depender da sala). Só tipos, sem three.js.
+
 ## 0.59.0
 
 ### Minor Changes

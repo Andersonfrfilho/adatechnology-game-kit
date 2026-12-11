@@ -61,7 +61,7 @@ export function createLiquidViews(options: {
   readonly vfx: VfxWorld
 }): KitWorldFilm {
   const { THREE, scene, camera, gl, fluids, groundAt } = options
-  const view = createFluidRenderer(THREE, { scene, fluids, quality: options.quality, pointScale: options.pointScale, vfx: options.vfx })
+  const view = createFluidRenderer(THREE, { scene, fluids, quality: options.quality, pointScale: options.pointScale, vfx: options.vfx, groundAt })
   const random = createFilmLcg(1)
   const film = createFilmManager(THREE, {
     scene,

@@ -153,16 +153,21 @@ export class WeaponRuntime extends WeaponFirearm implements WeaponState {
       this._ammo -= 1
       return this.throwUse(a, origin, dir, fuse)
     }
-    this.cook = { start, fuse, origin, direction: dir }
-    this.emit({ type: 'cook', phase: 'start', fuse, at: start })
+    const lighting = this.explosive?.ignition?.seconds ?? 0
+    this.cook = { start: start + lighting, fuse, lit: lighting <= 0, origin, direction: dir }
+    this.emit(lighting > 0 ? { type: 'cook', phase: 'light', fuse: lighting, at: start } : { type: 'cook', phase: 'start', fuse, at: start })
     return this.cookStep(a, origin, dir, end)
   }
 
-  /** The trigger stays down on a cooked throwable: nothing happens until the fuse runs out in the hand. */
+  /** The trigger stays down on a cooked throwable: one lit by hand catches when its lighting is done, then nothing happens until the fuse runs out in the hand. */
   protected cookStep(a: Extract<WeaponAction, { kind: 'throwable' }>, origin: Vec3, dir: Vec3, now: number): TriggerResult {
     const cook = this.cook as NonNullable<WeaponCore['cook']>
     cook.origin = origin
     cook.direction = dir
+    if (!cook.lit && now >= cook.start - EPS) {
+      cook.lit = true
+      this.emit({ type: 'cook', phase: 'start', fuse: cook.fuse, at: cook.start })
+    }
     if (now - cook.start < cook.fuse - EPS) return result('ok')
     return this.burstInHand(a, cook, origin, dir)
   }
@@ -182,6 +187,16 @@ export class WeaponRuntime extends WeaponFirearm implements WeaponState {
     const from = origin ?? cook.origin
     const dir = direction ? normalize(direction) : cook.direction
     const held = this.clock - cook.start
+    if (!cook.lit && held < -EPS) {
+      // let go before the rag caught: the lighting stops, nothing leaves the hand
+      this.cook = null
+      this.emit({ type: 'cook', phase: 'out', fuse: 0, at: this.clock })
+      return null
+    }
+    if (!cook.lit) {
+      cook.lit = true
+      this.emit({ type: 'cook', phase: 'start', fuse: cook.fuse, at: cook.start })
+    }
     if (held >= cook.fuse - EPS) return this.burstInHand(a, cook, from, dir)
     this.cook = null
     this._ammo -= 1

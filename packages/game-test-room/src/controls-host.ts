@@ -16,7 +16,7 @@ export interface RoomControlsDeps {
   /** What the hand holds now. */
   hand(): ControlledHand | null
   /** Lets the piece held go at a world point, still. */
-  placeHeld(point: Vec3): boolean
+  placeHeld(point: Vec3, awayFrom?: Vec3): boolean
   /** Pours litres out of the liquid of the piece held; returns the litres poured. */
   decant(litres: number): number
   /** Plays a clip of the object (its parts' `on_*`, `off_*`, `open_*`, `close_*`); false when it has none of that id. */
@@ -161,7 +161,7 @@ export function createRoomControls(deps: RoomControlsDeps): RoomControls {
       if (!root) return false
       root.updateMatrixWorld(true)
       root.localToWorld(point.set(local[0], local[1], local[2]))
-      return deps.placeHeld([point.x, point.y, point.z])
+      return deps.placeHeld([point.x, point.y, point.z], [root.position.x, root.position.y, root.position.z])
     },
     pourHand: deps.decant,
     setPart: (part, open) => {
