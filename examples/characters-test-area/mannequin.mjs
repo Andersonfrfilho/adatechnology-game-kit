@@ -1,5 +1,7 @@
-// The anatomical mannequin of the characters area (spec 027 T1.3b/c), recorded in the browser: the row of the extremes from front, side and back, the average bodies
-// close, the hands, a strip of 8 frames for each demo sequence and one frame with every reading layer on. Prints go to examples/characters-test-area/shots/mannequin/.
+// The anatomical mannequin of the characters area (spec 027 T1.3b/c), recorded in the browser on an empty stage (the floor, a height scale behind and the mannequins): the row of the
+// catalogue's extremes from front, side and back, one body at a time from three sides, the head, the hands, a strip of 8 frames for each demo sequence and one frame with every
+// reading layer on. 1600 x 900 each, framed on what the name says, with a long lens (a narrow field of view from far away) so proportions read like an orthographic view. The camera
+// never moves sideways: the bodies turn. Prints go to examples/characters-test-area/shots/mannequin/ (or MANNEQUIN_OUT).
 // Run: node build.mjs && node mannequin.mjs (test.mjs runs it at the end unless SKIP_MANNEQUIN=1). Software GL, file:// with the network blocked, like the contact sheets.
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -10,7 +12,7 @@ import { openRoomPage } from '../../tools/check-area/contact-sheet.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const page = join(here, 'dist/sala-personagens.html')
-const out = join(here, 'shots/mannequin')
+const out = process.env.MANNEQUIN_OUT ?? join(here, 'shots/mannequin')
 if (!existsSync(page)) {
   console.log('mannequin: no room page (build examples/test-room and run node build.mjs): skipped')
   process.exit(0)
@@ -26,57 +28,71 @@ if (!chromium) {
 const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
 const { page: tab } = opened
 const FRAMES = 8
+const WIDTH = 1600
+const HEIGHT = 900
+/** The yaw of each side: the camera looks along -z from +z; the left of the body is +x. */
+const FRONT = 0
+const SIDE = -Math.PI / 2
+const BACK = Math.PI
 /** @type {string[]} */
 const written = []
 /** @param {(...args: any[]) => any} fn @param {any} [arg] */
 const run = (fn, arg) => tab.evaluate(fn, arg)
-/** @param {number[]} eye @param {number[]} target @param {number} [fov] */
-const look = async (eye, target, fov = 28) => {
-  await run(([e, t, fov]) => /** @type {any} */ (window).__testRoom.setDebugCamera({ position: e, target: t, fov }), [eye, target, fov])
-  await tab.waitForTimeout(900)
+/** @param {number[]} eye @param {number[]} target @param {number} fov */
+const look = async (eye, target, fov) => {
+  await run(([e, t, f]) => /** @type {any} */ (window).__testRoom.setDebugCamera({ position: e, target: t, fov: f }), [eye, target, fov])
+  await tab.waitForTimeout(700)
+}
+/** The camera at `target`, looking along -`direction`, far enough that `span` metres of height fill the frame at `fov` degrees. */
+/** @param {number[]} target @param {number} span @param {number} fov @param {number[]} [direction] */
+const frame = async (target, span, fov, direction = [0, 0, 1]) => {
+  const distance = span / 2 / Math.tan((fov * Math.PI) / 360)
+  const length = Math.hypot(...direction)
+  await look(target.map((v, k) => v + (direction[k] / length) * distance), target, fov)
 }
 /** @param {string} id @param {number} seconds */
 const seek = async (id, seconds) => {
   await run(([s, t]) => { const m = /** @type {any} */ (window).__mannequin; if (s) m.select(s); m.seek(t) }, [id, seconds])
-  await tab.waitForTimeout(900)
+  await tab.waitForTimeout(500)
 }
 /** @param {string} file */
 const shot = async (file) => {
   await tab.screenshot({ path: join(out, file) })
   written.push(file)
 }
-/** A strip: `FRAMES` screenshots of the middle of the page side by side, written as one PNG, composed in a blank page (no dependency). */
-/** @param {string} file @param {string} id @param {number[]} eye @param {number[]} target @param {number} [cropFraction] */
-const strip = async (file, id, eye, target, cropFraction = 0.34) => {
-  await look(eye, target)
+/** The world position of a joint of the stage body. @param {string} joint */
+const where = (joint) => run((id) => { const n = /** @type {any} */ (window).__mannequin.stage.nodes.get(id); const p = n.getWorldPosition(new n.position.constructor()); return [p.x, p.y, p.z] }, joint)
+/** A strip: `FRAMES` clips of the middle of the frame side by side, one PNG. @param {string} file @param {string} id @param {number} clipMetres */
+const strip = async (file, id, clipMetres, span) => {
   const duration = await run((s) => { const m = /** @type {any} */ (window).__mannequin; m.select(s); return m.durationOf(s) }, id)
+  const clipWidth = Math.round((WIDTH * clipMetres) / ((span * 16) / 9))
+  const clip = { x: Math.round((WIDTH - clipWidth) / 2), y: 0, width: clipWidth, height: HEIGHT }
   const tiles = []
   for (let k = 0; k < FRAMES; k++) {
     await seek(null, ((duration || 1) * k) / FRAMES)
-    tiles.push((await tab.screenshot()).toString('base64'))
+    tiles.push((await tab.screenshot({ clip })).toString('base64'))
   }
   const composer = await opened.context.newPage()
-  const png = await composer.evaluate(async ({ tiles: data, crop }) => {
+  const png = await composer.evaluate(async (data) => {
     const images = await Promise.all(data.map((b64) => new Promise((resolve) => { const image = new Image(); image.onload = () => resolve(image); image.src = `data:image/png;base64,${b64}` })))
     const first = /** @type {HTMLImageElement} */ (images[0])
-    const w = Math.round(first.width * crop)
     const canvas = document.createElement('canvas')
-    canvas.width = w * images.length
+    canvas.width = first.width * images.length
     canvas.height = first.height
     const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'))
-    images.forEach((image, k) => context.drawImage(/** @type {HTMLImageElement} */ (image), Math.round((first.width - w) / 2), 0, w, first.height, k * w, 0, w, first.height))
+    images.forEach((image, k) => context.drawImage(/** @type {HTMLImageElement} */ (image), k * first.width, 0))
     return canvas.toDataURL('image/png').split(',')[1]
-  }, { tiles, crop: cropFraction })
+  }, tiles)
   await composer.close()
   writeFileSync(join(out, file), Buffer.from(/** @type {string} */ (png), 'base64'))
   written.push(file)
 }
 
 try {
-  // the area, with the room's panels hidden and the sky the same as the contact sheets (the same setup as tools/check-area/contact-sheet.mjs)
+  // the stage of the area: the room page's own scenery is off for this area (examples/test-room/src/main.js), so the floor, the height scale and the bodies are all there is
   await run((id) => {
     const room = /** @type {any} */ (window).__testRoom
-    try { room.clear() } catch { /* the room keeps what it cannot clear */ }
+    room.clear()
     room.openArea(id)
     const canvas = document.querySelector('canvas')
     const app = document.getElementById('app')
@@ -85,53 +101,63 @@ try {
     room.environment.set({ nightFactor: 0, rain: 0, windX: 0, windZ: 0, windSpeed: 0, gust: 0, wetness: 0 })
   }, 'mannequin_area')
   await tab.waitForTimeout(2000)
-  // the row of the extremes: front, side, back (the bodies turn, the camera stays)
-  const FRONT = 0
-  const SIDE = -Math.PI / 2
-  const BACK = Math.PI
-  await seek('walk', 0)
-  await run(() => /** @type {any} */ (window).__mannequin.setStageVisible(false))
-  const rowEye = [-0.85, 1.15, 10.5]
-  const rowTarget = [-0.85, 0.95, 3]
+  const stray = await run(() => /** @type {any} */ (window).__testRoom.scene.children.filter((/** @type {any} */ c) => c.visible && !c.isLight && !c.isCamera).map((/** @type {any} */ c) => c.name || c.type))
+  console.log(`mannequin: scene groups: ${stray.join(', ')}`)
+
+  // the row of the catalogue's extremes: front, side, back (the bodies turn, the camera stays)
+  await seek('arm_sweep', 0)
+  await run(() => { const m = /** @type {any} */ (window).__mannequin; m.setStageVisible(false); m.setRowVisible(true) })
   for (const [name, yaw] of /** @type {[string, number][]} */ ([['front', FRONT], ['side', SIDE], ['back', BACK]])) {
-    await run((y) => { for (const m of /** @type {any} */ (window).__mannequin.row) m.root.rotation.y = y }, yaw)
-    await look(rowEye, rowTarget, 36)
+    await run((y) => /** @type {any} */ (window).__mannequin.turn(y), yaw)
+    await frame([0, 1.15, 0], 4.0, 16)
     await shot(`row-${name}.png`)
-    if (process.env.MANNEQUIN_QUICK) break
   }
-  await run(() => { for (const m of /** @type {any} */ (window).__mannequin.row) m.root.rotation.y = 0 })
-  if (process.env.MANNEQUIN_QUICK) throw new Error('quick check done')
-  // the average male and female close, front and side (the row bodies turn; the camera goes to each)
-  for (const [index, name] of /** @type {[number, string][]} */ ([[5, 'male'], [6, 'female']])) {
-    for (const [view, yaw] of /** @type {[string, number][]} */ ([['front', FRONT], ['side', SIDE]])) {
-      await run(([i, y]) => { const m = /** @type {any} */ (window).__mannequin.row[i]; m.root.rotation.y = y }, [index, yaw])
-      const x = -4 + index * 1.1
-      await look([x, 1.0, 6.2], [x, 0.95, 3])
+
+  // one body at a time: the medium male and female, orthographic-like
+  await run(() => { const m = /** @type {any} */ (window).__mannequin; m.setRowVisible(false); m.setStageVisible(true, false) })
+  for (const [id, name, views] of /** @type {[string, string, [string, number][]][]} */ ([
+    ['average_m', 'male', [['front', FRONT], ['side', SIDE], ['back', BACK]]],
+    ['average_f', 'female', [['front', FRONT], ['side', SIDE]]],
+  ])) {
+    await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), id)
+    await seek('arm_sweep', 0)
+    for (const [view, yaw] of views) {
+      await run((y) => /** @type {any} */ (window).__mannequin.turn(y), yaw)
+      await frame([0, 1.0, 0], 2.5, 12)
       await shot(`${name}-${view}.png`)
-      await run(([i]) => { /** @type {any} */ (window).__mannequin.row[i].root.rotation.y = 0 }, [index])
     }
   }
-  await run(() => /** @type {any} */ (window).__mannequin.setStageVisible(true))
-  // hands close: the left wrist of the stage, open and pinching
+
+  // the head close: front, side, and the jaw open (side)
+  await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), 'average_m')
+  await seek('blink_jaw', 0.9)
+  const head = await where('head')
+  for (const [name, yaw, t] of /** @type {[string, number, number][]] */ ([['front', FRONT, 0.9], ['side', SIDE, 0.9], ['jaw-open', SIDE, 2.4]])) {
+    await run((y) => /** @type {any} */ (window).__mannequin.turn(y), yaw)
+    await seek('blink_jaw', t)
+    await frame([head[0], head[1] + 0.01, head[2]], 0.5, 6)
+    await shot(`head-${name}.png`)
+  }
+
+  // the hand close: the left hand, open, closed and pinching, seen from the front and outside
+  await run((y) => /** @type {any} */ (window).__mannequin.turn(y), FRONT)
   for (const [id, t, name] of /** @type {[string, number, string][]} */ ([['fingers_open_close', 0, 'open'], ['fingers_open_close', 1.2, 'closed'], ['fingers_pinch', 1.2, 'pinch']])) {
     await seek(id, t)
-    const hand = await run(() => { const n = /** @type {any} */ (window).__mannequin.stage.nodes.get('wristL'); const p = n.getWorldPosition(new n.position.constructor()); return [p.x, p.y, p.z] })
-    await look([hand[0] + 0.55, hand[1] + 0.05, hand[2] + 0.3], [hand[0], hand[1] - 0.05, hand[2]])
+    const hand = await where('middleMCPL')
+    await frame([hand[0], hand[1] - 0.04, hand[2]], 0.34, 6, [0.55, 0.05, 0.83])
     await shot(`hand-${name}.png`)
   }
-  // the strips of 8 frames
-  await run(() => { /** @type {any} */ (window).__mannequin.stage.setLayers({}) })
-  const side = [4.8, 0.95, 0]
-  const front = [0, 1.0, 4.8]
-  const aim = [0, 0.9, 0]
-  for (const [id, eye] of /** @type {[string, number[]][]} */ ([['run', side], ['walk', side], ['touch_toes', side], ['trunk_twist', front], ['hip_turn', front], ['arm_sweep', front]])) {
-    await strip(`strip-${id}.png`, id, eye, aim, id === 'run' || id === 'walk' ? 0.4 : 0.34)
+
+  // the strips of 8 frames: one body, the side camera fixed
+  await run((y) => { const m = /** @type {any} */ (window).__mannequin; m.turn(y); m.stage.setLayers({}) }, SIDE)
+  await frame([0, 0.95, 0], 2.4, 12)
+  for (const [id, clip] of /** @type {[string, number][]} */ ([['walk', 1.5], ['run', 1.5], ['touch_toes', 1.5], ['trunk_twist', 1.1], ['hip_turn', 1.1], ['arm_sweep', 1.5]])) {
+    await strip(`strip-${id}.png`, id, clip, 2.4)
   }
-  await strip('strip-fingers_pinch.png', 'fingers_pinch', [0.9, 0.75, 1.3], [0.2, 0.7, 0.0], 0.5)
   // every reading layer on, one frame in the middle of a stretch
   await seek('touch_toes', 1.6)
   await run(() => { /** @type {any} */ (window).__mannequin.stage.setLayers({ axes: true, centreOfMass: true, support: true, trails: true }) })
-  await look(side, aim)
+  await frame([0, 0.95, 0], 2.4, 12)
   await shot('layers-all.png')
   if (opened.external.length) throw new Error(`a request left the page: ${opened.external.slice(0, 3).join(', ')}`)
   if (opened.errors.length) console.log(`mannequin: page errors: ${opened.errors.slice(0, 3).join(' | ')}`)

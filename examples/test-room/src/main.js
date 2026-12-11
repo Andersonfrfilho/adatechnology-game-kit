@@ -73,6 +73,8 @@ const isFloorplan = params.get('area') === 'floorplan_area' || location.pathname
 const isWholeHouse = params.get('area') === 'house_complete'
 const isConnections = params.get('area') === 'house_connections'
 const isHouseTables = params.get('area') === 'house_tables' || isWholeHouse
+// the mannequin area (characters) shows bodies against a height scale: the room's own scenery (the wall, the tables, the shelf, the tub) would be in every print, and `clear` keeps it on purpose
+const isMannequin = params.get('area') === 'mannequin_area'
 const arena = Number(params.get('arena')) || (isFloorplan || isWholeHouse || isConnections ? 40 : isHouseTables ? 24 : 0)
 const quality = /** @type {import('@adatechnology/game-test-room').TestRoomOptions['quality']} */ (['low', 'medium', 'high'].includes(/** @type {string} */ (params.get('quality'))) ? params.get('quality') : 'medium')
 const items = params.get('items')
@@ -89,7 +91,7 @@ const sink = furnitureSpec(THREE, 'laundry_tub', { catalog: defaultFurnitureCata
 // a knife, a flame or a blast. It stands on the left of the start, away from the middle of the room where the areas lay their things.
 const testTable = furnitureSpec(THREE, 'gourmet_table_small', { w: 4.4, d: 0.9, h: 0.78, options: { chairs: false } })
 /** @type {Record<string, import('@adatechnology/game-test-room').SceneryObject | null>} */
-const scenery = isFloorplan || isConnections
+const scenery = isFloorplan || isConnections || isMannequin
   ? { target_wall: null, table: null, shelf: null }
   : isHouseTables
     ? { target_wall: { spec: wall.spec, position: [0, 0, -11], build: wall.build, follow: wall.follow, warmUpProbes: wall.warmUpProbes, top: wall.top ?? undefined }, table: null, shelf: null }

@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { HAIR_STYLES, createMannequin } from '../src/mannequin'
 import type { Mannequin } from '../src/mannequin'
+import { MANNEQUIN_ROW } from '../src/testing'
 
 /**
  * The anatomical mannequin (spec 027 T1.3b): generated only from the pure skeleton. One node per joint with the joint's name and position, bodies of the extremes build, no
@@ -147,6 +148,113 @@ describe('mannequin', () => {
         expect(allowed, `${file} imports ${source}`).toBe(true)
       }
     }
+  })
+})
+
+/**
+ * The skin follows the measures (spec 027): each lofted piece has, at every section it is drawn through, the breadth x depth of that section (1 mm), no joint is wider than the
+ * limb section beside it, and the two thighs of every body of the row (the fullest included) do not cross the midline.
+ */
+describe('mannequin skin from the sections', () => {
+  const rowSkeleton = (body: (typeof MANNEQUIN_ROW)[number]) => buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+  const built = (body: (typeof MANNEQUIN_ROW)[number]) => {
+    const skeleton = rowSkeleton(body)
+    const mannequin = createMannequin(skeleton, { THREE })
+    const posed = createPosedSkeleton(skeleton)
+    poseSkeleton(skeleton, createPose(skeleton), posed)
+    mannequin.apply(posed)
+    mannequin.root.updateMatrixWorld(true)
+    return { skeleton, mannequin }
+  }
+  type Cross = { readonly breadth: number; readonly depth: number }
+  const sectionOf = (sections: pure.BodySections, id: string): Cross | undefined => {
+    const [part, station] = id.split('.') as [string, string | undefined]
+    if (part === 'torso') return sections.torso[station as pure.TorsoLevelId]
+    if (part === 'neck') return sections.neck
+    if (part === 'hand') return { breadth: sections.hand.breadth, depth: sections.hand.thickness }
+    return (sections as unknown as Record<string, Record<string, Cross>>)[part]?.[station!]
+  }
+
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('draws every section of "%s" at its breadth x depth within 1 mm', (_id, body) => {
+    const { skeleton, mannequin } = built(body)
+    const seen = new Set<string>()
+    mannequin.root.traverse((object) => {
+      const mesh = object as THREE.Mesh
+      const stations = mesh.userData.stations as { id: string; y: number }[] | undefined
+      if (!mesh.isMesh || !stations) return
+      const position = mesh.geometry.getAttribute('position')
+      for (const station of stations) {
+        const section = sectionOf(skeleton.measures.sections, station.id)
+        if (!section) continue
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity
+        for (let v = 0; v < position.count; v++) {
+          if (Math.abs(position.getY(v) - station.y) > 1e-7) continue
+          minX = Math.min(minX, position.getX(v)); maxX = Math.max(maxX, position.getX(v))
+          minZ = Math.min(minZ, position.getZ(v)); maxZ = Math.max(maxZ, position.getZ(v))
+        }
+        const turned = mesh.userData.turned === true
+        expect(maxX - minX, `${station.id} breadth`).toBeCloseTo(turned ? section.depth : section.breadth, 3)
+        expect(maxZ - minZ, `${station.id} depth`).toBeCloseTo(turned ? section.breadth : section.depth, 3)
+        seen.add(station.id)
+      }
+    })
+    const expected = [
+      ...pure.TORSO_LEVEL_IDS.map((id) => `torso.${id}`),
+      'neck',
+      'hand',
+      ...pure.LIMB_IDS.flatMap((limb) => pure.LIMB_STATION_IDS.map((st) => `${limb}.${st}`)),
+    ]
+    expect(expected.filter((id) => !seen.has(id))).toEqual([])
+    mannequin.dispose()
+  })
+
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('keeps every joint of "%s" inside the limb section beside it', (_id, body) => {
+    const { skeleton, mannequin } = built(body)
+    const S = skeleton.measures.sections
+    /** Per axis, the smallest extent of the sections a joint sits between (the forearm is drawn turned a quarter: its breadth runs along z). */
+    const limits = (...parts: readonly { readonly section: Cross; readonly turned?: boolean }[]) => ({
+      x: Math.min(...parts.map((p) => (p.turned ? p.section.depth : p.section.breadth))),
+      z: Math.min(...parts.map((p) => (p.turned ? p.section.breadth : p.section.depth))),
+    })
+    const beside: Record<string, { x: number; z: number }> = {
+      shoulder: limits({ section: S.upperArm.proximal }),
+      elbow: limits({ section: S.upperArm.distal }, { section: S.forearm.proximal, turned: true }),
+      wrist: limits({ section: S.forearm.distal, turned: true }),
+      hip: limits({ section: S.thigh.proximal }),
+      knee: limits({ section: S.thigh.distal }, { section: S.shank.proximal }),
+      ankle: limits({ section: S.shank.distal }),
+      neck: limits({ section: S.neck }),
+      lumbar: limits({ section: S.torso.waist }),
+      thoracic: limits({ section: S.torso.waist }),
+    }
+    const box = new THREE.Box3()
+    const size = new THREE.Vector3()
+    let checked = 0
+    mannequin.root.traverse((object) => {
+      const name = object.name
+      if (!name.startsWith('joint:')) return
+      const id = name.slice('joint:'.length).replace(/[LR]$/, '')
+      const limit = beside[id]
+      if (!limit) return
+      box.setFromObject(object).getSize(size)
+      expect(size.x, `${name} across`).toBeLessThanOrEqual(limit.x + 1e-6)
+      expect(size.z, `${name} front-back`).toBeLessThanOrEqual(limit.z + 1e-6)
+      checked++
+    })
+    expect(checked).toBeGreaterThanOrEqual(15)
+    mannequin.dispose()
+  })
+
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('keeps the thighs of "%s" on their own side of the midline at rest', (_id, body) => {
+    const { mannequin } = built(body)
+    const box = new THREE.Box3()
+    for (const [side, sign] of [['L', 1], ['R', -1]] as const) {
+      const thigh = mannequin.nodes.get(`hip${side}`)!.children.find((child) => child.name === 'skin:thigh')!
+      box.setFromObject(thigh)
+      const inner = sign > 0 ? box.min.x : -box.max.x
+      expect(inner, `thigh ${side}`).toBeGreaterThanOrEqual(-1e-6)
+    }
+    mannequin.dispose()
   })
 })
 

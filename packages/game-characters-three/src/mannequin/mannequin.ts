@@ -2,25 +2,20 @@ import type { skeleton as pure } from '@adatechnology/game-characters'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import type { THREE_NS, Three } from '../three'
+import { createFace } from './head'
+import type { HairAnchor } from './head'
+import { MANNEQUIN_COLORS, createKit } from './kit'
+import type { MannequinColors, V3 } from './kit'
 import { LAYER_COLORS, NO_LAYERS, createReadingLayers } from './layers'
 import type { ReadingLayers, ReadingLayersHandle } from './layers'
+import { monotone, samplesBetween } from './loft'
+import type { Ring } from './loft'
+
+export { MANNEQUIN_COLORS }
+export type { HairAnchor, MannequinColors }
 
 export type HairStyle = 'none' | 'short' | 'medium' | 'long' | 'tied'
 export const HAIR_STYLES: readonly HairStyle[] = ['none', 'short', 'medium', 'long', 'tied']
-
-export type MannequinColors = {
-  readonly body: number
-  readonly joint: number
-  readonly ribs: number
-  readonly face: number
-  readonly lid: number
-  readonly hair: number
-  readonly dark: number
-  readonly eye: number
-  readonly pupil: number
-}
-/** Neutral wood and grey, the joints in a contrasting tone. */
-export const MANNEQUIN_COLORS: MannequinColors = { body: 0xb8afa2, joint: 0x2d6e8e, ribs: 0xd6cdbd, face: 0xb8afa2, lid: 0xa59c8f, hair: 0x5b4632, dark: 0x1c1c1c, eye: 0xf2f2f2, pupil: 0x101010 }
 
 export type MannequinOptions = {
   /** The three.js namespace (the package never imports three itself). */
@@ -31,9 +26,6 @@ export type MannequinOptions = {
   /** Points kept by each hand and foot trail (default 90). */
   readonly trailLength?: number
 }
-
-/** Where a hair strand roots on the head, in the head joint's frame: the simulated chain of the hair comes later and hangs from these. */
-export type HairAnchor = { readonly id: string; readonly position: readonly [number, number, number]; readonly normal: readonly [number, number, number] }
 
 export type Mannequin = {
   readonly root: THREE_NS.Group
@@ -47,44 +39,41 @@ export type Mannequin = {
   setEyelids(closed: number): void
   setHair(style: HairStyle): void
   setLayers(flags: Partial<ReadingLayers>): void
-  /** The foot width the body was drawn with, metres (derived from the calf). */
+  /** The foot breadth the body was drawn with, metres (the foot measure). */
   readonly footWidth: number
   dispose(): void
 }
 
 /**
- * Ratios of the drawing, not anatomy: how much a joint ball overhangs the piece that leaves it, how a limb tapers to its far end, how thick a hair strand is.
- * Everything else (lengths, widths, girths, positions, axes) comes from the skeleton and its measures.
+ * Ratios of the drawing, not anatomy: how far a joint ball stands off the piece that leaves it (as a fraction of its radius), how big the core of a spine joint is and how
+ * wide the gap that lets it bend, how thick a hair strand is, how finger and toe widths share the hand and the foot. Everything else (lengths, widths, sections, positions,
+ * axes) comes from the skeleton and its measures.
  */
-const BALL = 1.2
-const TAPER = 0.75
+const GAP = 0.5
+const SPINE_GAP = 0.05
 const STRAND_OF_HEAD = 0.04
-const STRANDS_RINGS = 3
-const STRANDS_AROUND = 10
-const PROUD = 0.002
+const FINGER_OF_KNUCKLE = 0.75
+const FINGER_OF_SPACING = 0.9
+const TOE_BREADTHS = [0.3, 0.2, 0.17, 0.15, 0.13] as const
+const TOE_LENGTHS = [1, 0.93, 0.86, 0.78, 0.68] as const
+const SUB = 3
 
-type V3 = readonly [number, number, number]
-const TAU = Math.PI * 2
+type Station = { readonly d: number; readonly breadth: number; readonly depth: number; readonly id: string }
 
 /**
- * The anatomical mannequin (spec 027 T1.3b): an articulated artist's mannequin generated only from the pure skeleton and its measures. One rigid piece per segment, the
- * joints in view, a simple face and test hair. Each scene node is a joint of the skeleton; `apply(posed)` copies the joint transforms and nothing else writes them.
+ * The anatomical mannequin (spec 027 T1.3b): an articulated artist's mannequin generated only from the pure skeleton and its measures. The skin is lofted through the body's
+ * cross-sections (`measures.sections`), one rigid piece per segment with the joints in view in the gaps between them (sized by `sections.joints`, never wider than the limb
+ * section beside them), a face with a jaw that hinges and test hair. Each scene node is a joint of the skeleton; `apply(posed)` copies the joint transforms and nothing
+ * else writes them.
  */
 export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptions): Mannequin => {
   const { THREE } = options
   const colors = { ...MANNEQUIN_COLORS, ...options.colors }
-  const { defs, count, index, measures: m, reference, endOffset } = skeleton
+  const { defs, count, index, measures: m, reference, endOffset, axis } = skeleton
+  const S = m.sections
+  const kit = createKit(THREE, colors)
   const root = new THREE.Group()
   root.name = 'mannequin'
-  const materials = new Map<keyof MannequinColors, THREE_NS.MeshStandardMaterial>()
-  const material = (key: keyof MannequinColors): THREE_NS.MeshStandardMaterial => {
-    let found = materials.get(key)
-    if (!found) {
-      found = new THREE.MeshStandardMaterial({ color: colors[key], roughness: 0.7, metalness: 0 })
-      materials.set(key, found)
-    }
-    return found
-  }
   const nodes = new Map<string, THREE_NS.Object3D>()
   defs.forEach((def, i) => {
     const node = new THREE.Object3D()
@@ -94,253 +83,226 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     nodes.set(def.id, node)
   })
   const at = (id: string): THREE_NS.Object3D => nodes.get(id)!
-  const e = (i: number): V3 => [endOffset[i * 3]!, endOffset[i * 3 + 1]!, endOffset[i * 3 + 2]!]
-  const len = (v: V3): number => Math.hypot(v[0], v[1], v[2])
-  const Y = new THREE.Vector3(0, 1, 0)
-  const Z = new THREE.Vector3(0, 0, 1)
+  const end = (i: number): V3 => [endOffset[i * 3]!, endOffset[i * 3 + 1]!, endOffset[i * 3 + 2]!]
+  const hinge = (i: number): V3 => [axis[i * 9]!, axis[i * 9 + 1]!, axis[i * 9 + 2]!]
+  const smallest = (...sections: readonly { readonly breadth: number; readonly depth: number }[]): number => Math.min(...sections.flatMap((s) => [s.breadth, s.depth]))
+  /** A joint ball or barrel never wider than the limb section beside it. */
+  const sized = (joint: pure.JointSizeId, ...limbs: readonly { readonly breadth: number; readonly depth: number }[]): number => Math.min(S.joints[joint], smallest(...limbs))
+  const gapOf = (diameter: number): number => GAP * (diameter / 2)
 
-  const mesh = (parent: THREE_NS.Object3D, geometry: THREE_NS.BufferGeometry, key: keyof MannequinColors, position: V3): THREE_NS.Mesh => {
-    const made = new THREE.Mesh(geometry, material(key))
-    made.position.set(...position)
-    parent.add(made)
-    return made
+  /** A limb: rings through its stations (joint to joint, hanging down the joint's -y), from `from` to `length - toGap`, the sections turned a quarter when drawn in the neutral pose. */
+  const limb = (node: THREE_NS.Object3D, sections: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, name: string, length: number, fromGap: number, toGap: number, turned = false): void => {
+    const stations: Station[] = (['proximal', 'mid', 'distal'] as const).map((id) => ({ d: sections[id].at * length, breadth: sections[id].breadth, depth: sections[id].depth, id: `${name}.${id}` }))
+    const from = Math.min(fromGap, stations[0]!.d * 0.9)
+    const to = length - Math.min(toGap, (length - stations[2]!.d) * 0.9)
+    const fb = monotone(stations.map((s) => s.d), stations.map((s) => s.breadth))
+    const fd = monotone(stations.map((s) => s.d), stations.map((s) => s.depth))
+    const rings: Ring[] = samplesBetween(from, to, stations.map((s) => s.d), SUB).map((d) => {
+      const breadth = fb(d)
+      const depth = fd(d)
+      return { y: -d, breadth: turned ? depth : breadth, depth: turned ? breadth : depth, station: stations.find((s) => Math.abs(s.d - d) < 1e-9)?.id }
+    })
+    kit.skin(node, rings, 'body', { name: `skin:${name}` }).userData.turned = turned
   }
-  const ball = (parent: THREE_NS.Object3D, radius: number, key: keyof MannequinColors = 'joint', position: V3 = [0, 0, 0]): void => {
-    mesh(parent, new THREE.SphereGeometry(radius, 16, 12), key, position)
-  }
-  const ellipsoid = (parent: THREE_NS.Object3D, center: V3, semi: V3, key: keyof MannequinColors): THREE_NS.Mesh => {
-    const made = mesh(parent, new THREE.SphereGeometry(1, 20, 14), key, center)
-    made.scale.set(...semi)
-    return made
-  }
-  /** A tube from `a` to `b` (joint-local), the radius `ra` at `a` and `rb` at `b`, its z squeezed by `squash`. */
-  const tube = (parent: THREE_NS.Object3D, a: V3, b: V3, ra: number, rb: number, key: keyof MannequinColors = 'body', squash = 1, caps: 'both' | 'a' | 'b' | 'none' = 'none'): void => {
-    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2])
-    const length = d.length()
-    if (length < 1e-6) return
-    const geometry = new THREE.CylinderGeometry(rb, ra, length, 16, 1)
-    // the end that sits inside a ball or a barrel has no cap: two caps of the same height facing the same way (both thighs) would z-fight with each other
-    const keep = [0, ...(caps === 'both' || caps === 'b' ? [1] : []), ...(caps === 'both' || caps === 'a' ? [2] : [])]
-    const index = geometry.getIndex()!
-    const kept: number[] = []
-    for (const group of geometry.groups) if (keep.includes(group.materialIndex ?? 0)) for (let n = group.start; n < group.start + group.count; n++) kept.push(index.getX(n))
-    geometry.setIndex(kept)
-    geometry.clearGroups()
-    const made = mesh(parent, geometry, key, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2])
-    made.quaternion.setFromUnitVectors(Y, d.normalize())
-    made.scale.z = squash
-  }
-  const along = (a: V3, b: V3, from: number, to: number): [V3, V3] => {
-    const l = len([b[0] - a[0], b[1] - a[1], b[2] - a[2]])
-    const f = (t: number): V3 => [a[0] + ((b[0] - a[0]) * t) / l, a[1] + ((b[1] - a[1]) * t) / l, a[2] + ((b[2] - a[2]) * t) / l]
-    return [f(from), f(to)]
-  }
-  /** A cylinder across the joint, along the hinge axis of the joint definition. */
-  const barrel = (parent: THREE_NS.Object3D, i: number, radius: number, half: number): void => {
-    const made = mesh(parent, new THREE.CylinderGeometry(radius, radius, half * 2, 16, 1), 'joint', [0, 0, 0])
-    made.quaternion.setFromUnitVectors(Y, new THREE.Vector3(skeleton.axis[i * 9]!, skeleton.axis[i * 9 + 1]!, skeleton.axis[i * 9 + 2]!).normalize())
-  }
-  /** An elliptic depth for a width and a girth (perimeter of an ellipse ~ pi (a + b)). */
-  const depthOf = (width: number, girth: number): number => Math.max(width * 0.5, (2 * girth) / Math.PI - width)
 
-  const g = m.girths
-  const radius = (girth: number): number => girth / TAU
-  const rUpperArm = radius(g.upperArm)
-  const rForearm = radius(g.forearm)
-  const rThigh = radius(g.thigh)
-  const rCalf = radius(g.calf)
-  const rNeck = radius(g.neck)
-  const chestW = m.biacromial
-  const chestD = depthOf(chestW, g.chest)
-  const waistW = (m.biacromial * g.waist) / g.chest
-  const waistD = depthOf(waistW, g.waist)
-  const hipW = m.bitrochanteric
-  const hipD = depthOf(hipW, g.hip)
-  const rWrist = rForearm * TAPER
-  const rAnkle = rCalf * TAPER
-  const spine = Math.min(waistW, waistD) * 0.25
-  // fingers: radius from the closest two knuckles
-  const mcpZ = (['index', 'middle', 'ring', 'little'] as const).map((f) => reference[index.get(`${f}MCPL`)! * 3 + 2]!).sort((a, b) => a - b)
-  const gaps = mcpZ.slice(1).map((z, k) => z - mcpZ[k]!)
-  const rFinger = (Math.min(...gaps) / 2) * 0.9
+  // ---- torso: one loft through the levels, cut into the pieces the spine joints need
+  const levels = Object.entries(S.torso)
+    .map(([id, level]) => ({ id: `torso.${id}`, ...level }))
+    .sort((a, b) => a.height - b.height)
+  const torsoBreadth = monotone(levels.map((l) => l.height), levels.map((l) => l.breadth))
+  const torsoDepth = monotone(levels.map((l) => l.height), levels.map((l) => l.depth))
+  const spineGap = SPINE_GAP * S.torso.waist.depth
+  /** The rings of a torso piece from global height `lo` to `hi` (node-local y), every level in between a ring. */
+  const torsoRings = (base: number, lo: number, hi: number): Ring[] => {
+    const inside = levels.filter((l) => l.height > lo + 1e-9 && l.height < hi - 1e-9)
+    return samplesBetween(lo, hi, inside.map((l) => l.height), 2).map((h) => ({
+      y: h - base,
+      breadth: torsoBreadth(h),
+      depth: torsoDepth(h),
+      station: levels.find((l) => Math.abs(l.height - h) < 1e-9)?.id,
+    }))
+  }
+  const hipsLevel = S.torso.hips
+  const ballOf = (id: string, diameter: number): void => {
+    kit.ball(at(id), diameter, `joint:${id}`)
+  }
+  /** The core of a spine joint: a disc of the waist section across the gap, a little taller than it so it sits into both pieces. */
+  const spineDisc = (node: THREE_NS.Object3D, id: string): void => {
+    const w = S.torso.waist
+    const ring = (y: number): Ring => ({ y, breadth: w.breadth * 0.92, depth: w.depth * 0.92 })
+    kit.skin(node, [ring(-spineGap * 0.6), ring(spineGap * 0.6)], 'joint', { name: `joint:${id}` })
+  }
+
+  // ---- the piece of each joint
+  const eyeI = index.get('eyeL')!
+  const headI = index.get('head')!
+  const face = createFace({
+    measures: m,
+    eye: { x: reference[eyeI * 3]!, y: reference[eyeI * 3 + 1]! - reference[headI * 3 + 1]!, z: reference[eyeI * 3 + 2]! - reference[headI * 3 + 2]!, radius: endOffset[eyeI * 3 + 2]! },
+    chin: end(index.get('jaw')!),
+  })
+  const lids: THREE_NS.Group[] = []
+  const anchors: HairAnchor[] = face.hairAnchors
+
+  // fingers: width from the knuckle and from the closest two knuckles
+  const knuckleZ = (['index', 'middle', 'ring', 'little'] as const).map((f) => reference[index.get(`${f}MCPL`)! * 3 + 2]!).sort((a, b) => a - b)
+  const spacing = Math.min(...knuckleZ.slice(1).map((z, k) => z - knuckleZ[k]!))
+  const finger = Math.min(FINGER_OF_KNUCKLE * S.joints.knuckle, FINGER_OF_SPACING * spacing)
+  const knuckle = Math.min(S.joints.knuckle, 1.15 * finger)
   // foot
   const toesI = index.get('toesL')!
   const ankleI = index.get('ankleL')!
   const ballH = reference[toesI * 3 + 1]!
   const ballZ = reference[toesI * 3 + 2]! - reference[ankleI * 3 + 2]!
-  const toeLen = endOffset[toesI * 3 + 2]!
-  const heelDist = Math.max(m.footLength - ballZ - toeLen, rAnkle)
-  const footWidth = rCalf * 2 * 0.9
+  const toeLength = endOffset[toesI * 3 + 2]!
+  const heelZ = ballZ + toeLength - S.foot.length
+  const toeBarrel = 0.9 * 2 * ballH
+  const toeGap = gapOf(toeBarrel)
+  const footWidth = S.foot.breadth
+
+  /** A piece lying along the local z (a foot, a toe): the loft is made along y and turned, so a ring of `z`, breadth, `height` centred `centre` above the node's y=0. */
+  const zRing = (z: number, breadth: number, height: number, centre: number, cx = 0, station?: string): Ring => ({ y: z, breadth, depth: height, cx, cz: -centre, station })
 
   const pieceOf = (i: number): void => {
     const def = defs[i]!
     const node = at(def.id)
-    const end = e(i)
-    const l = len(end)
-    const zero: V3 = [0, 0, 0]
+    const to = end(i)
+    const l = Math.hypot(...to)
+    const side = def.side === 'R' ? -1 : 1
+    const finger3 = /^(thumb|index|middle|ring|little)(CMC|MCP|PIP|DIP|IP)$/.exec(def.base)
+    if (finger3) {
+      const width = finger3[1] === 'thumb' ? finger * 1.15 : finger
+      const diameter = Math.min(S.joints.knuckle, 1.15 * width)
+      const isBall = finger3[2] === 'CMC' || (finger3[2] === 'MCP' && finger3[1] !== 'thumb')
+      if (isBall) kit.ball(node, diameter, `joint:${def.id}`)
+      else kit.barrel(node, hinge(i), diameter, 0.98 * width, `joint:${def.id}`)
+      const tip = finger3[2] === 'DIP' || finger3[2] === 'IP'
+      const g = gapOf(diameter)
+      const rings: Ring[] = [
+        { y: -g, breadth: width, depth: width },
+        { y: -(g + (l - g) * 0.5), breadth: width * 0.94, depth: width * 0.94 },
+        { y: -(tip ? l - 0.3 * width : l - g), breadth: width * 0.86, depth: width * 0.86 },
+      ]
+      if (tip) rings.push({ y: -l, breadth: width * 0.55, depth: width * 0.55 })
+      kit.skin(node, rings, 'body', { name: `skin:${def.id}` })
+      return
+    }
     switch (def.base) {
-      case 'pelvis':
-        tube(node, [0, -rThigh * 0.5, 0], [0, end[1] - spine, 0], hipW / 2, waistW / 2, 'body', hipD / hipW, 'both')
-        break
-      case 'lumbar':
-        ball(node, spine)
-        tube(node, [0, spine, 0], [0, l - spine, 0], waistW / 2, waistW / 2, 'body', waistD / waistW, 'both')
-        break
-      case 'thoracic':
-        ball(node, spine)
-        ellipsoid(node, [0, l / 2, 0], [chestW / 2, l / 2, chestD / 2], 'ribs')
-        break
-      case 'neck':
-        ball(node, rNeck * BALL)
-        tube(node, [0, -rNeck * 0.5, 0], [end[0], end[1] + rNeck * 0.5, end[2]], rNeck, rNeck, 'body')
-        break
-      case 'head': {
-        const cy = m.headAboveJoint - m.headHeight / 2
-        const semi: V3 = [m.headBreadth / 2, m.headHeight / 2, m.headDepth / 2]
-        const eyeI = index.get('eyeL')!
-        const eyeY = reference[eyeI * 3 + 1]! - reference[i * 3 + 1]!
-        const eyeZ = reference[eyeI * 3 + 2]! - reference[i * 3 + 2]!
-        const eyeR = endOffset[eyeI * 3 + 2]!
-        const surface = (y: number): number => semi[2] * Math.sqrt(Math.max(0, 1 - ((y - cy) / semi[1]) ** 2))
-        // the head sits so that its surface at eye height is half an eyeball behind the front of the eyeball: the eyes show
-        const cz = eyeZ + eyeR * 0.5 - surface(eyeY)
-        const front = (y: number): number => cz + surface(y)
-        ellipsoid(node, [0, cy, cz], semi, 'face')
-        const eyeBox = eyeR * 2
-        // nose, mouth, brows, ears: in front of the surface by a visible amount, never on it
-        const chinY = endOffset[index.get('jaw')! * 3 + 1]!
-        const noseY = (eyeY + chinY) / 2
-        const noseL = eyeBox * 1.2
-        const nose = mesh(node, new THREE.ConeGeometry(eyeBox * 0.7, noseL, 4), 'face', [0, noseY, front(noseY) + noseL * 0.35 - PROUD])
-        nose.rotation.x = Math.PI / 2
-        const mouthY = chinY + (eyeY - chinY) * 0.28
-        mesh(node, new THREE.BoxGeometry(eyeBox * 3, eyeBox * 0.5, PROUD * 2), 'dark', [0, mouthY, front(mouthY) + PROUD])
-        mesh(node, new THREE.BoxGeometry(eyeBox * 3.2, eyeBox * 0.35, eyeBox * 0.35), 'lid', [0, mouthY + eyeBox * 0.45, front(mouthY + eyeBox * 0.45) + PROUD])
-        for (const side of [1, -1]) {
-          const eyeX = reference[eyeI * 3]! * side
-          const browY = eyeY + eyeBox * 1.5
-          mesh(node, new THREE.BoxGeometry(eyeBox * 2.2, eyeBox * 0.35, eyeBox * 0.4), 'hair', [eyeX, browY, front(browY) + PROUD * 2])
-          ellipsoid(node, [semi[0] * side, cy, cz], [eyeBox * 0.3, eyeBox * 1.8, eyeBox * 1.2], 'face')
-          // the eyelid: a front hemisphere over the eyeball, turned up and back when open (see setEyelids)
-          const lid = new THREE.Group()
-          lid.name = `lid${side > 0 ? 'L' : 'R'}`
-          lid.position.set(eyeX, eyeY, eyeZ)
-          const shell = new THREE.Mesh(new THREE.SphereGeometry(eyeR * 1.12, 14, 10, 0, TAU, 0, Math.PI / 2), material('lid'))
-          shell.rotation.x = Math.PI / 2
-          lid.add(shell)
-          node.add(lid)
-          lids.push(lid)
-        }
-        anchors.length = 0
-        for (let ring = 0; ring < STRANDS_RINGS; ring++) {
-          const theta = ((ring + 1) / (STRANDS_RINGS + 1)) * (Math.PI / 2)
-          for (let k = 0; k < STRANDS_AROUND; k++) {
-            const phi = (k / STRANDS_AROUND) * TAU
-            const n: V3 = [Math.sin(theta) * Math.sin(phi) / semi[0], Math.cos(theta) / semi[1], Math.sin(theta) * Math.cos(phi) / semi[2]]
-            const nl = len(n)
-            anchors.push({ id: `hair${ring}-${k}`, position: [semi[0] * Math.sin(theta) * Math.sin(phi), cy + semi[1] * Math.cos(theta), cz + semi[2] * Math.sin(theta) * Math.cos(phi)], normal: [n[0] / nl, n[1] / nl, n[2] / nl] })
-          }
-        }
-        head = { cy, cz, semi }
+      case 'pelvis': {
+        const hip = S.thigh.proximal
+        const below = gapOf(sized('hip', hip)) * 0.5
+        const bottom: Ring = { y: -below, breadth: Math.min(hipsLevel.breadth, 2 * hip.breadth), depth: Math.min(hipsLevel.depth, hip.depth) }
+        kit.skin(node, [bottom, ...torsoRings(node.position.y, node.position.y, node.position.y + to[1] - spineGap / 2)], 'body', { name: 'skin:pelvis' })
         break
       }
-      case 'jaw': {
-        const chin = end
-        ellipsoid(node, [0, chin[1] * 0.75, chin[2] * 0.5], [m.headBreadth * 0.25, Math.abs(chin[1]) * 0.28, chin[2] * 0.5], 'face')
-        const lipW = endOffset[index.get('eyeL')! * 3 + 2]! * 6
-        mesh(node, new THREE.BoxGeometry(lipW, lipW * 0.12, lipW * 0.12), 'lid', [0, chin[1] * 0.55, chin[2] * 0.9])
+      case 'lumbar': {
+        spineDisc(node, def.id)
+        const base = node.position.y
+        kit.skin(node, torsoRings(base, base + spineGap / 2, base + to[1] - spineGap / 2), 'body', { name: 'skin:lumbar' })
         break
       }
+      case 'thoracic': {
+        spineDisc(node, def.id)
+        const base = node.position.y
+        kit.skin(node, torsoRings(base, base + spineGap / 2, base + to[1]), 'ribs', { name: 'skin:thoracic' })
+        break
+      }
+      case 'neck': {
+        const diameter = 0.85 * smallest(S.neck)
+        ballOf(def.id, diameter)
+        const g = gapOf(diameter)
+        const ring = (y: number): Ring => ({ y, breadth: S.neck.breadth, depth: S.neck.depth, station: 'neck' })
+        kit.skin(node, [ring(g), ring(g + (to[1] - g) / 2), ring(to[1])], 'body', { end: false, name: 'skin:neck' })
+        break
+      }
+      case 'head':
+        lids.push(...face.drawHead(THREE, kit, node, [{ x: reference[eyeI * 3]!, name: 'L' }, { x: -reference[eyeI * 3]!, name: 'R' }]))
+        break
+      case 'jaw':
+        face.drawJaw(kit, node)
+        break
       case 'eye': {
-        const r = end[2]
-        ball(node, r, 'eye')
-        const pupil = mesh(node, new THREE.SphereGeometry(r * 0.45, 10, 8), 'pupil', [0, 0, r * 0.75])
-        pupil.name = 'pupil'
+        const r = to[2]
+        kit.ball(node, r * 2, `eyeball:${def.id}`).material = kit.material('eye')
+        kit.ellipsoid(node, [0, 0, r * 0.75], [r * 0.45, r * 0.45, r * 0.45], 'pupil', 'pupil')
         break
       }
-      case 'clavicle':
-        tube(node, zero, end, rUpperArm * 0.4, rUpperArm * 0.4, 'body', 1, 'a')
-        break
       case 'shoulder': {
-        ball(node, rUpperArm * BALL)
-        const [a, b] = along(zero, end, rUpperArm * BALL * 0.5, l - rForearm * BALL * 0.8)
-        tube(node, a, b, rUpperArm, rForearm)
+        const diameter = sized('shoulder', S.upperArm.proximal)
+        ballOf(def.id, diameter)
+        limb(node, S.upperArm, 'upperArm', m.upperArm, gapOf(diameter), gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)))
         break
       }
-      case 'elbow':
-        barrel(node, i, rForearm * BALL, rForearm * 0.9)
-        break
-      case 'forearm': {
-        const [a, b] = along(zero, end, rForearm * BALL * 0.8, l - rWrist * BALL * 0.5)
-        tube(node, a, b, rForearm, rWrist)
+      case 'elbow': {
+        const diameter = sized('elbow', S.upperArm.distal, S.forearm.proximal)
+        kit.barrel(node, hinge(i), diameter, 0.92 * Math.min(S.upperArm.distal.breadth, S.forearm.proximal.breadth), `joint:${def.id}`)
         break
       }
+      case 'forearm':
+        limb(node, S.forearm, 'forearm', m.forearm, gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)), gapOf(sized('wrist', S.forearm.distal)), true)
+        break
       case 'wrist': {
-        ball(node, rWrist * BALL)
-        const zs = (['index', 'middle', 'ring', 'little'] as const).map((f) => reference[index.get(`${f}MCP${def.side}`)! * 3 + 2]! - reference[i * 3 + 2]!)
-        const zMin = Math.min(...zs)
-        const zMax = Math.max(...zs)
-        const top = rWrist * BALL * 0.5
-        const bottom = end[1] + rFinger
-        mesh(node, new THREE.BoxGeometry(rFinger * 2.4, top - bottom, zMax - zMin + rFinger * 2), 'body', [0, (top + bottom) / 2, (zMin + zMax) / 2])
+        const diameter = sized('wrist', S.forearm.distal)
+        ballOf(def.id, diameter)
+        const g = gapOf(diameter)
+        const gKnuckle = gapOf(knuckle)
+        const h = S.hand
+        // the palm: breadth runs front-back (the fingers lie along z in the reference pose), thickness left-right
+        const palm = (y: number, breadth: number, thickness: number, station?: string): Ring => ({ y, breadth: thickness, depth: breadth, station })
+        kit.skin(node, [palm(-g, h.breadth * 0.75, h.thickness * 1.1), palm(-(g + (l - g) * 0.5), h.breadth * 0.92, h.thickness), palm(-(l - gKnuckle), h.breadth, h.thickness, 'hand')], 'body', { name: 'skin:palm' }).userData.turned = true
         break
       }
-      case 'thumbCMC':
-      case 'indexMCP':
-      case 'middleMCP':
-      case 'ringMCP':
-      case 'littleMCP':
-        ball(node, rFinger * 1.15)
-        tube(node, zero, end, rFinger, rFinger)
-        break
-      case 'thumbMCP':
-      case 'thumbIP':
-      case 'indexPIP':
-      case 'indexDIP':
-      case 'middlePIP':
-      case 'middleDIP':
-      case 'ringPIP':
-      case 'ringDIP':
-      case 'littlePIP':
-      case 'littleDIP':
-        barrel(node, i, rFinger * 1.1, rFinger * 0.95)
-        tube(node, zero, end, rFinger, rFinger * 0.9, 'body', 1, def.base.endsWith('DIP') || def.base === 'thumbIP' ? 'b' : 'none')
-        break
       case 'hip': {
-        ball(node, rThigh * BALL)
-        const [a, b] = along(zero, end, rThigh * BALL * 0.5, l - rCalf * BALL * 0.8)
-        tube(node, a, b, rThigh, rCalf * 1.1)
+        const diameter = sized('hip', S.thigh.proximal)
+        ballOf(def.id, diameter)
+        limb(node, S.thigh, 'thigh', m.thigh, gapOf(diameter), gapOf(sized('knee', S.thigh.distal, S.shank.proximal)))
         break
       }
       case 'knee': {
-        barrel(node, i, rCalf * BALL, rCalf * 1.1)
-        const [a, b] = along(zero, end, rCalf * BALL * 0.8, l - rAnkle * BALL * 0.5)
-        tube(node, a, b, rCalf, rAnkle)
+        const diameter = sized('knee', S.thigh.distal, S.shank.proximal)
+        kit.barrel(node, hinge(i), diameter, 0.92 * Math.min(S.thigh.distal.breadth, S.shank.proximal.breadth), `joint:${def.id}`)
+        limb(node, S.shank, 'shank', m.shank, gapOf(diameter), gapOf(sized('ankle', S.shank.distal)))
         break
       }
       case 'ankle': {
-        ball(node, rAnkle * BALL)
-        const footH = ballH * 2
-        const midLength = ballZ - rCalf * 0.4
-        mesh(node, new THREE.BoxGeometry(footWidth, footH, midLength), 'body', [0, -m.ankleHeight + footH / 2, midLength / 2])
-        ellipsoid(node, [0, -m.ankleHeight + ballH, -heelDist / 2], [footWidth / 2, ballH, heelDist / 2], 'body')
+        const diameter = sized('ankle', S.shank.distal)
+        ballOf(def.id, diameter)
+        const f = S.foot
+        const floor = -m.ankleHeight
+        const zEnd = ballZ - toeGap
+        const instepZ = heelZ + 0.42 * f.length
+        const zs = [heelZ, heelZ + 0.06 * f.length, instepZ, zEnd]
+        const heightAt = monotone(zs, [0.6 * f.heelHeight, f.heelHeight, f.instepHeight, 2 * ballH])
+        const breadthAt = monotone(zs, [0.5 * f.breadth, 0.62 * f.breadth, 0.8 * f.breadth, f.breadth])
+        const rings = samplesBetween(heelZ, zEnd, [zs[1]!, instepZ, 0], 3).map((z) => zRing(z, breadthAt(z), heightAt(z), floor + heightAt(z) / 2, 0, z === zEnd ? 'foot' : undefined))
+        const made = kit.skin(node, rings, 'body', { name: 'skin:foot' })
+        made.rotation.x = Math.PI / 2
         break
       }
       case 'toes': {
-        barrel(node, i, ballH * 0.5, footWidth / 2)
-        const toe = mesh(node, new THREE.BoxGeometry(footWidth * 0.95, ballH * 0.9, l), 'body', [end[0] / 2, end[1] / 2, end[2] / 2])
-        toe.quaternion.setFromUnitVectors(Z, new THREE.Vector3(...end).normalize())
+        kit.barrel(node, hinge(i), toeBarrel, 0.9 * footWidth, `joint:${def.id}`)
+        const top = 2 * ballH * 0.95
+        let cum = 0
+        TOE_BREADTHS.forEach((share, k) => {
+          const width = share * footWidth
+          const x = -side * (footWidth / 2 - cum - width / 2)
+          cum += width
+          const length = toeLength * TOE_LENGTHS[k]!
+          const heightAt = (z: number): number => top * (1 - 0.35 * ((z - toeGap) / (length - toeGap)))
+          const zs = [toeGap, toeGap + (length - toeGap) * 0.5, length - 0.25 * width, length]
+          const rings = zs.map((z, n) => {
+            const shrink = n === 3 ? 0.5 : n === 2 ? 0.88 : 1
+            const h = heightAt(z) * shrink
+            return zRing(z, width * 0.92 * shrink, h, -ballH + h / 2, x, k === 0 && n === 3 ? 'toe' : undefined)
+          })
+          kit.skin(node, rings, 'body', { name: `skin:toe${k}` }).rotation.x = Math.PI / 2
+        })
         break
       }
       default:
         break
     }
   }
-
-  const lids: THREE_NS.Group[] = []
-  const anchors: HairAnchor[] = []
-  let head = { cy: 0, cz: 0, semi: [0, 0, 0] as V3 }
-  // the head first: it fills `anchors`, `lids` and `headSemi` that the rest read
   for (let i = 0; i < count; i++) pieceOf(i)
 
   // ---- hair: rigid strands from the anchors (the simulated chain comes later, from the same anchors)
@@ -355,7 +317,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     if (next === 'none') return
     const strand = m.headHeight * STRAND_OF_HEAD
     const hangs = { short: 0.12, medium: 0.6, long: 1.6, tied: 0.9 }[next] * m.headHeight
-    const hairMaterial = material('hair')
+    const hairMaterial = kit.material('hair')
+    const Y = new THREE.Vector3(0, 1, 0)
     let strands = 0
     const add = (from: V3, to: V3, r: number): void => {
       const d = new THREE.Vector3(to[0] - from[0], to[1] - from[1], to[2] - from[2])
@@ -366,7 +329,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       made.rotateY(0.61 * (strands += 1))
       hairGroup.add(made)
     }
-    const knot: V3 = [0, head.cy, head.cz - head.semi[2] - strand]
+    const knot: V3 = [0, face.cy, face.cz - face.semi[2] - strand]
     for (const anchor of anchors) {
       const p = anchor.position
       const n = anchor.normal
@@ -416,7 +379,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     dispose() {
       root.parent?.remove(root)
       discardObject3D(root)
-      materials.clear()
+      kit.materials.clear()
     },
   }
 }
