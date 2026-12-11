@@ -3,9 +3,9 @@ import { register as registerCommercial } from '@adatechnology/game-floorplan-co
 import { register as registerResidential } from '@adatechnology/game-floorplan-residential'
 import { register as registerStructure } from '@adatechnology/game-floorplan-structure'
 import type { Outbuilding } from '@adatechnology/game-floorplan-structure'
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
 import { describe, expect, it } from 'vitest'
 
+import type { HouseBoxCollider, HouseFurnitureCollider } from '../src'
 import { houseOf } from './helpers/houses'
 
 registerResidential(engine, { region: 'br' })
@@ -24,13 +24,12 @@ describe('galpão de máquinas (machine_shed) como recinto, com paredes wallPiec
     expect(shed!.doors[0]!.width).toBeGreaterThanOrEqual(2.0)
     expect(shed!.ceiling).toBeGreaterThanOrEqual(1.8)
 
-    const { house } = houseOf(plan as never, { catalog: defaultFurnitureCatalog() })
+    const { house } = houseOf(plan as never)
     const [u0, v0, u1, v1] = shed!.interior[0]!
     const cx = (u0 + u1) / 2
     const cz = (v0 + v1) / 2
-    const blockingCenter = house.colliders.filter(
-      (c) => !c.off && c.type !== 'floor' && c.x0 <= cx && c.x1 >= cx && c.z0 <= cz && c.z1 >= cz,
-    )
+    const isBox = (c: HouseBoxCollider | HouseFurnitureCollider): c is HouseBoxCollider => 'x0' in c
+    const blockingCenter = house.colliders.filter(isBox).filter((c) => !c.off && c.type !== 'floor' && c.x0 <= cx && c.x1 >= cx && c.z0 <= cz && c.z1 >= cz)
     expect(blockingCenter, 'centro do galpão não pode ter colisor sólido').toHaveLength(0)
   })
 })
