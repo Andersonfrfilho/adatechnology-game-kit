@@ -109,6 +109,8 @@ const room = explainingBootErrors(locale, () => createTestRoom({
   THREE,
   // the page's boot made the world and its loop (build.mjs)
   physics: /** @type {any} */ (window).__roomPhysics,
+  // the modules' heavy work through the page's coordinator (the vehicles' hull plans and doors' skins); ?workers=0 keeps it on the main thread
+  ...(kitWorkers.plan.total > 0 ? { workers: kitWorkers } : {}),
   container: /** @type {HTMLElement} */ (document.getElementById('app')),
   locale,
   catalog: [],

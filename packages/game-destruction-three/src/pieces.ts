@@ -7,7 +7,7 @@ import { HINGE_SECONDS, isStillMotion, squareBoxOf } from './internal'
 import { GROUND_ROLLING_DAMPING, PIECE_ROLLING_DAMPING } from './friction'
 import { boxesApartAlongGround, levelBoxesApart, shapeContact } from './piece-contacts'
 import type { ContactShape, ShapeContact } from './piece-contacts'
-import type { BlastQuery, BodyId, PhysicsLoop } from '@adatechnology/game-physics'
+import type { BlastQuery, BodyId, Layer, PhysicsLoop } from '@adatechnology/game-physics'
 import { createEngineImpacts } from './engine-impacts'
 import { createEngineLandings } from './engine-landings'
 import type { EngineImpactsOptions } from './engine-impacts'
@@ -104,6 +104,8 @@ export interface PieceSystemOptions {
 /** Slower than this (m/s) into a wall a piece only stops against it: no blow, no sound. */
 export const SLAM_MIN_SPEED = 2
 /** Metres the centre of mass may stand off the hull of the points a piece rests on and still be balanced there (the drawing's tolerance). */
+/** The layer of a loose piece's body (`EnginePieces.bodyDesc`): what a blast looks for among the bodies in its radius (`piecesInBlast`). */
+const PIECE_LAYERS: readonly Layer[] = ['debris']
 const BALANCE_TOLERANCE = 0.01
 
 /** Coulomb friction of a piece when no material says otherwise: what holds it still (static) and what drags it while it slides (dynamic). */
@@ -412,10 +414,11 @@ export class PieceSystem {
    */
   piecesInBlast(blastQuery: BlastQuery, point: Vec3, radius: number): PieceBody[] {
     const engine = this.engine
-    const found = blastQuery.run({ origin: point, radius })
+    // a loose piece is a body of the layer `debris` (`bodyDesc`): the ground, the walls and the rays of the fan are not asked for
+    const found = blastQuery.bodiesIn(point, radius, PIECE_LAYERS)
     const reached = new Set<PieceBody>()
-    for (let i = 0; i < found.bodyCount; i++) {
-      const piece = engine.pieceOfBody(found.bodies[i] as BodyId)
+    for (const body of found) {
+      const piece = engine.pieceOfBody(body)
       if (piece) reached.add(piece)
     }
     return this.list.filter((piece) => reached.has(piece) || !engine.hasBody(piece))

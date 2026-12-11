@@ -8,9 +8,7 @@
 import type { Matrix4, Object3D, Vector3 } from '../three-types'
 
 import type {
-  AnimationClipSpec,
   DamageType,
-  DestructibleImpl,
   DestructibleSpec,
   DestructionEvent,
   Hit,
@@ -23,133 +21,27 @@ import type {
 } from '@adatechnology/game-contracts'
 import type { SurfaceRay, SurfaceRayHit } from '@adatechnology/game-contracts'
 import { ARMOUR_LEVELS, armourLevelOf } from './armour'
-import type { ArmourLevel, ArmourLevelId } from './armour'
-import { chargeFireball, DEFAULT_BLAST_IMPULSE, fireballDose, waveWork, ignitionChance, ignitionDose, resolveIgnitionRules, sparkTargetFactor, type IgnitionRules } from '@adatechnology/game-contracts'
+import type { ArmourLevel } from './armour'
+import { chargeFireball, DEFAULT_BLAST_IMPULSE, fireballDose, waveWork, ignitionChance, ignitionDose, resolveIgnitionRules, sparkTargetFactor } from '@adatechnology/game-contracts'
 import type { VehicleContext, VehicleKit } from '../api'
 import type { KitShared } from '../types'
 import { clamp, rng, strHash } from '../util'
 import { engineBayVent } from '../engine-smoke'
 import { buildVehicleModel, kindOf, type JointDef, type PartDef, type PartRole, type VehicleModel } from './model'
-import type { CreaseQueue } from './crease-queue'
 import { VehicleVisuals } from './visual'
-import type { PartSink } from './visual'
 import { createVehicleClips } from './clips'
 import { createVehicleProxy } from './proxy-measure'
 import { createSurfaceSnapshot } from '../surface-snapshot'
-import type { SurfaceReadCounts } from '../surface-snapshot'
 import { bulletHoleShape } from '../hole-shape'
 import { CABIN_PARTS, cabinPartOf } from '../cabin-part'
 import { createMarkFitter } from './mark-fit'
 import { createStrikeMarker } from './strike-marks'
 import { createExitMarker } from './exit-marks'
+import { componentsOf, doorsTornBy, hpAfterBlow, JOINT_WEAR, type BlastWave } from './blast-tear'
 import type { BulletHoleShape } from '../hole-shape'
 
-export interface VehicleDestructibleOptions {
-  /** Object id the host gives (`DestructibleImpl.id`). Default: the vehicle key. */
-  id?: string
-  /** Display name. Default: the vehicle name. */
-  name?: string
-  /** Object whose space `describe()` answers in (the wrapper the host placed the vehicle in). Default: `c.root`. */
-  frame?: unknown
-  /** Tow hitch: the option wins over the spec flag, the spec flag over the seeded choice. */
-  hitch?: boolean
-  /** Do not create or move any mesh (logic only, for servers and tests that need no scene). */
-  headless?: boolean
-  /**
-   * Draw a puddle of its own under each leak (default true). A host whose fluid world lays what leaks (the `leak` event carries the part, the fluid, the hole
-   * and the rate) passes false, so the liquid shows once, as much as came out, instead of a drawing of a fixed size on top of it.
-   */
-  puddles?: boolean
-  /** Extra seed for the choices that are random in the real world (which way a broken steering pulls). */
-  seed?: number
-  /** How full the fuel tank starts, 0 to 1 (default 1). A nearly empty tank leaks little and lights easily (see `ignition`). */
-  fuel?: number
-  /**
-   * What lights the fuel that leaks from a pierced tank: a plain bullet only leaks; a spark of a hard round on steel, an incendiary or tracer
-   * round, a fire within `fireNear.radius` (a burning part or a burning fuel stain) or a blast lights it, and then the usual fire and explosion
-   * follow. The chance of the round is in `Hit.ignition`; this is the target side (how full the tank is, what the wall is, the fire near).
-   * Defaults and meaning of every number: `IgnitionRules` of `@adatechnology/game-contracts`.
-   */
-  ignition?: Partial<IgnitionRules>
-  /** Armour level of this vehicle (`IIIA` civilian, `III` against rifles), or null for none. Default: its spec. */
-  armour?: ArmourLevelId | null
-  /** Replaces or extends the armour table. */
-  armourLevels?: Partial<Record<ArmourLevelId, ArmourLevel>>
-  /**
-   * One queue that smooths the normals of cut panels for every vehicle that shares it (`createCreaseQueue()`), run by a frame budget. Without it, or while
-   * nobody registered the queue with a budget, each vehicle smooths in its own `update` (2.5 ms a frame), as always.
-   */
-  creaseQueue?: CreaseQueue
-  /**
-   * `surfaceRay` tests every triangle through `Raycaster.intersectObjects` of three.js instead of the triangle index. The hits are the same
-   * (tests/surface-ray-exact of the fleet compares the two); this is the reference path for those tests, slower by far on a heavy model.
-   */
-  bruteForceRays?: boolean
-  /** When given, `surfaceRay` adds up here what each ray read (tree walks, meshes, boxes and triangles): the fleet's guard on the cost of the smoke of a fire. */
-  surfaceCounts?: SurfaceReadCounts
-}
-
-/** What the vehicle can do now, from the state of its hidden mechanics. */
-export interface VehicleStatus {
-  /** Battery, alternator, engine and fuel are in order. */
-  canStart: boolean
-  /** Headlights and taillights are powered (battery and alternator in order). */
-  lightsOn: boolean
-  /** Engine runs and the gearbox transmits. */
-  canDrive: boolean
-  /** 1 is normal; worn or missing brakes make the stopping distance this many times longer. */
-  brakeFactor: number
-  /** -1..1: the sideways pull of a damaged steering or flat tyres (negative is left). */
-  steerPull: number
-  flatTyres: string[]
-  detached: string[]
-  leaking: string[]
-  burning: string[]
-  exploded: boolean
-  fuelLiters: number
-}
-
-export interface VehicleDestructible extends DestructibleImpl {
-  readonly vehicle: VehicleContext
-  readonly model: VehicleModel
-  /** Display name of a part (from the kit locale). */
-  partName(partId: string): string
-  /** The meshes and groups that draw the part now (none when it has no mesh of its own, came off or is not drawn: the body shell is the vehicle's merged meshes). */
-  objectsOf(partId: string): Object3D[]
-  status(): VehicleStatus
-  /** Open and close clips for the doors, the hood and the trunk lid the vehicle has. */
-  animations(): AnimationClipSpec[]
-  /** World position of a part's centre. */
-  partWorldCenter(partId: string): Vec3
-  /** Rolls the vehicle over (the roof, the glass and the fluids are hurt when it lands). */
-  rollover(side?: number): void
-  /** Part ids that are no longer attached to the main body. */
-  detachedParts(): string[]
-  /** What the damage leaves for driving: each tyre's health where it stands, the brakes, the engine and the shocks (0 gone .. 1 whole). */
-  driveReport(): DriveReport
-  /**
-   * The engine ran for `seconds` at `load` (0 idle .. 1 full throttle): without coolant it heats up, steams and seizes in a few minutes;
-   * without oil it wears and seizes. Call it while the vehicle is driven. Answers the engine temperature, °C.
-   */
-  runEngine(seconds: number, load: number): number
-  /**
-   * The vehicle rolled `meters` at `speed` m/s: a flat tyre wears through and tears off (a run-flat insert on an armoured vehicle carries it far
-   * at up to 80 km/h), then the bare rim grinds on the road throwing sparks. Answers how many rims are on the road.
-   */
-  rollFlat(meters: number, speed: number): number
-  /** Pushes the drawn body in by `depth` metres around `point` (world), along `direction`: the crumple of a crash. Drawing only. */
-  crumple(point: Vec3, direction: Vec3, depth: number): void
-  /** Takes the parts that come off in place of the ballistic fling (a physics engine makes them bodies); `null` gives the fling back. Does nothing on a headless vehicle. */
-  setPartSink(sink: PartSink | null): void
-}
-
-export type DriveReport = {
-  /** `rim`: the tyre is torn off and the bare rim is on the road. */
-  readonly tyres: ReadonlyArray<{ readonly x: number; readonly z: number; readonly health: number; readonly rim: boolean }>
-  readonly brakes: number
-  readonly engine: number
-  readonly suspension: number
-}
+export type { VehicleDestructibleOptions, VehicleStatus, VehicleDestructible, DriveReport } from './types'
+import type { VehicleDestructibleOptions, VehicleStatus, VehicleDestructible, DriveReport } from './types'
 
 interface PState {
   def: PartDef
@@ -244,6 +136,9 @@ import {
   FRACTURE,
 } from './damage-rules'
 
+/** A fuel tank's blast when its part gives none. */
+const TANK_BLAST = { energy: 8e5, radius: 5, atC: 320 }
+
 const add3 = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 const r3 = (v: Vec3): Vec3 => [Math.round(v[0] * 1e5) / 1e5, Math.round(v[1] * 1e5) / 1e5, Math.round(v[2] * 1e5) / 1e5]
 const r2 = (n: number): number => Math.round(n * 1e4) / 1e4
@@ -289,6 +184,8 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
   let deadEngine = false
   let steerSign = 1
   let specCache: DestructibleSpec | null = null
+  /** The blasts whose torn doors and lids were decided first, the ones they tore off, and the ones the forecast got wrong (`tearForecast`). */
+  const tears = { blasts: 0, doors: 0, wrong: 0 }
 
   const frame = (): Object3D => (options.frame ?? c.root) as Object3D
   const sync = (): void => {
@@ -368,31 +265,19 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     igniteRand = rng(strHash(`${c.key}|${id}|ignition|${options.seed ?? 0}`))
     steerSign = rand() < 0.5 ? -1 : 1
     releaseCrease?.()
-    vis = headless ? null : new VehicleVisuals(kit, c, model)
+    vis?.dispose()
+    vis = headless ? null : new VehicleVisuals(kit, c, model, options.workers)
     releaseCrease = vis && options.creaseQueue ? options.creaseQueue.track(vis) : undefined
     recomputeGroups()
   }
 
   // ---- groups and joints ---------------------------------------------------------------------------------------------------------------------
   const recomputeGroups = (): string[][] => {
-    const live = model.parts.filter((p) => !ps.get(p.id)!.lost).map((p) => p.id)
-    const parent = new Map<string, string>(live.map((p) => [p, p]))
-    const find = (x: string): string => {
-      let r = x
-      while (parent.get(r) !== r) r = parent.get(r)!
-      parent.set(x, r)
-      return r
-    }
-    for (const j of js) if (!j.open && parent.has(j.def.a) && parent.has(j.def.b)) parent.set(find(j.def.a), find(j.def.b))
-    const comps = new Map<string, string[]>()
-    for (const p of live) {
-      const r = find(p)
-      if (!comps.has(r)) comps.set(r, [])
-      comps.get(r)!.push(p)
-    }
-    const hubRoot = parent.has(model.hub) ? find(model.hub) : ''
-    const list = [...comps.entries()].sort((a, b) => (a[0] === hubRoot ? -1 : b[0] === hubRoot ? 1 : 0))
-    groupsCache = list.map(([, v]) => v)
+    groupsCache = componentsOf(
+      model.parts.filter((p) => !ps.get(p.id)!.lost).map((p) => p.id),
+      js.filter((j) => !j.open).map((j) => j.def),
+      model.hub,
+    )
     groupOf = new Map()
     groupsCache.forEach((g, i) => g.forEach((p) => groupOf.set(p, i)))
     return groupsCache
@@ -420,7 +305,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
   const wear = (p: PState, amount: number, out: DestructionEvent[]): void => {
     for (const j of js) {
       if (j.open || j.def.a !== p.def.id) continue
-      j.hp -= amount * 0.25
+      j.hp -= amount * JOINT_WEAR
       if (j.hp <= 0) openJoint(j, 'break', out)
     }
   }
@@ -499,7 +384,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     const crumples = dtype === 'blunt' && CRUMPLES.has(p.def.role) && (p.def.material === 'steel' || p.def.material === 'aluminium')
     // a round punctures a tyre and lets the air out: it does not tear the rubber off the rim (only fire, a blow or miles on the flat do)
     const punctures = dtype === 'ballistic' && p.def.role === 'tyre'
-    p.hp = Math.max(WELDED.has(p.def.role) || crumples || punctures ? 1 : 0, p.hp - amount)
+    p.hp = hpAfterBlow(p.hp, amount, WELDED.has(p.def.role) || crumples || punctures)
     out.push(ev({ type: 'damage', part: p.def.id, amount: r2(before - p.hp), hp: r2(p.hp), damageType: dtype, ...(source ? { source } : {}) }))
     if (!punctures) wear(p, amount, out)
     syncZone(p)
@@ -631,14 +516,44 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     for (const d of model.parts) {
       const p = ps.get(d.id)!
       if (p.lost) continue
-      const dist = distToBox(d, centreLocal)
-      if (dist > radius) continue
-      const work = waveOn(d, centreLocal, dist, tnt)
+      const work = blastWork(d, { centre: centreLocal, radius, tnt })
+      if (work === null) continue
       if (d.role === 'fuel_tank') tank = work
       damage(p, work * (BLUNT[d.material] ?? 1), 'explosive', source, out)
     }
     return tank
   }
+  /** Joules a blast's wave puts into the part `d`, or null when the part is out of its reach. */
+  const blastWork = (d: PartDef, wave: BlastWave<Vector3>): number | null => {
+    const dist = distToBox(d, wave.centre)
+    return dist > wave.radius ? null : waveOn(d, wave.centre, dist, wave.tnt)
+  }
+  /** The wave of the tank `d` when it goes (`explode`). */
+  const tankWave = (d: PartDef): BlastWave<Vector3> => {
+    const spec = d.explodes ?? TANK_BLAST
+    return { centre: centreOf(d), radius: spec.radius, tnt: spec.energy * DEFAULT_BLAST_IMPULSE.tntPerJoule }
+  }
+  /**
+   * The doors the blast at `v` tears off, decided before its dent (`doorsTornBy`): the same rules, played over copies, with the joules the dent's impact at
+   * `at` will add to the tank. Counted against the doors the blast does tear off (`tearForecast`).
+   */
+  const doorsTornAhead = (v: Vector3, radius: number, energy: number, tnt: number | undefined, impactLoad: number): Set<string> =>
+    doorsTornBy<Vector3>(
+      {
+        parts: partList,
+        joints: js,
+        hub: model.hub,
+        drawn: visualDone,
+        work: blastWork,
+        blow: (d, work) => work * (BLUNT[d.material] ?? 1),
+        keepsOne: (d) => WELDED.has(d.role),
+        reachesTank: (d) => distToBox(d, v) <= radius,
+        bursts: (tankWork) => I.tankBursts(c, (c.tankDamage ?? 0) + impactLoad + tankWork),
+        exploded,
+        tankWave,
+      },
+      { centre: v, radius, tnt: tnt ?? energy * DEFAULT_BLAST_IMPULSE.tntPerJoule },
+    )
   /** Joules the wave of `tnt` kg of TNT at `centreLocal` puts into the part `d`, `dist` metres from it. */
   const waveOn = (d: PartDef, centreLocal: Vector3, dist: number, tnt: number): number => {
     const [sx, sy, sz] = d.box.size
@@ -657,7 +572,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     if (exploded) return
     exploded = true
     const d = tank.def
-    const spec = d.explodes ?? { energy: 8e5, radius: 5, atC: 320 }
+    const spec = d.explodes ?? TANK_BLAST
     out.push(ev({ type: 'explode', part: d.id, point: toWorld(d.box.center), energy: spec.energy, radius: spec.radius, ...('effect' in spec && spec.effect !== undefined ? { effect: spec.effect } : {}) }))
     tank.liters = 0
     leaks.delete(d.id)
@@ -924,7 +839,17 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     const dir = away.lengthSq() > 1e-6 ? away.normalize() : new V3(0, 1, 0)
     const nearest = Math.min(...model.parts.map((d) => distToBox(d, v)))
     if (nearest > radius) return
-    if (vis && E >= 3000) kit.impact(c, v.clone().addScaledVector(dir, -0.1).setY(clamp(v.y, 0.3, 1.2)), dir, clamp(0.4 + E / 60000, 0.4, 1.4), { noStain: true })
+    // the doors the blast tears off are decided first, and take their skin off the body before its dent: the body is still what the workers cut ahead of
+    // time, and the dent bends the pieces with it (`cutBeforeDent`)
+    let ahead: Set<string> | null = null
+    const drawnBefore = new Set(visualDone)
+    if (vis && E >= 3000) {
+      const at = v.clone().addScaledVector(dir, -0.1).setY(clamp(v.y, 0.3, 1.2))
+      const force = clamp(0.4 + E / 60000, 0.4, 1.4)
+      ahead = doorsTornAhead(v, radius, E, h.tnt, I.impactTankLoad(c, at, force))
+      vis.cutBeforeDent([...ahead])
+      kit.impact(c, at, dir, force, { noStain: true })
+    }
     const tankWork = burningBlast(v, radius, E, h.source, out, h.tnt)
     const tank = [...ps.values()].find((q) => q.def.role === 'fuel_tank' && !q.lost)
     if (tank && !exploded) {
@@ -948,6 +873,12 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
       const needed = ignitionDose(d.ignitionC, AMBIENT)
       const share = Math.min(1, fireballDose(fireball, distToBox(d, v)) / needed)
       if (share >= FIREBALL_NOTICE) p.temp = Math.max(p.temp, AMBIENT + (d.ignitionC + 1 - AMBIENT) * share)
+    }
+    if (ahead) {
+      const torn = model.parts.filter((d) => (d.role === 'door' || d.role === 'lid') && visualDone.has(d.id) && !drawnBefore.has(d.id)).map((d) => d.id)
+      tears.blasts++
+      tears.doors += torn.length
+      tears.wrong += torn.filter((t) => !ahead!.has(t)).length + [...ahead].filter((t) => !torn.includes(t)).length
     }
   }
 
@@ -1401,7 +1332,10 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     dispose: () => {
       releaseCrease?.()
       releaseCrease = undefined
+      vis?.dispose()
     },
+    doorSkinCache: () => vis?.doorSkinStats() ?? null,
+    tearForecast: () => ({ ...tears }),
     disassemble,
     extinguish,
     serialize: () => ({

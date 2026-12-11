@@ -2,7 +2,7 @@ import type * as THREE_NS from 'three'
 import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, footprintBlocker, footprintSolid } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 import type { AnimationClipSpec, Footprint, BenchChange, ItemSeat, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ModuleScenario, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
-import { buildVehicleItem, crackedGlassMaterial, createCreaseQueue, createVehicleDestructible, createVehicleKit } from '@adatechnology/game-vehicles'
+import { buildVehicleItem, crackedGlassMaterial, createCreaseQueue, createVehicleDestructible, createVehicleKit, trunkCarpetMaterial } from '@adatechnology/game-vehicles'
 import type { ParticleMaterials, VehicleContext, VehicleItem, VehicleKit } from '@adatechnology/game-vehicles'
 import { isRenderPools } from '@adatechnology/game-render-three'
 import { createArcadeDriver, createSemiSimDriver, createSurfaces, vehicleCorners } from '@adatechnology/game-vehicles-driving'
@@ -203,7 +203,8 @@ export function createVehiclesTestModule(options: VehiclesTestOptions = {}): Tes
       const r = root as { userData: Record<string, unknown> }
       const kit = r.userData.kit as VehicleKit
       // the host's fluid world lays what leaks, as much as came out: the car draws no puddle of its own
-      const d = createVehicleDestructible(kit, r.userData.vehicle as VehicleContext, { id, frame: root, name: text.items[itemKey] ?? key, creaseQueue, puddles: false })
+      // the doors' skins cut ahead of time by the host's workers (CLAUDE.md §14), so a blast or the first swing of a door takes them without cutting in its frame
+      const d = createVehicleDestructible(kit, r.userData.vehicle as VehicleContext, { id, frame: root, name: text.items[itemKey] ?? key, creaseQueue, puddles: false, workers: () => host?.workers })
       tapEffects(d, () => {
         const entry = placed.get((root as THREE_NS.Object3D).uuid)
         return (entry?.paint ?? primaryPaint(r.userData.vehicle as VehicleContext))?.color.getHex()
@@ -697,6 +698,8 @@ export function createVehiclesTestModule(options: VehiclesTestOptions = {}): Tes
       const stopCrease = lent.defer?.(creaseQueue.deferredQueue(), DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.VEHICLE_CREASE])
       const stopLodBatch = lent.defer?.(lodQueue.deferredQueue(), DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.VEHICLE_LOD_BATCH])
       if (isRenderPools(lent.pools)) lent.pools.materials.register('vehicles.cracked-glass', () => crackedGlassMaterial(three!, new three!.DataTexture(new Uint8Array(4), 1, 1)))
+      // the trunk's carpet is the one lit material drawn from inside (`BackSide`): its program links here, not in the frame a blast tears the first lid off
+      if (isRenderPools(lent.pools)) lent.pools.materials.register('vehicles.trunk-carpet', () => trunkCarpetMaterial(three!))
       // the engine loop and the horn live in the library bank of game-audio, which the room's engine does not carry on its own
       lent.audio?.register?.(LIBRARY_BANK)
       lent.audio?.register?.(VEHICLE_SOUND_BANK)

@@ -102,6 +102,8 @@ if (areas.includes('test-room')) {
   steps.push({ label: 'a tank blast lifts the body by its wave and mass', args: ['examples/test-room/blast-lift-test.mjs'], needs: 'build test-room' })
   // the owner's step: the flamethrower on the sedan until its tank goes, the frame times of the blast and of the smoke after it
   steps.push({ label: 'a burning car blows up and its smoke after', args: ['examples/test-room/car-fire-perf-test.mjs'], needs: 'build test-room' })
+  // the owner's rule (2026-12-03): an explosion holds 60 fps also at its peak; a report of the frame times (car, P13 bottle, grenade), not a gate, until the peak is under 16.7 ms
+  for (const kind of ['car', 'gas', 'grenade']) steps.push({ label: `explosion peak: ${kind}`, args: ['examples/test-room/explosion-peak-test.mjs', kind], needs: 'build test-room' })
   steps.push({ label: 'fire and smoke look: hearths, a burner, a burning car, a blast', args: ['examples/test-room/fire-smoke-visual-test.mjs'], needs: 'build test-room' })
   // the owner's step: an M32 round into the lawn, the crater left open, the debris small and of the ground around it
   steps.push({ label: 'a blast on the ground leaves its crater open', args: ['examples/test-room/crater-debris-shots.mjs'], needs: 'build test-room' })

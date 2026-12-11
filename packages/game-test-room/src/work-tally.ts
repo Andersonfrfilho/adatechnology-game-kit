@@ -137,7 +137,7 @@ export function countWork(tally: WorkTally, sources: WorkSources): () => void {
   const totals = tally.totals
   const undo = [
     countCalls(sources.world, ['raycast', 'raycastInto'], totals, 0),
-    ...(sources.physics ? [countCalls(sources.physics, ['rayAll', 'rayFirst', 'overlapSphere', 'overlapShape', 'sphereCastAll', 'contactBodies', 'penetration'], totals, 1)] : []),
+    ...(sources.physics ? [countCalls(sources.physics, ['rayAll', 'rayFirst', 'overlapSphere', 'overlapShape', 'sphereCastAll', 'boundsCastAll', 'contactBodies', 'penetration'], totals, 1)] : []),
     countCalls(sources.THREE.Mesh.prototype, ['raycast'], totals, 2),
     countCalls(sources.THREE.Ray.prototype, ['intersectTriangle'], totals, 3),
   ]

@@ -61,6 +61,21 @@ describe('T7.3: what a blast asks the engine', () => {
     world.dispose()
   })
 
+  it('bodiesIn: the bodies of the layers asked in the radius, each once, the same as run finds of them, with no ground and no wall', { timeout: 120000 }, async () => {
+    const { world, agents, hidden } = await scene()
+    const query = createBlastQuery(world)
+    const ran = query.run({ origin: [0, 1, 0], radius: RADIUS })
+    const all = new Set<BodyId>(ran.bodies.slice(0, ran.bodyCount))
+    const found = [...query.bodiesIn([0, 1, 0], RADIUS, ['agent'])]
+    expect(new Set(found).size).toBe(found.length)
+    expect(found.every((b) => all.has(b) && (agents.includes(b) || hidden.includes(b)))).toBe(true)
+    // every agent run found, and nothing but agents (the ground and the wall are layer static)
+    expect(found).toHaveLength(all.size - 2)
+    expect(query.bodiesIn([0, 1, 0], RADIUS, ['debris'])).toHaveLength(0)
+    expect(query.bodiesIn([0, 1, 0], RADIUS, ['static'])).toHaveLength(2)
+    world.dispose()
+  })
+
   it('smoke sensors: a volume tells when an agent enters and when it leaves, follows a cloud that drifts, and is gone when removed', { timeout: 120000 }, async () => {
     const engine = await createJoltEngine()
     const world = engine.createWorld({ fixedStep: 1 / 60, maxBodies: 1024 })

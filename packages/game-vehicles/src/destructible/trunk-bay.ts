@@ -8,6 +8,18 @@ const TRUNK_SEAL = 0.025
 /** How far the seal sits down into the sill or the floor under it, so its underside never lies in their plane, metres. */
 const SEAL_INTO_SILL = 0.002
 
+/** The carpet of the trunk: a lit dark grey, never black. */
+export const TRUNK_CARPET_COLOR = '#3a3c3f'
+export const TRUNK_CARPET_ROUGHNESS = 0.95
+
+/**
+ * A carpet as the tub draws it (lit, seen from inside: `BackSide`), for a host's warm-up to draw once. Its program is the one of the first trunk
+ * a blast or a hand opens in play, which would link in that frame otherwise.
+ */
+export function trunkCarpetMaterial(THREE: Three): Material {
+  return new THREE.MeshStandardMaterial({ color: TRUNK_CARPET_COLOR, roughness: TRUNK_CARPET_ROUGHNESS, metalness: 0, flatShading: false, side: THREE.BackSide })
+}
+
 export type TrunkBayParams = {
   /** The tub, already held inside the body's skin (`lidOpeningOf`): the tub is never sized by the lid's damage zone, which reaches past the body. */
   readonly bay: LidBay

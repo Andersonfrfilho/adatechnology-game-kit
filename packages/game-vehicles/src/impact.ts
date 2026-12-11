@@ -81,6 +81,31 @@ export function installImpact(kit: Kit) {
     I.burst(c, 'spark', new V3(pd.x0, 0.1, pd.z0), 14, { speed: 2.5 })
   }
   kit.igniteFuel = igniteFuel
+  /** The joules an impact of `force` puts into a fuel tank it reaches (`blastDamage`): a petrol tank hit hard enough. */
+  function tankJoules(c: BuildContext, pt: VehiclePart, force: number) {
+    return tankFuel(c, pt) === 'gasoline' && force >= 1.0 ? force * 180 : 0
+  }
+  /** The radius an impact of `force` reaches on the vehicle's parts. */
+  function impactRadius(c: BuildContext, force: number) {
+    const air = c.meta.kind === 'plane' || c.meta.kind === 'heli'
+    return (0.55 + 0.45 * force) * (air ? 1.25 : 1)
+  }
+  /** Whether an impact of radius `R` at `p` reaches the part `pt` (once: a part it reached is done). */
+  function reachesPart(pt: VehiclePart, p: Vector3, R: number) {
+    return !pt.done && pt.pos.distanceTo(p) < R * pt.reach + 0.1
+  }
+  /**
+   * The joules an impact at `p` of `force` will put into the fuel tank (`blastDamage`), read without touching anything: for who decides, before the
+   * impact, what the blast after it does (`createVehicleDestructible` choosing the doors it tears off before the dent).
+   */
+  function impactTankLoad(c: BuildContext, p: Vector3, force: number) {
+    const R = impactRadius(c, force)
+    let joules = 0
+    c.parts.forEach(function (pt) {
+      if (pt.kind === 'fuel_tank' && !pt.onHit && reachesPart(pt, p, R)) joules += tankJoules(c, pt, force)
+    })
+    return joules
+  }
   function applyPart(c: BuildContext, pt: VehiclePart, force: number, dir: Vector3, p: Vector3) {
     const k = pt.kind
     const o = pt.obj
@@ -117,7 +142,8 @@ export function installImpact(kit: Kit) {
         const pd = I.puddle(c, fu, pt.pos, (fu === 'diesel' ? 1.0 : 0.9) + force * 0.7)
         if (fu === 'gasoline' && force >= 1.0) igniteFuel(c, pd)
       }
-      if (fu === 'gasoline' && force >= 1.0) kit.blastDamage(c, force * 180)
+      const joules = tankJoules(c, pt, force)
+      if (joules > 0) kit.blastDamage(c, joules)
     } else if (k === 'battery') {
       kit.addEmitter(c, pt.pos.clone().add(new V3(0, 0.15, 0)), 'fire')
       kit.addEmitter(c, pt.pos.clone().add(new V3(0, 0.7, 0)), 'black', { rate: 3 })
@@ -231,7 +257,7 @@ export function installImpact(kit: Kit) {
     const m = c.meta
     const air = m.kind === 'plane' || m.kind === 'heli'
     const Wref = air ? m.fuselageWidth || 1.3 : m.width || 1.7
-    const R0 = (0.55 + 0.45 * force) * (air ? 1.25 : 1)
+    const R0 = impactRadius(c, force)
     /* depth: up to 18% of the width, never more than 0.3 m nor 35% of the dent radius; meta.stiff (0..1) hardens armour */
     const maxD = Math.min(0.18 * Wref, 0.26, R0 * 0.32, opts.maxDepth || 9) * (1 - 0.85 * clamp(m.stiff || 0, 0, 1))
     const H: DentSpot = {
@@ -367,8 +393,7 @@ export function installImpact(kit: Kit) {
     })
     const hit: VehiclePart[] = []
     c.parts.forEach(function (pt) {
-      if (pt.done) return
-      if (pt.pos.distanceTo(p) < H.R * pt.reach + 0.1) {
+      if (reachesPart(pt, p, H.R)) {
         pt.done = true
         applyPart(c, pt, force, dir, p)
         hit.push(pt)
@@ -519,6 +544,7 @@ export function installImpact(kit: Kit) {
     dentField,
     hangBumper,
     tankFuel,
+    impactTankLoad,
     hurtEngine,
     igniteFuel,
     applyPart,

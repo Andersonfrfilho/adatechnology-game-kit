@@ -1,4 +1,4 @@
-import type { BodyId, QueryFilter, RayHit, SeamWorld, Vec3 } from './contract'
+import type { BodyId, Layer, QueryFilter, RayHit, SeamWorld, Vec3 } from './contract'
 
 export interface BlastQueryOptions {
   /** Fragment rays per blast, spread evenly over the sphere. Default 300. */
@@ -33,6 +33,12 @@ export interface BlastResult {
 
 export interface BlastQuery {
   run(params: BlastParams): BlastResult
+  /**
+   * Only the bodies in `layers` (all but sensors) that the sphere of `radius` at `origin` overlaps, each once, with no fragment rays and no sight lines: what a caller that
+   * wants a kind of body asks instead of `run`, which also overlaps the ground and the walls and throws the fan. The same bodies `run` finds in those layers, valid until the
+   * next call; at most `bodiesMax` of them.
+   */
+  bodiesIn(origin: Vec3, radius: number, layers: readonly Layer[]): readonly BodyId[]
 }
 
 const DEFAULT_FRAGMENTS = 300
@@ -114,7 +120,16 @@ export const createBlastQuery = (world: SeamWorld, options: BlastQueryOptions = 
     return count
   }
 
+  const only: { layers: readonly Layer[] } = { layers: [] }
+  const found: BodyId[] = []
+
   return {
+    bodiesIn(origin, radius, layers) {
+      only.layers = layers
+      const count = Math.min(world.overlapSphere(origin, radius, found, only), bodiesMax)
+      found.length = count
+      return found
+    },
     run(params) {
       result.fragmentHits = throwFragments(params.origin, params.fragmentReach ?? params.radius, params.spin ?? 0)
       result.bodyCount = lookAtBodies(params.origin, params.radius)

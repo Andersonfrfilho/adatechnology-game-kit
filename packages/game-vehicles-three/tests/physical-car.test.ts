@@ -68,14 +68,15 @@ const stepUntilBuilt = (scene: Scene): PhysicalCar => {
   return car
 }
 
-/** A coordinator that plans in the call's own thread but answers late, as a worker does. */
+/** A coordinator with one worker that runs each job in the call's own thread but answers late, as a worker does; `calls` counts the hull plans. */
 const lateWorkers = (): { workers: WorkerCoordinator; calls: () => number } => {
   let calls = 0
   const workers = {
-    run: (_kind: unknown, job: HullPlanJob) => {
-      calls++
-      return new Promise((resolve) => setTimeout(() => resolve(planHulls(job)), 5))
+    run: (kind: { id: string; run(job: unknown): unknown }, job: unknown) => {
+      if (kind.id === 'vehicles.hull-plan') calls++
+      return new Promise((resolve) => setTimeout(() => resolve(kind.id === 'vehicles.hull-plan' ? planHulls(job as HullPlanJob) : kind.run(job)), 5))
     },
+    stats: () => ({ workers: 1, kinds: [] }),
   } as unknown as WorkerCoordinator
   return { workers, calls: () => calls }
 }

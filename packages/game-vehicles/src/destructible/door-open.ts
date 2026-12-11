@@ -31,6 +31,7 @@ type Three = {
   readonly Mesh: new (geometry: Geometry, material: unknown) => Mesh
 }
 import { doorShell } from './door-shell'
+import type { DoorShellEdges } from './door-shell'
 
 /** A cut of the kit's `cutMesh`: a negative distance is what it takes away. */
 type CutTest = { readonly sdf: (x: number, y: number, z: number) => number }
@@ -239,12 +240,14 @@ export function leaveDeepSkinOnBody(three: unknown, meshes: readonly unknown[], 
 }
 
 /** The triangles of a non-indexed geometry whose flag is `wanted`, with every attribute, or null when there are none. */
-function pickTriangles(THREE: Three, geometry: Geometry, flags: boolean[], wanted: boolean): Geometry | null {
+export function pickTriangles(three: unknown, geometry: unknown, flags: readonly boolean[], wanted: boolean): Geometry | null {
+  const THREE = three as Three
+  const from = geometry as Geometry
   const count = flags.filter((flag) => flag === wanted).length
   if (!count) return null
   const out = new THREE.BufferGeometry()
-  for (const name of Object.keys(geometry.attributes)) {
-    const attribute = geometry.getAttribute(name)
+  for (const name of Object.keys(from.attributes)) {
+    const attribute = from.getAttribute(name)
     const size = attribute.itemSize
     const source = attribute.array as Float32Array
     const array = new Float32Array(count * 3 * size)
@@ -286,6 +289,8 @@ export type DoorShellMeshParams = {
   readonly outward?: readonly [number, number, number]
   /** A flat inner panel at this distance along the outward direction (`doorShell`'s `flat`). */
   readonly flat?: number
+  /** The skin's corners in the vehicle's frame and their welded edges, worked out before the door came off (`door-skin-kind.ts`): `meshes` is not read again. */
+  readonly shell?: { readonly positions: ArrayLike<number>; readonly edges: DoorShellEdges }
 }
 
 /**
@@ -295,20 +300,25 @@ export type DoorShellMeshParams = {
 export function closeDoorSkin(three: unknown, meshes: readonly unknown[], params: DoorShellMeshParams): unknown[] {
   const THREE = three as Three
   const toVehicle = params.toVehicle as Matrix4
-  const positions: number[] = []
-  const at = new THREE.Vector3()
-  for (const mesh of meshes as readonly Mesh[]) {
-    const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry
-    const matrix = new THREE.Matrix4().multiplyMatrices(toVehicle, mesh.matrixWorld)
-    const position = geometry.getAttribute('position')
-    for (let i = 0; i < position.count; i++) {
-      at.fromBufferAttribute(position, i).applyMatrix4(matrix)
-      positions.push(at.x, at.y, at.z)
-    }
-    if (geometry !== mesh.geometry) geometry.dispose()
-  }
+  // the weld the workers worked out (which corners are one, which edges are free) is read on the corners as the pieces stand now, so a skin moved a hair since
+  // the job gives the numbers of the frame's own cut
+  const cached = params.shell
+  const live = !cached || cached.edges.first ? skinCorners(THREE, meshes as readonly Mesh[], toVehicle) : null
+  let positions: ArrayLike<number>
+  let edges: DoorShellEdges | undefined
+  if (cached && live && cached.edges.first && live.length === cached.positions.length) {
+    const first = cached.edges.first
+    const points = new Float64Array(first.length * 3)
+    for (let id = 0; id < first.length; id++) for (let k = 0; k < 3; k++) points[id * 3 + k] = live[first[id]! * 3 + k]!
+    positions = live
+    edges = { points, free: cached.edges.free, first }
+  } else if (cached && !cached.edges.first) {
+    positions = cached.positions
+    edges = cached.edges
+  } else positions = live!
   if (!positions.length) return []
-  const shell = doorShell({ positions, side: params.side, ...(params.outward ? { outward: params.outward } : {}), ...(params.flat !== undefined ? { flat: params.flat } : {}) })
+  const shellParams = { positions, side: params.side, ...(params.outward ? { outward: params.outward } : {}), ...(params.flat !== undefined ? { flat: params.flat } : {}) }
+  const shell = edges ? doorShell(shellParams, edges) : doorShell(shellParams)
   const out: Mesh[] = []
   for (const [array, material] of [
     [shell.flange, params.paint],
@@ -323,6 +333,23 @@ export function closeDoorSkin(three: unknown, meshes: readonly unknown[], params
     out.push(new THREE.Mesh(geometry, material))
   }
   return out
+}
+
+/** The corners of the skin's meshes in the vehicle's frame, three numbers each. */
+function skinCorners(THREE: Three, meshes: readonly Mesh[], toVehicle: Matrix4): number[] {
+  const positions: number[] = []
+  const at = new THREE.Vector3()
+  for (const mesh of meshes) {
+    const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry
+    const matrix = new THREE.Matrix4().multiplyMatrices(toVehicle, mesh.matrixWorld)
+    const position = geometry.getAttribute('position')
+    for (let i = 0; i < position.count; i++) {
+      at.fromBufferAttribute(position, i).applyMatrix4(matrix)
+      positions.push(at.x, at.y, at.z)
+    }
+    if (geometry !== mesh.geometry) geometry.dispose()
+  }
+  return positions
 }
 
 /** A door's skin reaches down to where the side is still within this of its outermost, metres: below, the side turns in under the car (the rocker). */
