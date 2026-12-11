@@ -10,7 +10,8 @@ const arsenal = createArsenal()
 // the gallery's measures (Galeria 3D do Arsenal, explosivos): the M67 is a 64 mm sphere, the dynamite three 20 cm sticks, the C4 block 28 cm, the Claymore three 75 mm panels bowed to 225 mm
 const SIZES: Record<string, { readonly axis: 'x' | 'y'; readonly metres: number }> = {
   m67: { axis: 'y', metres: 0.0921 },
-  molotov: { axis: 'y', metres: 0.345 },
+  // the bottle to the top of its rag: the page's 0.345 m reached the tip of the orange cone it drew as the flame, which is the SDK's fire now
+  molotov: { axis: 'y', metres: 0.29 },
   dynamite: { axis: 'x', metres: 0.29 },
   c4: { axis: 'x', metres: 0.44 },
   claymore: { axis: 'x', metres: 0.225 },

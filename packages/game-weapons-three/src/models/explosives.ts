@@ -25,13 +25,22 @@ const grenade: ExplosiveBuilder = (kit, group) => {
   kit.mark(group, 0, 0.032, 0).name = 'handle'
 }
 
+/** The molotov as drawn, in metres: the bottle's body and neck, and the tip of the rag stuffed in the neck, where it burns once lit (`wick`). */
+export const MOLOTOV_PARTS = {
+  body: { radius: 0.036, height: 0.17 },
+  neck: { radius: 0.012, height: 0.06, y: 0.2 },
+  wick: { x: -0.007, y: 0.288 },
+} as const
+
+// the gallery drew the burning rag as a fixed orange cone over it; the flame is the SDK's fire now, lit on the `wick` mark while the rag burns (`WICK_FIRE`)
 const molotov: ExplosiveBuilder = (kit, group) => {
   const { M, cylinderY, box } = kit
-  cylinderY(group, 0.036, 0.17, M.bottle, 0, 0.085, 0, 10)
-  cylinderY(group, 0.012, 0.06, M.bottle, 0, 0.2, 0, 8, 0.036)
+  const { body, neck, wick } = MOLOTOV_PARTS
+  cylinderY(group, body.radius, body.height, M.bottle, 0, body.height / 2, 0, 10)
+  cylinderY(group, neck.radius, neck.height, M.bottle, 0, neck.y, 0, 8, body.radius)
   box(group, 0.03, 0.08, 0.02, M.white, 0.005, 0.25, 0, 0.3)
-  cylinderY(group, 0.02, 0.07, M.fire, 0.01, 0.31, 0, 6, 0).userData.flame = true
-  kit.mark(group, 0, 0.085, 0).name = 'handle'
+  kit.mark(group, wick.x, wick.y, 0).name = 'wick'
+  kit.mark(group, 0, body.height / 2, 0).name = 'handle'
 }
 
 const pipeBomb: ExplosiveBuilder = (kit, group) => {

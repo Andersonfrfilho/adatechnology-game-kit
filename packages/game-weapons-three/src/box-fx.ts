@@ -25,6 +25,7 @@ import type { ItemModels } from './item-models'
 import { BODY_ACTIONS } from './props'
 import { buildWeaponModel } from './weapon-item-model'
 import { handModelOf } from './hand-model'
+import { createWickFire } from './fx/wick-fire'
 
 /** How far from the shoulder pocket of the body (`bodyHold`) the hand reaches with a tool in a blow, metres of a grown body (scaled by the body's arm reach, `reachScale`). */
 const TOOL_REACH = 0.47
@@ -210,6 +211,8 @@ const farQuarterOf = (THREE: typeof THREE_NS, model: THREE_NS.Object3D, fromX: n
 export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const { THREE, scene, camera, arsenal, groundAt } = options
   const audio = options.audio ?? null
+  // the SDK's fire on a lit rag in the hand (a molotov's), from the rag's catching to the throw
+  const wickFire = createWickFire(THREE, () => options.effects)
   const random = createRng(options.seed ?? 1)
   const layers = options.layers ?? createLayers()
   const bodies: Body[] = []
@@ -533,6 +536,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   }
 
   const equip = (weapon: string): void => {
+    wickFire.out()
     if (model) hand.remove(model)
     model = null
     inHand = null
@@ -692,6 +696,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
 
   return {
     unequip() {
+      wickFire.out()
       if (model) hand.remove(model)
       if (inLens) setLens(false)
       model = null
@@ -740,6 +745,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         motion = null
       }
       if (!weapon) return
+      wickFire.handle(event)
       if (event.type === 'motion') {
         const written = TOOL_MOTIONS.get(event.weapon)?.get(event.motion)
         // a left hand makes the mirror image of the motion written for the right
@@ -753,6 +759,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       reloading = tool.reloading
     },
     update(dt) {
+      wickFire.update(model)
       kick *= Math.exp(-dt * 14)
       if (motion) {
         motion.elapsed += dt
@@ -859,6 +866,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       for (const body of [...bodies]) removeBody(body)
     },
     dispose() {
+      wickFire.out()
       for (const body of [...bodies]) removeBody(body)
       hand.removeFromParent()
       brass.dispose()
