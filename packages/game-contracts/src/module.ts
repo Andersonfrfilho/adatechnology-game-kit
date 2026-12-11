@@ -328,9 +328,10 @@ export type HostEvent =
   | { type: 'feed'; weapon: string; hand?: ToolHand }
   /**
    * A throwable with a timer fuse is cooked: the trigger pulls the pin (`start`, `fuse` is the whole fuse), releasing throws it with what is left of
-   * the fuse (`throw`), and holding past the fuse sets it off in the hand (`burst`, `fuse` 0).
+   * the fuse (`throw`), and holding past the fuse sets it off in the hand (`burst`, `fuse` 0). One lit by hand (a molotov's rag) first has `light` (the off hand lights it, `fuse` the
+   * seconds that takes) and `start` when it catches; let go before that, `out`: the lighting stops and nothing is thrown.
    */
-  | { type: 'cook'; weapon: string; phase: 'start' | 'throw' | 'burst'; fuse: number; hand?: ToolHand }
+  | { type: 'cook'; weapon: string; phase: 'light' | 'out' | 'start' | 'throw' | 'burst'; fuse: number; hand?: ToolHand }
   /** An accessory went on (`fit`), came off (`remove`) or broke (`break`) at `mount`; `duration` is the seconds the work takes, on `fit` and `remove`. */
   | { type: 'attachment'; weapon: string; action: 'fit' | 'remove' | 'break'; attachment: string; mount: string; duration?: number; hand?: ToolHand }
   /** A light or a laser was turned on or off. */
@@ -601,6 +602,12 @@ export interface ModuleHost {
   onCrater?(listener: (crater: GroundLoss) => void): () => void
   /** Runs a liquid out of a point of the world (a broken pipe) until the returned function is called. A host without liquids leaves it out. */
   addTap?(tap: HostTap): () => void
+  /**
+   * Puts a liquid of the host's liquids in an object the module draws and moves itself (the fuel in a molotov's bottle in the hand): the host draws it in `object` (a
+   * three.js `Object3D`, its +Y the vessel's up and its origin the inner bottom centre) and keeps it on the object's pose every frame, so it levels as the object tilts.
+   * The returned function takes it out. A host without liquids leaves it out.
+   */
+  holdLiquid?(object: unknown, liquid: HostLiquid): () => void
   tool(): HostTool
   /** The player now: where, which way, crouching, how fast and how the camera follows. A `player` event tells when crouching or the camera mode changes. */
   player(): PlayerState
@@ -813,6 +820,11 @@ export interface HostSeating {
   stand(): boolean
   /** The seat the player is on, or null. */
   readonly current: HostSeatState | null
+}
+
+/** A liquid in an object a module draws (`ModuleHost.holdLiquid`): the container the host's liquids keep for it. */
+export interface HostLiquid {
+  readonly container: ContainerSpec
 }
 
 /** A liquid running out of a fixed point (`ModuleHost.addTap`): the host's liquids (`game-fluids` ids: `water`, `sewage`...) at `rate` litres per second. */

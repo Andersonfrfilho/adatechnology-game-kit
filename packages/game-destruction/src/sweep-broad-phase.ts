@@ -33,6 +33,12 @@ export const sweptBounds = (origins: readonly Vec3[], direction: Vec3, length: n
   return { min, max }
 }
 
+/** The box grown by `margin` metres on every side. */
+export const grownBy = (bounds: SweepBounds, margin: number): SweepBounds => ({
+  min: [bounds.min[0] - margin, bounds.min[1] - margin, bounds.min[2] - margin],
+  max: [bounds.max[0] + margin, bounds.max[1] + margin, bounds.max[2] + margin],
+})
+
 /** The sphere at `centre` of `radius` reaches into the box. */
 export const sphereTouchesBounds = (bounds: SweepBounds, centre: Vec3, radius: number): boolean => {
   let distanceSquared = 0

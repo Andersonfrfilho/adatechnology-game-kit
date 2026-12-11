@@ -77,6 +77,8 @@ const RELIEVE = { arm: -0.1, armZ: -0.55, elbow: -0.6, head: 0.32, lean: 0.05 }
 const PLUNGE = { arm: -0.72, armStroke: 0.16, armZ: -0.45, elbow: -0.55, elbowStroke: 0.35, lean: 0.55, leanStroke: 0.06, head: 0.3, knee: 0.4, kneeStroke: 0.12, drop: -0.06 }
 /** On a ladder (`climbPose`): the arms raised before the body to the rails, the elbows bent, a stepping leg lifted 0.9 rad at the hip with the knee bent to the next rung, the trunk leaning out over the feet (the eyes stay back from the rails, the hands in their view). */
 const CLIMB = { arm: -2.0, elbow: -0.7, hip: 0.95, knee: 1.5, lean: -0.1 }
+/** Swimming (`swimPose`): the body pitched face down about the eyes (`prone` swimming, `tread` floating still), the head lifted to look ahead, the arms over the head and back to the hip in turn, a flutter kick; floating, the arms scull out to the sides and the knees bend. */
+const SWIM = { prone: 1.3, tread: 0.2, head: -0.85, kick: 0.28, scullZ: 0.9, scullArm: -0.5, treadKnee: 0.6, elbow: -0.35 }
 const SIT = { thigh: -1.5, lean: -0.08, arm: -0.45, armZ: 0.12, elbow: -0.75 }
 const LIE = { knee: 0.08, armZ: 0.12, elbow: -0.1 }
 const DOWN = { thighWalk: 0.5, shinSwing: 0.85, shinBend: 1.3, armHigh: -2.8, armLow: -0.35, armWave: 0.3, armZ: 0.5, armZWave: 0.3, tilt: 1.5, roll: 0.3, hipY: 0.16, hipZ: 0.6, hipZFlip: 1.2 } // :29-:47, :74
@@ -118,6 +120,9 @@ export type AvatarEvent = PoseClipEvent & { clip: string }
  * (the body leans out over its feet, the eyes back from the rails, and straightens as it steps off). The hands go to the rails by the host's reach.
  */
 export type AvatarClimbPose = { readonly stride: number; readonly progress: number }
+
+/** A body in the water (`AvatarUpdate.swim`): `stroke` the strokes swum with the fraction of the next (the arms and legs move by it), `moving` 0 floating still to 1 at a crawl's speed. */
+export type AvatarSwimPose = { readonly stroke: number; readonly moving: number }
 
 /** A body using a fixture standing (`AvatarUpdate.fixture`). */
 export type AvatarFixturePose = { readonly pose: 'relieve_stand' | 'plunge'; readonly time: number; readonly progress: number }
@@ -238,6 +243,8 @@ export type AvatarUpdate = {
   fixture?: AvatarFixturePose | null
   /** On a ladder: the legs step up rung by rung, the arms up to the rails, the trunk leaning out over the feet (`AvatarClimbPose`). Over a seat and the gait. */
   climb?: AvatarClimbPose | null
+  /** Swimming: the body face down in the water, the arms stroking and the legs kicking, or upright and sculling when it floats still (`AvatarSwimPose`). Over a seat and the gait. */
+  swim?: AvatarSwimPose | null
   /**
    * How fast a clip plays against `dt`: the world's time scale when the body walks in real time but the world is slowed (a strike and the tool it swings stay on one clock, so a
    * shovelful's body and blade move together in slow motion). Default 1.
@@ -590,6 +597,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     const palmPos = rightHand.localToWorld(new THREE.Vector3(0, -0.042, 0))
     return {
       hipHeight,
+      eyeHeight: eyeSocket.getWorldPosition(new THREE.Vector3()).y,
       ...restingClearance(),
       hipBelowTrunk: hipHeight - hipY,
       thigh: hipY - kneeY,
@@ -766,6 +774,35 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       lean: CLIMB.lean * on,
       headX: -0.15 * on,
     }
+  }
+
+  /** Swimming (`AvatarUpdate.swim`): a crawl at speed, each arm from the hip over the head and back in turn with the other, a flutter kick; floating still, the arms scull out to the sides. */
+  const swimPose = (swim: AvatarSwimPose): PoseTargets => {
+    const moving = clamp(swim.moving, 0, 1)
+    const phase = swim.stroke * TWO_PI
+    const crawl = (offset: number): number => -Math.PI / 2 - (Math.PI / 2) * Math.cos(phase + offset)
+    const kick = SWIM.kick * Math.sin(phase * 2) * moving
+    return {
+      armR: crawl(0) * moving + SWIM.scullArm * (1 - moving),
+      armL: crawl(Math.PI) * moving + SWIM.scullArm * (1 - moving),
+      armRz: REST_ARM_Z + (SWIM.scullZ - REST_ARM_Z) * (1 - moving),
+      armLz: -REST_ARM_Z - (SWIM.scullZ - REST_ARM_Z) * (1 - moving),
+      elbR: SWIM.elbow,
+      elbL: SWIM.elbow,
+      legR: kick - (SWIM.treadKnee / 2) * (1 - moving),
+      legL: -kick - (SWIM.treadKnee / 2) * (1 - moving),
+      kneeR: SWIM.treadKnee * (1 - moving) + Math.max(0, kick),
+      kneeL: SWIM.treadKnee * (1 - moving) + Math.max(0, -kick),
+      lean: 0,
+      headX: SWIM.head * moving,
+    }
+  }
+
+  /** The body in the water pitched face down about its eyes, which stay where they stand (the view is theirs): upright floating still, near flat at a crawl. */
+  const swimBody = (moving: number): void => {
+    tilt.rotation.set(SWIM.tread + (SWIM.prone - SWIM.tread) * clamp(moving, 0, 1), 0, 0, 'XYZ')
+    const eye = new THREE.Vector3(0, rigMeasures.eyeHeight, 0)
+    tilt.position.copy(eye).sub(eye.clone().applyEuler(tilt.rotation))
   }
 
   /** A fixture used standing (`AvatarUpdate.fixture`): eased in over the first fifth and out over the last tenth of its length. */
@@ -1180,7 +1217,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
           animator.setPose(rig, squatPose(squat))
           bob = rig.fig.position.y - rig.dropBase + squatHipDrop(squat) * heightScale
         }
-        if (state.climb) animator.setPose(rig, climbPose(state.climb))
+        if (state.swim) animator.setPose(rig, swimPose(state.swim))
+        else if (state.climb) animator.setPose(rig, climbPose(state.climb))
         else if (state.fixture) animator.setPose(rig, fixturePose(state.fixture))
         else if (state.push) animator.setPose(rig, pushingPose(state.push))
         else if (state.door) animator.setPose(rig, doorPose(state.door))
@@ -1199,6 +1237,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       }
       const lay = seat?.pose === 'lie' ? clamp((seat.progress ?? 1) * 2 - 1, 0, 1) : 0
       if (seat && lay > 0) layBody(seat.surface, lay)
+      else if (state.swim && !down && !seat) swimBody(state.swim.moving)
       else placeBody(fall, state.fallForward)
       placeFeet(down || seat ? 0 : (state.rise ?? 0), down || seat || state.crouch ? 0 : Math.min(1, Math.max(0, state.squat ?? 0)))
       const clipDt = dt * (state.clipRate ?? 1)
@@ -1206,7 +1245,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       const cascadeDt = run && !run.clip.loop ? clipDt * clipCascade : dt
       const targetWithoutBob = rig.fig.position.y - bob
       // the squat and the rise were eased by their driver: carried through the cascade, not eased twice (`PACED_BY_POSTURE`); a pose over them (a climb, a door) is not theirs
-      const posedOver = down || seat || state.crouch || state.climb || state.fixture || state.push || state.door
+      const posedOver = down || seat || state.crouch || state.climb || state.swim || state.fixture || state.push || state.door
       if (smooth) carryPaced(posedOver ? null : Math.min(1, Math.max(0, state.squat ?? 0)), down || seat ? null : (state.rise ?? 0))
       if (smooth) animator.cascade(rig, cascadeDt)
       // looking down the head bends forward on the neck, as a person's does to see their own body: on top of the pose, smoothed like the head, taken off again

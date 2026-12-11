@@ -28,7 +28,10 @@ const wallAt =
 
 const useOf = (weaponId: string, index = 0): Use => {
   const weapon = arsenal.create(weaponId)
-  const result = weapon.trigger(ORIGIN, AIM, 0, false)
+  const first = weapon.trigger(ORIGIN, AIM, 0, false)
+  // one lit by hand (a molotov's rag) is held until it catches before it is thrown
+  const lighting = arsenal.explosives.get(weapon.def.action.kind === 'throwable' ? (weapon.def.action.explosive ?? '') : '')?.ignition?.seconds ?? 0
+  const result = lighting > 0 ? weapon.trigger(ORIGIN, AIM, lighting, true) : first
   const use = (weapon.release(ORIGIN, AIM) ?? result).uses[index] ?? result.uses[index]
   if (!use) throw new Error(`${weaponId} gave no use at ${index}`)
   return use
@@ -212,7 +215,7 @@ describe('throwables', () => {
 
   it('a molotov explodes on the first hit and leaves fire on an area of 4 m for 9 s (jogo.js fogoRes, 68068)', () => {
     const use = useOf('molotov')
-    expect(use).toMatchObject({ kind: 'throw', trigger: 'impact', fuse: 0, fire: { radius: 4, seconds: 9 } })
+    expect(use).toMatchObject({ kind: 'throw', trigger: 'impact', fire: { radius: 4, seconds: 9 } })
     const detonation = detonationOf(run(bodyOf(use), GROUND))
     expect(detonation?.cause).toBe('impact')
     expect(detonation?.fire).toEqual({ temperature: 700, radius: 4, seconds: 9 })

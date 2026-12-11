@@ -150,6 +150,8 @@ export interface Player {
   hold(held: boolean): void
   /** Seated, the body stays at the height its pose set: what it sits on is not a step to climb and it does not fall. */
   setSeated(seated: boolean): void
+  /** Afloat (swimming), the body stays where its pose put the eye, over the floor or not, and does not fall. */
+  setAfloat(afloat: boolean): void
   /** Lowers the eye by this many metres, eased (bending over something low); 0 stands up. */
   setBend(metres: number): void
   /** Turns the eye down by this many radians over the look, the look itself kept (the eyes on the food raised to the mouth); 0 looks where the look is. */
@@ -462,6 +464,9 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     engine: o.engine !== undefined,
     setSeated(value) {
       locomotion.setSeated(value)
+    },
+    setAfloat(value) {
+      locomotion.setAfloat(value)
     },
     setBend(metres) {
       bendTarget = metres

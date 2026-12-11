@@ -47,9 +47,29 @@ describe('heightRange: the exact bounds of the ground over a rectangle', () => {
     expect(farAway.high - farAway.low).toBe(0)
   })
 
-  it('is unknown where the terrain does not hold the whole rectangle (the host owns the ground past its edge)', () => {
-    const terrain = ground()
+  it('is unknown past the edge only where the host owns the ground there (its baseHeight)', () => {
+    const terrain = createTerrain({ bounds: [-5, -5, 5, 5], cellSize: 0.1, layout: { surface: 'dirt' }, baseHeight: (x) => x * 0.01 })
     expect(terrain.heightRange(4, 6, 0, 1)).toBeNull()
     expect(terrain.heightRange(-6, 0, 0, 1)).toBeNull()
+    expect(terrain.heightRange(20, 22, 20, 22)).toBeNull()
+  })
+
+  it('past the edge without a baseHeight the ground is level at 0, a bound like any other: a tile there is proved level, not read point by point', () => {
+    const terrain = ground()
+    expect(terrain.heightRange(20, 22, -1, 1)).toEqual({ low: 0, high: 0 })
+    expect(terrain.heightRange(-60, -58, 30, 32)).toEqual({ low: 0, high: 0 })
+    expect(terrain.heightAt(21, 0)).toBe(0)
+  })
+
+  it('a rectangle across the edge holds both the vertices inside and the level ground past it', () => {
+    const terrain = ground()
+    terrain.dig({ x: 4.5, z: 0.5, depth: 0.2 })
+    const range = terrain.heightRange(4, 6, 0, 1)
+    expect(range).not.toBeNull()
+    const read = sampled(terrain, 4, 6, 0, 1)
+    expect(range!.low).toBeLessThanOrEqual(read.low)
+    expect(range!.high).toBeGreaterThanOrEqual(read.high)
+    expect(range!.low).toBeLessThan(0)
+    expect(range!.high).toBe(0)
   })
 })

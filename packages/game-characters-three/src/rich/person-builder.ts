@@ -15,6 +15,7 @@ import { FACE_FEATURES } from './accessories/face-features'
 import { buildHand, buildPalm } from './accessories/hands'
 import { HAND_ITEMS } from './accessories/hand-items'
 import { HATS } from './accessories/hats'
+import { createHatFitter } from './accessories/hat-on-head'
 import { EXTRAS } from './accessories/extras'
 import type { LightBudget, SourceHandle } from '@adatechnology/game-render-three'
 import { withLimbs } from './limbs'
@@ -53,6 +54,7 @@ export const createPersonBuilder = (host: Three, options: PersonBuilderOptions =
   const EYE: Record<string, number> = { ...PAGE_EYES, ...options.zombieEyes }
   const T = THREE
   const ZSKIN2 = new T.Color(0x6f7a5c)
+  const wearHatOnHead = createHatFitter(THREE)
   function build(sp: PersonSpec, idx?: number): PersonCharacter {
   const root=new THREE.Group();
   const rawH=sp.heightMetres!=null?heightFactor(sp.heightMetres):(sp.h||1);
@@ -119,7 +121,10 @@ export const createPersonBuilder = (host: Three, options: PersonBuilderOptions =
   for (const feature of FACE_FEATURES) if (feature.ids.some((id) => f.includes(id))) feature.apply({ THREE, PI, Hd, add, Bx, cmat, hc, sp, f, scaleHex });
   // hats
   if(sp.hat){const k=sp.hat.k,c=cmat(sp.hat.c);
+    const drawnBefore=new Set(Hd.children);
     HATS.find((hat) => hat.kinds.includes(k))?.apply({ THREE, PI, Hd, add, Bx, cmat, cap, c, k, sp });
+    const meshesOf=(material:THREE_NS.Material):THREE_NS.Mesh[]=>Hd.children.filter((child):child is THREE_NS.Mesh=>(child as THREE_NS.Mesh).isMesh&&(child as THREE_NS.Mesh).material===material);
+    wearHatOnHead({space:Hd,centre:head.position.clone(),hat:Hd.children.filter((child)=>!drawnBefore.has(child)),skin:meshesOf(skinM),hair:meshesOf(hc),kind:k,key:JSON.stringify([hs,f,{...sp.hat,c:undefined}])});
   }
   // arms: shoulder -> elbow -> hand
   const arms: ArmRig[]=[];
