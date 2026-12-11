@@ -1,0 +1,84 @@
+/**
+ * A survivor's hat worn as any covering of the kit is worn: drawn at the page's size, it is then carried out to hold the skin of the head (`encloseHead`) and the hair under it
+ * is pressed under it (`tuckHair`), or a cloth hat lies over it, so neither the scalp nor the hair comes out through the crown.
+ */
+import { encloseHead } from '../../player/outfit-enclose'
+import { smoothNormals, subdivided, trianglesIn } from '../../player/outfit-surface'
+import { tuckHair } from '../../player/outfit-tuck'
+import { markShared } from '@adatechnology/game-shapes-three'
+
+import type { Three, THREE_NS } from '../../three'
+
+/** Cloth hats lie over the hair (a beret over a bun, a bandana over an afro); a stiff shell presses the hair under it instead. */
+const CLOTH_KINDS: ReadonlySet<string> = new Set(['beret', 'bandana'])
+/** The longest edge of a cloth hat (m, in its own space): cloth bends anywhere, so it is drawn fine enough to follow what it lies over. */
+const CLOTH_STEP = 0.02
+
+const meshesUnder = (root: THREE_NS.Object3D): THREE_NS.Mesh[] => {
+  const meshes: THREE_NS.Mesh[] = []
+  root.traverse((object) => (object as THREE_NS.Mesh).isMesh && meshes.push(object as THREE_NS.Mesh))
+  return meshes
+}
+const drapeable = (THREE: Three, mesh: THREE_NS.Mesh): void => {
+  const fine = subdivided(THREE, mesh.geometry, CLOTH_STEP)
+  smoothNormals(THREE, fine)
+  mesh.geometry.dispose()
+  mesh.geometry = fine
+}
+
+export type HatOnHeadParams = {
+  /** The group the head is drawn in (the page's `Hd`): the hat, the skin and the hair are its children. */
+  readonly space: THREE_NS.Object3D
+  /** The middle of the head, in `space`. */
+  readonly centre: THREE_NS.Vector3
+  readonly hat: readonly THREE_NS.Object3D[]
+  readonly skin: readonly THREE_NS.Mesh[]
+  readonly hair: readonly THREE_NS.Mesh[]
+  readonly kind: string
+  /** What else decides the drawn head under the hat (hair style, face features, the hat's extras): two heads with the same key are drawn the same. */
+  readonly key: string
+}
+
+const fitHatOnHead = (THREE: Three, params: HatOnHeadParams): void => {
+  const { space, centre, hat, hair, kind } = params
+  if (hat.length === 0) return
+  space.updateWorldMatrix(true, true)
+  const skin = params.skin.map((mesh) => trianglesIn(THREE, mesh, space))
+  if (CLOTH_KINDS.has(kind)) {
+    for (const mesh of hat.flatMap(meshesUnder)) drapeable(THREE, mesh)
+    const under = [...skin, ...hair.map((mesh) => trianglesIn(THREE, mesh, space))]
+    for (const part of hat) encloseHead(THREE, part, { skin: under, space, centre })
+    return
+  }
+  for (const part of hat) encloseHead(THREE, part, { skin, space, centre })
+  // every survivor hat is open below, the motorcycle helmet too: hair the shell does not hold comes out under its rim
+  tuckHair(THREE, { hair, cover: hat, space, centre, isOpen: true, skin: skin.flat() })
+}
+
+/** The meshes a fitted hat changes, in a fixed order: the hat's own and the hair's. */
+const fittedMeshesOf = (params: HatOnHeadParams): THREE_NS.Mesh[] => [...params.hat.flatMap(meshesUnder), ...params.hair]
+
+/**
+ * A survivor's head is drawn the same for the same hat, hair and face (the builder scales the body around it), so the fit is made once per such head and its geometry shared,
+ * marked so releasing one survivor does not free what the others draw.
+ */
+export const createHatFitter = (THREE: Three): ((params: HatOnHeadParams) => void) => {
+  const fitted = new Map<string, readonly THREE_NS.BufferGeometry[]>()
+  return (params) => {
+    if (params.hat.length === 0) return
+    const meshes = fittedMeshesOf(params)
+    const key = `${params.kind}|${meshes.length}|${params.key}`
+    const known = fitted.get(key)
+    if (known) {
+      meshes.forEach((mesh, index) => {
+        mesh.geometry.dispose()
+        mesh.geometry = known[index] as THREE_NS.BufferGeometry
+      })
+      return
+    }
+    fitHatOnHead(THREE, params)
+    const geometries = fittedMeshesOf(params).map((mesh) => mesh.geometry)
+    markShared(...geometries)
+    fitted.set(key, geometries)
+  }
+}
