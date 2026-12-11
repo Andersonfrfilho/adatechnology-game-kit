@@ -2729,6 +2729,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   let heldName = ''
   let heldYaw = 0
   let heldTilt = 0
+  const restTilt = (): number => {
+    const id = entries.held?.item?.id ?? entries.held?.so.itemId ?? ''
+    return id === 'remote_control' || id === 'item_remote_control' || id === 'car_alarm_remote' || id === 'item_car_alarm_remote' ? 1.75 : 0
+  }
   let tiltKey = 0
   const heldLocal = new THREE.Vector3()
   const heldSize = new THREE.Vector3(0.2, 0.2, 0.2)
@@ -3079,7 +3083,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     piece.held = true
     piece.sleeping = false
     heldYaw = 0
-    heldTilt = 0
+    heldTilt = restTilt()
     heldVel[0] = heldVel[1] = heldVel[2] = 0
     playSound(pickupSoundOf(entries.held?.item?.sounds, world.materials.get(heaviestMaterial(objectId) ?? '')), point, Math.min(1, 0.45 + kg * 0.1))
     action('grab', t('act.grab', { name: heldName, kg: num(kg, 1) }), { objectId, itemId: entryOf(objectId)?.so.itemId, data: { massKg: Math.round(kg * 10) / 10, ...(hands ? { hands } : {}) } })
@@ -3924,8 +3928,11 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     else player.takeWish()
     stepAvatar(isPaused ? 0 : dt)
     stepFeet(isPaused ? 0 : dt)
-    if (tiltKey || heldTilt > 0) {
-      heldTilt = Math.max(0, Math.min(2.4, heldTilt + (tiltKey ? 2.2 : -3) * dt))
+    const baseTilt = restTilt()
+    if (tiltKey || heldTilt !== baseTilt) {
+      heldTilt = tiltKey
+        ? Math.min(2.4, heldTilt + 2.2 * dt)
+        : Math.max(baseTilt, heldTilt - 3 * dt)
     }
     // a click that was pressed and let go between two frames still counts (useFirst stays until a frame reads it)
     if ((useHeld || useFirst) && !isPaused && !push.active) {

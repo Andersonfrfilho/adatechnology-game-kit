@@ -162,7 +162,12 @@ export const createWeaponThrow = (host: WeaponThrowHost): WeaponThrow => {
       if (!tool) return false
       host.carried.set(null)
       host.release(tool.weaponId)
-      const objectId = respawnAt(tool.itemId, tool.saved, point, host.feet().yaw)
+      const yaw = host.feet().yaw
+      // cast_iron_skillet's pan bowl is centered at local x = -0.09 m (handle extends to +X), so shift spawn by +0.09 m along local +X to center the pan on the burner
+      const at: Vec3 = tool.itemId === 'cast_iron_skillet' || tool.itemId === 'item_cast_iron_skillet'
+        ? [point[0] + 0.09 * Math.cos(yaw), point[1], point[2] - 0.09 * Math.sin(yaw)]
+        : point
+      const objectId = respawnAt(tool.itemId, tool.saved, at, yaw)
       host.free('hand')
       host.report('drop', { objectId, itemId: tool.itemId, name: tool.name })
       return true
