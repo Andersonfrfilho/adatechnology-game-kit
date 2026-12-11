@@ -8,7 +8,7 @@ import { bodyMass, FIRST_PERSON_LAYER, KNOCK_CHEST, KNOCK_DOWN_SPEED, knockOf, s
 import type { ClipSample, ControlledHand, HostGesture } from '@adatechnology/game-contracts'
 import { blowOfTool, createBodySounds, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
-import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
+import { arbitrateHands, dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
 import { canChangeMeleeHands, canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
 import { aimHandUse, HAND_USES, handUseForSide, handUseStoops } from '@adatechnology/game-items'
 import { createUseHands, handsHudUses } from './use-hands'
@@ -1684,12 +1684,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const doorHand = doors.handTargets()
     // a thing used in the weapon hand (a drink) moves the arm by its own pose, and so does a use with nothing in the hands (water from the cupped hands)
     const used = useHands.work()
-    const carry = used && !heldPiece && !offHand.piece ? emptyUseHands(used, useEye(), player.yaw) : used && useHands.inView() ? (heldPiece && heldHands.grip ? usedPoseTargets({ position: useAt.position, turn: useAt.target, grip: heldHands.grip, body: used.body, hand: useHands.hand(), palms: used.palms === true, rest: lent.source?.() ?? null, ...(used.otherHand ? { other: (holding) => used.otherHand?.({ holding, middle: [useAt.position.x, useAt.position.y, useAt.position.z], eye: useEye().position.toArray(), yaw: player.yaw, hand: useHands.hand() }) ?? null } : {}) }) : null) : heldHands.targets
-    // a control worked by hand (a button, a knob, a switch) puts the free hand on it over what the hands do already (CLAUDE.md §18)
-    // the hand on a leaf is only the working one: the other keeps the weapon or the thing it holds
-    const held = heldPiece ? (twistHand ?? carry) : (carry ?? lent.source?.() ?? null)
-    const railHands = push.active ? null : climbing.handTargets()
-    const targets = push.active ? null : railHands ?? gestureHands.targets(offHand.targets(doorHand ? { ...(held ?? {}), ...doorHand } : held, useHands.other()))
+    // which target each hand follows (a control worked by hand puts the free hand on it over what the hands do already, CLAUDE.md §18): the SDK's one rule (CLAUDE.md §17)
+    const { targets, rails: railHands } = arbitrateHands({ pushing: push.active, rails: () => climbing.handTargets(), door: doorHand, piece: heldPiece !== null, offPiece: Boolean(offHand.piece), carry: () => heldHands.targets, twist: twistHand, tool: () => lent.source?.() ?? null, offHand: (base) => offHand.targets(base, useHands.other()), gesture: (base) => gestureHands.targets(base),
+      use: used ? { inView: () => useHands.inView(), bare: () => emptyUseHands(used, useEye(), player.yaw), withPiece: () => { const grip = heldHands.grip; return grip ? usedPoseTargets({ position: useAt.position, turn: useAt.target, grip, body: used.body, hand: useHands.hand(), palms: used.palms === true, rest: lent.source?.() ?? null, ...(used.otherHand ? { other: (holding) => used.otherHand?.({ holding, middle: [useAt.position.x, useAt.position.y, useAt.position.z], eye: useEye().position.toArray(), yaw: player.yaw, hand: useHands.hand() }) ?? null } : {}) }) : null } } : null })
     lastHand = {
       // on a ladder the hands follow the rails whatever the empty hands' own stance (fists) would hold them in
       stance: push.active || doorHand || gestureHands.busy || railHands ? 'hold' : (handStances[toolId] ?? (targets ? 'hold' : 'relaxed')),

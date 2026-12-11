@@ -56,6 +56,8 @@ export { GESTURE_ARM_REACH, GESTURE_CARRY_SHARE, GESTURE_TIMING, braceHandPose, 
 export { isHeldAsBar, staffTargets, supportDistanceOf, supportHandOf } from './staff-hold'
 export type { StaffParams } from './staff-hold'
 export { createGestureHands } from './gesture-hands'
+export { arbitrateHands } from './hand-arbitration'
+export type { HandArbitration, HandSources, HandUse } from './hand-arbitration'
 export type { GestureBody, GestureHandDeps, GestureHands, GestureRefusal, GestureStart, GestureStartResult } from './gesture-hands'
 export { REACH, REACH_LINGER, REACH_POSTURE_SECONDS, createReachBody, createReachPosture, planReach, reachStandOff } from './reach'
 export { bodyClear, standWithRoom } from './reach-room'
