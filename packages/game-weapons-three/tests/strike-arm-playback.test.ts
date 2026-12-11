@@ -48,10 +48,8 @@ const trackHand = (track: HandStrikeTrack, out: THREE.Quaternion): void => {
   while (k < track.count - 2 && track.times[k + 1]! <= track.time) k++
   const span = track.times[k + 1]! - track.times[k]!
   const share = span > 0 ? Math.max(0, Math.min(1, (track.time - track.times[k]!) / span)) : 0
-  // the shoulder the march hung the arm from then: its shoulder blade slid as the track says
-  const shoulder: [number, number, number] = [0, 1, 2].map((i) => track.shoulder[i]! + track.slides[k * 3 + i]! + (track.slides[(k + 1) * 3 + i]! - track.slides[k * 3 + i]!) * share) as [number, number, number]
-  armBlend(spec, shoulder, track.states, k * ARM_STATE_SIZE, track.states, (k + 1) * ARM_STATE_SIZE, share, state, 0)
-  armForward(spec, shoulder, state, 0, pose, 0)
+  armBlend(spec, track.shoulder, track.states, k * ARM_STATE_SIZE, track.states, (k + 1) * ARM_STATE_SIZE, share, state, 0)
+  armForward(spec, track.shoulder, state, 0, pose, 0)
   out.set(pose[6]!, pose[7]!, pose[8]!, pose[9]!).premultiply(new THREE.Quaternion().fromArray(track.chest.quaternion))
 }
 

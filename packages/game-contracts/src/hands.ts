@@ -135,7 +135,7 @@ export interface HandStrike {
 }
 
 /** The layout of `HandStrikeTrack` its readers know: a reader of another version reaches the targets instead. */
-export const HAND_STRIKE_TRACK_VERSION = 2
+export const HAND_STRIKE_TRACK_VERSION = 1
 /** Numbers of one sample of `HandStrikeTrack.states` (the arm chain's state: the wrist, the elbow's swivel, the forearm's twist, the wrist's two swings). */
 export const HAND_STRIKE_TRACK_STATE = 7
 
@@ -153,13 +153,8 @@ export interface HandStrikeTrack {
   readonly count: number
   readonly times: Float64Array
   readonly states: Float64Array
-  /** The shoulder joint the arm was marched from (chest-local), with its shoulder blade at rest. */
+  /** The shoulder joint the arm was marched from (chest-local). */
   readonly shoulder: Vec3
-  /**
-   * The shoulder blade's slide at each sample (chest-local metres, 3 a sample): the shoulder that sample's arm hangs from is `shoulder` plus it. The arm reaches no farther than its
-   * bones; a wrist farther off is reached by the shoulder blade sliding toward it (protraction and elevation), within the slide the arm's shell counts (`ArmShell.far`).
-   */
-  readonly slides: Float64Array
   readonly bones: ArmBones
   /**
    * The direction (chest-local, unit) the arm's elbow swivel is measured from (`ArmChainSpec.reference`): the mean of the blow's shoulder-to-wrist lines, so no line of the blow
