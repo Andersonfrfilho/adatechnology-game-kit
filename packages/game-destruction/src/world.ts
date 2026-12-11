@@ -37,7 +37,7 @@ import type { ShapeRayInto } from './ray-into'
 import type { DestructibleImpl } from './contracts'
 import { assemblyFlex } from './assembly-flex'
 import type { FlexJoint, FlexPart } from './assembly-flex'
-import { boundsInFrame, boundsTouch, rayMissesBounds, sphereTouchesBounds, SWEEP_BROAD_SLACK, sweptBounds } from './sweep-broad-phase'
+import { boundsInFrame, boundsTouch, grownBy, rayMissesBounds, sphereTouchesBounds, SWEEP_BROAD_SLACK, sweptBounds } from './sweep-broad-phase'
 import type { SweepBounds } from './sweep-broad-phase'
 import { hostedPieces, hostedSolids, hostedStandIns } from './hosted-solids'
 import type { HostedSolid } from './hosted-solids'
@@ -2980,10 +2980,17 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (!bounds) return null
     const scoped: ObjRT[] = []
     const parts = new Map<ObjRT, PartRT[]>()
-    for (const o of objects.values()) {
+    // the ray grid names the objects whose sphere may reach the bounds (grown once more by the slack the sphere test below adds), in the world's order: a sweep in
+    // a room of three hundred objects looked at every one of them, at every piece that slid, every step
+    const gathered = objectsInBox(grownBy(bounds, SWEEP_BROAD_SLACK))
+    const among = gathered >= 0 ? gridHits : objectsInOrder()
+    const amongCount = gathered >= 0 ? gathered : among.length
+    broadVisits = amongCount
+    for (let oi = 0; oi < amongCount; oi++) {
+      const o = among[oi]!
       if (!sphereTouchesBounds(bounds, worldCentreOf(o), o.br + SWEEP_BROAD_SLACK)) continue
       const local = boundsInFrame(bounds, o.st.position, o.st.rotation)
-      const near = o.parts.filter((p) => !isLost(p) && !ignore.has(`${o.id}\0${p.spec.id}`) && sphereTouchesBounds(local, p.pos, p.bound + PART_BOUND_SLACK + SWEEP_BROAD_SLACK))
+      const near = o.parts.filter((p) => !isLost(p) && (ignore.size === 0 || !ignore.has(`${o.id}\0${p.spec.id}`)) && sphereTouchesBounds(local, p.pos, p.bound + PART_BOUND_SLACK + SWEEP_BROAD_SLACK))
       if (near.length === 0) continue
       scoped.push(o)
       parts.set(o, near)
@@ -3002,7 +3009,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /** Counts of the `sweepBox` running now (`sweepProbe`); null outside one, so no other ray pays for them. */
   let sweepCounts: { objectVisits: number; partVisits: number; shapeTests: number; shapeTested: Set<string> } | null = null
-  let lastSweep: SweepProbe = { objectVisits: 0, partVisits: 0, shapeTests: 0, shapeTested: [] }
+  let lastSweep: SweepProbe = { objectVisits: 0, partVisits: 0, shapeTests: 0, shapeTested: [], broadVisits: 0 }
+  /** Objects the broad phase of the sweep running now looked at (`SweepProbe.broadVisits`). */
+  let broadVisits = 0
 
   /** The grid over each big object's part spheres, kept until a part is added or posed. */
   const partGrids = new WeakMap<ObjRT, { readonly count: number; readonly poses: number; readonly grid: PartGrid }>()
@@ -3108,14 +3117,18 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * The ray grid: each object's bounding sphere in the cells of `RAY_CELL` metres its box covers, so a short ray (the air's step, below the engine's broad
    * phase) asks only the objects in the cells its segment's box covers instead of every object of a house. An object bigger than `RAY_GRID_BIG` cells a side
    * (the ground) or outside the grid's reach is always asked. Kept, not rebuilt: an object is placed again only when it moved (`markMoved`) or the set of
-   * objects changed; the cells' arrays are kept and reused, so a steady frame allocates nothing here.
+   * objects changed; the cells' arrays are kept and reused, so a steady frame allocates nothing here. A cell is a metre: the rays it serves are a few centimetres
+   * (the air's steps, a piece's slide) among debris a hand apart, and at 2 m each of them looked at some 37 objects of a blast's room besides the big ones.
    */
-  const RAY_CELL = 2
-  const RAY_GRID_BIG = 4
-  /** Cells a side the grid reaches each way from the origin: 512 cells of 2 m, ±1 km. The cell key stays a small integer (`ix + iy·1024 + iz·1024²` < 2³⁰). */
-  const RAY_GRID_HALF = 512
-  /** A ray whose box covers more cells than this scans every object (what the grid would gather is most of them). */
-  const RAY_GRID_MAX_CELLS = 64
+  const RAY_CELL = 1
+  /** An object whose sphere spans this many cells on a side (8 m) is always asked, not placed: the house, the ground. */
+  const RAY_GRID_BIG = 8
+  /** Cells the grid reaches each way from the origin across the ground: 1024 cells of 1 m, ±1 km, as when a cell was 2 m. */
+  const RAY_GRID_HALF = 1024
+  /** Cells it reaches up and down: ±128 m (a tower, a crater). The cell key stays a small integer (`ix + iz·2048 + iy·2048²` < 2³⁰). */
+  const RAY_GRID_HALF_UP = 128
+  /** A ray whose box covers more cells than this scans every object (what the grid would gather is most of them): 512 m³, as before the cell was a metre. */
+  const RAY_GRID_MAX_CELLS = 512
   interface GridSpan {
     x0: number
     y0: number
@@ -3136,7 +3149,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   // `| 0`: a whole number held as a small integer, so the key of a cell is never a heap number (a key that is one allocates at every lookup)
   const cellOf = (v: number): number => Math.floor(v / RAY_CELL) | 0
   const inGrid = (c: number): boolean => c >= -RAY_GRID_HALF && c < RAY_GRID_HALF
-  const cellKey = (ix: number, iy: number, iz: number): number => (ix + RAY_GRID_HALF + (iy + RAY_GRID_HALF) * 1024 + (iz + RAY_GRID_HALF) * 1048576) | 0
+  const inGridUp = (c: number): boolean => c >= -RAY_GRID_HALF_UP && c < RAY_GRID_HALF_UP
+  const cellKey = (ix: number, iy: number, iz: number): number => (ix + RAY_GRID_HALF + (iz + RAY_GRID_HALF) * 2048 + (iy + RAY_GRID_HALF_UP) * 4194304) | 0
   const cellAt = (key: number): ObjRT[] => {
     let cell = gridCells.get(key)
     if (!cell) {
@@ -3171,7 +3185,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const r = o.br
     const x0 = cellOf(c[0] - r), y0 = cellOf(c[1] - r), z0 = cellOf(c[2] - r)
     const x1 = cellOf(c[0] + r), y1 = cellOf(c[1] + r), z1 = cellOf(c[2] + r)
-    const big = !(x1 - x0 < RAY_GRID_BIG && y1 - y0 < RAY_GRID_BIG && z1 - z0 < RAY_GRID_BIG) || !(inGrid(x0) && inGrid(y0) && inGrid(z0) && inGrid(x1) && inGrid(y1) && inGrid(z1))
+    const big = !(x1 - x0 < RAY_GRID_BIG && y1 - y0 < RAY_GRID_BIG && z1 - z0 < RAY_GRID_BIG) || !(inGrid(x0) && inGridUp(y0) && inGrid(z0) && inGrid(x1) && inGridUp(y1) && inGrid(z1))
     if (span?.placed && span.big === big && (big || (span.x0 === x0 && span.y0 === y0 && span.z0 === z0 && span.x1 === x1 && span.y1 === y1 && span.z1 === z1))) return
     if (span) unplace(o, span)
     else {
@@ -3236,9 +3250,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   const objectsNear = (origin: Vec3, d: Vec3, maxDist: number): number => {
     if (!(maxDist < Infinity)) return -1
     const ex = origin[0] + d[0] * maxDist, ey = origin[1] + d[1] * maxDist, ez = origin[2] + d[2] * maxDist
-    const x0 = cellOf(Math.min(origin[0], ex)), y0 = cellOf(Math.min(origin[1], ey)), z0 = cellOf(Math.min(origin[2], ez))
-    const x1 = cellOf(Math.max(origin[0], ex)), y1 = cellOf(Math.max(origin[1], ey)), z1 = cellOf(Math.max(origin[2], ez))
-    if (!(inGrid(x0) && inGrid(y0) && inGrid(z0) && inGrid(x1) && inGrid(y1) && inGrid(z1))) return -1
+    return objectsInCells(cellOf(Math.min(origin[0], ex)), cellOf(Math.min(origin[1], ey)), cellOf(Math.min(origin[2], ez)), cellOf(Math.max(origin[0], ex)), cellOf(Math.max(origin[1], ey)), cellOf(Math.max(origin[2], ez)))
+  }
+  /** `objectsNear` for a box (a sweep's bounds): the objects whose sphere may reach it, or -1 when it covers too many cells or reaches past the grid. */
+  const objectsInBox = (bounds: SweepBounds): number =>
+    objectsInCells(cellOf(bounds.min[0]), cellOf(bounds.min[1]), cellOf(bounds.min[2]), cellOf(bounds.max[0]), cellOf(bounds.max[1]), cellOf(bounds.max[2]))
+  const objectsInCells = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): number => {
+    if (!(inGrid(x0) && inGridUp(y0) && inGrid(z0) && inGrid(x1) && inGridUp(y1) && inGrid(z1))) return -1
     if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > RAY_GRID_MAX_CELLS) return -1
     refreshGrid()
     const stamp = ++gridQuery
@@ -7626,6 +7644,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       let best: RayHit | null = null
       const origins = sweepOrigins(box, d, options.spacing ?? 0.2)
       const length = distance + SWEEP_BACK
+      broadVisits = 0
       const scope = broadPhase ? (sweepScope(origins, d, length, ignore) ?? undefined) : undefined
       const counts = { objectVisits: 0, partVisits: 0, shapeTests: 0, shapeTested: new Set<string>() }
       sweepCounts = counts
@@ -7637,7 +7656,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         }
       } finally {
         sweepCounts = null
-        lastSweep = { objectVisits: counts.objectVisits, partVisits: counts.partVisits, shapeTests: counts.shapeTests, shapeTested: [...counts.shapeTested] }
+        lastSweep = { objectVisits: counts.objectVisits, partVisits: counts.partVisits, shapeTests: counts.shapeTests, shapeTested: [...counts.shapeTested], broadVisits }
       }
       return best
     },

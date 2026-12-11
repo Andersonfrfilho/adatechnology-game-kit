@@ -1,5 +1,5 @@
 import type * as THREE_NS from 'three'
-import type { AreaPlacement, BenchChange, DestructibleSpec, HandTargets, HostTool, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
+import type { AreaPlacement, BenchChange, DestructibleSpec, HandTargets, HostLiquid, HostTool, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
 import type { EngineSink } from '@adatechnology/game-audio'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import { createArsenal, genericWeapons, roundsToWarningOf } from '@adatechnology/game-weapons'
@@ -483,6 +483,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
         aim: () => accessories.aimProgress,
         motion: () => ({ speed: lent.player().speed, running: lent.player().running }),
         ...(lent.effects ? { effects: lent.effects } : {}),
+        ...(lent.holdLiquid ? { holdLiquid: (object: THREE_NS.Object3D, liquid: HostLiquid) => lent.holdLiquid?.(object, liquid) ?? (() => undefined) } : {}),
         ...(lent.particleLimit ? { particleLimit: lent.particleLimit } : {}),
         ...(isPhysicsServices(lent.physics) ? { physics: lent.physics.world } : {}),
         ...(isLightBudget(lent.lights) ? { lights: lent.lights } : {}),
