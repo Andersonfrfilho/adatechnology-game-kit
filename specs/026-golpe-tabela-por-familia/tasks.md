@@ -72,3 +72,7 @@ commit isolado que diz se é raiz ou remendo. Nenhum teto sobe. Mesmo passo falh
       decidir se o núcleo `arm-chain` vira uma cadeia genérica de dois ossos (quadril/joelho/tornozelo com os seus limites) antes de desenhar o golpe. Chute frontal (empurra,
       já existe empurrão no `game-player`?) e defesa com a canela; equilíbrio: o corpo fica num pé só, o clipe do corpo tem de acompanhar. Destro e canhoto, 1ª e 3ª pessoa.
       Depois dos golpes de mão (T1.12).
+- [ ] T1.14 **Levar golpe** (dono, 2026-12-11: "a levada de golpes"; leitura da sessão: a reação do corpo de quem apanha, a confirmar). Levantar primeiro o que já existe
+      (feridas e empurrão no `game-player`, reação dos zumbis em `game-characters-undead`, §1). Reação por onde bateu (cabeça, tronco, braço, perna), de que lado e com que
+      força (massa e velocidade do golpe); golpe defendido reage diferente (a arma ou o escudo recua, o corpo quase não). Vale para jogador e para personagens, 1ª e 3ª pessoa
+      (em 1ª pessoa a câmera e os braços reagem). Guarda: toda combinação zona × lado tem reação e nenhuma atravessa os limites das juntas.
