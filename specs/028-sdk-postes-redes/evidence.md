@@ -12,3 +12,5 @@ Regra de concorrência: Fases 0–2 não alteram `packages/game-destruction*` ne
 |---|---|---|---|---|
 | T0.1 | `pro` | Concluída | `pole-port.ts` criado e exportado em `game-contracts` (`PoleDestructionPort`, `PoleAssemblySpec`, `PowerGridControl`) + `tests/pole-port.test.ts` | `build`, `typecheck`, `test` (27/27, 161 testes), `check:layers` verdes |
 | T0.2 | `pro` | Concluída | Solver `solveSpan`/`hangTail`/`spanStrength` unificado em `game-shapes/src/span.ts` (com vetores `forceFrom`/`forceTo`); `game-interactables/src/span.ts` re-exporta de `@adatechnology/game-shapes` | `game-shapes` (9/9, 206), `game-interactables` (19/19, 233), `check:layers` verdes |
+| T0.3 | `flash` | Concluída | `createSpanCord` in-place em `game-shapes-three/src/cord.ts` + delegação de `game-interactables-three/src/span-wire.ts` | `game-shapes-three` (6/6, 51), `game-interactables-three` (30/30, 807), `check:layers` verdes |
+| T0.4 | `flash_lite` | Concluída | `checkTrussStability` em `game-load-path/src/truss.ts` (tombamento por polígono de apoio/segmento + flambagem de vãos sem contraventamento) | `game-load-path` (2/2, 11), `check:layers` verdes |
