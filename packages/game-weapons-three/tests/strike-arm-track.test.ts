@@ -87,7 +87,7 @@ const measure = (id: string, hand: 'R' | 'L'): Worst => {
   const pose = new Float64Array(ARM_POSE_SIZE)
   const seen = new Set<number>()
   const check = (track: HandStrikeTrack, label: string): void => {
-    const spec = strikeArmSpecOf(track.hand, track.bones, track.right)
+    const spec = strikeArmSpecOf(track.hand, track.bones, track.reference)
     let before: ReturnType<typeof hingeOf> | null = null
     for (let k = 0; k < track.count; k++) {
       const at = k * ARM_STATE_SIZE

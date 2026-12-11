@@ -27,7 +27,7 @@ import { BUILDER_MOUTH, createBestBuilder, isShoeMesh, SHOE_ANKLE } from '../ric
 import { createRigAnimator } from '../rich/animator'
 import type { PacedPart, PoseTargets, RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
-import { ARM_REACH, createArmReach, type ReachEnvelope, type ReachEnvelopeQuery, type ReachView } from './arm-reach'
+import { ARM_REACH, createArmReach, type ArmShellSlot, type ReachEnvelope, type ReachEnvelopeQuery, type ReachView } from './arm-reach'
 import { createUpdatedPose } from './updated-pose'
 import { commitWeightsInto, createStrikeCommit, type CommitWeights, type StrikeCommitAsk } from './strike-commit'
 import { createHandWater, palmFrameOf } from './hand-water'
@@ -446,7 +446,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const posedShoulder = { R: new THREE.Object3D(), L: new THREE.Object3D() }
   let shouldersReached = false
   const trialJoint = new THREE.Vector3()
-  const shells = { R: { joint: [0, 0, 0] as [number, number, number], near: 0, far: 0, cock: 0 }, L: { joint: [0, 0, 0] as [number, number, number], near: 0, far: 0, cock: 0 } }
+  const shellSlot = (): ArmShellSlot => ({ joint: [0, 0, 0], near: 0, far: 0, cock: 0, bones: { upper: 0, fore: 0, palm: 0, right: [0, 0, 0] } })
+  const shells = { R: shellSlot(), L: shellSlot() }
   // the head and the trunk a blow's tool keeps out of (`clearance`): measured once from the meshes, in the head's and the chest's own frames, then carried into the chest's frame
   const clearanceOut = {
     spheres: [{ centre: [0, 0, 0] as [number, number, number], radius: 0 }],

@@ -50,6 +50,8 @@
   },
   "dependencies": {
     "@adatechnology/game-audio": "workspace:^",
+    "@adatechnology/game-characters": "workspace:^",
+    "@adatechnology/game-characters-three": "workspace:^",
     "@adatechnology/game-contracts": "workspace:^",
     "@adatechnology/game-floorplan-three": "workspace:^",
     "@adatechnology/game-items-three": "workspace:^",
@@ -65,7 +67,6 @@
   },
   "devDependencies": {
     "@adatechnology/game-characters-people": "workspace:^",
-    "@adatechnology/game-characters-three": "workspace:^",
     "@adatechnology/game-physics-jolt": "workspace:^",
     "@adatechnology/game-test-room": "workspace:^",
     "@adatechnology/golden-tool": "workspace:^",

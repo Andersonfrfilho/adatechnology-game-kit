@@ -124,9 +124,18 @@ export type ArmReach = {
   envelope(side: Side, query?: ReachEnvelopeQuery): ReachEnvelope
   /**
    * The arm's shell in a blow (`ArmShell`, specs/golpe-na-mira-design.md §2.4 rev. 3): the shoulder joint in the chest's frame (position and turn, no scale), `near` the palm with the
-   * elbow folded all the way, `far` where `apply` stops it (`envelope` with `strike`). Written in place.
+   * elbow folded all the way, `far` where `apply` stops it (`envelope` with `strike`), and the arm's `bones` with the body's right (chest-local) for a march of the arm. Written in place.
    */
-  shell(side: Side, out: { joint: [number, number, number]; near: number; far: number; cock: number }): { joint: [number, number, number]; near: number; far: number; cock: number }
+  shell(side: Side, out: ArmShellSlot): ArmShellSlot
+}
+
+/** An `ArmShell` written in place (`ArmReach.shell`). */
+export type ArmShellSlot = {
+  joint: [number, number, number]
+  near: number
+  far: number
+  cock: number
+  bones: { upper: number; fore: number; palm: number; right: [number, number, number] }
 }
 
 /** What the reach is asked with: a view (`ReachView`: its bend holds), the arm supporting (its own bend), a blow (`HandTargets.strike`: no view bend). */
@@ -878,9 +887,18 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     },
     shell(side, out) {
       const { near, far } = armReach.envelope(side, { strike: true })
-      const palm = lengthsOf(arms[side]).palm
-      upper.getWorldPosition(v.a)
+      const bones = lengthsOf(arms[side])
+      const palm = bones.palm
+      out.bones.upper = bones.upper
+      out.bones.fore = bones.fore
+      out.bones.palm = palm
       upper.getWorldQuaternion(q.local).invert()
+      // the body's right in the chest's frame: from the left shoulder to the right one
+      arms.R.g.getWorldPosition(v.b).sub(arms.L.g.getWorldPosition(v.a)).applyQuaternion(q.local).normalize()
+      out.bones.right[0] = v.b.x
+      out.bones.right[1] = v.b.y
+      out.bones.right[2] = v.b.z
+      upper.getWorldPosition(v.a)
       arms[side].g.getWorldPosition(v.b).sub(v.a).applyQuaternion(q.local)
       out.joint[0] = v.b.x
       out.joint[1] = v.b.y
