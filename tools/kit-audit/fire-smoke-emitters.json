@@ -239,6 +239,13 @@
       "reason": "a fumaça da lata são bolinhas de sprite; deveria ser volumetric_smoke com a cor da lata"
     },
     {
+      "file": "packages/game-test-room/src/explosives.ts",
+      "emitter": "3d:sustained-fires",
+      "count": 1,
+      "class": "3d",
+      "what": "Fogo do pano do molotov aceso na sala (o pano que queima na garrafa caída ou arremessada), pelo fogo 3D do SDK"
+    },
+    {
       "file": "packages/game-urban-three/src/runoff-cascade.ts",
       "emitter": "three:Points",
       "count": 1,
@@ -456,6 +463,20 @@
       "count": 1,
       "class": "other",
       "what": "API burst do mundo de efeitos (os chamadores estão listados)"
+    },
+    {
+      "file": "packages/game-weapons-three/src/fx/rag-lighting.ts",
+      "emitter": "3d:sustained-fires",
+      "count": 1,
+      "class": "3d",
+      "what": "Chama do isqueiro que acende o pano do molotov na mão, pelo fogo 3D do SDK"
+    },
+    {
+      "file": "packages/game-weapons-three/src/fx/wick-fire.ts",
+      "emitter": "3d:sustained-fires",
+      "count": 1,
+      "class": "3d",
+      "what": "Chama do pavio (pano aceso) do molotov na mão, pelo fogo 3D do SDK"
     },
     {
       "file": "packages/game-weapons-three/src/test-area/explosives-bench.ts",
