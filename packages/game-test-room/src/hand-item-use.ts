@@ -6,6 +6,7 @@
 import type * as THREE_NS from 'three'
 import type { HandPose, HandTargets, ModuleItemUse } from '@adatechnology/game-contracts'
 import type { ItemUsePlayer } from '@adatechnology/game-fluids'
+import { LIQUIDS } from '@adatechnology/game-fluids'
 import { createHandUse, entersTheMouth, handUseCatchAt } from '@adatechnology/game-items'
 import type { HandUseBody, HandUseDef, HandUseEvent } from '@adatechnology/game-items'
 import { edgeHand, facingHand, handPoseOnItem, itemPoseInHand, palmsHandTurn } from '@adatechnology/game-player'
@@ -236,6 +237,10 @@ export const handUsesOf = (item: TestRoomItem | undefined, defs: readonly HandUs
   if (clip === undefined || !defs.some((def) => def.id === clip)) return []
   return item?.fluid?.uses?.some((use) => use === 'eat' || use === 'drink') ? [] : [clip]
 }
+
+/** Default fluid uses for a container: only potable liquids (thirst > 0, or empty vessel) offer drink/sip; non-potable liquids (paint, fuel, bleach) only offer pour. */
+export const defaultFluidUses = (liquid: string | null | undefined): readonly string[] =>
+  !liquid || (LIQUIDS.find((entry) => entry.id === liquid)?.drink?.thirst ?? 0) > 0 ? ['drink', 'sip', 'pour'] : ['pour']
 
 /** How the hand holds the item besides its size (game-player `ItemGripOptions`): upright when it stands on its base, toward its base when it goes into the mouth. */
 export const holdOptionsOf = (item: TestRoomItem | undefined, defs: readonly HandUseDef[]): { readonly upright: boolean; readonly intoTheMouth: boolean; readonly supportDistance?: number } => {

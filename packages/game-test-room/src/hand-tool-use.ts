@@ -19,6 +19,8 @@ export type HandToolEffectsOptions = {
   readonly sound: (key: string, point: [number, number, number], volume: number) => void
   /** Turns the key in the lock of the leaf in reach, when there is one. */
   readonly turnKey: () => KeyTurn
+  /** Toggles a nearby device when pressing a remote control. */
+  readonly press?: (objectId: string) => boolean
 }
 
 export type HandToolEffects = {
@@ -76,6 +78,7 @@ export const createHandToolEffects = (options: HandToolEffectsOptions): HandTool
   const { THREE } = options
   const lit = new Map<string, Lit>()
   let clock = 0
+  let lastPress = -1
   const at = (root: THREE_NS.Object3D): [number, number, number] => {
     const p = root.getWorldPosition(new THREE.Vector3())
     return [p.x, p.y, p.z]
@@ -123,6 +126,10 @@ export const createHandToolEffects = (options: HandToolEffectsOptions): HandTool
         return 'effect.dressed'
       case 'press':
         options.sound('button_press', at(root), 0.4)
+        if (clock - lastPress > 0.5) {
+          lastPress = clock
+          options.press?.(objectId)
+        }
         return 'effect.device_pressed'
       default:
         return undefined
