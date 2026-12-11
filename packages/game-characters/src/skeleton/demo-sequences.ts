@@ -79,7 +79,8 @@ const WALK = cycle('walk', 'Walk cycle (demo keys)', 'Ciclo de caminhada (quadro
 const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de demonstração)', 0.7, [[0, 40, 20, 5], [0.12, 25, 35, -5], [0.35, -10, 20, -10], [0.5, -20, 70, -25], [0.65, 10, 115, -10], [0.82, 45, 80, 5], [0.92, 48, 35, 8], [1, 40, 20, 5]], { swing: 45, elbow: 90 }, { lean: 12, twist: 10 }, 0.06)
 
 const REST = {}
-const toeTouch = mix({ 'pelvis.flexion': 70, 'lumbar.flexion': 30, 'thoracic.flexion': 20, 'neck.flexion': 20 }, lr('hip.flexion', 70), lr('shoulder.flexion', 110))
+// arms straight (elbow 0) and pointing at the toes: the trunk folds 130 degrees in all (pelvis 80, lumbar 30, thoracic 20), the arms swing 115 forward against it, the fingertips end within 6 cm of the toe tips (tests/skeleton-demo-sequences.test.ts)
+const toeTouch = mix({ 'pelvis.flexion': 80, 'lumbar.flexion': 30, 'thoracic.flexion': 20, 'neck.flexion': 20 }, lr('hip.flexion', 80), lr('shoulder.flexion', 115), lr('elbow.flexion', 0))
 
 export const DEMO_SEQUENCES: readonly DemoSequence[] = [
   sequence('fingers_open_close', 'Fingers: open and close', 'Dedos: abrir e fechar', [key(0, fingers(-25, 0, 0), { label: 'open' }), key(1.2, mix(fingers(80, 90, 65), thumb(25, 0, 45, 70)), { label: 'close' }), key(2.4, fingers(-25, 0, 0))]),

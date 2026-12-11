@@ -30,6 +30,28 @@ describe('demo sequences', () => {
     expect([...clamped]).toEqual([])
   })
 
+  it('touch_toes folds with straight arms (no elbow angle) whose fingertips reach the toe tips within 6 cm, for a man and a woman', () => {
+    const sequence = DEMO_SEQUENCES.find((candidate) => candidate.id === 'touch_toes')!
+    for (const key of sequence.keys) for (const [name, value] of Object.entries(key.angles)) if (name.startsWith('elbow')) expect(value, name).toBe(0)
+    for (const [sex, stature] of [['male', 1.756], ['female', 1.628]] as const) {
+      const sk = buildSkeleton(bodyMeasuresOf({ stature, sex, age: 30 }))
+      const compiled = compileSequence(sk, sequence)
+      const pose = createPose(sk)
+      const posed = createPosedSkeleton(sk)
+      sampleSequence(compiled, 3.5, pose)
+      expect(poseSkeleton(sk, pose, posed), sex).toBe(0)
+      const at = (id: string, array: Float64Array = posed.position): number[] => [0, 1, 2].map((k) => array[sk.index.get(id)! * 3 + k]!)
+      const [s, e, w] = [at('shoulderL'), at('elbowL'), at('wristL')]
+      const upper = s.map((v, k) => e[k]! - v)
+      const fore = e.map((v, k) => w[k]! - v)
+      const cos = upper.reduce((sum, v, k) => sum + v * fore[k]!, 0) / (Math.hypot(...upper) * Math.hypot(...fore))
+      expect(cos, `${sex} elbow straight`).toBeGreaterThan(1 - 1e-9)
+      const tip = at('middleDIPL', posed.end)
+      const toe = at('toesL', posed.end)
+      expect(Math.hypot(tip[1]! - toe[1]!, tip[2]! - toe[2]!), `${sex} fingertip to toe tip`).toBeLessThan(0.06)
+    }
+  })
+
   it('a loop ends where it starts', () => {
     for (const sequence of sequences) {
       const compiled = compileSequence(skeleton, sequence)

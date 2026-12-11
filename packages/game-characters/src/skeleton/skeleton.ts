@@ -50,7 +50,24 @@ const MAIN_CHILD_OVERRIDE: Readonly<Record<string, string>> = { wristL: 'middleM
 
 type Vec = readonly [number, number, number]
 
+/** Where a point of the arm hanging straight down from the shoulder goes when the arm rests `armRestAbduction` degrees away from the body (a rotation about the shoulder in the frontal plane). */
+const abducted = (m: BodyMeasures, side: number, x: number, y: number, z: number): Vec => {
+  const phi = ((m.armRestAbduction * Math.PI) / 180) * side
+  const sx = (m.biacromial / 2) * side
+  const dx = x - sx
+  const dy = y - m.shoulderHeight
+  return [sx + dx * Math.cos(phi) - dy * Math.sin(phi), m.shoulderHeight + dx * Math.sin(phi) + dy * Math.cos(phi), z]
+}
+
+const ARM_CHAIN = /^(elbow|forearm|wrist|thumb(CMC|MCP|IP)|(index|middle|ring|little)(MCP|PIP|DIP))$/
+
 const referenceOf = (def: JointDef, m: BodyMeasures): Vec => {
+  const hanging = hangingReferenceOf(def, m)
+  return ARM_CHAIN.test(def.base) ? abducted(m, def.side === 'R' ? -1 : 1, ...hanging) : hanging
+}
+
+/** The reference position of a joint with the arms hanging straight down (before the arm's rest abduction). */
+const hangingReferenceOf = (def: JointDef, m: BodyMeasures): Vec => {
   const s = def.side === 'R' ? -1 : 1
   const e = estimates.fractions
   const H = m.stature
@@ -58,18 +75,21 @@ const referenceOf = (def: JointDef, m: BodyMeasures): Vec => {
   const sx = (m.biacromial / 2) * s
   const wristY = m.shoulderHeight - m.upperArm - m.forearm
   const hx = (m.hipJointSpacing / 2) * s
+  const hand = m.sections.hand
   const finger = /^(index|middle|ring|little)(MCP|PIP|DIP)$/.exec(def.base)
   if (finger) {
     const name = finger[1] as 'index' | 'middle' | 'ring' | 'little'
     const length = e.fingerLength[name]
     const bone = [e.phalanxOfHand.proximal, e.phalanxOfHand.middle, e.phalanxOfHand.distal].map((part) => part * length * hl)
     const mcpY = wristY - e.metacarpalAtOfHand.value * hl
-    const z = e.fingerSpacing[name] * H
+    const z = e.fingerSpacing[name] * hand.fingerSpacing
     if (finger[2] === 'MCP') return [sx, mcpY, z]
     if (finger[2] === 'PIP') return [sx, mcpY - bone[0]!, z]
     return [sx, mcpY - bone[0]! - bone[1]!, z]
   }
   const thumbCmcY = wristY - e.thumb.cmcBelowWristOfHand * hl
+  // the thumb root beside the index root, the two half-breadths apart
+  const thumbZ = e.fingerSpacing.index * hand.fingerSpacing + (hand.thumbBreadth + hand.fingerBreadth) / 2
   switch (def.base) {
     case 'pelvis':
       return [0, m.hipHeight, 0]
@@ -94,11 +114,11 @@ const referenceOf = (def: JointDef, m: BodyMeasures): Vec => {
     case 'wrist':
       return [sx, wristY, 0]
     case 'thumbCMC':
-      return [sx, thumbCmcY, e.thumb.forward * H]
+      return [sx, thumbCmcY, thumbZ]
     case 'thumbMCP':
-      return [sx, thumbCmcY - e.thumb.metacarpal * hl, e.thumb.forward * H]
+      return [sx, thumbCmcY - e.thumb.metacarpal * hl, thumbZ]
     case 'thumbIP':
-      return [sx, thumbCmcY - (e.thumb.metacarpal + e.thumb.proximal) * hl, e.thumb.forward * H]
+      return [sx, thumbCmcY - (e.thumb.metacarpal + e.thumb.proximal) * hl, thumbZ]
     case 'hip':
       return [hx, m.hipHeight, 0]
     case 'knee':
@@ -117,7 +137,12 @@ const tipOf = (def: JointDef, m: BodyMeasures): Vec | undefined => {
   const e = estimates.fractions
   const hl = m.handLength
   const finger = /^(index|middle|ring|little)DIP$/.exec(def.base)
-  if (finger) return [0, -e.phalanxOfHand.distal * e.fingerLength[finger[1] as 'index' | 'middle' | 'ring' | 'little'] * hl, 0]
+  const side = def.side === 'R' ? -1 : 1
+  const down = (length: number): Vec => {
+    const phi = ((m.armRestAbduction * Math.PI) / 180) * side
+    return [length * Math.sin(phi), -length * Math.cos(phi), 0]
+  }
+  if (finger) return down(e.phalanxOfHand.distal * e.fingerLength[finger[1] as 'index' | 'middle' | 'ring' | 'little'] * hl)
   switch (def.base) {
     case 'head':
       return [0, m.headAboveJoint, 0]
@@ -126,7 +151,7 @@ const tipOf = (def: JointDef, m: BodyMeasures): Vec | undefined => {
     case 'eye':
       return [0, 0, e.eyeRadius.value * m.stature]
     case 'thumbIP':
-      return [0, -e.thumb.distal * hl, 0]
+      return down(e.thumb.distal * hl)
     case 'toes':
       return [0, -e.foot.ballHeightOfAnkleHeight * m.ankleHeight, (1 - e.foot.ballFromHeelOfFoot) * m.footLength]
     default:

@@ -9,8 +9,10 @@
     "torsoDepth": {"values": [1.1, 1.08, 1.05, 1.02, 1], "reason": "children: trunk depth against the adult depth for the same breadth (rounder trunk, belly); no opened source, 1 at 18"}
   },
   "fractions": {
-    "neck": { "male": 0.071, "female": 0.078, "reason": "head joint to C7: the cited C7 height (S4, 0.864 / 0.857) minus the head joint height; the head joint is an estimate (half the head height below the vertex)" },
-    "headJointBelowVertex": { "value": 0.5, "reason": "atlanto-occipital joint at half the vertex-to-chin height below the vertex (share of head height); no opened source" },
+    "neck": { "male": 0.0554, "female": 0.0624, "reason": "skull base (atlanto-occipital joint) to C7 as a share of stature: the head joint height (1 - 0.62 x 0.13, the skull base 0.38 of the head height above the chin) minus the cited C7 height (S4, 0.864 / 0.857); 9.7 cm (male) and 10.2 cm (female) at 1.756 / 1.628 m. Before: 0.071 / 0.078, with the joint at half the head height" },
+    "skullBaseAboveChin": { "value": 0.38, "reason": "atlanto-occipital joint (base of the skull, behind the jaw) as a share of the vertex-to-chin head height ABOVE THE CHIN: between the mastoid tip / ear lobe (0.30) and the ear canal (0.46), the joint being a little above the mastoid tip; no opened source (was 0.5 of the head height, which put the joint above the ear canal)" },
+    "headLandmarksAboveChin": { "mastoidTip": 0.30, "earCanal": 0.46, "reason": "ear lobe / mastoid tip and ear canal (tragion) heights above the chin as shares of the head height; the bounds the skull base joint must lie between (guard skeleton-defects); no opened source, memory of ANSUR-order magnitudes (tragion about 12 cm below the vertex on a 23 cm head)" },
+    "neckLengthOfStature": { "min": 0.04, "max": 0.07, "reason": "range of the skull-base-to-C7 vertical distance as a share of stature (about 7 to 12 cm on an adult); declared, no opened source; used by the guard skeleton-defects" },
     "hipJointSpacing": { "value": 0.55, "reason": "femoral head centres apart as a share of the standing hip breadth (S4); no opened source for the joint-centre spacing" },
     "shoulderJointAtAcromion": { "value": 0, "reason": "shoulder joint centre placed at the acromion (height and half the biacromial breadth, S4); the glenohumeral centre sits a few cm lower and medial" },
     "headBreadthOfHeadHeight": { "value": 0.66, "reason": "head breadth as a share of vertex-to-chin height; no opened source" },
@@ -19,13 +21,14 @@
     "eyeForwardOfHeadHeight": { "value": 0.33, "reason": "eye centre in front of the head joint as a share of head height; no opened source" },
     "eyeRadius": { "value": 0.0068, "reason": "globe radius as a share of stature; no opened source" },
     "chinForwardOfHeadHeight": { "value": 0.45, "reason": "chin in front of the jaw joint as a share of head height; no opened source" },
-    "trunkSplit": { "lumbar": 0.1, "thoracic": 0.3, "neck": 0.6, "reason": "pelvis to lumbar 0.10, lumbar to thoracic 0.30 and thoracic to neck 0.60 of the hip-to-C7 length; no opened source for the vertebral level heights" },
+    "trunkSplit": { "lumbar": 0.2, "thoracic": 0.26, "neck": 0.54, "reason": "steps of the hip-to-C7 length: hip joint centres to the lumbosacral joint (L5-S1) 0.20 (11.6 cm male, 10.3 cm female: about 5 cm under the iliac crest level, which is 0.28), lumbosacral to the thoracolumbar joint (T12-L1) 0.26 (T12-L1 at 0.46, about 0.68 of stature, under the lowest rib), thoracolumbar to the cervicothoracic joint (C7-T1, at the cited C7 height; the spinous-process height stands for the joint, no opened source for the body-to-process offset) 0.54; no opened source for the vertebral level heights. Before: 0.10 / 0.30 / 0.60, which cut the pelvis 5.8 cm above the hips" },
     "claviclePivot": { "dropFromC7": 0.02, "halfWidth": 0.012, "forward": 0.014, "reason": "sternoclavicular joint relative to C7, in stature fractions; no opened source" },
     "metacarpalAtOfHand": { "value": 0.43, "reason": "finger base (MCP) along the hand length from the wrist; no opened source" },
     "phalanxOfHand": { "proximal": 0.26, "middle": 0.17, "distal": 0.14, "reason": "phalanx lengths as shares of the hand length, for the middle finger; no opened source" },
     "fingerLength": { "middle": 1, "index": 0.95, "ring": 0.93, "little": 0.75, "reason": "finger length against the middle finger; no opened source" },
-    "fingerSpacing": { "index": 0.0087, "middle": 0, "ring": -0.0087, "little": -0.0165, "reason": "finger bases along the front-to-back direction of the hand, as stature fractions; no opened source" },
-    "thumb": { "cmcBelowWristOfHand": 0.12, "forward": 0.02, "metacarpal": 0.25, "proximal": 0.17, "distal": 0.14, "reason": "thumb base and bone lengths as shares of the hand length (forward as a stature fraction); no opened source" },
+    "fingerSpacing": { "index": 1, "middle": 0, "ring": -1, "little": -2, "reason": "finger roots (MCP) along the front-to-back direction of the reference pose (palm to the thigh), in steps of the root spacing; the middle finger on the forearm axis; the spacing is (hand breadth - knuckle) / 3, so the four roots span the metacarpal heads (hand breadth minus one knuckle, centre to centre); no opened source for the step ratios. Before: fixed stature fractions of 1.5 cm, under the 1.9 cm knuckle" },
+    "thumbBreadthOfKnuckle": { "value": 1.2, "reason": "thumb breadth (at the interphalangeal joint) as a multiple of the finger (knuckle) breadth; the thumb root sits beside the index root with their two half-breadths between the centres; no opened source" },
+    "thumb": { "cmcBelowWristOfHand": 0.12, "metacarpal": 0.25, "proximal": 0.17, "distal": 0.14, "reason": "thumb base height and bone lengths as shares of the hand length (the thumb root sits on the radial side of the palm base, beside the index root, see fingerSpacing and thumbBreadthOfKnuckle); no opened source" },
     "foot": { "ankleFromHeelOfFoot": 0.22, "ballFromHeelOfFoot": 0.72, "ballHeightOfAnkleHeight": 0.2, "reason": "ankle and ball-of-foot positions along the foot length and the ball height; no opened source" }
   },
   "sections": {
@@ -47,7 +50,7 @@
     "joints": {
       "male": {"shoulder": 4.8, "elbow": 6.9, "wrist": 5.3, "hip": 4.8, "knee": 9.9, "ankle": 7.3, "knuckle": 1.9},
       "female": {"shoulder": 4.2, "elbow": 6.2, "wrist": 4.7, "hip": 4.2, "knee": 8.9, "ankle": 6.4, "knuckle": 1.65},
-      "reason": "cm at the reference stature: humeral head and femoral head diameters (shoulder, hip), biepicondylar humerus (elbow), bistyloid (wrist), biepicondylar femur (knee), bimalleolar (ankle), metacarpal head (knuckle). Standard anthropometric bone-end measures; the values are from memory, not opened in T0.1 (T0.1 has no bone-end breadth)"
+      "reason": "cm at the reference stature: humeral head and femoral head diameters (shoulder, hip), biepicondylar humerus (elbow), bistyloid (wrist), biepicondylar femur (knee), bimalleolar (ankle), metacarpal head (knuckle). Standard anthropometric bone-end measures; the values are from memory, not opened in T0.1 (T0.1 has no bone-end breadth). The size a body gets is the smaller of this and the smaller of breadth and depth of the limb section beside the joint (a ball must fit inside the limb): the wrist (bistyloid wider than the wrist is deep) and the ankle (bimalleolar wider than the shank above it is deep) took the depth"
     },
     "response": {
       "torso.neckBase": {"fat": [0.15, 0.15], "mus": [0.06, 0.04]},
@@ -75,6 +78,7 @@
     },
     "bideltoidResponse": {"fat": 0.05, "mus": 0.07, "reason": "the deltoid-to-deltoid width above the cited bone width: the same fat and muscle steps as the response table; no opened source"},
     "jointResponse": {"fat": 0.02, "mus": 0, "reason": "bone ends barely change with fat and not at all with muscle; no opened source"},
+    "armRest": {"maxAbductionDeg": 25, "clearance": 0.002, "reason": "the arms hang from the shoulder joint centre, tilted outward in the frontal plane by the smallest angle that leaves the upper arm section 2 mm clear of the chest section at the chest level (0 on a body whose arm already clears); the cap is the most a relaxed arm rests away from a broad trunk; both declared, no opened source"},
     "foot": {"heelHeightOfAnkleHeight": 0.65, "instepHeightOfAnkleHeight": 0.9, "reason": "heel (Achilles insertion) and instep heights as shares of the cited lateral malleolus height (S4); no opened source"},
     "ratioRanges": {
       "waistToHipGirth": {"min": 0.7, "max": 0.95},

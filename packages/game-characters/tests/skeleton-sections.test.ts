@@ -16,15 +16,16 @@ const TOLERANCE = 0.05
 
 export const probeOf = (m: BodyMeasures): GuardProbe => {
   const s = m.sections
+  const fit = (...parts: readonly Cross[]): number => Math.min(...parts.flatMap((part) => [part.breadth, part.depth]))
   const limit = (id: 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle' | 'knuckle'): number => {
     switch (id) {
-      case 'shoulder': return s.upperArm.proximal.breadth
-      case 'elbow': return Math.min(s.upperArm.distal.breadth, s.forearm.proximal.breadth)
-      case 'wrist': return s.forearm.distal.breadth
-      case 'hip': return s.thigh.proximal.breadth
-      case 'knee': return Math.min(s.thigh.distal.breadth, s.shank.proximal.breadth)
-      case 'ankle': return s.shank.distal.breadth
-      case 'knuckle': return s.hand.breadth / 4
+      case 'shoulder': return fit(s.upperArm.proximal)
+      case 'elbow': return fit(s.upperArm.distal, s.forearm.proximal)
+      case 'wrist': return fit(s.forearm.distal)
+      case 'hip': return fit(s.thigh.proximal)
+      case 'knee': return fit(s.thigh.distal, s.shank.proximal)
+      case 'ankle': return fit(s.shank.distal)
+      case 'knuckle': return Math.min(s.hand.fingerSpacing, s.hand.thickness)
     }
   }
   return {

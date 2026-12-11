@@ -93,11 +93,18 @@ describe('skeleton reference pose (spec 027 T1.1)', () => {
     pose[poseSlot(sk, 'shoulderL', 'flexion')] = 90
     expect(poseSkeleton(sk, pose, out)).toBe(0)
     const shoulder = at(sk, rest.position, 'shoulderL')
-    near(at(sk, out.position, 'wristL'), [shoulder[0], shoulder[1], shoulder[2] + m.upperArm + m.forearm], 1e-4, 'arm forward')
+    // the arm rests tilted outward by `armRestAbduction` in the frontal plane (a rotation about z), so the bones are read off the rest pose: a quarter turn about -x takes (x, y, 0) to (x, 0, -y)
+    const elbowRest = at(sk, rest.position, 'elbowL')
+    const wristRest = at(sk, rest.position, 'wristL')
+    const upper = [elbowRest[0] - shoulder[0], elbowRest[1] - shoulder[1]] as const
+    const fore = [wristRest[0] - elbowRest[0], wristRest[1] - elbowRest[1]] as const
+    expect(Math.hypot(...upper), 'upper arm length').toBeCloseTo(m.upperArm, 9)
+    expect(Math.hypot(...fore), 'forearm length').toBeCloseTo(m.forearm, 9)
+    near(at(sk, out.position, 'wristL'), [shoulder[0] + upper[0] + fore[0], shoulder[1], shoulder[2] - upper[1] - fore[1]], 1e-4, 'arm forward')
     // elbow 90 on top of that: forearm points up
     pose[poseSlot(sk, 'elbowL', 'flexion')] = 90
     poseSkeleton(sk, pose, out)
-    near(at(sk, out.position, 'wristL'), [shoulder[0], shoulder[1] + m.forearm, shoulder[2] + m.upperArm], 1e-4, 'elbow 90')
+    near(at(sk, out.position, 'wristL'), [shoulder[0] + upper[0] + fore[0], shoulder[1] - fore[1], shoulder[2] - upper[1]], 1e-4, 'elbow 90')
     // knee 90: the shank points back
     pose.fill(0)
     pose[poseSlot(sk, 'kneeL', 'flexion')] = 90
