@@ -1,0 +1,80 @@
+# Referências técnicas dos revisores
+
+Fontes que os revisores especialistas (`.claude/agents/`) usam para julgar o kit. Regras de uso:
+
+- **Número vem da fonte, nunca da memória.** Ao citar um limite (amplitude de junta, resistência de material, orçamento de quadro), o revisor dá a
+  obra e o capítulo ou a tabela. Sem a fonte à mão, ele diz "não conferido" em vez de chutar.
+- **Fonte não manda mais que regra do kit.** Se um livro e o `CLAUDE.md` divergem, vale o `CLAUDE.md`; o revisor aponta a divergência para o dono decidir.
+- **Referência nova entra aqui**, na seção do time, com o que ela decide (uma linha). Link quebrado ou obra que ninguém usou sai.
+
+## Anatomia e biomecânica (`revisor-anatomia`)
+
+- Kapandji, A. I. *The Physiology of the Joints*, vols. 1–3 (membro superior, membro inferior, coluna): eixos e amplitudes de cada articulação.
+- Neumann, D. A. *Kinesiology of the Musculoskeletal System*: músculos, alavancas, cadeia cinemática do ombro à mão.
+- Norkin, C. C.; White, D. J. *Measurement of Joint Motion: A Guide to Goniometry*: tabelas de amplitude normal por junta (base do `BODY_JOINT_LIMITS` da A19).
+- American Academy of Orthopaedic Surgeons. *Joint Motion: Method of Measuring and Recording* (1965): a tabela clássica de amplitudes (cotovelo 0–150° bate com `ARM_JOINT_LIMITS`).
+- Perry, J.; Burnfield, J. M. *Gait Analysis: Normal and Pathological Function*: fases da marcha, apoio e balanço, marcha patológica.
+- Winter, D. A. *Biomechanics and Motor Control of Human Movement*: centro de massa, momentos nas juntas, transferência de peso.
+- Napier, J. R. "The prehensile movements of the human hand", *Journal of Bone and Joint Surgery* 38-B (1956): pegada de força × pegada de precisão.
+- Feix, T. et al. "The GRASP Taxonomy of Human Grasp Types", *IEEE Transactions on Human-Machine Systems* (2016): o tipo de pegada de cada objeto.
+- NASA-STD-3001 / *Man-Systems Integration Standards* (NASA-STD-3000), vol. I, cap. 3: antropometria e alcance.
+- Williams, R. *The Animator's Survival Kit*; Thomas, F.; Johnston, O. *The Illusion of Life*: peso, antecipação, arco e tempo do movimento.
+- Repositórios e dados: OpenSim (`github.com/opensim-org/opensim-core`, modelos musculoesqueléticos); CMU Graphics Lab Motion Capture Database
+  (`mocap.cs.cmu.edu`, captura real para comparar trajetórias).
+
+## Monstros, infectados, multidão e bichos (`revisor-monstros`)
+
+- Perry & Burnfield (acima), parte de marcha patológica: como anda um corpo com perna quebrada, pé caído ou quadril travado (base do zumbi ferido).
+- Kapandji e Norkin & White (acima): a amplitude normal, para declarar o que a lesão do monstro muda (nunca "sem limite").
+- Thomas & Johnston, *The Illusion of Life*: exagero legível sem perder peso.
+- Reynolds, C. W. "Flocks, Herds, and Schools: A Distributed Behavioral Model", SIGGRAPH 1987; Reynolds, "Steering Behaviors For Autonomous
+  Characters", GDC 1999 (`red3d.com/cwr/steer/`): separação, alinhamento, perseguição, fuga.
+- Helbing, D.; Molnár, P. "Social force model for pedestrian dynamics", *Physical Review E* 51 (1995): pressão e empurrão na multidão.
+- van den Berg, J. et al. "Reciprocal Velocity Obstacles for real-time multi-agent navigation", ICRA 2008; RVO2 (`github.com/snape/RVO2`).
+- Recast & Detour (`github.com/recastnavigation/recastnavigation`): malha de navegação e busca de caminho.
+- Kermack, W. O.; McKendrick, A. G. "A Contribution to the Mathematical Theory of Epidemics", *Proc. Royal Society A* 115 (1927): modelo SIR;
+  Munz, P. et al. "When zombies attack!: Mathematical modelling of an outbreak of zombie infection" (2009): o SIR aplicado a zumbis.
+- Muybridge, E. *Animals in Motion*; Hildebrand, M. "Symmetrical gaits of horses", *Science* 150 (1965): andaduras dos quadrúpedes.
+
+## Destruição, materiais e efeitos (`revisor-destruicao-vfx`)
+
+- Callister, W. D. *Materials Science and Engineering: An Introduction*; Ashby, M. F. *Materials Selection in Mechanical Design*: resistência,
+  módulo, tenacidade e fratura frágil × dúctil por material (confere `game-destruction/src/data/materials.json`).
+- ABNT NBR 6118 (concreto armado), já usada pelo `engenheiro-estrutural`.
+- O'Brien, J. F.; Hodgins, J. K. "Graphical Modeling and Animation of Brittle Fracture", SIGGRAPH 1999.
+- Müller, M.; Chentanez, N.; Kim, T.-Y. "Real Time Dynamic Fracture with Volumetric Approximate Convex Decompositions", SIGGRAPH 2013.
+- Kinney, G. F.; Graham, K. J. *Explosive Shocks in Air*: onda de choque, sobrepressão pela distância (forma de Friedlander).
+- U.S. DoD UFC 3-340-02 *Structures to Resist the Effects of Accidental Explosions*: carga de explosão em estrutura e distância escalada.
+- Reeves, W. T. "Particle Systems — a Technique for Modeling a Class of Fuzzy Objects", SIGGRAPH 1983.
+- Stam, J. "Stable Fluids", SIGGRAPH 1999; Bridson, R. *Fluid Simulation for Computer Graphics*: fumaça, fogo e líquido.
+- Ericson, C. *Real-Time Collision Detection*; Millington, I. *Game Physics Engine Development*: colisão, contato, repouso.
+- Jolt Physics (`github.com/jrouwe/JoltPhysics`, documentação em `jrouwe.github.io/JoltPhysics/`): o motor do kit.
+- Akenine-Möller, T. et al. *Real-Time Rendering* (4ª ed.): partículas, transparência, ordenação.
+
+## Histórias, roteiros e NPCs (`revisor-historias-npcs`)
+
+- McKee, R. *Story: Substance, Structure, Style and the Principles of Screenwriting*: causa e efeito, virada, cena.
+- Vogler, C. *The Writer's Journey*; Campbell, J. *The Hero with a Thousand Faces*: arcos e papéis recorrentes.
+- Propp, V. *Morphology of the Folktale*: funções e papéis (base de história por papéis e batidas).
+- Short, T. X.; Adams, T. (orgs.) *Procedural Generation in Game Design* (2017) e *Procedural Storytelling in Game Design* (2019).
+- Sylvester, T. *Designing Games: A Guide to Engineering Experiences*: histórias que emergem da simulação.
+- Ryan, J. *Curating Simulated Storyworlds*, tese de doutorado, UC Santa Cruz (2018): simulação de vida e a crônica que se conta dela.
+- Millington, I. *AI for Games*: árvore de comportamento, máquina de estados, utilidade, planejamento.
+- Orkin, J. "Three States and a Plan: The AI of F.E.A.R.", GDC 2006 (planejamento por objetivos); Isla, D. "Handling Complexity in the Halo 2 AI", GDC 2005 (árvore de comportamento).
+- Ink (`github.com/inkle/ink`) e Yarn Spinner (`github.com/YarnSpinnerTool/YarnSpinner`): roteiro ramificado como dado.
+
+## Desempenho (`perf-*`)
+
+- **Medição confiável:** Georges, A.; Buytaert, D.; Eeckhout, L. "Statistically Rigorous Java Performance Evaluation", OOPSLA 2007;
+  Kalibera, T.; Jones, R. "Rigorous Benchmarking in Reasonable Time", ISMM 2013: repetição, variância, intervalo de confiança, aquecimento.
+  Gregg, B. *Systems Performance* (2ª ed.) e flame graphs (`brendangregg.com/flamegraphs.html`).
+- **Laço e quadro:** Fiedler, G. "Fix Your Timestep!" (`gafferongames.com/post/fix_your_timestep/`): passo fixo, acumulador, interpolação;
+  Nystrom, R. *Game Programming Patterns* (`gameprogrammingpatterns.com`): Game Loop, Update Method, Object Pool, Dirty Flag, Data Locality;
+  Gregory, J. *Game Engine Architecture*: orçamento de quadro, subsistemas.
+- **Dados e CPU:** Acton, M. "Data-Oriented Design and C++", CppCon 2014; Fabian, R. *Data-Oriented Design*.
+- **JavaScript e navegador:** blog do V8 (`v8.dev/blog`): formas ocultas, cache inline, coletor de lixo; documentação de desempenho do Chrome DevTools
+  (`developer.chrome.com/docs/devtools/performance`); MDN, Web Workers, `SharedArrayBuffer` e isolamento entre origens (COOP/COEP).
+- **Desenho:** MDN, "WebGL best practices" (`developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices`); manual do three.js,
+  "How to dispose of objects" e instancing; Akenine-Möller et al., *Real-Time Rendering*: chamadas de desenho, overdraw, LOD.
+- **Física:** documentação do Jolt (multithreading, corpos dormindo, fase larga).
+- **Internas (mandam sobre as externas):** `specs/regras/08`, `14`, `15`; `docs/desempenho-explosoes.md`; specs 010, 017 e 018.
