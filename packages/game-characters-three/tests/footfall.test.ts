@@ -41,6 +41,17 @@ describe('footfalls of the player body', () => {
     }
   })
 
+  it('a footfall named left is the foot on the +x side of the body, one named right the foot on -x (the body looks to +z)', () => {
+    const body = toRoomAvatar(createPlayerAvatar(THREE))
+    const falls = walk(body, 3, 1.4).slice(1)
+    expect(falls.length).toBeGreaterThan(2)
+    const knee = (side: 'L' | 'R'): THREE.Object3D => (side === 'L' ? body.avatar.rig.legL : body.avatar.rig.legR).kn as unknown as THREE.Object3D
+    const x = (side: 'L' | 'R'): number => body.root.worldToLocal(knee(side).getWorldPosition(new THREE.Vector3())).x
+    expect(x('L')).toBeGreaterThan(0.05)
+    expect(x('R')).toBeLessThan(-0.05)
+    for (const fall of falls) expect(fall.ahead.left > fall.ahead.right ? 'left' : 'right').toBe(fall.foot)
+  })
+
   it('steps faster running than walking, and not at all standing', () => {
     const run = walk(toRoomAvatar(createPlayerAvatar(THREE)), 3, 4.5, true).length
     const stroll = walk(toRoomAvatar(createPlayerAvatar(THREE)), 3, 1.4).length
