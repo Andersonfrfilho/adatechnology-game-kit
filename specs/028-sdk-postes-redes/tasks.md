@@ -42,7 +42,7 @@ Aceite de toda task:
       - espacialização leve (Tier 0) para tiro/explosão/veículo;
       - promoção via `DeferredQueue` + `PoleDestructionPort` (sem importar `game-destruction-three`);
       - pool de `SpanCord` (`game-shapes-three`) ligando extremidades móveis, cálculo de `solveSpan`, propagação de tração para postes vizinhos (`neighborWakePullN`) e demolição/dormência após repouso.
-- [ ] T2.4 Controladores de semáforo, CCTV e luminárias solares ligados ao `PowerNetworkRuntime` e ao `LightBudget` (`game-render-three`, zero `PointLight`/`SpotLight` avulso).
+- [x] T2.4 Controladores de semáforo, CCTV e luminárias solares ligados ao `PowerNetworkRuntime` e ao `LightBudget` (`game-render-three`, zero `PointLight`/`SpotLight` avulso).
 - [ ] T2.5 Atualizar `packages/game-urban-three/src/test-area/` e `examples/urban-test-area` com as 12 categorias, painel dos 19 cabeçotes, presets (vila/bairro/centro/rodovia+transmissão) e cenários determinísticos. Aceite: `pnpm --filter @adatechnology/game-urban-three typecheck && pnpm --filter @adatechnology/game-urban-three test && pnpm check:layers`.
 
 ---

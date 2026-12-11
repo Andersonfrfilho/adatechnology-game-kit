@@ -14,6 +14,13 @@ export type { DrawnKerbs, KerbParams } from './kerbs'
 export type { BudgetedLamp, DrawnLight, DrawnUrban, DrawOptions, UrbanLight, UrbanThreeOptions, UrbanThree } from './draw'
 export { flickerGroupOf, flickerGroupPhase, flickerLevel, LAMP_FLICKER, physicalIntensityOf } from './lamp-light'
 export type { DrawnNetworks, NetworkDrawOptions, NetworkLight } from './networks/draw-networks'
+export { createEquipmentController } from './networks/equipment-controller'
+export type {
+  EquipmentController,
+  EquipmentControllerOptions,
+  EquipmentDrawnTarget,
+  SignalPhaseGroup,
+} from './networks/equipment-controller'
 export { drawModularNodes, worldAnchorOf } from './networks/modular-draw'
 export type {
   DrawnModularNodes,
