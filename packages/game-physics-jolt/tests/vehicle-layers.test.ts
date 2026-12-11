@@ -4,6 +4,7 @@ import { FIXED_LAYERS, KIT_WORLD, LAYERS, LAYER_PAIRS, SPECK_SIDE, SPECK_SLEEP, 
 import type { BodyId, Layer } from '@adatechnology/game-physics'
 
 import { createJoltEngine } from '../src/index'
+import type { JoltWorld } from '../src/index'
 import { ground } from './scenes'
 
 const BOX = { kind: 'box', half: [0.5, 0.5, 0.5] } as const
@@ -60,6 +61,38 @@ describe("a vehicle's two shapes on the engine's layers", () => {
     expect(speckSlept).toBeGreaterThan(0)
     expect(speckSlept).toBeLessThanOrEqual(60 + Math.ceil(SPECK_SLEEP.after * 60))
     expect(chipSlept < 0 || speckSlept < chipSlept).toBe(true)
+    world.dispose()
+  })
+
+  it('specks asleep cost the early sleep nothing, and one put to sleep and woken counts its quiet time from nought', async () => {
+    const world = (await createJoltEngine()).createWorld(KIT_WORLD) as JoltWorld
+    ground(world)
+    const h = KIT_WORLD.fixedStep ?? 1 / 60
+    const specks = Array.from({ length: 200 }, (_, i) => world.createBody({ shape: CHIP, motion: 'dynamic', mass: 0.01, position: [(i % 20) * 0.2, 0.0105, Math.floor(i / 20) * 0.2], layer: 'speck', sleep: SPECK_SLEEP, user: i }))
+    for (let i = 0; i < Math.ceil(2 / h); i++) world.stepFixed(h)
+    expect(specks.filter((speck) => !world.isSleeping(speck))).toEqual([])
+    let looked = 0
+    const get = world.bodies.get.bind(world.bodies)
+    world.bodies.get = (key: number) => {
+      looked++
+      return get(key)
+    }
+    const quiet = Math.ceil(SPECK_SLEEP.after / h)
+    const one = specks[0]!
+    // part of its quiet time, then asleep by another hand and woken: the time it had does not count
+    world.wake(one)
+    for (let i = 0; i < quiet - 2; i++) world.stepFixed(h)
+    world.sleep(one)
+    for (let i = 0; i < 5; i++) world.stepFixed(h)
+    world.wake(one)
+    let slept = -1
+    for (let i = 0; i < quiet * 3 && slept < 0; i++) {
+      world.stepFixed(h)
+      if (world.isSleeping(one)) slept = i + 1
+    }
+    expect(slept).toBeGreaterThanOrEqual(quiet)
+    // a few looks a step at the awake one, never the 199 asleep
+    expect(looked).toBeLessThan(10 * (2 * quiet + 5 + slept))
     world.dispose()
   })
 

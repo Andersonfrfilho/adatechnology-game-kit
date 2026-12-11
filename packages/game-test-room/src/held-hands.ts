@@ -106,6 +106,8 @@ export type TakeRequest = {
 
 export type CarryParams = {
   readonly shoulder: (hand: BodyHand) => readonly number[] | null
+  /** Eye world position in first person, or null in third person. */
+  readonly eye?: readonly number[] | null
   readonly yaw: number
   /** The targets of the weapon in hand, kept for the other hand: asked only while a thing is taken or held. */
   readonly tool: () => HandTargets | null
@@ -358,7 +360,7 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
       const hand = plan?.hand
       if (!phase || !taking || !hand) return null
       const lying = taking.held ? taking.from : taking.request.item()
-      const motion = takeMotionOf({ hand, phase: phase.phase, progress: phase.progress, shoulder: params.shoulder, yaw: params.yaw, size: taking.request.size, item: lying, tool: params.tool(), ...(params.turn ? { turn: params.turn } : {}), ...(hand === 'both' ? { staff: { working: held.seatHand ?? 'R', support: gripOnHand(taking.request, held.seatHand === 'L' ? 'R' : 'L'), ...(taking.request.supportDistance !== undefined ? { supportDistance: taking.request.supportDistance } : {}) } } : {}) }, taking.grip)
+      const motion = takeMotionOf({ hand, phase: phase.phase, progress: phase.progress, shoulder: params.shoulder, ...(params.eye ? { eye: params.eye } : {}), yaw: params.yaw, size: taking.request.size, item: lying, tool: params.tool(), ...(params.turn ? { turn: params.turn } : {}), ...(hand === 'both' ? { staff: { working: held.seatHand ?? 'R', support: gripOnHand(taking.request, held.seatHand === 'L' ? 'R' : 'L'), ...(taking.request.supportDistance !== undefined ? { supportDistance: taking.request.supportDistance } : {}) } } : {}) }, taking.grip)
       targets = motion?.targets ?? null
       item = motion?.item ?? null
       return targets

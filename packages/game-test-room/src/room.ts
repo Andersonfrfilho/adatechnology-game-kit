@@ -17,7 +17,7 @@ import { createWornOutfit } from './worn-outfit'
 import { createWardrobe } from './wardrobe'
 import { createHandGrasp } from './hand-grasp'
 import { createBodyFrames } from './body-frames'
-import { createEmptyUseHands, createHandItemUse, reversedHandUse, usedPoseTargets, handUseEffectText, handUsesOf, holdOptionsOf, inEyeFrame, type RoomUsePlayer } from './hand-item-use'
+import { createEmptyUseHands, createHandItemUse, defaultFluidUses, reversedHandUse, usedPoseTargets, handUseEffectText, handUsesOf, holdOptionsOf, inEyeFrame, type RoomUsePlayer } from './hand-item-use'
 import { createHandToolEffects } from './hand-tool-use'
 import { createLeafLocks } from './leaf-locks'
 import { KICK_MASS, STEP_UP } from './walk-limits'
@@ -851,7 +851,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** Locked leaves: `objectId\0part`, or `objectId\0*` for every leaf of the object. */
   const leafLocks = createLeafLocks()
   // the flashlights, lighters, radios and keys used in the hand; a key turns the lock of the leaf in reach
-  const toolEffects = createHandToolEffects({ THREE, lights, sound: playSound, turnKey: () => leafLocks.turn(keyLeaf()) })
+  const toolEffects = createHandToolEffects({ THREE, lights, sound: playSound, turnKey: () => leafLocks.turn(keyLeaf()), press: (objectId) => entries.get(objectId)?.so.itemId.includes('remote_control') ? roomControls.toggleNearest('object:use_tv', player.position) : false })
   // the leaf a key in the hand reaches (the doors look past a hand that holds something only for it)
   let keyReach = false
   const keyLeaf = (): ReturnType<typeof doors.aimed> => {
@@ -995,7 +995,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (f) {
       e.fluidPart = f.part
       e.fluidOffset = f.offset ?? [0, 0, 0]
-      e.uses = [...e.uses, ...(f.uses ?? ['drink', 'sip', 'pour'])]
+      e.uses = [...e.uses, ...(f.uses ?? defaultFluidUses(f.container.liquid))]
       root.updateMatrixWorld(true)
       const q = root.getWorldQuaternion(tmpQ)
       const p = tmpV.set(e.fluidOffset[0], e.fluidOffset[1], e.fluidOffset[2]).applyMatrix4(root.matrixWorld)
@@ -3117,7 +3117,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     contentsActions.update(dt)
     player.setNod(useNod(useHands.work() ?? useHands.other(), cameraMode === 'first'))
     offHand.follow(useHands.other())
-    heldHands.carry({ shoulder: bodyFrames.shoulderAt, yaw: player.yaw, tool: () => lent.source?.() ?? null, turn: { yaw: heldYaw, tilt: heldTilt } })
+    heldHands.carry({ shoulder: bodyFrames.shoulderAt, eye: bodyFrames.carryEye(), yaw: player.yaw, tool: () => lent.source?.() ?? null, turn: { yaw: heldYaw, tilt: heldTilt } })
     if (!piece) return
     camera.updateMatrixWorld(true)
     const root = piece.root
@@ -3263,8 +3263,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (!c) return false
     if (def.liquids && def.liquids.length > 0 && (!c.liquid || !def.liquids.includes(c.liquid))) return false
     const eating = useId === 'drink' || useId === 'sip' || useId === 'chug' || useId === 'eat'
+    if ((useId === 'drink' || useId === 'sip' || useId === 'chug') && !defaultFluidUses(c.liquid).includes(useId)) return false
     const consuming = eating || useId === 'pour' || useId === 'pour_out'
-    if (useItemPlayer && !useItemPlayer.done) return false
     const seal = e.item?.seal
     if (seal && (consuming || useId === 'open')) {
       const state = sealState(e)

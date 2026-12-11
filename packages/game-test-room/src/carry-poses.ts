@@ -10,6 +10,8 @@ export { quaternionOfBasis } from '@adatechnology/game-player'
 
 /** How far under the shoulder and ahead of it the left hand holds a small thing (m). */
 const OFF_HAND = { down: 0.4, ahead: 0.3, inward: 0.04 } as const
+/** How far under the eye, ahead of it and out to its side a hand holds a small thing in first person (m), matching the start of `hand-uses.json`. */
+const FIRST_PERSON_CARRY = { down: 0.2, ahead: 0.38, out: 0.22 } as const
 /** A big thing held in both hands: its middle this far under the shoulders and ahead of them past half its depth (m); the palms this far off its sides. */
 const BOTH_HANDS = { down: 0.32, ahead: 0.18, palm: 0.02 } as const
 
@@ -32,6 +34,15 @@ export const oneHandCarryPose = (hand: ToolHand, shoulder: readonly number[], ya
   const inward = hand === 'L' ? OFF_HAND.inward : -OFF_HAND.inward
   const at = (i: 0 | 2): number => (shoulder[i] ?? 0) + forward[i] * OFF_HAND.ahead + right[i] * inward
   return sideGrip(hand, [at(0), (shoulder[1] ?? 0) - OFF_HAND.down, at(2)], yaw)
+}
+
+/** Where a hand holds a small thing in first person: in front of the eye so both the thing and the whole hand stay inside the view. */
+export const firstPersonCarryPose = (hand: ToolHand, eye: readonly number[], yaw: number): HandPose => {
+  const forward = forwardOf(yaw)
+  const right = rightOf(yaw)
+  const out = hand === 'R' ? FIRST_PERSON_CARRY.out : -FIRST_PERSON_CARRY.out
+  const at = (i: 0 | 2): number => (eye[i] ?? 0) + forward[i] * FIRST_PERSON_CARRY.ahead + right[i] * out
+  return sideGrip(hand, [at(0), (eye[1] ?? 0) - FIRST_PERSON_CARRY.down, at(2)], yaw)
 }
 
 /** A thing carried by its handle (a bucket): the arm hangs at the side, the hand by the hip a little out from the leg and a little ahead (m). */

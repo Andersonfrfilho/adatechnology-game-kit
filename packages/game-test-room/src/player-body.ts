@@ -84,8 +84,14 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
     // as high as that eye puts the feet, not a step over the ground: an eye put over the top of a wardrobe (the end of a climb) stands on it, not on its lowest shelf
     const reach = eye - STANDING_EYE_HEIGHT + PUT_DOWN_REACH - ground
     if (reach <= 0) return ground
-    const hit = world.rayFirst([x, ground + reach, z], [0, -1, 0], reach, { layers: STAND_LAYERS })
-    return hit ? Math.max(ground, ground + reach - hit.distance) : ground
+    // probe across the body's footprint so slatted tops (e.g. pergola) support the capsule instead of a centre ray slipping between slats
+    const d = PLAYER_RADIUS * 0.7
+    let best = ground
+    for (const [ox, oz] of [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]] as const) {
+      const hit = world.rayFirst([x + ox, ground + reach, z + oz], [0, -1, 0], reach, { layers: STAND_LAYERS })
+      if (hit) best = Math.max(best, ground + reach - hit.distance)
+    }
+    return best
   }
   const mass = engine.mass ?? PLAYER_MASS_KG
   const now = new Float64Array(3)

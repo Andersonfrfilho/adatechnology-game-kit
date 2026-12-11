@@ -47,6 +47,8 @@ export interface RoomControls {
   hostOf(objectId: string): ItemControlsHost
   /** The object with controls the body stands in (a shower stall around the feet, world metres), whose uses are reached without aiming at it; null when none. */
   standingIn(feet: Vec3): string | null
+  /** Runs `useId` on the nearest object within `maxDist` (m) that offers it (e.g. a TV remote toggling the nearest TV). */
+  toggleNearest(useId: string, from: Vec3, maxDist?: number): boolean
   /** Advances every object with controls. */
   update(dt: number): void
 }
@@ -202,6 +204,27 @@ export function createRoomControls(deps: RoomControlsDeps): RoomControls {
         if (feet[0] >= box.min.x && feet[0] <= box.max.x && feet[2] >= box.min.z && feet[2] <= box.max.z && feet[1] >= box.min.y - STEP_UP && feet[1] <= box.max.y) return objectId
       }
       return null
+    },
+    toggleNearest(useId, from, maxDist = 10) {
+      let bestId: string | null = null
+      let bestDist = maxDist
+      for (const [objectId, objectControls] of controls) {
+        const root = deps.rootOf(objectId)
+        if (!root) continue
+        const host = hostOf(objectId)
+        if (!objectControls.list(host).some((u) => u.id === useId)) continue
+        root.getWorldPosition(point)
+        const d = Math.hypot(point.x - from[0], point.y - from[1], point.z - from[2])
+        if (d <= bestDist) {
+          bestDist = d
+          bestId = objectId
+        }
+      }
+      if (!bestId) return false
+      const host = hostOf(bestId)
+      const res = controls.get(bestId)!.run(useId, host)
+      if (res.text) host.say(res.text)
+      return res.ok
     },
     update(dt) {
       for (const [objectId, objectControls] of controls) objectControls.update(dt, hostOf(objectId))
