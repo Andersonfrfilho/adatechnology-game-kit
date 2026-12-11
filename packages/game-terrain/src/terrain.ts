@@ -415,7 +415,10 @@ export function createTerrain(options: TerrainOptions): Terrain {
   }
 
   function heightRange(minX: number, maxX: number, minZ: number, maxZ: number): { low: number; high: number } | null {
-    if (!contains(minX, minZ) || !contains(maxX, maxZ)) return null
+    const inside = contains(minX, minZ) && contains(maxX, maxZ)
+    // past the terrain the host's `baseHeight` answers, and no bound of it is known; without one the ground there is level at 0 (`heightAt`), a bound as exact as the vertices
+    if (!inside && options.baseHeight) return null
+    if (maxX < x0 || minX > x1 || maxZ < z0 || minZ > z1) return { low: 0, high: 0 }
     const cellOf = (v: number, origin: number, count: number): number => Math.floor(Math.max(0, Math.min(count - 1e-6, (v - origin) / cellSize)))
     const column0 = cellOf(minX, x0, columns)
     const column1 = cellOf(maxX, x0, columns) + 1
@@ -431,7 +434,7 @@ export function createTerrain(options: TerrainOptions): Terrain {
         if (h > high) high = h
       }
     }
-    return { low, high }
+    return inside ? { low, high } : { low: Math.min(low, 0), high: Math.max(high, 0) }
   }
 
   const vertexOf = (x: number, z: number): { column: number; row: number; index: number } => {
