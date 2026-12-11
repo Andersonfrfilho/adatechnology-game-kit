@@ -11,6 +11,12 @@ commit isolado que diz se é raiz ou remendo. Nenhum teto sobe. Mesmo passo falh
       cabeça) e medir o passo entre amostras vizinhas. Teto escrito no valor medido.
 - [ ] T0.3 `strike-hand-speed` e `strike-table-residual` em `game-weapons-three`, com tetos no valor medido. 🧠 os tetos-meta de velocidade precisam de fonte: conferir a
       referência de anatomia nas fontes primárias antes de virarem régua.
+- [ ] T0.5 **Guarda de entrada** (pedido do dono, 2026-12-11): toda arma de `action.kind` `melee` ou `tool` do catálogo tem família de golpe ou está na lista de pendentes com
+      motivo (padrão do `kit-audit`, regra `every-action-animated`: a lista só diminui, entrada nova sem família falha no CI). Hoje entram como pendentes as 8 ferramentas sem família.
+      Todas as guardas desta spec iteram `MELEE_FAMILIES` e o catálogo, nunca uma lista de nomes: arma nova numa família cai sozinha em todas.
+- [ ] T0.6 Regra escrita em `specs/regras/` ao fechar a spec: o que um golpe de arma branca tem de cumprir (repouso igual ao braço desenhado, passo entre amostras, velocidade da
+      mão por fase, limites das juntas, lâmina no plano do arco, folga da cabeça, mão de apoio no cabo) e como uma arma nova entra. Mesmo molde para os grupos seguintes (pistolas,
+      revólveres, submetralhadoras, metralhadoras, lançadores, granadas): cada grupo fecha com a sua regra e a sua guarda de entrada.
 - [ ] T0.4 `architecture` do #797: `strikeArmSpecOf` sai do import adaptador→adaptador (a spec do braço vai pelo contrato ou o corpo entrega a spec pronta em `ArmShell`).
 
 ## Fase 1 — Caminho contínuo (abordagem A, B, E)
