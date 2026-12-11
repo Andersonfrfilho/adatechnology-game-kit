@@ -146,7 +146,7 @@ describe('a blast finds its pieces by the engine blast query (spec 008, TS.8)', 
     const scene = await sceneOf()
     const crates = [1.5, 3, 40].map((distance) => ({ distance, objectId: crateAt(scene.room, [distance, 0, 6]) }))
     run(scene, 3)
-    const query = vi.spyOn(scene.services.blast, 'run')
+    const query = vi.spyOn(scene.services.blast, 'bodiesIn')
     scene.room.blastAt('m67', [0, 0.3, 6])
     run(scene, 0.05)
     expect(query).toHaveBeenCalledTimes(1)
