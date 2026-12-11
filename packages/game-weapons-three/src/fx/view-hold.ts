@@ -97,6 +97,8 @@ export type ViewHoldPlacement = {
   readonly rest?: number
   /** The tool has an edge (toward its model's +z, the `bladeEdge` mark): at rest it is carried with that edge ahead. */
   readonly edged?: boolean
+  /** Held in one hand: at rest the fist carries it as the body does (`REST_HOLD.one`), the knuckles ahead and the back of the hand out of the body's side. */
+  readonly oneHand?: boolean
 }
 
 const scratch = { roll: null as THREE_NS.Quaternion | null, rest: null as THREE_NS.Vector3 | null, xAxis: null as THREE_NS.Vector3 | null, zAxis: null as THREE_NS.Vector3 | null, lean: null as THREE_NS.Quaternion | null, grip: null as THREE_NS.Vector3 | null, hip: null as THREE_NS.Vector3 | null, aimed: null as THREE_NS.Vector3 | null, tilt: null as THREE_NS.Quaternion | null, pitch: null as THREE_NS.Quaternion | null, across: null as THREE_NS.Vector3 | null }
@@ -115,8 +117,9 @@ export function placeInView(placement: ViewHoldPlacement): void {
   // and by its lean across the view, the head toward the upper hand's side (`rest.lean`), turned first
   const side = placement.mirror ? -1 : 1
   const lean = (hold.rest?.lean ?? 0) * resting * side
-  // a blade at rest is turned a quarter about its length after the tilt (`roll` below), and its grip with it: the mirror of the grip is taken first, then turned back
-  const roll = placement.edged && hold.rest?.tilt ? -Math.sign(hold.rest.tilt) * (Math.PI / 2) : 0
+  // a blade, or any tool in one fist, at rest is turned a quarter about its length after the tilt (`roll` below), and its grip with it: the mirror of the grip is taken first, then
+  // turned back
+  const roll = (placement.edged || placement.oneHand) && hold.rest?.tilt ? -Math.sign(hold.rest.tilt) * (Math.PI / 2) : 0
   const restGrip = hold.rest
     ? scratch.rest.set(side * hold.rest.grip[0], hold.rest.grip[1], hold.rest.grip[2]).applyAxisAngle(scratch.zAxis, -side * (hold.rest.lean ?? 0)).applyAxisAngle(scratch.xAxis, -hold.rest.tilt).applyAxisAngle(scratch.zAxis, -roll)
     : null
@@ -137,7 +140,9 @@ export function placeInView(placement: ViewHoldPlacement): void {
     hand.quaternion.multiply(scratch.tilt.setFromAxisAngle(new THREE.Vector3(1, 0, 0), tilt))
   }
   // the model lies down the view with its edge (+z) to the right (x); a blade at rest is turned a quarter about its length, the edge down (-y), which the tilt that stands it up turns
-  // ahead: carried edge to the right it showed its flat to the eye, and the hands' knuckles (toward the edge) faced out of the body's side
+  // ahead: carried edge to the right it showed its flat to the eye, and the hands' knuckles (toward the edge) faced out of the body's side. A tool in one fist is turned so too,
+  // edge or none: the knuckles ahead along the forearm and the back of the hand out of the body's side, as the body carries it (`REST_HOLD.one`); a hammer or a bottle left
+  // unturned stood with the back of the hand to the eye and the forearm between the eye and the tool
   if (roll && resting > 0) {
     scratch.roll ??= new THREE.Quaternion()
     hand.quaternion.multiply(scratch.roll.setFromAxisAngle(scratch.zAxis, roll * resting))
