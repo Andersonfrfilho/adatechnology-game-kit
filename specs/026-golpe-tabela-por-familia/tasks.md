@@ -59,3 +59,8 @@ commit isolado que diz se é raiz ou remendo. Nenhum teto sobe. Mesmo passo falh
       rodam R e L; a guarda de postura entra nas mesmas.
 - [ ] T1.10 **Armas de duas mãos**: guarda própria (as duas mãos no cabo, mão de apoio medida no cabo o golpe inteiro), destro e canhoto (qual mão vai à frente).
 - Guarda de entrada (T0.5) cobre os três: arma de uma mão, arma de uma mão + escudo, arma de duas mãos, cada uma × destro/canhoto.
+- [ ] T1.11 **Defesa com o item da mão** (dono, 2026-12-11): sem escudo, o personagem defende com o que segura, se o item consegue defender. Dado por item/família
+      `canBlock` derivado de propriedades (comprimento do cabo ou da lâmina, rigidez, massa; faca curta e frigideira têm respostas diferentes: tabela com motivo, sem lista de
+      nomes), e pose de defesa por família (uma mão: arma atravessada à frente da cabeça/tronco; duas mãos: cabo na horizontal entre as mãos; com escudo: o escudo). Destro e
+      canhoto, 1ª e 3ª pessoa. Guarda de entrada: item que pode defender sem pose de defesa falha. O efeito no dano recebido é do pacote de combate/jogador: levantar o que
+      existe antes (§1) e, se não existir, spec própria; aqui entram o dado, a pose e a transição guarda ↔ defesa.
