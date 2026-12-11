@@ -5,7 +5,8 @@
     "headHeight": { "values": [0.25, 0.18, 0.15, 0.138, 0.13], "reason": "children: head about 1/4 of stature at 2, 1/6 at 6, 1/7.5 adult is from memory in T0.1 (marked F?); 0.13 at 18 is the cited adult S1 value; the others are interpolated" },
     "legFactor": { "values": [0.8, 0.88, 0.94, 0.98, 1], "reason": "children: thigh and shank as a share of the adult fraction; no open table (T0.1 1b: segment fractions by age not found)" },
     "armFactor": { "values": [0.88, 0.92, 0.96, 0.99, 1], "reason": "children: upper arm and forearm as a share of the adult fraction; no open table (T0.1 1b)" },
-    "bmi": { "values": [16.5, 15.5, 16, 18.5, null], "reason": "children: body mass index of the age; no opened source, null is the adult of the sex (ANSUR II means, S4)" }
+    "bmi": { "values": [16.5, 15.5, 16, 18.5, null], "reason": "children: body mass index of the age; no opened source, null is the adult of the sex (ANSUR II means, S4)" },
+    "torsoDepth": {"values": [1.1, 1.08, 1.05, 1.02, 1], "reason": "children: trunk depth against the adult depth for the same breadth (rounder trunk, belly); no opened source, 1 at 18"}
   },
   "fractions": {
     "neck": { "male": 0.071, "female": 0.078, "reason": "head joint to C7: the cited C7 height (S4, 0.864 / 0.857) minus the head joint height; the head joint is an estimate (half the head height below the vertex)" },
@@ -13,7 +14,6 @@
     "hipJointSpacing": { "value": 0.55, "reason": "femoral head centres apart as a share of the standing hip breadth (S4); no opened source for the joint-centre spacing" },
     "shoulderJointAtAcromion": { "value": 0, "reason": "shoulder joint centre placed at the acromion (height and half the biacromial breadth, S4); the glenohumeral centre sits a few cm lower and medial" },
     "headBreadthOfHeadHeight": { "value": 0.66, "reason": "head breadth as a share of vertex-to-chin height; no opened source" },
-    "headDepthOfHeadHeight": { "value": 0.83, "reason": "head depth (glabella to back) as a share of vertex-to-chin height; no opened source" },
     "interocular": { "value": 0.036, "reason": "eye centres apart as a share of stature; no opened source" },
     "eyeBelowVertexOfHeadHeight": { "value": 0.43, "reason": "eye centre below the vertex as a share of head height; no opened source (T0.1 noRuler eyeHeightStanding)" },
     "eyeForwardOfHeadHeight": { "value": 0.33, "reason": "eye centre in front of the head joint as a share of head height; no opened source" },
@@ -28,10 +28,60 @@
     "thumb": { "cmcBelowWristOfHand": 0.12, "forward": 0.02, "metacarpal": 0.25, "proximal": 0.17, "distal": 0.14, "reason": "thumb base and bone lengths as shares of the hand length (forward as a stature fraction); no opened source" },
     "foot": { "ankleFromHeelOfFoot": 0.22, "ballFromHeelOfFoot": 0.72, "ballHeightOfAnkleHeight": 0.2, "reason": "ankle and ball-of-foot positions along the foot length and the ball height; no opened source" }
   },
-  "girths": {
-    "male": { "neck": 0.2, "chest": 0.55, "waist": 0.47, "hip": 0.55, "thigh": 0.31, "calf": 0.21, "upperArm": 0.17, "forearm": 0.145, "head": 0.31 },
-    "female": { "neck": 0.18, "chest": 0.52, "waist": 0.42, "hip": 0.57, "thigh": 0.33, "calf": 0.21, "upperArm": 0.15, "forearm": 0.13, "head": 0.31 },
-    "reason": "girths as stature fractions at build 1: placeholders in a plausible range, no opened source in T0.1; they scale with build"
+  "sections": {
+    "reference": {"stature": {"male": 1.756, "female": 1.628}, "reason": "the dims below are centimetres of a body of this stature (the ANSUR II mean statures, S4); every dim scales linearly with the stature"},
+    "muscularity": {"weak": -0.7, "medium": 0, "strong": 1, "reason": "steps of the people catalogue strength (fraco, medio, forte; spec 027 tasks T4 matrix) as a signed factor on the muscle response; the weak step is smaller than the strong one because a weak adult is near the lean-muscle floor; no opened source"},
+    "levelAtTrunk": {"hips": 0, "iliacCrest": 0.28, "waist": 0.37, "underbust": 0.53, "chest": 0.6, "reason": "height of the level as a share of the hip-joint-to-C7 span (shoulders and the neck base use the cited acromion and C7 heights, S4); landmark heights of iliac crest (~0.61 H), natural waist (~0.64 H), lower ribs (~0.70 H) and nipple line (~0.725 H) are from memory, not opened"},
+    "limbStationAt": {
+      "upperArm": {"proximal": 0.1, "mid": 0.5, "distal": 0.92},
+      "forearm": {"proximal": 0.08, "mid": 0.5, "distal": 0.92},
+      "thigh": {"proximal": 0.06, "mid": 0.5, "distal": 0.9},
+      "shank": {"proximal": 0.08, "mid": 0.3, "distal": 0.92},
+      "reason": "station along the joint-centre to joint-centre length from the proximal joint: just below the proximal joint, the middle (calf: its widest, a third down), just above the distal joint; no opened source"
+    },
+    "dims": {
+      "male": {"torso.neckBase": [15, 13], "torso.shoulders": [null, 17], "torso.chest": [34, 25], "torso.underbust": [31.5, 23.5], "torso.waist": [32, 23], "torso.iliacCrest": [33.5, 22.5], "torso.hips": [null, 25], "neck": [11.8, 11.4], "upperArm.proximal": [10.5, 10], "upperArm.mid": [9.8, 9.4], "upperArm.distal": [8.2, 7.4], "forearm.proximal": [8.6, 8.4], "forearm.mid": [7.8, 6.8], "forearm.distal": [6.2, 4.6], "thigh.proximal": [17.4, 17.6], "thigh.mid": [15.6, 16], "thigh.distal": [11.8, 12.2], "shank.proximal": [10.6, 11], "shank.mid": [11.6, 12.2], "shank.distal": [7.9, 7.2], "hand": [8.9, 2.9]},
+      "female": {"torso.neckBase": [13, 11.5], "torso.shoulders": [null, 15.5], "torso.chest": [29.5, 24], "torso.underbust": [27, 20.5], "torso.waist": [27.5, 20], "torso.iliacCrest": [30.5, 21], "torso.hips": [null, 26], "neck": [10.2, 9.8], "upperArm.proximal": [9.2, 8.9], "upperArm.mid": [8.6, 8.4], "upperArm.distal": [7.2, 6.6], "forearm.proximal": [7.5, 7.4], "forearm.mid": [6.7, 6], "forearm.distal": [5.4, 4], "thigh.proximal": [17, 17.4], "thigh.mid": [15.2, 15.8], "thigh.distal": [10.8, 11.2], "shank.proximal": [9.6, 10], "shank.mid": [10.2, 10.8], "shank.distal": [7, 6.5], "hand": [7.8, 2.5]},
+      "reason": "[breadth, depth] in cm at the reference stature, medium build and medium muscularity. null = the cited number (shoulders breadth = biacromial, hips breadth = standing hip breadth, S4). No number of this table was opened in T0.1 (it has no torso or limb depth, no limb breadth: 'Prof. da frente nao achei', only the breadths of the cited widths); they are ANSUR II-order magnitudes from memory, kept so that the ellipse of each station gives the usual tape girth within a few percent; the female limbs are the male ones scaled by the usual female/male ratio (~0.9) and the female thigh and hip are the widest relative to stature"
+    },
+    "joints": {
+      "male": {"shoulder": 4.8, "elbow": 6.9, "wrist": 5.3, "hip": 4.8, "knee": 9.9, "ankle": 7.3, "knuckle": 1.9},
+      "female": {"shoulder": 4.2, "elbow": 6.2, "wrist": 4.7, "hip": 4.2, "knee": 8.9, "ankle": 6.4, "knuckle": 1.65},
+      "reason": "cm at the reference stature: humeral head and femoral head diameters (shoulder, hip), biepicondylar humerus (elbow), bistyloid (wrist), biepicondylar femur (knee), bimalleolar (ankle), metacarpal head (knuckle). Standard anthropometric bone-end measures; the values are from memory, not opened in T0.1 (T0.1 has no bone-end breadth)"
+    },
+    "response": {
+      "torso.neckBase": {"fat": [0.15, 0.15], "mus": [0.06, 0.04]},
+      "torso.shoulders": {"fat": [0, 0.1], "mus": [0, 0.04]},
+      "torso.chest": {"fat": [0.3, 0.45], "mus": [0.07, 0.08]},
+      "torso.underbust": {"fat": [0.35, 0.55], "mus": [0.03, 0.03]},
+      "torso.waist": {"fat": [0.4, 0.75], "mus": [0.01, 0.01]},
+      "torso.iliacCrest": {"fat": [0.4, 0.7], "mus": [0.015, 0.015]},
+      "torso.hips": {"fat": [0.4, 0.65], "mus": [0.03, 0.03]},
+      "neck": {"fat": [0.12, 0.12], "mus": [0.08, 0.06]},
+      "upperArm.proximal": {"fat": [0.12, 0.15], "mus": [0.12, 0.12]},
+      "upperArm.mid": {"fat": [0.15, 0.2], "mus": [0.12, 0.12]},
+      "upperArm.distal": {"fat": [0.05, 0.08], "mus": [0.02, 0.02]},
+      "forearm.proximal": {"fat": [0.06, 0.08], "mus": [0.07, 0.07]},
+      "forearm.mid": {"fat": [0.06, 0.1], "mus": [0.05, 0.05]},
+      "forearm.distal": {"fat": [0.02, 0.02], "mus": [0, 0]},
+      "thigh.proximal": {"fat": [0.25, 0.4], "mus": [0.08, 0.08]},
+      "thigh.mid": {"fat": [0.25, 0.35], "mus": [0.08, 0.08]},
+      "thigh.distal": {"fat": [0.15, 0.15], "mus": [0.03, 0.03]},
+      "shank.proximal": {"fat": [0.08, 0.1], "mus": [0.03, 0.03]},
+      "shank.mid": {"fat": [0.12, 0.15], "mus": [0.1, 0.1]},
+      "shank.distal": {"fat": [0.03, 0.03], "mus": [0, 0]},
+      "hand": {"fat": [0.03, 0.05], "mus": [0, 0]},
+      "reason": "relative change of the breadth and the depth per unit of (build - 1) for fat and per muscularity step (strong = 1) for muscle: fat goes mostly to waist, hips, thigh and the trunk depth, muscle to shoulders, chest, upper arm, thigh and calf, bone-end stations (wrist, ankle, elbow end) barely move; the shoulders breadth (biacromial) does not move; magnitudes are declared, no opened source"
+    },
+    "bideltoidResponse": {"fat": 0.05, "mus": 0.07, "reason": "the deltoid-to-deltoid width above the cited bone width: the same fat and muscle steps as the response table; no opened source"},
+    "jointResponse": {"fat": 0.02, "mus": 0, "reason": "bone ends barely change with fat and not at all with muscle; no opened source"},
+    "foot": {"heelHeightOfAnkleHeight": 0.65, "instepHeightOfAnkleHeight": 0.9, "reason": "heel (Achilles insertion) and instep heights as shares of the cited lateral malleolus height (S4); no opened source"},
+    "ratioRanges": {
+      "waistToHipGirth": {"min": 0.7, "max": 0.95},
+      "chestGirthOfStature": {"min": 0.48, "max": 0.6},
+      "reason": "ranges for the medium build of both sexes, from memory (typical adult waist-hip ratio and chest girth over stature); T0.1 cites neither; used by the guard in tests/skeleton-sections.test.ts"
+    },
+    "reason": "cross-sections (spec 027 Fase 0): see each block"
   },
   "buildMassExponent": { "value": 2, "reason": "mass grows with the square of the build factor (width and depth); no opened source" }
 }

@@ -1,0 +1,53 @@
+import { HEIGHTS_BY_TYPE_METRES, HEIGHT_RANGE_METRES } from '../../src/index'
+import type { Sex } from '../../src/skeleton/measures'
+
+/** What a body must show for the section guards (spec 027 Fase 0): the numbers the skin draws from, read off the measures (or off the old fields, for the negative control). */
+export type GuardLevel = { readonly id: string; readonly breadth: number; readonly depth: number; readonly girth: number }
+export type GuardProbe = {
+  readonly torso: readonly GuardLevel[]
+  readonly chestBreadth: number
+  readonly bideltoid: number
+  readonly biacromial: number
+  readonly hipJointSpacing: number
+  readonly thighCrotchBreadth: number
+  /** Joint breadth and the narrowest limb breadth where it sits; `undefined` when the measures have no number for it. */
+  readonly joints: readonly { readonly id: string; readonly breadth: number | undefined; readonly limit: number }[]
+}
+
+const ellipseGirth = (breadth: number, depth: number): number => {
+  const a = breadth / 2
+  const b = depth / 2
+  return Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)))
+}
+
+/** The failed rules of one body, each named; empty when the body passes. */
+export const guardFailures = (p: GuardProbe): string[] => {
+  const out: string[] = []
+  for (const level of p.torso) {
+    if (level.depth > level.breadth) out.push(`depth<=breadth ${level.id}`)
+    if (level.depth / level.breadth < 0.35) out.push(`depth/breadth>=0.35 ${level.id}`)
+    if (Math.abs(level.girth / ellipseGirth(level.breadth, level.depth) - 1) > 0.03) out.push(`girth~ellipse ${level.id}`)
+  }
+  if (p.chestBreadth > p.bideltoid) out.push('chest<=bideltoid')
+  if (p.bideltoid < p.biacromial) out.push('bideltoid>=biacromial')
+  if (p.thighCrotchBreadth > p.hipJointSpacing + 1e-9) out.push('thigh crotch<=hip joint spacing')
+  for (const joint of p.joints) if (joint.breadth === undefined || joint.breadth > joint.limit + 1e-9) out.push(`joint<=limb ${joint.id}`)
+  return out
+}
+
+export const SEXES: readonly Sex[] = ['male', 'female']
+export const AGE_GROUPS = [
+  { id: 'child', years: 8 },
+  { id: 'young', years: 22 },
+  { id: 'adult', years: 35 },
+  { id: 'elder', years: 70 },
+] as const
+export const BUILDS = [0.68, 0.76, 0.88, 1, 1.12, 1.18, 1.35] as const
+export const MUSCULARITIES = ['weak', 'medium', 'strong'] as const
+
+/** The statures the catalogue can ask for: each body type, the edges of the height range, the people catalogue heights and a sweep. */
+export const sweepStatures = (): number[] => {
+  const out = new Set<number>([...Object.values(HEIGHTS_BY_TYPE_METRES), HEIGHT_RANGE_METRES.min, HEIGHT_RANGE_METRES.max, 0.94, 1.26, 1.62, 1.75, 1.8, 1.93])
+  for (let h = 1; h <= 2.5; h += 0.25) out.add(Math.round(h * 100) / 100)
+  return [...out].sort((a, b) => a - b)
+}

@@ -5,6 +5,9 @@ export type Sex = 'male' | 'female'
 export type SegmentId = 'head' | 'trunk' | 'upperArm' | 'forearm' | 'hand' | 'thigh' | 'shank' | 'foot'
 export const SEGMENT_IDS: readonly SegmentId[] = ['head', 'trunk', 'upperArm', 'forearm', 'hand', 'thigh', 'shank', 'foot']
 export type GirthId = 'neck' | 'chest' | 'waist' | 'hip' | 'thigh' | 'calf' | 'upperArm' | 'forearm' | 'head'
+/** The strength step of the people catalogue (fraco, medio, forte): muscle on shoulders, chest, arm, thigh and calf, never a bone length. */
+export type Muscularity = 'weak' | 'medium' | 'strong'
+export const MUSCULARITIES: readonly Muscularity[] = ['weak', 'medium', 'strong']
 
 export type BodyMeasuresInput = {
   /** Standing stature in metres (vertex height). */
@@ -14,6 +17,8 @@ export type BodyMeasuresInput = {
   readonly age: number
   /** Lateral build factor (default 1): girths and mass only, never a bone length. */
   readonly build?: number
+  /** Muscle (default 'medium'): adds to shoulders, chest, upper arm, thigh and calf; bone lengths and bone-end breadths do not move. */
+  readonly muscularity?: Muscularity
 }
 
 export type SegmentInertia = {
@@ -22,6 +27,39 @@ export type SegmentInertia = {
   /** Centre of mass as a fraction of the segment length from `comFrom`. */
   readonly comFraction: number
   readonly comFrom: string
+}
+
+/** The cross-section of a body part by a horizontal plane, in metres: breadth is left-right, depth front-back, girth the perimeter (an ellipse of that breadth and depth). */
+export type Cross = { readonly breadth: number; readonly depth: number; readonly girth: number }
+export type TorsoLevelId = 'neckBase' | 'shoulders' | 'chest' | 'underbust' | 'waist' | 'iliacCrest' | 'hips'
+export const TORSO_LEVEL_IDS: readonly TorsoLevelId[] = ['neckBase', 'shoulders', 'chest', 'underbust', 'waist', 'iliacCrest', 'hips']
+/** A torso level: `height` is the level above the floor. `shoulders` is the acromion level (breadth = biacromial, bone), `chest` the nipple line, `underbust` the lower ribs, `hips` the trochanters. */
+export type TorsoSection = Cross & { readonly height: number }
+export type LimbId = 'upperArm' | 'forearm' | 'thigh' | 'shank'
+export const LIMB_IDS: readonly LimbId[] = ['upperArm', 'forearm', 'thigh', 'shank']
+/** Stations of a limb from its proximal joint: `proximal` just past that joint (shoulder end, below the elbow, crotch, below the knee), `mid`, `distal` just before the next joint (the shank `mid` is the calf). */
+export type LimbStationId = 'proximal' | 'mid' | 'distal'
+export const LIMB_STATION_IDS: readonly LimbStationId[] = ['proximal', 'mid', 'distal']
+/** `at` is the station's position along the joint-centre to joint-centre length, from the proximal joint (0 to 1). */
+export type LimbSection = Cross & { readonly at: number }
+export type JointSizeId = 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle' | 'knuckle'
+export const JOINT_SIZE_IDS: readonly JointSizeId[] = ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'knuckle']
+
+/** Everything the skin draws a body from, one side (the left is the right mirrored). Metres. */
+export type BodySections = {
+  readonly torso: Readonly<Record<TorsoLevelId, TorsoSection>>
+  readonly neck: Cross
+  /** `length` is front-back (glabella to the back of the head), `height` vertex to chin. */
+  readonly head: { readonly breadth: number; readonly length: number; readonly height: number }
+  readonly upperArm: Readonly<Record<LimbStationId, LimbSection>>
+  readonly forearm: Readonly<Record<LimbStationId, LimbSection>>
+  readonly thigh: Readonly<Record<LimbStationId, LimbSection>>
+  readonly shank: Readonly<Record<LimbStationId, LimbSection>>
+  readonly hand: { readonly breadth: number; readonly thickness: number; readonly length: number }
+  /** `heelHeight` and `instepHeight` are heights above the floor of the back of the heel and of the top of the instep. */
+  readonly foot: { readonly length: number; readonly breadth: number; readonly heelHeight: number; readonly instepHeight: number }
+  /** Breadth of the bone ends at each joint (humeral head, epicondyles, styloids, femoral head, malleoli, metacarpal head); never larger than the limb's section there. */
+  readonly joints: Readonly<Record<JointSizeId, number>>
 }
 
 /**
@@ -33,6 +71,7 @@ export type BodyMeasures = {
   readonly sex: Sex
   readonly age: number
   readonly build: number
+  readonly muscularity: Muscularity
   // vertical stack, joint centres, floor to vertex
   readonly ankleHeight: number
   readonly shank: number
@@ -51,11 +90,11 @@ export type BodyMeasures = {
   // widths
   /** Acromion to acromion; the shoulder joints sit this far apart. */
   readonly biacromial: number
-  /** Deltoid to deltoid, with the muscle. */
+  /** Deltoid to deltoid, with the muscle (and fat): never narrower than `biacromial`. */
   readonly bideltoid: number
-  /** Standing hip breadth over the trochanters (surface). */
+  /** Standing hip breadth over the trochanters (surface), with fat and muscle: the `hips` section breadth. */
   readonly bitrochanteric: number
-  /** Femoral head to femoral head. */
+  /** Femoral head to femoral head: bone, the same for every build. */
   readonly hipJointSpacing: number
   // head, at the real proportion of the age
   /** Vertex to chin (surface). */
@@ -68,7 +107,9 @@ export type BodyMeasures = {
   readonly shoulderHeight: number
   readonly headJointHeight: number
   readonly eyeHeight: number
+  /** The girth of one station of `sections` each (neck, chest, waist, hips, thigh at the crotch, calf, upper arm mid, forearm below the elbow, head at breadth x length). */
   readonly girths: Readonly<Record<GirthId, number>>
+  readonly sections: BodySections
   /** Body mass in kilograms. */
   readonly mass: number
   readonly segments: Readonly<Record<SegmentId, SegmentInertia>>
@@ -119,13 +160,24 @@ const INERTIA_LANDMARK: Readonly<Record<SegmentId, string | undefined>> = {
   foot: undefined,
 }
 
-const GIRTHS: readonly GirthId[] = ['neck', 'chest', 'waist', 'hip', 'thigh', 'calf', 'upperArm', 'forearm', 'head']
+const sectionTable = estimates.sections
+type Dims = Readonly<Record<string, readonly (number | null)[]>>
+type Response = Readonly<Record<string, { readonly fat: readonly number[]; readonly mus: readonly number[] }>>
+const NO_RESPONSE = { fat: [0, 0], mus: [0, 0] } as const
+
+/** Perimeter of an ellipse of this breadth and depth (Ramanujan). */
+const ellipseGirth = (breadth: number, depth: number): number => {
+  const a = breadth / 2
+  const b = depth / 2
+  return Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)))
+}
+const cross = (breadth: number, depth: number): Cross => ({ breadth, depth, girth: ellipseGirth(breadth, depth) })
 
 /**
  * The body's measures from a table, not a scale: each length is a cited fraction of the stature (joint-centre rows for bones, surface rows for widths), the
  * head and limbs follow the age by declared estimates, the trunk takes the remainder so the stack closes on the stature, and `build` moves girths and mass only.
  */
-export const bodyMeasuresOf = ({ stature, sex, age, build = 1 }: BodyMeasuresInput): BodyMeasures => {
+export const bodyMeasuresOf = ({ stature, sex, age, build = 1, muscularity = 'medium' }: BodyMeasuresInput): BodyMeasures => {
   if (!Number.isFinite(stature) || stature <= 0) throw new RangeError(`stature ${String(stature)} must be a positive number of metres`)
   if (!Number.isFinite(age) || age < 0) throw new RangeError(`age ${String(age)} must be a non-negative number of years`)
   if (!Number.isFinite(build) || build <= 0) throw new RangeError(`build ${String(build)} must be a finite positive number`)
@@ -149,27 +201,96 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1 }: BodyMeasuresInp
   const cervicaleHeight = H - headAboveJoint - neck
   const trunk = cervicaleHeight - hipHeight
   const biacromial = cited('biacromialBreadth', 'surface', 'S4', sex) * H
-  const bitrochanteric = cited('hipBreadth', 'surface', 'S4', sex) * H
+  const hipBreadthCited = cited('hipBreadth', 'surface', 'S4', sex) * H
+  const hipJointSpacing = hipBreadthCited * estimates.fractions.hipJointSpacing.value
   const headJointHeight = H - headAboveJoint
   // adult index: ANSUR II mean mass over mean stature squared (S4: 85.5 kg at 1.756 m, 67.8 kg at 1.628 m)
   const adultBmi = female ? 67.8 / 1.628 ** 2 : 85.5 / 1.756 ** 2
   const massBmi = isAdult ? adultBmi : lerpKeys(estimates.age.keys, estimates.age.bmi.values.map((v) => v ?? adultBmi), age)
   const mass = massBmi * H * H * build ** estimates.buildMassExponent.value
-  const girthTable = female ? estimates.girths.female : estimates.girths.male
-  const girths = {} as Record<GirthId, number>
-  for (const id of GIRTHS) girths[id] = girthTable[id] * H * build
+  if (!(muscularity in sectionTable.muscularity)) throw new RangeError(`muscularity ${String(muscularity)} must be one of ${MUSCULARITIES.join(', ')}`)
+  const S = sectionTable
+  const scale = H / (female ? S.reference.stature.female : S.reference.stature.male)
+  const dims = (female ? S.dims.female : S.dims.male) as Dims
+  const response = S.response as unknown as Response
+  const fatStep = build - 1
+  const muscleStep = S.muscularity[muscularity]
+  const trunkDepthAge = isAdult ? 1 : at(estimates.age.torsoDepth, 1)
+  /** One station: the table breadth (or the cited one when the table has `null`) and depth, each moved by the fat and muscle response of the station. */
+  const station = (key: string, citedBreadth = 0, depthFactor = 1): Cross => {
+    const [b, d] = dims[key]!
+    const r = response[key] ?? NO_RESPONSE
+    const breadth = (b === null || b === undefined ? citedBreadth : b * 0.01 * scale) * (1 + r.fat[0]! * fatStep + r.mus[0]! * muscleStep)
+    return cross(breadth, d! * 0.01 * scale * depthFactor * (1 + r.fat[1]! * fatStep + r.mus[1]! * muscleStep))
+  }
+  const spanC7 = cervicaleHeight - hipHeight
+  const level = (id: TorsoLevelId): TorsoSection => {
+    const base = station(`torso.${id}`, id === 'shoulders' ? biacromial : hipBreadthCited, trunkDepthAge)
+    const height =
+      id === 'neckBase' ? cervicaleHeight : id === 'shoulders' ? cited('shoulderHeight', 'surface', 'S4', sex) * H : hipHeight + S.levelAtTrunk[id] * spanC7
+    return { ...base, height }
+  }
+  const torso = {} as Record<TorsoLevelId, TorsoSection>
+  for (const id of TORSO_LEVEL_IDS) torso[id] = level(id)
+  const limbOf = (id: LimbId): Record<LimbStationId, LimbSection> => {
+    const out = {} as Record<LimbStationId, LimbSection>
+    for (const st of LIMB_STATION_IDS) {
+      const section = station(`${id}.${st}`)
+      out[st] = { ...section, at: S.limbStationAt[id][st] }
+    }
+    return out
+  }
+  const thighSections = limbOf('thigh')
+  // thighs press against each other at the crotch: the breadth stops at the spacing of the hip joints and the rest of the fat goes into depth
+  if (thighSections.proximal.breadth > hipJointSpacing) thighSections.proximal = { ...cross(hipJointSpacing, thighSections.proximal.depth), at: thighSections.proximal.at }
+  const headLength = (cited('headLength', 'surface', 'S4', sex) * H * headHeight) / (cited('headHeight', 'surface', 'S1', sex) * H)
+  const headBreadth = headHeight * estimates.fractions.headBreadthOfHeadHeight.value
+  const jointTable = (female ? S.joints.female : S.joints.male) as Readonly<Record<JointSizeId, number>>
+  const joints = {} as Record<JointSizeId, number>
+  for (const id of JOINT_SIZE_IDS) joints[id] = jointTable[id] * 0.01 * scale * (1 + S.jointResponse.fat * fatStep)
+  const handLength = cited('hand', 'surface', 'S4', sex) * H
+  const [handBreadth, handThickness] = dims.hand as [number, number]
+  const sections: BodySections = {
+    torso,
+    neck: station('neck'),
+    head: { breadth: headBreadth, length: headLength, height: headHeight },
+    upperArm: limbOf('upperArm'),
+    forearm: limbOf('forearm'),
+    thigh: thighSections,
+    shank: limbOf('shank'),
+    hand: { breadth: handBreadth * 0.01 * scale * (1 + response.hand!.fat[0]! * fatStep), thickness: handThickness * 0.01 * scale * (1 + response.hand!.fat[1]! * fatStep), length: handLength },
+    foot: {
+      length: cited('footLength', 'surface', 'S4', sex) * H,
+      breadth: cited('footBreadth', 'surface', 'S1', sex) * H,
+      heelHeight: ankleHeight * S.foot.heelHeightOfAnkleHeight,
+      instepHeight: ankleHeight * S.foot.instepHeightOfAnkleHeight,
+    },
+    joints,
+  }
+  const girths: Record<GirthId, number> = {
+    neck: sections.neck.girth,
+    chest: torso.chest.girth,
+    waist: torso.waist.girth,
+    hip: torso.hips.girth,
+    thigh: sections.thigh.proximal.girth,
+    calf: sections.shank.mid.girth,
+    upperArm: sections.upperArm.mid.girth,
+    forearm: sections.forearm.proximal.girth,
+    head: ellipseGirth(headBreadth, headLength),
+  }
   const segments = {} as Record<SegmentId, SegmentInertia>
   for (const id of SEGMENT_IDS) {
     const row = inertiaRow(id, sex, INERTIA_LANDMARK[id])
     segments[id] = { mass: row.massFraction * mass, comFraction: row.comFraction, comFrom: row.comLandmark }
   }
-  const estimated = ['neck', 'headJointHeight', 'hipJointSpacing', 'eyeHeight', 'girths', 'headBreadth', 'headDepth']
+  const estimated = ['neck', 'headJointHeight', 'hipJointSpacing', 'eyeHeight', 'girths', 'headBreadth', 'sections']
   if (!isAdult) estimated.push('headHeight', 'shank', 'thigh', 'upperArm', 'forearm', 'mass')
   return {
     stature: H,
     sex,
     age,
     build,
+    muscularity,
     ankleHeight,
     shank,
     thigh,
@@ -178,21 +299,22 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1 }: BodyMeasuresInp
     headAboveJoint,
     upperArm,
     forearm,
-    handLength: cited('hand', 'surface', 'S4', sex) * H,
-    footLength: cited('footLength', 'surface', 'S4', sex) * H,
+    handLength,
+    footLength: sections.foot.length,
     biacromial,
-    bideltoid: cited('shoulderBreadth', 'surface', 'S4', sex) * H,
-    bitrochanteric,
-    hipJointSpacing: bitrochanteric * estimates.fractions.hipJointSpacing.value,
+    bideltoid: cited('shoulderBreadth', 'surface', 'S4', sex) * H * (1 + S.bideltoidResponse.fat * fatStep + S.bideltoidResponse.mus * muscleStep),
+    bitrochanteric: torso.hips.breadth,
+    hipJointSpacing,
     headHeight,
-    headBreadth: headHeight * estimates.fractions.headBreadthOfHeadHeight.value,
-    headDepth: headHeight * estimates.fractions.headDepthOfHeadHeight.value,
+    headBreadth,
+    headDepth: headLength,
     hipHeight,
     cervicaleHeight,
     shoulderHeight: cited('shoulderHeight', 'surface', 'S4', sex) * H,
     headJointHeight,
     eyeHeight: H - headHeight * estimates.fractions.eyeBelowVertexOfHeadHeight.value,
     girths,
+    sections,
     mass,
     segments,
     estimated,

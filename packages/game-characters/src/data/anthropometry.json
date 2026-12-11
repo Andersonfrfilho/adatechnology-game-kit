@@ -43,7 +43,10 @@
   { "id": "ankleHeight", "fraction": 0.0415, "landmark": "surface", "population": "M", "source": "S4", "note": "lateral malleolus height" },
   { "id": "ankleHeight", "fraction": 0.0385, "landmark": "surface", "population": "F", "source": "S4", "note": "lateral malleolus height" },
   { "id": "cervicaleHeight", "fraction": 0.864, "landmark": "surface", "population": "M", "source": "S4", "note": "C7 height standing" },
-  { "id": "cervicaleHeight", "fraction": 0.857, "landmark": "surface", "population": "F", "source": "S4", "note": "C7 height standing" }
+  { "id": "cervicaleHeight", "fraction": 0.857, "landmark": "surface", "population": "F", "source": "S4", "note": "C7 height standing" },
+  { "id": "headLength", "fraction": 0.1136, "landmark": "surface", "population": "M", "source": "S4", "note": "head length front-back: ANSUR II mean 199.5 mm over mean stature 1756 mm (T0.1 section 6)" },
+  { "id": "headLength", "fraction": 0.1166, "landmark": "surface", "population": "F", "source": "S4", "note": "head length front-back: ANSUR II mean 189.8 mm over mean stature 1628 mm (T0.1 section 6)" },
+  { "id": "footBreadth", "fraction": 0.055, "landmark": "surface", "population": "M", "source": "S1", "note": "Drillis and Contini foot width; the female reads the same fraction (no female row)" }
  ], "inertia": [
   { "segment": "head", "massFraction": 0.0694, "comFraction": 0.5002, "comLandmark": "vertex to cervicale, from the vertex", "population": "M", "source": "S3" },
   { "segment": "head", "massFraction": 0.0668, "comFraction": 0.4841, "comLandmark": "vertex to cervicale, from the vertex", "population": "F", "source": "S3" },
