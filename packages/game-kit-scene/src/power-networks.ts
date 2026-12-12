@@ -1,6 +1,6 @@
 import type * as THREE_NS from 'three'
 
-import type { BoundPoleHandle, DestructionEvent, PoleBrokenEvent, PoleBrokenEventKind, PoleDestructionPort, PowerGridControl, UtilityConnection, Vec3 } from '@adatechnology/game-contracts'
+import type { BoundPoleHandle, DestructionEvent, PoleBlast, PoleBrokenEvent, PoleBrokenEventKind, PoleDestructionPort, PowerGridControl, UtilityConnection, Vec3 } from '@adatechnology/game-contracts'
 import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 import type { ModularSupportSpec } from '@adatechnology/game-urban'
 import { createPowerNetworkRuntime } from '@adatechnology/game-urban/networks'
@@ -18,11 +18,21 @@ type SpawnedPole = {
   readonly handle: BoundPoleHandle
   readonly root: THREE_NS.Object3D | null
   readonly parts: ReadonlyMap<string, PartPose>
+  /** The same parts as an array, walked each step without an iterator. */
+  readonly partList: readonly PartPose[]
   /** The joints that tear (`JointSpec.tears`): the wire clipped to a pole lets go of it, the rest breaks. */
   readonly tears: ReadonlySet<string>
-  /** The world objects the pole is now: its own id, then the pieces split off it. An array, read each step without an iterator. */
+  /** The world objects the pole is now: its own id, then the pieces split off it that the world has told of (`adopt`). */
   readonly objectIds: string[]
   readonly listeners: Set<(event: PoleBrokenEvent) => void>
+}
+
+/** What the port needs of a world: the destruction world and the renderer that draws and moves it (a `KitWorld`, or any host that has the two). */
+export type PoleWorldHost = {
+  readonly destruction: {
+    readonly world: KitWorld['destruction']['world']
+    readonly renderer: Pick<KitWorld['destruction']['renderer'], 'bind' | 'release' | 'piece' | 'impulse'>
+  }
 }
 
 export type KitPoleDestructionPort = PoleDestructionPort & {
@@ -35,7 +45,7 @@ export type KitPoleDestructionPort = PoleDestructionPort & {
  * promotes a pole without importing game-destruction-three. A promoted pole is an object of the world like a house: anchored by its foundation, broken by the world's own rules
  * and, once a group of it comes loose, a piece of the renderer that the physics moves. Nothing here integrates motion or makes a body of its own.
  */
-export function createKitPoleDestructionPort(THREE: Three, world: KitWorld): KitPoleDestructionPort {
+export function createKitPoleDestructionPort(THREE: Three, world: PoleWorldHost): KitPoleDestructionPort {
   const destructionWorld = world.destruction.world
   const renderer = world.destruction.renderer
   const byObject = new Map<string, SpawnedPole>()
@@ -48,8 +58,28 @@ export function createKitPoleDestructionPort(THREE: Three, world: KitWorld): Kit
     for (const listener of pole.listeners) listener(event)
   }
 
+  /** The loose pieces the renderer drew that are none of a pole's: asked once, not at every event of theirs. */
+  const strangers = new WeakSet<THREE_NS.Object3D>()
+  /**
+   * A group that comes off a pole becomes an object of its own (`splitGroups`), drawn by the meshes it took along: the pole it came from is the one whose meshes are in it.
+   * Asked at the first event of an object the port does not know.
+   */
+  const adopt = (objectId: string): SpawnedPole | undefined => {
+    const piece = renderer.piece(objectId)
+    if (piece === null || strangers.has(piece.root)) return undefined
+    for (const child of piece.root.children) {
+      const pole = byMesh.get(child)
+      if (pole === undefined) continue
+      pole.objectIds.push(objectId)
+      byObject.set(objectId, pole)
+      return pole
+    }
+    strangers.add(piece.root)
+    return undefined
+  }
+
   const offWorld = destructionWorld.on('*', (event: DestructionEvent) => {
-    const pole = byObject.get(event.object)
+    const pole = byObject.get(event.object) ?? adopt(event.object)
     if (pole === undefined) return
     if (event.type === 'fracture') emit(pole, event.part, 'broken', event.point)
     else if (event.type === 'yield') emit(pole, event.part, 'yield', event.point)
@@ -60,18 +90,6 @@ export function createKitPoleDestructionPort(THREE: Three, world: KitWorld): Kit
       for (const partId of event.parts) if (standing === undefined || !standing.includes(partId)) emit(pole, partId, kind)
     } else if (event.type === 'collapse') for (const partId of event.parts) emit(pole, partId, 'severed')
     else if (event.type === 'destroyed') emit(pole, pole.handle.partIds[0] ?? pole.poleId, 'broken')
-  })
-
-  // a group that comes off a pole becomes an object of its own (`splitGroups`), drawn by the meshes it took along: the pole follows its parts there
-  const offPiece = world.destruction.on('piece', (piece) => {
-    if (byObject.has(piece.objectId)) return
-    for (const child of piece.root.children) {
-      const pole = byMesh.get(child)
-      if (pole === undefined) continue
-      pole.objectIds.push(piece.objectId)
-      byObject.set(piece.objectId, pole)
-      return
-    }
   })
 
   /** The world object that holds the part now: the renderer tags each mesh with it (`userData.destructionObject`) when the part goes to a piece. */
@@ -117,6 +135,7 @@ export function createKitPoleDestructionPort(THREE: Three, world: KitWorld): Kit
         handle: { id: objectId, partIds },
         root,
         parts,
+        partList: [...parts.values()],
         tears: new Set((spec.joints ?? []).filter((joint) => joint.tears === true).map((joint) => joint.id ?? `${joint.a}~${joint.b}`)),
         objectIds: [objectId],
         listeners: new Set(),
@@ -148,6 +167,13 @@ export function createKitPoleDestructionPort(THREE: Three, world: KitWorld): Kit
       })
     },
 
+    applyBlast(handle, blast) {
+      const pole = byPoleObject.get(handle.id)
+      if (pole === undefined) return
+      // the explosive hit the rest of the map got: the world spreads it over the parts by their distance from the point
+      destructionWorld.hit(pole.handle.id, { type: 'explosive', point: [blast.point[0], blast.point[1], blast.point[2]], energy: blast.energy, radius: blast.radius })
+    },
+
     readPartWorldPoint(handle, partId, localPoint, out) {
       const pole = byPoleObject.get(handle.id)
       if (pole === undefined) return false
@@ -168,9 +194,10 @@ export function createKitPoleDestructionPort(THREE: Three, world: KitWorld): Kit
     isSleeping(handle) {
       const pole = byPoleObject.get(handle.id)
       if (pole === undefined) return true
-      // asleep when nothing of it moves: what still stands is no body, the pieces sleep as Jolt has them
-      for (let index = 0; index < pole.objectIds.length; index++) {
-        const piece = renderer.piece(pole.objectIds[index]!)
+      // asleep when nothing of it moves: what still stands is no body, a piece the renderer drew a part in sleeps as Jolt has it
+      for (let index = 0; index < pole.partList.length; index++) {
+        const tagged: unknown = pole.partList[index]!.mesh.userData.destructionObject
+        const piece = typeof tagged === 'string' ? renderer.piece(tagged) : null
         if (piece && !piece.sleeping) return false
       }
       return true
@@ -190,7 +217,6 @@ export function createKitPoleDestructionPort(THREE: Three, world: KitWorld): Kit
 
     close() {
       offWorld()
-      offPiece()
       for (const pole of [...byPoleObject.values()]) forget(pole)
     },
   }
@@ -230,6 +256,8 @@ export type PowerNetworksPack = {
   readonly port: KitPoleDestructionPort
   /** For `attachStreet({ power })` or `createStreetUnderground({ power })`: the ducts a blow cuts are cut in the same grid. */
   readonly grid: StreetPowerGrid
+  /** A blast of the host that the world did not tell of (a plain `explode`): the poles it reaches come into the world at the next step and take its hit. */
+  blast(blast: PoleBlast): void
   dispose(): void
 }
 
@@ -275,8 +303,26 @@ export function attachPowerNetworks(world: KitWorld, params: AttachPowerNetworks
     severEdge: (edgeId) => apply(runtime.severEdge(edgeId)),
     mendEdge: (edgeId) => apply(runtime.mendEdge(edgeId)),
   }
+  // a blast reaches the poles still drawn as instances: they come into the world at the next step and take the same explosive hit. The world tells of a blast that went
+  // off with its shelter or its confinement on (`blast`) and of an explosive part going off (`explode`); a host whose blast tells nothing calls `blast` itself
+  const blasts: PoleBlast[] = []
+  let isApplying = false
+  const queueBlast = (blast: PoleBlast): void => {
+    if (!isApplying) blasts.push(blast)
+  }
+  const offBlast = world.destruction.world.on('blast', (event) => event.type === 'blast' && queueBlast({ point: event.point, energy: event.energy, radius: event.radius }))
+  const offExplode = world.destruction.world.on('explode', (event) => event.type === 'explode' && queueBlast({ point: event.point, energy: event.energy, radius: event.radius }))
   const stop = world.frame.add(
     (context) => {
+      if (blasts.length > 0) {
+        // the hit of a pole is itself a blast of the world: it is not asked again
+        isApplying = true
+        try {
+          for (const blast of blasts.splice(0)) promotion.hitByBlast({ x: blast.point[0], y: blast.point[1], z: blast.point[2], radius: blast.radius, energy: blast.energy })
+        } finally {
+          isApplying = false
+        }
+      }
       promotion.step(context.dt)
       equipment.step(context.dt)
     },
@@ -288,8 +334,11 @@ export function attachPowerNetworks(world: KitWorld, params: AttachPowerNetworks
     equipment,
     port,
     grid,
+    blast: queueBlast,
     dispose() {
       stop()
+      offBlast()
+      offExplode()
       promotion.dispose()
       port.close()
     },

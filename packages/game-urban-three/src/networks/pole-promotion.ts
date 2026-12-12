@@ -70,7 +70,8 @@ export type PoleHitBlastParams = {
   readonly y: number
   readonly z: number
   readonly radius: number
-  readonly impulse: number
+  /** Joules of the blast at its point (the world's own, after its confinement): what the poles it reaches get as the explosive hit (`PoleDestructionPort.applyBlast`). */
+  readonly energy: number
 }
 
 export type PolePromotionManager = {
@@ -80,6 +81,7 @@ export type PolePromotionManager = {
   promotePole(poleId: string, immediate?: boolean): BoundPoleHandle | null
   activateEdge(edgeId: string): boolean
   severSpan(edgeId: string, end?: 'from' | 'to'): void
+  /** Promotes the Tier 0 poles within the blast's radius and gives each the blast's explosive hit (`PoleDestructionPort.applyBlast`); the poles already in the world are left to the blast that hit them. Returns the ids promoted. */
   hitByBlast(blast: PoleHitBlastParams): readonly string[]
   /** Advances promoted poles & active SpanCords; returns true when at least one object was awake. */
   step(dt: number): boolean
@@ -566,14 +568,12 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
         const dx = node.at[0] - blast.x
         const dz = node.at[2] - blast.z
         const dSq = dx * dx + dz * dz
-        if (dSq > rSq) continue
+        // a pole already in the world took the blast with the rest of it
+        if (dSq > rSq || promoted.has(node.id)) continue
         const handle = promoteImmediate(node.id)
         if (!handle) continue
         hit.push(node.id)
-        const dist = Math.sqrt(dSq) || 0.5
-        const scale = (blast.impulse * Math.max(0.15, 1 - dist / blast.radius)) / dist
-        const p = promoted.get(node.id)!
-        destruction.applyImpulse(handle, p.primaryPartId, [dx * scale, blast.impulse * 0.2, dz * scale], [node.at[0], node.at[1] + 2, node.at[2]])
+        destruction.applyBlast?.(handle, { point: [blast.x, blast.y, blast.z], energy: blast.energy, radius: blast.radius })
       }
       return hit
     },

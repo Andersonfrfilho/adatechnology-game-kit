@@ -121,6 +121,7 @@ export type {
   PoleAssemblyPartMeta,
   PoleAssemblySpec,
   PoleBrokenEvent,
+  PoleBlast,
   PoleBrokenEventKind,
   PoleDestructionPort,
   PoleStructuralKind,

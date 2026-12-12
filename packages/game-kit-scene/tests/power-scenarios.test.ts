@@ -1,0 +1,200 @@
+// @vitest-environment happy-dom
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+
+import type { DestructionEvent } from '@adatechnology/game-contracts'
+import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
+import { DEFAULT_MODULAR_SUPPORTS, createUrban } from '@adatechnology/game-urban'
+import type { CityPlanInput } from '@adatechnology/game-urban'
+import type { GeneratedNetworks } from '@adatechnology/game-urban/networks'
+import { createUrbanThree } from '@adatechnology/game-urban-three'
+
+import { attachPowerNetworks, attachStreet, composeCity, composeHighway, composeNeighborhood } from '../src'
+import type { StreetSpec } from '../src'
+import { makeWorld } from './world-helpers'
+
+/** The scenarios of the map's power (spec 028, T4.3), each on a real kit world: a blow of the world, the poles it reaches and who is left without power. */
+
+const modularPoles = new Map(DEFAULT_MODULAR_SUPPORTS.map((spec) => [spec.id, spec]))
+const town = (lines: CityPlanInput['lines']): CityPlanInput => ({ id: 'scenario', scale: 'town', size: [300, 300], districts: [{ id: 'centre', kind: 'commercial_center', rect: [-150, -150, 150, 150] }], lines })
+const eastStreet = { id: 'east', kind: 'street', width: 10, points: [[0, 0], [90, 0]] } as const
+const eastLots = [{ id: 'lot_1', rect: [22, -25, 34, -7] }, { id: 'lot_2', rect: [62, -25, 74, -7] }] as const
+
+/** Draws the networks in a kit world and puts the map's power on it; the houses report who has power. */
+async function attach(generated: GeneratedNetworks, bounds: readonly [number, number, number, number] = [-100, -30, 100, 30]) {
+  const world = await makeWorld({ bounds: [...bounds], ground: { surface: 'lawn', zones: [{ rect: [bounds[0], -8, bounds[2], 8], surface: 'sidewalk' }, { rect: [bounds[0], -5, bounds[2], 5], surface: 'road' }] } })
+  const drawn = createUrbanThree(THREE, { lights: world.lights }).drawNetworks(generated.networks, { isNight: true, modularPoles: createUrban().modularPoles })
+  world.view.scene.add(drawn.root)
+  const lots = new Map<string, boolean>()
+  const houses = { setLotWater: () => true, setLotGrid: (lot: string, on: boolean) => (lots.set(lot, on), true) }
+  const pack = attachPowerNetworks(world, { THREE, generated, drawn, modularPoles, houses, lamps: drawn })
+  return { world, pack, lots, houses, drawn }
+}
+
+/** What the world told about the parts, from now on. */
+function listen(world: KitWorld, types: readonly DestructionEvent['type'][]): string[] {
+  const heard: string[] = []
+  world.destruction.world.on('*', (event) => {
+    if (types.includes(event.type)) heard.push(`${event.type}:${'part' in event ? event.part : ''}`)
+  })
+  return heard
+}
+
+const step = (world: KitWorld, count: number): void => {
+  for (let index = 0; index < count; index++) world.frame.scheduler.advance(1 / 60)
+}
+
+/** Where the drawn part is in the world: the middle of its box. */
+function centreOf(world: KitWorld, poleId: string, partId: string): [number, number, number] {
+  const root = world.view.scene.getObjectByName(`pole:${poleId}`)!
+  root.updateMatrixWorld(true)
+  const at = new THREE.Vector3()
+  root.traverse((child) => {
+    if (child.userData.destructionPart === partId) new THREE.Box3().setFromObject(child).getCenter(at)
+  })
+  return [at.x, at.y, at.z]
+}
+
+describe('a shot at an insulator', () => {
+  it('cuts the line at that pole and puts out what hangs past it, and nothing else', async () => {
+    const generated = composeNeighborhood({ plan: town([eastStreet]), lots: eastLots, seed: 9 })
+    const { world, pack, lots } = await attach(generated)
+    const handle = pack.promotion.promotePole('pole:east:03', true)!
+    const insulator = handle.partIds.find((id) => id.includes('insulator'))!
+    expect([pack.runtime.isLotPowered('lot_1'), pack.runtime.isLotPowered('lot_2')]).toEqual([true, true])
+    const heard = listen(world, ['fracture', 'detach'])
+    // a rifle round on the ceramic: it breaks, the insulator comes off the crossarm and the conductors it held let go
+    world.destruction.world.hitPart(handle.id, insulator, { type: 'ballistic', point: centreOf(world, 'pole:east:03', insulator), direction: [0, 0, 1], energy: 3500, caliber: 7.62, mass: 9.7 })
+    expect(heard).toContain(`fracture:${insulator}`)
+    expect(lots.get('lot_2')).toBe(false)
+    expect(lots.has('lot_1')).toBe(false)
+    expect([pack.runtime.isNodePowered('pole:east:01'), pack.runtime.isNodePowered('pole:east:02'), pack.runtime.isNodePowered('pole:east:03'), pack.runtime.isNodePowered('pole:east:04')]).toEqual([true, true, false, false])
+    // the pole itself stands: only its insulator came off
+    expect(world.destruction.world.part(handle.id, 'mast')?.status).not.toBe('broken')
+    pack.dispose()
+  })
+})
+
+describe('a vehicle against a pole', () => {
+  // a car of 1.5 t at 54 km/h
+  const CRASH_J = 0.5 * 1500 * 15 * 15
+
+  it('breaks a concrete pole at the mast and bares its rebar, and the pole goes down with its wires', async () => {
+    const generated = composeNeighborhood({ plan: town([eastStreet]), lots: eastLots, seed: 9 })
+    const { world, pack, lots } = await attach(generated)
+    const pole = generated.networks.nodes.find((node) => node.id === 'pole:east:03')!
+    const handle = pack.promotion.promotePole(pole.id, true)!
+    const heard = listen(world, ['fracture', 'expose', 'collapse'])
+    world.destruction.world.hitPart(handle.id, 'mast', { type: 'blunt', point: [pole.at[0], 0.8, pole.at[2]], direction: [-1, 0, 0], energy: CRASH_J, radius: 0.4 })
+    expect(heard).toContain('fracture:mast')
+    expect(heard).toContain('expose:mast')
+    expect(heard.some((entry) => entry.startsWith('collapse'))).toBe(true)
+    step(world, 120)
+    expect(pack.port.isSleeping(handle)).toBe(false)
+    // what hangs from it is out: the lots past it, and the cord of the span it pulled is a live one
+    expect(lots.get('lot_2')).toBe(false)
+    expect(pack.promotion.activeSpanCount()).toBeGreaterThan(0)
+    pack.dispose()
+  })
+
+  it('bends a steel pole at the mast instead of cutting it, and the pole leans over its wires', async () => {
+    const generated = composeCity({ plan: town([eastStreet]), lots: eastLots, seed: 9, power: { lines: { east: 'overhead' } } })
+    const { world, pack, lots } = await attach(generated)
+    const pole = generated.networks.nodes.find((node) => node.id === 'pole:east:03')!
+    const handle = pack.promotion.promotePole(pole.id, true)!
+    const heard = listen(world, ['bend', 'fracture', 'expose'])
+    world.destruction.world.hitPart(handle.id, 'mast_shaft', { type: 'blunt', point: [pole.at[0], 0.8, pole.at[2]], direction: [0, 0, 1], energy: CRASH_J, radius: 0.4 })
+    expect(heard).toContain('bend:mast_shaft')
+    expect(heard.some((entry) => entry.startsWith('expose'))).toBe(false)
+    step(world, 120)
+    expect(lots.get('lot_2')).toBe(false)
+    pack.dispose()
+  })
+})
+
+describe('a blast', () => {
+  it('reaches the poles still drawn as instances: they come into the world and take the same hit', async () => {
+    const generated = composeNeighborhood({ plan: town([eastStreet]), lots: eastLots, seed: 9 })
+    const { world, pack, lots } = await attach(generated)
+    const pole = generated.networks.nodes.find((node) => node.id === 'pole:east:03')!
+    expect(world.destruction.world.has(`net:${pole.id}`)).toBe(false)
+    const heard = listen(world, ['fracture', 'collapse'])
+    // 20 MJ at the foot of a pole nothing has touched: it is no object of the world yet. A plain `explode` tells the world's listeners nothing, the host tells the power
+    world.destruction.world.explode([pole.at[0], 0.5, pole.at[2]], 2e7, 6)
+    pack.blast({ point: [pole.at[0], 0.5, pole.at[2]], energy: 2e7, radius: 6 })
+    step(world, 2)
+    expect(world.destruction.world.has(`net:${pole.id}`)).toBe(true)
+    expect(heard.some((entry) => entry.startsWith('fracture'))).toBe(true)
+    expect(lots.get('lot_2')).toBe(false)
+    // the poles out of its radius stay instances
+    expect(world.destruction.world.has('net:pole:east:01')).toBe(false)
+    // and the blast the pole's own hit makes is not asked again, step after step
+    const parts = pack.promotion.awakeCount()
+    step(world, 30)
+    expect(world.destruction.world.has('net:pole:east:01')).toBe(false)
+    expect(pack.promotion.awakeCount()).toBeLessThanOrEqual(Math.max(parts, 1))
+    pack.dispose()
+  })
+})
+
+describe('a blast the world tells of', () => {
+  it('reaches the instanced poles with no call of the host', async () => {
+    const generated = composeNeighborhood({ plan: town([eastStreet]), lots: eastLots, seed: 9 })
+    const { world, pack, lots } = await attach(generated)
+    const pole = generated.networks.nodes.find((node) => node.id === 'pole:east:03')!
+    // a blast with its shelter on tells the world's listeners where it went off and how hard
+    world.destruction.world.explode([pole.at[0], 0.5, pole.at[2]], 2e7, 6, undefined, { shelter: true })
+    step(world, 2)
+    expect(world.destruction.world.has(`net:${pole.id}`)).toBe(true)
+    expect(lots.get('lot_2')).toBe(false)
+    expect(world.destruction.world.has('net:pole:east:01')).toBe(false)
+    pack.dispose()
+  })
+})
+
+describe('a crater over the duct bank', () => {
+  const STREET: StreetSpec = { id: 'main', frame: { x0: -90, x1: 90, axisZ: 0, halfRoad: 5, sidewalk: 2.5 }, inlets: [], driveways: [], downspouts: [], districtKind: 'commercial_center' }
+
+  it('cuts the buried ducts next to the sewer and puts out the street, its lots and its signals, while a solar lamp stays lit', async () => {
+    const centre = composeCity({ plan: town([{ id: 'main', kind: 'street', width: 10, points: [[-90, 0], [90, 0]] }]), lots: [{ id: 'lot_a', rect: [22, -25, 34, -7] }, { id: 'lot_b', rect: [-34, -25, -22, -7] }], seed: 9 })
+    // a solar lamp on the corner, off the grid (what a village puts on its junctions)
+    const solar = [{ id: 'solar:corner', kind: 'pole', at: [40, 0, -8], carries: ['lighting'], spec: 'solar_lamp_7m', offGrid: true }, { id: 'solar:corner:light', kind: 'light', at: [40, 6.5, -8], carries: ['lighting'], offGrid: true }] as const
+    const generated: GeneratedNetworks = { ...centre, networks: { ...centre.networks, nodes: [...centre.networks.nodes, ...solar], edges: [...centre.networks.edges, { id: 'solar:corner:feed', kind: 'light_feed', from: 'solar:corner', to: 'solar:corner:light', sag: 0, conductors: 2 }] } }
+    const { world, pack, lots, houses, drawn } = await attach(generated)
+    const street = attachStreet(world, { THREE, generated, streets: [STREET], houses, lamps: drawn, power: pack.grid, seed: 1, vehicles: false, options: { runoff: false, parking: false } })
+    const signal = generated.networks.nodes.find((node) => node.kind === 'signal')!
+    expect([pack.runtime.isLotPowered('lot_a'), pack.runtime.isLotPowered('lot_b'), pack.equipment.aspectOf(signal.id)]).toEqual([true, true, 'green'])
+    // the ducts and the pipes of the street are buried in the same ground
+    const ducts = street.sewers!.buried.pipes.filter((pipe) => pipe.kind === 'mv_duct')
+    expect(ducts.length).toBeGreaterThan(0)
+    expect(street.sewers!.buried.pipes.some((pipe) => pipe.kind.includes('sewer'))).toBe(true)
+    const duct = ducts[0]!
+    world.ground.showBlow(world.ground.terrain.strike('explosive', { x: (duct.from[0] + duct.to[0]) / 2, z: (duct.from[2] + duct.to[2]) / 2, energy: 1e8 }))
+    step(world, 2)
+    expect(street.leaks!.events.some((event) => event.type === 'network_outage')).toBe(true)
+    expect([lots.get('lot_a'), lots.get('lot_b')]).toEqual([false, false])
+    expect(pack.equipment.aspectOf(signal.id)).toBe('off')
+    expect(pack.runtime.isNodePowered('solar:corner:light')).toBe(true)
+    street.dispose()
+    pack.dispose()
+  })
+})
+
+describe('a charge on a transmission tower', () => {
+  it('brings the lattice down in steps and cuts the line it carried', async () => {
+    const generated = composeHighway({ plan: { ...town([{ id: 'hv', kind: 'transmission', width: 30, points: [[-250, 0], [250, 0]] }]), size: [600, 300] }, lots: [], seed: 4, voltage: '230kV' })
+    const { world, pack } = await attach(generated, [-300, -100, 300, 100])
+    const tower = generated.networks.nodes.find((node) => node.id === 'hv:tower:1')!
+    const handle = pack.promotion.promotePole(tower.id, true)!
+    const leg = handle.partIds.find((id) => id.includes('bay_1_leg'))!
+    const heard = listen(world, ['collapse', 'detach'])
+    expect(pack.runtime.isNodePowered(tower.id)).toBe(true)
+    // one leg of the first bay cut by a charge: the bays above lose their feet one after another
+    world.destruction.world.hitPart(handle.id, leg, { type: 'explosive', point: [tower.at[0], 1, tower.at[2]], energy: 5e6, radius: 3 })
+    step(world, 120)
+    expect(heard.filter((entry) => entry.startsWith('collapse')).length).toBeGreaterThan(1)
+    expect(heard.filter((entry) => entry.startsWith('detach')).length).toBeGreaterThan(1)
+    expect(pack.runtime.isNodePowered(tower.id)).toBe(false)
+    pack.dispose()
+  })
+})

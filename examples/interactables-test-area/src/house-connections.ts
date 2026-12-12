@@ -5,6 +5,7 @@
 import { coincidentFacesOf, describeCoincidentFaces } from '@adatechnology/game-shapes-three'
 import type { GroundLayout, ModuleArea, ModuleHost, ModuleScenario, TestableItem, TestableModule } from '@adatechnology/game-contracts'
 import type { HouseRendererOptions } from '@adatechnology/game-floorplan-three'
+import type { PoleWorldHost } from '@adatechnology/game-kit-scene'
 import type { ItemSize, ScenarioContext } from '@adatechnology/game-test-room'
 import type * as ThreeNamespace from 'three'
 
@@ -30,6 +31,8 @@ export interface HouseConnectionsOptions {
   readonly engine: PlanEngine
   /** Passed to the house renderer: the room's destruction world and renderer, the interactives and the vegetation. */
   readonly house: Partial<HouseRendererOptions>
+  /** The room's destruction world and renderer, for the street's poles (`createKitPoleDestructionPort`). */
+  readonly poleWorld?: PoleWorldHost
 }
 
 const localeOf = (locale: string | undefined): Locale => (locale === 'en' ? 'en' : 'pt-BR')
@@ -156,7 +159,7 @@ export function createHouseConnectionsArea(options: HouseConnectionsOptions): Ho
       isPending = false
       if (lot) return lot
       if (!host || !THREE) return null
-      lot = drawConnectedLot({ THREE, scene: host.scene as ThreeNamespace.Object3D, planned, house: options.house, isActive: options.house.destruction !== undefined })
+      lot = drawConnectedLot({ THREE, scene: host.scene as ThreeNamespace.Object3D, planned, house: options.house, isActive: options.house.destruction !== undefined, ...(options.poleWorld ? { poleWorld: options.poleWorld } : {}) })
       specimens = drawSpecimens({ THREE, scene: host.scene as ThreeNamespace.Object3D, planned, places: layout().specimens })
       return lot
     },

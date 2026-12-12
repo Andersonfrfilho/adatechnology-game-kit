@@ -2,13 +2,15 @@
 // drawn by game-urban-three, and the house drawn by game-floorplan-three with its padrão post, meter box and conduit as objects of the kit. Planning is pure; drawing needs three.js.
 import type * as THREE_NS from 'three'
 
-import type { PoleBrokenEvent, PoleDestructionPort, PowerGridControl, UtilityConnection, Vec3 } from '@adatechnology/game-contracts'
+import type { PowerGridControl, UtilityConnection, Vec3 } from '@adatechnology/game-contracts'
 import type { DestructionWorld } from '@adatechnology/game-destruction'
 import type { FloorplanResult } from '@adatechnology/game-floorplan'
 import { create as createHouseRenderer } from '@adatechnology/game-floorplan-three'
 import type { House, HouseRendererOptions } from '@adatechnology/game-floorplan-three'
 import { connectionsInWorld } from '@adatechnology/game-floorplan-structure'
 import { serviceDropAnchorOf } from '@adatechnology/game-interactables-household'
+import { createKitPoleDestructionPort } from '@adatechnology/game-kit-scene'
+import type { PoleWorldHost } from '@adatechnology/game-kit-scene'
 import type { CityPlanInput } from '@adatechnology/game-urban'
 import { createPolePromotionManager, createUrbanThree } from '@adatechnology/game-urban-three'
 import type { DrawnBuried, DrawnNetworks, DrawnSurface, ExternalConnectionEndpoint, PolePromotionManager } from '@adatechnology/game-urban-three'
@@ -76,6 +78,8 @@ export interface DrawLotParams {
   readonly house: Partial<HouseRendererOptions>
   readonly document?: unknown
   readonly isActive: boolean
+  /** The room's destruction world and renderer for the street's poles; without it the lot's poles stay drawn as instances. */
+  readonly poleWorld?: PoleWorldHost
 }
 
 export interface LotPowerCouplingOptions {
@@ -86,6 +90,8 @@ export interface LotPowerCouplingOptions {
   readonly scene: THREE_NS.Object3D
   readonly destruction: DestructionWorld
   readonly destructionRenderer: NonNullable<HouseRendererOptions['destructionRenderer']>
+  /** The room's destruction world and renderer as `game-kit-scene` stands the street's poles in them (`createKitPoleDestructionPort`). */
+  readonly poleWorld: PoleWorldHost
 }
 
 interface LotRendererLike {
@@ -98,100 +104,6 @@ interface LotRendererLike {
 }
 
 const PULL_WEAR_IMPULSE = 10
-
-function createLotPoleDestructionPort(THREE: typeof THREE_NS, world: DestructionWorld, renderer: LotRendererLike): PoleDestructionPort {
-  const poles = new Map<string, { objectId: string; visualRoot: THREE_NS.Object3D | null; listeners: Set<(event: PoleBrokenEvent) => void>; off: () => void }>()
-  const vec = new THREE.Vector3()
-  const quat = new THREE.Quaternion()
-
-  return {
-    spawnPole({ poleId, spec, transform, visualRoot }) {
-      const ry = transform.rotationY ?? 0
-      const rotation: [number, number, number, number] = [0, Math.sin(ry / 2), 0, Math.cos(ry / 2)]
-      const objectId = world.add(spec, {
-        id: `lot_pole:${poleId}`,
-        position: [transform.position[0], transform.position[1], transform.position[2]],
-        rotation,
-      })
-      const root = (visualRoot as THREE_NS.Object3D | undefined) ?? null
-      if (root) renderer.bind(objectId, root)
-      const listeners = new Set<(event: PoleBrokenEvent) => void>()
-      const off = world.on('*', (event) => {
-        if (event.object !== objectId) return
-        if (event.type === 'fracture') {
-          for (const fn of listeners) fn({ poleId, partId: event.part, kind: 'broken', ...(event.point ? { point: event.point } : {}) })
-        } else if (event.type === 'detach') {
-          for (const partId of event.parts) {
-            for (const fn of listeners) fn({ poleId, partId, kind: 'torn' })
-          }
-        } else if (event.type === 'collapse') {
-          for (const partId of event.parts) {
-            for (const fn of listeners) fn({ poleId, partId, kind: 'severed' })
-          }
-        }
-      })
-      poles.set(objectId, { objectId, visualRoot: root, listeners, off })
-      return { id: objectId, partIds: spec.parts.map((p) => p.id) }
-    },
-    applyImpulse(handle, partId, impulse, worldPoint) {
-      if (renderer.piece?.(handle.id) && renderer.impulse) {
-        renderer.impulse(handle.id, impulse, worldPoint)
-        return
-      }
-      const mag = Math.hypot(impulse[0], impulse[1], impulse[2])
-      if (mag >= PULL_WEAR_IMPULSE) {
-        world.hitPart(handle.id, partId, {
-          type: 'blunt',
-          point: worldPoint,
-          direction: [impulse[0] / mag, impulse[1] / mag, impulse[2] / mag],
-          energy: mag * 4,
-          radius: 0.25,
-        })
-      }
-    },
-    readPartWorldPoint(handle, _partId, local, out) {
-      const entry = poles.get(handle.id)
-      if (!entry) return false
-      const root = renderer.piece?.(handle.id)?.root ?? entry.visualRoot
-      if (root) {
-        root.updateMatrixWorld(true)
-        vec.set(local[0], local[1], local[2]).applyMatrix4(root.matrixWorld)
-        out[0] = vec.x
-        out[1] = vec.y
-        out[2] = vec.z
-        return true
-      }
-      const st = world.state(handle.id)
-      if (!st) return false
-      vec.set(local[0], local[1], local[2]).applyQuaternion(quat.set(st.rotation[0], st.rotation[1], st.rotation[2], st.rotation[3]))
-      out[0] = st.position[0] + vec.x
-      out[1] = st.position[1] + vec.y
-      out[2] = st.position[2] + vec.z
-      return true
-    },
-    isSleeping(handle) {
-      const piece = renderer.piece?.(handle.id)
-      return piece ? piece.sleeping : !world.has(handle.id)
-    },
-    onEvent(handle, listener) {
-      const entry = poles.get(handle.id)
-      entry?.listeners.add(listener)
-      return () => {
-        entry?.listeners.delete(listener)
-      }
-    },
-    dispose(handle) {
-      const entry = poles.get(handle.id)
-      if (!entry) return
-      entry.off()
-      entry.listeners.clear()
-      poles.delete(handle.id)
-      if (renderer.release) renderer.release(handle.id)
-      else renderer.unbind(handle.id)
-      if (world.has(handle.id)) world.remove(handle.id)
-    },
-  }
-}
 
 type PlanEntranceLike = {
   readonly pole?: { readonly u: number; readonly v: number; readonly h: number } | null
@@ -352,9 +264,11 @@ export function createLotPowerCoupling({
   scene,
   destruction,
   destructionRenderer,
+  poleWorld,
 }: LotPowerCouplingOptions): PolePromotionManager {
   const renderer: LotRendererLike = destructionRenderer
-  const polePort = createLotPoleDestructionPort(THREE, destruction, renderer)
+  // the street's poles stand in the room's world through the SDK's port, the same one every map uses (§17)
+  const polePort = createKitPoleDestructionPort(THREE, poleWorld)
   const powerGrid: PowerGridControl = {
     setLotGrid(lotId, powered) {
       if (lotId === LOT_ID) house.interactives?.world.power.setGrid(powered)
@@ -375,7 +289,7 @@ export function createLotPowerCoupling({
 }
 
 /** Draws the planned lot in the scene: the house (registered in the room's destruction when the options carry it) and the networks of its street. */
-export function drawConnectedLot({ THREE, scene, planned, house: houseOptions, document, isActive }: DrawLotParams): DrawnLot {
+export function drawConnectedLot({ THREE, scene, planned, house: houseOptions, document, isActive, poleWorld }: DrawLotParams): DrawnLot {
   const renderer = createHouseRenderer(THREE, { locale: 'pt-BR', quality: 'game', ...houseOptions } as HouseRendererOptions)
   const house = renderer.build(planned.plan, { quality: 'game', terrain: false })
   house.group.rotation.y = planned.placement.ry
@@ -390,7 +304,7 @@ export function drawConnectedLot({ THREE, scene, planned, house: houseOptions, d
   const buried = urban.drawBuriedNetworks(planned.generated.networks, { surfaceAt: planned.generated.surfaceAt })
   scene.add(surface.root, buried.root)
   const promotion =
-    isActive && houseOptions.destruction && houseOptions.destructionRenderer
+    isActive && houseOptions.destruction && houseOptions.destructionRenderer && poleWorld
       ? createLotPowerCoupling({
           THREE,
           house,
@@ -399,6 +313,7 @@ export function drawConnectedLot({ THREE, scene, planned, house: houseOptions, d
           scene,
           destruction: houseOptions.destruction,
           destructionRenderer: houseOptions.destructionRenderer,
+          poleWorld,
         })
       : undefined
   return {
