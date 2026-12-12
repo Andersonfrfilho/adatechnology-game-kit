@@ -53,7 +53,7 @@ Aceite de toda task:
 **Pré-requisito obrigatório:** confirmar merge do Bloco 1 (`butterflyray`) na `main` e fazer rebase de `driftfish`.
 - [x] T3.1 🧠 Adicionar `'truss'` em `StructureRole` (`game-contracts`, `game-destruction/src/locale.ts`, `game-floorplan-structure/src/to-destructible-spec.ts`) e implementar estabilidade treliçada em `packages/game-destruction/src/world.ts` usando `@adatechnology/game-load-path` (`truss.ts`), validando redistribuição de carga em torres treliçadas e colapso sem peças flutuando (§11, §12).
 - [x] T3.2 Verificar/ajustar `ceramic` (isoladores frágeis) e `yieldShell` (mastros cônicos/tubulares flangeados) em `game-destruction` e `game-destruction-three` para garantir dobra realista sem spin excessivo (`broken-catalogue-spin`).
-- [ ] T3.3 Conectar `service_entrance` / `service_mast` (`game-interactables-household`) às âncoras `UtilityConnection` do `PolePromotionManager` para que o `service_drop` estique, puxe o pontalete e rompa por `MaterialTension` (`aluminium`/`copper`) no `examples/interactables-test-area`.
+- [x] T3.3 Conectar `service_entrance` / `service_mast` (`game-interactables-household`) às âncoras `UtilityConnection` do `PolePromotionManager` para que o `service_drop` estique, puxe o pontalete e rompa por `MaterialTension` (`aluminium`/`copper`) no `examples/interactables-test-area`.
 
 ---
 

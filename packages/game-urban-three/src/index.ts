@@ -34,7 +34,7 @@ export type {
 export { buildModularPoleObject } from './networks/pole-assembly'
 export type { BuildModularPoleOptions, BuiltModularPole, SignalAspect } from './networks/pole-assembly'
 export { DEFAULT_SPAN_MATERIALS, createPolePromotionManager, distributionToModularSpec } from './networks/pole-promotion'
-export type { PoleHitBlastParams, PolePromotionManager, PolePromotionOptions, SpanMaterialCatalog } from './networks/pole-promotion'
+export type { ExternalConnectionEndpoint, PoleHitBlastParams, PolePromotionManager, PolePromotionOptions, SpanMaterialCatalog } from './networks/pole-promotion'
 export type { DrawnBuried } from './networks/draw-buried'
 export type { DrawnLid } from './networks/draw-lid'
 export type { DrawnSurface } from './networks/draw-surface'

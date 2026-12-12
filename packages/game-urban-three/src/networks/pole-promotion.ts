@@ -5,6 +5,7 @@ import type {
   PoleBrokenEvent,
   PoleDestructionPort,
   PowerGridControl,
+  UtilityConnection,
   Vec3,
 } from '@adatechnology/game-contracts'
 import { polylineLength } from '@adatechnology/game-shapes'
@@ -30,6 +31,15 @@ export const DEFAULT_SPAN_MATERIALS: SpanMaterialCatalog = {
   steel: { density: 7850, elasticGPa: 200, ultimateMPa: 400 },
 }
 
+export type ExternalConnectionEndpoint = {
+  readWorldPoint(out: [number, number, number]): boolean
+  applyPullImpulse?(impulse: Vec3, worldPoint: Vec3): void
+  isBroken?(): boolean
+  readonly spanMaterial?: 'aluminium' | 'copper' | 'steel'
+  readonly section?: number
+  dispose?(): void
+}
+
 export type PolePromotionOptions = {
   readonly networks: UtilityNetworks
   readonly drawn: DrawnNetworks
@@ -41,6 +51,8 @@ export type PolePromotionOptions = {
   readonly distributionSpec?: DistributionSpec
   readonly groundAt?: (x: number, z: number) => number
   readonly materials?: SpanMaterialCatalog
+  readonly connections?: readonly UtilityConnection[]
+  readonly resolveConnectionEndpoint?: (node: NetworkNode, connection?: UtilityConnection) => ExternalConnectionEndpoint | null
   /** Force threshold (Newtons) on an adjacent Tier 0 pole before promoting it under cable pull. Default 800 N. */
   readonly neighborWakePullN?: number
   /** Maximum Tier 0 -> Tier 1 promotions processed per simulation step. Default 4. */
@@ -66,6 +78,7 @@ export type PolePromotionManager = {
   readonly awakeCount: () => number
   readonly activeSpanCount: () => number
   promotePole(poleId: string, immediate?: boolean): BoundPoleHandle | null
+  activateEdge(edgeId: string): boolean
   severSpan(edgeId: string, end?: 'from' | 'to'): void
   hitByBlast(blast: PoleHitBlastParams): readonly string[]
   /** Advances promoted poles & active SpanCords; returns true when at least one object was awake. */
@@ -91,6 +104,8 @@ type ActiveSpanEntry = {
   readonly toPartId: string
   readonly fromLocal: Vec3
   readonly toLocal: Vec3
+  readonly externalFrom: ExternalConnectionEndpoint | null
+  readonly externalTo: ExternalConnectionEndpoint | null
   readonly cord: SpanCord
   readonly material: THREE_NS.Material
   snapped: boolean
@@ -258,6 +273,16 @@ function localToWorldStatic(node: NetworkNode, local: Vec3): Vec3 {
   ]
 }
 
+function findConnectionForNode(node: NetworkNode, connections?: readonly UtilityConnection[]): UtilityConnection | undefined {
+  if (!connections || node.kind !== 'connection' || node.lot === undefined) return undefined
+  const wantsTelecom = node.carries.includes('telecom') && !node.carries.includes('power_lv')
+  const preferred = wantsTelecom ? 'telecom' : 'power'
+  return (
+    connections.find((c) => c.lot === node.lot && c.network === preferred) ??
+    connections.find((c) => c.lot === node.lot && (c.network === 'power' || c.network === 'telecom'))
+  )
+}
+
 function applyOutageDiff(diff: PowerOutageDiff, drawn: DrawnNetworks, powerGrid?: PowerGridControl, onPowerDiff?: (diff: PowerOutageDiff) => void): void {
   if (!diff.changed) return
   if (diff.newlyDarkLights.length > 0) drawn.setLampsPowered(diff.newlyDarkLights, false)
@@ -327,7 +352,20 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
     return mast?.id ?? spec.parts[0]!.id
   }
 
-  const endpointWorld = (node: NetworkNode, partId: string, local: Vec3, out: [number, number, number]): void => {
+  const resolveExternal = (node: NetworkNode): ExternalConnectionEndpoint | null => {
+    if (node.kind !== 'connection' || !options.resolveConnectionEndpoint) return null
+    const conn = findConnectionForNode(node, options.connections)
+    return options.resolveConnectionEndpoint(node, conn)
+  }
+
+  const endpointWorld = (
+    node: NetworkNode,
+    partId: string,
+    local: Vec3,
+    out: [number, number, number],
+    external?: ExternalConnectionEndpoint | null,
+  ): void => {
+    if (external && external.readWorldPoint(out)) return
     const p = promoted.get(node.id)
     if (p && destruction.readPartWorldPoint(p.handle, partId, local, out)) return
     const fallback = localToWorldStatic(node, local)
@@ -350,15 +388,22 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
     const toLocal: Vec3 = toSpec ? anchorLocalOf(toSpec, edge.kind) : [0, 0, 0]
     const fromPartId = fromSpec ? primaryPartOf(fromSpec) : 'anchor'
     const toPartId = toSpec ? primaryPartOf(toSpec) : 'anchor'
+    const externalFrom = resolveExternal(fromNode)
+    const externalTo = resolveExternal(toNode)
 
-    const startA = localToWorldStatic(fromNode, fromLocal)
-    const startB = localToWorldStatic(toNode, toLocal)
+    endpointWorld(fromNode, fromPartId, fromLocal, outFrom, externalFrom)
+    endpointWorld(toNode, toPartId, toLocal, outTo, externalTo)
+    const startA: SpanVec3 = [outFrom[0], outFrom[1], outFrom[2]]
+    const startB: SpanVec3 = [outTo[0], outTo[1], outTo[2]]
     const sag = edge.sag ?? 0.35
     const mid: SpanVec3 = [(startA[0] + startB[0]) / 2, (startA[1] + startB[1]) / 2 - sag, (startA[2] + startB[2]) / 2]
     const length = polylineLength([startA, mid, startB])
 
     const props = spanPropsOf(edge, materials)
-    const span: Span = { length: Math.max(0.1, length), section: props.section, material: props.material }
+    const customMaterialKey = externalFrom?.spanMaterial ?? externalTo?.spanMaterial
+    const resolvedMaterial = customMaterialKey ? materials[customMaterialKey] : props.material
+    const resolvedSection = externalFrom?.section ?? externalTo?.section ?? props.section
+    const span: Span = { length: Math.max(0.1, length), section: resolvedSection, material: resolvedMaterial }
     const material = new THREE.MeshStandardMaterial({ color: props.color, roughness: 0.6, metalness: 0.3 })
     const cord = createSpanCord(THREE, {
       span,
@@ -368,7 +413,7 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
       onSnap: (end) => {
         const diff = powerRuntime.severEdge(edge.id)
         applyOutageDiff(diff, drawn, powerGrid, onPowerDiff)
-        onArcSpark?.(end === 'from' ? startA : startB, edge.id)
+        onArcSpark?.(end === 'from' ? [outFrom[0], outFrom[1], outFrom[2]] : [outTo[0], outTo[1], outTo[2]], edge.id)
       },
     })
 
@@ -383,6 +428,8 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
       toPartId,
       fromLocal,
       toLocal,
+      externalFrom,
+      externalTo,
       cord,
       material,
       snapped: false,
@@ -484,8 +531,8 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
       entry.snapped = true
       entry.settled = false
       entry.cord.snap(end)
-      endpointWorld(entry.fromNode, entry.fromPartId, entry.fromLocal, outFrom)
-      endpointWorld(entry.toNode, entry.toPartId, entry.toLocal, outTo)
+      endpointWorld(entry.fromNode, entry.fromPartId, entry.fromLocal, outFrom, entry.externalFrom)
+      endpointWorld(entry.toNode, entry.toPartId, entry.toLocal, outTo, entry.externalTo)
       entry.cord.update(outFrom, outTo, true)
       onArcSpark?.(end === 'from' ? [outFrom[0], outFrom[1], outFrom[2]] : [outTo[0], outTo[1], outTo[2]], edgeId)
     }
@@ -504,6 +551,11 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
       if (immediate) return promoteImmediate(poleId)
       enqueuePromotion(poleId)
       return promoted.get(poleId)?.handle ?? null
+    },
+    activateEdge(edgeId) {
+      const edge = networks.edges.find((e) => e.id === edgeId)
+      if (!edge || !SPAN_EDGE_KINDS.has(edge.kind)) return false
+      return activateSpan(edge) !== null
     },
     severSpan,
     hitByBlast(blast) {
@@ -538,8 +590,20 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
       let anyAwake = processed > 0
 
       for (const span of activeSpans.values()) {
-        endpointWorld(span.fromNode, span.fromPartId, span.fromLocal, outFrom)
-        endpointWorld(span.toNode, span.toPartId, span.toLocal, outTo)
+        if (!span.snapped) {
+          if (span.externalFrom?.isBroken?.()) {
+            severSpan(span.edge.id, 'from')
+            anyAwake = true
+            continue
+          }
+          if (span.externalTo?.isBroken?.()) {
+            severSpan(span.edge.id, 'to')
+            anyAwake = true
+            continue
+          }
+        }
+        endpointWorld(span.fromNode, span.fromPartId, span.fromLocal, outFrom, span.externalFrom)
+        endpointWorld(span.toNode, span.toPartId, span.toLocal, outTo, span.externalTo)
         const shape = span.cord.update(outFrom, outTo)
         if (shape === null) continue
         span.settled = false
@@ -552,10 +616,14 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
         const pFrom = promoted.get(span.fromNode.id)
         if (pFrom && !pFrom.sleeping) {
           destruction.applyImpulse(pFrom.handle, span.fromPartId, [shape.forceFrom[0] * dt, shape.forceFrom[1] * dt, shape.forceFrom[2] * dt], [outFrom[0], outFrom[1], outFrom[2]])
+        } else if (span.externalFrom?.applyPullImpulse) {
+          span.externalFrom.applyPullImpulse([shape.forceFrom[0] * dt, shape.forceFrom[1] * dt, shape.forceFrom[2] * dt], [outFrom[0], outFrom[1], outFrom[2]])
         }
         const pTo = promoted.get(span.toNode.id)
         if (pTo && !pTo.sleeping) {
           destruction.applyImpulse(pTo.handle, span.toPartId, [shape.forceTo[0] * dt, shape.forceTo[1] * dt, shape.forceTo[2] * dt], [outTo[0], outTo[1], outTo[2]])
+        } else if (span.externalTo?.applyPullImpulse) {
+          span.externalTo.applyPullImpulse([shape.forceTo[0] * dt, shape.forceTo[1] * dt, shape.forceTo[2] * dt], [outTo[0], outTo[1], outTo[2]])
         }
         if (span.cord.snapped !== null) {
           span.snapped = true
@@ -577,6 +645,8 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
       pendingQueue.length = 0
       pendingSet.clear()
       for (const span of activeSpans.values()) {
+        span.externalFrom?.dispose?.()
+        span.externalTo?.dispose?.()
         span.cord.dispose()
         span.material.dispose()
       }
