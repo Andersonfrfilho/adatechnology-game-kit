@@ -153,7 +153,8 @@ export function clusterStatics({ type, statics, castWith, unit }: ClusterParams)
   // masonry: every brick is a piece of its own, laid as the wall is, never merged into a slab of many
   const units = unit ? statics.flatMap((p, i) => (isUnitBlock(p, unit) ? [clusterOf(p, i)] : [])) : []
   const laid = new Set(units.map((cluster) => cluster.indices[0]))
-  let pieces: Cluster[] = statics.flatMap((p, i) => (laid.has(i) ? [] : [clusterOf(p, i)]))
+  // water is no solid: it is no piece, it is drawn inside the vessel that holds it (`attachLiquid`)
+  let pieces: Cluster[] = statics.flatMap((p, i) => (laid.has(i) || p.key === 'water' ? [] : [clusterOf(p, i)]))
   // boards: every plank is a piece of its own, as a brick is; it takes its skins and nails, but is never merged into another, and is not counted against the type's count
   const boards = new Set(pieces.filter((p) => isBoard(statics[p.indices[0]])))
   const join = (host: Cluster, piece: Cluster) => {
