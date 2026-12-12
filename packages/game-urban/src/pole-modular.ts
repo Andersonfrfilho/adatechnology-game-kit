@@ -211,6 +211,8 @@ export function toPoleAssemblySpec(spec: ModularSupportSpec, poleId = spec.id): 
 
   for (const prim of spec.parts) {
     const shape = shapeOf(prim)
+    const thickness = prim.thickness ?? (prim.role === 'insulator' ? 0.01 : undefined)
+    const fill = prim.role === 'insulator' ? 0.25 : undefined
     const part: PartSpec = {
       id: prim.id,
       material: prim.material,
@@ -218,7 +220,8 @@ export function toPoleAssemblySpec(spec: ModularSupportSpec, poleId = spec.id): 
       position: [prim.center[0], prim.center[1], prim.center[2]],
       ...(prim.rotation ? { rotation: [prim.rotation[0], prim.rotation[1], prim.rotation[2]] as Vec3 } : {}),
       ...(prim.anchored ? { anchored: true } : {}),
-      ...(prim.thickness !== undefined ? { thickness: prim.thickness } : {}),
+      ...(thickness !== undefined ? { thickness } : {}),
+      ...(fill !== undefined ? { fill } : {}),
       ...(prim.grain ? { grain: prim.grain } : {}),
       ...(prim.mass !== undefined ? { mass: prim.mass } : {}),
       ...(prim.reinforcement ? { reinforcement: prim.reinforcement } : {}),
@@ -233,7 +236,7 @@ export function toPoleAssemblySpec(spec: ModularSupportSpec, poleId = spec.id): 
       ...(prim.parentId ? { parentId: prim.parentId } : {}),
       ...(prim.tears ? { tears: prim.tears } : {}),
       ...(prim.reinforcement ? { reinforcement: prim.reinforcement } : {}),
-      ...(prim.thickness !== undefined ? { thickness: prim.thickness } : {}),
+      ...(thickness !== undefined ? { thickness } : {}),
       ...(prim.grain ? { grain: prim.grain } : {}),
     })
     if (prim.parentId) {

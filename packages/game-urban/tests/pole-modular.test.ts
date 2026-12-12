@@ -66,4 +66,72 @@ describe('pole-modular specification and conversion', () => {
     expect(assembly.parts.find((p) => p.id === 'mast')?.thickness).toBe(0.004)
     expect(assembly.destructible.joints).toHaveLength(7)
   })
+
+  it('sets thin brittle porcelain shell defaults (thickness 0.01, fill 0.25) on ceramic insulators when omitted', () => {
+    const spec: ModularSupportSpec = {
+      id: 'dist_insulator_test',
+      category: 'concrete_distribution',
+      base: 'buried_embedment',
+      mast: 'concrete_circular',
+      height: 10,
+      embedment: 1.5,
+      parts: [
+        {
+          id: 'pole',
+          kind: 'cylinder',
+          center: [0, 5, 0],
+          radiusTop: 0.1,
+          radiusBottom: 0.16,
+          height: 10,
+          color: 0x888888,
+          role: 'column',
+          material: 'concrete',
+          jointKind: 'weld',
+          anchored: true,
+        },
+        {
+          id: 'insulator_default',
+          kind: 'cylinder',
+          center: [0.3, 9.5, 0],
+          radiusTop: 0.08,
+          radiusBottom: 0.08,
+          height: 0.14,
+          color: 0xd8d4c8,
+          role: 'insulator',
+          material: 'ceramic',
+          jointKind: 'bolt',
+          parentId: 'pole',
+          tears: true,
+        },
+        {
+          id: 'insulator_explicit',
+          kind: 'cylinder',
+          center: [-0.3, 9.5, 0],
+          radiusTop: 0.08,
+          radiusBottom: 0.08,
+          height: 0.14,
+          color: 0xd8d4c8,
+          role: 'insulator',
+          material: 'ceramic',
+          jointKind: 'bolt',
+          parentId: 'pole',
+          thickness: 0.015,
+          tears: true,
+        },
+      ],
+      attachments: {},
+    }
+
+    const assembly = toPoleAssemblySpec(spec)
+    const defPart = assembly.destructible.parts.find((p) => p.id === 'insulator_default')
+    const expPart = assembly.destructible.parts.find((p) => p.id === 'insulator_explicit')
+    const polePart = assembly.destructible.parts.find((p) => p.id === 'pole')
+
+    expect(defPart?.thickness).toBe(0.01)
+    expect(defPart?.fill).toBe(0.25)
+    expect(expPart?.thickness).toBe(0.015)
+    expect(expPart?.fill).toBe(0.25)
+    expect(polePart?.fill).toBeUndefined()
+    expect(assembly.parts.find((p) => p.id === 'insulator_default')?.thickness).toBe(0.01)
+  })
 })

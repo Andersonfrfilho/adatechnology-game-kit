@@ -5870,11 +5870,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * perimeter of its section, entry and exit; whether the holes took `SHELL_SEVER_SHARE` of it. A plate (a panel, a door) is no tube and never gives way this way.
    */
   const wearsShell = (p: PartRT, width: number): number => {
-    if (p.mat.ductility < 0.5 || p.thickness > THIN_SHEET_DISHING || p.spec.shape.kind !== 'box') return 0
+    if (p.mat.ductility < 0.5 || p.thickness > THIN_SHEET_DISHING || (p.spec.shape.kind !== 'box' && p.spec.shape.kind !== 'cylinder')) return 0
     const [a = 0, b = 0, c = 0] = [...p.dims].sort((x, y) => x - y)
     if (c < 2 * b || b > 3 * a) return 0
     p.rt.shellCut = (p.rt.shellCut ?? 0) + width
-    return Math.min(1, p.rt.shellCut / (2 * (a + b)))
+    const perimeter = p.spec.shape.kind === 'cylinder' ? Math.PI * ((a + b) / 2) : 2 * (a + b)
+    return Math.min(1, p.rt.shellCut / perimeter)
   }
 
   /**
@@ -5887,7 +5888,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       reyield(o, p, tubeMoment(p, share), src)
       return
     }
-    const opened = (o.byPart.get(p.spec.id) ?? []).filter((j) => holdsAbove(o, p, j))
+    let opened = (o.byPart.get(p.spec.id) ?? []).filter((j) => holdsAbove(o, p, j))
+    if (opened.length === 0 && !p.anchored) {
+      const pIdx = o.idx.get(p.spec.id)
+      const pY = partXf(o, p).c[1]
+      opened = (o.byPart.get(p.spec.id) ?? []).filter((j) => {
+        if (j.st.open) return false
+        const other = o.parts[j.ia === pIdx ? j.ib : j.ia]
+        return !!other && (other.anchored || other.spec.structure?.role === 'foundation') && partXf(o, other).c[1] < pY - 1e-6
+      })
+    }
     if (opened.length === 0) return
     for (const j of opened) {
       j.st.open = true
