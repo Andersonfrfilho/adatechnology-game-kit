@@ -4064,6 +4064,75 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /**
+   * Whether a thin non-structural masonry lining (`<= 2 cm`) sits bonded flat (`BONDING_JOINTS`) against a solid masonry backing (`>= 4x` thicker along `p.thin`),
+   * so it bears on its backing rather than flexing across its face like an unsupported plate under distant blast overpressure.
+   */
+  const isBackedMasonryLining = (o: ObjRT, p: PartRT): boolean => {
+    if (o.hasStructure || p.spec.units || p.spec.reinforcement || !p.mat.tags?.includes('masonry')) return false
+    const a = aabbOf(p.spec.shape, p.pos, p.q)
+    const axisLocal: Vec3 = [0, 0, 0]
+    axisLocal[p.thin] = 1
+    const dir = rotateVec(p.q, axisLocal)
+    const thinAxis: 0 | 1 | 2 = Math.abs(dir[0]) >= Math.abs(dir[1]) && Math.abs(dir[0]) >= Math.abs(dir[2]) ? 0 : Math.abs(dir[1]) >= Math.abs(dir[2]) ? 1 : 2
+    const t = a.max[thinAxis]! - a.min[thinAxis]!
+    if (t <= 0 || t > 0.02) return false
+    const mine = o.byPart.get(p.spec.id)
+    if (!mine) return false
+    const [u, v] = planeAxes(thinAxis)
+    for (const j of mine) {
+      if (j.st.open || !BONDING_JOINTS.has(j.spec.kind)) continue
+      const partner = o.parts[j.ia] === p ? o.parts[j.ib] : o.parts[j.ia]
+      if (isLost(partner) || !partner.mat.tags?.includes('masonry')) continue
+      const b = aabbOf(partner.spec.shape, partner.pos, partner.q)
+      if (b.max[thinAxis]! - b.min[thinAxis]! < t * 4) continue
+      const tGap = Math.max(0, Math.max(a.min[thinAxis]! - b.max[thinAxis]!, b.min[thinAxis]! - a.max[thinAxis]!))
+      if (tGap <= 0.015 && Math.min(a.max[u]!, b.max[u]!) > Math.max(a.min[u]!, b.min[u]!) && Math.min(a.max[v]!, b.max[v]!) > Math.max(a.min[v]!, b.min[v]!)) return true
+    }
+    return false
+  }
+
+  /**
+   * Opens close-range `mortar` joints on discrete masonry blocks when the reflected blast force (`pressure * loaded`) overcomes the tensile bond
+   * of its mortar beds (`mortar.failureMPa * total shared face area`), freeing individual bricks/blocks to tumble without magic wear constants.
+   */
+  const wearMasonryMortarByBlast = (o: ObjRT, p: PartRT, pressure: number, loaded: number, point: Vec3, reach: number, src?: string): void => {
+    const mine = o.byPart.get(p.spec.id)
+    if (!mine) return
+    const mortarMPa = materials.get('mortar')?.failureMPa
+    if (mortarMPa === undefined) return
+    const pBox = aabbOf(p.spec.shape, p.pos, p.q)
+    const active: Array<{ j: JointRT; area: number }> = []
+    let totalArea = 0
+    for (const j of mine) {
+      if (j.st.open || j.spec.kind !== 'mortar') continue
+      const partner = o.parts[j.ia] === p ? o.parts[j.ib] : o.parts[j.ia]
+      if (!partner.mat.tags?.includes('masonry')) continue
+      if (jointReach(o, j, point) > Math.max(reach, jointReachLimit(o, j))) continue
+      const area = sharedFaceArea(pBox, aabbOf(partner.spec.shape, partner.pos, partner.q))
+      if (area <= 0) continue
+      active.push({ j, area })
+      totalArea += area
+    }
+    if (totalArea <= 0) return
+    const loadRatio = (pressure * loaded) / (mortarMPa * 1e6 * totalArea)
+    if (loadRatio <= 1) return
+    const opened: JointRT[] = []
+    for (const { j } of active) {
+      j.st.hp -= (loadRatio - 1) * j.st.maxHp
+      if (j.st.hp <= 0) {
+        j.st.hp = 0
+        j.st.open = true
+        j.st.openedBy = 'break'
+        opened.push(j)
+      }
+    }
+    if (opened.length > 0) {
+      loosened(o, opened, 'break', src)
+      collapseCheck(o, src)
+    }
+  }
+
+  /**
    * A blow that stops the object's own motion (`stopMotion`: a loose piece landing, a piece thrown into a wall) stops every unit of its laid masonry with it: each
    * mortar joint takes the inertia of the unit it holds and lets go when that passes its bond (`bond-impact.ts`). A body of brick laid on mortar does not land as one
    * slab: it comes apart at its joints into bricks and the clumps whose joints held. An object still anchored is not moving as a whole and is left as it is.
@@ -5829,7 +5898,14 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // a sheet that stretches before it tears (cloth, leather, rubber: `MaterialDef.elongation`) parts round the round and keeps the hole: a rug is holed, never shredded
     const stretches = (mat.elongation ?? 0) >= ROUND_PASS_ELONGATION
     const absorbed = penetrated && ((mat.ductility >= 0.5 && mat.fracture !== 'tear') || hollowTear || stretches || mat.cellular === true) ? Math.min(E, thr) : E
-    const dmg = applyDamage(o, p, absorbed * DMG_PER_J * scale, 'ballistic', entry, d, absorbed * 0.1, 12, src, weight, roundSection(o, p, d, holeWidth, penetrated ? 1 : ratio))
+    const shotRipped = !p.spec.contains && rips(p, absorbed)
+    sheetRips = shotRipped
+    let dmg: number
+    try {
+      dmg = applyDamage(o, p, shotRipped ? Math.max(absorbed * DMG_PER_J * scale, p.st.hp + 1) : absorbed * DMG_PER_J * scale, 'ballistic', entry, d, absorbed * 0.1, 12, src, weight, roundSection(o, p, d, holeWidth, penetrated ? 1 : ratio))
+    } finally {
+      sheetRips = false
+    }
     // a thin tube holed through and through in one stretch: past half its section it yields there and what it holds leans on what is left; holed all round, nothing holds
     // it up any more and it bends over on the last of the steel (the host lets it go once it has bent flat)
     if (shellShare > 0 && !isLost(p)) yieldShell(o, p, shellShare, entry, d, src)
@@ -5920,8 +5996,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const { mat } = p
     const tensile = mat.tension?.ultimateMPa
     if (mat.fracture !== 'none' || mat.ductility < 0.5 || tensile === undefined || p.thickness > SHEET_TEAR_MAX || p.spec.explodes) return false
+    const mid = [...p.dims].sort((a, b) => a - b)[1] ?? SHEET_TEAR_SPAN
+    const span = Math.min(SHEET_TEAR_SPAN, Math.max(mid, 0.05))
     p.rt.sheetWork = (p.rt.sheetWork ?? 0) + E
-    return p.rt.sheetWork >= tensile * 1e6 * p.thickness * SHEET_TEAR_SPAN * SHEET_TEAR_STRAIN
+    return p.rt.sheetWork >= tensile * 1e6 * p.thickness * span * SHEET_TEAR_STRAIN
   }
 
   const melee = (o: ObjRT, p: PartRT, kind: 'blunt' | 'slash', E: number, point: Vec3, n: Vec3, d: Vec3, contactR: number, src?: string): number => {
@@ -6002,8 +6080,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // the share of the part the wave breaks: its work over the work the part's strength takes to fail (`failureWork`); a material with no strength data takes it at DMG_PER_J
     let share: number | undefined
     // a part tagged `structure` with the role `none` (a tile, a baseboard) is no member of the frame: it fails as a plate like any other; a pane of glass laid
-    // in units (a curtain wall: the units are the size of its shards) is one plate of glass to the wave, not courses of masonry
-    if (mat.failureMPa !== undefined && wave.loaded > 0 && (!p.spec.units || mat.tags?.includes('glass') === true) && !p.spec.reinforcement && !(p.spec.structure && p.spec.structure.role !== 'none') && !p.bend) {
+    // in units (a curtain wall: the units are the size of its shards) is one plate of glass to the wave, not courses of masonry. A thin lining bonded flat onto solid
+    // masonry bears against its backing instead of flexing across an empty span.
+    if (mat.failureMPa !== undefined && wave.loaded > 0 && (!p.spec.units || mat.tags?.includes('glass') === true) && !p.spec.reinforcement && !(p.spec.structure && p.spec.structure.role !== 'none') && !p.bend && !isBackedMasonryLining(o, p)) {
       const sorted = [...p.dims].sort((a, b) => a - b)
       // a free stick at least four times as long as it is wide spans its length; a plate (or anything held along its length) its short side
       const isBeam = !p.anchored && (sorted[2] ?? 0) >= 4 * Math.max(sorted[1] ?? 0, 1e-6)
@@ -6040,7 +6119,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // eave and the ridge or the tiles it carries a few metres up the slope. A part no longer than the stretch moves whole under the wave (a cushion off its sofa)
     const stretch = 2 * BREACH_BLAST_REACH * Math.cbrt(Math.max(0, energy) / 1000)
     const longest = Math.max(p.dims[0], p.dims[1], p.dims[2])
-    wearJoints(o, p, Ein * 0.5, undefined, 0, src, false, stretch, { point, reach: longest > stretch ? stretch : Math.max(stretch, dist + longest) })
+    const jointReachRadius = longest > stretch ? stretch : Math.max(stretch, dist + longest)
+    wearJoints(o, p, Ein * 0.5, undefined, 0, src, false, stretch, { point, reach: jointReachRadius })
+    if (!o.hasStructure && !p.spec.units && !p.spec.reinforcement && mat.tags?.includes('masonry') && wave.loaded > 0) {
+      wearMasonryMortarByBlast(o, p, wave.pressure, wave.loaded, point, jointReachRadius, src)
+    }
     const amount = (share !== undefined ? share * p.st.maxHp + wave.shock * DMG_PER_J : Ein * DMG_PER_J) * (mat.damageScale?.explosive ?? 1)
     if (blastFrontSpeed > 0 && dist > 0 && mat.tags?.includes('glass')) {
       frontQueue.push({ o, p, due: time + dist / blastFrontSpeed, amount, fragEnergy: Ein * 0.3, point, ...(src !== undefined ? { src } : {}) })
@@ -6060,11 +6143,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const member = caged && (isMember(p.dims, p.spec.structure?.role) || dist > MEMBER_CUT_REACH * breachReach)
       // a plate held by its whole back (a tile on its wall) loses the pieces the blast reaches (`blastUnits`), not all of it: what the wave leaves of its hit points is the face it keeps
       const bonded = bondedPlate(o, p)
+      const blastRips = !p.spec.explodes && !p.spec.contains && p.thickness <= SHEET_TEAR_MAX && mat.fracture === 'none' && mat.ductility >= 0.5 && (share === 1 || (share !== 0 && rips(p, wave.energy + wave.shock)))
+      sheetRips = blastRips
       const dealt = bonded
         ? applyDamage(o, p, Math.min(amount, Math.max(0, p.st.hp - 1)), 'explosive', null, null, Ein * 0.3, 40, src)
         : member
         ? applyDamage(o, p, Math.min(amount, Math.max(0, p.st.hp - p.st.maxHp * FAR_MEMBER_HP_FLOOR)), 'explosive', null, null, Ein * 0.3, 40, src)
-        : applyDamage(o, p, amount, 'explosive', point, null, Ein * 0.3, 40, src)
+        : applyDamage(o, p, blastRips ? Math.max(amount, p.st.hp + 1) : amount, 'explosive', point, null, Ein * 0.3, 40, src)
       res.damage += dealt
       if (p.bend && flexure.enabled) bendByBlast(o, p, point, energy, radius, reach, src)
       // laid units (brick, block in their mortar) come out by the unit; a cast part (its units are of its own material) opens as one breach
@@ -6079,6 +6164,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         tearSteel(o, p, tear, src)
       }
     } finally {
+      sheetRips = false
       blastTear = undefined
     }
     return reach

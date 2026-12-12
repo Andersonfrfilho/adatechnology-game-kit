@@ -15,6 +15,9 @@ export interface PlateChip {
 
 /** The most vertices of a mesh `cutPlateMesh` takes for a plate: a box drawn as its six faces (with their own normals and colours) is 24. */
 const PLATE_VERTICES = 24
+/** Thickest wall (m) and lowest width-to-thickness ratio treated as a brittle plate (tile, pane); blocks and bricks chip as solid masonry. */
+const PLATE_MAX_THICKNESS = 0.045
+const PLATE_MIN_ASPECT = 3
 /** Share of a plate's thickness a chip must reach across to go through it. */
 const PLATE_THROUGH = 0.8
 
@@ -149,6 +152,8 @@ export const cutPlateMesh = (THREE: typeof THREE_NS, mv: MeshVis, chip: PlateChi
   if (!original.boundingBox) original.computeBoundingBox()
   const bounds = original.boundingBox!
   const box: PlateBox = { min: [bounds.min.x, bounds.min.y, bounds.min.z], max: [bounds.max.x, bounds.max.y, bounds.max.z] }
+  const [t, mid] = [box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]].sort((a, b) => a - b)
+  if (t! > PLATE_MAX_THICKNESS || mid! < PLATE_MIN_ASPECT * t!) return null
   const frame = plateFrame([0, 1, 2].map((k) => box.max[k]! - box.min[k]!))
   const { centre, half } = chipInMesh(THREE, mesh, chip)
   const { thin, u, v } = frame
