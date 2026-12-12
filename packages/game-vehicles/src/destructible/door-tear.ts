@@ -6,6 +6,7 @@
  * runs on this thread in pieces the queue slices (a mesh's dent, a door's cut) and the bytes are the same. A mesh that changed between the snapshot and the frame it is
  * hung (a bullet, a crash, a second blast) makes the job stale: it is made again from a new snapshot, carrying what was not hung yet.
  */
+import { WORKER_KIND_DEFAULTS, WORKER_KIND_ID } from '@adatechnology/game-contracts'
 import type { TaskHandle, WorkerCoordinator } from '@adatechnology/game-contracts'
 import type { BufferGeometry, Matrix4, Mesh } from '../three-types'
 import type { DentSpec } from '../impact-dent'
@@ -20,8 +21,11 @@ import type { CachedDoorSkin, DoorSkinHost, Source } from './door-skin-cache'
 import type { DoorSkinMesh } from './door-skin-kind'
 import { doorTearKind } from './door-tear-kind'
 
-/** Frames between a blast and its dent being hung on the body (67 ms at 60 Hz): the time the fireball has to cover the car and the worker to make the job. One constant. */
-export const BLAST_DENT_FRAME = 4
+/**
+ * Frames between the job's snapshot and its dent being hung on the body: the kind's own `latencyFrames` (`WORKER_KIND_DEFAULTS`, 12 = 200 ms), sized from the kernel measured in a
+ * real worker (80-93 ms, 209 ms under a machine load of 15-19) plus the copy of the arrays and a turn of the event loop. The same frame with or without a worker (CLAUDE.md §14).
+ */
+export const BLAST_DENT_FRAME = WORKER_KIND_DEFAULTS[WORKER_KIND_ID.VEHICLE_DOOR_TEAR].latencyFrames
 /**
  * Frames between a blast and the first torn leaf's cut being hung: the frame after the dent's. The job gives the dent and every cut at once, so a leaf has no reason to wait
  * longer than that for its cut; and the steps after a leaf's skin (its edges, its strips) take the longer, a drain that grows by what a leaf waits.
@@ -47,6 +51,8 @@ export type DoorTearStats = {
   /** Jobs dropped because a mesh changed after the snapshot, and leaves cut again after one. */
   readonly stale: number
   readonly redone: number
+  /** Jobs whose worker had not answered by the frame they were due: this thread made their result (`fallback`, `dentFallback`). */
+  readonly late: number
   /** Leaves waiting for their frame. */
   readonly pending: number
 }
@@ -73,6 +79,11 @@ type Batch = {
   result: BlastShapeResult | null
   run: BlastShape | null
   gated: boolean
+  /** This thread makes the job's result (the worker's answer was not back at the frame): it is never collected after. */
+  lateMain: boolean
+  /** `ready` as read in the frame `sampledAt`: read once per frame, whatever the number of steps asking. */
+  sampledAt: number
+  sampledReady: boolean
   /** The meshes of the dent hung so far, by their index in `dentMeshes`. */
   readonly hungSet: Set<number>
   dentApplied: boolean
@@ -92,6 +103,7 @@ export class DoorTears {
   private dentFallback = 0
   private stale = 0
   private redone = 0
+  private late = 0
   private disposed = false
 
   constructor(
@@ -106,7 +118,7 @@ export class DoorTears {
   stats(): DoorTearStats {
     const b = this.batch
     const pending = b ? b.ids.filter((id) => !b.taken.has(id) && !b.gone.has(id)).length : 0
-    return { submitted: this.submitted, applied: this.applied, fallback: this.fallback, dents: this.dents, dentFallback: this.dentFallback, stale: this.stale, redone: this.redone, pending }
+    return { submitted: this.submitted, applied: this.applied, fallback: this.fallback, dents: this.dents, dentFallback: this.dentFallback, stale: this.stale, redone: this.redone, late: this.late, pending }
   }
 
   /** An impact of a blast, to be hung on the body by the next `schedule`. */
@@ -265,6 +277,9 @@ export class DoorTears {
       result: null,
       run: null,
       gated: false,
+      lateMain: false,
+      sampledAt: -1,
+      sampledReady: false,
       hungSet: new Set(),
       dentApplied: dentMeshes.length === 0,
       brokenFrom: Number.POSITIVE_INFINITY,
@@ -316,6 +331,26 @@ export class DoorTears {
     return (batch.run ??= new BlastShape(batch.shape))
   }
 
+  /** Whether the worker's answer is back, read once per frame (a late answer is read false for the rest of the job: this thread makes it). */
+  private ready(b: Batch, frame: number): boolean {
+    if (b.lateMain || !b.handle) return false
+    if (b.sampledAt !== frame) {
+      b.sampledAt = frame
+      b.sampledReady = !!b.handle.ready
+    }
+    return b.sampledReady
+  }
+
+  /** The kernel as this thread runs it for a job a worker has: through the job's handle, so the coordinator counts it (`fallback`, `mainMs`, `late`). */
+  private here<T>(b: Batch, run: () => T): T {
+    if (!b.handle) return run()
+    if (!b.lateMain) {
+      b.lateMain = true
+      this.late++
+    }
+    return b.handle.runHere ? b.handle.runHere(run) : run()
+  }
+
   /** A frame before the dent's: a job whose meshes changed is made again; otherwise the worker's answer is taken when it is back, and the swaps of the meshes it dented are queued for the dent's frame. */
   private gate(batch: Batch, q: ConsequenceQueue): void {
     if (this.batch !== batch || batch.gated) return
@@ -323,7 +358,7 @@ export class DoorTears {
       this.restart(q)
       return
     }
-    if (batch.handle?.ready && !batch.result) batch.result = batch.handle.collect(q.now())
+    if (!batch.result && this.ready(batch, q.now())) batch.result = batch.handle!.collect(q.now())
     batch.gated = true
     // the dent is hung on every mesh in ONE step, in the dent's frame: the body is never drawn half dented
     const reached: number[] = []
@@ -361,7 +396,7 @@ export class DoorTears {
 
   private hang(batch: Batch, k: number, mesh: Mesh): void {
     const dm = batch.shape.dentMeshes[k]!
-    const result = batch.result ? batch.result.dents[k]! : this.main(batch).dentMesh(k)
+    const result = batch.result ? batch.result.dents[k]! : this.here(batch, () => this.main(batch).dentMesh(k))
     if (batch.result) this.dents++
     else this.dentFallback++
     if (result) {
@@ -405,10 +440,10 @@ export class DoorTears {
     if (!b.dentApplied) this.hangAll(b)
     let result: DoorTearResult
     if (b.result) result = b.result.doors[at]!
-    else if (b.handle?.ready && frame >= b.dentDue) {
-      b.result = b.handle.collect(frame)
+    else if (frame >= b.dentDue && this.ready(b, frame)) {
+      b.result = b.handle!.collect(frame)
       result = b.result.doors[at]!
-    } else result = this.main(b).cutDoor(at)
+    } else result = this.here(b, () => this.main(b).cutDoor(at))
     this.applied++
     if (!b.result) this.fallback++
     b.taken.add(id)

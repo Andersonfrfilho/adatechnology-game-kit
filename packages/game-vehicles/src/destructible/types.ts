@@ -49,7 +49,7 @@ export interface VehicleDestructibleOptions {
   /** The game's coordinator (CLAUDE.md §14): with workers, each door's skin is cut ahead of time (`vehicles.door-skin`), not in the frame it swings or tears. */
   workers?: WorkerCoordinator | (() => WorkerCoordinator | undefined)
   /**
-   * Frames between a blast and the first torn door or lid hanging its skin and leaving (default `DOOR_TEAR_FRAMES`, 15): their skin is cut after the blast's dent, by a
+   * Frames between a blast and the first torn door or lid hanging its skin and leaving (default `DOOR_TEAR_FRAMES`, 13: the job kind's 12 frames and one): their skin is cut after the blast's dent, by a
    * worker when there is one and by the same kernel on the main thread when not (CLAUDE.md §14), and delivered in that fixed frame, one leaf a frame after the other in
    * the order of their ids. 0: the cut is done on the main thread by the step that hangs the skin, as it was before the workers did it.
    */
