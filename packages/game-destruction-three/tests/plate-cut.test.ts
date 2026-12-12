@@ -133,6 +133,18 @@ describe('a ceramic tile a rifle round goes through (cutPlateMesh with its fract
     expect(noCracks.taken.length).toBeGreaterThan(0)
     expect(sides).toBeGreaterThan(holeSides)
   })
+
+  it('refuses to Voronoi-cut chunky bricks or thick slabs (masonry blocks, hearths), reserving plate fracturing for thin plates', () => {
+    for (const [w, h, d] of [[0.23, 0.075, 0.11], [1.6, 0.1, 0.9]] as const) {
+      const geometry = new THREE.BoxGeometry(w, h, d)
+      geometry.clearGroups()
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial())
+      mesh.updateMatrixWorld(true)
+      const mv = new Visuals(THREE, false, 600).makeMeshVis(mesh, 'masonry')
+      expect(cutPlateMesh(THREE, mv, round(0.05, 0.02), LOOK)).toBeNull()
+      expect(mv.plateCuts).toBeUndefined()
+    }
+  })
 })
 
 describe('what is left of a ceramic tile a round broke pieces out of, as the engine holds it', () => {

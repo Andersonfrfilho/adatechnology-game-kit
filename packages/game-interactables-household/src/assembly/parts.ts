@@ -51,7 +51,8 @@ function shapeOf(type: string, piece: AssembledPiece): AssembledPart {
 /** The body's own steel or bricks on a piece of its material: a concrete column with its cage, masonry in its units. */
 function bodyBuildOf(piece: AssembledPiece, body: Body): Partial<PartSpec> {
   if (piece.mover || piece.material !== body.material) return {}
-  const side = Math.min(piece.box[3] - piece.box[0], piece.box[4] - piece.box[1], piece.box[5] - piece.box[2])
+  const [dx, dy, dz] = [piece.box[3] - piece.box[0], piece.box[4] - piece.box[1], piece.box[5] - piece.box[2]]
+  const side = Math.min(dx, dy, dz)
   const cage = body.reinforcement
   if (cage && side >= CAGE_MIN) {
     return {
@@ -61,7 +62,12 @@ function bodyBuildOf(piece: AssembledPiece, body: Body): Partial<PartSpec> {
     }
   }
   const laid = body.units
-  return laid ? { units: { size: [laid.size[0], laid.size[1], laid.size[2]], bond: laid.bond, mortar: laid.mortar } } : {}
+  if (!laid) return {}
+  const [s0, s1, s2] = [dx, dy, dz].sort((a, b) => a - b)
+  const [u0, u1, u2] = [...laid.size].sort((a, b) => a - b)
+  // Only multi-unit vertical masonry walls carry `units`; individual bricks (`bricks()`), thin linings and flat horizontal slabs (hearths, counter tops) break directly.
+  if (s0 < u0 * 0.8 || s1 < u1 * 1.5 || s2 < u2 * 1.5 || dy < Math.min(dx, dz)) return {}
+  return { units: { size: [laid.size[0], laid.size[1], laid.size[2]], bond: laid.bond, mortar: laid.mortar } }
 }
 
 interface PartsParams {
