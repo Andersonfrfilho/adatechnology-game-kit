@@ -11,7 +11,7 @@ import { MANNEQUIN_ROW } from '../src/testing'
  * The lower trunk (spec 027, the skin's lower trunk): the trunk from the lowest ribs, the pelvis and both thighs down to the knees are ONE closed branching surface, skinned to the
  * pelvis, both hips and the lumbar joint. On the built mesh of every body of the row, at rest and at the listed hip poses and a sample of the walk and run cycles: one mesh and no
  * separate waist or thigh piece, every edge in exactly two triangles with opposite directions (closed and consistently oriented), no triangle crossing another, no triangle turned
- * over (its normal turned by more than a quarter turn from the rest pose's: a strip of triangles beside the midline flipping is how the surface folds over itself), and at the hips the
+ * inside out (a normal that has turned by more than a quarter turn from the rest pose's and faces into the body: a strip of triangles beside the midline flipping is how the surface folds over itself), and at the hips the
  * back shows two gluteal masses with a groove between them at least the declared depth.
  */
 const { bodyMeasuresOf, buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, poseSlot, DEMO_SEQUENCES, compileSequence, sampleSequence } = pure
@@ -27,11 +27,13 @@ const HIP_POSES: readonly (readonly [string, Readonly<Record<string, number>>])[
   ['abduction 30', { abduction: 30 }],
 ]
 /**
- * How far a triangle's normal may turn from the rest pose's, degrees: a quarter turn, except at 90 degrees of hip flexion where the thigh itself turns 90 and the crease in the groin
- * folds the skin over a little further (the limit still catches a triangle turned over, 180).
+ * The turned-over guard, one rule for every pose. A triangle whose normal has turned by more than a quarter turn from the rest pose's is allowed only as the lip of a fold: it still faces
+ * outward of the closed surface. A triangle turned over (inside out) faces into the body, which is the failure the guard is for. Measured at 90 degrees of flexion of both hips, on the 9
+ * bodies of the row: 366 to 452 triangles turn by 90 to 134 degrees (the groin's fold, whose wedge is pushed out from the hip axis, and the stretched buttock over the flexed thigh, which
+ * the fold's angle map turns by more than the thigh itself), every one of them faces outward (0 inward; with the normals negated all of them face inward, so the test sees an inward
+ * triangle), and none crosses another (the crossing guard). In every other pose of the guard no triangle turns past 90 degrees.
  */
-const NORMAL_TURN_LIMIT = 90
-const NORMAL_TURN_LIMIT_FLEXION_90 = 150
+const QUARTER_TURN = 90
 /** The share of each cycle sampled. */
 const CYCLE_SAMPLES = [0, 0.25, 0.5, 0.75]
 
@@ -113,14 +115,31 @@ const normalsOf = (mesh: THREE.Mesh): THREE.Vector3[] => {
   return normals
 }
 
-/** The most a triangle's normal has turned from the rest normals, degrees. */
-const largestNormalTurn = (mesh: THREE.Mesh, rest: readonly THREE.Vector3[]): number => {
-  let turn = 0
+/** The triangles whose normal has turned by more than a quarter turn from the rest normals and that face into the body: the point just off the triangle along its normal is inside the closed surface (a ray from it crosses the surface an odd number of times). */
+const turnedInside = (mesh: THREE.Mesh, rest: readonly THREE.Vector3[]): number => {
+  const position = mesh.geometry.getAttribute('position')
+  const index = mesh.geometry.index!
+  const corner = (t: number, k: number, into: THREE.Vector3): THREE.Vector3 => into.fromBufferAttribute(position, index.getX(t * 3 + k))
+  const a = new THREE.Vector3()
+  const b = new THREE.Vector3()
+  const c = new THREE.Vector3()
+  const hit = new THREE.Vector3()
+  const ray = new THREE.Ray()
+  // a direction no edge of the mesh lies along
+  const direction = new THREE.Vector3(0.267, 0.534, 0.802).normalize()
+  let inside = 0
   normalsOf(mesh).forEach((normal, t) => {
     if (normal.lengthSq() === 0 || rest[t]!.lengthSq() === 0) return
-    turn = Math.max(turn, (Math.acos(Math.max(-1, Math.min(1, normal.dot(rest[t]!)))) * 180) / Math.PI)
+    if ((Math.acos(Math.max(-1, Math.min(1, normal.dot(rest[t]!)))) * 180) / Math.PI <= QUARTER_TURN) return
+    const origin = corner(t, 0, a).add(corner(t, 1, b)).add(corner(t, 2, c)).multiplyScalar(1 / 3).addScaledVector(normal, 1e-4)
+    ray.set(origin, direction)
+    let crossed = 0
+    for (let u = 0; u < index.count / 3; u++) {
+      if (ray.intersectTriangle(corner(u, 0, a), corner(u, 1, b), corner(u, 2, c), false, hit)) crossed++
+    }
+    if (crossed % 2 === 1) inside++
   })
-  return turn
+  return inside
 }
 
 /** Pairs of triangles that share no vertex and cross (an edge of one goes through the other). */
@@ -176,8 +195,7 @@ describe('lower trunk: one closed branching surface', () => {
     const restNormals = normalsOf(piece)
     for (const [label, pose] of poses) {
       show(pose)
-      const limit = label === 'flexion 90' ? NORMAL_TURN_LIMIT_FLEXION_90 : NORMAL_TURN_LIMIT
-      expect(largestNormalTurn(piece, restNormals), `${label}: a triangle's normal turned from the rest pose's by more than ${limit} degrees`).toBeLessThanOrEqual(limit)
+      expect(turnedInside(piece, restNormals), `${label}: triangles turned by more than a quarter turn that face into the body`).toBe(0)
       const { points, triangles } = welded(piece)
       expect(openEdges(triangles), `${label}: edges not in exactly two opposite triangles`).toEqual([])
       expect(crossings(points, triangles), `${label}: crossing triangles`).toBe(0)
@@ -189,6 +207,23 @@ describe('lower trunk: one closed branching surface', () => {
         expect(hits.length, `${label}: ${describeCoincidentFaces(hits, 4)}`).toBe(0)
       }
     }
+    mannequin.dispose()
+  })
+
+  it('sees a triangle turned inside out: with the winding reversed, the triangles turned by more than a quarter turn face into the body', () => {
+    const { mannequin, show, hipPose } = posedBody(MANNEQUIN_ROW[0]!)
+    const piece = named(mannequin, 'skin:pelvis')[0]!
+    show(hipPose({}))
+    const restNormals = normalsOf(piece)
+    show(hipPose({ flexion: 90 }))
+    expect(turnedInside(piece, restNormals)).toBe(0)
+    const index = piece.geometry.index!
+    for (let t = 0; t < index.count; t += 3) {
+      const second = index.getX(t + 1)
+      index.setX(t + 1, index.getX(t + 2))
+      index.setX(t + 2, second)
+    }
+    expect(turnedInside(piece, restNormals)).toBeGreaterThan(0)
     mannequin.dispose()
   })
 
