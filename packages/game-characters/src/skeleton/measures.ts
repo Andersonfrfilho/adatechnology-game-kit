@@ -173,7 +173,7 @@ export type BodyMeasures = {
   readonly armRestPress: number
   /** Degrees each leg is abducted at the hip in the reference pose: the smallest angle at which the thighs and shanks touch at most and never cross the midline (0 for a body whose legs already do not). */
   readonly legRestAbduction: number
-  /** The girth of one station of `sections` each (neck, chest, waist, hips, thigh at the crotch, calf, upper arm mid, forearm below the elbow, head at breadth x length). */
+  /** The girth of one station of `sections` each (neck, chest, waist, hips, thigh at the gluteal furrow (the sourced one, before the crotch fits it under the hips), calf, upper arm mid, forearm below the elbow, head at breadth x length). */
   readonly girths: Readonly<Record<GirthId, number>>
   readonly sections: BodySections
   /** Body mass in kilograms. */
@@ -640,13 +640,16 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const thighSections = limbOf('thigh')
   // the thighs meet at the midline at the crotch, side by side inside the hips: the sourced hip breadth is the widest breadth of the lower trunk standing, the thighs at the gluteal
   // furrow included (two touching thigh sections of the sourced girth span the sourced buttock girth). The breadth stops at the spacing of the hip joints and at the half hips breadth
-  // (less the leg clearance), the rest of the girth goes into depth, and the section moves toward the midline until its inner edge is the clearance off it
+  // (less the leg clearance), the rest of the girth goes into depth up to the lower trunk's depth just above the crotch (`crotchDepthOfHips`: the girth there is what fits, the
+  // sourced girth is the free thigh's below the buttock), and the section moves toward the midline until its inner edge is the clearance off it
   const crotch = thighSections.proximal
-  const clearance = estimates.sections.legRest.clearance
+  const { clearance, crotchDepthOfHips } = estimates.sections.legRest
   const crotchBreadth = Math.min(crotch.breadth, hipJointSpacing, stationOf('torso.hips').breadth / 2 - clearance)
   const medial = Math.max(0, hipJointSpacing / 2 - clearance - crotchBreadth / 2)
-  if (crotchBreadth < crotch.breadth) thighSections.proximal = { ...crotchAt(crotchBreadth, crotch), at: crotch.at, medial }
-  else if (medial > 0) thighSections.proximal = { ...crotch, medial }
+  const pressed = crotchBreadth < crotch.breadth ? crotchAt(crotchBreadth, crotch) : crotch
+  const crotchDepth = Math.min(pressed.depth, crotchDepthOfHips * stationOf('torso.hips').depth)
+  const fitted = crotchDepth < pressed.depth ? { ...pressed, depth: crotchDepth, girth: superellipsePerimeter(crotchBreadth, crotchDepth, pressed.shape) } : pressed
+  if (fitted !== crotch || medial > 0) thighSections.proximal = { ...fitted, at: crotch.at, medial }
   const headLength = v('headLength')
   const headBreadth = v('headBreadth')
   const jointTable = sideOf(S.joints) as Readonly<Record<JointSizeId, number>>
@@ -738,7 +741,8 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     chest: torso.chest.girth,
     waist: torso.waist.girth,
     hip: torso.hips.girth,
-    thigh: sections.thigh.proximal.girth,
+    // the sourced thigh girth, the free thigh's at the gluteal furrow (at the crotch the section keeps only what fits under the hips, `crotchDepthOfHips`)
+    thigh: crotch.girth,
     calf: sections.shank.mid.girth,
     upperArm: sections.upperArm.mid.girth,
     forearm: sections.forearm.proximal.girth,

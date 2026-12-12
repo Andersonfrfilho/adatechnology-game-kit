@@ -35,6 +35,9 @@ export const probeOf = (m: BodyMeasures): GuardProbe => {
     biacromial: m.biacromial,
     hipJointSpacing: m.hipJointSpacing,
     thighCrotchBreadth: s.thigh.proximal.breadth,
+    thighCrotchDepth: s.thigh.proximal.depth,
+    hipsBreadth: s.torso.hips.breadth,
+    hipsDepth: s.torso.hips.depth,
     joints: JOINT_SIZE_IDS.map((id) => ({ id, breadth: s.joints[id], limit: limit(id) })),
   }
 }

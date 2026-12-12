@@ -22,7 +22,16 @@ export const penetrationsOf = (THREE: Three, mannequin: Mannequin, shoulderLevel
     const mesh = object as THREE_NS.Mesh
     const rings = mesh.userData.rings as readonly Ring[] | undefined
     if (!mesh.isMesh || !rings || !mesh.name || mesh.name === 'jaw') return
-    pieces.push({ mesh, id: `${mesh.name}@${mesh.parent?.name ?? ''}`, rings: [...rings].sort((p, q) => p.y - q.y), box: new THREE.Box3().setFromObject(mesh), inverse: mesh.matrixWorld.clone().invert() })
+    const box = new THREE.Box3().setFromObject(mesh)
+    pieces.push({ mesh, id: `${mesh.name}@${mesh.parent?.name ?? ''}`, rings: [...rings].sort((p, q) => p.y - q.y), box, inverse: mesh.matrixWorld.clone().invert() })
+    // the lower trunk goes on into both thighs: each is its own ring stack in its hip's frame (the left's rings, mirrored for the right)
+    const thighs = mesh.userData.thighRings as readonly Ring[] | undefined
+    if (!thighs) return
+    for (const [id, sign] of [['hipL', 1], ['hipR', -1]] as const) {
+      const hip = mannequin.nodes.get(id)
+      if (!hip) continue
+      pieces.push({ mesh, id: `skin:thigh@${id}`, rings: thighs.map((ring) => ({ ...ring, cx: sign * (ring.cx ?? 0) })).sort((p, q) => p.y - q.y), box, inverse: hip.matrixWorld.clone().invert() })
+    }
   })
   const side = (p: Lofted): string => p.mesh.parent?.name.slice(-1) ?? ''
   const depthIn = (piece: Lofted, point: THREE_NS.Vector3, local: THREE_NS.Vector3): number => {

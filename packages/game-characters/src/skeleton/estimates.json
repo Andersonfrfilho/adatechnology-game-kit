@@ -293,6 +293,8 @@
     "legRest": {
       "maxAbductionDeg": 12,
       "clearance": 0.001,
+      "crotchDepthOfHips": 0.95,
+      "crotchDepthReason": "the thigh's section at the crotch is no deeper than this share of the hips' depth: under the hips the buttock rounds in towards the gluteal fold, so the lower trunk just above the crotch is about this share of the hips' depth, and a thigh deeper than that stands out of the body as a step (the strong bodies' thighs, their breadth pressed to the hip joint spacing with the sourced girth kept, came out 12 to 22 mm deeper than their hips). The sourced thigh girth is ANSUR's at the gluteal furrow, where the thigh is free all round; at the crotch the thighs and the buttocks share the section, so the girth there is what fits. Declared, no opened source",
       "reason": "the legs stand abducted at the hip by the smallest angle at which the thigh and shank sections stay 1 mm apart at most at every station (the skin is a smooth curve through the stations, a fraction of a millimetre off the straight line between them) and never cross the midline (0 on a body whose thighs already do not meet); the cap is the widest stance a relaxed standing person with thigh contact takes; declared, no opened source"
     },
     "foot": {

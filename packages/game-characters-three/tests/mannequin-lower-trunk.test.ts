@@ -8,10 +8,10 @@ import type { Mannequin } from '../src/mannequin'
 import { MANNEQUIN_ROW } from '../src/testing'
 
 /**
- * The lower trunk (spec 027, the skin's lower trunk): the trunk, the pelvis and both upper thighs are ONE closed branching surface, skinned to the pelvis and both hips. On the built
- * mesh of every body of the row, at rest and at the listed hip poses and a sample of the walk and run cycles: one mesh, every edge in exactly two triangles with opposite directions
- * (closed and consistently oriented), no triangle crossing another, the thigh piece starting exactly on its crotch ring, and at the hips the back shows two gluteal masses with a
- * groove between them at least the declared depth.
+ * The lower trunk (spec 027, the skin's lower trunk): the trunk from the lowest ribs, the pelvis and both thighs down to the knees are ONE closed branching surface, skinned to the
+ * pelvis, both hips and the lumbar joint. On the built mesh of every body of the row, at rest and at the listed hip poses and a sample of the walk and run cycles: one mesh and no
+ * separate waist or thigh piece, every edge in exactly two triangles with opposite directions (closed and consistently oriented), no triangle crossing another, and at the hips the
+ * back shows two gluteal masses with a groove between them at least the declared depth.
  */
 const { bodyMeasuresOf, buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, poseSlot, DEMO_SEQUENCES, compileSequence, sampleSequence } = pure
 
@@ -25,8 +25,6 @@ const HIP_POSES: readonly (readonly [string, Readonly<Record<string, number>>])[
   ['extension 20', { flexion: -20 }],
   ['abduction 30', { abduction: 30 }],
 ]
-/** Vertices around a thigh ring (the mannequin's). */
-const THIGH_SEGMENTS = 48
 /** The share of each cycle sampled. */
 const CYCLE_SAMPLES = [0, 0.25, 0.5, 0.75]
 
@@ -136,27 +134,14 @@ describe('lower trunk: one closed branching surface', () => {
     }
     const pieces = named(mannequin, 'skin:pelvis')
     expect(pieces).toHaveLength(1)
+    // from the lowest ribs to the knees there is no other piece: the waist and the thighs are this surface
+    expect(named(mannequin, 'skin:lumbar').length + named(mannequin, 'skin:thigh').length).toBe(0)
     const piece = pieces[0]!
     for (const [label, pose] of poses) {
       show(pose)
       const { points, triangles } = welded(piece)
       expect(openEdges(triangles), `${label}: edges not in exactly two opposite triangles`).toEqual([])
       expect(crossings(points, triangles), `${label}: crossing triangles`).toBe(0)
-      // each thigh piece starts on its crotch ring: its first ring's vertices are vertices of the lower trunk (world positions)
-      const lower = new Set(points.map((p) => {
-        const w = p.clone().applyMatrix4(piece.matrixWorld)
-        return `${Math.round(w.x * 1e5)},${Math.round(w.y * 1e5)},${Math.round(w.z * 1e5)}`
-      }))
-      for (const thigh of named(mannequin, 'skin:thigh')) {
-        const position = thigh.geometry.getAttribute('position')
-        let off = 0
-        // the loft's first ring is its first THIGH_SEGMENTS vertices
-        for (let v = 0; v < THIGH_SEGMENTS; v++) {
-          const w = new THREE.Vector3().fromBufferAttribute(position, v).applyMatrix4(thigh.matrixWorld)
-          if (!lower.has(`${Math.round(w.x * 1e5)},${Math.round(w.y * 1e5)},${Math.round(w.z * 1e5)}`)) off++
-        }
-        expect(off, `${label}: ${thigh.parent?.name} thigh ring vertices off the lower trunk`).toBe(0)
-      }
     }
     if (body.id === MANNEQUIN_ROW[0]!.id) {
       for (const [label, pose] of poses.slice(0, HIP_POSES.length)) {

@@ -21,31 +21,41 @@ const BUTTOCK_ROUND = 0.25
 const SPLIT_OF_DROP = 0.4
 const FOLD_OF_THIGH_DEPTH = 0.025
 const MIDLINE_CROWD = 3
+/**
+ * The gluteal fold is a curve, not a ring: along each column of the thigh between the split (0) and the crotch (1) the tuck is a bump this wide, centred lowest under the middle of
+ * the buttock and rising towards both its ends (the fold's arc seen from behind).
+ */
+const FOLD_LOW = 0.78
+const FOLD_HIGH = 0.5
+const FOLD_HALF_WIDTH = 0.22
+/** Rings of each thigh between the split and the crotch (a column through them is one curve, tangent to the trunk above and to the thigh below). */
+const THIGH_STEPS = 8
+/** The inguinal crease: a shallow groove in the front from each anterior hip bone (at the first torso level above the hips, this share of its half breadth out) down to the crotch, this deep and this wide (shares of the hips' depth). */
+const ASIS_OF_HALF_BREADTH = 0.72
+const CREASE_OF_DEPTH = 0.018
+const CREASE_WIDTH_OF_DEPTH = 0.09
 /** Over how many radians about the hips' side axis, beyond the crotch rings, a vertex's share goes from its own thigh's to the trunk's (see the shares). */
 const SHARE_FADE = 1.6
 /** Around the thighs, the band across the midline over which the share goes from one hip's to the other's (a share of the hip joint's distance from the midline): this at the split, narrowing to the gap between the crotch rings at the crotch. */
 const BAND_OF_HIP = 0.25
-/** The thigh rings between the split and the crotch: how far along (0 split, 1 crotch) and how much of the gluteal fold each carries. */
-const THIGH_STEPS = [
-  { w: 0.35, fold: 0.6 },
-  { w: 0.7, fold: 1 },
-] as const
 
 type Point = readonly [number, number]
 
 export type LowerTrunkSpec = {
-  /** The piece's top (pelvis-node y: the lumbosacral joint less its gap). */
+  /** The piece's top (pelvis-node y: the thoracic joint, at the lowest ribs, less its gap). */
   readonly top: number
+  /** The lumbosacral joint's pelvis-node height (the gluteal cleft fades into the sacrum below it). */
+  readonly lumbarY: number
   /** The hip joints in the pelvis node's frame: the left at (+x, y, z), the right mirrored. */
   readonly hip: readonly [number, number, number]
   /** The pelvis-node height of the hips' torso level (its ring carries the station); the section is held below it. */
   readonly hipsY: number
   /** The trunk's surface at pelvis-node height `y` (the torso levels' curves: breadth, depth in front of and behind the spine line, exponent). */
   readonly trunkAt: (y: number) => { readonly breadth: number; readonly front: number; readonly back: number; readonly shape: number }
-  /** The pelvis-node heights of the torso levels inside the piece (each gets a ring). */
-  readonly levels: readonly number[]
-  /** The left thigh's section at the crotch (the thigh's `proximal` station), in the hip node's frame: its ring's `y` is minus the station's distance from the joint. */
-  readonly crotchRing: Ring
+  /** The torso levels inside the piece above the hips, pelvis-node heights (each gets a ring that is its section). */
+  readonly levels: readonly { readonly y: number; readonly id: string }[]
+  /** The left thigh's rings in the hip node's frame, from its section at the crotch (the `proximal` station) to its knee-side end: a ring's `y` is minus its distance from the joint. */
+  readonly thighRings: readonly Ring[]
   /** Vertices around a thigh ring: a multiple of 8 (the trunk ring has one and a half times as many). */
   readonly segments: number
 }
@@ -63,8 +73,14 @@ export type LowerTrunk = {
   /** The pelvis-node heights of the split and of the crotch (the saddle's lowest point, the thighs' crotch station). */
   readonly splitY: number
   readonly crotchY: number
-  /** Indices of the vertices of each thigh's crotch ring, in the loft's order (k = 0 straight ahead, turning towards +x): the thigh piece starts on them. */
+  /** Indices of the vertices of each thigh's crotch ring, in the loft's order (k = 0 straight ahead, turning towards +x). */
   readonly crotchRings: { readonly L: readonly number[]; readonly R: readonly number[] }
+  /** Per vertex, its thigh's side on a thigh ring below the split or on a knee-side cap (left +1, right -1), 0 elsewhere (the trunk, the split ring, the saddle). */
+  readonly thighSide: Int8Array
+  /** The measured rings (pelvis-node y; `side` for a thigh's, whose ring is the vertices of that side of the midline at that height). */
+  readonly stations: readonly { readonly id: string; readonly y: number; readonly side?: 1 | -1 }[]
+  /** The surface's columns, each from a thigh's crotch ring up through the step rings and (off the saddle) the trunk to the top ring: the order the skinning's fold must keep. */
+  readonly columns: readonly (readonly number[])[]
 }
 
 /** Moves and stretches the points so that their extents are exactly the declared ones. */
@@ -79,16 +95,17 @@ const fitted = (points: readonly Point[], breadth: number, depth: number, cz: nu
 }
 
 /**
- * The lower trunk, the pelvis and both upper thighs as ONE closed branching surface (spec 027, the skin's lower trunk):
- * - the trunk rings come down from the lumbosacral joint to the split, a little above the crotch: the torso levels' sections (the hips' own at the hip joints' level, the exponent
- *   capped so the hips are round), the buttocks rounding in under the hips, and behind the gluteal cleft between the two masses, deepest at the hips and fading into the sacrum;
+ * The trunk from the lowest ribs down, the pelvis and both thighs down to the knees as ONE closed branching surface (spec 027, the skin's lower trunk):
+ * - the trunk rings come down from the thoracic joint (the lowest ribs) through the waist and the iliac crest, each measured level its own section, to the hips (their section at the
+ *   hip joints' level, the exponent capped so the hips are round) and on to the split, a little above the crotch: the buttocks round in under the hips, and behind the gluteal cleft
+ *   between the two masses, deepest at the hips and fading into the sacrum; in front a shallow inguinal crease runs from each anterior hip bone down to the crotch;
  * - at the split the ring becomes two thigh rings: each thigh takes its half of the trunk ring (front midline, its side, back midline) and closes it with the saddle, a curve in the
  *   midplane from the pubic mound in front down to the crotch and up to the bottom of the cleft behind, whose vertices both thighs share; there is no overlapping shell and no
  *   crossing surface, every edge has exactly two triangles;
- * - below the split each thigh ring is carried onto the thigh's crotch section (the measures' `proximal` station, at the crotch), the back tucked in on the way (the gluteal fold),
- *   the front sloping from the mound into the groin on each side (the inguinal V); the thigh piece starts on that ring.
- * The skin follows three bones (the fold is the skinning's, in mannequin.ts): each vertex takes a share of each hip's turn, all of its hip's on its crotch ring (so the thigh piece
- * meets it at every pose), half and half on the midline going to all of its side's at the hip joint's x.
+ * - below the split each column of a thigh ring is one curve to the thigh's crotch section (the measures' `proximal` station), tangent to the trunk above and to the thigh below, the
+ *   back tucked in on the way along a curved line (the gluteal fold); from the crotch section the thigh's own rings go on to its knee-side end, closed by a cap.
+ * The skin follows four bones (the fold is the skinning's, in mannequin.ts): each vertex takes a share of each hip's turn, all of its hip's on a thigh ring (so the thigh turns rigidly
+ * with it), half and half on the midline going to all of its side's at the hip joint's x; the vertices above the lumbosacral joint go over to the lumbar joint (mannequin.ts).
  */
 export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   const n = spec.segments
@@ -97,24 +114,28 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   const half = (3 * n) / 4
   const m = 2 * half
   const [hx, hy, hz] = spec.hip
-  const crotchY = hy + spec.crotchRing.y
+  const crotchRing = spec.thighRings[0]!
+  const crotchY = hy + crotchRing.y
   const drop = hy - crotchY
   const splitY = crotchY + SPLIT_OF_DROP * drop
   const hipsY = spec.hipsY
   const hips = spec.trunkAt(hipsY)
   const cleftDepth = CLEFT_OF_DEPTH * (hips.front + hips.back)
   const cleftHalf = CLEFT_HALF_OF_BREADTH * hips.breadth
-  const cleftTop = hipsY + CLEFT_FADE_OF_TOP * (spec.top - hipsY)
+  const cleftTop = hipsY + CLEFT_FADE_OF_TOP * (spec.lumbarY - hipsY)
+  // the hips' round section goes over to the trunk's own sections by the first measured level above it, which is its own section exactly
+  const above = spec.levels.filter((l) => l.y > hipsY + 1e-9 && l.y < spec.top - 1e-9)
+  const blendTop = Math.min(spec.top, ...above.map((l) => l.y))
 
   /** The trunk's outline at height `y`: `m` points, j = 0 the front midline, turning towards +x, j = m/2 the back midline; crowded at both midlines. */
   const trunkOutline = (y: number): Point[] => {
-    const above = y >= hipsY
-    const w = above ? smooth((y - hipsY) / (spec.top - hipsY)) : 0
+    const over = y >= hipsY
+    const w = over ? smooth((y - hipsY) / (blendTop - hipsY)) : 0
     const here = spec.trunkAt(Math.max(y, hipsY))
     const lerp = (a: number, b: number): number => a + (b - a) * w
     const breadth = lerp(hips.breadth, here.breadth)
     const front = lerp(hips.front, here.front)
-    const back = lerp(hips.back, here.back) * (above ? 1 : 1 - BUTTOCK_ROUND * ((hipsY - y) / (hipsY - crotchY)) ** 2)
+    const back = lerp(hips.back, here.back) * (over ? 1 : 1 - BUTTOCK_ROUND * ((hipsY - y) / (hipsY - crotchY)) ** 2)
     const shape = lerp(Math.min(hips.shape, SHAPE_CAP), here.shape)
     const frontPower = lerp(hips.shape, here.shape)
     const depth = front + back
@@ -156,13 +177,16 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     pos.push(x, y, z)
     return pos.length / 3 - 1
   }
-  const ys = samplesBetween(splitY, spec.top, [...new Set([hipsY, ...spec.levels])], 2).reverse()
+  const stations: { id: string; y: number; side?: 1 | -1 }[] = []
+  const ys = samplesBetween(splitY, spec.top, [hipsY, ...above.map((l) => l.y)], 2).reverse()
   const rings: Ring[] = []
   const trunk: number[][] = ys.map((y) => {
     const outline = trunkOutline(y)
     const xs = outline.map((p) => p[0])
     const zs = outline.map((p) => p[1])
-    rings.push({ y, breadth: Math.max(...xs) - Math.min(...xs), depth: Math.max(...zs) - Math.min(...zs), cz: (Math.max(...zs) + Math.min(...zs)) / 2, outline, station: Math.abs(y - hipsY) < 1e-12 ? 'torso.hips' : undefined })
+    const station = Math.abs(y - hipsY) < 1e-12 ? 'torso.hips' : above.find((l) => Math.abs(l.y - y) < 1e-12)?.id
+    if (station) stations.push({ id: station, y })
+    rings.push({ y, breadth: Math.max(...xs) - Math.min(...xs), depth: Math.max(...zs) - Math.min(...zs), cz: (Math.max(...zs) + Math.min(...zs)) / 2, outline, station })
     return outline.map(([x, z]) => add(x, y, z))
   })
   const split = trunk[trunk.length - 1]!
@@ -179,44 +203,88 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     const z = u < 0.5 ? zF + (hz - zF) * smooth(2 * u) : hz + (zB - hz) * smooth(2 * u - 1)
     saddle.push(add(0, crotchY + (splitY - crotchY) * (2 * u - 1) ** 2, z))
   }
-  // each thigh ring in the loft's order; the left takes F at k = n - q, B at k = n/2 + q, the right F at q, B at n/2 - q
-  const thighSplit = (side: 1 | -1): number[] => {
+  // each thigh ring in the loft's order; the left takes F at k = n - q, B at k = n/2 + q, the right F at q, B at n/2 - q. `up` is the trunk vertex above a split vertex (none on the saddle)
+  const above1 = trunk[trunk.length - 2]!
+  const thighSplit = (side: 1 | -1): { ring: number[]; up: (number | undefined)[]; column: (number | undefined)[] } => {
     const ring = new Array<number>(n)
+    const up = new Array<number | undefined>(n).fill(undefined)
+    const column = new Array<number | undefined>(n).fill(undefined)
     if (side > 0) {
-      for (let j = 0; j <= half; j++) ring[(n - q + j) % n] = split[j]!
+      for (let j = 0; j <= half; j++) [ring[(n - q + j) % n], up[(n - q + j) % n], column[(n - q + j) % n]] = [split[j]!, above1[j]!, j]
       for (let s = 1; s <= saddleCount; s++) ring[n - q - s] = saddle[s - 1]!
     } else {
-      for (let j = half; j <= m; j++) ring[(n / 2 - q + (j - half)) % n] = split[j % m]!
+      for (let j = half; j <= m; j++) [ring[(n / 2 - q + (j - half)) % n], up[(n / 2 - q + (j - half)) % n], column[(n / 2 - q + (j - half)) % n]] = [split[j % m]!, above1[j % m]!, j % m]
       for (let s = 1; s <= saddleCount; s++) ring[q + s] = saddle[s - 1]!
     }
-    return ring
+    return { ring, up, column }
   }
   // the right thigh's ring is the left's mirrored: its vertex k is the left's at the mirrored angle
-  const crotchPoint = (side: 1 | -1, k: number): [number, number, number] => {
-    const [x, z] = ringPoint(spec.crotchRing, side * (k / n) * TAU)
-    return [side * (hx + x), crotchY, hz + z]
+  const thighPoint = (side: 1 | -1, k: number, ring: Ring): [number, number, number] => {
+    const [x, z] = ringPoint(ring, side * (k / n) * TAU)
+    return [side * (hx + x), hy + ring.y, hz + z]
   }
+  const unit = (a: readonly number[], b: readonly number[]): [number, number, number] => {
+    const d = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!]
+    const l = Math.hypot(d[0]!, d[1]!, d[2]!) || 1
+    return [d[0]! / l, d[1]! / l, d[2]! / l]
+  }
+  const thighCentreX = hx + (crotchRing.cx ?? 0)
   const thighs = ([1, -1] as const).map((side) => {
-    const first = thighSplit(side)
+    const { ring: first, up } = thighSplit(side)
     const out: number[][] = [first]
-    for (const step of THIGH_STEPS) {
+    const next = spec.thighRings[1] ?? crotchRing
+    for (let step = 1; step <= THIGH_STEPS; step++) {
+      const t = step / (THIGH_STEPS + 1)
       out.push(
         first.map((v, k) => {
           const a = P(v)
-          const b = crotchPoint(side, k)
-          const w = smooth(step.w)
-          const point: [number, number, number] = [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w]
-          // the gluteal fold: the back of the thigh's own side (not the saddle) tucks in under the buttock
-          const lateral = side > 0 ? k <= n / 2 + q || k >= n - q : k >= n / 2 - q || k <= q
-          const behind = Math.max(0, -Math.cos((k / n) * TAU))
-          if (lateral) point[2] += step.fold * FOLD_OF_THIGH_DEPTH * spec.crotchRing.depth * behind * behind
+          const b = thighPoint(side, k, crotchRing)
+          const length = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
+          const ta = up[k] === undefined ? unit(a, b) : unit(P(up[k]!), a)
+          const tb = unit(b, thighPoint(side, k, next))
+          const h00 = 2 * t ** 3 - 3 * t ** 2 + 1
+          const h10 = t ** 3 - 2 * t ** 2 + t
+          const h01 = -2 * t ** 3 + 3 * t ** 2
+          const h11 = t ** 3 - t ** 2
+          const point = [0, 1, 2].map((c) => h00 * a[c]! + h10 * length * ta[c]! + h01 * b[c]! + h11 * length * tb[c]!) as [number, number, number]
+          // the gluteal fold: the back of the thigh's own side (not the saddle) tucks in under the buttock, along an arc lowest under the middle of the buttock
+          if (up[k] !== undefined) {
+            const behind = Math.max(0, -Math.cos((k / n) * TAU))
+            const lateral = Math.max(-1, Math.min(1, (side * b[0] - thighCentreX) / (crotchRing.breadth / 2)))
+            const at = FOLD_LOW + (FOLD_HIGH - FOLD_LOW) * lateral * lateral
+            const bump = Math.max(0, 1 - ((t - at) / FOLD_HALF_WIDTH) ** 2) ** 2
+            point[2] += FOLD_OF_THIGH_DEPTH * crotchRing.depth * behind * behind * bump
+          }
           return add(...point)
         }),
       )
     }
-    out.push(Array.from({ length: n }, (_, k) => add(...crotchPoint(side, k))))
+    for (const ring of spec.thighRings) out.push(Array.from({ length: n }, (_, k) => add(...thighPoint(side, k, ring))))
+    for (const ring of spec.thighRings) if (ring.station) stations.push({ id: ring.station, y: hy + ring.y, side })
     return out
   })
+  const crotchIndex = THIGH_STEPS + 1
+  // each column off the saddle climbs from the crotch ring: the thigh's step rings, then the trunk column above its split vertex
+  const columns = thighs.flatMap((rings, t) => {
+    const { column } = thighSplit(t === 0 ? 1 : -1)
+    return column.flatMap((j, k) => (j === undefined ? [] : [[...rings.slice(0, crotchIndex + 1).map((ring) => ring[k]!).reverse(), ...trunk.slice(0, -1).map((ring) => ring[j]!).reverse()]]))
+  })
+
+  // ---- the inguinal crease: from each anterior hip bone (front of the first level above the hips) down to the crotch, a shallow groove on the front of the skin
+  const asis = { x: ASIS_OF_HALF_BREADTH * (spec.trunkAt(blendTop).breadth / 2), y: blendTop }
+  const creaseDepth = CREASE_OF_DEPTH * (hips.front + hips.back)
+  const creaseWidth = CREASE_WIDTH_OF_DEPTH * (hips.front + hips.back)
+  const lastCrease = pos.length / 3
+  for (let v = 0; v < lastCrease; v++) {
+    const y = pos[v * 3 + 1]!
+    if (y <= crotchY || y >= asis.y) continue
+    const u = (y - crotchY) / (asis.y - crotchY)
+    const lineX = u * asis.x
+    const d = (Math.abs(pos[v * 3]!) - lineX) / creaseWidth
+    // only the front half of the body, fading out at both ends of the line
+    const front = smooth((pos[v * 3 + 2]! - hz) / (0.25 * (hips.front + hips.back)))
+    pos[v * 3 + 2] = pos[v * 3 + 2]! - creaseDepth * Math.exp(-d * d) * front * Math.sin(Math.PI * u)
+  }
 
   // ---- triangles: descending rings, the loft's winding
   const indices: number[] = []
@@ -231,9 +299,8 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     }
   }
   // a cap has its own copies of the ring's vertices (its normals are flat, not smoothed into the side)
-  const fan = (side: readonly number[], up: boolean): number => {
+  const fan = (side: readonly number[], up: boolean): void => {
     const ring = side.map((v) => add(...P(v)))
-    copies.push([side, ring])
     const centre = add(...ring.map(P).reduce<[number, number, number]>((sum, p) => [sum[0] + p[0] / ring.length, sum[1] + p[1] / ring.length, sum[2] + p[2] / ring.length], [0, 0, 0]))
     for (let k = 0; k < ring.length; k++) {
       const a = ring[k]!
@@ -241,37 +308,51 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
       if (up) indices.push(centre, a, b)
       else indices.push(centre, b, a)
     }
-    return centre
   }
-  const capCentres: number[] = []
-  const copies: [readonly number[], readonly number[]][] = []
   for (let i = 0; i < trunk.length - 1; i++) strip(trunk[i]!, trunk[i + 1]!)
-  for (const thigh of thighs) {
+  const sideOf: number[] = []
+  thighs.forEach((thigh, h) => {
     for (let i = 0; i < thigh.length - 1; i++) strip(thigh[i]!, thigh[i + 1]!)
-    capCentres.push(fan(thigh[thigh.length - 1]!, false))
-  }
+    for (const ring of thigh.slice(1)) for (const v of ring) sideOf[v] = h === 0 ? 1 : -1
+  })
+  // the thighs' knee-side ends are closed in the skin's own colour (the knee joint sits on them), the trunk's top in the seam's dark
+  const kneeCaps = pos.length / 3
+  thighs.forEach((thigh, h) => {
+    const first = pos.length / 3
+    fan(thigh[thigh.length - 1]!, false)
+    for (let v = first; v < pos.length / 3; v++) sideOf[v] = h === 0 ? 1 : -1
+  })
+  const kneeCapsEnd = pos.length / 3
   const capStart = indices.length
   fan(trunk[0]!, true)
 
   // ---- shares: how much of each hip's turn a vertex takes (the fold itself is the skinning's, mannequin.ts). Around each thigh, inside the angles about the hips' side axis that
   // hold the crotch rings, a vertex is its side's hip's alone (all of it from the midline's first hair on: the two crotch rings nearly touch there); away from the thighs a vertex
   // goes from half and half on the midline to all of its side's at the hip joint's x; between the two, the angle fades one into the other. A share is a function of the vertex's
-  // place across the body, its angle about the side axis and nothing else, so the skinning's fold, which keeps both, cannot carry one vertex past another
+  // place across the body, its angle about the side axis and nothing else, so the skinning's fold, which keeps both, cannot carry one vertex past another. Below the crotch the thigh
+  // is its hip's alone
   const count = pos.length / 3
+  const thighSide = Int8Array.from({ length: count }, (_, v) => sideOf[v] ?? 0)
   const share = new Float32Array(count * 2)
   const angleOf = (v: number): number => Math.atan2(-(pos[v * 3 + 2]! - hz), -(pos[v * 3 + 1]! - hy))
   let low = 0
   let high = 0
   let inner = Infinity
   for (const thigh of thighs) {
-    for (const v of thigh[thigh.length - 1]!) {
+    for (const v of thigh[crotchIndex]!) {
       low = Math.min(low, angleOf(v))
       high = Math.max(high, angleOf(v))
       inner = Math.min(inner, Math.abs(pos[v * 3]!))
     }
   }
+  const belowCrotch = new Set(thighs.flatMap((thigh) => thigh.slice(crotchIndex).flat()))
   for (let v = 0; v < count; v++) {
     const x = pos[v * 3]!
+    if (belowCrotch.has(v) || (v >= kneeCaps && v < kneeCapsEnd)) {
+      share[v * 2] = x > 0 ? 1 : 0
+      share[v * 2 + 1] = x > 0 ? 0 : 1
+      continue
+    }
     const a = angleOf(v)
     const wide = smooth(0.5 + (0.5 * x) / hx)
     const band = inner + (BAND_OF_HIP * hx - inner) * smooth((pos[v * 3 + 1]! - crotchY) / (splitY - crotchY))
@@ -289,6 +370,9 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     rings,
     splitY,
     crotchY,
-    crotchRings: { L: thighs[0]![thighs[0]!.length - 1]!, R: thighs[1]![thighs[1]!.length - 1]! },
+    crotchRings: { L: thighs[0]![crotchIndex]!, R: thighs[1]![crotchIndex]! },
+    thighSide,
+    stations,
+    columns,
   }
 }

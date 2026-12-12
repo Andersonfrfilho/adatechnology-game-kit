@@ -10,6 +10,10 @@ export type GuardProbe = {
   readonly biacromial: number
   readonly hipJointSpacing: number
   readonly thighCrotchBreadth: number
+  /** The thigh's section at the crotch and the hips' (the lower trunk just above): the two thighs side by side fit the hips' breadth, one thigh the depth just above the crotch. */
+  readonly thighCrotchDepth: number
+  readonly hipsBreadth: number
+  readonly hipsDepth: number
   /** Joint breadth and the narrowest limb breadth where it sits; `undefined` when the measures have no number for it. */
   readonly joints: readonly { readonly id: string; readonly breadth: number | undefined; readonly limit: number }[]
 }
@@ -55,6 +59,9 @@ export const guardFailures = (p: GuardProbe): string[] => {
   if (p.chestBreadth > p.bideltoid) out.push('chest<=bideltoid')
   if (p.bideltoid < p.biacromial) out.push('bideltoid>=biacromial')
   if (p.thighCrotchBreadth > p.hipJointSpacing + 1e-9) out.push('thigh crotch<=hip joint spacing')
+  if (2 * p.thighCrotchBreadth > p.hipsBreadth + 1e-9) out.push('two thighs at the crotch<=hips breadth')
+  // the lower trunk rounds in under the hips (the buttock towards the gluteal fold) to about 0.95 of their depth at the crotch: one thigh is never deeper than that
+  if (p.thighCrotchDepth > 0.95 * p.hipsDepth + 1e-9) out.push('thigh crotch depth<=0.95 hips depth')
   for (const joint of p.joints) if (joint.breadth === undefined || joint.breadth > joint.limit + 1e-9) out.push(`joint<=limb ${joint.id}`)
   return out
 }

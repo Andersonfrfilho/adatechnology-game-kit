@@ -180,7 +180,8 @@ describe('mannequin skin from the sections', () => {
     const seen = new Set<string>()
     mannequin.root.traverse((object) => {
       const mesh = object as THREE.Mesh
-      const stations = mesh.userData.stations as { id: string; y: number }[] | undefined
+      // a thigh's station in the lower trunk is the vertices of its side of the midline at that height
+      const stations = mesh.userData.stations as { id: string; y: number; side?: number }[] | undefined
       if (!mesh.isMesh || !stations) return
       const position = mesh.geometry.getAttribute('position')
       for (const station of stations) {
@@ -189,6 +190,7 @@ describe('mannequin skin from the sections', () => {
         let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity
         for (let v = 0; v < position.count; v++) {
           if (Math.abs(position.getY(v) - station.y) > 1e-7) continue
+          if (station.side !== undefined && station.side * position.getX(v) <= 0) continue
           minX = Math.min(minX, position.getX(v)); maxX = Math.max(maxX, position.getX(v))
           minZ = Math.min(minZ, position.getZ(v)); maxZ = Math.max(maxZ, position.getZ(v))
         }
@@ -271,8 +273,13 @@ describe('mannequin skin from the sections', () => {
     const { mannequin } = built(body)
     const box = new THREE.Box3()
     for (const [side, sign] of [['L', 1], ['R', -1]] as const) {
-      const thigh = mannequin.nodes.get(`hip${side}`)!.children.find((child) => child.name === 'skin:thigh')!
-      box.setFromObject(thigh)
+      // the thigh is the lower trunk's below the split: its vertices are the ones of that side
+      const pelvis = mannequin.nodes.get('pelvis')!.children.find((child) => child.name === 'skin:pelvis') as THREE.Mesh
+      const thighSide = (pelvis.userData.lowerTrunk as { thighSide: Int8Array }).thighSide
+      const position = pelvis.geometry.getAttribute('position')
+      box.makeEmpty()
+      for (let v = 0; v < position.count; v++) if (thighSide[v] === sign) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(position, v))
+      expect(box.isEmpty(), `thigh ${side} vertices`).toBe(false)
       const inner = sign > 0 ? box.min.x : -box.max.x
       expect(inner, `thigh ${side}`).toBeGreaterThanOrEqual(-1e-4)
     }
@@ -449,8 +456,11 @@ describe('mannequin parts', () => {
         if (mesh.isMesh && object.name.startsWith(name)) expect((mesh.material as THREE.MeshStandardMaterial).color.getHex()).toBe(dark)
       })
     }
-    const lumbar = [...mannequin.nodes.values()].flatMap((node) => node.children).find((child) => child.name === 'skin:lumbar') as THREE.Mesh
-    expect((lumbar.material as THREE.MeshStandardMaterial[]).slice(1).map((material) => material.color.getHex())).toEqual([dark, dark])
+    // the waist is the lower trunk's: its top (under the lowest ribs) is cut dark, and so is the thoracic piece's bottom
+    const pelvis = mannequin.nodes.get('pelvis')!.children.find((child) => child.name === 'skin:pelvis') as THREE.Mesh
+    expect((pelvis.material as THREE.MeshStandardMaterial[]).slice(1).map((material) => material.color.getHex())).toEqual([dark])
+    const thoracic = mannequin.nodes.get('thoracic')!.children.find((child) => child.name === 'skin:thoracic') as THREE.Mesh
+    expect((thoracic.material as THREE.MeshStandardMaterial[])[1]!.color.getHex()).toBe(dark)
     mannequin.dispose()
   })
 })
