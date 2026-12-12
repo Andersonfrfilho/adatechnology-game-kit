@@ -134,27 +134,53 @@ try {
     process.exit(0)
   }
 
-  // the row of the catalogue's extremes: front, side, back (the bodies turn, the camera stays)
+  const VIEWS = /** @type {[string, number][]} */ ([['front', FRONT], ['side', SIDE], ['back', BACK]])
+  /** The table under a body, drawn over the page at the screen x of the body (the camera looks at x = 0 with `ppm` pixels per metre): the ranked ratios, model | sourced. @param {{ x: number, title: string, rows: { name: string, model: number, sourced: number }[] }[]} tables @param {number} ppm */
+  const overlay = (tables, ppm) => run(([list, scale]) => {
+    document.getElementById('mq-tables')?.remove()
+    const host = document.createElement('div')
+    host.id = 'mq-tables'
+    host.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;font:14px monospace;color:#fff'
+    for (const t of list) {
+      const box = document.createElement('div')
+      box.style.cssText = `position:absolute;top:688px;width:400px;left:${Math.round(window.innerWidth / 2 + t.x * scale - 200)}px;background:rgba(20,20,20,0.85);padding:4px 8px;box-sizing:border-box`
+      box.innerHTML = `<b>${t.title}</b> (model | sourced)<br>${t.rows.map((r) => `${r.name.padEnd(24, ' ').replace(/ /g, '&nbsp;')}${r.model.toFixed(3)} | ${r.sourced.toFixed(3)}`).join('<br>')}`
+      host.appendChild(box)
+    }
+    document.body.appendChild(host)
+  }, [tables, ppm])
+  const clearOverlay = () => run(() => document.getElementById('mq-tables')?.remove())
+  // the rows of the catalogue: the child and the four women, the child and the four men (the bodies turn, the camera stays)
   await seek('arm_sweep', 0)
-  await run(() => { const m = /** @type {any} */ (window).__mannequin; m.setStageVisible(false); m.setRowVisible(true) })
-  for (const [name, yaw] of /** @type {[string, number][]} */ ([['front', FRONT], ['side', SIDE], ['back', BACK]])) {
-    await run((y) => /** @type {any} */ (window).__mannequin.turn(y), yaw)
-    await frame([0, 1.15, 0], 4.0, 16)
-    await shot(`row-${name}.png`)
+  await run(() => { window.__mannequin.setStageVisible(false); window.__mannequin.setRowVisible(true) })
+  for (const [name, ids] of /** @type {[string, string[]][]} */ ([['f', ['child', 'thin_f', 'average_f', 'full_f', 'strong_f']], ['m', ['child', 'thin_m', 'average_m', 'full_m', 'strong_m']]])) {
+    await run((a) => window.__mannequin.arrange(a, 1.1), ids)
+    for (const [view, yaw] of VIEWS) {
+      await run((y) => window.__mannequin.turn(y), yaw)
+      await frame([0, 1.05, 0], 3.5, 14)
+      await shot(`row-${name}-${view}.png`)
+    }
   }
-
-  // the female bodies of the row only, front and side
-  await run(() => {
-    const m = /** @type {any} */ (window).__mannequin
-    m.setRowVisible(true)
-    m.row.forEach((/** @type {any} */ body, /** @type {number} */ i) => { const keep = [1, 2, 3].includes(i); body.root.visible = keep; m.rowLabels[i].visible = keep })
-  })
-  const womenX = await run(() => { const rows = /** @type {any} */ (window).__mannequin.row; return [1, 2, 3].reduce((sum, i) => sum + rows[i].root.position.x, 0) / 3 })
-  for (const [name, yaw] of /** @type {[string, number][]} */ ([['front', FRONT], ['side', SIDE]])) {
-    await run((y) => /** @type {any} */ (window).__mannequin.turn(y), yaw)
-    await frame([womenX, 1.0, 0], 2.2, 12)
-    await shot(`row-female-${name}.png`)
+  // the pairs: the medium man and woman (then thin, full, strong) side by side, large, with the ranked ratios under each; and the medium pair without head or labels
+  const PPM = HEIGHT / 2.7
+  /** @param {string} file @param {string[]} ids @param {number} yaw @param {boolean} tables */
+  const pairShot = async (file, ids, yaw, tables) => {
+    await run(([a, labels]) => window.__mannequin.arrange(a, 1.1, labels), [ids, tables])
+    await run((y) => window.__mannequin.turn(y), yaw)
+    await frame([0, 0.62, 0], 2.7, 12)
+    if (tables) await overlay(await Promise.all(ids.map(async (id, k) => ({ x: (k - (ids.length - 1) / 2) * 1.1, title: id, rows: await run((i) => window.__mannequin.ratiosOf(i), id) }))), PPM)
+    await shot(file)
+    await clearOverlay()
   }
+  for (const [name, ids, views] of /** @type {[string, string[], [string, number][]][]} */ ([
+    ['pair', ['average_m', 'average_f'], VIEWS],
+    ['pair-thin', ['thin_m', 'thin_f'], VIEWS.slice(0, 2)],
+    ['pair-full', ['full_m', 'full_f'], VIEWS.slice(0, 2)],
+    ['pair-strong', ['strong_m', 'strong_f'], VIEWS.slice(0, 2)],
+  ])) for (const [view, yaw] of views) await pairShot(`${name}-${view}.png`, ids, yaw, true)
+  await run(() => window.__mannequin.setHeadsVisible(false))
+  for (const [view, yaw] of VIEWS) await pairShot(`pair-noface-${view}.png`, ['average_m', 'average_f'], yaw, false)
+  await run(() => window.__mannequin.setHeadsVisible(true))
 
   // one body at a time: the medium male and female, orthographic-like
   await run(() => { const m = /** @type {any} */ (window).__mannequin; m.setRowVisible(false); m.setStageVisible(true, false) })
@@ -182,6 +208,9 @@ try {
   await run((y) => /** @type {any} */ (window).__mannequin.turn(y), SIDE)
   await frame([neck[0], neck[1] + 0.05, neck[2]], 0.45, 6)
   await shot('neck-side.png')
+  await run((y) => /** @type {any} */ (window).__mannequin.turn(y), FRONT)
+  await frame([neck[0], neck[1] + 0.05, neck[2]], 0.45, 6)
+  await shot('neck-front.png')
 
   // the head close: front, side, and the jaw open (side)
   await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), 'average_m')

@@ -164,10 +164,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const ballOf = (id: string, diameter: number): void => {
     kit.ball(at(id), diameter, `joint:${id}`)
   }
-  /** The core of a spine joint: a dark disc of the waist section across the gap, tall enough to sit well inside both pieces, so a bend shows a seam and never a hole. */
-  const spineDisc = (node: THREE_NS.Object3D, id: string): void => {
-    const w = S.torso.waist
-    const ring = (y: number): Ring => ({ y, breadth: w.breadth * 0.97, depth: w.depth * 0.97 })
+  /** The core of a spine joint: a dark disc 4% inside the trunk's own section (and never wider than the waist's) at the joint's height (breadth, depth, shape and centre), tall enough to sit well inside both pieces, so a bend shows a seam and never a hole, and no part of it reaches the skin. */
+  const spineDisc = (node: THREE_NS.Object3D, id: string, base: number): void => {
+    const ring = (y: number): Ring => ({ y, breadth: Math.min(torsoBreadth(base + y) * 0.96, S.torso.waist.breadth * 0.97), depth: Math.min(torsoDepth(base + y) * 0.96, S.torso.waist.depth * 0.97), shape: torsoShape(base + y), cz: trunkCentre(base + y) })
     kit.skin(node, [ring(-spineGap * SPINE_CORE_OVERLAP), ring(spineGap * SPINE_CORE_OVERLAP)], 'dark', { name: `joint:${id}` })
   }
 
@@ -237,14 +236,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         break
       }
       case 'lumbar': {
-        spineDisc(node, def.id)
         const base = node.position.y
+        spineDisc(node, def.id, base)
         kit.skin(node, torsoRings(base, base + spineGap / 2, base + to[1] - spineGap / 2), 'body', { start: 'dark', end: 'dark', name: 'skin:lumbar' })
         break
       }
       case 'thoracic': {
-        spineDisc(node, def.id)
         const base = node.position.y
+        spineDisc(node, def.id, base)
         kit.skin(node, torsoRings(base, base + spineGap / 2, base + to[1]), 'ribs', { start: 'dark', name: 'skin:thoracic' })
         break
       }

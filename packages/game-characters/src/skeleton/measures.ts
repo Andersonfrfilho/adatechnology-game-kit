@@ -331,6 +331,8 @@ const referenceStatureMm = (sex: Sex, age: number): number => {
 }
 /** The body's BMI at this build: the normal-class centre at build 1, mass proportional to build to the exponent. */
 export const bmiOfBuild = (build: number): number => NORMAL_BMI * build ** estimates.buildMassExponent.value
+/** The build whose BMI is `bmi` (the inverse of `bmiOfBuild`). */
+export const buildOfBmi = (bmi: number): number => (bmi / NORMAL_BMI) ** (1 / estimates.buildMassExponent.value)
 /** Relative response of a measure to the BMI: its class curve (the four class means, linear between the class centres and past the ends) over the normal class; 1 for a bone site or a measure with no class table. */
 const fatResponse = (key: string, sex: Sex, bmi: number): number => {
   if (BONE_KEYS.has(key)) return 1

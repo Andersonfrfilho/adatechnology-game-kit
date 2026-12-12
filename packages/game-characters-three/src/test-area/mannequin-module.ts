@@ -1,45 +1,49 @@
-import { skeleton as pure } from '@adatechnology/game-characters'
+import { ANTHROPOMETRY_REFERENCE, skeleton as pure } from '@adatechnology/game-characters'
 import { AGE_PRESETS } from '@adatechnology/game-characters-people'
 import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableModule } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import { HAIR_STYLES, createMannequin } from '../mannequin'
 import type { HairStyle, Mannequin } from '../mannequin'
+import { rankedRatiosOf } from './ranked-ratios'
 import type { THREE_NS, Three } from '../three'
 
 export const MANNEQUIN_AREA_ID = 'mannequin_area'
 
 /**
- * The bodies of the row, read from the people catalogue (`AGE_PRESETS`: stature ranges and build ranges of the age groups): the shortest and the tallest grown stature, the thinnest and the
- * fullest build, the middle of the range for the medium bodies, and a child from the middle of the child preset. Stature in metres; `build` moves girths and mass only.
+ * The bodies of the row, all from data: the adult median stature of each sex (`ANTHROPOMETRY_REFERENCE.body.referenceStatureMm`), the thinnest build the sections accept (the BMI floor of
+ * the table), the normal-class build 1, the obese end of the table (its top class centre) and a strong body at build 1; a child from the middle of the child preset of the people
+ * catalogue. Stature in metres; `build` moves girths and mass only.
  */
-const grown = AGE_PRESETS.filter((preset) => preset.id !== 'child')
 const childPreset = AGE_PRESETS.find((preset) => preset.id === 'child')!
 const middle = (range: readonly [number, number]): number => (range[0] + range[1]) / 2
-const SHORTEST = Math.min(...grown.map((preset) => preset.heightMetres[0]))
-const TALLEST = Math.max(...grown.map((preset) => preset.heightMetres[1]))
-const THINNEST = Math.min(...grown.map((preset) => preset.build[0]))
-const FULLEST = Math.max(...grown.map((preset) => preset.build[1]))
-const MEDIUM_M = (SHORTEST + TALLEST) / 2
-const MEDIUM_F = (SHORTEST + MEDIUM_M) / 2
-const ADULT_BUILD = AGE_PRESETS.find((preset) => preset.id === 'adult')!.build[0]
+const { bmi: BMI_TABLE, referenceStatureMm: MEDIAN_STATURE_MM } = ANTHROPOMETRY_REFERENCE.body
+const THINNEST = pure.buildOfBmi(BMI_TABLE.floor)
+const FULLEST = pure.buildOfBmi(BMI_TABLE.classCentres[BMI_TABLE.classCentres.length - 1]!)
+const adult = (id: string, sex: 'male' | 'female', build: number, muscularity: 'weak' | 'medium' | 'strong') => ({ id, stature: MEDIAN_STATURE_MM[sex] / 1000, sex, age: 30, build, muscularity }) as const
 export const MANNEQUIN_ROW = [
   { id: 'child', stature: middle(childPreset.heightMetres), sex: 'male', age: 6, build: middle(childPreset.build), muscularity: 'medium' },
-  { id: 'short_thin_f', stature: SHORTEST, sex: 'female', age: 30, build: THINNEST, muscularity: 'weak' },
-  { id: 'average_f', stature: MEDIUM_F, sex: 'female', age: 30, build: 1, muscularity: 'medium' },
-  { id: 'full_f', stature: MEDIUM_F, sex: 'female', age: 30, build: FULLEST, muscularity: 'medium' },
-  { id: 'average_m', stature: MEDIUM_M, sex: 'male', age: 30, build: 1, muscularity: 'medium' },
-  { id: 'full_m', stature: MEDIUM_M, sex: 'male', age: 30, build: FULLEST, muscularity: 'medium' },
-  { id: 'tall_strong_m', stature: TALLEST, sex: 'male', age: 30, build: ADULT_BUILD, muscularity: 'strong' },
+  adult('thin_f', 'female', THINNEST, 'medium'),
+  adult('average_f', 'female', 1, 'medium'),
+  adult('full_f', 'female', FULLEST, 'medium'),
+  adult('strong_f', 'female', 1, 'strong'),
+  adult('thin_m', 'male', THINNEST, 'medium'),
+  adult('average_m', 'male', 1, 'medium'),
+  adult('full_m', 'male', FULLEST, 'medium'),
+  adult('strong_m', 'male', 1, 'strong'),
 ] as const
 export type MannequinBodyId = (typeof MANNEQUIN_ROW)[number]['id']
-/** The label under a body: stature, sex, build (and muscle when it is not the medium). */
-export const bodyLabel = (body: (typeof MANNEQUIN_ROW)[number]): string => `${body.stature.toFixed(2)} m  ${body.sex === 'male' ? 'M' : 'F'}  build ${body.build.toFixed(2)}${body.muscularity === 'medium' ? '' : `  ${body.muscularity}`}`
+const measuresOfBody = (body: (typeof MANNEQUIN_ROW)[number]): pure.BodyMeasures => pure.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity })
+/** The label under a body, two lines: stature, sex and muscularity; build and BMI (mass over stature squared). */
+export const bodyLabel = (body: (typeof MANNEQUIN_ROW)[number]): [string, string] => {
+  const m = measuresOfBody(body)
+  return [`${body.stature.toFixed(2)} m  ${body.sex === 'male' ? 'M' : 'F'}  ${body.muscularity}`, `build ${body.build.toFixed(2)}  BMI ${(m.mass / (m.stature * m.stature)).toFixed(1)}`]
+}
 
 /** The spacing of the row, the board behind it and where the bodies stand: all in metres of the stage. */
-const ROW_SPACING = 0.95
+const ROW_SPACING = 0.8
 const BOARD_BEHIND = 0.9
-const BOARD_HEIGHT = 2.3
+const BOARD_HEIGHT = 3.4
 
 const TEXT = {
   en: { group: 'Characters', name: 'Anatomical mannequin', sequence: 'Sequence', body: 'Body on the stage', hair: 'Hair', speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', caption: 'Now', time: 'Sequence time' },
@@ -60,6 +64,12 @@ export type MannequinTestModule = TestableModule & {
   turn(yaw: number): void
   /** Puts this body of the row on the stage. */
   setBody(id: MannequinBodyId): void
+  /** Shows only these row bodies, side by side centred on x = 0, `spacing` metres apart (labels under them unless `labels` is false). */
+  arrange(ids: readonly MannequinBodyId[], spacing: number, labels?: boolean): void
+  /** Hides or shows the heads (with the face and hair) of the row bodies and of the stage body. */
+  setHeadsVisible(visible: boolean): void
+  /** The eight ranked sex ratios of a body of the row: the model's value and the sourced one of its sex. */
+  ratiosOf(id: MannequinBodyId): { name: string; model: number; sourced: number }[]
   /** The labels under the row bodies, in row order. */
   readonly rowLabels: readonly THREE_NS.Sprite[]
   readonly sequenceIds: readonly string[]
@@ -104,18 +114,19 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     for (const mannequin of [...row, ...(stage ? [stage] : [])]) mannequin.setLayers(flags)
   }
 
-  const drawLabel = (THREE: Three, target: THREE_NS.Sprite | null, words: string): void => {
+  const drawLabel = (THREE: Three, target: THREE_NS.Sprite | null, words: string | readonly string[]): void => {
     if (!target) return
     const canvas = document.createElement('canvas')
     canvas.width = 512
-    canvas.height = 64
+    const lines = typeof words === 'string' ? [words] : words
+    canvas.height = 36 + lines.length * 40
     const context = canvas.getContext('2d')
     if (context) {
       context.fillStyle = 'rgba(20,20,20,0.75)'
-      context.fillRect(0, 0, 512, 64)
+      context.fillRect(0, 0, 512, canvas.height)
       context.fillStyle = '#ffffff'
-      context.font = '28px sans-serif'
-      context.fillText(words, 12, 42)
+      context.font = '30px sans-serif'
+      lines.forEach((line, k) => context.fillText(line, 12, 44 + k * 40))
     }
     const material = target.material as THREE_NS.SpriteMaterial
     material.map?.dispose()
@@ -262,6 +273,22 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       yaw = next
       for (const mannequin of [...row, ...(stage ? [stage] : [])]) mannequin.root.rotation.y = next
     },
+    arrange(ids, spacing, labels = true) {
+      MANNEQUIN_ROW.forEach((body, i) => {
+        const k = ids.indexOf(body.id)
+        const shown = k >= 0
+        row[i]!.root.visible = shown
+        rowLabels[i]!.visible = shown && labels
+        if (!shown) return
+        const x = (k - (ids.length - 1) / 2) * spacing
+        row[i]!.root.position.x = x
+        rowLabels[i]!.position.x = x
+      })
+    },
+    setHeadsVisible(visible) {
+      for (const mannequin of [...row, ...(stage ? [stage] : [])]) for (const id of ['head', 'jaw', 'eyeL', 'eyeR']) mannequin.nodes.get(id)!.visible = visible
+    },
+    ratiosOf: (id) => rankedRatiosOf(measuresOfBody(MANNEQUIN_ROW.find((entry) => entry.id === id)!)),
     setBody(id) {
       settings.body = id
       if (host) buildStage(host.THREE as Three, host.scene as THREE_NS.Object3D)
@@ -293,7 +320,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         scene.add(mannequin.root)
         // the label stands on the floor in front of the feet, readable from the front camera
         const text = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }))
-        text.scale.set(0.9, 0.9 / 8, 1)
+        text.scale.set(1, 116 / 512, 1)
         text.position.set(x, 0.07, 0.55)
         text.renderOrder = 30
         scene.add(text)
