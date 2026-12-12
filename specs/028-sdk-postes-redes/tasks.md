@@ -60,7 +60,7 @@ Aceite de toda task:
 ## Fase 4 — Composição completa de mapa (`game-kit-scene` e `reference-district`)
 > 🤖 Modelo: `flash` (`T4.1` é 🧠 — `pro`)
 
-- [ ] T4.1 🧠 Criar `attachPowerNetworks` em `packages/game-kit-scene/src/power-networks.ts` (implementando `PoleDestructionPort` sobre `KitWorld.destruction` + `KitWorld.physics`, ligando `PowerNetworkRuntime` ↔ `houses.setLotGrid` ↔ `lamps` ↔ `traffic_signal` ↔ `cctv`, e unificando com `createStreetUnderground` / `createStreetLeaks`).
+- [x] T4.1 🧠 Criar `attachPowerNetworks` em `packages/game-kit-scene/src/power-networks.ts` (implementando `PoleDestructionPort` sobre `KitWorld.destruction` + `KitWorld.physics`, ligando `PowerNetworkRuntime` ↔ `houses.setLotGrid` ↔ `lamps` ↔ `traffic_signal` ↔ `cctv`, e unificando com `createStreetUnderground` / `createStreetLeaks`).
 - [ ] T4.2 Presets de composição em `game-kit-scene` (`composeCity`, `composeVillage`, `composeNeighborhood`, `composeHighway`) + exemplo atualizado em `examples/reference-district`.
 - [ ] T4.3 Cenários integrados no `examples/interactables-test-area` e `examples/urban-test-area`:
       1. Tiro no isolador rompe só um vão e apaga ramal/casas downstream;
