@@ -192,9 +192,9 @@ describe('mannequin skin from the sections', () => {
           minX = Math.min(minX, position.getX(v)); maxX = Math.max(maxX, position.getX(v))
           minZ = Math.min(minZ, position.getZ(v)); maxZ = Math.max(maxZ, position.getZ(v))
         }
-        const turned = mesh.userData.turned === true
-        expect(maxX - minX, `${station.id} breadth`).toBeCloseTo(turned ? section.depth : section.breadth, 3)
-        expect(maxZ - minZ, `${station.id} depth`).toBeCloseTo(turned ? section.breadth : section.depth, 3)
+        const e = pure.extentsOf(station.id.split('.')[0] as pure.SectionPart, section)
+        expect(maxX - minX, `${station.id} across the body`).toBeCloseTo(e.x, 3)
+        expect(maxZ - minZ, `${station.id} front-back`).toBeCloseTo(e.z, 3)
         seen.add(station.id)
       }
     })
@@ -211,21 +211,21 @@ describe('mannequin skin from the sections', () => {
   it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('keeps every joint of "%s" inside the limb section beside it', (_id, body) => {
     const { skeleton, mannequin } = built(body)
     const S = skeleton.measures.sections
-    /** Per axis, the smallest extent of the sections a joint sits between (the forearm is drawn turned a quarter: its breadth runs along z). */
-    const limits = (...parts: readonly { readonly section: Cross; readonly turned?: boolean }[]) => ({
-      x: Math.min(...parts.map((p) => (p.turned ? p.section.depth : p.section.breadth))),
-      z: Math.min(...parts.map((p) => (p.turned ? p.section.breadth : p.section.depth))),
+    /** Per axis, the smallest extent of the sections a joint sits between, each read in its part's frame. */
+    const limits = (...parts: readonly { readonly part: pure.SectionPart; readonly section: Cross }[]) => ({
+      x: Math.min(...parts.map((p) => pure.extentsOf(p.part, p.section).x)),
+      z: Math.min(...parts.map((p) => pure.extentsOf(p.part, p.section).z)),
     })
     const beside: Record<string, { x: number; z: number }> = {
-      shoulder: limits({ section: S.upperArm.proximal }),
-      elbow: limits({ section: S.upperArm.distal }, { section: S.forearm.proximal, turned: true }),
-      wrist: limits({ section: S.forearm.distal, turned: true }),
-      hip: limits({ section: S.thigh.proximal }),
-      knee: limits({ section: S.thigh.distal }, { section: S.shank.proximal }),
-      ankle: limits({ section: S.shank.distal }),
-      neck: limits({ section: S.neck }),
-      lumbar: limits({ section: S.torso.waist }),
-      thoracic: limits({ section: S.torso.waist }),
+      shoulder: limits({ part: 'upperArm', section: S.upperArm.proximal }),
+      elbow: limits({ part: 'upperArm', section: S.upperArm.distal }, { part: 'forearm', section: S.forearm.proximal }),
+      wrist: limits({ part: 'forearm', section: S.forearm.distal }),
+      hip: limits({ part: 'thigh', section: S.thigh.proximal }),
+      knee: limits({ part: 'thigh', section: S.thigh.distal }, { part: 'shank', section: S.shank.proximal }),
+      ankle: limits({ part: 'shank', section: S.shank.distal }),
+      neck: limits({ part: 'neck', section: S.neck }),
+      lumbar: limits({ part: 'torso', section: S.torso.waist }),
+      thoracic: limits({ part: 'torso', section: S.torso.waist }),
     }
     const box = new THREE.Box3()
     const size = new THREE.Vector3()
@@ -254,6 +254,150 @@ describe('mannequin skin from the sections', () => {
       const inner = sign > 0 ? box.min.x : -box.max.x
       expect(inner, `thigh ${side}`).toBeGreaterThanOrEqual(-1e-6)
     }
+    mannequin.dispose()
+  })
+})
+
+/**
+ * The parts a reviewer rejected (spec 027, third pass): nothing under the floor at rest and in the walk and run keys, a neck piece as long as the skeleton's neck, a pelvis that
+ * spans the hip joints, an eye that stays behind the brow, fingers that do not overlap, spine seams that are dark.
+ */
+describe('mannequin parts', () => {
+  const built = (body: (typeof MANNEQUIN_ROW)[number]) => {
+    const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+    const mannequin = createMannequin(skeleton, { THREE })
+    const posed = createPosedSkeleton(skeleton)
+    poseSkeleton(skeleton, createPose(skeleton), posed)
+    mannequin.apply(posed)
+    mannequin.root.updateMatrixWorld(true)
+    return { skeleton, mannequin, posed }
+  }
+  const drawn = (mannequin: Mannequin, accept: (object: THREE.Object3D) => boolean): THREE.Box3 => {
+    const box = new THREE.Box3()
+    mannequin.root.traverse((object) => {
+      if ((object as THREE.Mesh).isMesh && accept(object)) box.union(new THREE.Box3().setFromObject(object))
+    })
+    return box
+  }
+  const isLayer = (mannequin: Mannequin, object: THREE.Object3D): boolean => {
+    for (let up = object.parent; up; up = up.parent) if (up === mannequin.layers.group) return true
+    return false
+  }
+  const named = (name: string) => (object: THREE.Object3D) => object.name === name
+
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('has no piece of "%s" under the floor at rest', (_id, body) => {
+    const { mannequin } = built(body)
+    mannequin.root.traverse((object) => {
+      if (!(object as THREE.Mesh).isMesh) return
+      if (isLayer(mannequin, object)) return
+      expect(new THREE.Box3().setFromObject(object).min.y, object.name).toBeGreaterThanOrEqual(-1e-4)
+    })
+    mannequin.dispose()
+  })
+
+  it('keeps the average man off the floor in the walk and run keys (the demo keys put the lowest foot point on it)', () => {
+    const { skeleton, mannequin, posed } = built(MANNEQUIN_ROW.find((body) => body.id === 'average_m')!)
+    const pose = createPose(skeleton)
+    for (const id of ['walk', 'run']) {
+      const compiled = compileSequence(skeleton, DEMO_SEQUENCES.find((s) => s.id === id)!)
+      for (let k = 0; k < 8; k++) {
+        sampleSequence(compiled, (compiled.times[compiled.times.length - 1]! * k) / 8, pose)
+        poseSkeleton(skeleton, pose, posed)
+        mannequin.apply(posed)
+        mannequin.root.updateMatrixWorld(true)
+        const low = drawn(mannequin, (object) => !isLayer(mannequin, object)).min.y
+        expect(low, `${id} frame ${k}`).toBeGreaterThanOrEqual(-0.002)
+        expect(low, `${id} frame ${k} floating`).toBeLessThanOrEqual(0.012)
+      }
+    }
+    mannequin.dispose()
+  })
+
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('draws a neck piece of "%s" as long as the skeleton neck, and a collar no wider than its section', (_id, body) => {
+    const { skeleton, mannequin } = built(body)
+    const neck = drawn(mannequin, named('skin:neck'))
+    expect(neck.max.y - neck.min.y).toBeGreaterThan(0)
+    expect(Math.abs(neck.max.y - neck.min.y - skeleton.measures.neck)).toBeLessThan(0.001)
+    const collar = drawn(mannequin, named('joint:neck'))
+    expect(collar.max.x - collar.min.x).toBeLessThanOrEqual(Math.min(skeleton.measures.sections.neck.breadth, skeleton.measures.sections.neck.depth) + 1e-6)
+    mannequin.dispose()
+  })
+
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('draws a pelvis of "%s" that spans the hip joints, reaches under them and up to the lumbosacral joint', (_id, body) => {
+    const { skeleton, mannequin } = built(body)
+    const pelvis = drawn(mannequin, named('skin:pelvis'))
+    const hip = skeleton.index.get('hipL')!
+    const hipX = skeleton.reference[hip * 3]!
+    const hipY = skeleton.reference[hip * 3 + 1]!
+    expect(pelvis.min.x).toBeLessThan(-hipX)
+    expect(pelvis.max.x).toBeGreaterThan(hipX)
+    expect(pelvis.min.y).toBeLessThan(hipY - 0.01)
+    expect(pelvis.max.y).toBeGreaterThan(skeleton.reference[skeleton.index.get('lumbar')! * 3 + 1]! - 0.02)
+    expect(pelvis.max.z - pelvis.min.z).toBeGreaterThanOrEqual(skeleton.measures.sections.torso.hips.depth - 1e-3)
+    mannequin.dispose()
+  })
+
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('keeps the eyes of "%s" behind the brow plane and the head one surface above the jaw', (_id, body) => {
+    const { mannequin } = built(body)
+    const eye = drawn(mannequin, named('eyeball:eyeL'))
+    const brow = drawn(mannequin, named('brow'))
+    expect(eye.max.z).toBeLessThanOrEqual(brow.max.z)
+    const cranium = drawn(mannequin, named('cranium'))
+    const jaw = drawn(mannequin, named('jaw'))
+    // the two halves are cut from one surface: they touch along the jaw line and neither contains the other
+    expect(cranium.max.y).toBeGreaterThan(jaw.max.y)
+    expect(jaw.min.y).toBeLessThanOrEqual(cranium.min.y + 1e-6)
+    expect(cranium.intersectsBox(jaw)).toBe(true)
+    mannequin.dispose()
+  })
+
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('keeps the finger pieces of "%s" apart at rest', (_id, body) => {
+    const { mannequin } = built(body)
+    for (const side of ['L', 'R']) {
+      const chains = ['thumb', 'index', 'middle', 'ring', 'little'].map((finger) => {
+        const box = new THREE.Box3()
+        mannequin.root.traverse((object) => {
+          if ((object as THREE.Mesh).isMesh && object.name.startsWith('skin:') && new RegExp(`^skin:${finger}(CMC|MCP|PIP|DIP|IP)${side}$`).test(object.name)) box.union(new THREE.Box3().setFromObject(object))
+        })
+        return { finger, box }
+      })
+      for (let a = 0; a < chains.length; a++) {
+        expect(chains[a]!.box.isEmpty(), `${chains[a]!.finger}${side} drawn`).toBe(false)
+        for (let b = a + 1; b < chains.length; b++) {
+          const shared = chains[a]!.box.clone().intersect(chains[b]!.box)
+          expect(shared.isEmpty() || shared.max.z - shared.min.z < 1e-6, `${chains[a]!.finger} and ${chains[b]!.finger}${side}`).toBe(true)
+        }
+      }
+    }
+    mannequin.dispose()
+  })
+
+  it('draws the fingers at the finger breadth and the thumb thicker than them', () => {
+    const { skeleton, mannequin } = built(MANNEQUIN_ROW.find((body) => body.id === 'average_m')!)
+    const hand = skeleton.measures.sections.hand
+    const width = (name: string): number => {
+      const box = drawn(mannequin, named(name))
+      return box.max.z - box.min.z
+    }
+    expect(width('skin:indexMCPL')).toBeGreaterThan(0.85 * hand.fingerBreadth)
+    expect(width('skin:thumbCMCL')).toBeGreaterThan(width('skin:indexMCPL'))
+    const palm = new THREE.Box3().setFromObject(mannequin.nodes.get('wristL')!.children.find((child) => child.name === 'skin:palm')!)
+    expect(palm.max.x - palm.min.x).toBeGreaterThanOrEqual(hand.thickness * 1.1 - 1e-3)
+    expect(palm.max.z - palm.min.z).toBeGreaterThanOrEqual(hand.breadth - 1e-3)
+    mannequin.dispose()
+  })
+
+  it('draws the spine seams dark: the cut ends of the spine pieces and their cores', () => {
+    const { mannequin } = built(MANNEQUIN_ROW.find((body) => body.id === 'average_f')!)
+    const dark = new THREE.Color(0x1c1c1c).getHex()
+    for (const name of ['joint:lumbar', 'joint:thoracic']) {
+      mannequin.root.traverse((object) => {
+        const mesh = object as THREE.Mesh
+        if (mesh.isMesh && object.name.startsWith(name)) expect((mesh.material as THREE.MeshStandardMaterial).color.getHex()).toBe(dark)
+      })
+    }
+    const lumbar = [...mannequin.nodes.values()].flatMap((node) => node.children).find((child) => child.name === 'skin:lumbar') as THREE.Mesh
+    expect((lumbar.material as THREE.MeshStandardMaterial[]).slice(1).map((material) => material.color.getHex())).toEqual([dark, dark])
     mannequin.dispose()
   })
 })

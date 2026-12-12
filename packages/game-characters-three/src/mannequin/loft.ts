@@ -13,6 +13,8 @@ export type Ring = {
   /** Centre of the ring (default 0). */
   readonly cx?: number
   readonly cz?: number
+  /** The squareness of the front half (z > 0) of the ring: 2 is the ellipse, more is a flatter face with the same breadth and depth (default 2). */
+  readonly frontPower?: number
   /** The measure this ring is (a section id such as `thigh.proximal`), kept so a check can find it again. */
   readonly station?: string
 }
@@ -20,6 +22,15 @@ export type Ring = {
 /** Vertices around a ring: a multiple of 4, so the extreme vertices sit on the axes and the ring's bounding box is exactly breadth x depth. */
 export const RING_SEGMENTS = 24
 const TAU = Math.PI * 2
+
+/** A point of the ring at angle `a` (0 straight ahead, +z): the ellipse, its front half a superellipse when the ring asks for it. */
+const ringPoint = (r: Ring, a: number): [number, number] => {
+  const s = Math.sin(a)
+  const c = Math.cos(a)
+  const p = r.frontPower ?? 2
+  if (c <= 0 || p === 2) return [(r.cx ?? 0) + (r.breadth / 2) * s, (r.cz ?? 0) + (r.depth / 2) * c]
+  return [(r.cx ?? 0) + (r.breadth / 2) * Math.sign(s) * Math.abs(s) ** (2 / p), (r.cz ?? 0) + (r.depth / 2) * c ** (2 / p)]
+}
 
 export const smooth = (t: number): number => {
   const c = Math.min(1, Math.max(0, t))
@@ -67,15 +78,15 @@ export const samplesBetween = (from: number, to: number, keys: readonly number[]
 
 export type LoftCaps = { readonly start: boolean; readonly end: boolean }
 
-/** Group 0 is the side, 1 the cap at the first ring, 2 the cap at the last. */
-export const loftGeometry = (THREE: Three, rings: readonly Ring[], caps: LoftCaps = { start: true, end: true }): THREE_NS.BufferGeometry => {
-  const n = RING_SEGMENTS
+/** Group 0 is the side, 1 the cap at the first ring, 2 the cap at the last. `segments` is the vertices around a ring (a multiple of 4). */
+export const loftGeometry = (THREE: Three, rings: readonly Ring[], caps: LoftCaps = { start: true, end: true }, segments = RING_SEGMENTS): THREE_NS.BufferGeometry => {
+  const n = segments
   const positions: number[] = []
   const indices: number[] = []
   for (const r of rings) {
     for (let k = 0; k < n; k++) {
-      const a = (k / n) * TAU
-      positions.push((r.cx ?? 0) + (r.breadth / 2) * Math.sin(a), r.y, (r.cz ?? 0) + (r.depth / 2) * Math.cos(a))
+      const [x, z] = ringPoint(r, (k / n) * TAU)
+      positions.push(x, r.y, z)
     }
   }
   const up = rings[rings.length - 1]!.y >= rings[0]!.y
@@ -95,8 +106,8 @@ export const loftGeometry = (THREE: Three, rings: readonly Ring[], caps: LoftCap
     positions.push(ring.cx ?? 0, ring.y, ring.cz ?? 0)
     const first = positions.length / 3
     for (let k = 0; k < n; k++) {
-      const a = (k / n) * TAU
-      positions.push((ring.cx ?? 0) + (ring.breadth / 2) * Math.sin(a), ring.y, (ring.cz ?? 0) + (ring.depth / 2) * Math.cos(a))
+      const [x, z] = ringPoint(ring, (k / n) * TAU)
+      positions.push(x, ring.y, z)
     }
     for (let k = 0; k < n; k++) {
       const a = first + k

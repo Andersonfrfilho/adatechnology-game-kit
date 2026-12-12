@@ -1,4 +1,4 @@
-import type { skeleton as pure } from '@adatechnology/game-characters'
+import { skeleton as pure } from '@adatechnology/game-characters'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import type { THREE_NS, Three } from '../three'
@@ -50,13 +50,17 @@ export type Mannequin = {
  * axes) comes from the skeleton and its measures.
  */
 const GAP = 0.5
-const SPINE_GAP = 0.05
+const SPINE_GAP = 0.02
+const SPINE_CORE_OVERLAP = 3
 const STRAND_OF_HEAD = 0.04
-const FINGER_OF_KNUCKLE = 0.75
-const FINGER_OF_SPACING = 0.9
+const FINGER_OF_BREADTH = 0.95
+const THUMB_OF_BREADTH = 0.96
+const BASIN_DROP = 1.6
+const BASIN_FLOOR = 0.3
 const TOE_BREADTHS = [0.3, 0.2, 0.17, 0.15, 0.13] as const
 const TOE_LENGTHS = [1, 0.93, 0.86, 0.78, 0.68] as const
 const SUB = 3
+const { extentsOf } = pure
 
 type Station = { readonly d: number; readonly breadth: number; readonly depth: number; readonly id: string }
 
@@ -90,19 +94,27 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const sized = (joint: pure.JointSizeId, ...limbs: readonly { readonly breadth: number; readonly depth: number }[]): number => Math.min(S.joints[joint], smallest(...limbs))
   const gapOf = (diameter: number): number => GAP * (diameter / 2)
 
-  /** A limb: rings through its stations (joint to joint, hanging down the joint's -y), from `from` to `length - toGap`, the sections turned a quarter when drawn in the neutral pose. */
-  const limb = (node: THREE_NS.Object3D, sections: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, name: string, length: number, fromGap: number, toGap: number, turned = false): void => {
+  /**
+   * A limb: rings through its stations (joint to joint, hanging along the joint's end offset: the ring centres lean with it, so an arm at rest abduction ends on its elbow), from
+   * `fromGap` to `length - toGap`. Each section is read in the part's own frame (`extentsOf`): x across the body, z front-back. With `calf` the front of the limb stays a straight
+   * line from the first to the last station and the swelling in between goes behind it (a shank: the calf is behind the shin).
+   */
+  const limb = (node: THREE_NS.Object3D, i: number, part: pure.SectionPart, sections: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, name: string, length: number, fromGap: number, toGap: number, calf = false): void => {
+    const lean = -end(i)[0] / end(i)[1]
     const stations: Station[] = (['proximal', 'mid', 'distal'] as const).map((id) => ({ d: sections[id].at * length, breadth: sections[id].breadth, depth: sections[id].depth, id: `${name}.${id}` }))
     const from = Math.min(fromGap, stations[0]!.d * 0.9)
     const to = length - Math.min(toGap, (length - stations[2]!.d) * 0.9)
-    const fb = monotone(stations.map((s) => s.d), stations.map((s) => s.breadth))
-    const fd = monotone(stations.map((s) => s.d), stations.map((s) => s.depth))
-    const rings: Ring[] = samplesBetween(from, to, stations.map((s) => s.d), SUB).map((d) => {
-      const breadth = fb(d)
-      const depth = fd(d)
-      return { y: -d, breadth: turned ? depth : breadth, depth: turned ? breadth : depth, station: stations.find((s) => Math.abs(s.d - d) < 1e-9)?.id }
-    })
-    kit.skin(node, rings, 'body', { name: `skin:${name}` }).userData.turned = turned
+    const ds = stations.map((s) => s.d)
+    const extents = stations.map((s) => extentsOf(part, s))
+    const fx = monotone(ds, extents.map((e) => e.x))
+    const fz = monotone(ds, extents.map((e) => e.z))
+    const frontAt = (d: number): number => {
+      const [a, , b] = extents
+      const t = Math.min(1, Math.max(0, (d - ds[0]!) / (ds[2]! - ds[0]!)))
+      return (a!.z + (b!.z - a!.z) * t) / 2
+    }
+    const rings: Ring[] = samplesBetween(from, to, ds, SUB).map((d) => ({ y: -d, breadth: fx(d), depth: fz(d), cx: lean * d, cz: calf ? frontAt(d) - fz(d) / 2 : 0, station: stations.find((s) => Math.abs(s.d - d) < 1e-9)?.id }))
+    kit.skin(node, rings, 'body', { name: `skin:${name}` })
   }
 
   // ---- torso: one loft through the levels, cut into the pieces the spine joints need
@@ -126,11 +138,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const ballOf = (id: string, diameter: number): void => {
     kit.ball(at(id), diameter, `joint:${id}`)
   }
-  /** The core of a spine joint: a disc of the waist section across the gap, a little taller than it so it sits into both pieces. */
+  /** The core of a spine joint: a dark disc of the waist section across the gap, tall enough to sit well inside both pieces, so a bend shows a seam and never a hole. */
   const spineDisc = (node: THREE_NS.Object3D, id: string): void => {
     const w = S.torso.waist
-    const ring = (y: number): Ring => ({ y, breadth: w.breadth * 0.92, depth: w.depth * 0.92 })
-    kit.skin(node, [ring(-spineGap * 0.6), ring(spineGap * 0.6)], 'joint', { name: `joint:${id}` })
+    const ring = (y: number): Ring => ({ y, breadth: w.breadth * 0.97, depth: w.depth * 0.97 })
+    kit.skin(node, [ring(-spineGap * SPINE_CORE_OVERLAP), ring(spineGap * SPINE_CORE_OVERLAP)], 'dark', { name: `joint:${id}` })
   }
 
   // ---- the piece of each joint
@@ -144,11 +156,12 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const lids: THREE_NS.Group[] = []
   const anchors: HairAnchor[] = face.hairAnchors
 
-  // fingers: width from the knuckle and from the closest two knuckles
-  const knuckleZ = (['index', 'middle', 'ring', 'little'] as const).map((f) => reference[index.get(`${f}MCPL`)! * 3 + 2]!).sort((a, b) => a - b)
-  const spacing = Math.min(...knuckleZ.slice(1).map((z, k) => z - knuckleZ[k]!))
-  const finger = Math.min(FINGER_OF_KNUCKLE * S.joints.knuckle, FINGER_OF_SPACING * spacing)
-  const knuckle = Math.min(S.joints.knuckle, 1.15 * finger)
+  // fingers: the finger breadth of the measures (the thumb its own), the palm centred on the four finger roots
+  const knuckleZ = (['index', 'middle', 'ring', 'little'] as const).map((f) => reference[index.get(`${f}MCPL`)! * 3 + 2]! - reference[index.get('wristL')! * 3 + 2]!)
+  const palmCentre = (Math.min(...knuckleZ) + Math.max(...knuckleZ)) / 2
+  const finger = FINGER_OF_BREADTH * S.hand.fingerBreadth
+  const thumbWidth = THUMB_OF_BREADTH * S.hand.thumbBreadth
+  const knuckle = S.joints.knuckle
   // foot
   const toesI = index.get('toesL')!
   const ankleI = index.get('ankleL')!
@@ -171,55 +184,56 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const side = def.side === 'R' ? -1 : 1
     const finger3 = /^(thumb|index|middle|ring|little)(CMC|MCP|PIP|DIP|IP)$/.exec(def.base)
     if (finger3) {
-      const width = finger3[1] === 'thumb' ? finger * 1.15 : finger
-      const diameter = Math.min(S.joints.knuckle, 1.15 * width)
+      const width = finger3[1] === 'thumb' ? thumbWidth : finger
+      const diameter = finger3[1] === 'thumb' ? width : Math.min(S.joints.knuckle, 1.15 * width)
       const isBall = finger3[2] === 'CMC' || (finger3[2] === 'MCP' && finger3[1] !== 'thumb')
       if (isBall) kit.ball(node, diameter, `joint:${def.id}`)
       else kit.barrel(node, hinge(i), diameter, 0.98 * width, `joint:${def.id}`)
       const tip = finger3[2] === 'DIP' || finger3[2] === 'IP'
       const g = gapOf(diameter)
-      const rings: Ring[] = [
-        { y: -g, breadth: width, depth: width },
-        { y: -(g + (l - g) * 0.5), breadth: width * 0.94, depth: width * 0.94 },
-        { y: -(tip ? l - 0.3 * width : l - g), breadth: width * 0.86, depth: width * 0.86 },
-      ]
-      if (tip) rings.push({ y: -l, breadth: width * 0.55, depth: width * 0.55 })
+      const lean = -to[0] / to[1]
+      const round = (d: number, scale: number): Ring => ({ y: -d, breadth: width * scale, depth: width * scale, cx: lean * d })
+      const rings: Ring[] = [round(g, 1), round(g + (l - g) * 0.5, 0.94), round(tip ? l - 0.3 * width : l - g, 0.86)]
+      if (tip) rings.push(round(l, 0.55))
       kit.skin(node, rings, 'body', { name: `skin:${def.id}` })
       return
     }
     switch (def.base) {
       case 'pelvis': {
-        const hip = S.thigh.proximal
-        const below = gapOf(sized('hip', hip)) * 0.5
-        const bottom: Ring = { y: -below, breadth: Math.min(hipsLevel.breadth, 2 * hip.breadth), depth: Math.min(hipsLevel.depth, hip.depth) }
-        kit.skin(node, [bottom, ...torsoRings(node.position.y, node.position.y, node.position.y + to[1] - spineGap / 2)], 'body', { name: 'skin:pelvis' })
+        // the basin: from the crotch (a rounded floor under the hips section, between the thighs) up through the hips and the iliac crest to the lumbosacral joint
+        const drop = BASIN_DROP * S.thigh.proximal.at * m.thigh
+        const base = node.position.y
+        const floor = [0, 0.3, 0.6, 0.85].map((t): Ring => {
+          const round = BASIN_FLOOR + (1 - BASIN_FLOOR) * Math.sqrt(1 - (1 - t) ** 2)
+          return { y: -drop * (1 - t), breadth: hipsLevel.breadth * round, depth: hipsLevel.depth * round }
+        })
+        kit.skin(node, [...floor, ...torsoRings(base, base, base + to[1] - spineGap / 2)], 'body', { end: 'dark', name: 'skin:pelvis' })
         break
       }
       case 'lumbar': {
         spineDisc(node, def.id)
         const base = node.position.y
-        kit.skin(node, torsoRings(base, base + spineGap / 2, base + to[1] - spineGap / 2), 'body', { name: 'skin:lumbar' })
+        kit.skin(node, torsoRings(base, base + spineGap / 2, base + to[1] - spineGap / 2), 'body', { start: 'dark', end: 'dark', name: 'skin:lumbar' })
         break
       }
       case 'thoracic': {
         spineDisc(node, def.id)
         const base = node.position.y
-        kit.skin(node, torsoRings(base, base + spineGap / 2, base + to[1]), 'ribs', { name: 'skin:thoracic' })
+        kit.skin(node, torsoRings(base, base + spineGap / 2, base + to[1]), 'ribs', { start: 'dark', name: 'skin:thoracic' })
         break
       }
       case 'neck': {
-        const diameter = 0.85 * smallest(S.neck)
-        ballOf(def.id, diameter)
-        const g = gapOf(diameter)
+        // the neck piece: the whole way from the neck-base joint to the skull-base joint, its top inside the head; the joint ball is hidden in it, never wider than the section
+        ballOf(def.id, 0.6 * smallest(S.neck))
         const ring = (y: number): Ring => ({ y, breadth: S.neck.breadth, depth: S.neck.depth, station: 'neck' })
-        kit.skin(node, [ring(g), ring(g + (to[1] - g) / 2), ring(to[1])], 'body', { end: false, name: 'skin:neck' })
+        kit.skin(node, [ring(0), ring(to[1] / 2), ring(to[1])], 'body', { start: false, name: 'skin:neck' })
         break
       }
       case 'head':
         lids.push(...face.drawHead(THREE, kit, node, [{ x: reference[eyeI * 3]!, name: 'L' }, { x: -reference[eyeI * 3]!, name: 'R' }]))
         break
       case 'jaw':
-        face.drawJaw(kit, node)
+        face.drawJaw(THREE, kit, node)
         break
       case 'eye': {
         const r = to[2]
@@ -230,7 +244,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       case 'shoulder': {
         const diameter = sized('shoulder', S.upperArm.proximal)
         ballOf(def.id, diameter)
-        limb(node, S.upperArm, 'upperArm', m.upperArm, gapOf(diameter), gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)))
+        limb(node, i, 'upperArm', S.upperArm, 'upperArm', m.upperArm, gapOf(diameter), gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)))
         break
       }
       case 'elbow': {
@@ -239,7 +253,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         break
       }
       case 'forearm':
-        limb(node, S.forearm, 'forearm', m.forearm, gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)), gapOf(sized('wrist', S.forearm.distal)), true)
+        limb(node, i, 'forearm', S.forearm, 'forearm', m.forearm, gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)), gapOf(sized('wrist', S.forearm.distal)))
         break
       case 'wrist': {
         const diameter = sized('wrist', S.forearm.distal)
@@ -247,21 +261,26 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const g = gapOf(diameter)
         const gKnuckle = gapOf(knuckle)
         const h = S.hand
-        // the palm: breadth runs front-back (the fingers lie along z in the reference pose), thickness left-right
-        const palm = (y: number, breadth: number, thickness: number, station?: string): Ring => ({ y, breadth: thickness, depth: breadth, station })
-        kit.skin(node, [palm(-g, h.breadth * 0.75, h.thickness * 1.1), palm(-(g + (l - g) * 0.5), h.breadth * 0.92, h.thickness), palm(-(l - gKnuckle), h.breadth, h.thickness, 'hand')], 'body', { name: 'skin:palm' }).userData.turned = true
+        // the palm: the hand's breadth runs front-back in the reference pose (extentsOf), its thickness across; centred on the finger roots, leaning with the hand
+        const lean = -to[0] / to[1]
+        const palm = (d: number, breadth: number, thickness: number, centre: number, station?: string): Ring => {
+          const e = extentsOf('hand', { breadth, depth: thickness })
+          return { y: -d, breadth: e.x, depth: e.z, cx: lean * d, cz: centre, station }
+        }
+        const dEnd = l - gKnuckle
+        kit.skin(node, [palm(g, h.breadth * 0.75, h.thickness * 1.1, 0), palm(g + (dEnd - g) * 0.5, h.breadth * 0.92, h.thickness, palmCentre * 0.5), palm(dEnd, h.breadth, h.thickness, palmCentre, 'hand')], 'body', { name: 'skin:palm' })
         break
       }
       case 'hip': {
         const diameter = sized('hip', S.thigh.proximal)
         ballOf(def.id, diameter)
-        limb(node, S.thigh, 'thigh', m.thigh, gapOf(diameter), gapOf(sized('knee', S.thigh.distal, S.shank.proximal)))
+        limb(node, i, 'thigh', S.thigh, 'thigh', m.thigh, gapOf(diameter), gapOf(sized('knee', S.thigh.distal, S.shank.proximal)))
         break
       }
       case 'knee': {
         const diameter = sized('knee', S.thigh.distal, S.shank.proximal)
         kit.barrel(node, hinge(i), diameter, 0.92 * Math.min(S.thigh.distal.breadth, S.shank.proximal.breadth), `joint:${def.id}`)
-        limb(node, S.shank, 'shank', m.shank, gapOf(diameter), gapOf(sized('ankle', S.shank.distal)))
+        limb(node, i, 'shank', S.shank, 'shank', m.shank, gapOf(diameter), gapOf(sized('ankle', S.shank.distal)), true)
         break
       }
       case 'ankle': {
