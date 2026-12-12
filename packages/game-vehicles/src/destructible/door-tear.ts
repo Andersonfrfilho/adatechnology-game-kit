@@ -16,7 +16,7 @@ import { BlastShape } from './blast-shape'
 import type { BlastDentMesh, BlastShapeJob, BlastShapeResult, DoorTearResult } from './blast-shape'
 import { CONSEQUENCE_WEIGHT } from './consequence-queue'
 import type { ConsequenceQueue } from './consequence-queue'
-import { FRAME_TOLERANCE, doorJobOf, doorTargets, hangPieces, sourceOf, versionsOf } from './door-skin-cache'
+import { FRAME_TOLERANCE, doorJobOf, doorTargets, hangPieces, positionSnapshotOf, sourceOf, versionsOf } from './door-skin-cache'
 import type { CachedDoorSkin, DoorSkinHost, Source } from './door-skin-cache'
 import type { DoorSkinMesh } from './door-skin-kind'
 import { doorTearKind } from './door-tear-kind'
@@ -202,7 +202,7 @@ export class DoorTears {
     const pos = new THREE.Vector3()
     const quat = new THREE.Quaternion()
     const scale = new THREE.Vector3()
-    const copies = meshes.map((mesh) => (targeted.has(index.get(mesh)!) ? sourceOf(mesh.geometry, true) : { arrays: [(mesh.geometry.attributes.position!.array as Float32Array).slice()] }))
+    const copies = meshes.map((mesh) => (targeted.has(index.get(mesh)!) ? sourceOf(mesh.geometry, true) : { arrays: [positionSnapshotOf(mesh.geometry)] }))
     // a mesh the cut cannot read (interleaved, a position not in 3): its leaves are cut in the frame
     if (copies.some((x) => !x)) return out
     const all: DoorSkinMesh[] = meshes.map((mesh, i) => {

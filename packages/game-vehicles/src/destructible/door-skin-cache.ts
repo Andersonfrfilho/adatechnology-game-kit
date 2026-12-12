@@ -91,22 +91,72 @@ function bytesOf(arrays: readonly ArrayLike<number>[]): number {
   return n
 }
 
+/** Whether this runtime shares memory with its workers (cross-origin isolated): a copy made in it reaches a worker without being copied again by the message. */
+const SHARES_MEMORY = typeof SharedArrayBuffer === 'function'
+
+/** A private copy of `a` that a worker reads in place (`SHARES_MEMORY`), or an ordinary one. The kernels only read their input, and what they answer never aliases it. */
+export function copyForWorker(a: ArrayLike<number>, Kind: typeof Float32Array): Float32Array
+export function copyForWorker(a: ArrayLike<number>, Kind: typeof Uint32Array): Uint32Array
+export function copyForWorker(a: ArrayLike<number>, Kind: typeof Float32Array | typeof Uint32Array): Float32Array | Uint32Array {
+  const out = SHARES_MEMORY ? new Kind(new SharedArrayBuffer(a.length * Kind.BYTES_PER_ELEMENT) as unknown as ArrayBuffer) : new Kind(a.length)
+  out.set(a)
+  return out
+}
+
+/**
+ * The copies of a geometry's arrays the jobs of the car read (`sourceOf` with `copy`), made once for as long as the geometry's attributes, their versions and its index are
+ * the same: the door-skin job copies the whole body when the car appears, and the door-tear job of a blast reads the same bytes (a dent or a cut bumps a version, a cut makes a new
+ * geometry). Keyed by the geometry, so the copies go with it.
+ */
+const snapshots = new WeakMap<BufferGeometry, { key: readonly unknown[]; source: Source }>()
+const positionSnapshots = new WeakMap<BufferGeometry, { key: readonly unknown[]; array: Float32Array }>()
+
+function snapshotKey(geometry: BufferGeometry, names: readonly string[]): unknown[] {
+  const key: unknown[] = []
+  for (const name of names) {
+    const a = geometry.attributes[name] as unknown as { array: unknown; version?: number } | undefined
+    key.push(a?.array, a?.version)
+  }
+  const index = geometry.index as unknown as { array: unknown; version?: number } | null
+  key.push(index?.array, index?.version)
+  return key
+}
+
+const sameKey = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((x, i) => x === b[i])
+
+/** A copy of the positions of a geometry (the body's skin the cut reads by its corners), from the whole copy when the car has one, else of the positions alone. */
+export function positionSnapshotOf(geometry: BufferGeometry): Float32Array {
+  const whole = snapshots.get(geometry)
+  if (whole && sameKey(whole.key, snapshotKey(geometry, CUT_ATTRIBUTES))) return whole.source.arrays[0]!
+  const key = snapshotKey(geometry, ['position'])
+  const held = positionSnapshots.get(geometry)
+  if (held && sameKey(held.key, key)) return held.array
+  const array = copyForWorker(geometry.attributes.position!.array as Float32Array, Float32Array)
+  positionSnapshots.set(geometry, { key, array })
+  return array
+}
+
 /**
  * A geometry's arrays of the attributes the cut keeps, or null when the cut could not read one (interleaved, a position not in 3); with `copy`, copies
- * of them (a dent writes the mesh's arrays where they are: the job's source must stay as the job read it).
+ * of them (a dent writes the mesh's arrays where they are: the job's source must stay as the job read it), the copy of an unchanged geometry the one made before.
  */
 export function sourceOf(geometry: BufferGeometry, copy = false): Source | null {
   const names = CUT_ATTRIBUTES.filter((name) => !!geometry.attributes[name])
+  const held = copy ? snapshots.get(geometry) : undefined
+  const key = copy ? snapshotKey(geometry, CUT_ATTRIBUTES) : null
+  if (held && key && sameKey(held.key, key)) return held.source
   const arrays: Float32Array[] = []
   for (const name of names) {
     const a = geometry.attributes[name] as unknown as { isInterleavedBufferAttribute?: boolean; itemSize: number; array: ArrayLike<number> }
     if (a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array) || (name === 'position' && a.itemSize !== 3)) return null
-    arrays.push(copy ? a.array.slice() : a.array)
+    arrays.push(copy ? copyForWorker(a.array, Float32Array) : a.array)
   }
   if (names[0] !== 'position') return null
-  const index = geometry.index ? (copy ? Uint32Array.from(geometry.index.array as ArrayLike<number>) : (geometry.index.array as ArrayLike<number>)) : null
+  const index = geometry.index ? (copy ? copyForWorker(geometry.index.array as ArrayLike<number>, Uint32Array) : (geometry.index.array as ArrayLike<number>)) : null
   const triangles = ((index ? index.length : arrays[0]!.length / 3) / 3) | 0
-  return { geometry, versions: versionsOf(geometry), arrays, sizes: names.map((name) => geometry.attributes[name]!.itemSize), index, triangles }
+  const source = { geometry, versions: versionsOf(geometry), arrays, sizes: names.map((name) => geometry.attributes[name]!.itemSize), index, triangles }
+  if (key) snapshots.set(geometry, { key, source })
+  return source
 }
 
 /** Whether triangle `j` of `a` and triangle `k` of `b` are the same bits in every attribute. */
