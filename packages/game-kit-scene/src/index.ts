@@ -5,6 +5,8 @@ export { STREET_TREE_SPECIES, attachStreet, defaultParkedVehicles, defaultStreet
 export type { AttachStreetParams, StreetOptions, StreetPack, StreetSpec } from './street'
 export { attachPowerNetworks, createKitPoleDestructionPort } from './power-networks'
 export type { AttachPowerNetworksParams, KitPoleDestructionPort, PowerNetworksPack } from './power-networks'
+export { composeCity, composeHighway, composeNeighborhood, composeVillage } from './compose'
+export type { ComposeNetworksParams } from './compose'
 export { STREET_STAGES, createStreetSite } from './frontage/street-site'
 export type { StreetSite, StreetWorld, VehicleMaker } from './frontage/street-site'
 export { PLANTING_BED, STREET, planStreet } from './frontage/street-plan'
