@@ -18,6 +18,8 @@ const STEP = 0.005
 /** The sharpest turn between two consecutive 5 mm segments of a contour, degrees. */
 const MAX_TURN_PELVIS = 50
 const MAX_TURN_NAPE = 45
+/** How far above the crotch the lowest probe from the front passes, metres (inside the skin of the lower belly, not in the gap between the thighs). */
+const CROTCH_MARGIN = 0.005
 /** Slack on the measured back-contour difference, metres. */
 const SLACK = 0.005
 
@@ -72,8 +74,10 @@ describe('pelvis and nape skin', () => {
       const hipX = skeleton.reference[skeleton.index.get('hipL')! * 3]!
       // from below along the middle line, through the web between the thighs
       for (const z of [-0.03, -0.015, 0, 0.015, 0.03]) if (!hits(mannequin, [0, hipY - 0.6 * skeleton.measures.thigh, z], [0, 1, 0]).length) missed.push(`${body.id}: from below at z ${z}`)
-      // from the front, level with the fold between the belly and the thighs, across the middle and the groin
-      for (const dy of [-0.06, -0.03, 0, 0.03]) for (const x of [0, 0.5 * hipX, hipX]) if (!hits(mannequin, [x, hipY + dy, 1], [0, 0, -1]).length) missed.push(`${body.id}: from the front at ${dy} ${x.toFixed(3)}`)
+      // from the front, level with the fold between the belly and the thighs, across the middle and the groin; the lowest probe stays above the body's own crotch (a child's crotch
+      // is less than 6 cm under the hip joints: lower, the probe would pass between the thighs, where there is no skin to hit)
+      const lowest = Math.max(-0.06, skeleton.measures.crotchHeight - hipY + CROTCH_MARGIN)
+      for (const dy of [lowest, -0.03, 0, 0.03]) for (const x of [0, 0.5 * hipX, hipX]) if (!hits(mannequin, [x, hipY + dy, 1], [0, 0, -1]).length) missed.push(`${body.id}: from the front at ${dy} ${x.toFixed(3)}`)
       mannequin.dispose()
     }
     expect(missed).toEqual([])
