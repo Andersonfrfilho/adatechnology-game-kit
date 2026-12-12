@@ -127,6 +127,9 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   // the buttocks round in under the hips down to the split, where the trunk's back is the thigh's own back at the crotch (the surface goes on down into the thigh, no ledge under the buttock)
   const thighBack = crotchRing.depth / 2 - hz - (crotchRing.cz ?? 0)
   const buttockRound = Math.min(BUTTOCK_ROUND_MAX, Math.max(0, 1 - thighBack / hips.back) / ((hipsY - splitY) / (hipsY - crotchY)) ** 2)
+  // and in front the trunk goes over to the thigh's own front at the crotch by the split, the same way: the hips' front held down to the split and the thigh's front at the crotch ring being
+  // forward of it by a few millimetres, the surface rose to a ridge across both thighs at crotch height (the hem of a pair of shorts)
+  const thighFront = hz + (crotchRing.cz ?? 0) + crotchRing.depth / 2
   // the hips' round section goes over to the trunk's own sections by the first measured level above it, which is its own section exactly
   const above = spec.levels.filter((l) => l.y > hipsY + 1e-9 && l.y < spec.top - 1e-9)
   const blendTop = Math.min(spec.top, ...above.map((l) => l.y))
@@ -138,7 +141,7 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     const here = spec.trunkAt(Math.max(y, hipsY))
     const lerp = (a: number, b: number): number => a + (b - a) * w
     const breadth = lerp(hips.breadth, here.breadth)
-    const front = lerp(hips.front, here.front)
+    const front = lerp(hips.front, here.front) + (over ? 0 : (thighFront - hips.front) * smooth((hipsY - y) / (hipsY - splitY)))
     const back = lerp(hips.back, here.back) * (over ? 1 : 1 - buttockRound * ((hipsY - y) / (hipsY - crotchY)) ** 2)
     const shape = lerp(Math.min(hips.shape, SHAPE_CAP), here.shape)
     const frontPower = lerp(hips.shape, here.shape)
@@ -254,7 +257,21 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
           const h10 = t ** 3 - 2 * t ** 2 + t
           const h01 = -2 * t ** 3 + 3 * t ** 2
           const h11 = t ** 3 - t ** 2
-          const point = [0, 1, 2].map((c) => h00 * a[c]! + h10 * length * ta[c]! + h01 * b[c]! + h11 * length * tb[c]!) as [number, number, number]
+          // across and front to back the column runs from the split to the crotch ring without going beyond either end (a monotone Hermite: end slopes that point against the way it goes
+          // are zero and the two together at most three times the secant): the tangents of the trunk above and of the thigh below, which lean different ways, bowed the column out past
+          // the thigh's own front at the crotch, a ridge across both thighs. Down it (y) the tangents stay as they are, so the rings keep their spacing
+          const point = [0, 1, 2].map((c) => {
+            const secant = b[c]! - a[c]!
+            let m0 = length * ta[c]!
+            let m1 = length * tb[c]!
+            if (c !== 1) {
+              if (m0 * secant <= 0) m0 = 0
+              if (m1 * secant <= 0) m1 = 0
+              const reach = Math.hypot(m0, m1) / (3 * Math.abs(secant) || 1)
+              if (reach > 1) [m0, m1] = [m0 / reach, m1 / reach]
+            }
+            return h00 * a[c]! + h10 * m0 + h01 * b[c]! + h11 * m1
+          }) as [number, number, number]
           // the gluteal fold: the back of the thigh's own side (not the saddle) tucks in under the buttock, along an arc lowest under the middle of the buttock
           if (up[k] !== undefined) {
             const behind = Math.max(0, -Math.cos((k / n) * TAU))

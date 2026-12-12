@@ -34,6 +34,8 @@ const HIP_POSES: readonly (readonly [string, Readonly<Record<string, number>>])[
  * triangle), and none crosses another (the crossing guard). In every other pose of the guard no triangle turns past 90 degrees.
  */
 const QUARTER_TURN = 90
+/** The front between the hips and the crotch may go beyond the front of both ends by this much: 0.3 mm, a float32 vertex's resolution with margin (before the fix 0.4 to 1.3 mm on the 9 bodies: a ridge across both thighs). */
+const RIDGE_TOLERANCE = 3e-4
 /** The share of each cycle sampled. */
 const CYCLE_SAMPLES = [0, 0.25, 0.5, 0.75]
 
@@ -224,6 +226,29 @@ describe('lower trunk: one closed branching surface', () => {
       index.setX(t + 2, second)
     }
     expect(turnedInside(piece, restNormals)).toBeGreaterThan(0)
+    mannequin.dispose()
+  })
+
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('has no ridge across the thigh at crotch height: the front between the hips and the crotch never goes beyond the front of either, for "%s"', (_id, body) => {
+    const { mannequin, show, hipPose } = posedBody(body)
+    show(hipPose({}))
+    const piece = named(mannequin, 'skin:pelvis')[0]!
+    const crotch = (piece.userData.stations as { id: string; y: number; side?: number }[]).find((s) => s.id === 'thigh.proximal' && s.side === 1)!
+    const position = piece.geometry.getAttribute('position')
+    const hips = (piece.userData.stations as { id: string; y: number }[]).find((st) => st.id === 'torso.hips')!
+    // the front of the left thigh, from its centre outwards (the pubic mound at the midline is the trunk's own): the front-most point of the hips' section and of the crotch section,
+    // the two ends of the surface between them, and the front-most point of the skin between them, which may not go beyond either
+    const hipX = mannequin.nodes.get('hipL')!.position.x - mannequin.nodes.get('pelvis')!.position.x
+    let ends = -Infinity
+    let between = -Infinity
+    for (let v = 0; v < position.count; v++) {
+      const y = position.getY(v)
+      if (position.getX(v) < 0.8 * hipX || y < crotch.y - 1e-6 || y > hips.y + 1e-6) continue
+      if (Math.abs(y - crotch.y) < 1e-6 || Math.abs(y - hips.y) < 1e-6) ends = Math.max(ends, position.getZ(v))
+      else between = Math.max(between, position.getZ(v))
+    }
+    const beyond = between - ends
+    expect(beyond, 'how far the front between the hips and the crotch goes beyond the front of both, metres').toBeLessThanOrEqual(RIDGE_TOLERANCE)
     mannequin.dispose()
   })
 
