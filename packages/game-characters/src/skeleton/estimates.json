@@ -39,6 +39,10 @@
       "value": 0.55,
       "reason": "femoral head centres apart as a share of the standing hip breadth (S4); no opened source for the joint-centre spacing"
     },
+    "glutealFoldOfCrotchHeight": {
+      "value": 1,
+      "reason": "height of the gluteal fold (the furrow under the buttock, where its lower round turns into the back of the thigh) as a share of the crotch height: standing, the fold runs across the back of the thigh at about the level of the crotch, a little lower at its lateral end on a full buttock and a little higher on a lean one; the drawing curves the fold from this height at the middle line, the curve is the drawing's. Declared, no opened source (ANSUR II has no gluteal furrow height)"
+    },
     "shoulderJointAtAcromion": {
       "value": 0,
       "reason": "shoulder joint centre at the acromion height (S4); the glenohumeral centre sits a few cm lower, not modelled"

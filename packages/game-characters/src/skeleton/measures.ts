@@ -154,7 +154,7 @@ export type BodyMeasures = {
   readonly hipHeight: number
   /** Floor to the crotch (surface, cited for adults): the thigh sections meet here and the sourced thigh girth is taken here. */
   readonly crotchHeight: number
-  /** Height of the gluteal fold (the furrow under the buttock, surface): no sourced height, declared at the crotch height (see `estimated`). */
+  /** Height of the gluteal fold (the furrow under the buttock, surface): no sourced height, declared as a share of the crotch height (`estimates.fractions.glutealFoldOfCrotchHeight`, see `estimated`). */
   readonly glutealFoldHeight: number
   readonly cervicaleHeight: number
   readonly shoulderHeight: number
@@ -777,7 +777,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     headDepth: headLength,
     hipHeight,
     crotchHeight,
-    glutealFoldHeight: crotchHeight,
+    glutealFoldHeight: crotchHeight * estimates.fractions.glutealFoldOfCrotchHeight.value,
     cervicaleHeight,
     shoulderHeight,
     headJointHeight,
