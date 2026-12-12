@@ -22,9 +22,6 @@ const skeletonOf = (id: string) => {
 const TOLERANCE = 0.002
 /** The chest level in the thoracic piece's own frame (its node sits at the thoracic joint). */
 const chestLevel = (skeleton: ReturnType<typeof skeletonOf>): number => skeleton.measures.sections.torso.chest.height - skeleton.reference[skeleton.index.get('thoracic')! * 3 + 1]!
-/** Known and reported, not bent: the rest-pose forearm of the average woman is 5.1 mm in the thigh (skeleton rest value, see above), and the palm of the fullest man is 2.1 to 2.6 mm over the finger roots when they bend (palm thickness against finger width, measures). */
-const KNOWN_AT_REST = (id: string, p: Penetration): boolean =>
-  (id === 'average_f' && p.a.startsWith('skin:forearm@') && p.b.startsWith('skin:thigh@')) || (id === 'full_m' && p.a.startsWith('skin:palm@') && p.b.includes('MCP') && p.depth < 0.0027)
 const table = process.env.PENETRATION_TABLE
 const RATE = table ? 60 : 12
 
@@ -37,8 +34,7 @@ describe('arms and hands through the body', () => {
     mannequin.apply(posed)
     const found = penetrationsOf(THREE, mannequin, chestLevel(skeleton), TOLERANCE)
     const report = found.map((p) => `${p.a} in ${p.b} ${(p.depth * 1000).toFixed(1)} mm`)
-    // known skeleton defect: the rest abduction of an average woman (armRestAbduction clears the chest only, 2 degrees) leaves the forearm 5.1 mm into the thigh; not offset in the skin
-    expect(report).toEqual(id === 'average_f' ? ['skin:forearm@forearmL in skin:thigh@hipL 5.1 mm', 'skin:forearm@forearmR in skin:thigh@hipR 5.1 mm'] : [])
+    expect(report).toEqual([])
     mannequin.dispose()
   })
 
@@ -60,7 +56,6 @@ describe('arms and hands through the body', () => {
           mannequin.apply(posed)
           const found: Penetration[] = penetrationsOf(THREE, mannequin, chestLevel(skeleton), TOLERANCE)
           for (const p of found) {
-            if (KNOWN_AT_REST(id, p)) continue
             count++
             perSequence.set(`${id} ${source.id}`, (perSequence.get(`${id} ${source.id}`) ?? 0) + 1)
             if (table) rows.push(`| ${source.id} | ${id} | ${f} (${(f / RATE).toFixed(2)} s) | ${p.a} | ${p.b} | ${(p.depth * 1000).toFixed(1)} |`)

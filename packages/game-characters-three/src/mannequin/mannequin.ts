@@ -60,6 +60,8 @@ const BASIN_FLOOR = 0.3
 const TOE_BREADTHS = [0.3, 0.2, 0.17, 0.15, 0.13] as const
 const TOE_LENGTHS = [1, 0.93, 0.86, 0.78, 0.68] as const
 const SUB = 3
+/** The trunk's front stays this far behind the neck's front above the sternal notch, so the neck is the surface a viewer from the front meets. */
+const NECK_FRONT_CLEARANCE = 0.0005
 const { extentsOf } = pure
 
 type Station = { readonly d: number; readonly breadth: number; readonly depth: number; readonly shape: number; readonly id: string }
@@ -131,17 +133,32 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
    * ribs) goes forward; below it the front stays straight and the swelling (the buttocks) goes back. The extent of every ring is still its section's depth.
    */
   const trunkCentre = (h: number): number => ((h >= S.torso.waist.height ? 1 : -1) * (torsoDepth(h) - S.torso.waist.depth)) / 2
+  /**
+   * The neck base is inclined: C7 behind (`neckBase.height`), the sternal notch in front (`neckBase.frontHeight`). The neck piece goes down to the notch with its front edge on the
+   * trunk's front surface there, leaning back to its own axis at C7; above the notch the trunk's front never passes the neck's front, so the neck is what the front shows.
+   */
+  const neckDrop = S.torso.neckBase.height - S.torso.neckBase.frontHeight!
+  const notchFront = trunkCentre(S.torso.neckBase.frontHeight!) + torsoDepth(S.torso.neckBase.frontHeight!) / 2
+  const neckLowCentre = notchFront - S.neck.depth / 2
+  /** The z of the neck's centre at global height `h` (0 from C7 up, leaning back down to the notch). */
+  const neckCentre = (h: number): number => (h >= S.torso.neckBase.height ? 0 : (neckLowCentre * (S.torso.neckBase.height - h)) / neckDrop)
   /** The rings of a torso piece from global height `lo` to `hi` (node-local y), every level in between a ring. */
   const torsoRings = (base: number, lo: number, hi: number): Ring[] => {
     const inside = levels.filter((l) => l.height > lo + 1e-9 && l.height < hi - 1e-9)
-    return samplesBetween(lo, hi, inside.map((l) => l.height), 2).map((h) => ({
-      y: h - base,
-      breadth: torsoBreadth(h),
-      depth: torsoDepth(h),
-      shape: torsoShape(h),
-      cz: trunkCentre(h),
-      station: levels.find((l) => Math.abs(l.height - h) < 1e-9)?.id,
-    }))
+    const notch = S.torso.neckBase.frontHeight!
+    const marks = [...inside.map((l) => l.height), ...(notch > lo + 1e-9 && notch < hi - 1e-9 ? [notch] : [])].sort((a, b) => a - b)
+    return samplesBetween(lo, hi, marks, 2).map((h) => {
+      // above the notch the front of the trunk stays behind the neck's front (the ring keeps its depth and moves back): the inclined neck base
+      const over = h > notch - 1e-9 ? Math.max(0, trunkCentre(h) + torsoDepth(h) / 2 - (neckCentre(h) + S.neck.depth / 2) + NECK_FRONT_CLEARANCE) : 0
+      return {
+        y: h - base,
+        breadth: torsoBreadth(h),
+        depth: torsoDepth(h),
+        shape: torsoShape(h),
+        cz: trunkCentre(h) - over,
+        station: levels.find((l) => Math.abs(l.height - h) < 1e-9)?.id,
+      }
+    })
   }
   const hipsLevel = S.torso.hips
   const ballOf = (id: string, diameter: number): void => {
@@ -232,10 +249,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         break
       }
       case 'neck': {
-        // the neck piece: the whole way from the neck-base joint to the skull-base joint, its top inside the head; the joint ball is hidden in it, never wider than the section
+        // the neck piece: the whole way from the neck-base joint to the skull-base joint, its top inside the head; the joint ball is hidden in it, never wider than the section.
+        // The neck base is inclined (C7 behind, the sternal notch in front, `frontHeight`): the piece goes down to the notch, its front edge on the trunk's front surface there and leaning back to the neck's own axis at C7
+        const ring = (y: number): Ring => ({ y, breadth: S.neck.breadth, depth: S.neck.depth, shape: S.neck.shape, cz: neckCentre(m.cervicaleHeight + y), station: 'neck' })
         ballOf(def.id, 0.6 * smallest(S.neck))
-        const ring = (y: number): Ring => ({ y, breadth: S.neck.breadth, depth: S.neck.depth, shape: S.neck.shape, station: 'neck' })
-        kit.skin(node, [ring(0), ring(to[1] / 2), ring(to[1])], 'body', { start: false, name: 'skin:neck' })
+        kit.skin(node, [ring(-neckDrop), ring(-neckDrop / 2), ring(0), ring(to[1] / 2), ring(to[1])], 'body', { start: false, name: 'skin:neck' })
         break
       }
       case 'head':
@@ -276,7 +294,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const e = extentsOf('hand', { breadth, depth: thickness })
           return { y: -d, breadth: e.x, depth: e.z, cx: lean * d, cz: centre, station }
         }
-        const dEnd = l - gKnuckle
+        // the palm ends at the surface of the finger-root ball, not before it: a finger bent at its root swings its first ring through the space in front of the ball
+        const dEnd = l - 2 * gKnuckle
         kit.skin(node, [palm(g, h.breadth * 0.75, h.thickness * 1.1, 0), palm(g + (dEnd - g) * 0.5, h.breadth * 0.92, h.thickness, palmCentre * 0.5), palm(dEnd, h.breadth, h.thickness, palmCentre, 'hand')], 'body', { name: 'skin:palm' })
         break
       }

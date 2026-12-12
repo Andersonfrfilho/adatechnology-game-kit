@@ -245,7 +245,28 @@ describe('mannequin skin from the sections', () => {
     mannequin.dispose()
   })
 
-  const CROSSES: Readonly<Record<string, number>> = { full_f: 0.0022, full_m: 0.0043 }
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('shows at least the sourced front neck length of "%s" between the chin and the collar, seen from the front', (_id, body) => {
+    const { mannequin, skeleton } = built(body)
+    const m = skeleton.measures
+    const chin = m.stature - m.headHeight
+    const raycaster = new THREE.Raycaster()
+    const meshes: THREE.Object3D[] = []
+    mannequin.root.traverse((object) => {
+      if ((object as THREE.Mesh).isMesh) meshes.push(object)
+    })
+    // from the front on the midline, down from the chin in 0.5 mm steps: the first surface hit is the neck until the collar
+    let visible = 0
+    for (let y = chin - 0.0005; y > chin - 0.2; y -= 0.0005) {
+      raycaster.set(new THREE.Vector3(0, y, 2), new THREE.Vector3(0, 0, -1))
+      const hit = raycaster.intersectObjects(meshes, false)[0]
+      if (!hit || !hit.object.name.startsWith('skin:neck')) break
+      visible = chin - y
+    }
+    expect(m.frontNeck).toBeGreaterThan(0)
+    expect(visible, 'visible front neck').toBeGreaterThanOrEqual(m.frontNeck - 0.001)
+    mannequin.dispose()
+  })
+
   it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('keeps the thighs of "%s" on their own side of the midline at rest', (_id, body) => {
     const { mannequin } = built(body)
     const box = new THREE.Box3()
@@ -253,8 +274,7 @@ describe('mannequin skin from the sections', () => {
       const thigh = mannequin.nodes.get(`hip${side}`)!.children.find((child) => child.name === 'skin:thigh')!
       box.setFromObject(thigh)
       const inner = sign > 0 ? box.min.x : -box.max.x
-      // known skeleton gap, reported not offset in the skin: the rest pose has no hip abduction (no `legRestAbduction` like `armRestAbduction`), so the sourced thigh breadth of the fullest bodies crosses the midline by 2.2 mm (woman) and 4.2 mm (man)
-      expect(inner, `thigh ${side}`).toBeGreaterThanOrEqual(-(CROSSES[body.id] ?? 0) - 1e-6)
+      expect(inner, `thigh ${side}`).toBeGreaterThanOrEqual(-1e-4)
     }
     mannequin.dispose()
   })
@@ -344,11 +364,13 @@ describe('mannequin parts', () => {
     mannequin.dispose()
   })
 
-  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('draws a neck piece of "%s" as long as the skeleton neck, and a collar no wider than its section', (_id, body) => {
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('draws a neck piece of "%s" from the sternal notch in front to the skull base, as long as the back neck plus the notch drop, and a collar no wider than its section', (_id, body) => {
     const { skeleton, mannequin } = built(body)
     const neck = drawn(mannequin, named('skin:neck'))
     expect(neck.max.y - neck.min.y).toBeGreaterThan(0)
-    expect(Math.abs(neck.max.y - neck.min.y - skeleton.measures.neck)).toBeLessThan(0.001)
+    // the neck base is inclined: the piece starts at the sternal notch (`neckBase.frontHeight`), under C7, and ends at the skull base
+    const drop = skeleton.measures.cervicaleHeight - skeleton.measures.suprasternaleHeight
+    expect(Math.abs(neck.max.y - neck.min.y - skeleton.measures.neck - drop)).toBeLessThan(0.001)
     const collar = drawn(mannequin, named('joint:neck'))
     expect(collar.max.x - collar.min.x).toBeLessThanOrEqual(Math.min(skeleton.measures.sections.neck.breadth, skeleton.measures.sections.neck.depth) + 1e-6)
     mannequin.dispose()
