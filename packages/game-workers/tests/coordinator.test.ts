@@ -35,6 +35,17 @@ describe('createWorkerCoordinator', () => {
     expect(() => defineTaskKind({ id: 'Bad', lane: 'build', priority: 1, late: 'sync', run: () => 0 })).toThrow(/package\.thing/)
   })
 
+  it('counts a late job once, and a kernel the caller slices on this thread as the job\'s fallback with its ms', () => {
+    const workers = createWorkerCoordinator()
+    const sliced = workers.submit(double, 1, { frame: 0 })
+    expect(sliced.runHere!(() => 7)).toBe(7)
+    expect(sliced.runHere!(() => 8)).toBe(8)
+    const collected = workers.submit(double, 2, { frame: 0 })
+    expect(collected.collect(1)).toBe(4)
+    expect(workers.stats().kinds[0]).toMatchObject({ id: 'test.double', submitted: 2, late: 2, fallback: 2, onTime: 0 })
+    expect(workers.stats().kinds[0]!.mainMs).toBeGreaterThanOrEqual(0)
+  })
+
   it('with no worker runs the kernel at collect, and never before the due frame', () => {
     const workers = createWorkerCoordinator()
     expect(workers.plan.total).toBe(0)
