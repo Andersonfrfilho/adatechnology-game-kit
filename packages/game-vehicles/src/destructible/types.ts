@@ -55,6 +55,14 @@ export interface VehicleDestructibleOptions {
    */
   tearFrames?: number
   /**
+   * The named opt-out of the deferral of tears: a part torn off by a bullet, a blow, a crash or the fire is hung out, cut and thrown in the frame of the call that tore it, as
+   * every tear did before 2026-12-11. By default every tear goes through the car's consequence queue (`consequences()`), whoever causes it. Nothing in the kit uses this:
+   * it is for a host that must see the part gone in the same frame (an editor) and for the guard of the fleet (`tear-deferral`), which turns it on to prove it can fail.
+   */
+  tearsAtOnce?: boolean
+  /** A test seam: told each time this thread does the work of hanging a door's or lid's skin (`takeSkin` and its cuts), so a test can see which frame did it. */
+  skinProbe?: (work: SkinWork) => void
+  /**
    * `surfaceRay` tests every triangle through `Raycaster.intersectObjects` of three.js instead of the triangle index. The hits are the same
    * (tests/surface-ray-exact of the fleet compares the two); this is the reference path for those tests, slower by far on a heavy model.
    */
@@ -82,6 +90,9 @@ export interface VehicleStatus {
   exploded: boolean
   fuelLiters: number
 }
+
+/** The work of hanging a leaf's skin that costs a frame (`VehicleDestructibleOptions.skinProbe`). */
+export type SkinWork = 'takeSkin' | 'cutDoor' | 'cutLid' | 'doorTail'
 
 export interface VehicleDestructible extends DestructibleImpl {
   readonly vehicle: VehicleContext

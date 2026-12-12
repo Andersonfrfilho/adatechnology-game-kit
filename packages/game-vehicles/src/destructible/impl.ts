@@ -272,6 +272,11 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     // the steps a blast left belong to the visuals they were queued by
     consequences = createConsequenceQueue()
     vis = headless ? null : new VehicleVisuals(kit, c, model, options.workers, options.tearFrames)
+    if (vis) {
+      vis.tearQueue = () => consequences
+      vis.tearsAtOnce = options.tearsAtOnce === true
+      vis.skinProbe = options.skinProbe ?? null
+    }
     releaseCrease = vis && options.creaseQueue ? options.creaseQueue.track(vis) : undefined
     recomputeGroups()
   }

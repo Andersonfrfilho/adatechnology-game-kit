@@ -103,6 +103,7 @@ export type {
   VehicleDestructible,
   VehicleDestructibleOptions,
   SurfaceReadCounts,
+  SkinWork,
   PartSink,
   VehicleItem,
   VehicleItemOptions,

@@ -10,6 +10,7 @@ import type { DeferredQueue, WorkerCoordinator } from '@adatechnology/game-contr
 import type { BufferGeometry, InstancedMesh, Material, Matrix4, Mesh, MeshStandardMaterial, Object3D, Raycaster, Vector3 } from '../three-types'
 
 import type { BuildContext, KitShared, SceneNode, Three } from '../types'
+import type { SkinWork } from './types'
 import type { DamageZone, VehicleContext, VehicleKit, VehicleLamp } from '../api'
 import type { ZoneBox } from '../zone-core'
 import type { PartDef, VehicleModel } from './model'
@@ -346,6 +347,12 @@ export class VehicleVisuals implements CreaseWork {
     if (this.tearFrames <= 0) return undefined
     return { dent: (spec) => this.tears.record(spec), surface: (run) => void queue.push('surface', 'blast', CONSEQUENCE_WEIGHT.surface, run, this.skinVertices()) }
   }
+  /** The car's consequence queue, where `detach` queues a part torn outside any `deferInto` scope (set by `impl`; null: no queue, every tear is made at once). */
+  tearQueue: (() => ConsequenceQueue) | null = null
+  /** The named opt-out of `detach`'s deferral (`VehicleDestructibleOptions.tearsAtOnce`): a tear outside `deferInto` is made in the caller's frame, as before. */
+  tearsAtOnce = false
+  /** The test seam of `VehicleDestructibleOptions.skinProbe`: told each time the car's own thread does the work of hanging a skin. */
+  skinProbe: ((work: SkinWork) => void) | null = null
   /** Where a blast's consequences wait (`impl.explosive`), and whether what is detached now goes there instead of happening at once. */
   private later: ConsequenceQueue | null = null
   private deferring = false
@@ -459,6 +466,7 @@ export class VehicleVisuals implements CreaseWork {
    * car in pieces of at most a step's budget, its rays a side a step, then the band, trim and strip; each with the hinge closed again.
    */
   private doorTail(id: string, piv: Object3D, z: DamageZone, top: number, objs: Obj[]): void {
+    this.skinProbe?.('doorTail')
     const host: DoorEdgeHost = { THREE: this.THREE, c: this.c, paint: () => this.paint(), makeMaterial: (color, o) => this.I.makeMaterial(color, o) }
     const job = startDoorEdges(host, piv, z, this.doorTops.get(id) ?? top - 0.02, objs.some((o) => o.userData.doorShell))
     const strips = (only?: readonly Obj[]): void => this.cutStripsAcross(piv, z, this.I.worldInverseOf(this.c), only)
@@ -699,6 +707,7 @@ export class VehicleVisuals implements CreaseWork {
    * window over it, on the hinge. Done with the hinge closed, so every piece keeps its place; answers whether there was skin to take.
    */
   private takeSkin(id: string, piv: Object3D, torn = false): boolean {
+    this.skinProbe?.('takeSkin')
     const p = this.byId.get(id)
     const z = p && this.zone(p)
     if (!p || !z) return false
@@ -741,6 +750,7 @@ export class VehicleVisuals implements CreaseWork {
    * hanging on the vehicle: the pieces to hang on the hinge (`objs`) and, of them, the leaf's own sheet and shell (`skin`). The hinge closed.
    */
   private cutLid(id: string, p: PartDef, z: DamageZone, inv: Matrix4): { objs: Obj[]; skin: Obj[] } {
+    this.skinProbe?.('cutLid')
     const I = this.I
     const opening = this.lidOpening(p, z)
     const region = opening.region
@@ -780,6 +790,7 @@ export class VehicleVisuals implements CreaseWork {
    * hinge (`objs`) and, of them, the door's own sheet and shell (`skin`). The hinge closed.
    */
   private cutDoor(id: string, p: PartDef, z: DamageZone, inv: Matrix4, piv: Object3D, torn: boolean): { objs: Obj[]; skin: Obj[] } {
+    this.skinProbe?.('cutDoor')
     const I = this.I
     const [u0, u1, v0, top] = this.doorRect(z)
     this.doorTops.set(id, top)
@@ -1942,6 +1953,14 @@ export class VehicleVisuals implements CreaseWork {
   }
   /** Brings a part off the vehicle and throws it. Returns whether something visible moved. */
   detach(p: PartDef, o: DetachOptions, orElse?: () => void): boolean {
+    // whatever tore the part (a bullet, a blow, a crash, the fire, a blast), it passes the car's consequence queue: no caller reaches `takeSkin` in its own frame
+    if (!this.deferring && !this.tearsAtOnce && this.tearQueue && !this.gone.has(p.id)) {
+      let moved = false
+      this.deferInto(this.tearQueue(), () => {
+        moved = this.detach(p, o, orElse)
+      })
+      return moved
+    }
     if (this.deferring && !this.gone.has(p.id)) {
       // a door or lid hangs its skin a step after the blast, its edges after that, and goes after them; any other part goes in a step of its own
       const piv = p.role === 'door' || p.role === 'lid' ? this.plates.get(p.id) : undefined

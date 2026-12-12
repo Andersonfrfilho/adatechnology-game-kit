@@ -92,7 +92,12 @@ describe('TS.4: the room car on the engine loop', () => {
     expect(world.has(car.chassis()!)).toBe(true)
     expect(world.has(world.standInOf!(car.chassis()!)!)).toBe(true)
     world.setVelocity(car.chassis()!, [0, 0, CRASH_SPEED], [0, 0, 0])
-    for (let step = 0; step < 900; step++) loop.stepFixed(1)
+    // the host's frame ticks the car's own `update` (its consequence queue hands the torn parts to the physics): the loop here steps only the fixed world
+    const destructible = rootOf(scene).userData.destructible as VehicleDestructible
+    for (let step = 0; step < 900; step++) {
+      loop.stepFixed(1)
+      destructible.update!(1 / 60)
+    }
     const stats = car.parts()!.stats()
     expect(stats.events).toBeGreaterThan(0)
     expect(stats.released).toBeGreaterThan(0)
