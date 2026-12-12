@@ -187,8 +187,7 @@ const STRUCTURAL_ROLE_MAP: Readonly<Record<PoleStructuralKind, StructureRole>> =
   foundation: 'foundation',
   column: 'column',
   beam: 'beam',
-  // Phase 3 (T3.1) adds 'truss' directly to StructureRole once Bloco 1 closes; until then map to 'column' in DestructibleSpec while preserving 'truss' in PoleAssemblyPartMeta.
-  truss: 'column',
+  truss: 'truss',
   equipment: 'none',
   insulator: 'none',
   lens: 'none',
@@ -239,6 +238,7 @@ export function toPoleAssemblySpec(spec: ModularSupportSpec, poleId = spec.id): 
     })
     if (prim.parentId) {
       joints.push({
+        id: `${prim.id}~${prim.parentId}`,
         a: prim.id,
         b: prim.parentId,
         kind: prim.jointKind,

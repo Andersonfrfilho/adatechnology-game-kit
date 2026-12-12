@@ -79,7 +79,7 @@ const RAFT_FOUNDATIONS: ReadonlySet<FoundationType> = new Set(['raft', 'basement
  */
 export const REBAR_RATIOS: Readonly<Record<'beam' | 'slab' | 'roof' | 'stair', number>> = { beam: 0.008, slab: 0.0025, roof: 0.0025, stair: 0.004 }
 
-const CONTRACT_ROLE: Record<PartRole, StructureRole> = { column: 'column', beam: 'beam', slab: 'slab', wall: 'wall', partition: 'partition', roof: 'roof', stair: 'stair', none: 'none' }
+const CONTRACT_ROLE: Record<PartRole, StructureRole> = { column: 'column', beam: 'beam', truss: 'truss', slab: 'slab', wall: 'wall', partition: 'partition', roof: 'roof', stair: 'stair', none: 'none' }
 
 const TERRAIN_MARGIN = 6
 const TERRAIN_THICKNESS = 0.5

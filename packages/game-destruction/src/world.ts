@@ -1,5 +1,7 @@
 import { SUPPORT_TOLERANCE, distributeLoads, restsOver, solveSupports } from '@adatechnology/game-load-path'
 import type { PlanePoint, SupportGraph } from '@adatechnology/game-load-path'
+import { evaluateObjectTruss } from './truss-stability'
+import type { ObjectTrussEvaluation } from './truss-stability'
 import { failureWork, FRAGMENT_MIN_SPEED, TNT_PER_JOULE, casingFlight, concretePerforation, fragmentCaliberMm, fragmentDrag, mottMass, projectedArea, waveWork } from './blast-wave'
 import { chainDelayOf, drawChainDelay, FIRE_PRIME_C, shotDamageFractionOf } from './chain'
 import type { ChainTrigger } from './chain'
@@ -1518,6 +1520,26 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (!dropped) break
       solution = solveSupports(graph)
     }
+    let trussEval: ObjectTrussEvaluation | null = null
+    if (o.anyAnchor && parts.some((p) => p.spec.structure?.role === 'truss')) {
+      trussEval = evaluateObjectTruss({
+        parts,
+        joints: o.joints.map((j) => ({ ia: j.ia, ib: j.ib, bears: j.bears, open: j.st.open })),
+        reached: new Set(solution.reached),
+        carriersOf: lowerOf,
+        out,
+      })
+      if (trussEval && !trussEval.result.stable && trussEval.collapsedIndices.length > 0) {
+        let changed = false
+        for (const idx of trussEval.collapsedIndices) {
+          if (!out.has(idx)) {
+            out.add(idx)
+            changed = true
+          }
+        }
+        if (changed) solution = solveSupports(graph)
+      }
+    }
     const dist = solution.distance
     // the part of the load that bends a beam or a slab: what rests on it away from its supports. A load that stands over a support (a column
     // standing on a slab right over the beam below, a wall right over the wall below) goes straight down to that support with where it stands,
@@ -1573,6 +1595,29 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         if (p.spec.structure?.capacity === undefined || bent > p.st.stress) p.st.stress = bent
       }
       if (p.st.stress > o.maxStress) o.maxStress = p.st.stress
+    }
+    if (trussEval && trussEval.result.stable) {
+      for (const bay of trussEval.bays) {
+        if (bay.activeDiagonalIndices.length === 0 || bay.activeDiagonalIndices.length >= bay.diagonalIndices.length) continue
+        const lostShare = (bay.diagonalIndices.length - bay.activeDiagonalIndices.length) / bay.diagonalIndices.length
+        let bayLoad = 0
+        for (const lIdx of bay.legIndices) bayLoad += parts[lIdx]!.st.load ?? parts[lIdx]!.st.mass
+        const diagTransfer = (bayLoad * 0.05 * lostShare) / bay.activeDiagonalIndices.length
+        for (const dIdx of bay.activeDiagonalIndices) {
+          const diag = parts[dIdx]!
+          if (dist[dIdx]! < 0 || isLost(diag)) continue
+          diag.st.load = (diag.st.load ?? diag.st.mass) + diagTransfer
+          diag.st.stress = (diag.st.load * structureSafety) / Math.max(1, diag.cap)
+          if (diag.st.stress > o.maxStress) o.maxStress = diag.st.stress
+        }
+        for (const lIdx of bay.legIndices) {
+          const leg = parts[lIdx]!
+          if (dist[lIdx]! < 0 || isLost(leg)) continue
+          const nextStress = (leg.st.stress ?? 0) * (1 + 0.25 * lostShare)
+          leg.st.stress = nextStress
+          if (nextStress > o.maxStress) o.maxStress = nextStress
+        }
+      }
     }
     if (o.wind) applyWind(o)
     if (o.maxStress > 0.8) o.active = true
