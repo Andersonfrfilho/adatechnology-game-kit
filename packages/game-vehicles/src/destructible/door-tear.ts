@@ -32,6 +32,9 @@ const MAX_REDO = 3
 /** The most a dent moves a vertex (`kit.impact`'s depth is capped under it), metres: a mesh this far outside an impact's reach before it may be inside it after another's dent. */
 const REACH_MARGIN = 0.3
 
+/** A window, or a lamp's lens (a transparent skin): the meshes the break of glass and lights replaces whole (`glass-damage.ts`), whatever the blast is doing to the doors. */
+const isPane = (mesh: Mesh): boolean => !!mesh.userData.glass || !!mesh.userData.lensRim || (mesh.material as { transparent?: boolean } | undefined)?.transparent === true
+
 export type DoorTearStats = {
   /** Jobs made (a blast's, and again after a stale one). */
   readonly submitted: number
@@ -48,7 +51,8 @@ export type DoorTearStats = {
   readonly pending: number
 }
 
-type Watched = { mesh: Mesh; geometry: BufferGeometry; versions: number[]; count: number; rel: Float64Array | null }
+/** `pane`: a window or a lamp's lens, which a fire or a hit shatters on its own schedule: it is in the job for the cut to read, but its breaking does not make a leaf's cut stale. */
+type Watched = { mesh: Mesh; geometry: BufferGeometry; versions: number[]; count: number; rel: Float64Array | null; pane: boolean }
 /** One impact of a blast and the meshes it has been hung on. */
 type Impact = { readonly spec: DentSpec; readonly done: Set<Mesh> }
 type Batch = {
@@ -127,7 +131,7 @@ export class DoorTears {
   }
 
   private changed(b: Batch): boolean {
-    return b.watched.some((w) => this.watchChanged(w))
+    return b.watched.some((w) => !w.pane && this.watchChanged(w))
   }
 
   private watchChanged(w: Watched): boolean {
@@ -238,6 +242,7 @@ export class DoorTears {
       count: meshes[i]!.geometry.attributes.position!.count,
       // a leaf's cut is made in the frames of its meshes; a dent is local to the mesh and does not care that it swung since
       rel: targeted.has(i) ? all[i]!.rel : null,
+      pane: !targeted.has(i) && isPane(meshes[i]!),
     })
     const shape: BlastShapeJob = { cut: { meshes: all, deform: deformIds, doors }, dents: impacts.map((i) => i.spec), dentMeshes }
     const workers = this.workersOf()
