@@ -3,7 +3,7 @@ import type * as THREE_NS from 'three'
 import { planBeds, treeSiteOf } from '@adatechnology/game-urban/networks'
 import type { GeneratedNetworks } from '@adatechnology/game-urban/networks'
 import { createStreetLeaks, createStreetParking, createStreetRunoff, createStreetSewers, createStreetTrees, drawKerbs, kerbRunsOf } from '@adatechnology/game-urban-three'
-import type { DrawnKerbs, ParkedVehicles, StreetFrame, StreetLeaks, StreetLeaksParams, StreetParking, StreetRunoff, StreetSewers, StreetTrees, StreetVegetation } from '@adatechnology/game-urban-three'
+import type { DrawnKerbs, ParkedVehicles, StreetFrame, StreetLeaks, StreetLeaksParams, StreetParking, StreetPowerGrid, StreetRunoff, StreetSewers, StreetTrees, StreetVegetation } from '@adatechnology/game-urban-three'
 import * as GameVegetation from '@adatechnology/game-vegetation'
 import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
@@ -50,6 +50,8 @@ export type AttachStreetParams = {
   /** The houses: a lot an outage marks dry has its water cut, a lot it leaves dark its grid. */
   readonly houses: StreetLeaksParams['houses']
   readonly lamps?: StreetLeaksParams['lamps']
+  /** The grid of the whole network (`attachPowerNetworks(...).grid`): a duct the underground loses is cut in it, with the aerial cuts; absent, the leaks darken the lots past it themselves. */
+  readonly power?: StreetPowerGrid
   /** The weather as the street reads it: the rain (mm/h), the ground's wetness and the daylight (0..1); absent, a dry day. */
   readonly weather?: () => { readonly rain: number; readonly groundWetness: number; readonly sun: number }
   readonly seed: number | string
@@ -81,7 +83,7 @@ export function defaultParkedVehicles(THREE: Three): ParkedVehicles {
  * The street of a game, wired with what the preset owns: the networks' underground answering the world's blows (leaks, lids, outages), the rain running along each street (gutters to the inlets, the ground
  * wetting and mirroring the sky) and the parking (marked bays, lowered kerbs, the civilian mix of the fleet). Everything is on by default; `options` turns a part off. The pieces step in the world's frame.
  */
-export function attachStreet(world: KitWorld, { THREE, generated, streets, houses, lamps, weather, seed, options = {}, vehicles, vegetation = defaultStreetVegetation(), scene = world.view.scene }: AttachStreetParams): StreetPack {
+export function attachStreet(world: KitWorld, { THREE, generated, streets, houses, lamps, power, weather, seed, options = {}, vehicles, vegetation = defaultStreetVegetation(), scene = world.view.scene }: AttachStreetParams): StreetPack {
   const stops: Array<() => void> = []
   let sewers: StreetSewers | undefined
   let leaks: StreetLeaks | undefined
@@ -96,6 +98,7 @@ export function attachStreet(world: KitWorld, { THREE, generated, streets, house
       isRaining: () => (weather?.().rain ?? 0) > 0,
       houses,
       ...(lamps ? { lamps } : {}),
+      ...(power ? { power } : {}),
     })
     const underground = leaks
     stops.push(world.frame.add((context) => underground.step(context.dt), { phase: 'fixedSimulate', order: 600, id: 'street.leaks' }))
