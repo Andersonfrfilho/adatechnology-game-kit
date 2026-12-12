@@ -1,5 +1,29 @@
 # @adatechnology/game-kit-scene
 
+## 0.3.0
+
+### Minor Changes
+
+- f20cf7e: Map power composition (spec 028, T4.2 and T4.3): `composeCity`, `composeVillage`, `composeNeighborhood` and `composeHighway` in `game-kit-scene` lay the networks of a plan by context preset (`composeCityNetworks` takes `avoid` now); a blast reaches the poles still drawn as instances (`PoleDestructionPort.applyBlast` gives them the explosive hit of the blast's own point and energy, `PolePromotionManager.hitByBlast` takes `energy` instead of an invented `impulse`; `attachPowerNetworks` hears the world's `blast` and `explode` events and has `blast()` for a host whose blast tells nothing); the pole port follows the pieces of a pole by the meshes the renderer tags and takes any host with a destruction world and a renderer (`PoleWorldHost`), so the interactables test area uses it instead of its own copy.
+
+### Patch Changes
+
+- Updated dependencies [5aa022f]
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-floorplan-three@14.0.2
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-urban@1.0.2
+  - @adatechnology/game-urban-three@0.8.0
+  - @adatechnology/game-floorplan@0.7.10
+  - @adatechnology/game-floorplan-structure@6.3.7
+  - @adatechnology/game-kit-defaults@1.9.1
+  - @adatechnology/game-terrain-three@0.7.8
+  - @adatechnology/game-vegetation@0.3.2
+  - @adatechnology/game-vehicles@0.14.5
+  - @adatechnology/game-vehicles-three@0.19.6
+  - @adatechnology/game-weather@0.3.46
+  - @adatechnology/game-weather-three@0.6.30
+
 ## 0.2.7
 
 ### Patch Changes

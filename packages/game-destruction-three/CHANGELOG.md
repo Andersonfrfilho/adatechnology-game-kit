@@ -1,5 +1,20 @@
 # @adatechnology/game-destruction-three
 
+## 1.12.7
+
+### Patch Changes
+
+- 5aa022f: The water of a vessel is part of the vessel: the household assembly no longer makes a solid piece of each drawn water (the fountain's two sheets were 38 kg and 7 kg of "stone" that took shots and blasts as solid parts, the well's shaft and trough water the same); each water is drawn in the group of the piece that holds it, and `game-destruction-three` drains it (hides it, restored with the part) when that piece or a wall that holds it is lost or comes off the body. The fountain is cast concrete, not stone.
+- Updated dependencies [a4318d1]
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-destruction@0.44.3
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-audio@0.16.9
+  - @adatechnology/game-render-three@0.7.2
+  - @adatechnology/game-shapes@0.5.17
+  - @adatechnology/game-terrain@0.9.26
+  - @adatechnology/game-vfx-three@0.12.1
+
 ## 1.12.6
 
 ### Patch Changes

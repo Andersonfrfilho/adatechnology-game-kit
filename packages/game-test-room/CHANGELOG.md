@@ -1,5 +1,27 @@
 # @adatechnology/game-test-room
 
+## 1.20.1
+
+### Patch Changes
+
+- Updated dependencies [5aa022f]
+- Updated dependencies [a4318d1]
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-destruction-three@1.12.7
+  - @adatechnology/game-destruction@0.44.3
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-audio@0.16.9
+  - @adatechnology/game-fluids@0.8.10
+  - @adatechnology/game-fluids-three@0.6.31
+  - @adatechnology/game-items@0.11.2
+  - @adatechnology/game-kit-defaults@1.9.1
+  - @adatechnology/game-player@0.19.1
+  - @adatechnology/game-render-three@0.7.2
+  - @adatechnology/game-runtime@0.3.25
+  - @adatechnology/game-terrain@0.9.26
+  - @adatechnology/game-terrain-three@0.7.8
+  - @adatechnology/game-weapons@0.18.2
+
 ## 1.20.0
 
 ### Minor Changes

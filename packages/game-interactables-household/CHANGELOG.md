@@ -1,5 +1,16 @@
 # @adatechnology/game-interactables-household
 
+## 0.12.3
+
+### Patch Changes
+
+- 5aa022f: The water of a vessel is part of the vessel: the household assembly no longer makes a solid piece of each drawn water (the fountain's two sheets were 38 kg and 7 kg of "stone" that took shots and blasts as solid parts, the well's shaft and trough water the same); each water is drawn in the group of the piece that holds it, and `game-destruction-three` drains it (hides it, restored with the part) when that piece or a wall that holds it is lost or comes off the body. The fountain is cast concrete, not stone.
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-interactables@0.15.3
+  - @adatechnology/game-items@0.11.2
+  - @adatechnology/game-items-goods@0.10.10
+
 ## 0.12.2
 
 ### Patch Changes

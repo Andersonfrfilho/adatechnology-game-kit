@@ -1,5 +1,12 @@
 # @adatechnology/game-workers
 
+## 0.1.25
+
+### Patch Changes
+
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-contracts@0.61.0
+
 ## 0.1.24
 
 ### Patch Changes
