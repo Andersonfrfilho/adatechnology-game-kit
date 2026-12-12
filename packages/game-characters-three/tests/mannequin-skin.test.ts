@@ -86,7 +86,8 @@ describe('pelvis and nape skin', () => {
   it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('draws two gluteal masses on "%s": the back at the middle line is in front of the back over each mass', (_id, body) => {
     const { skeleton, mannequin } = built(body)
     const hipY = skeleton.reference[skeleton.index.get('hipL')! * 3 + 1]!
-    const backAt = (x: number): number => hits(mannequin, [x, hipY, -1], [0, 0, 1])[0]!.point.z
+    // half a millimetre above the hip joint's ring: a ray along the ring's own height can pass exactly through a vertex and slip between its triangles
+    const backAt = (x: number): number => hits(mannequin, [x, hipY + 0.0005, -1], [0, 0, 1])[0]!.point.z
     const mass = Math.min(...range(0.02, 0.1, 0.01).map(backAt))
     expect(backAt(0) - mass).toBeGreaterThanOrEqual(0.004)
     mannequin.dispose()

@@ -171,7 +171,7 @@ export type BodyMeasures = {
   readonly armRestAbduction: number
   /** The deepest the resting arm (upper arm, forearm or hand) presses into the trunk or thigh at that angle, in metres: at most the declared share of the soft tissue of the two sides there. */
   readonly armRestPress: number
-  /** Degrees each leg is abducted at the hip in the reference pose: the smallest angle at which the thighs and shanks touch at most and never cross the midline (0 for a body whose legs already do not). */
+  /** Degrees each leg is abducted at the hip in the reference pose (negative: the feet closer than the hips): the angle that takes the ankles from the hip joint spacing to the sourced natural stance width (the heel centres 17 cm apart), within the declared cap. */
   readonly legRestAbduction: number
   /** The girth of one station of `sections` each (neck, chest, waist, hips, thigh at the gluteal furrow (the sourced one, before the crotch fits it under the hips), calf, upper arm mid, forearm below the elbow, head at breadth x length). */
   readonly girths: Readonly<Record<GirthId, number>>
@@ -431,21 +431,15 @@ const smallestAngle = (cap: number, ok: (degrees: number) => boolean): number =>
 }
 
 /**
- * The smallest angle (degrees, from 0 to the declared cap) each leg is abducted at the hip so that the thighs and shanks touch at most and never cross the midline (`clearance` apart): along the
- * leg, at each station, the inner edge of the section (its x extent over the cosine of the tilt) stays on its own side. Legs are straight, sections thigh then shank.
+ * The angle (degrees, from minus to plus the declared cap) each leg stands at in the frontal plane, positive away from the midline: the one that takes the ankles from the hip joint
+ * spacing to the natural stance width. Quiet standing puts the heel centres `heelSpacing` apart (17 cm, McIlroy and Maki 1997, n = 262, see `estimates.json`) and the legs run
+ * straight from the hip to the ankle, so sin(angle) = (heel spacing - hip joint spacing) / 2 over the leg length. It is never the angle at which the sections touch: thighs that do
+ * not fit side by side are pressed (the thigh squeeze in `bodyMeasuresOf`), the sources give legs about vertical and a body that asks for more than the cap contradicts them.
  */
-const legRestAbductionOf = (m: { readonly hipJointSpacing: number; readonly thigh: number; readonly shank: number; readonly sections: Pick<BodySections, 'thigh' | 'shank'> }): number => {
-  const { maxAbductionDeg, clearance } = estimates.sections.legRest
-  const s = m.sections
-  const stations: Pick<RestLimb, 'along' | 'x'>[] = [
-    ...LIMB_STATION_IDS.map((st) => ({ along: s.thigh[st].at * m.thigh, x: extentsOf('thigh', s.thigh[st]).x + 2 * (s.thigh[st].medial ?? 0) })),
-    ...LIMB_STATION_IDS.map((st) => ({ along: m.thigh + s.shank[st].at * m.shank, x: extentsOf('shank', s.shank[st]).x })),
-  ]
-  const apart = (degrees: number): boolean => {
-    const theta = (degrees * Math.PI) / 180
-    return stations.every((st) => m.hipJointSpacing / 2 + st.along * Math.sin(theta) - st.x / (2 * Math.cos(theta)) >= clearance)
-  }
-  return smallestAngle(maxAbductionDeg, apart)
+const legRestAbductionOf = (m: { readonly hipJointSpacing: number; readonly heelSpacing: number; readonly thigh: number; readonly shank: number }): number => {
+  const cap = estimates.sections.legRest.maxAbductionDeg
+  const degrees = (Math.asin(Math.max(-1, Math.min(1, (m.heelSpacing - m.hipJointSpacing) / 2 / (m.thigh + m.shank)))) * 180) / Math.PI
+  return Math.max(-cap, Math.min(cap, degrees))
 }
 
 /**
@@ -644,12 +638,30 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   // sourced girth is the free thigh's below the buttock), and the section moves toward the midline until its inner edge is the clearance off it
   const crotch = thighSections.proximal
   const { clearance, crotchDepthOfHips } = estimates.sections.legRest
-  const crotchBreadth = Math.min(crotch.breadth, hipJointSpacing, stationOf('torso.hips').breadth / 2 - clearance)
-  const medial = Math.max(0, hipJointSpacing / 2 - clearance - crotchBreadth / 2)
+  // the legs stand at the angle the natural stance gives (the heel centres `heelSpacing` apart), whatever the sections: the thighs are fitted to the stance, never the stance to them
+  const legRestAbduction = legRestAbductionOf({ hipJointSpacing, heelSpacing: estimates.sections.legRest.heelSpacing * scale, thigh, shank })
+  const stanceSin = Math.sin((legRestAbduction * Math.PI) / 180)
+  // the axis of the thigh (hip joint to knee) is this far from the midline at `along` under the hip joint
+  const axisAt = (along: number): number => hipJointSpacing / 2 + along * stanceSin
+  const crotchAxis = axisAt(crotch.at * thigh)
+  const crotchBreadth = Math.min(crotch.breadth, 2 * (crotchAxis - clearance), stationOf('torso.hips').breadth / 2 - clearance)
+  const medial = Math.max(0, crotchAxis - clearance - crotchBreadth / 2)
   const pressed = crotchBreadth < crotch.breadth ? crotchAt(crotchBreadth, crotch) : crotch
   const crotchDepth = Math.min(pressed.depth, crotchDepthOfHips * stationOf('torso.hips').depth)
   const fitted = crotchDepth < pressed.depth ? { ...pressed, depth: crotchDepth, girth: superellipsePerimeter(crotchBreadth, crotchDepth, pressed.shape) } : pressed
   if (fitted !== crotch || medial > 0) thighSections.proximal = { ...fitted, at: crotch.at, medial }
+  // one rule for the whole zone where the inner thighs press: a thigh section beside the other one lies on its axis (the hip joint spacing apart, the legs at the stance angle) and its
+  // inner edge may not pass the midline (`clearance` off it), so its breadth is at most twice the distance of the axis to the midline there (the sections are cut horizontally, over the
+  // cosine of the tilt). A pressed section trades breadth for depth at its sourced girth, as the crotch does, and no station is broader than the one above it: tissue pressed out at
+  // the crotch does not swell again below it. Before, only the crotch was fitted and the mid thigh (0.9 of the free crotch, wider than the pressed one) crossed the midline
+  const stanceCos = Math.cos((legRestAbduction * Math.PI) / 180)
+  let ceiling = thighSections.proximal.breadth
+  for (const st of ['mid', 'distal'] as const) {
+    const free = thighSections[st]
+    const limit = Math.min(ceiling, 2 * stanceCos * (axisAt(free.at * thigh) - clearance))
+    if (limit < free.breadth) thighSections[st] = { ...crotchAt(limit, free), at: free.at }
+    ceiling = thighSections[st].breadth
+  }
   const headLength = v('headLength')
   const headBreadth = v('headBreadth')
   const jointTable = sideOf(S.joints) as Readonly<Record<JointSizeId, number>>
@@ -672,8 +684,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   forearmSections.distal = wideAlong(forearmSections.distal, 'breadth', boneEnd('wrist'))
   thighSections.distal = wideAlong(thighSections.distal, 'breadth', boneEnd('knee'))
   shankSections.proximal = wideAlong(shankSections.proximal, 'breadth', boneEnd('knee'))
-  // the legs stand abducted at the hip as much as the sections need; the hip sits at the height the abducted legs give (cosine of the angle over the straight leg)
-  const legRestAbduction = legRestAbductionOf({ hipJointSpacing, thigh, shank, sections: { thigh: thighSections, shank: shankSections } })
+  // the hip sits at the height the abducted legs give (cosine of the angle over the straight leg)
   const hipHeight = ankleHeight + (shank + thigh) * Math.cos((legRestAbduction * Math.PI) / 180)
   const trunk = cervicaleHeight - hipHeight
   const spanC7 = cervicaleHeight - hipHeight

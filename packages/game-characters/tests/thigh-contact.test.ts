@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+
+import { ANTHROPOMETRY_REFERENCE } from '../src/body/anthropometry'
+import estimates from '../src/skeleton/estimates.json'
+import { bodyMeasuresOf, extentsOf } from '../src/skeleton/measures'
+import type { BodyMeasures } from '../src/skeleton/measures'
+import { AGE_GROUPS, BUILDS, MUSCULARITIES, SEXES } from './helpers/body-section-guards'
+
+/**
+ * The thighs from the crotch to the knee (spec 027, owner point: from the front the fused thighs ended in a corner, the "shorts hem"). Measured on the old measures (bugs-prints
+ * golpe-antebraco/anatomia/boneco/degrau-coxa.md): the contact squeeze was applied at the crotch only, so on the full and strong bodies the breadth GREW from the crotch to the mid
+ * thigh (full woman 18.5 to 19.8 cm), the mid thigh crossed the midline and the two thighs were one block 13 to 18 cm below the crotch; the knee gap was 6 to 8.5 cm on the thin
+ * bodies. These guards read the sections the skin is drawn from, every sex x age group x build x muscle the catalogue can ask for.
+ */
+/** The stature the adult stance width is read at: the stance scales with the stature over this. */
+const referenceOf = (m: BodyMeasures): number => ANTHROPOMETRY_REFERENCE.body.referenceStatureMm[m.sex] / 1000
+const bodies = function* (): Generator<{ readonly label: string; readonly m: BodyMeasures }> {
+  for (const sex of SEXES) for (const group of AGE_GROUPS) for (const build of BUILDS) for (const muscularity of MUSCULARITIES) {
+    const stature = group.years < 12 ? 1.3 : sex === 'male' ? 1.756 : 1.628
+    yield { label: `${sex} age${group.years} b${build} ${muscularity}`, m: bodyMeasuresOf({ stature, sex, age: group.years, build, muscularity }) }
+  }
+}
+
+describe('thighs from the crotch to the knee', () => {
+  it('never get broader going down, never cross the midline and keep the sourced girth (breadth traded for depth)', () => {
+    const failed: string[] = []
+    let count = 0
+    for (const { label, m } of bodies()) {
+      count++
+      const t = m.sections.thigh
+      if (!(t.mid.breadth <= t.proximal.breadth + 1e-12 && t.distal.breadth <= t.mid.breadth + 1e-12)) failed.push(`${label}: breadth ${[t.proximal, t.mid, t.distal].map((s) => (s.breadth * 100).toFixed(1)).join(' / ')} cm grows going down`)
+      // the girths: the sourced ones at the ends, the mid between them (the estimate is bounded by the sourced circumferences either side)
+      if (!(t.proximal.girth >= t.mid.girth && t.mid.girth >= t.distal.girth)) failed.push(`${label}: girth does not fall to the knee`)
+      const sin = Math.sin((m.legRestAbduction * Math.PI) / 180)
+      const cos = Math.cos((m.legRestAbduction * Math.PI) / 180)
+      for (const st of ['mid', 'distal'] as const) {
+        const inner = m.hipJointSpacing / 2 + t[st].at * m.thigh * sin - extentsOf('thigh', t[st]).x / (2 * cos)
+        if (inner < -1e-9) failed.push(`${label}: thigh.${st} crosses the midline by ${(-inner * 1000).toFixed(2)} mm`)
+      }
+    }
+    expect(count).toBeGreaterThan(160)
+    expect(failed.slice(0, 10)).toEqual([])
+  })
+
+  it('stand at the angle the sourced stance gives: the ankles 17 cm apart (scaled by stature), capped at +-2 degrees', () => {
+    for (const { label, m } of bodies()) {
+      const heelSpacing = estimates.sections.legRest.heelSpacing * (m.stature / referenceOf(m))
+      const leg = m.thigh + m.shank
+      const want = (Math.asin((heelSpacing - m.hipJointSpacing) / 2 / leg) * 180) / Math.PI
+      expect(m.legRestAbduction, label).toBeCloseTo(Math.max(-2, Math.min(2, want)), 9)
+    }
+  })
+
+  it('open at the knee by the gap the sourced stance gives: the centre spacing 15 to 18.1 cm (heels, hip joints) less the lower-thigh circle', () => {
+    // fonte-vao-coxas.md section 4: the gap at the knee is the centre spacing of the knees less the thigh breadth there; the spacing lies between the heel spacing of a quiet stance
+    // (15 to 18 cm, McIlroy and Maki 1997; Appl Sci 2025) and the hip joint spacing (17.4 to 18.1 cm, Hara 2016; Knee 2012); the breadth is at most the circle of the sourced
+    // lower-thigh circumference (ANSUR II lowerthighcircumference), and the kit's own knee section the least
+    const failed: string[] = []
+    for (const { label, m } of bodies()) {
+      const t = m.sections.thigh.distal
+      const centres = m.hipJointSpacing + 2 * t.at * m.thigh * Math.sin((m.legRestAbduction * Math.PI) / 180)
+      const gap = centres - t.breadth
+      // the sources are adult surveys (ANSUR II, adult stance studies): a child only has to stand with its knees apart
+      if (m.age < 18) {
+        if (!(gap > 0)) failed.push(`${label}: the child's knees touch`)
+        continue
+      }
+      const scale = m.stature / referenceOf(m)
+      const low = 0.15 * scale - t.girth / Math.PI
+      const high = 0.181 * scale - t.breadth
+      if (!(gap >= Math.max(0, low) - 1e-9 && gap <= high + 1e-9)) failed.push(`${label}: knee gap ${(gap * 100).toFixed(1)} cm outside ${(Math.max(0, low) * 100).toFixed(1)}-${(high * 100).toFixed(1)}`)
+    }
+    expect(failed.slice(0, 10)).toEqual([])
+  })
+})
