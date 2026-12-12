@@ -123,9 +123,9 @@
     "limbStationAt": {
       "upperArm": {"proximal": 0.1, "mid": 0.5, "distal": 0.92},
       "forearm": {"proximal": 0.08, "mid": 0.5, "distal": 0.92},
-      "thigh": {"proximal": 0.06, "mid": 0.5, "distal": 0.9},
+      "thigh": {"proximal": "crotch", "mid": 0.5, "distal": 0.9},
       "shank": {"proximal": 0.08, "mid": 0.3, "distal": 0.92},
-      "reason": "station along the joint-centre to joint-centre length from the proximal joint: just below the proximal joint, the middle (calf: its widest, a third down), just above the distal joint; no opened source"
+      "reason": "station along the joint-centre to joint-centre length from the proximal joint: just below the proximal joint (thigh: at the crotch, see crotchHeight in measures.ts, where the sourced thigh girth is taken), the middle (calf: its widest, a third down), just above the distal joint; no opened source"
     },
     "stations": {
       "torso.neckBase": {

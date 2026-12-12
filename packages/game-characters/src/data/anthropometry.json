@@ -28,6 +28,8 @@
   { "id": "hipHeight", "fraction": 0.53, "landmark": "surface", "population": "M", "source": "S1", "note": "trochanter height" },
   { "id": "hipHeight", "fraction": 0.513, "landmark": "surface", "population": "M", "source": "S4", "note": "trochanter height" },
   { "id": "hipHeight", "fraction": 0.5191, "landmark": "surface", "population": "F", "source": "S4", "note": "trochanter height" },
+  { "id": "crotchHeight", "fraction": 0.482, "landmark": "surface", "population": "M", "source": "A2", "note": "crotchheight, floor to the crotch (846 mm at the mean stature)" },
+  { "id": "crotchHeight", "fraction": 0.48, "landmark": "surface", "population": "F", "source": "A2", "note": "crotchheight, floor to the crotch (782 mm at the mean stature)" },
   { "id": "shoulderHeight", "fraction": 0.818, "landmark": "surface", "population": "M", "source": "S1", "note": "acromion height" },
   { "id": "shoulderHeight", "fraction": 0.8204, "landmark": "surface", "population": "M", "source": "S4" },
   { "id": "shoulderHeight", "fraction": 0.8198, "landmark": "surface", "population": "F", "source": "S4" },

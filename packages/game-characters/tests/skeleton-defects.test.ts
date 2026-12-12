@@ -218,7 +218,7 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
         ...(['proximal', 'mid', 'distal'] as LimbStationId[]).map((st) => {
           const along = s.thigh[st].at * m.thigh
           const half = s.thigh[st].breadth / (2 * Math.cos(legTilt))
-          return { y: hip.y - along * Math.cos(legTilt), half: hip.x + along * Math.sin(legTilt) + half, soft: Math.max(0, half - (boneShaftOfEnd * s.joints.hip) / 2) }
+          return { y: hip.y - along * Math.cos(legTilt), half: hip.x - (s.thigh[st].medial ?? 0) + along * Math.sin(legTilt) + half, soft: Math.max(0, half - (boneShaftOfEnd * s.joints.hip) / 2) }
         }),
       ].sort((a, b) => b.y - a.y)
       if (Math.abs(legLen - m.thigh) > 1e-9) out.push('the skeleton leg keeps its thigh length')

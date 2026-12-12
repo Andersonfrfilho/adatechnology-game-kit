@@ -61,8 +61,11 @@ export const LIMB_IDS: readonly LimbId[] = ['upperArm', 'forearm', 'thigh', 'sha
 /** Stations of a limb from its proximal joint: `proximal` just past that joint (shoulder end, below the elbow, crotch, below the knee), `mid`, `distal` just before the next joint (the shank `mid` is the calf). */
 export type LimbStationId = 'proximal' | 'mid' | 'distal'
 export const LIMB_STATION_IDS: readonly LimbStationId[] = ['proximal', 'mid', 'distal']
-/** `at` is the station's position along the joint-centre to joint-centre length, from the proximal joint (0 to 1). */
-export type LimbSection = Cross & { readonly at: number }
+/**
+ * `at` is the station's position along the joint-centre to joint-centre length, from the proximal joint (0 to 1). `medial` (only the thigh at the crotch) is how far the section centre lies
+ * toward the midline from the bone axis, in metres, across the body (x): the two thighs meet at the midline there.
+ */
+export type LimbSection = Cross & { readonly at: number; readonly medial?: number }
 export type JointSizeId = 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle' | 'knuckle'
 export const JOINT_SIZE_IDS: readonly JointSizeId[] = ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'knuckle']
 
@@ -149,6 +152,10 @@ export type BodyMeasures = {
   readonly headDepth: number
   // reference heights (joint centre unless noted)
   readonly hipHeight: number
+  /** Floor to the crotch (surface, cited for adults): the thigh sections meet here and the sourced thigh girth is taken here. */
+  readonly crotchHeight: number
+  /** Height of the gluteal fold (the furrow under the buttock, surface): no sourced height, declared at the crotch height (see `estimated`). */
+  readonly glutealFoldHeight: number
   readonly cervicaleHeight: number
   readonly shoulderHeight: number
   /** Height of the atlanto-occipital joint (base of the skull, behind the jaw). */
@@ -431,7 +438,7 @@ const legRestAbductionOf = (m: { readonly hipJointSpacing: number; readonly thig
   const { maxAbductionDeg, clearance } = estimates.sections.legRest
   const s = m.sections
   const stations: Pick<RestLimb, 'along' | 'x'>[] = [
-    ...LIMB_STATION_IDS.map((st) => ({ along: s.thigh[st].at * m.thigh, x: extentsOf('thigh', s.thigh[st]).x })),
+    ...LIMB_STATION_IDS.map((st) => ({ along: s.thigh[st].at * m.thigh, x: extentsOf('thigh', s.thigh[st]).x + 2 * (s.thigh[st].medial ?? 0) })),
     ...LIMB_STATION_IDS.map((st) => ({ along: m.thigh + s.shank[st].at * m.shank, x: extentsOf('shank', s.shank[st]).x })),
   ]
   const apart = (degrees: number): boolean => {
@@ -489,7 +496,7 @@ const armRestAbductionOf = (m: {
     ...LIMB_STATION_IDS.map((st) => {
       const along = s.thigh[st].at * m.thigh
       const half = extentsOf('thigh', s.thigh[st]).x / (2 * Math.cos(leg))
-      return { y: m.hipHeight - along * Math.cos(leg), x: m.hipJointSpacing / 2 + along * Math.sin(leg) + half, soft: Math.max(0, half - (boneShaftOfEnd * s.joints.hip) / 2) }
+      return { y: m.hipHeight - along * Math.cos(leg), x: m.hipJointSpacing / 2 - (s.thigh[st].medial ?? 0) + along * Math.sin(leg) + half, soft: Math.max(0, half - (boneShaftOfEnd * s.joints.hip) / 2) }
     }),
   ].sort((a, b) => b.y - a.y)
   const profileKeys = profile.map((p) => -p.y)
@@ -553,6 +560,11 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const ankleHeight = cited('ankleHeight', 'surface', 'S4', sex) * H
   const shank = limb('shank', leg)
   const thigh = limb('thigh', leg)
+  // the crotch (cited, adults) and the share of the thigh it lies under the hip joint: the sourced thigh girth is taken there (ANSUR, at the gluteal furrow); a child keeps the adult
+  // share of its sex (no sourced crotch height of a child), the legs straight (the rest abduction is a few degrees: its cosine moves the crotch by less than a millimetre)
+  const adultCrotchDrop = cited('ankleHeight', 'surface', 'S4', sex) + cited('shank', 'joint-centre', 'S3', 'male') * (female ? femaleRatio('shank') : 1) + cited('thigh', 'joint-centre', 'S3', 'male') * (female ? femaleRatio('thigh') : 1) - cited('crotchHeight', 'surface', 'A2', sex)
+  const crotchAtOfThigh = adultCrotchDrop / (cited('thigh', 'joint-centre', 'S3', 'male') * (female ? femaleRatio('thigh') : 1))
+  const crotchHeight = isAdult ? cited('crotchHeight', 'surface', 'A2', sex) * H : ankleHeight + shank + thigh * (1 - crotchAtOfThigh)
   const upperArm = limb('upperArm', arm)
   const forearm = limb('forearm', arm)
   const cervicaleHeight = H - headAboveJoint - neck
@@ -616,16 +628,25 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   }
   const limbOf = (id: LimbId): Record<LimbStationId, LimbSection> => {
     const out = {} as Record<LimbStationId, LimbSection>
-    for (const st of LIMB_STATION_IDS) out[st] = { ...stationOf(`${id}.${st}`), at: S.limbStationAt[id][st] }
+    for (const st of LIMB_STATION_IDS) {
+      const at: number | string = S.limbStationAt[id][st]
+      out[st] = { ...stationOf(`${id}.${st}`), at: typeof at === 'number' ? at : crotchAtOfThigh }
+    }
     return out
   }
   const upperArmSections = limbOf('upperArm')
   const forearmSections = limbOf('forearm')
   const shankSections = limbOf('shank')
   const thighSections = limbOf('thigh')
-  // thighs press against each other at the crotch: the breadth stops at the spacing of the hip joints and the rest of the girth goes into depth
+  // the thighs meet at the midline at the crotch, side by side inside the hips: the sourced hip breadth is the widest breadth of the lower trunk standing, the thighs at the gluteal
+  // furrow included (two touching thigh sections of the sourced girth span the sourced buttock girth). The breadth stops at the spacing of the hip joints and at the half hips breadth
+  // (less the leg clearance), the rest of the girth goes into depth, and the section moves toward the midline until its inner edge is the clearance off it
   const crotch = thighSections.proximal
-  if (crotch.breadth > hipJointSpacing) thighSections.proximal = { ...crotchAt(hipJointSpacing, crotch), at: crotch.at }
+  const clearance = estimates.sections.legRest.clearance
+  const crotchBreadth = Math.min(crotch.breadth, hipJointSpacing, stationOf('torso.hips').breadth / 2 - clearance)
+  const medial = Math.max(0, hipJointSpacing / 2 - clearance - crotchBreadth / 2)
+  if (crotchBreadth < crotch.breadth) thighSections.proximal = { ...crotchAt(crotchBreadth, crotch), at: crotch.at, medial }
+  else if (medial > 0) thighSections.proximal = { ...crotch, medial }
   const headLength = v('headLength')
   const headBreadth = v('headBreadth')
   const jointTable = sideOf(S.joints) as Readonly<Record<JointSizeId, number>>
@@ -728,8 +749,8 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     const row = inertiaRow(id, sex, INERTIA_LANDMARK[id])
     segments[id] = { mass: row.massFraction * mass, comFraction: row.comFraction, comFrom: row.comLandmark }
   }
-  const estimated = ['spine', 'armRest', 'neck', 'headJointHeight', 'hipJointSpacing', 'eyeHeight', 'sections.underbust', 'sections.iliacCrest', 'sections.limbAspects']
-  if (!isAdult) estimated.push('headHeight', 'shank', 'thigh', 'upperArm', 'forearm', 'mass')
+  const estimated = ['spine', 'armRest', 'neck', 'headJointHeight', 'hipJointSpacing', 'eyeHeight', 'sections.underbust', 'sections.iliacCrest', 'sections.limbAspects', 'glutealFoldHeight']
+  if (!isAdult) estimated.push('crotchHeight', 'headHeight', 'shank', 'thigh', 'upperArm', 'forearm', 'mass')
   return {
     stature: H,
     sex,
@@ -755,6 +776,8 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     headBreadth,
     headDepth: headLength,
     hipHeight,
+    crotchHeight,
+    glutealFoldHeight: crotchHeight,
     cervicaleHeight,
     shoulderHeight,
     headJointHeight,
