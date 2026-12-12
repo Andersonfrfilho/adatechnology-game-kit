@@ -77,12 +77,22 @@ export type StreetPack = {
   dispose(): void
 }
 
+/** The body colour each drawn vehicle of the preset was built with: its destructible is painted the same. */
+const bodyColours = new WeakMap<THREE_NS.Object3D, string>()
+
 /** The fleet's cars for the bays of a street (`game-vehicles-three`, the lite build: scenery until someone boards one). */
 export function defaultParkedVehicles(THREE: Three): ParkedVehicles & { readonly kit: VehicleKit } {
   const kit = createVehicleKit({ THREE, locale: 'pt-BR' })
   installFleet(kit)
   const vehicles = createVehiclesThree(THREE, { kit, fleet: defaultVehicleFleet() })
-  return { kit, build: (ref, options) => vehicles.build(ref, options) }
+  return {
+    kit,
+    build(ref, options) {
+      const built = vehicles.build(ref, options)
+      if (built.color !== null) bodyColours.set(built.group, built.color)
+      return built
+    },
+  }
 }
 
 /**
@@ -151,8 +161,7 @@ export function attachStreet(world: KitWorld, { THREE, generated, streets, house
   // what is drawn collides: each parked vehicle stands in the world as the destructible of its model
   const standing = lent?.kit === undefined ? [] : parking.flatMap((street) => street.cars.map((car, index) => {
     const drawn = street.carsRoot!.children[index]!
-    const color = (drawn.userData.color as string | null | undefined) ?? null
-    return standVehicle(world, { THREE, scene, kit: lent.kit!, key: car.ref, id: `parked:${street.id}:${car.bay}:${index}`, drawn, color })
+    return standVehicle(world, { THREE, scene, kit: lent.kit!, key: car.ref, id: `parked:${street.id}:${car.bay}:${index}`, drawn, color: bodyColours.get(drawn) })
   }))
   // the kerb with its gaps at the lowered kerbs, the stones round the beds, and the trees the rules allow in them
   const kerbs: DrawnKerbs[] = []
