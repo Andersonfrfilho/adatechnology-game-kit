@@ -41,6 +41,7 @@ export type KitWorldOptions = {
   readonly world?: DestructionWorld
   readonly worldOptions?: DestructionOptions
   /** An existing fluid world, extra liquids, and the surfaces the floor and the tops lay (`fluids.addSurface`). */
+  readonly groundPorosity?: number
   readonly fluids?: FluidWorld
   readonly liquids?: LiquidDef[]
   readonly surfaces?: readonly SurfaceSpec[]

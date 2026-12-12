@@ -182,6 +182,8 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     fluids: options.fluids,
     liquids: options.liquids,
     surfaces: [...arena.surfaces, ...(options.surfaces ?? [])],
+    // the room's floor is paving: it soaks far less than bare soil
+    groundPorosity: 0.05,
     locale,
     audio:
       options.audio === false

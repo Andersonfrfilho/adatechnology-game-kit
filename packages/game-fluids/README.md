@@ -168,7 +168,7 @@ film.setWeather({ rain: 1 }) // drying stops, spread x1.5 (a no-op until game-we
 
 | Export | What it is |
 |---|---|
-| `createFluids(options?)` | Creates a `FluidWorld`. Options: `liquids`, `locale`, `seed`, `ambientC`, `gravity`, `groundAt(x, z)`, `mergeDistance`, `maxStains`, `onEvent` |
+| `createFluids(options?)` | Creates a `FluidWorld`. Options: `liquids`, `locale`, `seed`, `ambientC`, `gravity`, `groundAt(x, z)`, `groundPorosity`, `mergeDistance` (gap bridged between two pools, default 0: they join when they touch), `maxStains`, `onEvent` |
 | `LIQUIDS` | The 23 built-in `LiquidDef`s (`id`, `color`, `opacity`, `stainColor`, `viscosity`, `density`, `dryTime`, `leavesMark`, `gloss`, `drink`...) |
 | `ITEM_USES` | The built-in `ItemUseDef`s |
 | `createItemUse(world, containerId, def, getHandTransform?)` | Returns an `ItemUsePlayer` (`pose()`, `update(dt)`, `cancel()`, `time`, `done`) |
