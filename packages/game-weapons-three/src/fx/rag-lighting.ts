@@ -22,6 +22,9 @@ export const RAG_LIGHTING = {
   /** Where the free hand starts and ends (m from the lit pose): down by the hip and out to its side. */
   low: 0.32,
   aside: 0.12,
+  /** How far the fist's fingers lean in across the body (about up) and down from the facing (rad): measured over both cameras, the wrist stays inside its range (`tests/molotov-light-arm.test.ts`: 0.95 of the range at most, 1 before). */
+  inward: 1.0,
+  droop: 0.6,
 } as const
 
 export type RagLighting = {
@@ -159,6 +162,10 @@ export function createRagLighting(options: RagLightingOptions): RagLighting {
       if (wick) {
         // the fist closes on the lighter upright, the thumb on its wheel: the hand's thumb side up, the fingers along the facing, the back of the hand out to its side
         x.set(forward.x, 0, forward.z).normalize()
+        // ...and the fingers lean in across the body and down a little, along the forearm that comes from the hand's own side: facing straight on bent the wrist to its limit (`ARM_JOINT_LIMITS`)
+        x.applyAxisAngle(up, -thumbUp * RAG_LIGHTING.inward)
+        x.y = -Math.tan(RAG_LIGHTING.droop)
+        x.normalize()
         z.copy(up).multiplyScalar(thumbUp)
         y.crossVectors(z, x)
         lit.quaternion.setFromRotationMatrix(basis.makeBasis(x, y, z))
