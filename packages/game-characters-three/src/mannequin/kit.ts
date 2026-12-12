@@ -24,6 +24,8 @@ export type SkinOptions = {
   readonly start?: boolean | ColorKey
   readonly end?: boolean | ColorKey
   readonly name?: string
+  /** Vertices around each ring (a multiple of 4; default the loft's). */
+  readonly segments?: number
 }
 
 /** The mesh helpers of the mannequin: one material per colour key, shared by every piece, and the primitives that put a piece under a joint node. */
@@ -48,7 +50,7 @@ export const createKit = (THREE: Three, colors: MannequinColors) => {
   const skin = (parent: THREE_NS.Object3D, rings: readonly Ring[], key: ColorKey, options: SkinOptions = {}): THREE_NS.Mesh => {
     const start = options.start ?? true
     const end = options.end ?? true
-    const geometry = loftGeometry(THREE, rings, { start: start !== false, end: end !== false })
+    const geometry = loftGeometry(THREE, rings, { start: start !== false, end: end !== false }, options.segments)
     const capKey = (cap: boolean | ColorKey): ColorKey => (typeof cap === 'string' ? cap : key)
     const keys = [key, capKey(start), capKey(end)]
     const made = new THREE.Mesh(geometry, keys.every((k) => k === key) ? material(key) : keys.map(material))

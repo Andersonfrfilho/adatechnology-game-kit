@@ -8,8 +8,9 @@ import { MANNEQUIN_COLORS, createKit } from './kit'
 import type { MannequinColors, V3 } from './kit'
 import { LAYER_COLORS, NO_LAYERS, createReadingLayers } from './layers'
 import type { ReadingLayers, ReadingLayersHandle } from './layers'
-import { monotone, samplesBetween } from './loft'
+import { monotone, samplesBetween, smooth } from './loft'
 import type { Ring } from './loft'
+import { pelvisRings } from './pelvis'
 
 export { MANNEQUIN_COLORS }
 export type { HairAnchor, MannequinColors }
@@ -55,11 +56,25 @@ const SPINE_CORE_OVERLAP = 3
 const STRAND_OF_HEAD = 0.04
 const FINGER_OF_BREADTH = 0.95
 const THUMB_OF_BREADTH = 0.96
-const BASIN_DROP = 1.6
-const BASIN_FLOOR = 0.3
+/** How far below the hip joints the pelvis reaches (the gluteal fold and the crotch), a share of the thigh length: the measures have no crotch height. */
+const GLUTE_FOLD_OF_THIGH = 0.3
 const TOE_BREADTHS = [0.3, 0.2, 0.17, 0.15, 0.13] as const
 const TOE_LENGTHS = [1, 0.93, 0.86, 0.78, 0.68] as const
 const SUB = 3
+const PELVIS_SEGMENTS = 48
+/** The thigh's dome around the hip joint: two rings, each this share of the way back from the thigh's first ring to the joint. */
+const DOME_STEP = 0.33
+/**
+ * The nape: the back of the neck leaves the cervical line at C7 and sweeps back to the skull's own back (this share inside it), taken at this share of the head's height below the head
+ * joint (the occiput's lower round, where the skull's back is already out), reached this share of the head's height below the head joint.
+ */
+const NAPE_INSIDE_SKULL = 0.97
+const NAPE_AT = 0.22
+const NAPE_ENDS = 0.17
+/** The trapezius: three rings above the neck base, rising this share of the neck's length to a section this share of the neck's. */
+const TRAPEZIUS_STEPS = 3
+const TRAPEZIUS_OF_NECK = 0.5
+const TRAPEZIUS_INSIDE = 0.92
 /** The trunk's front stays this far behind the neck's front above the sternal notch, so the neck is the surface a viewer from the front meets. */
 const NECK_FRONT_CLEARANCE = 0.0005
 const { extentsOf } = pure
@@ -101,7 +116,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
    * `fromGap` to `length - toGap`. Each section is read in the part's own frame (`extentsOf`): x across the body, z front-back. With `calf` the front of the limb stays a straight
    * line from the first to the last station and the swelling in between goes behind it (a shank: the calf is behind the shin).
    */
-  const limb = (node: THREE_NS.Object3D, i: number, part: pure.SectionPart, sections: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, name: string, length: number, fromGap: number, toGap: number, calf = false): void => {
+  const limb = (node: THREE_NS.Object3D, i: number, part: pure.SectionPart, sections: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, name: string, length: number, fromGap: number, toGap: number, calf = false, dome = false): void => {
     const lean = -end(i)[0] / end(i)[1]
     const stations: Station[] = (['proximal', 'mid', 'distal'] as const).map((id) => ({ d: sections[id].at * length, breadth: sections[id].breadth, depth: sections[id].depth, shape: sections[id].shape, id: `${name}.${id}` }))
     const from = Math.min(fromGap, stations[0]!.d * 0.9)
@@ -117,6 +132,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       return (a!.z + (b!.z - a!.z) * t) / 2
     }
     const rings: Ring[] = samplesBetween(from, to, ds, SUB).map((d) => ({ y: -d, breadth: fx(d), depth: fz(d), shape: fs(d), cx: lean * d, cz: calf ? frontAt(d) - fz(d) / 2 : 0, station: stations.find((s) => Math.abs(s.d - d) < 1e-9)?.id }))
+    // a thigh starts as a dome around the hip joint, inside the pelvis: there is no flat top for the hips to leave showing
+    if (dome) {
+      for (const share of [DOME_STEP, 2 * DOME_STEP]) {
+        const d = from * (1 - share)
+        const round = Math.sqrt(1 - share * share)
+        rings.unshift({ y: -d, breadth: fx(from) * round, depth: fz(from) * round, shape: fs(from), cx: lean * d, cz: 0 })
+      }
+    }
     kit.skin(node, rings, 'body', { name: `skin:${name}` })
   }
 
@@ -161,7 +184,6 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       }
     })
   }
-  const hipsLevel = S.torso.hips
   const ballOf = (id: string, diameter: number): void => {
     kit.ball(at(id), diameter, `joint:${id}`)
   }
@@ -228,14 +250,22 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     }
     switch (def.base) {
       case 'pelvis': {
-        // the basin: from the crotch (a rounded floor under the hips section, between the thighs) up through the hips and the iliac crest to the lumbosacral joint
-        const drop = BASIN_DROP * S.thigh.proximal.at * m.thigh
+        // the pelvis: one lofted piece from the gluteal fold and the crotch up to the lumbosacral joint (pelvis.ts), the thighs growing out of it
         const base = node.position.y
-        const floor = [0, 0.3, 0.6, 0.85].map((t): Ring => {
-          const round = BASIN_FLOOR + (1 - BASIN_FLOOR) * Math.sqrt(1 - (1 - t) ** 2)
-          return { y: -drop * (1 - t), breadth: hipsLevel.breadth * round, depth: hipsLevel.depth * round, shape: hipsLevel.shape, cz: trunkCentre(hipsLevel.height) * round }
+        const hipI = index.get('hipL')!
+        const lean = -end(hipI)[0] / end(hipI)[1]
+        const thighDs = (['proximal', 'mid', 'distal'] as const).map((id) => S.thigh[id].at * m.thigh)
+        const thighX = monotone(thighDs, (['proximal', 'mid', 'distal'] as const).map((id) => extentsOf('thigh', S.thigh[id]).x))
+        const thighZ = monotone(thighDs, (['proximal', 'mid', 'distal'] as const).map((id) => extentsOf('thigh', S.thigh[id]).z))
+        const rings = pelvisRings({
+          top: to[1] - spineGap / 2,
+          trunkAt: (up) => ({ breadth: torsoBreadth(base + up), front: trunkCentre(base + up) + torsoDepth(base + up) / 2, back: torsoDepth(base + up) / 2 - trunkCentre(base + up), shape: torsoShape(base + up) }),
+          fold: GLUTE_FOLD_OF_THIGH * m.thigh,
+          thighStart: Math.min(gapOf(sized('hip', S.thigh.proximal)), thighDs[0]! * 0.9),
+          thighAt: (down) => ({ cx: reference[hipI * 3]! + lean * down, rx: thighX(down) / 2, rz: thighZ(down) / 2 }),
+          segments: PELVIS_SEGMENTS,
         })
-        kit.skin(node, [...floor, ...torsoRings(base, base, base + to[1] - spineGap / 2)], 'body', { end: 'dark', name: 'skin:pelvis' })
+        kit.skin(node, rings, 'body', { end: 'dark', name: 'skin:pelvis', segments: PELVIS_SEGMENTS })
         break
       }
       case 'lumbar': {
@@ -247,15 +277,32 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       case 'thoracic': {
         const base = node.position.y
         spineDisc(node, def.id, base)
-        kit.skin(node, torsoRings(base, base + spineGap / 2, base + to[1]), 'ribs', { start: 'dark', name: 'skin:thoracic' })
+        // above the neck base the trapezius slopes up into the neck: three more rings from the trunk's top section to a little inside the neck's, so the trunk has no flat top beside it
+        const rings = torsoRings(base, base + spineGap / 2, base + to[1])
+        const last = rings[rings.length - 1]!
+        for (let k = 1; k <= TRAPEZIUS_STEPS; k++) {
+          const u = k / TRAPEZIUS_STEPS
+          const w = smooth(u)
+          const lerp = (a: number, b: number): number => a + (b - a) * w
+          const up = TRAPEZIUS_OF_NECK * to[1] * u
+          rings.push({ y: last.y + up, breadth: lerp(last.breadth, TRAPEZIUS_INSIDE * S.neck.breadth), depth: lerp(last.depth, TRAPEZIUS_INSIDE * S.neck.depth), shape: lerp(last.shape ?? 2, S.neck.shape), cz: lerp(last.cz ?? 0, neckCentre(m.cervicaleHeight + up)) })
+        }
+        kit.skin(node, rings, 'ribs', { start: 'dark', name: 'skin:thoracic' })
         break
       }
       case 'neck': {
         // the neck piece: the whole way from the neck-base joint to the skull-base joint, its top inside the head; the joint ball is hidden in it, never wider than the section.
-        // The neck base is inclined (C7 behind, the sternal notch in front, `frontHeight`): the piece goes down to the notch, its front edge on the trunk's front surface there and leaning back to the neck's own axis at C7
-        const ring = (y: number): Ring => ({ y, breadth: S.neck.breadth, depth: S.neck.depth, shape: S.neck.shape, cz: neckCentre(m.cervicaleHeight + y), station: 'neck' })
+        // The neck base is inclined (C7 behind, the sternal notch in front, `frontHeight`): the piece goes down to the notch, its front edge on the trunk's front surface there and leaning back to the neck's own axis at C7.
+        // Above C7 the back of the neck is the nape: it leaves the cervical line and sweeps back to the skull's own surface at the head joint (the curve of the neck into the occiput), the front stays the neck's
+        const top = to[1]
+        const nape = (y: number): number => {
+          const skull = Math.max(S.neck.back, -face.back(Math.max(y - top, -NAPE_AT * m.headHeight)) * NAPE_INSIDE_SKULL)
+          return (skull - S.neck.back) * smooth(y / (top - NAPE_ENDS * m.headHeight))
+        }
+        const ring = (y: number, station?: string): Ring => ({ y, breadth: S.neck.breadth, depth: S.neck.depth + nape(y), shape: S.neck.shape, cz: neckCentre(m.cervicaleHeight + y) - nape(y) / 2, station })
         ballOf(def.id, 0.6 * smallest(S.neck))
-        kit.skin(node, [ring(-neckDrop), ring(-neckDrop / 2), ring(0), ring(to[1] / 2), ring(to[1])], 'body', { start: false, name: 'skin:neck' })
+        const ys = [-neckDrop, -neckDrop / 2, 0, ...[0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 1].map((f) => f * top)]
+        kit.skin(node, ys.map((y) => ring(y, y === 0 ? 'neck' : undefined)), 'body', { start: false, name: 'skin:neck' })
         break
       }
       case 'head':
@@ -304,7 +351,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       case 'hip': {
         const diameter = sized('hip', S.thigh.proximal)
         ballOf(def.id, diameter)
-        limb(node, i, 'thigh', S.thigh, 'thigh', m.thigh, gapOf(diameter), gapOf(sized('knee', S.thigh.distal, S.shank.proximal)))
+        limb(node, i, 'thigh', S.thigh, 'thigh', m.thigh, gapOf(diameter), gapOf(sized('knee', S.thigh.distal, S.shank.proximal)), false, true)
         break
       }
       case 'knee': {

@@ -33,10 +33,12 @@ export const MANNEQUIN_ROW = [
 ] as const
 export type MannequinBodyId = (typeof MANNEQUIN_ROW)[number]['id']
 const measuresOfBody = (body: (typeof MANNEQUIN_ROW)[number]): pure.BodyMeasures => pure.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity })
-/** The label under a body, two lines: stature, sex and muscularity; build and BMI (mass over stature squared). */
-export const bodyLabel = (body: (typeof MANNEQUIN_ROW)[number]): [string, string] => {
+/** The build class the row names a body by: the thin and full ends of the table, the normal class between them; the child is its own class. */
+const buildClassOf = (body: (typeof MANNEQUIN_ROW)[number]): string => (body.id === 'child' ? 'child' : body.id.startsWith('thin') ? 'thin' : body.id.startsWith('full') ? 'full' : 'medium')
+/** The label under a body, three lines: stature, sex and build class; muscularity and the build factor; BMI and mass (mass over stature squared, and the mass itself). */
+export const bodyLabel = (body: (typeof MANNEQUIN_ROW)[number]): [string, string, string] => {
   const m = measuresOfBody(body)
-  return [`${body.stature.toFixed(2)} m  ${body.sex === 'male' ? 'M' : 'F'}  ${body.muscularity}`, `build ${body.build.toFixed(2)}  BMI ${(m.mass / (m.stature * m.stature)).toFixed(1)}`]
+  return [`${body.stature.toFixed(2)} m  ${body.sex === 'male' ? 'M' : 'F'}  build ${buildClassOf(body)}`, `muscle ${body.muscularity}  (build x ${body.build.toFixed(2)})`, `BMI ${(m.mass / (m.stature * m.stature)).toFixed(1)}  mass ${m.mass.toFixed(0)} kg`]
 }
 
 /** The spacing of the row, the board behind it and where the bodies stand: all in metres of the stage. */
@@ -317,10 +319,10 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         const x = (index - (MANNEQUIN_ROW.length - 1) / 2) * ROW_SPACING
         mannequin.root.position.set(x, 0, 0)
         scene.add(mannequin.root)
-        // the label stands on the floor in front of the feet, readable from the front camera
+        // the label hangs below the floor line in front of the feet (never over them), readable from the front camera
         const text = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }))
-        text.scale.set(1, 116 / 512, 1)
-        text.position.set(x, 0.07, 0.55)
+        text.scale.set(1, 156 / 512, 1)
+        text.position.set(x, -0.17, 0.55)
         text.renderOrder = 30
         scene.add(text)
         drawLabel(THREE, text, bodyLabel(body))

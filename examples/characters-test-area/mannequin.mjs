@@ -134,8 +134,31 @@ try {
     process.exit(0)
   }
 
+  // the pelvis and the neck close: the medium man and woman side by side (no tables, no labels), the pelvis from the side, the back and the front, the neck from the side
+  const closeups = async () => {
+    await run(() => { const m = /** @type {any} */ (window).__mannequin; m.setStageVisible(false); m.setRowVisible(true) })
+    await run(() => window.__mannequin.arrange(['average_m', 'average_f'], 0.8, false))
+    for (const [name, yaw] of /** @type {[string, number][]} */ ([['side', SIDE], ['back', BACK], ['front', FRONT]])) {
+      await run((y) => window.__mannequin.turn(y), yaw)
+      await frame([0, 0.88, 0], 0.8, 8)
+      await shot(`pelvis-${name}.png`)
+    }
+    await run(() => window.__mannequin.arrange(['average_m', 'average_f'], 0.45, false))
+    await run((y) => window.__mannequin.turn(y), SIDE)
+    await frame([0, 1.5, 0], 0.55, 6)
+    await shot('neck-side.png')
+    await run((y) => window.__mannequin.turn(y), FRONT)
+    await frame([0, 1.5, 0], 0.55, 6)
+    await shot('neck-front.png')
+  }
+  if (process.env.MANNEQUIN_ONLY === 'close') {
+    await closeups()
+    console.log(`mannequin: ${written.length} prints in ${out}`)
+    await opened.browser.close()
+    process.exit(0)
+  }
   const VIEWS = /** @type {[string, number][]} */ ([['front', FRONT], ['side', SIDE], ['back', BACK]])
-  /** The table under a body, drawn over the page at the screen x of the body (the camera looks at x = 0 with `ppm` pixels per metre): the ranked ratios, model | sourced. @param {{ x: number, title: string, rows: { name: string, model: number, sourced: number }[] }[]} tables @param {number} ppm */
+  /** The table beside a body, drawn over the page at the screen x it is given (the camera looks at x = 0 with `ppm` pixels per metre; the labels hang under the feet, so the tables stand at the sides): the ranked ratios, model | sourced. @param {{ x: number, title: string, rows: { name: string, model: number, sourced: number }[] }[]} tables @param {number} ppm */
   const overlay = (tables, ppm) => run(([list, scale]) => {
     document.getElementById('mq-tables')?.remove()
     const host = document.createElement('div')
@@ -143,7 +166,7 @@ try {
     host.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;font:14px monospace;color:#fff'
     for (const t of list) {
       const box = document.createElement('div')
-      box.style.cssText = `position:absolute;top:688px;width:400px;left:${Math.round(window.innerWidth / 2 + t.x * scale - 200)}px;background:rgba(20,20,20,0.85);padding:4px 8px;box-sizing:border-box`
+      box.style.cssText = `position:absolute;top:300px;width:400px;left:${Math.round(window.innerWidth / 2 + t.x * scale - 200)}px;background:rgba(20,20,20,0.85);padding:4px 8px;box-sizing:border-box`
       box.innerHTML = `<b>${t.title}</b> (model | sourced)<br>${t.rows.map((r) => `${r.name.padEnd(24, ' ').replace(/ /g, '&nbsp;')}${r.model.toFixed(3)} | ${r.sourced.toFixed(3)}`).join('<br>')}`
       host.appendChild(box)
     }
@@ -168,7 +191,7 @@ try {
     await run(([a, labels]) => window.__mannequin.arrange(a, 1.1, labels), [ids, tables])
     await run((y) => window.__mannequin.turn(y), yaw)
     await frame([0, 0.62, 0], 2.7, 12)
-    if (tables) await overlay(await Promise.all(ids.map(async (id, k) => ({ x: (k - (ids.length - 1) / 2) * 1.1, title: id, rows: await run((i) => window.__mannequin.ratiosOf(i), id) }))), PPM)
+    if (tables) await overlay(await Promise.all(ids.map(async (id, k) => ({ x: (k === 0 ? -1 : 1) * 1.75, title: id, rows: await run((i) => window.__mannequin.ratiosOf(i), id) }))), PPM)
     await shot(file)
     await clearOverlay()
   }
@@ -187,6 +210,7 @@ try {
   for (const [id, name, views] of /** @type {[string, string, [string, number][]][]} */ ([
     ['average_m', 'male', [['front', FRONT], ['side', SIDE], ['back', BACK]]],
     ['average_f', 'female', [['front', FRONT], ['side', SIDE], ['back', BACK]]],
+    ['child', 'child', [['front', FRONT], ['side', SIDE], ['back', BACK]]],
   ])) {
     await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), id)
     await seek('arm_sweep', 0)
@@ -197,20 +221,8 @@ try {
     }
   }
 
-  // the pelvis and the neck close, the medium male: the basin and its hips from the front, the neck piece and the head on it from the side
-  await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), 'average_m')
-  await seek('arm_sweep', 0)
-  const pelvis = await where('pelvis')
-  await run((y) => /** @type {any} */ (window).__mannequin.turn(y), FRONT)
-  await frame([pelvis[0], pelvis[1] + 0.02, pelvis[2]], 0.55, 6)
-  await shot('pelvis-front.png')
-  const neck = await where('neck')
-  await run((y) => /** @type {any} */ (window).__mannequin.turn(y), SIDE)
-  await frame([neck[0], neck[1] + 0.05, neck[2]], 0.45, 6)
-  await shot('neck-side.png')
-  await run((y) => /** @type {any} */ (window).__mannequin.turn(y), FRONT)
-  await frame([neck[0], neck[1] + 0.05, neck[2]], 0.45, 6)
-  await shot('neck-front.png')
+  await closeups()
+  await run(() => { const m = /** @type {any} */ (window).__mannequin; m.setRowVisible(false); m.setStageVisible(true, false) })
 
   // the head close: front, side, and the jaw open (side)
   await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), 'average_m')

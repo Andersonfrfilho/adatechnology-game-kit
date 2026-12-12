@@ -17,6 +17,8 @@ export type Ring = {
   readonly shape?: number
   /** The squareness of the front half (z > 0) of the ring: 2 is the ellipse, more is a flatter face with the same breadth and depth (default the ring's `shape`). */
   readonly frontPower?: number
+  /** The ring as explicit points (x, z), one per vertex of the loft, in the order of the angle (k = 0 straight ahead, turning towards +x); it replaces the superellipse (breadth and depth are then only what the ring is declared to measure). */
+  readonly outline?: readonly (readonly [number, number])[]
   /** The measure this ring is (a section id such as `thigh.proximal`), kept so a check can find it again. */
   readonly station?: string
 }
@@ -26,7 +28,7 @@ export const RING_SEGMENTS = 24
 const TAU = Math.PI * 2
 
 /** A point of the ring at angle `a` (0 straight ahead, +z): the superellipse of the ring's `shape` (its front half of `frontPower` when the ring asks for it). */
-const ringPoint = (r: Ring, a: number): [number, number] => {
+export const ringPoint = (r: Ring, a: number): [number, number] => {
   const s = Math.sin(a)
   const c = Math.cos(a)
   const n = r.shape ?? 2
@@ -88,7 +90,7 @@ export const loftGeometry = (THREE: Three, rings: readonly Ring[], caps: LoftCap
   const indices: number[] = []
   for (const r of rings) {
     for (let k = 0; k < n; k++) {
-      const [x, z] = ringPoint(r, (k / n) * TAU)
+      const [x, z] = r.outline?.[k] ?? ringPoint(r, (k / n) * TAU)
       positions.push(x, r.y, z)
     }
   }
@@ -109,7 +111,7 @@ export const loftGeometry = (THREE: Three, rings: readonly Ring[], caps: LoftCap
     positions.push(ring.cx ?? 0, ring.y, ring.cz ?? 0)
     const first = positions.length / 3
     for (let k = 0; k < n; k++) {
-      const [x, z] = ringPoint(ring, (k / n) * TAU)
+      const [x, z] = ring.outline?.[k] ?? ringPoint(ring, (k / n) * TAU)
       positions.push(x, ring.y, z)
     }
     for (let k = 0; k < n; k++) {

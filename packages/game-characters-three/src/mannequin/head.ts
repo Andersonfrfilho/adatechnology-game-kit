@@ -163,6 +163,6 @@ export const createFace = (input: FaceInput) => {
     kit.ellipsoid(node, [0, yMouth - 0.36 * R, facePlane + 0.1 * R], [1.5 * R, 0.36 * R, 0.6 * R], 'lid', 'lip-lower')
   }
 
-  return { cy, semi: [semiB, semiH, semiL] as V3, cz: 0, facePlane, yMouth, front, drawHead, drawJaw, hairAnchors: hairAnchors() }
+  return { cy, semi: [semiB, semiH, semiL] as V3, cz: 0, facePlane, yMouth, front, back, drawHead, drawJaw, hairAnchors: hairAnchors() }
 }
 export type Face = ReturnType<typeof createFace>
