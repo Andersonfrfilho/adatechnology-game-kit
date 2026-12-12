@@ -269,8 +269,8 @@
 ]},
 {"id":"molotov","steps":[
 {"step":"draw","shots":0,"rounds":0,"uses":"","ammo":3,"reserve":0,"heat":0,"events":"draw:start@0 draw:end@0.35"},
-{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"throw×1","ammo":2,"reserve":0,"heat":0,"events":"cook:light@1 cook:start@2.2 cook:throw@2.2"},
-{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"throw×2","ammo":0,"reserve":0,"heat":0,"events":"cook:light@5.18 cook:start@6.38 cook:throw@6.38 cook:light@7.07 cook:start@8.27 cook:throw@8.27"},
+{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"throw×1","ammo":2,"reserve":0,"heat":0,"events":"cook:light@1 cook:start@2.2 draw:start@2.2 cook:throw@2.2 draw:end@2.55"},
+{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"throw×2","ammo":0,"reserve":0,"heat":0,"events":"cook:light@5.18 cook:start@6.38 draw:start@6.38 cook:throw@6.38 draw:end@6.73 cook:light@7.07 cook:start@8.27 draw:start@8.27 cook:throw@8.27 draw:end@8.62"},
 {"step":"reload:auto:refused","shots":0,"rounds":0,"uses":"","ammo":0,"reserve":0,"heat":0,"events":""}
 ]},
 {"id":"cutting_torch","steps":[
@@ -285,14 +285,14 @@
 ]},
 {"id":"frag_grenade","steps":[
 {"step":"draw","shots":0,"rounds":0,"uses":"","ammo":3,"reserve":0,"heat":0,"events":"draw:start@0 draw:end@0.35"},
-{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"throw×1","ammo":2,"reserve":0,"heat":0,"events":"cook:start@1 cook:throw@1"},
-{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"throw×2","ammo":0,"reserve":0,"heat":0,"events":"cook:start@4 cook:throw@4 cook:start@4.7 cook:throw@4.7"},
+{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"throw×1","ammo":2,"reserve":0,"heat":0,"events":"cook:start@1 draw:start@1 cook:throw@1 draw:end@1.35"},
+{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"throw×2","ammo":0,"reserve":0,"heat":0,"events":"cook:start@4 draw:start@4 cook:throw@4 draw:end@4.35 cook:start@4.7 draw:start@4.7 cook:throw@4.7 draw:end@5.05"},
 {"step":"reload:auto:refused","shots":0,"rounds":0,"uses":"","ammo":0,"reserve":0,"heat":0,"events":""}
 ]},
 {"id":"pipe_bomb","steps":[
 {"step":"draw","shots":0,"rounds":0,"uses":"","ammo":3,"reserve":0,"heat":0,"events":"draw:start@0 draw:end@0.35"},
-{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"throw×1","ammo":2,"reserve":0,"heat":0,"events":"cook:start@1 cook:throw@1"},
-{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"throw×2","ammo":0,"reserve":0,"heat":0,"events":"cook:start@4 cook:throw@4 cook:start@4.7 cook:throw@4.7"},
+{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"throw×1","ammo":2,"reserve":0,"heat":0,"events":"cook:start@1 draw:start@1 cook:throw@1 draw:end@1.35"},
+{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"throw×2","ammo":0,"reserve":0,"heat":0,"events":"cook:start@4 draw:start@4 cook:throw@4 draw:end@4.35 cook:start@4.7 draw:start@4.7 cook:throw@4.7 draw:end@5.05"},
 {"step":"reload:auto:refused","shots":0,"rounds":0,"uses":"","ammo":0,"reserve":0,"heat":0,"events":""}
 ]},
 {"id":"screwdriver","steps":[
@@ -1749,38 +1749,38 @@
 ]},
 {"id":"flashbang","steps":[
 {"step":"draw","shots":0,"rounds":0,"uses":"","ammo":3,"reserve":0,"heat":0,"events":"draw:start@0 draw:end@0.35"},
-{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"throw×1","ammo":2,"reserve":0,"heat":0,"events":"cook:start@1 cook:throw@1"},
-{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"throw×2","ammo":0,"reserve":0,"heat":0,"events":"cook:start@4 cook:throw@4 cook:start@4.7 cook:throw@4.7"},
+{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"throw×1","ammo":2,"reserve":0,"heat":0,"events":"cook:start@1 draw:start@1 cook:throw@1 draw:end@1.35"},
+{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"throw×2","ammo":0,"reserve":0,"heat":0,"events":"cook:start@4 draw:start@4 cook:throw@4 draw:end@4.35 cook:start@4.7 draw:start@4.7 cook:throw@4.7 draw:end@5.05"},
 {"step":"reload:auto:refused","shots":0,"rounds":0,"uses":"","ammo":0,"reserve":0,"heat":0,"events":""}
 ]},
 {"id":"dynamite","steps":[
 {"step":"draw","shots":0,"rounds":0,"uses":"","ammo":3,"reserve":0,"heat":0,"events":"draw:start@0 draw:end@0.35"},
-{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"throw×1","ammo":2,"reserve":0,"heat":0,"events":"cook:start@1 cook:throw@1"},
-{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"throw×2","ammo":0,"reserve":0,"heat":0,"events":"cook:start@4 cook:throw@4 cook:start@4.7 cook:throw@4.7"},
+{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"throw×1","ammo":2,"reserve":0,"heat":0,"events":"cook:start@1 draw:start@1 cook:throw@1 draw:end@1.35"},
+{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"throw×2","ammo":0,"reserve":0,"heat":0,"events":"cook:start@4 draw:start@4 cook:throw@4 draw:end@4.35 cook:start@4.7 draw:start@4.7 cook:throw@4.7 draw:end@5.05"},
 {"step":"reload:auto:refused","shots":0,"rounds":0,"uses":"","ammo":0,"reserve":0,"heat":0,"events":""}
 ]},
 {"id":"c4","steps":[
 {"step":"draw","shots":0,"rounds":0,"uses":"","ammo":3,"reserve":0,"heat":0,"events":"draw:start@0 draw:end@0.35"},
-{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"place×1","ammo":2,"reserve":0,"heat":0,"events":""},
-{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"place×2","ammo":0,"reserve":0,"heat":0,"events":""},
+{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"place×1","ammo":2,"reserve":0,"heat":0,"events":"draw:start@1 draw:end@1.35"},
+{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"place×2","ammo":0,"reserve":0,"heat":0,"events":"draw:start@4 draw:end@4.35 draw:start@4.7 draw:end@5.05"},
 {"step":"reload:auto:refused","shots":0,"rounds":0,"uses":"","ammo":0,"reserve":0,"heat":0,"events":""}
 ]},
 {"id":"claymore","steps":[
 {"step":"draw","shots":0,"rounds":0,"uses":"","ammo":3,"reserve":0,"heat":0,"events":"draw:start@0 draw:end@0.35"},
-{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"place×1","ammo":2,"reserve":0,"heat":0,"events":""},
-{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"place×2","ammo":0,"reserve":0,"heat":0,"events":""},
+{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"place×1","ammo":2,"reserve":0,"heat":0,"events":"draw:start@1 draw:end@1.35"},
+{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"place×2","ammo":0,"reserve":0,"heat":0,"events":"draw:start@4 draw:end@4.35 draw:start@4.7 draw:end@5.05"},
 {"step":"reload:auto:refused","shots":0,"rounds":0,"uses":"","ammo":0,"reserve":0,"heat":0,"events":""}
 ]},
 {"id":"semtex","steps":[
 {"step":"draw","shots":0,"rounds":0,"uses":"","ammo":3,"reserve":0,"heat":0,"events":"draw:start@0 draw:end@0.35"},
-{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"place×1","ammo":2,"reserve":0,"heat":0,"events":""},
-{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"place×2","ammo":0,"reserve":0,"heat":0,"events":""},
+{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"place×1","ammo":2,"reserve":0,"heat":0,"events":"draw:start@1 draw:end@1.35"},
+{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"place×2","ammo":0,"reserve":0,"heat":0,"events":"draw:start@4 draw:end@4.35 draw:start@4.7 draw:end@5.05"},
 {"step":"reload:auto:refused","shots":0,"rounds":0,"uses":"","ammo":0,"reserve":0,"heat":0,"events":""}
 ]},
 {"id":"smoke_grenade","steps":[
 {"step":"draw","shots":0,"rounds":0,"uses":"","ammo":3,"reserve":0,"heat":0,"events":"draw:start@0 draw:end@0.35"},
-{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"throw×1","ammo":2,"reserve":0,"heat":0,"events":"cook:start@1 cook:throw@1"},
-{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"throw×2","ammo":0,"reserve":0,"heat":0,"events":"cook:start@4 cook:throw@4 cook:start@4.7 cook:throw@4.7"},
+{"step":"use","status":"ok","shots":0,"rounds":0,"uses":"throw×1","ammo":2,"reserve":0,"heat":0,"events":"cook:start@1 draw:start@1 cook:throw@1 draw:end@1.35"},
+{"step":"empty","status":"empty","shots":0,"rounds":0,"uses":"throw×2","ammo":0,"reserve":0,"heat":0,"events":"cook:start@4 draw:start@4 cook:throw@4 draw:end@4.35 cook:start@4.7 draw:start@4.7 cook:throw@4.7 draw:end@5.05"},
 {"step":"reload:auto:refused","shots":0,"rounds":0,"uses":"","ammo":0,"reserve":0,"heat":0,"events":""}
 ]},
 {"id":"tactical_knife","steps":[

@@ -134,6 +134,12 @@ export class WeaponRuntime extends WeaponFirearm implements WeaponState {
     return result('ok', { uses: [{ kind: 'extinguish', range: a.range, coolC: a.coolC, duration, origin, direction: dir }], noise: a.noise })
   }
 
+  /** One of the stack leaves the hand: the next is drawn (`rules.draw`) and the trigger answers `drawing` until it is in the hand, as for any weapon put in hand. */
+  protected spendThrown(): void {
+    this._ammo -= 1
+    this.draw()
+  }
+
   /** The fuse of this throw: sampled from the explosive when it has a range or a burn, else the fixed one of the action. */
   protected sampleThrowFuse(a: Extract<WeaponAction, { kind: 'throwable' }>): number {
     return (this.explosive ? sampleFuse(this.explosive, this.fuseRng, this.fuseLengthOverride) : undefined) ?? a.fuse
@@ -150,7 +156,7 @@ export class WeaponRuntime extends WeaponFirearm implements WeaponState {
     if (this._ammo <= 0) return result('empty')
     const fuse = this.sampleThrowFuse(a)
     if (fuse <= 0 || isPlaced(this.explosive, fuse, this.rules.explosives)) {
-      this._ammo -= 1
+      this.spendThrown()
       return this.throwUse(a, origin, dir, fuse)
     }
     const lighting = this.explosive?.ignition?.seconds ?? 0
@@ -174,7 +180,7 @@ export class WeaponRuntime extends WeaponFirearm implements WeaponState {
 
   protected burstInHand(a: Extract<WeaponAction, { kind: 'throwable' }>, cook: NonNullable<WeaponCore['cook']>, origin: Vec3, dir: Vec3): TriggerResult {
     this.cook = null
-    this._ammo -= 1
+    this.spendThrown()
     this.emit({ type: 'cook', phase: 'burst', fuse: 0, at: cook.start + cook.fuse })
     return this.throwUse(a, origin, dir, 0, { cooked: cook.fuse, inHand: true })
   }
@@ -199,7 +205,7 @@ export class WeaponRuntime extends WeaponFirearm implements WeaponState {
     }
     if (held >= cook.fuse - EPS) return this.burstInHand(a, cook, from, dir)
     this.cook = null
-    this._ammo -= 1
+    this.spendThrown()
     const remaining = cook.fuse - held
     this.emit({ type: 'cook', phase: 'throw', fuse: remaining, at: this.clock })
     return this.throwUse(a, from, dir, remaining, { cooked: held })
