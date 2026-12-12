@@ -562,6 +562,8 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   }
 
   // a throwable of a stack leaves the hand with the throw: the hand is empty while the next one is drawn, and stays empty with none left (the rule's `ammo`, `draw`)
+  // the core lets the next throw go when the draw is done within 1e-9 s (`EPS` of `game-weapons`): the hand shows it on the same frame, never later
+  const DRAW_DONE = 1e-9
   let stackSeen = -1
   let drawLeft = 0
   const showStack = (dt: number): void => {
@@ -570,7 +572,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     if (stackSeen >= 0 && (ammo < stackSeen || (stackSeen === 0 && ammo > 0))) drawLeft = arsenal.rules.draw
     stackSeen = ammo
     drawLeft = Math.max(0, drawLeft - dt)
-    const shown = ammo > 0 && drawLeft <= 0
+    const shown = ammo > 0 && drawLeft <= DRAW_DONE
     if (model.visible === shown) return
     model.visible = shown
     if (shown) fillVessel(def, model)
