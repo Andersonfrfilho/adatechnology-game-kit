@@ -182,11 +182,15 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         readonly lumbarBand: number
         /** The piece's top (pelvis frame), under the lowest ribs. */
         readonly top: number
+        /** The vertices of the top ring (the first of the mesh): the seam shared with the thoracic piece. */
+        readonly seam: number
       }
     | undefined
 
   /** The lower trunk's top ring (x, z of each vertex): the thoracic piece's bottom ring is these same vertices, so the seam between the two pieces is one set of vertices. */
   let lowerTop: readonly (readonly [number, number])[] | undefined
+  /** The thoracic piece, whose bottom ring is the lower trunk's top ring: the two pieces share the seam's normals (see `shareSeamNormals`). */
+  let thoracicSkin: THREE_NS.Mesh | undefined
   // ---- torso: one loft through the levels, cut into the pieces the spine joints need
   const levels = Object.entries(S.torso)
     .map(([id, level]) => ({ id: `torso.${id}`, ...level }))
@@ -331,7 +335,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const hipY = reference[hipI * 3 + 1]! - base
         const rigid = new Uint8Array(built.thighSide.length)
         for (let v = 0; v < rigid.length; v++) if (built.thighSide[v] !== 0 && built.positions[v * 3 + 1]! <= built.crotchY + 1e-9) rigid[v] = 1
-        lower = { mesh, rest: built.positions, share: built.share, crotchRings: [built.crotchRings.L, built.crotchRings.R], thighSide: built.thighSide, columns: built.columns, copies: built.copies, rigid, hipY, drop: hipY - built.crotchY, lumbarY: to[1], lumbarBand: LUMBAR_BLEND_GAPS * spineGap, top }
+        lower = { mesh, rest: built.positions, share: built.share, crotchRings: [built.crotchRings.L, built.crotchRings.R], thighSide: built.thighSide, columns: built.columns, copies: built.copies, rigid, hipY, drop: hipY - built.crotchY, lumbarY: to[1], lumbarBand: LUMBAR_BLEND_GAPS * spineGap, top, seam: built.rings[0]!.outline!.length }
         break
       }
       case 'lumbar':
@@ -356,7 +360,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const up = TRAPEZIUS_OF_NECK * neckLength * u
           rings.push({ y: last.y + up, breadth: lerp(last.breadth, TRAPEZIUS_INSIDE * S.neck.breadth), depth: lerp(last.depth, TRAPEZIUS_INSIDE * S.neck.depth), shape: lerp(last.shape ?? 2, S.neck.shape), cz: lerp(last.cz ?? 0, neckCentre(m.cervicaleHeight + up)) })
         }
-        kit.skin(node, rings, 'ribs', { start: 'dark', name: 'skin:thoracic', segments: lowerTop?.length })
+        thoracicSkin = kit.skin(node, rings, 'ribs', { start: 'dark', name: 'skin:thoracic', segments: lowerTop?.length })
         break
       }
       case 'neck': {
@@ -747,6 +751,36 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     piece.mesh.geometry.computeBoundingBox()
   }
 
+  /**
+   * The seam between the lower trunk and the thoracic piece is one ring of vertices (the lower trunk's top ring is the thoracic piece's bottom ring), and each piece smooths its normals
+   * over its own triangles only: each saw one side of the surface at the ring, the two normals differed and the waist read as a line. Both pieces take the one normal of the joined surface
+   * there, the mean of the two one-sided ones, in the world of the frame (the two nodes turn differently when the trunk bends). The caps are separate vertices and add nothing to it.
+   */
+  const seamRest: Float32Array | undefined = thoracicSkin && lower ? Float32Array.from((thoracicSkin.geometry.getAttribute('normal') as THREE_NS.BufferAttribute).array.slice(0, lower.seam * 3)) : undefined
+  const shareSeamNormals = (): void => {
+    if (!lower || !thoracicSkin || !seamRest) return
+    const lowerNormals = lower.mesh.geometry.getAttribute('normal') as THREE_NS.BufferAttribute
+    const upperNormals = thoracicSkin.geometry.getAttribute('normal') as THREE_NS.BufferAttribute
+    const lowerTurn = at('pelvis').quaternion
+    const upperTurn = at('thoracic').quaternion
+    const lowerBack = lowerTurn.clone().invert()
+    const upperBack = upperTurn.clone().invert()
+    const a = new THREE.Vector3()
+    const b = new THREE.Vector3()
+    for (let v = 0; v < lower.seam; v++) {
+      a.fromBufferAttribute(lowerNormals, v).applyQuaternion(lowerTurn)
+      b.set(seamRest[v * 3]!, seamRest[v * 3 + 1]!, seamRest[v * 3 + 2]!).applyQuaternion(upperTurn)
+      a.add(b).normalize()
+      b.copy(a).applyQuaternion(upperBack)
+      upperNormals.setXYZ(v, b.x, b.y, b.z)
+      a.applyQuaternion(lowerBack)
+      lowerNormals.setXYZ(v, a.x, a.y, a.z)
+    }
+    lowerNormals.needsUpdate = true
+    upperNormals.needsUpdate = true
+  }
+  shareSeamNormals()
+
   return {
     root,
     nodes,
@@ -761,7 +795,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         node.position.set(posed.position[i * 3]!, posed.position[i * 3 + 1]!, posed.position[i * 3 + 2]!)
         node.quaternion.set(posed.orientation[i * 4]!, posed.orientation[i * 4 + 1]!, posed.orientation[i * 4 + 2]!, posed.orientation[i * 4 + 3]!)
       }
-      if (lower) skinLower(lower)
+      if (lower) {
+        skinLower(lower)
+        shareSeamNormals()
+      }
       layers.update(posed)
     },
     setEyelids,
