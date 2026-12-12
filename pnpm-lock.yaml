@@ -2165,9 +2165,6 @@ importers:
       '@adatechnology/game-load-path':
         specifier: workspace:^
         version: link:../game-load-path
-      '@adatechnology/game-shapes':
-        specifier: workspace:^
-        version: link:../game-shapes
       '@adatechnology/game-vegetation-species':
         specifier: workspace:^
         version: link:../game-vegetation-species
