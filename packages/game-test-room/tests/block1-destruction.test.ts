@@ -50,9 +50,16 @@ describe('Bloco 1 destruction regressions across household and yard items', () =
     runFor(blastRoom, 0.1)
     const bBox = new THREE.Box3().setFromObject(sb.root)
     const bCenter = bBox.getCenter(new THREE.Vector3())
+    const pieces: Array<{ part: string; size: [number, number, number] }> = []
+    blastRoom.world.on('fracture', (ev) => {
+      if (ev.type === 'fracture') for (const f of ev.fragments) pieces.push({ part: f.part, size: f.size })
+    })
     detonate(blastRoom, [bCenter.x, 0.25, bBox.max.z + 0.5], 'm67')
     const brokenOnBlast = blastRoom.world.ids().flatMap((id) => blastRoom.world.state(id)?.parts ?? []).filter((p) => p.status === 'broken')
     expect(brokenOnBlast.length).toBeGreaterThanOrEqual(3)
+    // what the eye sees of a casing of sheet that broke: thin scraps, not solid red slabs as deep as the tray is drawn (the pieces of the steel the renderer draws as bent sheet)
+    expect(pieces.length).toBeGreaterThanOrEqual(6)
+    expect(pieces.filter((f) => Math.min(...f.size) > 0.01)).toEqual([])
     blastRoom.dispose()
   }, 30000)
 

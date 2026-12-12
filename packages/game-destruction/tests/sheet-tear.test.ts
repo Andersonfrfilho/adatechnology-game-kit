@@ -49,3 +49,25 @@ describe('a thin wall of ductile metal rips under blows that add up to its work 
     expect(blowsUntilBroken('wood_soft', 0.0012, [0.5, 0.3, 0.3]).blows).toBeLessThan(MAX_BLOWS)
   })
 })
+
+describe('a casing of sheet metal that rips comes apart in pieces of sheet, not in blocks as thick as the casing is deep', () => {
+  it('a 1.2 mm steel tray 7 cm deep tears into scraps one wall thick (what the renderer draws as bent sheet), never solid slabs', () => {
+    const world = createDestruction()
+    const size: Vec3 = [0.36, 0.07, 0.27]
+    world.add({ name: 'tray', parts: [box('steel', 0.0012, size)], joints: [] }, { id: 'tray' })
+    const pieces: Array<{ shape: string; size: Vec3 }> = []
+    world.on('fracture', (ev) => {
+      if (ev.type === 'fracture') for (const f of ev.fragments) pieces.push({ shape: f.shape, size: f.size })
+    })
+    for (let i = 0; i < MAX_BLOWS && world.part('tray', 'part')?.status !== 'broken'; i++) {
+      world.hit('tray', { type: 'blunt', point: [0, size[1] / 2, size[2] / 2], direction: [0, 0, -1], energy: BLOW, radius: 0.1, source: 'test' })
+    }
+    expect(world.part('tray', 'part')?.status).toBe('broken')
+    expect(pieces.length).toBeGreaterThanOrEqual(3)
+    for (const piece of pieces) {
+      expect(piece.shape).toBe('scrap')
+      expect(Math.min(...piece.size)).toBeLessThanOrEqual(0.0012 + 1e-9)
+    }
+  })
+
+})

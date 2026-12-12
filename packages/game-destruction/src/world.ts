@@ -5549,7 +5549,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       return
     }
     const ex = p.spec.explodes
-    const style = force ?? (p.snap ? 'snap' : p.mat.fracture === 'none' ? 'snap' : p.mat.fracture)
+    // a metal that never fractures (steel, aluminium, copper) breaks by tearing: a wall of sheet (`thickness` under the part's shortest side: a casing drawn as a solid box)
+    // tears into scraps of that wall, which the renderer draws as bent sheet, not into slabs as deep as the box it is drawn with; a solid piece of it snaps in lumps
+    const shell = p.thickness < Math.min(p.dims[0], p.dims[1], p.dims[2]) - 1e-6
+    const style = force ?? (p.snap ? 'snap' : p.mat.fracture === 'none' ? (shell ? 'tear' : 'snap') : p.mat.fracture)
     const { c, q } = partXf(o, p)
     const hitW = origin ?? c
     const grain = p.spec.grain ? AXIS[p.spec.grain] : undefined
