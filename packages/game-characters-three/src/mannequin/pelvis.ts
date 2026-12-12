@@ -11,8 +11,7 @@ const TAU = Math.PI * 2
  *   split (a share of the hips' back depth at the crotch);
  * - where the trunk ring splits into the two thighs (a share of the way from the crotch up to the hip joints), and how deep the gluteal fold tucks the back of the thigh in under
  *   the buttock (a share of the thigh's depth);
- * - how the vertices crowd at the back midline (the cleft) and the front midline (the pubic mound): their weight along the outline, inside a band of the cleft's half width;
- * - the skinning: how far above the hip joints the thigh starts to pull the surface (a share of the drop from the hip joints to the crotch).
+ * - how the vertices crowd at the back midline (the cleft) and the front midline (the pubic mound): their weight along the outline, inside a band of the cleft's half width.
  */
 const CLEFT_OF_DEPTH = 0.1
 const CLEFT_HALF_OF_BREADTH = 0.08
@@ -22,12 +21,10 @@ const BUTTOCK_ROUND = 0.25
 const SPLIT_OF_DROP = 0.4
 const FOLD_OF_THIGH_DEPTH = 0.025
 const MIDLINE_CROWD = 3
-const BLEND_ABOVE_OF_DROP = 1
-/** The hip's share runs from the ray this far below the joint's horizontal (all its) to this far above (none), radians: a span wider than the hip's widest turn. */
-const BLEND_BOTTOM_ANGLE = -1.25
-const BLEND_TOP_ANGLE = 1.25
-/** How far across the midline a hip's crease reaches (a share of the hip joint's distance from it): beyond it the other hip's crease alone shapes the surface. */
-const CREASE_ACROSS = 0.3
+/** Over how many radians about the hips' side axis, beyond the crotch rings, a vertex's share goes from its own thigh's to the trunk's (see the shares). */
+const SHARE_FADE = 1.6
+/** Around the thighs, the band across the midline over which the share goes from one hip's to the other's (a share of the hip joint's distance from the midline): this at the split, narrowing to the gap between the crotch rings at the crotch. */
+const BAND_OF_HIP = 0.25
 /** The thigh rings between the split and the crotch: how far along (0 split, 1 crotch) and how much of the gluteal fold each carries. */
 const THIGH_STEPS = [
   { w: 0.35, fold: 0.6 },
@@ -59,13 +56,8 @@ export type LowerTrunk = {
   readonly indices: readonly number[]
   /** Triangles before this index (x3) are the skin, the rest the top cap. */
   readonly capStart: number
-  /** Per vertex, the weights of the pelvis, the left hip and the right hip (they sum to 1). */
-  readonly weights: Float32Array
-  /**
-   * Per vertex, its side of each hip's crease (left, right): positive on the trunk's side (above the hip joint at rest), negative on the thigh's, the size how much the crease may
-   * move it (none on the crotch rings, where the thigh piece starts; fading out towards the other hip across the midline).
-   */
-  readonly crease: Float32Array
+  /** Per vertex, the share of the left hip's turn and of the right hip's it takes (they sum to 1: half and half on the midline, all of its hip's on a crotch ring). */
+  readonly share: Float32Array
   /** The trunk rings (top to the split), for the checks that read sections. */
   readonly rings: readonly Ring[]
   /** The pelvis-node heights of the split and of the crotch (the saddle's lowest point, the thighs' crotch station). */
@@ -95,8 +87,8 @@ const fitted = (points: readonly Point[], breadth: number, depth: number, cz: nu
  *   crossing surface, every edge has exactly two triangles;
  * - below the split each thigh ring is carried onto the thigh's crotch section (the measures' `proximal` station, at the crotch), the back tucked in on the way (the gluteal fold),
  *   the front sloping from the mound into the groin on each side (the inguinal V); the thigh piece starts on that ring.
- * The skin follows three bones: the pelvis, and each hip from a little above the hip joints (none) down to the crotch ring (all of it, so the thigh piece meets it at every pose), its
- * side share going from half on the midline to all of it at the hip joint's x.
+ * The skin follows three bones (the fold is the skinning's, in mannequin.ts): each vertex takes a share of each hip's turn, all of its hip's on its crotch ring (so the thigh piece
+ * meets it at every pose), half and half on the midline going to all of its side's at the hip joint's x.
  */
 export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   const n = spec.segments
@@ -261,55 +253,39 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   const capStart = indices.length
   fan(trunk[0]!, true)
 
-  // ---- weights: the hips pull from a little above their joints down to the crotch ring, each on its own side (half on the midline)
+  // ---- shares: how much of each hip's turn a vertex takes (the fold itself is the skinning's, mannequin.ts). Around each thigh, inside the angles about the hips' side axis that
+  // hold the crotch rings, a vertex is its side's hip's alone (all of it from the midline's first hair on: the two crotch rings nearly touch there); away from the thighs a vertex
+  // goes from half and half on the midline to all of its side's at the hip joint's x; between the two, the angle fades one into the other. A share is a function of the vertex's
+  // place across the body, its angle about the side axis and nothing else, so the skinning's fold, which keeps both, cannot carry one vertex past another
   const count = pos.length / 3
-  const weights = new Float32Array(count * 3)
-  const own = new Map<number, 1 | -1>()
-  const ringOf = new Map<number, number>()
-  const belongs = (v: number, side: 1 | -1, r: number): void => {
-    own.set(v, side)
-    ringOf.set(v, r)
+  const share = new Float32Array(count * 2)
+  const angleOf = (v: number): number => Math.atan2(-(pos[v * 3 + 2]! - hz), -(pos[v * 3 + 1]! - hy))
+  let low = 0
+  let high = 0
+  let inner = Infinity
+  for (const thigh of thighs) {
+    for (const v of thigh[thigh.length - 1]!) {
+      low = Math.min(low, angleOf(v))
+      high = Math.max(high, angleOf(v))
+      inner = Math.min(inner, Math.abs(pos[v * 3]!))
+    }
   }
-  thighs.forEach((thigh, t) => thigh.slice(1).forEach((ring, r) => ring.forEach((v) => belongs(v, t === 0 ? 1 : -1, (r + 1) / (thigh.length - 1)))))
-  // the crotch rings' caps belong to their thigh
-  capCentres.forEach((v, t) => {
-    belongs(v, t === 0 ? 1 : -1, 1)
-    copies[t]![1].forEach((c) => belongs(c, t === 0 ? 1 : -1, 1))
-  })
-  // the share of the hip follows the angle about the joint's axis (its elevation seen from the side), not the height: points on one ray from the joint turn together, so the
-  // surface beside the joint (where rows of different heights lie close to the axis) does not shear over itself; the blend spans more than the widest turn (flexion 90 deg),
-  // so a turned ray never passes the one above it. Above the joint it fades out with the height, the crotch ring is the thigh's.
-  const top = hy + BLEND_ABOVE_OF_DROP * drop
   for (let v = 0; v < count; v++) {
-    const [x, y, z] = P(v)
-    const elevation = Math.atan2(y - hy, Math.abs(z - hz))
-    const r0 = ringOf.get(v) ?? 0
-    const t = Math.max(r0, smooth((BLEND_TOP_ANGLE - elevation) / (BLEND_TOP_ANGLE - BLEND_BOTTOM_ANGLE)) * smooth((top - y) / (top - hy)))
-    const byX = smooth(0.5 + (0.5 * x) / hx)
-    const side = own.get(v)
-    const r = ringOf.get(v) ?? 0
-    const left = side === undefined ? byX : side > 0 ? byX + (1 - byX) * r : byX * (1 - r)
-    weights[v * 3] = 1 - t
-    weights[v * 3 + 1] = t * left
-    weights[v * 3 + 2] = t * (1 - left)
-  }
-  const crease = new Float32Array(count * 2)
-  for (let v = 0; v < count; v++) {
-    const [x, y] = P(v)
-    const r = ringOf.get(v) ?? 0
-    const side = own.get(v)
-    ;([1, -1] as const).forEach((hip, h) => {
-      if (side !== undefined && side !== hip) return
-      const reach = smooth((hip * x) / (CREASE_ACROSS * hx) + 1)
-      crease[v * 2 + h] = y > hy ? reach : r < 1 ? -reach : 0
-    })
+    const x = pos[v * 3]!
+    const a = angleOf(v)
+    const wide = smooth(0.5 + (0.5 * x) / hx)
+    const band = inner + (BAND_OF_HIP * hx - inner) * smooth((pos[v * 3 + 1]! - crotchY) / (splitY - crotchY))
+    const narrow = smooth(0.5 + (0.5 * x) / band)
+    const around = smooth(1 - Math.max(low - a, a - high, 0) / SHARE_FADE)
+    const left = wide + (narrow - wide) * around
+    share[v * 2] = left
+    share[v * 2 + 1] = 1 - left
   }
   return {
     positions: new Float32Array(pos),
-    crease,
     indices,
     capStart,
-    weights,
+    share,
     rings,
     splitY,
     crotchY,
