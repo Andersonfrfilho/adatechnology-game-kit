@@ -112,6 +112,15 @@ const EMBER_BIRTH_RISE = 0.4
 /** The Lab's flame is born a ball this wide (radius, m) and shrinks this much a second; a smaller lasting fire's in proportion to it. */
 const FLAME_BIRTH_SIZE = 0.1
 const FLAME_SHRINK = -0.08
+/** How much of the wind a flame takes (the Lab's); a smaller one's in proportion to its size, as its climb is, so a lighter's flame stands up in the wind instead of lying down in it. */
+const FLAME_WIND = 0.4
+/**
+ * A flame smaller than the Lab's is drawn with puffs as small as it, so a few of the Lab's rate would leave a handful of separate balls and not a body of flame: its puffs are born
+ * this many times faster at most, `1 / glow` of them as the flame shrinks (the share of the Lab's flame it covers), so the small puffs overlap into one flame.
+ */
+export const SMALL_FLAME_MAX_DENSITY = 8
+/** What a flame that cools gives off when its fire declares no smoke (`FireInit.smoke` 0: a lighter, a match): a dark ember, not a lump of smoke colour. Linear RGB. */
+const COOLED_FLAME_COLOR: Rgb = [0.3, 0.08, 0.03]
 
 /** Where the smoke of a lasting fire `radius` wide is born over its top: the Lab's rise for a full fire, a smaller one's in proportion to its size (a rag smokes at its flame, not 0.6 m over it). */
 export function smokeRiseOf(radius: number): number {
@@ -128,7 +137,7 @@ const heightOf = (fire: Fire): number => (fire.h > 0 ? fire.rng.next() * fire.h 
 const isBody = (follow: Follow | FireBody): follow is FireBody => 'radius' in follow && 'height' in follow
 
 /** The numbers of one flame and of one puff of smoke, filled in place for every puff a fire gives off: a burning fire makes nothing per frame (`spawnPuff` copies them). */
-const FLAME: PuffInit = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0.1, s1: 0, sg: -0.08, life: 0, h0: 0, hl: 0, drag: 1.5, buoy: 3.2, color: SMOKE_COLORS.black, kind: 0, wind: 0.4, source: undefined }
+const FLAME: PuffInit = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0.1, s1: 0, sg: -0.08, life: 0, h0: 0, hl: 0, drag: 1.5, buoy: 3.2, color: SMOKE_COLORS.black, kind: 0, wind: FLAME_WIND, source: undefined }
 const SMOKE: PuffInit = { x: 0, y: 0, z: 0, vy: 0, s0: 0, s1: 0, sg: 0, life: 0, h0: 0, hl: 0, drag: 0.6, buoy: 0.55, color: SMOKE_COLORS.black, kind: 0, source: undefined }
 
 /** How big the flames and light of `fire` are against the Lab's at `radius`: 1 for a blast's fire, in proportion to the radius for a lasting fire smaller than the full one. */
@@ -136,9 +145,14 @@ export function glowOf(fire: Pick<Fire, 'lasting'>, radius: number): number {
   return fire.lasting ? Math.min(1, Math.max(0, radius) / LASTING_FIRE_FULL_RADIUS) : 1
 }
 
+/** How many more flames per second a flame smaller than the Lab's is born with: 1 for a full fire and a blast's. */
+export function flameDensityOf(fire: Pick<Fire, 'glow'>): number {
+  return fire.glow > 0 ? Math.min(SMALL_FLAME_MAX_DENSITY, 1 / fire.glow) : 1
+}
+
 function emitFlames(core: VfxCore, fire: Fire, radius: number, dt: number): void {
   const random = fire.rng
-  fire.acc += dt * fire.rate * (0.5 + radius * 0.9) * (1 + fire.h * FLAMES_PER_HEIGHT) * fire.fade * core.clock.lod
+  fire.acc += dt * fire.rate * (0.5 + radius * 0.9) * (1 + fire.h * FLAMES_PER_HEIGHT) * fire.fade * core.clock.lod * flameDensityOf(fire)
   while (fire.acc >= 1) {
     fire.acc -= 1
     const angle = random.next() * Math.PI * 2
@@ -152,13 +166,14 @@ function emitFlames(core: VfxCore, fire: Fire, radius: number, dt: number): void
     FLAME.vy = random.between(0.6, 1.4) * fire.glow
     FLAME.vz = random.between(-0.2, 0.2) * fire.glow
     FLAME.buoy = FLAME_BUOYANCY * fire.glow
+    FLAME.wind = FLAME_WIND * fire.glow
     FLAME.s0 = FLAME_BIRTH_SIZE * fire.glow
     FLAME.sg = FLAME_SHRINK * fire.glow
     FLAME.s1 = random.between(0.28, 0.46) * (0.8 + Math.min(radius, 3) * 0.22) * fire.glow
     FLAME.life = random.between(0.45, 0.85)
     FLAME.h0 = random.between(1, 1.25)
     FLAME.hl = random.between(0.35, 0.6)
-    FLAME.color = fire.color
+    FLAME.color = fire.smoke > 0 ? fire.color : COOLED_FLAME_COLOR
     FLAME.source = fire.source
     addPuff(core, random, FLAME)
   }
