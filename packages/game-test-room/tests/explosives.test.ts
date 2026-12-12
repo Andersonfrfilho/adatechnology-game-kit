@@ -325,6 +325,26 @@ describe('liquids in what a module draws (holdLiquid) and in a thrown vessel', (
     expect(fuelIn(room)).toEqual([])
   })
 
+  it('a molotov in flight shows its fuel through the glass of its bottle, at the level its content declares (the vessel mark is an empty anchor inside the bottle)', () => {
+    const room = makeRoom({
+      projectileModel: (query) => {
+        if (query.kind !== 'molotov') return null
+        const model = new THREE.Group()
+        model.add(new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.17), new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.72 })))
+        const inside = new THREE.Object3D()
+        model.add(inside)
+        return { model, axis: [0, 1, 0], vessel: { object: inside, shape: BOTTLE } }
+      },
+    })
+    equip(room, 'molotov')
+    room.look([0, 1.7, 5], [0, 0.6, -3])
+    room.use(2)
+    run(room, 0.1)
+    const drawn: THREE.Mesh[] = []
+    room.scene.traverse((object) => object.name === 'fluid_liquid' && object.parent?.name === 'fluid_liquid_body' && drawn.push(object as THREE.Mesh))
+    expect(drawn.filter((mesh) => mesh.visible && mesh.geometry.drawRange.count > 0), 'the fuel is drawn in the bottle').toHaveLength(1)
+  })
+
   it('a lit molotov flies with its fuel in its bottle, and the fuel is gone with the bottle when it bursts', () => {
     const room = makeRoom({
       projectileModel: (query) => {
