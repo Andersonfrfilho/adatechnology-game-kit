@@ -143,6 +143,14 @@ try {
       await frame([0, 0.88, 0], 0.8, 8)
       await shot(`pelvis-${name}.png`)
     }
+    // the lower trunk bent at the hips: both thighs flexed 90 degrees (side) and abducted 30 degrees (front)
+    for (const [file, flexion, abduction, yaw] of /** @type {[string, number, number, number][]} */ ([['pelvis-flex90-side.png', 90, 0, SIDE], ['pelvis-abduct-front.png', 0, 30, FRONT]])) {
+      await run(([f, a]) => window.__mannequin.poseRowHips(f, a), [flexion, abduction])
+      await run((y) => window.__mannequin.turn(y), yaw)
+      await frame([0, 0.88, 0], 0.8, 8)
+      await shot(file)
+    }
+    await run(() => window.__mannequin.poseRowHips(0, 0))
     await run(() => window.__mannequin.arrange(['average_m', 'average_f'], 0.45, false))
     await run((y) => window.__mannequin.turn(y), SIDE)
     await frame([0, 1.5, 0], 0.55, 6)

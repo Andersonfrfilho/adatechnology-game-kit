@@ -10,7 +10,7 @@ import { LAYER_COLORS, NO_LAYERS, createReadingLayers } from './layers'
 import type { ReadingLayers, ReadingLayersHandle } from './layers'
 import { monotone, samplesBetween, smooth } from './loft'
 import type { Ring } from './loft'
-import { pelvisRings } from './pelvis'
+import { lowerTrunk } from './pelvis'
 
 export { MANNEQUIN_COLORS }
 export type { HairAnchor, MannequinColors }
@@ -56,14 +56,14 @@ const SPINE_CORE_OVERLAP = 3
 const STRAND_OF_HEAD = 0.04
 const FINGER_OF_BREADTH = 0.95
 const THUMB_OF_BREADTH = 0.96
-/** How far below the hip joints the pelvis reaches (the gluteal fold and the crotch), a share of the thigh length: the measures have no crotch height. */
-const GLUTE_FOLD_OF_THIGH = 0.3
 const TOE_BREADTHS = [0.3, 0.2, 0.17, 0.15, 0.13] as const
 const TOE_LENGTHS = [1, 0.93, 0.86, 0.78, 0.68] as const
 const SUB = 3
-const PELVIS_SEGMENTS = 48
-/** The thigh's dome around the hip joint: two rings, each this share of the way back from the thigh's first ring to the joint. */
-const DOME_STEP = 0.33
+/** The hair between the two sides of a hip's crease, metres, reached at this hip turn, radians (none at rest, so the rest shape is the drawn one). */
+const CREASE_GAP = 0.0005
+const CREASE_GAP_FULL = 0.2
+/** Vertices around a thigh ring, the thigh piece's and the lower trunk's (whose trunk rings have one and a half times as many). */
+const THIGH_SEGMENTS = 48
 /**
  * The nape: the back of the neck leaves the cervical line at C7 and sweeps back to the skull's own back (this share inside it), taken at this share of the head's height below the head
  * joint (the occiput's lower round, where the skull's back is already out), reached this share of the head's height below the head joint.
@@ -114,34 +114,34 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   /**
    * A limb: rings through its stations (joint to joint, hanging along the joint's end offset: the ring centres lean with it, so an arm at rest abduction ends on its elbow), from
    * `fromGap` to `length - toGap`. Each section is read in the part's own frame (`extentsOf`): x across the body, z front-back. With `calf` the front of the limb stays a straight
-   * line from the first to the last station and the swelling in between goes behind it (a shank: the calf is behind the shin).
+   * line from the first to the last station and the swelling in between goes behind it (a shank: the calf is behind the shin). A section's `medial` moves its centre towards the
+   * midline. With `junction` the limb starts at its first station, open: the lower trunk's surface ends on that ring (a thigh at the crotch).
    */
-  const limb = (node: THREE_NS.Object3D, i: number, part: pure.SectionPart, sections: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, name: string, length: number, fromGap: number, toGap: number, calf = false, dome = false): void => {
+  const limbRings = (i: number, part: pure.SectionPart, sections: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, name: string, length: number, fromGap: number, toGap: number, calf = false, junction = false): Ring[] => {
     const lean = -end(i)[0] / end(i)[1]
+    const toMidline = -Math.sign(reference[i * 3]!)
     const stations: Station[] = (['proximal', 'mid', 'distal'] as const).map((id) => ({ d: sections[id].at * length, breadth: sections[id].breadth, depth: sections[id].depth, shape: sections[id].shape, id: `${name}.${id}` }))
-    const from = Math.min(fromGap, stations[0]!.d * 0.9)
+    const from = junction ? stations[0]!.d : Math.min(fromGap, stations[0]!.d * 0.9)
     const to = length - Math.min(toGap, (length - stations[2]!.d) * 0.9)
     const ds = stations.map((s) => s.d)
     const extents = stations.map((s) => extentsOf(part, s))
     const fx = monotone(ds, extents.map((e) => e.x))
     const fz = monotone(ds, extents.map((e) => e.z))
     const fs = monotone(ds, stations.map((st) => st.shape))
+    const fm = monotone(ds, (['proximal', 'mid', 'distal'] as const).map((id) => sections[id].medial ?? 0))
     const frontAt = (d: number): number => {
       const [a, , b] = extents
       const t = Math.min(1, Math.max(0, (d - ds[0]!) / (ds[2]! - ds[0]!)))
       return (a!.z + (b!.z - a!.z) * t) / 2
     }
-    const rings: Ring[] = samplesBetween(from, to, ds, SUB).map((d) => ({ y: -d, breadth: fx(d), depth: fz(d), shape: fs(d), cx: lean * d, cz: calf ? frontAt(d) - fz(d) / 2 : 0, station: stations.find((s) => Math.abs(s.d - d) < 1e-9)?.id }))
-    // a thigh starts as a dome around the hip joint, inside the pelvis: there is no flat top for the hips to leave showing
-    if (dome) {
-      for (const share of [DOME_STEP, 2 * DOME_STEP]) {
-        const d = from * (1 - share)
-        const round = Math.sqrt(1 - share * share)
-        rings.unshift({ y: -d, breadth: fx(from) * round, depth: fz(from) * round, shape: fs(from), cx: lean * d, cz: 0 })
-      }
-    }
-    kit.skin(node, rings, 'body', { name: `skin:${name}` })
+    return samplesBetween(from, to, ds, SUB).map((d) => ({ y: -d, breadth: fx(d), depth: fz(d), shape: fs(d), cx: lean * d + toMidline * fm(d), cz: calf ? frontAt(d) - fz(d) / 2 : 0, station: stations.find((s) => Math.abs(s.d - d) < 1e-9)?.id }))
   }
+  const limb = (node: THREE_NS.Object3D, i: number, part: pure.SectionPart, sections: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, name: string, length: number, fromGap: number, toGap: number, calf = false): void => {
+    kit.skin(node, limbRings(i, part, sections, name, length, fromGap, toGap, calf), 'body', { name: `skin:${name}` })
+  }
+  const thighGaps = (): [number, number] => [gapOf(sized('hip', S.thigh.proximal)), gapOf(sized('knee', S.thigh.distal, S.shank.proximal))]
+  /** The lower trunk (pelvis.ts): its rest positions and bone weights, skinned to the pelvis and both hips in `apply`. */
+  let lower: { readonly mesh: THREE_NS.Mesh; readonly rest: Float32Array; readonly weights: Float32Array; readonly crease: Float32Array; readonly crotchRings: readonly (readonly number[])[] } | undefined
 
   // ---- torso: one loft through the levels, cut into the pieces the spine joints need
   const levels = Object.entries(S.torso)
@@ -250,22 +250,33 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     }
     switch (def.base) {
       case 'pelvis': {
-        // the pelvis: one lofted piece from the gluteal fold and the crotch up to the lumbosacral joint (pelvis.ts), the thighs growing out of it
+        // the lower trunk, the pelvis and both upper thighs: one closed branching surface (pelvis.ts), the thigh pieces start on its crotch rings
         const base = node.position.y
         const hipI = index.get('hipL')!
-        const lean = -end(hipI)[0] / end(hipI)[1]
-        const thighDs = (['proximal', 'mid', 'distal'] as const).map((id) => S.thigh[id].at * m.thigh)
-        const thighX = monotone(thighDs, (['proximal', 'mid', 'distal'] as const).map((id) => extentsOf('thigh', S.thigh[id]).x))
-        const thighZ = monotone(thighDs, (['proximal', 'mid', 'distal'] as const).map((id) => extentsOf('thigh', S.thigh[id]).z))
-        const rings = pelvisRings({
-          top: to[1] - spineGap / 2,
-          trunkAt: (up) => ({ breadth: torsoBreadth(base + up), front: trunkCentre(base + up) + torsoDepth(base + up) / 2, back: torsoDepth(base + up) / 2 - trunkCentre(base + up), shape: torsoShape(base + up) }),
-          fold: GLUTE_FOLD_OF_THIGH * m.thigh,
-          thighStart: Math.min(gapOf(sized('hip', S.thigh.proximal)), thighDs[0]! * 0.9),
-          thighAt: (down) => ({ cx: reference[hipI * 3]! + lean * down, rx: thighX(down) / 2, rz: thighZ(down) / 2 }),
-          segments: PELVIS_SEGMENTS,
+        const crotchRing = limbRings(hipI, 'thigh', S.thigh, 'thigh', m.thigh, ...thighGaps(), false, true)[0]!
+        const top = to[1] - spineGap / 2
+        const built = lowerTrunk({
+          top,
+          hip: [reference[hipI * 3]! - reference[i * 3]!, reference[hipI * 3 + 1]! - base, reference[hipI * 3 + 2]! - reference[i * 3 + 2]!],
+          hipsY: S.torso.hips.height - base,
+          trunkAt: (y) => ({ breadth: torsoBreadth(base + y), front: trunkCentre(base + y) + torsoDepth(base + y) / 2, back: torsoDepth(base + y) / 2 - trunkCentre(base + y), shape: torsoShape(base + y) }),
+          levels: levels.map((l) => l.height - base).filter((y) => y < top),
+          crotchRing: { ...crotchRing, station: undefined },
+          segments: THIGH_SEGMENTS,
         })
-        kit.skin(node, rings, 'body', { end: 'dark', name: 'skin:pelvis', segments: PELVIS_SEGMENTS })
+        const geometry = new THREE.BufferGeometry()
+        geometry.setAttribute('position', new THREE.BufferAttribute(built.positions.slice(), 3))
+        geometry.setIndex([...built.indices])
+        geometry.addGroup(0, built.capStart, 0)
+        geometry.addGroup(built.capStart, built.indices.length - built.capStart, 1)
+        geometry.computeVertexNormals()
+        const mesh = new THREE.Mesh(geometry, [kit.material('body'), kit.material('dark')])
+        mesh.name = 'skin:pelvis'
+        mesh.userData.rings = built.rings
+        mesh.userData.stations = built.rings.filter((ring) => ring.station).map((ring) => ({ id: ring.station!, y: ring.y }))
+        mesh.userData.lowerTrunk = { splitY: built.splitY, crotchY: built.crotchY, weights: built.weights }
+        node.add(mesh)
+        lower = { mesh, rest: built.positions, weights: built.weights, crease: built.crease, crotchRings: [built.crotchRings.L, built.crotchRings.R] }
         break
       }
       case 'lumbar': {
@@ -280,11 +291,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         // above the neck base the trapezius slopes up into the neck: three more rings from the trunk's top section to a little inside the neck's, so the trunk has no flat top beside it
         const rings = torsoRings(base, base + spineGap / 2, base + to[1])
         const last = rings[rings.length - 1]!
+        // the neck's length (neck-base joint to skull-base joint), not the thoracic piece's: rising by a share of the thoracic length put the top rings inside the head, a loose
+        // wedge in front of the neck when the head is hidden
+        const neckLength = reference[index.get('head')! * 3 + 1]! - reference[index.get('neck')! * 3 + 1]!
         for (let k = 1; k <= TRAPEZIUS_STEPS; k++) {
           const u = k / TRAPEZIUS_STEPS
           const w = smooth(u)
           const lerp = (a: number, b: number): number => a + (b - a) * w
-          const up = TRAPEZIUS_OF_NECK * to[1] * u
+          const up = TRAPEZIUS_OF_NECK * neckLength * u
           rings.push({ y: last.y + up, breadth: lerp(last.breadth, TRAPEZIUS_INSIDE * S.neck.breadth), depth: lerp(last.depth, TRAPEZIUS_INSIDE * S.neck.depth), shape: lerp(last.shape ?? 2, S.neck.shape), cz: lerp(last.cz ?? 0, neckCentre(m.cervicaleHeight + up)) })
         }
         kit.skin(node, rings, 'ribs', { start: 'dark', name: 'skin:thoracic' })
@@ -351,7 +365,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       case 'hip': {
         const diameter = sized('hip', S.thigh.proximal)
         ballOf(def.id, diameter)
-        limb(node, i, 'thigh', S.thigh, 'thigh', m.thigh, gapOf(diameter), gapOf(sized('knee', S.thigh.distal, S.shank.proximal)), false, true)
+        kit.skin(node, limbRings(i, 'thigh', S.thigh, 'thigh', m.thigh, ...thighGaps(), false, true), 'body', { start: false, name: 'skin:thigh', segments: THIGH_SEGMENTS })
         break
       }
       case 'knee': {
@@ -453,6 +467,123 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   }
   setEyelids(0)
 
+  /**
+   * Skinning of the lower trunk, on the CPU: each vertex (rest, pelvis frame) goes with the pelvis and each hip by its weights. A hip carries it by its motion relative to the
+   * pelvis, M_pelvis^-1 * M_hip * M_hip,rest^-1 * M_pelvis,rest (the nodes rest at their reference positions, unrotated).
+   */
+  const relative = [new THREE.Matrix4(), new THREE.Matrix4()]
+  const scratch = new THREE.Matrix4()
+  const restOf = (id: string): THREE_NS.Matrix4 => {
+    const k = index.get(id)!
+    return new THREE.Matrix4().makeTranslation(reference[k * 3]!, reference[k * 3 + 1]!, reference[k * 3 + 2]!)
+  }
+  const pelvisRest = restOf('pelvis')
+  const hipRestInverse = [restOf('hipL').invert(), restOf('hipR').invert()]
+  /** The hip joints in the pelvis node's rest frame. */
+  const hipCentres = (['hipL', 'hipR'] as const).map((id) => {
+    const k = index.get(id)!
+    const p = index.get('pelvis')!
+    return new THREE.Vector3(reference[k * 3]! - reference[p * 3]!, reference[k * 3 + 1]! - reference[p * 3 + 1]!, reference[k * 3 + 2]! - reference[p * 3 + 2]!)
+  })
+  const turn = new THREE.Quaternion()
+  const half = new THREE.Quaternion()
+  const normal = new THREE.Vector3()
+  const centre = new THREE.Vector3()
+  const unturned = new THREE.Quaternion()
+  const turns = [new THREE.Quaternion(), new THREE.Quaternion()]
+  const moved = [new THREE.Vector3(), new THREE.Vector3()]
+  const share = new THREE.Quaternion()
+  const point = new THREE.Vector3()
+  const skinLower = (piece: NonNullable<typeof lower>): void => {
+    const pelvis = at('pelvis')
+    pelvis.updateMatrix()
+    const pelvisInverse = scratch.copy(pelvis.matrix).invert()
+    ;(['hipL', 'hipR'] as const).forEach((id, h) => {
+      const hip = at(id)
+      hip.updateMatrix()
+      relative[h]!.copy(pelvisInverse).multiply(hip.matrix).multiply(hipRestInverse[h]!).multiply(pelvisRest)
+    })
+    const attribute = piece.mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute
+    const out = attribute.array as Float32Array
+    const { rest, weights } = piece
+    // each hip turns the vertex about its joint by its share of the hip's turn (a slerp, not a blend of positions: a share of a turn keeps the distance to the joint, so the
+    // surface near the joint does not shrink towards it)
+    relative.forEach((matrix, h) => {
+      turns[h]!.setFromRotationMatrix(matrix)
+      moved[h]!.copy(hipCentres[h]!).applyMatrix4(matrix).sub(hipCentres[h]!)
+    })
+    for (let v = 0; v < rest.length / 3; v++) {
+      point.set(rest[v * 3]!, rest[v * 3 + 1]!, rest[v * 3 + 2]!)
+      for (let h = 0; h < 2; h++) {
+        const w = weights[v * 3 + 1 + h]!
+        if (w === 0) continue
+        share.copy(unturned).slerp(turns[h]!, w)
+        point.sub(hipCentres[h]!).applyQuaternion(share).add(hipCentres[h]!).addScaledVector(moved[h]!, w)
+      }
+      out[v * 3] = point.x
+      out[v * 3 + 1] = point.y
+      out[v * 3 + 2] = point.z
+    }
+    // the crease: a hip turning folds the surface on one side of it (the groin in flexion, the buttock in extension, the flank in abduction) and linear blending alone pushes the
+    // thigh's side through the trunk's there. The fold is the plane through the hip joint turned half as far as the thigh (horizontal at rest): what belongs to the trunk stays
+    // on its side, what belongs to the thigh on the other, both pressed onto it with a hair between them, like flesh pressed against flesh. The thigh piece is rigid from the crotch
+    // ring down: when that ring comes past the plane (a hip flexed past about twice the angle of the ring's front below the joint) the plane moves out to it, the trunk's side
+    // pressed further.
+    relative.forEach((matrix, h) => {
+      turn.setFromRotationMatrix(matrix)
+      const angle = 2 * Math.acos(Math.min(1, Math.abs(turn.w)))
+      if (angle < 1e-6) return
+      half.copy(unturned).slerp(turn, 0.5)
+      normal.set(0, 1, 0).applyQuaternion(half)
+      centre.copy(hipCentres[h]!).applyMatrix4(matrix)
+      const gap = CREASE_GAP * Math.min(1, angle / CREASE_GAP_FULL)
+      let reach = -Infinity
+      for (const v of piece.crotchRings[h]!) reach = Math.max(reach, normal.x * (out[v * 3]! - centre.x) + normal.y * (out[v * 3 + 1]! - centre.y) + normal.z * (out[v * 3 + 2]! - centre.z))
+      if (reach > -gap) centre.addScaledVector(normal, reach + gap)
+      for (let v = 0; v < rest.length / 3; v++) {
+        const k = piece.crease[v * 2 + h]!
+        if (k === 0) continue
+        const d = normal.x * (out[v * 3]! - centre.x) + normal.y * (out[v * 3 + 1]! - centre.y) + normal.z * (out[v * 3 + 2]! - centre.z)
+        // inside the wedge the crease closes: a trunk vertex that was on the thigh's side of the plane at rest, a thigh vertex that the whole turn would carry onto the trunk's;
+        // they are pressed onto the plane even where the partial turn left them clear of it (it would leave them folded over each other)
+        point.set(rest[v * 3]!, rest[v * 3 + 1]!, rest[v * 3 + 2]!)
+        if (k < 0) point.sub(hipCentres[h]!).applyQuaternion(turn).add(hipCentres[h]!).add(moved[h]!)
+        const wedge = normal.x * (point.x - centre.x) + normal.y * (point.y - centre.y) + normal.z * (point.z - centre.z)
+        const push = k > 0 ? (d < gap || wedge < gap ? (gap - d) * k : 0) : d > -gap || wedge > -gap ? (-gap - d) * -k : 0
+        if (push === 0) continue
+        out[v * 3] = out[v * 3]! + normal.x * push
+        out[v * 3 + 1] = out[v * 3 + 1]! + normal.y * push
+        out[v * 3 + 2] = out[v * 3 + 2]! + normal.z * push
+      }
+    })
+    // the crotch: the web from the crotch to the inner side of each thigh ring lies nearly level with the ring at rest, and the thigh ring turns all the way with its hip while
+    // the web turns only part of it, so the web would sink through the ring's (hidden) cap. What is over the ring's disc stays on the trunk's side of its plane.
+    relative.forEach((matrix, h) => {
+      turn.setFromRotationMatrix(matrix)
+      if (2 * Math.acos(Math.min(1, Math.abs(turn.w))) < 1e-6) return
+      normal.set(0, 1, 0).applyQuaternion(turn)
+      const ring = piece.crotchRings[h]!
+      centre.set(0, 0, 0)
+      for (const v of ring) centre.add(point.set(out[v * 3]!, out[v * 3 + 1]!, out[v * 3 + 2]!))
+      centre.divideScalar(ring.length)
+      let radius = 0
+      for (const v of ring) radius = Math.max(radius, point.set(out[v * 3]!, out[v * 3 + 1]!, out[v * 3 + 2]!).sub(centre).projectOnPlane(normal).length())
+      for (let v = 0; v < rest.length / 3; v++) {
+        if (piece.crease[v * 2 + h]! === 0) continue
+        point.set(out[v * 3]!, out[v * 3 + 1]!, out[v * 3 + 2]!).sub(centre)
+        const d = point.dot(normal)
+        if (d >= CREASE_GAP || point.addScaledVector(normal, -d).length() >= radius) continue
+        out[v * 3] = out[v * 3]! + normal.x * (CREASE_GAP - d)
+        out[v * 3 + 1] = out[v * 3 + 1]! + normal.y * (CREASE_GAP - d)
+        out[v * 3 + 2] = out[v * 3 + 2]! + normal.z * (CREASE_GAP - d)
+      }
+    })
+    attribute.needsUpdate = true
+    piece.mesh.geometry.computeVertexNormals()
+    piece.mesh.geometry.computeBoundingSphere()
+    piece.mesh.geometry.computeBoundingBox()
+  }
+
   return {
     root,
     nodes,
@@ -467,6 +598,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         node.position.set(posed.position[i * 3]!, posed.position[i * 3 + 1]!, posed.position[i * 3 + 2]!)
         node.quaternion.set(posed.orientation[i * 4]!, posed.orientation[i * 4 + 1]!, posed.orientation[i * 4 + 2]!, posed.orientation[i * 4 + 3]!)
       }
+      if (lower) skinLower(lower)
       layers.update(posed)
     },
     setEyelids,

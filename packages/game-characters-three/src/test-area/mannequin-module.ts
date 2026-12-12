@@ -69,6 +69,8 @@ export type MannequinTestModule = TestableModule & {
   arrange(ids: readonly MannequinBodyId[], spacing: number, labels?: boolean): void
   /** Hides or shows the heads (with the face and hair) of the row bodies and of the stage body. */
   setHeadsVisible(visible: boolean): void
+  /** Turns both hips of every row body by the given angles (degrees, the skeleton's hip slots); zero for both is the rest pose. */
+  poseRowHips(flexion: number, abduction: number): void
   /** The eight ranked sex ratios of a body of the row: the model's value and the sourced one of its sex. */
   ratiosOf(id: MannequinBodyId): { name: string; model: number; sourced: number }[]
   /** The labels under the row bodies, in row order. */
@@ -288,6 +290,19 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     },
     setHeadsVisible(visible) {
       for (const mannequin of [...row, ...(stage ? [stage] : [])]) for (const id of ['head', 'jaw', 'eyeL', 'eyeR']) mannequin.nodes.get(id)!.visible = visible
+    },
+    poseRowHips(flexion, abduction) {
+      MANNEQUIN_ROW.forEach((body, i) => {
+        const skeleton = skeletonOf(body.id)
+        const pose = pure.createPose(skeleton)
+        for (const hip of ['hipL', 'hipR']) {
+          pose[pure.poseSlot(skeleton, hip, 'flexion')] = flexion
+          pose[pure.poseSlot(skeleton, hip, 'abduction')] = abduction
+        }
+        const posed = pure.createPosedSkeleton(skeleton)
+        pure.poseSkeleton(skeleton, pose, posed)
+        row[i]!.apply(posed)
+      })
     },
     ratiosOf: (id) => rankedRatiosOf(measuresOfBody(MANNEQUIN_ROW.find((entry) => entry.id === id)!)),
     setBody(id) {
