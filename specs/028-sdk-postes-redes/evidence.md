@@ -27,3 +27,14 @@ Regra de concorrência: Fases 0–2 não alteram `packages/game-destruction*` ne
 | T3.1 | `pro` | Concluída | Adicionado `StructureRole = 'truss'` em `game-contracts` (`destruction.ts`, `spec.ts`), `game-destruction/src/locale.ts`, `game-floorplan-structure/src/to-destructible-spec.ts` e `game-urban/src/pole-modular.ts` (com `id` único nas juntas); implementado `truss-stability.ts` acoplado a `solveStructure` (`world.ts`) com redistribuição de carga em diagonal rompida, tombamento em 2 pernas do mesmo lado e flambagem de 2 vãos sem peça flutuando | `game-contracts` (27/27, 161), `game-destruction` (123/123, 881), `game-floorplan-structure` (31/31), `game-urban` (36/36, 301), `check:layers` (0 violações), `eslint` verdes |
 | T3.2 | `flash` | Concluída | `wearsShell`/`yieldShell` (`world.ts`) habilitado para tubos cilíndricos/flangeados, `hang` (`engine-pieces.ts`) corrigido com `v = ω × r` evitando tranco na etapa 1 e `plasticHinges` (`renderer.ts`) indexado por `${newId}\|${jointId}`, defaults finos/frágeis (`thickness: 0.01`, `fill: 0.25`) em isoladores `ceramic` (`pole-modular.ts`) + `pole-yield-ceramic.test.ts` e `pole-hinge-spin.test.ts` | `game-urban` (36/36, 302), `game-destruction` (5/5, 24), `game-destruction-three` (3/3, 13 incl. `kit-energy`), `check:layers` (0 violações), `eslint` verdes |
 | T3.3 | `flash` | Concluída | Exportado `serviceDropAnchorOf` em `game-interactables-household` (`electrical.ts`); adicionado `ExternalConnectionEndpoint`, `resolveConnectionEndpoint` e `activateEdge` em `PolePromotionManager` (`game-urban-three`) com puxão por `MaterialTension` (`aluminium`/`copper`) e desligamento de lote via `powerGrid.setLotGrid`; integrado em `examples/interactables-test-area/src/house-connections-lot.ts` + `service-anchor.test.ts` e `service-drop-coupling.test.ts` | `game-interactables-household` (4/4, 2026), `game-urban-three` (21/21, 188), `check:layers` (0 violações), `eslint` verdes |
+
+---
+
+## Retomada (sessão antigravity expirada) — PR 1: Fases 0–3
+
+Branch `feat/sdk-postes-redes-028` = trabalho da sessão (T0.1–T3.3) cherry-picked limpo sobre a `main` (sem conflitos).
+
+- `kit-audit --check` reprovava `crown` (copa de árvore) nos ids da torre de transmissão em `game-urban/src/poles/transmission.ts`; renomeado para `peak` (sem entrada na allowlist; nenhum outro arquivo referencia os ids).
+- Gates na `main` + 18 commits: `pnpm build`, `typecheck`, `check:layers`, `lint`, `shapes-bench --cost-check`, `kit-audit --check` verdes; `game-urban` 36/36 (302).
+- `pnpm test` raiz: falham só `tools/characters-catalog` (postura da Corredor) e `tools/weapons-catalog` (`explosives.json` desatualizado); nenhum arquivo dessas ferramentas ou de `game-weapons`/`game-characters` foi tocado por este PR.
+- Próxima tarefa: T4.1 (🧠 opus), pendente. Rascunho da sessão (`power-networks.ts` + teste, 717 linhas) fora deste PR.

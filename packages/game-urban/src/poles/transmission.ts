@@ -786,17 +786,17 @@ function buildCatheadDoubleTower(): ModularSupportSpec {
   const bays = 5
   const waistY = 23.0
   const midFlareY = 29.0
-  const crownY = 34.0
+  const peakY = 34.0
   const legThick = 0.24
   const { parts } = buildFourLegLatticeCore(id, bays, 5.0, 1.4, waistY, legThick)
 
-  // V-window cathead frame: lower flare (waist -> midFlare) + upper convergence (midFlare -> crown)
+  // V-window cathead frame: lower flare (waist -> midFlare) + upper convergence (midFlare -> peak)
   const lowerH = midFlareY - (waistY + MODULAR_GAP)
   const lowerFlare = 3.5
   const lowerLen = Math.hypot(lowerFlare, lowerH)
   const lowerAngle = Math.atan2(lowerFlare, lowerH)
 
-  const upperH = crownY - (midFlareY + MODULAR_GAP)
+  const upperH = peakY - (midFlareY + MODULAR_GAP)
   const upperInward = 1.8
   const upperLen = Math.hypot(upperInward, upperH)
   const upperAngle = Math.atan2(upperInward, upperH)
@@ -851,9 +851,9 @@ function buildCatheadDoubleTower(): ModularSupportSpec {
       parentId: `${id}_cathead_lower_right`,
     },
     {
-      id: `${id}_cathead_crown`,
+      id: `${id}_cathead_peak`,
       kind: 'box',
-      center: [0, crownY + MODULAR_GAP + 0.18, 0],
+      center: [0, peakY + MODULAR_GAP + 0.18, 0],
       size: [8.4, 0.36, 0.36],
       color: STEEL_COLOR,
       role: 'beam',
@@ -863,7 +863,7 @@ function buildCatheadDoubleTower(): ModularSupportSpec {
     }
   )
 
-  // Lower & mid side arms + upper crown wings = 6 double-circuit suspension points
+  // Lower & mid side arms + upper peak wings = 6 double-circuit suspension points
   const armDefs: readonly { readonly id: string; readonly center: readonly [number, number, number]; readonly size: readonly [number, number, number]; readonly parentId: string; readonly tipX: number }[] = [
     { id: `${id}_wing_low_left`, center: [-3.65, 24.5, 0], size: [3.8, 0.28, 0.28], parentId: `${id}_cathead_lower_left`, tipX: -5.3 },
     { id: `${id}_wing_low_right`, center: [3.65, 24.5, 0], size: [3.8, 0.28, 0.28], parentId: `${id}_cathead_lower_right`, tipX: 5.3 },
@@ -906,12 +906,12 @@ function buildCatheadDoubleTower(): ModularSupportSpec {
     mvAttachments.push([arm.tipX, insY - insLen / 2, 0])
   }
 
-  const crownBottomY = crownY + MODULAR_GAP
+  const peakBottomY = peakY + MODULAR_GAP
   for (const side of ['left', 'right'] as const) {
     const tipX = side === 'left' ? -3.8 : 3.8
-    const insY = crownBottomY - MODULAR_GAP - insLen / 2
+    const insY = peakBottomY - MODULAR_GAP - insLen / 2
     parts.push({
-      id: `${id}_crown_ins_${side}`,
+      id: `${id}_peak_ins_${side}`,
       kind: 'cylinder',
       center: [tipX, insY, 0],
       radiusTop: 0.07,
@@ -924,17 +924,17 @@ function buildCatheadDoubleTower(): ModularSupportSpec {
       jointKind: 'bolt',
       tears: true,
       tag: 'insulator',
-      parentId: `${id}_cathead_crown`,
+      parentId: `${id}_cathead_peak`,
     })
     mvAttachments.push([tipX, insY - insLen / 2, 0])
   }
 
-  const crownTopY = crownY + MODULAR_GAP + 0.36
-  const spireH = height - (crownTopY + MODULAR_GAP)
+  const peakTopY = peakY + MODULAR_GAP + 0.36
+  const spireH = height - (peakTopY + MODULAR_GAP)
   const shieldAttachments: (readonly [number, number, number])[] = []
   for (const side of ['left', 'right'] as const) {
     const sx = side === 'left' ? -2.4 : 2.4
-    const spireY = crownTopY + MODULAR_GAP + spireH / 2
+    const spireY = peakTopY + MODULAR_GAP + spireH / 2
     parts.push({
       id: `${id}_shield_peak_${side}`,
       kind: 'cone',
@@ -947,7 +947,7 @@ function buildCatheadDoubleTower(): ModularSupportSpec {
       role: 'truss',
       material: 'steel',
       jointKind: 'bolt',
-      parentId: `${id}_cathead_crown`,
+      parentId: `${id}_cathead_peak`,
     })
     shieldAttachments.push([sx, spireY + spireH / 2, 0])
   }
