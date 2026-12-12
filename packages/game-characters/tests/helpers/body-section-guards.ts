@@ -2,7 +2,7 @@ import { HEIGHTS_BY_TYPE_METRES, HEIGHT_RANGE_METRES } from '../../src/index'
 import type { Sex } from '../../src/skeleton/measures'
 
 /** What a body must show for the section guards (spec 027 Fase 0): the numbers the skin draws from, read off the measures (or off the old fields, for the negative control). */
-export type GuardLevel = { readonly id: string; readonly breadth: number; readonly depth: number; readonly girth: number }
+export type GuardLevel = { readonly id: string; readonly breadth: number; readonly depth: number; readonly girth: number; readonly shape: number }
 export type GuardProbe = {
   readonly torso: readonly GuardLevel[]
   readonly chestBreadth: number
@@ -14,10 +14,27 @@ export type GuardProbe = {
   readonly joints: readonly { readonly id: string; readonly breadth: number | undefined; readonly limit: number }[]
 }
 
-const ellipseGirth = (breadth: number, depth: number): number => {
+/** Perimeter of the superellipse `|2x/breadth|^shape + |2y/depth|^shape = 1`, by a fine polyline of the quarter (independent of the one in `measures.ts`). */
+export const shapePerimeter = (breadth: number, depth: number, shape: number): number => {
   const a = breadth / 2
   const b = depth / 2
-  return Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)))
+  const steps = 4000
+  let length = 0
+  let px = a
+  let py = 0
+  for (let i = 1; i <= steps; i++) {
+    const t = (Math.PI / 2) * (i / steps)
+    // sample by the angle of the point on the curve, so the corners of a boxy shape get as many points as the flats
+    const c = Math.cos(t)
+    const s = Math.sin(t)
+    const r = (Math.abs(c / a) ** shape + Math.abs(s / b) ** shape) ** (-1 / shape)
+    const x = r * c
+    const y = r * s
+    length += Math.hypot(x - px, y - py)
+    px = x
+    py = y
+  }
+  return 4 * length
 }
 
 /** The failed rules of one body, each named; empty when the body passes. */
@@ -26,7 +43,7 @@ export const guardFailures = (p: GuardProbe): string[] => {
   for (const level of p.torso) {
     if (level.depth > level.breadth) out.push(`depth<=breadth ${level.id}`)
     if (level.depth / level.breadth < 0.35) out.push(`depth/breadth>=0.35 ${level.id}`)
-    if (Math.abs(level.girth / ellipseGirth(level.breadth, level.depth) - 1) > 0.03) out.push(`girth~ellipse ${level.id}`)
+    if (Math.abs(level.girth / shapePerimeter(level.breadth, level.depth, level.shape) - 1) > 0.01) out.push(`girth=perimeter of the section shape ${level.id}`)
   }
   if (p.chestBreadth > p.bideltoid) out.push('chest<=bideltoid')
   if (p.bideltoid < p.biacromial) out.push('bideltoid>=biacromial')

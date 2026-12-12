@@ -32,9 +32,7 @@ describe('bodyMeasuresOf (spec 027 T1.1)', () => {
         return (rows.find((row) => row.population === (sex === 'male' ? 'M' : 'F')) ?? rows[0]!).fraction
       }
       near(m.headHeight, f('headHeight', 'surface', 'S1'), `${sex} headHeight`)
-      near(m.biacromial, f('biacromialBreadth', 'surface', 'S4'), `${sex} biacromial`)
-      near(m.bideltoid, f('shoulderBreadth', 'surface', 'S4'), `${sex} bideltoid`)
-      near(m.bitrochanteric, f('hipBreadth', 'surface', 'S4'), `${sex} hip breadth`)
+      // biacromial, bideltoid and hip breadth are the normal-BMI class values of the sourced table now (tests/skeleton-sourced.test.ts)
       near(m.handLength, f('hand', 'surface', 'S4'), `${sex} hand`)
       near(m.footLength, f('footLength', 'surface', 'S4'), `${sex} foot`)
       near(m.shoulderHeight, f('shoulderHeight', 'surface', 'S4'), `${sex} shoulder height`)
