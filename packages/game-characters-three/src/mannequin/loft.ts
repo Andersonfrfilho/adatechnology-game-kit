@@ -42,6 +42,12 @@ export const smooth = (t: number): number => {
   return c * c * (3 - 2 * c)
 }
 
+/** The quintic ease: `smooth` with its second derivative 0 at both ends too, so a blend that ends in it does not start or stop turning the surface at once. */
+export const smoother = (t: number): number => {
+  const c = Math.min(1, Math.max(0, t))
+  return c * c * c * (c * (c * 6 - 15) + 10)
+}
+
 /** Monotone cubic (Fritsch-Butland) through the points: it never overshoots them, and holds the end values outside. `xs` ascending. */
 export const monotone = (xs: readonly number[], ys: readonly number[]): ((x: number) => number) => {
   const n = xs.length
@@ -67,6 +73,40 @@ export const monotone = (xs: readonly number[], ys: readonly number[]): ((x: num
     const t2 = t * t
     const t3 = t2 * t
     return (2 * t3 - 3 * t2 + 1) * ys[k]! + (t3 - 2 * t2 + t) * h[k]! * m[k]! + (-2 * t3 + 3 * t2) * ys[k + 1]! + (t3 - t2) * h[k]! * m[k + 1]!
+  }
+}
+
+/**
+ * Natural cubic spline through the points: C2, so the profile it draws turns at a rate that itself changes smoothly, and it holds the end values outside. Unlike `monotone` it may pass
+ * a little beyond the points between two of them, and a peak of the data is rounded off rather than held flat. `xs` ascending, at least two.
+ */
+export const naturalSpline = (xs: readonly number[], ys: readonly number[]): ((x: number) => number) => {
+  const n = xs.length
+  const h = xs.slice(1).map((x, k) => x - xs[k]!)
+  const c = new Array<number>(n).fill(0)
+  // the second derivatives at the points: a tridiagonal system, zero at both ends
+  const diagonal = new Array<number>(n).fill(1)
+  const rhs = new Array<number>(n).fill(0)
+  const upper = new Array<number>(n).fill(0)
+  for (let k = 1; k < n - 1; k++) {
+    diagonal[k] = 2 * (h[k - 1]! + h[k]!)
+    upper[k] = h[k]!
+    rhs[k] = 6 * ((ys[k + 1]! - ys[k]!) / h[k]! - (ys[k]! - ys[k - 1]!) / h[k - 1]!)
+  }
+  for (let k = 1; k < n - 1; k++) {
+    const below = h[k - 1]! / diagonal[k - 1]!
+    diagonal[k] = diagonal[k]! - below * upper[k - 1]!
+    rhs[k] = rhs[k]! - below * rhs[k - 1]!
+  }
+  for (let k = n - 2; k >= 1; k--) c[k] = (rhs[k]! - upper[k]! * c[k + 1]!) / diagonal[k]!
+  return (x) => {
+    if (x <= xs[0]!) return ys[0]!
+    if (x >= xs[n - 1]!) return ys[n - 1]!
+    let k = 0
+    while (x > xs[k + 1]!) k++
+    const a = xs[k + 1]! - x
+    const b = x - xs[k]!
+    return (c[k]! * a ** 3 + c[k + 1]! * b ** 3) / (6 * h[k]!) + (ys[k]! / h[k]! - (c[k]! * h[k]!) / 6) * a + (ys[k + 1]! / h[k]! - (c[k + 1]! * h[k]!) / 6) * b
   }
 }
 

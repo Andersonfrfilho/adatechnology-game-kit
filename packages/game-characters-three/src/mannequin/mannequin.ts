@@ -8,7 +8,7 @@ import { MANNEQUIN_COLORS, createKit } from './kit'
 import type { MannequinColors, V3 } from './kit'
 import { LAYER_COLORS, NO_LAYERS, createReadingLayers } from './layers'
 import type { ReadingLayers, ReadingLayersHandle } from './layers'
-import { monotone, samplesBetween, smooth } from './loft'
+import { monotone, naturalSpline, samplesBetween, smooth } from './loft'
 import type { Ring } from './loft'
 import { lowerTrunk } from './pelvis'
 
@@ -206,6 +206,21 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
    */
   const trunkCentre = monotone(levels.map((l) => l.height), levels.map((l) => (l.front - l.back) / 2))
   /**
+   * The lower trunk's front (in front of the spine line) from the hips up to the second level above them (the waist): the monotone curves above hold a peak of the data flat and then
+   * drop, and the iliac crest of a woman is where her front is furthest forward (the belly over the hips), so the surface held still above the crest and turned 17 to 25 degrees in the
+   * centimetre across it. Here the front is the C2 spline through the levels, which rounds the peak; it goes back over to the monotone curve by the waist, so the rings above (the thoracic
+   * piece's) are the same as ever.
+   */
+  const trunkFront = (() => {
+    const heights = levels.map((l) => l.height)
+    const rounded = naturalSpline(heights, levels.map((l) => l.front))
+    const [, crest, waist] = heights.slice(heights.indexOf(S.torso.hips.height))
+    return (h: number): number => {
+      const flat = trunkCentre(h) + torsoDepth(h) / 2
+      return flat + (rounded(h) - flat) * (1 - smooth((h - crest!) / (waist! - crest!)))
+    }
+  })()
+  /**
    * The neck base is inclined: C7 behind (`neckBase.height`), the sternal notch in front (`neckBase.frontHeight`). The neck piece goes down to the notch with its front edge on the
    * trunk's front surface there, leaning back to its own axis at C7; above the notch the trunk's front never passes the neck's front, so the neck is what the front shows.
    */
@@ -313,7 +328,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           lumbarY: to[1],
           hip: [reference[hipI * 3]! - reference[i * 3]!, reference[hipI * 3 + 1]! - base, reference[hipI * 3 + 2]! - reference[i * 3 + 2]!],
           hipsY: S.torso.hips.height - base,
-          trunkAt: (y) => ({ breadth: torsoBreadth(base + y), front: trunkCentre(base + y) + torsoDepth(base + y) / 2, back: torsoDepth(base + y) / 2 - trunkCentre(base + y), shape: torsoShape(base + y) }),
+          trunkAt: (y) => ({ breadth: torsoBreadth(base + y), front: trunkFront(base + y), back: torsoDepth(base + y) / 2 - trunkCentre(base + y), shape: torsoShape(base + y) }),
           levels: levels.map((l) => ({ y: l.height - base, id: l.id })).filter((l) => l.y < top),
           thighRings,
           segments: THIGH_SEGMENTS,

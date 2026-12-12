@@ -1,4 +1,4 @@
-import { ringPoint, samplesBetween, smooth } from './loft'
+import { ringPoint, samplesBetween, smooth, smoother } from './loft'
 import type { Ring } from './loft'
 
 const TAU = Math.PI * 2
@@ -30,6 +30,8 @@ const FOLD_HIGH = 0.5
 const FOLD_HALF_WIDTH = 0.5
 /** Rings of each thigh between the split and the crotch (a column through them is one curve, tangent to the trunk above and to the thigh below). */
 const THIGH_STEPS = 8
+/** The most a span of the trunk may be between two rings, metres: the skin is flat between rings, so the surface goes round no faster than this. */
+const MAX_RING_SPACING = 0.02
 /** The inguinal crease: a shallow groove in the front from each anterior hip bone (at the first torso level above the hips, this share of its half breadth out) down to the crotch, this deep and this wide (shares of the hips' depth). */
 const ASIS_OF_HALF_BREADTH = 0.72
 const CREASE_OF_DEPTH = 0.05
@@ -137,7 +139,7 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   /** The trunk's outline at height `y`: `m` points, j = 0 the front midline, turning towards +x, j = m/2 the back midline; crowded at both midlines. */
   const trunkOutline = (y: number): Point[] => {
     const over = y >= hipsY
-    const w = over ? smooth((y - hipsY) / (blendTop - hipsY)) : 0
+    const w = over ? smoother((y - hipsY) / (blendTop - hipsY)) : 0
     const here = spec.trunkAt(Math.max(y, hipsY))
     const lerp = (a: number, b: number): number => a + (b - a) * w
     const breadth = lerp(hips.breadth, here.breadth)
@@ -185,7 +187,13 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     return pos.length / 3 - 1
   }
   const stations: { id: string; y: number; side?: 1 | -1 }[] = []
-  const ys = samplesBetween(splitY, spec.top, [hipsY, ...above.map((l) => l.y)], 2).reverse()
+  // rings between the marks: two, and as many more as keep every span within MAX_RING_SPACING (the surface between two rings is flat, so a rounding that takes longer than a ring to turn is a corner)
+  const marks = [splitY, hipsY, ...above.map((l) => l.y), spec.top].sort((a, b) => a - b)
+  const ys = marks
+    .slice(0, -1)
+    .flatMap((from, i) => samplesBetween(from, marks[i + 1]!, [], Math.max(2, Math.ceil((marks[i + 1]! - from) / MAX_RING_SPACING) - 1)).slice(0, -1))
+    .concat(spec.top)
+    .reverse()
   const rings: Ring[] = []
   const trunk: number[][] = ys.map((y) => {
     const outline = trunkOutline(y)
