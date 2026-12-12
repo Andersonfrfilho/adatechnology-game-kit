@@ -317,7 +317,7 @@ export type DamageStage = 0 | 1 | 2 | 3
  * Role of a part in the structure of a building. `partition` is a non-load-bearing wall: it is supported by other parts and carries nothing, so
  * breaking it never drops anything.
  */
-export type StructureRole = 'foundation' | 'column' | 'beam' | 'slab' | 'wall' | 'partition' | 'roof' | 'stair' | 'none'
+export type StructureRole = 'foundation' | 'column' | 'beam' | 'truss' | 'slab' | 'wall' | 'partition' | 'roof' | 'stair' | 'none'
 
 /** How two parts are attached. Decides the default strength and the tool that undoes it. */
 export type JointKind = 'screw' | 'bolt' | 'nail' | 'weld' | 'glue' | 'hinge' | 'slide' | 'clip' | 'tie' | 'mortar' | 'fused' | 'stem' | 'rebar' | 'resting'

@@ -1,10 +1,26 @@
-import { createPlantProvider, createUrban, createVehicleProvider } from '@adatechnology/game-urban'
-import type { PlacementPart, TerrainOptions, UrbanOptions, UrbanPart } from '@adatechnology/game-urban'
+import type * as THREE_NS from 'three'
+import { kitOriginOf } from '@adatechnology/game-contracts'
 import type { ModuleScenario } from '@adatechnology/game-contracts'
+import {
+  composeModularLuminaire,
+  createPlantProvider,
+  createUrban,
+  createVehicleProvider,
+  DEFAULT_CATEGORY_POLES,
+  LUMINAIRE_HEAD_IDS,
+  POLE_CATEGORIES,
+  TRANSMISSION_TOWERS,
+} from '@adatechnology/game-urban'
+import type { CityPlanInput, PlacementPart, TerrainOptions, UrbanOptions, UrbanPart } from '@adatechnology/game-urban'
+import { composeCityNetworks, createPowerNetworkRuntime } from '@adatechnology/game-urban/networks'
+import type { NetworkContextId, NetworkLot } from '@adatechnology/game-urban/networks'
 
+import { buildModularPoleObject } from '../networks/pole-assembly'
 import { fill } from './text'
 import type { UrbanText } from './text'
 import type { UrbanContext } from './types'
+
+type Three = typeof THREE_NS
 
 /** The heights of the five poles of the Galeria (m), the tops measured on the page's scenes. A game's own poles are not checked. */
 export const POLE_TOPS: Readonly<Record<string, number>> = { led_double: 9, concrete_arm: 8, cast_iron: 4.8, wood_crossarm: 7, flood_tower: 12.55 }
@@ -118,6 +134,93 @@ export const createScenarios = (deps: ScenarioDeps): ModuleScenario<UrbanContext
       const mountain = urban.neighbourhoods.get('mountain_resort').compose(trees, { x: 0, z: 0 }, { providers: { plant: createPlantProvider({ pickSpecies: standInSpecies }) } })
       const planted = placements(trees.parts, 'plant')
       expect(planted.length === mountain.plants.length && planted.length > 0, say('plants_placed', mountain.plants.length, planted.length))
+    }),
+  ]
+}
+
+/** Deterministic multi-corridor plan used by the modular bench showcase and corridor/power scenario. */
+export const MODULAR_CORRIDOR_PLAN: CityPlanInput = {
+  id: 'modular_showcase_corridor',
+  scale: 'town',
+  size: [360, 360],
+  districts: [{ id: 'core', kind: 'mixed', rect: [-70, -70, 70, 70] }],
+  lines: [
+    { id: 'main_st', kind: 'street', width: 10, points: [[-60, 0], [60, 0]] },
+    { id: 'hwy_corridor', kind: 'highway', width: 14, points: [[-100, -70], [100, -70]] },
+    { id: 'rail_corridor', kind: 'rail', width: 8, points: [[-100, 70], [100, 70]] },
+    { id: 'tx_corridor', kind: 'transmission', width: 12, points: [[-140, 120], [0, 140], [140, 120]] },
+  ],
+}
+
+/** Lots flanking `MODULAR_CORRIDOR_PLAN`'s main street. */
+export const MODULAR_CORRIDOR_LOTS: readonly NetworkLot[] = [
+  { id: 'lot_n1', rect: [-36, -28, -24, -7.5] },
+  { id: 'lot_s1', rect: [12, 7.5, 24, 28] },
+]
+
+const CORRIDOR_CONTEXTS: readonly NetworkContextId[] = ['village_rural', 'suburb_residential', 'urban_center', 'highway_corridor']
+const GRID_EDGE_KINDS: ReadonlySet<string> = new Set(['mv_span', 'mv_duct', 'lv_span', 'lv_duct', 'service_drop'])
+
+/**
+ * Modular pole, 19-luminaire, and multi-context corridor/power scenarios for the urban test area
+ * (enabled when `UrbanTestOptions.includeModularScenarios` is `true`).
+ */
+export const createModularScenarios = (text: UrbanText, getThree?: () => Three | null): ModuleScenario<UrbanContext>[] => {
+  const say = (id: string, ...values: unknown[]): string => fill(text.checks[id] as string, ...values)
+  const scenario = (id: string, run: ModuleScenario<UrbanContext>['run']): ModuleScenario<UrbanContext> => ({ id, name: text.scenarios[id] ?? id, run })
+  const resolveThree = (ctx: UrbanContext): Three | null => (getThree?.() ?? ctx.THREE ?? null) as Three | null
+
+  return [
+    scenario('urban_modular_categories', (ctx) => {
+      const THREE = resolveThree(ctx)
+      if (!THREE) {
+        ctx.expect(false, say('modular_three_missing'))
+        return
+      }
+      const specs = [...DEFAULT_CATEGORY_POLES, ...TRANSMISSION_TOWERS]
+      const required = POLE_CATEGORIES.filter((category) => category !== 'lighting')
+      const covered = new Set(specs.map((spec) => spec.category))
+      const allCovered = required.length === 11 && required.every((category) => covered.has(category))
+      ctx.expect(allCovered, say('modular_categories_covered', required.length, specs.length), { required: required.length, specs: specs.length })
+      for (const spec of specs) {
+        const built = buildModularPoleObject(THREE, spec, { lit: true })
+        const origin = kitOriginOf(built.root)
+        const ok = built.meshes.size === spec.parts.length && built.root.children.length === spec.parts.length && origin?.owner === 'game-urban-three'
+        ctx.expect(ok, say('modular_pole_built', spec.id, built.meshes.size, origin?.owner ?? 'none'), { spec: spec.id, meshes: built.meshes.size })
+        built.dispose()
+      }
+    }),
+    scenario('urban_19_luminaires', (ctx) => {
+      const THREE = resolveThree(ctx)
+      if (!THREE) {
+        ctx.expect(false, say('modular_three_missing'))
+        return
+      }
+      ctx.expect(LUMINAIRE_HEAD_IDS.length === 19, say('modular_luminaires_count', LUMINAIRE_HEAD_IDS.length, 19), { count: LUMINAIRE_HEAD_IDS.length })
+      for (const head of LUMINAIRE_HEAD_IDS) {
+        const spec = composeModularLuminaire(head)
+        const built = buildModularPoleObject(THREE, spec, { lit: true })
+        const origin = kitOriginOf(built.root)
+        const ok = built.meshes.size === spec.parts.length && built.root.children.length === spec.parts.length && origin?.owner === 'game-urban-three' && origin.kind === 'modular-pole' && origin.id === spec.id
+        ctx.expect(ok, say('modular_luminaire_built', head, `${origin?.owner ?? 'none'}:${origin?.id ?? ''}`, built.meshes.size), { head, id: spec.id })
+        built.dispose()
+      }
+    }),
+    scenario('urban_corridors_and_power', ({ expect }) => {
+      for (const context of CORRIDOR_CONTEXTS) {
+        const composed = composeCityNetworks({ plan: MODULAR_CORRIDOR_PLAN, lots: MODULAR_CORRIDOR_LOTS, context, voltage: '230kV', tracks: 1, seed: 7 })
+        expect(composed.networks.nodes.length > 0 && composed.networks.edges.length > 0, say('modular_corridor_nodes', context, composed.networks.nodes.length, composed.networks.edges.length), { context })
+        if (context !== 'village_rural' && context !== 'highway_corridor') continue
+        const runtime = createPowerNetworkRuntime(composed.networks)
+        const solarLights = composed.networks.nodes.filter((node) => node.kind === 'light' && node.offGrid === true)
+        let severed = 0
+        for (const edge of composed.networks.edges) {
+          if (GRID_EDGE_KINDS.has(edge.kind) && runtime.severEdge(edge.id).changed) severed += 1
+        }
+        const solarStillLit = solarLights.length > 0 && solarLights.every((light) => runtime.isNodePowered(light.id))
+        const poweredLots = MODULAR_CORRIDOR_LOTS.filter((lot) => runtime.isLotPowered(lot.id)).length
+        expect(solarStillLit && poweredLots === 0 && severed > 0, say('modular_power_solar', context, solarLights.length, severed, poweredLots), { context, solarLights: solarLights.length, severed, poweredLots })
+      }
     }),
   ]
 }

@@ -1,18 +1,27 @@
 import type * as THREE_NS from 'three'
-import { createFixedFootprintRainCover } from '@adatechnology/game-contracts'
+import { createFixedFootprintRainCover, markKitOrigin } from '@adatechnology/game-contracts'
 import { isLightBudget } from '@adatechnology/game-render-three'
 import type { LightBudget } from '@adatechnology/game-render-three'
-import { discardObject3D } from '@adatechnology/game-shapes-three'
+import { discardObject3D, shapeGeometries } from '@adatechnology/game-shapes-three'
 import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ModuleScenario, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
-import { createPlantProvider, createUrban, createVehicleProvider, SAMPLE_CELLS } from '@adatechnology/game-urban'
-import type { Locale, Providers, TerrainOptions, UrbanBuilder, UrbanKit, UrbanOptions } from '@adatechnology/game-urban'
-import { shapeGeometries } from '@adatechnology/game-shapes-three'
+import {
+  createPlantProvider,
+  createUrban,
+  createVehicleProvider,
+  DEFAULT_CATEGORY_POLES,
+  DEFAULT_MODULAR_LUMINAIRES,
+  SAMPLE_CELLS,
+  TRANSMISSION_TOWERS,
+} from '@adatechnology/game-urban'
+import type { Locale, ModularSupportSpec, Providers, TerrainOptions, UrbanBuilder, UrbanKit, UrbanOptions } from '@adatechnology/game-urban'
+import { composeCityNetworks } from '@adatechnology/game-urban/networks'
 
 import { createUrbanThree } from '../draw'
-import type { DrawnUrban } from '../draw'
+import type { DrawnLight, DrawnUrban } from '../draw'
+import { buildModularPoleObject } from '../networks/pole-assembly'
 import { createPlantResolver, createVehicleResolver } from '../resolvers'
 import type { PlacementResolver } from '../resolvers'
-import { createScenarios } from './scenarios'
+import { createModularScenarios, createScenarios, MODULAR_CORRIDOR_LOTS, MODULAR_CORRIDOR_PLAN } from './scenarios'
 import { fill, TEXT } from './text'
 import type { UrbanContext, UrbanTestOptions } from './types'
 import type { CanvasFactory } from '../text'
@@ -71,7 +80,7 @@ export function createUrbanTestModule(options: UrbanTestOptions = {}): TestableM
   let three: Three | null = null
   let clock = 0
   let helpersShown = ''
-  let bench: (Placed & { plan: ReturnType<ReturnType<UrbanKit['neighbourhoods']['get']>['compose']> }) | null = null
+  let bench: Placed | null = null
   const placed = new Map<string, Placed>()
   let helpers: THREE_NS.Object3D[] = []
   const resolvers: { plant?: PlacementResolver; vehicle?: PlacementResolver } = {}
@@ -166,16 +175,68 @@ export function createUrbanTestModule(options: UrbanTestOptions = {}): TestableM
     const kit = kitWith({ lamps: settings.lamps, budget: settings.budget })
     if ((settings.providers === 'vehicles' || settings.providers === 'both') && !options.vehicles) host.log(text.log.no_vehicles)
     const b = kit.builder({ seed: settings.seed })
-    const made = kit.neighbourhoods.get(settings.pattern).compose(b, { x: 0, z: 0 }, { locale, providers: providersOf(settings.providers) })
+    kit.neighbourhoods.get(settings.pattern).compose(b, { x: 0, z: 0 }, { locale, providers: providersOf(settings.providers) })
     const document = options.document ?? (globalThis as unknown as { document?: CanvasFactory }).document
     const drawn = createUrbanThree(three, { ...(document ? { document } : {}), resolvers: resolversFor(three), ...lightsOption() }).draw(b.scene())
     drawn.root.position.set(benchOrigin[0], FLOOR_Y, benchOrigin[1])
     ;(host.scene as THREE_NS.Object3D).add(drawn.root) // the host's three.js scene
-    bench = { root: drawn.root, drawn, plan: made }
+    bench = { root: drawn.root, drawn }
     // the roofs of the bench (buildings, tents, containers, towers) keep the rain off what they cover
     if (host.rainCover) removeBenchCover = host.rainCover.add(createFixedFootprintRainCover(b.covers.map((roof) => ({ ...roof, x: roof.x + benchOrigin[0], z: roof.z + benchOrigin[1], top: roof.top + FLOOR_Y }))))
     lightsLeft = b.lights.left
     host.log(fill(text.log.composed, settings.pattern, settings.seed, countObjects(drawn.root), drawn.lights.length), { pattern: settings.pattern, seed: settings.seed })
+    helpersShown = ''
+  }
+  const addModularRow = (
+    THREE: Three,
+    parent: THREE_NS.Object3D,
+    specs: readonly ModularSupportSpec[],
+    spacing: number,
+    z: number,
+    disposers: Array<() => void>,
+  ): void => {
+    const startX = -((specs.length - 1) * spacing) / 2
+    specs.forEach((spec, index) => {
+      const built = buildModularPoleObject(THREE, spec, { x: startX + index * spacing, y: 0, z, lit: true })
+      parent.add(built.root)
+      disposers.push(() => built.dispose())
+    })
+  }
+  const composeModularBench = (): void => {
+    if (!host || !three) return
+    clearBench()
+    const showcaseRoot = markKitOrigin(new three.Group(), { owner: 'game-urban-three', kind: 'modular-showcase' })
+    const disposers: Array<() => void> = []
+    addModularRow(three, showcaseRoot, DEFAULT_CATEGORY_POLES, 6, 12, disposers)
+    addModularRow(three, showcaseRoot, TRANSMISSION_TOWERS, 18, -14, disposers)
+    addModularRow(three, showcaseRoot, DEFAULT_MODULAR_LUMINAIRES, 4.5, 26, disposers)
+    const composed = composeCityNetworks({ plan: MODULAR_CORRIDOR_PLAN, lots: MODULAR_CORRIDOR_LOTS, context: 'urban_center', voltage: '230kV', tracks: 1, seed: settings.seed })
+    const document = options.document ?? (globalThis as unknown as { document?: CanvasFactory }).document
+    const drawnNet = createUrbanThree(three, { ...(document ? { document } : {}), resolvers: resolversFor(three), ...lightsOption() }).drawNetworks(composed.networks, { surfaceAt: composed.surfaceAt, isNight: true })
+    drawnNet.root.position.set(0, 0, -140)
+    showcaseRoot.add(drawnNet.root)
+    disposers.push(() => drawnNet.dispose())
+    const adaptedLights: DrawnLight[] = drawnNet.lights.map((entry) => ({
+      bulb: entry.bulb,
+      part: { shape: 'light', kind: 'point', parent: -1, x: entry.bulb.position.x, y: entry.bulb.position.y, z: entry.bulb.position.z, color: 0xffcc66, intensity: 1, distance: 22, decay: 2, flicker: false },
+      source: entry.source,
+    }))
+    showcaseRoot.position.set(benchOrigin[0], FLOOR_Y, benchOrigin[1])
+    ;(host.scene as THREE_NS.Object3D).add(showcaseRoot)
+    bench = {
+      root: showcaseRoot,
+      drawn: {
+        root: showcaseRoot,
+        lights: adaptedLights,
+        animate: (t) => drawnNet.animate(t),
+        dispose: () => {
+          for (const dispose of disposers.splice(0)) dispose()
+          discardObject3D(showcaseRoot)
+        },
+      },
+    }
+    lightsLeft = settings.budget
+    host.log(fill(text.log.bench_modular, DEFAULT_CATEGORY_POLES.length + TRANSMISSION_TOWERS.length, DEFAULT_MODULAR_LUMINAIRES.length, countObjects(showcaseRoot)))
     helpersShown = ''
   }
   let lightsLeft = settings.budget
@@ -183,6 +244,7 @@ export function createUrbanTestModule(options: UrbanTestOptions = {}): TestableM
     if (change.kind === 'layer') return refreshLayers()
     if (change.kind === 'action') {
       if (change.id === 'compose') composeBench()
+      else if (change.id === 'compose_modular') composeModularBench()
       else if (change.id === 'clear') {
         clearBench()
         host?.log(text.log.cleared)
@@ -228,7 +290,7 @@ export function createUrbanTestModule(options: UrbanTestOptions = {}): TestableM
       if (host.bench.layer('light_radius')) {
         for (const lamp of entry.drawn.lights) {
           // a lamp drawn through the budget is its bulb; one drawn as a real light is the light
-          const light = 'bulb' in lamp ? { node: lamp.bulb, distance: lamp.part.distance, color: lamp.part.color } : lamp.isLight ? { node: lamp, distance: lamp.distance, color: lamp.color } : null
+          const light = 'bulb' in lamp && 'part' in lamp ? { node: lamp.bulb, distance: lamp.part.distance, color: lamp.part.color } : 'isLight' in lamp && lamp.isLight ? { node: lamp, distance: lamp.distance, color: lamp.color } : null
           if (!light) continue
           const reach = new three.Mesh(new (shapeGeometries(three)).SphereGeometry(Math.min(light.distance || 10, 60), 14, 8), new three.MeshBasicMaterial({ color: light.color ?? 0xffcc66, wireframe: true, transparent: true, opacity: 0.25 }))
           reach.position.copy(light.node.position)
@@ -302,7 +364,10 @@ export function createUrbanTestModule(options: UrbanTestOptions = {}): TestableM
       for (const entry of roots()) entry.drawn.animate(t)
     },
     items: () => itemIds.map(item),
-    scenarios: (): ModuleScenario<UrbanContext>[] => createScenarios({ text: TEXT[locale] as typeof text, urban: options.urban, terrain }),
+    scenarios: (): ModuleScenario<UrbanContext>[] => [
+      ...createScenarios({ text: TEXT[locale] as typeof text, urban: options.urban, terrain }),
+      ...(options.includeModularScenarios === true ? createModularScenarios(TEXT[locale] as typeof text, () => three) : []),
+    ],
     area,
     controls: (): ModuleControl[] => [
       { kind: 'choice', id: 'pattern', name: text.controls.pattern, hint: text.hints.pattern, options: patternIds.map((id) => ({ id, name: text.items[id] ?? id })), default: patternIds.includes('downtown') ? 'downtown' : (patternIds[0] as string) },
@@ -311,6 +376,7 @@ export function createUrbanTestModule(options: UrbanTestOptions = {}): TestableM
       { kind: 'number', id: 'budget', name: text.controls.budget, hint: text.hints.budget, min: 0, max: 64, step: 1, default: 16 },
       { kind: 'choice', id: 'providers', name: text.controls.providers, hint: text.hints.providers, options: (['none', 'plants', 'vehicles', 'both'] as const).map((id) => ({ id, name: text.options.providers[id] as string })), default: 'none' },
       { kind: 'action', id: 'compose', name: text.actions.compose },
+      { kind: 'action', id: 'compose_modular', name: text.actions.compose_modular },
       { kind: 'action', id: 'clear', name: text.actions.clear },
     ],
     layers: (): ModuleLayer[] => (['light_radius', 'bounds'] as const).map((id) => ({ id, name: text.layers[id], default: false })),

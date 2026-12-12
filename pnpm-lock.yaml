@@ -1318,6 +1318,9 @@ importers:
       '@adatechnology/game-physics':
         specifier: workspace:^
         version: link:../game-physics
+      '@adatechnology/game-shapes':
+        specifier: workspace:^
+        version: link:../game-shapes
     devDependencies:
       '@adatechnology/game-physics-jolt':
         specifier: workspace:^
@@ -2159,6 +2162,9 @@ importers:
       '@adatechnology/game-floorplan':
         specifier: workspace:^
         version: link:../game-floorplan
+      '@adatechnology/game-load-path':
+        specifier: workspace:^
+        version: link:../game-load-path
       '@adatechnology/game-vegetation-species':
         specifier: workspace:^
         version: link:../game-vegetation-species
@@ -2196,6 +2202,9 @@ importers:
       '@adatechnology/game-render-three':
         specifier: workspace:^
         version: link:../game-render-three
+      '@adatechnology/game-shapes':
+        specifier: workspace:^
+        version: link:../game-shapes
       '@adatechnology/game-shapes-three':
         specifier: workspace:^
         version: link:../game-shapes-three

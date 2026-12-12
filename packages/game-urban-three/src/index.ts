@@ -14,11 +14,34 @@ export type { DrawnKerbs, KerbParams } from './kerbs'
 export type { BudgetedLamp, DrawnLight, DrawnUrban, DrawOptions, UrbanLight, UrbanThreeOptions, UrbanThree } from './draw'
 export { flickerGroupOf, flickerGroupPhase, flickerLevel, LAMP_FLICKER, physicalIntensityOf } from './lamp-light'
 export type { DrawnNetworks, NetworkDrawOptions, NetworkLight } from './networks/draw-networks'
+export { createEquipmentController } from './networks/equipment-controller'
+export type {
+  EquipmentController,
+  EquipmentControllerOptions,
+  EquipmentDrawnTarget,
+  SignalPhaseGroup,
+} from './networks/equipment-controller'
+export { drawModularNodes, worldAnchorOf } from './networks/modular-draw'
+export type {
+  DrawnModularNodes,
+  ModularDrawOptions,
+  ModularLensSlot,
+  ModularNodeEntry,
+  ModularNodeSlot,
+  ModularPoleRegistry,
+  ModularSignalAspect,
+} from './networks/modular-draw'
+export { buildModularPoleObject } from './networks/pole-assembly'
+export type { BuildModularPoleOptions, BuiltModularPole, SignalAspect } from './networks/pole-assembly'
+export { DEFAULT_SPAN_MATERIALS, createPolePromotionManager, distributionToModularSpec } from './networks/pole-promotion'
+export type { ExternalConnectionEndpoint, PoleHitBlastParams, PolePromotionManager, PolePromotionOptions, SpanMaterialCatalog } from './networks/pole-promotion'
 export type { DrawnBuried } from './networks/draw-buried'
 export type { DrawnLid } from './networks/draw-lid'
 export type { DrawnSurface } from './networks/draw-surface'
-export type { SpanRange } from './networks/draw-wires'
+export type { DrawnWires, SpanRange } from './networks/draw-wires'
 export { WIRE_STYLE } from './networks/draw-wires'
+export { WIRE_CLASSES } from './networks/wire-runs'
+export type { WireClass, WireRun } from './networks/wire-runs'
 export { createPrism, createRoundedBox } from './rounded-box'
 export { createTextTexture } from './text'
 export type { CanvasFactory, TextTextureOptions } from './text'

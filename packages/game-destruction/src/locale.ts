@@ -39,7 +39,7 @@ export const locales: Record<DestructionLocale, DestructionStrings> = {
       leak: 'leak', explode: 'exploded', primed: 'about to explode', stress: 'overload', collapse: 'collapsed', settle: 'ground gave way', subside: 'ground lost under the footing', sway: 'sway', spall: 'plaster came off', stage: 'damage stage', chip: 'brick knocked out', expose: 'rebar bare', reveal: 'buried part exposed', body: 'body', blast: 'blast', fragment_hit: 'fragment hit', destroyed: 'destroyed',
     },
     fractureStyles: { shatter: 'shatter', crumble: 'crumble', splinter: 'splinter', tear: 'tear', snap: 'snap', none: 'none' },
-    structureRoles: { foundation: 'foundation', column: 'column', beam: 'beam', slab: 'slab', wall: 'wall', partition: 'partition', roof: 'roof', stair: 'stairs', none: 'none' },
+    structureRoles: { foundation: 'foundation', column: 'column', beam: 'beam', truss: 'truss', slab: 'slab', wall: 'wall', partition: 'partition', roof: 'roof', stair: 'stairs', none: 'none' },
   },
   'pt-BR': {
     materialNames: {
@@ -63,7 +63,7 @@ export const locales: Record<DestructionLocale, DestructionStrings> = {
       leak: 'vazamento', explode: 'explodiu', primed: 'prestes a explodir', stress: 'sobrecarga', collapse: 'desabou', settle: 'recalque do solo', subside: 'solo perdido sob a fundação', sway: 'balanço', spall: 'reboco soltou', stage: 'estágio de dano', chip: 'tijolo arrancado', expose: 'vergalhão à mostra', reveal: 'peça embutida à mostra', body: 'corpo', blast: 'explosão', fragment_hit: 'estilhaço atingiu', destroyed: 'destruído',
     },
     fractureStyles: { shatter: 'estilhaçar', crumble: 'esfarelar', splinter: 'lascar', tear: 'rasgar', snap: 'partir', none: 'nenhuma' },
-    structureRoles: { foundation: 'fundação', column: 'pilar', beam: 'viga', slab: 'laje', wall: 'parede', partition: 'divisória', roof: 'telhado', stair: 'escada', none: 'nenhum' },
+    structureRoles: { foundation: 'fundação', column: 'pilar', beam: 'viga', truss: 'treliça', slab: 'laje', wall: 'parede', partition: 'divisória', roof: 'telhado', stair: 'escada', none: 'nenhum' },
   },
 }
 
