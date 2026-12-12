@@ -88,12 +88,23 @@ function merge(into: Cluster, from: Cluster): void {
   for (const [k, v] of Object.entries(from.area)) into.area[k] = (into.area[k] ?? 0) + v
 }
 
-/** The piece `small` joins: the nearest of its kind (glass with glass), the biggest at the same gap. */
-function hostOf(pieces: readonly Cluster[], small: Cluster): Cluster | undefined {
+/** How close (metres) two primitives are drawn to count as one touching the other. */
+const TOUCHING = 0.01
+
+/** Whether a primitive of one is drawn against a primitive of the other: the boxes of the clusters do not tell, they may hold air. */
+const touches = (a: Cluster, b: Cluster, statics: readonly RecordedPrimitive[]): boolean =>
+  boxGap(a.box, b.box) <= TOUCHING && a.indices.some((i) => b.indices.some((j) => boxGap(statics[i].aabb, statics[j].aabb) <= TOUCHING))
+
+/**
+ * The piece `small` joins: among those of its kind (glass with glass) drawn against it, so a piece never holds a part that hangs in the air once its neighbour breaks
+ * (CLAUDE.md §12), the nearest, the biggest at the same gap; with none against it, the same choice among all of its kind.
+ */
+function hostOf(pieces: readonly Cluster[], small: Cluster, statics: readonly RecordedPrimitive[]): Cluster | undefined {
+  const kind = pieces.filter((q) => q !== small && glassy(q) === glassy(small) && q.fitting === small.fitting)
+  const against = kind.filter((q) => touches(small, q, statics))
   let best: Cluster | undefined
   let bestScore = Infinity
-  for (const q of pieces) {
-    if (q === small || glassy(q) !== glassy(small) || q.fitting !== small.fitting) continue
+  for (const q of against.length > 0 ? against : kind) {
     const score = boxGap(small.box, q.box) * 1000 - Math.log(boxVolume(q.box))
     if (score < bestScore) {
       bestScore = score
@@ -162,7 +173,7 @@ export function clusterStatics({ type, statics, castWith, unit }: ClusterParams)
     pieces = pieces.filter((q) => q !== piece)
   }
   const absorb = (small: Cluster): boolean => {
-    const host = hostOf(pieces, small)
+    const host = hostOf(pieces, small, statics)
     if (!host) return false
     join(host, small)
     return true
@@ -187,7 +198,7 @@ export function clusterStatics({ type, statics, castWith, unit }: ClusterParams)
   while (pieces.length - boards.size > max) {
     // a fitting joins only a fitting: one with none to join stays a piece of its own
     const loose = pieces.filter((p) => !boards.has(p))
-    const candidates = loose.filter((p) => (!glassy(p) || pieces.filter(glassy).length > 3) && hostOf(pieces, p) !== undefined)
+    const candidates = loose.filter((p) => (!glassy(p) || pieces.filter(glassy).length > 3) && hostOf(pieces, p, statics) !== undefined)
     const small = (candidates.length ? candidates : loose).reduce((m, p) => (boxVolume(p.box) < boxVolume(m.box) ? p : m))
     if (!absorb(small)) break
   }
