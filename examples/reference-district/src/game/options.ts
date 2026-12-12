@@ -7,7 +7,7 @@ import type { LampShares } from '@adatechnology/game-urban'
 import type { UtilityNetworks } from '@adatechnology/game-urban/networks'
 import type { ZoneFog } from '@adatechnology/game-weather-three'
 
-import type { KitWeather, StreetPack } from '@adatechnology/game-kit-scene'
+import type { KitWeather, PowerNetworksPack, StreetPack } from '@adatechnology/game-kit-scene'
 import type { StreetLeaks, StreetSewers } from '@adatechnology/game-urban-three'
 import type { Houses } from './assemble/houses'
 import type { DistrictHud } from './assemble/hud'
@@ -82,6 +82,8 @@ export type District = {
   readonly runoff: StreetPack['runoff']
   /** The marked bays along the kerbs, the lowered kerbs and the parked cars (`attachStreet`). */
   readonly parking: StreetPack['parking']
+  /** The power of the map (`attachPowerNetworks`): the grid state, the poles promoted when a blow reaches them, the signals and cameras on it. */
+  readonly power: PowerNetworksPack
   /** The weather held for the run: a probe may force another state. */
   readonly weather: KitWeather
   readonly houses: Houses

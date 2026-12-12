@@ -10,6 +10,7 @@ import { fakeDocument } from './fake-dom'
 type FakePoleState = {
   position: [number, number, number]
   impulses: Vec3[]
+  blasts: Array<{ point: Vec3; energy: number; radius: number }>
   sleeping: boolean
   listeners: Array<(e: PoleBrokenEvent) => void>
 }
@@ -18,11 +19,14 @@ function createFakeDestructionPort() {
   const states = new Map<string, FakePoleState>()
   const port: PoleDestructionPort = {
     spawnPole: ({ poleId, spec, transform }) => {
-      states.set(poleId, { position: [...transform.position], impulses: [], sleeping: false, listeners: [] })
+      states.set(poleId, { position: [...transform.position], impulses: [], blasts: [], sleeping: false, listeners: [] })
       return { id: poleId, partIds: spec.parts.map((p) => p.id) }
     },
     applyImpulse: (handle, _partId, impulse) => {
       states.get(handle.id)?.impulses.push(impulse)
+    },
+    applyBlast: (handle, blast) => {
+      states.get(handle.id)?.blasts.push({ point: [...blast.point], energy: blast.energy, radius: blast.radius })
     },
     readPartWorldPoint: (handle, _partId, local, out) => {
       const s = states.get(handle.id)
@@ -108,8 +112,15 @@ describe('PolePromotionManager (Tier 0 -> Tier 1, cable tension cascade, insulat
     // Pick a grid pole near x = -50 and blast it
     const gridPoles = generated.networks.nodes.filter((n) => n.kind === 'pole' && !n.offGrid)
     const target = gridPoles[0]!
-    const hit = mgr.hitByBlast({ x: target.at[0], y: 1, z: target.at[2], radius: 5, impulse: 500 })
+    const hit = mgr.hitByBlast({ x: target.at[0], y: 1, z: target.at[2], radius: 5, energy: 2e6 })
     expect(hit).toContain(target.id)
+    // the pole gets the blast's own point and energy, not an impulse made up from them; a pole out of the radius is left drawn as it was
+    expect(fake.states.get(target.id)?.blasts).toEqual([{ point: [target.at[0], 1, target.at[2]], energy: 2e6, radius: 5 }])
+    expect(fake.states.get(target.id)?.impulses).toEqual([])
+    expect(hit.every((id) => fake.states.get(id)?.blasts.length === 1)).toBe(true)
+    // a second blast on a pole that is in the world already is the world's to apply: no second hit
+    expect(mgr.hitByBlast({ x: target.at[0], y: 1, z: target.at[2], radius: 5, energy: 2e6 })).not.toContain(target.id)
+    expect(fake.states.get(target.id)?.blasts).toHaveLength(1)
     expect(mgr.awakeCount()).toBeGreaterThanOrEqual(1)
     expect(mgr.activeSpanCount()).toBeGreaterThanOrEqual(1)
 

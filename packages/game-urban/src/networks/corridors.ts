@@ -1,6 +1,6 @@
 import type { UtilityConnection } from '@adatechnology/game-contracts'
 
-import type { CityPlanInput } from '../cities/types'
+import type { CityPlanInput, PlanRect } from '../cities/types'
 import type { VoltageClass } from '../pole-modular'
 import { DISTRIBUTION } from '../pole-distribution'
 import type { GroundAt } from './connections'
@@ -544,6 +544,8 @@ export type ComposeCityNetworksParams = {
   readonly seed: number
   readonly groundAt?: GroundAt
   readonly power?: PowerModes
+  /** Ground no pole may stand on (`GenerateNetworksParams.avoid`): the doors, gates and meter posts of the houses. */
+  readonly avoid?: readonly PlanRect[]
 }
 
 /**
@@ -572,6 +574,7 @@ export function composeCityNetworks(params: ComposeCityNetworksParams): Generate
     seed: params.seed,
     groundAt,
     power: powerModes,
+    ...(params.avoid ? { avoid: params.avoid } : {}),
     pole: { id: preset.poleSpec, spec: DISTRIBUTION },
   })
 

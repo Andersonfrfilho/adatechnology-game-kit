@@ -55,6 +55,13 @@ export interface SpawnPoleParams {
   readonly visualRoot?: unknown
 }
 
+/** A blast that reached the pole's place: where it went off, its energy (after the confinement the world gave it) and the radius the world spread it over. */
+export interface PoleBlast {
+  readonly point: Vec3
+  readonly energy: number
+  readonly radius: number
+}
+
 /**
  * Port implemented by the composition layer (`game-kit-scene`) over `game-destruction` + `game-destruction-three` + `game-physics`,
  * allowing `game-urban-three` to promote poles on demand without importing another domain adapter.
@@ -66,6 +73,8 @@ export interface PoleDestructionPort {
   isSleeping(handle: BoundPoleHandle): boolean
   onEvent(handle: BoundPoleHandle, listener: (event: PoleBrokenEvent) => void): () => void
   dispose(handle: BoundPoleHandle): void
+  /** The pole stood where a blast went off before it was a body of the world: it gets the same explosive hit the rest of the map got, at the blast's own point and energy. */
+  applyBlast?(handle: BoundPoleHandle, blast: PoleBlast): void
 }
 
 /** Sink receiving live power outage transitions from aerial, underground and transformer/substation failures. */
