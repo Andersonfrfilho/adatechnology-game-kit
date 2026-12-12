@@ -4,8 +4,8 @@
  */
 export { AXES_OF_KIND, JOINT_DEFS, JOINT_NAMES, expandJoints, jointDef } from './joints'
 export type { AxisDef, Axis3, Bound, JointDef, JointKind, Side } from './joints'
-export { JOINT_SIZE_IDS, LIMB_IDS, LIMB_STATION_IDS, MUSCULARITIES, SEGMENT_IDS, TORSO_LEVEL_IDS, bodyMeasuresOf, stackedStature } from './measures'
-export type { BodyMeasures, BodyMeasuresInput, BodySections, Cross, GirthId, JointSizeId, LimbId, LimbSection, LimbStationId, Muscularity, SegmentId, SegmentInertia, Sex, TorsoLevelId, TorsoSection } from './measures'
+export { JOINT_SIZE_IDS, LIMB_IDS, LIMB_STATION_IDS, MUSCULARITIES, SECTION_BREADTH_AXIS, SEGMENT_IDS, TORSO_LEVEL_IDS, bodyMeasuresOf, extentsOf, stackedStature } from './measures'
+export type { BodyMeasures, BodyMeasuresInput, BodySections, Cross, GirthId, JointSizeId, LimbId, LimbSection, LimbStationId, Muscularity, SectionPart, SegmentId, SegmentInertia, Sex, TorsoLevelId, TorsoSection } from './measures'
 export { buildSkeleton, clampedNames, createPose, createPosedSkeleton, poseSkeleton, poseSlot } from './skeleton'
 export type { PosedSkeleton, Skeleton } from './skeleton'
 export { DEMO_SEQUENCES, compileSequence, jointSweeps, sampleSequence } from './demo-sequences'

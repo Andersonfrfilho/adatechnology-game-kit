@@ -3,8 +3,8 @@ import type { Skeleton } from './skeleton'
 /**
  * Demo sequences for the anatomical mannequin (spec 027 T1.3c): pure data, joint-angle keyframes on the new skeleton, in degrees, `joint.axis` names as in `joints.json`.
  * An angle a key does not name is 0 (the reference pose). Both sides read the same numbers for the same movement (the right side is the mirror); opposite signs make an
- * asymmetric movement. These are DEMO keys to read the skeleton's movement, not the final animation: the run and walk cycles are hand-authored (feet alternate, nothing
- * pins them to the floor). Every key stays inside the ranges of `joints.json`: `tests/demo-sequences.test.ts` poses every sequence and counts zero clamped angles.
+ * asymmetric movement. These are DEMO keys to read the skeleton's movement, not the final animation: the run and walk cycles are hand-authored (feet alternate; the pelvis
+ * height of each key, `rootOfLeg`, is baked so the lowest drawn foot point of the average adult male mannequin touches the floor at every key: demo data, not a gait model). Every key stays inside the ranges of `joints.json`: `tests/demo-sequences.test.ts` poses every sequence and counts zero clamped angles.
  */
 export type SequenceKey = {
   /** Seconds from the start. The first key is at 0 and the last at `duration`. */
@@ -13,6 +13,8 @@ export type SequenceKey = {
   readonly angles: Readonly<Record<string, number>>
   /** Pelvis translation from the reference position, metres (default 0). */
   readonly root?: readonly [number, number, number]
+  /** Pelvis height above the reference position as a share of the hip height, added to `root` (the demo cycles use it to put the lowest foot point on the floor in any body). */
+  readonly rootOfLeg?: number
   /** Eyelids, 0 open to 1 closed (default 0). */
   readonly lids?: number
   /** A caption that holds until the next key that has one. */
@@ -39,8 +41,8 @@ const thumb = (cmcFlex: number, cmcAbd: number, mcp: number, ip: number): Record
   mix(lr('thumbCMC.flexion', cmcFlex), lr('thumbCMC.abduction', cmcAbd), lr('thumbMCP.flexion', mcp), lr('thumbIP.flexion', ip))
 const sequence = (id: string, en: string, pt: string, keys: readonly SequenceKey[]): DemoSequence => ({ id, name: { en, 'pt-BR': pt }, duration: keys[keys.length - 1]!.t, keys })
 
-/** A cycle of leg rows `[phase, hip, knee, ankle]` (left leg, phase 0..1, closed at 1), the right leg half a cycle later, arms against the legs. */
-const cycle = (id: string, en: string, pt: string, seconds: number, rows: readonly (readonly [number, number, number, number])[], arm: { swing: number; elbow: number }, trunk: { lean: number; twist: number }, bounce: number): DemoSequence => {
+/** A cycle of leg rows `[phase, hip, knee, ankle]` (left leg, phase 0..1, closed at 1), the right leg half a cycle later, arms against the legs; `lift` is the pelvis height of the first four keys (the other four repeat them) as a share of the hip height. */
+const cycle = (id: string, en: string, pt: string, seconds: number, rows: readonly (readonly [number, number, number, number])[], arm: { swing: number; elbow: number }, trunk: { lean: number; twist: number }, lift: readonly [number, number, number, number]): DemoSequence => {
   const at = (phase: number, column: 1 | 2 | 3): number => {
     const p = ((phase % 1) + 1) % 1
     for (let i = 1; i < rows.length; i++) {
@@ -68,15 +70,15 @@ const cycle = (id: string, en: string, pt: string, seconds: number, rows: readon
           lr('elbow.flexion', arm.elbow),
           { 'pelvis.flexion': trunk.lean, 'thoracic.twist': -trunk.twist * Math.sin(p * 2 * Math.PI), 'pelvis.twist': trunk.twist * Math.sin(p * 2 * Math.PI) },
         ),
-        { root: [0, bounce * Math.abs(Math.sin(p * 2 * Math.PI)), 0], ...(i === 0 ? { label: en } : {}) },
+        { rootOfLeg: lift[i % 4]!, ...(i === 0 ? { label: en } : {}) },
       ),
     )
   }
   return sequence(id, en, pt, keys)
 }
 
-const WALK = cycle('walk', 'Walk cycle (demo keys)', 'Ciclo de caminhada (quadros de demonstração)', 1.1, [[0, 25, 5, 0], [0.15, 15, 15, -5], [0.4, 0, 5, 5], [0.5, -15, 30, -15], [0.62, -5, 55, -10], [0.8, 20, 35, 0], [0.92, 28, 10, 5], [1, 25, 5, 0]], { swing: 20, elbow: 20 }, { lean: 3, twist: 5 }, 0.015)
-const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de demonstração)', 0.7, [[0, 40, 20, 5], [0.12, 25, 35, -5], [0.35, -10, 20, -10], [0.5, -20, 70, -25], [0.65, 10, 115, -10], [0.82, 45, 80, 5], [0.92, 48, 35, 8], [1, 40, 20, 5]], { swing: 45, elbow: 90 }, { lean: 12, twist: 10 }, 0.06)
+const WALK = cycle('walk', 'Walk cycle (demo keys)', 'Ciclo de caminhada (quadros de demonstração)', 1.1, [[0, 25, 5, 0], [0.15, 15, 15, -5], [0.4, 0, 5, 5], [0.5, -15, 30, -15], [0.62, -5, 55, -10], [0.8, 20, 35, 0], [0.92, 28, 10, 5], [1, 25, 5, 0]], { swing: 20, elbow: 20 }, { lean: 3, twist: 5 }, [-0.0182, 0.00184, 0.03984, 0.0093])
+const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de demonstração)', 0.7, [[0, 40, 20, 5], [0.12, 25, 35, -5], [0.35, -10, 20, -10], [0.5, -20, 70, -25], [0.65, 10, 115, -10], [0.82, 45, 80, 5], [0.92, 48, 35, 8], [1, 40, 20, 5]], { swing: 45, elbow: 90 }, { lean: 12, twist: 10 }, [-0.04544, 0.04811, 0.04743, -0.05712])
 
 const REST = {}
 // arms straight (elbow 0) and pointing at the toes: the trunk folds 130 degrees in all (pelvis 80, lumbar 30, thoracic 20), the arms swing 115 forward against it, the fingertips end within 6 cm of the toe tips (tests/skeleton-demo-sequences.test.ts)
@@ -214,6 +216,7 @@ export const compileSequence = (skeleton: Skeleton, source: DemoSequence): Compi
       pose[skeleton.slot[i]! + n] = value
     }
     if (k.root) pose.set(k.root, 0)
+    if (k.rootOfLeg) pose[1] = pose[1]! + k.rootOfLeg * skeleton.measures.hipHeight
     return pose
   })
   return { sequence: source, times: Float64Array.from(source.keys.map((k) => k.t)), poses, lids: Float64Array.from(source.keys.map((k) => k.lids ?? 0)) }
