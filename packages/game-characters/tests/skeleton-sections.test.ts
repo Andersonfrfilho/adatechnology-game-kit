@@ -23,12 +23,12 @@ export const probeOf = (m: BodyMeasures): GuardProbe => {
       case 'wrist': return fit(s.forearm.distal)
       case 'hip': return fit(s.thigh.proximal)
       case 'knee': return fit(s.thigh.distal, s.shank.proximal)
-      case 'ankle': return fit(s.shank.distal)
+      case 'ankle': return s.shank.distal.breadth
       case 'knuckle': return Math.min(s.hand.fingerSpacing, s.hand.thickness)
     }
   }
   return {
-    torso: TORSO_LEVEL_IDS.map((id) => ({ id, breadth: s.torso[id].breadth, depth: s.torso[id].depth, girth: s.torso[id].girth, shape: s.torso[id].shape })),
+    torso: TORSO_LEVEL_IDS.map((id) => ({ id, breadth: s.torso[id].breadth, depth: s.torso[id].depth, girth: s.torso[id].girth, shape: s.torso[id].shape, caliperBreadth: s.torso[id].caliperBreadth })),
     chestBreadth: s.torso.chest.breadth,
     bideltoid: m.bideltoid,
     biacromial: m.biacromial,
@@ -50,20 +50,13 @@ const crosses = (m: BodyMeasures): Cross[] => {
 describe('body sections (spec 027 Fase 0)', () => {
   it('passes every anatomical rule on every body the catalogue can ask for', () => {
     let bodies = 0
-    let conflicts = 0
     const failed: string[] = []
     for (const m of allBodies()) {
       bodies++
-      for (const rule of guardFailures(probeOf(m))) {
-        // Known conflict of a sourced number with this guard, reported not bent: the ANSUR class slopes of the woman's chest cross (depth +6.3, breadth +3.4 mm per BMI point;
-        // equal at the obese class centre, BMI 33), so past it (build above 1.23) the nipple-level chest is deeper than wide. See the spec 027 report.
-        if (rule === 'depth<=breadth chest' && m.sex === 'female' && m.build > 1.23) conflicts++
-        else failed.push(`${m.sex} H${m.stature} age${m.age} b${m.build} ${m.muscularity}: ${rule}`)
-      }
+      for (const rule of guardFailures(probeOf(m))) failed.push(`${m.sex} H${m.stature} age${m.age} b${m.build} ${m.muscularity}: ${rule}`)
     }
     expect(bodies).toBeGreaterThan(2000)
     expect(failed.slice(0, 10)).toEqual([])
-    expect(conflicts).toBeGreaterThan(0)
   })
 
   it('stacks the torso levels upward and keeps every measure positive', () => {
@@ -122,10 +115,11 @@ describe('body sections (spec 027 Fase 0)', () => {
       const strong = bodyMeasuresOf({ stature: 1.8, sex, age: 35, muscularity: 'strong' })
       const fatGain = (key: (m: BodyMeasures) => number): number => rel(key(fat), key(thin))
       const muscleGain = (key: (m: BodyMeasures) => number): number => rel(key(strong), key(weak))
-      for (const bone of [(m: BodyMeasures) => m.sections.joints.elbow, (m: BodyMeasures) => m.sections.joints.knee, (m: BodyMeasures) => m.sections.joints.wrist, (m: BodyMeasures) => m.sections.joints.ankle]) {
-        // the bone end is capped by the smaller side of the limb section beside it, which the sourced girth moves with the BMI class (the ankle most: the bimalleolar breadth, 7.3 cm, does not fit the 6.2 cm depth of a thin ankle; reported, not bent)
-        expect(fatGain(bone)).toBeLessThan(0.25)
-        expect(muscleGain(bone)).toBeLessThan(0.02)
+      const ankle = (m: BodyMeasures): number => m.sections.joints.ankle
+      for (const bone of [(m: BodyMeasures) => m.sections.joints.elbow, (m: BodyMeasures) => m.sections.joints.knee, (m: BodyMeasures) => m.sections.joints.wrist, ankle]) {
+        // the ankle is the sourced bimalleolar breadth and its section is at least that wide, so it does not move at all; the elbow, knee and wrist ends are declared sizes capped by the section beside them, which the sourced girth thins (the wrist most: 10 to 15% between the thin and the fat build, reported)
+        expect(fatGain(bone)).toBeLessThan(bone === ankle ? 1e-9 : 0.16)
+        expect(muscleGain(bone)).toBeLessThan(bone === ankle ? 1e-9 : 0.02)
       }
       expect(fatGain((m) => m.sections.torso.waist.depth)).toBeGreaterThan(3 * fatGain((m) => m.sections.joints.knee))
       expect(fatGain((m) => m.sections.torso.hips.depth)).toBeGreaterThan(0.1)

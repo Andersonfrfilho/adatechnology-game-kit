@@ -32,9 +32,17 @@ export type SegmentInertia = {
 /**
  * The cross-section of a body part by a horizontal plane, in metres: breadth is left-right, depth front-back, girth the perimeter of the section's shape. The shape is a
  * superellipse `|2x/breadth|^shape + |2y/depth|^shape = 1`: `shape` 2 is an ellipse, larger is boxier (the limit is the rectangle of the breadth and depth). The torso
- * levels whose breadth, depth and girth are all sourced take the exponent that makes the perimeter equal the sourced girth (`superellipsePerimeter`); the others are ellipses.
+ * levels whose caliper breadth, depth and girth are all sourced take the exponent in `SHAPE_RANGE` that makes the perimeter equal the sourced girth (`superellipsePerimeter`), and
+ * when even the boxiest allowed shape is short of the girth, the surface breadth grows past the caliper one (`solveSection`); the others are ellipses.
  */
-export type Cross = { readonly breadth: number; readonly depth: number; readonly girth: number; readonly shape: number }
+export type Cross = {
+  readonly breadth: number
+  readonly depth: number
+  readonly girth: number
+  readonly shape: number
+  /** The sourced caliper breadth of the level (chest, waist, hips): bone and tissue between the caliper's arms, which does not include the soft tissue the girth goes around. `breadth` is the surface breadth solved from the girth, never less than this. */
+  readonly caliperBreadth?: number
+}
 export type TorsoLevelId = 'neckBase' | 'shoulders' | 'chest' | 'underbust' | 'waist' | 'iliacCrest' | 'hips'
 export const TORSO_LEVEL_IDS: readonly TorsoLevelId[] = ['neckBase', 'shoulders', 'chest', 'underbust', 'waist', 'iliacCrest', 'hips']
 /** A torso level: `height` is the level above the floor. `shoulders` is the acromion level (breadth = biacromial, bone), `chest` the nipple line, `underbust` the lower ribs, `hips` the trochanters. */
@@ -223,8 +231,8 @@ const octantArc = (a: number, b: number, n: number): number => {
 /** Perimeter of the superellipse of this breadth, depth and exponent (2 = ellipse, large = rectangle). */
 export const superellipsePerimeter = (breadth: number, depth: number, shape: number): number =>
   shape === 2 ? ellipseGirth(breadth, depth) : 4 * (octantArc(breadth / 2, depth / 2, shape) + octantArc(depth / 2, breadth / 2, shape))
-/** The exponent range of a section shape: 2 is the ellipse, 60 is a rectangle to within a few tenths of a percent of its perimeter. */
-export const SHAPE_RANGE = { min: 2, max: 60 } as const
+/** The exponent range of a section shape: 2 is the ellipse, 4 a rounded box (a torso is not a rectangle: what is beyond it is soft tissue in the breadth, not corners). */
+export const SHAPE_RANGE = { min: 2, max: 4 } as const
 /** The exponent in the range whose perimeter is the sourced girth (the end of the range when the girth is out of reach). */
 const solveShape = (breadth: number, depth: number, girth: number): number => {
   if (girth <= superellipsePerimeter(breadth, depth, SHAPE_RANGE.min)) return SHAPE_RANGE.min
@@ -237,6 +245,23 @@ const solveShape = (breadth: number, depth: number, girth: number): number => {
     else hi = mid
   }
   return (lo + hi) / 2
+}
+/** The breadth that gives the girth at this depth and exponent (the girth grows with the breadth). */
+const solveBreadth = (depth: number, girth: number, shape: number): number => {
+  let lo = depth * 0.05
+  let hi = depth * 20
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2
+    if (superellipsePerimeter(mid, depth, shape) < girth) lo = mid
+    else hi = mid
+  }
+  return (lo + hi) / 2
+}
+/** A level with the sourced caliper breadth, depth and girth: the exponent in range at the caliper breadth, then (when the girth is beyond the boxiest shape) the surface breadth that closes the perimeter on the girth; never narrower than the caliper. */
+const solveSection = (caliper: number, depth: number, girth: number): Cross => {
+  const shape = solveShape(caliper, depth, girth)
+  const breadth = girth > superellipsePerimeter(caliper, depth, shape) ? solveBreadth(depth, girth, shape) : caliper
+  return { ...crossOf(breadth, depth, shape), caliperBreadth: caliper }
 }
 /** The depth that gives the girth at this breadth and exponent (the girth grows with the depth). */
 const solveDepth = (breadth: number, girth: number, shape: number): number => {
@@ -414,9 +439,12 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1, muscularity = 'me
       const breadth = v(spec.breadth!)
       out = crossOf(breadth, Math.min(breadth, stationOf(spec.depthOf!).depth * sideOf(spec.depthRatio!)), stationOf(spec.exponentOf).shape)
     } else if (spec.breadth && spec.depth && spec.girth) {
-      const breadth = v(spec.breadth)
-      const depth = v(spec.depth)
-      out = crossOf(breadth, depth, solveShape(breadth, depth, v(spec.girth)))
+      out = solveSection(v(spec.breadth), v(spec.depth), v(spec.girth))
+    } else if (spec.breadth && spec.girth) {
+      // the malleoli are the widest part of the ankle: the section is at least the sourced bone breadth wide (the declared aspect of the girth gives the estimate it must not undercut), and the sourced girth gives the depth at that breadth
+      const girth = v(spec.girth)
+      const breadth = Math.max(v(spec.breadth), girth / superellipsePerimeter(1, sideOf(spec.aspect!), 2))
+      out = crossOf(breadth, solveDepth(breadth, girth, 2), 2)
     } else if (spec.girth) {
       const aspect = sideOf(spec.aspect!)
       const breadth = v(spec.girth) / superellipsePerimeter(1, aspect, 2)
@@ -464,7 +492,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1, muscularity = 'me
     wrist: fits(forearmSections.distal),
     hip: fits(thighSections.proximal),
     knee: fits(thighSections.distal, shankSections.proximal),
-    ankle: fits(shankSections.distal),
+    ankle: shankSections.distal.breadth,
     knuckle: Math.min(fingerSpacing, handThickness),
   }
   const joints = {} as Record<JointSizeId, number>

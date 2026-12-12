@@ -26,14 +26,14 @@ export const READ: Readonly<Record<string, (m: BodyMeasures) => number>> = {
   neckBaseCirc: (m) => mm(m.sections.torso.neckBase.girth),
   biacromial: (m) => mm(m.biacromial),
   bideltoid: (m) => mm(m.bideltoid),
-  chestBreadth: (m) => mm(m.sections.torso.chest.breadth),
+  chestBreadth: (m) => mm(m.sections.torso.chest.caliperBreadth!),
   chestDepth: (m) => mm(m.sections.torso.chest.depth),
   chestCirc: (m) => mm(m.sections.torso.chest.girth),
-  waistBreadth: (m) => mm(m.sections.torso.waist.breadth),
+  waistBreadth: (m) => mm(m.sections.torso.waist.caliperBreadth!),
   waistDepth: (m) => mm(m.sections.torso.waist.depth),
   waistCirc: (m) => mm(m.sections.torso.waist.girth),
   bicristal: (m) => mm(m.sections.torso.iliacCrest.breadth),
-  hipBreadth: (m) => mm(m.sections.torso.hips.breadth),
+  hipBreadth: (m) => mm(m.sections.torso.hips.caliperBreadth!),
   buttockDepth: (m) => mm(m.sections.torso.hips.depth),
   buttockCirc: (m) => mm(m.sections.torso.hips.girth),
   bicepsFlexed: (m) => mm(m.sections.upperArm.mid.girth),
@@ -117,7 +117,7 @@ describe('sourced body sections (spec 027 Fase 0)', () => {
       }
     }
     expect(Math.min(...shapes)).toBeGreaterThanOrEqual(2)
-    expect(Math.max(...shapes)).toBeLessThanOrEqual(60)
+    expect(Math.max(...shapes)).toBeLessThanOrEqual(4)
   })
 
   /** The ranked sex ratios (referencia-tracos-por-sexo.md, "o que modelar primeiro"): value of the ratio for a body, and which sex is larger in the source. */

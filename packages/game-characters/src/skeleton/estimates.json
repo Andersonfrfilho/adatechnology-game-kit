@@ -220,9 +220,10 @@
         }
       },
       "shank.distal": {
-        "girth": "ankleCirc",
-        "aspect": {"male": 0.911, "female": 0.929}
-      },
+      "breadth": "bimalleolar",
+      "girth": "ankleCirc",
+      "aspect": {"male": 0.911, "female": 0.929}
+    },
       "reason": "which sourced measure(s) each section reads (anthropometry.json body.adult) and what is declared. Three sourced measures (breadth, depth, girth): the superellipse exponent is solved, nothing declared. Girth only: the depth/breadth ratio (aspect) is declared, taken from the earlier table of this file, and the section is an ellipse (exponent 2). Breadth only (shoulders): aspect declared, ellipse. `of`: no sourced number for the station; breadth and depth are the sourced neighbour station times a declared ratio, same exponent (the ratios are the earlier declared table). Iliac crest: depth is the waist depth times a declared ratio, exponent of the waist. Underbust (and the bust of a woman: chest depth at the nipple less the underbust depth) has no source in ANSUR II; SizeUSA gives bust less underbust girth as 16.7 cm (women 26-45) but not their depth, so the ratio of the underbust to the chest is declared"
     },
     "fatFollows": {
@@ -263,7 +264,7 @@
       "reason": "cm at the reference stature: humeral head and femoral head diameters (shoulder, hip), biepicondylar humerus (elbow), bistyloid (wrist), biepicondylar femur (knee), bimalleolar (ankle), metacarpal head (knuckle). Standard anthropometric bone-end measures; the values are from memory, not opened in T0.1 (T0.1 has no bone-end breadth). The size a body gets is the smaller of this and the smaller of breadth and depth of the limb section beside the joint (a ball must fit inside the limb): the wrist (bistyloid wider than the wrist is deep) and the ankle (bimalleolar wider than the shank above it is deep) took the depth; the ankle is now the sourced bimalleolar breadth (anthropometry.json body.adult.bimalleolar), and no bone end moves with fat"
     },
     "armRest": {
-      "maxAbductionDeg": 25,
+      "maxAbductionDeg": 40,
       "clearance": 0.002,
       "reason": "the arms hang from the shoulder joint centre, tilted outward in the frontal plane by the smallest angle that leaves the upper arm section 2 mm clear of the chest section at the chest level (0 on a body whose arm already clears); the cap is the most a relaxed arm rests away from a broad trunk; both declared, no opened source"
     },

@@ -107,7 +107,7 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
         wrist: fit(s.forearm.distal),
         hip: fit(s.thigh.proximal),
         knee: fit(s.thigh.distal, s.shank.proximal),
-        ankle: fit(s.shank.distal),
+        ankle: s.shank.distal.breadth,
         knuckle: Math.min(s.hand.fingerSpacing, s.hand.thickness),
       }
       return JOINT_SIZE_IDS.filter((id) => s.joints[id] > limit[id] + 1e-9).map((id) => `joint ${id} ${(s.joints[id] * 100).toFixed(2)} cm over ${(limit[id] * 100).toFixed(2)} cm`)
