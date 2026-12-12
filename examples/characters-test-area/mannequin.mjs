@@ -62,14 +62,15 @@ const shot = async (file) => {
 }
 /** The world position of a joint of the stage body. @param {string} joint */
 const where = (joint) => run((id) => { const n = /** @type {any} */ (window).__mannequin.stage.nodes.get(id); const p = n.getWorldPosition(new n.position.constructor()); return [p.x, p.y, p.z] }, joint)
-/** A strip: `FRAMES` clips of the middle of the frame side by side, one PNG. @param {string} file @param {string} id @param {number} clipMetres */
-const strip = async (file, id, clipMetres, span) => {
+/** A strip: `FRAMES` clips of the middle of the frame side by side (at the given phases of the sequence, by default evenly), one PNG. @param {string} file @param {string} id @param {number} clipMetres @param {number} span @param {number[]} [phases] */
+const strip = async (file, id, clipMetres, span, phases = Array.from({ length: FRAMES }, (_, k) => k / FRAMES), follow = null) => {
   const duration = await run((s) => { const m = /** @type {any} */ (window).__mannequin; m.select(s); return m.durationOf(s) }, id)
   const clipWidth = Math.round((WIDTH * clipMetres) / ((span * 16) / 9))
   const clip = { x: Math.round((WIDTH - clipWidth) / 2), y: 0, width: clipWidth, height: HEIGHT }
   const tiles = []
-  for (let k = 0; k < FRAMES; k++) {
-    await seek(null, ((duration || 1) * k) / FRAMES)
+  for (const phase of phases) {
+    await seek(null, (duration || 1) * phase)
+    if (follow) await follow()
     tiles.push((await tab.screenshot({ clip })).toString('base64'))
   }
   const composer = await opened.context.newPage()
@@ -104,6 +105,35 @@ try {
   const stray = await run(() => /** @type {any} */ (window).__testRoom.scene.children.filter((/** @type {any} */ c) => c.visible && !c.isLight && !c.isCamera).map((/** @type {any} */ c) => c.name || c.type))
   console.log(`mannequin: scene groups: ${stray.join(', ')}`)
 
+  // the foot, side view, 8 frames through one walk stance of the left foot (phase 0 heel strike to 0.62 toe-off); the camera follows the ankle so the foot stays in the frame
+  const footStrip = async () => {
+    await run(() => { const m = /** @type {any} */ (window).__mannequin; m.setRowVisible(false); m.setStageVisible(true); m.stage.setLayers({}) })
+    await run((y) => /** @type {any} */ (window).__mannequin.turn(y), SIDE)
+    await seek('walk', 0)
+    const follow = async () => { const ankle = await where('ankleL'); await frame([ankle[0], 0.1, ankle[2]], 0.36, 12) }
+    await strip('strip-foot.png', 'walk', 0.3, 0.36, [0, 0.09, 0.18, 0.27, 0.36, 0.45, 0.54, 0.62], follow)
+  }
+  // the wrist strip: the camera follows the wrist (the arm is held out a little in this sequence, so the hand leaves a fixed frame)
+  const wristStrip = async () => {
+    await run(() => { const m = /** @type {any} */ (window).__mannequin; m.setRowVisible(false); m.setStageVisible(true); m.stage.setLayers({}) })
+    await run((y) => /** @type {any} */ (window).__mannequin.turn(y), FRONT)
+    await seek('wrists', 0)
+    const follow = async () => { const wrist = await where('wristL'); await frame([wrist[0], wrist[1] - 0.06, wrist[2]], 0.34, 6, [0.55, 0.05, 0.83]) }
+    await strip('strip-wrist.png', 'wrists', 0.22, 0.34, undefined, follow)
+  }
+  if (process.env.MANNEQUIN_ONLY === 'wrist') {
+    await wristStrip()
+    console.log(`mannequin: ${written.length} prints in ${out}`)
+    await opened.browser.close()
+    process.exit(0)
+  }
+  if (process.env.MANNEQUIN_ONLY === 'foot') {
+    await footStrip()
+    console.log(`mannequin: ${written.length} prints in ${out}`)
+    await opened.browser.close()
+    process.exit(0)
+  }
+
   // the row of the catalogue's extremes: front, side, back (the bodies turn, the camera stays)
   await seek('arm_sweep', 0)
   await run(() => { const m = /** @type {any} */ (window).__mannequin; m.setStageVisible(false); m.setRowVisible(true) })
@@ -113,11 +143,24 @@ try {
     await shot(`row-${name}.png`)
   }
 
+  // the female bodies of the row only, front and side
+  await run(() => {
+    const m = /** @type {any} */ (window).__mannequin
+    m.setRowVisible(true)
+    m.row.forEach((/** @type {any} */ body, /** @type {number} */ i) => { const keep = [1, 2, 3].includes(i); body.root.visible = keep; m.rowLabels[i].visible = keep })
+  })
+  const womenX = await run(() => { const rows = /** @type {any} */ (window).__mannequin.row; return [1, 2, 3].reduce((sum, i) => sum + rows[i].root.position.x, 0) / 3 })
+  for (const [name, yaw] of /** @type {[string, number][]} */ ([['front', FRONT], ['side', SIDE]])) {
+    await run((y) => /** @type {any} */ (window).__mannequin.turn(y), yaw)
+    await frame([womenX, 1.0, 0], 2.2, 12)
+    await shot(`row-female-${name}.png`)
+  }
+
   // one body at a time: the medium male and female, orthographic-like
   await run(() => { const m = /** @type {any} */ (window).__mannequin; m.setRowVisible(false); m.setStageVisible(true, false) })
   for (const [id, name, views] of /** @type {[string, string, [string, number][]][]} */ ([
     ['average_m', 'male', [['front', FRONT], ['side', SIDE], ['back', BACK]]],
-    ['average_f', 'female', [['front', FRONT], ['side', SIDE]]],
+    ['average_f', 'female', [['front', FRONT], ['side', SIDE], ['back', BACK]]],
   ])) {
     await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), id)
     await seek('arm_sweep', 0)
@@ -127,6 +170,18 @@ try {
       await shot(`${name}-${view}.png`)
     }
   }
+
+  // the pelvis and the neck close, the medium male: the basin and its hips from the front, the neck piece and the head on it from the side
+  await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), 'average_m')
+  await seek('arm_sweep', 0)
+  const pelvis = await where('pelvis')
+  await run((y) => /** @type {any} */ (window).__mannequin.turn(y), FRONT)
+  await frame([pelvis[0], pelvis[1] + 0.02, pelvis[2]], 0.55, 6)
+  await shot('pelvis-front.png')
+  const neck = await where('neck')
+  await run((y) => /** @type {any} */ (window).__mannequin.turn(y), SIDE)
+  await frame([neck[0], neck[1] + 0.05, neck[2]], 0.45, 6)
+  await shot('neck-side.png')
 
   // the head close: front, side, and the jaw open (side)
   await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), 'average_m')
@@ -147,6 +202,16 @@ try {
     await frame([hand[0], hand[1] - 0.04, hand[2]], 0.34, 6, [0.55, 0.05, 0.83])
     await shot(`hand-${name}.png`)
   }
+
+  // the hand strips: 8 frames of the left hand from the front and outside, the camera fixed on where the hand rests
+  await run((y) => /** @type {any} */ (window).__mannequin.turn(y), FRONT)
+  await seek('fingers_open_close', 0)
+  const resting = await where('middleMCPL')
+  await frame([resting[0], resting[1] - 0.04, resting[2]], 0.34, 6, [0.55, 0.05, 0.83])
+  await strip('strip-fingers.png', 'fingers_open_close', 0.22, 0.34)
+  await wristStrip()
+
+  await footStrip()
 
   // the strips of 8 frames: one body, the side camera fixed
   await run((y) => { const m = /** @type {any} */ (window).__mannequin; m.turn(y); m.stage.setLayers({}) }, SIDE)

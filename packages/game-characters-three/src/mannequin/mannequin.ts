@@ -124,6 +124,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const torsoBreadth = monotone(levels.map((l) => l.height), levels.map((l) => l.breadth))
   const torsoDepth = monotone(levels.map((l) => l.height), levels.map((l) => l.depth))
   const spineGap = SPINE_GAP * S.torso.waist.depth
+  /**
+   * Where the surface of the trunk is in front of and behind the waist: above the waist the back stays straight and the swelling of the section (the chest and the bust, the
+   * ribs) goes forward; below it the front stays straight and the swelling (the buttocks) goes back. The extent of every ring is still its section's depth.
+   */
+  const trunkCentre = (h: number): number => ((h >= S.torso.waist.height ? 1 : -1) * (torsoDepth(h) - S.torso.waist.depth)) / 2
   /** The rings of a torso piece from global height `lo` to `hi` (node-local y), every level in between a ring. */
   const torsoRings = (base: number, lo: number, hi: number): Ring[] => {
     const inside = levels.filter((l) => l.height > lo + 1e-9 && l.height < hi - 1e-9)
@@ -131,6 +136,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       y: h - base,
       breadth: torsoBreadth(h),
       depth: torsoDepth(h),
+      cz: trunkCentre(h),
       station: levels.find((l) => Math.abs(l.height - h) < 1e-9)?.id,
     }))
   }
@@ -205,7 +211,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const base = node.position.y
         const floor = [0, 0.3, 0.6, 0.85].map((t): Ring => {
           const round = BASIN_FLOOR + (1 - BASIN_FLOOR) * Math.sqrt(1 - (1 - t) ** 2)
-          return { y: -drop * (1 - t), breadth: hipsLevel.breadth * round, depth: hipsLevel.depth * round }
+          return { y: -drop * (1 - t), breadth: hipsLevel.breadth * round, depth: hipsLevel.depth * round, cz: trunkCentre(hipsLevel.height) * round }
         })
         kit.skin(node, [...floor, ...torsoRings(base, base, base + to[1] - spineGap / 2)], 'body', { end: 'dark', name: 'skin:pelvis' })
         break
