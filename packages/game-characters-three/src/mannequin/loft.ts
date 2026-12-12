@@ -13,7 +13,9 @@ export type Ring = {
   /** Centre of the ring (default 0). */
   readonly cx?: number
   readonly cz?: number
-  /** The squareness of the front half (z > 0) of the ring: 2 is the ellipse, more is a flatter face with the same breadth and depth (default 2). */
+  /** The superellipse exponent of the whole ring (the section's `shape`: 2 is the ellipse, more is a rounder box; default 2). */
+  readonly shape?: number
+  /** The squareness of the front half (z > 0) of the ring: 2 is the ellipse, more is a flatter face with the same breadth and depth (default the ring's `shape`). */
   readonly frontPower?: number
   /** The measure this ring is (a section id such as `thigh.proximal`), kept so a check can find it again. */
   readonly station?: string
@@ -23,13 +25,14 @@ export type Ring = {
 export const RING_SEGMENTS = 24
 const TAU = Math.PI * 2
 
-/** A point of the ring at angle `a` (0 straight ahead, +z): the ellipse, its front half a superellipse when the ring asks for it. */
+/** A point of the ring at angle `a` (0 straight ahead, +z): the superellipse of the ring's `shape` (its front half of `frontPower` when the ring asks for it). */
 const ringPoint = (r: Ring, a: number): [number, number] => {
   const s = Math.sin(a)
   const c = Math.cos(a)
-  const p = r.frontPower ?? 2
-  if (c <= 0 || p === 2) return [(r.cx ?? 0) + (r.breadth / 2) * s, (r.cz ?? 0) + (r.depth / 2) * c]
-  return [(r.cx ?? 0) + (r.breadth / 2) * Math.sign(s) * Math.abs(s) ** (2 / p), (r.cz ?? 0) + (r.depth / 2) * c ** (2 / p)]
+  const n = r.shape ?? 2
+  const p = c > 0 ? r.frontPower ?? n : n
+  if (p === 2) return [(r.cx ?? 0) + (r.breadth / 2) * s, (r.cz ?? 0) + (r.depth / 2) * c]
+  return [(r.cx ?? 0) + (r.breadth / 2) * Math.sign(s) * Math.abs(s) ** (2 / p), (r.cz ?? 0) + (r.depth / 2) * Math.sign(c) * Math.abs(c) ** (2 / p)]
 }
 
 export const smooth = (t: number): number => {

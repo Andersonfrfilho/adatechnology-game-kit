@@ -135,7 +135,7 @@ export const createFace = (input: FaceInput) => {
     const lids: THREE_NS.Group[] = []
     for (const side of eyeSides) {
       const browY = eye.y + 1.9 * R
-      kit.ellipsoid(node, [side.x, browY, frontAt(browY, side.x) + 0.2 * R], [1.25 * R, 0.2 * R, 0.35 * R], 'hair', 'brow')
+      kit.ellipsoid(node, [side.x, browY, Math.max(frontAt(browY, side.x) + 0.2 * R, eye.z + 0.7 * R)], [1.25 * R, 0.2 * R, 0.35 * R], 'hair', 'brow')
       // the eyelid: a front hemisphere over the eyeball, turned up and back when open (see setEyelids)
       const lid = new THREE.Group()
       lid.name = `lid${side.name}`

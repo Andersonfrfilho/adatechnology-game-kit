@@ -62,7 +62,7 @@ const TOE_LENGTHS = [1, 0.93, 0.86, 0.78, 0.68] as const
 const SUB = 3
 const { extentsOf } = pure
 
-type Station = { readonly d: number; readonly breadth: number; readonly depth: number; readonly id: string }
+type Station = { readonly d: number; readonly breadth: number; readonly depth: number; readonly shape: number; readonly id: string }
 
 /**
  * The anatomical mannequin (spec 027 T1.3b): an articulated artist's mannequin generated only from the pure skeleton and its measures. The skin is lofted through the body's
@@ -101,19 +101,20 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
    */
   const limb = (node: THREE_NS.Object3D, i: number, part: pure.SectionPart, sections: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, name: string, length: number, fromGap: number, toGap: number, calf = false): void => {
     const lean = -end(i)[0] / end(i)[1]
-    const stations: Station[] = (['proximal', 'mid', 'distal'] as const).map((id) => ({ d: sections[id].at * length, breadth: sections[id].breadth, depth: sections[id].depth, id: `${name}.${id}` }))
+    const stations: Station[] = (['proximal', 'mid', 'distal'] as const).map((id) => ({ d: sections[id].at * length, breadth: sections[id].breadth, depth: sections[id].depth, shape: sections[id].shape, id: `${name}.${id}` }))
     const from = Math.min(fromGap, stations[0]!.d * 0.9)
     const to = length - Math.min(toGap, (length - stations[2]!.d) * 0.9)
     const ds = stations.map((s) => s.d)
     const extents = stations.map((s) => extentsOf(part, s))
     const fx = monotone(ds, extents.map((e) => e.x))
     const fz = monotone(ds, extents.map((e) => e.z))
+    const fs = monotone(ds, stations.map((st) => st.shape))
     const frontAt = (d: number): number => {
       const [a, , b] = extents
       const t = Math.min(1, Math.max(0, (d - ds[0]!) / (ds[2]! - ds[0]!)))
       return (a!.z + (b!.z - a!.z) * t) / 2
     }
-    const rings: Ring[] = samplesBetween(from, to, ds, SUB).map((d) => ({ y: -d, breadth: fx(d), depth: fz(d), cx: lean * d, cz: calf ? frontAt(d) - fz(d) / 2 : 0, station: stations.find((s) => Math.abs(s.d - d) < 1e-9)?.id }))
+    const rings: Ring[] = samplesBetween(from, to, ds, SUB).map((d) => ({ y: -d, breadth: fx(d), depth: fz(d), shape: fs(d), cx: lean * d, cz: calf ? frontAt(d) - fz(d) / 2 : 0, station: stations.find((s) => Math.abs(s.d - d) < 1e-9)?.id }))
     kit.skin(node, rings, 'body', { name: `skin:${name}` })
   }
 
@@ -123,6 +124,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     .sort((a, b) => a.height - b.height)
   const torsoBreadth = monotone(levels.map((l) => l.height), levels.map((l) => l.breadth))
   const torsoDepth = monotone(levels.map((l) => l.height), levels.map((l) => l.depth))
+  const torsoShape = monotone(levels.map((l) => l.height), levels.map((l) => l.shape))
   const spineGap = SPINE_GAP * S.torso.waist.depth
   /**
    * Where the surface of the trunk is in front of and behind the waist: above the waist the back stays straight and the swelling of the section (the chest and the bust, the
@@ -136,6 +138,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       y: h - base,
       breadth: torsoBreadth(h),
       depth: torsoDepth(h),
+      shape: torsoShape(h),
       cz: trunkCentre(h),
       station: levels.find((l) => Math.abs(l.height - h) < 1e-9)?.id,
     }))
@@ -211,7 +214,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const base = node.position.y
         const floor = [0, 0.3, 0.6, 0.85].map((t): Ring => {
           const round = BASIN_FLOOR + (1 - BASIN_FLOOR) * Math.sqrt(1 - (1 - t) ** 2)
-          return { y: -drop * (1 - t), breadth: hipsLevel.breadth * round, depth: hipsLevel.depth * round, cz: trunkCentre(hipsLevel.height) * round }
+          return { y: -drop * (1 - t), breadth: hipsLevel.breadth * round, depth: hipsLevel.depth * round, shape: hipsLevel.shape, cz: trunkCentre(hipsLevel.height) * round }
         })
         kit.skin(node, [...floor, ...torsoRings(base, base, base + to[1] - spineGap / 2)], 'body', { end: 'dark', name: 'skin:pelvis' })
         break
@@ -231,7 +234,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       case 'neck': {
         // the neck piece: the whole way from the neck-base joint to the skull-base joint, its top inside the head; the joint ball is hidden in it, never wider than the section
         ballOf(def.id, 0.6 * smallest(S.neck))
-        const ring = (y: number): Ring => ({ y, breadth: S.neck.breadth, depth: S.neck.depth, station: 'neck' })
+        const ring = (y: number): Ring => ({ y, breadth: S.neck.breadth, depth: S.neck.depth, shape: S.neck.shape, station: 'neck' })
         kit.skin(node, [ring(0), ring(to[1] / 2), ring(to[1])], 'body', { start: false, name: 'skin:neck' })
         break
       }

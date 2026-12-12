@@ -139,8 +139,10 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
   armsOut(sequence('side_split', 'Stretch: legs apart, as far as the limits allow', 'Alongamento: abrir as pernas até onde o limite deixa', [key(0, {}, { label: 'stand' }), key(2, mix(lr('hip.abduction', 40), lr('ankle.inversion', 5)), { root: [0, -0.04, 0], label: 'apart' }), key(3.5, mix(lr('hip.abduction', 40), lr('ankle.inversion', 5)), { root: [0, -0.04, 0] }), key(5.5, {})]), 45),
   sequence('arm_behind_head', 'Stretch: arm behind the head', 'Alongamento: braço atrás da cabeça', [
     key(0, {}, { label: 'stand' }),
-    key(2, mix({ 'shoulderL.abduction': 120, 'shoulderL.flexion': 25, 'shoulderL.internalRotation': -70, 'elbowL.flexion': 145, 'thoracic.lateralFlexion': 12, 'lumbar.lateralFlexion': 10 }, { 'shoulderR.abduction': 15, 'elbowR.flexion': 10 }), { label: 'stretch' }),
-    key(3.5, mix({ 'shoulderL.abduction': 120, 'shoulderL.flexion': 25, 'shoulderL.internalRotation': -70, 'elbowL.flexion': 145, 'thoracic.lateralFlexion': 12, 'lumbar.lateralFlexion': 10 }, { 'shoulderR.abduction': 15, 'elbowR.flexion': 10 })),
+    key(1, mix({ 'shoulderL.abduction': 120, 'shoulderL.flexion': 25, 'shoulderL.internalRotation': -70, 'elbowL.flexion': 60 }, { 'shoulderR.abduction': 15, 'elbowR.flexion': 10 }), { label: 'raise the elbow' }),
+    key(2, mix({ 'shoulderL.abduction': 120, 'shoulderL.flexion': 25, 'shoulderL.internalRotation': -70, 'elbowL.flexion': 120, 'thoracic.lateralFlexion': 12, 'lumbar.lateralFlexion': 10 }, { 'shoulderR.abduction': 15, 'elbowR.flexion': 10 }), { label: 'stretch' }),
+    key(3.5, mix({ 'shoulderL.abduction': 120, 'shoulderL.flexion': 25, 'shoulderL.internalRotation': -70, 'elbowL.flexion': 120, 'thoracic.lateralFlexion': 12, 'lumbar.lateralFlexion': 10 }, { 'shoulderR.abduction': 15, 'elbowR.flexion': 10 })),
+    key(4.4, mix({ 'shoulderL.abduction': 120, 'shoulderL.flexion': 25, 'shoulderL.internalRotation': -70, 'elbowL.flexion': 60 }, { 'shoulderR.abduction': 15, 'elbowR.flexion': 10 })),
     key(5.5, {}),
   ]),
   sequence('trunk_twist', 'Stretch: trunk twist', 'Alongamento: torção de tronco', [
