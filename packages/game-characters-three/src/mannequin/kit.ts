@@ -53,6 +53,7 @@ export const createKit = (THREE: Three, colors: MannequinColors) => {
     const keys = [key, capKey(start), capKey(end)]
     const made = new THREE.Mesh(geometry, keys.every((k) => k === key) ? material(key) : keys.map(material))
     if (options.name) made.name = options.name
+    made.userData.rings = rings
     made.userData.stations = rings.filter((ring) => ring.station).map((ring) => ({ id: ring.station!, y: ring.y }))
     parent.add(made)
     return made

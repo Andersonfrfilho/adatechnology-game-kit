@@ -41,8 +41,8 @@ const thumb = (cmcFlex: number, cmcAbd: number, mcp: number, ip: number): Record
   mix(lr('thumbCMC.flexion', cmcFlex), lr('thumbCMC.abduction', cmcAbd), lr('thumbMCP.flexion', mcp), lr('thumbIP.flexion', ip))
 const sequence = (id: string, en: string, pt: string, keys: readonly SequenceKey[]): DemoSequence => ({ id, name: { en, 'pt-BR': pt }, duration: keys[keys.length - 1]!.t, keys })
 
-/** A cycle of leg rows `[phase, hip, knee, ankle]` (left leg, phase 0..1, closed at 1), the right leg half a cycle later, arms against the legs; `lift` is the pelvis height of the first four keys (the other four repeat them) as a share of the hip height. */
-const cycle = (id: string, en: string, pt: string, seconds: number, rows: readonly (readonly [number, number, number, number])[], arm: { swing: number; elbow: number }, trunk: { lean: number; twist: number }, lift: readonly [number, number, number, number]): DemoSequence => {
+/** A cycle of leg rows `[phase, hip, knee, ankle]` (left leg, phase 0..1, closed at 1), the right leg half a cycle later, arms against the legs; `toes` is the toes joint's extension at each of the 8 keys of the left foot (the right foot half a cycle later), `lift` is the pelvis height of the first four keys (the other four repeat them) as a share of the hip height. */
+const cycle = (id: string, en: string, pt: string, seconds: number, rows: readonly (readonly [number, number, number, number])[], arm: { swing: number; elbow: number }, trunk: { lean: number; twist: number }, lift: readonly [number, number, number, number], toes: readonly number[]): DemoSequence => {
   const at = (phase: number, column: 1 | 2 | 3): number => {
     const p = ((phase % 1) + 1) % 1
     for (let i = 1; i < rows.length; i++) {
@@ -66,6 +66,7 @@ const cycle = (id: string, en: string, pt: string, seconds: number, rows: readon
           lr('hip.flexion', hipL, hipR),
           lr('knee.flexion', at(p, 2), at(p + 0.5, 2)),
           lr('ankle.dorsiflexion', at(p, 3), at(p + 0.5, 3)),
+          lr('toes.extension', toes[i % 8]!, toes[(i + 4) % 8]!),
           lr('shoulder.flexion', arm.swing * swingL, arm.swing * (hipL / 30)),
           lr('elbow.flexion', arm.elbow),
           { 'pelvis.flexion': trunk.lean, 'thoracic.twist': -trunk.twist * Math.sin(p * 2 * Math.PI), 'pelvis.twist': trunk.twist * Math.sin(p * 2 * Math.PI) },
@@ -77,8 +78,14 @@ const cycle = (id: string, en: string, pt: string, seconds: number, rows: readon
   return sequence(id, en, pt, keys)
 }
 
-const WALK = cycle('walk', 'Walk cycle (demo keys)', 'Ciclo de caminhada (quadros de demonstração)', 1.1, [[0, 25, 5, 0], [0.15, 15, 15, -5], [0.4, 0, 5, 5], [0.5, -15, 30, -15], [0.62, -5, 55, -10], [0.8, 20, 35, 0], [0.92, 28, 10, 5], [1, 25, 5, 0]], { swing: 20, elbow: 20 }, { lean: 3, twist: 5 }, [-0.0182, 0.00184, 0.03984, 0.0093])
-const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de demonstração)', 0.7, [[0, 40, 20, 5], [0.12, 25, 35, -5], [0.35, -10, 20, -10], [0.5, -20, 70, -25], [0.65, 10, 115, -10], [0.82, 45, 80, 5], [0.92, 48, 35, 8], [1, 40, 20, 5]], { swing: 45, elbow: 90 }, { lean: 12, twist: 10 }, [-0.04544, 0.04811, 0.04743, -0.05712])
+// Foot: heel strike with the foot dorsiflexed and the toes a little up, flat foot, the shank rolling over the foot, heel-off and push-off with the toes extended so that they lie flat on
+// the floor while the rest of the foot rotates over them (the extension at each key is the one that makes the toes horizontal: 60 degrees at the walk's push-off, 64 in the run, inside
+// the joint's -45 to 70), toe-off with the ankle plantarflexed, then the toes come back to neutral in swing. Demo keys, solved on the average adult male.
+const WALK = cycle('walk', 'Walk cycle (demo keys)', 'Ciclo de caminhada (quadros de demonstração)', 1.1, [[0, 25, 5, 6], [0.15, 15, 15, -2], [0.4, 0, 5, 8], [0.5, -15, 20.5, -12], [0.62, -5, 55, -20], [0.8, 20, 35, 0], [0.92, 28, 10, 5], [1, 25, 5, 6]], { swing: 20, elbow: 20 }, { lean: 3, twist: 5 }, [-0.03483, -0.0122, 0.00295, -0.00307], [8, 0.3, 3, 0.5, 50.5, 60, 40, 8])
+const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de demonstração)', 0.7, [[0, 40, 20, 5], [0.12, 25, 35, -5], [0.35, -10, 20, -10], [0.5, -20, 70, -25], [0.65, 10, 115, -10], [0.82, 45, 80, 5], [0.92, 48, 35, 8], [1, 40, 20, 5]], { swing: 45, elbow: 90 }, { lean: 12, twist: 10 }, [-0.04544, 0.01314, -0.00186, -0.06378], [10, 27, 41, 64, 53, 25, 5, 5])
+
+/** The same sequence with the arms held out by `degrees` of shoulder abduction (a key that sets its own abduction keeps it): the legs, the hips or the trunk move through where the arms hang. */
+const armsOut = (source: DemoSequence, degrees: number): DemoSequence => ({ ...source, keys: source.keys.map((k) => ({ ...k, angles: { ...lr('shoulder.abduction', degrees), ...k.angles } })) })
 
 const REST = {}
 // arms straight (elbow 0) and pointing at the toes: the trunk folds 130 degrees in all (pelvis 80, lumbar 30, thoracic 20), the arms swing 115 forward against it, the fingertips end within 6 cm of the toe tips (tests/skeleton-demo-sequences.test.ts)
@@ -91,7 +98,7 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
     key(1.2, mix(thumb(15, 50, 20, 35), lr('indexMCP.flexion', 45), lr('indexPIP.flexion', 50), lr('indexDIP.flexion', 25), lr('middleMCP.flexion', 60), lr('middlePIP.flexion', 80), lr('middleDIP.flexion', 50), lr('ringMCP.flexion', 70), lr('ringPIP.flexion', 85), lr('ringDIP.flexion', 55), lr('littleMCP.flexion', 75), lr('littlePIP.flexion', 85), lr('littleDIP.flexion', 55)), { label: 'pinch' }),
     key(2.4, mix(lr('indexMCP.flexion', 0), thumb(0, 0, 0, 0))),
   ]),
-  sequence('wrists', 'Wrists', 'Punhos', [
+  armsOut(sequence('wrists', 'Wrists', 'Punhos', [
     key(0, {}, { label: 'flexion' }),
     key(1, lr('wrist.flexion', 70)),
     key(2, lr('wrist.flexion', -60), { label: 'extension' }),
@@ -99,7 +106,7 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
     key(4, lr('wrist.radialDeviation', -19)),
     key(5, mix(lr('wrist.flexion', 50), lr('wrist.radialDeviation', 11)), { label: 'circle' }),
     key(6, {}),
-  ]),
+  ]), 20),
   sequence('elbows', 'Elbows and forearms', 'Cotovelos e antebraços', [
     key(0, lr('shoulder.flexion', 20), { label: 'flexion' }),
     key(1.5, mix(lr('shoulder.flexion', 20), lr('elbow.flexion', 145))),
@@ -116,7 +123,7 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
     key(7.5, mix(lr('shoulder.flexion', -55), lr('elbow.flexion', 10)), { label: 'back' }),
     key(9, {}),
   ]),
-  sequence('legs', 'Legs: hip, knee, ankle', 'Pernas: quadril, joelho, tornozelo', [
+  armsOut(sequence('legs', 'Legs: hip, knee, ankle', 'Pernas: quadril, joelho, tornozelo', [
     key(0, {}, { label: 'hip flexion' }),
     key(1.5, mix(lr('hip.flexion', 115, 0), lr('knee.flexion', 110, 0))),
     key(3, mix(lr('hip.flexion', -20, 115), lr('knee.flexion', 0, 110)), { label: 'other leg' }),
@@ -127,13 +134,13 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
     key(10.5, mix(lr('ankle.dorsiflexion', 18), lr('toes.extension', 0)), { label: 'ankle' }),
     key(12, mix(lr('ankle.dorsiflexion', -45), lr('toes.extension', 60))),
     key(13.5, {}),
-  ]),
+  ]), 25),
   sequence('touch_toes', 'Stretch: touch the toes', 'Alongamento: tocar os pés', [key(0, {}, { label: 'stand' }), key(2, toeTouch, { label: 'fold' }), key(3.5, toeTouch), key(5.5, {})]),
-  sequence('side_split', 'Stretch: legs apart, as far as the limits allow', 'Alongamento: abrir as pernas até onde o limite deixa', [key(0, {}, { label: 'stand' }), key(2, mix(lr('hip.abduction', 40), lr('ankle.inversion', 5)), { root: [0, -0.04, 0], label: 'apart' }), key(3.5, mix(lr('hip.abduction', 40), lr('ankle.inversion', 5)), { root: [0, -0.04, 0] }), key(5.5, {})]),
+  armsOut(sequence('side_split', 'Stretch: legs apart, as far as the limits allow', 'Alongamento: abrir as pernas até onde o limite deixa', [key(0, {}, { label: 'stand' }), key(2, mix(lr('hip.abduction', 40), lr('ankle.inversion', 5)), { root: [0, -0.04, 0], label: 'apart' }), key(3.5, mix(lr('hip.abduction', 40), lr('ankle.inversion', 5)), { root: [0, -0.04, 0] }), key(5.5, {})]), 45),
   sequence('arm_behind_head', 'Stretch: arm behind the head', 'Alongamento: braço atrás da cabeça', [
     key(0, {}, { label: 'stand' }),
-    key(2, mix({ 'shoulderL.abduction': 120, 'shoulderL.flexion': 40, 'shoulderL.internalRotation': -70, 'elbowL.flexion': 145, 'thoracic.lateralFlexion': 12, 'lumbar.lateralFlexion': 10 }, { 'shoulderR.abduction': 15, 'elbowR.flexion': 10 }), { label: 'stretch' }),
-    key(3.5, mix({ 'shoulderL.abduction': 120, 'shoulderL.flexion': 40, 'shoulderL.internalRotation': -70, 'elbowL.flexion': 145, 'thoracic.lateralFlexion': 12, 'lumbar.lateralFlexion': 10 }, { 'shoulderR.abduction': 15, 'elbowR.flexion': 10 })),
+    key(2, mix({ 'shoulderL.abduction': 120, 'shoulderL.flexion': 25, 'shoulderL.internalRotation': -70, 'elbowL.flexion': 145, 'thoracic.lateralFlexion': 12, 'lumbar.lateralFlexion': 10 }, { 'shoulderR.abduction': 15, 'elbowR.flexion': 10 }), { label: 'stretch' }),
+    key(3.5, mix({ 'shoulderL.abduction': 120, 'shoulderL.flexion': 25, 'shoulderL.internalRotation': -70, 'elbowL.flexion': 145, 'thoracic.lateralFlexion': 12, 'lumbar.lateralFlexion': 10 }, { 'shoulderR.abduction': 15, 'elbowR.flexion': 10 })),
     key(5.5, {}),
   ]),
   sequence('trunk_twist', 'Stretch: trunk twist', 'Alongamento: torção de tronco', [
@@ -142,7 +149,7 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
     key(4.5, mix(lr('shoulder.abduction', 80), { 'lumbar.twist': -5, 'thoracic.twist': -25, 'neck.twist': -40, 'head.twist': -20 }), { label: 'twist right' }),
     key(6, lr('shoulder.abduction', 80)),
   ]),
-  sequence('hip_turn', 'Hip turns (feet stay)', 'Viradas de quadril (pés ficam)', [
+  armsOut(sequence('hip_turn', 'Hip turns (feet stay)', 'Viradas de quadril (pés ficam)', [
     key(0, {}, { label: 'centre' }),
     key(1.5, mix({ 'pelvis.twist': 30, 'thoracic.twist': -25, 'lumbar.twist': -5, 'neck.twist': -30 }, lr('hip.internalRotation', 30, -30)), { label: 'left' }),
     key(4.5, mix({ 'pelvis.twist': -30, 'thoracic.twist': 25, 'lumbar.twist': 5, 'neck.twist': 30 }, lr('hip.internalRotation', -30, 30)), { label: 'right' }),
@@ -150,7 +157,7 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
     key(7.5, mix({ 'pelvis.lateralFlexion': 15, 'lumbar.lateralFlexion': -10 }, lr('hip.abduction', 10, -10)), { label: 'hip sway' }),
     key(10.5, mix({ 'pelvis.lateralFlexion': -15, 'lumbar.lateralFlexion': 10 }, lr('hip.abduction', -10, 10))),
     key(12, {}),
-  ]),
+  ]), 25),
   sequence('arm_sweep', 'Arm sweep', 'Varredura do braço', [
     key(0, {}, { label: 'down' }),
     key(1.5, lr('shoulder.flexion', 180, 0), { label: 'forward' }),
@@ -159,8 +166,8 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
     key(6, lr('shoulder.abduction', 180, 0), { label: 'overhead' }),
     key(7.5, {}),
   ]),
-  WALK,
-  RUN,
+  armsOut(WALK, 8),
+  armsOut(RUN, 12),
   sequence('blink_jaw', 'Blink and open the jaw', 'Piscar e abrir a boca', [
     key(0, {}, { label: 'blink' }),
     key(0.15, {}, { lids: 1 }),

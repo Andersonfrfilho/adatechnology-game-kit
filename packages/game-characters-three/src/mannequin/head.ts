@@ -129,7 +129,7 @@ export const createFace = (input: FaceInput) => {
 
   /** Draws the cranium (the head surface above the jaw line), brows, nose, upper lip, ears and the dark of the mouth under the head node; returns the eyelid groups. */
   const drawHead = (THREE: Three, kit: MannequinKit, node: THREE_NS.Object3D, eyeSides: readonly { x: number; name: string }[]): THREE_NS.Group[] => {
-    kit.mesh(node, halvesOf(THREE).cranium, 'face', [0, 0, 0], 'cranium')
+    kit.mesh(node, halvesOf(THREE).cranium, 'face', [0, 0, 0], 'cranium').userData.rings = headRings()
     // the inside of the mouth, seen when the jaw opens: a dark volume inside the skin
     kit.ellipsoid(node, [0, yMouth * 0.55, 0.3 * mouthZ], [0.42 * halfBreadth(yMouth), 0.45 * Math.abs(yMouth), 0.55 * mouthZ], 'dark', 'mouth')
     const lids: THREE_NS.Group[] = []

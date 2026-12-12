@@ -313,6 +313,35 @@ describe('mannequin parts', () => {
     mannequin.dispose()
   })
 
+  it('keeps the toes flat on the floor from heel-off to toe-off in the walk and the run, extended inside the joint range', () => {
+    const { skeleton, mannequin, posed } = built(MANNEQUIN_ROW.find((body) => body.id === 'average_m')!)
+    const pose = createPose(skeleton)
+    const toes = skeleton.defs[skeleton.index.get('toesL')!]!
+    const k = skeleton.index.get('toesL')!
+    const maxExtension = skeleton.max[k * 3]!
+    expect(toes.axes[0]!.name).toBe('extension')
+    // the keys of the left foot from heel-off to toe-off (phase of 8): walk 3 and 4, run 1 and 2
+    for (const [id, keys] of [['walk', [3, 4]], ['run', [1, 2]]] as const) {
+      const compiled = compileSequence(skeleton, DEMO_SEQUENCES.find((s) => s.id === id)!)
+      for (const key of keys) {
+        for (const [side, shift] of [['L', 0], ['R', 4]] as const) {
+          sampleSequence(compiled, (compiled.times[compiled.times.length - 1]! * ((key + shift) % 8)) / 8, pose)
+          expect(pose[skeleton.slot[skeleton.index.get(`toes${side}`)!]!]!, `${id} key ${key} ${side} toes`).toBeLessThanOrEqual(maxExtension)
+          poseSkeleton(skeleton, pose, posed)
+          mannequin.apply(posed)
+          mannequin.root.updateMatrixWorld(true)
+          const floor = drawn(mannequin, (object) => !isLayer(mannequin, object)).min.y
+          const toesPiece = drawn(mannequin, (object) => object.name.startsWith('skin:toe') && object.parent === mannequin.nodes.get(`toes${side}`))
+          if (side === 'L') {
+            expect(toesPiece.min.y - floor, `${id} key ${key} left toes on the floor`).toBeLessThanOrEqual(0.002)
+            expect(toesPiece.min.y, `${id} key ${key} left toes not under the floor`).toBeGreaterThanOrEqual(-0.002)
+          }
+        }
+      }
+    }
+    mannequin.dispose()
+  })
+
   it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('draws a neck piece of "%s" as long as the skeleton neck, and a collar no wider than its section', (_id, body) => {
     const { skeleton, mannequin } = built(body)
     const neck = drawn(mannequin, named('skin:neck'))
@@ -398,6 +427,80 @@ describe('mannequin parts', () => {
     }
     const lumbar = [...mannequin.nodes.values()].flatMap((node) => node.children).find((child) => child.name === 'skin:lumbar') as THREE.Mesh
     expect((lumbar.material as THREE.MeshStandardMaterial[]).slice(1).map((material) => material.color.getHex())).toEqual([dark, dark])
+    mannequin.dispose()
+  })
+})
+
+/**
+ * Every face piece rides the head (owner point: "a mouth was left behind"): in the rest and in poses with the head turned 60 degrees and tilted, each piece is where the head
+ * transform puts its local offset (0.1 mm), the jaw node shares the head's transform with the mouth shut, and the lips lie on the face surface.
+ */
+describe('mannequin face follows the head', () => {
+  const FACE = /^(cranium|jaw|brow|ear|nose-.*|lip-.*|mouth|eyeball:.*|pupil|lid.*)$/
+  const posesOf = (skeleton: ReturnType<typeof buildSkeleton>): [string, Float64Array][] => {
+    const set = (pose: Float64Array, joint: string, axis: string, value: number): void => {
+      pose[skeleton.slot[skeleton.index.get(joint)!]! + skeleton.defs[skeleton.index.get(joint)!]!.axes.findIndex((a) => a.name === axis)] = value
+    }
+    const turned = createPose(skeleton)
+    set(turned, 'neck', 'twist', 40)
+    set(turned, 'head', 'twist', 20)
+    const tilted = createPose(skeleton)
+    set(tilted, 'neck', 'flexion', 25)
+    set(tilted, 'head', 'lateralFlexion', 12)
+    set(tilted, 'neck', 'lateralFlexion', 20)
+    const both = createPose(skeleton)
+    set(both, 'neck', 'twist', -40)
+    set(both, 'head', 'twist', -20)
+    set(both, 'neck', 'flexion', -25)
+    const walk = createPose(skeleton)
+    sampleSequence(compileSequence(skeleton, DEMO_SEQUENCES.find((q) => q.id === 'walk')!), 0.3, walk)
+    return [['rest', createPose(skeleton)], ['turned 60', turned], ['tilted', tilted], ['turned the other way and up', both], ['walk', walk]]
+  }
+
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('keeps every face piece of "%s" on the head transform and the lips on the face', (_id, body) => {
+    const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+    const mannequin = createMannequin(skeleton, { THREE })
+    const posed = createPosedSkeleton(skeleton)
+    const head = mannequin.nodes.get('head')!
+    const jaw = mannequin.nodes.get('jaw')!
+    for (const [label, pose] of posesOf(skeleton)) {
+      poseSkeleton(skeleton, pose, posed)
+      mannequin.apply(posed)
+      mannequin.root.updateMatrixWorld(true)
+      // the jaw node is the head's transform (shut)
+      expect(jaw.matrixWorld.elements.every((v, k) => Math.abs(v - head.matrixWorld.elements[k]!) < 1e-4), `${label}: jaw node is the head transform`).toBe(true)
+      let seen = 0
+      mannequin.root.traverse((object) => {
+        if (!FACE.test(object.name) || object.parent === mannequin.root) return
+        // the piece hangs from the head, the jaw or an eye node, and that node sits where the head transform puts its rest offset
+        let owner = object.parent
+        while (owner && owner !== head && !['jaw', 'eyeL', 'eyeR'].includes(owner.name)) owner = owner.parent
+        expect(owner, `${label}: ${object.name} hangs from the head, the jaw or an eye`).not.toBeNull()
+        const k = skeleton.index.get(owner!.name)!
+        const h = skeleton.index.get('head')!
+        const offset = new THREE.Vector3(skeleton.reference[k * 3]! - skeleton.reference[h * 3]!, skeleton.reference[k * 3 + 1]! - skeleton.reference[h * 3 + 1]!, skeleton.reference[k * 3 + 2]! - skeleton.reference[h * 3 + 2]!)
+        const expected = offset.applyMatrix4(head.matrixWorld)
+        expect(new THREE.Vector3().setFromMatrixPosition(owner!.matrixWorld).distanceTo(expected), `${label}: ${object.name} node`).toBeLessThan(1e-4)
+        seen++
+      })
+      expect(seen).toBeGreaterThan(10)
+    }
+    // the lips lie on the face: in the head frame, in front of the jaw surface at their height and not behind the skull's front plane
+    poseSkeleton(skeleton, createPose(skeleton), posed)
+    mannequin.apply(posed)
+    mannequin.root.updateMatrixWorld(true)
+    const inverse = head.matrixWorld.clone().invert()
+    const surface = new THREE.Box3()
+    for (const name of ['cranium', 'jaw']) mannequin.root.traverse((object) => object.name === name && surface.union(new THREE.Box3().setFromObject(object).applyMatrix4(inverse)))
+    for (const name of ['lip-upper', 'lip-lower']) {
+      mannequin.root.traverse((object) => {
+        if (object.name !== name) return
+        const box = new THREE.Box3().setFromObject(object).applyMatrix4(inverse)
+        expect(box.max.z, name).toBeGreaterThan(0)
+        expect(box.max.z, `${name} reaches the face`).toBeGreaterThanOrEqual(surface.max.z * 0.7)
+        expect(box.max.z, `${name} not floating off the face`).toBeLessThanOrEqual(surface.max.z + 1e-3)
+      })
+    }
     mannequin.dispose()
   })
 })
