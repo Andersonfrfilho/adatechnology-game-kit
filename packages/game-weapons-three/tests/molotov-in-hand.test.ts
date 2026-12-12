@@ -161,3 +161,34 @@ describe('lighting the rag', () => {
     })
   }
 })
+
+// Owner, 2026-12-11: "ele ainda joga e fica um molotov na mão". The thrown bottle left the world's hand but the hand's model never did: a throwable stayed drawn in the hand
+// after every throw, whatever was left in the stack (even none).
+describe('a throwable leaves the hand with the throw', () => {
+  const stackOf = (weapon: string, ammo: { n: number }): (() => HostTool) => () => ({ weapon, ammo: ammo.n, capacity: 3, reloading: false }) as HostTool
+  it.each(['molotov', 'frag_grenade'])('%s: the hand is empty while the next is drawn, shows it after, and stays empty with none left', (weapon) => {
+    const ammo = { n: 3 }
+    const held = stackOf(weapon, ammo)
+    const box = createBoxFx({ THREE, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), arsenal, groundAt: () => 0, tool: held, effects: sinkSpy().sink })
+    box.handle({ type: 'tool', weapon } as never, held())
+    box.update(1 / 60)
+    const model = (): THREE.Object3D => box.heldObject()!.children.find((child) => child.visible !== undefined)!
+    expect(model().visible, 'drawn with three').toBe(true)
+    ammo.n = 2
+    box.update(1 / 60)
+    expect(model().visible, 'the thrown one is not in the hand any more').toBe(false)
+    for (let i = 0; i < Math.ceil(arsenal.rules.draw * 60) + 2; i++) box.update(1 / 60)
+    expect(model().visible, 'the next one, once drawn').toBe(true)
+    ammo.n = 1
+    box.update(1 / 60)
+    ammo.n = 0
+    box.update(1 / 60)
+    for (let i = 0; i < 120; i++) box.update(1 / 60)
+    expect(model().visible, 'none left: the hand stays empty').toBe(false)
+    ammo.n = 1
+    box.update(1 / 60)
+    expect(model().visible, 'a reload from nothing is drawn, not at once').toBe(false)
+    for (let i = 0; i < Math.ceil(arsenal.rules.draw * 60) + 2; i++) box.update(1 / 60)
+    expect(model().visible).toBe(true)
+  })
+})

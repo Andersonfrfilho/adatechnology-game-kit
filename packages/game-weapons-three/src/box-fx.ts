@@ -561,7 +561,25 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     if (vessel) dropLiquid = options.holdLiquid?.(vessel.object, vessel.liquid) ?? null
   }
 
+  // a throwable of a stack leaves the hand with the throw: the hand is empty while the next one is drawn, and stays empty with none left (the rule's `ammo`, `draw`)
+  let stackSeen = -1
+  let drawLeft = 0
+  const showStack = (dt: number): void => {
+    if (!model || def?.action.kind !== 'throwable') return
+    const ammo = options.tool?.().ammo ?? stackSeen
+    if (stackSeen >= 0 && (ammo < stackSeen || (stackSeen === 0 && ammo > 0))) drawLeft = arsenal.rules.draw
+    stackSeen = ammo
+    drawLeft = Math.max(0, drawLeft - dt)
+    const shown = ammo > 0 && drawLeft <= 0
+    if (model.visible === shown) return
+    model.visible = shown
+    if (shown) fillVessel(def, model)
+    else releaseLiquid()
+  }
+
   const equip = (weapon: string): void => {
+    stackSeen = -1
+    drawLeft = 0
     wickFire.out()
     ragLighting.stop()
     releaseLiquid()
@@ -793,6 +811,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       reloading = tool.reloading
     },
     update(dt) {
+      showStack(dt)
       wickFire.update(model)
       lightingPose = ragLighting.update(dt, model?.getObjectByName('wick') ?? null, camera.getWorldDirection(facing))
       kick *= Math.exp(-dt * 14)
