@@ -64,7 +64,7 @@ const SUB = 3
  * compressed one widens with the swing so it keeps at least `FOLD_KEEP` of its angle), and how far the compressed wedge is pushed out from the axis per share of angle lost.
  */
 const RIGID_MARGIN = 0.05
-const FOLD_SECTOR = 1.05
+const FOLD_SECTOR = 1.8
 const FOLD_KEEP = 0.2
 const FOLD_BULGE = 0.2
 /** Vertices around a thigh ring of the lower trunk (whose trunk rings have one and a half times as many). */
@@ -170,6 +170,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         /** Per vertex: its thigh's side on a thigh ring below the split (+1 left, -1 right, 0 elsewhere), and 1 where the thigh turns rigidly with its hip (the crotch ring and below). */
         readonly thighSide: Int8Array
         readonly columns: readonly (readonly number[])[]
+        readonly copies: readonly number[]
         readonly rigid: Uint8Array
         /** The hip joints' height and their drop to the crotch, pelvis frame. */
         readonly hipY: number
@@ -323,7 +324,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const hipY = reference[hipI * 3 + 1]! - base
         const rigid = new Uint8Array(built.thighSide.length)
         for (let v = 0; v < rigid.length; v++) if (built.thighSide[v] !== 0 && built.positions[v * 3 + 1]! <= built.crotchY + 1e-9) rigid[v] = 1
-        lower = { mesh, rest: built.positions, share: built.share, crotchRings: [built.crotchRings.L, built.crotchRings.R], thighSide: built.thighSide, columns: built.columns, rigid, hipY, drop: hipY - built.crotchY, lumbarY: to[1], lumbarBand: LUMBAR_BLEND_GAPS * spineGap }
+        lower = { mesh, rest: built.positions, share: built.share, crotchRings: [built.crotchRings.L, built.crotchRings.R], thighSide: built.thighSide, columns: built.columns, copies: built.copies, rigid, hipY, drop: hipY - built.crotchY, lumbarY: to[1], lumbarBand: LUMBAR_BLEND_GAPS * spineGap }
         break
       }
       case 'lumbar':
@@ -607,8 +608,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const sign = Math.sign(theta)
       const [lowL, highL] = rings[0]!
       const [lowR, highR] = rings[1]!
-      const rigidTowards = sign > 0 ? sL * highL + sR * highR : -(sL * lowL + sR * lowR)
-      const rigidAway = sign > 0 ? -(sL * lowL + sR * lowR) : sL * highL + sR * highR
+      // the sector is the one of the hip(s) the vertex follows (the pelvis's share, which does not turn, has none)
+      const followed = sL + sR
+      const rigidTowards = (sign > 0 ? sL * highL + sR * highR : -(sL * lowL + sR * lowR)) / followed
+      const rigidAway = (sign > 0 ? -(sL * lowL + sR * lowR) : sL * highL + sR * highR) / followed
       const towards = Math.min(Math.PI - rigidTowards, Math.max(FOLD_SECTOR, Math.abs(theta) / (1 - FOLD_KEEP)))
       const away = Math.min(Math.PI - rigidAway, FOLD_SECTOR)
       const dy = -(out[v * 3 + 1]! - line.y)
@@ -707,6 +710,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     for (let v = 0; v < count; v++) {
       const side = thighSide[v]!
       if (side !== 0 && side * out[v * 3]! < THIGH_CONTACT) out[v * 3] = side * THIGH_CONTACT
+    }
+    // 5. a cap's copy of its ring's vertex goes where the ring's vertex went
+    for (let k = 0; k < piece.copies.length; k += 2) {
+      const copy = piece.copies[k]!
+      const source = piece.copies[k + 1]!
+      out[copy * 3] = out[source * 3]!
+      out[copy * 3 + 1] = out[source * 3 + 1]!
+      out[copy * 3 + 2] = out[source * 3 + 2]!
     }
     attribute.needsUpdate = true
     piece.mesh.geometry.computeVertexNormals()

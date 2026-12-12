@@ -10,7 +10,8 @@ import { MANNEQUIN_ROW } from '../src/testing'
 /**
  * The lower trunk (spec 027, the skin's lower trunk): the trunk from the lowest ribs, the pelvis and both thighs down to the knees are ONE closed branching surface, skinned to the
  * pelvis, both hips and the lumbar joint. On the built mesh of every body of the row, at rest and at the listed hip poses and a sample of the walk and run cycles: one mesh and no
- * separate waist or thigh piece, every edge in exactly two triangles with opposite directions (closed and consistently oriented), no triangle crossing another, and at the hips the
+ * separate waist or thigh piece, every edge in exactly two triangles with opposite directions (closed and consistently oriented), no triangle crossing another, no triangle turned
+ * over (its normal turned by more than a quarter turn from the rest pose's: a strip of triangles beside the midline flipping is how the surface folds over itself), and at the hips the
  * back shows two gluteal masses with a groove between them at least the declared depth.
  */
 const { bodyMeasuresOf, buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, poseSlot, DEMO_SEQUENCES, compileSequence, sampleSequence } = pure
@@ -25,6 +26,12 @@ const HIP_POSES: readonly (readonly [string, Readonly<Record<string, number>>])[
   ['extension 20', { flexion: -20 }],
   ['abduction 30', { abduction: 30 }],
 ]
+/**
+ * How far a triangle's normal may turn from the rest pose's, degrees: a quarter turn, except at 90 degrees of hip flexion where the thigh itself turns 90 and the crease in the groin
+ * folds the skin over a little further (the limit still catches a triangle turned over, 180).
+ */
+const NORMAL_TURN_LIMIT = 90
+const NORMAL_TURN_LIMIT_FLEXION_90 = 150
 /** The share of each cycle sampled. */
 const CYCLE_SAMPLES = [0, 0.25, 0.5, 0.75]
 
@@ -88,6 +95,34 @@ const openEdges = (triangles: readonly [number, number, number][]): string[] => 
   return bad
 }
 
+/** Per triangle of the mesh as built (not welded), its unit normal, or a zero vector for a triangle with no area. */
+const normalsOf = (mesh: THREE.Mesh): THREE.Vector3[] => {
+  const position = mesh.geometry.getAttribute('position')
+  const index = mesh.geometry.index!
+  const a = new THREE.Vector3()
+  const b = new THREE.Vector3()
+  const c = new THREE.Vector3()
+  const normals: THREE.Vector3[] = []
+  for (let t = 0; t < index.count; t += 3) {
+    a.fromBufferAttribute(position, index.getX(t))
+    b.fromBufferAttribute(position, index.getX(t + 1))
+    c.fromBufferAttribute(position, index.getX(t + 2))
+    const normal = b.clone().sub(a).cross(c.clone().sub(a))
+    normals.push(normal.lengthSq() > 1e-18 ? normal.normalize() : normal.set(0, 0, 0))
+  }
+  return normals
+}
+
+/** The most a triangle's normal has turned from the rest normals, degrees. */
+const largestNormalTurn = (mesh: THREE.Mesh, rest: readonly THREE.Vector3[]): number => {
+  let turn = 0
+  normalsOf(mesh).forEach((normal, t) => {
+    if (normal.lengthSq() === 0 || rest[t]!.lengthSq() === 0) return
+    turn = Math.max(turn, (Math.acos(Math.max(-1, Math.min(1, normal.dot(rest[t]!)))) * 180) / Math.PI)
+  })
+  return turn
+}
+
 /** Pairs of triangles that share no vertex and cross (an edge of one goes through the other). */
 const crossings = (points: readonly THREE.Vector3[], triangles: readonly [number, number, number][]): number => {
   const boxes = triangles.map((t) => new THREE.Box3().setFromPoints(t.map((v) => points[v]!)))
@@ -121,7 +156,7 @@ const crossings = (points: readonly THREE.Vector3[], triangles: readonly [number
 }
 
 describe('lower trunk: one closed branching surface', () => {
-  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('is one closed, oriented, uncrossed mesh for "%s" at rest, at the hip poses and through the walk and run', (_id, body) => {
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('is one closed, oriented, uncrossed, unturned mesh for "%s" at rest, at the hip poses and through the walk and run', (_id, body) => {
     const { skeleton, mannequin, show, hipPose } = posedBody(body)
     const poses: [string, Float64Array][] = HIP_POSES.map(([label, angles]) => [label, hipPose(angles)])
     for (const id of ['walk', 'run']) {
@@ -137,8 +172,12 @@ describe('lower trunk: one closed branching surface', () => {
     // from the lowest ribs to the knees there is no other piece: the waist and the thighs are this surface
     expect(named(mannequin, 'skin:lumbar').length + named(mannequin, 'skin:thigh').length).toBe(0)
     const piece = pieces[0]!
+    show(poses[0]![1])
+    const restNormals = normalsOf(piece)
     for (const [label, pose] of poses) {
       show(pose)
+      const limit = label === 'flexion 90' ? NORMAL_TURN_LIMIT_FLEXION_90 : NORMAL_TURN_LIMIT
+      expect(largestNormalTurn(piece, restNormals), `${label}: a triangle's normal turned from the rest pose's by more than ${limit} degrees`).toBeLessThanOrEqual(limit)
       const { points, triangles } = welded(piece)
       expect(openEdges(triangles), `${label}: edges not in exactly two opposite triangles`).toEqual([])
       expect(crossings(points, triangles), `${label}: crossing triangles`).toBe(0)

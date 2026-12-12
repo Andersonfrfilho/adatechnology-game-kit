@@ -34,10 +34,9 @@ const THIGH_STEPS = 8
 const ASIS_OF_HALF_BREADTH = 0.72
 const CREASE_OF_DEPTH = 0.018
 const CREASE_WIDTH_OF_DEPTH = 0.09
-/** Over how many radians about the hips' side axis, beyond the crotch rings, a vertex's share goes from its own thigh's to the trunk's (see the shares). */
-const SHARE_FADE = 1.6
-/** Around the thighs, the band across the midline over which the share goes from one hip's to the other's (a share of the hip joint's distance from the midline): this at the split, narrowing to the gap between the crotch rings at the crotch. */
-const BAND_OF_HIP = 0.25
+/** The pelvis holds the midline: a hip's share rises from 0 on the midplane to its own over this band (a share of the hip joint's distance from the midline), and the hold lets go over this ramp below the crotch (a share of the hip joints' drop to the crotch). */
+const MIDLINE_BAND_OF_HIP = 1.6
+const RAMP_OF_DROP = 2.4
 
 type Point = readonly [number, number]
 
@@ -66,8 +65,10 @@ export type LowerTrunk = {
   readonly indices: readonly number[]
   /** Triangles before this index (x3) are the skin, the rest the top cap. */
   readonly capStart: number
-  /** Per vertex, the share of the left hip's turn and of the right hip's it takes (they sum to 1: half and half on the midline, all of its hip's on a crotch ring). */
+  /** Per vertex, the share of the left hip's turn and of the right hip's it takes: at most one of them is not 0 (a vertex never takes the other side's hip), they sum to at most 1 (the pelvis takes the rest: all of it on the midplane). */
   readonly share: Float32Array
+  /** Pairs (copy, source) of vertices: a cap's copy of its ring's vertex, which follows the source wherever the skinning moves it (the cap never parts from the ring). */
+  readonly copies: readonly number[]
   /** The trunk rings (top to the split), for the checks that read sections. */
   readonly rings: readonly Ring[]
   /** The pelvis-node heights of the split and of the crotch (the saddle's lowest point, the thighs' crotch station). */
@@ -228,6 +229,10 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     const l = Math.hypot(d[0]!, d[1]!, d[2]!) || 1
     return [d[0]! / l, d[1]! / l, d[2]! / l]
   }
+  // a ring with the section of the ring above and of the one below (the limb's straight end, its centre going on in a line) adds nothing but faces in one plane, which a turn about the hip
+  // leaves a hair off that plane: it is left out
+  const sameSection = (a: Ring, b: Ring): boolean => a.breadth === b.breadth && a.depth === b.depth && a.shape === b.shape
+  const lengthRings = spec.thighRings.filter((ring, i, all) => ring.station !== undefined || i === 0 || i === all.length - 1 || !(sameSection(ring, all[i - 1]!) && sameSection(ring, all[i + 1]!)))
   const thighCentreX = hx + (crotchRing.cx ?? 0)
   const thighs = ([1, -1] as const).map((side) => {
     const { ring: first, up } = thighSplit(side)
@@ -259,7 +264,7 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
         }),
       )
     }
-    for (const ring of spec.thighRings) out.push(Array.from({ length: n }, (_, k) => add(...thighPoint(side, k, ring))))
+    for (const ring of lengthRings) out.push(Array.from({ length: n }, (_, k) => add(...thighPoint(side, k, ring))))
     for (const ring of spec.thighRings) if (ring.station) stations.push({ id: ring.station, y: hy + ring.y, side })
     return out
   })
@@ -299,8 +304,10 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     }
   }
   // a cap has its own copies of the ring's vertices (its normals are flat, not smoothed into the side)
+  const copies: number[] = []
   const fan = (side: readonly number[], up: boolean): void => {
     const ring = side.map((v) => add(...P(v)))
+    side.forEach((v, k) => copies.push(ring[k]!, v))
     const centre = add(...ring.map(P).reduce<[number, number, number]>((sum, p) => [sum[0] + p[0] / ring.length, sum[1] + p[1] / ring.length, sum[2] + p[2] / ring.length], [0, 0, 0]))
     for (let k = 0; k < ring.length; k++) {
       const a = ring[k]!
@@ -316,57 +323,39 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     for (const ring of thigh.slice(1)) for (const v of ring) sideOf[v] = h === 0 ? 1 : -1
   })
   // the thighs' knee-side ends are closed in the skin's own colour (the knee joint sits on them), the trunk's top in the seam's dark
-  const kneeCaps = pos.length / 3
   thighs.forEach((thigh, h) => {
     const first = pos.length / 3
     fan(thigh[thigh.length - 1]!, false)
     for (let v = first; v < pos.length / 3; v++) sideOf[v] = h === 0 ? 1 : -1
   })
-  const kneeCapsEnd = pos.length / 3
   const capStart = indices.length
   fan(trunk[0]!, true)
 
-  // ---- shares: how much of each hip's turn a vertex takes (the fold itself is the skinning's, mannequin.ts). Around each thigh, inside the angles about the hips' side axis that
-  // hold the crotch rings, a vertex is its side's hip's alone (all of it from the midline's first hair on: the two crotch rings nearly touch there); away from the thighs a vertex
-  // goes from half and half on the midline to all of its side's at the hip joint's x; between the two, the angle fades one into the other. A share is a function of the vertex's
-  // place across the body, its angle about the side axis and nothing else, so the skinning's fold, which keeps both, cannot carry one vertex past another. Below the crotch the thigh
-  // is its hip's alone
+  // ---- shares: how much of each hip's turn a vertex takes; the pelvis, which does not turn, takes the rest (the fold itself is the skinning's, mannequin.ts). A vertex on the left of the
+  // midline takes the left hip's share only and one on the right the right's, so the hips' different angles (the stride) never shear the surface across the midline. A hip's share is 1
+  // less the pelvis's hold, the product of two smooth factors:
+  // - across the body the pelvis keeps the midline: the hold is 1 on the midplane (the saddle, the pubic mound, the cleft) and falls with the distance from it to 0 at the band's width;
+  // - down the thigh the hold lets go: on a thigh vertex it falls to 0 over the ramp beyond the saddle's reach from the side axis, so the thigh turns rigidly with its hip below the groin.
+  // Neither depends on the angle about the side axis, so on a slice across the body (and at one distance from the axis) the turn is the same all round: nothing can pass through anything.
   const count = pos.length / 3
   const thighSide = Int8Array.from({ length: count }, (_, v) => sideOf[v] ?? 0)
   const share = new Float32Array(count * 2)
-  const angleOf = (v: number): number => Math.atan2(-(pos[v * 3 + 2]! - hz), -(pos[v * 3 + 1]! - hy))
-  let low = 0
-  let high = 0
-  let inner = Infinity
-  for (const thigh of thighs) {
-    for (const v of thigh[crotchIndex]!) {
-      low = Math.min(low, angleOf(v))
-      high = Math.max(high, angleOf(v))
-      inner = Math.min(inner, Math.abs(pos[v * 3]!))
-    }
-  }
-  const belowCrotch = new Set(thighs.flatMap((thigh) => thigh.slice(crotchIndex).flat()))
+  const band = MIDLINE_BAND_OF_HIP * hx
+  const ramp = RAMP_OF_DROP * drop
+  const radiusOf = (v: number): number => Math.hypot(pos[v * 3 + 1]! - hy, pos[v * 3 + 2]! - hz)
+  const apex = Math.max(...saddle.map(radiusOf))
   for (let v = 0; v < count; v++) {
     const x = pos[v * 3]!
-    if (belowCrotch.has(v) || (v >= kneeCaps && v < kneeCapsEnd)) {
-      share[v * 2] = x > 0 ? 1 : 0
-      share[v * 2 + 1] = x > 0 ? 0 : 1
-      continue
-    }
-    const a = angleOf(v)
-    const wide = smooth(0.5 + (0.5 * x) / hx)
-    const band = inner + (BAND_OF_HIP * hx - inner) * smooth((pos[v * 3 + 1]! - crotchY) / (splitY - crotchY))
-    const narrow = smooth(0.5 + (0.5 * x) / band)
-    const around = smooth(1 - Math.max(low - a, a - high, 0) / SHARE_FADE)
-    const left = wide + (narrow - wide) * around
-    share[v * 2] = left
-    share[v * 2 + 1] = 1 - left
+    const held = (1 - smooth(Math.abs(x) / band)) * (thighSide[v] === 0 ? 1 : 1 - smooth((radiusOf(v) - apex) / ramp))
+    share[v * 2] = x > 0 ? 1 - held : 0
+    share[v * 2 + 1] = x < 0 ? 1 - held : 0
   }
   return {
     positions: new Float32Array(pos),
     indices,
     capStart,
     share,
+    copies,
     rings,
     splitY,
     crotchY,
