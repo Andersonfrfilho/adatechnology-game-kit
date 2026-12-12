@@ -29,7 +29,7 @@ export const probeOf = (m: BodyMeasures): GuardProbe => {
     }
   }
   return {
-    torso: TORSO_LEVEL_IDS.map((id) => ({ id, breadth: s.torso[id].breadth, depth: s.torso[id].depth, girth: s.torso[id].girth, shape: s.torso[id].shape, caliperBreadth: s.torso[id].caliperBreadth })),
+    torso: TORSO_LEVEL_IDS.map((id) => ({ id, breadth: s.torso[id].breadth, depth: s.torso[id].depth, girth: s.torso[id].girth, shape: s.torso[id].shape, caliperBreadth: s.torso[id].caliperBreadth, front: s.torso[id].front, back: s.torso[id].back })),
     chestBreadth: s.torso.chest.breadth,
     bideltoid: m.bideltoid,
     biacromial: m.biacromial,

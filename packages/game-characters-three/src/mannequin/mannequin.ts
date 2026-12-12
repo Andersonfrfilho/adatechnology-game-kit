@@ -129,10 +129,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const torsoShape = monotone(levels.map((l) => l.height), levels.map((l) => l.shape))
   const spineGap = SPINE_GAP * S.torso.waist.depth
   /**
-   * Where the surface of the trunk is in front of and behind the waist: above the waist the back stays straight and the swelling of the section (the chest and the bust, the
-   * ribs) goes forward; below it the front stays straight and the swelling (the buttocks) goes back. The extent of every ring is still its section's depth.
+   * Where the surface of the trunk is in front of and behind the spine line (z = 0, the spine joints): each level has a depth in front (`front`: chest, bust, belly) and a depth
+   * behind (`back`: shoulder blades, the lumbar curve going in, the buttocks going out), so the ring's centre is half their difference and the back is no straight line from the
+   * scapula to the thigh. The extent of every ring is still its section's depth.
    */
-  const trunkCentre = (h: number): number => ((h >= S.torso.waist.height ? 1 : -1) * (torsoDepth(h) - S.torso.waist.depth)) / 2
+  const trunkCentre = monotone(levels.map((l) => l.height), levels.map((l) => (l.front - l.back) / 2))
   /**
    * The neck base is inclined: C7 behind (`neckBase.height`), the sternal notch in front (`neckBase.frontHeight`). The neck piece goes down to the notch with its front edge on the
    * trunk's front surface there, leaning back to its own axis at C7; above the notch the trunk's front never passes the neck's front, so the neck is what the front shows.
@@ -166,7 +167,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   }
   /** The core of a spine joint: a dark disc 4% inside the trunk's own section (and never wider than the waist's) at the joint's height (breadth, depth, shape and centre), tall enough to sit well inside both pieces, so a bend shows a seam and never a hole, and no part of it reaches the skin. */
   const spineDisc = (node: THREE_NS.Object3D, id: string, base: number): void => {
-    const ring = (y: number): Ring => ({ y, breadth: Math.min(torsoBreadth(base + y) * 0.96, S.torso.waist.breadth * 0.97), depth: Math.min(torsoDepth(base + y) * 0.96, S.torso.waist.depth * 0.97), shape: torsoShape(base + y), cz: trunkCentre(base + y) })
+    // the trunk's centre moves from one ring to the next (the spine line is not at the middle of the section): the disc gives up that much depth so the two rings together stay inside the waist's depth
+    const drift = Math.abs(trunkCentre(base + spineGap * SPINE_CORE_OVERLAP) - trunkCentre(base - spineGap * SPINE_CORE_OVERLAP))
+    const ring = (y: number): Ring => ({ y, breadth: Math.min(torsoBreadth(base + y) * 0.96, S.torso.waist.breadth * 0.97), depth: Math.min(torsoDepth(base + y) * 0.96, S.torso.waist.depth * 0.97) - drift, shape: torsoShape(base + y), cz: trunkCentre(base + y) })
     kit.skin(node, [ring(-spineGap * SPINE_CORE_OVERLAP), ring(spineGap * SPINE_CORE_OVERLAP)], 'dark', { name: `joint:${id}` })
   }
 

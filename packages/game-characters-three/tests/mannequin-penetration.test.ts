@@ -10,7 +10,7 @@ import { MANNEQUIN_ROW } from '../src/testing'
 
 /**
  * The arms and hands never pass through the body (spec 027, owner point): every vertex of the upper arms, forearms, palms and fingers is tested against every piece that is not
- * part of the same arm, as a point inside the lofted section of that piece (`penetrationsOf`), tolerance 2 mm. At rest on every body of the row and in every demo sequence on the
+ * part of the same arm, as a point inside the lofted section of that piece (`penetrationsOf`), tolerance 2 mm plus the soft-tissue press of the resting arm. At rest on every body of the row and in every demo sequence on the
  * average man and woman, the fullest man and the child. `PENETRATION_TABLE=<file>` writes the markdown table at 60 Hz instead of asserting.
  */
 const { bodyMeasuresOf, buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, DEMO_SEQUENCES, compileSequence, sampleSequence } = pure
@@ -20,6 +20,8 @@ const skeletonOf = (id: string) => {
   return buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
 }
 const TOLERANCE = 0.002
+/** The arms rest against the body pressing into its soft tissue (`armRestPress` of the measures, at most the declared share of the tissue of the two sides): that much, and the 2 mm, is no penetration. */
+const toleranceOf = (skeleton: ReturnType<typeof skeletonOf>): number => TOLERANCE + skeleton.measures.armRestPress
 /** The chest level in the thoracic piece's own frame (its node sits at the thoracic joint). */
 const chestLevel = (skeleton: ReturnType<typeof skeletonOf>): number => skeleton.measures.sections.torso.chest.height - skeleton.reference[skeleton.index.get('thoracic')! * 3 + 1]!
 const table = process.env.PENETRATION_TABLE
@@ -32,7 +34,7 @@ describe('arms and hands through the body', () => {
     const posed = createPosedSkeleton(skeleton)
     poseSkeleton(skeleton, createPose(skeleton), posed)
     mannequin.apply(posed)
-    const found = penetrationsOf(THREE, mannequin, chestLevel(skeleton), TOLERANCE)
+    const found = penetrationsOf(THREE, mannequin, chestLevel(skeleton), toleranceOf(skeleton))
     const report = found.map((p) => `${p.a} in ${p.b} ${(p.depth * 1000).toFixed(1)} mm`)
     expect(report).toEqual([])
     mannequin.dispose()
@@ -54,7 +56,7 @@ describe('arms and hands through the body', () => {
           sampleSequence(compiled, f / RATE, pose)
           poseSkeleton(skeleton, pose, posed)
           mannequin.apply(posed)
-          const found: Penetration[] = penetrationsOf(THREE, mannequin, chestLevel(skeleton), TOLERANCE)
+          const found: Penetration[] = penetrationsOf(THREE, mannequin, chestLevel(skeleton), toleranceOf(skeleton))
           for (const p of found) {
             count++
             perSequence.set(`${id} ${source.id}`, (perSequence.get(`${id} ${source.id}`) ?? 0) + 1)

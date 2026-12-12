@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { ANTHROPOMETRY_REFERENCE } from '../src/body/anthropometry'
+import estimates from '../src/skeleton/estimates.json'
 import { bmiOfBuild, bodyMeasuresOf } from '../src/skeleton/measures'
 import type { BodyMeasures, Sex } from '../src/skeleton/measures'
 import { shapePerimeter } from './helpers/body-section-guards'
@@ -36,7 +37,8 @@ export const READ: Readonly<Record<string, (m: BodyMeasures) => number>> = {
   hipBreadth: (m) => mm(m.sections.torso.hips.caliperBreadth!),
   buttockDepth: (m) => mm(m.sections.torso.hips.depth),
   buttockCirc: (m) => mm(m.sections.torso.hips.girth),
-  bicepsFlexed: (m) => mm(m.sections.upperArm.mid.girth),
+  // the hanging arm is the relaxed one: the flexed girth of the table times the declared relaxed/flexed ratio
+  bicepsFlexed: (m) => mm(m.sections.upperArm.mid.girth) / estimates.sections.relaxed.bicepsFlexed,
   forearmFlexed: (m) => mm(m.sections.forearm.proximal.girth),
   wristCirc: (m) => mm(m.sections.forearm.distal.girth),
   thighCirc: (m) => mm(m.sections.thigh.proximal.girth),
@@ -88,9 +90,8 @@ describe('sourced body sections (spec 027 Fase 0)', () => {
   })
 
   it('follows each BMI class table at the build of the class centre (fat moves the sections along the sourced classes)', () => {
-    const centres = body.bmi.classCentres
-    for (const sex of SEXES) centres.forEach((centre, i) => {
-      const build = Math.sqrt(centre / bmiOfBuild(1))
+    for (const sex of SEXES) body.bmi.classCentres[sex].forEach((centre, i) => {
+      const build = Math.sqrt(centre / bmiOfBuild(1, sex))
       const m = medium(sex, build)
       const keys = Object.keys(READ).filter((key) => body.adult[key]![sex].byBmi && key !== 'biacromial')
       expect(missed((key) => READ[key]!(m), (key) => body.adult[key]![sex].byBmi![i], keys), `${sex} class ${i}`).toEqual([])
@@ -108,12 +109,13 @@ describe('sourced body sections (spec 027 Fase 0)', () => {
 
   it('makes the chest, waist and hip shape perimeter the sourced girth within 1% and reports the exponent range', () => {
     const shapes: number[] = []
-    for (const sex of SEXES) for (const centre of body.bmi.classCentres) {
-      const m = medium(sex, Math.sqrt(centre / bmiOfBuild(1)))
+    for (const sex of SEXES) for (const centre of body.bmi.classCentres[sex]) {
+      const m = medium(sex, Math.sqrt(centre / bmiOfBuild(1, sex)))
       for (const [level, girthKey] of [['chest', 'chestCirc'], ['waist', 'waistCirc'], ['hips', 'buttockCirc']] as const) {
         const s = m.sections.torso[level]
         shapes.push(s.shape)
-        expect(Math.abs(mm(shapePerimeter(s.breadth, s.depth, s.shape)) / READ[girthKey]!(m) - 1), `${sex} ${level} ${centre}`).toBeLessThan(0.01)
+        const perimeter = 0.5 * shapePerimeter(s.breadth, 2 * s.front, s.shape) + 0.5 * shapePerimeter(s.breadth, 2 * s.back, s.shape)
+        expect(Math.abs(mm(perimeter) / READ[girthKey]!(m) - 1), `${sex} ${level} ${centre}`).toBeLessThan(0.01)
       }
     }
     expect(Math.min(...shapes)).toBeGreaterThanOrEqual(2)

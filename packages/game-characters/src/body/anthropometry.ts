@@ -16,11 +16,11 @@ export type BodyRow = { readonly mean: number; readonly sd: number; readonly p1?
 export type BodyEntry = { readonly def: string; readonly source: string; readonly male: BodyRow; readonly female: BodyRow }
 export type BodyTable = {
   readonly note: string
-  readonly bmi: { readonly classCentres: readonly number[]; readonly floor: number; readonly reason: string }
+  readonly bmi: { readonly classCentres: Readonly<Record<'male' | 'female', readonly number[]>>; readonly floor: Readonly<Record<'male' | 'female', number>>; readonly reason: string }
   readonly referenceStatureMm: { readonly male: number; readonly female: number }
   readonly adult: Readonly<Record<string, BodyEntry>>
-  readonly child: { readonly ages: readonly number[]; readonly statureM: readonly number[]; readonly values: Readonly<Record<string, readonly (number | null)[]>> }
-  readonly muscle: { readonly male: Readonly<Record<string, number>>; readonly female: Readonly<Record<string, number>> }
+  readonly child: { readonly ages: readonly number[]; readonly statureM: readonly number[]; readonly bmi: { readonly ages: readonly number[]; readonly p5: readonly number[]; readonly p50: readonly number[]; readonly p95: readonly number[]; readonly source: string }; readonly values: Readonly<Record<string, readonly (number | null)[]>> }
+  readonly muscle: { readonly male: Readonly<Record<string, number>>; readonly female: Readonly<Record<string, number>>; readonly massOfBmi: Readonly<Record<'male' | 'female', number>> }
 }
 
 export type AnthropometryTable = {

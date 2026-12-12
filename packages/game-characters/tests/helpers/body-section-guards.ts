@@ -2,7 +2,7 @@ import { HEIGHTS_BY_TYPE_METRES, HEIGHT_RANGE_METRES } from '../../src/index'
 import { SHAPE_RANGE, type Sex } from '../../src/skeleton/measures'
 
 /** What a body must show for the section guards (spec 027 Fase 0): the numbers the skin draws from, read off the measures (or off the old fields, for the negative control). */
-export type GuardLevel = { readonly id: string; readonly breadth: number; readonly depth: number; readonly girth: number; readonly shape: number; readonly caliperBreadth?: number }
+export type GuardLevel = { readonly id: string; readonly breadth: number; readonly depth: number; readonly girth: number; readonly shape: number; readonly caliperBreadth?: number; readonly front?: number; readonly back?: number }
 export type GuardProbe = {
   readonly torso: readonly GuardLevel[]
   readonly chestBreadth: number
@@ -43,7 +43,12 @@ export const guardFailures = (p: GuardProbe): string[] => {
   for (const level of p.torso) {
     if (level.depth > level.breadth) out.push(`depth<=breadth ${level.id}`)
     if (level.depth / level.breadth < 0.35) out.push(`depth/breadth>=0.35 ${level.id}`)
-    if (Math.abs(level.girth / shapePerimeter(level.breadth, level.depth, level.shape) - 1) > 0.01) out.push(`girth=perimeter of the section shape ${level.id}`)
+    // a torso level has a front and a back depth from the spine line: its perimeter is half the front superellipse plus half the back one
+    const perimeter = level.front !== undefined && level.back !== undefined
+      ? 0.5 * shapePerimeter(level.breadth, 2 * level.front, level.shape) + 0.5 * shapePerimeter(level.breadth, 2 * level.back, level.shape)
+      : shapePerimeter(level.breadth, level.depth, level.shape)
+    if (Math.abs(level.girth / perimeter - 1) > 0.01) out.push(`girth=perimeter of the section shape ${level.id}`)
+    if (level.front !== undefined && level.back !== undefined && (Math.abs(level.front + level.back - level.depth) > 1e-12 || level.front <= 0 || level.back <= 0)) out.push(`front+back=depth ${level.id}`)
     if (level.shape < SHAPE_RANGE.min - 1e-9 || level.shape > SHAPE_RANGE.max + 1e-9) out.push(`shape exponent in ${SHAPE_RANGE.min}..${SHAPE_RANGE.max} ${level.id}`)
     if (level.caliperBreadth !== undefined && level.breadth < level.caliperBreadth - 1e-9) out.push(`surface breadth>=caliper breadth ${level.id}`)
   }

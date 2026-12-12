@@ -46,6 +46,8 @@
   { "id": "cervicaleHeight", "fraction": 0.857, "landmark": "surface", "population": "F", "source": "S4", "note": "C7 height standing" },
   { "id": "suprasternaleHeight", "fraction": 0.819, "landmark": "surface", "population": "M", "source": "S4", "note": "sternal notch height standing: 1439 mm over the mean stature of the survey" },
   { "id": "suprasternaleHeight", "fraction": 0.817, "landmark": "surface", "population": "F", "source": "S4", "note": "sternal notch height standing: 1330 mm over the mean stature of the survey" },
+  { "id": "axillaHeight", "fraction": 0.7568, "landmark": "surface", "population": "M", "source": "S4", "note": "axilla height standing: ANSUR II mean 1329.1 mm over mean stature 1756.2 mm" },
+  { "id": "axillaHeight", "fraction": 0.7608, "landmark": "surface", "population": "F", "source": "S4", "note": "axilla height standing: ANSUR II mean 1239.0 mm over mean stature 1628.5 mm" },
   { "id": "headLength", "fraction": 0.1136, "landmark": "surface", "population": "M", "source": "S4", "note": "head length front-back: ANSUR II mean 199.5 mm over mean stature 1756 mm (T0.1 section 6)" },
   { "id": "headLength", "fraction": 0.1166, "landmark": "surface", "population": "F", "source": "S4", "note": "head length front-back: ANSUR II mean 189.8 mm over mean stature 1628 mm (T0.1 section 6)" },
   { "id": "footBreadth", "fraction": 0.055, "landmark": "surface", "population": "M", "source": "S1", "note": "Drillis and Contini foot width; the female reads the same fraction (no female row)" }
@@ -164,7 +166,11 @@
  ],
   "body": {
     "note": "Sourced body measures in millimetres at the reference stature (spec 027 Fase 0, anatomia/referencia-secoes.md and referencia-tracos-por-sexo.md). Adult rows are computed by us from the public individual-level ANSUR II files (A2) or read from the NIOSH05 / K16 tables; mean and SD, the published or computed percentiles, the four BMI class means (byBmi: <18.5, 18.5-25, 25-30, >=30) and the normal-class value (normal) where the file gives them. normal = the normal-BMI class median (or class mean when only that is known); a row without byBmi or normal is an all-sample value used as the normal one.",
-    "bmi": {"classCentres": [17.5, 21.75, 27.5, 33], "floor": 15, "reason": "representative BMI of each class: the middle of 18.5-25 and 25-30; 17.5 and 33 declared (the open ends); class means of the table are read at these points and extended linearly past the ends; sections never go below the BMI floor (declared: below it the thinnest tabulated class slope would take a waist under 14 cm deep)"},
+    "bmi": {
+      "classCentres": {"male": [18.24, 23.18, 27.43, 32.08], "female": [17.89, 22.92, 27.04, 31.93]},
+      "floor": {"male": 15.4, "female": 16.4},
+      "reason": "classCentres: the median BMI of the records of each class (<18.5, 18.5-25, 25-30, >=30) of the sex, computed from the ANSUR II individual files (A2; n M 9 / 1061 / 1904 / 1108, F 13 / 936 / 847 / 190; the underweight classes are indicative); the class means of this table are read at these BMI. Before: 17.5, 21.75, 27.5, 33 (the middle of each range, which put the normal-class body 1.4 BMI points under the people whose measures it carries and the underweight class 0.7 under its own). floor: the lowest BMI of the records of the sex (M 15.4, F 16.4, P0 of the A2 files; the P1 is 19.5 M / 18.8 F, above the underweight class median, so it cannot be the floor); below the underweight class mean the curve continues on the slope between the underweight and normal classes down to the floor, and a build under it is held at the floor (a smaller BMI is outside every table here)"
+    },
     "referenceStatureMm": {"male": 1758.5, "female": 1626.6, "source": "A2", "def": "median stature of the normal-BMI class (referencia-tracos-por-sexo.md, A2 absolutes); every linear measure scales with H / this"},
     "adult": {
       "neckCirc": {
@@ -408,13 +414,15 @@
       "source": "SN75",
       "statureSource": "S30",
       "reason": "SN75 (Snyder et al. 1975, 1975 US child survey, combined sexes, means in mm; null = table not read); stature = mean of the CDC 2000 male and female P50 (S30); bicristal = Zagreb 2008 (Z08) biiliocristal, mean of the sexes at 4, 8, 12 years",
+      "bmi": {"ages": [2, 4, 8, 12], "p5": [14.6, 13.9, 13.8, 14.8], "p50": [16.4, 15.4, 15.9, 18.0], "p95": [19.3, 17.4, 19.7, 24.0], "source": "CDC 2000 BMI-for-age charts (sexes read alike), P5, P50 and P95 at the ages of the child survey; values read from memory, NOT opened in T0.1 (about 0.5 BMI points of uncertainty), so they are declared bounds, not a cited ruler"},
       "values": {"headBreadth": [136.0, 141.0, null], "headLength": [179.0, 183.0, 187.0], "headCirc": [504.0, 521.0, 537.0], "neckCirc": [251.0, 275.0, 306.0], "bideltoid": [251.0, 298.0, 352.0], "chestBreadth": [176.0, 203.0, 235.0], "chestDepth": [123.0, 140.0, 165.0], "chestCirc": [517.0, 594.0, 704.0], "waistBreadth": [152.0, 173.0, 200.0], "waistCirc": [486.0, 536.0, 611.0], "bicepsFlexed": [156.0, 177.0, 212.0], "thighCirc": [280.0, 336.0, 410.0], "calfCirc": [207.0, 243.0, 290.0], "ankleCirc": [143.0, 161.0, 189.0], "handBreadth": [52.0, 63.0, 73.0], "bicristal": [175.0, 203.5, 238.5]}
     },
     "muscle": {
-      "male": {"neckCirc": 1.0509, "bideltoid": 1.069, "chestCirc": 1.0809, "thighCirc": 1.0873, "calfCirc": 1.0632, "bicepsFlexed": 1.2012, "forearmFlexed": 1.1172},
-      "female": {"neckCirc": 1.0439, "bideltoid": 1.0672, "chestCirc": 1.082, "thighCirc": 1.0988, "calfCirc": 1.0672, "bicepsFlexed": 1.1684, "forearmFlexed": 1.087},
+      "male": {"neckCirc": 1.0509, "bideltoid": 1.069, "chestCirc": 1.0809, "thighCirc": 1.0873, "calfCirc": 1.0632, "bicepsFlexed": 1.2012, "forearmFlexed": 1.1172, "buttockDepth": 1.03},
+      "female": {"neckCirc": 1.0439, "bideltoid": 1.0672, "chestCirc": 1.082, "thighCirc": 1.0988, "calfCirc": 1.0672, "bicepsFlexed": 1.1684, "forearmFlexed": 1.087, "buttockDepth": 1.03},
+      "massOfBmi": {"male": 1.1345, "female": 1.1463},
       "source": "A2",
-      "def": "strong / normal-class value: the 5% largest flexed biceps among BMI < 27 (M n=92, F n=68, a proxy: soldiers, not strength athletes) over the normal-class mean of the same measure (referencia-secoes.md 6c and 6a)"
+      "def": "strong / normal-class value: the 5% largest flexed biceps among BMI < 27 (M n=92, F n=68, a proxy: soldiers, not strength athletes) over the normal-class mean of the same measure (referencia-secoes.md 6c and 6a). Muscle goes where muscle is and never into the waist or the hip breadth (the proxy group is also 3 BMI points heavier, so its waist and hip ratios are fat and are not read). buttockDepth is DECLARED 1.03 (the girth does not move: the hip breadth is bone plus fat) (a little: a third of the proxy's 5-10%, the rest being fat). massOfBmi: mean BMI of that group over the mean BMI of the normal class (M 25.97 / 22.89, F 26.02 / 22.70, computed from A2), the mass a strong body carries over a medium one of the same fat"
     }
   }
 }

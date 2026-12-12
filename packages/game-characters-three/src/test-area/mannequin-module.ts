@@ -11,25 +11,24 @@ import type { THREE_NS, Three } from '../three'
 export const MANNEQUIN_AREA_ID = 'mannequin_area'
 
 /**
- * The bodies of the row, all from data: the adult median stature of each sex (`ANTHROPOMETRY_REFERENCE.body.referenceStatureMm`), the thinnest build the sections accept (the BMI floor of
- * the table), the normal-class build 1, the obese end of the table (its top class centre) and a strong body at build 1; a child from the middle of the child preset of the people
+ * The bodies of the row, all from data: the adult median stature of each sex (`ANTHROPOMETRY_REFERENCE.body.referenceStatureMm`), the thinnest build the sections accept (the lowest sourced BMI of the sex), the normal-class build 1, the obese end of the table (its top class centre) and a strong body at build 1; a child from the middle of the child preset of the people
  * catalogue. Stature in metres; `build` moves girths and mass only.
  */
 const childPreset = AGE_PRESETS.find((preset) => preset.id === 'child')!
 const middle = (range: readonly [number, number]): number => (range[0] + range[1]) / 2
 const { bmi: BMI_TABLE, referenceStatureMm: MEDIAN_STATURE_MM } = ANTHROPOMETRY_REFERENCE.body
-const THINNEST = pure.buildOfBmi(BMI_TABLE.floor)
-const FULLEST = pure.buildOfBmi(BMI_TABLE.classCentres[BMI_TABLE.classCentres.length - 1]!)
+const THINNEST = { male: pure.buildOfBmi(BMI_TABLE.floor.male, 'male'), female: pure.buildOfBmi(BMI_TABLE.floor.female, 'female') } as const
+const FULLEST = { male: pure.buildOfBmi(BMI_TABLE.classCentres.male[3]!, 'male'), female: pure.buildOfBmi(BMI_TABLE.classCentres.female[3]!, 'female') } as const
 const adult = (id: string, sex: 'male' | 'female', build: number, muscularity: 'weak' | 'medium' | 'strong') => ({ id, stature: MEDIAN_STATURE_MM[sex] / 1000, sex, age: 30, build, muscularity }) as const
 export const MANNEQUIN_ROW = [
   { id: 'child', stature: middle(childPreset.heightMetres), sex: 'male', age: 6, build: middle(childPreset.build), muscularity: 'medium' },
-  adult('thin_f', 'female', THINNEST, 'medium'),
+  adult('thin_f', 'female', THINNEST.female, 'medium'),
   adult('average_f', 'female', 1, 'medium'),
-  adult('full_f', 'female', FULLEST, 'medium'),
+  adult('full_f', 'female', FULLEST.female, 'medium'),
   adult('strong_f', 'female', 1, 'strong'),
-  adult('thin_m', 'male', THINNEST, 'medium'),
+  adult('thin_m', 'male', THINNEST.male, 'medium'),
   adult('average_m', 'male', 1, 'medium'),
-  adult('full_m', 'male', FULLEST, 'medium'),
+  adult('full_m', 'male', FULLEST.male, 'medium'),
   adult('strong_m', 'male', 1, 'strong'),
 ] as const
 export type MannequinBodyId = (typeof MANNEQUIN_ROW)[number]['id']

@@ -13,10 +13,6 @@
     "armFactor": {
       "values": [0.88, 0.92, 0.96, 0.99, 1],
       "reason": "children: upper arm and forearm as a share of the adult fraction; no open table (T0.1 1b)"
-    },
-    "bmi": {
-      "values": [16.5, 15.5, 16, 18.5, null],
-      "reason": "children: body mass index of the age; no opened source, null is the adult of the sex (ANSUR II means, S4)"
     }
   },
   "fractions": {
@@ -245,9 +241,10 @@
       "reason": "the weak step is the signed muscle step -0.7 (see muscularity); no sourced data of a weak adult"
     },
     "child": {
+      "buildMedian": 0.72,
       "muscleFromAge": 12,
       "adultAt": 18,
-      "reason": "12 to 18 years: every measure goes linearly from the 12-year row of the child survey (sexes combined; the Zagreb survey has no shoulder or hip difference of sex before 10-12 years) to the adult row of its sex; muscle response starts at 12; declared"
+      "reason": "buildMedian: what the `build` of the people catalogue means for a child. The catalogue gives its children 0.68 to 0.76 (middle 0.72) only because it drew them as scaled-down adults, so for a child under 12 `build / 0.72` is the fatness relative to the median child of the age (1 = the child table row and the median BMI of the age), moving to the adult meaning (`build` itself) at 18; the BMI of a child is the age median times that ratio squared, held between the P5 and P95 of the age. 12 to 18 years: every measure goes linearly from the 12-year row of the child survey (sexes combined; the Zagreb survey has no shoulder or hip difference of sex before 10-12 years) to the adult row of its sex; muscle response starts at 12; declared"
     },
     "handResponse": {
       "fat": [0.03, 0.05],
@@ -265,8 +262,29 @@
     },
     "armRest": {
       "maxAbductionDeg": 25,
-      "clearance": 0.002,
-      "reason": "the arms hang from the shoulder joint centre, tilted outward in the frontal plane by the smallest angle that leaves the whole arm (upper arm, forearm, hand) 2 mm clear of the trunk sections from the chest down and of the abducted thigh at every height it reaches (0 on a body whose arm already clears); the cap is the most a relaxed arm rests away from a broad trunk, a body that needs more is out of what the people recipe makes; both declared, no opened source"
+      "tissue": 0.2,
+      "boneShaftOfEnd": 0.4,
+      "axillaOfChest": 0.95,
+      "handSoftShare": 0.5,
+      "reason": "a relaxed arm RESTS AGAINST the trunk and the thigh, it does not keep a gap: the arms hang from the shoulder joint centre tilted outward in the frontal plane by the smallest angle at which, at every height the arm reaches (upper arm, forearm, hand; from the armpit down), the inner edge of the arm may press into the body by `tissue` of the soft tissue between the two surfaces (0 on a body whose arm already rests there). The soft tissue of a side is its half breadth minus the half breadth of the bone: arm = section x extent minus `boneShaftOfEnd` of the breadth of the bone ends it lies between (the shaft is about 0.4 of an epiphysis: humeral shaft 2.3 cm against 6.9 cm biepicondylar), hand = `handSoftShare` of its half thickness; trunk = surface breadth minus the caliper breadth of the level (what the girth forces beyond the rib cage: it grows with fat); thigh = half breadth minus `boneShaftOfEnd` of the femoral head. `tissue` 0.2: under the light touch of a hanging arm the skin and the fat give about a fifth of the tissue between the bones (the muscle gives little). `axillaOfChest`: the trunk breadth at the armpit (the axilla height is cited, A2) is the chest breadth times this, the rib cage narrowing toward the armpit; the widest chest (nipple line) is not the lateral wall the arm lies on up there. The cap is the most a relaxed arm rests away from a broad trunk, a body that needs more is out of what the people recipe makes. All four numbers declared, no opened source"
+    },
+    "relaxed": {
+      "bicepsFlexed": 0.92,
+      "reason": "ANSUR II measures the upper arm only flexed (maximum biceps). A relaxed upper arm is smaller by 2 to 3 cm of 30 to 36 (declared ratio 0.92: 33 cm relaxed for the 36 cm flexed of a medium man); the section of a hanging arm is the flexed one times this. No opened source"
+    },
+    "spine": {
+      "backOfDepth": {
+        "neckBase": 0.5,
+        "shoulders": 0.5,
+        "chest": 0.38,
+        "underbust": 0.37,
+        "waist": 0.34,
+        "iliacCrest": 0.36,
+        "hips": 0.55
+      },
+      "neckBackOfDepth": 0.56,
+      "headBehindJointOfLength": 0.58,
+      "reason": "where the spine line (the axis of the vertebral bodies, the z of the spine joints) lies in each torso section, as the share of the depth BEHIND it. The back is not a straight line from the scapula to the thigh: the scapula stands out (chest 0.38 of the depth behind the line: ribs and shoulder blades), the lumbar curve goes in (waist 0.34: the lumbar vertebrae lie a third of the abdominal depth from the back), the buttock goes out again (hips 0.55: the sacrum and the gluteal muscles stand behind the line while the hip joints are in front of the middle of the pelvis), the neck base and the acromion level are centred on the line. The profile is rounded by these depths changing level by level (scapula out, lumbar in, buttock out), not by a different exponent of the back half: the sourced girth fixes one exponent per level and a rounder back would only push the breadth wider than the caliper. `neckBackOfDepth`: the cervical vertebrae lie in the front half of the neck, the nape muscles behind them. `headBehindJointOfLength`: the occiput lies this share of the head length behind the skull-base joint (the joint is a little in front of the middle of the skull). All declared, no opened source (ANSUR II has the total depths only)"
     },
     "legRest": {
       "maxAbductionDeg": 12,

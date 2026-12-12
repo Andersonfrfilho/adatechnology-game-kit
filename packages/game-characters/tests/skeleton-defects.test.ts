@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import anthropometry from '../src/data/anthropometry.json'
+import { ANTHROPOMETRY_REFERENCE } from '../src/body/anthropometry'
 import estimates from '../src/skeleton/estimates.json'
 import { JOINT_SIZE_IDS, SECTION_BREADTH_AXIS, bodyMeasuresOf, extentsOf } from '../src/skeleton/measures'
 import type { BodyMeasures, LimbSection, LimbStationId } from '../src/skeleton/measures'
@@ -171,71 +172,88 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
     expect(failed).toEqual([])
   })
 
-  it('hangs the whole arm (upper arm, forearm, hand) clear of the trunk and the thigh at every height it reaches, tilted outward by a declared per-body angle where the body needs it', () => {
-    const cap = estimates.sections.armRest.maxAbductionDeg
+  it('rests the whole arm (upper arm, forearm, hand) against the trunk and the thigh: touching and pressing into the soft tissue by the declared share at most, tilted outward by a declared per-body angle where the body needs it', () => {
+    const { maxAbductionDeg: cap, tissue, boneShaftOfEnd, axillaOfChest, handSoftShare } = estimates.sections.armRest
     const { count, failed } = collect(({ m, sk }) => {
       const out: string[] = []
       const s = m.sections
-      // the recipe never asks for a build the cap cannot clear: bodies past the people catalogue's fullest build (1.18) may sit AT the cap but never beyond it
+      // the recipe never asks for a build the cap cannot rest: bodies past the people catalogue's fullest build (1.18) may sit AT the cap but never beyond it
       if (m.armRestAbduction < 0 || m.armRestAbduction > cap) out.push(`rest abduction ${m.armRestAbduction.toFixed(2)} outside 0-${cap}`)
       if (m.build <= 1.18 && m.armRestAbduction >= cap) out.push(`rest abduction at the cap ${cap} on a catalogue build`)
       const handX = extentsOf('hand', { breadth: s.hand.breadth, depth: s.hand.thickness }).x
       const wristAlong = m.upperArm + m.forearm
-      const stations: { along: number; x: number }[] = []
-      for (const st of ['proximal', 'mid', 'distal'] as LimbStationId[]) stations.push({ along: s.upperArm[st].at * m.upperArm, x: extentsOf('upperArm', s.upperArm[st]).x })
-      for (const st of ['proximal', 'mid', 'distal'] as LimbStationId[]) stations.push({ along: m.upperArm + s.forearm[st].at * m.forearm, x: extentsOf('forearm', s.forearm[st] as LimbSection).x })
-      const extent = (along: number): number => {
-        if (along <= stations[0]!.along) return stations[0]!.x
+      const stations: { along: number; x: number; soft: number }[] = []
+      for (const st of ['proximal', 'mid', 'distal'] as LimbStationId[]) {
+        const w = extentsOf('upperArm', s.upperArm[st]).x
+        stations.push({ along: s.upperArm[st].at * m.upperArm, x: w, soft: Math.max(0, (w - boneShaftOfEnd * (s.joints.shoulder + (s.joints.elbow - s.joints.shoulder) * s.upperArm[st].at)) / 2) })
+      }
+      for (const st of ['proximal', 'mid', 'distal'] as LimbStationId[]) {
+        const w = extentsOf('forearm', s.forearm[st] as LimbSection).x
+        stations.push({ along: m.upperArm + s.forearm[st].at * m.forearm, x: w, soft: Math.max(0, (w - boneShaftOfEnd * (s.joints.elbow + (s.joints.wrist - s.joints.elbow) * s.forearm[st].at)) / 2) })
+      }
+      const at = (along: number, key: 'x' | 'soft'): number => {
+        if (along <= stations[0]!.along) return stations[0]![key]
         for (let i = 1; i < stations.length; i++) {
           const a = stations[i - 1]!
           const b = stations[i]!
-          if (along <= b.along) return a.x + ((b.x - a.x) * (along - a.along)) / (b.along - a.along)
+          if (along <= b.along) return a[key] + ((b[key] - a[key]) * (along - a.along)) / (b.along - a.along)
         }
-        return stations[stations.length - 1]!.x
+        return stations[stations.length - 1]![key]
       }
       // the arm axis from the shoulder to the wrist, read off the skeleton
       const sh = { x: x(sk, 'shoulderL'), y: y(sk, 'shoulderL') }
       const wr = { x: x(sk, 'wristL'), y: y(sk, 'wristL') }
       const tilt = Math.atan2(wr.x - sh.x, sh.y - wr.y)
       if (Math.abs((tilt * 180) / Math.PI - m.armRestAbduction) > 1e-9) out.push('the skeleton arm hangs at the declared angle')
-      // the body beside the arm: the torso levels from the chest down, then the thigh sections along the skeleton's leg
+      // the body beside the arm: the armpit (cited axilla height, the chest narrowed), the torso levels from the chest down, then the thigh sections along the skeleton's leg
       const hip = { x: x(sk, 'hipL'), y: y(sk, 'hipL') }
       const knee = { x: x(sk, 'kneeL'), y: y(sk, 'kneeL') }
       const legLen = Math.hypot(knee.x - hip.x, knee.y - hip.y)
       const legTilt = Math.atan2(knee.x - hip.x, hip.y - knee.y)
+      const trunkSoft = (level: { breadth: number; caliperBreadth?: number }, scale = 1): number => (level.caliperBreadth === undefined ? 0 : Math.max(0, (level.breadth - level.caliperBreadth) / 2) * scale)
+      const axilla = ANTHROPOMETRY_REFERENCE.lengths.find((row) => row.id === 'axillaHeight' && row.population === (m.sex === 'male' ? 'M' : 'F'))!.fraction * m.stature
       const profile = [
-        ...(['chest', 'underbust', 'waist', 'iliacCrest', 'hips'] as const).map((id) => ({ y: s.torso[id].height, half: s.torso[id].breadth / 2 })),
+        { y: axilla, half: (s.torso.chest.breadth * axillaOfChest) / 2, soft: trunkSoft(s.torso.chest, axillaOfChest) },
+        ...(['chest', 'underbust', 'waist', 'iliacCrest', 'hips'] as const).map((id) => ({ y: s.torso[id].height, half: s.torso[id].breadth / 2, soft: trunkSoft(s.torso[id]) })),
         ...(['proximal', 'mid', 'distal'] as LimbStationId[]).map((st) => {
           const along = s.thigh[st].at * m.thigh
-          return { y: hip.y - along * Math.cos(legTilt), half: hip.x + along * Math.sin(legTilt) + s.thigh[st].breadth / (2 * Math.cos(legTilt)) }
+          const half = s.thigh[st].breadth / (2 * Math.cos(legTilt))
+          return { y: hip.y - along * Math.cos(legTilt), half: hip.x + along * Math.sin(legTilt) + half, soft: Math.max(0, half - (boneShaftOfEnd * s.joints.hip) / 2) }
         }),
       ].sort((a, b) => b.y - a.y)
       if (Math.abs(legLen - m.thigh) > 1e-9) out.push('the skeleton leg keeps its thigh length')
-      const bodyAt = (height: number): number => {
+      const bodyAt = (height: number, key: 'half' | 'soft'): number => {
         for (let i = 1; i < profile.length; i++) {
           const a = profile[i - 1]!
           const b = profile[i]!
-          if (height >= b.y) return a.half + ((b.half - a.half) * (a.y - height)) / (a.y - b.y)
+          if (height >= b.y) return a[key] + ((b[key] - a[key]) * (a.y - height)) / (a.y - b.y)
         }
-        return profile[profile.length - 1]!.half
+        return profile[profile.length - 1]![key]
       }
-      let worst = 0
-      // a body AT the cap is past what the people recipe makes (build over 1.18, checked above): the cap is the answer, not a clearance
+      // how far each point of the arm sits inside the body beyond what the soft tissue of the two sides lets it (positive: through the body)
+      let worst = -Infinity
+      let deepest = -Infinity
+      const note = (height: number, inner: number, armSoft: number): void => {
+        if (height > profile[0]!.y) return
+        const pressed = bodyAt(height, 'half') - inner
+        worst = Math.max(worst, pressed - tissue * (armSoft + bodyAt(height, 'soft')))
+        deepest = Math.max(deepest, pressed)
+      }
+      // a body AT the cap is past what the people recipe makes (build over 1.18, checked above): the cap is the answer, not a rest
       if (m.armRestAbduction >= cap) return out
       for (let along = 0; along <= wristAlong; along += 0.01) {
-        const height = sh.y - along * Math.cos(tilt)
-        if (height > profile[0]!.y) continue
-        const inner = sh.x + along * Math.sin(tilt) - extent(along) / (2 * Math.cos(tilt))
-        worst = Math.max(worst, bodyAt(height) - inner)
+        note(sh.y - along * Math.cos(tilt), sh.x + along * Math.sin(tilt) - at(along, 'x') / (2 * Math.cos(tilt)), at(along, 'soft'))
       }
       // the hand hangs straight down from the wrist, palm thickness to the finger roots then a finger breadth
       for (let down = 0; down <= m.handLength; down += 0.01) {
-        const height = wr.y - down
-        if (height > profile[0]!.y) continue
-        worst = Math.max(worst, bodyAt(height) - (wr.x - (down <= estimates.fractions.metacarpalAtOfHand.value * m.handLength ? handX : s.hand.fingerBreadth) / 2))
+        const half = (down <= estimates.fractions.metacarpalAtOfHand.value * m.handLength ? handX : s.hand.fingerBreadth) / 2
+        note(wr.y - down, wr.x - half, half * handSoftShare)
       }
       if (Math.abs(x(sk, 'middleMCPL') - wr.x) > 1e-12 || Math.abs(x(sk, 'indexDIPL') - wr.x) > 1e-12) out.push('the hand hangs straight down from the wrist')
-      if (worst > 1e-4) out.push(`arm overlaps the trunk or thigh by ${(worst * 1000).toFixed(2)} mm`)
+      if (Math.abs(Math.max(0, deepest) - m.armRestPress) > 1e-3) out.push(`armRestPress ${(m.armRestPress * 1000).toFixed(1)} mm against the measured ${(Math.max(0, deepest) * 1000).toFixed(1)} mm`)
+      if (worst > 1e-4) out.push(`arm presses into the trunk or thigh ${(worst * 1000).toFixed(2)} mm past the soft tissue`)
+      // it RESTS: with the arm tilted at all, some point touches the body (the angle is the smallest one, not a gap kept)
+      if (m.armRestAbduction > 0.1 && deepest < -0.002) out.push(`arm keeps a gap of ${(-deepest * 1000).toFixed(1)} mm to the body at ${m.armRestAbduction.toFixed(1)} degrees`)
       // the right arm is the mirror
       if (Math.abs(x(sk, 'wristR') + x(sk, 'wristL')) > 1e-12) out.push('right arm mirrors the left')
       return out
@@ -279,12 +297,12 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
     expect(failed).toEqual([])
   })
 
-  it('leaves the medium adult about ten degrees off the body (the arm sits inside the deltoid, not under the acromion tip)', () => {
+  it('leaves the medium adult under eight degrees off the body (the arm rests against the trunk)', () => {
     for (const [sex, stature] of [['male', 1.756], ['female', 1.628]] as const) {
       const m = bodyMeasuresOf({ stature, sex, age: 30 })
       // the sourced chest is narrow enough that the medium arm already clears it
       expect(m.armRestAbduction, sex).toBeGreaterThanOrEqual(0)
-      expect(m.armRestAbduction, sex).toBeLessThan(12)
+      expect(m.armRestAbduction, sex).toBeLessThan(8)
     }
   })
 })
