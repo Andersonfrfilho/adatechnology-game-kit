@@ -10,7 +10,7 @@ Aceite de toda task:
 ---
 
 ## Fase 0 — Contratos base e unificação do solver de cabos (sem tocar Bloco 1)
-> 🤖 Modelo: `flash` (`T0.1` e `T0.2` são 🧠 — validar com `pro` antes; `T0.4` → `flash_lite`)
+> 🤖 Modelo: `sonnet` (`T0.1` e `T0.2` são 🧠 — validar com `opus` antes; `T0.4` → `haiku`)
 
 - [x] T0.1 🧠 Contratos L0 em `packages/game-contracts/src/`: definir `PoleDestructionPort`, `PoleAssemblySpec`, `PoleStructuralKind` (incluindo `'truss'` para mapeamento estrutural), `PowerGridControl` (`pole-port.ts`, exportado no `index.ts`). *(Nota de concorrência: adicionar `'truss'` ao `StructureRole` global fica em T3.1 pois `game-destruction/src/locale.ts` usa `Record<StructureRole, string>` e não pode ser editado antes do Bloco 1.)* Aceite: `pnpm --filter @adatechnology/game-contracts typecheck && pnpm --filter @adatechnology/game-contracts test`.
 - [x] T0.2 🧠 Unificação do solver puro de cabos: mover `solveSpan`, `hangTail`, `polylineLength`, `spanStrength` (`game-interactables/src/span.ts`) para `packages/game-shapes/src/span.ts` (L1), preservando re-export compatível em `@adatechnology/game-interactables`. Aceite: testes existentes de `game-shapes` e `game-interactables` 100% verdes.
@@ -20,11 +20,11 @@ Aceite de toda task:
 ---
 
 ## Fase 1 — Catálogo modular, corredores, torres e grafo elétrico (`game-urban`)
-> 🤖 Modelo: `flash` (`T1.1` e `T1.4` são 🧠 — `pro`; `T1.2` e `T1.3` são dados/builders mecânicos — `flash_lite`)
+> 🤖 Modelo: `sonnet` (`T1.1` e `T1.4` são 🧠 — `opus`; `T1.2` e `T1.3` são dados/builders mecânicos — `haiku`)
 
 - [x] T1.1 🧠 Desenho do modelo modular em `packages/game-urban/src/pole-modular.ts`: `BaseMountSpec`, `MastProfileSpec`, `BracketSpec`, `LuminaireHeadSpec`, metadados físicos (`material`, `role`, `jointKind`, `reinforcement`, `thickness`, `grain`, `solids`) e regra `GAP >= 0.002` m.
 - [x] T1.2 Catálogo de bases, fustes, braços e os **19 cabeçotes de iluminação** (Imagem 2) em `game-urban/src/poles/luminaires.ts` + registry extensível em `createUrban`. Aceite: `poles-luminaires.test.ts` sem sobreposições nem `GAP < 0.002`.
-- [x] T1.3 Catálogo das **12 categorias** (Imagem 1) + **pórticos / postes H / estaiados / escorados** (Imagem 3) + **torres 69–500 kV** (Imagem 4) em `game-urban/src/poles/` (`categories.ts`, `transmission.ts`, `index.ts` + `modularPoles` em `createUrban`). *(Escalada `flash_lite` → `flash` registrada em `evidence.md`.)*
+- [x] T1.3 Catálogo das **12 categorias** (Imagem 1) + **pórticos / postes H / estaiados / escorados** (Imagem 3) + **torres 69–500 kV** (Imagem 4) em `game-urban/src/poles/` (`categories.ts`, `transmission.ts`, `index.ts` + `modularPoles` em `createUrban`). *(Escalada `haiku` → `sonnet` registrada em `evidence.md`.)*
 - [x] T1.4 🧠 Evolução de `packages/game-urban/src/networks/`:
       - `corridors.ts`: traçados poligonais/curvos sobre `groundAt` (aceitando `street`, `avenue`, `highway`, `rail`, `transmission`) + marcação automática de estai (`guyed`) em deflexões de ângulo;
       - `substation` + `riser_pole` (transição aéreo ↔ banco de dutos subterrâneo) + arestas `tx_line`, `shield_wire`, `rail_messenger`, `rail_contact`, `guy_wire`, `riser_drop`;
@@ -34,7 +34,7 @@ Aceite de toda task:
 ---
 
 ## Fase 2 — Render instanciado, montagem destrutível e promoção Tier 0 → Tier 1 (`game-urban-three`)
-> 🤖 Modelo: `flash` (`T2.1` e `T2.3` são 🧠 — `pro`; `T2.5` → `flash_lite`)
+> 🤖 Modelo: `sonnet` (`T2.1` e `T2.3` são 🧠 — `opus`; `T2.5` → `haiku`)
 
 - [x] T2.1 🧠 Desenho do `buildPoleAssembly` único (§17) em `packages/game-urban-three/src/networks/pole-assembly.ts`: a mesma descrição gera matrizes para `InstancedMesh` (Tier 0) e raiz `THREE.Group` com `userData.solids` + `userData.destructionPart` + `markKitOrigin` (Tier 1 e sala de teste).
 - [x] T2.2 Instancing e buffers mesclados estendidos em `game-urban-three/src/networks/`: suportar os 19 cabeçotes modulares, bandeira, CCTV, semáforo (lentes R/A/V), solar (painel + bateria), catenária ferroviária (mensageiro + contato + pêndulos), pórticos, torres 69–500 kV, `riser_pole` e `guy_wire` + âncoras.
@@ -48,7 +48,7 @@ Aceite de toda task:
 ---
 
 ## Fase 3 — Integração em `game-destruction*` e `game-interactables-household` (APÓS merge do Bloco 1)
-> 🤖 Modelo: `pro` para `T3.1` 🧠; `flash` para `T3.2` e `T3.3`
+> 🤖 Modelo: `opus` para `T3.1` 🧠; `sonnet` para `T3.2` e `T3.3`
 
 **Pré-requisito obrigatório:** confirmar merge do Bloco 1 (`butterflyray`) na `main` e fazer rebase de `driftfish`.
 - [x] T3.1 🧠 Adicionar `'truss'` em `StructureRole` (`game-contracts`, `game-destruction/src/locale.ts`, `game-floorplan-structure/src/to-destructible-spec.ts`) e implementar estabilidade treliçada em `packages/game-destruction/src/world.ts` usando `@adatechnology/game-load-path` (`truss.ts`), validando redistribuição de carga em torres treliçadas e colapso sem peças flutuando (§11, §12).
@@ -58,7 +58,7 @@ Aceite de toda task:
 ---
 
 ## Fase 4 — Composição completa de mapa (`game-kit-scene` e `reference-district`)
-> 🤖 Modelo: `flash` (`T4.1` é 🧠 — `pro`)
+> 🤖 Modelo: `sonnet` (`T4.1` é 🧠 — `opus`)
 
 - [x] T4.1 🧠 Criar `attachPowerNetworks` em `packages/game-kit-scene/src/power-networks.ts` (implementando `PoleDestructionPort` sobre `KitWorld.destruction` + `KitWorld.physics`, ligando `PowerNetworkRuntime` ↔ `houses.setLotGrid` ↔ `lamps` ↔ `traffic_signal` ↔ `cctv`, e unificando com `createStreetUnderground` / `createStreetLeaks`).
 - [ ] T4.2 Presets de composição em `game-kit-scene` (`composeCity`, `composeVillage`, `composeNeighborhood`, `composeHighway`) + exemplo atualizado em `examples/reference-district`.
@@ -71,7 +71,7 @@ Aceite de toda task:
 ---
 
 ## Fase 5 — Guardas de catálogo, revisão especialista e fechamento
-> 🤖 Modelo: `flash_lite` (guardas mecânicas e docs) + `flash` (checagens de sala e perf)
+> 🤖 Modelo: `haiku` (guardas mecânicas e docs) + `sonnet` (checagens de sala e perf)
 
 - [ ] T5.1 Adicionar todo o novo catálogo em `tests/z-fighting.test.ts` (`coincidentFacesOf` = 0) e `tests/pole-broken-catalogue.test.ts` (nenhuma peça flutuando, todas sossegam, §12).
 - [ ] T5.2 Gravar custos de desenho com `node tools/shapes-bench/dist/cli.js --cost-check` / `--cost-update`, conferir `node tools/kit-audit/audit.mjs --check` e `pnpm check:layers`.
@@ -92,7 +92,7 @@ Antes de começar, leia integralmente:
 
 Regras obrigatórias de execução:
 1. Concorrência com Bloco 1 (`butterflyray`): execute as Fases 0, 1 e 2 SEM editar nenhum arquivo em `packages/game-destruction*` ou `packages/game-interactables-household`. Ao chegar na Fase 3, verifique se o Bloco 1 já foi mesclado na `main` e faça rebase antes de prosseguir (ou pare e peça confirmação humana se ainda estiver aberto).
-2. Economia de modelos por fase/task: use `flash_lite` nas tasks mecânicas de catálogo/dados/guardas, `flash` nas implementações padrão e `pro` (ou revise a arquitetura antes) em toda task marcada com 🧠; se um gate falhar 2x seguidas no mesmo tier, escale para o próximo tier e registre em `specs/028-sdk-postes-redes/evidence.md`.
+2. Economia de modelos por fase/task: use `haiku` nas tasks mecânicas de catálogo/dados/guardas, `sonnet` nas implementações padrão e `opus` (ou revise a arquitetura antes) em toda task marcada com 🧠; se um gate falhar 2x seguidas no mesmo tier, escale para o próximo tier e registre em `specs/028-sdk-postes-redes/evidence.md`.
 3. Gates obrigatórios por task: `pnpm --filter <pacote> typecheck`, `pnpm --filter <pacote> test`, `pnpm check:layers`, commit isolado por task e registro objetivo em `specs/028-sdk-postes-redes/evidence.md`.
 4. Pontos que exigem parada/aprovação humana: conflito com Bloco 1, quebra de golden existente que exija regravação autorizada, ou qualquer dúvida estrutural da `engenheiro-estrutural`.
 ```

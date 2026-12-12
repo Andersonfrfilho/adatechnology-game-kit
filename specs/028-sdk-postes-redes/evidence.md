@@ -59,3 +59,8 @@ Branch `feat/sdk-postes-redes-028` = trabalho da sessão (T0.1–T3.3) cherry-pi
 - Explosão → poste Tier 0 tirada: o rascunho convertia energia em impulso com números mágicos (`√E·8`, `raio·3000`). Fica para T4.3 (reaplicar no poste recém-promovido o mesmo `Hit` explosivo que o mundo aplicou, fora do `explode`).
 - `drawn` é parâmetro (a página desenha as redes uma vez); sem `reset` (o `KitWorld` não tem gancho de reset; o `reset` dos vazamentos remenda pelo `grid`).
 - Puxão estático de cabo sobre poste ainda fixo não derruba (o mundo de destruição não recebe carga lateral estática; o golpe J²/2m por passo é desprezível, e o poste fixo dorme): o tombamento do vizinho em cascata (cenário 2 de T4.3) precisa de modelo próprio.
+
+## Retomada 2 (T4.2 + T4.3) — branch `feat/sdk-postes-redes-028-t42`
+
+- Modelos de `tasks.md` trocados para os degraus do dono (`flash`→`sonnet`, `flash_lite`→`haiku`, `pro`→`opus`); a tabela acima guarda os nomes de quando cada task rodou.
+- O PR #824 (T4.1) foi mesclado na branch do PR #822 **depois** que o #822 já estava na `main`: os 3 commits do T4.1 nunca chegaram à `main`. Esta branch parte da `main` e traz esses 3 commits por `cherry-pick` (`attachPowerNetworks`, duto enterrado no `game-urban-three`, notas), então o PR leva T4.1 + T4.2 + T4.3.
