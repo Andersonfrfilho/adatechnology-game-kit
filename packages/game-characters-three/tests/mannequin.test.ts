@@ -226,7 +226,6 @@ describe('mannequin skin from the sections', () => {
       knee: limits({ part: 'thigh', section: S.thigh.distal }, { part: 'shank', section: S.shank.proximal }),
       ankle: limits({ part: 'shank', section: S.shank.distal }),
       neck: limits({ part: 'neck', section: S.neck }),
-      lumbar: limits({ part: 'torso', section: S.torso.waist }),
       thoracic: limits({ part: 'torso', section: S.torso.waist }),
     }
     const box = new THREE.Box3()
@@ -243,7 +242,8 @@ describe('mannequin skin from the sections', () => {
       expect(size.z, `${name} front-back`).toBeLessThanOrEqual(limit.z + 1e-6)
       checked++
     })
-    expect(checked).toBeGreaterThanOrEqual(15)
+    // 14 joint pieces: the waist has no core (its skin is the lower trunk's, one surface across the lumbar joint), the thoracic joint has its own
+    expect(checked).toBeGreaterThanOrEqual(14)
     mannequin.dispose()
   })
 
@@ -447,7 +447,7 @@ describe('mannequin parts', () => {
     mannequin.dispose()
   })
 
-  it('draws the spine seams dark: the cut ends of the spine pieces and their cores', () => {
+  it('draws the spine cores dark and the cut ends of the trunk pieces in skin colour', () => {
     const { mannequin } = built(MANNEQUIN_ROW.find((body) => body.id === 'average_f')!)
     const dark = new THREE.Color(0x1c1c1c).getHex()
     for (const name of ['joint:lumbar', 'joint:thoracic']) {
@@ -456,11 +456,13 @@ describe('mannequin parts', () => {
         if (mesh.isMesh && object.name.startsWith(name)) expect((mesh.material as THREE.MeshStandardMaterial).color.getHex()).toBe(dark)
       })
     }
-    // the waist is the lower trunk's: its top (under the lowest ribs) is cut dark, and so is the thoracic piece's bottom
+    // the waist is the lower trunk's: its top (under the lowest ribs) and the thoracic piece's bottom are closed in skin colour, so a bend that opens a hairline there shows no black
+    const body = new THREE.Color(0xb8afa2).getHex()
+    const ribs = new THREE.Color(0xd6cdbd).getHex()
     const pelvis = mannequin.nodes.get('pelvis')!.children.find((child) => child.name === 'skin:pelvis') as THREE.Mesh
-    expect((pelvis.material as THREE.MeshStandardMaterial[]).slice(1).map((material) => material.color.getHex())).toEqual([dark])
+    expect((pelvis.material as THREE.MeshStandardMaterial[]).slice(1).map((material) => material.color.getHex())).toEqual([body])
     const thoracic = mannequin.nodes.get('thoracic')!.children.find((child) => child.name === 'skin:thoracic') as THREE.Mesh
-    expect((thoracic.material as THREE.MeshStandardMaterial[])[1]!.color.getHex()).toBe(dark)
+    expect([thoracic.material].flat().map((material) => (material as THREE.MeshStandardMaterial).color.getHex())).toEqual([ribs])
     mannequin.dispose()
   })
 })

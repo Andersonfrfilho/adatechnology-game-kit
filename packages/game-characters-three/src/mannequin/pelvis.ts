@@ -7,8 +7,8 @@ const TAU = Math.PI * 2
  * Ratios of the drawing, not anatomy:
  * - the gluteal cleft: its depth at the hips (a share of the hips' depth), its half width (a share of the hips' breadth) and how far above the hips it fades into the sacrum (a share
  *   of the way to the top of the piece);
- * - how round the hips section may be at the back and sides (the exponent cap; the front keeps the measured one) and how much the buttocks round in under the hips, down to the
- *   split (a share of the hips' back depth at the crotch);
+ * - how round the hips section may be at the back and sides (the exponent cap; the front keeps the measured one) and the most the buttocks round in under the hips, down to the
+ *   split (a share of the hips' back depth; they round in until the trunk's back there is the thigh's own at the crotch);
  * - where the trunk ring splits into the two thighs (a share of the way from the crotch up to the hip joints), and how deep the gluteal fold tucks the back of the thigh in under
  *   the buttock (a share of the thigh's depth);
  * - how the vertices crowd at the back midline (the cleft) and the front midline (the pubic mound): their weight along the outline, inside a band of the cleft's half width.
@@ -17,9 +17,9 @@ const CLEFT_OF_DEPTH = 0.1
 const CLEFT_HALF_OF_BREADTH = 0.08
 const CLEFT_FADE_OF_TOP = 0.7
 const SHAPE_CAP = 2.6
-const BUTTOCK_ROUND = 0.25
+const BUTTOCK_ROUND_MAX = 0.7
 const SPLIT_OF_DROP = 0.4
-const FOLD_OF_THIGH_DEPTH = 0.025
+const FOLD_OF_THIGH_DEPTH = 0.012
 const MIDLINE_CROWD = 3
 /**
  * The gluteal fold is a curve, not a ring: along each column of the thigh between the split (0) and the crotch (1) the tuck is a bump this wide, centred lowest under the middle of
@@ -27,13 +27,13 @@ const MIDLINE_CROWD = 3
  */
 const FOLD_LOW = 0.78
 const FOLD_HIGH = 0.5
-const FOLD_HALF_WIDTH = 0.22
+const FOLD_HALF_WIDTH = 0.5
 /** Rings of each thigh between the split and the crotch (a column through them is one curve, tangent to the trunk above and to the thigh below). */
 const THIGH_STEPS = 8
 /** The inguinal crease: a shallow groove in the front from each anterior hip bone (at the first torso level above the hips, this share of its half breadth out) down to the crotch, this deep and this wide (shares of the hips' depth). */
 const ASIS_OF_HALF_BREADTH = 0.72
-const CREASE_OF_DEPTH = 0.018
-const CREASE_WIDTH_OF_DEPTH = 0.09
+const CREASE_OF_DEPTH = 0.05
+const CREASE_WIDTH_OF_DEPTH = 0.12
 /** The pelvis holds the midline: a hip's share rises from 0 on the midplane to its own over this band (a share of the hip joint's distance from the midline), and the hold lets go over this ramp below the crotch (a share of the hip joints' drop to the crotch). */
 const MIDLINE_BAND_OF_HIP = 1.6
 const RAMP_OF_DROP = 2.4
@@ -124,6 +124,9 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   const cleftDepth = CLEFT_OF_DEPTH * (hips.front + hips.back)
   const cleftHalf = CLEFT_HALF_OF_BREADTH * hips.breadth
   const cleftTop = hipsY + CLEFT_FADE_OF_TOP * (spec.lumbarY - hipsY)
+  // the buttocks round in under the hips down to the split, where the trunk's back is the thigh's own back at the crotch (the surface goes on down into the thigh, no ledge under the buttock)
+  const thighBack = crotchRing.depth / 2 - hz - (crotchRing.cz ?? 0)
+  const buttockRound = Math.min(BUTTOCK_ROUND_MAX, Math.max(0, 1 - thighBack / hips.back) / ((hipsY - splitY) / (hipsY - crotchY)) ** 2)
   // the hips' round section goes over to the trunk's own sections by the first measured level above it, which is its own section exactly
   const above = spec.levels.filter((l) => l.y > hipsY + 1e-9 && l.y < spec.top - 1e-9)
   const blendTop = Math.min(spec.top, ...above.map((l) => l.y))
@@ -136,7 +139,7 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     const lerp = (a: number, b: number): number => a + (b - a) * w
     const breadth = lerp(hips.breadth, here.breadth)
     const front = lerp(hips.front, here.front)
-    const back = lerp(hips.back, here.back) * (over ? 1 : 1 - BUTTOCK_ROUND * ((hipsY - y) / (hipsY - crotchY)) ** 2)
+    const back = lerp(hips.back, here.back) * (over ? 1 : 1 - buttockRound * ((hipsY - y) / (hipsY - crotchY)) ** 2)
     const shape = lerp(Math.min(hips.shape, SHAPE_CAP), here.shape)
     const frontPower = lerp(hips.shape, here.shape)
     const depth = front + back
@@ -286,9 +289,9 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     const u = (y - crotchY) / (asis.y - crotchY)
     const lineX = u * asis.x
     const d = (Math.abs(pos[v * 3]!) - lineX) / creaseWidth
-    // only the front half of the body, fading out at both ends of the line
+    // only the front half of the body, fading out at both ends of the line and at the front midline (the pubic mound, the most forward point of a measured section, is never pressed in)
     const front = smooth((pos[v * 3 + 2]! - hz) / (0.25 * (hips.front + hips.back)))
-    pos[v * 3 + 2] = pos[v * 3 + 2]! - creaseDepth * Math.exp(-d * d) * front * Math.sin(Math.PI * u)
+    pos[v * 3 + 2] = pos[v * 3 + 2]! - creaseDepth * Math.exp(-d * d) * smooth(Math.abs(pos[v * 3]!) / creaseWidth) * front * smooth(u / 0.25) * (1 - smooth((u - 0.75) / 0.25))
   }
 
   // ---- triangles: descending rings, the loft's winding

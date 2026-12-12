@@ -76,6 +76,8 @@ const THIGH_SEGMENTS = 48
 const THIGH_CONTACT = 0.0001
 /** The lumbar joint takes the skin over the lumbosacral joint across this many spine gaps either side of it (the waist bends with the lumbar spine, smoothly). */
 const LUMBAR_BLEND_GAPS = 3
+/** Between the lumbosacral joint and the top of the lower trunk's piece, where (a share of the way up) the hip's fold has died out and the skin is the lumbar joint's alone. */
+const FOLD_RELEASE_FROM = 0.3
 /**
  * The nape: the back of the neck leaves the cervical line at C7 and sweeps back to the skull's own back (this share inside it), taken at this share of the head's height below the head
  * joint (the occiput's lower round, where the skull's back is already out), reached this share of the head's height below the head joint. The share inside the skull is
@@ -178,6 +180,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         /** The lumbosacral joint's height (pelvis frame) and the half height of the band over which the lumbar joint takes the skin over. */
         readonly lumbarY: number
         readonly lumbarBand: number
+        /** The piece's top (pelvis frame), under the lowest ribs. */
+        readonly top: number
       }
     | undefined
 
@@ -296,7 +300,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const base = node.position.y
         const hipI = index.get('hipL')!
         const thoracicY = reference[index.get('thoracic')! * 3 + 1]! - base
-        const top = thoracicY - spineGap / 2
+        const top = thoracicY
         const thighRings = limbRings(hipI, 'thigh', S.thigh, 'thigh', m.thigh, ...thighGaps(), false, true)
         const built = lowerTrunk({
           top,
@@ -314,7 +318,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         geometry.addGroup(0, built.capStart, 0)
         geometry.addGroup(built.capStart, built.indices.length - built.capStart, 1)
         geometry.computeVertexNormals()
-        const mesh = new THREE.Mesh(geometry, [kit.material('body'), kit.material('dark')])
+        const mesh = new THREE.Mesh(geometry, [kit.material('body'), kit.material('body')])
         mesh.name = 'skin:pelvis'
         mesh.userData.rings = built.rings
         mesh.userData.stations = built.stations
@@ -324,18 +328,18 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const hipY = reference[hipI * 3 + 1]! - base
         const rigid = new Uint8Array(built.thighSide.length)
         for (let v = 0; v < rigid.length; v++) if (built.thighSide[v] !== 0 && built.positions[v * 3 + 1]! <= built.crotchY + 1e-9) rigid[v] = 1
-        lower = { mesh, rest: built.positions, share: built.share, crotchRings: [built.crotchRings.L, built.crotchRings.R], thighSide: built.thighSide, columns: built.columns, copies: built.copies, rigid, hipY, drop: hipY - built.crotchY, lumbarY: to[1], lumbarBand: LUMBAR_BLEND_GAPS * spineGap }
+        lower = { mesh, rest: built.positions, share: built.share, crotchRings: [built.crotchRings.L, built.crotchRings.R], thighSide: built.thighSide, columns: built.columns, copies: built.copies, rigid, hipY, drop: hipY - built.crotchY, lumbarY: to[1], lumbarBand: LUMBAR_BLEND_GAPS * spineGap, top }
         break
       }
       case 'lumbar':
-        // the waist's skin is the lower trunk's (skinned to this joint above the lumbosacral one); the core stays, inside it
-        spineDisc(node, def.id, node.position.y)
+        // the waist's skin is the lower trunk's, one surface across this joint (skinned to it above the lumbosacral one): there is no seam here and no core, which a flexed hip's fold
+        // would uncover as a black patch on the skin
         break
       case 'thoracic': {
         const base = node.position.y
         spineDisc(node, def.id, base)
         // above the neck base the trapezius slopes up into the neck: three more rings from the trunk's top section to a little inside the neck's, so the trunk has no flat top beside it
-        const rings = torsoRings(base, base + spineGap / 2, base + to[1])
+        const rings = torsoRings(base, base, base + to[1])
         const last = rings[rings.length - 1]!
         // the neck's length (neck-base joint to skull-base joint), not the thoracic piece's: rising by a share of the thoracic length put the top rings inside the head, a loose
         // wedge in front of the neck when the head is hidden
@@ -347,7 +351,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const up = TRAPEZIUS_OF_NECK * neckLength * u
           rings.push({ y: last.y + up, breadth: lerp(last.breadth, TRAPEZIUS_INSIDE * S.neck.breadth), depth: lerp(last.depth, TRAPEZIUS_INSIDE * S.neck.depth), shape: lerp(last.shape ?? 2, S.neck.shape), cz: lerp(last.cz ?? 0, neckCentre(m.cervicaleHeight + up)) })
         }
-        kit.skin(node, rings, 'ribs', { start: 'dark', name: 'skin:thoracic' })
+        kit.skin(node, rings, 'ribs', { name: 'skin:thoracic' })
         break
       }
       case 'neck': {
@@ -705,6 +709,13 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       out[v * 3] = out[v * 3]! + (point.x - out[v * 3]!) * w
       out[v * 3 + 1] = out[v * 3 + 1]! + (point.y - out[v * 3 + 1]!) * w
       out[v * 3 + 2] = out[v * 3 + 2]! + (point.z - out[v * 3 + 2]!) * w
+      // the hip's fold dies out towards the top of the piece, which meets the ribs: the last stretch is the lumbar joint's alone, so the seam with the thoracic piece never opens
+      const release = smooth((rest[v * 3 + 1]! - (piece.lumbarY + FOLD_RELEASE_FROM * (piece.top - piece.lumbarY))) / ((1 - FOLD_RELEASE_FROM) * (piece.top - piece.lumbarY)))
+      if (release === 0) continue
+      point.set(rest[v * 3]!, rest[v * 3 + 1]!, rest[v * 3 + 2]!).applyMatrix4(lumbarRelative)
+      out[v * 3] = out[v * 3]! + (point.x - out[v * 3]!) * release
+      out[v * 3 + 1] = out[v * 3 + 1]! + (point.y - out[v * 3 + 1]!) * release
+      out[v * 3 + 2] = out[v * 3 + 2]! + (point.z - out[v * 3 + 2]!) * release
     }
     // 4. the contact plane: a thigh vertex never crosses the midplane (the two inner thighs meet there and press, in every frame)
     for (let v = 0; v < count; v++) {
