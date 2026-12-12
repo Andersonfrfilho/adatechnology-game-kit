@@ -185,6 +185,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       }
     | undefined
 
+  /** The lower trunk's top ring (x, z of each vertex): the thoracic piece's bottom ring is these same vertices, so the seam between the two pieces is one set of vertices. */
+  let lowerTop: readonly (readonly [number, number])[] | undefined
   // ---- torso: one loft through the levels, cut into the pieces the spine joints need
   const levels = Object.entries(S.torso)
     .map(([id, level]) => ({ id: `torso.${id}`, ...level }))
@@ -312,13 +314,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           thighRings,
           segments: THIGH_SEGMENTS,
         })
+        lowerTop = built.rings[0]!.outline
         const geometry = new THREE.BufferGeometry()
         geometry.setAttribute('position', new THREE.BufferAttribute(built.positions.slice(), 3))
         geometry.setIndex([...built.indices])
         geometry.addGroup(0, built.capStart, 0)
         geometry.addGroup(built.capStart, built.indices.length - built.capStart, 1)
         geometry.computeVertexNormals()
-        const mesh = new THREE.Mesh(geometry, [kit.material('body'), kit.material('body')])
+        const mesh = new THREE.Mesh(geometry, [kit.material('body'), kit.material('dark')])
         mesh.name = 'skin:pelvis'
         mesh.userData.rings = built.rings
         mesh.userData.stations = built.stations
@@ -340,6 +343,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         spineDisc(node, def.id, base)
         // above the neck base the trapezius slopes up into the neck: three more rings from the trunk's top section to a little inside the neck's, so the trunk has no flat top beside it
         const rings = torsoRings(base, base, base + to[1])
+        // its bottom ring is the lower trunk's top ring, vertex for vertex: the two pieces share the seam's vertices (and the lower trunk's top follows this joint, see skinLower)
+        if (lowerTop) rings[0] = { ...rings[0]!, outline: lowerTop }
         const last = rings[rings.length - 1]!
         // the neck's length (neck-base joint to skull-base joint), not the thoracic piece's: rising by a share of the thoracic length put the top rings inside the head, a loose
         // wedge in front of the neck when the head is hidden
@@ -351,7 +356,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const up = TRAPEZIUS_OF_NECK * neckLength * u
           rings.push({ y: last.y + up, breadth: lerp(last.breadth, TRAPEZIUS_INSIDE * S.neck.breadth), depth: lerp(last.depth, TRAPEZIUS_INSIDE * S.neck.depth), shape: lerp(last.shape ?? 2, S.neck.shape), cz: lerp(last.cz ?? 0, neckCentre(m.cervicaleHeight + up)) })
         }
-        kit.skin(node, rings, 'ribs', { name: 'skin:thoracic' })
+        kit.skin(node, rings, 'ribs', { start: 'dark', name: 'skin:thoracic', segments: lowerTop?.length })
         break
       }
       case 'neck': {
@@ -540,6 +545,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const hipRestInverse = [restOf('hipL').invert(), restOf('hipR').invert()]
   const lumbarRestInverse = restOf('lumbar').invert()
   const lumbarRelative = new THREE.Matrix4()
+  const thoracicRestInverse = restOf('thoracic').invert()
+  const thoracicRelative = new THREE.Matrix4()
   /** The hip joints in the pelvis node's rest frame, and the thigh's rest axis (towards the knee). */
   const hipCentres = (['hipL', 'hipR'] as const).map((id) => {
     const k = index.get(id)!
@@ -702,6 +709,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const lumbar = at('lumbar')
     lumbar.updateMatrix()
     lumbarRelative.copy(pelvisInverse).multiply(lumbar.matrix).multiply(lumbarRestInverse).multiply(pelvisRest)
+    const thoracic = at('thoracic')
+    thoracic.updateMatrix()
+    thoracicRelative.copy(pelvisInverse).multiply(thoracic.matrix).multiply(thoracicRestInverse).multiply(pelvisRest)
     for (let v = 0; v < count; v++) {
       const w = smooth((rest[v * 3 + 1]! - (piece.lumbarY - piece.lumbarBand)) / (2 * piece.lumbarBand))
       if (w === 0) continue
@@ -709,10 +719,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       out[v * 3] = out[v * 3]! + (point.x - out[v * 3]!) * w
       out[v * 3 + 1] = out[v * 3 + 1]! + (point.y - out[v * 3 + 1]!) * w
       out[v * 3 + 2] = out[v * 3 + 2]! + (point.z - out[v * 3 + 2]!) * w
-      // the hip's fold dies out towards the top of the piece, which meets the ribs: the last stretch is the lumbar joint's alone, so the seam with the thoracic piece never opens
+      // the hip's fold dies out towards the top of the piece, which meets the ribs, and the skin there goes over to the thoracic joint's motion: the piece's top ring is the thoracic
+      // piece's bottom ring (the same vertices), so it follows the same joint and the seam never opens when thorax and lumbar turn differently
       const release = smooth((rest[v * 3 + 1]! - (piece.lumbarY + FOLD_RELEASE_FROM * (piece.top - piece.lumbarY))) / ((1 - FOLD_RELEASE_FROM) * (piece.top - piece.lumbarY)))
       if (release === 0) continue
-      point.set(rest[v * 3]!, rest[v * 3 + 1]!, rest[v * 3 + 2]!).applyMatrix4(lumbarRelative)
+      point.set(rest[v * 3]!, rest[v * 3 + 1]!, rest[v * 3 + 2]!).applyMatrix4(thoracicRelative)
       out[v * 3] = out[v * 3]! + (point.x - out[v * 3]!) * release
       out[v * 3 + 1] = out[v * 3 + 1]! + (point.y - out[v * 3 + 1]!) * release
       out[v * 3 + 2] = out[v * 3 + 2]! + (point.z - out[v * 3 + 2]!) * release
