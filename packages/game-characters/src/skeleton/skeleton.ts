@@ -50,20 +50,38 @@ const MAIN_CHILD_OVERRIDE: Readonly<Record<string, string>> = { wristL: 'middleM
 
 type Vec = readonly [number, number, number]
 
-/** Where a point of the arm hanging straight down from the shoulder goes when the arm rests `armRestAbduction` degrees away from the body (a rotation about the shoulder in the frontal plane). */
-const abducted = (m: BodyMeasures, side: number, x: number, y: number, z: number): Vec => {
-  const phi = ((m.armRestAbduction * Math.PI) / 180) * side
-  const sx = (m.biacromial / 2) * side
-  const dx = x - sx
-  const dy = y - m.shoulderHeight
-  return [sx + dx * Math.cos(phi) - dy * Math.sin(phi), m.shoulderHeight + dx * Math.sin(phi) + dy * Math.cos(phi), z]
+/** Where a point of a limb hanging straight down from the pivot goes when the limb rests `degrees` away from the body in the frontal plane (a rotation about the pivot). */
+const abducted = (degrees: number, side: number, pivot: { readonly x: number; readonly y: number }, x: number, y: number, z: number): Vec => {
+  const phi = ((degrees * Math.PI) / 180) * side
+  const dx = x - pivot.x * side
+  const dy = y - pivot.y
+  return [pivot.x * side + dx * Math.cos(phi) - dy * Math.sin(phi), pivot.y + dx * Math.sin(phi) + dy * Math.cos(phi), z]
 }
 
-const ARM_CHAIN = /^(elbow|forearm|wrist|thumb(CMC|MCP|IP)|(index|middle|ring|little)(MCP|PIP|DIP))$/
+const ARM_CHAIN = /^(elbow|forearm|wrist)$/
+const HAND_CHAIN = /^(thumb(CMC|MCP|IP)|(index|middle|ring|little)(MCP|PIP|DIP))$/
+
+const LEG_CHAIN = /^(knee|ankle)$/
 
 const referenceOf = (def: JointDef, m: BodyMeasures): Vec => {
   const hanging = hangingReferenceOf(def, m)
-  return ARM_CHAIN.test(def.base) ? abducted(m, def.side === 'R' ? -1 : 1, ...hanging) : hanging
+  const side = def.side === 'R' ? -1 : 1
+  const arm = (h: Vec): Vec => abducted(m.armRestAbduction, side, { x: m.shoulderJointSpacing / 2, y: m.shoulderHeight }, ...h)
+  if (ARM_CHAIN.test(def.base)) return arm(hanging)
+  if (HAND_CHAIN.test(def.base)) {
+    // the hand hangs straight down from the wrist (the wrist rests in ulnar deviation by the arm's tilt), so the fingers bend in the sagittal plane of the world frames
+    const wristHanging = hangingReferenceOf({ ...def, base: 'wrist' }, m)
+    const wrist = arm(wristHanging)
+    return [wrist[0] + hanging[0] - wristHanging[0], wrist[1] + hanging[1] - wristHanging[1], hanging[2]]
+  }
+  const leg = (h: Vec): Vec => abducted(m.legRestAbduction, side, { x: m.hipJointSpacing / 2, y: m.hipHeight }, ...h)
+  if (LEG_CHAIN.test(def.base)) return leg(hanging)
+  if (def.base === 'toes') {
+    // the foot stays flat on the floor: the ball sits under the abducted ankle, at its offset from the ankle in the standing pose
+    const ankle = leg(hangingReferenceOf({ ...def, base: 'ankle' }, m))
+    return [ankle[0], ankle[1] + hanging[1] - m.ankleHeight, hanging[2]]
+  }
+  return hanging
 }
 
 /** The reference position of a joint with the arms hanging straight down (before the arm's rest abduction). */
@@ -72,7 +90,7 @@ const hangingReferenceOf = (def: JointDef, m: BodyMeasures): Vec => {
   const e = estimates.fractions
   const H = m.stature
   const hl = m.handLength
-  const sx = (m.biacromial / 2) * s
+  const sx = (m.shoulderJointSpacing / 2) * s
   const wristY = m.shoulderHeight - m.upperArm - m.forearm
   const hx = (m.hipJointSpacing / 2) * s
   const hand = m.sections.hand
@@ -124,7 +142,7 @@ const hangingReferenceOf = (def: JointDef, m: BodyMeasures): Vec => {
     case 'knee':
       return [hx, m.hipHeight - m.thigh, 0]
     case 'ankle':
-      return [hx, m.ankleHeight, 0]
+      return [hx, m.hipHeight - m.thigh - m.shank, 0]
     case 'toes':
       return [hx, e.foot.ballHeightOfAnkleHeight * m.ankleHeight, (e.foot.ballFromHeelOfFoot - e.foot.ankleFromHeelOfFoot) * m.footLength]
     default:
@@ -137,11 +155,7 @@ const tipOf = (def: JointDef, m: BodyMeasures): Vec | undefined => {
   const e = estimates.fractions
   const hl = m.handLength
   const finger = /^(index|middle|ring|little)DIP$/.exec(def.base)
-  const side = def.side === 'R' ? -1 : 1
-  const down = (length: number): Vec => {
-    const phi = ((m.armRestAbduction * Math.PI) / 180) * side
-    return [length * Math.sin(phi), -length * Math.cos(phi), 0]
-  }
+  const down = (length: number): Vec => [0, -length, 0]
   if (finger) return down(e.phalanxOfHand.distal * e.fingerLength[finger[1] as 'index' | 'middle' | 'ring' | 'little'] * hl)
   switch (def.base) {
     case 'head':

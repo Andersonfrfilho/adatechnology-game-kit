@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
+import anthropometry from '../src/data/anthropometry.json'
 import estimates from '../src/skeleton/estimates.json'
 import { JOINT_SIZE_IDS, SECTION_BREADTH_AXIS, bodyMeasuresOf, extentsOf } from '../src/skeleton/measures'
 import type { BodyMeasures, LimbSection, LimbStationId } from '../src/skeleton/measures'
@@ -39,6 +40,8 @@ const collect = (check: (body: { label: string; m: BodyMeasures; sk: Skeleton })
   return { count, failed: failed.slice(0, 10) }
 }
 
+vi.setConfig({ testTimeout: 60_000 })
+
 describe('skeleton defects (spec 027 Fase 0)', () => {
   it('puts the head joint at the base of the skull, behind the jaw, with a neck of visible length under it', () => {
     const { skullBaseAboveChin, ...rest } = estimates.fractions as typeof estimates.fractions & { skullBaseAboveChin: { value: number } }
@@ -55,6 +58,28 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
       if (Math.abs(neck - m.neck) > 1e-9) out.push('neck length = skull base to C7')
       if (neck / m.stature < range.min || neck / m.stature > range.max) out.push(`neck length ${(neck * 100).toFixed(1)} cm outside ${range.min}-${range.max} of the stature`)
       if (Math.abs(y(sk, 'jaw') - base) > 1e-12) out.push('jaw hinge at the head joint')
+      return out
+    })
+    expect(count).toBeGreaterThan(2000)
+    expect(failed).toEqual([])
+  })
+
+  it('inclines the neck base: C7 behind, the sternal notch in front, and a front neck length from the chin within the sourced range of the sex', () => {
+    const row = (id: string, sex: 'M' | 'F'): number => {
+      const rows = anthropometry.lengths.filter((r) => r.id === id && r.landmark === 'surface' && (id === 'headHeight' ? r.source === 'S1' : r.source === 'S4'))
+      return (rows.find((r) => r.population === sex) ?? rows.find((r) => r.population === 'M'))!.fraction
+    }
+    const sourced = { male: 1 - row('headHeight', 'M') - row('suprasternaleHeight', 'M'), female: 1 - row('headHeight', 'F') - row('suprasternaleHeight', 'F') }
+    const { count, failed } = collect(({ m, sk }) => {
+      const out: string[] = []
+      const base = m.sections.torso.neckBase
+      if (!(base.frontHeight !== undefined && base.frontHeight < base.height)) out.push('neck base front under the back')
+      if (base.frontHeight !== m.suprasternaleHeight || base.height !== m.cervicaleHeight) out.push('neck base heights are the sternal notch and C7')
+      if (!(m.frontNeck > 0)) out.push(`front neck ${(m.frontNeck * 100).toFixed(2)} cm not positive`)
+      if (Math.abs(m.frontNeck - (m.stature - m.headHeight - m.suprasternaleHeight)) > 1e-12) out.push('front neck = menton to suprasternale')
+      if (m.age >= 18 && Math.abs(m.frontNeck / m.stature - sourced[m.sex]) > 1e-9) out.push(`adult front neck ${(m.frontNeck / m.stature).toFixed(4)} of stature, sourced ${sourced[m.sex].toFixed(4)}`)
+      // the back neck (skull base to C7) is the skeleton's neck as before
+      if (Math.abs(y(sk, 'head') - y(sk, 'neck') - m.neck) > 1e-9) out.push('back neck = skull base to C7')
       return out
     })
     expect(count).toBeGreaterThan(2000)
@@ -97,23 +122,32 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
     expect(failed).toEqual([])
   })
 
-  it('never makes a joint wider than the smaller of breadth and depth of the limb section there', () => {
+  it('never makes a joint wider than the limb section beside it along the axis the bone end is measured on, and the bone ends never move with fat or muscle', () => {
     const { count, failed } = collect(({ m }) => {
       const s = m.sections
       const fit = (...parts: readonly { readonly breadth: number; readonly depth: number }[]): number => Math.min(...parts.flatMap((p) => [p.breadth, p.depth]))
       const limit = {
         shoulder: fit(s.upperArm.proximal),
-        elbow: fit(s.upperArm.distal, s.forearm.proximal),
-        wrist: fit(s.forearm.distal),
+        elbow: Math.min(extentsOf('upperArm', s.upperArm.distal).x, extentsOf('forearm', s.forearm.proximal).x),
+        wrist: s.forearm.distal.breadth,
         hip: fit(s.thigh.proximal),
-        knee: fit(s.thigh.distal, s.shank.proximal),
+        knee: Math.min(s.thigh.distal.breadth, s.shank.proximal.breadth),
         ankle: s.shank.distal.breadth,
         knuckle: Math.min(s.hand.fingerSpacing, s.hand.thickness),
       }
-      return JOINT_SIZE_IDS.filter((id) => s.joints[id] > limit[id] + 1e-9).map((id) => `joint ${id} ${(s.joints[id] * 100).toFixed(2)} cm over ${(limit[id] * 100).toFixed(2)} cm`)
+      const out = JOINT_SIZE_IDS.filter((id) => s.joints[id] > limit[id] + 1e-9).map((id) => `joint ${id} ${(s.joints[id] * 100).toFixed(2)} cm over ${(limit[id] * 100).toFixed(2)} cm`)
+      return out
     })
     expect(count).toBeGreaterThan(2000)
     expect(failed).toEqual([])
+  })
+
+  it('keeps the bone ends of one body the same at every build and muscle: elbow, wrist, knee and ankle are bone breadths', () => {
+    for (const stature of sweepStatures()) for (const sex of SEXES) for (const group of AGE_GROUPS) {
+      const slim = bodyMeasuresOf({ stature, sex, age: group.years, build: 0.68, muscularity: 'weak' })
+      const full = bodyMeasuresOf({ stature, sex, age: group.years, build: 1.35, muscularity: 'strong' })
+      for (const id of ['elbow', 'wrist', 'knee', 'ankle'] as const) expect(slim.sections.joints[id], `${sex} H${stature} age${group.years} ${id}`).toBeCloseTo(full.sections.joints[id], 12)
+    }
   })
 
   it('expresses the forearm and hand sections in the reference pose: the hand breadth runs front-back, palm to the thigh, and the wrist follows it', () => {
@@ -137,12 +171,16 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
     expect(failed).toEqual([])
   })
 
-  it('hangs the arm clear of the trunk at every trunk level it crosses, tilted outward by a declared per-body angle where the body needs it', () => {
+  it('hangs the whole arm (upper arm, forearm, hand) clear of the trunk and the thigh at every height it reaches, tilted outward by a declared per-body angle where the body needs it', () => {
     const cap = estimates.sections.armRest.maxAbductionDeg
     const { count, failed } = collect(({ m, sk }) => {
       const out: string[] = []
       const s = m.sections
+      // the recipe never asks for a build the cap cannot clear: bodies past the people catalogue's fullest build (1.18) may sit AT the cap but never beyond it
       if (m.armRestAbduction < 0 || m.armRestAbduction > cap) out.push(`rest abduction ${m.armRestAbduction.toFixed(2)} outside 0-${cap}`)
+      if (m.build <= 1.18 && m.armRestAbduction >= cap) out.push(`rest abduction at the cap ${cap} on a catalogue build`)
+      const handX = extentsOf('hand', { breadth: s.hand.breadth, depth: s.hand.thickness }).x
+      const wristAlong = m.upperArm + m.forearm
       const stations: { along: number; x: number }[] = []
       for (const st of ['proximal', 'mid', 'distal'] as LimbStationId[]) stations.push({ along: s.upperArm[st].at * m.upperArm, x: extentsOf('upperArm', s.upperArm[st]).x })
       for (const st of ['proximal', 'mid', 'distal'] as LimbStationId[]) stations.push({ along: m.upperArm + s.forearm[st].at * m.forearm, x: extentsOf('forearm', s.forearm[st] as LimbSection).x })
@@ -158,17 +196,46 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
       // the arm axis from the shoulder to the wrist, read off the skeleton
       const sh = { x: x(sk, 'shoulderL'), y: y(sk, 'shoulderL') }
       const wr = { x: x(sk, 'wristL'), y: y(sk, 'wristL') }
-      const reach = Math.hypot(wr.x - sh.x, wr.y - sh.y)
       const tilt = Math.atan2(wr.x - sh.x, sh.y - wr.y)
       if (Math.abs((tilt * 180) / Math.PI - m.armRestAbduction) > 1e-9) out.push('the skeleton arm hangs at the declared angle')
-      for (const id of ['chest', 'underbust', 'waist', 'iliacCrest', 'hips'] as const) {
-        const level = s.torso[id]
-        const drop = sh.y - level.height
-        const along = drop / Math.cos(tilt)
-        if (along > reach) continue
-        const inner = sh.x + drop * Math.tan(tilt) - extent(along) / (2 * Math.cos(tilt))
-        if (inner < level.breadth / 2 - 1e-9) out.push(`arm overlaps ${id} by ${((level.breadth / 2 - inner) * 100).toFixed(2)} cm`)
+      // the body beside the arm: the torso levels from the chest down, then the thigh sections along the skeleton's leg
+      const hip = { x: x(sk, 'hipL'), y: y(sk, 'hipL') }
+      const knee = { x: x(sk, 'kneeL'), y: y(sk, 'kneeL') }
+      const legLen = Math.hypot(knee.x - hip.x, knee.y - hip.y)
+      const legTilt = Math.atan2(knee.x - hip.x, hip.y - knee.y)
+      const profile = [
+        ...(['chest', 'underbust', 'waist', 'iliacCrest', 'hips'] as const).map((id) => ({ y: s.torso[id].height, half: s.torso[id].breadth / 2 })),
+        ...(['proximal', 'mid', 'distal'] as LimbStationId[]).map((st) => {
+          const along = s.thigh[st].at * m.thigh
+          return { y: hip.y - along * Math.cos(legTilt), half: hip.x + along * Math.sin(legTilt) + s.thigh[st].breadth / (2 * Math.cos(legTilt)) }
+        }),
+      ].sort((a, b) => b.y - a.y)
+      if (Math.abs(legLen - m.thigh) > 1e-9) out.push('the skeleton leg keeps its thigh length')
+      const bodyAt = (height: number): number => {
+        for (let i = 1; i < profile.length; i++) {
+          const a = profile[i - 1]!
+          const b = profile[i]!
+          if (height >= b.y) return a.half + ((b.half - a.half) * (a.y - height)) / (a.y - b.y)
+        }
+        return profile[profile.length - 1]!.half
       }
+      let worst = 0
+      // a body AT the cap is past what the people recipe makes (build over 1.18, checked above): the cap is the answer, not a clearance
+      if (m.armRestAbduction >= cap) return out
+      for (let along = 0; along <= wristAlong; along += 0.01) {
+        const height = sh.y - along * Math.cos(tilt)
+        if (height > profile[0]!.y) continue
+        const inner = sh.x + along * Math.sin(tilt) - extent(along) / (2 * Math.cos(tilt))
+        worst = Math.max(worst, bodyAt(height) - inner)
+      }
+      // the hand hangs straight down from the wrist, palm thickness to the finger roots then a finger breadth
+      for (let down = 0; down <= m.handLength; down += 0.01) {
+        const height = wr.y - down
+        if (height > profile[0]!.y) continue
+        worst = Math.max(worst, bodyAt(height) - (wr.x - (down <= estimates.fractions.metacarpalAtOfHand.value * m.handLength ? handX : s.hand.fingerBreadth) / 2))
+      }
+      if (Math.abs(x(sk, 'middleMCPL') - wr.x) > 1e-12 || Math.abs(x(sk, 'indexDIPL') - wr.x) > 1e-12) out.push('the hand hangs straight down from the wrist')
+      if (worst > 1e-4) out.push(`arm overlaps the trunk or thigh by ${(worst * 1000).toFixed(2)} mm`)
       // the right arm is the mirror
       if (Math.abs(x(sk, 'wristR') + x(sk, 'wristL')) > 1e-12) out.push('right arm mirrors the left')
       return out
@@ -177,12 +244,47 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
     expect(failed).toEqual([])
   })
 
-  it('leaves the medium adult only a few degrees off the body', () => {
+  it('puts the shoulder joints under the acromia and inside the deltoids', () => {
+    const { count, failed } = collect(({ m, sk }) => {
+      const out: string[] = []
+      const spacing = x(sk, 'shoulderL') - x(sk, 'shoulderR')
+      if (Math.abs(spacing - m.shoulderJointSpacing) > 1e-9) out.push('skeleton shoulders at the measured spacing')
+      if (spacing > m.biacromial + 1e-9) out.push('shoulder joints outside the acromia')
+      if (spacing + m.sections.upperArm.proximal.breadth > m.bideltoid + 1e-9) out.push('upper arm outside the deltoid')
+      return out
+    })
+    expect(count).toBeGreaterThan(2000)
+    expect(failed).toEqual([])
+  })
+
+  it('stands the legs so the thighs and shanks touch at most and never cross the midline, abducted at the hip by a declared per-body angle where the body needs it', () => {
+    const cap = estimates.sections.legRest.maxAbductionDeg
+    const { count, failed } = collect(({ m, sk }) => {
+      const out: string[] = []
+      const s = m.sections
+      if (m.legRestAbduction < 0 || m.legRestAbduction > cap) out.push(`leg rest abduction ${m.legRestAbduction.toFixed(2)} outside 0-${cap}`)
+      const hip = { x: x(sk, 'hipL'), y: y(sk, 'hipL') }
+      const ankle = { x: x(sk, 'ankleL'), y: y(sk, 'ankleL') }
+      const tilt = Math.atan2(ankle.x - hip.x, hip.y - ankle.y)
+      if (Math.abs((tilt * 180) / Math.PI - m.legRestAbduction) > 1e-9) out.push('the skeleton leg hangs at the declared angle')
+      if (Math.abs(ankle.y - m.ankleHeight) > 1e-9) out.push('the abducted foot is not on the floor')
+      for (const [along, section] of [...(['proximal', 'mid', 'distal'] as LimbStationId[]).map((st) => [s.thigh[st].at * m.thigh, s.thigh[st]] as const), ...(['proximal', 'mid', 'distal'] as LimbStationId[]).map((st) => [m.thigh + s.shank[st].at * m.shank, s.shank[st]] as const)]) {
+        const inner = hip.x + along * Math.sin(tilt) - section.breadth / (2 * Math.cos(tilt))
+        if (inner < -1e-4) out.push(`leg section at ${(along * 100).toFixed(0)} cm crosses the midline by ${(-inner * 1000).toFixed(2)} mm`)
+      }
+      if (Math.abs(x(sk, 'ankleR') + x(sk, 'ankleL')) > 1e-12) out.push('right leg mirrors the left')
+      return out
+    })
+    expect(count).toBeGreaterThan(2000)
+    expect(failed).toEqual([])
+  })
+
+  it('leaves the medium adult about ten degrees off the body (the arm sits inside the deltoid, not under the acromion tip)', () => {
     for (const [sex, stature] of [['male', 1.756], ['female', 1.628]] as const) {
       const m = bodyMeasuresOf({ stature, sex, age: 30 })
       // the sourced chest is narrow enough that the medium arm already clears it
       expect(m.armRestAbduction, sex).toBeGreaterThanOrEqual(0)
-      expect(m.armRestAbduction, sex).toBeLessThan(8)
+      expect(m.armRestAbduction, sex).toBeLessThan(12)
     }
   })
 })

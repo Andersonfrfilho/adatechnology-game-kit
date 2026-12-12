@@ -44,6 +44,8 @@
   { "id": "ankleHeight", "fraction": 0.0385, "landmark": "surface", "population": "F", "source": "S4", "note": "lateral malleolus height" },
   { "id": "cervicaleHeight", "fraction": 0.864, "landmark": "surface", "population": "M", "source": "S4", "note": "C7 height standing" },
   { "id": "cervicaleHeight", "fraction": 0.857, "landmark": "surface", "population": "F", "source": "S4", "note": "C7 height standing" },
+  { "id": "suprasternaleHeight", "fraction": 0.819, "landmark": "surface", "population": "M", "source": "S4", "note": "sternal notch height standing: 1439 mm over the mean stature of the survey" },
+  { "id": "suprasternaleHeight", "fraction": 0.817, "landmark": "surface", "population": "F", "source": "S4", "note": "sternal notch height standing: 1330 mm over the mean stature of the survey" },
   { "id": "headLength", "fraction": 0.1136, "landmark": "surface", "population": "M", "source": "S4", "note": "head length front-back: ANSUR II mean 199.5 mm over mean stature 1756 mm (T0.1 section 6)" },
   { "id": "headLength", "fraction": 0.1166, "landmark": "surface", "population": "F", "source": "S4", "note": "head length front-back: ANSUR II mean 189.8 mm over mean stature 1628 mm (T0.1 section 6)" },
   { "id": "footBreadth", "fraction": 0.055, "landmark": "surface", "population": "M", "source": "S1", "note": "Drillis and Contini foot width; the female reads the same fraction (no female row)" }

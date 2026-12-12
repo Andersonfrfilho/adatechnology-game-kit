@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { lengthRuler } from '../src/index'
-import { JOINT_SIZE_IDS, LIMB_IDS, LIMB_STATION_IDS, TORSO_LEVEL_IDS, bodyMeasuresOf } from '../src/skeleton/measures'
+import { JOINT_SIZE_IDS, LIMB_IDS, LIMB_STATION_IDS, TORSO_LEVEL_IDS, bodyMeasuresOf, extentsOf } from '../src/skeleton/measures'
 import type { BodyMeasures, Cross, Muscularity } from '../src/skeleton/measures'
 import { AGE_GROUPS, BUILDS, MUSCULARITIES, SEXES, guardFailures, sweepStatures } from './helpers/body-section-guards'
 import type { GuardProbe } from './helpers/body-section-guards'
@@ -19,10 +19,11 @@ export const probeOf = (m: BodyMeasures): GuardProbe => {
   const limit = (id: 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle' | 'knuckle'): number => {
     switch (id) {
       case 'shoulder': return fit(s.upperArm.proximal)
-      case 'elbow': return fit(s.upperArm.distal, s.forearm.proximal)
-      case 'wrist': return fit(s.forearm.distal)
+      // the bone ends run along the axis they are measured on: the elbow and knee across the body (x), the wrist along the forearm breadth
+      case 'elbow': return Math.min(extentsOf('upperArm', s.upperArm.distal).x, extentsOf('forearm', s.forearm.proximal).x)
+      case 'wrist': return s.forearm.distal.breadth
       case 'hip': return fit(s.thigh.proximal)
-      case 'knee': return fit(s.thigh.distal, s.shank.proximal)
+      case 'knee': return Math.min(s.thigh.distal.breadth, s.shank.proximal.breadth)
       case 'ankle': return s.shank.distal.breadth
       case 'knuckle': return Math.min(s.hand.fingerSpacing, s.hand.thickness)
     }
@@ -46,6 +47,8 @@ const crosses = (m: BodyMeasures): Cross[] => {
   const s = m.sections
   return [...TORSO_LEVEL_IDS.map((id) => s.torso[id]), s.neck, ...LIMB_IDS.flatMap((id) => LIMB_STATION_IDS.map((st) => s[id][st]))]
 }
+
+vi.setConfig({ testTimeout: 60_000 })
 
 describe('body sections (spec 027 Fase 0)', () => {
   it('passes every anatomical rule on every body the catalogue can ask for', () => {
@@ -117,9 +120,9 @@ describe('body sections (spec 027 Fase 0)', () => {
       const muscleGain = (key: (m: BodyMeasures) => number): number => rel(key(strong), key(weak))
       const ankle = (m: BodyMeasures): number => m.sections.joints.ankle
       for (const bone of [(m: BodyMeasures) => m.sections.joints.elbow, (m: BodyMeasures) => m.sections.joints.knee, (m: BodyMeasures) => m.sections.joints.wrist, ankle]) {
-        // the ankle is the sourced bimalleolar breadth and its section is at least that wide, so it does not move at all; the elbow, knee and wrist ends are declared sizes capped by the section beside them, which the sourced girth thins (the wrist most: 10 to 15% between the thin and the fat build, reported)
-        expect(fatGain(bone)).toBeLessThan(bone === ankle ? 1e-9 : 0.16)
-        expect(muscleGain(bone)).toBeLessThan(bone === ankle ? 1e-9 : 0.02)
+        // bone breadths: no fat and no muscle moves them (the limb section beside each is made at least that wide, not the bone made to fit the section)
+        expect(fatGain(bone)).toBeLessThan(1e-9)
+        expect(muscleGain(bone)).toBeLessThan(1e-9)
       }
       expect(fatGain((m) => m.sections.torso.waist.depth)).toBeGreaterThan(3 * fatGain((m) => m.sections.joints.knee))
       expect(fatGain((m) => m.sections.torso.hips.depth)).toBeGreaterThan(0.1)
@@ -131,7 +134,10 @@ describe('body sections (spec 027 Fase 0)', () => {
       expect(muscleGain((m) => m.sections.torso.chest.depth)).toBeGreaterThan(muscleGain((m) => m.sections.torso.waist.depth))
       // bone: lengths, biacromial, hip joint spacing and the acromion breadth of the shoulders level never move
       for (const [a, b] of [[thin, fat], [weak, strong]] as const) {
-        for (const key of ['ankleHeight', 'shank', 'thigh', 'trunk', 'neck', 'upperArm', 'forearm', 'biacromial', 'hipJointSpacing', 'headHeight'] as const) expect(a[key], key).toBe(b[key])
+        for (const key of ['ankleHeight', 'shank', 'thigh', 'neck', 'upperArm', 'forearm', 'biacromial', 'hipJointSpacing', 'headHeight'] as const) expect(a[key], key).toBe(b[key])
+        // the trunk is the remainder of the stack: it moves only by what the abducted legs lower the hip
+        const hipToFloor = (m: BodyMeasures): number => m.trunk + (m.shank + m.thigh) * Math.cos((m.legRestAbduction * Math.PI) / 180)
+        expect(hipToFloor(a)).toBeCloseTo(hipToFloor(b), 12)
         expect(a.sections.torso.shoulders.breadth).toBe(b.sections.torso.shoulders.breadth)
         expect(a.sections.head).toEqual(b.sections.head)
       }

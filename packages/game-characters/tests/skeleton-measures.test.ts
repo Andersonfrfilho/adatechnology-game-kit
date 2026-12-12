@@ -70,9 +70,12 @@ describe('bodyMeasuresOf (spec 027 T1.1)', () => {
   it('changes girths and mass with build and never a bone or a width', () => {
     const thin = bodyMeasuresOf({ stature: 1.8, sex: 'male', age: 30, build: 0.76 })
     const heavy = bodyMeasuresOf({ stature: 1.8, sex: 'male', age: 30, build: 1.18 })
-    for (const key of ['ankleHeight', 'shank', 'thigh', 'trunk', 'neck', 'headAboveJoint', 'upperArm', 'forearm', 'biacromial', 'hipJointSpacing', 'headHeight'] as const) {
+    for (const key of ['ankleHeight', 'shank', 'thigh', 'neck', 'headAboveJoint', 'upperArm', 'forearm', 'biacromial', 'hipJointSpacing', 'headHeight'] as const) {
       expect(heavy[key], key).toBe(thin[key])
     }
+    // the trunk is the remainder of the stack: it moves only by what the abducted legs lower the hip (their vertical reach, `stackedStature`)
+    const hipToFloor = (m: typeof thin): number => m.trunk + (m.shank + m.thigh) * Math.cos((m.legRestAbduction * Math.PI) / 180)
+    expect(hipToFloor(heavy)).toBeCloseTo(hipToFloor(thin), 12)
     expect(heavy.mass).toBeGreaterThan(thin.mass)
     expect(heavy.girths.waist).toBeGreaterThan(thin.girths.waist)
   })

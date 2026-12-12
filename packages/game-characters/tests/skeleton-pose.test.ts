@@ -34,7 +34,7 @@ describe('skeleton reference pose (spec 027 T1.1)', () => {
         expect(at(sk, out.position, 'ankleL')[1], `${label} ankle`).toBeCloseTo(m.ankleHeight, 9)
         expect(at(sk, out.position, 'hipL')[1]).toBeCloseTo(m.hipHeight, 9)
         expect(at(sk, out.position, 'neck')[1]).toBeCloseTo(m.cervicaleHeight, 9)
-        expect(d('shoulderL', 'shoulderR'), label).toBeCloseTo(m.biacromial, 9)
+        expect(d('shoulderL', 'shoulderR'), label).toBeCloseTo(m.shoulderJointSpacing, 9)
         expect(d('hipL', 'hipR'), label).toBeCloseTo(m.hipJointSpacing, 9)
         expect(d('shoulderL', 'elbowL'), label).toBeCloseTo(m.upperArm, 9)
         expect(d('elbowL', 'wristL'), label).toBeCloseTo(m.forearm, 9)
@@ -110,13 +110,16 @@ describe('skeleton reference pose (spec 027 T1.1)', () => {
     pose[poseSlot(sk, 'kneeL', 'flexion')] = 90
     poseSkeleton(sk, pose, out)
     const knee = at(sk, rest.position, 'kneeL')
-    near(at(sk, out.position, 'ankleL'), [knee[0], knee[1], knee[2] - m.shank], 1e-4, 'knee 90')
+    // the legs rest abducted by `legRestAbduction` in the frontal plane: the shank is read off the rest pose, a quarter turn takes (x, y, 0) to (x, 0, y)
+    const shankRest = at(sk, rest.position, 'ankleL')
+    near(at(sk, out.position, 'ankleL'), [shankRest[0], knee[1], knee[2] + shankRest[1] - knee[1]], 1e-4, 'knee 90')
     // hip flexion 90: the thigh points forward
     pose.fill(0)
     pose[poseSlot(sk, 'hipR', 'flexion')] = 90
     poseSkeleton(sk, pose, out)
     const hip = at(sk, rest.position, 'hipR')
-    near(at(sk, out.position, 'kneeR'), [hip[0], hip[1], hip[2] + m.thigh], 1e-4, 'hip flexion 90')
+    const thighRest = at(sk, rest.position, 'kneeR')
+    near(at(sk, out.position, 'kneeR'), [thighRest[0], hip[1], hip[2] + hip[1] - thighRest[1]], 1e-4, 'hip flexion 90')
     // trunk twist 30 degrees to the left: 25 at the thoracic joint and 5 at the lumbar one, the cited total split between them
     pose.fill(0)
     pose[poseSlot(sk, 'thoracic', 'twist')] = 25

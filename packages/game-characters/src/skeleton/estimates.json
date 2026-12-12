@@ -45,7 +45,7 @@
     },
     "shoulderJointAtAcromion": {
       "value": 0,
-      "reason": "shoulder joint centre placed at the acromion (height and half the biacromial breadth, S4); the glenohumeral centre sits a few cm lower and medial"
+      "reason": "shoulder joint centre at the acromion height (S4); the glenohumeral centre sits a few cm lower, not modelled"
     },
     "interocular": {"value": 0.036, "reason": "eye centres apart as a share of stature; no opened source"},
     "eyeBelowVertexOfHeadHeight": {
@@ -264,9 +264,14 @@
       "reason": "cm at the reference stature: humeral head and femoral head diameters (shoulder, hip), biepicondylar humerus (elbow), bistyloid (wrist), biepicondylar femur (knee), bimalleolar (ankle), metacarpal head (knuckle). Standard anthropometric bone-end measures; the values are from memory, not opened in T0.1 (T0.1 has no bone-end breadth). The size a body gets is the smaller of this and the smaller of breadth and depth of the limb section beside the joint (a ball must fit inside the limb): the wrist (bistyloid wider than the wrist is deep) and the ankle (bimalleolar wider than the shank above it is deep) took the depth; the ankle is now the sourced bimalleolar breadth (anthropometry.json body.adult.bimalleolar), and no bone end moves with fat"
     },
     "armRest": {
-      "maxAbductionDeg": 40,
+      "maxAbductionDeg": 25,
       "clearance": 0.002,
-      "reason": "the arms hang from the shoulder joint centre, tilted outward in the frontal plane by the smallest angle that leaves the upper arm section 2 mm clear of the chest section at the chest level (0 on a body whose arm already clears); the cap is the most a relaxed arm rests away from a broad trunk; both declared, no opened source"
+      "reason": "the arms hang from the shoulder joint centre, tilted outward in the frontal plane by the smallest angle that leaves the whole arm (upper arm, forearm, hand) 2 mm clear of the trunk sections from the chest down and of the abducted thigh at every height it reaches (0 on a body whose arm already clears); the cap is the most a relaxed arm rests away from a broad trunk, a body that needs more is out of what the people recipe makes; both declared, no opened source"
+    },
+    "legRest": {
+      "maxAbductionDeg": 12,
+      "clearance": 0.001,
+      "reason": "the legs stand abducted at the hip by the smallest angle at which the thigh and shank sections stay 1 mm apart at most at every station (the skin is a smooth curve through the stations, a fraction of a millimetre off the straight line between them) and never cross the midline (0 on a body whose thighs already do not meet); the cap is the widest stance a relaxed standing person with thigh contact takes; declared, no opened source"
     },
     "foot": {
       "heelHeightOfAnkleHeight": 0.65,

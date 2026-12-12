@@ -41,7 +41,7 @@ const MEASURES: readonly Measure[] = [
   { id: 'shank', landmark: 'joint-centre', of: (sk, out) => Math.max(dist(sk, out, 'kneeL', 'ankleL'), dist(sk, out, 'kneeR', 'ankleR')) },
   { id: 'shoulderHeight', landmark: 'surface', of: (sk, out) => pos(sk, out, 'shoulderL', 1), note: 'the shoulder joint sits at the acromion' },
   { id: 'hipHeight', landmark: 'surface', of: (sk, out) => pos(sk, out, 'hipL', 1), note: 'joint centre against the trochanter' },
-  { id: 'biacromialBreadth', landmark: 'surface', of: (sk, out) => dist(sk, out, 'shoulderL', 'shoulderR'), note: 'replaces shoulderBreadth: joint spacing against the acromion-to-acromion ruler, not the bideltoid one' },
+  { id: 'biacromialBreadth', landmark: 'surface', of: (sk) => sk.measures.biacromial, note: 'the acromion-to-acromion breadth of the measures (a bone breadth, the shoulder joints sit inside it: `shoulderJointSpacing`, guarded in skeleton-defects), against its ruler, not the bideltoid one' },
   { id: 'headHeight', landmark: 'surface', of: (sk, out) => pos(sk, out, 'head', 1, out.end) - pos(sk, out, 'jaw', 1, out.end), note: 'vertex to chin, the head tip against the jaw tip' },
 ]
 

@@ -46,7 +46,11 @@ export type Cross = {
 export type TorsoLevelId = 'neckBase' | 'shoulders' | 'chest' | 'underbust' | 'waist' | 'iliacCrest' | 'hips'
 export const TORSO_LEVEL_IDS: readonly TorsoLevelId[] = ['neckBase', 'shoulders', 'chest', 'underbust', 'waist', 'iliacCrest', 'hips']
 /** A torso level: `height` is the level above the floor. `shoulders` is the acromion level (breadth = biacromial, bone), `chest` the nipple line, `underbust` the lower ribs, `hips` the trochanters. */
-export type TorsoSection = Cross & { readonly height: number }
+export type TorsoSection = Cross & {
+  readonly height: number
+  /** Only the `neckBase`: the neck base is inclined, its back at `height` (cervicale, C7) and its front at `frontHeight` (suprasternale, the sternal notch), lower. */
+  readonly frontHeight?: number
+}
 export type LimbId = 'upperArm' | 'forearm' | 'thigh' | 'shank'
 export const LIMB_IDS: readonly LimbId[] = ['upperArm', 'forearm', 'thigh', 'shank']
 /** Stations of a limb from its proximal joint: `proximal` just past that joint (shoulder end, below the elbow, crotch, below the knee), `mid`, `distal` just before the next joint (the shank `mid` is the calf). */
@@ -142,8 +146,16 @@ export type BodyMeasures = {
   /** Height of the atlanto-occipital joint (base of the skull, behind the jaw). */
   readonly headJointHeight: number
   readonly eyeHeight: number
-  /** Degrees the arms hang away from the body in the frontal plane in the reference pose: the smallest angle that clears the chest (0 for a body whose arms already do). */
+  /** Distance between the shoulder joint centres (humeral heads): under the acromia and inside the deltoids, so `bideltoid` is never less than this plus the upper arm breadth just under the joint. */
+  readonly shoulderJointSpacing: number
+  /** Height of the sternal notch (suprasternale): the front of the neck base, `neckBaseDrop` under the cervicale. */
+  readonly suprasternaleHeight: number
+  /** Front neck length: menton (chin) height, stature less head height, down to the suprasternale. */
+  readonly frontNeck: number
+  /** Degrees the arms hang away from the body in the frontal plane in the reference pose: the smallest angle that clears the trunk and thigh along the whole arm, hand included (0 for a body whose arms already do). */
   readonly armRestAbduction: number
+  /** Degrees each leg is abducted at the hip in the reference pose: the smallest angle at which the thighs and shanks touch at most and never cross the midline (0 for a body whose legs already do not). */
+  readonly legRestAbduction: number
   /** The girth of one station of `sections` each (neck, chest, waist, hips, thigh at the crotch, calf, upper arm mid, forearm below the elbow, head at breadth x length). */
   readonly girths: Readonly<Record<GirthId, number>>
   readonly sections: BodySections
@@ -346,32 +358,96 @@ const measureOf = (key: string, who: Who): number => {
   return (normal * grown * fatResponse(key, sex, who.bmi) * muscle) / 1000
 }
 
+type RestLimb = { readonly along: number; readonly x: number }
+/** The x extent of a limb at `along` from its proximal joint, linear between the stations. */
+const extentAlong = (keys: readonly number[], values: readonly number[], along: number): number => lerpKeys(keys, values, along)
+/** The smallest multiple of 0.05 degrees from 0 to the cap at which `ok` holds (bisection: a larger angle never clears less), the cap when none does. */
+const smallestAngle = (cap: number, ok: (degrees: number) => boolean): number => {
+  if (ok(0)) return 0
+  if (!ok(cap)) return cap
+  let lo = 0
+  let hi = Math.round(cap / 0.05)
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    if (ok(mid * 0.05)) hi = mid
+    else lo = mid
+  }
+  return hi * 0.05
+}
+
 /**
- * The smallest angle (degrees, from 0 to the declared cap) the arm must hang away from the body in the frontal plane to clear the trunk: at each trunk level the arm
- * crosses (chest down to the hips), the inner edge of the arm section, in the plane of that level, is `clearance` outside the trunk section. The arm is straight, its
- * sections from the upper arm stations then the forearm ones (x extent: breadth of the upper arm, depth of the forearm, see `SECTION_BREADTH_AXIS`).
+ * The smallest angle (degrees, from 0 to the declared cap) each leg is abducted at the hip so that the thighs and shanks touch at most and never cross the midline (`clearance` apart): along the
+ * leg, at each station, the inner edge of the section (its x extent over the cosine of the tilt) stays on its own side. Legs are straight, sections thigh then shank.
  */
-const armRestAbductionOf = (m: { readonly shoulderHeight: number; readonly biacromial: number; readonly upperArm: number; readonly forearm: number; readonly sections: BodySections }): number => {
+const legRestAbductionOf = (m: { readonly hipJointSpacing: number; readonly thigh: number; readonly shank: number; readonly sections: Pick<BodySections, 'thigh' | 'shank'> }): number => {
+  const { maxAbductionDeg, clearance } = estimates.sections.legRest
+  const s = m.sections
+  const stations: RestLimb[] = [
+    ...LIMB_STATION_IDS.map((st) => ({ along: s.thigh[st].at * m.thigh, x: extentsOf('thigh', s.thigh[st]).x })),
+    ...LIMB_STATION_IDS.map((st) => ({ along: m.thigh + s.shank[st].at * m.shank, x: extentsOf('shank', s.shank[st]).x })),
+  ]
+  const apart = (degrees: number): boolean => {
+    const theta = (degrees * Math.PI) / 180
+    return stations.every((st) => m.hipJointSpacing / 2 + st.along * Math.sin(theta) - st.x / (2 * Math.cos(theta)) >= clearance)
+  }
+  return smallestAngle(maxAbductionDeg, apart)
+}
+
+/**
+ * The smallest angle (degrees, from 0 to the declared cap) the arm must hang away from the body in the frontal plane to clear the trunk and the thigh along its WHOLE length,
+ * hand included: the lateral profile of the body is the torso levels from the chest down to the hips, then the thigh stations of the abducted leg; at every height the arm
+ * reaches (sampled every centimetre) the inner edge of the arm section, in the horizontal plane, is `clearance` outside that profile. The arm is straight, from the shoulder
+ * joint, its sections the upper arm stations then the forearm ones; the hand hangs straight down from the wrist (palm thickness to the finger roots, finger breadth to the tip).
+ */
+const armRestAbductionOf = (m: {
+  readonly shoulderHeight: number
+  readonly shoulderHalfSpacing: number
+  readonly hipJointSpacing: number
+  readonly hipHeight: number
+  readonly upperArm: number
+  readonly forearm: number
+  readonly thigh: number
+  readonly handLength: number
+  readonly legRestAbduction: number
+  readonly sections: BodySections
+}): number => {
   const { maxAbductionDeg, clearance } = estimates.sections.armRest
   const s = m.sections
-  const stations: { readonly along: number; readonly x: number }[] = [
+  const wrist = m.upperArm + m.forearm
+  const stations: RestLimb[] = [
     ...LIMB_STATION_IDS.map((st) => ({ along: s.upperArm[st].at * m.upperArm, x: extentsOf('upperArm', s.upperArm[st]).x })),
     ...LIMB_STATION_IDS.map((st) => ({ along: m.upperArm + s.forearm[st].at * m.forearm, x: extentsOf('forearm', s.forearm[st]).x })),
   ]
-  const extentAt = (along: number): number => lerpKeys(stations.map((st) => st.along), stations.map((st) => st.x), along)
-  const levels = (['chest', 'underbust', 'waist', 'iliacCrest', 'hips'] as const).map((id) => s.torso[id])
-  const reach = m.upperArm + m.forearm
+  const keys = stations.map((st) => st.along)
+  const widths = stations.map((st) => st.x)
+  const leg = (m.legRestAbduction * Math.PI) / 180
+  // lateral profile, height to the half breadth of the body there: torso levels (chest to hips), then the thigh stations of the abducted leg (outer edge)
+  const profile = [
+    ...(['chest', 'underbust', 'waist', 'iliacCrest', 'hips'] as const).map((id) => ({ y: s.torso[id].height, x: s.torso[id].breadth / 2 })),
+    ...LIMB_STATION_IDS.map((st) => {
+      const along = s.thigh[st].at * m.thigh
+      return { y: m.hipHeight - along * Math.cos(leg), x: m.hipJointSpacing / 2 + along * Math.sin(leg) + extentsOf('thigh', s.thigh[st]).x / (2 * Math.cos(leg)) }
+    }),
+  ].sort((a, b) => b.y - a.y)
+  const profileKeys = profile.map((p) => -p.y)
+  const profileHalf = profile.map((p) => p.x)
+  const bodyAt = (y: number): number => lerpKeys(profileKeys, profileHalf, -y)
+  const top = profile[0]!.y
+  const palm = extentsOf('hand', { breadth: s.hand.breadth, depth: s.hand.thickness }).x
+  const palmEnd = estimates.fractions.metacarpalAtOfHand.value * m.handLength
   const clears = (degrees: number): boolean => {
     const theta = (degrees * Math.PI) / 180
-    return levels.every((level) => {
-      const drop = m.shoulderHeight - level.height
-      const along = drop / Math.cos(theta)
-      if (along > reach) return true
-      return m.biacromial / 2 + drop * Math.tan(theta) - extentAt(along) / (2 * Math.cos(theta)) >= level.breadth / 2 + clearance
-    })
+    const touches = (x: number, y: number, halfWidth: number): boolean => y <= top && x - halfWidth < bodyAt(y) + clearance
+    for (let along = 0; along <= wrist; along += 0.01) {
+      if (touches(m.shoulderHalfSpacing + along * Math.sin(theta), m.shoulderHeight - along * Math.cos(theta), extentAlong(keys, widths, along) / (2 * Math.cos(theta)))) return false
+    }
+    // the hand hangs straight down from the wrist (the fingers bend in the sagittal plane: see `skeleton.ts`): the palm thickness to the finger roots, a finger breadth beyond
+    const wristX = m.shoulderHalfSpacing + wrist * Math.sin(theta)
+    const wristY = m.shoulderHeight - wrist * Math.cos(theta)
+    for (let down = 0; down <= m.handLength; down += 0.01) if (touches(wristX, wristY - down, (down <= palmEnd ? palm : s.hand.fingerBreadth) / 2)) return false
+    return true
   }
-  for (let degrees = 0; degrees <= maxAbductionDeg; degrees += 0.05) if (clears(degrees)) return degrees
-  return maxAbductionDeg
+  return smallestAngle(maxAbductionDeg, clears)
 }
 
 /** The crotch section pressed to a breadth: the girth stays, the depth takes the rest. */
@@ -401,9 +477,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1, muscularity = 'me
   const thigh = limb('thigh', leg)
   const upperArm = limb('upperArm', arm)
   const forearm = limb('forearm', arm)
-  const hipHeight = ankleHeight + shank + thigh
   const cervicaleHeight = H - headAboveJoint - neck
-  const trunk = cervicaleHeight - hipHeight
   const S = sectionTable
   if (!(muscularity in S.muscularity)) throw new RangeError(`muscularity ${String(muscularity)} must be one of ${MUSCULARITIES.join(', ')}`)
   const bmi = bmiOfBuild(build)
@@ -456,13 +530,6 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1, muscularity = 'me
     memo.set(id, out)
     return out
   }
-  const spanC7 = cervicaleHeight - hipHeight
-  const level = (id: TorsoLevelId): TorsoSection => {
-    const height = id === 'neckBase' ? cervicaleHeight : id === 'shoulders' ? cited('shoulderHeight', 'surface', 'S4', sex) * H : hipHeight + S.levelAtTrunk[id] * spanC7
-    return { ...stationOf(`torso.${id}`), height }
-  }
-  const torso = {} as Record<TorsoLevelId, TorsoSection>
-  for (const id of TORSO_LEVEL_IDS) torso[id] = level(id)
   const limbOf = (id: LimbId): Record<LimbStationId, LimbSection> => {
     const out = {} as Record<LimbStationId, LimbSection>
     for (const st of LIMB_STATION_IDS) out[st] = { ...stationOf(`${id}.${st}`), at: S.limbStationAt[id][st] }
@@ -484,19 +551,46 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1, muscularity = 'me
   const knuckle = (jointTable.knuckle * 0.01 * scale)
   // the four roots span the metacarpal heads: the breadth less one knuckle, centre to centre, in three steps
   const fingerSpacing = (handBreadth - knuckle) / 3
-  // a ball joint must fit inside the limb beside it: never larger than the smaller of breadth and depth of the sections there
+  // bone ends are bone breadths: declared per sex as a share of the stature, the same for every build and muscle; the limb section beside them is at least that wide along the bone-end axis
+  const boneEnd = (id: Exclude<JointSizeId, 'ankle' | 'knuckle'>): number => jointTable[id] * 0.01 * scale
+  const wideAlong = (section: LimbSection, axis: 'breadth' | 'depth', width: number): LimbSection => {
+    if (section[axis] >= width) return section
+    const grown = { ...section, [axis]: width }
+    return { ...grown, ...crossOf(grown.breadth, grown.depth, grown.shape), at: section.at }
+  }
+  // elbow and knee ends run across the body (x); the wrist ends (styloids) run along the forearm breadth axis
+  upperArmSections.distal = wideAlong(upperArmSections.distal, 'breadth', boneEnd('elbow'))
+  forearmSections.proximal = wideAlong(forearmSections.proximal, 'depth', boneEnd('elbow'))
+  forearmSections.distal = wideAlong(forearmSections.distal, 'breadth', boneEnd('wrist'))
+  thighSections.distal = wideAlong(thighSections.distal, 'breadth', boneEnd('knee'))
+  shankSections.proximal = wideAlong(shankSections.proximal, 'breadth', boneEnd('knee'))
+  // the legs stand abducted at the hip as much as the sections need; the hip sits at the height the abducted legs give (cosine of the angle over the straight leg)
+  const legRestAbduction = legRestAbductionOf({ hipJointSpacing, thigh, shank, sections: { thigh: thighSections, shank: shankSections } })
+  const hipHeight = ankleHeight + (shank + thigh) * Math.cos((legRestAbduction * Math.PI) / 180)
+  const trunk = cervicaleHeight - hipHeight
+  const spanC7 = cervicaleHeight - hipHeight
+  // the neck base is inclined: its front is the sternal notch, which the survey puts this far under C7 (stature fractions, cited)
+  const suprasternaleHeight = cervicaleHeight - (cited('cervicaleHeight', 'surface', 'S4', sex) - cited('suprasternaleHeight', 'surface', 'S4', sex)) * H
+  const level = (id: TorsoLevelId): TorsoSection => {
+    const height = id === 'neckBase' ? cervicaleHeight : id === 'shoulders' ? cited('shoulderHeight', 'surface', 'S4', sex) * H : hipHeight + S.levelAtTrunk[id] * spanC7
+    return { ...stationOf(`torso.${id}`), height, ...(id === 'neckBase' ? { frontHeight: suprasternaleHeight } : {}) }
+  }
+  const torso = {} as Record<TorsoLevelId, TorsoSection>
+  for (const id of TORSO_LEVEL_IDS) torso[id] = level(id)
+  // a ball joint (shoulder, hip) must fit inside the limb beside it: never larger than the smaller of breadth and depth of the sections there
   const fits = (...sections: readonly Cross[]): number => Math.min(...sections.flatMap((section) => [section.breadth, section.depth]))
-  const jointLimit: Readonly<Record<JointSizeId, number>> = {
+  const jointLimit: Readonly<Partial<Record<JointSizeId, number>>> = {
     shoulder: fits(upperArmSections.proximal),
-    elbow: fits(upperArmSections.distal, forearmSections.proximal),
-    wrist: fits(forearmSections.distal),
     hip: fits(thighSections.proximal),
-    knee: fits(thighSections.distal, shankSections.proximal),
     ankle: shankSections.distal.breadth,
     knuckle: Math.min(fingerSpacing, handThickness),
   }
   const joints = {} as Record<JointSizeId, number>
-  for (const id of JOINT_SIZE_IDS) joints[id] = Math.min(id === 'ankle' ? measureOf('bimalleolar', bone) : jointTable[id as Exclude<JointSizeId, 'ankle'>] * 0.01 * scale, jointLimit[id])
+  for (const id of JOINT_SIZE_IDS) joints[id] = Math.min(id === 'ankle' ? measureOf('bimalleolar', bone) : jointTable[id as Exclude<JointSizeId, 'ankle'>] * 0.01 * scale, jointLimit[id] ?? Infinity)
+  const bideltoid = Math.max(v('bideltoid'), biacromial)
+  // the humeral heads sit under the acromia (never farther apart than the biacromial breadth) and inside the deltoids: the spacing is the bideltoid breadth less the upper arm breadth under the joint (about 2 cm in from the acromion tip on a medium man)
+  const shoulderJointSpacing = Math.min(biacromial, bideltoid - upperArmSections.proximal.breadth)
+  const shoulderHeight = cited('shoulderHeight', 'surface', 'S4', sex) * H
   const sections: BodySections = {
     torso,
     neck: stationOf('neck'),
@@ -530,6 +624,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1, muscularity = 'me
     },
     joints,
   }
+  const armRestAbduction = armRestAbductionOf({ shoulderHeight, shoulderHalfSpacing: shoulderJointSpacing / 2, hipHeight, hipJointSpacing, upperArm, forearm, thigh, handLength, legRestAbduction, sections })
   const girths: Record<GirthId, number> = {
     neck: sections.neck.girth,
     chest: torso.chest.girth,
@@ -566,7 +661,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1, muscularity = 'me
     footLength: sections.foot.length,
     biacromial,
     // the deltoids cannot be closer than the acromia: below the thinnest sourced class the weak step would take them there
-    bideltoid: Math.max(v('bideltoid'), biacromial),
+    bideltoid,
     bitrochanteric: torso.hips.breadth,
     hipJointSpacing,
     headHeight,
@@ -574,10 +669,14 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1, muscularity = 'me
     headDepth: headLength,
     hipHeight,
     cervicaleHeight,
-    shoulderHeight: cited('shoulderHeight', 'surface', 'S4', sex) * H,
+    shoulderHeight,
     headJointHeight,
     eyeHeight: H - headHeight * estimates.fractions.eyeBelowVertexOfHeadHeight.value,
-    armRestAbduction: armRestAbductionOf({ shoulderHeight: cited('shoulderHeight', 'surface', 'S4', sex) * H, biacromial, upperArm, forearm, sections }),
+    suprasternaleHeight,
+    frontNeck: H - headHeight - suprasternaleHeight,
+    shoulderJointSpacing,
+    armRestAbduction,
+    legRestAbduction,
     girths,
     sections,
     mass,
@@ -586,5 +685,5 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1, muscularity = 'me
   }
 }
 
-/** The stature the stacked segments give: ankle height, shank, thigh, trunk, neck, head above its joint. */
-export const stackedStature = (m: BodyMeasures): number => m.ankleHeight + m.shank + m.thigh + m.trunk + m.neck + m.headAboveJoint
+/** The stature the stacked segments give: ankle height, shank and thigh (their vertical reach, the legs being abducted), trunk, neck, head above its joint. */
+export const stackedStature = (m: BodyMeasures): number => m.ankleHeight + (m.shank + m.thigh) * Math.cos((m.legRestAbduction * Math.PI) / 180) + m.trunk + m.neck + m.headAboveJoint
