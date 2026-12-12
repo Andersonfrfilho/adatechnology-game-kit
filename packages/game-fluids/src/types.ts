@@ -203,8 +203,13 @@ export interface FluidOptions {
   gravity?: number
   /** Ground height for streams that hit no surface (default 0). */
   groundAt?: (x: number, z: number) => number
-  /** Merge stains closer than this (default 0.15 m). Upper bound of live stains (default 64; oldest dry ones go first). */
+  /**
+   * Liquid that lands joins a pool of its own kind when the two touch (default 0); more bridges a gap of that many metres. Separate pools stay separate,
+   * so what leaks from a vessel that moved lies where it now lands.
+   */
   mergeDistance?: number
+  /** How much the ground soaks up, 0..1 (default 0.2, bare soil). */
+  groundPorosity?: number
   maxStains?: number
   onEvent?: (event: FluidEvent) => void
 }

@@ -41,7 +41,7 @@ Vazar por tiro: mapeie o evento `leak` do `game-destruction` em `fluids.puncture
 ## API principal
 | Função / tipo | Para que serve |
 |---|---|
-| `createFluids(options?)` | `FluidWorld` (`liquids`, `locale`, `seed`, `ambientC`, `gravity`, `groundAt`, `mergeDistance`, `maxStains`, `onEvent`) |
+| `createFluids(options?)` | `FluidWorld` (`liquids`, `locale`, `seed`, `ambientC`, `gravity`, `groundAt`, `groundPorosity`, `mergeDistance`, `maxStains`, `onEvent`) |
 | `addContainer / removeContainer / setTransform` | recipientes e sua pose (a inclinação decide derrame e superfície) |
 | `fill / pour / drink / open / close / heat / puncture` | encher, despejar, beber, tampa, aquecer, furar |
 | `addSurface / removeSurface` | planos com `halfSize` e `porosity` onde caem os jatos |

@@ -5,7 +5,7 @@ export type { HandTransform } from './item-use'
 export { describeEvent, locales, resolveStrings } from './locale'
 export type { FluidLocale, FluidStrings } from './locale'
 export { ballistic, sampleStream } from './landing'
-export { SAMPLES as STAIN_SAMPLES, stainDirection } from './stains'
+export { SAMPLES as STAIN_SAMPLES, stainDirection, stainThickness } from './stains'
 export * from './film/index'
 export type {
   ContainerSpec,
