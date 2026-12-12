@@ -21,6 +21,7 @@ import { GroundSpots } from './ground'
 import type { Bound, HostVis, MeshVis, PartBox, PartVis, PieceBody, PieceRound } from './internal'
 import { boxCorners, isTurned } from './internal'
 import { drawnSolidsOf } from './drawn-solids'
+import { drainLiquids } from './liquid'
 import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
 import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
 import { severMesh, unsever } from './sever-mesh'
@@ -3007,6 +3008,7 @@ class Renderer implements DestructionRenderer {
       const m = pv.meshes[0] ? (materialsOf(pv.meshes[0].origMaterial)[0] as THREE_NS.Material | undefined) : undefined
       if (m && m.transparent) opacity = clamp(m.opacity, 0.2, 0.8)
       this.visuals.hide(pv, 'broken')
+      drainLiquids(this.bounds.get(ev.object))
     }
     this.spawnFragments(ev, 0, { def, color, opacity, transparent })
     // the groups the operation left loose come off first (the world's state is that of the end of the operation, whatever order its events arrive in): only
@@ -3522,6 +3524,8 @@ class Renderer implements DestructionRenderer {
     nb.lastWorld = Float64Array.from(group.matrixWorld.elements)
     for (const pv of nb.parts.values()) this.tagPart(pv, newId)
     this.followSplit(from, nb)
+    drainLiquids(from)
+    drainLiquids(nb)
     const meshes = this.meshesOf(nb)
     if (meshes.length === 0) return
     const { half, center } = this.measure(group, meshes)
@@ -4814,6 +4818,7 @@ class Renderer implements DestructionRenderer {
     const bb = new this.THREE.Box3()
     for (const mv of pv.meshes) bb.union(this.visuals.worldBox(mv, this.box))
     this.visuals.hide(pv, reason)
+    drainLiquids(this.bounds.get(objectId))
     this.dropIfNothingDrawn(objectId)
     if (bb.isEmpty()) return
     const c = bb.getCenter(new this.THREE.Vector3())
@@ -4957,6 +4962,7 @@ class Renderer implements DestructionRenderer {
     if (!ps) return
     if (ps.status === 'broken' || ps.status === 'melted' || ps.status === 'ashes') {
       this.visuals.hide(pv, ps.status)
+      drainLiquids(b)
       return
     }
     const toWorld = (local: Vec3): Vec3 => {

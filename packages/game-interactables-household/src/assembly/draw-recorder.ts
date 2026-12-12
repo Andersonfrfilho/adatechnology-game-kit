@@ -15,7 +15,7 @@ export interface DrawRecorder {
    * Replays the statics into one `part` group per piece of the assembly; `laid` are the statics the pieces were planned on (a member laid in stretches). A piece with
    * `revealedBy` is drawn hidden until one of those leaves (`HouseholdApi.hidden`).
    */
-  flush(pieces: ReadonlyArray<{ id: string; indices: readonly number[]; revealedBy?: readonly string[] }>, laid?: readonly RecordedPrimitive[]): void
+  flush(pieces: ReadonlyArray<{ id: string; indices: readonly number[]; liquid?: readonly number[]; revealedBy?: readonly string[] }>, laid?: readonly RecordedPrimitive[]): void
 }
 
 /** An api that draws nothing: the assembly only measures what the builder draws. */
@@ -73,7 +73,7 @@ export function createDrawRecorder(inner: HouseholdApi): DrawRecorder {
   const flush: DrawRecorder['flush'] = (pieces, laid = statics) => {
     for (const piece of pieces) {
       inner.part(piece.id, [0, 0, 0], 0, () => {
-        for (const i of piece.indices) callOf(inner, laid[i].fn)(...laid[i].args)
+        for (const i of [...piece.indices, ...(piece.liquid ?? [])]) callOf(inner, laid[i].fn)(...laid[i].args)
       })
       if (piece.revealedBy) inner.hidden?.(piece.id, piece.revealedBy)
     }
