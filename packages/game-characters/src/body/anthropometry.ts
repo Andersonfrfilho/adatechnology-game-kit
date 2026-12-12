@@ -11,6 +11,18 @@ export type InertiaEntry = { readonly segment: string; readonly massFraction: nu
 export type RangeEntry = { readonly joint: string; readonly motion: string; readonly valueDeg: number; readonly kind: RangeKind; readonly source: string; readonly sdDeg?: number; readonly observedMaxDeg?: number; readonly note?: string }
 export type NoRulerEntry = { readonly id: string; readonly reason: string }
 
+/** A sourced body measure of one sex in millimetres: mean, SD, the percentiles the source gives, the four BMI class means (<18.5, 18.5-25, 25-30, >=30) and the normal-class value. */
+export type BodyRow = { readonly mean: number; readonly sd: number; readonly p1?: number; readonly p5?: number; readonly p50?: number; readonly p95?: number; readonly p99?: number; readonly byBmi?: readonly number[]; readonly normal?: number }
+export type BodyEntry = { readonly def: string; readonly source: string; readonly male: BodyRow; readonly female: BodyRow }
+export type BodyTable = {
+  readonly note: string
+  readonly bmi: { readonly classCentres: readonly number[]; readonly floor: number; readonly reason: string }
+  readonly referenceStatureMm: { readonly male: number; readonly female: number }
+  readonly adult: Readonly<Record<string, BodyEntry>>
+  readonly child: { readonly ages: readonly number[]; readonly statureM: readonly number[]; readonly values: Readonly<Record<string, readonly (number | null)[]>> }
+  readonly muscle: { readonly male: Readonly<Record<string, number>>; readonly female: Readonly<Record<string, number>> }
+}
+
 export type AnthropometryTable = {
   readonly note: string
   readonly sources: Readonly<Record<string, string>>
@@ -18,6 +30,7 @@ export type AnthropometryTable = {
   readonly inertia: readonly InertiaEntry[]
   readonly ranges: readonly RangeEntry[]
   readonly noRuler: readonly NoRulerEntry[]
+  readonly body: BodyTable
 }
 
 /** The cited reference of the human body (spec 027 T0.1): segment lengths as fractions of stature, mass and centre of mass per segment, joint ranges. Every entry names its source. */

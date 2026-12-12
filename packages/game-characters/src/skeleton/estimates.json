@@ -2,39 +2,128 @@
   "note": "Every number here is a declared estimate: no opened source in T0.1 gives it. Each carries the reason. Cited numbers live in src/data/anthropometry.json. Fractions are of standing stature H unless the name says otherwise.",
   "age": {
     "keys": [2, 4, 8, 12, 18],
-    "headHeight": { "values": [0.25, 0.18, 0.15, 0.138, 0.13], "reason": "children: head about 1/4 of stature at 2, 1/6 at 6, 1/7.5 adult is from memory in T0.1 (marked F?); 0.13 at 18 is the cited adult S1 value; the others are interpolated" },
-    "legFactor": { "values": [0.8, 0.88, 0.94, 0.98, 1], "reason": "children: thigh and shank as a share of the adult fraction; no open table (T0.1 1b: segment fractions by age not found)" },
-    "armFactor": { "values": [0.88, 0.92, 0.96, 0.99, 1], "reason": "children: upper arm and forearm as a share of the adult fraction; no open table (T0.1 1b)" },
-    "bmi": { "values": [16.5, 15.5, 16, 18.5, null], "reason": "children: body mass index of the age; no opened source, null is the adult of the sex (ANSUR II means, S4)" },
-    "torsoDepth": {"values": [1.1, 1.08, 1.05, 1.02, 1], "reason": "children: trunk depth against the adult depth for the same breadth (rounder trunk, belly); no opened source, 1 at 18"}
+    "headHeight": {
+      "values": [0.25, 0.18, 0.15, 0.138, 0.13],
+      "reason": "children: head about 1/4 of stature at 2, 1/6 at 6, 1/7.5 adult is from memory in T0.1 (marked F?); 0.13 at 18 is the cited adult S1 value; the others are interpolated"
+    },
+    "legFactor": {
+      "values": [0.8, 0.88, 0.94, 0.98, 1],
+      "reason": "children: thigh and shank as a share of the adult fraction; no open table (T0.1 1b: segment fractions by age not found)"
+    },
+    "armFactor": {
+      "values": [0.88, 0.92, 0.96, 0.99, 1],
+      "reason": "children: upper arm and forearm as a share of the adult fraction; no open table (T0.1 1b)"
+    },
+    "bmi": {
+      "values": [16.5, 15.5, 16, 18.5, null],
+      "reason": "children: body mass index of the age; no opened source, null is the adult of the sex (ANSUR II means, S4)"
+    }
   },
   "fractions": {
-    "neck": { "male": 0.0554, "female": 0.0624, "reason": "skull base (atlanto-occipital joint) to C7 as a share of stature: the head joint height (1 - 0.62 x 0.13, the skull base 0.38 of the head height above the chin) minus the cited C7 height (S4, 0.864 / 0.857); 9.7 cm (male) and 10.2 cm (female) at 1.756 / 1.628 m. Before: 0.071 / 0.078, with the joint at half the head height" },
-    "skullBaseAboveChin": { "value": 0.38, "reason": "atlanto-occipital joint (base of the skull, behind the jaw) as a share of the vertex-to-chin head height ABOVE THE CHIN: between the mastoid tip / ear lobe (0.30) and the ear canal (0.46), the joint being a little above the mastoid tip; no opened source (was 0.5 of the head height, which put the joint above the ear canal)" },
-    "headLandmarksAboveChin": { "mastoidTip": 0.30, "earCanal": 0.46, "reason": "ear lobe / mastoid tip and ear canal (tragion) heights above the chin as shares of the head height; the bounds the skull base joint must lie between (guard skeleton-defects); no opened source, memory of ANSUR-order magnitudes (tragion about 12 cm below the vertex on a 23 cm head)" },
-    "neckLengthOfStature": { "min": 0.04, "max": 0.07, "reason": "range of the skull-base-to-C7 vertical distance as a share of stature (about 7 to 12 cm on an adult); declared, no opened source; used by the guard skeleton-defects" },
-    "hipJointSpacing": { "value": 0.55, "reason": "femoral head centres apart as a share of the standing hip breadth (S4); no opened source for the joint-centre spacing" },
-    "shoulderJointAtAcromion": { "value": 0, "reason": "shoulder joint centre placed at the acromion (height and half the biacromial breadth, S4); the glenohumeral centre sits a few cm lower and medial" },
-    "headBreadthOfHeadHeight": { "value": 0.66, "reason": "head breadth as a share of vertex-to-chin height; no opened source" },
-    "interocular": { "value": 0.036, "reason": "eye centres apart as a share of stature; no opened source" },
-    "eyeBelowVertexOfHeadHeight": { "value": 0.43, "reason": "eye centre below the vertex as a share of head height; no opened source (T0.1 noRuler eyeHeightStanding)" },
-    "eyeForwardOfHeadHeight": { "value": 0.33, "reason": "eye centre in front of the head joint as a share of head height; no opened source" },
-    "eyeRadius": { "value": 0.0068, "reason": "globe radius as a share of stature; no opened source" },
-    "chinForwardOfHeadHeight": { "value": 0.45, "reason": "chin in front of the jaw joint as a share of head height; no opened source" },
-    "trunkSplit": { "lumbar": 0.2, "thoracic": 0.26, "neck": 0.54, "reason": "steps of the hip-to-C7 length: hip joint centres to the lumbosacral joint (L5-S1) 0.20 (11.6 cm male, 10.3 cm female: about 5 cm under the iliac crest level, which is 0.28), lumbosacral to the thoracolumbar joint (T12-L1) 0.26 (T12-L1 at 0.46, about 0.68 of stature, under the lowest rib), thoracolumbar to the cervicothoracic joint (C7-T1, at the cited C7 height; the spinous-process height stands for the joint, no opened source for the body-to-process offset) 0.54; no opened source for the vertebral level heights. Before: 0.10 / 0.30 / 0.60, which cut the pelvis 5.8 cm above the hips" },
-    "claviclePivot": { "dropFromC7": 0.02, "halfWidth": 0.012, "forward": 0.014, "reason": "sternoclavicular joint relative to C7, in stature fractions; no opened source" },
-    "metacarpalAtOfHand": { "value": 0.43, "reason": "finger base (MCP) along the hand length from the wrist; no opened source" },
-    "phalanxOfHand": { "proximal": 0.26, "middle": 0.17, "distal": 0.14, "reason": "phalanx lengths as shares of the hand length, for the middle finger; no opened source" },
-    "fingerLength": { "middle": 1, "index": 0.95, "ring": 0.93, "little": 0.75, "reason": "finger length against the middle finger; no opened source" },
-    "fingerSpacing": { "index": 1, "middle": 0, "ring": -1, "little": -2, "reason": "finger roots (MCP) along the front-to-back direction of the reference pose (palm to the thigh), in steps of the root spacing; the middle finger on the forearm axis; the spacing is (hand breadth - knuckle) / 3, so the four roots span the metacarpal heads (hand breadth minus one knuckle, centre to centre); no opened source for the step ratios. Before: fixed stature fractions of 1.5 cm, under the 1.9 cm knuckle" },
-    "thumbBreadthOfKnuckle": { "value": 1.2, "reason": "thumb breadth (at the interphalangeal joint) as a multiple of the finger (knuckle) breadth; the thumb root sits beside the index root with their two half-breadths between the centres; no opened source" },
-    "thumb": { "cmcBelowWristOfHand": 0.12, "metacarpal": 0.25, "proximal": 0.17, "distal": 0.14, "reason": "thumb base height and bone lengths as shares of the hand length (the thumb root sits on the radial side of the palm base, beside the index root, see fingerSpacing and thumbBreadthOfKnuckle); no opened source" },
-    "foot": { "ankleFromHeelOfFoot": 0.22, "ballFromHeelOfFoot": 0.72, "ballHeightOfAnkleHeight": 0.2, "reason": "ankle and ball-of-foot positions along the foot length and the ball height; no opened source" }
+    "neck": {
+      "male": 0.0554,
+      "female": 0.0624,
+      "reason": "skull base (atlanto-occipital joint) to C7 as a share of stature: the head joint height (1 - 0.62 x 0.13, the skull base 0.38 of the head height above the chin) minus the cited C7 height (S4, 0.864 / 0.857); 9.7 cm (male) and 10.2 cm (female) at 1.756 / 1.628 m. Before: 0.071 / 0.078, with the joint at half the head height"
+    },
+    "skullBaseAboveChin": {
+      "value": 0.38,
+      "reason": "atlanto-occipital joint (base of the skull, behind the jaw) as a share of the vertex-to-chin head height ABOVE THE CHIN: between the mastoid tip / ear lobe (0.30) and the ear canal (0.46), the joint being a little above the mastoid tip; no opened source (was 0.5 of the head height, which put the joint above the ear canal)"
+    },
+    "headLandmarksAboveChin": {
+      "mastoidTip": 0.3,
+      "earCanal": 0.46,
+      "reason": "ear lobe / mastoid tip and ear canal (tragion) heights above the chin as shares of the head height; the bounds the skull base joint must lie between (guard skeleton-defects); no opened source, memory of ANSUR-order magnitudes (tragion about 12 cm below the vertex on a 23 cm head)"
+    },
+    "neckLengthOfStature": {
+      "min": 0.04,
+      "max": 0.07,
+      "reason": "range of the skull-base-to-C7 vertical distance as a share of stature (about 7 to 12 cm on an adult); declared, no opened source; used by the guard skeleton-defects"
+    },
+    "hipJointSpacing": {
+      "value": 0.55,
+      "reason": "femoral head centres apart as a share of the standing hip breadth (S4); no opened source for the joint-centre spacing"
+    },
+    "shoulderJointAtAcromion": {
+      "value": 0,
+      "reason": "shoulder joint centre placed at the acromion (height and half the biacromial breadth, S4); the glenohumeral centre sits a few cm lower and medial"
+    },
+    "interocular": {"value": 0.036, "reason": "eye centres apart as a share of stature; no opened source"},
+    "eyeBelowVertexOfHeadHeight": {
+      "value": 0.43,
+      "reason": "eye centre below the vertex as a share of head height; no opened source (T0.1 noRuler eyeHeightStanding)"
+    },
+    "eyeForwardOfHeadHeight": {
+      "value": 0.33,
+      "reason": "eye centre in front of the head joint as a share of head height; no opened source"
+    },
+    "eyeRadius": {"value": 0.0068, "reason": "globe radius as a share of stature; no opened source"},
+    "chinForwardOfHeadHeight": {"value": 0.45, "reason": "chin in front of the jaw joint as a share of head height; no opened source"},
+    "trunkSplit": {
+      "lumbar": 0.2,
+      "thoracic": 0.26,
+      "neck": 0.54,
+      "reason": "steps of the hip-to-C7 length: hip joint centres to the lumbosacral joint (L5-S1) 0.20 (11.6 cm male, 10.3 cm female: about 5 cm under the iliac crest level, which is 0.28), lumbosacral to the thoracolumbar joint (T12-L1) 0.26 (T12-L1 at 0.46, about 0.68 of stature, under the lowest rib), thoracolumbar to the cervicothoracic joint (C7-T1, at the cited C7 height; the spinous-process height stands for the joint, no opened source for the body-to-process offset) 0.54; no opened source for the vertebral level heights. Before: 0.10 / 0.30 / 0.60, which cut the pelvis 5.8 cm above the hips"
+    },
+    "claviclePivot": {
+      "dropFromC7": 0.02,
+      "halfWidth": 0.012,
+      "forward": 0.014,
+      "reason": "sternoclavicular joint relative to C7, in stature fractions; no opened source"
+    },
+    "metacarpalAtOfHand": {"value": 0.43, "reason": "finger base (MCP) along the hand length from the wrist; no opened source"},
+    "phalanxOfHand": {
+      "proximal": 0.26,
+      "middle": 0.17,
+      "distal": 0.14,
+      "reason": "phalanx lengths as shares of the hand length, for the middle finger; no opened source"
+    },
+    "fingerLength": {
+      "middle": 1,
+      "index": 0.95,
+      "ring": 0.93,
+      "little": 0.75,
+      "reason": "finger length against the middle finger; no opened source"
+    },
+    "fingerSpacing": {
+      "index": 1,
+      "middle": 0,
+      "ring": -1,
+      "little": -2,
+      "reason": "finger roots (MCP) along the front-to-back direction of the reference pose (palm to the thigh), in steps of the root spacing; the middle finger on the forearm axis; the spacing is (hand breadth - knuckle) / 3, so the four roots span the metacarpal heads (hand breadth minus one knuckle, centre to centre); no opened source for the step ratios. Before: fixed stature fractions of 1.5 cm, under the 1.9 cm knuckle"
+    },
+    "thumbBreadthOfKnuckle": {
+      "value": 1.2,
+      "reason": "thumb breadth (at the interphalangeal joint) as a multiple of the finger (knuckle) breadth; the thumb root sits beside the index root with their two half-breadths between the centres; no opened source"
+    },
+    "thumb": {
+      "cmcBelowWristOfHand": 0.12,
+      "metacarpal": 0.25,
+      "proximal": 0.17,
+      "distal": 0.14,
+      "reason": "thumb base height and bone lengths as shares of the hand length (the thumb root sits on the radial side of the palm base, beside the index root, see fingerSpacing and thumbBreadthOfKnuckle); no opened source"
+    },
+    "foot": {
+      "ankleFromHeelOfFoot": 0.22,
+      "ballFromHeelOfFoot": 0.72,
+      "ballHeightOfAnkleHeight": 0.2,
+      "reason": "ankle and ball-of-foot positions along the foot length and the ball height; no opened source"
+    }
   },
   "sections": {
-    "reference": {"stature": {"male": 1.756, "female": 1.628}, "reason": "the dims below are centimetres of a body of this stature (the ANSUR II mean statures, S4); every dim scales linearly with the stature"},
-    "muscularity": {"weak": -0.7, "medium": 0, "strong": 1, "reason": "steps of the people catalogue strength (fraco, medio, forte; spec 027 tasks T4 matrix) as a signed factor on the muscle response; the weak step is smaller than the strong one because a weak adult is near the lean-muscle floor; no opened source"},
-    "levelAtTrunk": {"hips": 0, "iliacCrest": 0.28, "waist": 0.37, "underbust": 0.53, "chest": 0.6, "reason": "height of the level as a share of the hip-joint-to-C7 span (shoulders and the neck base use the cited acromion and C7 heights, S4); landmark heights of iliac crest (~0.61 H), natural waist (~0.64 H), lower ribs (~0.70 H) and nipple line (~0.725 H) are from memory, not opened"},
+    "muscularity": {
+      "weak": -0.7,
+      "medium": 0,
+      "strong": 1,
+      "reason": "steps of the people catalogue strength (fraco, medio, forte; spec 027 tasks T4 matrix) as a signed factor on the muscle response; the weak step is smaller than the strong one because a weak adult is near the lean-muscle floor; no opened source"
+    },
+    "levelAtTrunk": {
+      "hips": 0,
+      "iliacCrest": 0.28,
+      "waist": 0.37,
+      "underbust": 0.53,
+      "chest": 0.6,
+      "reason": "height of the level as a share of the hip-joint-to-C7 span (shoulders and the neck base use the cited acromion and C7 heights, S4); landmark heights of iliac crest (~0.61 H), natural waist (~0.64 H), lower ribs (~0.70 H) and nipple line (~0.725 H) are from memory, not opened"
+    },
     "limbStationAt": {
       "upperArm": {"proximal": 0.1, "mid": 0.5, "distal": 0.92},
       "forearm": {"proximal": 0.08, "mid": 0.5, "distal": 0.92},
@@ -42,50 +131,179 @@
       "shank": {"proximal": 0.08, "mid": 0.3, "distal": 0.92},
       "reason": "station along the joint-centre to joint-centre length from the proximal joint: just below the proximal joint, the middle (calf: its widest, a third down), just above the distal joint; no opened source"
     },
-    "dims": {
-      "male": {"torso.neckBase": [15, 13], "torso.shoulders": [null, 17], "torso.chest": [34, 25], "torso.underbust": [31.5, 23.5], "torso.waist": [32, 23], "torso.iliacCrest": [33.5, 22.5], "torso.hips": [null, 25], "neck": [11.8, 11.4], "upperArm.proximal": [10.5, 10], "upperArm.mid": [9.8, 9.4], "upperArm.distal": [8.2, 7.4], "forearm.proximal": [8.6, 8.4], "forearm.mid": [7.8, 6.8], "forearm.distal": [6.2, 4.6], "thigh.proximal": [17.4, 17.6], "thigh.mid": [15.6, 16], "thigh.distal": [11.8, 12.2], "shank.proximal": [10.6, 11], "shank.mid": [11.6, 12.2], "shank.distal": [7.9, 7.2], "hand": [8.9, 2.9]},
-      "female": {"torso.neckBase": [13, 11.5], "torso.shoulders": [null, 15.5], "torso.chest": [29.5, 24], "torso.underbust": [27, 20.5], "torso.waist": [27.5, 20], "torso.iliacCrest": [30.5, 21], "torso.hips": [null, 26], "neck": [10.2, 9.8], "upperArm.proximal": [9.2, 8.9], "upperArm.mid": [8.6, 8.4], "upperArm.distal": [7.2, 6.6], "forearm.proximal": [7.5, 7.4], "forearm.mid": [6.7, 6], "forearm.distal": [5.4, 4], "thigh.proximal": [17, 17.4], "thigh.mid": [15.2, 15.8], "thigh.distal": [10.8, 11.2], "shank.proximal": [9.6, 10], "shank.mid": [10.2, 10.8], "shank.distal": [7, 6.5], "hand": [7.8, 2.5]},
-      "reason": "[breadth, depth] in cm at the reference stature, medium build and medium muscularity. null = the cited number (shoulders breadth = biacromial, hips breadth = standing hip breadth, S4). No number of this table was opened in T0.1 (it has no torso or limb depth, no limb breadth: 'Prof. da frente nao achei', only the breadths of the cited widths); they are ANSUR II-order magnitudes from memory, kept so that the ellipse of each station gives the usual tape girth within a few percent; the female limbs are the male ones scaled by the usual female/male ratio (~0.9) and the female thigh and hip are the widest relative to stature"
+    "stations": {
+      "torso.neckBase": {
+        "girth": "neckBaseCirc",
+        "aspect": {"male": 0.867, "female": 0.885}
+      },
+      "torso.shoulders": {
+        "breadth": "biacromial",
+        "aspect": {"male": 0.411, "female": 0.419}
+      },
+      "torso.chest": {"breadth": "chestBreadth", "depth": "chestDepth", "girth": "chestCirc"},
+      "torso.underbust": {
+        "of": "torso.chest",
+        "ratio": {
+          "male": [0.926, 0.94],
+          "female": [0.915, 0.854]
+        }
+      },
+      "torso.waist": {"breadth": "waistBreadth", "depth": "waistDepth", "girth": "waistCirc"},
+      "torso.iliacCrest": {
+        "breadth": "bicristal",
+        "depthOf": "torso.waist",
+        "depthRatio": {"male": 0.978, "female": 1.05},
+        "exponentOf": "torso.waist"
+      },
+      "torso.hips": {"breadth": "hipBreadth", "depth": "buttockDepth", "girth": "buttockCirc"},
+      "neck": {
+        "girth": "neckCirc",
+        "aspect": {"male": 0.966, "female": 0.961}
+      },
+      "upperArm.mid": {
+        "girth": "bicepsFlexed",
+        "aspect": {"male": 0.959, "female": 0.977}
+      },
+      "upperArm.proximal": {
+        "of": "upperArm.mid",
+        "ratio": {
+          "male": [1.071, 1.064],
+          "female": [1.07, 1.06]
+        }
+      },
+      "upperArm.distal": {
+        "of": "upperArm.mid",
+        "ratio": {
+          "male": [0.837, 0.787],
+          "female": [0.837, 0.786]
+        }
+      },
+      "forearm.proximal": {
+        "girth": "forearmFlexed",
+        "aspect": {"male": 0.977, "female": 0.987}
+      },
+      "forearm.mid": {
+        "of": "forearm.proximal",
+        "ratio": {
+          "male": [0.907, 0.81],
+          "female": [0.893, 0.811]
+        }
+      },
+      "forearm.distal": {
+        "girth": "wristCirc",
+        "aspect": {"male": 0.742, "female": 0.741}
+      },
+      "thigh.proximal": {
+        "girth": "thighCirc",
+        "aspect": {"male": 1.011, "female": 1.024}
+      },
+      "thigh.mid": {
+        "of": "thigh.proximal",
+        "ratio": {
+          "male": [0.897, 0.909],
+          "female": [0.894, 0.908]
+        }
+      },
+      "thigh.distal": {
+        "girth": "lowerThighCirc",
+        "aspect": {"male": 1.034, "female": 1.037}
+      },
+      "shank.mid": {
+        "girth": "calfCirc",
+        "aspect": {"male": 1.052, "female": 1.059}
+      },
+      "shank.proximal": {
+        "of": "shank.mid",
+        "ratio": {
+          "male": [0.914, 0.902],
+          "female": [0.941, 0.926]
+        }
+      },
+      "shank.distal": {
+        "girth": "ankleCirc",
+        "aspect": {"male": 0.911, "female": 0.929}
+      },
+      "reason": "which sourced measure(s) each section reads (anthropometry.json body.adult) and what is declared. Three sourced measures (breadth, depth, girth): the superellipse exponent is solved, nothing declared. Girth only: the depth/breadth ratio (aspect) is declared, taken from the earlier table of this file, and the section is an ellipse (exponent 2). Breadth only (shoulders): aspect declared, ellipse. `of`: no sourced number for the station; breadth and depth are the sourced neighbour station times a declared ratio, same exponent (the ratios are the earlier declared table). Iliac crest: depth is the waist depth times a declared ratio, exponent of the waist. Underbust (and the bust of a woman: chest depth at the nipple less the underbust depth) has no source in ANSUR II; SizeUSA gives bust less underbust girth as 16.7 cm (women 26-45) but not their depth, so the ratio of the underbust to the chest is declared"
+    },
+    "fatFollows": {
+      "neckBaseCirc": "neckCirc",
+      "lowerThighCirc": "thighCirc",
+      "ankleCirc": "calfCirc",
+      "forearmFlexed": "forearmFlexed",
+      "reason": "measures with no BMI class table follow the class response of this measure (relative to the normal class); declared. Bone breadths (biacromial, bimalleolar, head, face) never move with fat, as the reference says of the skeletal sites"
+    },
+    "muscleLike": {
+      "chestBreadth": "chestCirc",
+      "chestDepth": "chestCirc",
+      "neckBaseCirc": "neckCirc",
+      "lowerThighCirc": "thighCirc",
+      "reason": "the strong/normal ratio of the table is read for the girth; the breadth and depth of the same section take the ratio of its girth"
+    },
+    "weakMuscle": {
+      "value": -0.7,
+      "reason": "the weak step is the signed muscle step -0.7 (see muscularity); no sourced data of a weak adult"
+    },
+    "child": {
+      "muscleFromAge": 12,
+      "adultAt": 18,
+      "reason": "12 to 18 years: every measure goes linearly from the 12-year row of the child survey (sexes combined; the Zagreb survey has no shoulder or hip difference of sex before 10-12 years) to the adult row of its sex; muscle response starts at 12; declared"
+    },
+    "handResponse": {
+      "fat": [0.03, 0.05],
+      "reason": "hand breadth and thickness move this much per unit of (build - 1); no source"
+    },
+    "handThicknessOfBreadth": {
+      "male": 0.326,
+      "female": 0.321,
+      "reason": "palm thickness over metacarpal breadth, the earlier declared table; no source of the hand thickness"
     },
     "joints": {
-      "male": {"shoulder": 4.8, "elbow": 6.9, "wrist": 5.3, "hip": 4.8, "knee": 9.9, "ankle": 7.3, "knuckle": 1.9},
-      "female": {"shoulder": 4.2, "elbow": 6.2, "wrist": 4.7, "hip": 4.2, "knee": 8.9, "ankle": 6.4, "knuckle": 1.65},
-      "reason": "cm at the reference stature: humeral head and femoral head diameters (shoulder, hip), biepicondylar humerus (elbow), bistyloid (wrist), biepicondylar femur (knee), bimalleolar (ankle), metacarpal head (knuckle). Standard anthropometric bone-end measures; the values are from memory, not opened in T0.1 (T0.1 has no bone-end breadth). The size a body gets is the smaller of this and the smaller of breadth and depth of the limb section beside the joint (a ball must fit inside the limb): the wrist (bistyloid wider than the wrist is deep) and the ankle (bimalleolar wider than the shank above it is deep) took the depth"
+      "male": {"shoulder": 4.8, "elbow": 6.9, "wrist": 5.3, "hip": 4.8, "knee": 9.9, "knuckle": 1.9},
+      "female": {"shoulder": 4.2, "elbow": 6.2, "wrist": 4.7, "hip": 4.2, "knee": 8.9, "knuckle": 1.65},
+      "reason": "cm at the reference stature: humeral head and femoral head diameters (shoulder, hip), biepicondylar humerus (elbow), bistyloid (wrist), biepicondylar femur (knee), bimalleolar (ankle), metacarpal head (knuckle). Standard anthropometric bone-end measures; the values are from memory, not opened in T0.1 (T0.1 has no bone-end breadth). The size a body gets is the smaller of this and the smaller of breadth and depth of the limb section beside the joint (a ball must fit inside the limb): the wrist (bistyloid wider than the wrist is deep) and the ankle (bimalleolar wider than the shank above it is deep) took the depth; the ankle is now the sourced bimalleolar breadth (anthropometry.json body.adult.bimalleolar), and no bone end moves with fat"
     },
-    "response": {
-      "torso.neckBase": {"fat": [0.15, 0.15], "mus": [0.06, 0.04]},
-      "torso.shoulders": {"fat": [0, 0.1], "mus": [0, 0.04]},
-      "torso.chest": {"fat": [0.3, 0.45], "mus": [0.07, 0.08]},
-      "torso.underbust": {"fat": [0.35, 0.55], "mus": [0.03, 0.03]},
-      "torso.waist": {"fat": [0.4, 0.75], "mus": [0.01, 0.01]},
-      "torso.iliacCrest": {"fat": [0.4, 0.7], "mus": [0.015, 0.015]},
-      "torso.hips": {"fat": [0.4, 0.65], "mus": [0.03, 0.03]},
-      "neck": {"fat": [0.12, 0.12], "mus": [0.08, 0.06]},
-      "upperArm.proximal": {"fat": [0.12, 0.15], "mus": [0.12, 0.12]},
-      "upperArm.mid": {"fat": [0.15, 0.2], "mus": [0.12, 0.12]},
-      "upperArm.distal": {"fat": [0.05, 0.08], "mus": [0.02, 0.02]},
-      "forearm.proximal": {"fat": [0.06, 0.08], "mus": [0.07, 0.07]},
-      "forearm.mid": {"fat": [0.06, 0.1], "mus": [0.05, 0.05]},
-      "forearm.distal": {"fat": [0.02, 0.02], "mus": [0, 0]},
-      "thigh.proximal": {"fat": [0.25, 0.4], "mus": [0.08, 0.08]},
-      "thigh.mid": {"fat": [0.25, 0.35], "mus": [0.08, 0.08]},
-      "thigh.distal": {"fat": [0.15, 0.15], "mus": [0.03, 0.03]},
-      "shank.proximal": {"fat": [0.08, 0.1], "mus": [0.03, 0.03]},
-      "shank.mid": {"fat": [0.12, 0.15], "mus": [0.1, 0.1]},
-      "shank.distal": {"fat": [0.03, 0.03], "mus": [0, 0]},
-      "hand": {"fat": [0.03, 0.05], "mus": [0, 0]},
-      "reason": "relative change of the breadth and the depth per unit of (build - 1) for fat and per muscularity step (strong = 1) for muscle: fat goes mostly to waist, hips, thigh and the trunk depth, muscle to shoulders, chest, upper arm, thigh and calf, bone-end stations (wrist, ankle, elbow end) barely move; the shoulders breadth (biacromial) does not move; magnitudes are declared, no opened source"
+    "armRest": {
+      "maxAbductionDeg": 25,
+      "clearance": 0.002,
+      "reason": "the arms hang from the shoulder joint centre, tilted outward in the frontal plane by the smallest angle that leaves the upper arm section 2 mm clear of the chest section at the chest level (0 on a body whose arm already clears); the cap is the most a relaxed arm rests away from a broad trunk; both declared, no opened source"
     },
-    "bideltoidResponse": {"fat": 0.05, "mus": 0.07, "reason": "the deltoid-to-deltoid width above the cited bone width: the same fat and muscle steps as the response table; no opened source"},
-    "jointResponse": {"fat": 0.02, "mus": 0, "reason": "bone ends barely change with fat and not at all with muscle; no opened source"},
-    "armRest": {"maxAbductionDeg": 25, "clearance": 0.002, "reason": "the arms hang from the shoulder joint centre, tilted outward in the frontal plane by the smallest angle that leaves the upper arm section 2 mm clear of the chest section at the chest level (0 on a body whose arm already clears); the cap is the most a relaxed arm rests away from a broad trunk; both declared, no opened source"},
-    "foot": {"heelHeightOfAnkleHeight": 0.65, "instepHeightOfAnkleHeight": 0.9, "reason": "heel (Achilles insertion) and instep heights as shares of the cited lateral malleolus height (S4); no opened source"},
-    "ratioRanges": {
-      "waistToHipGirth": {"min": 0.7, "max": 0.95},
-      "chestGirthOfStature": {"min": 0.48, "max": 0.6},
-      "reason": "ranges for the medium build of both sexes, from memory (typical adult waist-hip ratio and chest girth over stature); T0.1 cites neither; used by the guard in tests/skeleton-sections.test.ts"
+    "foot": {
+      "heelHeightOfAnkleHeight": 0.65,
+      "instepHeightOfAnkleHeight": 0.9,
+      "reason": "heel (Achilles insertion) and instep heights as shares of the cited lateral malleolus height (S4); no opened source"
     },
-    "reason": "cross-sections (spec 027 Fase 0): see each block"
+    "reason": "cross-sections (spec 027 Fase 0): the sourced sizes are in anthropometry.json body; this block keeps only what no opened source gives",
+    "childAnchor": {
+      "neckBaseCirc": "neckCirc",
+      "shoulderCirc": "bideltoid",
+      "biacromial": "bideltoid",
+      "hipBreadth": "bicristal",
+      "buttockDepth": "chestDepth",
+      "buttockCirc": "waistCirc",
+      "waistDepth": "chestDepth",
+      "forearmFlexed": "bicepsFlexed",
+      "wristCirc": "ankleCirc",
+      "lowerThighCirc": "thighCirc",
+      "bimalleolar": "ankleCirc",
+      "footBreadth": "handBreadth",
+      "mandibularBreadth": "headLength",
+      "faceHeight": "headLength",
+      "lowerFaceDepth": "headLength",
+      "midFaceDepth": "headLength",
+      "upperFaceDepth": "headLength",
+      "noseBreadth": "headLength",
+      "noseLength": "headLength",
+      "mouthWidth": "headLength",
+      "bizygomatic": "headLength",
+      "mentonSellion": "headLength",
+      "interpupillary": "headLength",
+      "reason": "a measure the child survey did not read: the adult sexes-mean value times the child/adult ratio of this read measure at the age (declared; the sexes are not told apart before 12 years because the survey and the Zagreb data show no difference)"
+    },
+    "headScale": {
+      "keys": ["headBreadth", "headLength", "headCirc", "bizygomatic", "mandibularBreadth", "faceHeight", "lowerFaceDepth", "midFaceDepth", "upperFaceDepth", "noseBreadth", "noseLength", "mouthWidth", "interpupillary"],
+      "exponent": 0.75,
+      "reason": "head and face sizes scale with (stature / reference stature) to this power, not isometrically: among adults of one sex the head grows much less than the stature (an isometric 1.93 m woman gets a 17.5 cm wide head, over the 16.5 cm of the NASA astronaut applicants); the exponent is declared, no opened source"
+    }
   },
-  "buildMassExponent": { "value": 2, "reason": "mass grows with the square of the build factor (width and depth); no opened source" }
+  "buildMassExponent": {"value": 2, "reason": "mass grows with the square of the build factor (width and depth); no opened source"}
 }

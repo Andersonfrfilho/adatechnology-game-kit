@@ -29,8 +29,12 @@ export type SegmentInertia = {
   readonly comFrom: string
 }
 
-/** The cross-section of a body part by a horizontal plane, in metres: breadth is left-right, depth front-back, girth the perimeter (an ellipse of that breadth and depth). */
-export type Cross = { readonly breadth: number; readonly depth: number; readonly girth: number }
+/**
+ * The cross-section of a body part by a horizontal plane, in metres: breadth is left-right, depth front-back, girth the perimeter of the section's shape. The shape is a
+ * superellipse `|2x/breadth|^shape + |2y/depth|^shape = 1`: `shape` 2 is an ellipse, larger is boxier (the limit is the rectangle of the breadth and depth). The torso
+ * levels whose breadth, depth and girth are all sourced take the exponent that makes the perimeter equal the sourced girth (`superellipsePerimeter`); the others are ellipses.
+ */
+export type Cross = { readonly breadth: number; readonly depth: number; readonly girth: number; readonly shape: number }
 export type TorsoLevelId = 'neckBase' | 'shoulders' | 'chest' | 'underbust' | 'waist' | 'iliacCrest' | 'hips'
 export const TORSO_LEVEL_IDS: readonly TorsoLevelId[] = ['neckBase', 'shoulders', 'chest', 'underbust', 'waist', 'iliacCrest', 'hips']
 /** A torso level: `height` is the level above the floor. `shoulders` is the acromion level (breadth = biacromial, bone), `chest` the nipple line, `underbust` the lower ribs, `hips` the trochanters. */
@@ -62,7 +66,13 @@ export type BodySections = {
   readonly torso: Readonly<Record<TorsoLevelId, TorsoSection>>
   readonly neck: Cross
   /** `length` is front-back (glabella to the back of the head), `height` vertex to chin. */
-  readonly head: { readonly breadth: number; readonly length: number; readonly height: number }
+  readonly head: {
+    readonly breadth: number
+    readonly length: number
+    readonly height: number
+    /** Face measures for the skin (not modelled here): bizygomatic and mandibular breadth, nasion-gnathion height, tragion depths of the lower, middle and upper face, nose breadth and length (nasion-subnasale), mouth width, interpupillary. */
+    readonly face: { readonly bizygomatic: number; readonly mandibular: number; readonly height: number; readonly lowerDepth: number; readonly midDepth: number; readonly upperDepth: number; readonly noseBreadth: number; readonly noseLength: number; readonly mouthWidth: number; readonly interpupillary: number }
+  }
   readonly upperArm: Readonly<Record<LimbStationId, LimbSection>>
   readonly forearm: Readonly<Record<LimbStationId, LimbSection>>
   readonly thigh: Readonly<Record<LimbStationId, LimbSection>>
@@ -136,7 +146,7 @@ export type BodyMeasures = {
   readonly estimated: readonly string[]
 }
 
-const { lengths, inertia } = ANTHROPOMETRY_REFERENCE
+const { lengths, inertia, body } = ANTHROPOMETRY_REFERENCE
 const pop = (sex: Sex): 'M' | 'F' => (sex === 'male' ? 'M' : 'F')
 
 /** A cited length fraction: the row of `id` at `landmark` and `source` for the sex (the male row when the source has no female one). */
@@ -180,9 +190,13 @@ const INERTIA_LANDMARK: Readonly<Record<SegmentId, string | undefined>> = {
 }
 
 const sectionTable = estimates.sections
-type Dims = Readonly<Record<string, readonly (number | null)[]>>
-type Response = Readonly<Record<string, { readonly fat: readonly number[]; readonly mus: readonly number[] }>>
-const NO_RESPONSE = { fat: [0, 0], mus: [0, 0] } as const
+const NORMAL_BMI = body.bmi.classCentres[1]!
+/** Bone breadths: sourced as skeletal sites, they do not move with fat. */
+const BONE_KEYS: ReadonlySet<string> = new Set(['biacromial', 'bimalleolar'])
+/** Head and face measures: they grow less than the stature (see `headScale` in estimates.json). */
+const HEAD_KEYS: ReadonlySet<string> = new Set(sectionTable.headScale.keys)
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v))
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
 
 /** Perimeter of an ellipse of this breadth and depth (Ramanujan). */
 const ellipseGirth = (breadth: number, depth: number): number => {
@@ -190,8 +204,122 @@ const ellipseGirth = (breadth: number, depth: number): number => {
   const b = depth / 2
   return Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)))
 }
-const cross = (breadth: number, depth: number): Cross => ({ breadth, depth, girth: ellipseGirth(breadth, depth) })
+const OCTANT_STEPS = 64
+/** Arc length of the superellipse of semi-axes a (along x) and b from (0, b) to the diagonal point: the slope stays below 1, so a uniform step in x is accurate (under 0.04% up to exponent 60). */
+const octantArc = (a: number, b: number, n: number): number => {
+  const xEnd = a * 2 ** (-1 / n)
+  let px = 0
+  let py = b
+  let length = 0
+  for (let i = 1; i <= OCTANT_STEPS; i++) {
+    const x = (xEnd * i) / OCTANT_STEPS
+    const y = b * (1 - (x / a) ** n) ** (1 / n)
+    length += Math.hypot(x - px, y - py)
+    px = x
+    py = y
+  }
+  return length
+}
+/** Perimeter of the superellipse of this breadth, depth and exponent (2 = ellipse, large = rectangle). */
+export const superellipsePerimeter = (breadth: number, depth: number, shape: number): number =>
+  shape === 2 ? ellipseGirth(breadth, depth) : 4 * (octantArc(breadth / 2, depth / 2, shape) + octantArc(depth / 2, breadth / 2, shape))
+/** The exponent range of a section shape: 2 is the ellipse, 60 is a rectangle to within a few tenths of a percent of its perimeter. */
+export const SHAPE_RANGE = { min: 2, max: 60 } as const
+/** The exponent in the range whose perimeter is the sourced girth (the end of the range when the girth is out of reach). */
+const solveShape = (breadth: number, depth: number, girth: number): number => {
+  if (girth <= superellipsePerimeter(breadth, depth, SHAPE_RANGE.min)) return SHAPE_RANGE.min
+  if (girth >= superellipsePerimeter(breadth, depth, SHAPE_RANGE.max)) return SHAPE_RANGE.max
+  let lo: number = SHAPE_RANGE.min
+  let hi: number = SHAPE_RANGE.max
+  for (let i = 0; i < 22; i++) {
+    const mid = (lo + hi) / 2
+    if (superellipsePerimeter(breadth, depth, mid) < girth) lo = mid
+    else hi = mid
+  }
+  return (lo + hi) / 2
+}
+/** The depth that gives the girth at this breadth and exponent (the girth grows with the depth). */
+const solveDepth = (breadth: number, girth: number, shape: number): number => {
+  let lo = breadth * 0.05
+  let hi = breadth * 20
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2
+    if (superellipsePerimeter(breadth, mid, shape) < girth) lo = mid
+    else hi = mid
+  }
+  return (lo + hi) / 2
+}
+const crossOf = (breadth: number, depth: number, shape: number): Cross => ({ breadth, depth, girth: superellipsePerimeter(breadth, depth, shape), shape })
 
+type StationSpec = {
+  readonly breadth?: string
+  readonly depth?: string
+  readonly girth?: string
+  readonly aspect?: Readonly<Record<Sex, number>>
+  readonly of?: string
+  readonly ratio?: Readonly<Record<Sex, readonly number[]>>
+  readonly depthOf?: string
+  readonly depthRatio?: Readonly<Record<Sex, number>>
+  readonly exponentOf?: string
+}
+const stationSpecs = sectionTable.stations as unknown as Readonly<Record<string, StationSpec>>
+const childAnchor = sectionTable.childAnchor as unknown as Readonly<Record<string, string>>
+const MEAN_AGES = body.child.ages
+
+const normalOf = (key: string, sex: Sex): number => {
+  const row = body.adult[key]?.[sex]
+  if (!row) throw new Error(`anthropometry.json body has no ${key}`)
+  return row.normal ?? row.byBmi?.[1] ?? row.p50 ?? row.mean
+}
+/** The child survey row of a measure with the one value the survey did not read (the 12-year head breadth) continuing the slope of the two before. */
+const childRow = (key: string): readonly number[] | undefined => {
+  const row = body.child.values[key]
+  return row?.map((v, i) => v ?? 2 * row[i - 1]! - row[i - 2]!) as readonly number[] | undefined
+}
+/** A measure of a child of 12 or under in millimetres at the survey's stature of that age (sexes combined). */
+const childBase = (key: string, sex: Sex, age: number): number => {
+  const row = childRow(key)
+  if (row) return lerpKeys(MEAN_AGES, row, age)
+  const anchor = childAnchor[key]
+  if (!anchor) throw new Error(`no child row and no anchor for ${key}`)
+  const mean = (k: string): number => (normalOf(k, 'male') + normalOf(k, 'female')) / 2
+  return (mean(key) * childBase(anchor, sex, age)) / mean(anchor)
+}
+/** Reference stature in millimetres at the age: the survey stature up to 12, then toward the adult one of the sex at 18. */
+const referenceStatureMm = (sex: Sex, age: number): number => {
+  const adult = body.referenceStatureMm[sex]
+  if (age >= 18) return adult
+  const child12 = body.child.statureM[MEAN_AGES.length - 1]!
+  return age <= 12 ? lerpKeys(MEAN_AGES, body.child.statureM, age) : lerp(child12, adult, (age - 12) / 6)
+}
+/** The body's BMI at this build: the normal-class centre at build 1, mass proportional to build to the exponent. */
+export const bmiOfBuild = (build: number): number => NORMAL_BMI * build ** estimates.buildMassExponent.value
+/** Relative response of a measure to the BMI: its class curve (the four class means, linear between the class centres and past the ends) over the normal class; 1 for a bone site or a measure with no class table. */
+const fatResponse = (key: string, sex: Sex, bmi: number): number => {
+  if (BONE_KEYS.has(key)) return 1
+  const follows = (sectionTable.fatFollows as unknown as Readonly<Record<string, string>>)[key] ?? key
+  const by = body.adult[follows]?.[sex].byBmi
+  if (!by) return 1
+  const c = body.bmi.classCentres
+  const x = Math.max(body.bmi.floor, bmi)
+  const i = x <= c[1]! ? 0 : x <= c[2]! ? 1 : 2
+  const at = by[i]! + ((by[i + 1]! - by[i]!) * (x - c[i]!)) / (c[i + 1]! - c[i]!)
+  return at / by[1]!
+}
+type Who = { readonly sex: Sex; readonly age: number; readonly stature: number; readonly bmi: number; readonly muscleStep: number }
+/** A sourced measure of this body in metres: the normal-class value of its sex (child table below 12, the two blended to 18), scaled by stature, moved by fat along the class curve and by muscle. */
+const measureOf = (key: string, who: Who): number => {
+  const { sex, age } = who
+  const w = age >= 18 ? 1 : age <= 12 ? 0 : (age - 12) / 6
+  const adult = normalOf(key, sex)
+  const normal = w >= 1 ? adult : w <= 0 ? childBase(key, sex, age) : lerp(childBase(key, sex, 12), adult, w)
+  const like = (sectionTable.muscleLike as unknown as Readonly<Record<string, string>>)[key] ?? key
+  const ratio = body.muscle[sex][like] ?? 1
+  const muscle = 1 + (ratio - 1) * who.muscleStep * clamp01((age - 12) / 6)
+  const stature = (who.stature * 1000) / referenceStatureMm(sex, age)
+  const grown = HEAD_KEYS.has(key) ? stature ** sectionTable.headScale.exponent : stature
+  return (normal * grown * fatResponse(key, sex, who.bmi) * muscle) / 1000
+}
 
 /**
  * The smallest angle (degrees, from 0 to the declared cap) the arm must hang away from the body in the frontal plane to clear the trunk: at each trunk level the arm
@@ -221,6 +349,9 @@ const armRestAbductionOf = (m: { readonly shoulderHeight: number; readonly biacr
   return maxAbductionDeg
 }
 
+/** The crotch section pressed to a breadth: the girth stays, the depth takes the rest. */
+const crotchAt = (breadth: number, section: Cross): Cross => ({ breadth, depth: solveDepth(breadth, section.girth, section.shape), girth: section.girth, shape: section.shape })
+
 /**
  * The body's measures from a table, not a scale: each length is a cited fraction of the stature (joint-centre rows for bones, surface rows for widths), the
  * head and limbs follow the age by declared estimates, the trunk takes the remainder so the stack closes on the stature, and `build` moves girths and mass only.
@@ -248,60 +379,81 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1, muscularity = 'me
   const hipHeight = ankleHeight + shank + thigh
   const cervicaleHeight = H - headAboveJoint - neck
   const trunk = cervicaleHeight - hipHeight
-  const biacromial = cited('biacromialBreadth', 'surface', 'S4', sex) * H
-  const hipBreadthCited = cited('hipBreadth', 'surface', 'S4', sex) * H
-  const hipJointSpacing = hipBreadthCited * estimates.fractions.hipJointSpacing.value
-  const headJointHeight = H - headAboveJoint
-  // adult index: ANSUR II mean mass over mean stature squared (S4: 85.5 kg at 1.756 m, 67.8 kg at 1.628 m)
-  const adultBmi = female ? 67.8 / 1.628 ** 2 : 85.5 / 1.756 ** 2
-  const massBmi = isAdult ? adultBmi : lerpKeys(estimates.age.keys, estimates.age.bmi.values.map((v) => v ?? adultBmi), age)
-  const mass = massBmi * H * H * build ** estimates.buildMassExponent.value
-  if (!(muscularity in sectionTable.muscularity)) throw new RangeError(`muscularity ${String(muscularity)} must be one of ${MUSCULARITIES.join(', ')}`)
   const S = sectionTable
-  const scale = H / (female ? S.reference.stature.female : S.reference.stature.male)
-  const dims = (female ? S.dims.female : S.dims.male) as Dims
-  const response = S.response as unknown as Response
-  const fatStep = build - 1
+  if (!(muscularity in S.muscularity)) throw new RangeError(`muscularity ${String(muscularity)} must be one of ${MUSCULARITIES.join(', ')}`)
+  const bmi = bmiOfBuild(build)
   const muscleStep = S.muscularity[muscularity]
-  const trunkDepthAge = isAdult ? 1 : at(estimates.age.torsoDepth, 1)
-  /** One station: the table breadth (or the cited one when the table has `null`) and depth, each moved by the fat and muscle response of the station. */
-  const station = (key: string, citedBreadth = 0, depthFactor = 1): Cross => {
-    const [b, d] = dims[key]!
-    const r = response[key] ?? NO_RESPONSE
-    const breadth = (b === null || b === undefined ? citedBreadth : b * 0.01 * scale) * (1 + r.fat[0]! * fatStep + r.mus[0]! * muscleStep)
-    return cross(breadth, d! * 0.01 * scale * depthFactor * (1 + r.fat[1]! * fatStep + r.mus[1]! * muscleStep))
+  const who: Who = { sex, age, stature: H, bmi, muscleStep }
+  // bone sites: the normal-class build and no muscle, whatever the body
+  const bone: Who = { ...who, bmi: NORMAL_BMI, muscleStep: 0 }
+  const v = (key: string): number => measureOf(key, who)
+  const biacromial = measureOf('biacromial', bone)
+  const hipJointSpacing = measureOf('hipBreadth', bone) * estimates.fractions.hipJointSpacing.value
+  const headJointHeight = H - headAboveJoint
+  // the mass of an adult is the BMI of the build (the normal-class centre at build 1) over the stature squared; a child keeps the declared index of the age
+  const massBmi = isAdult ? NORMAL_BMI : lerpKeys(estimates.age.keys, estimates.age.bmi.values.map((value) => value ?? NORMAL_BMI), age)
+  const mass = massBmi * H * H * build ** estimates.buildMassExponent.value
+  // the bone ends and the hand thickness are declared at the adult reference stature and scale with the stature, whatever the age
+  const scale = (H * 1000) / body.referenceStatureMm[sex]
+  const fatStep = build - 1
+  const sideOf = <T,>(table: Readonly<Record<Sex, T>>): T => table[sex]
+  const memo = new Map<string, Cross>()
+  /** One station from the sourced measures its spec names: all three give the exponent; girth or breadth with a declared aspect give an ellipse; `of` and the iliac crest are declared ratios of a sourced station. */
+  const stationOf = (id: string): Cross => {
+    const known = memo.get(id)
+    if (known) return known
+    const spec = stationSpecs[id]
+    if (!spec) throw new Error(`no station ${id}`)
+    let out: Cross
+    if (spec.of) {
+      const base = stationOf(spec.of)
+      const [rb, rd] = sideOf(spec.ratio!) as readonly [number, number]
+      out = crossOf(base.breadth * rb, base.depth * rd, base.shape)
+    } else if (spec.exponentOf) {
+      // the depth is the declared one: it never exceeds the sourced breadth (a pelvis is broader than deep)
+      const breadth = v(spec.breadth!)
+      out = crossOf(breadth, Math.min(breadth, stationOf(spec.depthOf!).depth * sideOf(spec.depthRatio!)), stationOf(spec.exponentOf).shape)
+    } else if (spec.breadth && spec.depth && spec.girth) {
+      const breadth = v(spec.breadth)
+      const depth = v(spec.depth)
+      out = crossOf(breadth, depth, solveShape(breadth, depth, v(spec.girth)))
+    } else if (spec.girth) {
+      const aspect = sideOf(spec.aspect!)
+      const breadth = v(spec.girth) / superellipsePerimeter(1, aspect, 2)
+      out = crossOf(breadth, breadth * aspect, 2)
+    } else {
+      const breadth = v(spec.breadth!)
+      out = crossOf(breadth, breadth * sideOf(spec.aspect!), 2)
+    }
+    memo.set(id, out)
+    return out
   }
   const spanC7 = cervicaleHeight - hipHeight
   const level = (id: TorsoLevelId): TorsoSection => {
-    const base = station(`torso.${id}`, id === 'shoulders' ? biacromial : hipBreadthCited, trunkDepthAge)
-    const height =
-      id === 'neckBase' ? cervicaleHeight : id === 'shoulders' ? cited('shoulderHeight', 'surface', 'S4', sex) * H : hipHeight + S.levelAtTrunk[id] * spanC7
-    return { ...base, height }
+    const height = id === 'neckBase' ? cervicaleHeight : id === 'shoulders' ? cited('shoulderHeight', 'surface', 'S4', sex) * H : hipHeight + S.levelAtTrunk[id] * spanC7
+    return { ...stationOf(`torso.${id}`), height }
   }
   const torso = {} as Record<TorsoLevelId, TorsoSection>
   for (const id of TORSO_LEVEL_IDS) torso[id] = level(id)
   const limbOf = (id: LimbId): Record<LimbStationId, LimbSection> => {
     const out = {} as Record<LimbStationId, LimbSection>
-    for (const st of LIMB_STATION_IDS) {
-      const section = station(`${id}.${st}`)
-      out[st] = { ...section, at: S.limbStationAt[id][st] }
-    }
+    for (const st of LIMB_STATION_IDS) out[st] = { ...stationOf(`${id}.${st}`), at: S.limbStationAt[id][st] }
     return out
   }
   const upperArmSections = limbOf('upperArm')
   const forearmSections = limbOf('forearm')
   const shankSections = limbOf('shank')
   const thighSections = limbOf('thigh')
-  // thighs press against each other at the crotch: the breadth stops at the spacing of the hip joints and the rest of the fat goes into depth
-  if (thighSections.proximal.breadth > hipJointSpacing) thighSections.proximal = { ...cross(hipJointSpacing, thighSections.proximal.depth), at: thighSections.proximal.at }
-  const headLength = (cited('headLength', 'surface', 'S4', sex) * H * headHeight) / (cited('headHeight', 'surface', 'S1', sex) * H)
-  const headBreadth = headHeight * estimates.fractions.headBreadthOfHeadHeight.value
-  const jointTable = (female ? S.joints.female : S.joints.male) as Readonly<Record<JointSizeId, number>>
+  // thighs press against each other at the crotch: the breadth stops at the spacing of the hip joints and the rest of the girth goes into depth
+  const crotch = thighSections.proximal
+  if (crotch.breadth > hipJointSpacing) thighSections.proximal = { ...crotchAt(hipJointSpacing, crotch), at: crotch.at }
+  const headLength = v('headLength')
+  const headBreadth = v('headBreadth')
+  const jointTable = sideOf(S.joints) as Readonly<Record<JointSizeId, number>>
   const handLength = cited('hand', 'surface', 'S4', sex) * H
-  const [handBreadthCm, handThicknessCm] = dims.hand as [number, number]
-  const handBreadth = handBreadthCm * 0.01 * scale * (1 + response.hand!.fat[0]! * fatStep)
-  const handThickness = handThicknessCm * 0.01 * scale * (1 + response.hand!.fat[1]! * fatStep)
-  const knuckle = jointTable.knuckle * 0.01 * scale * (1 + S.jointResponse.fat * fatStep)
+  const handBreadth = v('handBreadth') * (1 + S.handResponse.fat[0]! * fatStep)
+  const handThickness = v('handBreadth') * sideOf(S.handThicknessOfBreadth) * (1 + S.handResponse.fat[1]! * fatStep)
+  const knuckle = (jointTable.knuckle * 0.01 * scale)
   // the four roots span the metacarpal heads: the breadth less one knuckle, centre to centre, in three steps
   const fingerSpacing = (handBreadth - knuckle) / 3
   // a ball joint must fit inside the limb beside it: never larger than the smaller of breadth and depth of the sections there
@@ -316,11 +468,27 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1, muscularity = 'me
     knuckle: Math.min(fingerSpacing, handThickness),
   }
   const joints = {} as Record<JointSizeId, number>
-  for (const id of JOINT_SIZE_IDS) joints[id] = Math.min(jointTable[id] * 0.01 * scale * (1 + S.jointResponse.fat * fatStep), jointLimit[id])
+  for (const id of JOINT_SIZE_IDS) joints[id] = Math.min(id === 'ankle' ? measureOf('bimalleolar', bone) : jointTable[id as Exclude<JointSizeId, 'ankle'>] * 0.01 * scale, jointLimit[id])
   const sections: BodySections = {
     torso,
-    neck: station('neck'),
-    head: { breadth: headBreadth, length: headLength, height: headHeight },
+    neck: stationOf('neck'),
+    head: {
+      breadth: headBreadth,
+      length: headLength,
+      height: headHeight,
+      face: {
+        bizygomatic: measureOf('bizygomatic', bone),
+        mandibular: measureOf('mandibularBreadth', bone),
+        height: measureOf('faceHeight', bone),
+        lowerDepth: measureOf('lowerFaceDepth', bone),
+        midDepth: measureOf('midFaceDepth', bone),
+        upperDepth: measureOf('upperFaceDepth', bone),
+        noseBreadth: measureOf('noseBreadth', bone),
+        noseLength: measureOf('noseLength', bone),
+        mouthWidth: measureOf('mouthWidth', bone),
+        interpupillary: measureOf('interpupillary', bone),
+      },
+    },
     upperArm: upperArmSections,
     forearm: forearmSections,
     thigh: thighSections,
@@ -328,7 +496,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1, muscularity = 'me
     hand: { breadth: handBreadth, thickness: handThickness, length: handLength, fingerBreadth: joints.knuckle, thumbBreadth: joints.knuckle * estimates.fractions.thumbBreadthOfKnuckle.value, fingerSpacing },
     foot: {
       length: cited('footLength', 'surface', 'S4', sex) * H,
-      breadth: cited('footBreadth', 'surface', 'S1', sex) * H,
+      breadth: measureOf('footBreadth', bone),
       heelHeight: ankleHeight * S.foot.heelHeightOfAnkleHeight,
       instepHeight: ankleHeight * S.foot.instepHeightOfAnkleHeight,
     },
@@ -343,14 +511,14 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1, muscularity = 'me
     calf: sections.shank.mid.girth,
     upperArm: sections.upperArm.mid.girth,
     forearm: sections.forearm.proximal.girth,
-    head: ellipseGirth(headBreadth, headLength),
+    head: v('headCirc'),
   }
   const segments = {} as Record<SegmentId, SegmentInertia>
   for (const id of SEGMENT_IDS) {
     const row = inertiaRow(id, sex, INERTIA_LANDMARK[id])
     segments[id] = { mass: row.massFraction * mass, comFraction: row.comFraction, comFrom: row.comLandmark }
   }
-  const estimated = ['neck', 'headJointHeight', 'hipJointSpacing', 'eyeHeight', 'girths', 'headBreadth', 'sections']
+  const estimated = ['neck', 'headJointHeight', 'hipJointSpacing', 'eyeHeight', 'sections.underbust', 'sections.iliacCrest', 'sections.limbAspects']
   if (!isAdult) estimated.push('headHeight', 'shank', 'thigh', 'upperArm', 'forearm', 'mass')
   return {
     stature: H,
@@ -369,7 +537,8 @@ export const bodyMeasuresOf = ({ stature, sex, age, build = 1, muscularity = 'me
     handLength,
     footLength: sections.foot.length,
     biacromial,
-    bideltoid: cited('shoulderBreadth', 'surface', 'S4', sex) * H * (1 + S.bideltoidResponse.fat * fatStep + S.bideltoidResponse.mus * muscleStep),
+    // the deltoids cannot be closer than the acromia: below the thinnest sourced class the weak step would take them there
+    bideltoid: Math.max(v('bideltoid'), biacromial),
     bitrochanteric: torso.hips.breadth,
     hipJointSpacing,
     headHeight,
