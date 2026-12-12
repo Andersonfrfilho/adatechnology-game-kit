@@ -61,8 +61,8 @@ Aceite de toda task:
 > 🤖 Modelo: `sonnet` (`T4.1` é 🧠 — `opus`)
 
 - [x] T4.1 🧠 Criar `attachPowerNetworks` em `packages/game-kit-scene/src/power-networks.ts` (implementando `PoleDestructionPort` sobre `KitWorld.destruction` + `KitWorld.physics`, ligando `PowerNetworkRuntime` ↔ `houses.setLotGrid` ↔ `lamps` ↔ `traffic_signal` ↔ `cctv`, e unificando com `createStreetUnderground` / `createStreetLeaks`).
-- [ ] T4.2 Presets de composição em `game-kit-scene` (`composeCity`, `composeVillage`, `composeNeighborhood`, `composeHighway`) + exemplo atualizado em `examples/reference-district`.
-- [ ] T4.3 Cenários integrados no `examples/interactables-test-area` e `examples/urban-test-area`:
+- [x] T4.2 Presets de composição em `game-kit-scene` (`composeCity`, `composeVillage`, `composeNeighborhood`, `composeHighway`) + exemplo atualizado em `examples/reference-district`.
+- [x] T4.3 Cenários integrados no `examples/interactables-test-area` e `examples/urban-test-area`:
       1. Tiro no isolador rompe só um vão e apaga ramal/casas downstream;
       2. Colisão de veículo em poste de concreto (exposição de vergalhão) / aço (dobra tubular) arrasta cabos e derruba/puxa poste vizinho ou `service_mast` da casa;
       3. Explosão em cratera rompe banco de dutos enterrados ao lado do esgoto e apaga rua + semáforos, mantendo `solar_lamp` aceso;

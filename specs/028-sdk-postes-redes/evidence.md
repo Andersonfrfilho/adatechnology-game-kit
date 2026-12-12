@@ -64,3 +64,20 @@ Branch `feat/sdk-postes-redes-028` = trabalho da sessão (T0.1–T3.3) cherry-pi
 
 - Modelos de `tasks.md` trocados para os degraus do dono (`flash`→`sonnet`, `flash_lite`→`haiku`, `pro`→`opus`); a tabela acima guarda os nomes de quando cada task rodou.
 - O PR #824 (T4.1) foi mesclado na branch do PR #822 **depois** que o #822 já estava na `main`: os 3 commits do T4.1 nunca chegaram à `main`. Esta branch parte da `main` e traz esses 3 commits por `cherry-pick` (`attachPowerNetworks`, duto enterrado no `game-urban-three`, notas), então o PR leva T4.1 + T4.2 + T4.3.
+
+## T4.2 e T4.3 — o que entregou, o que ficou aberto (sonnet)
+
+| Task | Modelo | Resumo | Gates |
+|---|---|---|---|
+| T4.2 | `sonnet` | `compose.ts` em `game-kit-scene`: `composeCity`/`composeVillage`/`composeNeighborhood`/`composeHighway` sobre `composeCityNetworks` (que ganhou `avoid`); `reference-district` monta as redes por `composeNeighborhood` (saída igual à do `generateNetworks` do plano dele) e liga `attachPowerNetworks` (subsolo da rua corta na mesma rede, `District.power`) | `compose.test.ts` (5), `reference-district` (160), typecheck, eslint |
+| T4.3 | `sonnet` | explosão alcança poste Tier 0 (`PoleDestructionPort.applyBlast`; `hitByBlast` recebe `energy`; `attachPowerNetworks` ouve `blast`/`explode` e tem `blast()`); a porta do `interactables-test-area` saiu e a sala usa `createKitPoleDestructionPort` (`PoleWorldHost`); `tests/power-scenarios.test.ts` roda os 4 cenários em mundo real | `game-kit-scene` (373), `game-urban-three` (189), `game-urban` (302), `game-contracts` (161), `check:packages`, `check:layers`, `kit-audit --check`, `typecheck:scripts` |
+
+Decisões e limites medidos:
+- **Aviso de explosão**: o mundo só emite `blast` quando a explosão tem abrigo, fragmentos ou confinamento ligados (`blast-shelter.test.ts` exige que a explosão simples não emita), e `explode` só para peça explosiva. Emitir `blast` sempre mudaria os goldens de eventos de `game-destruction` (12 falhas medidas), então não foi feito; um host cuja explosão não avisa chama `pack.blast(...)`.
+- **Porta sem evento `piece`**: o renderer da sala de testes não expõe `on('piece')` e `room.ts` só diminui; a porta acha a peça solta pelo primeiro evento do objeto (a malha da peça é filha de uma malha do poste) e dorme pela etiqueta `destructionObject` das malhas.
+- **Cenário 1 (isolador)**: o tiro quebra o isolador (`fracture`) e corta os vãos presos àquele poste (os cabos se prendem ao mastro, não ao isolador): a casa a jusante apaga, a de montante não. Cortar só um dos dois vãos do poste pede âncora por isolador em `pole-promotion.ts`: aberto.
+- **Cenário 2 (veículo)**: 1,5 t a 54 km/h (168,75 kJ) no mastro: poste de concreto fratura e expõe o vergalhão (`expose`), o de aço dobra (`bend`) e não expõe; o poste cai e apaga o que pendura nele. Aberto: o poste vizinho em pé **não** é promovido nem derrubado (medido: 0 vizinhos no mundo após 120 passos; a tração do cabo da parte que cai não passa de `neighborWakePullN` e o mundo de destruição não recebe carga lateral estática). A tração estática de cabo sobre poste em pé segue sem modelo: pede carga lateral estática em `game-destruction` (dono), decisão fora desta task.
+- **Cenário 3 (cratera)**: o golpe no solo corta o duto, a rede da rua apaga casas, semáforo (`off`) e câmera, e o poste solar (`offGrid`) segue aceso.
+- **Cenário 4 (torre 230 kV)**: carga na perna do primeiro vão: mais de um `collapse` e `detach` em sequência, o nó da torre apaga.
+- Revisores `engenheiro-estrutural` e `revisor-z-fighting` não rodaram: nenhuma geometria nem caminho de carga mudou nestas tasks. Sem afirmação de desempenho.
+- Falta: T5.1–T5.4 (guardas de catálogo, custos, revisão dos agentes, salas no navegador com prints).
