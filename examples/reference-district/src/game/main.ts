@@ -1,11 +1,12 @@
 import type * as THREE_NS from 'three'
 
 import { createFixedFootprintRainCover } from '@adatechnology/game-contracts'
+import { CELL } from '@adatechnology/game-crowd'
 import { createKitWorkers } from '@adatechnology/game-kit-defaults'
 import { createKitWorld, createLoading } from '@adatechnology/game-kit-defaults/world'
 import { sourceSpawn } from '@adatechnology/game-workers'
 
-import { createDistrictGrid, createHorde } from './assemble/horde'
+import { VEHICLE_HEIGHT, createDistrictGrid, createHorde } from './assemble/horde'
 import { createHouses, planLots } from './assemble/houses'
 import { createDistrictHud } from './assemble/hud'
 import { createPlayerRig } from './assemble/player'
@@ -116,6 +117,7 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
   const mapPower = attachPowerNetworks(world, { THREE, generated: networks, drawn: lines.drawn, houses, lamps: lines.drawn, modularPoles: new Map(urban.modularPoles.list().map((spec) => [spec.id, spec])), scene })
   // the street of the preset: the networks' underground answering the blows (cut in the same grid), the rain running along each street, the parking (game-kit-defaults)
   const street = attachStreet(world, { THREE, generated: networks, streets: streetSpecsOf({ plan, generated: networks, lots }), houses, lamps: lines.drawn, power: mapPower.grid, weather: () => weather.weather.sample(), seed: site.seed, scene })
+  for (const [x0, z0, x1, z1] of street.footprints) grid.fillRect(x0, z0, x1, z1, CELL.SOLID, VEHICLE_HEIGHT)
   const { sewers, leaks } = street as typeof street & { readonly sewers: NonNullable<typeof street.sewers>; readonly leaks: NonNullable<typeof street.leaks> }
 
   const nightFactor = isNight ? 1 : 0

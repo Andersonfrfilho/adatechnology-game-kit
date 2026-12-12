@@ -219,6 +219,7 @@ export function createVehiclesThree(THREE: typeof THREE_NS, options: VehiclesThr
     group.userData.damageables = damageables
     group.userData.key = key
     group.userData.quality = quality
+    group.userData.color = color
     return {
       key,
       quality,

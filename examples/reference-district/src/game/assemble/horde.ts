@@ -18,7 +18,8 @@ import type { Site } from '../site'
 /** The nav grid is as big as the district: a cell is half a metre, and the horde's physics copies its occupancy every step. */
 const NAV_GRID_SIZE = 480
 const CROWD_CAPACITY_MARGIN = 64
-const VEHICLE_HEIGHT = 1.6
+/** How high a parked vehicle stands in the walk grid, metres. */
+export const VEHICLE_HEIGHT = 1.6
 const BODY_BAKE_SEED = 11
 
 export type Horde = {
