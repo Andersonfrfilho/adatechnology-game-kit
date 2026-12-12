@@ -1,5 +1,17 @@
 # @adatechnology/game-characters-three
 
+## 0.24.0
+
+### Minor Changes
+
+- cd62457: Uma convenção só de lados no corpo (spec 027): o personagem olha para +z, a esquerda dele é +x e a direita −x. As chaves de pose (`armL/armR`, `elbL/elbR`, `armLz/armRz`, `legL/legR`, `kneeL/kneeR`), os canais dos clipes, `mirrorPoseClip`, as posturas dos mortos-vivos e os cortes do construtor chamam de esquerdo o membro que está em +x (antes o braço em +x se chamava `armR` e a perna em −x `legL`). O rig ganha os campos nomeados `armL`, `armR`, `legL` e `legR` (nenhum índice de lista carrega lado); `RestPose` e `GaitSample` passam de lista para `{ L, R }`. Nenhuma pose, tamanho ou desenho muda: os hashes de matriz de todos os nós de cada clipe, marcha e estado do avatar ficam idênticos.
+
+### Patch Changes
+
+- Updated dependencies [cd62457]
+  - @adatechnology/game-characters@0.3.0
+  - @adatechnology/game-characters-people@0.7.0
+
 ## 0.23.0
 
 ### Minor Changes

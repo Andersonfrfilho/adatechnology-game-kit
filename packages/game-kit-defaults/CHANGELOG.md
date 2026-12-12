@@ -1,5 +1,24 @@
 # @adatechnology/game-kit-defaults
 
+## 1.9.0
+
+### Minor Changes
+
+- b62b498: Every fire draws its flames and smoke in the one puff layer, the Lab's faceted 3D standard: the lasting fires (hearth, campfire, burning parts, cars, a molotov's burning stain) no longer go to a second soft see-through layer (`vfx-puffs-soft`). Removed `Puff.soft`, `LASTING_SMOKE_OPACITY` and `VfxRendererOptions.lastingSmokeOpacity`; the lasting fire keeps its flames and light sized by what burns.
+
+  The look of that layer is configured by `VfxRendererOptions.puffLook` (`PuffLook`: `flameOpacity`, `smokeOpacity`, `writesDepth`, `detail`; default the Lab's opaque faceted look) and `KitWorldOptions.fireLook`; the preset `LIGHT_SMOKE` gives the light translucent smoke of checklist 10.16.
+
+### Patch Changes
+
+- Updated dependencies [cd62457]
+- Updated dependencies [b62b498]
+  - @adatechnology/game-characters-people@0.7.0
+  - @adatechnology/game-vfx@0.25.1
+  - @adatechnology/game-vfx-three@0.12.0
+  - @adatechnology/game-crowd@0.8.26
+  - @adatechnology/game-destruction-three@1.12.5
+  - @adatechnology/game-fluids-three@0.6.30
+
 ## 1.8.3
 
 ### Patch Changes
