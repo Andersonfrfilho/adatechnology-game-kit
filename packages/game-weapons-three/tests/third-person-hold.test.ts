@@ -33,7 +33,7 @@ describe('the gun on the body in third person', () => {
     room.setTool(id)
     for (let frame = 0; frame < 90; frame++) room.update(1 / 60)
     avatar.root.updateMatrixWorld(true)
-    const shoulder = (avatar.rig.arms[1]!.g as unknown as THREE.Object3D).getWorldPosition(new THREE.Vector3())
+    const shoulder = (avatar.rig.armR.g as unknown as THREE.Object3D).getWorldPosition(new THREE.Vector3())
     // the grip is where `BODY_HOLD` puts it against the pocket: a shouldered gun's a little under the bore, which is 5 cm over the pocket; a handgun's 4 cm under it
     const grip = room.handState().targets!.R!.position
     expect(grip[1] - shoulder.y, 'the weapon hand\'s grip is not raised over the shoulder').toBeLessThan(0.02)

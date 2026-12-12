@@ -1,7 +1,7 @@
 export { walkCadence, walkGait, strideFor } from './stride'
 export type { Stride, StrideParams } from './stride'
 export { CASCADE, INSTANCE_POSES, decodePoseHeight, emptySample, encodePoseHeight } from './profile'
-export type { CascadeJoint, GaitProfile, GaitSample, InstancePose, JointAngles, LegAngles, RestPose } from './profile'
+export type { CascadeJoint, GaitProfile, GaitSample, InstancePose, JointAngles, LegAngles, RestPose, Sided } from './profile'
 export { animateProfile } from './animate'
 export type { AnimateProfileParams } from './animate'
 export { lerpPose, stepCascade } from './cascade'

@@ -36,7 +36,7 @@ await tab.evaluate(() => {
   const room = window.__testRoom
   const avatar = /** @type {PlayerRoomAvatar} */ (room.avatar).avatar
   /** @typedef {import('three').Object3D} Node */
-  const rig = /** @type {{ headG: Node; upper: Node; arms: { el: Node }[]; legs: { g: Node }[] }} the rig's nodes are three.js objects */ (/** @type {unknown} */ (avatar.rig))
+  const rig = /** @type {{ headG: Node; upper: Node; armL: { el: Node }; armR: { el: Node }; legs: { g: Node }[] }} the rig's nodes are three.js objects */ (/** @type {unknown} */ (avatar.rig))
   const Hd = rig.headG.children[0]
   // the eyes of the builder, in the head's own frame (best-builder: eyes at y 1.815, z about 0.16)
   const EYES = new T.Vector3(0, 1.815, 0.16)
@@ -82,7 +82,7 @@ await tab.evaluate(() => {
         if (!o.isMesh || hidden.includes(o)) return
         box.setFromObject(o)
         const d = box.distanceToPoint(camera.position)
-        out.push({ d, at: o.parent === rig.arms[0].el || o.parent === rig.arms[1].el ? 'forearm' : rig.upper.getObjectById(o.id) ? 'upper' : rig.legs.some((/** @type {{ g: Node }} */ l) => l.g.getObjectById(o.id)) ? 'leg' : 'other' })
+        out.push({ d, at: o.parent === rig.armL.el || o.parent === rig.armR.el ? 'forearm' : rig.upper.getObjectById(o.id) ? 'upper' : rig.legs.some((/** @type {{ g: Node }} */ l) => l.g.getObjectById(o.id)) ? 'leg' : 'other' })
       })
       return out.sort((a, b) => a.d - b.d).slice(0, 3).map((x) => ({ at: x.at, d: Math.round(x.d * 1000) / 1000 }))
     },

@@ -46,7 +46,7 @@ describe('a tool carried at rest in two hands, third person: the working arm dra
         for (let frame = 0; frame < 90; frame++) room.update(1 / 60)
         avatar.root.updateMatrixWorld(true)
         const arm = (side: 'R' | 'L'): { shoulder: THREE.Vector3; elbow: THREE.Vector3; wrist: THREE.Vector3; palm: THREE.Vector3 } => {
-          const bones = side === 'R' ? avatar.rig.arms[1]! : avatar.rig.arms[0]!
+          const bones = side === 'R' ? avatar.rig.armR : avatar.rig.armL
           const upper = bones.g as unknown as THREE.Object3D
           const elbow = bones.el as unknown as THREE.Object3D
           const group = elbow.getObjectByName(`hand_group_${side}`)!

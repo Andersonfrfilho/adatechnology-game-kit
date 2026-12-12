@@ -63,8 +63,8 @@ describe('accessory registries', () => {
     const base = { skin: 0xc49070, hair: { s: 'short', c: 0x222222 }, top: { c: 0x445566, sl: 'long' }, pants: { c: 0x333333 }, shoes: 0x111111 }
     const near = createPersonBuilder(THREE, { detail: 0 }).build(base)
     const far = createPersonBuilder(THREE, { detail: 1 }).build(base)
-    expect(near.arms[0].fingers).toHaveLength(8)
-    expect(far.arms[0].fingers).toHaveLength(0)
+    expect(near.armL.fingers).toHaveLength(8)
+    expect(far.armL.fingers).toHaveLength(0)
     expect(snapshotScene(near.root).objects - snapshotScene(far.root).objects).toBe(2 * (4 * 5 + 3))
   })
 })

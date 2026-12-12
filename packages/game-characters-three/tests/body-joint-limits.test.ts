@@ -111,7 +111,7 @@ const collect = (): Source[] => {
     for (const life of [0, 1, 2]) observe(posture, bestRig({ type: card.name, seed: 2, life }).rig, life)
     sources.push(posture)
   }
-  for (const [id, spec] of [['legs-cut', { cut: { legs: true } }], ['arm-and-leg-cut', { cut: { armR: true, armL: true, legs: true } }]] as const) {
+  for (const [id, spec] of [['legs-cut', { cut: { legs: true } }], ['arm-and-leg-cut', { cut: { armL: true, armR: true, legs: true } }]] as const) {
     const source = newSource(`body/${id}`)
     const made = createBestBuilder(THREE, { types: cards, random: () => 0.5 }).build({ type: cards[0]!.name, seed: 2, ...spec })
     const rig = made.userData.rig as RichRig

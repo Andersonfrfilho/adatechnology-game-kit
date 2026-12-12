@@ -115,7 +115,7 @@ describe('human moves (Elenco)', () => {
 })
 
 type Posture = Partial<{ s: number; lean: number; armL: number; armR: number; elbL: number; elbR: number; legL: number; legR: number; kneeL: number; kneeR: number; headX: number; headZ: number; drop: number; noLegs: boolean }>
-const BASE = { s: 1, lean: 0.15, armL: -1.15, armR: -0.85, elbL: -0.25, elbR: -0.4, legL: -0.15, legR: 0.25, kneeL: 0.15, kneeR: 0.35, headX: 0.08, headZ: 0.22, drop: -0.02 }
+const BASE = { s: 1, lean: 0.15, armR: -1.15, armL: -0.85, elbR: -0.25, elbL: -0.4, legR: -0.15, legL: 0.25, kneeR: 0.15, kneeL: 0.35, headX: 0.08, headZ: 0.22, drop: -0.02 }
 const PHASE = 0.7
 
 type PoseEvent = { data: { type: string; time: number; hipY: number; upper: number[]; head: number[]; arms: number[][]; legs: number[][] } }
@@ -133,21 +133,17 @@ describe('G-gait (rig, pure part): the Bestiário animate0 as numbers', () => {
         hipY: posture.drop * posture.s,
         lean: posture.lean,
         headX: posture.headX,
-        arms: [
-          { shoulder: posture.armR, elbow: posture.elbR },
-          { shoulder: posture.armL, elbow: posture.elbL },
-        ],
-        legs: [
-          { hip: lost ? 1.45 : posture.legL, knee: posture.kneeL, lost },
-          { hip: lost ? 1.45 : posture.legR, knee: posture.kneeR, lost },
-        ],
+        arms: { L: { shoulder: posture.armL, elbow: posture.elbL }, R: { shoulder: posture.armR, elbow: posture.elbR } },
+        legs: { L: { hip: lost ? 1.45 : posture.legL, knee: posture.kneeL, lost }, R: { hip: lost ? 1.45 : posture.legR, knee: posture.kneeR, lost } },
       }
       const sample = animateProfile({ profile: type.gait as GaitProfile, rest, time: data.time, phase: PHASE })
       expect(round4(sample.hipY ?? rest.hipY)).toBe(data.hipY)
       expect([sample.upper.x ?? rest.lean, sample.upper.y ?? 0, sample.upper.z ?? 0].map(round4)).toEqual(data.upper)
       expect([sample.head.x ?? rest.headX, sample.head.y ?? 0, posture.headZ].map(round4)).toEqual(data.head)
-      expect(rest.arms.map((arm, index) => [sample.arms[index]!.shoulder ?? arm.shoulder, sample.arms[index]!.elbow ?? arm.elbow].map(round4))).toEqual(data.arms)
-      const legs = rest.legs.map((leg, index) => (leg.lost ? [0, 0] : [sample.legs[index]!.hip ?? leg.hip, sample.legs[index]!.knee ?? leg.knee].map(round4)))
+      // the page's golden lists the arms +x first and the legs -x first
+      const arms = (['L', 'R'] as const).map((side) => [sample.arms[side].shoulder ?? rest.arms[side].shoulder, sample.arms[side].elbow ?? rest.arms[side].elbow].map(round4))
+      expect(arms).toEqual(data.arms)
+      const legs = (['R', 'L'] as const).map((side) => (rest.legs[side].lost ? [0, 0] : [sample.legs[side].hip ?? rest.legs[side].hip, sample.legs[side].knee ?? rest.legs[side].knee].map(round4)))
       expect(legs).toEqual(data.legs)
     })
   }

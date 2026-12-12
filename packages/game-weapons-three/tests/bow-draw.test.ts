@@ -38,7 +38,7 @@ const setupRoom = (camera: Camera, dominant: Side): Setup => {
   // the palm of the body's hand (third person): the wrist plus the palm's reach along the hand group's -y
   const palm = (side: Side): THREE.Vector3 | null => {
     if (camera !== 'third') return null
-    const arm = side === 'R' ? avatar.rig.arms[1]! : avatar.rig.arms[0]!
+    const arm = side === 'R' ? avatar.rig.armR : avatar.rig.armL
     const group = (arm.el as unknown as THREE.Object3D).getObjectByName(`hand_group_${side}`)
     if (!group) return null
     avatar.root.updateMatrixWorld(true)

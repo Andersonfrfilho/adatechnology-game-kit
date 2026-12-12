@@ -61,7 +61,7 @@ describe('a bow in hand while the other hand takes an arrow from the floor', () 
       room.look([lying.x, 1.5, lying.z + 1.2], lying.toArray())
       for (let frame = 0; frame < 30; frame++) room.update(1 / 60)
 
-      const fist = (avatar.rig.arms[0]!.el as unknown as THREE.Object3D).getObjectByName('hand_group_L')!
+      const fist = (avatar.rig.armL.el as unknown as THREE.Object3D).getObjectByName('hand_group_L')!
       const grip = riserGrip(room)
       const inFist = (): THREE.Vector3 => {
         avatar.root.updateMatrixWorld(true)

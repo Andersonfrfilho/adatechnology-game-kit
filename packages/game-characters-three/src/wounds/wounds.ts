@@ -32,7 +32,7 @@ export type WoundsOptions = {
 type State = {
   readonly body: WoundBody
   readonly pendulums: Pendulum[]
-  readonly limp: [boolean, boolean]
+  readonly limp: Record<'L' | 'R', boolean>
   readonly gone: Set<SegmentId>
   dead: boolean
   crawling: boolean
@@ -138,15 +138,15 @@ export const createWounds = (three: Three, options: WoundsOptions): Wounds => {
     const target = state.body.nodes[id]
     if (!target || state.gone.has(id)) return
     if (target.arm) {
-      const { index, joint } = target.arm
-      const arm = state.body.rig.arms[index]!
+      const { side, joint } = target.arm
+      const arm = side === 'L' ? state.body.rig.armL : state.body.rig.armR
       const node = (joint === 'shoulder' ? arm.g : arm.el) as unknown as THREE_NS.Object3D & { rotation: { x: number; z: number } }
       ringWound(three, materials, node, joint === 'shoulder' ? 0.078 : 0.064, joint === 'shoulder' ? -0.06 : -0.01)
       const kept = state.pendulums.filter((pendulum) => pendulum.node !== (node as unknown))
       state.pendulums.length = 0
       state.pendulums.push(...kept, createPendulum(node, joint, (arm as unknown as { s: number }).s ?? 1, joint === 'shoulder' ? arm.el : undefined))
     }
-    if (target.leg !== undefined) state.limp[target.leg as 0 | 1] = true
+    if (target.leg !== undefined) state.limp[target.leg] = true
   }
 
   const split = (state: State, direction: THREE_NS.Vector3): void => {
@@ -169,7 +169,7 @@ export const createWounds = (three: Three, options: WoundsOptions): Wounds => {
     materials,
     flying,
     track(body) {
-      states.set(body, { body, pendulums: [], limp: [false, false], gone: new Set(), dead: false, crawling: false })
+      states.set(body, { body, pendulums: [], limp: { L: false, R: false }, gone: new Set(), dead: false, crawling: false })
       return body
     },
     untrack: (body) => void states.delete(body),
@@ -257,14 +257,14 @@ export const createWounds = (three: Three, options: WoundsOptions): Wounds => {
     },
     applyLimp(body) {
       const state = stateOf(body)
-      const bothLost = state.limp[0] && state.limp[1]
-      state.limp.forEach((hurt, index) => {
-        if (!hurt || bothLost) return
-        const leg = body.rig.legs[index]!
+      const bothLost = state.limp.L && state.limp.R
+      for (const side of ['R', 'L'] as const) {
+        if (!state.limp[side] || bothLost) continue
+        const leg = side === 'L' ? body.rig.legL : body.rig.legR
         leg.g.rotation.x *= 0.3
         leg.kn.rotation.x = 0.05
-        body.rig.upper.rotation.z += index ? -0.07 : 0.07
-      })
+        body.rig.upper.rotation.z += side === 'L' ? -0.07 : 0.07
+      }
     },
     dispose() {
       flying.clear()

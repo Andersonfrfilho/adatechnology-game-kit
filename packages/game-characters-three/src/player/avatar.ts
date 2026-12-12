@@ -45,7 +45,7 @@ const POSED_BOW = 0.003
  * The rule of a paced part: a part of the pose a driver already moves at a body's pace (the squat and the rise, `createReachPosture` of game-player) is drawn where the driver says.
  * The cascade eases a pose's change once; its driver's change is carried through it (`RigAnimator.carry`), and only the rest of the change (a walk's swing, another pose) is eased.
  */
-const PACED_BY_POSTURE = ['drop', 'lean', 'legL', 'legR', 'kneeL', 'kneeR'] as const satisfies readonly PacedPart[]
+const PACED_BY_POSTURE = ['drop', 'lean', 'legR', 'legL', 'kneeR', 'kneeL'] as const satisfies readonly PacedPart[]
 const MAX_GAIT = 1.4
 const CLIP_BLEND = 0.12
 const CLIP_CASCADE = 5
@@ -71,7 +71,7 @@ const TIPTOE_RISE = 0.1
 const TIPTOE_SHOE = 0.9
 /** A pose that already bends the back this far (a push, a plunge, a run) takes no bow on top. */
 const BOW_POSE_LEAN = 0.3
-const AIMED = { shoulder: -1.42, perAim: 0.85, swing: 0.02, zRight: -0.47, zLeft: 0.29, elbowRight: -0.04, elbowLeft: -0.12 } // :45, :47
+const AIMED = { shoulder: -1.42, perAim: 0.85, swing: 0.02, zLeft: -0.47, zRight: 0.29, elbowLeft: -0.04, elbowRight: -0.12 } // :45, :47
 /** Hands together before the pelvis, the head down (peeing standing); bent over the bowl with both hands on a plunger's handle, low enough for its cup to reach the bowl's water, pumping. */
 const RELIEVE = { arm: -0.1, armZ: -0.55, elbow: -0.6, head: 0.32, lean: 0.05 }
 const PLUNGE = { arm: -0.72, armStroke: 0.16, armZ: -0.45, elbow: -0.55, elbowStroke: 0.35, lean: 0.55, leanStroke: 0.06, head: 0.3, knee: 0.4, kneeStroke: 0.12, drop: -0.06 }
@@ -147,31 +147,31 @@ export type AvatarItemUsePose = {
   readonly hand?: 'L'
 }
 
-/** The arms of a use as pose targets: the item's arm (`armL`, `arms[1]`) and the other (`armR`). */
-type ArmsPose = Pick<PoseTargets, 'armL' | 'armLz' | 'elbL' | 'armR' | 'armRz' | 'elbR'>
+/** The arms of a use as pose targets: the item's arm (`armR`, the puppet's right at -x) and the other (`armL`). */
+type ArmsPose = Pick<PoseTargets, 'armR' | 'armRz' | 'elbR' | 'armL' | 'armLz' | 'elbL'>
 
 /** The arms of a pose for the other side of the body: the arms swap and the roll toward or away from the body changes sign. */
 const mirrorArms = (pose: PoseTargets): PoseTargets => {
-  const { armL, armLz, elbL, armR, armRz, elbR, ...rest } = pose
+  const { armR, armRz, elbR, armL, armLz, elbL, ...rest } = pose
   return {
     ...rest,
-    ...(armR !== undefined ? { armL: armR } : {}),
-    ...(armRz !== undefined ? { armLz: -armRz } : {}),
-    ...(elbR !== undefined ? { elbL: elbR } : {}),
     ...(armL !== undefined ? { armR: armL } : {}),
     ...(armLz !== undefined ? { armRz: -armLz } : {}),
     ...(elbL !== undefined ? { elbR: elbL } : {}),
+    ...(armR !== undefined ? { armL: armR } : {}),
+    ...(armRz !== undefined ? { armLz: -armRz } : {}),
+    ...(elbR !== undefined ? { elbL: elbR } : {}),
   }
 }
 
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k
 const mixArms = (a: Required<ArmsPose>, b: Required<ArmsPose>, k: number): Required<ArmsPose> => ({
-  armL: mix(a.armL, b.armL, k),
-  armLz: mix(a.armLz, b.armLz, k),
-  elbL: mix(a.elbL, b.elbL, k),
   armR: mix(a.armR, b.armR, k),
   armRz: mix(a.armRz, b.armRz, k),
   elbR: mix(a.elbR, b.elbR, k),
+  armL: mix(a.armL, b.armL, k),
+  armLz: mix(a.armLz, b.armLz, k),
+  elbL: mix(a.elbL, b.elbL, k),
 })
 
 /** Shampoo: each hand on its side of the top of the head (shoulder, roll toward the head, elbow), measured on the rig (`tests/washing-poses.test.ts`). */
@@ -179,11 +179,11 @@ const SCALP = { arm: -2.5, armZ: 0.45, elbow: -1.0 } as const
 
 /** Soap in the shower: the arms at each place the item goes, measured on the rig (`tests/washing-poses.test.ts`). */
 const SOAPING: Readonly<Record<'rest' | 'hands' | 'forearm' | 'chest' | 'belly', Required<ArmsPose>>> = {
-  rest: { armL: -0.45, armLz: 0.22, elbL: -1.05, armR: 0, armRz: 0.18, elbR: -0.12 },
-  hands: { armL: -0.25, armLz: 0.95, elbL: -1.0, armR: -0.3, armRz: -0.9, elbR: -1.0 },
-  forearm: { armL: -0.3, armLz: 1.05, elbL: -1.1, armR: -0.05, armRz: -0.7, elbR: -1.6 },
-  chest: { armL: -0.35, armLz: 1.15, elbL: -1.3, armR: 0, armRz: 0.25, elbR: -0.3 },
-  belly: { armL: -0.25, armLz: 0.7, elbL: -0.7, armR: 0, armRz: 0.25, elbR: -0.3 },
+  rest: { armR: -0.45, armRz: 0.22, elbR: -1.05, armL: 0, armLz: 0.18, elbL: -0.12 },
+  hands: { armR: -0.25, armRz: 0.95, elbR: -1.0, armL: -0.3, armLz: -0.9, elbL: -1.0 },
+  forearm: { armR: -0.3, armRz: 1.05, elbR: -1.1, armL: -0.05, armLz: -0.7, elbL: -1.6 },
+  chest: { armR: -0.35, armRz: 1.15, elbR: -1.3, armL: 0, armLz: 0.25, elbL: -0.3 },
+  belly: { armR: -0.25, armRz: 0.7, elbR: -0.7, armL: 0, armLz: 0.25, elbL: -0.3 },
 }
 
 /** The fluid uses that take the item to the mouth when the use does not say (`AvatarItemUsePose.body`). */
@@ -344,7 +344,7 @@ export type PlayerAvatar = {
 const hexOf = (value: unknown): number => (typeof value === 'string' ? Number.parseInt(value, 16) : (value as number))
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
 /** The body on its feet at rest, where sitting down starts and getting up ends. */
-const STANDING_POSE: Readonly<Record<string, number>> = { legL: 0, legR: 0, kneeL: 0, kneeR: 0, lean: 0, drop: 0, armR: 0, armL: 0, armRz: REST_ARM_Z, armLz: -REST_ARM_Z, elbR: -0.12, elbL: -0.12 }
+const STANDING_POSE: Readonly<Record<string, number>> = { legR: 0, legL: 0, kneeR: 0, kneeL: 0, lean: 0, drop: 0, armL: 0, armR: 0, armLz: REST_ARM_Z, armRz: -REST_ARM_Z, elbL: -0.12, elbR: -0.12 }
 /** The pose `k` of the way from `from` to `to`, for the joints `to` sets. */
 const blendPose = (from: Readonly<Record<string, number>>, to: PoseTargets, k: number): PoseTargets => {
   const out: Record<string, number> = {}
@@ -365,10 +365,10 @@ type ClipRun = { clip: PoseClip; time: number; weight: number; target: 0 | 1; bl
  */
 export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = {}): PlayerAvatar => {
   const pose = {
-    armL: 0,
     armR: 0,
-    elbL: -0.08,
+    armL: 0,
     elbR: -0.08,
+    elbL: -0.08,
     lean: 0.04,
     headX: 0,
     headZ: 0,
@@ -409,18 +409,18 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const meshesOf = (node: THREE_NS.Object3D): THREE_NS.Mesh[] => node.children.filter((child) => (child as THREE_NS.Mesh).isMesh) as THREE_NS.Mesh[]
   // the trousers are the first mesh of the thigh, the shoe the flattened long ball on the shin, the sleeve (or the skin of a bare arm) the first mesh of the forearm
   const shirt = options.shirtColor ?? hexOf(preset.shirtColor)
-  const shoe = meshesOf(rig.legs[0]!.kn as unknown as THREE_NS.Object3D).find((mesh) => mesh.scale.z > 1.5)
-  const forearm = colorOf(meshesOf(rig.arms[1]!.el as unknown as THREE_NS.Object3D)[0])
+  const shoe = meshesOf(rig.legR.kn as unknown as THREE_NS.Object3D).find((mesh) => mesh.scale.z > 1.5)
+  const forearm = colorOf(meshesOf(rig.armR.el as unknown as THREE_NS.Object3D)[0])
   const colors: PlayerAvatarColors = {
     skin: Number(spec.skin),
     shirt,
-    trousers: colorOf(meshesOf(rig.legs[0]!.g as unknown as THREE_NS.Object3D)[0]) ?? 0x2d3440,
+    trousers: colorOf(meshesOf(rig.legR.g as unknown as THREE_NS.Object3D)[0]) ?? 0x2d3440,
     shoes: colorOf(shoe) ?? 0x1c1a1a,
     longSleeves: forearm === shirt,
   }
   const sockets = { R: new THREE.Object3D(), L: new THREE.Object3D() }
-  // arms[0] is at +x (the puppet's left), arms[1] at -x: the weapon hand of the game (`playerHand`: shoulder at -x)
-  const armOf = { R: rig.arms[1]!, L: rig.arms[0]! }
+  // the right arm is at -x: the weapon hand of the game (`playerHand`: shoulder at -x); the left is at +x
+  const armOf = { R: rig.armR, L: rig.armL }
   // the shoulders as `update` posed them, kept as a reach moves them (`shoulder`): world space, on objects of their own
   const posedShoulder = { R: new THREE.Object3D(), L: new THREE.Object3D() }
   let shouldersReached = false
@@ -444,9 +444,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const TRIGGER_CURL = 1.22
   type ThirdPersonHand = { side: 1 | -1; hg: THREE_NS.Group; fingers: THREE_NS.Object3D[]; th: THREE_NS.Object3D | null }
   const hands: ThirdPersonHand[] = []
-  rig.arms.forEach((arm, index) => {
+  rig.arms.forEach((arm) => {
     const el = arm.el as unknown as THREE_NS.Object3D
-    const side: 1 | -1 = index === 0 ? 1 : -1
+    const side: 1 | -1 = arm.s > 0 ? 1 : -1
     const oldHand = meshesOf(el).find((mesh) => Math.abs(mesh.position.y + 0.33) < 0.025)
     const handMaterial = (oldHand?.material as THREE_NS.Material | undefined) ?? new THREE.MeshLambertMaterial({ color: colors.skin })
     if (oldHand) {
@@ -524,7 +524,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     root,
     head: rig.headG as unknown as THREE_NS.Object3D,
     upper: rig.upper as unknown as THREE_NS.Object3D,
-    forearm: rig.arms[0]!.el as unknown as THREE_NS.Object3D,
+    forearm: rig.armL.el as unknown as THREE_NS.Object3D,
     handR: sockets.R,
     handL: sockets.L,
   })
@@ -558,12 +558,12 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   let bowLag = 0
   let hipWithoutBob: number | null = null // the hips' cascade run again on the target with no bob, so the bob left after smoothing can be told apart
 
-  const legRestX = rig.legs.map((leg) => leg.g.position.x)
+  const legRestX = { L: rig.legL.g.position.x, R: rig.legR.g.position.x }
   /**
    * How far the hip joint stands off the cushion, measured on the drawn body: the thigh's thickness under its bone, the thigh turned forward as it sits.
    */
   const restingClearance = (): { sitClearance: number } => {
-    const leg = rig.legs[0]!
+    const leg = rig.legR
     const thigh = leg.g as unknown as THREE_NS.Object3D
     const knee = leg.kn as unknown as THREE_NS.Object3D
     const saved = thigh.rotation.x
@@ -583,8 +583,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   /** Measured once with the body upright: trunk pivot height, leg segments, shoulder height and arm reach to the palm (Spec 012 R3). */
   const rigMeasures = (() => {
     const upper = rig.upper as unknown as THREE_NS.Object3D
-    const thigh = rig.legs[0]!.g as unknown as THREE_NS.Object3D
-    const shin = rig.legs[0]!.kn as unknown as THREE_NS.Object3D
+    const thigh = rig.legR.g as unknown as THREE_NS.Object3D
+    const shin = rig.legR.kn as unknown as THREE_NS.Object3D
     const shoulder = armOf.R.g as unknown as THREE_NS.Object3D
     const elbow = armOf.R.el as unknown as THREE_NS.Object3D
     const rightHand = hands.find((hand) => hand.side < 0)!.hg
@@ -626,7 +626,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     return { base, neck, head, frame: neck.parent }
   })()
   const legLengths = rigMeasures
-  const legSide = (index: number): number => (index === 0 ? 1 : -1) // the shader's `legS`: +1 for the leg at -x (legs[0])
+  const legSide = (side: 'L' | 'R'): number => (side === 'R' ? 1 : -1) // the shader's `legS`: +1 for the leg at -x (the right)
   let cycles = 0 // the game's `player.ph`: gait cycles
   let nod = 0 // radians the head is bent forward on top of the pose to look down (`neckBendFor`)
   let bow = 0 // radians the trunk bows forward on top of the pose to look down (`trunkBowFor`)
@@ -648,30 +648,31 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     headX: rig.headG.rotation.x,
     headY: rig.headG.rotation.y,
     headZ: rig.headG.rotation.z,
-    armR: rig.arms[0]!.g.rotation.x,
-    armL: rig.arms[1]!.g.rotation.x,
-    elbR: rig.arms[0]!.el.rotation.x,
-    elbL: rig.arms[1]!.el.rotation.x,
-    armRz: rig.arms[0]!.g.rotation.z,
-    armLz: rig.arms[1]!.g.rotation.z,
-    legL: rig.legs[0]!.g.rotation.x,
-    legR: rig.legs[1]!.g.rotation.x,
-    kneeL: rig.legs[0]!.kn.rotation.x,
-    kneeR: rig.legs[1]!.kn.rotation.x,
+    armL: rig.armL.g.rotation.x,
+    armR: rig.armR.g.rotation.x,
+    elbL: rig.armL.el.rotation.x,
+    elbR: rig.armR.el.rotation.x,
+    armLz: rig.armL.g.rotation.z,
+    armRz: rig.armR.g.rotation.z,
+    legR: rig.legR.g.rotation.x,
+    legL: rig.legL.g.rotation.x,
+    kneeR: rig.legR.kn.rotation.x,
+    kneeL: rig.legL.kn.rotation.x,
   })
 
   /** Arms and legs of the armed human (`:45`, `:47`, `:53`): both hands on the weapon, the arms follow the aim. */
   const armed = (pitch: number, gait: number, hip: number): PoseTargets => {
     const aim = clamp((pitch + 1) / 3, 0, 0.99) * 3 - 1 // `(playerArmCode() - 2) * 3 - 1`
     const shoulder = AIMED.shoulder + aim * AIMED.perAim + AIMED.swing * Math.sin(cycles * TWO_PI) * gait
-    rig.legs.forEach((leg, index) => {
-      const x = legRestX[index]!
+    for (const side of ['L', 'R'] as const) {
+      const leg = side === 'L' ? rig.legL : rig.legR
+      const x = legRestX[side]
       leg.g.rotation.y = hip
       leg.g.position.x = x * Math.cos(hip)
       leg.g.position.z = -x * Math.sin(hip)
-    })
-    // arms[0] is the support hand (+x), arms[1] the weapon hand (-x)
-    return { armR: shoulder, armL: shoulder, armRz: AIMED.zRight, armLz: AIMED.zLeft, elbR: AIMED.elbowRight, elbL: AIMED.elbowLeft }
+    }
+    // the left arm is the support hand (+x), the right the weapon hand (-x)
+    return { armL: shoulder, armR: shoulder, armLz: AIMED.zLeft, armRz: AIMED.zRight, elbL: AIMED.elbowLeft, elbR: AIMED.elbowRight }
   }
 
   /** The stretched arms of `shove_two_hands` (attack clips) held on the piece, the body leaning into it; straining, the legs brace and the arms shake. */
@@ -684,13 +685,13 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     return {
       lean: (0.2 + 0.2 * strain) * on,
       headX: (0.05 + 0.08 * strain) * on,
-      armR: raise + shake,
-      armL: raise - shake,
-      armRz: -0.08 * on,
-      armLz: 0.08 * on,
-      elbR: elbow,
+      armL: raise + shake,
+      armR: raise - shake,
+      armLz: -0.08 * on,
+      armRz: 0.08 * on,
       elbL: elbow,
-      ...(strain ? { legL: -0.5, legR: 0.4, kneeL: 0.55, kneeR: 0.08, drop: -0.05 } : {}),
+      elbR: elbow,
+      ...(strain ? { legR: -0.5, legL: 0.4, kneeR: 0.55, kneeL: 0.08, drop: -0.05 } : {}),
     }
   }
 
@@ -709,11 +710,11 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     const raise = -Math.acos(clamp(drop, -1, 1)) * on - 0.35 * low * on
     const elbow = door.pull ? -0.35 - 0.75 * swing : -0.95 + 0.75 * swing
     return {
-      armR: raise + shake,
-      armRz: REST_ARM_Z * (1 - on) + 0.05 * on,
-      elbR: -0.12 + (elbow + 0.12) * on,
-      armLz: -REST_ARM_Z,
-      elbL: -0.12,
+      armL: raise + shake,
+      armLz: REST_ARM_Z * (1 - on) + 0.05 * on,
+      elbL: -0.12 + (elbow + 0.12) * on,
+      armRz: -REST_ARM_Z,
+      elbR: -0.12,
       lean: ((door.pull ? -0.06 : 0.1) * swing + 0.35 * low) * on,
       headX: 0.06 * on + 0.2 * low * on,
     }
@@ -724,12 +725,12 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     const raise = clamp((position[1] + 0.2) / 0.3, 0, 1)
     const rub = clamp(position[0] / 0.05, -1, 1) * raise
     return {
-      armL: -0.45 + (SCALP.arm + 0.45) * raise,
-      armLz: 0.22 + (SCALP.armZ - 0.22) * raise + 0.1 * rub,
-      elbL: -1.05 + (SCALP.elbow + 1.05) * raise,
-      armR: SCALP.arm * raise,
-      armRz: REST_ARM_Z + (-SCALP.armZ - REST_ARM_Z) * raise + 0.1 * rub,
-      elbR: -0.12 + (SCALP.elbow + 0.12) * raise,
+      armR: -0.45 + (SCALP.arm + 0.45) * raise,
+      armRz: 0.22 + (SCALP.armZ - 0.22) * raise + 0.1 * rub,
+      elbR: -1.05 + (SCALP.elbow + 1.05) * raise,
+      armL: SCALP.arm * raise,
+      armLz: REST_ARM_Z + (-SCALP.armZ - REST_ARM_Z) * raise + 0.1 * rub,
+      elbL: -0.12 + (SCALP.elbow + 0.12) * raise,
       headX: 0.12 * raise,
     }
   }
@@ -755,21 +756,21 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
    */
   const climbPose = (climb: AvatarClimbPose): PoseTargets => {
     const on = clamp(Math.min(climb.progress * 10, (1 - climb.progress) * 10), 0, 1)
-    // one step a rung: the right leg up on even rungs, the left on odd ones
+    // one step a rung: the left leg up on even rungs, the right on odd ones
     const phase = climb.stride * Math.PI
-    const right = Math.max(0, Math.sin(phase)) * on
-    const left = Math.max(0, -Math.sin(phase)) * on
+    const left = Math.max(0, Math.sin(phase)) * on
+    const right = Math.max(0, -Math.sin(phase)) * on
     return {
-      armR: CLIMB.arm * on,
       armL: CLIMB.arm * on,
-      armRz: REST_ARM_Z * (1 - on),
-      armLz: -REST_ARM_Z * (1 - on),
-      elbR: -0.12 + (CLIMB.elbow + 0.12) * on,
+      armR: CLIMB.arm * on,
+      armLz: REST_ARM_Z * (1 - on),
+      armRz: -REST_ARM_Z * (1 - on),
       elbL: -0.12 + (CLIMB.elbow + 0.12) * on,
-      legR: -CLIMB.hip * right,
+      elbR: -0.12 + (CLIMB.elbow + 0.12) * on,
       legL: -CLIMB.hip * left,
-      kneeR: CLIMB.knee * right,
+      legR: -CLIMB.hip * right,
       kneeL: CLIMB.knee * left,
+      kneeR: CLIMB.knee * right,
       lean: CLIMB.lean * on,
       headX: -0.15 * on,
     }
@@ -782,16 +783,16 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     const crawl = (offset: number): number => -Math.PI / 2 - (Math.PI / 2) * Math.cos(phase + offset)
     const kick = SWIM.kick * Math.sin(phase * 2) * moving
     return {
-      armR: crawl(0) * moving + SWIM.scullArm * (1 - moving),
-      armL: crawl(Math.PI) * moving + SWIM.scullArm * (1 - moving),
-      armRz: REST_ARM_Z + (SWIM.scullZ - REST_ARM_Z) * (1 - moving),
-      armLz: -REST_ARM_Z - (SWIM.scullZ - REST_ARM_Z) * (1 - moving),
-      elbR: SWIM.elbow,
+      armL: crawl(0) * moving + SWIM.scullArm * (1 - moving),
+      armR: crawl(Math.PI) * moving + SWIM.scullArm * (1 - moving),
+      armLz: REST_ARM_Z + (SWIM.scullZ - REST_ARM_Z) * (1 - moving),
+      armRz: -REST_ARM_Z - (SWIM.scullZ - REST_ARM_Z) * (1 - moving),
       elbL: SWIM.elbow,
-      legR: kick - (SWIM.treadKnee / 2) * (1 - moving),
-      legL: -kick - (SWIM.treadKnee / 2) * (1 - moving),
-      kneeR: SWIM.treadKnee * (1 - moving) + Math.max(0, kick),
-      kneeL: SWIM.treadKnee * (1 - moving) + Math.max(0, -kick),
+      elbR: SWIM.elbow,
+      legL: kick - (SWIM.treadKnee / 2) * (1 - moving),
+      legR: -kick - (SWIM.treadKnee / 2) * (1 - moving),
+      kneeL: SWIM.treadKnee * (1 - moving) + Math.max(0, kick),
+      kneeR: SWIM.treadKnee * (1 - moving) + Math.max(0, -kick),
       lean: 0,
       headX: SWIM.head * moving,
     }
@@ -809,12 +810,12 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     const on = clamp(Math.min(fixture.progress * 5, (1 - fixture.progress) * 10), 0, 1)
     if (fixture.pose === 'relieve_stand') {
       return {
-        armR: RELIEVE.arm * on,
         armL: RELIEVE.arm * on,
-        armRz: REST_ARM_Z + (RELIEVE.armZ - REST_ARM_Z) * on,
-        armLz: -REST_ARM_Z - (RELIEVE.armZ - REST_ARM_Z) * on,
-        elbR: -0.12 + (RELIEVE.elbow + 0.12) * on,
+        armR: RELIEVE.arm * on,
+        armLz: REST_ARM_Z + (RELIEVE.armZ - REST_ARM_Z) * on,
+        armRz: -REST_ARM_Z - (RELIEVE.armZ - REST_ARM_Z) * on,
         elbL: -0.12 + (RELIEVE.elbow + 0.12) * on,
+        elbR: -0.12 + (RELIEVE.elbow + 0.12) * on,
         headX: RELIEVE.head * on,
         lean: RELIEVE.lean * on,
       }
@@ -824,27 +825,27 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     const elbow = -0.12 + (PLUNGE.elbow + 0.12 + PLUNGE.elbowStroke * stroke) * on
     const knee = (PLUNGE.knee + PLUNGE.kneeStroke * stroke) * on
     return {
-      armR: arm,
       armL: arm,
-      armRz: REST_ARM_Z + (PLUNGE.armZ - REST_ARM_Z) * on,
-      armLz: -REST_ARM_Z - (PLUNGE.armZ - REST_ARM_Z) * on,
-      elbR: elbow,
+      armR: arm,
+      armLz: REST_ARM_Z + (PLUNGE.armZ - REST_ARM_Z) * on,
+      armRz: -REST_ARM_Z - (PLUNGE.armZ - REST_ARM_Z) * on,
       elbL: elbow,
+      elbR: elbow,
       lean: (PLUNGE.lean + PLUNGE.leanStroke * stroke) * on,
       headX: PLUNGE.head * on,
-      legL: -knee / 2,
       legR: -knee / 2,
-      kneeL: knee,
+      legL: -knee / 2,
       kneeR: knee,
+      kneeL: knee,
       drop: PLUNGE.drop * on - 0.03 * stroke,
     }
   }
 
-  /** Right-hand carry and item-use poses in third person (`arms[1]` is the puppet's right arm at `-x`, `arms[0]` is the left arm at `+x`). */
+  /** Right-hand carry and item-use poses in third person (`armR` is the puppet's right arm at `-x`, `armL` the left arm at `+x`). */
   const holdingPose = (gait: number, itemUse?: AvatarItemUsePose | null): PoseTargets => {
     const bob = Math.sin(cycles * TWO_PI) * 0.05 * gait
     if (!itemUse) {
-      return { armL: -0.45 + bob, armLz: 0.22, elbL: -1.05 }
+      return { armR: -0.45 + bob, armRz: 0.22, elbR: -1.05 }
     }
     const { id, position, rotation } = itemUse
     const body = itemUse.body ?? (MOUTH_USES.has(id) ? 'mouth' : undefined)
@@ -853,12 +854,12 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       const reach = clamp((0.22 - position[0]) / 0.2, 0, 1)
       const rub = clamp(position[0] / 0.08, -1, 1)
       return {
-        armL: -0.45 - 0.55 * reach,
-        armLz: 0.22 + 0.32 * reach + 0.08 * rub,
-        elbL: -1.05 - 0.45 * reach,
-        armR: -0.95 * reach,
-        armRz: -0.42 * reach + 0.08 * rub,
-        elbR: -1.45 * reach,
+        armR: -0.45 - 0.55 * reach,
+        armRz: 0.22 + 0.32 * reach + 0.08 * rub,
+        elbR: -1.05 - 0.45 * reach,
+        armL: -0.95 * reach,
+        armLz: -0.42 * reach + 0.08 * rub,
+        elbL: -1.45 * reach,
         headX: 0.22 * reach,
       }
     }
@@ -868,31 +869,31 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       const raise = clamp((position[1] + 0.2) / 0.22, 0, 1)
       const tilt = clamp(Math.abs(rotation[0]) / 1.22, 0, 1.15)
       return {
-        armL: -0.45 - 0.95 * raise - 0.22 * tilt,
-        armLz: 0.22 + 0.44 * raise,
-        elbL: -1.05 - 0.85 * raise + 0.12 * tilt,
+        armR: -0.45 - 0.95 * raise - 0.22 * tilt,
+        armRz: 0.22 + 0.44 * raise,
+        elbR: -1.05 - 0.85 * raise + 0.12 * tilt,
         headX: -0.26 * tilt,
       }
     }
     if (body === 'reach') {
       // the arm carried out ahead at chest height, the elbow straightening as the item goes farther from the eye
       const out = clamp((-position[2] - 0.4) / 0.2, 0, 1)
-      return { armL: -0.45 - 1.0 * out, armLz: 0.22 + 0.12 * out, elbL: -1.05 + 0.85 * out }
+      return { armR: -0.45 - 1.0 * out, armRz: 0.22 + 0.12 * out, elbR: -1.05 + 0.85 * out }
     }
     if (body === 'hand' && position[1] < -0.3) {
       // the arm lowered to the foot (a shoe pulled on), the trunk bent over it
       const low = clamp((-0.3 - position[1]) / 0.5, 0, 1)
-      return { armL: -0.45 * (1 - low) + 0.1 * low, armLz: 0.22 * (1 - low), elbL: -1.05 * (1 - low), lean: 0.5 * low, headX: 0.3 * low }
+      return { armR: -0.45 * (1 - low) + 0.1 * low, armRz: 0.22 * (1 - low), elbR: -1.05 * (1 - low), lean: 0.5 * low, headX: 0.3 * low }
     }
     if (id === 'open' || id === 'close' || itemUse.gripL !== undefined) {
       const reach = clamp((0.22 - position[0]) / 0.12, 0, 1)
       return {
-        armL: -0.45 - 0.35 * reach,
-        armLz: 0.22 + 0.28 * reach,
-        elbL: -1.05 - 0.25 * reach,
-        armR: -0.78 * reach,
-        armRz: -0.48 * reach,
-        elbR: -1.25 * reach,
+        armR: -0.45 - 0.35 * reach,
+        armRz: 0.22 + 0.28 * reach,
+        elbR: -1.05 - 0.25 * reach,
+        armL: -0.78 * reach,
+        armLz: -0.48 * reach,
+        elbL: -1.25 * reach,
       }
     }
     // pour, pour_out, tilt
@@ -900,17 +901,18 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     const tilt = clamp(Math.abs(rotation[0]) / 1.75, 0, 1.2)
     const ext = Math.max(raise, tilt * 0.75)
     return {
-      armL: -0.45 - 0.48 * ext,
-      armLz: 0.22 + 0.08 * ext,
-      elbL: -1.05 + 0.38 * ext,
+      armR: -0.45 - 0.48 * ext,
+      armRz: 0.22 + 0.08 * ext,
+      elbR: -1.05 + 0.38 * ext,
     }
   }
   const resetLegYaw = (): void => {
-    rig.legs.forEach((leg, index) => {
+    for (const side of ['L', 'R'] as const) {
+      const leg = side === 'L' ? rig.legL : rig.legR
       leg.g.rotation.y = 0
-      leg.g.position.x = legRestX[index]!
+      leg.g.position.x = legRestX[side]
       leg.g.position.z = 0
-    })
+    }
   }
 
   /** Running gait: forward torso lean, pronounced body drop, higher knee lift and bent-elbow arm pumping. */
@@ -918,39 +920,39 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     const ph = cycles * TWO_PI
     const sine = Math.sin(ph)
     const cosine = Math.cos(ph)
-    const legL = sine * 0.65 * gait
-    const legR = -sine * 0.65 * gait
-    const kneeL = Math.max(0, -cosine) * 1.15 * gait
-    const kneeR = Math.max(0, cosine) * 1.15 * gait
+    const legR = sine * 0.65 * gait
+    const legL = -sine * 0.65 * gait
+    const kneeR = Math.max(0, -cosine) * 1.15 * gait
+    const kneeL = Math.max(0, cosine) * 1.15 * gait
     const targets: PoseTargets = {
       lean: RUN_LEAN * Math.min(1, gait),
       drop: Math.abs(cosine) * RUN_BOB * gait,
-      legL,
       legR,
-      kneeL,
+      legL,
       kneeR,
+      kneeL,
     }
     if (!busyHands) {
-      targets.armR = -0.32 - sine * 0.65 * gait
-      targets.armL = -0.32 + sine * 0.65 * gait
-      targets.elbR = -1.25 + Math.max(0, sine) * 0.3 * gait
-      targets.elbL = -1.25 + Math.max(0, -sine) * 0.3 * gait
-      targets.armRz = 0.22
-      targets.armLz = -0.22
+      targets.armL = -0.32 - sine * 0.65 * gait
+      targets.armR = -0.32 + sine * 0.65 * gait
+      targets.elbL = -1.25 + Math.max(0, sine) * 0.3 * gait
+      targets.elbR = -1.25 + Math.max(0, -sine) * 0.3 * gait
+      targets.armLz = 0.22
+      targets.armRz = -0.22
     }
     return targets
   }
 
   const crouchPose = (gait: number): PoseTargets => {
-    const swing = (leg: number): number => {
-      const legS = legSide(leg)
+    const swing = (side: 'L' | 'R'): number => {
+      const legS = legSide(side)
       return CROUCH.thigh - Math.sin(cycles * TWO_PI) * legS * CROUCH.thighWalk * gait
     }
     return {
-      legL: swing(0),
-      legR: swing(1),
-      kneeL: CROUCH.shin,
+      legR: swing('R'),
+      legL: swing('L'),
       kneeR: CROUCH.shin,
+      kneeL: CROUCH.shin,
       lean: WALK_LEAN * gait + CROUCH.lean,
       drop: (Math.abs(Math.sin(cycles * TWO_PI)) * WALK_BOB * gait + CROUCH.drop) * heightScale,
     }
@@ -965,12 +967,12 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   let pacedRise: number | null = null
   /** How much a paced part moves when the squat goes from `from` to `to` (`squatPose`, its parts linear in the depth but the drop of the hips). */
   const squatStep = (part: PacedPart, from: number, to: number): number => {
-    const [legL, legR] = rig.legs as [RichRig['legs'][number], RichRig['legs'][number]]
+    const { legL, legR } = rig
     const step = to - from
     if (part === 'drop') return -(squatHipDrop(to) - squatHipDrop(from)) * heightScale
     if (part === 'lean') return BODY_SQUAT.lean * step
-    if (part === 'legL' || part === 'legR') return -((part === 'legL' ? legL : legR).base + BODY_SQUAT.thigh) * step
-    return (2 * BODY_SQUAT.thigh - (part === 'kneeL' ? legL : legR).kBase) * step
+    if (part === 'legR' || part === 'legL') return -((part === 'legR' ? legR : legL).base + BODY_SQUAT.thigh) * step
+    return (2 * BODY_SQUAT.thigh - (part === 'kneeR' ? legR : legL).kBase) * step
   }
   /** Carries what the squat's and the rise's driver moved since the last frame through the cascade (`RigAnimator.carry`), and through the hips' bob-free twin. */
   const carryPaced = (squat: number | null, rise: number | null): void => {
@@ -1007,50 +1009,49 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
 
   /** The squat of a hand reaching low, `depth` deep (`BODY_SQUAT` of game-contracts, the geometry the reach plans with): thighs forward, knees bent twice as far, the trunk over them. */
   const squatPose = (depth: number): PoseTargets => {
-    const legL = rig.legs[0]!
-    const legR = rig.legs[1]!
+    const { legL, legR } = rig
     const thigh = BODY_SQUAT.thigh * depth
     return {
-      legL: legL.base * (1 - depth) - thigh,
       legR: legR.base * (1 - depth) - thigh,
-      kneeL: legL.kBase * (1 - depth) + 2 * thigh,
+      legL: legL.base * (1 - depth) - thigh,
       kneeR: legR.kBase * (1 - depth) + 2 * thigh,
+      kneeL: legL.kBase * (1 - depth) + 2 * thigh,
       lean: BODY_SQUAT.lean * depth,
       drop: -squatHipDrop(depth) * heightScale,
     }
   }
   /** The free arms of a squat `depth` deep: forward over the knees, bent, off the floor. */
-  const squatArms = (depth: number): PoseTargets => ({ armR: SQUAT_ARMS.arm * depth, armL: SQUAT_ARMS.arm * depth, elbR: SQUAT_ARMS.elbow * depth, elbL: SQUAT_ARMS.elbow * depth })
+  const squatArms = (depth: number): PoseTargets => ({ armL: SQUAT_ARMS.arm * depth, armR: SQUAT_ARMS.arm * depth, elbL: SQUAT_ARMS.elbow * depth, elbR: SQUAT_ARMS.elbow * depth })
 
   /** The knocked-down limbs (`:26-:31`, `:40-:43`, `:47`) with the stride at 1, as the game pushes it while down. */
   const downPose = (): PoseTargets => {
     const ph = cycles * TWO_PI
     const gait = 1
-    const leg = (index: number): { hip: number; knee: number } => {
-      const legS = legSide(index)
+    const leg = (side: 'L' | 'R'): { hip: number; knee: number } => {
+      const legS = legSide(side)
       const walkS = Math.sin(ph) * legS
       const bend = fract(cycles * 3) * legS > 0.3 ? fract(cycles * 3) * DOWN.shinBend : Math.max(0, Math.cos(ph + (legS > 0 ? 0 : Math.PI))) * DOWN.shinSwing * gait
       return { hip: -walkS * DOWN.thighWalk * gait, knee: bend }
     }
-    const arm = (index: number): { shoulder: number; z: number; elbow: number } => {
-      const side = index === 0 ? 1 : -1 // arms[0] at +x
+    const arm = (which: 'L' | 'R'): { shoulder: number; z: number; elbow: number } => {
+      const side = which === 'L' ? 1 : -1 // the left arm is at +x
       const armS = Math.sin(ph) * (side > 0 ? 1 : -1)
       const shoulder = fract(cycles * 5) > 0.5 && side > 0 ? DOWN.armHigh : DOWN.armLow + DOWN.armWave * Math.sin(cycles * 5 + side)
       return { shoulder, z: side * (DOWN.armZ + DOWN.armZWave * Math.sin(cycles * 3)), elbow: -0.35 - Math.max(0, armS) * 0.4 * gait }
     }
-    const [l, r] = [leg(0), leg(1)]
-    const [a0, a1] = [arm(0), arm(1)]
+    const [l, r] = [leg('R'), leg('L')]
+    const [a0, a1] = [arm('L'), arm('R')]
     return {
-      legL: l.hip,
-      kneeL: l.knee,
-      legR: r.hip,
-      kneeR: r.knee,
-      armR: a0.shoulder,
-      armRz: a0.z,
-      elbR: a0.elbow,
-      armL: a1.shoulder,
-      armLz: a1.z,
-      elbL: a1.elbow,
+      legR: l.hip,
+      kneeR: l.knee,
+      legL: r.hip,
+      kneeL: r.knee,
+      armL: a0.shoulder,
+      armLz: a0.z,
+      elbL: a0.elbow,
+      armR: a1.shoulder,
+      armRz: a1.z,
+      elbR: a1.elbow,
       lean: WALK_LEAN * gait,
       drop: Math.abs(Math.sin(ph)) * WALK_BOB * gait,
     }
@@ -1063,21 +1064,21 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     const shinFromVertical = Math.acos(clamp(knee / legLengths.shin, 0, 1))
     const bend = -SIT.thigh - shinFromVertical
     return {
-    legL: SIT.thigh,
     legR: SIT.thigh,
-    kneeL: bend,
+    legL: SIT.thigh,
     kneeR: bend,
+    kneeL: bend,
     lean: SIT.lean - recline,
     drop: hip - hipHeight,
-    armR: SIT.arm,
     armL: SIT.arm,
-    armRz: SIT.armZ,
-    armLz: -SIT.armZ,
-    elbR: SIT.elbow,
+    armR: SIT.arm,
+    armLz: SIT.armZ,
+    armRz: -SIT.armZ,
     elbL: SIT.elbow,
+    elbR: SIT.elbow,
     }
   }
-  const liePose = (): PoseTargets => ({ legL: 0, legR: 0, kneeL: LIE.knee, kneeR: LIE.knee, lean: 0, drop: 0, armR: 0, armL: 0, armRz: LIE.armZ, armLz: -LIE.armZ, elbR: LIE.elbow, elbL: LIE.elbow })
+  const liePose = (): PoseTargets => ({ legR: 0, legL: 0, kneeR: LIE.knee, kneeL: LIE.knee, lean: 0, drop: 0, armL: 0, armR: 0, armLz: LIE.armZ, armRz: -LIE.armZ, elbL: LIE.elbow, elbR: LIE.elbow })
   /**
    * Lying face up, how far the trunk pivot stands off the mattress: the lie pose put on the drawn body once, at build (the body still at the origin), and the
    * lowest point of its back, the head and the heels included, measured behind the pivot.
@@ -1225,10 +1226,10 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         else if (state.holding || state.itemUse) animator.setPose(rig, state.itemUse?.hand === 'L' ? mirrorArms(holdingPose(gait, state.itemUse)) : holdingPose(gait, state.itemUse))
         else if (!running) {
           animator.setPose(rig, {
-            armRz: REST_ARM_Z,
-            armLz: -REST_ARM_Z,
-            elbR: -0.12,
+            armLz: REST_ARM_Z,
+            armRz: -REST_ARM_Z,
             elbL: -0.12,
+            elbR: -0.12,
           })
         }
         // arms that work nothing do not hang through the floor in a deep squat

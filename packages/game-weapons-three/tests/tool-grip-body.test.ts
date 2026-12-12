@@ -35,8 +35,8 @@ type Avatar = ReturnType<typeof createPlayerAvatar>
 
 /** Shortens the body's arms (upper arm and forearm) to `arm` of their length, as a body built with shorter arms. */
 const shortenArms = (avatar: Avatar, arm: number): void => {
-  for (const [index, side] of [[1, 'R'], [0, 'L']] as const) {
-    const elbow = avatar.rig.arms[index]!.el as unknown as THREE.Object3D
+  for (const side of ['R', 'L'] as const) {
+    const elbow = (side === 'R' ? avatar.rig.armR : avatar.rig.armL).el as unknown as THREE.Object3D
     elbow.position.multiplyScalar(arm)
     elbow.getObjectByName(`hand_group_${side}`)?.position.multiplyScalar(arm)
     elbow.getObjectByName(`hand_${side}`)?.position.multiplyScalar(arm)
@@ -102,13 +102,13 @@ const measure = (id: string, body: Body): { depth: number; frame: string } => {
   room.look([0, 1.7, 5], [0, 1.6, -11])
   const meshes = bodyMeshes(avatar)
   const worst = { depth: 0, frame: '' }
-  const group = (avatar.rig.arms[1]!.el as unknown as THREE.Object3D).getObjectByName('hand_group_R')!
+  const group = (avatar.rig.armR.el as unknown as THREE.Object3D).getObjectByName('hand_group_R')!
   const shift = new THREE.Vector3()
   const track = (frame: string): void => {
     avatar.root.updateMatrixWorld(true)
     // the tool rests where the arm put the hand: from the grip it asked for to the palm the arm reached (a palm's depth under the hand group, arm-reach `wristOf`)
     const target = room.handState().targets?.R
-    const scale = (avatar.rig.arms[1]!.g as unknown as THREE.Object3D).getWorldScale(new THREE.Vector3()).y
+    const scale = (avatar.rig.armR.g as unknown as THREE.Object3D).getWorldScale(new THREE.Vector3()).y
     const palm = group.localToWorld(new THREE.Vector3(0, -0.042 * scale / group.getWorldScale(new THREE.Vector3()).y, 0))
     if (target) shift.copy(palm).sub(new THREE.Vector3(...target.position))
     else shift.set(0, 0, 0)

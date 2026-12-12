@@ -90,7 +90,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
   const punchBlend = options.punchBlend ?? 0.05
   let strikeLeft = 0 // seconds of the punch still to play
   // Heel strikes, read off the legs the walk drew: the hip angles of the two legs (more negative is further forward) part and close; each time
-  // their difference turns back, one leg is at its furthest forward and its heel is down. The left leg is `legs[0]` (+x, the body's left).
+  // their difference turns back, one leg is at its furthest forward and its heel is down. The left leg is `legL` (+x).
   let footDown: 'left' | 'right' | null = null
   let walking = false
   let lastSpread: number | null = null
@@ -104,8 +104,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
   }
   const readFeet = (): void => {
     if (!walking) return
-    const [left, right] = avatar.rig.legs
-    if (!left || !right) return
+    const { legL: left, legR: right } = avatar.rig
     const spread = (left.g as unknown as THREE_NS.Object3D).rotation.x - (right.g as unknown as THREE_NS.Object3D).rotation.x
     if (lastSpread !== null) {
       const slope = spread - lastSpread

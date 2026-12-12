@@ -6,6 +6,7 @@ import type { StrideParams } from './stride'
 const TWO_PI = Math.PI * 2
 const LEAP_AIR_SHARE = 0.38
 const LEAP_PHASE_DIVISOR = 6.3
+const SIDES = ['L', 'R'] as const
 const DEFAULT_PROFILE: GaitProfile = { f: 1.1, a: 0.28, k: 0.35, drag: true, arm: 0.08 }
 
 export type AnimateProfileParams = {
@@ -26,8 +27,10 @@ const leap = ({ rest, time, phase, profile }: Required<Pick<AnimateProfileParams
   const air = cycle < LEAP_AIR_SHARE ? Math.sin((cycle / LEAP_AIR_SHARE) * Math.PI) : 0
   sample.hipY = rest.hipY + air * 0.95
   sample.upper.x = rest.lean - air * 0.45
-  rest.legs.forEach((leg, index) => (sample.legs[index] = { hip: leg.hip * (1 - air * 0.7), knee: leg.knee * (1 - air * 0.75) }))
-  rest.arms.forEach((arm, index) => (sample.arms[index] = { shoulder: arm.shoulder - air * 2.3, elbow: arm.elbow * (1 - air) }))
+  for (const side of SIDES) {
+    sample.legs[side] = { hip: rest.legs[side].hip * (1 - air * 0.7), knee: rest.legs[side].knee * (1 - air * 0.75) }
+    sample.arms[side] = { shoulder: rest.arms[side].shoulder - air * 2.3, elbow: rest.arms[side].elbow * (1 - air) }
+  }
   return sample
 }
 
@@ -42,21 +45,21 @@ export const animateProfile = ({ profile = DEFAULT_PROFILE, rest, time, phase, s
   if (profile.leap) return leap({ rest, time, phase, profile })
   if (profile.listen) {
     sample.head.y = Math.sin(time * 0.7 + phase) * 0.6
-    rest.arms.forEach((arm, index) => (sample.arms[index] = { shoulder: arm.shoulder + Math.sin(time * 0.9 + index) * 0.08 }))
+    for (const side of SIDES) sample.arms[side] = { shoulder: rest.arms[side].shoulder + Math.sin(time * 0.9 + (side === 'R' ? 1 : 0)) * 0.08 }
     return sample
   }
   if (profile.eat) {
     const wave = Math.sin(time * profile.f * TWO_PI + phase)
     sample.head.x = rest.headX + Math.max(0, wave) * 0.35
     sample.upper.x = rest.lean + Math.max(0, wave) * 0.08
-    rest.arms.forEach((arm, index) => (sample.arms[index] = { elbow: arm.elbow + wave * 0.2 }))
+    for (const side of SIDES) sample.arms[side] = { elbow: rest.arms[side].elbow + wave * 0.2 }
     return sample
   }
   if (profile.crawl) {
-    rest.arms.forEach((arm, index) => {
-      const wave = index ? sine : -sine
-      sample.arms[index] = { shoulder: arm.shoulder + wave * 0.35, elbow: arm.elbow - Math.max(0, wave) * 0.6 }
-    })
+    for (const side of SIDES) {
+      const wave = side === 'R' ? sine : -sine
+      sample.arms[side] = { shoulder: rest.arms[side].shoulder + wave * 0.35, elbow: rest.arms[side].elbow - Math.max(0, wave) * 0.6 }
+    }
     sample.upper.z = sine * 0.06
     return sample
   }
@@ -64,16 +67,17 @@ export const animateProfile = ({ profile = DEFAULT_PROFILE, rest, time, phase, s
     const scare = Math.max(0, Math.sin(time * 0.9 + phase))
     sample.upper.x = rest.lean - scare * 0.18
     sample.head.x = rest.headX - scare * 0.25
-    rest.arms.forEach((arm, index) => (sample.arms[index] = { shoulder: arm.shoulder + scare * 0.25 }))
+    for (const side of SIDES) sample.arms[side] = { shoulder: rest.arms[side].shoulder + scare * 0.25 }
     return sample
   }
-  rest.legs.forEach((leg, index) => {
-    if (leg.lost) return
-    const wave = index ? -sine : sine
-    if (profile.drag && index === 1) return void (sample.legs[index] = { hip: leg.hip + wave * swing * 0.35, knee: leg.knee })
-    sample.legs[index] = { hip: leg.hip + wave * swing, knee: leg.knee + Math.max(0, index ? cosine : -cosine) * kneeBend }
-  })
-  rest.arms.forEach((arm, index) => (sample.arms[index] = { shoulder: arm.shoulder + (index ? sine : -sine) * (profile.arm || 0.1) }))
+  for (const side of SIDES) {
+    const leg = rest.legs[side]
+    if (leg.lost) continue
+    const wave = side === 'L' ? -sine : sine
+    if (profile.drag && side === 'L') sample.legs[side] = { hip: leg.hip + wave * swing * 0.35, knee: leg.knee }
+    else sample.legs[side] = { hip: leg.hip + wave * swing, knee: leg.knee + Math.max(0, side === 'L' ? cosine : -cosine) * kneeBend }
+  }
+  for (const side of SIDES) sample.arms[side] = { shoulder: rest.arms[side].shoulder + (side === 'R' ? sine : -sine) * (profile.arm || 0.1) }
   sample.hipY = rest.hipY - Math.abs(cosine) * (profile.bob || 0.02)
   sample.upper.y = sine * 0.06
   sample.upper.z = (profile.sway || 0) * sine + (profile.drag ? 0.04 : 0)

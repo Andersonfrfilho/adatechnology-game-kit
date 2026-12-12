@@ -58,9 +58,9 @@ describe('pose clips (Bestiário grab and bite)', () => {
   })
 
   it('upper channels drop the legs and the hips', () => {
-    const upper = filterPoseChannels({ lean: 1, legL: 2, drop: 3, armR: 4, x: 5 }, 'upper')
-    expect(upper).toEqual({ lean: 1, armR: 4 })
-    expect(filterPoseChannels({ legL: 2, x: 5 }, 'full')).toEqual({ legL: 2, x: 5 })
+    const upper = filterPoseChannels({ lean: 1, legR: 2, drop: 3, armL: 4, x: 5 }, 'upper')
+    expect(upper).toEqual({ lean: 1, armL: 4 })
+    expect(filterPoseChannels({ legR: 2, x: 5 }, 'full')).toEqual({ legR: 2, x: 5 })
   })
 
   it('the registry adds, replaces and removes clips', () => {

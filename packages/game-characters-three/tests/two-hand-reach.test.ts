@@ -30,7 +30,7 @@ const point = (matrix: THREE.Matrix4, at: Vec3): Vec3 => {
   return [p.x, p.y, p.z]
 }
 const palmOf = (avatar: ReturnType<typeof createPlayerAvatar>, side: 'R' | 'L'): THREE.Vector3 =>
-  ((side === 'R' ? avatar.rig.arms[1]! : avatar.rig.arms[0]!).el as unknown as THREE.Object3D).getObjectByName(`hand_group_${side}`)!.localToWorld(new THREE.Vector3(0, -0.042, 0))
+  ((side === 'R' ? avatar.rig.armR : avatar.rig.armL).el as unknown as THREE.Object3D).getObjectByName(`hand_group_${side}`)!.localToWorld(new THREE.Vector3(0, -0.042, 0))
 /** The distance from a point to the line through two points. */
 const offLine = (p: THREE.Vector3, a: Vec3, b: Vec3): number => {
   const from = new THREE.Vector3(...a)
