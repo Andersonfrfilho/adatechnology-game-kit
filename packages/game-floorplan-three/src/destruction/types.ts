@@ -123,6 +123,8 @@ export interface HouseDestruction {
   restore(): void
   sync(): void
   ranges(): Record<string, BoundMeshes[]>
+  /** Tells the world which groups of the house are not shown (`House.show` calls it): their parts leave the world, and come back with them (their damage is undone). */
+  view(hidden: ReadonlySet<THREE_NS.Object3D>): void
   activate(world?: DestructionWorld | null, specOptions?: DestructibleSpecOptions | null): HouseDestruction
   deactivate(): void
   follow(world: DestructionWorld, id: string, spec: DestructibleSpec): HouseFollow

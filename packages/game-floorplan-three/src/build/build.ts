@@ -322,6 +322,7 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
           },
           show(options?: { floor?: number; cut?: boolean; lot?: boolean }) { // visibility per floor: {floor: -1 all, cut: bool, lot: bool}
             enter(h); const o = options || {}; const rr = shared.ctx.r, nA = rr.floors.length, a = o.floor == null ? -1 : o.floor, sel = a >= nA ? -1 : a, cut = !!o.cut;
+            const hidden = new Set<THREE_NS.Group>();
             for (const [k, g] of Object.entries(gs)) {
               if (k.startsWith('stage:')) continue;
               let v = true;
@@ -331,7 +332,9 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
               else if (k === 'attic_tank') v = (cut || sel >= 0) && (sel < 0 || nA - 1 <= sel); // attic water tank: only with the roof cut
               else if (k === 'lot') v = o.lot == null ? true : !!o.lot;
               g.visible = v;
+              if (!v) hidden.add(g);
             }
+            destruction.view(hidden);
             if (cs && currentConstructionLevel < CONSTRUCTION_LEVEL_MAX) {
               stageOptsNow = { roofLayer: !cut && sel < 0, lotLayer: o.lot !== false };
               applyConstructionLevel(house, currentConstructionLevel, stageOptsNow);

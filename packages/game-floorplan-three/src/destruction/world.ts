@@ -5,6 +5,7 @@ import type { DestructionWorld } from '@adatechnology/game-destruction';
 import type { Kernel, Shared, WaterApi } from '../kernel-types.js';
 import type { Damageable, HousePart } from '../types.js';
 import type { BoundMeshes } from '../adapter-shapes.js';
+import { absentParts, shownSpec } from './shown-spec.js';
 import type { DestructionCollider, HouseDestruction, HouseStructure, StructureMeshItem, StructureRangeItem } from './types.js';
 
 /** A piece that came out of the house and falls (no renderer): its meshes, speed, half height, start height, spin and whether it landed. */
@@ -24,6 +25,7 @@ export function installDestructionWorld(K: Kernel, shared: Shared): void {
         // cfg.destructionRenderer = createDestructionRenderer(THREE, { scene, world }) of @adatechnology/game-destruction-three: it draws fracture, collapse, fragments, spalls and the rebar cage on the vertex ranges this house binds. Without it the house draws its own (hide, fall, shards).
         const R = cfg.destructionRenderer || null, listeners = new Set<(e: DestructionEvent) => void>();
         D.renderer = R; D.spec = null;
+        let hidden: ReadonlySet<THREE_NS.Object3D> = new Set(), absent: ReadonlySet<string> = new Set();
         const breach = createBreachView({ house, structure, spec: () => D.spec, deferPaint: true, ...(cfg.breachPaintBudgetMs !== undefined ? { paintBudgetMs: cfg.breachPaintBudgetMs } : {}) }); D.breach = breach;
         D.onEvent = fn => { listeners.add(fn); return () => listeners.delete(fn); };
         const pieceId = (p: HousePart): string | null => (structure.byId.has(p.id) ? p.id : p.type === 'water_tank' && structure.byId.has('water_tank') ? 'water_tank' : null);
@@ -93,6 +95,7 @@ export function installDestructionWorld(K: Kernel, shared: Shared): void {
         const rangesOf = () => {
           const out: Record<string, BoundMeshes[]> = {};
           for (const id of structure.byId.keys()) {
+            if (absent.has(id)) continue;
             const items = structure.meshesOf(id).map(it => (it.obj ? it.obj : it.whole ? it.mesh : { mesh: it.mesh, range: [it.v0, it.v1] as [number, number] }));
             if (items.length) out[id] = items;
           }
@@ -103,7 +106,7 @@ export function installDestructionWorld(K: Kernel, shared: Shared): void {
         const marksOn = () => {
           const out: Record<string, string[]> = {};
           for (const id of structure.byId.keys()) {
-            if (structure.meshesOf(id).some(it => it.mesh || it.obj)) continue;
+            if (absent.has(id) || structure.meshesOf(id).some(it => it.mesh || it.obj)) continue;
             const hosts = breach.hosts(id);
             if (hosts.length) out[id] = hosts;
           }
@@ -112,12 +115,19 @@ export function installDestructionWorld(K: Kernel, shared: Shared): void {
         D.activate = (world?: DestructionWorld | null, specOptions?: Parameters<HouseStructure['spec']>[0]) => { // specOptions: options of house.structure.spec (e.g. {infill:true} = only pillars, beams, slab and roof carry)
           if (world) D.world = world; if (D.active || !D.world) return D; house.updateMatrixWorld(true);
           const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(); house.matrixWorld.decompose(p, q, sc);
-          D.specOptions = specOptions || null; D.spec = structure.spec(specOptions); D.id = D.world.add(D.spec, { id: 'house3d:' + (++shared.destructionSeq), position: [p.x, p.y, p.z], rotation: [q.x, q.y, q.z, q.w] });
+          D.specOptions = specOptions || null; absent = absentParts({ structure, hidden, hosts: breach.hosts }); D.spec = shownSpec(structure.spec(specOptions), absent); D.id = D.world.add(D.spec, { id: 'house3d:' + (++shared.destructionSeq), position: [p.x, p.y, p.z], rotation: [q.x, q.y, q.z, q.w] });
           breach.claim(); if (R) R.bind(D.id, house, { parts: rangesOf(), marksOn: marksOn(), onFrame: () => breach.flush() });
           off = D.world.on('*', handleEvent); D.active = true;
           // a door or gate left open when the house was built is already where its part was measured; one moved since is posed now
           for (const id of shared.ctx.pieceRest?.keys() ?? []) D.pose(id);
           return D;
+        };
+        // what the view does not show is not in the world. A change of it in an active house lays its object again, whole: the damage on it is undone
+        D.view = (next: ReadonlySet<THREE_NS.Object3D>): void => {
+          hidden = next; if (!D.active) return;
+          const now = absentParts({ structure, hidden, hosts: breach.hosts });
+          if (now.size === absent.size && [...now].every(id => absent.has(id))) return;
+          D.deactivate(); D.activate(undefined, D.specOptions ?? undefined);
         };
         // a moving piece (a door's leaf, a gate, a drawer, a cupboard door) is measured where it stood when the house was built: when its node turns or slides, its part
         // in the world goes with it, or the air, a round and a body meet a shut leaf in an open doorway (CLAUDE.md §12: nothing invisible collides)
