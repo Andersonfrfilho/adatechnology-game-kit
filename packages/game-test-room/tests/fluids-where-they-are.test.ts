@@ -105,7 +105,10 @@ describe('liquids lie where they are', () => {
     run(room, 3)
     const [pool] = drawnPools(room)
     expect(pool).toBeDefined()
+    const landed = room.fluids.stains()[0]!.center[1]
     for (const p of pool!) {
+      // water does not climb the walls of the hole: at most the foot of them is wet, not a tenth of the way up its 0.8 m
+      expect(p.y - landed).toBeLessThan(0.08)
       const above = p.y - room.terrain.heightAt(p.x, p.z)
       expect(above).toBeGreaterThan(-0.001)
       expect(above).toBeLessThan(0.01)

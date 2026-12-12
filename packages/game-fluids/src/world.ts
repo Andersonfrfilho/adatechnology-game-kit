@@ -141,6 +141,7 @@ export function createFluids(options: FluidOptions = {}): FluidWorld {
     point: [0, 0, 0],
     half: [Infinity, Infinity],
     porosity: groundPorosity,
+    heightAt: groundAt,
   }
 
   // ---- events ----

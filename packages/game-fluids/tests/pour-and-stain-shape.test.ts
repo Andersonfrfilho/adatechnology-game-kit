@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createFluids, LIQUIDS, stainThickness } from '../src/index'
+import { createFluids, LIQUIDS, stainDirection, stainThickness } from '../src/index'
 
 describe('365 & 385: viscous pour stream and grounded non-circular stains', () => {
   it('365: pouring viscous paint produces a continuous stream (thin === false), while a tiny water leak stays thin', () => {
@@ -91,5 +91,15 @@ describe('liquid lies where it lands: pools join only when they touch', () => {
     expect(stainThickness(pool!, water)).toBeGreaterThan(0.003)
     expect(stainThickness(pool!, water)).toBeLessThanOrEqual(0.005)
     expect(stainThickness({ front: pool!.front, liters: 0 }, water)).toBe(0)
+  })
+
+  it('a pool on the ground spreads over the flat and stops at ground that rises above it', () => {
+    const world = createFluids({ seed: 2, groundAt: (x) => (x > 0.06 ? 0.3 : 0) })
+    world.splash('water', [0, 0.5, 0], 0.5)
+    for (let i = 0; i < 200; i++) world.update(0.05)
+    const [pool] = world.stains()
+    const reach = pool!.front.map((r, i) => pool!.center[0] + stainDirection(pool!, i)[0] * r)
+    expect(Math.max(...reach)).toBeLessThanOrEqual(0.061)
+    expect(Math.min(...reach)).toBeLessThan(-0.1)
   })
 })

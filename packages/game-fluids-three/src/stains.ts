@@ -41,6 +41,9 @@ interface Ring {
 
 /** The flat middle of a pool is laid in this many rings, so it follows the ground under it instead of spanning it from the centre to the rim. */
 const BODY_RINGS = 4
+/** How finely (m) a vertex over rising ground is drawn back towards the centre. */
+const CLIMB_STEP = 0.01
+
 /** Rings of the rounded edge past the flat top: half way down the meniscus and where it meets the surface. */
 const EDGE_RINGS = 2
 
@@ -254,6 +257,14 @@ export class StainVisual {
     fan.normal.set(n, 0)
     // the middle of a pool is where it is deepest, and reads a little darker
     paint(0, fan.rings[0]!.alpha, 0.85)
+    // the smoothed outline runs between the samples the world keeps off rising ground: no vertex of it climbs above the pool either
+    const top = groundAt ? Math.max(center[1], groundAt(center[0], center[2])) + height + 1e-3 : 0
+    const reachable = (cos: number, sin: number, wanted: number): number => {
+      if (!groundAt) return wanted
+      let radius = wanted
+      while (radius > 0 && groundAt(center[0] + (t1[0] * cos + t2[0] * sin) * radius, center[2] + (t1[2] * cos + t2[2] * sin) * radius) > top) radius = Math.max(0, radius - CLIMB_STEP)
+      return radius
+    }
     for (let k = 0; k < fan.rings.length; k++) {
       const ring = fan.rings[k]!
       const flat = Math.cos(ring.lean)
@@ -262,7 +273,7 @@ export class StainVisual {
         const a = (i / this.ring) * Math.PI * 2
         const cos = Math.cos(a)
         const sin = Math.sin(a)
-        const radius = Math.max(0, this.radii[i]! * ring.reach - ring.inset)
+        const radius = reachable(cos, sin, Math.max(0, this.radii[i]! * ring.reach - ring.inset))
         const index = 1 + k * this.ring + i
         place(index, cos * radius, sin * radius, lift + ring.height)
         for (let axis = 0; axis < 3; axis++) fan.normal[index * 3 + axis] = n[axis]! * flat + (t1[axis]! * cos + t2[axis]! * sin) * out

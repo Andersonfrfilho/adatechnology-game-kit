@@ -30,6 +30,8 @@ export interface StainSurface extends Basis {
   point: Vec3
   half: [number, number]
   porosity: number
+  /** The height of a surface that is not flat (the ground): a pool does not climb it. */
+  heightAt?: (x: number, z: number) => number
 }
 
 export interface StainInt extends StainState {
@@ -147,7 +149,10 @@ export const createStain = (
     age: 0,
   }
   if (surface) {
-    for (let i = 0; i < SAMPLES; i++) stain.front[i] = Math.min(stain.front[i], edgeLimit(stain, surface, i))
+    for (let i = 0; i < SAMPLES; i++) {
+      const wanted = Math.min(stain.front[i], edgeLimit(stain, surface, i))
+      stain.front[i] = climbLimit(stain, surface, def, i, Math.min(wanted, 0.008), wanted)
+    }
   }
   return stain
 }
@@ -193,6 +198,23 @@ const edgeLimit = (s: StainInt, surface: StainSurface, i: number): number => {
   return Math.max(0.01, limit)
 }
 
+/** How finely (m) the front looks for ground that rises ahead of it. */
+const CLIMB_STEP = 0.02
+
+/** How far along sample `i` a pool reaches on its way from `from` to `to`: it stops where the ground stands above the pool itself, never climbing it. */
+const climbLimit = (s: StainInt, surface: StainSurface, def: LiquidDef, i: number, from: number, to: number): number => {
+  if (!surface.heightAt) return to
+  const dir = sampleDir(surface, i)
+  const top = s.center[1] + minFilm(def)
+  let reached = from
+  while (reached < to) {
+    const next = Math.min(to, reached + CLIMB_STEP)
+    if (surface.heightAt(s.center[0] + dir[0] * next, s.center[2] + dir[2] * next) > top) break
+    reached = next
+  }
+  return reached
+}
+
 /**
  * Advances a stain: the front grows (faster downhill, with seeded noise, tapering as the area approaches what the liquid can cover at its
  * minimum film thickness), porous surfaces soak the pool, and once the inflow stopped the stain dries from the edge in.
@@ -225,7 +247,8 @@ export const stepStain = (s: StainInt, def: LiquidDef, surface: StainSurface, am
           const a = dot(sampleDir(basis, i), down)
           m *= a > 0 ? 1 + 14 * slope * a : Math.max(0.1, 1 + 2.5 * slope * a)
         }
-        delta.push(Math.max(0, Math.min(s.front[i] + v0 * m * taper * dt, edgeLimit(s, surface, i)) - s.front[i]))
+        const wanted = Math.min(s.front[i] + v0 * m * taper * dt, edgeLimit(s, surface, i))
+        delta.push(Math.max(0, climbLimit(s, surface, def, i, s.front[i], wanted) - s.front[i]))
       }
       // Never overshoot the area the liquid can cover: scale the growth (not the outline) down to fit.
       let lambda = 1
