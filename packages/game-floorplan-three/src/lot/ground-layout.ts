@@ -1,5 +1,6 @@
 import type { GroundLayout, GroundZone } from '@adatechnology/game-contracts'
 import type { HousePlan } from '../types.js'
+import { UnknownGroundSurfaceError } from './unknown-ground-surface-error.js'
 
 export interface PlanLotPlacement {
   readonly plan: HousePlan
@@ -15,9 +16,11 @@ const SURFACE_BY_GROUND: Readonly<Record<string, string>> = {
   tile_floor: 'tile_floor',
   paver_floor: 'paver_floor',
   cement_floor: 'concrete_slab',
+  concrete: 'concrete_slab',
   concrete_slab: 'concrete_slab',
   wood_deck: 'wood_floor',
   wood_floor: 'wood_floor',
+  deck_floor: 'wood_floor',
   gravel: 'gravel',
   dirt: 'dirt',
   stone_paving: 'stone_paving',
@@ -25,9 +28,11 @@ const SURFACE_BY_GROUND: Readonly<Record<string, string>> = {
   pond: 'pond',
 }
 
-function mapSurface(ground: string | undefined, fallback = 'lawn'): string {
-  if (!ground) return fallback
-  return SURFACE_BY_GROUND[ground] ?? fallback
+/** The terrain surface of a ground a plan declares (a zone's `ground`, a ground cover's type): a ground with none stops the build, never laid as grass. */
+function surfaceOfGround(ground: string): string {
+  const surface = SURFACE_BY_GROUND[ground]
+  if (!surface) throw new UnknownGroundSurfaceError(ground)
+  return surface
 }
 
 function transformRect(
@@ -77,7 +82,8 @@ function zonesOfSinglePlan(plan: HousePlan, ox: number, oz: number, flipped: boo
     { rect: transformRect([u0, v0, u1, v1], ox, oz, flipped), surface: 'lawn' },
   ]
   for (const z of lot?.zones ?? []) {
-    const surface = mapSurface(z.ground ?? z.type, 'lawn')
+    // a zone that declares no ground is grass, unless its type is itself a ground
+    const surface = z.ground ? surfaceOfGround(z.ground) : (SURFACE_BY_GROUND[z.type ?? ''] ?? 'lawn')
     const rects = z.parts && z.parts.length > 0 ? z.parts : z.rect ? [z.rect] : []
     for (const r of rects) {
       zones.push({ rect: transformRect(r, ox, oz, flipped), surface })
@@ -91,7 +97,7 @@ function zonesOfSinglePlan(plan: HousePlan, ox: number, oz: number, flipped: boo
   for (const item of groundItems) {
     zones.push({
       rect: transformRect(item.aabb, ox, oz, flipped),
-      surface: mapSurface(item.type, 'lawn'),
+      surface: item.type ? surfaceOfGround(item.type) : 'lawn',
     })
   }
   for (const p of lot?.paths ?? []) {
