@@ -13,6 +13,10 @@ const TRUSS_PITCH = 1.2
 export const ROOF_PATCH = 0.6
 const DEFAULT_PITCH = 20
 const DEFAULT_EAVE = 0.4
+/** Side of a ridge post (pontalete), metres. */
+const RIDGE_POST_SIDE = 0.08
+/** How far along the ridge a post moves off its truss position to stand on a ceiling joist (they are 0.6 m apart). */
+const RIDGE_POST_SHIFT = 0.31
 const CLOSED_ONLY: readonly string[] = [...OPEN_ROOM_TYPES, 'void']
 
 interface RoofUnit {
@@ -106,7 +110,7 @@ interface Frames {
   sideB: StructurePart[]
 }
 
-/** Rafters of each side at the truss positions, each resting only on what is under its own side, and a ridge beam that rests on all of them. */
+/** Rafters of each side at the truss positions, each resting on what is under its own side (the wall plate) and on the ridge beam, which stands on its posts (`addRidgePosts`). */
 function addRafters(context: BuildContext, unit: RoofUnit, carriers: StructurePart[], geometry: GableGeometry): Frames {
   const { builder, construction, system } = context
   const { box } = unit
@@ -134,7 +138,9 @@ function addRafters(context: BuildContext, unit: RoofUnit, carriers: StructurePa
   if (!unit.annex) {
     const ridgeBox: Rect = axis === 'u' ? [box[0] - eave, middle - 0.05, box[2] + eave, middle + 0.05] : [middle - 0.05, box[1] - eave, middle + 0.05, box[3] + eave]
     const ridge = builder.add({ id: `ridge${unit.suffix}`, role: 'beam', material: construction.frame.timber, aabb: ridgeBox, y0: eaveY + rise - 0.12, y1: eaveY + rise }, { floor: unit.floor })
-    for (const rafter of frames.all) builder.rest(ridge, rafter, system.joints.truss)
+    for (const rafter of frames.all) builder.rest(rafter, ridge, system.joints.truss)
+    const from = axis === 'u' ? box[0] : box[1]
+    context.ridge = { part: ridge, axis, middle, floor: unit.floor, stations: Array.from({ length: count }, (_, k) => from + (k * length) / (count - 1)) }
   }
   context.roof.trusses += count
   return frames
@@ -277,6 +283,37 @@ function addCeilingJoists(context: BuildContext): void {
     joists.push(joist)
   }
   context.ceilingJoists = joists
+}
+
+/**
+ * The posts that carry the ridge (pontaletes), one at each truss position that has something under it: the ceiling slab or joists, or the gable walls and the
+ * walls and pillars that cross the middle. After the water tank, which may cast the ceiling slab.
+ */
+export function addRidgePosts(context: BuildContext): void {
+  const { builder, construction, system, ridge } = context
+  if (!ridge) return
+  const { part, axis, middle, floor, stations } = ridge
+  const bases = [
+    ...[builder.find('slab_ceiling'), ...(context.ceilingJoists ?? [])].filter((base): base is StructurePart => base !== undefined),
+    ...(context.plates.get(floor) ?? []), ...(context.pillars.get(floor) ?? []),
+    ...context.walls.filter((wall) => wall.floor === floor && wall.role === 'wall').map((wall) => context.wallParts.get(wall.id)!),
+  ]
+  const half = RIDGE_POST_SIDE / 2
+  // the range of a base along the ridge, only for the bases that reach under its line
+  const [along, across] = axis === 'u' ? [0, 1] : [1, 0]
+  const underRidge = bases.filter((base) => base.y1 < part.y0 && base.aabb[across]! <= middle + half && base.aabb[across + 2]! >= middle - half)
+  stations.forEach((station, k) => {
+    // the post stands at its truss position, or moved along the ridge onto the nearest joist
+    const reach = underRidge.map((base) => ({ base, at: Math.min(base.aabb[along + 2]!, Math.max(base.aabb[along]!, station)) })).filter((c) => Math.abs(c.at - station) <= RIDGE_POST_SHIFT)
+    if (!reach.length) return
+    const nearest = Math.min(...reach.map((c) => Math.abs(c.at - station)))
+    const { base, at } = reach.filter((c) => Math.abs(c.at - station) <= nearest + 0.005).reduce((highest, other) => (other.base.y1 > highest.base.y1 ? other : highest))
+    const [u, v] = axis === 'u' ? [at, middle] : [middle, at]
+    const aabb: Rect = [u - half, v - half, u + half, v + half]
+    const post = builder.add({ id: `ridge_post_${k}`, role: 'column', material: construction.frame.timber, aabb, y0: base.y1, y1: part.y0 }, { floor })
+    builder.rest(post, base, system.joints.truss)
+    builder.rest(part, post, system.joints.truss)
+  })
 }
 
 /** The roof over the top storey: a flat slab or trusses and two panes, and the ceiling joists of a timber house. */
