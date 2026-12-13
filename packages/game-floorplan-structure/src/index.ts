@@ -56,7 +56,7 @@ export { DEFAULT_LAMP_TYPE, LAMP_TYPE_BY_ROOM, OUTBUILDING_LAMP_TYPE, OUTDOOR_LA
 export type { LampType, LightPoint } from './utilities/lamp-types'
 export type { Gas, GasMeter } from './utilities/gas'
 export { DRAIN_BORE, GROUND_BEAM_TOP, SHAFT_BOARD, SHAFT_CLEARANCE, SHAFT_ROOM, SLAB_MIDDLE, SLEEVE_CLEARANCE, SUBFLOOR_Y, drainRunOf, insideSolid, sleevesOf } from './utilities/drain-route'
-export type { DrainPlan, DrainRun, DrainShaft, DrainSolid, Sleeve } from './utilities/drain-route'
+export type { DrainObstacle, DrainPlan, DrainRun, DrainShaft, DrainSolid, Sleeve } from './utilities/drain-route'
 export { OUTBUILDING_ROOM_TYPE, outbuildingCeilingLight, withOutbuildingRooms } from './utilities/outbuildings'
 export { PANEL_ENVELOPE, WALL_MOUNT_GAP } from './utilities/wall-reservations'
 export * from './masonry-units'
