@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+import '../../../test-support/canvas-2d'
 import type * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -7,10 +9,17 @@ type Room = Awaited<ReturnType<typeof makeHousesRoom>>
 
 const solidOf = (room: Room, prefix: string) => room.site!.solids!().find((solid) => String(solid.key).startsWith(prefix))!
 
-/** A charge at the foot of the thing: whatever way it gives (broken, collapsed, split off as a loose piece), it is no longer in its place. */
-function fell(room: Room, [x, , z]: readonly number[]): void {
-  room.world.destruction.world.explode([x! + 0.4, 0.5, z!], { energy: 4e7, radius: 3 })
-  room.step(90)
+/** Blows on the part that holds the thing up, until it is not whole. */
+function fell(room: Room, id: string, part: string): void {
+  const { world } = room.world.destruction
+  const [x, , z] = room.site!.solids!().find((solid) => solid.key === id)!.center
+  for (let blow = 0; blow < 40; blow++) {
+    const status = world.part(id, part)?.status
+    if (status !== 'intact' && status !== 'damaged') break
+    world.hitPart(id, part, { type: 'blunt', point: [x, 0.5, z], direction: [1, 0, 0], energy: 2e6, mass: 2000 })
+    room.step(2)
+  }
+  room.step(5)
 }
 
 /** The index arrays of the merged trees, as drawn now. */
@@ -27,13 +36,32 @@ function mergedIndices(room: Room): number[][] {
 }
 
 describe('the street of the houses room, after something happens to it', () => {
-  it.each(['tree:', 'net:'])('a %s brought down is a way through', async (kind) => {
+  it.each([
+    ['tree:', 'trunk'],
+    ['net:', 'mast'],
+  ])('a %s brought down is a way through', async (kind, part) => {
     const room = await makeHousesRoom({ withStreet: true })
     const solid = solidOf(room, kind)
     const [x, , z] = solid.center
     expect(room.blocked(x, z, 0.1)).toBe(true)
-    fell(room, solid.center)
+    fell(room, String(solid.key), part)
     expect(room.site!.solids!().map((entry) => entry.key)).not.toContain(solid.key)
+  }, 600000)
+
+  it.each(['collapsed', 'melted', 'ashes'] as const)('a pole whose mast is %s is a way through', async (status) => {
+    const room = await makeHousesRoom({ withStreet: true })
+    const { world } = room.world.destruction
+    const solid = solidOf(room, 'net:')
+    const id = String(solid.key)
+    const [x, , z] = solid.center
+    const entry = world.serializeObject(id)!
+    entry.state.parts.find((part) => part.id === 'mast')!.status = status
+    world.loadObject(entry)
+    // the world's own events of the pole, from a blast up by its crossarm that the mast takes: what the street hears
+    world.explode([x + 1, 8, z], 5e6, 4)
+    room.step(10)
+    expect(world.part(id, 'mast')?.status).toBe(status)
+    expect(room.site!.solids!().map((found) => found.key)).not.toContain(solid.key)
   }, 600000)
 
   it('a tree shot at, taken down with its stage and stood again is drawn again', async () => {
@@ -69,7 +97,7 @@ describe('the street of the houses room, after something happens to it', () => {
       else hidden.add(id)
       setSpanVisible(id, visible)
     })
-    fell(room, solidOf(room, 'net:').center)
+    fell(room, String(solidOf(room, 'net:').key), 'mast')
     expect(hidden.size).toBeGreaterThan(0)
     room.site!.setLevel(2)
     expect([...hidden]).toEqual([])
