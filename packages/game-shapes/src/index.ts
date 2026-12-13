@@ -47,3 +47,5 @@ export { GAME_DEPTH_PRECISION, coincidentFaces, depthResolution, describeCoincid
 export type { CoincidentBatch, CoincidentFaceHit, CoincidentFacesOptions, DepthPrecision } from './coincident'
 export { hangTail, polylineLength, solveSpan, spanStrength } from './span'
 export type { HangTailParams, SolveSpanParams, Span, SpanMaterial, SpanPoint, SpanShape, SpanVec3 } from './span'
+export { applyStencil, catmullClarkStep, packStencil, refineGrid, unpackStencil } from './subdivision'
+export type { CatmullClarkStep, PackedStencil, Stencil } from './subdivision'

@@ -171,6 +171,19 @@ vertex.
 `createShapes({ packs, patch, remove })` makes a set of generators of its own. `packs` is a list of objects `{ [name]: ShapeGenerator }` (`[{ 'my.stones': stones }]`); later packs replace earlier ones with the same name.
 `patch` replaces a generator by name, `remove` lists names to take out. `shapes.generate` looks custom nodes up in that set only. For a pool use `createShapePool({ generators: shapes.record(), isolatedGenerators: true })`: its jobs then run in the calling thread and never see the global registry.
 
+## Subdivision (Catmull-Clark)
+
+`catmullClarkStep(quads, count)` is one level of Catmull-Clark over a quad mesh (four vertex indices per face; every edge in one face, a border, or in two with opposite directions). It is pure geometry: no renderer, typed arrays only,
+the same input gives the same bytes. The result is a **stencil**: a sparse linear map from the old vertices to the new ones that depends on the connectivity only (`stencil.offsets/sources/weights`, row r = new vertex r), plus the next level's quads and
+`edgePoint(a, b)`, `facePoint(f)`, `faceOf(a, b)` to find the new vertices. `applyStencil(stencil, positions, out?)` subdivides any cage of that topology (x, y, z per vertex) with a sparse product, so a body builder pays for the stencil once per
+topology and for a product per body. `refineGrid(grid, step)` follows a structured grid of vertex indices (rows by periodic columns) through a level (2R - 1 rows by 2C columns).
+
+Rules: face point = average of the corners; interior edge point = average of its two ends and the two face points beside it (a border edge: its middle); interior vertex of valence n = (Q + 2R + (n - 3) V) / n; border vertex = (E1 + 6 V + E2) / 8.
+New vertices come in the order: the old ones (vertex points keep their index), one per edge, one per face. Extraordinary vertices (valence other than 4) are G1; elsewhere the limit surface is C2.
+
+The stencil of a fixed topology is data: `packStencil` / `unpackStencil` turn it into base64 text and back, bit for bit, so a package can generate it in a build step, commit the result and never compute it at run time (the lower trunk of the
+mannequin, `game-characters-three`, does: `pnpm --filter @adatechnology/game-characters-three gen:pelvis-stencils`).
+
 ## Português
 
 Gerador único de 3D do kit: forma em JSON vira buffers por material, puro, por semente, pronto para worker e cache. Os geradores são portes linha a
