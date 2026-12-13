@@ -87,15 +87,22 @@ export interface Sleeve { readonly part: string; readonly at: Vec3; readonly bor
 
 const coreOf = (thickness: number): number => thickness - 2 * PLASTER_PER_FACE
 
+/** How much a stretch from `a` to `b` shares with [low, high] along one axis; flat along it, the pipe takes `r` to each side. */
+function sharedAlong(a: number, b: number, low: number, high: number, r: number): number {
+  const half = Math.abs(a - b) < 1e-4 ? r : 0
+  return Math.min(high, Math.max(a, b) + half) - Math.max(low, Math.min(a, b) - half)
+}
+
 /** How much of the square section of a stretch lies inside a part, per axis [x, y, z]; undefined when it keeps out of it. */
 export function insideSolid(a: Readonly<Vec3>, b: Readonly<Vec3>, bore: number, part: DrainSolid): Vec3 | undefined {
+  // asked of every part for every spot tried: nothing is made until it is inside on all three axes
   const r = bore / 2, top = part.beamKind === 'ground_beam' ? Math.max(part.y1, GROUND_BEAM_TOP) : part.y1
-  const box = [[part.aabb[0]!, part.aabb[2]!], [part.y0, top], [part.aabb[1]!, part.aabb[3]!]]
-  const shared = box.map(([low, high], k) => {
-    const flat = Math.abs(a[k]! - b[k]!) < 1e-4
-    return Math.min(high!, Math.max(a[k]!, b[k]!) + (flat ? r : 0)) - Math.max(low!, Math.min(a[k]!, b[k]!) - (flat ? r : 0))
-  })
-  return shared.every((s) => s > 0.001) ? (shared as Vec3) : undefined
+  const x = sharedAlong(a[0], b[0], part.aabb[0]!, part.aabb[2]!, r)
+  if (!(x > 0.001)) return undefined
+  const y = sharedAlong(a[1], b[1], part.y0, top, r)
+  if (!(y > 0.001)) return undefined
+  const z = sharedAlong(a[2], b[2], part.aabb[1]!, part.aabb[3]!, r)
+  return z > 0.001 ? [x, y, z] : undefined
 }
 
 /** The sleeves a pipe needs where it goes straight down through a ground or bond beam, or through a slab (the opening left in its concrete). */
@@ -271,7 +278,16 @@ export function drainRunOf(plan: DrainPlan, point: PlumbingPoint): DrainRun | nu
   /** The nearest spot that fits. */
   const pick = (from: readonly [number, number], spots: readonly Spot[], fits: (spot: Spot) => boolean): Spot | undefined =>
     spots.map((spot) => ({ spot, cost: cost(from, spot) })).sort((x, y) => x.cost - y.cost).find((candidate) => fits(candidate.spot))?.spot
-  const shaftSpots = (storey: number, from: readonly [number, number]): Spot[] => spotsOf(plan, storey, from, (wall, side) => Math.max(thicknessOf(wall) / 2 + SHAFT_CLEARANCE, reachOf(plan, wall, side) + BEAM_GAP) + bore / 2, SHAFT_OPENING_CLEARANCE).map((spot) => ({ ...spot, reach: reachOf(plan, spot.wall, spot.side) }))
+  const shaftSpots = (storey: number, from: readonly [number, number]): Spot[] => {
+    // a wall's reach reads every beam of the house: measured once per wall, not again for each of its spots (a spot every `STEP`)
+    const reaches = new Map<DrainWall, number>()
+    const offset = (wall: DrainWall, side: number): number => {
+      const reach = reachOf(plan, wall, side)
+      reaches.set(wall, reach)
+      return Math.max(thicknessOf(wall) / 2 + SHAFT_CLEARANCE, reach + BEAM_GAP) + bore / 2
+    }
+    return spotsOf(plan, storey, from, offset, SHAFT_OPENING_CLEARANCE).map((spot) => ({ ...spot, reach: reaches.get(spot.wall)! }))
+  }
   // off the furniture where that costs little: a boxing behind a cabinet beats a stack across the house
   const shaftAt = (storey: number, from: readonly [number, number], heights: readonly [number, number], reached: (spot: Spot) => boolean = () => true): Spot | undefined => {
     const fits = (s: Spot, obstacles?: DrainPlan['obstacles']): boolean => reached(s) && backed(plan, s, heights) && shaftFits(parts, s, bore, heights, obstacles)
