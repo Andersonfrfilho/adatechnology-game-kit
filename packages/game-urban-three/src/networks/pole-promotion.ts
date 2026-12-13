@@ -707,6 +707,7 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
         span.externalTo?.dispose?.()
         span.cord.dispose()
         span.material.dispose()
+        drawn.setSpanVisible(span.edge.id, true)
       }
       activeSpans.clear()
       for (const [poleId, entry] of [...standing, ...promoted]) {
