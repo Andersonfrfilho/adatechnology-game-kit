@@ -1,5 +1,15 @@
 # @adatechnology/game-test-room
 
+## 1.20.2
+
+### Patch Changes
+
+- 4de27b9: Liquid lies where it lands: pools join only when they touch (`mergeDistance` is now the gap bridged, default 0), a pool is drawn as thick as `stainThickness` says with a rounded edge and follows the ground under it, and the test room no longer lays a flat floor surface over its ground (`groundPorosity` says how much the ground soaks up).
+- Updated dependencies [4de27b9]
+  - @adatechnology/game-fluids@0.9.0
+  - @adatechnology/game-fluids-three@0.7.0
+  - @adatechnology/game-kit-defaults@1.10.0
+
 ## 1.20.1
 
 ### Patch Changes

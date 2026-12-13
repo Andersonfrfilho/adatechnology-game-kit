@@ -1,5 +1,12 @@
 # @adatechnology/game-characters-three
 
+## 0.24.2
+
+### Patch Changes
+
+- Updated dependencies [4de27b9]
+  - @adatechnology/game-fluids@0.9.0
+
 ## 0.24.1
 
 ### Patch Changes

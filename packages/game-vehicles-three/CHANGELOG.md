@@ -1,5 +1,11 @@
 # @adatechnology/game-vehicles-three
 
+## 0.20.0
+
+### Minor Changes
+
+- 647e6ad: Parked vehicles collide: `attachStreet` stands each parked vehicle in the world as the destructible of its model (`standVehicle`, also exported for loose vehicles), so shots, blasts and debris stop on it, and `StreetPack.footprints` tells the ground each takes for a walk grid. `createVehiclesThree` exports `primaryPaint`.
+
 ## 0.19.6
 
 ### Patch Changes
