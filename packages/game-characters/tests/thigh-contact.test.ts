@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ANTHROPOMETRY_REFERENCE } from '../src/body/anthropometry'
 import estimates from '../src/skeleton/estimates.json'
-import { bodyMeasuresOf, extentsOf } from '../src/skeleton/measures'
+import { bmiOfBody, bodyMeasuresOf, buildOfBmi, extentsOf } from '../src/skeleton/measures'
 import type { BodyMeasures } from '../src/skeleton/measures'
 import { AGE_GROUPS, BUILDS, MUSCULARITIES, SEXES } from './helpers/body-section-guards'
 
@@ -69,6 +69,31 @@ describe('thighs from the crotch to the knee', () => {
       const low = 0.15 * scale - t.girth / Math.PI
       const high = 0.181 * scale - t.breadth
       if (!(gap >= Math.max(0, low) - 1e-9 && gap <= high + 1e-9)) failed.push(`${label}: knee gap ${(gap * 100).toFixed(1)} cm outside ${(Math.max(0, low) * 100).toFixed(1)}-${(high * 100).toFixed(1)}`)
+    }
+    expect(failed.slice(0, 10)).toEqual([])
+  })
+
+  it('leave a web between the thighs at the crotch of at most 2 mm from BMI 22 (contact) and of 0 to 20 mm below it, falling with the BMI (11 mm at the middle of the thin class)', () => {
+    // fonte-largura-virilha.md section 1d (research of 2026-12-13, derived from ANSUR II hip breadth and thigh girth; confidence medium from BMI 22, low below): H/M at BMI >= 22 a web of
+    // at most 2 mm (two skins in contact); thin class 18.5 to 22 a web of 0 to 20 mm, 5 mm per side as the class default; held at the ends of the sourced range (no extrapolation)
+    const failed: string[] = []
+    for (const sex of SEXES) {
+      let previous = Infinity
+      for (const build of [17, 18.5, 19.5, 20.25, 21, 22, 24, 27, 31].map((bmi) => buildOfBmi(bmi, sex))) {
+        const m = bodyMeasuresOf({ stature: sex === 'male' ? 1.756 : 1.628, sex, age: 30, build })
+        const bmi = bmiOfBody(sex, 30, build)
+        const crotch = m.sections.thigh.proximal
+        const axis = m.hipJointSpacing / 2 + crotch.at * m.thigh * Math.sin((m.legRestAbduction * Math.PI) / 180)
+        const web = 2 * (axis - crotch.breadth / 2 - (crotch.medial ?? 0)) * 1000
+        const label = `${sex} build ${build.toFixed(3)} BMI ${bmi.toFixed(1)}: web ${web.toFixed(2)} mm`
+        if (bmi >= 22 - 1e-9 && !(web >= -1e-9 && web <= 2 + 1e-9)) failed.push(`${label} outside 0-2 mm`)
+        if (bmi < 22 - 1e-9 && !(web >= -1e-9 && web <= 20 + 1e-9)) failed.push(`${label} outside 0-20 mm`)
+        if (!(web <= previous + 1e-9)) failed.push(`${label} grows with the BMI`)
+        previous = web
+        if (bmi <= 18.5 + 1e-9 && Math.abs(web - 20) > 1e-6) failed.push(`${label} is not held at 20 mm at the thin end`)
+        if (bmi >= 22 - 1e-9 && Math.abs(web - 2) > 1e-6) failed.push(`${label} is not held at 2 mm in contact`)
+        if (Math.abs(bmi - 20.25) < 0.05 && Math.abs(web - 11) > 1) failed.push(`${label} is not 11 mm +- 1 at the class middle`)
+      }
     }
     expect(failed.slice(0, 10)).toEqual([])
   })

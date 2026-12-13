@@ -637,7 +637,11 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   // (less the leg clearance), the rest of the girth goes into depth up to the lower trunk's depth just above the crotch (`crotchDepthOfHips`: the girth there is what fits, the
   // sourced girth is the free thigh's below the buttock), and the section moves toward the midline until its inner edge is the clearance off it
   const crotch = thighSections.proximal
-  const { clearance, crotchDepthOfHips } = estimates.sections.legRest
+  const { clearanceByBmi, crotchDepthOfHips } = estimates.sections.legRest
+  // the gap between the inner thigh and the midline, per side: the thin class's (0.010 m at BMI 18.5) falling to skin contact (0.001 m) at BMI 22, held at the ends of the sourced range (estimates.json, `clearanceByBmi`)
+  const [thinBmi, contactBmi] = clearanceByBmi.bmi
+  const [thinClearance, contactClearance] = clearanceByBmi.clearance
+  const clearance = contactClearance! + (thinClearance! - contactClearance!) * clamp01((contactBmi! - who.bmi) / (contactBmi! - thinBmi!))
   // the legs stand at the angle the natural stance gives (the heel centres `heelSpacing` apart), whatever the sections: the thighs are fitted to the stance, never the stance to them
   const legRestAbduction = legRestAbductionOf({ hipJointSpacing, heelSpacing: estimates.sections.legRest.heelSpacing * scale, thigh, shank })
   const stanceSin = Math.sin((legRestAbduction * Math.PI) / 180)
