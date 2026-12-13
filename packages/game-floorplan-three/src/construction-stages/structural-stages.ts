@@ -8,6 +8,8 @@ import { addStageBox, buildMasonryPanel, coreWidthOf, createMasonryBatches, maso
 import type { Chase } from './masonry-stage.js'
 import { cutOf, subtractRects, wallLineOf } from './wall-plane.js'
 import type { WallRect } from './wall-plane.js'
+import { BoxBatch } from './box-batch.js'
+import { rectMinus } from './installations-stage.js'
 
 export interface StructuralStageGroups {
   readonly foundation: THREE_NS.Group
@@ -49,6 +51,30 @@ function addRebarCage(THREE: Three, parent: THREE_NS.Group, box: readonly [numbe
 
 /** How far inside the footprint's outer faces the compacted bed stops, metres: inside the outer ground beams, so none of it shows outside the walls. */
 const DIRT_BED_INSET = 0.03
+
+/** The bed and the ground slab over the trenches: there before they are dug and once they are backfilled, gone while they are open (`applyConstructionLevel`). */
+export const BACKFILL_GROUP = 'stage:1:backfill'
+
+type Rect = readonly [number, number, number, number]
+
+/**
+ * A layer lying on the ground (the compacted bed, a ground slab) as the trenches leave it: what is never dug, into `parent`, and what goes back over each trench
+ * when it is filled, into `backfill`. One mesh each, both under the layer's own part id.
+ */
+function addGroundLayer(THREE: Three, parent: THREE_NS.Group, backfill: THREE_NS.Group, rect: Rect, y0: number, y1: number, mat: THREE_NS.Material, id: string, trenches: readonly Rect[]): void {
+  const kept = rectMinus(rect, trenches)
+  // the layer less what stays is what lies over the trenches, each stretch of it once however the trenches cross
+  for (const [group, pieces, partId] of [[parent, kept, id], [backfill, rectMinus(rect, kept), `${id}_backfill`]] as const) {
+    const batch = new BoxBatch()
+    // a side is laid on the layer's own edge only: a cut side lies under the ground (the trench's wall is the terrain's), and on the planes of the beams,
+    // the columns and the other layer it would flicker against
+    for (const [x0, z0, x1, z1] of pieces) batch.add([x0, y0, z0, x1, y1, z1], false, ([nx, , nz]) => !(nx < 0 && x0 > rect[0]) && !(nx > 0 && x1 < rect[2]) && !(nz < 0 && z0 > rect[1]) && !(nz > 0 && z1 < rect[3]))
+    const mesh = batch.mesh(THREE, mat, partId)
+    if (!mesh) continue
+    mesh.userData.structurePartId = partId
+    group.add(mesh)
+  }
+}
 
 function createStageMaterials(THREE: Three): Record<string, THREE_NS.Material> {
   return {
@@ -130,6 +156,8 @@ export interface EmbeddedRun {
   readonly y0: number
   readonly y1: number
   readonly radius: number
+  /** Where a level stretch ends, in plan: it lies along a wall, or goes through it (y0 to y1 is then its bore). */
+  readonly end?: { readonly u: number; readonly v: number }
   /** A box set in the wall reaches this far in from (u, v), a point of its face: its radius is then its half width along the wall. */
   readonly depth?: number
   /** It is the box of a switch or an outlet (a timber frame's stud beside it is notched for it; a run goes between the studs). */
@@ -139,10 +167,25 @@ export interface EmbeddedRun {
 /** What a chase leaves round the run in it, metres: the run never touches the brick. */
 const CHASE_CLEAR = 0.003
 
+/** The chase of a level stretch: along the wall in its face, or through it, cut from the face it reaches to as deep as the stretch goes. */
+function levelChaseOf(wall: ReturnType<typeof wallLineOf>, core: { readonly line: number; readonly y0: number; readonly y1: number }, r: EmbeddedRun, end: { readonly u: number; readonly v: number }): Chase | undefined {
+  const along = wall.alongU ? [r.u, end.u] : [r.v, end.v], across = (wall.alongU ? [r.v, end.v] : [r.u, end.u]).map((x) => x - core.line)
+  const a0 = Math.min(...along) - r.radius - CHASE_CLEAR, a1 = Math.max(...along) + r.radius + CHASE_CLEAR
+  if (a1 < wall.a0 || a0 > wall.a1 || r.y1 <= core.y0 || r.y0 >= core.y1) return undefined
+  if (Math.min(...across) > wall.thickness / 2 || Math.max(...across) < -wall.thickness / 2) return undefined
+  const side = across[0]! + across[1]! >= 0 ? 1 : -1
+  return { a0, a1, y0: Math.max(core.y0, r.y0), y1: Math.min(core.y1, r.y1), side, back: Math.min(side * across[0]!, side * across[1]!) - r.radius - CHASE_CLEAR }
+}
+
 /** The chases a wall gets for the runs inside its core: on the face each run is nearer, as deep as it reaches into the units. */
 function chasesIn(wall: ReturnType<typeof wallLineOf>, core: { readonly line: number; readonly width: number; readonly y0: number; readonly y1: number }, runs: readonly EmbeddedRun[]): Chase[] {
   const out: Chase[] = []
   for (const r of runs) {
+    if (r.end) {
+      const chase = levelChaseOf(wall, core, r, r.end)
+      if (chase) out.push(chase)
+      continue
+    }
     const along = wall.alongU ? r.u : r.v, across = (wall.alongU ? r.v : r.u) - core.line
     // a run whose side reaches into the wall's span is cut into it too (a box beside a pillar, its centre past the end of the masonry)
     if (along + r.radius + CHASE_CLEAR < wall.a0 || along - r.radius - CHASE_CLEAR > wall.a1 || r.y1 <= core.y0 || r.y0 >= core.y1) continue
@@ -356,7 +399,7 @@ function addFrameBox(THREE: Three, parent: THREE_NS.Group, box: Aabb, mat: THREE
   for (const b of block.length ? outsideBoxes(box, block) : [box]) addStageBox(THREE, parent, b[0], b[1], b[2], b[3], b[4], b[5], mat, id)
 }
 
-export function buildStructuralStageGroups(THREE: Three, rawStructure: PlanStructure | undefined, outbuildings?: readonly Outbuilding[], runs: readonly EmbeddedRun[] = [], block: readonly Aabb[] = []): StructuralStageGroups {
+export function buildStructuralStageGroups(THREE: Three, rawStructure: PlanStructure | undefined, outbuildings?: readonly Outbuilding[], runs: readonly EmbeddedRun[] = [], block: readonly Aabb[] = [], trenches: readonly Rect[] = []): StructuralStageGroups {
   const foundation = new THREE.Group()
   foundation.name = 'stage:1:foundation'
   const frame = new THREE.Group()
@@ -380,18 +423,25 @@ export function buildStructuralStageGroups(THREE: Three, rawStructure: PlanStruc
     openings.push(...ob.openings)
   }
 
+  const backfill = new THREE.Group()
+  backfill.name = BACKFILL_GROUP
+  foundation.add(backfill)
   // the excavated, compacted bed under every footprint
   // what stands on the ground (the roof's rafters are of the ground floor too, but they overhang the walls: they are not the footprint)
   const footprint = rawStructure.parts.filter((p) => p.y0 <= 0.1)
   if (footprint.length) {
     // under the house only, its edge inside the outer ground beams: the backfill round them leaves no band of it outside the walls
-    addStageBox(THREE, foundation, Math.min(...footprint.map((p) => p.aabb[0])) + DIRT_BED_INSET, -0.06, Math.min(...footprint.map((p) => p.aabb[1])) + DIRT_BED_INSET, Math.max(...footprint.map((p) => p.aabb[2])) - DIRT_BED_INSET, 0.006, Math.max(...footprint.map((p) => p.aabb[3])) - DIRT_BED_INSET, mats.dirt!, 'foundation_dirt_bed')
+    addGroundLayer(THREE, foundation, backfill, [Math.min(...footprint.map((p) => p.aabb[0])) + DIRT_BED_INSET, Math.min(...footprint.map((p) => p.aabb[1])) + DIRT_BED_INSET, Math.max(...footprint.map((p) => p.aabb[2])) - DIRT_BED_INSET, Math.max(...footprint.map((p) => p.aabb[3])) - DIRT_BED_INSET], -0.06, 0.006, mats.dirt!, 'foundation_dirt_bed', trenches)
   }
-  for (const e of outbuildings ?? []) addStageBox(THREE, foundation, e.aabb[0] + DIRT_BED_INSET, -0.06, e.aabb[1] + DIRT_BED_INSET, e.aabb[2] - DIRT_BED_INSET, 0.006, e.aabb[3] - DIRT_BED_INSET, mats.dirt!, `${e.id}_dirt_bed`)
+  for (const e of outbuildings ?? []) addGroundLayer(THREE, foundation, backfill, [e.aabb[0] + DIRT_BED_INSET, e.aabb[1] + DIRT_BED_INSET, e.aabb[2] - DIRT_BED_INSET, e.aabb[3] - DIRT_BED_INSET], -0.06, 0.006, mats.dirt!, `${e.id}_dirt_bed`, trenches)
 
   const seen = new Set<string>()
   const foundations = parts.filter(isFoundation).filter((p) => !seen.has(p.id) && !!seen.add(p.id)).map(foundationSolid)
-  for (const s of foundations) addStageBox(THREE, foundation, s.aabb[0], s.y0, s.aabb[1], s.aabb[2], s.y1, s.aabb[3], mats[s.kind]!, s.id)
+  for (const s of foundations) {
+    // a ground slab lies on the ground as the bed does: a trench is dug through it (the pipe passes under a ground beam and a footing)
+    if (s.kind === 'slab0') addGroundLayer(THREE, foundation, backfill, s.aabb, s.y0, s.y1, mats.slab0!, s.id, trenches)
+    else addStageBox(THREE, foundation, s.aabb[0], s.y0, s.aabb[1], s.aabb[2], s.y1, s.aabb[3], mats[s.kind]!, s.id)
+  }
 
   const columnParts = parts.filter((p) => p.role === 'column' && !isFoundation(p))
   const columns: (Solid & { readonly tank: boolean; readonly material: string })[] = columnParts.map((p) => ({ ...solidOf(p), tank: p.id.startsWith('tank_'), material: p.material }))

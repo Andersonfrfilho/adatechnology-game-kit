@@ -1,6 +1,7 @@
 import type * as THREE_NS from 'three'
 import { BLUEPRINT_LINES } from './blueprint.js'
 import { SPOIL_HEAP } from './installations-stage.js'
+import { BACKFILL_GROUP } from './structural-stages.js'
 
 export const CONSTRUCTION_LEVEL_MAX = 8
 
@@ -159,7 +160,7 @@ export function stageVisible(stage: string, level: number, opts: ApplyConstructi
  * The runs cut into the masonry and the boxes they end in: laid in the rough-in stage and there from then on, in their chases under the render (the render covers
  * them, nothing hides them by level): a wall broken open shows them where they run.
  */
-const EMBEDDED = new Set(['wall_pipe', 'wall_conduit', 'electrical_box'])
+const EMBEDDED = new Set(['wall_pipe', 'wall_conduit', 'electrical_box', 'gas_pipe'])
 
 /** Which of the house's own groups and stage groups show at a level. Null: the group is not a stage's, its children decide. */
 function groupVisible(name: string, level: number, opts: ApplyConstructionLevelOptions): boolean | null {
@@ -200,6 +201,9 @@ export function applyConstructionLevel(
       // the spoil goes back into the trenches when they are filled: past the rough-in the water layer shows the runs, never the heaps by them
       const heap = name === 'stage:4:installations' ? child.getObjectByName(SPOIL_HEAP) : undefined
       if (heap) heap.visible = level === STAGE_LEVEL.installations
+      // the bed and the ground slab go back over the trenches when they are filled: never over an open one
+      const backfill = name === 'stage:1:foundation' ? child.getObjectByName(BACKFILL_GROUP) : undefined
+      if (backfill) backfill.visible = !groupVisible('stage:4:installations', level, opts)
       // the roof's rendered faces (its gables, eave bands and slab rims) are plaster: they come with the render, after the tiles
       if (name === 'roof') for (const mesh of child.children) if (/\/plaster$/.test(mesh.name)) mesh.visible = level >= STAGE_LEVEL.finishes
       continue
@@ -218,6 +222,11 @@ export function applyConstructionLevel(
       }
       if (typeof ud.part === 'string' && EMBEDDED.has(ud.part)) {
         obj.visible = level >= 4
+        return
+      }
+      // of the sewer's drains, the stretches inside a wall show in their chases while it is bare; the render covers them until a hole opens there
+      if (ud.part === 'drain_pipe' && ud.embedded === true) {
+        obj.visible = level >= STAGE_LEVEL.installations && level < STAGE_LEVEL.finishes
         return
       }
       if (typeof ud.constructionStage !== 'string') return

@@ -33,7 +33,11 @@ export function installUtilitiesDrains(K: Kernel, shared: Shared): void {
       const holder = holders[index] ?? 'ground';
       const hosted = run.clampedTo ?? span.host ?? undefined;
       const neighbours = [index - 1].filter((next) => next >= 0 && holder !== pieceId(next) && holders[next] !== pieceId(index)).map(pieceId);
-      const meta = { id: pieceId(index), run: run.id, hidden: hosted !== undefined && !run.clampedTo, mass: pipeMass(run.diameter, span.length), holder, ...(hosted ? { hostedIn: hosted } : {}), chain: neighbours };
+      // a plumb stretch inside a wall is laid in a chase cut in its masonry, as the water and the conduits are: seen from the rough-in on
+      const plumb = Math.hypot(span.a[0] - span.b[0], span.a[2] - span.b[2]) < 1e-3
+      const role = shared.ctx.constructionStages && !run.clampedTo && plumb && span.host ? shared.ctx.structureIndex[span.host]?.role : undefined
+      const embedded = role === 'wall' || role === 'partition' ? { embedded: true, bore: run.diameter, routes: [[[...span.a], [...span.b]]] } : {}
+      const meta = { id: pieceId(index), run: run.id, hidden: hosted !== undefined && !run.clampedTo && !('embedded' in embedded), ...embedded, mass: pipeMass(run.diameter, span.length), holder, ...(hosted ? { hostedIn: hosted } : {}), chain: neighbours };
       const [from, to] = drawnEnds(span, spans[index - 1], spans[index + 1]);
       part('drain_pipe', [0, 0, 0], () => {
         pipe(from, to, run.diameter, run.color);
