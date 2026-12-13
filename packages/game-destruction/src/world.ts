@@ -5445,12 +5445,49 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     exposeRebar(o, p, src)
   }
 
+  /**
+   * A cut through a member at `at` (part frame) parts it in two along its length; each side still stands on what is under it there (a wall plate on its wall
+   * all along, a pillar on its footing). The joint to something above that touches a side still borne keeps carrying it: a plate cut at one end lets go of
+   * nothing, a pillar cut under its top lets go of what stood on its top. Under = the support's top below the part's middle (the wall beside a pillar is not).
+   */
+  const sideStillBorne = (o: ObjRT, p: PartRT, at: Vec3): ((j: JointRT) => boolean) => {
+    const along = p.dims.indexOf(Math.max(...p.dims))
+    const cutAt = at[along]
+    const own = aabbOf(p.spec.shape, p.pos, p.q)
+    const middle = (own.min[1] + own.max[1]) / 2
+    const reach = (j: JointRT): [number, number] => {
+      const box = contactBox(p, o.parts[j.ia === o.idx.get(p.spec.id) ? j.ib : j.ia]!)
+      return [box[0][along], box[1][along]]
+    }
+    let below = false, above = false
+    if (p.anchored) {
+      // fixed to the ground at its lowest end (both ends when it lies level)
+      const lowEnd = rotateVec(p.q, alongAt(along, 1))[1]
+      below = lowEnd >= -1e-3
+      above = lowEnd <= 1e-3
+    }
+    for (const j of o.byPart.get(p.spec.id) ?? []) {
+      if (j.st.open || !j.bears || holdsAbove(o, p, j)) continue
+      const other = o.parts[j.ia === o.idx.get(p.spec.id) ? j.ib : j.ia]!
+      if (aabbOf(other.spec.shape, other.pos, other.q).max[1] >= middle) continue
+      const [lo, hi] = reach(j)
+      if (lo < cutAt - SUPPORT_TOLERANCE) below = true
+      if (hi > cutAt + SUPPORT_TOLERANCE) above = true
+    }
+    return (j) => {
+      const [lo, hi] = reach(j)
+      return (below && lo < cutAt) || (above && hi > cutAt)
+    }
+  }
+
   const giveAtCut = (o: ObjRT, p: PartRT, src?: string, cut?: { at: Vec3; d: Vec3 | null }): boolean => {
     if (!p.spec.reinforcement || !p.spec.units || !p.st.chipped?.length || sectionLoss(p) <= 0) return false
     const opened: JointRT[] = []
+    const keeps = cut ? sideStillBorne(o, p, cut.at) : null
     for (const j of o.byPart.get(p.spec.id) ?? []) {
       // a joint that bears both ways (`bears: true`, the default between two structural parts) carries down whatever stands above: what lies higher rests on the cut
       if (!j.bears || !holdsAbove(o, p, j)) continue
+      if (keeps?.(j)) continue
       j.st.open = true
       j.st.openedBy = 'break'
       opened.push(j)

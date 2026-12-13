@@ -1679,6 +1679,9 @@ importers:
       '@adatechnology/game-kit-defaults':
         specifier: workspace:^
         version: link:../game-kit-defaults
+      '@adatechnology/game-shapes-three':
+        specifier: workspace:^
+        version: link:../game-shapes-three
       '@adatechnology/game-terrain-three':
         specifier: workspace:^
         version: link:../game-terrain-three
@@ -1719,9 +1722,6 @@ importers:
       '@adatechnology/game-floorplan-rural':
         specifier: workspace:^
         version: link:../game-floorplan-rural
-      '@adatechnology/game-shapes-three':
-        specifier: workspace:^
-        version: link:../game-shapes-three
       '@types/three':
         specifier: ^0.160.0
         version: 0.160.0

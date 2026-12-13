@@ -3,6 +3,10 @@ import * as GameInteractablesHousehold from '@adatechnology/game-interactables-h
 import * as GameInteractablesThree from '@adatechnology/game-interactables-three'
 import { describe, expect, it } from 'vitest'
 
+import { PLASTER_PER_FACE } from '@adatechnology/game-floorplan-structure'
+import { routingPlanOf } from '../src/construction-stages/installation-routes'
+import { DRAIN_BORE } from '../src/construction-stages/installations-stage'
+import { drainRoute } from '../src/utilities/drains'
 import { TEMPLATES, THREE, houseOf, planOf } from './helpers/houses'
 
 /** The yellow of the house's own hose (NBR 8613). */
@@ -54,8 +58,8 @@ function stretchesOf(root: THREE.Object3D, part: string, radius: (o: THREE.Objec
   return out
 }
 
-/** The boxes of a batched mesh, from its pairs of opposite faces (a cut layer lays no side on a cut edge, but always its two faces across). */
-function boxesOf(mesh: THREE.Mesh): THREE.Box3[] {
+/** The boxes of a batched mesh, from its pairs of opposite faces and the axis of each pair (a cut layer lays no side on a cut edge, but always its two faces across). */
+function boxesOf(mesh: THREE.Mesh): { readonly box: THREE.Box3; readonly axis: number }[] {
   const position = mesh.geometry.getAttribute('position'), normal = mesh.geometry.getAttribute('normal')
   const faces = new Map<string, { plane: number; sign: number; box: THREE.Box3 }[]>()
   for (let i = 0; i + 4 <= position.count; i += 4) {
@@ -66,16 +70,22 @@ function boxesOf(mesh: THREE.Mesh): THREE.Box3[] {
     const key = [0, 1, 2].filter((k) => k !== axis).flatMap((k) => [box.min.getComponent(k), box.max.getComponent(k)]).map((v) => v.toFixed(4)).join() + ':' + axis
     faces.set(key, [...(faces.get(key) ?? []), { plane: box.min.getComponent(axis), sign: Math.sign(n.getComponent(axis)), box }])
   }
-  return [...faces.values()].flatMap((group) => {
+  return [...faces.entries()].flatMap(([key, group]) => {
+    const axis = Number(key.split(':')[1])
     const sorted = group.sort((a, b) => a.plane - b.plane || a.sign - b.sign)
     // (no unit is thicker than 0.2 m: two faces farther apart are the outer sides of two pieces with a cut between them)
-    return sorted.flatMap((face, i) => (face.sign < 0 && sorted[i + 1]?.sign === 1 && sorted[i + 1]!.plane - face.plane < 0.2 ? [face.box.clone().union(sorted[i + 1]!.box)] : []))
+    return sorted.flatMap((face, i) => (face.sign < 0 && sorted[i + 1]?.sign === 1 && sorted[i + 1]!.plane - face.plane < 0.2 ? [{ box: face.box.clone().union(sorted[i + 1]!.box), axis }] : []))
   })
 }
 
 /** The stretches whose volume a brick, a block or the mortar behind them shares. */
-function buried(house: Staged, stretches: readonly Stretch[]): string[] {
-  const units: THREE.Box3[] = []
+function buried(house: Staged, stretches: readonly Stretch[], walls: readonly { readonly axis: 'u' | 'v'; readonly u0: number; readonly v0: number; readonly u1: number; readonly v1: number }[]): string[] {
+  const units: { readonly box: THREE.Box3; readonly axis: number }[] = []
+  // only the faces across the stretch's own wall tell where a unit is: along it a cut lays no side, and the two pieces round a narrow cut would pair as one
+  const acrossOf = (x: number, z: number): number => {
+    const off = (w: (typeof walls)[number]): number => Math.hypot(Math.max(w.u0 - x, 0, x - w.u1), Math.max(w.v0 - z, 0, z - w.v1))
+    return walls.reduce((best, w) => (off(w) < off(best) ? w : best)).axis === 'u' ? 2 : 0
+  }
   ;(house.groups['stage:3:masonry'] as THREE.Object3D).traverse((o) => {
     const mesh = o as THREE.Mesh
     if (mesh.isMesh && /^masonry:(brick|block|mortar)/.test(mesh.name)) units.push(...boxesOf(mesh))
@@ -84,7 +94,8 @@ function buried(house: Staged, stretches: readonly Stretch[]): string[] {
     // the stretch's square section round its axis, with half a millimetre of slack
     const low = [0, 1, 2].map((k) => Math.min(a[k]!, b[k]!) - (Math.abs(a[k]! - b[k]!) < 1e-4 ? radius : 0))
     const high = [0, 1, 2].map((k) => Math.max(a[k]!, b[k]!) + (Math.abs(a[k]! - b[k]!) < 1e-4 ? radius : 0))
-    const hit = units.some((u) => Math.min(u.max.x, high[0]!) - Math.max(u.min.x, low[0]!) > 0.0005 && Math.min(u.max.y, high[1]!) - Math.max(u.min.y, low[1]!) > 0.0005 && Math.min(u.max.z, high[2]!) - Math.max(u.min.z, low[2]!) > 0.0005)
+    const across = acrossOf((a[0]! + b[0]!) / 2, (a[2]! + b[2]!) / 2)
+    const hit = units.some(({ box: u, axis }) => axis === across && Math.min(u.max.x, high[0]!) - Math.max(u.min.x, low[0]!) > 0.0005 && Math.min(u.max.y, high[1]!) - Math.max(u.min.y, low[1]!) > 0.0005 && Math.min(u.max.z, high[2]!) - Math.max(u.min.z, low[2]!) > 0.0005)
     return hit ? [`${a.map((v) => v.toFixed(3)).join(',')} -> ${b.map((v) => v.toFixed(3)).join(',')}`] : []
   })
 }
@@ -118,7 +129,7 @@ describe.each(Object.keys(TEMPLATES))('%s: the trenches and chases of the rough-
       return !String(o.userData.run).startsWith('downpipe') && size.y > 0.15 && size.x < 0.15 && size.z < 0.15 && walls.some((w) => mid.x > w.aabb[0]! && mid.x < w.aabb[2]! && mid.z > w.aabb[1]! && mid.z < w.aabb[3]! && mid.y > w.y0 && mid.y < w.y1)
     })
     expect(inWall.filter((o) => !shown(o)).map((o) => o.userData.id)).toEqual([])
-    expect(buried(house, inWall.flatMap((o) => stretchesOf(o, 'drain_pipe', () => (o.userData.bore as number) / 2)))).toEqual([])
+    expect(buried(house, inWall.flatMap((o) => stretchesOf(o, 'drain_pipe', () => (o.userData.bore as number) / 2)), planOf(template, 1).walls as never)).toEqual([])
   })
 })
 
@@ -132,7 +143,7 @@ describe.each(['single_storey_a', 'townhouse'])('%s: the gas line is an embedded
     const line = stretchesOf(house.group, 'gas_pipe', () => 0.0075)
     expect(line.length).toBeGreaterThanOrEqual(routes.reduce((sum, route) => sum + route.length - 1, 0))
     expect(line.every((s) => shown(s.part))).toBe(true)
-    expect(buried(house, line)).toEqual([])
+    expect(buried(house, line, plan.walls as never)).toEqual([])
   })
 
   it('has a trench where it passes under the floor', () => {
@@ -157,5 +168,84 @@ describe('the hose of a stove the kit draws', () => {
       })
       expect(yellow, template).toBe(0)
     }
+  })
+})
+
+interface Part { readonly id: string; readonly role: string; readonly beamKind?: string; readonly floor?: number; readonly aabb: number[]; readonly y0: number; readonly y1: number }
+interface Segment { readonly run: string; readonly a: readonly number[]; readonly b: readonly number[]; readonly bore: number }
+type Sleeve = { readonly part: string; readonly at: readonly number[]; readonly bore: number }
+
+/** The top of a ground beam as it is drawn, over the ground (`FOUNDATION_TOP`). */
+const GROUND_BEAM_TOP = 0.08
+const COPPER_BORE = 0.015
+
+/** Every stretch of the sewer's drains in the house and of the gas line, in the house's frame [x, y, z]. */
+function segmentsOf(template: string): Segment[] {
+  const plan = planOf(template, 1)
+  const drains = (plan.utilities?.plumbing?.points ?? []).flatMap((point) => {
+    const bore = DRAIN_BORE[point.kind]
+    const route = bore === undefined ? null : drainRoute(routingPlanOf(plan as never), point)
+    return route ? route.slice(1).map((b, i) => ({ run: `sewer_${point.id}`, a: route[i]!, b, bore: bore! })) : []
+  })
+  const gas = (plan.items ?? []).flatMap((item) => {
+    const route = ((item.pipe as { route?: number[][] } | undefined)?.route ?? []).map((p) => [p[0]!, p[2]!, p[1]!])
+    return route.slice(1).map((b, i) => ({ run: 'gas', a: route[i]!, b, bore: COPPER_BORE }))
+  })
+  return [...drains, ...gas]
+}
+
+/** How much of a stretch (its square section) lies inside a part, per axis [x, y, z]; undefined when it keeps out of it. */
+function inside(segment: Segment, part: Part): number[] | undefined {
+  const r = segment.bore / 2, top = part.beamKind === 'ground_beam' ? Math.max(part.y1, GROUND_BEAM_TOP) : part.y1
+  const box = [[part.aabb[0]!, part.aabb[2]!], [part.y0, top], [part.aabb[1]!, part.aabb[3]!]]
+  const shared = box.map(([low, high], k) => {
+    const flat = Math.abs(segment.a[k]! - segment.b[k]!) < 1e-4
+    return Math.min(high!, Math.max(segment.a[k]!, segment.b[k]!) + (flat ? r : 0)) - Math.max(low!, Math.min(segment.a[k]!, segment.b[k]!) - (flat ? r : 0))
+  })
+  return shared.every((s) => s > 0.001) ? shared : undefined
+}
+
+describe.each(Object.keys(TEMPLATES))('%s: the drains and the gas line against the structure', (template) => {
+  const parts = (planOf(template, 1) as unknown as { structure: { parts: Part[] } }).structure.parts
+  const segments = segmentsOf(template)
+  const crossings = (test: (part: Part) => boolean): { segment: Segment; part: Part; shared: number[] }[] =>
+    segments.flatMap((segment) => parts.filter(test).flatMap((part) => { const shared = inside(segment, part); return shared ? [{ segment, part, shared }] : [] }))
+  const said = ({ segment, part }: { segment: Segment; part: Part }): string => `${segment.run} DN${segment.bore * 1000} in ${part.id} at ${segment.a.map((v) => v.toFixed(2))}->${segment.b.map((v) => v.toFixed(2))}`
+  const isLintel = (part: Part): boolean => /lintel|sill_?beam/.test(part.id)
+
+  it('passes through no pillar', () => {
+    expect(crossings((part) => part.role === 'column').map(said)).toEqual([])
+  })
+
+  it('passes through no lintel or sill beam', () => {
+    expect(crossings((part) => part.role === 'beam' && isLintel(part)).map(said)).toEqual([])
+  })
+
+  it('crosses a ground or bond beam only through a sleeve no wider than a third of it, never along it', () => {
+    const house = staged(template, 4)
+    const sleeves: Sleeve[] = []
+    house.group.traverse((o) => sleeves.push(...((o.userData.sleeves ?? []) as Sleeve[])))
+    const bad = crossings((part) => part.role === 'beam' && !isLintel(part)).filter(({ segment, part, shared }) => {
+      const width = Math.min(part.aabb[2]! - part.aabb[0]!, part.aabb[3]! - part.aabb[1]!)
+      const along = [0, 1, 2].reduce((best, k) => (Math.abs(segment.a[k]! - segment.b[k]!) > Math.abs(segment.a[best]! - segment.b[best]!) ? k : best), 0)
+      // a vertical hole: a third of the beam's width (NBR 6118 13.2.5.1); a level one: straight across it
+      const tooWide = along === 1 ? segment.bore + 0.004 > width / 3 : shared[along]! > width + 0.002
+      return tooWide || !sleeves.some((s) => s.part === part.id && s.bore >= segment.bore && [0, 1, 2].every((k) => k === along || Math.abs(s.at[k]! - segment.a[k]!) < 0.002))
+    })
+    expect(bad.map(said)).toEqual([])
+  })
+
+  it('cuts no chase deeper than a third of the masonry', () => {
+    const walls = parts.filter((part) => part.role === 'wall' || part.role === 'partition')
+    const deep = segments.flatMap((segment) => walls.flatMap((wall) => {
+      const alongX = wall.aabb[2]! - wall.aabb[0]! >= wall.aabb[3]! - wall.aabb[1]!, across = alongX ? 2 : 0
+      // (a stretch going through the wall is a hole, not a chase)
+      if (Math.abs(segment.a[across]! - segment.b[across]!) > 1e-4 || !inside(segment, wall)) return []
+      const low = alongX ? wall.aabb[1]! : wall.aabb[0]!, high = alongX ? wall.aabb[3]! : wall.aabb[2]!
+      const core = high - low - 2 * PLASTER_PER_FACE, off = Math.abs(segment.a[across]! - (low + high) / 2)
+      const depth = core / 2 - (off - segment.bore / 2 - 0.003)
+      return depth > core / 3 + 0.001 ? [`${segment.run} DN${segment.bore * 1000} ${(depth * 100).toFixed(1)} of ${(core * 100).toFixed(0)} cm in ${wall.id}`] : []
+    }))
+    expect([...new Set(deep)]).toEqual([])
   })
 })

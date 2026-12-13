@@ -77,7 +77,10 @@ reaches every room the object is shown in. `assembly.mjs` (run by `audit.mjs --c
   call it). Any other file of `packages/*/src`, `examples/*/src` or `apps/*/src` that calls the raw builder assembles the object by a path of its own.
 - `sameObject`: a furniture type of the house plans that the house turns into a household object (`TYPE_MAP` of `game-floorplan-interactables`) and that
   the residential catalogue also lists (`furnitureSpec` draws it with the plan's builder) has two builders.
-- `pending` and `sameObject.pending`: the cases of 2026-11-30, each with its cause. A new path fails, and so does an entry that no longer matches.
+- Beside the furniture and household catalogues, the walls (lot wall, gate pillars, the top of the wall), the posts (house entrance post and mast, loose posts
+  of primitives, catalogue poles and luminaires, pole promotion), the street (networks, kerbs, trees, parking, pavement) and the lot (ground zones, the house's
+  paving, plants, parked vehicles) are catalogues too. There `raw` is the call that draws the thing and `assembly` the SDK files that may make it.
+- `pending` and `sameObject.pending`: the cases that already existed when each catalogue came, each with its cause. A new path fails, and so does an entry that no longer matches.
 
 ```sh
 node tools/kit-audit/assembly.mjs           # report
