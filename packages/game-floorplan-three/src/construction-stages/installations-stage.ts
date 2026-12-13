@@ -1,3 +1,4 @@
+import { DRAIN_BORE } from '@adatechnology/game-floorplan-structure'
 import type * as THREE_NS from 'three'
 import type { GroundExcavation } from '@adatechnology/game-contracts'
 
@@ -11,8 +12,7 @@ import type { SewerBeam, SewerNetwork } from '@adatechnology/game-floorplan-stru
 import { FEED_EXIT_Y, FEED_Y, houseFootprint, routingPlanOf } from './installation-routes.js'
 import type { RoutePoint } from './installation-routes.js'
 
-/** What drains into the sewer, and the bore of its pipe (metres). */
-export const DRAIN_BORE: Readonly<Record<string, number>> = { flush: 0.1, shower: 0.05, tap: 0.05, tub: 0.05, machine: 0.05 }
+export { DRAIN_BORE }
 /** A trench is dug to its pipe: the sand bed under it (NBR 12266, 0.10 m) and the working room each side of it, metres. */
 const BEDDING = 0.1
 const WORKING_ROOM = 0.15
