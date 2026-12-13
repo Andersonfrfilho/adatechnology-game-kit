@@ -1,6 +1,8 @@
 import type * as THREE_NS from 'three'
 
 import { defaultVehicleFleet } from '@adatechnology/game-kit-defaults'
+import { standVehicle } from '@adatechnology/game-kit-scene'
+import type { StandingVehicle } from '@adatechnology/game-kit-scene'
 import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 import { furnitureSpec } from '@adatechnology/game-floorplan-three'
 import { listTypes } from '@adatechnology/game-props3d'
@@ -36,13 +38,14 @@ function footprintOf({ x, z, width, depth, ry }: { readonly x: number; readonly 
 
 /**
  * The loose pieces of the site: a prop of `game-props3d` made by the house renderer's furniture (`furnitureSpec`: the destructible spec and its drawing, registered in the world's destruction), a
- * vehicle of the fleet (`game-vehicles-fleet` through `game-vehicles-three`, the lite build: parked cars are scenery until a driver boards one).
+ * vehicle of the fleet (`game-vehicles-fleet` through `game-vehicles-three`, the lite build: it stands in the world as its destructible, `standVehicle`).
  */
 export function createProps({ THREE, world, scene, site }: { readonly THREE: typeof THREE_NS; readonly world: KitWorld; readonly scene: THREE_NS.Object3D; readonly site: Site }): Props {
   const kit = createVehicleKit({ THREE, locale: 'pt-BR' })
   installFleet(kit)
   const vehicles = createVehiclesThree(THREE, { kit, fleet: defaultVehicleFleet() })
   const built: BuiltVehicle[] = []
+  const standing: StandingVehicle[] = []
   const footprints: PlanRect[] = []
   const bound: string[] = []
   const meshes: THREE_NS.Object3D[] = []
@@ -55,7 +58,9 @@ export function createProps({ THREE, world, scene, site }: { readonly THREE: typ
       scene.add(vehicle.group)
       meshes.push(vehicle.group)
       built.push(vehicle)
-      footprints.push(footprintOf({ x: prop.at[0], z: prop.at[1], width: vehicle.width, depth: vehicle.length, ry }))
+      const stood = standVehicle(world, { THREE, scene, kit, key: prop.ref, id: prop.id, drawn: vehicle.group, color: vehicle.color })
+      standing.push(stood)
+      footprints.push(stood.footprint)
       return
     }
     const type = propTypes.get(prop.ref)
@@ -79,6 +84,7 @@ export function createProps({ THREE, world, scene, site }: { readonly THREE: typ
         world.destruction.renderer.unbind(id)
         world.destruction.world.remove(id)
       }
+      for (const vehicle of standing) vehicle.dispose()
       discardObject3D(meshes)
       for (const vehicle of built) vehicle.dispose()
     },

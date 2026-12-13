@@ -1,6 +1,8 @@
 export { MIN_SUN_SHARE, followDaylight } from './daylight'
 export { attachWeather } from './weather'
 export type { KitWeather, KitWeatherOptions } from './weather'
+export { standVehicle } from './parked-vehicle'
+export type { StandVehicleParams, StandingVehicle } from './parked-vehicle'
 export { STREET_TREE_SPECIES, attachStreet, defaultParkedVehicles, defaultStreetVegetation } from './street'
 export type { AttachStreetParams, StreetOptions, StreetPack, StreetSpec } from './street'
 export { attachPowerNetworks, createKitPoleDestructionPort } from './power-networks'

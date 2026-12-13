@@ -9,9 +9,12 @@ import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
 import { TERRAIN_SKY, TERRAIN_WET } from '@adatechnology/game-terrain-three'
 import { createVehicleKit } from '@adatechnology/game-vehicles'
+import type { VehicleKit } from '@adatechnology/game-vehicles'
 import { installFleet, parkedMixOf } from '@adatechnology/game-vehicles-fleet'
 import { createVehiclesThree } from '@adatechnology/game-vehicles-three'
 
+import { standVehicle } from './parked-vehicle'
+import type { StandingVehicle } from './parked-vehicle'
 import { defaultVehicleFleet } from '@adatechnology/game-kit-defaults'
 import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 
@@ -57,7 +60,7 @@ export type AttachStreetParams = {
   readonly seed: number | string
   readonly options?: StreetOptions
   /** The cars parked in the bays; the fleet's own by default (`game-vehicles-three`). */
-  readonly vehicles?: ParkedVehicles | false
+  readonly vehicles?: (ParkedVehicles & { readonly kit?: VehicleKit }) | false
   /** The vegetation kit for the trees; the preset's own by default. */
   readonly vegetation?: StreetVegetation
   readonly scene?: THREE_NS.Object3D
@@ -68,15 +71,28 @@ export type StreetPack = {
   readonly leaks?: StreetLeaks
   readonly runoff: readonly (StreetRunoff & { readonly id: string })[]
   readonly parking: readonly (StreetParking & { readonly id: string })[]
+  /** The ground each parked vehicle takes (x0, z0, x1, z1): what a walk grid marks solid. Empty when the lent vehicles come with no kit. */
+  readonly footprints: readonly StandingVehicle['footprint'][]
   readonly trees: readonly (StreetTrees & { readonly id: string })[]
   dispose(): void
 }
 
+/** The body colour each drawn vehicle of the preset was built with: its destructible is painted the same. */
+const bodyColours = new WeakMap<THREE_NS.Object3D, string>()
+
 /** The fleet's cars for the bays of a street (`game-vehicles-three`, the lite build: scenery until someone boards one). */
-export function defaultParkedVehicles(THREE: Three): ParkedVehicles {
+export function defaultParkedVehicles(THREE: Three): ParkedVehicles & { readonly kit: VehicleKit } {
   const kit = createVehicleKit({ THREE, locale: 'pt-BR' })
   installFleet(kit)
-  return createVehiclesThree(THREE, { kit, fleet: defaultVehicleFleet() })
+  const vehicles = createVehiclesThree(THREE, { kit, fleet: defaultVehicleFleet() })
+  return {
+    kit,
+    build(ref, options) {
+      const built = vehicles.build(ref, options)
+      if (built.color !== null) bodyColours.set(built.group, built.color)
+      return built
+    },
+  }
 }
 
 /**
@@ -142,6 +158,11 @@ export function attachStreet(world: KitWorld, { THREE, generated, streets, house
     const made = createStreetParking({ THREE, scene, frame: street.frame, inlets: street.inlets, hydrants: street.hydrants ?? [], driveways: street.driveways ?? [], corners: street.corners ?? [], ...(lent ? { vehicles: lent, mix: parkedMixOf(street.districtKind) } : {}), share: options.parkedShare ?? 0.5, seed: `${seed}|${street.id}` })
     return made.bays.length === 0 ? [] : [{ id: street.id, ...made }]
   })
+  // what is drawn collides: each parked vehicle stands in the world as the destructible of its model
+  const standing = lent?.kit === undefined ? [] : parking.flatMap((street) => street.cars.map((car, index) => {
+    const drawn = street.carsRoot!.children[index]!
+    return standVehicle(world, { THREE, scene, kit: lent.kit!, key: car.ref, id: `parked:${street.id}:${car.bay}:${index}`, drawn, color: bodyColours.get(drawn) })
+  }))
   // the kerb with its gaps at the lowered kerbs, the stones round the beds, and the trees the rules allow in them
   const kerbs: DrawnKerbs[] = []
   const trees = options.trees === false ? [] : streets.flatMap((street) => {
@@ -161,10 +182,12 @@ export function attachStreet(world: KitWorld, { THREE, generated, streets, house
     ...(leaks ? { leaks } : {}),
     runoff,
     parking,
+    footprints: standing.map((vehicle) => vehicle.footprint),
     trees,
     dispose() {
       for (const stop of stops) stop()
       for (const street of runoff) street.dispose()
+      for (const vehicle of standing) vehicle.dispose()
       for (const street of parking) street.dispose()
       for (const planted of trees) planted.dispose()
       for (const drawn of kerbs) {
