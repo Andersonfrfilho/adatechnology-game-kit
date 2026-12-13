@@ -58,7 +58,7 @@ describe('what a queued step costs is a function of what it processes, and fits 
   }, 120000)
 
   it('the ratchet list holds only pairs that still do not fit (it may only shrink)', () => {
-    const stale = [...RATCHET].filter((x) => fleetVehicleIds.includes(x.split(':')[0]!) && !seen.over.has(x) && !seen.untruthful.has(x))
+    const stale = [...RATCHET].filter((x) => (fleetVehicleIds as readonly string[]).includes(x.split(':')[0]!) && !seen.over.has(x) && !seen.untruthful.has(x))
     expect(stale).toEqual([])
   })
 })
