@@ -6,7 +6,9 @@
  */
 
 import { PLASTER_PER_FACE, SLAB_MIDDLE } from '@adatechnology/game-floorplan-structure'
-import type { DrainSolid } from '@adatechnology/game-floorplan-structure'
+import type { DrainSolid, PlanStructure } from '@adatechnology/game-floorplan-structure'
+
+import { builtPartsOf } from './staged-slabs.js'
 
 /** A point of a run in the house's frame: [x (u), y, z (v)]. */
 export type RoutePoint = readonly [number, number, number]
@@ -425,7 +427,8 @@ export function routingPlanOf(plan: { readonly walls: readonly RoutingWall[]; re
     const y = (plan.floors[panel.floor ?? 0]?.y0 ?? 0) + panel.y, half = (panel.h ?? PANEL_SIZE) / 2
     obstacles.push({ aabb: [panel.u - PANEL_SIZE / 2, panel.v - PANEL_SIZE / 2, panel.u + PANEL_SIZE / 2, panel.v + PANEL_SIZE / 2], y0: y - half, y1: y + half })
   }
-  const parts = (plan.structure as { readonly parts?: readonly DrainSolid[] } | undefined)?.parts
+  const raw = plan.structure as PlanStructure | undefined
+  const parts: readonly DrainSolid[] | undefined = raw?.parts && builtPartsOf(raw)
   return { walls: plan.walls, openings: [...plan.doors, ...plan.windows], floors: plan.floors, ...(parts ? { parts } : {}), obstacles }
 }
 

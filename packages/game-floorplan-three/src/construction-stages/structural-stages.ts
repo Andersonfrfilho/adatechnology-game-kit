@@ -399,7 +399,7 @@ function addFrameBox(THREE: Three, parent: THREE_NS.Group, box: Aabb, mat: THREE
   for (const b of block.length ? outsideBoxes(box, block) : [box]) addStageBox(THREE, parent, b[0], b[1], b[2], b[3], b[4], b[5], mat, id)
 }
 
-export function buildStructuralStageGroups(THREE: Three, rawStructure: PlanStructure | undefined, outbuildings?: readonly Outbuilding[], runs: readonly EmbeddedRun[] = [], block: readonly Aabb[] = [], trenches: readonly Rect[] = []): StructuralStageGroups {
+export function buildStructuralStageGroups(THREE: Three, rawStructure: PlanStructure | undefined, outbuildings?: readonly Outbuilding[], runs: readonly EmbeddedRun[] = [], block: readonly Aabb[] = [], trenches: readonly Rect[] = [], slabOpenings: readonly Aabb[] = []): StructuralStageGroups {
   const foundation = new THREE.Group()
   foundation.name = 'stage:1:foundation'
   const frame = new THREE.Group()
@@ -465,7 +465,7 @@ export function buildStructuralStageGroups(THREE: Three, rawStructure: PlanStruc
     const p = beamParts.find((x) => x.id === b.id)
     addFrameBox(THREE, frame, [b.aabb[0], b.y0, b.aabb[1], b.aabb[2], b.y1, b.aabb[3]], p && (p.material === 'wood_soft' || p.material === 'wood_hard') ? mats.wood! : mats.concrete!, b.id, block)
   }
-  for (const s of slabs) addFrameBox(THREE, frame, [s.aabb[0], s.y0, s.aabb[1], s.aabb[2], s.y1, s.aabb[3]], mats.concrete!, s.id, block)
+  for (const s of slabs) addFrameBox(THREE, frame, [s.aabb[0], s.y0, s.aabb[1], s.aabb[2], s.y1, s.aabb[3]], mats.concrete!, s.id, [...block, ...slabOpenings])
 
   // lintels and sills are cast with the masonry they bear on, never hanging in the frame
   // the cores of the walls (their bricks as they are laid across them): where a lintel's end meets a crossing wall

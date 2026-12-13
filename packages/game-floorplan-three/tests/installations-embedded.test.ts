@@ -76,6 +76,11 @@ function shaftsOf(house: { readonly group: THREE.Object3D }): THREE.Box3[] {
   return out
 }
 
+/** True when a point of a network runs through a room in the air: out of the masonry, the slabs and the ground; only the sewer has boxings (shafts) to run in. */
+function inTheAir(plan: Plan, shafts: readonly THREE.Box3[], network: string, p: Point): boolean {
+  return !embedded(plan, p) && !(network === 'sewer' && shafts.some((box) => box.containsPoint(new THREE.Vector3(p[0], p[1], p[2]))))
+}
+
 /** The door or window whose opening a point lies in, if any (its sides 1 cm in: a run beside the jamb is in the wall). */
 function openingAt(plan: Plan, [x, y, z]: Point): string | null {
   const openings = [...plan.doors.map((d) => ({ ...d, y0: 0, y1: DOOR_HEIGHT, kind: 'door' })), ...plan.windows.map((w) => ({ ...w, kind: 'window' }))]
@@ -101,7 +106,7 @@ describe('the installations are embedded as a Brazilian house lays them (NBR 562
       const inAir = new Set<string>(), across = new Set<string>()
       for (const s of stretches) for (let k = 0; k <= SAMPLES; k++) {
         const p = along(s, k / SAMPLES)
-        if (!embedded(plan, p) && !shafts.some((box) => box.containsPoint(new THREE.Vector3(p[0], p[1], p[2])))) inAir.add(`${s.network} ${describePoint(s.a)} -> ${describePoint(s.b)}`)
+        if (inTheAir(plan, shafts, s.network, p)) inAir.add(`${s.network} ${describePoint(s.a)} -> ${describePoint(s.b)}`)
         const opening = openingAt(plan, p)
         if (opening) across.add(`${s.network} ${describePoint(s.a)} -> ${describePoint(s.b)} through ${opening}`)
       }
@@ -109,6 +114,15 @@ describe('the installations are embedded as a Brazilian house lays them (NBR 562
       expect([...across]).toEqual([])
     })
   }
+
+  it('only the sewer may run in a boxing: water, conduits and gas inside one are still in the air', () => {
+    const plan = planOf('single_storey_a', 1) as unknown as Plan
+    const boxing = new THREE.Box3(new THREE.Vector3(1, 1, 1), new THREE.Vector3(2, 2, 2))
+    const inside: Point = [1.5, 1.5, 1.5]
+    expect(embedded(plan, inside), 'the point is in a room').toBe(false)
+    expect(inTheAir(plan, [boxing], 'sewer', inside)).toBe(false)
+    for (const network of ['water', 'conduit', 'gas']) expect(inTheAir(plan, [boxing], network, inside), network).toBe(true)
+  })
 
   it('every drain starts at its fixture (in the wall behind it, or through the floor under it) and ends over the buried branch under the fixture', () => {
     for (const template of TEMPLATES) {
