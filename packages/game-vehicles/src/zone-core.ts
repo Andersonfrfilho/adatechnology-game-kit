@@ -123,6 +123,14 @@ export function installZoneCore(kit: Kit) {
     return bb
   }
   kit.localBox = localBox
+  /* box of an object in c.vehicle coordinates as it stood before the impacts' dents pushed it: a rigid part the dent moved (`impact.ts` keeps where it stood in `pos0`)
+     is read from there, so what it touched, and so what leaves with a panel, is decided by the body as it was, not by the dent that came first */
+  function localBoxBeforeDent(c: BuildContext, o: Object3D, inv?: Matrix4 | null) {
+    const bb = localBox(c, o, inv)
+    const home = o.userData.pos0 as Vector3 | undefined
+    if (home && o.parent === c.vehicle && !bb.isEmpty()) bb.translate(new V3().subVectors(home, o.position))
+    return bb
+  }
   function slug(s: unknown) {
     return String(s)
       .toLowerCase()
@@ -202,6 +210,7 @@ export function installZoneCore(kit: Kit) {
     boxIntersects,
     worldInverseOf,
     localBox,
+    localBoxBeforeDent,
     slug,
     wheelInfo,
     partsOf,

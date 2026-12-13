@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Mesh, Object3D } from 'three'
 import { buildVehicleItem, createVehicleDestructible } from '@adatechnology/game-vehicles'
 import { makeFleetKit } from './helpers/kit'
+import { flyingParticles } from './helpers/particles'
 
 const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_front', 'lid', 'fender_front_left', 'bumper_rear', 'door_rear_left']
 /* digest of the geometry of the sedan after those panels were torn off and the smoothing finished, taken before the cut and the decals used the box of the panel.
@@ -47,10 +48,15 @@ const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_fron
    923 nodes. Retaken when what a blast shows went to a queue of fixed steps after its frame (consequence-queue.ts): a torn door hangs its skin, scans
    its edges, cuts its strip and flies in the steps after the blast, so the nine blasts fired here without a frame between them all dent the body before
    the first door's edges are read, and the pieces join the scene in another order: 923 to 931 nodes. Draining the queue after each blast instead gives
-   the same 922 meshes as the old path, 921 of them bit for bit. */
-const GOLDEN_DIGEST = '931:892930283'
+   the same 922 meshes as the old path, 921 of them bit for bit. Retaken when the door tear became a job that dents first and cuts after (door-tear.ts, 931 to 942
+   meshes: the leaves are cut out of the dented body, so their skins, shells and the pieces cut from the body differ) and when a torn leaf's followers were chosen by where they stood before
+   the dent (`localBoxBeforeDent`): the lid takes its plate and emblem with it again (13 children, as before the job; 11 with the dent first) and the doors take back the trim and bolts the
+   dent had moved, 942 to 944 meshes; 929 of the 942 keep positions, normals and indices bit for bit, the others are the lid's followers and the shells of the two doors that take theirs back.
+   Measured and not changed by it: the front doors carry their mirror (4 pieces each) since the job, and the front left fender gets its stain (7 scratches and the stain, 8 meshes)
+   because the marks are made in a step after the dent, where the ray of the blow finds a surface (none in the frame of the blast before). */
+const GOLDEN_DIGEST = '944:2127162718'
 
-function digestOf(root: Object3D): string {
+function digestOf(root: Object3D, particles: ReadonlySet<Object3D>): string {
   let h = 2166136261
   const mix = (v: number) => {
     h = Math.imul(h ^ v, 16777619) >>> 0
@@ -58,7 +64,7 @@ function digestOf(root: Object3D): string {
   let meshes = 0
   root.traverse((obj) => {
     const o = obj as Mesh
-    if (!o.isMesh || !o.geometry) return
+    if (!o.isMesh || !o.geometry || particles.has(o)) return
     meshes++
     mix(o.visible ? 1 : 0)
     for (const name of Object.keys(o.geometry.attributes).sort()) {
@@ -80,7 +86,7 @@ describe('panels torn off the sedan', () => {
     const d = createVehicleDestructible(kit, item.vehicle, { id: 'sedan', frame: item.root })
     for (const part of HITS) d.hit({ type: 'explosive', point: d.partWorldCenter(part), energy: 400000, radius: 3 })
     for (let frame = 0; frame < 600; frame++) d.update!(1 / 60)
-    const first = digestOf(item.root)
+    const first = digestOf(item.root, flyingParticles(item.vehicle))
     console.log('DIGEST', first)
     expect(first).toBe(GOLDEN_DIGEST)
   })

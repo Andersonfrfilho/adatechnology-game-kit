@@ -778,7 +778,7 @@ export class VehicleVisuals implements CreaseWork {
     const reach: DamageZone = { ...z, box: region.bounds }
     const centre = new this.THREE.Vector3()
     const followers = (I.followersIn(this.c, reach, inv) as Obj[]).filter((o) => {
-      I.localBox(this.c, o, inv).getCenter(centre)
+      I.localBoxBeforeDent(this.c, o, inv).getCenter(centre)
       return region.sdf(centre.x, centre.y, centre.z) < LID_FOLLOWER_NEAR
     })
     // a lid's skin is its top and its back: closed towards the inside of the trunk, forwards and down; a gate's is its back, closed forwards

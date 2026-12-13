@@ -207,7 +207,7 @@ export function installDamagePanels(kit: Kit) {
       const ow = I.ownerOf(c, o)
       if (ow && ow !== z) return
       if (c.wheels.indexOf(o) >= 0) return
-      const bb = I.localBox(c, o, inv)
+      const bb = I.localBoxBeforeDent(c, o, inv)
       if (bb.isEmpty()) return
       const cen = bb.getCenter(new V3())
       const sz = bb.getSize(new V3())
