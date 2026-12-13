@@ -17,6 +17,8 @@ const DEFAULT_EAVE = 0.4
 const RIDGE_POST_SIDE = 0.08
 /** How far along the ridge a post moves off its truss position to stand on a ceiling joist (they are 0.6 m apart). */
 const RIDGE_POST_SHIFT = 0.31
+/** How far from the eave wall line a carrier of a rafter still is its foot (the wall plate and the pillars of that wall), metres: a wall's thickness. */
+const FOOT_REACH = 0.2
 const CLOSED_ONLY: readonly string[] = [...OPEN_ROOM_TYPES, 'void']
 
 interface RoofUnit {
@@ -129,8 +131,12 @@ function addRafters(context: BuildContext, unit: RoofUnit, carriers: StructurePa
       // a pillar carries the rafter only where the rafter crosses it (one beside it, off its head, carries nothing)
       const touching = carriers.filter((carrier) => touches(aabb, carrier.aabb, carrier.role === 'column' ? 0 : 0.2) && carrier.role !== 'slab')
       const chosen = touching.length ? touching : carriers.slice().sort((x, y) => distanceBetween(aabb, x.aabb) - distanceBetween(aabb, y.aabb)).slice(0, 2)
-      // under a ridge the rafter needs its foot as much as its head: losing what carries either end brings it down (it does not hang from the other)
-      for (const carrier of chosen) builder.rest(rafter, carrier, system.joints.truss, unit.annex ? undefined : 'foot')
+      // under a ridge the rafter needs its foot (what carries it on the eave wall line) as much as its head: losing either brings it down instead of
+      // hanging from the other. A wall or pillar further in is an extra support; a carrier that only stands nearest (none touches) is not a foot
+      const outer = axis === 'u' ? (side === 'a' ? box[1] : box[3]) : side === 'a' ? box[0] : box[2]
+      const across = axis === 'u' ? 1 : 0
+      const isFoot = (carrier: StructurePart): boolean => !unit.annex && touching.length > 0 && carrier.aabb[across]! <= outer + FOOT_REACH && carrier.aabb[across + 2]! >= outer - FOOT_REACH
+      for (const carrier of chosen) builder.rest(rafter, carrier, system.joints.truss, isFoot(carrier) ? 'foot' : undefined)
       frames.all.push(rafter)
       if (side === 'a') frames.sideA.push(rafter)
       else frames.sideB.push(rafter)

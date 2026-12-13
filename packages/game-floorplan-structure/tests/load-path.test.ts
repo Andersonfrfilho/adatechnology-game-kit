@@ -123,6 +123,24 @@ describe('wood frame house: the roof section falls with the wall it rests on', (
     expect(fallen.stands('wall_0_1')).toBe(true)
   })
 
+  it('a rafter needs its foot on the eave wall line and its head on the ridge; an inner bearing wall under it (log cabin) does not keep it up when the plate goes', () => {
+    // an 8 x 6 m log cabin (its inner walls bear) with an inner wall under side a, halfway between the eave wall and the ridge
+    const source = rectangularHouse({ width: 8, depth: 6, construction: logCabinConstruction() })
+    source.walls.push({ ...source.walls[0]!, v0: 1.5, v1: 1.5, exterior: false, sides: ['living', 'living'] })
+    const spec = toDestructibleSpec(buildStructure(source), { wallDetail: 'coarse' })
+    const joints = spec.joints ?? []
+    const keyed = (rafter: string, key: string) => joints.filter((j) => j.a === rafter && j.required === key).map((j) => j.b)
+    const rafters = idsStarting(spec, 'rafter_a_')
+    expect(rafters.every((id) => keyed(id, 'head').length === 1)).toBe(true)
+    // the rafters that rest on an inner wall too: that wall is an extra support, never their foot
+    const onInnerWall = rafters.filter((id) => joints.some((j) => j.a === id && j.required === undefined && j.b.startsWith('wall_')))
+    expect(onInnerWall.length).toBeGreaterThan(0)
+    const feet = [...new Set(onInnerWall.flatMap((id) => keyed(id, 'foot')))]
+    expect(feet.length).toBeGreaterThan(0)
+    const fallen = breakParts(spec, feet)
+    expect(onInnerWall.filter((id) => fallen.stands(id))).toEqual([])
+  })
+
   it('the load path is declared: roof panes on rafters, rafters on the plates, plates on the walls, walls on the foundation', () => {
     const structure = buildStructure(rectangularHouse({ width: 8, depth: 6, construction: woodFrameConstruction() }))
     const supportsOf = (id: string) => structure.supports.filter((s) => s.part === id).map((s) => s.on)
