@@ -63,7 +63,7 @@ describe('every species is a destructible object held together', () => {
       expect(movable ? anchored === 0 : anchored >= 1, `${id} seed ${seed}: ${anchored} anchored parts`).toBe(true)
       for (const joint of spec.joints ?? []) expect(ids.includes(joint.a) && ids.includes(joint.b), `${id} seed ${seed}: joint ${joint.a}~${joint.b}`).toBe(true)
       for (const part of spec.parts) {
-        const size = part.shape.kind === 'box' ? part.shape.size : part.shape.kind === 'cylinder' ? [part.shape.radius, part.shape.height] : [part.shape.radius]
+        const size = part.shape.kind === 'box' ? part.shape.size : part.shape.kind === 'cylinder' ? [part.shape.radius, part.shape.height] : part.shape.kind === 'sphere' ? [part.shape.radius] : [part.shape.height]
         expect(size.every((n) => Number.isFinite(n) && n > 0) && part.position.every(Number.isFinite), `${id} seed ${seed}: ${part.id} shape`).toBe(true)
       }
       expect(adrift(plant, movable, false), `${id} seed ${seed}: parts no joint holds to the root`).toEqual([])
