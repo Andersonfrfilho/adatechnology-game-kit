@@ -42,8 +42,9 @@ export interface StructurePart {
   studs?: { spacing: number; section: string }
   pitch?: number
   /**
-   * A patch of a pitched roof's covering: the plan axis its slope rises along, the way it rises (`1` towards growing u or v) and the pitch in degrees. The
-   * patch is then a slab of the covering laid on its row of the slope (its `y0`..`y1` span only that row), not a box from the eave to the ridge.
+   * A part laid along a pitched roof's slope, a patch of its covering or a rafter: the plan axis its slope rises along, the way it rises (`1` towards growing u
+   * or v) and the pitch in degrees. The part is then a slab laid on its run of the slope (its `y0`..`y1` span only that run and its depth), not a box from the
+   * eave to the ridge.
    */
   slope?: { axis: 'u' | 'v'; sign: 1 | -1; pitch: number }
   tent?: string

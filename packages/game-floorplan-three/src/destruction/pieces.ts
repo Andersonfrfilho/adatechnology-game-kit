@@ -60,7 +60,8 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
    * plan keeps the structure's slope.
    */
   function onDrawnRoof(sp: PartSpec, pc: HouseStructurePart): PartSpec {
-    if (!pc.slope || sp.shape.kind !== 'box') return sp;
+    // (a rafter lies along the slope too, under the tiles: it keeps the structure's slope)
+    if (!pc.slope || pc.role !== 'roof' || sp.shape.kind !== 'box') return sp;
     const [u0, v0, u1, v1] = pc.aabb, n = DRAWN_SAMPLES, inset = 0.01, samples: [number, number, number][] = [];
     // (only the covers of its own storey: a lower storey's cover under the patch is not where its tiles are)
     const heightAt = (u: number, v: number): number | null => K.roofHeightAt(u, v, pc.floor);

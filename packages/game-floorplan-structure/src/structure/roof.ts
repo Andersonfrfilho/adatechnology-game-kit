@@ -13,6 +13,10 @@ const TRUSS_PITCH = 1.2
 export const ROOF_PATCH = 0.6
 const DEFAULT_PITCH = 20
 const DEFAULT_EAVE = 0.4
+/** Width of a rafter, m. */
+const RAFTER_WIDTH = 0.08
+/** Depth of a rafter and of the ridge beam it frames into, m (8 x 12 cm: above the 50 cm² NBR 7190 asks of a main timber member). */
+const RAFTER_DEPTH = 0.12
 const CLOSED_ONLY: readonly string[] = [...OPEN_ROOM_TYPES, 'void']
 
 interface RoofUnit {
@@ -106,22 +110,38 @@ interface Frames {
   sideB: StructurePart[]
 }
 
-/** Rafters of each side at the truss positions, each resting only on what is under its own side, and a ridge beam that rests on all of them. */
+/**
+ * Rafters of each side at the truss positions, each resting only on what is under its own side, and a ridge beam that rests on all of them. A rafter is one timber
+ * laid along its slope (`slope`), its top under the tiles from its tail past the eave to the ridge: its `y0`..`y1` span that run of the slope and its depth, so
+ * a blast, a ray or a fragment meets the timber and never the triangle of air under it.
+ */
 function addRafters(context: BuildContext, unit: RoofUnit, carriers: StructurePart[], geometry: GableGeometry): Frames {
   const { builder, construction, system } = context
   const { box } = unit
-  const { axis, length, eave, rise, eaveY } = geometry
+  const { axis, length, eave, rise, eaveY, pitch } = geometry
   const count = Math.max(2, Math.ceil(length / TRUSS_PITCH) + 1)
   const middle = axis === 'u' ? (box[1] + box[3]) / 2 : (box[0] + box[2]) / 2
+  const radians = (pitch * Math.PI) / 180
+  const tan = Math.tan(radians), plumbDepth = RAFTER_DEPTH / Math.cos(radians)
+  // the slope passes the eave's height over the wall it rises from and the ridge's over the middle; the tail past the wall hangs below the eave
+  const run = middle - (axis === 'u' ? box[1] : box[0]) + eave * 0.5
+  const top = eaveY - eave * 0.5 * tan + run * tan
+  const rises: 'u' | 'v' = axis === 'u' ? 'v' : 'u'
+  const half = RAFTER_WIDTH / 2
   const frames: Frames = { all: [], sideA: [], sideB: [] }
   for (let k = 0; k < count; k++) {
     const at = (axis === 'u' ? box[0] : box[1]) + (k * length) / (count - 1)
     const halves: [string, Rect][] =
       axis === 'u'
-        ? [['a', [at - 0.04, box[1] - eave * 0.5, at + 0.04, middle]], ['b', [at - 0.04, middle, at + 0.04, box[3] + eave * 0.5]]]
-        : [['a', [box[0] - eave * 0.5, at - 0.04, middle, at + 0.04]], ['b', [middle, at - 0.04, box[2] + eave * 0.5, at + 0.04]]]
+        ? [['a', [at - half, box[1] - eave * 0.5, at + half, middle]], ['b', [at - half, middle, at + half, box[3] + eave * 0.5]]]
+        : [['a', [box[0] - eave * 0.5, at - half, middle, at + half]], ['b', [middle, at - half, box[2] + eave * 0.5, at + half]]]
     for (const [side, aabb] of halves) {
-      const rafter = builder.add({ id: `rafter${unit.suffix}_${side}_${k}`, role: 'beam', material: construction.frame.timber, aabb, y0: eaveY, y1: eaveY + rise }, { floor: unit.floor, fill: 0.25 })
+      const y0 = top - run * tan - plumbDepth
+      // the box round the slope holds the timber's own volume: its plumb depth out of the box's height
+      const rafter = builder.add(
+        { id: `rafter${unit.suffix}_${side}_${k}`, role: 'beam', material: construction.frame.timber, aabb, y0, y1: top },
+        { floor: unit.floor, fill: plumbDepth / (top - y0), slope: { axis: rises, sign: side === 'a' ? 1 : -1, pitch } },
+      )
       // a pillar carries the rafter only where the rafter crosses it (one beside it, off its head, carries nothing)
       const touching = carriers.filter((carrier) => touches(aabb, carrier.aabb, carrier.role === 'column' ? 0 : 0.2) && carrier.role !== 'slab')
       const chosen = touching.length ? touching : carriers.slice().sort((x, y) => distanceBetween(aabb, x.aabb) - distanceBetween(aabb, y.aabb)).slice(0, 2)
@@ -133,7 +153,7 @@ function addRafters(context: BuildContext, unit: RoofUnit, carriers: StructurePa
   }
   if (!unit.annex) {
     const ridgeBox: Rect = axis === 'u' ? [box[0] - eave, middle - 0.05, box[2] + eave, middle + 0.05] : [middle - 0.05, box[1] - eave, middle + 0.05, box[3] + eave]
-    const ridge = builder.add({ id: `ridge${unit.suffix}`, role: 'beam', material: construction.frame.timber, aabb: ridgeBox, y0: eaveY + rise - 0.12, y1: eaveY + rise }, { floor: unit.floor })
+    const ridge = builder.add({ id: `ridge${unit.suffix}`, role: 'beam', material: construction.frame.timber, aabb: ridgeBox, y0: eaveY + rise - RAFTER_DEPTH, y1: eaveY + rise }, { floor: unit.floor })
     for (const rafter of frames.all) builder.rest(ridge, rafter, system.joints.truss)
   }
   context.roof.trusses += count

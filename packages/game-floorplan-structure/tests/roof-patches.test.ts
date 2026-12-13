@@ -96,3 +96,38 @@ describe('a roof patch is its own slice of the slope, as heavy as its tiles (eve
     }
   })
 })
+
+/** A rafter of a gable roof (`rafter[_annex]_{a|b}_{k}`): one timber from the eave to the ridge. */
+const RAFTER = /^rafter(_.+)?_[ab]_\d+$/
+
+describe('a rafter is the timber it is, tilted with the slope (every template of the catalogue)', () => {
+  const houses = CATALOGUE.flatMap((template) => [1, 2].map((seed) => [template, seed] as const))
+  it.each(houses)('%s, seed %i: in the destruction world each rafter is a beam laid along its slope, not a box standing on the eave round the air under it', (template, seed) => {
+    const result = engine.generate(template, { seed, state: 'normal' }) as StructuredResult & { roof: Roof }
+    const rafters = result.structure.parts.filter((p) => RAFTER.test(p.id))
+    if (result.roof.shape !== 'gable') {
+      expect(rafters).toEqual([])
+      return
+    }
+    const pitch = (result.roof.pitch * Math.PI) / 180
+    const spec = new Map(toDestructibleSpec(result.structure).parts.map((p) => [p.id, p]))
+    for (const r of rafters) {
+      const part = spec.get(r.id)!
+      expect(part.shape.kind, r.id).toBe('box')
+      if (part.shape.kind !== 'box') continue
+      const [width, depth, length] = [...part.shape.size].sort((a, b) => a - b)
+      // its section is a timber's (8 x 12 cm), not the rise of the roof; its length is its run measured along the slope
+      expect(depth, r.id).toBeLessThanOrEqual(0.2)
+      const run = Math.max(r.aabb[2] - r.aabb[0], r.aabb[3] - r.aabb[1])
+      expect(length, r.id).toBeCloseTo(run / Math.cos(pitch), 1)
+      const tilt = Math.hypot(part.rotation?.[0] ?? 0, part.rotation?.[2] ?? 0)
+      expect(tilt, r.id).toBeCloseTo(pitch, 2)
+      // and it weighs that timber, no more (the rafter's density is its material's, the ridge's)
+      const ridge = result.structure.parts.find((p) => p.id.startsWith('ridge') && p.material === r.material)
+      if (!ridge) continue
+      const density = ridge.mass / ((ridge.aabb[2] - ridge.aabb[0]) * (ridge.aabb[3] - ridge.aabb[1]) * (ridge.y1 - ridge.y0))
+      expect(r.mass / (width * depth * length), r.id).toBeGreaterThan(density * 0.8)
+      expect(r.mass / (width * depth * length), r.id).toBeLessThan(density * 1.25)
+    }
+  })
+})
