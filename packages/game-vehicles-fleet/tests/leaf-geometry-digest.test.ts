@@ -7,6 +7,9 @@ import { makeFleetKit } from './helpers/kit'
 /**
  * The geometry a blast leaves after its queue has drained, byte for byte, on four models, with the skins cut in the frame and by the workers. A step of the queue that is
  * split in pieces (`consequence-queue.ts`) changes when the car is drawn, never what it is drawn as: these digests were taken at c8d22f714, before the leaf's step was sliced.
+ * Retaken when the door-tear job got its deadline of 12 frames from the kind (`BLAST_DENT_FRAME`, approved by the owner, measurement 17): the compact hatch, the cargo van and
+ * the pickup draw every mesh bit for bit as before (positions, normals and indices, in the same order, also after 3000 frames); only the resting place of the 51 to 75 torn
+ * pieces of each changed, because the tear now applies 12 frames after the blast. The sedan is not retaken: it has two more meshes (759 to 761, two more 1.2 x 1.2 x 10 cm rods lying on the ground, also after 3000 frames), so its entries stay at the old bytes until the cause is known.
  */
 const MODELS: Record<string, readonly string[]> = {
   midsize_sedan: ['door_front_left', 'lid'],
@@ -17,12 +20,12 @@ const MODELS: Record<string, readonly string[]> = {
 const EXPECTED: Record<string, string> = {
   'midsize_sedan:frame': '759:290092786',
   'midsize_sedan:workers': '759:290092786',
-  'compact_hatch:frame': '772:3261517491',
-  'compact_hatch:workers': '772:3261517491',
-  'cargo_van:frame': '458:1686420429',
-  'cargo_van:workers': '458:1686420429',
-  'midsize_pickup:frame': '586:925326339',
-  'midsize_pickup:workers': '586:925326339',
+  'compact_hatch:frame': '772:387354215',
+  'compact_hatch:workers': '772:387354215',
+  'cargo_van:frame': '458:2871589934',
+  'cargo_van:workers': '458:2871589934',
+  'midsize_pickup:frame': '586:3772877796',
+  'midsize_pickup:workers': '586:3772877796',
 }
 
 const syncWorkers = (): WorkerCoordinator =>
