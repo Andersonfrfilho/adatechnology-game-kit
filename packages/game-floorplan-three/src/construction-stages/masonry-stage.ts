@@ -6,6 +6,7 @@ import type { Three } from '../kernel-types.js'
 import { BoxBatch } from './box-batch.js'
 import { subtractRects, wallLineOf } from './wall-plane.js'
 import type { WallRect } from './wall-plane.js'
+import { rectMinus } from './installations-stage.js'
 
 export function addStageBox(
   THREE: Three,
@@ -216,11 +217,14 @@ export function buildMasonryPanel(batches: MasonryBatches, part: StructurePart, 
         const depthOn = (side: number): number => {
           const on = over.filter((c) => c.side === side)
           if (!on.length) return 0
-          const least = Math.min(...on.map((c) => c.back)), back = Math.abs(least - mortar) < CHASE_CLEAR_OF_MORTAR ? mortar - CHASE_CLEAR_OF_MORTAR : least
+          // (a cut going past the centre keeps off the mortar's other face the same way)
+          const least = Math.min(...on.map((c) => c.back)), near = Math.abs(Math.abs(least) - mortar) < CHASE_CLEAR_OF_MORTAR
+          const back = !near ? least : least < 0 ? -mortar - CHASE_CLEAR_OF_MORTAR : mortar - CHASE_CLEAR_OF_MORTAR
           return t / 2 - (back - inset) // the mortar a little deeper than the units: its bottom never on theirs
         }
         const low = depthOn(-1), high = depthOn(1)
-        box(batch, p0, q0, p1, q1, t - low - high, (low - high) / 2)
+        // (a run going through the wall may leave nothing of a thin unit)
+        if (t - low - high > 1e-4) box(batch, p0, q0, p1, q1, t - low - high, (low - high) / 2)
       }
     }
   }
@@ -284,7 +288,17 @@ export function buildMasonryPanel(batches: MasonryBatches, part: StructurePart, 
       if (inCut(m1) && c.a0 > m0) m1 = clear(c.a0 - BOX_SIDE_CLEAR, -1)
       if (inCut(m0) && c.a1 < m1) m0 = clear(c.a1 + BOX_SIDE_CLEAR, 1)
     }
-    for (const [y0, y1] of bands) box(batches.mortar, m0, y0, m1, y1, coreTh * MORTAR_BACKING)
+    // a run deep enough to reach the mortar (a sewer drain, a line going through the wall) has none of it where it lies. No side is laid on the hole's edges:
+    // they are inside the wall, and on the planes of the units cut there they would flicker against them
+    const deep = (layout.chases ?? []).filter((c) => !c.box && c.back < (coreTh * MORTAR_BACKING) / 2)
+      .map((c) => [c.a0 - MORTAR_CHASE_INSET, c.y0 - MORTAR_CHASE_INSET, c.a1 + MORTAR_CHASE_INSET, c.y1 + MORTAR_CHASE_INSET] as const)
+    const half = (coreTh * MORTAR_BACKING) / 2
+    for (const [y0, y1] of bands) for (const [p0, q0, p1, q1] of rectMinus([m0, y0, m1, y1], deep)) {
+      batches.mortar.add(wall.alongU ? [p0, q0, wall.line - half, p1, q1, wall.line + half] : [wall.line - half, q0, p0, wall.line + half, q1, p1], false, ([nx, ny, nz]) => {
+        const along = wall.alongU ? nx : nz
+        return !(along < 0 && p0 > m0) && !(along > 0 && p1 < m1) && !(ny < 0 && q0 > y0) && !(ny > 0 && q1 < y1)
+      })
+    }
   }
   return laidRects
 }

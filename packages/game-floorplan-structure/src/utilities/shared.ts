@@ -5,6 +5,7 @@ export type Rng = () => number
 
 export const HALF_WALL = 0.075
 export const round2 = (value: number): number => Math.round(value * 100) / 100
+export const round3 = (value: number): number => Math.round(value * 1000) / 1000
 export const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value))
 
 export const overlaps = (a: Rect, b: Rect, epsilon = 1e-6): boolean => a[0] < b[2] - epsilon && a[2] > b[0] + epsilon && a[1] < b[3] - epsilon && a[3] > b[1] + epsilon

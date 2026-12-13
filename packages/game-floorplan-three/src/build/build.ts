@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unused-vars -- port of the team's closure: dead locals and shapes stay as delivered */
 import { markKitOrigin } from '@adatechnology/game-contracts';
+import type { GroundExcavation } from '@adatechnology/game-contracts';
 import { isMesh } from '@adatechnology/game-shapes-three';
 
 import { panelViewOf } from '../destruction/panels.js';
@@ -58,20 +59,25 @@ function withLaidConduits(r: HouseRecord, stages: boolean): HouseRecord {
 }
 
 /** Radius of the runs in the walls when the part does not say: a 20 mm conduit, a 25 mm water pipe. */
-const RUN_RADIUS = { wall_conduit: 0.01, wall_pipe: 0.0125 } as const
+const RUN_RADIUS = { wall_conduit: 0.01, wall_pipe: 0.0125, gas_pipe: 0.0075 } as const
 
-/** The stretches of the conduits and the water pipes laid in the house that go plumb up or down (inside a wall), in plan: where its masonry gets a chase. */
+/** The stretches of the conduits, water pipes and sewer drains that go plumb up or down (inside a wall) and of the gas line, in plan: where the masonry gets a chase. */
 function embeddedRunsOf(house: THREE_NS.Object3D): EmbeddedRun[] {
   const out: EmbeddedRun[] = []
   house.traverse((o) => {
     const part = o.userData.part as string | undefined
-    if (part !== 'wall_conduit' && part !== 'wall_pipe') return
+    const drain = part === 'drain_pipe' && o.userData.embedded === true
+    const gas = part === 'gas_pipe'
+    if (part !== 'wall_conduit' && part !== 'wall_pipe' && !drain && !gas) return
+    const radius = drain ? (o.userData.bore as number) / 2 : RUN_RADIUS[part as keyof typeof RUN_RADIUS]
     // a conduit keeps its plan points [u, v, y]; a pipe its routes in the house's frame [u, y, v]
     const routes = part === 'wall_conduit' ? [((o.userData.points ?? []) as number[][]).map((p) => [p[0]!, p[2]!, p[1]!])] : ((o.userData.routes ?? []) as number[][][])
     for (const route of routes) for (let i = 0; i + 1 < route.length; i++) {
       const a = route[i]!, b = route[i + 1]!
-      if (Math.hypot(a[0]! - b[0]!, a[2]! - b[2]!) > 1e-3 || Math.abs(a[1]! - b[1]!) < 0.05) continue
-      out.push({ u: a[0]!, v: a[2]!, y0: Math.min(a[1]!, b[1]!), y1: Math.max(a[1]!, b[1]!), radius: RUN_RADIUS[part] });
+      // the gas line also runs level in the wall and goes through it
+      if (gas && Math.abs(a[1]! - b[1]!) < 1e-3) { out.push({ u: a[0]!, v: a[2]!, end: { u: b[0]!, v: b[2]! }, y0: a[1]! - radius, y1: a[1]! + radius, radius }); continue; }
+      if (Math.hypot(a[0]! - b[0]!, a[2]! - b[2]!) > 1e-3 || Math.abs(a[1]! - b[1]!) < (gas ? 1e-3 : 0.05)) continue
+      out.push({ u: a[0]!, v: a[2]!, y0: Math.min(a[1]!, b[1]!), y1: Math.max(a[1]!, b[1]!), radius });
     }
   });
   return out;
@@ -253,9 +259,9 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
         // the stage groups go up first: the roof's timber is pieces of the house (each stretch of it breaks where the hit lands), and the structure takes them in
         if (cs) {
           const bp = buildBlueprintStage(THREE, K.DOC as Document | null, r, rectsOf);
-          // the masonry is laid with the chases of the runs that go up and down inside it
-          const stGroups = buildStructuralStageGroups(THREE, r0.structure as Structure | undefined, (r.outbuildings || []) as readonly Outbuilding[], [...embeddedRunsOf(house), ...wallBoxRunsOf(r, shared.ctx.wallBoxShifts)], shared.ctx.blockLaid ?? []);
+          // the installations first: the bed is laid round their trenches, the masonry with the chases of the runs inside it
           const instGroup = buildInstallationsStage(THREE, r, shared.ctx.gutterInfo?.drains ?? [], shared.ctx.paving ?? []);
+          const stGroups = buildStructuralStageGroups(THREE, r0.structure as Structure | undefined, (r.outbuildings || []) as readonly Outbuilding[], [...embeddedRunsOf(house), ...wallBoxRunsOf(r, shared.ctx.wallBoxShifts)], shared.ctx.blockLaid ?? [], (instGroup.userData.excavations as readonly GroundExcavation[] | undefined)?.map((e) => e.rect));
           // (its rafters clear of the faces of the slabs' edges they pass, finished or bare (the roof goes on before the render), its timbers cut around the water tank standing in the attic and the gutters hung on the eaves)
           const roofFraming = buildRoofFramingStage(THREE, shared.ctx.roofRects || [], undefined, [...(shared.ctx.occupied ?? []), ...bareBoxesOf(THREE, [stGroups.frame, stGroups.masonry])], [...atticKeepOut(THREE, house, Object.values(parts)), ...gutterKeepOut(shared.ctx.gutterInfo?.gutters ?? [])], (t) => { pieceRecord(t.id, ROOF_TIMBER_MATERIAL, null, { holdOn: t.kind === 'post' ? 'floor' : 'wall', holdReach: ROOF_TIMBER_REACH, holdJoint: 'nail', restsOn: t.rests, mass: t.mass, tags: ['roof_timber', t.kind], ...(t.chain.length ? { chain: t.chain } : {}) }); });
           const yardBoxes = instGroup.userData.yardBoxes as THREE_NS.Group | undefined; // a plan with no drains digs no sewer

@@ -42,11 +42,11 @@ export class BoxBatch {
   }
 
   /** `openBottom`: the box stands on something that hides its foot (a post on the slab): its bottom face is not laid (it lay on the bottoms of whatever else stands there). */
-  add(box: StageBox, openBottom = false): void {
+  add(box: StageBox, openBottom = false, lays: (normal: readonly [number, number, number]) => boolean = () => true): void {
     const [x0, y0, z0, x1, y1, z1] = box
     if (x1 - x0 < 1e-4 || y1 - y0 < 1e-4 || z1 - z0 < 1e-4) return
     for (const [normal, corners] of FACES) {
-      if (openBottom && normal[1] < 0) continue
+      if ((openBottom && normal[1] < 0) || !lays(normal)) continue
       const base = this.positions.length / 3
       for (const [cx, cy, cz] of corners) {
         this.positions.push(cx ? x1 : x0, cy ? y1 : y0, cz ? z1 : z0)

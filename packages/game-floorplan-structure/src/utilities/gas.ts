@@ -1,7 +1,7 @@
 import type { Plan, PlanWall, ResultItem, Room } from '@adatechnology/game-floorplan'
 import type { Rect } from '../types'
 import type { Rng } from './shared'
-import { HALF_WALL, clamp, groundExteriorWalls, inner, isSolid, outwardOf, overlaps, round2, sideNameOf } from './shared'
+import { HALF_WALL, clamp, groundExteriorWalls, inner, isSolid, outwardOf, overlaps, round2, round3, sideNameOf } from './shared'
 
 export const CYLINDER_TYPE = 'cooking_gas_cylinder'
 const CYLINDER = { w: 0.36, d: 0.36, h: 0.48 }
@@ -161,6 +161,29 @@ const OUTDOOR_SHELTER_PLACEMENT = 'outdoor_shelter'
 const VALVE_BESIDE = 0.12
 /** How near (m) to a cabinet or appliance the valve may stand on the wall: no closer, or it is behind it. */
 const VALVE_CLEAR = 0.03
+/** How far out of its seat in the wall the valve's body stands, metres: the hose leaves it outside the render. */
+const VALVE_OUT = 0.055
+
+/**
+ * How far a stove stands off the wall it backs on, metres, past the planner's flush place: its hose (8 mm) runs down the gap behind it, outside the render, 4 cm off
+ * its back (`STOVE_WALL_GAP` of the kit's stove), and the valve on the wall stands in the same gap.
+ */
+const STOVE_OFF_WALL = 0.055
+/** How far off its wall a stove may stand and still back on it, metres (past the wall's half). */
+const BACKS_ON = 0.03
+
+/** Moves a stove that backs on a wall out by `STOVE_OFF_WALL`, what stands on it with it. */
+function standOffWall(plan: Plan, items: readonly ResultItem[], stove: ResultItem): void {
+  const fu = stove.frontU ?? 0, fv = stove.frontV ?? 1, u = stove.x - fu * (stove.d / 2), v = stove.z - fv * (stove.d / 2)
+  const backed = plan.walls.some((w) => w.floor === stove.floor && (w.axis === 'u' ? u >= w.u0 && u <= w.u1 && Math.abs(v - w.v0) <= HALF_WALL + BACKS_ON : v >= w.v0 && v <= w.v1 && Math.abs(u - w.u0) <= HALF_WALL + BACKS_ON))
+  if (!backed) return
+  const du = fu * STOVE_OFF_WALL, dv = fv * STOVE_OFF_WALL
+  for (const item of [stove, ...items.filter((m) => m.on === stove.id)]) {
+    item.x = round3(item.x + du)
+    item.z = round3(item.z + dv)
+    if (item.aabb) item.aabb = [round3(item.aabb[0]! + du), round3(item.aabb[1]! + dv), round3(item.aabb[2]! + du), round3(item.aabb[3]! + dv)]
+  }
+}
 
 /**
  * The valve (registro) at the stove, on the wall it backs on: beside the stove (the side clear of the furniture round it), where it is seen and reached; behind
@@ -242,7 +265,7 @@ function exposedExit(plan: Plan, spot: Spot, valve: GasValve): number | undefine
  * on clamps, then goes through the wall and on in a chase inside it at the height of the valve (NBR 15526); with no clear facade beside the shelter it goes into the
  * wall straight behind it. Where a door stands on its way, the line goes down into the subfloor and passes under the threshold (it never crosses an opening).
  */
-function copperLine(plan: Plan, spot: Spot, valve: GasValve): [number, number, number][] {
+function copperLine(plan: Plan, spot: Spot, seat: GasValve, valve: GasValve): [number, number, number][] {
   const wall = spot.wall!
   const inset = HALF_WALL - PIPE_IN_WALL
   const outlet: [number, number, number] = [round2(spot.x), round2(spot.z), CYLINDER.h]
@@ -255,14 +278,17 @@ function copperLine(plan: Plan, spot: Spot, valve: GasValve): [number, number, n
   const enter = exit ?? start
   const through = onWall(wall, enter, 0)
   const chase = onWall(wall, enter, -inset)
-  const corner: [number, number] = wall.axis === 'u' ? [valve.x, chase[1]] : [chase[0], valve.z]
-  const blocked = crossesDoor(plan, chase, corner, PIPE_WALL_HEIGHT) || crossesDoor(plan, corner, [valve.x, valve.z], PIPE_WALL_HEIGHT)
+  const corner: [number, number] = wall.axis === 'u' ? [seat.x, chase[1]] : [chase[0], seat.z]
+  const blocked = crossesDoor(plan, chase, corner, PIPE_WALL_HEIGHT) || crossesDoor(plan, corner, [seat.x, seat.z], PIPE_WALL_HEIGHT)
   const height = blocked ? PIPE_UNDER_FLOOR : PIPE_WALL_HEIGHT
   line.push([through[0], through[1], PIPE_WALL_HEIGHT], [chase[0], chase[1], PIPE_WALL_HEIGHT])
   if (blocked) line.push([chase[0], chase[1], height])
   line.push([corner[0], corner[1], height])
-  if (blocked) line.push([valve.x, valve.z, height])
-  line.push([valve.x, valve.z, valve.y])
+  // to the valve's seat in the stove's wall, unless the corner already faces it (the valve on the wall the line goes through)
+  const faces = Math.abs((corner[0] - valve.x) * (seat.z - valve.z) - (corner[1] - valve.z) * (seat.x - valve.x)) < 1e-6
+  const end: [number, number] = faces ? corner : [seat.x, seat.z]
+  if (!faces) line.push([end[0], end[1], height])
+  line.push([end[0], end[1], valve.y], [valve.x, valve.z, valve.y])
   return line
 }
 
@@ -277,11 +303,14 @@ function cylinderItem(plan: Plan, stove: ResultItem, spot: Spot, solids: readonl
     item.hidden = true
   }
   if (spot.shelter) {
-    const valve = valveOf(plan, stove, solids)
+    // the registro's body stands out of the wall's face; the line reaches it from its seat in the wall
+    const seat = valveOf(plan, stove, solids)
+    const facing: [number, number] = [stove.frontU ?? 0, stove.frontV ?? 1]
+    const valve: GasValve = { ...seat, x: round3(seat.x + facing[0] * VALVE_OUT), z: round3(seat.z + facing[1] * VALVE_OUT) }
     item.placement = OUTDOOR_SHELTER_PLACEMENT
     item.shelter = { standard: SHELTER_STANDARD, ventilated: true, ventilation: { low: true, high: true }, aabb: spot.shelter, h: SHELTER.h, outward: outwardOf(spot.wall!) }
     // (`valveFacing`: the way the valve faces out of the wall into the kitchen, the stove's front: its body is drawn half out of the wall's face that way)
-    item.pipe = { material: 'copper', diameterMm: PIPE_DIAMETER_MM, route: copperLine(plan, spot, valve), valve: valve.id, valveFacing: [stove.frontU ?? 0, stove.frontV ?? 1] }
+    item.pipe = { material: 'copper', diameterMm: PIPE_DIAMETER_MM, route: copperLine(plan, spot, seat, valve), valve: valve.id, valveFacing: facing }
     item.valve = valve
     item.hose = [[valve.x, valve.z, valve.y], [stove.x, stove.z, 0.5]]
     stove.gasValve = valve
@@ -339,6 +368,11 @@ export function planGas(context: Context): Gas | null {
     const cylinder = cylinderItem(context.plan, stove, spot, solids)
     items.push(cylinder)
     stove.cylinder = cylinder.id
+  }
+  // after every place is chosen: the stoves stand off their walls (the Visor's scene keeps them flush, its golden)
+  if (!context.visor) for (const stove of stoves) {
+    standOffWall(plan, items, stove)
+    for (const cylinder of items) if (cylinder.link === stove.id && cylinder.hose) cylinder.hose = [(cylinder.hose as number[][])[0]!, [stove.x, stove.z, 0.5]]
   }
   return out
 }
