@@ -94,3 +94,39 @@ test('the repository passes both rules with its lists (the CI runs the same thro
   const actions = actionsAudit()
   assert.deepEqual([actions.open, actions.missingCode, actions.stale], [[], [], []])
 })
+
+// The repository's own assembly.json against files that do not exist yet: each is a second path of wall, street or lot the guard must refuse (CLAUDE.md §17).
+const SECOND_PATHS = [
+  ['wall', 'examples/some-room/src/wall.js', "cursor.pc = pieceRecord('lot_wall:' + id, 'brick', null, {})"],
+  ['wall', 'packages/game-kit-scene/src/yard.ts', "const spec = { tags: ['wall'], parts }"],
+  ['wall_top', 'examples/some-room/src/top.js', 'props.builders.razor_wire(M, api)'],
+  ['entry_post', 'examples/some-room/src/post.js', 'servicePost(u, v, h)'],
+  ['loose_post', 'examples/some-room/src/lamp.js', 'const lampPost = new THREE.Mesh(shaft, concrete)'],
+  ['street_networks', 'examples/some-room/src/street.js', 'const net = urban.drawNetworks(networks, { isNight })'],
+  ['pole_promotion', 'examples/some-room/src/poles.js', 'const promotion = createPolePromotionManager(THREE, options)'],
+  ['catalogue_pole', 'examples/some-room/src/row.js', 'kit.poles.get(key.slice(5)).build(b, { x: 0, z: 0 })'],
+  ['street_furniture', 'examples/some-room/src/kerb.js', 'const drawn = drawKerbs(THREE, { kerbs, beds })'],
+  ['street_furniture', 'examples/some-room/src/trees.js', 'createStreetTrees({ THREE, scene, beds })'],
+  ['street_furniture', 'packages/game-kit-scene/src/frontage/other-site.ts', 'createStreetParking({ THREE: T, scene })'],
+  ['street_pavement', 'examples/some-room/src/road.js', 'urban.streets.road(b, 0, 0, 7, 60)'],
+  ['ground_zones', 'examples/some-room/src/ground.js', "zones.push({ rect, surface: 'concrete_slab' })"],
+  ['house_paving', 'packages/game-floorplan-three/src/lot/other.ts', "bx('sidewalk', 0, 0, 0, 1, 0.05, 1, color)"],
+  ['plants', 'examples/some-room/src/plants.js', 'scene.add(V.createLotObject(THREE, lot))'],
+  ['parked_vehicle', 'examples/some-room/src/car.js', "const car = vehicles.build('sedan', { quality: 'lite' })"],
+]
+
+test('one-assembly: a second path of wall, street (poles included) or lot fails the repository config', () => {
+  const { config } = assemblyAudit()
+  for (const [catalogue, path, text] of SECOND_PATHS) {
+    const hits = rawBuilderHits([{ path, text }], config.catalogues)
+    const result = checkAssembly(hits, [], { ...config, pending: [], sameObject: { ...config.sameObject, pending: [] } })
+    assert.deepEqual(result.open.map((entry) => `${entry.catalogue} ${entry.file}`), [`${catalogue} ${path}`], text)
+  }
+})
+
+test('one-assembly: the repository has no unlisted path and no stale entry, and every entry carries its cause', () => {
+  const result = assemblyAudit()
+  assert.deepEqual(result.open, [])
+  assert.deepEqual(result.stale, [])
+  for (const entry of result.config.pending) assert.ok(entry.cause?.trim(), `${entry.catalogue} ${entry.file}`)
+})
