@@ -5,7 +5,7 @@ import { createDestructionRenderer } from '@adatechnology/game-destruction-three
 import { describe, expect, it } from 'vitest'
 
 import { wallPiece, wallPlan } from '../src'
-import { THREE } from './helpers/houses'
+import { houseOf, planOf, THREE } from './helpers/houses'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
 
@@ -511,6 +511,28 @@ describe('wallPiece', () => {
     expect(part.status).toBe('damaged')
     expect((part as { stripped?: boolean }).stripped).toBeFalsy()
     expect(events.filter((e) => e.type === 'fracture' && e.part === 'plate_0_0')).toEqual([])
+  })
+
+  it('a wall plate shot through near its end gives only there: the rafters and the ceiling it carries elsewhere still rest on it', () => {
+    const world = createDestruction({ seed: 1 })
+    const { house } = houseOf(planOf('casaA', 1), { destruction: world })
+    const d = house.destruction
+    d.activate()
+    const plate = (house.structure.parts as StructurePiece[]).find((p) => p.id === 'plate_0_0')!
+    const [x0, z0, x1, z1] = plate.aabb as [number, number, number, number]
+    const alongX = x1 - x0 > z1 - z0
+    // the whole section of the plate shot away 0.4 m from its end, across its depth (two columns of blocks, three rows)
+    const at = (alongX ? x0 : z0) + 0.4
+    for (const a of [at, at + 0.1]) for (const y of [plate.y0 + 0.05, (plate.y0 + plate.y1) / 2, plate.y1 - 0.05]) for (let k = 0; k < 2; k++) {
+      world.shoot(alongX ? [a, y, z1 + 5] : [x1 + 5, y, a], alongX ? [0, 0, -1] : [-1, 0, 0], 3300, 7.62, 'test')
+      world.update(1 / 30)
+    }
+    for (let t = 0; t < 2; t += 1 / 30) world.update(1 / 30)
+    // the plate rests on its wall all along: on both sides of the cut it still carries what stands on it
+    const joints = world.state(d.id!)!.joints.filter((j) => (j.a === 'plate_0_0' || j.b === 'plate_0_0') && /^(rafter_|slab_ceiling)/.test(j.a === 'plate_0_0' ? j.b : j.a))
+    expect(joints.length).toBeGreaterThan(2)
+    expect(joints.filter((j) => j.open).map((j) => j.id)).toEqual([])
+    expect(world.part(d.id!, 'slab_ceiling_p0')?.status).not.toBe('broken')
   })
 
   it('a pillar shot through under its top gives there, not as a whole: it stands, and the bond beam rests on the wall and the other pillars', () => {
