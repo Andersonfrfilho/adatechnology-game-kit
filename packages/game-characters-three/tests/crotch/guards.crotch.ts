@@ -1,47 +1,68 @@
 import { describe, expect, it } from 'vitest'
 
 import { MANNEQUIN_ROW } from '../../src/testing'
-import { azimuthAt, azimuthLevels, crotchBody, dihedralSplit, junctionTurning, spacing } from '../helpers/crotch-measure'
+import {
+  TURN_RADIUS_MIN,
+  azimuthAt,
+  crotchBody,
+  frontQuarterAt,
+  hipExponentOf,
+  hipLevels,
+  junctionTurning,
+  saddleFolds,
+  spacing,
+  superellipseAzimuth,
+  turnRadius,
+} from '../helpers/crotch-measure'
 
 /**
- * The three guards of the lower trunk's junction (spec 027 phase 0, plano-virilha.md section 6). Each compares the junction with the rest of the SAME skin: no number is calibrated from a print.
- * They are red on the lower trunk of 2026-12-12 (loft of rings, HEAD 695b42f1c) and stay outside the package's suite (vitest.crotch.config.ts) until phase 3 wires them in.
+ * The guards of the lower trunk's junction (spec 027 phase 0, plano-virilha.md section 6, rewritten on 2026-12-13 against ANATOMICAL references: the first version compared the junction with "the rest of the SAME
+ * skin", which is wrong where the anatomy itself turns fast: the front of the pubis turns under into the crotch in a short real turn, and the inner thighs touch. The sources are in
+ * anatomia/fonte-largura-virilha.md; each constant is cited where it is defined, in tests/helpers/crotch-measure.ts). They stay outside the package's suite (vitest.crotch.config.ts) until phase 3
+ * wires them in; the old and new rules are in boneco/guardas-anatomicas.md.
  */
 const BODIES = MANNEQUIN_ROW.map((body) => [body.id, body] as const)
 
 describe('g1: the junction has no crease', () => {
-  it.each(BODIES)('turns the front\'s normal in no column between the waist and 5 cm under the crotch faster than anywhere else in the same skin, for "%s"', (_id, body) => {
+  it.each(BODIES)('turns the front into the crotch with a radius of curvature not under the sourced bound (1.5 cm men, 2 cm women), for "%s"', (_id, body) => {
     const b = crotchBody(body)
-    const { band, rest } = junctionTurning(b)
+    const least = turnRadius(b)
     b.dispose()
-    expect(band.value, `the most in the junction (${band.value.toFixed(2)} deg/cm at x ${band.x.toFixed(3)}, y ${band.y.toFixed(3)}) against the most in the rest of the skin (${rest.value.toFixed(2)} at x ${rest.x.toFixed(3)}, y ${rest.y.toFixed(3)})`).toBeLessThanOrEqual(rest.value)
+    const bound = TURN_RADIUS_MIN[body.sex]
+    expect(least.value, `the sharpest turn of the front columns in the turn zone (radius ${(least.value * 100).toFixed(2)} cm at x ${least.x.toFixed(3)}, y ${least.y.toFixed(3)}) against the bound ${(bound * 100).toFixed(1)} cm`).toBeGreaterThanOrEqual(bound)
+  })
+
+  it.each(BODIES)('turns the front\'s normal outside the turn zone, in the junction band, no faster than anywhere else in the same skin, for "%s"', (_id, body) => {
+    const b = crotchBody(body)
+    const { outside, rest } = junctionTurning(b)
+    b.dispose()
+    expect(outside.value, `the most in the band outside the turn zone (${outside.value.toFixed(2)} deg/cm at x ${outside.x.toFixed(3)}, y ${outside.y.toFixed(3)}) against the most in the rest of the skin (${rest.value.toFixed(2)} at x ${rest.x.toFixed(3)}, y ${rest.y.toFixed(3)})`).toBeLessThanOrEqual(rest.value)
   })
 })
 
-describe('g2: the front has no panel', () => {
-  it.each(BODIES)('has no ring between the waist and the crotch flatter in front (azimuth at half the half breadth) than the flatter of the waist and the thigh at the crotch, for "%s"', (_id, body) => {
+describe('g2: the front is no flatter than the hip section', () => {
+  it.each(BODIES)('has no ring between the hips and the crotch whose front (azimuth at half the half breadth) is flatter than the front quarter of a superellipse of the sourced hip exponent, for "%s"', (_id, body) => {
     const b = crotchBody(body)
-    const levels = azimuthLevels(b)
-    const waist = azimuthAt(b, levels[levels.length - 1]!, 0.5)
-    const crotch = azimuthAt(b, levels[0]!, 0.5)
-    const floor = Math.min(waist, crotch)
-    let flattest = Infinity
-    let where = NaN
-    for (const y of levels) {
-      const a = azimuthAt(b, y, 0.5)
-      if (a < flattest) [flattest, where] = [a, y]
+    const n = hipExponentOf(b)
+    let worst = { gap: Infinity, y: NaN, measured: NaN, wanted: NaN }
+    for (const y of hipLevels(b)) {
+      const { a, front } = frontQuarterAt(b, y)
+      const measured = azimuthAt(b, y, 0.5)
+      const wanted = superellipseAzimuth(n, a, front, 0.5)
+      if (measured - wanted < worst.gap) worst = { gap: measured - wanted, y, measured, wanted }
     }
     b.dispose()
-    expect(flattest, `the flattest ring (${flattest.toFixed(1)} deg at y ${where.toFixed(3)}) against the waist (${waist.toFixed(1)}) and the thigh at the crotch (${crotch.toFixed(1)})`).toBeGreaterThanOrEqual(floor)
+    expect(worst.gap, `the flattest ring against the superellipse of exponent ${n.toFixed(2)} on its own axes (${worst.measured.toFixed(1)} deg against ${worst.wanted.toFixed(1)} at y ${worst.y.toFixed(3)})`).toBeGreaterThanOrEqual(0)
   })
 })
 
 describe('g3: the saddle has no notch', () => {
-  it.each(BODIES)('has no sharper fold in the saddle region than in the rest of the skin, for "%s"', (_id, body) => {
+  it.each(BODIES)('folds sharper than the rest of the skin only where the inner thighs are in contact, and there as a contact fold in the contact plane, for "%s"', (_id, body) => {
     const b = crotchBody(body)
-    const { saddle, rest } = dihedralSplit(b)
+    const { notch, rest, half } = saddleFolds(b)
     b.dispose()
-    expect(saddle.angle, `the largest dihedral in the saddle region (${saddle.angle.toFixed(1)} deg) against the rest of the skin (${rest.angle.toFixed(1)})`).toBeLessThanOrEqual(rest.angle)
+    const at = notch.at.map((v) => (v * 1000).toFixed(1)).join(', ')
+    expect(notch.angle, `the sharpest fold that is no contact fold (${notch.angle.toFixed(1)} deg at x, y, z mm ${at}: ${notch.why}) against the rest of the skin (${rest.toFixed(1)}); the contact zone is z within ${(half * 1000).toFixed(0)} mm of the thigh's centre`).toBeLessThanOrEqual(rest)
   })
 
   it.each(BODIES)('spaces neighbouring rings along every column within 2:1, for "%s"', (_id, body) => {
