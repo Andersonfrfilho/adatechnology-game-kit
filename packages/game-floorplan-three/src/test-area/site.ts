@@ -1,6 +1,6 @@
 import type * as THREE_NS from 'three'
 import type { FloorplanResult } from '@adatechnology/game-floorplan'
-import type { GroundExcavation, GroundZone } from '@adatechnology/game-contracts'
+import type { GroundExcavation, GroundZone, HostSolid } from '@adatechnology/game-contracts'
 
 import { CONSTRUCTION_LEVEL_MAX, clampConstructionLevel, constructionLevelInfo } from '../construction-stages/apply-level.js'
 import type { ConstructionLevelInfo } from '../construction-stages/apply-level.js'
@@ -39,6 +39,12 @@ export interface AreaSite {
   setLevel(level: number): void
   ground(level: number): AreaSiteGround
   update?(dt: number, focus: { readonly x: number; readonly z: number }): void
+  /** Advances what the site moves with the physics: the module calls it in the world's fixed step. */
+  step?(dt: number): void
+  /** Whether a walking body of `radius` at (x, z) stands in something the site has drawn: the module adds it to what stops the player. */
+  collide?(x: number, z: number, radius: number): boolean
+  /** The fixed boxes of the same obstacles, the bodies of the module's blocker. */
+  solids?(): readonly HostSolid[]
   clear(): void
 }
 
