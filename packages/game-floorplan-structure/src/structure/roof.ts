@@ -287,7 +287,8 @@ function addCeilingJoists(context: BuildContext): void {
 
 /**
  * The posts that carry the ridge (pontaletes), one at each truss position that has something under it: the ceiling slab or joists, or the gable walls and the
- * walls and pillars that cross the middle. After the water tank, which may cast the ceiling slab.
+ * walls and pillars that cross the middle. A roof with none of these (a room on a terrace, its walls closing only) has its two gable posts on the floor of
+ * its storey. After the water tank, which may cast the ceiling slab.
  */
 export function addRidgePosts(context: BuildContext): void {
   const { builder, construction, system, ridge } = context
@@ -302,10 +303,10 @@ export function addRidgePosts(context: BuildContext): void {
   // the range of a base along the ridge, only for the bases that reach under its line
   const [along, across] = axis === 'u' ? [0, 1] : [1, 0]
   const underRidge = bases.filter((base) => base.y1 < part.y0 && base.aabb[across]! <= middle + half && base.aabb[across + 2]! >= middle - half)
-  stations.forEach((station, k) => {
-    // the post stands at its truss position, or moved along the ridge onto the nearest joist
-    const reach = underRidge.map((base) => ({ base, at: Math.min(base.aabb[along + 2]!, Math.max(base.aabb[along]!, station)) })).filter((c) => Math.abs(c.at - station) <= RIDGE_POST_SHIFT)
-    if (!reach.length) return
+  // the post stands at its truss position, or moved along the ridge onto the nearest joist
+  const stand = (station: number, k: number, candidates: readonly StructurePart[]): boolean => {
+    const reach = candidates.map((base) => ({ base, at: Math.min(base.aabb[along + 2]!, Math.max(base.aabb[along]!, station)) })).filter((c) => Math.abs(c.at - station) <= RIDGE_POST_SHIFT)
+    if (!reach.length) return false
     const nearest = Math.min(...reach.map((c) => Math.abs(c.at - station)))
     const { base, at } = reach.filter((c) => Math.abs(c.at - station) <= nearest + 0.005).reduce((highest, other) => (other.base.y1 > highest.base.y1 ? other : highest))
     const [u, v] = axis === 'u' ? [at, middle] : [middle, at]
@@ -313,7 +314,11 @@ export function addRidgePosts(context: BuildContext): void {
     const post = builder.add({ id: `ridge_post_${k}`, role: 'column', material: construction.frame.timber, aabb, y0: base.y1, y1: part.y0 }, { floor })
     builder.rest(post, base, system.joints.truss)
     builder.rest(part, post, system.joints.truss)
-  })
+    return true
+  }
+  const posts = stations.filter((station, k) => stand(station, k, underRidge)).length
+  const storey = builder.find(`slab_${floor}`)
+  if (!posts && storey) for (const k of [0, stations.length - 1]) stand(stations[k]!, k, [storey])
 }
 
 /** The roof over the top storey: a flat slab or trusses and two panes, and the ceiling joists of a timber house. */
