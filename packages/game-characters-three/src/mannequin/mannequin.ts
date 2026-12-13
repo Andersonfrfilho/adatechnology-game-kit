@@ -189,6 +189,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
 
   /** The lower trunk's top ring (x, z of each vertex): the thoracic piece's bottom ring is these same vertices, so the seam between the two pieces is one set of vertices. */
   let lowerTop: readonly (readonly [number, number])[] | undefined
+  /** The lower trunk's rows as built, from its top ring down (pelvis frame): what the core of the thoracic joint is sized against (`spineDisc`). */
+  let lowerRows: readonly Ring[] | undefined
   /** The thoracic piece, whose bottom ring is the lower trunk's top ring: the two pieces share the seam's normals (see `shareSeamNormals`). */
   let thoracicSkin: THREE_NS.Mesh | undefined
   // ---- torso: one loft through the levels, cut into the pieces the spine joints need
@@ -254,12 +256,41 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const ballOf = (id: string, diameter: number): void => {
     kit.ball(at(id), diameter, `joint:${id}`)
   }
-  /** The core of a spine joint: a dark disc 4% inside the trunk's own section (and never wider than the waist's) at the joint's height (breadth, depth, shape and centre), tall enough to sit well inside both pieces, so a bend shows a seam and never a hole, and no part of it reaches the skin. */
+  /**
+   * The core of a spine joint: a dark disc 4% inside the trunk's skin (and never wider than the waist's) at the joint's height (breadth, depth, shape and centre), tall enough to sit well inside
+   * both pieces, so a bend shows a seam and never a hole, and no part of it reaches the skin. Inside the skin AS BUILT: the part of it below the joint is the lower trunk's own outline
+   * at that height (its rows, interpolated) taken in by 4%, not the measured section's: the subdivided surface falls 3 to 4 mm inside the section at the diagonals of the waist, which left
+   * the formula's disc 0.5 mm under the skin there (black specks at the waist of the thin and average bodies, the disc through the skin of the child).
+   */
   const spineDisc = (node: THREE_NS.Object3D, id: string, base: number): void => {
     // the trunk's centre moves from one ring to the next (the spine line is not at the middle of the section): the disc gives up that much depth so the two rings together stay inside the waist's depth
     const drift = Math.abs(trunkCentre(base + spineGap * SPINE_CORE_OVERLAP) - trunkCentre(base - spineGap * SPINE_CORE_OVERLAP))
     const ring = (y: number): Ring => ({ y, breadth: Math.min(torsoBreadth(base + y) * 0.96, S.torso.waist.breadth * 0.97), depth: Math.min(torsoDepth(base + y) * 0.96, S.torso.waist.depth * 0.97) - drift, shape: torsoShape(base + y), cz: trunkCentre(base + y) })
-    kit.skin(node, [ring(-spineGap * SPINE_CORE_OVERLAP), ring(spineGap * SPINE_CORE_OVERLAP)], 'dark', { name: `joint:${id}` })
+    const below = -spineGap * SPINE_CORE_OVERLAP
+    const rows = lowerRows
+    const seam = rows?.[0]?.y
+    const skinned = (y: number): Ring => {
+      const here = ring(y)
+      if (!rows || seam === undefined) return here
+      const at = seam + y
+      let i = 0
+      while (i < rows.length - 2 && rows[i + 1]!.y > at) i++
+      const a = rows[i]!
+      const b = rows[i + 1]!
+      const u = Math.min(1, Math.max(0, (a.y - at) / (a.y - b.y)))
+      const outline = a.outline!.map(([x, z], k): [number, number] => [x + (b.outline![k]![0] - x) * u, z + (b.outline![k]![1] - z) * u])
+      const xs = outline.map((p) => p[0])
+      const zs = outline.map((p) => p[1])
+      const cx = (Math.max(...xs) + Math.min(...xs)) / 2
+      const cz = (Math.max(...zs) + Math.min(...zs)) / 2
+      const width = Math.max(...xs) - Math.min(...xs)
+      const depth = Math.max(...zs) - Math.min(...zs)
+      // 4% inside the skin, and never wider than the formula's disc (which is held inside the waist's section)
+      const sx = Math.min(0.96, here.breadth / width)
+      const sz = Math.min(0.96, here.depth / depth)
+      return { y, breadth: width * sx, depth: depth * sz, outline: outline.map(([x, z]): [number, number] => [cx + (x - cx) * sx, cz + (z - cz) * sz]) }
+    }
+    kit.skin(node, [skinned(below), ring(-below)], 'dark', { name: `joint:${id}`, segments: lowerTop?.length })
   }
 
   // ---- the piece of each joint
@@ -334,6 +365,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           segments: THIGH_SEGMENTS,
         })
         lowerTop = built.rings[0]!.outline
+        lowerRows = built.rings
         const geometry = new THREE.BufferGeometry()
         geometry.setAttribute('position', new THREE.BufferAttribute(built.positions.slice(), 3))
         geometry.setIndex([...built.indices])
