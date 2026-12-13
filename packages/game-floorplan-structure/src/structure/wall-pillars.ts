@@ -85,7 +85,7 @@ export function pillarStations(from: number, to: number, junctions: readonly num
  * inner wall meets them and at most every `spacing` metres. Each is as deep as the wall's centre line (0.2 x 0.2 m, so it sits in the wall under the
  * plaster), rests on what the storey rests on and carries the bond beam over it, so the bond beam stands on the pillars when the bricks under it go.
  */
-export function addWallPillars(context: BuildContext, walls: readonly BuildWall[], floor: number, plates: readonly StructurePart[], taken: readonly StructurePart[], spacing: number): StructurePart[] {
+export function addWallPillars(context: BuildContext, walls: readonly BuildWall[], floor: number, plates: readonly StructurePart[], taken: readonly StructurePart[], spacing: number, prefix = 'wall_column_'): StructurePart[] {
   const { builder } = context
   const pillars: StructurePart[] = []
   const placed: [number, number][] = taken.map((p) => [(p.aabb[0] + p.aabb[2]) / 2, (p.aabb[1] + p.aabb[3]) / 2])
@@ -113,7 +113,7 @@ export function addWallPillars(context: BuildContext, walls: readonly BuildWall[
         if (placed.some(([pu, pv]) => Math.hypot(pu - u, pv - v) < MERGE_DISTANCE && (!isEnd || Math.hypot(pu - endPoint[0]!, pv - endPoint[1]!) < MERGE_DISTANCE))) continue
         placed.push([u, v])
         const box: Rect = pillarBox(context.pillar, u, v, wall.axis === 'u')
-        const pillar = builder.add({ id: `wall_column_${floor}_${pillars.length}`, role: 'column', material: context.construction.frame.pillars, aabb: box, y0: context.level(floor), y1: top }, { floor })
+        const pillar = builder.add({ id: `${prefix}${floor}_${pillars.length}`, role: 'column', material: context.construction.frame.pillars, aabb: box, y0: context.level(floor), y1: top }, { floor })
         builder.rest(pillar, base === GROUND || !base ? GROUND : base, 'rebar')
         for (const plate of plates.filter((p) => touches(p.aabb, box, 0.01))) builder.rest(plate, pillar, 'rebar')
         pillars.push(pillar)

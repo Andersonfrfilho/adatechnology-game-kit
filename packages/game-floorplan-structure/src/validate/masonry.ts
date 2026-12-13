@@ -92,11 +92,13 @@ function pointViolations(context: WallContext, others: readonly WallLine[]): Str
     }
   }
   const line = [...stations].sort((a, b) => a - b)
+  // a wall that declares its own pillar spacing (a free wall with no slab over it) is held to it, never past the kit's limit
+  const most = Math.min(wall.part.spacing ?? MAX_PILLAR_SPACING, MAX_PILLAR_SPACING)
   for (let k = 1; k < line.length; k++) {
     const gap = masonryBetween(line[k - 1]!, line[k]!, context.windows)
-    if (gap > MAX_PILLAR_SPACING + TOLERANCE) out.push({ code: STRUCTURAL_VIOLATION.WALL_SPAN_WITHOUT_PILLAR, part: wall.part.id, message: `${wall.part.id} runs ${gap.toFixed(2)} m between pillars (at most ${MAX_PILLAR_SPACING} m)` })
+    if (gap > most + TOLERANCE) out.push({ code: STRUCTURAL_VIOLATION.WALL_SPAN_WITHOUT_PILLAR, part: wall.part.id, message: `${wall.part.id} runs ${gap.toFixed(2)} m between pillars (at most ${most} m)` })
   }
-  if (!line.length && wall.to - wall.from > MAX_PILLAR_SPACING) out.push({ code: STRUCTURAL_VIOLATION.WALL_SPAN_WITHOUT_PILLAR, part: wall.part.id, message: `${wall.part.id} runs ${(wall.to - wall.from).toFixed(2)} m with no pillar` })
+  if (!line.length && wall.to - wall.from > most) out.push({ code: STRUCTURAL_VIOLATION.WALL_SPAN_WITHOUT_PILLAR, part: wall.part.id, message: `${wall.part.id} runs ${(wall.to - wall.from).toFixed(2)} m with no pillar` })
   return out
 }
 

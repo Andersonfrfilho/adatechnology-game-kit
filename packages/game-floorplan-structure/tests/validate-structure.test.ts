@@ -46,6 +46,15 @@ describe('structural validator: what a structural engineer signs', () => {
     expect(codesOf(without(corner, (p) => p.id === 'column_0_0'))).toEqual([STRUCTURAL_VIOLATION.CORNER_WITHOUT_PILLAR])
   })
 
+  it('holds a wall to the pillar spacing the part itself declares, never past the limit of the kit', () => {
+    const wall = gardenWall({ wallPillars: { spacing: 3.5 } })
+    const id = wall.parts.find((p) => p.role === 'wall')!.id
+    expect(codesOf(wall, { wallDetail: 'coarse' })).toEqual([])
+    expect(codesOf(changed(wall, id, { spacing: 3 }), { wallDetail: 'coarse' })).toEqual([STRUCTURAL_VIOLATION.WALL_SPAN_WITHOUT_PILLAR])
+    const sparse = gardenWall({ wallPillars: { spacing: 6 } })
+    expect(codesOf(changed(sparse, id, { spacing: 8 }), { wallDetail: 'coarse' })).toContain(STRUCTURAL_VIOLATION.WALL_SPAN_WITHOUT_PILLAR)
+  })
+
   it('finds a pillar that stops under the bond beam, one off the ground, a floating part and a wall without bond beam', () => {
     const house = buildStructure(rectangularHouse())
     const pillar = house.parts.find((p) => p.id.startsWith('wall_column_'))!

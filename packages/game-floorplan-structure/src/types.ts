@@ -27,7 +27,7 @@ export interface StructurePart {
   assembly?: string
   /** A brick, block or log: the unit of a wall (`units` detail, log courses), not a piece of it. */
   unit?: true
-  /** Distance between repeated members (joists, ceiling joists). */
+  /** Distance between repeated members (joists, ceiling joists); on a wall, the most it runs between two of its pillars. */
   spacing?: number
   /** `plate` (timber top plate), `bond_beam` (masonry bond beam) or `ground_beam` (the masonry ground beam, viga baldrame, buried under a ground-floor wall). */
   beamKind?: 'plate' | 'bond_beam' | 'ground_beam'
