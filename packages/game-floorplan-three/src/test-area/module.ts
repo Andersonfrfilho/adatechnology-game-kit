@@ -369,6 +369,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     return { x: at.x, y: at.y, z: at.z, floor: floorOf(p, camera.position.y), yaw: Math.atan2(forward.x, forward.z), pitch: Math.asin(Math.max(-1, Math.min(1, forward.y))) }
   }
   const blocked = (x: number, z: number, radius: number): boolean => {
+    if (options.site?.collide?.(x, z, radius)) return true
     for (const p of placed) {
       const c = toLocal(p, x, 0.5, z)
       const lot = host?.bench?.layer('lot') ?? false
@@ -752,7 +753,8 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     attach(lent) {
       host = lent
       THREE = lent.THREE as Three
-      removers.push(lent.addBlocker?.(blocked, () => placed.flatMap((p) => houseSolids(lent.THREE as Three, p.house, lent.bench?.layer('lot') ?? false))) ?? (() => undefined))
+      removers.push(lent.addBlocker?.(blocked, () => [...placed.flatMap((p) => houseSolids(lent.THREE as Three, p.house, lent.bench?.layer('lot') ?? false)), ...(options.site?.solids?.() ?? [])]) ?? (() => undefined))
+      if (options.site?.step) removers.push(lent.onFrame((dt) => options.site?.step?.(dt), { phase: 'fixedSimulate', order: 610 }))
       removers.push(lent.onClear?.(clearHouses) ?? (() => undefined))
       buried = createBuriedLeaks(lent, THREE)
       removers.push(lent.onReset?.(() => buried?.reset()) ?? (() => undefined))

@@ -24,6 +24,8 @@ type SpawnedPole = {
   readonly tears: ReadonlySet<string>
   /** The world objects the pole is now: its own id, then the pieces split off it that the world has told of (`adopt`). */
   readonly objectIds: string[]
+  /** The drawing still waits for the first touch (`SpawnPoleParams.onFirstTouch`). */
+  waiting: (() => void) | undefined
   readonly listeners: Set<(event: PoleBrokenEvent) => void>
 }
 
@@ -78,9 +80,18 @@ export function createKitPoleDestructionPort(THREE: Three, world: PoleWorldHost)
     return undefined
   }
 
+  const draw = (pole: SpawnedPole): void => {
+    const shown = pole.waiting
+    if (shown === undefined || pole.root === null) return
+    pole.waiting = undefined
+    shown()
+    renderer.bind(pole.handle.id, pole.root)
+  }
+
   const offWorld = destructionWorld.on('*', (event: DestructionEvent) => {
     const pole = byObject.get(event.object) ?? adopt(event.object)
     if (pole === undefined) return
+    draw(pole)
     if (event.type === 'fracture') emit(pole, event.part, 'broken', event.point)
     else if (event.type === 'yield') emit(pole, event.part, 'yield', event.point)
     else if (event.type === 'detach') {
@@ -109,7 +120,7 @@ export function createKitPoleDestructionPort(THREE: Three, world: PoleWorldHost)
   }
 
   return {
-    spawnPole({ poleId, spec, transform, visualRoot }) {
+    spawnPole({ poleId, spec, transform, visualRoot, onFirstTouch }) {
       const objectId = `net:${poleId}`
       const old = byPoleObject.get(objectId)
       if (old) forget(old)
@@ -128,7 +139,7 @@ export function createKitPoleDestructionPort(THREE: Three, world: PoleWorldHost)
           if (!(child as THREE_NS.Mesh).isMesh || typeof id !== 'string' || !known.has(id) || parts.has(id)) return
           parts.set(id, { mesh: child, toRest: new THREE.Matrix4().multiplyMatrices(rootInverse, child.matrixWorld).invert() })
         })
-        renderer.bind(objectId, root)
+        if (onFirstTouch === undefined) renderer.bind(objectId, root)
       }
       const pole: SpawnedPole = {
         poleId,
@@ -138,12 +149,18 @@ export function createKitPoleDestructionPort(THREE: Three, world: PoleWorldHost)
         partList: [...parts.values()],
         tears: new Set((spec.joints ?? []).filter((joint) => joint.tears === true).map((joint) => joint.id ?? `${joint.a}~${joint.b}`)),
         objectIds: [objectId],
+        waiting: onFirstTouch,
         listeners: new Set(),
       }
       byObject.set(objectId, pole)
       byPoleObject.set(objectId, pole)
       for (const part of parts.values()) byMesh.set(part.mesh, pole)
       return pole.handle
+    },
+
+    show(handle) {
+      const pole = byPoleObject.get(handle.id)
+      if (pole) draw(pole)
     },
 
     applyImpulse(handle, partId, impulse, worldPoint) {
@@ -226,6 +243,14 @@ function isObject3D(value: unknown): value is THREE_NS.Object3D {
   return typeof value === 'object' && value !== null && (value as { isObject3D?: unknown }).isObject3D === true
 }
 
+/** What the map's power needs of a world (a `KitWorld` has it): the scene, the destruction world with its renderer, the ground's height and the fixed step. */
+export type PowerNetworksHost = PoleWorldHost & {
+  readonly view: { readonly scene: THREE_NS.Object3D }
+  readonly destruction: PoleWorldHost['destruction'] & { readonly world: Pick<KitWorld['destruction']['world'], 'on'> }
+  readonly ground: { at(x: number, z: number): number }
+  readonly frame: Pick<KitWorld['frame'], 'add'>
+}
+
 export type AttachPowerNetworksParams = {
   readonly THREE: Three
   readonly generated: GeneratedNetworks
@@ -243,6 +268,11 @@ export type AttachPowerNetworksParams = {
   readonly neighborWakePullN?: number
   /** The timing and the phase groups of the traffic signals. */
   readonly signals?: Pick<EquipmentControllerOptions, 'greenSeconds' | 'amberSeconds' | 'allRedSeconds' | 'signalGroups'>
+  /**
+   * Stands every pole in the world at once, its drawing kept instanced until something touches it: what a page with a handful of poles asks, so a shot stops on them.
+   * Default only a blast reaches a pole.
+   */
+  readonly standPoles?: boolean
   /** Hears every change of who has power, aerial or buried. */
   readonly onPowerDiff?: (diff: PowerOutageDiff) => void
   readonly scene?: THREE_NS.Object3D
@@ -266,7 +296,7 @@ export type PowerNetworksPack = {
  * (`createPolePromotionManager` over `createKitPoleDestructionPort`), the traffic signals, cameras and lamps following the grid (`createEquipmentController`), the houses
  * losing and getting back their supply (`houses.setLotGrid`), and the buried ducts of the street cut in the same grid (`grid`, for `attachStreet`). It steps in the world's fixed step.
  */
-export function attachPowerNetworks(world: KitWorld, params: AttachPowerNetworksParams): PowerNetworksPack {
+export function attachPowerNetworks(world: PowerNetworksHost, params: AttachPowerNetworksParams): PowerNetworksPack {
   const { THREE, generated, drawn, houses, lamps, onPowerDiff, scene = world.view.scene } = params
   const runtime = createPowerNetworkRuntime(generated.networks)
   const equipment = createEquipmentController({ networks: generated.networks, drawn, powerRuntime: runtime, ...params.signals })
@@ -290,6 +320,7 @@ export function attachPowerNetworks(world: KitWorld, params: AttachPowerNetworks
     ...(params.neighborWakePullN !== undefined ? { neighborWakePullN: params.neighborWakePullN } : {}),
     ...(onPowerDiff ? { onPowerDiff } : {}),
   })
+  if (params.standPoles) promotion.standPoles()
   // a cut the street's underground reports: the houses and the page's lamps hear the change here, the drawn lamps, signals and cameras in the next step (`equipment`)
   const apply = (diff: PowerOutageDiff): void => {
     if (!diff.changed) return

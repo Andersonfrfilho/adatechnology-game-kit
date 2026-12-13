@@ -34,8 +34,11 @@ Uma correção feita num desses caminhos não chega ao outro.
 - **O mesmo objeto em dois catálogos**: todo tipo de móvel da planta que a casa troca por um objeto dos interativos (`TYPE_MAP` de
   `game-floorplan-interactables`) e que `furnitureSpec` ainda desenha com o construtor da planta (o catálogo residencial) tem dois construtores: a casa
   mostra um, a sala de teste (o tanque) e a casa completa (`furniture_<tipo>`) mostram o outro.
-- Os casos que já existiam em 2026-11-30 estão em `pending` de `assembly.json`, cada um com a causa. A lista só diminui: um caminho novo reprova, e
-  uma entrada que não casa mais (o caminho foi unificado) também reprova até sair da lista.
+- **Muro, postes, rua e lote** (2026-12-13): os mesmos `catalogues` cobrem o muro do lote, os pilares de portão e o topo do muro; o padrão e o
+  pontalete da casa, os postes soltos de primitivas, os postes e luminárias de catálogo e a promoção de poste; as redes da rua, a guia, as árvores, as
+  vagas com carros e o piso da rua; e, no lote, as zonas de piso, a calçada da casa, as plantas e o carro parado.
+- Os casos que já existiam quando cada catálogo entrou estão em `pending` de `assembly.json`, cada um com a causa. A lista só diminui: um caminho novo
+  reprova, e uma entrada que não casa mais (o caminho foi unificado) também reprova até sair da lista.
 
 ## Como saber se a correção vale para todas as salas
 
