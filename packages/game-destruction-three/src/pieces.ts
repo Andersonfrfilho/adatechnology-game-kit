@@ -711,6 +711,7 @@ export class PieceSystem {
   clear(): void {
     this.trail?.clear()
     this.engine.clear()
+    for (const b of this.list) this.awake.leave(b)
     this.list.length = 0
     this.awake.clear()
     this.layoutDirty = true
