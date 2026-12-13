@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config'
 
-/** The crotch guards and their baseline (spec 027 phase 0): outside the package's own run (vitest.config.ts) until the new lower trunk wires them in. Run: pnpm test:crotch */
+/** The measurement runners of the lower trunk (the baseline of its mesh and its timing, spec 027 phase 0): they assert nothing, so they stay outside the package's own run (vitest.config.ts). The guards are in the suite (tests/crotch-guards.test.ts). Run: pnpm test:crotch */
 export default defineConfig({
   test: {
     environment: 'happy-dom',

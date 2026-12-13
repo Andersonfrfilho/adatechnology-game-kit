@@ -26,6 +26,8 @@ export type CrotchBody = {
   readonly rings: readonly { readonly y: number }[]
   readonly splitY: number
   readonly crotchY: number
+  /** The margin (metres) round the saddle region over the split and under the crotch: a share of the body's own hips-to-crotch drop (REGION_MARGIN_OF_DROP). */
+  readonly margin: number
   readonly topY: number
   readonly bottomY: number
   readonly waistY: number
@@ -41,6 +43,14 @@ export type CrotchBody = {
   readonly columns: readonly (readonly number[])[]
   readonly dispose: () => void
 }
+
+/**
+ * The saddle region and the turn zone reach this share of the hips-to-crotch drop over the split and under the crotch. It was a fixed 3 cm: 30 to 33 % of an adult's drop (9.0 to 9.9 cm) but
+ * 58 % of the child's (5.14 cm), whose region then reached 1.0 cm ABOVE the hips, where the gluteal cleft is deepest, so the guard counted the cleft (a 58.5 degree fold at y +3.8 mm, z -54.9 mm,
+ * on the midline) as a fold of the crotch. A share of the body's own drop keeps the region where the crotch is (0.3: 2.7 to 3.0 cm for the adults, 1.5 cm for the child, whose region then ends
+ * 0.45 cm under the hips, as the adults' do, 0.5 to 0.9 cm under).
+ */
+export const REGION_MARGIN_OF_DROP = 0.3
 
 export const crotchBody = (body: RowBody): CrotchBody => {
   const { mannequin, show, rest } = posedAt(body)
@@ -74,6 +84,7 @@ export const crotchBody = (body: RowBody): CrotchBody => {
     rings,
     splitY: info.splitY,
     crotchY: info.crotchY,
+    margin: REGION_MARGIN_OF_DROP * (stations.find((st) => st.id === 'torso.hips')!.y - info.crotchY),
     topY: rings[0]!.y,
     bottomY,
     waistY: waist.y,
@@ -147,8 +158,8 @@ export const columnTurning = (b: CrotchBody, column: readonly number[]): Placed[
 
 const worst = (list: readonly Placed[]): Placed => list.reduce<Placed>((a, p) => (p.value > a.value ? p : a), { value: -Infinity, x: NaN, y: NaN })
 
-/** The turn zone: the saddle region (closer to the midline than a thigh's half breadth, from 3 cm under the crotch to 3 cm over the split), where the front of the trunk turns under into the crotch. */
-export const inTurnZone = (b: CrotchBody, x: number, y: number): boolean => Math.abs(x) < b.thighHalf && y >= b.crotchY - 0.03 && y <= b.splitY + 0.03
+/** The turn zone: the saddle region (closer to the midline than a thigh's half breadth, from `margin` under the crotch to `margin` over the split), where the front of the trunk turns under into the crotch. */
+export const inTurnZone = (b: CrotchBody, x: number, y: number): boolean => Math.abs(x) < b.thighHalf && y >= b.crotchY - b.margin && y <= b.splitY + b.margin
 
 /** The skin's turning in the junction (the waist down to 5 cm under the crotch) and in the rest of the same skin (the trunk above the waist, the thigh from 6 cm under the crotch down, away from the stations), over every front column. */
 export const junctionTurning = (b: CrotchBody) => {
@@ -246,8 +257,8 @@ export const dihedrals = (b: CrotchBody): { readonly angle: number; readonly a: 
   return out
 }
 
-/** The saddle region: the vertices closer to the midline than a thigh's half breadth, from 3 cm under the crotch to 3 cm over the split (the ring the two thighs part at: its front midline is the junction's own sharpest point). */
-export const inSaddle = (b: CrotchBody, v: number): boolean => Math.abs(b.positions[v * 3]!) < b.thighHalf && b.positions[v * 3 + 1]! >= b.crotchY - 0.03 && b.positions[v * 3 + 1]! <= b.splitY + 0.03
+/** The saddle region: the vertices closer to the midline than a thigh's half breadth, from `margin` under the crotch to `margin` over the split (the ring the two thighs part at: its front midline is the junction's own sharpest point). */
+export const inSaddle = (b: CrotchBody, v: number): boolean => Math.abs(b.positions[v * 3]!) < b.thighHalf && b.positions[v * 3 + 1]! >= b.crotchY - b.margin && b.positions[v * 3 + 1]! <= b.splitY + b.margin
 
 export const dihedralSplit = (b: CrotchBody) => {
   const saddle = { angle: -Infinity, at: [NaN, NaN] as [number, number] }
