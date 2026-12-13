@@ -129,7 +129,8 @@ function addRafters(context: BuildContext, unit: RoofUnit, carriers: StructurePa
       // a pillar carries the rafter only where the rafter crosses it (one beside it, off its head, carries nothing)
       const touching = carriers.filter((carrier) => touches(aabb, carrier.aabb, carrier.role === 'column' ? 0 : 0.2) && carrier.role !== 'slab')
       const chosen = touching.length ? touching : carriers.slice().sort((x, y) => distanceBetween(aabb, x.aabb) - distanceBetween(aabb, y.aabb)).slice(0, 2)
-      for (const carrier of chosen) builder.rest(rafter, carrier, system.joints.truss)
+      // under a ridge the rafter needs its foot as much as its head: losing what carries either end brings it down (it does not hang from the other)
+      for (const carrier of chosen) builder.rest(rafter, carrier, system.joints.truss, unit.annex ? undefined : 'foot')
       frames.all.push(rafter)
       if (side === 'a') frames.sideA.push(rafter)
       else frames.sideB.push(rafter)
@@ -138,7 +139,7 @@ function addRafters(context: BuildContext, unit: RoofUnit, carriers: StructurePa
   if (!unit.annex) {
     const ridgeBox: Rect = axis === 'u' ? [box[0] - eave, middle - 0.05, box[2] + eave, middle + 0.05] : [middle - 0.05, box[1] - eave, middle + 0.05, box[3] + eave]
     const ridge = builder.add({ id: `ridge${unit.suffix}`, role: 'beam', material: construction.frame.timber, aabb: ridgeBox, y0: eaveY + rise - 0.12, y1: eaveY + rise }, { floor: unit.floor })
-    for (const rafter of frames.all) builder.rest(rafter, ridge, system.joints.truss)
+    for (const rafter of frames.all) builder.rest(rafter, ridge, system.joints.truss, 'head')
     const from = axis === 'u' ? box[0] : box[1]
     context.ridge = { part: ridge, axis, middle, floor: unit.floor, stations: Array.from({ length: count }, (_, k) => from + (k * length) / (count - 1)) }
   }

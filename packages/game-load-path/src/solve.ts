@@ -7,9 +7,20 @@ import type { LoadSharing, SupportEdge, SupportGraph, SupportSolution } from './
 export const carriesShare = (sharing: LoadSharing, edge: Pick<SupportEdge, 'directed'>, supportDistance: number, partDistance: number): boolean =>
   supportDistance >= 0 && (supportDistance < partDistance || (sharing === 'all' && edge.directed))
 
-/** Steps from the ground of every active part through what carries (a partition passes nothing on), and the order they are reached. */
+/**
+ * Steps from the ground of every active part through what carries (a partition passes nothing on), and the order they are reached. A part with supports
+ * it needs (`SupportEdge.required`) is reached only once each of them is: it never hangs from the others.
+ */
 function reach(graph: SupportGraph): { distance: Int32Array; reached: number[] } {
   const distance = new Int32Array(graph.size).fill(-1)
+  const carries = (support: number): boolean => distance[support]! >= 0 && !graph.partition(support)
+  const keyCarried = (edges: readonly SupportEdge[], key: string): boolean => edges.some((edge) => edge.required === key && carries(edge.on))
+  const holds = (part: number): boolean => {
+    const edges = graph.supportsOf(part)
+    const keys = graph.needs?.(part)
+    if (keys) return keys.every((key) => keyCarried(edges, key))
+    return edges.every((edge) => edge.required === undefined || keyCarried(edges, edge.required))
+  }
   const resting: number[][] = Array.from({ length: graph.size }, () => [])
   for (let part = 0; part < graph.size; part++) {
     if (!graph.active(part)) continue
@@ -25,7 +36,7 @@ function reach(graph: SupportGraph): { distance: Int32Array; reached: number[] }
     const support = reached[head]!
     if (graph.partition(support)) continue
     for (const part of resting[support]!) {
-      if (distance[part]! >= 0) continue
+      if (distance[part]! >= 0 || !holds(part)) continue
       distance[part] = distance[support]! + 1
       reached.push(part)
     }

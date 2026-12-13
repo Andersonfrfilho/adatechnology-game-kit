@@ -56,6 +56,8 @@ import type { Fireball, ProxyBox } from '@adatechnology/game-contracts'
 /** Hit points removed per joule (before the material's `damageScale`). */
 /** Metres: a ductile part this thin or thinner dishes around a bullet hole. */
 const THIN_SHEET_DISHING = 0.005
+/** The supports a part needs when it needs none (`JointSpec.required`). */
+const NO_NEEDS: readonly string[] = []
 /** Viscosity (mPa·s) past which the flow out of a small hole is laminar and falls with the viscosity (Reynolds of a 9 mm jet about 10): honey and shampoo ooze, oil still runs. */
 const LAMINAR_VISCOSITY = 800
 /** Radius of the patch a round tears out of a coat that tears (cloth, paper), in calibres: a ragged hole a little wider than the round. */
@@ -874,8 +876,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   let ufParent = new Int32Array(0)
   let supportedRoot = new Uint8Array(0)
   let bendingScratch = new Float64Array(0)
-  const edgeLists: Array<Array<{ on: number; directed: boolean }>> = []
-  const edgePool: Array<{ on: number; directed: boolean }> = []
+  const edgeLists: Array<Array<{ on: number; directed: boolean; required: string | undefined }>> = []
+  const edgePool: Array<{ on: number; directed: boolean; required: string | undefined }> = []
   const throughLists: Array<Array<{ at: Vec3; mass: number; over: number }>> = []
   const throughPool: Array<{ at: Vec3; mass: number; over: number }> = []
   const ufFind = (i: number): number => {
@@ -952,6 +954,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         id: j.id ?? `${j.a}~${j.b}`, a: j.a, b: j.b, kind: j.kind, strength: j.strength ?? def.strength, tools: j.tools ?? [...def.tools], seconds: j.seconds ?? def.seconds,
         bears: j.bears ?? (structural(j.a) && structural(j.b)),
         tears: j.tears ?? false,
+        ...(j.required !== undefined ? { required: j.required } : {}),
       }
     })
     return out
@@ -1483,17 +1486,27 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // what each part rests on through its bearing joints that hold
     const edges = edgeLists
     let edgesUsed = 0
+    // the supports each part needs (`JointSpec.required`), kept when their joint lets go: only parts that need some are listed
+    let needs: Map<number, string[]> | undefined
     for (let i = 0; i < n; i++) {
       const list = (edges[i] ??= [])
       list.length = 0
       for (const j of o.byPart.get(parts[i].spec.id)!) {
-        if (j.st.open || !j.bears) continue
+        if (!j.bears) continue
         const k = restsOn(o, j, i)
         if (k < 0) continue
-        const edge = (edgePool[edgesUsed] ??= { on: 0, directed: false })
+        const required = j.spec.required as string | undefined
+        if (required !== undefined) {
+          const keys = (needs ??= new Map()).get(i) ?? []
+          if (!keys.includes(required)) keys.push(required)
+          needs.set(i, keys)
+        }
+        if (j.st.open) continue
+        const edge = (edgePool[edgesUsed] ??= { on: 0, directed: false, required: undefined })
         edgesUsed++
         edge.on = k
         edge.directed = directed(j)
+        edge.required = required
         list.push(edge)
       }
     }
@@ -1502,6 +1515,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const graph: SupportGraph = {
       size: n, sharing: o.spec.loadSharing ?? 'nearest', anchored: (i) => parts[i].anchored, active: (i) => ok(i) && !out.has(i), partition: isPartition,
       supportsOf: (i) => edges[i],
+      ...(needs ? { needs: (i: number): readonly string[] => needs?.get(i) ?? NO_NEEDS } : {}),
     }
     let solution = solveSupports(graph)
     const lowerOf = (i: number): readonly number[] => solution.carriers.get(i) ?? []

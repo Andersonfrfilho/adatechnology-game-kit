@@ -60,6 +60,33 @@ describe('the load path: what carries what', () => {
     expect(solution.order.length).toBe(4)
     expect(load('p')).toBe(2)
   })
+
+  it('a part that needs a support at each end stands only while both carry it: a rafter on the wall plate and the ridge does not hang from the ridge', () => {
+    const names = ['ground', 'wall', 'plate', 'post', 'ridge', 'rafter']
+    const at = (name: string): number => names.indexOf(name)
+    // `cut` takes the joint to a support out of the graph, as a joint that let go; `lost` takes the support itself out
+    const solve = (lost: string[], needs?: (part: number) => readonly string[], cut: string[] = []) =>
+      solveSupports({
+        size: names.length, sharing: 'all', anchored: (part) => part === at('ground'), active: (part) => !lost.includes(names[part]!), partition: () => false,
+        supportsOf: (part) => {
+          if (part === at('rafter')) return [{ on: at('plate'), directed: true, required: 'foot' }, { on: at('ridge'), directed: true, required: 'head' }].filter((edge) => !cut.includes(names[edge.on]!))
+          const on = { wall: 'ground', plate: 'wall', post: 'ground', ridge: 'post' }[names[part] as 'wall']
+          return on ? [{ on: at(on), directed: true }] : []
+        },
+        ...(needs ? { needs } : {}),
+      })
+    const stands = (lost: string[], needs?: (part: number) => readonly string[], cut: string[] = []) => solve(lost, needs, cut).distance[at('rafter')]! >= 0
+    expect(stands([])).toBe(true)
+    expect(solve([]).carriers.get(at('rafter'))).toEqual([at('plate'), at('ridge')])
+    expect(stands(['plate'])).toBe(false)
+    expect(stands(['ridge'])).toBe(false)
+    expect(stands(['wall'])).toBe(false)
+    // a joint that let go is left out of the graph: the caller says which supports the part still needs
+    const needs = (part: number) => (part === at('rafter') ? ['foot', 'head'] : [])
+    expect(stands([], needs)).toBe(true)
+    expect(stands([], undefined, ['plate'])).toBe(true)
+    expect(stands([], needs, ['plate'])).toBe(false)
+  })
 })
 
 describe('sizing from the loads', () => {

@@ -8,6 +8,11 @@ export type LoadSharing = 'nearest' | 'all'
 export interface SupportEdge {
   readonly on: number
   readonly directed: boolean
+  /**
+   * The part needs this support: it stands only while, for each key its supports carry, at least one support with that key still carries it (a rafter
+   * needs one at its foot, on the wall plate, and one at its head, on the ridge). Supports without a key are extra. Default none.
+   */
+  readonly required?: string | undefined
 }
 
 /** A structure as the rule reads it: parts by index, what each one rests on, the ground and the parts that carry nothing (partitions). */
@@ -22,6 +27,11 @@ export interface SupportGraph {
   partition(part: number): boolean
   /** What `part` rests on. */
   supportsOf(part: number): readonly SupportEdge[]
+  /**
+   * The keys of the supports `part` needs (`SupportEdge.required`), when some of them may be missing from `supportsOf` (a joint that let go, a part
+   * left out). Default: the keys of `supportsOf(part)`.
+   */
+  needs?(part: number): readonly string[]
 }
 
 export interface SupportSolution {
