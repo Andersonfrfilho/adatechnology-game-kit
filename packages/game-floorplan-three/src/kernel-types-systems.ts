@@ -739,6 +739,8 @@ export interface BuildContext {
   railBoxes?: Aabb[]
   /** The boxes of the storeys' floor finishes and slabs (outside the Visor's scene): the furniture and the flights standing on them keep out of them. */
   floorFinishes: Aabb[]
+  /** The openings left in the slabs for the pipes that go down through them: what the frame stage casts the slabs round. */
+  slabOpenings: Aabb[]
   /** While set (the block of an apartment drawn with construction stages, outside the Visor's scene): every plain box drawn is kept here, as laid. */
   blockBoxes?: Aabb[] | undefined
   /** The boxes the apartment's block laid (`blockBoxes` once it is drawn). */

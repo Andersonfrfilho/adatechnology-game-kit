@@ -3,7 +3,7 @@ import { assemblyPart, getAssembly } from '@adatechnology/game-destruction';
 import { partShapeSize } from '@adatechnology/game-contracts';
 import { CAGED_ROLES, DENSITY, MEMBER_CAGE, cageResidualCapacity, toDestructibleSpec, withWindowApertures } from '@adatechnology/game-floorplan-structure';
 import type * as THREE_NS from 'three';
-import type { DestructibleSpecOptions, Opening, StructurePart, Support } from '@adatechnology/game-floorplan-structure';
+import type { DestructibleSpecOptions, Opening, Sleeve, StructurePart, Support } from '@adatechnology/game-floorplan-structure';
 import type { PartAperture, PartSpec } from '@adatechnology/game-contracts';
 import type { HoldOn, HouseRecord, Kernel, PieceAperture, PieceRecord, Shared } from '../kernel-types.js';
 import type { HouseStructure, HouseStructurePart, HouseSupport, StructureMeshItem } from './types.js';
@@ -48,6 +48,8 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           else if (tp === 'gas_cylinder') tagObject(id, [g], 'steel', null, { holdOn: 'floor', holdJoint: 'resting', mass: 11, form: 'cylinder', thickness: 0.003, fill: 0.03, contains: { fluid: 'gas', liters: 13, pressurized: true }, explodes: { energy: 120000, radius: 5, atC: 300 }, tags: ['gas_bottle'] });
           else if (tp === 'wall_pipe') tagObject(id, [g], 'plastic', null, { mass: g.userData.mass ?? 3, tags: ['pipe'], ...(g.userData.holder ? { holder: g.userData.holder } : {}), ...(g.userData.chain ? { chain: g.userData.chain } : {}), ...(g.userData.hostedIn ? { hostedIn: g.userData.hostedIn } : {}) });
           else if (tp === 'drain_pipe') tagObject(id, [g], 'plastic', null, { mass: g.userData.mass ?? 1, tags: ['pipe', 'drain'], run: g.userData.run, holder: g.userData.holder, chain: g.userData.chain, ...(g.userData.hostedIn ? { hostedIn: g.userData.hostedIn } : {}) });
+          else if (tp === 'pipe_sleeve') tagObject(id, [g], 'plastic', null, { mass: g.userData.mass ?? 1, tags: ['pipe'], run: g.userData.run, sleeves: g.userData.sleeves, holder: g.userData.holder, hostedIn: g.userData.hostedIn });
+          else if (tp === 'drain_shaft') tagObject(id, [g], 'plaster', null, { mass: g.userData.mass ?? 8, tags: ['shaft'], holder: g.userData.holder });
           else if (tp === 'shower_door') tagObject(id, [g], 'tempered_glass', null, { holdOn: 'wall', holdJoint: 'hinge', holdReach: SHOWER_DOOR_REACH, mass: 25 });
           else if (tp === 'gate_leaf' || tp === 'mailbox_door') tagObject(id, [g], 'steel', null, { holdOn: 'wall', holdJoint: 'hinge', mass: 30 });
         }
@@ -176,7 +178,7 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           if (byId.has(id) || panelIds.has(id) || !meshes.has(id)) continue;
           const b = box3(id); if (!b) continue; const vol = Math.max(1e-6, (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]));
           const p: HouseStructurePart = { id, role: 'none', material: pc.mat, aabb: [b[0], b[2], b[3], b[5]], y0: b[1], y1: b[4], floor: pc.floor != null ? pc.floor : floorAtY(b[1] + 0.1), mass: pc.mass != null ? pc.mass : Math.max(0.5, vol * (DENSITY[pc.mat] || 800) * (pc.fill != null ? pc.fill as number : 0.15)), meshes: meshes.get(id)!.length, extra: true } as HouseStructurePart;
-          for (const k of ['contains', 'explodes', 'tags', 'form', 'thickness', 'fill', 'units', 'aperture', 'holder', 'holdOn', 'holdJoint', 'holdReach', 'restsOn', 'embedment', 'hostedIn', 'chain', 'tears']) if (pc[k] != null) p[k] = pc[k];
+          for (const k of ['contains', 'explodes', 'tags', 'form', 'thickness', 'fill', 'units', 'aperture', 'sleeves', 'holder', 'holdOn', 'holdJoint', 'holdReach', 'restsOn', 'embedment', 'hostedIn', 'chain', 'tears']) if (pc[k] != null) p[k] = pc[k];
           parts.push(p); byId.set(id, p);
         }
         for (const { def, t } of opened) { def.t = t; K.applyPiece(def); }
@@ -289,6 +291,12 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           spec: (o?: DestructibleSpecOptions | null) => {
             const spec = toDestructibleSpec({ ...structure, parts: specParts, supports: specSupports } as unknown as Parameters<typeof toDestructibleSpec>[0], { wallDetail: 'coarse', ...o });
             if (o && o.wallDetail && o.wallDetail !== 'coarse') return spec;
+            // a slab's part is open round each sleeve cast in it, across it (x and z of a part thin along y)
+            spec.parts = spec.parts.map(sp => {
+              const openings = parts.filter(p => p.id.startsWith('sleeve:') && p.hostedIn === sp.id).flatMap(p => (p.sleeves as readonly Sleeve[] | undefined) ?? [])
+                .map((s): PartAperture => ({ size: [s.bore, s.bore], offset: [s.at[0] - sp.position[0], s.at[2] - sp.position[2]] }));
+              return openings.length ? { ...sp, apertures: [...(sp.apertures ?? []), ...openings] } : sp;
+            });
             // what a part holds, what makes it explode and how thin its wall is (the water tank, the gas cylinder) comes from the piece; the structure package's spec does not carry it
             // each patch of a slope on its drawn plane, as thick as the covering the structure lays (a patch on more than one plane is cut along them: `portionParts`)
             const drawnPlanes = new Map<string, { pts: readonly (readonly number[])[]; patch: string }>();
