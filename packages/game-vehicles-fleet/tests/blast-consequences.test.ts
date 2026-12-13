@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Mesh, Object3D } from 'three'
 import type { TaskKind, WorkerCoordinator } from '@adatechnology/game-contracts'
-import { buildVehicleItem, CONSEQUENCE_UNITS_PER_STEP, createVehicleDestructible } from '@adatechnology/game-vehicles'
+import { BLAST_DENT_FRAME, buildVehicleItem, CONSEQUENCE_UNITS_PER_STEP, createVehicleDestructible } from '@adatechnology/game-vehicles'
 import type { ConsequenceEntry } from '@adatechnology/game-vehicles'
 import { fleetVehicleIds } from '../src'
 import { makeFleetKit } from './helpers/kit'
@@ -13,8 +13,13 @@ import { makeFleetKit } from './helpers/kit'
 
 /** The nine blasts of the room's sequence, one after another on the same car. */
 const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_front', 'lid', 'fender_front_left', 'bumper_rear', 'door_rear_left']
-/** Steps after the blast within which its last piece has run, whether the car was blasted once or by the nine blasts in a row. */
-const MAX_STEPS_AFTER_BLAST = 40
+/**
+ * Steps after the blast within which its last piece has run. The torn doors' result is applied `BLAST_DENT_FRAME` frames after the blast (the deadline of the
+ * door-tear kind, `door-tear-kind.ts`), and the queue drains in 40 steps from there, as it did when the cut ran in the frame of the blast: the ruler counts
+ * from the application of the result, not from the blast.
+ */
+const STEPS_AFTER_APPLY = 40
+const MAX_STEPS_AFTER_BLAST = BLAST_DENT_FRAME + STEPS_AFTER_APPLY
 const MAX_STEPS_TO_DRAIN_NINE = 120
 
 function syncWorkers(): WorkerCoordinator {
