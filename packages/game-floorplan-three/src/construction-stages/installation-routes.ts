@@ -8,7 +8,7 @@
 import { PLASTER_PER_FACE, SLAB_MIDDLE } from '@adatechnology/game-floorplan-structure'
 import type { DrainSolid, PlanStructure } from '@adatechnology/game-floorplan-structure'
 
-import { builtPartsOf } from './staged-slabs.js'
+import { builtPartsOf } from './built-parts.js'
 
 /** A point of a run in the house's frame: [x (u), y, z (v)]. */
 export type RoutePoint = readonly [number, number, number]
