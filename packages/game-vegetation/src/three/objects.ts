@@ -2,6 +2,7 @@ import type { MeshData, PartKind, Vec3, Placement, PlantMesh, PlantPiece, PlantS
 import type { Lot } from '../lot'
 import { extractPlant, hideLotPlant } from '../lot'
 import { generate } from '../generate'
+import { plantPartId } from '../destructible'
 import type { BufferGeometry as Geo, ThreeNS, VegetationMaterials } from './types'
 import { createVegetationMaterials } from './materials'
 import { materialKeyForPart, resolveMaterialIds, type MaterialIds } from '../destruction'
@@ -126,6 +127,19 @@ export function createPlantObject(THREE: ThreeNS, plant: PlantMesh, materials?: 
   }
   g.userData = { collider: plant.collider, bendable: plant.bendable, thorny: plant.thorny, species: plant.species, bounds: plant.bounds, damageable: { material: plant.parts.wood?.material ?? 'foliage' }, destructionMaterial: ids[materialKeyForPart(plant.parts.wood ? 'wood' : 'foliage', plant.parts.wood?.material ?? 'foliage', plant.condition)] }
   return g
+}
+
+/**
+ * Binds each mesh of a separable plant (`createPlantObject(..., { separable: true })`) to its part of `plantDestructibleSpec`: the mesh is named and tagged by the part's id
+ * (`userData.destructionPart`, with the section's `prefix`); the SDK's record of the piece stays as `userData.plantPiece`.
+ */
+export function bindPlantParts(object: { readonly children: ReadonlyArray<{ name: string; userData: Record<string, unknown> }> }, prefix = ''): void {
+  for (const child of object.children) {
+    const piece = child.userData.destructionPart as { readonly id: string } | undefined
+    child.name = prefix + plantPartId(String(piece?.id ?? child.name))
+    child.userData.plantPiece = piece
+    child.userData.destructionPart = child.name
+  }
 }
 
 /** A merged lot: at most 3 meshes. userData: colliders, triangleCount. */

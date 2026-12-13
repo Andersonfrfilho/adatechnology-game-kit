@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-import type { DestructionWorld } from '@adatechnology/game-destruction'
+import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 
 /**
  * "What is drawn is solid": points of every visible mesh of a scene, sampled by area with a fixed seed, are asked to the destruction world (a short ray against the face) and, where a
@@ -17,7 +17,7 @@ export type DrawnGroup = {
 
 export type MeasureDrawnParams = {
   readonly roots: readonly THREE.Object3D[]
-  readonly world: DestructionWorld
+  readonly world: KitWorld['destruction']['world']
   readonly blocked: (x: number, z: number, radius: number) => boolean
   /** Drawn things that are no object of the world (effects, marks, the ground itself), by group name. */
   readonly ignore?: readonly RegExp[]
@@ -141,7 +141,13 @@ export function measureDrawn({ roots, world, blocked, ignore = [], seed = 1, poi
 export const DRAWN_TOLERANCE = 0.05
 
 /** A debt the guard knows of: the groups it covers, why they are not solid yet and how many of them fail today. */
-export type DrawnDebt = { readonly match: RegExp; readonly why: string; readonly groups: number }
+export type DrawnDebt = {
+  readonly match: RegExp
+  readonly why: string
+  readonly groups: number
+  /** The largest share a covered group may miss, when the group is solid but for part of it: above it the group is broken. */
+  readonly atMost?: number
+}
 
 export type DrawnProblems = {
   /** Groups no debt covers with unowned or walk-through points. */
@@ -160,7 +166,7 @@ export function problemsOf(measure: ReadonlyMap<string, DrawnGroup>, debts: read
     const unowned = share(group.unowned, group.points)
     const open = share(group.open, group.walkPoints)
     if (unowned <= DRAWN_TOLERANCE && open <= DRAWN_TOLERANCE) continue
-    const debt = debts.findIndex((entry) => entry.match.test(name))
+    const debt = debts.findIndex((entry) => entry.match.test(name) && Math.max(unowned, open) <= (entry.atMost ?? 1))
     if (debt >= 0) failing[debt]!++
     else broken.push(`${name}: ${(unowned * 100).toFixed(0)}% of ${group.points} points with no owner in the world, ${(open * 100).toFixed(0)}% of ${group.walkPoints} walked through`)
   }

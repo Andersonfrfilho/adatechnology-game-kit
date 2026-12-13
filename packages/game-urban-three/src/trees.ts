@@ -35,6 +35,8 @@ export type StreetTrees = {
   /** What the rules say of the trees planted (none broken). */
   readonly violations: readonly TreeViolation[]
   readonly root?: THREE_NS.Object3D
+  /** The merged plants as the vegetation kit built them (`buildLot`), what `root` draws: a host that stands the trees in its world takes them from here. */
+  readonly lot?: unknown
   dispose(): void
 }
 
@@ -47,12 +49,13 @@ export function createStreetTrees({ THREE, scene, beds, site, speciesIds, kit, s
   })
   const { trees: placed, bare } = planTrees({ beds, species, site, seed })
   let root: THREE_NS.Object3D | undefined
+  let lot: unknown
   if (placed.length > 0) {
     const placements = placed.map((tree, index) => ({ species: tree.species.id, x: tree.at[0], z: tree.at[1], ry: index, scale: 1, seed: index + 1 }))
-    const lot = kit.vegetation.buildLot(placements, (id) => kit.species.toSpec(id), { seed: 'street-trees', quality: 'game' })
+    lot = kit.vegetation.buildLot(placements, (id) => kit.species.toSpec(id), { seed: 'street-trees', quality: 'game' })
     root = kit.vegetation.createLotObject(THREE, lot)
     root.name = 'street:trees'
     scene.add(root)
   }
-  return { placed, bare, site, violations: validateTrees(placed, site), ...(root ? { root } : {}), dispose: () => (root ? discardObject3D(root) : undefined) }
+  return { placed, bare, site, violations: validateTrees(placed, site), ...(root ? { root, lot } : {}), dispose: () => (root ? discardObject3D(root) : undefined) }
 }

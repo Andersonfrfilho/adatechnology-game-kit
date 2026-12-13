@@ -53,6 +53,8 @@ export interface SpawnPoleParams {
   readonly spec: DestructibleSpec
   readonly transform: PoleTransform
   readonly visualRoot?: unknown
+  /** The pole enters the world with its drawing left as it is: called at the world's first event of it (or `show`), before the host draws `visualRoot` in its place. */
+  readonly onFirstTouch?: () => void
 }
 
 /** A blast that reached the pole's place: where it went off, its energy (after the confinement the world gave it) and the radius the world spread it over. */
@@ -75,6 +77,8 @@ export interface PoleDestructionPort {
   dispose(handle: BoundPoleHandle): void
   /** The pole stood where a blast went off before it was a body of the world: it gets the same explosive hit the rest of the map got, at the blast's own point and energy. */
   applyBlast?(handle: BoundPoleHandle, blast: PoleBlast): void
+  /** A pole spawned waiting (`SpawnPoleParams.onFirstTouch`) is drawn by its own object now: what the world's first event does, asked by the host. */
+  show?(handle: BoundPoleHandle): void
 }
 
 /** Sink receiving live power outage transitions from aerial, underground and transformer/substation failures. */

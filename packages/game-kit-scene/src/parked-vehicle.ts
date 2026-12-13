@@ -10,6 +10,9 @@ type Three = typeof THREE_NS
 /** Triangles of collider work per call of the world: a car fills in over about ten of them. */
 const COLLIDER_BUDGET = 4000
 
+/** What a standing vehicle needs of a world: the destruction world (a `KitWorld` or a page's own). */
+export type VehicleWorldHost = { readonly destruction: { readonly world: KitWorld['destruction']['world'] } }
+
 export type StandVehicleParams = {
   readonly THREE: Three
   readonly scene: THREE_NS.Object3D
@@ -28,6 +31,8 @@ export type StandVehicleParams = {
 export type StandingVehicle = {
   /** The ground it takes, x0, z0, x1, z1: what a walk grid marks solid. */
   readonly footprint: readonly [number, number, number, number]
+  /** How tall it stands. */
+  readonly height: number
   dispose(): void
 }
 
@@ -35,7 +40,7 @@ export type StandingVehicle = {
  * A vehicle that stands in the world: the same destructible the vehicles area hosts (`createVehicleDestructible` with the colliders of what the model draws), registered in the world's
  * destruction, so shots, blasts and debris stop on it. The light drawing stands until something first touches it; from then on the destructible's own model is drawn, with its damage.
  */
-export function standVehicle(world: KitWorld, { THREE, scene, kit, key, id, drawn, color }: StandVehicleParams): StandingVehicle {
+export function standVehicle(world: VehicleWorldHost, { THREE, scene, kit, key, id, drawn, color }: StandVehicleParams): StandingVehicle {
   drawn.updateMatrixWorld(true)
   const measured = new THREE.Box3().setFromObject(drawn)
   const item = buildVehicleItem(kit, key, { lod: true })
@@ -65,6 +70,7 @@ export function standVehicle(world: KitWorld, { THREE, scene, kit, key, id, draw
   })
   return {
     footprint: [measured.min.x, measured.min.z, measured.max.x, measured.max.z],
+    height: measured.max.y,
     dispose() {
       stop()
       if (world.destruction.world.has(id)) world.destruction.world.remove(id)

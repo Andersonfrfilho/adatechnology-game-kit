@@ -13,6 +13,7 @@ import { flickerGroupOf, flickerGroupPhase, flickerLevel, physicalIntensityOf } 
 import { drawPieces } from './draw-pieces'
 import { drawWires } from './draw-wires'
 import type { SpanRange } from './draw-wires'
+import type { WorldBox, WorldCylinder } from './pieces'
 import { drawModularNodes, worldAnchorOf } from './modular-draw'
 import type { ModularPoleRegistry, ModularSignalAspect } from './modular-draw'
 import { piecesOf } from './pieces'
@@ -45,6 +46,18 @@ export type NetworkDrawOptions = {
 /** A lit lamp of the network drawn through the host's light budget. */
 export type NetworkLight = { readonly bulb: THREE_NS.Object3D; readonly lamp: NetworkLamp; readonly source: SourceHandle }
 
+/** A distribution pole as drawn: its foot and turn, its spec and every piece fixed on it, in the world. */
+export type PoleDrawing = {
+  readonly x: number
+  readonly y: number
+  readonly z: number
+  readonly ry: number
+  readonly spec: DistributionSpec
+  readonly boxes: readonly WorldBox[]
+  readonly cylinders: readonly WorldCylinder[]
+  readonly lens?: WorldBox
+}
+
 export type DrawnNetworks = {
   readonly root: THREE_NS.Object3D
   /** Every light node with its lamp's state. */
@@ -60,6 +73,12 @@ export type DrawnNetworks = {
   animate(t: number): void
   /** Cuts or gives back the power of street lights (`light` node ids, a `NetworkOutage.lights`): a cut lamp's lens goes dark and its light out. */
   setLampsPowered(ids: readonly string[], on: boolean): void
+  /** Night falls or ends: the lamps light by their state or go out, the cut ones stay dark. */
+  setNight(isNight: boolean): void
+  /** Whether the lamp of a pole (or of a light node) is lit as things stand. */
+  isLampLit(id: string): boolean
+  /** A distribution pole's drawing, what its body of the world is made from; undefined for any other node. */
+  poleDrawing(id: string): PoleDrawing | undefined
   /** Hides a modular node's instanced parts (e.g. while promoted to active physics/destruction). */
   hidePole(id: string): void
   /** Restores a previously hidden modular node's instanced parts. */
@@ -157,32 +176,10 @@ export function drawNetworks(THREE: Three, { networks, options, budget, physical
   const pieces = piecesOf({ frames, index, guys })
   const drawn = drawPieces(THREE, { masts: pieces.masts, boxes: pieces.boxes, cylinders: pieces.cylinders, specOf })
   const shares = options.lamps ?? ALL_LAMPS_WORK
-  const isNight = options.isNight ?? false
-  const baseLamps = networkLampsOf({ networks, shares, isNight })
-  const lamps: NetworkLamp[] = [...baseLamps]
+  let isNight = options.isNight ?? false
+  const lamps: NetworkLamp[] = []
   const lampById = new Map<string, NetworkLamp>()
   const lampByPole = new Map<string, NetworkLamp>()
-  for (const lamp of lamps) {
-    lampById.set(lamp.id, lamp)
-    if (lamp.pole) lampByPole.set(lamp.pole, lamp)
-    else if (lamp.id.startsWith('light:')) lampByPole.set(lamp.id.slice(6), lamp)
-  }
-  for (const [modId, modEntry] of modular.nodes) {
-    if (lampByPole.has(modId) || lampById.has(modId) || lampById.has(`light:${modId}`)) continue
-    if (!lightSpecOfModular(modEntry.spec)) continue
-    const [x, , z] = modEntry.node.at
-    const state = isNight ? lampStateOf({ seed: networks.seed, x, z, shares }) : { on: false, flicker: false }
-    const synthetic: NetworkLamp = {
-      id: modId,
-      pole: modId,
-      at: modEntry.node.at,
-      ...state,
-      ...(state.flicker ? { flickerPhase: flickerPhaseOf(x, z) } : {}),
-    }
-    lamps.push(synthetic)
-    lampById.set(modId, synthetic)
-    lampByPole.set(modId, synthetic)
-  }
   const byPole = lampByPole
   const lensMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff })
   const lenses = new THREE.InstancedMesh(new (shapeGeometries(THREE).BoxGeometry)(1, 1, 1), lensMaterial, Math.max(pieces.lenses.length, 1))
@@ -193,15 +190,10 @@ export function drawNetworks(THREE: Three, { networks, options, budget, physical
   const flickering: Array<{ index: number; lit: number; phase: number; lamp: string }> = []
   const cut = new Set<string>()
   const lensSlots = new Map<string, Array<{ readonly slot: number; readonly color: number }>>()
-  pieces.lenses.forEach((lens, slot) => {
-    const { box } = lens
-    lenses.setMatrixAt(slot, matrix.compose(new THREE.Vector3(box.x, box.y, box.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), box.ry), new THREE.Vector3(box.width, box.height, box.depth)))
-    const lamp = byPole.get(lens.pole)
-    const spec = frames.get(lens.pole)!.spec
-    lenses.setColorAt(slot, color.set(lamp?.on ? spec.lens.lit : spec.lens.unlit))
-    if (lamp) lensSlots.set(lamp.id, [...(lensSlots.get(lamp.id) ?? []), { slot, color: lamp.on ? spec.lens.lit : spec.lens.unlit }])
-    if (lamp) lensSlots.set(`${lamp.id}:unlit`, [{ slot, color: spec.lens.unlit }])
-    if (lamp?.flicker && lamp.flickerPhase !== undefined) flickering.push({ index: slot, lit: spec.lens.lit, phase: flickerGroupPhase(flickerGroupOf(lamp.flickerPhase)), lamp: lamp.id })
+  const lensMatrices = pieces.lenses.map(({ box }, slot) => {
+    const composed = new THREE.Matrix4().compose(new THREE.Vector3(box.x, box.y, box.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), box.ry), new THREE.Vector3(box.width, box.height, box.depth))
+    lenses.setMatrixAt(slot, composed)
+    return composed
   })
   const lights: NetworkLight[] = []
   const lightsByKey = new Map<string, NetworkLight[]>()
@@ -212,36 +204,88 @@ export function drawNetworks(THREE: Three, { networks, options, budget, physical
     if (list) list.push(entry)
     else lightsByKey.set(key, [entry])
   }
-  for (const lamp of lamps) {
-    const frame = frames.get(lamp.pole)
-    const modEntry = frame
-      ? undefined
-      : (modular.nodes.get(lamp.pole) ??
-        modular.nodes.get(lamp.id) ??
-        (lamp.id.startsWith('light:') ? modular.nodes.get(lamp.id.slice(6)) : undefined))
-    if (modEntry) modular.setNodeLit(modEntry.node.id, lamp.on)
-    if (!lamp.on || !budget) continue
-    const light = frame ? frame.spec.light : (modEntry ? lightSpecOfModular(modEntry.spec) : undefined)
-    if (!light) continue
-    const bulb = new THREE.Object3D()
-    if (frame) {
-      bulb.position.set(...worldOf(frame, [light.reach ?? frame.spec.lamp.reach, light.y, light.z ?? 0]))
-    } else if (modEntry) {
-      bulb.position.set(...worldAnchorOf(modEntry.node, [light.reach ?? 0, light.y, light.z ?? 0]))
+  const isCut = (lamp: NetworkLamp): boolean => cut.has(lamp.id) || (lamp.pole !== '' && cut.has(lamp.pole))
+  const addLamp = (lamp: NetworkLamp): void => {
+    lamps.push(lamp)
+    lampById.set(lamp.id, lamp)
+    if (lamp.pole) lampByPole.set(lamp.pole, lamp)
+    else if (lamp.id.startsWith('light:')) lampByPole.set(lamp.id.slice(6), lamp)
+  }
+  const dropLights = (): void => {
+    for (const light of lights.splice(0)) {
+      light.source.remove()
+      // eslint-disable-next-line kit/no-bare-remove -- the bulb is an empty anchor of a leased light, it holds nothing on the GPU
+      light.bulb.removeFromParent()
     }
-    root.add(bulb)
-    const intensity = physicalLights ? physicalIntensityOf({ intensity: light.intensity, distance: light.distance, decay: 2, y: light.y }) : light.intensity
-    const source = budget.addSource({ owner: 'urban.light', priority: LIGHT_PRIORITY.street, color: light.color, intensity, distance: light.distance, decay: 2, position: [0, 0, 0], follow: bulb })
-    const networkLight: NetworkLight = { bulb, lamp, source }
-    lights.push(networkLight)
-    indexLightKey(lamp.id, networkLight)
-    if (modEntry) indexLightKey(modEntry.node.id, networkLight)
-    else if (lamp.pole) indexLightKey(lamp.pole, networkLight)
-    intensities.set(lamp.id, intensity)
-    if (lamp.flicker && lamp.flickerPhase !== undefined) {
-      const phase = flickerGroupPhase(flickerGroupOf(lamp.flickerPhase))
-      animators.push((t) => source.update({ intensity: cut.has(lamp.id) ? 0 : intensity * flickerLevel(t, phase) }))
+    lightsByKey.clear()
+    animators.length = 0
+  }
+  /** The lamps as they are at this hour: their state, the lens colours and the lights leased from the host's budget. */
+  const lightLamps = (): void => {
+    dropLights()
+    lamps.length = 0
+    lampById.clear()
+    lampByPole.clear()
+    lensSlots.clear()
+    flickering.length = 0
+    for (const lamp of networkLampsOf({ networks, shares, isNight })) addLamp(lamp)
+    for (const [modId, modEntry] of modular.nodes) {
+      if (lampByPole.has(modId) || lampById.has(modId) || lampById.has(`light:${modId}`)) continue
+      if (!lightSpecOfModular(modEntry.spec)) continue
+      const [x, , z] = modEntry.node.at
+      const state = isNight ? lampStateOf({ seed: networks.seed, x, z, shares }) : { on: false, flicker: false }
+      addLamp({ id: modId, pole: modId, at: modEntry.node.at, ...state, ...(state.flicker ? { flickerPhase: flickerPhaseOf(x, z) } : {}) })
     }
+    pieces.lenses.forEach((lens, slot) => {
+      const lamp = byPole.get(lens.pole)
+      const spec = frames.get(lens.pole)!.spec
+      const lit = lamp?.on === true && !isCut(lamp)
+      lenses.setColorAt(slot, color.set(lit ? spec.lens.lit : spec.lens.unlit))
+      if (lamp) lensSlots.set(lamp.id, [...(lensSlots.get(lamp.id) ?? []), { slot, color: lamp.on ? spec.lens.lit : spec.lens.unlit }])
+      if (lamp) lensSlots.set(`${lamp.id}:unlit`, [{ slot, color: spec.lens.unlit }])
+      if (lamp?.flicker && lamp.flickerPhase !== undefined) flickering.push({ index: slot, lit: spec.lens.lit, phase: flickerGroupPhase(flickerGroupOf(lamp.flickerPhase)), lamp: lamp.id })
+    })
+    if (lenses.instanceColor) lenses.instanceColor.needsUpdate = true
+    for (const lamp of lamps) {
+      const frame = frames.get(lamp.pole)
+      const modEntry = frame
+        ? undefined
+        : (modular.nodes.get(lamp.pole) ??
+          modular.nodes.get(lamp.id) ??
+          (lamp.id.startsWith('light:') ? modular.nodes.get(lamp.id.slice(6)) : undefined))
+      if (modEntry) modular.setNodeLit(modEntry.node.id, lamp.on && !isCut(lamp))
+      if (!lamp.on || !budget) continue
+      const light = frame ? frame.spec.light : (modEntry ? lightSpecOfModular(modEntry.spec) : undefined)
+      if (!light) continue
+      const bulb = new THREE.Object3D()
+      if (frame) {
+        bulb.position.set(...worldOf(frame, [light.reach ?? frame.spec.lamp.reach, light.y, light.z ?? 0]))
+      } else if (modEntry) {
+        bulb.position.set(...worldAnchorOf(modEntry.node, [light.reach ?? 0, light.y, light.z ?? 0]))
+      }
+      root.add(bulb)
+      const intensity = physicalLights ? physicalIntensityOf({ intensity: light.intensity, distance: light.distance, decay: 2, y: light.y }) : light.intensity
+      const source = budget.addSource({ owner: 'urban.light', priority: LIGHT_PRIORITY.street, color: light.color, intensity: isCut(lamp) ? 0 : intensity, distance: light.distance, decay: 2, position: [0, 0, 0], follow: bulb })
+      const networkLight: NetworkLight = { bulb, lamp, source }
+      lights.push(networkLight)
+      indexLightKey(lamp.id, networkLight)
+      if (modEntry) indexLightKey(modEntry.node.id, networkLight)
+      else if (lamp.pole) indexLightKey(lamp.pole, networkLight)
+      intensities.set(lamp.id, intensity)
+      if (lamp.flicker && lamp.flickerPhase !== undefined) {
+        const phase = flickerGroupPhase(flickerGroupOf(lamp.flickerPhase))
+        animators.push((t) => source.update({ intensity: cut.has(lamp.id) ? 0 : intensity * flickerLevel(t, phase) }))
+      }
+    }
+  }
+  lightLamps()
+  const setPoleVisible = (id: string, visible: boolean): void => {
+    drawn.setPoleVisible(id, visible)
+    pieces.lenses.forEach((lens, slot) => {
+      if (lens.pole !== id) return
+      lenses.setMatrixAt(slot, visible ? lensMatrices[slot]! : matrix.makeScale(0, 0, 0))
+      lenses.instanceMatrix.needsUpdate = true
+    })
   }
   root.add(...drawn.meshes, ...modular.meshes, ...wires.near, wires.far, lenses)
   const nearDistance = options.nearDistance ?? NEAR_DISTANCE
@@ -295,15 +339,36 @@ export function drawNetworks(THREE: Three, { networks, options, budget, physical
       }
       if (lenses.instanceColor) lenses.instanceColor.needsUpdate = true
     },
-    hidePole: (id) => modular.hideNode(id),
-    restorePole: (id) => modular.restoreNode(id),
+    setNight(next) {
+      if (next === isNight) return
+      isNight = next
+      lightLamps()
+    },
+    isLampLit(id) {
+      const lamp = lampByPole.get(id) ?? lampById.get(id)
+      return lamp !== undefined && lamp.on && !isCut(lamp)
+    },
+    poleDrawing(id) {
+      const frame = frames.get(id)
+      if (!frame) return undefined
+      const lens = pieces.lenses.find((entry) => entry.pole === id)?.box
+      return { x: frame.x, y: frame.y, z: frame.z, ry: frame.ry, spec: frame.spec, boxes: pieces.boxes.filter((box) => box.pole === id), cylinders: pieces.cylinders.filter((cylinder) => cylinder.pole === id), ...(lens ? { lens } : {}) }
+    },
+    hidePole(id) {
+      modular.hideNode(id)
+      setPoleVisible(id, false)
+    },
+    restorePole(id) {
+      modular.restoreNode(id)
+      setPoleVisible(id, true)
+    },
     setSpanVisible: (id, visible) => wires.setSpanVisible(id, visible),
     setSignalAspect: (id, aspect) => modular.setSignalAspect(id, aspect),
     setCctvPowered(ids, on) {
       for (const id of ids) modular.setNodeLit(id, on)
     },
     dispose() {
-      for (const light of lights) light.source.remove()
+      dropLights()
       root.parent?.remove(root)
       wires.dispose()
       drawn.dispose()
