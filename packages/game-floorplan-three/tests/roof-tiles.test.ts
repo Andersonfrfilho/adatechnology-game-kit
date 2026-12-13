@@ -51,9 +51,11 @@ describe('a roof of clay tiles', () => {
     const bays = house.structure.parts.filter((p) => p.role === 'roof')
     const ray = new THREE.Raycaster()
     for (const bay of bays) {
-      const x = (bay.aabb[0] + bay.aabb[2]) / 2, z = (bay.aabb[1] + bay.aabb[3]) / 2
+      // over the middle of its tiles: a bay cut along a hip is no rectangle, the middle of its box may be over the next one's
+      const [x, z] = bay.outline ? [bay.outline.reduce((t, p) => t + p[0], 0) / bay.outline.length, bay.outline.reduce((t, p) => t + p[1], 0) / bay.outline.length] : [(bay.aabb[0] + bay.aabb[2]) / 2, (bay.aabb[1] + bay.aabb[3]) / 2]
       ray.set(new THREE.Vector3(x, 50, z), new THREE.Vector3(0, -1, 0))
-      const hit = ray.intersectObject(house.group, true).find((h) => house.structure.pieceId(h.object, h.faceIndex ?? null)?.startsWith('roof_'))
+      // (a bay cut along a hip lies partly under the hip's cap, drawn over the tiles of both sides and bound to one: there its tiles are what is its own)
+      const hit = ray.intersectObject(house.group, true).find((h) => house.structure.pieceId(h.object, h.faceIndex ?? null)?.startsWith('roof_') && (!bay.outline || /\/tile(\/|$)/.test(h.object.name)))
       expect(hit && house.structure.pieceId(hit.object, hit.faceIndex ?? null), bay.id).toBe(bay.id)
     }
   })

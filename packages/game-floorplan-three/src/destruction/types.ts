@@ -42,6 +42,8 @@ export type HouseStructurePart = StructurePart & PieceHold & {
   tags?: string[]
   thickness?: number
   fill?: number
+  /** In plan, [x, z] each, what the part covers when that is not its box: a roof patch's tiles on one plane where a hip or a valley cuts the patch. */
+  outline?: [number, number][]
   [field: string]: unknown
 }
 

@@ -1,5 +1,6 @@
 import { createFootprintRainCover, createGridRainCover, rainCoverTopOf } from '@adatechnology/game-contracts'
-import type { RainCover, RainCoverBounds, RainCoverFootprint, RainCoverHole, RainCoverRect, RainCoverSource } from '@adatechnology/game-contracts'
+import type { PartSpec, RainCover, RainCoverBounds, RainCoverFootprint, RainCoverHole, RainCoverRect, RainCoverSource } from '@adatechnology/game-contracts'
+import { quatFromEuler, rotateVec } from '@adatechnology/game-destruction'
 
 import type { House } from './types.js'
 
@@ -13,6 +14,15 @@ const OUTBUILDING_SLAB = 0.2
 /** Plan item types whose model is a solid roof over what is under it (the sauna cabin, the doghouse, the outhouse): the box of the item roofs its footprint at its height. A pergola's slats are not one. */
 export const ROOFED_ITEM_TYPES: ReadonlySet<string> = new Set(['sauna', 'doghouse', 'outhouse'])
 
+/** The box round the top face of a prism part laid in the house (its outline at height/2, turned and placed as the part is). */
+const prismCover = (id: string, shape: Extract<PartSpec['shape'], { kind: 'prism' }>, position: readonly number[], rotation: readonly number[] | undefined): Cover => {
+  const q = quatFromEuler(rotation?.[0] ?? 0, rotation?.[1] ?? 0, rotation?.[2] ?? 0)
+  const corners = shape.outline.map(([x, z]) => rotateVec(q, [x, shape.height / 2, z]))
+  const xs = corners.map((c) => c[0] + position[0]!), ys = corners.map((c) => c[1] + position[1]!), zs = corners.map((c) => c[2] + position[2]!)
+  const [x0, x1, y0, y1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), Math.min(...zs), Math.max(...zs)]
+  return { id, x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, halfX: (x1 - x0) / 2, halfY: (y1 - y0) / 2, halfZ: (z1 - z0) / 2 }
+}
+
 type Cover = { readonly id: string; readonly x: number; readonly y: number; readonly z: number; readonly halfX: number; readonly halfY: number; readonly halfZ: number }
 
 /**
@@ -25,8 +35,10 @@ export function createHouseRainCover(house: House): RainCoverSource & { dispose(
     const found: Cover[] = []
     for (const part of parts) {
       const shape = part.shape
-      if (!part.structure || !COVER_ROLES.has(part.structure.role) || shape.kind !== 'box') continue
-      found.push({ id: part.id, x: part.position[0], y: part.position[1], z: part.position[2], halfX: shape.size[0] / 2, halfY: shape.size[1] / 2, halfZ: shape.size[2] / 2 })
+      if (!part.structure || !COVER_ROLES.has(part.structure.role)) continue
+      if (shape.kind === 'box') found.push({ id: part.id, x: part.position[0], y: part.position[1], z: part.position[2], halfX: shape.size[0] / 2, halfY: shape.size[1] / 2, halfZ: shape.size[2] / 2 })
+      // a slab cut to an outline (a roof patch on its plane) covers the plan its top's corners span, up to the highest of them
+      else if (shape.kind === 'prism') found.push(prismCover(part.id, shape, part.position, part.rotation))
     }
     if (found.length > 0) return found
     return house.structure.parts

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unused-vars -- port of the team's closure: dead locals and shapes stay as delivered */
 import { assemblyPart, getAssembly } from '@adatechnology/game-destruction';
+import { partShapeSize } from '@adatechnology/game-contracts';
 import { CAGED_ROLES, DENSITY, MEMBER_CAGE, cageResidualCapacity, toDestructibleSpec, withWindowApertures } from '@adatechnology/game-floorplan-structure';
 import type * as THREE_NS from 'three';
 import type { DestructibleSpecOptions, Opening, StructurePart, Support } from '@adatechnology/game-floorplan-structure';
@@ -19,6 +20,8 @@ const OVERHEAD_ROLES = new Set(['slab', 'beam', 'roof']);
 const HOLD_REACH = 0.2;
 /** A shower's door hangs on its enclosure, fixed to the bathroom wall at most this far from the door. */
 const SHOWER_DOOR_REACH = 1;
+/** Metres from a frame a patch's tiles on another roof plane may lie and still rest on it (as the structure lays a patch on the frames it touches). */
+const PORTION_REACH = 0.05;
 /** Points a side a roof patch samples the drawn roof at, to lay itself on the tiles (`onDrawnRoof`). */
 const DRAWN_SAMPLES = 5;
 
@@ -88,6 +91,26 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
     const euler = new THREE.Euler().setFromQuaternion(q, 'XYZ');
     return { ...sp, shape: { kind: 'box', size: [2 * halfX, top - bottom, 2 * halfZ] }, position: [centre.x, centre.y, centre.z], rotation: [euler.x, euler.y, euler.z] };
   }
+  /**
+   * A patch's tiles on one drawn roof plane (`roofPortions`) as the slab they are: a prism whose outline is that plane's polygon cut to the patch, laid on the
+   * plane, the covering's thickness over it. A ray, a blast or a fragment meets it on its tiles and nowhere else: never over the other plane past a hip.
+   */
+  function onDrawnPlane(sp: PartSpec, pts: readonly (readonly number[])[], slab: number): PartSpec {
+    const n = pts.length;
+    // the plane's normal from the whole polygon (Newell, as the tiles are drawn), up
+    let nx = 0, ny = 0, nz = 0; for (let i = 0; i < n; i++) { const p = pts[i]!, q = pts[(i + 1) % n]!; nx += (p[1]! - q[1]!) * (p[2]! + q[2]!); ny += (p[2]! - q[2]!) * (p[0]! + q[0]!); nz += (p[0]! - q[0]!) * (p[1]! + q[1]!); }
+    const up = new THREE.Vector3(nx, ny, nz).normalize(); if (up.y < 0) up.negate();
+    // across the slope along the eave (level), up the slope, and the plane's normal as the prism's y
+    const along = new THREE.Vector3().crossVectors(up, new THREE.Vector3(0, 1, 0)); if (along.lengthSq() < 1e-12) along.set(1, 0, 0); along.normalize();
+    const rising = new THREE.Vector3().crossVectors(along, up);
+    const o = pts[0]!, d = new THREE.Vector3(), flat: [number, number][] = [];
+    for (const p of pts) { d.set(p[0]! - o[0]!, p[1]! - o[1]!, p[2]! - o[2]!); const x = d.dot(along), z = d.dot(rising), last = flat[flat.length - 1]; if (!last || Math.hypot(x - last[0], z - last[1]) > 1e-6) flat.push([x, z]); }
+    if (flat.length > 1 && Math.hypot(flat[0]![0] - flat[flat.length - 1]![0], flat[0]![1] - flat[flat.length - 1]![1]) <= 1e-6) flat.pop();
+    const xs = flat.map(p => p[0]), zs = flat.map(p => p[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    const centre = new THREE.Vector3(o[0], o[1], o[2]).addScaledVector(along, cx).addScaledVector(rising, cz).addScaledVector(up, slab / 2);
+    const euler = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, up, rising), 'XYZ');
+    return { ...sp, shape: { kind: 'prism', outline: flat.map(([x, z]) => [x - cx, z - cz] as [number, number]), height: slab }, position: [centre.x, centre.y, centre.z], rotation: [euler.x, euler.y, euler.z] };
+  }
   /** The opening a piece declares in plan coordinates (the glass of a frame, the bay of a grille) as the `aperture` of its part, about the part's centre. */
   function apertureOf(sp: PartSpec, ap: PieceAperture | undefined): PartAperture | null {
     if (!ap || sp.shape.kind !== 'box') return null;
@@ -96,6 +119,33 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
     if (size[depth] > Math.min(size[ap.alongU ? 0 : 2], size[1])) return null;
     const out: PartAperture = { size: [ap.b - ap.a, ap.y1 - ap.y0], offset: [(ap.a + ap.b) / 2 - sp.position[ap.alongU ? 0 : 2], (ap.y0 + ap.y1) / 2 - sp.position[1]] };
     if (ap.bars) out.bars = { axis: 0, spacing: ap.bars.spacing, width: ap.bars.width };
+    return out;
+  }
+
+  /**
+   * The patches of a slope whose tiles the house draws on more than one roof plane (a hip or a valley crosses them, `roofPortions`): the tiles on each other plane
+   * are a patch of their own, of the same covering, weighing its share of the patch's tiles by area and resting on the frames under it that held the patch. The
+   * patch keeps the plane with the most of its tiles (its box stays the structure's, its weight is its share).
+   */
+  function portionParts(byId: Map<string, HouseStructurePart>, supports: HouseSupport[], meshes: Map<string, StructureMeshItem[]>): HouseStructurePart[] {
+    const out: HouseStructurePart[] = [];
+    for (const [id, list] of shared.ctx.roofPortions ?? []) {
+      const patch = byId.get(id); if (!patch || !patch.slope || list.length < 2) continue;
+      const total = list.reduce((t, p) => t + p.area, 0), mass = patch.mass, held = supports.filter(a => a.part === id);
+      // the covering's own depth over the slope, plumb (the patch spans its row of the slope and this)
+      const run = patch.slope.axis === 'v' ? patch.aabb[3] - patch.aabb[1] : patch.aabb[2] - patch.aabb[0], laid = Math.max(0, patch.y1 - patch.y0 - run * Math.tan((patch.slope.pitch * Math.PI) / 180));
+      for (const portion of list) {
+        const share = portion.area / total;
+        const outline = portion.pts.map(q => [q[0]!, q[2]!] as [number, number]);
+        if (portion.record.id === id) { patch.mass = Math.max(0.1, mass * share); patch.outline = outline; continue; }
+        const xs = portion.pts.map(q => q[0]), ys = portion.pts.map(q => q[1]), zs = portion.pts.map(q => q[2]);
+        const part = Object.assign({}, patch, { id: portion.record.id, aabb: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], y0: Math.min(...ys), y1: Math.max(...ys) + laid, mass: Math.max(0.1, mass * share), outline, meshes: (meshes.get(portion.record.id) || []).length }) as HouseStructurePart;
+        // the frames under it of those that held the patch (all of them when none is under it alone)
+        const under = held.filter(a => { const on = byId.get(a.on); return !!on && on.aabb[0] <= part.aabb[2] + PORTION_REACH && part.aabb[0] <= on.aabb[2] + PORTION_REACH && on.aabb[1] <= part.aabb[3] + PORTION_REACH && part.aabb[1] <= on.aabb[3] + PORTION_REACH; });
+        for (const a of under.length ? under : held) supports.push(Object.assign({}, a, { part: part.id }));
+        out.push(part);
+      }
+    }
     return out;
   }
 
@@ -120,6 +170,7 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           return b.isEmpty() ? null : [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]; };
         const parts: HouseStructurePart[] = [], byId = new Map<string, HouseStructurePart>(), supports: HouseSupport[] = E0.supports.map((a: Support) => Object.assign({}, a));
         for (const e of E0.parts) { const p = Object.assign({}, e, { meshes: (meshes.get(e.id) || []).length, extra: false }) as HouseStructurePart, pc = shared.ctx.pieces.get(e.id); if (pc) for (const k of ['contains', 'explodes', 'tags', 'form', 'thickness', 'fill']) if (pc[k] != null && p[k] == null) p[k] = pc[k]; parts.push(p); byId.set(p.id, p); }
+        for (const p of portionParts(byId, supports, meshes)) { parts.push(p); byId.set(p.id, p); }
         const base = parts.length, view = shared.ctx.panelView || panelViewOf(null, false), panelIds = new Set(view.panels.map(e => e.id)); // the panels are pieces of the structure, not of the plan
         for (const [id, pc] of shared.ctx.pieces) { // tagged pieces that do not come from the plan: windows, doors, tank, pipes, wiring, cylinder, walls
           if (byId.has(id) || panelIds.has(id) || !meshes.has(id)) continue;
@@ -239,11 +290,16 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
             const spec = toDestructibleSpec({ ...structure, parts: specParts, supports: specSupports } as unknown as Parameters<typeof toDestructibleSpec>[0], { wallDetail: 'coarse', ...o });
             if (o && o.wallDetail && o.wallDetail !== 'coarse') return spec;
             // what a part holds, what makes it explode and how thin its wall is (the water tank, the gas cylinder) comes from the piece; the structure package's spec does not carry it
+            // each patch of a slope on its drawn plane, as thick as the covering the structure lays (a patch on more than one plane is cut along them: `portionParts`)
+            const drawnPlanes = new Map<string, { pts: readonly (readonly number[])[]; patch: string }>();
+            for (const [patch, list] of shared.ctx.roofPortions ?? []) for (const portion of list) drawnPlanes.set(portion.record.id, { pts: portion.pts, patch });
+            const slabOf = new Map(spec.parts.filter(sp => sp.shape.kind === 'box' && drawnPlanes.get(sp.id)?.patch === sp.id).map(sp => [sp.id, Math.min(...partShapeSize(sp.shape))]));
             spec.parts = spec.parts.map(sp => {
               const pc0 = byId.get(sp.id); if (!pc0) return sp;
               const extra: Record<string, unknown> = {}; for (const k of ['contains', 'explodes', 'thickness', 'fill', 'tags', 'hostedIn']) if (pc0[k] != null && (sp as unknown as Record<string, unknown>)[k] == null) extra[k] = pc0[k];
               const aperture = apertureOf(sp, pc0.aperture as PieceAperture | undefined); if (aperture) extra.apertures = [aperture];
-              const laid = onDrawnRoof(sp, pc0);
+              const plane = pc0.slope ? drawnPlanes.get(sp.id) : undefined, slab = plane ? slabOf.get(plane.patch) : undefined;
+              const laid = plane && slab !== undefined ? onDrawnPlane(sp, plane.pts, slab) : onDrawnRoof(sp, pc0);
               return Object.keys(extra).length ? { ...laid, ...extra } : laid;
             });
             spec.parts = spec.parts.map(sp => {

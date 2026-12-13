@@ -170,8 +170,9 @@ describe('a ray straight down meets the roof on the tiles the house draws (every
         house.destruction.activate()
         const meshes = meshesOf(house)
         // in the world the house registers, each patch is a slab of tiles: as thin as its covering, never a box holding the air under a fold of the roof (§12)
-        for (const part of house.destruction.spec!.parts.filter((sp) => PATCH.test(sp.id))) {
-          const size = part.shape.kind === 'box' ? part.shape.size : [Infinity]
+        // (with the patches of a patch's tiles on another plane, `<id>_p<k>`)
+        for (const part of house.destruction.spec!.parts.filter((sp) => PATCH.test(sp.id) || PATCH.test(sp.id.replace(/_p\d+$/, '')))) {
+          const size = part.shape.kind === 'box' ? part.shape.size : part.shape.kind === 'prism' ? [part.shape.height] : [Infinity]
           if (Math.min(...size) > SLAB_MAX) thick.push(`seed ${seed} ${part.id}: ${Math.min(...size).toFixed(2)} m`)
         }
         for (const p of house.structure.parts.filter((part) => part.role === 'roof' && PATCH.test(part.id))) {
@@ -225,4 +226,38 @@ describe('a PG-7V on the tiles', () => {
       house.dispose()
     })
   }
+})
+
+describe('a patch a hip crosses is cut along the drawn planes: one thin slab on each', () => {
+  it('casaA, seed 1 (hipped): each piece of a cut patch is a prism on its own plane, met by a ray down where its tiles are and not past the hip', () => {
+    const world = createDestruction({ seed: 3 })
+    const { house } = houseOf(planOf('casaA', 1), { destruction: world }, { quality: 'game', terrain: false })
+    house.destruction.activate()
+    const spec = new Map(house.destruction.spec!.parts.map((p) => [p.id, p]))
+    const cut = house.structure.parts.filter((p) => p.role === 'roof' && /_p\d+$/.test(p.id))
+    expect(cut.length).toBeGreaterThan(0)
+    for (const piece of cut) {
+      const patch = house.structure.byId.get(piece.id.replace(/_p\d+$/, ''))!
+      for (const p of [piece, patch]) {
+        const part = spec.get(p.id)!
+        expect(part.shape.kind, p.id).toBe('prism')
+        if (part.shape.kind !== 'prism') continue
+        expect(part.shape.height, p.id).toBeLessThanOrEqual(SLAB_MAX)
+        // over the middle of its tiles, the first patch a ray down meets is it (the structure's own timber standing over the drawn tiles is the debt above)
+        const o = p.outline!
+        const x = o.reduce((t, q) => t + q[0], 0) / o.length, z = o.reduce((t, q) => t + q[1], 0) / o.length
+        const ignoreParts: { object: string; part: string }[] = []
+        let hit = world.raycast([x, 100, z], [0, -1, 0], 200, { body: true })
+        while (hit && !PATCH.test(hit.part.replace(/_p\d+$/, '')) && ignoreParts.length < 20) {
+          ignoreParts.push({ object: hit.object, part: hit.part })
+          hit = world.raycast([x, 100, z], [0, -1, 0], 200, { body: true, ignoreParts })
+        }
+        expect(hit?.part, p.id).toBe(p.id)
+      }
+      // each piece weighs its share of the patch's tiles, by the area of its tiles
+      const area = (o: readonly [number, number][]): number => Math.abs(o.reduce((t, q, i) => t + q[0] * o[(i + 1) % o.length]![1] - o[(i + 1) % o.length]![0] * q[1], 0)) / 2
+      expect(piece.mass / patch.mass, piece.id).toBeCloseTo(area(piece.outline!) / area(patch.outline!), 2)
+    }
+    house.dispose()
+  }, 600000)
 })
