@@ -19,6 +19,8 @@ const OVERHEAD_ROLES = new Set(['slab', 'beam', 'roof']);
 const HOLD_REACH = 0.2;
 /** A shower's door hangs on its enclosure, fixed to the bathroom wall at most this far from the door. */
 const SHOWER_DOOR_REACH = 1;
+/** Points a side a roof patch samples the drawn roof at, to lay itself on the tiles (`onDrawnRoof`). */
+const DRAWN_SAMPLES = 5;
 
 export function installDestructionPieces(K: Kernel, shared: Shared): void {
   const { THREE, floorAtY, pieceRecord } = K;
@@ -48,6 +50,43 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
         }
         for (const def of shared.inter.defs.values()) { if (!def.outer) continue; if (/^gate/.test(def.kind)) tagObject(def.name, [def.outer], 'steel', null, { holdOn: 'wall', holdJoint: def.kind === 'gate_sliding' ? 'slide' : 'hinge', mass: 80, tags: ['gate'] }); else if (def.kind === 'swing' || def.kind === 'drawer') tagObject(def.name, [def.outer], 'mdf', null, { holdOn: 'floor', holdJoint: def.kind === 'drawer' ? 'slide' : 'hinge', mass: 6 }); }
       }
+  /**
+   * A patch of a pitched roof's covering laid where the house draws its tiles: the structure lays it on its own slope (its pitch, from the plate), and the
+   * house's covers rise from their own eave at their own pitch, hipped or gabled (`roofRects`, `roofHeightAt`). The patch keeps its slab (thickness, mass) and
+   * is fitted to the drawn planes over its plan: its top is the tiles, so a ray, a blast or a fragment meets it there. A patch with no cover over most of its
+   * plan keeps the structure's slope.
+   */
+  function onDrawnRoof(sp: PartSpec, pc: HouseStructurePart): PartSpec {
+    if (!pc.slope || sp.shape.kind !== 'box') return sp;
+    const [u0, v0, u1, v1] = pc.aabb, n = DRAWN_SAMPLES, inset = 0.01, samples: [number, number, number][] = [];
+    const heightAt = (u: number, v: number): number | null => K.roofHeightAt(u, v, pc.floor) ?? K.roofHeightAt(u, v);
+    for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) {
+      const u = u0 + inset + ((u1 - u0 - 2 * inset) * i) / (n - 1), v = v0 + inset + ((v1 - v0 - 2 * inset) * k) / (n - 1), y = heightAt(u, v);
+      if (y != null) samples.push([u, y, v]);
+    }
+    if (samples.length < (n * n) / 2) return sp;
+    // the plane y = c + a (u - cu) + b (v - cv) through the drawn heights (least squares), and how far the drawn planes stand off it (a hip or valley inside the patch)
+    // (about the samples' own middle: a patch reaching past the eave has no drawn height there)
+    const cu = samples.reduce((t, s) => t + s[0], 0) / samples.length, cv = samples.reduce((t, s) => t + s[2], 0) / samples.length;
+    let suu = 0, suv = 0, svv = 0, suy = 0, svy = 0, sy = 0;
+    for (const [u, y, v] of samples) { const du = u - cu, dv = v - cv; suu += du * du; suv += du * dv; svv += dv * dv; suy += du * y; svy += dv * y; sy += y; }
+    const c = sy / samples.length, det = suu * svv - suv * suv;
+    const a = det > 1e-12 ? (suy * svv - svy * suv) / det : 0, b = det > 1e-12 ? (svy * suu - suy * suv) / det : 0;
+    let low = Infinity, high = -Infinity;
+    for (const [u, y, v] of samples) { const r = y - (c + a * (u - cu) + b * (v - cv)); low = Math.min(low, r); high = Math.max(high, r); }
+    const normal = new THREE.Vector3(-a, 1, -b).normalize(), cos = normal.y, slab = Math.min(...sp.shape.size);
+    // across the slope: from the lowest drawn plane to the highest one plus the covering laid on it
+    const bottom = low * cos, top = high * cos + slab;
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal), inverse = q.clone().invert();
+    const centre = new THREE.Vector3(cu, c, cv).addScaledVector(normal, (bottom + top) / 2);
+    let halfX = 0, halfZ = 0;
+    for (const [u, v] of [[u0, v0], [u1, v0], [u0, v1], [u1, v1]] as const) {
+      const local = new THREE.Vector3(u, c + a * (u - cu) + b * (v - cv), v).sub(centre).applyQuaternion(inverse);
+      halfX = Math.max(halfX, Math.abs(local.x)); halfZ = Math.max(halfZ, Math.abs(local.z));
+    }
+    const euler = new THREE.Euler().setFromQuaternion(q, 'XYZ');
+    return { ...sp, shape: { kind: 'box', size: [2 * halfX, top - bottom, 2 * halfZ] }, position: [centre.x, centre.y, centre.z], rotation: [euler.x, euler.y, euler.z] };
+  }
   /** The opening a piece declares in plan coordinates (the glass of a frame, the bay of a grille) as the `aperture` of its part, about the part's centre. */
   function apertureOf(sp: PartSpec, ap: PieceAperture | undefined): PartAperture | null {
     if (!ap || sp.shape.kind !== 'box') return null;
@@ -203,7 +242,8 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
               const pc0 = byId.get(sp.id); if (!pc0) return sp;
               const extra: Record<string, unknown> = {}; for (const k of ['contains', 'explodes', 'thickness', 'fill', 'tags', 'hostedIn']) if (pc0[k] != null && (sp as unknown as Record<string, unknown>)[k] == null) extra[k] = pc0[k];
               const aperture = apertureOf(sp, pc0.aperture as PieceAperture | undefined); if (aperture) extra.apertures = [aperture];
-              return Object.keys(extra).length ? { ...sp, ...extra } : sp;
+              const laid = onDrawnRoof(sp, pc0);
+              return Object.keys(extra).length ? { ...laid, ...extra } : laid;
             });
             spec.parts = spec.parts.map(sp => {
               const pc = byId.get(sp.id) || (sp.structure ? { role: sp.structure.role, material: sp.material } as HouseStructurePart : null); if (!pc || pc.unit) return sp; // what the structure adds to the plan (beams and pillars of the slab panels) is reinforced concrete like the rest
