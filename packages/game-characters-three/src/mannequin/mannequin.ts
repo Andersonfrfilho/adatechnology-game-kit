@@ -345,7 +345,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         mesh.userData.rings = built.rings
         mesh.userData.stations = built.stations
         mesh.userData.thighRings = thighRings
-        mesh.userData.lowerTrunk = { splitY: built.splitY, crotchY: built.crotchY, share: built.share, thighSide: built.thighSide, crotchRings: built.crotchRings }
+        mesh.userData.lowerTrunk = { splitY: built.splitY, crotchY: built.crotchY, share: built.share, thighSide: built.thighSide, crotchRings: built.crotchRings, columns: built.columns }
         node.add(mesh)
         const hipY = reference[hipI * 3 + 1]! - base
         const rigid = new Uint8Array(built.thighSide.length)
