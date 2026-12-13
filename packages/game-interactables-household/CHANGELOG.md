@@ -1,5 +1,12 @@
 # @adatechnology/game-interactables-household
 
+## 0.12.4
+
+### Patch Changes
+
+- 19d5fab: A destruction piece no longer takes a primitive it does not touch when one it touches is there: the dog house's blocks no longer leave bits hanging in the air once their neighbours break (same for the wardrobe, sofa, armchair and campfire).
+  - @adatechnology/game-items-goods@0.10.11
+
 ## 0.12.3
 
 ### Patch Changes

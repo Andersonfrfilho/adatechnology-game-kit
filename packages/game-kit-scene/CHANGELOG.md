@@ -1,5 +1,20 @@
 # @adatechnology/game-kit-scene
 
+## 0.4.0
+
+### Minor Changes
+
+- 647e6ad: Parked vehicles collide: `attachStreet` stands each parked vehicle in the world as the destructible of its model (`standVehicle`, also exported for loose vehicles), so shots, blasts and debris stop on it, and `StreetPack.footprints` tells the ground each takes for a walk grid. `createVehiclesThree` exports `primaryPaint`.
+
+### Patch Changes
+
+- Updated dependencies [fc86f71]
+- Updated dependencies [4de27b9]
+- Updated dependencies [647e6ad]
+  - @adatechnology/game-floorplan-three@14.0.3
+  - @adatechnology/game-kit-defaults@1.10.0
+  - @adatechnology/game-vehicles-three@0.20.0
+
 ## 0.3.0
 
 ### Minor Changes
