@@ -183,7 +183,7 @@ export const checkDestructible = (impl: DestructibleImpl, options: CheckOptions 
     if (ids.has(p.id)) problems.push(`duplicate part id "${p.id}"`)
     ids.add(p.id)
     if (known && !known.has(p.material)) problems.push(`part "${p.id}" has unknown material "${p.material}"`)
-    if (!p.shape || !['box', 'cylinder', 'sphere'].includes(p.shape.kind)) problems.push(`part "${p.id}" has no valid shape`)
+    if (!p.shape || !['box', 'cylinder', 'sphere', 'prism'].includes(p.shape.kind)) problems.push(`part "${p.id}" has no valid shape`)
     if (!Array.isArray(p.position) || p.position.length !== 3) problems.push(`part "${p.id}" has no position`)
   }
   const jointIds = new Set<string>()

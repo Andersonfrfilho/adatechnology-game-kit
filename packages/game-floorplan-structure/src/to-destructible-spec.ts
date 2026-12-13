@@ -1,3 +1,4 @@
+import { partShapeSize } from '@adatechnology/game-contracts'
 import type { DestructibleSpec, JointSpec, MaterialId, PartSpec, PileSpec, SoilProfile, StructureRole } from '@adatechnology/game-contracts'
 import { GRAVITY, MATERIALS, SOILS, assemblyPart, partMass, pileLength, profileOf, sizeRebar } from '@adatechnology/game-destruction'
 import type { SoilDef } from '@adatechnology/game-destruction'
@@ -252,7 +253,7 @@ function onSoil(spec: DestructibleSpec, structure: PlanStructure, options: Destr
   // the raft is under what stands on the ground (walls, pillars, the ground floor), not under the eaves
   const onGround = new Set((out.joints ?? []).filter((j) => j.b === GROUND).map((j) => j.a))
   const footprint = house.filter((p) => onGround.has(p.id))
-  const half = (p: PartSpec, k: number) => (p.shape.kind === 'box' ? p.shape.size[k] / 2 : p.shape.kind === 'cylinder' ? (k === 1 ? p.shape.height / 2 : p.shape.radius) : p.shape.radius)
+  const half = (p: PartSpec, k: number) => partShapeSize(p.shape)[k]! / 2
   const under = footprint.length ? footprint : house
   const x0 = Math.min(...under.map((p) => p.position[0] - half(p, 0))) - RAFT_MARGIN, x1 = Math.max(...under.map((p) => p.position[0] + half(p, 0))) + RAFT_MARGIN
   const z0 = Math.min(...under.map((p) => p.position[2] - half(p, 2))) - RAFT_MARGIN, z1 = Math.max(...under.map((p) => p.position[2] + half(p, 2))) + RAFT_MARGIN

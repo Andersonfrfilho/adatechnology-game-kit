@@ -1,3 +1,5 @@
+import { outlineArea, partShapeSize } from '@adatechnology/game-contracts'
+
 import type { PartShape, Quat, Vec3 } from './types'
 
 const EPS = 1e-9
@@ -102,23 +104,75 @@ export const toWorld = (position: Vec3, rotation: Quat, p: Vec3): Vec3 => {
 // Shapes (part space: centred on the origin, cylinders along +Y)
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 
-/** Dimensions of the bounding box of a shape, in the shape's own axes. */
-export const shapeDims = (s: PartShape): Vec3 => {
-  if (s.kind === 'box') return [s.size[0], s.size[1], s.size[2]]
-  if (s.kind === 'cylinder') return [s.radius * 2, s.height, s.radius * 2]
-  return [s.radius * 2, s.radius * 2, s.radius * 2]
+type Outline = ReadonlyArray<readonly [number, number]>
+
+/** One side of a prism's outline as a plane across x-z: outward normal (`nx`, `nz`), `c` (inside where `nx x + nz z <= c`), and the side's two ends and length. */
+export interface PrismSide {
+  readonly nx: number
+  readonly nz: number
+  readonly c: number
+  readonly a: readonly [number, number]
+  readonly b: readonly [number, number]
+  readonly length: number
 }
+
+const prismSides = new WeakMap<Outline, readonly PrismSide[]>()
+
+/** The sides of a convex outline, each facing out whichever way round the outline goes (kept per outline: a part's shape does not change). */
+export const sidesOf = (outline: Outline): readonly PrismSide[] => {
+  const known = prismSides.get(outline)
+  if (known) return known
+  let twice = 0
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i]!, b = outline[(i + 1) % outline.length]!
+    twice += a[0] * b[1] - b[0] * a[1]
+  }
+  const turn = twice >= 0 ? 1 : -1
+  const sides: PrismSide[] = []
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i]!, b = outline[(i + 1) % outline.length]!
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (length < EPS) continue
+    // counter-clockwise in (x, z), (dz, -dx) points out of it
+    const nx = (turn * (b[1] - a[1])) / length, nz = (-turn * (b[0] - a[0])) / length
+    sides.push({ nx, nz, c: nx * a[0] + nz * a[1], a, b, length })
+  }
+  prismSides.set(outline, sides)
+  return sides
+}
+
+/** Nearest point of a convex outline to (x, z): the point itself inside it, else on its nearest side. */
+const nearestOnOutline = (sides: readonly PrismSide[], x: number, z: number): [number, number] => {
+  if (sides.every((s) => s.nx * x + s.nz * z <= s.c)) return [x, z]
+  let best: [number, number] = [x, z], bestD = Infinity
+  for (const s of sides) {
+    const ex = s.b[0] - s.a[0], ez = s.b[1] - s.a[1]
+    const t = Math.max(0, Math.min(1, ((x - s.a[0]) * ex + (z - s.a[1]) * ez) / (s.length * s.length)))
+    const px = s.a[0] + ex * t, pz = s.a[1] + ez * t
+    const d = (x - px) * (x - px) + (z - pz) * (z - pz)
+    if (d < bestD) {
+      bestD = d
+      best = [px, pz]
+    }
+  }
+  return best
+}
+
+/** Dimensions of the bounding box of a shape, in the shape's own axes. */
+export const shapeDims = (s: PartShape): Vec3 => partShapeSize(s)
 
 /** Radius of the sphere that encloses the shape. */
 export const shapeBound = (s: PartShape): number => {
   if (s.kind === 'box') return 0.5 * Math.hypot(s.size[0], s.size[1], s.size[2])
   if (s.kind === 'cylinder') return Math.hypot(s.radius, s.height / 2)
+  if (s.kind === 'prism') return Math.max(...s.outline.map((p) => Math.hypot(p[0], s.height / 2, p[1])))
   return s.radius
 }
 
 export const shapeArea = (s: PartShape): number => {
   if (s.kind === 'box') return 2 * (s.size[0] * s.size[1] + s.size[1] * s.size[2] + s.size[0] * s.size[2])
   if (s.kind === 'cylinder') return 2 * Math.PI * s.radius * s.height + 2 * Math.PI * s.radius * s.radius
+  if (s.kind === 'prism') return 2 * outlineArea(s.outline) + sidesOf(s.outline).reduce((t, side) => t + side.length, 0) * s.height
   return 4 * Math.PI * s.radius * s.radius
 }
 
@@ -171,6 +225,42 @@ export const rayShape = (s: PartShape, o: Vec3, d: Vec3): ShapeRay | null => {
     const n1: Vec3 = [0, 0, 0]
     n0[a0] = s0
     n1[a1] = s1
+    return { t0: tmin, n0, t1: tmax, n1 }
+  }
+  if (s.kind === 'prism') {
+    // the two faces as a slab along y, then each side as a plane (Cyrus-Beck)
+    const hh = s.height / 2
+    let tmin = -Infinity, tmax = Infinity
+    let n0: Vec3 = [0, 0, 0], n1: Vec3 = [0, 0, 0]
+    if (Math.abs(d[1]) < EPS) {
+      if (Math.abs(o[1]) > hh) return null
+    } else {
+      const ta = (-hh - o[1]) / d[1], tb = (hh - o[1]) / d[1]
+      tmin = Math.min(ta, tb)
+      tmax = Math.max(ta, tb)
+      n0 = [0, d[1] > 0 ? -1 : 1, 0]
+      n1 = [0, d[1] > 0 ? 1 : -1, 0]
+    }
+    for (const side of sidesOf(s.outline)) {
+      const towards = side.nx * d[0] + side.nz * d[2]
+      const room = side.c - (side.nx * o[0] + side.nz * o[2])
+      if (Math.abs(towards) < EPS) {
+        if (room < 0) return null
+        continue
+      }
+      const t = room / towards
+      if (towards < 0) {
+        if (t > tmin) {
+          tmin = t
+          n0 = [side.nx, 0, side.nz]
+        }
+      } else if (t < tmax) {
+        tmax = t
+        n1 = [side.nx, 0, side.nz]
+      }
+      if (tmin > tmax) return null
+    }
+    if (tmax < 0 || !Number.isFinite(tmin) || !Number.isFinite(tmax)) return null
     return { t0: tmin, n0, t1: tmax, n1 }
   }
   if (s.kind === 'sphere') {
@@ -235,6 +325,10 @@ export const distanceToShape = (s: PartShape, p: Vec3): number => {
     return Math.hypot(dx, dy, dz)
   }
   if (s.kind === 'sphere') return Math.max(0, vec.length(p) - s.radius)
+  if (s.kind === 'prism') {
+    const [x, z] = nearestOnOutline(sidesOf(s.outline), p[0], p[2])
+    return Math.hypot(p[0] - x, Math.max(0, Math.abs(p[1]) - s.height / 2), p[2] - z)
+  }
   const dr = Math.max(0, Math.hypot(p[0], p[2]) - s.radius)
   const dy = Math.max(0, Math.abs(p[1]) - s.height / 2)
   return Math.hypot(dr, dy)
@@ -265,6 +359,30 @@ export const surfacePoint = (s: PartShape, p: Vec3): { point: Vec3; normal: Vec3
     normal[axis] = sign
     return { point, normal }
   }
+  if (s.kind === 'prism') {
+    const sides = sidesOf(s.outline)
+    const hh = s.height / 2
+    const [x, z] = nearestOnOutline(sides, p[0], p[2])
+    if (x !== p[0] || z !== p[2] || Math.abs(p[1]) > hh) {
+      const c: Vec3 = [x, Math.max(-hh, Math.min(hh, p[1])), z]
+      return { point: c, normal: vec.normalize(vec.sub(p, c)) }
+    }
+    // inside: out through the nearest face, a side or one of the two faces
+    let gap = hh - Math.abs(p[1])
+    let best: PrismSide | null = null
+    for (const side of sides) {
+      const g = side.c - (side.nx * p[0] + side.nz * p[2])
+      if (g < gap) {
+        gap = g
+        best = side
+      }
+    }
+    if (!best) {
+      const sign = p[1] >= 0 ? 1 : -1
+      return { point: [p[0], sign * hh, p[2]], normal: [0, sign, 0] }
+    }
+    return { point: [p[0] + best.nx * gap, p[1], p[2] + best.nz * gap], normal: [best.nx, 0, best.nz] }
+  }
   if (s.kind === 'sphere') {
     const n = vec.normalize(p)
     return { point: vec.scale(n, s.radius), normal: n }
@@ -288,6 +406,18 @@ export const surfacePoint = (s: PartShape, p: Vec3): { point: Vec3; normal: Vec3
 
 /** Axis-aligned bounds of a shape with a given centre and orientation. */
 export const aabbOf = (s: PartShape, center: Vec3, q: Quat): { min: Vec3; max: Vec3 } => {
+  if (s.kind === 'prism') {
+    const m = quat.toMatrix(q)
+    const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity]
+    for (const [x, z] of s.outline) for (const y of [-s.height / 2, s.height / 2]) {
+      for (let i = 0; i < 3; i++) {
+        const w = center[i]! + m[i * 3]! * x + m[i * 3 + 1]! * y + m[i * 3 + 2]! * z
+        if (w < min[i]!) min[i] = w
+        if (w > max[i]!) max[i] = w
+      }
+    }
+    return { min, max }
+  }
   let hx: number, hy: number, hz: number
   if (s.kind === 'sphere') {
     hx = hy = hz = s.radius

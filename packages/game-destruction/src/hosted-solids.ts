@@ -17,6 +17,7 @@ const GONE = new Set(['broken', 'melted', 'ashes'])
 const halfOf = (shape: PartSpec['shape']): Vec3 => {
   if (shape.kind === 'box') return [shape.size[0] / 2, shape.size[1] / 2, shape.size[2] / 2]
   if (shape.kind === 'cylinder') return [shape.radius, shape.height / 2, shape.radius]
+  if (shape.kind === 'prism') return [Math.max(...shape.outline.map((p) => Math.abs(p[0]))), shape.height / 2, Math.max(...shape.outline.map((p) => Math.abs(p[1])))]
   return [shape.radius, shape.radius, shape.radius]
 }
 

@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import type { DestructibleSpec, JointSpec, PartSpec, Vec3 } from '@adatechnology/game-destruction'
 import type { SurfaceSpec } from '@adatechnology/game-fluids'
-import { markKitOrigin } from '@adatechnology/game-contracts'
+import { markKitOrigin, partShapeSize } from '@adatechnology/game-contracts'
 import type { HostSolid } from '@adatechnology/game-contracts'
 import { brickWallSpec } from './items'
 import type { SceneryObject, SceneryTap } from './types'
@@ -66,7 +66,7 @@ export interface SpecBounds {
   maxZ: number
 }
 
-const sizeOf = (shape: PartSpec['shape']): Vec3 => (shape.kind === 'box' ? shape.size : shape.kind === 'cylinder' ? [shape.radius * 2, shape.height, shape.radius * 2] : [shape.radius * 2, shape.radius * 2, shape.radius * 2])
+const sizeOf = (shape: PartSpec['shape']): Vec3 => partShapeSize(shape)
 
 /**
  * Bounds of a spec turned `rotationY` about the vertical axis and moved to `position`: the corners of every part (after its own rotation).

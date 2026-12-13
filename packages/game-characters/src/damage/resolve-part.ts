@@ -6,7 +6,7 @@ import { isSegmentId } from '../body/segment-tree'
 import type { SegmentId } from '../body/segment-tree'
 import { distance } from '../body/transform'
 
-const radiusOf = (part: DestructibleSpec['parts'][number]): number => (part.shape.kind === 'box' ? Math.min(...part.shape.size) / 2 : part.shape.radius)
+const radiusOf = (part: DestructibleSpec['parts'][number]): number => (part.shape.kind === 'box' ? Math.min(...part.shape.size) / 2 : part.shape.kind === 'prism' ? part.shape.height / 2 : part.shape.radius)
 
 /**
  * The segment a hit lands on: `hit.part` when the caller resolved it (a segment id, or a region id for its first segment), else the attached

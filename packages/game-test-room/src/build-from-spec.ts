@@ -1,5 +1,6 @@
 import type * as THREE_NS from 'three'
 import type { DestructibleSpec, PartSpec } from '@adatechnology/game-destruction'
+import { prismGeometry } from '@adatechnology/game-shapes-three'
 
 /** Default look of each built-in destruction material (`0xRRGGBB`). */
 export const MATERIAL_COLORS: Record<string, number> = {
@@ -78,6 +79,7 @@ export function buildFromSpec(THREE: typeof THREE_NS, spec: DestructibleSpec, op
     const s = p.shape
     if (s.kind === 'box') geo = new THREE.BoxGeometry(s.size[0], s.size[1], s.size[2])
     else if (s.kind === 'cylinder') geo = new THREE.CylinderGeometry(s.radius, s.radius, s.height, seg)
+    else if (s.kind === 'prism') geo = prismGeometry(THREE, s)
     else geo = new THREE.SphereGeometry(s.radius, seg, Math.max(6, seg - 4))
     const mesh = new THREE.Mesh(geo, materialFor(p))
     mesh.name = p.id

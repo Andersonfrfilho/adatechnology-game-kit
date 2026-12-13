@@ -1,6 +1,7 @@
-import { DEFAULT_BLAST_IMPULSE, reflectedLoad, waveWork } from '@adatechnology/game-contracts'
+import { DEFAULT_BLAST_IMPULSE, outlineArea, reflectedLoad, waveWork } from '@adatechnology/game-contracts'
 import type { WaveLoad, WaveWork, WaveWorkInput } from '@adatechnology/game-contracts'
 import type { BlastCasing } from '@adatechnology/game-contracts'
+import { sidesOf } from './math'
 import type { PartShape, Vec3 } from './types'
 
 export { reflectedLoad, waveWork }
@@ -49,6 +50,8 @@ export function projectedArea(shape: PartShape, toward: Vec3): number {
   const [dx, dy, dz] = [Math.abs(toward[0]), Math.abs(toward[1]), Math.abs(toward[2])]
   if (shape.kind === 'box') return dx * shape.size[1] * shape.size[2] + dy * shape.size[0] * shape.size[2] + dz * shape.size[0] * shape.size[1]
   if (shape.kind === 'cylinder') return Math.PI * shape.radius ** 2 * dy + 2 * shape.radius * shape.height * Math.sqrt(Math.max(0, 1 - dy * dy))
+  // a convex solid shows half the sum of its faces, each by how square it stands to the charge
+  if (shape.kind === 'prism') return dy * outlineArea(shape.outline) + (shape.height / 2) * sidesOf(shape.outline).reduce((t, side) => t + Math.abs(side.nx * toward[0] + side.nz * toward[2]) * side.length, 0)
   return Math.PI * shape.radius ** 2
 }
 
