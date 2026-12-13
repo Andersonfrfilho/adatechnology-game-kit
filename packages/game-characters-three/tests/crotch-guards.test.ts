@@ -4,15 +4,16 @@ import { MANNEQUIN_ROW } from '../src/testing'
 import {
   TURN_RADIUS_MIN,
   azimuthAt,
+  crotchBandTurning,
   crotchBody,
+  foldRadiusOnSurface,
   frontQuarterAt,
   hipExponentOf,
   hipLevels,
-  junctionTurning,
-  saddleFolds,
+  junctionTurningOnSurface,
   spacing,
   superellipseAzimuth,
-  turnRadius,
+  turnRadiusOnSurface,
 } from './helpers/crotch-measure'
 
 /**
@@ -26,32 +27,36 @@ import {
 const BODIES = MANNEQUIN_ROW.map((body) => [body.id, body] as const)
 
 /**
- * The bodies whose surface does not pass g1(b) yet, with the measured reason: a list that only shrinks (a body that passes while on it fails the suite: take it off). The rule is not
- * relaxed for them.
- * - child: the outer edge of the thigh's crotch ring is at 94 mm from the midline, 113 mm at the hips and 102 mm 7 cm under the crotch: the surface has to go out and back in an S along
- *   the side, 21.2 deg/cm against 12.1 anywhere else (the fit of the stations, not the junction: the data of the measures).
- * - full_f, full_m: the front just under and over the iliac crest, at the side (x 14 to 15 cm), where the wide crest ring is held exactly (18.8 against 16.0 and 18.1 against 14.2 deg/cm).
+ * g1 and g3a read the SURFACE of the skin, not its mesh (boneco/medida-guardas.md, 2026-12-13): the limit of Catmull-Clark of the skin's quads, subdivided twice (edge about 2.5 mm) with each vertex
+ * at its limit position and normal (`limitSurfaceOf`, `catmullClarkLimit` of game-shapes), cut by true planes. The first versions read a grid column over a 7.5 mm arc (shorter than the 9 to 10 mm
+ * edge of the grid, and across the one vertex of valence 6 that turns 35 to 67 degrees whatever the body does) and the dihedral of one edge (which halves with every subdivision of the same
+ * shape): they measured the mesh, so a body could pass or fail by how it was cut into quads.
+ *
+ * The window of g1(a) and g3a is 7.5 mm of arc either side, half the sourced radius (1.5 cm), and not the 15 mm that matches the source's scale. On purpose: 15 mm alone reproves the construction
+ * before the new lower trunk (3be2c34b4: the slit and the bar between the thighs) in 5 bodies of 9 (the men's floor of 1.5 cm passes there with 1.55 to 1.68), 7.5 mm in 9 of 9 (1.01 to 1.17
+ * cm there), and on this surface, where the spacing is 2.5 mm, 7.5 mm is no longer shorter than an edge: a kink one cell wide reads as the sharp turn it is.
  */
-const G1B_RED: ReadonlySet<string> = new Set(['child', 'full_f', 'full_m'])
-
 describe('g1: the junction has no crease', () => {
-  it.each(BODIES)('turns the front into the crotch with a radius of curvature not under the sourced bound (1.5 cm men, 2 cm women), for "%s"', (_id, body) => {
+  it.each(BODIES)('turns the front into the crotch with a radius of curvature not under the sourced bound (1.5 cm men, 2 cm women) on the true sections of the surface, for "%s"', (_id, body) => {
     const b = crotchBody(body)
-    const least = turnRadius(b)
+    const least = turnRadiusOnSurface(b)
     b.dispose()
     const bound = TURN_RADIUS_MIN[body.sex]
-    expect(least.value, `the sharpest turn of the front columns in the turn zone (radius ${(least.value * 100).toFixed(2)} cm at x ${least.x.toFixed(3)}, y ${least.y.toFixed(3)}) against the bound ${(bound * 100).toFixed(1)} cm`).toBeGreaterThanOrEqual(bound)
+    expect(least.value, `the sharpest turn of the front on the sagittal and thigh planes in the turn zone (radius ${(least.value * 100).toFixed(2)} cm at x ${least.x.toFixed(3)}, y ${least.y.toFixed(3)}) against the bound ${(bound * 100).toFixed(1)} cm`).toBeGreaterThanOrEqual(bound)
   })
 
-  it.each(BODIES)('turns the front\'s normal outside the turn zone, in the junction band, no faster than anywhere else in the same skin, for "%s"', (id, body) => {
+  it.each(BODIES)('turns the front\'s normal outside the turn zone, in the junction band, no faster than anywhere else in the same skin, on the surface, for "%s"', (id, body) => {
     const b = crotchBody(body)
-    const { outside, rest } = junctionTurning(b)
+    const { outside, rest } = junctionTurningOnSurface(b)
     b.dispose()
-    if (G1B_RED.has(id)) {
-      expect(outside.value > rest.value, `${id} is on the list of g1(b) reds (${outside.value.toFixed(2)} against ${rest.value.toFixed(2)} deg/cm) but passes now: take it off G1B_RED`).toBe(true)
-      return
-    }
-    expect(outside.value, `the most in the band outside the turn zone (${outside.value.toFixed(2)} deg/cm at x ${outside.x.toFixed(3)}, y ${outside.y.toFixed(3)}) against the most in the rest of the skin (${rest.value.toFixed(2)} at x ${rest.x.toFixed(3)}, y ${rest.y.toFixed(3)})`).toBeLessThanOrEqual(rest.value)
+    expect(outside.value, `${id}: the most in the band outside the turn zone (${outside.value.toFixed(2)} deg/cm at x ${outside.x.toFixed(3)}, y ${outside.y.toFixed(3)}) against the most in the rest of the skin (${rest.value.toFixed(2)} at x ${rest.x.toFixed(3)}, y ${rest.y.toFixed(3)})`).toBeLessThanOrEqual(rest.value)
+  })
+
+  it.each(BODIES)('turns the normal across the height of the thigh\'s crotch ring, outside the turn zone, no faster than the rest of the thigh, on the surface, for "%s"', (id, body) => {
+    const b = crotchBody(body)
+    const { across, rest } = crotchBandTurning(b)
+    b.dispose()
+    expect(across.value, `${id}: the most within 12 mm of the crotch ring (${across.value.toFixed(2)} deg/cm at x ${across.x.toFixed(3)}, y ${across.y.toFixed(3)}) against the most in the rest of the thigh (${rest.value.toFixed(2)} at x ${rest.x.toFixed(3)}, y ${rest.y.toFixed(3)})`).toBeLessThanOrEqual(rest.value)
   })
 })
 
@@ -72,12 +77,12 @@ describe('g2: the front is no flatter than the hip section', () => {
 })
 
 describe('g3: the saddle has no notch', () => {
-  it.each(BODIES)('folds sharper than the rest of the skin only where the inner thighs are in contact, and there as a contact fold in the contact plane, for "%s"', (_id, body) => {
+  it.each(BODIES)('bends no sharper than the sourced radius (1.5 cm men, 2 cm women) in the saddle but as a contact fold in the contact plane, on the horizontal sections of the surface, for "%s"', (_id, body) => {
     const b = crotchBody(body)
-    const { notch, rest, half } = saddleFolds(b)
+    const least = foldRadiusOnSurface(b)
     b.dispose()
-    const at = notch.at.map((v) => (v * 1000).toFixed(1)).join(', ')
-    expect(notch.angle, `the sharpest fold that is no contact fold (${notch.angle.toFixed(1)} deg at x, y, z mm ${at}: ${notch.why}) against the rest of the skin (${rest.toFixed(1)}); the contact zone is z within ${(half * 1000).toFixed(0)} mm of the thigh's centre`).toBeLessThanOrEqual(rest)
+    const bound = TURN_RADIUS_MIN[body.sex]
+    expect(least.value, `the sharpest bend that is no contact fold (radius ${(least.value * 100).toFixed(2)} cm at x ${least.x.toFixed(3)}, y ${least.y.toFixed(3)}) against the bound ${(bound * 100).toFixed(1)} cm`).toBeGreaterThanOrEqual(bound)
   })
 
   it.each(BODIES)('spaces neighbouring rings along every column within 2:1, for "%s"', (_id, body) => {

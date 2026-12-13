@@ -1,4 +1,5 @@
 import { ANTHROPOMETRY_REFERENCE, skeleton as pure } from '@adatechnology/game-characters'
+import { applyStencil, catmullClarkLimit, catmullClarkStep } from '@adatechnology/game-shapes'
 import type * as THREE from 'three'
 
 import { namedMesh, posedAt } from './lower-trunk-profile'
@@ -304,17 +305,38 @@ const SMALL = 1e-9
  */
 export const radiusOnColumn = (b: CrotchBody, column: readonly number[], s: number): Placed[] => {
   const p = b.positions
-  const pts = column.map((v) => [p[v * 3]!, p[v * 3 + 1]!, p[v * 3 + 2]!] as const)
+  return radiiAlong(column.map((v) => [p[v * 3]!, p[v * 3 + 1]!, p[v * 3 + 2]!] as const), s, false).map((q) => ({ value: q.value, x: q.at[0], y: q.at[1] }))
+}
+
+export type Point = readonly [number, number, number]
+export type Radius = { readonly value: number; readonly at: Point; /** The smallest |x| of the curve in the window of `s` of arc either side of `at`. */ readonly reach: number }
+
+/**
+ * The radius of curvature (metres) of a polyline at every `s / 4` of arc length: the circumradius of the points `s` of arc either side of the point (a circle gives its own radius, a kink gives
+ * about s over twice the sine of half its turning angle), resampled by arc length so the spacing of the points does not matter. A closed polyline wraps; an open one is read only where both
+ * points exist.
+ */
+export const radiiAlong = (pts: readonly Point[], s: number, closed: boolean): Radius[] => {
+  const m = pts.length
   const arc = [0]
-  for (let i = 1; i < pts.length; i++) arc.push(arc[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1], pts[i]![2] - pts[i - 1]![2]))
-  const at = (t: number): [number, number, number] => {
+  for (let i = 1; i < m + (closed ? 1 : 0); i++) {
+    const a = pts[i - 1]!
+    const c = pts[i % m]!
+    arc.push(arc[i - 1]! + Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]))
+  }
+  const length = arc[arc.length - 1]!
+  const at = (t0: number): Point => {
+    const t = closed ? ((t0 % length) + length) % length : t0
     let i = 1
     while (i < arc.length - 1 && arc[i]! < t) i++
+    const a = pts[i - 1]!
+    const c = pts[i % m]!
     const u = (t - arc[i - 1]!) / Math.max(arc[i]! - arc[i - 1]!, SMALL)
-    return [pts[i - 1]![0] + (pts[i]![0] - pts[i - 1]![0]) * u, pts[i - 1]![1] + (pts[i]![1] - pts[i - 1]![1]) * u, pts[i - 1]![2] + (pts[i]![2] - pts[i - 1]![2]) * u]
+    return [a[0] + (c[0] - a[0]) * u, a[1] + (c[1] - a[1]) * u, a[2] + (c[2] - a[2]) * u]
   }
-  const out: Placed[] = []
-  for (let t = s; t <= arc[arc.length - 1]! - s + 1e-12; t += s / 4) {
+  const out: Radius[] = []
+  const [from, to] = closed ? [0, length - s / 8] : [s, length - s + 1e-12]
+  for (let t = from; t <= to; t += s / 4) {
     const [a, c, d] = [at(t - s), at(t), at(t + s)]
     const ac = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2])
     const cd = Math.hypot(d[0] - c[0], d[1] - c[1], d[2] - c[2])
@@ -322,7 +344,9 @@ export const radiusOnColumn = (b: CrotchBody, column: readonly number[], s: numb
     const u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
     const w = [d[0] - a[0], d[1] - a[1], d[2] - a[2]]
     const area2 = Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!)
-    out.push({ value: area2 < SMALL ? Infinity : (ac * cd * ad) / (2 * area2), x: c[0], y: c[1] })
+    let reach = Math.min(Math.abs(a[0]), Math.abs(c[0]), Math.abs(d[0]))
+    for (let k = -3; k <= 3; k++) reach = Math.min(reach, Math.abs(at(t + (k * s) / 4)[0]))
+    out.push({ value: area2 < SMALL ? Infinity : (ac * cd * ad) / (2 * area2), at: c, reach })
   }
   return out
 }
@@ -417,3 +441,257 @@ export const superellipseAzimuth = (n: number, a: number, front: number, f: numb
 
 /** The heights the front is read at: from the hips level down to the ring the two thighs part at (the pelvis section the sourced exponent is of), every 5 mm, a hair under each. */
 export const hipLevels = (b: CrotchBody): number[] => levels(b.splitY, b.stations.find((st) => st.id === 'torso.hips')!.y).map((y) => y - NUDGE)
+
+/**
+ * The surface the body IS, as opposed to the mesh it is drawn with: the limit of Catmull-Clark of the skin's quads (the cells of the lower trunk's strips, 3456 of them), subdivided twice
+ * (edge about 2.5 mm) with every vertex moved to its limit position and given its limit normal. A guard that reads a grid line of the mesh, or the dihedral angle of one edge, reads the
+ * resolution: the same shape gives 2.25 cm along the grid and 1.17 cm along the same column of the limit (thin_f), the dihedral of an edge halves with each subdivision (64, 28, 13, 8 degrees),
+ * and a column through a vertex of valence 6 turns 35 to 67 degrees in any window because it leaves along the 120 degree edge, which is the topology, not the body (boneco/medida-guardas.md).
+ * It is the limit of the skin as a cage, not of the lower trunk's own cage (the build moves rows after it subdivides).
+ */
+export type LimitSurface = {
+  readonly positions: Float64Array
+  readonly normals: Float64Array
+  /** Three vertex indices per triangle (each quad as two). */
+  readonly triangles: Uint32Array
+  /** The quad edges: neighbours of vertex v are `around[start[v]..start[v + 1]]`. */
+  readonly start: Uint32Array
+  readonly around: Uint32Array
+}
+
+const LIMIT_LEVELS = 2
+const limitCache = new Map<string, LimitSurface>()
+
+/** The quads of the skin of the lower trunk: its strips write each cell as the triangles (a, c, b) and (b, c, d), the cell being a, c, d, b; the caps' fans come after and do not fit. */
+const skinQuads = (b: CrotchBody): number[] => {
+  const index = b.mesh.geometry.index!
+  const quads: number[] = []
+  for (let t = 0; t + 5 < b.mesh.geometry.groups[0]!.count; t += 6) {
+    const [a, c, e] = [index.getX(t), index.getX(t + 1), index.getX(t + 2)]
+    if (index.getX(t + 3) !== e || index.getX(t + 4) !== c) break
+    quads.push(a, c, index.getX(t + 5), e)
+  }
+  return quads
+}
+
+/** The limit surface of a quad cage, after `levels` of subdivision. */
+export const limitSurfaceOfCage = (cage: ArrayLike<number>, vertices: ArrayLike<number>, levels: number): LimitSurface => {
+  let quads = cage
+  let positions = vertices
+  let count = vertices.length / 3
+  for (let level = 0; level < levels; level++) {
+    const step = catmullClarkStep(quads, count)
+    positions = applyStencil(step.stencil, positions)
+    quads = step.quads
+    count = step.count
+  }
+  const limit = catmullClarkLimit(quads, count, positions)
+  const triangles = new Uint32Array((quads.length / 4) * 6)
+  const degree = new Uint32Array(count + 1)
+  for (let f = 0; f < quads.length / 4; f++) {
+    const [a, c, d, e] = [quads[f * 4]!, quads[f * 4 + 1]!, quads[f * 4 + 2]!, quads[f * 4 + 3]!]
+    triangles.set([a, c, d, a, d, e], f * 6)
+    for (const v of [a, c, d, e]) degree[v + 1]! += 2
+  }
+  for (let v = 0; v < count; v++) degree[v + 1] = degree[v + 1]! + degree[v]!
+  const around = new Uint32Array(degree[count]!)
+  const fill = degree.slice(0, count)
+  for (let f = 0; f < quads.length / 4; f++) {
+    for (let i = 0; i < 4; i++) {
+      const v = quads[f * 4 + i]!
+      around[fill[v]!++] = quads[f * 4 + ((i + 1) % 4)]!
+      around[fill[v]!++] = quads[f * 4 + ((i + 3) % 4)]!
+    }
+  }
+  return { positions: limit.positions, normals: limit.normals, triangles, start: degree, around }
+}
+
+export const limitSurfaceOf = (b: CrotchBody): LimitSurface => {
+  const cached = limitCache.get(b.id)
+  if (cached) return cached
+  const surface = limitSurfaceOfCage(skinQuads(b), b.positions, LIMIT_LEVELS)
+  limitCache.set(b.id, surface)
+  return surface
+}
+
+/** The polylines in which the plane `coordinate = value` (0 x, 1 y, 2 z) cuts the limit surface, each with whether it closes on itself. */
+export const sectionOf = (s: LimitSurface, coordinate: 0 | 1 | 2, value: number): { points: Point[]; closed: boolean }[] => {
+  const p = s.positions
+  const count = p.length / 3
+  const place = new Map<number, Point>()
+  const next = new Map<number, number[]>()
+  const cut = (a: number, c: number): number => {
+    const key = Math.min(a, c) * count + Math.max(a, c)
+    if (!place.has(key)) {
+      const u = (value - p[a * 3 + coordinate]!) / (p[c * 3 + coordinate]! - p[a * 3 + coordinate]!)
+      place.set(key, [p[a * 3]! + (p[c * 3]! - p[a * 3]!) * u, p[a * 3 + 1]! + (p[c * 3 + 1]! - p[a * 3 + 1]!) * u, p[a * 3 + 2]! + (p[c * 3 + 2]! - p[a * 3 + 2]!) * u])
+    }
+    return key
+  }
+  for (let t = 0; t < s.triangles.length; t += 3) {
+    const v = [s.triangles[t]!, s.triangles[t + 1]!, s.triangles[t + 2]!]
+    const side = v.map((i) => p[i * 3 + coordinate]! < value)
+    if (side[0] === side[1] && side[1] === side[2]) continue
+    // the one vertex alone on its side, and the two edges that leave it
+    const lone = side[0] !== side[1] ? (side[0] !== side[2] ? 0 : 1) : 2
+    const [a, c] = [cut(v[lone]!, v[(lone + 1) % 3]!), cut(v[lone]!, v[(lone + 2) % 3]!)]
+    next.set(a, [...(next.get(a) ?? []), c])
+    next.set(c, [...(next.get(c) ?? []), a])
+  }
+  const seen = new Set<number>()
+  const out: { points: Point[]; closed: boolean }[] = []
+  const walk = (first: number): { points: Point[]; closed: boolean } => {
+    const points: Point[] = []
+    let before = -1
+    let key = first
+    let closed = false
+    for (;;) {
+      seen.add(key)
+      points.push(place.get(key)!)
+      const to = next.get(key)!.find((k) => k !== before && !seen.has(k))
+      if (to === undefined) {
+        closed = next.get(key)!.includes(first) && key !== first && points.length > 2
+        break
+      }
+      before = key
+      key = to
+    }
+    return { points, closed }
+  }
+  for (const [key, links] of next) if (links.length === 1 && !seen.has(key)) out.push(walk(key))
+  for (const key of next.keys()) if (!seen.has(key)) out.push(walk(key))
+  return out
+}
+
+/**
+ * g1(a) on the surface: the smallest radius of curvature (metres) of the front-to-crotch turn, read on the true sections of the limit surface (the sagittal plane and the planes through the
+ * thigh at 0.25, 0.5, 0.75 and 0.95 of its half breadth), inside the turn zone, on the front half. The circle is of the points `TURN_WINDOW` of arc either side.
+ * The window is 7.5 mm, half of the sourced radius (1.5 cm men): where the surface's own spacing is 2.5 mm that reads a kink as the sharp turn it is and a true arc of the sourced radius
+ * as 1.5 cm over 2 (the window of a circle of radius R only gives R back if it spans a useful part of it, and 15 mm, the scale of the source, spans 1 rad of it). Stricter than the source
+ * on purpose: 15 mm alone separates the construction before the new lower trunk (3be2c34b4, the slit and the bar) from this one in only 5 bodies of 9 (the men's 1.5 cm floor passes
+ * 1.55 to 1.68 cm), 7.5 mm in 9 of 9 (1.01 to 1.17 cm there, 2.07 to 3.18 here).
+ */
+export const TURN_WINDOW = 0.0075
+export const turnRadiusOnSurface = (b: CrotchBody): Placed => {
+  const surface = limitSurfaceOf(b)
+  let least: Placed = { value: Infinity, x: NaN, y: NaN }
+  for (const share of [0, 0.25, 0.5, 0.75, 0.95]) {
+    for (const { points, closed } of sectionOf(surface, 0, share * b.thighHalf)) {
+      for (const q of radiiAlong(points, TURN_WINDOW, closed)) {
+        if (q.at[2] >= b.zCentre && inTurnZone(b, q.at[0], q.at[1]) && q.value < least.value) least = { value: q.value, x: q.at[0], y: q.at[1] }
+      }
+    }
+  }
+  return least
+}
+
+/**
+ * g3a on the surface: the smallest radius of curvature (metres) of a fold of the saddle that is no contact fold, read on horizontal sections of the limit surface every 2.5 mm from `margin`
+ * under the crotch to `margin` over the split, on the points closer to the midline than a thigh's half breadth. A contact fold is one whose apex (the point of the window nearest the
+ * midline) is in the plane of contact (at most half a millimetre from the thigh's inner edge): the two inner thighs touching bend there by 127 to 166 degrees, as the anatomy does. Any
+ * other bend must keep the sourced radius. Window 7.5 mm (TURN_WINDOW), and not 15, which reads the groove at the front between the thighs (anatomical, 1.04 to 3.8 cm).
+ * The old reading, the dihedral of an edge, halved with each subdivision of the same shape.
+ */
+export const foldRadiusOnSurface = (b: CrotchBody): Placed => {
+  const surface = limitSurfaceOf(b)
+  let least: Placed = { value: Infinity, x: NaN, y: NaN }
+  for (let y = b.crotchY - b.margin; y <= b.splitY + b.margin; y += 0.0025) {
+    for (const { points, closed } of sectionOf(surface, 1, y)) {
+      for (const q of radiiAlong(points, TURN_WINDOW, closed)) {
+        if (Math.abs(q.at[0]) < b.thighHalf && q.reach > b.innerX + PLANE && q.value < least.value) least = { value: q.value, x: q.at[0], y }
+      }
+    }
+  }
+  return least
+}
+
+/** Degrees of normal turning per centimetre of the surface along the vertical (the steepest line up) at each vertex of the limit surface, over the neighbours within `TURN_REACH` (1 cm, the spacing the old columns had): the border's own vertices have no normal and are not counted; left out where the rest do not span the surface in both directions. */
+const TURN_REACH = 0.01
+export const turningField = (b: CrotchBody, accept: (x: number, y: number, z: number) => boolean): Placed[] => turningOf(limitSurfaceOf(b), accept)
+
+export const turningOf = (surface: LimitSurface, accept: (x: number, y: number, z: number) => boolean): Placed[] => {
+  const { positions: p, normals: n, start, around } = surface
+  const out: Placed[] = []
+  const mark = new Int32Array(p.length / 3).fill(-1)
+  for (let v = 0; v < p.length / 3; v++) {
+    if (!accept(p[v * 3]!, p[v * 3 + 1]!, p[v * 3 + 2]!) || Number.isNaN(n[v * 3]!)) continue
+    // the neighbours within reach, walking the quads' edges
+    const near = [v]
+    mark[v] = v
+    for (let i = 0; i < near.length; i++) {
+      for (let k = start[near[i]!]!; k < start[near[i]! + 1]!; k++) {
+        const w = around[k]!
+        if (mark[w] === v) continue
+        mark[w] = v
+        if (Math.hypot(p[w * 3]! - p[v * 3]!, p[w * 3 + 1]! - p[v * 3 + 1]!, p[w * 3 + 2]! - p[v * 3 + 2]!) <= TURN_REACH) near.push(w)
+      }
+    }
+    // the tangent frame: u up the surface, w across it
+    const nv = [n[v * 3]!, n[v * 3 + 1]!, n[v * 3 + 2]!]
+    const up = [-nv[1]! * nv[0]!, 1 - nv[1]! * nv[1]!, -nv[1]! * nv[2]!]
+    const ul = Math.hypot(up[0]!, up[1]!, up[2]!)
+    if (ul < 0.2) continue
+    const u = up.map((c) => c / ul)
+    const w = [nv[1]! * u[2]! - nv[2]! * u[1]!, nv[2]! * u[0]! - nv[0]! * u[2]!, nv[0]! * u[1]! - nv[1]! * u[0]!]
+    let aa = 0
+    let ab = 0
+    let bb = 0
+    let ac = 0
+    let bc = 0
+    let ad = 0
+    let bd = 0
+    for (const j of near.slice(1)) {
+      if (Number.isNaN(n[j * 3]!)) continue
+      const d = [p[j * 3]! - p[v * 3]!, p[j * 3 + 1]! - p[v * 3 + 1]!, p[j * 3 + 2]! - p[v * 3 + 2]!]
+      const dn = [n[j * 3]! - nv[0]!, n[j * 3 + 1]! - nv[1]!, n[j * 3 + 2]! - nv[2]!]
+      const [x, y] = [d[0]! * u[0]! + d[1]! * u[1]! + d[2]! * u[2]!, d[0]! * w[0]! + d[1]! * w[1]! + d[2]! * w[2]!]
+      const [c, e] = [dn[0]! * u[0]! + dn[1]! * u[1]! + dn[2]! * u[2]!, dn[0]! * w[0]! + dn[1]! * w[1]! + dn[2]! * w[2]!]
+      aa += x * x
+      ab += x * y
+      bb += y * y
+      ac += x * c
+      bc += y * c
+      ad += x * e
+      bd += y * e
+    }
+    const det = aa * bb - ab * ab
+    // the neighbours must spread over the surface in both directions: the smaller spread of the two at least a tenth of the larger
+    const spread = (aa + bb) / 2
+    if (near.length < 4 || det < (spread * spread) / 4 * 0.04) continue
+    // dn/ds along u by least squares: the first column of the map from a step on the surface to the turn of the normal
+    const along = (ax: number, ay: number): number => (bb * ax - ab * ay) / det
+    const turn = Math.hypot(along(ac, bc), along(ad, bd))
+    out.push({ value: ((turn * 180) / Math.PI) * CM, x: p[v * 3]!, y: p[v * 3 + 1]! })
+  }
+  return out
+}
+
+/** True where a station of a thigh (the rings the measures fit) is within 15 mm of the height: the surface turns there because the stations are held, not at a junction. */
+const nearThighStation = (b: CrotchBody, y: number): boolean => b.stations.some((s) => s.side !== undefined && Math.abs(s.y - y) < 0.015)
+
+/**
+ * g1(b) on the surface: how fast the normal turns per centimetre along the vertical normal section of the limit surface (`turningField`), on the front columns' footprint (the front half, as
+ * far out as the columns reach), in the junction band (the waist down to 5 cm under the crotch) outside the turn zone, against the rest of the same skin (the trunk above the waist, the
+ * thigh from 6 cm under the crotch down away from the stations). The worst place of each, with where it is.
+ */
+export const junctionTurningOnSurface = (b: CrotchBody) => {
+  const p = b.positions
+  let reach = 0
+  for (const column of frontColumns(b)) for (const v of column) reach = Math.max(reach, Math.abs(p[v * 3]!))
+  const bandFrom = b.crotchY - 0.05
+  const all = turningField(b, (x, _y, z) => z >= b.zCentre && Math.abs(x) <= reach)
+  const outside = all.filter((q) => q.y >= bandFrom && q.y <= b.waistY && !inTurnZone(b, q.x, q.y))
+  const rest = all.filter((q) => q.y > b.waistY || (q.y < bandFrom - H && !nearThighStation(b, q.y)))
+  return { outside: worst(outside), rest: worst(rest), atCrest: b.crestY === undefined ? undefined : worst(all.filter((q) => Math.abs(q.y - b.crestY!) <= 0.003)) }
+}
+
+/**
+ * The band at the height of the thigh's crotch ring (12 mm either side) outside the turn zone, all round the thigh, against the rest of the thigh (from the margin under the crotch down,
+ * away from the stations): how fast the normal turns per centimetre on the limit surface, the worst place of each.
+ */
+export const crotchBandTurning = (b: CrotchBody) => {
+  const thigh = turningField(b, (x, y) => x > 0 && y <= b.crotchY + 0.012)
+  const across = thigh.filter((q) => Math.abs(q.y - b.crotchY) <= 0.012 && !inTurnZone(b, q.x, q.y))
+  const rest = thigh.filter((q) => q.y < b.crotchY - b.margin && !nearThighStation(b, q.y))
+  return { across: worst(across), rest: worst(rest) }
+}
