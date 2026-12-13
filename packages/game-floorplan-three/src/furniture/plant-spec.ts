@@ -3,7 +3,7 @@
 // comes by option (`vegetationSpecies` of `furnitureSpec`), and a plant asked for without it fails (`MissingVegetationSpeciesError`).
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import type { JointSpec, PartSpec } from '@adatechnology/game-contracts'
-import { generate, plantDestructibleSpec, plantPartId, plantSectionPrefix } from '@adatechnology/game-vegetation'
+import { fitPlacement, generate, plantBounds, plantDestructibleSpec, plantPartId, plantSectionPrefix } from '@adatechnology/game-vegetation'
 import type { PlantSection } from '@adatechnology/game-vegetation'
 import { createPlantObject, createVegetationMaterials } from '@adatechnology/game-vegetation/three'
 import type * as THREE_NS from 'three'
@@ -75,10 +75,11 @@ export function withPlanterPlants(result: FurnitureSpecResult, { type, seed, spe
   const species = houseVegetationMaps().VEG_PLANTER[type]
   if (!species || species.length === 0) return result
   const { toSpec } = lentSpecies(pack, type)
-  const sections: PlantSection[] = planterPlants({ species, w: result.size.w, d: result.size.d, seed: `furniture_${type}_${seed}` }).map((placement) => ({
-    plant: generate(toSpec(placement.species), { seed: placement.seed, species: placement.species, scale: placement.scale }),
-    offset: [placement.x, PLANTER_SOIL_TOP, placement.z],
-  }))
+  const sections: PlantSection[] = planterPlants({ species, w: result.size.w, d: result.size.d, seed: `furniture_${type}_${seed}` }).map((scattered) => {
+    const options = { seed: scattered.seed, species: scattered.species }
+    const placement = fitPlacement(scattered, plantBounds(toSpec(scattered.species), options).radius)
+    return { plant: generate(toSpec(placement.species), { ...options, scale: placement.scale }), offset: [placement.x, PLANTER_SOIL_TOP, placement.z] }
+  })
   if (sections.length === 0) return result
   const plants = plantDestructibleSpec(sections, { name: type })
   const soil = soilPartOf(result.spec.parts)

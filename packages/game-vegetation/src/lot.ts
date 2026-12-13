@@ -1,5 +1,6 @@
 import type { Condition, GenerateOptions, Lod, MeshData, PartKind, PieceKind, Placement, PlantMesh, PlantSpec, Season, Vec3 } from './types'
 import type { MaterialKey } from './destruction'
+import { fitPlacement } from './fit'
 import { generate, plantBounds } from './generate'
 import { MeshBuilder } from './geometry/builder'
 import { separateFaces } from './geometry/separate'
@@ -151,8 +152,11 @@ export function buildLot(placements: Placement[], resolveSpec: (id: string) => P
   const kept: { plantIndex: number; e: (typeof entries)[number] }[] = []
   for (let pi = 0; pi < entries.length; pi++) {
     const e = entries[pi]
-    const { p, plant, dropped } = e
+    const { plant, dropped } = e
     if (dropped) continue
+    // fitted to the mesh that is drawn (its seed and LOD), after the budget chose it
+    const p = fitPlacement(e.p, plant.bounds.radius)
+    e.p = p
     kept.push({ plantIndex: pi, e })
     lodCounts[plant.lod]++
     const { parts } = plant
