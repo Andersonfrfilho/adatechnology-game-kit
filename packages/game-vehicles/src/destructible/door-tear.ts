@@ -135,6 +135,12 @@ export class DoorTears {
     return this.batch?.due.get(id)
   }
 
+  /** The last frame the job in flight still reads or changes the body in (its dent, its leaves' cuts): a cut made on the body after it cannot make the job stale. 0 with no job. */
+  settledAt(): number {
+    const b = this.batch
+    return b ? Math.max(b.dentDue, ...b.due.values()) : 0
+  }
+
   /** Whether the leaf's cut must be made again: a mesh it reads (its meshes and the body's skin) changed since the snapshot, or a leaf before it was dropped. */
   mustRedo(id: string): boolean {
     const b = this.batch

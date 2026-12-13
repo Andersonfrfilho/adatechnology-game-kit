@@ -32,8 +32,6 @@ function countingWorkers(): WorkerCoordinator & { submits: number; cancels: numb
 }
 
 const ids: readonly string[] = fleetVehicleIds
-/** Models whose job is still dropped by a blast's walk through `hit explosive` (a bed's gate cuts the body once more after its skin, `cutLid`): the debt only shrinks. */
-const STALE_DEBT = new Set(['midsize_pickup', 'apc_6x6'])
 
 describe('a blast makes one job per car and never makes it again', () => {
   for (const [name, scenario] of Object.entries(SCENARIOS)) {
@@ -54,7 +52,7 @@ describe('a blast makes one job per car and never makes it again', () => {
         const s = d.doorTears()!
         jobs += s.submitted
         // a leaf torn by a later wave of the same fire (a lid, a cascade) is a job of its own, carrying the leaves still waiting (`redone`); what is never allowed is a job dropped because the body changed under it (`stale`)
-        if (s.stale && !(name === 'hit explosive' && STALE_DEBT.has(model))) faults.push(`${model}: submitted ${s.submitted}, stale ${s.stale}, redone ${s.redone}, cancelled ${workers.cancels}`)
+        if (s.stale) faults.push(`${model}: submitted ${s.submitted}, stale ${s.stale}, redone ${s.redone}, cancelled ${workers.cancels}`)
         d.dispose?.()
       }
       expect(faults).toEqual([])
@@ -81,5 +79,25 @@ describe('a blast makes one job per car and never makes it again', () => {
     }
     expect(faults).toEqual([])
     expect(jobs).toBeGreaterThan(0)
+  }, 600000)
+
+  it('a leaf outside the job (a bed\'s gate) torn and cut while the job is in flight does not make it again, its cut waits for the job\'s last change of the body', () => {
+    const faults: string[] = []
+    for (const model of ids) {
+      const kit = makeFleetKit('en')
+      const item = buildVehicleItem(kit, model)
+      const workers = countingWorkers()
+      const d = createVehicleDestructible(kit, item.vehicle, { id: model, frame: item.root, workers })
+      // the walk of `hit explosive`: a blast at a door, then at the lid (a bed's gate is cut on the body too, a leaf the job has no spec for)
+      for (const role of ['door', 'lid']) {
+        const id = d.model.parts.find((p) => p.role === role)?.id
+        if (id) d.hit({ type: 'explosive', point: d.partWorldCenter(id), energy: 400000, radius: 3 })
+      }
+      for (let i = 0; i < 90; i++) d.update!(DT)
+      const s = d.doorTears()!
+      if (s.stale || workers.cancels) faults.push(`${model}: submitted ${s.submitted}, stale ${s.stale}, redone ${s.redone}, cancelled ${workers.cancels}`)
+      d.dispose?.()
+    }
+    expect(faults).toEqual([])
   }, 600000)
 })

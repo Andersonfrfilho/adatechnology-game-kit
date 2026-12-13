@@ -440,7 +440,7 @@ export class VehicleVisuals implements CreaseWork {
   }
   /** The step that hangs a leaf's skin on this thread, cutting it there (no worker, or a leaf the cut ahead cannot take), and the throw after it. */
   private skinStep(p: PartDef, piv: Object3D, go: () => void): void {
-    this.toLater(
+    this.toLaterAfterJob(
       'skin',
       p.id,
       CONSEQUENCE_WEIGHT.skin,
@@ -460,6 +460,20 @@ export class VehicleVisuals implements CreaseWork {
   private toLater(kind: keyof typeof CONSEQUENCE_WEIGHT, key: string, units: number, run: () => void, defers = false, count?: number): void {
     const q = this.later!
     q.push(kind, key, units, defers ? () => this.deferInto(q, run) : run, count)
+  }
+  /**
+   * A step that cuts the body (a leaf the job has no spec for, a panel torn off): the job in flight photographed that body and dents and cuts it by the photograph, so the step
+   * waits for the job's last change of the body (`settledAt`, asked again when it runs: a job made again moves it) and cuts the dented body, as a door's cut does. A cut inside the
+   * window makes the job stale, and it is made again with its leaves hung a window later.
+   */
+  private toLaterAfterJob(kind: keyof typeof CONSEQUENCE_WEIGHT, key: string, units: number, run: () => void, defers = false, count?: number): void {
+    const q = this.later!
+    const go = (): void => {
+      const at = this.tears.settledAt()
+      if (at < q.now()) return run()
+      q.pushFrom(kind, key, at + 1, units, defers ? () => this.deferInto(q, go) : go, undefined, count)
+    }
+    this.toLater(kind, key, units, go, defers, count)
   }
   /**
    * The edges, trim and strip of a door whose skin was just hung (with the hinge closed): at once, or, while consequences are queued, the scan of the
@@ -1904,7 +1918,7 @@ export class VehicleVisuals implements CreaseWork {
   }
   /** Moves the panel of a lost zone out of the body (the kit's torn-off look). */
   tearOff(p: PartDef): void {
-    if (this.deferring) return this.toLater('part', p.id, CONSEQUENCE_WEIGHT.part, () => this.tearOff(p))
+    if (this.deferring) return this.toLaterAfterJob('part', p.id, CONSEQUENCE_WEIGHT.part, () => this.tearOff(p))
     const z = this.zone(p)
     if (!z) return
     const dirty = new Set<Obj>()
