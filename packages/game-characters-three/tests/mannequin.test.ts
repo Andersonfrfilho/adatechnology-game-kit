@@ -6,7 +6,7 @@ import { coincidentFacesOf, describeCoincidentFaces } from '@adatechnology/game-
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
-import { HAIR_STYLES, createMannequin } from '../src/mannequin'
+import { HAIR_STYLES, MANNEQUIN_COLORS, createMannequin } from '../src/mannequin'
 import type { Mannequin } from '../src/mannequin'
 import { MANNEQUIN_ROW } from '../src/testing'
 
@@ -445,6 +445,23 @@ describe('mannequin parts', () => {
     expect(palm.max.x - palm.min.x).toBeGreaterThanOrEqual(hand.thickness * 1.1 - 1e-3)
     expect(palm.max.z - palm.min.z).toBeGreaterThanOrEqual(hand.breadth - 1e-3)
     mannequin.dispose()
+  })
+
+  it('has one skin colour: every skin piece (trunk, chest, pelvis, limbs, neck, hands, feet, head) is the body colour, so no piece reads as a garment', () => {
+    for (const id of ['average_f', 'average_m']) {
+      const { mannequin } = built(MANNEQUIN_ROW.find((body) => body.id === id)!)
+      const skinNames = /^(skin:|cranium$|jaw$|ear$|nose-)/
+      let seen = 0
+      mannequin.root.traverse((object) => {
+        const mesh = object as THREE.Mesh
+        if (!mesh.isMesh || !skinNames.test(object.name)) return
+        const material = Array.isArray(mesh.material) ? mesh.material[0]! : mesh.material
+        expect((material as THREE.MeshStandardMaterial).color.getHex(), object.name).toBe(MANNEQUIN_COLORS.body)
+        seen++
+      })
+      expect(seen).toBeGreaterThan(20)
+      mannequin.dispose()
+    }
   })
 
   it('draws the spine seams dark: the cut ends of the spine pieces and their cores', () => {

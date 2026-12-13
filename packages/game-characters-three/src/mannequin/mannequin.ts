@@ -375,7 +375,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const up = TRAPEZIUS_OF_NECK * neckLength * u
           rings.push({ y: last.y + up, breadth: lerp(last.breadth, TRAPEZIUS_INSIDE * S.neck.breadth), depth: lerp(last.depth, TRAPEZIUS_INSIDE * S.neck.depth), shape: lerp(last.shape ?? 2, S.neck.shape), cz: lerp(last.cz ?? 0, neckCentre(m.cervicaleHeight + up)) })
         }
-        thoracicSkin = kit.skin(node, rings, 'ribs', { start: 'dark', name: 'skin:thoracic', segments: lowerTop?.length })
+        thoracicSkin = kit.skin(node, rings, 'body', { start: 'dark', name: 'skin:thoracic', segments: lowerTop?.length })
         break
       }
       case 'neck': {

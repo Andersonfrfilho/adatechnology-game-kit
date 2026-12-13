@@ -129,7 +129,7 @@ export const createFace = (input: FaceInput) => {
 
   /** Draws the cranium (the head surface above the jaw line), brows, nose, upper lip, ears and the dark of the mouth under the head node; returns the eyelid groups. */
   const drawHead = (THREE: Three, kit: MannequinKit, node: THREE_NS.Object3D, eyeSides: readonly { x: number; name: string }[]): THREE_NS.Group[] => {
-    kit.mesh(node, halvesOf(THREE).cranium, 'face', [0, 0, 0], 'cranium').userData.rings = headRings()
+    kit.mesh(node, halvesOf(THREE).cranium, 'body', [0, 0, 0], 'cranium').userData.rings = headRings()
     // the inside of the mouth, seen when the jaw opens: a dark volume inside the skin
     kit.ellipsoid(node, [0, yMouth * 0.55, 0.3 * mouthZ], [0.42 * halfBreadth(yMouth), 0.45 * Math.abs(yMouth), 0.55 * mouthZ], 'dark', 'mouth')
     const lids: THREE_NS.Group[] = []
@@ -147,19 +147,19 @@ export const createFace = (input: FaceInput) => {
       lids.push(lid)
       const earSemi: V3 = [0.022 * height, 0.136 * height, 0.077 * height]
       const sign = side.x >= 0 ? 1 : -1
-      kit.ellipsoid(node, [sign * (halfBreadth(0) + 0.2 * earSemi[0]), 0, -0.07 * height], earSemi, 'face', 'ear')
+      kit.ellipsoid(node, [sign * (halfBreadth(0) + 0.2 * earSemi[0]), 0, -0.07 * height], earSemi, 'body', 'ear')
     }
     const noseTip = eye.y - (eye.y - yMouth) * 0.5
     const noseTop = eye.y + 0.3 * R
-    kit.ellipsoid(node, [0, (noseTop + noseTip) / 2, facePlane + 0.35 * R], [0.55 * R, (noseTop - noseTip) / 2 + 0.3 * R, 0.95 * R], 'face', 'nose-bridge')
-    kit.ellipsoid(node, [0, noseTip, facePlane + 1.35 * R], [0.85 * R, 0.7 * R, 0.9 * R], 'face', 'nose-tip')
-    for (const sign of [1, -1]) kit.ellipsoid(node, [sign * 0.75 * R, noseTip + 0.1 * R, facePlane + 0.5 * R], [0.5 * R, 0.55 * R, 0.7 * R], 'face', 'nose-wing')
+    kit.ellipsoid(node, [0, (noseTop + noseTip) / 2, facePlane + 0.35 * R], [0.55 * R, (noseTop - noseTip) / 2 + 0.3 * R, 0.95 * R], 'body', 'nose-bridge')
+    kit.ellipsoid(node, [0, noseTip, facePlane + 1.35 * R], [0.85 * R, 0.7 * R, 0.9 * R], 'body', 'nose-tip')
+    for (const sign of [1, -1]) kit.ellipsoid(node, [sign * 0.75 * R, noseTip + 0.1 * R, facePlane + 0.5 * R], [0.5 * R, 0.55 * R, 0.7 * R], 'body', 'nose-wing')
     kit.ellipsoid(node, [0, yMouth + 0.32 * R, facePlane + 0.1 * R], [1.7 * R, 0.32 * R, 0.6 * R], 'lid', 'lip-upper')
     return lids
   }
   /** The jaw under its node: the lower face and the lower lip. */
   const drawJaw = (THREE: Three, kit: MannequinKit, node: THREE_NS.Object3D): void => {
-    kit.mesh(node, halvesOf(THREE).jaw, 'face', [0, 0, 0], 'jaw')
+    kit.mesh(node, halvesOf(THREE).jaw, 'body', [0, 0, 0], 'jaw')
     kit.ellipsoid(node, [0, yMouth - 0.36 * R, facePlane + 0.1 * R], [1.5 * R, 0.36 * R, 0.6 * R], 'lid', 'lip-lower')
   }
 

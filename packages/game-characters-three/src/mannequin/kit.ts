@@ -5,16 +5,14 @@ import type { Ring } from './loft'
 export type MannequinColors = {
   readonly body: number
   readonly joint: number
-  readonly ribs: number
-  readonly face: number
   readonly lid: number
   readonly hair: number
   readonly dark: number
   readonly eye: number
   readonly pupil: number
 }
-/** Neutral wood and grey, the joints in a contrasting tone. */
-export const MANNEQUIN_COLORS: MannequinColors = { body: 0xb8afa2, joint: 0x2d6e8e, ribs: 0xd6cdbd, face: 0xb8afa2, lid: 0xa59c8f, hair: 0x5b4632, dark: 0x1c1c1c, eye: 0xf2f2f2, pupil: 0x101010 }
+/** One skin colour (`body`) for every piece of skin; the joints in a contrasting tone; `lid` is the slightly darker feature tone of the eyelids and lips, not a skin piece. */
+export const MANNEQUIN_COLORS: MannequinColors = { body: 0xb8afa2, joint: 0x2d6e8e, lid: 0xa59c8f, hair: 0x5b4632, dark: 0x1c1c1c, eye: 0xf2f2f2, pupil: 0x101010 }
 
 export type ColorKey = keyof MannequinColors
 export type V3 = readonly [number, number, number]
