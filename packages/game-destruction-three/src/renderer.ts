@@ -45,7 +45,7 @@ import { RebarCages } from './rebar'
 import { HingeBars } from './hinge-bars'
 import { partHintOf, specFrameInverse } from './spec'
 import { surfaceOf } from './friction'
-import { kitOriginOf, markKitOrigin } from '@adatechnology/game-contracts'
+import { kitOriginOf, markKitOrigin, outlineArea } from '@adatechnology/game-contracts'
 import { debrisColor, debrisLook, fragmentTone, TEAR_CALIBERS } from '@adatechnology/game-destruction'
 import { familyPlay, HitPoints } from './debris-events'
 import type { FamilyPlay } from './debris-events'
@@ -1029,6 +1029,17 @@ class Renderer implements DestructionRenderer {
         } else if (s.kind === 'cylinder') {
           inside = Math.hypot(l.x, l.z) <= s.radius && Math.abs(l.y) <= s.height / 2
           vol = Math.PI * s.radius * s.radius * s.height
+        } else if (s.kind === 'prism') {
+          // inside its convex outline: on the same side of every edge, whichever way round it goes
+          let below = 0, above = 0
+          for (let k = 0; k < s.outline.length; k++) {
+            const a = s.outline[k]!, b = s.outline[(k + 1) % s.outline.length]!
+            const turn = (b[0] - a[0]) * (l.z - a[1]) - (b[1] - a[1]) * (l.x - a[0])
+            if (turn < 0) below++
+            else if (turn > 0) above++
+          }
+          inside = (below === 0 || above === 0) && Math.abs(l.y) <= s.height / 2
+          vol = outlineArea(s.outline) * s.height
         } else {
           inside = l.length() <= s.radius
           vol = (4 / 3) * Math.PI * s.radius ** 3

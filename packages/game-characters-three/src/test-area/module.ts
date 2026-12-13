@@ -2,6 +2,7 @@ import { createCharacters, createRng } from '@adatechnology/game-characters'
 import type { CharacterKit, DamageCharacter, GaitProfile } from '@adatechnology/game-characters'
 import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID } from '@adatechnology/game-contracts'
 import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ModuleScenario, TestableItem, TestableModule } from '@adatechnology/game-contracts'
+import { prismGeometry } from '@adatechnology/game-shapes-three'
 
 import { createCharacterSound } from '../audio/sound'
 import type { CharacterSound } from '../audio/sound'
@@ -223,7 +224,7 @@ export function createCharactersTestModule(options: CharactersTestOptions = {}):
     if (layer === 'capsules') {
       for (const part of entry.character.describe().parts) {
         const shape = part.shape
-        const geometry = shape.kind === 'sphere' ? new three.SphereGeometry(shape.radius, 8, 6) : shape.kind === 'cylinder' ? new three.CylinderGeometry(shape.radius, shape.radius, shape.height, 8, 1) : new three.BoxGeometry(...shape.size)
+        const geometry = shape.kind === 'sphere' ? new three.SphereGeometry(shape.radius, 8, 6) : shape.kind === 'cylinder' ? new three.CylinderGeometry(shape.radius, shape.radius, shape.height, 8, 1) : shape.kind === 'prism' ? prismGeometry(three, shape) : new three.BoxGeometry(...shape.size)
         const mesh = new three.Mesh(geometry, material)
         mesh.position.set(...part.position)
         if (part.rotation) mesh.rotation.set(...part.rotation)

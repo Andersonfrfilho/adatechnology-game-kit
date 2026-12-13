@@ -1,3 +1,4 @@
+import { outlineArea } from '@adatechnology/game-contracts'
 import type { DestructibleSpec, JointSpec, PartSpec } from '@adatechnology/game-contracts'
 import type { PlantMesh, PlantPiece, Vec3 } from './types'
 import { resolveMaterialIds, type MaterialIds } from './destruction'
@@ -87,7 +88,7 @@ function shapeOf(view: PieceView, size: Vec3): { shape: PartSpec['shape']; rotat
 }
 
 const shapeVolume = (shape: PartSpec['shape']): number =>
-  shape.kind === 'box' ? shape.size[0] * shape.size[1] * shape.size[2] : shape.kind === 'cylinder' ? Math.PI * shape.radius * shape.radius * shape.height : (4 / 3) * Math.PI * shape.radius ** 3
+  shape.kind === 'box' ? shape.size[0] * shape.size[1] * shape.size[2] : shape.kind === 'cylinder' ? Math.PI * shape.radius * shape.radius * shape.height : shape.kind === 'prism' ? outlineArea(shape.outline) * shape.height : (4 / 3) * Math.PI * shape.radius ** 3
 
 function fillOf(view: PieceView, material: string): number {
   if (view.sub === 'spines') return 0.02

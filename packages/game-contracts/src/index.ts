@@ -62,6 +62,7 @@ export type {
   ToolKind,
   Vec3,
 } from './destruction'
+export { isConvexOutline, outlineArea, partShapeSize } from './destruction'
 export type { BusyOptions, BusySink, BusyTask } from './busy'
 export { blastShove, DEFAULT_BLAST_SHOVE } from './blast-shove'
 export { chargeFireball, fireballDose, fuelFireball, ignitionDose } from './fireball'

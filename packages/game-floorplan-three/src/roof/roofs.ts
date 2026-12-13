@@ -12,7 +12,7 @@ export function installRoofRoofs(K: Kernel, shared: Shared): void {
   const slabs = (...a: Parameters<Kernel['slabs']>): ReturnType<Kernel['slabs']> => K.slabs(...a);
   function roofs(): void {
     const R: HouseRecord = shared.ctx.r, F = R.facade, C = shared.ctx.colors, nA = R.floors.length, type = F.roof; cursor.group = 'roof';
-    const roofRects: RoofRect[] = shared.ctx.roofRects = []; shared.ctx.eaveBoxes = undefined;
+    const roofRects: RoofRect[] = shared.ctx.roofRects = []; shared.ctx.eaveBoxes = undefined; shared.ctx.roofPortions = new Map();
     const G: GutterConfig = shared.ctx.gutter = gutterConfig(); G.ncond = 0; G.nbuz = 0; G.bz = new Set(); shared.ctx.gutterInfo = { gutters: [], downpipes: [], drains: [] };
     const roofColor = C.roof != null ? C.roof : 0xa8543a, gable = (Number(R.seed) | 0) % 2 === 0;
     for (let f = 0; f < nA; f++) {
@@ -56,6 +56,7 @@ export function installRoofRoofs(K: Kernel, shared: Shared): void {
       if (G.on) gutter(type, 0, x0, z0, x1, z1, yb, [0, 0, 0, 0], true);
     }
     tankCastle(type, roofColor);
+    K.finishRoofPortions();
   }
   // the water tank's castle (res.waterTank.castle): where the house's roof is too low for the tank, four plastered walls rise from the ceiling slab round it
   // to their bond beam and carry a hipped roof of their own, of the house's tiles (its timber comes with the construction stages' roof framing)

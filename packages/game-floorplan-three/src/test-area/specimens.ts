@@ -1,4 +1,4 @@
-import { shapeGeometries } from '@adatechnology/game-shapes-three'
+import { prismGeometry, shapeGeometries } from '@adatechnology/game-shapes-three'
 
 import { create } from '../create.js'
 import type * as ThreeNS from 'three'
@@ -67,7 +67,7 @@ export function buildSpecimenMeshes(THREE: Three, spec: DestructibleSpec): Three
   for (const part of spec.parts) {
     if (part.id === 'ground') continue
     const shape = part.shape
-    const geometry = shape.kind === 'cylinder' ? new G.CylinderGeometry(shape.radius, shape.radius, shape.height, 14) : shape.kind === 'sphere' ? new G.SphereGeometry(shape.radius, 12, 8) : new G.BoxGeometry(shape.size[0], shape.size[1], shape.size[2])
+    const geometry = shape.kind === 'cylinder' ? new G.CylinderGeometry(shape.radius, shape.radius, shape.height, 14) : shape.kind === 'sphere' ? new G.SphereGeometry(shape.radius, 12, 8) : shape.kind === 'prism' ? prismGeometry(THREE, shape) : new G.BoxGeometry(shape.size[0], shape.size[1], shape.size[2])
     const glass = /glass/.test(part.material)
     const material = new THREE.MeshStandardMaterial({ color: COLOR[part.material] ?? 0x888888, roughness: 0.8, metalness: part.material === 'steel' || part.material === 'aluminium' ? 0.5 : 0, transparent: glass, opacity: glass ? 0.45 : 1 })
     const mesh = new THREE.Mesh(geometry, material)

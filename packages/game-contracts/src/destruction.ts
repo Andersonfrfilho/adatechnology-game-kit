@@ -42,6 +42,48 @@ export type PartShape =
   | { kind: 'box'; size: Vec3 }
   | { kind: 'cylinder'; radius: number; height: number }
   | { kind: 'sphere'; radius: number }
+  /**
+   * A thin slab with a convex outline (a right prism): the polygon `outline`, [x, z] points in the part's own x-z plane about its centre, either way round, stood
+   * `height` thick along the part's y (from -height/2 to height/2). Turn the part to lay it in any plane: a cut piece of a sheet whose edge is not square to it.
+   */
+  | { kind: 'prism'; outline: ReadonlyArray<readonly [number, number]>; height: number }
+
+/** Size of the box round a part's shape along its own axes (a cylinder stands along y; a prism's outline lies in x-z, its height along y). */
+export const partShapeSize = (shape: PartShape): Vec3 => {
+  if (shape.kind === 'box') return [shape.size[0], shape.size[1], shape.size[2]]
+  if (shape.kind === 'cylinder') return [shape.radius * 2, shape.height, shape.radius * 2]
+  if (shape.kind === 'prism') {
+    const xs = shape.outline.map((p) => p[0]), zs = shape.outline.map((p) => p[1])
+    return [Math.max(...xs) - Math.min(...xs), shape.height, Math.max(...zs) - Math.min(...zs)]
+  }
+  return [shape.radius * 2, shape.radius * 2, shape.radius * 2]
+}
+
+/** Area (m²) of a prism's outline, whichever way round it goes. */
+export const outlineArea = (outline: ReadonlyArray<readonly [number, number]>): number => {
+  let twice = 0
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i]!, b = outline[(i + 1) % outline.length]!
+    twice += a[0] * b[1] - b[0] * a[1]
+  }
+  return Math.abs(twice) / 2
+}
+
+/** Whether the points go round a convex polygon of some area (either way), with no three in a line closing it to nothing. */
+export const isConvexOutline = (outline: ReadonlyArray<readonly [number, number]>): boolean => {
+  if (outline.length < 3 || !outline.every((p) => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]))) return false
+  let sign = 0, twice = 0
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i]!, b = outline[(i + 1) % outline.length]!, c = outline[(i + 2) % outline.length]!
+    const turn = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+    if (turn !== 0) {
+      if (sign !== 0 && Math.sign(turn) !== sign) return false
+      sign = Math.sign(turn)
+    }
+    twice += a[0] * b[1] - b[0] * a[1]
+  }
+  return Math.abs(twice) > 1e-12
+}
 
 export type FluidKind = 'water' | 'fuel' | 'oil' | 'gas' | 'sap' | 'acid' | 'blood' | string
 

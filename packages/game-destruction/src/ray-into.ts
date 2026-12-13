@@ -1,3 +1,4 @@
+import { sidesOf } from './math'
 import type { PartShape, Quat, Vec3 } from './types'
 
 const EPS = 1e-9
@@ -130,9 +131,49 @@ const cylinderInto = (radius: number, height: number, o: Vec3, d: Vec3, out: Sha
   return true
 }
 
+const prismInto = (outline: Extract<PartShape, { kind: 'prism' }>['outline'], height: number, o: Vec3, d: Vec3, out: ShapeRayInto): boolean => {
+  const hh = height / 2
+  let tmin = -Infinity, tmax = Infinity
+  let nx = 0, ny = 0, nz = 0
+  if (Math.abs(d[1]) < EPS) {
+    if (Math.abs(o[1]) > hh) return false
+  } else {
+    const ta = (-hh - o[1]) / d[1], tb = (hh - o[1]) / d[1]
+    tmin = Math.min(ta, tb)
+    tmax = Math.max(ta, tb)
+    ny = d[1] > 0 ? -1 : 1
+  }
+  for (const side of sidesOf(outline)) {
+    const towards = side.nx * d[0] + side.nz * d[2]
+    const room = side.c - (side.nx * o[0] + side.nz * o[2])
+    if (Math.abs(towards) < EPS) {
+      if (room < 0) return false
+      continue
+    }
+    const t = room / towards
+    if (towards < 0) {
+      if (t > tmin) {
+        tmin = t
+        nx = side.nx
+        ny = 0
+        nz = side.nz
+      }
+    } else if (t < tmax) tmax = t
+    if (tmin > tmax) return false
+  }
+  if (tmax < 0 || !Number.isFinite(tmin) || !Number.isFinite(tmax)) return false
+  out.t0 = tmin
+  out.t1 = tmax
+  out.n0[0] = nx
+  out.n0[1] = ny
+  out.n0[2] = nz
+  return true
+}
+
 /** `rayShape(s, o, d)` into `out`: false where it answers null. */
 export const rayShapeInto = (s: PartShape, o: Vec3, d: Vec3, out: ShapeRayInto): boolean => {
   if (s.kind === 'box') return boxInto(s.size, o, d, out)
   if (s.kind === 'sphere') return sphereInto(s.radius, o, d, out)
+  if (s.kind === 'prism') return prismInto(s.outline, s.height, o, d, out)
   return cylinderInto(s.radius, s.height, o, d, out)
 }

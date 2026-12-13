@@ -1,3 +1,4 @@
+import { partShapeSize } from '@adatechnology/game-contracts'
 import type { DestructibleSpec, JointSpec, MaterialId, PartSpec, PileSpec, SoilProfile, StructureRole } from '@adatechnology/game-contracts'
 import { GRAVITY, MATERIALS, SOILS, assemblyPart, partMass, pileLength, profileOf, sizeRebar } from '@adatechnology/game-destruction'
 import type { SoilDef } from '@adatechnology/game-destruction'
@@ -84,7 +85,31 @@ const CONTRACT_ROLE: Record<PartRole, StructureRole> = { column: 'column', beam:
 const TERRAIN_MARGIN = 6
 const TERRAIN_THICKNESS = 0.5
 
+/**
+ * A patch of a pitched roof's covering (`StructurePart.slope`) as the slab it is: as wide as its bay, as long as its row measured along the slope, as thick as
+ * the covering, and tilted with the slope, so a ray, a blast or a fragment meets it where its tiles are and never in the air over them.
+ */
+const slopeSpec = (part: StructurePart, slope: NonNullable<StructurePart['slope']>, capacity: number | undefined): PartSpec => {
+  const [u0, v0, u1, v1] = part.aabb
+  const radians = (slope.pitch * Math.PI) / 180
+  const tan = Math.tan(radians), cos = Math.cos(radians), sin = Math.sin(radians)
+  const alongV = slope.axis === 'v'
+  const run = alongV ? v1 - v0 : u1 - u0
+  const width = alongV ? u1 - u0 : v1 - v0
+  const thickness = Math.max(0.005, (part.y1 - part.y0 - run * tan) * cos)
+  // the middle of the row on the slope, then half the slab out along the slope's normal
+  const y = part.y0 + (run * tan) / 2 + (thickness / 2) * cos
+  const back = slope.sign * (thickness / 2) * sin
+  const position: [number, number, number] = alongV ? [(u0 + u1) / 2, y, (v0 + v1) / 2 - back] : [(u0 + u1) / 2 - back, y, (v0 + v1) / 2]
+  const size: [number, number, number] = alongV ? [width, thickness, run / cos] : [run / cos, thickness, width]
+  return {
+    id: part.id, material: part.material, shape: { kind: 'box', size }, position, rotation: alongV ? [-slope.sign * radians, 0, 0] : [0, 0, slope.sign * radians], mass: Math.max(0.1, part.mass || 1),
+    structure: capacity === undefined ? { role: CONTRACT_ROLE[part.role] } : { role: CONTRACT_ROLE[part.role], capacity },
+  }
+}
+
 const boxSpec = (part: StructurePart, capacity: number | undefined): PartSpec => {
+  if (part.slope) return slopeSpec(part, part.slope, capacity)
   const [u0, v0, u1, v1] = part.aabb
   return {
     id: part.id, material: part.material, shape: { kind: 'box', size: [Math.max(0.01, u1 - u0), Math.max(0.01, part.y1 - part.y0), Math.max(0.01, v1 - v0)] },
@@ -228,7 +253,7 @@ function onSoil(spec: DestructibleSpec, structure: PlanStructure, options: Destr
   // the raft is under what stands on the ground (walls, pillars, the ground floor), not under the eaves
   const onGround = new Set((out.joints ?? []).filter((j) => j.b === GROUND).map((j) => j.a))
   const footprint = house.filter((p) => onGround.has(p.id))
-  const half = (p: PartSpec, k: number) => (p.shape.kind === 'box' ? p.shape.size[k] / 2 : p.shape.kind === 'cylinder' ? (k === 1 ? p.shape.height / 2 : p.shape.radius) : p.shape.radius)
+  const half = (p: PartSpec, k: number) => partShapeSize(p.shape)[k]! / 2
   const under = footprint.length ? footprint : house
   const x0 = Math.min(...under.map((p) => p.position[0] - half(p, 0))) - RAFT_MARGIN, x1 = Math.max(...under.map((p) => p.position[0] + half(p, 0))) + RAFT_MARGIN
   const z0 = Math.min(...under.map((p) => p.position[2] - half(p, 2))) - RAFT_MARGIN, z1 = Math.max(...under.map((p) => p.position[2] + half(p, 2))) + RAFT_MARGIN

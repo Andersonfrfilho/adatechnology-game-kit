@@ -2,6 +2,7 @@ import type { JointKind } from '@adatechnology/game-contracts'
 
 import { distanceBetween, round2, touches, unionOf } from '../geometry'
 import { ROOF_COVERINGS } from '../registry'
+import type { RoofCoveringDef } from '../registry'
 import { SLAB_PANEL_DEFAULTS } from '../slab-panels/options'
 import type { Rect, RoofPane, StructurePart } from '../types'
 import type { BuildContext } from './context'
@@ -82,6 +83,8 @@ interface GableGeometry {
   eave: number
   rise: number
   eaveY: number
+  /** Degrees. */
+  pitch: number
 }
 
 function geometryOf(context: BuildContext, unit: RoofUnit): GableGeometry {
@@ -94,7 +97,7 @@ function geometryOf(context: BuildContext, unit: RoofUnit): GableGeometry {
   const span = axis === 'u' ? depth : width
   const pitch = unit.annex ? Math.min(roof.pitch || DEFAULT_PITCH, 20) : roof.pitch || DEFAULT_PITCH
   const eaveY = platesHere.length ? Math.max(...platesHere.map((plate) => plate.y1)) : context.level(unit.floor) + context.ceilingOf(unit.floor)
-  return { axis, length: axis === 'u' ? width : depth, eave: roof.eave ?? DEFAULT_EAVE, rise: round2((span / 2) * Math.tan((pitch * Math.PI) / 180)), eaveY }
+  return { axis, length: axis === 'u' ? width : depth, eave: roof.eave ?? DEFAULT_EAVE, rise: round2((span / 2) * Math.tan((pitch * Math.PI) / 180)), eaveY, pitch }
 }
 
 interface Frames {
@@ -181,6 +184,32 @@ function patchesOf(bay: Rect, axis: 'u' | 'v'): Rect[] {
   return patches
 }
 
+interface Slice {
+  y0: number
+  y1: number
+  mass: number
+  slope: NonNullable<StructurePart['slope']>
+}
+
+/**
+ * The covering of one patch as it is laid: a slab `thickness` thick on its own row of the slope (from the height of the slope at its lower edge to the height at
+ * its upper edge, plus the slab), weighing its area along the slope times the covering's weight. Without a known covering, `null` (the patch stays a box).
+ */
+function sliceOf(patch: Rect, unit: RoofUnit, geometry: GableGeometry, sign: 1 | -1, laid: RoofCoveringDef | undefined): Slice | null {
+  if (!laid) return null
+  const { axis, eaveY, pitch } = geometry
+  const rises: 'u' | 'v' = axis === 'u' ? 'v' : 'u'
+  const [lo, hi] = rises === 'v' ? [patch[1], patch[3]] : [patch[0], patch[2]]
+  const [wallLo, wallHi] = rises === 'v' ? [unit.box[1], unit.box[3]] : [unit.box[0], unit.box[2]]
+  const radians = (pitch * Math.PI) / 180
+  const tan = Math.tan(radians), cos = Math.cos(radians)
+  // the slope passes the eave's height over the wall it rises from (the overhang hangs below it)
+  const lowEdge = sign === 1 ? lo - wallLo : wallHi - hi
+  const y0 = eaveY + lowEdge * tan
+  const planArea = (patch[2] - patch[0]) * (patch[3] - patch[1])
+  return { y0, y1: y0 + (hi - lo) * tan + laid.thickness / cos, mass: Math.max(1, Math.round((planArea / cos) * laid.weight)), slope: { axis: rises, sign, pitch } }
+}
+
 function coarseFrames(context: BuildContext, unit: RoofUnit, carriers: StructurePart[], geometry: GableGeometry): Frames {
   const trusses = addTrusses(context, unit, carriers, geometry)
   context.roof.trusses += trusses.length
@@ -193,6 +222,7 @@ function addGableRoof(context: BuildContext, unit: RoofUnit, carriers: Structure
   const frames: Frames = context.rafterRoof ? addRafters(context, unit, carriers, geometry) : coarseFrames(context, unit, carriers, geometry)
   const panes: RoofPane[] = []
   const options = { floor: unit.floor, fill: construction.roof.covering === 'colonial' ? 0.12 : 0.05, ...(construction.roof.pitch === undefined ? {} : { pitch: construction.roof.pitch }) }
+  const laid = ROOF_COVERINGS.get(construction.roof.covering)
   panesOf(unit, geometry).forEach((paneBox, k) => {
     const name = unit.annex ? 'annex' : k === 0 ? 'a' : 'b'
     const carried = unit.annex || !context.rafterRoof ? frames.all : k === 0 ? frames.sideA : frames.sideB
@@ -201,7 +231,11 @@ function addGableRoof(context: BuildContext, unit: RoofUnit, carriers: Structure
       const id = bays.length === 1 ? `roof${unit.suffix}_${name}` : `roof${unit.suffix}_${name}_${bay}`
       const patches = bays.length === 1 ? [bayBox] : patchesOf(bayBox, geometry.axis)
       patches.forEach((aabb, k) => {
-        const pane = builder.add({ id: patches.length === 1 ? id : `${id}_${k}`, role: 'roof', material: construction.roof.material, aabb, y0: geometry.eaveY, y1: geometry.eaveY + geometry.rise + 0.05 }, options)
+        const slice = patches.length === 1 ? null : sliceOf(aabb, unit, geometry, name === 'a' ? 1 : -1, laid)
+        const pane = slice
+          ? builder.add({ id: `${id}_${k}`, role: 'roof', material: construction.roof.material, aabb, y0: slice.y0, y1: slice.y1 }, { ...options, slope: slice.slope })
+          : builder.add({ id: patches.length === 1 ? id : `${id}_${k}`, role: 'roof', material: construction.roof.material, aabb, y0: geometry.eaveY, y1: geometry.eaveY + geometry.rise + 0.05 }, options)
+        if (slice) pane.mass = slice.mass
         const under = bays.length === 1 ? carried : carried.filter((frame) => touches(aabb, frame.aabb, 0.05))
         for (const frame of under) builder.rest(pane, frame, covering)
         panes.push({ id: pane.id, aabb: pane.aabb, y0: pane.y0, y1: pane.y1 })

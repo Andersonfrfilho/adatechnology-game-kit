@@ -670,6 +670,14 @@ export interface VegetationInfo {
 }
 
 /** What one build of a house knows while it draws (`shared.ctx`): the record, its tables and what each module collected. */
+/** The tiles of a roof patch on one drawn plane: that plane's polygon cut to the patch (house space, x y z each) and the piece its tiles are bound to. */
+export interface RoofPortion {
+  readonly pts: readonly (readonly number[])[]
+  /** Plan area of `pts` (m²). */
+  readonly area: number
+  readonly record: PieceRecord
+}
+
 export interface BuildContext {
   /** The house is built with its construction stages (`BuildOptions.constructionStages`): the builders tag what they draw with the stage it belongs to. */
   constructionStages?: boolean
@@ -695,6 +703,12 @@ export interface BuildContext {
   pieceObjects: Map<string, THREE_NS.Object3D[]>
   structureIndex: Record<string, StructurePart>
   panelView: PanelView
+  /**
+   * The tiles of each roof patch cut from a slope, one entry per drawn roof plane they lie on (`paneTiles`), by the patch's id. A patch whose tiles lie on more
+   * than one plane (a hip or a valley crosses it) keeps its id on the plane with the most of them; the tiles on each other plane are a patch of their own
+   * (`<id>_p<k>`), so each is one thin slab on its plane (`finishRoofPortions`).
+   */
+  roofPortions?: Map<string, RoofPortion[]>
   panelsOf: Map<string, StructurePart[]>
   showPillars: boolean
   baseboardBand: boolean

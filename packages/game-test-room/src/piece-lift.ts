@@ -4,6 +4,7 @@
  */
 import type * as THREE_NS from 'three'
 import { CARRY_HANDLE_TAG, HOLD_PART_TAG } from '@adatechnology/game-contracts'
+import { partVolume } from '@adatechnology/game-destruction'
 import type { DestructibleSpec } from '@adatechnology/game-contracts'
 import { gripSectionsOf, liftCheckFor } from '@adatechnology/game-player'
 import type { GripSection, LiftVerdict } from '@adatechnology/game-player'
@@ -178,7 +179,7 @@ export function specMassOf(spec: Pick<DestructibleSpec, 'parts'>, densityOf: (ma
   let mass = 0
   for (const part of spec.parts) {
     const s = part.shape
-    const volume = s.kind === 'box' ? s.size[0] * s.size[1] * s.size[2] : s.kind === 'cylinder' ? Math.PI * s.radius * s.radius * s.height : (4 / 3) * Math.PI * s.radius ** 3
+    const volume = partVolume(s)
     mass += part.mass ?? volume * (densityOf(part.material) ?? UNKNOWN_DENSITY_KG_PER_M3) * (part.fill ?? 1)
   }
   return mass

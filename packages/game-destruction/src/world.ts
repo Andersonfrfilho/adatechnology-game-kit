@@ -304,6 +304,9 @@ const CUT_SLICE = 1
 const CAST_TOLERANCE = 1e-3
 /** Metres around a cast member's box (past the wall's coat over it) a point on the wall's face still counts as on the member (the faces of the two coincide). */
 const CAST_REACH = 2e-3
+/** A box, or a slab cut to a convex outline (a prism), which bends, rests and spans as the plate of its bounding box. */
+const isPlated = (shape: PartSpec['shape']): boolean => shape.kind === 'box' || shape.kind === 'prism'
+
 const cutFactorOf = (shape: PartSpec['shape']): number => clamp(Math.max(...shapeDims(shape)) / CUT_SLICE, 1, 50)
 
 /** A resumable explosion of the world (`beginExplosion`): its steps, the events it emitted, and its results once it ended (or what a step threw). */
@@ -963,7 +966,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const d: PartDerived = {
       mat, mass0: partMass(ps, mat), q: quatFromEuler(...(ps.rotation ?? [0, 0, 0])), area: shapeArea(ps.shape), thickness: partThickness(ps), cutFactor: cutFactorOf(ps.shape),
       dims, bound: shapeBound(ps.shape), cap: ps.structure ? partCapacity(ps, mat, { masonry, flexure }) : 0, thin: thinAxisOf(dims),
-      ...(ps.shape.kind === 'box' && isFlexural(ps, mat, flexure) ? { bend: bendGeometry(ps) } : {}),
+      ...(isPlated(ps.shape) && isFlexural(ps, mat, flexure) ? { bend: bendGeometry(ps) } : {}),
     }
     partDerived.set(ps, d)
     return d
@@ -1257,7 +1260,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    */
   const standsOver = (o: ObjRT, p: PartRT, lower: readonly number[]): boolean => {
     const role = p.spec.structure?.role
-    if ((role !== 'slab' && role !== 'roof') || p.spec.shape.kind !== 'box' || lower.length === 0) return true
+    if ((role !== 'slab' && role !== 'roof') || !isPlated(p.spec.shape) || lower.length === 0) return true
     if (Math.abs(rotateVec(p.q, [0, 0, 0].map((_, k) => (k === p.thin ? 1 : 0)) as Vec3)[1]) < 0.9) return true
     const i = o.idx.get(p.spec.id)!
     for (const j of o.byPart.get(p.spec.id) ?? []) {
@@ -1445,7 +1448,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    */
   const freeSpan = (p: PartRT, supports: readonly PartRT[]): number => {
     if (supports.length === 0) return Infinity
-    if (p.spec.shape.kind === 'box') {
+    if (isPlated(p.spec.shape)) {
       const g = bendGeometry(p.spec)
       if (!g.member) return spanOver(p, g, supports)
     }
@@ -1683,7 +1686,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         if (j.st.open) continue
         const q = o.parts[j.ia === i ? j.ib : j.ia]
         const role = q.spec.structure?.role
-        if ((role === 'slab' || role === 'roof') && !isLost(q) && q.spec.shape.kind === 'box') {
+        if ((role === 'slab' || role === 'roof') && !isLost(q) && isPlated(q.spec.shape)) {
           inputs[k].slab = q.dims[1]
           break
         }
@@ -3750,7 +3753,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const b = o.parts[j.ib]
     const upper = a.pos[1] >= b.pos[1] ? a : b
     let stance: RestingStance | null = null
-    if (upper.spec.shape.kind === 'box') {
+    if (isPlated(upper.spec.shape)) {
       const axes = [0, 1, 2].map((k) => rotateVec(upper.q, [k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0]))
       const up = axes.reduce((best, axis, k) => (Math.abs(axis[1]) > Math.abs(axes[best][1]) ? k : best), 0)
       const level = [0, 1, 2].filter((k) => k !== up)
@@ -5564,12 +5567,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // the forms of the thin materials (plates, strips, sheets) are only how the renderer draws a fragment: the plan of the cut is the wood's alone
     const woodForm = p.mat.splitForm === 'slivers' || p.mat.splitForm === 'plies' || p.mat.splitForm === 'granules' ? p.mat.splitForm : undefined
     const planRnd = woodForm ? splitStream(o.id, p.spec.id, hitLocal) : rnd
-    const plan = unitPlan.length > 0 ? unitPlan : planFragments({
+    const planned = unitPlan.length > 0 ? unitPlan : planFragments({
       style, dims: p.dims, thickness: p.thickness, grain, hit: hitLocal, fragmentSize: p.mat.fragmentSize ?? [0.04, 0.2], maxFragments, rnd: planRnd, sheet: p.mat.sheet,
       ...(woodForm ? { form: woodForm } : {}),
       ...(cutAt !== undefined ? { cut: { at: cutAt, gap: SEVER_BAND } } : {}),
       ...(p.spec.solids ? { solids: p.spec.solids } : {}),
     })
+    // a slab cut to an outline breaks within it: a piece planned in a corner of its box the outline leaves out would be air (its mass goes to the others)
+    const within = p.spec.shape.kind === 'prism' ? planned.filter((f) => distanceToShape(p.spec.shape, f.center) === 0) : planned
+    const plan = within.length > 0 ? within : planned
     const holes = p.st.holes.length > 0 ? localHolesOf(p) : []
     const mass = p.st.mass
     const totW = plan.reduce((s, f) => s + f.weight, 0) || 1
@@ -6771,7 +6777,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (charge.ignore?.includes(im.impl.id)) continue
       const parts: FragmentTarget[] = []
       for (const { ps, c, q } of implParts(im)) {
-        const bound = ps.shape.kind === 'box' ? Math.hypot(ps.shape.size[0], ps.shape.size[1], ps.shape.size[2]) / 2 : ps.shape.kind === 'cylinder' ? Math.hypot(ps.shape.radius, ps.shape.height / 2) : ps.shape.radius
+        const bound = shapeBound(ps.shape)
         const distance = vec.distance(c, point)
         if (distance - bound >= farthest) continue
         const box = ps.shape.kind === 'box' ? { origin: toLocal(c, q, point), inverse: [-q[0], -q[1], -q[2], q[3]] as Quat, half: vec.scale(ps.shape.size, 0.5) } : undefined

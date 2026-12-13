@@ -8,7 +8,8 @@ import { upholster } from './upholstery.js'
 import { furnitureGroundWorks } from './ground-works.js'
 import { householdFurniture, interactiveTypeOf } from './household-furniture.js'
 import type { FurnitureInteractives } from './household-furniture.js'
-import { markKitOrigin } from '@adatechnology/game-contracts'
+import { markKitOrigin, partShapeSize } from '@adatechnology/game-contracts'
+import { prismGeometry } from '@adatechnology/game-shapes-three'
 import { plantFurnitureSpec, withPlanterPlants } from './plant-spec.js'
 import type { DestructibleSpec, JointSpec, PartSpec } from '@adatechnology/game-contracts'
 
@@ -358,7 +359,7 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
     if ((o.chairs === false && M.chair === true) || key === 'water') return // water is not a solid
     q.setFromEuler(eul.set(rx, ry, rz, 'YXZ'))
     const turned = rx !== 0 || ry !== 0 || rz !== 0
-    const size: [number, number, number] = shape.kind === 'box' ? shape.size : shape.kind === 'cylinder' ? [shape.radius * 2, shape.height, shape.radius * 2] : [shape.radius * 2, shape.radius * 2, shape.radius * 2]
+    const size: [number, number, number] = partShapeSize(shape)
     const min: [number, number, number] = [Infinity, Infinity, Infinity]
     const max: [number, number, number] = [-Infinity, -Infinity, -Infinity]
     for (const sx of [-0.5, 0.5]) for (const sy of [-0.5, 0.5]) for (const sz of [-0.5, 0.5]) {
@@ -406,7 +407,7 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
   upholster(drawn, name)
   const boardsOf = splitTopsIntoBoards(drawn, materialOf, Boolean(opts.carcass))
   const parts: PartSpec[] = drawn.map((p) => {
-    const thin = Math.min(...(p.shape.kind === 'box' ? p.shape.size : p.shape.kind === 'cylinder' ? [p.shape.radius * 2, p.shape.height] : [p.shape.radius * 2]))
+    const thin = Math.min(...partShapeSize(p.shape))
     let material = p.material ?? opts.byPart?.[p.id] ?? materialOf[p.key] ?? 'plastic'
     // a case with shelves is MDF (as bought); elsewhere thin boards are pine and thick ones hardwood
     if (p.material) {
@@ -494,7 +495,7 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
         mats.set(key, mat)
       }
       const s = p.shape
-      const geo = s.kind === 'box' ? new T3.BoxGeometry(s.size[0], s.size[1], s.size[2]) : s.kind === 'cylinder' ? new T3.CylinderGeometry(s.radius, s.radius, s.height, 14) : new T3.SphereGeometry(s.radius, 12, 8)
+      const geo = s.kind === 'box' ? new T3.BoxGeometry(s.size[0], s.size[1], s.size[2]) : s.kind === 'cylinder' ? new T3.CylinderGeometry(s.radius, s.radius, s.height, 14) : s.kind === 'prism' ? prismGeometry(T3, s) : new T3.SphereGeometry(s.radius, 12, 8)
       const mesh = new T3.Mesh(geo, mat)
       mesh.name = p.id
       mesh.userData.destructionPart = p.id

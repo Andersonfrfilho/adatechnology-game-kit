@@ -41,6 +41,11 @@ export interface StructurePart {
   liters?: number
   studs?: { spacing: number; section: string }
   pitch?: number
+  /**
+   * A patch of a pitched roof's covering: the plan axis its slope rises along, the way it rises (`1` towards growing u or v) and the pitch in degrees. The
+   * patch is then a slab of the covering laid on its row of the slope (its `y0`..`y1` span only that row), not a box from the eave to the ridge.
+   */
+  slope?: { axis: 'u' | 'v'; sign: 1 | -1; pitch: number }
   tent?: string
   form?: string
   /** Rooms a concrete slab covers (the rectangles of the storey it carries); the slab itself is their bounding box. `toDestructibleSpec` cuts the slab into panels over it. */
