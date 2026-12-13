@@ -43,12 +43,20 @@ export const bodyLabel = (body: (typeof MANNEQUIN_ROW)[number]): [string, string
 
 /** The spacing of the row, the board behind it and where the bodies stand: all in metres of the stage. */
 const ROW_SPACING = 0.8
+/**
+ * The grazing light (a reading layer: a surface that turns fast shows as a line in it): the sun at this intensity from the side (+x) or from above, nearly parallel to the front of the
+ * bodies, with the room's other lights at this share of theirs; where it comes from and points, metres.
+ */
+const GRAZING_INTENSITY = 3
+const OTHER_LIGHTS_SHARE = 0.08
+const GRAZING_AIM: readonly [number, number, number] = [0, 0.88, 0]
+const GRAZING_FROM: Record<'grazing_side' | 'grazing_top', readonly [number, number, number]> = { grazing_side: [4, 0.88, 0.6], grazing_top: [0.3, 6, 1.2] }
 const BOARD_BEHIND = 0.9
 const BOARD_HEIGHT = 3.4
 
 const TEXT = {
-  en: { group: 'Characters', name: 'Anatomical mannequin', sequence: 'Sequence', body: 'Body on the stage', hair: 'Hair', speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', caption: 'Now', time: 'Sequence time' },
-  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', sequence: 'Sequência', body: 'Corpo no palco', hair: 'Cabelo', speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', caption: 'Agora', time: 'Tempo da sequência' },
+  en: { group: 'Characters', name: 'Anatomical mannequin', sequence: 'Sequence', body: 'Body on the stage', hair: 'Hair', speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time' },
+  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', sequence: 'Sequência', body: 'Corpo no palco', hair: 'Cabelo', speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência' },
 } as const
 
 export type MannequinTestOptions = { readonly locale?: string }
@@ -115,6 +123,49 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   const applyLayers = (): void => {
     const flags = layerFlags()
     for (const mannequin of [...row, ...(stage ? [stage] : [])]) mannequin.setLayers(flags)
+    applyGrazing()
+  }
+
+  /** What the grazing layers changed, to put back: the room's lights' intensities and the sun's position, intensity and aim. */
+  const dimmed = new Map<THREE_NS.Light, number>()
+  let sun: { light: THREE_NS.DirectionalLight; position: THREE_NS.Vector3; intensity: number; aim: THREE_NS.Vector3 } | null = null
+  const putBack = (): void => {
+    for (const [light, intensity] of dimmed) light.intensity = intensity
+    dimmed.clear()
+    if (sun) {
+      sun.light.position.copy(sun.position)
+      sun.light.intensity = sun.intensity
+      sun.light.target.position.copy(sun.aim)
+      sun = null
+    }
+  }
+  /**
+   * The grazing layers: the room's sun (the lights have one owner, the LightBudget, which has no directional light, so none is made here) is moved to the side (+x) or above, nearly parallel to
+   * the front of the bodies, at a strong intensity, with the room's other lights at a small share of theirs; off, everything back as it was.
+   */
+  const applyGrazing = (): void => {
+    if (!host) return
+    const mode = host.bench?.layer('grazing_side') ? 'grazing_side' : host.bench?.layer('grazing_top') ? 'grazing_top' : null
+    if (!mode) return putBack()
+    let root: THREE_NS.Object3D = host.scene as THREE_NS.Object3D
+    while (root.parent) root = root.parent
+    root.traverse((object) => {
+      const light = object as THREE_NS.Light
+      if (!light.isLight) return
+      const directional = light as THREE_NS.DirectionalLight
+      if (directional.isDirectionalLight && !sun) {
+        sun = { light: directional, position: directional.position.clone(), intensity: directional.intensity, aim: directional.target.position.clone() }
+      }
+      if (sun?.light === light) return
+      if (!dimmed.has(light)) dimmed.set(light, light.intensity)
+      light.intensity = dimmed.get(light)! * OTHER_LIGHTS_SHARE
+    })
+    if (sun) {
+      sun.light.position.set(...GRAZING_FROM[mode])
+      sun.light.target.position.set(...GRAZING_AIM)
+      sun.light.target.updateMatrixWorld()
+      sun.light.intensity = GRAZING_INTENSITY
+    }
   }
 
   const drawLabel = (THREE: Three, target: THREE_NS.Sprite | null, words: string | readonly string[]): void => {
@@ -252,7 +303,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       { kind: 'number', id: 'speed', name: text.speed, min: 0, max: 3, step: 0.25, default: 1 },
       { kind: 'action', id: 'restart', name: 'restart' },
     ],
-    layers: (): ModuleLayer[] => (['axes', 'centre_of_mass', 'support', 'trails'] as const).map((id) => ({ id, name: text[id], default: false })),
+    layers: (): ModuleLayer[] => (['axes', 'centre_of_mass', 'support', 'trails', 'grazing_side', 'grazing_top'] as const).map((id) => ({ id, name: text[id], default: false })),
     metrics: (): ModuleMetric[] => [
       { id: 'time', name: text.time, unit: 's', digits: 2, read: () => settings.time },
       { id: 'caption', name: text.caption, read: () => caption },
@@ -351,7 +402,10 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       scene.add(label)
       buildStage(THREE, scene)
       const stopChange = lent.bench?.onChange(onChange)
-      const stopFrame = lent.onFrame((dt) => step(dt))
+      const stopFrame = lent.onFrame((dt) => {
+        step(dt)
+        if (dimmed.size > 0 || sun) applyGrazing()
+      })
       return () => {
         stopChange?.()
         stopFrame()
@@ -371,6 +425,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         }
         stage?.dispose()
         stage = null
+        putBack()
         if (label) {
           scene.remove(label)
           ;(label.material as THREE_NS.SpriteMaterial).map?.dispose()

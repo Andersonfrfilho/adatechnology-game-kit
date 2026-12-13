@@ -158,6 +158,15 @@ try {
     await run((y) => window.__mannequin.turn(y), FRONT)
     await frame([0, 1.5, 0], 0.55, 6)
     await shot('neck-front.png')
+    // the grazing light (the area's reading layers): the medium woman and the fullest man from the front, the light from the left side and then from above; a surface that turns fast shows as a line
+    await run(() => window.__mannequin.arrange(['average_f', 'full_m'], 0.8, false))
+    await frame([0, 0.88, 0], 0.8, 8)
+    for (const [layer, file] of /** @type {[string, string][]} */ ([['grazing_side', 'normais-luz-lateral-esq.png'], ['grazing_top', 'normais-luz-lateral-cima.png']])) {
+      await run((id) => window.__testRoom.bench('mannequin_area').setLayer(id, true), layer)
+      await tab.waitForTimeout(700)
+      await shot(file)
+      await run((id) => window.__testRoom.bench('mannequin_area').setLayer(id, false), layer)
+    }
   }
   if (process.env.MANNEQUIN_ONLY === 'close') {
     await closeups()
