@@ -22,6 +22,152 @@
         "packages/game-floorplan-three/src/furniture/spec.ts"
       ],
       "use": "furnitureSpec(THREE, type) de game-floorplan-three (o desenho do móvel com a sua peça destrutível)"
+    },
+    "wall": {
+      "owner": "game-floorplan-three",
+      "raw": [
+        "pieceRecord\\(\\s*['\"`](lot_wall|gate_post):",
+        "tags:\\s*\\[[^\\]]*['\"]wall['\"]",
+        "\\bdrawFence\\s*\\(",
+        "\\bbuildWallSpecimen\\s*\\("
+      ],
+      "assembly": [
+        "packages/game-floorplan-three/src/wall.ts"
+      ],
+      "use": "todo muro e parede pela estrutura das casas (wallPiece de game-floorplan-three, CLAUDE.md §1 e §11)"
+    },
+    "wall_top": {
+      "owner": "game-props3d",
+      "raw": [
+        "\\bbuilders\\[top\\]",
+        "\\bbuilders(\\.|\\[['\"])(razor_wire|barbed_wire)\\b"
+      ],
+      "assembly": [],
+      "use": "o topo do muro (concertina, arame, cacos, gradil e os seus postes) sai da montagem do muro, como peça presa a ele"
+    },
+    "entry_post": {
+      "owner": "game-interactables-household",
+      "raw": [
+        "\\bservicePost\\s*\\(",
+        "\\bserviceMast\\s*\\(",
+        "pieceRecord\\(\\s*['\"`](pole|mast):"
+      ],
+      "assembly": [],
+      "use": "o padrão e o pontalete da casa são os objetos service_entrance e service_mast dos interativos, pela montagem deles"
+    },
+    "loose_post": {
+      "owner": "game-test-room",
+      "raw": [
+        "const\\s+\\w*[pP]ost\\w*\\s*=\\s*new\\s+\\w+\\.Mesh\\("
+      ],
+      "assembly": [],
+      "use": "nenhuma sala desenha um poste de primitivas: a peça entra no pacote dono (§1) e é importada"
+    },
+    "street_networks": {
+      "owner": "game-urban-three",
+      "raw": [
+        "\\bdrawNetworks\\s*\\(",
+        "\\bdrawNetworkSurface\\s*\\(",
+        "\\bdrawBuriedNetworks\\s*\\(",
+        "\\bcreateStreetSewers\\s*\\("
+      ],
+      "assembly": [
+        "packages/game-urban-three/src/draw.ts",
+        "packages/game-urban-three/src/underground.ts",
+        "packages/game-kit-scene/src/street.ts"
+      ],
+      "use": "a rua (postes, fios, luminárias, tampas, redes enterradas) pela montagem de game-kit-scene (attachStreet e attachPowerNetworks)"
+    },
+    "pole_promotion": {
+      "owner": "game-kit-scene",
+      "raw": [
+        "\\bcreatePolePromotionManager\\s*\\("
+      ],
+      "assembly": [
+        "packages/game-kit-scene/src/power-networks.ts"
+      ],
+      "use": "attachPowerNetworks de game-kit-scene promove o poste a objeto destrutível"
+    },
+    "catalogue_pole": {
+      "owner": "game-urban-three",
+      "raw": [
+        "\\bpoles\\.get\\(.*\\)\\.build\\s*\\(",
+        "\\bbuildModularPoleObject\\s*\\("
+      ],
+      "assembly": [
+        "packages/game-urban-three/src/networks/pole-promotion.ts",
+        "packages/game-urban/src/neighbourhoods/compose.ts"
+      ],
+      "use": "poste e luminária de catálogo entram no mundo pela mesma montagem dos postes da rua (game-urban: rede; game-urban-three: desenho e promoção)"
+    },
+    "street_furniture": {
+      "owner": "game-kit-scene",
+      "raw": [
+        "\\bdrawKerbs\\s*\\(",
+        "\\bplanTrees\\s*\\(",
+        "\\bcreateStreetTrees\\s*\\(",
+        "\\bcreateStreetParking\\s*\\(",
+        "\\bcreateStreetRunoff\\s*\\("
+      ],
+      "assembly": [
+        "packages/game-kit-scene/src/street.ts",
+        "packages/game-urban-three/src/trees.ts"
+      ],
+      "use": "guia, canteiro, árvore de calçada, vaga, carro estacionado e enxurrada por attachStreet de game-kit-scene"
+    },
+    "street_pavement": {
+      "owner": "game-kit-scene",
+      "raw": [
+        "\\bstreets\\.(road|grid)\\s*\\("
+      ],
+      "assembly": [
+        "packages/game-urban/src/neighbourhoods/composers.ts"
+      ],
+      "use": "um caminho só para asfalto e calçada da rua (hoje há peças de game-urban e zonas de terreno)"
+    },
+    "ground_zones": {
+      "owner": "game-floorplan-three",
+      "raw": [
+        "\\brect\\b.*\\bsurface:\\s*(ASPHALT|SIDEWALK|roadSurface|walkSurface|['\"](road|sidewalk|lawn|dirt|concrete_slab|gravel_bed)['\"])"
+      ],
+      "assembly": [
+        "packages/game-floorplan-three/src/lot/ground-layout.ts"
+      ],
+      "use": "o piso do lote vem de groundLayoutOfPlans (game-floorplan-three); o da rua, de uma montagem só do SDK"
+    },
+    "house_paving": {
+      "owner": "game-floorplan-three",
+      "raw": [
+        "\\bbx\\(\\s*['\"]sidewalk['\"]"
+      ],
+      "assembly": [
+        "packages/game-floorplan-three/src/house/baseboard.ts"
+      ],
+      "use": "a calçada da casa é a de baseboardAndSidewalk (placas que são peças)"
+    },
+    "plants": {
+      "owner": "game-vegetation",
+      "raw": [
+        "\\bcreateLotObject\\s*\\(",
+        "\\bplanterPlants\\s*\\("
+      ],
+      "assembly": [
+        "packages/game-floorplan-three/src/furniture/plant-spec.ts",
+        "packages/game-urban-three/src/trees.ts"
+      ],
+      "use": "planta do lote, canteiro e árvore de rua entram no mundo pela montagem com peça destrutível (plantDestructibleSpec; furniture/plant-spec.ts)"
+    },
+    "parked_vehicle": {
+      "owner": "game-kit-scene",
+      "raw": [
+        "\\bvehicles\\.build\\s*\\(",
+        "\\bFLEET\\.build\\s*\\("
+      ],
+      "assembly": [
+        "packages/game-kit-scene/src/street.ts",
+        "packages/game-urban-three/src/street.ts"
+      ],
+      "use": "carro parado é desenhado pela frota e entra no mundo por standVehicle de game-kit-scene"
     }
   },
   "pending": [
@@ -39,6 +185,166 @@
       "catalogue": "furniture",
       "file": "packages/game-floorplan-three/src/furniture/place-items.ts",
       "cause": "a casa desenha os móveis da planta pelo kernel (K.buildItem) e os monta para a destruição pelas peças da casa, enquanto as salas usam furnitureSpec, que grava o mesmo construtor em peças com juntas próprias"
+    },
+    {
+      "catalogue": "wall",
+      "file": "packages/game-floorplan-three/src/lot/perimeter.ts",
+      "cause": "muro do lote desenhado pelo kernel como uma caixa de reboco por lado: segunda montagem de parede, sem tijolo, pilar, cinta nem a estrutura das casas"
+    },
+    {
+      "catalogue": "wall",
+      "file": "packages/game-floorplan-three/src/lot/gates.ts",
+      "cause": "pilares de portão (gate_post) montados pelo kernel do lote, fora da estrutura de pilares do game-floorplan-structure"
+    },
+    {
+      "catalogue": "wall_top",
+      "file": "packages/game-floorplan-three/src/lot/perimeter.ts",
+      "cause": "concertina e arame chamados do construtor cru de game-props3d, sem peça (cursor.pc = null); os postes de corte são caixas soltas do mesmo trecho"
+    },
+    {
+      "catalogue": "entry_post",
+      "file": "packages/game-floorplan-three/src/utilities/electrical.ts",
+      "cause": "o kernel da casa desenha o poste, o padrão e o pontalete quando não há interativos: segundo construtor de service_entrance e service_mast"
+    },
+    {
+      "catalogue": "loose_post",
+      "file": "packages/game-test-room/src/arena.ts",
+      "cause": "poste da torneira padrão da sala, de cilindros (usado quando a página não entrega um tanque)"
+    },
+    {
+      "catalogue": "loose_post",
+      "file": "packages/game-items-three/src/test-area/area.ts",
+      "cause": "haste da régua de medida da área de itens (instrumento da bancada, não é objeto do jogo)"
+    },
+    {
+      "catalogue": "street_networks",
+      "file": "packages/game-kit-scene/src/frontage/street-site.ts",
+      "cause": "o site da rua das casas desenha postes, fios e redes por conta própria, sem promover poste a destrutível (rua em correção no branch fix/rua-no-mundo)"
+    },
+    {
+      "catalogue": "street_networks",
+      "file": "examples/reference-district/src/game/assemble/networks.ts",
+      "cause": "o distrito desenha as redes na própria página e só depois as entrega a attachPowerNetworks: falta a montagem do SDK que desenha e liga"
+    },
+    {
+      "catalogue": "street_networks",
+      "file": "examples/interactables-test-area/src/house-connections-lot.ts",
+      "cause": "a sala de conexões desenha as redes do lote por conta própria"
+    },
+    {
+      "catalogue": "street_networks",
+      "file": "examples/interactables-test-area/src/house-connections-specimens.ts",
+      "cause": "a vitrine de peças de conexão desenha tampas e tubos soltos direto do desenho de redes"
+    },
+    {
+      "catalogue": "street_networks",
+      "file": "packages/game-urban-three/src/test-area/module.ts",
+      "cause": "a área urbana desenha o corredor modular direto de drawNetworks, sem física de poste"
+    },
+    {
+      "catalogue": "pole_promotion",
+      "file": "examples/interactables-test-area/src/house-connections-lot.ts",
+      "cause": "a sala de conexões monta a promoção de poste por conta própria (para acoplar o padrão da casa), sem attachPowerNetworks"
+    },
+    {
+      "catalogue": "catalogue_pole",
+      "file": "packages/game-urban-three/src/test-area/module.ts",
+      "cause": "a área urbana monta os postes da Galeria e os modulares por conta própria, como cenário sem poste destrutível"
+    },
+    {
+      "catalogue": "catalogue_pole",
+      "file": "packages/game-urban-three/src/test-area/scenarios.ts",
+      "cause": "os cenários da área urbana montam postes e luminárias por conta própria"
+    },
+    {
+      "catalogue": "street_furniture",
+      "file": "packages/game-kit-scene/src/frontage/street-site.ts",
+      "cause": "o site da rua das casas é um segundo montador ao lado de attachStreet: árvores próprias, carros sem standVehicle (atravessáveis) (rua em correção no branch fix/rua-no-mundo)"
+    },
+    {
+      "catalogue": "street_pavement",
+      "file": "examples/reference-district/src/game/assemble/streets.ts",
+      "cause": "o distrito desenha a rua como peças de game-urban, a rua das casas como zonas de terreno"
+    },
+    {
+      "catalogue": "street_pavement",
+      "file": "packages/game-urban-three/src/test-area/module.ts",
+      "cause": "a área urbana desenha a malha de ruas como cenário de game-urban"
+    },
+    {
+      "catalogue": "street_pavement",
+      "file": "packages/game-urban-three/src/test-area/scenarios.ts",
+      "cause": "o cenário da área urbana desenha um trecho de rua"
+    },
+    {
+      "catalogue": "ground_zones",
+      "file": "packages/game-kit-scene/src/frontage/street-site.ts",
+      "cause": "calçada e asfalto em zonas escritas no site da rua (rua em correção no branch fix/rua-no-mundo)"
+    },
+    {
+      "catalogue": "ground_zones",
+      "file": "examples/interactables-test-area/src/house-connections-layout.ts",
+      "cause": "a sala de conexões escreve as zonas de rua e de lote à mão"
+    },
+    {
+      "catalogue": "ground_zones",
+      "file": "examples/interactables-showroom/src/showroom.js",
+      "cause": "a vitrine escreve os pisos do quintal à mão"
+    },
+    {
+      "catalogue": "ground_zones",
+      "file": "examples/reference-district/src/game/ground.ts",
+      "cause": "o distrito escreve as zonas de rua e calçada por conta própria"
+    },
+    {
+      "catalogue": "house_paving",
+      "file": "packages/game-floorplan-three/src/lot/perimeter.ts",
+      "cause": "os caminhos do lote (lot.paths) são lajes desenhadas sem peça"
+    },
+    {
+      "catalogue": "house_paving",
+      "file": "packages/game-floorplan-three/src/lot/terrain.ts",
+      "cause": "o kernel ainda desenha a calçada pública e o chão em volta quando o host não tem terreno: outra calçada de rua"
+    },
+    {
+      "catalogue": "plants",
+      "file": "packages/game-floorplan-three/src/vegetation/bridge.ts",
+      "cause": "a casa junta as plantas num objeto só por grupo, sem peça destrutível: outro caminho que o de furnitureSpec"
+    },
+    {
+      "catalogue": "plants",
+      "file": "packages/game-kit-scene/src/frontage/street-site.ts",
+      "cause": "as árvores da calçada são um objeto só, sem dano (rua em correção no branch fix/rua-no-mundo)"
+    },
+    {
+      "catalogue": "plants",
+      "file": "examples/interactables-showroom/src/showroom.js",
+      "cause": "a vitrine planta direto do kit de vegetação"
+    },
+    {
+      "catalogue": "plants",
+      "file": "packages/game-vegetation-three/src/test-area/nursery.ts",
+      "cause": "o viveiro planta o lote da bancada direto do kit de vegetação (as peças dele são os itens da área)"
+    },
+    {
+      "catalogue": "parked_vehicle",
+      "file": "packages/game-floorplan-three/src/cars.ts",
+      "cause": "o carro da garagem é fundido na malha da casa, só com caixas de dano virtuais, sem standVehicle"
+    },
+    {
+      "catalogue": "parked_vehicle",
+      "file": "examples/reference-district/src/game/assemble/props.ts",
+      "cause": "o distrito monta cada carro (vehicles.build e standVehicle) na própria página"
+    },
+    {
+      "catalogue": "parked_vehicle",
+      "file": "packages/game-urban-three/src/resolvers.ts",
+      "cause": "os veículos de cenário das cenas urbanas não têm física"
+    },
+    {
+      "catalogue": "parked_vehicle",
+      "file": "packages/game-vehicles-three/src/test-area/module.ts",
+      "cause": "a bancada de veículos monta o carro que dirige (carro de direção, não estacionado)"
     }
   ],
   "sameObject": {
