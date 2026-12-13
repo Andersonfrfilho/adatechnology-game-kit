@@ -52,10 +52,11 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // recorded again when desks got a drawer and hampers and water tanks a lid; and when the roof came to be laid in patches and its drawn timber to rest on the
 // timber under it; and when each lighting point came to be a piece of the house hung from what is over it; and when the houses came to draw their pictures and mirrors
 // as framed panels, the water tank stand as concrete and the sawn-board furniture board by board (101ceea3f, 31fbccf97, 55fc2d3c9: the world the charge goes off in holds other parts)
+// and when each roof patch came to be a thin slab on its own row up the slope (#835) and the drains came to be routed clear of the structure (#839)
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, '409d7e7a6988400c9df165e03c545ebfa1ef7879e1a40727d0cc3b6e06d9b96b'],
-    ['sobrado', 2, 'b7275ba2d0a522877b95032f632d946481e6793a638b9ea80f05982d912180b4'],
+    ['single_storey_a', 1, 'fb0172e86d28eea9545c9ee3a27a2dcccee8460428c9c82e342b526afad454ac'],
+    ['sobrado', 2, 'a4affdb01f88faff48ec37843b07c25e5bbc0289adb349f8582cf40ef9a2347b'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)
