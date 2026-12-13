@@ -205,8 +205,8 @@ function valveOf(plan: Plan, stove: ResultItem, solids: readonly Rect[]): GasVal
 
 /** How far inside the wall's planned face the copper line lies, metres: in a chase cut in the masonry, under the render (NBR 15526, embedded). */
 const PIPE_IN_WALL = 0.02
-/** Where the line passes under a doorway, metres: in the subfloor under the threshold, never across the opening. */
-const PIPE_UNDER_FLOOR = -0.05
+/** Where the line passes under a doorway, metres: under the threshold and under the ground beam, never along it (it goes through the beam straight down, in a sleeve). */
+const PIPE_UNDER_FLOOR = -0.36
 /** A door's opening is clear up to this height, metres: a line in the wall under it would cross the doorway. */
 const DOOR_HEIGHT = 2.1
 

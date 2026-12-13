@@ -94,11 +94,14 @@ describe('a blast hole in a wall exposes the drain pipe that runs through it', (
   })
 
   it('exposes only the stretches inside or crossing the hole: the rest of the run stays hidden, embedded and held', () => {
-    // 10 kJ against the ground floor's wall the upstairs toilet's stack goes down in (townhouse): the hole takes the stretches of the run there, not the ones in the slab over it nor under the floor
+    // the upstairs toilet's DN100 fits no chase: it goes down beside the ground floor's wall in a shaft. 100 kJ right beside the middle board of its boxing (a
+    // light sheet, broken whole): the blast takes the stretch there, not the ones in the slab over it, under the other boards nor under the floor
     const scene = roomHouse('townhouse', 3)
     const run = stretchesOf(scene.house, /^drain:sewer_pt6:/).filter((part) => part.hostedIn !== undefined).map((part) => part.id)
-    expect(run.length).toBeGreaterThan(6)
-    blastAt(scene, [5.4, 1.4, 11.0], 10000)
+    expect(run.length).toBeGreaterThanOrEqual(6)
+    const boards = stretchesOf(scene.house, /^shaft:sewer_pt6:/)
+    const [x, y, z] = (boards[1] as unknown as { position: [number, number, number] }).position
+    blastAt(scene, [x + 0.1, y, z], 100000)
     const shown = revealed(scene.events).filter((id) => run.includes(id))
     expect(shown.length).toBeGreaterThan(0)
     expect(shown.length).toBeLessThan(run.length)
@@ -134,8 +137,8 @@ describe('a blast hole in a wall exposes the drain pipe that runs through it', (
       expect(revealed(holed.events), stretch).toContain(stretch)
       expect(isDrawn(holed.house, stretch), stretch).toBe(true)
     }
-    // the run goes on down in the wall of the ground floor, out of the hole's reach, and stays hidden
-    const below = hostedBy(holed.house, /^drain:sewer_pt8:/, 'wall_0_12').filter((stretch) => !revealed(holed.events).includes(stretch))
+    // the run goes on down in its shaft beside the ground floor's wall, out of the hole's reach, and stays hidden
+    const below = stretchesOf(holed.house, /^drain:sewer_pt8:/).filter((part) => part.hostedIn?.startsWith('shaft:')).map((part) => part.id).filter((stretch) => !revealed(holed.events).includes(stretch))
     expect(below.length).toBeGreaterThan(0)
     for (const stretch of below) expect(isDrawn(holed.house, stretch), stretch).toBe(false)
   })

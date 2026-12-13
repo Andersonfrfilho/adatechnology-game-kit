@@ -48,6 +48,8 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           else if (tp === 'gas_cylinder') tagObject(id, [g], 'steel', null, { holdOn: 'floor', holdJoint: 'resting', mass: 11, form: 'cylinder', thickness: 0.003, fill: 0.03, contains: { fluid: 'gas', liters: 13, pressurized: true }, explodes: { energy: 120000, radius: 5, atC: 300 }, tags: ['gas_bottle'] });
           else if (tp === 'wall_pipe') tagObject(id, [g], 'plastic', null, { mass: g.userData.mass ?? 3, tags: ['pipe'], ...(g.userData.holder ? { holder: g.userData.holder } : {}), ...(g.userData.chain ? { chain: g.userData.chain } : {}), ...(g.userData.hostedIn ? { hostedIn: g.userData.hostedIn } : {}) });
           else if (tp === 'drain_pipe') tagObject(id, [g], 'plastic', null, { mass: g.userData.mass ?? 1, tags: ['pipe', 'drain'], run: g.userData.run, holder: g.userData.holder, chain: g.userData.chain, ...(g.userData.hostedIn ? { hostedIn: g.userData.hostedIn } : {}) });
+          else if (tp === 'pipe_sleeve') tagObject(id, [g], 'plastic', null, { mass: g.userData.mass ?? 1, tags: ['pipe'], run: g.userData.run, holder: g.userData.holder, hostedIn: g.userData.hostedIn });
+          else if (tp === 'drain_shaft') tagObject(id, [g], 'plaster', null, { mass: g.userData.mass ?? 8, tags: ['shaft'], holder: g.userData.holder });
           else if (tp === 'shower_door') tagObject(id, [g], 'tempered_glass', null, { holdOn: 'wall', holdJoint: 'hinge', holdReach: SHOWER_DOOR_REACH, mass: 25 });
           else if (tp === 'gate_leaf' || tp === 'mailbox_door') tagObject(id, [g], 'steel', null, { holdOn: 'wall', holdJoint: 'hinge', mass: 30 });
         }

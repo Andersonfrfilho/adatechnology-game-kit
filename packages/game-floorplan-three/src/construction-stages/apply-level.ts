@@ -225,7 +225,7 @@ export function applyConstructionLevel(
         return
       }
       // of the sewer's drains, the stretches inside a wall show in their chases while it is bare; the render covers them until a hole opens there
-      if (ud.part === 'drain_pipe' && ud.embedded === true) {
+      if ((ud.part === 'drain_pipe' && ud.embedded === true) || ud.part === 'pipe_sleeve') {
         obj.visible = level >= STAGE_LEVEL.installations && level < STAGE_LEVEL.finishes
         return
       }

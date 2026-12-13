@@ -68,6 +68,14 @@ function embedded(plan: Plan, [x, y, z]: Point): boolean {
   })
 }
 
+/** The shafts of a house as built: the boxes of their gypsum boxings, a drain too wide for a chase or coming from the storey over runs inside one. */
+function shaftsOf(house: { readonly group: THREE.Object3D }): THREE.Box3[] {
+  const out: THREE.Box3[] = []
+  house.group.updateMatrixWorld(true)
+  house.group.traverse((o) => { if (o.userData.part === 'drain_shaft') out.push(new THREE.Box3().setFromObject(o).expandByScalar(SLACK)) })
+  return out
+}
+
 /** The door or window whose opening a point lies in, if any (its sides 1 cm in: a run beside the jamb is in the wall). */
 function openingAt(plan: Plan, [x, y, z]: Point): string | null {
   const openings = [...plan.doors.map((d) => ({ ...d, y0: 0, y1: DOOR_HEIGHT, kind: 'door' })), ...plan.windows.map((w) => ({ ...w, kind: 'window' }))]
@@ -88,11 +96,12 @@ describe('the installations are embedded as a Brazilian house lays them (NBR 562
       const plan = planOf(template, 1) as unknown as Plan
       const { house } = houseOf(plan, {}, { quality: 'game', constructionStages: true, constructionLevel: 8 })
       const stretches = stretchesOf(house, plan)
+      const shafts = shaftsOf(house)
       expect(stretches.length).toBeGreaterThan(10)
       const inAir = new Set<string>(), across = new Set<string>()
       for (const s of stretches) for (let k = 0; k <= SAMPLES; k++) {
         const p = along(s, k / SAMPLES)
-        if (!embedded(plan, p)) inAir.add(`${s.network} ${describePoint(s.a)} -> ${describePoint(s.b)}`)
+        if (!embedded(plan, p) && !shafts.some((box) => box.containsPoint(new THREE.Vector3(p[0], p[1], p[2])))) inAir.add(`${s.network} ${describePoint(s.a)} -> ${describePoint(s.b)}`)
         const opening = openingAt(plan, p)
         if (opening) across.add(`${s.network} ${describePoint(s.a)} -> ${describePoint(s.b)} through ${opening}`)
       }
