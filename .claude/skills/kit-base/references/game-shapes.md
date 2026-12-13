@@ -39,6 +39,7 @@ buildPrimitive({ kind: 'cylinder', radialSegments: 12 }) // uma primitiva sozinh
 - `transferablesOf(buffers)` lista os `ArrayBuffer` para `postMessage`.
 
 - Subdivisão de superfície: `catmullClarkStep(quads, count)` devolve o estêncil de um nível de Catmull-Clark (mapa linear esparso, só da conectividade) e os quads do nível seguinte; `applyStencil` aplica a uma gaiola; `refineGrid` acompanha uma grade estruturada;
+- Superfície-limite: `catmullClarkLimit(quads, count, positions)` devolve, por vértice, a posição-limite e a normal-limite de uma malha de quads (a de Catmull-Clark sem fim; exata em qualquer valência, NaN na borda). O limite não muda ao subdividir: é a medida que não depende da resolução da malha (uma coluna da grade ou o diedro de uma aresta mudam com ela).
   `packStencil`/`unpackStencil` guardam o estêncil como dado gerado no build (o tronco inferior do boneco faz isso). Geometria pura, sem three.js, reaproveitável por outros corpos.
 
 ## Arquivos
