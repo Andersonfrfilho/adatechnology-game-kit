@@ -21,6 +21,10 @@ import { physicsOption } from './setup-physics'
  * and perimeter, a building floor, the abandoned and fortified states, a breached wall and a spalled slab (the destruction renderer's scene too), and the
  * test area's specimens. Recorded on the old path (three's own geometry constructors) before the move to game-shapes, so the move cannot change
  * a byte. `UPDATE_EXACT=1` rewrites it.
+ *
+ * Recorded again (owner's approval) after PR #836, which changed what a house with a gas stove draws at the rough-in: the copper line is a run of its own in
+ * its chase (`gas_pipe`), the stove stands off its wall for the one hose the kit builds, the drains inside a wall lie in chases, and the bed and ground slab are
+ * split round the trenches (`backfill`). The 30 cases are the houses of those templates and the destruction scenes; mercado, farmacia and the specimens did not change.
  */
 const FIXTURE = join(process.cwd(), 'tests/fixtures/exact-floorplan.json')
 
