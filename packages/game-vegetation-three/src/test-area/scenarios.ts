@@ -1,3 +1,4 @@
+import { partShapeSize } from '@adatechnology/game-contracts'
 import type { DestructibleSpec, ModuleScenario, PartSpec } from '@adatechnology/game-contracts'
 
 import type { SpawnedPlant, VegetationContext, VegetationRoom, WorldObjectState, WorldPartState } from './types'
@@ -85,7 +86,7 @@ export function createScenarios(locale: string): ModuleScenario<VegetationContex
     const b = partSpec(so, j.b)
     const box = (p: PartSpec): { min: V3; max: V3 } => {
       const sh = p.shape
-      const h: V3 = sh.kind === 'box' ? [sh.size[0] / 2, sh.size[1] / 2, sh.size[2] / 2] : [sh.radius, (sh.kind === 'cylinder' ? sh.height : sh.radius * 2) / 2, sh.radius]
+      const h = partShapeSize(sh).map((n) => n / 2) as V3
       const r = p.rotation || [0, 0, 0] // only x and z (see buildSpec): Euler XYZ = Rx * Rz
       const cx = Math.cos(r[0]), sx = Math.sin(r[0]), cz = Math.cos(r[2]), sz = Math.sin(r[2])
       const mn: V3 = [Infinity, Infinity, Infinity]
@@ -160,7 +161,7 @@ export function createScenarios(locale: string): ModuleScenario<VegetationContex
     take(room, 'axe')
     let swings = 0
     const trunkShape = partSpec(so, 'trunk').shape
-    const h = trunkShape.kind === 'cylinder' ? trunkShape.height : trunkShape.kind === 'box' ? trunkShape.size[1] : trunkShape.radius * 2
+    const h = partShapeSize(trunkShape)[1]
     for (let i = 0; i < max; i++) {
       aimPart(room, so, 'trunk', 0.5, [0, Math.min(0.9, h / 3), 0])
       room.use()
