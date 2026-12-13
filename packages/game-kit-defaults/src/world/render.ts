@@ -150,7 +150,11 @@ export function createRender(deps: RenderDeps): KitWorldRender {
     disposePacer = () => pacer.dispose()
     frame.add(
       (ctx: FrameContext) => {
-        if (!ctx.scripted && (warming || budget.isHeld() || !pacer.ready())) return scheduler.budget.skipRenderSample()
+        if (!ctx.scripted && (warming || budget.isHeld())) {
+          graphics?.frameHeld()
+          return scheduler.budget.skipRenderSample()
+        }
+        if (!ctx.scripted && !pacer.ready()) return scheduler.budget.skipRenderSample()
         draw(hooks, ctx.scripted)
         pacer.submitted()
         if (!ctx.scripted) graphics?.frameEnd()

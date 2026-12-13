@@ -30,6 +30,8 @@ export function createFakeWebGl(): FakeWebGl {
     if (name === constant('VERSION')) return 'WebGL 2.0'
     if (name === constant('SHADING_LANGUAGE_VERSION')) return 'WebGL GLSL ES 3.00'
     if (name === constant('VIEWPORT') || name === constant('SCISSOR_BOX')) return new Int32Array([0, 0, 64, 64])
+    // the canvas is not antialiased (`CONTEXT_ATTRIBUTES`)
+    if (name === constant('SAMPLES')) return 0
     return 16
   }
   const answers: Record<string, Answer> = {

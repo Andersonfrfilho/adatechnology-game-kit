@@ -45,6 +45,15 @@ describe('shadowCasterProbes on three r160', () => {
     expect(depthKeys(renderer).filter((key) => !before.includes(key)).some((key) => key.includes(',uv,'))).toBe(true)
   })
 
+  it('links the programs of the screen without drawing on it: the first frame on the canvas links none', () => {
+    const { renderer, scene, camera } = roomLike()
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    createProgramWarmup(THREE).warmUp(renderer, scene, camera)
+    const atLoad = (renderer.info.programs ?? []).map((program) => (program as unknown as { cacheKey: string }).cacheKey)
+    renderer.render(scene, camera)
+    expect((renderer.info.programs ?? []).map((program) => (program as unknown as { cacheKey: string }).cacheKey)).toEqual(atLoad)
+  })
+
   it('links every depth variant at load (with a map, on each side, plain and instanced): the textured wall after the debris links none in play', () => {
     for (const side of [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide]) {
       const { renderer, scene, camera } = roomLike()
