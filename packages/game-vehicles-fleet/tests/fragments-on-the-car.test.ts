@@ -23,7 +23,12 @@ const evenDirections = (count: number): Vec3[] => {
 }
 
 /** The radius of the sphere round a part's shape, as the destruction world bounds it. */
-const boundOf = (part: PartSpec): number => (part.shape.kind === 'box' ? Math.hypot(...part.shape.size) / 2 : part.shape.kind === 'cylinder' ? Math.hypot(part.shape.radius, part.shape.height / 2) : part.shape.radius)
+const boundOf = ({ shape }: PartSpec): number => {
+  if (shape.kind === 'box') return Math.hypot(...shape.size) / 2
+  if (shape.kind === 'cylinder') return Math.hypot(shape.radius, shape.height / 2)
+  if (shape.kind === 'prism') return Math.max(...shape.outline.map((p) => Math.hypot(p[0], shape.height / 2, p[1])))
+  return shape.radius
+}
 
 /** The share of the directions from `from` whose line meets the bounding sphere of one of the parts: the pieces of a case that qualify for the car. */
 const shareOfSpheres = (from: Vec3, parts: readonly PartSpec[], directions: readonly Vec3[]): number => {
