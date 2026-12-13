@@ -25,6 +25,13 @@ const chargeOnTiles = (house: House): Vec3 => {
   return [u, (tiles[0]!.y0 + tiles[0]!.y1) / 2 + 0.15, v]
 }
 
+/** The same point of side a in plan, laid on the drawn timber there: on the highest log of the frame under it (the battens under the tiles). */
+const chargeOnTimber = (house: House): Vec3 => {
+  const [u, , v] = chargeOnTiles(house)
+  const under = house.structure.parts.filter((p) => isTimber(p.id) && p.aabb[0] <= u && u <= p.aabb[2] && p.aabb[1] <= v && v <= p.aabb[3])
+  return [u, Math.max(...under.map((p) => p.y1)) + 0.15, v]
+}
+
 describe('a grenade on the tiles of a house', () => {
   it('breaks a hole about its reach: the tiles within it come down and the rest of the roof stays on its frame', () => {
     const world = createDestruction({ seed: 3 })
@@ -52,7 +59,7 @@ describe('a grenade on the tiles of a house', () => {
     const house = staged(world)
     const d = house.destruction
     d.activate()
-    const at = chargeOnTiles(house)
+    const at = chargeOnTimber(house)
     world.explode(at, M67.energy, M67.radius, 'test', M67.options as never)
     for (let i = 0; i < 300; i++) world.update(1 / 60)
     const snapshot = world.state(d.id!)!
@@ -101,6 +108,8 @@ const PG7V = { energy: 200000, radius: 15, options: { charge: { tnt: 0.45 } } }
 const PATCH = /^roof(_.+)?_[ab]_\d+_\d+$/
 /** Metres a ray straight down may meet the destruction world off the tiles the house draws (the curve of the tiles is 6 to 7 cm). */
 const ON_TILES = 0.1
+/** Metres a patch's slab may be thick: the covering (colonial tiles 7 cm) and a little; a box any thicker holds air. */
+const SLAB_MAX = 0.1
 
 /** Where a ray straight down meets the tiles the house draws at (x, z), with the patch they belong to; null where no roof is drawn. */
 const drawnRoofAt = (house: House, meshes: readonly THREE.Object3D[], x: number, z: number): { y: number; id: string } | null => {
@@ -154,12 +163,17 @@ const roofTemplates = (): string[] => {
 describe('a ray straight down meets the roof on the tiles the house draws (every house of the catalogue, a gable and a hipped seed)', () => {
   for (const template of roofTemplates()) {
     it(template, () => {
-      const off: string[] = [], inTheWay: string[] = []
+      const off: string[] = [], inTheWay: string[] = [], thick: string[] = []
       for (const seed of [1, 2]) {
         const world = createDestruction({ seed: 3 })
         const { house } = houseOf(planOf(template, seed), { destruction: world }, { quality: 'game', terrain: false })
         house.destruction.activate()
         const meshes = meshesOf(house)
+        // in the world the house registers, each patch is a slab of tiles: as thin as its covering, never a box holding the air under a fold of the roof (§12)
+        for (const part of house.destruction.spec!.parts.filter((sp) => PATCH.test(sp.id))) {
+          const size = part.shape.kind === 'box' ? part.shape.size : [Infinity]
+          if (Math.min(...size) > SLAB_MAX) thick.push(`seed ${seed} ${part.id}: ${Math.min(...size).toFixed(2)} m`)
+        }
         for (const p of house.structure.parts.filter((part) => part.role === 'roof' && PATCH.test(part.id))) {
           const x = (p.aabb[0] + p.aabb[2]) / 2, z = (p.aabb[1] + p.aabb[3]) / 2
           const drawn = drawnRoofAt(house, meshes, x, z)
@@ -174,6 +188,7 @@ describe('a ray straight down meets the roof on the tiles the house draws (every
         }
         house.dispose()
       }
+      expect(thick).toEqual([])
       expect(off).toEqual([])
       expect(inTheWay.length).toBeLessThanOrEqual(IN_THE_WAY_DEBT[template] ?? 0)
     }, 600000)

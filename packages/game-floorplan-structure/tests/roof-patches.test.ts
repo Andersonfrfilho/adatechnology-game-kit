@@ -67,7 +67,12 @@ describe('a roof patch is its own slice of the slope, as heavy as its tiles (eve
   it.each(houses)('%s, seed %i: each patch spans only its row in height, weighs what its tiles weigh and is a thin box laid along the slope', (template, seed) => {
     const result = engine.generate(template, { seed, state: 'normal' }) as StructuredResult & { roof: Roof }
     const patches = result.structure.parts.filter((p) => p.role === 'roof' && PATCH.test(p.id))
-    if (!patches.length) return
+    // a flat roof is a slab and a tent its canvas, no patches; a gable roof is laid in them
+    if (result.roof.shape !== 'gable') {
+      expect(patches).toEqual([])
+      return
+    }
+    expect(patches.length).toBeGreaterThan(0)
     const tan = Math.tan((result.roof.pitch * Math.PI) / 180)
     const cos = Math.cos((result.roof.pitch * Math.PI) / 180)
     const spec = new Map(toDestructibleSpec(result.structure).parts.map((p) => [p.id, p]))

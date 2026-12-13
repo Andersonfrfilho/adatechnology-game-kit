@@ -59,7 +59,8 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
   function onDrawnRoof(sp: PartSpec, pc: HouseStructurePart): PartSpec {
     if (!pc.slope || sp.shape.kind !== 'box') return sp;
     const [u0, v0, u1, v1] = pc.aabb, n = DRAWN_SAMPLES, inset = 0.01, samples: [number, number, number][] = [];
-    const heightAt = (u: number, v: number): number | null => K.roofHeightAt(u, v, pc.floor) ?? K.roofHeightAt(u, v);
+    // (only the covers of its own storey: a lower storey's cover under the patch is not where its tiles are)
+    const heightAt = (u: number, v: number): number | null => K.roofHeightAt(u, v, pc.floor);
     for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) {
       const u = u0 + inset + ((u1 - u0 - 2 * inset) * i) / (n - 1), v = v0 + inset + ((v1 - v0 - 2 * inset) * k) / (n - 1), y = heightAt(u, v);
       if (y != null) samples.push([u, y, v]);
