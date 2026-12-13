@@ -3,9 +3,9 @@
 // comes by option (`vegetationSpecies` of `furnitureSpec`), and a plant asked for without it fails (`MissingVegetationSpeciesError`).
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import type { JointSpec, PartSpec } from '@adatechnology/game-contracts'
-import { fitPlacement, generate, plantBounds, plantDestructibleSpec, plantPartId, plantSectionPrefix } from '@adatechnology/game-vegetation'
+import { fitPlacement, generate, plantBounds, plantDestructibleSpec, plantSectionPrefix } from '@adatechnology/game-vegetation'
 import type { PlantSection } from '@adatechnology/game-vegetation'
-import { createPlantObject, createVegetationMaterials } from '@adatechnology/game-vegetation/three'
+import { bindPlantParts, createPlantObject, createVegetationMaterials } from '@adatechnology/game-vegetation/three'
 import type * as THREE_NS from 'three'
 
 import type { SpeciesLibrary } from '../adapter-shapes.js'
@@ -54,16 +54,6 @@ export function plantFurnitureSpec({ type, seed, species: pack }: PlantFurniture
     spouts: [],
     fixed: !movable,
     openings: [],
-  }
-}
-
-/** The house binds a mesh to its part by the part's id (`userData.destructionPart`, with the section's `prefix`); the SDK's record of the piece stays as `plantPiece`. */
-function bindPlantParts(object: { readonly children: ReadonlyArray<{ name: string; userData: Record<string, unknown> }> }, prefix: string): void {
-  for (const child of object.children) {
-    const piece = child.userData.destructionPart as { readonly id: string } | undefined
-    child.name = prefix + plantPartId(String(piece?.id ?? child.name))
-    child.userData.plantPiece = piece
-    child.userData.destructionPart = child.name
   }
 }
 

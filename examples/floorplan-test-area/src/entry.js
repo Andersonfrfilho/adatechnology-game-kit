@@ -16,26 +16,13 @@ import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
 import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 import { createContainedItemModel, itemModels } from '@adatechnology/game-items-three'
-import { defaultVehicleFleet } from '@adatechnology/game-kit-defaults'
-import { createStreetSite, followDaylight } from '@adatechnology/game-kit-scene'
-import { createVehicleKit } from '@adatechnology/game-vehicles'
-import { installFleet } from '@adatechnology/game-vehicles-fleet'
-import { createVehiclesThree } from '@adatechnology/game-vehicles-three'
+import { createStreetSite, defaultParkedVehicles, followDaylight } from '@adatechnology/game-kit-scene'
 import { createWeaponsTestModule } from '@adatechnology/game-weapons-three/testing'
 import { createWeatherTestModule } from '@adatechnology/game-weather/testing'
 import { createWeatherVisual } from '@adatechnology/game-weather-three/testing'
 import { FLOORPLAN_AREA_ID, createFloorplanTestModule, floorplanAreaParams } from '@adatechnology/game-floorplan-three/testing'
 
 export { FLOORPLAN_AREA_ID, createFloorplanTestModule, createWeaponsTestModule, createStreetSite }
-
-/** The fleet's cars for the parked bays of the street (`game-vehicles-three`, the lite build: scenery until someone boards one).
- * @param {Parameters<typeof createVehicleKit>[0]['THREE']} THREE
- */
-function makeVehicles(THREE) {
-  const kit = createVehicleKit({ THREE, locale: 'pt-BR' })
-  installFleet(kit)
-  return createVehiclesThree(THREE, { kit, fleet: defaultVehicleFleet() })
-}
 
 let registered = false
 /** Puts the content packs in the engine (once). The rural pack extends the residential one, so that goes before it; the structure pack gives every plan its pillars, beams and roof. */
@@ -133,7 +120,7 @@ export function loadInto(room, options = {}) {
   const sun = /** @type {import('three').DirectionalLight | undefined} */ (lights.find((light) => 'isDirectionalLight' in light))
   const ambient = /** @type {import('three').HemisphereLight | undefined} */ (lights.find((light) => 'isHemisphereLight' in light))
   const daylight = sun && ambient ? followDaylight({ sun, ambient, daylight: () => 1 - (room.environment.get().nightFactor ?? 0) }) : undefined
-  const site = params.get('street') === '1' ? createStreetSite({ ...(daylight ? { daylight } : {}), vehicles: makeVehicles, vegetation: { GameVegetation: { ...GameVegetation, ...GameVegetationThree }, GameVegetationSpecies } }) : undefined
+  const site = params.get('street') === '1' ? createStreetSite({ ...(daylight ? { daylight } : {}), vehicles: defaultParkedVehicles, vegetation: { GameVegetation: { ...GameVegetation, ...GameVegetationThree }, GameVegetationSpecies } }) : undefined
   const house = params.get('effectlights') === '0' ? { effectLightsIndoors: false, ...options.house } : options.house
   // ?template=mansion&seed=4&state=abandoned opens straight on that house
   const area = createModule({ world: room.world, renderer: room.renderer, arenaSize: arena >= 14 ? arena : 40, ...(site ? { site } : {}), ...floorplanAreaParams(globalThis.location?.search ?? ''), ...options, ...(house ? { house } : {}), locale: lang })

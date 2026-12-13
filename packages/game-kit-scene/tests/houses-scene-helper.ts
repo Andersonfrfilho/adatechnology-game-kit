@@ -1,0 +1,84 @@
+import * as THREE from 'three'
+
+import type { AreaSite } from '@adatechnology/game-floorplan-three/testing'
+import { createFloorplanTestModule } from '@adatechnology/game-floorplan-three/testing'
+import type { ModuleHost } from '@adatechnology/game-contracts'
+import { engine } from '@adatechnology/game-floorplan'
+import { defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
+import * as GameVegetation from '@adatechnology/game-vegetation'
+import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
+
+import { interactives } from '../../game-floorplan-three/tests/helpers/interactives'
+import { defaultParkedVehicles } from '../src'
+import { createStreetSite } from '../src/frontage/street-site'
+import type { StreetSite } from '../src/frontage/street-site'
+import { typologies } from './frontage-helpers'
+import { makeWorld } from './world-helpers'
+
+/** The houses room as the page builds it (`examples/floorplan-test-area`): the floorplan module with its house, the street as its site and the kit's real world and physics. */
+export async function makeHousesRoom({ withStreet }: { readonly withStreet: boolean }) {
+  typologies()
+  const world = await makeWorld({ bounds: [-60, -40, 60, 60] })
+  const vegetation = { GameVegetation: { ...GameVegetation, ...GameVegetationThree }, GameVegetationSpecies: defaultVegetationSpecies() }
+  const site: StreetSite | undefined = withStreet ? createStreetSite({ vehicles: defaultParkedVehicles, vegetation: vegetation as never }) : undefined
+  const scene = world.view.scene
+  const frames = new Set<(dt: number) => void>()
+  const blockers = new Set<(x: number, z: number, radius: number) => boolean>()
+  const layers = new Map<string, boolean>()
+  const camera = new THREE.PerspectiveCamera(70, 1.6, 0.05, 400)
+  camera.position.set(0, 1.7, 14)
+  const module = createFloorplanTestModule({
+    engine,
+    locale: 'en',
+    world: world.destruction.world,
+    renderer: world.destruction.renderer,
+    house: { vegetation: vegetation as never, interactives: interactives as never },
+    ...(site ? { site: site as AreaSite } : {}),
+    template: 'single_storey_a',
+    seed: 1,
+  })
+  const host = {
+    THREE,
+    scene,
+    camera,
+    locale: 'en',
+    groundAt: () => 0,
+    setGround: () => undefined,
+    tool: () => ({}),
+    on: () => () => undefined,
+    onFrame: (fn: (dt: number) => void) => (frames.add(fn), () => frames.delete(fn)),
+    onClear: () => () => undefined,
+    addBlocker: (fn: (x: number, z: number, radius: number) => boolean) => (blockers.add(fn), () => blockers.delete(fn)),
+    log: () => undefined,
+    bench: {
+      value: () => undefined,
+      layer: (id: string) => layers.get(id) ?? false,
+      onChange: () => () => undefined,
+      patch: () => undefined,
+      look: () => undefined,
+      sheet: () => undefined,
+    },
+  }
+  for (const layer of module.layers?.('en') ?? []) layers.set(layer.id, layer.default ?? false)
+  const before = new Set(scene.children)
+  module.attach!(host as unknown as ModuleHost)
+  site?.watch({ terrain: world.ground.terrain, fluids: world.liquids.fluids, destruction: world.destruction })
+  module.build()
+  const step = (count: number): void => {
+    for (let index = 0; index < count; index++) {
+      world.frame.scheduler.advance(1 / 30)
+      for (const frame of frames) frame(1 / 30)
+    }
+  }
+  step(20)
+  return {
+    world,
+    site,
+    module,
+    step,
+    layers,
+    /** What the module and its site added to the scene. */
+    roots: (): THREE.Object3D[] => scene.children.filter((child) => !before.has(child)),
+    blocked: (x: number, z: number, radius: number): boolean => [...blockers].some((blocker) => blocker(x, z, radius)),
+  }
+}

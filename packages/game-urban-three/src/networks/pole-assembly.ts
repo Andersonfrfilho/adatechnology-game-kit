@@ -25,6 +25,8 @@ export type BuiltModularPole = {
   readonly assembly: PoleAssemblySpec
   readonly meshes: ReadonlyMap<string, THREE_NS.Mesh>
   readonly lenses: ReadonlyMap<string, THREE_NS.Mesh>
+  /** Lights or darkens the lamp's lens. */
+  setLit(on: boolean): void
   dispose(): void
 }
 
@@ -82,6 +84,7 @@ export function buildModularPoleObject(THREE: Three, spec: ModularSupportSpec, o
   root.rotation.y = options.ry ?? 0
 
   const meshes = new Map<string, THREE_NS.Mesh>()
+  const lamps: Array<{ readonly mesh: THREE_NS.Mesh; readonly on: THREE_NS.Material; readonly off: THREE_NS.Material }> = []
   const lenses = new Map<string, THREE_NS.Mesh>()
   const owned: Array<{ dispose(): void }> = []
 
@@ -110,6 +113,11 @@ export function buildModularPoleObject(THREE: Three, spec: ModularSupportSpec, o
     root.add(mesh)
     meshes.set(part.id, mesh)
     if (isSignalOrLens) lenses.set(part.id, mesh)
+    if (part.emissive === true || part.tag === 'lens_lit') {
+      const other = activeLens ? new THREE.MeshStandardMaterial({ color: UNLIT_LENS_COLOR, roughness: 0.85 }) : new THREE.MeshBasicMaterial({ color: part.color })
+      owned.push(other)
+      lamps.push(activeLens ? { mesh, on: material, off: other } : { mesh, on: other, off: material })
+    }
   }
 
   root.userData.poleAssemblySpec = assembly
@@ -119,6 +127,9 @@ export function buildModularPoleObject(THREE: Three, spec: ModularSupportSpec, o
     assembly,
     meshes,
     lenses,
+    setLit(on) {
+      for (const entry of lamps) entry.mesh.material = on ? entry.on : entry.off
+    },
     dispose() {
       root.parent?.remove(root)
       for (const item of owned.splice(0)) item.dispose()

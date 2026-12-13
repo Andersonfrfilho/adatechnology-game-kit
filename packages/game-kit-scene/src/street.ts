@@ -14,7 +14,9 @@ import { installFleet, parkedMixOf } from '@adatechnology/game-vehicles-fleet'
 import { createVehiclesThree } from '@adatechnology/game-vehicles-three'
 
 import { standVehicle } from './parked-vehicle'
-import type { StandingVehicle } from './parked-vehicle'
+import type { StandingVehicle, VehicleWorldHost } from './parked-vehicle'
+import { standTrees } from './standing-trees'
+import type { StandingTrees } from './standing-trees'
 import { defaultVehicleFleet } from '@adatechnology/game-kit-defaults'
 import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 
@@ -95,6 +97,23 @@ export function defaultParkedVehicles(THREE: Three): ParkedVehicles & { readonly
   }
 }
 
+export type StandParkingParams = {
+  readonly THREE: Three
+  readonly scene: THREE_NS.Object3D
+  /** The kit the parked cars were built with (`defaultParkedVehicles`). */
+  readonly kit: VehicleKit
+  readonly streetId: string
+  readonly parking: Pick<StreetParking, 'cars' | 'carsRoot'>
+}
+
+/** What is drawn collides: each parked vehicle of a street stands in the world as the destructible of its model. */
+export function standParking(world: VehicleWorldHost, { THREE, scene, kit, streetId, parking }: StandParkingParams): readonly StandingVehicle[] {
+  return parking.cars.map((car, index) => {
+    const drawn = parking.carsRoot!.children[index]!
+    return standVehicle(world, { THREE, scene, kit, key: car.ref, id: `parked:${streetId}:${car.bay}:${index}`, drawn, color: bodyColours.get(drawn) })
+  })
+}
+
 /**
  * The street of a game, wired with what the preset owns: the networks' underground answering the world's blows (leaks, lids, outages), the rain running along each street (gutters to the inlets, the ground
  * wetting and mirroring the sky) and the parking (marked bays, lowered kerbs, the civilian mix of the fleet). Everything is on by default; `options` turns a part off. The pieces step in the world's frame.
@@ -158,13 +177,10 @@ export function attachStreet(world: KitWorld, { THREE, generated, streets, house
     const made = createStreetParking({ THREE, scene, frame: street.frame, inlets: street.inlets, hydrants: street.hydrants ?? [], driveways: street.driveways ?? [], corners: street.corners ?? [], ...(lent ? { vehicles: lent, mix: parkedMixOf(street.districtKind) } : {}), share: options.parkedShare ?? 0.5, seed: `${seed}|${street.id}` })
     return made.bays.length === 0 ? [] : [{ id: street.id, ...made }]
   })
-  // what is drawn collides: each parked vehicle stands in the world as the destructible of its model
-  const standing = lent?.kit === undefined ? [] : parking.flatMap((street) => street.cars.map((car, index) => {
-    const drawn = street.carsRoot!.children[index]!
-    return standVehicle(world, { THREE, scene, kit: lent.kit!, key: car.ref, id: `parked:${street.id}:${car.bay}:${index}`, drawn, color: bodyColours.get(drawn) })
-  }))
+  const standing = lent?.kit === undefined ? [] : parking.flatMap((street) => standParking(world, { THREE, scene, kit: lent.kit!, streetId: street.id, parking: street }))
   // the kerb with its gaps at the lowered kerbs, the stones round the beds, and the trees the rules allow in them
   const kerbs: DrawnKerbs[] = []
+  const stoodTrees: StandingTrees[] = []
   const trees = options.trees === false ? [] : streets.flatMap((street) => {
     const beds = bedsFor.get(street.id) ?? []
     const { frame } = street
@@ -175,6 +191,7 @@ export function attachStreet(world: KitWorld, { THREE, generated, streets, house
     kerbs.push(drawn)
     const own = parking.find((entry) => entry.id === street.id)
     const planted = createStreetTrees({ THREE, scene, beds, site: treeSiteOf({ networks: generated.networks, driveways: street.driveways ?? [], bays: own?.bays ?? [] }), speciesIds: options.treeSpecies ?? STREET_TREE_SPECIES, kit: vegetation, seed: `${seed}|${street.id}|trees` })
+    stoodTrees.push(standTrees(world, { THREE, scene, trees: planted, idPrefix: `tree:${street.id}` }))
     return [{ id: street.id, ...planted }]
   })
   return {
@@ -188,6 +205,7 @@ export function attachStreet(world: KitWorld, { THREE, generated, streets, house
       for (const stop of stops) stop()
       for (const street of runoff) street.dispose()
       for (const vehicle of standing) vehicle.dispose()
+      for (const stand of stoodTrees) stand.dispose()
       for (const street of parking) street.dispose()
       for (const planted of trees) planted.dispose()
       for (const drawn of kerbs) {
