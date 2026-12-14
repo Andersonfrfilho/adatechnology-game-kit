@@ -26,8 +26,10 @@ export function lotPileViolations(structure: Pick<Structure, 'parts' | 'supports
       .filter((s) => s.part === pillar.id && s.bears !== false)
       .map((s) => byId.get(s.on))
       .find((on) => on?.pile && Math.hypot(centre(on)[0] - u, centre(on)[1] - v) <= TOLERANCE)
-    if (!pile || !structure.supports.some((s) => s.part === pile.id && s.on === GROUND)) {
-      out.push({ code: STRUCTURAL_VIOLATION.LOT_PILLAR_WITHOUT_PILE, part: pillar.id, message: `${pillar.id} has no bored pile under it` })
+    // the pile's head is where the pillar starts: short of it the pillar bears on nothing, past it the two fill one volume
+    const joined = pile !== undefined && Math.abs(pile.y1 - pillar.y0) <= TOLERANCE
+    if (!pile || !joined || !structure.supports.some((s) => s.part === pile.id && s.on === GROUND)) {
+      out.push({ code: STRUCTURAL_VIOLATION.LOT_PILLAR_WITHOUT_PILE, part: pillar.id, message: `${pillar.id} has no bored pile under it, up to its foot` })
       continue
     }
     const thinSteel = [pile, pillar].some((part) => !part.bars || part.bars.count < LOT_PILE_BARS || part.bars.diameter < row.barDiameter - 1e-6)

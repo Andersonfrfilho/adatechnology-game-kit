@@ -108,8 +108,9 @@ function pointViolations(context: WallContext, others: readonly WallLine[]): Str
   return out
 }
 
-function bondBeamViolations(context: WallContext, structure: Pick<Structure, 'parts' | 'supports'>): StructuralViolation[] {
+function bondBeamViolations(context: WallContext, others: readonly WallLine[], structure: Pick<Structure, 'parts' | 'supports'>): StructuralViolation[] {
   const { wall, pillars } = context
+  const met = [wall.from, wall.to].filter((along) => ['corner', 'junction'].includes(endKind(wall, along, others)))
   const resting = new Set(structure.supports.filter((s) => s.on === wall.part.id).map((s) => s.part))
   const beams = structure.parts.filter((p) => p.beamKind === 'bond_beam' && resting.has(p.id))
   if (!beams.length) return [{ code: STRUCTURAL_VIOLATION.MISSING_BOND_BEAM, part: wall.part.id, message: `${wall.part.id} has no bond beam on top` }]
@@ -117,8 +118,9 @@ function bondBeamViolations(context: WallContext, structure: Pick<Structure, 'pa
   for (const pillar of pillars) {
     // the beam is over the pillar where their plan boxes overlap (a long pillar at a wall's end carries the beam over part of its length)
     const [p0, q0, p1, q1] = pillar.aabb
-    // at a corner of the lot's wall the bond beam that stops at the other's face sits on the pillar by the few centimetres it stands out of it
-    const least = isLotPart(pillar) ? 0.01 : TOLERANCE
+    // at a corner or a T of the lot's wall the bond beam that stops at the other's face sits on the pillar by the few centimetres it stands out of it
+    const atMet = isLotPart(pillar) && met.some((along) => Math.abs(alongOfPoint(wall, centre(pillar)) - along) <= AT_POINT)
+    const least = atMet ? 0.01 : TOLERANCE
     const over = beams.filter((b) => Math.min(p1, b.aabb[2]) - Math.max(p0, b.aabb[0]) > least && Math.min(q1, b.aabb[3]) - Math.max(q0, b.aabb[1]) > least)
     const carries = over.some((b) => pillar.y1 >= b.y0 - TOLERANCE && structure.supports.some((s) => s.part === b.id && s.on === pillar.id && s.bears !== false))
     if (!carries) out.push({ code: STRUCTURAL_VIOLATION.PILLAR_DOES_NOT_REACH_BOND_BEAM, part: pillar.id, message: `${pillar.id} stops at ${pillar.y1} m and does not carry the bond beam of ${wall.part.id}` })
@@ -157,7 +159,7 @@ export function masonryViolations(structure: Pick<Structure, 'parts' | 'supports
     const windows = structure.openings.filter((o) => o.wall === part.id).map((o): [number, number] => [o.from, o.to])
     const context: WallContext = { wall, pillars, stations: pillars.map((p) => alongOfPoint(wall, centre(p))), windows }
     const others = walls.filter((w) => w !== part && isLotPart(w) === isLotPart(part) && w.floor === part.floor).map(lineOf)
-    out.push(...pointViolations(context, others), ...bondBeamViolations(context, structure))
+    out.push(...pointViolations(context, others), ...bondBeamViolations(context, others, structure))
   }
   return out
 }

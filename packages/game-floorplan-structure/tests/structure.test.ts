@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildStructure, campConstruction, logCabinConstruction, planWaterTank, registerConstruction, woodFrameConstruction, shackConstruction } from '../src'
+import { buildStructure, isLotPart, campConstruction, logCabinConstruction, planWaterTank, registerConstruction, woodFrameConstruction, shackConstruction } from '../src'
 import type { PlanStructure, WaterTank } from '../src'
 import { TOWER_TEMPLATES, engine } from './support'
 import { rectangularHouse } from './synthetic-plan'
@@ -66,7 +66,7 @@ describe('construction systems', () => {
     expect(plan.construction.system).toBe('wood_frame')
     const ids: string[] = plan.structure.parts.map((p) => p.id)
     expect(ids.some((id) => id.startsWith('joist_1'))).toBe(true)
-    expect(plan.structure.parts.filter((p) => p.beamKind).every((p) => p.beamKind === 'plate')).toBe(true)
+    expect(plan.structure.parts.filter((p) => p.beamKind && !isLotPart(p)).every((p) => p.beamKind === 'plate')).toBe(true)
     expect(ungrounded(plan.structure)).toEqual([])
   })
 

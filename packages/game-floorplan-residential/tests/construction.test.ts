@@ -1,7 +1,7 @@
 import { engine } from '@adatechnology/game-floorplan'
 import { createDestruction } from '@adatechnology/game-destruction'
 import type { DestructionEvent } from '@adatechnology/game-destruction'
-import { GROUND, LOT_WALL_PILLAR_SPACING, register as registerStructure, slabsOffSupport, toDestructibleSpec, validateSpec, validateStructure } from '@adatechnology/game-floorplan-structure'
+import { GROUND, LOT_WALL_PILLAR_SPACING, isLotPart, register as registerStructure, slabsOffSupport, toDestructibleSpec, validateSpec, validateStructure } from '@adatechnology/game-floorplan-structure'
 import type { SourceDoor, Structure } from '@adatechnology/game-floorplan-structure'
 import { describe, expect, it } from 'vitest'
 
@@ -43,7 +43,8 @@ describe('residential construction', () => {
       const spec = toDestructibleSpec(plan.structure, { wallDetail: 'coarse' })
       // what bears on the ground: the ground beams of a house, the pillars of a building
       const onGround = new Set((spec.joints ?? []).filter((joint) => joint.b === GROUND).map((joint) => joint.a))
-      const bearers = spec.parts.filter((part) => onGround.has(part.id))
+      // (the house's: the lot's wall stands on its own piles round it)
+      const bearers = spec.parts.filter((part) => onGround.has(part.id) && !isLotPart(part))
       expect(bearers.length).toBeGreaterThan(0)
       const world = createDestruction({ seed: 1 })
       const house = world.add(spec)
@@ -82,8 +83,9 @@ describe('residential lot wall construction', () => {
     })
   }
 
-  it('is not in a generated plan before game-floorplan-three draws it (nothing invisible collides)', () => {
-    const plan = engine.generate(HOUSES[0]!, { seed: 1 }) as unknown as LotPlan<Structure, SourceDoor>
-    expect(plan.structure.parts.filter((part) => part.id.startsWith('lot_'))).toEqual([])
+  it('is carried by a generated plan unless the caller turns it off', () => {
+    const lotParts = (options: { seed: number; lotWalls?: boolean }) => (engine.generate(HOUSES[0]!, options) as unknown as LotPlan<Structure, SourceDoor>).structure.parts.filter(isLotPart)
+    expect(lotParts({ seed: 1 }).length).toBeGreaterThan(0)
+    expect(lotParts({ seed: 1, lotWalls: false })).toEqual([])
   })
 })

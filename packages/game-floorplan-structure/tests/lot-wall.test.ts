@@ -96,3 +96,27 @@ describe('the corners of the lot wall', () => {
     }
   })
 })
+
+describe('what the validator asks of a pillar of the lot wall', () => {
+  it('reproves a pile that does not come up to the foot of its pillar', () => {
+    const house = built(corner())
+    const pile = named(house, 'lot_pile_')[0]!
+    const sunk = { ...house, parts: house.parts.map((p) => (p.id === pile.id ? { ...p, y0: p.y0 - 0.3, y1: p.y1 - 0.3 } : p)) }
+    expect(codes(sunk)).toContain(STRUCTURAL_VIOLATION.LOT_PILLAR_WITHOUT_PILE)
+  })
+
+  it('takes the narrow bearing of a bond beam only at a corner', () => {
+    const house = built(corner())
+    const wall = named(house, 'lot_wall_m0')[0]!
+    const beam = house.supports.find((s) => s.on === wall.id && s.part.startsWith('lot_bond_beam_'))!.part
+    const pillars = named(house, 'lot_column_')
+    const onBeam = house.supports.filter((s) => s.part === beam && s.on.startsWith('lot_column_')).map((s) => pillars.find((p) => p.id === s.on)!)
+    // the beam moved aside until 2 cm of it are over its pillars
+    const q0 = Math.max(...onBeam.map((p) => p.aabb[3])) - 0.02
+    const aside = { ...house, parts: house.parts.map((p) => (p.id === beam ? { ...p, aabb: [p.aabb[0], q0, p.aabb[2], q0 + 0.15] as StructurePart['aabb'] } : p)) }
+    const short = validateStructure(aside).filter((v) => v.code === STRUCTURAL_VIOLATION.PILLAR_DOES_NOT_REACH_BOND_BEAM).map((v) => v.part)
+    const atCorner = onBeam.filter((p) => (p.aabb[0] + p.aabb[2]) / 2 > 11.5).map((p) => p.id)
+    expect(atCorner).toHaveLength(1)
+    expect(short.sort()).toEqual(onBeam.map((p) => p.id).filter((id) => !atCorner.includes(id)).sort())
+  })
+})
