@@ -4,7 +4,7 @@ import type { Skeleton } from './skeleton'
  * Demo sequences for the anatomical mannequin (spec 027 T1.3c): pure data, joint-angle keyframes on the new skeleton, in degrees, `joint.axis` names as in `joints.json`.
  * An angle a key does not name is 0 (the reference pose). Both sides read the same numbers for the same movement (the right side is the mirror); opposite signs make an
  * asymmetric movement. These are DEMO keys to read the skeleton's movement, not the final animation: the run and walk cycles are hand-authored (feet alternate; the pelvis
- * height of each key, `rootOfLeg`, is baked so the lowest drawn foot point of the average adult male mannequin touches the floor at every key: demo data, not a gait model). Every key stays inside the ranges of `joints.json`: `tests/demo-sequences.test.ts` poses every sequence and counts zero clamped angles.
+ * height of each key, `rootOfLeg`, is baked so the lowest drawn foot point of the average adult male mannequin touches the floor at every key: demo data, not a gait model). Every key stays inside the ranges of `joints.json`: `tests/skeleton-demo-sequences.test.ts` poses every sequence and counts zero clamped angles.
  */
 export type SequenceKey = {
   /** Seconds from the start. The first key is at 0 and the last at `duration`. */
