@@ -10,14 +10,14 @@ import { makeHousesRoom } from './houses-scene-helper'
 const HOUSE_DEBT: readonly DrawnDebt[] = [
   { match: /\/lot\/|^merge:cloth/, why: 'lot items (barbecue, laundry sink, kennel, clothes line, service post) and the top of the wall have no part (R7, R16)', groups: 6 },
   { match: /\/veg\//, why: 'the lot plants are one merged mesh per group, not world objects (R27 of the lot)', groups: 3 },
-  { match: /\/(roof|tN)\/|roof_framing/, why: 'the ceiling slab is drawn over its part (from the ceiling up), the gutter faces along its run are asked from inside its own box, and the roof timber (roof.ts, worked on apart)', groups: 4 },
+  { match: /\/(roof|tN)\/|roof_framing/, why: 'the ceiling slab is drawn over its part (from the ceiling up), the gutter faces along its run are asked from inside its own box, and the roof timber (roof.ts, worked on apart)', groups: 3 },
   { match: /\/fN\/|^part:tank|^part:lid_water/, why: 'wall finishes, frames and the water tank drawn over or beside their parts', groups: 9 },
   { match: /^part:(conduit|boxes|pipe|drain)/, why: 'installations drawn inside walls and thinner than their parts (utilities/, worked on apart)', groups: 10 },
   { match: /^(part|ix|dyn|static|merge):/, why: 'moving parts of the interactive objects of the house find no owner in the destruction world', groups: 34 },
 ]
 
 /** The same house with no street: the room shows no lot, so the counts differ; same debts, same reasons. */
-const ALONE_GROUPS = [0, 2, 4, 9, 10, 31]
+const ALONE_GROUPS = [0, 2, 3, 9, 10, 31]
 const HOUSE_ALONE_DEBT: readonly DrawnDebt[] = HOUSE_DEBT.map((debt, index) => ({ ...debt, groups: ALONE_GROUPS[index]! }))
 
 /** What the street draws that is no object of the world yet, and is not of this fix. */
