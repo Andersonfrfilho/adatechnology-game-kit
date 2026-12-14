@@ -9,7 +9,7 @@ import { PELVIS_STENCILS } from './pelvis-stencils.generated'
 /**
  * The lower trunk: the trunk from the lowest ribs down, the pelvis and both thighs down to the knees as ONE closed branching surface (spec 027, the skin's lower trunk), built as a
  * pants-shaped cage subdivided twice by Catmull-Clark (`@adatechnology/game-shapes`, the stencils generated at build time: pelvis-topology.ts, scripts/gen-pelvis-stencils.ts), the measured
- * rings imposed by a linear fit of the cage, and the junction between the split and the crotch ring drawn along each column as a biarc.
+ * rings imposed by a linear fit of the cage, and the junction between the split and the crotch ring drawn along each column as a quintic.
  *
  * The cage:
  * - trunk: rings of MC vertices from the top (the seam) through every measured torso level, two rings evenly between the lowest level above the hips and the hips, the hips, and the
@@ -19,8 +19,9 @@ import { PELVIS_STENCILS } from './pelvis-stencils.generated'
  * - each thigh: its crotch ring (the proximal station), its mid station, a ring half way to the distal station, the knee-side end.
  * The junction rows (between the thigh's first ring and its crotch ring) are not the subdivided ones: at the valence-6 F the subdivided column turns by about 60 degrees (the six edges
  * share the tangent plane at 60 degrees each; the column leaves along the edge 120 degrees from the one it came in by), so no spacing of the rows along it reads as a real turn. Each
- * junction column is a biarc (two circular arcs, tangent at their meeting) from its first-ring vertex, leaving along the column above it (the trunk's, or across the midline for a
- * saddle vertex), to its crotch-ring vertex, arriving along the thigh's column below it; JUNCTION_SPANS rows at equal lengths along it.
+ * junction column is a quintic Hermite curve from its first-ring vertex, leaving along the column above it (the trunk's, or across the midline for a saddle vertex) with its
+ * curvature, to its crotch-ring vertex, arriving along the thigh's column below it with that column's curvature (G2 at both ends, where the old biarc was only G1); its rows are
+ * spaced geometrically from the trunk's last span to the thigh's first, so the spacing does not jump at either end.
  * The skin follows four bones (the fold is the skinning's, in mannequin.ts): each vertex takes a share of each hip's turn, all of its hip's on a thigh ring (so the thigh turns rigidly
  * with it), half and half on the midline going to all of its side's at the hip joint's x; the vertices above the lumbosacral joint go over to the lumbar joint (mannequin.ts).
  */
@@ -93,10 +94,10 @@ const BLEND_RINGS = BLEND_BELOW_CREST.length
  * than the torso does anywhere (9.5 to 11 degrees per centimetre at its end against 7.8 to 10.4).
  */
 const CREASE_TOP_FADE = 0.7
-/** Passes of averaging of the z of a junction column that was cut at its ends' front (see the junction). */
-const ROUND_PASSES = 3
 /** Spans of the junction column, first ring to crotch ring (the 4 subdivided rows would be 1.6 to 1.8 cm apart: no column turning at 1.5 to 2 cm radius reads as a turn at that spacing). */
 const JUNCTION_SPANS = 8
+/** Passes of averaging of the z of a junction column that was cut at its ends' front (see the junction). */
+const ROUND_PASSES = 3
 /** The web (the saddle's lowest point) is fitted to the larger of this and the gap between the thighs at the crotch ring above the crotch (the U under it is then a quarter circle). */
 const WEB_LIFT = 0.001
 /**
@@ -146,7 +147,7 @@ const topologyOf = (rowsT: number, rowsL: number): Topology => {
 }
 
 type Order = {
-  /** Final vertex -> subdivided vertex (-1: a junction vertex, drawn by the biarcs). */
+  /** Final vertex -> subdivided vertex (-1: a junction vertex, drawn by the junction curves). */
   readonly order: Int32Array
   readonly count: number
   readonly trunkRows: readonly (readonly number[])[]
@@ -310,6 +311,67 @@ const biarc = (p0: readonly number[], t0: readonly number[], p1: readonly number
     if (s <= first.length) first.point(s, out, (i - 1) * 3)
     else second.point(s - first.length, out, (i - 1) * 3)
   }
+}
+
+/**
+ * The quintic Hermite curve from p0 to p1 with first derivatives v0, v1 and second derivatives a0, a1 at its ends (so it meets the curves on either side in position, tangent and
+ * curvature), written into out at the shares `at` of its length (each strictly between 0 and 1): its length read on SAMPLES chords.
+ */
+const QUINTIC_SAMPLES = 64
+const quintic = (p0: readonly number[], v0: readonly number[], a0: readonly number[], p1: readonly number[], v1: readonly number[], a1: readonly number[], at: readonly number[], out: Float64Array): void => {
+  const point = (u: number, d: number): number => {
+    const u2 = u * u
+    const u3 = u2 * u
+    const u4 = u3 * u
+    const u5 = u4 * u
+    return (
+      (1 - 10 * u3 + 15 * u4 - 6 * u5) * p0[d]! +
+      (u - 6 * u3 + 8 * u4 - 3 * u5) * v0[d]! +
+      (0.5 * u2 - 1.5 * u3 + 1.5 * u4 - 0.5 * u5) * a0[d]! +
+      (0.5 * u3 - u4 + 0.5 * u5) * a1[d]! +
+      (-4 * u3 + 7 * u4 - 3 * u5) * v1[d]! +
+      (10 * u3 - 15 * u4 + 6 * u5) * p1[d]!
+    )
+  }
+  const cum = new Float64Array(QUINTIC_SAMPLES + 1)
+  for (let i = 1; i <= QUINTIC_SAMPLES; i++) {
+    const [u, w] = [(i - 1) / QUINTIC_SAMPLES, i / QUINTIC_SAMPLES]
+    cum[i] = cum[i - 1]! + Math.hypot(point(w, 0) - point(u, 0), point(w, 1) - point(u, 1), point(w, 2) - point(u, 2))
+  }
+  let i = 1
+  at.forEach((share, k) => {
+    const target = share * cum[QUINTIC_SAMPLES]!
+    while (i < QUINTIC_SAMPLES && cum[i]! < target) i++
+    const u = (i - 1 + (target - cum[i - 1]!) / Math.max(cum[i]! - cum[i - 1]!, 1e-12)) / QUINTIC_SAMPLES
+    for (let d = 0; d < 3; d++) out[k * 3 + d] = point(u, d)
+  })
+}
+
+/** The curvature vector (1/m, towards the centre) of the polyline a, b, c at b: the second derivative by arc length, less its part along the tangent. */
+const curvatureAt = (a: readonly number[], b: readonly number[], c: readonly number[]): number[] => {
+  const h1 = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!) || 1e-12
+  const h2 = Math.hypot(c[0]! - b[0]!, c[1]! - b[1]!, c[2]! - b[2]!) || 1e-12
+  const k = [0, 1, 2].map((d) => (2 * ((c[d]! - b[d]!) / h2 - (b[d]! - a[d]!) / h1)) / (h1 + h2))
+  const t = [0, 1, 2].map((d) => c[d]! - a[d]!)
+  const tl = Math.hypot(t[0]!, t[1]!, t[2]!) || 1
+  const along = (k[0]! * t[0]! + k[1]! * t[1]! + k[2]! * t[2]!) / tl
+  return [0, 1, 2].map((d) => k[d]! - (along * t[d]!) / tl)
+}
+
+/** The geometric ratio r of `count` spans whose sum is `total`, the first being `first` times r ** `from` (bisection). */
+const ratioOf = (first: number, count: number, total: number, from = 0): number => {
+  const sum = (r: number): number => {
+    let s = 0
+    for (let i = 0; i < count; i++) s += first * r ** (from + i)
+    return s
+  }
+  let [lo, hi] = [0.2, 5]
+  for (let it = 0; it < 60; it++) {
+    const mid = (lo + hi) / 2
+    if (sum(mid) < total) lo = mid
+    else hi = mid
+  }
+  return (lo + hi) / 2
 }
 
 export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
@@ -502,8 +564,10 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   }
   const column = new Float64Array(ccRows[0]!.length * 3)
   /** The height a subdivided thigh row at or under the crotch ring is put on (the crotch ring and the stations at theirs, the cage rings at theirs, the others at their row's mean). */
+  const graded: number[] = []
   const heightOf = (i: number, rows: readonly (readonly number[])[]): number => {
     if (i === crotchRow) return crotchY
+    if (graded.length > 0 && i > crotchRow && i < finalRow(2)) return graded[i - crotchRow - 1]!
     if (i === distalRow) return hy + distal.y
     if (i % 2 ** LEVELS === 0) return hy + thighCage[i / 2 ** LEVELS - 1]!.y
     return rows[i]!.reduce((s, r) => s + raw[r * 3 + 1]!, 0) / n
@@ -536,6 +600,24 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
       const y = stationRowsT.includes(cageRow) && cageRow > 0 ? trunkYs[cageRow]! : rowY(trunkRows[r]!, pos)
       for (const o of trunkRows[r]!) pos[o * 3 + 1] = y
     }
+  }
+
+  /**
+   * The gluteal fold on the split columns (pelvis.ts, ported): a dent in z, a field of the height's share of the junction (0 at the split, 1 at the crotch ring) behind the thigh, centred
+   * low behind the thigh's centre and higher at its sides. Its bump reaches past the crotch ring (FOLD_LOW + FOLD_HALF_WIDTH > 1), so it goes on into the thigh's rows under it, the
+   * crotch ring's included (the fit measures that ring with it). Put on the junction rows only, it stopped at the crotch ring at two thirds of its depth: a step of 2 to 3 mm the light
+   * drew across the back of the thigh (turning 10 to 27 degrees per centimetre there against 1.3 to 2 on the rest of the thigh).
+   */
+  const foldAt = (h: number, k: number, o: number): number => {
+    const rows = thighRows[h]!
+    if (splitColumn[rows[0]![k]!]! < 0) return 0
+    const side = h === 0 ? 1 : -1
+    const t = (splitCageY - pos[o * 3 + 1]!) / (splitCageY - crotchY)
+    const behind = Math.max(0, -Math.cos((k / n) * TAU))
+    const lateral = Math.max(-1, Math.min(1, (side * pos[rows[J]![k]! * 3]! - thighCentreX) / (crotchRing.breadth / 2)))
+    const at = FOLD_LOW + (FOLD_HIGH - FOLD_LOW) * lateral * lateral
+    const bump = Math.max(0, 1 - ((t - at) / FOLD_HALF_WIDTH) ** 2) ** 2
+    return FOLD_OF_THIGH_DEPTH * crotchRing.depth * behind * behind * bump
   }
 
   // ---- the fit (Newton on the exact linear map, 3 to 5 passes: fixed-point passes took 6 to 8, each subdividing the whole mesh). The subdivision is linear in the cage, so every measured extreme (the row's widest,
@@ -605,7 +687,8 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     for (const o of trunkTargetRows) fromRaw(o)
     flattenTrunk(targetTrunkRows)
     for (const o of trunkTargetRows) relief(o)
-    slide(0, [crotchRow], 0, crotchRow + 2)
+    slide(0, [crotchRow], crotchRow, crotchRow + 2)
+    thighRows[0]![J]!.forEach((o, k) => (pos[o * 3 + 2] = pos[o * 3 + 2]! + foldAt(0, k, o)))
     for (const o of thighRows[0]![outRow(finalRow(2))]!) fromRaw(o)
     slide(0, [distalRow], distalRow - 2, Math.min(lastRow, distalRow + 2))
     const ext = targets.map((t) => {
@@ -722,9 +805,43 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   applyStencil(level2, l1, raw)
   for (let o = 0; o < count; o++) if (order[o]! >= 0) fromRaw(o)
   flattenTrunk(flatTrunkRows)
+  // the rows' spacing, from the trunk's last span over the split down to the thigh's mid station, grows by one ratio over the junction and by another under the crotch ring: the
+  // junction's 8 rows were evenly spaced (7 to 8 mm) and the thigh's under it 22 to 26 mm apart, a step of 3 to 1 that the subdivided surface and the light draw as a band across
+  // the thigh at the crotch ring
+  const splitMean = rowY(trunkRows[trunkRows.length - 1]!, pos)
+  const junctionY = splitMean - crotchY
+  const ratioJ = ratioOf(rowY(trunkRows[trunkRows.length - 2]!, pos) - splitMean, J, junctionY)
+  const spansJ = Array.from({ length: J }, (_, i) => ratioJ ** i)
+  const sumJ = spansJ.reduce((s, v) => s + v, 0)
+  /** The share of the junction's length at each of its rows, from the split down. */
+  const junctionAt = spansJ.slice(0, -1).map((_, i) => spansJ.slice(0, i + 1).reduce((s, v) => s + v, 0) / sumJ)
+  const lastJ = (spansJ[J - 1]! / sumJ) * junctionY
+  const thighSpans = finalRow(2) - crotchRow
+  const ratioT = ratioOf(1, thighSpans, (crotchY - (hy + mid.y)) / lastJ, 1)
+  graded.push(...Array.from({ length: thighSpans - 1 }, (_, m) => crotchY - lastJ * Array.from({ length: m + 1 }, (_, q) => ratioT ** (q + 1)).reduce((s, v) => s + v, 0)))
   const under = Array.from({ length: lastRow - crotchRow + 1 }, (_, i) => crotchRow + i)
-  for (const h of [0, 1]) slide(h, under, 0, lastRow)
-  // the junction: per thigh column a biarc from its first-ring vertex to its crotch-ring vertex. It leaves a split vertex along the trunk column above it, a saddle vertex across the
+  for (const h of [0, 1]) slide(h, under, crotchRow, lastRow)
+  // the crotch ring is the front-most point of the thigh's front (the surface between it and the hips never goes beyond it: no ridge across the thigh), so the thigh arrives at it level:
+  // the thigh's rows come up to it still rising (the thigh is deepest at the top), and the junction was cut flat there, a corner across the front of the thigh. The rise is taken out
+  // of the rows between the crotch and mid rings, all of it at the crotch ring and none at the mid ring, its slope too: z + s d (1 - d / D)^2, d the depth under the crotch ring
+  // (the junction then leaves the ring level: the thigh's tangent there is level by construction, the chord to the next row only nearly so)
+  const level = [new Uint8Array(n), new Uint8Array(n)]
+  thighRows.forEach((rows, h) => {
+    const span = crotchY - (hy + mid.y)
+    for (let k = 0; k < n; k++) {
+      const [ring, next] = [rows[J]![k]!, rows[J + 1]![k]!]
+      if (pos[ring * 3 + 2]! <= hz) continue
+      const rise = (pos[ring * 3 + 2]! - pos[next * 3 + 2]!) / (pos[ring * 3 + 1]! - pos[next * 3 + 1]!)
+      if (rise <= 0) continue
+      level[h]![k] = 1
+      for (let i = J + 1; i < outRow(finalRow(2)); i++) {
+        const o = rows[i]![k]!
+        const d = crotchY - pos[o * 3 + 1]!
+        pos[o * 3 + 2] = pos[o * 3 + 2]! + rise * d * (1 - d / span) ** 2
+      }
+    }
+  })
+  // the junction: per thigh column a quintic from its first-ring vertex to its crotch-ring vertex. It leaves a split vertex along the trunk column above it, a saddle vertex across the
   // midline (the column under the crotch is one curve from thigh to thigh: by the mirror its tangent on the midplane is along x), and arrives along the thigh column under the crotch
   const splitRow = trunkRows[trunkRows.length - 1]!
   const aboveSplit = trunkRows[trunkRows.length - 2]!
@@ -806,10 +923,25 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
       }
       const p1 = P(rows[J]![k]!)
       const below = P(rows[J + 1]![k]!)
-      const t1 = unit([below[0]! - p1[0]!, below[1]! - p1[1]!, below[2]! - p1[2]!])
-      biarc(p0, t0, p1, t1, J - 1, curve)
-      // the S of the biarc can swing past both its ends, and on the front that is a ridge across the thigh (the hem of a pair of shorts): the front of a column never goes beyond the front of
-      // either end. A column that does is cut at that front and its z rounded off by averaging (the average of values under the front is under it), the ends held
+      const t1 = unit([below[0]! - p1[0]!, below[1]! - p1[1]!, level[h]![k] ? 0 : below[2]! - p1[2]!])
+      // the curve meets the column above the first ring (the trunk's, or for a saddle vertex the circle it leaves on) and the thigh's under the crotch ring in position, tangent and
+      // curvature: the biarc met them in tangent only, and its last arc's curvature against the straight thigh was a step the light drew across the thigh at the crotch ring
+      const below2 = P(rows[J + 2]![k]!)
+      const L = Math.hypot(p1[0]! - p0[0]!, p1[1]! - p0[1]!, p1[2]! - p0[2]!)
+      const k1 = curvatureAt(p1, below, below2)
+      let k0: number[]
+      if (j >= 0) k0 = curvatureAt(P(trunkRows[trunkRows.length - 3]![j]!), P(aboveSplit[j]!), p0)
+      else {
+        const c = [p1[0]! - p0[0]!, p1[1]! - p0[1]!, p1[2]! - p0[2]!]
+        const along = c[0]! * t0[0]! + c[1]! * t0[1]! + c[2]! * t0[2]!
+        const nv = [c[0]! - along * t0[0]!, c[1]! - along * t0[1]!, c[2]! - along * t0[2]!]
+        const across = Math.hypot(nv[0]!, nv[1]!, nv[2]!) || 1e-12
+        const radius = (L * L) / (2 * across)
+        k0 = nv.map((v) => v / across / radius)
+      }
+      quintic(p0, t0.map((v) => v * L), k0.map((v) => v * L * L), p1, t1.map((v) => v * L), k1.map((v) => v * L * L), junctionAt, curve)
+      // the S can still swing past both its ends half way up, and on the front that is a ridge across the thigh (the hem of a pair of shorts): the front of a column never goes beyond the
+      // front of either end. A column that does is cut at that front and its z rounded off by averaging (the average of values under the front is under it), the ends held
       if (p0[2]! > hz && p1[2]! > hz) {
         const limit = Math.max(p0[2]!, p1[2]!)
         if (Array.from({ length: J - 1 }, (_, i) => curve[i * 3 + 2]!).some((z) => z > limit)) {
@@ -829,21 +961,7 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   // the reliefs, as one field over the whole skin after the junction (put on the subdivided vertices before the junction, the crease dented the
   // junction's first ring near F but not the junction under it: a 71.5 degree fold under F on thin_f)
   for (let o = 0; o < count; o++) relief(o)
-  // the gluteal fold on the junction rows of the split columns (pelvis.ts, ported)
-  thighRows.forEach((rows, h) => {
-    const side = h === 0 ? 1 : -1
-    for (let i = 1; i < J; i++) {
-      const t = i / J
-      rows[i]!.forEach((o, k) => {
-        if (splitColumn[rows[0]![k]!]! < 0) return
-        const behind = Math.max(0, -Math.cos((k / n) * TAU))
-        const lateral = Math.max(-1, Math.min(1, (side * pos[rows[J]![k]! * 3]! - thighCentreX) / (crotchRing.breadth / 2)))
-        const at = FOLD_LOW + (FOLD_HIGH - FOLD_LOW) * lateral * lateral
-        const bump = Math.max(0, 1 - ((t - at) / FOLD_HALF_WIDTH) ** 2) ** 2
-        pos[o * 3 + 2] = pos[o * 3 + 2]! + FOLD_OF_THIGH_DEPTH * crotchRing.depth * behind * behind * bump
-      })
-    }
-  })
+  for (const h of [0, 1]) for (let i = 1; i < thighRows[h]!.length; i++) thighRows[h]![i]!.forEach((o, k) => (pos[o * 3 + 2] = pos[o * 3 + 2]! + foldAt(h, k, o)))
 
   // ---- triangles: consecutive rows of the trunk and of each thigh, the loft's winding and diagonal
   const indices: number[] = []
