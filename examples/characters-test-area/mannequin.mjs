@@ -223,6 +223,46 @@ try {
     await shot(file)
     await clearOverlay()
   }
+  // the front of the chest: the rows and the medium pair from the front, the pair without heads from three sides, then the chest close on one body at a time (front and side)
+  // and the arms raised forward, sideways and crossed over it
+  if (process.env.MANNEQUIN_ONLY === 'chest') {
+    await seek('arm_sweep', 0)
+    await run(() => { window.__mannequin.setStageVisible(false); window.__mannequin.setRowVisible(true) })
+    for (const [name, ids] of /** @type {[string, string[]][]} */ ([['f', ['child', 'thin_f', 'average_f', 'full_f', 'strong_f']], ['m', ['child', 'thin_m', 'average_m', 'full_m', 'strong_m']]])) {
+      await run((a) => window.__mannequin.arrange(a, 1.1), ids)
+      await run((y) => window.__mannequin.turn(y), FRONT)
+      await frame([0, 1.05, 0], 3.5, 14)
+      await shot(`row-${name}-front.png`)
+    }
+    await run(() => window.__mannequin.setHeadsVisible(false))
+    for (const [view, yaw] of VIEWS) await pairShot(`pair-noface-${view}.png`, ['average_m', 'average_f'], yaw, false)
+    await run(() => window.__mannequin.setHeadsVisible(true))
+    await run(() => { const m = /** @type {any} */ (window).__mannequin; m.setRowVisible(false); m.setStageVisible(true, false) })
+    for (const id of ['average_f', 'full_f', 'average_m', 'child']) {
+      await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), id)
+      await seek('arm_sweep', 0)
+      const thoracic = await where('thoracic')
+      for (const [view, yaw] of /** @type {[string, number][]} */ ([['front', FRONT], ['side', SIDE]])) {
+        await run((y) => /** @type {any} */ (window).__mannequin.turn(y), yaw)
+        await frame([0, thoracic[1] + 0.12, 0], 0.55, 6)
+        await shot(`chest-${id}-${view}.png`)
+      }
+    }
+    for (const id of ['average_f', 'average_m']) {
+      await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), id)
+      for (const [name, t, yaw] of /** @type {[string, number, number][]} */ ([['raised-sideways-front', 3, FRONT], ['raised-forward-side', 1.5, SIDE], ['crossed-front', 4.5, FRONT]])) {
+        await seek('arms', t)
+        await run((y) => /** @type {any} */ (window).__mannequin.turn(y), yaw)
+        const thoracic = await where('thoracic')
+        await frame([0, thoracic[1] + 0.2, 0], 1.0, 8)
+        await shot(`arms-${id}-${name}.png`)
+      }
+    }
+    writeFileSync(join(out, 'index.json'), `${JSON.stringify({ files: written }, null, 2)}\n`)
+    console.log(`mannequin: ${written.length} prints in ${out}`)
+    await opened.browser.close()
+    process.exit(0)
+  }
   for (const [name, ids, views] of /** @type {[string, string[], [string, number][]][]} */ ([
     ['pair', ['average_m', 'average_f'], VIEWS],
     ['pair-thin', ['thin_m', 'thin_f'], VIEWS.slice(0, 2)],

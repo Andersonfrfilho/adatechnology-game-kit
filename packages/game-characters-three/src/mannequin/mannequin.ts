@@ -2,13 +2,14 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import type { THREE_NS, Three } from '../three'
+import { chestZone, quarterOutline, shapeChest } from './chest'
 import { createFace } from './head'
 import type { HairAnchor } from './head'
 import { MANNEQUIN_COLORS, createKit } from './kit'
 import type { MannequinColors, V3 } from './kit'
 import { LAYER_COLORS, NO_LAYERS, createReadingLayers } from './layers'
 import type { ReadingLayers, ReadingLayersHandle } from './layers'
-import { monotone, naturalSpline, samplesBetween, smooth } from './loft'
+import { RING_SEGMENTS, monotone, naturalSpline, samplesBetween, smooth } from './loft'
 import type { Ring } from './loft'
 import { lowerTrunk } from './pelvis'
 
@@ -210,6 +211,13 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
    */
   const trunkCentre = monotone(levels.map((l) => l.height), levels.map((l) => (l.front - l.back) / 2))
   /**
+   * The chest wall (chest.ts): the same loft through the levels with the nipple line's front taken back by the projection of the chest front, since the measured depth there reaches
+   * the apex of the breast or the pectoral (the calliper's front touches it). Every other level is the same in both, so the wall and the section agree at the fold and above the mound.
+   */
+  const wallLevels = levels.map((l) => (l.id === 'torso.chest' ? { ...l, depth: l.depth - S.chestFront.projection, front: l.front - S.chestFront.projection } : l))
+  const wallDepth = monotone(wallLevels.map((l) => l.height), wallLevels.map((l) => l.depth))
+  const wallCentre = monotone(wallLevels.map((l) => l.height), wallLevels.map((l) => (l.front - l.back) / 2))
+  /**
    * The lower trunk's front (in front of the spine line) from the hips up to the second level above them (the waist): the monotone curves above hold a peak of the data flat and then
    * drop, and the iliac crest of a woman is where her front is furthest forward (the belly over the hips), so the surface held still above the crest and turned 17 to 25 degrees in the
    * centimetre across it. Here the front is the C2 spline through the levels, which rounds the peak; it goes back over to the monotone curve by the waist, so the rings above (the thoracic
@@ -233,12 +241,21 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const neckLowCentre = notchFront - S.neck.depth / 2
   /** The z of the neck's centre at global height `h` (0 from C7 up, leaning back down to the notch). */
   const neckCentre = (h: number): number => (h >= S.torso.neckBase.height ? 0 : (neckLowCentre * (S.torso.neckBase.height - h)) / neckDrop)
-  /** The rings of a torso piece from global height `lo` to `hi` (node-local y), every level in between a ring. */
-  const torsoRings = (base: number, lo: number, hi: number): Ring[] => {
+  /** The rings of a torso piece from global height `lo` to `hi` (node-local y), every level in between a ring; across `zone` (ascending global heights) the rings are those heights. */
+  const torsoRings = (base: number, lo: number, hi: number, zone: readonly number[] = []): Ring[] => {
     const inside = levels.filter((l) => l.height > lo + 1e-9 && l.height < hi - 1e-9)
     const notch = S.torso.neckBase.frontHeight!
-    const marks = [...inside.map((l) => l.height), ...(notch > lo + 1e-9 && notch < hi - 1e-9 ? [notch] : [])].sort((a, b) => a - b)
-    return samplesBetween(lo, hi, marks, 2).map((h) => {
+    const [zoneLo, zoneHi] = zone.length ? [zone[0]!, zone[zone.length - 1]!] : [Infinity, -Infinity]
+    const ends = zone.length ? [zoneLo, zoneHi].filter((h) => h > lo + 1e-9 && h < hi - 1e-9) : []
+    const marks = [...inside.map((l) => l.height), ...(notch > lo + 1e-9 && notch < hi - 1e-9 ? [notch] : []), ...ends].sort((a, b) => a - b)
+    const regular = samplesBetween(lo, hi, marks, 2).filter((h) => h <= zoneLo + 1e-9 || h >= zoneHi - 1e-9)
+    const zoned = zone.filter((h) => h > zoneLo + 1e-9 && h < zoneHi - 1e-9 && h > lo + 1e-9 && h < hi - 1e-9)
+    // a level inside the zone is a ring at its own height in place of the zone's nearest (the nipple line is one of the zone's heights already): beside it, a ring a fraction
+    // of a millimetre away made slivers whose normals turned the light across the trunk
+    const within = inside.map((l) => l.height).filter((h) => h > zoneLo && h < zoneHi)
+    const nearest = new Set(within.map((l) => zoned.reduce((best, h) => (Math.abs(h - l) < Math.abs(best - l) ? h : best), Infinity)))
+    const heights = [...regular, ...zoned.filter((h) => !nearest.has(h)), ...within].sort((a, b) => a - b).filter((h, i, all) => i === 0 || h - all[i - 1]! > 1e-9)
+    return heights.map((h) => {
       // above the notch the front of the trunk stays behind the neck's front: the ring keeps its depth and moves back (the inclined neck base), and the clearance comes off its
       // front only, so the back of the shoulders and the nape stay where the move puts them; a measured level keeps its depth and moves back by the least clearance instead
       const station = levels.find((l) => Math.abs(l.height - h) < 1e-9)?.id
@@ -264,22 +281,21 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
    * at that height (its rows, interpolated) taken in by 4%, not the measured section's: the subdivided surface falls 3 to 4 mm inside the section at the diagonals of the waist, which left
    * the formula's disc 0.5 mm under the skin there (black specks at the waist of the thin and average bodies, the disc through the skin of the child).
    */
-  const spineDisc = (node: THREE_NS.Object3D, id: string, base: number): void => {
+  const spineDisc = (node: THREE_NS.Object3D, id: string, base: number, above: readonly Ring[]): void => {
     // the trunk's centre moves from one ring to the next (the spine line is not at the middle of the section): the disc gives up that much depth so the two rings together stay inside the waist's depth
     const drift = Math.abs(trunkCentre(base + spineGap * SPINE_CORE_OVERLAP) - trunkCentre(base - spineGap * SPINE_CORE_OVERLAP))
     const ring = (y: number): Ring => ({ y, breadth: Math.min(torsoBreadth(base + y) * 0.96, S.torso.waist.breadth * 0.97), depth: Math.min(torsoDepth(base + y) * 0.96, S.torso.waist.depth * 0.97) - drift, shape: torsoShape(base + y), cz: trunkCentre(base + y) })
     const below = -spineGap * SPINE_CORE_OVERLAP
-    const rows = lowerRows
-    const seam = rows?.[0]?.y
-    const skinned = (y: number): Ring => {
+    /** The skin's outline at `at` between two of `rows` (each with an outline, in the order of height either way), taken in 4% and never wider than the formula's disc. */
+    const skinned = (y: number, rows: readonly Ring[] | undefined, at: number): Ring => {
       const here = ring(y)
-      if (!rows || seam === undefined) return here
-      const at = seam + y
+      if (!rows || rows.length < 2) return here
+      const down = rows[0]!.y > rows[1]!.y
       let i = 0
-      while (i < rows.length - 2 && rows[i + 1]!.y > at) i++
+      while (i < rows.length - 2 && (down ? rows[i + 1]!.y > at : rows[i + 1]!.y < at)) i++
       const a = rows[i]!
       const b = rows[i + 1]!
-      const u = Math.min(1, Math.max(0, (a.y - at) / (a.y - b.y)))
+      const u = Math.min(1, Math.max(0, (at - a.y) / (b.y - a.y)))
       const outline = a.outline!.map(([x, z], k): [number, number] => [x + (b.outline![k]![0] - x) * u, z + (b.outline![k]![1] - z) * u])
       const xs = outline.map((p) => p[0])
       const zs = outline.map((p) => p[1])
@@ -292,8 +308,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const sz = Math.min(0.96, here.depth / depth)
       return { y, breadth: width * sx, depth: depth * sz, outline: outline.map(([x, z]): [number, number] => [cx + (x - cx) * sx, cz + (z - cz) * sz]) }
     }
-    kit.skin(node, [skinned(below), ring(-below)], 'dark', { name: `joint:${id}`, segments: lowerTop?.length })
+    // under the joint the lower trunk's rows (from the seam down, its frame), over it the thoracic piece's rings as built (the seam's rounding fades out through them)
+    const seam = lowerRows?.[0]?.y
+    kit.skin(node, [skinned(below, seam === undefined ? undefined : lowerRows, (seam ?? 0) + below), skinned(-below, lowerTop ? above : undefined, -below)], 'dark', { name: `joint:${id}`, segments: lowerTop?.length })
   }
+
 
   // ---- the piece of each joint
   const eyeI = index.get('eyeL')!
@@ -394,11 +413,15 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         break
       case 'thoracic': {
         const base = node.position.y
-        spineDisc(node, def.id, base)
         // above the neck base the trapezius slopes up into the neck: three more rings from the trunk's top section to a little inside the neck's, so the trunk has no flat top beside it
-        const rings = torsoRings(base, base, base + to[1])
+        // the front of the chest (chest.ts): across the mound the rings are spaced about as far apart as the vertices around them
+        const segments = lowerTop?.length ?? RING_SEGMENTS
+        const nippleHeight = S.torso.chest.height
+        const zone = S.chestFront.form === 'flat' ? [] : chestZone(S.chestFront, nippleHeight, S.torso.chest.girth / segments)
+        const rings = torsoRings(base, base, base + to[1], zone)
         // its bottom ring is the lower trunk's top ring, vertex for vertex: the two pieces share the seam's vertices (and the lower trunk's top follows this joint, see skinLower)
-        if (lowerTop) rings[0] = { ...rings[0]!, outline: lowerTop }
+        const section = rings[0]!
+        if (lowerTop) rings[0] = { ...section, outline: lowerTop }
         const last = rings[rings.length - 1]!
         // the neck's length (neck-base joint to skull-base joint), not the thoracic piece's: rising by a share of the thoracic length put the top rings inside the head, a loose
         // wedge in front of the neck when the head is hidden
@@ -410,7 +433,27 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const up = TRAPEZIUS_OF_NECK * neckLength * u
           rings.push({ y: last.y + up, breadth: lerp(last.breadth, TRAPEZIUS_INSIDE * S.neck.breadth), depth: lerp(last.depth, TRAPEZIUS_INSIDE * S.neck.depth), shape: lerp(last.shape ?? 2, S.neck.shape), cz: lerp(last.cz ?? 0, neckCentre(m.cervicaleHeight + up)) })
         }
-        thoracicSkin = kit.skin(node, rings, 'body', { start: 'dark', name: 'skin:thoracic', segments: lowerTop?.length })
+        // the chest wall under the mound lies behind the section's front by what the wall loft leaves (none at the seam with the lower trunk, growing to all of it at the fold)
+        const fold = nippleHeight - S.chestFront.below
+        const recess = (y: number): number => {
+          const h = base + y
+          return Math.max(0, trunkCentre(h) + torsoDepth(h) / 2 - wallCentre(h) - wallDepth(h) / 2) * smooth(y / (fold - base))
+        }
+        const shaped = shapeChest(rings, segments, { front: S.chestFront, nippleY: nippleHeight - base, recess })
+        // the lower trunk's surface rounds the corners of its sections (between the axes it lies up to half a centimetre inside them): its top ring differs from the section
+        // there, and the ring above, the section itself, stepped out in a few millimetres of height, a ledge around the trunk that read as a dark line under the chest. Every ring
+        // here is an outline at equal steps of length (as the seam's), and the seam's difference from its section fades out smoothly by the nipple line
+        const seam = lowerTop
+        const offset = seam && quarterOutline(section, segments).map(([x, z], k): [number, number] => [seam[k]![0] - x, seam[k]![1] - z])
+        const fadeTo = nippleHeight - base
+        const joined = shaped.map((ring, r): Ring => {
+          if (r === 0 || !offset) return ring
+          const keep = 1 - smooth(Math.min(1, ring.y / fadeTo))
+          const outline = ring.outline ?? quarterOutline(ring, segments)
+          return { ...ring, outline: outline.map(([x, z], k): [number, number] => [x + offset[k]![0] * keep, z + offset[k]![1] * keep]) }
+        })
+        thoracicSkin = kit.skin(node, joined, 'body', { start: 'dark', name: 'skin:thoracic', segments: lowerTop?.length })
+        spineDisc(node, def.id, base, joined)
         break
       }
       case 'neck': {

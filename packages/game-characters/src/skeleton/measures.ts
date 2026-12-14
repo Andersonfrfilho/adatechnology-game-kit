@@ -82,9 +82,35 @@ export const SECTION_BREADTH_AXIS: Readonly<Record<SectionPart, 'x' | 'z'>> = { 
 export const extentsOf = (part: SectionPart, section: { readonly breadth: number; readonly depth: number }): { readonly x: number; readonly z: number } =>
   SECTION_BREADTH_AXIS[part] === 'x' ? { x: section.breadth, z: section.depth } : { x: section.depth, z: section.breadth }
 
+/** What stands on the front of the chest wall: two breasts (an adult woman), two pectorals (an adult man), nothing (anyone under 18). */
+export type ChestForm = 'breasts' | 'pectorals' | 'flat'
+/**
+ * The front of the chest over the wall of the ribs, one side (the other mirrored), metres. A mound centred on the nipple at the `chest` level: `projection` in front of the wall
+ * there, reaching `halfBase` across the body and `below` and `above` the nipple line. Distances across the body are along the skin, as the sources measure them; heights are
+ * vertical. The `chest` section's depth is the depth to the mound's apex (the calliper's front touches it), so the wall under it is the rest.
+ */
+export type ChestFront = {
+  readonly form: ChestForm
+  /** Nipple (bust point) to the midline along the skin: half the nipple span. */
+  readonly nippleToMidline: number
+  /** How far the apex stands in front of the chest wall at the nipple line; 0 when flat. */
+  readonly projection: number
+  /** From the nipple out to the mound's edge, along the skin: half the breast's base, or the pectoral out to the anterior axillary line. */
+  readonly halfBase: number
+  /** The inframammary fold (or the pectoral's lower border) under the nipple line, vertical; a woman's `underbust` level is at the fold. */
+  readonly below: number
+  /** The mound's top above the nipple line, vertical: up to the clavicle at the sternal notch (the upper pole of a breast, the pectoral). */
+  readonly above: number
+  /** The half-height over which the mound's lower edge turns into the wall: the fold's soft crease, the pectoral's rounded border; 0 when flat. */
+  readonly softness: number
+  /** How far the midline lies behind the apex at the nipple line: the bare wall of the intermammary midlineDepth (the whole projection), or the sternal groove between two pectorals. */
+  readonly midlineDepth: number
+}
+
 /** Everything the skin draws a body from, one side (the left is the right mirrored). Metres. */
 export type BodySections = {
   readonly torso: Readonly<Record<TorsoLevelId, TorsoSection>>
+  readonly chestFront: ChestFront
   /** `front` and `back` are the depths of the neck in front of and behind the spine line (the cervical vertebrae lie in its front half); the section is an ellipse, the nape is round. */
   readonly neck: Cross & { readonly front: number; readonly back: number }
   /** `length` is front-back (glabella to the back of the head), `height` vertex to chin. */
@@ -713,13 +739,60 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const spanC7 = cervicaleHeight - hipHeight
   // the neck base is inclined: its front is the sternal notch, which the survey puts this far under C7 (stature fractions, cited)
   const suprasternaleHeight = cervicaleHeight - (cited('cervicaleHeight', 'surface', 'S4', sex) - cited('suprasternaleHeight', 'surface', 'S4', sex)) * H
+  // the nipple line by sex, and the inframammary fold under it (a woman's underbust level, whatever her age: a girl's level moves continuously to the woman's)
+  const { breast, pectoral } = S.chestFront
+  const chestHeight = hipHeight + sideOf(S.levelAtTrunk.chest) * spanC7
+  const foldBelow = breast.nippleToFold * breast.foldVerticalOfSurface * scale
   const level = (id: TorsoLevelId): TorsoSection => {
-    const height = id === 'neckBase' ? cervicaleHeight : id === 'shoulders' ? cited('shoulderHeight', 'surface', 'S4', sex) * H : hipHeight + S.levelAtTrunk[id] * spanC7
+    const height =
+      id === 'neckBase' ? cervicaleHeight
+      : id === 'shoulders' ? cited('shoulderHeight', 'surface', 'S4', sex) * H
+      : id === 'chest' ? chestHeight
+      : id === 'underbust' && female ? chestHeight - foldBelow
+      : hipHeight + S.levelAtTrunk[id] * spanC7
     const cross = stationOf(`torso.${id}`)
     return { ...cross, front: cross.front!, back: cross.back!, height, ...(id === 'neckBase' ? { frontHeight: suprasternaleHeight } : {}) }
   }
   const torso = {} as Record<TorsoLevelId, TorsoSection>
   for (const id of TORSO_LEVEL_IDS) torso[id] = level(id)
+  // the front of the chest: the nipple span is a share of the chest girth by sex; a woman's breast base grows with the BMI (held at the sourced range) and its projection with
+  // the base; both rise from the clavicle at the sternal notch; a man's pectoral reaches the anterior axillary line; under `fromAge` the chest is flat
+  const nippleToMidline = (sideOf(S.chestFront.nippleSpanOfChestCirc) * torso.chest.girth) / 2
+  const grown = age >= S.chestFront.fromAge
+  const chestFront: ChestFront = (() => {
+    if (female) {
+      const bmiAt = Math.min(breast.baseBmi[1]!, Math.max(breast.baseBmi[0]!, who.bmi))
+      const base = (breast.baseWidth + breast.basePerBmi * (bmiAt - breast.baseAtBmi)) * scale
+      // the lower pole is a parabola from the apex to the fold: its depth is the one whose arc over the fold's drop is the sourced skin from the nipple to the fold
+      // (arc / drop = (sqrt(1 + k^2) + asinh(k) / k) / 2 with k = 2 depth / drop, which grows with k: bisection), then grown with the base by the BMI
+      const ratio = (breast.nippleToFold * scale) / foldBelow
+      const arcOf = (k: number): number => (Math.sqrt(1 + k * k) + Math.asinh(k) / k) / 2
+      let [lo, hi] = [1e-6, 8]
+      for (let i = 0; i < 60; i++) [lo, hi] = arcOf((lo + hi) / 2) > ratio ? [lo, (lo + hi) / 2] : [(lo + hi) / 2, hi]
+      const projection = grown ? (((lo + hi) / 2) * foldBelow) / 2 * (base / (breast.baseWidth * scale)) : 0
+      return {
+        form: grown ? 'breasts' : 'flat',
+        nippleToMidline,
+        projection,
+        halfBase: base / 2,
+        below: foldBelow,
+        above: suprasternaleHeight - chestHeight,
+        softness: grown ? breast.foldSoftness * scale : 0,
+        midlineDepth: projection,
+      }
+    }
+    const halfWidth = nippleToMidline / pectoral.spanOfChestWidth
+    return {
+      form: grown ? 'pectorals' : 'flat',
+      nippleToMidline,
+      projection: grown ? pectoral.projection * scale : 0,
+      halfBase: halfWidth - nippleToMidline,
+      below: pectoral.lowerBorderBelowNipple * scale,
+      above: suprasternaleHeight - chestHeight,
+      softness: grown ? pectoral.borderSoftness * scale : 0,
+      midlineDepth: grown ? pectoral.groove * scale : 0,
+    }
+  })()
   // a ball joint (shoulder, hip) must fit inside the limb beside it: never larger than the smaller of breadth and depth of the sections there
   const fits = (...sections: readonly Cross[]): number => Math.min(...sections.flatMap((section) => [section.breadth, section.depth]))
   const jointLimit: Readonly<Partial<Record<JointSizeId, number>>> = {
@@ -736,6 +809,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const shoulderHeight = cited('shoulderHeight', 'surface', 'S4', sex) * H
   const sections: BodySections = {
     torso,
+    chestFront,
     neck: { ...stationOf('neck'), front: stationOf('neck').depth * (1 - S.spine.neckBackOfDepth), back: stationOf('neck').depth * S.spine.neckBackOfDepth },
     head: {
       breadth: headBreadth,
@@ -787,7 +861,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     const row = inertiaRow(id, sex, INERTIA_LANDMARK[id])
     segments[id] = { mass: row.massFraction * mass, comFraction: row.comFraction, comFrom: row.comLandmark }
   }
-  const estimated = ['spine', 'armRest', 'neck', 'headJointHeight', 'hipJointSpacing', 'eyeHeight', 'sections.underbust', 'sections.iliacCrest', 'sections.limbAspects']
+  const estimated = ['spine', 'armRest', 'neck', 'headJointHeight', 'hipJointSpacing', 'eyeHeight', 'sections.underbust', 'sections.iliacCrest', 'sections.limbAspects', 'sections.chestFront']
   if (!isAdult) estimated.push('crotchHeight', 'headHeight', 'shank', 'thigh', 'upperArm', 'forearm', 'mass')
   return {
     stature: H,

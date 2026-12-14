@@ -122,8 +122,35 @@
       "iliacCrest": 0.28,
       "waist": 0.37,
       "underbust": 0.53,
-      "chest": 0.6,
-      "reason": "height of the level as a share of the hip-joint-to-C7 span (shoulders and the neck base use the cited acromion and C7 heights, S4); landmark heights of iliac crest (~0.61 H), natural waist (~0.64 H), lower ribs (~0.70 H) and nipple line (~0.725 H) are from memory, not opened"
+      "chest": {"male": 0.63, "female": 0.59},
+      "reason": "height of the level as a share of the hip-joint-to-C7 span (shoulders and the neck base use the cited acromion and C7 heights, S4); landmark heights of iliac crest (~0.61 H), natural waist (~0.64 H) and lower ribs (~0.70 H) are from memory, not opened. `chest` (the nipple line) by sex: ANSUR II chestheight over the trochanter-to-C7 span, computed on the public CSV (4082 men, 1986 women): men 0.633 (SD 0.028), women 0.593 (SD 0.039) (anatomia/fonte-peito-seios.md section 1, [C]); the survey's base is the trochanter, a few centimetres under the hip joint centre the kit spans from, so on the kit's span the nipple line may sit up to about a centimetre high (the same section, [D]); before: 0.60 for both, from memory. `underbust` is the man's (lower ribs, declared); a woman's underbust is the inframammary fold, `chestFront.breast` below the nipple line (0.48 of the span, D3 of the same file)"
+    },
+    "chestFront": {
+      "fromAge": 18,
+      "nippleSpanOfChestCirc": {
+        "male": 0.246,
+        "female": 0.205,
+        "reason": "nipple to nipple along the skin over the chest girth at the nipple line. Women: Henseler 2023 (GMS Interdiscip Plast Reconstr Surg DGPW 12:Doc03, PMC10413273, n = 100, Vectra 3D surface) nipple to midline 9.4 and 10.0 cm (mean 9.7, span 19.4), over the ANSUR II female mean chest circumference 94.7 cm (the sample's own girth is not reported: read at the survey mean); SizeUSA (Sohn and Kim 2026, Fashion Text 13:8, n = 2750) bust to bust 21.2 cm (SD 2.5) at bust girth 104.6 cm checks it (0.205 x 104.6 = 21.4), as does its slope by ethnicity, +0.20 cm of span per cm of bust. Men: chest anthropometry, Mexico (PMC12399017, n = 100, tape) 22.9 cm over a chest girth of 93.1 cm, 25 +- 1 % in every BMI group (21.8 / 88.5, 24.4 / 98.3). anatomia/fonte-peito-seios.md 2b, 2c, 3"
+      },
+      "breast": {
+        "baseWidth": 0.133,
+        "baseAtBmi": 23,
+        "basePerBmi": 0.0038,
+        "baseBmi": [18.2, 39.9],
+        "nippleToFold": 0.064,
+        "foldVerticalOfSurface": 0.85,
+        "foldSoftness": 0.008,
+        "reason": "metres at the reference stature of the sex, scaled with the stature. `baseWidth`: under-breast width 13.4 / 13.2 cm (Henseler 2023, n = 100), read at BMI 23 (the sample's BMI is not reported); `basePerBmi`: base width x BMI rho 0.691, +1.82 cm per SD of BMI (4.78) = 0.38 cm per unit, over BMI 18.2 to 39.9, held at the ends (J Clin Med 2026 15(5):2028, PMC12986069, n = 32; DERIVED, small surgical sample: confidence medium for the direction, low for the value). `nippleToFold`: 6.4 +- 1.1 cm along the skin (Henseler 2023), on the vertical `foldVerticalOfSurface` of it (the arc over the lower pole, ESTIMATED, D3). The projection is not a datum: no open source measures it (searched again 2026-12-14: the 3D studies report volume and symmetry, not projection). It is DERIVED in measures.ts from the two lengths above: the lower pole drawn as a parabola from the apex down to the fold whose arc is the 6.4 cm of skin over its vertical drop, 2.9 to 3.0 cm at BMI 23 (between the ANSUR floor of 1.7 to 2.8 cm, D2, and the 3 to 5 cm the clinic uses), and grown with the base by BMI (the volume follows the BMI, r 0.83, Estler 2023, n = 400). The mound's top is the sternal notch's height, as the pectoral's: the upper pole rises from the clavicle region (Henseler: sternal notch to nipple 19.9 +- 2.3 cm along the skin, the whole height of the upper pole); before, the breast height 11.26 cm of the surgical sample (PMC12986069) made a 5.8 cm upper pole, a flat chest with a mound hung under it. `foldSoftness`: the half-height over which the fold's crease turns, ESTIMATED (a schematic mannequin's skin crease, no source): the lower pole meets the wall in a soft crease, not a cut. anatomia/fonte-peito-seios.md 2b, D2, D3, D4"
+      },
+      "pectoral": {
+        "lowerBorderBelowNipple": 0.03,
+        "projection": 0.012,
+        "groove": 0.0075,
+        "spanOfChestWidth": 0.6,
+        "borderSoftness": 0.01,
+        "reason": "metres at the reference stature, scaled with the stature. `spanOfChestWidth`: the nipple span is 60 % (+- 4 %) of the chest width between the anterior axillary lines, in every BMI group (Mexico, PMC12399017, n = 100): the muscle reaches that line. ESTIMATED, no open source: the lower border of the pectoralis major lies 2 to 4 cm under the nipple (5th-6th rib, atlas anatomy), `projection` the muscle's face over the wall under its border and `groove` the sternal groove between the two muscles, 0.5 to 1 cm deep in an average man (anatomia/fonte-peito-seios.md D6); the same for every BMI (no source by BMI). `borderSoftness`: the half-height over which the lower border turns into the wall, ESTIMATED: the border of the muscle is rounded over a third of its drop under the nipple, so it reads as a muscle and not a shelf"
+      },
+      "reason": "the front of the chest over the wall of the ribs: two breasts on an adult woman (the adult female body shape, not an anatomy option), two pectorals on an adult man, a flat chest under `fromAge` (the owner's rule: the child's chest is flat and pubertal-neutral)"
     },
     "limbStationAt": {
       "upperArm": {"proximal": 0.1, "mid": 0.5, "distal": 0.92},
