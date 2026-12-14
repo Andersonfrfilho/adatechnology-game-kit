@@ -59,7 +59,7 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // rafters (the cover over them) and a ridge or hip cap on both planes it is bedded on (other joints)
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, 'a5a8c1520b6402fd20b5cb4d9bfdd1bd2df3e4acdaadbf8f8523380805d584d'],
+    ['single_storey_a', 1, 'ea5a8c1520b6402fd20b5cb4d9bfdd1bd2df3e4acdaadbf8f8523380805d584d'],
     ['sobrado', 2, 'aa283c1b9085b6054b56e1b3ec076b397039dbcc1f243d15591e6d55b7ea2e5a'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
