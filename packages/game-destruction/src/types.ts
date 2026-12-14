@@ -735,7 +735,7 @@ export interface DestructionWorld {
    * The object's own motion was stopped by a blow of `energy` J along `direction` (a loose piece landing, a piece thrown into a wall: the host's contact with what it met).
    * Every part is stopped with it, so each joint carries the inertia of the part it holds: laid masonry (units on `mortar`) lets go where that passes the bond of the
    * mortar (`strength.tensileMPa` of the masonry over the face the units share), and brickwork that lands hard comes apart into bricks and clumps. Nothing else is
-   * damaged here (the blow on the part it landed on is a `hit`). An object still anchored, or unknown, is left as it is. Returns the events.
+   * damaged here (the blow on the part it landed on is a `hit`). An object still anchored that is no piece cut off another (`splitGroup`), or unknown, is left as it is. Returns the events.
    */
   stopMotion(objectId: string, energy: number, direction: Vec3, source?: string): DestructionEvent[]
   /**
