@@ -43,6 +43,8 @@ export type LowerTrunkSpec = {
   readonly thighRings: readonly Ring[]
   /** Vertices around a thigh ring: a multiple of 8 (the trunk ring has one and a half times as many). */
   readonly segments: number
+  /** How far the gluteal fold lies under the crotch at its lowest, behind the middle of the thigh (the measures' crotch height less their gluteal fold height), metres. */
+  readonly foldBelowCrotch: number
 }
 
 export type LowerTrunk = {
@@ -114,8 +116,7 @@ const CLEFT_FADE_OF_TOP = 0.7
 const SHAPE_CAP = 2.6
 const BUTTOCK_ROUND_MAX = 0.7
 const FOLD_OF_THIGH_DEPTH = 0.012
-const FOLD_LOW = 0.78
-const FOLD_HIGH = 0.5
+const FOLD_LATERAL_RISE = 0.28
 const FOLD_HALF_WIDTH = 0.5
 const ASIS_OF_HALF_BREADTH = 0.72
 const CREASE_OF_DEPTH = 0.05
@@ -604,8 +605,9 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
 
   /**
    * The gluteal fold on the split columns (pelvis.ts, ported): a dent in z, a field of the height's share of the junction (0 at the split, 1 at the crotch ring) behind the thigh, centred
-   * low behind the thigh's centre and higher at its sides. Its bump reaches past the crotch ring (FOLD_LOW + FOLD_HALF_WIDTH > 1), so it goes on into the thigh's rows under it, the
-   * crotch ring's included (the fit measures that ring with it). Put on the junction rows only, it stopped at the crotch ring at two thirds of its depth: a step of 2 to 3 mm the light
+   * behind the thigh's centre at the measured fold height (`foldBelowCrotch` under the crotch: Hsiao 2003) and FOLD_LATERAL_RISE of the junction higher at its sides (declared). It
+   * spans the crotch ring, so it goes on into the thigh's rows under it, the crotch ring's included (the fit measures that ring with it). Centred above the crotch ring (0.78 of the
+   * junction, about 1.8 cm over the crotch on the surface, where the source has it 1.3 to 2.1 cm under), its lower flank was the steepest turn of the band at the crotch ring. Put on the junction rows only, it stopped at the crotch ring at two thirds of its depth: a step of 2 to 3 mm the light
    * drew across the back of the thigh (turning 10 to 27 degrees per centimetre there against 1.3 to 2 on the rest of the thigh).
    */
   const foldAt = (h: number, k: number, o: number): number => {
@@ -615,7 +617,7 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     const t = (splitCageY - pos[o * 3 + 1]!) / (splitCageY - crotchY)
     const behind = Math.max(0, -Math.cos((k / n) * TAU))
     const lateral = Math.max(-1, Math.min(1, (side * pos[rows[J]![k]! * 3]! - thighCentreX) / (crotchRing.breadth / 2)))
-    const at = FOLD_LOW + (FOLD_HIGH - FOLD_LOW) * lateral * lateral
+    const at = 1 + spec.foldBelowCrotch / (splitCageY - crotchY) - FOLD_LATERAL_RISE * lateral * lateral
     const bump = Math.max(0, 1 - ((t - at) / FOLD_HALF_WIDTH) ** 2) ** 2
     return FOLD_OF_THIGH_DEPTH * crotchRing.depth * behind * behind * bump
   }

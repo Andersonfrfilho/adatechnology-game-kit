@@ -363,6 +363,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           levels: levels.map((l) => ({ y: l.height - base, id: l.id })).filter((l) => l.y < top),
           thighRings,
           segments: THIGH_SEGMENTS,
+          foldBelowCrotch: m.crotchHeight - m.glutealFoldHeight,
         })
         lowerTop = built.rings[0]!.outline
         lowerRows = built.rings
