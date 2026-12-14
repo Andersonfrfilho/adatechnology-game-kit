@@ -42,11 +42,6 @@ export type CrotchBody = {
   readonly sex: 'male' | 'female'
   readonly bmi: number
   readonly columns: readonly (readonly number[])[]
-  /** Poses the body (a pose of the skeleton; `restPose` gives the reference one): the mesh, its `positions` included, then holds that pose. */
-  readonly show: (pose: Float64Array) => void
-  readonly restPose: () => Float64Array
-  readonly skeleton: ReturnType<typeof posedAt>['skeleton']
-  readonly mannequin: ReturnType<typeof posedAt>['mannequin']
   readonly dispose: () => void
 }
 
@@ -59,7 +54,7 @@ export type CrotchBody = {
 export const REGION_MARGIN_OF_DROP = 0.3
 
 export const crotchBody = (body: RowBody): CrotchBody => {
-  const { skeleton, mannequin, show, rest } = posedAt(body)
+  const { mannequin, show, rest } = posedAt(body)
   show(rest())
   const mesh = namedMesh(mannequin, 'skin:pelvis')
   const info = mesh.userData.lowerTrunk as { splitY: number; crotchY: number; crotchRings: { L: number[] }; columns: number[][] }
@@ -103,10 +98,6 @@ export const crotchBody = (body: RowBody): CrotchBody => {
     // the adult-equivalent BMI, as the measures read their class curves (the BMI itself for an adult)
     bmi: (normalBmi * pure.bmiOfBody(body.sex, body.age, body.build)) / pure.bmiRangeOf(body.sex, body.age).p50,
     columns: info.columns,
-    show,
-    restPose: rest,
-    skeleton,
-    mannequin,
     dispose: () => mannequin.dispose(),
   }
 }
@@ -472,11 +463,10 @@ const LIMIT_LEVELS = 2
 const limitCache = new Map<string, LimitSurface>()
 
 /** The quads of the skin of the lower trunk: its strips write each cell as the triangles (a, c, b) and (b, c, d), the cell being a, c, d, b; the caps' fans come after and do not fit. */
-const skinQuads = (b: CrotchBody): number[] => skinQuadsOf(b.mesh)
-const skinQuadsOf = (mesh: THREE.Mesh): number[] => {
-  const index = mesh.geometry.index!
+const skinQuads = (b: CrotchBody): number[] => {
+  const index = b.mesh.geometry.index!
   const quads: number[] = []
-  for (let t = 0; t + 5 < mesh.geometry.groups[0]!.count; t += 6) {
+  for (let t = 0; t + 5 < b.mesh.geometry.groups[0]!.count; t += 6) {
     const [a, c, e] = [index.getX(t), index.getX(t + 1), index.getX(t + 2)]
     if (index.getX(t + 3) !== e || index.getX(t + 4) !== c) break
     quads.push(a, c, index.getX(t + 5), e)
@@ -515,9 +505,6 @@ export const limitSurfaceOfCage = (cage: ArrayLike<number>, vertices: ArrayLike<
   }
   return { positions: limit.positions, normals: limit.normals, triangles, start: degree, around }
 }
-
-/** The limit surface of a lower trunk's skin at the pose its mesh holds now (the rest pose's, cached, is `limitSurfaceOf`). */
-export const posedLimitSurfaceOf = (mesh: THREE.Mesh): LimitSurface => limitSurfaceOfCage(skinQuadsOf(mesh), mesh.geometry.getAttribute('position').array, LIMIT_LEVELS)
 
 export const limitSurfaceOf = (b: CrotchBody): LimitSurface => {
   const cached = limitCache.get(b.id)
