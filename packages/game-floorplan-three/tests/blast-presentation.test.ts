@@ -58,7 +58,9 @@ const BLAST_RADIUS = 6
 // soffit and fascia came to hang on the rafters (the cover over them) and a ridge or hip cap on both planes it is bedded on: other joints
 // And when the lot's wall came to be parts of the structure, carried by the plan by default: more parts in the world; and when what stands on the wall came
 // to rest on its coping instead of its bond beam: other joints
-const RECORDED_BLAST_OUTCOME = 'fa49cbc740631ef115e2747af5cb7bc7cb14ee38'
+// Recorded again when the gates came to hang on pillars of the structure (with their piles), the stub of lot wall inside one gone and the car that is not drawn
+// no longer colliding: the world holds other parts of the lot
+const RECORDED_BLAST_OUTCOME = '6f2ab50549473db5f511df6a0367b2e58821562a'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

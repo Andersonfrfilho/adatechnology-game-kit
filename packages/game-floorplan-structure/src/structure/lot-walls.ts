@@ -1,12 +1,13 @@
 import type { Lot, LotPerimeterPiece } from '@adatechnology/game-floorplan'
 
+import { touches, wallBox } from '../geometry'
 import { GROUND } from '../types'
-import type { Construction, Rect } from '../types'
-import { wallBox } from '../geometry'
+import type { Construction, Rect, StructurePart } from '../types'
 import { masonryConstruction } from '../presets'
 import { CONSTRUCTION_SYSTEMS } from '../registry'
 import type { BuildContext, BuildWall } from './context'
 import { GROUND_BEAM_DEPTH, addGroundBeam } from './ground-beams'
+import { addLotGatePillars } from './lot-gates'
 import { addLotPiles } from './lot-piles'
 import { addCornerPillars, addPlates } from './plates'
 import { WALL_PILLAR_SIDE, addWallPillars } from './wall-pillars'
@@ -49,14 +50,19 @@ function reachAt(masonry: readonly LotPerimeterPiece[], alongU: boolean, u: numb
  * The masonry stretches of the lot's perimeter (walls, and the base of a railing). A fence is no masonry. A stretch ends flush with what stops it (a face of
  * a ground-floor wall or a pillar of the house, the side of a gate, the face of the lot's wall it meets (`reachAt`).
  */
-function lotWallRuns(context: BuildContext): BuildWall[] {
+function lotWallRuns(context: BuildContext, gatePillars: readonly StructurePart[]): BuildWall[] {
   const perimeter: readonly LotPerimeterPiece[] = (context.source.lot as Pick<Lot, 'perimeter'> | null | undefined)?.perimeter ?? []
   const house = [
     ...context.source.walls.filter((wall) => wall.floor === 0 && wall.type !== 'railing').map((wall) => wallBox(wall)),
     // the house's pillars stand out of its walls
     ...context.builder.parts.filter((part) => part.floor === 0 && /^(wall_)?column_/.test(part.id)).map((part) => part.aabb),
   ]
-  const masonry = perimeter.filter((piece) => piece.type === 'wall' || piece.type === 'railing')
+  // a stub between a corner and a gate that lies wholly in the gate's pillar is the pillar, not a wall: the wall of the other side runs on into it
+  const inPillar = ({ u0, v0, u1, v1, thickness }: LotPerimeterPiece): boolean => {
+    const half = thickness / 2 + 0.005
+    return gatePillars.some(({ aabb: [x0, z0, x1, z1] }) => Math.min(u0, u1) >= x0 - 0.005 && Math.max(u0, u1) <= x1 + 0.005 && Math.min(v0, v1) >= z0 - half && Math.max(v0, v1) <= z1 + half)
+  }
+  const masonry = perimeter.filter((piece) => (piece.type === 'wall' || piece.type === 'railing') && !inPillar(piece))
   return masonry
     .flatMap((piece) => {
       const alongU = Math.abs(piece.v1 - piece.v0) < 1e-6
@@ -86,16 +92,19 @@ function lotConstruction(context: BuildContext, thickness: number): Construction
   return { ...construction, walls: { ...construction.walls, thickness } }
 }
 
+/** A lot with a fence has no wall to take the thickness from: its gate pillars are those of this wall. */
+const PILLAR_WALL_THICKNESS = 0.15
+
 /**
  * The lot's wall as confined masonry, built by the steps of the house's walls on the ground (y = 0, whatever the house's floor stands at): ground beam,
- * brick, bond beam, a bored pile under each pillar (`addLotPiles`) and pillars at every end (so on both sides of a gate), corner and at most every `LOT_WALL_PILLAR_SPACING` metres. It reads the house's
+ * brick, bond beam, a bored pile under each pillar (`addLotPiles`) and pillars on both sides of every gate (`addLotGatePillars`), at every end, corner and at most every `LOT_WALL_PILLAR_SPACING` metres. It reads the house's
  * context and writes only its own `lot_*` parts: nothing of the house rests on them.
  */
 export function addLotWalls(context: BuildContext, groundBeams: boolean): void {
-  const runs = lotWallRuns(context)
-  const first = runs[0]
-  if (!first) return
-  const construction = lotConstruction(context, first.thickness!)
+  const perimeter = (context.source.lot as Pick<Lot, 'perimeter'> | null | undefined)?.perimeter ?? []
+  const construction = lotConstruction(context, perimeter.find((piece) => piece.type !== 'fence')?.thickness ?? PILLAR_WALL_THICKNESS)
+  const gatePillars = addLotGatePillars({ ...context, construction }, groundBeams ? -GROUND_BEAM_DEPTH : 0)
+  const runs = lotWallRuns(context, gatePillars)
   for (const run of runs) run.material = construction.walls.material
   const lot: BuildContext = {
     ...context,
@@ -122,7 +131,9 @@ export function addLotWalls(context: BuildContext, groundBeams: boolean): void {
   }
   // a bond beam never runs on across a gate or across the house
   const { plates } = addPlates(lot, runs, 0, { prefix: 'lot_bond_beam_', maxGap: MIN_RUN, onWalls: true })
-  const corners = addCornerPillars(lot, runs, 0, plates, 'lot_column_')
-  const along = context.wallPillarSpacing ? addWallPillars(lot, runs, 0, plates, corners, LOT_WALL_PILLAR_SPACING, 'lot_column_wall_') : []
-  addLotPiles(context, [...corners, ...along], groundBeams ? -GROUND_BEAM_DEPTH : 0)
+  for (const pillar of gatePillars) for (const plate of plates.filter((p) => touches(p.aabb, pillar.aabb, 0.01))) context.builder.rest(plate, pillar, 'rebar')
+  const corners = addCornerPillars(lot, runs, 0, plates, 'lot_column_', gatePillars)
+  const taken = [...gatePillars, ...corners]
+  const along = context.wallPillarSpacing ? addWallPillars(lot, runs, 0, plates, taken, LOT_WALL_PILLAR_SPACING, 'lot_column_wall_') : []
+  addLotPiles(context, [...taken, ...along], groundBeams ? -GROUND_BEAM_DEPTH : 0)
 }

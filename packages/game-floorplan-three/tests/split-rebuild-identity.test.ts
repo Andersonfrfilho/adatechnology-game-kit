@@ -58,10 +58,11 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // and when the eave boards, gables, gutters, hip caps and outbuilding covers came to be pieces of the house (drawn is solid), the soffit and fascia hung on the
 // rafters (the cover over them) and a ridge or hip cap on both planes it is bedded on (other joints)
 // and when what stands on the lot's wall came to rest on its coping instead of its bond beam (other joints)
+// and when the gates came to hang on pillars of the structure (`lot_column_gate_*`, with their piles) and the stub of lot wall inside one went: other parts in the lot
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, '9f213d47e98d06a91820a517721fee39b55320f960de23c0aaa7dfcc861744a2'],
-    ['sobrado', 2, 'ac84d193afdb3a9b27f1b3e60bfe8a91093a5e93f41440cbb312b41c31fbec7a'],
+    ['single_storey_a', 1, '2b8ccc7ca68abc0417fa5cc5e3bff4ec5053d9c1b09b83f1de2fbf34d14692a2'],
+    ['sobrado', 2, '97e1c5b74abc36b527cfaf20f2819a92e50e6806004657f5d51566214456e5a6'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)
