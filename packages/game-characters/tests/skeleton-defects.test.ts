@@ -5,6 +5,7 @@ import { ANTHROPOMETRY_REFERENCE } from '../src/body/anthropometry'
 import estimates from '../src/skeleton/estimates.json'
 import { JOINT_SIZE_IDS, SECTION_BREADTH_AXIS, bodyMeasuresOf, extentsOf } from '../src/skeleton/measures'
 import type { BodyMeasures, LimbSection, LimbStationId } from '../src/skeleton/measures'
+import { monotone } from '../src/skeleton/monotone'
 import { buildSkeleton } from '../src/skeleton/skeleton'
 import type { Skeleton } from '../src/skeleton/skeleton'
 import { AGE_GROUPS, BUILDS, MUSCULARITIES, SEXES, sweepStatures } from './helpers/body-section-guards'
@@ -222,7 +223,10 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
         }),
       ].sort((a, b) => b.y - a.y)
       if (Math.abs(legLen - m.thigh) > 1e-9) out.push('the skeleton leg keeps its thigh length')
+      // the half breadth through the levels as the trunk is drawn (the monotone cubic of the mannequin's outline), the soft tissue between them linearly
+      const halfAt = monotone(profile.map((p) => -p.y), profile.map((p) => p.half))
       const bodyAt = (height: number, key: 'half' | 'soft'): number => {
+        if (key === 'half') return halfAt(-height)
         for (let i = 1; i < profile.length; i++) {
           const a = profile[i - 1]!
           const b = profile[i]!
@@ -287,7 +291,7 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
       if (Math.abs((tilt * 180) / Math.PI - m.legRestAbduction) > 1e-9) out.push('the skeleton leg hangs at the declared angle')
       if (Math.abs(ankle.y - m.ankleHeight) > 1e-9) out.push('the abducted foot is not on the floor')
       for (const [along, section] of [...(['proximal', 'mid', 'distal'] as LimbStationId[]).map((st) => [s.thigh[st].at * m.thigh, s.thigh[st]] as const), ...(['proximal', 'mid', 'distal'] as LimbStationId[]).map((st) => [m.thigh + s.shank[st].at * m.shank, s.shank[st]] as const)]) {
-        const inner = hip.x + along * Math.sin(tilt) - section.breadth / (2 * Math.cos(tilt))
+        const inner = hip.x - ((section as LimbSection).medial ?? 0) + along * Math.sin(tilt) - section.breadth / (2 * Math.cos(tilt))
         if (inner < -1e-4) out.push(`leg section at ${(along * 100).toFixed(0)} cm crosses the midline by ${(-inner * 1000).toFixed(2)} mm`)
       }
       if (Math.abs(x(sk, 'ankleR') + x(sk, 'ankleL')) > 1e-12) out.push('right leg mirrors the left')

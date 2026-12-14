@@ -1,5 +1,6 @@
 import { ANTHROPOMETRY_REFERENCE } from '../body/anthropometry'
 import estimates from './estimates.json'
+import { monotone } from './monotone'
 
 export type Sex = 'male' | 'female'
 export type SegmentId = 'head' | 'trunk' | 'upperArm' | 'forearm' | 'hand' | 'thigh' | 'shank' | 'foot'
@@ -63,7 +64,7 @@ export type LimbStationId = 'proximal' | 'mid' | 'distal'
 export const LIMB_STATION_IDS: readonly LimbStationId[] = ['proximal', 'mid', 'distal']
 /**
  * `at` is the station's position along the joint-centre to joint-centre length, from the proximal joint (0 to 1). `medial` (only the thigh at the crotch) is how far the section centre lies
- * toward the midline from the bone axis, in metres, across the body (x): the two thighs meet at the midline there.
+ * toward the midline from the line of the hip joint centres, in metres, across the body (x), negative when it lies outside it: the two thighs meet at the midline there.
  */
 export type LimbSection = Cross & { readonly at: number; readonly medial?: number }
 export type JointSizeId = 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle' | 'knuckle'
@@ -154,7 +155,7 @@ export type BodyMeasures = {
   readonly hipHeight: number
   /** Floor to the crotch (surface, cited for adults): the thigh sections meet here and the sourced thigh girth is taken here. */
   readonly crotchHeight: number
-  /** Height of the gluteal fold (the furrow under the buttock, surface): no sourced height, declared as a share of the crotch height (`estimates.fractions.glutealFoldOfCrotchHeight`, see `estimated`). */
+  /** Height of the gluteal fold (the furrow under the buttock at its lowest, surface): a share of the crotch height by sex (`estimates.fractions.glutealFoldOfCrotchHeight`, Hsiao 2003). */
   readonly glutealFoldHeight: number
   readonly cervicaleHeight: number
   readonly shoulderHeight: number
@@ -326,6 +327,8 @@ type StationSpec = {
   readonly depthOf?: string
   readonly depthRatio?: Readonly<Record<Sex, number>>
   readonly exponentOf?: string
+  /** The soft tissue over a bone breadth per side, by the adult-equivalent BMI (held at the ends): the sourced breadth is then the calliper's, pressed to the bone, and the skin is that plus twice this. */
+  readonly skinTissue?: { readonly bmi: readonly number[]; readonly female: readonly number[]; readonly male: readonly number[] }
 }
 const stationSpecs = sectionTable.stations as unknown as Readonly<Record<string, StationSpec>>
 const childAnchor = sectionTable.childAnchor as unknown as Readonly<Record<string, string>>
@@ -496,6 +499,8 @@ const armRestAbductionOf = (m: {
   const profileKeys = profile.map((p) => -p.y)
   const profileHalf = profile.map((p) => p.x)
   const profileSoft = profile.map((p) => p.soft)
+  // the trunk is drawn through its levels by this interpolation (the mannequin's `torsoBreadth`), so the arm rests on the outline as drawn, not on the chords between the levels
+  const halfAt = monotone(profileKeys, profileHalf)
   const top = profile[0]!.y
   const palm = extentsOf('hand', { breadth: s.hand.breadth, depth: s.hand.thickness }).x
   const palmEnd = estimates.fractions.metacarpalAtOfHand.value * m.handLength
@@ -506,7 +511,7 @@ const armRestAbductionOf = (m: {
     let violation = -Infinity
     const note = (x: number, y: number, halfWidth: number, armSoft: number): void => {
       if (y > top) return
-      const press = lerpKeys(profileKeys, profileHalf, -y) - (x - halfWidth)
+      const press = halfAt(-y) - (x - halfWidth)
       pressed = Math.max(pressed, press)
       violation = Math.max(violation, press - tissue * (armSoft + lerpKeys(profileKeys, profileSoft, -y)))
     }
@@ -598,8 +603,11 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
       out = torso ? torsoCross(base.breadth * rb, base.depth * rd, base.shape, backShare) : crossOf(base.breadth * rb, base.depth * rd, base.shape)
     } else if (spec.exponentOf) {
       // the depth is the declared one: it never exceeds the sourced breadth (a pelvis is broader than deep)
-      const breadth = v(spec.breadth!)
+      const caliper = v(spec.breadth!)
+      const tissue = spec.skinTissue ? lerpKeys(spec.skinTissue.bmi, spec.skinTissue[sex], who.bmi) : 0
+      const breadth = caliper + 2 * tissue
       out = torsoCross(breadth, Math.min(breadth, stationOf(spec.depthOf!).depth * sideOf(spec.depthRatio!)), stationOf(spec.exponentOf).shape, backShare)
+      if (spec.skinTissue) out = { ...out, caliperBreadth: caliper }
     } else if (spec.breadth && spec.depth && spec.girth) {
       out = solveSection(v(spec.breadth), v(spec.depth), v(spec.girth), backShare)
     } else if (spec.breadth && spec.girth) {
@@ -633,9 +641,11 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const shankSections = limbOf('shank')
   const thighSections = limbOf('thigh')
   // the thighs meet at the midline at the crotch, side by side inside the hips: the sourced hip breadth is the widest breadth of the lower trunk standing, the thighs at the gluteal
-  // furrow included (two touching thigh sections of the sourced girth span the sourced buttock girth). The breadth stops at the spacing of the hip joints and at the half hips breadth
-  // (less the leg clearance), the rest of the girth goes into depth up to the lower trunk's depth just above the crotch (`crotchDepthOfHips`: the girth there is what fits, the
-  // sourced girth is the free thigh's below the buttock), and the section moves toward the midline until its inner edge is the clearance off it
+  // furrow included (two touching thigh sections of the sourced girth span the sourced buttock girth). The breadth stops at the half hips breadth less the leg clearance (the two
+  // thighs side by side fill the hips, pressed together: contact, or the clearance by BMI), the rest of the girth goes into depth up to the lower trunk's depth just above the crotch
+  // (`crotchDepthOfHips`: the girth there is what fits, the sourced girth is the free thigh's below the buttock), and the section's inner edge is the clearance off the midline. It is not
+  // held to the hip joint spacing: the femoral shaft at the crotch lies about 4 cm lateral to the femoral head (offset 38-42 mm, Diagnostics 2023, anatomia/fonte-vao-coxas.md section 3
+  // and recommendation 3), so the section's centre is not on the line of the heads, and a broad thigh's centre lies outside the hip joint (a negative `medial`)
   const crotch = thighSections.proximal
   const { clearanceByBmi, crotchDepthOfHips } = estimates.sections.legRest
   // the gap between the inner thigh and the midline, per side: the thin class's (0.010 m at BMI 18.5) falling to skin contact (0.001 m) at BMI 22, held at the ends of the sourced range (estimates.json, `clearanceByBmi`)
@@ -648,12 +658,12 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   // the axis of the thigh (hip joint to knee) is this far from the midline at `along` under the hip joint
   const axisAt = (along: number): number => hipJointSpacing / 2 + along * stanceSin
   const crotchAxis = axisAt(crotch.at * thigh)
-  const crotchBreadth = Math.min(crotch.breadth, 2 * (crotchAxis - clearance), stationOf('torso.hips').breadth / 2 - clearance)
-  const medial = Math.max(0, crotchAxis - clearance - crotchBreadth / 2)
+  const crotchBreadth = Math.min(crotch.breadth, stationOf('torso.hips').breadth / 2 - clearance)
+  const medial = crotchAxis - clearance - crotchBreadth / 2
   const pressed = crotchBreadth < crotch.breadth ? crotchAt(crotchBreadth, crotch) : crotch
   const crotchDepth = Math.min(pressed.depth, crotchDepthOfHips * stationOf('torso.hips').depth)
   const fitted = crotchDepth < pressed.depth ? { ...pressed, depth: crotchDepth, girth: superellipsePerimeter(crotchBreadth, crotchDepth, pressed.shape) } : pressed
-  if (fitted !== crotch || medial > 0) thighSections.proximal = { ...fitted, at: crotch.at, medial }
+  if (fitted !== crotch || medial !== 0) thighSections.proximal = { ...fitted, at: crotch.at, medial }
   // one rule for the whole zone where the inner thighs press: a thigh section beside the other one lies on its axis (the hip joint spacing apart, the legs at the stance angle) and its
   // inner edge may not pass the midline (`clearance` off it), so its breadth is at most twice the distance of the axis to the midline there (the sections are cut horizontally, over the
   // cosine of the tilt). A pressed section trades breadth for depth at its sourced girth, as the crotch does, and no station is broader than the one above it: tissue pressed out at
@@ -768,7 +778,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     const row = inertiaRow(id, sex, INERTIA_LANDMARK[id])
     segments[id] = { mass: row.massFraction * mass, comFraction: row.comFraction, comFrom: row.comLandmark }
   }
-  const estimated = ['spine', 'armRest', 'neck', 'headJointHeight', 'hipJointSpacing', 'eyeHeight', 'sections.underbust', 'sections.iliacCrest', 'sections.limbAspects', 'glutealFoldHeight']
+  const estimated = ['spine', 'armRest', 'neck', 'headJointHeight', 'hipJointSpacing', 'eyeHeight', 'sections.underbust', 'sections.iliacCrest', 'sections.limbAspects']
   if (!isAdult) estimated.push('crotchHeight', 'headHeight', 'shank', 'thigh', 'upperArm', 'forearm', 'mass')
   return {
     stature: H,
@@ -796,7 +806,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     headDepth: headLength,
     hipHeight,
     crotchHeight,
-    glutealFoldHeight: crotchHeight * estimates.fractions.glutealFoldOfCrotchHeight.value,
+    glutealFoldHeight: crotchHeight * estimates.fractions.glutealFoldOfCrotchHeight[sex],
     cervicaleHeight,
     shoulderHeight,
     headJointHeight,

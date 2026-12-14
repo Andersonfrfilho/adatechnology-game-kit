@@ -40,8 +40,9 @@
       "reason": "femoral head centres apart as a share of the standing hip breadth (S4); no opened source for the joint-centre spacing"
     },
     "glutealFoldOfCrotchHeight": {
-      "value": 1,
-      "reason": "height of the gluteal fold (the furrow under the buttock, where its lower round turns into the back of the thigh) as a share of the crotch height: standing, the fold runs across the back of the thigh at about the level of the crotch, a little lower at its lateral end on a full buttock and a little higher on a lean one; the drawing curves the fold from this height at the middle line, the curve is the drawing's. Declared, no opened source (ANSUR II has no gluteal furrow height)"
+      "male": 0.984,
+      "female": 0.972,
+      "reason": "height of the gluteal fold (the furrow under the buttock, where its lower round turns into the back of the thigh, at its lowest, behind the middle of the thigh) as a share of the crotch height: Hsiao, Bradtmiller and Whitestone 2003 (Ergonomics 46(12):1233, fall-protection harness fit, read in anatomia/fonte-vao-coxas.md section 1) measured it 1.3 cm under the crotch in men (crotch 80.7 cm) and 2.1 cm in women (75.9 cm): 1 - 1.3/80.7 and 1 - 2.1/75.9. Small sample; the child takes its sex's share. Before: 1 (the fold at the crotch, declared)"
     },
     "shoulderJointAtAcromion": {
       "value": 0,
@@ -153,7 +154,13 @@
         "breadth": "bicristal",
         "depthOf": "torso.waist",
         "depthRatio": {"male": 0.978, "female": 1.05},
-        "exponentOf": "torso.waist"
+        "exponentOf": "torso.waist",
+        "skinTissue": {
+          "bmi": [21.75, 27.5, 32.5],
+          "female": [0.0108, 0.0199, 0.0241],
+          "male": [0.0076, 0.0145, 0.0214],
+          "reason": "ANSUR II bicristalbreadth is taken with the calliper pressed through the tissue to the bone (anatomia/boneco/F4/T1.3d-bacia-por-sexo.md 1c): it is the bone breadth, not the skin's. The skin over the crest is that plus the soft tissue over the crest on each side (metres per side), by the adult-equivalent BMI at the middles of the normal, overweight and obese classes, held at the ends (no extrapolation). Women: total subcutaneous thickness at the 'hip' site, 10.8 / 19.9 / 24.1 mm, ultrasound, 6270 images (Annunziata 2025, J Transl Med, PMC11869708; T1.3d section 4: site read as suprailiac, the supplement that names it not opened). Men: the study has no hip site; DERIVED as the women's value times the men to women ratio of the same study's abdomen site in the same class (12.3/17.5, 22.2/30.4, 40.0/45.0). Confidence: medium for women, low for men"
+        }
       },
       "torso.hips": {"breadth": "hipBreadth", "depth": "buttockDepth", "girth": "buttockCirc"},
       "neck": {

@@ -58,7 +58,7 @@ export const guardFailures = (p: GuardProbe): string[] => {
   }
   if (p.chestBreadth > p.bideltoid) out.push('chest<=bideltoid')
   if (p.bideltoid < p.biacromial) out.push('bideltoid>=biacromial')
-  if (p.thighCrotchBreadth > p.hipJointSpacing + 1e-9) out.push('thigh crotch<=hip joint spacing')
+  // no cap at the hip joint spacing: the femoral shaft at the crotch lies about 4 cm lateral to the femoral head (anatomia/fonte-vao-coxas.md section 3, recommendation 3), the two thighs fill the hips
   if (2 * p.thighCrotchBreadth > p.hipsBreadth + 1e-9) out.push('two thighs at the crotch<=hips breadth')
   // the lower trunk rounds in under the hips (the buttock towards the gluteal fold) to about 0.95 of their depth at the crotch: one thigh is never deeper than that
   if (p.thighCrotchDepth > 0.95 * p.hipsDepth + 1e-9) out.push('thigh crotch depth<=0.95 hips depth')

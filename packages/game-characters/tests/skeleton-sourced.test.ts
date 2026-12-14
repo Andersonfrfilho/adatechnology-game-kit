@@ -33,7 +33,7 @@ export const READ: Readonly<Record<string, (m: BodyMeasures) => number>> = {
   waistBreadth: (m) => mm(m.sections.torso.waist.caliperBreadth!),
   waistDepth: (m) => mm(m.sections.torso.waist.depth),
   waistCirc: (m) => mm(m.sections.torso.waist.girth),
-  bicristal: (m) => mm(m.sections.torso.iliacCrest.breadth),
+  bicristal: (m) => mm(m.sections.torso.iliacCrest.caliperBreadth!),
   hipBreadth: (m) => mm(m.sections.torso.hips.caliperBreadth!),
   buttockDepth: (m) => mm(m.sections.torso.hips.depth),
   buttockCirc: (m) => mm(m.sections.torso.hips.girth),
