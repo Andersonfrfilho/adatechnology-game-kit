@@ -200,6 +200,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const torsoBreadth = monotone(levels.map((l) => l.height), levels.map((l) => l.breadth))
   const torsoDepth = monotone(levels.map((l) => l.height), levels.map((l) => l.depth))
   const torsoShape = monotone(levels.map((l) => l.height), levels.map((l) => l.shape))
+  /** The breadth of the bone under the skin: the calliper breadth where a level has one apart from its skin's (the iliac crest, `caliperBreadth`), else the skin's. */
+  const torsoBone = monotone(levels.map((l) => l.height), levels.map((l) => l.caliperBreadth ?? l.breadth))
   const spineGap = SPINE_GAP * S.torso.waist.depth
   /**
    * Where the surface of the trunk is in front of and behind the spine line (z = 0, the spine joints): each level has a depth in front (`front`: chest, bust, belly) and a depth
@@ -359,7 +361,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           lumbarY: to[1],
           hip: [reference[hipI * 3]! - reference[i * 3]!, reference[hipI * 3 + 1]! - base, reference[hipI * 3 + 2]! - reference[i * 3 + 2]!],
           hipsY: S.torso.hips.height - base,
-          trunkAt: (y) => ({ breadth: torsoBreadth(base + y), front: trunkFront(base + y), back: torsoDepth(base + y) / 2 - trunkCentre(base + y), shape: torsoShape(base + y) }),
+          trunkAt: (y) => ({ breadth: torsoBreadth(base + y), bone: torsoBone(base + y), front: trunkFront(base + y), back: torsoDepth(base + y) / 2 - trunkCentre(base + y), shape: torsoShape(base + y) }),
           levels: levels.map((l) => ({ y: l.height - base, id: l.id })).filter((l) => l.y < top),
           thighRings,
           segments: THIGH_SEGMENTS,

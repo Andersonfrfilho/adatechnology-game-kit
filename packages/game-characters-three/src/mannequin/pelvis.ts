@@ -35,8 +35,8 @@ export type LowerTrunkSpec = {
   readonly hip: readonly [number, number, number]
   /** The pelvis-node height of the hips' torso level (its ring carries the station); the section is held below it. */
   readonly hipsY: number
-  /** The trunk's surface at pelvis-node height `y` (the torso levels' curves: breadth, depth in front of and behind the spine line, exponent). */
-  readonly trunkAt: (y: number) => { readonly breadth: number; readonly front: number; readonly back: number; readonly shape: number }
+  /** The trunk's surface at pelvis-node height `y` (the torso levels' curves: breadth, depth in front of and behind the spine line, exponent) and the bone's breadth under it (the calliper's at a level that has one, the iliac crest; else the skin's). */
+  readonly trunkAt: (y: number) => { readonly breadth: number; readonly bone: number; readonly front: number; readonly back: number; readonly shape: number }
   /** The torso levels inside the piece above the hips, pelvis-node heights (each gets a ring that is its section). */
   readonly levels: readonly { readonly y: number; readonly id: string }[]
   /** The left thigh's rings in the hip node's frame, from its section at the crotch (the `proximal` station) to its knee-side end: a ring's `y` is minus its distance from the joint. */
@@ -117,6 +117,7 @@ const SHAPE_CAP = 2.6
 const FOLD_OF_THIGH_DEPTH = 0.012
 const FOLD_LATERAL_RISE = 0.28
 const FOLD_HALF_WIDTH = 0.5
+/** The anterior superior iliac spine (the inguinal crease's upper end) is this share of the half bone breadth out, at the first torso level above the hips (the iliac crest): a share of the bone, not of the skin over it. */
 const ASIS_OF_HALF_BREADTH = 0.72
 const CREASE_OF_DEPTH = 0.05
 const CREASE_WIDTH_OF_DEPTH = 0.12
@@ -493,7 +494,9 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   const cleftDepth = CLEFT_OF_DEPTH * (hips.front + hips.back)
   const cleftHalf = CLEFT_HALF_OF_BREADTH * hips.breadth
   const cleftTop = hipsY + CLEFT_FADE_OF_TOP * (spec.lumbarY - hipsY)
-  const asis = { x: ASIS_OF_HALF_BREADTH * (spec.trunkAt(blendTop).breadth / 2), y: blendTop }
+  // the spine is bone: on the skin's breadth (bicristal plus the tissue over the crest, since the crest station has the skin's) it stood 0.72 of the tissue further out (17 mm on full_f),
+  // and the crease's flank came to half the hips' half breadth, where g2 reads the front's azimuth (full_f 10.3 -> 5.9 degrees against the superellipse's 7.4)
+  const asis = { x: ASIS_OF_HALF_BREADTH * (spec.trunkAt(blendTop).bone / 2), y: blendTop }
   const creaseDepth = CREASE_OF_DEPTH * (hips.front + hips.back)
   const creaseWidth = CREASE_WIDTH_OF_DEPTH * (hips.front + hips.back)
   const thighCentreX = hx + (crotchRing.cx ?? 0)
