@@ -6,7 +6,6 @@
  * it is cut in the frame as before and the miss is counted (`stats`).
  */
 import type { WorkerCoordinator } from '@adatechnology/game-contracts'
-import { discardObject3D } from '@adatechnology/game-shapes-three'
 import { canShareMemory } from '@adatechnology/game-workers'
 import type { BufferGeometry, Matrix4, Mesh } from '../three-types'
 import type { BuildContext, KitShared, Three } from '../types'
@@ -471,7 +470,7 @@ export class DoorSkinCache {
       } else {
         // an empty mesh breaks every later raycast over the vehicle
         geometry.dispose()
-        discardObject3D(mesh)
+        I.discardObject3D(mesh)
         if (c.deform?.includes(mesh)) c.deform.splice(c.deform.indexOf(mesh), 1)
       }
     }

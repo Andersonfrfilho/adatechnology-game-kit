@@ -8,7 +8,6 @@
  */
 import { WORKER_KIND_DEFAULTS, WORKER_KIND_ID } from '@adatechnology/game-contracts'
 import type { TaskHandle, WorkerCoordinator } from '@adatechnology/game-contracts'
-import { discardObject3D } from '@adatechnology/game-shapes-three'
 import type { BufferGeometry, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from '../three-types'
 import type { DentSpec } from '../impact-dent'
 import { storeTriIndex } from '../tri-index'
@@ -515,7 +514,7 @@ export class DoorTears {
       } else {
         // an empty mesh breaks every later raycast over the vehicle
         geometry.dispose()
-        discardObject3D(mesh)
+        I.discardObject3D(mesh)
         if (c.deform?.includes(mesh)) c.deform.splice(c.deform.indexOf(mesh), 1)
       }
     }

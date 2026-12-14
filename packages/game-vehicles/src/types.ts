@@ -38,7 +38,10 @@ import type { clamp, hash, smooth } from './util'
 export type Three = typeof THREE_NS
 
 /** The helpers the modules share through `kit._`: what each `install*` puts there. */
-export type KitShared = ReturnType<typeof installContext> &
+export type KitShared = {
+  /** `discardObject3D` of `game-shapes-three`, handed in by `createVehicleKit` (the core binds to no `-three` package): takes a mesh out of the scene and frees what only it held. */
+  discardObject3D: (objects: Object3D | readonly Object3D[]) => unknown
+} & ReturnType<typeof installContext> &
   ReturnType<typeof installArmor> &
   ReturnType<typeof installBody> &
   ReturnType<typeof installCar> &
