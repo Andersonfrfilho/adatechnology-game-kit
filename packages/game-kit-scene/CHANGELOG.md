@@ -1,5 +1,15 @@
 # @adatechnology/game-kit-scene
 
+## 0.5.2
+
+### Patch Changes
+
+- Updated dependencies [5f23085]
+  - @adatechnology/game-floorplan-three@14.1.3
+  - @adatechnology/game-vegetation@0.6.0
+  - @adatechnology/game-urban-three@0.9.2
+  - @adatechnology/game-vegetation-species@0.4.3
+
 ## 0.5.1
 
 ### Patch Changes

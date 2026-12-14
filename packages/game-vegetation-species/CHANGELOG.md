@@ -1,5 +1,12 @@
 # @adatechnology/game-vegetation-species
 
+## 0.4.3
+
+### Patch Changes
+
+- Updated dependencies [5f23085]
+  - @adatechnology/game-vegetation@0.6.0
+
 ## 0.4.2
 
 ### Patch Changes
