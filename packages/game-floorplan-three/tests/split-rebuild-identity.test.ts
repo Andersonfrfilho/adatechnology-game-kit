@@ -57,10 +57,11 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // joints the world serializes; what breaks and what falls in these two scenes is the same as on #848 alone)
 // and when the eave boards, gables, gutters, hip caps and outbuilding covers came to be pieces of the house (drawn is solid), the soffit and fascia hung on the
 // rafters (the cover over them) and a ridge or hip cap on both planes it is bedded on (other joints)
+// and when what stands on the lot's wall came to rest on its coping instead of its bond beam (other joints)
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, 'ea5a8c1520b6402fd20b5cb4d9bfdd1bd2df3e4acdaadbf8f8523380805d584d'],
-    ['sobrado', 2, 'aa283c1b9085b6054b56e1b3ec076b397039dbcc1f243d15591e6d55b7ea2e5a'],
+    ['single_storey_a', 1, '9f213d47e98d06a91820a517721fee39b55320f960de23c0aaa7dfcc861744a2'],
+    ['sobrado', 2, 'ac84d193afdb3a9b27f1b3e60bfe8a91093a5e93f41440cbb312b41c31fbec7a'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)
