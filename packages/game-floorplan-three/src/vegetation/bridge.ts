@@ -33,7 +33,7 @@ export function installVegetationBridge(K: Kernel, shared: Shared): void {
     if (can) {
       const ids2 = can.filter(ok); if (!ids2.length) return false; const ry = M.ry || 0, c = Math.cos(ry), sn = Math.sin(ry);
       // the planter's own scatter (as a planter laid alone carries), turned and placed with the planter
-      for (const p of planterPlants({ species: ids2, w: M.w, d: M.d, seed: SEED() + '|' + m.id })) G.pl.push({ ...p, x: M.x + p.x * c + p.z * sn, z: M.z - p.x * sn + p.z * c, ry });
+      for (const p of planterPlants({ species: ids2, w: M.w, d: M.d, seed: SEED() + '|' + m.id })) G.pl.push({ ...p, x: M.x + p.x * c + p.z * sn, z: M.z - p.x * sn + p.z * c, ry, within: { x: M.x, z: M.z, ry, w: M.w, d: M.d } });
       return false;
     }
     if (!lst.length) return false;

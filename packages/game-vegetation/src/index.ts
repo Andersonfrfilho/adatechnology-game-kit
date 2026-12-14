@@ -1,6 +1,7 @@
 export * from './types'
 export { generate, plantBounds, archetypes } from './generate'
 export { createRng, hashString } from './rng'
+export { fitPlacement } from './fit'
 export { buildLot, extractPlant, hideLotPlant, showLotPlant } from './lot'
 export type { Lot, LotColliderData, BuildLotOptions, LotPiece, LotPlantPieces, ExtractedPlant } from './lot'
 export { scatter, regionPolygon, pointInPolygon, polygonArea, distanceToBoundary } from './scatter'
