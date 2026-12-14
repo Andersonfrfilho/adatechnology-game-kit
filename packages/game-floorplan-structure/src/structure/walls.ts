@@ -1,5 +1,6 @@
 import { GROUND } from '../types'
 import type { StructurePart } from '../types'
+import type { PartExtras } from './builder'
 import type { BuildContext, BuildWall } from './context'
 import { guardHeightOf, OPEN_ROOM_TYPES } from './context'
 
@@ -31,7 +32,7 @@ function railingBase(context: BuildContext, wall: BuildWall, floor: number): Str
 
 const assemblyOf = (context: BuildContext): string | undefined => context.construction.walls.assembly ?? (context.system.walls || undefined)
 
-function addWallPart(context: BuildContext, wall: BuildWall, floor: number): void {
+export function addWallPart(context: BuildContext, wall: BuildWall, floor: number, extras: PartExtras = {}): StructurePart {
   const { system, builder } = context
   const isRailing = wall.type === 'railing'
   const y0 = context.level(floor)
@@ -40,13 +41,14 @@ function addWallPart(context: BuildContext, wall: BuildWall, floor: number): voi
   const framed = system.studs !== undefined && !isRailing
   const part = builder.add(
     { id: wall.id, role: wall.role, material: wall.material, aabb: wall.box, y0, y1: Math.max(y1, y0 + 0.2) },
-    { floor, fill: context.isTimber && wall.role === 'wall' ? system.wallFill : 1, ...(framed ? { studs: system.studs } : {}), ...(isRailing ? {} : { assembly: assemblyOf(context) }), ...(wall.exterior && !isRailing ? { exterior: true as const } : {}) },
+    { floor, fill: context.isTimber && wall.role === 'wall' ? system.wallFill : 1, ...(framed ? { studs: system.studs } : {}), ...(isRailing ? {} : { assembly: assemblyOf(context) }), ...(wall.exterior && !isRailing ? { exterior: true as const } : {}), ...extras },
   )
   context.wallParts.set(wall.id, part)
   const base = isRailing ? railingBase(context, wall, floor) : (context.groundBeams.get(wall.id) ?? context.baseOf(floor))
   const joint = isRailing ? 'nail' : system.joints.wall
   if (base === GROUND || (floor === 0 && !base)) builder.rest(part, GROUND, joint)
   else if (base) builder.rest(part, base, joint)
+  return part
 }
 
 /** One part per wall of the storey, resting on the floor below it (or the ground). */

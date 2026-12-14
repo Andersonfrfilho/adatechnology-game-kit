@@ -11,6 +11,7 @@ import { applySlabPanels, beamDepthFor, deepenBondBeams } from './slab-panels'
 import { applyPanels, applyUnits } from './wall-detail'
 import { withWindowApertures } from './wall-apertures'
 import type { FoundationType, PartRole, PlanStructure, StructurePart, WallDetail } from './types'
+import { frameRebarOf } from './lot-parts'
 
 export interface DestructibleSpecOptions {
   /** Fraction of its capacity a pillar or bearing wall uses at rest (default 0.65). */
@@ -170,7 +171,10 @@ const caged = (spec: PartSpec, part: StructurePart, rebar: MaterialId | null): P
   const size = spec.shape.kind === 'box' ? spec.shape.size : null
   if (!size) return spec
   const thin = Math.min(...size)
-  const reinforcement = { material: rebar, spacing: MEMBER_CAGE.spacing, diameter: MEMBER_CAGE.diameter }
+  // a member with its own bars has them at the corners of its section: a spacing as wide as the section leaves two a face
+  const reinforcement = part.bars
+    ? { material: rebar, spacing: [...size].sort((x, y) => x - y)[1]!, diameter: part.bars.diameter }
+    : { material: rebar, spacing: MEMBER_CAGE.spacing, diameter: MEMBER_CAGE.diameter }
   return {
     ...spec,
     reinforcement: part.role === 'column' ? { ...reinforcement, residualCapacity: cageResidualCapacity(size, reinforcement, spec.structure?.capacity) } : reinforcement,
@@ -182,8 +186,8 @@ const partSpecOf = (part: StructurePart, capacity: number | undefined, detailed:
   if (detailed && part.assembly) return assemblySpec(part, capacity)
   const spec = boxSpec(part, capacity)
   const out = detailed ? caged(spec, part, rebar) : spec
-  // a ground beam is buried in the soil on its footing: part of the foundation, it holds what stands on it and never falls
-  return part.beamKind === 'ground_beam' ? { ...out, anchored: true, structure: { role: 'foundation' } } : out
+  // a ground beam or a bored pile is buried in the soil: part of the foundation, it holds what stands on it and never falls
+  return part.beamKind === 'ground_beam' || part.pile ? { ...out, anchored: true, structure: { role: 'foundation' } } : out
 }
 
 /**
@@ -210,7 +214,7 @@ export function toDestructibleSpec(structure: PlanStructure, options: Destructib
   const onFoundation = foundation.size ? panels.supports.filter((s) => !foundation.has(s.part)).map((s) => (foundation.has(s.on) ? { ...s, on: GROUND } : s)) : panels.supports
   const sized = { ...panels, capacities: options.sized === false ? new Map<string, number>() : sizeCapacities(panels.parts.filter((part) => !foundation.has(part.id)), onFoundation, sizing) }
   const { parts, supports, capacities } = detail === 'units' ? applyUnits(sized, structure) : sized
-  const specs = parts.map((part) => partSpecOf(part, capacities.get(part.id), detail !== 'coarse', structure.construction.frame.rebar))
+  const specs = parts.map((part) => partSpecOf(part, capacities.get(part.id), detail !== 'coarse', frameRebarOf(part, structure.construction)))
   const margin = options.terrainMargin ?? TERRAIN_MARGIN
   const x0 = Math.min(...parts.map((part) => part.aabb[0]))
   const z0 = Math.min(...parts.map((part) => part.aabb[1]))

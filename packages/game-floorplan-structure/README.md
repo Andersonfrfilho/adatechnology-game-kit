@@ -19,7 +19,7 @@ violations (`{ code, part, message }`, codes in `STRUCTURAL_VIOLATION`): load pa
 NBR 6118 (`CONCRETE_BELOW_MIN_SECTION`: pillars of 19 cm and 360 cm², beams 12 cm wide and L/10 deep between point supports; `UNREINFORCED_CONCRETE`;
 `BEAM_ON_WEAK_MASONRY`) and, in masonry, confined masonry: `MISSING_GROUND_BEAM`, `WALL_END_WITHOUT_PILLAR`, `CORNER_WITHOUT_PILLAR`,
 `WALL_JUNCTION_WITHOUT_PILLAR`, `WALL_SPAN_WITHOUT_PILLAR` (more than `MAX_PILLAR_SPACING`, 4 m), `PILLAR_DOES_NOT_REACH_BOND_BEAM`, `MISSING_BOND_BEAM`,
-`OPENING_WITHOUT_LINTEL`, `OPENING_WITHOUT_SILL`, `UNBONDED_MASONRY`, `MISSING_PLASTER`. `validateSpec(spec)` checks a spec built straight (towers,
+`OPENING_WITHOUT_LINTEL`, `OPENING_WITHOUT_SILL`, `UNBONDED_MASONRY`, `MISSING_PLASTER`; the lot's wall on bored piles (`LOT_PILLAR_WITHOUT_PILE`, `LOT_PILE_BELOW_TABLE`, `LOT_WALL_HEIGHT_WITHOUT_PILE`; the table in `src/lot-piles.ts` is an estimate by Broms' method for a medium sand of 30 degrees, building practice and not a norm). `validateSpec(spec)` checks a spec built straight (towers,
 skyscrapers) for load paths and sections; `countViolations` tallies them. Every typology of the floorplan packages runs through it in its
 `tests/construction.test.ts`:
 

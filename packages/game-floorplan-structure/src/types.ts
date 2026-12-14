@@ -27,10 +27,14 @@ export interface StructurePart {
   assembly?: string
   /** A brick, block or log: the unit of a wall (`units` detail, log courses), not a piece of it. */
   unit?: true
-  /** Distance between repeated members (joists, ceiling joists). */
+  /** Distance between repeated members (joists, ceiling joists); on a wall, the most it runs between two of its pillars. */
   spacing?: number
   /** `plate` (timber top plate), `bond_beam` (masonry bond beam) or `ground_beam` (the masonry ground beam, viga baldrame, buried under a ground-floor wall). */
   beamKind?: 'plate' | 'bond_beam' | 'ground_beam'
+  /** A bored pile (broca) buried under a pillar of the lot's wall; `diameter` in metres (its box is the square round it). */
+  pile?: { diameter: number }
+  /** Longitudinal bars of a concrete member whose steel is set part by part (`diameter` in metres). */
+  bars?: { count: number; diameter: number }
   /** An exterior wall (it carries the bond beam and the pillars of confined masonry). */
   exterior?: true
   steps?: number
@@ -326,6 +330,8 @@ export interface StructureOptions {
    * most every `spacing` metres, default `WALL_PILLAR_SPACING`). `false`: only the corner pillars. Default `true`.
    */
   wallPillars?: boolean | { spacing?: number }
+  /** The lot's masonry wall (and the base of its railing) as confined masonry, parts `lot_*`. Default `true`; the plans of the engine only with the option (`register`). */
+  lotWalls?: boolean
   /** A reinforced concrete ground beam (viga baldrame) under each ground-floor wall of a masonry house on strip footings (`GROUND_BEAM_DEPTH` deep). Default `true`. */
   groundBeams?: boolean
   /** The sections the Visor de casas 3D drew below the NBR 6118 minimum (16 cm balcony pillars), for the team's golden only. Default `false`. */
