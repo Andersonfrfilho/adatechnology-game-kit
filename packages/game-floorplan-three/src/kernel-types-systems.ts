@@ -735,6 +735,12 @@ export interface BuildContext {
   wallBoxShifts?: Map<object, readonly [number, number]>
   /** The boxes of the eaves laid so far (soffits, fascias and bands of the roof's covers, outside the Visor's eave): a later cover's eave keeps out of them. */
   eaveBoxes?: Aabb[] | undefined
+  /** The fascia piece of each side (x0, z0, x1, z1) of the cover being laid, for its gutters to hang on. */
+  eaveFascias?: (string | undefined)[]
+  /** Planes laid so far on covers that have no panes of the plan (outbuildings), for their pieces' ids. */
+  coverPlanes?: number
+  /** Ridge and hip caps laid so far, for their pieces' ids. */
+  roofCaps?: number
   /** The boxes of the railings laid with the walls (outside the Visor's scene): the baseboard on the wall a railing runs into is laid round its rails. */
   railBoxes?: Aabb[]
   /** The boxes of the storeys' floor finishes and slabs (outside the Visor's scene): the furniture and the flights standing on them keep out of them. */

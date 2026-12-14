@@ -22,6 +22,10 @@ const HOLD_REACH = 0.2;
 const SHOWER_DOOR_REACH = 1;
 /** Metres from a frame a patch's tiles on another roof plane may lie and still rest on it (as the structure lays a patch on the frames it touches). */
 const PORTION_REACH = 0.05;
+/** Metres of the slab a piece drawn as one face (a gable end) is: a prism of its outline, never the box round it. */
+const FACE_THICKNESS = 0.02;
+/** The line a piece is drawn round and how far out. */
+type PieceBar = { readonly from: [number, number, number]; readonly to: [number, number, number]; readonly radius: number };
 /** Points a side a roof patch samples the drawn roof at, to lay itself on the tiles (`onDrawnRoof`). */
 const DRAWN_SAMPLES = 5;
 
@@ -92,6 +96,14 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
     }
     const euler = new THREE.Euler().setFromQuaternion(q, 'XYZ');
     return { ...sp, shape: { kind: 'box', size: [2 * halfX, top - bottom, 2 * halfZ] }, position: [centre.x, centre.y, centre.z], rotation: [euler.x, euler.y, euler.z] };
+  }
+  /** A piece drawn round a line (a ridge cap): the square bar inside it, turned along it, so none of its box is air nor the box round a sloping line. */
+  function alongBar(sp: PartSpec, { from, to, radius }: PieceBar): PartSpec {
+    const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), run = b.clone().sub(a), length = run.length();
+    const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), run.normalize()), 'XYZ');
+    const centre = a.add(b).multiplyScalar(0.5);
+    const side = radius * Math.SQRT2;
+    return { ...sp, shape: { kind: 'box', size: [side, length, side] }, position: [centre.x, centre.y, centre.z], rotation: [euler.x, euler.y, euler.z] };
   }
   /**
    * A patch's tiles on one drawn roof plane (`roofPortions`) as the slab they are: a prism whose outline is that plane's polygon cut to the patch, laid on the
@@ -178,7 +190,7 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           if (byId.has(id) || panelIds.has(id) || !meshes.has(id)) continue;
           const b = box3(id); if (!b) continue; const vol = Math.max(1e-6, (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]));
           const p: HouseStructurePart = { id, role: 'none', material: pc.mat, aabb: [b[0], b[2], b[3], b[5]], y0: b[1], y1: b[4], floor: pc.floor != null ? pc.floor : floorAtY(b[1] + 0.1), mass: pc.mass != null ? pc.mass : Math.max(0.5, vol * (DENSITY[pc.mat] || 800) * (pc.fill != null ? pc.fill as number : 0.15)), meshes: meshes.get(id)!.length, extra: true } as HouseStructurePart;
-          for (const k of ['contains', 'explodes', 'tags', 'form', 'thickness', 'fill', 'units', 'aperture', 'sleeves', 'holder', 'holdOn', 'holdJoint', 'holdReach', 'restsOn', 'embedment', 'hostedIn', 'chain', 'tears']) if (pc[k] != null) p[k] = pc[k];
+          for (const k of ['contains', 'explodes', 'tags', 'form', 'thickness', 'fill', 'units', 'aperture', 'sleeves', 'holder', 'holdOn', 'holdJoint', 'holdReach', 'restsOn', 'embedment', 'hostedIn', 'chain', 'tears', 'face', 'bar', 'fixedTo']) if (pc[k] != null) p[k] = pc[k];
           parts.push(p); byId.set(id, p);
         }
         for (const { def, t } of opened) { def.t = t; K.applyPiece(def); }
@@ -230,6 +242,7 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
         // set in the ground: as strong as the base it has buried there (drawn below the terrain or declared), else the joint's own
         const toGround = (p: HouseStructurePart): HouseSupport => { const joint = p.holdJoint ?? 'clip', strength = groundJointStrength(p, joint); return { part: p.id, on: 'ground', joint, bears: false, extra: true, ...(strength !== undefined ? { strength } : {}) }; };
         const unheld: string[] = [];
+        const fixedTo = (p: HouseStructurePart): string[] => (Array.isArray(p.fixedTo) ? p.fixedTo as string[] : []).filter(on => byId.has(on));
         for (const p of parts.slice(base)) { // what is fitted into a wall or slab falls with it (a joint that does not carry)
           // a slab of the sidewalk rests on the ground it is cast on
           if (/^sidewalk:/.test(p.id)) { supports.push({ part: p.id, on: 'ground', joint: 'mortar', extra: true }); continue; }
@@ -250,6 +263,8 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
             const on = p.holdOn === 'floor' ? floorUnder(p) : p.holdOn === 'ceiling' ? ceilingOver(p, p.holdReach ?? HOLD_REACH) : wallBeside(p, p.holdReach ?? HOLD_REACH);
             if (on) supports.push({ part: p.id, on: on.id, joint: p.holdJoint ?? 'clip', bears: false, extra: true });
             else if (onGround(p, p.holdOn)) supports.push(toGround(p));
+            // with none of those, what its maker says it is fixed to (`fixedTo`)
+            else if (fixedTo(p).length) for (const to of fixedTo(p)) supports.push({ part: p.id, on: to, joint: p.holdJoint ?? 'clip', bears: false, extra: true });
             // a stretch of a run with nothing of its own in reach hangs by the stretch before it
             else if (!chained.length) unheld.push(p.id);
             continue;
@@ -307,7 +322,9 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
               const extra: Record<string, unknown> = {}; for (const k of ['contains', 'explodes', 'thickness', 'fill', 'tags', 'hostedIn']) if (pc0[k] != null && (sp as unknown as Record<string, unknown>)[k] == null) extra[k] = pc0[k];
               const aperture = apertureOf(sp, pc0.aperture as PieceAperture | undefined); if (aperture) extra.apertures = [aperture];
               const plane = pc0.slope ? drawnPlanes.get(sp.id) : undefined, slab = plane ? slabOf.get(plane.patch) : undefined;
-              const laid = plane && slab !== undefined ? onDrawnPlane(sp, plane.pts, slab) : onDrawnRoof(sp, pc0);
+              const face = pc0.face as readonly (readonly number[])[] | undefined;
+              const bar = pc0.bar as PieceBar | undefined;
+              const laid = bar ? alongBar(sp, bar) : face ? onDrawnPlane(sp, face, FACE_THICKNESS) : plane && slab !== undefined ? onDrawnPlane(sp, plane.pts, slab) : onDrawnRoof(sp, pc0);
               return Object.keys(extra).length ? { ...laid, ...extra } : laid;
             });
             spec.parts = spec.parts.map(sp => {
