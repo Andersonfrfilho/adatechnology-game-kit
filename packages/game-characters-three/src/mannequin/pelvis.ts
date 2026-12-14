@@ -114,7 +114,6 @@ const CLEFT_OF_DEPTH = 0.1
 const CLEFT_HALF_OF_BREADTH = 0.08
 const CLEFT_FADE_OF_TOP = 0.7
 const SHAPE_CAP = 2.6
-const BUTTOCK_ROUND_MAX = 0.7
 const FOLD_OF_THIGH_DEPTH = 0.012
 const FOLD_LATERAL_RISE = 0.28
 const FOLD_HALF_WIDTH = 0.5
@@ -407,7 +406,10 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
 
   // ---- the trunk's section at a height (pelvis.ts's trunkOutline without the cleft, which is a relief added after the subdivision)
   const thighBack = crotchRing.depth / 2 - hz - (crotchRing.cz ?? 0)
-  const buttockRound = Math.min(BUTTOCK_ROUND_MAX, Math.max(0, 1 - thighBack / hips.back) / ((hipsY - splitCageY) / (hipsY - crotchY)) ** 2)
+  // the buttock rounds in under the hips down to the thigh's back at the crotch ring, so the split ring is on its convex round. It reached the thigh's back at the split (by 0.7 at most):
+  // the cage then turned in at the split ring and straight down to the crotch ring, and the junction drew that turn as a dent in every body just under the split (child 1.4 mm at 20 mm over
+  // the crotch, in the gluteal fold guard's window; adults 0.3 to 0.8 mm)
+  const buttockRound = Math.max(0, 1 - thighBack / hips.back)
   const thighFront = hz + (crotchRing.cz ?? 0) + crotchRing.depth / 2
   const section = (y: number): Ring & { readonly front: number; readonly back: number } => {
     const over = y >= hipsY
@@ -840,6 +842,27 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
         const o = rows[i]![k]!
         const d = crotchY - pos[o * 3 + 1]!
         pos[o * 3 + 2] = pos[o * 3 + 2]! + rise * d * (1 - d / span) ** 2
+      }
+    }
+  })
+  // the gluteal fold is where the buttock turns into the back of the thigh, and it lies under the crotch (Hsiao 2003, `foldBelowCrotch`): behind the thigh the junction comes down the
+  // buttock still going in, along its chord from the split, and the thigh's rows under the crotch ring take that slope over to the thigh's own, z + s d (1 - d / D)^2 with D three times
+  // the fold's depth, so the column dips in deepest at the fold height and is the thigh's again by D. Arriving along the thigh's slope, the junction made the turn itself, a second fold
+  // half way up the junction (it read deeper than the fold in the child)
+  const foldReach = 3 * spec.foldBelowCrotch
+  thighRows.forEach((rows) => {
+    for (let k = 0; k < n; k++) {
+      const behind = Math.max(0, -Math.cos((k / n) * TAU))
+      if (behind === 0) continue
+      const [top, ring, next] = [rows[0]![k]!, rows[J]![k]!, rows[J + 1]![k]!]
+      const chord = (pos[ring * 3 + 2]! - pos[top * 3 + 2]!) / (pos[top * 3 + 1]! - pos[ring * 3 + 1]!)
+      const thigh = (pos[next * 3 + 2]! - pos[ring * 3 + 2]!) / (pos[ring * 3 + 1]! - pos[next * 3 + 1]!)
+      const s = Math.max(0, chord - thigh) * behind * behind
+      for (let i = J + 1; i < rows.length; i++) {
+        const o = rows[i]![k]!
+        const d = crotchY - pos[o * 3 + 1]!
+        if (d >= foldReach) break
+        pos[o * 3 + 2] = pos[o * 3 + 2]! + s * d * (1 - d / foldReach) ** 2
       }
     }
   })
