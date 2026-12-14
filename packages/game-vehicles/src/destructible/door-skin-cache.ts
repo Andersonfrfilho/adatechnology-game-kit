@@ -6,6 +6,7 @@
  * it is cut in the frame as before and the miss is counted (`stats`).
  */
 import type { WorkerCoordinator } from '@adatechnology/game-contracts'
+import { canShareMemory } from '@adatechnology/game-workers'
 import type { BufferGeometry, Matrix4, Mesh } from '../three-types'
 import type { BuildContext, KitShared, Three } from '../types'
 import type { DamageZone } from '../api'
@@ -91,14 +92,11 @@ function bytesOf(arrays: readonly ArrayLike<number>[]): number {
   return n
 }
 
-/** Whether this runtime shares memory with its workers (cross-origin isolated): a copy made in it reaches a worker without being copied again by the message. */
-const SHARES_MEMORY = typeof SharedArrayBuffer === 'function'
-
-/** A private copy of `a` that a worker reads in place (`SHARES_MEMORY`), or an ordinary one. The kernels only read their input, and what they answer never aliases it. */
+/** A private copy of `a` that a worker reads in place when this runtime shares memory with its workers (`canShareMemory` of `game-workers`: cross-origin isolated), or an ordinary one. The kernels only read their input, and what they answer never aliases it. */
 export function copyForWorker(a: ArrayLike<number>, Kind: typeof Float32Array): Float32Array
 export function copyForWorker(a: ArrayLike<number>, Kind: typeof Uint32Array): Uint32Array
 export function copyForWorker(a: ArrayLike<number>, Kind: typeof Float32Array | typeof Uint32Array): Float32Array | Uint32Array {
-  const out = SHARES_MEMORY ? new Kind(new SharedArrayBuffer(a.length * Kind.BYTES_PER_ELEMENT) as unknown as ArrayBuffer) : new Kind(a.length)
+  const out = canShareMemory() ? new Kind(new SharedArrayBuffer(a.length * Kind.BYTES_PER_ELEMENT) as unknown as ArrayBuffer) : new Kind(a.length)
   out.set(a)
   return out
 }
