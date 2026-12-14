@@ -3,8 +3,8 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { MANNEQUIN_ROW } from '../src/testing'
-import { namedMesh, pitchChange, posedAt } from './helpers/lower-trunk-profile'
-import type { Station } from './helpers/lower-trunk-profile'
+import { crestTurning, crotchBody } from './helpers/crotch-measure'
+import { namedMesh, posedAt } from './helpers/lower-trunk-profile'
 
 /**
  * The shading of the lower trunk (spec 027, owner point: from the front the lower trunk still read as a pair of shorts, with a hard line at the waist, a step at the iliac crest of the women
@@ -65,22 +65,15 @@ describe('lower trunk: the waist is one surface to the light', () => {
  * The iliac crest of a woman is where her front is furthest forward (the belly over the hips) and her hips are 3 cm behind it: the front has to turn from there. A crease is that turning
  * packed into one ring: before, the front held still above the crest (the curves are held flat at a peak) and turned 17 to 25 degrees in the centimetre across the crest ring (a ring
  * 4.8 cm below the next, so the surface was flat for centimetres and then turned), a step the light drew as a line across the trunk. The turning is as the section data (crest and hips 3 cm
- * apart in front) asks, only spread: no ring of the front, the crest's included, turns the surface more than the most it turns anywhere along the crest and the hips.
+ * apart in front) asks, only spread: within a centimetre of the crest ring the surface turns no more than it does anywhere 2 to 7 cm under it or 2 to 6 cm over it.
+ * Read on the limit surface of the skin (`crestTurning`, tests/helpers/crotch-measure.ts), the whole front half and not two vertical planes of the mesh: the mesh's profile read the grid,
+ * and the planes at the midline and a sixth of the breadth out missed the crest's side, where a full body turned 19 degrees per centimetre (the old g1(b) of the crotch guards).
  */
-const OFFSETS_CM = [-7, -6, -5, -4, -3, -2, 2, 3, 4, 5, 6]
-
 describe('lower trunk: the iliac crest is no crease', () => {
-  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('turns the front across the crest ring no more than it turns anywhere within 7 cm of it, on the midline and a third of the way out, for "%s"', (_id, body) => {
-    const { mannequin, show, rest } = posedAt(body)
-    show(rest())
-    const mesh = namedMesh(mannequin, 'skin:pelvis')
-    const crest = (mesh.userData.stations as Station[]).find((s) => s.id === 'torso.iliacCrest')!
-    const crestRing = (mesh.userData.rings as { y: number; breadth: number }[]).find((r) => Math.abs(r.y - crest.y) < 1e-9)!
-    for (const x of [1e-4, crestRing.breadth / 6]) {
-      const across = pitchChange(mesh, x, crest.y).perCm
-      const elsewhere = Math.max(...OFFSETS_CM.map((cm) => pitchChange(mesh, x, crest.y + cm / 100).perCm))
-      expect(across, `degrees per centimetre across the crest at x = ${x.toFixed(4)} m (the most elsewhere ${elsewhere.toFixed(2)})`).toBeLessThanOrEqual(elsewhere)
-    }
-    mannequin.dispose()
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('turns the front within 1 cm of the crest ring no more than it turns 2 to 7 cm from it, on the limit surface, for "%s"', (id, body) => {
+    const b = crotchBody(body)
+    const { across, elsewhere } = crestTurning(b)
+    b.dispose()
+    expect(across.value, `${id}: the most within 1 cm of the crest (${across.value.toFixed(2)} deg/cm at x ${across.x.toFixed(3)}, y ${across.y.toFixed(3)}) against the most 2 to 7 cm from it (${elsewhere.value.toFixed(2)} at x ${elsewhere.x.toFixed(3)}, y ${elsewhere.y.toFixed(3)})`).toBeLessThanOrEqual(elsewhere.value)
   })
 })

@@ -670,19 +670,51 @@ export const turningOf = (surface: LimitSurface, accept: (x: number, y: number, 
 const nearThighStation = (b: CrotchBody, y: number): boolean => b.stations.some((s) => s.side !== undefined && Math.abs(s.y - y) < 0.015)
 
 /**
- * g1(b) on the surface: how fast the normal turns per centimetre along the vertical normal section of the limit surface (`turningField`), on the front columns' footprint (the front half, as
- * far out as the columns reach), in the junction band (the waist down to 5 cm under the crotch) outside the turn zone, against the rest of the same skin (the trunk above the waist, the
- * thigh from 6 cm under the crotch down away from the stations). The worst place of each, with where it is.
+ * The radius of the S the side of the hip makes from the buttock level (the hips' breadth, the widest) down to the crotch, as the sources give it (metres, by sex and class of BMI: thin,
+ * normal, full, obese). Research anatomia/fonte-vao-coxas.md section 1: the height from the crotch up to the level of ANSUR II `hipbreadth` (`buttockheight` - `crotchheight`, class means of
+ * the individual records, n = 4082 men, 1986 women) is 4.0, 3.9, 4.1 cm (men: thin, normal, full; no obese mean given, held) and 4.6, 4.7, 5.4, 6.3 cm (women), and the outline narrows by
+ * t = 0.5 cm a side over it (DECLARED: the taper between the two levels has no source, the same section estimates it). The gentlest outline that leaves the buttock level upright and
+ * reaches the thigh upright t further in is the S of two equal arcs, of radius (h^2 + t^2) / (4 t): 8.1, 7.7, 8.5 cm (men), 10.7, 11.2, 14.7, 20.0 cm (women). The radius scales with the
+ * body (h and t are lengths): it is read at the body's stature over the survey's reference stature. CONFIDENCE: low (t is an estimate; h is sourced).
  */
-export const junctionTurningOnSurface = (b: CrotchBody) => {
-  const p = b.positions
-  let reach = 0
-  for (const column of frontColumns(b)) for (const v of column) reach = Math.max(reach, Math.abs(p[v * 3]!))
-  const bandFrom = b.crotchY - 0.05
-  const all = turningField(b, (x, _y, z) => z >= b.zCentre && Math.abs(x) <= reach)
-  const outside = all.filter((q) => q.y >= bandFrom && q.y <= b.waistY && !inTurnZone(b, q.x, q.y))
-  const rest = all.filter((q) => q.y > b.waistY || (q.y < bandFrom - H && !nearThighStation(b, q.y)))
-  return { outside: worst(outside), rest: worst(rest), atCrest: b.crestY === undefined ? undefined : worst(all.filter((q) => Math.abs(q.y - b.crestY!) <= 0.003)) }
+const HIP_DROP = { male: [0.04, 0.039, 0.041, 0.041], female: [0.046, 0.047, 0.054, 0.063] } as const
+const HIP_TAPER = 0.005
+export const hipSideRadiusMin = (b: CrotchBody, stature: number): number => {
+  const h = atBmi(HIP_DROP[b.sex], b.sex, b.bmi)
+  return ((h * h + HIP_TAPER * HIP_TAPER) / (4 * HIP_TAPER)) * ((stature * 1000) / ANTHROPOMETRY_REFERENCE.body.referenceStatureMm[b.sex])
+}
+/** The window of the hip side's radius: 15 mm of arc either side, the scale of the source's S (4 to 6 cm tall), not 7.5 mm, which would read the limit surface's own 2.5 mm cells on a near-straight outline. */
+const HIP_WINDOW = 0.015
+
+/**
+ * The side of the hip seen from the front: the frontal outline of the limit surface (the point of each horizontal section furthest from the midline, +x side, every 2 mm of height)
+ * from 5 cm under the crotch (the foot of the old junction band) up to the hips level, and its least radius of curvature, with where it is.
+ */
+export const hipSideRadius = (b: CrotchBody): Placed => {
+  const surface = limitSurfaceOf(b)
+  const hipsY = b.stations.find((st) => st.id === 'torso.hips')!.y
+  const pts: Point[] = []
+  for (let y = b.crotchY - 0.05; y <= hipsY; y += 0.002) {
+    let x = -Infinity
+    for (const { points } of sectionOf(surface, 1, y)) for (const q of points) x = Math.max(x, q[0])
+    if (Number.isFinite(x)) pts.push([x, y, 0])
+  }
+  let least: Placed = { value: Infinity, x: NaN, y: NaN }
+  for (const q of radiiAlong(pts, HIP_WINDOW, false)) if (q.value < least.value) least = { value: q.value, x: q.at[0], y: q.at[1] }
+  return least
+}
+
+/**
+ * The iliac crest is no crease, on the surface: how fast the normal turns per centimetre along the vertical normal section of the limit surface (`turningField`) on the front half, within
+ * 1 cm of the crest ring, against the most it turns 2 to 7 cm under it and 2 to 6 cm over it (the reach of the mesh guard it replaces, mannequin-lower-trunk-shading, which read two vertical
+ * planes of the mesh: the crest's turn of a full body is at its side, 14 to 15 cm out). The worst place of each.
+ */
+export const crestTurning = (b: CrotchBody) => {
+  const crest = b.crestY!
+  const all = turningField(b, (_x, y, z) => z >= b.zCentre && y >= crest - 0.07 && y <= crest + 0.06)
+  const across = all.filter((q) => Math.abs(q.y - crest) <= 0.01)
+  const elsewhere = all.filter((q) => Math.abs(q.y - crest) >= 0.02)
+  return { across: worst(across), elsewhere: worst(elsewhere) }
 }
 
 /**
