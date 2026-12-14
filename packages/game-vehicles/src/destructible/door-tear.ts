@@ -338,14 +338,15 @@ export class DoorTears {
     }
     this.batch = batch
     this.queueDent(batch, q)
-    // no worker: the kernel runs here in slices of the queue, the dents of the meshes before the cuts of the leaves, each leaf in a step of its own
+    // no worker: the kernel runs here in slices of the queue, the dents of the meshes before the cuts of the leaves (a leaf's cut is made in the step that hangs its skin)
     const sliced = handle ? frame : this.queueSlices(batch, q, frame)
-    // the leaf of the lowest id first, each next at least a frame after it; with no worker, after the slices that make the cuts
+    // the leaf of the lowest id first, each next at least a frame after it; with no worker, after the slices that make the dents. A leaf weighs the same with or without a worker
+    // (a cut made here is not reserved more than a worker's, as a late worker's is not): its step, and the steps queued around it, are the same on any machine (§14)
     let due = Math.max(frame + this.delay, sliced + 1) - 1
     // what a leaf's step walks: the vertices of the body's skin
     const skinVertices = deformIds.reduce((n, i) => n + shape.cut.meshes[i]!.arrays[0]!.length / 3, 0)
     specs.forEach((spec, k) => {
-      due = place(spec.id, Math.max(frame + this.delay + k, due + 1), handle ? CONSEQUENCE_WEIGHT.skin : CONSEQUENCE_WEIGHT.skin + CONSEQUENCE_WEIGHT.shapeCut, skinVertices)
+      due = place(spec.id, Math.max(frame + this.delay + k, due + 1), CONSEQUENCE_WEIGHT.skin, skinVertices)
       batch.due.set(spec.id, due)
       out.set(spec.id, due)
     })
@@ -362,7 +363,7 @@ export class DoorTears {
     q.pushFrom('dent', 'gate', batch.dentDue - 1, 1, () => this.gate(batch, q), this)
   }
 
-  /** The slices of the kernel for a car with no worker, from the step after `frame`: each mesh's dent (a leaf's cut is made in the step that hangs its skin, a step of its own: it weighs a step). Answers the last step of them. */
+  /** The slices of the kernel for a car with no worker, from the step after `frame`: each mesh's dent (a leaf's cut is made in the step that hangs its skin). Answers the last step of them. */
   private queueSlices(batch: Batch, q: ConsequenceQueue, frame: number): number {
     const live = (): boolean => this.batch === batch
     let last = frame
@@ -416,15 +417,9 @@ export class DoorTears {
     const reached: number[] = []
     let units = 0
     batch.shape.dentMeshes.forEach((dm, k) => {
-      const mesh = batch.dentOf[k]!
-      // what is known of the mesh's dent: the answer's, or what the kernel made here already; unknown only when the worker is late (its dent is made in the step that hangs it)
-      const known = batch.result ? batch.result.dents[k]! : batch.run?.dentedMesh(k)
-      if (known === null) {
-        this.hang(batch, k, mesh)
-        return
-      }
-      const vertices = batch.shape.cut.meshes[dm.mesh]!.arrays[0]!.length / 3
-      units += (vertices * (CONSEQUENCE_WEIGHT.dent + (known === undefined ? CONSEQUENCE_WEIGHT.shapeDent : 0))) / 1000
+      // every mesh of the job, whether the kernel dented it or not and whoever made the answer (the worker, the slices, or the step that hangs it when the worker is late): the step the
+      // swap takes is decided from the table, never from when the answer came back or what it held (`consequence-queue.ts`)
+      units += (batch.shape.cut.meshes[dm.mesh]!.arrays[0]!.length / 3 * CONSEQUENCE_WEIGHT.dent) / 1000
       reached.push(k)
     })
     if (reached.length) q.pushFrom('dent', 'meshes', batch.dentDue, units, () => this.hangMeshes(batch, reached, q), this)

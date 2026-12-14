@@ -36,9 +36,8 @@ export const CONSEQUENCE_WEIGHT = {
   dent: 2,
   surface: 800,
   snapshot: 400,
-  /** The kernel of the blast's shape (`blast-shape.ts`) run here, no worker: a mesh's dent and normals per thousand vertices, and a door's cut in a step of its own. */
+  /** The kernel of the blast's shape (`blast-shape.ts`) run here, no worker: a mesh's dent and normals per thousand vertices. A door's cut is its `skin` whoever makes it. */
   shapeDent: 60,
-  shapeCut: 1000,
 } as const
 
 export type ConsequenceKind = keyof typeof CONSEQUENCE_WEIGHT
