@@ -390,4 +390,15 @@ export interface Placement {
   ry: number
   scale: number
   seed: number
+  /** The box the drawn plant must stay inside, in the placement's frame (a planter's footprint): `fitPlacement` moves it in and shrinks it to fit. */
+  within?: PlantBox
+}
+
+/** A rectangle on the ground: its centre, turn about y (radians, three.js sense) and sizes along its own x (`w`) and z (`d`). */
+export interface PlantBox {
+  x: number
+  z: number
+  ry: number
+  w: number
+  d: number
 }

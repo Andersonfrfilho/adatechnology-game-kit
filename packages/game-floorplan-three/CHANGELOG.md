@@ -1,5 +1,12 @@
 # @adatechnology/game-floorplan-three
 
+## 14.1.2
+
+### Patch Changes
+
+- Updated dependencies [c6629cd]
+  - @adatechnology/game-vegetation@0.5.0
+
 ## 14.1.1
 
 ### Patch Changes

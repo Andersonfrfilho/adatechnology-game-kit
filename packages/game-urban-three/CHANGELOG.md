@@ -1,5 +1,14 @@
 # @adatechnology/game-urban-three
 
+## 0.9.1
+
+### Patch Changes
+
+- c6629cd: `showLotPlant` and `returnPlantToLot` undo the hide of a plant of a merged lot. A pole or tree brought down stops no walk, a tree or wire taken out of its merged drawing goes back when its stage is taken down, and the street's obstacles are one list, rebuilt only on a world event of theirs or a change of level.
+- Updated dependencies [c6629cd]
+  - @adatechnology/game-vegetation@0.5.0
+  - @adatechnology/game-vegetation-species@0.4.2
+
 ## 0.9.0
 
 ### Minor Changes

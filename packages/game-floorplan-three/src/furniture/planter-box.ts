@@ -30,9 +30,10 @@ export type PlanterPlantsParams = { readonly species: readonly string[]; readonl
 
 /**
  * The plants on a planter's soil, in the planter's own frame (centred, unturned): the one scatter the house and a planter laid alone both use, so the same planter
- * carries the same plants. Unturned plants: a planter turned in the house turns them with it.
+ * carries the same plants. Unturned plants: a planter turned in the house turns them with it. Each carries the planter's footprint as its `within`: no crown leaves it.
  */
 export function planterPlants({ species, w, d, seed }: PlanterPlantsParams): Placement[] {
   const rect = { x: -w / 2 + PLANTER_INSET, z: -d / 2 + PLANTER_INSET, w: w - 2 * PLANTER_INSET, d: d - 2 * PLANTER_INSET };
-  return scatter({ rect }, [{ species: [...species], density: 4.5, minDistance: 0.32, scale: [0.85, 1.15], prefer: 'any', rotate: false }], { seed });
+  return scatter({ rect }, [{ species: [...species], density: 4.5, minDistance: 0.32, scale: [0.85, 1.15], prefer: 'any', rotate: false }], { seed })
+    .map((p) => ({ ...p, within: { x: 0, z: 0, ry: 0, w, d } }));
 }
