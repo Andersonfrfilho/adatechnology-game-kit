@@ -151,6 +151,17 @@ try {
       await shot(file)
     }
     await run(() => window.__mannequin.poseRowHips(0, 0))
+    // the child's pelvis close, front and back: in the row and the one-body views the child is too small to read the side of the hip and the gluteal fold
+    await run(() => window.__mannequin.arrange(['child'], 0.8, false))
+    // the stage's body is only read for the child's pelvis height, and is hidden again (setBody shows it)
+    await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), 'child')
+    const childPelvis = await where('pelvis')
+    await run(() => window.__mannequin.setStageVisible(false))
+    for (const [name, yaw] of /** @type {[string, number][]} */ ([['front', FRONT], ['back', BACK]])) {
+      await run((y) => window.__mannequin.turn(y), yaw)
+      await frame([0, childPelvis[1] - 0.04, 0], 0.5, 8)
+      await shot(`pelvis-child-${name}.png`)
+    }
     await run(() => window.__mannequin.arrange(['average_m', 'average_f'], 0.45, false))
     await run((y) => window.__mannequin.turn(y), SIDE)
     await frame([0, 1.5, 0], 0.55, 6)
