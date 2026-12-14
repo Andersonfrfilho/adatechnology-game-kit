@@ -8,7 +8,7 @@
  */
 import { WORKER_KIND_DEFAULTS, WORKER_KIND_ID } from '@adatechnology/game-contracts'
 import type { TaskHandle, WorkerCoordinator } from '@adatechnology/game-contracts'
-import type { BufferGeometry, Matrix4, Mesh } from '../three-types'
+import type { BufferGeometry, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from '../three-types'
 import type { DentSpec } from '../impact-dent'
 import { storeTriIndex } from '../tri-index'
 import { applyBlastDent } from './blast-dent-apply'
@@ -36,6 +36,27 @@ const MAX_REDO = 3
 /** The most a dent moves a vertex (`kit.impact`'s depth is capped under it), metres: a mesh this far outside an impact's reach before it may be inside it after another's dent. */
 const REACH_MARGIN = 0.3
 
+/**
+ * The frame (mesh to vehicle) the mesh `mesh` had when the leaves stood as `pose` has them: the leaf it hangs on is put back where the impact found it and the frame is
+ * multiplied down to the mesh as `updateMatrixWorld` does (`world`: the vehicle's world matrix, `inv` its inverse), so a leaf that has not moved gives the bytes of `rel`.
+ * Null when no leaf of the pose carries the mesh or the one that does has not moved.
+ */
+function frameAt(mesh: Mesh, world: Matrix4, inv: Matrix4, pose: LeafPose): Matrix4 | null {
+  const below: Object3D[] = []
+  for (let o: Object3D | null = mesh; o; o = o.parent) {
+    const leaf = o === mesh ? undefined : pose.find((l) => l.o === o)
+    if (!leaf) {
+      below.push(o)
+      continue
+    }
+    if (o.parent === leaf.parent && o.position.equals(leaf.position) && o.quaternion.equals(leaf.quaternion) && o.scale.equals(leaf.scale)) return null
+    const at = world.clone().multiply(world.clone().compose(leaf.position, leaf.quaternion, leaf.scale))
+    for (let k = below.length - 1; k >= 0; k--) at.multiply(below[k]!.matrix)
+    return at.premultiply(inv)
+  }
+  return null
+}
+
 /** A window, or a lamp's lens (a transparent skin): the meshes the break of glass and lights replaces whole (`glass-damage.ts`), whatever the blast is doing to the doors. */
 const isPane = (mesh: Mesh): boolean => !!mesh.userData.glass || !!mesh.userData.lensRim || (mesh.material as { transparent?: boolean } | undefined)?.transparent === true
 
@@ -59,8 +80,14 @@ export type DoorTearStats = {
 
 /** `pane`: a window or a lamp's lens, which a fire or a hit shatters on its own schedule: it is in the job for the cut to read, but its breaking does not make a leaf's cut stale. */
 type Watched = { mesh: Mesh; geometry: BufferGeometry; versions: number[]; count: number; rel: Float64Array | null; pane: boolean }
-/** One impact of a blast and the meshes it has been hung on. */
-type Impact = { readonly spec: DentSpec; readonly done: Set<Mesh> }
+/**
+ * Where the car's leaves (its doors, lid and hood on their hinges) stood when an impact was recorded: a leaf the blast pops or swings open, or tears off, moves in the
+ * frames before the step that dents or marks it, and what the blast did is made on the car as the blast found it, not where the leaf has gone by then. `parent`: the node the
+ * leaf hung on then (the vehicle), the frame its `position`, `quaternion` and `scale` are in.
+ */
+export type LeafPose = readonly { readonly o: Object3D; readonly parent: Object3D; readonly position: Vector3; readonly quaternion: Quaternion; readonly scale: Vector3 }[]
+/** One impact of a blast, the leaves' pose it found, and the meshes it has been hung on. */
+type Impact = { readonly spec: DentSpec; readonly pose: LeafPose; readonly done: Set<Mesh> }
 type Batch = {
   readonly shape: BlastShapeJob
   /** The mesh each index of the job is. */
@@ -121,9 +148,9 @@ export class DoorTears {
     return { submitted: this.submitted, applied: this.applied, fallback: this.fallback, dents: this.dents, dentFallback: this.dentFallback, stale: this.stale, redone: this.redone, late: this.late, pending }
   }
 
-  /** An impact of a blast, to be hung on the body by the next `schedule`. */
-  record(spec: DentSpec): void {
-    if (!this.disposed) this.impacts.push({ spec, done: new Set() })
+  /** An impact of a blast and the leaves' pose it found (`pose`), to be hung on the body by the next `schedule`. */
+  record(spec: DentSpec, pose: LeafPose = []): void {
+    if (!this.disposed) this.impacts.push({ spec, pose, done: new Set() })
   }
 
   /** Whether an impact is recorded and not yet in a job. */
@@ -236,17 +263,29 @@ export class DoorTears {
       const sphere = g.boundingSphere!
       const m = all[deformIds[d]!]!
       const rel = new THREE.Matrix4().fromArray(m.rel as unknown as number[])
-      const centre = sphere.center.clone().applyMatrix4(rel)
       const reach = sphere.radius * rel.getMaxScaleOnAxis() + REACH_MARGIN
       const specs: number[] = []
+      const frames: (Matrix4 | null)[] = []
       impacts.forEach((impact, k) => {
         if (impact.done.has(mesh)) return
         const s = impact.spec
-        if (Math.hypot(centre.x - s.px, centre.y - s.py, centre.z - s.pz) <= s.R + reach) specs.push(k)
+        const found = frameAt(mesh, vehicleWorld, inv, impact.pose)
+        const centre = sphere.center.clone().applyMatrix4(found ?? rel)
+        if (Math.hypot(centre.x - s.px, centre.y - s.py, centre.z - s.pz) > s.R + reach) return
+        specs.push(k)
+        frames.push(found)
       })
       if (!specs.length) return
       const p0 = g.userData.p0 as Float32Array | undefined
-      dentMeshes.push({ mesh: deformIds[d]!, irel: Float64Array.from(rel.clone().invert().elements), sphere: Float64Array.of(sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius), p0: p0 ?? null, smooth: !!g.userData.crease && !g.index, specs })
+      const irel = rel.clone().invert()
+      const moved = frames.some((f) => f !== null)
+      const packed = moved ? new Float64Array(32 * specs.length) : null
+      if (packed)
+        frames.forEach((f, j) => {
+          packed.set(f ? f.elements : rel.elements, 32 * j)
+          packed.set(f ? f.clone().invert().elements : irel.elements, 32 * j + 16)
+        })
+      dentMeshes.push({ mesh: deformIds[d]!, irel: Float64Array.from(irel.elements), sphere: Float64Array.of(sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius), p0: p0 ?? null, smooth: !!g.userData.crease && !g.index, specs, frames: packed })
       dentOf.push(mesh)
     })
     if (!specs.length && !dentMeshes.length) {

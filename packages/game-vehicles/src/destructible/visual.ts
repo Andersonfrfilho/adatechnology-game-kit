@@ -27,7 +27,7 @@ import { closeDoorSkin, cutStripOverDoor, isDoorSeam, leaveDeepSkinOnBody, sideF
 import { DoorSkinCache } from './door-skin-cache'
 import { DOOR_TEAR_FRAMES, DoorTears } from './door-tear'
 import type { ImpactLater } from '../impact-dent'
-import type { DoorTearStats } from './door-tear'
+import type { DoorTearStats, LeafPose } from './door-tear'
 import type { CachedDoorSkin, DoorSkinCacheStats, DoorSkinSpec } from './door-skin-cache'
 export type { DoorSkinCacheStats } from './door-skin-cache'
 export type { DoorTearStats } from './door-tear'
@@ -345,7 +345,46 @@ export class VehicleVisuals implements CreaseWork {
    */
   blastLater(queue: ConsequenceQueue): ImpactLater | undefined {
     if (this.tearFrames <= 0) return undefined
-    return { dent: (spec) => this.tears.record(spec), surface: (run) => void queue.push('surface', 'blast', CONSEQUENCE_WEIGHT.surface, run, this.skinVertices()) }
+    return {
+      dent: (spec) => this.tears.record(spec, this.leafPose()),
+      surface: (run) => {
+        const pose = this.leafPose()
+        queue.push('surface', 'blast', CONSEQUENCE_WEIGHT.surface, () => this.atPose(pose, run), this.skinVertices())
+      },
+    }
+  }
+  /** Where the leaves on the car's body stand now (its doors, lid and hood on their hinges): what a blast found, for the steps that make its marks and its dent later. */
+  private leafPose(): LeafPose {
+    const leaves = new Set<Object3D>(this.plates.values())
+    if (this.c.hood?.piv) leaves.add(this.c.hood.piv)
+    return [...leaves]
+      .filter((o) => o.parent === this.c.vehicle)
+      .map((o) => ({ o, parent: this.c.vehicle, position: o.position.clone(), quaternion: o.quaternion.clone(), scale: o.scale.clone() }))
+  }
+  /**
+   * Runs `run` with the leaves still on the body put back where `pose` has them, and then where they are: the stain and the scratches a blast leaves are made on the car as
+   * the blast found it (a hood it pops open swings a few degrees by the step that makes them, and the step comes earlier or later with what else is queued).
+   */
+  private atPose(pose: LeafPose, run: () => void): void {
+    const moved = pose.filter((l) => l.o.parent === l.parent && !(l.o.position.equals(l.position) && l.o.quaternion.equals(l.quaternion) && l.o.scale.equals(l.scale)))
+    if (!moved.length) return run()
+    // the leaf's matrix is set and its own transform left alone: a hinge read by its angle (`rotation`) keeps the very numbers it had
+    const auto = moved.map((l) => l.o.matrixAutoUpdate)
+    const local = moved.map((l) => l.o.matrix.clone())
+    for (const l of moved) {
+      l.o.matrixAutoUpdate = false
+      l.o.matrix.compose(l.position, l.quaternion, l.scale)
+    }
+    this.c.root.updateMatrixWorld(true)
+    try {
+      run()
+    } finally {
+      moved.forEach((l, k) => {
+        l.o.matrix.copy(local[k]!)
+        l.o.matrixAutoUpdate = auto[k]!
+      })
+      this.c.root.updateMatrixWorld(true)
+    }
   }
   /** The car's consequence queue, where `detach` queues a part torn outside any `deferInto` scope (set by `impl`; null: no queue, every tear is made at once). */
   tearQueue: (() => ConsequenceQueue) | null = null

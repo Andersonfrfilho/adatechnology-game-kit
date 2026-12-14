@@ -28,7 +28,7 @@ const WARMUP: BlastShapeJob = {
     doors: [{ id: 'door', box: [0.2, 0.2, -0.1, 0.8, 0.8, 0.1], axis: 2, rect: [0.25, 0.75, 0.25, 0.75], side: 1, depth: 0.09, panel: 0.1, targets: [{ mesh: 0, whole: false }] }],
   },
   dents: [{ px: 0.5, py: 0.5, pz: 0.3, dx: 0, dy: 0, dz: -1, R: 0.6, depth: 0.05, ph: 1, cx: 0.5, cy: 0.5, cz: 0, maxD: 0.1, cab: null }],
-  dentMeshes: [{ mesh: 0, irel: IDENTITY, sphere: Float64Array.of(0.5, 0.5, 0, 0.8), p0: null, smooth: true, specs: [0] }],
+  dentMeshes: [{ mesh: 0, irel: IDENTITY, sphere: Float64Array.of(0.5, 0.5, 0, 0.8), p0: null, smooth: true, specs: [0], frames: null }],
 }
 
 const buffers = (result: BlastShapeResult): ArrayBuffer[] => [

@@ -15,7 +15,8 @@ import { flyingParticles } from './helpers/particles'
  * hatch had 3 of them in its 772, so it is 769 (the same bytes as before, three meshes fewer); the van and the pickup had none. Retaken when a torn leaf's followers (plate, emblem, trim) were
  * chosen by where they stood before the blast's dent (`localBoxBeforeDent`) and not by where the dent had pushed them: the sedan's plate and emblem leave with its lid, the doors take back the
  * trim and bolts the dent had moved off them (755 to 756 meshes; 750 of the 755 keep positions, normals and indices bit for bit, the others are those two doors' shells and trim). The hatch, the van and the pickup are
- * unchanged by it. The sedan is retaken with them when a later wave of the blast went ahead of the tail of a door's edge detail (`CONSEQUENCE_YIELDS`): 756 meshes, the same order, and every mesh's geometry (positions, normals, indices) bit for bit as before; only the matrix of 180 torn pieces changed, they fly earlier.
+ * unchanged by it. The sedan is retaken with them when a later wave of the blast went ahead of the tail of a door's edge detail (`CONSEQUENCE_YIELDS`): 756 meshes, the same order, and every mesh's geometry (positions, normals, indices) bit for bit as before; only the matrix of 180 torn pieces changed, they fly earlier. The sedan and the hatch are retaken when a door's edge stopped taking the far side of the car, seen
+ * through the opening, as its own liner (door-edges.ts): one edge band each changes, every other mesh bit for bit; the van and the pickup are unchanged by it.
  */
 const MODELS: Record<string, readonly string[]> = {
   midsize_sedan: ['door_front_left', 'lid'],
@@ -24,10 +25,10 @@ const MODELS: Record<string, readonly string[]> = {
   midsize_pickup: ['door_front_left', 'lid'],
 }
 const EXPECTED: Record<string, string> = {
-  'midsize_sedan:frame': '756:3425196301',
-  'midsize_sedan:workers': '756:3425196301',
-  'compact_hatch:frame': '769:2589560026',
-  'compact_hatch:workers': '769:2589560026',
+  'midsize_sedan:frame': '756:576415832',
+  'midsize_sedan:workers': '756:576415832',
+  'compact_hatch:frame': '769:1448150219',
+  'compact_hatch:workers': '769:1448150219',
   'cargo_van:frame': '458:3334521619',
   'cargo_van:workers': '458:3334521619',
   'midsize_pickup:frame': '586:4153186069',

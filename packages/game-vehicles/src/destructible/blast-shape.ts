@@ -46,6 +46,11 @@ export type BlastDentMesh = {
   readonly smooth: boolean
   /** The impacts of the job (indexes of `dents`) to hang on this mesh, in order: the ones already hung on it are not. */
   readonly specs: readonly number[]
+  /**
+   * The mesh's frame as each impact of `specs` found it, when a leaf it hangs on (a hood that pops, a door that swings or flies) has moved since: 32 numbers per impact, its
+   * `rel` and then its `irel`. Null when every impact found the mesh where it stands (`rel` of the mesh and `irel`): the dent is the blast's, never where the leaf has gone by the job.
+   */
+  readonly frames: Float64Array | null
 }
 
 export type BlastShapeJob = {
@@ -143,13 +148,13 @@ export class BlastShape {
     let madeP0 = false
     let moved = false
     let [sx, sy, sz, sr] = [dm.sphere[0]!, dm.sphere[1]!, dm.sphere[2]!, dm.sphere[3]!]
-    const e = mesh.rel
-    const [kx, ky, kz] = scaleOf(e)
+    const [kx, ky, kz] = scaleOf(mesh.rel)
     const maxScale = Math.max(kx, ky, kz)
     const minScale = Math.min(kx, ky, kz)
     const bounds = new Float64Array(10)
-    for (const si of dm.specs) {
-      const spec = this.job.dents[si]!
+    for (let j = 0; j < dm.specs.length; j++) {
+      const spec = this.job.dents[dm.specs[j]!]!
+      const e = dm.frames ? dm.frames.subarray(32 * j, 32 * j + 16) : mesh.rel
       // the sphere test of `kit.impact`: the sphere's centre in the vehicle's space, against the impact's reach
       const w = 1 / (e[3]! * sx + e[7]! * sy + e[11]! * sz + e[15]!)
       const cx = (e[0]! * sx + e[4]! * sy + e[8]! * sz + e[12]!) * w
@@ -165,7 +170,7 @@ export class BlastShape {
         madeP0 = true
       }
       // the impact's point in the mesh's own space, and how far from it a vertex can be reached
-      const i = dm.irel
+      const i = dm.frames ? dm.frames.subarray(32 * j + 16, 32 * j + 32) : dm.irel
       const iw = 1 / (i[3]! * spec.px + i[7]! * spec.py + i[11]! * spec.pz + i[15]!)
       const lx = (i[0]! * spec.px + i[4]! * spec.py + i[8]! * spec.pz + i[12]!) * iw
       const ly = (i[1]! * spec.px + i[5]! * spec.py + i[9]! * spec.pz + i[13]!) * iw

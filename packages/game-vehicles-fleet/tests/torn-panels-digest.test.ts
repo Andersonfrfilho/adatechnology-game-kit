@@ -53,8 +53,12 @@ const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_fron
    the dent (`localBoxBeforeDent`): the lid takes its plate and emblem with it again (13 children, as before the job; 11 with the dent first) and the doors take back the trim and bolts the
    dent had moved, 942 to 944 meshes; 929 of the 942 keep positions, normals and indices bit for bit, the others are the lid's followers and the shells of the two doors that take theirs back.
    Measured and not changed by it: the front doors carry their mirror (4 pieces each) since the job, and the front left fender gets its stain (7 scratches and the stain, 8 meshes)
-   because the marks are made in a step after the dent, where the ray of the blow finds a surface (none in the frame of the blast before). */
-const GOLDEN_DIGEST = '944:2127162718'
+   because the marks are made in a step after the dent, where the ray of the blow finds a surface (none in the frame of the blast before). Retaken when what a blast does
+   was made on the car as the blast found it: the hood it pops open had swung a few degrees, and by the dent's job had flown, when the steps that make its dent and its
+   stain ran (`LeafPose`), so both moved with the frame those steps fell in; and a door's edge took a dark far side of the car seen through the opening as its own liner
+   (door-edges.ts). 944 meshes, 937 of them keep their geometry bit for bit: the hood's two skins (dented as it stood), the stain on it and the four doors' edge bands; the same with the queue
+   in order of arrival or with a part's weight at 500, so the queue's order changes where pieces are, never their shape. */
+const GOLDEN_DIGEST = '944:1336927370'
 
 function digestOf(root: Object3D, particles: ReadonlySet<Object3D>): string {
   let h = 2166136261
