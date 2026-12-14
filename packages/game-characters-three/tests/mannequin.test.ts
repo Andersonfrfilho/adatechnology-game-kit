@@ -495,11 +495,12 @@ describe('mannequin parts', () => {
         if (mesh.isMesh && object.name.startsWith(name)) expect((mesh.material as THREE.MeshStandardMaterial).color.getHex()).toBe(dark)
       })
     }
-    // the waist is the lower trunk's: its top (under the lowest ribs) is cut dark, and so is the thoracic piece's bottom (the two share their seam's vertices, tests/mannequin-seam.test.ts)
+    // the waist is no cut: the lower trunk's top and the thoracic piece's bottom are one ring of one skin (tests/mannequin-seam.test.ts), with no cap, dark or not, between them
+    // (a dark cap there showed through as a dotted line, tests/mannequin-seam-caps.test.ts)
     const pelvis = mannequin.nodes.get('pelvis')!.children.find((child) => child.name === 'skin:pelvis') as THREE.Mesh
-    expect((pelvis.material as THREE.MeshStandardMaterial[]).slice(1).map((material) => material.color.getHex())).toEqual([dark])
+    expect((pelvis.material as THREE.MeshStandardMaterial).color.getHex()).toBe(MANNEQUIN_COLORS.body)
     const thoracic = mannequin.nodes.get('thoracic')!.children.find((child) => child.name === 'skin:thoracic') as THREE.Mesh
-    expect((thoracic.material as THREE.MeshStandardMaterial[])[1]!.color.getHex()).toBe(dark)
+    expect(thoracic.geometry.groups[1]!.count, 'triangles of the thoracic piece\'s bottom cap').toBe(0)
     mannequin.dispose()
   })
 })

@@ -51,8 +51,6 @@ export type LowerTrunk = {
   /** Vertex positions in the pelvis node's frame (x, y, z). */
   readonly positions: Float32Array
   readonly indices: readonly number[]
-  /** Triangles before this index (x3) are the skin, the rest the top cap. */
-  readonly capStart: number
   /** Per vertex, the share of the left hip's turn and of the right hip's it takes: at most one of them is not 0 (a vertex never takes the other side's hip), they sum to at most 1 (the pelvis takes the rest: all of it on the midplane). */
   readonly share: Float32Array
   /** Pairs (copy, source) of vertices: a cap's copy of its ring's vertex, which follows the source wherever the skinning moves it (the cap never parts from the ring). */
@@ -1052,8 +1050,7 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     fan(rows[rows.length - 1]!, false)
     for (let v = first; v < positions.length / 3; v++) sideOf[v] = h === 0 ? 1 : -1
   })
-  const capStart = indices.length
-  fan(trunkRows[0]!, true)
+  // no cap on the top ring: it is the thoracic piece's bottom ring, one skin across it (a cap there, in the plane where the two skins meet, showed through as a dotted dark line)
 
   // ---- shares (pelvis.ts, unchanged): the pelvis holds the midline, the thigh turns with its hip below the groin
   const total = positions.length / 3
@@ -1095,7 +1092,6 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     cageRows: [rowsT, rowsL],
     positions: new Float32Array(positions),
     indices,
-    capStart,
     share,
     copies,
     rings,

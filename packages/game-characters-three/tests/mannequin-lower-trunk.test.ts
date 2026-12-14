@@ -8,8 +8,9 @@ import type { Mannequin } from '../src/mannequin'
 import { MANNEQUIN_ROW } from '../src/testing'
 
 /**
- * The lower trunk (spec 027, the skin's lower trunk): the trunk from the lowest ribs, the pelvis and both thighs down to the knees are ONE closed branching surface, skinned to the
- * pelvis, both hips and the lumbar joint. On the built mesh of every body of the row, at rest and at the listed hip poses and a sample of the walk and run cycles: one mesh and no
+ * The lower trunk (spec 027, the skin's lower trunk): the trunk from the lowest ribs, the pelvis and both thighs down to the knees are ONE branching surface, skinned to the
+ * pelvis, both hips and the lumbar joint, open only at its top ring, where the thoracic piece carries the same skin on (no cap between the two skins): the two are read together
+ * as one closed surface. On the built mesh of every body of the row, at rest and at the listed hip poses and a sample of the walk and run cycles: one mesh and no
  * separate waist or thigh piece, every edge in exactly two triangles with opposite directions (closed and consistently oriented), no triangle crossing another, no triangle turned
  * inside out (a normal that has turned by more than a quarter turn from the rest pose's and faces into the body: a strip of triangles beside the midline flipping is how the surface folds over itself), and at the hips the
  * back shows two gluteal masses with a groove between them at least the declared depth.
@@ -61,6 +62,33 @@ const named = (mannequin: Mannequin, name: string): THREE.Mesh[] => {
     if ((object as THREE.Mesh).isMesh && object.name === name) found.push(object as THREE.Mesh)
   })
   return found
+}
+
+/**
+ * The trunk below the neck as one mesh in the lower trunk's frame: the lower trunk, open at its top, and the thoracic piece, open at its bottom, which carries the same skin on from
+ * the shared ring (its first `seam` vertices are the lower trunk's first, tests/mannequin-seam-caps.test.ts): the ring's vertices are taken once, from the lower trunk. Closed only
+ * together, so the closed-surface checks read the two.
+ */
+const joinedTrunk = (lower: THREE.Mesh, thoracic: THREE.Mesh): THREE.Mesh => {
+  const seam = (lower.userData.rings as { outline: unknown[] }[])[0]!.outline.length
+  const into = lower.matrixWorld.clone().invert().multiply(thoracic.matrixWorld)
+  const a = lower.geometry.getAttribute('position')
+  const b = thoracic.geometry.getAttribute('position')
+  const positions = Array.from(a.array as Float32Array)
+  const p = new THREE.Vector3()
+  for (let v = 0; v < b.count; v++) {
+    p.fromBufferAttribute(b, v).applyMatrix4(into)
+    positions.push(p.x, p.y, p.z)
+  }
+  const index = Array.from({ length: lower.geometry.index!.count }, (_, i) => lower.geometry.index!.getX(i))
+  for (let i = 0; i < thoracic.geometry.index!.count; i++) {
+    const v = thoracic.geometry.index!.getX(i)
+    index.push(v < seam ? v : a.count + v)
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setIndex(index)
+  return new THREE.Mesh(geometry)
 }
 
 /** The mesh's triangles over welded vertices (same position, one id), positions in the mesh's frame. */
@@ -193,14 +221,18 @@ describe('lower trunk: one closed branching surface', () => {
     // from the lowest ribs to the knees there is no other piece: the waist and the thighs are this surface
     expect(named(mannequin, 'skin:lumbar').length + named(mannequin, 'skin:thigh').length).toBe(0)
     const piece = pieces[0]!
+    const thoracic = named(mannequin, 'skin:thoracic')[0]!
     show(poses[0]![1])
-    const restNormals = normalsOf(piece)
+    const restNormals = normalsOf(joinedTrunk(piece, thoracic))
     for (const [label, pose] of poses) {
       show(pose)
-      expect(turnedInside(piece, restNormals), `${label}: triangles turned by more than a quarter turn that face into the body`).toBe(0)
-      const { points, triangles } = welded(piece)
+      // closed with the thoracic piece, which carries the skin on from the lower trunk's open top
+      const trunk = joinedTrunk(piece, thoracic)
+      expect(turnedInside(trunk, restNormals), `${label}: triangles turned by more than a quarter turn that face into the body`).toBe(0)
+      const { points, triangles } = welded(trunk)
       expect(openEdges(triangles), `${label}: edges not in exactly two opposite triangles`).toEqual([])
       expect(crossings(points, triangles), `${label}: crossing triangles`).toBe(0)
+      trunk.geometry.dispose()
     }
     if (body.id === MANNEQUIN_ROW[0]!.id) {
       for (const [label, pose] of poses.slice(0, HIP_POSES.length)) {
@@ -214,10 +246,12 @@ describe('lower trunk: one closed branching surface', () => {
 
   it('sees a triangle turned inside out: with the winding reversed, the triangles turned by more than a quarter turn face into the body', () => {
     const { mannequin, show, hipPose } = posedBody(MANNEQUIN_ROW[0]!)
-    const piece = named(mannequin, 'skin:pelvis')[0]!
+    const lower = named(mannequin, 'skin:pelvis')[0]!
+    const thoracic = named(mannequin, 'skin:thoracic')[0]!
     show(hipPose({}))
-    const restNormals = normalsOf(piece)
+    const restNormals = normalsOf(joinedTrunk(lower, thoracic))
     show(hipPose({ flexion: 90 }))
+    const piece = joinedTrunk(lower, thoracic)
     expect(turnedInside(piece, restNormals)).toBe(0)
     const index = piece.geometry.index!
     for (let t = 0; t < index.count; t += 3) {

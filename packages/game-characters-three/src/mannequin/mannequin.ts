@@ -395,10 +395,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const geometry = new THREE.BufferGeometry()
         geometry.setAttribute('position', new THREE.BufferAttribute(built.positions.slice(), 3))
         geometry.setIndex([...built.indices])
-        geometry.addGroup(0, built.capStart, 0)
-        geometry.addGroup(built.capStart, built.indices.length - built.capStart, 1)
+        // one group, all skin: the top is open onto the thoracic piece, which shares its ring (no dark cap between two skins, tests/mannequin-seam-caps.test.ts)
+        geometry.addGroup(0, built.indices.length, 0)
         geometry.computeVertexNormals()
-        const mesh = new THREE.Mesh(geometry, [kit.material('body'), kit.material('dark')])
+        const mesh = new THREE.Mesh(geometry, kit.material('body'))
         mesh.name = 'skin:pelvis'
         mesh.userData.rings = built.rings
         mesh.userData.stations = built.stations
@@ -456,7 +456,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const outline = ring.outline ?? quarterOutline(ring, segments)
           return { ...ring, outline: outline.map(([x, z], k): [number, number] => [x + offset[k]![0] * keep, z + offset[k]![1] * keep]) }
         })
-        thoracicSkin = kit.skin(node, joined, 'body', { start: 'dark', name: 'skin:thoracic', segments: lowerTop?.length })
+        // open at the bottom: the lower trunk carries the skin on from the shared ring, and no cap lies between the two skins (tests/mannequin-seam-caps.test.ts)
+        thoracicSkin = kit.skin(node, joined, 'body', { start: false, name: 'skin:thoracic', segments: lowerTop?.length })
         spineDisc(node, def.id, base, joined)
         break
       }

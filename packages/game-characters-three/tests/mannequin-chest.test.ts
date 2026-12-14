@@ -35,9 +35,9 @@ const built = (body: Body) => {
   const base = skeleton.reference[skeleton.index.get('thoracic')! * 3 + 1]!
   const position = mesh!.geometry.getAttribute('position')
   const segments = (mesh!.userData.rings as unknown[]).length
-  const n = position.count
-  // the loft's side vertices come first, ring after ring, each ring `per` vertices in the order of the angle (k = 0 the front midline)
-  const per = Math.round((n - 2) / (segments + 2))
+  // the loft's side vertices come first, ring after ring, each ring `per` vertices in the order of the angle (k = 0 the front midline): the side is two triangles per vertex per gap
+  // between rings (the caps, which come after, are not counted)
+  const per = mesh!.geometry.groups[0]!.count / (6 * (segments - 1))
   const rings: { y: number; points: [number, number][] }[] = []
   for (let r = 0; r < segments; r++) {
     const points: [number, number][] = []
