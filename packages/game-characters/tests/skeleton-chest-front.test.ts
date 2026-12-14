@@ -65,13 +65,55 @@ describe('chest front data', () => {
       expect(slope).toBeGreaterThan(0.33)
       expect(slope).toBeLessThan(0.43)
     }
-    // the depth the breast adds over the ribs in ANSUR II is 1.7 to 2.8 cm by class (D2, a floor); the clinic puts the apex 4 to 7 cm out
+    // the depth the breast adds over the ribs in ANSUR II is 1.7 to 2.8 cm by class (D2, a floor); the clinic puts the apex 3 to 7 cm out
     for (const m of bodies) {
       expect(cm(m.sections.chestFront.projection)).toBeGreaterThan(1.7)
       expect(cm(m.sections.chestFront.projection)).toBeLessThan(7)
       // the midlineDepth between the bases is bare wall (D5: about 6 cm between the bases): the midline lies the whole projection behind the apex
       expect(m.sections.chestFront.halfBase).toBeLessThan(m.sections.chestFront.nippleToMidline)
       expect(m.sections.chestFront.midlineDepth).toBeCloseTo(m.sections.chestFront.projection, 9)
+    }
+  })
+
+  it('solves the projection from the skin of the lower pole (Henseler: nipple to fold 6.4 cm): a parabola over the fold\'s drop with that arc, 2.5 to 3.5 cm at BMI 23', () => {
+    const m = adult('female')
+    const front = m.sections.chestFront
+    // the lower pole drawn from the apex to the fold, z = P (1 - (v / below)^2), integrated numerically: its arc is the sourced skin, grown with the base by the BMI
+    const arc = (depth: number): number => {
+      let sum = 0
+      const steps = 2000
+      for (let i = 0; i < steps; i++) {
+        const v = ((i + 0.5) / steps) * front.below
+        sum += Math.hypot(1, (2 * depth * v) / front.below ** 2) * (front.below / steps)
+      }
+      return sum
+    }
+    const atBase = front.projection / (2 * front.halfBase / (0.133 * (m.stature / 1.6266)))
+    expect(cm(arc(atBase))).toBeCloseTo(6.4 * (m.stature / 1.6266), 1)
+    expect(cm(front.projection)).toBeGreaterThan(2.5)
+    expect(cm(front.projection)).toBeLessThan(3.5)
+  })
+
+  it('raises both mounds from the clavicle at the sternal notch, with a soft lower edge', () => {
+    for (const sex of ['female', 'male'] as const) {
+      const m = adult(sex)
+      const front = m.sections.chestFront
+      // the upper pole runs up to the notch: ANSUR II vertical notch to nipple 13.8 to 17.2 cm (F), 13.8 to 15.3 (M) by BMI class; Henseler 19.9 cm of skin (F)
+      expect(front.above).toBeCloseTo(m.suprasternaleHeight - m.sections.torso.chest.height, 9)
+      expect(cm(front.above)).toBeGreaterThan(13)
+      expect(cm(front.above)).toBeLessThan(17.5)
+      expect(front.softness).toBeGreaterThan(0)
+      expect(front.softness).toBeLessThan(front.below / 2)
+    }
+  })
+
+  it('puts the nipple line within 1.5 cm of the ANSUR II chest height (F 0.719, M 0.735 of the stature, CSV means)', () => {
+    // the share of the span is the survey's over the trochanter, a few centimetres under the hip joint the kit spans from: the line sits 0.7 cm (F) and 1.4 cm (M) high.
+    // Taking it down to the stature share would put a woman's fold under the thoracic piece's bottom ring (the lowest ribs' joint): open, not hidden here
+    for (const [sex, share] of [['female', 0.719], ['male', 0.735]] as const) {
+      const m = adult(sex)
+      expect(cm(m.sections.torso.chest.height - share * m.stature)).toBeGreaterThan(0)
+      expect(cm(m.sections.torso.chest.height - share * m.stature)).toBeLessThan(1.5)
     }
   })
 
@@ -91,6 +133,7 @@ describe('chest front data', () => {
       const front = bodyMeasuresOf({ ...body, build: 1 }).sections.chestFront
       expect(front.form).toBe('flat')
       expect(front.projection).toBe(0)
+      expect(front.softness).toBe(0)
     }
   })
 })

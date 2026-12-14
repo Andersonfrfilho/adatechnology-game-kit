@@ -99,8 +99,10 @@ export type ChestFront = {
   readonly halfBase: number
   /** The inframammary fold (or the pectoral's lower border) under the nipple line, vertical; a woman's `underbust` level is at the fold. */
   readonly below: number
-  /** The mound's top above the nipple line, vertical (the breast's footprint, the pectoral up to the clavicle at the sternal notch). */
+  /** The mound's top above the nipple line, vertical: up to the clavicle at the sternal notch (the upper pole of a breast, the pectoral). */
   readonly above: number
+  /** The half-height over which the mound's lower edge turns into the wall: the fold's soft crease, the pectoral's rounded border; 0 when flat. */
+  readonly softness: number
   /** How far the midline lies behind the apex at the nipple line: the bare wall of the intermammary midlineDepth (the whole projection), or the sternal groove between two pectorals. */
   readonly midlineDepth: number
 }
@@ -754,15 +756,30 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const torso = {} as Record<TorsoLevelId, TorsoSection>
   for (const id of TORSO_LEVEL_IDS) torso[id] = level(id)
   // the front of the chest: the nipple span is a share of the chest girth by sex; a woman's breast base grows with the BMI (held at the sourced range) and its projection with
-  // the base; a man's pectoral reaches the anterior axillary line and the clavicle; under `fromAge` the chest is flat
+  // the base; both rise from the clavicle at the sternal notch; a man's pectoral reaches the anterior axillary line; under `fromAge` the chest is flat
   const nippleToMidline = (sideOf(S.chestFront.nippleSpanOfChestCirc) * torso.chest.girth) / 2
   const grown = age >= S.chestFront.fromAge
   const chestFront: ChestFront = (() => {
     if (female) {
       const bmiAt = Math.min(breast.baseBmi[1]!, Math.max(breast.baseBmi[0]!, who.bmi))
       const base = (breast.baseWidth + breast.basePerBmi * (bmiAt - breast.baseAtBmi)) * scale
-      const projection = grown ? base * breast.projectionOfBase : 0
-      return { form: grown ? 'breasts' : 'flat', nippleToMidline, projection, halfBase: base / 2, below: foldBelow, above: breast.height * scale - foldBelow, midlineDepth: projection }
+      // the lower pole is a parabola from the apex to the fold: its depth is the one whose arc over the fold's drop is the sourced skin from the nipple to the fold
+      // (arc / drop = (sqrt(1 + k^2) + asinh(k) / k) / 2 with k = 2 depth / drop, which grows with k: bisection), then grown with the base by the BMI
+      const ratio = (breast.nippleToFold * scale) / foldBelow
+      const arcOf = (k: number): number => (Math.sqrt(1 + k * k) + Math.asinh(k) / k) / 2
+      let [lo, hi] = [1e-6, 8]
+      for (let i = 0; i < 60; i++) [lo, hi] = arcOf((lo + hi) / 2) > ratio ? [lo, (lo + hi) / 2] : [(lo + hi) / 2, hi]
+      const projection = grown ? (((lo + hi) / 2) * foldBelow) / 2 * (base / (breast.baseWidth * scale)) : 0
+      return {
+        form: grown ? 'breasts' : 'flat',
+        nippleToMidline,
+        projection,
+        halfBase: base / 2,
+        below: foldBelow,
+        above: suprasternaleHeight - chestHeight,
+        softness: grown ? breast.foldSoftness * scale : 0,
+        midlineDepth: projection,
+      }
     }
     const halfWidth = nippleToMidline / pectoral.spanOfChestWidth
     return {
@@ -772,6 +789,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
       halfBase: halfWidth - nippleToMidline,
       below: pectoral.lowerBorderBelowNipple * scale,
       above: suprasternaleHeight - chestHeight,
+      softness: grown ? pectoral.borderSoftness * scale : 0,
       midlineDepth: grown ? pectoral.groove * scale : 0,
     }
   })()
