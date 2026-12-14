@@ -730,20 +730,23 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   // hipbreadth), and a thigh tapers from the gluteal furrow to the knee (thighcircumference > lowerthighcircumference). A thigh station centred on its axis stood out of that line: the
   // leg at the stance angle carries the axis out (8 to 9 mm at the mid thigh), so the mid thigh stood 3 to 9 mm wider than the hips and the outline went in under the hips and out again
   // (boneco/silhueta/estacoes.md). The section keeps its sourced girth and its inner edge (the gap between the thighs, never inside the clearance off the midline): its outer edge comes in
-  // to the outline of the station above it and it is pressed between the two edges (breadth for depth at the same girth, as the crotch is). Moving the whole section in instead closed the
+  // to the line from the station above it (the furrow, at most the hips) to the knee station, and it is pressed between the two edges (breadth for depth at the same girth, as the crotch
+  // is). The thigh narrows along its length, from the gluteal furrow to the knee, as the girths do (thighcircumference, the declared mid-thigh share, lowerthighcircumference): held at
+  // the furrow's outline instead, the leg ran vertical from the hips to the mid thigh and the legs read as blocks (boneco/silhueta/LEIA.md, rodada 2). Moving the whole section in instead closed the
   // gap between a thin body's thighs under the crotch and turned its front into the crotch sharper than the sourced radius (g1, thin_f 1.83 cm against 2 cm).
   // Muscle is the exception, by the source: the strong step puts the survey's muscle on the thigh girth (body.muscle thighCirc, x 1.09) and none on the hip breadth, which that proxy
   // group's data could not tell from fat (anthropometry.json body.muscle). The outline holds the section as it is without the muscle; the muscle's share of its half breadth stands out
   // beyond it (the vastus lateralis), so a stronger thigh is broader, never pressed narrower than the medium one.
   // The mid thigh only: the knee's section is at least the bone end's breadth (the femoral condyles, `wideAlong`), which no outline narrows
   {
-    const proximal = thighSections.proximal
-    const cap = Math.min(stationOf('torso.hips').breadth / 2, axisAt(proximal.at * thigh) - (proximal.medial ?? 0) + proximal.breadth / (2 * stanceCos))
+    const outer = (st: LimbSection): number => axisAt(st.at * thigh) - (st.medial ?? 0) + st.breadth / (2 * stanceCos)
+    const { proximal, distal } = thighSections
     const muscle = 1 + ((body.muscle[sex].thighCirc ?? 1) - 1) * muscleStep * clamp01((age - 12) / 6)
     const s = thighSections.mid
     const axis = axisAt(s.at * thigh)
     const half = s.breadth / (2 * stanceCos)
-    const limit = cap + half * (1 - 1 / muscle)
+    const cap = Math.min(stationOf('torso.hips').breadth / 2, outer(proximal))
+    const limit = lerp(cap, outer(distal), (s.at - proximal.at) / (distal.at - proximal.at)) + half * (1 - 1 / muscle)
     if (axis - (s.medial ?? 0) + half > limit) {
       const inner = Math.max(clearance, axis - (s.medial ?? 0) - half)
       const width = limit - inner
