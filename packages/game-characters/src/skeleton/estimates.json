@@ -211,11 +211,8 @@
         "aspect": {"male": 1.011, "female": 1.024}
       },
       "thigh.mid": {
-        "of": "thigh.proximal",
-        "ratio": {
-          "male": [0.897, 0.909],
-          "female": [0.894, 0.908]
-        }
+        "between": ["thigh.proximal", "thigh.distal"],
+        "reason": "no survey of adults reads the thigh between the gluteal furrow (ANSUR II thighcircumference) and just above the patella (lowerthighcircumference): the mid station's girth and aspect lie on the shape-preserving curve through the two stations along the thigh (two points: the straight line), instead of a declared 0.894 to 0.897 of the furrow's breadth"
       },
       "thigh.distal": {
         "girth": "lowerThighCirc",
@@ -241,7 +238,6 @@
     },
     "fatFollows": {
       "neckBaseCirc": "neckCirc",
-      "lowerThighCirc": "thighCirc",
       "ankleCirc": "calfCirc",
       "forearmFlexed": "forearmFlexed",
       "reason": "measures with no BMI class table follow the class response of this measure (relative to the normal class); declared. Bone breadths (biacromial, bimalleolar, head, face) never move with fat, as the reference says of the skeletal sites"
@@ -321,10 +317,6 @@
       "reason": "heel (Achilles insertion) and instep heights as shares of the cited lateral malleolus height (S4); no opened source"
     },
     "reason": "cross-sections (spec 027 Fase 0): the sourced sizes are in anthropometry.json body; this block keeps only what no opened source gives",
-    "childOfStation": {
-      "thighCirc": {"row": "midThighCirc", "station": "thigh.mid", "of": "thigh.proximal"},
-      "reason": "a measure the child survey read at another station of the same limb: SN75 reads the thigh only at its middle (\"Mid-thigh circumference\", midway between the abdomen-thigh flexure crease and the knee), the measures need it at the gluteal furrow (ANSUR thighcircumference, the proximal station). The child's proximal girth is the survey's mid girth over the girth the adult mid station has of the proximal one (the station's declared breadth and depth ratios), the same taper as the adult's (DERIVED: no child survey reads the thigh at the furrow). Read as the proximal girth, the mid-thigh girth made the child's thigh at the crotch 0.83 of its hips (two circles of the girth over the hip breadth) where every adult class is 1.06 to 1.19 (fonte-vao-coxas section 2), and the side of its hip stepped in 1.9 cm in the 5.1 cm down to the crotch"
-    },
     "childAnchor": {
       "neckBaseCirc": "neckCirc",
       "shoulderCirc": "bideltoid",
@@ -334,7 +326,7 @@
       "waistDepth": "chestDepth",
       "forearmFlexed": "bicepsFlexed",
       "wristCirc": "ankleCirc",
-      "lowerThighCirc": "thighCirc",
+      "lowerThighCirc": "calfCirc",
       "bimalleolar": "ankleCirc",
       "footBreadth": "handBreadth",
       "mandibularBreadth": "headLength",

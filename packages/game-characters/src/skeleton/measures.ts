@@ -221,6 +221,15 @@ const femaleRatio = (id: string): number => {
   const m = lengths.find((row) => row.id === id && row.source === 'S4' && row.population === 'M' && row.landmark !== 'joint-centre')
   return f && m ? f.fraction / m.fraction : 1
 }
+/**
+ * The share of the thigh (hip joint to knee) the crotch lies under the hip joint: the cited adult crotch (the sourced thigh girth is taken there, ANSUR, at the gluteal furrow); a child
+ * keeps the adult share of its sex (no sourced crotch height of a child), the legs straight (the rest abduction is a few degrees: its cosine moves the crotch by less than a millimetre).
+ */
+const crotchAtOf = (sex: Sex): number => {
+  const ratio = (id: string): number => (sex === 'female' ? femaleRatio(id) : 1)
+  const thighLength = cited('thigh', 'joint-centre', 'S3', 'male') * ratio('thigh')
+  return (cited('ankleHeight', 'surface', 'S4', sex) + cited('shank', 'joint-centre', 'S3', 'male') * ratio('shank') + thighLength - cited('crotchHeight', 'surface', 'A2', sex)) / thighLength
+}
 
 const inertiaRow = (segment: string, sex: Sex, landmarkPart?: string): { massFraction: number; comFraction: number; comLandmark: string } => {
   const row = inertia.find((entry) => entry.segment === segment && entry.source === 'S3' && entry.population === pop(sex) && (landmarkPart === undefined || entry.comLandmark.includes(landmarkPart)))
@@ -335,6 +344,8 @@ type StationSpec = {
   readonly girth?: string
   readonly aspect?: Readonly<Record<Sex, number>>
   readonly of?: string
+  /** A station no survey reads: its girth and aspect on the line (the shape-preserving curve through two points) between these two stations of the same limb, at its place along it. */
+  readonly between?: readonly [string, string]
   readonly ratio?: Readonly<Record<Sex, readonly number[]>>
   readonly depthOf?: string
   readonly depthRatio?: Readonly<Record<Sex, number>>
@@ -349,9 +360,13 @@ type StationSpec = {
   }
 }
 const stationSpecs = sectionTable.stations as unknown as Readonly<Record<string, StationSpec>>
+/** Where a limb station (`limb.station`) lies along its limb from the proximal joint, as a share of the joint-centre length (the thigh's proximal one at the crotch). */
+const stationAtOf = (id: string, sex: Sex): number => {
+  const [limb, station] = id.split('.') as [string, string]
+  const at = (sectionTable.limbStationAt as unknown as Readonly<Record<string, Readonly<Record<string, number | string>>>>)[limb]![station]!
+  return typeof at === 'number' ? at : crotchAtOf(sex)
+}
 const childAnchor = sectionTable.childAnchor as unknown as Readonly<Record<string, string>>
-/** A measure the child survey read only at another station of the same limb (`row`, a child row, at `station`, declared of `of`, the station the measure belongs to). */
-const childOfStation = sectionTable.childOfStation as unknown as Readonly<Record<string, { readonly row: string; readonly station: string; readonly of: string } | undefined>>
 const MEAN_AGES = body.child.ages
 
 const normalOf = (key: string, sex: Sex): number => {
@@ -368,13 +383,6 @@ const childRow = (key: string): readonly number[] | undefined => {
 const childBase = (key: string, sex: Sex, age: number): number => {
   const row = childRow(key)
   if (row) return lerpKeys(MEAN_AGES, row, age)
-  // read at another station of the same limb: over the girth the adult station has of the wanted one (its declared breadth and depth ratios on the wanted station's ellipse)
-  const elsewhere = childOfStation[key]
-  if (elsewhere) {
-    const [rb, rd] = stationSpecs[elsewhere.station]!.ratio![sex] as readonly [number, number]
-    const aspect = stationSpecs[elsewhere.of]!.aspect![sex]
-    return (childBase(elsewhere.row, sex, age) * superellipsePerimeter(1, aspect, 2)) / superellipsePerimeter(rb, rd * aspect, 2)
-  }
   const anchor = childAnchor[key]
   if (!anchor) throw new Error(`no child row and no anchor for ${key}`)
   const mean = (k: string): number => (normalOf(k, 'male') + normalOf(k, 'female')) / 2
@@ -586,10 +594,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const ankleHeight = cited('ankleHeight', 'surface', 'S4', sex) * H
   const shank = limb('shank', leg)
   const thigh = limb('thigh', leg)
-  // the crotch (cited, adults) and the share of the thigh it lies under the hip joint: the sourced thigh girth is taken there (ANSUR, at the gluteal furrow); a child keeps the adult
-  // share of its sex (no sourced crotch height of a child), the legs straight (the rest abduction is a few degrees: its cosine moves the crotch by less than a millimetre)
-  const adultCrotchDrop = cited('ankleHeight', 'surface', 'S4', sex) + cited('shank', 'joint-centre', 'S3', 'male') * (female ? femaleRatio('shank') : 1) + cited('thigh', 'joint-centre', 'S3', 'male') * (female ? femaleRatio('thigh') : 1) - cited('crotchHeight', 'surface', 'A2', sex)
-  const crotchAtOfThigh = adultCrotchDrop / (cited('thigh', 'joint-centre', 'S3', 'male') * (female ? femaleRatio('thigh') : 1))
+  const crotchAtOfThigh = crotchAtOf(sex)
   const crotchHeight = isAdult ? cited('crotchHeight', 'surface', 'A2', sex) * H : ankleHeight + shank + thigh * (1 - crotchAtOfThigh)
   const upperArm = limb('upperArm', arm)
   const forearm = limb('forearm', arm)
@@ -625,7 +630,14 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     const backShare = (S.spine.backOfDepth as Readonly<Record<string, number>>)[id.replace('torso.', '')] ?? 0.5
     const torso = id.startsWith('torso.')
     const split = (cross: Cross): Cross => ({ ...cross, front: cross.depth * (1 - backShare), back: cross.depth * backShare })
-    if (spec.of) {
+    if (spec.between) {
+      const [a, b] = spec.between.map(stationOf) as [Cross, Cross]
+      const [atA, atB] = spec.between.map((s) => stationAtOf(s, sex)) as [number, number]
+      const t = (stationAtOf(id, sex) - atA) / (atB - atA)
+      const aspect = lerp(a.depth / a.breadth, b.depth / b.breadth, t)
+      const breadth = lerp(a.girth, b.girth, t) / superellipsePerimeter(1, aspect, 2)
+      out = crossOf(breadth, breadth * aspect, 2)
+    } else if (spec.of) {
       const base = stationOf(spec.of)
       const [rb, rd] = sideOf(spec.ratio!) as readonly [number, number]
       out = torso ? torsoCross(base.breadth * rb, base.depth * rd, base.shape, backShare) : crossOf(base.breadth * rb, base.depth * rd, base.shape)
@@ -660,8 +672,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const limbOf = (id: LimbId): Record<LimbStationId, LimbSection> => {
     const out = {} as Record<LimbStationId, LimbSection>
     for (const st of LIMB_STATION_IDS) {
-      const at: number | string = S.limbStationAt[id][st]
-      out[st] = { ...stationOf(`${id}.${st}`), at: typeof at === 'number' ? at : crotchAtOfThigh }
+      out[st] = { ...stationOf(`${id}.${st}`), at: stationAtOf(`${id}.${st}`, sex) }
     }
     return out
   }
