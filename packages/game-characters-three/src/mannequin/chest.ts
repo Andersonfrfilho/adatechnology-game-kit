@@ -1,0 +1,131 @@
+import type { skeleton as pure } from '@adatechnology/game-characters'
+
+import { ringPoint } from './loft'
+import type { Ring } from './loft'
+
+/**
+ * The front of the chest (spec 027): two breasts on an adult woman, two pectorals on an adult man, drawn on the thoracic piece's rings from `measures.sections.chestFront`.
+ * Each ring of the piece is the trunk's section (the envelope: at the nipple line its depth reaches the mound's apex, as the calliper does) with its front taken back to the
+ * chest wall by `recess`, and a mound per side added in front of the wall, along z only, so the breadth of every ring stays the section's. A mound is centred on the nipple
+ * (along the skin from the midline, at the nipple line) and falls to the wall at its edge: smoothly across the body and up (a C1 edge), and at its lower edge with the
+ * fold's own turn: the inframammary fold is a crease where the lower pole meets the wall (the profile leaves the wall vertically), the pectoral's lower border an angle.
+ */
+
+/** The exponent of the mound's falloff `(1 - rho^2)^e`: 2 meets the wall with no turn (across the body and up). */
+const SMOOTH_EDGE = 2
+/** Under the nipple: the breast's lower pole meets the wall at the fold vertically (a quarter circle's end), the pectoral's lower border at an angle (a straight falloff). */
+const LOWER_EDGE: Readonly<Record<Exclude<pure.ChestForm, 'flat'>, number>> = { breasts: 0.5, pectorals: 1 }
+/** Steps of the bisection that solves the apex (the drawn depth at the nipple line equals the section's to well under a tenth of a millimetre). */
+const SOLVE_STEPS = 40
+/** Passes of the fixed point between the apex height and the medial reach a sternal groove asks for. */
+const GROOVE_PASSES = 4
+/** Samples per quarter of a ring for its arc length. */
+const FINE = 96
+
+/** The ring as `n` points, each quarter at equal steps of length (the extremes front, side and back are vertices), k = 0 the front midline, turning towards +x. */
+export const quarterOutline = (ring: Ring, n: number): [number, number][] => {
+  const quarter = n / 4
+  const out: [number, number][] = []
+  for (let q = 0; q < 4; q++) {
+    const pts = Array.from({ length: FINE + 1 }, (_, i) => ringPoint(ring, ((q + i / FINE) * Math.PI) / 2))
+    const cum = [0]
+    for (let i = 1; i <= FINE; i++) cum.push(cum[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]))
+    for (let s = 0; s < quarter; s++) {
+      const target = (s / quarter) * cum[FINE]!
+      let i = 0
+      while (i < FINE - 1 && cum[i + 1]! < target) i++
+      const t = (target - cum[i]!) / (cum[i + 1]! - cum[i]! || 1)
+      out.push([pts[i]![0] + (pts[i + 1]![0] - pts[i]![0]) * t, pts[i]![1] + (pts[i + 1]![1] - pts[i]![1]) * t])
+    }
+  }
+  return out
+}
+
+export type ChestShaping = {
+  readonly front: pure.ChestFront
+  /** The nipple line, in the frame of the rings. */
+  readonly nippleY: number
+  /** How far the chest wall's front lies behind the trunk section's front at `y` (frame of the rings), never negative. */
+  readonly recess: (y: number) => number
+}
+
+/** The heights (absolute, ascending) of the rings across the mound: the lower pole at equal steps of the fold's quarter circle (dense at the fold), the upper at equal steps. */
+export const chestZone = (front: pure.ChestFront, nippleHeight: number, step: number): number[] => {
+  const lower = Math.max(2, Math.ceil(((Math.PI / 2) * front.below) / step))
+  const upper = Math.max(2, Math.ceil(front.above / step))
+  const ys: number[] = []
+  for (let i = 0; i <= lower; i++) ys.push(nippleHeight - front.below * Math.cos(((Math.PI / 2) * i) / lower))
+  for (let i = 1; i <= upper; i++) ys.push(nippleHeight + (front.above * i) / upper)
+  return ys
+}
+
+/** A side's mound at `u` along the skin from its nipple (positive away from the midline) and `v` above the nipple line, 1 at the apex, 0 on the wall. */
+const moundOf = (front: pure.ChestFront, medial: number, lateral: number, lowerEdge: number) => (u: number, v: number): number => {
+  const a = (u / (u > 0 ? lateral : medial)) ** 2
+  const b = (v / (v < 0 ? front.below : front.above)) ** 2
+  const rho2 = a + b
+  if (rho2 >= 1) return 0
+  // the share of the distance that is downward: the lower edge's turn there, none across the body and above
+  const down = v < 0 && rho2 > 0 ? b / rho2 : 0
+  return (1 - rho2) ** (SMOOTH_EDGE + (lowerEdge - SMOOTH_EDGE) * down)
+}
+
+/**
+ * The thoracic rings with the chest front drawn on them: every ring but the first (the seam shared with the lower trunk) becomes an outline of `n` points. The apex height is
+ * solved on the ring at the nipple line so its front stays the section's (the measured depth reaches the apex); with a sternal groove shallower than the projection, the reach
+ * of the mound towards the midline is the one that leaves the midline that far behind the apex.
+ */
+export const shapeChest = (rings: readonly Ring[], n: number, shaping: ChestShaping): Ring[] => {
+  const { front, nippleY, recess } = shaping
+  if (front.form === 'flat') return [...rings]
+  const lowerEdge = LOWER_EDGE[front.form]
+  /** The ring's wall: its section with the front half taken back by the recess (the sides and the back stay), and the arc along it from the front midline (signed: + towards +x). */
+  const wallOf = (ring: Ring): { points: [number, number][]; arc: number[]; side: number } => {
+    const cz = ring.cz ?? 0
+    const half = ring.depth / 2
+    const keep = 1 - Math.min(half, recess(ring.y)) / half
+    const points = quarterOutline(ring, n).map(([x, z]): [number, number] => [x, z > cz ? cz + (z - cz) * keep : z])
+    const arc = new Array<number>(n).fill(0)
+    for (let k = 1; k <= n / 4; k++) arc[k] = arc[k - 1]! + Math.hypot(points[k]![0] - points[k - 1]![0], points[k]![1] - points[k - 1]![1])
+    for (let k = n - 1; k >= (3 * n) / 4; k--) {
+      const next = (k + 1) % n
+      arc[k] = arc[next]! - Math.hypot(points[k]![0] - points[next]![0], points[k]![1] - points[next]![1])
+    }
+    return { points, arc, side: arc[n / 4]! }
+  }
+  const drawn = (ring: Ring, apex: number, medial: number): [number, number][] => {
+    const { points, arc, side } = wallOf(ring)
+    const mound = moundOf(front, medial, Math.min(front.halfBase, side - front.nippleToMidline), lowerEdge)
+    const v = ring.y - nippleY
+    return points.map(([x, z], k): [number, number] => {
+      const frontHalf = k <= n / 4 || k >= (3 * n) / 4
+      if (!frontHalf) return [x, z]
+      const s = arc[k]!
+      const lift = Math.max(mound(s - front.nippleToMidline, v), mound(-s - front.nippleToMidline, v))
+      return [x, z + apex * lift]
+    })
+  }
+  const chest = rings.reduce((best, ring) => (Math.abs(ring.y - nippleY) < Math.abs(best.y - nippleY) ? ring : best))
+  const target = (chest.cz ?? 0) + chest.depth / 2
+  const solveApex = (medial: number): number => {
+    let lo = 0
+    let hi = 4 * front.projection
+    for (let i = 0; i < SOLVE_STEPS; i++) {
+      const mid = (lo + hi) / 2
+      if (Math.max(...drawn(chest, mid, medial).map((p) => p[1])) > target) hi = mid
+      else lo = mid
+    }
+    return (lo + hi) / 2
+  }
+  // the reach towards the midline: the breast's half base (its cleft is bare wall), or the one that leaves the sternal groove between two pectorals
+  let medial = front.halfBase
+  let apex = solveApex(medial)
+  if (front.midlineDepth < front.projection) {
+    for (let pass = 0; pass < GROOVE_PASSES; pass++) {
+      const atMidline = Math.min(1, (front.projection - front.midlineDepth) / apex)
+      medial = front.nippleToMidline / Math.sqrt(1 - Math.sqrt(atMidline))
+      apex = solveApex(medial)
+    }
+  }
+  return rings.map((ring, i) => (i === 0 ? ring : { ...ring, outline: drawn(ring, apex, medial) }))
+}

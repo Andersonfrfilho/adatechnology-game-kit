@@ -1,0 +1,129 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+
+import { createMannequin } from '../src/mannequin'
+import { MANNEQUIN_ROW } from '../src/testing'
+
+/**
+ * The front of the chest as drawn (spec 027): the thoracic skin read at rest, in its own frame. The transverse section at the nipple line (the chest station's ring) of an
+ * adult woman has two maxima of projection, one each side, at the sourced nipple distance along the skin, and the midline between them lies the sourced midlineDepth behind them;
+ * the sagittal profile through the nipple column turns sharply at the inframammary fold, at the sourced height under the nipple. A man shows the lower border of the pectoral
+ * there instead. The child shows none of it: one maximum on the midline and no turn under the nipple. Expected values come from `measures.sections.chestFront`, whose sources
+ * the data guard (game-characters, skeleton-chest-front.test.ts) checks.
+ */
+const { bodyMeasuresOf, buildSkeleton, createPose, createPosedSkeleton, poseSkeleton } = pure
+type Body = (typeof MANNEQUIN_ROW)[number]
+const WOMEN = MANNEQUIN_ROW.filter((body) => body.sex === 'female' && body.age >= 18)
+const MEN = MANNEQUIN_ROW.filter((body) => body.sex === 'male' && body.age >= 18)
+const CHILD = MANNEQUIN_ROW.find((body) => body.id === 'child')!
+/** Along the skin, the maximum may sit this far from the sourced nipple: about one vertex of the ring either way. */
+const ARC_TOLERANCE = 0.015
+/** The fold is a ring of the piece: found within this of the sourced height. */
+const FOLD_TOLERANCE = 0.005
+
+const built = (body: Body) => {
+  const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+  const mannequin = createMannequin(skeleton, { THREE })
+  const posed = createPosedSkeleton(skeleton)
+  poseSkeleton(skeleton, createPose(skeleton), posed)
+  mannequin.apply(posed)
+  let mesh: THREE.Mesh | undefined
+  mannequin.root.traverse((object) => {
+    if (object.name === 'skin:thoracic') mesh = object as THREE.Mesh
+  })
+  const base = skeleton.reference[skeleton.index.get('thoracic')! * 3 + 1]!
+  const position = mesh!.geometry.getAttribute('position')
+  const segments = (mesh!.userData.rings as unknown[]).length
+  const n = position.count
+  // the loft's side vertices come first, ring after ring, each ring `per` vertices in the order of the angle (k = 0 the front midline)
+  const per = Math.round((n - 2) / (segments + 2))
+  const rings: { y: number; points: [number, number][] }[] = []
+  for (let r = 0; r < segments; r++) {
+    const points: [number, number][] = []
+    for (let k = 0; k < per; k++) points.push([position.getX(r * per + k), position.getZ(r * per + k)])
+    rings.push({ y: position.getY(r * per), points })
+  }
+  return { measures: skeleton.measures, mannequin, base, rings: rings.sort((a, b) => a.y - b.y), per }
+}
+
+/** The front quarter of a ring towards +x (k = 0 to the side): arc length from the midline and z of each vertex. */
+const frontQuarter = (points: readonly (readonly [number, number])[]): { arc: number; z: number }[] => {
+  const quarter = points.length / 4
+  const out = [{ arc: 0, z: points[0]![1] }]
+  for (let k = 1; k <= quarter; k++) out.push({ arc: out[k - 1]!.arc + Math.hypot(points[k]![0] - points[k - 1]![0], points[k]![1] - points[k - 1]![1]), z: points[k]![1] })
+  return out
+}
+/** The interior local maxima of z along the quarter (not the midline vertex), by a margin of 0.1 mm over both neighbours' lower side. */
+const interiorMaxima = (quarter: readonly { arc: number; z: number }[]): { arc: number; z: number }[] =>
+  quarter.filter((p, k) => k > 0 && k < quarter.length - 1 && p.z > quarter[k - 1]!.z + 1e-4 && p.z >= quarter[k + 1]!.z)
+/** The sagittal profile through the vertex `k` of every ring: the turn of the slope dz/dy at each inner ring (the slope above less the slope below). */
+const turns = (rings: readonly { y: number; points: readonly (readonly [number, number])[] }[], k: number): { y: number; z: number; turn: number }[] =>
+  rings.slice(1, -1).map((ring, i) => {
+    const below = rings[i]!
+    const above = rings[i + 2]!
+    const z = ring.points[k]![1]
+    return { y: ring.y, z, turn: (above.points[k]![1] - z) / (above.y - ring.y) - (z - below.points[k]![1]) / (ring.y - below.y) }
+  })
+const ringAt = (rings: readonly { y: number; points: [number, number][] }[], y: number) => rings.find((ring) => Math.abs(ring.y - y) < 1e-7)!
+/** The vertex of the front quarter nearest the given arc from the midline. */
+const vertexAtArc = (quarter: readonly { arc: number }[], arc: number): number => quarter.reduce((best, p, k) => (Math.abs(p.arc - arc) < Math.abs(quarter[best]!.arc - arc) ? k : best), 0)
+
+describe('chest front as drawn', () => {
+  it.each(WOMEN.map((body) => [body.id, body] as const))('"%s": two breasts at the sourced nipple distance, the midlineDepth between them and the fold under them', (_id, body) => {
+    const { measures, mannequin, base, rings } = built(body)
+    const front = measures.sections.chestFront
+    const chestY = measures.sections.torso.chest.height - base
+    const chest = ringAt(rings, chestY)
+    // transverse: one maximum each side, on the nipple, the midline the midlineDepth behind it
+    for (const side of [1, -1]) {
+      const points = side === 1 ? chest.points : [chest.points[0]!, ...chest.points.slice(1).reverse()].map(([x, z]): [number, number] => [-x, z])
+      const quarter = frontQuarter(points)
+      const maxima = interiorMaxima(quarter)
+      expect(maxima.length, `side ${side}`).toBe(1)
+      expect(Math.abs(maxima[0]!.arc - front.nippleToMidline)).toBeLessThan(ARC_TOLERANCE)
+      expect(Math.abs(maxima[0]!.z - quarter[0]!.z - front.midlineDepth)).toBeLessThan(0.003)
+    }
+    // sagittal through the nipple: a fold (the sharpest turn of the profile under it) at the sourced height
+    const k = vertexAtArc(frontQuarter(chest.points), front.nippleToMidline)
+    const window = turns(rings, k).filter((p) => p.y > chestY - 2 * front.below && p.y < chestY)
+    const fold = window.reduce((best, p) => (p.turn > best.turn ? p : best))
+    expect(Math.abs(fold.y - (chestY - front.below))).toBeLessThan(FOLD_TOLERANCE)
+    expect(fold.turn).toBeGreaterThan(1)
+    // the projection over the bare wall of the cleft (the midline at the same height) is greatest at the nipple line
+    const column = rings.filter((ring) => ring.y > chestY - front.below && ring.y < chestY + front.above)
+    const projectionAt = (ring: (typeof rings)[number]): number => ring.points[k]![1] - ring.points[0]![1]
+    const top = column.reduce((best, ring) => (projectionAt(ring) > projectionAt(best) ? ring : best))
+    expect(Math.abs(top.y - chestY)).toBeLessThan(0.01)
+    // the whole breast is in the thoracic piece: the fold above its bottom ring
+    expect(chestY - front.below).toBeGreaterThan(rings[0]!.y + 0.005)
+    mannequin.dispose()
+  })
+
+  it.each(MEN.map((body) => [body.id, body] as const))('"%s": the pectorals with their lower border and the sternal groove between them', (_id, body) => {
+    const { measures, mannequin, base, rings } = built(body)
+    const front = measures.sections.chestFront
+    const chestY = measures.sections.torso.chest.height - base
+    const quarter = frontQuarter(ringAt(rings, chestY).points)
+    const maxima = interiorMaxima(quarter)
+    expect(maxima.length).toBe(1)
+    expect(Math.abs(maxima[0]!.z - quarter[0]!.z - front.midlineDepth)).toBeLessThan(0.003)
+    const k = vertexAtArc(quarter, front.nippleToMidline)
+    const window = turns(rings, k).filter((p) => p.y > chestY - 2 * front.below && p.y < chestY)
+    const border = window.reduce((best, p) => (p.turn > best.turn ? p : best))
+    expect(Math.abs(border.y - (chestY - front.below))).toBeLessThan(FOLD_TOLERANCE)
+    expect(border.turn).toBeGreaterThan(0.3)
+    mannequin.dispose()
+  })
+
+  it('keeps the child flat: one maximum on the midline and no fold under the nipple line', () => {
+    const { measures, mannequin, base, rings } = built(CHILD)
+    const chestY = measures.sections.torso.chest.height - base
+    const quarter = frontQuarter(ringAt(rings, chestY).points)
+    expect(interiorMaxima(quarter)).toEqual([])
+    const k = vertexAtArc(quarter, measures.sections.chestFront.nippleToMidline)
+    const window = turns(rings, k).filter((p) => p.y > chestY - 0.06 && p.y < chestY)
+    expect(Math.max(...window.map((p) => p.turn))).toBeLessThan(0.3)
+    mannequin.dispose()
+  })
+})
