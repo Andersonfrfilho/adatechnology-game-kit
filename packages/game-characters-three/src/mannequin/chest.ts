@@ -7,14 +7,15 @@ import type { Ring } from './loft'
  * The front of the chest (spec 027): two breasts on an adult woman, two pectorals on an adult man, drawn on the thoracic piece's rings from `measures.sections.chestFront`.
  * Each ring of the piece is the trunk's section (the envelope: at the nipple line its depth reaches the mound's apex, as the calliper does) with its front taken back to the
  * chest wall by `recess`, and a mound per side added in front of the wall, along z only, so the breadth of every ring stays the section's. A mound is centred on the nipple
- * (along the skin from the midline, at the nipple line) and falls to the wall at its edge: smoothly across the body and up (a C1 edge), and at its lower edge with the
- * fold's own turn: the inframammary fold is a crease where the lower pole meets the wall (the profile leaves the wall vertically), the pectoral's lower border an angle.
+ * (along the skin from the midline, at the nipple line) and falls to the wall at its edge: smoothly across the body and up (a C1 edge, the upper pole rising from the
+ * clavicle), and under the nipple as a parabola (the lower pole whose arc the measures solve the projection from) that meets the wall at an angle, rounded over
+ * `front.softness` either side: the inframammary fold is a soft crease, the pectoral's lower border a rounded edge, neither a cut nor a shelf.
  */
 
 /** The exponent of the mound's falloff `(1 - rho^2)^e`: 2 meets the wall with no turn (across the body and up). */
 const SMOOTH_EDGE = 2
-/** Under the nipple: the breast's lower pole meets the wall at the fold vertically (a quarter circle's end), the pectoral's lower border at an angle (a straight falloff). */
-const LOWER_EDGE: Readonly<Record<Exclude<pure.ChestForm, 'flat'>, number>> = { breasts: 0.5, pectorals: 1 }
+/** Under the nipple: the lower pole is a parabola down to the fold (the breast's, the one `bodyMeasuresOf` solves the projection on) and to the pectoral's lower border. */
+const LOWER_EDGE = 1
 /** Steps of the bisection that solves the apex (the drawn depth at the nipple line equals the section's to well under a tenth of a millimetre). */
 const SOLVE_STEPS = 40
 /** Passes of the fixed point between the apex height and the medial reach a sternal groove asks for. */
@@ -49,25 +50,38 @@ export type ChestShaping = {
   readonly recess: (y: number) => number
 }
 
-/** The heights (absolute, ascending) of the rings across the mound: the lower pole at equal steps of the fold's quarter circle (dense at the fold), the upper at equal steps. */
+/**
+ * The heights (absolute, ascending) of the rings across the mound: the rounded lower edge (the fold's crease, the pectoral's border, `softness` either side of it) at steps of
+ * at most a third of the softness, so its turn spreads over six rings or more; the rest of the lower pole and the upper pole at about `step`.
+ */
 export const chestZone = (front: pure.ChestFront, nippleHeight: number, step: number): number[] => {
-  const lower = Math.max(2, Math.ceil(((Math.PI / 2) * front.below) / step))
+  const fold = nippleHeight - front.below
+  const edge = Math.max(6, Math.ceil((2 * front.softness) / Math.min(step, front.softness / 3)))
+  const lower = Math.max(1, Math.ceil((front.below - front.softness) / step))
   const upper = Math.max(2, Math.ceil(front.above / step))
   const ys: number[] = []
-  for (let i = 0; i <= lower; i++) ys.push(nippleHeight - front.below * Math.cos(((Math.PI / 2) * i) / lower))
+  for (let i = 0; i <= edge; i++) ys.push(fold - front.softness + (2 * front.softness * i) / edge)
+  for (let i = 1; i <= lower; i++) ys.push(fold + front.softness + ((front.below - front.softness) * i) / lower)
   for (let i = 1; i <= upper; i++) ys.push(nippleHeight + (front.above * i) / upper)
   return ys
 }
 
-/** A side's mound at `u` along the skin from its nipple (positive away from the midline) and `v` above the nipple line, 1 at the apex, 0 on the wall. */
-const moundOf = (front: pure.ChestFront, medial: number, lateral: number, lowerEdge: number) => (u: number, v: number): number => {
+/**
+ * A side's mound at `u` along the skin from its nipple (positive away from the midline) and `v` above the nipple line, 1 at the apex, 0 on the wall. Downward the edge is an
+ * angle, rounded by a smooth maximum with the wall over `front.softness` of height either side of it (a quadratic blend: C1, its turn spread over the blend).
+ */
+const moundOf = (front: pure.ChestFront, medial: number, lateral: number) => (u: number, v: number): number => {
   const a = (u / (u > 0 ? lateral : medial)) ** 2
   const b = (v / (v < 0 ? front.below : front.above)) ** 2
   const rho2 = a + b
-  if (rho2 >= 1) return 0
-  // the share of the distance that is downward: the lower edge's turn there, none across the body and above
+  // the share of the distance that is downward: the lower edge's turn and its rounding there, none across the body and above
   const down = v < 0 && rho2 > 0 ? b / rho2 : 0
-  return (1 - rho2) ** (SMOOTH_EDGE + (lowerEdge - SMOOTH_EDGE) * down)
+  // 1 - rho^2 falls by 2 softness / below over `softness` of height at the lower edge
+  const blend = (down * 2 * front.softness) / front.below
+  const q = 1 - rho2
+  if (q <= -blend || (blend === 0 && q <= 0)) return 0
+  const rounded = q >= blend ? q : (q + blend) ** 2 / (4 * blend)
+  return rounded ** (SMOOTH_EDGE + (LOWER_EDGE - SMOOTH_EDGE) * down)
 }
 
 /**
@@ -78,7 +92,6 @@ const moundOf = (front: pure.ChestFront, medial: number, lateral: number, lowerE
 export const shapeChest = (rings: readonly Ring[], n: number, shaping: ChestShaping): Ring[] => {
   const { front, nippleY, recess } = shaping
   if (front.form === 'flat') return [...rings]
-  const lowerEdge = LOWER_EDGE[front.form]
   /** The ring's wall: its section with the front half taken back by the recess (the sides and the back stay), and the arc along it from the front midline (signed: + towards +x). */
   const wallOf = (ring: Ring): { points: [number, number][]; arc: number[]; side: number } => {
     const cz = ring.cz ?? 0
@@ -95,7 +108,7 @@ export const shapeChest = (rings: readonly Ring[], n: number, shaping: ChestShap
   }
   const drawn = (ring: Ring, apex: number, medial: number): [number, number][] => {
     const { points, arc, side } = wallOf(ring)
-    const mound = moundOf(front, medial, Math.min(front.halfBase, side - front.nippleToMidline), lowerEdge)
+    const mound = moundOf(front, medial, Math.min(front.halfBase, side - front.nippleToMidline))
     const v = ring.y - nippleY
     return points.map(([x, z], k): [number, number] => {
       const frontHalf = k <= n / 4 || k >= (3 * n) / 4
