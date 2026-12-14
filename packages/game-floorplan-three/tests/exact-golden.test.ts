@@ -25,6 +25,13 @@ import { physicsOption } from './setup-physics'
  * Recorded again (owner's approval) after PR #836, which changed what a house with a gas stove draws at the rough-in: the copper line is a run of its own in
  * its chase (`gas_pipe`), the stove stands off its wall for the one hose the kit builds, the drains inside a wall lie in chases, and the bed and ground slab are
  * split round the trenches (`backfill`). The 30 cases are the houses of those templates and the destruction scenes; mercado, farmacia and the specimens did not change.
+ *
+ * Recorded again after PRs #835 and #839: #835 lays each roof patch as a thin slab on its own row up the slope, cut along the drawn planes (the four specimens
+ * with a roof and the destruction scenes); #839 routes the drains clear of the structure (every house, the destruction scenes). Only `house_barraca` did not change.
+ * The five `apartamento` and `apartamento_novo` cases of seed 1 again after PR #851, which plans the drains of a house together, clear of furniture and lamps.
+ *
+ * Recorded again after PR #848, which stands the ridge of a gable roof on posts: the four specimens with one draw one object more per post (portico and
+ * inteira 11, wood frame 14, tronco 6, the `ridge_post_*` of their structures). Nothing else changed.
  */
 const FIXTURE = join(process.cwd(), 'tests/fixtures/exact-floorplan.json')
 

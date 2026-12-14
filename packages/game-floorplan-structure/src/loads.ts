@@ -11,7 +11,8 @@ import type { StructurePart, Support } from './types'
  * load. `without` leaves one part out (as if it had failed). Parts that are not structural (the tank) are not loaded.
  */
 export function loadsAtRest(parts: readonly StructurePart[], supports: readonly Support[], without?: string, sharing: LoadSharing = 'all'): Map<string, number> {
-  const kept = parts.filter((part) => part.id !== without && part.id !== GROUND)
+  // the part left out stays in the graph, inactive, so a part that needs it (`Support.required`) still sees that it is gone
+  const kept = parts.filter((part) => part.id !== GROUND)
   const ids = [GROUND, ...kept.map((part) => part.id)]
   const index = new Map(ids.map((id, k) => [id, k]))
   const edges: SupportEdge[][] = ids.map(() => [])
@@ -20,11 +21,11 @@ export function loadsAtRest(parts: readonly StructurePart[], supports: readonly 
     const part = index.get(support.part)
     const on = index.get(support.on)
     if (part === undefined || on === undefined) continue
-    edges[part]!.push({ on, directed: true })
+    edges[part]!.push({ on, directed: true, required: support.required })
   }
   const partOf = (k: number): StructurePart | undefined => (k === 0 ? undefined : kept[k - 1])
   const solution = solveSupports({
-    size: ids.length, sharing, anchored: (k) => k === 0, active: (k) => k === 0 || partOf(k)!.role !== 'none', partition: (k) => partOf(k)?.role === 'partition',
+    size: ids.length, sharing, anchored: (k) => k === 0, active: (k) => k === 0 || (partOf(k)!.role !== 'none' && partOf(k)!.id !== without), partition: (k) => partOf(k)?.role === 'partition',
     supportsOf: (k) => edges[k]!,
   })
   const loads = distributeLoads(solution, (k) => (k === 0 ? 0 : partOf(k)!.mass || 1))
