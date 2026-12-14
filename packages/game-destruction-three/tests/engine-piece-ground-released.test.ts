@@ -3,6 +3,7 @@ import { createJoltEngine } from '@adatechnology/game-physics-jolt'
 import { describe, expect, it } from 'vitest'
 
 import { IDLE_UPDATES } from '../src/engine-ground-follow'
+import type { PieceBody } from '../src/internal'
 import { PieceSystem } from '../src/pieces'
 
 /**
@@ -37,6 +38,22 @@ describe('the ground a piece laid is released with the piece', () => {
     step(IDLE_UPDATES + 120)
     expect(tiles.size).toBe(0)
     expect(world.bodyCount).toBe(0)
+    world.dispose()
+  })
+
+  it('a removed piece written to by a handle still held (a push letting go after a clear) gets no body again (§12: nothing invisible collides)', async () => {
+    const { world, system, step } = await labOf()
+    const made = (): PieceBody => system.create('held', new THREE.Object3D(), [0.1, 0.1, 0.1], new THREE.Vector3(), 1)
+    for (const take of [() => system.remove('held'), () => system.clear()]) {
+      const piece = made()
+      step(2)
+      take()
+      piece.held = true
+      piece.held = false
+      piece.sleeping = false
+      step(IDLE_UPDATES + 120)
+      expect(world.bodyCount).toBe(0)
+    }
     world.dispose()
   })
 

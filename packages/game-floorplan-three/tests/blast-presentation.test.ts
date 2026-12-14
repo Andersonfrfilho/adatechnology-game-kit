@@ -49,7 +49,12 @@ const BLAST_RADIUS = 6
 // Recorded again when each lighting point (its socket and the fitting in it) came to be a piece hung from what is over it, and a charge at contact to tear the steel of the opening it makes
 // Recorded again when every brittle plate came to break under a blast at its elastic limit (Biggs SDOF, mu = 1): more glass and tile break round the charge
 // Recorded again when MDF came to bend to its elastic deflection under a blast (failureGPa 3): the furniture panels near the charge break by their own modulus
-const RECORDED_BLAST_OUTCOME = '68cc361066c7f986ad826b9ceeb9ef11c1ac199f'
+// Recorded again when each roof patch came to be a thin slab on its own row up the slope, weighed by its covering (#835), and the drains came to be routed clear of
+// the structure (#839): the house the charge goes off in holds other parts
+// Recorded again when the ridge came to stand on posts (#848: the house holds the `ridge_post_*`) and a rafter to wait for both supports it needs
+// (`JointSpec.required`): the events, the results and every part's status and hp are those of #848 alone; the order the load path reaches the rafters
+// moves the last bit of some loads and stresses (relative 2e-16)
+const RECORDED_BLAST_OUTCOME = '17a213415e27b4543f0d1b40989cabd7d985c885'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
