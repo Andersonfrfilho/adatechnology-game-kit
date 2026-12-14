@@ -1,5 +1,23 @@
 # @adatechnology/game-floorplan-three
 
+## 14.2.0
+
+### Minor Changes
+
+- 5977df9: The lot's wall is drawn from the structure's `lot_*` parts and the generated plans carry it by default (`lotWalls: false` turns it off; the Visor's scene never has it): pillars, brick stretches, ground and bond beams, piles and a coping that falls with its bond beam; paths stop at it; shards, wire and grilles are pieces of their own held by it, so a bullet meets them and they come down with it. The walking body is stopped by each stretch and pillar only while it stands. `game-floorplan-structure` exports `isLotPart`; the validator now asks the pile to come up to the pillar's foot and takes the narrow bearing of a bond beam only where the lot's wall meets another.
+
+### Patch Changes
+
+- 09238ef: O madeiramento do telhado fica debaixo das telhas: um tiro, uma explosão ou um estilhaço que vem de cima acerta a telha antes do caibro. O caibro da estrutura
+  deixa de ser a caixa de ar do beiral até a cumeeira (um bloco da altura do telhado inteiro) e passa a ser a peça de 8 x 16 cm deitada na água, com o mesmo peso
+  de antes (a parte do madeiramento que ele carrega); a madeira das etapas de construção (caibros, terças, espigões, ripas) deixa de ser a caixa em volta da peça
+  inclinada e vira a peça girada ao longo dela. Na casa, caibros, cumeeira e pontaletes (`roofFrame`) se assentam sob o telhado desenhado, como os panos já se
+  assentam: o caibro segue as águas desenhadas sobre ele (o quadril, outra inclinação) e vai só até onde há telhado do seu andar, a cumeeira se corta no trecho em
+  que o telhado desenhado passa por cima dela e o pontalete desce até ele.
+- Updated dependencies [5977df9]
+- Updated dependencies [09238ef]
+  - @adatechnology/game-floorplan-structure@6.6.0
+
 ## 14.1.3
 
 ### Patch Changes
