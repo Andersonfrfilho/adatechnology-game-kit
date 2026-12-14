@@ -33,9 +33,12 @@ function countingWorkers(): WorkerCoordinator & { submits: number; cancels: numb
 
 const ids: readonly string[] = fleetVehicleIds
 
+/** One model blocks the worker for about a second and the fleet for over a minute: between models the event loop reads vitest's reply to `onTaskUpdate` (60 s RPC timer). */
+const yieldToRunner = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
 describe('a blast makes one job per car and never makes it again', () => {
   for (const [name, scenario] of Object.entries(SCENARIOS)) {
-    it(`${name}: the whole fleet (${ids.length} models) has no job made again (stale: 0)`, () => {
+    it(`${name}: the whole fleet (${ids.length} models) has no job made again (stale: 0)`, async () => {
       const faults: string[] = []
       let jobs = 0
       for (const model of ids) {
@@ -54,13 +57,14 @@ describe('a blast makes one job per car and never makes it again', () => {
         // a leaf torn by a later wave of the same fire (a lid, a cascade) is a job of its own, carrying the leaves still waiting (`redone`); what is never allowed is a job dropped because the body changed under it (`stale`)
         if (s.stale) faults.push(`${model}: submitted ${s.submitted}, stale ${s.stale}, redone ${s.redone}, cancelled ${workers.cancels}`)
         d.dispose?.()
+        await yieldToRunner()
       }
       expect(faults).toEqual([])
       if (name !== 'kit blast (afterBlast)') expect(jobs, `${name} submitted no job anywhere in the fleet`).toBeGreaterThan(0)
     }, 600000)
   }
 
-  it('one explosive blast on a car is one job: submitted once, never cancelled, never made again, over the whole fleet', () => {
+  it('one explosive blast on a car is one job: submitted once, never cancelled, never made again, over the whole fleet', async () => {
     const faults: string[] = []
     let jobs = 0
     for (const model of ids) {
@@ -76,12 +80,13 @@ describe('a blast makes one job per car and never makes it again', () => {
       jobs += s.submitted
       if (s.submitted > 1 || s.stale || s.redone || workers.cancels || workers.submits !== s.submitted) faults.push(`${model}: submitted ${s.submitted} (coordinator ${workers.submits}), stale ${s.stale}, redone ${s.redone}, cancelled ${workers.cancels}`)
       d.dispose?.()
+      await yieldToRunner()
     }
     expect(faults).toEqual([])
     expect(jobs).toBeGreaterThan(0)
   }, 600000)
 
-  it('a leaf outside the job (a bed\'s gate) torn and cut while the job is in flight does not make it again, its cut waits for the job\'s last change of the body', () => {
+  it('a leaf outside the job (a bed\'s gate) torn and cut while the job is in flight does not make it again, its cut waits for the job\'s last change of the body', async () => {
     const faults: string[] = []
     for (const model of ids) {
       const kit = makeFleetKit('en')
@@ -97,6 +102,7 @@ describe('a blast makes one job per car and never makes it again', () => {
       const s = d.doorTears()!
       if (s.stale || workers.cancels) faults.push(`${model}: submitted ${s.submitted}, stale ${s.stale}, redone ${s.redone}, cancelled ${workers.cancels}`)
       d.dispose?.()
+      await yieldToRunner()
     }
     expect(faults).toEqual([])
   }, 600000)
