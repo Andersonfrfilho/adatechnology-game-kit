@@ -8,7 +8,7 @@ import { addGroundBeams } from './ground-beams'
 import { addPlatesAndPillars } from './plates'
 import { addPorches } from './porch'
 import { addPorchRoofs } from './porch-roof'
-import { addRoof } from './roof'
+import { addRidgePosts, addRoof } from './roof'
 import { addStairs } from './stairs'
 import { addDoorLintels, findOpenings } from './openings'
 import { addExteriorSteps } from './steps'
@@ -56,6 +56,7 @@ export function buildStructure(source: StructureSource, options: StructureOption
   if (options.roof !== false) addRoof(context)
   if (refined) addDoorLintels(context)
   addWaterTank(context)
+  addRidgePosts(context)
   addChimney(context)
   addWell(context)
   const levels = source.floors.map((_, floor) => context.level(floor))
