@@ -17,6 +17,8 @@ import { flyingParticles } from './helpers/particles'
  * trim and bolts the dent had moved off them (755 to 756 meshes; 750 of the 755 keep positions, normals and indices bit for bit, the others are those two doors' shells and trim). The hatch, the van and the pickup are
  * unchanged by it. The sedan is retaken with them when a later wave of the blast went ahead of the tail of a door's edge detail (`CONSEQUENCE_YIELDS`): 756 meshes, the same order, and every mesh's geometry (positions, normals, indices) bit for bit as before; only the matrix of 180 torn pieces changed, they fly earlier. The sedan and the hatch are retaken when a door's edge stopped taking the far side of the car, seen
  * through the opening, as its own liner (door-edges.ts): one edge band each changes, every other mesh bit for bit; the van and the pickup are unchanged by it.
+ * Retaken when a door's cut weighed the same with no coordinator as with a worker (`door-tear.ts`: skin, no longer skin + shapeCut): the throws of the torn leaves fall a frame earlier or later, so the
+ * matrices of the thrown pieces change (sedan, hatch); the geometry of every mesh (positions, normals, indices, in the same order) is the same bit for bit, measured without the matrices on the old and the new queue.
  */
 const MODELS: Record<string, readonly string[]> = {
   midsize_sedan: ['door_front_left', 'lid'],
@@ -25,10 +27,10 @@ const MODELS: Record<string, readonly string[]> = {
   midsize_pickup: ['door_front_left', 'lid'],
 }
 const EXPECTED: Record<string, string> = {
-  'midsize_sedan:frame': '756:576415832',
-  'midsize_sedan:workers': '756:576415832',
-  'compact_hatch:frame': '769:1448150219',
-  'compact_hatch:workers': '769:1448150219',
+  'midsize_sedan:frame': '756:3983936708',
+  'midsize_sedan:workers': '756:3983936708',
+  'compact_hatch:frame': '769:2066343945',
+  'compact_hatch:workers': '769:2066343945',
   'cargo_van:frame': '458:3334521619',
   'cargo_van:workers': '458:3334521619',
   'midsize_pickup:frame': '586:4153186069',

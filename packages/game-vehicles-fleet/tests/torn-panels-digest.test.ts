@@ -57,8 +57,9 @@ const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_fron
    was made on the car as the blast found it: the hood it pops open had swung a few degrees, and by the dent's job had flown, when the steps that make its dent and its
    stain ran (`LeafPose`), so both moved with the frame those steps fell in; and a door's edge took a dark far side of the car seen through the opening as its own liner
    (door-edges.ts). 944 meshes, 937 of them keep their geometry bit for bit: the hood's two skins (dented as it stood), the stain on it and the four doors' edge bands; the same with the queue
-   in order of arrival or with a part's weight at 500, so the queue's order changes where pieces are, never their shape. */
-const GOLDEN_DIGEST = '944:1336927370'
+   in order of arrival or with a part's weight at 500, so the queue's order changes where pieces are, never their shape. Retaken when a door's cut weighed the same with no coordinator as with a worker (`door-tear.ts`): the throws fall in other frames, so the matrices of the
+   thrown pieces change; the geometry of the 944 meshes is bit for bit the same (measured without the matrices on the old and the new queue). */
+const GOLDEN_DIGEST = '944:267866348'
 
 function digestOf(root: Object3D, particles: ReadonlySet<Object3D>): string {
   let h = 2166136261

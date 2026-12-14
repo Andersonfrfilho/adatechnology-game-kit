@@ -341,7 +341,7 @@ export class DoorTears {
     // no worker: the kernel runs here in slices of the queue, the dents of the meshes before the cuts of the leaves (a leaf's cut is made in the step that hangs its skin)
     const sliced = handle ? frame : this.queueSlices(batch, q, frame)
     // the leaf of the lowest id first, each next at least a frame after it; with no worker, after the slices that make the dents. A leaf weighs the same with or without a worker
-    // (a cut made here is not reserved more than a worker's, as a late worker's is not): its step, and the steps queued around it, are the same on any machine (§14)
+    // (the cut made here is not reserved more than a late worker's is): its step, and the steps queued around it, are the same on any machine (§14)
     let due = Math.max(frame + this.delay, sliced + 1) - 1
     // what a leaf's step walks: the vertices of the body's skin
     const skinVertices = deformIds.reduce((n, i) => n + shape.cut.meshes[i]!.arrays[0]!.length / 3, 0)
@@ -417,12 +417,15 @@ export class DoorTears {
     const reached: number[] = []
     let units = 0
     batch.shape.dentMeshes.forEach((dm, k) => {
-      // every mesh of the job, whether the kernel dented it or not and whoever made the answer (the worker, the slices, or the step that hangs it when the worker is late): the step the
+      // every mesh of the job is weighed, whether the kernel dented it or not and whoever made the answer (the worker, the slices, or the step that hangs it when the worker is late): the step the
       // swap takes is decided from the table, never from when the answer came back or what it held (`consequence-queue.ts`)
       units += (batch.shape.cut.meshes[dm.mesh]!.arrays[0]!.length / 3 * CONSEQUENCE_WEIGHT.dent) / 1000
-      reached.push(k)
+      // a mesh the answer says the dent did not reach has nothing to hang: it is done now; unknown only when the worker is late (its dent is made in the step that hangs it)
+      const known = batch.result ? batch.result.dents[k]! : batch.run?.dentedMesh(k)
+      if (known === null) this.hang(batch, k, batch.dentOf[k]!)
+      else reached.push(k)
     })
-    if (reached.length) q.pushFrom('dent', 'meshes', batch.dentDue, units, () => this.hangMeshes(batch, reached, q), this)
+    if (batch.shape.dentMeshes.length) q.pushFrom('dent', 'meshes', batch.dentDue, units, () => this.hangMeshes(batch, reached, q), this)
   }
 
   private restart(q: ConsequenceQueue): void {
