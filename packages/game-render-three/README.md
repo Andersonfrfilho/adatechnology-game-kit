@@ -11,7 +11,7 @@ numbers fixed after boot.
   Priority preemption with fades, shadow slots first, `seal()` / `check()` for the light counts, fog presence and type,
   `scene.environment`, `toneMapping`, `outputColorSpace`, `shadowMap.type` and camera `far` against the neutral fog.
 - `createProgramWarmup()`: `register(probe)`, `registerEffect`, `registerTexture`, `warmUp(renderer, scene, camera, { lights, fogStates, target })`
-  links every program once, uploads buffers, seals the budget; probe materials go to `anchors` and are never disposed (a program is freed
+  links every program once, uploads buffers, seals the budget, never drawing on the screen (without a `target`, a one-pixel XR-flagged stand-in of the canvas, which links its programs); probe materials go to `anchors` and are never disposed (a program is freed
   when its last material is disposed). `linkedSince(renderer)` counts `linkProgram` calls after the warmup: it must stay 0. The first draw puts
   every shadow caster of the scene in the shadow maps, culling off (`shadowCasters: 'visible'` keeps the culling): three links a depth or distance
   program only in the shadow pass, never in `compile`. `shadowCasterProbes(THREE)` adds lit casters with and without a map on each side, for the
