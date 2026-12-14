@@ -386,10 +386,10 @@ export interface JointSpec {
    */
   bears?: boolean | 'a_on_b' | 'b_on_a'
   /**
-   * The resting part needs this support (with `bears: 'a_on_b'` or `'b_on_a'`): it stands only while, for each key on its joints, at least one joint with
-   * that key still carries it, even when the joint lets go. A rafter laid on the wall plate (`foot`) and on the ridge (`head`) comes down when either end
-   * loses all of its supports instead of hanging from the other. Joints without a key are extra supports. Default none: the part stands while any support
-   * path is left.
+   * The resting part needs this support (with `bears: 'a_on_b'` or `'b_on_a'`): it stands only while, for each key on its joints, at least one support
+   * with that key still carries it. A rafter laid on the wall plate (`foot`) and on the ridge (`head`) comes down when either end loses all of its supports
+   * instead of hanging from the other. A needed support bears by contact, so it carries while both parts stand even after the joint lets go (torn nails do
+   * not lift a rafter off its plate). Joints without a key are extra supports. Default none: the part stands while any support path is left.
    */
   required?: string
   /**

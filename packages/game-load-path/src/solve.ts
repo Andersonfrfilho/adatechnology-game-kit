@@ -17,8 +17,6 @@ function reach(graph: SupportGraph): { distance: Int32Array; reached: number[] }
   const keyCarried = (edges: readonly SupportEdge[], key: string): boolean => edges.some((edge) => edge.required === key && carries(edge.on))
   const holds = (part: number): boolean => {
     const edges = graph.supportsOf(part)
-    const keys = graph.needs?.(part)
-    if (keys) return keys.every((key) => keyCarried(edges, key))
     return edges.every((edge) => edge.required === undefined || keyCarried(edges, edge.required))
   }
   const resting: number[][] = Array.from({ length: graph.size }, () => [])

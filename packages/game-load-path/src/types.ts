@@ -10,7 +10,8 @@ export interface SupportEdge {
   readonly directed: boolean
   /**
    * The part needs this support: it stands only while, for each key its supports carry, at least one support with that key still carries it (a rafter
-   * needs one at its foot, on the wall plate, and one at its head, on the ridge). Supports without a key are extra. Default none.
+   * needs one at its foot, on the wall plate, and one at its head, on the ridge). Supports without a key are extra. Default none. A caller keeps the edge
+   * of a needed support in `supportsOf` while that support is there, active or not, so that losing it shows.
    */
   readonly required?: string | undefined
 }
@@ -27,11 +28,6 @@ export interface SupportGraph {
   partition(part: number): boolean
   /** What `part` rests on. */
   supportsOf(part: number): readonly SupportEdge[]
-  /**
-   * The keys of the supports `part` needs (`SupportEdge.required`), when some of them may be missing from `supportsOf` (a joint that let go, a part
-   * left out). Default: the keys of `supportsOf(part)`.
-   */
-  needs?(part: number): readonly string[]
 }
 
 export interface SupportSolution {
