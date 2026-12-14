@@ -28,7 +28,7 @@ export const CONSEQUENCE_WEIGHT = {
   edgeBand: 150,
   strips: 25,
   fling: 150,
-  part: 500,
+  part: 100,
   /** Hanging a dented mesh on the car (`blast-dent-apply.ts`), per thousand vertices; the blast's marks on the surface (`findSurface`, stain, scratches); the snapshot a blast's job is made from. */
   dent: 2,
   surface: 800,
@@ -39,6 +39,13 @@ export const CONSEQUENCE_WEIGHT = {
 } as const
 
 export type ConsequenceKind = keyof typeof CONSEQUENCE_WEIGHT
+
+/**
+ * The kinds that give way: the detail of a door's edge (the scan of the car for it, its rays, its band, the strips across it) is a hairline nobody sees before the
+ * door's own skin, the throw and the parts the fire tears off, so a step of any other kind that is queued later takes its place in the first step it fits and pushes
+ * these back, in the order they had (`push`). Data, as the weights: a later wave of the same blast (the fire's, `~0.58 s` on) never waits behind the tail of the door.
+ */
+export const CONSEQUENCE_YIELDS: ReadonlySet<ConsequenceKind> = new Set<ConsequenceKind>(['edgeScan', 'edgeSide', 'edgeBand', 'strips'])
 
 /** One step as it was queued: what it is, its weight, and the step of the queue it runs in. */
 export interface ConsequenceEntry {
@@ -88,7 +95,7 @@ export interface ConsequenceQueue {
 const counted = (kind: ConsequenceKind, count: number | undefined): { count?: number; cost?: number } =>
   count !== undefined && isCostKind(kind) ? { count, cost: costUnits(kind, count) } : {}
 
-type Queued = ConsequenceEntry & { readonly run: () => void; readonly tag?: object }
+type Queued = ConsequenceEntry & { readonly run: () => void; readonly tag?: object; readonly logged: { step: number }; readonly movable: boolean }
 
 export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): ConsequenceQueue {
   const queued: Queued[] = []
@@ -97,6 +104,7 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
   let current = 0
   let running = false
   let tail = 0
+  let hardTail = 0
 
   const runDue = (all: boolean): void => {
     if (running) return
@@ -116,6 +124,31 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
     queued.splice(at, 0, entry)
   }
 
+  /** Units in `step` that cannot be moved: every step but the ones `push` queued of a kind that yields. */
+  const hardAt = (step: number): number => queued.reduce((n, e) => (e.step === step && !e.movable ? n + e.units : n), 0)
+
+  /** A step over its budget sends its last movable step to the front of the next one (the order they had is kept), the next one doing the same in turn. */
+  const spill = (from: number): void => {
+    let reach = from
+    for (let step = from; step <= reach; step++) {
+      if ((filled.get(step) ?? 0) <= budget) continue
+      let at = queued.length - 1
+      while (at >= 0 && !(queued[at]!.step === step && queued[at]!.movable)) at--
+      if (at < 0 || queued.filter((q) => q.step === step).length < 2) continue
+      const [e] = queued.splice(at, 1)
+      filled.set(step, (filled.get(step) ?? 0) - e!.units)
+      filled.set(step + 1, (filled.get(step + 1) ?? 0) + e!.units)
+      const moved = { ...e!, step: step + 1 } as Queued
+      moved.logged.step = step + 1
+      let front = 0
+      while (front < queued.length && queued[front]!.step < step + 1) front++
+      queued.splice(front, 0, moved)
+      tail = Math.max(tail, step + 1)
+      reach = Math.max(reach, step + 1)
+      step--
+    }
+  }
+
   return {
     pushFrom(kind, key, from, units, run, tag, count) {
       // a piece the queue cannot split (a mesh's normals, a door's cut) is as heavy as the step it takes alone
@@ -125,19 +158,29 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
       filled.set(step, (filled.get(step) ?? 0) + weight)
       const entry: ConsequenceEntry = { kind, key, units: weight, queued: current, step, ...counted(kind, count) }
       log.push(entry)
-      insert({ ...entry, run, ...(tag ? { tag } : {}) })
+      insert({ ...entry, run, ...(tag ? { tag } : {}), logged: entry, movable: false })
       return step
     },
     push(kind, key, units, run, count) {
       const weight = Math.max(1, Math.ceil(units))
-      // after what is queued, in the first step with room (the steps `pushFrom` filled count): never the step being run
-      let step = Math.max(tail, current + 1)
-      while ((filled.get(step) ?? 0) > 0 && (filled.get(step) ?? 0) + weight > budget) step++
-      tail = step
+      const yields = CONSEQUENCE_YIELDS.has(kind)
+      let step: number
+      if (yields) {
+        // after what is queued, in the first step with room (the steps `pushFrom` filled count): never the step being run
+        step = Math.max(tail, current + 1)
+        while ((filled.get(step) ?? 0) > 0 && (filled.get(step) ?? 0) + weight > budget) step++
+        tail = step
+      } else {
+        // in the first step with room for it beside what cannot give way: the detail of a door's edge queued before it is pushed back
+        step = Math.max(hardTail, current + 1)
+        while (hardAt(step) > 0 && hardAt(step) + weight > budget) step++
+        hardTail = step
+      }
       filled.set(step, (filled.get(step) ?? 0) + weight)
-      const entry: ConsequenceEntry = { kind, key, units: weight, queued: current, step, ...counted(kind, count) }
+      const entry: { -readonly [K in keyof ConsequenceEntry]: ConsequenceEntry[K] } = { kind, key, units: weight, queued: current, step, ...counted(kind, count) }
       log.push(entry)
-      insert({ ...entry, run })
+      insert({ ...entry, run, logged: entry, movable: yields })
+      if (!yields) spill(step)
       return step
     },
     retire(tag) {
@@ -146,7 +189,7 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
         if (e.tag !== tag) continue
         queued.splice(at, 1)
         filled.set(e.step, Math.max(0, (filled.get(e.step) ?? 0) - e.units))
-        const logged = log.findIndex((l) => l.step === e.step && l.kind === e.kind && l.key === e.key && l.queued === e.queued && l.units === e.units)
+        const logged = log.indexOf(e.logged as ConsequenceEntry)
         if (logged >= 0) log.splice(logged, 1)
       }
     },

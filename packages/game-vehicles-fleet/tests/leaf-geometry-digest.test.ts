@@ -26,12 +26,12 @@ const MODELS: Record<string, readonly string[]> = {
 const EXPECTED: Record<string, string> = {
   'midsize_sedan:frame': '756:1464251406',
   'midsize_sedan:workers': '756:1464251406',
-  'compact_hatch:frame': '769:1966489453',
-  'compact_hatch:workers': '769:1966489453',
-  'cargo_van:frame': '458:2871589934',
-  'cargo_van:workers': '458:2871589934',
-  'midsize_pickup:frame': '586:3772877796',
-  'midsize_pickup:workers': '586:3772877796',
+  'compact_hatch:frame': '769:2589560026',
+  'compact_hatch:workers': '769:2589560026',
+  'cargo_van:frame': '458:3334521619',
+  'cargo_van:workers': '458:3334521619',
+  'midsize_pickup:frame': '586:4153186069',
+  'midsize_pickup:workers': '586:4153186069',
 }
 
 const syncWorkers = (): WorkerCoordinator =>

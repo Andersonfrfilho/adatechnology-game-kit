@@ -19,7 +19,7 @@ describe('consequence queue', () => {
     expect(q.push('skin', 'a', 400, () => {})).toBe(1)
     expect(q.push('skin', 'b', 600, () => {})).toBe(1)
     expect(q.push('skin', 'c', 1, () => {})).toBe(2)
-    expect(q.push('strips', 'd', 1500, () => {})).toBe(3)
+    expect(q.push('surface', 'd', 1500, () => {})).toBe(3)
     expect(q.push('fling', 'e', 10, () => {})).toBe(4)
     expect([1, 2, 3, 4].map((s) => q.unitsAt(s))).toEqual([1000, 1, 1500, 10])
   })
@@ -106,5 +106,25 @@ describe('consequence queue', () => {
     // a tag nothing was queued with changes nothing
     q.retire({})
     expect(q.pending()).toBe(0)
+  })
+
+  it('a later wave takes its place in front of the tail of a door\'s edge detail, which keeps its order behind it', () => {
+    const q = createConsequenceQueue(1000)
+    const ran: string[] = []
+    // the door's tail: ten full steps of edge detail, queued first
+    for (let i = 0; i < 10; i++) q.push(i % 2 ? 'strips' : 'edgeSide', `d${i}`, 1000, () => ran.push(`d${i}`))
+    expect(q.lastStep()).toBe(10)
+    for (let i = 0; i < 5; i++) q.tick()
+    // the fire's wave, 5 steps later: two parts and a throw
+    expect(q.push('part', 'lamp', 500, () => ran.push('lamp'))).toBe(6)
+    expect(q.push('part', 'mirror', 500, () => ran.push('mirror'))).toBe(6)
+    expect(q.push('fling', 'mirror_throw', 150, () => ran.push('throw'))).toBe(7)
+    // the tail is pushed back by what the wave took, nothing of it lost, none over the budget
+    expect(q.lastStep()).toBe(12)
+    for (const s of [6, 7, 8, 9, 10, 11, 12]) expect(q.unitsAt(s)).toBeLessThanOrEqual(1000)
+    while (q.pending() > 0) q.tick()
+    expect(ran.indexOf('throw')).toBeLessThan(ran.indexOf('d5'))
+    expect(ran.filter((k) => k.startsWith('d'))).toEqual(['d0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9'])
+    expect(q.schedule().filter((e) => e.kind === 'part').map((e) => e.step)).toEqual([6, 6])
   })
 })
