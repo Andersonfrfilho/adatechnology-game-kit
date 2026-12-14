@@ -1,5 +1,13 @@
 # @adatechnology/game-floorplan-three
 
+## 14.1.3
+
+### Patch Changes
+
+- 5f23085: The lot's ground: `concrete` (parking, side yards, backyards) is laid as `concrete_slab` and `deck_floor` (the deck round a pool) as `wood_floor`, both were grass; a ground with no surface now throws `UnknownGroundSurfaceError`. Planters: no plant leaves the planter's footprint (a wall it stands against stays clear): a placement may carry `within` (`PlantBox`), and `fitPlacement` (used by `buildLot`) shrinks the crown to the box and moves it inside.
+- Updated dependencies [5f23085]
+  - @adatechnology/game-vegetation@0.6.0
+
 ## 14.1.2
 
 ### Patch Changes
