@@ -9,6 +9,15 @@ export type GirthId = 'neck' | 'chest' | 'waist' | 'hip' | 'thigh' | 'calf' | 'u
 /** The strength step of the people catalogue (fraco, medio, forte): muscle on shoulders, chest, arm, thigh and calf, never a bone length. */
 export type Muscularity = 'weak' | 'medium' | 'strong'
 export const MUSCULARITIES: readonly Muscularity[] = ['weak', 'medium', 'strong']
+/**
+ * Where the fat of a body above the normal class goes: `android` (apple) on the abdomen and trunk, `gynoid` (pear) on the hips and thighs (Vague 1956, Am J Clin Nutr 4:20-34; the
+ * WHO 2008 expert consultation on waist circumference and waist-hip ratio sets abdominal obesity at a WHR of 0.90 men, 0.85 women). The measures read the type as data: the relative
+ * response to the BMI (each measure's ANSUR II class curve over its normal class) of the sex whose tendency the type is, the men's for android and the women's for gynoid. Default: the
+ * body's own sex, the typical tendency, which the same survey shows: at the obese class centre the waist over the buttock girth is 0.97 in men and 0.89 in women (anthropometry.json byBmi).
+ */
+export type FatDistribution = 'android' | 'gynoid'
+export const FAT_DISTRIBUTIONS: readonly FatDistribution[] = ['android', 'gynoid']
+const FAT_SEX: Readonly<Record<FatDistribution, 'male' | 'female'>> = { android: 'male', gynoid: 'female' }
 
 export type BodyMeasuresInput = {
   /** Standing stature in metres (vertex height). */
@@ -20,6 +29,8 @@ export type BodyMeasuresInput = {
   readonly build?: number
   /** Muscle (default 'medium'): adds to shoulders, chest, upper arm, thigh and calf; bone lengths and bone-end breadths do not move. */
   readonly muscularity?: Muscularity
+  /** Where fat above the normal class goes (default: android for a man, gynoid for a woman, `FatDistribution`). */
+  readonly fatDistribution?: FatDistribution
 }
 
 export type SegmentInertia = {
@@ -122,6 +133,7 @@ export type BodyMeasures = {
   readonly age: number
   readonly build: number
   readonly muscularity: Muscularity
+  readonly fatDistribution: FatDistribution
   // vertical stack, joint centres, floor to vertex
   readonly ankleHeight: number
   readonly shank: number
@@ -410,7 +422,7 @@ const fatResponse = (key: string, sex: Sex, bmi: number): number => {
   return at / by[1]!
 }
 /** `bmi` is the adult-equivalent BMI the class curves are read at (a child's is the normal-class BMI times its fatness over the median child of its age). */
-type Who = { readonly sex: Sex; readonly age: number; readonly stature: number; readonly bmi: number; readonly muscleStep: number }
+type Who = { readonly sex: Sex; readonly age: number; readonly stature: number; readonly bmi: number; readonly muscleStep: number; /** The sex whose class curves give the fat response (`FatDistribution`). */ readonly fatSex: Sex }
 /** A sourced measure of this body in metres: the normal-class value of its sex (child table below 12, the two blended to 18), scaled by stature, moved by fat along the class curve and by muscle. */
 const measureOf = (key: string, who: Who): number => {
   const { sex, age } = who
@@ -422,7 +434,7 @@ const measureOf = (key: string, who: Who): number => {
   const muscle = 1 + (ratio - 1) * who.muscleStep * clamp01((age - 12) / 6)
   const stature = (who.stature * 1000) / referenceStatureMm(sex, age)
   const grown = HEAD_KEYS.has(key) ? stature ** sectionTable.headScale.exponent : stature
-  return (normal * grown * fatResponse(key, sex, who.bmi) * muscle) / 1000
+  return (normal * grown * fatResponse(key, who.fatSex, who.bmi) * muscle) / 1000
 }
 
 type RestLimb = { readonly along: number; readonly x: number; readonly soft: number }
@@ -549,7 +561,7 @@ const crotchAt = (breadth: number, section: Cross): Cross => ({ breadth, depth: 
  * The body's measures from a table, not a scale: each length is a cited fraction of the stature (joint-centre rows for bones, surface rows for widths), the
  * head and limbs follow the age by declared estimates, the trunk takes the remainder so the stack closes on the stature, and `build` moves girths and mass only.
  */
-export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscularity = 'medium' }: BodyMeasuresInput): BodyMeasures => {
+export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscularity = 'medium', fatDistribution = sex === 'male' ? 'android' : 'gynoid' }: BodyMeasuresInput): BodyMeasures => {
   const build = requestedBuild ?? buildMedianOf(age)
   if (!Number.isFinite(stature) || stature <= 0) throw new RangeError(`stature ${String(stature)} must be a positive number of metres`)
   if (!Number.isFinite(age) || age < 0) throw new RangeError(`age ${String(age)} must be a non-negative number of years`)
@@ -577,12 +589,13 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const forearm = limb('forearm', arm)
   const cervicaleHeight = H - headAboveJoint - neck
   const S = sectionTable
+  if (!FAT_DISTRIBUTIONS.includes(fatDistribution)) throw new RangeError(`fatDistribution ${String(fatDistribution)} must be one of ${FAT_DISTRIBUTIONS.join(', ')}`)
   if (!(muscularity in S.muscularity)) throw new RangeError(`muscularity ${String(muscularity)} must be one of ${MUSCULARITIES.join(', ')}`)
   const bmi = bmiOfBody(sex, age, build)
   const normalBmi = normalBmiOf(sex)
   const muscleStep = S.muscularity[muscularity]
   // the class curves are read at the adult-equivalent BMI: the normal-class BMI times the fatness over the median body of the age (the BMI itself for an adult)
-  const who: Who = { sex, age, stature: H, bmi: (normalBmi * bmi) / bmiRangeOf(sex, age).p50, muscleStep }
+  const who: Who = { sex, age, stature: H, bmi: (normalBmi * bmi) / bmiRangeOf(sex, age).p50, muscleStep, fatSex: FAT_SEX[fatDistribution] }
   // bone sites: the normal-class build and no muscle, whatever the body
   const bone: Who = { ...who, bmi: normalBmi, muscleStep: 0 }
   const v = (key: string): number => measureOf(key, who)
@@ -843,6 +856,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     age,
     build,
     muscularity,
+    fatDistribution,
     ankleHeight,
     shank,
     thigh,
