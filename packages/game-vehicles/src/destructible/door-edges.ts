@@ -104,6 +104,8 @@ export function startDoorEdges(host: DoorEdgeHost, piv: Object3D, z: DamageZone,
         if (!hit) return null
         const obj = hit.object as Obj
         const at = hit.point.clone().applyMatrix4(toVehicle).z
+        // a ray through an opening reaches the other side of the car: what stands there (its skin, cut by a door torn off it or not yet, burnt dark or not) is no skin of this door
+        if (side * at < 0) return null
         const dark = (obj.material?.color?.getHSL({ h: 0, s: 0, l: 0 }).l ?? 1) < DOOR_LINER_DARK
         if (onWheel(obj) || (dark && !obj.userData.doorShell)) return Number.NaN
         return Math.abs(at - flat) < DOOR_EDGE_REACH ? at : null
