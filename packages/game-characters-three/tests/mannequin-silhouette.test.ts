@@ -141,12 +141,22 @@ describe('the outline of the body from the chest to the knee', () => {
     expect(over, `${id}: the mid thigh stands ${(over * 1000).toFixed(1)} mm out of the line from the gluteal furrow to the knee station`).toBeLessThanOrEqual(TOLERANCE)
   }, 120_000)
 
-  it.each(BODIES)('seen from the front, one thigh at the knee station is as broad as its sourced section (the lower thigh girth, at least the femoral condyles), for "%s"', (id, body) => {
+  it.each(BODIES.filter(([, body]) => body.age >= 18))('seen from the front, one thigh at the knee station is as broad as the ANSUR II lower thigh girth of its BMI gives it, for "%s"', (id, body) => {
     const { rows, measures } = outlineOf(body)
     const y = thighLevels(measures).knee
     const row = rows.reduce((a, r) => (Math.abs(r.y - y) < Math.abs(a.y - y) ? r : a))
-    const breadth = measures.sections.thigh.distal.breadth / Math.cos((measures.legRestAbduction * Math.PI) / 180)
-    expect(Math.abs(row.half - row.inner - breadth), `${id}: the thigh at the knee station y ${y.toFixed(3)}: ${((row.half - row.inner) * 1000).toFixed(1)} mm against the section ${(breadth * 1000).toFixed(1)} mm`).toBeLessThanOrEqual(2 * TOLERANCE)
+    const { distal } = measures.sections.thigh
+    // the sourced girth, read here from the survey's own numbers: the class means of lowerthighcircumference (linear between the class centres) at the body's BMI, at its stature, with
+    // the strong step's muscle (the thigh's); the section's declared aspect turns it into a breadth (girth over breadth is the same at any size of one ellipse)
+    const { adult, bmi, muscle, referenceStatureMm } = ANTHROPOMETRY_REFERENCE.body
+    const by = adult.lowerThighCirc![measures.sex].byBmi!
+    const centres = bmi.classCentres[measures.sex]
+    const x = Math.max(bmi.floor[measures.sex], pure.bmiOfBody(measures.sex, measures.age, measures.build))
+    const i = x <= centres[1]! ? 0 : x <= centres[2]! ? 1 : 2
+    const classMean = by[i]! + ((by[i + 1]! - by[i]!) * (x - centres[i]!)) / (centres[i + 1]! - centres[i]!)
+    const girth = (classMean / 1000) * ((measures.stature * 1000) / referenceStatureMm[measures.sex]) * (measures.muscularity === 'strong' ? (muscle[measures.sex].thighCirc ?? 1) : 1)
+    const breadth = ((distal.breadth * girth) / distal.girth) / Math.cos((measures.legRestAbduction * Math.PI) / 180)
+    expect(Math.abs(row.half - row.inner - breadth), `${id}: the thigh at the knee station y ${y.toFixed(3)}: ${((row.half - row.inner) * 1000).toFixed(1)} mm against the survey's ${(breadth * 1000).toFixed(1)} mm (girth ${(girth * 1000).toFixed(0)} mm)`).toBeLessThanOrEqual(2 * TOLERANCE)
   }, 120_000)
 
   it.each(BODIES)('seen from the side, has one lumbar curve and one buttock behind, and at most the belly and the front of the thigh in front, for "%s"', (id, body) => {
