@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 
 /**
- * "What is drawn is solid": points of every visible mesh of a scene, sampled by area with a fixed seed, are asked to the destruction world (a short ray against the face) and, where a
+ * "What is drawn is solid": points of every visible mesh of a scene, sampled by area with a fixed seed of its group, are asked to the destruction world (a short ray against the face) and, where a
  * walking body would be, to the host's blockers. Asked of the world and never of `userData`, so a mesh with no part and a group nobody registered both show.
  */
 export type DrawnGroup = {
@@ -25,6 +25,11 @@ export type MeasureDrawnParams = {
   readonly pointsPerGroup?: number
 }
 
+/**
+ * Points sampled in each group. At 120 a group near the tolerance or near a debt's `atMost` passed or failed by the draw (the compact pickup read 9% to 20%,
+ * the street trees 26% to 39%); at 1000 the failing groups are the same as at 6000.
+ */
+const POINTS_PER_GROUP = 1000
 /** A ray comes from this far out of the face and reads 6 cm past the drawn point: it finds nothing when a shot at that point passes through. */
 const RAY_OUT = 0.25
 const RAY_REACH = 0.31
@@ -43,6 +48,9 @@ function seeded(seed: number): () => number {
     return state / 4294967296
   }
 }
+
+/** Each group draws its own points: what is drawn besides it does not move them. */
+const seedOfGroup = (seed: number, name: string): number => [...name].reduce((hash, char) => (Math.imul(hash, 31) + char.charCodeAt(0)) | 0, seed)
 
 /** The name a drawn mesh is reported under: the nearest `namespace:name` of its ancestors, else the outermost named one with the mesh's own. */
 export function groupNameOf(mesh: THREE.Object3D, root: THREE.Object3D): string {
@@ -102,13 +110,13 @@ function collectGroups(roots: readonly THREE.Object3D[], ignore: readonly RegExp
   return groups
 }
 
-export function measureDrawn({ roots, world, blocked, ignore = [], seed = 1, pointsPerGroup = 120 }: MeasureDrawnParams): Map<string, DrawnGroup> {
-  const random = seeded(seed)
+export function measureDrawn({ roots, world, blocked, ignore = [], seed = 1, pointsPerGroup = POINTS_PER_GROUP }: MeasureDrawnParams): Map<string, DrawnGroup> {
   const triangle = new THREE.Triangle()
   const point = new THREE.Vector3()
   const normal = new THREE.Vector3()
   const result = new Map<string, DrawnGroup>()
   for (const [name, triangles] of collectGroups(roots, ignore)) {
+    const random = seeded(seedOfGroup(seed, name))
     let total = 0
     for (const entry of triangles) total += entry.area
     const group: DrawnGroup = { points: 0, unowned: 0, walkPoints: 0, open: 0 }

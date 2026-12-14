@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createDestruction } from '../src'
-import type { JointSpec, PartSpec } from '../src'
+import type { DestructibleSpec, JointSpec, PartSpec } from '../src'
 
 /**
  * A loose piece of brickwork (bricks as parts on mortar joints, as the household's barbecues, fireplaces and gourmet counters are laid) that lands hard does not
@@ -64,5 +64,24 @@ describe('laid masonry landing hard comes apart at its mortar', () => {
     const id = world.add(spec, { id: 'panel' })
     world.stopMotion(id, 5000, [0, -1, 0], 'fall')
     expect(world.state(id)!.groups.length).toBe(1)
+  })
+
+  it('a piece cut off a wall of brick parts takes its anchored course with it and still comes apart where it lands', () => {
+    const world = createDestruction({ seed: 7 })
+    const brick = (column: number, row: number): string => `brick_${row}_${column}`
+    const spec: DestructibleSpec = { name: 'brick wall', parts: [], joints: [] }
+    for (let row = 0; row < 4; row++)
+      for (let column = 0; column < 4; column++) {
+        spec.parts.push({ id: brick(column, row), material: 'brick', shape: { kind: 'box', size: [1.25, 0.5, 0.2] }, position: [column * 1.25, 0.25 + row * 0.5, 0], anchored: row === 0 })
+        if (column > 0) spec.joints!.push({ a: brick(column - 1, row), b: brick(column, row), kind: 'mortar' })
+        if (row > 0) spec.joints!.push({ a: brick(column, row - 1), b: brick(column, row), kind: 'mortar' })
+      }
+    const id = world.add(spec, { id: 'wall' })
+    // the two middle columns go: the right one is cut off with its own anchored brick
+    for (let row = 0; row < 4; row++) for (const column of [1, 2]) world.hitPart(id, brick(column, row), { type: 'explosive', point: [column * 1.25, 0.25 + row * 0.5, 0], energy: 1e7, radius: 0.05 })
+    const piece = world.splitGroup(id, 1)
+    expect(world.anchoredParts(piece).length).toBeGreaterThan(0)
+    world.stopMotion(piece, 5000, [0, -1, 0], 'fall')
+    expect(world.state(piece)!.groups.length).toBeGreaterThan(1)
   })
 })

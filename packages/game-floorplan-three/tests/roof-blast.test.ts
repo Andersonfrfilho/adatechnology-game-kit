@@ -17,12 +17,15 @@ const staged = (world: ReturnType<typeof createDestruction>): House => houseOf(p
 const isTimber = (id: string): boolean => /^roof_(timber|batten):/.test(id)
 const gapBetween = (a: Part, b: Part): number => Math.hypot(Math.max(0, b.aabb[0] - a.aabb[2], a.aabb[0] - b.aabb[2]), Math.max(0, b.y0 - a.y1, a.y0 - b.y1), Math.max(0, b.aabb[1] - a.aabb[3], a.aabb[1] - b.aabb[3]))
 
-/** The middle of the tiles of side a of the roof, in the house's space: a charge laid on them. */
+/**
+ * The middle of side a of the roof in plan, in the house's space: a charge laid on the tiles drawn there, met by a ray from above. A patch's `y0`/`y1`
+ * are those of its own row up the slope, so the eave row's height over the middle of the slope is under the roof.
+ */
 const chargeOnTiles = (house: House): Vec3 => {
   const tiles = house.structure.parts.filter((p) => p.role === 'roof' && p.id.startsWith('roof_a_'))
   const u = (Math.min(...tiles.map((p) => p.aabb[0])) + Math.max(...tiles.map((p) => p.aabb[2]))) / 2
   const v = (Math.min(...tiles.map((p) => p.aabb[1])) + Math.max(...tiles.map((p) => p.aabb[3]))) / 2
-  return [u, (tiles[0]!.y0 + tiles[0]!.y1) / 2 + 0.15, v]
+  return [u, drawnRoofAt(house, meshesOf(house), u, v)!.y + 0.15, v]
 }
 
 /** The same point of side a in plan, laid on the drawn timber there: on the highest log of the frame under it (the battens under the tiles). */
