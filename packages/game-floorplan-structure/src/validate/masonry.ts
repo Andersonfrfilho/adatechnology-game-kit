@@ -1,5 +1,6 @@
 import { getAssembly } from '@adatechnology/game-destruction'
 
+import { isLotPart } from '../lot-parts'
 import { GROUND } from '../types'
 import type { Structure, StructurePart } from '../types'
 import { MAX_PILLAR_SPACING, STRUCTURAL_VIOLATION } from './codes'
@@ -36,7 +37,7 @@ export const isOverOpening = (part: StructurePart, structure: Pick<Structure, 's
   structure.supports.some((s) => s.part === part.id && s.on.startsWith('lintel_'))
 
 export function isMasonryWall(part: StructurePart): boolean {
-  if (!part.id.startsWith('wall_') || !part.assembly || (part.role !== 'wall' && part.role !== 'partition')) return false
+  if (!(part.id.startsWith('wall_') || part.id.startsWith('lot_wall_')) || !part.assembly || (part.role !== 'wall' && part.role !== 'partition')) return false
   const units = getAssembly(part.assembly)?.units
   return units !== undefined && units.mortar !== 'concrete'
 }
@@ -51,7 +52,11 @@ const onLine = (wall: WallLine, point: readonly [number, number], slack = 0): bo
 /** What the end of a wall meets: another wall end at a corner, the side of another wall (a T), the next wall on the same line, or nothing (a free end, a door jamb). */
 function endKind(wall: WallLine, along: number, others: readonly WallLine[]): 'corner' | 'junction' | 'continued' | 'free' {
   const point = pointOf(wall, along)
-  const meeting = others.filter((other) => onLine(other, point))
+  const face = pointOf(wall, along + (along === wall.from ? -wall.half : wall.half))
+  // the lot's walls stop at the face of the wall they meet instead of running into it (`structure/lot-walls`)
+  const meets = (other: WallLine): boolean =>
+    onLine(other, point) || (isLotPart(wall.part) && other.alongU !== wall.alongU && (onLine(other, point, 2 * other.half) || onLine(other, face)))
+  const meeting = others.filter(meets)
   const across = meeting.filter((other) => other.alongU !== wall.alongU)
   const continued = meeting.length > across.length
   if (!across.length) return continued ? 'continued' : 'free'
@@ -84,19 +89,22 @@ function pointViolations(context: WallContext, others: readonly WallLine[]): Str
   }
   for (const other of others) {
     if (other.alongU === wall.alongU) continue
-    for (const end of [other.from, other.to]) {
+    for (const [end, outward] of [[other.from, -other.half], [other.to, other.half]] as const) {
       const point = pointOf(other, end)
       const at = alongOfPoint(wall, point)
-      if (!onLine(wall, point) || at <= wall.from + AT_POINT || at >= wall.to - AT_POINT || covered(at)) continue
+      const reaches = onLine(wall, point) || (isLotPart(wall.part) && onLine(wall, pointOf(other, end + outward)))
+      if (!reaches || at <= wall.from + AT_POINT || at >= wall.to - AT_POINT || covered(at)) continue
       out.push({ code: STRUCTURAL_VIOLATION.WALL_JUNCTION_WITHOUT_PILLAR, part: wall.part.id, message: `${other.part.id} meets ${wall.part.id} at ${at.toFixed(2)} m along with no pillar there` })
     }
   }
   const line = [...stations].sort((a, b) => a - b)
+  // a wall that declares its own pillar spacing (a free wall with no slab over it) is held to it, never past the kit's limit
+  const most = Math.min(wall.part.spacing ?? MAX_PILLAR_SPACING, MAX_PILLAR_SPACING)
   for (let k = 1; k < line.length; k++) {
     const gap = masonryBetween(line[k - 1]!, line[k]!, context.windows)
-    if (gap > MAX_PILLAR_SPACING + TOLERANCE) out.push({ code: STRUCTURAL_VIOLATION.WALL_SPAN_WITHOUT_PILLAR, part: wall.part.id, message: `${wall.part.id} runs ${gap.toFixed(2)} m between pillars (at most ${MAX_PILLAR_SPACING} m)` })
+    if (gap > most + TOLERANCE) out.push({ code: STRUCTURAL_VIOLATION.WALL_SPAN_WITHOUT_PILLAR, part: wall.part.id, message: `${wall.part.id} runs ${gap.toFixed(2)} m between pillars (at most ${most} m)` })
   }
-  if (!line.length && wall.to - wall.from > MAX_PILLAR_SPACING) out.push({ code: STRUCTURAL_VIOLATION.WALL_SPAN_WITHOUT_PILLAR, part: wall.part.id, message: `${wall.part.id} runs ${(wall.to - wall.from).toFixed(2)} m with no pillar` })
+  if (!line.length && wall.to - wall.from > most) out.push({ code: STRUCTURAL_VIOLATION.WALL_SPAN_WITHOUT_PILLAR, part: wall.part.id, message: `${wall.part.id} runs ${(wall.to - wall.from).toFixed(2)} m with no pillar` })
   return out
 }
 
@@ -109,7 +117,9 @@ function bondBeamViolations(context: WallContext, structure: Pick<Structure, 'pa
   for (const pillar of pillars) {
     // the beam is over the pillar where their plan boxes overlap (a long pillar at a wall's end carries the beam over part of its length)
     const [p0, q0, p1, q1] = pillar.aabb
-    const over = beams.filter((b) => Math.min(p1, b.aabb[2]) - Math.max(p0, b.aabb[0]) > TOLERANCE && Math.min(q1, b.aabb[3]) - Math.max(q0, b.aabb[1]) > TOLERANCE)
+    // at a corner of the lot's wall the bond beam that stops at the other's face sits on the pillar by the few centimetres it stands out of it
+    const least = isLotPart(pillar) ? 0.01 : TOLERANCE
+    const over = beams.filter((b) => Math.min(p1, b.aabb[2]) - Math.max(p0, b.aabb[0]) > least && Math.min(q1, b.aabb[3]) - Math.max(q0, b.aabb[1]) > least)
     const carries = over.some((b) => pillar.y1 >= b.y0 - TOLERANCE && structure.supports.some((s) => s.part === b.id && s.on === pillar.id && s.bears !== false))
     if (!carries) out.push({ code: STRUCTURAL_VIOLATION.PILLAR_DOES_NOT_REACH_BOND_BEAM, part: pillar.id, message: `${pillar.id} stops at ${pillar.y1} m and does not carry the bond beam of ${wall.part.id}` })
   }
@@ -141,11 +151,12 @@ export function masonryViolations(structure: Pick<Structure, 'parts' | 'supports
       out.push({ code: STRUCTURAL_VIOLATION.MISSING_GROUND_BEAM, part: part.id, message: `${part.id} stands on the soil with no ground beam under it` })
     if (!part.exterior || isOverOpening(part, structure)) continue
     const wall = lineOf(part)
+    // the lot's wall and the house's walls confine themselves: neither stands on the other's pillars
     // a pillar of the next wall on the line, standing just past this one's end, confines this end too
-    const pillars = columns.filter((c) => c.floor === part.floor && onLine(wall, centre(c), AT_POINT) && Math.min(c.y1, part.y1) - Math.max(c.y0, part.y0) > 0.5)
+    const pillars = columns.filter((c) => isLotPart(c) === isLotPart(part) && c.floor === part.floor && onLine(wall, centre(c), AT_POINT) && Math.min(c.y1, part.y1) - Math.max(c.y0, part.y0) > Math.min(0.5, (part.y1 - part.y0) / 2))
     const windows = structure.openings.filter((o) => o.wall === part.id).map((o): [number, number] => [o.from, o.to])
     const context: WallContext = { wall, pillars, stations: pillars.map((p) => alongOfPoint(wall, centre(p))), windows }
-    const others = walls.filter((w) => w !== part && w.floor === part.floor).map(lineOf)
+    const others = walls.filter((w) => w !== part && isLotPart(w) === isLotPart(part) && w.floor === part.floor).map(lineOf)
     out.push(...pointViolations(context, others), ...bondBeamViolations(context, structure))
   }
   return out

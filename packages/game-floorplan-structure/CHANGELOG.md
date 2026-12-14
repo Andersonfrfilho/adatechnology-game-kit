@@ -1,5 +1,13 @@
 # @adatechnology/game-floorplan-structure
 
+## 6.4.1
+
+### Patch Changes
+
+- f590d20: O forro e a testeira do beiral ficam pregados nos caibros (o pano do telhado sobre eles, ou o telhado da estrutura quando a planta não tem panos, como a barraca),
+  não na cinta do beiral: com as etapas de construção a cinta não é desenhada e, na barraca, o forro, a testeira e a calha caíam sozinhos. A cumeeira e o espigão
+  assentam nos dois panos em que se apoiam. A arandela externa só é desenhada (e ligada) onde há parede da estrutura para segurá-la.
+
 ## 6.4.0
 
 ### Minor Changes

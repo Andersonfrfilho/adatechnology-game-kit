@@ -1,8 +1,11 @@
 import { engine } from '@adatechnology/game-floorplan'
 import { register as registerResidential } from '@adatechnology/game-floorplan-residential'
-import { register as registerStructure, validateSpec, validateStructure } from '@adatechnology/game-floorplan-structure'
+import { LOT_WALL_PILLAR_SPACING, register as registerStructure, validateSpec, validateStructure } from '@adatechnology/game-floorplan-structure'
 import type { SourceDoor, Structure } from '@adatechnology/game-floorplan-structure'
 import { describe, expect, it } from 'vitest'
+
+import { lotWallFaults } from '../../../test-support/lot-wall-faults'
+import type { LotPlan } from '../../../test-support/lot-wall-faults'
 
 import { buildOfficeTower, commercialTemplateIds, register } from '../src'
 
@@ -28,4 +31,17 @@ describe('commercial construction', () => {
   it('office_tower: the frame, core and piles reach the ground with NBR 6118 sections', () => {
     expect(validateSpec(buildOfficeTower({ storeys: 20 }))).toEqual([])
   }, 180000)
+})
+
+/** The lot's wall is confined masonry whatever the building is made of (CLAUDE.md §11). */
+describe('commercial lot wall construction', () => {
+  for (const id of BUILDINGS) {
+    it(`${id}: the lot's wall on seeds ${SEEDS[0]}-${SEEDS[SEEDS.length - 1]}`, () => {
+      for (const seed of SEEDS) {
+        const plan = engine.generate(id, { seed, lotWalls: true }) as unknown as LotPlan<Structure, SourceDoor>
+        expect(lotWallFaults(plan, LOT_WALL_PILLAR_SPACING), `${id} seed ${seed}`).toEqual([])
+        expect(validateStructure(plan.structure, { doors: plan.doors }), `${id} seed ${seed}`).toEqual([])
+      }
+    })
+  }
 })

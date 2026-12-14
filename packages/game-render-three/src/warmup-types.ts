@@ -74,6 +74,8 @@ export type WarmupContext = {
   readPixels?(x: number, y: number, width: number, height: number, format: number, type: number, pixels: Uint8Array): void
   getParameter(parameter: number): unknown
   readonly MAX_FRAGMENT_UNIFORM_VECTORS: number
+  /** The samples of the bound framebuffer: the warm-up's stand-in for the canvas takes the same. */
+  readonly SAMPLES?: number
   linkProgram(program: WebGLProgram): void
   readonly LINK_STATUS?: number
   getProgramParameter?(program: WebGLProgram, parameter: number): unknown

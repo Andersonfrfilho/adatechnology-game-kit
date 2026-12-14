@@ -1,11 +1,14 @@
 import { engine } from '@adatechnology/game-floorplan'
 import { createDestruction } from '@adatechnology/game-destruction'
 import type { DestructionEvent } from '@adatechnology/game-destruction'
-import { GROUND, register as registerStructure, slabsOffSupport, toDestructibleSpec, validateSpec, validateStructure } from '@adatechnology/game-floorplan-structure'
+import { GROUND, LOT_WALL_PILLAR_SPACING, register as registerStructure, slabsOffSupport, toDestructibleSpec, validateSpec, validateStructure } from '@adatechnology/game-floorplan-structure'
 import type { SourceDoor, Structure } from '@adatechnology/game-floorplan-structure'
 import { describe, expect, it } from 'vitest'
 
-import { buildResidentialTower, register, residentialTemplateIds } from '../src'
+import { lotWallFaults } from '../../../test-support/lot-wall-faults'
+import type { LotPlan } from '../../../test-support/lot-wall-faults'
+
+import { buildResidentialTower, register, residentialStyles, residentialTemplateIds } from '../src'
 
 register(engine, { region: 'br' })
 registerStructure(engine)
@@ -60,4 +63,27 @@ describe('residential construction', () => {
       expect(standing.length).toBeGreaterThan(parts.length / 2)
     })
   }
+})
+
+/** The lot's wall is confined masonry too (CLAUDE.md §11), with its pillars closer than a house's. */
+describe('residential lot wall construction', () => {
+  for (const id of HOUSES) {
+    it(`${id}: ground beam, pillars, brick and bond beam round the lot, on every style`, () => {
+      for (const style of residentialStyles) {
+        for (const seed of SEEDS) {
+          const plan = engine.generate(id, { seed, style: style.id, lotWalls: true }) as unknown as LotPlan<Structure, SourceDoor>
+          if (!plan.lot?.perimeter.some((piece) => piece.type !== 'fence')) continue
+          const label = `${id} ${style.id} seed ${seed}`
+          expect(plan.structure.parts.filter((part) => part.id.startsWith('lot_wall_')).length, label).toBeGreaterThan(0)
+          expect(lotWallFaults(plan, LOT_WALL_PILLAR_SPACING), label).toEqual([])
+          expect(validateStructure(plan.structure, { doors: plan.doors }), label).toEqual([])
+        }
+      }
+    })
+  }
+
+  it('is not in a generated plan before game-floorplan-three draws it (nothing invisible collides)', () => {
+    const plan = engine.generate(HOUSES[0]!, { seed: 1 }) as unknown as LotPlan<Structure, SourceDoor>
+    expect(plan.structure.parts.filter((part) => part.id.startsWith('lot_'))).toEqual([])
+  })
 })

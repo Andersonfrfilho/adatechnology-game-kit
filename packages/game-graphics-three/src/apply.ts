@@ -4,6 +4,12 @@ import type { EffectiveGraphics, ShadowLevel, ViewDistance } from '@adatechnolog
 /** The far plane of each view distance, metres (default 60, 140 and 300). */
 export const VIEW_DISTANCE_METERS: Readonly<Record<ViewDistance, number>> = { short: 60, medium: 140, long: 300 }
 
+/**
+ * The sun's shadow bias under `off`: it puts every fragment past the far plane of the shadow box, so the shader lights it without reading the map. A bias is a
+ * uniform; turning `castShadow` or the shadow map off instead changes the lights' program key, and three links every lit program again in the middle of the game.
+ */
+const UNSHADOWED_BIAS = Number.MAX_SAFE_INTEGER
+
 export interface GraphicsViewOptions {
   readonly renderer: THREE_NS.WebGLRenderer
   readonly camera: THREE_NS.PerspectiveCamera
@@ -68,6 +74,7 @@ export function createGraphicsView(options: GraphicsViewOptions): GraphicsView {
   // the shadow camera's right, up and back axes (three's lookAt from the sun to its target, world up): the map's texel grid lies in the first two
   const lightAxes = sunOffset && sunOffset.lengthSq() > 0 ? shadowCameraAxes(sunOffset) : null
   const followPoint = sunOffset ? sunOffset.clone() : null
+  const bias = sun ? sun.shadow.bias : 0
   let shadows: ShadowLevel | null = null
   let applied: GraphicsView['applied'] = null
 
@@ -86,10 +93,15 @@ export function createGraphicsView(options: GraphicsViewOptions): GraphicsView {
   const setShadows = (level: ShadowLevel): void => {
     if (level === shadows) return
     shadows = level
-    // off: no caster and no shadow pass (the lights' state changes, so three links the programs again without the shadow)
-    renderer.shadowMap.enabled = level !== 'off'
-    if (!sun) return
-    sun.castShadow = level !== 'off'
+    if (!sun) {
+      renderer.shadowMap.enabled = level !== 'off'
+      return
+    }
+    // the lights' state is the same at every level (nothing links again): `off` stops the shadow pass and the reading of the map through uniforms and flags
+    renderer.shadowMap.enabled = true
+    sun.castShadow = true
+    sun.shadow.autoUpdate = level !== 'off'
+    sun.shadow.bias = level === 'off' ? UNSHADOWED_BIAS : bias
     if (level === 'off') return
     setMap(mapSize[level])
     if (level === 'all') {
