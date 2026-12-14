@@ -30,6 +30,7 @@ import { WALL_BOX, wallBehindOf, wallBoxExtent } from '../utilities/wall-box.js'
 import type { Aabb } from '../house/solids.js';
 
 import type * as THREE_NS from 'three';
+import { isLotPart } from '@adatechnology/game-floorplan-structure';
 import type { Outbuilding, Structure } from '@adatechnology/game-floorplan-structure';
 import type { ApartmentBuilding, BoxCollider, DoorLeaf, Eye, HouseInstance, HouseRecord, InteractionTarget, InteractivePiece, Kernel, KernelBuildBuild, KitTargetOptions, LightRequest, Rect, Shared } from '../kernel-types.js';
 import type { BuildOptions, Damageable, House, HouseFurnitureCollider, HouseInteractable, HousePart, HousePoint, HouseTargetOptions } from '../types.js';
@@ -130,13 +131,19 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
         const opts: BuildOptions = options || {};
         const r = withLaidConduits(applyOutbuildings(r0), !!(opts.constructionStages || opts.constructionLevel != null)); // R43: the outbuilding (res.outbuildings) enters the plan the SDK draws as a room, walls, door, windows and items; res.r stays the original plan
         const t0 = performance.now();
+        // the lot's wall parts go into the world only where this renderer draws them: not in the Visor's scene, nor when the game brings its own wall (§12)
+        const planStructure = r0.structure as Structure | undefined;
+        const visorOptions = opts.gutters === 'visor' && opts.eave === 'visor' && opts.wallCorners === 'visor' && opts.ceilings === 'visor';
+        const houseStructure = planStructure && { ...planStructure, parts: planStructure.parts.filter((p) => !isLotPart(p)), supports: planStructure.supports.filter((s) => !s.part.startsWith('lot_')) };
+        const drawsLot = !opts.noPerimeter && !visorOptions && !!r0.lot;
+        const drawnStructure = drawsLot ? planStructure : houseStructure;
         const h: HouseInstance = { ctx: { mv: props, types: TYPES } as HouseInstance['ctx'], inter: newInteractiveState(), state: opts.state || newState(), mirrors: newMirrorState(), quality: opts.quality === 'game' || opts.quality === 'high' ? opts.quality : (cfg.quality === 'game' ? 'game' : 'high'), lodCurrent: 0, lodMin: 0 } as Omit<HouseInstance, 'houseGroup'> as HouseInstance; /* the groups come at the end of the build */
         enter(h);
         cursor.accs.clear(); LIGHTS.length = 0;
         const pr: NonNullable<BuildOptions['building']> & { showIt?: boolean } = opts.building || {};
         shared.ctx.r = r; shared.ctx.colors = r.colors as unknown as Record<string, number>; shared.ctx.cut = !!opts.cut; shared.ctx.night = !!opts.night; shared.ctx.labels = []; shared.ctx.colliders = []; shared.ctx.stairs = []; shared.ctx.noTerrain = opts.terrain === false; shared.ctx.noGroundSurfaces = opts.groundSurfaces === false; shared.ctx.serviceFrom = opts.serviceFrom ?? null;
         shared.ctx.roomById = {}; for (const c of r.rooms) shared.ctx.roomById[c.id] = c;
-        shared.ctx.pieces = new Map(); shared.ctx.pieceObjects = new Map(); shared.ctx.structureIndex = {}; for (const e of (r0.structure as Structure | undefined)?.parts || []) shared.ctx.structureIndex[e.id] = e; { const view = shared.ctx.panelView = panelViewOf(r0.structure as Structure | undefined, !!cfg.destruction); shared.ctx.panelsOf = new Map(); for (const id of view.replaced) delete shared.ctx.structureIndex[id]; for (const e of view.panels) { shared.ctx.structureIndex[e.id] = e; const l = shared.ctx.panelsOf.get(e.slab as string); if (l) l.push(e); else shared.ctx.panelsOf.set(e.slab as string, [e]); } } shared.ctx.panes = (r0.roof as { panes?: BuildContextPanes } | undefined)?.panes || []; shared.ctx.noPiece = false;
+        shared.ctx.pieces = new Map(); shared.ctx.pieceObjects = new Map(); shared.ctx.structureIndex = {}; for (const e of houseStructure?.parts || []) shared.ctx.structureIndex[e.id] = e; shared.ctx.lotStructure = { parts: (drawsLot ? planStructure?.parts.filter(isLotPart) : undefined) ?? [], supports: planStructure?.supports ?? [] }; { const view = shared.ctx.panelView = panelViewOf(houseStructure, !!cfg.destruction); shared.ctx.panelsOf = new Map(); for (const id of view.replaced) delete shared.ctx.structureIndex[id]; for (const e of view.panels) { shared.ctx.structureIndex[e.id] = e; const l = shared.ctx.panelsOf.get(e.slab as string); if (l) l.push(e); else shared.ctx.panelsOf.set(e.slab as string, [e]); } } shared.ctx.panes = (r0.roof as { panes?: BuildContextPanes } | undefined)?.panes || []; shared.ctx.noPiece = false;
         cursor.separate = opts.pieces === 'meshes'; cursor.pc = null; shared.ctx.showPillars = opts.pillars !== 'hidden'; shared.ctx.baseboardBand = opts.baseboard === 'band'; shared.ctx.fittedWindows = opts.windows !== 'visor'; shared.ctx.windowFrame = opts.windowFrame; shared.ctx.segmentLimits = { ...DEFAULT_SEGMENT_LIMITS, ...opts.segmentLimits }; shared.ctx.visorGutters = opts.gutters === 'visor'; shared.ctx.visorEave = opts.eave === 'visor'; shared.ctx.visorCorners = opts.wallCorners === 'visor'; shared.ctx.visorCeilings = opts.ceilings === 'visor'; shared.ctx.visorScene = shared.ctx.visorGutters && shared.ctx.visorEave && shared.ctx.visorCorners && shared.ctx.visorCeilings; shared.ctx.occupied = []; shared.ctx.slabOpenings = []; shared.ctx.floorFinishes = []; shared.ctx.paving = []; shared.ctx.baseboards = []; shared.ctx.blockLaid = undefined; shared.ctx.unitGround = undefined; shared.ctx.lotWalls = []; shared.ctx.wallBoxShifts = new Map(); shared.ctx.railBoxes = [];
         shared.ctx.apartment = r.template === 'apartment_modern'; shared.ctx.pa = Math.max(3, Math.min(20, pr.floors != null ? pr.floors : 5)); shared.ctx.pf = Math.max(1, Math.min(shared.ctx.pa, pr.floor != null ? pr.floor : 3)); shared.ctx.pu = Math.max(0, pr.unit != null ? pr.unit : 0);
         shared.ctx.showBuilding = shared.ctx.apartment && (pr.showIt == null ? true : !!pr.showIt);
@@ -260,8 +267,8 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
         if (cs) {
           const bp = buildBlueprintStage(THREE, K.DOC as Document | null, r, rectsOf);
           // the installations first: the bed is laid round their trenches, the masonry with the chases of the runs inside it
-          const instGroup = buildInstallationsStage(THREE, r, shared.ctx.gutterInfo?.drains ?? [], shared.ctx.paving ?? []);
-          const stGroups = buildStructuralStageGroups(THREE, r0.structure as Structure | undefined, (r.outbuildings || []) as readonly Outbuilding[], [...embeddedRunsOf(house), ...wallBoxRunsOf(r, shared.ctx.wallBoxShifts)], shared.ctx.blockLaid ?? [], (instGroup.userData.excavations as readonly GroundExcavation[] | undefined)?.map((e) => e.rect), shared.ctx.slabOpenings);
+          const instGroup = buildInstallationsStage(THREE, { ...r, structure: houseStructure } as typeof r, shared.ctx.gutterInfo?.drains ?? [], shared.ctx.paving ?? []);
+          const stGroups = buildStructuralStageGroups(THREE, houseStructure, (r.outbuildings || []) as readonly Outbuilding[], [...embeddedRunsOf(house), ...wallBoxRunsOf(r, shared.ctx.wallBoxShifts)], shared.ctx.blockLaid ?? [], (instGroup.userData.excavations as readonly GroundExcavation[] | undefined)?.map((e) => e.rect), shared.ctx.slabOpenings);
           // (its rafters clear of the faces of the slabs' edges they pass, finished or bare (the roof goes on before the render), its timbers cut around the water tank standing in the attic and the gutters hung on the eaves)
           const roofFraming = buildRoofFramingStage(THREE, shared.ctx.roofRects || [], undefined, [...(shared.ctx.occupied ?? []), ...bareBoxesOf(THREE, [stGroups.frame, stGroups.masonry])], [...atticKeepOut(THREE, house, Object.values(parts)), ...gutterKeepOut(shared.ctx.gutterInfo?.gutters ?? [])], (t) => { pieceRecord(t.id, ROOF_TIMBER_MATERIAL, null, { holdOn: t.kind === 'post' ? 'floor' : 'wall', holdReach: ROOF_TIMBER_REACH, holdJoint: 'nail', restsOn: t.rests, mass: t.mass, tags: ['roof_timber', t.kind], ...(t.chain.length ? { chain: t.chain } : {}) }); });
           const yardBoxes = instGroup.userData.yardBoxes as THREE_NS.Group | undefined; // a plan with no drains digs no sewer
@@ -271,7 +278,7 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
           }
         }
         markGroups(r, root, parts);
-        const structure = assembleStructure(r0, root), destruction = createHouseDestruction(root, house, structure, parts, colliders, water); h.destruction = destruction; shared.ctx.posePiece = (id: string) => destruction.pose(id); destruction.breach.setLod(h.lodCurrent);
+        const structure = assembleStructure({ ...r0, structure: drawnStructure } as typeof r0, root), destruction = createHouseDestruction(root, house, structure, parts, colliders, water); h.destruction = destruction; shared.ctx.posePiece = (id: string) => destruction.pose(id); destruction.breach.setLod(h.lodCurrent);
         if (cs) {
           currentConstructionLevel = applyConstructionLevel(house, opts.constructionLevel ?? CONSTRUCTION_LEVEL_MAX);
           partStages = partStagesOf(house);

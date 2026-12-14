@@ -3,7 +3,7 @@ import type { Aabb } from './house/solids.js';
 import type { CordPath, ItemBounds } from './furniture/item-bounds.js';
 import type * as THREE_NS from 'three'
 import type { ResultGate, WindowFrame } from '@adatechnology/game-floorplan'
-import type { Outbuilding, StructurePart } from '@adatechnology/game-floorplan-structure'
+import type { Outbuilding, StructurePart, Support } from '@adatechnology/game-floorplan-structure'
 import type { PanelView } from './destruction/panels.js'
 import type { Kernel } from './kernel-types.js'
 import type { SegmentLimits } from './utilities/segments.js'
@@ -731,6 +731,8 @@ export interface BuildContext {
   occupied: Aabb[]
   /** The boxes of the lot's walls (outside the Visor's scene): the house's sidewalk and baseboard are laid round where one meets the house. */
   lotWalls: Aabb[]
+  /** The structure's parts of the lot's wall and its supports; kept out of `structureIndex`, which is the house's. */
+  lotStructure: { readonly parts: readonly StructurePart[]; readonly supports: readonly Support[] }
   /** How far along its wall each box of a switch or an outlet was moved off a wall's end ([du, dv], outside the Visor's scene): its chase in the masonry moves with it. */
   wallBoxShifts?: Map<object, readonly [number, number]>
   /** The boxes of the eaves laid so far (soffits, fascias and bands of the roof's covers, outside the Visor's eave): a later cover's eave keeps out of them. */
