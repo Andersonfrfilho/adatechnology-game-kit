@@ -61,9 +61,15 @@ const advance = (scene: Scene, steps: number): void => {
   }
 }
 
+/** The part comes off through the car's consequence queue: the fixed steps of the game's `update` hand it to the sink. */
+const settleQueue = (scene: Scene): void => {
+  for (let i = 0; i < 40; i++) scene.vehicle.update!(STEP)
+}
+
 const unbolt = (scene: Scene, partId: string): void => {
   const joint = scene.vehicle.model.joints.find((candidate) => candidate.a === partId)!
   expect(scene.vehicle.disassemble!(joint.id, joint.tools[0]!, joint.seconds)).toBe(1)
+  settleQueue(scene)
 }
 
 const doorOf = (scene: Scene): string => scene.vehicle.model.parts.find((part) => part.role === 'door' && part.visual)!.id
@@ -107,6 +113,7 @@ describe('T6.9: parts come off as bodies (design 11)', () => {
 
 const releaseAll = (scene: Scene): void => {
   for (const joint of scene.vehicle.model.joints) if (joint.tools.length > 0) scene.vehicle.disassemble!(joint.id, joint.tools[0]!, joint.seconds)
+  settleQueue(scene)
 }
 
 describe('T6.9: what the part does once it is a body', () => {

@@ -97,6 +97,8 @@ interface Job {
   readonly runHere: () => unknown
   readonly resident: Resident | null
   readonly queuedAt: number
+  /** Counted late already (its worker had not answered when it was due). */
+  lateCounted: boolean
   state: JobState
   /** Workers that died holding it: a job that keeps killing its worker runs here (or fails) instead of killing the next one. */
   crashes: number
@@ -160,7 +162,7 @@ export function createWorkerCoordinator(options: CoordinatorOptions = {}): Worke
 
   const countersOf = (kind: AnyWorkerKind, lane: WorkerLane): KindCounters => {
     let c = counters.get(kind.id)
-    if (!c) counters.set(kind.id, (c = { id: kind.id, lane, submitted: 0, answered: 0, onTime: 0, fallback: 0, dropped: 0, cancelled: 0, failed: 0, workerMs: 0, mainMs: 0, queueMs: 0 }))
+    if (!c) counters.set(kind.id, (c = { id: kind.id, lane, submitted: 0, answered: 0, onTime: 0, fallback: 0, late: 0, dropped: 0, cancelled: 0, failed: 0, workerMs: 0, mainMs: 0, queueMs: 0 }))
     return c
   }
 
@@ -384,6 +386,7 @@ export function createWorkerCoordinator(options: CoordinatorOptions = {}): Worke
       runHere: spec.runHere,
       resident: spec.resident,
       queuedAt: now(),
+      lateCounted: false,
       state: 'queued',
       crashes: 0,
       output: undefined,
@@ -403,13 +406,37 @@ export function createWorkerCoordinator(options: CoordinatorOptions = {}): Worke
     get source() {
       return job.source
     },
+    get ready() {
+      return (job.state === 'done' || job.state === 'settled') && job.source === 'worker' && !job.error
+    },
     collect(at: number): Out {
       if (at < job.dueFrame) throw new Error(`${job.kindId}: collected in frame ${at}, before its due frame ${job.dueFrame}`)
       if (job.state === 'cancelled') throw new WorkerTaskCancelled(job.kindId)
       if (job.state === 'done') finish(job)
-      else if (job.state === 'queued' || job.state === 'running') runOnMain(job)
+      else if (job.state === 'queued' || job.state === 'running') {
+        if (!job.lateCounted) job.counters.late++
+        job.lateCounted = true
+        runOnMain(job)
+      }
       if (job.error) throw job.error
       return job.output as Out
+    },
+    runHere<T>(run: () => T): T {
+      if (job.state === 'queued' || job.state === 'running') {
+        // the worker's answer is thrown away: this thread makes the result
+        unqueue(job)
+        job.state = 'settled'
+        job.source = 'main'
+        job.lateCounted = true
+        job.counters.late++
+        job.counters.fallback++
+      }
+      const started = now()
+      try {
+        return run()
+      } finally {
+        job.counters.mainMs += now() - started
+      }
     },
     cancel(): void {
       if (job.state !== 'queued' && job.state !== 'running') return

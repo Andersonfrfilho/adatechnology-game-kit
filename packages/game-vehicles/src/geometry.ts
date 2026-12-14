@@ -654,6 +654,16 @@ export function installGeometry(kit: Kit) {
     boundsDone.set(geo, found.version)
   }
   const boundsDone = new WeakMap<object, number>()
+  /* The bounds `refreshBounds` would set, made before (`positionBounds`: the box in 0-5, the sphere's centre in 6-8 and radius in 9), for a geometry whose triangle index is complete. */
+  function applyBounds(geo: BufferGeometry, b: ArrayLike<number>) {
+    if (!geo.boundingBox) geo.boundingBox = new THREE.Box3()
+    geo.boundingBox.min.set(b[0], b[1], b[2])
+    geo.boundingBox.max.set(b[3], b[4], b[5])
+    if (!geo.boundingSphere) geo.boundingSphere = new THREE.Sphere()
+    geo.boundingSphere.center.set(b[6], b[7], b[8])
+    geo.boundingSphere.radius = b[9]
+    boundsDone.set(geo, (geo.attributes.position as { version: number }).version)
+  }
   /* Merges geometries (already transformed) into one, for repeated parts such as track links and honeycomb. */
   function mergeGeometries(list: readonly BufferGeometry[]) {
     const pos: number[] = []
@@ -793,7 +803,7 @@ export function installGeometry(kit: Kit) {
     }
   }
 
-  const shared = { roundedBoxGeometry, taper, subdivide, crease, creaseTask, refreshBounds, pathShape, tumble, loftGeometry, hullGeometry, cutGeometry, mergeGeometries, uvProject }
+  const shared = { roundedBoxGeometry, taper, subdivide, crease, creaseTask, refreshBounds, applyBounds, pathShape, tumble, loftGeometry, hullGeometry, cutGeometry, mergeGeometries, uvProject }
 
   Object.assign(I, shared)
 

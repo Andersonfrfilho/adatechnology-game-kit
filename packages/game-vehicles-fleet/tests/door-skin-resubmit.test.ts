@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import type { Mesh, Object3D } from 'three'
-import type { TaskKind, WorkerCoordinator } from '@adatechnology/game-contracts'
-import { buildVehicleItem, createVehicleDestructible } from '@adatechnology/game-vehicles'
+import { BLAST_DENT_FRAME, DOOR_TEAR_FRAMES, buildVehicleItem, createVehicleDestructible } from '@adatechnology/game-vehicles'
 import { fleetVehicleIds } from '../src'
+import { delayedWorkers } from './helpers/delayed-workers'
 import { makeFleetKit } from './helpers/kit'
+import { flyingParticles } from './helpers/particles'
 
-/** Frames between two blasts: each frame gives the event loop a turn, as a frame of the game does, so a job made in it comes back before the next. */
-const GAP = 5
+/** Frames at least between two blasts; the next blast is made once both cars have nothing left to do (the car with no worker takes longer: its kernel runs here, in slices). */
+const GAP = DOOR_TEAR_FRAMES + 10
+const MAX_FRAMES = 800
 
 /**
  * The bytes of every mesh of the car, skins, pieces and grains: what the cut made. Not where the loose pieces lie: the grains and torn leaves a run of
- * blasts throws come to rest elsewhere from car to car even when the job is only made 30 still frames after a cut (the skins they carry are the same bytes).
+ * blasts throws come to rest elsewhere from car to car even when the job is only made 30 still frames after a cut (the skins they carry are the same bytes). Not the sparks of a fire
+ * still in flight (`flyingParticles`): reemitted by the clock, which one is alive at the sampled frame says nothing about the car.
  */
-function digestOf(root: Object3D): string {
+function digestOf(root: Object3D, particles: ReadonlySet<Object3D>): string {
   let h = 2166136261
   const mix = (v: number) => {
     h = Math.imul(h ^ v, 16777619) >>> 0
@@ -20,7 +23,7 @@ function digestOf(root: Object3D): string {
   let meshes = 0
   root.traverse((obj) => {
     const o = obj as Mesh
-    if (!o.isMesh || !o.geometry) return
+    if (!o.isMesh || !o.geometry || particles.has(o)) return
     meshes++
     mix(o.visible ? 1 : 0)
     for (const name of Object.keys(o.geometry.attributes).sort()) {
@@ -34,54 +37,62 @@ function digestOf(root: Object3D): string {
   return `${meshes}:${h}`
 }
 
-/** A coordinator with one worker that answers each job on this thread, as the worker would (the bytes are the kernel's either way). */
-function syncWorkers(): WorkerCoordinator {
-  return {
-    run<I, O>(kind: TaskKind<I, O>, input: I): Promise<O> {
-      return Promise.resolve(kind.run(input))
-    },
-    stats: () => ({ workers: 1, kinds: [] }),
-  } as unknown as WorkerCoordinator
-}
-
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('the doors torn one blast after another take the skins cut over what the doors before them left (CLAUDE.md §14)', () => {
   // one vehicle per test: a test holding the thread for the whole fleet starves vitest's own messages (`Timeout calling onTaskUpdate`)
   const single: Record<string, number> = {}
-  it.each(fleetVehicleIds)('%s: every door torn alone by its blast comes from the cache, and the car ends bit for bit as the doors cut in the frame', async (key) => {
-    const car = async (workers?: WorkerCoordinator) => {
+  it.each(fleetVehicleIds)('%s: every door torn alone by its blast takes the answer of its job on time, and the car ends bit for bit as the doors cut in the frame', async (key) => {
+    // a worker that answers the frame after the job was made, well inside the deadline the car gives it
+    let frame = 0
+    const workers = delayedWorkers(1, () => frame)
+    const car = async (withWorkers: boolean) => {
       const kit = makeFleetKit('en')
       const item = buildVehicleItem(kit, key)
-      const d = createVehicleDestructible(kit, item.vehicle, { id: key, frame: item.root, workers })
+      const d = createVehicleDestructible(kit, item.vehicle, { id: key, frame: item.root, ...(withWorkers ? { workers } : {}) })
       await settle()
       return { item, d }
     }
-    const plain = await car()
-    const cached = await car(syncWorkers())
+    const plain = await car(false)
+    const cached = await car(true)
     const doors = cached.d
       .describe()
       .parts.map((p) => p.id)
       .filter((id) => id.startsWith('door_'))
     single[key] = 0
     for (const door of doors) {
-      const was = cached.d.doorSkinCache()!
+      const was = cached.d.doorTears()!
       for (const X of [plain, cached]) X.d.hit({ type: 'explosive', point: X.d.partWorldCenter(door), energy: 400000, radius: 3 })
-      for (let frame = 0; frame < GAP; frame++) {
+      // the queue's frame, read before each update: the update that takes the snapshot submits the job (`at`; the parts the blast tears off go first), its answer is due `BLAST_DENT_FRAME` after it for the dent, and the cut
+      // hangs in the step the queue gave its skin (never before `DOOR_TEAR_FRAMES`)
+      let at = -1
+      let skinDue = -1
+      let appliedAt = -1
+      let dentAt = -1
+      const idle = (): boolean => [plain, cached].every((X) => X.d.consequences().pending() === 0 && X.d.doorTears()!.pending === 0)
+      for (let step = 1; step <= MAX_FRAMES && (step <= GAP || !idle()); step++) {
+        frame++
+        const now = cached.d.consequences().now()
         for (const X of [plain, cached]) X.d.update!(1 / 60)
         await settle()
+        if (at < 0 && cached.d.doorTears()!.submitted > was.submitted) {
+          at = now
+          skinDue = Math.max(-1, ...cached.d.consequences().schedule().filter((e) => e.kind === 'skin' && e.queued >= at).map((e) => e.step))
+        }
+        if (appliedAt < 0 && cached.d.doorTears()!.applied > was.applied) appliedAt = now
+        if (dentAt < 0 && cached.d.doorTears()!.dents > was.dents) dentAt = now
       }
-      const now = cached.d.doorSkinCache()!
-      // a blast that tore one door or lid alone: the body stood still since the one before it, so its skin was cut ahead over the body as it stands
-      // (a part the job does not cut, like the gate of a bed, is the only miss left); two torn in one blast leave the second to be cut in the frame
-      if (now.cached + now.fallback - was.cached - was.fallback !== 1) continue
+      const now = cached.d.doorTears()!
+      // a blast that tore one door or lid alone: its job was applied within the deadline over the body as it stands (a part the job does not cut, like the gate of a bed,
+      // is not counted); two torn in one blast are two cuts of one job
+      if (now.applied - was.applied !== 1) continue
       single[key]++
-      const missed = Object.entries(now.reasons).filter(([reason, n]) => reason !== 'no-door' && n !== (was.reasons[reason] ?? 0))
-      expect({ door, missed }).toEqual({ door, missed: [] })
+      // the cut is the worker's answer taken on time: the dent and the cut hung by the frame they are due (`latencyFrames`), none made by this thread, none late, no job dropped for a body that changed, none left waiting
+      expect({ door, fallback: now.fallback - was.fallback, late: now.late - was.late, stale: now.stale - was.stale, pending: now.pending, dentOnTime: dentAt > 0 && dentAt <= at + BLAST_DENT_FRAME, cutOnTime: skinDue >= at + DOOR_TEAR_FRAMES && appliedAt > 0 && appliedAt <= skinDue }).toEqual({ door, fallback: 0, late: 0, stale: 0, pending: 0, dentOnTime: true, cutOnTime: true })
     }
     // the pieces' normals are smoothed over the next frames in the frame's cut, at once in the workers': the same once both are done
     for (let frame = 0; frame < 300; frame++) for (const X of [plain, cached]) X.d.update!(1 / 60)
-    expect(digestOf(cached.item.root)).toBe(digestOf(plain.item.root))
+    expect(digestOf(cached.item.root, flyingParticles(cached.item.vehicle))).toBe(digestOf(plain.item.root, flyingParticles(plain.item.vehicle)))
     cached.d.dispose?.()
     plain.d.dispose?.()
   }, 120000)

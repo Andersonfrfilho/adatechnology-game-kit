@@ -94,6 +94,16 @@ export interface TaskHandle<Out> {
   readonly promise: Promise<Out>
   /** Where the collected result came from; `null` before `collect` or the promise settles. */
   readonly source: WorkerResultSource | null
+  /**
+   * Whether the worker's answer is back, so that `collect` returns it at once instead of running the kernel here. Read it to take a result only when it is free
+   * (a coordinator that cannot tell leaves it out: read as false).
+   */
+  readonly ready?: boolean
+  /**
+   * Runs a piece of this job's kernel on this thread (a kernel the caller slices over frames) and counts it as the job's main-thread result: `fallback`, `mainMs`, and `late`
+   * when the worker had not answered. The worker's answer, if it comes, is thrown away. A coordinator that cannot count leaves it out: run the piece directly.
+   */
+  runHere?<T>(run: () => T): T
   /** Drops a job not yet collected: it leaves the queue, or its answer is thrown away. */
   cancel(): void
 }
@@ -115,6 +125,8 @@ export interface WorkerKindStats {
   readonly onTime: number
   /** Results the main thread computed (late worker, crash, no worker). */
   readonly fallback: number
+  /** Jobs whose worker had not answered in the frame they were due (counted once each, whichever thread then made the result). */
+  readonly late: number
   readonly dropped: number
   readonly cancelled: number
   readonly failed: number
@@ -165,6 +177,7 @@ export const WORKER_KIND_ID = {
   WORLD_REGION: 'world.region',
   VEHICLE_HULL_PLAN: 'vehicles.hull-plan',
   VEHICLE_DOOR_SKIN: 'vehicles.door-skin',
+  VEHICLE_DOOR_TEAR: 'vehicles.door-tear',
 } as const
 
 /** Default schedule of the kit's kinds; each kind carries its own copy, a game overrides any of them by id. */
@@ -177,6 +190,8 @@ export const WORKER_KIND_DEFAULTS = {
   [WORKER_KIND_ID.WORLD_REGION]: { lane: 'background', priority: 10, latencyFrames: 10, late: 'drop' },
   [WORKER_KIND_ID.VEHICLE_HULL_PLAN]: { lane: 'build', priority: 120, late: 'keep-waiting' },
   [WORKER_KIND_ID.VEHICLE_DOOR_SKIN]: { lane: 'build', priority: 110, late: 'keep-waiting' },
+  // a torn door's cut after the blast's dent: the leaf leaves in a fixed frame, so the lane is `sim` (the same bytes with or without a worker); 12 frames = 200 ms at 60 Hz, sized from the kernel measured in a real worker (80-93 ms, plus the copy and one turn of the event loop)
+  [WORKER_KIND_ID.VEHICLE_DOOR_TEAR]: { lane: 'sim', priority: 260, latencyFrames: 11, late: 'sync' },
 } as const satisfies Readonly<Record<string, WorkerKindSchedule>>
 
 /** The name of the error an awaited job with a transferred input (`transferAwaitedInput`) rejects with when its worker died holding it. */

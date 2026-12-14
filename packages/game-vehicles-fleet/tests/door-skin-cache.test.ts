@@ -13,6 +13,8 @@ function digestOf(root: Object3D): string {
     h = Math.imul(h ^ v, 16777619) >>> 0
   }
   let meshes = 0
+  // the scene as drawn: a part the car moved since the last frame's matrices were made is read where it is, whichever path made them last
+  root.updateMatrixWorld(true)
   root.traverse((obj) => {
     const o = obj as Mesh
     if (!o.isMesh || !o.geometry) return

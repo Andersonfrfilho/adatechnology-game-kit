@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Mesh, Object3D } from 'three'
 import { buildVehicleItem, createVehicleDestructible } from '@adatechnology/game-vehicles'
 import { makeFleetKit } from './helpers/kit'
+import { flyingParticles } from './helpers/particles'
 
 const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_front', 'lid', 'fender_front_left', 'bumper_rear', 'door_rear_left']
 /* digest of the geometry of the sedan after those panels were torn off and the smoothing finished, taken before the cut and the decals used the box of the panel.
@@ -44,10 +45,23 @@ const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_fron
    blast decided the doors it tears off before its dent (blast-tear.ts): the four doors torn here take their skin off the body before the dent and
    the dent bends the pieces with it, instead of cutting a body already dented; what hangs on each hinge is measured on the undented side: 923 to
    924 nodes. Retaken when the lid it tears off was decided with the doors too, and came off the body before the dent (the dent bends it with the body): 924 to
-   923 nodes. */
-const GOLDEN_DIGEST = '923:1327937270'
+   923 nodes. Retaken when what a blast shows went to a queue of fixed steps after its frame (consequence-queue.ts): a torn door hangs its skin, scans
+   its edges, cuts its strip and flies in the steps after the blast, so the nine blasts fired here without a frame between them all dent the body before
+   the first door's edges are read, and the pieces join the scene in another order: 923 to 931 nodes. Draining the queue after each blast instead gives
+   the same 922 meshes as the old path, 921 of them bit for bit. Retaken when the door tear became a job that dents first and cuts after (door-tear.ts, 931 to 942
+   meshes: the leaves are cut out of the dented body, so their skins, shells and the pieces cut from the body differ) and when a torn leaf's followers were chosen by where they stood before
+   the dent (`localBoxBeforeDent`): the lid takes its plate and emblem with it again (13 children, as before the job; 11 with the dent first) and the doors take back the trim and bolts the
+   dent had moved, 942 to 944 meshes; 929 of the 942 keep positions, normals and indices bit for bit, the others are the lid's followers and the shells of the two doors that take theirs back.
+   Measured and not changed by it: the front doors carry their mirror (4 pieces each) since the job, and the front left fender gets its stain (7 scratches and the stain, 8 meshes)
+   because the marks are made in a step after the dent, where the ray of the blow finds a surface (none in the frame of the blast before). Retaken when what a blast does
+   was made on the car as the blast found it: the hood it pops open had swung a few degrees, and by the dent's job had flown, when the steps that make its dent and its
+   stain ran (`LeafPose`), so both moved with the frame those steps fell in; and a door's edge took a dark far side of the car seen through the opening as its own liner
+   (door-edges.ts). 944 meshes, 937 of them keep their geometry bit for bit: the hood's two skins (dented as it stood), the stain on it and the four doors' edge bands; the same with the queue
+   in order of arrival or with a part's weight at 500, so the queue's order changes where pieces are, never their shape. Retaken when a door's cut weighed the same with no coordinator as with a worker (`door-tear.ts`): the throws fall in other frames, so the matrices of the
+   thrown pieces change; the geometry of the 944 meshes is bit for bit the same (measured without the matrices on the old and the new queue). */
+const GOLDEN_DIGEST = '944:267866348'
 
-function digestOf(root: Object3D): string {
+function digestOf(root: Object3D, particles: ReadonlySet<Object3D>): string {
   let h = 2166136261
   const mix = (v: number) => {
     h = Math.imul(h ^ v, 16777619) >>> 0
@@ -55,7 +69,7 @@ function digestOf(root: Object3D): string {
   let meshes = 0
   root.traverse((obj) => {
     const o = obj as Mesh
-    if (!o.isMesh || !o.geometry) return
+    if (!o.isMesh || !o.geometry || particles.has(o)) return
     meshes++
     mix(o.visible ? 1 : 0)
     for (const name of Object.keys(o.geometry.attributes).sort()) {
@@ -77,7 +91,7 @@ describe('panels torn off the sedan', () => {
     const d = createVehicleDestructible(kit, item.vehicle, { id: 'sedan', frame: item.root })
     for (const part of HITS) d.hit({ type: 'explosive', point: d.partWorldCenter(part), energy: 400000, radius: 3 })
     for (let frame = 0; frame < 600; frame++) d.update!(1 / 60)
-    const first = digestOf(item.root)
+    const first = digestOf(item.root, flyingParticles(item.vehicle))
     console.log('DIGEST', first)
     expect(first).toBe(GOLDEN_DIGEST)
   })

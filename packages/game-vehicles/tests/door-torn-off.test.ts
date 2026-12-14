@@ -7,7 +7,10 @@ import { makeKit } from './helpers/kit'
 const unbolt = (d: VehicleDestructible, joint: string): DestructionEvent[] => {
   let events: DestructionEvent[] = []
   for (let i = 0; i < 200 && d.disassemble!(joint, 'wrench', 0.2) < 1; i++) events = events.concat(d.update!(0.2))
-  return events.concat(d.update!(0.1))
+  events = events.concat(d.update!(0.1))
+  // the door comes off through the car's consequence queue: its skin and its throw are steps of the game's frames
+  for (let i = 0; i < 60; i++) events = events.concat(d.update!(1 / 60))
+  return events
 }
 
 const luminance = (material: THREE.Material): number => {

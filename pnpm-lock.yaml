@@ -2359,6 +2359,9 @@ importers:
       '@adatechnology/game-shapes-three':
         specifier: workspace:^
         version: link:../game-shapes-three
+      '@adatechnology/game-workers':
+        specifier: workspace:^
+        version: link:../game-workers
     devDependencies:
       '@adatechnology/game-weapons':
         specifier: workspace:^

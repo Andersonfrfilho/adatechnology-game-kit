@@ -29,6 +29,7 @@ import { clamp, rng, strHash } from '../util'
 import { engineBayVent } from '../engine-smoke'
 import { buildVehicleModel, kindOf, type JointDef, type PartDef, type PartRole, type VehicleModel } from './model'
 import { VehicleVisuals } from './visual'
+import { createConsequenceQueue } from './consequence-queue'
 import { createVehicleClips } from './clips'
 import { createVehicleProxy } from './proxy-measure'
 import { createSurfaceSnapshot } from '../surface-snapshot'
@@ -164,6 +165,8 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
 
   let model: VehicleModel
   let vis: VehicleVisuals | null = null
+  /** What a blast leaves to show in the steps after its own (`consequence-queue.ts`): a door's skin, edges and throw, the other parts it tore off. */
+  let consequences = createConsequenceQueue()
   let releaseCrease: (() => void) | undefined
   const ps = new Map<string, PState>()
   /** The parts of `ps` in a list: the frame's loops walk it by index (a map's iterator is a new object per loop per frame). */
@@ -266,7 +269,14 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     steerSign = rand() < 0.5 ? -1 : 1
     releaseCrease?.()
     vis?.dispose()
-    vis = headless ? null : new VehicleVisuals(kit, c, model, options.workers)
+    // the steps a blast left belong to the visuals they were queued by
+    consequences = createConsequenceQueue()
+    vis = headless ? null : new VehicleVisuals(kit, c, model, options.workers, options.tearFrames)
+    if (vis) {
+      vis.tearQueue = () => consequences
+      vis.tearsAtOnce = options.tearsAtOnce === true
+      vis.skinProbe = options.skinProbe ?? null
+    }
     releaseCrease = vis && options.creaseQueue ? options.creaseQueue.track(vis) : undefined
     recomputeGroups()
   }
@@ -353,7 +363,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
         case 'fender':
         case 'battery':
         case 'hitch':
-          if (!vis.detach(d, { by: 'break' }) && status !== 'melted' && d.zoneId && (d.role === 'bumper' || d.role === 'door' || d.role === 'fender')) vis.tearOff(d)
+          vis.detach(d, { by: 'break' }, status !== 'melted' && d.zoneId && (d.role === 'bumper' || d.role === 'door' || d.role === 'fender') ? () => vis?.tearOff(d) : undefined)
           break
         case 'rim':
           vis.detach(d, { by: 'break' })
@@ -839,17 +849,33 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     const dir = away.lengthSq() > 1e-6 ? away.normalize() : new V3(0, 1, 0)
     const nearest = Math.min(...model.parts.map((d) => distToBox(d, v)))
     if (nearest > radius) return
-    // the doors the blast tears off are decided first, and take their skin off the body before its dent: the body is still what the workers cut ahead of
-    // time, and the dent bends the pieces with it (`cutBeforeDent`)
+    // the doors the blast tears off are decided first (`doorsTornAhead`, counted by `tearForecast`); their skin is cut after the dent, off the frame
+    // (`door-tear.ts`): the dent below bends the body, and the leaves that come off hang what it left of them a fixed number of frames later
     let ahead: Set<string> | null = null
+    let dentAt: { at: Vector3; force: number } | null = null
     const drawnBefore = new Set(visualDone)
     if (vis && E >= 3000) {
       const at = v.clone().addScaledVector(dir, -0.1).setY(clamp(v.y, 0.3, 1.2))
       const force = clamp(0.4 + E / 60000, 0.4, 1.4)
       ahead = doorsTornAhead(v, radius, E, h.tnt, I.impactTankLoad(c, at, force))
-      vis.cutBeforeDent([...ahead])
-      kit.impact(c, at, dir, force, { noStain: true })
+      dentAt = { at, force }
     }
+    // the blast's frame does the wave and who it hit; the dent, the marks and what the wave shows (a skin hung, edges, a part thrown) wait in the steps after it
+    if (vis)
+      vis.deferInto(consequences, () => {
+        if (dentAt) kit.impact(c, dentAt.at, dir, dentAt.force, { noStain: true, later: vis!.blastLater(consequences) })
+        blastConsequences(h, v, radius, E, dir, out)
+      })
+    else blastConsequences(h, v, radius, E, dir, out)
+    if (ahead) {
+      const torn = model.parts.filter((d) => (d.role === 'door' || d.role === 'lid') && visualDone.has(d.id) && !drawnBefore.has(d.id)).map((d) => d.id)
+      tears.blasts++
+      tears.doors += torn.length
+      tears.wrong += torn.filter((t) => !ahead!.has(t)).length + [...ahead].filter((t) => !torn.includes(t)).length
+    }
+  }
+
+  const blastConsequences = (h: Hit, v: Vector3, radius: number, E: number, dir: Vector3, out: DestructionEvent[]): void => {
     const tankWork = burningBlast(v, radius, E, h.source, out, h.tnt)
     const tank = [...ps.values()].find((q) => q.def.role === 'fuel_tank' && !q.lost)
     if (tank && !exploded) {
@@ -873,12 +899,6 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
       const needed = ignitionDose(d.ignitionC, AMBIENT)
       const share = Math.min(1, fireballDose(fireball, distToBox(d, v)) / needed)
       if (share >= FIREBALL_NOTICE) p.temp = Math.max(p.temp, AMBIENT + (d.ignitionC + 1 - AMBIENT) * share)
-    }
-    if (ahead) {
-      const torn = model.parts.filter((d) => (d.role === 'door' || d.role === 'lid') && visualDone.has(d.id) && !drawnBefore.has(d.id)).map((d) => d.id)
-      tears.blasts++
-      tears.doors += torn.length
-      tears.wrong += torn.filter((t) => !ahead!.has(t)).length + [...ahead].filter((t) => !torn.includes(t)).length
     }
   }
 
@@ -1238,10 +1258,13 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     }
     // a tyre losing air, a fire, a leak draining the tank: the parts change with no event
     if (wearing || leaks.size > 0) statusCache = undefined
-    afterBlast(out)
+    // the tank's own blast is handled here, a fuse after its hit: what it detaches waits in the queue like the consequences of a blast hit
+    if (vis) vis.deferInto(consequences, () => afterBlast(out))
+    else afterBlast(out)
     afterRoll(out)
     if (wasSimulating || out.length > 0 || handledBefore !== (blastHandled ? 1 : 0) + (rollHandled ? 2 : 0)) touched()
     applyEffects()
+    consequences.tick()
     vis?.pump()
     if (out.length > 0) queue = []
     return out
@@ -1332,10 +1355,13 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     dispose: () => {
       releaseCrease?.()
       releaseCrease = undefined
+      consequences = createConsequenceQueue()
       vis?.dispose()
     },
     doorSkinCache: () => vis?.doorSkinStats() ?? null,
+    doorTears: () => vis?.doorTearStats() ?? null,
     tearForecast: () => ({ ...tears }),
+    consequences: () => consequences,
     disassemble,
     extinguish,
     serialize: () => ({
