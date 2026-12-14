@@ -1,4 +1,4 @@
-import type { BufferGeometry, Camera, Material, Object3D, Scene } from 'three'
+import type { BufferGeometry, Camera, Material, Object3D, Scene, WebGLRenderTarget } from 'three'
 
 import { fogStateOf, lightSignature } from './lights/scene-state'
 import type { FogState } from './lights/types'
@@ -111,7 +111,7 @@ function finishPrograms(programs: ReadonlyArray<object>): number {
   return finished
 }
 
-export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | 'SpriteMaterial' | 'DataTexture' | 'Fog' | 'FogExp2' | 'Mesh' | 'Points' | 'LineSegments' | 'BufferGeometry' | 'BufferAttribute'>): ProgramWarmup {
+export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | 'SpriteMaterial' | 'DataTexture' | 'Fog' | 'FogExp2' | 'Mesh' | 'Points' | 'LineSegments' | 'BufferGeometry' | 'BufferAttribute' | 'WebGLRenderTarget'>): ProgramWarmup {
   const probes = new Set<WarmupProbe>()
   const effects = new Set<EffectWarmup>()
   const textures = new Set<Parameters<WarmupRenderer['initTexture']>[0]>()
@@ -125,8 +125,22 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
     else if (state === 'exp2' && (scene.fog as { isFogExp2?: boolean } | null)?.isFogExp2 !== true) scene.fog = new THREE.FogExp2(color, WARM_FOG_DENSITY)
   }
 
-  function draw(renderer: WarmupRenderer, scene: Scene, camera: Camera, target: WarmupOptions['target']): void {
-    renderer.setRenderTarget(target ?? null)
+  /**
+   * The stand-in for the canvas: a warm-up never draws on the screen (it runs over several tasks in play, and the browser showed each of them: the probes and
+   * the bare sky over the game). A plain render target would link other programs (three turns tone mapping off and the output linear for one); one flagged as
+   * an XR target with the canvas's colour space links the very programs of the screen. Same bytes and samples as the canvas, a single pixel.
+   */
+  function offScreenSurface(renderer: WarmupRenderer): WebGLRenderTarget {
+    const context = renderer.getContext()
+    const samples = context.SAMPLES === undefined ? 0 : Number(context.getParameter(context.SAMPLES)) || 0
+    const surface = new THREE.WebGLRenderTarget(1, 1, { samples })
+    surface.texture.colorSpace = renderer.outputColorSpace as typeof surface.texture.colorSpace
+    surface.texture.internalFormat = 'RGBA8'
+    return Object.assign(surface, { isXRRenderTarget: true })
+  }
+
+  function draw(renderer: WarmupRenderer, scene: Scene, camera: Camera, surface: WebGLRenderTarget): void {
+    renderer.setRenderTarget(surface)
     renderer.compile(scene, camera)
     renderer.render(scene, camera)
   }
@@ -166,22 +180,22 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
     return false
   }
 
-  function playEffect(renderer: WarmupRenderer, scene: Scene, camera: Camera, effect: EffectWarmup, target: WarmupOptions['target']): void {
+  function playEffect(renderer: WarmupRenderer, scene: Scene, camera: Camera, effect: EffectWarmup, surface: WebGLRenderTarget): void {
     const root = effect.root?.()
     const restore = root === null || root === undefined ? (): void => undefined : drawOnly(scene, root)
     try {
-      playFrames(renderer, scene, camera, effect, target)
+      playFrames(renderer, scene, camera, effect, surface)
     } finally {
       restore()
     }
   }
 
-  function playFrames(renderer: WarmupRenderer, scene: Scene, camera: Camera, effect: EffectWarmup, target: WarmupOptions['target']): void {
+  function playFrames(renderer: WarmupRenderer, scene: Scene, camera: Camera, effect: EffectWarmup, surface: WebGLRenderTarget): void {
     effect.play()
     try {
       for (let frame = 0; frame < (effect.frames ?? DEFAULT_EFFECT_FRAMES); frame++) {
         effect.step(EFFECT_STEP_SECONDS)
-        renderer.setRenderTarget(target ?? null)
+        renderer.setRenderTarget(surface)
         renderer.render(scene, camera)
       }
     } finally {
@@ -231,11 +245,11 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
     }
   }
 
-  function drawState(renderer: WarmupRenderer, scene: Scene, camera: Camera, at: { readonly index: number; readonly options: WarmupOptions }): void {
+  function drawState(renderer: WarmupRenderer, scene: Scene, camera: Camera, at: { readonly index: number; readonly options: WarmupOptions; readonly surface: WebGLRenderTarget }): void {
     // the depth and distance programs carry no fog: every caster once, in the first state, is enough
     const restoreCasters = at.index === 0 && at.options.shadowCasters !== 'visible' ? drawEveryCaster(scene) : (): void => undefined
     try {
-      draw(renderer, scene, camera, at.options.target)
+      draw(renderer, scene, camera, at.surface)
     } finally {
       restoreCasters()
     }
@@ -292,21 +306,25 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
       if (light.castShadow === true && light.shadow !== undefined) light.shadow.needsUpdate = true
     })
     const built = buildProbes(options.materials)
+    const surface = target ?? offScreenSurface(renderer)
     let restoreDraws = (): void => undefined
     try {
       addProbes(scene, built)
       restoreDraws = forceDraws(scene)
       for (const [index, state] of states.entries()) {
         setFog(scene, state)
-        renderer.setRenderTarget(target ?? null)
+        renderer.setRenderTarget(surface)
         yield 'compile'
-        drawState(renderer, scene, camera, { index, options })
+        drawState(renderer, scene, camera, { index, options, surface })
+        // nothing that draws between two tasks lands in the stand-in
+        renderer.setRenderTarget(null)
         yield 'yield'
       }
       scene.fog = originalFog
       if (options.scope !== 'scene') {
         for (const effect of effects) {
-          playEffect(renderer, scene, camera, effect, target)
+          playEffect(renderer, scene, camera, effect, surface)
+          renderer.setRenderTarget(null)
           yield 'yield'
         }
         for (const texture of textures) renderer.initTexture(texture)
@@ -315,6 +333,8 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
       restoreDraws()
       scene.fog = originalFog
       removeProbes(scene, built)
+      renderer.setRenderTarget(null)
+      if (surface !== target) surface.dispose()
     }
     // also what lets failedProgram see a broken link: three only fills `diagnostics` on the first use
     for (const programs of chunksOf(renderer.info.programs ?? [], FINISH_CHUNK)) {

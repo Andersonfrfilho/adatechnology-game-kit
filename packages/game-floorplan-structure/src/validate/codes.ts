@@ -20,6 +20,12 @@ export const STRUCTURAL_VIOLATION = {
   MISSING_BOND_BEAM: 'MISSING_BOND_BEAM',
   /** A ground-floor masonry wall standing on the soil with no ground beam (viga baldrame) or foundation under it. */
   MISSING_GROUND_BEAM: 'MISSING_GROUND_BEAM',
+  /** A pillar of the lot's wall with no bored pile under it. */
+  LOT_PILLAR_WITHOUT_PILE: 'LOT_PILLAR_WITHOUT_PILE',
+  /** A bored pile thinner, shorter or with less steel than the table asks for the height of the wall (`lot-piles`). */
+  LOT_PILE_BELOW_TABLE: 'LOT_PILE_BELOW_TABLE',
+  /** A wall of the lot higher than the pile table serves. */
+  LOT_WALL_HEIGHT_WITHOUT_PILE: 'LOT_WALL_HEIGHT_WITHOUT_PILE',
   /** A part with no load path down to the ground. */
   FLOATING_PART: 'FLOATING_PART',
   /** A concrete beam longer than a lintel that rests on masonry alone (no pillar, beam or slab carries it). */

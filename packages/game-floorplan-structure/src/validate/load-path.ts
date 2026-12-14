@@ -2,6 +2,7 @@ import { GROUND } from '../types'
 import type { Structure, StructurePart, Support } from '../types'
 import { BEAM_DEPTH_RATIO, MAX_LINTEL_ON_MASONRY, MIN_BEAM_WIDTH, MIN_PILLAR_AREA, MIN_PILLAR_SIDE, STRUCTURAL_VIOLATION } from './codes'
 import type { StructuralViolation } from './codes'
+import { frameRebarOf } from '../lot-parts'
 
 /** A part this close above the top of what it rests on still rests on it (metres). */
 const CONTACT = 0.05
@@ -85,7 +86,7 @@ export function concreteViolations(structure: Pick<Structure, 'parts' | 'support
   const out: StructuralViolation[] = []
   for (const part of parts) {
     if (part.material !== 'concrete' || (part.role !== 'column' && part.role !== 'beam')) continue
-    if (!structure.construction.frame.rebar && !isPedestal(part)) out.push({ code: STRUCTURAL_VIOLATION.UNREINFORCED_CONCRETE, part: part.id, message: `${part.id} is concrete without steel` })
+    if (!frameRebarOf(part, structure.construction) && !isPedestal(part)) out.push({ code: STRUCTURAL_VIOLATION.UNREINFORCED_CONCRETE, part: part.id, message: `${part.id} is concrete without steel` })
     if (part.role === 'column') {
       const sides = [part.aabb[2] - part.aabb[0], part.aabb[3] - part.aabb[1]]
       if (Math.min(...sides) < MIN_PILLAR_SIDE - EPSILON || sides[0]! * sides[1]! < MIN_PILLAR_AREA - EPSILON)

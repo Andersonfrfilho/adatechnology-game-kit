@@ -1,5 +1,18 @@
 # @adatechnology/game-floorplan-three
 
+## 14.1.1
+
+### Patch Changes
+
+- 22c931b: Desenhado é sólido (telhado): cinta do beiral, forro, testeira, oitão, calha, curva do condutor, cumeeira/espigão e o telhado das edículas viram peças da
+  estrutura, cada uma medida onde é desenhada; toda luminária de teto (não só `ceiling_light`) é a peça do seu ponto de luz. Antes o tiro atravessava ou
+  quebrava o pano de telha do meio da casa. A arandela externa só é desenhada onde há parede na porta (a barraca tinha uma no ar).
+- f590d20: O forro e a testeira do beiral ficam pregados nos caibros (o pano do telhado sobre eles, ou o telhado da estrutura quando a planta não tem panos, como a barraca),
+  não na cinta do beiral: com as etapas de construção a cinta não é desenhada e, na barraca, o forro, a testeira e a calha caíam sozinhos. A cumeeira e o espigão
+  assentam nos dois panos em que se apoiam. A arandela externa só é desenhada (e ligada) onde há parede da estrutura para segurá-la.
+- Updated dependencies [f590d20]
+  - @adatechnology/game-floorplan-structure@6.4.1
+
 ## 14.1.0
 
 ### Minor Changes

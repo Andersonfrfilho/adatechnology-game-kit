@@ -28,13 +28,25 @@ describe('graphics view', () => {
     expect(renderer.getPixelRatio()).toBe(1)
   })
 
-  it('turns the shadows off, to a small box around the player, and back to the whole box at a bigger map', () => {
+  it('keeps the lights’ program state at every shadow level: a change of level never links the programs again', () => {
     const { renderer, sun, view } = setup()
+    for (const shadows of ['all', 'off', 'near', 'off', 'all'] as const) {
+      view.apply(effective({ shadows }))
+      expect(renderer.shadowMap.enabled).toBe(true)
+      expect(sun.castShadow).toBe(true)
+    }
+  })
+
+  it('turns the shadows off, to a small box around the player, and back to the whole box at a bigger map', () => {
+    const { sun, view } = setup()
+    const bias = sun.shadow.bias
     view.apply(effective({ shadows: 'off' }))
-    expect(renderer.shadowMap.enabled).toBe(false)
-    expect(sun.castShadow).toBe(false)
+    // no shadow pass, and every fragment past the far plane of the box (z + bias > 1): the shader does not read the map
+    expect(sun.shadow.autoUpdate).toBe(false)
+    expect(sun.shadow.bias).toBeGreaterThan(1e6)
     view.apply(effective({ shadows: 'near' }))
-    expect(sun.castShadow).toBe(true)
+    expect(sun.shadow.autoUpdate).toBe(true)
+    expect(sun.shadow.bias).toBe(bias)
     expect(sun.shadow.camera.right).toBe(9)
     expect(sun.shadow.mapSize.x).toBe(1024)
     view.follow(20, -4)

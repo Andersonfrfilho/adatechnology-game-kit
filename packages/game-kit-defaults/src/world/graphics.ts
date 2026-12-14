@@ -40,6 +40,8 @@ export interface KitWorldGraphics {
   /** Around the draw call of the frame: the GPU timer and the near shadow box that follows the camera. */
   beforeRender(camera: THREE_NS.Camera): void
   afterRender(): void
+  /** A frame whose draw the host held (a shader warm-up, an area filling): the time until the next drawn frame is that wait, not the cost of a frame. */
+  frameHeld(): void
   /** The end of a frame that was drawn: what it cost goes to the automatic mode, with the wall time since the last drawn frame (a frame the pacer skipped is in it). */
   frameEnd(): void
   dispose(): void
@@ -132,6 +134,9 @@ export function createKitWorldGraphics(o: {
     },
     afterRender() {
       timer.end()
+    },
+    frameHeld() {
+      lastEnd = 0
     },
     frameEnd() {
       const now = performance.now()

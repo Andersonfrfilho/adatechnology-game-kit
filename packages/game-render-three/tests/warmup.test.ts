@@ -46,6 +46,27 @@ describe('ProgramWarmup.warmUp', () => {
     expect(batch.count).toBe(0)
   })
 
+  it('never draws on the screen: every draw goes to a surface that links the programs of the canvas', () => {
+    const scene = new THREE.Scene()
+    scene.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()))
+    const { renderer } = fakeRenderer()
+    let bound: THREE.WebGLRenderTarget | null = null
+    const drawnOn: (THREE.WebGLRenderTarget | null)[] = []
+    renderer.setRenderTarget.mockImplementation((next: THREE.WebGLRenderTarget | null) => void (bound = next))
+    renderer.render.mockImplementation(() => drawnOn.push(bound))
+    const warmup = createProgramWarmup(THREE)
+    warmup.registerEffect({ id: 'spark', play: () => undefined, step: () => undefined, stop: () => undefined })
+    warmup.warmUp(renderer, scene, new THREE.PerspectiveCamera(), { fogStates: ['none', 'linear'] })
+    expect(drawnOn.length).toBeGreaterThan(2)
+    for (const surface of drawnOn) {
+      expect(surface).not.toBeNull()
+      // what three r160 reads to pick the canvas's program (tone mapping on, the canvas's colour space) on a render target
+      expect((surface as THREE.WebGLRenderTarget & { isXRRenderTarget?: boolean }).isXRRenderTarget).toBe(true)
+      expect(surface!.texture.colorSpace).toBe(renderer.outputColorSpace)
+    }
+    expect(bound).toBeNull()
+  })
+
   it('waits for the GPU at the end, so that the first upload of play does not', () => {
     const { renderer, context } = fakeRenderer()
     const readPixels = vi.fn()

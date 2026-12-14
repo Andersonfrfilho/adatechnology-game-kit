@@ -5,6 +5,7 @@ import { buildCanvasStructure } from './canvas'
 import { addChimney, addWell } from './extras'
 import { addFoundation } from './foundation'
 import { addGroundBeams } from './ground-beams'
+import { addLotWalls } from './lot-walls'
 import { addPlatesAndPillars } from './plates'
 import { addPorches } from './porch'
 import { addPorchRoofs } from './porch-roof'
@@ -59,6 +60,8 @@ export function buildStructure(source: StructureSource, options: StructureOption
   addRidgePosts(context)
   addChimney(context)
   addWell(context)
+  // last, so that no step of the house takes a part of the lot's wall for one of its own
+  if (options.lotWalls !== false) addLotWalls(context, options.groundBeams !== false)
   const levels = source.floors.map((_, floor) => context.level(floor))
   const framed = construction.system === 'masonry' && (context.isUnit || source.style === 'commercial' || context.floorCount >= 3)
   return { parts: context.builder.parts, supports: context.builder.supports, levels, elevation: context.elevation, roof: context.roof, construction, framed, openings: findOpenings(context) }
