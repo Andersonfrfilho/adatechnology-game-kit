@@ -15,9 +15,9 @@ import type { SpanCord } from '@adatechnology/game-shapes-three'
 import { DEFAULT_MODULAR_SUPPORTS, MODULAR_GAP } from '@adatechnology/game-urban'
 import type { DistributionSpec, ModularPrimitive, ModularSupportSpec } from '@adatechnology/game-urban'
 import { DISTRIBUTION, createPowerNetworkRuntime, distributionHardwareOf } from '@adatechnology/game-urban/networks'
-import type { NetworkEdge, NetworkNode, PowerNetworkRuntime, PowerOutageDiff, UtilityNetworks } from '@adatechnology/game-urban/networks'
+import type { HardwareRole, NetworkEdge, NetworkNode, PowerNetworkRuntime, PowerOutageDiff, UtilityNetworks } from '@adatechnology/game-urban/networks'
 
-import type { DrawnNetworks } from './draw-networks'
+import type { DrawnNetworks, PoleDrawing } from './draw-networks'
 import { buildModularPoleObject } from './pole-assembly'
 import type { BuiltModularPole } from './pole-assembly'
 
@@ -79,6 +79,12 @@ export type PolePromotionManager = {
   readonly awakeCount: () => number
   readonly activeSpanCount: () => number
   promotePole(poleId: string, immediate?: boolean): BoundPoleHandle | null
+  /** Puts a pole in the world with its drawing left as it is: shots, blasts and debris stop on it, and the first one that touches it promotes it. */
+  standPole(poleId: string): BoundPoleHandle | null
+  /** `standPole` for every pole, signal and mast of the networks. */
+  standPoles(): void
+  /** The lamps of the promoted poles follow the hour and the power (`DrawnNetworks.setNight`). */
+  relight(): void
   activateEdge(edgeId: string): boolean
   severSpan(edgeId: string, end?: 'from' | 'to'): void
   /** Promotes the Tier 0 poles within the blast's radius and gives each the blast's explosive hit (`PoleDestructionPort.applyBlast`); the poles already in the world are left to the blast that hit them. Returns the ids promoted. */
@@ -133,8 +139,10 @@ const DEFAULT_MAX_PROMOTIONS_PER_STEP = 4
 const DEFAULT_MAX_ACTIVE_SPANS = 64
 
 /** Adapts a legacy `DistributionSpec` into a `ModularSupportSpec` so both paths promote through `buildModularPoleObject` (§17). */
-export function distributionToModularSpec(id: string, spec: DistributionSpec, hasTransformer = false): ModularSupportSpec {
-  const hw = distributionHardwareOf(spec, { mv: true, transformer: hasTransformer, lamp: true, cables: 1, cableGap: 0.1, lv: true })
+export function distributionToModularSpec(id: string, spec: DistributionSpec, hasTransformer = false, drawing?: PoleDrawing): ModularSupportSpec {
+  const typical = distributionHardwareOf(spec, { mv: true, transformer: hasTransformer, lamp: true, cables: 1, cableGap: 0.1, lv: true })
+  // a pole that is drawn is made of what its drawing has, piece for piece, never of a typical one
+  const hw: LocalHardware & Pick<typeof typical, 'attachments'> = drawing ? { ...typical, ...hardwareOfDrawing(drawing) } : typical
   const parts: ModularPrimitive[] = [
     {
       id: 'mast',
@@ -144,6 +152,7 @@ export function distributionToModularSpec(id: string, spec: DistributionSpec, ha
       radiusBottom: spec.mast.radiusBottom,
       height: spec.mast.height,
       segments: spec.mast.segments ?? 4,
+      rotation: [0, Math.PI / 4, 0],
       color: spec.mast.color,
       role: 'column',
       material: 'concrete',
@@ -179,6 +188,7 @@ export function distributionToModularSpec(id: string, spec: DistributionSpec, ha
       height: cyl.height,
       segments: cyl.segments,
       color: cyl.color,
+      ...(cyl.axis ? { rotation: rotationOfAxis(cyl.axis) } : {}),
       role: 'equipment',
       material: 'steel',
       jointKind: 'bolt',
@@ -218,6 +228,34 @@ export function distributionToModularSpec(id: string, spec: DistributionSpec, ha
     },
     light: spec.light,
   }
+}
+
+type LocalHardware = {
+  readonly boxes: readonly { readonly x: number; readonly y: number; readonly z: number; readonly width: number; readonly height: number; readonly depth: number; readonly color: number; readonly role: HardwareRole }[]
+  readonly cylinders: readonly { readonly x: number; readonly y: number; readonly z: number; readonly radius: number; readonly height: number; readonly color: number; readonly segments?: number; readonly axis?: Vec3 }[]
+  readonly lens?: { readonly x: number; readonly y: number; readonly z: number; readonly width: number; readonly height: number; readonly depth: number } | undefined
+}
+
+/** The drawn pieces in the pole's own frame (boxes and cylinders by their foot, as `PoleHardware` has them). */
+function hardwareOfDrawing(drawing: PoleDrawing): LocalHardware {
+  const cos = Math.cos(drawing.ry)
+  const sin = Math.sin(drawing.ry)
+  const local = (x: number, z: number): { readonly x: number; readonly z: number } => ({ x: (x - drawing.x) * cos - (z - drawing.z) * sin, z: (x - drawing.x) * sin + (z - drawing.z) * cos })
+  const box = (piece: PoleDrawing['boxes'][number]) => ({ ...local(piece.x, piece.z), y: piece.y - drawing.y - piece.height / 2, width: piece.width, height: piece.height, depth: piece.depth, color: piece.color, role: piece.role ?? ('bracket' as const) })
+  return {
+    boxes: drawing.boxes.map(box),
+    cylinders: drawing.cylinders.map((piece) => {
+      const axis = local(drawing.x + piece.axis[0], drawing.z + piece.axis[2])
+      const isUpright = Math.abs(piece.axis[1]) > 0.99
+      return { ...local(piece.x, piece.z), y: piece.y - drawing.y - piece.height / 2, radius: piece.radius, height: piece.height, color: piece.color, ...(isUpright ? {} : { axis: [axis.x, piece.axis[1], axis.z] as Vec3 }) }
+    }),
+    lens: drawing.lens ? box(drawing.lens) : undefined,
+  }
+}
+
+/** The XYZ turn that lays a cylinder's +y along a level axis. */
+function rotationOfAxis([x, , z]: Vec3): [number, number, number] {
+  return Math.abs(x) > Math.abs(z) ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0]
 }
 
 function spanPropsOf(edge: NetworkEdge, materials: SpanMaterialCatalog): { readonly material: SpanMaterial; readonly section: number; readonly radius: number; readonly color: number } {
@@ -336,6 +374,8 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
   }
 
   const promoted = new Map<string, PromotedPole>()
+  /** In the world, its drawing still the instanced one until something first touches it (`standPole`). */
+  const standing = new Map<string, PromotedPole>()
   const activeSpans = new Map<string, ActiveSpanEntry>()
   const pendingQueue: string[] = []
   const pendingSet = new Set<string>()
@@ -346,7 +386,8 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
     const key = node.spec ?? 'concrete_distribution'
     const found = modularCatalog.get(key)
     if (found) return found
-    return distributionToModularSpec(key, distributionSpec, nodeMap.has(`transformer:${node.id}`))
+    const drawing = drawn.poleDrawing(node.id)
+    return distributionToModularSpec(key, drawing?.spec ?? distributionSpec, nodeMap.has(`transformer:${node.id}`), drawing)
   }
 
   const primaryPartOf = (spec: ModularSupportSpec): string => {
@@ -466,54 +507,64 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
     }
   }
 
+  /** The pole's own drawing takes the instances' place, and its spans become cords: it is promoted. */
+  const reveal = (poleId: string, entry: PromotedPole): void => {
+    standing.delete(poleId)
+    drawn.hidePole(poleId)
+    scene.add(entry.built.root)
+    entry.built.setLit(powerRuntime.isNodePowered(poleId) && drawn.isLampLit(poleId))
+    promoted.set(poleId, entry)
+    for (const edge of edgesByNode.get(poleId) ?? []) {
+      if (SPAN_EDGE_KINDS.has(edge.kind)) activateSpan(edge)
+    }
+  }
+
+  /** Builds the pole and puts it in the world; its drawing waits for `shown`. */
+  const spawn = (poleId: string, shown: () => void): PromotedPole | null => {
+    const node = nodeMap.get(poleId)
+    if (!node || !POLE_NODE_KINDS.has(node.kind)) return null
+    const spec = resolveSpec(node)
+    const drawing = drawn.poleDrawing(poleId)
+    const at: Vec3 = drawing ? [drawing.x, drawing.y, drawing.z] : [node.at[0], node.at[1], node.at[2]]
+    const yaw = drawing?.ry ?? node.yaw
+    const built = buildModularPoleObject(THREE, spec, { poleId, x: at[0], y: at[1], z: at[2], ry: yaw ?? 0, lit: powerRuntime.isNodePowered(poleId) })
+    const handle = destruction.spawnPole({
+      poleId,
+      spec: built.assembly.destructible,
+      transform: { position: at, ...(yaw !== undefined ? { rotationY: yaw } : {}) },
+      visualRoot: built.root,
+      onFirstTouch: shown,
+    })
+    if (!handle) {
+      built.dispose()
+      return null
+    }
+    const unbindEvent = destruction.onEvent(handle, (ev) => handlePoleEvent(node, ev))
+    return { node, spec, built, handle, primaryPartId: primaryPartOf(spec), unbindEvent, sleeping: false }
+  }
+
+  const standPole = (poleId: string): BoundPoleHandle | null => {
+    const existing = promoted.get(poleId) ?? standing.get(poleId)
+    if (existing) return existing.handle
+    const entry = spawn(poleId, () => {
+      const own = standing.get(poleId)
+      if (own) reveal(poleId, own)
+    })
+    if (!entry) return null
+    // a port that does not wait for the first touch has shown it already
+    standing.set(poleId, entry)
+    if (!destruction.show) reveal(poleId, entry)
+    return entry.handle
+  }
+
   const promoteImmediate = (poleId: string): BoundPoleHandle | null => {
     const existing = promoted.get(poleId)
     if (existing) {
       existing.sleeping = false
       return existing.handle
     }
-    const node = nodeMap.get(poleId)
-    if (!node || !POLE_NODE_KINDS.has(node.kind)) return null
-
-    const spec = resolveSpec(node)
-    const built = buildModularPoleObject(THREE, spec, {
-      poleId,
-      x: node.at[0],
-      y: node.at[1],
-      z: node.at[2],
-      ry: node.yaw ?? 0,
-      lit: powerRuntime.isNodePowered(poleId),
-    })
-
-    drawn.hidePole(poleId)
-    scene.add(built.root)
-
-    const handle = destruction.spawnPole({
-      poleId,
-      spec: built.assembly.destructible,
-      transform: { position: [node.at[0], node.at[1], node.at[2]], ...(node.yaw !== undefined ? { rotationY: node.yaw } : {}) },
-      visualRoot: built.root,
-    })
-    if (!handle) {
-      built.dispose()
-      drawn.restorePole(poleId)
-      return null
-    }
-
-    const unbindEvent = destruction.onEvent(handle, (ev) => handlePoleEvent(node, ev))
-    promoted.set(poleId, {
-      node,
-      spec,
-      built,
-      handle,
-      primaryPartId: primaryPartOf(spec),
-      unbindEvent,
-      sleeping: false,
-    })
-
-    for (const edge of edgesByNode.get(poleId) ?? []) {
-      if (SPAN_EDGE_KINDS.has(edge.kind)) activateSpan(edge)
-    }
+    const handle = standPole(poleId)
+    if (handle && standing.has(poleId)) destruction.show?.(handle)
     return handle
   }
 
@@ -560,6 +611,13 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
       return activateSpan(edge) !== null
     },
     severSpan,
+    standPole,
+    standPoles() {
+      for (const node of networks.nodes) if (POLE_NODE_KINDS.has(node.kind)) standPole(node.id)
+    },
+    relight() {
+      for (const [poleId, entry] of promoted) entry.built.setLit(powerRuntime.isNodePowered(poleId) && drawn.isLampLit(poleId))
+    },
     hitByBlast(blast) {
       const hit: string[] = []
       const rSq = blast.radius * blast.radius
@@ -569,7 +627,7 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
         const dz = node.at[2] - blast.z
         const dSq = dx * dx + dz * dz
         // a pole already in the world took the blast with the rest of it
-        if (dSq > rSq || promoted.has(node.id)) continue
+        if (dSq > rSq || promoted.has(node.id) || standing.has(node.id)) continue
         const handle = promoteImmediate(node.id)
         if (!handle) continue
         hit.push(node.id)
@@ -651,11 +709,13 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
         span.material.dispose()
       }
       activeSpans.clear()
-      for (const entry of promoted.values()) {
+      for (const [poleId, entry] of [...standing, ...promoted]) {
         entry.unbindEvent()
         destruction.dispose(entry.handle)
         entry.built.dispose()
+        drawn.restorePole(poleId)
       }
+      standing.clear()
       promoted.clear()
     },
   }

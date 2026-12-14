@@ -9,7 +9,7 @@ import { addLotWalls } from './lot-walls'
 import { addPlatesAndPillars } from './plates'
 import { addPorches } from './porch'
 import { addPorchRoofs } from './porch-roof'
-import { addRoof } from './roof'
+import { addRidgePosts, addRoof } from './roof'
 import { addStairs } from './stairs'
 import { addDoorLintels, findOpenings } from './openings'
 import { addExteriorSteps } from './steps'
@@ -57,6 +57,7 @@ export function buildStructure(source: StructureSource, options: StructureOption
   if (options.roof !== false) addRoof(context)
   if (refined) addDoorLintels(context)
   addWaterTank(context)
+  addRidgePosts(context)
   addChimney(context)
   addWell(context)
   // last, so that no step of the house takes a part of the lot's wall for one of its own

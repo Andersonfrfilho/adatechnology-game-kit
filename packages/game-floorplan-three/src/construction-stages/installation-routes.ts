@@ -5,7 +5,11 @@
  * rough-in stage (cut into the bare masonry) and, embedded, in the finished house: one network, laid once.
  */
 
-import { PLASTER_PER_FACE } from '@adatechnology/game-floorplan-structure'
+import { PLASTER_PER_FACE, SLAB_MIDDLE } from '@adatechnology/game-floorplan-structure'
+import type { DrainObstacle, DrainSolid, PlanStructure, PlumbingPoint } from '@adatechnology/game-floorplan-structure'
+
+import { SOCKET_SIZE, tubeLayoutOf } from '../utilities/lamp-sockets.js'
+import { builtPartsOf } from './built-parts.js'
 
 /** A point of a run in the house's frame: [x (u), y, z (v)]. */
 export type RoutePoint = readonly [number, number, number]
@@ -37,6 +41,12 @@ export interface RoutingPlan {
   readonly walls: readonly RoutingWall[]
   readonly openings: readonly RoutingOpening[]
   readonly floors: readonly { readonly y0: number; readonly ceiling: number }[]
+  /** The house's built parts: what a drain keeps clear of. */
+  readonly parts?: readonly DrainSolid[]
+  /** The furniture, appliances and light fittings of the house: a drain's boxing keeps off them. */
+  readonly obstacles?: readonly DrainObstacle[]
+  /** Every point of the plumbing: their drains are planned together. */
+  readonly fixtures?: readonly PlumbingPoint[]
   /** The pipes already buried in the yard (the sewer), as stretches between points [u, y, v]: a feed keeps its trench and boxes clear of them. */
   readonly buried?: readonly { readonly a: RoutePoint; readonly b: RoutePoint }[]
 }
@@ -63,8 +73,7 @@ export function chaseDepth(diameter = CHASE_DIAMETER): number {
 const CHASE_DIAMETER = 0.025
 /** Brick left between a run in its chase and the render, metres (the sleeve over a joint is a little wider than the pipe). */
 const CHASE_CLEAR = 0.006
-/** How far under the top of a slab a run crosses it, metres: through the middle of its thickness. */
-export const SLAB_MIDDLE = 0.065
+export { SLAB_MIDDLE }
 /** A ceiling this close to a storey's floor (under it, or a little over it where a plan's storey is lower than the ceiling under it) hangs from that storey's slab, metres. */
 const CEILING_SLAB = 0.5
 /** How far from a wall's ends a run passing down a storey (to a lower one) keeps, metres: clear of the pillar there and the masonry's end against it. */
@@ -408,9 +417,40 @@ const IN_SLAB = 0.08
 /** Total length of a route, metres. */
 export const routeLength = (route: Route): number => route.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - route[i - 1]![0], p[1] - route[i - 1]![1], p[2] - route[i - 1]![2]) : 0), 0)
 
+/** The breaker panel's width where the plan does not say, metres. */
+const PANEL_SIZE = 0.4
+
+/** How far under its storey's top a fitting reaches (its ceiling may be the underside of the slab over it), metres, and how far in from a room's line its wall's face is: a batten is laid out between them. */
+const FITTING_DROP = 0.6
+const ROOM_INSET = 0.09
+
 /** The routing view of a house plan: its walls, its doors and windows, its storeys. */
-export function routingPlanOf(plan: { readonly walls: readonly RoutingWall[]; readonly doors: readonly RoutingOpening[]; readonly windows: readonly RoutingOpening[]; readonly floors: readonly { readonly y0: number; readonly ceiling: number }[] }): RoutingPlan {
-  return { walls: plan.walls, openings: [...plan.doors, ...plan.windows], floors: plan.floors }
+export function routingPlanOf(plan: { readonly walls: readonly RoutingWall[]; readonly doors: readonly RoutingOpening[]; readonly windows: readonly RoutingOpening[]; readonly floors: readonly { readonly y0: number; readonly ceiling: number }[]; readonly structure?: unknown; readonly items?: unknown; readonly rooms?: unknown; readonly utilities?: unknown }): RoutingPlan {
+  const items = (plan.items ?? []) as readonly { readonly aabb?: readonly number[]; readonly floor: number; readonly y?: number; readonly h: number; readonly flat?: boolean; readonly outdoor?: boolean }[]
+  const obstacles = items.filter((m) => m.aabb && !m.flat && !m.outdoor).map((m) => { const y0 = (plan.floors[m.floor]?.y0 ?? 0) + (m.y ?? 0); return { aabb: m.aabb!, y0, y1: y0 + m.h } })
+  // and the breaker panel, set in its wall
+  const panel = (plan.utilities as { readonly electrical?: { readonly panel?: RoutableElectrical['panel'] } } | undefined)?.electrical?.panel
+  if (panel) {
+    const y = (plan.floors[panel.floor ?? 0]?.y0 ?? 0) + panel.y, half = (panel.h ?? PANEL_SIZE) / 2
+    obstacles.push({ aabb: [panel.u - PANEL_SIZE / 2, panel.v - PANEL_SIZE / 2, panel.u + PANEL_SIZE / 2, panel.v + PANEL_SIZE / 2], y0: y - half, y1: y + half })
+  }
+  // and the ceiling battens as they are drawn: one runs far past its item's box
+  const battens = new Set((plan.utilities as { readonly electrical?: { readonly lightPoints?: readonly { readonly id: string; readonly lamp: string }[] } } | undefined)?.electrical?.lightPoints?.filter((p) => p.lamp === 'tube_t8').map((p) => p.id))
+  const rooms = (plan.rooms ?? []) as readonly { readonly id: string; readonly parts: readonly (readonly number[])[] }[]
+  for (const m of (plan.items ?? []) as readonly { readonly id: string; readonly room?: string | null; readonly x: number; readonly z: number; readonly floor: number }[]) {
+    const storey = plan.floors[m.floor]
+    if (!battens.has(m.id) || !storey) continue
+    const parts = rooms.find((r) => r.id === m.room)?.parts ?? [], rect = parts.find((r) => r[0]! <= m.x && m.x <= r[2]! && r[1]! <= m.z && m.z <= r[3]!) ?? parts[0]
+    const { alongU, span } = tubeLayoutOf(m.x, m.z, rect ? [rect[0]! + ROOM_INSET, rect[1]! + ROOM_INSET, rect[2]! - ROOM_INSET, rect[3]! - ROOM_INSET] : [-Infinity, -Infinity, Infinity, Infinity])
+    const along = (span + SOCKET_SIZE.t8.holderAlong) / 2 + SOCKET_SIZE.t8.battenOverhang, across = SOCKET_SIZE.t8.battenWidth / 2
+    const [du, dv] = alongU ? [along, across] : [across, along]
+    const top = Math.min(storey.y0 + storey.ceiling, plan.floors[m.floor + 1]?.y0 ?? Infinity)
+    obstacles.push({ aabb: [m.x - du, m.z - dv, m.x + du, m.z + dv], y0: top - FITTING_DROP, y1: top })
+  }
+  const raw = plan.structure as PlanStructure | undefined
+  const parts: readonly DrainSolid[] | undefined = raw?.parts && builtPartsOf(raw)
+  const fixtures = (plan.utilities as { readonly plumbing?: { readonly points?: readonly PlumbingPoint[] } } | undefined)?.plumbing?.points
+  return { walls: plan.walls, openings: [...plan.doors, ...plan.windows], floors: plan.floors, ...(parts ? { parts } : {}), obstacles, ...(fixtures ? { fixtures } : {}) }
 }
 
 export interface RoutableConduit {

@@ -7,6 +7,8 @@ import type { PieceBody } from './internal'
 export class AwakeList {
   readonly items: PieceBody[] = []
   private readonly members = new Set<PieceBody>()
+  /** Pieces taken out of the system (`leave`): whoever still holds one (a push letting go of what a clear removed) writes to it, and it must not come back with a body. */
+  private readonly gone = new WeakSet<PieceBody>()
   /** Where a walk is: a piece that enters before it is not visited again, one that enters after it is, as in a walk over the whole list. */
   private cursor = -1
 
@@ -15,7 +17,7 @@ export class AwakeList {
   }
 
   enter(body: PieceBody): void {
-    if (this.members.has(body)) return
+    if (this.members.has(body) || this.gone.has(body)) return
     this.members.add(body)
     const items = this.items
     let low = 0
@@ -29,7 +31,9 @@ export class AwakeList {
     if (low <= this.cursor) this.cursor++
   }
 
+  /** The piece was removed: it is out for good. */
   leave(body: PieceBody): void {
+    this.gone.add(body)
     if (!this.members.delete(body)) return
     const at = this.items.indexOf(body)
     this.items.splice(at, 1)

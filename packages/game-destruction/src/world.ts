@@ -874,8 +874,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   let ufParent = new Int32Array(0)
   let supportedRoot = new Uint8Array(0)
   let bendingScratch = new Float64Array(0)
-  const edgeLists: Array<Array<{ on: number; directed: boolean }>> = []
-  const edgePool: Array<{ on: number; directed: boolean }> = []
+  const edgeLists: Array<Array<{ on: number; directed: boolean; required: string | undefined }>> = []
+  const edgePool: Array<{ on: number; directed: boolean; required: string | undefined }> = []
   const throughLists: Array<Array<{ at: Vec3; mass: number; over: number }>> = []
   const throughPool: Array<{ at: Vec3; mass: number; over: number }> = []
   const ufFind = (i: number): number => {
@@ -952,6 +952,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         id: j.id ?? `${j.a}~${j.b}`, a: j.a, b: j.b, kind: j.kind, strength: j.strength ?? def.strength, tools: j.tools ?? [...def.tools], seconds: j.seconds ?? def.seconds,
         bears: j.bears ?? (structural(j.a) && structural(j.b)),
         tears: j.tears ?? false,
+        ...(j.required !== undefined ? { required: j.required } : {}),
       }
     })
     return out
@@ -1487,13 +1488,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const list = (edges[i] ??= [])
       list.length = 0
       for (const j of o.byPart.get(parts[i].spec.id)!) {
-        if (j.st.open || !j.bears) continue
+        // a support the part needs (`JointSpec.required`) bears by contact: it keeps carrying while both parts stand, its fastening torn or not
+        const required = j.spec.required as string | undefined
+        if ((j.st.open && required === undefined) || !j.bears) continue
         const k = restsOn(o, j, i)
         if (k < 0) continue
-        const edge = (edgePool[edgesUsed] ??= { on: 0, directed: false })
+        const edge = (edgePool[edgesUsed] ??= { on: 0, directed: false, required: undefined })
         edgesUsed++
         edge.on = k
         edge.directed = directed(j)
+        edge.required = required
         list.push(edge)
       }
     }
@@ -4138,11 +4142,14 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /**
    * A blow that stops the object's own motion (`stopMotion`: a loose piece landing, a piece thrown into a wall) stops every unit of its laid masonry with it: each
    * mortar joint takes the inertia of the unit it holds and lets go when that passes its bond (`bond-impact.ts`). A body of brick laid on mortar does not land as one
-   * slab: it comes apart at its joints into bricks and the clumps whose joints held. An object still anchored is not moving as a whole and is left as it is.
+   * slab: it comes apart at its joints into bricks and the clumps whose joints held. So does masonry of whole blocks bonded by mortar joints (a wall of brick
+   * parts, the class `wearMasonryMortarByBlast` opens). An object still anchored is not moving as a whole and is left as it is, but for a piece cut
+   * off another (`splitGroup`): a piece that lands is moving, and the anchored course it took with it holds nothing.
    */
   const stopOwnMotion = (o: ObjRT, energy: number, direction: Vec3, src?: string) => {
     const kept = o.parts.filter((p) => !isLost(p))
-    if (energy <= 0 || kept.some((p) => p.anchored)) return
+    if (energy <= 0 || (!o.loose && kept.some((p) => p.anchored))) return
+    const isBonded = (p: PartRT): boolean => isLaidMasonry(p) || (!o.hasStructure && !p.spec.units && !p.spec.reinforcement && p.mat.tags?.includes('masonry') === true)
     const mass = kept.reduce((sum, p) => sum + p.st.mass, 0)
     const boxes = new Map(kept.map((p) => [p, partWorldAabb(o, p)]))
     let length = 0
@@ -4151,7 +4158,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     for (const j of o.joints) {
       if (j.st.open || j.spec.kind !== 'mortar') continue
       const a = o.parts[j.ia], b = o.parts[j.ib]
-      if (!boxes.has(a) || !boxes.has(b) || !isLaidMasonry(a) || !isLaidMasonry(b)) continue
+      if (!boxes.has(a) || !boxes.has(b) || !isBonded(a) || !isBonded(b)) continue
       const bond = a.mat.strength?.tensileMPa !== undefined && (b.mat.strength?.tensileMPa ?? Infinity) >= a.mat.strength.tensileMPa ? a.mat : b.mat
       if (bond.strength?.tensileMPa === undefined || bond.strength.elasticGPa === undefined) continue
       const deceleration = stopDeceleration(energy, mass, impactDuration(Math.max(length, 1e-3), bond.strength.elasticGPa, bond.density))
@@ -5445,12 +5452,49 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     exposeRebar(o, p, src)
   }
 
+  /**
+   * A cut through a member at `at` (part frame) parts it in two along its length; each side still stands on what is under it there (a wall plate on its wall
+   * all along, a pillar on its footing). The joint to something above that touches a side still borne keeps carrying it: a plate cut at one end lets go of
+   * nothing, a pillar cut under its top lets go of what stood on its top. Under = the support's top below the part's middle (the wall beside a pillar is not).
+   */
+  const sideStillBorne = (o: ObjRT, p: PartRT, at: Vec3): ((j: JointRT) => boolean) => {
+    const along = p.dims.indexOf(Math.max(...p.dims))
+    const cutAt = at[along]
+    const own = aabbOf(p.spec.shape, p.pos, p.q)
+    const middle = (own.min[1] + own.max[1]) / 2
+    const reach = (j: JointRT): [number, number] => {
+      const box = contactBox(p, o.parts[j.ia === o.idx.get(p.spec.id) ? j.ib : j.ia]!)
+      return [box[0][along], box[1][along]]
+    }
+    let below = false, above = false
+    if (p.anchored) {
+      // fixed to the ground at its lowest end (both ends when it lies level)
+      const lowEnd = rotateVec(p.q, alongAt(along, 1))[1]
+      below = lowEnd >= -1e-3
+      above = lowEnd <= 1e-3
+    }
+    for (const j of o.byPart.get(p.spec.id) ?? []) {
+      if (j.st.open || !j.bears || holdsAbove(o, p, j)) continue
+      const other = o.parts[j.ia === o.idx.get(p.spec.id) ? j.ib : j.ia]!
+      if (aabbOf(other.spec.shape, other.pos, other.q).max[1] >= middle) continue
+      const [lo, hi] = reach(j)
+      if (lo < cutAt - SUPPORT_TOLERANCE) below = true
+      if (hi > cutAt + SUPPORT_TOLERANCE) above = true
+    }
+    return (j) => {
+      const [lo, hi] = reach(j)
+      return (below && lo < cutAt) || (above && hi > cutAt)
+    }
+  }
+
   const giveAtCut = (o: ObjRT, p: PartRT, src?: string, cut?: { at: Vec3; d: Vec3 | null }): boolean => {
     if (!p.spec.reinforcement || !p.spec.units || !p.st.chipped?.length || sectionLoss(p) <= 0) return false
     const opened: JointRT[] = []
+    const keeps = cut ? sideStillBorne(o, p, cut.at) : null
     for (const j of o.byPart.get(p.spec.id) ?? []) {
       // a joint that bears both ways (`bears: true`, the default between two structural parts) carries down whatever stands above: what lies higher rests on the cut
       if (!j.bears || !holdsAbove(o, p, j)) continue
+      if (keeps?.(j)) continue
       j.st.open = true
       j.st.openedBy = 'break'
       opened.push(j)
