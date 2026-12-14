@@ -17,6 +17,12 @@ export const MUSCULARITIES: readonly Muscularity[] = ['weak', 'medium', 'strong'
  */
 export type FatDistribution = 'android' | 'gynoid'
 export const FAT_DISTRIBUTIONS: readonly FatDistribution[] = ['android', 'gynoid']
+/**
+ * How the body stands in its rest pose: 'reference' with the feet together (the anatomy plate's stance: the legs brought in until the first pair of the knees, calves, ankles or
+ * feet meets, the soft inner thighs pressed), 'natural' the quiet stance of people standing (the heel centres `heelSpacing` apart, McIlroy and Maki 1997).
+ */
+export type Stance = 'reference' | 'natural'
+export const STANCES: readonly Stance[] = ['reference', 'natural']
 const FAT_SEX: Readonly<Record<FatDistribution, 'male' | 'female'>> = { android: 'male', gynoid: 'female' }
 
 export type BodyMeasuresInput = {
@@ -31,6 +37,8 @@ export type BodyMeasuresInput = {
   readonly muscularity?: Muscularity
   /** Where fat above the normal class goes (default: android for a man, gynoid for a woman, `FatDistribution`). */
   readonly fatDistribution?: FatDistribution
+  /** The rest stance (default 'natural' until the lower trunk's skin is fitted to the feet together: boneco/silhueta/LEIA.md, rodada 6; `Stance`). */
+  readonly stance?: Stance
 }
 
 export type SegmentInertia = {
@@ -134,6 +142,7 @@ export type BodyMeasures = {
   readonly build: number
   readonly muscularity: Muscularity
   readonly fatDistribution: FatDistribution
+  readonly stance: Stance
   // vertical stack, joint centres, floor to vertex
   readonly ankleHeight: number
   readonly shank: number
@@ -575,7 +584,7 @@ const crotchAt = (breadth: number, section: Cross): Cross => ({ breadth, depth: 
  * The body's measures from a table, not a scale: each length is a cited fraction of the stature (joint-centre rows for bones, surface rows for widths), the
  * head and limbs follow the age by declared estimates, the trunk takes the remainder so the stack closes on the stature, and `build` moves girths and mass only.
  */
-export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscularity = 'medium', fatDistribution = sex === 'male' ? 'android' : 'gynoid' }: BodyMeasuresInput): BodyMeasures => {
+export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscularity = 'medium', fatDistribution = sex === 'male' ? 'android' : 'gynoid', stance = 'natural' }: BodyMeasuresInput): BodyMeasures => {
   const build = requestedBuild ?? buildMedianOf(age)
   if (!Number.isFinite(stature) || stature <= 0) throw new RangeError(`stature ${String(stature)} must be a positive number of metres`)
   if (!Number.isFinite(age) || age < 0) throw new RangeError(`age ${String(age)} must be a non-negative number of years`)
@@ -600,6 +609,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const forearm = limb('forearm', arm)
   const cervicaleHeight = H - headAboveJoint - neck
   const S = sectionTable
+  if (!STANCES.includes(stance)) throw new RangeError(`stance ${String(stance)} must be one of ${STANCES.join(', ')}`)
   if (!FAT_DISTRIBUTIONS.includes(fatDistribution)) throw new RangeError(`fatDistribution ${String(fatDistribution)} must be one of ${FAT_DISTRIBUTIONS.join(', ')}`)
   if (!(muscularity in S.muscularity)) throw new RangeError(`muscularity ${String(muscularity)} must be one of ${MUSCULARITIES.join(', ')}`)
   const bmi = bmiOfBody(sex, age, build)
@@ -692,30 +702,70 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const [thinBmi, contactBmi] = clearanceByBmi.bmi
   const [thinClearance, contactClearance] = clearanceByBmi.clearance
   const clearance = contactClearance! + (thinClearance! - contactClearance!) * clamp01((contactBmi! - who.bmi) / (contactBmi! - thinBmi!))
-  // the legs stand at the angle the natural stance gives (the heel centres `heelSpacing` apart), whatever the sections: the thighs are fitted to the stance, never the stance to them
-  const legRestAbduction = legRestAbductionOf({ hipJointSpacing, heelSpacing: estimates.sections.legRest.heelSpacing * scale, thigh, shank })
+  // natural: the legs stand at the angle the quiet stance gives (the heel centres `heelSpacing` apart), whatever the sections. Reference (the feet together): the legs come in
+  // until the first of the hard or nearly hard pairs meets, skin to skin (the contact clearance, two skins): the knees (the knee station's section, at least the femoral condyles), the
+  // calves and the shank's ends, the ankles (at least the malleoli) and the feet (flat on the floor under the ankle, as broad as the foot at the ball). Whichever meets first sets
+  // the stance; nothing is tuned. The soft inner thighs above the knee are not a stop: they are pressed, as in the natural stance. Either way the thighs are fitted to the stance,
+  // never the stance to them
+  const kneeBone = (sideOf(S.joints) as Readonly<Record<string, number>>).knee! * 0.01 * scale
+  const stops = [
+    { depth: thighSections.distal.at * thigh, half: Math.max(thighSections.distal.breadth, kneeBone) / 2 },
+    ...LIMB_STATION_IDS.map((st) => ({ depth: thigh + shankSections[st].at * shank, half: Math.max(shankSections[st].breadth, st === 'proximal' ? kneeBone : 0) / 2 })),
+    { depth: thigh + shank, half: Math.max(shankSections.distal.breadth, measureOf('bimalleolar', bone)) / 2 },
+    { depth: thigh + shank, half: measureOf('footBreadth', bone) / 2 },
+  ]
+  // the thighs fitted at a stance angle: the crotch under the hips, then every station beside the other leg
+  const freeThigh = { ...thighSections }
+  const fitThighs = (abduction: number): Record<LimbStationId, LimbSection> => {
+    const sin = Math.sin((abduction * Math.PI) / 180)
+    const cos = Math.cos((abduction * Math.PI) / 180)
+    const axis = (along: number): number => hipJointSpacing / 2 + along * sin
+    const out = { ...freeThigh }
+    const crotchAxis = axis(crotch.at * thigh)
+    const crotchBreadth = Math.min(crotch.breadth, stationOf('torso.hips').breadth / 2 - clearance)
+    const medial = crotchAxis - clearance - crotchBreadth / 2
+    const pressed = crotchBreadth < crotch.breadth ? crotchAt(crotchBreadth, crotch) : crotch
+    const crotchDepth = Math.min(pressed.depth, crotchDepthOfHips * stationOf('torso.hips').depth)
+    const fitted = crotchDepth < pressed.depth ? { ...pressed, depth: crotchDepth, girth: superellipsePerimeter(crotchBreadth, crotchDepth, pressed.shape) } : pressed
+    if (fitted !== crotch || medial !== 0) out.proximal = { ...fitted, at: crotch.at, medial }
+    // one rule for the whole zone where the inner thighs press: a thigh section beside the other one lies on its axis (the hip joint spacing apart, the legs at the stance angle) and its
+    // inner edge may not pass the midline (`clearance` off it), so its breadth is at most twice the distance of the axis to the midline there (the sections are cut horizontally, over the
+    // cosine of the tilt). A pressed section trades breadth for depth at its sourced girth, as the crotch does, and no station is broader than the one above it: tissue pressed out at
+    // the crotch does not swell again below it. Before, only the crotch was fitted and the mid thigh (0.9 of the free crotch, wider than the pressed one) crossed the midline
+    let ceiling = out.proximal.breadth
+    for (const st of ['mid', 'distal'] as const) {
+      const free = out[st]
+      const limit = Math.min(ceiling, 2 * cos * (axis(free.at * thigh) - clearance))
+      if (limit < free.breadth) out[st] = { ...crotchAt(limit, free), at: free.at }
+      ceiling = out[st].breadth
+    }
+    return out
+  }
+  // the reference stance's angle for a knee of this breadth: the first stop to meet the other leg
+  const meetAt = (knee: number): number =>
+    Math.max(
+      ...[{ depth: thighSections.distal.at * thigh, half: Math.max(knee, kneeBone) / 2 }, ...stops.slice(1)].map(
+        (p) => (Math.asin(Math.max(-1, Math.min(1, (p.half + contactClearance! - hipJointSpacing / 2) / p.depth))) * 180) / Math.PI,
+      ),
+    )
+  // the knee the stance meets is the fitted one (pressed under the mid thigh when the soft thighs press), and fitting depends on the angle: the angle where the two agree, between the
+  // free knee's (the widest it can be) and the condyles' (the narrowest), by bisection
+  let legRestAbduction = legRestAbductionOf({ hipJointSpacing, heelSpacing: estimates.sections.legRest.heelSpacing * scale, thigh, shank })
+  if (stance === 'reference') {
+    let hi = meetAt(freeThigh.distal.breadth)
+    let lo = meetAt(0)
+    for (let i = 0; i < 60 && hi - lo > 1e-12; i++) {
+      const mid = (lo + hi) / 2
+      if (meetAt(fitThighs(mid).distal.breadth) > mid) lo = mid
+      else hi = mid
+    }
+    legRestAbduction = hi
+  }
+  Object.assign(thighSections, fitThighs(legRestAbduction))
   const stanceSin = Math.sin((legRestAbduction * Math.PI) / 180)
   // the axis of the thigh (hip joint to knee) is this far from the midline at `along` under the hip joint
   const axisAt = (along: number): number => hipJointSpacing / 2 + along * stanceSin
-  const crotchAxis = axisAt(crotch.at * thigh)
-  const crotchBreadth = Math.min(crotch.breadth, stationOf('torso.hips').breadth / 2 - clearance)
-  const medial = crotchAxis - clearance - crotchBreadth / 2
-  const pressed = crotchBreadth < crotch.breadth ? crotchAt(crotchBreadth, crotch) : crotch
-  const crotchDepth = Math.min(pressed.depth, crotchDepthOfHips * stationOf('torso.hips').depth)
-  const fitted = crotchDepth < pressed.depth ? { ...pressed, depth: crotchDepth, girth: superellipsePerimeter(crotchBreadth, crotchDepth, pressed.shape) } : pressed
-  if (fitted !== crotch || medial !== 0) thighSections.proximal = { ...fitted, at: crotch.at, medial }
-  // one rule for the whole zone where the inner thighs press: a thigh section beside the other one lies on its axis (the hip joint spacing apart, the legs at the stance angle) and its
-  // inner edge may not pass the midline (`clearance` off it), so its breadth is at most twice the distance of the axis to the midline there (the sections are cut horizontally, over the
-  // cosine of the tilt). A pressed section trades breadth for depth at its sourced girth, as the crotch does, and no station is broader than the one above it: tissue pressed out at
-  // the crotch does not swell again below it. Before, only the crotch was fitted and the mid thigh (0.9 of the free crotch, wider than the pressed one) crossed the midline
   const stanceCos = Math.cos((legRestAbduction * Math.PI) / 180)
-  let ceiling = thighSections.proximal.breadth
-  for (const st of ['mid', 'distal'] as const) {
-    const free = thighSections[st]
-    const limit = Math.min(ceiling, 2 * stanceCos * (axisAt(free.at * thigh) - clearance))
-    if (limit < free.breadth) thighSections[st] = { ...crotchAt(limit, free), at: free.at }
-    ceiling = thighSections[st].breadth
-  }
   const headLength = v('headLength')
   const headBreadth = v('headBreadth')
   const jointTable = sideOf(S.joints) as Readonly<Record<JointSizeId, number>>
@@ -878,6 +928,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     build,
     muscularity,
     fatDistribution,
+    stance,
     ankleHeight,
     shank,
     thigh,

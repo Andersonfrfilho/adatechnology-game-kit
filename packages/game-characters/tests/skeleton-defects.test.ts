@@ -279,12 +279,12 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
     expect(failed).toEqual([])
   })
 
-  it('stands the legs at the angle the sourced stance gives (within the declared cap, either way) and the thighs and shanks never cross the midline', () => {
+  it('stands the legs at the angle the stance gives (the natural one within the declared cap, either way) and the thighs and shanks never cross the midline', () => {
     const cap = estimates.sections.legRest.maxAbductionDeg
     const { count, failed } = collect(({ m, sk }) => {
       const out: string[] = []
       const s = m.sections
-      if (Math.abs(m.legRestAbduction) > cap) out.push(`leg rest abduction ${m.legRestAbduction.toFixed(2)} outside -${cap} to ${cap}`)
+      if (m.stance === 'natural' && Math.abs(m.legRestAbduction) > cap) out.push(`leg rest abduction ${m.legRestAbduction.toFixed(2)} outside -${cap} to ${cap}`)
       const hip = { x: x(sk, 'hipL'), y: y(sk, 'hipL') }
       const ankle = { x: x(sk, 'ankleL'), y: y(sk, 'ankleL') }
       const tilt = Math.atan2(ankle.x - hip.x, hip.y - ankle.y)
