@@ -1,0 +1,79 @@
+import { createDestruction } from '@adatechnology/game-destruction'
+import type { PartSpec } from '@adatechnology/game-contracts'
+import { engine } from '@adatechnology/game-floorplan'
+import { describe, expect, it } from 'vitest'
+
+import { houseOf, planOf, THREE } from './helpers/houses'
+
+/** A piece of a roof's covering: a patch of tiles cut from a slope (`roof[_annex]_{a|b}_{bay}_{row}`, its tiles on another plane `_p<k>`) or a plane of a cover the plan has no panes for (an outbuilding's). */
+const COVERING = /^(roof(_.+)?_[ab]_\d+_\d+(_p\d+)?|cover_plane:\d+)$/
+/** The frame under a roof's covering: the structure's rafters, ridge and trusses and the timber the construction stages lay (rafters, purlins, hips, battens). */
+const FRAME = /^(rafter|ridge|truss|roof_timber:|roof_batten:)/
+/**
+ * How far towards each corner of a plane's outline the shots land, as a share of the way from its middle. Close to the edges on purpose: a rafter and the
+ * frame's timber run under the seams between bays, and the box round a sloping one stood out of the tiles there.
+ */
+const REACH = [0, 0.5, 0.97]
+
+/**
+ * Debt (only shrinks): shots, of both seeds, that still meet the structure's frame before the tiles. The structure frames one gable over the whole storey at its
+ * own axis and pitch (`addRafters`, `ridge`, `addRidgePosts` in game-floorplan-structure), and the house draws its covers per room, hipped or gabled, at their own
+ * pitch (`roofRects`): where the two differ (a hip end, a lower pitch, a cover over only part of the storey) a rafter or the ridge of the structure, which the house
+ * does not draw, stands over the drawn tiles. The cure is the structure framing the roof the house draws (its hips, jack rafters and posts), not moving its
+ * members one by one under the tiles: that leaves them resting on what they no longer touch. A house not listed owes nothing.
+ */
+const FRAME_OVER_TILES: Readonly<Record<string, number>> = {
+  budget_semi_detached: 40, high_end_contemporary: 10468, mansion: 1582, mid_modern_single_storey: 204, mid_modern_townhouse: 116, single_storey_a: 224,
+  townhouse: 92, market: 1692, pharmacy: 322, supermarket: 1468, drugstore: 284, gun_shop: 228, police_station: 720, emergency_room: 748, school: 2044,
+  gas_station: 112, church: 1248, metalworks: 5872, farm: 128,
+}
+/** The parts of the structure's frame the debt is about; every other piece of the frame (the timber the house draws) is under the tiles everywhere. */
+const STRUCTURE_FRAME = /^(rafter|ridge)/
+
+// a tower (5 floors and up) is the same storey again: left out for the time it takes
+const roofTemplates = (): string[] => {
+  planOf('single_storey_a', 1)
+  return (engine.listTemplates() as unknown as readonly { id: string; floorRange?: readonly number[] }[]).filter((t) => (t.floorRange?.[0] ?? 1) < 5).map((t) => t.id)
+}
+
+/** Points of the top face of a covering's slab in the house's space: its middle, and the way to each corner and to the middle of each side. */
+const shotsAt = (part: PartSpec): THREE.Vector3[] => {
+  if (part.shape.kind !== 'prism') return []
+  const { outline, height } = part.shape
+  const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(...(part.rotation ?? [0, 0, 0]), 'XYZ'))
+  const centre = new THREE.Vector3(...part.position)
+  const marks = outline.flatMap((corner, k) => {
+    const next = outline[(k + 1) % outline.length]!
+    return [corner, [(corner[0] + next[0]) / 2, (corner[1] + next[1]) / 2] as const]
+  })
+  return marks.flatMap(([x, z]) => REACH.map((share) => new THREE.Vector3(x * share, height / 2, z * share).applyQuaternion(turn).add(centre)))
+}
+
+describe('a shot from straight above meets the tiles of a roof before the frame under them (every house of the catalogue and its outbuilding, a gable and a hipped seed)', () => {
+  for (const template of roofTemplates()) {
+    it(template, () => {
+      const missed: string[] = []
+      let shots = 0
+      for (const seed of [1, 2]) {
+        const world = createDestruction({ seed: 3 })
+        const { house } = houseOf(planOf(template, seed), { destruction: world }, { quality: 'game', terrain: false, constructionStages: true })
+        house.destruction.activate()
+        const coverings = house.destruction.spec!.parts.filter((part) => COVERING.test(part.id))
+        for (const part of coverings) {
+          for (const at of shotsAt(part)) {
+            shots++
+            const hit = world.raycast([at.x, at.y + 30, at.z], [0, -1, 0], 60, { body: true })
+            // (what else is drawn over the tiles there, a cap, a gutter or another cover's tiles, is met first rightly)
+            if (!hit || !FRAME.test(hit.part)) continue
+            missed.push(`seed ${seed} over ${part.id} at (${at.x.toFixed(2)}, ${at.y.toFixed(2)}, ${at.z.toFixed(2)}): ${hit ? `${hit.part} at ${hit.point[1].toFixed(2)}` : 'nothing'}`)
+          }
+        }
+        house.dispose()
+      }
+      // a house with a pitched roof is shot all over it; a flat-roofed one (a slab) has no covering to shoot
+      const owed = missed.filter((shot) => STRUCTURE_FRAME.test(shot.slice(shot.indexOf('): ') + 3)))
+      expect(missed.filter((shot) => !owed.includes(shot)), `${missed.length} of ${shots} shots`).toEqual([])
+      expect(owed.length, `${template}: ${owed.length} of ${shots} shots meet the structure's frame first (the debt only shrinks)`).toBeLessThanOrEqual(FRAME_OVER_TILES[template] ?? 0)
+    }, 600000)
+  }
+})

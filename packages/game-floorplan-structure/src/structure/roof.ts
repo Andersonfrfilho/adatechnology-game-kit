@@ -1,5 +1,6 @@
 import type { JointKind } from '@adatechnology/game-contracts'
 
+import { densityOf } from '../density'
 import { distanceBetween, round2, touches, unionOf } from '../geometry'
 import { ROOF_COVERINGS } from '../registry'
 import type { RoofCoveringDef } from '../registry'
@@ -19,6 +20,12 @@ const RIDGE_POST_SIDE = 0.08
 const RIDGE_POST_SHIFT = 0.31
 /** How far from the eave wall line a carrier of a rafter still is its foot (the wall plate and the pillars of that wall), metres: a wall's thickness. */
 const FOOT_REACH = 0.2
+/** Half the width of a rafter or truss across the eave, metres (an 8 cm timber). */
+const FRAME_HALF_WIDTH = 0.04
+/** Solid share of the triangle a truss or a pair of rafters frames under a slope: the weight of the roof's timber (rafters, purlins, battens) the frame carries. */
+const FRAME_FILL = 0.25
+/** Depth of a rafter under the slope, metres: the 8 x 16 cm sawn timber beam of a roof frame, its top the line the battens and tiles are laid on. */
+const RAFTER_DEPTH = 0.16
 const CLOSED_ONLY: readonly string[] = [...OPEN_ROOM_TYPES, 'void']
 
 interface RoofUnit {
@@ -74,7 +81,7 @@ function addTrusses(context: BuildContext, unit: RoofUnit, carriers: StructurePa
   for (let k = 0; k < count; k++) {
     const at = (axis === 'u' ? box[0] : box[1]) + (k * length) / (count - 1)
     const aabb: Rect = axis === 'u' ? [at - 0.04, box[1] - eave * 0.5, at + 0.04, box[3] + eave * 0.5] : [box[0] - eave * 0.5, at - 0.04, box[2] + eave * 0.5, at + 0.04]
-    const truss = builder.add({ id: `truss${unit.suffix}_${k}`, role: 'beam', material: construction.frame.timber, aabb, y0: eaveY, y1: eaveY + rise }, { floor: unit.floor, fill: 0.25 })
+    const truss = builder.add({ id: `truss${unit.suffix}_${k}`, role: 'beam', material: construction.frame.timber, aabb, y0: eaveY, y1: eaveY + rise }, { floor: unit.floor, fill: FRAME_FILL })
     const touching = carriers.filter((carrier) => touches(aabb, carrier.aabb, 0.2) && carrier.role !== 'slab')
     const chosen = touching.length ? touching : carriers.slice().sort((a, b) => distanceBetween(aabb, a.aabb) - distanceBetween(aabb, b.aabb)).slice(0, 2)
     for (const carrier of chosen) builder.rest(truss, carrier, system.joints.truss)
@@ -124,10 +131,16 @@ function addRafters(context: BuildContext, unit: RoofUnit, carriers: StructurePa
     const at = (axis === 'u' ? box[0] : box[1]) + (k * length) / (count - 1)
     const halves: [string, Rect][] =
       axis === 'u'
-        ? [['a', [at - 0.04, box[1] - eave * 0.5, at + 0.04, middle]], ['b', [at - 0.04, middle, at + 0.04, box[3] + eave * 0.5]]]
-        : [['a', [box[0] - eave * 0.5, at - 0.04, middle, at + 0.04]], ['b', [middle, at - 0.04, box[2] + eave * 0.5, at + 0.04]]]
+        ? [['a', [at - FRAME_HALF_WIDTH, box[1] - eave * 0.5, at + FRAME_HALF_WIDTH, middle]], ['b', [at - FRAME_HALF_WIDTH, middle, at + FRAME_HALF_WIDTH, box[3] + eave * 0.5]]]
+        : [['a', [box[0] - eave * 0.5, at - FRAME_HALF_WIDTH, middle, at + FRAME_HALF_WIDTH]], ['b', [middle, at - FRAME_HALF_WIDTH, box[2] + eave * 0.5, at + FRAME_HALF_WIDTH]]]
     for (const [side, aabb] of halves) {
-      const rafter = builder.add({ id: `rafter${unit.suffix}_${side}_${k}`, role: 'beam', material: construction.frame.timber, aabb, y0: eaveY, y1: eaveY + rise }, { floor: unit.floor, fill: 0.25 })
+      // the rafter is the beam laid along its slope (`slope`), never the box from the eave to the ridge round it: that box stood up to the ridge's height over the
+      // whole slope, out of the tiles, and a shot or a rocket from above met it in the air before the tiles
+      // (it weighs the share of the frame's timber the box round it held, `FRAME_FILL`, as the truss of the coarse detail does)
+      const frame = (aabb[2] - aabb[0]) * (aabb[3] - aabb[1]) * rise * FRAME_FILL * densityOf(construction.frame.timber)
+      const laid = rafterSliceOf({ aabb, unit, geometry, sign: side === 'a' ? 1 : -1 })
+      const rafter = builder.add({ id: `rafter${unit.suffix}_${side}_${k}`, role: 'beam', material: construction.frame.timber, aabb, y0: laid.y0, y1: laid.y1 }, { floor: unit.floor, slope: laid.slope })
+      rafter.mass = Math.max(1, Math.round(frame))
       // a pillar carries the rafter only where the rafter crosses it (one beside it, off its head, carries nothing)
       const touching = carriers.filter((carrier) => touches(aabb, carrier.aabb, carrier.role === 'column' ? 0 : 0.2) && carrier.role !== 'slab')
       const chosen = touching.length ? touching : carriers.slice().sort((x, y) => distanceBetween(aabb, x.aabb) - distanceBetween(aabb, y.aabb)).slice(0, 2)
@@ -221,6 +234,25 @@ function sliceOf(patch: Rect, unit: RoofUnit, geometry: GableGeometry, sign: 1 |
   const y0 = eaveY + lowEdge * tan
   const planArea = (patch[2] - patch[0]) * (patch[3] - patch[1])
   return { y0, y1: y0 + (hi - lo) * tan + laid.thickness / cos, mass: Math.max(1, Math.round((planArea / cos) * laid.weight)), slope: { axis: rises, sign, pitch } }
+}
+
+type RafterSliceParams = { readonly aabb: Rect; readonly unit: RoofUnit; readonly geometry: GableGeometry; readonly sign: 1 | -1 }
+
+/**
+ * A rafter as it is laid: a beam `RAFTER_DEPTH` deep whose top is the slope (the line the patches of the covering lie on, `sliceOf`), from the foot of its
+ * overhang up to the ridge.
+ */
+function rafterSliceOf({ aabb, unit, geometry, sign }: RafterSliceParams): Omit<Slice, 'mass'> {
+  const { axis, eaveY, pitch } = geometry
+  const rises: 'u' | 'v' = axis === 'u' ? 'v' : 'u'
+  const [lo, hi] = rises === 'v' ? [aabb[1], aabb[3]] : [aabb[0], aabb[2]]
+  const [wallLo, wallHi] = rises === 'v' ? [unit.box[1], unit.box[3]] : [unit.box[0], unit.box[2]]
+  const radians = (pitch * Math.PI) / 180
+  const tan = Math.tan(radians), cos = Math.cos(radians)
+  const lowEdge = sign === 1 ? lo - wallLo : wallHi - hi
+  // the beam hangs its depth under the slope, measured square to it
+  const y0 = eaveY + lowEdge * tan - RAFTER_DEPTH / cos
+  return { y0, y1: y0 + (hi - lo) * tan + RAFTER_DEPTH / cos, slope: { axis: rises, sign, pitch } }
 }
 
 function coarseFrames(context: BuildContext, unit: RoofUnit, carriers: StructurePart[], geometry: GableGeometry): Frames {
