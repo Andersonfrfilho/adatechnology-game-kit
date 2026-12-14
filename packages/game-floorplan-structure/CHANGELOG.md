@@ -1,5 +1,33 @@
 # @adatechnology/game-floorplan-structure
 
+## 6.4.0
+
+### Minor Changes
+
+- 2e30af0: A roof patch is its own slice of the slope, with the weight of its tiles. Each patch cut from a pitched roof spans only its row in height (`StructurePart.slope`: the axis it rises along, the way and the pitch) and weighs its area along the slope times the covering's weight (`RoofCoveringDef.weight`, kg/m², and `thickness`, new in `ROOF_COVERINGS`: colonial tiles 55 kg/m², where a 1.5 x 0.6 m patch weighed 686 kg as a box from the eave to the ridge). `toDestructibleSpec` makes it a thin box tilted with the slope. The house lays each patch on the covers it draws (`roofHeightAt`: their own eave, pitch and hips), so a ray, a rocket or a fragment meets the roof on the tiles instead of up to 3 m over them, and a PG-7V on the tiles breaks the patches around it.
+
+### Patch Changes
+
+- bdca65e: Obra (nível 4): o leito compactado e o piso térreo deixam as valas abertas e voltam no reaterro; o esgoto que desce dentro da parede ganha rasgo e aparece; a linha de cobre do gás é um trecho embutido (`gas_pipe`), com rasgo na parede e vala sob o piso. O fogão fica 5,5 cm afastado da parede, o registro sai da face do reboco e a casa não desenha uma segunda mangueira quando o kit já desenha o fogão.
+- 80e8900: Esgoto fora da estrutura (NBR 6118): o traçado passa a ser do planejador (`drainRunOf`). Nenhum tubo atravessa pilar ou verga; o rasgo tem no máximo um terço do tijolo; a viga baldrame é cruzada a prumo, com camisa (`pipe_sleeve`) de no máximo um terço da largura, e o esgoto e o gás passam por baixo dela; o DN100 do vaso e o esgoto que desce de um pavimento superior vão numa prumada com fechamento de gesso (`drain_shaft`).
+
+  Revisão estrutural: cada fechamento é preso à parede do próprio pavimento (ou pendurado na laje) e o tubo dentro dele tem abraçadeira na parede ou na laje; camisa de esgoto em viga com 5 cm de concreto até as faces (NBR 6118 13.2.5), por isso o esgoto do térreo sob viga baldrame estreita desce num fechamento ao lado dela; furo na laje com camisa; o esgoto do pavimento superior corre sob a laje, num fechamento de forro.
+
+- e099193: As prumadas de esgoto de uma casa são planejadas juntas: nenhuma ocupa o lugar de outra. O fechamento de gesso desvia dos móveis e das luminárias como são desenhadas (a calha fluorescente vai além da caixa do item), por um caminho mais longo se preciso.
+- 21c87fe: O roteamento dos drenos mede o alcance de cada parede uma vez só e não aloca para as peças que o cano não toca: montar uma casa volta a custar o que custava.
+- b4a157a: Drain routing no longer takes hours on a tower: each spot tried reads only the parts, furniture and earlier runs round it, and a wall's reach is measured once for the house. Same runs as before.
+- 565e12b: A part can be a thin slab with a convex outline: `PartShape` `{ kind: 'prism', outline, height }`, the outline in the part's own x-z plane and the height along its y (turn the part to lay it in any plane). `checkSpec` takes a convex outline of 3 points or more; `isConvexOutline`, `outlineArea` and `partShapeSize` (the box round any shape) are new in game-contracts. In game-destruction a ray, a blast (distance, projected area), the mass, the bounds and the nearest surface follow the outline, not the box round it, and a broken prism's fragments are born inside its outline; it bends, rests and spans as the plate of its box. game-destruction-three binds a drawn mesh to a prism part by its outline, and `prismGeometry` (game-shapes-three) draws one.
+- e0c0444: A part can declare the supports it needs (`JointSpec.required`, `SupportEdge.required`): it stands only while, for each key on its supports, at least one of them still carries it. A needed support bears by contact: it carries while both parts stand, its joint torn or not. The load path rule (`solveSupports`), the destruction world and the sizing of the structure read it the same way. The rafters of a gable roof need their foot (the wall plate) and their head (the ridge), so cutting the wall under one side drops that side instead of leaving its rafters hanging from the ridge.
+- cb71c98: The ridge of a gable roof stands on posts (on the ceiling slab, joists or gable walls) and each rafter rests on the wall plate and on the ridge. It used to be the other way round, so a blast that freed a few rafters from the plate dropped them and every tile up to the ridge.
+- Updated dependencies [3504524]
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+- Updated dependencies [0ade197]
+  - @adatechnology/game-destruction@0.45.0
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-load-path@0.2.0
+
 ## 6.3.7
 
 ### Patch Changes

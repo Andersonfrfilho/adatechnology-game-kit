@@ -7,15 +7,43 @@ import { EAVE } from './eave.js';
 
 /** How far inside the gable wall a gable end's soffit stops, outside the Visor's eave, metres. */
 const GABLE_SUNK = 0.01;
+/** Metres from a board of the eave to the wall or beam that holds it: past the overhang of a tiled cover (0.45). */
+const EAVE_HOLD_REACH = 0.6;
+/** A rendered gable end of hollow brick, kilograms a square metre (NBR 6120: 14 cm wall with render). */
+const GABLE_KG_PER_M2 = 230;
 
 export function installRoofRect(K: Kernel, shared: Shared): void {
-  const { R_STYLE, bx, cursor, pieceOfPane, polyFace, ridge, tileRelief } = K;
+  const { THREE, R_STYLE, bx, cursor, pieceOfPane, pieceRecord, polyFace, ridge, tileRelief } = K;
   const sh = (...a: Parameters<Kernel['sh']>): ReturnType<Kernel['sh']> => K.sh(...a);
   function roofRect(type: string, X0: number, Z0: number, X1: number, Z1: number, yb: number, roofColor: Hex, gable: boolean, F: unknown, touchesU = [0, 0, 0, 0]): void {
     const C = shared.ctx.colors, o = type === 'fiber_cement' ? 0.3 : 0.45, x0 = X0 - (touchesU[0] ? 0 : o), x1 = X1 + (touchesU[2] ? 0 : o), z0 = Z0 - (touchesU[1] ? 0 : o), z1 = Z1 + (touchesU[3] ? 0 : o), dx = x1 - x0, dz = z1 - z0, xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
     const mat = type === 'fiber_cement' ? 'fiber_cement' : 'tile', tp = type === 'fiber_cement' ? 0.2 : 0.5, alongX = dx >= dz, up = [0, 1, 0];
     const Q = (pts: number[][]): void => K.paneTiles(mat, pts, roofColor, type);
-    cursor.pc = pieceOfPane(xm, zm);
+    // every board of the eave is a piece of its own, measured where it is drawn and hung on what holds it: the band on the wall, the soffit and the fascia nailed
+    // to the rafters' tails (the cover over them), the gutter on the fascia, so a shot meets each one and takes nothing else. A band the construction stages
+    // leave out (a slab's edge closes the eave) holds nothing, and a porch's eave has no wall within reach: only the rafters hold its boards. A cover with no
+    // plane of the plan (an outbuilding's) hangs them on the band, and the ground holds what hangs on an outbuilding's walls (no part of the structure)
+    const cover = shared.ctx.roofRects.length - 1, fascias: (string | undefined)[] = [];
+    const eavePiece = (kind: string, side: number, material: string, extra: Record<string, unknown> = {}): string => {
+      const id = `${kind}:${cover}:${side}`;
+      cursor.pc = pieceRecord(id, material, null, { holdOn: 'wall', holdReach: EAVE_HOLD_REACH, tags: ['eave'], ...extra });
+      return id;
+    };
+    // the cover over a point: the plane of the plan under it, else (a plan with no planes: a tent's canvas) the structure's roof nearest it at this eave
+    const coverAt = (x: number, z: number): string | undefined => {
+      if (shared.ctx.noPiece) return undefined;
+      const pane = pieceOfPane(x, z); if (pane) return pane.id;
+      let best: string | undefined, bd = Infinity;
+      for (const p of Object.values(shared.ctx.structureIndex)) {
+        if (p.role !== 'roof' || yb < p.y0 || yb > p.y1 + EAVE_HOLD_REACH) continue;
+        const d = Math.hypot(Math.max(0, p.aabb[0] - x, x - p.aabb[2]), Math.max(0, p.aabb[1] - z, z - p.aabb[3]));
+        if (d < bd || (d === bd && best !== undefined && p.id < best)) { best = p.id; bd = d; }
+      }
+      return best;
+    };
+    // a band with no wall nor beam under it (an A-frame's) is fixed to the cover it closes
+    const bandFix = (x: number, z: number): Record<string, unknown> => { const pane = coverAt(x, z); return pane ? { fixedTo: [pane] } : {}; };
+    const onRafters = (x: number, z: number, band: string): Record<string, unknown> => ({ restsOn: [coverAt(x, z) ?? band] });
     // closes the eave: masonry band over the wall (no gap up to the roof), eave soffit and fascia at the edge
     // the band stands round a slab's edge that already closes the eave (built by construction stage), never in it
     // outside the Visor's scene the eave of a cover laid where an earlier one's already runs (two maximal rectangles of one roof overlap) keeps out of it: the two
@@ -36,13 +64,36 @@ export function installRoofRect(K: Kernel, shared: Shared): void {
       const sunk = shared.ctx.visorEave ? 0 : GABLE_SUNK; // a gable end's soffit stops this far inside the gable wall: its end face never lies on the wall's outer face (the Visor's ran flush)
       // the soffit under the rafters' tails (the Visor's tight under the eave line)
       const soffitTop = shared.ctx.visorEave ? 0 : EAVE.soffitTop, soffitThickness = shared.ctx.visorEave ? 0.025 : EAVE.soffitThickness;
-      if (!touchesU[0]) { band(X0 - wt, yc, Z0 - (touchesU[1] ? 0 : wt), X0, yb, Z1 + (touchesU[3] ? 0 : wt), cf); eave('plain', gx ? x0 + sunk : x0, yb - soffitTop - soffitThickness, gz ? z0 + sunk : z0, X0 - wt, yb - soffitTop, gz ? z1 - sunk : z1, sof); if (!gx) eave('plain', x0 - tz, yb - EAVE.fasciaBottom, z0 - tz, x0, yb + 0.03, z1 + tz, fas); }
-      if (!touchesU[2]) { band(X1, yc, Z0 - (touchesU[1] ? 0 : wt), X1 + wt, yb, Z1 + (touchesU[3] ? 0 : wt), cf); eave('plain', X1 + wt, yb - soffitTop - soffitThickness, gz ? z0 + sunk : z0, gx ? x1 - sunk : x1, yb - soffitTop, gz ? z1 - sunk : z1, sof); if (!gx) eave('plain', x1, yb - EAVE.fasciaBottom, z0 - tz, x1 + tz, yb + 0.03, z1 + tz, fas); }
-      if (!touchesU[1]) { band(X0 - (touchesU[0] ? 0 : wt) + (touchesU[0] ? 0 : wt), yc, Z0 - wt, X1 + (touchesU[2] ? 0 : 0), yb, Z0, cf); eave('plain', gx ? X0 - wt + sunk : X0 - wt, yb - soffitTop - soffitThickness, gz ? z0 + sunk : z0, gx ? X1 + wt - sunk : X1 + wt, yb - soffitTop, Z0 - wt, sof); if (!gz) eave('plain', x0, yb - EAVE.fasciaBottom, z0 - tz, x1, yb + 0.03, z0, fas); }
-      if (!touchesU[3]) { band(X0 + 0, yc, Z1, X1, yb, Z1 + wt, cf); eave('plain', gx ? X0 - wt + sunk : X0 - wt, yb - soffitTop - soffitThickness, Z1 + wt, gx ? X1 + wt - sunk : X1 + wt, yb - soffitTop, gz ? z1 - sunk : z1, sof); if (!gz) eave('plain', x0, yb - EAVE.fasciaBottom, z1, x1, yb + 0.03, z1 + tz, fas); }
+      if (!touchesU[0]) {
+        const bandId = eavePiece('eave_band', 0, 'plaster', bandFix(x0, zm)); band(X0 - wt, yc, Z0 - (touchesU[1] ? 0 : wt), X0, yb, Z1 + (touchesU[3] ? 0 : wt), cf);
+        eavePiece('soffit', 0, 'wood_soft', onRafters(x0, zm, bandId)); eave('plain', gx ? x0 + sunk : x0, yb - soffitTop - soffitThickness, gz ? z0 + sunk : z0, X0 - wt, yb - soffitTop, gz ? z1 - sunk : z1, sof);
+        if (!gx) { fascias[0] = eavePiece('fascia', 0, 'wood_hard', onRafters(x0, zm, bandId)); eave('plain', x0 - tz, yb - EAVE.fasciaBottom, z0 - tz, x0, yb + 0.03, z1 + tz, fas); }
+      }
+      if (!touchesU[2]) {
+        const bandId = eavePiece('eave_band', 2, 'plaster', bandFix(x1, zm)); band(X1, yc, Z0 - (touchesU[1] ? 0 : wt), X1 + wt, yb, Z1 + (touchesU[3] ? 0 : wt), cf);
+        eavePiece('soffit', 2, 'wood_soft', onRafters(x1, zm, bandId)); eave('plain', X1 + wt, yb - soffitTop - soffitThickness, gz ? z0 + sunk : z0, gx ? x1 - sunk : x1, yb - soffitTop, gz ? z1 - sunk : z1, sof);
+        if (!gx) { fascias[2] = eavePiece('fascia', 2, 'wood_hard', onRafters(x1, zm, bandId)); eave('plain', x1, yb - EAVE.fasciaBottom, z0 - tz, x1 + tz, yb + 0.03, z1 + tz, fas); }
+      }
+      if (!touchesU[1]) {
+        const bandId = eavePiece('eave_band', 1, 'plaster', bandFix(xm, z0)); band(X0 - (touchesU[0] ? 0 : wt) + (touchesU[0] ? 0 : wt), yc, Z0 - wt, X1 + (touchesU[2] ? 0 : 0), yb, Z0, cf);
+        eavePiece('soffit', 1, 'wood_soft', onRafters(xm, z0, bandId)); eave('plain', gx ? X0 - wt + sunk : X0 - wt, yb - soffitTop - soffitThickness, gz ? z0 + sunk : z0, gx ? X1 + wt - sunk : X1 + wt, yb - soffitTop, Z0 - wt, sof);
+        if (!gz) { fascias[1] = eavePiece('fascia', 1, 'wood_hard', onRafters(xm, z0, bandId)); eave('plain', x0, yb - EAVE.fasciaBottom, z0 - tz, x1, yb + 0.03, z0, fas); }
+      }
+      if (!touchesU[3]) {
+        const bandId = eavePiece('eave_band', 3, 'plaster', bandFix(xm, z1)); band(X0 + 0, yc, Z1, X1, yb, Z1 + wt, cf);
+        eavePiece('soffit', 3, 'wood_soft', onRafters(xm, z1, bandId)); eave('plain', gx ? X0 - wt + sunk : X0 - wt, yb - soffitTop - soffitThickness, Z1 + wt, gx ? X1 + wt - sunk : X1 + wt, yb - soffitTop, gz ? z1 - sunk : z1, sof);
+        if (!gz) { fascias[3] = eavePiece('fascia', 3, 'wood_hard', onRafters(xm, z1, bandId)); eave('plain', x0, yb - EAVE.fasciaBottom, z1, x1, yb + 0.03, z1 + tz, fas); }
+      }
+      shared.ctx.eaveFascias = fascias;
     }
     const rm = alongX ? dz / 2 : dx / 2;
     { const roofRects: RoofRect[] = shared.ctx.roofRects, rr = roofRects[roofRects.length - 1]; if (rr && !rr.yb) Object.assign(rr, { yb, tp, gable: !!gable, alongX, exterior: [x0, z0, x1, z1], rm }); } // R57: roof-plane geometry to rest the solar panels on
+    // a gable end's face is the triangle it is drawn as (`face`), never the box round it
+    const gableFace = (end: number, pts: number[][], normal: number[]): void => {
+      const [a, ...rest] = pts.map((q) => new THREE.Vector3(q[0], q[1], q[2])), area = rest.slice(1).reduce((total, q, i) => total + new THREE.Triangle(a, rest[i], q).getArea(), 0);
+      eavePiece('gable', end, 'plaster', { face: pts, mass: area * GABLE_KG_PER_M2 });
+      polyFace('plaster', pts, C.facade, normal);
+    };
     if (gable) {
       const yr = yb + (alongX ? dz : dx) / 2 * tp;
       // the gable's face reaches down to the soffit, closing the verge (the Visor's stopped at the eave line, over an open slot)
@@ -52,9 +103,9 @@ export function installRoofRect(K: Kernel, shared: Shared): void {
       // (the gable ends close the eave as far as the soffit's sunk end: a later cover's eave keeps out of that slot, never ending on the gable's face)
       if (eaveBoxes) for (const end of [0, 1]) eaveBoxes.push(alongX ? [end ? x1 - GABLE_SUNK : x0, gableFoot, z0, end ? x1 : x0 + GABLE_SUNK, yr, z1] : [x0, gableFoot, end ? z1 - GABLE_SUNK : z0, x1, yr, end ? z1 : z0 + GABLE_SUNK]);
       if (alongX) { Q([[x0, yb, z0], [x1, yb, z0], [x1, yr, zm], [x0, yr, zm]]); Q([[x0, yb, z1], [x1, yb, z1], [x1, yr, zm], [x0, yr, zm]]); ridge([x0 + capIn, yr, zm], [x1 - capIn, yr, zm], type, roofColor);
-        for (const xe of [x0, x1]) polyFace('plaster', gableFoot < yb ? [[xe, gableFoot, z0], [xe, gableFoot, z1], [xe, yb, z1], [xe, yr - 0.02, zm], [xe, yb, z0]] : [[xe, yb, z0], [xe, yb, z1], [xe, yr - 0.02, zm]], C.facade, [xe < xm ? -1 : 1, 0, 0]); }
+        [x0, x1].forEach((xe, end) => gableFace(end, gableFoot < yb ? [[xe, gableFoot, z0], [xe, gableFoot, z1], [xe, yb, z1], [xe, yr - 0.02, zm], [xe, yb, z0]] : [[xe, yb, z0], [xe, yb, z1], [xe, yr - 0.02, zm]], [xe < xm ? -1 : 1, 0, 0])); }
       else { Q([[x0, yb, z0], [x0, yb, z1], [xm, yr, z1], [xm, yr, z0]]); Q([[x1, yb, z0], [x1, yb, z1], [xm, yr, z1], [xm, yr, z0]]); ridge([xm, yr, z0 + capIn], [xm, yr, z1 - capIn], type, roofColor);
-        for (const ze of [z0, z1]) polyFace('plaster', gableFoot < yb ? [[x0, gableFoot, ze], [x1, gableFoot, ze], [x1, yb, ze], [xm, yr - 0.02, ze], [x0, yb, ze]] : [[x0, yb, ze], [x1, yb, ze], [xm, yr - 0.02, ze]], C.facade, [0, 0, ze < zm ? -1 : 1]); }
+        [z0, z1].forEach((ze, end) => gableFace(end, gableFoot < yb ? [[x0, gableFoot, ze], [x1, gableFoot, ze], [x1, yb, ze], [xm, yr - 0.02, ze], [x0, yb, ze]] : [[x0, yb, ze], [x1, yb, ze], [xm, yr - 0.02, ze]], [0, 0, ze < zm ? -1 : 1])); }
     } else { // hipped
       const yr = yb + rm * tp;
       if (alongX) { const r0 = x0 + rm, r1 = x1 - rm; Q([[x0, yb, z0], [x1, yb, z0], [r1, yr, zm], [r0, yr, zm]]); Q([[x0, yb, z1], [x1, yb, z1], [r1, yr, zm], [r0, yr, zm]]); Q([[x0, yb, z0], [x0, yb, z1], [r0, yr, zm]]); Q([[x1, yb, z0], [x1, yb, z1], [r1, yr, zm]]); if (r1 > r0) ridge([r0, yr, zm], [r1, yr, zm], type, roofColor); for (const [px, pz, rx] of [[x0, z0, r0], [x0, z1, r0], [x1, z0, r1], [x1, z1, r1]]) ridge([px, yb, pz], [rx, yr, zm], type, roofColor); }
