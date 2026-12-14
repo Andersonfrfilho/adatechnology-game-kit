@@ -126,7 +126,14 @@ export type BodySections = {
    */
   readonly hand: { readonly breadth: number; readonly thickness: number; readonly length: number; readonly fingerBreadth: number; readonly thumbBreadth: number; readonly fingerSpacing: number }
   /** `heelHeight` and `instepHeight` are heights above the floor of the back of the heel and of the top of the instep. */
-  readonly foot: { readonly length: number; readonly breadth: number; readonly heelHeight: number; readonly instepHeight: number }
+  readonly foot: {
+    readonly length: number
+    readonly breadth: number
+    readonly heelHeight: number
+    readonly instepHeight: number
+    /** How far the foot reaches medial of the ankle centre (the medial malleolus): a foot section broader than twice this lies lateral of the ankle by the rest. */
+    readonly medialReach: number
+  }
   /** Breadth of the bone ends at each joint (humeral head, epicondyles, styloids, femoral head, malleoli, metacarpal head); never larger than the limb's section there. */
   readonly joints: Readonly<Record<JointSizeId, number>>
 }
@@ -712,7 +719,8 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     { depth: thighSections.distal.at * thigh, half: Math.max(thighSections.distal.breadth, kneeBone) / 2 },
     ...LIMB_STATION_IDS.map((st) => ({ depth: thigh + shankSections[st].at * shank, half: Math.max(shankSections[st].breadth, st === 'proximal' ? kneeBone : 0) / 2 })),
     { depth: thigh + shank, half: Math.max(shankSections.distal.breadth, measureOf('bimalleolar', bone)) / 2 },
-    { depth: thigh + shank, half: measureOf('footBreadth', bone) / 2 },
+    // the foot reaches in no further than the medial malleolus (`foot.medialReach`): the forefoot's breadth lies lateral of the ankle
+    { depth: thigh + shank, half: Math.min(measureOf('footBreadth', bone), measureOf('bimalleolar', bone)) / 2 },
   ]
   // the thighs fitted at a stance angle: the crotch under the hips, then every station beside the other leg
   const freeThigh = { ...thighSections }
@@ -897,6 +905,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
       breadth: measureOf('footBreadth', bone),
       heelHeight: ankleHeight * S.foot.heelHeightOfAnkleHeight,
       instepHeight: ankleHeight * S.foot.instepHeightOfAnkleHeight,
+      medialReach: measureOf('bimalleolar', bone) / 2,
     },
     joints,
   }

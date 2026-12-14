@@ -322,6 +322,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const toeBarrel = 0.9 * 2 * ballH
   const toeGap = gapOf(toeBarrel)
   const footWidth = S.foot.breadth
+  /** How far a foot section of this breadth lies lateral of the ankle: its medial edge reaches in to the medial malleolus at most (`foot.medialReach`), the rest is lateral. */
+  const lateralOf = (breadth: number): number => Math.max(0, breadth / 2 - S.foot.medialReach)
 
   /** A piece lying along the local z (a foot, a toe): the loft is made along y and turned, so a ring of `z`, breadth, `height` centred `centre` above the node's y=0. */
   const zRing = (z: number, breadth: number, height: number, centre: number, cx = 0, station?: string): Ring => ({ y: z, breadth, depth: height, cx, cz: -centre, station })
@@ -493,18 +495,18 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const zs = [heelZ, heelZ + 0.06 * f.length, instepZ, zEnd]
         const heightAt = monotone(zs, [0.6 * f.heelHeight, f.heelHeight, f.instepHeight, 2 * ballH])
         const breadthAt = monotone(zs, [0.5 * f.breadth, 0.62 * f.breadth, 0.8 * f.breadth, f.breadth])
-        const rings = samplesBetween(heelZ, zEnd, [zs[1]!, instepZ, 0], 3).map((z) => zRing(z, breadthAt(z), heightAt(z), floor + heightAt(z) / 2, 0, z === zEnd ? 'foot' : undefined))
+        const rings = samplesBetween(heelZ, zEnd, [zs[1]!, instepZ, 0], 3).map((z) => zRing(z, breadthAt(z), heightAt(z), floor + heightAt(z) / 2, side * lateralOf(breadthAt(z)), z === zEnd ? 'foot' : undefined))
         const made = kit.skin(node, rings, 'body', { name: 'skin:foot' })
         made.rotation.x = Math.PI / 2
         break
       }
       case 'toes': {
-        kit.barrel(node, hinge(i), toeBarrel, 0.9 * footWidth, `joint:${def.id}`)
+        kit.barrel(node, hinge(i), toeBarrel, 0.9 * footWidth, `joint:${def.id}`, [side * lateralOf(footWidth), 0, 0])
         const top = 2 * ballH * 0.95
         let cum = 0
         TOE_BREADTHS.forEach((share, k) => {
           const width = share * footWidth
-          const x = -side * (footWidth / 2 - cum - width / 2)
+          const x = side * lateralOf(footWidth) - side * (footWidth / 2 - cum - width / 2)
           cum += width
           const length = toeLength * TOE_LENGTHS[k]!
           const heightAt = (z: number): number => top * (1 - 0.35 * ((z - toeGap) / (length - toeGap)))

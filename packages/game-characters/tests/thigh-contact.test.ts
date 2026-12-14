@@ -75,7 +75,7 @@ describe('thighs from the crotch to the knee', () => {
 
   it('stand, in the reference stance, with the feet together: the legs come in until the first of the knees, calves, ankles or feet meets the other leg skin to skin, and none crosses into it', () => {
     // the owner's reference pose (2026-12-14): an anatomy plate's stance, the feet together. The stops are the hard or nearly hard pairs: the knee (its section, at least the femoral
-    // condyles), the shank's stations, the ankle (at least the malleoli) and the foot as broad as at the ball, flat under the ankle. Skin to skin is the contact clearance off the
+    // condyles), the shank's stations, the ankle (at least the malleoli) and the foot, flat under the ankle, reaching in to the medial malleolus at most. Skin to skin is the contact clearance off the
     // midline per side (the same as the thighs' at the crotch from BMI 22: a web of two skins).
     const contact = estimates.sections.legRest.clearanceByBmi.clearance[1]!
     const failed: string[] = []
@@ -86,7 +86,7 @@ describe('thighs from the crotch to the knee', () => {
         { name: 'knee', along: t.distal.at * m.thigh, half: Math.max(t.distal.breadth, joints.knee) / 2 },
         ...(['proximal', 'mid', 'distal'] as const).map((st) => ({ name: `shank ${st}`, along: m.thigh + k[st].at * m.shank, half: k[st].breadth / 2 })),
         { name: 'ankle', along: m.thigh + m.shank, half: Math.max(k.distal.breadth, joints.ankle) / 2 },
-        { name: 'foot', along: m.thigh + m.shank, half: foot.breadth / 2 },
+        { name: 'foot', along: m.thigh + m.shank, half: Math.min(foot.breadth / 2, foot.medialReach) },
       ]
       // the gap of each stop's inner edge to the midline: never under the contact (crossing into the other leg), and the contact for the first that meets
       const gaps = stops.map((p) => ({ name: p.name, gap: m.hipJointSpacing / 2 + p.along * sin - p.half }))

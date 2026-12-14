@@ -314,7 +314,8 @@
     "foot": {
       "heelHeightOfAnkleHeight": 0.65,
       "instepHeightOfAnkleHeight": 0.9,
-      "reason": "heel (Achilles insertion) and instep heights as shares of the cited lateral malleolus height (S4); no opened source"
+      "reason": "heel (Achilles insertion) and instep heights as shares of the cited lateral malleolus height (S4); no opened source",
+      "medialReason": "how far the foot reaches medial of the ankle centre: no further than the medial malleolus (half the bimalleolar breadth). The foot's long axis runs from the heel through about the second metatarsal, so most of the forefoot lies lateral of the ankle and the medial border runs about in line with the medial malleolus: standing with the feet together the malleoli and the medial borders meet, not feet centred on the ankles. The foot is drawn as broad as it is, its medial edge held to this reach and the rest lateral. DECLARED (anatomy: the foot axis and the malleoli; no opened source gives the medial border's offset from the ankle centre in millimetres): a foot centred on the ankle reached 12 to 16 mm further in than the malleolus, so with the feet together the feet met first and held the ankles 2.6 cm and the knees 1 to 2.6 cm apart (boneco/silhueta/LEIA.md, rodada 6)"
     },
     "reason": "cross-sections (spec 027 Fase 0): the sourced sizes are in anthropometry.json body; this block keeps only what no opened source gives",
     "childAnchor": {
