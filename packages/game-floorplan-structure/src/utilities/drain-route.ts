@@ -2,7 +2,7 @@
  * Where the drain of each fixture runs (NBR 8160) without cutting the structure (NBR 6118): never through a pillar or a lintel, in a chase no deeper than a third of
  * the masonry, through a ground or bond beam only straight down and through a sleeve no wider than a third of it. What does not fit a chase (the toilet's DN100) or
  * comes down from an upper storey goes in a shaft against the wall, outside the masonry and beside its beams; a shaft stands against a wall in every storey it
- * passes, and a drain goes level under a slab (boxed in the ceiling), never inside it.
+ * passes, and a drain goes level under a slab (boxed in the ceiling), never inside it. The runs of a house are planned together, each keeping off the ones before it.
  */
 
 import { PLASTER_PER_FACE } from '../masonry-units'
@@ -46,8 +46,6 @@ const BUILT_SLACK = 0.02
 const OPENING_CLEARANCE = 0.12
 /** How far a boxing's pipe keeps from a door or window: the boxing and the frame's trim stand out beside it. */
 const SHAFT_OPENING_CLEARANCE = 0.2
-/** How much longer a drain may run to keep its boxing off the furniture, metres. */
-const FURNITURE_DETOUR = 1
 const END_CLEAR = 0.1
 const STEP = 0.02
 const DEFAULT_THICKNESS = 0.15
@@ -66,9 +64,14 @@ export interface DrainPlan {
   readonly floors: readonly { readonly y0: number; readonly ceiling: number }[]
   /** The house's structure: without it only the openings are kept clear of. */
   readonly parts?: readonly DrainSolid[]
-  /** What stands against the walls (furniture, appliances): a boxing keeps off it where it can. */
-  readonly obstacles?: readonly { readonly aabb: readonly number[]; readonly y0: number; readonly y1: number }[]
+  /** The furniture, appliances and light fittings: a boxing keeps off them, by as long a route as it takes, unless no spot is clear of them. */
+  readonly obstacles?: readonly DrainObstacle[]
+  /** Every point of the house's plumbing, in the order their runs are planned. */
+  readonly fixtures?: readonly PlumbingPoint[]
 }
+
+/** A box in plan [x0, z0, x1, z1] and its heights. */
+export interface DrainObstacle { readonly aabb: readonly number[]; readonly y0: number; readonly y1: number }
 
 /** Where a drain stands clear of its wall, boxed in: its axis in plan, the wall's face it is against and the heights of each storey it passes. */
 export interface DrainShaft {
@@ -87,15 +90,22 @@ export interface Sleeve { readonly part: string; readonly at: Vec3; readonly bor
 
 const coreOf = (thickness: number): number => thickness - 2 * PLASTER_PER_FACE
 
+/** How much a stretch from `a` to `b` shares with [low, high] along one axis; flat along it, the pipe takes `r` to each side. */
+function sharedAlong(a: number, b: number, low: number, high: number, r: number): number {
+  const half = Math.abs(a - b) < 1e-4 ? r : 0
+  return Math.min(high, Math.max(a, b) + half) - Math.max(low, Math.min(a, b) - half)
+}
+
 /** How much of the square section of a stretch lies inside a part, per axis [x, y, z]; undefined when it keeps out of it. */
 export function insideSolid(a: Readonly<Vec3>, b: Readonly<Vec3>, bore: number, part: DrainSolid): Vec3 | undefined {
+  // asked of every part for every spot tried: nothing is made until it is inside on all three axes
   const r = bore / 2, top = part.beamKind === 'ground_beam' ? Math.max(part.y1, GROUND_BEAM_TOP) : part.y1
-  const box = [[part.aabb[0]!, part.aabb[2]!], [part.y0, top], [part.aabb[1]!, part.aabb[3]!]]
-  const shared = box.map(([low, high], k) => {
-    const flat = Math.abs(a[k]! - b[k]!) < 1e-4
-    return Math.min(high!, Math.max(a[k]!, b[k]!) + (flat ? r : 0)) - Math.max(low!, Math.min(a[k]!, b[k]!) - (flat ? r : 0))
-  })
-  return shared.every((s) => s > 0.001) ? (shared as Vec3) : undefined
+  const x = sharedAlong(a[0], b[0], part.aabb[0]!, part.aabb[2]!, r)
+  if (!(x > 0.001)) return undefined
+  const y = sharedAlong(a[1], b[1], part.y0, top, r)
+  if (!(y > 0.001)) return undefined
+  const z = sharedAlong(a[2], b[2], part.aabb[1]!, part.aabb[3]!, r)
+  return z > 0.001 ? [x, y, z] : undefined
 }
 
 /** The sleeves a pipe needs where it goes straight down through a ground or bond beam, or through a slab (the opening left in its concrete). */
@@ -190,6 +200,28 @@ function shaftFits(parts: readonly DrainSolid[], spot: Spot, bore: number, [bott
 const hits = (parts: readonly DrainSolid[], route: readonly Vec3[], bore: number): number =>
   route.slice(1).reduce((sum, b, i) => sum + parts.filter((p) => (p.role === 'column' || p.role === 'beam' || p.role === 'wall' || p.role === 'partition') && insideSolid(route[i]!, b, bore, p)).length, 0)
 
+/** The room each stretch of a run takes, with the boxing round it. */
+function roomOf(route: readonly Readonly<Vec3>[], bore: number): DrainObstacle[] {
+  const half = bore / 2 + SHAFT_ROOM + SHAFT_BOARD
+  return route.slice(1).map((b, i) => {
+    const a = route[i]!
+    return { aabb: [Math.min(a[0], b[0]) - half, Math.min(a[2], b[2]) - half, Math.max(a[0], b[0]) + half, Math.max(a[2], b[2]) + half], y0: Math.min(a[1], b[1]) - half, y1: Math.max(a[1], b[1]) + half }
+  })
+}
+
+/** How many of the boxes a run goes into. */
+function clashes(boxes: readonly DrainObstacle[], route: readonly Readonly<Vec3>[], bore: number): number {
+  return roomOf(route, bore).reduce((sum, r) => sum + boxes.filter((o) => Math.min(r.aabb[2]!, o.aabb[2]!) > Math.max(r.aabb[0]!, o.aabb[0]!) && Math.min(r.aabb[3]!, o.aabb[3]!) > Math.max(r.aabb[1]!, o.aabb[1]!) && Math.min(r.y1, o.y1) > Math.max(r.y0, o.y0)).length, 0)
+}
+
+/** What of a box lies beside a footprint in plan [x0, z0, x1, z1]. */
+function beyond(box: DrainObstacle, footprint: readonly number[]): DrainObstacle[] {
+  const [x0, z0, x1, z1] = box.aabb as readonly [number, number, number, number], [a0, b0, a1, b1] = footprint as readonly [number, number, number, number]
+  const across = [Math.max(x0, a0), Math.min(x1, a1)] as const
+  const pieces = [[x0, z0, Math.min(x1, a0), z1], [Math.max(x0, a1), z0, x1, z1], [across[0], z0, across[1], Math.min(z1, b0)], [across[0], Math.max(z0, b1), across[1], z1]]
+  return pieces.filter((p) => p[2]! > p[0]! && p[3]! > p[1]!).map((aabb) => ({ aabb, y0: box.y0, y1: box.y1 }))
+}
+
 /** A level run from a to b at height y in square legs (first along `first`), after its start. */
 function square(a: readonly [number, number], b: readonly [number, number], y: number, first: 'u' | 'v' = 'u'): Vec3[] {
   const out: Vec3[] = []
@@ -248,13 +280,32 @@ function shaftOf(plan: DrainPlan, spot: Spot, bore: number, [bottom, top]: reado
   return { u: spot.u, v: spot.v, axis: spot.wall.axis, face: line + spot.side * (thicknessOf(spot.wall) / 2), side: spot.side, storeys }
 }
 
+const planned = new WeakMap<DrainPlan, Map<string, DrainRun | null>>()
+
+/** The run of one fixture's drain, planned after those of the fixtures before it in `plan.fixtures`. */
+export function drainRunOf(plan: DrainPlan, point: PlumbingPoint): DrainRun | null {
+  let runs = planned.get(plan)
+  if (!runs) {
+    runs = new Map()
+    planned.set(plan, runs)
+    const taken: DrainObstacle[] = []
+    for (const fixture of plan.fixtures ?? []) {
+      const run = runBeside(plan, fixture, taken)
+      runs.set(fixture.id, run)
+      if (run) taken.push(...roomOf(run.points, DRAIN_BORE[fixture.kind]!))
+    }
+  }
+  const run = runs.get(point.id)
+  return run === undefined ? runBeside(plan, point, []) : run
+}
+
 /**
  * The run of one fixture's drain: a basin, a tub or a machine of the ground floor from its outlet in a chase of the wall behind it, down through the ground beam in
  * a sleeve and under it to the riser of the buried branch under the fixture. From an upper storey, too wide for a chase, or where the beam leaves no room for the
  * sleeve, it goes down a shaft against the wall; where no wall stands over another, and for a toilet or a shower of an upper storey, it goes through the slab in a
- * sleeve and level under it to the shaft. On the ground floor a toilet or a shower drains straight into the riser.
+ * sleeve and level under it to the shaft. On the ground floor a toilet or a shower drains straight into the riser. It never shares the room of a run `taken`.
  */
-export function drainRunOf(plan: DrainPlan, point: PlumbingPoint): DrainRun | null {
+function runBeside(plan: DrainPlan, point: PlumbingPoint, taken: readonly DrainObstacle[]): DrainRun | null {
   const floor = point.floor, bore = DRAIN_BORE[point.kind]
   if (floor < 0 || bore === undefined) return null
   const outlet = WALL_OUTLET_HEIGHT[point.kind]
@@ -271,23 +322,38 @@ export function drainRunOf(plan: DrainPlan, point: PlumbingPoint): DrainRun | nu
   /** The nearest spot that fits. */
   const pick = (from: readonly [number, number], spots: readonly Spot[], fits: (spot: Spot) => boolean): Spot | undefined =>
     spots.map((spot) => ({ spot, cost: cost(from, spot) })).sort((x, y) => x.cost - y.cost).find((candidate) => fits(candidate.spot))?.spot
-  const shaftSpots = (storey: number, from: readonly [number, number]): Spot[] => spotsOf(plan, storey, from, (wall, side) => Math.max(thicknessOf(wall) / 2 + SHAFT_CLEARANCE, reachOf(plan, wall, side) + BEAM_GAP) + bore / 2, SHAFT_OPENING_CLEARANCE).map((spot) => ({ ...spot, reach: reachOf(plan, spot.wall, spot.side) }))
-  // off the furniture where that costs little: a boxing behind a cabinet beats a stack across the house
-  const shaftAt = (storey: number, from: readonly [number, number], heights: readonly [number, number], reached: (spot: Spot) => boolean = () => true): Spot | undefined => {
-    const fits = (s: Spot, obstacles?: DrainPlan['obstacles']): boolean => reached(s) && backed(plan, s, heights) && shaftFits(parts, s, bore, heights, obstacles)
-    const free = pick(from, shaftSpots(storey, from), (s) => fits(s, plan.obstacles))
-    const any = pick(from, shaftSpots(storey, from), (s) => fits(s))
-    return free && any && cost(from, free) <= cost(from, any) + FURNITURE_DETOUR ? free : any
+  const shaftSpots = (storey: number, from: readonly [number, number]): Spot[] => {
+    // a wall's reach reads every beam of the house: measured once per wall, not again for each of its spots (a spot every `STEP`)
+    const reaches = new Map<DrainWall, number>()
+    const offset = (wall: DrainWall, side: number): number => {
+      const reach = reachOf(plan, wall, side)
+      reaches.set(wall, reach)
+      return Math.max(thicknessOf(wall) / 2 + SHAFT_CLEARANCE, reach + BEAM_GAP) + bore / 2
+    }
+    return spotsOf(plan, storey, from, offset, SHAFT_OPENING_CLEARANCE).map((spot) => ({ ...spot, reach: reaches.get(spot.wall)! }))
+  }
+  // clear of the furniture and the fittings, however far: only where no spot is, against one
+  const obstacles = plan.obstacles ?? []
+  const shaftAt = (storey: number, from: readonly [number, number], heights: readonly [number, number], reached: (spot: Spot) => boolean = () => true, clear: (spot: Spot) => boolean = () => true): Spot | undefined => {
+    const fits = (s: Spot, off: readonly DrainObstacle[]): boolean => reached(s) && backed(plan, s, heights) && shaftFits(parts, s, bore, heights, off)
+    const spots = shaftSpots(storey, from)
+    return pick(from, spots, (s) => clear(s) && fits(s, [...taken, ...obstacles])) ?? pick(from, spots, (s) => fits(s, taken))
   }
   /** From `start` (at its height) down through the slab, level under it to a shaft of the storey below. */
   const through = (head: Vec3[], from: readonly [number, number]): { points: Vec3[]; spot: Spot } | undefined => {
+    // (what the drop through the slab already goes into no route leaves behind: it does not rule the others out)
+    const drop: Vec3[] = [head[head.length - 1]!, [from[0], underY, from[1]]]
+    const [under] = roomOf(drop, bore)
+    const avoidable = [...taken, ...obstacles].flatMap((o) => beyond(o, under!.aabb))
     const legsTo = (spot: Spot): Vec3[] => {
       const legs = (['u', 'v'] as const).map((first) => [[from[0], underY, from[1]] as Vec3, ...square(from, [spot.u, spot.v], underY, first)])
-      return hits(parts, legs[0]!, bore) <= hits(parts, legs[1]!, bore) ? legs[0]! : legs[1]!
+      const worth = (leg: Vec3[]): number[] => [hits(parts, leg, bore), clashes(avoidable, leg, bore)]
+      const [a, b] = [worth(legs[0]!), worth(legs[1]!)], at = a.findIndex((n, i) => n !== b[i])
+      return at < 0 || a[at]! < b[at]! ? legs[0]! : legs[1]!
     }
     // under the slab no wall nor beam is cut: the shaft it can be reached from level, by legs long enough for a fitting at each end
     const fittable = (route: readonly Vec3[]): boolean => route.every((p, i) => i === 0 || Math.hypot(p[0] - route[i - 1]![0], p[2] - route[i - 1]![2]) >= bore)
-    const spot = shaftAt(floor - 1, from, [SUBFLOOR_Y, underY], (s) => fittable(legsTo(s)) && hits(parts, legsTo(s), bore) === 0)
+    const spot = shaftAt(floor - 1, from, [SUBFLOOR_Y, underY], (s) => fittable(legsTo(s)) && hits(parts, legsTo(s), bore) === 0, (s) => clashes(avoidable, legsTo(s), bore) === 0)
     return spot ? { points: [...head, ...legsTo(spot)], spot } : undefined
   }
   const down = (head: Vec3[], spot: Spot, shafts: DrainShaft[]): DrainRun => {
@@ -303,7 +369,7 @@ export function drainRunOf(plan: DrainPlan, point: PlumbingPoint): DrainRun | nu
     return { points: points.filter((p, i) => i === 0 || Math.hypot(p[0] - points[i - 1]![0], p[1] - points[i - 1]![1], p[2] - points[i - 1]![2]) > 1e-4), shafts }
   }
   if (outlet !== undefined && floor === 0) {
-    const chase = pick(at, spotsOf(plan, floor, at, (wall) => chaseOffset(wall, bore)), (s) => chaseFits(parts, [s.u, top, s.v], [s.u, SUBFLOOR_Y, s.v], bore))
+    const chase = pick(at, spotsOf(plan, floor, at, (wall) => chaseOffset(wall, bore)), (s) => chaseFits(parts, [s.u, top, s.v], [s.u, SUBFLOOR_Y, s.v], bore) && clashes(taken, [[s.u, top, s.v], [s.u, 0, s.v]], bore) === 0)
     if (chase) return down([[chase.u, top, chase.v]], chase, [])
     const spot = shaftAt(floor, at, [SUBFLOOR_Y, top])
     return spot ? down([[spot.u, top, spot.v]], spot, [shaftOf(plan, spot, bore, [SUBFLOOR_Y, top])]) : null

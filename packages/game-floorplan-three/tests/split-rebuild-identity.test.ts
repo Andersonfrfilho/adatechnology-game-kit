@@ -53,11 +53,13 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // timber under it; and when each lighting point came to be a piece of the house hung from what is over it; and when the houses came to draw their pictures and mirrors
 // as framed panels, the water tank stand as concrete and the sawn-board furniture board by board (101ceea3f, 31fbccf97, 55fc2d3c9: the world the charge goes off in holds other parts)
 // and when each roof patch came to be a thin slab on its own row up the slope (#835) and the drains came to be routed clear of the structure (#839)
+// and when the ridge came to stand on posts (#848: new parts in the world) and the rafters to declare the supports they need (`JointSpec.required` in the
+// joints the world serializes; what breaks and what falls in these two scenes is the same as on #848 alone)
 // and when the eave boards, gables, gutters, hip caps and outbuilding covers came to be pieces of the house (drawn is solid)
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, '05841305c5d6a772e6f694c606996ecece75439872ef18b6aa3a8f4d8cc6d031'],
-    ['sobrado', 2, '8783c020a0507dff02a600e1b6ae1109ae9cc16f7430dc76fe0071cdfd96a9d2'],
+    ['single_storey_a', 1, '7361fb865439a96e39eaff5691ef39707576e6712e02ebb3e16fac246be6d718'],
+    ['sobrado', 2, '26067a80ee6292822c1da2fb31777d28a2b29364a6640b46d2b8292dc70c15f5'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)

@@ -874,8 +874,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   let ufParent = new Int32Array(0)
   let supportedRoot = new Uint8Array(0)
   let bendingScratch = new Float64Array(0)
-  const edgeLists: Array<Array<{ on: number; directed: boolean }>> = []
-  const edgePool: Array<{ on: number; directed: boolean }> = []
+  const edgeLists: Array<Array<{ on: number; directed: boolean; required: string | undefined }>> = []
+  const edgePool: Array<{ on: number; directed: boolean; required: string | undefined }> = []
   const throughLists: Array<Array<{ at: Vec3; mass: number; over: number }>> = []
   const throughPool: Array<{ at: Vec3; mass: number; over: number }> = []
   const ufFind = (i: number): number => {
@@ -952,6 +952,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         id: j.id ?? `${j.a}~${j.b}`, a: j.a, b: j.b, kind: j.kind, strength: j.strength ?? def.strength, tools: j.tools ?? [...def.tools], seconds: j.seconds ?? def.seconds,
         bears: j.bears ?? (structural(j.a) && structural(j.b)),
         tears: j.tears ?? false,
+        ...(j.required !== undefined ? { required: j.required } : {}),
       }
     })
     return out
@@ -1487,13 +1488,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const list = (edges[i] ??= [])
       list.length = 0
       for (const j of o.byPart.get(parts[i].spec.id)!) {
-        if (j.st.open || !j.bears) continue
+        // a support the part needs (`JointSpec.required`) bears by contact: it keeps carrying while both parts stand, its fastening torn or not
+        const required = j.spec.required as string | undefined
+        if ((j.st.open && required === undefined) || !j.bears) continue
         const k = restsOn(o, j, i)
         if (k < 0) continue
-        const edge = (edgePool[edgesUsed] ??= { on: 0, directed: false })
+        const edge = (edgePool[edgesUsed] ??= { on: 0, directed: false, required: undefined })
         edgesUsed++
         edge.on = k
         edge.directed = directed(j)
+        edge.required = required
         list.push(edge)
       }
     }
@@ -4138,11 +4142,14 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /**
    * A blow that stops the object's own motion (`stopMotion`: a loose piece landing, a piece thrown into a wall) stops every unit of its laid masonry with it: each
    * mortar joint takes the inertia of the unit it holds and lets go when that passes its bond (`bond-impact.ts`). A body of brick laid on mortar does not land as one
-   * slab: it comes apart at its joints into bricks and the clumps whose joints held. An object still anchored is not moving as a whole and is left as it is.
+   * slab: it comes apart at its joints into bricks and the clumps whose joints held. So does masonry of whole blocks bonded by mortar joints (a wall of brick
+   * parts, the class `wearMasonryMortarByBlast` opens). An object still anchored is not moving as a whole and is left as it is, but for a piece cut
+   * off another (`splitGroup`): a piece that lands is moving, and the anchored course it took with it holds nothing.
    */
   const stopOwnMotion = (o: ObjRT, energy: number, direction: Vec3, src?: string) => {
     const kept = o.parts.filter((p) => !isLost(p))
-    if (energy <= 0 || kept.some((p) => p.anchored)) return
+    if (energy <= 0 || (!o.loose && kept.some((p) => p.anchored))) return
+    const isBonded = (p: PartRT): boolean => isLaidMasonry(p) || (!o.hasStructure && !p.spec.units && !p.spec.reinforcement && p.mat.tags?.includes('masonry') === true)
     const mass = kept.reduce((sum, p) => sum + p.st.mass, 0)
     const boxes = new Map(kept.map((p) => [p, partWorldAabb(o, p)]))
     let length = 0
@@ -4151,7 +4158,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     for (const j of o.joints) {
       if (j.st.open || j.spec.kind !== 'mortar') continue
       const a = o.parts[j.ia], b = o.parts[j.ib]
-      if (!boxes.has(a) || !boxes.has(b) || !isLaidMasonry(a) || !isLaidMasonry(b)) continue
+      if (!boxes.has(a) || !boxes.has(b) || !isBonded(a) || !isBonded(b)) continue
       const bond = a.mat.strength?.tensileMPa !== undefined && (b.mat.strength?.tensileMPa ?? Infinity) >= a.mat.strength.tensileMPa ? a.mat : b.mat
       if (bond.strength?.tensileMPa === undefined || bond.strength.elasticGPa === undefined) continue
       const deceleration = stopDeceleration(energy, mass, impactDuration(Math.max(length, 1e-3), bond.strength.elasticGPa, bond.density))
