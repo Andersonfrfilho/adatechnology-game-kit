@@ -113,6 +113,28 @@ describe('the lot wall of a house', () => {
     expect(highestOver(scene, rect)).toBeLessThan(1.62)
   })
 
+  it('drops what stands on its coping when only the coping breaks', () => {
+    const all = built()
+    const { house } = all
+    house.destruction.activate()
+    run(all, 2)
+    const coping = 'lot_coping:lot_bond_beam_0_3'
+    const beam = house.structure.byId.get('lot_bond_beam_0_3')!
+    const tops = house.structure.parts.filter((part) => part.id.startsWith('lot_top:lot_wall_m3:')).map((part) => part.id)
+    expect(tops.length).toBeGreaterThan(0)
+    // chipped from end to end: a single point only knocks the chips off round it
+    for (let blow = 0; blow < 200 && !isDown(house.destruction.piece(coping)?.status); blow++) {
+      const x = beam.aabb[0] + 0.1 + ((blow * 0.25) % (beam.aabb[2] - beam.aabb[0] - 0.2))
+      house.destruction.strike(coping, { x, y: beam.y1 + 0.02, z: (beam.aabb[1] + beam.aabb[3]) / 2 }, 'strike', 1e9, { hpMax: 1 })
+    }
+    expect(isDown(house.destruction.piece(coping)?.status)).toBe(true)
+    run(all, 600)
+    expect(isDown(house.destruction.piece('lot_bond_beam_0_3')?.status)).toBe(false)
+    // what came loose is an object of its own, falling: none of it is still held in the house
+    const inHouse = all.world.state(house.destruction.id!)!.parts.filter((part) => tops.includes(part.id) && !isDown(part.status))
+    expect(inHouse.map((part) => part.id)).toEqual([])
+  })
+
   it('is met by a bullet through its wire and its shards', () => {
     const all = built()
     const { world, house } = all

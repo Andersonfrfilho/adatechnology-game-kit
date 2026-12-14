@@ -87,7 +87,7 @@ export function installLotPerimeter(K: Kernel, shared: Shared): void {
       drawTop(s, alongU, L, a, b, h + (s.type === 'wall' ? 0.05 : 0), rnd, api, houseWalls);
     }
   }
-  /** What stands on a stretch of the lot's wall (shards, wire, grille): a piece for each bay, held by the bond beam, that falls with it. */
+  /** What stands on a stretch of the lot's wall (shards, wire, grille): a piece for each bay, laid on the coping of its bond beam, that falls with it. */
   function stretchTop({ piece: s, wall, beam }: LotStretch, rnd: () => number, api: ReturnType<Kernel['makeApi']>, houseWalls: readonly Aabb[]): void {
     const alongU = Math.abs(s.v1 - s.v0) < EPS, L = alongU ? s.v0 : s.u0, k0 = alongU ? 0 : 1;
     const from = wall.aabb[k0], to = wall.aabb[k0 + 2], n = Math.max(1, Math.ceil((to - from) / LOT_WALL_PILLAR_SPACING - 1e-6)), bay = (to - from) / n;
@@ -95,7 +95,7 @@ export function installLotPerimeter(K: Kernel, shared: Shared): void {
     for (let k = 0; k < n; k++) {
       // the posts that end a length of wire or grille stand apart from those of the next one
       const a = from + k * bay + (k > 0 ? TOP_BAY_GAP / 2 : 0), b = from + (k + 1) * bay - (k < n - 1 ? TOP_BAY_GAP / 2 : 0);
-      const piece = (top: string): void => { cursor.group = 'lot'; cursor.pc = pieceRecord(`lot_top:${wall.id}:${top}:${k}`, top === 'glass' ? 'glass' : 'steel', null, { restsOn: [beam.id], holdJoint: top === 'glass' ? 'mortar' : 'bolt', fill: top === 'glass' ? 0.15 : 0.02, tags: ['wall_top'] }); };
+      const piece = (top: string): void => { cursor.group = 'lot'; cursor.pc = pieceRecord(`lot_top:${wall.id}:${top}:${k}`, top === 'glass' ? 'glass' : 'steel', null, { restsOn: [`lot_coping:${beam.id}`], holdJoint: top === 'glass' ? 'mortar' : 'bolt', fill: top === 'glass' ? 0.15 : 0.02, tags: ['wall_top'] }); };
       if (railing) { // the iron grille on the low wall
         const gc = C.gate != null ? C.gate : 0x2a2a2e, h = s.height;
         const lay = boxOnRun(alongU, L, houseWalls), B = (u0: number, y0: number, u1: number, y1: number, t: number): void => lay('metal', u0, y0, u1, y1, t, gc);
@@ -115,9 +115,11 @@ export function installLotPerimeter(K: Kernel, shared: Shared): void {
     if (top === 'glass') { const cs = [0x2f7a4f, 0x8a5a2a, 0xe8eef0, 0x3a6aa0, 0x4f9a5f]; for (let u = a + 0.05; u < b - 0.03; u += 0.07 + rnd() * 0.04) { const hh = 0.07 + rnd() * 0.09, c = cs[(rnd() * cs.length) | 0], angle = (rnd() - 0.5) * 0.7; boxC('plain', alongU ? u : L + (rnd() - 0.5) * th * 0.6, ym + hh / 2, alongU ? L + (rnd() - 0.5) * th * 0.6 : u, 0.035, hh, 0.02, c, alongU ? 0 : 0, rnd() * 3, angle); } }
     else if (top === 'razor_wire' || top === 'barbed_wire') { // R63: where the house meets the lot wall the wire crossed the room's wall; cuts the stretch and closes each end with a post
       const frees = freeSpans(alongU, L, a, b), high = top === 'razor_wire' ? 0.46 : 0.4;
+      // (barbed wire ends in 7 cm posts and its wires run the whole length, one at the height of the closing post's cap: it stands farther off)
+      const standOff = top === 'razor_wire' ? 0.06 : 0.08;
       for (const [x0, x1] of frees) {
         // the wire's own end posts stand clear of the post that closes a cut end (the Visor's stood in it, on one foot plane)
-        const clear = shared.ctx.visorScene || top !== 'razor_wire' ? 0 : 0.06, w0 = x0 + (x0 > a + 0.01 ? clear : 0), w1 = x1 - (x1 < b - 0.01 ? clear : 0);
+        const clear = shared.ctx.visorScene ? 0 : standOff, w0 = x0 + (x0 > a + 0.01 ? clear : 0), w1 = x1 - (x1 < b - 0.01 ? clear : 0);
         const w2 = w1 - w0, cm = (w0 + w1) / 2;
         const M: Mount = top === 'razor_wire' ? { visorScene: shared.ctx.visorScene, x: alongU ? cm : L, z: alongU ? L : cm, ry: alongU ? 0 : K.PE, w: w2, d: 0.4, h: 0.4, y: ym, base: 0, floor: -1, colors: C, seed: s.id } : { x: alongU ? cm : L, z: alongU ? L : cm, ry: alongU ? 0 : K.PE, w: w2, d: 0.1, h: 0.3, y: 0, base: ym, floor: -1, colors: C, seed: s.id };
         try { shared.ctx.mv.builders[top](M, api); } catch (e) { console.warn(e); }
