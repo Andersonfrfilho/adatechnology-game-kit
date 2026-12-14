@@ -79,6 +79,8 @@ const THIGH_CONTACT = 0.0001
 const LUMBAR_BLEND_GAPS = 3
 /** Between the lumbosacral joint and the top of the lower trunk's piece, where (a share of the way up) the hip's fold has died out and the skin is the lumbar joint's alone. */
 const FOLD_RELEASE_FROM = 0.3
+/** Margin on the lower trunk's bounds from the skeleton (metres): the blend of the waist between two joints' motions is not a rotation about either. */
+const BOUND_MARGIN = 0.05
 /**
  * The nape: the back of the neck leaves the cervical line at C7 and sweeps back to the skull's own back (this share inside it), taken at this share of the head's height below the head
  * joint (the occiput's lower round, where the skull's back is already out), reached this share of the head's height below the head joint. The share inside the skull is
@@ -653,71 +655,195 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     return new THREE.Vector3(reference[k * 3]! - reference[p * 3]!, reference[k * 3 + 1]! - reference[p * 3 + 1]!, reference[k * 3 + 2]! - reference[p * 3 + 2]!)
   })
   const thighAxes = (['hipL', 'hipR'] as const).map((id) => new THREE.Vector3(...end(index.get(id)!)).normalize())
+  const HIPS = ['hipL', 'hipR'] as const
+  // every buffer and transform the skinning writes each frame is made here, once (CLAUDE.md §15: no allocation per frame; tests/mannequin-alloc.test.ts)
   const turn = new THREE.Quaternion()
   const twist = new THREE.Quaternion()
+  const inverse = new THREE.Quaternion()
   const swing = new THREE.Quaternion()
-  const partial = new THREE.Quaternion()
   const unturned = new THREE.Quaternion()
   const swingAxis = new THREE.Vector3()
   const across = new THREE.Vector3()
   const moved = new THREE.Vector3()
   const point = new THREE.Vector3()
   const residuals = [new THREE.Quaternion(), new THREE.Quaternion()]
-  /** The fold of one angle `a` (radians, positive towards where the turn `theta` >= 0 goes): [its new angle, how far it is pushed out from the axis]. */
-  const folded = (a: number, theta: number, rigidTowards: number, rigidAway: number, towards: number, away: number): readonly [number, number] => {
-    if (a >= -rigidAway && a <= rigidTowards) return [a + theta, 1]
-    if (a > rigidTowards && a < rigidTowards + towards) {
+  /** Each hip's flexion angle this frame, and the sector of each crotch ring about the side axis (low, high; left then right). */
+  const flexes = new Float64Array(2)
+  const crotchSectors = new Float64Array(4)
+  /**
+   * The numbers the helpers of the per-vertex loops take and give go through typed arrays, never as arguments or results: a call the optimiser does not inline boxes each number it
+   * passes (a heap number per argument per vertex per frame), and whether it inlines depends on the size of the caller. `foldArgs` is what `fold` reads: [the angle `a` (radians,
+   * positive towards where the turn goes), the turn `theta` >= 0, rigidTowards, rigidAway, towards, away]; `folded` what it writes: [the new angle, how far the vertex is pushed out
+   * from the axis]; `twistShare` is [the share of the twist `twistInto` turns by, the turn `turnPoint` takes].
+   */
+  const foldArgs = new Float64Array(6)
+  const folded = new Float64Array(2)
+  const twistShare = new Float64Array(2)
+  /** The fold of one angle (`foldArgs`), into `folded`. */
+  const fold = (): void => {
+    const a = foldArgs[0]!
+    const theta = foldArgs[1]!
+    const rigidTowards = foldArgs[2]!
+    const rigidAway = foldArgs[3]!
+    const towards = foldArgs[4]!
+    const away = foldArgs[5]!
+    folded[1] = 1
+    if (a >= -rigidAway && a <= rigidTowards) folded[0] = a + theta
+    else if (a > rigidTowards && a < rigidTowards + towards) {
       const u = (a - rigidTowards) / towards
-      return [rigidTowards + theta + (a - rigidTowards) * (1 - theta / towards), 1 + FOLD_BULGE * (theta / towards) * Math.sin(Math.PI * u)]
-    }
-    if (a < -rigidAway && a > -rigidAway - away) return [-rigidAway - away + (a + rigidAway + away) * (1 + theta / away), 1]
-    return [a, 1]
+      folded[0] = rigidTowards + theta + (a - rigidTowards) * (1 - theta / towards)
+      folded[1] = 1 + FOLD_BULGE * (theta / towards) * Math.sin(Math.PI * u)
+    } else if (a < -rigidAway && a > -rigidAway - away) folded[0] = -rigidAway - away + (a + rigidAway + away) * (1 + theta / away)
+    else folded[0] = a
   }
-  const skinLower = (piece: NonNullable<typeof lower>): void => {
-    const pelvis = at('pelvis')
-    pelvis.updateMatrix()
-    const pelvisInverse = scratch.copy(pelvis.matrix).invert()
-    ;(['hipL', 'hipR'] as const).forEach((id, h) => {
-      const hip = at(id)
-      hip.updateMatrix()
-      relative[h]!.copy(pelvisInverse).multiply(hip.matrix).multiply(hipRestInverse[h]!).multiply(pelvisRest)
-    })
-    const attribute = piece.mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute
-    const out = attribute.array as Float32Array
-    const { rest, share, rigid, thighSide, hipY, drop } = piece
-    out.set(rest)
-    const count = rest.length / 3
-    // 1. flexion: each hip's twist about the pelvis's side axis, a line through both hip joints, so both hips fold the trunk about one line; a vertex turns by its shares of
-    // the two hips' angles, and the sectors are its shares of each hip's (with both hips at one angle every vertex takes one map: nothing can pass through anything)
-    const line = hipCentres[0]!
-    const flexes = relative.map((matrix, h) => {
-      turn.setFromRotationMatrix(matrix)
+  /** The side axis: a line through both hip joints. The angle about it of a vertex of `positions`, from straight down (0) towards the back (where a positive turn carries it). */
+  const line = hipCentres[0]!
+  const sideAngle = (positions: Float32Array, v: number): number => Math.atan2(-(positions[v * 3 + 2]! - line.z), -(positions[v * 3 + 1]! - line.y))
+  const wrapped = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
+  /** Vertex `v` about the hip `centre`, turned by its share (`twistShare`) of the twist (fading in from the hip joint's height to the crotch ring), into `point`. */
+  const twistInto = (piece: NonNullable<typeof lower>, out: Float32Array, v: number, centre: THREE_NS.Vector3): void => {
+    point.x = out[v * 3]! - centre.x
+    point.y = out[v * 3 + 1]! - centre.y
+    point.z = out[v * 3 + 2]! - centre.z
+    const t = twistShare[0]! * smooth((piece.hipY - piece.rest[v * 3 + 1]!) / piece.drop)
+    if (t > 0) {
+      twistShare[1] = t
+      turnPoint()
+    }
+  }
+  /**
+   * `point` turned by the share `t` (`twistShare[1]`) of `twist` from no turn: Quaternion.slerp from the identity and Vector3.applyQuaternion, written out (the same arithmetic in the same order). The
+   * calls boxed `t` and the four components on every vertex.
+   */
+  const turnPoint = (): void => {
+    const t = twistShare[1]!
+    const x = unturned.x
+    const y = unturned.y
+    const z = unturned.z
+    const w = unturned.w
+    let qx = twist.x
+    let qy = twist.y
+    let qz = twist.z
+    let qw = twist.w
+    if (t !== 1) {
+      let cosHalfTheta = w * qw + x * qx + y * qy + z * qz
+      if (cosHalfTheta < 0) {
+        qw = -qw
+        qx = -qx
+        qy = -qy
+        qz = -qz
+        cosHalfTheta = -cosHalfTheta
+      }
+      if (cosHalfTheta >= 1.0) {
+        qw = w
+        qx = x
+        qy = y
+        qz = z
+      } else {
+        const sqrSinHalfTheta = 1.0 - cosHalfTheta * cosHalfTheta
+        if (sqrSinHalfTheta <= Number.EPSILON) {
+          const a = 1 - t
+          qw = a * w + t * qw
+          qx = a * x + t * qx
+          qy = a * y + t * qy
+          qz = a * z + t * qz
+          let l = Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+          if (l === 0) {
+            qx = 0
+            qy = 0
+            qz = 0
+            qw = 1
+          } else {
+            l = 1 / l
+            qx = qx * l
+            qy = qy * l
+            qz = qz * l
+            qw = qw * l
+          }
+        } else {
+          const sinHalfTheta = Math.sqrt(sqrSinHalfTheta)
+          const halfTheta = Math.atan2(sinHalfTheta, cosHalfTheta)
+          const ratioA = Math.sin((1 - t) * halfTheta) / sinHalfTheta
+          const ratioB = Math.sin(t * halfTheta) / sinHalfTheta
+          qw = w * ratioA + qw * ratioB
+          qx = x * ratioA + qx * ratioB
+          qy = y * ratioA + qy * ratioB
+          qz = z * ratioA + qz * ratioB
+        }
+      }
+    }
+    const vx = point.x
+    const vy = point.y
+    const vz = point.z
+    const tx = 2 * (qy * vz - qz * vy)
+    const ty = 2 * (qz * vx - qx * vz)
+    const tz = 2 * (qx * vy - qy * vx)
+    point.x = vx + qw * tx + qy * tz - qz * ty
+    point.y = vy + qw * ty + qz * tx - qx * tz
+    point.z = vz + qw * tz + qx * ty - qy * tx
+  }
+  /**
+   * Math.hypot of two numbers, the same bits: V8's builtin (max of the absolute values, Kahan sum of the squares of each over the max, square root times the max), written out so the
+   * optimiser inlines it. The builtin is a call that boxes its arguments and its result, three heap numbers per vertex per frame.
+   */
+  const hypot2 = (a: number, b: number): number => {
+    const x = Math.abs(a)
+    const y = Math.abs(b)
+    if (Number.isNaN(x) || Number.isNaN(y)) return x === Infinity || y === Infinity ? Infinity : NaN
+    const max = x > y ? x : y
+    if (max === Infinity) return Infinity
+    if (max === 0) return 0
+    let sum = 0
+    let compensation = 0
+    const nx = x / max
+    let summand = nx * nx - compensation
+    let preliminary = sum + summand
+    compensation = preliminary - sum - summand
+    sum = preliminary
+    const ny = y / max
+    summand = ny * ny - compensation
+    preliminary = sum + summand
+    sum = preliminary
+    return Math.sqrt(sum) * max
+  }
+  // The stages of the skinning are functions of their own: one function of all of them was past what the optimiser inlines into, and every call it kept (an angle, a share, a
+  // hypotenuse) boxed its numbers, megabytes a frame.
+  /** 1. flexion: each hip's twist about the pelvis's side axis, a line through both hip joints, so both hips fold the trunk about one line. */
+  const flexStage = (piece: NonNullable<typeof lower>, out: Float32Array): void => {
+    const { share, rigid } = piece
+    const count = out.length / 3
+    for (let h = 0; h < 2; h++) {
+      turn.setFromRotationMatrix(relative[h]!)
       twist.set(turn.x, 0, 0, turn.w)
       if (twist.lengthSq() < 1e-12) twist.identity()
       else twist.normalize()
-      residuals[h]!.copy(turn).multiply(twist.clone().invert())
-      return 2 * Math.atan2(twist.x, twist.w)
-    })
-    // the angle about the side axis, from straight down (0) towards the back (where a positive turn carries it)
-    const sideAngle = (v: number): number => Math.atan2(-(out[v * 3 + 2]! - line.z), -(out[v * 3 + 1]! - line.y))
-    const rings = piece.crotchRings.map((ring) => {
+      residuals[h]!.copy(turn).multiply(inverse.copy(twist).invert())
+      flexes[h] = 2 * Math.atan2(twist.x, twist.w)
+    }
+    for (let h = 0; h < 2; h++) {
+      const ring = piece.crotchRings[h]!
       let low = 0
       let high = 0
-      for (const v of ring) {
-        const a = sideAngle(v)
+      for (let k = 0; k < ring.length; k++) {
+        const a = sideAngle(out, ring[k]!)
         low = Math.min(low, a)
         high = Math.max(high, a)
       }
-      return [low - RIGID_MARGIN, high + RIGID_MARGIN] as const
-    })
+      crotchSectors[h * 2] = low - RIGID_MARGIN
+      crotchSectors[h * 2 + 1] = high + RIGID_MARGIN
+    }
+    const lowL = crotchSectors[0]!
+    const highL = crotchSectors[1]!
+    const lowR = crotchSectors[2]!
+    const highR = crotchSectors[3]!
+    // a vertex turns by its shares of the two hips' angles, and the sectors are its shares of each hip's (with both hips at one angle every vertex takes one map: nothing can pass
+    // through anything)
     for (let v = 0; v < count; v++) {
       const sL = share[v * 2]!
       const sR = share[v * 2 + 1]!
       const theta = sL * flexes[0]! + sR * flexes[1]!
       if (Math.abs(theta) < 1e-9) continue
       const sign = Math.sign(theta)
-      const [lowL, highL] = rings[0]!
-      const [lowR, highR] = rings[1]!
       // the sector is the one of the hip(s) the vertex follows (the pelvis's share, which does not turn, has none)
       const followed = sL + sR
       const rigidTowards = (sign > 0 ? sL * highL + sR * highR : -(sL * lowL + sR * lowR)) / followed
@@ -726,85 +852,115 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const away = Math.min(Math.PI - rigidAway, FOLD_SECTOR)
       const dy = -(out[v * 3 + 1]! - line.y)
       const dz = -(out[v * 3 + 2]! - line.z)
-      const radius = Math.hypot(dy, dz)
-      const [b, bulge] = rigid[v] ? [sign * Math.atan2(dz, dy) + Math.abs(theta), 1] : folded(sign * Math.atan2(dz, dy), Math.abs(theta), rigidTowards, rigidAway, towards, away)
-      out[v * 3 + 1] = line.y - radius * bulge * Math.cos(sign * b)
-      out[v * 3 + 2] = line.z - radius * bulge * Math.sin(sign * b)
+      const radius = hypot2(dy, dz)
+      if (rigid[v]) {
+        folded[0] = sign * Math.atan2(dz, dy) + Math.abs(theta)
+        folded[1] = 1
+      } else {
+        foldArgs[0] = sign * Math.atan2(dz, dy)
+        foldArgs[1] = Math.abs(theta)
+        foldArgs[2] = rigidTowards
+        foldArgs[3] = rigidAway
+        foldArgs[4] = towards
+        foldArgs[5] = away
+        fold()
+      }
+      out[v * 3 + 1] = line.y - radius * folded[1]! * Math.cos(sign * folded[0]!)
+      out[v * 3 + 2] = line.z - radius * folded[1]! * Math.sin(sign * folded[0]!)
     }
-    // 1b. where the two hips turn by different angles (the walk) the vertices of one column take different folds, and a thigh's vertex could pass the trunk's above it: up
-    // each column from the crotch ring, a vertex keeps at least FOLD_KEEP of its rest angle's gap from the one below (the trunk is pushed ahead of the thigh, as skin is)
-    const restAngle = (v: number): number => Math.atan2(-(rest[v * 3 + 2]! - line.z), -(rest[v * 3 + 1]! - line.y))
-    const wrapped = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
-    for (const column of piece.columns) {
+  }
+  /**
+   * 1b. where the two hips turn by different angles (the walk) the vertices of one column take different folds, and a thigh's vertex could pass the trunk's above it: up each column
+   * from the crotch ring, a vertex keeps at least FOLD_KEEP of its rest angle's gap from the one below (the trunk is pushed ahead of the thigh, as skin is).
+   */
+  const columnStage = (piece: NonNullable<typeof lower>, out: Float32Array): void => {
+    const rest = piece.rest
+    for (let c = 0; c < piece.columns.length; c++) {
+      const column = piece.columns[c]!
       for (let i = 1; i < column.length; i++) {
         const below = column[i - 1]!
         const v = column[i]!
-        const gap = wrapped(restAngle(v) - restAngle(below))
+        const gap = wrapped(sideAngle(rest, v) - sideAngle(rest, below))
         const need = FOLD_KEEP * Math.abs(gap)
-        const posed = sideAngle(below) + wrapped(sideAngle(v) - sideAngle(below))
-        if (need < 1e-9 || (posed - sideAngle(below)) * Math.sign(gap) >= need) continue
-        const b = sideAngle(below) + Math.sign(gap) * need
-        const radius = Math.hypot(out[v * 3 + 1]! - line.y, out[v * 3 + 2]! - line.z)
+        const posed = sideAngle(out, below) + wrapped(sideAngle(out, v) - sideAngle(out, below))
+        if (need < 1e-9 || (posed - sideAngle(out, below)) * Math.sign(gap) >= need) continue
+        const b = sideAngle(out, below) + Math.sign(gap) * need
+        const radius = hypot2(out[v * 3 + 1]! - line.y, out[v * 3 + 2]! - line.z)
         out[v * 3 + 1] = line.y - radius * Math.cos(b)
         out[v * 3 + 2] = line.z - radius * Math.sin(b)
       }
     }
-    // 2. the rest of each turn (abduction, the thigh's roll), hip by hip about its own joint
-    relative.forEach((matrix, h) => {
-      const centre = hipCentres[h]!
-      const axis = thighAxes[h]!
-      turn.copy(residuals[h]!)
-      moved.copy(centre).applyMatrix4(matrix).sub(centre)
-      // swing-twist: the twist is the turn's part about the thigh's axis, the swing the rest (its axis across the thigh)
-      const along = turn.x * axis.x + turn.y * axis.y + turn.z * axis.z
-      twist.set(axis.x * along, axis.y * along, axis.z * along, turn.w)
-      if (twist.lengthSq() < 1e-12) twist.identity()
-      else twist.normalize()
-      swing.copy(turn).multiply(twist.clone().invert())
-      if (swing.w < 0) swing.set(-swing.x, -swing.y, -swing.z, -swing.w)
-      const sine = Math.hypot(swing.x, swing.y, swing.z)
-      const angle = 2 * Math.atan2(sine, swing.w)
-      if (sine > 1e-9) swingAxis.set(swing.x / sine, swing.y / sine, swing.z / sine)
-      else swingAxis.set(1, 0, 0).addScaledVector(axis, -axis.x).normalize()
-      // the angle about the swing axis is read from the thigh's axis (0) towards where the swing carries it (positive)
-      across.crossVectors(swingAxis, axis).normalize()
-      const angleOf = (p: THREE_NS.Vector3): number => Math.atan2(p.dot(across), p.dot(axis))
-      const twisted = (v: number, s: number): THREE_NS.Vector3 => {
-        point.set(out[v * 3]! - centre.x, out[v * 3 + 1]! - centre.y, out[v * 3 + 2]! - centre.z)
-        const t = s * smooth((hipY - rest[v * 3 + 1]!) / drop)
-        if (t > 0) point.applyQuaternion(partial.copy(unturned).slerp(twist, t))
-        return point
+  }
+  /** 2. the rest of hip `h`'s turn (abduction, the thigh's roll), about its own joint. */
+  const hipStage = (piece: NonNullable<typeof lower>, out: Float32Array, h: number): void => {
+    const { share, rigid } = piece
+    const count = out.length / 3
+    const matrix = relative[h]!
+    const centre = hipCentres[h]!
+    const axis = thighAxes[h]!
+    turn.copy(residuals[h]!)
+    moved.copy(centre).applyMatrix4(matrix).sub(centre)
+    // swing-twist: the twist is the turn's part about the thigh's axis, the swing the rest (its axis across the thigh)
+    const along = turn.x * axis.x + turn.y * axis.y + turn.z * axis.z
+    twist.set(axis.x * along, axis.y * along, axis.z * along, turn.w)
+    if (twist.lengthSq() < 1e-12) twist.identity()
+    else twist.normalize()
+    swing.copy(turn).multiply(inverse.copy(twist).invert())
+    if (swing.w < 0) swing.set(-swing.x, -swing.y, -swing.z, -swing.w)
+    const sine = Math.hypot(swing.x, swing.y, swing.z)
+    const angle = 2 * Math.atan2(sine, swing.w)
+    if (sine > 1e-9) swingAxis.set(swing.x / sine, swing.y / sine, swing.z / sine)
+    else swingAxis.set(1, 0, 0).addScaledVector(axis, -axis.x).normalize()
+    across.crossVectors(swingAxis, axis).normalize()
+    // the rigid sector: every vertex of the crotch ring, twisted (a ring vertex takes all of its hip), with a margin
+    let near = 0
+    let far = 0
+    const ring = piece.crotchRings[h]!
+    for (let k = 0; k < ring.length; k++) {
+      twistShare[0] = 1
+      twistInto(piece, out, ring[k]!, centre)
+      const a = Math.atan2(point.dot(across), point.dot(axis))
+      far = Math.max(far, a)
+      near = Math.min(near, a)
+    }
+    const rigidTowards = far + RIGID_MARGIN
+    const rigidAway = -near + RIGID_MARGIN
+    const towards = Math.min(Math.PI - rigidTowards, Math.max(FOLD_SECTOR, angle / (1 - FOLD_KEEP)))
+    const away = Math.min(Math.PI - rigidAway, FOLD_SECTOR)
+    for (let v = 0; v < count; v++) {
+      const s = share[v * 2 + h]!
+      if (s === 0) continue
+      twistShare[0] = s
+      twistInto(piece, out, v, centre)
+      const p = point
+      const axial = p.dot(swingAxis)
+      const x = p.dot(axis)
+      const y = p.dot(across)
+      const radius = hypot2(x, y)
+      if (rigid[v]) {
+        folded[0] = Math.atan2(y, x) + s * angle
+        folded[1] = 1
+      } else {
+        foldArgs[0] = Math.atan2(y, x)
+        foldArgs[1] = s * angle
+        foldArgs[2] = rigidTowards
+        foldArgs[3] = rigidAway
+        foldArgs[4] = towards
+        foldArgs[5] = away
+        fold()
       }
-      // the rigid sector: every vertex of the crotch ring, twisted (a ring vertex takes all of its hip), with a margin
-      let near = 0
-      let far = 0
-      for (const v of piece.crotchRings[h]!) {
-        const a = angleOf(twisted(v, 1))
-        far = Math.max(far, a)
-        near = Math.min(near, a)
-      }
-      const rigidTowards = far + RIGID_MARGIN
-      const rigidAway = -near + RIGID_MARGIN
-      const towards = Math.min(Math.PI - rigidTowards, Math.max(FOLD_SECTOR, angle / (1 - FOLD_KEEP)))
-      const away = Math.min(Math.PI - rigidAway, FOLD_SECTOR)
-      for (let v = 0; v < count; v++) {
-        const s = share[v * 2 + h]!
-        if (s === 0) continue
-        const p = twisted(v, s)
-        const axial = p.dot(swingAxis)
-        const x = p.dot(axis)
-        const y = p.dot(across)
-        const radius = Math.hypot(x, y)
-        const [b, bulge] = rigid[v] ? [Math.atan2(y, x) + s * angle, 1] : folded(Math.atan2(y, x), s * angle, rigidTowards, rigidAway, towards, away)
-        p.copy(swingAxis).multiplyScalar(axial)
-          .addScaledVector(axis, radius * bulge * Math.cos(b))
-          .addScaledVector(across, radius * bulge * Math.sin(b))
-        out[v * 3] = centre.x + p.x + moved.x * s
-        out[v * 3 + 1] = centre.y + p.y + moved.y * s
-        out[v * 3 + 2] = centre.z + p.z + moved.z * s
-      }
-    })
-    // 3. the waist: above the lumbosacral joint the skin goes over to the lumbar joint's motion, blended across the band either side of it
+      // the swing axis's part times its share, then the axis's and the across's (Vector3 multiplyScalar and addScaledVector, written out: the same sums in the same order)
+      const onAxis = radius * folded[1]! * Math.cos(folded[0]!)
+      const onAcross = radius * folded[1]! * Math.sin(folded[0]!)
+      out[v * 3] = centre.x + (swingAxis.x * axial + axis.x * onAxis + across.x * onAcross) + moved.x * s
+      out[v * 3 + 1] = centre.y + (swingAxis.y * axial + axis.y * onAxis + across.y * onAcross) + moved.y * s
+      out[v * 3 + 2] = centre.z + (swingAxis.z * axial + axis.z * onAxis + across.z * onAcross) + moved.z * s
+    }
+  }
+  /** 3. the waist: above the lumbosacral joint the skin goes over to the lumbar joint's motion, blended across the band either side of it. */
+  const waistStage = (piece: NonNullable<typeof lower>, out: Float32Array, pelvisInverse: THREE_NS.Matrix4): void => {
+    const rest = piece.rest
+    const count = out.length / 3
     const lumbar = at('lumbar')
     lumbar.updateMatrix()
     lumbarRelative.copy(pelvisInverse).multiply(lumbar.matrix).multiply(lumbarRestInverse).multiply(pelvisRest)
@@ -827,8 +983,27 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       out[v * 3 + 1] = out[v * 3 + 1]! + (point.y - out[v * 3 + 1]!) * release
       out[v * 3 + 2] = out[v * 3 + 2]! + (point.z - out[v * 3 + 2]!) * release
     }
+  }
+  const skinLower = (piece: NonNullable<typeof lower>): void => {
+    const pelvis = at('pelvis')
+    pelvis.updateMatrix()
+    const pelvisInverse = scratch.copy(pelvis.matrix).invert()
+    for (let h = 0; h < 2; h++) {
+      const hip = at(HIPS[h]!)
+      hip.updateMatrix()
+      relative[h]!.copy(pelvisInverse).multiply(hip.matrix).multiply(hipRestInverse[h]!).multiply(pelvisRest)
+    }
+    const attribute = piece.mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute
+    const out = attribute.array as Float32Array
+    out.set(piece.rest)
+    flexStage(piece, out)
+    columnStage(piece, out)
+    hipStage(piece, out, 0)
+    hipStage(piece, out, 1)
+    waistStage(piece, out, pelvisInverse)
     // 4. the contact plane: a thigh vertex never crosses the midplane (the two inner thighs meet there and press, in every frame)
-    for (let v = 0; v < count; v++) {
+    const thighSide = piece.thighSide
+    for (let v = 0; v < thighSide.length; v++) {
       const side = thighSide[v]!
       if (side !== 0 && side * out[v * 3]! < THIGH_CONTACT) out[v * 3] = side * THIGH_CONTACT
     }
@@ -841,27 +1016,152 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       out[copy * 3 + 2] = out[source * 3 + 2]!
     }
     attribute.needsUpdate = true
-    piece.mesh.geometry.computeVertexNormals()
-    piece.mesh.geometry.computeBoundingSphere()
-    piece.mesh.geometry.computeBoundingBox()
+    posedNormals(piece)
+    posedBounds(piece, pelvisInverse)
+  }
+
+  /**
+   * The normals of the posed lower trunk, recomputed only where the pose changes them. A vertex the skinning never moves (no hip share, below the lumbar band, no thigh side, in
+   * no column, not on the seam) keeps its rest position; its normal changes only if one of its triangles holds a vertex that moves. So the vertices that can move (`moving`) and
+   * every vertex of a triangle that holds one (`affected`) are found once, with the triangles around them (`around`, in the index's order); each frame those vertices are zeroed,
+   * the triangles' unnormalised normals summed into them and the sums normalised, exactly as `BufferGeometry.computeVertexNormals` does (same order, same arithmetic: the same bits),
+   * and every other normal stays the one computed at rest. A body at rest walks about a third of the piece (the knees' rings and the trunk's bottom half below the lumbar band stay).
+   */
+  const normalWork = ((): { affected: Uint32Array; around: Uint32Array } | undefined => {
+    if (!lower) return undefined
+    const piece = lower
+    const { rest, share, thighSide } = piece
+    const count = rest.length / 3
+    const moving = new Uint8Array(count)
+    for (let v = 0; v < count; v++) {
+      const w = smooth((rest[v * 3 + 1]! - (piece.lumbarY - piece.lumbarBand)) / (2 * piece.lumbarBand))
+      if (share[v * 2]! !== 0 || share[v * 2 + 1]! !== 0 || w !== 0 || thighSide[v]! !== 0 || v < piece.seam) moving[v] = 1
+    }
+    for (const column of piece.columns) for (const v of column) moving[v] = 1
+    for (let k = 0; k < piece.copies.length; k += 2) if (moving[piece.copies[k + 1]!]) moving[piece.copies[k]!] = 1
+    const index = piece.mesh.geometry.getIndex()!
+    const isAffected = new Uint8Array(count)
+    for (let t = 0; t < index.count; t += 3) {
+      const a = index.getX(t)
+      const b = index.getX(t + 1)
+      const c = index.getX(t + 2)
+      if (moving[a] || moving[b] || moving[c]) isAffected[a] = isAffected[b] = isAffected[c] = 1
+    }
+    const around: number[] = []
+    for (let t = 0; t < index.count; t += 3) if (isAffected[index.getX(t)] || isAffected[index.getX(t + 1)] || isAffected[index.getX(t + 2)]) around.push(index.getX(t), index.getX(t + 1), index.getX(t + 2))
+    const affected: number[] = []
+    for (let v = 0; v < count; v++) if (isAffected[v]) affected.push(v)
+    return { affected: Uint32Array.from(affected), around: Uint32Array.from(around) }
+  })()
+  const affectedMask = lower ? new Uint8Array(lower.rest.length / 3) : new Uint8Array(0)
+  if (normalWork) for (let i = 0; i < normalWork.affected.length; i++) affectedMask[normalWork.affected[i]!] = 1
+  const posedNormals = (piece: NonNullable<typeof lower>): void => {
+    const { affected, around } = normalWork!
+    const attribute = piece.mesh.geometry.getAttribute('normal') as THREE_NS.BufferAttribute
+    const n = attribute.array as Float32Array
+    const p = (piece.mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute).array as Float32Array
+    for (let i = 0; i < affected.length; i++) {
+      const v = affected[i]! * 3
+      n[v] = 0
+      n[v + 1] = 0
+      n[v + 2] = 0
+    }
+    for (let t = 0; t < around.length; t += 3) {
+      const a = around[t]!
+      const b = around[t + 1]!
+      const c = around[t + 2]!
+      // cb x ab, as Vector3.cross
+      const cbx = p[c * 3]! - p[b * 3]!
+      const cby = p[c * 3 + 1]! - p[b * 3 + 1]!
+      const cbz = p[c * 3 + 2]! - p[b * 3 + 2]!
+      const abx = p[a * 3]! - p[b * 3]!
+      const aby = p[a * 3 + 1]! - p[b * 3 + 1]!
+      const abz = p[a * 3 + 2]! - p[b * 3 + 2]!
+      const x = cby * abz - cbz * aby
+      const y = cbz * abx - cbx * abz
+      const z = cbx * aby - cby * abx
+      if (affectedMask[a]) {
+        n[a * 3] = n[a * 3]! + x
+        n[a * 3 + 1] = n[a * 3 + 1]! + y
+        n[a * 3 + 2] = n[a * 3 + 2]! + z
+      }
+      if (affectedMask[b]) {
+        n[b * 3] = n[b * 3]! + x
+        n[b * 3 + 1] = n[b * 3 + 1]! + y
+        n[b * 3 + 2] = n[b * 3 + 2]! + z
+      }
+      if (affectedMask[c]) {
+        n[c * 3] = n[c * 3]! + x
+        n[c * 3 + 1] = n[c * 3 + 1]! + y
+        n[c * 3 + 2] = n[c * 3 + 2]! + z
+      }
+    }
+    for (let i = 0; i < affected.length; i++) {
+      const v = affected[i]! * 3
+      // as Vector3.normalize: times 1 / (length || 1)
+      const scale = 1 / (Math.sqrt(n[v]! * n[v]! + n[v + 1]! * n[v + 1]! + n[v + 2]! * n[v + 2]!) || 1)
+      n[v] = n[v]! * scale
+      n[v + 1] = n[v + 1]! * scale
+      n[v + 2] = n[v + 2]! * scale
+    }
+    attribute.needsUpdate = true
+  }
+
+  /**
+   * The posed piece's bounds from the skeleton, not from its vertices: the box of the joints the skin follows (the pelvis, the lumbar and thoracic joints, both hips and knees, in the
+   * pelvis node's frame) grown by `reach`, the farthest any rest vertex lies from the nearest of those joints, times the fold's bulge, with a margin. The skinning keeps a vertex's
+   * distance from the joint it turns about (the hip turns the thigh rigidly, the fold only pushes out by FOLD_BULGE, the waist goes over to the lumbar and thoracic joints), so the box
+   * holds every vertex in every pose; tests/mannequin-posed-normals.test.ts checks it over the demo sequences. Seven joints a frame instead of every vertex twice.
+   */
+  const BOUND_JOINTS = ['pelvis', 'lumbar', 'thoracic', 'hipL', 'hipR', 'kneeL', 'kneeR'] as const
+  const boundReach = ((): number => {
+    if (!lower) return 0
+    const rest = lower.rest
+    const p = index.get('pelvis')!
+    const joints = BOUND_JOINTS.map((id) => {
+      const k = index.get(id)!
+      return [reference[k * 3]! - reference[p * 3]!, reference[k * 3 + 1]! - reference[p * 3 + 1]!, reference[k * 3 + 2]! - reference[p * 3 + 2]!] as const
+    })
+    let reach = 0
+    for (let v = 0; v < rest.length / 3; v++) {
+      let nearest = Infinity
+      for (const [x, y, z] of joints) nearest = Math.min(nearest, Math.hypot(rest[v * 3]! - x, rest[v * 3 + 1]! - y, rest[v * 3 + 2]! - z))
+      reach = Math.max(reach, nearest)
+    }
+    return reach * (1 + FOLD_BULGE) + BOUND_MARGIN
+  })()
+  if (lower) {
+    lower.mesh.geometry.boundingBox = new THREE.Box3()
+    lower.mesh.geometry.boundingSphere = new THREE.Sphere()
+  }
+  const posedBounds = (piece: NonNullable<typeof lower>, pelvisInverse: THREE_NS.Matrix4): void => {
+    const box = piece.mesh.geometry.boundingBox!
+    box.makeEmpty()
+    for (let j = 0; j < BOUND_JOINTS.length; j++) box.expandByPoint(point.copy(at(BOUND_JOINTS[j]!).position).applyMatrix4(pelvisInverse))
+    box.expandByScalar(boundReach)
+    box.getBoundingSphere(piece.mesh.geometry.boundingSphere!)
   }
 
   /**
    * The seam between the lower trunk and the thoracic piece is one ring of vertices (the lower trunk's top ring is the thoracic piece's bottom ring), and each piece smooths its normals
    * over its own triangles only: each saw one side of the surface at the ring, the two normals differed and the waist read as a line. Both pieces take the one normal of the joined surface
-   * there, the mean of the two one-sided ones, in the world of the frame (the two nodes turn differently when the trunk bends). The caps are separate vertices and add nothing to it.
+   * there, the mean of the two one-sided ones, in the world of the frame (the two nodes turn differently when the trunk bends).
    */
   const seamRest: Float32Array | undefined = thoracicSkin && lower ? Float32Array.from((thoracicSkin.geometry.getAttribute('normal') as THREE_NS.BufferAttribute).array.slice(0, lower.seam * 3)) : undefined
+  const lowerBack = new THREE.Quaternion()
+  const upperBack = new THREE.Quaternion()
+  const seamA = new THREE.Vector3()
+  const seamB = new THREE.Vector3()
   const shareSeamNormals = (): void => {
     if (!lower || !thoracicSkin || !seamRest) return
     const lowerNormals = lower.mesh.geometry.getAttribute('normal') as THREE_NS.BufferAttribute
     const upperNormals = thoracicSkin.geometry.getAttribute('normal') as THREE_NS.BufferAttribute
     const lowerTurn = at('pelvis').quaternion
     const upperTurn = at('thoracic').quaternion
-    const lowerBack = lowerTurn.clone().invert()
-    const upperBack = upperTurn.clone().invert()
-    const a = new THREE.Vector3()
-    const b = new THREE.Vector3()
+    lowerBack.copy(lowerTurn).invert()
+    upperBack.copy(upperTurn).invert()
+    const a = seamA
+    const b = seamB
     for (let v = 0; v < lower.seam; v++) {
       a.fromBufferAttribute(lowerNormals, v).applyQuaternion(lowerTurn)
       b.set(seamRest[v * 3]!, seamRest[v * 3 + 1]!, seamRest[v * 3 + 2]!).applyQuaternion(upperTurn)
@@ -875,6 +1175,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     upperNormals.needsUpdate = true
   }
   shareSeamNormals()
+  const nodeOf = defs.map((def) => nodes.get(def.id)!)
 
   return {
     root,
@@ -885,10 +1186,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       return anchors
     },
     apply(posed) {
+      // read straight from the posed arrays: passing each number to set() boxed it whenever the call was not inlined
       for (let i = 0; i < count; i++) {
-        const node = nodes.get(defs[i]!.id)!
-        node.position.set(posed.position[i * 3]!, posed.position[i * 3 + 1]!, posed.position[i * 3 + 2]!)
-        node.quaternion.set(posed.orientation[i * 4]!, posed.orientation[i * 4 + 1]!, posed.orientation[i * 4 + 2]!, posed.orientation[i * 4 + 3]!)
+        const node = nodeOf[i]!
+        node.position.fromArray(posed.position, i * 3)
+        node.quaternion.fromArray(posed.orientation, i * 4)
       }
       if (lower) {
         skinLower(lower)
