@@ -605,13 +605,18 @@ export const foldRadiusOnSurface = (b: CrotchBody): Placed => {
   return least
 }
 
-/** Degrees of normal turning per centimetre of the surface along the vertical (the steepest line up) at each vertex of the limit surface, over the neighbours within `TURN_REACH` (1 cm, the spacing the old columns had): the border's own vertices have no normal and are not counted; left out where the rest do not span the surface in both directions. */
+/**
+ * Degrees of normal turning per centimetre of the surface along the vertical (the steepest line up) at each vertex of the limit surface, over the neighbours within `TURN_REACH` (1 cm, the spacing the old columns had): the border's own vertices have no normal and are not counted; left out where the rest do not span the surface in both directions.
+ * With it, from the same least-squares map (the shape operator), the larger principal curvature in magnitude, signed (`ridge`, deg/cm, positive where the skin is convex, the outside of a thigh), the
+ * vertical normal curvature (`vertical`, signed alike) and the angle of the line it draws (`crease`, degrees from the horizontal: the line runs across the direction of that curvature).
+ */
 const TURN_REACH = 0.01
-export const turningField = (b: CrotchBody, accept: (x: number, y: number, z: number) => boolean): Placed[] => turningOf(limitSurfaceOf(b), accept)
+export type Turning = Placed & { readonly ridge: number; readonly vertical: number; readonly crease: number }
+export const turningField = (b: CrotchBody, accept: (x: number, y: number, z: number) => boolean): Turning[] => turningOf(limitSurfaceOf(b), accept)
 
-export const turningOf = (surface: LimitSurface, accept: (x: number, y: number, z: number) => boolean): Placed[] => {
+export const turningOf = (surface: LimitSurface, accept: (x: number, y: number, z: number) => boolean): Turning[] => {
   const { positions: p, normals: n, start, around } = surface
-  const out: Placed[] = []
+  const out: Turning[] = []
   const mark = new Int32Array(p.length / 3).fill(-1)
   for (let v = 0; v < p.length / 3; v++) {
     if (!accept(p[v * 3]!, p[v * 3 + 1]!, p[v * 3 + 2]!) || Number.isNaN(n[v * 3]!)) continue
@@ -660,8 +665,19 @@ export const turningOf = (surface: LimitSurface, accept: (x: number, y: number, 
     if (near.length < 4 || det < (spread * spread) / 4 * 0.04) continue
     // dn/ds along u by least squares: the first column of the map from a step on the surface to the turn of the normal
     const along = (ax: number, ay: number): number => (bb * ax - ab * ay) / det
-    const turn = Math.hypot(along(ac, bc), along(ad, bd))
-    out.push({ value: ((turn * 180) / Math.PI) * CM, x: p[v * 3]!, y: p[v * 3 + 1]! })
+    const across = (ax: number, ay: number): number => (aa * ay - ab * ax) / det
+    const [s11, s21, s12, s22] = [along(ac, bc), along(ad, bd), across(ac, bc), across(ad, bd)]
+    const turn = Math.hypot(s11, s21)
+    // the principal curvatures of the symmetric part, the larger in magnitude and its direction (e1, e2) in (u, w); the line it draws runs across it
+    const sym = (s12 + s21) / 2
+    const mean = (s11 + s22) / 2
+    const half = Math.hypot((s11 - s22) / 2, sym)
+    const ridge = Math.abs(mean + half) >= Math.abs(mean - half) ? mean + half : mean - half
+    let [e1, e2] = [sym, ridge - s11]
+    if (Math.hypot(e1, e2) < 1e-12) [e1, e2] = [ridge - s22, sym]
+    const line = [0, 1, 2].map((i) => -e2 * u[i]! + e1 * w[i]!)
+    const deg = (k: number): number => ((k * 180) / Math.PI) * CM
+    out.push({ value: deg(turn), x: p[v * 3]!, y: p[v * 3 + 1]!, ridge: deg(ridge), vertical: deg(s11), crease: (Math.atan2(Math.abs(line[1]!), Math.hypot(line[0]!, line[2]!)) * 180) / Math.PI })
   }
   return out
 }
@@ -670,19 +686,20 @@ export const turningOf = (surface: LimitSurface, accept: (x: number, y: number, 
 const nearThighStation = (b: CrotchBody, y: number): boolean => b.stations.some((s) => s.side !== undefined && Math.abs(s.y - y) < 0.015)
 
 /**
- * The radius of the S the side of the hip makes from the buttock level (the hips' breadth, the widest) down to the crotch, as the sources give it (metres, by sex and class of BMI: thin,
- * normal, full, obese). Research anatomia/fonte-vao-coxas.md section 1: the height from the crotch up to the level of ANSUR II `hipbreadth` (`buttockheight` - `crotchheight`, class means of
- * the individual records, n = 4082 men, 1986 women) is 4.0, 3.9, 4.1 cm (men: thin, normal, full; no obese mean given, held) and 4.6, 4.7, 5.4, 6.3 cm (women), and the outline narrows by
- * t = 0.5 cm a side over it (DECLARED: the taper between the two levels has no source, the same section estimates it). The gentlest outline that leaves the buttock level upright and
- * reaches the thigh upright t further in is the S of two equal arcs, of radius (h^2 + t^2) / (4 t): 8.1, 7.7, 8.5 cm (men), 10.7, 11.2, 14.7, 20.0 cm (women). The radius scales with the
- * body (h and t are lengths): it is read at the body's stature over the survey's reference stature. CONFIDENCE: low (t is an estimate; h is sourced).
+ * The thigh's own roundness: ANSUR II `thighcircumference` (at the gluteal furrow, the thigh's juncture with the buttock), class means of the individual records by sex and class of BMI
+ * (thin, normal, full, obese; n = 4082 men, 1986 women; anatomia/fonte-vao-coxas.md section 2 [C]), metres, read at the body's adult-equivalent BMI and scaled by its stature over the
+ * survey's reference stature (a length). Its section's radius C / 2 pi (8.4 to 11.2 cm for the adults) is the curvature the skin already has across the thigh where it meets the trunk:
+ * a line of the skin there is no sharper than the thigh it lies on (boneco/auditoria/auditoria-guardas.md, notes 1 and 4, 2026-12-14). DERIVED, confidence low to medium: no source
+ * measures the curvature of the skin at the hip or the root of the thigh; this is a floor, not the shape the skin must have.
  */
-const HIP_DROP = { male: [0.04, 0.039, 0.041, 0.041], female: [0.046, 0.047, 0.054, 0.063] } as const
-const HIP_TAPER = 0.005
-export const hipSideRadiusMin = (b: CrotchBody, stature: number): number => {
-  const h = atBmi(HIP_DROP[b.sex], b.sex, b.bmi)
-  return ((h * h + HIP_TAPER * HIP_TAPER) / (4 * HIP_TAPER)) * ((stature * 1000) / ANTHROPOMETRY_REFERENCE.body.referenceStatureMm[b.sex])
-}
+const THIGH_GIRTH = { male: [0.527, 0.574, 0.625, 0.688], female: [0.545, 0.592, 0.642, 0.705] } as const
+export const thighRadiusOf = (b: CrotchBody, stature: number): number =>
+  (atBmi(THIGH_GIRTH[b.sex], b.sex, b.bmi) / (2 * Math.PI)) * ((stature * 1000) / ANTHROPOMETRY_REFERENCE.body.referenceStatureMm[b.sex])
+/**
+ * The floor of the hip side's radius: the thigh's own section radius (`thighRadiusOf`). It replaces the S of two arcs over the sourced buttock-to-crotch height with a declared 0.5 cm taper
+ * (2026-12-13): that S is the gentlest outline with that height and taper, so it is the most a body can reach, not a floor, and it grew with 1 / taper, a number with no source.
+ */
+export const hipSideRadiusMin = (b: CrotchBody, stature: number): number => thighRadiusOf(b, stature)
 /** The window of the hip side's radius: 15 mm of arc either side, the scale of the source's S (4 to 6 cm tall), not 7.5 mm, which would read the limit surface's own 2.5 mm cells on a near-straight outline. */
 const HIP_WINDOW = 0.015
 
@@ -720,9 +737,12 @@ export const crestTurning = (b: CrotchBody) => {
 /**
  * g1(b) where no specific guard reads: the front half of the skin (as far out as the front columns reach) between the junction band at the crotch ring (12 mm over the crotch, read by
  * `crotchBandTurning` and `glutealFold`) and the crest guard's window (7 cm under the crest, read by `crestTurning`), outside the turn zone: the side of the hip at the split and the
- * inguinal region. How fast the normal turns per centimetre on the limit surface there against the rest of the same skin (the trunk above the waist, the thigh from 6 cm under the crotch
- * down away from the stations), the worst place of each. Kept for these regions because no guard specific to them fails on 3be2c34b4 where this one does.
+ * inguinal region. Only convex horizontal ridges count there (the larger principal curvature positive, its line within RIDGE_LEVEL of the horizontal): a bar or a hem across the hip. The
+ * inguinal groove is anatomy and is left out: a concave crease along the line from the anterior superior iliac spine to the pubic tubercle, "its lateral half runs obliquely, while the
+ * medial half is almost horizontal" (StatPearls, Inguinal Ligament, NCBI NBK542321; boneco/auditoria/auditoria-guardas.md, note 2). The ridge is held against how fast the normal turns in
+ * the rest of the same skin (the trunk above the waist, the thigh from 6 cm under the crotch down away from the stations), the worst place of each.
  */
+const RIDGE_LEVEL = 25
 export const junctionTurningOnSurface = (b: CrotchBody) => {
   const p = b.positions
   let reach = 0
@@ -730,20 +750,22 @@ export const junctionTurningOnSurface = (b: CrotchBody) => {
   const from = b.crotchY + 0.012
   const to = b.crestY === undefined ? b.waistY : b.crestY - 0.07
   const all = turningField(b, (x, _y, z) => z >= b.zCentre && Math.abs(x) <= reach)
-  const outside = all.filter((q) => q.y > from && q.y < to && !inTurnZone(b, q.x, q.y))
+  const outside = all.filter((q) => q.y > from && q.y < to && !inTurnZone(b, q.x, q.y) && q.ridge > 0 && q.crease < RIDGE_LEVEL)
   const rest = all.filter((q) => q.y > b.waistY || (q.y < b.crotchY - 0.05 - H && !nearThighStation(b, q.y)))
-  return { outside: worst(outside), rest: worst(rest) }
+  return { outside: worst(outside.map((q) => ({ value: q.ridge, x: q.x, y: q.y }))), rest: worst(rest) }
 }
 
 /**
- * The junction band: the height of the thigh's crotch ring (12 mm either side) outside the turn zone, on the front half of the thigh (in front of the crotch ring's centre), against the rest
- * of the thigh (from the margin under the crotch down, away from the stations): how fast the normal turns per centimetre on the limit surface, the worst place of each. The back half is
- * the gluteal fold's (a crease by the anatomy, behind the thigh at its juncture with the buttock: see `glutealFold`), so it is left to that guard; nothing else is declared a crease here.
+ * The junction band: the height of the thigh's crotch ring (12 mm either side) outside the turn zone, on the front half of the thigh (in front of the crotch ring's centre). Where the skin
+ * draws a horizontal line there (the line of its larger principal curvature within BAND_LEVEL of the horizontal), the vertical curvature, either sign, against the curvature of the thigh's
+ * own section (1 / `thighRadiusOf`, ANSUR II `thighcircumference`): a horizontal line sharper than the roundness of the thigh it lies on is a band. It replaces "no faster than the most of
+ * the rest of the thigh", which held the root of the thigh, where it widens into the trunk, to its straightest stretch (boneco/auditoria/auditoria-guardas.md, note 1). The back half is the
+ * gluteal fold's (a crease by the anatomy: see `glutealFold`).
  */
-export const crotchBandTurning = (b: CrotchBody) => {
-  const across = turningField(b, (x, y, z) => x > 0 && Math.abs(y - b.crotchY) <= 0.012 && z >= b.zCentre).filter((q) => !inTurnZone(b, q.x, q.y))
-  const rest = turningField(b, (x, y) => x > 0 && y < b.crotchY - b.margin).filter((q) => !nearThighStation(b, q.y))
-  return { across: worst(across), rest: worst(rest) }
+const BAND_LEVEL = 30
+export const crotchBandTurning = (b: CrotchBody, stature: number) => {
+  const band = turningField(b, (x, y, z) => x > 0 && Math.abs(y - b.crotchY) <= 0.012 && z >= b.zCentre).filter((q) => !inTurnZone(b, q.x, q.y) && q.crease < BAND_LEVEL)
+  return { across: worst(band.map((q) => ({ value: Math.abs(q.vertical), x: q.x, y: q.y }))), bound: (180 / Math.PI / thighRadiusOf(b, stature)) * CM }
 }
 
 /**

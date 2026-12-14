@@ -51,7 +51,8 @@ describe('g1: the junction has no crease', () => {
     expect(least.value, `the sharpest turn of the front on the sagittal and thigh planes in the turn zone (radius ${(least.value * 100).toFixed(2)} cm at x ${least.x.toFixed(3)}, y ${least.y.toFixed(3)}) against the bound ${(bound * 100).toFixed(1)} cm`).toBeGreaterThanOrEqual(bound)
   })
 
-  it.each(BODIES)('narrows the side of the hip into the thigh no sharper than the S the sourced buttock-to-crotch height and taper allow, on the frontal outline of the surface, for "%s"', (id, body) => {
+  // the floor is the thigh's own section radius from ANSUR II thighcircumference (helper `thighRadiusOf`, fonte-vao-coxas.md section 2), not the S of a declared taper (auditoria-guardas.md note 4)
+  it.each(BODIES)('narrows the side of the hip into the thigh no sharper than the thigh\'s own section (sourced thigh girth), on the frontal outline of the surface, for "%s"', (id, body) => {
     const b = crotchBody(body)
     const least = hipSideRadius(b)
     const bound = hipSideRadiusMin(b, body.stature)
@@ -59,18 +60,20 @@ describe('g1: the junction has no crease', () => {
     expect(least.value, `${id}: the sharpest turn of the hip's side between 5 cm under the crotch and the hips (radius ${(least.value * 100).toFixed(2)} cm at x ${least.x.toFixed(3)}, y ${least.y.toFixed(3)}) against ${(bound * 100).toFixed(2)} cm`).toBeGreaterThanOrEqual(bound)
   })
 
-  it.each(BODIES)('turns the front\'s normal outside the turn zone, between the crotch ring\'s band and the crest\'s window (the side of the hip and the inguinal region), no faster than anywhere else in the same skin, on the surface, for "%s"', (id, body) => {
+  // only convex horizontal ridges count: the inguinal groove (concave, oblique to almost horizontal) is anatomy (StatPearls NBK542321; auditoria-guardas.md note 2)
+  it.each(BODIES)('raises no convex horizontal ridge outside the turn zone, between the crotch ring\'s band and the crest\'s window (the side of the hip and the inguinal region), sharper than the normal turns anywhere else in the same skin, on the surface, for "%s"', (id, body) => {
     const b = crotchBody(body)
     const { outside, rest } = junctionTurningOnSurface(b)
     b.dispose()
-    expect(outside.value, `${id}: the most between the crotch ring's band and the crest's window outside the turn zone (${outside.value.toFixed(2)} deg/cm at x ${outside.x.toFixed(3)}, y ${outside.y.toFixed(3)}) against the most in the rest of the skin (${rest.value.toFixed(2)} at x ${rest.x.toFixed(3)}, y ${rest.y.toFixed(3)})`).toBeLessThanOrEqual(rest.value)
+    expect(outside.value, `${id}: the sharpest convex horizontal ridge between the crotch ring's band and the crest's window outside the turn zone (${outside.value.toFixed(2)} deg/cm at x ${outside.x.toFixed(3)}, y ${outside.y.toFixed(3)}) against the most in the rest of the skin (${rest.value.toFixed(2)} at x ${rest.x.toFixed(3)}, y ${rest.y.toFixed(3)})`).toBeLessThanOrEqual(rest.value)
   })
 
-  it.each(BODIES)('turns the normal across the height of the thigh\'s crotch ring, on its front half outside the turn zone (the back is the gluteal fold\'s), no faster than the rest of the thigh, on the surface, for "%s"', (id, body) => {
+  // the bound is the curvature of the thigh's own section from ANSUR II thighcircumference (helper `thighRadiusOf`, fonte-vao-coxas.md section 2; auditoria-guardas.md note 1)
+  it.each(BODIES)('draws no horizontal line across the height of the thigh\'s crotch ring, on its front half outside the turn zone (the back is the gluteal fold\'s), sharper than the thigh\'s own section, on the surface, for "%s"', (id, body) => {
     const b = crotchBody(body)
-    const { across, rest } = crotchBandTurning(b)
+    const { across, bound } = crotchBandTurning(b, body.stature)
     b.dispose()
-    expect(across.value, `${id}: the most within 12 mm of the crotch ring on the front half (${across.value.toFixed(2)} deg/cm at x ${across.x.toFixed(3)}, y ${across.y.toFixed(3)}) against the most in the rest of the thigh (${rest.value.toFixed(2)} at x ${rest.x.toFixed(3)}, y ${rest.y.toFixed(3)})`).toBeLessThanOrEqual(rest.value)
+    expect(across.value, `${id}: the sharpest horizontal line within 12 mm of the crotch ring on the front half (${across.value.toFixed(2)} deg/cm vertical curvature at x ${across.x.toFixed(3)}, y ${across.y.toFixed(3)}) against the thigh's own section (${bound.toFixed(2)} deg/cm)`).toBeLessThanOrEqual(bound)
   })
 
   it.each(BODIES)('dents the back of the thigh in the gluteal fold where the source has it under the crotch, on the surface, for "%s"', (id, body) => {
