@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { CONSEQUENCE_UNITS_PER_STEP, CONSEQUENCE_WEIGHT, createConsequenceQueue } from '../src'
+import { describe, expect, it, vi } from 'vitest'
+import { CONSEQUENCE_SCHEDULE_KEEP_STEPS, CONSEQUENCE_UNITS_PER_STEP, CONSEQUENCE_WEIGHT, createConsequenceQueue } from '../src'
 
 describe('consequence queue', () => {
   it('never runs a step in the step it was queued in, and runs it in the step it answered', () => {
@@ -126,5 +126,37 @@ describe('consequence queue', () => {
     expect(ran.indexOf('throw')).toBeLessThan(ran.indexOf('d5'))
     expect(ran.filter((k) => k.startsWith('d'))).toEqual(['d0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9'])
     expect(q.schedule().filter((e) => e.kind === 'part').map((e) => e.step)).toEqual([6, 6])
+  })
+
+  it('keeps the schedule of the last steps only, so a car that lives for the whole session does not grow it', () => {
+    const q = createConsequenceQueue()
+    const total = CONSEQUENCE_SCHEDULE_KEEP_STEPS * 3
+    for (let i = 0; i < total; i++) {
+      q.push('part', `p${i}`, 100, () => {})
+      q.tick()
+    }
+    const kept = q.schedule()
+    expect(kept.length).toBeLessThanOrEqual(CONSEQUENCE_SCHEDULE_KEEP_STEPS + 1)
+    expect(kept[kept.length - 1]!.key).toBe(`p${total - 1}`)
+    // what is recent is all there, in order
+    expect(kept.slice(-10).map((e) => e.key)).toEqual(Array.from({ length: 10 }, (_, i) => `p${total - 10 + i}`))
+  })
+
+  it('places a step without a scan of the queue for what cannot move nor a new list for the step that spills', () => {
+    const q = createConsequenceQueue(1000)
+    const reduce = vi.spyOn(Array.prototype, 'reduce')
+    const filter = vi.spyOn(Array.prototype, 'filter')
+    try {
+      // a door's detail first, then steps that cannot give way over it: each one makes the step over budget and spills the detail
+      for (let i = 0; i < 6; i++) q.push('edgeSide', `e${i}`, 400, () => {})
+      for (let i = 0; i < 6; i++) q.push('part', `p${i}`, 400, () => {})
+      expect({ reduce: reduce.mock.calls.length, filter: filter.mock.calls.length }).toEqual({ reduce: 0, filter: 0 })
+    } finally {
+      reduce.mockRestore()
+      filter.mockRestore()
+    }
+    // and the order it gives is what the units say: none of the steps over the budget, nothing lost
+    for (let s = 1; s <= q.lastStep(); s++) expect(q.unitsAt(s)).toBeLessThanOrEqual(1000)
+    expect(q.pending()).toBe(12)
   })
 })

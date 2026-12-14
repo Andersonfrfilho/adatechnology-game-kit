@@ -9,6 +9,9 @@ import { costUnits, isCostKind } from './consequence-cost'
  * with the doors' skins cut by the workers or by the main thread (§14): what may differ from cutting it all in the blast's frame is only the delay.
  */
 
+/** How many steps the schedule a queue keeps (`schedule()`) reaches back: 30 s at 60 steps a second. A car lives for the whole session, its record of what it queued does not. */
+export const CONSEQUENCE_SCHEDULE_KEEP_STEPS = 1800
+
 /** Units one fixed step runs at most: ~4 ms of the costs the weights were measured from (node, midsize sedan, 2026-12-11). */
 export const CONSEQUENCE_UNITS_PER_STEP = 1000
 
@@ -87,7 +90,7 @@ export interface ConsequenceQueue {
   unitsAt(step: number): number
   /** Runs everything queued now, in order (a car rebuilt or disposed, a test that settles). */
   flush(): void
-  /** Every step queued since the queue was made, in order, with its step: the schedule two runs of the same blast must share. */
+  /** Every step queued in the last `CONSEQUENCE_SCHEDULE_KEEP_STEPS` steps, in order, with its step: the schedule two runs of the same blast must share. */
   schedule(): readonly ConsequenceEntry[]
 }
 
@@ -101,17 +104,29 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
   const queued: Queued[] = []
   const log: ConsequenceEntry[] = []
   const filled = new Map<number, number>()
+  /** Units per step of what cannot be moved (`hardAt`), kept as the steps are queued, run and retired. */
+  const hard = new Map<number, number>()
   let current = 0
   let running = false
   let tail = 0
   let hardTail = 0
+
+  const addHard = (step: number, units: number): void => {
+    const n = (hard.get(step) ?? 0) + units
+    if (n > 0) hard.set(step, n)
+    else hard.delete(step)
+  }
 
   const runDue = (all: boolean): void => {
     if (running) return
     running = true
     try {
       // a step may queue more (a door's edge queues its rays once its probe is built); those run in their own step, never this one
-      while (queued.length > 0 && (all || queued[0]!.step <= current)) queued.shift()!.run()
+      while (queued.length > 0 && (all || queued[0]!.step <= current)) {
+        const e = queued.shift()!
+        if (!e.movable) addHard(e.step, -e.units)
+        e.run()
+      }
     } finally {
       running = false
     }
@@ -125,7 +140,7 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
   }
 
   /** Units in `step` that cannot be moved: every step but the ones `push` queued of a kind that yields. */
-  const hardAt = (step: number): number => queued.reduce((n, e) => (e.step === step && !e.movable ? n + e.units : n), 0)
+  const hardAt = (step: number): number => hard.get(step) ?? 0
 
   /** A step over its budget sends its last movable step to the front of the next one (the order they had is kept), the next one doing the same in turn. */
   const spill = (from: number): void => {
@@ -134,7 +149,8 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
       if ((filled.get(step) ?? 0) <= budget) continue
       let at = queued.length - 1
       while (at >= 0 && !(queued[at]!.step === step && queued[at]!.movable)) at--
-      if (at < 0 || queued.filter((q) => q.step === step).length < 2) continue
+      // the steps of one step are side by side: alone in it, nothing is moved
+      if (at < 0 || (queued[at - 1]?.step !== step && queued[at + 1]?.step !== step)) continue
       const [e] = queued.splice(at, 1)
       filled.set(step, (filled.get(step) ?? 0) - e!.units)
       filled.set(step + 1, (filled.get(step + 1) ?? 0) + e!.units)
@@ -156,6 +172,7 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
       let step = Math.max(current + 1, Math.floor(from))
       while ((filled.get(step) ?? 0) > 0 && (filled.get(step) ?? 0) + weight > budget) step++
       filled.set(step, (filled.get(step) ?? 0) + weight)
+      addHard(step, weight)
       const entry: ConsequenceEntry = { kind, key, units: weight, queued: current, step, ...counted(kind, count) }
       log.push(entry)
       insert({ ...entry, run, ...(tag ? { tag } : {}), logged: entry, movable: false })
@@ -177,6 +194,7 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
         hardTail = step
       }
       filled.set(step, (filled.get(step) ?? 0) + weight)
+      if (!yields) addHard(step, weight)
       const entry: { -readonly [K in keyof ConsequenceEntry]: ConsequenceEntry[K] } = { kind, key, units: weight, queued: current, step, ...counted(kind, count) }
       log.push(entry)
       insert({ ...entry, run, logged: entry, movable: yields })
@@ -189,6 +207,7 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
         if (e.tag !== tag) continue
         queued.splice(at, 1)
         filled.set(e.step, Math.max(0, (filled.get(e.step) ?? 0) - e.units))
+        if (!e.movable) addHard(e.step, -e.units)
         const logged = log.indexOf(e.logged as ConsequenceEntry)
         if (logged >= 0) log.splice(logged, 1)
       }
@@ -197,7 +216,12 @@ export function createConsequenceQueue(budget = CONSEQUENCE_UNITS_PER_STEP): Con
     tick() {
       runDue(false)
       filled.delete(current)
+      hard.delete(current)
       current++
+      // `queued` only grows along the log: what was queued longer ago than the schedule keeps is forgotten
+      let old = 0
+      while (old < log.length && log[old]!.queued < current - CONSEQUENCE_SCHEDULE_KEEP_STEPS) old++
+      if (old > 0) log.splice(0, old)
     },
     pending: () => queued.length,
     now: () => current,
