@@ -4,9 +4,15 @@ import type { Hex, Kernel, KernelRoofTiles, PieceRecord, Shared } from '../kerne
 /** What a roof patch's id takes, with a number, for its tiles on each drawn plane other than the one with the most of them (`finishRoofPortions`). */
 export const ROOF_PORTION = '_p';
 const PORTION = ROOF_PORTION;
+/** Metres from a plane of an outbuilding's cover to what holds it: its eave stands past the wall. */
+const COVER_HOLD_REACH = 0.6;
+/** Ceramic tiles laid on their battens, kilograms a square metre of slope (NBR 6120). */
+const TILE_KG_PER_M2 = 60;
+/** A ridge or hip cap bedded in mortar, kilograms a metre. */
+const CAP_KG_PER_M = 8;
 
 export function installRoofTiles(K: Kernel, shared: Shared): void {
-  const { UV_SCALE, _Y, _h2, _q, accFor, cursor, put, rgbOf, structurePiece } = K;
+  const { UV_SCALE, _Y, _h2, _q, accFor, cursor, pieceRecord, put, rgbOf, structurePiece } = K;
   const sh = (...a: Parameters<Kernel['sh']>): ReturnType<Kernel['sh']> => K.sh(...a);
   const R_STYLE = (): string => (shared.ctx.r && shared.ctx.r.style) || 'budget';
   // ===== R56: tile relief. colonial = curved rows (cap and channel); fibre cement = waves. Each plane is a strip extruded in the fall direction, with profile normals and a colour alternating per row; everything goes into the roof mesh =====
@@ -59,13 +65,20 @@ export function installRoofTiles(K: Kernel, shared: Shared): void {
     ridgeCap(a, b, type, roofColor);
   }
   function ridgeCap(a: readonly number[], b: readonly number[], type: string, roofColor: Hex): void {
-    cursor.pc = pieceOfPane((a[0] + b[0]) / 2, (a[2] + b[2]) / 2);
+    // the plane the cap is laid on: the patch under its middle, or (an outbuilding's cover) the plane drawn before it
+    const under = shared.ctx.noPiece ? cursor.pc : pieceOfPane((a[0] + b[0]) / 2, (a[2] + b[2]) / 2);
     const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], Ln = Math.hypot(dx, dy, dz); if (Ln < 0.05) return;
     const colonial = type !== 'fiber_cement', r = colonial ? 0.085 : 0.075, c = sh(roofColor, colonial ? 0.82 : 0.9), lift = (colonial ? 0.05 : 0.035);
+    // the cap stands proud of the plane's slab: a piece of its own round the line it is laid along (`bar`), resting on the plane
+    cursor.pc = under ? capPiece([a[0], a[1] + lift, a[2]], [b[0], b[1] + lift, b[2]], r, Ln, under) : null; // a cover with no piece of its own has none for its caps
     _q.setFromUnitVectors(_Y, K._v3.set(dx / Ln, dy / Ln, dz / Ln));
     const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2 + lift, mz = (a[2] + b[2]) / 2;
     put('plain', colonial ? 'cyl' : 'cyl6', mx, my, mz, _q, r * 2, Ln, r * 2, c);
     if (colonial) for (let t = 0.25; t < Ln - 0.1; t += 0.42) { const f = t / Ln; put('plain', 'cyl', a[0] + dx * f, a[1] + dy * f + lift, a[2] + dz * f, _q, r * 2.25, 0.035, r * 2.25, sh(c, 0.7)); } // cap joints
+  }
+  function capPiece(from: number[], to: number[], radius: number, length: number, under: PieceRecord): PieceRecord {
+    const n = (shared.ctx.roofCaps = (shared.ctx.roofCaps ?? 0) + 1);
+    return pieceRecord(`hip_cap:${n}`, 'ceramic', null, { holdOn: 'wall', holdReach: COVER_HOLD_REACH, tags: ['roof'], bar: { from, to, radius }, mass: length * CAP_KG_PER_M, restsOn: [under.id] });
   }
   function pieceOfPane(x: number, z: number): PieceRecord | null { // roof plane of the plan (res.roof.panes) under the point (x, z); with no plane, the nearest
     if (shared.ctx.noPiece || !shared.ctx.panes.length) return null;
@@ -75,9 +88,15 @@ export function installRoofTiles(K: Kernel, shared: Shared): void {
   }
   // a roof plane drawn per bay of the plan's panes, so a broken bay takes only its own tiles; the tile rows keep the plane's origin
   function paneTiles(mat: string, pts: readonly (readonly number[])[], color: Hex, type: string): void {
+    if (shared.ctx.noPiece) { cursor.pc = coverPiece(pts); tileRelief(mat, pts, color, type); return; }
     const panes = panesUnder(pts), whole = centroidPiece(pts);
     if (panes.length < 2 || !whole || !K.cfg.destruction) { cursor.pc = whole; tileRelief(mat, pts, color, type); return; } // nothing breaks apart: one plane, as the team drew it
     for (const r of panes) { const part = clipToRect(pts, r); if (part.length < 3 || planArea(part) < 1e-4) continue; cursor.pc = portionPiece(centroidPiece(part), part); tileRelief(mat, part, color, type, pts[0]); }
+  }
+  // a plane of a cover the plan has no panes for (an outbuilding's): a piece of its own, the slab of the polygon its tiles are drawn on (`face`)
+  function coverPiece(pts: readonly (readonly number[])[]): PieceRecord {
+    const plane = (shared.ctx.coverPlanes = (shared.ctx.coverPlanes ?? 0) + 1);
+    return pieceRecord(`cover_plane:${plane}`, 'ceramic', null, { holdOn: 'wall', holdReach: COVER_HOLD_REACH, tags: ['roof'], face: pts, mass: planArea(pts) * TILE_KG_PER_M2 });
   }
   // the tiles of a patch cut from a slope, on this plane: bound to a piece of their own until every plane is drawn (`finishRoofPortions`)
   function portionPiece(pc: PieceRecord | null, pts: readonly (readonly number[])[]): PieceRecord | null {
