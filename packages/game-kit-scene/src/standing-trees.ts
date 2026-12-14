@@ -4,7 +4,7 @@ import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 import { extractPlant, plantDestructibleSpec } from '@adatechnology/game-vegetation'
 import type { Lot } from '@adatechnology/game-vegetation'
-import { bindPlantParts, createVegetationMaterials, separatePlantFromLot } from '@adatechnology/game-vegetation/three'
+import { bindPlantParts, createVegetationMaterials, returnPlantToLot, separatePlantFromLot } from '@adatechnology/game-vegetation/three'
 import type { StreetTrees } from '@adatechnology/game-urban-three'
 
 type Three = typeof THREE_NS
@@ -27,8 +27,8 @@ export type StandTreesParams = {
 }
 
 export type StandingTrees = {
-  /** The trunk of each tree still standing: centre, radius and height in the world, what a walk stops at. */
-  trunks(): readonly { readonly id: string; readonly x: number; readonly z: number; readonly radius: number; readonly height: number }[]
+  /** The trunk of each tree: centre, radius and height in the world, what a walk stops at while `part` (the one it grows from) stands. */
+  trunks(): readonly { readonly id: string; readonly part: string; readonly x: number; readonly z: number; readonly radius: number; readonly height: number }[]
   dispose(): void
 }
 
@@ -44,6 +44,7 @@ export function standTrees(world: TreeWorldHost, { THREE, scene, trees, idPrefix
   const materials = createVegetationMaterials(THREE as never)
   const waiting = new Map<string, number>()
   const shown: THREE_NS.Object3D[] = []
+  const separated: number[] = []
   const stood = lot.pieceTable.map((entry) => {
     const id = `${idPrefix}:${entry.plantIndex}`
     const { plant } = extractPlant(lot, entry.plantIndex)
@@ -51,20 +52,21 @@ export function standTrees(world: TreeWorldHost, { THREE, scene, trees, idPrefix
     destruction.add(spec, { id, position: [entry.x, 0, entry.z], rotation: [0, Math.sin(entry.ry / 2), 0, Math.cos(entry.ry / 2)] })
     waiting.set(id, entry.plantIndex)
     const collider = lot.colliders.find((candidate) => candidate.x === entry.x && candidate.z === entry.z)
-    return { id, collider }
+    return { id, part: spec.parts.find((part) => part.anchored)?.id, collider }
   })
   const stop = destruction.on('*', (event) => {
     const index = waiting.get(event.object)
     if (index === undefined) return
     waiting.delete(event.object)
     const object = separatePlantFromLot(THREE as never, lot, merged as never, index, materials) as unknown as THREE_NS.Object3D
+    separated.push(index)
     bindPlantParts(object as never)
     scene.add(object)
     shown.push(object)
     renderer.bind(event.object, object)
   })
   return {
-    trunks: () => stood.flatMap(({ id, collider }) => (collider && destruction.has(id) ? [{ id, x: collider.x, z: collider.z, radius: collider.r, height: collider.h }] : [])),
+    trunks: () => stood.flatMap(({ id, part, collider }) => (collider && part && destruction.has(id) ? [{ id, part, x: collider.x, z: collider.z, radius: collider.r, height: collider.h }] : [])),
     dispose() {
       stop()
       for (const { id } of stood) {
@@ -72,6 +74,8 @@ export function standTrees(world: TreeWorldHost, { THREE, scene, trees, idPrefix
         if (destruction.has(id)) destruction.remove(id)
       }
       discardObject3D(shown)
+      // the merged drawing outlives this: the plants taken out of it go back, or the next stand would be invisible trees that stop shots
+      for (const index of separated) returnPlantToLot(lot, merged as never, index)
       materials.dispose()
     },
   }

@@ -3,7 +3,7 @@
 // then the house's connections (the drops, the inspection box, the water meter, the downspout's mouth). Every piece comes from the SDK: networks from game-urban, their drawing from game-urban-three, the ground from
 // game-terrain's layered profiles (a crater digs through asphalt, base and soil down to the pipes).
 import type * as THREE_NS from 'three'
-import type { GroundExcavation, GroundZone, HostSolid } from '@adatechnology/game-contracts'
+import type { GroundExcavation, GroundZone, HostSolid, PartState } from '@adatechnology/game-contracts'
 import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 import type { VehicleKit } from '@adatechnology/game-vehicles'
 import type { AreaSite, AreaSiteGround, AreaSiteStage } from '@adatechnology/game-floorplan-three/testing'
@@ -109,6 +109,17 @@ export type StreetSite = AreaSite & {
 /** A box standing on the street: its middle, half sizes and height. */
 type Obstacle = { readonly id: string; readonly x: number; readonly z: number; readonly halfX: number; readonly halfZ: number; readonly height: number }
 
+/** An obstacle and, when it can come down, the part of its world object that holds it up. */
+type Candidate = Obstacle & { readonly part?: string }
+
+/**
+ * Still where it was built: in its own object (a part split off into a loose piece is gone from it), in the group that keeps the object's place, and whole.
+ * Broken, collapsed, melted or burned is a way through.
+ */
+const isStanding = (part: PartState | null): boolean => part !== null && part.group === 0 && (part.status === 'intact' || part.status === 'damaged')
+
+const NO_SOLIDS: readonly HostSolid[] = []
+
 export function createStreetSite({ vegetation, vehicles, daylight }: { readonly daylight?: { update(): void }; readonly vehicles?: VehicleMaker; readonly vegetation?: { readonly GameVegetation: Vegetation; readonly GameVegetationSpecies: Species } } = {}): StreetSite {
   let planned: StreetPlan | undefined
   let drawn: ReturnType<StreetSite['drawn']>
@@ -157,6 +168,7 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
 
   /** Stands in the world what the stage draws, by the same assemblies `attachStreet` and a district use (CLAUDE.md §17). */
   const settle = (): void => {
+    forgetObstacles()
     const destruction = worldOf?.destruction
     if (!drawn || !planned || !destruction || !sceneOf) return
     const scene = sceneOf
@@ -179,6 +191,7 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
 
   const clear = (): void => {
     if (!drawn) return
+    forgetObstacles()
     takeDownCars()
     takeDownTrees()
     takeDownPower()
@@ -207,23 +220,44 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
     waterOf.clear()
   }
 
-  /** What a walking body cannot cross: the parked cars, and the masts and trunks that still stand. */
-  const obstacles = (): readonly Obstacle[] => {
-    const world = worldOf?.destruction?.world
-    if (!world || !drawn) return []
-    const standsOn = (id: string, part: string): boolean => world.has(id) && world.part(id, part)?.status !== 'broken'
-    const parkedCars = (cars ?? []).map((car, index): Obstacle => {
+  // what a walking body cannot cross, asked every step: the candidates change with the stage, which of them stand only with a world event of theirs
+  let candidates: readonly Candidate[] | undefined
+  const candidateIds = new Set<string>()
+  let solidList: readonly HostSolid[] | undefined
+
+  const forgetObstacles = (): void => {
+    candidates = solidList = undefined
+    candidateIds.clear()
+  }
+
+  /** The parked cars, the masts and the trunks the stage stood in the world. */
+  const candidatesOf = (): readonly Candidate[] => {
+    const parkedCars = (cars ?? []).map((car, index): Candidate => {
       const [x0, z0, x1, z1] = car.footprint
       return { id: `car:${index}`, x: (x0 + x1) / 2, z: (z0 + z1) / 2, halfX: (x1 - x0) / 2, halfZ: (z1 - z0) / 2, height: car.height }
     })
-    const masts = power ? (planned?.generated.networks.nodes ?? []).flatMap((node): Obstacle[] => {
+    const masts = power ? (planned?.generated.networks.nodes ?? []).flatMap((node): Candidate[] => {
       const pole = drawn!.networks.poleDrawing(node.id)
-      if (!pole || !standsOn(`net:${node.id}`, 'mast')) return []
+      if (!pole) return []
       const half = pole.spec.mast.radiusBottom * Math.SQRT1_2
-      return [{ id: `net:${node.id}`, x: pole.x, z: pole.z, halfX: half, halfZ: half, height: pole.spec.mast.height }]
+      return [{ id: `net:${node.id}`, part: 'mast', x: pole.x, z: pole.z, halfX: half, halfZ: half, height: pole.spec.mast.height }]
     }) : []
-    const trunks = (trees?.trunks() ?? []).flatMap((trunk): Obstacle[] => (standsOn(trunk.id, 'stem') ? [{ id: trunk.id, x: trunk.x, z: trunk.z, halfX: trunk.radius, halfZ: trunk.radius, height: trunk.height }] : []))
+    const trunks = (trees?.trunks() ?? []).map((trunk): Candidate => ({ id: trunk.id, part: trunk.part, x: trunk.x, z: trunk.z, halfX: trunk.radius, halfZ: trunk.radius, height: trunk.height }))
     return [...parkedCars, ...masts, ...trunks]
+  }
+
+  const solidsOf = (): readonly HostSolid[] => {
+    if (solidList) return solidList
+    const world = worldOf?.destruction?.world
+    if (!world || !drawn) return NO_SOLIDS
+    if (!candidates) {
+      candidates = candidatesOf()
+      for (const candidate of candidates) if (candidate.part !== undefined) candidateIds.add(candidate.id)
+    }
+    solidList = candidates
+      .filter((entry) => entry.part === undefined || (world.has(entry.id) && isStanding(world.part(entry.id, entry.part))))
+      .map((entry) => ({ center: [entry.x, entry.height / 2, entry.z], half: [entry.halfX, entry.height / 2, entry.halfZ], key: entry.id }))
+    return solidList
   }
 
   /** Cuts or gives back one lot's water: drawing the whole tank through one of its points runs it dry. */
@@ -478,11 +512,12 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
       for (const system of powerSteps) system({ dt } as Parameters<Parameters<KitWorld['frame']['add']>[0]>[0])
     },
     collide(x, z, radius) {
-      return obstacles().some((entry) => x > entry.x - entry.halfX - radius && x < entry.x + entry.halfX + radius && z > entry.z - entry.halfZ - radius && z < entry.z + entry.halfZ + radius)
+      for (const { center, half } of solidsOf()) {
+        if (Math.abs(x - center[0]) < half[0] + radius && Math.abs(z - center[2]) < half[2] + radius) return true
+      }
+      return false
     },
-    solids(): readonly HostSolid[] {
-      return obstacles().map((entry) => ({ center: [entry.x, entry.height / 2, entry.z], half: [entry.halfX, entry.height / 2, entry.halfZ], key: entry.id }))
-    },
+    solids: solidsOf,
     watch(world) {
       worldOf = world
       type Blow = { point: readonly [number, number, number]; radius: number; totalDepth: number }
@@ -498,7 +533,14 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
       }
       ensureLeaks()
       settle()
-      return () => Object.assign(terrain, original)
+      const stop = world.destruction?.world.on('*', (event) => {
+        if (candidateIds.has(event.object)) solidList = undefined
+      })
+      return () => {
+        stop?.()
+        forgetObstacles()
+        Object.assign(terrain, original)
+      }
     },
     setCut(on) {
       isCut = on
