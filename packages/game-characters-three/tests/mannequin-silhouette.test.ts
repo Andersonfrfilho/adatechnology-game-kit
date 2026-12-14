@@ -41,11 +41,51 @@ const frontalCheck = (ys: readonly number[], half: readonly number[], m: pure.Bo
   const min = frontal.find((e) => e.kind === 'min')
   const hips = m.sections.torso.hips
   const under = Math.max(...half.filter((_, i) => ys[i]! < hips.height))
+  return { frontal, notch: min?.value, floor: Math.min(...skinOf(m).map((s) => s.half)) - TOLERANCE, under, hips: hips.breadth / 2 + standsOutOf(m) }
+}
+
+/** How far the strong thigh's muscle may stand out of the outline the other steps keep: its share of the mid thigh's half breadth. */
+const standsOutOf = (m: pure.BodyMeasures): number => {
   // the strong step is 1 on the survey's strong/normal ratio (estimates.json sections.muscularity); the other steps add no muscle beyond the medium body's
   const muscle = m.muscularity === 'strong' ? (ANTHROPOMETRY_REFERENCE.body.muscle[m.sex].thighCirc ?? 1) : 1
-  const standsOut = (m.sections.thigh.mid.breadth / 2 / Math.cos((m.legRestAbduction * Math.PI) / 180)) * (1 - 1 / muscle)
-  return { frontal, notch: min?.value, floor: Math.min(...skinOf(m).map((s) => s.half)) - TOLERANCE, under, hips: hips.breadth / 2 + standsOut }
+  return (m.sections.thigh.mid.breadth / 2 / Math.cos((m.legRestAbduction * Math.PI) / 180)) * (1 - 1 / muscle)
 }
+
+/**
+ * The thigh seen from the front: the hips level (the trochanters, the widest), the gluteal furrow (the crotch, where the sourced thigh girth is taken), the mid thigh station and the
+ * knee station (`thigh.distal`, the lower thigh girth just above the knee) on the leg's axis, at the stance angle.
+ */
+const thighLevels = (m: pure.BodyMeasures): { readonly hips: number; readonly crotch: number; readonly mid: number; readonly knee: number } => {
+  const cos = Math.cos((m.legRestAbduction * Math.PI) / 180)
+  const { mid, distal } = m.sections.thigh
+  return { hips: m.sections.torso.hips.height, crotch: m.crotchHeight, mid: m.hipHeight - mid.at * m.thigh * cos, knee: m.hipHeight - distal.at * m.thigh * cos }
+}
+
+type Taper = { /** The most the outline widens again going down from its widest under the hips level to the knee station. */ readonly rise: number; /** How far the outline stands out at the mid thigh station of the straight line from the gluteal furrow to the knee station, less the strong muscle's share. */ readonly over: number }
+
+/**
+ * The thigh's taper (half breadths top to bottom at `ys`): from the trochanters the thigh only narrows to the knee, and it narrows ALONG its length, not first held as broad as the hips to
+ * the mid thigh and then all at once: the mid thigh (the sourced mid-thigh girth, 0.897 of the furrow's, on its own section) is no broader than the line from the furrow to the knee
+ * station gives it, but by the strong step's muscle (the vastus lateralis). Before (d43312898) the mid thigh was held at the hips' breadth, so the leg ran vertical from the hips to the
+ * mid thigh and the legs read as blocks (boneco/silhueta/LEIA.md, rodada 2).
+ */
+const taperCheck = (ys: readonly number[], half: readonly number[], m: pure.BodyMeasures): Taper => {
+  const level = thighLevels(m)
+  const at = (y: number): number => half[ys.reduce((best, v, i) => (Math.abs(v - y) < Math.abs(ys[best]! - y) ? i : best), 0)]!
+  // from the widest under the hips level (where it is, and how wide, is the frontal check's: no wider than the hips but by the strong muscle) down to the knee station
+  const under = ys.map((y, i) => i).filter((i) => ys[i]! <= level.hips && ys[i]! >= level.knee)
+  const widest = under.reduce((a, i) => (half[i]! > half[a]! ? i : a), under[0]!)
+  let rise = -Infinity
+  let least = Infinity
+  for (const i of under.filter((i) => i >= widest)) {
+    rise = Math.max(rise, half[i]! - least)
+    least = Math.min(least, half[i]!)
+  }
+  const line = at(level.crotch) + ((at(level.knee) - at(level.crotch)) * (level.crotch - level.mid)) / (level.crotch - level.knee)
+  return { rise, over: at(level.mid) - line - standsOutOf(m) }
+}
+
+const taperOk = (t: Taper): boolean => t.rise <= TOLERANCE && t.over <= TOLERANCE
 
 const frontalOk = (c: Check): boolean => shapeOk(c.frontal) && (c.notch ?? c.floor) >= c.floor && c.under <= c.hips + TOLERANCE
 
@@ -94,6 +134,21 @@ describe('the outline of the body from the chest to the knee', () => {
     }
   }, 120_000)
 
+  it.each(BODIES)('seen from the front, the thigh only narrows from the hips to the knee station, and narrows along its length (the mid thigh no broader than the line from the gluteal furrow to the knee), for "%s"', (id, body) => {
+    const { rows, measures } = outlineOf(body)
+    const { rise, over } = taperCheck(rows.map((r) => r.y), rows.map((r) => r.half), measures)
+    expect(rise, `${id}: the outline widens again under the hips by ${(rise * 1000).toFixed(1)} mm`).toBeLessThanOrEqual(TOLERANCE)
+    expect(over, `${id}: the mid thigh stands ${(over * 1000).toFixed(1)} mm out of the line from the gluteal furrow to the knee station`).toBeLessThanOrEqual(TOLERANCE)
+  }, 120_000)
+
+  it.each(BODIES)('seen from the front, one thigh at the knee station is as broad as its sourced section (the lower thigh girth, at least the femoral condyles), for "%s"', (id, body) => {
+    const { rows, measures } = outlineOf(body)
+    const y = thighLevels(measures).knee
+    const row = rows.reduce((a, r) => (Math.abs(r.y - y) < Math.abs(a.y - y) ? r : a))
+    const breadth = measures.sections.thigh.distal.breadth / Math.cos((measures.legRestAbduction * Math.PI) / 180)
+    expect(Math.abs(row.half - row.inner - breadth), `${id}: the thigh at the knee station y ${y.toFixed(3)}: ${((row.half - row.inner) * 1000).toFixed(1)} mm against the section ${(breadth * 1000).toFixed(1)} mm`).toBeLessThanOrEqual(2 * TOLERANCE)
+  }, 120_000)
+
   it.each(BODIES)('seen from the side, has one lumbar curve and one buttock behind, and at most the belly and the front of the thigh in front, for "%s"', (id, body) => {
     const { rows } = outlineOf(body)
     const ys = rows.map((r) => r.y)
@@ -107,17 +162,22 @@ describe('the outline of the body from the chest to the knee', () => {
 describe('the outline guard reads real shapes', () => {
   // a smooth real body: one shape-preserving curve (the monotone cubic) through the sourced skin half breadths of each body (chest, waist, hips) and the knee's (the lower thigh girth's
   // section on the leg's axis), sampled as the guard samples the mannequin
-  const smooth = (m: pure.BodyMeasures, notch = 0): { ys: number[]; half: number[] } => {
+  const smooth = (m: pure.BodyMeasures, notch = 0, bulge = 0): { ys: number[]; half: number[] } => {
     const leg = (m.legRestAbduction * Math.PI) / 180
     const distal = m.sections.thigh.distal
     const along = distal.at * m.thigh
     const knee = { y: m.hipHeight - along * Math.cos(leg), half: m.hipJointSpacing / 2 + along * Math.sin(leg) - (distal.medial ?? 0) + distal.breadth / (2 * Math.cos(leg)) }
-    const points = [knee, ...skinOf(m).reverse()]
+    // the thigh: as broad as the hips at the gluteal furrow at most, then along the line to the knee station (its mid on that line)
+    const level = thighLevels(m)
+    const furrow = { y: level.crotch, half: m.sections.torso.hips.breadth / 2 }
+    const middle = { y: level.mid, half: furrow.half + ((knee.half - furrow.half) * (level.crotch - level.mid)) / (level.crotch - level.knee) + bulge }
+    const points = [knee, middle, furrow, ...skinOf(m).reverse()]
     const curve = pure.monotone(points.map((p) => p.y), points.map((p) => p.half))
     const mid = (m.sections.torso.hips.height + knee.y) / 2
     const ys: number[] = []
     for (let y = m.sections.torso.chest.height; y >= knee.y; y -= OUTLINE_STEP) ys.push(y)
-    return { ys, half: ys.map((y) => curve(y) - notch * Math.max(0, 1 - Math.abs(y - mid) / 0.03)) }
+    // the notch: a V 3 cm tall (1.5 cm each way), steeper than the steepest thigh's own fall (a full body's thigh narrows 0.14 mm per mm, the V's sides 0.33): so it goes in and out
+    return { ys, half: ys.map((y) => curve(y) - notch * Math.max(0, 1 - Math.abs(y - mid) / 0.015)) }
   }
 
   it.each(BODIES)('passes one smooth curve through the sourced skin breadths, and fails it with a 5 mm notch half way from the hips to the knee (the thigh going in and out again), for "%s"', (id, body) => {
@@ -127,6 +187,15 @@ describe('the outline guard reads real shapes', () => {
     expect(frontalOk(good), `${id}: ${describePoints(good.frontal)}`).toBe(true)
     const notched = smooth(m, 0.005)
     const bad = frontalCheck(notched.ys, notched.half, m)
-    expect(frontalOk(bad), `${id}: the notched curve: ${describePoints(bad.frontal)}, widest under the hips ${(bad.under * 1000).toFixed(1)} mm`).toBe(false)
+    expect(taperOk(taperCheck(real.ys, real.half, m)), `${id}: the smooth curve's thigh`).toBe(true)
+    // a dent on the steep fall of a full body's thigh does not turn the outline back (no new turning point): the taper check is the one that sees it widen again
+    expect(frontalOk(bad) && taperOk(taperCheck(notched.ys, notched.half, m)), `${id}: the notched curve: ${describePoints(bad.frontal)}, widest under the hips ${(bad.under * 1000).toFixed(1)} mm`).toBe(false)
+  })
+
+  it.each(BODIES)('fails a thigh whose mid stands 3 mm out of the line from the gluteal furrow to the knee station (beyond the strong muscle), for "%s"', (id, body) => {
+    const m = pure.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity })
+    const bulged = smooth(m, 0, 2 * TOLERANCE + standsOutOf(m))
+    const t = taperCheck(bulged.ys, bulged.half, m)
+    expect(taperOk(t), `${id}: the bulged thigh: rise ${(t.rise * 1000).toFixed(1)} mm, over ${(t.over * 1000).toFixed(1)} mm`).toBe(false)
   })
 })

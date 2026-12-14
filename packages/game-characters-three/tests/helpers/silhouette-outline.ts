@@ -6,7 +6,14 @@ import { namedMesh } from './lower-trunk-profile'
 import type { RowBody } from './lower-trunk-profile'
 
 /** The outline of a body seen from the front and from the side at one height (world metres): the half breadth on the +x side, the front-most and the back-most z of the left half. */
-export type OutlineRow = { readonly y: number; readonly half: number; readonly front: number; readonly back: number }
+export type OutlineRow = {
+  readonly y: number
+  readonly half: number
+  readonly front: number
+  readonly back: number
+  /** The nearest x > 0 of the limit surface (the inner edge of the +x thigh under the crotch; meaningless above it). */
+  readonly inner: number
+}
 
 /** The heights read, metres apart. */
 export const OUTLINE_STEP = 0.002
@@ -36,7 +43,7 @@ const meshRow = (mesh: THREE.Mesh, y: number): OutlineRow => {
       }
     }
   }
-  return { y, half, front, back }
+  return { y, half, front, back, inner: Infinity }
 }
 
 export type BodyOutline = {
@@ -69,6 +76,7 @@ export const bodyOutline = (body: RowBody): BodyOutline => {
   for (let y = measures.sections.torso.chest.height; y >= knee + 0.02; y -= OUTLINE_STEP) {
     // the two pieces share their seam ring: the outline at a height is what either shows there
     let { half, front, back } = meshRow(thoracic, y)
+    let inner = Infinity
     for (const { points } of sectionOf(placed, 1, y)) {
       for (const [x, , z] of points) {
         half = Math.max(half, x)
@@ -76,9 +84,10 @@ export const bodyOutline = (body: RowBody): BodyOutline => {
           front = Math.max(front, z)
           back = Math.min(back, z)
         }
+        if (x > 0) inner = Math.min(inner, x)
       }
     }
-    rows.push({ y, half, front, back })
+    rows.push({ y, half, front, back, inner })
   }
   b.dispose()
   return { rows, measures }
