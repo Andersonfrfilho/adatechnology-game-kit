@@ -23,14 +23,15 @@ import type { CrotchBody, LimitSurface } from './helpers/crotch-measure'
 /**
  * The flesh under the ischial tuberosity in the seated posture (hip and knee flexed, neutral pelvis), MRI: 5.39 +/- 0.93 cm unloaded, 2.89 +/- 0.61 cm under 30 % of the body's weight
  * (Mogale N, Sonenblum SE et al. 2023, "A novel approach for quantitative imaging of the seated anatomy of the buttocks using ultrasound and MRI", Frontiers in Physics 11:1209538, and the
- * ISMRM 2023 abstract 2778 of the same study; n small, adults). Loaded, the tuberosity's flesh is on the seat, which the thigh's underside also is; unloaded it hangs below the seat by
- * what the load pressed out of it, the difference of the means (2.50 cm), plus one standard deviation of that difference (hypot(0.93, 0.61) = 1.11 cm): 3.61 cm. DERIVED, confidence low:
- * the thigh's own flesh is pressed too when loaded (ignored: the bound is the larger for it), and the study's participants were adults, so it scales with stature like every length.
+ * ISMRM 2023 abstract 2778 of the same study; n small, adults; it scales with stature like every length). The bound is the UNLOADED thickness plus its standard deviation (6.32 cm at the
+ * reference stature): in a free pose (no seat in the scene) nothing presses the flesh under the tuberosity, which hangs below the thigh's underside by at most its own unloaded thickness.
+ * The loaded value (2.89) is the flesh pressed by a seat and applies only to a body seated on a surface, which the guard does not pose yet. Until 2026-12-14 the bound was the difference of
+ * the two means plus one deviation of that difference (3.61 cm): the flesh a seat presses out, the wrong quantity for a free pose (coordinator's decision of 2026-12-14). It is the correct
+ * quantity, not a looser one: HEAD 759d864bb hangs 7.89 to 9.79 cm at 90 degrees and 9.13 to 11.77 at 120 in the adults (5.28 in the child at 120, against its 3.95), above either bound.
  */
 const IT_UNLOADED = 0.0539
-const IT_LOADED = 0.0289
-const IT_SPREAD = Math.hypot(0.0093, 0.0061)
-const HANG_MAX = IT_UNLOADED - IT_LOADED + IT_SPREAD
+const IT_UNLOADED_SD = 0.0093
+const HANG_MAX = IT_UNLOADED + IT_UNLOADED_SD
 const REFERENCE_STATURE = { male: 1.7585, female: 1.6266 } as const
 /** The flexions of the guard, degrees, both hips. */
 const FLEXIONS = [45, 90, 120]
