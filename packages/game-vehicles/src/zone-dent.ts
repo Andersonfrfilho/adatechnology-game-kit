@@ -397,7 +397,7 @@ export function installZoneDent(kit: Kit) {
       } else {
         // an empty mesh breaks every later raycast over the vehicle
         r.geo.dispose()
-        msh.parent?.remove(msh)
+        I.discardObject3D(msh)
         if (c.deform?.includes(msh)) c.deform.splice(c.deform.indexOf(msh), 1)
       }
       if (!keep) {

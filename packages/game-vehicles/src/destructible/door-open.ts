@@ -6,7 +6,11 @@
 type Matrix4 = { multiplyMatrices(a: Matrix4, b: Matrix4): Matrix4 }
 type Vector3 = { x: number; y: number; z: number; set(x: number, y: number, z: number): Vector3; applyMatrix4(m: Matrix4): Vector3; fromBufferAttribute(a: Attribute, i: number): Vector3 }
 type Attribute = { readonly array: ArrayLike<number> & { subarray?(a: number, b: number): ArrayLike<number> }; readonly itemSize: number; readonly count: number }
+type BoundsBox = { readonly min: Vector3; readonly max: Vector3 }
+type BoundsSphere = { readonly center: Vector3; radius: number }
 type Geometry = {
+  boundingBox: BoundsBox | null
+  boundingSphere: BoundsSphere | null
   readonly index: unknown
   readonly attributes: Record<string, Attribute>
   getAttribute(name: string): Attribute
@@ -29,8 +33,11 @@ type Three = {
   readonly BufferGeometry: new () => Geometry
   readonly Float32BufferAttribute: new (array: Float32Array, itemSize: number) => Attribute
   readonly Mesh: new (geometry: Geometry, material: unknown) => Mesh
+  readonly Box3: new () => BoundsBox
+  readonly Sphere: new () => BoundsSphere
 }
 import { doorShell } from './door-shell'
+import type { BuiltShell } from './door-shell-build'
 import type { DoorShellEdges } from './door-shell'
 
 /** A cut of the kit's `cutMesh`: a negative distance is what it takes away. */
@@ -290,7 +297,7 @@ export type DoorShellMeshParams = {
   /** A flat inner panel at this distance along the outward direction (`doorShell`'s `flat`). */
   readonly flat?: number
   /** The skin's corners in the vehicle's frame and their welded edges, worked out before the door came off (`door-skin-kind.ts`): `meshes` is not read again. */
-  readonly shell?: { readonly positions: ArrayLike<number>; readonly edges: DoorShellEdges }
+  readonly shell?: { readonly positions: ArrayLike<number>; readonly edges: DoorShellEdges; readonly built?: BuiltShell | null }
 }
 
 /**
@@ -317,6 +324,9 @@ export function closeDoorSkin(three: unknown, meshes: readonly unknown[], params
     edges = cached.edges
   } else positions = live!
   if (!positions.length) return []
+  // the shell the workers closed, when it is the shell these corners, this outward direction and this inner panel give: the same corners to the last bit, so the same geometry
+  const built = cached?.built
+  if (built && live && sameShell(built, params, live, cached!.positions)) return hangBuilt(THREE, built, params)
   const shellParams = { positions, side: params.side, ...(params.outward ? { outward: params.outward } : {}), ...(params.flat !== undefined ? { flat: params.flat } : {}) }
   const shell = edges ? doorShell(shellParams, edges) : doorShell(shellParams)
   const out: Mesh[] = []
@@ -335,19 +345,54 @@ export function closeDoorSkin(three: unknown, meshes: readonly unknown[], params
   return out
 }
 
-/** The corners of the skin's meshes in the vehicle's frame, three numbers each. */
-function skinCorners(THREE: Three, meshes: readonly Mesh[], toVehicle: Matrix4): number[] {
-  const positions: number[] = []
+/** Whether the shell made ahead is the one `params` would close from the corners as they stand (`live`): made for the same outward direction and inner panel, from the same numbers. */
+function sameShell(built: BuiltShell, params: DoorShellMeshParams, live: ArrayLike<number>, made: ArrayLike<number>): boolean {
+  if (live.length !== made.length || built.side !== params.side || built.flat !== (params.flat ?? null)) return false
+  const outward = params.outward ?? null
+  if (!outward !== !built.outward || (outward && built.outward && outward.some((v, k) => v !== built.outward![k]))) return false
+  for (let i = 0; i < live.length; i++) if (live[i] !== made[i]) return false
+  return true
+}
+
+/** The meshes of a shell made ahead: its arrays (copied: the answer keeps its own) in a geometry with the normals and bounds it came with. */
+function hangBuilt(THREE: Three, built: BuiltShell, params: DoorShellMeshParams): Mesh[] {
+  return built.meshes.map((data) => {
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(data.positions, 3))
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(data.normals, 3))
+    const b = data.bounds
+    const box = new THREE.Box3()
+    box.min.set(b[0]!, b[1]!, b[2]!)
+    box.max.set(b[3]!, b[4]!, b[5]!)
+    const sphere = new THREE.Sphere()
+    sphere.center.set(b[6]!, b[7]!, b[8]!)
+    sphere.radius = b[9]!
+    geometry.boundingBox = box
+    geometry.boundingSphere = sphere
+    return new THREE.Mesh(geometry, data.inner ? params.liner : params.paint)
+  })
+}
+
+/** The corners of the skin's meshes in the vehicle's frame, three numbers each (a mesh with an index in the order of its index: as `toNonIndexed` gives them). */
+function skinCorners(THREE: Three, meshes: readonly Mesh[], toVehicle: Matrix4): Float64Array {
+  let total = 0
+  for (const mesh of meshes) total += (mesh.geometry.index ? (mesh.geometry.index as Attribute).count : mesh.geometry.getAttribute('position').count) * 3
+  const positions = new Float64Array(total)
   const at = new THREE.Vector3()
+  const matrix = new THREE.Matrix4()
+  let w = 0
   for (const mesh of meshes) {
-    const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry
-    const matrix = new THREE.Matrix4().multiplyMatrices(toVehicle, mesh.matrixWorld)
+    const geometry = mesh.geometry
+    const index = geometry.index as Attribute | null
+    matrix.multiplyMatrices(toVehicle, mesh.matrixWorld)
     const position = geometry.getAttribute('position')
-    for (let i = 0; i < position.count; i++) {
-      at.fromBufferAttribute(position, i).applyMatrix4(matrix)
-      positions.push(at.x, at.y, at.z)
+    const count = index ? index.count : position.count
+    for (let i = 0; i < count; i++) {
+      at.fromBufferAttribute(position, index ? index.array[i]! : i).applyMatrix4(matrix)
+      positions[w++] = at.x
+      positions[w++] = at.y
+      positions[w++] = at.z
     }
-    if (geometry !== mesh.geometry) geometry.dispose()
   }
   return positions
 }

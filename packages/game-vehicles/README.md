@@ -205,6 +205,10 @@ Plain DOM and SVG, no framework: `ui.damageMap(host, c, { selected, onSelect })`
 ones in a strip below); `ui.bandButtons`, `ui.legend`, `ui.healthBar({ text, bar }, c)`, `ui.scenarioButtons`. `ui.injectStyles()` adds minimal CSS
 (`--panel-2`, `--line` and `--muted` customise it).
 
+## A blast's dent and tears off the frame
+
+A blast frame only decides, snapshots the body's arrays and submits one `vehicles.door-tear` job per car (lane `sim`, CLAUDE.md §14): the kernel (`blastShape`) dents every mesh the impacts reach and cuts every torn door or lid. `BLAST_DENT_FRAME` frames later the dented arrays are hung; the leaves follow one per frame from `DOOR_TEAR_FRAMES`. Without a worker the same kernel runs on the main thread in slices of the car's consequence queue, with the same bytes. `ConsequenceQueue.pushFrom` queues a step from a fixed frame, and `retire(tag)` takes out every step queued with that tag and gives its units back: a second blast during the wait replaces the job, and the steps of the job it replaces must neither run nor keep their frames' budget. `TaskHandle.ready` (game-contracts) lets the gate take the worker's answer only when it is free.
+
 ## Geometry
 
 The kit's three is `shapeGeometries(THREE)` of `@adatechnology/game-shapes-three`, thinned by the light mode: boxes, cylinders, cones, spheres,

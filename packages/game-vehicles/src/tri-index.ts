@@ -44,7 +44,7 @@ function isCurrent(geo: BufferGeometry, ti: TriIndex): boolean {
 function blockCount(triangles: number): number {
   return Math.ceil(triangles / TRI_BLOCK)
 }
-function boxBlock(ti: TriIndex, block: number): void {
+function boxBlock(ti: Pick<TriIndex, 'triangles' | 'boxes' | 'blocks' | 'subs'>, block: number): void {
   const B = ti.boxes
   const t0 = block * TRI_BLOCK
   const t1 = Math.min(ti.triangles, t0 + TRI_BLOCK)
@@ -100,7 +100,7 @@ function advance(geo: BufferGeometry, ti: TriIndex, deadline: number, clock: () 
   }
   return ti.builtBlocks === total
 }
-function start(geo: BufferGeometry, store: WeakMap<object, TriIndex> = cache): TriIndex {
+function start(geo: BufferGeometry, store: WeakMap<object, TriIndex> = cache, built?: BuiltTriIndex): TriIndex {
   const pos = geo.attributes.position
   const triangles = trianglesOf(geo)
   const ti: TriIndex = {
@@ -109,10 +109,10 @@ function start(geo: BufferGeometry, store: WeakMap<object, TriIndex> = cache): T
     index: geo.index || null,
     indexVersion: geo.index ? geo.index.version : 0,
     triangles,
-    boxes: new Float64Array(triangles * 6),
-    blocks: new Float64Array(blockCount(triangles) * 6),
-    subs: new Float64Array(Math.ceil(triangles / TRI_SUB) * 6),
-    builtBlocks: 0,
+    boxes: built ? built.boxes : new Float64Array(triangles * 6),
+    blocks: built ? built.blocks : new Float64Array(blockCount(triangles) * 6),
+    subs: built ? built.subs : new Float64Array(Math.ceil(triangles / TRI_SUB) * 6),
+    builtBlocks: built ? blockCount(triangles) : 0,
   }
   store.set(geo, ti)
   return ti
@@ -135,8 +135,23 @@ export function warmTriIndex(geo: BufferGeometry, deadline: number, clock: () =>
   return advance(geo, ti, deadline, clock)
 }
 
-/** Keeps the index of the result of a cut: `boxes` are the boxes of its triangles in order. */
-export function storeTriIndex(geo: BufferGeometry, boxes: Float64Array): void {
+/** The boxes of a geometry's triangles with the blocks and sub-boxes over them: what a cut's result holds when it was made off the main thread. */
+export type BuiltTriIndex = { readonly boxes: Float64Array; readonly blocks: Float64Array; readonly subs: Float64Array }
+
+/** The blocks and sub-boxes of the boxes of a geometry's triangles (a pure function of the numbers: the same `storeTriIndex` makes). */
+export function triBlocksOf(boxes: Float64Array): BuiltTriIndex {
+  const triangles = boxes.length / 6
+  const ti = { triangles, boxes, blocks: new Float64Array(blockCount(triangles) * 6), subs: new Float64Array(Math.ceil(triangles / TRI_SUB) * 6) }
+  for (let b = 0, total = blockCount(triangles); b < total; b++) boxBlock(ti, b)
+  return { boxes, blocks: ti.blocks, subs: ti.subs }
+}
+
+/** Keeps the index of the result of a cut: `boxes` are the boxes of its triangles in order; `built`, those boxes with their blocks already made (`triBlocksOf`). */
+export function storeTriIndex(geo: BufferGeometry, boxes: Float64Array, built?: BuiltTriIndex): void {
+  if (built) {
+    start(geo, cache, built)
+    return
+  }
   const ti = start(geo)
   ti.boxes = boxes
   const total = blockCount(ti.triangles)

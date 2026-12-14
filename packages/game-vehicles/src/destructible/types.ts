@@ -4,9 +4,10 @@ import type { AnimationClipSpec, DestructibleImpl, Vec3, WorkerCoordinator } fro
 import type { IgnitionRules } from '@adatechnology/game-contracts'
 import type { ArmourLevel, ArmourLevelId } from './armour'
 import type { CreaseQueue } from './crease-queue'
+import type { ConsequenceQueue } from './consequence-queue'
 import type { VehicleModel } from './model'
 import type { VehicleContext } from '../api'
-import type { DoorSkinCacheStats, PartSink } from './visual'
+import type { DoorSkinCacheStats, DoorTearStats, PartSink } from './visual'
 import type { SurfaceReadCounts } from '../surface-snapshot'
 
 export interface VehicleDestructibleOptions {
@@ -48,6 +49,20 @@ export interface VehicleDestructibleOptions {
   /** The game's coordinator (CLAUDE.md §14): with workers, each door's skin is cut ahead of time (`vehicles.door-skin`), not in the frame it swings or tears. */
   workers?: WorkerCoordinator | (() => WorkerCoordinator | undefined)
   /**
+   * Frames between a blast and the first torn door or lid hanging its skin and leaving (default `DOOR_TEAR_FRAMES`, 13: the job kind's 12 frames and one): their skin is cut after the blast's dent, by a
+   * worker when there is one and by the same kernel on the main thread when not (CLAUDE.md §14), and delivered in that fixed frame, one leaf a frame after the other in
+   * the order of their ids. 0: the cut is done on the main thread by the step that hangs the skin, as it was before the workers did it.
+   */
+  tearFrames?: number
+  /**
+   * The named opt-out of the deferral of tears: a part torn off by a bullet, a blow, a crash or the fire is hung out, cut and thrown in the frame of the call that tore it, as
+   * every tear did before 2026-12-11. By default every tear goes through the car's consequence queue (`consequences()`), whoever causes it. Nothing in the kit uses this:
+   * it is for a host that must see the part gone in the same frame (an editor) and for the guard of the fleet (`tear-deferral`), which turns it on to prove it can fail.
+   */
+  tearsAtOnce?: boolean
+  /** A test seam: told each time this thread does the work of hanging a door's or lid's skin (`takeSkin` and its cuts), so a test can see which frame did it. */
+  skinProbe?: (work: SkinWork) => void
+  /**
    * `surfaceRay` tests every triangle through `Raycaster.intersectObjects` of three.js instead of the triangle index. The hits are the same
    * (tests/surface-ray-exact of the fleet compares the two); this is the reference path for those tests, slower by far on a heavy model.
    */
@@ -76,6 +91,9 @@ export interface VehicleStatus {
   fuelLiters: number
 }
 
+/** The work of hanging a leaf's skin that costs a frame (`VehicleDestructibleOptions.skinProbe`). */
+export type SkinWork = 'takeSkin' | 'cutDoor' | 'cutLid' | 'doorTail'
+
 export interface VehicleDestructible extends DestructibleImpl {
   readonly vehicle: VehicleContext
   readonly model: VehicleModel
@@ -94,11 +112,15 @@ export interface VehicleDestructible extends DestructibleImpl {
   detachedParts(): string[]
   /** The doors' skins cut ahead of time (`VehicleDestructibleOptions.workers`): doors that took one, doors cut in the frame and why, bytes held. Null without workers or headless. */
   doorSkinCache(): DoorSkinCacheStats | null
+  /** The cuts of the doors and lids a blast tears off (`tearFrames`): jobs made, cuts hung and by whom, cuts dropped as stale, leaves waiting. Null headless. */
+  doorTears(): DoorTearStats | null
   /**
    * The blasts whose torn doors were decided before their dent (`doorsTornBy`), the doors they tore off, and the doors decided wrong (torn but not
    * decided, or decided but not torn): 0 when the forecast plays the blast as it goes.
    */
   tearForecast(): { readonly blasts: number; readonly doors: number; readonly wrong: number }
+  /** The steps a blast left to show after its own frame (a door's skin, edges and throw), run one fixed step at a time by `update`. */
+  consequences(): ConsequenceQueue
   /** What the damage leaves for driving: each tyre's health where it stands, the brakes, the engine and the shocks (0 gone .. 1 whole). */
   driveReport(): DriveReport
   /**
