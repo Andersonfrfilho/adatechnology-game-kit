@@ -242,6 +242,9 @@ export function extractPlant(lot: Lot, plantIndex: number): ExtractedPlant {
   }
 }
 
+/** The indices `hideLotPlant` zeroed, per lot and plant, one copy per piece: what `showLotPlant` writes back. */
+const hiddenIndices = new WeakMap<Lot, Map<number, Uint32Array[]>>()
+
 /**
  * Make a plant of the lot invisible by zeroing its index ranges in the merged meshes (degenerate triangles). Idempotent.
  * The indices array is shared with the three BufferGeometry, so set `geometry.index.needsUpdate = true` afterwards
@@ -249,9 +252,21 @@ export function extractPlant(lot: Lot, plantIndex: number): ExtractedPlant {
  */
 export function hideLotPlant(lot: Lot, plantIndex: number): LotPiece[] {
   const e = entryOf(lot, plantIndex)
+  const hidden = hiddenIndices.get(lot) ?? new Map<number, Uint32Array[]>()
+  hiddenIndices.set(lot, hidden)
+  // a second hide keeps the first copy: by then the ranges are zeros
+  if (!hidden.has(plantIndex)) hidden.set(plantIndex, e.pieces.map((r) => lot.meshes[r.mesh]?.indices.slice(r.indexStart, r.indexStart + r.indexCount) ?? new Uint32Array(0)))
   for (const r of e.pieces) {
     const m = lot.meshes[r.mesh]
     if (m) m.indices.fill(0, r.indexStart, r.indexStart + r.indexCount)
   }
   return e.pieces
+}
+
+/** Undo `hideLotPlant`: the plant's indices go back to the merged meshes. A plant that is not hidden is left alone. Set `needsUpdate` as after a hide. */
+export function showLotPlant(lot: Lot, plantIndex: number): void {
+  const kept = hiddenIndices.get(lot)?.get(plantIndex)
+  if (!kept) return
+  entryOf(lot, plantIndex).pieces.forEach((r, piece) => lot.meshes[r.mesh]?.indices.set(kept[piece]!, r.indexStart))
+  hiddenIndices.get(lot)!.delete(plantIndex)
 }

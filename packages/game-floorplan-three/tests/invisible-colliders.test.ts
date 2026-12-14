@@ -2,7 +2,7 @@ import { createDestruction } from '@adatechnology/game-destruction'
 import { engine } from '@adatechnology/game-floorplan'
 import { register as registerPostApocalyptic } from '@adatechnology/game-floorplan-post-apocalyptic'
 import { register as registerRural } from '@adatechnology/game-floorplan-rural'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type * as THREE_NS from 'three'
 
 import type { House } from '../src'
@@ -70,11 +70,10 @@ const KNOWN_DEBT: Record<keyof typeof VIEWS, readonly string[]> = {
   'all shown': BARE_PIPES_OUTSIDE,
 }
 
-beforeAll(() => {
-  planOf('single_storey_a', 1)
-  registerRural(engine)
-  registerPostApocalyptic(engine)
-})
+// registered while the file is collected: there is one case for each template
+planOf('single_storey_a', 1)
+registerRural(engine)
+registerPostApocalyptic(engine)
 
 // a tower (5 floors and up) is the same storey again: left out for the time it takes
 const templates = (): string[] => {
@@ -82,17 +81,20 @@ const templates = (): string[] => {
 }
 
 describe('nothing invisible collides: what a ray hits is drawn, in every house of the catalogue', () => {
+  // one case per view and house: a whole view in one case held the worker's event loop past its 60 s RPC timeout
   for (const [name, view] of Object.entries(VIEWS)) {
-    it(name, () => {
-      const unseen: string[] = []
-      for (const template of templates()) {
-        const { house, world } = standing(template, view)
-        for (const id of partsMet(house, world)) if (!drawn(house, id)) unseen.push(`${template} ${id}`)
-        house.dispose()
-      }
-      expect(unseen.sort()).toEqual(KNOWN_DEBT[name as keyof typeof VIEWS])
+    it.each(templates())(`${name}: %s`, (template) => {
+      const { house, world } = standing(template, view)
+      const unseen = [...partsMet(house, world)].filter((id) => !drawn(house, id)).map((id) => `${template} ${id}`)
+      house.dispose()
+      expect(unseen.sort()).toEqual(KNOWN_DEBT[name as keyof typeof VIEWS].filter((entry) => entry.startsWith(`${template} `)))
     }, 600000)
   }
+
+  it('every known debt names a house that is checked', () => {
+    const checked = new Set(templates())
+    expect(Object.values(KNOWN_DEBT).flat().filter((entry) => !checked.has(entry.split(' ')[0]!))).toEqual([])
+  })
 
   it('what is left out leaves nothing hanging: the house with the lot off stands as built', () => {
     for (const template of ['single_storey_a', 'townhouse']) {

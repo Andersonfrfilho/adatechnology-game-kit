@@ -1,5 +1,11 @@
 # @adatechnology/game-render-three
 
+## 0.7.4
+
+### Patch Changes
+
+- ecd8c49: The shader warm-up no longer draws on the screen: in play it showed its probes and the bare sky over the game. It draws into a one-pixel stand-in of the canvas that links the same programs.
+
 ## 0.7.3
 
 ### Patch Changes
