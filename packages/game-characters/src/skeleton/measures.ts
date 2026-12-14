@@ -720,6 +720,30 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   }
   const torso = {} as Record<TorsoLevelId, TorsoSection>
   for (const id of TORSO_LEVEL_IDS) torso[id] = level(id)
+  // the frontal outline of the trunk from the chest to the hips is one shape-preserving curve (the monotone cubic the mannequin draws it with) through the levels that have a sourced SKIN
+  // breadth (chest, waist and hips: ANSUR II breadths and girths). The lower ribs (a declared ratio of the chest, no survey reads it) and the iliac crest (the bone calliper) have none:
+  // their breadth lies on the line between their two sourced neighbours (chest and waist, waist and hips), so it is between them and the curve through all the levels stays monotone
+  // wherever the sourced ones are. Each of them was its own number before, and the outline passed through it: the full bodies went in at the lower ribs (the chest's ratio, which does not
+  // take the abdominal fat the waist takes) and at the crest (bone plus the tissue over it, 18 mm narrower than the waist and the hips of the full man), so the side of the trunk zigzagged
+  // (boneco/silhueta/estacoes.md). The crest's skin is still never inside its bone and the sourced tissue over it (`skinTissue`): that is a floor, not a station
+  // The crest's depth is no survey's either (a declared ratio of the waist's): it lies on the line between the sourced depths of the waist and the hips (ANSUR II waistdepth,
+  // buttockdepth), split front and back by the level's declared share. The ratio put a full woman's belly 5 % deeper at the crest than at the waist and deeper than her buttocks, a bulge
+  // of its own in front between the two (the crest guard's peak, mannequin-lower-trunk-shading). The lower ribs keep their declared depth: in a woman it is what parts the bust from the
+  // belly (the chest depth includes the breast, ANSUR II chestdepth)
+  {
+    const between = (id: 'iliacCrest' | 'underbust', of: (l: TorsoSection) => number): number => {
+      const [below, above] = id === 'iliacCrest' ? [torso.hips, torso.waist] : [torso.waist, torso.chest]
+      return lerp(of(below), of(above), (torso[id].height - below.height) / (above.height - below.height))
+    }
+    for (const id of ['iliacCrest', 'underbust'] as const) {
+      const l = torso[id]
+      const breadth = Math.max(between(id, (s) => s.breadth), id === 'iliacCrest' ? l.breadth : 0)
+      const depth = id === 'iliacCrest' ? Math.min(breadth, between(id, (s) => s.depth)) : l.depth
+      const front = id === 'iliacCrest' ? depth * (l.front / l.depth) : l.front
+      const back = depth - front
+      torso[id] = { ...l, breadth, depth, front, back, girth: torsoPerimeter(breadth, front, back, l.shape) }
+    }
+  }
   // a ball joint (shoulder, hip) must fit inside the limb beside it: never larger than the smaller of breadth and depth of the sections there
   const fits = (...sections: readonly Cross[]): number => Math.min(...sections.flatMap((section) => [section.breadth, section.depth]))
   const jointLimit: Readonly<Partial<Record<JointSizeId, number>>> = {
