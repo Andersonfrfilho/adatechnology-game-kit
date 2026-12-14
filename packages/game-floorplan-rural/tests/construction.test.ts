@@ -1,8 +1,11 @@
 import { engine } from '@adatechnology/game-floorplan'
 import { register as registerResidential } from '@adatechnology/game-floorplan-residential'
-import { register as registerStructure, validateStructure } from '@adatechnology/game-floorplan-structure'
+import { LOT_WALL_PILLAR_SPACING, register as registerStructure, validateStructure } from '@adatechnology/game-floorplan-structure'
 import type { SourceDoor, Structure } from '@adatechnology/game-floorplan-structure'
 import { describe, expect, it } from 'vitest'
+
+import { lotWallFaults } from '../../../test-support/lot-wall-faults'
+import type { LotPlan } from '../../../test-support/lot-wall-faults'
 
 import { register, ruralTemplateIds } from '../src'
 
@@ -28,6 +31,19 @@ describe('rural construction', () => {
     it(`${id} ${JSON.stringify(options)}: load paths and concrete on seeds ${SEEDS[0]}-${SEEDS[SEEDS.length - 1]}`, () => {
       for (const seed of SEEDS) {
         const plan = engine.generate(id, { seed, ...options }) as unknown as { structure: Structure; doors: SourceDoor[] }
+        expect(validateStructure(plan.structure, { doors: plan.doors }), `${id} seed ${seed}`).toEqual([])
+      }
+    })
+  }
+})
+
+/** The lot's wall is confined masonry whatever the building is made of (CLAUDE.md §11). */
+describe('rural lot wall construction', () => {
+  for (const [id, options] of VARIANTS) {
+    it(`${id} ${JSON.stringify(options)}: the lot's wall on seeds ${SEEDS[0]}-${SEEDS[SEEDS.length - 1]}`, () => {
+      for (const seed of SEEDS) {
+        const plan = engine.generate(id, { seed, ...options, lotWalls: true }) as unknown as LotPlan<Structure, SourceDoor>
+        expect(lotWallFaults(plan, LOT_WALL_PILLAR_SPACING), `${id} seed ${seed}`).toEqual([])
         expect(validateStructure(plan.structure, { doors: plan.doors }), `${id} seed ${seed}`).toEqual([])
       }
     })

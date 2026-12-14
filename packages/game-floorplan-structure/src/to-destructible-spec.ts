@@ -11,6 +11,7 @@ import { applySlabPanels, beamDepthFor, deepenBondBeams } from './slab-panels'
 import { applyPanels, applyUnits } from './wall-detail'
 import { withWindowApertures } from './wall-apertures'
 import type { FoundationType, PartRole, PlanStructure, StructurePart, WallDetail } from './types'
+import { frameRebarOf } from './lot-parts'
 
 export interface DestructibleSpecOptions {
   /** Fraction of its capacity a pillar or bearing wall uses at rest (default 0.65). */
@@ -210,7 +211,7 @@ export function toDestructibleSpec(structure: PlanStructure, options: Destructib
   const onFoundation = foundation.size ? panels.supports.filter((s) => !foundation.has(s.part)).map((s) => (foundation.has(s.on) ? { ...s, on: GROUND } : s)) : panels.supports
   const sized = { ...panels, capacities: options.sized === false ? new Map<string, number>() : sizeCapacities(panels.parts.filter((part) => !foundation.has(part.id)), onFoundation, sizing) }
   const { parts, supports, capacities } = detail === 'units' ? applyUnits(sized, structure) : sized
-  const specs = parts.map((part) => partSpecOf(part, capacities.get(part.id), detail !== 'coarse', structure.construction.frame.rebar))
+  const specs = parts.map((part) => partSpecOf(part, capacities.get(part.id), detail !== 'coarse', frameRebarOf(part, structure.construction)))
   const margin = options.terrainMargin ?? TERRAIN_MARGIN
   const x0 = Math.min(...parts.map((part) => part.aabb[0]))
   const z0 = Math.min(...parts.map((part) => part.aabb[1]))

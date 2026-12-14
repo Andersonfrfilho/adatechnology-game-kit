@@ -1,5 +1,6 @@
 import { getAssembly } from '@adatechnology/game-destruction'
 
+import { isLotPart } from '../lot-parts'
 import { GROUND } from '../types'
 import type { Structure, StructurePart } from '../types'
 import { MAX_PILLAR_SPACING, STRUCTURAL_VIOLATION } from './codes'
@@ -36,7 +37,7 @@ export const isOverOpening = (part: StructurePart, structure: Pick<Structure, 's
   structure.supports.some((s) => s.part === part.id && s.on.startsWith('lintel_'))
 
 export function isMasonryWall(part: StructurePart): boolean {
-  if (!part.id.startsWith('wall_') || !part.assembly || (part.role !== 'wall' && part.role !== 'partition')) return false
+  if (!(part.id.startsWith('wall_') || part.id.startsWith('lot_wall_')) || !part.assembly || (part.role !== 'wall' && part.role !== 'partition')) return false
   const units = getAssembly(part.assembly)?.units
   return units !== undefined && units.mortar !== 'concrete'
 }
@@ -143,11 +144,12 @@ export function masonryViolations(structure: Pick<Structure, 'parts' | 'supports
       out.push({ code: STRUCTURAL_VIOLATION.MISSING_GROUND_BEAM, part: part.id, message: `${part.id} stands on the soil with no ground beam under it` })
     if (!part.exterior || isOverOpening(part, structure)) continue
     const wall = lineOf(part)
+    // the lot's wall and the house's walls confine themselves: neither stands on the other's pillars
     // a pillar of the next wall on the line, standing just past this one's end, confines this end too
-    const pillars = columns.filter((c) => c.floor === part.floor && onLine(wall, centre(c), AT_POINT) && Math.min(c.y1, part.y1) - Math.max(c.y0, part.y0) > 0.5)
+    const pillars = columns.filter((c) => isLotPart(c) === isLotPart(part) && c.floor === part.floor && onLine(wall, centre(c), AT_POINT) && Math.min(c.y1, part.y1) - Math.max(c.y0, part.y0) > Math.min(0.5, (part.y1 - part.y0) / 2))
     const windows = structure.openings.filter((o) => o.wall === part.id).map((o): [number, number] => [o.from, o.to])
     const context: WallContext = { wall, pillars, stations: pillars.map((p) => alongOfPoint(wall, centre(p))), windows }
-    const others = walls.filter((w) => w !== part && w.floor === part.floor).map(lineOf)
+    const others = walls.filter((w) => w !== part && isLotPart(w) === isLotPart(part) && w.floor === part.floor).map(lineOf)
     out.push(...pointViolations(context, others), ...bondBeamViolations(context, structure))
   }
   return out
