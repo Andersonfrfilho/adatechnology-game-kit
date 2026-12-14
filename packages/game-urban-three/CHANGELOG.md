@@ -1,5 +1,26 @@
 # @adatechnology/game-urban-three
 
+## 0.9.0
+
+### Minor Changes
+
+- d651052: The street of the houses room stands in the world by the assemblies `attachStreet` uses: parked cars, poles and trees stop shots and walking bodies, and the lamps follow the hour of the room's weather. `AreaSite` takes `step`, `collide` and `solids`; `standTrees`, `standParking` and `bindPlantParts` are new; a standing pole is drawn by its instanced pieces until it is first touched (`attachPowerNetworks` option `standPoles`).
+
+  `StreetWorld.destruction` of `createStreetSite` now takes the world and renderer of a `KitWorld`.
+
+### Patch Changes
+
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-shapes-three@0.6.0
+  - @adatechnology/game-vegetation@0.4.0
+  - @adatechnology/game-render-three@0.7.3
+  - @adatechnology/game-shapes@0.5.18
+  - @adatechnology/game-urban@1.0.3
+  - @adatechnology/game-vegetation-species@0.4.1
+
 ## 0.8.0
 
 ### Minor Changes

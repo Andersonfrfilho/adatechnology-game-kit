@@ -1,5 +1,22 @@
 # @adatechnology/game-destruction
 
+## 0.45.0
+
+### Minor Changes
+
+- 565e12b: A part can be a thin slab with a convex outline: `PartShape` `{ kind: 'prism', outline, height }`, the outline in the part's own x-z plane and the height along its y (turn the part to lay it in any plane). `checkSpec` takes a convex outline of 3 points or more; `isConvexOutline`, `outlineArea` and `partShapeSize` (the box round any shape) are new in game-contracts. In game-destruction a ray, a blast (distance, projected area), the mass, the bounds and the nearest surface follow the outline, not the box round it, and a broken prism's fragments are born inside its outline; it bends, rests and spans as the plate of its box. game-destruction-three binds a drawn mesh to a prism part by its outline, and `prismGeometry` (game-shapes-three) draws one.
+- e0c0444: A part can declare the supports it needs (`JointSpec.required`, `SupportEdge.required`): it stands only while, for each key on its supports, at least one of them still carries it. A needed support bears by contact: it carries while both parts stand, its joint torn or not. The load path rule (`solveSupports`), the destruction world and the sizing of the structure read it the same way. The rafters of a gable roof need their foot (the wall plate) and their head (the ridge), so cutting the wall under one side drops that side instead of leaving its rafters hanging from the ridge.
+
+### Patch Changes
+
+- 3504524: A member cut through gives only where nothing is left under it. A wall plate shot through at its end used to let go of every rafter and the ceiling slab along its whole length (each joint to what stood above the plate opened at the cut). Now each side of the cut that still rests on something under it (the plate on its wall, a pillar on its footing) keeps carrying what stands on that side; a pillar cut under its top still lets go of what stood on its top.
+- 0ade197: Um pedaço de parede de blocos cortado do resto, levando a própria fiada ancorada, se solta nas juntas de argamassa quando cai, em vez de ficar uma placa inteira no chão.
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-load-path@0.2.0
+
 ## 0.44.3
 
 ### Patch Changes
