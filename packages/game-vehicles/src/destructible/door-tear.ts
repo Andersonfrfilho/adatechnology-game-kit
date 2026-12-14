@@ -23,10 +23,16 @@ import type { DoorSkinMesh } from './door-skin-kind'
 import { doorTearKind } from './door-tear-kind'
 
 /**
- * Frames between the job's snapshot and its dent being hung on the body: the kind's own `latencyFrames` (`WORKER_KIND_DEFAULTS`, 12 = 200 ms), sized from the kernel measured in a
- * real worker (80-93 ms, 209 ms under a machine load of 15-19) plus the copy of the arrays and a turn of the event loop. The same frame with or without a worker (CLAUDE.md §14).
+ * Frames between the job's snapshot and the gate that takes its answer: the kind's own `latencyFrames` (`WORKER_KIND_DEFAULTS`, 11 = 183 ms), sized from the kernel measured in a
+ * real worker (80-93 ms, 209 ms under a machine load of 15-19) plus the copy of the arrays and a turn of the event loop. `submit` passes no latency of its own: this is the
+ * deadline the coordinator counts late against, and the frame `queueDent` puts the gate in, so the two cannot differ.
  */
-export const BLAST_DENT_FRAME = WORKER_KIND_DEFAULTS[WORKER_KIND_ID.VEHICLE_DOOR_TEAR].latencyFrames
+const DENT_GATE_FRAMES = WORKER_KIND_DEFAULTS[WORKER_KIND_ID.VEHICLE_DOOR_TEAR].latencyFrames
+/**
+ * Frames between the job's snapshot and its dent being hung on the body: the frame after the gate (12 = 200 ms), the gate having taken the answer and queued the swap. The same
+ * frame with or without a worker (CLAUDE.md §14).
+ */
+export const BLAST_DENT_FRAME = DENT_GATE_FRAMES + 1
 /**
  * Frames between a blast and the first torn leaf's cut being hung: the frame after the dent's. The job gives the dent and every cut at once, so a leaf has no reason to wait
  * longer than that for its cut; and the steps after a leaf's skin (its edges, its strips) take the longer, a drain that grows by what a leaf waits.
@@ -304,7 +310,7 @@ export class DoorTears {
     })
     const shape: BlastShapeJob = { cut: { meshes: all, deform: deformIds, doors }, dents: impacts.map((i) => i.spec), dentMeshes }
     const workers = this.workersOf()
-    const handle = workers?.submit ? workers.submit(doorTearKind, shape, { frame, latencyFrames: BLAST_DENT_FRAME - 1 }) : null
+    const handle = workers?.submit ? workers.submit(doorTearKind, shape, { frame }) : null
     this.submitted++
     if (live.length) this.redone += live.length
     const batch: Batch = {

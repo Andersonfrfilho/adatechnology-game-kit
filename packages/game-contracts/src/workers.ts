@@ -191,7 +191,7 @@ export const WORKER_KIND_DEFAULTS = {
   [WORKER_KIND_ID.VEHICLE_HULL_PLAN]: { lane: 'build', priority: 120, late: 'keep-waiting' },
   [WORKER_KIND_ID.VEHICLE_DOOR_SKIN]: { lane: 'build', priority: 110, late: 'keep-waiting' },
   // a torn door's cut after the blast's dent: the leaf leaves in a fixed frame, so the lane is `sim` (the same bytes with or without a worker); 12 frames = 200 ms at 60 Hz, sized from the kernel measured in a real worker (80-93 ms, plus the copy and one turn of the event loop)
-  [WORKER_KIND_ID.VEHICLE_DOOR_TEAR]: { lane: 'sim', priority: 260, latencyFrames: 12, late: 'sync' },
+  [WORKER_KIND_ID.VEHICLE_DOOR_TEAR]: { lane: 'sim', priority: 260, latencyFrames: 11, late: 'sync' },
 } as const satisfies Readonly<Record<string, WorkerKindSchedule>>
 
 /** The name of the error an awaited job with a transferred input (`transferAwaitedInput`) rejects with when its worker died holding it. */
