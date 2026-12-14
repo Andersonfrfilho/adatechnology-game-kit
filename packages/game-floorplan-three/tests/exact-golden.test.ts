@@ -38,6 +38,9 @@ import { physicsOption } from './setup-physics'
  *
  * Recorded again (owner's approval) when the planter plants came to fit inside their bed: 21 cases (casaA, sobrado, media_terrea_moderna and breach, fracture, spall
  * of the sobrado) change only the positions of the three planter meshes (`veg/wood`, `veg/foliage`, `veg/flowers`): same vertices, objects and materials.
+ *
+ * Recorded again when a rafter of the structure came to be the beam laid on its slope instead of the box from the eave to the ridge's height round it (shots
+ * from above met that box before the tiles): the four specimens with a roof draw their rafters from the spec, so only the rafters' meshes moved; same objects.
  */
 const FIXTURE = join(process.cwd(), 'tests/fixtures/exact-floorplan.json')
 
