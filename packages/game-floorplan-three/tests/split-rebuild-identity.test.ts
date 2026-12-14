@@ -58,11 +58,13 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // and when the eave boards, gables, gutters, hip caps and outbuilding covers came to be pieces of the house (drawn is solid), the soffit and fascia hung on the
 // rafters (the cover over them) and a ridge or hip cap on both planes it is bedded on (other joints)
 // and when what stands on the lot's wall came to rest on its coping instead of its bond beam (other joints)
+// and when a rafter came to be the beam laid on its slope, not the box from the eave to the ridge's height round it: the parts that break and fall after
+// the charge are the same, part for part; what changed is where the rafters are in the world it serializes
 // and when the gates came to hang on pillars of the structure (`lot_column_gate_*`, with their piles) and the stub of lot wall inside one went: other parts in the lot
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, '2b8ccc7ca68abc0417fa5cc5e3bff4ec5053d9c1b09b83f1de2fbf34d14692a2'],
-    ['sobrado', 2, '97e1c5b74abc36b527cfaf20f2819a92e50e6806004657f5d51566214456e5a6'],
+    ['single_storey_a', 1, 'cd1cce05f43fbdf84a2d898a7fa74439d7842c7aa73236f22da7bfd817e0ccdd'],
+    ['sobrado', 2, 'c3e66b64886a49cd53ff4de2d79f2dfc441f0d4834d1c24f5ff3dd743cc514f9'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)

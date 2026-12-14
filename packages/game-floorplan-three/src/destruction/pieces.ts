@@ -9,6 +9,7 @@ import type { HoldOn, HouseRecord, Kernel, PieceAperture, PieceRecord, Shared } 
 import type { HouseStructure, HouseStructurePart, HouseSupport, StructureMeshItem } from './types.js';
 import { HOLD_TOUCH, groundJointStrength, standsOnGround } from './hold.js';
 import { panelViewOf } from './panels.js';
+import type { TimberBar } from '../construction-stages/roof-framing-stage.js';
 
 /** Roles of the house's parts a piece hangs on (`holdOn: 'wall'`); the lot's walls (pieces tagged `wall`) hold too. */
 const WALL_ROLES = new Set(['wall', 'partition', 'column']);
@@ -24,8 +25,8 @@ const SHOWER_DOOR_REACH = 1;
 const PORTION_REACH = 0.05;
 /** Metres of the slab a piece drawn as one face (a gable end) is: a prism of its outline, never the box round it. */
 const FACE_THICKNESS = 0.02;
-/** The line a piece is drawn round and how far out. */
-type PieceBar = { readonly from: [number, number, number]; readonly to: [number, number, number]; readonly radius: number };
+/** The line a piece is drawn round and how far out (a cap), or the middle line of a sawn timber with its section (`TimberBar`). */
+type PieceBar = { readonly from: readonly number[]; readonly to: readonly number[]; readonly radius: number } | TimberBar;
 /** Points a side a roof patch samples the drawn roof at, to lay itself on the tiles (`onDrawnRoof`). */
 const DRAWN_SAMPLES = 5;
 
@@ -66,7 +67,8 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
    * plan keeps the structure's slope.
    */
   function onDrawnRoof(sp: PartSpec, pc: HouseStructurePart): PartSpec {
-    if (!pc.slope || sp.shape.kind !== 'box') return sp;
+    // (a covering's patch only: a rafter laid on its slope is under the tiles, never fitted onto them)
+    if (!pc.slope || pc.role !== 'roof' || sp.shape.kind !== 'box') return sp;
     const [u0, v0, u1, v1] = pc.aabb, n = DRAWN_SAMPLES, inset = 0.01, samples: [number, number, number][] = [];
     // (only the covers of its own storey: a lower storey's cover under the patch is not where its tiles are)
     const heightAt = (u: number, v: number): number | null => K.roofHeightAt(u, v, pc.floor);
@@ -97,13 +99,23 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
     const euler = new THREE.Euler().setFromQuaternion(q, 'XYZ');
     return { ...sp, shape: { kind: 'box', size: [2 * halfX, top - bottom, 2 * halfZ] }, position: [centre.x, centre.y, centre.z], rotation: [euler.x, euler.y, euler.z] };
   }
-  /** A piece drawn round a line (a ridge cap): the square bar inside it, turned along it, so none of its box is air nor the box round a sloping line. */
-  function alongBar(sp: PartSpec, { from, to, radius }: PieceBar): PartSpec {
-    const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), run = b.clone().sub(a), length = run.length();
-    const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), run.normalize()), 'XYZ');
+  /**
+   * A piece drawn round a line (a ridge cap: the square bar inside it) or a stretch of sawn timber (its section, `across` level): a box turned along the line, so
+   * none of its box is air nor the box round a sloping line.
+   */
+  function alongBar(sp: PartSpec, bar: PieceBar): PartSpec {
+    const a = new THREE.Vector3(bar.from[0], bar.from[1], bar.from[2]), b = new THREE.Vector3(bar.to[0], bar.to[1], bar.to[2]), run = b.clone().sub(a), length = run.length();
+    run.normalize();
     const centre = a.add(b).multiplyScalar(0.5);
-    const side = radius * Math.SQRT2;
-    return { ...sp, shape: { kind: 'box', size: [side, length, side] }, position: [centre.x, centre.y, centre.z], rotation: [euler.x, euler.y, euler.z] };
+    if (!('across' in bar)) {
+      const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), run), 'XYZ');
+      const side = bar.radius * Math.SQRT2;
+      return { ...sp, shape: { kind: 'box', size: [side, length, side] }, position: [centre.x, centre.y, centre.z], rotation: [euler.x, euler.y, euler.z] };
+    }
+    // the timber's own axes: across it (level), along it, and square to both (its depth)
+    const across = new THREE.Vector3(bar.across[0], bar.across[1], bar.across[2]).normalize(), deep = new THREE.Vector3().crossVectors(across, run).normalize();
+    const euler = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, run, deep), 'XYZ');
+    return { ...sp, shape: { kind: 'box', size: [bar.width, length, bar.depth] }, position: [centre.x, centre.y, centre.z], rotation: [euler.x, euler.y, euler.z] };
   }
   /**
    * A patch's tiles on one drawn roof plane (`roofPortions`) as the slab they are: a prism whose outline is that plane's polygon cut to the patch, laid on the

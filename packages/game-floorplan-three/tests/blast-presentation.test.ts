@@ -58,9 +58,11 @@ const BLAST_RADIUS = 6
 // soffit and fascia came to hang on the rafters (the cover over them) and a ridge or hip cap on both planes it is bedded on: other joints
 // And when the lot's wall came to be parts of the structure, carried by the plan by default: more parts in the world; and when what stands on the wall came
 // to rest on its coping instead of its bond beam: other joints
+// Recorded again when a rafter came to be the beam laid on its slope, not the box from the eave to the ridge's height round it: the wave no longer grazes the
+// rafters of the far side (four stay intact, eight damage events fewer) and two near ones lose a little less; every other part's status and hp is the same
 // Recorded again when the gates came to hang on pillars of the structure (with their piles), the stub of lot wall inside one gone and the car that is not drawn
 // no longer colliding: the world holds other parts of the lot
-const RECORDED_BLAST_OUTCOME = '6f2ab50549473db5f511df6a0367b2e58821562a'
+const RECORDED_BLAST_OUTCOME = '964fdfee2431634773af251362bff863fd364bf6'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
