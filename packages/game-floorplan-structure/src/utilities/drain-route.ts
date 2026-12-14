@@ -127,6 +127,39 @@ function sleeveCover(beam: DrainSolid, u: number, v: number, bore: number): numb
   return Math.min(across - low, high - across) - (bore + SLEEVE_CLEARANCE) / 2
 }
 
+/** The side of a cell of the parts' index in plan, metres. */
+const CELL = 1
+
+/** The boxes round a rectangle of the plan [x0, z0, x1, z1]: a superset of those meeting it. */
+type Near<T = DrainSolid> = (x0: number, z0: number, x1: number, z1: number) => readonly T[]
+
+/** Parts or boxes by the cells of the plan they stand on: each spot tried reads what is round it, not the whole house (a tower has thousands). */
+function nearOf<T extends { readonly aabb: readonly number[] }>(items: readonly T[]): Near<T> {
+  const cells = new Map<number, number[]>()
+  items.forEach((item, i) => {
+    const [x0, z0, x1, z1] = item.aabb as readonly [number, number, number, number]
+    for (let x = Math.floor(x0 / CELL); x <= Math.floor(x1 / CELL); x++)
+      for (let z = Math.floor(z0 / CELL); z <= Math.floor(z1 / CELL); z++) {
+        const cell = cells.get(x * 65536 + z)
+        if (cell) cell.push(i)
+        else cells.set(x * 65536 + z, [i])
+      }
+  })
+  // spots stand a few centimetres apart and ask for the same cells over and over: what a range of cells holds is gathered once
+  const asked = new Map<string, readonly T[]>()
+  return (x0, z0, x1, z1) => {
+    const [a, b, c, d] = [Math.floor(x0 / CELL), Math.floor(z0 / CELL), Math.floor(x1 / CELL), Math.floor(z1 / CELL)]
+    const range = `${a},${b},${c},${d}`
+    let found = asked.get(range)
+    if (!found) {
+      const at = new Set<number>()
+      for (let x = a; x <= c; x++) for (let z = b; z <= d; z++) for (const i of cells.get(x * 65536 + z) ?? []) at.add(i)
+      asked.set(range, (found = [...at].map((i) => items[i]!)))
+    }
+    return found
+  }
+}
+
 /** True when the plumb stretch of a chase may be there: in no pillar nor lintel, no deeper than a third of any masonry, sleeved at most a third of a beam and clear of its faces. */
 function chaseFits(parts: readonly DrainSolid[], a: Vec3, b: Vec3, bore: number): boolean {
   return parts.every((part) => {
@@ -143,21 +176,25 @@ function chaseFits(parts: readonly DrainSolid[], a: Vec3, b: Vec3, bore: number)
 }
 
 /** True when a wall stands behind a shaft in every storey it passes over the ground: what its brackets and its boxing are fixed to. */
-function backed(plan: DrainPlan, spot: Spot, [bottom, top]: readonly [number, number]): boolean {
+function backed(plan: DrainPlan, near: Near, spot: Spot, [bottom, top]: readonly [number, number]): boolean {
   if (!plan.parts) return true
   const alongU = spot.wall.axis === 'u'
   const along = alongU ? spot.u : spot.v
   const face = (alongU ? spot.wall.v0 : spot.wall.u0) + spot.side * (thicknessOf(spot.wall) / 2)
+  const [u, v] = alongU ? [along, face] : [face, along]
+  const parts = near(u - BUILT_SLACK, v - BUILT_SLACK, u + BUILT_SLACK, v + BUILT_SLACK)
+  // the walls behind the shaft, whatever their storey
+  const walls = parts.filter((p) => {
+    if (p.role !== 'wall' && p.role !== 'partition') return false
+    const [x0, z0, x1, z1] = p.aabb as readonly [number, number, number, number]
+    const [a0, a1, side] = alongU ? [x0, x1, spot.side > 0 ? z1 : z0] : [z0, z1, spot.side > 0 ? x1 : x0]
+    return along >= a0 && along <= a1 && Math.abs(side - face) <= BUILT_SLACK
+  })
   return plan.floors.every((level, index) => {
     const low = Math.max(level.y0, bottom, 0)
     const high = Math.min(level.y0 + level.ceiling, plan.floors[index + 1]?.y0 ?? Infinity, top)
     if (high - low <= 0.05) return true
-    return plan.parts!.some((p) => {
-      if (p.role !== 'wall' && p.role !== 'partition') return false
-      const [x0, z0, x1, z1] = p.aabb as readonly [number, number, number, number]
-      const [a0, a1, side] = alongU ? [x0, x1, spot.side > 0 ? z1 : z0] : [z0, z1, spot.side > 0 ? x1 : x0]
-      return along >= a0 && along <= a1 && Math.abs(side - face) <= BUILT_SLACK && Math.min(p.y1, high) - Math.max(p.y0, low) > 0.05
-    })
+    return walls.some((p) => Math.min(p.y1, high) - Math.max(p.y0, low) > 0.05)
   })
 }
 
@@ -166,6 +203,17 @@ function backed(plan: DrainPlan, spot: Spot, [bottom, top]: readonly [number, nu
  * panel beam of a slab) is wider than the wall or off its line. A shaft's pipe goes down beside it.
  */
 function reachOf(plan: DrainPlan, wall: DrainWall, side: number): number {
+  // reads every beam of the house: measured once per wall and side, not again for each fixture and spot
+  let known = reached.get(plan)
+  if (!known) reached.set(plan, (known = new Map()))
+  let sides = known.get(wall)
+  if (!sides) known.set(wall, (sides = []))
+  return (sides[side > 0 ? 1 : 0] ??= measuredReach(plan, wall, side))
+}
+
+const reached = new WeakMap<DrainPlan, Map<DrainWall, number[]>>()
+
+function measuredReach(plan: DrainPlan, wall: DrainWall, side: number): number {
   const alongU = wall.axis === 'u'
   const line = alongU ? wall.v0 : wall.u0, a0 = alongU ? wall.u0 : wall.v0, a1 = alongU ? wall.u1 : wall.v1
   return (plan.parts ?? []).reduce((reach, p) => {
@@ -178,7 +226,7 @@ function reachOf(plan: DrainPlan, wall: DrainWall, side: number): number {
 }
 
 /** True when a shaft may be there: its pipe in no pillar, beam, wall nor stair, its boxing clear of them all but the face it is against. */
-function shaftFits(parts: readonly DrainSolid[], spot: Spot, bore: number, [bottom, top]: readonly [number, number], obstacles: NonNullable<DrainPlan['obstacles']> = []): boolean {
+function shaftFits(near: Near, spot: Spot, bore: number, [bottom, top]: readonly [number, number], obstacles: readonly Near<DrainObstacle>[]): boolean {
   const alongU = spot.wall.axis === 'u'
   const half = bore / 2 + SHAFT_ROOM + SHAFT_BOARD + BOXING_CLEARANCE
   const line = alongU ? spot.wall.v0 : spot.wall.u0
@@ -190,15 +238,23 @@ function shaftFits(parts: readonly DrainSolid[], spot: Spot, bore: number, [bott
     const low = [alongU ? along - half : Math.min(near, far), alongU ? Math.min(near, far) : along - half], high = [alongU ? along + half : Math.max(near, far), alongU ? Math.max(near, far) : along + half]
     return y1 <= Math.max(0, bottom) || y0 >= top || box[0]! >= high[0]! || box[2]! <= low[0]! || box[1]! >= high[1]! || box[3]! <= low[1]!
   }
+  // all the boxing takes, from the wall's line to past the pipe
+  const [low, high] = [Math.min(line, far), Math.max(line, far)]
+  const rect = [alongU ? along - half : low, alongU ? low : along - half, alongU ? along + half : high, alongU ? high : along + half] as const
+  const parts = near(...rect)
   // a beam along the wall may stand out of it: the boards are cut round it
   const offWall = clear(thicknessOf(spot.wall) / 2), offBeam = clear(Math.max(thicknessOf(spot.wall) / 2, (spot.reach ?? 0) - SHAFT_CLEARANCE + BEAM_GAP))
   // over the ground, where the boxing stands
-  return obstacles.every((o) => offWall(o.aabb, o.y0, o.y1)) && parts.every((p) => p.role === 'slab' || (!insideSolid([spot.u, top, spot.v], [spot.u, bottom, spot.v], bore, p) && (p.role === 'beam' ? offBeam : offWall)(p.aabb, p.role === 'wall' || p.role === 'partition' ? p.y0 - RIM_DROP : p.y0, p.y1)))
+  return obstacles.every((boxes) => boxes(...rect).every((o) => offWall(o.aabb, o.y0, o.y1))) && parts.every((p) => p.role === 'slab' || (!insideSolid([spot.u, top, spot.v], [spot.u, bottom, spot.v], bore, p) && (p.role === 'beam' ? offBeam : offWall)(p.aabb, p.role === 'wall' || p.role === 'partition' ? p.y0 - RIM_DROP : p.y0, p.y1)))
 }
 
 /** How many parts a level stretch runs into. */
-const hits = (parts: readonly DrainSolid[], route: readonly Vec3[], bore: number): number =>
-  route.slice(1).reduce((sum, b, i) => sum + parts.filter((p) => (p.role === 'column' || p.role === 'beam' || p.role === 'wall' || p.role === 'partition') && insideSolid(route[i]!, b, bore, p)).length, 0)
+const hits = (near: Near, route: readonly Vec3[], bore: number): number =>
+  route.slice(1).reduce((sum, b, i) => {
+    const a = route[i]!
+    return sum + near(Math.min(a[0], b[0]) - bore, Math.min(a[2], b[2]) - bore, Math.max(a[0], b[0]) + bore, Math.max(a[2], b[2]) + bore)
+      .filter((p) => (p.role === 'column' || p.role === 'beam' || p.role === 'wall' || p.role === 'partition') && insideSolid(a, b, bore, p)).length
+  }, 0)
 
 /** The room each stretch of a run takes, with the boxing round it. */
 function roomOf(route: readonly Readonly<Vec3>[], bore: number): DrainObstacle[] {
@@ -210,8 +266,8 @@ function roomOf(route: readonly Readonly<Vec3>[], bore: number): DrainObstacle[]
 }
 
 /** How many of the boxes a run goes into. */
-function clashes(boxes: readonly DrainObstacle[], route: readonly Readonly<Vec3>[], bore: number): number {
-  return roomOf(route, bore).reduce((sum, r) => sum + boxes.filter((o) => Math.min(r.aabb[2]!, o.aabb[2]!) > Math.max(r.aabb[0]!, o.aabb[0]!) && Math.min(r.aabb[3]!, o.aabb[3]!) > Math.max(r.aabb[1]!, o.aabb[1]!) && Math.min(r.y1, o.y1) > Math.max(r.y0, o.y0)).length, 0)
+function clashes(near: Near<DrainObstacle>, route: readonly Readonly<Vec3>[], bore: number): number {
+  return roomOf(route, bore).reduce((sum, r) => sum + near(r.aabb[0]!, r.aabb[1]!, r.aabb[2]!, r.aabb[3]!).filter((o) => Math.min(r.aabb[2]!, o.aabb[2]!) > Math.max(r.aabb[0]!, o.aabb[0]!) && Math.min(r.aabb[3]!, o.aabb[3]!) > Math.max(r.aabb[1]!, o.aabb[1]!) && Math.min(r.y1, o.y1) > Math.max(r.y0, o.y0)).length, 0)
 }
 
 /** What of a box lies beside a footprint in plan [x0, z0, x1, z1]. */
@@ -299,6 +355,33 @@ export function drainRunOf(plan: DrainPlan, point: PlumbingPoint): DrainRun | nu
   return run === undefined ? runBeside(plan, point, []) : run
 }
 
+const indexedFurniture = new WeakMap<DrainPlan, Near<DrainObstacle>>()
+
+/** The index of the furniture and the fittings, made once for the house. */
+function furnitureOf(plan: DrainPlan): Near<DrainObstacle> {
+  let near = indexedFurniture.get(plan)
+  if (!near) indexedFurniture.set(plan, (near = nearOf(plan.obstacles ?? [])))
+  return near
+}
+
+const banded = new WeakMap<DrainPlan, (low: number, high: number) => Near>()
+
+/** The index of the parts at the heights of a stretch: what is above or under it is in no way of it. */
+function bandsOf(plan: DrainPlan): (low: number, high: number) => Near {
+  let between = banded.get(plan)
+  if (between) return between
+  const bands = new Map<string, Near>()
+  between = (low, high) => {
+    const key = `${low}:${high}`
+    let band = bands.get(key)
+    // (a boxing keeps `RIM_DROP` under a wall, a ground beam stands over its box: the widest bore is within 0.1 m)
+    if (!band) bands.set(key, (band = nearOf((plan.parts ?? []).filter((p) => p.y0 - RIM_DROP <= high + 0.1 && Math.max(p.y1, GROUND_BEAM_TOP) >= low - 0.1))))
+    return band
+  }
+  banded.set(plan, between)
+  return between
+}
+
 /**
  * The run of one fixture's drain: a basin, a tub or a machine of the ground floor from its outlet in a chase of the wall behind it, down through the ground beam in
  * a sleeve and under it to the riser of the buried branch under the fixture. From an upper storey, too wide for a chase, or where the beam leaves no room for the
@@ -311,6 +394,7 @@ function runBeside(plan: DrainPlan, point: PlumbingPoint, taken: readonly DrainO
   const outlet = WALL_OUTLET_HEIGHT[point.kind]
   if (outlet === undefined && floor === 0) return null
   const parts = plan.parts ?? []
+  const between = bandsOf(plan)
   const y0 = plan.floors[floor]?.y0 ?? 0
   const at: [number, number] = [point.u, point.v]
   // the underside of the storey's slab, where it is deepest; a run under it hangs in the ceiling of the storey below, its boxing round it
@@ -323,37 +407,42 @@ function runBeside(plan: DrainPlan, point: PlumbingPoint, taken: readonly DrainO
   const pick = (from: readonly [number, number], spots: readonly Spot[], fits: (spot: Spot) => boolean): Spot | undefined =>
     spots.map((spot) => ({ spot, cost: cost(from, spot) })).sort((x, y) => x.cost - y.cost).find((candidate) => fits(candidate.spot))?.spot
   const shaftSpots = (storey: number, from: readonly [number, number]): Spot[] => {
-    // a wall's reach reads every beam of the house: measured once per wall, not again for each of its spots (a spot every `STEP`)
-    const reaches = new Map<DrainWall, number>()
-    const offset = (wall: DrainWall, side: number): number => {
-      const reach = reachOf(plan, wall, side)
-      reaches.set(wall, reach)
-      return Math.max(thicknessOf(wall) / 2 + SHAFT_CLEARANCE, reach + BEAM_GAP) + bore / 2
-    }
-    return spotsOf(plan, storey, from, offset, SHAFT_OPENING_CLEARANCE).map((spot) => ({ ...spot, reach: reaches.get(spot.wall)! }))
+    const offset = (wall: DrainWall, side: number): number => Math.max(thicknessOf(wall) / 2 + SHAFT_CLEARANCE, reachOf(plan, wall, side) + BEAM_GAP) + bore / 2
+    return spotsOf(plan, storey, from, offset, SHAFT_OPENING_CLEARANCE).map((spot) => ({ ...spot, reach: reachOf(plan, spot.wall, spot.side) }))
   }
+  const run = nearOf(taken)
   // clear of the furniture and the fittings, however far: only where no spot is, against one
   const obstacles = plan.obstacles ?? []
+  const furnished = (): Near<DrainObstacle> => furnitureOf(plan)
   const shaftAt = (storey: number, from: readonly [number, number], heights: readonly [number, number], reached: (spot: Spot) => boolean = () => true, clear: (spot: Spot) => boolean = () => true): Spot | undefined => {
-    const fits = (s: Spot, off: readonly DrainObstacle[]): boolean => reached(s) && backed(plan, s, heights) && shaftFits(parts, s, bore, heights, off)
+    const fits = (s: Spot, off: readonly Near<DrainObstacle>[]): boolean => backed(plan, between(...heights), s, heights) && shaftFits(between(...heights), s, bore, heights, off) && reached(s)
     const spots = shaftSpots(storey, from)
-    return pick(from, spots, (s) => clear(s) && fits(s, [...taken, ...obstacles])) ?? pick(from, spots, (s) => fits(s, taken))
+    // what the shaft itself meets is asked before what the way to it does, which costs more
+    return pick(from, spots, (s) => fits(s, [run, furnished()]) && clear(s)) ?? pick(from, spots, (s) => fits(s, [run]))
   }
   /** From `start` (at its height) down through the slab, level under it to a shaft of the storey below. */
   const through = (head: Vec3[], from: readonly [number, number]): { points: Vec3[]; spot: Spot } | undefined => {
     // (what the drop through the slab already goes into no route leaves behind: it does not rule the others out)
     const drop: Vec3[] = [head[head.length - 1]!, [from[0], underY, from[1]]]
     const [under] = roomOf(drop, bore)
-    const avoidable = [...taken, ...obstacles].flatMap((o) => beyond(o, under!.aabb))
+    // the legs run level at `underY`: what is above or under them is in no leg's way
+    const avoidable = nearOf([...taken, ...obstacles].filter((o) => o.y0 < under!.y1 && o.y1 > under!.y0).flatMap((o) => beyond(o, under!.aabb)))
+    const level = between(underY, underY)
+    const tried = new Map<Spot, Vec3[]>()
     const legsTo = (spot: Spot): Vec3[] => {
+      let best = tried.get(spot)
+      if (!best) tried.set(spot, (best = bestLegs(spot)))
+      return best
+    }
+    const bestLegs = (spot: Spot): Vec3[] => {
       const legs = (['u', 'v'] as const).map((first) => [[from[0], underY, from[1]] as Vec3, ...square(from, [spot.u, spot.v], underY, first)])
-      const worth = (leg: Vec3[]): number[] => [hits(parts, leg, bore), clashes(avoidable, leg, bore)]
+      const worth = (leg: Vec3[]): number[] => [hits(level, leg, bore), clashes(avoidable, leg, bore)]
       const [a, b] = [worth(legs[0]!), worth(legs[1]!)], at = a.findIndex((n, i) => n !== b[i])
       return at < 0 || a[at]! < b[at]! ? legs[0]! : legs[1]!
     }
     // under the slab no wall nor beam is cut: the shaft it can be reached from level, by legs long enough for a fitting at each end
     const fittable = (route: readonly Vec3[]): boolean => route.every((p, i) => i === 0 || Math.hypot(p[0] - route[i - 1]![0], p[2] - route[i - 1]![2]) >= bore)
-    const spot = shaftAt(floor - 1, from, [SUBFLOOR_Y, underY], (s) => fittable(legsTo(s)) && hits(parts, legsTo(s), bore) === 0, (s) => clashes(avoidable, legsTo(s), bore) === 0)
+    const spot = shaftAt(floor - 1, from, [SUBFLOOR_Y, underY], (s) => fittable(legsTo(s)) && hits(level, legsTo(s), bore) === 0, (s) => clashes(avoidable, legsTo(s), bore) === 0)
     return spot ? { points: [...head, ...legsTo(spot)], spot } : undefined
   }
   const down = (head: Vec3[], spot: Spot, shafts: DrainShaft[]): DrainRun => {
@@ -369,7 +458,7 @@ function runBeside(plan: DrainPlan, point: PlumbingPoint, taken: readonly DrainO
     return { points: points.filter((p, i) => i === 0 || Math.hypot(p[0] - points[i - 1]![0], p[1] - points[i - 1]![1], p[2] - points[i - 1]![2]) > 1e-4), shafts }
   }
   if (outlet !== undefined && floor === 0) {
-    const chase = pick(at, spotsOf(plan, floor, at, (wall) => chaseOffset(wall, bore)), (s) => chaseFits(parts, [s.u, top, s.v], [s.u, SUBFLOOR_Y, s.v], bore) && clashes(taken, [[s.u, top, s.v], [s.u, 0, s.v]], bore) === 0)
+    const chase = pick(at, spotsOf(plan, floor, at, (wall) => chaseOffset(wall, bore)), (s) => chaseFits(between(SUBFLOOR_Y, top)(s.u - bore, s.v - bore, s.u + bore, s.v + bore), [s.u, top, s.v], [s.u, SUBFLOOR_Y, s.v], bore) && clashes(run, [[s.u, top, s.v], [s.u, 0, s.v]], bore) === 0)
     if (chase) return down([[chase.u, top, chase.v]], chase, [])
     const spot = shaftAt(floor, at, [SUBFLOOR_Y, top])
     return spot ? down([[spot.u, top, spot.v]], spot, [shaftOf(plan, spot, bore, [SUBFLOOR_Y, top])]) : null
