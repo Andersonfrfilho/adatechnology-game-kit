@@ -162,6 +162,19 @@ describe('sourced body sections (spec 027 Fase 0)', () => {
     })
   })
 
+  // the survey reads the thigh only at its middle (SN75 "Mid-thigh circumference"): read as the girth at the gluteal furrow, it made every child's thigh at the crotch a mid-thigh one
+  it('puts the child survey\'s mid-thigh girth on the thigh\'s mid station, not on its crotch station, within 5% at 4, 8 and 12 years, both sexes alike', () => {
+    body.child.ages.forEach((age, i) => {
+      for (const sex of SEXES) {
+        const m = bodyMeasuresOf({ stature: body.child.statureM[i]! / 1000, sex, age })
+        const mid = mm(m.sections.thigh.mid.girth)
+        const survey = body.child.values.midThighCirc![i]!
+        expect(Math.abs(mid / survey - 1), `${sex} ${age}: mid station ${mid.toFixed(0)} mm against the survey's ${survey} mm`).toBeLessThan(0.05)
+        expect(mm(m.sections.thigh.proximal.girth), `${sex} ${age}: the crotch station is above the mid-thigh girth`).toBeGreaterThan(survey)
+      }
+    })
+  })
+
   it('shows no sex difference of shoulders and hips before the ages the child surveys say, and a difference grown by 18', () => {
     const ratio = (sex: Sex, age: number): number => {
       const m = bodyMeasuresOf({ stature: 1.3, sex, age })

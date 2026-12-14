@@ -332,6 +332,8 @@ type StationSpec = {
 }
 const stationSpecs = sectionTable.stations as unknown as Readonly<Record<string, StationSpec>>
 const childAnchor = sectionTable.childAnchor as unknown as Readonly<Record<string, string>>
+/** A measure the child survey read only at another station of the same limb (`row`, a child row, at `station`, declared of `of`, the station the measure belongs to). */
+const childOfStation = sectionTable.childOfStation as unknown as Readonly<Record<string, { readonly row: string; readonly station: string; readonly of: string } | undefined>>
 const MEAN_AGES = body.child.ages
 
 const normalOf = (key: string, sex: Sex): number => {
@@ -348,6 +350,13 @@ const childRow = (key: string): readonly number[] | undefined => {
 const childBase = (key: string, sex: Sex, age: number): number => {
   const row = childRow(key)
   if (row) return lerpKeys(MEAN_AGES, row, age)
+  // read at another station of the same limb: over the girth the adult station has of the wanted one (its declared breadth and depth ratios on the wanted station's ellipse)
+  const elsewhere = childOfStation[key]
+  if (elsewhere) {
+    const [rb, rd] = stationSpecs[elsewhere.station]!.ratio![sex] as readonly [number, number]
+    const aspect = stationSpecs[elsewhere.of]!.aspect![sex]
+    return (childBase(elsewhere.row, sex, age) * superellipsePerimeter(1, aspect, 2)) / superellipsePerimeter(rb, rd * aspect, 2)
+  }
   const anchor = childAnchor[key]
   if (!anchor) throw new Error(`no child row and no anchor for ${key}`)
   const mean = (k: string): number => (normalOf(k, 'male') + normalOf(k, 'female')) / 2
