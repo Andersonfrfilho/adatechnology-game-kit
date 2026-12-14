@@ -153,7 +153,9 @@ export function installLotPerimeter(K: Kernel, shared: Shared): void {
       const color = c.type === 'pedestrian' ? 0xcfcac0 : 0xb4b0a8;
       for (const rect of c.rects) {
         const [u0, v0, u1, v1] = shared.ctx.baseboardBand ? rect : clearOfHouseSidewalk(rect);
-        if (u1 - u0 > 1e-3 && v1 - v0 > 1e-3) bx('sidewalk', u0, 0.0, v0, u1, 0.05, v1, color);
+        if (u1 - u0 <= 1e-3 || v1 - v0 <= 1e-3) continue;
+        // a path ends at the lot's wall and goes round its pillars: none of its faces lies beside one of theirs (§13)
+        for (const p of outsideBoxes([u0, 0.0, v0, u1, 0.05, v1], shared.ctx.lotStructure.parts.length ? shared.ctx.lotWalls : [])) bx('sidewalk', p[0], p[1], p[2], p[3], p[4], p[5], color);
       }
     }
   }
