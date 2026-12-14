@@ -165,6 +165,60 @@ describe('the skin across the underbust', () => {
     mannequin.dispose()
   })
 
+  /**
+   * The light across the underbust, as it is drawn: the normals the renderer reads (after the seam's normals are shared), in the world, column by column all round the trunk, from
+   * three rows of the lower trunk under the seam to three rings of the thoracic piece over it. A dark line round the trunk is a ring where the normal turns at once: before chest
+   * round 2 (c6858325b^) the step between two rings turned it by 24 to 62 degrees in the women, 12 to 18 in the men and 13 in the child; now at most 7.6 on the 9 bodies. A
+   * surface that curves as skin does turns by a few degrees from one ring to the next here.
+   */
+  const NORMAL_STEP = (10 * Math.PI) / 180
+  const ROWS_EACH_SIDE = 3
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('"%s": no ring across the seam turns the light at once, all round', (_id, body) => {
+    const { mannequin, mesh: upper, per } = built(body)
+    mannequin.root.updateMatrixWorld(true)
+    let lower: THREE.Mesh | undefined
+    mannequin.root.traverse((object) => {
+      if (object.name === 'skin:pelvis') lower = object as THREE.Mesh
+    })
+    const rows = lower!.userData.rings as { y: number; outline: readonly (readonly [number, number])[] }[]
+    const lp = lower!.geometry.getAttribute('position')
+    const ln = lower!.geometry.getAttribute('normal')
+    const un = upper.geometry.getAttribute('normal')
+    const up = upper.geometry.getAttribute('position')
+    // a row of the lower trunk is an outline (x, z) at a height: its vertices are found by their floats
+    const byXZ = new Map<string, number[]>()
+    for (let v = 0; v < lp.count; v++) {
+      const key = `${lp.getX(v)},${lp.getZ(v)}`
+      byXZ.set(key, [...(byXZ.get(key) ?? []), v])
+    }
+    const lowerVertex = (r: number, k: number): number => {
+      const row = rows[r]!
+      const found = byXZ.get(`${Math.fround(row.outline[k]![0])},${Math.fround(row.outline[k]![1])}`)!
+      return found.reduce((best, v) => (Math.abs(lp.getY(v) - row.y) < Math.abs(lp.getY(best) - row.y) ? v : best))
+    }
+    const world = (position: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, normal: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, v: number, mesh: THREE.Mesh) => ({
+      y: new THREE.Vector3().fromBufferAttribute(position, v).applyMatrix4(mesh.matrixWorld).y,
+      n: new THREE.Vector3().fromBufferAttribute(normal, v).transformDirection(mesh.matrixWorld),
+    })
+    let worst = 0
+    let where = ''
+    for (let k = 0; k < per; k++) {
+      const column = [
+        ...Array.from({ length: ROWS_EACH_SIDE }, (_, i) => world(lp, ln, lowerVertex(ROWS_EACH_SIDE - i, k), lower!)),
+        ...Array.from({ length: ROWS_EACH_SIDE + 1 }, (_, r) => world(up, un, r * per + k, upper)),
+      ].sort((a, b) => a.y - b.y)
+      for (let i = 1; i < column.length; i++) {
+        const turn = column[i]!.n.angleTo(column[i - 1]!.n)
+        if (turn > worst) {
+          worst = turn
+          where = `column ${k}, ${column[i - 1]!.y.toFixed(3)} to ${column[i]!.y.toFixed(3)} m`
+        }
+      }
+    }
+    expect(worst, `the most the normal turns between two rings (${where}), radians`).toBeLessThan(NORMAL_STEP)
+    mannequin.dispose()
+  })
+
   it.each([...WOMEN, ...MEN].map((body) => [body.id, body] as const))('"%s": the fold (or the pectoral\'s border) turns the light over its softness, not between two rings', (_id, body) => {
     const { measures, mannequin, base, rings, per, mesh } = built(body)
     const front = measures.sections.chestFront
