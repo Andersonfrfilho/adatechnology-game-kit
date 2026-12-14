@@ -1,17 +1,22 @@
+import { ANTHROPOMETRY_REFERENCE } from '@adatechnology/game-characters'
 import { describe, expect, it } from 'vitest'
 
 import { MANNEQUIN_ROW } from '../src/testing'
 import {
+  FOLD_BELOW_CROTCH,
+  FOLD_TOLERANCE,
   TURN_RADIUS_MIN,
   azimuthAt,
   crotchBandTurning,
   crotchBody,
   foldRadiusOnSurface,
   frontQuarterAt,
+  glutealFold,
   hipExponentOf,
   hipLevels,
   hipSideRadius,
   hipSideRadiusMin,
+  junctionTurningOnSurface,
   spacing,
   superellipseAzimuth,
   turnRadiusOnSurface,
@@ -54,11 +59,26 @@ describe('g1: the junction has no crease', () => {
     expect(least.value, `${id}: the sharpest turn of the hip's side between 5 cm under the crotch and the hips (radius ${(least.value * 100).toFixed(2)} cm at x ${least.x.toFixed(3)}, y ${least.y.toFixed(3)}) against ${(bound * 100).toFixed(2)} cm`).toBeGreaterThanOrEqual(bound)
   })
 
-  it.each(BODIES)('turns the normal across the height of the thigh\'s crotch ring, outside the turn zone, no faster than the rest of the thigh, on the surface, for "%s"', (id, body) => {
+  it.each(BODIES)('turns the front\'s normal outside the turn zone, between the crotch ring\'s band and the crest\'s window (the side of the hip and the inguinal region), no faster than anywhere else in the same skin, on the surface, for "%s"', (id, body) => {
+    const b = crotchBody(body)
+    const { outside, rest } = junctionTurningOnSurface(b)
+    b.dispose()
+    expect(outside.value, `${id}: the most between the crotch ring's band and the crest's window outside the turn zone (${outside.value.toFixed(2)} deg/cm at x ${outside.x.toFixed(3)}, y ${outside.y.toFixed(3)}) against the most in the rest of the skin (${rest.value.toFixed(2)} at x ${rest.x.toFixed(3)}, y ${rest.y.toFixed(3)})`).toBeLessThanOrEqual(rest.value)
+  })
+
+  it.each(BODIES)('turns the normal across the height of the thigh\'s crotch ring, on its front half outside the turn zone (the back is the gluteal fold\'s), no faster than the rest of the thigh, on the surface, for "%s"', (id, body) => {
     const b = crotchBody(body)
     const { across, rest } = crotchBandTurning(b)
     b.dispose()
-    expect(across.value, `${id}: the most within 12 mm of the crotch ring (${across.value.toFixed(2)} deg/cm at x ${across.x.toFixed(3)}, y ${across.y.toFixed(3)}) against the most in the rest of the thigh (${rest.value.toFixed(2)} at x ${rest.x.toFixed(3)}, y ${rest.y.toFixed(3)})`).toBeLessThanOrEqual(rest.value)
+    expect(across.value, `${id}: the most within 12 mm of the crotch ring on the front half (${across.value.toFixed(2)} deg/cm at x ${across.x.toFixed(3)}, y ${across.y.toFixed(3)}) against the most in the rest of the thigh (${rest.value.toFixed(2)} at x ${rest.x.toFixed(3)}, y ${rest.y.toFixed(3)})`).toBeLessThanOrEqual(rest.value)
+  })
+
+  it.each(BODIES)('dents the back of the thigh in the gluteal fold where the source has it under the crotch, on the surface, for "%s"', (id, body) => {
+    const b = crotchBody(body)
+    const fold = glutealFold(b)
+    const wanted = b.crotchY - (FOLD_BELOW_CROTCH[body.sex] * body.stature * 1000) / ANTHROPOMETRY_REFERENCE.body.referenceStatureMm[body.sex]
+    b.dispose()
+    expect(Math.abs(fold.y - wanted), `${id}: the fold's deepest dent ${((fold.y - b.crotchY) * 1000).toFixed(0)} mm from the crotch against ${((wanted - b.crotchY) * 1000).toFixed(0)} mm (Hsiao 2003)`).toBeLessThanOrEqual(FOLD_TOLERANCE)
   })
 })
 

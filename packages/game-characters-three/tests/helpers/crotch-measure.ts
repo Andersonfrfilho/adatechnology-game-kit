@@ -718,12 +718,64 @@ export const crestTurning = (b: CrotchBody) => {
 }
 
 /**
- * The band at the height of the thigh's crotch ring (12 mm either side) outside the turn zone, all round the thigh, against the rest of the thigh (from the margin under the crotch down,
- * away from the stations): how fast the normal turns per centimetre on the limit surface, the worst place of each.
+ * g1(b) where no specific guard reads: the front half of the skin (as far out as the front columns reach) between the junction band at the crotch ring (12 mm over the crotch, read by
+ * `crotchBandTurning` and `glutealFold`) and the crest guard's window (7 cm under the crest, read by `crestTurning`), outside the turn zone: the side of the hip at the split and the
+ * inguinal region. How fast the normal turns per centimetre on the limit surface there against the rest of the same skin (the trunk above the waist, the thigh from 6 cm under the crotch
+ * down away from the stations), the worst place of each. Kept for these regions because no guard specific to them fails on 3be2c34b4 where this one does.
+ */
+export const junctionTurningOnSurface = (b: CrotchBody) => {
+  const p = b.positions
+  let reach = 0
+  for (const column of frontColumns(b)) for (const v of column) reach = Math.max(reach, Math.abs(p[v * 3]!))
+  const from = b.crotchY + 0.012
+  const to = b.crestY === undefined ? b.waistY : b.crestY - 0.07
+  const all = turningField(b, (x, _y, z) => z >= b.zCentre && Math.abs(x) <= reach)
+  const outside = all.filter((q) => q.y > from && q.y < to && !inTurnZone(b, q.x, q.y))
+  const rest = all.filter((q) => q.y > b.waistY || (q.y < b.crotchY - 0.05 - H && !nearThighStation(b, q.y)))
+  return { outside: worst(outside), rest: worst(rest) }
+}
+
+/**
+ * The junction band: the height of the thigh's crotch ring (12 mm either side) outside the turn zone, on the front half of the thigh (in front of the crotch ring's centre), against the rest
+ * of the thigh (from the margin under the crotch down, away from the stations): how fast the normal turns per centimetre on the limit surface, the worst place of each. The back half is
+ * the gluteal fold's (a crease by the anatomy, behind the thigh at its juncture with the buttock: see `glutealFold`), so it is left to that guard; nothing else is declared a crease here.
  */
 export const crotchBandTurning = (b: CrotchBody) => {
-  const thigh = turningField(b, (x, y) => x > 0 && y <= b.crotchY + 0.012)
-  const across = thigh.filter((q) => Math.abs(q.y - b.crotchY) <= 0.012 && !inTurnZone(b, q.x, q.y))
-  const rest = thigh.filter((q) => q.y < b.crotchY - b.margin && !nearThighStation(b, q.y))
+  const across = turningField(b, (x, y, z) => x > 0 && Math.abs(y - b.crotchY) <= 0.012 && z >= b.zCentre).filter((q) => !inTurnZone(b, q.x, q.y))
+  const rest = turningField(b, (x, y) => x > 0 && y < b.crotchY - b.margin).filter((q) => !nearThighStation(b, q.y))
   return { across: worst(across), rest: worst(rest) }
+}
+
+/**
+ * The gluteal fold's height under the crotch, at its lowest behind the middle of the thigh: Hsiao, Bradtmiller and Whitestone 2003 (Ergonomics 46(12):1233; anatomia/fonte-vao-coxas.md
+ * section 1, read): 1.3 cm in men (crotch 80.7 cm), 2.1 cm in women (75.9 cm), scaled by the stature against the reference adult of the sex. FOLD_TOLERANCE: the dent is read against a
+ * 1.5 cm chord on a 2 mm grid and the source is a small sample, so the fold is where the source puts it within 1 cm. Its depth has no source and is not checked.
+ */
+export const FOLD_BELOW_CROTCH = { male: 0.013, female: 0.021 } as const
+export const FOLD_TOLERANCE = 0.01
+
+/**
+ * The gluteal fold on the limit surface: the back outline of the thigh's middle (the back-most point of each horizontal section within a sixth of the thigh's breadth of its centre, every
+ * 2 mm of height, from 4 cm above the crotch to 6 cm under it), and the height where it dents in the most against the chord over `FOLD_SPAN` either side (the dent's depth, metres).
+ */
+const FOLD_SPAN = 0.015
+export const glutealFold = (b: CrotchBody): { readonly y: number; readonly depth: number } => {
+  const surface = limitSurfaceOf(b)
+  const ys: number[] = []
+  const zs: number[] = []
+  for (let y = b.crotchY - 0.06; y <= b.crotchY + 0.04; y += 0.002) {
+    let z = Infinity
+    for (const { points } of sectionOf(surface, 1, y)) for (const q of points) if (Math.abs(q[0] - b.thighX) < b.thighHalf / 3) z = Math.min(z, q[2])
+    if (Number.isFinite(z)) {
+      ys.push(y)
+      zs.push(z)
+    }
+  }
+  const reach = Math.round(FOLD_SPAN / 0.002)
+  let best = { y: NaN, depth: -Infinity }
+  for (let i = reach; i < ys.length - reach; i++) {
+    const dent = zs[i]! - (zs[i - reach]! + zs[i + reach]!) / 2
+    if (dent > best.depth) best = { y: ys[i]!, depth: dent }
+  }
+  return best
 }
