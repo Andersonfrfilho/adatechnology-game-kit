@@ -1,5 +1,46 @@
 # @adatechnology/game-floorplan-three
 
+## 14.1.0
+
+### Minor Changes
+
+- 0e1cc8a: Each roof patch is one thin slab on the roof plane its tiles are drawn on. The house records, for every patch cut from a slope, the polygon of each drawn plane its tiles lie on (`BuildContext.roofPortions`); a patch a hip or a valley crosses keeps its id on the plane with the most of its tiles, and its tiles on each other plane become a patch of their own (`<id>_p<k>`, `ROOF_PORTION`), weighing its share of the tiles by area and resting on the frames under it that held the patch (`HouseStructurePart.outline` gives its plan). In the destruction world each one is a `prism` laid on its plane, as thick as the covering: no patch is more than the 7 cm of its tiles thick any more (up to 28 cm next to a hip before), and a ray, a blast or a fragment meets the roof on the tiles, never over the next plane past a hip. The rain cover takes the prisms' tops.
+- d651052: The street of the houses room stands in the world by the assemblies `attachStreet` uses: parked cars, poles and trees stop shots and walking bodies, and the lamps follow the hour of the room's weather. `AreaSite` takes `step`, `collide` and `solids`; `standTrees`, `standParking` and `bindPlantParts` are new; a standing pole is drawn by its instanced pieces until it is first touched (`attachPowerNetworks` option `standPoles`).
+
+  `StreetWorld.destruction` of `createStreetSite` now takes the world and renderer of a `KitWorld`.
+
+### Patch Changes
+
+- bdca65e: Obra (nível 4): o leito compactado e o piso térreo deixam as valas abertas e voltam no reaterro; o esgoto que desce dentro da parede ganha rasgo e aparece; a linha de cobre do gás é um trecho embutido (`gas_pipe`), com rasgo na parede e vala sob o piso. O fogão fica 5,5 cm afastado da parede, o registro sai da face do reboco e a casa não desenha uma segunda mangueira quando o kit já desenha o fogão.
+- 80e8900: Esgoto fora da estrutura (NBR 6118): o traçado passa a ser do planejador (`drainRunOf`). Nenhum tubo atravessa pilar ou verga; o rasgo tem no máximo um terço do tijolo; a viga baldrame é cruzada a prumo, com camisa (`pipe_sleeve`) de no máximo um terço da largura, e o esgoto e o gás passam por baixo dela; o DN100 do vaso e o esgoto que desce de um pavimento superior vão numa prumada com fechamento de gesso (`drain_shaft`).
+
+  Revisão estrutural: cada fechamento é preso à parede do próprio pavimento (ou pendurado na laje) e o tubo dentro dele tem abraçadeira na parede ou na laje; camisa de esgoto em viga com 5 cm de concreto até as faces (NBR 6118 13.2.5), por isso o esgoto do térreo sob viga baldrame estreita desce num fechamento ao lado dela; furo na laje com camisa; o esgoto do pavimento superior corre sob a laje, num fechamento de forro.
+
+- e099193: As prumadas de esgoto de uma casa são planejadas juntas: nenhuma ocupa o lugar de outra. O fechamento de gesso desvia dos móveis e das luminárias como são desenhadas (a calha fluorescente vai além da caixa do item), por um caminho mais longo se preciso.
+- 565e12b: A part can be a thin slab with a convex outline: `PartShape` `{ kind: 'prism', outline, height }`, the outline in the part's own x-z plane and the height along its y (turn the part to lay it in any plane). `checkSpec` takes a convex outline of 3 points or more; `isConvexOutline`, `outlineArea` and `partShapeSize` (the box round any shape) are new in game-contracts. In game-destruction a ray, a blast (distance, projected area), the mass, the bounds and the nearest surface follow the outline, not the box round it, and a broken prism's fragments are born inside its outline; it bends, rests and spans as the plate of its box. game-destruction-three binds a drawn mesh to a prism part by its outline, and `prismGeometry` (game-shapes-three) draws one.
+- 2e30af0: A roof patch is its own slice of the slope, with the weight of its tiles. Each patch cut from a pitched roof spans only its row in height (`StructurePart.slope`: the axis it rises along, the way and the pitch) and weighs its area along the slope times the covering's weight (`RoofCoveringDef.weight`, kg/m², and `thickness`, new in `ROOF_COVERINGS`: colonial tiles 55 kg/m², where a 1.5 x 0.6 m patch weighed 686 kg as a box from the eave to the ridge). `toDestructibleSpec` makes it a thin box tilted with the slope. The house lays each patch on the covers it draws (`roofHeightAt`: their own eave, pitch and hips), so a ray, a rocket or a fragment meets the roof on the tiles instead of up to 3 m over them, and a PG-7V on the tiles breaks the patches around it.
+- Updated dependencies [bdca65e]
+- Updated dependencies [80e8900]
+- Updated dependencies [e099193]
+- Updated dependencies [21c87fe]
+- Updated dependencies [b4a157a]
+- Updated dependencies [3504524]
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [cb71c98]
+- Updated dependencies [2e30af0]
+- Updated dependencies [d651052]
+- Updated dependencies [0ade197]
+  - @adatechnology/game-floorplan-structure@6.4.0
+  - @adatechnology/game-destruction@0.45.0
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-shapes-three@0.6.0
+  - @adatechnology/game-vegetation@0.4.0
+  - @adatechnology/game-player@0.19.2
+  - @adatechnology/game-render-three@0.7.3
+  - @adatechnology/game-urban@1.0.3
+  - @adatechnology/game-props3d@1.0.1
+
 ## 14.0.3
 
 ### Patch Changes

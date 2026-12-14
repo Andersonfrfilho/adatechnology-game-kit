@@ -1,5 +1,14 @@
 # @adatechnology/game-audio
 
+## 0.16.10
+
+### Patch Changes
+
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+
 ## 0.16.9
 
 ### Patch Changes
