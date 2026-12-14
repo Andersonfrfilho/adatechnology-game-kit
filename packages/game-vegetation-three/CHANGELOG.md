@@ -1,5 +1,18 @@
 # @adatechnology/game-vegetation-three
 
+## 0.3.42
+
+### Patch Changes
+
+- 6da296d: The scenarios read a part's size with `partShapeSize`, so the prism shape typechecks.
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-shapes-three@0.6.0
+  - @adatechnology/game-vegetation@0.4.0
+  - @adatechnology/game-vegetation-species@0.4.1
+
 ## 0.3.41
 
 ### Patch Changes

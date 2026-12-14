@@ -1,5 +1,15 @@
 # @adatechnology/game-stories
 
+## 0.3.42
+
+### Patch Changes
+
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-characters@0.3.2
+
 ## 0.3.41
 
 ### Patch Changes

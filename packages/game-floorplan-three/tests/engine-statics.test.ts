@@ -123,7 +123,7 @@ engineOnly('every fixed thing a house draws collides in the engine', () => {
     expect(slab.max.y).toBeGreaterThan(2.7)
     const onSlab = drop(m, 'on_slab', [centre.x, slab.max.y + 0.5, centre.z])
     // the roof: over a tile of the roof (a patch of bay 1 halfway up the slope), a block above the surface the engine has there
-    const tiles = drawnBounds(meshOf(m, 'roof_a_1_3:1'))!
+    const tiles = drawnBounds(meshOf(m, 'roof_a_1_3:0'))!
     const middle = tiles.getCenter(new THREE.Vector3())
     const surface = topUnder(m, middle.x, middle.z, 12)
     expect(surface).toBeGreaterThan(5)

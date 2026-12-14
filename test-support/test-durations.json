@@ -1,4 +1,7 @@
 {
+  "@adatechnology/game-characters-three": {
+    "tests/action-timeline.test.ts": 2.6
+  },
   "@adatechnology/game-floorplan-structure": {
     "tests/extension.test.ts": 6.4,
     "tests/finds-goods.test.ts": 3.5,
@@ -138,6 +141,21 @@
     "tests/z-fighting-houses-seed-2.test.ts": 230.5,
     "tests/z-fighting-houses-seed-3.test.ts": 241,
     "tests/z-fighting-houses.test.ts": 342.7
+  },
+  "@adatechnology/game-kit-scene": {
+    "tests/assembly-stands-still-commercial-public.test.ts": 280,
+    "tests/assembly-stands-still-commercial-shops.test.ts": 160,
+    "tests/assembly-stands-still-coverage.test.ts": 0.1,
+    "tests/assembly-stands-still-office-tower.test.ts": 130,
+    "tests/assembly-stands-still-residential-high-end.test.ts": 330,
+    "tests/assembly-stands-still-residential-tower.test.ts": 330,
+    "tests/assembly-stands-still-residential.test.ts": 280,
+    "tests/assembly-stands-still-rural-post-apocalyptic.test.ts": 190,
+    "tests/drawn-is-solid.test.ts": 66,
+    "tests/power-scenarios.test.ts": 27,
+    "tests/street.test.ts": 22,
+    "tests/power-networks.test.ts": 13,
+    "tests/frontage.test.ts": 12
   },
   "@adatechnology/game-vehicles-fleet": {
     "tests/ammo-types.test.ts": 18.7,
@@ -322,8 +340,5 @@
     "tests/world-effects.test.ts": 0,
     "tests/worn-pack-hose.test.ts": 0.1,
     "tests/z-fighting.test.ts": 13.6
-  },
-  "@adatechnology/game-characters-three": {
-    "tests/action-timeline.test.ts": 2.6
   }
 }

@@ -1,5 +1,25 @@
 # @adatechnology/game-destruction-three
 
+## 1.12.8
+
+### Patch Changes
+
+- 565e12b: A part can be a thin slab with a convex outline: `PartShape` `{ kind: 'prism', outline, height }`, the outline in the part's own x-z plane and the height along its y (turn the part to lay it in any plane). `checkSpec` takes a convex outline of 3 points or more; `isConvexOutline`, `outlineArea` and `partShapeSize` (the box round any shape) are new in game-contracts. In game-destruction a ray, a blast (distance, projected area), the mass, the bounds and the nearest surface follow the outline, not the box round it, and a broken prism's fragments are born inside its outline; it bends, rests and spans as the plate of its box. game-destruction-three binds a drawn mesh to a prism part by its outline, and `prismGeometry` (game-shapes-three) draws one.
+- 8fd184a: A removed piece stays removed: writing `held` or `sleeping` on a handle still held elsewhere (a furniture push letting go of what a room clear removed) no longer gives it a physics body again, an invisible collider that could carry the player.
+- Updated dependencies [3504524]
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+- Updated dependencies [0ade197]
+  - @adatechnology/game-destruction@0.45.0
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-shapes-three@0.6.0
+  - @adatechnology/game-terrain@0.9.27
+  - @adatechnology/game-audio@0.16.10
+  - @adatechnology/game-render-three@0.7.3
+  - @adatechnology/game-shapes@0.5.18
+  - @adatechnology/game-vfx-three@0.12.2
+
 ## 1.12.7
 
 ### Patch Changes

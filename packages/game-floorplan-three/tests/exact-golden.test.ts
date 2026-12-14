@@ -33,6 +33,9 @@ import { physicsOption } from './setup-physics'
  * Recorded again after PR #848, which stands the ridge of a gable roof on posts: the four specimens with one draw one object more per post (portico and
  * inteira 11, wood frame 14, tronco 6, the `ridge_post_*` of their structures). Nothing else changed.
  *
+ * Recorded again when the eave boards, gables, gutters, hip caps, outbuilding covers and every ceiling fitting came to be pieces of the house (the drawn-is-solid
+ * guard): the drawn geometry of the 28 template houses is byte for byte the same; what changed is which piece each vertex range names.
+ *
  * Recorded again (owner's approval) when the planter plants came to fit inside their bed: 21 cases (casaA, sobrado, media_terrea_moderna and breach, fracture, spall
  * of the sobrado) change only the positions of the three planter meshes (`veg/wood`, `veg/foliage`, `veg/flowers`): same vertices, objects and materials.
  */

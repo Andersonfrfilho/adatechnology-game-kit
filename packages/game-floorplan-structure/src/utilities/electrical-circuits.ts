@@ -9,6 +9,8 @@ import type { WallPoint } from './wall-points'
 import type { Circuit, Point3, WallFixture } from './types'
 import { clashes, panelBox, plateBox, spotOf, wallItemBoxesOf } from './wall-reservations'
 
+/** Metres from the front door's edge to the outside lamp beside it. */
+const OUTDOOR_LAMP_FROM_DOOR = 0.32
 /** Height of a light switch over the floor, metres. */
 const SWITCH_HEIGHT = 1.1
 
@@ -21,6 +23,9 @@ export function addSwitches(layout: Layout): void {
   const { plan, items, rooms, electrical, pointsOf } = layout
   const lamps = lampsOf(layout)
   const door = mainDoorOf(plan)
+  // the outside lamp is a sconce screwed to the wall beside the front door, where it hangs: a door in no wall (a tent's) has none, nor a switch for it
+  const lampAt = door ? round2(door.at + door.width / 2 + OUTDOOR_LAMP_FROM_DOOR) : 0
+  const entranceWall = door && plan.lot ? plan.walls.find((w) => w.floor === door.floor && w.axis === door.axis && Math.abs((door.axis === 'u' ? w.v0 : w.u0) - door.pos) < 0.05 && alongRange(w)[0] <= lampAt && alongRange(w)[1] >= lampAt) : undefined
   let counter = 0
   const positionFor = (room: Room): { point: WallPoint; door: PlanDoor; latch: boolean } | null => {
     const doors = plan.doors
@@ -45,7 +50,7 @@ export function addSwitches(layout: Layout): void {
   }
   for (const room of rooms.concat(plan.rooms.filter((x) => ['stairs'].includes(x.type)))) {
     const roomLamps = lamps.filter((m) => m.room === room.id && m.floor === room.floor)
-    const extra = door && door.a === room.id && room.floor === 0 && plan.lot ? [`outdoor_${door.id}`] : []
+    const extra = door && door.a === room.id && room.floor === 0 && entranceWall ? [`outdoor_${door.id}`] : []
     if (!roomLamps.length && !extra.length) continue
     if (!pointsOf.get(keyOf(room))) pointsOf.set(keyOf(room), wallPointsOf(plan, room, items))
     const found = positionFor(room)
@@ -53,11 +58,10 @@ export function addSwitches(layout: Layout): void {
     const p = found.point
     electrical.switches.push({ id: `switch${++counter}`, room: room.id, floor: room.floor, u: p.u, v: p.v, y: SWITCH_HEIGHT, c: p.c, axis: p.axis, pos: p.pos, frontU: p.nu, frontV: p.nv, door: found.door.id, latchSide: found.latch, controls: roomLamps.map((m) => m.id).concat(extra) })
   }
-  if (door && plan.lot) {
+  if (door && entranceWall) {
     const id = `outdoor_${door.id}`
-    const wall = plan.walls.find((w) => w.floor === door.floor && w.axis === door.axis && Math.abs((door.axis === 'u' ? w.v0 : w.u0) - door.pos) < 0.05 && alongRange(w)[0] <= door.at && alongRange(w)[1] >= door.at)
-    const [frontU, frontV] = wall ? outwardOf(wall) : [0, -1]
-    electrical.outdoorLamps.push({ id, u: round2(door.at + door.width / 2 + 0.32), v: round2(door.pos), y: 2.15, door: door.id, switch: electrical.switches.find((s) => s.controls.includes(id))?.id ?? null, lamp: OUTDOOR_LAMP_TYPE, frontU, frontV })
+    const [frontU, frontV] = outwardOf(entranceWall)
+    electrical.outdoorLamps.push({ id, u: lampAt, v: round2(door.pos), y: 2.15, door: door.id, switch: electrical.switches.find((s) => s.controls.includes(id))?.id ?? null, lamp: OUTDOOR_LAMP_TYPE, frontU, frontV })
   }
 }
 

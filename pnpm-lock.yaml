@@ -1716,6 +1716,9 @@ importers:
       '@adatechnology/game-floorplan-commercial':
         specifier: workspace:^
         version: link:../game-floorplan-commercial
+      '@adatechnology/game-floorplan-post-apocalyptic':
+        specifier: workspace:^
+        version: link:../game-floorplan-post-apocalyptic
       '@adatechnology/game-floorplan-residential':
         specifier: workspace:^
         version: link:../game-floorplan-residential
