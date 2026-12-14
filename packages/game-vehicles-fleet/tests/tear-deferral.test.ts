@@ -78,6 +78,9 @@ function run(model: string, scenario: Scenario, options: { tearsAtOnce?: boolean
   return { faults, leaves }
 }
 
+/** One model blocks the worker for about a second and the fleet for over a minute: between models the event loop reads vitest's reply to `onTaskUpdate` (60 s RPC timer). */
+const yieldToRunner = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
 describe('a torn part never hangs its skin in the frame of the call that tore it', () => {
   it('every public method of the destructible is a tear entry with a scenario or is listed as not tearing', () => {
     const kit = makeFleetKit('en')
@@ -91,13 +94,14 @@ describe('a torn part never hangs its skin in the frame of the call that tore it
 
   const ids: readonly string[] = fleetVehicleIds
   for (const [name, scenario] of Object.entries(SCENARIOS)) {
-    it(`${name}: the whole fleet (${ids.length} models) hangs no skin in the tearing call or step`, () => {
+    it(`${name}: the whole fleet (${ids.length} models) hangs no skin in the tearing call or step`, async () => {
       const faults: string[] = []
       let leaves = 0
       for (const model of ids) {
         const r = run(model, scenario)
         leaves += r.leaves
         for (const f of r.faults) faults.push(`${model}: ${f}`)
+        await yieldToRunner()
       }
       expect(faults).toEqual([])
       // the scenario must have torn something, or it proves nothing
