@@ -70,6 +70,9 @@ export type LowerTrunk = {
   readonly stations: readonly { readonly id: string; readonly y: number; readonly side?: 1 | -1 }[]
   /** The surface's columns, each from a thigh's crotch ring up through the step rings and (off the saddle) the trunk to the top ring: the order the skinning's fold must keep. */
   readonly columns: readonly (readonly number[])[]
+  /** The cage the surface is subdivided from (x, y, z per cage vertex, pelvis-node frame) and its size (trunk rows, rows under a thigh's first ring): pelvis-topology.ts. */
+  readonly cage: Float64Array
+  readonly cageRows: readonly [number, number]
 }
 
 
@@ -100,7 +103,10 @@ const CREASE_TOP_FADE = 0.7
 const JUNCTION_SPANS = 8
 /** Passes of averaging of the z of a junction column that was cut at its ends' front (see the junction). */
 const ROUND_PASSES = 3
-/** The web (the saddle's lowest point) is fitted to the larger of this and the gap between the thighs at the crotch ring above the crotch (the U under it is then a quarter circle). */
+/**
+ * The web (the saddle's lowest point) lies the larger of this and the gap between the thighs at the crotch ring above the crotch (the U under it is then a quarter circle). The cage keeps
+ * the same gap: a thigh's cage vertex stays at least this far on its own side of the midplane, and each saddle vertex sits this far over its crotch-ring vertex (see `placeSaddle`).
+ */
 const WEB_LIFT = 0.001
 /**
  * The F and B columns leave their vertex this far from the trunk column, towards their thigh (radians): the six edges at F cannot all be straight, and the guard reads a kink of
@@ -457,14 +463,7 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     cage[v * 3 + 2] = p[2]!
   }
   trunkYs.forEach((y, r) => sectionPoints(y).forEach(([x, z], j) => put(layout.T(r, j), [x, y, z])))
-  const zF = cage[layout.T(rowsT - 1, 0) * 3 + 2]!
-  const zB = cage[layout.T(rowsT - 1, MC / 2) * 3 + 2]!
-  for (let s = 0; s < SADDLE; s++) {
-    const u = (s + 1) / (SADDLE + 1)
-    // the chain leaves F and B along the trunk's surface (squared ease), so the valley starts with no depth at F and B and the junction's fan there does not fold
-    const z = u < 0.5 ? zF + (hz - zF) * smooth(2 * u) ** 2 : zB + (hz - zB) * smooth(2 - 2 * u) ** 2
-    put(layout.saddle(s), [0, crotchY + (splitCageY - crotchY) * (2 * u - 1) ** 2, z])
-  }
+  // the saddle's vertices are placed from the thighs' crotch rings (placeSaddle, after the thighs' cage rings)
   thighCage.forEach((ring, i) => {
     for (let k = 0; k < NC; k++) {
       put(layout.L(0, i + 1, k), thighPoint(1, k, ring))
@@ -645,16 +644,33 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
       for (let k = 0; k < NC; k++) {
         const l = layout.L(0, i, k)
         const r = layout.L(1, i, (NC - k) % NC)
+        if (i === 1 && cage[l * 3]! < webLift) cage[l * 3] = webLift
         cage[r * 3] = -cage[l * 3]!
         cage[r * 3 + 1] = cage[l * 3 + 1]!
         cage[r * 3 + 2] = cage[l * 3 + 2]!
       }
     }
   }
-  // the web: the saddle's middle vertex (a vertex point keeps its cage index through the levels)
-  const webCage = layout.saddle(1)
+  /**
+   * The rest cage must not cross itself, or its subdivision and limit surface cross too (spec 027, boneco/LEIA.md round 12: 5 to 85 crossing triangle pairs of the level-2 surface and 6 to 73 of the
+   * limit surface in 7 of the 9 bodies, at the midline under the crotch, and the saddle's quads folded 98 to 167 degrees in all 9). Two causes, both in the cage: the fit inflates each
+   * thigh's cage ring so that its subdivision reaches the measured section, and where the thighs touch (the gap under 1 mm) the inner cage vertices went past the midplane into the other
+   * thigh's (x -0.24 to -0.45 cm); and the web was fitted down to the crotch through the saddle's middle cage vertex, which went 2.8 to 3.8 cm under the crotch ring's cage vertices it is
+   * joined to, so the quads between them stood upside down. Now a thigh's crotch-ring cage stays on its own side (`mirror`; where the thighs press together the drawn crotch
+   * section flattens on its inner side: 0.8 to 2.2 mm narrower in 7 of the 9 bodies, its depth and girth kept, the flat side adding 2.4 to 4 mm of girth, so no depth is added), the web is no longer fitted down through the saddle, and each saddle vertex is placed as the build draws the chain (over its own crotch-ring vertex, the gap above it): the U is the cage's own.
+   */
+  const placeSaddle = (): void => {
+    for (let s = 0; s < SADDLE; s++) {
+      const ring = layout.L(0, 1, NC - 2 - s)
+      cage[layout.saddle(s) * 3] = 0
+      cage[layout.saddle(s) * 3 + 1] = cage[ring * 3 + 1]! + webLift
+      cage[layout.saddle(s) * 3 + 2] = cage[ring * 3 + 2]!
+    }
+  }
+  mirror()
+  placeSaddle()
   const trunkTargetRows = targets.filter((t) => !t.thigh).flatMap((t) => t.rows)
-  const fitRaw = new Set<number>([webCage])
+  const fitRaw = new Set<number>()
   for (const o of trunkTargetRows) fitRaw.add(order[o]!)
   ccRows[0]!.forEach((row, i) => {
     if (i <= crotchRow + 2 || i === finalRow(2) || Math.abs(i - distalRow) <= 2) for (const r of row) fitRaw.add(r)
@@ -669,17 +685,15 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   })
   const T = targets.length
   const residuals: number[] = []
-  /** Adds the stencil row of raw vertex r, times scale, per target ring: sum w (into w1), sum w (c - centre) for coordinate d (into wc). Returns the weight on the web's cage vertex. */
-  const accumulate = (r: number, scale: number, d: number, w1: Float64Array, wc: Float64Array): number => {
+  /** Adds the stencil row of raw vertex r, times scale, per target ring: sum w (into w1), sum w (c - centre) for coordinate d (into wc). */
+  const accumulate = (r: number, scale: number, d: number, w1: Float64Array, wc: Float64Array): void => {
     // the level-2 row composed with the level-1 rows it reads: the weights of r on the cage
-    let web = 0
     for (let i = level2.offsets[r]!; i < level2.offsets[r + 1]!; i++) {
       const s = level2.sources[i]!
       const w2 = level2.weights[i]! * scale
       for (let q = level1.offsets[s]!; q < level1.offsets[s + 1]!; q++) {
         const v = level1.sources[q]!
         const w = level1.weights[q]! * w2
-        if (v === webCage) web += w
         const t = ringOf[v]!
         if (t < 0) continue
         w1[t] = w1[t]! + w
@@ -687,7 +701,6 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
         wc[t] = wc[t]! + w * (cage[v * 3 + d]! - centre)
       }
     }
-    return web
   }
   for (let pass = 0; ; pass++) {
     subdivide(fitList)
@@ -716,11 +729,10 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
       const { x0, x1, z0, z1, rawY } = ext[i]!
       return Math.max(Math.abs(pos[x1 * 3]! - pos[x0 * 3]! - t.breadth), Math.abs(pos[z1 * 3 + 2]! - pos[z0 * 3 + 2]! - t.depth), t.flatY ? Math.abs(rawY - t.y) : 0)
     })
-    const webError = crotchY + webLift - raw[webCage * 3 + 1]!
-    residuals.push(Math.max(Math.abs(webError), ...errors))
+    residuals.push(Math.max(...errors))
     if (residuals[pass]! < FIT_TOLERANCE || pass === FIT_PASSES) break
     // x: unknowns a_t (scale) for every ring, s_t (shift) for the thigh rings; equations breadth_t and, for the thighs, centre_t
-    // z: scale and shift for every ring, equations depth_t and centre_t; y: a shift per flatY ring and the web's saddle vertex, equations each flatY row's mean height and the web
+    // z: scale and shift for every ring, equations depth_t and centre_t; y: a shift per flatY ring, equations each flatY row's mean height
     const w1 = new Float64Array(T)
     const wc = new Float64Array(T)
     const shiftX = targets.map((t, i) => (t.thigh ? T + targets.slice(0, i).filter((u) => u.thigh).length : -1))
@@ -729,7 +741,7 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     const bx = new Float64Array(nx)
     const Az = new Float64Array(4 * T * T)
     const bz = new Float64Array(2 * T)
-    const ny = T + 1
+    const ny = T
     const Ay = new Float64Array(ny * ny)
     const by = new Float64Array(ny)
     const rawOf = (o: number): number => order[o]!
@@ -777,21 +789,11 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
       if (t.flatY) {
         w1.fill(0)
         wc.fill(0)
-        let web = 0
-        for (const o of t.rows) web += accumulate(rawOf(o), 1 / t.rows.length, 1, w1, wc)
+        for (const o of t.rows) accumulate(rawOf(o), 1 / t.rows.length, 1, w1, wc)
         for (let u = 0; u < T; u++) if (targets[u]!.flatY) Ay[i * ny + u] = w1[u]!
-        Ay[i * ny + T] = web
         by[i] = t.y - rawY
       } else Ay[i * ny + i] = 1
     })
-    {
-      w1.fill(0)
-      wc.fill(0)
-      const web = accumulate(webCage, 1, 1, w1, wc)
-      for (let u = 0; u < T; u++) if (targets[u]!.flatY) Ay[T * ny + u] = w1[u]!
-      Ay[T * ny + T] = web
-      by[T] = webError
-    }
     const sx = solveDense(Ax, bx, nx)
     const sz = solveDense(Az, bz, 2 * T)
     const sy = solveDense(Ay, by, ny)
@@ -803,8 +805,8 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
         cage[v * 3 + 2] = cage[v * 3 + 2]! + sz[i]! * (cage[v * 3 + 2]! - t.cz) + sz[T + i]!
       }
     })
-    cage[webCage * 3 + 1] = cage[webCage * 3 + 1]! + sy[T]!
     mirror()
+    placeSaddle()
   }
 
   // ---- the whole mesh, once: subdivide, flatten the trunk down to the hips, slide every thigh row at or under the crotch ring, the junction, then the reliefs
@@ -1069,6 +1071,8 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     }),
   )
   return {
+    cage: Float64Array.from(cage),
+    cageRows: [rowsT, rowsL],
     positions: new Float32Array(positions),
     indices,
     capStart,

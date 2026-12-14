@@ -166,7 +166,7 @@ describe('mannequin skin from the sections', () => {
     mannequin.root.updateMatrixWorld(true)
     return { skeleton, mannequin }
   }
-  type Cross = { readonly breadth: number; readonly depth: number }
+  type Cross = { readonly breadth: number; readonly depth: number; readonly girth?: number }
   const sectionOf = (sections: pure.BodySections, id: string): Cross | undefined => {
     const [part, station] = id.split('.') as [string, string | undefined]
     if (part === 'torso') return sections.torso[station as pure.TorsoLevelId]
@@ -188,15 +188,37 @@ describe('mannequin skin from the sections', () => {
         const section = sectionOf(skeleton.measures.sections, station.id)
         if (!section) continue
         let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity
+        const ring: [number, number][] = []
         for (let v = 0; v < position.count; v++) {
           if (Math.abs(position.getY(v) - station.y) > 1e-7) continue
           if (station.side !== undefined && station.side * position.getX(v) <= 0) continue
           minX = Math.min(minX, position.getX(v)); maxX = Math.max(maxX, position.getX(v))
           minZ = Math.min(minZ, position.getZ(v)); maxZ = Math.max(maxZ, position.getZ(v))
+          ring.push([position.getX(v), position.getZ(v)])
         }
         const e = pure.extentsOf(station.id.split('.')[0] as pure.SectionPart, section)
-        expect(maxX - minX, `${station.id} across the body`).toBeCloseTo(e.x, 3)
-        expect(maxZ - minZ, `${station.id} front-back`).toBeCloseTo(e.z, 3)
+        if (station.side !== undefined && station.id === 'thigh.proximal') {
+          /*
+           * The thighs flatten where they touch (spec 027, coordinator decision of 2026-12-14): the crotch section is checked by its girth and its inner side, not by its free
+           * breadth. Its cage stays on its own side of the midline (pelvis.ts `mirror`), so its drawn inner edge may stop up to 2.2 mm short of the section's and the breadth comes
+           * out that much narrower; the tissue is not lost, it is pressed (measures.ts `crotchAt`: "the girth stays, the depth takes the rest"). So: the inner edge never passes the
+           * midline, the depth is the section's (1 mm), and the drawn girth is at least the sourced girth less GIRTH_TOLERANCE (4 mm: the ISO 20685-1 tolerance cited, from memory,
+           * in boneco/silhueta/LEIA.md). The drawn ring is boxier than the section's ellipse, so its girth runs over the sourced one (4 to 8 mm before the flattening, 8 to 12 after).
+           */
+          const GIRTH_TOLERANCE = 0.004
+          const cx = (minX + maxX) / 2
+          const cz = (minZ + maxZ) / 2
+          ring.sort((p, q) => Math.atan2(p[0] - cx, p[1] - cz) - Math.atan2(q[0] - cx, q[1] - cz))
+          const girth = ring.reduce((sum, p, i) => sum + Math.hypot(p[0] - ring[(i + 1) % ring.length]![0], p[1] - ring[(i + 1) % ring.length]![1]), 0)
+          const inner = station.side > 0 ? minX : -maxX
+          expect(inner, `${station.id} inner edge on its side of the midline`).toBeGreaterThanOrEqual(0)
+          expect(maxX - minX, `${station.id} across the body, at most the free breadth`).toBeLessThanOrEqual(e.x + 0.0005)
+          expect(maxZ - minZ, `${station.id} front-back`).toBeCloseTo(e.z, 3)
+          expect(girth, `${station.id} girth`).toBeGreaterThanOrEqual(section.girth! - GIRTH_TOLERANCE)
+        } else {
+          expect(maxX - minX, `${station.id} across the body`).toBeCloseTo(e.x, 3)
+          expect(maxZ - minZ, `${station.id} front-back`).toBeCloseTo(e.z, 3)
+        }
         seen.add(station.id)
       }
     })
