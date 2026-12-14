@@ -134,6 +134,19 @@ describe('the outline of the body from the chest to the knee', () => {
     }
   }, 120_000)
 
+  it.each(BODIES)('seen from the front, passes the sourced breadths of the legs (the mid thigh and the knee station, outer edge to outer edge, with the knees\' spacing) at their own heights within the tolerance, for "%s"', (id, body) => {
+    const { rows, measures } = outlineOf(body)
+    const leg = (measures.legRestAbduction * Math.PI) / 180
+    const level = thighLevels(measures)
+    for (const [name, y, station] of [['mid thigh', level.mid, measures.sections.thigh.mid], ['knee station', level.knee, measures.sections.thigh.distal]] as const) {
+      // the section's outer edge on the leg's axis (the hip joint spacing, the stance angle), seen from the front: the half breadth of both legs together
+      const along = station.at * measures.thigh
+      const half = measures.hipJointSpacing / 2 + along * Math.sin(leg) - (station.medial ?? 0) + station.breadth / (2 * Math.cos(leg))
+      const row = rows.reduce((a, r) => (Math.abs(r.y - y) < Math.abs(a.y - y) ? r : a))
+      expect(Math.abs(row.half - half), `${id}: ${name} at y ${y.toFixed(3)}: outline ${(2 * row.half * 1000).toFixed(1)} mm against the sections ${(2 * half * 1000).toFixed(1)} mm`).toBeLessThanOrEqual(TOLERANCE)
+    }
+  }, 120_000)
+
   it.each(BODIES)('seen from the front, the thigh only narrows from the hips to the knee station, and narrows along its length (the mid thigh no broader than the line from the gluteal furrow to the knee), for "%s"', (id, body) => {
     const { rows, measures } = outlineOf(body)
     const { rise, over } = taperCheck(rows.map((r) => r.y), rows.map((r) => r.half), measures)
