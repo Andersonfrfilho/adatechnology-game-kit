@@ -31,6 +31,10 @@ export interface StructurePart {
   spacing?: number
   /** `plate` (timber top plate), `bond_beam` (masonry bond beam) or `ground_beam` (the masonry ground beam, viga baldrame, buried under a ground-floor wall). */
   beamKind?: 'plate' | 'bond_beam' | 'ground_beam'
+  /** A bored pile (broca) buried under a pillar of the lot's wall; `diameter` in metres (its box is the square round it). */
+  pile?: { diameter: number }
+  /** Longitudinal bars of a concrete member whose steel is set part by part (`diameter` in metres). */
+  bars?: { count: number; diameter: number }
   /** An exterior wall (it carries the bond beam and the pillars of confined masonry). */
   exterior?: true
   steps?: number

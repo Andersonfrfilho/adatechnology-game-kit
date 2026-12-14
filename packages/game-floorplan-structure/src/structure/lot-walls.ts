@@ -6,7 +6,8 @@ import { wallBox } from '../geometry'
 import { masonryConstruction } from '../presets'
 import { CONSTRUCTION_SYSTEMS } from '../registry'
 import type { BuildContext, BuildWall } from './context'
-import { addGroundBeam } from './ground-beams'
+import { GROUND_BEAM_DEPTH, addGroundBeam } from './ground-beams'
+import { addLotPiles } from './lot-piles'
 import { addCornerPillars, addPlates } from './plates'
 import { WALL_PILLAR_SIDE, addWallPillars } from './wall-pillars'
 import { addWallPart } from './walls'
@@ -27,17 +28,34 @@ function cutBy(from: number, to: number, holes: readonly [number, number][]): [n
   return left.filter(([x, y]) => y - x >= MIN_RUN)
 }
 
-/** A wall of another side of the lot starts or ends at this point of the plan: a corner of the lot's wall. */
-const isLotCorner = (masonry: readonly LotPerimeterPiece[], alongU: boolean, u: number, v: number): boolean =>
-  masonry.some((other) => (Math.abs(other.v1 - other.v0) < 1e-6) !== alongU && [[other.u0, other.v0], [other.u1, other.v1]].some(([a, b]) => Math.hypot(a! - u, b! - v) < 0.02))
+const runsAlongU = (piece: LotPerimeterPiece): boolean => Math.abs(piece.v1 - piece.v0) < 1e-6
+
+/**
+ * How far the box of a stretch goes past its end at (u, v), so that no two stretches fill one volume: where it meets a wall of another side of the lot, the
+ * one along u runs through a corner to the far face of the other, and any other end stops at the near face of the wall it meets.
+ */
+function reachAt(masonry: readonly LotPerimeterPiece[], alongU: boolean, u: number, v: number): number {
+  const met = masonry.find((other) => {
+    if (runsAlongU(other) === alongU) return false
+    const [along, across, from, to, line] = runsAlongU(other) ? [u, v, other.u0, other.u1, other.v0] : [v, u, other.v0, other.v1, other.u0]
+    return Math.abs(across - line) < 0.02 && along > Math.min(from, to) - 0.02 && along < Math.max(from, to) + 0.02
+  })
+  if (!met) return 0
+  const corner = [[met.u0, met.v0], [met.u1, met.v1]].some(([a, b]) => Math.hypot(a! - u, b! - v) < 0.02)
+  return alongU && corner ? met.thickness / 2 : -met.thickness / 2
+}
 
 /**
  * The masonry stretches of the lot's perimeter (walls, and the base of a railing). A fence is no masonry. A stretch ends flush with what stops it (a face of
- * a ground-floor wall of the house, the side of a gate); only at a corner of the lot's wall its box reaches half a thickness on, over the other wall.
+ * a ground-floor wall or a pillar of the house, the side of a gate, the face of the lot's wall it meets (`reachAt`).
  */
 function lotWallRuns(context: BuildContext): BuildWall[] {
   const perimeter: readonly LotPerimeterPiece[] = (context.source.lot as Pick<Lot, 'perimeter'> | null | undefined)?.perimeter ?? []
-  const house = context.source.walls.filter((wall) => wall.floor === 0 && wall.type !== 'railing').map((wall) => wallBox(wall))
+  const house = [
+    ...context.source.walls.filter((wall) => wall.floor === 0 && wall.type !== 'railing').map((wall) => wallBox(wall)),
+    // the house's pillars stand out of its walls
+    ...context.builder.parts.filter((part) => part.floor === 0 && /^(wall_)?column_/.test(part.id)).map((part) => part.aabb),
+  ]
   const masonry = perimeter.filter((piece) => piece.type === 'wall' || piece.type === 'railing')
   return masonry
     .flatMap((piece) => {
@@ -49,14 +67,15 @@ function lotWallRuns(context: BuildContext): BuildWall[] {
         .filter((box) => (alongU ? box[1] : box[0]) < line + thickness / 2 - 1e-6 && (alongU ? box[3] : box[2]) > line - thickness / 2 + 1e-6)
         .map((box): [number, number] => (alongU ? [box[0], box[2]] : [box[1], box[3]]))
       const stretches = cutBy(Math.min(...ends), Math.max(...ends), holes)
-      return stretches.map(([from, to], k): BuildWall => {
+      return stretches.flatMap(([from, to], k): BuildWall[] => {
         const id = stretches.length > 1 ? `${piece.id}_${k}` : piece.id
         const span = alongU ? { axis: 'u' as const, u0: from, v0: line, u1: to, v1: line } : { axis: 'v' as const, u0: line, v0: from, u1: line, v1: to }
-        const reach = (along: number): number => (isLotCorner(masonry, alongU, alongU ? along : line, alongU ? line : along) ? thickness / 2 : 0)
+        const reach = (along: number): number => reachAt(masonry, alongU, alongU ? along : line, alongU ? line : along)
         const [low, high, half] = [from - reach(from), to + reach(to), thickness / 2]
         const box: Rect = alongU ? [low, line - half, high, line + half] : [line - half, low, line + half, high]
+        if (high - low < MIN_RUN) return []
         const h = piece.type === 'railing' ? LOT_RAILING_BASE_HEIGHT : piece.height
-        return { floor: 0, ...span, thickness, h, sides: ['outside', 'outside'], exterior: true, type: 'wall', id: `lot_wall_${id}`, legacyKey: `lot_${id}`, role: 'wall', material: '', box }
+        return [{ floor: 0, ...span, thickness, h, sides: ['outside', 'outside'], exterior: true, type: 'wall', id: `lot_wall_${id}`, legacyKey: `lot_${id}`, role: 'wall', material: '', box }]
       })
     })
 }
@@ -69,7 +88,7 @@ function lotConstruction(context: BuildContext, thickness: number): Construction
 
 /**
  * The lot's wall as confined masonry, built by the steps of the house's walls on the ground (y = 0, whatever the house's floor stands at): ground beam,
- * brick, bond beam and pillars at every end (so on both sides of a gate), corner and at most every `LOT_WALL_PILLAR_SPACING` metres. It reads the house's
+ * brick, bond beam, a bored pile under each pillar (`addLotPiles`) and pillars at every end (so on both sides of a gate), corner and at most every `LOT_WALL_PILLAR_SPACING` metres. It reads the house's
  * context and writes only its own `lot_*` parts: nothing of the house rests on them.
  */
 export function addLotWalls(context: BuildContext, groundBeams: boolean): void {
@@ -104,5 +123,6 @@ export function addLotWalls(context: BuildContext, groundBeams: boolean): void {
   // a bond beam never runs on across a gate or across the house
   const { plates } = addPlates(lot, runs, 0, { prefix: 'lot_bond_beam_', maxGap: MIN_RUN, onWalls: true })
   const corners = addCornerPillars(lot, runs, 0, plates, 'lot_column_')
-  if (context.wallPillarSpacing) addWallPillars(lot, runs, 0, plates, corners, LOT_WALL_PILLAR_SPACING, 'lot_column_wall_')
+  const along = context.wallPillarSpacing ? addWallPillars(lot, runs, 0, plates, corners, LOT_WALL_PILLAR_SPACING, 'lot_column_wall_') : []
+  addLotPiles(context, [...corners, ...along], groundBeams ? -GROUND_BEAM_DEPTH : 0)
 }

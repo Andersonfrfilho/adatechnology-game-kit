@@ -6,6 +6,7 @@ import { STRUCTURAL_VIOLATION } from './codes'
 import type { StructuralViolation } from './codes'
 import { applySlabPanels, resolveSlabPanels } from '../slab-panels'
 import { concreteViolations, loadPathViolations } from './load-path'
+import { lotPileViolations } from './lot-piles'
 import { isLotPart } from '../lot-parts'
 import { isMasonryWall, masonryViolations } from './masonry'
 import { openingViolations } from './openings'
@@ -28,7 +29,7 @@ export function validateStructure(structure: PlanStructure, options: ValidateStr
   const built = applyPanels({ parts: structure.parts, supports: structure.supports }, structure, detail)
   // the concrete as the house is built: the slabs cut into panels on their beams and the pillars those need
   const framed = applySlabPanels(built, structure, resolveSlabPanels(true)!)
-  const out = [...loadPathViolations(structure), ...concreteViolations({ ...framed, construction: structure.construction }, isMasonryWall)]
+  const out = [...loadPathViolations(structure), ...concreteViolations({ ...framed, construction: structure.construction }, isMasonryWall), ...lotPileViolations(structure)]
   // the lot's wall is masonry whatever the house is built of
   if (structure.construction.system !== 'masonry') return [...out, ...masonryViolations({ ...structure, parts: structure.parts.filter(isLotPart) })]
   return [...out, ...masonryViolations(structure), ...openingViolations(structure, built.parts, options.doors ?? [])]

@@ -52,7 +52,11 @@ const onLine = (wall: WallLine, point: readonly [number, number], slack = 0): bo
 /** What the end of a wall meets: another wall end at a corner, the side of another wall (a T), the next wall on the same line, or nothing (a free end, a door jamb). */
 function endKind(wall: WallLine, along: number, others: readonly WallLine[]): 'corner' | 'junction' | 'continued' | 'free' {
   const point = pointOf(wall, along)
-  const meeting = others.filter((other) => onLine(other, point))
+  const face = pointOf(wall, along + (along === wall.from ? -wall.half : wall.half))
+  // the lot's walls stop at the face of the wall they meet instead of running into it (`structure/lot-walls`)
+  const meets = (other: WallLine): boolean =>
+    onLine(other, point) || (isLotPart(wall.part) && other.alongU !== wall.alongU && (onLine(other, point, 2 * other.half) || onLine(other, face)))
+  const meeting = others.filter(meets)
   const across = meeting.filter((other) => other.alongU !== wall.alongU)
   const continued = meeting.length > across.length
   if (!across.length) return continued ? 'continued' : 'free'
@@ -85,10 +89,11 @@ function pointViolations(context: WallContext, others: readonly WallLine[]): Str
   }
   for (const other of others) {
     if (other.alongU === wall.alongU) continue
-    for (const end of [other.from, other.to]) {
+    for (const [end, outward] of [[other.from, -other.half], [other.to, other.half]] as const) {
       const point = pointOf(other, end)
       const at = alongOfPoint(wall, point)
-      if (!onLine(wall, point) || at <= wall.from + AT_POINT || at >= wall.to - AT_POINT || covered(at)) continue
+      const reaches = onLine(wall, point) || (isLotPart(wall.part) && onLine(wall, pointOf(other, end + outward)))
+      if (!reaches || at <= wall.from + AT_POINT || at >= wall.to - AT_POINT || covered(at)) continue
       out.push({ code: STRUCTURAL_VIOLATION.WALL_JUNCTION_WITHOUT_PILLAR, part: wall.part.id, message: `${other.part.id} meets ${wall.part.id} at ${at.toFixed(2)} m along with no pillar there` })
     }
   }
@@ -112,7 +117,9 @@ function bondBeamViolations(context: WallContext, structure: Pick<Structure, 'pa
   for (const pillar of pillars) {
     // the beam is over the pillar where their plan boxes overlap (a long pillar at a wall's end carries the beam over part of its length)
     const [p0, q0, p1, q1] = pillar.aabb
-    const over = beams.filter((b) => Math.min(p1, b.aabb[2]) - Math.max(p0, b.aabb[0]) > TOLERANCE && Math.min(q1, b.aabb[3]) - Math.max(q0, b.aabb[1]) > TOLERANCE)
+    // at a corner of the lot's wall the bond beam that stops at the other's face sits on the pillar by the few centimetres it stands out of it
+    const least = isLotPart(pillar) ? 0.01 : TOLERANCE
+    const over = beams.filter((b) => Math.min(p1, b.aabb[2]) - Math.max(p0, b.aabb[0]) > least && Math.min(q1, b.aabb[3]) - Math.max(q0, b.aabb[1]) > least)
     const carries = over.some((b) => pillar.y1 >= b.y0 - TOLERANCE && structure.supports.some((s) => s.part === b.id && s.on === pillar.id && s.bears !== false))
     if (!carries) out.push({ code: STRUCTURAL_VIOLATION.PILLAR_DOES_NOT_REACH_BOND_BEAM, part: pillar.id, message: `${pillar.id} stops at ${pillar.y1} m and does not carry the bond beam of ${wall.part.id}` })
   }

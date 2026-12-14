@@ -55,12 +55,25 @@ export function lotWallFaults(plan: LotPlan, spacing: number): string[] {
     })
   }
   const lot = parts.filter((part) => part.id.startsWith('lot_'))
-  for (const house of named('wall_').filter((part) => part.floor === 0)) {
+  // the two sides of a corner share a face, never a volume
+  for (const family of [walls, named('lot_ground_beam_'), named('lot_bond_beam_')]) {
+    family.forEach((one, k) => {
+      for (const other of family.slice(k + 1)) if (overlaps(one.aabb, other.aabb) && Math.min(one.y1, other.y1) - Math.max(one.y0, other.y0) > OVERLAP) faults.push(`${one.id} inside ${other.id}`)
+    })
+  }
+  const piles = named('lot_pile_')
+  for (const column of columns) {
+    const [u, v] = centreOf(column)
+    const under = piles.some((pile) => Math.hypot(centreOf(pile)[0] - u, centreOf(pile)[1] - v) <= 0.02 && Math.abs(pile.y1 - column.y0) <= 0.02)
+    if (!under) faults.push(`${column.id}: no bored pile under it`)
+  }
+  for (const house of [...named('wall_'), ...named('column_')].filter((part) => part.floor === 0)) {
     for (const part of lot.filter((p) => overlaps(p.aabb, house.aabb) && p.y1 > house.y0 && p.y0 < house.y1)) faults.push(`${part.id} inside ${house.id}`)
   }
   for (const gate of plan.lot!.gates) {
     const opening: LotPart['aabb'] = [gate.u - gate.width / 2, gate.v - 0.05, gate.u + gate.width / 2, gate.v + 0.05]
-    for (const part of lot.filter((p) => overlaps(p.aabb, opening))) faults.push(`${part.id} in the gate at ${gate.u}`)
+    // (a bored pile is under the ground: the gate passes over it)
+    for (const part of lot.filter((p) => !p.id.startsWith('lot_pile_') && overlaps(p.aabb, opening))) faults.push(`${part.id} in the gate at ${gate.u}`)
     for (const u of [gate.u - gate.width / 2, gate.u + gate.width / 2]) {
       const meets = masonry.some((piece) => piece.side === gate.side && (Math.abs(piece.u0 - u) < 0.02 || Math.abs(piece.u1 - u) < 0.02))
       if (meets && !columns.map(centreOf).some(([pu, pv]) => Math.hypot(pu - u, pv - gate.v) <= AT)) faults.push(`no pillar beside the gate at ${u.toFixed(2)}`)
