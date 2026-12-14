@@ -9,6 +9,21 @@ export type GirthId = 'neck' | 'chest' | 'waist' | 'hip' | 'thigh' | 'calf' | 'u
 /** The strength step of the people catalogue (fraco, medio, forte): muscle on shoulders, chest, arm, thigh and calf, never a bone length. */
 export type Muscularity = 'weak' | 'medium' | 'strong'
 export const MUSCULARITIES: readonly Muscularity[] = ['weak', 'medium', 'strong']
+/**
+ * Where the fat of a body above the normal class goes: `android` (apple) on the abdomen and trunk, `gynoid` (pear) on the hips and thighs (Vague 1956, Am J Clin Nutr 4:20-34; the
+ * WHO 2008 expert consultation on waist circumference and waist-hip ratio sets abdominal obesity at a WHR of 0.90 men, 0.85 women). The measures read the type as data: the relative
+ * response to the BMI (each measure's ANSUR II class curve over its normal class) of the sex whose tendency the type is, the men's for android and the women's for gynoid. Default: the
+ * body's own sex, the typical tendency, which the same survey shows: at the obese class centre the waist over the buttock girth is 0.97 in men and 0.89 in women (anthropometry.json byBmi).
+ */
+export type FatDistribution = 'android' | 'gynoid'
+export const FAT_DISTRIBUTIONS: readonly FatDistribution[] = ['android', 'gynoid']
+/**
+ * How the body stands in its rest pose: 'reference' with the feet together (the anatomy plate's stance: the legs brought in until the first pair of the knees, calves, ankles or
+ * feet meets, the soft inner thighs pressed), 'natural' the quiet stance of people standing (the heel centres `heelSpacing` apart, McIlroy and Maki 1997).
+ */
+export type Stance = 'reference' | 'natural'
+export const STANCES: readonly Stance[] = ['reference', 'natural']
+const FAT_SEX: Readonly<Record<FatDistribution, 'male' | 'female'>> = { android: 'male', gynoid: 'female' }
 
 export type BodyMeasuresInput = {
   /** Standing stature in metres (vertex height). */
@@ -20,6 +35,10 @@ export type BodyMeasuresInput = {
   readonly build?: number
   /** Muscle (default 'medium'): adds to shoulders, chest, upper arm, thigh and calf; bone lengths and bone-end breadths do not move. */
   readonly muscularity?: Muscularity
+  /** Where fat above the normal class goes (default: android for a man, gynoid for a woman, `FatDistribution`). */
+  readonly fatDistribution?: FatDistribution
+  /** The rest stance (default 'natural' until the lower trunk's skin is fitted to the feet together: boneco/silhueta/LEIA.md, rodada 6; `Stance`). */
+  readonly stance?: Stance
 }
 
 export type SegmentInertia = {
@@ -133,7 +152,14 @@ export type BodySections = {
    */
   readonly hand: { readonly breadth: number; readonly thickness: number; readonly length: number; readonly fingerBreadth: number; readonly thumbBreadth: number; readonly fingerSpacing: number }
   /** `heelHeight` and `instepHeight` are heights above the floor of the back of the heel and of the top of the instep. */
-  readonly foot: { readonly length: number; readonly breadth: number; readonly heelHeight: number; readonly instepHeight: number }
+  readonly foot: {
+    readonly length: number
+    readonly breadth: number
+    readonly heelHeight: number
+    readonly instepHeight: number
+    /** How far the foot reaches medial of the ankle centre (the medial malleolus): a foot section broader than twice this lies lateral of the ankle by the rest. */
+    readonly medialReach: number
+  }
   /** Breadth of the bone ends at each joint (humeral head, epicondyles, styloids, femoral head, malleoli, metacarpal head); never larger than the limb's section there. */
   readonly joints: Readonly<Record<JointSizeId, number>>
 }
@@ -148,6 +174,8 @@ export type BodyMeasures = {
   readonly age: number
   readonly build: number
   readonly muscularity: Muscularity
+  readonly fatDistribution: FatDistribution
+  readonly stance: Stance
   // vertical stack, joint centres, floor to vertex
   readonly ankleHeight: number
   readonly shank: number
@@ -234,6 +262,15 @@ const femaleRatio = (id: string): number => {
   const f = lengths.find((row) => row.id === id && row.source === 'S4' && row.population === 'F' && row.landmark !== 'joint-centre')
   const m = lengths.find((row) => row.id === id && row.source === 'S4' && row.population === 'M' && row.landmark !== 'joint-centre')
   return f && m ? f.fraction / m.fraction : 1
+}
+/**
+ * The share of the thigh (hip joint to knee) the crotch lies under the hip joint: the cited adult crotch (the sourced thigh girth is taken there, ANSUR, at the gluteal furrow); a child
+ * keeps the adult share of its sex (no sourced crotch height of a child), the legs straight (the rest abduction is a few degrees: its cosine moves the crotch by less than a millimetre).
+ */
+const crotchAtOf = (sex: Sex): number => {
+  const ratio = (id: string): number => (sex === 'female' ? femaleRatio(id) : 1)
+  const thighLength = cited('thigh', 'joint-centre', 'S3', 'male') * ratio('thigh')
+  return (cited('ankleHeight', 'surface', 'S4', sex) + cited('shank', 'joint-centre', 'S3', 'male') * ratio('shank') + thighLength - cited('crotchHeight', 'surface', 'A2', sex)) / thighLength
 }
 
 const inertiaRow = (segment: string, sex: Sex, landmarkPart?: string): { massFraction: number; comFraction: number; comLandmark: string } => {
@@ -349,17 +386,29 @@ type StationSpec = {
   readonly girth?: string
   readonly aspect?: Readonly<Record<Sex, number>>
   readonly of?: string
+  /** A station no survey reads: its girth and aspect on the line (the shape-preserving curve through two points) between these two stations of the same limb, at its place along it. */
+  readonly between?: readonly [string, string]
   readonly ratio?: Readonly<Record<Sex, readonly number[]>>
   readonly depthOf?: string
   readonly depthRatio?: Readonly<Record<Sex, number>>
   readonly exponentOf?: string
   /** The soft tissue over a bone breadth per side, by the adult-equivalent BMI (held at the ends): the sourced breadth is then the calliper's, pressed to the bone, and the skin is that plus twice this. */
-  readonly skinTissue?: { readonly bmi: readonly number[]; readonly female: readonly number[]; readonly male: readonly number[] }
+  readonly skinTissue?: {
+    readonly bmi: readonly number[]
+    readonly female: readonly number[]
+    readonly male: readonly number[]
+    /** The tissue of the young over the adult's: a skinfold of the site by age (sex rows), over its last value. */
+    readonly growth: { readonly ages: readonly number[]; readonly female: readonly number[]; readonly male: readonly number[] }
+  }
 }
 const stationSpecs = sectionTable.stations as unknown as Readonly<Record<string, StationSpec>>
+/** Where a limb station (`limb.station`) lies along its limb from the proximal joint, as a share of the joint-centre length (the thigh's proximal one at the crotch). */
+const stationAtOf = (id: string, sex: Sex): number => {
+  const [limb, station] = id.split('.') as [string, string]
+  const at = (sectionTable.limbStationAt as unknown as Readonly<Record<string, Readonly<Record<string, number | string>>>>)[limb]![station]!
+  return typeof at === 'number' ? at : crotchAtOf(sex)
+}
 const childAnchor = sectionTable.childAnchor as unknown as Readonly<Record<string, string>>
-/** A measure the child survey read only at another station of the same limb (`row`, a child row, at `station`, declared of `of`, the station the measure belongs to). */
-const childOfStation = sectionTable.childOfStation as unknown as Readonly<Record<string, { readonly row: string; readonly station: string; readonly of: string } | undefined>>
 const MEAN_AGES = body.child.ages
 
 const normalOf = (key: string, sex: Sex): number => {
@@ -376,13 +425,6 @@ const childRow = (key: string): readonly number[] | undefined => {
 const childBase = (key: string, sex: Sex, age: number): number => {
   const row = childRow(key)
   if (row) return lerpKeys(MEAN_AGES, row, age)
-  // read at another station of the same limb: over the girth the adult station has of the wanted one (its declared breadth and depth ratios on the wanted station's ellipse)
-  const elsewhere = childOfStation[key]
-  if (elsewhere) {
-    const [rb, rd] = stationSpecs[elsewhere.station]!.ratio![sex] as readonly [number, number]
-    const aspect = stationSpecs[elsewhere.of]!.aspect![sex]
-    return (childBase(elsewhere.row, sex, age) * superellipsePerimeter(1, aspect, 2)) / superellipsePerimeter(rb, rd * aspect, 2)
-  }
   const anchor = childAnchor[key]
   if (!anchor) throw new Error(`no child row and no anchor for ${key}`)
   const mean = (k: string): number => (normalOf(k, 'male') + normalOf(k, 'female')) / 2
@@ -436,7 +478,7 @@ const fatResponse = (key: string, sex: Sex, bmi: number): number => {
   return at / by[1]!
 }
 /** `bmi` is the adult-equivalent BMI the class curves are read at (a child's is the normal-class BMI times its fatness over the median child of its age). */
-type Who = { readonly sex: Sex; readonly age: number; readonly stature: number; readonly bmi: number; readonly muscleStep: number }
+type Who = { readonly sex: Sex; readonly age: number; readonly stature: number; readonly bmi: number; readonly muscleStep: number; /** The sex whose class curves give the fat response (`FatDistribution`). */ readonly fatSex: Sex }
 /** A sourced measure of this body in metres: the normal-class value of its sex (child table below 12, the two blended to 18), scaled by stature, moved by fat along the class curve and by muscle. */
 const measureOf = (key: string, who: Who): number => {
   const { sex, age } = who
@@ -448,7 +490,7 @@ const measureOf = (key: string, who: Who): number => {
   const muscle = 1 + (ratio - 1) * who.muscleStep * clamp01((age - 12) / 6)
   const stature = (who.stature * 1000) / referenceStatureMm(sex, age)
   const grown = HEAD_KEYS.has(key) ? stature ** sectionTable.headScale.exponent : stature
-  return (normal * grown * fatResponse(key, sex, who.bmi) * muscle) / 1000
+  return (normal * grown * fatResponse(key, who.fatSex, who.bmi) * muscle) / 1000
 }
 
 type RestLimb = { readonly along: number; readonly x: number; readonly soft: number }
@@ -575,7 +617,7 @@ const crotchAt = (breadth: number, section: Cross): Cross => ({ breadth, depth: 
  * The body's measures from a table, not a scale: each length is a cited fraction of the stature (joint-centre rows for bones, surface rows for widths), the
  * head and limbs follow the age by declared estimates, the trunk takes the remainder so the stack closes on the stature, and `build` moves girths and mass only.
  */
-export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscularity = 'medium' }: BodyMeasuresInput): BodyMeasures => {
+export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscularity = 'medium', fatDistribution = sex === 'male' ? 'android' : 'gynoid', stance = 'natural' }: BodyMeasuresInput): BodyMeasures => {
   const build = requestedBuild ?? buildMedianOf(age)
   if (!Number.isFinite(stature) || stature <= 0) throw new RangeError(`stature ${String(stature)} must be a positive number of metres`)
   if (!Number.isFinite(age) || age < 0) throw new RangeError(`age ${String(age)} must be a non-negative number of years`)
@@ -594,21 +636,20 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const ankleHeight = cited('ankleHeight', 'surface', 'S4', sex) * H
   const shank = limb('shank', leg)
   const thigh = limb('thigh', leg)
-  // the crotch (cited, adults) and the share of the thigh it lies under the hip joint: the sourced thigh girth is taken there (ANSUR, at the gluteal furrow); a child keeps the adult
-  // share of its sex (no sourced crotch height of a child), the legs straight (the rest abduction is a few degrees: its cosine moves the crotch by less than a millimetre)
-  const adultCrotchDrop = cited('ankleHeight', 'surface', 'S4', sex) + cited('shank', 'joint-centre', 'S3', 'male') * (female ? femaleRatio('shank') : 1) + cited('thigh', 'joint-centre', 'S3', 'male') * (female ? femaleRatio('thigh') : 1) - cited('crotchHeight', 'surface', 'A2', sex)
-  const crotchAtOfThigh = adultCrotchDrop / (cited('thigh', 'joint-centre', 'S3', 'male') * (female ? femaleRatio('thigh') : 1))
+  const crotchAtOfThigh = crotchAtOf(sex)
   const crotchHeight = isAdult ? cited('crotchHeight', 'surface', 'A2', sex) * H : ankleHeight + shank + thigh * (1 - crotchAtOfThigh)
   const upperArm = limb('upperArm', arm)
   const forearm = limb('forearm', arm)
   const cervicaleHeight = H - headAboveJoint - neck
   const S = sectionTable
+  if (!STANCES.includes(stance)) throw new RangeError(`stance ${String(stance)} must be one of ${STANCES.join(', ')}`)
+  if (!FAT_DISTRIBUTIONS.includes(fatDistribution)) throw new RangeError(`fatDistribution ${String(fatDistribution)} must be one of ${FAT_DISTRIBUTIONS.join(', ')}`)
   if (!(muscularity in S.muscularity)) throw new RangeError(`muscularity ${String(muscularity)} must be one of ${MUSCULARITIES.join(', ')}`)
   const bmi = bmiOfBody(sex, age, build)
   const normalBmi = normalBmiOf(sex)
   const muscleStep = S.muscularity[muscularity]
   // the class curves are read at the adult-equivalent BMI: the normal-class BMI times the fatness over the median body of the age (the BMI itself for an adult)
-  const who: Who = { sex, age, stature: H, bmi: (normalBmi * bmi) / bmiRangeOf(sex, age).p50, muscleStep }
+  const who: Who = { sex, age, stature: H, bmi: (normalBmi * bmi) / bmiRangeOf(sex, age).p50, muscleStep, fatSex: FAT_SEX[fatDistribution] }
   // bone sites: the normal-class build and no muscle, whatever the body
   const bone: Who = { ...who, bmi: normalBmi, muscleStep: 0 }
   const v = (key: string): number => measureOf(key, who)
@@ -632,14 +673,22 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     const backShare = (S.spine.backOfDepth as Readonly<Record<string, number>>)[id.replace('torso.', '')] ?? 0.5
     const torso = id.startsWith('torso.')
     const split = (cross: Cross): Cross => ({ ...cross, front: cross.depth * (1 - backShare), back: cross.depth * backShare })
-    if (spec.of) {
+    if (spec.between) {
+      const [a, b] = spec.between.map(stationOf) as [Cross, Cross]
+      const [atA, atB] = spec.between.map((s) => stationAtOf(s, sex)) as [number, number]
+      const t = (stationAtOf(id, sex) - atA) / (atB - atA)
+      const aspect = lerp(a.depth / a.breadth, b.depth / b.breadth, t)
+      const breadth = lerp(a.girth, b.girth, t) / superellipsePerimeter(1, aspect, 2)
+      out = crossOf(breadth, breadth * aspect, 2)
+    } else if (spec.of) {
       const base = stationOf(spec.of)
       const [rb, rd] = sideOf(spec.ratio!) as readonly [number, number]
       out = torso ? torsoCross(base.breadth * rb, base.depth * rd, base.shape, backShare) : crossOf(base.breadth * rb, base.depth * rd, base.shape)
     } else if (spec.exponentOf) {
       // the depth is the declared one: it never exceeds the sourced breadth (a pelvis is broader than deep)
       const caliper = v(spec.breadth!)
-      const tissue = spec.skinTissue ? lerpKeys(spec.skinTissue.bmi, spec.skinTissue[sex], who.bmi) : 0
+      const grown = (g: NonNullable<StationSpec['skinTissue']>['growth']): number => lerpKeys(g.ages, g[sex], age) / g[sex][g[sex].length - 1]!
+      const tissue = spec.skinTissue ? lerpKeys(spec.skinTissue.bmi, spec.skinTissue[sex], who.bmi) * grown(spec.skinTissue.growth) : 0
       const breadth = caliper + 2 * tissue
       out = torsoCross(breadth, Math.min(breadth, stationOf(spec.depthOf!).depth * sideOf(spec.depthRatio!)), stationOf(spec.exponentOf).shape, backShare)
       if (spec.skinTissue) out = { ...out, caliperBreadth: caliper }
@@ -666,8 +715,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const limbOf = (id: LimbId): Record<LimbStationId, LimbSection> => {
     const out = {} as Record<LimbStationId, LimbSection>
     for (const st of LIMB_STATION_IDS) {
-      const at: number | string = S.limbStationAt[id][st]
-      out[st] = { ...stationOf(`${id}.${st}`), at: typeof at === 'number' ? at : crotchAtOfThigh }
+      out[st] = { ...stationOf(`${id}.${st}`), at: stationAtOf(`${id}.${st}`, sex) }
     }
     return out
   }
@@ -687,30 +735,71 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const [thinBmi, contactBmi] = clearanceByBmi.bmi
   const [thinClearance, contactClearance] = clearanceByBmi.clearance
   const clearance = contactClearance! + (thinClearance! - contactClearance!) * clamp01((contactBmi! - who.bmi) / (contactBmi! - thinBmi!))
-  // the legs stand at the angle the natural stance gives (the heel centres `heelSpacing` apart), whatever the sections: the thighs are fitted to the stance, never the stance to them
-  const legRestAbduction = legRestAbductionOf({ hipJointSpacing, heelSpacing: estimates.sections.legRest.heelSpacing * scale, thigh, shank })
+  // natural: the legs stand at the angle the quiet stance gives (the heel centres `heelSpacing` apart), whatever the sections. Reference (the feet together): the legs come in
+  // until the first of the hard or nearly hard pairs meets, skin to skin (the contact clearance, two skins): the knees (the knee station's section, at least the femoral condyles), the
+  // calves and the shank's ends, the ankles (at least the malleoli) and the feet (flat on the floor under the ankle, as broad as the foot at the ball). Whichever meets first sets
+  // the stance; nothing is tuned. The soft inner thighs above the knee are not a stop: they are pressed, as in the natural stance. Either way the thighs are fitted to the stance,
+  // never the stance to them
+  const kneeBone = (sideOf(S.joints) as Readonly<Record<string, number>>).knee! * 0.01 * scale
+  const stops = [
+    { depth: thighSections.distal.at * thigh, half: Math.max(thighSections.distal.breadth, kneeBone) / 2 },
+    ...LIMB_STATION_IDS.map((st) => ({ depth: thigh + shankSections[st].at * shank, half: Math.max(shankSections[st].breadth, st === 'proximal' ? kneeBone : 0) / 2 })),
+    { depth: thigh + shank, half: Math.max(shankSections.distal.breadth, measureOf('bimalleolar', bone)) / 2 },
+    // the foot reaches in no further than the medial malleolus (`foot.medialReach`): the forefoot's breadth lies lateral of the ankle
+    { depth: thigh + shank, half: Math.min(measureOf('footBreadth', bone), measureOf('bimalleolar', bone)) / 2 },
+  ]
+  // the thighs fitted at a stance angle: the crotch under the hips, then every station beside the other leg
+  const freeThigh = { ...thighSections }
+  const fitThighs = (abduction: number): Record<LimbStationId, LimbSection> => {
+    const sin = Math.sin((abduction * Math.PI) / 180)
+    const cos = Math.cos((abduction * Math.PI) / 180)
+    const axis = (along: number): number => hipJointSpacing / 2 + along * sin
+    const out = { ...freeThigh }
+    const crotchAxis = axis(crotch.at * thigh)
+    const crotchBreadth = Math.min(crotch.breadth, stationOf('torso.hips').breadth / 2 - clearance)
+    const medial = crotchAxis - clearance - crotchBreadth / 2
+    const pressed = crotchBreadth < crotch.breadth ? crotchAt(crotchBreadth, crotch) : crotch
+    const crotchDepth = Math.min(pressed.depth, crotchDepthOfHips * stationOf('torso.hips').depth)
+    const fitted = crotchDepth < pressed.depth ? { ...pressed, depth: crotchDepth, girth: superellipsePerimeter(crotchBreadth, crotchDepth, pressed.shape) } : pressed
+    if (fitted !== crotch || medial !== 0) out.proximal = { ...fitted, at: crotch.at, medial }
+    // one rule for the whole zone where the inner thighs press: a thigh section beside the other one lies on its axis (the hip joint spacing apart, the legs at the stance angle) and its
+    // inner edge may not pass the midline (`clearance` off it), so its breadth is at most twice the distance of the axis to the midline there (the sections are cut horizontally, over the
+    // cosine of the tilt). A pressed section trades breadth for depth at its sourced girth, as the crotch does, and no station is broader than the one above it: tissue pressed out at
+    // the crotch does not swell again below it. Before, only the crotch was fitted and the mid thigh (0.9 of the free crotch, wider than the pressed one) crossed the midline
+    let ceiling = out.proximal.breadth
+    for (const st of ['mid', 'distal'] as const) {
+      const free = out[st]
+      const limit = Math.min(ceiling, 2 * cos * (axis(free.at * thigh) - clearance))
+      if (limit < free.breadth) out[st] = { ...crotchAt(limit, free), at: free.at }
+      ceiling = out[st].breadth
+    }
+    return out
+  }
+  // the reference stance's angle for a knee of this breadth: the first stop to meet the other leg
+  const meetAt = (knee: number): number =>
+    Math.max(
+      ...[{ depth: thighSections.distal.at * thigh, half: Math.max(knee, kneeBone) / 2 }, ...stops.slice(1)].map(
+        (p) => (Math.asin(Math.max(-1, Math.min(1, (p.half + contactClearance! - hipJointSpacing / 2) / p.depth))) * 180) / Math.PI,
+      ),
+    )
+  // the knee the stance meets is the fitted one (pressed under the mid thigh when the soft thighs press), and fitting depends on the angle: the angle where the two agree, between the
+  // free knee's (the widest it can be) and the condyles' (the narrowest), by bisection
+  let legRestAbduction = legRestAbductionOf({ hipJointSpacing, heelSpacing: estimates.sections.legRest.heelSpacing * scale, thigh, shank })
+  if (stance === 'reference') {
+    let hi = meetAt(freeThigh.distal.breadth)
+    let lo = meetAt(0)
+    for (let i = 0; i < 60 && hi - lo > 1e-12; i++) {
+      const mid = (lo + hi) / 2
+      if (meetAt(fitThighs(mid).distal.breadth) > mid) lo = mid
+      else hi = mid
+    }
+    legRestAbduction = hi
+  }
+  Object.assign(thighSections, fitThighs(legRestAbduction))
   const stanceSin = Math.sin((legRestAbduction * Math.PI) / 180)
   // the axis of the thigh (hip joint to knee) is this far from the midline at `along` under the hip joint
   const axisAt = (along: number): number => hipJointSpacing / 2 + along * stanceSin
-  const crotchAxis = axisAt(crotch.at * thigh)
-  const crotchBreadth = Math.min(crotch.breadth, stationOf('torso.hips').breadth / 2 - clearance)
-  const medial = crotchAxis - clearance - crotchBreadth / 2
-  const pressed = crotchBreadth < crotch.breadth ? crotchAt(crotchBreadth, crotch) : crotch
-  const crotchDepth = Math.min(pressed.depth, crotchDepthOfHips * stationOf('torso.hips').depth)
-  const fitted = crotchDepth < pressed.depth ? { ...pressed, depth: crotchDepth, girth: superellipsePerimeter(crotchBreadth, crotchDepth, pressed.shape) } : pressed
-  if (fitted !== crotch || medial !== 0) thighSections.proximal = { ...fitted, at: crotch.at, medial }
-  // one rule for the whole zone where the inner thighs press: a thigh section beside the other one lies on its axis (the hip joint spacing apart, the legs at the stance angle) and its
-  // inner edge may not pass the midline (`clearance` off it), so its breadth is at most twice the distance of the axis to the midline there (the sections are cut horizontally, over the
-  // cosine of the tilt). A pressed section trades breadth for depth at its sourced girth, as the crotch does, and no station is broader than the one above it: tissue pressed out at
-  // the crotch does not swell again below it. Before, only the crotch was fitted and the mid thigh (0.9 of the free crotch, wider than the pressed one) crossed the midline
   const stanceCos = Math.cos((legRestAbduction * Math.PI) / 180)
-  let ceiling = thighSections.proximal.breadth
-  for (const st of ['mid', 'distal'] as const) {
-    const free = thighSections[st]
-    const limit = Math.min(ceiling, 2 * stanceCos * (axisAt(free.at * thigh) - clearance))
-    if (limit < free.breadth) thighSections[st] = { ...crotchAt(limit, free), at: free.at }
-    ceiling = thighSections[st].breadth
-  }
   const headLength = v('headLength')
   const headBreadth = v('headBreadth')
   const jointTable = sideOf(S.joints) as Readonly<Record<JointSizeId, number>>
@@ -732,6 +821,33 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   forearmSections.proximal = wideAlong(forearmSections.proximal, 'depth', boneEnd('elbow'))
   forearmSections.distal = wideAlong(forearmSections.distal, 'breadth', boneEnd('wrist'))
   thighSections.distal = wideAlong(thighSections.distal, 'breadth', boneEnd('knee'))
+  // the frontal outline under the hips never widens again: the sourced hip breadth is the widest of the lower body standing ("widest over the trochanters and tissue", ANSUR II
+  // hipbreadth), and a thigh tapers from the gluteal furrow to the knee (thighcircumference > lowerthighcircumference). A thigh station centred on its axis stood out of that line: the
+  // leg at the stance angle carries the axis out (8 to 9 mm at the mid thigh), so the mid thigh stood 3 to 9 mm wider than the hips and the outline went in under the hips and out again
+  // (boneco/silhueta/estacoes.md). The section keeps its sourced girth and its inner edge (the gap between the thighs, never inside the clearance off the midline): its outer edge comes in
+  // to the line from the station above it (the furrow, at most the hips) to the knee station, and it is pressed between the two edges (breadth for depth at the same girth, as the crotch
+  // is). The thigh narrows along its length, from the gluteal furrow to the knee, as the girths do (thighcircumference, the declared mid-thigh share, lowerthighcircumference): held at
+  // the furrow's outline instead, the leg ran vertical from the hips to the mid thigh and the legs read as blocks (boneco/silhueta/LEIA.md, rodada 2). Moving the whole section in instead closed the
+  // gap between a thin body's thighs under the crotch and turned its front into the crotch sharper than the sourced radius (g1, thin_f 1.83 cm against 2 cm).
+  // Muscle is the exception, by the source: the strong step puts the survey's muscle on the thigh girth (body.muscle thighCirc, x 1.09) and none on the hip breadth, which that proxy
+  // group's data could not tell from fat (anthropometry.json body.muscle). The outline holds the section as it is without the muscle; the muscle's share of its half breadth stands out
+  // beyond it (the vastus lateralis), so a stronger thigh is broader, never pressed narrower than the medium one.
+  // The mid thigh only: the knee's section is at least the bone end's breadth (the femoral condyles, `wideAlong`), which no outline narrows
+  {
+    const outer = (st: LimbSection): number => axisAt(st.at * thigh) - (st.medial ?? 0) + st.breadth / (2 * stanceCos)
+    const { proximal, distal } = thighSections
+    const muscle = 1 + ((body.muscle[sex].thighCirc ?? 1) - 1) * muscleStep * clamp01((age - 12) / 6)
+    const s = thighSections.mid
+    const axis = axisAt(s.at * thigh)
+    const half = s.breadth / (2 * stanceCos)
+    const cap = Math.min(stationOf('torso.hips').breadth / 2, outer(proximal))
+    const limit = lerp(cap, outer(distal), (s.at - proximal.at) / (distal.at - proximal.at)) + half * (1 - 1 / muscle)
+    if (axis - (s.medial ?? 0) + half > limit) {
+      const inner = Math.max(clearance, axis - (s.medial ?? 0) - half)
+      const width = limit - inner
+      thighSections.mid = { ...crotchAt(width * stanceCos, s), at: s.at, medial: axis - (limit + inner) / 2 }
+    }
+  }
   shankSections.proximal = wideAlong(shankSections.proximal, 'breadth', boneEnd('knee'))
   // the hip sits at the height the abducted legs give (cosine of the angle over the straight leg)
   const hipHeight = ankleHeight + (shank + thigh) * Math.cos((legRestAbduction * Math.PI) / 180)
@@ -755,6 +871,30 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   }
   const torso = {} as Record<TorsoLevelId, TorsoSection>
   for (const id of TORSO_LEVEL_IDS) torso[id] = level(id)
+  // the frontal outline of the trunk from the chest to the hips is one shape-preserving curve (the monotone cubic the mannequin draws it with) through the levels that have a sourced SKIN
+  // breadth (chest, waist and hips: ANSUR II breadths and girths). The lower ribs (a declared ratio of the chest, no survey reads it) and the iliac crest (the bone calliper) have none:
+  // their breadth lies on the line between their two sourced neighbours (chest and waist, waist and hips), so it is between them and the curve through all the levels stays monotone
+  // wherever the sourced ones are. Each of them was its own number before, and the outline passed through it: the full bodies went in at the lower ribs (the chest's ratio, which does not
+  // take the abdominal fat the waist takes) and at the crest (bone plus the tissue over it, 18 mm narrower than the waist and the hips of the full man), so the side of the trunk zigzagged
+  // (boneco/silhueta/estacoes.md). The crest's skin is still never inside its bone and the sourced tissue over it (`skinTissue`): that is a floor, not a station
+  // The crest's depth is no survey's either (a declared ratio of the waist's): it lies on the line between the sourced depths of the waist and the hips (ANSUR II waistdepth,
+  // buttockdepth), split front and back by the level's declared share. The ratio put a full woman's belly 5 % deeper at the crest than at the waist and deeper than her buttocks, a bulge
+  // of its own in front between the two (the crest guard's peak, mannequin-lower-trunk-shading). The lower ribs keep their declared depth: in a woman it is what parts the bust from the
+  // belly (the chest depth includes the breast, ANSUR II chestdepth)
+  {
+    const between = (id: 'iliacCrest' | 'underbust', of: (l: TorsoSection) => number): number => {
+      const [below, above] = id === 'iliacCrest' ? [torso.hips, torso.waist] : [torso.waist, torso.chest]
+      return lerp(of(below), of(above), (torso[id].height - below.height) / (above.height - below.height))
+    }
+    for (const id of ['iliacCrest', 'underbust'] as const) {
+      const l = torso[id]
+      const breadth = Math.max(between(id, (s) => s.breadth), id === 'iliacCrest' ? l.breadth : 0)
+      const depth = id === 'iliacCrest' ? Math.min(breadth, between(id, (s) => s.depth)) : l.depth
+      const front = id === 'iliacCrest' ? depth * (l.front / l.depth) : l.front
+      const back = depth - front
+      torso[id] = { ...l, breadth, depth, front, back, girth: torsoPerimeter(breadth, front, back, l.shape) }
+    }
+  }
   // the front of the chest: the nipple span is a share of the chest girth by sex; a woman's breast base grows with the BMI (held at the sourced range) and its projection with
   // the base; both rise from the clavicle at the sternal notch; a man's pectoral reaches the anterior axillary line; under `fromAge` the chest is flat
   const nippleToMidline = (sideOf(S.chestFront.nippleSpanOfChestCirc) * torso.chest.girth) / 2
@@ -839,6 +979,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
       breadth: measureOf('footBreadth', bone),
       heelHeight: ankleHeight * S.foot.heelHeightOfAnkleHeight,
       instepHeight: ankleHeight * S.foot.instepHeightOfAnkleHeight,
+      medialReach: measureOf('bimalleolar', bone) / 2,
     },
     joints,
   }
@@ -869,6 +1010,8 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     age,
     build,
     muscularity,
+    fatDistribution,
+    stance,
     ankleHeight,
     shank,
     thigh,

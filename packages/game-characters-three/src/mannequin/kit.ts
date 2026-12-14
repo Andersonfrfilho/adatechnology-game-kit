@@ -65,8 +65,8 @@ export const createKit = (THREE: Three, colors: MannequinColors) => {
   }
   const Y = new THREE.Vector3(0, 1, 0)
   /** A cylinder across the joint, along the hinge `axis`. */
-  const barrel = (parent: THREE_NS.Object3D, axis: V3, diameter: number, length: number, name: string): THREE_NS.Mesh => {
-    const made = mesh(parent, new THREE.CylinderGeometry(diameter / 2, diameter / 2, length, 20, 1), 'joint', [0, 0, 0], name)
+  const barrel = (parent: THREE_NS.Object3D, axis: V3, diameter: number, length: number, name: string, position: V3 = [0, 0, 0]): THREE_NS.Mesh => {
+    const made = mesh(parent, new THREE.CylinderGeometry(diameter / 2, diameter / 2, length, 20, 1), 'joint', position, name)
     made.quaternion.setFromUnitVectors(Y, new THREE.Vector3(...axis).normalize())
     made.userData.joint = { kind: 'barrel', diameter, length }
     return made

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ANTHROPOMETRY_REFERENCE } from '../src/body/anthropometry'
 import estimates from '../src/skeleton/estimates.json'
 import { bmiOfBody, bodyMeasuresOf, buildOfBmi, extentsOf } from '../src/skeleton/measures'
-import type { BodyMeasures } from '../src/skeleton/measures'
+import type { BodyMeasures, Stance } from '../src/skeleton/measures'
 import { AGE_GROUPS, BUILDS, MUSCULARITIES, SEXES } from './helpers/body-section-guards'
 
 /**
@@ -14,10 +14,10 @@ import { AGE_GROUPS, BUILDS, MUSCULARITIES, SEXES } from './helpers/body-section
  */
 /** The stature the adult stance width is read at: the stance scales with the stature over this. */
 const referenceOf = (m: BodyMeasures): number => ANTHROPOMETRY_REFERENCE.body.referenceStatureMm[m.sex] / 1000
-const bodies = function* (): Generator<{ readonly label: string; readonly m: BodyMeasures }> {
+const bodies = function* (stance: Stance = 'natural'): Generator<{ readonly label: string; readonly m: BodyMeasures }> {
   for (const sex of SEXES) for (const group of AGE_GROUPS) for (const build of BUILDS) for (const muscularity of MUSCULARITIES) {
     const stature = group.years < 12 ? 1.3 : sex === 'male' ? 1.756 : 1.628
-    yield { label: `${sex} age${group.years} b${build} ${muscularity}`, m: bodyMeasuresOf({ stature, sex, age: group.years, build, muscularity }) }
+    yield { label: `${sex} age${group.years} b${build} ${muscularity}`, m: bodyMeasuresOf({ stature, sex, age: group.years, build, muscularity, stance }) }
   }
 }
 
@@ -42,8 +42,8 @@ describe('thighs from the crotch to the knee', () => {
     expect(failed.slice(0, 10)).toEqual([])
   })
 
-  it('stand at the angle the sourced stance gives: the ankles 17 cm apart (scaled by stature), capped at +-2 degrees', () => {
-    for (const { label, m } of bodies()) {
+  it('stand, in the natural stance, at the angle the sourced stance gives: the ankles 17 cm apart (scaled by stature), capped at +-2 degrees', () => {
+    for (const { label, m } of bodies('natural')) {
       const heelSpacing = estimates.sections.legRest.heelSpacing * (m.stature / referenceOf(m))
       const leg = m.thigh + m.shank
       const want = (Math.asin((heelSpacing - m.hipJointSpacing) / 2 / leg) * 180) / Math.PI
@@ -51,12 +51,12 @@ describe('thighs from the crotch to the knee', () => {
     }
   })
 
-  it('open at the knee by the gap the sourced stance gives: the centre spacing 15 to 18.1 cm (heels, hip joints) less the lower-thigh circle', () => {
+  it('open at the knee, in the natural stance, by the gap the sourced stance gives: the centre spacing 15 to 18.1 cm (heels, hip joints) less the lower-thigh circle', () => {
     // fonte-vao-coxas.md section 4: the gap at the knee is the centre spacing of the knees less the thigh breadth there; the spacing lies between the heel spacing of a quiet stance
     // (15 to 18 cm, McIlroy and Maki 1997; Appl Sci 2025) and the hip joint spacing (17.4 to 18.1 cm, Hara 2016; Knee 2012); the breadth is at most the circle of the sourced
     // lower-thigh circumference (ANSUR II lowerthighcircumference), and the kit's own knee section the least
     const failed: string[] = []
-    for (const { label, m } of bodies()) {
+    for (const { label, m } of bodies('natural')) {
       const t = m.sections.thigh.distal
       const centres = m.hipJointSpacing + 2 * t.at * m.thigh * Math.sin((m.legRestAbduction * Math.PI) / 180)
       const gap = centres - t.breadth
@@ -69,6 +69,29 @@ describe('thighs from the crotch to the knee', () => {
       const low = 0.15 * scale - t.girth / Math.PI
       const high = 0.181 * scale - t.breadth
       if (!(gap >= Math.max(0, low) - 1e-9 && gap <= high + 1e-9)) failed.push(`${label}: knee gap ${(gap * 100).toFixed(1)} cm outside ${(Math.max(0, low) * 100).toFixed(1)}-${(high * 100).toFixed(1)}`)
+    }
+    expect(failed.slice(0, 10)).toEqual([])
+  })
+
+  it('stand, in the reference stance, with the feet together: the legs come in until the first of the knees, calves, ankles or feet meets the other leg skin to skin, and none crosses into it', () => {
+    // the owner's reference pose (2026-12-14): an anatomy plate's stance, the feet together. The stops are the hard or nearly hard pairs: the knee (its section, at least the femoral
+    // condyles), the shank's stations, the ankle (at least the malleoli) and the foot, flat under the ankle, reaching in to the medial malleolus at most. Skin to skin is the contact clearance off the
+    // midline per side (the same as the thighs' at the crotch from BMI 22: a web of two skins).
+    const contact = estimates.sections.legRest.clearanceByBmi.clearance[1]!
+    const failed: string[] = []
+    for (const { label, m } of bodies('reference')) {
+      const sin = Math.sin((m.legRestAbduction * Math.PI) / 180)
+      const { thigh: t, shank: k, foot, joints } = m.sections
+      const stops = [
+        { name: 'knee', along: t.distal.at * m.thigh, half: Math.max(t.distal.breadth, joints.knee) / 2 },
+        ...(['proximal', 'mid', 'distal'] as const).map((st) => ({ name: `shank ${st}`, along: m.thigh + k[st].at * m.shank, half: k[st].breadth / 2 })),
+        { name: 'ankle', along: m.thigh + m.shank, half: Math.max(k.distal.breadth, joints.ankle) / 2 },
+        { name: 'foot', along: m.thigh + m.shank, half: Math.min(foot.breadth / 2, foot.medialReach) },
+      ]
+      // the gap of each stop's inner edge to the midline: never under the contact (crossing into the other leg), and the contact for the first that meets
+      const gaps = stops.map((p) => ({ name: p.name, gap: m.hipJointSpacing / 2 + p.along * sin - p.half }))
+      const least = gaps.reduce((a, g) => (g.gap < a.gap ? g : a))
+      if (Math.abs(least.gap - contact) > 1e-6) failed.push(`${label}: the first stop (${least.name}) stands ${(least.gap * 1000).toFixed(2)} mm off the midline, not at the contact ${(contact * 1000).toFixed(2)} mm`)
     }
     expect(failed.slice(0, 10)).toEqual([])
   })

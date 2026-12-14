@@ -1,7 +1,7 @@
 import { applyStencil, unpackStencil } from '@adatechnology/game-shapes'
 import type { Stencil } from '@adatechnology/game-shapes'
 
-import { ringPoint, smooth, smoother } from './loft'
+import { monotone, ringPoint, smooth, smoother } from './loft'
 import type { Ring } from './loft'
 import { LEVELS, MC, NC, SADDLE, cageLayout, topologyKey } from './pelvis-topology'
 import { PELVIS_STENCILS } from './pelvis-stencils.generated'
@@ -631,11 +631,22 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   // x and in z, shift in x, z, y); the Jacobian of the measures in those parameters is read straight from the stencil rows of the extremes, and the small dense systems (x, z and y
   // apart: the affine does not mix them) are solved at once. The cleft and the slide of the thigh rows are the only non-linear parts and are small: 3 or 4 steps reach 0.01 mm.
   // Each step subdivides only the measured rows (the trunk's, the left thigh's crotch, mid and distal rows and the column stretches the slides read).
-  type Target = { readonly rows: readonly number[]; readonly cage: readonly number[]; readonly y: number; readonly breadth: number; readonly depth: number; readonly cx: number; readonly cz: number; readonly flatY: boolean; readonly thigh: boolean }
+  // `breadthOnly`: a ring held only to its breadth (its depth, centre and height are the subdivision's): the split ring
+  type Target = { readonly rows: readonly number[]; readonly cage: readonly number[]; readonly y: number; readonly breadth: number; readonly depth: number; readonly cx: number; readonly cz: number; readonly flatY: boolean; readonly thigh: boolean; readonly breadthOnly?: boolean }
   const targets: Target[] = []
   for (const r of [...stationRowsT, ...shapedRowsT]) {
     const s = section(trunkYs[r]!)
     targets.push({ rows: trunkRows[finalRow(r)]!, cage: Array.from({ length: MC }, (_, j) => layout.T(r, j)), y: trunkYs[r]!, breadth: s.breadth, depth: s.depth, cx: 0, cz: s.cz ?? 0, flatY: r > 0, thigh: false })
+  }
+  // the split ring measures nothing, but the frontal outline passes it between rings held to their breadth (the hips, the thighs' crotch and mid rings): left to the subdivision it fell
+  // 1.5 to 2.2 mm inside them, the one notch of the side of the hip seen from the front (boneco/silhueta/estacoes.md). It is held to the outline there: the monotone curve through the
+  // outer edges of those rings (the hips' half breadth, the thighs' outer edges), the curve the measures keep from widening again under the hips
+  {
+    const r = rowsT - 1
+    const s = section(trunkYs[r]!)
+    const outer = (ring: Ring): number => hx + (ring.cx ?? 0) + ring.breadth / 2
+    const outline = monotone([hy + mid.y, crotchY, hipsY], [outer(mid), outer(crotchRing), hips.breadth / 2])
+    targets.push({ rows: trunkRows[finalRow(r)]!, cage: Array.from({ length: MC }, (_, j) => layout.T(r, j)), y: trunkYs[r]!, breadth: 2 * outline(trunkYs[r]!), depth: s.depth, cx: 0, cz: s.cz ?? 0, flatY: false, thigh: false, breadthOnly: true })
   }
   const thighTarget = (ring: Ring, row: number, cageRing: number, flatY: boolean): Target => ({ rows: thighRows[0]![outRow(row)]!, cage: Array.from({ length: NC }, (_, k) => layout.L(0, cageRing, k)), y: hy + ring.y, breadth: ring.breadth, depth: ring.depth, cx: hx + (ring.cx ?? 0), cz: hz + (ring.cz ?? 0), flatY, thigh: true })
   targets.push(thighTarget(crotchRing, crotchRow, 1, true), thighTarget(mid, finalRow(2), 2, true), thighTarget(distal, distalRow, rowsL, false))
@@ -727,7 +738,7 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     })
     const errors = targets.map((t, i) => {
       const { x0, x1, z0, z1, rawY } = ext[i]!
-      return Math.max(Math.abs(pos[x1 * 3]! - pos[x0 * 3]! - t.breadth), Math.abs(pos[z1 * 3 + 2]! - pos[z0 * 3 + 2]! - t.depth), t.flatY ? Math.abs(rawY - t.y) : 0)
+      return Math.max(Math.abs(pos[x1 * 3]! - pos[x0 * 3]! - t.breadth), t.breadthOnly ? 0 : Math.abs(pos[z1 * 3 + 2]! - pos[z0 * 3 + 2]! - t.depth), t.flatY ? Math.abs(rawY - t.y) : 0)
     })
     residuals.push(Math.max(...errors))
     if (residuals[pass]! < FIT_TOLERANCE || pass === FIT_PASSES) break
@@ -786,6 +797,15 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
         Az[(T + i) * 2 * T + T + u] = w1[u]!
       }
       bz[T + i] = t.cz - (pos[z1 * 3 + 2]! + pos[z0 * 3 + 2]!) / 2
+      if (t.breadthOnly) {
+        // no z equations: the ring's z scale and shift stay 0
+        for (const row of [i, T + i]) {
+          Az.fill(0, row * 2 * T, (row + 1) * 2 * T)
+          bz[row] = 0
+        }
+        Az[i * 2 * T + i] = 1
+        Az[(T + i) * 2 * T + T + i] = 1
+      }
       if (t.flatY) {
         w1.fill(0)
         wc.fill(0)
