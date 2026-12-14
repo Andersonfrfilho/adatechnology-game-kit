@@ -64,6 +64,8 @@ export interface Support {
   tears?: true
   /** Hit points of the joint (`JointSpec.strength`; default the kind's): a part set in the ground holds as its buried base does (`embedmentStrength`). */
   strength?: number
+  /** The part needs this support (`JointSpec.required`): it stands only while one support with each of its keys carries it (a rafter's `foot` and `head`). */
+  required?: string
 }
 
 export interface RoofPane {

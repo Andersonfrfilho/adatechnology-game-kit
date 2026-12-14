@@ -874,8 +874,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   let ufParent = new Int32Array(0)
   let supportedRoot = new Uint8Array(0)
   let bendingScratch = new Float64Array(0)
-  const edgeLists: Array<Array<{ on: number; directed: boolean }>> = []
-  const edgePool: Array<{ on: number; directed: boolean }> = []
+  const edgeLists: Array<Array<{ on: number; directed: boolean; required: string | undefined }>> = []
+  const edgePool: Array<{ on: number; directed: boolean; required: string | undefined }> = []
   const throughLists: Array<Array<{ at: Vec3; mass: number; over: number }>> = []
   const throughPool: Array<{ at: Vec3; mass: number; over: number }> = []
   const ufFind = (i: number): number => {
@@ -952,6 +952,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         id: j.id ?? `${j.a}~${j.b}`, a: j.a, b: j.b, kind: j.kind, strength: j.strength ?? def.strength, tools: j.tools ?? [...def.tools], seconds: j.seconds ?? def.seconds,
         bears: j.bears ?? (structural(j.a) && structural(j.b)),
         tears: j.tears ?? false,
+        ...(j.required !== undefined ? { required: j.required } : {}),
       }
     })
     return out
@@ -1487,13 +1488,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const list = (edges[i] ??= [])
       list.length = 0
       for (const j of o.byPart.get(parts[i].spec.id)!) {
-        if (j.st.open || !j.bears) continue
+        // a support the part needs (`JointSpec.required`) bears by contact: it keeps carrying while both parts stand, its fastening torn or not
+        const required = j.spec.required as string | undefined
+        if ((j.st.open && required === undefined) || !j.bears) continue
         const k = restsOn(o, j, i)
         if (k < 0) continue
-        const edge = (edgePool[edgesUsed] ??= { on: 0, directed: false })
+        const edge = (edgePool[edgesUsed] ??= { on: 0, directed: false, required: undefined })
         edgesUsed++
         edge.on = k
         edge.directed = directed(j)
+        edge.required = required
         list.push(edge)
       }
     }

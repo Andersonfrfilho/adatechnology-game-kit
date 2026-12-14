@@ -96,3 +96,24 @@ describe('a roof patch is its own slice of the slope, as heavy as its tiles (eve
     }
   })
 })
+
+describe('the load path of a gable roof', () => {
+  const cases: Array<[string, () => Built]> = [
+    ['single storey (masonry)', () => generated('single_storey_a')],
+    ['wood frame house (posts on the ceiling joists)', () => buildStructure(rectangularHouse({ width: 8, depth: 6, construction: woodFrameConstruction() }))],
+  ]
+  for (const [name, structureOf] of cases) it(`${name}: the ridge stands on posts and each rafter rests on the wall plate and on the ridge, not the ridge on the rafters`, () => {
+    const { parts, supports } = structureOf()
+    const on = (id: string): string[] => supports.filter((s) => s.part === id && s.bears !== false).map((s) => s.on)
+    const posts = on('ridge')
+    expect(posts.length).toBeGreaterThan(3)
+    for (const post of posts) for (const base of on(post)) expect(parts.find((p) => p.id === base)?.role, `${post} on ${base}`).not.toBe('partition')
+    expect(posts.every((id) => id.startsWith('ridge_post_') && on(id).length === 1)).toBe(true)
+    const rafters = parts.filter((p) => p.id.startsWith('rafter_'))
+    expect(rafters.length).toBeGreaterThan(0)
+    for (const rafter of rafters) {
+      expect(on(rafter.id), rafter.id).toContain('ridge')
+      expect(on(rafter.id).some((id) => id.startsWith('plate_')), rafter.id).toBe(true)
+    }
+  })
+})

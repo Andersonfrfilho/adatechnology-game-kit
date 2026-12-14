@@ -42,10 +42,11 @@ export class StructureBuilder {
     return part
   }
 
-  rest(part: StructurePart | string, on: StructurePart | string, joint: JointKind): void {
+  /** `part` rests on `on`; with `required` it needs that support (`Support.required`). */
+  rest(part: StructurePart | string, on: StructurePart | string, joint: JointKind, required?: string): void {
     const id = typeof part === 'string' ? part : part.id
     const base = typeof on === 'string' ? on : on.id
-    this.supports.push({ part: id, on: base === GROUND ? GROUND : base, joint })
+    this.supports.push({ part: id, on: base === GROUND ? GROUND : base, joint, ...(required ? { required } : {}) })
   }
 
   has(id: string): boolean {
