@@ -159,6 +159,12 @@
           "bmi": [21.75, 27.5, 32.5],
           "female": [0.0108, 0.0199, 0.0241],
           "male": [0.0076, 0.0145, 0.0214],
+          "growth": {
+            "ages": [6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5, 13.5, 14.5, 15.5, 16.5, 17.5],
+            "male": [4.427, 5.029, 5.586, 6.074, 6.502, 6.832, 7.158, 7.656, 8.372, 9.082, 9.687, 10.242],
+            "female": [4.983, 5.94, 7.052, 8.293, 9.454, 10.432, 11.319, 12.222, 13.121, 13.949, 14.698, 15.381],
+            "reason": "the tissue above is an adult's (metres per side); a child's is that times its suprailiac skinfold over the one at 17 of the same sex. Suprailiac skinfold medians (LMS M, mm, Holtain calliper, horizontal fold 2 cm above the iliac crest), Cicek, Ozturk, Unalan, Bayat, Kurtoglu 2014, J Pak Med Assoc 64(10):1154, Table 1A, 4285 schoolchildren of Kayseri aged 6 to 17; cohorts are chronological (6.00 to 6.99 is 6), so each sits at its middle (6.5 ... 17.5), held at the ends. The skinfolds at 17 against the adult tissue of the normal class (15.4 / 10.8 mm women, 10.2 / 7.6 mm men) are 0.70 and 0.74 of a fold per millimetre of tissue alike, so the ratio carries. Without it a child of 6 wore an adult's 9 mm over each crest on a 179 mm pelvis, 7 mm over the skin breadth the child survey reads 1 cm under the crest (SN77 waist breadth at the umbilicus; boneco/silhueta/LEIA.md)"
+          },
           "reason": "ANSUR II bicristalbreadth is taken with the calliper pressed through the tissue to the bone (anatomia/boneco/F4/T1.3d-bacia-por-sexo.md 1c): it is the bone breadth, not the skin's. The skin over the crest is that plus the soft tissue over the crest on each side (metres per side), by the adult-equivalent BMI at the middles of the normal, overweight and obese classes, held at the ends (no extrapolation). Women: total subcutaneous thickness at the 'hip' site, 10.8 / 19.9 / 24.1 mm, ultrasound, 6270 images (Annunziata 2025, J Transl Med, PMC11869708; T1.3d section 4: site read as suprailiac, the supplement that names it not opened). Men: the study has no hip site; DERIVED as the women's value times the men to women ratio of the same study's abdomen site in the same class (12.3/17.5, 22.2/30.4, 40.0/45.0). Confidence: medium for women, low for men"
         }
       },
@@ -323,7 +329,6 @@
       "neckBaseCirc": "neckCirc",
       "shoulderCirc": "bideltoid",
       "biacromial": "bideltoid",
-      "hipBreadth": "bicristal",
       "buttockDepth": "chestDepth",
       "buttockCirc": "waistCirc",
       "waistDepth": "chestDepth",

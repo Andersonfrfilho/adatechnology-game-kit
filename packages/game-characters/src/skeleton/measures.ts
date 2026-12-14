@@ -340,7 +340,13 @@ type StationSpec = {
   readonly depthRatio?: Readonly<Record<Sex, number>>
   readonly exponentOf?: string
   /** The soft tissue over a bone breadth per side, by the adult-equivalent BMI (held at the ends): the sourced breadth is then the calliper's, pressed to the bone, and the skin is that plus twice this. */
-  readonly skinTissue?: { readonly bmi: readonly number[]; readonly female: readonly number[]; readonly male: readonly number[] }
+  readonly skinTissue?: {
+    readonly bmi: readonly number[]
+    readonly female: readonly number[]
+    readonly male: readonly number[]
+    /** The tissue of the young over the adult's: a skinfold of the site by age (sex rows), over its last value. */
+    readonly growth: { readonly ages: readonly number[]; readonly female: readonly number[]; readonly male: readonly number[] }
+  }
 }
 const stationSpecs = sectionTable.stations as unknown as Readonly<Record<string, StationSpec>>
 const childAnchor = sectionTable.childAnchor as unknown as Readonly<Record<string, string>>
@@ -626,7 +632,8 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     } else if (spec.exponentOf) {
       // the depth is the declared one: it never exceeds the sourced breadth (a pelvis is broader than deep)
       const caliper = v(spec.breadth!)
-      const tissue = spec.skinTissue ? lerpKeys(spec.skinTissue.bmi, spec.skinTissue[sex], who.bmi) : 0
+      const grown = (g: NonNullable<StationSpec['skinTissue']>['growth']): number => lerpKeys(g.ages, g[sex], age) / g[sex][g[sex].length - 1]!
+      const tissue = spec.skinTissue ? lerpKeys(spec.skinTissue.bmi, spec.skinTissue[sex], who.bmi) * grown(spec.skinTissue.growth) : 0
       const breadth = caliper + 2 * tissue
       out = torsoCross(breadth, Math.min(breadth, stationOf(spec.depthOf!).depth * sideOf(spec.depthRatio!)), stationOf(spec.exponentOf).shape, backShare)
       if (spec.skinTissue) out = { ...out, caliperBreadth: caliper }
