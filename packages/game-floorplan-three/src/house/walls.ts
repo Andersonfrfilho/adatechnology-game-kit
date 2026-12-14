@@ -180,7 +180,7 @@ export function installHouseWalls(K: Kernel, shared: Shared): void {
   }
   /**
    * The lot's wall as the structure builds it (`lot_*` parts), laid like the house's walls: pillars first, then the walls, the ground beams and the bond beams
-   * with their coping (drawn as part of the beam, so it falls with it), each cut by what came before; a bored pile is a cylinder under each pillar.
+   * with their coping (a piece laid on the beam, so it falls with it), each cut by what came before; a bored pile is a cylinder under each pillar.
    */
   function lotMasonry(parts: readonly StructurePart[], looks: ReadonlyMap<string, WallLook>, copings: ReadonlyMap<string, Hex>, houseWalls: readonly Aabb[]): void {
     const from = shared.ctx.occupied.length;
@@ -206,7 +206,9 @@ export function installHouseWalls(K: Kernel, shared: Shared): void {
       if (part.beamKind !== 'bond_beam') continue;
       const [u0, v0, u1, v1] = part.aabb, alongU = u1 - u0 >= v1 - v0, out = LOT_COPING.out, color = copings.get(part.id);
       if (color === undefined) continue;
-      put(5, part, 'plaster', [alongU ? u0 : u0 - out, part.y1, alongU ? v0 - out : v0, alongU ? u1 : u1 + out, part.y1 + LOT_COPING.height, alongU ? v1 + out : v1], color);
+      // a piece of its own laid in mortar on the beam: it reaches past the beam's faces and above it, so a shot and the eye meet the same thing (§12)
+      cursor.group = 'lot'; cursor.pc = pieceRecord(`lot_coping:${part.id}`, 'concrete', null, { floor: part.floor, restsOn: [part.id], holdJoint: 'mortar', tags: ['wall_top'] });
+      lay(5, 'plaster', alongU ? u0 : u0 - out, part.y1, alongU ? v0 - out : v0, alongU ? u1 : u1 + out, part.y1 + LOT_COPING.height, alongU ? v1 + out : v1, color);
     }
     // what of it stands in a wall the house draws (an outbuilding's is no part of the structure) is not drawn
     solids = (solids as WallSolid[]).flatMap((solid) => outsideBoxes(solid.box, houseWalls).map((box) => ({ ...solid, box })));

@@ -57,7 +57,7 @@ const BLAST_RADIUS = 6
 // Recorded again when the eave boards, gables, gutters, hip caps and outbuilding covers came to be pieces of the house: the world holds more parts; and when the
 // soffit and fascia came to hang on the rafters (the cover over them) and a ridge or hip cap on both planes it is bedded on: other joints
 // And when the lot's wall came to be parts of the structure, carried by the plan by default: more parts in the world
-const RECORDED_BLAST_OUTCOME = 'e539fdde56633196f6f8903bef29e6590379efd2'
+const RECORDED_BLAST_OUTCOME = '06a0dfe5369d4f76c030f1eb563b7e574614ee3a'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

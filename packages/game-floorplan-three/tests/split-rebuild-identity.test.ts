@@ -59,8 +59,8 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // rafters (the cover over them) and a ridge or hip cap on both planes it is bedded on (other joints)
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, 'ecb4e1ec1c7f7680726bb6ed5bc1a61368b959026f226c4a861c926d296902f9'],
-    ['sobrado', 2, '3e5ef9c52ecb19866284e7687b1ea344d8a1c23e58f110ec688a9c43f9578d3d'],
+    ['single_storey_a', 1, 'a5a8c1520b6402fd20b5cb4d9bfdd1bd2df3e4acdaadbf8f8523380805d584d'],
+    ['sobrado', 2, 'aa283c1b9085b6054b56e1b3ec076b397039dbcc1f243d15591e6d55b7ea2e5a'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)
