@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import '../../../test-support/canvas-2d'
 import { engine } from '@adatechnology/game-floorplan'
 import { postApocalypticStates, register as registerPostApocalyptic } from '@adatechnology/game-floorplan-post-apocalyptic'
@@ -9,8 +8,30 @@ import { typologies } from './frontage-helpers'
 
 /** Frames of 1/30 s the room runs after the build with nothing hitting it: a piece that has nothing holding it is off the house by then. */
 const SETTLE_FRAMES = 90
+/** The frames are run this many at a time, the event loop free in between (`breathe`). */
+const SETTLE_CHUNK = 15
 /** A template whose storeys start at this many is a tower: built at its lowest, in its normal state only (its own package checks it at height). */
 const TOWER_FLOORS = 10
+/** Longer than the throttle of vitest's task updates and their reply: a build blocks the worker for minutes, and an unread reply times its RPC out (60 s). */
+const BREATH_MS = 250
+
+const breathe = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, BREATH_MS))
+
+/**
+ * Every typology of the engine, by the test file that builds it (`assembly-stands-still-<group>.test.ts`): one file for all of them took ~14 min and ran the
+ * CI's worker out of heap. A file is a process of its own, so each group starts with an empty heap, and CI deals the files to its shards by their time
+ * (`test-support/test-durations.json`). The groups follow the typology packages; the heaviest houses and each tower stand apart.
+ * `assembly-stands-still-coverage.test.ts` fails when a typology is in no group or in two.
+ */
+export const STANDS_STILL_GROUPS = {
+  residential: ['apartment_basic', 'budget_semi_detached', 'apartment_modern', 'budget_slab_house', 'mid_modern_single_storey', 'mid_modern_townhouse', 'single_storey_a', 'townhouse'],
+  'residential-high-end': ['high_end_contemporary', 'mansion'],
+  'residential-tower': ['residential_tower'],
+  'commercial-shops': ['market', 'pharmacy', 'supermarket', 'drugstore', 'gun_shop'],
+  'commercial-public': ['police_station', 'emergency_room', 'school', 'gas_station', 'church', 'metalworks'],
+  'office-tower': ['office_tower'],
+  'rural-post-apocalyptic': ['farm', 'wood_frame_house', 'a_frame_chalet', 'log_cabin', 'shack', 'campsite', 'triage_tent'],
+} as const satisfies Record<string, readonly string[]>
 
 /** The kind of a piece of the house: its id up to the first `:`, without its numbers (`baseboard:wall_0_5:0:3` is a baseboard, `wall_0_4` a wall). */
 const kindOf = (id: string): string => id.split(':')[0]!.replace(/(_\d+)+$/, '')
@@ -24,7 +45,7 @@ const kindOf = (id: string): string => id.split(':')[0]!.replace(/(_\d+)+$/, '')
  *   the triage tent hang on nothing;
  * - the campsite's water tank and the pipe out of it stand on nothing of the structure.
  */
-const FALLS_ON_MAIN: Readonly<Record<string, number>> = {
+export const FALLS_ON_MAIN: Readonly<Record<string, number>> = {
   'residential_tower normal: build fails (RangeError)': 1,
   'office_tower normal: build fails (RangeError)': 1,
   'wood_frame_house normal: lamp': 2,
@@ -49,7 +70,7 @@ const FALLS_ON_MAIN: Readonly<Record<string, number>> = {
 
 typologies()
 registerPostApocalyptic(engine)
-const TEMPLATES = engine.listTemplates()
+export const TEMPLATES = engine.listTemplates()
 
 /**
  * What of one house falls or comes loose with nothing hitting it, built as the houses room builds it: what nothing holds, and every piece of the house that
@@ -63,7 +84,10 @@ async function piecesOff(template: string, state: string, floors: number | undef
     return [`build fails (${error instanceof Error ? error.name : 'error'})`]
   }
   const world = room.world.destruction.world
-  room.step(SETTLE_FRAMES)
+  for (let frame = 0; frame < SETTLE_FRAMES; frame += SETTLE_CHUNK) {
+    await breathe()
+    room.step(SETTLE_CHUNK)
+  }
   const out = new Set<string>()
   for (const { house } of room.module.houses) {
     for (const id of house.structure.unheld) out.add(id)
@@ -75,26 +99,31 @@ async function piecesOff(template: string, state: string, floors: number | undef
   return [...out].sort()
 }
 
-describe('every typology, as the houses room builds it, stands still: nothing falls or comes loose without a hit', () => {
-  const counted = new Map<string, number>()
-  for (const template of TEMPLATES) {
-    const lowest = template.floorRange?.[0] ?? 1, tower = lowest >= TOWER_FLOORS
-    const states = tower ? ['normal'] : ['normal', ...postApocalypticStates]
-    for (const state of states) {
-      it(`${template.id} ${state}`, async () => {
-        const off = await piecesOff(template.id, state, tower ? lowest : undefined)
-        const byKind = new Map<string, string[]>()
-        for (const id of off) {
-          const key = `${template.id} ${state}: ${id.startsWith('build fails') ? id : kindOf(id)}`
-          byKind.set(key, [...(byKind.get(key) ?? []), id])
-        }
-        for (const [key, ids] of byKind) counted.set(key, ids.length)
-        expect([...byKind].filter(([key, ids]) => ids.length > (FALLS_ON_MAIN[key] ?? 0)).map(([key, ids]) => `${key} (${ids.length}): ${ids.slice(0, 6).join(', ')}`)).toEqual([])
-      }, 900000)
+/** The tests of one group of `STANDS_STILL_GROUPS`: each of its typologies in each state, and its part of the debt still owed in full. */
+export function describeStandsStill(group: keyof typeof STANDS_STILL_GROUPS): void {
+  const ids: readonly string[] = STANDS_STILL_GROUPS[group]
+  describe(`${group}: every typology, as the houses room builds it, stands still: nothing falls or comes loose without a hit`, () => {
+    const counted = new Map<string, number>()
+    for (const template of TEMPLATES.filter((candidate) => ids.includes(candidate.id))) {
+      const lowest = template.floorRange?.[0] ?? 1, tower = lowest >= TOWER_FLOORS
+      const states = tower ? ['normal'] : ['normal', ...postApocalypticStates]
+      for (const state of states) {
+        it(`${template.id} ${state}`, async () => {
+          await breathe()
+          const off = await piecesOff(template.id, state, tower ? lowest : undefined)
+          const byKind = new Map<string, string[]>()
+          for (const id of off) {
+            const key = `${template.id} ${state}: ${id.startsWith('build fails') ? id : kindOf(id)}`
+            byKind.set(key, [...(byKind.get(key) ?? []), id])
+          }
+          for (const [key, ids] of byKind) counted.set(key, ids.length)
+          expect([...byKind].filter(([key, ids]) => ids.length > (FALLS_ON_MAIN[key] ?? 0)).map(([key, ids]) => `${key} (${ids.length}): ${ids.slice(0, 6).join(', ')}`)).toEqual([])
+        }, 900000)
+      }
     }
-  }
 
-  it('every counted fall still falls as often: one that falls less lowers its count in FALLS_ON_MAIN', () => {
-    expect(Object.entries(FALLS_ON_MAIN).filter(([key, count]) => (counted.get(key) ?? 0) !== count).map(([key, count]) => `${key}: ${counted.get(key) ?? 0} of ${count}`)).toEqual([])
+    it('every counted fall still falls as often: one that falls less lowers its count in FALLS_ON_MAIN', () => {
+      expect(Object.entries(FALLS_ON_MAIN).filter(([key, count]) => ids.includes(key.split(' ')[0]!) && (counted.get(key) ?? 0) !== count).map(([key, count]) => `${key}: ${counted.get(key) ?? 0} of ${count}`)).toEqual([])
+    })
   })
-})
+}
