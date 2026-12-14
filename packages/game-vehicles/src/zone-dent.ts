@@ -1,4 +1,5 @@
 /** Zone dent field: deterministic vertex displacement inside a zone box. */
+import { discardObject3D } from '@adatechnology/game-shapes-three'
 import type { BufferGeometry, Material, Matrix4, Mesh, Object3D, Vector3 } from './three-types'
 
 import type { DamageZone } from './api'
@@ -397,7 +398,7 @@ export function installZoneDent(kit: Kit) {
       } else {
         // an empty mesh breaks every later raycast over the vehicle
         r.geo.dispose()
-        msh.parent?.remove(msh)
+        discardObject3D(msh)
         if (c.deform?.includes(msh)) c.deform.splice(c.deform.indexOf(msh), 1)
       }
       if (!keep) {
