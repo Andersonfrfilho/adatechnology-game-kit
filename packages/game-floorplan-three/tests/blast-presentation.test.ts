@@ -51,7 +51,8 @@ const BLAST_RADIUS = 6
 // Recorded again when MDF came to bend to its elastic deflection under a blast (failureGPa 3): the furniture panels near the charge break by their own modulus
 // Recorded again when each roof patch came to be a thin slab on its own row up the slope, weighed by its covering (#835), and the drains came to be routed clear of
 // the structure (#839): the house the charge goes off in holds other parts
-const RECORDED_BLAST_OUTCOME = '2bb37d0730a96fedd3bc5c7ef71d58c4b9514d35'
+// Recorded again when the eave boards, gables, gutters, hip caps and outbuilding covers came to be pieces of the house: the world holds more parts
+const RECORDED_BLAST_OUTCOME = '4c3d44e2252a82aab25d2be3cf34e44440ae85ba'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

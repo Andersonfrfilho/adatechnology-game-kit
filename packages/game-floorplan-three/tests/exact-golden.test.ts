@@ -28,6 +28,9 @@ import { physicsOption } from './setup-physics'
  *
  * Recorded again after PRs #835 and #839: #835 lays each roof patch as a thin slab on its own row up the slope, cut along the drawn planes (the four specimens
  * with a roof and the destruction scenes); #839 routes the drains clear of the structure (every house, the destruction scenes). Only `house_barraca` did not change.
+ *
+ * Recorded again when the eave boards, gables, gutters, hip caps, outbuilding covers and every ceiling fitting came to be pieces of the house (the drawn-is-solid
+ * guard): the drawn geometry of the 28 template houses is byte for byte the same; what changed is which piece each vertex range names.
  */
 const FIXTURE = join(process.cwd(), 'tests/fixtures/exact-floorplan.json')
 
