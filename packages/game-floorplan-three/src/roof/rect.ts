@@ -19,17 +19,31 @@ export function installRoofRect(K: Kernel, shared: Shared): void {
     const C = shared.ctx.colors, o = type === 'fiber_cement' ? 0.3 : 0.45, x0 = X0 - (touchesU[0] ? 0 : o), x1 = X1 + (touchesU[2] ? 0 : o), z0 = Z0 - (touchesU[1] ? 0 : o), z1 = Z1 + (touchesU[3] ? 0 : o), dx = x1 - x0, dz = z1 - z0, xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
     const mat = type === 'fiber_cement' ? 'fiber_cement' : 'tile', tp = type === 'fiber_cement' ? 0.2 : 0.5, alongX = dx >= dz, up = [0, 1, 0];
     const Q = (pts: number[][]): void => K.paneTiles(mat, pts, roofColor, type);
-    // every board of the eave is a piece of its own, measured where it is drawn and hung on the one before it: band on the wall, soffit on the band, fascia
-    // on the soffit (the gutter on the fascia), so a shot meets each one and takes nothing else (an outbuilding's walls are no part of the structure: the ground
-    // holds what hangs on them)
+    // every board of the eave is a piece of its own, measured where it is drawn and hung on what holds it: the band on the wall, the soffit and the fascia nailed
+    // to the rafters' tails (the cover over them), the gutter on the fascia, so a shot meets each one and takes nothing else. A band the construction stages
+    // leave out (a slab's edge closes the eave) holds nothing, and a porch's eave has no wall within reach: only the rafters hold its boards. A cover with no
+    // plane of the plan (an outbuilding's) hangs them on the band, and the ground holds what hangs on an outbuilding's walls (no part of the structure)
     const cover = shared.ctx.roofRects.length - 1, fascias: (string | undefined)[] = [];
     const eavePiece = (kind: string, side: number, material: string, extra: Record<string, unknown> = {}): string => {
       const id = `${kind}:${cover}:${side}`;
       cursor.pc = pieceRecord(id, material, null, { holdOn: 'wall', holdReach: EAVE_HOLD_REACH, tags: ['eave'], ...extra });
       return id;
     };
+    // the cover over a point: the plane of the plan under it, else (a plan with no planes: a tent's canvas) the structure's roof nearest it at this eave
+    const coverAt = (x: number, z: number): string | undefined => {
+      if (shared.ctx.noPiece) return undefined;
+      const pane = pieceOfPane(x, z); if (pane) return pane.id;
+      let best: string | undefined, bd = Infinity;
+      for (const p of Object.values(shared.ctx.structureIndex)) {
+        if (p.role !== 'roof' || yb < p.y0 || yb > p.y1 + EAVE_HOLD_REACH) continue;
+        const d = Math.hypot(Math.max(0, p.aabb[0] - x, x - p.aabb[2]), Math.max(0, p.aabb[1] - z, z - p.aabb[3]));
+        if (d < bd || (d === bd && best !== undefined && p.id < best)) { best = p.id; bd = d; }
+      }
+      return best;
+    };
     // a band with no wall nor beam under it (an A-frame's) is fixed to the cover it closes
-    const bandFix = (x: number, z: number): Record<string, unknown> => { const pane = shared.ctx.noPiece ? null : pieceOfPane(x, z); return pane ? { fixedTo: [pane.id] } : {}; };
+    const bandFix = (x: number, z: number): Record<string, unknown> => { const pane = coverAt(x, z); return pane ? { fixedTo: [pane] } : {}; };
+    const onRafters = (x: number, z: number, band: string): Record<string, unknown> => ({ restsOn: [coverAt(x, z) ?? band] });
     // closes the eave: masonry band over the wall (no gap up to the roof), eave soffit and fascia at the edge
     // the band stands round a slab's edge that already closes the eave (built by construction stage), never in it
     // outside the Visor's scene the eave of a cover laid where an earlier one's already runs (two maximal rectangles of one roof overlap) keeps out of it: the two
@@ -52,23 +66,23 @@ export function installRoofRect(K: Kernel, shared: Shared): void {
       const soffitTop = shared.ctx.visorEave ? 0 : EAVE.soffitTop, soffitThickness = shared.ctx.visorEave ? 0.025 : EAVE.soffitThickness;
       if (!touchesU[0]) {
         const bandId = eavePiece('eave_band', 0, 'plaster', bandFix(x0, zm)); band(X0 - wt, yc, Z0 - (touchesU[1] ? 0 : wt), X0, yb, Z1 + (touchesU[3] ? 0 : wt), cf);
-        const soffitId = eavePiece('soffit', 0, 'wood_soft', bandId ? { restsOn: [bandId] } : {}); eave('plain', gx ? x0 + sunk : x0, yb - soffitTop - soffitThickness, gz ? z0 + sunk : z0, X0 - wt, yb - soffitTop, gz ? z1 - sunk : z1, sof);
-        if (!gx) { fascias[0] = eavePiece('fascia', 0, 'wood_hard', soffitId ? { restsOn: [soffitId] } : {}); eave('plain', x0 - tz, yb - EAVE.fasciaBottom, z0 - tz, x0, yb + 0.03, z1 + tz, fas); }
+        eavePiece('soffit', 0, 'wood_soft', onRafters(x0, zm, bandId)); eave('plain', gx ? x0 + sunk : x0, yb - soffitTop - soffitThickness, gz ? z0 + sunk : z0, X0 - wt, yb - soffitTop, gz ? z1 - sunk : z1, sof);
+        if (!gx) { fascias[0] = eavePiece('fascia', 0, 'wood_hard', onRafters(x0, zm, bandId)); eave('plain', x0 - tz, yb - EAVE.fasciaBottom, z0 - tz, x0, yb + 0.03, z1 + tz, fas); }
       }
       if (!touchesU[2]) {
         const bandId = eavePiece('eave_band', 2, 'plaster', bandFix(x1, zm)); band(X1, yc, Z0 - (touchesU[1] ? 0 : wt), X1 + wt, yb, Z1 + (touchesU[3] ? 0 : wt), cf);
-        const soffitId = eavePiece('soffit', 2, 'wood_soft', bandId ? { restsOn: [bandId] } : {}); eave('plain', X1 + wt, yb - soffitTop - soffitThickness, gz ? z0 + sunk : z0, gx ? x1 - sunk : x1, yb - soffitTop, gz ? z1 - sunk : z1, sof);
-        if (!gx) { fascias[2] = eavePiece('fascia', 2, 'wood_hard', soffitId ? { restsOn: [soffitId] } : {}); eave('plain', x1, yb - EAVE.fasciaBottom, z0 - tz, x1 + tz, yb + 0.03, z1 + tz, fas); }
+        eavePiece('soffit', 2, 'wood_soft', onRafters(x1, zm, bandId)); eave('plain', X1 + wt, yb - soffitTop - soffitThickness, gz ? z0 + sunk : z0, gx ? x1 - sunk : x1, yb - soffitTop, gz ? z1 - sunk : z1, sof);
+        if (!gx) { fascias[2] = eavePiece('fascia', 2, 'wood_hard', onRafters(x1, zm, bandId)); eave('plain', x1, yb - EAVE.fasciaBottom, z0 - tz, x1 + tz, yb + 0.03, z1 + tz, fas); }
       }
       if (!touchesU[1]) {
         const bandId = eavePiece('eave_band', 1, 'plaster', bandFix(xm, z0)); band(X0 - (touchesU[0] ? 0 : wt) + (touchesU[0] ? 0 : wt), yc, Z0 - wt, X1 + (touchesU[2] ? 0 : 0), yb, Z0, cf);
-        const soffitId = eavePiece('soffit', 1, 'wood_soft', bandId ? { restsOn: [bandId] } : {}); eave('plain', gx ? X0 - wt + sunk : X0 - wt, yb - soffitTop - soffitThickness, gz ? z0 + sunk : z0, gx ? X1 + wt - sunk : X1 + wt, yb - soffitTop, Z0 - wt, sof);
-        if (!gz) { fascias[1] = eavePiece('fascia', 1, 'wood_hard', soffitId ? { restsOn: [soffitId] } : {}); eave('plain', x0, yb - EAVE.fasciaBottom, z0 - tz, x1, yb + 0.03, z0, fas); }
+        eavePiece('soffit', 1, 'wood_soft', onRafters(xm, z0, bandId)); eave('plain', gx ? X0 - wt + sunk : X0 - wt, yb - soffitTop - soffitThickness, gz ? z0 + sunk : z0, gx ? X1 + wt - sunk : X1 + wt, yb - soffitTop, Z0 - wt, sof);
+        if (!gz) { fascias[1] = eavePiece('fascia', 1, 'wood_hard', onRafters(xm, z0, bandId)); eave('plain', x0, yb - EAVE.fasciaBottom, z0 - tz, x1, yb + 0.03, z0, fas); }
       }
       if (!touchesU[3]) {
         const bandId = eavePiece('eave_band', 3, 'plaster', bandFix(xm, z1)); band(X0 + 0, yc, Z1, X1, yb, Z1 + wt, cf);
-        const soffitId = eavePiece('soffit', 3, 'wood_soft', bandId ? { restsOn: [bandId] } : {}); eave('plain', gx ? X0 - wt + sunk : X0 - wt, yb - soffitTop - soffitThickness, Z1 + wt, gx ? X1 + wt - sunk : X1 + wt, yb - soffitTop, gz ? z1 - sunk : z1, sof);
-        if (!gz) { fascias[3] = eavePiece('fascia', 3, 'wood_hard', soffitId ? { restsOn: [soffitId] } : {}); eave('plain', x0, yb - EAVE.fasciaBottom, z1, x1, yb + 0.03, z1 + tz, fas); }
+        eavePiece('soffit', 3, 'wood_soft', onRafters(xm, z1, bandId)); eave('plain', gx ? X0 - wt + sunk : X0 - wt, yb - soffitTop - soffitThickness, Z1 + wt, gx ? X1 + wt - sunk : X1 + wt, yb - soffitTop, gz ? z1 - sunk : z1, sof);
+        if (!gz) { fascias[3] = eavePiece('fascia', 3, 'wood_hard', onRafters(xm, z1, bandId)); eave('plain', x0, yb - EAVE.fasciaBottom, z1, x1, yb + 0.03, z1 + tz, fas); }
       }
       shared.ctx.eaveFascias = fascias;
     }

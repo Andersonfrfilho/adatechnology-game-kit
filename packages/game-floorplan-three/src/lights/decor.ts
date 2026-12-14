@@ -43,12 +43,15 @@ export function installLightsDecor(K: Kernel, shared: Shared): void {
     // lamp on the outside wall, beside the entrance door
     const pe = R.doors.find(p => p.exterior && p.side === 'front') || R.doors.find(p => p.exterior);
     if (pe && T.outdoor_lamp) {
-      // (a door in no wall, a tent's, has nothing to hang it on: it stood in the air)
+      // a sconce is screwed to a wall of the structure: a door in none (a tent's, whose canvas or drawn walls hold nothing) has nothing to hang it on, and the
+      // lamp stood in the air or came down with the wall drawn round it
       const alongU = pe.axis === 'u', wref = R.walls.find(w => w.floor === pe.floor && w.axis === pe.axis && Math.abs((alongU ? w.v0 : w.u0) - pe.pos) < EPS), th = wref ? wref.thickness || 0.15 : 0.15, n = pe.b === 'outside' ? 1 : -1; // n: direction of the outside relative to pe.a
       const inside = roomAt(pe.floor, alongU ? pe.at : pe.pos - 0.4, alongU ? pe.pos - 0.4 : pe.at), sd = inside ? 1 : -1; // outside = opposite the room
       const sdf = roomAt(pe.floor, alongU ? pe.at : pe.pos + 0.4, alongU ? pe.pos + 0.4 : pe.at) ? -1 : 1;
       const u = pe.at + pe.width / 2 + 0.32, face = pe.pos + sdf * th / 2, ry = alongU ? (sdf > 0 ? 0 : Math.PI) : (sdf > 0 ? K.PE : -K.PE);
-      if (wref) puts(pe.floor, 'outdoor_lamp', { id: 'ext_' + pe.id, room: 'outside', x: alongU ? u : face, z: alongU ? face : u, ry }, { y: Y0(pe.floor) + 2.15 - Y0(pe.floor) });
+      const x = alongU ? u : face, z = alongU ? face : u, reach = th / 2 + EPS;
+      const held = (R.structure?.parts ?? []).some(p => (p.role === 'wall' || p.role === 'partition') && p.floor === pe.floor && x >= p.aabb[0] - reach && x <= p.aabb[2] + reach && z >= p.aabb[1] - reach && z <= p.aabb[3] + reach);
+      if (wref && held) puts(pe.floor, 'outdoor_lamp', { id: 'ext_' + pe.id, room: 'outside', x, z, ry }, { y: Y0(pe.floor) + 2.15 - Y0(pe.floor) });
       void n; void sd;
     }
   }

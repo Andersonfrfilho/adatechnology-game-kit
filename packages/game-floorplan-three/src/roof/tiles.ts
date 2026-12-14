@@ -11,7 +11,12 @@ const TILE_KG_PER_M2 = 60;
 /** A ridge or hip cap bedded in mortar, kilograms a metre. */
 const CAP_KG_PER_M = 8;
 
+/** Metres past a plane's edge in plan a cap's middle may lie and still be bedded on it. */
+const PLANE_TOUCH = 0.05;
+
 export function installRoofTiles(K: Kernel, shared: Shared): void {
+  /** The plan box (x0, z0, x1, z1) of each plane laid on the covers with no panes of the plan this build (outbuildings), by piece id. */
+  const coverFaces = new Map<string, readonly number[]>();
   const { UV_SCALE, _Y, _h2, _q, accFor, cursor, pieceRecord, put, rgbOf, structurePiece } = K;
   const sh = (...a: Parameters<Kernel['sh']>): ReturnType<Kernel['sh']> => K.sh(...a);
   const R_STYLE = (): string => (shared.ctx.r && shared.ctx.r.style) || 'budget';
@@ -65,20 +70,29 @@ export function installRoofTiles(K: Kernel, shared: Shared): void {
     ridgeCap(a, b, type, roofColor);
   }
   function ridgeCap(a: readonly number[], b: readonly number[], type: string, roofColor: Hex): void {
-    // the plane the cap is laid on: the patch under its middle, or (an outbuilding's cover) the plane drawn before it
-    const under = shared.ctx.noPiece ? cursor.pc : pieceOfPane((a[0] + b[0]) / 2, (a[2] + b[2]) / 2);
+    // the planes the cap is bedded on: every patch (or plane of an outbuilding's cover) its middle lies on, the two sides of a ridge or hip: it stays while
+    // either is left, never hanging in the air off the one that broke
+    const under = planesUnder((a[0] + b[0]) / 2, (a[2] + b[2]) / 2);
     const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], Ln = Math.hypot(dx, dy, dz); if (Ln < 0.05) return;
     const colonial = type !== 'fiber_cement', r = colonial ? 0.085 : 0.075, c = sh(roofColor, colonial ? 0.82 : 0.9), lift = (colonial ? 0.05 : 0.035);
     // the cap stands proud of the plane's slab: a piece of its own round the line it is laid along (`bar`), resting on the plane
-    cursor.pc = under ? capPiece([a[0], a[1] + lift, a[2]], [b[0], b[1] + lift, b[2]], r, Ln, under) : null; // a cover with no piece of its own has none for its caps
+    cursor.pc = under.length ? capPiece([a[0], a[1] + lift, a[2]], [b[0], b[1] + lift, b[2]], r, Ln, under) : null; // a cover with no piece of its own has none for its caps
     _q.setFromUnitVectors(_Y, K._v3.set(dx / Ln, dy / Ln, dz / Ln));
     const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2 + lift, mz = (a[2] + b[2]) / 2;
     put('plain', colonial ? 'cyl' : 'cyl6', mx, my, mz, _q, r * 2, Ln, r * 2, c);
     if (colonial) for (let t = 0.25; t < Ln - 0.1; t += 0.42) { const f = t / Ln; put('plain', 'cyl', a[0] + dx * f, a[1] + dy * f + lift, a[2] + dz * f, _q, r * 2.25, 0.035, r * 2.25, sh(c, 0.7)); } // cap joints
   }
-  function capPiece(from: number[], to: number[], radius: number, length: number, under: PieceRecord): PieceRecord {
+  function capPiece(from: number[], to: number[], radius: number, length: number, under: readonly string[]): PieceRecord {
     const n = (shared.ctx.roofCaps = (shared.ctx.roofCaps ?? 0) + 1);
-    return pieceRecord(`hip_cap:${n}`, 'ceramic', null, { holdOn: 'wall', holdReach: COVER_HOLD_REACH, tags: ['roof'], bar: { from, to, radius }, mass: length * CAP_KG_PER_M, restsOn: [under.id] });
+    return pieceRecord(`hip_cap:${n}`, 'ceramic', null, { holdOn: 'wall', holdReach: COVER_HOLD_REACH, tags: ['roof'], bar: { from, to, radius }, mass: length * CAP_KG_PER_M, restsOn: [...under] });
+  }
+  /** The planes whose plan holds (x, z), a line between two planes lying on both: the plan's patches, else the planes of the cover being laid (an outbuilding's). */
+  function planesUnder(x: number, z: number): string[] {
+    const within = (b: readonly number[]): boolean => x >= b[0]! - PLANE_TOUCH && x <= b[2]! + PLANE_TOUCH && z >= b[1]! - PLANE_TOUCH && z <= b[3]! + PLANE_TOUCH;
+    if (shared.ctx.noPiece) return [...coverFaces].filter(([, box]) => within(box)).map(([id]) => id);
+    const ids = shared.ctx.panes.filter(pane => pane.aabb && within(pane.aabb)).map(pane => structurePiece(pane.id)?.id).filter((id): id is string => !!id);
+    const nearest = pieceOfPane(x, z);
+    return ids.length ? ids : nearest ? [nearest.id] : [];
   }
   function pieceOfPane(x: number, z: number): PieceRecord | null { // roof plane of the plan (res.roof.panes) under the point (x, z); with no plane, the nearest
     if (shared.ctx.noPiece || !shared.ctx.panes.length) return null;
@@ -96,6 +110,8 @@ export function installRoofTiles(K: Kernel, shared: Shared): void {
   // a plane of a cover the plan has no panes for (an outbuilding's): a piece of its own, the slab of the polygon its tiles are drawn on (`face`)
   function coverPiece(pts: readonly (readonly number[])[]): PieceRecord {
     const plane = (shared.ctx.coverPlanes = (shared.ctx.coverPlanes ?? 0) + 1);
+    if (plane === 1) coverFaces.clear();
+    coverFaces.set(`cover_plane:${plane}`, [Math.min(...pts.map(q => q[0]!)), Math.min(...pts.map(q => q[2]!)), Math.max(...pts.map(q => q[0]!)), Math.max(...pts.map(q => q[2]!))]);
     return pieceRecord(`cover_plane:${plane}`, 'ceramic', null, { holdOn: 'wall', holdReach: COVER_HOLD_REACH, tags: ['roof'], face: pts, mass: planArea(pts) * TILE_KG_PER_M2 });
   }
   // the tiles of a patch cut from a slope, on this plane: bound to a piece of their own until every plane is drawn (`finishRoofPortions`)

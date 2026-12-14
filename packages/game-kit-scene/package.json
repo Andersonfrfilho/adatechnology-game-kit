@@ -45,6 +45,7 @@
   },
   "devDependencies": {
     "@adatechnology/game-floorplan-commercial": "workspace:^",
+    "@adatechnology/game-floorplan-post-apocalyptic": "workspace:^",
     "@adatechnology/game-floorplan-residential": "workspace:^",
     "@adatechnology/game-floorplan-rural": "workspace:^",
     "@types/three": "^0.160.0",

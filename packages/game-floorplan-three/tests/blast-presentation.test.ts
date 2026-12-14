@@ -54,8 +54,9 @@ const BLAST_RADIUS = 6
 // Recorded again when the ridge came to stand on posts (#848: the house holds the `ridge_post_*`) and a rafter to wait for both supports it needs
 // (`JointSpec.required`): the events, the results and every part's status and hp are those of #848 alone; the order the load path reaches the rafters
 // moves the last bit of some loads and stresses (relative 2e-16)
-// Recorded again when the eave boards, gables, gutters, hip caps and outbuilding covers came to be pieces of the house: the world holds more parts
-const RECORDED_BLAST_OUTCOME = '64bc42970d5ae47a5c01a69f9e2ef79e41e29b48'
+// Recorded again when the eave boards, gables, gutters, hip caps and outbuilding covers came to be pieces of the house: the world holds more parts; and when the
+// soffit and fascia came to hang on the rafters (the cover over them) and a ridge or hip cap on both planes it is bedded on: other joints
+const RECORDED_BLAST_OUTCOME = 'c898b16fe5454be81f2faa5d85cb717a76079cb6'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
