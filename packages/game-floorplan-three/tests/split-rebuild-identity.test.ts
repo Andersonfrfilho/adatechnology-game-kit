@@ -55,10 +55,12 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // and when each roof patch came to be a thin slab on its own row up the slope (#835) and the drains came to be routed clear of the structure (#839)
 // and when the ridge came to stand on posts (#848: new parts in the world) and the rafters to declare the supports they need (`JointSpec.required` in the
 // joints the world serializes; what breaks and what falls in these two scenes is the same as on #848 alone)
+// and when the eave boards, gables, gutters, hip caps and outbuilding covers came to be pieces of the house (drawn is solid), the soffit and fascia hung on the
+// rafters (the cover over them) and a ridge or hip cap on both planes it is bedded on (other joints)
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, 'cc2399610be6052625ec444884e8a33abc98a03de1a90bc4aadf0e24bc3ede1c'],
-    ['sobrado', 2, '152d118d20be4542a24961d0ece918003b4f71e2c017324097c049b8c834fd38'],
+    ['single_storey_a', 1, 'bac0a773433b3ffd77edf93eb56a5a2240aa221bf8861d687c542e3e4b313957'],
+    ['sobrado', 2, '344a2706d8f30801ba5106952228486de22b01fb9bc29c85196a9e0ea6ade17e'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)

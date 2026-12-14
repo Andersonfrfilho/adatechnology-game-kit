@@ -1,5 +1,35 @@
 # @adatechnology/game-kit-defaults
 
+## 1.10.1
+
+### Patch Changes
+
+- Updated dependencies [3504524]
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [8fd184a]
+- Updated dependencies [d651052]
+- Updated dependencies [0ade197]
+  - @adatechnology/game-destruction@0.45.0
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-destruction-three@1.12.8
+  - @adatechnology/game-items-goods@0.10.12
+  - @adatechnology/game-terrain@0.9.27
+  - @adatechnology/game-audio@0.16.10
+  - @adatechnology/game-crowd@0.8.28
+  - @adatechnology/game-fluids@0.9.1
+  - @adatechnology/game-fluids-three@0.7.1
+  - @adatechnology/game-interactables-household@0.12.5
+  - @adatechnology/game-render-three@0.7.3
+  - @adatechnology/game-runtime@0.3.26
+  - @adatechnology/game-shapes@0.5.18
+  - @adatechnology/game-terrain-three@0.7.9
+  - @adatechnology/game-urban@1.0.3
+  - @adatechnology/game-vehicles@0.14.6
+  - @adatechnology/game-vfx-three@0.12.2
+  - @adatechnology/game-workers@0.1.26
+  - @adatechnology/game-vegetation-species@0.4.1
+
 ## 1.10.0
 
 ### Minor Changes

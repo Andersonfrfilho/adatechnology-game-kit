@@ -16,7 +16,7 @@ import { typologies } from './frontage-helpers'
 import { makeWorld } from './world-helpers'
 
 /** The houses room as the page builds it (`examples/floorplan-test-area`): the floorplan module with its house, the street as its site and the kit's real world and physics. */
-export async function makeHousesRoom({ withStreet }: { readonly withStreet: boolean }) {
+export async function makeHousesRoom({ withStreet, template = 'single_storey_a', seed = 1, state, floors }: { readonly withStreet: boolean; readonly template?: string; readonly seed?: number; readonly state?: string; readonly floors?: number }) {
   typologies()
   const world = await makeWorld({ bounds: [-60, -40, 60, 60] })
   const vegetation = { GameVegetation: { ...GameVegetation, ...GameVegetationThree }, GameVegetationSpecies: defaultVegetationSpecies() }
@@ -27,15 +27,18 @@ export async function makeHousesRoom({ withStreet }: { readonly withStreet: bool
   const layers = new Map<string, boolean>()
   const camera = new THREE.PerspectiveCamera(70, 1.6, 0.05, 400)
   camera.position.set(0, 1.7, 14)
+  // a storey count the page's controls leave to the seed, fixed (a tower at its lowest): the room builds the plan it is handed
+  const roomEngine: typeof engine = floors === undefined ? engine : Object.assign(Object.create(engine) as typeof engine, { generate: (id: string, options: Parameters<typeof engine.generate>[1]) => engine.generate(id, { ...options, floors }) })
   const module = createFloorplanTestModule({
-    engine,
+    engine: roomEngine,
     locale: 'en',
     world: world.destruction.world,
     renderer: world.destruction.renderer,
     house: { vegetation: vegetation as never, interactives: interactives as never },
     ...(site ? { site: site as AreaSite } : {}),
-    template: 'single_storey_a',
-    seed: 1,
+    template,
+    seed,
+    ...(state ? { state } : {}),
   })
   const host = {
     THREE,
