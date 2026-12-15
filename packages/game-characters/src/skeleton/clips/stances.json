@@ -18,7 +18,9 @@
   "source": ["boxingwiki", "balazs"],
   "reason": "orthodox guard (left foot and left fist forward): elbows low and closed against the ribs, at the side of the trunk and in front of it, forearms nearly vertical, fists at the cheek and the chin, chin down. The shoulder is flexed 50 degrees, 8 degrees across (adducted), turned in 40 degrees, the elbow at 140: on an upright 1.756 m man the elbows land just inside the shoulder line (x 0.17 m, 17 cm below the shoulder, in front of the ribs) and the knuckles at the cheek (x 0.10 m, 8 cm above the shoulder, in front of the chin). The lead (left) arm is `lead` over `arm`: shoulder 55, elbow 125, so its fist stands a few centimetres further out in front of the face than the rear one, as the guard of the texts has it (the same fist at the cheek went into the face of a child, whose head is larger for the arm).",
   "arm": { "shoulder": { "flexion": 50, "abduction": -8, "internalRotation": 40 }, "elbow": { "flexion": 140 } },
-  "lead": { "shoulder": { "flexion": 55 }, "elbow": { "flexion": 125 } }
+  "lead": { "shoulder": { "flexion": 55 }, "elbow": { "flexion": 125 } },
+  "hands": { "L": { "at": "chin", "across": 0.12, "forward": 0.075, "up": 0.015 }, "R": { "at": "chin", "across": 0.31, "forward": 0.045, "up": 0.005 } },
+  "handsReason": "where the fists stand, on the body's landmarks (the arm's angles are solved to them, the `arm` and `lead` angles only start the search): from the chin (gnathion), in the chest's frame, `across` shares of the shoulder breadth toward the hand's side, `forward` and `up` shares of the stature. The lead fist a little in front of the chin and toward its side, the rear fist at the cheek. A change of the arm's lengths or of the shoulder's place leaves the fists where they are and changes the angles."
  },
  "stance": {
   "kind": "estimate",
@@ -51,15 +53,15 @@
     "reason": "lead hook: set-up shifts the weight onto the lead leg and counter-turns the hips a little while the lead elbow rises; the hips then turn to the right on the ball of the lead foot (heel out), the trunk follows, the arm locked at about 90 degrees sweeps a horizontal arc at shoulder height, palm down, to the front of the chin line; the rear hand stays at the chin.",
     "load": { "drop": 0.02, "add": { "pelvis.twist": 6, "lumbar.lateralFlexion": 3 }, "set": { "shoulderL.flexion": 50, "shoulderL.abduction": 30, "shoulderL.internalRotation": 40, "elbowL.flexion": 120 } },
     "drive": { "add": { "pelvis.twist": -28, "lumbar.lateralFlexion": 1, "thoracic.twist": 18 }, "set": { "shoulderL.flexion": 30, "shoulderL.abduction": 65, "shoulderL.internalRotation": 15, "elbowL.flexion": 105 }, "heelLift": { "L": 8 }, "pivot": { "L": -12 } },
-    "impact": { "drop": 0.01, "add": { "pelvis.twist": -38, "lumbar.lateralFlexion": -2 }, "set": { "shoulderL.flexion": 12, "shoulderL.abduction": 86, "shoulderL.internalRotation": 0, "elbowL.flexion": 90 }, "heelLift": { "L": 14 }, "pivot": { "L": -20 } }
+    "impact": { "drop": 0.01, "add": { "pelvis.twist": -38, "lumbar.lateralFlexion": -2 }, "set": { "shoulderL.flexion": 12, "shoulderL.abduction": 86, "shoulderL.internalRotation": 0, "elbowL.flexion": 90 }, "hand": { "L": { "at": "chin", "across": 1.0, "forward": 0.125, "up": -0.01 } }, "heelLift": { "L": 14 }, "pivot": { "L": -20 } }
    },
    "uppercut": {
     "side": "R",
     "reason": "rear uppercut: set-up drops the level by bending both knees with the weight onto the rear leg (the right hip loads, the hips counter-turn to the right, the right shoulder dips), the rear fist drops to the chest with the elbow at about 90 degrees and the palm turned up toward the puncher; the legs then extend and the hips turn to the left, the trunk follows, and the fist rises in front of the body, close to the chest, to chin height in front of the midline, palm facing the puncher; the lead hand stays at the chin.",
-    "load": { "drop": 0.05, "add": { "pelvis.twist": -8, "lumbar.lateralFlexion": -5, "lumbar.flexion": 6 }, "set": { "shoulderR.flexion": 25, "shoulderR.abduction": 5, "shoulderR.internalRotation": 35, "elbowR.flexion": 95, "forearmR.pronation": -60 } },
-    "impact": { "drop": -0.01, "add": { "pelvis.twist": 30, "lumbar.lateralFlexion": 3 }, "set": { "shoulderR.flexion": 70, "shoulderR.abduction": -5, "shoulderR.internalRotation": 20, "elbowR.flexion": 95, "forearmR.pronation": -60 }, "pivot": { "R": 20 } }
+    "load": { "drop": 0.05, "add": { "pelvis.twist": -8, "lumbar.lateralFlexion": -5, "lumbar.flexion": 6 }, "hand": { "R": { "at": "sternum", "across": 0.18, "forward": 0.19, "up": -0.09 } }, "set": { "shoulderR.flexion": 25, "shoulderR.abduction": 5, "shoulderR.internalRotation": 35, "elbowR.flexion": 95, "forearmR.pronation": -60 } },
+    "impact": { "drop": -0.01, "add": { "pelvis.twist": 30, "lumbar.lateralFlexion": 3 }, "hand": { "R": { "at": "chin", "across": 0.34, "forward": 0.15, "up": 0.05 } }, "set": { "shoulderR.flexion": 70, "shoulderR.abduction": -5, "shoulderR.internalRotation": 20, "elbowR.flexion": 95, "forearmR.pronation": -60 }, "pivot": { "R": 20 } }
    },
-   "shove_two_hands": { "side": "both", "ported": { "load": 1, "impact": 2, "hold": 3 }, "load": { "drop": 0.06, "set": { "shoulderL.flexion": 15, "shoulderL.abduction": 0, "shoulderL.internalRotation": 25, "elbowL.flexion": 125, "shoulderR.flexion": 15, "shoulderR.abduction": 0, "shoulderR.internalRotation": 25, "elbowR.flexion": 125 } } }
+   "shove_two_hands": { "side": "both", "ported": { "load": 1, "impact": 2, "hold": 3 }, "load": { "drop": 0.06, "hand": { "L": { "at": "sternum", "across": 0.29, "forward": 0.125, "up": -0.03 }, "R": { "at": "sternum", "across": 0.29, "forward": 0.125, "up": -0.03 } }, "set": { "shoulderL.flexion": 15, "shoulderL.abduction": 0, "shoulderL.internalRotation": 25, "elbowL.flexion": 125, "shoulderR.flexion": 15, "shoulderR.abduction": 0, "shoulderR.internalRotation": 25, "elbowR.flexion": 125 } } }
   },
   "captions": {
    "setup": { "en": "Set-up (weight onto the loading leg)", "pt-BR": "Preparação (peso na perna que carrega)" },

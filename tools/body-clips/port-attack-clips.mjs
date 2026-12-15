@@ -119,6 +119,8 @@ const rotate = (id, v) => {
   return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx]
 }
 /** @param {Vec} a @param {Vec} b @returns {Vec} */
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+/** @param {Vec} a @param {Vec} b @returns {Vec} */
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 /** @param {Vec} a @returns {Vec} */
 const unit = (a) => {
@@ -234,7 +236,8 @@ const mirrorRich = (q) => {
 const SHOVE_LEGS = [[-0.3, 0.3, 0.25, 0.3], [-0.38, 0.55, 0.32, 0.7], [-0.45, 0.5, 0.5, 0.08], [-0.42, 0.46, 0.46, 0.1], [-0.3, 0.3, 0.25, 0.3]]
 
 /** A pose authored on top of the guard (stances.json `strikes.clips.<id>.load|impact`, `idle`): `set` gives a joint axis its value, `add` adds to it, `heelLift` raises a heel. */
-/** @typedef {{ set?: Record<string, number>, add?: Record<string, number>, heelLift?: Partial<Record<'L' | 'R', number>>, pivot?: Partial<Record<'L' | 'R', number>>, drop?: number }} Authored */
+/** @typedef {{ at: 'chin' | 'nose' | 'sternum', across: number, forward: number, up: number }} HandTarget */
+/** @typedef {{ set?: Record<string, number>, add?: Record<string, number>, hand?: Partial<Record<'L' | 'R', HandTarget>>, heelLift?: Partial<Record<'L' | 'R', number>>, pivot?: Partial<Record<'L' | 'R', number>>, drop?: number }} Authored */
 /** @param {Float64Array} pose @param {Authored | undefined} authored @param {(joint: string) => boolean} which */
 const applyAuthored = (pose, authored, which) => {
   for (const [name, value] of Object.entries(authored?.set ?? {})) {
@@ -247,6 +250,43 @@ const applyAuthored = (pose, authored, which) => {
   }
 }
 const LEG = /^(hip|knee|ankle|toes)[LR]$/
+
+// --- hands placed on the body's landmarks ------------------------------------------------------------------------------------------------------------------------
+const FACE = S.faceLandmarksOf(sk.measures)
+/**
+ * A landmark of the posed skeleton on the midline: the chin (gnathion) and the nose (subnasale) on the head, the sternal notch (suprasternale) on the thoracic spine.
+ * @param {HandTarget['at']} at @returns {Vec}
+ */
+const landmarkOf = (at) => {
+  if (at === 'sternum') return add(pos('thoracic'), rotate('thoracic', [0, sk.measures.suprasternaleHeight - sk.reference[jointOf('thoracic') * 3 + 1], 0]))
+  const [y, z] = at === 'chin' ? FACE.gnathion : FACE.subnasale
+  return add(pos('head'), rotate('head', [0, y, z]))
+}
+/**
+ * Where a hand target puts the wrist: from the landmark, in the chest's frame, `across` shares of the shoulder breadth toward the hand's own side, `forward` and `up` shares of
+ * the stature. A hand placed this way stays at the chin or the sternum whatever the arm's lengths and the shoulder's place (the arm's angles are solved, not fixed).
+ * @param {'L' | 'R'} side @param {HandTarget} target @returns {Vec}
+ */
+const handTargetOf = (side, target) => {
+  const H = sk.measures.stature
+  const toSide = side === 'L' ? 1 : -1
+  const across = rotate('thoracic', [1, 0, 0])
+  const forward = rotate('thoracic', [0, 0, 1])
+  const up = rotate('thoracic', [0, 1, 0])
+  const at = landmarkOf(target.at)
+  return [0, 1, 2].map((k) => at[k] + toSide * target.across * sk.measures.biacromial * across[k] + target.forward * H * forward[k] + target.up * H * up[k])
+}
+const ARM_IK = { L: S.createArmIk(sk, 'L'), R: S.createArmIk(sk, 'R') }
+/** Solves the arm of `pose` so its wrist reaches the target, the hand keeping the turn its angles give it. @param {Float64Array} pose @param {'L' | 'R'} side @param {HandTarget} target */
+const reach = (pose, side, target) => {
+  S.poseSkeleton(sk, pose, posed)
+  const position = Float64Array.from(handTargetOf(side, target))
+  const i = jointOf(`wrist${side}`)
+  const quaternion = Float64Array.from([0, 1, 2, 3].map((k) => posed.orientation[i * 4 + k]))
+  ARM_IK[side].reset()
+  const result = ARM_IK[side].solve(pose, position, quaternion)
+  if (result.positionError > 0.005) throw new Error(`hand ${side} misses its target at the ${target.at} by ${(result.positionError * 1000).toFixed(0)} mm`)
+}
 /** The lowest drawn point of a foot (ankle, toes joint, toes end) of the posed skeleton, metres. @param {'L' | 'R'} side */
 const lowestOf = (side) => {
   const ankle = `ankle${side}`
@@ -502,8 +542,12 @@ const portKey = (clip, q, index = 0, authored = undefined) => {
       pose[slotOf(`thumbCMC${side}`, 'abduction')] = 30
     }
   }
-  // the authored pose (trunk, head, arms) on top of the ported one; the legs take theirs on the staggered base, below
-  applyAuthored(pose, authored, (joint) => !LEG.test(joint))
+  // the authored pose (trunk, head, arms) on top of the ported one: the angles it sets, then the hands it places (their angles are where the arm's search starts), then the angles
+  // it adds; the legs take theirs on the staggered base, below
+  applyAuthored(pose, { set: authored?.set }, (joint) => !LEG.test(joint))
+  const hands = { ...(clip.id === 'fight_guard' ? stances.guard.hands : {}), ...authored?.hand }
+  for (const side of /** @type {const} */ (['L', 'R'])) if (hands[side]) reach(pose, side, hands[side])
+  applyAuthored(pose, { add: authored?.add }, (joint) => !LEG.test(joint))
   for (const side of /** @type {const} */ (['L', 'R'])) {
     const t = targets[side].leg
     pose[slotOf(`knee${side}`, 'flexion')] = project(`knee${side}`, [v(`knee${side}`)])[0]
