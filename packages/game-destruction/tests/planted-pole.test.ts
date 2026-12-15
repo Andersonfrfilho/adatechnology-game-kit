@@ -115,9 +115,11 @@ describe('a concrete pole cut through at its foot', () => {
       holes = events.filter((e) => e.type === 'hole').length
       if (events.some((e) => e.type === 'collapse')) break
     }
-    // the craters wear the band and break its concrete out block by block; once the blocks took its whole section the rounds pass through the gap: it is cut
-    expect(holes).toBeGreaterThan(5)
-    expect(holes).toBeLessThan(40)
+    // the craters break the cover out where they land and wear the band behind it; once they took the section the band is cut. Only the cover spalls: the
+    // concrete behind it, held by the bars, goes as the craters take it, so the 26 cm section takes about three times the rounds of the houses' 15 cm pillar
+    // (20 to 30, `pillar-gunfire` of game-floorplan-three: rounds in proportion to the concrete)
+    expect(holes).toBeGreaterThan(40)
+    expect(holes).toBeLessThan(100)
     const collapse = events.find((e): e is Extract<DestructionEvent, { type: 'collapse' }> => e.type === 'collapse')
     expect(collapse, 'the pole comes down').toBeDefined()
     expect(collapse!.parts).toEqual(['shaft_2', 'shaft_3', 'shaft_4', 'shaft_5', 'shaft_6', 'shaft_7', 'arm'])

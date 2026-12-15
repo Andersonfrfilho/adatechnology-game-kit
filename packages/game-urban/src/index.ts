@@ -14,11 +14,14 @@ export {
 } from './poles/index'
 export type { LuminaireComposeOptions } from './poles/index'
 export {
+  CAST_STRETCH_SIDES,
   KIT_POLE_MATERIALS,
   LUMINAIRE_HEAD_IDS,
   MODULAR_GAP,
   POLE_CATEGORIES,
+  castInStretches,
   flangedGussetBaseParts,
+  partHolding,
   toPoleAssemblySpec,
   validateModularSupport,
 } from './pole-modular'

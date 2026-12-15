@@ -3,7 +3,7 @@ import type * as THREE_NS from 'three'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import type { PoleAssemblySpec } from '@adatechnology/game-contracts'
 import { shapeGeometries } from '@adatechnology/game-shapes-three'
-import { toPoleAssemblySpec } from '@adatechnology/game-urban'
+import { castInStretches, toPoleAssemblySpec } from '@adatechnology/game-urban'
 import type { ModularPrimitive, ModularSupportSpec } from '@adatechnology/game-urban'
 
 type Three = typeof THREE_NS
@@ -88,7 +88,8 @@ export function buildModularPoleObject(THREE: Three, spec: ModularSupportSpec, o
   const lenses = new Map<string, THREE_NS.Mesh>()
   const owned: Array<{ dispose(): void }> = []
 
-  for (const part of spec.parts) {
+  // drawn as it is cast: a concrete mast in its stretches, each one the mesh of its part of the world (`castInStretches`)
+  for (const part of castInStretches(spec.parts)) {
     const geometry = geometryOf(T, part)
     const activeLens = isPartLit(part, lit, aspect)
     const isSignalOrLens = part.role === 'lens' || part.tag === 'lens_lit' || part.tag?.startsWith('signal_')
