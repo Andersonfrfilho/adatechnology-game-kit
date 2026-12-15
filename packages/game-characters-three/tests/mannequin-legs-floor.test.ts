@@ -28,7 +28,7 @@ const ALL = ROW_BODIES.map((body) => body.id)
 const KNOWN_SKIN: Readonly<Record<string, string>> = Object.fromEntries([
   ...ALL.map((id) => [`legs ${id} thighL x thighR`, `${CROTCH} (adduction of one leg, the other abducted)`]),
   ...ALL.map((id) => [`sweep_all ${id} thighL x thighR`, `${CROTCH} (hip abduction sweep)`]),
-  ...['full_f', 'full_m'].map((id) => [`hip_turn ${id} thighL x thighR`, `${CROTCH} (hip sway)`]),
+  ...['full_f', 'full_m', 'android_f', 'android_m', 'gynoid_f', 'gynoid_m'].map((id) => [`hip_turn ${id} thighL x thighR`, `${CROTCH} (hip sway)`]),
 ])
 /** Under the floor and accepted today, by `sequence body pair`, with the reason. */
 const KNOWN_FLOOR: Readonly<Record<string, string>> = {

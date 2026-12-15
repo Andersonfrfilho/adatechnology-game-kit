@@ -6,18 +6,19 @@ import { describe, expect, it } from 'vitest'
 
 import { createMannequin, penetrationsOf } from '../src/mannequin'
 import type { Penetration } from '../src/mannequin'
-import { MANNEQUIN_ROW } from './helpers/mannequin-row'
+import { GRID_ROW } from './helpers/mannequin-row'
+import { mannequinMeasuresOf } from '../src/testing'
 
 /**
  * The arms and hands never pass through the body (spec 027, owner point): every vertex of the upper arms, forearms, palms and fingers is tested against every piece that is not
  * part of the same arm, as a point inside the lofted section of that piece (`penetrationsOf`), tolerance 2 mm plus the soft-tissue press of the resting arm. At rest on every body of the row and in every demo sequence on the
  * average man and woman, the fullest man and the child. `PENETRATION_TABLE=<file>` writes the markdown table at 60 Hz instead of asserting.
  */
-const { bodyMeasuresOf, buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, DEMO_SEQUENCES, compileSequence, sampleSequence } = pure
-const FOUR = ['average_m', 'average_f', 'full_m', 'child'] as const
+const { buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, DEMO_SEQUENCES, compileSequence, sampleSequence } = pure
+const FOUR = ['average_m', 'average_f', 'full_m', 'child', 'elder_f', 'tall_m'] as const
 const skeletonOf = (id: string) => {
-  const body = MANNEQUIN_ROW.find((entry) => entry.id === id)!
-  return buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+  const body = GRID_ROW.find((entry) => entry.id === id)!
+  return buildSkeleton(mannequinMeasuresOf(body))
 }
 const TOLERANCE = 0.002
 /** The arms rest against the body pressing into its soft tissue (`armRestPress` of the measures, at most the declared share of the tissue of the two sides): that much, and the 2 mm, is no penetration. */
@@ -28,7 +29,7 @@ const table = process.env.PENETRATION_TABLE
 const RATE = table ? 60 : 12
 
 describe('arms and hands through the body', () => {
-  it.each(MANNEQUIN_ROW.map((body) => [body.id] as const))('has no penetration at rest on "%s"', (id) => {
+  it.each(GRID_ROW.map((body) => [body.id] as const))('has no penetration at rest on "%s"', (id) => {
     const skeleton = skeletonOf(id)
     const mannequin = createMannequin(skeleton, { THREE })
     const posed = createPosedSkeleton(skeleton)
@@ -40,7 +41,7 @@ describe('arms and hands through the body', () => {
     mannequin.dispose()
   })
 
-  it('has none in any frame of any demo sequence on four bodies', () => {
+  it('has none in any frame of any demo sequence on six bodies', () => {
     const rows: string[] = []
     let count = 0
     const perSequence = new Map<string, number>()

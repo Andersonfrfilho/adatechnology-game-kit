@@ -1,47 +1,28 @@
-import { ANTHROPOMETRY_REFERENCE, skeleton as pure } from '@adatechnology/game-characters'
+import { skeleton as pure } from '@adatechnology/game-characters'
 import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableModule } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import { BODY_LEVELS, createMannequin, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from '../mannequin'
 import type { HairStyle, Mannequin } from '../mannequin'
 import { jointReachOf, rowCentres } from './mannequin-layout'
+import { MANNEQUIN_BODY_GROUPS, mannequinMeasuresOf, mannequinRowOf } from './mannequin-bodies'
+import type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
 import { rankedRatiosOf } from './ranked-ratios'
 import type { THREE_NS, Three } from '../three'
 
 export const MANNEQUIN_AREA_ID = 'mannequin_area'
 
-/**
- * The bodies of the row, all from data: the adult median stature of each sex (`ANTHROPOMETRY_REFERENCE.body.referenceStatureMm`), the thinnest build the sections accept (the lowest sourced BMI of the sex), the normal-class build 1, the obese end of the table (its top class centre) and a strong body at build 1; a child from the middle of the child preset of the people
- * catalogue, which the composition layer passes in (`MannequinTestOptions.child`). Stature in metres; `build` moves girths and mass only.
- */
-export type MannequinChild = { readonly heightMetres: readonly [number, number]; readonly build: readonly [number, number] }
-const middle = (range: readonly [number, number]): number => (range[0] + range[1]) / 2
-const { bmi: BMI_TABLE, referenceStatureMm: MEDIAN_STATURE_MM } = ANTHROPOMETRY_REFERENCE.body
-const THINNEST = { male: pure.buildOfBmi(BMI_TABLE.floor.male, 'male'), female: pure.buildOfBmi(BMI_TABLE.floor.female, 'female') } as const
-const FULLEST = { male: pure.buildOfBmi(BMI_TABLE.classCentres.male[3]!, 'male'), female: pure.buildOfBmi(BMI_TABLE.classCentres.female[3]!, 'female') } as const
-const adult = (id: string, sex: 'male' | 'female', build: number, muscularity: 'weak' | 'medium' | 'strong') => ({ id, stature: MEDIAN_STATURE_MM[sex] / 1000, sex, age: 30, build, muscularity }) as const
-const ADULT_ROW = [
-  adult('thin_f', 'female', THINNEST.female, 'medium'),
-  adult('average_f', 'female', 1, 'medium'),
-  adult('full_f', 'female', FULLEST.female, 'medium'),
-  adult('strong_f', 'female', 1, 'strong'),
-  adult('thin_m', 'male', THINNEST.male, 'medium'),
-  adult('average_m', 'male', 1, 'medium'),
-  adult('full_m', 'male', FULLEST.male, 'medium'),
-  adult('strong_m', 'male', 1, 'strong'),
-] as const
-const childOf = (childPreset: MannequinChild) => ({ id: 'child', stature: middle(childPreset.heightMetres), sex: 'male', age: 6, build: middle(childPreset.build), muscularity: 'medium' }) as const
-export type MannequinBody = ReturnType<typeof childOf> | (typeof ADULT_ROW)[number]
-/** The row: the child first when the composition layer gives the child preset, the adults always (the kit holds no child ranges of its own: they are the people catalogue's). */
-export const mannequinRowOf = (childPreset?: MannequinChild): readonly MannequinBody[] => (childPreset ? [childOf(childPreset), ...ADULT_ROW] : ADULT_ROW)
-export type MannequinBodyId = MannequinBody['id']
-const measuresOfBody = (body: MannequinBody): pure.BodyMeasures => pure.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity })
+export { mannequinGridOf, mannequinMeasuresOf, mannequinRowOf, MANNEQUIN_BODY_GROUPS } from './mannequin-bodies'
+export type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
+export type MannequinBodyId = string
+const measuresOfBody = mannequinMeasuresOf
 /** The build class the row names a body by: the thin and full ends of the table, the normal class between them; the child is its own class. */
-const buildClassOf = (body: MannequinBody): string => (body.id === 'child' ? 'child' : body.id.startsWith('thin') ? 'thin' : body.id.startsWith('full') ? 'full' : 'medium')
-/** The label under a body, three lines: stature, sex and build class; muscularity and the build factor; BMI and mass (mass over stature squared, and the mass itself). */
+const buildClassOf = (body: MannequinBody): string => (body.id === 'child' ? 'child' : /^thin/.test(body.id) ? 'thin' : /^(full|android|gynoid)/.test(body.id) ? 'full' : 'medium')
+/** The label under a body, three lines: stature, sex, age and build class; muscularity, fat distribution when it is named, and the build factor; BMI and mass (mass over stature squared, and the mass itself). */
 export const bodyLabel = (body: MannequinBody): [string, string, string] => {
   const m = measuresOfBody(body)
-  return [`${body.stature.toFixed(2)} m  ${body.sex === 'male' ? 'M' : 'F'}  build ${buildClassOf(body)}`, `muscle ${body.muscularity}  (build x ${body.build.toFixed(2)})`, `BMI ${(m.mass / (m.stature * m.stature)).toFixed(1)}  mass ${m.mass.toFixed(0)} kg`]
+  const fat = body.fatDistribution ? `  fat ${body.fatDistribution}` : ''
+  return [`${body.stature.toFixed(2)} m  ${body.sex === 'male' ? 'M' : 'F'}  ${body.age} y  build ${buildClassOf(body)}`, `muscle ${body.muscularity}${fat}  (build x ${body.build.toFixed(2)})`, `BMI ${(m.mass / (m.stature * m.stature)).toFixed(1)}  mass ${m.mass.toFixed(0)} kg`]
 }
 
 /** How far the camera stands from the middle of the row per metre of the row's half width: the ratio of the first framing (eye 7.5 m back for a row 3.62 m to each side). */
@@ -62,8 +43,8 @@ const BOARD_BEHIND = 0.9
 const BOARD_HEIGHT = 3.4
 
 const TEXT = {
-  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Skin', skin_translucent: 'Translucent skin', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time' },
-  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Pele', skin_translucent: 'Pele translúcida', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência' },
+  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', groupOfBodies: 'Group of bodies', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Skin', skin_translucent: 'Translucent skin', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time' },
+  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', groupOfBodies: 'Grupo de corpos', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Pele', skin_translucent: 'Pele translúcida', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência' },
 } as const
 
 export type MannequinTestOptions = {
@@ -90,6 +71,9 @@ export type MannequinTestModule = TestableModule & {
   turn(yaw: number): void
   /** Changes the hair cut of this body of the row (the stage's follows the `hair` control). */
   setRowHair(id: MannequinBodyId, style: HairStyle): void
+  /** Swaps the row for the bodies of this group (current, heights, ages, fat, muscle); the stage keeps its body when the group has it, else the average man. */
+  setGroup(group: MannequinBodyGroup): void
+  readonly bodyGroup: MannequinBodyGroup
   /** Puts this body of the row on the stage. */
   setBody(id: MannequinBodyId): void
   /** Shows only these row bodies, side by side centred on x = 0, `spacing` metres apart (labels under them unless `labels` is false). */
@@ -121,9 +105,9 @@ export type MannequinTestModule = TestableModule & {
  * bench's layers. Everything drawn comes from the pure skeleton.
  */
 export function createMannequinTestModule(options: MannequinTestOptions = {}): MannequinTestModule {
-  const MANNEQUIN_ROW = mannequinRowOf(options.child)
+  let MANNEQUIN_ROW = mannequinRowOf(options.child)
   const text = TEXT[(options.locale ?? 'pt-BR') as keyof typeof TEXT] ?? TEXT['pt-BR']
-  const settings = { sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, level: 0, speed: 1, time: 0, paused: false }
+  const settings = { sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, level: 0, group: 'current' as MannequinBodyGroup, speed: 1, time: 0, paused: false }
   let host: ModuleHost | null = null
   let stage: Mannequin | null = null
   let stageSkeleton: pure.Skeleton | null = null
@@ -147,7 +131,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   let yaw = 0
   const skeletonOf = (id: MannequinBodyId): pure.Skeleton => {
     const body = MANNEQUIN_ROW.find((entry) => entry.id === id)!
-    return pure.buildSkeleton(pure.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+    return pure.buildSkeleton(measuresOfBody(body))
   }
   // --- the animation catalogue: the category and the animation selectors read it; the demo sequences are one category of it -------------------------------
   const locale: 'en' | 'pt-BR' = options.locale === 'en' ? 'en' : 'pt-BR'
@@ -294,6 +278,94 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     rowCompiled = rowSkeletons.map((skeleton) => pure.compileSequence(skeleton, animationById(skeleton, settings.sequence)))
   }
 
+  /** The bodies of the chosen group, their labels and the height board, laid out by the reach of each. */
+  const buildRow = (THREE: Three, scene: THREE_NS.Object3D): void => {
+    rowLabels = []
+    rowSkeletons = MANNEQUIN_ROW.map((body) => skeletonOf(body.id))
+    rowPoses = rowSkeletons.map((skeleton) => pure.createPose(skeleton))
+    rowPosed = rowSkeletons.map((skeleton) => pure.createPosedSkeleton(skeleton))
+    rowRest = rowSkeletons.map((skeleton) => {
+      const rest = pure.createPosedSkeleton(skeleton)
+      pure.poseSkeleton(skeleton, pure.createPose(skeleton), rest)
+      return rest
+    })
+    row = MANNEQUIN_ROW.map((_, index) => {
+      const mannequin = createMannequin(rowSkeletons[index]!, { THREE, hair: defaultHairOf(MANNEQUIN_ROW[index]!) })
+      mannequin.apply(rowRest[index]!)
+      return mannequin
+    })
+    // how far each body goes from its axis in any sequence: the joints' reach over the sequences, plus the skin, read on the drawn body at rest (its box beyond its joints at rest)
+    const box = new THREE.Box3()
+    rowReaches = row.map((mannequin, index) => {
+      mannequin.root.updateMatrixWorld(true)
+      box.setFromObject(mannequin.root)
+      const rest = rowRest[index]!
+      let restReach = 0
+      for (let j = 0; j < rowSkeletons[index]!.count; j++) restReach = Math.max(restReach, Math.hypot(rest.position[j * 3]!, rest.position[j * 3 + 2]!), Math.hypot(rest.end[j * 3]!, rest.end[j * 3 + 2]!))
+      const skin = Math.max(0, Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) - restReach)
+      return jointReachOf(rowSkeletons[index]!) + skin
+    })
+    rowX = rowCentres(rowReaches)
+    compileRow()
+    buildBoard(THREE, scene)
+    row.forEach((mannequin, index) => {
+      const x = rowX[index]!
+      mannequin.root.position.set(x, 0, 0)
+      scene.add(mannequin.root)
+      // the label hangs below the floor line in front of the feet (never over them), readable from the front camera
+      const text = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }))
+      text.scale.set(1, 156 / 512, 1)
+      text.position.set(x, -0.17, 0.55)
+      text.renderOrder = 30
+      scene.add(text)
+      drawLabel(THREE, text, bodyLabel(MANNEQUIN_ROW[index]!))
+      rowLabels.push(text)
+    })
+  }
+
+  const clearRow = (scene: THREE_NS.Object3D): void => {
+    for (const mannequin of row) {
+      scene.remove(mannequin.root)
+      mannequin.dispose()
+    }
+    row = []
+    rowSkeletons = []
+    rowCompiled = []
+    rowPoses = []
+    rowPosed = []
+    rowRest = []
+    rowReaches = []
+    rowX = []
+    for (const sprite of rowLabels) {
+      scene.remove(sprite)
+      ;(sprite.material as THREE_NS.SpriteMaterial).map?.dispose()
+      discardObject3D(sprite)
+    }
+    rowLabels = []
+    if (board) {
+      scene.remove(board)
+      ;(board.material as THREE_NS.MeshBasicMaterial).map?.dispose()
+      discardObject3D(board)
+      board = null
+    }
+  }
+
+  /** A group of bodies picked: the row is rebuilt with its bodies, the body selector lists them, and the stage keeps its body when the group has it. */
+  const pickGroup = (group: MannequinBodyGroup): void => {
+    settings.group = group
+    MANNEQUIN_ROW = mannequinRowOf(options.child, group)
+    if (!MANNEQUIN_ROW.some((entry) => entry.id === settings.body)) settings.body = 'average_m'
+    if (!host) return
+    const THREE = host.THREE as Three
+    const scene = host.scene as THREE_NS.Object3D
+    clearRow(scene)
+    buildRow(THREE, scene)
+    host.bench?.patch('body', { options: MANNEQUIN_ROW.map((entry) => ({ id: entry.id, name: entry.id })), value: settings.body })
+    useBody(settings.body)
+    buildStage(THREE, scene)
+    applyLevel()
+  }
+
   const buildStage = (THREE: Three, scene: THREE_NS.Object3D): void => {
     if (stage) {
       scene.remove(stage.root)
@@ -351,6 +423,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         settings.sequence = String(value)
         compileRow()
         return buildStage(THREE, scene)
+      case 'group':
+        return pickGroup(String(value) as MannequinBodyGroup)
       case 'body':
         useBody(String(value) as MannequinBodyId)
         return buildStage(THREE, scene)
@@ -403,6 +477,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     controls: (): ModuleControl[] => [
       { kind: 'choice', id: 'category', name: text.category, options: categoryOptions, default: categoryOf('walk') },
       { kind: 'choice', id: 'sequence', name: text.sequence, options: animationOptions(categoryOf('walk')), default: 'walk' },
+      choice('group', text.groupOfBodies, MANNEQUIN_BODY_GROUPS, 'current'),
       choice('body', text.body, MANNEQUIN_ROW.map((entry) => entry.id), 'average_m'),
       { kind: 'choice', id: 'hair', name: text.hair, options: hairOptions(bodyOf(settings.body)), default: settings.hair },
       { kind: 'number', id: 'level', name: text.level, min: 0, max: BODY_LEVELS.length - 1, step: 1, default: 0 },
@@ -496,7 +571,13 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       return rowLabels
     },
     sequenceIds,
-    rowIds: MANNEQUIN_ROW.map((body) => body.id),
+    get rowIds() {
+      return MANNEQUIN_ROW.map((body) => body.id)
+    },
+    setGroup: pickGroup,
+    get bodyGroup() {
+      return settings.group
+    },
     get stage() {
       return stage
     },
@@ -507,47 +588,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       host = lent
       const THREE = lent.THREE as Three
       const scene = lent.scene as THREE_NS.Object3D
-      rowLabels = []
-      rowSkeletons = MANNEQUIN_ROW.map((body) => skeletonOf(body.id))
-      rowPoses = rowSkeletons.map((skeleton) => pure.createPose(skeleton))
-      rowPosed = rowSkeletons.map((skeleton) => pure.createPosedSkeleton(skeleton))
-      rowRest = rowSkeletons.map((skeleton) => {
-        const rest = pure.createPosedSkeleton(skeleton)
-        pure.poseSkeleton(skeleton, pure.createPose(skeleton), rest)
-        return rest
-      })
-      row = MANNEQUIN_ROW.map((_, index) => {
-        const mannequin = createMannequin(rowSkeletons[index]!, { THREE, hair: defaultHairOf(MANNEQUIN_ROW[index]!) })
-        mannequin.apply(rowRest[index]!)
-        return mannequin
-      })
-      // how far each body goes from its axis in any sequence: the joints' reach over the sequences, plus the skin, read on the drawn body at rest (its box beyond its joints at rest)
-      const box = new THREE.Box3()
-      rowReaches = row.map((mannequin, index) => {
-        mannequin.root.updateMatrixWorld(true)
-        box.setFromObject(mannequin.root)
-        const rest = rowRest[index]!
-        let restReach = 0
-        for (let j = 0; j < rowSkeletons[index]!.count; j++) restReach = Math.max(restReach, Math.hypot(rest.position[j * 3]!, rest.position[j * 3 + 2]!), Math.hypot(rest.end[j * 3]!, rest.end[j * 3 + 2]!))
-        const skin = Math.max(0, Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) - restReach)
-        return jointReachOf(rowSkeletons[index]!) + skin
-      })
-      rowX = rowCentres(rowReaches)
-      compileRow()
-      buildBoard(THREE, scene)
-      row.forEach((mannequin, index) => {
-        const x = rowX[index]!
-        mannequin.root.position.set(x, 0, 0)
-        scene.add(mannequin.root)
-        // the label hangs below the floor line in front of the feet (never over them), readable from the front camera
-        const text = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }))
-        text.scale.set(1, 156 / 512, 1)
-        text.position.set(x, -0.17, 0.55)
-        text.renderOrder = 30
-        scene.add(text)
-        drawLabel(THREE, text, bodyLabel(MANNEQUIN_ROW[index]!))
-        rowLabels.push(text)
-      })
+      buildRow(THREE, scene)
       label = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }))
       label.scale.set(2.4, 0.3, 1)
       label.position.set(0, 2.3, 0)
@@ -563,27 +604,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       return () => {
         stopChange?.()
         stopFrame()
-        for (const mannequin of row) mannequin.dispose()
-        row = []
-        rowSkeletons = []
-        rowCompiled = []
-        rowPoses = []
-        rowPosed = []
-        rowRest = []
-        rowReaches = []
-        rowX = []
-        for (const sprite of rowLabels) {
-          scene.remove(sprite)
-          ;(sprite.material as THREE_NS.SpriteMaterial).map?.dispose()
-          discardObject3D(sprite)
-        }
-        rowLabels = []
-        if (board) {
-          scene.remove(board)
-          ;(board.material as THREE_NS.MeshBasicMaterial).map?.dispose()
-          discardObject3D(board)
-          board = null
-        }
+        clearRow(scene)
         stage?.dispose()
         stage = null
         putBack()

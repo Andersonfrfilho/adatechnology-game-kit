@@ -1,4 +1,6 @@
-{ "note": "Only numbers with an opened source (S#) in specs/027-corpo-com-anatomia/design/T0.1-referencia.md; figures marked [F?] or [est.] there are not here (see noRuler). Fractions are of standing stature H.", "sources": { "S1": "Winter, Biomechanics and Motor Control of Human Movement, 4th ed. 2009, ch. 4 (Fig 4.1 Drillis and Contini 1966; Tab 4.1 Dempster 1955), reproduction", "S3": "de Leva 1996, Adjustments to Zatsiorsky-Seluyanov segment inertia parameters, J Biomech 29(9):1223-1230", "S4": "ANSUR II public male and female CSV (4082 men, 1986 women); means computed by the reference author", "S6": "NASA/SP-2010-3407 Rev1, Human Integration Design Handbook, appendix B (active range of motion of astronaut applicants)", "S7": "CDC Public Use Dataset for Normal Joint Range of Motion (passive, n=674, ages 2-69, sexes pooled)", "S8": "Hendriks et al. 2020, supplementary table of AAOS normal ROM values (reproduction; the AAOS original was not opened)", "S9": "38 CFR 4.71a, note 2 of the general formula for the spine (regulatory normal values)", "S10": "McClure et al. 2001, J Shoulder Elbow Surg 10(3):269-277", "A2": "ANSUR II public male and female files (4082 men, 1986 women, US Army 2010-2012): mean, SD, percentiles and BMI class means computed from the individual records (anatomia/referencia-secoes.md, referencia-tracos-por-sexo.md)", "NIOSH05": "Zhuang and Bradtmiller 2005, J Occup Environ Hyg 2(11):567-576, Table VI (calliper, 2543 men, 1454 women)", "K16": "Kesterke et al. 2016, Biol Sex Differ 7:23, Table 3 (3D Facial Norms, 22-25 years, 222 men, 360 women)", "SN75": "Snyder, Spencer, Owings, Schneider 1975, UM-HSRI, Physical Characteristics of Children (via NIST), combined sexes", "SN77": "Snyder, Schneider, Owings, Reynolds, Golomb, Schork 1977, UM-HSRI-77-17, Anthropometry of Infants, Children, and Youths to Age 18 for Product Safety Design (via NIST anthrokids data1977), combined sexes, age bands 3.5-4.5, 7.5-8.5, 11.5-12.5", "Z08": "Zivicnjak et al. 2008, Coll Antropol 32(2):419-431, biiliocristal breadth", "S30": "CDC 2000 growth charts, stature-for-age, P50" }, "lengths": [
+{ "note": "Only numbers with an opened source (S#) in specs/027-corpo-com-anatomia/design/T0.1-referencia.md; figures marked [F?] or [est.] there are not here (see noRuler). Fractions are of standing stature H.", "sources": { "S1": "Winter, Biomechanics and Motor Control of Human Movement, 4th ed. 2009, ch. 4 (Fig 4.1 Drillis and Contini 1966; Tab 4.1 Dempster 1955), reproduction", "S3": "de Leva 1996, Adjustments to Zatsiorsky-Seluyanov segment inertia parameters, J Biomech 29(9):1223-1230", "S4": "ANSUR II public male and female CSV (4082 men, 1986 women); means computed by the reference author", "S6": "NASA/SP-2010-3407 Rev1, Human Integration Design Handbook, appendix B (active range of motion of astronaut applicants)", "S7": "CDC Public Use Dataset for Normal Joint Range of Motion (passive, n=674, ages 2-69, sexes pooled)", "S8": "Hendriks et al. 2020, supplementary table of AAOS normal ROM values (reproduction; the AAOS original was not opened)", "S9": "38 CFR 4.71a, note 2 of the general formula for the spine (regulatory normal values)", "S10": "McClure et al. 2001, J Shoulder Elbow Surg 10(3):269-277", "A2": "ANSUR II public male and female files (4082 men, 1986 women, US Army 2010-2012): mean, SD, percentiles and BMI class means computed from the individual records (anatomia/referencia-secoes.md, referencia-tracos-por-sexo.md)", "NIOSH05": "Zhuang and Bradtmiller 2005, J Occup Environ Hyg 2(11):567-576, Table VI (calliper, 2543 men, 1454 women)", "K16": "Kesterke et al. 2016, Biol Sex Differ 7:23, Table 3 (3D Facial Norms, 22-25 years, 222 men, 360 women)", "SN75": "Snyder, Spencer, Owings, Schneider 1975, UM-HSRI, Physical Characteristics of Children (via NIST), combined sexes", "SN77": "Snyder, Schneider, Owings, Reynolds, Golomb, Schork 1977, UM-HSRI-77-17, Anthropometry of Infants, Children, and Youths to Age 18 for Product Safety Design (via NIST anthrokids data1977), combined sexes, age bands 3.5-4.5, 7.5-8.5, 11.5-12.5", "Z08": "Zivicnjak et al. 2008, Coll Antropol 32(2):419-431, biiliocristal breadth", "S30": "CDC 2000 growth charts, stature-for-age, P50",
+    "S31": "Sorkin JD, Muller DC, Andres R. Longitudinal change in height of men and women: implications for interpretation of the body mass index. Am J Epidemiol 1999;150(9):969-977",
+    "S32": "Mitchell WK et al. Sarcopenia, dynapenia, and the impact of advancing age on human skeletal muscle size and strength; a quantitative review. Front Physiol 2012;3:260" }, "lengths": [
   { "id": "upperArm", "fraction": 0.162, "landmark": "joint-centre", "population": "M", "source": "S3" },
   { "id": "forearm", "fraction": 0.1545, "landmark": "joint-centre", "population": "M", "source": "S3" },
   { "id": "thigh", "fraction": 0.2425, "landmark": "joint-centre", "population": "M", "source": "S3" },
@@ -174,6 +176,32 @@
       "reason": "classCentres: the median BMI of the records of each class (<18.5, 18.5-25, 25-30, >=30) of the sex, computed from the ANSUR II individual files (A2; n M 9 / 1061 / 1904 / 1108, F 13 / 936 / 847 / 190; the underweight classes are indicative); the class means of this table are read at these BMI. Before: 17.5, 21.75, 27.5, 33 (the middle of each range, which put the normal-class body 1.4 BMI points under the people whose measures it carries and the underweight class 0.7 under its own). floor: the lowest BMI of the records of the sex (M 15.4, F 16.4, P0 of the A2 files; the P1 is 19.5 M / 18.8 F, above the underweight class median, so it cannot be the floor); below the underweight class mean the curve continues on the slope between the underweight and normal classes down to the floor, and a build under it is held at the floor (a smaller BMI is outside every table here)"
     },
     "referenceStatureMm": {"male": 1758.5, "female": 1626.6, "source": "A2", "def": "median stature of the normal-BMI class (referencia-tracos-por-sexo.md, A2 absolutes); every linear measure scales with H / this"},
+    "variants": {
+      "note": "Where the body variants of the mannequin area (short, tall, adolescent, elder) take their stature from. Millimetres.",
+      "statureMm": {
+        "source": "A2",
+        "def": "standing stature of the whole ANSUR II sample (all BMI classes), computed from the individual records: men n=4082, women n=1986; P5 and P95 are the short and tall ends of the height group (the reference stature above is the median of the normal-BMI class only)",
+        "male": {"mean": 1756.2, "sd": 68.5, "p5": 1648, "p50": 1755, "p95": 1870},
+        "female": {"mean": 1628.5, "sd": 64.2, "p5": 1525, "p50": 1626, "p95": 1740}
+      },
+      "adolescent": {
+        "source": "S30",
+        "ageYears": 15,
+        "def": "CDC 2000 stature-for-age P50 at 180.5 months (statage.csv, cdc.gov/growthcharts/data/zscore): boys 170.14 cm, girls 161.90 cm",
+        "statureMm": {"male": 1701.4, "female": 1619.0}
+      },
+      "heightLoss": {
+        "source": "S31",
+        "def": "cumulative loss of stature since age 30 (Baltimore Longitudinal Study of Aging, 2084 people): about 3 cm (men) and 5 cm (women) by 70, 5 cm and 8 cm by 80; linear between the ages given, which is where the elder of the area (75) is read",
+        "ages": [30, 70, 80],
+        "male": [0, 30, 50],
+        "female": [0, 50, 80]
+      },
+      "muscleLoss": {
+        "source": "S32",
+        "def": "skeletal muscle mass lost per year by older people: median 0.47% (men) and 0.37% (women) over the studies, 0.80-0.98% (men) and 0.64-0.70% (women) from 75 on; the elder of the area is the weak step of the muscle response (sections.muscularity), declared: the sources give a rate of loss, not a stature-matched mass"
+      }
+    },
     "adult": {
       "neckCirc": {
         "def": "ANSUR neckcircumference: at the thyroid cartilage, tape horizontal",
