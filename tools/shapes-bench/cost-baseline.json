@@ -3276,6 +3276,16 @@
       "triangles": 45252,
       "materials": 7
     },
+    "characters/mannequin:child:skin_translucent": {
+      "draws": 126,
+      "triangles": 68824,
+      "materials": 6
+    },
+    "characters/mannequin:child:skeleton": {
+      "draws": 58,
+      "triangles": 30924,
+      "materials": 2
+    },
     "characters/mannequin:average_f": {
       "draws": 118,
       "triangles": 47970,
@@ -3336,15 +3346,45 @@
       "triangles": 54306,
       "materials": 7
     },
+    "characters/mannequin:average_f:skin_translucent": {
+      "draws": 126,
+      "triangles": 72056,
+      "materials": 6
+    },
+    "characters/mannequin:average_f:skeleton": {
+      "draws": 58,
+      "triangles": 30924,
+      "materials": 2
+    },
     "characters/mannequin:average_m": {
       "draws": 118,
       "triangles": 48374,
       "materials": 7
     },
+    "characters/mannequin:average_m:skin_translucent": {
+      "draws": 127,
+      "triangles": 73136,
+      "materials": 6
+    },
+    "characters/mannequin:average_m:skeleton": {
+      "draws": 58,
+      "triangles": 30924,
+      "materials": 2
+    },
     "characters/mannequin:full_f": {
       "draws": 118,
       "triangles": 47586,
       "materials": 7
+    },
+    "characters/mannequin:full_f:skin_translucent": {
+      "draws": 126,
+      "triangles": 71672,
+      "materials": 6
+    },
+    "characters/mannequin:full_f:skeleton": {
+      "draws": 58,
+      "triangles": 30924,
+      "materials": 2
     },
     "vegetation/mango_tree": {
       "draws": 90,

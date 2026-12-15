@@ -1,19 +1,69 @@
-# 027 — Níveis do corpo: músculos e órgãos (rascunho)
+# 027 — Níveis do corpo: ossos, músculos e órgãos
 
 Pedido do dono (2026-12-14), para a sala do boneco anatômico (`mannequin_area`): "testes de níveis do corpo, como mostrar esqueleto (ossos) e órgãos, não existe; seria um range de níveis".
+Em 2026-12-15 o dono decidiu: anatomia real, não "parecida" (§1), com as malhas do **BodyParts3D** (DBCLS), em três PRs: ossos, músculos, órgãos.
 
-**Estado: rascunho para decisão do dono. Nada daqui está implementado.** O que existe hoje são três níveis, em `packages/game-characters-three/src/mannequin/bones.ts` (`BODY_LEVELS`):
-`skin` (pele opaca), `skin_translucent` (pele a 30%, ossos por baixo) e `skeleton` (só os ossos). Músculos e órgãos **não existem no modelo** e não foram fingidos: o corpo puro
-(`packages/game-characters/src/skeleton`) não tem um número de músculo nem de órgão, e desenhar uma elipse com a cor de um fígado seria exatamente o "parecido" que o §1 proíbe.
+**Estado: o nível de ossos está feito (PR 1). Músculos (PR 2) e órgãos (PR 3) seguem o plano abaixo.** Este arquivo deixou de ser rascunho: é o registro do que foi feito.
 
-## O que os níveis de hoje fazem (e o que não fazem)
+## O que foi feito (PR 1: ossos de verdade)
 
-- Cada osso é um segmento do esqueleto puro (junta até o fim do que ela carrega; os elos que não são filho principal: barra da bacia, raiz da clavícula, carpo) mais o crânio. Tamanho da ponta do osso: `sections.joints`
-  (cabeça do úmero, epicôndilos, estiloides, cabeça do fêmur, maléolos, cabeça do metacarpo), nunca maior que a menor seção do membro ao lado. Dois números são de desenho, não de anatomia: `BONE_FIT` (0,6: o osso ocupa
-  esse tanto do espaço da ponta; o resto é pele e tecido mole) e `TIP_TAPER` (0,5: a ponta de um osso que acaba em ponta é metade da base).
-- **Pontos fracos que o rascunho abaixo existe para fechar:** não há caixa torácica nem costelas, nem escápula, nem pelve com forma (é uma barra entre os quadris), nem coluna com vértebras (é um cilindro por trecho), nem
-  mandíbula com forma (um cilindro da dobradiça ao queixo), nem ossos do carpo e do tarso. A espessura da coluna, do pescoço, da mandíbula, da clavícula, dos dedos e dos artelhos usa o tamanho de osso mais próximo da tabela
-  (`SIZE_OF` em `bones.ts`), porque a tabela `sections.joints` não tem linha para eles. Isso é um substituto declarado, não um dado.
+- **Licença conferida**: o README oficial (https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html, licença atualizada em 2025-02-25) diz **CC BY 4.0**, só atribuição.
+  Atribuição, com as palavras do licenciante: "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International". Ela está no asset
+  (`source.attribution`), em `ANATOMY_CREDITS`, em `packages/game-characters-three/CREDITS.md` (que vai no pacote) e na sala (métrica "Créditos da anatomia"); um teste confere
+  as quatro. O Z-Anatomy não foi usado (tem modelos NC).
+- **Ferramenta offline** `tools/anatomy-asset` (README lá): lê os OBJ da release 4.0 (árvore PART-OF, redução de 99 %) como dados não confiáveis (só `v` e `f`, limite de tamanho,
+  índices conferidos), escolhe as peças, mede os marcos, reduz (meshoptimizer) e grava `src/mannequin/anatomy/asset.generated.ts`: 148 peças (as do lado direito são o espelho
+  das do esquerdo), 20.192 triângulos, 30.920 desenhados, 182.862 bytes binários (posições em 16 bits na caixa de cada peça, índices em 16 bits).
+- **Peças**: crânio (frontal, parietais, occipital, temporais, esfenoide, etmoide, vômer, maxilas, zigomáticos, nasais, lacrimais, palatinos, conchas) e mandíbula, hioide; coluna
+  de C1 a L5 com os discos intervertebrais e o sacro (o cóccix e os dentes não existem no BodyParts3D 4.0); 12 pares de costelas, cartilagens costais 1 a 7, manúbrio, corpo do
+  esterno e xifoide; clavícula, escápula, osso do quadril; úmero, ulna, rádio, os 8 ossos do carpo, metacarpos e falanges; fêmur, patela, tíbia, fíbula, os 7 ossos do tarso,
+  metatarsos e falanges dos artelhos.
+- **Registro em cada corpo** (`anatomy/register.ts`): cada grupo de peças tem um referencial medido no BodyParts3D a partir dos mesmos marcos que o esqueleto puro tem (centro da
+  cabeça do fêmur e do úmero por esfera, epicôndilos, maléolos, estiloides, discos L5-S1, T12-L1 e C7-T1, côndilos occipitais, incisura jugular, articulação esternoclavicular).
+  No corpo, o mesmo referencial sai das juntas da pose de referência; ao longo, a razão dos comprimentos; através dos ossos longos, a razão da largura das pontas
+  (`sections.joints`), **nunca maior que a razão da pele do membro** (`sections.<membro>` sobre o perfil da pele do BodyParts3D na mesma fração): o corpo magro guarda os ossos
+  dentro dele; no tronco, a razão da pele em cada nível (`sections.torso`), **nunca maior que a do comprimento** (a gordura fica por fora das costelas); o dorso do pé pela altura
+  dos anéis da sola; a cabeça pela largura, altura e comprimento, e a face pela face do corpo (`faceLandmarksOf`: profundidade do gnátio, do subnasal e do násio; larguras bizigomática e bigoníaca, K16S), cada uma na altura do ponto medido na pele do BodyParts3D. Estatura, sexo, idade e compleição entram por essas medidas do corpo. Cada osso é filho rígido do nó da sua
+  junta (peso 1: custo zero por quadro); o rádio gira em torno do seu eixo de pronação com o ângulo do antebraço.
+- **Carga sob demanda**: o asset é um chunk separado (`import()`), carregado na primeira vez que um nível o mostra, e cada corpo monta as peças uma vez; `dispose` libera tudo
+  (§8). `preloadAnatomy()` carrega antes (tela de carregamento, banco de custo).
+- **Custo** (shapes-bench, gravado; o banco passou a não contar material desligado, que não é desenhado): corpo médio, nível `skin` 118 chamadas; nível `skeleton`
+  62 chamadas e 32.668 triângulos (58 malhas de osso e cartilagem, uma por junta e camada, 30.924 triângulos, e o que resta visível); nível `skin_translucent` 126 chamadas e
+  ~71.600 triângulos (a pele translúcida sobre os ossos). Não há custo de CPU por quadro além dos dois pivôs do rádio. É um nível de visualização da sala: para muitos corpos no
+  jogo (raio-X), juntar os ossos num `SkinnedMesh` rígido (peso 1 por vértice) cortaria as 58 chamadas a 1 ou 2.
+- **Sem z-fighting** (§13, no modo de profundidade do jogo): as peças `sided` param a 1 mm da linha média (o parietal do BodyParts3D passava 7 mm e brigava com o seu espelho)
+  e os discos intervertebrais ficam 3 mm para dentro da borda dos corpos vertebrais.
+- **Olhos**: são tecido mole; somem no nível de ossos (órbitas vazias).
+
+### Simplificações do kit achadas (não são do registro; ficam registradas, não remendadas)
+
+`tests/fixtures/anatomy-skin-ledger.json` guarda, peça por peça, quanto o osso sai da pele além da tolerância declarada (3 mm), com o porquê; o teste reprova se passar e se a
+entrada ficar maior que o necessário (a lista só diminui).
+
+- **Ombro**: a junta do ombro do kit fica na altura do acrômio (`shoulderHeight`), ~3,5 cm acima do centro glenoumeral anatômico, e a pele fecha 2 a 3 cm acima dela:
+  acrômio e ponta da clavícula saem até 19 mm (escápula até 25 mm com o braço em movimento).
+- **Cabeça**: a pele da cabeça é um crânio lofado com nariz de elipsoides. Até o rosto por sexo e idade (#888) a face era escalada pelas razões do crânio e, na criança, saía
+  até 17 mm (mandíbula; maxila 16, nasal 14). Com a face registrada pelos pontos da face do corpo, maxila, nasal, mandíbula, vômer, lacrimal, concha e frontal ficam dentro da
+  tolerância; sobram o arco zigomático e o zigomático (5,5 mm), o occipital (4 mm) e o parietal, porque a altura da cabeça segue uma razão só do vértice ao queixo e esses pontos
+  caem alguns milímetros fora das alturas onde a cabeça do kit estreita. No BodyParts3D o occipício fica a 0,40 do comprimento da cabeça atrás dos côndilos; o kit estima 0,58 (`behindJoint`) e o desenho centra a cabeça na junta.
+  A junta da cabeça do kit fica ~1,65 cm mais alta que os côndilos em relação ao queixo.
+- **Pescoço**: a base do pescoço do kit desce 7,9 cm de C7 à incisura; no BodyParts3D, 4,5 cm. A articulação esternoclavicular do kit fica ~4,4 cm acima da incisura.
+- **Pé**: o calcanhar lofado arredonda abaixo de `heelHeight`, onde a tuberosidade do calcâneo ainda está (sai até 11 mm); o tornozelo do corpo magro é fino em volta do tálus.
+- **Antebraço**: o kit gira o antebraço em torno da linha do centro do cotovelo ao centro do punho (meio dos estiloides); no corpo real o rádio e o carpo giram em torno
+  da cabeça da ulna. O rádio vai com a mão e a ulna fica: o semilunar se afasta da cabeça da ulna 3 mm com o antebraço neutro, 16 mm a 75° de pronação e 21 mm a 80° de
+  supinação (`ulnaCarpusGapMm` no livro, só diminui). A causa é o eixo da junta `forearm` do esqueleto puro (`game-characters/src/skeleton`), não o registro.
+- **Clavícula**: o pivô `clavicle` do esqueleto puro fica ~4,4 cm acima da articulação esternoclavicular onde a clavícula é posta: uma elevação da clavícula (os clipes de
+  ataque a usam; as sequências de demonstração não) desloca a ponta medial (~6 mm a 7,7°, ~2,3 cm a 30°). A causa é o pivô no esqueleto puro, que deveria ficar na
+  esternoclavicular.
+- **Membros**: as peles são elipses; os pontos ósseos subcutâneos (maléolo lateral, patela, crista ilíaca, estiloide do rádio, pisiforme) saem 5 a 8 mm.
+
+### Testes (CI, `packages/game-characters-three/tests/anatomy-skeleton.test.ts`)
+
+Os níveis e as peças obrigatórias existem; nada é montado antes do nível; os ossos ficam dentro da pele em todas as sequências de demonstração (seis corpos, tolerância e
+livro acima); cada osso longo vai de uma junta à outra em todas as poses; os ossos das duas pernas, e dos braços com o tronco, não se atravessam (mais de 4 mm); sem z-fighting;
+`dispose` libera cada geometria; a atribuição CC BY está no asset, no pacote e no `CREDITS.md`; o `follow` por quadro não usa `Math.hypot`, `set` nem `applyQuaternion`.
+`mannequin-alloc` e `mannequin-alloc-inlined` rodam com o nível ligado e montado. Prints: `examples/characters-test-area/anatomy-levels.mjs` (frente, lado e costas, parado e
+andando, por nível e corpo).
 
 ## Níveis como dado (já pronto no slider)
 
@@ -75,7 +125,10 @@ uso (como os ossos: nada é construído enquanto o nível não aparece) e descar
   inferiores; os rins à altura de T12-L3; o coração entre os pulmões atrás do esterno). Para a caixa torácica ficar de verdade (hoje não há costelas), o esqueleto precisa ganhar costelas e esterno antes dos órgãos.
   Compleição: o volume do órgão não muda com a gordura (só a seção da pele muda); o intestino e o fígado seriam exceção, com faixa para obesidade: **não confirmado** que a ICRP 89 dê essa faixa (ela dá valores de referência por sexo e idade); sem fonte, não entra.
 
-## Decisões que o dono precisa tomar
+## Decisões (tomadas pelo dono em 2026-12-15)
+
+O texto abaixo era a proposta; a decisão foi carregar as malhas do BodyParts3D (CC BY 4.0, só atribuição, sem obrigação de licença no resto do repositório), não o Z-Anatomy.
+
 
 1. **Licença.** Z-Anatomy é CC BY-SA 4.0 (e o BodyParts3D de 2009 era CC BY-SA 2.1 JP; o atual é CC BY 4.0, só com atribuição, ver acima): uma malha tirada de uma CC BY-SA e posta no kit (ou numa forma derivada dela) obriga o que sair com ela a levar a mesma licença e a citação. O caminho que não obriga: **usar as
    malhas só como régua** (medir posição, razão de eixos e volume delas, gravar os números com a fonte em JSON) e desenhar as formas no kit por ajuste a esses números, como já se faz com as seções de pele. Recomendo esse.
@@ -84,10 +137,10 @@ uso (como os ossos: nada é construído enquanto o nível não aparece) e descar
    utilidade. Se for dano por região (feridas que atingem órgão; o pedido original da spec fala de "levar golpe dependendo de onde pegar"), os órgãos têm uso direto e os músculos não. **Sem esse destino, não recomendo começar.**
 3. **Ordem.** Esqueleto de verdade (costelas, esterno, escápula, pelve, vértebras, carpo, tarso) primeiro: é o que sustenta os outros dois níveis e fecha os pontos fracos dos ossos de hoje.
 
-## Como se testa quando existir
+## Como se testa (músculos e órgãos, PRs 2 e 3)
 
 - O slider tem um passo por nível, na ordem acima (`mannequin-levels.test.ts` já confere a ordem e que a opacidade da pele só diminui).
-- Cada peça de músculo e órgão tem massa que bate com a da ICRP 89 do sexo e da idade do corpo (tolerância declarada), fica dentro da pele no repouso (o teste de raio de `mannequin-levels.test.ts`, que vale para
+- Cada peça de músculo e órgão tem massa que bate com a da ICRP 89 do sexo e da idade do corpo (tolerância declarada), fica dentro da pele no repouso (o teste de `anatomy-skeleton.test.ts`, que vale para
   qualquer peça nova) e não atravessa osso nem outra peça.
 - Zero alocação por quadro (`mannequin-alloc.test.ts` já roda com o nível dos ossos ligado) e descarte de tudo (`mannequin-dispose.test.ts`).
 - Peça por peça com print do corpo do palco em cada nível, de frente e de lado, parado e em passada.

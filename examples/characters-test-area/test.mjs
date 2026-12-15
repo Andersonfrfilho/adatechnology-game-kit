@@ -123,5 +123,7 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_INTERACTIONS) await import(
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_MANNEQUIN_HAIR) await import('./mannequin-hair.mjs')
 // the mannequin's face by sex and age: front, three quarters and side of a man, a woman and the child, bald, with hair and with the jaw open (shots/mannequin-face)
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_MANNEQUIN_FACE) await import('./mannequin-face.mjs')
+// the levels of the body (skin, translucent skin, bones of BodyParts3D): one sheet per level and body in shots/anatomy, front, side and back, at rest and walking
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ANATOMY) await import('./anatomy-levels.mjs')
 // the body groups of the mannequin area (heights, ages, fat, muscle): front and side prints of each group's row, walking and bent to the toes
 if (!process.env.SKIP_VARIACOES) await import('./variacoes.mjs')

@@ -47,9 +47,12 @@ const FIRST_BODY_FRAMES = 5000
 const BODY_FRAMES = 1500
 
 /** The row's frame of one body, as mannequin-alloc.test.ts and the area's `step` play it: sample, pose, apply, eyelids. */
-const playing = (body: (typeof MANNEQUIN_ROW)[number]): { readonly frame: () => void; readonly dispose: () => void } => {
+const playing = async (body: (typeof MANNEQUIN_ROW)[number]): Promise<{ readonly frame: () => void; readonly dispose: () => void }> => {
   const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
   const mannequin = createMannequin(skeleton, { THREE })
+  // the skeleton level on: its radius pivots turn with the forearm every frame
+  mannequin.setLevel('skeleton')
+  await mannequin.levelReady()
   const posed = createPosedSkeleton(skeleton)
   const pose = createPose(skeleton)
   const compiled = compileSequence(skeleton, DEMO_SEQUENCES.find((s) => s.id === 'walk')!)
@@ -66,7 +69,7 @@ const playing = (body: (typeof MANNEQUIN_ROW)[number]): { readonly frame: () => 
 
 describe.runIf(ON_PROJECT_NODE)('mannequin apply allocates nothing per frame when its caller is what the optimiser compiles', () => {
   it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('the row body "%s" playing the walk', async (_id, body) => {
-    const { frame, dispose } = playing(body)
+    const { frame, dispose } = await playing(body)
     prepare(frame)
     for (let i = 0; i < FEEDBACK_FRAMES; i++) frame()
     optimiseOnNextCall(frame)
