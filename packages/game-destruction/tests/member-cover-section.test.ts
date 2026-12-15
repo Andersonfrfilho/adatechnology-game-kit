@@ -11,15 +11,15 @@ const BAND = 0.1
 const CUT = 0.9
 
 /** A reinforced concrete column of `side` cast in blocks one bay of its cage across and as deep (as the poles and pillars of the kit are), on a footing set in the ground. */
-const column = (side: number): DestructibleSpec => {
+const column = (side: number, length = 1): DestructibleSpec => {
   const cast = { reinforcement: { material: 'steel', spacing: 0.1, diameter: 0.01 }, units: { size: [0.1, 0.1, 0.1] as [number, number, number], bond: 'stack' as const, mortar: 'concrete' }, structure: { role: 'column' as const } }
   return {
     name: 'column',
     fixed: true,
     parts: [
       { id: 'foot', material: 'concrete', shape: { kind: 'box', size: [side + 0.1, 0.3, side + 0.1] }, position: [0, 0.15, 0], mass: 80, anchored: true },
-      { id: 'shaft', material: 'concrete', shape: { kind: 'box', size: [side, 1, side] }, position: [0, 0.8, 0], mass: 2400 * side * side, ...cast },
-      { id: 'top', material: 'concrete', shape: { kind: 'box', size: [side, 2, side] }, position: [0, 2.3, 0], mass: 4800 * side * side, ...cast },
+      { id: 'shaft', material: 'concrete', shape: { kind: 'box', size: [side, length, side] }, position: [0, 0.3 + length / 2, 0], mass: 2400 * side * side * length, ...cast },
+      { id: 'top', material: 'concrete', shape: { kind: 'box', size: [side, 2, side] }, position: [0, 1.3 + length, 0], mass: 4800 * side * side, ...cast },
     ],
     joints: [
       { a: 'foot', b: 'shaft', kind: 'rebar' },
@@ -29,9 +29,9 @@ const column = (side: number): DestructibleSpec => {
 }
 
 /** Rounds fired at one band of the shaft (its middle, 0.85 m up), across its face, until it is cut: the ones that hit. */
-const roundsToCut = (side: number): { rounds: number; chips: number } => {
+const roundsToCut = (side: number, length: number): { rounds: number; chips: number } => {
   const world = createDestruction({ seed: 5 })
-  world.add(column(side), { id: 'c' })
+  world.add(column(side, length), { id: 'c' })
   const events: DestructionEvent[] = []
   world.on('*', (e) => events.push(e))
   const across = side / 2 - 0.03
@@ -46,15 +46,22 @@ const roundsToCut = (side: number): { rounds: number; chips: number } => {
 }
 
 describe('a block of cover a round breaks off a member takes its concrete out of the section', () => {
-  it.each([0.2, 0.26, 0.3])('a %s m column is cut by fewer rounds than its band takes in craters alone, and by no fewer than with all its front blocks gone', (side) => {
-    const { rounds, chips } = roundsToCut(side)
-    const band = side * side * BAND
+  // a shaft 1 m long has its blocks on its bands; one 0.985 m long has bands of 9.85 cm under blocks of 10 cm, each block across two of them
+  it.each([
+    [0.2, 1],
+    [0.26, 1],
+    [0.3, 1],
+    [0.26, 0.985],
+    [0.3, 0.985],
+  ])('a %s m column (shaft %s m) is cut by fewer rounds than its band takes in craters alone, and by no fewer than with the cover of its face gone', (side, length) => {
+    const { rounds, chips } = roundsToCut(side, length)
+    const band = side * side * (length / Math.round(length / BAND))
     // the craters alone, with nothing of the blocks that broke off counted, needed this many rounds: the cover that came off is concrete gone from the band too
     expect(chips).toBeGreaterThan(0)
     expect(rounds).toBeLessThan((CUT * band) / CRATER)
-    // and it is never faster than the whole front layer of the band out at once and the rest taken a crater at a time
-    // (the blocks are cut across the section in layers about a bay deep, the thickness shared out evenly: `unitGrid`)
-    const front = side * (side / Math.max(1, Math.round(side / 0.1))) * BAND
-    expect(rounds).toBeGreaterThanOrEqual(Math.floor((CUT * band - front) / CRATER))
+    // and it is never faster than all the cover round the section out at once (3 cm outside the stirrups, `REBAR_COVER`, on the four faces: the corner blocks
+    // carry it on two) and the rest taken a crater at a time: the core inside the cage does not spall, it goes with the band
+    const cover = 4 * side * 0.03 * (band / (side * side))
+    expect(rounds).toBeGreaterThanOrEqual(Math.floor((CUT * band - cover) / CRATER))
   })
 })

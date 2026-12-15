@@ -4655,7 +4655,6 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const after = Math.min(1, before + volume / (section * height))
     worn[band] = after
     markDamaged(p)
-    const bandCenter = -p.dims[along] / 2 + (band + 0.5) * height
     // the bars show where a block of the concrete broke off (`knockOutUnits` bares them), not under a crater: the concrete over them is still there
     const grid = gridOf(p)
     const gone = (p.rt.chips ??= {})
@@ -4686,18 +4685,45 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       for (let i = 0; i < grid.length && !behind; i++) if (gone[i] === -1 && rayIntoBox(surface, ld, grid[i]!.center, grid[i]!.size) < back + nearest) behind = true
       const block = cell.size[0] * cell.size[1] * cell.size[2]
       if (behind || wear[hit]! < MEMBER_UNIT_LOSS * block) return true
-      // the block that broke off takes all its concrete out of the section, not only the craters in it: the rest of it is lost to the bands it spans
+      // the cover of the block that broke off goes out of the section whole, not only the craters in it: the concrete of it outside the stirrups (`REBAR_COVER` deep
+      // from each face) carries nothing once it spalled. What of it lies inside the cage is core, held by the stirrups, and only goes with the band when that is cut
+      const coverOf = (k: number): number => {
+        const inCore = [0, 1, 2].reduce((product, a) => {
+          if (a === along) return product * cell.size[a]!
+          const half = p.dims[a]! / 2 - REBAR_COVER
+          return product * Math.max(0, Math.min(cell.center[a]! + cell.size[a]! / 2, half) - Math.max(cell.center[a]! - cell.size[a]! / 2, -half))
+        }, 1)
+        return Math.max(0, k - inCore)
+      }
+      // the craters already counted in it come off what the cover adds, in the same share
+      const share = coverOf(block) / block
       const lo = cell.center[along]! - cell.size[along]! / 2, hi = cell.center[along]! + cell.size[along]! / 2
-      const rest = Math.max(0, block - wear[hit]!) / cell.size[along]!
+      const rest = (share * Math.max(0, block - wear[hit]!)) / cell.size[along]!
+      const touched: number[] = []
       for (let b = 0; b < bands; b++) {
         const b0 = -p.dims[along] / 2 + b * height
         const overlap = Math.min(hi, b0 + height) - Math.max(lo, b0)
-        if (overlap > 1e-9 && (worn[b] ?? 0) < 1) worn[b] = Math.min(1, (worn[b] ?? 0) + (rest * overlap) / (section * height))
+        if (overlap <= 1e-9 || (worn[b] ?? 0) >= 1) continue
+        worn[b] = Math.min(1, (worn[b] ?? 0) + (rest * overlap) / (section * height))
+        touched.push(b)
       }
       knockOutUnits(o, p, entry, E, [hit], src, d)
-      if (isLost(p) || (worn[band] ?? 0) >= 1 || worn[band]! < MEMBER_CUT_LOSS) return true
+      // every band the block took past the cut is cut now, the one the round hit or the one next to it
+      const cutNow = touched.find((b) => !isLost(p) && (worn[b] ?? 0) >= MEMBER_CUT_LOSS && worn[b]! < 1)
+      if (cutNow === undefined) return true
+      cutBand(o, p, cutNow, grid, gone, worn, entry, E, d, src)
+      return true
     }
-    // cut through: the band's concrete goes; above it the concrete stays on its bars (they hold it, cast with the bond beam on them), only the cut is open
+    cutBand(o, p, band, grid, gone, worn, entry, E, d, src)
+    return true
+  }
+
+  /** A band of a member whose section the rounds took: its concrete goes; above it the concrete stays on its bars (they hold it, cast with the bond beam on them), only the cut is open. */
+  const cutBand = (o: ObjRT, p: PartRT, band: number, grid: readonly UnitCell[], gone: Record<number, number>, worn: Record<number, number>, entry: Vec3, E: number, d: Vec3, src?: string): void => {
+    const along = p.dims.indexOf(Math.max(...p.dims))
+    const bands = Math.max(1, Math.round(p.dims[along] / MEMBER_BAND))
+    const height = p.dims[along] / bands
+    const bandCenter = -p.dims[along] / 2 + (band + 0.5) * height
     const out: number[] = []
     for (let i = 0; i < grid.length; i++) {
       if (gone[i] === -1) continue
@@ -4706,7 +4732,6 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     worn[band] = 1
     if (out.length > 0) knockOutUnits(o, p, entry, E, out, src, d)
     giveAtCut(o, p, src, { at: alongAt(along, bandCenter), d })
-    return true
   }
 
   /**
