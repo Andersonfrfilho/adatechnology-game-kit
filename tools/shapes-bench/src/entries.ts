@@ -192,9 +192,11 @@ export function benchEntries(options: EntryOptions = {}): BenchEntry[] {
     // every hair cut on the average woman: the shell is one mesh, so each cut adds one draw call
     if (id === 'average_f') for (const { id: hair } of HAIR_CUTS) entries.push({ id: `characters/mannequin:${id}:hair-${hair}`, run: () => createMannequin(skeleton, { THREE, hair }).root })
   }
-  // the bodies the groups of the area added (heights, ages, fat, muscle): the same drawing on other measures, so the cost is read on each
+  // one body of each group the area added (short, adolescent, elder, android, weak): the same drawing on other measures, so the cost is read on one of each axis (the timed bench has 15 minutes, and
+  // the rest of the grid shares these builders' geometry: the grid tests run on all of them)
+  const GROUP_COST_BODIES: readonly string[] = ['short_f', 'teen_m', 'elder_f', 'android_m', 'weak_f']
   for (const body of mannequinGridOf(childPreset)) {
-    if (mannequinRow.some((b) => b.id === body.id)) continue
+    if (!GROUP_COST_BODIES.includes(body.id)) continue
     const skeleton = pureSkeleton.buildSkeleton(mannequinMeasuresOf(body))
     entries.push({ id: `characters/mannequin:${body.id}`, run: () => createMannequin(skeleton, { THREE }).root })
   }
