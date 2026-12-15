@@ -51,6 +51,9 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   const ik = { R: pure.createArmIk(skeleton, 'R'), L: pure.createArmIk(skeleton, 'L') }
   const palm = { R: pure.palmOfWrist(skeleton, 'R'), L: pure.palmOfWrist(skeleton, 'L') }
   const shoulder = { R: skeleton.index.get('shoulderR')!, L: skeleton.index.get('shoulderL')! }
+  const girdle = { R: skeleton.parent[shoulder.R]!, L: skeleton.parent[shoulder.L]! }
+  // the pocket the grips are measured in (`HoldFrame.position`) is at the acromion, over the glenohumeral centre the arm reaches from (`HoldFrame.joint`): carried by the girdle
+  const pocketAbove = skeleton.measures.shoulderHeight - skeleton.measures.shoulderJointHeight
   const closures = { working: pure.closureOf(skeleton, workingSide, tool.hafts.working), support: tool.hafts.support ? pure.closureOf(skeleton, supportSide, tool.hafts.support) : null }
   const armLength = (side: 'R' | 'L'): number => skeleton.measures.upperArm + skeleton.measures.forearm + palm[side]
   const frames: { R: HoldFrame & { position: [number, number, number] }; L: HoldFrame & { position: [number, number, number] } } = {
@@ -110,13 +113,19 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
       for (const side of SIDES) {
         const at = shoulder[side] * 3
         const frame = frames[side]
-        frame.position[0] = posed.position[at]!
-        frame.position[1] = posed.position[at + 1]!
-        frame.position[2] = posed.position[at + 2]!
         const joint = frame.joint!
-        joint[0] = frame.position[0]
-        joint[1] = frame.position[1]
-        joint[2] = frame.position[2]
+        joint[0] = posed.position[at]!
+        joint[1] = posed.position[at + 1]!
+        joint[2] = posed.position[at + 2]!
+        // the girdle's up (its turn of the reference y) times the acromion's height over the joint
+        const q = girdle[side] * 4
+        const qx = posed.orientation[q]!
+        const qy = posed.orientation[q + 1]!
+        const qz = posed.orientation[q + 2]!
+        const qw = posed.orientation[q + 3]!
+        frame.position[0] = joint[0] + pocketAbove * 2 * (qx * qy - qw * qz)
+        frame.position[1] = joint[1] + pocketAbove * (1 - 2 * (qx * qx + qz * qz))
+        frame.position[2] = joint[2] + pocketAbove * 2 * (qy * qz + qw * qx)
       }
       const targets = tool.place(frames[workingSide], tool.hands === 2 ? frames[supportSide] : null, motion, share)
       const worked = targets[workingSide]
