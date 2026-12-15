@@ -329,16 +329,16 @@
       "ms": 1.1448
     },
     "household/sofa": {
-      "ratio": 0.2263,
-      "ms": 0.2188
+      "ratio": 0.3933,
+      "ms": 0.3802
     },
     "household/stove": {
       "ratio": 0.9605,
       "ms": 0.9286
     },
     "household/toilet": {
-      "ratio": 0.368,
-      "ms": 0.3558
+      "ratio": 0.6139,
+      "ms": 0.5934
     },
     "household/trash_bin": {
       "ratio": 0.2448,
@@ -1677,8 +1677,8 @@
       "ms": 0.132
     },
     "props3d/soaking_tub": {
-      "ratio": 0.2407,
-      "ms": 0.2327
+      "ratio": 0.4487,
+      "ms": 0.4338
     },
     "props3d/sofa_l": {
       "ratio": 0.1314,
