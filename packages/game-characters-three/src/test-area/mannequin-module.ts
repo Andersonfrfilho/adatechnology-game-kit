@@ -109,6 +109,11 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   const text = TEXT[(options.locale ?? 'pt-BR') as keyof typeof TEXT] ?? TEXT['pt-BR']
   const settings = { sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, level: 0, group: 'current' as MannequinBodyGroup, speed: 1, time: 0, paused: false }
   let host: ModuleHost | null = null
+  /**
+   * Whether the row and the stage are in the host's scene. The host attaches every module it loads, whichever area is open, so the bodies are laid only when the host opens
+   * this module's area (`area()`) and taken away when it clears for another (`onClear`): another area of the same room never shows them.
+   */
+  let shown = false
   let stage: Mannequin | null = null
   let stageSkeleton: pure.Skeleton | null = null
   let compiled: pure.CompiledSequence | null = null
@@ -356,12 +361,13 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     MANNEQUIN_ROW = mannequinRowOf(options.child, group)
     if (!MANNEQUIN_ROW.some((entry) => entry.id === settings.body)) settings.body = 'average_m'
     if (!host) return
+    host.bench?.patch('body', { options: MANNEQUIN_ROW.map((entry) => ({ id: entry.id, name: entry.id })), value: settings.body })
+    useBody(settings.body)
+    if (!shown) return
     const THREE = host.THREE as Three
     const scene = host.scene as THREE_NS.Object3D
     clearRow(scene)
     buildRow(THREE, scene)
-    host.bench?.patch('body', { options: MANNEQUIN_ROW.map((entry) => ({ id: entry.id, name: entry.id })), value: settings.body })
-    useBody(settings.body)
     buildStage(THREE, scene)
     applyLevel()
   }
@@ -422,12 +428,14 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       case 'sequence':
         settings.sequence = String(value)
         compileRow()
-        return buildStage(THREE, scene)
+        if (shown) buildStage(THREE, scene)
+        return
       case 'group':
         return pickGroup(String(value) as MannequinBodyGroup)
       case 'body':
         useBody(String(value) as MannequinBodyId)
-        return buildStage(THREE, scene)
+        if (shown) buildStage(THREE, scene)
+        return
       case 'hair':
         settings.hair = String(value) as HairStyle
         stage?.setHair(settings.hair)
@@ -451,7 +459,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     }
     settings.sequence = sequenceId
     compileRow()
-    if (host) buildStage(host.THREE as Three, host.scene as THREE_NS.Object3D)
+    if (host && shown) buildStage(host.THREE as Three, host.scene as THREE_NS.Object3D)
   }
 
   const choice = (id: string, name: string, ids: readonly string[], fallback: string): ModuleControl => ({ kind: 'choice', id, name, options: ids.map((optionId) => ({ id: optionId, name: optionId })), default: fallback })
@@ -467,13 +475,50 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   /** The cuts that fit a body, named in the locale. */
   const hairOptions = (body: MannequinBody): { id: string; name: string }[] => hairCutsFor(wearerOf(body)).map((id) => ({ id, name: hairCutOf(id).name[language] ?? id }))
 
+  /** Lays the row, the caption and the stage in the host's scene: the host is opening this module's area. */
+  const show = (): void => {
+    if (!host || shown) return
+    const THREE = host.THREE as Three
+    const scene = host.scene as THREE_NS.Object3D
+    shown = true
+    buildRow(THREE, scene)
+    label = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }))
+    label.scale.set(2.4, 0.3, 1)
+    label.position.set(0, 2.3, 0)
+    label.renderOrder = 30
+    scene.add(label)
+    buildStage(THREE, scene)
+    applyLevel()
+  }
+  /** Takes the row, the caption and the stage out of the host's scene (and its lights back): the host clears for another area, or the module is detached. */
+  const hide = (): void => {
+    if (!host || !shown) return
+    const scene = host.scene as THREE_NS.Object3D
+    shown = false
+    clearRow(scene)
+    if (stage) scene.remove(stage.root)
+    stage?.dispose()
+    stage = null
+    caption = ''
+    putBack()
+    if (label) {
+      scene.remove(label)
+      ;(label.material as THREE_NS.SpriteMaterial).map?.dispose()
+      discardObject3D(label)
+      label = null
+    }
+  }
+
   return {
     id: MANNEQUIN_AREA_ID,
     name: text.name,
     group: text.group,
     ground: { surface: 'concrete_slab' },
     items: () => [],
-    area: (): ModuleArea => ({ placements: [], view: { eye: [0, 1.4, Math.max(VIEW_MIN_DISTANCE, (VIEW_DISTANCE_PER_HALF_WIDTH * rowExtent()) / 2 + stageZOf())], target: [0, 0.95, stageZOf() / 2] } }),
+    area: (): ModuleArea => {
+      show()
+      return { placements: [], view: { eye: [0, 1.4, Math.max(VIEW_MIN_DISTANCE, (VIEW_DISTANCE_PER_HALF_WIDTH * rowExtent()) / 2 + stageZOf())], target: [0, 0.95, stageZOf() / 2] } }
+    },
     controls: (): ModuleControl[] => [
       { kind: 'choice', id: 'category', name: text.category, options: categoryOptions, default: categoryOf('walk') },
       { kind: 'choice', id: 'sequence', name: text.sequence, options: animationOptions(categoryOf('walk')), default: 'walk' },
@@ -565,7 +610,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     },
     setBody(id) {
       useBody(id)
-      if (host) buildStage(host.THREE as Three, host.scene as THREE_NS.Object3D)
+      if (host && shown) buildStage(host.THREE as Three, host.scene as THREE_NS.Object3D)
     },
     get rowLabels() {
       return rowLabels
@@ -586,34 +631,18 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     },
     attach(lent) {
       host = lent
-      const THREE = lent.THREE as Three
-      const scene = lent.scene as THREE_NS.Object3D
-      buildRow(THREE, scene)
-      label = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }))
-      label.scale.set(2.4, 0.3, 1)
-      label.position.set(0, 2.3, 0)
-      label.renderOrder = 30
-      scene.add(label)
-      buildStage(THREE, scene)
-      applyLevel()
       const stopChange = lent.bench?.onChange(onChange)
       const stopFrame = lent.onFrame((dt) => {
+        if (!shown) return
         step(dt)
         if (dimmed.size > 0 || sun) applyGrazing()
       })
+      const stopClear = lent.onClear?.(hide)
       return () => {
         stopChange?.()
         stopFrame()
-        clearRow(scene)
-        stage?.dispose()
-        stage = null
-        putBack()
-        if (label) {
-          scene.remove(label)
-          ;(label.material as THREE_NS.SpriteMaterial).map?.dispose()
-          discardObject3D(label)
-          label = null
-        }
+        stopClear?.()
+        hide()
         host = null
       }
     },
