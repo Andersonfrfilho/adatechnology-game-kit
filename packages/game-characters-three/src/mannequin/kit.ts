@@ -20,6 +20,7 @@ export type MannequinColors = {
   readonly cartilage: number
   /** The muscles of the muscle level: the red-brown of skeletal muscle (a drawing colour). */
   readonly muscle: number
+  /** The organs of the organ level: white, each organ's tissue colour is its vertex colour (anatomy/organs.ts). */
   readonly organ: number
 }
 /** One skin colour (`body`) for every piece of skin; the joints in a contrasting tone; `lid` is the slightly darker feature tone of the eyelids and lips, not a skin piece. */
@@ -34,7 +35,6 @@ export type ColorKey = keyof MannequinColors
 const SURFACE: Partial<Record<ColorKey, { readonly roughness: number; readonly vertexColors: boolean }>> = {
   bone: { roughness: 0.85, vertexColors: true },
   cartilage: { roughness: 0.45, vertexColors: true },
-  organ: { roughness: 0.7, vertexColors: true },
 }
 export type V3 = readonly [number, number, number]
 
@@ -55,7 +55,12 @@ export const createKit = (THREE: Three, colors: MannequinColors) => {
     if (!found) {
       // the dark is drawn from both sides: it is the mouth's cavity, whose front folds as the jaw opens (a face turned over would be a hole into the head), and the
       // spine joints' cores, closed and inside the trunk (their back faces are hidden behind their front ones)
-      found = new THREE.MeshStandardMaterial({ color: colors[key], roughness: 0.7, metalness: 0, side: key === 'dark' ? THREE.DoubleSide : THREE.FrontSide, ...SURFACE[key] })
+      // the organs: wet tissue (a thin clear coat over a rough surface) with a soft sheen at the rims for the light that scatters under it, one material for every organ, the
+      // tissue's colour per vertex (a drawing choice within one draw call; a true subsurface pass would cost a second one)
+      found =
+        key === 'organ'
+          ? new THREE.MeshPhysicalMaterial({ color: colors[key], vertexColors: true, roughness: 0.5, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.35, sheen: 0.5, sheenRoughness: 0.6, sheenColor: 0xffa898 })
+          : new THREE.MeshStandardMaterial({ color: colors[key], roughness: 0.7, metalness: 0, side: key === 'dark' ? THREE.DoubleSide : THREE.FrontSide, ...SURFACE[key] })
       materials.set(key, found)
     }
     return found

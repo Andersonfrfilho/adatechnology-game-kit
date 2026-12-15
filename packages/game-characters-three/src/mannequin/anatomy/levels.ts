@@ -3,13 +3,13 @@ import type { skeleton as pure } from '@adatechnology/game-characters'
 import type { THREE_NS, Three } from '../../three'
 import type { BodyLevel } from '../bones'
 import type { AnatomyLayer } from './asset-types'
-import { organBreathing } from './breathing'
 import { buildAnatomy } from './build'
 import type { AnatomyBuilt } from './build'
 import type { LoadedAnatomy } from './build'
-import { loadAnatomy, loadedAnatomy, loadOrgans } from './load'
+import { loadAnatomy, loadedAnatomy } from './load'
 import { buildMuscles } from './muscles'
 import type { MusclesBuilt } from './muscles'
+import { buildOrgans } from './organs'
 
 /** The layers of the asset each flag of a level shows: the skeleton is the bones and their cartilages (intervertebral discs, costal cartilages). */
 const LAYERS_OF = { bones: ['bone', 'cartilage'] } as const satisfies Readonly<Record<string, readonly AnatomyLayer[]>>
@@ -19,7 +19,10 @@ export type AnatomyLevels = {
   show(level: BodyLevel): void
   /** Resolves when what the current level shows is built and shown. */
   ready(): Promise<void>
+  /** Moves the anatomy to the pose; `inhale` (0 breathed out, 1 a full quiet breath in), when given, is the organs' depth of breath (setBreath). */
   follow(posed: pure.PosedSkeleton, inhale?: number): void
+  /** The depth of breath of the organs (0 breathed out, 1 a full quiet breath in). */
+  setBreath(depth: number): void
   /** Stops a build that has not landed yet (the meshes already built go with the mannequin's root). */
   dispose(): void
 }
@@ -32,8 +35,8 @@ export const createAnatomyLevels = (THREE: Three, skeleton: pure.Skeleton, nodes
   let current: BodyLevel | undefined
   let bones: AnatomyBuilt | undefined
   let muscles: MusclesBuilt | undefined
-  let organs: AnatomyBuilt | undefined
-  let breathe: ((inhale: number) => void) | undefined
+  let organs: MusclesBuilt | undefined
+  let breath = 0
   let pending: Promise<void> = Promise.resolve()
   let disposed = false
   const apply = (): void => {
@@ -52,32 +55,35 @@ export const createAnatomyLevels = (THREE: Three, skeleton: pure.Skeleton, nodes
     if (disposed || !current) return
     if (current.bones && !bones) bones = buildAnatomy(THREE, skeleton, nodes, materials(), loaded, LAYERS_OF.bones)
     if (current.muscles && !muscles) muscles = buildMuscles(THREE, skeleton, rootOf(), material('muscle'), loaded)
+    if (current.organs && !organs) {
+      organs = buildOrgans(THREE, skeleton, rootOf(), material('organ'), loaded)
+      organs.setBreath(breath)
+    }
     apply()
   }
   return {
     show(level) {
       current = level
       apply()
-      if (level.organs && !organs) {
-        pending = loadOrgans().then((loaded) => {
-          if (disposed || organs || !current?.organs) return
-          const skeletonAsset = loadedAnatomy()
-          if (skeletonAsset) build(skeletonAsset)
-          organs = buildAnatomy(THREE, skeleton, nodes, materials(), loaded, ['organ'])
-          breathe = organBreathing(organs, skeleton.measures.sections.torso.chest.depth)
-          apply()
-        })
-      } else if ((level.bones && !bones) || (level.muscles && !muscles)) {
+      if ((level.bones && !bones) || (level.muscles && !muscles) || (level.organs && !organs)) {
         const now = loadedAnatomy()
         if (now) build(now)
         else pending = loadAnatomy().then(build)
       }
     },
     ready: () => pending,
-    follow(posed, inhale = 0) {
-      if (current?.organs) breathe?.(inhale)
+    follow(posed, inhale) {
+      if (inhale !== undefined && inhale !== breath) {
+        breath = inhale
+        organs?.setBreath(inhale)
+      }
       if (bones) bones.follow(posed)
       if (muscles) muscles.follow(posed)
+      if (organs) organs.follow(posed)
+    },
+    setBreath(depth) {
+      breath = depth
+      organs?.setBreath(depth)
     },
     dispose() {
       disposed = true

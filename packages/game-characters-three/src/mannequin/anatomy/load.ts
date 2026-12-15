@@ -30,14 +30,3 @@ export const loadedAnatomy = (): LoadedAnatomy | undefined => loaded
 export const preloadAnatomy = async (): Promise<void> => {
   await loadAnatomy()
 }
-
-let organsLoading: Promise<LoadedAnatomy> | undefined
-
-/** Organ geometry uses the same reference groups as the skeleton asset. */
-export const loadOrgans = (): Promise<LoadedAnatomy> => {
-  organsLoading ??= Promise.all([loadAnatomy(), import('./organs.generated')]).then(([skeleton, organs]) => ({
-    asset: { ...organs.ANATOMY_ASSET, groups: skeleton.asset.groups },
-    data: decodeBase64(organs.ANATOMY_DATA),
-  }))
-  return organsLoading
-}

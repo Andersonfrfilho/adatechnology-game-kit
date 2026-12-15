@@ -25,6 +25,7 @@ describe('body levels', () => {
     expect(opacities.at(-1)).toBe(1)
     expect(BODY_LEVELS.map((level) => level.bones)).toEqual([true, true, true, true, false])
     expect(BODY_LEVELS.map((level) => level.muscles)).toEqual([false, true, false, true, false])
+    expect(BODY_LEVELS.map((level) => level.organs)).toEqual([false, false, true, true, false])
   })
 
   it('the bench slider switches levels and shows the eyes with organs and skin', async () => {
@@ -108,5 +109,25 @@ describe('body levels', () => {
     module.setBody('thin_f')
     expect(module.stage!.level, 'a rebuilt stage keeps the level').toBe('skeleton')
     expect(control).toMatchObject({ kind: 'number', min: 1, max: BODY_LEVELS.length, step: 1, default: BODY_LEVELS.length })
+  })
+
+  it('the organ level names itself "Órgãos (e ossos)" and its toggle lays the muscles over the organs, on that level only', () => {
+    const module = createMannequinTestModule({ child: CHILD_PRESET })
+    const room = createTestRoom({ physics: roomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false })
+    expect(room.loadModule(module as never).problems).toEqual([])
+    room.openArea(MANNEQUIN_AREA_ID)
+    const toggle = module.controls!('pt-BR').find((c) => c.id === 'organ_muscles')
+    expect(toggle).toMatchObject({ kind: 'boolean', default: false })
+    room.bench()!.set('level', BODY_LEVELS.findIndex((level) => level.id === 'organs'))
+    expect(room.metrics().module.level_name).toBe('Órgãos (e ossos)')
+    const shown: { id: string; layers?: { readonly muscles?: boolean } }[] = []
+    const setLevel = module.stage!.setLevel.bind(module.stage)
+    module.stage!.setLevel = (id, layers) => {
+      shown.push({ id, ...(layers ? { layers } : {}) })
+      setLevel(id, layers)
+    }
+    room.bench()!.set('organ_muscles', true)
+    room.bench()!.set('level', BODY_LEVELS.findIndex((level) => level.id === 'skeleton'))
+    expect(shown).toEqual([{ id: 'organs', layers: { muscles: true } }, { id: 'skeleton' }])
   })
 })

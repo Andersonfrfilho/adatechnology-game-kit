@@ -53,7 +53,15 @@ export type AnatomyPiece = {
    * then `offset`). A vertex is placed and skinned between its own two of them (`offset`), by its weight.
    */
   readonly chain?: readonly AnatomyChainLink[]
+  /** An organ's piece: the ICRP 89 organ its mass is held to (`organs`; the lungs' five lobes are one, the kidneys two pieces of one). */
+  readonly organ?: string
 }
+
+/**
+ * An organ on the BodyParts3D man: `sourceVolume` what ICRP 89 weighs of it (the brain's every file, the white matter and the ventricles with the cortex drawn), `drawnVolume`
+ * what its drawn pieces enclose as reduced (cubic metres). A body's organ is scaled so its drawn pieces enclose `drawnVolume / sourceVolume` of the body's ICRP volume.
+ */
+export type AnatomyOrgan = { readonly sourceVolume: number; readonly drawnVolume: number }
 
 export type AnatomyChainLink = { readonly group: string; readonly rotation: readonly number[]; readonly offset: V3 }
 
@@ -71,5 +79,8 @@ export type AnatomyAsset = {
   }
   readonly groups: Readonly<Record<string, AnatomyGroup>>
   readonly pieces: readonly AnatomyPiece[]
+  readonly organs?: Readonly<Record<string, AnatomyOrgan>>
+  /** How far BodyParts3D's own organs run into each other as the asset keeps them (`a|b`, a's points in b, millimetres; tools/anatomy-asset/src/overlap.ts). */
+  readonly organOverlapsMm?: Readonly<Record<string, number>>
   readonly bytes: number
 }

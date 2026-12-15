@@ -12,8 +12,10 @@ import { fitSimilarity, surfaceCentroid } from './align.ts'
 import { measureLandmarks } from './landmarks.ts'
 import { readObj } from './obj.ts'
 import type { ObjMesh } from './obj.ts'
+import { volumeOf } from './math.ts'
 import { packAsset } from './pack.ts'
-import { ALIGN_BONES, ALIGN_REGION_OF, BONES, MUSCLES, SKIN } from './parts.ts'
+import { ALIGN_BONES, ALIGN_ORGAN_BONES, ALIGN_REGION_OF, BONES, MUSCLES, ORGANS, SKIN, UNWEIGHED } from './parts.ts'
+import type { OrganId } from './parts.ts'
 
 const argument = (name: string): string | undefined => {
   const at = process.argv.indexOf(name)
@@ -72,13 +74,48 @@ const main = async (): Promise<void> => {
     for (let i = 0; i < positions.length; i += 3) positions.set(fit.apply([mesh.positions[i]!, mesh.positions[i + 1]!, mesh.positions[i + 2]!]), i)
     pieces.set(part.id, { ...mesh, positions })
   }
-  const parts = [...BONES, ...MUSCLES]
-  const { report } = await packAsset({ parts, pieces, landmarks, out: join(repo, 'packages/game-characters-three/src/mannequin/anatomy/asset.generated.ts') })
-  const alignReport = Object.fromEntries(Object.entries(alignments).map(([region, fit]) => [region, { scale: fit.scale, rmsMm: fit.rms * 1000, translation: fit.translation }]))
+  // the organs: 3.0's by the axial bones alone (the ribs, the sternum, the spine, the pelvis), each organ's files merged into one piece
+  const organFit = fitSimilarity(
+    ALIGN_ORGAN_BONES.map(([file, name]) => surfaceCentroid(readBp3(file, name))),
+    ALIGN_ORGAN_BONES.map(([, , part]) => surfaceCentroid(pieces.get(part)!)),
+  )
+  if (organFit.rms > 0.006) throw new Error(`3.0 into 4.0 (organs): the bones still lie ${(organFit.rms * 1000).toFixed(1)} mm apart after the fit`)
+  const folders = { partof: source, isa } as const
+  /** The volume of what ICRP 89 weighs of each organ on the BodyParts3D man (cubic metres): the drawn files, or the files of `measure` where only the surface is drawn. */
+  const organVolumes: Partial<Record<OrganId, number>> = {}
+  for (const part of ORGANS) {
+    const meshes = part.files.map(([file, name]) => {
+      if (part.source !== 'bp3') return readIn(folders[part.source], file, name)
+      const mesh = readBp3(file, name)
+      const positions = new Float64Array(mesh.positions.length)
+      for (let i = 0; i < positions.length; i += 3) positions.set(organFit.apply([mesh.positions[i]!, mesh.positions[i + 1]!, mesh.positions[i + 2]!]), i)
+      return { ...mesh, positions }
+    })
+    const positions = new Float64Array(meshes.reduce((n, m) => n + m.positions.length, 0))
+    const indices = new Uint32Array(meshes.reduce((n, m) => n + m.indices.length, 0))
+    let at = 0
+    let tri = 0
+    for (const mesh of meshes) {
+      positions.set(mesh.positions, at)
+      for (let k = 0; k < mesh.indices.length; k++) indices[tri + k] = mesh.indices[k]! + at / 3
+      at += mesh.positions.length
+      tri += mesh.indices.length
+    }
+    pieces.set(part.id, { fileId: part.file, name: part.name, conceptId: part.concept, positions, indices })
+    if (UNWEIGHED.has(part.organ)) continue
+    const measured = part.measure ? part.measure.map((file) => readObj(join(source, `${file}.obj`), file)) : meshes
+    organVolumes[part.organ] = (organVolumes[part.organ] ?? 0) + measured.reduce((sum, mesh) => sum + volumeOf(mesh.positions, mesh.indices), 0)
+  }
+  const parts = [...BONES, ...MUSCLES, ...ORGANS]
+  const { report } = await packAsset({ parts, pieces, landmarks, organVolumes, out: join(repo, 'packages/game-characters-three/src/mannequin/anatomy/asset.generated.ts') })
+  const alignReport = Object.fromEntries(
+    [...Object.entries(alignments), ['organs', organFit] as const].map(([region, fit]) => [region, { scale: fit.scale, rmsMm: fit.rms * 1000, translation: fit.translation }]),
+  )
   const reportPath = argument('--report')
   if (reportPath) writeFileSync(reportPath, JSON.stringify({ points: landmarks.points, condyle: landmarks.condyle, pronation: landmarks.pronation, align: alignReport, frames: landmarks.frames, ...report }, null, 1))
   console.log(`3.0 into 4.0: ${Object.entries(alignReport).map(([r, a]) => `${r} ${a.rmsMm.toFixed(1)} mm (scale ${a.scale.toFixed(3)})`).join(', ')}`)
-  console.log(`muscle faces parted from a flush neighbour: ${report.flushMusclePairsParted}`)
+  console.log(`muscle faces parted from a flush neighbour: ${report.flushMusclePairsParted}, organ faces: ${report.flushOrganPairsParted}`)
+  console.log(`organs (cm3 on the BodyParts3D man): ${Object.entries(organVolumes).map(([o, v]) => `${o} ${(v * 1e6).toFixed(0)}`).join(', ')}`)
   console.log(`anatomy asset: ${report.pieces} pieces, ${report.triangles} triangles (${report.drawnTriangles} drawn with the mirrored side), ${report.bytes} bytes`)
 }
 

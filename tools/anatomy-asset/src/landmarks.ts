@@ -291,10 +291,41 @@ export const measureLandmarks = (parts: readonly Part[], pieces: ReadonlyMap<str
   const bistyloid = length(sub(radialStyloid, ulnarStyloid))
   const handBreadth = length(handAcross)
   const ankleHeight = ankleC[1] - floor
+  /**
+   * BodyParts3D's man stands with his arms against his trunk from the armpit down to the waist: there the skin is one surface round the trunk and the arm, and the ray across
+   * from the axis meets the arm's outer skin (the chest's half-breadth jumps from 15.4 to 23.9 cm at the armpit, 48 cm across with both arms, against the 31 cm of the chest just
+   * under it). The kit's chest breadth is the trunk's alone (`sections.torso.chest`), so a level whose across crossing lies past the humerus's medial surface takes, instead,
+   * the rib cage's half-breadth there plus the soft tissue over the ribs (skin less ribs) at the highest level of the profile the arm stays clear of. The right side (`inner`)
+   * is read against the left humerus mirrored: the man's two sides mirror each other.
+   */
+  const humerusPoints = pts('humerus')
+  const ribPoints = parts.filter((part) => part.group === 'thorax' && part.layer === 'bone' && /^rib\d+$/.test(part.id)).flatMap((part) => pts(part.id))
+  const armFree = (frame: Frame, L: number, profile: Profile): Profile => {
+    const band = (points: readonly V3[], at: number): V3[] => points.map((p) => inFrame(frame, p)).filter((q) => Math.abs(q[1] - at) < 0.01)
+    const fix = (values: readonly number[], sign: 1 | -1): number[] => {
+      const out = [...values]
+      const ribsAt = (k: number): number => Math.max(-Infinity, ...band(ribPoints, profile.t[k]! * L).map((q) => q[0] * sign))
+      const humerusAt = (k: number): number => Math.min(Infinity, ...band(humerusPoints, profile.t[k]! * L).map((q) => Math.abs(q[0])))
+      const touched = values.map((v, k) => Number.isFinite(v) && v > humerusAt(k))
+      if (!touched.some(Boolean)) return out
+      // the soft tissue over the ribs at the highest clean level that has ribs, under the first touched one
+      const first = touched.indexOf(true)
+      let tissue: number | undefined
+      for (let k = first - 1; k >= 0 && tissue === undefined; k--) if (Number.isFinite(ribsAt(k))) tissue = values[k]! - ribsAt(k)
+      touched.forEach((hit, k) => {
+        if (!hit) return
+        const ribs = ribsAt(k)
+        // with no ribs at the level or no clean level under it (the shoulder's levels of the neck's profile) nothing reads the trunk: the level stays out of the profile
+        out[k] = Number.isFinite(ribs) && tissue !== undefined ? ribs + tissue : Number.POSITIVE_INFINITY
+      })
+      return out
+    }
+    return { ...profile, across: fix(profile.across, 1), inner: fix(profile.inner, -1) }
+  }
   const trunk = (origin: V3, distal: V3, from: number, to: number, refs: Record<string, number> = {}): GroupFrame => {
     const frame = frameOf(origin, distal, LEFT)
     const L = length(sub(distal, origin))
-    return { ...frame, refs: { length: L, ...refs }, profile: profileOf(skin, frame, L, from, to, 0.05) }
+    return { ...frame, refs: { length: L, ...refs }, profile: armFree(frame, L, profileOf(skin, frame, L, from, to, 0.05)) }
   }
   const head = (): GroupFrame => ({
     origin: headJoint,

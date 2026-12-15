@@ -1,0 +1,82 @@
+{
+  "source": "ICRP Publication 89 (2002), Basic Anatomical and Physiological Data for Use in Radiological Protection: Reference Values, Ann ICRP 32(3-4), Table 2.8 (reference masses of organs and tissues by age and sex), as reproduced in Lee C, Lodwick D, Hurtado J, Pafundi D, Williams JL, Bolch WE (2010), The UF family of reference hybrid phantoms for computational radiation dosimetry, Phys Med Biol 55(2):339-363, doi:10.1088/0031-9155/55/2/002, PMC2800036, Table 5 (full text read 2026-12-15 from NCBI E-utilities). The ICRP value of each cell is the phantom's mass over (1 + its %Diff column); the cells used here have %Diff 0.0 except the brain of the newborn (322.39 g at -15.2 %: 380 g) and the contents' cells, which are not used for their density.",
+  "ages": [0, 1, 5, 10, 15, 20],
+  "agesNote": "The columns of Table 2.8: newborn, 1, 5, 10 and 15 years and the adult (the ICRP reference adult is 20 to 30 years old). Between two ages the mass is linear; from 20 on the adult's (ICRP 89 gives no older reference: the elderly body takes the adult's).",
+  "contentsDensity": 1.03,
+  "contentsDensityNote": "Table 5 gives the contents of the stomach, the right colon and the bladder at 1.01 to 1.03 g/cm3, but forced the densities of other contents to fit its phantoms' volumes (its footnote c): ICRP 89 does not set them. The contents are taken at the soft tissue's 1.03 g/cm3, the stomach's.",
+  "organs": {
+    "brain": {
+      "parts": [{ "name": "Brain", "density": 1.04, "male": [380, 950, 1245, 1310, 1420, 1450], "female": [380, 950, 1245, 1310, 1300, 1300] }]
+    },
+    "heart": {
+      "parts": [{ "name": "Heart - wall", "density": 1.05, "male": [20, 50, 85, 140, 230, 330], "female": [20, 50, 85, 140, 220, 250] }],
+      "note": "The drawn heart is BodyParts3D's wall of the heart, a closed shell about the cavities: its volume is the wall's, held to the wall's mass (the blood in it is not drawn)."
+    },
+    "lungs": {
+      "parts": [{ "name": "Lungs (inclusive of blood)", "density": [0.61, 0.4, 0.39, 0.33, 0.32, 0.33], "densityFemale": [0.61, 0.4, 0.39, 0.33, 0.31, 0.34], "male": [60, 150, 300, 500, 900, 1200], "female": [60, 150, 300, 500, 750, 950] }],
+      "note": "The lungs' density is Table 5's, set so the phantoms' lung volumes match ICRP 89's reference volumes (section 5.3.3, its footnote a): the volume of the inflated lung."
+    },
+    "oesophagus": {
+      "parts": [{ "name": "Esophagus - wall", "density": 1.03, "male": [2, 5, 10, 18, 30, 40], "female": [2, 5, 10, 18, 30, 35] }]
+    },
+    "liver": {
+      "parts": [{ "name": "Liver", "density": 1.06, "male": [130, 330, 570, 830, 1300, 1800], "female": [130, 330, 570, 830, 1300, 1400] }]
+    },
+    "stomach": {
+      "parts": [
+        { "name": "Stomach - wall", "density": 1.03, "male": [7, 20, 50, 85, 120, 150], "female": [7, 20, 50, 85, 120, 140] },
+        { "name": "Stomach - contents", "contents": true, "male": [40, 67, 83, 117, 200, 250], "female": [40, 67, 83, 117, 200, 230] }
+      ]
+    },
+    "spleen": {
+      "parts": [{ "name": "Spleen", "density": 1.06, "male": [9.5, 29, 50, 80, 130, 150], "female": [9.5, 29, 50, 80, 130, 130] }]
+    },
+    "pancreas": {
+      "parts": [{ "name": "Pancreas", "density": 1.03, "male": [6, 20, 35, 60, 110, 140], "female": [6, 20, 35, 60, 100, 120] }]
+    },
+    "kidneys": {
+      "parts": [
+        { "name": "Kidneys - cortex and medulla", "density": 1.05, "male": [25, 70, 110, 180, 250, 310], "female": [25, 70, 110, 180, 240, 275] },
+        { "name": "Kidneys - pelvis", "density": 1.01, "male": [1.29, 3.58, 5.62, 9.2, 12.8, 15.7], "female": [1.29, 3.58, 5.62, 9.2, 12.3, 13.9] }
+      ]
+    },
+    "smallIntestine": {
+      "parts": [
+        { "name": "Small Intestine - wall", "density": 1.03, "male": [30, 85, 220, 370, 520, 650], "female": [30, 85, 220, 370, 520, 600] },
+        { "name": "Small Intestine - contents", "contents": true, "male": [56, 93, 117, 163, 280, 350], "female": [56, 93, 117, 163, 280, 280] }
+      ]
+    },
+    "largeIntestine": {
+      "parts": [
+        { "name": "Colon, right - wall", "density": 1.03, "male": [7, 20, 49, 85, 122, 150], "female": [7, 20, 49, 85, 122, 145] },
+        { "name": "Colon, right - contents", "contents": true, "male": [24, 40, 50, 70, 120, 150], "female": [24, 40, 50, 70, 120, 160] },
+        { "name": "Colon, left - wall", "density": 1.03, "male": [7, 20, 49, 85, 122, 150], "female": [7, 20, 49, 85, 122, 145] },
+        { "name": "Colon, left - contents", "contents": true, "male": [12, 20, 25, 35, 60, 75], "female": [12, 20, 25, 35, 60, 80] },
+        { "name": "Rectosigmoid - wall", "density": 1.03, "male": [3, 10, 22, 40, 56, 70], "female": [3, 10, 22, 40, 56, 70] },
+        { "name": "Rectosigmoid - contents", "contents": true, "male": [12, 20, 25, 35, 60, 75], "female": [12, 20, 25, 35, 60, 80] }
+      ],
+      "note": "BodyParts3D draws the ascending, transverse and descending colon and the rectum (no sigmoid of its own): the large intestine is held whole, its walls and contents together."
+    },
+    "bladder": {
+      "parts": [
+        { "name": "Urinary Bladder - wall", "density": 1.04, "male": [4, 9, 16, 25, 40, 50], "female": [4, 9, 16, 25, 35, 40] },
+        { "name": "Urinary Bladder - contents", "density": 1.01, "male": [12, 32, 62, 99, 154, 203], "female": [12, 32, 62, 99, 135, 162] }
+      ],
+      "note": "The contents are ICRP's mean filling; the urine's density is Table 5's 1.01 g/cm3."
+    },
+    "prostate": {
+      "parts": [{ "name": "Prostate Gland", "density": 1.03, "male": [0.8, 1, 1.2, 1.6, 4.3, 17] }],
+      "male": true
+    },
+    "uterus": {
+      "parts": [{ "name": "Uterus", "density": 1.05, "female": [4, 1.5, 3, 4, 30, 80] }],
+      "female": true,
+      "note": "Not drawn: BodyParts3D is one man, its 4.0 and 3.0 releases have no uterus nor ovaries. Kept so a source of their shape finds the masses here."
+    },
+    "ovaries": {
+      "parts": [{ "name": "Ovaries (2)", "density": 1.05, "female": [0.3, 0.8, 2, 3.5, 6, 11] }],
+      "female": true,
+      "note": "Not drawn (see the uterus)."
+    }
+  }
+}

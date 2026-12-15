@@ -46,11 +46,13 @@ export type Mannequin = {
   setEyelids(closed: number): void
   setHair(style: HairStyle): void
   setLayers(flags: Partial<ReadingLayers>): void
-  /** The level of the body drawn (`BODY_LEVELS`): skeleton, muscles, organs with eyes, and complete mannequin. The anatomy is loaded and built the first time a level shows it. */
-  setLevel(id: string): void
+  /** The level of the body drawn (`BODY_LEVELS`): skeleton, muscles, organs, the three combined, and the complete mannequin; `muscles` lays the muscles over the organs. The anatomy is loaded and built the first time a level shows it. */
+  setLevel(id: string, layers?: { readonly muscles?: boolean }): void
   readonly level: string
   /** Resolves when what the current level shows is built (the anatomy asset loads on first use). */
   levelReady(): Promise<void>
+  /** The organs' depth of breath, 0 breathed out to 1 a full quiet breath in (the diaphragm's dome down, the lungs' bases with it): ready, not animated. */
+  setBreath(depth: number): void
   /** The foot breadth the body was drawn with, metres (the foot measure). */
   readonly footWidth: number
   dispose(): void
@@ -916,9 +918,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   // ---- levels of the body (bones.ts): the skin materials fade or hide, the hardware and the hair hide, the anatomy shows (anatomy/)
   const anatomy = createAnatomyLevels(THREE, skeleton, nodes, (layer) => kit.material(layer))
   let level = 'skin'
-  const setLevel = (id: string): void => {
-    const next = id === TRANSLUCENT_LEVEL.id ? TRANSLUCENT_LEVEL : BODY_LEVELS.find((entry) => entry.id === id)
-    if (!next) throw new Error(`unknown body level "${id}"`)
+  const setLevel = (id: string, layers?: { readonly muscles?: boolean }): void => {
+    const found = id === TRANSLUCENT_LEVEL.id ? TRANSLUCENT_LEVEL : BODY_LEVELS.find((entry) => entry.id === id)
+    if (!found) throw new Error(`unknown body level "${id}"`)
+    // the muscles over the organs on request (the organ level's toggle)
+    const next = layers?.muscles === undefined ? found : { ...found, muscles: layers.muscles }
     level = id
     anatomy.show(next)
     for (const key of ['body', 'lid'] as const) {
@@ -932,7 +936,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     // Leave bone landmarks visible around the organs without hiding them behind ribs or the skull.
     for (const key of ['bone', 'cartilage', 'muscle'] as const) {
       const material = kit.material(key)
-      const translucent = next.organs === true && (key !== 'muscle' || next.muscles)
+      const translucent = next.organs && (key !== 'muscle' || next.muscles)
       material.opacity = translucent ? key === 'muscle' ? 0.18 : 0.24 : 1
       material.transparent = translucent
       material.depthWrite = !translucent
@@ -942,8 +946,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     kit.material('dark').visible = next.hardware
     kit.material('hair').visible = next.hair
     // The eyes show with the skin and with the organs.
-    kit.material('eye').visible = next.skin > 0 || !!next.organs
-    kit.material('pupil').visible = next.skin > 0 || !!next.organs
+    kit.material('eye').visible = next.skin > 0 || next.organs
+    kit.material('pupil').visible = next.skin > 0 || next.organs
   }
 
   /**
@@ -1740,6 +1744,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       return level
     },
     levelReady: () => anatomy.ready(),
+    setBreath: (depth) => anatomy.setBreath(depth),
     dispose() {
       anatomy.dispose()
       root.parent?.remove(root)
