@@ -21,11 +21,15 @@ const NOISE_BYTES = 512
 const FRAMES = 40
 /** Batches of 200 frames, each followed by a measure, before the test gives up on a clean frame. */
 const MAX_BATCHES = 30
+/** CLAUDE.md §15: a time read under a one-minute load of 4 or more is not a time. */
+const TIME_VALID_LOAD = 4
 
 describe('mannequin apply allocates nothing per frame', () => {
   it.each(['child', 'average_f', 'full_m'].map((id) => [id, MANNEQUIN_ROW.find((body) => body.id === id)!] as const))('"%s"', async (_id, body) => {
     const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
     const mannequin = createMannequin(skeleton, { THREE })
+    // the bones are children of the joint nodes: the level adds meshes, and `apply` still writes only the nodes
+    mannequin.setLevel('skeleton')
     const posed = createPosedSkeleton(skeleton)
     // the poses are sampled before the measure: the frame is only pose -> apply
     const poses: Float64Array[] = []
@@ -83,7 +87,11 @@ describe('mannequin apply allocates nothing per frame', () => {
     mannequin.dispose()
   })
 
-  /** The cost of the nine bodies a frame (sample, pose, apply), logged for the record of the PR; the bound only catches a collapse (the machine's load moves the number). */
+  /**
+   * The cost of the nine bodies a frame (sample, pose, apply), logged for the record of the PR. A wall-clock number is only a number where CLAUDE.md §15 says time is valid:
+   * off a shared runner (§9: the CI runner read 18.45 ms for what the dev machine reads 8.2 ms under load 9) and under a one-minute load of 4. There the bound catches a
+   * collapse; elsewhere the test only logs. What CI keeps of this path is exact: the frame meter above (no allocation per frame), which does not move with the machine.
+   */
   it('the nine bodies of the row cost a frame', () => {
     const bodies = MANNEQUIN_ROW.map((body) => {
       const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
@@ -102,8 +110,9 @@ describe('mannequin apply allocates nothing per frame', () => {
     const started = performance.now()
     for (let i = 0; i < 300; i++) frame()
     const ms = (performance.now() - started) / 300
-    console.info(`mannequin row of ${bodies.length}: ${ms.toFixed(3)} ms a frame (load ${loadavg()[0]!.toFixed(1)})`)
-    expect(ms).toBeLessThan(16)
+    const load = loadavg()[0]!
+    console.info(`mannequin row of ${bodies.length}: ${ms.toFixed(3)} ms a frame (load ${load.toFixed(1)}${process.env.CI || load >= TIME_VALID_LOAD ? ', not a valid time: logged only' : ''})`)
+    if (!process.env.CI && load < TIME_VALID_LOAD) expect(ms).toBeLessThan(16)
     for (const body of bodies) body.mannequin.dispose()
   })
 })

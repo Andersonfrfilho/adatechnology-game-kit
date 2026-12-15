@@ -62,6 +62,8 @@ export const squareBoxOf = (box: PartBox): { readonly center: Vec3; readonly hal
 export interface Decal {
   obj: THREE_NS.Object3D
   geometry?: THREE_NS.BufferGeometry
+  /** Metres it was laid off the face it marks (`Visuals.reseatMarks` lays it as far off the face that shows under it). */
+  lift?: number
 }
 
 /** One merged mesh whose vertex ranges are bound to several parts (or, after a split, the loose mesh of one part). */

@@ -51,7 +51,12 @@ function setup(options: { template?: string; seed?: number; onDamage?: (...args:
     }
     return alongU ? [best, mid[1], mid[2]] : [mid[0], mid[1], best]
   }
-  return { plan, world, scene, renderer, house, d, events, run, centre }
+  /** `centre` of a wall drawn along x, on its face toward +z: where a round fired along -z enters it (a mark goes on a drawn face, never inside the wall). */
+  const front = (id: string): [number, number, number] => {
+    const [x, y] = centre(id)
+    return [x, y, house.structure.byId.get(id)!.aabb[3]!]
+  }
+  return { plan, world, scene, renderer, house, d, events, run, centre, front }
 }
 
 /** True when every vertex of the piece's ranges sits on one point (the piece is hidden). */
@@ -171,18 +176,18 @@ describe('fracture and reset', () => {
   })
 
   it('draws a spall decal where a bullet hits a wall', () => {
-    const { d, world, renderer, centre, run, events } = setup()
+    const { d, world, renderer, front, run, events } = setup()
     const decals = renderer.stats().decals
     // a 9 mm round: it scars the plaster but does not knock the brick under it out (a brick that comes out takes its marks with it)
-    world.hitPart(d.id!, 'wall_0_0', { type: 'ballistic', point: centre('wall_0_0'), direction: [0, 0, -1], energy: 500, caliber: 9 })
+    world.hitPart(d.id!, 'wall_0_0', { type: 'ballistic', point: front('wall_0_0'), direction: [0, 0, -1], energy: 500, caliber: 9 })
     run(0.2)
     expect(events.some((e) => e.type === 'chip')).toBe(false)
     expect(renderer.stats().decals).toBeGreaterThan(decals)
   })
 
   it('takes the plaster off a 9 mm hit in a ragged patch with the brick under it, and no flat patch or star of cracks', () => {
-    const { d, house, world, centre, run, events } = setup()
-    const at = centre('wall_0_0')
+    const { d, house, world, front, run, events } = setup()
+    const at = front('wall_0_0')
     world.hitPart(d.id!, 'wall_0_0', { type: 'ballistic', point: at, direction: [0, 0, -1], energy: 500, caliber: 9 })
     run(0.2)
     const spall = events.find((e: DestructionEvent) => e.type === 'spall' && e.part === 'wall_0_0') as Extract<DestructionEvent, { type: 'spall' }>
@@ -197,16 +202,35 @@ describe('fracture and reset', () => {
     const units = house.group.getObjectByName('breach:wall_0_0') as InstancedMesh<BufferGeometry, MeshLambertMaterial>
     expect(units.count).toBeGreaterThan(0)
     expect(units.material.userData.breachCore.data.some((x: number) => x > 0)).toBe(false)
-    // the destruction renderer drew no patch of the coat of its own on the wall (the house cuts its plaster): the one disc under the hole is the crater the round
-    // knocked out of the brick, a few centimetres across, not the spall's patch
+    // the destruction renderer drew no patch of the coat of its own on the wall (the house cuts its plaster): what lies under the hole is the crater the round
+    // knocked out of the brick, a few centimetres across, not the spall's patch: its rim of fresh brick and the hollow in its middle (bugs-rua R34)
     const item = house.structure.meshesOf('wall_0_0').find((it) => it.mesh)
     expect(item!.mesh!.userData.drawnSpalls).toContain('wall_0_0')
     const under = item!.mesh!.children.filter((c) => c.renderOrder === 1)
-    expect(under.length).toBeLessThanOrEqual(1)
+    expect(under.length).toBeLessThanOrEqual(2)
     for (const crater of under) expect(2 * crater.getWorldScale(new THREE.Vector3()).x).toBeLessThan(Math.min(0.05, 2 * Math.sqrt(spall.area / Math.PI)))
     // the hole sits on the brick laid bare, behind the face of the plaster
     const hole = item!.mesh!.children.find((c) => c.renderOrder === 2)
     expect(hole).toBeDefined()
+  })
+
+  it('lays the hole of a round on the brick under the plaster it took off, never in the air in front of it (bugs-rua R34, R35)', () => {
+    const { d, house, world, front, run } = setup()
+    const at = front('wall_0_0')
+    world.hitPart(d.id!, 'wall_0_0', { type: 'ballistic', point: at, direction: [0, 0, -1], energy: 500, caliber: 9 })
+    run(0.2)
+    const item = house.structure.meshesOf('wall_0_0').find((it) => it.mesh)
+    const hole = item!.mesh!.children.find((c) => c.renderOrder === 2)
+    expect(hole).toBeDefined()
+    const units = house.group.getObjectByName('breach:wall_0_0') as InstancedMesh<BufferGeometry, MeshLambertMaterial>
+    units.updateWorldMatrix(true, false)
+    const point = hole!.getWorldPosition(new THREE.Vector3())
+    const out = new THREE.Vector3(0, 0, 1).applyQuaternion(hole!.getWorldQuaternion(new THREE.Quaternion()))
+    // coming in along the hole, the face of the brick under it is the first thing met, a few millimetres behind the hole: not the 15 mm of the plaster that came off
+    const hit = new THREE.Raycaster(point.clone().addScaledVector(out, 0.05), out.clone().negate(), 0, 0.2).intersectObject(units)[0]
+    expect(hit).toBeDefined()
+    expect(hit!.distance - 0.05).toBeGreaterThan(0)
+    expect(hit!.distance - 0.05).toBeLessThan(0.005)
   })
 
   it('takes the marks of a brick that comes out away with it', () => {

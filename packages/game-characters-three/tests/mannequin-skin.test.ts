@@ -29,7 +29,8 @@ const built = (body: (typeof MANNEQUIN_ROW)[number], hipFlexion = 0) => {
   const posed = createPosedSkeleton(skeleton)
   const pose = createPose(skeleton)
   if (hipFlexion) for (const side of ['hipL', 'hipR']) pose[poseSlot(skeleton, side, 'flexion')] = hipFlexion
-  poseSkeleton(skeleton, pose, posed)
+  // the pelvis where the reference puts it (the probes are at the measures' heights): forward kinematics alone, not standing on the floor
+  poseSkeleton(skeleton, pose, posed, false)
   mannequin.apply(posed)
   mannequin.root.updateMatrixWorld(true)
   return { skeleton, mannequin }

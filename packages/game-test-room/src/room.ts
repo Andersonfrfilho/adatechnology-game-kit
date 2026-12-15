@@ -3555,7 +3555,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   let loadClock = 0
   const restingLoad = (piece: Piece): TerrainLoad | null => {
     // what is still weighs on the ground under it, through whatever it rests on (a stack, a shelf); what is falling does not yet
-    if (piece.held || Math.hypot(piece.velocity[0], piece.velocity[1], piece.velocity[2]) > RESTING_SPEED) return null
+    if (piece.held || Math.sqrt(piece.velocity[0] * piece.velocity[0] + piece.velocity[1] * piece.velocity[1] + piece.velocity[2] * piece.velocity[2]) > RESTING_SPEED) return null
     const at = piece.root.position
     return { x: at.x, z: at.z, radius: Math.max(piece.halfExtents[0], piece.halfExtents[2]), newtons: piece.mass * GRAVITY_EARTH }
   }

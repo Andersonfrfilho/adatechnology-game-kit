@@ -2,7 +2,7 @@ import { ANTHROPOMETRY_REFERENCE, skeleton as pure } from '@adatechnology/game-c
 import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableModule } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
-import { HAIR_STYLES, createMannequin } from '../mannequin'
+import { BODY_LEVELS, createMannequin, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from '../mannequin'
 import type { HairStyle, Mannequin } from '../mannequin'
 import { jointReachOf, rowCentres } from './mannequin-layout'
 import { rankedRatiosOf } from './ranked-ratios'
@@ -62,8 +62,8 @@ const BOARD_BEHIND = 0.9
 const BOARD_HEIGHT = 3.4
 
 const TEXT = {
-  en: { group: 'Characters', name: 'Anatomical mannequin', sequence: 'Sequence', body: 'Body on the stage', hair: 'Hair', speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time' },
-  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', sequence: 'Sequência', body: 'Corpo no palco', hair: 'Cabelo', speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência' },
+  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Skin', skin_translucent: 'Translucent skin', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time' },
+  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Pele', skin_translucent: 'Pele translúcida', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência' },
 } as const
 
 export type MannequinTestOptions = {
@@ -84,16 +84,20 @@ export type MannequinTestModule = TestableModule & {
   setRowPlays(plays: boolean): void
   /** Where the stage body stands along z, metres: in front of the row, past the farthest any row body goes in any sequence, and the stage body's own reach. */
   readonly stageZ: number
-  /** The farthest from its own axis each row body (skin included) goes in any demo sequence, metres, in row order: the row's spacing is made of these. */
+  /** The farthest from its own axis each row body (skin included) goes in any animation of the catalogue, metres, in row order: the row's spacing is made of these. */
   readonly rowReaches: readonly number[]
   /** Turns every body (the row's and the stage's) about its own vertical axis, radians: the camera stays, so every print is from the same side of the stage. */
   turn(yaw: number): void
+  /** Changes the hair cut of this body of the row (the stage's follows the `hair` control). */
+  setRowHair(id: MannequinBodyId, style: HairStyle): void
   /** Puts this body of the row on the stage. */
   setBody(id: MannequinBodyId): void
   /** Shows only these row bodies, side by side centred on x = 0, `spacing` metres apart (labels under them unless `labels` is false). */
   arrange(ids: readonly MannequinBodyId[], spacing: number, labels?: boolean): void
   /** Puts the whole row back where the area laid it: every body shown at its own place, spaced by its reach, with its label. */
   resetRow(): void
+  /** Sets the body level (an index of `BODY_LEVELS`: skin, translucent skin, skeleton) on the stage and the row. */
+  setLevel(level: number): void
   /** Hides or shows the heads (with the face and hair) of the row bodies and of the stage body. */
   setHeadsVisible(visible: boolean): void
   /** Turns both hips of every row body by the given angles (degrees, the skeleton's hip slots); zero for both is the rest pose. */
@@ -103,13 +107,15 @@ export type MannequinTestModule = TestableModule & {
   /** The labels under the row bodies, in row order. */
   readonly rowLabels: readonly THREE_NS.Sprite[]
   readonly sequenceIds: readonly string[]
+  /** The ids of the row bodies, in row order (`row[i]` is the body `rowIds[i]`). */
+  readonly rowIds: readonly MannequinBodyId[]
   readonly stage: Mannequin | null
   readonly row: readonly Mannequin[]
 }
 
 /**
- * The anatomical mannequin area (spec 027 T1.3c): a row of mannequins of the extremes and a stage where one plays the demo sequences (`game-characters` skeleton
- * `DEMO_SEQUENCES` plus the sweep of every joint) in a loop with a caption. The whole row plays the same sequence in place, at the same time, speed and pause as the stage body
+ * The anatomical mannequin area (spec 027 T1.3c): a row of mannequins of the extremes and a stage where one plays an animation of the catalogue (`game-characters` skeleton
+ * `bodyAnimationsOf`: the demo sequences, the ported attack clips and the sweep of every joint, picked by category and animation) in a loop with a caption. The whole row plays the same sequence in place, at the same time, speed and pause as the stage body
  * (unless `setRowPlays(false)`). The bodies are spaced by the measured reach of each (the farthest any joint goes over every sequence, plus its skin), so no sweep enters a
  * neighbour's, and the stage stands in front of the row at the distance of the row's farthest reach plus its own: stage and row never share space. The reading layers are the
  * bench's layers. Everything drawn comes from the pure skeleton.
@@ -117,7 +123,7 @@ export type MannequinTestModule = TestableModule & {
 export function createMannequinTestModule(options: MannequinTestOptions = {}): MannequinTestModule {
   const MANNEQUIN_ROW = mannequinRowOf(options.child)
   const text = TEXT[(options.locale ?? 'pt-BR') as keyof typeof TEXT] ?? TEXT['pt-BR']
-  const settings = { sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: 'none' as HairStyle, speed: 1, time: 0, paused: false }
+  const settings = { sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, level: 0, speed: 1, time: 0, paused: false }
   let host: ModuleHost | null = null
   let stage: Mannequin | null = null
   let stageSkeleton: pure.Skeleton | null = null
@@ -143,8 +149,23 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     const body = MANNEQUIN_ROW.find((entry) => entry.id === id)!
     return pure.buildSkeleton(pure.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
   }
-  const sequencesOf = (skeleton: pure.Skeleton): pure.DemoSequence[] => [...pure.DEMO_SEQUENCES, pure.jointSweeps(skeleton)]
-  const sequenceIds = [...pure.DEMO_SEQUENCES.map((sequence) => sequence.id), 'sweep_all']
+  // --- the animation catalogue: the category and the animation selectors read it; the demo sequences are one category of it -------------------------------
+  const locale: 'en' | 'pt-BR' = options.locale === 'en' ? 'en' : 'pt-BR'
+  const sequencesOf = (skeleton: pure.Skeleton): readonly pure.BodyAnimation[] => pure.bodyAnimationsOf(skeleton)
+  /** The catalogue as the selectors list it (the sweep of every joint is the same animation in every body: its keys come from the shared ranges). */
+  const CATALOGUE = sequencesOf(skeletonOf(settings.body))
+  const sequenceIds = CATALOGUE.map((animation) => animation.id)
+  const categoryOf = (id: string): pure.AnimationCategory => CATALOGUE.find((animation) => animation.id === id)?.category ?? 'demo'
+  const animationOptions = (category: pure.AnimationCategory) =>
+    CATALOGUE.filter((animation) => animation.category === category).map((animation) => ({ id: animation.id, name: animation.name[locale] }))
+  const categoryOptions = pure.animationCategoriesIn(CATALOGUE).map((category) => ({ id: category, name: pure.ANIMATION_CATEGORIES[category][locale] }))
+  const animationById = (skeleton: pure.Skeleton, id: string): pure.BodyAnimation => sequencesOf(skeleton).find((animation) => animation.id === id) ?? sequencesOf(skeleton)[0]!
+  /** A category picked: the animation selector lists that category's animations and the first one plays. */
+  const pickCategory = (category: pure.AnimationCategory): void => {
+    if (categoryOf(settings.sequence) === category) return
+    const first = animationOptions(category)[0]
+    if (first) select(first.id)
+  }
 
   const layerFlags = (): Record<string, boolean> => ({
     axes: host?.bench?.layer('axes') ?? false,
@@ -156,6 +177,12 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     const flags = layerFlags()
     for (const mannequin of [...row, ...(stage ? [stage] : [])]) mannequin.setLayers(flags)
     applyGrazing()
+  }
+
+  /** The body level of the slider (`BODY_LEVELS`, in order) on every body of the bench: the row's and the stage's. */
+  const levelId = (): string => BODY_LEVELS[Math.round(settings.level)]!.id
+  const applyLevel = (): void => {
+    for (const mannequin of [...row, ...(stage ? [stage] : [])]) mannequin.setLevel(levelId())
   }
 
   /** What the grazing layers changed, to put back: the room's lights' intensities and the sun's position, intensity and aim. */
@@ -264,7 +291,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     return own === undefined ? 0 : Math.max(...rowReaches) + own
   }
   const compileRow = (): void => {
-    rowCompiled = rowSkeletons.map((skeleton) => pure.compileSequence(skeleton, sequencesOf(skeleton).find((sequence) => sequence.id === settings.sequence) ?? pure.DEMO_SEQUENCES[0]!))
+    rowCompiled = rowSkeletons.map((skeleton) => pure.compileSequence(skeleton, animationById(skeleton, settings.sequence)))
   }
 
   const buildStage = (THREE: Three, scene: THREE_NS.Object3D): void => {
@@ -280,9 +307,10 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     scene.add(stage.root)
     posed.value = pure.createPosedSkeleton(stageSkeleton)
     pose.value = pure.createPose(stageSkeleton)
-    compiled = pure.compileSequence(stageSkeleton, sequencesOf(stageSkeleton).find((sequence) => sequence.id === settings.sequence) ?? pure.DEMO_SEQUENCES[0]!)
+    compiled = pure.compileSequence(stageSkeleton, animationById(stageSkeleton, settings.sequence))
     settings.time = 0
     applyLayers()
+    applyLevel()
   }
 
   const step = (dt: number): void => {
@@ -294,7 +322,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     stage.setEyelids(lids)
     if (words !== caption) {
       caption = words
-      if (host) drawLabel(host.THREE as Three, label, `${compiled.sequence.name[(options.locale ?? 'pt-BR') as 'en' | 'pt-BR'] ?? compiled.sequence.id}: ${words}`)
+      const animation = compiled.sequence as pure.BodyAnimation
+      if (host) drawLabel(host.THREE as Three, label, `${animation.name[locale] ?? animation.id}: ${pure.captionOf(animation, words, locale)}`)
     }
     if (!rowPlays) return
     for (let i = 0; i < row.length; i++) {
@@ -316,17 +345,22 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     }
     const value = change.value
     switch (change.id) {
+      case 'category':
+        return pickCategory(String(value) as pure.AnimationCategory)
       case 'sequence':
         settings.sequence = String(value)
         compileRow()
         return buildStage(THREE, scene)
       case 'body':
-        settings.body = String(value) as MannequinBodyId
+        useBody(String(value) as MannequinBodyId)
         return buildStage(THREE, scene)
       case 'hair':
         settings.hair = String(value) as HairStyle
         stage?.setHair(settings.hair)
         return
+      case 'level':
+        settings.level = Number(value)
+        return applyLevel()
       case 'speed':
         settings.speed = Number(value)
         return
@@ -335,12 +369,29 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   }
 
   const select = (sequenceId: string): void => {
+    // an animation of another category (from the page or a check): both selectors follow it
+    const category = categoryOf(sequenceId)
+    if (category !== categoryOf(settings.sequence)) {
+      host?.bench?.patch('category', { value: category })
+      host?.bench?.patch('sequence', { options: animationOptions(category), value: sequenceId })
+    }
     settings.sequence = sequenceId
     compileRow()
     if (host) buildStage(host.THREE as Three, host.scene as THREE_NS.Object3D)
   }
 
   const choice = (id: string, name: string, ids: readonly string[], fallback: string): ModuleControl => ({ kind: 'choice', id, name, options: ids.map((optionId) => ({ id: optionId, name: optionId })), default: fallback })
+  const bodyOf = (id: MannequinBodyId): MannequinBody => MANNEQUIN_ROW.find((entry) => entry.id === id)!
+  const language = (options.locale ?? 'pt-BR') as 'en' | 'pt-BR'
+  /** Puts a body on the stage's settings: the selector offers the cuts that fit it, and the cut chosen stays if it fits, otherwise the body's own. */
+  const useBody = (id: MannequinBodyId): void => {
+    settings.body = id
+    const body = bodyOf(id)
+    if (!hairCutsFor(wearerOf(body)).includes(settings.hair)) settings.hair = defaultHairOf(body)
+    host?.bench?.patch('hair', { options: hairOptions(body), value: settings.hair })
+  }
+  /** The cuts that fit a body, named in the locale. */
+  const hairOptions = (body: MannequinBody): { id: string; name: string }[] => hairCutsFor(wearerOf(body)).map((id) => ({ id, name: hairCutOf(id).name[language] ?? id }))
 
   return {
     id: MANNEQUIN_AREA_ID,
@@ -350,15 +401,18 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     items: () => [],
     area: (): ModuleArea => ({ placements: [], view: { eye: [0, 1.4, Math.max(VIEW_MIN_DISTANCE, (VIEW_DISTANCE_PER_HALF_WIDTH * rowExtent()) / 2 + stageZOf())], target: [0, 0.95, stageZOf() / 2] } }),
     controls: (): ModuleControl[] => [
-      choice('sequence', text.sequence, sequenceIds, 'walk'),
+      { kind: 'choice', id: 'category', name: text.category, options: categoryOptions, default: categoryOf('walk') },
+      { kind: 'choice', id: 'sequence', name: text.sequence, options: animationOptions(categoryOf('walk')), default: 'walk' },
       choice('body', text.body, MANNEQUIN_ROW.map((entry) => entry.id), 'average_m'),
-      choice('hair', text.hair, HAIR_STYLES, 'none'),
+      { kind: 'choice', id: 'hair', name: text.hair, options: hairOptions(bodyOf(settings.body)), default: settings.hair },
+      { kind: 'number', id: 'level', name: text.level, min: 0, max: BODY_LEVELS.length - 1, step: 1, default: 0 },
       { kind: 'number', id: 'speed', name: text.speed, min: 0, max: 3, step: 0.25, default: 1 },
       { kind: 'action', id: 'restart', name: 'restart' },
     ],
     layers: (): ModuleLayer[] => (['axes', 'centre_of_mass', 'support', 'trails', 'grazing_side', 'grazing_top'] as const).map((id) => ({ id, name: text[id], default: false })),
     metrics: (): ModuleMetric[] => [
       { id: 'time', name: text.time, unit: 's', digits: 2, read: () => settings.time },
+      { id: 'level_name', name: text.level_name, read: () => text.levels[levelId() as keyof typeof text.levels] ?? levelId() },
       { id: 'caption', name: text.caption, read: () => caption },
     ],
     seek(seconds: number) {
@@ -367,7 +421,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       step(0)
     },
     select,
-    durationOf: (sequenceId) => (sequenceId === 'sweep_all' ? pure.jointSweeps(skeletonOf(settings.body)) : pure.DEMO_SEQUENCES.find((sequence) => sequence.id === sequenceId))?.duration ?? 0,
+    durationOf: (sequenceId) => sequencesOf(skeletonOf(settings.body)).find((animation) => animation.id === sequenceId)?.duration ?? 0,
     setStageVisible(visible, caption = visible) {
       if (stage) stage.root.visible = visible
       if (label) label.visible = caption
@@ -410,6 +464,10 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         rowLabels[i]!.position.x = rowX[i]!
       })
     },
+    setLevel(level) {
+      settings.level = level
+      applyLevel()
+    },
     setHeadsVisible(visible) {
       for (const mannequin of [...row, ...(stage ? [stage] : [])]) for (const id of ['head', 'jaw', 'eyeL', 'eyeR']) mannequin.nodes.get(id)!.visible = visible
     },
@@ -427,14 +485,18 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       })
     },
     ratiosOf: (id) => rankedRatiosOf(measuresOfBody(MANNEQUIN_ROW.find((entry) => entry.id === id)!)),
+    setRowHair(id, style) {
+      row[MANNEQUIN_ROW.findIndex((body) => body.id === id)]?.setHair(style)
+    },
     setBody(id) {
-      settings.body = id
+      useBody(id)
       if (host) buildStage(host.THREE as Three, host.scene as THREE_NS.Object3D)
     },
     get rowLabels() {
       return rowLabels
     },
     sequenceIds,
+    rowIds: MANNEQUIN_ROW.map((body) => body.id),
     get stage() {
       return stage
     },
@@ -455,7 +517,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         return rest
       })
       row = MANNEQUIN_ROW.map((_, index) => {
-        const mannequin = createMannequin(rowSkeletons[index]!, { THREE })
+        const mannequin = createMannequin(rowSkeletons[index]!, { THREE, hair: defaultHairOf(MANNEQUIN_ROW[index]!) })
         mannequin.apply(rowRest[index]!)
         return mannequin
       })
@@ -492,6 +554,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       label.renderOrder = 30
       scene.add(label)
       buildStage(THREE, scene)
+      applyLevel()
       const stopChange = lent.bench?.onChange(onChange)
       const stopFrame = lent.onFrame((dt) => {
         step(dt)

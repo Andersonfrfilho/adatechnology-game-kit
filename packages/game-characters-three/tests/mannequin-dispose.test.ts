@@ -6,7 +6,7 @@ import { createMannequin } from '../src/mannequin'
 import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 
 /**
- * `dispose()` releases what the mannequin put on the GPU (CLAUDE.md §8): every geometry and every material of every piece (skin, joints, face, hair, the reading layers) fires
+ * `dispose()` releases what the mannequin put on the GPU (CLAUDE.md §8): every geometry and every material of every piece (skin, joints, face, hair, the reading layers, the bones) fires
  * its `dispose`, after a pose and with hair and every layer on (the pieces made after the build: the strands, the trails), and the root leaves its parent.
  */
 const { bodyMeasuresOf, buildSkeleton, createPosedSkeleton, createPose, poseSkeleton } = pure
@@ -15,8 +15,9 @@ describe('mannequin dispose', () => {
   it('releases every geometry and material it made and leaves the scene', () => {
     const body = MANNEQUIN_ROW.find((b) => b.id === 'average_f')!
     const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
-    const mannequin = createMannequin(skeleton, { THREE, hair: 'long' })
-    mannequin.setHair('tied')
+    const mannequin = createMannequin(skeleton, { THREE, hair: 'long_loose' })
+    mannequin.setHair('ponytail')
+    mannequin.setLevel('skeleton')
     mannequin.setLayers({ axes: true, centreOfMass: true, support: true, trails: true })
     const posed = createPosedSkeleton(skeleton)
     poseSkeleton(skeleton, createPose(skeleton), posed)

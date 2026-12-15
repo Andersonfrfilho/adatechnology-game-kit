@@ -63,11 +63,12 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // and when the gates came to hang on pillars of the structure (`lot_column_gate_*`, with their piles) and the stub of lot wall inside one went: other parts in the lot
 // and when each gate came to declare what it hangs on, with its pistons, track and fittings as pieces of the lot (other joints)
 // and when the pistons gave way to the spindle opener with its counterweights, solid to a walking body (other parts and colliders in the lot)
+// and when the gate leaves came to be 1.5 mm steel instead of a solid block (other masses)
 // and when every door opening came to be at least 0.8 m (a person passes): other wall pieces beside the doors, other door frames and leaves
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, 'bd2984ff61872df27a503788a0921f64dabf00aed127e79c9f03b05ea62624d4'],
-    ['sobrado', 2, '4d6d7fc60387afa6d08f4ceeb07bcd55d7bd5495d366e3068541794527039f51'],
+    ['single_storey_a', 1, 'fb735402962c0ca59b2c39e6df7ccf83391762b08f842130f8995a4483a7f527'],
+    ['sobrado', 2, '3d9e1c45c7c6e262181a1c65106597afd9be119175b8f6aaf301b1dcd49d16e6'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)

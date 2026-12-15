@@ -854,6 +854,8 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       view.pits = pits.length
       view.flakes = flakes.length
       publishStanding(view)
+      // the marks of the rounds laid on the plaster that just came off go onto the units under it, or go with what went (`reseatMarks` of the destruction renderer)
+      for (const mesh of new Set(view.items.map((it) => it.mesh))) (mesh.userData.reseatMarks as ((shells: readonly THREE_NS.Object3D[]) => void) | undefined)?.(view.shells)
     }
 
     /**

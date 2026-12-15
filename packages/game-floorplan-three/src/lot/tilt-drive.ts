@@ -1,7 +1,8 @@
 /**
  * The opener of a tilt-up gate as the common Brazilian one is built: on each pillar an upright with a counterweight inside, its steel cable running over a
  * pulley at the top to the leaf; on side `b` a motor with a threaded spindle that turns, and the nut on it, which drags the leaf by a rigid arm. The open leaf
- * turns on an axle in each pillar, balanced by the weights and held where the nut stopped (a screw does not run back).
+ * turns on an axle in each pillar and is held where the nut stopped (a screw does not run back). The weights only take a little of its load off the motor: they
+ * are far lighter than the leaf, so the spindle, its arm and its pin on side `b` carry what is left.
  *
  * Depths are metres into the lot from the leaf's plane (`z = v + sd * depth`); heights are house heights.
  */

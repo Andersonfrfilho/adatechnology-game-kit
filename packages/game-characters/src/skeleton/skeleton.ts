@@ -2,6 +2,8 @@ import estimates from './estimates.json'
 import { JOINT_DEFS } from './joints'
 import type { JointDef } from './joints'
 import type { BodyMeasures } from './measures'
+import { soleOf } from './sole'
+import type { Sole } from './sole'
 
 /**
  * The skeleton of a body, built from its measures and posed by forward kinematics (spec 027 T1.1). Pure: no three.js, nothing about appearance.
@@ -30,6 +32,10 @@ export type Skeleton = {
   readonly axis: Float64Array
   readonly min: Float64Array
   readonly max: Float64Array
+  /** The foot and the toes as sections (`sole.ts`), the left side; the drawing lofts them and `poseSkeleton` stands the body on them. */
+  readonly sole: Sole
+  /** The sole's rings of both sides flattened for `poseSkeleton`, `SUPPORT_STRIDE` numbers each, in the joint's frame: joint index, centre (3), the two half axes of the ring (3 + 3). */
+  readonly support: Float64Array
 }
 
 /** The world state of a posed skeleton, allocated once (`createPosedSkeleton`) and rewritten by every `poseSkeleton`. */
@@ -211,7 +217,42 @@ export const buildSkeleton = (measures: BodyMeasures): Skeleton => {
     else if (mainChild !== undefined) for (let k = 0; k < 3; k++) endOffset[i * 3 + k] = reference[mainChild * 3 + k]! - reference[i * 3 + k]!
     else throw new Error(`joint ${def.id} has neither a child nor a tip`)
   })
-  return { measures, defs, count, index, parent, children, reference, offset, endOffset, slot, slotCount, poseSize: next, axis, min, max }
+  const toesL = index.get('toesL')!
+  const ankleL = index.get('ankleL')!
+  const sole = soleOf(measures, { ballZ: reference[toesL * 3 + 2]! - reference[ankleL * 3 + 2]!, ballHeight: reference[toesL * 3 + 1]!, toeLength: endOffset[toesL * 3 + 2]!, floor: -reference[ankleL * 3 + 1]! })
+  const rows: number[] = []
+  for (const [side, sign] of [['L', 1], ['R', -1]] as const) {
+    const ankle = index.get(`ankle${side}`)!
+    const toes = index.get(`toes${side}`)!
+    for (const ring of sole.foot) rows.push(ankle, sign * ring.cx, ring.cy, ring.z, ring.breadth / 2, 0, 0, 0, ring.height / 2, 0)
+    for (const toe of sole.toes) for (const ring of toe) rows.push(toes, sign * ring.cx, ring.cy, ring.z, ring.breadth / 2, 0, 0, 0, ring.height / 2, 0)
+    // the pin's two end circles
+    const r = sole.pin.diameter / 2
+    for (const end of [-1, 1]) rows.push(toes, sign * sole.pin.cx + (end * sole.pin.length) / 2, 0, 0, 0, r, 0, 0, 0, r)
+  }
+  return { measures, defs, count, index, parent, children, reference, offset, endOffset, slot, slotCount, poseSize: next, axis, min, max, sole, support: Float64Array.from(rows) }
+}
+
+export const SUPPORT_STRIDE = 10
+const AXIS = new Float64Array(3)
+
+/** The lowest y of the posed sole: per ring, the centre's height less the ring's reach downward (an ellipse of half axes u and v reaches sqrt(u_y^2 + v_y^2) below its centre). */
+const lowestSupport = (skeleton: Skeleton, out: PosedSkeleton): number => {
+  const { support } = skeleton
+  const { orientation, position } = out
+  let lowest = Infinity
+  for (let r = 0; r < support.length; r += SUPPORT_STRIDE) {
+    const j = support[r]!
+    rotateAdd(AXIS, 0, orientation, j * 4, support[r + 1]!, support[r + 2]!, support[r + 3]!, position[j * 3]!, position[j * 3 + 1]!, position[j * 3 + 2]!)
+    const cy = AXIS[1]!
+    rotateAdd(AXIS, 0, orientation, j * 4, support[r + 4]!, support[r + 5]!, support[r + 6]!, 0, 0, 0)
+    const uy = AXIS[1]!
+    rotateAdd(AXIS, 0, orientation, j * 4, support[r + 7]!, support[r + 8]!, support[r + 9]!, 0, 0, 0)
+    const vy = AXIS[1]!
+    const y = cy - Math.sqrt(uy * uy + vy * vy)
+    if (y < lowest) lowest = y
+  }
+  return lowest
 }
 
 /** Preallocated output for `poseSkeleton`. */
@@ -274,9 +315,11 @@ const clampTo = (value: number, low: number, high: number): number => (value < l
 /**
  * Forward kinematics. `pose` holds angles in degrees per joint axis (layout in `Skeleton`); each is clamped to its range, the swing of a ball joint to the elliptic cone of
  * its two axes (four quarter-ellipses, one per sign). `out.clamped` marks what was clamped and `out.angles` holds the angles used; the pose itself is not changed.
- * Returns how many angles were clamped. No allocation.
+ * The body stands on the floor: the whole body moves up or down so that the lowest point of the sole (`Skeleton.sole`, the drawn foot and toes) rests on y = 0, whatever the
+ * pose's root height (`out.angles[1]` holds the root height used). `stand` false is forward kinematics alone (the pose's root as given). A clip with a flight phase will need
+ * to say so; none does yet. Returns how many angles were clamped. No allocation.
  */
-export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedSkeleton): number => {
+export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedSkeleton, stand = true): number => {
   const { count, parent, offset, endOffset, slot, slotCount, axis, min, max, reference } = skeleton
   const { position, orientation, end, angles, clamped } = out
   clamped.fill(0)
@@ -366,6 +409,15 @@ export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedS
       rotateAdd(position, i * 3, orientation, p * 4, offset[i * 3]!, offset[i * 3 + 1]!, offset[i * 3 + 2]!, position[p * 3]!, position[p * 3 + 1]!, position[p * 3 + 2]!)
     }
     rotateAdd(end, i * 3, orientation, i * 4, endOffset[i * 3]!, endOffset[i * 3 + 1]!, endOffset[i * 3 + 2]!, position[i * 3]!, position[i * 3 + 1]!, position[i * 3 + 2]!)
+  }
+  // the floor: the body stands on it. The root moves up or down by what puts the lowest point of the sole on y = 0, whatever the pose's own root height
+  const lift = stand ? -lowestSupport(skeleton, out) : 0
+  if (lift !== 0) {
+    angles[1] = angles[1]! + lift
+    for (let i = 0; i < count; i++) {
+      position[i * 3 + 1] = position[i * 3 + 1]! + lift
+      end[i * 3 + 1] = end[i * 3 + 1]! + lift
+    }
   }
   return clampedCount
 }

@@ -57,7 +57,7 @@ describe('skeleton reference pose (spec 027 T1.1)', () => {
     const sk = adult()
     const out = createPosedSkeleton(sk)
     const rest = createPosedSkeleton(sk)
-    poseSkeleton(sk, createPose(sk), rest)
+    poseSkeleton(sk, createPose(sk), rest, false)
     const pose = createPose(sk)
     for (let i = 0; i < sk.count; i++) {
       const inside = subtree(sk, i)
@@ -67,7 +67,8 @@ describe('skeleton reference pose (spec 027 T1.1)', () => {
         for (const value of [sk.min[i * 3 + k]!, sk.max[i * 3 + k]!]) {
           pose.fill(0)
           pose[slot] = value
-          poseSkeleton(sk, pose, out)
+          // forward kinematics alone: standing on the floor moves the whole body, by design
+          poseSkeleton(sk, pose, out, false)
           for (let j = 0; j < sk.count; j++) {
             const delta = Math.hypot(out.position[j * 3]! - rest.position[j * 3]!, out.position[j * 3 + 1]! - rest.position[j * 3 + 1]!, out.position[j * 3 + 2]! - rest.position[j * 3 + 2]!)
             const endDelta = Math.hypot(out.end[j * 3]! - rest.end[j * 3]!, out.end[j * 3 + 1]! - rest.end[j * 3 + 1]!, out.end[j * 3 + 2]! - rest.end[j * 3 + 2]!)

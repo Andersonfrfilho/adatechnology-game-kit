@@ -90,7 +90,7 @@ describe('mannequin', () => {
   })
 
   it('has no coincident faces in a pose either, eyes closed and jaw open', () => {
-    const mannequin = createMannequin(average, { THREE, hair: 'long' })
+    const mannequin = createMannequin(average, { THREE, hair: 'long_loose' })
     const posed = createPosedSkeleton(average)
     const pose = createPose(average)
     pose[average.slot[average.index.get('jaw')!]!] = 30
@@ -103,7 +103,7 @@ describe('mannequin', () => {
   })
 
   it('draws a face, hair anchors and the reading layers', () => {
-    const mannequin = createMannequin(average, { THREE, hair: 'tied', layers: { centreOfMass: true, support: true } })
+    const mannequin = createMannequin(average, { THREE, hair: 'ponytail', layers: { centreOfMass: true, support: true } })
     expect(mannequin.hairAnchors.length).toBeGreaterThan(0)
     const posed = createPosedSkeleton(average)
     poseSkeleton(average, createPose(average), posed)
@@ -117,7 +117,7 @@ describe('mannequin', () => {
   })
 
   it('frees every geometry and material on dispose, hair swaps included', () => {
-    const mannequin = createMannequin(average, { THREE, hair: 'short', layers: { axes: true, centreOfMass: true, support: true, trails: true } })
+    const mannequin = createMannequin(average, { THREE, hair: 'fade', layers: { axes: true, centreOfMass: true, support: true, trails: true } })
     const spies: { dispose: () => void }[] = []
     const spy = (resource: { dispose: () => void }): void => {
       if (!spies.includes(resource)) {
@@ -125,8 +125,8 @@ describe('mannequin', () => {
         spies.push(resource)
       }
     }
-    mannequin.setHair('long')
-    mannequin.setHair('tied')
+    mannequin.setHair('long_loose')
+    mannequin.setHair('ponytail')
     mannequin.root.traverse((object) => {
       const mesh = object as THREE.Mesh
       if (!mesh.geometry) return

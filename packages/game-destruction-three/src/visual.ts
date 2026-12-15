@@ -13,6 +13,7 @@ import { builtSolidsOf, takenOverSolidsOf } from './built-solids'
 import { pushFittedBoxes } from './fitted-boxes'
 import { stairCrackPath, stairCrackStrip } from './stair-crack'
 import { raggedHoleGeometry, sameTear, tearDecal, type TearLook } from './cloth-tear'
+import { CRATER_VARIANTS, craterFan, craterOutline, craterPose } from './crater-look'
 
 type Mesh = THREE_NS.Mesh
 
@@ -45,10 +46,26 @@ export class DecalKit {
   private lineMats = new Map<number, THREE_NS.LineBasicMaterial>()
   private patchMats = new Map<number, THREE_NS.MeshBasicMaterial>()
   private tearMat: THREE_NS.MeshBasicMaterial | null = null
+  private readonly craters: Array<THREE_NS.BufferGeometry | undefined> = []
   constructor(private readonly THREE: typeof THREE_NS) {}
 
   discGeometry(): THREE_NS.CircleGeometry {
     return (this.disc ??= new this.THREE.CircleGeometry(1, 14))
+  }
+
+  /** The ragged outline `variant` of a crater (`crater-look.ts`), made once and shared by every crater drawn with it. */
+  craterGeometry(variant: number): THREE_NS.BufferGeometry {
+    const k = ((variant % CRATER_VARIANTS) + CRATER_VARIANTS) % CRATER_VARIANTS
+    let geometry = this.craters[k]
+    if (!geometry) {
+      const fan = craterFan(craterOutline(k))
+      geometry = new this.THREE.BufferGeometry()
+      geometry.setAttribute('position', new this.THREE.Float32BufferAttribute(fan.positions, 3))
+      geometry.setIndex(fan.indices)
+      geometry.computeBoundingSphere()
+      this.craters[k] = geometry
+    }
+    return geometry
   }
 
   discMaterial(): THREE_NS.MeshBasicMaterial {
@@ -97,6 +114,8 @@ export class DecalKit {
     this.patchMats.clear()
     this.tearMat?.dispose()
     this.tearMat = null
+    for (const geometry of this.craters) geometry?.dispose()
+    this.craters.length = 0
     this.disc = null
     this.discMat = null
     this.lineMats.clear()
@@ -207,6 +226,17 @@ export function conformSteps(radius: number, bend: number): { sides: number; rin
   const ring = bend > 0 ? Math.sqrt((8 * CONFORM_CHORD) / bend) : Infinity
   return { sides: clamp(sides, CONFORM_SIDES), rings: clamp(radius / ring, CONFORM_RINGS) }
 }
+/**
+ * Draw order of a gap's shadow: after its rim (`addSpall`, 1) and before the cracks (2). The marks write no depth, so which of two patches in the same place shows
+ * is their draw order alone; with one order for both, three breaks the tie by material id and the rim of a crater could cover its hollow.
+ */
+const GAP_SHADOW_ORDER = 1.5
+/** Points round the rim of a flat patch looked for on the face (`keepOnFace`), and the shares of its size it is drawn in to, in turn, when one is not. */
+const RIM_PROBES = 8
+const RIM_SHARES = [0.8, 0.6, 0.4] as const
+/** Where `reseatMarks` looks under a mark: its middle, then this far (metres) off it each way across its face, in its own axes (x y pairs). */
+const RESEAT_PROBES = [0, 0, 1, 0, -1, 0, 0, 1, 0, -1] as const
+const RESEAT_PROBE_OFF = 0.004
 /** Metres a stair-step crack sits off the face, and how narrow its far end is (share of its width). */
 const STAIR_CRACK_LIFT = 0.002
 const STAIR_CRACK_TAPER = 0.35
@@ -228,6 +258,13 @@ export class Visuals {
   private readonly solidQ: THREE_NS.Quaternion
   private readonly solidS: THREE_NS.Vector3
   private readonly solidM: THREE_NS.Matrix4
+  /** Scratch of `shapeCrater`: the turn of a crater about its normal, and that normal (+z of a mark). */
+  private readonly craterTurn: THREE_NS.Quaternion
+  private readonly zAxis: THREE_NS.Vector3
+  /** Scratch of `reseatMarks`: the way in through a mark. */
+  private readonly inward: THREE_NS.Vector3
+  /** The parts that hold marks on each mesh, for `reseatMarks` (a merged house mesh holds the marks of many). */
+  private readonly marked = new WeakMap<Mesh, MeshVis[]>()
   /** Total live decals across meshes (kept in sync by add/remove). */
   decalCount = 0
 
@@ -253,6 +290,9 @@ export class Visuals {
     this.solidQ = new THREE.Quaternion()
     this.solidS = new THREE.Vector3(1, 1, 1)
     this.solidM = new THREE.Matrix4()
+    this.craterTurn = new THREE.Quaternion()
+    this.zAxis = new THREE.Vector3(0, 0, 1)
+    this.inward = new THREE.Vector3()
   }
 
   /**
@@ -775,8 +815,8 @@ export class Visuals {
   }
 
   /** `onFace`, with the face it was laid on (null when none of `mesh` was met). */
-  private onFaceHit(mesh: Mesh, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3): { point: THREE_NS.Vector3; hit: THREE_NS.Intersection | null } {
-    if (!(mesh as { isMesh?: boolean }).isMesh || !mesh.geometry?.attributes?.position) return { point: worldPoint, hit: null }
+  private onFaceHit(mesh: Mesh, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3): { point: THREE_NS.Vector3; hit: THREE_NS.Intersection | null; drawn: boolean } {
+    if (!(mesh as { isMesh?: boolean }).isMesh || !mesh.geometry?.attributes?.position) return { point: worldPoint, hit: null, drawn: true }
     this.flushRebuilds(false, mesh)
     const n = worldNormal.clone().normalize()
     this.ray.set(worldPoint.clone().addScaledVector(n, DECAL_SNAP), n.clone().negate())
@@ -793,12 +833,16 @@ export class Visuals {
       if (behind) behind.raycast(this.ray, hits)
     }
     let best: THREE_NS.Intersection | null = null
+    let met = false
     for (const h of hits) {
       if ((h.object.userData.cutAt as ((p: THREE_NS.Vector3) => boolean) | undefined)?.(h.point)) continue
+      met = true
       if (h.face && h.face.normal.clone().transformDirection(h.object.matrixWorld).dot(n) <= 0.3) continue
       if (!best || Math.abs(h.distance - DECAL_SNAP) < Math.abs(best.distance - DECAL_SNAP)) best = h
     }
-    return { point: best ? best.point : worldPoint, hit: best?.object === mesh ? best : null }
+    // `drawn`: something drawn is there (the mesh, or what a drawing shows in its place), even a face turned across the shot (a leafy crown, a rounded
+    // cushion: the mark stays on the world's point, on the drawing); with nothing within reach, the world's point is in the air beside the drawing
+    return { point: best ? best.point : worldPoint, hit: best?.object === mesh ? best : null, drawn: met }
   }
 
   /** Whether `hit`, the face a mark was just laid on (`onFace`), is a curved one: its corners' normals part (a pole drawn smooth), where a flat face's are one. */
@@ -835,11 +879,16 @@ export class Visuals {
   }
 
   /** Decal pose in mesh space: position and a rotation taking +Z to the surface normal. */
-  private decalPose(mesh: Mesh, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, lift: number): { s: number; pos: THREE_NS.Vector3; quat: THREE_NS.Quaternion; face: THREE_NS.Intersection | null } {
+  /**
+   * Null when no drawn face of the mesh is within `DECAL_SNAP` of the world's point: the world's box of a part can reach past what is drawn of it (a wall's part
+   * runs half its thickness past the drawn end to close a corner), and a mark laid at the world's point there hangs in the air beside the piece (bugs-rua R34).
+   */
+  private decalPose(mesh: Mesh, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, lift: number): { s: number; pos: THREE_NS.Vector3; quat: THREE_NS.Quaternion; face: THREE_NS.Intersection | null } | null {
     mesh.updateWorldMatrix(true, false)
+    const laid = this.onFaceHit(mesh, worldPoint, worldNormal)
+    if (!laid.drawn) return null
     const s = mesh.matrixWorld.getMaxScaleOnAxis() || 1
     const ln = worldNormal.clone().transformDirection(this.m4.copy(mesh.matrixWorld).invert()).normalize()
-    const laid = this.onFaceHit(mesh, worldPoint, worldNormal)
     const pos = mesh.worldToLocal(laid.point.clone()).addScaledVector(ln, lift / s)
     const quat = new this.THREE.Quaternion().setFromUnitVectors(new this.THREE.Vector3(0, 0, 1), ln)
     return { s, pos, quat, face: laid.hit }
@@ -848,12 +897,78 @@ export class Visuals {
   private addDecal(mv: MeshVis, decal: Decal): void {
     decal.obj.userData.destructionDebris = true
     mv.mesh.add(decal.obj)
+    if (mv.decals.length === 0) this.markedOn(mv)
     mv.decals.push(decal)
     this.decalCount++
     while (mv.decals.length > MESH_DECAL_CAP || this.decalCount > this.decalCap) {
       const old = mv.decals.shift()
       if (!old) break
       this.disposeDecal(old)
+    }
+  }
+
+  /**
+   * Keeps `mv` among the parts with marks on its mesh, and gives the mesh `userData.reseatMarks(shells)`: a drawing that cuts the face the marks were laid on
+   * (the house's breach, whose shells say where they are cut, `userData.cutAt`, and what shows there, `userData.behind`) calls it once it drew the cut.
+   */
+  private markedOn(mv: MeshVis): void {
+    const mesh = mv.mesh
+    let list = this.marked.get(mesh)
+    if (!list) {
+      list = []
+      this.marked.set(mesh, list)
+      mesh.userData.reseatMarks = (shells: readonly THREE_NS.Object3D[]) => this.reseatMarks(mesh, shells)
+    }
+    if (!list.includes(mv)) list.push(mv)
+  }
+
+  /**
+   * The marks on `mesh` laid on a coat another drawing has since cut away there (`shells`, each with `userData.cutAt(point)` and `userData.behind()`, the house's
+   * breach) go onto what shows under the coat, as far off its face as they were off the coat's; with nothing under them (the unit went too) they go. A hole in
+   * the plaster stays on the brick the round went into, never in the air in front of it (bugs-rua R34, R35). Event-driven: the drawing calls it after a cut.
+   */
+  reseatMarks(mesh: Mesh, shells: readonly THREE_NS.Object3D[]): void {
+    const parts = this.marked.get(mesh)
+    if (!parts || shells.length === 0) return
+    mesh.updateWorldMatrix(true, false)
+    const point = this.a
+    const normal = this.b
+    const hits: THREE_NS.Intersection[] = []
+    for (const mv of parts) {
+      if (mv.mesh !== mesh) continue
+      for (let i = mv.decals.length - 1; i >= 0; i--) {
+        const decal = mv.decals[i]!
+        point.copy(decal.obj.position).applyMatrix4(mesh.matrixWorld)
+        let shell: THREE_NS.Object3D | null = null
+        for (const c of shells) if ((c.userData.cutAt as ((p: THREE_NS.Vector3) => boolean) | undefined)?.(point)) shell = c
+        if (!shell) continue
+        normal.set(0, 0, 1).applyQuaternion(decal.obj.quaternion).transformDirection(mesh.matrixWorld)
+        const lift = decal.lift ?? STAIR_CRACK_LIFT
+        const behind = (shell.userData.behind as (() => THREE_NS.Object3D | null) | undefined)?.()
+        // just painted, it may not have been drawn yet: its place in the world is brought up to date first
+        behind?.updateWorldMatrix(true, false)
+        this.inward.copy(normal).negate()
+        this.ray.near = 0
+        this.ray.far = 2 * DECAL_SNAP
+        // from the coat's face out, back in through where the coat was, to what shows under it: through the mark's middle, else a little off it (a joint between
+        // two units, 2 mm, is no reason for a mark to go when the units round it are there)
+        let depth = Infinity
+        for (let k = 0; k < RESEAT_PROBES.length && depth === Infinity && behind; k += 2) {
+          this.t.set(RESEAT_PROBES[k]!, RESEAT_PROBES[k + 1]!, 0).applyQuaternion(decal.obj.quaternion).transformDirection(mesh.matrixWorld)
+          this.ray.ray.origin.copy(point).addScaledVector(this.t, RESEAT_PROBE_OFF).addScaledVector(normal, DECAL_SNAP - lift)
+          this.ray.ray.direction.copy(this.inward)
+          hits.length = 0
+          behind.raycast(this.ray, hits)
+          // the nearest face met coming in is the one that shows
+          for (const h of hits) depth = Math.min(depth, h.distance)
+        }
+        if (depth === Infinity) {
+          this.disposeDecal(decal)
+          mv.decals.splice(i, 1)
+          continue
+        }
+        decal.obj.position.copy(mesh.worldToLocal(point.addScaledVector(normal, DECAL_SNAP - depth)))
+      }
     }
   }
 
@@ -1028,8 +1143,10 @@ export class Visuals {
     return bend
   }
 
-  addHole(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, diameter: number, raggedSeed?: number): void {
-    const { s, pos, quat, face } = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.0025)
+  addHole(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, diameter: number, raggedSeed?: number, craterSeed?: number): void {
+    const pose = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.0025)
+    if (!pose) return
+    const { s, pos, quat, face } = pose
     const work = (mv.host ? mv.host.work : mv.work) as Float32Array | undefined
     if (work && mv.touched) {
       const ln = worldNormal.clone().transformDirection(this.m4.copy(mv.mesh.matrixWorld).invert()).normalize()
@@ -1056,45 +1173,82 @@ export class Visuals {
     disc.position.copy(pos)
     disc.quaternion.copy(quat)
     disc.scale.setScalar((Math.max(0.004, diameter) * 0.5 * 1.25) / s)
+    // the round's pit in broken material (masonry, concrete) is as ragged as the crater round it, never a punched disc
+    if (!ragged && craterSeed !== undefined) this.shapeCrater(disc, craterSeed, (Math.max(0.004, diameter) * 0.5 * 1.25) / s)
     disc.renderOrder = 2
-    const fitted = this.conformed(mv, disc, { ...(ragged ? { base: ragged } : {}), lift: 0.0025, face })
+    const fitted = this.conformed(mv, disc, { ...(ragged ? { base: ragged } : craterSeed !== undefined ? { base: disc.geometry } : {}), lift: 0.0025, face })
     if (fitted) {
       ragged?.dispose()
       disc.geometry = fitted
     }
     const own = fitted ?? ragged
-    this.addDecal(mv, own ? { obj: disc, geometry: own } : { obj: disc })
+    this.addDecal(mv, own ? { obj: disc, geometry: own, lift: 0.0025 } : { obj: disc, lift: 0.0025 })
   }
 
   /** The shadow in the middle of a gap a unit left (`addSpall` is its broken rim), half a millimetre over the rim so the two never fight for the same depth. */
-  addGapShadow(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, radius: number, color: number): void {
-    const { s, pos, quat, face } = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.002)
-    const disc: THREE_NS.Mesh = new this.THREE.Mesh(this.kit.discGeometry(), this.kit.patchMaterial(color))
-    disc.position.copy(pos)
-    disc.quaternion.copy(quat)
-    disc.scale.setScalar(Math.max(0.005, radius) / s)
-    disc.renderOrder = 1
-    const fitted = this.conformed(mv, disc, { lift: 0.002, face })
-    if (fitted) disc.geometry = fitted
-    this.addDecal(mv, fitted ? { obj: disc, geometry: fitted } : { obj: disc })
+  addGapShadow(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, radius: number, color: number, seed?: number): void {
+    this.addPatch(mv, { worldPoint, worldNormal, radius: Math.max(0.005, radius), color, lift: 0.002, seed, order: GAP_SHADOW_ORDER })
   }
 
-  /** A patch where a surface coat came off, in the colour of the core under it; drawn under the bullet holes. */
-  addSpall(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, radius: number, color: number): void {
-    const { s, pos, quat, face } = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.0015)
-    const disc: THREE_NS.Mesh = new this.THREE.Mesh(this.kit.discGeometry(), this.kit.patchMaterial(color))
+  /**
+   * A patch where a surface coat came off, in the colour of the core under it; drawn under the bullet holes. With the shot's `seed` it is a ragged crater turned,
+   * stretched and sized by it (`crater-look.ts`), never the same disc for every round.
+   */
+  addSpall(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, radius: number, color: number, seed?: number): void {
+    this.addPatch(mv, { worldPoint, worldNormal, radius: Math.max(0.01, radius), color, lift: 0.0015, seed, order: 1 })
+  }
+
+  private addPatch(mv: MeshVis, look: { worldPoint: THREE_NS.Vector3; worldNormal: THREE_NS.Vector3; radius: number; color: number; lift: number; seed: number | undefined; order: number }): void {
+    const pose = this.decalPose(mv.mesh, look.worldPoint, look.worldNormal, look.lift)
+    if (!pose) return
+    const { s, pos, quat, face } = pose
+    const disc: THREE_NS.Mesh = new this.THREE.Mesh(this.kit.discGeometry(), this.kit.patchMaterial(look.color))
     disc.position.copy(pos)
     disc.quaternion.copy(quat)
-    disc.scale.setScalar(Math.max(0.01, radius) / s)
-    disc.renderOrder = 1
-    const fitted = this.conformed(mv, disc, { lift: 0.0015, face })
+    disc.scale.setScalar(look.radius / s)
+    if (look.seed !== undefined) this.shapeCrater(disc, look.seed, look.radius / s)
+    disc.renderOrder = look.order
+    const fitted = this.conformed(mv, disc, { ...(look.seed !== undefined ? { base: disc.geometry } : {}), lift: look.lift, face })
     if (fitted) disc.geometry = fitted
-    this.addDecal(mv, fitted ? { obj: disc, geometry: fitted } : { obj: disc })
+    else this.keepOnFace(mv.mesh, disc, look.worldNormal)
+    this.addDecal(mv, fitted ? { obj: disc, geometry: fitted, lift: look.lift } : { obj: disc, lift: look.lift })
+  }
+
+  /**
+   * A flat patch laid near the edge of a face (a crater at the corner of a pillar) is drawn in until its rim is on the face: each of `RIM_PROBES` points round its
+   * rim is looked for on the drawn face (`onFaceHit`), and the patch shrinks by the least share of its way out that lands there, never past `RIM_LEAST`. A patch
+   * standing out past the edge of what it marks hangs in the air (bugs-rua R34). Once per mark, never per frame.
+   */
+  private keepOnFace(mesh: Mesh, disc: THREE_NS.Mesh, worldNormal: THREE_NS.Vector3): void {
+    mesh.updateWorldMatrix(true, false)
+    disc.updateMatrix()
+    const toWorld = this.conform.toWorld.multiplyMatrices(mesh.matrixWorld, disc.matrix)
+    let share = 1
+    for (let k = 0; k < RIM_PROBES; k++) {
+      const a = (k / RIM_PROBES) * Math.PI * 2
+      for (const step of RIM_SHARES) {
+        if (step >= share) continue
+        const rim = this.conform.at.set(Math.cos(a) * share, Math.sin(a) * share, 0).applyMatrix4(toWorld)
+        if (this.onFaceHit(mesh, rim, worldNormal).drawn) break
+        share = step
+      }
+    }
+    if (share < 1) disc.scale.set(disc.scale.x * share, disc.scale.y * share, disc.scale.z)
+  }
+
+  /** Draws `disc` (laid facing its +z, `radius` across in its mesh's units) as the crater of the shot `seed`: one of the shared ragged outlines, turned, stretched and sized by it. */
+  private shapeCrater(disc: THREE_NS.Mesh, seed: number, radius: number): void {
+    const pose = craterPose(seed)
+    disc.geometry = this.kit.craterGeometry(pose.variant)
+    disc.scale.set(radius * pose.size * pose.across, radius * pose.size * pose.along, radius)
+    disc.quaternion.multiply(this.craterTurn.setFromAxisAngle(this.zAxis, pose.turn))
   }
 
   /** A tear in a coat that tears (`cloth-tear.ts`); a tear the world widened at the same place replaces the one drawn there and grows from its outline. */
   addTear(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, look: TearLook): void {
-    const { s, pos, quat } = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.0015)
+    const pose = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.0015)
+    if (!pose) return
+    const { s, pos, quat } = pose
     const i = mv.decals.findIndex((d) => sameTear(d.obj, pos, quat, 0.001 / s))
     const previous = i < 0 ? undefined : mv.decals.splice(i, 1)[0]
     if (previous) this.disposeDecal(previous)
@@ -1104,14 +1258,18 @@ export class Visuals {
 
   /** A round through painted sheet metal (`sheet-puncture.ts`): the hole with its petals bent in, the round's wipe and the bare metal out to the chipped paint. */
   addPuncture(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, look: PunctureLook): void {
-    const { s, pos, quat } = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.0025)
+    const pose = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.0025)
+    if (!pose) return
+    const { s, pos, quat } = pose
     const mark = punctureDecal(this.THREE, this.kit.tearMaterial(), { look: { ...look, radius: Math.max(0.002, look.radius) / s }, pos, quat })
     this.addDecal(mv, { obj: mark, geometry: mark.geometry })
   }
 
   /** A star of jagged lines: `rays` rays up to `length` metres, seeded so the same event always draws the same star. */
   addCrack(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, rays: number, length: number, color: number, seed: number): void {
-    const { s, pos, quat } = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.002)
+    const pose = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.002)
+    if (!pose) return
+    const { s, pos, quat } = pose
     const rnd = createRng(seed)
     const verts: number[] = []
     const n = clamp(Math.round(rays), 3, 16)
