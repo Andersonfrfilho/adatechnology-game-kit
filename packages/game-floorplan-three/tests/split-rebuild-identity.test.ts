@@ -65,10 +65,12 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // and when the pistons gave way to the spindle opener with its counterweights, solid to a walking body (other parts and colliders in the lot)
 // and when the gate leaves came to be 1.5 mm steel instead of a solid block (other masses)
 // and when every door opening came to be at least 0.8 m (a person passes): other wall pieces beside the doors, other door frames and leaves
+// and when the bars across a cut pillar came to hold the plastic moment of the bars left with the weight above, pressed bars limited by buckling, and a charge
+// to cut the bars it is big enough for (game-destruction `barsMoment`, `cutBarsByCharge`): other moments on the hinges, other bars cut
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, 'fb735402962c0ca59b2c39e6df7ccf83391762b08f842130f8995a4483a7f527'],
-    ['sobrado', 2, '3d9e1c45c7c6e262181a1c65106597afd9be119175b8f6aaf301b1dcd49d16e6'],
+    ['single_storey_a', 1, 'a994c7eb45283b0a1de27c9d22f11251648040ed59f8999f58be3661f08b6175'],
+    ['sobrado', 2, 'd16bbbdde0865e59db57c477581f5ab9d33c1c71e8bf35f9899f49bfb49e9ee5'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)
