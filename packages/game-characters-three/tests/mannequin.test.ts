@@ -421,16 +421,33 @@ describe('mannequin parts', () => {
   })
 
   it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('keeps the eyes of "%s" behind the brow plane and the head one surface above the jaw', (_id, body) => {
-    const { mannequin } = built(body)
+    const { mannequin, skeleton } = built(body)
     const eye = drawn(mannequin, named('eyeball:eyeL'))
     const brow = drawn(mannequin, named('brow'))
     expect(eye.max.z).toBeLessThanOrEqual(brow.max.z)
-    const cranium = drawn(mannequin, named('cranium'))
-    const jaw = drawn(mannequin, named('jaw'))
-    // the two halves are cut from one surface: they touch along the jaw line and neither contains the other
-    expect(cranium.max.y).toBeGreaterThan(jaw.max.y)
-    expect(jaw.min.y).toBeLessThanOrEqual(cranium.min.y + 1e-6)
-    expect(cranium.intersectsBox(jaw)).toBe(true)
+    // the head is ONE surface, crown to chin plate, the jaw's skin included (it was a separate half cut along a plane, its cut slivers tearing as the jaw opened):
+    // the jaw draws no piece of its own, and the skin parts only at the lips, its slit no wider than the mouth
+    let jawPieces = 0
+    mannequin.nodes.get('jaw')!.traverse((object) => {
+      if ((object as THREE.Mesh).isMesh) jawPieces++
+    })
+    expect(jawPieces).toBe(0)
+    let skin: THREE.Mesh | undefined
+    mannequin.root.traverse((object) => {
+      if ((object as THREE.Mesh).isMesh && object.name === 'cranium') skin = object as THREE.Mesh
+    })
+    const position = skin!.geometry.getAttribute('position')
+    const follow = skin!.userData.follow as Float32Array
+    const seen = new Map<string, number>()
+    let widest = 0
+    for (let v = 0; v < position.count; v++) {
+      const key = `${Math.round(position.getX(v) * 1e6)},${Math.round(position.getY(v) * 1e6)},${Math.round(position.getZ(v) * 1e6)}`
+      const other = seen.get(key)
+      if (other === undefined) seen.set(key, v)
+      else if (follow[other] !== follow[v]) widest = Math.max(widest, Math.abs(position.getX(v)))
+    }
+    expect(widest).toBeGreaterThan(0)
+    expect(widest).toBeLessThan(skeleton.measures.sections.head.face.mouthWidth / 2)
     mannequin.dispose()
   })
 
