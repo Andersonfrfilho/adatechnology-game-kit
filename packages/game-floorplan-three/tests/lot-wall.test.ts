@@ -9,11 +9,11 @@ import { physicsOption } from './setup-physics'
 
 // The lot's wall is the structure's (`lot_*` parts): the renderer draws those parts, so breaking it is local and nothing of its top is left in the air.
 
-const built = (build = {}) => {
+const built = (build = {}, template = 'single_storey_a') => {
   const world = createDestruction({ seed: 3 })
   const scene = new THREE.Scene()
   const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })
-  const { house } = houseOf(planOf('single_storey_a', 1), { destruction: world, destructionRenderer: renderer }, build)
+  const { house } = houseOf(planOf(template, 1), { destruction: world, destructionRenderer: renderer }, build)
   scene.add(house.group)
   return { world, house, scene, renderer }
 }
@@ -176,5 +176,34 @@ describe('the lot wall of a house', () => {
     // what came loose never goes higher than it stood: nothing is pushed up out of the beam it was cast in
     expect(highest).toBeGreaterThan(0)
     expect(highest).toBeLessThan(pillar.y1 + 0.5)
+  })
+})
+
+/** What each gate hangs on: break one pillar at a time and see which leaf comes down with it. */
+describe('the gates of a lot, pillar by pillar', () => {
+  it.each(['single_storey_a', 'townhouse', 'market'])('%s: a leaf falls with what holds it, and only with that', (template) => {
+    const plan = planOf(template, 1)
+    const holds = (gate: NonNullable<typeof plan.lot>['gates'][number]) => built({}, template).house.structure.supports.filter((s) => s.part === `ix:gate:${gate.id}`)
+    for (const gate of plan.lot!.gates) {
+      const supports = holds(gate)
+      for (const side of ['a', 'b'] as const) {
+        const all = built({}, template)
+        const { house } = all
+        house.destruction.activate()
+        run(all, 2)
+        const u = gate.u + (side === 'a' ? -1 : 1) * (gate.width / 2 + 0.01)
+        const pillar = house.structure.parts.find((p) => p.id.startsWith('lot_column_gate_') && u > p.aabb[0] && u < p.aabb[2] && gate.v > p.aabb[1] && gate.v < p.aabb[3])!
+        const needed = supports.some((s) => s.on === pillar.id)
+        const at = { x: (pillar.aabb[0] + pillar.aabb[2]) / 2, y: 0.5, z: gate.v }
+        for (let blow = 0; blow < 60 && !isDown(house.destruction.piece(pillar.id)?.status); blow++) house.destruction.strike(pillar.id, at, 'strike', 1e9, { hpMax: 1 })
+        expect(isDown(house.destruction.piece(pillar.id)?.status), pillar.id).toBe(true)
+        run(all, 300)
+        // (a leaf that came loose is an object of its own, falling: it is no longer a part of the house)
+        const held = all.world.state(house.destruction.id!)!.parts.some((part) => part.id === `ix:gate:${gate.id}` && !isDown(part.status))
+        expect(!held, `${gate.model} ${gate.id} without its pillar ${side}`).toBe(needed)
+      }
+      // a swing leaf needs its hinges, a tilt-up one both axles, a sliding one its track and its guide
+      expect(supports.map((s) => s.required).filter(Boolean)).toHaveLength(gate.model === 'pedestrian' ? 1 : 2)
+    }
   })
 })

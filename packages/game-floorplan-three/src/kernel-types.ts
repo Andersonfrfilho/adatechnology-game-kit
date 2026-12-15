@@ -75,6 +75,8 @@ export interface PieceHold {
    * any of them built, `holdOn` is not looked for.
    */
   restsOn?: readonly string[]
+  /** The pieces it needs, every one of them: it bears on each (`JointSpec.required`) and falls when any one is gone (a gate's leaf on its pillars). */
+  hungOn?: readonly string[]
   /** The base it has in the ground below what is drawn (a pole drawn from the surface up): set in the ground, it holds as that base does. */
   embedment?: Embedment
 }
