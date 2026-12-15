@@ -316,6 +316,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (choice && !choice.blows.some((blow) => blow.id === settings.blow)) settings.blow = choice.blows[0]?.id ?? ''
   }
   const patchTool = (): void => {
+    // without tools there are no tool selectors to keep in step (a patch rebuilds a control: the checks that walk every animation would pay for it)
+    if (!options.tools) return
     host?.bench?.patch('weapon', { options: weaponOptions(), value: settings.weapon })
     host?.bench?.patch('hands', { options: handsOptions(), value: choiceNow() ? String(settings.hands) : '' })
     host?.bench?.patch('blow', { options: blowOptions(), value: settings.blow })

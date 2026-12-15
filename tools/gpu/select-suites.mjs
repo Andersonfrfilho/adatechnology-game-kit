@@ -62,6 +62,24 @@ export const BASE_PACKAGES = [
   '@adatechnology/game-props3d',
   // game-characters-three draws the water in the cupped hands with the fluid SDK's material: the fluids load wherever a body does
   '@adatechnology/game-fluids',
+  // the characters page loads the melee weapons in the mannequin's hand (game-weapons-three), whose graph reaches the house floor plan
+  '@adatechnology/game-floorplan',
+  '@adatechnology/game-workers',
+  '@adatechnology/game-vehicles-proving',
+  '@adatechnology/game-vehicles-fleet',
+  '@adatechnology/game-vehicles-driving',
+  '@adatechnology/game-vehicles',
+  '@adatechnology/game-vegetation-species',
+  '@adatechnology/game-vegetation',
+  '@adatechnology/game-urban',
+  '@adatechnology/game-runtime',
+  '@adatechnology/game-load-path',
+  '@adatechnology/game-items-goods',
+  '@adatechnology/game-items',
+  '@adatechnology/game-interactables-household',
+  '@adatechnology/game-interactables',
+  '@adatechnology/game-floorplan-structure',
+  '@adatechnology/game-floorplan-residential',
 ]
 /** The share of the area pages a package must be loaded by to count as base. */
 export const BASE_SHARE = 0.75
