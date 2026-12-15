@@ -4,6 +4,7 @@ import type { THREE_NS, Three } from '../../three'
 import type { AnatomyAsset, AnatomyLayer, V3 } from './asset-types'
 import { placeInto, registerGroups } from './register'
 import type { GroupMap } from './register'
+import { shadeBone } from './shading'
 
 export type LoadedAnatomy = { readonly asset: AnatomyAsset; readonly data: Uint8Array }
 
@@ -32,7 +33,7 @@ const DEGREES = Math.PI / 180
 
 const rightOf = (joint: string): string => (joint.endsWith('L') ? `${joint.slice(0, -1)}R` : joint)
 
-type Bucket = { readonly joint: string; readonly layer: AnatomyLayer; readonly parent: THREE_NS.Object3D; readonly origin: V3; positions: number[]; indices: number[]; pieces: AnatomyPieceInfo[] }
+type Bucket = { readonly joint: string; readonly layer: AnatomyLayer; readonly parent: THREE_NS.Object3D; readonly origin: V3; positions: number[]; normals: number[]; colors: number[]; indices: number[]; pieces: AnatomyPieceInfo[] }
 
 /**
  * The radius turns about its own pronation axis: from its head (the radial head, which turns in place against the capitulum) to where the body's forearm axis crosses the wrist's
@@ -89,7 +90,7 @@ export const buildAnatomy = (THREE: Three, skeleton: pure.Skeleton, nodes: Reado
     const key = `${layer}:${joint}${pivot ? ':pivot' : ''}`
     let found = buckets.get(key)
     if (!found) {
-      found = { joint, layer, parent: pivot ? pivot.node : nodeOf(joint), origin: pivot ? pivot.origin : restOf(joint), positions: [], indices: [], pieces: [] }
+      found = { joint, layer, parent: pivot ? pivot.node : nodeOf(joint), origin: pivot ? pivot.origin : restOf(joint), positions: [], normals: [], colors: [], indices: [], pieces: [] }
       buckets.set(key, found)
     }
     return found
@@ -121,9 +122,17 @@ export const buildAnatomy = (THREE: Three, skeleton: pure.Skeleton, nodes: Reado
       for (let v = 0; v < piece.vertices; v++) bucket.positions.push(world[v * 3]! * mirror - bucket.origin[0], world[v * 3 + 1]! - bucket.origin[1], world[v * 3 + 2]! - bucket.origin[2])
       const start = bucket.indices.length
       // a mirror turns the triangles over: swap two corners so they still face out
+      const own: number[] = []
       for (let k = 0; k < triangles.length; k += 3) {
-        if (mirror > 0) bucket.indices.push(base + triangles[k]!, base + triangles[k + 1]!, base + triangles[k + 2]!)
-        else bucket.indices.push(base + triangles[k]!, base + triangles[k + 2]!, base + triangles[k + 1]!)
+        if (mirror > 0) own.push(triangles[k]!, triangles[k + 1]!, triangles[k + 2]!)
+        else own.push(triangles[k]!, triangles[k + 2]!, triangles[k + 1]!)
+      }
+      for (const index of own) bucket.indices.push(base + index)
+      // the normals and the cavity of the piece, once, from its own mesh: smooth where it is smooth, the hollows darker (shading.ts), nothing to do per frame
+      const shading = shadeBone(bucket.positions.slice(base * 3), own)
+      for (let v = 0; v < shading.normals.length; v++) {
+        bucket.normals.push(shading.normals[v]!)
+        bucket.colors.push(shading.colors[v]!)
       }
       bucket.pieces.push({ id: piece.id, name: piece.name, conceptId: piece.conceptId, group: piece.group, side: piece.sided ? side : null, start, count: triangles.length })
     }
@@ -133,7 +142,8 @@ export const buildAnatomy = (THREE: Three, skeleton: pure.Skeleton, nodes: Reado
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(bucket.positions, 3))
     geometry.setIndex(bucket.positions.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(bucket.indices, 1) : new THREE.Uint16BufferAttribute(bucket.indices, 1))
-    geometry.computeVertexNormals()
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(bucket.normals, 3))
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(bucket.colors, 3))
     geometry.computeBoundingSphere()
     const mesh = new THREE.Mesh(geometry, materials[bucket.layer])
     mesh.name = `${bucket.layer}:${bucket.joint}`

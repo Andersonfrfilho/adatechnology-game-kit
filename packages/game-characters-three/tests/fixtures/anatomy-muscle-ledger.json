@@ -37,7 +37,7 @@
     "rectus_femoris": 11.5,
     "rhomboid_major": 29.5,
     "rhomboid_minor": 13.5,
-    "sartorius": 7.5,
+    "sartorius": 6.5,
     "serratus_anterior": 27.5,
     "splenius_capitis": 8.5,
     "supraspinatus": 10.5,
@@ -52,14 +52,10 @@
     "vastus_lateralis": 19.5
   },
   "zFighting": {
-    "why": "BodyParts3D's sheet muscles lie flush on each other and fold on themselves; tools/anatomy-asset/src/separate.ts pushes the face behind 2 mm in wherever two lie flush in the source (it took the hits from 34, 28 and 26 to these). What is left are slivers of 5 to 40 mm2, under 1 mm apart, made by each body's registration: a thin sheet (the serratus, the latissimus, the sternocleidomastoid, the external oblique) whose vertices are placed between two groups' maps (the thorax's by the skin, the girdle's by the clavicle) folds a little where the two maps meet. CLAUDE.md \u00a713 asks a new piece for zero: this is an open debt, not a tolerance.",
+    "why": "BodyParts3D's sheet muscles lie flush on each other and fold on themselves. tools/anatomy-asset/src/separate.ts parts what is flush in the source's own body; each body's registration squeezes it again, so muscles.ts parts it once more on each body when the muscles are built (separate.ts of the anatomy: the face behind 2 mm into its muscle, the deeper muscle first by LAYER_DEPTH), never per frame: at rest every body is at zero (it was 12, 6 and 6). What is left is in the walk only, slivers of 10 to 20 mm2 the skinning makes: two layers that are apart at rest slide over each other as each vertex blends its two joints by its own weight (the latissimus folding on itself at the armpit, the adductor longus over the brevis, the semitendinosus over the semimembranosus). A gap made at rest cannot hold them apart in a pose: the open debt is in those weights, not in a larger gap. CLAUDE.md §13 asks a new piece for zero: this is an open debt, not a tolerance.",
     "hits": {
-      "average_m rest": 12,
-      "average_m walk@0.30": 9,
-      "child rest": 6,
-      "child walk@0.30": 7,
-      "full_f rest": 6,
-      "full_f walk@0.30": 4
+      "average_m walk@0.30": 1,
+      "child walk@0.30": 3
     }
   }
 }

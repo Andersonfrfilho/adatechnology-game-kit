@@ -10,7 +10,11 @@ export type MannequinColors = {
   readonly dark: number
   readonly eye: number
   readonly pupil: number
-  /** The bones of the skeleton levels. */
+  /**
+   * The bones of the skeleton levels: dry cleaned bone, the Munsell 10YR hue at value 7 to 8 and chroma 2 to 4 that anthropological and museum descriptions of bone give ("very pale
+   * brown", 10YR 7/3, near 0xcdbb9a; 10YR 8/2, near 0xe1d6c6, is the bleached end), taken here a little lighter than 10YR 7/3 for the vertex cavity colour (anatomy/shading.ts) to
+   * darken the hollows from it. Fresh, wet bone is more yellow and darker; a flat ivory-white with no depth reads as plastic.
+   */
   readonly bone: number
   /** The cartilages of the skeleton levels (intervertebral discs, costal cartilages): hyaline cartilage is bluish white beside the bone. */
   readonly cartilage: number
@@ -18,9 +22,18 @@ export type MannequinColors = {
   readonly muscle: number
 }
 /** One skin colour (`body`) for every piece of skin; the joints in a contrasting tone; `lid` is the slightly darker feature tone of the eyelids and lips, not a skin piece. */
-export const MANNEQUIN_COLORS: MannequinColors = { body: 0xb8afa2, joint: 0x2d6e8e, lid: 0xa59c8f, hair: 0x5b4632, dark: 0x1c1c1c, eye: 0xf2f2f2, pupil: 0x101010, bone: 0xe6dcc4, cartilage: 0xc4d3d8, muscle: 0x9c4a3c }
+export const MANNEQUIN_COLORS: MannequinColors = { body: 0xb8afa2, joint: 0x2d6e8e, lid: 0xa59c8f, hair: 0x5b4632, dark: 0x1c1c1c, eye: 0xf2f2f2, pupil: 0x101010, bone: 0xd2c4a4, cartilage: 0xc4d3d8, muscle: 0x9c4a3c }
 
 export type ColorKey = keyof MannequinColors
+
+/**
+ * Per colour key, a material that is not the default matte (roughness 0.7): dry bone is a matte mineral (0.85, with the grain the cavity colour gives), hyaline cartilage is wet and
+ * glossier (0.45). The bones and cartilages carry a baked cavity colour per vertex (`color` attribute, anatomy/shading.ts), so the one material of each still draws them all.
+ */
+const SURFACE: Partial<Record<ColorKey, { readonly roughness: number; readonly vertexColors: boolean }>> = {
+  bone: { roughness: 0.85, vertexColors: true },
+  cartilage: { roughness: 0.45, vertexColors: true },
+}
 export type V3 = readonly [number, number, number]
 
 export type SkinOptions = {
@@ -40,7 +53,7 @@ export const createKit = (THREE: Three, colors: MannequinColors) => {
     if (!found) {
       // the dark is drawn from both sides: it is the mouth's cavity, whose front folds as the jaw opens (a face turned over would be a hole into the head), and the
       // spine joints' cores, closed and inside the trunk (their back faces are hidden behind their front ones)
-      found = new THREE.MeshStandardMaterial({ color: colors[key], roughness: 0.7, metalness: 0, side: key === 'dark' ? THREE.DoubleSide : THREE.FrontSide })
+      found = new THREE.MeshStandardMaterial({ color: colors[key], roughness: 0.7, metalness: 0, side: key === 'dark' ? THREE.DoubleSide : THREE.FrontSide, ...SURFACE[key] })
       materials.set(key, found)
     }
     return found

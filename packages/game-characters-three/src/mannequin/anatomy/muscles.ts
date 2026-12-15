@@ -6,6 +6,7 @@ import type { AnatomyChainLink } from './asset-types'
 import type { AnatomyMeshInfo, AnatomyPieceInfo, LoadedAnatomy } from './build'
 import { placeInto, registerGroups } from './register'
 import type { GroupMap } from './register'
+import { separateSheets } from './separate'
 
 /**
  * The muscle level (spec 027, niveis-musculos-orgaos.md): BodyParts3D's muscles on the body, one mesh for all of them (one draw call), skinned to the joints each one crosses.
@@ -26,6 +27,17 @@ export type MusclesBuilt = {
 }
 
 const QUANT = 65535
+/**
+ * How superficial each sheet muscle lies against the ones it lies on, 1 the deepest layer: the layers of the back (Moore, Clinically Oriented Anatomy: the trapezius and the latissimus
+ * superficial, the rhomboids, the levator scapulae and the splenius under them, the serratus anterior on the ribs), of the thigh's adductors (longus, brevis, magnus from front to
+ * back), of the hamstrings (the semitendinosus over the semimembranosus) and of the masseter. A muscle not here, or two of one layer, part by which lies behind (separate.ts).
+ */
+const LAYER_DEPTH: Readonly<Record<string, number>> = {
+  trapezius_descending: 4, trapezius_transverse: 4, trapezius_ascending: 4, latissimus_dorsi: 4, pectoralis_major_clavicular: 4, pectoralis_major_sternocostal: 4, pectoralis_major_abdominal: 4,
+  deltoid_clavicular: 4, deltoid_acromial: 4, deltoid_spinal: 4, sternocleidomastoid: 4, external_oblique: 4, semitendinosus: 4, adductor_longus: 4, masseter_superficial: 4,
+  rhomboid_major: 3, rhomboid_minor: 3, levator_scapulae: 3, splenius_capitis: 3, semimembranosus: 3, adductor_brevis: 3, masseter_deep: 3,
+  serratus_anterior: 2, adductor_magnus: 2,
+}
 const rightOf = (joint: string): string => (joint.endsWith('L') ? `${joint.slice(0, -1)}R` : joint)
 /**
  * The joint a group's muscle vertices move with: the radius's the forearm's twist joint (the radius turns about the ulna with the hand, as the forearm's skin does), every other
@@ -48,6 +60,8 @@ export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
   const jointB: number[] = []
   const weights: number[] = []
   const pieces: AnatomyPieceInfo[] = []
+  const owner: number[] = []
+  const depths: number[] = []
   const placed = new Float32Array(6)
   const coords = new Float64Array(3)
   /** A point of the first group's frame in the frame of the chain's link (or the first group's own). */
@@ -111,7 +125,9 @@ export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
         jointA.push(joints[first[v]!]!)
         jointB.push(joints[second[v]!]!)
         weights.push(weight[v]!)
+        owner.push(depths.length)
       }
+      depths.push(LAYER_DEPTH[piece.id] ?? Number.NaN)
       const start = indices.length
       for (let k = 0; k < triangles.length; k += 3) {
         if (mirror > 0) indices.push(base + triangles[k]!, base + triangles[k + 1]!, base + triangles[k + 2]!)
@@ -120,8 +136,18 @@ export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
       pieces.push({ id: piece.id, name: piece.name, conceptId: piece.conceptId, group: piece.group, side: piece.sided ? side : null, start, count: triangles.length })
     }
   }
+  // the sheets this body's registration left under a millimetre apart go 2 mm apart, once here (§13), so the pose never brings them flush
+  const parted = Float32Array.from(positions)
+  const centroids = new Float32Array(depths.length * 3)
+  const counts = new Uint32Array(depths.length)
+  owner.forEach((o, v) => {
+    counts[o]!++
+    for (let c = 0; c < 3; c++) centroids[o * 3 + c] = centroids[o * 3 + c]! + parted[v * 3 + c]!
+  })
+  centroids.forEach((sum, k) => (centroids[k] = sum / counts[Math.floor(k / 3)]!))
+  separateSheets({ positions: parted, indices, owner, centroids, depths })
   const geometry = new THREE.BufferGeometry()
-  const position = new THREE.Float32BufferAttribute(positions, 3)
+  const position = new THREE.Float32BufferAttribute(parted, 3)
   position.setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('position', position)
   geometry.setIndex(positions.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(indices, 1) : new THREE.Uint16BufferAttribute(indices, 1))
