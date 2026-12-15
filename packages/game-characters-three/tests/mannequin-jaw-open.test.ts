@@ -12,8 +12,8 @@ import { MANNEQUIN_ROW } from './helpers/mannequin-row'
  * its cut edges showed it hollow and the skin under the chin stayed with the neck. Now one skin carries the head and parts only at the lips. In every frame of the opening:
  * (1) no triangle of the skin that follows the jaw (head, neck, the trunk's top, lips) stretches more than `STRETCH` times an edge's rest length, and none turns over;
  * (2) the lips never cross and part by at least 2 cm; (3) the lower lip stays on the chin's skin, as far from the lower lip's edge of the skin as at rest (1 mm);
- * (4) at the full opening, a look into the mouth from in front, across the lips' gap, meets the dark of the mouth (the cavity, or the skin's dark inner side), never the light
- * skin of another piece nor the room through the head. `JAW_OPEN_TABLE=1` prints the measures.
+ * (4) at the full opening, a look into the mouth across the lips' gap, straight in and from aside, above and below, meets the cavity first, never the light skin of
+ * another piece nor the room through the head (the skin is drawn from outside only; the cavity shares the joints' dark material, so the mouth adds no material). `JAW_OPEN_TABLE=1` prints the measures.
  */
 const { bodyMeasuresOf, buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, DEMO_SEQUENCES, compileSequence, sampleSequence } = pure
 const RATE = 24
@@ -107,10 +107,10 @@ describe('the jaw opens as a jaw', () => {
             [b.distanceTo(c), rb.distanceTo(rc)],
             [c.distanceTo(a), rc.distanceTo(ra)],
           ]
-          // the mouth's cavity is one dark colour drawn from both sides inside the head: its stretching open and folding do not show (what it must do, close the view
-          // into the head across the lips, is (4))
-          if (piece.name === 'mouth') continue
+          // the mouth's cavity stretches open with the lips (no stretch limit: one dark colour, no texture), but it is drawn from outside only, so a face of it
+          // turned over would be a hole into the head: it is held to the no-turn check below
           for (const [now, was] of edges) {
+            if (piece.name === 'mouth') break
             if (was! < 1e-6) continue
             const ratio = now! / was!
             if (ratio > stretch) {
@@ -148,14 +148,19 @@ describe('the jaw opens as a jaw', () => {
     const ray = new THREE.Raycaster()
     const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()))
     const looks: string[] = []
+    // straight in and from aside, above and below: the cranium is drawn from outside only, so whatever the look meets first across the gap must be the cavity
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()))
+    const side = new THREE.Vector3().crossVectors(up, forward)
+    const views = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.4], [0, -0.4]] as const
     for (const s of slit) {
       const target = new THREE.Vector3().fromBufferAttribute(cp, s.upper).lerp(new THREE.Vector3().fromBufferAttribute(cp, s.lower), 0.5).applyMatrix4(cranium.mesh.matrixWorld)
-      ray.set(target.clone().addScaledVector(forward, 0.5), forward.clone().negate())
-      const hit = ray.intersectObject(mannequin.root, true).find((h) => (h.object as THREE.Mesh).isMesh && h.object.visible)
-      const normal = hit?.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : undefined
-      const dark = hit && (hit.object.name === 'mouth' || (hit.object.name === 'cranium' && normal!.dot(forward) < 0 && hit.distance > 0.5 - 1e-3))
-      looks.push(`${(s.x * 1000).toFixed(0)}:${hit ? `${hit.object.name}@${((hit.distance - 0.5) * 1000).toFixed(1)}` : "nothing"}`)
-      if (!dark) failures.push(`looking into the mouth at x ${(s.x * 1000).toFixed(0)} mm: ${hit ? `${hit.object.name}` : 'through the head'}`)
+      for (const [yaw, pitch] of views) {
+        const look = forward.clone().addScaledVector(side, Math.tan(yaw)).addScaledVector(up, Math.tan(pitch)).normalize()
+        ray.set(target.clone().addScaledVector(look, 0.5), look.clone().negate())
+        const hit = ray.intersectObject(mannequin.root, true).find((h) => (h.object as THREE.Mesh).isMesh && h.object.visible)
+        if (yaw === 0 && pitch === 0) looks.push(`${(s.x * 1000).toFixed(0)}:${hit ? `${hit.object.name}@${((hit.distance - 0.5) * 1000).toFixed(1)}` : 'nothing'}`)
+        if (hit?.object.name !== 'mouth') failures.push(`looking into the mouth at x ${(s.x * 1000).toFixed(0)} mm (${yaw}, ${pitch}): ${hit ? `${hit.object.name}` : 'through the head'}`)
+      }
     }
     if (TABLE) console.log(`${body.id}: stretch ${stretch.toFixed(2)} (${worst}), gap ${(gap * 1000).toFixed(0)} mm, lip off ${(attached * 1000).toFixed(2)} mm, looks ${looks.join(' ')}`)
     else {

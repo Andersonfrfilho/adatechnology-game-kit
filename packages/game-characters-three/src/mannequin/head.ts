@@ -246,9 +246,8 @@ export const createFace = (input: FaceInput) => {
 
   /** Draws the cranium (the head surface above the jaw line), brows, nose, upper lip, ears and the dark of the mouth under the head node; returns the eyelid groups. */
   const drawHead = (THREE: Three, kit: MannequinKit, node: THREE_NS.Object3D, eyeSides: readonly { x: number; name: string }[]): THREE_NS.Group[] => {
-    // its inside is the dark of the mouth: through the parted lips the inner side of the skin shows dark, never the light skin nor the room through the head
+    // the body's own material, drawn from outside only: through the parted lips the cavity behind them (`drawCavity`) shows, never the light skin nor the room through the head
     const skin = kit.mesh(node, surface(THREE), 'body', [0, 0, 0], 'cranium')
-    skin.material = kit.lined('body', 'dark')
     skin.userData.rings = headRings()
     skin.userData.follow = skin.geometry.userData.follow
     drawCavity(THREE, kit, node)
@@ -315,9 +314,8 @@ export const createFace = (input: FaceInput) => {
       position.setXYZ(v, x, y, hinge[2] + (z > 0 ? reach * z : CAVITY_BACK * depth * z))
     }
     geometry.computeVertexNormals()
+    // the joints' dark material, shared (no material of its own): seen from in front across the lips, its outer side
     const cavity = kit.mesh(node, geometry, 'dark', [0, 0, 0], 'mouth')
-    // dark from both sides: its fitted front, turning with the face, has faces seen from behind
-    cavity.material = kit.lined('dark', 'dark')
     // its lower half goes as the lower lip's edge, its upper half as the upper's, at the same place across the mouth (it spans the parted lips everywhere); its back
     // stays (the jaw turning about the hinge folded the back of the cavity over)
     return weigh(THREE, cavity, (q) => smooth((q.z - hinge[2] + CAVITY_BACK * depth) / depth) * (q.y < yMouth - 1e-6 ? lowerLip(q.x) : aroundCorner(q.x, yMouth)))

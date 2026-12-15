@@ -39,26 +39,6 @@ export const createKit = (THREE: Three, colors: MannequinColors) => {
     }
     return found
   }
-  const linings = new Map<string, THREE_NS.MeshStandardMaterial>()
-  /** The material of `key` seen from outside and of `inside` from within (both faces drawn): a surface with an opening shows its inner side dark through it, not hollow. */
-  const lined = (key: ColorKey, inside: ColorKey): THREE_NS.MeshStandardMaterial => {
-    const id = `${key}/${inside}`
-    let found = linings.get(id)
-    if (!found) {
-      found = material(key).clone()
-      found.side = THREE.DoubleSide
-      const within = new THREE.Color(colors[inside])
-      found.onBeforeCompile = (shader) => {
-        shader.uniforms.insideColor = { value: within }
-        shader.fragmentShader = shader.fragmentShader
-          .replace('void main() {', 'uniform vec3 insideColor;\nvoid main() {')
-          .replace('#include <color_fragment>', '#include <color_fragment>\n\tif (!gl_FrontFacing) diffuseColor.rgb = insideColor;')
-      }
-      found.customProgramCacheKey = () => `lined:${id}`
-      linings.set(id, found)
-    }
-    return found
-  }
   const mesh = (parent: THREE_NS.Object3D, geometry: THREE_NS.BufferGeometry, key: ColorKey, position: V3 = [0, 0, 0], name?: string): THREE_NS.Mesh => {
     const made = new THREE.Mesh(geometry, material(key))
     made.position.set(...position)
@@ -98,6 +78,6 @@ export const createKit = (THREE: Three, colors: MannequinColors) => {
     made.scale.set(...semi)
     return made
   }
-  return { material, materials, lined, mesh, skin, ball, hingePin, ellipsoid }
+  return { material, materials, mesh, skin, ball, hingePin, ellipsoid }
 }
 export type MannequinKit = ReturnType<typeof createKit>
