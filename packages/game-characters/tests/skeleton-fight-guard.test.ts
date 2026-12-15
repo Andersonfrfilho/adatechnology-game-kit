@@ -114,7 +114,7 @@ describe('fighting guard', () => {
     }
   })
 
-  it.each(['punch_right', 'jab', 'hook', 'uppercut'])('%s starts and ends on the guard of fight_guard (the same pose), at the real speed of the level', (id) => {
+  it.each(['punch_right', 'jab', 'hook', 'uppercut', 'uppercut_lead'])('%s starts and ends on the guard of fight_guard (the same pose), at the real speed of the level', (id) => {
     const guard = (attackClips.clips as { id: string; keys: { angles: Record<string, number>; rootOfLeg: number }[] }[]).find((clip) => clip.id === 'fight_guard')!.keys[0]!
     const clip = (attackClips.clips as { id: string; keys: { angles: Record<string, number>; rootOfLeg: number }[] }[]).find((entry) => entry.id === id)!
     for (const key of [clip.keys[0]!, clip.keys[clip.keys.length - 1]!]) {
@@ -191,7 +191,7 @@ describe('strike timing', () => {
 describe('the hands stand on the body\'s landmarks in every body (the child\'s guard at its chin, not at its eyes)', () => {
   // the keys were posed on one man: their arm angles put a child's fists 3 cm off, up at its eyes (its head is larger for its arm); each key now says where the wrists stand
   // (`hands`: from the chin or the sternum, shares of the shoulder breadth and the stature) and the arms of each body are solved to it when the sequence is compiled
-  const STRIKES = ['fight_guard', 'jab', 'punch_right', 'hook', 'uppercut', 'shove_two_hands', 'front_kick']
+  const STRIKES = ['fight_guard', 'jab', 'punch_right', 'hook', 'uppercut', 'uppercut_lead', 'shove_two_hands', 'front_kick']
   const target = new Float64Array(3)
   it.each(BODIES.map(([name, skeleton]) => [name, skeleton] as const))('%s: every key of the guard and the strikes has its wrists on their targets, to 5 mm (2 cm with the arm straight, past its reach)', (_name, skeleton) => {
     const posed = createPosedSkeleton(skeleton)

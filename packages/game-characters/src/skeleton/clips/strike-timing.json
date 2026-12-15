@@ -233,6 +233,57 @@
     }
    }
   },
+  "uppercut_lead": {
+   "punch": "uppercut",
+   "stance": "fight_guard",
+   "note": "the lead uppercut (punch 5): Sensors 2021 measured \"the uppercut\" without naming the hand, so its numbers are those of the rear uppercut (no opened source times the lead one apart)",
+   "phases": {
+    "trained": {
+     "setup": {
+      "ms": 250,
+      "sd": null
+     },
+     "drive": {
+      "ms": 150,
+      "sd": 50
+     },
+     "throw": {
+      "ms": 71,
+      "sd": 36
+     },
+     "contact": {
+      "ms": 143,
+      "sd": 34
+     },
+     "retraction": {
+      "ms": 171,
+      "sd": 33
+     }
+    },
+    "untrained": {
+     "setup": {
+      "ms": 250,
+      "sd": null
+     },
+     "drive": {
+      "ms": 150,
+      "sd": 50
+     },
+     "throw": {
+      "ms": 83,
+      "sd": 29
+     },
+     "contact": {
+      "ms": 163,
+      "sd": 23
+     },
+     "retraction": {
+      "ms": 204,
+      "sd": 41
+     }
+    }
+   }
+  },
   "shove_two_hands": {
    "stance": "fight_guard",
    "note": "no source found for the time of a two-handed shove (searched: pushing, judo, sumo, push-hands, police tactics): every phase is declared, the whole as the old clip (0.5 s) plus the set-up",

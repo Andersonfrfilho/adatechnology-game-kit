@@ -58,6 +58,7 @@ const ATTACK_CLIPS: Readonly<Record<string, { readonly category: AnimationCatego
   jab: { category: 'strikes', name: { en: 'Jab (lead hand)', 'pt-BR': 'Jab (mão da frente)' } },
   hook: { category: 'strikes', name: { en: 'Hook (lead hand)', 'pt-BR': 'Gancho (mão da frente)' } },
   uppercut: { category: 'strikes', name: { en: 'Uppercut (rear hand)', 'pt-BR': 'Uppercut (mão de trás)' } },
+  uppercut_lead: { category: 'strikes', name: { en: 'Uppercut (lead hand)', 'pt-BR': 'Uppercut (mão da frente)' } },
   fight_guard: { category: 'strikes', name: { en: 'Fighting guard', 'pt-BR': 'Guarda de luta' } },
   front_kick: { category: 'strikes', name: { en: 'Front kick', 'pt-BR': 'Chute frontal' } },
   shove_two_hands: { category: 'strikes', name: { en: 'Two-handed shove', 'pt-BR': 'Empurrão com as duas mãos' } },

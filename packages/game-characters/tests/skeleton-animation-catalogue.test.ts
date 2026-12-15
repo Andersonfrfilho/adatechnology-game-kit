@@ -20,6 +20,7 @@ const BODIES: readonly [string, Skeleton][] = [
   ['child', buildSkeleton(bodyMeasuresOf({ stature: 1.15, sex: 'male', age: 6 }))],
 ]
 const SOURCE_IDS = (source as { clips: { id: string }[] }).clips.map((clip) => clip.id)
+const AUTHORED_ONLY = ['uppercut_lead']
 type Ported = { clips: { id: string; port: { maxErrorDeg: { arms: number; legs: number } } }[] }
 
 /** The least distance between the segments p0-p1 and q0-q1 (closest points, clamped to the segments). */
@@ -47,13 +48,15 @@ const segmentDistance = (p0: number[], p1: number[], q0: number[], q1: number[])
 }
 
 describe('animation catalogue', () => {
-  it('holds every attack clip of the old rig, ported, and every demo sequence, with unique ids', () => {
+  it('holds every attack clip of the old rig, ported, the strikes authored on the guard and every demo sequence, with unique ids', () => {
     const ids = BODY_ANIMATIONS.map((animation) => animation.id)
     expect(new Set(ids).size).toBe(ids.length)
     for (const id of SOURCE_IDS) expect(ids, id).toContain(id)
     for (const sequence of DEMO_SEQUENCES) expect(ids).toContain(sequence.id)
     expect(SOURCE_IDS.length).toBe(14)
-    expect(BODY_ANIMATIONS.length).toBe(DEMO_SEQUENCES.length + SOURCE_IDS.length)
+    // and the strikes authored whole on the guard, which the old rig never had (the lead uppercut)
+    for (const id of AUTHORED_ONLY) expect(ids, id).toContain(id)
+    expect(BODY_ANIMATIONS.length).toBe(DEMO_SEQUENCES.length + SOURCE_IDS.length + AUTHORED_ONLY.length)
   })
 
   it('names every animation, category and caption in English and Portuguese', () => {

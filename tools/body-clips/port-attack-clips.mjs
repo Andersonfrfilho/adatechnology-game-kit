@@ -210,9 +210,9 @@ const FIST = (() => {
 })()
 /** The cost (squared direction misses) past which the clavicle helps the shoulder: about 2 degrees off on the arm's two segments. */
 const REACH_FROM_GIRDLE = 2 * (2 / DEG) ** 2
-const UNARMED = new Set(['punch_right', 'jab', 'hook', 'uppercut', 'fight_guard', 'front_kick'])
+const UNARMED = new Set(['punch_right', 'jab', 'hook', 'uppercut', 'uppercut_lead', 'fight_guard', 'front_kick'])
 /** The clips that start from and return to the guard, the ones the old rig made right-lead (the guard's mirror), and the shove. */
-const FIGHT = new Set(['fight_guard', 'punch_right', 'jab', 'hook', 'uppercut'])
+const FIGHT = new Set(['fight_guard', 'punch_right', 'jab', 'hook', 'uppercut', 'uppercut_lead'])
 const MIRRORED = new Set(['jab', 'hook'])
 const PUSH = new Set(['shove_two_hands'])
 /** The kicks: they start and end on the guard (its arms held up through the kick) and stand on the guard's front foot. */
@@ -707,7 +707,13 @@ const idleKeys = () => {
 const PHASE = 'attack_clip.phase.'
 /** @typedef {{ t: number, type: string, data?: Record<string, unknown> }} SourceEvent */
 /** @typedef {{ id: string, duration: number, loop?: boolean, channels: string, keys: { t: number, pose: RichPose }[], events?: SourceEvent[] }} SourceClip */
-const clips = /** @type {SourceClip[]} */ (source.clips).map((original) => {
+// the strikes authored whole on the guard (stances.json `strikes.clips`) that the old rig never had (the lead uppercut): no keys of their own, only the impact event
+const AUTHORED_ONLY = /** @type {SourceClip[]} */ (
+  Object.keys(stances.strikes.clips)
+    .filter((id) => !(/** @type {SourceClip[]} */ (source.clips)).some((clip) => clip.id === id))
+    .map((id) => ({ id, duration: 0, channels: 'full', keys: [], events: [{ t: 0, type: 'impact', data: { kind: 'punch' } }] }))
+)
+const clips = [.../** @type {SourceClip[]} */ (source.clips), ...AUTHORED_ONLY].map((original) => {
   let clip = original
   if (MIRRORED.has(clip.id)) clip = { ...clip, keys: clip.keys.map((key) => ({ ...key, pose: mirrorRich(key.pose) })) }
   if (PUSH.has(clip.id)) {

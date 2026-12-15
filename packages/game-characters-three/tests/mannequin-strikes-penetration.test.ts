@@ -15,7 +15,7 @@ import { mannequinMeasuresOf } from '../src/testing'
  * harness for the legs and the floor and `penetrationsOf` for the arms and hands against the body. The legs' known crossing is the crotch skin that does not follow an abducted hip
  * (`mannequin-legs-floor.test.ts`): the staggered base abducts both hips, which that crossing does not reach, so nothing is known here.
  */
-const IDS = ['fight_guard', 'punch_right', 'jab', 'hook', 'uppercut', 'shove_two_hands', 'front_kick']
+const IDS = ['fight_guard', 'punch_right', 'jab', 'hook', 'uppercut', 'uppercut_lead', 'shove_two_hands', 'front_kick']
 const BODY_IDS = ['average_m', 'average_f', 'child']
 const BODIES: readonly Body[] = ROW_BODIES.filter((body) => BODY_IDS.includes(body.id))
 const RATE = 10
