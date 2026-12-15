@@ -145,6 +145,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   let stage: Mannequin | null = null
   let stageSkeleton: pure.Skeleton | null = null
   let compiled: pure.CompiledSequence | null = null
+  /** The floor of the stage's animation: null stands the body on its soles, a ground volume puts the whole body on the floor (a ground clip: crouch, kneel, sit). */
+  let stageFloor: pure.ground.GroundVolume | null = null
+  let rowFloors: (pure.ground.GroundVolume | null)[] = []
   let caption = ''
   let label: THREE_NS.Sprite | null = null
   let row: Mannequin[] = []
@@ -183,7 +186,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   }
   // --- the animation catalogue: the category and the animation selectors read it; the demo sequences are one category of it -------------------------------
   const locale: 'en' | 'pt-BR' = options.locale === 'en' ? 'en' : 'pt-BR'
-  const sequencesOf = (skeleton: pure.Skeleton): readonly pure.BodyAnimation[] => pure.bodyAnimationsOf(skeleton)
+  const sequencesOf = (skeleton: pure.Skeleton): readonly pure.BodyAnimation[] => [...pure.bodyAnimationsOf(skeleton), ...pure.ground.groundAnimationsOf(skeleton)]
+  /** The ground volume of a body when the animation puts the whole body on the floor, else null (the soles). */
+  const floorOf = (skeleton: pure.Skeleton, animation: pure.BodyAnimation): pure.ground.GroundVolume | null => (animation.floor === 'body' ? pure.ground.groundOf(skeleton).volume : null)
   /** The catalogue as the selectors list it (the sweep of every joint is the same animation in every body: its keys come from the shared ranges). */
   const CATALOGUE = sequencesOf(skeletonOf(settings.body))
   const sequenceIds = CATALOGUE.map((animation) => animation.id)
@@ -336,6 +341,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   }
   const compileRow = (): void => {
     rowCompiled = rowSkeletons.map((skeleton) => pure.compileSequence(skeleton, animationById(skeleton, settings.sequence)))
+    rowFloors = rowSkeletons.map((skeleton, i) => floorOf(skeleton, rowCompiled[i]!.sequence as pure.BodyAnimation))
   }
 
   // --- the weapon in hand: the selectors list what the animation's blows use ------------------------------------------------------------------------------
@@ -443,6 +449,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     row = []
     rowSkeletons = []
     rowCompiled = []
+    rowFloors = []
     rowPoses = []
     rowPosed = []
     rowRest = []
@@ -496,6 +503,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     posed.value = pure.createPosedSkeleton(stageSkeleton)
     pose.value = pure.createPose(stageSkeleton)
     compiled = pure.compileSequence(stageSkeleton, animationById(stageSkeleton, settings.sequence))
+    stageFloor = floorOf(stageSkeleton, compiled.sequence as pure.BodyAnimation)
     compiledDuration = Math.max(1e-6, (compiled.sequence as pure.BodyAnimation).duration)
     settleTool()
     stageRig = holdRig(stageSkeleton, stage)
@@ -525,7 +533,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (!stage || !compiled || !pose.value || !posed.value || !stageSkeleton) return
     if (!settings.paused) settings.time += dt * settings.speed
     const { lids, label: words } = pure.sampleSequence(compiled, settings.time, pose.value)
-    pure.poseSkeleton(stageSkeleton, pose.value, posed.value)
+    pure.poseSkeleton(stageSkeleton, pose.value, posed.value, stageFloor === null)
+    if (stageFloor) pure.ground.groundBody(stageFloor, posed.value)
     stageRig?.apply(pose.value, posed.value, stageRig.tool.motionOf(settings.blow) ?? null, share(settings.time))
     stage.apply(posed.value)
     stage.setEyelids(lids)
@@ -538,7 +547,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     for (let i = 0; i < row.length; i++) {
       const rowBody = row[i]!
       const rowLids = pure.samplePose(rowCompiled[i]!, settings.time, rowPoses[i]!)
-      pure.poseSkeleton(rowSkeletons[i]!, rowPoses[i]!, rowPosed[i]!)
+      pure.poseSkeleton(rowSkeletons[i]!, rowPoses[i]!, rowPosed[i]!, rowFloors[i] === null)
+      if (rowFloors[i]) pure.ground.groundBody(rowFloors[i]!, rowPosed[i]!)
       rowRigs[i]?.apply(rowPoses[i]!, rowPosed[i]!, rowRigs[i]!.tool.motionOf(settings.blow) ?? null, share(settings.time))
       rowBody.apply(rowPosed[i]!)
       rowBody.setEyelids(rowLids)

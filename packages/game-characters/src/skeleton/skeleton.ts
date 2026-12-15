@@ -411,7 +411,8 @@ export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedS
       const ra = la > 0 ? a / la : a !== 0 ? Infinity : 0
       const rb = lb > 0 ? b / lb : b !== 0 ? Infinity : 0
       const s = ra * ra + rb * rb
-      if (s > 1) {
+      // a swing already on the cone (one this clamp gave back, rounded) is not clamped again: the projection stays idempotent
+      if (s > 1 + 1e-9) {
         const f = 1 / Math.sqrt(s)
         angles[at] = a * f
         angles[at + 1] = b * f

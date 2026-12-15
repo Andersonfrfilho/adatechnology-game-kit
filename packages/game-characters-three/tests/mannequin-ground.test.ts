@@ -1,0 +1,117 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+
+import { measureFrames } from '../../game-test-room/tests/alloc/frame-alloc'
+import { createMannequin } from '../src/mannequin'
+import type { Mannequin } from '../src/mannequin'
+import { mannequinMeasuresOf } from '../src/testing'
+import { GRID_ROW } from './helpers/mannequin-row'
+
+/**
+ * The ground clips (crouch, kneel, sit) on the mannequin room's bodies. The pure check (`skeleton.ground.checkGround`: nothing of the body's volume under the floor, nothing
+ * clamped, the held postures touching and over their support) runs on every body of the grid. The drawn skin is then read against the floor: the volume the solver puts on the
+ * floor is the drawn body's within `SKIN_BELOW` under it and `SKIN_CONTACT` over it at each contact (the skin of the seat is soft tissue the drawing does not compress). And a
+ * frame of a ground clip (sample, pose, put on the floor, apply) allocates nothing (CLAUDE.md §15).
+ */
+const { ground } = pure
+/** How far under the floor the drawn skin may go where the volume rests on it: measured worst 1.0 cm (the seat of a teenager sitting with the legs out). */
+const SKIN_BELOW = 0.015
+/** How far over the floor the drawn skin of a contact may stay: measured worst 1.6 cm (the seat of a thin body sitting cross-legged). */
+const SKIN_CONTACT = 0.02
+/** The drawn skin near a contact: the vertices within this distance (over the floor) of the contact point of the volume. */
+const NEAR = 0.06
+const PR1: readonly pure.ground.GroundPostureId[] = ['crouch_half', 'squat_full', 'kneel_one', 'kneel_both', 'sit_cross', 'sit_long']
+const NOISE_BYTES = 512
+const FRAMES = 40
+const MAX_BATCHES = 30
+
+const skinOf = (mannequin: Mannequin): [number, number, number][] => {
+  mannequin.root.updateMatrixWorld(true)
+  const points: [number, number, number][] = []
+  const v = new THREE.Vector3()
+  mannequin.root.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh) return
+    for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return
+    const position = mesh.geometry.getAttribute('position') as THREE.BufferAttribute
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
+      points.push([v.x, v.y, v.z])
+    }
+  })
+  return points
+}
+
+describe('ground clips on the grid', () => {
+  it.each(GRID_ROW.map((body) => [body.id, body] as const))('"%s": every clip on the floor, in range, touching and balanced', (id, body) => {
+    const skeleton = pure.buildSkeleton(mannequinMeasuresOf(body))
+    const failures = ground.checkGround(skeleton)
+    expect(failures.slice(0, 5).map((f) => ground.groundFailureLine(id, f))).toEqual([])
+  })
+})
+
+describe('ground postures on the drawn skin', () => {
+  it.each(['average_m', 'average_f', 'child', 'thin_f', 'full_m'].map((id) => [id, GRID_ROW.find((body) => body.id === id)!] as const))('"%s"', async (id, body) => {
+    const skeleton = pure.buildSkeleton(mannequinMeasuresOf(body))
+    const mannequin = createMannequin(skeleton, { THREE })
+    await mannequin.levelReady()
+    const { volume, posture } = ground.groundOf(skeleton)
+    const posed = pure.createPosedSkeleton(skeleton)
+    const at = new Float64Array(3)
+    for (const pid of PR1) {
+      const solved = posture(pid)
+      const pose = ground.declaredPose(skeleton, solved.angles)
+      pose[0] = solved.root[0]
+      pose[2] = solved.root[2]
+      pure.poseSkeleton(skeleton, pose, posed, false)
+      ground.groundBody(volume, posed)
+      mannequin.apply(posed)
+      const skin = skinOf(mannequin)
+      const lowest = Math.min(...skin.map((p) => p[1]))
+      expect(lowest, `${id} ${pid}: the drawn skin under the floor`).toBeGreaterThanOrEqual(-SKIN_BELOW)
+      const spec = ground.GROUND_POSTURES[pid](skeleton.measures)[solved.variant]!
+      for (const touch of spec.touch ?? []) {
+        const parts = (typeof touch === 'string' ? [touch] : touch).map(ground.partIndex)
+        ground.lowestOfParts(volume, posed, parts, at)
+        let near = Infinity
+        for (const [x, y, z] of skin) if (Math.hypot(x - at[0]!, z - at[2]!) < NEAR) near = Math.min(near, y)
+        expect(near, `${id} ${pid} ${String(touch)}: the drawn skin over the contact`).toBeLessThanOrEqual(SKIN_CONTACT)
+      }
+    }
+    mannequin.dispose()
+  })
+})
+
+describe('a frame of a ground clip allocates nothing', () => {
+  it.each(['child', 'average_f', 'full_m', 'elder_m'].map((id) => [id, GRID_ROW.find((body) => body.id === id)!] as const))('"%s"', async (_id, body) => {
+    const skeleton = pure.buildSkeleton(mannequinMeasuresOf(body))
+    const mannequin = createMannequin(skeleton, { THREE })
+    mannequin.setLevel('skeleton')
+    await mannequin.levelReady()
+    const volume = ground.groundOf(skeleton).volume
+    // the clips are solved before the measure (solving allocates; it runs when a clip is chosen, never per frame)
+    const compiled = ground.groundAnimationsOf(skeleton).map((animation) => pure.compileSequence(skeleton, animation))
+    const posed = pure.createPosedSkeleton(skeleton)
+    const pose = pure.createPose(skeleton)
+    let t = 0
+    let at = 0
+    const frame = (): void => {
+      t += 1 / 60
+      const clip = compiled[at++ % compiled.length]!
+      pure.samplePose(clip, t % clip.sequence.duration, pose)
+      pure.poseSkeleton(skeleton, pose, posed, false)
+      ground.groundBody(volume, posed)
+      mannequin.apply(posed)
+    }
+    let run = { medianBytes: Infinity, frames: 0 }
+    for (let batch = 0; batch < MAX_BATCHES && !(run.frames > FRAMES / 4 && run.medianBytes <= NOISE_BYTES); batch++) {
+      for (let i = 0; i < 200; i++) frame()
+      await new Promise((done) => setTimeout(done, 10))
+      run = await measureFrames(frame, FRAMES)
+    }
+    expect(run.frames, 'frames measured (a collection cut every one)').toBeGreaterThan(FRAMES / 4)
+    expect(run.medianBytes, 'bytes the middle frame allocated').toBeLessThanOrEqual(NOISE_BYTES)
+    mannequin.dispose()
+  })
+})
