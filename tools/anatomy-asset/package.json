@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test tests/*.test.ts",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
     "build-asset": "node src/cli.ts"
   },
   "devDependencies": {
