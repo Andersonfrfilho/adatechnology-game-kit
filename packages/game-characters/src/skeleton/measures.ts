@@ -641,6 +641,23 @@ const crotchAt = (breadth: number, section: Cross): Cross => ({ breadth, depth: 
  * The body's measures from a table, not a scale: each length is a cited fraction of the stature (joint-centre rows for bones, surface rows for widths), the
  * head and limbs follow the age by declared estimates, the trunk takes the remainder so the stack closes on the stature, and `build` moves girths and mass only.
  */
+const LIMB_JOINTS: Readonly<Record<LimbId, readonly [JointSizeId, JointSizeId]>> = { upperArm: ['shoulder', 'elbow'], forearm: ['elbow', 'wrist'], thigh: ['hip', 'knee'], shank: ['knee', 'ankle'] }
+/**
+ * The soft tissue of one side of a limb, metres: the least, over its stations, of the half breadth across the body less the half breadth of the bone there (`armRest.boneShaftOfEnd`
+ * of the joint breadths it lies between, the same reading the resting arm uses).
+ */
+export const limbSoftTissueOf = (measures: Pick<BodyMeasures, 'sections'>, limb: LimbId): number => {
+  const s = measures.sections
+  const [from, to] = LIMB_JOINTS[limb]
+  const { boneShaftOfEnd } = estimates.sections.armRest
+  return Math.min(...LIMB_STATION_IDS.map((st) => Math.max(0, (extentsOf(limb, s[limb][st]).x - boneShaftOfEnd * lerp(s.joints[from], s.joints[to], s[limb][st].at)) / 2)))
+}
+/**
+ * How deep two limbs of a body may press into each other where they touch, metres: `armRest.tissue` (the share a light touch gives) of the soft tissue of the two (`limbSoftTissueOf`).
+ * The legs of a standing body against each other, an arm against a leg: any pose that goes deeper puts one limb through the other.
+ */
+export const limbContactPressOf = (measures: Pick<BodyMeasures, 'sections'>, a: LimbId, b: LimbId): number => estimates.sections.armRest.tissue * (limbSoftTissueOf(measures, a) + limbSoftTissueOf(measures, b))
+
 export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscularity = 'medium', fatDistribution = sex === 'male' ? 'android' : 'gynoid', stance = 'natural' }: BodyMeasuresInput): BodyMeasures => {
   const build = requestedBuild ?? buildMedianOf(age)
   if (!Number.isFinite(stature) || stature <= 0) throw new RangeError(`stature ${String(stature)} must be a positive number of metres`)

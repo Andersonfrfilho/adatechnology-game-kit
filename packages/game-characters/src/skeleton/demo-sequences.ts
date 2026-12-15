@@ -4,7 +4,7 @@ import type { Skeleton } from './skeleton'
  * Demo sequences for the anatomical mannequin (spec 027 T1.3c): pure data, joint-angle keyframes on the new skeleton, in degrees, `joint.axis` names as in `joints.json`.
  * An angle a key does not name is 0 (the reference pose). Both sides read the same numbers for the same movement (the right side is the mirror); opposite signs make an
  * asymmetric movement. These are DEMO keys to read the skeleton's movement, not the final animation: the run and walk cycles are hand-authored (feet alternate; the pelvis
- * height of each key, `rootOfLeg`, is baked so the lowest drawn foot point of the average adult male mannequin touches the floor at every key: demo data, not a gait model). Every key stays inside the ranges of `joints.json`: `tests/skeleton-demo-sequences.test.ts` poses every sequence and counts zero clamped angles.
+ * height of each key, `rootOfLeg`, is baked so the lowest drawn foot point of the average adult male mannequin touches the floor at every key: demo data, not a gait model). Between keys and on other bodies `poseSkeleton` stands the body on its sole, so no frame puts a foot under the floor. Every key stays inside the ranges of `joints.json`: `tests/skeleton-demo-sequences.test.ts` poses every sequence and counts zero clamped angles.
  */
 export type SequenceKey = {
   /** Seconds from the start. The first key is at 0 and the last at `duration`. */
@@ -128,12 +128,17 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
     key(1.5, mix(lr('hip.flexion', 115, 0), lr('knee.flexion', 110, 0))),
     key(3, mix(lr('hip.flexion', -20, 115), lr('knee.flexion', 0, 110)), { label: 'other leg' }),
     key(4.5, lr('hip.abduction', 40), { label: 'abduction' }),
-    key(6, mix(lr('hip.abduction', -20), lr('hip.internalRotation', 40, -40)), { label: 'rotation' }),
-    key(7.5, mix(lr('hip.abduction', 15), lr('hip.internalRotation', -40, 40))),
-    key(9, mix(lr('knee.flexion', 135), lr('hip.flexion', 0)), { label: 'knee' }),
-    key(10.5, mix(lr('ankle.dorsiflexion', 18), lr('toes.extension', 0)), { label: 'ankle' }),
-    key(12, mix(lr('ankle.dorsiflexion', -45), lr('toes.extension', 60))),
-    key(13.5, {}),
+    // adduction one leg at a time, the other out of its way (abducted), as the range is measured: two legs adducted together go through each other
+    key(6, lr('hip.abduction', -20, 40), { label: 'adduction' }),
+    key(7.5, lr('hip.abduction', 40, -20)),
+    key(9, mix(lr('hip.abduction', 15), lr('hip.internalRotation', 40, -40)), { label: 'rotation' }),
+    key(10.5, mix(lr('hip.abduction', 15), lr('hip.internalRotation', -40, 40))),
+    // the knee one leg at a time, standing on the other: both knees bent with the hips straight leaves no foot under the body
+    key(12, lr('knee.flexion', 135, 0), { label: 'knee' }),
+    key(13.5, lr('knee.flexion', 0, 135)),
+    key(15, mix(lr('ankle.dorsiflexion', 18), lr('toes.extension', 0)), { label: 'ankle' }),
+    key(16.5, mix(lr('ankle.dorsiflexion', -45), lr('toes.extension', 60))),
+    key(18, {}),
   ]), 25),
   sequence('touch_toes', 'Stretch: touch the toes', 'Alongamento: tocar os pés', [key(0, {}, { label: 'stand' }), key(2, toeTouch, { label: 'fold' }), key(3.5, toeTouch), key(5.5, {})]),
   armsOut(sequence('side_split', 'Stretch: legs apart, as far as the limits allow', 'Alongamento: abrir as pernas até onde o limite deixa', [key(0, {}, { label: 'stand' }), key(2, mix(lr('hip.abduction', 40), lr('ankle.inversion', 5)), { root: [0, -0.04, 0], label: 'apart' }), key(3.5, mix(lr('hip.abduction', 40), lr('ankle.inversion', 5)), { root: [0, -0.04, 0] }), key(5.5, {})]), 45),
@@ -185,7 +190,7 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
   ]),
 ]
 
-/** Every joint axis swept from rest to each limit and back, one base joint at a time (both sides together), as ONE sequence of `seconds` per axis. */
+/** Every joint axis swept from rest to each limit and back, one base joint at a time (the two sides to opposite limits), as ONE sequence of `seconds` per axis. */
 export const jointSweeps = (skeleton: Skeleton, seconds = 1.6): DemoSequence => {
   const keys: SequenceKey[] = [key(0, REST)]
   let t = 0
@@ -195,9 +200,11 @@ export const jointSweeps = (skeleton: Skeleton, seconds = 1.6): DemoSequence => 
     done.add(def.base)
     def.axes.forEach((axis) => {
       const name = `${def.base}.${axis.name}`
-      const at = (value: number): Record<string, number> => (def.side === null ? { [`${def.id}.${axis.name}`]: value } : lr(name, value))
-      keys.push(key(t + seconds * 0.25, at(axis.min.deg), { label: `${def.base}.${axis.name} min ${axis.min.deg}` }))
-      keys.push(key(t + seconds * 0.75, at(axis.max.deg), { label: `${def.base}.${axis.name} max ${axis.max.deg}` }))
+      // the two sides go to opposite limits (left to the minimum while the right goes to the maximum, then the other way): each side reaches both, and two limbs never head
+      // into the midline together (both hips adducted, both shoulders across the chest), where they would pass through each other
+      const at = (value: number, other: number): Record<string, number> => (def.side === null ? { [`${def.id}.${axis.name}`]: value } : lr(name, value, other))
+      keys.push(key(t + seconds * 0.25, at(axis.min.deg, axis.max.deg), { label: `${def.base}.${axis.name} min ${axis.min.deg}` }))
+      keys.push(key(t + seconds * 0.75, at(axis.max.deg, axis.min.deg), { label: `${def.base}.${axis.name} max ${axis.max.deg}` }))
       t += seconds
       keys.push(key(t, REST))
     })

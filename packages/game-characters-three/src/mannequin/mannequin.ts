@@ -51,14 +51,12 @@ export type Mannequin = {
  * wide the gap that lets it bend, how thick a hair strand is, how finger and toe widths share the hand and the foot. Everything else (lengths, widths, sections, positions,
  * axes) comes from the skeleton and its measures.
  */
-const GAP = 0.5
+const GAP = pure.JOINT_GAP_OF_RADIUS
 const SPINE_GAP = 0.02
 const SPINE_CORE_OVERLAP = 3
 const STRAND_OF_HEAD = 0.04
 const FINGER_OF_BREADTH = 0.95
 const THUMB_OF_BREADTH = 0.96
-const TOE_BREADTHS = [0.3, 0.2, 0.17, 0.15, 0.13] as const
-const TOE_LENGTHS = [1, 0.93, 0.86, 0.78, 0.68] as const
 const SUB = 3
 /**
  * The fold of the lower trunk's skinning (see skinLower): the margin of the rigid sector beyond the crotch ring and the width of the sectors either side of it, radians (the
@@ -334,17 +332,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const thumbWidth = THUMB_OF_BREADTH * S.hand.thumbBreadth
   const knuckle = S.joints.knuckle
   // foot
-  const toesI = index.get('toesL')!
-  const ankleI = index.get('ankleL')!
-  const ballH = reference[toesI * 3 + 1]!
-  const ballZ = reference[toesI * 3 + 2]! - reference[ankleI * 3 + 2]!
-  const toeLength = endOffset[toesI * 3 + 2]!
-  const heelZ = ballZ + toeLength - S.foot.length
-  const toePin = 0.9 * 2 * ballH
-  const toeGap = gapOf(toePin)
   const footWidth = S.foot.breadth
-  /** How far a foot section of this breadth lies lateral of the ankle: its medial edge reaches in to the medial malleolus at most (`foot.medialReach`), the rest is lateral. */
-  const lateralOf = (breadth: number): number => Math.max(0, breadth / 2 - S.foot.medialReach)
 
   /** A piece lying along the local z (a foot, a toe): the loft is made along y and turned, so a ring of `z`, breadth, `height` centred `centre` above the node's y=0. */
   const zRing = (z: number, breadth: number, height: number, centre: number, cx = 0, station?: string): Ring => ({ y: z, breadth, depth: height, cx, cz: -centre, station })
@@ -534,34 +522,16 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       case 'ankle': {
         const diameter = sized('ankle', S.shank.distal)
         ballOf(def.id, diameter)
-        const f = S.foot
-        const floor = -m.ankleHeight
-        const zEnd = ballZ - toeGap
-        const instepZ = heelZ + 0.42 * f.length
-        const zs = [heelZ, heelZ + 0.06 * f.length, instepZ, zEnd]
-        const heightAt = monotone(zs, [0.6 * f.heelHeight, f.heelHeight, f.instepHeight, 2 * ballH])
-        const breadthAt = monotone(zs, [0.5 * f.breadth, 0.62 * f.breadth, 0.8 * f.breadth, f.breadth])
-        const rings = samplesBetween(heelZ, zEnd, [zs[1]!, instepZ, 0], 3).map((z) => zRing(z, breadthAt(z), heightAt(z), floor + heightAt(z) / 2, side * lateralOf(breadthAt(z)), z === zEnd ? 'foot' : undefined))
+        // the sole of the skeleton (pure `sole.ts`): the same rings the body stands on in `poseSkeleton`
+        const rings = skeleton.sole.foot.map((r) => zRing(r.z, r.breadth, r.height, r.cy, side * r.cx, r.station))
         const made = kit.skin(node, rings, 'body', { name: 'skin:foot' })
         made.rotation.x = Math.PI / 2
         break
       }
       case 'toes': {
-        kit.hingePin(node, hinge(i), toePin, 0.9 * footWidth, `joint:${def.id}`, [side * lateralOf(footWidth), 0, 0])
-        const top = 2 * ballH * 0.95
-        let cum = 0
-        TOE_BREADTHS.forEach((share, k) => {
-          const width = share * footWidth
-          const x = side * lateralOf(footWidth) - side * (footWidth / 2 - cum - width / 2)
-          cum += width
-          const length = toeLength * TOE_LENGTHS[k]!
-          const heightAt = (z: number): number => top * (1 - 0.35 * ((z - toeGap) / (length - toeGap)))
-          const zs = [toeGap, toeGap + (length - toeGap) * 0.5, length - 0.25 * width, length]
-          const rings = zs.map((z, n) => {
-            const shrink = n === 3 ? 0.5 : n === 2 ? 0.88 : 1
-            const h = heightAt(z) * shrink
-            return zRing(z, width * 0.92 * shrink, h, -ballH + h / 2, x, k === 0 && n === 3 ? 'toe' : undefined)
-          })
+        kit.hingePin(node, hinge(i), skeleton.sole.pin.diameter, skeleton.sole.pin.length, `joint:${def.id}`, [side * skeleton.sole.pin.cx, 0, 0])
+        skeleton.sole.toes.forEach((toe, k) => {
+          const rings = toe.map((r) => zRing(r.z, r.breadth, r.height, r.cy, side * r.cx, r.station))
           kit.skin(node, rings, 'body', { name: `skin:toe${k}` }).rotation.x = Math.PI / 2
         })
         break
