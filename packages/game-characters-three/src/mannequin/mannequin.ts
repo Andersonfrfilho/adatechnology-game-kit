@@ -6,6 +6,8 @@ import { chestZone, quarterOutline, shapeChest } from './chest'
 import { createFace } from './head'
 import type { HairAnchor } from './head'
 import { HAIR_STYLES, hairGeometry } from './hair'
+import { createHairGravity } from './hair-gravity'
+import type { HairGravity, HairHang } from './hair-gravity'
 import type { HairStyle } from './hair'
 import { MANNEQUIN_COLORS, createKit } from './kit'
 import type { MannequinColors, V3 } from './kit'
@@ -565,14 +567,25 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     mouth: face.yMouth,
     ears: drawnOnHead('ear').map((ear) => ({ center: ear.position.toArray() as V3, semi: ear.scale.toArray() as V3 })),
     shoulders: m.cervicaleHeight - m.headJointHeight,
+    eyeZ: reference[eyeI * 3 + 2]! - reference[headI * 3 + 2]!,
   }
+  /** The hanging hair (a curtain, a tail) falls with gravity: shaped in `apply` for the pull in the head's frame, in buffers made once. */
+  let hairGravity: HairGravity | null = null
   const setHair = (next: HairStyle): void => {
     for (const child of [...hairGroup.children]) {
       hairGroup.remove(child)
       discardObject3D(child, { keep: root })
     }
+    hairGravity = null
     if (next === 'none') return
-    kit.mesh(hairGroup, hairGeometry(THREE, hairInput, next), 'hair', [0, 0, 0], `hair:${next}`)
+    const geometry = hairGeometry(THREE, hairInput, next)
+    const made = kit.mesh(hairGroup, geometry, 'hair', [0, 0, 0], `hair:${next}`)
+    const hang = geometry.userData.hang as HairHang | undefined
+    if (hang) {
+      // the vertices move in the head's frame each time the head turns: the bounds of the rest pose no longer hold
+      made.frustumCulled = false
+      hairGravity = createHairGravity(geometry, hang, { cy: face.cy, semi: face.semi })
+    }
   }
   setHair(options.hair ?? 'none')
 
@@ -1251,6 +1264,13 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       if (lower) {
         skinLower(lower)
         shareSeamNormals()
+      }
+      if (hairGravity) {
+        // the pull of gravity in the head's frame: the world's down turned by the head's orientation (the middle row of its matrix), read without allocating: Math.hypot boxes its numbers
+        headNode.updateWorldMatrix(true, false)
+        const e = headNode.matrixWorld.elements
+        const length = Math.sqrt(e[1]! * e[1]! + e[5]! * e[5]! + e[9]! * e[9]!)
+        hairGravity.follow(-e[1]! / length, -e[5]! / length, -e[9]! / length)
       }
       layers.update(posed)
     },

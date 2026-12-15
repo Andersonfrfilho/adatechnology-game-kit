@@ -2,7 +2,7 @@ import { ANTHROPOMETRY_REFERENCE, skeleton as pure } from '@adatechnology/game-c
 import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableModule } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
-import { HAIR_STYLES, createMannequin } from '../mannequin'
+import { createMannequin, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from '../mannequin'
 import type { HairStyle, Mannequin } from '../mannequin'
 import { jointReachOf, rowCentres } from './mannequin-layout'
 import { rankedRatiosOf } from './ranked-ratios'
@@ -88,6 +88,8 @@ export type MannequinTestModule = TestableModule & {
   readonly rowReaches: readonly number[]
   /** Turns every body (the row's and the stage's) about its own vertical axis, radians: the camera stays, so every print is from the same side of the stage. */
   turn(yaw: number): void
+  /** Changes the hair cut of this body of the row (the stage's follows the `hair` control). */
+  setRowHair(id: MannequinBodyId, style: HairStyle): void
   /** Puts this body of the row on the stage. */
   setBody(id: MannequinBodyId): void
   /** Shows only these row bodies, side by side centred on x = 0, `spacing` metres apart (labels under them unless `labels` is false). */
@@ -103,6 +105,8 @@ export type MannequinTestModule = TestableModule & {
   /** The labels under the row bodies, in row order. */
   readonly rowLabels: readonly THREE_NS.Sprite[]
   readonly sequenceIds: readonly string[]
+  /** The ids of the row bodies, in row order (`row[i]` is the body `rowIds[i]`). */
+  readonly rowIds: readonly MannequinBodyId[]
   readonly stage: Mannequin | null
   readonly row: readonly Mannequin[]
 }
@@ -117,7 +121,7 @@ export type MannequinTestModule = TestableModule & {
 export function createMannequinTestModule(options: MannequinTestOptions = {}): MannequinTestModule {
   const MANNEQUIN_ROW = mannequinRowOf(options.child)
   const text = TEXT[(options.locale ?? 'pt-BR') as keyof typeof TEXT] ?? TEXT['pt-BR']
-  const settings = { sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: 'none' as HairStyle, speed: 1, time: 0, paused: false }
+  const settings = { sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, speed: 1, time: 0, paused: false }
   let host: ModuleHost | null = null
   let stage: Mannequin | null = null
   let stageSkeleton: pure.Skeleton | null = null
@@ -339,7 +343,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         compileRow()
         return buildStage(THREE, scene)
       case 'body':
-        settings.body = String(value) as MannequinBodyId
+        useBody(String(value) as MannequinBodyId)
         return buildStage(THREE, scene)
       case 'hair':
         settings.hair = String(value) as HairStyle
@@ -365,6 +369,17 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   }
 
   const choice = (id: string, name: string, ids: readonly string[], fallback: string): ModuleControl => ({ kind: 'choice', id, name, options: ids.map((optionId) => ({ id: optionId, name: optionId })), default: fallback })
+  const bodyOf = (id: MannequinBodyId): MannequinBody => MANNEQUIN_ROW.find((entry) => entry.id === id)!
+  const language = (options.locale ?? 'pt-BR') as 'en' | 'pt-BR'
+  /** Puts a body on the stage's settings: the selector offers the cuts that fit it, and the cut chosen stays if it fits, otherwise the body's own. */
+  const useBody = (id: MannequinBodyId): void => {
+    settings.body = id
+    const body = bodyOf(id)
+    if (!hairCutsFor(wearerOf(body)).includes(settings.hair)) settings.hair = defaultHairOf(body)
+    host?.bench?.patch('hair', { options: hairOptions(body), value: settings.hair })
+  }
+  /** The cuts that fit a body, named in the locale. */
+  const hairOptions = (body: MannequinBody): { id: string; name: string }[] => hairCutsFor(wearerOf(body)).map((id) => ({ id, name: hairCutOf(id).name[language] ?? id }))
 
   return {
     id: MANNEQUIN_AREA_ID,
@@ -377,7 +392,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       { kind: 'choice', id: 'category', name: text.category, options: categoryOptions, default: categoryOf('walk') },
       { kind: 'choice', id: 'sequence', name: text.sequence, options: animationOptions(categoryOf('walk')), default: 'walk' },
       choice('body', text.body, MANNEQUIN_ROW.map((entry) => entry.id), 'average_m'),
-      choice('hair', text.hair, HAIR_STYLES, 'none'),
+      { kind: 'choice', id: 'hair', name: text.hair, options: hairOptions(bodyOf(settings.body)), default: settings.hair },
       { kind: 'number', id: 'speed', name: text.speed, min: 0, max: 3, step: 0.25, default: 1 },
       { kind: 'action', id: 'restart', name: 'restart' },
     ],
@@ -452,14 +467,18 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       })
     },
     ratiosOf: (id) => rankedRatiosOf(measuresOfBody(MANNEQUIN_ROW.find((entry) => entry.id === id)!)),
+    setRowHair(id, style) {
+      row[MANNEQUIN_ROW.findIndex((body) => body.id === id)]?.setHair(style)
+    },
     setBody(id) {
-      settings.body = id
+      useBody(id)
       if (host) buildStage(host.THREE as Three, host.scene as THREE_NS.Object3D)
     },
     get rowLabels() {
       return rowLabels
     },
     sequenceIds,
+    rowIds: MANNEQUIN_ROW.map((body) => body.id),
     get stage() {
       return stage
     },
@@ -480,7 +499,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         return rest
       })
       row = MANNEQUIN_ROW.map((_, index) => {
-        const mannequin = createMannequin(rowSkeletons[index]!, { THREE })
+        const mannequin = createMannequin(rowSkeletons[index]!, { THREE, hair: defaultHairOf(MANNEQUIN_ROW[index]!) })
         mannequin.apply(rowRest[index]!)
         return mannequin
       })

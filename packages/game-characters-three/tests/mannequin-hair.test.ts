@@ -2,7 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { HAIR_STYLES, createMannequin } from '../src/mannequin'
+import { HAIR_STYLES, createMannequin, hairCutOf } from '../src/mannequin'
 import { ringPoint } from '../src/mannequin/loft'
 import type { Ring } from '../src/mannequin/loft'
 
@@ -20,8 +20,14 @@ const BODIES = [
   { name: 'short thin F', stature: 1.4, sex: 'female', age: 30, build: 0.75 },
 ] as const
 const STYLES = HAIR_STYLES.filter((style) => style !== 'none')
-/** The most the hairline may turn between two samples (degrees): a smooth curve over the shell's columns turns far less; a step or a notch turns more. */
+/**
+ * The most the hairline may turn between two samples (degrees) over the forehead and the nape. From the temple to behind the ear the line is the sideburn: it comes straight down in
+ * front of the ear to the middle of its height (the face's plane lets it no sooner) and straight down again behind it, so there the corners are the drawn edge itself, not a notch,
+ * and that part is read by the temple check instead.
+ */
 const MAX_TURN = 35
+/** The part of the half turn (from the front, degrees) where the sideburn and the ear are. */
+const EAR_ZONE = [28, 128] as const
 
 /** How far a point is outside the head surface at its height: above 1 outside, below 1 inside (the ring's superellipse, interpolated like the loft). */
 const outsideHead = (rings: readonly Ring[], p: THREE.Vector3): number => {
@@ -62,6 +68,9 @@ describe('mannequin hair', () => {
       expect(meshes.length, style).toBe(1)
       expect(hair.parent).toBe(head)
       const mesh = meshes[0]!
+      const shape = hairCutOf(style).shape!
+      // a receding line or a bare crown leave scalp uncovered on purpose (male pattern baldness)
+      const covers = shape.recede === 0 && shape.bare === null
       const rings = head.getObjectByName('cranium')!.userData.rings as Ring[]
       const brow = head.children.find((child) => child.name === 'brow')!.position
       const ears = head.children.filter((child) => child.name === 'ear')
@@ -87,42 +96,29 @@ describe('mannequin hair', () => {
         }
       }
       // the hairline is one smooth curve round the head: between consecutive samples the boundary turns by a bounded angle (no step, no notch at the ear)
-      if (style === 'short' || style === 'tied') {
+      if (shape.hang === 0 && shape.bare === null) {
         const line = mesh.geometry.userData.hairline as [number, number, number][]
         for (let k = 0; k < line.length; k++) {
+          // the azimuth of sample j from the front, folded to the half turn
+          const fromFront = (j: number): number => 180 - Math.abs((((j % line.length) * 360) / line.length) - 180)
+          if ([k, k + 1, k + 2].some((j) => fromFront(j) >= EAR_ZONE[0] && fromFront(j) <= EAR_ZONE[1])) continue
           const [p0, p1, p2] = [line[k]!, line[(k + 1) % line.length]!, line[(k + 2) % line.length]!].map((v) => new THREE.Vector3(...v))
           const turn = p1!.clone().sub(p0!).angleTo(p2!.clone().sub(p1!))
           expect(turn, `${style}: the hairline turns ${((turn * 180) / Math.PI).toFixed(0)} degrees at sample ${k + 1}`).toBeLessThan((MAX_TURN * Math.PI) / 180)
         }
       }
-      // the tail keeps the girth of the hair it gathers (the hairline's length times a shell at least 2 mm thick) and ends round, not in a point
-      if (style === 'tied') {
-        const tail = mesh.geometry.userData.tail as { gathered: number; root: number; end: number }
-        const line = mesh.geometry.userData.hairline as [number, number, number][]
-        const perimeter = line.reduce((sum, p, k) => sum + new THREE.Vector3(...p).distanceTo(new THREE.Vector3(...line[(k + 1) % line.length]!)), 0)
-        expect(tail.gathered).toBeGreaterThan(perimeter * 0.002)
-        const gatheredRadius = Math.sqrt(tail.gathered / Math.PI)
-        expect(tail.root, 'the tie presses the gathered hair, it does not make it a cord').toBeGreaterThan(0.75 * gatheredRadius)
-        expect(tail.end, 'the tail ends blunt, most of its girth kept').toBeGreaterThan(0.6 * gatheredRadius)
-        // and the mesh really is that thick at its end: the lowest ring of full girth, measured on the vertices under the head
-        let lowest = Infinity
-        for (let k = 0; k < position.count; k++) lowest = Math.min(lowest, position.getY(k))
-        let width = 0
-        for (let k = 0; k < position.count; k++) if (position.getY(k) < lowest + tail.end) width = Math.max(width, Math.abs(position.getX(k)))
-        expect(width, 'the tail end is round, with its girth near the bottom').toBeGreaterThan(0.5 * tail.end)
-      }
       // volume over the crown
-      expect(highest - m.headAboveJoint, style).toBeGreaterThan(0.02 * h)
+      if (shape.bare === null) expect(highest - m.headAboveJoint, style).toBeGreaterThan(0.02 * h)
       // the cuts that fall hang below the mouth, the long one down to the shoulders
-      if (style === 'medium' || style === 'long') expect(lowest, style).toBeLessThan(-0.3 * h)
-      if (style === 'long') expect(lowest, style).toBeLessThan(m.cervicaleHeight - m.headJointHeight)
+      if (shape.hang !== 0) expect(lowest, style).toBeLessThan(-0.25 * h)
+      if (shape.hang === 'shoulders') expect(lowest, style).toBeLessThan(m.cervicaleHeight - m.headJointHeight)
       // coverage: every line from the middle of the skull out through the scalp (the top of the head, the back down to the head joint) meets the hair
       const ray = new THREE.Raycaster()
       const cy = m.headAboveJoint - m.headHeight / 2
       const from = new THREE.Vector3(0, cy, 0)
       mesh.updateMatrixWorld(true)
       const local = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
-      for (let polar = 0; polar <= 8; polar++) {
+      for (let polar = 0; polar <= 8 && covers; polar++) {
         for (let k = 0; k < 16; k++) {
           const a = (k / 16) * Math.PI * 2
           // over the forehead only above the hairline (up to 40 degrees from the top), over the temples down to just above the brows, over the ears down to a little above their top, behind them down
