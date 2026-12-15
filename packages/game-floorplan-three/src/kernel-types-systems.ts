@@ -1,4 +1,5 @@
 /** The kernel's types of the house's systems and state: materials, mirrors, cars, vegetation, interaction, room lights, the interactables kit and the build. */
+import type { PieceMotion } from './lot/tilt-drive.js';
 import type { Aabb } from './house/solids.js';
 import type { CordPath, ItemBounds } from './furniture/item-bounds.js';
 import type * as THREE_NS from 'three'
@@ -195,24 +196,13 @@ export interface InteractivePiece {
   axis?: 'x' | 'y' | 'z'
   /** The item that opens it. */
   item?: InteractiveItem
-  /** Pieces that move with this one (the pistons of a tilt-up gate): `applyPiece` takes them to the same `t`. */
-  struts?: InteractivePiece[]
-  /** A piston: its ends and the axle of the leaf it holds (`interaction/struts`). */
-  strut?: PistonPose
+  /** Pieces that move with this one (the opener of a tilt-up gate): `applyPiece` takes them to the same `t`. */
+  links?: InteractivePiece[]
+  /** A part of a linkage: how it stands at `t` (`lot/tilt-drive`). */
+  move?: (t: number) => PieceMotion
   /** The part of the structure this piece is fixed to: it falls with it. */
   holder?: string
   damageable?: Damageable
-}
-
-/** A piston of a tilt-up gate: from its end on the pillar (`base`, [y, z]) to its end on the leaf, `arm` = [y, z] of it from the leaf's `axle` when closed. */
-export interface PistonPose {
-  base: readonly [number, number]
-  axle: readonly [number, number]
-  arm: readonly [number, number]
-  /** The leaf's turn when open, radians. */
-  angle: number
-  /** The rod slides out of the tube; the tube only turns. */
-  rod: boolean
 }
 
 /** What `definePiece` takes: the piece without its name, meshes and position, which it fills. */

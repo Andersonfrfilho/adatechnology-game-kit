@@ -59,9 +59,9 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           else if (tp === 'gate_leaf' || tp === 'mailbox_door') tagObject(id, [g], 'steel', null, { holdOn: 'wall', holdJoint: 'hinge', mass: 30 });
         }
         for (const def of shared.inter.defs.values()) { if (!def.outer) continue;
-          // a gate's leaf hangs on what `lot/gates` says it needs (the Visor's on the wall beside it); a piston is fixed to its pillar
+          // a gate's leaf hangs on what `lot/gates` says it needs (the Visor's on the wall beside it); a part of its opener is fixed to its pillar
           const hung = def.gate && shared.ctx.gateHangs?.get(def.gate.id);
-          if (def.kind === 'strut') tagObject(def.name, [def.outer], 'steel', null, { holder: def.holder, holdJoint: 'hinge', mass: 4, tags: ['gate_strut'] });
+          if (def.kind === 'linkage') tagObject(def.name, [def.outer], 'steel', null, { holder: def.holder, holdJoint: 'hinge', mass: 4, tags: ['gate_opener'] });
           else if (/^gate/.test(def.kind)) tagObject(def.name, [def.outer], 'steel', null, { ...(hung ? { hungOn: hung } : { holdOn: 'wall' }), holdJoint: def.kind === 'gate_sliding' ? 'slide' : 'hinge', mass: 80, tags: ['gate'] }); else if (def.kind === 'swing' || def.kind === 'drawer') tagObject(def.name, [def.outer], 'mdf', null, { holdOn: 'floor', holdJoint: def.kind === 'drawer' ? 'slide' : 'hinge', mass: 6 }); }
       }
   /**

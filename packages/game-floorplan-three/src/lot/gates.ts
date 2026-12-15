@@ -5,15 +5,12 @@ import { SLIDING_GATE_TAIL, isLotGatePillar, lotGateLeafHeight, lotGateModel, lo
 import type { StructurePart } from '@adatechnology/game-floorplan-structure';
 import type { ResultGate, ResultLot } from '@adatechnology/game-floorplan';
 
+import { TILT_DRIVE, TILT_DRIVE_SIDES, tiltDrive } from './tilt-drive.js';
 import { footingJointOf } from '../destruction/footing.js';
 import type { Hex, HouseRecord, Kernel, KernelLotGates, Shared } from '../kernel-types.js';
 
 /** The concrete of a gate pillar's footing (drawn under the terrain). */
 const GATE_POST_FOOTING_COLOR = 0x9a9a96;
-/** A tilt-up gate's pistons: how far into the lot from the leaf's plane they run, where they take the leaf (below its top) and where they stand on the pillar. */
-export const PISTON = { depth: 0.14, leafDrop: 0.6, pillarDrop: 1.5 } as const;
-/** How far beside the opening, over the pillar, a piston runs: nothing of it narrows the way through. */
-const PISTON_ASIDE = 0.03;
 /** Metres the footing is drawn in from the pillar's sides (§13: never on the plane of a face beside it). */
 const BURIED_INSET = 0.002;
 
@@ -120,26 +117,50 @@ export function installLotGates(K: Kernel, shared: Shared): void {
         else { panelled(a + 0.05, 0.05, b - 0.05, h, v); lock(g.u, 0.82, v, -sd); pull(g.u, 1.05, v, -sd); pull(g.u, 1.05, v, sd); }
         bx('metal', a + 0.05 + (shared.ctx.visorScene ? 0 : 0.008), h - 0.06, v - 0.03, b - 0.05 - (shared.ctx.visorScene ? 0 : 0.008), h + (shared.ctx.visorScene ? 0 : 0.005), v + 0.03, sh(gc, 0.8)); // the top rail caps the blade: short of its ends, over its top
         for (const [u0, u1] of [[a - 0.03, a + 0.05], [b - 0.05, b + 0.03]] as const) fixedTo((u0 + u1) / 2 < g.u ? a - 0.05 : b + 0.05, () => bx('metal', u0, h - 0.02, v - 0.06, u1, h + 0.06, v + 0.06, 0x3a3a3e)); // axle bearings
-        // the motor over the middle of the leaf as delivered; with the structure's pillars, a piston on each side holds the open leaf up
-        if (!delivered) for (const [side, x, outward] of [['a', a - PISTON_ASIDE, -1], ['b', b + PISTON_ASIDE, 1]] as const) {
-          const z = v + sd * PISTON.depth, low = h - PISTON.pillarDrop, high = h - PISTON.leafDrop, length = high - low, group = cursor.group;
-          // the tube and the rod are pieces of their own, posed with the leaf (`interaction/fittings`)
-          cursor.group = `ix:strut:${g.id}:${side}:tube`; bx('metal', x - 0.018, low, z - 0.018, x + 0.018, high, z + 0.018, 0x3a3a3e);
-          cursor.group = `ix:strut:${g.id}:${side}:rod`; bx('metal', x - 0.01, low + 0.004, z - 0.01, x + 0.01, high + 0.004, z + 0.01, 0xc8c8cc);
+        // the motor over the middle of the leaf as delivered; with the structure's pillars, the counterweights and the spindle opener on them (`tilt-drive`)
+        if (!delivered) for (const side of TILT_DRIVE_SIDES) {
+          const D = TILT_DRIVE, out = side === 'a' ? -1 : 1, edge = side === 'a' ? a : b, drive = tiltDrive(h, h + 0.005, sd), [closed, open] = drive.nut, group = cursor.group;
+          const xw = edge + out * D.cableAside, xa = edge + out * D.armAside, xf = edge + out * D.screwAside;
+          const pinY = h - D.pinDrop, pulley = h + D.pulleyAbove, top = open + 0.14;
+          /** A box between two depths into the lot, its ends along u in either order. */
+          const slab = (u0: number, u1: number, y0: number, y1: number, d0: number, d1: number, color: Hex, mat = 'metal'): void =>
+            bx(mat, Math.min(u0, u1), y0, Math.min(v + sd * d0, v + sd * d1), Math.max(u0, u1), y1, Math.max(v + sd * d0, v + sd * d1), color);
+          const moving = (part: string, draw: () => void): void => { cursor.group = `ix:link:${g.id}:${side}:${part}`; draw(); cursor.group = group; };
           // the pin on the leaf, on a plate from its stile
-          cursor.group = `ix:gate:${g.id}`;
-          bx('metal', Math.min(x - outward * 0.09, x + outward * 0.022), high - 0.015, z - 0.016, Math.max(x - outward * 0.09, x + outward * 0.022), high + 0.015, z + 0.016, 0x3a3a3e);
-          bx('metal', x - outward * 0.09, high - 0.03, v + sd * 0.027, x - outward * 0.084, high + 0.03, z, 0x3a3a3e);
-          cursor.group = group;
-          // the upright bolted to the pillar's face, the lug the piston stands on and, on side b, the motor with its cover under it (the pistons are the opener)
-          fixedTo(x, () => {
-            const face = (d0: number, d1: number, u0: number, y0: number, u1: number, y1: number, color: Hex, mat = 'metal'): void => bx(mat, u0, y0, Math.min(v + sd * d0, v + sd * d1), u1, y1, Math.max(v + sd * d0, v + sd * d1), color);
-            face(0.1, 0.112, x - 0.03, 0.02, x + 0.028, h - 0.03, 0x4a4a4e);
-            face(0.112, 0.165, x - 0.027, low - 0.05, x + 0.025, low - 0.002, 0x3a3a3e);
+          onLeaf(() => {
+            slab(edge - out * 0.09, (side === 'a' ? xw : xa) + out * 0.012, pinY - 0.012, pinY + 0.012, D.pin - 0.016, D.pin + 0.016, 0x3a3a3e);
+            slab(edge - out * 0.09, edge - out * 0.084, pinY - 0.03, pinY + 0.03, 0.027, D.pin - 0.016, 0x3a3a3e);
+          });
+          // the cable's two falls and the weight (the parts that move are drawn closed, each its own piece, posed with the leaf)
+          moving('cable', () => slab(xw - 0.003, xw + 0.003, pinY, pulley, D.cableFront - 0.003, D.cableFront + 0.003, 0xb8bcc0));
+          moving('drop', () => slab(xw - 0.003, xw + 0.003, D.weightTop, pulley, D.cableBack - 0.003, D.cableBack + 0.003, 0xb8bcc0));
+          moving('weight', () => slab(xw - 0.024, xw + 0.024, D.weightTop - D.weightHeight, D.weightTop, 0.108, 0.132, 0x5a5a5e));
+          if (side === 'b') {
+            moving('screw', () => {
+              slab(xf - 0.011, xf + 0.011, closed - 0.12, top, D.screw - 0.011, D.screw + 0.011, 0x8a8e92);
+              // the thread: steps winding up the rod, what shows it turning
+              for (let k = 0, y = closed - 0.1; y < top - 0.02; k++, y += D.pitch / 4) {
+                const [du, dd] = ([[1, 0], [0, 1], [-1, 0], [0, -1]] as const)[k % 4]!;
+                slab(xf + du * 0.012 - 0.006, xf + du * 0.012 + 0.006, y, y + 0.012, D.screw + dd * 0.012 - 0.006, D.screw + dd * 0.012 + 0.006, 0xc8c8cc);
+              }
+            });
+            moving('nut', () => {
+              slab(xf - 0.03, xf + 0.03, closed - 0.04, closed + 0.04, D.screw - 0.03, D.screw + 0.03, 0x2a2a2c);
+              slab(xa + 0.01, xf - 0.03, closed - 0.012, closed + 0.012, D.screw - 0.012, D.screw + 0.012, 0x2a2a2c);
+            });
+            moving('arm', () => slab(xa - 0.01, xa + 0.01, closed, closed + D.arm, D.screw - 0.01, D.screw + 0.01, 0x3a3a3e));
+          }
+          // bolted to the pillar's face: the upright the weight runs in, the pulley on its bracket and, on side b, the motor with its cover and the spindle's top bearing
+          fixedTo(edge + out * 0.03, () => {
+            slab(xw - 0.034, xw + 0.034, 0.04, h + 0.02, 0.1, 0.106, 0x4a4a4e);
+            for (const flange of [-0.034, 0.028]) slab(xw + flange, xw + flange + 0.006, 0.04, h + 0.02, 0.106, 0.14, 0x4a4a4e);
+            slab(xw - 0.006, xw + 0.006, pulley - 0.03, pulley + 0.03, 0.115, 0.175, 0x2a2a2c);
+            slab(xw + out * 0.006, xw + out * 0.016, pulley - 0.012, pulley + 0.012, 0.1, 0.145, 0x4a4a4e);
             if (side === 'b') {
-              face(0.112, 0.2, x - 0.024, low - 0.34, x + 0.11, low - 0.075, 0xc8c8c4);
-              face(0.112, 0.206, x - 0.03, low - 0.075, x + 0.116, low - 0.055, 0x4a4a4e);
-              face(0.2, 0.204, x + 0.06, low - 0.13, x + 0.09, low - 0.1, 0xff5a3a, 'emissive');
+              slab(xf - 0.05, xf + 0.05, closed - 0.4, closed - 0.14, 0.1, 0.31, 0xc8c8c4);
+              slab(xf - 0.056, xf + 0.056, closed - 0.14, closed - 0.12, 0.1, 0.316, 0x4a4a4e);
+              slab(xf + 0.01, xf + 0.035, closed - 0.2, closed - 0.175, 0.31, 0.313, 0xff5a3a, 'emissive');
+              slab(xf - 0.025, xf + 0.025, top, top + 0.03, 0.1, D.screw + 0.03, 0x4a4a4e);
             }
           });
         }
