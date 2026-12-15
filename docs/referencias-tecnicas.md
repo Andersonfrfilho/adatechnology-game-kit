@@ -13,6 +13,8 @@ Fontes que os revisores especialistas (`.claude/agents/`) usam para julgar o kit
 - Neumann, D. A. *Kinesiology of the Musculoskeletal System*: músculos, alavancas, cadeia cinemática do ombro à mão.
 - Norkin, C. C.; White, D. J. *Measurement of Joint Motion: A Guide to Goniometry*: tabelas de amplitude normal por junta (base do `BODY_JOINT_LIMITS` da A19).
 - American Academy of Orthopaedic Surgeons. *Joint Motion: Method of Measuring and Recording* (1965): a tabela clássica de amplitudes (cotovelo 0–150° bate com `ARM_JOINT_LIMITS`).
+- Piorkowski, B. A.; Lees, A.; Barton, G. J. "Single maximal versus combination punch kinematics", *Sports Biomechanics* 10(1):1–11 (2011), doi:10.1080/14763141.2010.547590: tempo de contato a contato de uma sequência de quatro socos (mãos alternadas 1,06 ± 0,46 s, mesma mão 1,35 ± 0,27 s): o intervalo das combinações (`strike-timing.json` `combos.interval`, 353 e 450 ms).
+- Johnny N. "7 basic boxing combinations", ExpertBoxing (2010): as combinações 1-2, 1-1-2, 1-2-3, 1-2-3-2, 1-2-5-2 e 1-6-3-2 (`combos.list`); Evolve MMA, numeração dos socos (1 jab, 2 direto, 3 gancho da frente, 4 gancho de trás, 5 uppercut da frente, 6 uppercut de trás; `combos.numbering`).
 - Perry, J.; Burnfield, J. M. *Gait Analysis: Normal and Pathological Function*: fases da marcha, apoio e balanço, marcha patológica.
 - Winter, D. A. *Biomechanics and Motor Control of Human Movement*: centro de massa, momentos nas juntas, transferência de peso.
 - Napier, J. R. "The prehensile movements of the human hand", *Journal of Bone and Joint Surgery* 38-B (1956): pegada de força × pegada de precisão.
