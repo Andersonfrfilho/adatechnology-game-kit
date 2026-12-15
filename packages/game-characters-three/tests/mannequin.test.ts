@@ -542,8 +542,8 @@ describe('mannequin face follows the head', () => {
       poseSkeleton(skeleton, pose, posed)
       mannequin.apply(posed)
       mannequin.root.updateMatrixWorld(true)
-      // the jaw node is the head's transform (shut)
-      expect(jaw.matrixWorld.elements.every((v, k) => Math.abs(v - head.matrixWorld.elements[k]!) < 1e-4), `${label}: jaw node is the head transform`).toBe(true)
+      // shut, the jaw node turns with the head; it sits at the TMJ, which the rest-offset check below places on the head transform
+      expect(jaw.matrixWorld.elements.every((v, k) => k % 4 === 3 || k >= 12 || Math.abs(v - head.matrixWorld.elements[k]!) < 1e-4), `${label}: jaw node turns with the head`).toBe(true)
       let seen = 0
       mannequin.root.traverse((object) => {
         if (!FACE.test(object.name) || object.parent === mannequin.root) return

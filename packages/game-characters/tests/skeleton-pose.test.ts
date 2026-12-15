@@ -73,7 +73,9 @@ describe('skeleton reference pose (spec 027 T1.1)', () => {
             const delta = Math.hypot(out.position[j * 3]! - rest.position[j * 3]!, out.position[j * 3 + 1]! - rest.position[j * 3 + 1]!, out.position[j * 3 + 2]! - rest.position[j * 3 + 2]!)
             const endDelta = Math.hypot(out.end[j * 3]! - rest.end[j * 3]!, out.end[j * 3 + 1]! - rest.end[j * 3 + 1]!, out.end[j * 3 + 2]! - rest.end[j * 3 + 2]!)
             const name = `${sk.defs[i]!.id} slot ${k} at ${value}: ${sk.defs[j]!.id}`
-            if (!inside.has(j) || j === i) expect(delta, `${name} position`).toBeLessThan(1e-12)
+            // a hinge that glides (the jaw's condyle) moves its own joint by no more than its glide
+            const glide = Math.hypot(sk.glide[i * 3]!, sk.glide[i * 3 + 1]!, sk.glide[i * 3 + 2]!)
+            if (!inside.has(j) || j === i) expect(delta, `${name} position`).toBeLessThan(j === i ? glide + 1e-12 : 1e-12)
             if (!inside.has(j)) expect(endDelta, `${name} end`).toBeLessThan(1e-12)
             if (delta > 1e-6 || endDelta > 1e-6) movedSomething = true
           }

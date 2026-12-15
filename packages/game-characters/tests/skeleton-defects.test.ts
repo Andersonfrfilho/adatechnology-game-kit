@@ -59,7 +59,8 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
       const neck = base - y(sk, 'neck')
       if (Math.abs(neck - m.neck) > 1e-9) out.push('neck length = skull base to C7')
       if (neck / m.stature < range.min || neck / m.stature > range.max) out.push(`neck length ${(neck * 100).toFixed(1)} cm outside ${range.min}-${range.max} of the stature`)
-      if (Math.abs(y(sk, 'jaw') - base) > 1e-12) out.push('jaw hinge at the head joint')
+      // the jaw hinges at the temporomandibular joint, at the ear canal's height (it was the head joint itself, the skull base: the chin swung into the neck)
+      if (Math.abs(y(sk, 'jaw') - (chin + marks.earCanal * m.headHeight)) > 1e-9) out.push('jaw hinge at the ear canal height')
       return out
     })
     expect(count).toBeGreaterThan(2000)
