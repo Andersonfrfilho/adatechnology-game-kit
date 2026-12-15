@@ -10,6 +10,11 @@ export const DOOR_CLEARANCE = 0.9
 export const PLAYER_RADIUS = 0.24
 /** Clear wall from the edge of a door opening to a corner or a junction (measured from the wall axis). */
 export const DOOR_EDGE_CLEARANCE = 0.12
+/**
+ * Narrowest door opening in the masonry: a 70 cm leaf with its frame (opening = leaf + 8 to 10 cm on site; NBR 15930 leaf sizes). The renderer stands a
+ * 5 cm jamb on each side inside the opening, so this leaves 70 cm of free passage.
+ */
+export const DOOR_MIN_OPENING = 0.8
 /** Clear wall from a window to a corner, a junction or a door. */
 export const WINDOW_EDGE_CLEARANCE = 0.3
 /** Top of the wall cabinet (it hangs between 1.55 and 2.15 m). */

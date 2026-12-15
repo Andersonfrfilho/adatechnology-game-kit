@@ -1,4 +1,4 @@
-import { CAR_CLEARANCE, DOOR_EDGE_CLEARANCE, MARGIN, PLAYER_RADIUS, TOL, WALL_THICKNESS, WINDOWLESS_ROOM_TYPES, WINDOW_EDGE_CLEARANCE } from './constants'
+import { CAR_CLEARANCE, DOOR_EDGE_CLEARANCE, DOOR_MIN_OPENING, MARGIN, PLAYER_RADIUS, TOL, WALL_THICKNESS, WINDOWLESS_ROOM_TYPES, WINDOW_EDGE_CLEARANCE } from './constants'
 import { wallThickness } from './wall-thickness'
 import { buildWalls, clamp, eq, exteriorEdge, inRect, normalizeRoom, openingDepth, openingZones, r2, sharedEdge } from './geometry'
 import { STREAM } from './legacy-seeds'
@@ -7,6 +7,7 @@ import { registries, resolveStyleId, styleOf } from './registry'
 import { addExteriorDoorPaths } from './paths'
 import { clampLotToZone, enforcePermeability } from './zoning'
 import type { FloorDef, FloorplanOptions, GateCfg, Lot, LotBoundary, LotConfig, LotPath, Plan, PlanDoor, PlanGate, PlanWall, PlanWindow, Rect, Room, StyleDef, TemplateDef, WindowDef, ZoneAdjustment, ZoneDef } from './types'
+import { visorLayout } from './layout-mode'
 
 export const floorsOf = (tpl: TemplateDef, op?: FloorplanOptions): FloorDef[] => (tpl.floorsFn ? tpl.floorsFn(op || {}) : (tpl.floors as FloorDef[]))
 
@@ -64,7 +65,7 @@ export function buildPlan(tpl: TemplateDef, wIn: number | undefined, dIn: number
         edge = sharedEdge(a, b, sp.at)
       }
       if (!edge) throw new Error('Door without a wall: ' + sp.a + ' / ' + sp.b)
-      const width = sp.width
+      const width = visorLayout() ? sp.width : Math.max(sp.width, DOOR_MIN_OPENING) // (the Visor's scene keeps the team's doors, for its golden)
       const margin = width / 2 + (sp.clearance ?? tpl.clearance?.door ?? DOOR_EDGE_CLEARANCE)
       if (edge.a1 - edge.a0 < width + 0.24) throw new Error('Wall too short for the door: ' + sp.a + ' / ' + sp.b)
       const c = clamp(sp.at != null ? sp.at : (edge.a0 + edge.a1) / 2, edge.a0 + margin, edge.a1 - margin)

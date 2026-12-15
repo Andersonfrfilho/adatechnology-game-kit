@@ -24,7 +24,11 @@ export function installHouseDoors(K: Kernel, shared: Shared): void {
     const R: HouseRecord = shared.ctx.r, cut = shared.ctx.cut, C = shared.ctx.colors, wood = C.wood != null ? C.wood : 0x7a5434, frame = sh(wood, 0.55);
     for (const p of R.doors) {
       const f = p.floor; cursor.group = 'f' + f; const y0 = Y0(f), alongU = p.axis === 'u', L = p.pos, a = p.at - p.width / 2, b = p.at + p.width / 2;
-      const wref = R.walls.find(w => w.floor === f && w.axis === p.axis && Math.abs((alongU ? w.v0 : w.u0) - L) < EPS), th = wref ? wref.thickness || 0.15 : 0.15, wallHeight = wref ? wref.h : 3;
+      // the wall the door stands in: one of its line that meets the doorway (ends at a jamb or runs across it), never a guardrail: a door as tall as a 1.1 m rail
+      // would be 95 cm high, a band of wall across its opening; a wall further along the line (a garage's, beside a porch) frames nothing here
+      const meets = R.walls.filter(w => w.floor === f && w.axis === p.axis && Math.abs((alongU ? w.v0 : w.u0) - L) < EPS && Math.max(alongU ? w.u0 : w.v0, alongU ? w.u1 : w.v1) > a - 0.02 && Math.min(alongU ? w.u0 : w.v0, alongU ? w.u1 : w.v1) < b + 0.02), solid = meets.filter(w => w.type !== 'railing');
+      if (meets.length > 0 && solid.length === 0) continue; // a way through a guardrail (a porch's, at its steps): no wall to frame it, no leaf to hang
+      const wref = solid[0], th = wref ? wref.thickness || 0.15 : 0.15, wallHeight = wref ? wref.h : 3;
       const PMAT = (R.style === 'budget' || R.style === 'commercial') ? 'doorPaint' : 'doorWood'; // leaf texture: painted or wood grain, by style
       const dH = doorHeightOf(p, wallHeight), visH = cut ? Math.min(dH, 1.2) : dH, [lL, lH] = doorLineSides(p);
       // the part of the wall over the door, unless the wall runs whole across it (walls() cut the door out of it)
