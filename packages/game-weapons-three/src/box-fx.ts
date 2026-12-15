@@ -30,16 +30,16 @@ import { vesselLiquidOf } from './fx/vessel-liquid'
 import { createRagLighting } from './fx/rag-lighting'
 
 /** How far from the shoulder pocket of the body (`bodyHold`) the hand reaches with a tool in a blow, metres of a grown body (scaled by the body's arm reach, `reachScale`). */
-const TOOL_REACH = 0.47
+export const TOOL_REACH = 0.47
 /** The most rounds of pulling a tool in two hands toward each shoulder in turn (`keepInReach`); they settle in two or three. */
-const REACH_PASSES = 6
+export const REACH_PASSES = 6
 /** Passes of asking the arms for the working grip's turn through a blow in two hands (`askTheArm`): each turn moves the support grip the chest turns toward. */
 const ARM_PASSES = 3
 /**
  * The head a tool on the body keeps clear of (`clearOfHead`): its middle from the working shoulder's pocket (the other side, up, a little ahead; metres of a grown body, in the body's
  * yaw frame, mirrored for the left shoulder) and how far from it the tool's length keeps, with the tool's own half-thickness added.
  */
-const HEAD_CLEAR = { fromPocket: [-0.175, 0.305, -0.01], radius: 0.19 } as const
+export const HEAD_CLEAR = { fromPocket: [-0.175, 0.305, -0.01], radius: 0.19 } as const
 /** The most of a tool's half-thickness counted around its length: an axe's bit or a cleaver's blade reach out on one side only. */
 const TOOL_RADIUS_MAX = 0.07
 
@@ -159,7 +159,7 @@ const RIGID_IN_HAND: ReadonlySet<string> = new Set(['melee', 'tool', 'throwable'
 /** The share of a blow at its start and its end in which the tool goes from the hand's rest to the ready placement of the clip and back. */
 const BLOW_EASE = 0.2
 /** How much of the ready placement a blow uses at `t` (0..1 of its time): 0 at the ends, 1 through its middle, eased. */
-const blowWeight = (t: number): number => {
+export const blowWeight = (t: number): number => {
   const k = Math.max(0, Math.min(1, Math.min(t, 1 - t) / BLOW_EASE))
   return k * k * (3 - 2 * k)
 }

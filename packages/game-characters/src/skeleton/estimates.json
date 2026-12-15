@@ -27,8 +27,7 @@
     },
     "headLandmarksAboveChin": {
       "mastoidTip": 0.3,
-      "earCanal": 0.46,
-      "reason": "ear lobe / mastoid tip and ear canal (tragion) heights above the chin as shares of the head height; the bounds the skull base joint must lie between (guard skeleton-defects); no opened source, memory of ANSUR-order magnitudes (tragion about 12 cm below the vertex on a 23 cm head)"
+      "reason": "ear lobe / mastoid tip height above the chin as a share of the head height: the lower bound the skull base joint must lie over (guard skeleton-defects; the upper is the tragion, ANSUR II tragion-top of head); no opened source. The ear canal's share (0.46, no opened source) gave way to the cited tragion-top of head"
     },
     "neckLengthOfStature": {
       "min": 0.04,
@@ -48,22 +47,24 @@
       "value": 0,
       "reason": "shoulder joint centre at the acromion height (S4); the glenohumeral centre sits a few cm lower, not modelled"
     },
-    "interocular": {"value": 0.036, "reason": "eye centres apart as a share of stature; no opened source"},
-    "eyeBelowVertexOfHeadHeight": {
-      "value": 0.43,
-      "reason": "eye centre below the vertex as a share of head height; no opened source (T0.1 noRuler eyeHeightStanding)"
+    "pupilBelowNasionOfFaceHeight": {
+      "value": 0.079,
+      "reason": "the eye centre lies under the soft-tissue nasion by this share of the face height (nasion-gnathion, K16S): the nasion at the height of the upper lid's crease, about 6 mm over the lid's margin, itself about 4 mm over the pupil's centre (the margin reflex distance), 10 mm on the 126.6 mm adult male face; no opened source (search snippets only). Was eyeBelowVertexOfHeadHeight 0.43 (no opened source), which put the eye above the nasion of the sourced face height"
     },
-    "eyeForwardOfHeadHeight": {
-      "value": 0.33,
-      "reason": "eye centre in front of the head joint as a share of head height; no opened source"
+    "tragionForwardOfHeadJoint": {
+      "value": 0,
+      "reason": "the tragion (the ear canal's front) stands on the head joint's vertical: the external acoustic meatus lies over the occipital condyles. The face is placed from it by the cited tragion-nasion, tragion-subnasale and tragion-gnathion depths and the tragion-tragion breadth (K16S), so this is the one depth of the face that is not cited; no opened source. Replaces eyeForwardOfHeadHeight 0.33 and chinForwardOfHeadHeight 0.45 (no opened source), which put the chin 20 mm in front of the face the sourced depths draw"
     },
-    "eyeRadius": {"value": 0.0068, "reason": "globe radius as a share of stature; no opened source"},
-    "chinForwardOfHeadHeight": {"value": 0.45, "reason": "chin in front of the head joint (the skull base) as a share of head height; no opened source"},
+    "eyeBehindNasionOfEyeRadius": {
+      "value": 2,
+      "reason": "the eye centre lies this many eyeball radii behind the soft-tissue nasion: the cornea one radius behind it, the nasal root standing out of the plane of the eyes. No opened source; on the adult male it keeps the eye where eyeForwardOfHeadHeight 0.33 put it (76 against 75 mm)"
+    },
     "jawJoint": {
       "condyleForwardOfHeadHeight": 0.05,
       "stomionOfLowerFace": 0.67,
       "rotationShare": 0.77,
-      "reason": "the jaw hinges at the temporomandibular joint, the condyle just in front of the tragion (about 1 cm on a 23 cm head, 0.05 of it) at the ear canal's height (headLandmarksAboveChin.earCanal); the tragion is placed from the cited tragion-gnathion depth (K16 lowerFaceDepth). The incisal point is at the mouth, two thirds of subnasale-gnathion above the chin (the classical thirds of the lower face). At maximal habitual opening rotation explains 77% of the incisal point's displacement, the rest is the condyle's forward glide (PMID 15777532: optoelectronic, 12 men and 15 women aged 19-30, opening 56 / 46 mm, rotation 34 / 32 degrees; opened as the abstract only); the glide grows with the square of the opening (rotation first, translation late: no opened source for the curve). The condyle head and stomion shares: no opened source"
+      "eminenceInclination": 37.33,
+      "reason": "eminenceInclination: the condyle glides down the articular eminence, whose slope is this many degrees under the Frankfurt plane (the head's horizontal at rest): Paknahad, Shahidi, Akhlaghian, Abolvardi 2016, J Dent (Shiraz) 17(2):134-141, PMC4885671, Table 3, symptom-free controls 37.33 +/- 13.63 (CBCT, top-roof line, 23 people, 46 joints). Before, the glide was straight ahead. the jaw hinges at the temporomandibular joint, the condyle just in front of the tragion (about 1 cm on a 23 cm head, 0.05 of it) at the ear canal's height (headLandmarksAboveChin.earCanal); the tragion is placed by tragionForwardOfHeadJoint, at the cited tragion-tragion half breadth (K16S cranial base width) beside the midline. The incisal point is at the mouth, two thirds of subnasale-gnathion above the chin (the classical thirds of the lower face). At maximal habitual opening rotation explains 77% of the incisal point's displacement, the rest is the condyle's forward glide (PMID 15777532: optoelectronic, 12 men and 15 women aged 19-30, opening 56 / 46 mm, rotation 34 / 32 degrees; opened as the abstract only); the glide grows with the square of the opening (rotation first, translation late: no opened source for the curve). The condyle head and stomion shares: no opened source"
     },
     "trunkSplit": {
       "lumbar": 0.2,
@@ -376,8 +377,12 @@
       "interpupillary": "headLength",
       "reason": "a measure the child survey did not read: the adult sexes-mean value times the child/adult ratio of this read measure at the age (declared; the sexes are not told apart before 12 years because the survey and the Zagreb data show no difference)"
     },
+    "facePuberty": {
+      "ages": [12, 18],
+      "reason": "the sex differences of the face grow at puberty (K16S: Cohen's d of the facial height 0.31 at 7-12 against 1.06 at 13-15 and 1.58 at 22-25; of the nasal width 0.35 against 1.57): under the first age both sexes take the adult woman's profile angles (AM08) and no thyroid prominence (T20), and over the band to the second they go to their own sex's, as the muscle of a strong body does (the same 12 to 18)"
+    },
     "headScale": {
-      "keys": ["headBreadth", "headLength", "headCirc", "bizygomatic", "mandibularBreadth", "faceHeight", "lowerFaceDepth", "midFaceDepth", "upperFaceDepth", "noseBreadth", "noseLength", "mouthWidth", "interpupillary"],
+      "keys": ["headBreadth", "headLength", "headCirc", "bizygomatic", "mandibularBreadth", "faceHeight", "lowerFaceDepth", "midFaceDepth", "upperFaceDepth", "cranialBaseWidth", "noseBreadth", "noseLength", "mouthWidth", "interpupillary", "lowerFaceHeight", "upperLipHeight", "lowerLipHeight", "upperVermilion", "lowerVermilion", "noseProtrusion", "noseBridgeLength"],
       "exponent": 0.75,
       "reason": "head and face sizes scale with (stature / reference stature) to this power, not isometrically: among adults of one sex the head grows much less than the stature (an isometric 1.93 m woman gets a 17.5 cm wide head, over the 16.5 cm of the NASA astronaut applicants); the exponent is declared, no opened source"
     }

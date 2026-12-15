@@ -935,7 +935,7 @@ export interface PartRuntime {
   /** Height (object frame) of the cut through this member whose last bar went (`dropAboveCut`): nothing of it, concrete or steel, stands above it any more. */
   cutThrough?: number
   /** The plastic hinges across a cut through this part (`yield`): the joint each was on, its point and lean (object frame) and the moment it holds; kept on the part, which stays when what leaned on it leaves the object. */
-  hinges?: Array<{ joint: string; point: Vec3; toward: Vec3; moment: number }>
+  hinges?: Array<{ joint: string; point: Vec3; toward: Vec3; moment: number; /** Newtons that rested on the cut when it gave (`barsMoment`). */ weight?: number }>
   /** Places of a reinforced member whose cover the shots took off (part space): its bars show there although no unit came out. */
   bared?: Array<{ center: Vec3; size: Vec3 }>
   /** Mass in kg that left the part in a breach. */

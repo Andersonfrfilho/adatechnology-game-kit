@@ -137,6 +137,44 @@ describe('a blast', () => {
     expect(pack.promotion.awakeCount()).toBeLessThanOrEqual(Math.max(parts, 1))
     pack.dispose()
   })
+
+  it('a C4 charge set on a concrete pole bares its bars over half a metre: pressed, they buckle under the top, which leans over them and lies on the ground in 6 s', async () => {
+    const generated = composeNeighborhood({ plan: town([eastStreet]), lots: eastLots, seed: 9 })
+    const { world, pack } = await attach(generated)
+    const pole = generated.networks.nodes.find((node) => node.id === 'pole:east:03')!
+    pack.promotion.promotePole(pole.id, true)
+    step(world, 30)
+    // the charge goes on the face of the mast where the player sets it, 1.5 m up (game-weapons `c4`: 345.6 kJ, 0.76 kg of TNT)
+    const [face] = world.destruction.world.shoot([pole.at[0], 1.5, pole.at[2] - 6], [0, 0, 1], 3500, 7.62, 'test', { penetration: { concrete: 120 } })
+    expect(face?.object).toBe(`net:${pole.id}`)
+    const at = face!.point as [number, number, number]
+    const moments: number[] = []
+    world.destruction.world.on('yield', (event) => {
+      if (event.type === 'yield') moments.push(event.moment)
+    })
+    const report = world.destruction.world.explode(at, 345600, 18, 'test', { charge: { tnt: 0.76 } })
+    world.destruction.renderer.explode(at, 345600, 18, { report })
+    // the top of the mast wherever it is drawn now: on the pole, or on the piece that broke off it
+    const top = (): number => {
+      let y = Number.NaN
+      world.view.scene.updateMatrixWorld(true)
+      world.view.scene.traverse((child) => {
+        if (child.userData.destructionPart !== 'mast_8' || !(child as THREE.Mesh).isMesh) return
+        const at = new THREE.Box3().setFromObject(child).getCenter(new THREE.Vector3())
+        if (Math.hypot(at.x - pole.at[0], at.z - pole.at[2]) < 12) y = at.y
+      })
+      return y
+    }
+    const standing = top()
+    expect(standing).toBeGreaterThan(8)
+    // what the bars still hold pressed over the gap is short of the weight's moment: the top does not stay standing on them, it moves and comes down
+    // the charge cut the bars of its face (FM 5-250) and bared the rest 60 cm: what is left turns less than the weight of the 1.3 t top does once it leans a few
+    // degrees (12.5 kN, 4 m up), where rifle rounds that cut the same section leave 11.8 kN·m (`barsMoment`)
+    expect(moments.at(-1)).toBeLessThan(2000)
+    step(world, 360)
+    expect(top(), 'the top of the pole lies low, not standing on its bars').toBeLessThan(3)
+    pack.dispose()
+  })
 })
 
 describe('a blast the world tells of', () => {

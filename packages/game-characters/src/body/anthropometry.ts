@@ -29,6 +29,21 @@ export type BodyTable = {
   }
   readonly adult: Readonly<Record<string, BodyEntry>>
   readonly child: { readonly ages: readonly number[]; readonly statureM: readonly number[]; readonly bmi: { readonly ages: readonly number[]; readonly p5: readonly number[]; readonly p50: readonly number[]; readonly p95: readonly number[]; readonly source: string }; readonly values: Readonly<Record<string, readonly (number | null)[]>> }
+  /** The face of the young by sex: per age band (its mean age and mean stature) each measure's [mean, SD] in millimetres. */
+  readonly face: {
+    readonly source: string
+    readonly reason: string
+    readonly ages: Readonly<Record<'male' | 'female', readonly number[]>>
+    readonly statureMm: Readonly<Record<'male' | 'female', readonly number[]>>
+    readonly values: Readonly<Record<string, Readonly<Record<'male' | 'female', readonly (readonly number[])[]>>>>
+  }
+  /** Sourced shapes of the face and throat: the adult soft-tissue profile angles (degrees), the thyroid cartilage ([mean, SD], degrees and mm) the eyeball's axial length by age (mm) and the lips' protrusion over Sn-Pg' ([mean, SD], mm). */
+  readonly faceShape: {
+    readonly angles: { readonly source: string; readonly reason: string } & Readonly<Record<'nasofrontal' | 'nasolabial' | 'mentolabial', Readonly<Record<'male' | 'female', number>>>>
+    readonly thyroid: { readonly source: string; readonly reason: string } & Readonly<Record<'angle' | 'breadth' | 'height', Readonly<Record<'male' | 'female', readonly number[]>>>>
+    readonly lipProtrusion: { readonly source: string; readonly reason: string; readonly upper: readonly number[]; readonly lower: readonly number[] }
+    readonly eyeAxialLength: { readonly sources: readonly string[]; readonly reason: string; readonly ages: readonly number[]; readonly mm: readonly number[] }
+  }
   readonly muscle: { readonly male: Readonly<Record<string, number>>; readonly female: Readonly<Record<string, number>>; readonly massOfBmi: Readonly<Record<'male' | 'female', number>> }
 }
 

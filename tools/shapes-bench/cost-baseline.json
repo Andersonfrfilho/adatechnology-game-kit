@@ -3886,26 +3886,6 @@
       "triangles": 47682,
       "materials": 7
     },
-    "characters/mannequin:tall_f": {
-      "draws": 116,
-      "triangles": 48390,
-      "materials": 7
-    },
-    "characters/mannequin:short_m": {
-      "draws": 116,
-      "triangles": 47984,
-      "materials": 7
-    },
-    "characters/mannequin:tall_m": {
-      "draws": 116,
-      "triangles": 48686,
-      "materials": 7
-    },
-    "characters/mannequin:teen_f": {
-      "draws": 116,
-      "triangles": 46168,
-      "materials": 7
-    },
     "characters/mannequin:teen_m": {
       "draws": 116,
       "triangles": 46470,
@@ -3916,27 +3896,7 @@
       "triangles": 47810,
       "materials": 7
     },
-    "characters/mannequin:elder_m": {
-      "draws": 116,
-      "triangles": 48184,
-      "materials": 7
-    },
-    "characters/mannequin:android_f": {
-      "draws": 116,
-      "triangles": 47602,
-      "materials": 7
-    },
-    "characters/mannequin:gynoid_f": {
-      "draws": 116,
-      "triangles": 47602,
-      "materials": 7
-    },
     "characters/mannequin:android_m": {
-      "draws": 116,
-      "triangles": 48134,
-      "materials": 7
-    },
-    "characters/mannequin:gynoid_m": {
       "draws": 116,
       "triangles": 48134,
       "materials": 7
@@ -3944,11 +3904,6 @@
     "characters/mannequin:weak_f": {
       "draws": 116,
       "triangles": 48114,
-      "materials": 7
-    },
-    "characters/mannequin:weak_m": {
-      "draws": 116,
-      "triangles": 48390,
       "materials": 7
     }
   }

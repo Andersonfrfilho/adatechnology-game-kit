@@ -1,6 +1,7 @@
 { "note": "Only numbers with an opened source (S#) in specs/027-corpo-com-anatomia/design/T0.1-referencia.md; figures marked [F?] or [est.] there are not here (see noRuler). Fractions are of standing stature H.", "sources": { "S1": "Winter, Biomechanics and Motor Control of Human Movement, 4th ed. 2009, ch. 4 (Fig 4.1 Drillis and Contini 1966; Tab 4.1 Dempster 1955), reproduction", "S3": "de Leva 1996, Adjustments to Zatsiorsky-Seluyanov segment inertia parameters, J Biomech 29(9):1223-1230", "S4": "ANSUR II public male and female CSV (4082 men, 1986 women); means computed by the reference author", "S6": "NASA/SP-2010-3407 Rev1, Human Integration Design Handbook, appendix B (active range of motion of astronaut applicants)", "S7": "CDC Public Use Dataset for Normal Joint Range of Motion (passive, n=674, ages 2-69, sexes pooled)", "S8": "Hendriks et al. 2020, supplementary table of AAOS normal ROM values (reproduction; the AAOS original was not opened)", "S9": "38 CFR 4.71a, note 2 of the general formula for the spine (regulatory normal values)", "S10": "McClure et al. 2001, J Shoulder Elbow Surg 10(3):269-277", "A2": "ANSUR II public male and female files (4082 men, 1986 women, US Army 2010-2012): mean, SD, percentiles and BMI class means computed from the individual records (anatomia/referencia-secoes.md, referencia-tracos-por-sexo.md)", "NIOSH05": "Zhuang and Bradtmiller 2005, J Occup Environ Hyg 2(11):567-576, Table VI (calliper, 2543 men, 1454 women)", "K16": "Kesterke et al. 2016, Biol Sex Differ 7:23, Table 3 (3D Facial Norms, 22-25 years, 222 men, 360 women)", "SN75": "Snyder, Spencer, Owings, Schneider 1975, UM-HSRI, Physical Characteristics of Children (via NIST), combined sexes", "SN77": "Snyder, Schneider, Owings, Reynolds, Golomb, Schork 1977, UM-HSRI-77-17, Anthropometry of Infants, Children, and Youths to Age 18 for Product Safety Design (via NIST anthrokids data1977), combined sexes, age bands 3.5-4.5, 7.5-8.5, 11.5-12.5", "Z08": "Zivicnjak et al. 2008, Coll Antropol 32(2):419-431, biiliocristal breadth", "S30": "CDC 2000 growth charts, stature-for-age, P50",
     "S31": "Sorkin JD, Muller DC, Andres R. Longitudinal change in height of men and women: implications for interpretation of the body mass index. Am J Epidemiol 1999;150(9):969-977",
-    "S32": "Mitchell WK et al. Sarcopenia, dynapenia, and the impact of advancing age on human skeletal muscle size and strength; a quantitative review. Front Physiol 2012;3:260" }, "lengths": [
+    "S32": "Mitchell WK et al. Sarcopenia, dynapenia, and the impact of advancing age on human skeletal muscle size and strength; a quantitative review. Front Physiol 2012;3:260",
+    "K16S": "Kesterke et al. 2016, Biol Sex Differ 7:23, Additional file 1 (13293_2016_76_MOESM1_ESM.docx), Tables S1-S6: means and SD by sex in the age bands 3-6, 7-12, 13-15, 16-18, 19-21, 22-25 (3D Facial Norms, US of European descent; zy-zy and go-go by spreading calliper, the rest 3dMD stereophotogrammetry); band mean ages and statures from Table 1 of the article (PMC4841054)", "LB80": "Legan and Burstone 1980, Soft tissue cephalometric analysis for orthognathic surgery, J Oral Surg 38(10):744-751: not opened; its lip norms read as quoted by Celebi, Tan, Gelgor, Colak, Ayyildiz 2013, Sci World J 2013:806203, PMC3606791, Table 1 (European-American norms after Legan and Burstone, sexes combined)", "AM08": "Anic-Milosevic, Lapter-Varga, Slaj 2008, Eur J Orthod 30(2):135-140 (PMID 18263886, abstract): soft-tissue profile angles of 52 men and 58 women aged 23-28, natural head position; the SD is not in the abstract", "T20": "Tabatabaee, Vasheghani Farahani, Alimohammadi, Shekarchi 2020, Med J Islam Repub Iran 34:130, Table 1 (PMC7787025): 100 thyroid cartilages (60 men, 40 women)", "G22": "Groot, Lissenberg-Witte, van Rijn, Hartong 2022, Surv Ophthalmol 67(2):342-352 (PMID 34116120, abstract): meta-analysis of the axial length of the eye, 21.8 mm at 3 years", "L09": "Lee, Klein, Klein, Quandt, Wong 2009, Arch Ophthalmol 127(1):88-93 (PMID 19139346, abstract): Beaver Dam Eye Study, axial length 23.86 mm at 64 years and younger; the sex difference is all stature" }, "lengths": [
   { "id": "upperArm", "fraction": 0.162, "landmark": "joint-centre", "population": "M", "source": "S3" },
   { "id": "forearm", "fraction": 0.1545, "landmark": "joint-centre", "population": "M", "source": "S3" },
   { "id": "thigh", "fraction": 0.2425, "landmark": "joint-centre", "population": "M", "source": "S3" },
@@ -419,6 +420,18 @@
         "male": {"mean": 125.9, "sd": 5.2},
         "female": {"mean": 118.2, "sd": 4.7}
       },
+      "tragionTopOfHead": {
+        "def": "ANSUR II tragiontopofhead: the tragion's height under the vertex, head in the Frankfurt plane (public CSV, 4082 men and 1986 women)",
+        "source": "A2",
+        "male": {"mean": 131.1, "sd": 6.2},
+        "female": {"mean": 126.5, "sd": 6.5}
+      },
+      "cranialBaseWidth": {
+        "def": "K16S cranial base width, tragion to tragion (Table S6, 22-25 years)",
+        "source": "K16S",
+        "male": {"mean": 147.14, "sd": 5.32},
+        "female": {"mean": 138.48, "sd": 4.97}
+      },
       "noseBreadth": {
         "def": "NIOSH05 nose breadth (alar), calliper; K16 alare-alare 36.0 / 32.4",
         "source": "NIOSH05",
@@ -436,6 +449,41 @@
         "source": "NIOSH05",
         "male": {"mean": 51.1, "sd": 4.2, "p1": 42, "p5": 44, "p50": 51, "p95": 58, "p99": 61},
         "female": {"mean": 48.0, "sd": 4.0, "p1": 40, "p5": 42, "p50": 48, "p95": 55, "p99": 58}
+      },
+      "lowerFaceHeight": {
+        "def": "K16S lower facial height, subnasale to gnathion (Table S6, 22-25 years)",
+        "source": "K16S",
+        "male": {"mean": 72.29, "sd": 5.26}, "female": {"mean": 66.45, "sd": 4.97}
+      },
+      "upperLipHeight": {
+        "def": "K16S upper lip height, subnasale to stomion (Table S6)",
+        "source": "K16S",
+        "male": {"mean": 22.03, "sd": 2.84}, "female": {"mean": 20.47, "sd": 2.53}
+      },
+      "lowerLipHeight": {
+        "def": "K16S lower lip height, stomion to sublabiale (Table S6)",
+        "source": "K16S",
+        "male": {"mean": 19.1, "sd": 2.93}, "female": {"mean": 17.69, "sd": 2.31}
+      },
+      "upperVermilion": {
+        "def": "K16S upper vermilion height, labiale superius to stomion (Table S6)",
+        "source": "K16S",
+        "male": {"mean": 7.64, "sd": 1.84}, "female": {"mean": 7.56, "sd": 1.37}
+      },
+      "lowerVermilion": {
+        "def": "K16S lower vermilion height, stomion to labiale inferius (Table S6)",
+        "source": "K16S",
+        "male": {"mean": 8.99, "sd": 2.18}, "female": {"mean": 8.88, "sd": 1.87}
+      },
+      "noseProtrusion": {
+        "def": "K16S nasal protrusion, subnasale to pronasale (Table S6)",
+        "source": "K16S",
+        "male": {"mean": 21.05, "sd": 1.94}, "female": {"mean": 19.88, "sd": 1.9}
+      },
+      "noseBridgeLength": {
+        "def": "K16S nasal bridge length, nasion to pronasale (Table S6)",
+        "source": "K16S",
+        "male": {"mean": 49.76, "sd": 3.68}, "female": {"mean": 47.3, "sd": 3.6}
       }
     },
     "child": {
@@ -446,6 +494,60 @@
       "reason": "SN75 (Snyder et al. 1975, 1975 US child survey, combined sexes, means in mm; null = table not read); stature = mean of the CDC 2000 male and female P50 (S30); waistBreadth and hipBreadth = SN77 (Snyder et al. 1977, the 1975-77 US child survey, combined sexes, means in mm), read at the landmarks of the adult rows they blend into: waist breadth at the umbilicus (feet together, as ANSUR II waistbreadth at the omphalion; SN75's waist breadth, 152/173/200, is 11 to 15 % narrower than the umbilicus breadth of the same children and is not the adult row's landmark) and hip breadth between the greater trochanters (ANSUR II hipbreadth, the widest over the trochanters); bicristal = Zagreb 2008 (Z08, Table 4) biiliocristal, mean of the sexes at exactly 4, 8 and 12 years: the paper's age cohorts are chronological (the cohort of 4 is 4.00 to 4.99 years, centred on 4.5), so the value at an exact age is the mean of the cohorts on either side (3 and 4, 7 and 8, 11 and 12; F 171.0, 200.25, 237.85; M 172.5, 203.3, 230.45), not the cohort of that age (175.0, 203.5, 238.5 were the cohorts, half a year older than the ages they stood at, while SN75 and SN77 bands are centred on the age); thighCirc = SN77 upper thigh circumference (at the gluteal furrow, the landmark of ANSUR thighcircumference); SN75's midThighCirc (kept: the line from the furrow to the lower thigh passes within 3 % of it at the mid station) is SN75's only thigh girth, \"Mid-thigh circumference\" (midway between the abdomen-thigh flexure crease and the knee), not the ANSUR thighcircumference at the gluteal furrow",
       "bmi": {"ages": [2, 4, 8, 12], "p5": [14.6, 13.9, 13.8, 14.8], "p50": [16.4, 15.4, 15.9, 18.0], "p95": [19.3, 17.4, 19.7, 24.0], "source": "CDC 2000 BMI-for-age charts (sexes read alike), P5, P50 and P95 at the ages of the child survey; values read from memory, NOT opened in T0.1 (about 0.5 BMI points of uncertainty), so they are declared bounds, not a cited ruler"},
       "values": {"headBreadth": [136.0, 141.0, null], "headLength": [179.0, 183.0, 187.0], "headCirc": [504.0, 521.0, 537.0], "neckCirc": [251.0, 275.0, 306.0], "bideltoid": [251.0, 298.0, 352.0], "chestBreadth": [176.0, 203.0, 235.0], "chestDepth": [123.0, 140.0, 165.0], "chestCirc": [517.0, 594.0, 704.0], "waistBreadth": [170.0, 204.0, 234.0], "hipBreadth": [187.0, 224.0, 266.0], "waistCirc": [486.0, 536.0, 611.0], "bicepsFlexed": [156.0, 177.0, 212.0], "midThighCirc": [280.0, 336.0, 410.0], "thighCirc": [309.0, 385.0, 456.0], "calfCirc": [207.0, 243.0, 290.0], "ankleCirc": [143.0, 161.0, 189.0], "handBreadth": [52.0, 63.0, 73.0], "bicristal": [171.8, 201.8, 234.2]}
+    },
+    "face": {
+      "source": "K16S",
+      "reason": "the face of the young by sex, the four age bands of K16S under 19 (3-6, 7-12, 13-15, 16-18): each value [mean, SD] in mm at the band's own mean age and mean stature, which the measures carry to the body's stature by the head exponent (estimates sections.headScale); over 18 the adult row (body.adult) holds. interpupillary is not a K16S measure: it is the mean of the outer and inner canthal widths (ex-ex and en-en; the pupil centred in the fissure), its SD the outer canthal width's",
+      "ages": {"male": [4.39, 9.49, 13.89, 17.43], "female": [4.38, 9.76, 13.79, 17.63]},
+      "statureMm": {"male": [1101, 1418, 1689, 1803], "female": [1092, 1417, 1618, 1665]},
+      "values": {
+        "bizygomatic": {"male": [[117.01, 5.94], [125.87, 7.81], [131.83, 6.89], [135.03, 6.76]], "female": [[113.2, 6.31], [123.04, 6.78], [129.25, 5.4], [130.55, 4.64]]},
+        "mandibularBreadth": {"male": [[83.32, 5.86], [92.37, 7.04], [98.84, 6.09], [100.96, 6.46]], "female": [[80.98, 5.64], [89.89, 6.77], [94.72, 5.86], [95.79, 6.63]]},
+        "faceHeight": {"male": [[98.02, 6.89], [108.18, 7.24], [119.73, 7.06], [125.52, 8.04]], "female": [[96.06, 5.46], [106.7, 6.8], [113.6, 6.78], [116.26, 5.46]]},
+        "lowerFaceDepth": {"male": [[114.95, 5.89], [128.32, 8.21], [141.2, 6.97], [146.74, 6.99]], "female": [[112.01, 5.65], [126.47, 7.88], [133.99, 5.61], [138.3, 5.41]]},
+        "midFaceDepth": {"male": [[106.9, 5.1], [117.6, 6.35], [126.13, 4.98], [131.58, 5.28]], "female": [[103.95, 4.72], [115.25, 5.66], [120.91, 4.19], [123.43, 3.86]]},
+        "upperFaceDepth": {"male": [[105.58, 5.12], [113.95, 6.19], [120.82, 4.84], [125.51, 5.07]], "female": [[102.63, 4.47], [110.98, 5.14], [116.23, 3.98], [118.23, 4.0]]},
+        "cranialBaseWidth": {"male": [[127.57, 4.49], [137.34, 6.77], [143.75, 6.5], [146.82, 5.37]], "female": [[123.0, 4.63], [133.01, 6.66], [138.27, 4.74], [139.22, 5.36]]},
+        "noseBreadth": {"male": [[27.97, 1.99], [30.75, 2.41], [34.1, 2.96], [36.32, 2.61]], "female": [[27.32, 1.78], [30.07, 2.64], [32.75, 2.11], [32.84, 2.46]]},
+        "noseLength": {"male": [[43.08, 4.24], [48.9, 4.72], [54.13, 3.59], [56.92, 4.45]], "female": [[42.52, 3.19], [48.63, 3.87], [53.2, 3.76], [53.9, 3.41]]},
+        "mouthWidth": {"male": [[37.06, 3.34], [42.13, 4.7], [45.58, 4.61], [48.59, 4.42]], "female": [[36.28, 3.69], [41.22, 3.89], [45.66, 3.74], [47.17, 3.57]]},
+        "interpupillary": {"male": [[52.63, 3.49], [57.15, 4.56], [59.94, 3.96], [61.0, 4.54]], "female": [[51.88, 3.66], [56.19, 4.17], [58.55, 3.62], [58.9, 3.99]]},
+        "lowerFaceHeight": {"male": [[57.56, 4.58], [62.31, 4.69], [68.62, 5.34], [72.24, 5.58]], "female": [[55.98, 3.97], [61.06, 4.75], [63.29, 5.11], [65.02, 4.86]]},
+        "upperLipHeight": {"male": [[18.25, 1.97], [19.31, 2.19], [21.02, 2.39], [22.05, 2.81]], "female": [[17.74, 1.79], [18.67, 2.17], [19.03, 2.13], [18.79, 2.72]]},
+        "lowerLipHeight": {"male": [[14.98, 2.52], [16.08, 2.34], [17.8, 2.79], [19.39, 2.07]], "female": [[14.54, 1.95], [16.18, 2.01], [16.81, 2.33], [17.64, 2.25]]},
+        "upperVermilion": {"male": [[6.47, 1.68], [7.14, 1.51], [8.17, 1.63], [7.77, 1.75]], "female": [[6.51, 1.34], [7.26, 1.48], [7.45, 1.44], [7.68, 1.45]]},
+        "lowerVermilion": {"male": [[6.91, 2.65], [7.87, 2.41], [9.09, 1.92], [9.92, 2.18]], "female": [[6.39, 2.14], [7.9, 1.73], [8.73, 2.1], [9.57, 1.99]]},
+        "noseProtrusion": {"male": [[14.62, 1.33], [17.02, 1.93], [19.59, 1.79], [21.17, 2.37]], "female": [[14.7, 1.39], [16.87, 1.8], [19.03, 1.82], [19.73, 2.35]]},
+        "noseBridgeLength": {"male": [[35.0, 3.96], [40.43, 4.31], [45.92, 3.36], [49.74, 4.33]], "female": [[34.38, 2.9], [40.47, 3.74], [45.63, 3.57], [46.01, 3.43]]}
+      }
+    },
+    "faceShape": {
+      "angles": {
+        "source": "AM08",
+        "reason": "adult soft-tissue profile angles, degrees: nasofrontal (glabella-nasion-nasal dorsum), nasolabial (columella-subnasale-labrale superius), mentolabial (labrale inferius-sublabiale-pogonion); the abstract gives the means by sex and p (0.030, 0.018, 0.019), not the SD",
+        "nasofrontal": {"male": 136.38, "female": 139.11},
+        "nasolabial": {"male": 105.42, "female": 109.39},
+        "mentolabial": {"male": 129.26, "female": 134.5}
+      },
+      "thyroid": {
+        "source": "T20",
+        "reason": "the thyroid cartilage, [mean, SD]: the angle between the laminae (degrees), the breadth of a lamina and its height (mm). The prominence stands out of the throat by the breadth times the cosine of half the angle, from the line of the laminae's back edges",
+        "angle": {"male": [83.8, 4.8], "female": [87.0, 3.7]},
+        "breadth": {"male": [39.2, 3.6], "female": [32.7, 4.0]},
+        "height": {"male": [28.2, 1.8], "female": [20.9, 2.2]}
+      },
+      "lipProtrusion": {
+        "source": "LB80",
+        "reason": "the lips' fronts in front of the subnasale-soft pogonion line (Sn-Pg'), [mean, SD] in mm: labrale superius 3 +/- 1, labrale inferius 2 +/- 1. The norm is of adults, sexes combined; no norm by sex or for children was opened, so the same millimetres hold for every body",
+        "upper": [3, 1],
+        "lower": [2, 1]
+      },
+      "eyeAxialLength": {
+        "sources": ["G22", "L09"],
+        "reason": "the eyeball's axial length in mm: 21.8 at 3 years (G22) and 23.86 in adults (L09, sexes alike at equal stature); between them the measures interpolate by age (no opened year-by-year table)",
+        "ages": [3, 18],
+        "mm": [21.8, 23.86]
+      }
     },
     "muscle": {
       "male": {"neckCirc": 1.0509, "bideltoid": 1.069, "chestCirc": 1.0809, "thighCirc": 1.0873, "calfCirc": 1.0632, "bicepsFlexed": 1.2012, "forearmFlexed": 1.1172, "buttockDepth": 1.03},
