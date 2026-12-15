@@ -417,14 +417,14 @@ function runBeside(plan: DrainPlan, point: PlumbingPoint, taken: readonly DrainO
   // clear of the furniture and the fittings, however far: only where no spot is, against one
   const obstacles = plan.obstacles ?? []
   const furnished = (): Near<DrainObstacle> => furnitureOf(plan)
-  const shaftAt = (storey: number, from: readonly [number, number], heights: readonly [number, number], reached: (spot: Spot) => boolean = () => true, clear: (spot: Spot) => boolean = () => true): Spot | undefined => {
+  const shaftAt = (storey: number, from: readonly [number, number], heights: readonly [number, number], reached: (spot: Spot) => boolean = () => true, clear: (spot: Spot) => boolean = () => true, onlyClear = false): Spot | undefined => {
     const fits = (s: Spot, off: readonly Near<DrainObstacle>[]): boolean => backed(plan, between(...heights), s, heights) && shaftFits(between(...heights), s, bore, heights, off) && reached(s)
     const spots = shaftSpots(storey, from)
     // what the shaft itself meets is asked before what the way to it does, which costs more
-    return pick(from, spots, (s) => fits(s, [run, furnished()]) && clear(s)) ?? pick(from, spots, (s) => fits(s, [run]))
+    return pick(from, spots, (s) => fits(s, [run, furnished()]) && clear(s)) ?? (onlyClear ? undefined : pick(from, spots, (s) => fits(s, [run])))
   }
   /** From `start` (at its height) down through the slab, level under it to a shaft of the storey below. */
-  const through = (head: Vec3[], from: readonly [number, number]): { points: Vec3[]; spot: Spot; clear: boolean } | undefined => {
+  const through = (head: Vec3[], from: readonly [number, number], onlyClear = false): { points: Vec3[]; spot: Spot; clear: boolean } | undefined => {
     // (what the drop through the slab already goes into no route leaves behind: it does not rule the others out)
     const drop: Vec3[] = [head[head.length - 1]!, [from[0], underY, from[1]]]
     const [under] = roomOf(drop, bore)
@@ -445,7 +445,7 @@ function runBeside(plan: DrainPlan, point: PlumbingPoint, taken: readonly DrainO
     }
     // under the slab no wall nor beam is cut: the shaft it can be reached from level, by legs long enough for a fitting at each end
     const fittable = (route: readonly Vec3[]): boolean => route.every((p, i) => i === 0 || Math.hypot(p[0] - route[i - 1]![0], p[2] - route[i - 1]![2]) >= bore)
-    const spot = shaftAt(floor - 1, from, [SUBFLOOR_Y, underY], (s) => fittable(legsTo(s)) && hits(level, legsTo(s), bore) === 0, (s) => clashes(avoidable, legsTo(s), bore) === 0)
+    const spot = shaftAt(floor - 1, from, [SUBFLOOR_Y, underY], (s) => fittable(legsTo(s)) && hits(level, legsTo(s), bore) === 0, (s) => clashes(avoidable, legsTo(s), bore) === 0, onlyClear)
     return spot ? { points: [...head, ...legsTo(spot)], spot, clear: clashes(avoidable, legsTo(spot), bore) === 0 && shaftFits(between(SUBFLOOR_Y, underY), spot, bore, [SUBFLOOR_Y, underY], [furnished()]) } : undefined
   }
   const down = (head: Vec3[], spot: Spot, shafts: DrainShaft[]): DrainRun => {
@@ -472,14 +472,15 @@ function runBeside(plan: DrainPlan, point: PlumbingPoint, taken: readonly DrainO
     const upper = shaftAt(floor, at, [y0, top])
     if (straight && (!upper || cost(at, straight) <= cost(at, upper) + SHAFT_DETOUR)) return down([[straight.u, top, straight.v]], straight, [shaftOf(plan, straight, bore, [SUBFLOOR_Y, top])])
     if (!upper) return null
-    const across = (from: Spot) => through([[from.u, top, from.v]], [from.u, from.v])
-    let head = upper, crossed = across(upper)
-    // the nearest shaft may have no way across clear of the furniture: one about as near may
-    if (!crossed?.clear) {
+    let head = upper, crossed = through([[upper.u, top, upper.v]], [upper.u, upper.v])
+    // the nearest shaft may have no way across clear of the furniture: the nearest one on another wall, about as near, may (one try a wall: a tower has thousands of spots)
+    if (crossed && !crossed.clear) {
+      const tried = new Set<DrainWall>([upper.wall])
       const others = shaftSpots(floor, at).filter((s) => cost(at, s) <= cost(at, upper) + SHAFT_DETOUR).sort((a, b) => cost(at, a) - cost(at, b))
       for (const other of others) {
-        if (!backed(plan, between(y0, top), other, [y0, top]) || !shaftFits(between(y0, top), other, bore, [y0, top], [run, furnished()])) continue
-        const way = across(other)
+        if (tried.has(other.wall) || !backed(plan, between(y0, top), other, [y0, top]) || !shaftFits(between(y0, top), other, bore, [y0, top], [run, furnished()])) continue
+        tried.add(other.wall)
+        const way = through([[other.u, top, other.v]], [other.u, other.v], true)
         if (!way?.clear) continue
         head = other
         crossed = way
