@@ -1082,6 +1082,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
    * Math.hypot of two numbers, the same bits: V8's builtin (max of the absolute values, Kahan sum of the squares of each over the max, square root times the max), written out so the
    * optimiser inlines it. The builtin is a call that boxes its arguments and its result, three heap numbers per vertex per frame.
    */
+  // hypotOfLegs (columnStage's push radius) repeats this arithmetic in place: change both together
   const hypot2 = (a: number, b: number): number => {
     const x = Math.abs(a)
     const y = Math.abs(b)

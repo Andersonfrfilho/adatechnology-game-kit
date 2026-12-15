@@ -84,8 +84,10 @@ export const thighContactOf = (THREE: Three, rings: readonly Ring[], press: numb
  * `hipL`, `hipR` the hip nodes' matrices this frame; each hip's frames are made here, once a frame.
  */
 export const pressThighs = (contact: ThighContact, thighSide: Int8Array, out: Float32Array, pelvisInverse: THREE_NS.Matrix4, hipL: THREE_NS.Matrix4, hipR: THREE_NS.Matrix4): void => {
-  const [frameL, frameR] = contact.hipFrames
-  const [toL, toR] = contact.toHips
+  const frameL = contact.hipFrames[0]
+  const frameR = contact.hipFrames[1]
+  const toL = contact.toHips[0]
+  const toR = contact.toHips[1]
   frameL.copy(pelvisInverse).multiply(hipL)
   toL.copy(frameL).invert()
   frameR.copy(pelvisInverse).multiply(hipR)

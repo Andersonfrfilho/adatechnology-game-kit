@@ -19,6 +19,7 @@ Fontes que os revisores especialistas (`.claude/agents/`) usam para julgar o kit
 - Feix, T. et al. "The GRASP Taxonomy of Human Grasp Types", *IEEE Transactions on Human-Machine Systems* (2016): o tipo de pegada de cada objeto.
 - NASA-STD-3001 / *Man-Systems Integration Standards* (NASA-STD-3000), vol. I, cap. 3: antropometria e alcance.
 - Fleisig, G. S. et al. "Kinetics of baseball pitching with implications about injury mechanisms", *American Journal of Sports Medicine* 23 (1995): as fases do arremesso por cima (preparação, armar, aceleração, soltura, seguimento) e as posições do ombro e do cotovelo em cada uma (TA.5.0).
+- Mogale, N.; Sonenblum, S. E. et al. "A novel approach for quantitative imaging of the seated anatomy of the buttocks using ultrasound and MRI", *Frontiers in Physics* 11:1209538 (2023): espessura do tecido sob a tuberosidade isquiática sentado (5,39 ± 0,93 cm sem carga), o limite do glúteo pendurado sob a coxa flexionada (`mannequin-gluteal-flexion`).
 - Williams, R. *The Animator's Survival Kit*; Thomas, F.; Johnston, O. *The Illusion of Life*: peso, antecipação, arco e tempo do movimento.
 - Repositórios e dados: OpenSim (`github.com/opensim-org/opensim-core`, modelos musculoesqueléticos); CMU Graphics Lab Motion Capture Database
   (`mocap.cs.cmu.edu`, captura real para comparar trajetórias).

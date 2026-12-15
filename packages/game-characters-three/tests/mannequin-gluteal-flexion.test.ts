@@ -16,8 +16,8 @@ import type { CrotchBody, LimitSurface } from './helpers/crotch-measure'
  * - no crease or cusp: the gluteal surface turns no sharper in the pose than the same body's at rest (`glutealTurn`);
  * - no crossing: no two triangles of the limit surface over the buttock cross.
  *
- * Asserted: the hang and the crossings. The turn is read and printed (GLUTEAL_TABLE=1), not asserted: with the rigid thigh it passes the rest pose's by 0.3 to 5 deg/cm on the row
- * (virilha-pr0c), against 4 to 15 times it before.
+ * Asserted: the hang, the crossings and the turn's excess over the rest pose, capped at today's (TURN_OVER_REST): with the rigid thigh it passes the rest pose's by up to 5.1 deg/cm
+ * on the row (virilha-pr0c, mostly one leg bent), against 4 to 15 times the rest before. The list only shrinks.
  * On HEAD f07925ef6 the crotch ring and 20 cm of thigh under it took 0.58 to 0.97 of the hip's flexion (the pelvis's hold, 1 - smooth(|x| / 1.6 hx), let go over 2.4 hips-to-crotch drops
  * of radius from the hips' side axis), so the back and the inside of the thigh lagged: at 90 degrees the skin hung 7.9 to 9.8 cm below the underside in the adults (4.3 in the child), 9.1
  * to 11.8 at 120, and the buttock turned 13 to 35 deg/cm at 45 and 90 degrees against 8.2 to 10.6 at rest in the adults (53 to 137 at 120).
@@ -35,6 +35,39 @@ const IT_UNLOADED = 0.0539
 const IT_UNLOADED_SD = 0.0093
 const HANG_MAX = IT_UNLOADED + IT_UNLOADED_SD
 const REFERENCE_STATURE = { male: 1.7585, female: 1.6266 } as const
+/**
+ * The gluteal turn above the same body's rest turn accepted today, deg/cm, by `body pose` (absent: none above the rest), measured 2026-12-15 on the rigid thigh (virilha-pr0c) and rounded up
+ * to the table's 0.1. Known debt: the buttock creases over the bent thigh more than at rest, most with one leg bent (the shared groin turns with half of each hip). Each value only goes down.
+ */
+const TURN_OVER_REST: Readonly<Record<string, number>> = {
+  'child one leg 90': 1.9,
+  'child one leg 115': 3.3,
+  'thin_f one leg 90': 1.6,
+  'thin_f one leg 115': 2.2,
+  'average_f flexion 120': 0.4,
+  'average_f one leg 90': 3.1,
+  'average_f one leg 115': 4.1,
+  'full_f flexion 120': 0.6,
+  'full_f one leg 115': 0.5,
+  'strong_f flexion 120': 1.6,
+  'strong_f one leg 90': 2.1,
+  'strong_f one leg 115': 2.6,
+  'thin_m flexion 120': 0.6,
+  'thin_m one leg 90': 1.9,
+  'thin_m one leg 115': 2.4,
+  'average_m flexion 90': 0.3,
+  'average_m flexion 120': 0.7,
+  'average_m one leg 90': 4.3,
+  'average_m one leg 115': 5.0,
+  'full_m flexion 120': 0.1,
+  'full_m one leg 115': 0.3,
+  'strong_m flexion 90': 0.2,
+  'strong_m flexion 120': 1.4,
+  'strong_m one leg 90': 2.5,
+  'strong_m one leg 115': 3.6,
+}
+/** The turn printed to 0.1 deg/cm; a value at the cap may read up to this much above it unrounded. */
+const TURN_RESOLUTION = 0.1
 /** The flexions of the guard, degrees, both hips. */
 const FLEXIONS = [45, 90, 120]
 
@@ -177,6 +210,7 @@ describe('the buttock follows the bent hip', () => {
       if (process.env.GLUTEAL_TABLE) console.log(`GLUTEAL ${id} ${label} hang ${(hang.value * 100).toFixed(2)} cm (max ${(hangMax * 100).toFixed(2)}) turn ${turn.value.toFixed(1)} (rest ${restTurn.toFixed(1)}) crossed ${crossed}`)
       expect(hang.value, `${label}: skin hanging under the thigh's underside at (${hang.x.toFixed(3)}, ${hang.y.toFixed(3)}, ${hang.z.toFixed(3)})`).toBeLessThanOrEqual(hangMax)
       expect(crossed, `${label}: crossing triangles over the buttock`).toBe(0)
+      expect(turn.value - restTurn, `${label}: the buttock turns sharper over the rest pose than today's at (${turn.x.toFixed(3)}, ${turn.y.toFixed(3)})`).toBeLessThanOrEqual((TURN_OVER_REST[`${id} ${label}`] ?? 0) + TURN_RESOLUTION)
     }
     b.dispose()
   }, 120_000)
