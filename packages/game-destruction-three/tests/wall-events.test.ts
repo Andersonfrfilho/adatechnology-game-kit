@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import { kitOriginOf } from '@adatechnology/game-contracts'
 import { describe, expect, it } from 'vitest'
 import { createVfx } from '@adatechnology/game-vfx'
+import { MATERIALS } from '@adatechnology/game-destruction'
+import { CRATER_SIZE } from '../src/crater-look'
 import { createDestructionRenderer } from '../src/renderer'
 import { FakeWorld, partState } from './fake-world'
 import { physicsOption } from './setup-physics'
@@ -38,7 +40,9 @@ describe('spall', () => {
     expect(patch.renderOrder).toBe(1)
     expect((patch.material as THREE.MeshBasicMaterial).transparent).toBe(false)
     expect(patch.position.z).toBeGreaterThan(0.1)
-    expect(patch.scale.x).toBeCloseTo(Math.sqrt(0.0113 / Math.PI), 6)
+    // as large as the world says, a little larger by the shot (crater-look.ts)
+    expect(patch.scale.x).toBeGreaterThanOrEqual(Math.sqrt(0.0113 / Math.PI) * CRATER_SIZE[0] - 1e-9)
+    expect(patch.scale.x).toBeLessThanOrEqual(Math.sqrt(0.0113 / Math.PI) * CRATER_SIZE[1] + 1e-9)
     expect(renderer.stats().decals).toBe(1)
     renderer.restore('o1')
     expect(wall.children).toHaveLength(0)
@@ -99,7 +103,8 @@ describe('the mark of a round by material', () => {
     const rim = mesh.children.find((c) => c.renderOrder === 1) as THREE.Mesh
     expect(rim).toBeDefined()
     expect((rim.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xc99e6a)
-    expect(rim.scale.x).toBeCloseTo(0.009 * 1.5, 4)
+    expect(rim.scale.x).toBeGreaterThanOrEqual(0.009 * 1.5 * CRATER_SIZE[0] - 1e-9)
+    expect(rim.scale.x).toBeLessThanOrEqual(0.009 * 1.5 * CRATER_SIZE[1] + 1e-9)
     expect(mesh.children.some((c) => c.renderOrder === 2)).toBe(true)
   })
 
@@ -121,7 +126,26 @@ describe('the mark of a round by material', () => {
     const small = piece('brick', 0xb04a30)
     small.world.emit({ type: 'hole', object: 'o1', part: 'p', hole: { point: [0, 0, 0.025], normal: [0, 0, 1], diameter: 0.004, through: false }, worldPoint: [0, 0, 0.025] })
     small.renderer.update(0.016)
-    expect(2 * (small.mesh.children.find((c) => c.renderOrder === 1) as THREE.Mesh).scale.x).toBeCloseTo(0.024, 4)
+    const least = 2 * (small.mesh.children.find((c) => c.renderOrder === 1) as THREE.Mesh).scale.x
+    expect(least).toBeGreaterThanOrEqual(0.024 - 1e-9)
+    expect(least).toBeLessThanOrEqual(0.024 * CRATER_SIZE[1] + 1e-9)
+  })
+
+  it('a plastered pillar whose plaster a drawing breaks itself still shows the crater the round knocked out of the concrete under it, ragged (bugs-rua R34)', () => {
+    const { world, renderer, mesh } = piece('concrete', 0xcfc6b8)
+    // the kit's concrete: it craters (`hits.ballistic.crater`) where it is bare, and its inside is grey
+    world.materials.set('concrete', MATERIALS.find((m) => m.id === 'concrete')!)
+    // the house's breach draws the plaster coming off this part (`drawnSpalls`); the part is coated, so the world breaks no crater of its own in the concrete
+    mesh.userData.drawnSpalls = ['p']
+    world.coats.set('o1/p', [{ material: 'plaster', thickness: 0.02, faces: 'both' } as never])
+    world.emit({ type: 'hole', object: 'o1', part: 'p', hole: { point: [0, 0, 0.025], normal: [0, 0, 1], diameter: 0.0079, through: false }, worldPoint: [0, 0, 0.025] })
+    renderer.update(0.016)
+    const crater = mesh.children.find((c) => c.renderOrder === 1) as THREE.Mesh | undefined
+    expect(crater, 'a crater of broken concrete under the hole').toBeDefined()
+    expect(crater!.geometry).not.toBeInstanceOf(THREE.CircleGeometry)
+    // the concrete's own grey, a shade lighter, never the brick's orange
+    const color = (crater!.material as THREE.MeshBasicMaterial).color
+    expect(Math.abs(color.r - color.b)).toBeLessThan(0.1)
   })
 
   it('an opaque body draws no crack lines (its damage is chips, holes and dents); glass cracks as far as the event says, in white', () => {
