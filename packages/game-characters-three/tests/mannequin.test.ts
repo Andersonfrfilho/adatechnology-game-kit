@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { HAIR_STYLES, MANNEQUIN_COLORS, createMannequin } from '../src/mannequin'
 import type { Mannequin } from '../src/mannequin'
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 
 /**
  * The anatomical mannequin (spec 027 T1.3b): generated only from the pure skeleton. One node per joint with the joint's name and position, bodies of the extremes build, no

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { createMannequin } from '../src/mannequin'
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 
 /**
  * The inner thigh line seen from the front (spec 027, owner point: the "shorts hem"). Measured on the pelvis skin of the row of nine bodies at rest (bugs-prints golpe-antebraco/

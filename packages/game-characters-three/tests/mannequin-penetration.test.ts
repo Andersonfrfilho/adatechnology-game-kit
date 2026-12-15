@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createMannequin, penetrationsOf } from '../src/mannequin'
 import type { Penetration } from '../src/mannequin'
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 
 /**
  * The arms and hands never pass through the body (spec 027, owner point): every vertex of the upper arms, forearms, palms and fingers is tested against every piece that is not

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { createMannequin } from '../src/mannequin'
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 
 /**
  * The dark core of the thoracic joint (`joint:thoracic`) sits inside the skin, at rest and in every sampled frame of every demo sequence, by at least CORE_MARGIN. It was drawn from the

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { MANNEQUIN_COLORS, createMannequin } from '../src/mannequin'
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 
 /**
  * No dark cap on a shared skin seam (revisor-z-fighting, PR #846: a dotted line round the trunk at about 0.98 m). Where two skin pieces share a ring of vertices (the lower trunk's

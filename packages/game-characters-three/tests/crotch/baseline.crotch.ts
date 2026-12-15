@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { it } from 'vitest'
 
-import { MANNEQUIN_ROW } from '../../src/testing'
+import { MANNEQUIN_ROW } from '../helpers/mannequin-row'
 import { azimuthAt, azimuthLevels, columnTurning, crotchBody, dihedralSplit, frontColumns, gapAt, junctionTurning, spacing } from '../helpers/crotch-measure'
 
 /**

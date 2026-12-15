@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { createMannequin } from '../src/mannequin'
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 
 /**
  * No joint ever goes round or beyond its range (spec 027, owner point: "the head must never turn 360 degrees"): in every frame of every demo sequence, on four bodies, the

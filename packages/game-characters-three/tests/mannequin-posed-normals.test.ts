@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { createMannequin } from '../src/mannequin'
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 
 /**
  * The posed lower trunk recomputes only what the pose changes (mannequin.ts, `posedNormals` and `posedBounds`). Its normals must be the ones a whole recompute gives, bit for bit,

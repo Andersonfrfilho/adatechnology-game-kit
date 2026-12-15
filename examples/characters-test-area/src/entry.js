@@ -3,7 +3,7 @@
 // Aim at a body and click to shoot it with the tool in hand; the bench "Hit" button fires the chosen load at the body you shot last. The 13 undead types stand in the back row,
 // the professions in the front row and the five in the lane are the first five professions; the crowd stands in the east field and is filled by the bench.
 import { createCharacters } from '@adatechnology/game-characters'
-import { createPeoplePack, PROFESSIONS } from '@adatechnology/game-characters-people'
+import { AGE_PRESETS, createPeoplePack, PROFESSIONS } from '@adatechnology/game-characters-people'
 import { bloodLookOfAge } from '@adatechnology/game-characters-three'
 import { BODY_MATERIAL_DEF, CHARACTERS_AREA_ID, MANNEQUIN_AREA_ID, createCharactersTestModule, createMannequinTestModule, registerBodyMaterial } from '@adatechnology/game-characters-three/testing'
 import { UNDEAD_TYPES, createUndead, createUndeadPack, getUndeadAge } from '@adatechnology/game-characters-undead'
@@ -39,7 +39,7 @@ export function loadInto(room, options = {}) {
   registerBodyMaterial(/** @type {{ readonly materials: Map<string, unknown> }} */ (/** @type {unknown} */ (room.world)))
   const report = room.loadModule(createModule({ fluids: room.fluids, film: room.film, ...options, locale: lang }))
   // the anatomical mannequin (spec 027): its own area beside the characters, opened with `?area=mannequin_area`; the checks reach it as `window.__mannequin`
-  const mannequin = createMannequinTestModule({ locale: lang })
+  const mannequin = createMannequinTestModule({ locale: lang, child: AGE_PRESETS.find((preset) => preset.id === 'child') })
   room.loadModule(mannequin)
   globalThis.__mannequin = mannequin
   room.openArea(new URLSearchParams(globalThis.location?.search ?? '').get('area') === MANNEQUIN_AREA_ID ? MANNEQUIN_AREA_ID : CHARACTERS_AREA_ID)

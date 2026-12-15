@@ -2,7 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 import { crestTurning, crotchBody } from './helpers/crotch-measure'
 import { namedMesh, posedAt } from './helpers/lower-trunk-profile'
 

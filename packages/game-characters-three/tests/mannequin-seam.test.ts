@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { createMannequin } from '../src/mannequin'
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 
 /**
  * The seam between the lower trunk and the thoracic piece (the lowest ribs, at the thoracic joint): the lower trunk's top ring and the thoracic piece's bottom ring are the same ring

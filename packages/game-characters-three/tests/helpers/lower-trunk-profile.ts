@@ -3,7 +3,7 @@ import * as THREE from 'three'
 
 import { createMannequin } from '../../src/mannequin'
 import type { Mannequin } from '../../src/mannequin'
-import type { MANNEQUIN_ROW } from '../../src/testing'
+import type { MANNEQUIN_ROW } from './mannequin-row'
 
 /** What the shading guards of the lower trunk read: the built body at rest, its skin mesh, and the profile of its front on a vertical plane. */
 const { bodyMeasuresOf, buildSkeleton, createPose, createPosedSkeleton, poseSkeleton } = pure

@@ -2,7 +2,8 @@ import { createTestRoom } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { MANNEQUIN_AREA_ID, MANNEQUIN_ROW, createMannequinTestModule } from '../src/testing'
+import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
+import { CHILD_PRESET, MANNEQUIN_ROW } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
 
 const stubRenderer = (): THREE.WebGLRenderer => {
@@ -16,7 +17,7 @@ describe('mannequin area', () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false })
-    const module = createMannequinTestModule({ locale: 'en' })
+    const module = createMannequinTestModule({ locale: 'en', child: CHILD_PRESET })
     const report = room.loadModule(module as never)
     expect(report.problems).toEqual([])
     room.openArea(MANNEQUIN_AREA_ID)

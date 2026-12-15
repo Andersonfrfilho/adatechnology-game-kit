@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createMannequin } from '../src/mannequin'
 import type { Mannequin } from '../src/mannequin'
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 import { maxTurningDegrees, profileOf, range } from './support/silhouette'
 
 /**

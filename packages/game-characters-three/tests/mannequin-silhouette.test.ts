@@ -1,7 +1,7 @@
 import { ANTHROPOMETRY_REFERENCE, skeleton as pure } from '@adatechnology/game-characters'
 import { describe, expect, it } from 'vitest'
 
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 import { OUTLINE_STEP, bodyOutline, turningPoints } from './helpers/silhouette-outline'
 import type { BodyOutline, Extremum } from './helpers/silhouette-outline'
 

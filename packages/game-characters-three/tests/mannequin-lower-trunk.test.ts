@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createMannequin } from '../src/mannequin'
 import type { Mannequin } from '../src/mannequin'
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 
 /**
  * The lower trunk (spec 027, the skin's lower trunk): the trunk from the lowest ribs, the pelvis and both thighs down to the knees are ONE branching surface, skinned to the

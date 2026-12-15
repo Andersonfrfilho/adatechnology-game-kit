@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import { measureFrames } from '../../game-test-room/tests/alloc/frame-alloc'
 import { createMannequin } from '../src/mannequin'
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 
 /**
  * `apply` runs every frame for every mannequin on screen (CLAUDE.md §15: no allocation per frame): the skinning of the lower trunk, its normals and the shared normals of the seam

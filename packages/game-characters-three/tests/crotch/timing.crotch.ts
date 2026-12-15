@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { it } from 'vitest'
 
 import { createMannequin } from '../../src/mannequin'
-import { MANNEQUIN_ROW } from '../../src/testing'
+import { MANNEQUIN_ROW } from '../helpers/mannequin-row'
 
 /**
  * The cost of the lower trunk of the 9 bodies (spec 027 phase 0, plano-virilha.md section 6.1; rules section 15: valid only with the machine's 1-minute load under 4, which is written beside every

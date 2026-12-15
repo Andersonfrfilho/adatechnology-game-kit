@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { createMannequin } from '../src/mannequin'
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 
 /**
  * `dispose()` releases what the mannequin put on the GPU (CLAUDE.md §8): every geometry and every material of every piece (skin, joints, face, hair, the reading layers) fires

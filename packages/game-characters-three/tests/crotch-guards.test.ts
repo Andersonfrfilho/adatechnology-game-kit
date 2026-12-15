@@ -1,7 +1,7 @@
 import { ANTHROPOMETRY_REFERENCE } from '@adatechnology/game-characters'
 import { describe, expect, it } from 'vitest'
 
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 import {
   FOLD_BELOW_CROTCH,
   FOLD_TOLERANCE,

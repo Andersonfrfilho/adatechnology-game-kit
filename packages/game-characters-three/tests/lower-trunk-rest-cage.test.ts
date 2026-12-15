@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { cageFaces } from '../src/mannequin/pelvis-topology'
-import { MANNEQUIN_ROW } from '../src/testing'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 import { namedMesh, posedAt } from './helpers/lower-trunk-profile'
 
 /**

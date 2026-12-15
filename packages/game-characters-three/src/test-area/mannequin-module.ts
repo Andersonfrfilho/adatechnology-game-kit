@@ -1,5 +1,4 @@
 import { ANTHROPOMETRY_REFERENCE, skeleton as pure } from '@adatechnology/game-characters'
-import { AGE_PRESETS } from '@adatechnology/game-characters-people'
 import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableModule } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
@@ -12,15 +11,15 @@ export const MANNEQUIN_AREA_ID = 'mannequin_area'
 
 /**
  * The bodies of the row, all from data: the adult median stature of each sex (`ANTHROPOMETRY_REFERENCE.body.referenceStatureMm`), the thinnest build the sections accept (the lowest sourced BMI of the sex), the normal-class build 1, the obese end of the table (its top class centre) and a strong body at build 1; a child from the middle of the child preset of the people
- * catalogue. Stature in metres; `build` moves girths and mass only.
+ * catalogue, which the composition layer passes in (`MannequinTestOptions.child`). Stature in metres; `build` moves girths and mass only.
  */
-const childPreset = AGE_PRESETS.find((preset) => preset.id === 'child')!
+export type MannequinChild = { readonly heightMetres: readonly [number, number]; readonly build: readonly [number, number] }
 const middle = (range: readonly [number, number]): number => (range[0] + range[1]) / 2
 const { bmi: BMI_TABLE, referenceStatureMm: MEDIAN_STATURE_MM } = ANTHROPOMETRY_REFERENCE.body
 const THINNEST = { male: pure.buildOfBmi(BMI_TABLE.floor.male, 'male'), female: pure.buildOfBmi(BMI_TABLE.floor.female, 'female') } as const
 const FULLEST = { male: pure.buildOfBmi(BMI_TABLE.classCentres.male[3]!, 'male'), female: pure.buildOfBmi(BMI_TABLE.classCentres.female[3]!, 'female') } as const
 const adult = (id: string, sex: 'male' | 'female', build: number, muscularity: 'weak' | 'medium' | 'strong') => ({ id, stature: MEDIAN_STATURE_MM[sex] / 1000, sex, age: 30, build, muscularity }) as const
-export const MANNEQUIN_ROW = [
+export const mannequinRowOf = (childPreset: MannequinChild) => [
   { id: 'child', stature: middle(childPreset.heightMetres), sex: 'male', age: 6, build: middle(childPreset.build), muscularity: 'medium' },
   adult('thin_f', 'female', THINNEST.female, 'medium'),
   adult('average_f', 'female', 1, 'medium'),
@@ -31,12 +30,13 @@ export const MANNEQUIN_ROW = [
   adult('full_m', 'male', FULLEST.male, 'medium'),
   adult('strong_m', 'male', 1, 'strong'),
 ] as const
-export type MannequinBodyId = (typeof MANNEQUIN_ROW)[number]['id']
-const measuresOfBody = (body: (typeof MANNEQUIN_ROW)[number]): pure.BodyMeasures => pure.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity })
+export type MannequinBody = ReturnType<typeof mannequinRowOf>[number]
+export type MannequinBodyId = MannequinBody['id']
+const measuresOfBody = (body: MannequinBody): pure.BodyMeasures => pure.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity })
 /** The build class the row names a body by: the thin and full ends of the table, the normal class between them; the child is its own class. */
-const buildClassOf = (body: (typeof MANNEQUIN_ROW)[number]): string => (body.id === 'child' ? 'child' : body.id.startsWith('thin') ? 'thin' : body.id.startsWith('full') ? 'full' : 'medium')
+const buildClassOf = (body: MannequinBody): string => (body.id === 'child' ? 'child' : body.id.startsWith('thin') ? 'thin' : body.id.startsWith('full') ? 'full' : 'medium')
 /** The label under a body, three lines: stature, sex and build class; muscularity and the build factor; BMI and mass (mass over stature squared, and the mass itself). */
-export const bodyLabel = (body: (typeof MANNEQUIN_ROW)[number]): [string, string, string] => {
+export const bodyLabel = (body: MannequinBody): [string, string, string] => {
   const m = measuresOfBody(body)
   return [`${body.stature.toFixed(2)} m  ${body.sex === 'male' ? 'M' : 'F'}  build ${buildClassOf(body)}`, `muscle ${body.muscularity}  (build x ${body.build.toFixed(2)})`, `BMI ${(m.mass / (m.stature * m.stature)).toFixed(1)}  mass ${m.mass.toFixed(0)} kg`]
 }
@@ -59,7 +59,11 @@ const TEXT = {
   'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', sequence: 'Sequência', body: 'Corpo no palco', hair: 'Cabelo', speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência' },
 } as const
 
-export type MannequinTestOptions = { readonly locale?: string }
+export type MannequinTestOptions = {
+  readonly locale?: string
+  /** The child preset of the people catalogue (`AGE_PRESETS`, id `child`): the ranges the child of the row is taken from. */
+  readonly child: MannequinChild
+}
 export type MannequinTestModule = TestableModule & {
   /** For the room page and the checks: pauses at `seconds` of the sequence. */
   seek(seconds: number): void
@@ -92,7 +96,8 @@ export type MannequinTestModule = TestableModule & {
  * The anatomical mannequin area (spec 027 T1.3c): a row of mannequins of the extremes at rest, and a stage where one plays the demo sequences (`game-characters` skeleton
  * `DEMO_SEQUENCES` plus the sweep of every joint) in a loop with a caption. The reading layers are the bench's layers. Everything drawn comes from the pure skeleton.
  */
-export function createMannequinTestModule(options: MannequinTestOptions = {}): MannequinTestModule {
+export function createMannequinTestModule(options: MannequinTestOptions): MannequinTestModule {
+  const MANNEQUIN_ROW = mannequinRowOf(options.child)
   const text = TEXT[(options.locale ?? 'pt-BR') as keyof typeof TEXT] ?? TEXT['pt-BR']
   const settings = { sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: 'none' as HairStyle, speed: 1, time: 0, paused: false }
   let host: ModuleHost | null = null
