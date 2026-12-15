@@ -6,7 +6,7 @@ const MAX_SAMPLES = 120
 const SAMPLES_PER_SECOND = 60
 
 /**
- * How far from its own vertical axis any joint or segment end of the body goes over every demo sequence (and the sweep of every joint), metres, read from the pure
+ * How far from its own vertical axis any joint or segment end of the body goes over every animation of the catalogue (`bodyAnimationsOf`: the demo sequences, the ported clips and the sweep of every joint), metres, read from the pure
  * skeleton by posing it through the sequences. Radial, so it holds for any yaw the checks turn the bodies to. The skin is not in it: the mannequin adds its own thickness.
  */
 export function jointReachOf(skeleton: pure.Skeleton): number {
@@ -18,7 +18,7 @@ export function jointReachOf(skeleton: pure.Skeleton): number {
       reach = Math.max(reach, Math.hypot(posed.position[i * 3]!, posed.position[i * 3 + 2]!), Math.hypot(posed.end[i * 3]!, posed.end[i * 3 + 2]!))
     }
   }
-  for (const sequence of [...pure.DEMO_SEQUENCES, pure.jointSweeps(skeleton)]) {
+  for (const sequence of pure.bodyAnimationsOf(skeleton)) {
     const compiled = pure.compileSequence(skeleton, sequence)
     const samples = Math.min(MAX_SAMPLES, Math.ceil(sequence.duration * SAMPLES_PER_SECOND))
     for (let k = 0; k <= samples; k++) {
