@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unused-vars -- port of the team's closure: dead locals and shapes stay as delivered */
-import { assemblyPart, getAssembly } from '@adatechnology/game-destruction';
+import { MATERIALS, assemblyPart, getAssembly } from '@adatechnology/game-destruction';
 import { partShapeSize } from '@adatechnology/game-contracts';
 import { CAGED_ROLES, DENSITY, MEMBER_CAGE, cageResidualCapacity, toDestructibleSpec, withWindowApertures } from '@adatechnology/game-floorplan-structure';
 import type * as THREE_NS from 'three';
@@ -31,6 +31,11 @@ const FACE_THICKNESS = 0.02;
 type PieceBar = { readonly from: readonly number[]; readonly to: readonly number[]; readonly radius: number } | TimberBar;
 /** Points a side a roof patch samples the drawn roof at, to lay itself on the tiles (`onDrawnRoof`). */
 const DRAWN_SAMPLES = 5;
+/** The finishes the house lays as a coat of plaster (a rendered face, its roughcast): a masonry or concrete part drawn with one is covered with it. */
+const COAT_FINISHES = new Set(['plaster', 'roughcast']);
+/** The assembly whose coat a rendered face is (the house's plastered brick wall): one coat for the walls and for the pillars, beams and slabs drawn rendered like them. */
+const RENDERED_ASSEMBLY = 'brick_wall_plastered';
+const MASONRY = new Set(MATERIALS.filter(m => m.tags?.includes('masonry')).map(m => m.id));
 
 export function installDestructionPieces(K: Kernel, shared: Shared): void {
   const { THREE, floorAtY, pieceRecord } = K;
@@ -322,6 +327,11 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           for (const e of view.panels) { const p = Object.assign({}, e, { meshes: (meshes.get(e.id) || []).length, extra: false }) as HouseStructurePart, pc = shared.ctx.pieces.get(e.id); if (pc) for (const k of ['contains', 'explodes', 'tags', 'form', 'thickness', 'fill']) if (pc[k] != null && p[k] == null) p[k] = pc[k]; parts.push(p); byId.set(p.id, p); }
           supports.splice(0, supports.length, ...supports.filter(s => !gone.has(s.part) && !gone.has(s.on)), ...view.supports.filter(s => byId.has(s.part) && (byId.has(s.on) || s.on === 'ground')).map(a => Object.assign({}, a)));
         }
+        /** Whether the house draws `id` with a coat of plaster (`COAT_FINISHES`): its own ranges, or for a pillar with none those of the wall it is drawn in (`drawnIn`). Merged meshes are named `group/finish[/piece]`. */
+        const drawnRendered = (id: string): boolean => {
+          const own = meshes.get(id), items = own?.length ? own : meshes.get(shared.ctx.drawnIn?.get(id) ?? '') ?? [];
+          return items.some(it => !!it.mesh && COAT_FINISHES.has(it.mesh.name.split('/')[1] ?? ''));
+        };
         const structure: HouseStructure = {
           ...E0, system: (r0.construction && r0.construction.system) || 'masonry', parts, supports, unheld, levels: (E0.levels || []).slice(), elevation: E0.elevation || 0, byId,
           meshesOf: (id: string) => meshes.get(id) || [],
@@ -375,6 +385,11 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
                 return assemblyPart(pc.assembly, { id: pc.id, width: alongU ? u1 - u0 : v1 - v0, height: pc.y1 - pc.y0, position: sp.position, ...(alongU ? {} : { rotation: [0, Math.PI / 2, 0] }), ...(sp.structure ? { structure: sp.structure } : {}), extra: { mass: sp.mass } });
               } catch (e) { return sp; } // an assembly the registry does not know stays a plain box
             });
+            // a masonry or concrete part drawn rendered is covered with that coat in the destruction world too, as the walls are by their assembly: a shot takes the plaster
+            // off before it reaches the concrete or the brick (bugs-rua R34: the gate's pillars, the pillars in the walls, the bond beams and a balcony slab broke as bare
+            // concrete under the plaster drawn on them)
+            const coat = getAssembly(RENDERED_ASSEMBLY)?.layers?.find(l => l.material === 'plaster');
+            if (coat) spec.parts = spec.parts.map(sp => sp.layers?.length || sp.material === coat.material || !MASONRY.has(sp.material) || !drawnRendered(sp.id) ? sp : { ...sp, layers: [{ ...coat, faces: 'all' as const }] });
             // a wall drawn with its assembly is turned along v: its window gaps are put again in its own frame
             const walls = new Set(((E0 as { openings?: Opening[] }).openings ?? []).map(op => op.wall));
             return withWindowApertures({ ...spec, parts: spec.parts.map(sp => (walls.has(sp.id) && sp.apertures ? (({ apertures: _gone, ...rest }) => rest)(sp) : sp)) }, (E0 as { openings?: Opening[] }).openings ?? []);

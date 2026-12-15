@@ -67,10 +67,11 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // and when every door opening came to be at least 0.8 m (a person passes): other wall pieces beside the doors, other door frames and leaves
 // and when the bars across a cut pillar came to hold the plastic moment of the bars left with the weight above, pressed bars limited by buckling, and a charge
 // to cut the bars it is big enough for (game-destruction `barsMoment`, `cutBarsByCharge`): other moments on the hinges, other bars cut
+// and when the pillars, beams and slabs drawn rendered came to carry the plaster coat they are drawn with (bugs-rua R34): other layers in the world, other spalls
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, 'a994c7eb45283b0a1de27c9d22f11251648040ed59f8999f58be3661f08b6175'],
-    ['sobrado', 2, 'd16bbbdde0865e59db57c477581f5ab9d33c1c71e8bf35f9899f49bfb49e9ee5'],
+    ['single_storey_a', 1, 'c6ec6b31428421746a38eac21686fab95c34639aa9fe41c96a26119cb640c195'],
+    ['sobrado', 2, '10254b95f0ec8e842196da1ece4e3e9203a62eef8872e9350928cf85913a2eed'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)
