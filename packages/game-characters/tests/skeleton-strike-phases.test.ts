@@ -134,8 +134,8 @@ describe('a strike plays as a sequence: the guard idle, set-up, drive, throw, co
 })
 
 describe('the fist comes back slower than it went out', () => {
-  // the throw starts when the fist first moves (Sensors 2021): the fist stays loaded through the set-up and the drive, so the throw carries it the whole way out in its measured
-  // time, and the way back (a longer measured phase over the same path) is slower
+  // the fist rides the hips and the trunk out through the drive, so the throw covers only part of the way the retraction covers whole: a measured retraction can come out faster
+  // than the throw, and the catalogue then plays it at the throw's pace (`backOverThrow`)
   it.each(PHASED.flatMap((id) => SKILL_LEVELS.map((skill) => [id, skill] as const)))('%s (%s): the fist\'s peak speed on the way back is under its peak in the blow', (id, skill) => {
     const animation = strikeOf(id, skill)
     const sample = sampler(animation)
@@ -152,7 +152,9 @@ describe('the fist comes back slower than it went out', () => {
     }
     const out = peak(timeOf(animation, 'setup'), impactOf(animation))
     const back = peak(timeOf(animation, 'retraction'), timeOf(animation, 'guard') - 1e-6)
-    expect(back, `back ${back.toFixed(2)} m/s, out ${out.toFixed(2)} m/s`).toBeLessThan(out)
+    // where the measured retraction would be faster, the catalogue stretches it until the fist peaks as in the throw: equal then, to the meter's 1% (64 samples in the generator,
+    // 1 ms steps here)
+    expect(back, `back ${back.toFixed(2)} m/s, out ${out.toFixed(2)} m/s`).toBeLessThanOrEqual(out * 1.01)
   })
 })
 

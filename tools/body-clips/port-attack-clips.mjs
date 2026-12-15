@@ -292,20 +292,6 @@ const reach = (pose, side, target) => {
   insideRanges(pose, side)
   if (result.positionError > 0.005) throw new Error(`hand ${side} misses its target at the ${target.at} by ${(result.positionError * 1000).toFixed(0)} mm`)
 }
-/**
- * Solves the arm of `pose` so its wrist stands where it stands in `from` (place and turn), the feet of both on the same floor; as near as the arm's ranges let it.
- * @param {Float64Array} pose @param {'L' | 'R'} side @param {Float64Array} from
- */
-const holdWrist = (pose, side, from) => {
-  S.poseSkeleton(sk, from, posed)
-  const i = jointOf(`wrist${side}`)
-  const position = Float64Array.from([0, 1, 2].map((k) => posed.position[i * 3 + k]))
-  const quaternion = Float64Array.from([0, 1, 2, 3].map((k) => posed.orientation[i * 4 + k]))
-  ARM_IK[side].reset()
-  const result = ARM_IK[side].solve(pose, position, quaternion)
-  insideRanges(pose, side)
-  if (result.positionError > 0.03) console.warn(`the ${side} wrist stays ${(result.positionError * 1000).toFixed(0)} mm off its loaded place in the drive`)
-}
 /** The lowest drawn point of a foot (ankle, toes joint, toes end) of the posed skeleton, metres. @param {'L' | 'R'} side */
 const lowestOf = (side) => {
   const ankle = `ankle${side}`
@@ -651,7 +637,7 @@ const ARM = /^(clavicle|shoulder|elbow|forearm|wrist|index|middle|ring|little|th
 /**
  * The keys of a strike in phases (stances.json `strikes`): guard, loaded (end of the set-up), driven (the hips and the trunk ahead of the arm: `chain`), impact, end of the
  * contact, the striking arm back at its loaded pose on the way to the guard, guard. Their times are the untrained phase lengths (strike-timing.json); the catalogue retimes them per level.
- * @param {SourceClip} clip @param {PhasedSpec} spec @param {(index: number, authored?: Authored) => { angles: Record<string, number>, rootOfLeg: number, pose: Float64Array }} portIndex @returns {OutKey[]}
+ * @param {SourceClip} clip @param {PhasedSpec} spec @param {(index: number, authored?: Authored) => { angles: Record<string, number>, rootOfLeg: number, pose: Float64Array }} portIndex @returns {{ keys: OutKey[], backOverThrow: number }}
  */
 const phasedKeys = (clip, spec, portIndex) => {
   const guard = guardKey()
@@ -663,38 +649,52 @@ const phasedKeys = (clip, spec, portIndex) => {
     return { ...finish(pose), pose }
   }
   // a ported clip may still author its loaded pose over the old rig's (the shove's hands at the chest, elbows in)
-  const loaded = spec.ported ? portIndex(spec.ported.load, spec.load) : authoredKey(spec.load)
-  // the set-up loads the legs and the trunk, not the fist: a striking fist with no authored place (the old rig's windups pushed it toward the target) stays where the guard has it
-  for (const side of /** @type {const} */ (['L', 'R'])) if ((spec.side === 'both' || spec.side === side) && !spec.load?.hand?.[side] && !spec.load?.set) holdWrist(loaded.pose, side, guard.pose)
-  const load = guarded({ pose: loaded.pose })
+  const load = guarded(spec.ported ? portIndex(spec.ported.load, spec.load) : authoredKey(spec.load))
   const impact = guarded(spec.ported ? portIndex(spec.ported.impact) : authoredKey(spec.impact))
   // the drive: authored where the path of the fist needs it (the hook's elbow rises and its fist goes out before it sweeps in), else the loaded pose carried toward the impact
   // segment by segment, the proximal ones first
-  const turned = spec.drive ? authoredKey(spec.drive).pose : stood(blendPoses(load.pose, impact.pose, chainOf))
-  // the fist has not left yet: the throw starts when the fist first moves toward the target (Sensors 2021), so through the drive the hips and the trunk turn under a fist that
-  // stays where the set-up loaded it, the striking arm taking up the turn. Carried by the trunk instead, the fist travelled most of its way in the drive, the throw had little
-  // left, and the way back (a longer measured phase over the whole path) came out faster than the blow
-  for (const side of /** @type {const} */ (['L', 'R'])) if (spec.side === 'both' || spec.side === side) holdWrist(turned, side, load.pose)
-  const drive = guarded({ pose: turned })
+  const drive = spec.drive ? guarded(authoredKey(spec.drive)) : guarded({ pose: stood(blendPoses(load.pose, impact.pose, chainOf)) })
   // the end of the contact: the ported clips have their own; an authored strike follows through (the hips keep turning, the fist keeps going) a tenth past the impact on the
   // line from the drive, inside the joints' ranges, instead of freezing on it
   const hold = spec.ported ? guarded(portIndex(spec.ported.hold)) : guarded({ pose: stood(projected(blendPoses(drive.pose, impact.pose, () => 1.1))) })
   // the way back: the striking arm goes back along its path, half way from the impact to its loaded pose, while the rest is half way to the guard (the fist does not swing
   // out of the line it came in on: an uppercut drops back toward the chest, a hook comes back along its arc), then everything to the guard
-  const recoil = finish(stood(blendPoses(blendPoses(hold.pose, guard.pose, () => 0.5), blendPoses(hold.pose, load.pose, () => 0.5), (id) => (striking(id) ? 1 : 0))))
+  const recoilPose = stood(blendPoses(blendPoses(hold.pose, guard.pose, () => 0.5), blendPoses(hold.pose, load.pose, () => 0.5), (id) => (striking(id) ? 1 : 0)))
+  const recoil = finish(recoilPose)
   const phases = TIMING.strikes[clip.id].phases.untrained
   const ms = (/** @type {string} */ phase) => phases[phase].ms / 1000
-  // the retraction is shared between its two stretches by how far the joints turn in each (the largest turn of any joint), so the way back does not rush its longer stretch
-  const turn = (/** @type {{ angles: Record<string, number> }} */ a, /** @type {{ angles: Record<string, number> }} */ b) =>
-    Math.max(0, ...[...new Set([...Object.keys(a.angles), ...Object.keys(b.angles)])].map((name) => Math.abs((a.angles[name] ?? 0) - (b.angles[name] ?? 0))))
-  const back = turn(hold, recoil) / (turn(hold, recoil) + turn(recoil, guard) || 1)
+  // the striking fist's peak speed over each stretch played in unit time, the angles eased as the player eases them (smoothstep): a hook's fist sweeps an arc, and the speed
+  // along a stretch is not even (the right fist for both hands)
+  const wrist = `wrist${spec.side === 'L' ? 'L' : 'R'}`
+  const fist = (/** @type {Float64Array} */ p) => {
+    S.poseSkeleton(sk, p, posed)
+    return pos(wrist)
+  }
+  const STEPS = 64
+  const peakOf = (/** @type {Float64Array} */ a, /** @type {Float64Array} */ b) => {
+    let peak = 0
+    let previous = fist(a)
+    for (let k = 1; k <= STEPS; k++) {
+      const u = k / STEPS
+      const eased = u * u * (3 - 2 * u)
+      const now = fist(a.map((v, j) => v + (b[j] - v) * eased))
+      peak = Math.max(peak, Math.hypot(...sub(now, previous)) * STEPS)
+      previous = now
+    }
+    return peak
+  }
+  const [throwPeak, firstBack, secondBack] = [peakOf(drive.pose, impact.pose), peakOf(hold.pose, recoilPose), peakOf(recoilPose, guard.pose)]
+  // the retraction is shared between its two stretches so the fist peaks alike in both; `backOverThrow` is how much longer than the throw the way back must last for its fist to
+  // peak no faster than the throw's, so the catalogue never plays a level's retraction faster than its throw
+  const back = firstBack / (firstBack + secondBack || 1)
   const times = [0, ms('setup'), ms('drive'), ms('throw'), ms('contact'), ms('retraction') * back, ms('retraction') * (1 - back)]
   let t = 0
   const labels = ['setup', 'drive', 'throw', 'contact', 'retraction', undefined, 'guard']
-  return [guard, load, drive, impact, hold, recoil, guard].map((key, i) => {
+  const keys = [guard, load, drive, impact, hold, recoil, guard].map((key, i) => {
     t += times[i]
     return { t: Math.round(t * 1e4) / 1e4, angles: key.angles, rootOfLeg: key.rootOfLeg, ...(labels[i] ? { label: labels[i] } : {}) }
   })
+  return { keys, backOverThrow: Math.ceil(((firstBack + secondBack) / Math.max(1e-6, throwPeak)) * 1000) / 1000 }
 }
 /** The guard at rest, one breath long (stances.json `idle`): the breath (spine, clavicles), the bounce (knees) and the hands' small moves, starting and ending on the guard. @returns {OutKey[]} */
 const idleKeys = () => {
@@ -747,10 +747,10 @@ const clips = /** @type {SourceClip[]} */ (source.clips).map((original) => {
       legs = Math.max(legs, ported.errors.legs)
       return ported
     }
-    const keys = phasedKeys(clip, phased, portIndex)
+    const { keys, backOverThrow } = phasedKeys(clip, phased, portIndex)
     const kind = (clip.events ?? []).find((event) => event.type === 'impact')?.data?.kind ?? 'punch'
     const impactAt = keys.find((key) => key.label === 'contact')?.t ?? 0
-    return { id: clip.id, duration: keys.at(-1)?.t ?? 0, loop: false, channels: 'full', keys, events: [{ t: impactAt, type: 'impact', data: { kind } }], port: { maxErrorDeg: { arms: Math.round(arms * 10) / 10, legs: Math.round(legs * 10) / 10 } } }
+    return { id: clip.id, duration: keys.at(-1)?.t ?? 0, loop: false, channels: 'full', keys, backOverThrow, events: [{ t: impactAt, type: 'impact', data: { kind } }], port: { maxErrorDeg: { arms: Math.round(arms * 10) / 10, legs: Math.round(legs * 10) / 10 } } }
   }
   const phases = (clip.events ?? []).filter((event) => event.type === 'phase')
   const keys = clip.keys.map((key, index) => {

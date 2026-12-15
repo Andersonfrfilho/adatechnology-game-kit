@@ -47,6 +47,8 @@ type PortedClip = {
   readonly loop: boolean
   readonly keys: readonly SequenceKey[]
   readonly events: readonly AnimationEvent[]
+  /** A strike in phases: how much further the fist goes on the way back (impact to guard) than in the throw, on the reference body (the generator measures it). */
+  readonly backOverThrow?: number
 }
 type PortedFile = { readonly source: string; readonly captions: Readonly<Record<string, Names>>; readonly clips: readonly PortedClip[] }
 
@@ -119,9 +121,12 @@ export const composeStrikes = (ids: readonly string[], skill: SkillLevel = DEFAU
   }
   timings.forEach(({ timing, clip }, n) => {
     const phases = timing.phases[skill]
-    const ms = (phase: StrikePhase): number | undefined => phases[phase]?.ms
-    const last = n === timings.length - 1
     const phased = clip.keys[0]!.label === 'setup'
+    // the way back is never faster than the blow: it lasts the measured retraction, or, where the fist goes further back than it went in the throw (it rides the hips and the
+    // trunk out through the drive, so the throw alone covers less of the way the retraction covers whole), as long as that way takes at the throw's pace
+    const backAtThrowPace = (phases.throw?.ms ?? 0) * (clip.backOverThrow ?? 0)
+    const ms = (phase: StrikePhase): number | undefined => (phase === 'retraction' && phases.retraction ? Math.max(phases.retraction.ms, backAtThrowPace) : phases[phase]?.ms)
+    const last = n === timings.length - 1
     // the clip's times (seconds) to the presented ones: each labelled phase stretched to the level's length, the keys inside a phase in proportion
     const span = (from: number, to: number): number => {
       let begin = from
