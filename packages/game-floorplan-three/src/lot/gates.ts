@@ -5,7 +5,7 @@ import { SLIDING_GATE_TAIL, isLotGatePillar, lotGateLeafHeight, lotGateModel, lo
 import type { StructurePart } from '@adatechnology/game-floorplan-structure';
 import type { ResultGate, ResultLot } from '@adatechnology/game-floorplan';
 
-import { TILT_DRIVE, TILT_DRIVE_SIDES, tiltDrive } from './tilt-drive.js';
+import { TILT_DRIVE_CABLE, TILT_DRIVE, TILT_DRIVE_SIDES, tiltDrive } from './tilt-drive.js';
 import { footingJointOf } from '../destruction/footing.js';
 import type { Hex, HouseRecord, Kernel, KernelLotGates, Shared } from '../kernel-types.js';
 
@@ -121,20 +121,26 @@ export function installLotGates(K: Kernel, shared: Shared): void {
         if (!delivered) for (const side of TILT_DRIVE_SIDES) {
           const D = TILT_DRIVE, out = side === 'a' ? -1 : 1, edge = side === 'a' ? a : b, drive = tiltDrive(h, h + 0.005, sd), [closed, open] = drive.nut, group = cursor.group;
           const xw = edge + out * D.cableAside, xa = edge + out * D.armAside, xf = edge + out * D.screwAside;
-          const pinY = h - D.pinDrop, pulley = h + D.pulleyAbove, top = open + 0.14;
+          const pinY = h - D.pinDrop, lugY = h - D.lugDrop, pulley = h + D.pulleyAbove, top = open + 0.14, xc = edge + out * D.lugAside;
+          const half = D.weightWide / 2, back = D.cableBack + D.weightDeep / 2;
           /** A box between two depths into the lot, its ends along u in either order. */
           const slab = (u0: number, u1: number, y0: number, y1: number, d0: number, d1: number, color: Hex, mat = 'metal'): void =>
             bx(mat, Math.min(u0, u1), y0, Math.min(v + sd * d0, v + sd * d1), Math.max(u0, u1), y1, Math.max(v + sd * d0, v + sd * d1), color);
           const moving = (part: string, draw: () => void): void => { cursor.group = `ix:link:${g.id}:${side}:${part}`; draw(); cursor.group = group; };
-          // the pin on the leaf, on a plate from its stile
+          // the cable's lug and, on side b, the arm's pin on the leaf, each on a plate from its stile
           onLeaf(() => {
-            slab(edge - out * 0.09, (side === 'a' ? xw : xa) + out * 0.012, pinY - 0.012, pinY + 0.012, D.pin - 0.016, D.pin + 0.016, 0x3a3a3e);
-            slab(edge - out * 0.09, edge - out * 0.084, pinY - 0.03, pinY + 0.03, 0.027, D.pin - 0.016, 0x3a3a3e);
+            const pin = (y: number, depth: number, end: number): void => {
+              slab(edge - out * 0.09, end, y - 0.012, y + 0.012, depth - 0.016, depth + 0.016, 0x3a3a3e);
+              if (depth - 0.016 > 0.028) slab(edge - out * 0.09, edge - out * 0.084, y - 0.03, y + 0.03, 0.027, depth - 0.016, 0x3a3a3e);
+            };
+            pin(lugY, D.lug, xc + out * 0.001);
+            if (side === 'b') pin(pinY, D.pin, xa + out * 0.012);
           });
           // the cable's two falls and the weight (the parts that move are drawn closed, each its own piece, posed with the leaf)
-          moving('cable', () => slab(xw - 0.003, xw + 0.003, pinY, pulley, D.cableFront - 0.003, D.cableFront + 0.003, 0xb8bcc0));
+          const length = drive.taut / TILT_DRIVE_CABLE.length;
+          TILT_DRIVE_CABLE.forEach((part, k) => moving(part, () => slab(xc - 0.002, xc + 0.002, pulley - (k + 1) * length, pulley - k * length, D.cableFront - 0.002, D.cableFront + 0.002, 0xb8bcc0)));
           moving('drop', () => slab(xw - 0.003, xw + 0.003, D.weightTop, pulley, D.cableBack - 0.003, D.cableBack + 0.003, 0xb8bcc0));
-          moving('weight', () => slab(xw - 0.024, xw + 0.024, D.weightTop - D.weightHeight, D.weightTop, 0.108, 0.132, 0x5a5a5e));
+          moving('weight', () => slab(xw - half, xw + half, D.weightTop - drive.weight.height, D.weightTop, D.cableBack - D.weightDeep / 2, back, 0x5a5a5e));
           if (side === 'b') {
             moving('screw', () => {
               slab(xf - 0.011, xf + 0.011, closed - 0.12, top, D.screw - 0.011, D.screw + 0.011, 0x8a8e92);
@@ -150,12 +156,15 @@ export function installLotGates(K: Kernel, shared: Shared): void {
             });
             moving('arm', () => slab(xa - 0.01, xa + 0.01, closed, closed + D.arm, D.screw - 0.01, D.screw + 0.01, 0x3a3a3e));
           }
-          // bolted to the pillar's face: the upright the weight runs in, the pulley on its bracket and, on side b, the motor with its cover and the spindle's top bearing
+          // bolted to the pillar's face: the upright the weight runs in, the arm over the lot with its two pulleys and the cable between them and, on side b, the
+          // motor with its cover and the spindle's top bearing
           fixedTo(edge + out * 0.03, () => {
             slab(xw - 0.034, xw + 0.034, 0.04, h + 0.02, 0.1, 0.106, 0x4a4a4e);
-            for (const flange of [-0.034, 0.028]) slab(xw + flange, xw + flange + 0.006, 0.04, h + 0.02, 0.106, 0.14, 0x4a4a4e);
-            slab(xw - 0.006, xw + 0.006, pulley - 0.03, pulley + 0.03, 0.115, 0.175, 0x2a2a2c);
-            slab(xw + out * 0.006, xw + out * 0.016, pulley - 0.012, pulley + 0.012, 0.1, 0.145, 0x4a4a4e);
+            for (const flange of [-0.03, 0.025]) slab(xw + flange, xw + flange + 0.005, 0.04, h + 0.02, 0.106, back + 0.005, 0x4a4a4e);
+            for (const depth of [D.cableBack, D.cableFront]) slab(xc - out * 0.004, xw + out * 0.006, pulley - 0.03, pulley + 0.03, depth - 0.03, depth + 0.03, 0x2a2a2c);
+            slab(xc - 0.002, xc + 0.002, pulley + 0.031, pulley + 0.035, D.cableBack, D.cableFront, 0xb8bcc0);
+            slab(xw + out * 0.006, xw + out * 0.016, pulley - 0.012, pulley + 0.012, 0.1, D.cableFront + 0.015, 0x4a4a4e);
+            slab(xw + out * 0.006, xw + out * 0.016, h + 0.02, pulley - 0.012, 0.1, 0.112, 0x4a4a4e);
             if (side === 'b') {
               slab(xf - 0.05, xf + 0.05, closed - 0.4, closed - 0.14, 0.1, 0.31, 0xc8c8c4);
               slab(xf - 0.056, xf + 0.056, closed - 0.14, closed - 0.12, 0.1, 0.316, 0x4a4a4e);
@@ -163,8 +172,8 @@ export function installLotGates(K: Kernel, shared: Shared): void {
             }
           });
           // nobody walks through the opener: its column stands on the pillar's face, out of the opening (the motor reaches farther on its side)
-          const column = [edge, edge + out * (D.screwAside + 0.06)], deep = [v + sd * 0.09, v + sd * (side === 'b' ? 0.32 : 0.18)];
-          shared.ctx.colliders.push({ type: 'gate_opener', f: -1, x0: Math.min(...column), z0: Math.min(...deep), x1: Math.max(...column), z1: Math.max(...deep) });
+          const column = [edge, edge + out * (D.screwAside + 0.06)], deep = [v + sd * 0.09, v + sd * (side === 'b' ? 0.32 : back + 0.01)];
+          shared.ctx.colliders.push({ type: 'gate_opener', f: -1, piece: holderOf(side), x0: Math.min(...column), z0: Math.min(...deep), x1: Math.max(...column), z1: Math.max(...deep) });
         }
         else if (auto) { const mx = g.u; bx('plain', mx - 0.2, h + 0.02, v - 0.05 + sd * 0.1, mx + 0.2, h + 0.3, v + 0.2 + sd * 0.1, 0xdcdcd8); bx('plain', mx - 0.17, h + 0.04, v + sd * 0.3, mx + 0.17, h + 0.12, v + sd * 0.31, 0x2a2a2c); bx('emissive', mx + 0.1, h + 0.2, v + sd * 0.2 + sd * 0.0, mx + 0.13, h + 0.23, v + sd * 0.21 + 0.003 * sd, 0xff5a3a); }
       } else { // sliding (R37): the WHOLE leaf (blade, frames, rack) slides on a track; the tail sits on the side it opens to, the track covers the whole travel
@@ -210,7 +219,7 @@ export function installLotGates(K: Kernel, shared: Shared): void {
         cursor.pc = null;
       }
       shared.ctx.keepOut = kept;
-      if (!g.open || ped) shared.ctx.colliders.push({ type: 'gate', f: -1, x0: a, z0: v - 0.1, x1: b, z1: v + 0.1 });
+      if (!g.open || ped) shared.ctx.colliders.push({ type: 'gate', f: -1, ...(delivered ? {} : { piece: `ix:gate:${g.id}` }), x0: a, z0: v - 0.1, x1: b, z1: v + 0.1 });
     }
   }
   const defined: KernelLotGates = { slideDirection, gates };

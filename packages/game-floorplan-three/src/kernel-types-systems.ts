@@ -200,6 +200,8 @@ export interface InteractivePiece {
   links?: InteractivePiece[]
   /** A part of a linkage: how it stands at `t` (`lot/tilt-drive`). */
   move?: (t: number) => PieceMotion
+  /** The mass (kg) of a moving part whose maker sized it (the counterweight of a gate opener). */
+  mass?: number
   /** The part of the structure this piece is fixed to: it falls with it. */
   holder?: string
   damageable?: Damageable

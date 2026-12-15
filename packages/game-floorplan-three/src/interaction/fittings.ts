@@ -15,9 +15,9 @@ export function installInteractionFittings(K: Kernel, shared: Shared): void {
   function linkages(g: InteractivePiece['gate'] & object, sd: number, axle: number, p: InteractivePiece): InteractivePiece[] {
     const drive = tiltDrive(lotGateLeafHeight({ ...g, model: 'tilting' }), axle, sd), holders = shared.ctx.gateHangs?.get(g.id) ?? [];
     return TILT_DRIVE_SIDES.flatMap((side, i) => tiltDriveParts(side).map((part) => {
-      const { pivot: [y, depth], move } = drive.part(part), aside = part === 'screw' || part === 'nut' ? TILT_DRIVE.screwAside : part === 'arm' ? TILT_DRIVE.armAside : TILT_DRIVE.cableAside;
+      const { pivot: [y, depth], move } = drive.part(part), aside = part === 'screw' || part === 'nut' ? TILT_DRIVE.screwAside : part === 'arm' ? TILT_DRIVE.armAside : part.startsWith('cable') ? TILT_DRIVE.lugAside : TILT_DRIVE.cableAside;
       const u = g.u + (side === 'a' ? -1 : 1) * (g.width / 2 + aside);
-      return definePiece(`ix:link:${g.id}:${side}:${part}`, { kind: 'linkage', pivot: [u, y, g.v + sd * depth], ry: 0, parent: 'lot', t0: p.t, holder: holders[i], move });
+      return definePiece(`ix:link:${g.id}:${side}:${part}`, { kind: 'linkage', pivot: [u, y, g.v + sd * depth], ry: 0, parent: 'lot', t0: p.t, holder: holders[i], move, ...(part === 'weight' ? { mass: drive.weight.mass } : {}) });
     }));
   }
   function gatesInteractive(): void {
