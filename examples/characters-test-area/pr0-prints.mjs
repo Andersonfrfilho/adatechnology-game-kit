@@ -34,6 +34,9 @@ try {
     room.environment.set({ nightFactor: 0, rain: 0, windX: 0, windZ: 0, windSpeed: 0, gust: 0, wetness: 0 })
   }, 'mannequin_area')
   await tab.waitForTimeout(2000)
+  // warm-up: the first stage build and camera move after opening the area can miss the first frame
+  await run(() => { const m = window.__mannequin; m.setBody('strong_m'); m.setRowVisible(false); m.setStageVisible(true, false) })
+  await tab.waitForTimeout(5000)
   for (const body of ['strong_m', 'full_f']) {
     for (const [name, sequence, t, yaw] of shots.filter(([n]) => !process.env.PR0_ONLY || n.includes(process.env.PR0_ONLY))) {
       const tiles = []
