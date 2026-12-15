@@ -35,7 +35,7 @@ export function installInteractionFittings(K: Kernel, shared: Shared): void {
     });
     const colliders: BoxCollider[] = shared.ctx.colliders, n0 = colliders.length;
     try { gs.forEach(g => { g.open = false; }); gates(); } finally { K.setBx(orig); gs.forEach((g, i) => { g.open = opening[i]; }); }
-    const cols = colliders.slice(n0), cz = (lt.rect[1] + lt.rect[3]) / 2, cu = (lt.rect[0] + lt.rect[2]) / 2;
+    const cols = colliders.slice(n0).filter((c) => c.type === 'gate'), cz = (lt.rect[1] + lt.rect[3]) / 2, cu = (lt.rect[0] + lt.rect[2]) / 2;
     reg.forEach((r, i) => {
       const g = r.g; if (!isFinite(r.x0)) return;
       const sd = (g.axis === 'u' ? cz - g.v : cu - g.u) >= 0 ? 1 : -1, name = 'ix:gate:' + g.id, ped = g.model === 'pedestrian', tilt = modelOf(g) === 'tilting';
