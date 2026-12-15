@@ -2,4 +2,4 @@
 '@adatechnology/game-destruction': patch
 ---
 
-O bloco de cobrimento que um tiro arranca de um membro armado (pilar, poste, viga) sai da seção da faixa por inteiro, não só as crateras dentro dele (`wearMember`): concreto que saiu não carrega nada. O corte de um poste de 31 cm a fuzil na base cai de 319 para 233 tiros em rajadas curtas e de 794 para 575 em rajadas de 6 na sala.
+O cobrimento de um bloco que um tiro arranca de um membro armado (pilar, poste, viga) sai da seção da faixa, não só as crateras dentro dele (`wearMember`): o concreto fora dos estribos (`REBAR_COVER` de cada face) que lascou não carrega nada; o núcleo confinado pelos estribos só vai com o corte da faixa. Toda faixa que o bloco leva além do corte (`MEMBER_CUT_LOSS`) é cortada na hora, a do tiro ou a vizinha (`cutBand`).
