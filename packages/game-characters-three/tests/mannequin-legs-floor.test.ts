@@ -11,7 +11,7 @@ import { LEG_PAIRS, ROW_BODIES, SEQUENCES, boneLegScene, skinScene } from './hel
  * The legs never pass through each other and the body never goes under the floor (spec 027, owner reports of 2026-12-14: "pernas atravessam uma à outra", "pés atravessando o
  * chão"), on every body of the row, in every demo sequence and the sweep of every joint, sampled at `RATE` per second, through the interpenetration harness.
  * - Bones (level a): the thighs and shanks as the measures' section stacks; two limbs may press into each other by the light-touch share of their soft tissue (`limbContactPressOf`).
- * - Skin (level b): the drawn thighs, shanks and feet against each other's rings, same press; the crossings the hip-flexion skinning still makes (PR #857) are known by name.
+ * - Skin (level b): the drawn thighs, shanks and feet against each other's rings, same press; none may cross.
  * - Floor: no skin or joint vertex under y = 0 (`poseSkeleton` stands the body on its sole, the same rings the foot and toes are drawn with).
  * `LEGS_TABLE=<file>` writes the tables instead of asserting.
  */
@@ -22,14 +22,12 @@ const press = (body: Body, pair: readonly [string, string]): number => pure.limb
 /** Float noise of the drawing's matrices: a vertex lies on its ring, and the ring's lowest point is what `poseSkeleton` puts on the floor. */
 const FLOOR_TOLERANCE = 1e-6
 
-const CROTCH = 'the lower trunk skin at the crotch (pelvis.ts) does not follow an abducted or adducted hip: a vertex of one thigh stays near the midline below the crotch while the other thigh comes in; the bones are clear. Lower trunk skinning, left to draft PR #857'
-const ALL = ROW_BODIES.map((body) => body.id)
-/** Skin crossings accepted today, by `sequence body pair`, with the reason. Only these may cross: a new one fails. */
-const KNOWN_SKIN: Readonly<Record<string, string>> = Object.fromEntries([
-  ...ALL.map((id) => [`legs ${id} thighL x thighR`, `${CROTCH} (adduction of one leg, the other abducted)`]),
-  ...ALL.map((id) => [`sweep_all ${id} thighL x thighR`, `${CROTCH} (hip abduction sweep)`]),
-  ...['full_f', 'full_m', 'android_f', 'android_m', 'gynoid_f', 'gynoid_m'].map((id) => [`hip_turn ${id} thighL x thighR`, `${CROTCH} (hip sway)`]),
-])
+/**
+ * Skin crossings accepted today, by `sequence body pair`, with the reason: none. Until 2026-12-15 the crotch had 20 (legs and sweep_all on the 9 bodies, hip_turn on full_f and full_m,
+ * up to 56.7 mm): the pelvis held a thigh's inner side near the midline and the fixed midplane flattened it there. The rigid thigh, the shared groin and the posed contact (groin.ts) took
+ * them to 0. A new one fails.
+ */
+const KNOWN_SKIN: Readonly<Record<string, string>> = {}
 /** Under the floor and accepted today, by `sequence body pair`, with the reason. */
 const KNOWN_FLOOR: Readonly<Record<string, string>> = {
   'touch_toes child skin x floor': 'the fingertips: the fold is fixed in degrees (solved on the adult, fingertips 6 cm from the toes) and the child reaches 36 mm through the floor; the sole stands on it. Needs the reach solved per body (IK), not a floor rule',
