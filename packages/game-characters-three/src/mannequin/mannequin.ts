@@ -20,6 +20,8 @@ import { pressThighs, shareGroin, thighContactOf } from './groin'
 import type { ThighContact } from './groin'
 import type { Ring } from './loft'
 import { lowerTrunk } from './pelvis'
+import { createShoulders } from './shoulder'
+import type { ShoulderSide } from './shoulder'
 
 export { HAIR_STYLES, MANNEQUIN_COLORS }
 export type { HairAnchor, HairStyle, MannequinColors }
@@ -67,8 +69,6 @@ const THUMB_OF_BREADTH = 0.96
 /** The toe the toes' bone runs along: the middle one. */
 const MIDDLE_TOE = 2
 const SUB = 3
-/** Rings of the upper arm's dome over the humeral head, from its apex (a point) down to the joint's level. */
-const SHOULDER_DOME_STEPS = 8
 /**
  * The fold of the lower trunk's skinning (see skinLower): the margin of the rigid sector beyond the crotch ring and the width of the sectors either side of it, radians (the
  * compressed one widens with the swing so it keeps at least `FOLD_KEEP` of its angle), and how far the compressed wedge is pushed out from the axis per share of angle lost.
@@ -117,6 +117,9 @@ const NECK_FRONT_CLEARANCE = 0.002
 /** A measured torso level keeps its section's depth (the section guard holds it to half a millimetre) and moving it back further turns the nape past its limit, so its front stays
  * only this far behind the neck's front: the throat strip still shows there. */
 const STATION_FRONT_CLEARANCE = 0.0005
+/** The trunk's rings: a span between two marks shorter than this gets no rings of its own, and the slope above the acromion one every this share of the way up to the neck base. */
+const RING_GAP_TO_SPLIT = 0.008
+const SLOPE_RINGS = 9
 const { extentsOf } = pure
 
 type Station = { readonly d: number; readonly breadth: number; readonly depth: number; readonly shape: number; readonly id: string }
@@ -262,6 +265,25 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const neckLowCentre = notchFront - S.neck.depth / 2
   /** The z of the neck's centre at global height `h` (0 from C7 up, leaning back down to the notch). */
   const neckCentre = (h: number): number => (h >= S.torso.neckBase.height ? 0 : (neckLowCentre * (S.torso.neckBase.height - h)) / neckDrop)
+  /**
+   * The heights of the trunk's rings between `lo` and `hi` through `marks`: two more in each span between marks, but none in a span under RING_GAP_TO_SPLIT (the sternal notch lies 2.5 mm
+   * under the acromion on the men: four rings within it shaded as a line along the shoulders, the normal of the last one taken from the quad above), and above the acromion, where the
+   * side of the trunk turns up the trapezius slope, one ring every SLOPE_RINGS-th of the way to the neck base (two left a 2.6 cm quad across the turn, one flat normal over it).
+   */
+  const trunkSamples = (lo: number, hi: number, marks: readonly number[]): number[] => {
+    const acromion = S.torso.shoulders.height
+    const slopeStep = (S.torso.neckBase.height - acromion) / SLOPE_RINGS
+    const ends = [lo, ...marks.filter((h) => h > lo + 1e-9 && h < hi - 1e-9), hi].sort((a, b) => a - b)
+    const out: number[] = []
+    for (let i = 0; i < ends.length - 1; i++) {
+      const a = ends[i]!
+      const span = ends[i + 1]! - a
+      const sub = span < RING_GAP_TO_SPLIT ? 0 : a >= acromion - 1e-9 ? Math.max(2, Math.ceil(span / slopeStep) - 1) : 2
+      for (let k = 0; k <= sub; k++) out.push(a + (span * k) / (sub + 1))
+    }
+    out.push(hi)
+    return out
+  }
   /** The rings of a torso piece from global height `lo` to `hi` (node-local y), every level in between a ring; across `zone` (ascending global heights) the rings are those heights. */
   const torsoRings = (base: number, lo: number, hi: number, zone: readonly number[] = []): Ring[] => {
     const inside = levels.filter((l) => l.height > lo + 1e-9 && l.height < hi - 1e-9)
@@ -269,7 +291,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const [zoneLo, zoneHi] = zone.length ? [zone[0]!, zone[zone.length - 1]!] : [Infinity, -Infinity]
     const ends = zone.length ? [zoneLo, zoneHi].filter((h) => h > lo + 1e-9 && h < hi - 1e-9) : []
     const marks = [...inside.map((l) => l.height), ...(notch > lo + 1e-9 && notch < hi - 1e-9 ? [notch] : []), ...ends].sort((a, b) => a - b)
-    const regular = samplesBetween(lo, hi, marks, 2).filter((h) => h <= zoneLo + 1e-9 || h >= zoneHi - 1e-9)
+    const regular = trunkSamples(lo, hi, marks).filter((h) => h <= zoneLo + 1e-9 || h >= zoneHi - 1e-9)
     const zoned = zone.filter((h) => h > zoneLo + 1e-9 && h < zoneHi - 1e-9 && h > lo + 1e-9 && h < hi - 1e-9)
     // a level inside the zone is a ring at its own height in place of the zone's nearest (the nipple line is one of the zone's heights already): beside it, a ring a fraction
     // of a millimetre away made slivers whose normals turned the light across the trunk
@@ -664,17 +686,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         break
       }
       case 'shoulder': {
-        // the upper arm closes over the humeral head as the deltoid does: from the joint's level up it is a dome about the joint (the arm's section there, rounded to the head's
-        // radius above it), so the joint is inside the arm in every pose and the arm's top meets the trunk's shoulder. A ball in a gap under a flat top left the head and the
-        // space round it outside the skin: a loose ball and a band between the arm and the trunk (tests/mannequin-shoulder.test.ts)
-        const head = sized('shoulder', S.upperArm.proximal) / 2
-        const rings = limbRings(i, 'upperArm', S.upperArm, 'upperArm', m.upperArm, 0, gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)))
-        const level = rings[0]!
-        const dome = Array.from({ length: SHOULDER_DOME_STEPS }, (_, k): Ring => {
-          const a = ((SHOULDER_DOME_STEPS - k) / SHOULDER_DOME_STEPS) * (Math.PI / 2)
-          return { ...level, y: head * Math.sin(a), breadth: level.breadth * Math.cos(a), depth: level.depth * Math.cos(a), station: undefined }
-        })
-        kit.skin(node, [...dome, ...rings], 'body', { start: false, name: 'skin:upperArm' })
+        // the upper arm and the trunk are one surface (shoulder.ts): the arm's piece starts on the armhole cut out of the thoracic piece, once both are known
+        const thoracicI = index.get('thoracic')!
+        arms.push({ node, sign: side, joint: [reference[i * 3]! - reference[thoracicI * 3]!, reference[i * 3 + 1]! - reference[thoracicI * 3 + 1]!, reference[i * 3 + 2]! - reference[thoracicI * 3 + 2]!], rings: limbRings(i, 'upperArm', S.upperArm, 'upperArm', m.upperArm, 0, gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal))) })
         break
       }
       case 'elbow': {
@@ -735,7 +749,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         break
     }
   }
+  /** The upper arms, built with the trunk's armholes once every piece is made. */
+  const arms: ShoulderSide[] = []
   for (let i = 0; i < count; i++) pieceOf(i)
+  const shoulders = thoracicSkin ? createShoulders({ THREE, material: kit.material('body'), thoracic: thoracicSkin, thoracicNode: at('thoracic'), segments: lowerTop?.length ?? RING_SEGMENTS, axillaY: m.axillaHeight - at('thoracic').position.y, sides: arms }) : undefined
   // ---- hair: one sculpted shell over the scalp, shaped from the head as drawn (its rings, brows and ears), under the head node so it follows the head in every pose
   const hairGroup = new THREE.Group()
   hairGroup.name = 'hair'
@@ -1597,6 +1614,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         skinLower(lower)
         shareSeamNormals()
       }
+      shoulders?.apply()
       if (hairGravity) {
         // the pull of gravity in the head's frame: the world's down turned by the head's orientation (the middle row of its matrix), read without allocating: Math.hypot boxes its numbers
         headNode.updateWorldMatrix(true, false)

@@ -252,6 +252,8 @@ export type BodyMeasures = {
   readonly suprasternaleHeight: number
   /** Front neck length: menton (chin) height, stature less head height, down to the suprasternale. */
   readonly frontNeck: number
+  /** Floor to the armpit (axilla, surface, cited): where the arm leaves the side of the trunk; the mannequin's armhole starts here. */
+  readonly axillaHeight: number
   /** Degrees the arms hang away from the body in the frontal plane in the reference pose: the smallest angle at which the whole arm, hand included, rests against the trunk and thigh pressing into the soft tissue by the declared share at most (0 for a body whose arms already do). */
   readonly armRestAbduction: number
   /** The deepest the resting arm (upper arm, forearm or hand) presses into the trunk or thigh at that angle, in metres: at most the declared share of the soft tissue of the two sides there. */
@@ -1145,6 +1147,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     eyeHeight: H - headHeight + sections.head.face.height - sections.head.face.pupilBelowNasion,
     suprasternaleHeight,
     frontNeck: H - headHeight - suprasternaleHeight,
+    axillaHeight,
     shoulderJointSpacing,
     armRestAbduction: armRest.angle,
     armRestPress: armRest.press,
