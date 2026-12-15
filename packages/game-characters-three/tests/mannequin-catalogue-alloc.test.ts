@@ -17,13 +17,14 @@ const MAX_BATCHES = 30
 const PORTED = pure.BODY_ANIMATIONS.filter((animation) => animation.category !== 'demo')
 
 describe('the row playing the ported clips allocates nothing per frame', () => {
-  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('"%s" through the 14 ported clips', async (_id, body) => {
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('"%s" through the 14 ported clips, the lead uppercut and the combinations', async (_id, body) => {
     const skeleton = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
     const mannequin = createMannequin(skeleton, { THREE })
     const posed = pure.createPosedSkeleton(skeleton)
     const pose = pure.createPose(skeleton)
     const compiled = PORTED.map((animation) => pure.compileSequence(skeleton, animation))
-    expect(compiled.length).toBe(14)
+    // the old rig's 14 clips, the lead uppercut authored on the guard and the classic combinations
+    expect(compiled.length).toBe(14 + 1 + pure.COMBOS.length)
     let t = 0
     let frames = 0
     const frame = (): void => {

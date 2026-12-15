@@ -269,7 +269,8 @@ const insideRanges = (pose, side) => {
 }
 /** Solves the arm of `pose` so its wrist reaches the target, the hand keeping the turn its angles give it. @param {Float64Array} pose @param {'L' | 'R'} side @param {HandTarget} target */
 const reach = (pose, side, target) => {
-  S.poseSkeleton(sk, pose, posed)
+  // posed as the arm's IK poses it (not stood on the floor): the target and the solve in the same frame, or the hand lands off by the height the standing adds
+  S.poseSkeleton(sk, pose, posed, false)
   const position = Float64Array.from(handTargetOf(side, target))
   const i = jointOf(`wrist${side}`)
   const quaternion = Float64Array.from([0, 1, 2, 3].map((k) => posed.orientation[i * 4 + k]))
@@ -590,6 +591,12 @@ GUARD_FEET = (() => {
   pose[1] = 0
   return feet
 })()
+/** Where the guard's wrists stand on the body (from the chin), read from the guard key: the place the hand that does not strike holds through every strike. */
+const GUARD_HANDS = (() => {
+  const { pose } = guardKey()
+  S.poseSkeleton(sk, pose, posed)
+  return { L: S.handTargetOf(sk, posed, 'L', 'chin'), R: S.handTargetOf(sk, posed, 'R', 'chin') }
+})()
 /** @param {string} jointId */
 const chainOf = (jointId) => {
   const base = jointId.replace(/[LR]$/, '')
@@ -623,15 +630,21 @@ const ARM = /^(clavicle|shoulder|elbow|forearm|wrist|index|middle|ring|little|th
 /**
  * The keys of a strike in phases (stances.json `strikes`): guard, loaded (end of the set-up), driven (the hips and the trunk ahead of the arm: `chain`), impact, end of the
  * contact, the striking arm back at its loaded pose on the way to the guard, guard. Their times are the untrained phase lengths (strike-timing.json); the catalogue retimes them per level.
- * @param {SourceClip} clip @param {PhasedSpec} spec @param {(index: number, authored?: Authored) => { angles: Record<string, number>, rootOfLeg: number, pose: Float64Array }} portIndex @returns {{ keys: OutKey[], backOverThrow: number }}
+ * @param {SourceClip} clip @param {PhasedSpec} spec @param {(index: number, authored?: Authored) => { angles: Record<string, number>, rootOfLeg: number, pose: Float64Array }} portIndex @returns {{ keys: OutKey[], backOverThrow: number, comboBack: number[] }}
  */
 const phasedKeys = (clip, spec, portIndex) => {
   const guard = guardKey()
   const authoredKey = (/** @type {Authored | undefined} */ authored) => portKey(clip, GUARD_Q, 0, authored)
   const striking = (/** @type {string} */ jointId) => ARM.test(jointId) && (spec.side === 'both' || jointId.endsWith(spec.side))
-  // the hand that does not strike stays in the guard at every key (the old rig's keys let it drift a few centimetres)
+  // the hand that does not strike stays at its guard place at the chin at every key: the guard's arm angles first, then the arm solved to the guard's hand target (the trunk
+  // and the head move under it: with the angles alone the old rig's keys let it drift a few centimetres)
+  const free = /** @type {('L' | 'R')[]} */ (spec.side === 'both' ? [] : [spec.side === 'L' ? 'R' : 'L'])
+  const atGuard = (/** @type {Float64Array} */ pose) => {
+    for (const side of free) reach(pose, side, GUARD_HANDS[side])
+    return pose
+  }
   const guarded = (/** @type {{ pose: Float64Array }} */ key) => {
-    const pose = blendPoses(key.pose, guard.pose, (id) => (ARM.test(id) && !striking(id) ? 1 : 0))
+    const pose = atGuard(blendPoses(key.pose, guard.pose, (id) => (ARM.test(id) && !striking(id) ? 1 : 0)))
     return { ...finish(pose), pose }
   }
   // a ported clip may still author its loaded pose over the old rig's (the shove's hands at the chest, elbows in)
@@ -645,7 +658,7 @@ const phasedKeys = (clip, spec, portIndex) => {
   const hold = spec.ported ? guarded(portIndex(spec.ported.hold)) : guarded({ pose: stood(projected(blendPoses(drive.pose, impact.pose, () => 1.1))) })
   // the way back: the striking arm goes back along its path, half way from the impact to its loaded pose, while the rest is half way to the guard (the fist does not swing
   // out of the line it came in on: an uppercut drops back toward the chest, a hook comes back along its arc), then everything to the guard
-  const recoilPose = stood(blendPoses(blendPoses(hold.pose, guard.pose, () => 0.5), blendPoses(hold.pose, load.pose, () => 0.5), (id) => (striking(id) ? 1 : 0)))
+  const recoilPose = atGuard(stood(blendPoses(blendPoses(hold.pose, guard.pose, () => 0.5), blendPoses(hold.pose, load.pose, () => 0.5), (id) => (striking(id) ? 1 : 0))))
   const recoil = finish(recoilPose)
   const phases = TIMING.strikes[clip.id].phases.untrained
   const ms = (/** @type {string} */ phase) => phases[phase].ms / 1000
@@ -670,6 +683,9 @@ const phasedKeys = (clip, spec, portIndex) => {
     return peak
   }
   const [throwPeak, firstBack, secondBack] = [peakOf(drive.pose, impact.pose), peakOf(hold.pose, recoilPose), peakOf(recoilPose, guard.pose)]
+  // in a combination of both hands the arm comes back to its way-back pose with the body half way back (as here), at most at the throw's pace: the first stretch (the second,
+  // to the guard while the next blow turns the body, depends on that blow: measured against all of them, below)
+  const comboBack = [Math.ceil((firstBack / Math.max(1e-6, throwPeak)) * 1000) / 1000]
   // the retraction is shared between its two stretches so the fist peaks alike in both; `backOverThrow` is how much longer than the throw the way back must last for its fist to
   // peak no faster than the throw's, so the catalogue never plays a level's retraction faster than its throw
   const back = firstBack / (firstBack + secondBack || 1)
@@ -680,7 +696,7 @@ const phasedKeys = (clip, spec, portIndex) => {
     t += times[i]
     return { t: Math.round(t * 1e4) / 1e4, angles: key.angles, rootOfLeg: key.rootOfLeg, ...(labels[i] ? { label: labels[i] } : {}) }
   })
-  return { keys, backOverThrow: Math.ceil(((firstBack + secondBack) / Math.max(1e-6, throwPeak)) * 1000) / 1000 }
+  return { keys, backOverThrow: Math.ceil(((firstBack + secondBack) / Math.max(1e-6, throwPeak)) * 1000) / 1000, comboBack }
 }
 /** The guard at rest, one breath long (stances.json `idle`): the breath (spine, clavicles), the bounce (knees) and the hands' small moves, starting and ending on the guard. @returns {OutKey[]} */
 const idleKeys = () => {
@@ -739,10 +755,10 @@ const clips = [.../** @type {SourceClip[]} */ (source.clips), ...AUTHORED_ONLY].
       legs = Math.max(legs, ported.errors.legs)
       return ported
     }
-    const { keys, backOverThrow } = phasedKeys(clip, phased, portIndex)
+    const { keys, backOverThrow, comboBack } = phasedKeys(clip, phased, portIndex)
     const kind = (clip.events ?? []).find((event) => event.type === 'impact')?.data?.kind ?? 'punch'
     const impactAt = keys.find((key) => key.label === 'contact')?.t ?? 0
-    return { id: clip.id, duration: keys.at(-1)?.t ?? 0, loop: false, channels: 'full', keys, backOverThrow, events: [{ t: impactAt, type: 'impact', data: { kind } }], port: { maxErrorDeg: { arms: Math.round(arms * 10) / 10, legs: Math.round(legs * 10) / 10 } } }
+    return { id: clip.id, duration: keys.at(-1)?.t ?? 0, loop: false, channels: 'full', side: phased.side, keys, backOverThrow, comboBack, events: [{ t: impactAt, type: 'impact', data: { kind } }], port: { maxErrorDeg: { arms: Math.round(arms * 10) / 10, legs: Math.round(legs * 10) / 10 } } }
   }
   const phases = (clip.events ?? []).filter((event) => event.type === 'phase')
   const keys = clip.keys.map((key, index) => {
@@ -807,6 +823,70 @@ for (const clip of clips) {
     return { ...key, hands }
   })
 }
+// --- the way back in a combination ---------------------------------------------------------------------------------------------------------------------------------
+// With the hands alternating, a strike's arm goes from its way-back pose to the guard place the next blow's keys hold it at, while that blow turns the body: the hand is carried,
+// so its pace is read in the chest's frame, against every blow of the other hand that can follow and on every body the keys are solved for (the arms placed by their hand
+// targets: a man, a woman, a child), the largest over the strike's own throw peak in the world.
+{
+  const BODIES = [sk, ...[{ stature: 1.756, sex: 'male', age: 30 }, { stature: 1.628, sex: 'female', age: 30 }, { stature: 1.15, sex: 'male', age: 6 }].map((input) => S.buildSkeleton(S.bodyMeasuresOf(input)))]
+  /** @param {unknown} body @param {{ id: string, duration: number, keys: OutKey[] }} clip @returns {Float64Array[]} */
+  const posesOf = (body, clip) => S.compileSequence(body, { id: clip.id, name: { en: '', 'pt-BR': '' }, duration: clip.duration, keys: clip.keys }).poses
+  /** @param {Float64Array} a @param {Float64Array} b @param {(p: Float64Array) => Vec} where */
+  const peakIn = (a, b, where) => {
+    const STEPS = 64
+    let peak = 0
+    let previous = where(a)
+    for (let k = 1; k <= STEPS; k++) {
+      const u = k / STEPS
+      const eased = u * u * (3 - 2 * u)
+      const now = where(a.map((v, j) => v + (b[j] - v) * eased))
+      peak = Math.max(peak, Math.hypot(...sub(now, previous)) * STEPS)
+      previous = now
+    }
+    return peak
+  }
+  const alternating = clips.filter((clip) => Array.isArray(clip.comboBack) && (clip.side === 'L' || clip.side === 'R'))
+  for (const clip of alternating) {
+    const side = /** @type {'L' | 'R'} */ (clip.side)
+    let ratio = 0
+    for (const body of BODIES) {
+      const bodyPosed = S.createPosedSkeleton(body)
+      const at = (/** @type {string} */ id) => {
+        const i = body.index.get(id)
+        return [bodyPosed.position[i * 3], bodyPosed.position[i * 3 + 1], bodyPosed.position[i * 3 + 2]]
+      }
+      // posed as the player poses it (stood on its soles), as the throw's peak is seen
+      const world = (/** @type {Float64Array} */ p) => {
+        S.poseSkeleton(body, p, bodyPosed)
+        return at(`wrist${side}`)
+      }
+      const inChest = (/** @type {Float64Array} */ p) => {
+        const d = sub(world(p), at('thoracic'))
+        const i = body.index.get('thoracic')
+        const [x, y, z, w] = [-bodyPosed.orientation[i * 4], -bodyPosed.orientation[i * 4 + 1], -bodyPosed.orientation[i * 4 + 2], bodyPosed.orientation[i * 4 + 3]]
+        const tx = 2 * (y * d[2] - z * d[1])
+        const ty = 2 * (z * d[0] - x * d[2])
+        const tz = 2 * (x * d[1] - y * d[0])
+        return [d[0] + w * tx + y * tz - z * ty, d[1] + w * ty + z * tx - x * tz, d[2] + w * tz + x * ty - y * tx]
+      }
+      const own = posesOf(body, clip)
+      const throwPeak = peakIn(own[2], own[3], world)
+      const armOf = (/** @type {string} */ id) => ARM.test(id) && id.endsWith(side)
+      for (const next of alternating) {
+        if (next.side === side) continue
+        const driven = posesOf(body, next)[2]
+        const to = own[5].slice()
+        body.defs.forEach((/** @type {{ id: string, axes: unknown[] }} */ def, /** @type {number} */ i) => {
+          if (armOf(def.id)) for (let k = 0; k < def.axes.length; k++) to[body.slot[i] + k] = driven[body.slot[i] + k]
+        })
+        ratio = Math.max(ratio, peakIn(own[5], to, inChest) / Math.max(1e-6, throwPeak))
+      }
+    }
+    if (!clip.comboBack) throw new Error(`${clip.id}: a phased clip has its way back over its throw (phasedKeys)`)
+    clip.comboBack = [clip.comboBack[0], Math.ceil(ratio * 1000) / 1000]
+  }
+}
+
 /** @type {Record<string, Record<string, string>>} */
 const captions = {}
 for (const [locale, table] of Object.entries(/** @type {Record<string, Record<string, string>>} */ (source.locales))) for (const [name, text] of Object.entries(table)) {

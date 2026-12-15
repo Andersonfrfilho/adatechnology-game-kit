@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import source from '../../game-characters-people/src/data/attack-clips.json'
 import ported from '../src/skeleton/clips/attack-clips.json'
-import { ANIMATION_CATEGORIES, BODY_ANIMATIONS, animationCategoriesIn, bodyAnimationsOf, captionOf } from '../src/skeleton/animation-catalogue'
+import { ANIMATION_CATEGORIES, BODY_ANIMATIONS, COMBOS, animationCategoriesIn, bodyAnimationsOf, captionOf } from '../src/skeleton/animation-catalogue'
 import { DEMO_SEQUENCES, compileSequence, sampleSequence } from '../src/skeleton/demo-sequences'
 import { bodyMeasuresOf } from '../src/skeleton/measures'
 import { buildSkeleton, clampedNames, createPose, createPosedSkeleton, poseSkeleton } from '../src/skeleton/skeleton'
@@ -56,7 +56,7 @@ describe('animation catalogue', () => {
     expect(SOURCE_IDS.length).toBe(14)
     // and the strikes authored whole on the guard, which the old rig never had (the lead uppercut)
     for (const id of AUTHORED_ONLY) expect(ids, id).toContain(id)
-    expect(BODY_ANIMATIONS.length).toBe(DEMO_SEQUENCES.length + SOURCE_IDS.length + AUTHORED_ONLY.length)
+    expect(BODY_ANIMATIONS.length).toBe(DEMO_SEQUENCES.length + SOURCE_IDS.length + AUTHORED_ONLY.length + COMBOS.length)
   })
 
   it('names every animation, category and caption in English and Portuguese', () => {

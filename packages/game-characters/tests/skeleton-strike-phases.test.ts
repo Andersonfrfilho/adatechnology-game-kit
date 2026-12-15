@@ -183,9 +183,9 @@ describe('the feet stay planted through every strike', () => {
 
 describe('a combo is a list of strikes', () => {
   const combo = composeStrikes(['jab', 'punch_right', 'hook'])
-  it('goes from one strike\'s retraction into the next one\'s set-up, the idle only at the ends, and loops on the idle', () => {
+  it('goes from one strike\'s way back into the next one\'s drive (the hands alternating: one blow\'s turn loads the next), the idle only at the ends, and loops on the idle', () => {
     const labels = combo.keys.map((key) => key.label).filter((label): label is string => label !== undefined)
-    expect(labels).toEqual(['breath', 'setup', 'drive', 'throw', 'contact', 'retraction', 'setup', 'drive', 'throw', 'contact', 'retraction', 'setup', 'drive', 'throw', 'contact', 'retraction', 'guard'])
+    expect(labels).toEqual(['breath', 'setup', 'drive', 'throw', 'contact', 'retraction', 'drive', 'throw', 'contact', 'retraction', 'drive', 'throw', 'contact', 'retraction', 'guard'])
     expect(combo.events.filter((event) => event.type === 'impact')).toHaveLength(3)
     expect(combo.keys[combo.keys.length - 1]!.angles).toEqual(combo.keys[0]!.angles)
     // shorter than three strikes played one by one (no idle and no guard between them)

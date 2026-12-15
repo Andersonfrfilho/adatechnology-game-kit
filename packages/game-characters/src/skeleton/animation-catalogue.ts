@@ -49,6 +49,13 @@ type PortedClip = {
   readonly events: readonly AnimationEvent[]
   /** A strike in phases: how much further the fist goes on the way back (impact to guard) than in the throw, on the reference body (the generator measures it). */
   readonly backOverThrow?: number
+  /**
+   * A strike in phases, in a combination of both hands: its fist's peak speed back to the way-back pose, then on to the guard in the chest's frame (while the next blow turns
+   * the body), over its throw's, each stretch played in unit time; the generator measures both on the reference body.
+   */
+  readonly comboBack?: readonly [number, number]
+  /** A strike in phases: the arm that strikes (orthodox guard: L lead, R rear), `both` for the shove. */
+  readonly side?: 'L' | 'R' | 'both'
 }
 type PortedFile = { readonly source: string; readonly captions: Readonly<Record<string, Names>>; readonly clips: readonly PortedClip[] }
 
@@ -93,12 +100,50 @@ const sameAngles = (a: SequenceKey, b: SequenceKey): boolean => {
   return ka.length === Object.keys(b.angles).length && ka.every((name) => a.angles[name] === b.angles[name]) && (a.rootOfLeg ?? 0) === (b.rootOfLeg ?? 0)
 }
 
+type ComboTiming = {
+  readonly numbering: { readonly punches: Readonly<Record<string, string>> }
+  readonly list: readonly { readonly numbers: string; readonly name: Names }[]
+  readonly interval: { readonly alternating: { readonly trained: PhaseTime }; readonly sameHand: { readonly trained: PhaseTime }; readonly untrainedFrom: readonly string[] }
+  readonly minContact: { readonly ms: number }
+}
+const COMBO_TIMING = strikeTiming.combos as unknown as ComboTiming
+/** The untrained over the trained length of a single punch (throw + contact + retraction), averaged over the punches the combinations' interval is scaled by. */
+const UNTRAINED_OVER_TRAINED = (() => {
+  const whole = (id: string, skill: SkillLevel): number => (['throw', 'contact', 'retraction'] as const).reduce((sum, phase) => sum + (STRIKES[id]!.phases[skill][phase]?.ms ?? 0), 0)
+  const ratios = COMBO_TIMING.interval.untrainedFrom.map((id) => whole(id, 'untrained') / whole(id, 'trained'))
+  return ratios.reduce((a, b) => a + b, 0) / ratios.length
+})()
+/** Milliseconds from one impact of a combination to the next, by level: alternating hands, or the same hand twice (Piorkowski et al. 2011, `strike-timing.json` `combos`). */
+const intervalMs = (sameHand: boolean, skill: SkillLevel): number => {
+  const trained = (sameHand ? COMBO_TIMING.interval.sameHand : COMBO_TIMING.interval.alternating).trained.ms
+  return skill === 'trained' ? trained : trained * UNTRAINED_OVER_TRAINED
+}
+
+/** The keys of a strike in phases, in the generator's order (`setup` on the guard, the loaded pose, the driven pose, the impact, the end of the contact, the way back, the guard). */
+const KEY = { load: 1, drive: 2, impact: 3, hold: 4, recoil: 5, guard: 6 } as const
+const ARM_JOINT = /^(clavicle|shoulder|elbow|forearm|wrist|index|middle|ring|little|thumb)\w*([LR])\.\w+$/
+/** The pose of `base` with the arm of `side` (its angles and its hand target) taken from `arm`: where one hand is on its way back while the other strikes. */
+const withArmOf = (base: SequenceKey, arm: SequenceKey, side: 'L' | 'R'): SequenceKey => {
+  const ofSide = (name: string): boolean => ARM_JOINT.exec(name)?.[2] === side
+  const angles: Record<string, number> = {}
+  for (const [name, value] of Object.entries(base.angles)) if (!ofSide(name)) angles[name] = value
+  for (const [name, value] of Object.entries(arm.angles)) if (ofSide(name)) angles[name] = value
+  const hands = base.hands && arm.hands ? { ...base.hands, [side]: arm.hands[side] } : base.hands
+  return { t: base.t, angles, ...(base.rootOfLeg !== undefined ? { rootOfLeg: base.rootOfLeg } : {}), ...(hands ? { hands } : {}) }
+}
+
 /**
  * A strike or a combo as a sequence, in the clips' own data and at the real speed of the skill level: the stance's idle loop (the guard breathing, bouncing), then each strike in
  * its phases (`setup`, `drive`, `throw`, `contact`, `retraction`, the labels of its keys, each lasting the level's measured or declared length), then back to the idle, whose
- * first pose is the guard the strikes start and end on, so the whole loops without a jump. Between two strikes of a combo the first one's retraction stops at its way-back pose
- * and the next one's set-up starts from there (the guard idle only at the ends); the hand that does not strike stays in the guard throughout. A clip that does not start (end)
- * on the guard gets the set-up (retraction) length to blend from (to) it. Built once, when the catalogue is made: playing it is `samplePose`, which allocates nothing.
+ * first pose is the guard the strikes start and end on, so the whole loops without a jump. The way back is never faster than the blow: it lasts the measured retraction, or, where
+ * the fist goes further back than it went in the throw, as long as that way takes at the throw's pace (`backOverThrow`).
+ *
+ * A combo (more than one strike in phases) never goes back to the guard between strikes: from one impact to the next lasts the interval boxers measured (Piorkowski et al. 2011:
+ * the next forearm leaves only after the impact, with no counter-movement). With the hands alternating, the turn of one blow is the load of the next: the body turns half way
+ * back (the blow's way-back pose, feet planted) while the returning arm comes back and the next arm loads, then on into the next blow's drive, the returning hand reaching the
+ * guard; with the same hand twice, the arm comes back to its way-back pose and loads again from there (`setup`). The hand that does not strike is at its guard place through
+ * each throw and contact. A clip that does not start on the guard plays alone, from the guard in the declared set-up length. Built once, when the catalogue is made: playing it
+ * is `samplePose`, which allocates nothing.
  */
 export const composeStrikes = (ids: readonly string[], skill: SkillLevel = DEFAULT_SKILL): BodyAnimation => {
   if (ids.length === 0) throw new Error('composeStrikes: no strike')
@@ -106,67 +151,119 @@ export const composeStrikes = (ids: readonly string[], skill: SkillLevel = DEFAU
     const timing = STRIKES[id]
     const clip = clipById.get(id)
     if (!timing || !clip) throw new Error(`composeStrikes: ${id} is not a strike with timing`)
-    return { id, timing, clip }
+    return { id, timing, clip, phased: clip.keys[0]!.label === 'setup' && clip.keys.length === KEY.guard + 1 }
   })
   const stance = timings[0]!.timing.stance
   if (timings.some((entry) => entry.timing.stance !== stance)) throw new Error(`composeStrikes: ${ids.join(', ')} do not share a stance`)
+  if (ids.length > 1 && timings.some((entry) => !entry.phased)) throw new Error(`composeStrikes: a combo is a list of strikes in phases (${ids.join(', ')})`)
   const idle = clipById.get(stance)
   if (!idle) throw new Error(`composeStrikes: no idle clip ${stance}`)
   const guard = idle.keys[0]!
   const keys: SequenceKey[] = idle.keys.map((key) => ({ ...key }))
   const events: AnimationEvent[] = []
   let t = idle.duration
-  const push = (key: SequenceKey, dt: number): void => {
+  const push = (key: SequenceKey, dt: number, label?: string): void => {
     t += dt
-    keys.push({ ...key, t })
+    const { label: _own, ...rest } = key
+    keys.push(label === undefined ? { ...key, t } : { ...rest, t, label })
   }
-  timings.forEach(({ timing, clip }, n) => {
+  const lengths = ({ timing, clip }: (typeof timings)[number]) => {
     const phases = timing.phases[skill]
-    const phased = clip.keys[0]!.label === 'setup'
-    // the way back is never faster than the blow: it lasts the measured retraction, or, where the fist goes further back than it went in the throw (it rides the hips and the
-    // trunk out through the drive, so the throw alone covers less of the way the retraction covers whole), as long as that way takes at the throw's pace
-    const backAtThrowPace = (phases.throw?.ms ?? 0) * (clip.backOverThrow ?? 0)
-    const ms = (phase: StrikePhase): number | undefined => (phase === 'retraction' && phases.retraction ? Math.max(phases.retraction.ms, backAtThrowPace) : phases[phase]?.ms)
-    const last = n === timings.length - 1
-    // the clip's times (seconds) to the presented ones: each labelled phase stretched to the level's length, the keys inside a phase in proportion
-    const span = (from: number, to: number): number => {
-      let begin = from
-      while (begin > 0 && clip.keys[begin]!.label === undefined) begin--
-      let end = from + 1
-      while (end < clip.keys.length - 1 && clip.keys[end]!.label === undefined) end++
-      const own = clip.keys[end]!.t - clip.keys[begin]!.t
-      const length = phased ? ms(clip.keys[begin]!.label as StrikePhase) : undefined
-      return length === undefined || own <= 0 ? clip.keys[to]!.t - clip.keys[from]!.t : ((length / 1000) * (clip.keys[to]!.t - clip.keys[from]!.t)) / own
-    }
-    // a clip that starts on the guard (a phased strike, a kick) plays from its second key at its own pace; any other blends from the guard in the declared set-up length
-    const onGuard = phased || sameAngles(clip.keys[0]!, guard)
-    const from = onGuard ? 1 : 0
-    // the set-up: from the guard (or the last strike's way back) to the clip's first pose that is not the guard
+    const ms = (phase: StrikePhase): number => phases[phase]?.ms ?? 0
+    // the fist's way back at the throw's pace at least (the share of it before the way-back pose is the clip's own)
+    const back = Math.max(ms('retraction'), ms('throw') * (clip.backOverThrow ?? 0))
+    const k = clip.keys
+    const share = (k[KEY.recoil]!.t - k[KEY.hold]!.t) / (k[KEY.guard]!.t - k[KEY.hold]!.t || 1)
+    const drive = phases.drive
+    return { ms, back, needBack: ms('throw') * (clip.backOverThrow ?? 0), share, shortDrive: drive ? drive.ms - (drive.sd ?? 0) : 0 }
+  }
+  const impactAt = (clip: PortedClip): void => {
+    const impact = clip.events.find((event) => event.type === 'impact')
+    if (impact) events.push({ ...impact, t })
+  }
+
+  const first = timings[0]!
+  if (!first.phased) {
+    // a clip that is not in phases (a kick): from the guard (or from its second key, when it starts on the guard) at its own pace, back to the guard
+    const { clip } = first
+    const onGuard = sameAngles(clip.keys[0]!, guard)
     keys[keys.length - 1] = { ...keys[keys.length - 1]!, label: 'setup' }
-    push(clip.keys[from]!, onGuard ? span(0, 1) : (ms('setup') ?? 250) / 1000)
-    const stop = last || !phased ? clip.keys.length - 1 : clip.keys.length - 2
-    const clipTimes = [clip.keys[from]!.t]
-    const shownTimes = [t]
-    for (let k = from + 1; k <= stop; k++) {
-      push(clip.keys[k]!, span(k - 1, k))
-      clipTimes.push(clip.keys[k]!.t)
-      shownTimes.push(t)
+    const from = onGuard ? 1 : 0
+    push(clip.keys[from]!, onGuard ? clip.keys[1]!.t - clip.keys[0]!.t : (first.timing.phases[skill].setup?.ms ?? 250) / 1000)
+    const shift = t - clip.keys[from]!.t
+    for (let k = from + 1; k < clip.keys.length; k++) push(clip.keys[k]!, clip.keys[k]!.t - clip.keys[k - 1]!.t)
+    for (const event of clip.events) if (event.t >= clip.keys[from]!.t) events.push({ ...event, t: event.t + shift })
+    if (!sameAngles(clip.keys[clip.keys.length - 1]!, guard)) push(guard, (first.timing.phases[skill].retraction?.ms ?? 250) / 1000)
+  } else {
+    // the first strike: from the guard, its set-up, drive and throw
+    const own = lengths(first)
+    keys[keys.length - 1] = { ...keys[keys.length - 1]!, label: 'setup' }
+    push(first.clip.keys[KEY.load]!, own.ms('setup') / 1000)
+    push(first.clip.keys[KEY.drive]!, own.ms('drive') / 1000)
+    push(first.clip.keys[KEY.impact]!, own.ms('throw') / 1000)
+    impactAt(first.clip)
+    for (let n = 1; n < timings.length; n++) {
+      const previous = timings[n - 1]!
+      const next = timings[n]!
+      const was = lengths(previous)
+      const will = lengths(next)
+      const sameHand = previous.clip.side === next.clip.side || previous.clip.side === 'both' || next.clip.side === 'both'
+      // from this impact to the next lasts the measured interval: the next throw at its own length, its drive at the short end of the sourced range (the hips still turn
+      // ahead of the fist), the striking arm back to its way-back pose at the throw's pace at least, and the rest held on the target; a contact shorter than the declared
+      // least makes the interval longer
+      const free = intervalMs(sameHand, skill) - will.ms('throw')
+      const least = COMBO_TIMING.minContact.ms
+      const [held, carried] = previous.clip.comboBack ?? [0, 0]
+      const drive = Math.max(will.shortDrive, sameHand ? 0 : was.ms('throw') * carried)
+      const p = previous.clip.keys
+      const q = next.clip.keys
+      const back = sameHand ? was.needBack : was.ms('throw') * held
+      const contact = Math.max(least, Math.min(was.ms('contact'), free - back - drive))
+      // whatever the interval leaves over goes to the way back (slower, never faster)
+      const slack = Math.max(0, free - contact - back - drive)
+      push(p[KEY.hold]!, contact / 1000, 'retraction')
+      if (!sameHand) {
+        // two hands: the turn of this blow loads the next one (ExpertBoxing: "the shift of your weight when you throw the right hand naturally sets the left hook up"; no
+        // counter-movement in a combination, Piorkowski et al. 2011): the body turns half way back (this blow's way-back pose, its feet planted) while the returning arm
+        // reaches its way-back place and the next arm loads, then on into the next blow's drive, the returning hand reaching the guard by its end
+        const loaded = withArmOf(p[KEY.recoil]!, q[KEY.load]!, next.clip.side as 'L' | 'R')
+        push(loaded, (back + slack) / 1000, 'drive')
+      } else {
+        // the same hand: back to its way-back pose, then a set-up from there to the loaded pose
+        push(p[KEY.recoil]!, ((back + slack) * was.share) / 1000, 'setup')
+        push(q[KEY.load]!, ((back + slack) * (1 - was.share)) / 1000, 'drive')
+      }
+      push(q[KEY.drive]!, drive / 1000, 'throw')
+      push(q[KEY.impact]!, will.ms('throw') / 1000, 'contact')
+      impactAt(next.clip)
     }
-    for (const event of clip.events) {
-      if (event.t < clipTimes[0]! || event.t > clipTimes[clipTimes.length - 1]!) continue
-      let k = 0
-      while (k < clipTimes.length - 2 && event.t > clipTimes[k + 1]!) k++
-      const own = clipTimes[k + 1]! - clipTimes[k]!
-      events.push({ ...event, t: shownTimes[k]! + (own > 0 ? ((shownTimes[k + 1]! - shownTimes[k]!) * (event.t - clipTimes[k]!)) / own : 0) })
-    }
-    if (last && !sameAngles(clip.keys[clip.keys.length - 1]!, guard)) push(guard, (ms('retraction') ?? 250) / 1000)
-  })
+    // the last strike: its contact and its whole way back to the guard
+    const last = timings[timings.length - 1]!
+    const end = lengths(last)
+    push(last.clip.keys[KEY.hold]!, end.ms('contact') / 1000, 'retraction')
+    push(last.clip.keys[KEY.recoil]!, (end.back * end.share) / 1000)
+    push(guard, (end.back * (1 - end.share)) / 1000)
+  }
   keys[keys.length - 1] = { ...guard, t, label: 'guard' }
   const names = timings.map(({ id }) => ATTACK_CLIPS[id]?.name)
   const name: Names = { en: names.map((entry) => entry?.en ?? '').join(' + '), 'pt-BR': names.map((entry) => entry?.['pt-BR'] ?? '').join(' + ') }
   const entry = ATTACK_CLIPS[ids[0]!]
   return { id: ids.join('+'), name, duration: t, keys, category: entry?.category ?? 'strikes', loop: true, captions: ported.captions, events, source: ported.source }
 }
+
+/** The classic combinations (`strike-timing.json` `combos`: ExpertBoxing's seven basic combinations, the punch numbers of the gyms), each a list of strikes. */
+export const COMBOS: readonly { readonly id: string; readonly numbers: string; readonly strikes: readonly string[]; readonly name: Names }[] = COMBO_TIMING.list.map((combo) => ({
+  id: `combo_${combo.numbers}`,
+  numbers: combo.numbers,
+  strikes: combo.numbers.split('-').map((n) => {
+    const id = COMBO_TIMING.numbering.punches[n]
+    if (!id) throw new Error(`combo ${combo.numbers}: no punch ${n}`)
+    return id
+  }),
+  name: { en: `Combo ${combo.numbers} (${combo.name.en})`, 'pt-BR': `Combinação ${combo.numbers} (${combo.name['pt-BR']})` },
+}))
+
+const comboAnimation = (combo: (typeof COMBOS)[number], skill: SkillLevel): BodyAnimation => ({ ...composeStrikes(combo.strikes, skill), id: combo.id, name: combo.name })
 
 const portedAnimation = (clip: PortedClip, skill: SkillLevel): BodyAnimation => {
   const entry = ATTACK_CLIPS[clip.id]
@@ -177,9 +274,9 @@ const portedAnimation = (clip: PortedClip, skill: SkillLevel): BodyAnimation => 
 
 const demoAnimation = (sequence: DemoSequence): BodyAnimation => ({ ...sequence, category: 'demo', loop: true, events: [], source: 'packages/game-characters/src/skeleton/demo-sequences.ts' })
 
-const animationsOf = (skill: SkillLevel): readonly BodyAnimation[] => [...DEMO_SEQUENCES.map(demoAnimation), ...ported.clips.map((clip) => portedAnimation(clip, skill))]
+const animationsOf = (skill: SkillLevel): readonly BodyAnimation[] => [...DEMO_SEQUENCES.map(demoAnimation), ...ported.clips.map((clip) => portedAnimation(clip, skill)), ...COMBOS.map((combo) => comboAnimation(combo, skill))]
 
-/** Every animation of the body that does not depend on the body: the demo sequences and the ported attack clips, in selector order, at the default skill level. */
+/** Every animation of the body that does not depend on the body: the demo sequences, the ported attack clips and the combinations, in selector order, at the default skill level. */
 export const BODY_ANIMATIONS: readonly BodyAnimation[] = animationsOf(DEFAULT_SKILL)
 
 /** The catalogue for one body: `BODY_ANIMATIONS` (at the skill level given) plus the sweep of every joint, made from the body's own ranges. */

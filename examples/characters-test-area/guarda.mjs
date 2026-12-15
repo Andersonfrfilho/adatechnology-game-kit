@@ -1,7 +1,8 @@
 // Prints of the fighting guard and of three blows of the characters area's mannequin (the guard, the jab, the cross and the two-handed shove at the moment of contact), on the man, the
 // woman and the child, each from the front, the side and above, in one PNG per body and pose (three tiles). Then the phases of the hook, the uppercut and the shove on the man at
 // each skill level (the loaded pose at the end of the set-up, the drive with the hips ahead of the fist, the impact, the way back) and the guard at the top of a breath. Software GL, file:// with the network blocked, like mannequin.mjs.
-// Run: node build.mjs && node guarda.mjs   (GUARDA_OUT=<dir> chooses where the prints go, default shots/guarda). The mannequin area has no first-person camera: the arms of the
+// Then every blow of each classic combination (1-2, 1-1-2, 1-2-3, 1-2-3-2, 1-6-3-2, 1-2-5-2) at its impact, on the man, at each skill level.
+// Run: node build.mjs && node guarda.mjs   (GUARDA_OUT=<dir> chooses where the prints go, default shots/guarda; GUARDA_PART=combos prints only the combinations). The mannequin area has no first-person camera: the arms of the
 // first-person view are the people package's (`first-person-clips.json`), not this body's, so §5's first-person print belongs to that PR.
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync } from 'node:fs'
@@ -42,14 +43,14 @@ const phaseAt = (/** @type {string} */ id, /** @type {'untrained' | 'trained'} *
 /** @type {[string, 'untrained' | 'trained'][]} */
 const SKILLS = [['sem-treino', 'untrained'], ['treinado', 'trained']]
 /** @type {[string, string][]} */
-const STRIKES = [['jab', 'jab'], ['direto', 'punch_right'], ['gancho', 'hook'], ['uppercut', 'uppercut'], ['empurrao', 'shove_two_hands']]
+const STRIKES = [['jab', 'jab'], ['direto', 'punch_right'], ['gancho', 'hook'], ['uppercut', 'uppercut'], ['uppercut-frente', 'uppercut_lead'], ['empurrao', 'shove_two_hands']]
 /** @type {[string, string][]} */
 const PHASES = [['1-carregado', 'drive'], ['2-impulso', 'throw'], ['3-impacto', 'impact'], ['4-volta', 'back']]
 /** The front kick has no drive or throw: its chamber, the impact, the recovery and the way back. @type {[string, string][]} */
 const KICK_PHASES = [['1-recolhe', 'strike'], ['2-impacto', 'impact'], ['3-recupera', 'recover'], ['4-volta', 'back']]
 const timeOf = (/** @type {string} */ id, /** @type {string} */ type) => /** @type {number} */ (pure.BODY_ANIMATIONS.find((/** @type {{ id: string }} */ a) => a.id === id)?.events.find((/** @type {{ type: string }} */ e) => e.type === type)?.t)
 /** @type {[string, string, number][]} */
-const POSES = [['guarda', 'fight_guard', 0], ['jab', 'jab', timeOf('jab', 'impact')], ['direto', 'punch_right', timeOf('punch_right', 'impact')], ['empurrao', 'shove_two_hands', timeOf('shove_two_hands', 'impact')]]
+const POSES = [['guarda', 'fight_guard', 0], ['jab', 'jab', timeOf('jab', 'impact')], ['direto', 'punch_right', timeOf('punch_right', 'impact')], ['uppercut-frente', 'uppercut_lead', timeOf('uppercut_lead', 'impact')], ['empurrao', 'shove_two_hands', timeOf('shove_two_hands', 'impact')]]
 /** @type {[string, string][]} */
 const BODIES = [['homem', 'average_m'], ['mulher', 'average_f'], ['crianca', 'child']]
 /** @type {[string, number, number[]][]} */
@@ -103,18 +104,27 @@ try {
     writeFileSync(join(out, file), Buffer.from(/** @type {string} */ (png), 'base64'))
     console.log(`guarda: ${file}`)
   }
-  for (const [bodyName, bodyId] of BODIES) {
+  const onlyCombos = process.env.GUARDA_PART === 'combos'
+  if (!onlyCombos) for (const [bodyName, bodyId] of BODIES) {
     await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), bodyId)
     for (const [poseName, id, t] of POSES) await print(bodyId, id, t, `${poseName}-${bodyName}.png`)
   }
   // the phases of every strike and of the kick on the man, at each skill level, and the guard idle out and in its breath
   await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), 'average_m')
-  await print('average_m', 'fight_guard', 0, 'guarda-expirando-homem.png')
-  await print('average_m', 'fight_guard', 1.5, 'guarda-inspirando-homem.png')
-  for (const [skillName, skill] of SKILLS) {
+  if (!onlyCombos) await print('average_m', 'fight_guard', 0, 'guarda-expirando-homem.png')
+  if (!onlyCombos) await print('average_m', 'fight_guard', 1.5, 'guarda-inspirando-homem.png')
+  if (!onlyCombos) for (const [skillName, skill] of SKILLS) {
     await run((level) => /** @type {any} */ (window).__mannequin.setSkill(level), skill)
     for (const [strikeName, id] of STRIKES) for (const [phaseName, label] of PHASES) await print('average_m', id, phaseAt(id, skill, label), `${strikeName}-${skillName}-${phaseName}-homem.png`)
     for (const [phaseName, label] of KICK_PHASES) await print('average_m', 'front_kick', phaseAt('front_kick', skill, label), `chute-${skillName}-${phaseName}-homem.png`)
+  }
+  // every blow of each combination at its impact (the free hand at the chin, the hips turned towards the blow), the room's composition at each skill level
+  for (const [skillName, skill] of SKILLS) {
+    await run((level) => /** @type {any} */ (window).__mannequin.setSkill(level), skill)
+    for (const combo of pure.COMBOS) {
+      const impacts = pure.composeStrikes(combo.strikes, skill).events.filter((/** @type {{ type: string }} */ e) => e.type === 'impact')
+      for (let k = 0; k < impacts.length; k++) await print('average_m', combo.id, impacts[k].t, `combo-${combo.numbers}-${skillName}-${k + 1}-${combo.numbers.split('-')[k]}-homem.png`)
+    }
   }
   await run((level) => /** @type {any} */ (window).__mannequin.setSkill(level), pure.DEFAULT_SKILL)
   if (opened.errors.length) console.log(`guarda: page errors: ${opened.errors.slice(0, 3).join(' | ')}`)

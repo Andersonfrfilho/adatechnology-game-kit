@@ -77,10 +77,15 @@ describe('fighting guard', () => {
     expect(inRange(along(elbowL) / breadth, limits.elbowOffMidlineOverBiacromial), `left elbow ${(along(elbowL) / breadth).toFixed(2)}`).toBe(true)
     expect(inRange(-along(elbowR) / breadth, limits.elbowOffMidlineOverBiacromial), `right elbow ${(-along(elbowR) / breadth).toFixed(2)}`).toBe(true)
     expect(inRange((along(elbowL) - along(elbowR)) / breadth, limits.elbowSeparationOverBiacromial), 'elbows apart').toBe(true)
+    // the fists at the cheek and the chin: between the chin and the nose, on this body's face
+    const chin = new Float64Array(3)
+    const nose = new Float64Array(3)
+    handTargetPosition(skeleton, posed, 'L', { at: 'chin', across: 0, forward: 0, up: 0 }, chin)
+    handTargetPosition(skeleton, posed, 'L', { at: 'nose', across: 0, forward: 0, up: 0 }, nose)
     for (const side of ['L', 'R']) {
       const wrist = at(skeleton, posed, `wrist${side}`)
-      const above = (wrist[1] - (shoulderL[1] + shoulderR[1]) / 2) / skeleton.measures.stature
-      expect(inRange(above, limits.fistAboveShoulderOverStature), `fist ${side} at the cheek, ${above.toFixed(3)} of the stature above the shoulders`).toBe(true)
+      expect(wrist[1], `fist ${side} not under the chin`).toBeGreaterThan(chin[1]! - limits.fistBelowChinOverStature * skeleton.measures.stature)
+      expect(wrist[1], `fist ${side} not over the nose`).toBeLessThan(nose[1]!)
     }
   })
 
