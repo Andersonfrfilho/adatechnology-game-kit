@@ -2,6 +2,9 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableModule } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
+import { createHeldRig } from '../mannequin/held-tool-rig'
+import type { HeldRig } from '../mannequin/held-tool-rig'
+import type { MannequinTools, ToolChoice } from '../mannequin/held-tool'
 import { BODY_LEVELS, createMannequin, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from '../mannequin'
 import type { HairStyle, Mannequin } from '../mannequin'
 import { jointReachOf, rowCentres } from './mannequin-layout'
@@ -43,14 +46,16 @@ const BOARD_BEHIND = 0.9
 const BOARD_HEIGHT = 3.4
 
 const TEXT = {
-  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', groupOfBodies: 'Group of bodies', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Skin', skin_translucent: 'Translucent skin', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time' },
-  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', groupOfBodies: 'Grupo de corpos', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Pele', skin_translucent: 'Pele translúcida', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência' },
+  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', groupOfBodies: 'Group of bodies', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Skin', skin_translucent: 'Translucent skin', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time', weapon: 'Weapon', hands: 'Hands', handed: 'Handedness', blow: 'Blow', right: 'Right-handed', left: 'Left-handed', oneHand: 'One hand', twoHands: 'Two hands', nothing: 'none (this animation has no tool)' },
+  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', groupOfBodies: 'Grupo de corpos', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Pele', skin_translucent: 'Pele translúcida', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência', weapon: 'Arma', hands: 'Mãos', handed: 'Lateralidade', blow: 'Golpe', right: 'Destro', left: 'Canhoto', oneHand: 'Uma mão', twoHands: 'Duas mãos', nothing: 'nenhuma (esta animação não usa ferramenta)' },
 } as const
 
 export type MannequinTestOptions = {
   readonly locale?: string
   /** The child preset of the people catalogue (`AGE_PRESETS`, id `child`): the ranges the child of the row is taken from. Without it the row holds the adults only. */
   readonly child?: MannequinChild
+  /** The melee weapons and tools a body may hold in the animations that swing them (`createMannequinTools` of game-weapons-three): without it the bodies play those animations empty-handed. */
+  readonly tools?: MannequinTools
 }
 export type MannequinTestModule = TestableModule & {
   /** For the room page and the checks: pauses at `seconds` of the sequence. */
@@ -61,6 +66,12 @@ export type MannequinTestModule = TestableModule & {
   setStageVisible(visible: boolean, caption?: boolean): void
   /** Hides or shows the row of bodies and their labels (for prints of one body). */
   setRowVisible(visible: boolean): void
+  /** The weapons and tools the bodies may hold in this animation, with their blows (empty without `tools`). */
+  toolsIn(sequenceId: string): readonly ToolChoice[]
+  /** Picks what the bodies hold (the controls' own path): the weapon, its blow, the hands and the handedness. */
+  setTool(change: { weapon?: string; blow?: string; hands?: 1 | 2; handed?: 'R' | 'L' }): void
+  /** Seconds into the animation of the moment its blow lands (its `impact` event), or half its length for one with none. */
+  impactOf(sequenceId: string): number
   /** Whether the row plays the selected sequence with the stage (the default) or stands at rest (for prints of the row at rest, and while a check poses it itself). */
   setRowPlays(plays: boolean): void
   /** Where the stage body stands along z, metres: in front of the row, past the farthest any row body goes in any sequence, and the stage body's own reach. */
@@ -107,7 +118,7 @@ export type MannequinTestModule = TestableModule & {
 export function createMannequinTestModule(options: MannequinTestOptions = {}): MannequinTestModule {
   let MANNEQUIN_ROW = mannequinRowOf(options.child)
   const text = TEXT[(options.locale ?? 'pt-BR') as keyof typeof TEXT] ?? TEXT['pt-BR']
-  const settings = { sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, level: 0, group: 'current' as MannequinBodyGroup, speed: 1, time: 0, paused: false }
+  const settings = { sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, level: 0, group: 'current' as MannequinBodyGroup, speed: 1, time: 0, paused: false, weapon: '', hands: 2 as 1 | 2, handed: 'R' as 'R' | 'L', blow: '' }
   let host: ModuleHost | null = null
   /**
    * Whether the row and the stage are in the host's scene. The host attaches every module it loads, whichever area is open, so the bodies are laid only when the host opens
@@ -127,6 +138,10 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   let rowPosed: pure.PosedSkeleton[] = []
   let rowRest: pure.PosedSkeleton[] = []
   let rowPlays = true
+  // the weapon in the hands: one rig per body that holds it (the stage's and the row's), made with the body and taken away with it
+  let stageRig: HeldRig | null = null
+  let rowRigs: (HeldRig | null)[] = []
+  let compiledDuration = 1
   let rowReaches: number[] = []
   let rowX: number[] = []
   const posed: { value: pure.PosedSkeleton | null } = { value: null }
@@ -283,6 +298,54 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     rowCompiled = rowSkeletons.map((skeleton) => pure.compileSequence(skeleton, animationById(skeleton, settings.sequence)))
   }
 
+  // --- the weapon in hand: the selectors list what the animation's blows use ------------------------------------------------------------------------------
+  const choicesNow = () => options.tools?.toolsFor(settings.sequence) ?? []
+  const choiceNow = () => choicesNow().find((entry) => entry.id === settings.weapon)
+  /** A selector with nothing to pick (an animation no tool plays) holds one entry that names that: the bench lists at least one. */
+  const orNone = (list: { id: string; name: string }[]): { id: string; name: string }[] => (list.length > 0 ? list : [{ id: '', name: text.nothing }])
+  const blowOptions = () => orNone((choiceNow()?.blows ?? []).map((blow) => ({ id: blow.id, name: blow.name[locale] })))
+  const handsOptions = () => orNone((choiceNow()?.hands ?? []).map((count) => ({ id: String(count), name: count === 1 ? text.oneHand : text.twoHands })))
+  const handedOptions = () => [{ id: 'R', name: text.right }, { id: 'L', name: text.left }]
+  const weaponOptions = () => orNone(choicesNow().map((entry) => ({ id: entry.id, name: entry.name[locale] })))
+  /** The choices a new animation, weapon or hand count leaves valid: the weapon the animation uses, the hands it is held in, the blow it makes. */
+  const settleTool = (): void => {
+    const choices = choicesNow()
+    if (!choices.some((entry) => entry.id === settings.weapon)) settings.weapon = choices[0]?.id ?? ''
+    const choice = choiceNow()
+    if (choice && !choice.hands.includes(settings.hands)) settings.hands = choice.hands[0]!
+    if (choice && !choice.blows.some((blow) => blow.id === settings.blow)) settings.blow = choice.blows[0]?.id ?? ''
+  }
+  const patchTool = (): void => {
+    host?.bench?.patch('weapon', { options: weaponOptions(), value: settings.weapon })
+    host?.bench?.patch('hands', { options: handsOptions(), value: choiceNow() ? String(settings.hands) : '' })
+    host?.bench?.patch('blow', { options: blowOptions(), value: settings.blow })
+  }
+  const holdRig = (skeleton: pure.Skeleton, mannequin: Mannequin): HeldRig | null =>
+    options.tools && choiceNow() ? createHeldRig(skeleton, mannequin, options.tools.create(host?.THREE, settings.weapon, settings.handed, settings.hands)) : null
+  const clearRigs = (): void => {
+    stageRig?.dispose()
+    stageRig = null
+    for (const rig of rowRigs) rig?.dispose()
+    rowRigs = []
+  }
+  /** The bodies of the row take the weapon of the settings (or lose it). */
+  const rebuildRowRigs = (): void => {
+    for (const rig of rowRigs) rig?.dispose()
+    rowRigs = row.map((mannequin, index) => holdRig(rowSkeletons[index]!, mannequin))
+  }
+  /** The bodies get the weapon of the settings (or lose it when the animation has none). */
+  const rebuildRigs = (): void => {
+    settleTool()
+    stageRig?.dispose()
+    stageRig = null
+    if (stage && stageSkeleton) stageRig = holdRig(stageSkeleton, stage)
+    rebuildRowRigs()
+  }
+  const share = (time: number): number => {
+    const phase = time / compiledDuration
+    return phase - Math.floor(phase)
+  }
+
   /** The bodies of the chosen group, their labels and the height board, laid out by the reach of each. */
   const buildRow = (THREE: Three, scene: THREE_NS.Object3D): void => {
     rowLabels = []
@@ -312,6 +375,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     })
     rowX = rowCentres(rowReaches)
     compileRow()
+    settleTool()
+    rowRigs = row.map((mannequin, index) => holdRig(rowSkeletons[index]!, mannequin))
     buildBoard(THREE, scene)
     row.forEach((mannequin, index) => {
       const x = rowX[index]!
@@ -329,6 +394,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   }
 
   const clearRow = (scene: THREE_NS.Object3D): void => {
+    for (const rig of rowRigs) rig?.dispose()
+    rowRigs = []
     for (const mannequin of row) {
       scene.remove(mannequin.root)
       mannequin.dispose()
@@ -373,6 +440,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   }
 
   const buildStage = (THREE: Three, scene: THREE_NS.Object3D): void => {
+    stageRig?.dispose()
+    stageRig = null
     if (stage) {
       scene.remove(stage.root)
       stage.dispose()
@@ -386,6 +455,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     posed.value = pure.createPosedSkeleton(stageSkeleton)
     pose.value = pure.createPose(stageSkeleton)
     compiled = pure.compileSequence(stageSkeleton, animationById(stageSkeleton, settings.sequence))
+    compiledDuration = Math.max(1e-6, (compiled.sequence as pure.BodyAnimation).duration)
+    settleTool()
+    stageRig = holdRig(stageSkeleton, stage)
     settings.time = 0
     applyLayers()
     applyLevel()
@@ -396,6 +468,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (!settings.paused) settings.time += dt * settings.speed
     const { lids, label: words } = pure.sampleSequence(compiled, settings.time, pose.value)
     pure.poseSkeleton(stageSkeleton, pose.value, posed.value)
+    stageRig?.apply(pose.value, posed.value, stageRig.tool.motionOf(settings.blow) ?? null, share(settings.time))
     stage.apply(posed.value)
     stage.setEyelids(lids)
     if (words !== caption) {
@@ -408,6 +481,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       const rowBody = row[i]!
       const rowLids = pure.samplePose(rowCompiled[i]!, settings.time, rowPoses[i]!)
       pure.poseSkeleton(rowSkeletons[i]!, rowPoses[i]!, rowPosed[i]!)
+      rowRigs[i]?.apply(rowPoses[i]!, rowPosed[i]!, rowRigs[i]!.tool.motionOf(settings.blow) ?? null, share(settings.time))
       rowBody.apply(rowPosed[i]!)
       rowBody.setEyelids(rowLids)
     }
@@ -428,6 +502,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       case 'sequence':
         settings.sequence = String(value)
         compileRow()
+        settleTool()
+        patchTool()
+        rebuildRowRigs()
         if (shown) buildStage(THREE, scene)
         return
       case 'group':
@@ -446,8 +523,26 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       case 'speed':
         settings.speed = Number(value)
         return
+      case 'weapon':
+        settings.weapon = String(value)
+        settings.blow = ''
+        break
+      case 'hands':
+        settings.hands = Number(value) === 1 ? 1 : 2
+        break
+      case 'handed':
+        settings.handed = value === 'L' ? 'L' : 'R'
+        break
+      case 'blow':
+        settings.blow = String(value)
+        return
       default:
+        return
     }
+    // the weapon, the hands or the handedness changed: the bodies take the new weapon (its model and its grip), the selectors follow
+    if (!shown) return
+    rebuildRigs()
+    patchTool()
   }
 
   const select = (sequenceId: string): void => {
@@ -459,6 +554,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     }
     settings.sequence = sequenceId
     compileRow()
+    settleTool()
+    patchTool()
+    rebuildRowRigs()
     if (host && shown) buildStage(host.THREE as Three, host.scene as THREE_NS.Object3D)
   }
 
@@ -496,6 +594,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     const scene = host.scene as THREE_NS.Object3D
     shown = false
     clearRow(scene)
+    clearRigs()
     if (stage) scene.remove(stage.root)
     stage?.dispose()
     stage = null
@@ -524,6 +623,14 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       { kind: 'choice', id: 'sequence', name: text.sequence, options: animationOptions(categoryOf('walk')), default: 'walk' },
       choice('group', text.groupOfBodies, MANNEQUIN_BODY_GROUPS, 'current'),
       choice('body', text.body, MANNEQUIN_ROW.map((entry) => entry.id), 'average_m'),
+      ...(options.tools
+        ? ([
+            { kind: 'choice', id: 'weapon', name: text.weapon, options: weaponOptions(), default: settings.weapon },
+            { kind: 'choice', id: 'blow', name: text.blow, options: blowOptions(), default: settings.blow },
+            { kind: 'choice', id: 'hands', name: text.hands, options: handsOptions(), default: choiceNow() ? String(settings.hands) : '' },
+            { kind: 'choice', id: 'handed', name: text.handed, options: handedOptions(), default: settings.handed },
+          ] as ModuleControl[])
+        : []),
       { kind: 'choice', id: 'hair', name: text.hair, options: hairOptions(bodyOf(settings.body)), default: settings.hair },
       { kind: 'number', id: 'level', name: text.level, min: 0, max: BODY_LEVELS.length - 1, step: 1, default: 0 },
       { kind: 'number', id: 'speed', name: text.speed, min: 0, max: 3, step: 0.25, default: 1 },
@@ -542,6 +649,23 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     },
     select,
     durationOf: (sequenceId) => sequencesOf(skeletonOf(settings.body)).find((animation) => animation.id === sequenceId)?.duration ?? 0,
+    toolsIn: (sequenceId) => options.tools?.toolsFor(sequenceId) ?? [],
+    setTool(change) {
+      if (change.weapon !== undefined) {
+        settings.weapon = change.weapon
+        settings.blow = ''
+      }
+      if (change.blow !== undefined) settings.blow = change.blow
+      if (change.hands !== undefined) settings.hands = change.hands
+      if (change.handed !== undefined) settings.handed = change.handed
+      if (!shown) return
+      rebuildRigs()
+      patchTool()
+    },
+    impactOf: (sequenceId) => {
+      const animation = sequencesOf(skeletonOf(settings.body)).find((entry) => entry.id === sequenceId)
+      return animation ? (animation.events.find((event) => event.type === 'impact')?.t ?? animation.duration / 2) : 0
+    },
     setStageVisible(visible, caption = visible) {
       if (stage) stage.root.visible = visible
       if (label) label.visible = caption

@@ -6,6 +6,9 @@ import { createCharacters } from '@adatechnology/game-characters'
 import { AGE_PRESETS, createPeoplePack, PROFESSIONS } from '@adatechnology/game-characters-people'
 import { bloodLookOfAge } from '@adatechnology/game-characters-three'
 import { BODY_MATERIAL_DEF, CHARACTERS_AREA_ID, MANNEQUIN_AREA_ID, createCharactersTestModule, createMannequinTestModule, registerBodyMaterial } from '@adatechnology/game-characters-three/testing'
+import { createArsenal } from '@adatechnology/game-weapons'
+import { createMannequinTools } from '@adatechnology/game-weapons-three'
+import { itemModels } from '@adatechnology/game-items-three'
 import { UNDEAD_TYPES, createUndead, createUndeadPack, getUndeadAge } from '@adatechnology/game-characters-undead'
 
 export { BODY_MATERIAL_DEF, createCharactersTestModule, createMannequinTestModule, registerBodyMaterial }
@@ -39,7 +42,9 @@ export function loadInto(room, options = {}) {
   registerBodyMaterial(/** @type {{ readonly materials: Map<string, unknown> }} */ (/** @type {unknown} */ (room.world)))
   const report = room.loadModule(createModule({ fluids: room.fluids, film: room.film, ...options, locale: lang }))
   // the anatomical mannequin (spec 027): its own area beside the characters, opened with `?area=mannequin_area`; the checks reach it as `window.__mannequin`
-  const mannequin = createMannequinTestModule({ locale: lang, child: AGE_PRESETS.find((preset) => preset.id === 'child') })
+  // the melee weapons and tools of the arsenal in the hands of the bodies, assembled by the weapons SDK as the game does (selectors: weapon, blow, hands, handedness)
+  const tools = createMannequinTools({ arsenal: createArsenal({ locale: lang }), items: itemModels })
+  const mannequin = createMannequinTestModule({ locale: lang, child: AGE_PRESETS.find((preset) => preset.id === 'child'), tools })
   room.loadModule(mannequin)
   globalThis.__mannequin = mannequin
   const area = new URLSearchParams(globalThis.location?.search ?? '').get('area') === MANNEQUIN_AREA_ID ? MANNEQUIN_AREA_ID : CHARACTERS_AREA_ID

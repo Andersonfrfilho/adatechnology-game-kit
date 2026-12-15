@@ -7,13 +7,17 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test.mjs"
+    "test": "node test.mjs",
+    "shots:weapons": "node mannequin-weapons.mjs"
   },
   "devDependencies": {
     "@adatechnology/game-characters": "workspace:*",
     "@adatechnology/game-characters-people": "workspace:*",
     "@adatechnology/game-characters-three": "workspace:*",
     "@adatechnology/game-characters-undead": "workspace:*",
-    "@adatechnology/game-contracts": "workspace:*"
+    "@adatechnology/game-contracts": "workspace:*",
+    "@adatechnology/game-items-three": "workspace:*",
+    "@adatechnology/game-weapons": "workspace:*",
+    "@adatechnology/game-weapons-three": "workspace:*"
   }
 }

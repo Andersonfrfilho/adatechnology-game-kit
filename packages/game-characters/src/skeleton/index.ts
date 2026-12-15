@@ -15,3 +15,7 @@ export { DEMO_SEQUENCES, compileSequence, jointSweeps, samplePose, sampleSequenc
 export type { CompiledSequence, DemoSequence, SequenceKey } from './demo-sequences'
 export { ANIMATION_CATEGORIES, BODY_ANIMATIONS, animationCategoriesIn, bodyAnimationsOf, captionOf } from './animation-catalogue'
 export type { AnimationCategory, AnimationEvent, BodyAnimation } from './animation-catalogue'
+export { createArmIk } from './arm-ik'
+export type { ArmIk, ArmReach } from './arm-ik'
+export { HAND_FRAME, applyClosure, closureOf, handFrameQuaternion, palmOfWrist, wristOfHand } from './hand-grip'
+export type { Closure, Haft } from './hand-grip'
