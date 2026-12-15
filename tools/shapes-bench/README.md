@@ -57,6 +57,18 @@ What it does to the gate: the fail line (twice the baseline) moves from 74.8 to 
 
 Known small waste left as a follow-up: `solidsOf` is rebuilt per run in `drains.ts`, `water.ts` and `electrical.ts`. Every other entry is unchanged.
 
+`household/toilet`, `household/sofa` and `props3d/soaking_tub` (2026-12-15): the 25th percentile of the calibrated ratio (`ms / calibrationMs` of each `shapes-bench-run` artifact) over the CI runs of `main` since the content commit that moved each one. The window is cut at the last step and not at `51be10de8` because the series is not flat: the 25th percentile of all 242 runs since `51be10de8` (runs 46102538284 to 49456095974, 2026-11-28 to 2026-12-15) is 0.3798 for the toilet, which would leave the fail line where it is while CI sits at 0.6 to 0.7. Each value was checked against the other builders of the same group in the same run (median of ratio over baseline, so a slow runner does not count as a step).
+
+| entry | old | new | window | step and content commit that explains it |
+|---|---|---|---|---|
+| `household/toilet` | 0.368 (ms 0.3558) | 0.6139 (ms 0.5934) | 66 runs, 48446614253 to 49456095974 (from `50c99201a`, 2026-12-10) | about 1.0 times the group until 2026-12-01, 1.2 after `805d27626` (trap and clogging) and `6b6498c9b` (bathroom hygiene), 1.5 to 1.7 from `50c99201a` (merge of `f46ccd504`, `dce8ff215`, `f7c362583`: drain hanging from the basin, hollow turned solids as a ring of boxes) |
+| `household/sofa` | 0.2263 (ms 0.2188) | 0.3933 (ms 0.3802) | 193 runs, 46316469483 to 49456095974 (from `c2b205856`, 2026-11-29) | 1.0 times the group before, 1.55 from `c2b205856` (real upholstery structure, spec 022: `builders/upholstered.ts`, `builders/upholstery.ts`, `seating.ts`), flat since |
+| `props3d/soaking_tub` | 0.2407 (ms 0.2327) | 0.4487 (ms 0.4338) | 66 runs, 48446614253 to 49456095974 (from `50c99201a`, 2026-12-10) | 0.95 times the group before, 1.6 to 1.75 from `50c99201a`, which carries `f94fd8c4b` (the tub became 20 staves, each with a cap and hoops, instead of a log) |
+
+Accepted by the owner on 2026-12-15 as the cost of content. `budget` and `overrides` are untouched; only the three entries above were rewritten. The fail line (twice the baseline) of the toilet moves from 0.74 to 1.23, of the sofa from 0.45 to 0.79 and of the tub from 0.48 to 0.90.
+
+Finding, not fixed here: `createMeshApi` of the bench has no `lathe`, so the builders that call `ctx.lathe` (`packages/game-interactables-household/src/ctx.ts`, line 149: "a host without lathes draws the cylinder round it") are timed on the cylinder fallback and not as in the game. That is why the +30% the toilet had locally at `51be10de8` (hollow bowl as a solid of revolution, median 0.40 to 0.52 ms) does not show in CI: the runs right after it are 0.99 times the group, the same as before (0.96). What CI measures on the toilet is the later content above, not the lathe. The bench will keep missing the cost of every turned piece until `createMeshApi` gets `lathe`.
+
 ## Cost of what is built (`--cost`)
 
 Timing says how long a builder takes; the cost census says what its result costs to draw, every frame, for as long as it is on screen. Each
