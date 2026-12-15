@@ -207,12 +207,12 @@ export function contactTargets(contact: InteractionContact, who: number, t: numb
   return contact.who === who ? aimTargets(contact, t, all, out, o) : null
 }
 
-/** The height a meet contact's hands meet at: the mean of the two bodies' elbow heights at rest, plus the contact's lift. */
+/** The height a meet contact's hands meet at: between the two bodies' elbow joints at rest (read on the skeleton, not from the measures), plus the contact's lift. */
 /** Shoulder to fingertip, metres. */
 const armOf = (p: Participant): number => p.skeleton.measures.upperArm + p.skeleton.measures.forearm + p.skeleton.measures.handLength
 
 export const meetHeightOf = (contact: MeetContact, all: readonly Participant[]): number => {
-  const elbow = (p: Participant): number => p.skeleton.measures.shoulderHeight - p.skeleton.measures.upperArm
+  const elbow = (p: Participant): number => p.skeleton.reference[p.skeleton.index.get('elbowR')! * 3 + 1]!
   // between the two elbows, each body's share of the way in proportion to its arm, as along the floor (`meetTargets`): the shorter arm reaches less of the height too
   const a = all[contact.who[0]]!
   const b = all[contact.who[1]]!
