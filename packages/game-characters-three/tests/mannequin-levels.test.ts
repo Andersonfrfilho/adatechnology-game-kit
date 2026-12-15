@@ -120,18 +120,20 @@ describe('body levels', () => {
       mannequin.apply(restOf(skeleton))
       mannequin.root.updateMatrixWorld(true)
       // what encloses space: the skin and the joint pieces, every piece a closed surface (counted from both faces)
-      // (the two halves of the head are one surface cut open: counted together)
+      // (the two halves of the head are one surface cut open: counted together; so are the trunk's pieces and the upper arms, whose sleeves close the thoracic piece's armholes)
       const enclosing: THREE.Mesh[][] = []
       const head: THREE.Mesh[] = []
+      const trunk: THREE.Mesh[] = []
       mannequin.root.traverse((object) => {
         const piece = object as THREE.Mesh
         if (!piece.isMesh || piece.userData.bone || !/^(skin|joint):|^(cranium|jaw)$/.test(piece.name)) return
         const proxy = new THREE.Mesh(piece.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
         proxy.matrixWorld.copy(piece.matrixWorld)
         if (/^(cranium|jaw)$/.test(piece.name)) head.push(proxy)
+        else if (/^skin:(pelvis|thoracic|upperArm)$/.test(piece.name)) trunk.push(proxy)
         else enclosing.push([proxy])
       })
-      enclosing.push(head)
+      enclosing.push(head, trunk)
       expect(enclosing.length).toBeGreaterThan(30)
       const raycaster = new THREE.Raycaster()
       const outside: string[] = []

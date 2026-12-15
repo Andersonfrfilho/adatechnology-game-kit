@@ -226,9 +226,18 @@ describe('mannequin skin from the sections', () => {
       ...pure.TORSO_LEVEL_IDS.map((id) => `torso.${id}`),
       'neck',
       'hand',
-      ...pure.LIMB_IDS.flatMap((limb) => pure.LIMB_STATION_IDS.map((st) => `${limb}.${st}`)),
+      // the upper arm's proximal station lies above the sleeve's ring A: the shoulder is one surface from the armhole's border to the arm there (shoulder.ts), no ring of its own
+      ...pure.LIMB_IDS.flatMap((limb) => pure.LIMB_STATION_IDS.map((st) => `${limb}.${st}`)).filter((id) => id !== 'upperArm.proximal'),
     ]
     expect(expected.filter((id) => !seen.has(id))).toEqual([])
+    mannequin.root.traverse((object) => {
+      if (object.name !== 'skin:upperArm') return
+      const { userData, geometry } = object as THREE.Mesh
+      const rings = userData.rings as { station?: string; y: number }[]
+      const { rows, around } = userData.armhole as { rows: number; around: number }
+      const a = geometry.getAttribute('position').getY(rows * around)
+      expect(rings.find((ring) => ring.station === 'upperArm.proximal')!.y, 'the proximal station within the sleeve').toBeGreaterThan(a)
+    })
     mannequin.dispose()
   })
 

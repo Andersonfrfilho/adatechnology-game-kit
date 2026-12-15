@@ -21,6 +21,8 @@ export type ShoulderSide = {
   readonly node: THREE_NS.Object3D
   /** +1 left (+x), -1 right. */
   readonly sign: 1 | -1
+  /** The humeral head's radius: the sleeve's rows keep at least this far from the joint (the deltoid over the head). */
+  readonly head: number
   /** The joint in the thoracic node's rest frame. */
   readonly joint: readonly [number, number, number]
   /** The upper arm's rings in the shoulder node's frame, from the joint (y = 0) down to the elbow's gap (y < 0). */
@@ -57,7 +59,15 @@ const TOP_OF_SLOPE = 0.33
 const ARRIVE = 0.5
 /** The least of the arrival's standoff when the arm's axis turns away from the chord (the arm raised over the border): the column still arrives along the arm. */
 const ARRIVE_LEAST = 0.15
+/**
+ * The least of either standoff, as a share of the border vertex's distance from the joint: where the border lies beside the ring A (the armpit, the arm hanging against the trunk's
+ * side) the chord is a few millimetres and a standoff that shares it leaves no vault, the column a crumple the next columns cross; the skin goes up into the armpit's vault and down
+ * the arm's inside.
+ */
+const VAULT = 0.25
 /** The relaxation of the sleeve's inner rows: Jacobi steps and the share of the way to the neighbours' mean each takes. */
+/** The width of the smooth maximum that keeps the sleeve off the humeral head, as a share of the head's radius. */
+const HEAD_SOFT = 0.5
 const RELAX_STEPS = 3
 const RELAX = 0.5
 /** The sleeve's ring `A` lies between these shares of the upper arm's length below the joint. */
@@ -67,6 +77,9 @@ const A_MOST = 0.6
 type Side = {
   readonly mesh: THREE_NS.Mesh
   readonly node: THREE_NS.Object3D
+  readonly head: number
+  /** Per column, the least arriving standoff: on the arm's outside the column arrives from over the humeral head (the deltoid), on its inside from no higher than the chord says. */
+  readonly deltoid: Float64Array
   /** Vertices around a row of the piece (the border's length). */
   readonly around: number
   /** The border's vertices in the thoracic piece, in the order of the piece's columns. */
@@ -127,8 +140,13 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
   const slopeAt = rings[station]!.y + (rings[neckBase < 0 ? station + 1 : neckBase]!.y - rings[station]!.y) * TOP_OF_SLOPE
   let top = station + 1
   for (let i = station + 1; i < rings.length - 1; i++) if (Math.abs(rings[i]!.y - slopeAt) < Math.abs(rings[top]!.y - slopeAt)) top = i
+  // and over the humeral head: on a narrow slope (a child's) the ring a third of the way up lies a few millimetres over the joint, the clavicle's end above it
+  const overHead = Math.max(...input.sides.map((side) => side.joint[1] + side.head))
+  while (top < rings.length - 2 && rings[top]!.y < overHead) top++
   let bottom = 1
   for (let i = 1; i < station - 1; i++) if (Math.abs(rings[i]!.y - input.axillaY) < Math.abs(rings[bottom]!.y - input.axillaY)) bottom = i
+  // an even count of rows up the hole, so the front and back edges have a middle vertex (the arm's front and back): the top edge moves one ring, to the nearer of the two
+  if ((top - bottom) % 2 === 1) top = top + 1 < rings.length - 1 && (top - 1 <= station || Math.abs(rings[top + 1]!.y - slopeAt) < Math.abs(rings[top - 1]!.y - slopeAt)) ? top + 1 : top - 1
   const H = top - bottom
 
   // ---- the holes: the quads of each armhole come out of the thoracic piece's index (the loft's side quads are 6 indices each, ring by ring)
@@ -136,8 +154,13 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
   const plans = input.sides.map((side) => {
     const k0 = side.sign > 0 ? n / 4 : (3 * n) / 4
     const half = (HOLE_OF_ARM_DEPTH * side.rings[0]!.depth) / 2
+    // the columns reach as far front and back as the arm's depth on every ring of the hole: on the armpit's ring (narrow and deep) a column lies further forward than on the acromion's
+    const within = (k: number): boolean => {
+      for (let i = bottom; i <= top; i++) if (Math.abs(P[at(i, k) * 3 + 2]!) > half) return false
+      return true
+    }
     let w = 1
-    while (w < n / 4 - 1 && Math.abs(P[at(station, k0 - w - 1) * 3 + 2]!) <= half && Math.abs(P[at(station, k0 + w + 1) * 3 + 2]!) <= half) w++
+    while (w < n / 4 - 1 && within(k0 - w - 1) && within(k0 + w + 1)) w++
     const front = k0 - side.sign * w
     const back = k0 + side.sign * w
     for (let i = bottom; i < top; i++) for (let k = Math.min(front, back); k < Math.max(front, back); k++) removed[i * n + k] = 1
@@ -152,6 +175,8 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
   }
   const cut = source.length - kept.length
   geometry.setIndex(kept)
+  // the side's vertex count per ring, which the index no longer gives (the side's group is short of the armholes' quads)
+  thoracic.userData.segments = n
   const groups = geometry.groups.map((g, k) => (k === 0 ? { ...g, count: g.count - cut } : { ...g, start: g.start - cut }))
   geometry.clearGroups()
   for (const g of groups) geometry.addGroup(g.start, g.count, g.materialIndex)
@@ -213,12 +238,19 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
       }
     })
 
-    // ---- the arm: the ring A at the armpit's height (a share of the arm's length below the joint) and the rings under it, each with the border's count of vertices, the column
-    // of border vertex q at the angle that puts the front edge's middle straight ahead and the top edge's middle on the arm's outside
+    // ---- the arm: the ring A at the armpit's height (a share of the arm's length below the joint) and the rings under it, each with the border's count of vertices. Each edge of
+    // the border takes a quarter of the arm, its corners on the diagonals: the front edge the arm's front, the top its outside, the back its back, the bottom its inside (the
+    // armpit); the edges' middles, vertices (H and the top's 2w steps are even), are the arm's extremes, so every ring's bounding box is its breadth x depth
     const length = -side.rings[side.rings.length - 1]!.y
     const dA = Math.min(A_MOST * length, Math.max(A_LEAST * length, side.joint[1] - rings[bottom]!.y))
     const armRings = [ringAt(side.rings, dA), ...side.rings.filter((ring) => -ring.y > dA + 1e-6)]
-    const angles = Float64Array.from({ length: around }, (_, q) => (side.sign * 2 * Math.PI * (q - H / 2)) / around)
+    const steps = [H, around / 2 - H, H, around / 2 - H]
+    const angles = Float64Array.from({ length: around }, (_, q) => {
+      let edge = 0
+      let from = 0
+      while (q >= from + steps[edge]!) from += steps[edge++]!
+      return side.sign * (Math.PI / 2) * (edge - 0.5 + (q - from) / steps[edge]!)
+    })
     const rows = SLEEVE_ROWS + armRings.length
     const vertices = new Float32Array((rows * around + 1 + around) * 3)
     armRings.forEach((ring, r) => {
@@ -289,7 +321,8 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
     const mesh = new THREE.Mesh(made, input.material)
     mesh.name = 'skin:upperArm'
     mesh.userData.rings = side.rings
-    mesh.userData.stations = side.rings.filter((ring) => ring.station).map((ring) => ({ id: ring.station!, y: ring.y }))
+    // the stations drawn as rings: those from the ring A down (a station above it, the upper arm's proximal one, lies in the sleeve, which blends the trunk into the arm there)
+    mesh.userData.stations = armRings.filter((ring) => ring.station).map((ring) => ({ id: ring.station!, y: ring.y }))
     mesh.userData.armhole = { border: Uint32Array.from(border), rows: SLEEVE_ROWS, around }
     side.node.add(mesh)
 
@@ -298,7 +331,9 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
     const triangles = Uint32Array.from(indices.slice(0, (SLEEVE_ROWS + 1) * around * 6))
     const mask = new Uint8Array(capCentre + 1 + around)
     mask.fill(1, 0, (SLEEVE_ROWS + 1) * around)
-    return { mesh, node: side.node, around, border: Uint32Array.from(border), borderRest, tangent, borderNormal, axis, p0: new Float64Array(around * 3), t0: new Float64Array(around * 3), affected, triangles, mask, scratch: new Float64Array((SLEEVE_ROWS - 3) * around * 3) }
+    // the outside's columns (the top edge's, round to the corners) arrive from over the head: the ring A's depth under the joint and the head's radius, by how far out the column faces
+    const deltoid = Float64Array.from(angles, (angle) => Math.max(0, side.sign * Math.sin(angle)) * (dA + side.head))
+    return { mesh, node: side.node, head: side.head, deltoid, around, border: Uint32Array.from(border), borderRest, tangent, borderNormal, axis, p0: new Float64Array(around * 3), t0: new Float64Array(around * 3), affected, triangles, mask, scratch: new Float64Array((SLEEVE_ROWS - 3) * around * 3) }
   })
 
   // every transform the sleeves read each frame is made here, once
@@ -375,8 +410,9 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
       const leaving = (t0[q * 3]! * cx + t0[q * 3 + 1]! * cy + t0[q * 3 + 2]! * cz) * inv
       const arriving = (ux * cx + uy * cy + uz * cz) * inv
       // clamped with Math.min/max: a ternary that joins a double with the literal 1 (a small integer) leaves V8 a tagged value, a heap number per column
-      const lead = LEAVE * chord * Math.min(1, Math.max(LEAVE_LEAST, leaving))
-      const trail = ARRIVE * chord * Math.min(1, Math.max(ARRIVE_LEAST, arriving))
+      const vault = VAULT * Math.sqrt(px * px + py * py + pz * pz)
+      const lead = Math.max(vault, LEAVE * chord * Math.min(1, Math.max(LEAVE_LEAST, leaving)))
+      const trail = Math.max(vault, side.deltoid[q]!, ARRIVE * chord * Math.min(1, Math.max(ARRIVE_LEAST, arriving)))
       const b1x = px + t0[q * 3]! * lead
       const b1y = py + t0[q * 3 + 1]! * lead
       const b1z = pz + t0[q * 3 + 2]! * lead
@@ -395,6 +431,7 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
       }
     }
     relax(side, out)
+    clear(side, out)
     attribute.needsUpdate = true
     normals(side, out)
     shareBorderNormals(side, e)
@@ -428,6 +465,30 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
           out[v + 2] = scratch[s + 2]!
         }
       }
+    }
+  }
+
+  /**
+   * The sleeve's inner rows kept off the humeral head: a row closer to the joint (the shoulder frame's origin) than the head's radius is taken out to it, by a smooth maximum over
+   * HEAD_SOFT of the radius so the deltoid rounds over the head with no ridge. Where the trunk's top edge lies over the joint (a child's narrow slope) the columns would otherwise run
+   * from the border straight down through the head to the arm.
+   */
+  const clear = (side: Side, out: Float32Array): void => {
+    const { around, head } = side
+    const soft = HEAD_SOFT * head
+    for (let v = around * 3; v < SLEEVE_ROWS * around * 3; v += 3) {
+      const x = out[v]!
+      const y = out[v + 1]!
+      const z = out[v + 2]!
+      const d = Math.sqrt(x * x + y * y + z * z)
+      // Math.max, not a ternary with the literal 0: that joins a small integer with a double and V8 boxes the result (a heap number per vertex)
+      const h = Math.max(0, soft - Math.abs(d - head)) / soft
+      const to = Math.max(d, head) + (h * h * soft) / 4
+      if (to === d || d === 0) continue
+      const scale = to / d
+      out[v] = x * scale
+      out[v + 1] = y * scale
+      out[v + 2] = z * scale
     }
   }
 

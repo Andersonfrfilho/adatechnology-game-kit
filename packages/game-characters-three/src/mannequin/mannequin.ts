@@ -219,9 +219,19 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   /** The thoracic piece, whose bottom ring is the lower trunk's top ring: the two pieces share the seam's normals (see `shareSeamNormals`). */
   let thoracicSkin: THREE_NS.Mesh | undefined
   // ---- torso: one loft through the levels, cut into the pieces the spine joints need
-  const levels = Object.entries(S.torso)
-    .map(([id, level]) => ({ id: `torso.${id}`, ...level }))
+  const measured = Object.entries(S.torso)
+    .map(([id, level]): typeof S.torso.chest & { id: string } => ({ id: `torso.${id}`, ...level }))
     .sort((a, b) => a.height - b.height)
+  /**
+   * The armpit is a level of its own, at the trunk's breadth there (`axillaBreadth`, the lateral wall the resting arm lies on, the one its rest angle is solved against): between the
+   * chest and the shoulders the curve would otherwise carry the trunk out toward the shoulders' breadth, which spans the deltoids, and the arm would hang 1.5 to 2 cm inside the trunk's
+   * side. Its other measures are the curve's at that height. The armhole's lower edge is this ring (shoulder.ts).
+   */
+  const levels = (() => {
+    const along = (pick: (l: (typeof measured)[number]) => number): number => monotone(measured.map((l) => l.height), measured.map(pick))(m.axillaHeight)
+    const axilla: (typeof measured)[number] = { id: 'torso.axilla', height: m.axillaHeight, breadth: m.axillaBreadth, depth: along((l) => l.depth), girth: along((l) => l.girth), shape: along((l) => l.shape), front: along((l) => l.front), back: along((l) => l.back) }
+    return [...measured, axilla].sort((a, b) => a.height - b.height)
+  })()
   const torsoBreadth = monotone(levels.map((l) => l.height), levels.map((l) => l.breadth))
   const torsoDepth = monotone(levels.map((l) => l.height), levels.map((l) => l.depth))
   const torsoShape = monotone(levels.map((l) => l.height), levels.map((l) => l.shape))
@@ -266,8 +276,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   /** The z of the neck's centre at global height `h` (0 from C7 up, leaning back down to the notch). */
   const neckCentre = (h: number): number => (h >= S.torso.neckBase.height ? 0 : (neckLowCentre * (S.torso.neckBase.height - h)) / neckDrop)
   /**
-   * The heights of the trunk's rings between `lo` and `hi` through `marks`: two more in each span between marks, but none in a span under RING_GAP_TO_SPLIT (the sternal notch lies 2.5 mm
-   * under the acromion on the men: four rings within it shaded as a line along the shoulders, the normal of the last one taken from the quad above), and above the acromion, where the
+   * The heights of the trunk's rings between `lo` and `hi` through `marks`: two more in each span between marks, but none in a span under RING_GAP_TO_SPLIT at the acromion (the sternal
+   * notch lies 2.5 mm under it on the men: four rings within it shaded as a line along the shoulders, the normal of the last one taken from the quad above), and above the acromion, where the
    * side of the trunk turns up the trapezius slope, one ring every SLOPE_RINGS-th of the way to the neck base (two left a 2.6 cm quad across the turn, one flat normal over it).
    */
   const trunkSamples = (lo: number, hi: number, marks: readonly number[]): number[] => {
@@ -278,7 +288,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     for (let i = 0; i < ends.length - 1; i++) {
       const a = ends[i]!
       const span = ends[i + 1]! - a
-      const sub = span < RING_GAP_TO_SPLIT ? 0 : a >= acromion - 1e-9 ? Math.max(2, Math.ceil(span / slopeStep) - 1) : 2
+      const sub = span < RING_GAP_TO_SPLIT && a >= acromion - RING_GAP_TO_SPLIT ? 0 : a >= acromion - 1e-9 ? Math.max(2, Math.ceil(span / slopeStep) - 1) : 2
       for (let k = 0; k <= sub; k++) out.push(a + (span * k) / (sub + 1))
     }
     out.push(hi)
@@ -688,7 +698,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       case 'shoulder': {
         // the upper arm and the trunk are one surface (shoulder.ts): the arm's piece starts on the armhole cut out of the thoracic piece, once both are known
         const thoracicI = index.get('thoracic')!
-        arms.push({ node, sign: side, joint: [reference[i * 3]! - reference[thoracicI * 3]!, reference[i * 3 + 1]! - reference[thoracicI * 3 + 1]!, reference[i * 3 + 2]! - reference[thoracicI * 3 + 2]!], rings: limbRings(i, 'upperArm', S.upperArm, 'upperArm', m.upperArm, 0, gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal))) })
+        arms.push({ node, sign: side, head: sized('shoulder', S.upperArm.proximal) / 2, joint: [reference[i * 3]! - reference[thoracicI * 3]!, reference[i * 3 + 1]! - reference[thoracicI * 3 + 1]!, reference[i * 3 + 2]! - reference[thoracicI * 3 + 2]!], rings: limbRings(i, 'upperArm', S.upperArm, 'upperArm', m.upperArm, 0, gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal))) })
         break
       }
       case 'elbow': {

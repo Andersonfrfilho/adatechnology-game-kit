@@ -84,10 +84,11 @@ const named = (mannequin: Mannequin, name: string): THREE.Mesh[] => {
 
 /**
  * The trunk below the neck as one mesh in the lower trunk's frame: the lower trunk, open at its top, and the thoracic piece, open at its bottom, which carries the same skin on from
- * the shared ring (its first `seam` vertices are the lower trunk's first, tests/mannequin-seam-caps.test.ts): the ring's vertices are taken once, from the lower trunk. Closed only
- * together, so the closed-surface checks read the two.
+ * the shared ring (its first `seam` vertices are the lower trunk's first, tests/mannequin-seam-caps.test.ts): the ring's vertices are taken once, from the lower trunk. The
+ * thoracic piece is open at each armhole, where the upper arm's sleeve carries the skin on (its first row is the armhole's border, `userData.armhole.border`): the border's vertices
+ * are taken once, from the thoracic piece. Closed only together, so the closed-surface checks read them all.
  */
-const joinedTrunk = (lower: THREE.Mesh, thoracic: THREE.Mesh): THREE.Mesh => {
+const joinedTrunk = (lower: THREE.Mesh, thoracic: THREE.Mesh, arms: readonly THREE.Mesh[] = []): THREE.Mesh => {
   const seam = (lower.userData.rings as { outline: unknown[] }[])[0]!.outline.length
   const into = lower.matrixWorld.clone().invert().multiply(thoracic.matrixWorld)
   const a = lower.geometry.getAttribute('position')
@@ -102,6 +103,20 @@ const joinedTrunk = (lower: THREE.Mesh, thoracic: THREE.Mesh): THREE.Mesh => {
   for (let i = 0; i < thoracic.geometry.index!.count; i++) {
     const v = thoracic.geometry.index!.getX(i)
     index.push(v < seam ? v : a.count + v)
+  }
+  for (const arm of arms) {
+    const border = (arm.userData.armhole as { border: Uint32Array }).border
+    const from = lower.matrixWorld.clone().invert().multiply(arm.matrixWorld)
+    const c = arm.geometry.getAttribute('position')
+    const offset = positions.length / 3
+    for (let v = 0; v < c.count; v++) {
+      p.fromBufferAttribute(c, v).applyMatrix4(from)
+      positions.push(p.x, p.y, p.z)
+    }
+    for (let i = 0; i < arm.geometry.index!.count; i++) {
+      const v = arm.geometry.index!.getX(i)
+      index.push(v < border.length ? a.count + border[v]! : offset + v)
+    }
   }
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
@@ -240,12 +255,14 @@ describe('lower trunk: one closed branching surface', () => {
     expect(named(mannequin, 'skin:lumbar').length + named(mannequin, 'skin:thigh').length).toBe(0)
     const piece = pieces[0]!
     const thoracic = named(mannequin, 'skin:thoracic')[0]!
+    const arms = named(mannequin, 'skin:upperArm')
+    expect(arms).toHaveLength(2)
     show(poses[0]![1])
-    const restNormals = normalsOf(joinedTrunk(piece, thoracic))
+    const restNormals = normalsOf(joinedTrunk(piece, thoracic, arms))
     for (const [label, pose] of poses) {
       show(pose)
-      // closed with the thoracic piece, which carries the skin on from the lower trunk's open top
-      const trunk = joinedTrunk(piece, thoracic)
+      // closed with the thoracic piece, which carries the skin on from the lower trunk's open top, and the two arms, which carry it on from the armholes
+      const trunk = joinedTrunk(piece, thoracic, arms)
       const turned = turnedInside(trunk, restNormals)
       if (process.env.LOWER_TABLE && turned) console.log(`TURNED ${body.id} ${label} ${turned}`)
       expect(turned, `${label}: triangles turned by more than a quarter turn that face into the body (known: ${KNOWN_TURNED[`${body.id} ${label}`]?.[1] ?? 'none'})`).toBe(KNOWN_TURNED[`${body.id} ${label}`]?.[0] ?? 0)
