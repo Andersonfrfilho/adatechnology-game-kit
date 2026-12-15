@@ -4709,9 +4709,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }
       knockOutUnits(o, p, entry, E, [hit], src, d)
       // every band the block took past the cut is cut now, the one the round hit or the one next to it
-      const cutNow = touched.find((b) => !isLost(p) && (worn[b] ?? 0) >= MEMBER_CUT_LOSS && worn[b]! < 1)
-      if (cutNow === undefined) return true
-      cutBand(o, p, cutNow, grid, gone, worn, entry, E, d, src)
+      for (const b of touched) if (!isLost(p) && (worn[b] ?? 0) >= MEMBER_CUT_LOSS && worn[b]! < 1) cutBand(o, p, b, grid, gone, worn, entry, E, d, src)
       return true
     }
     cutBand(o, p, band, grid, gone, worn, entry, E, d, src)
