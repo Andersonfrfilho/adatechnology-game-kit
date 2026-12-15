@@ -139,10 +139,12 @@ function cornerBox(context: BuildContext, walls: readonly BuildWall[], u: number
 }
 
 /** Concrete corner pillars of a masonry storey where two exterior walls of different axes meet; they run up to the highest plate they touch. */
-export function addCornerPillars(context: BuildContext, walls: readonly BuildWall[], floor: number, plates: readonly StructurePart[], prefix = 'column_'): StructurePart[] {
+export function addCornerPillars(context: BuildContext, walls: readonly BuildWall[], floor: number, plates: readonly StructurePart[], prefix = 'column_', taken: readonly StructurePart[] = []): StructurePart[] {
   const { builder } = context
   const topOfFloor = context.topOf(floor)
-  return cornerPoints(walls).map(([u, v], k) => {
+  // a corner a pillar already stands on needs no second one
+  const stands = ([u, v]: [number, number]): boolean => taken.some(({ aabb }) => u >= aabb[0] && u <= aabb[2] && v >= aabb[1] && v <= aabb[3])
+  return cornerPoints(walls).filter((point) => !stands(point)).map(([u, v], k) => {
     const box = cornerBox(context, walls, u, v)
     const top = Math.max(topOfFloor, ...plates.filter((plate) => touches(plate.aabb, box, 0.05)).map((plate) => plate.y0))
     const pillar = builder.add({ id: `${prefix}${floor}_${k}`, role: 'column', material: context.construction.frame.pillars, aabb: box, y0: context.level(floor), y1: top }, { floor })

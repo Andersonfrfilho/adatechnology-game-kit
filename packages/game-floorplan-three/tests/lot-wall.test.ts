@@ -22,6 +22,9 @@ type House = ReturnType<typeof built>['house']
 // (`lot_wall:<id>` is the piece of a fence or of the Visor's wall, not a part of the structure)
 const lotParts = (house: House) => house.structure.parts.filter((part) => part.id.startsWith('lot_') && !part.id.includes(':'))
 const isDown = (status: string | undefined): boolean => status === 'broken' || status === 'collapsed'
+/** The bond beam that rests on a stretch of the lot's wall (their numbering follows the stretches there are). */
+const beamOn = ({ parts, supports }: House['structure'], wall: string) =>
+  parts.find((part) => part.id.startsWith('lot_bond_beam_') && supports.some((s) => s.part === part.id && s.on === wall))!
 
 type Built = ReturnType<typeof built>
 
@@ -102,7 +105,7 @@ describe('the lot wall of a house', () => {
     const rect = [wall.aabb[0] + 1, wall.aabb[1] - 0.4, wall.aabb[0] + 8, wall.aabb[3] + 0.4]
     expect(highestOver(scene, rect)).toBeGreaterThan(2.3)
     const pillars = house.structure.parts.filter((p) => p.id.startsWith('lot_column_') && p.aabb[2] > rect[0]! - 1 && p.aabb[0] < rect[2]! + 1 && p.aabb[1] > 16).map((p) => p.id)
-    for (const id of ['lot_wall_m3', 'lot_bond_beam_0_3', ...pillars]) {
+    for (const id of ['lot_wall_m3', beamOn(house.structure, 'lot_wall_m3').id, ...pillars]) {
       const part = house.structure.byId.get(id)!
       const at = { x: (part.aabb[0] + part.aabb[2]) / 2, y: (part.y0 + part.y1) / 2, z: (part.aabb[1] + part.aabb[3]) / 2 }
       for (let blow = 0; blow < 40 && !isDown(house.destruction.piece(id)?.status); blow++) house.destruction.strike(id, at, 'strike', 1e9, { hpMax: 1 })
@@ -118,8 +121,8 @@ describe('the lot wall of a house', () => {
     const { house } = all
     house.destruction.activate()
     run(all, 2)
-    const coping = 'lot_coping:lot_bond_beam_0_3'
-    const beam = house.structure.byId.get('lot_bond_beam_0_3')!
+    const beam = beamOn(house.structure, 'lot_wall_m3')
+    const coping = `lot_coping:${beam.id}`
     const tops = house.structure.parts.filter((part) => part.id.startsWith('lot_top:lot_wall_m3:')).map((part) => part.id)
     expect(tops.length).toBeGreaterThan(0)
     // chipped from end to end: a single point only knocks the chips off round it
@@ -129,7 +132,7 @@ describe('the lot wall of a house', () => {
     }
     expect(isDown(house.destruction.piece(coping)?.status)).toBe(true)
     run(all, 600)
-    expect(isDown(house.destruction.piece('lot_bond_beam_0_3')?.status)).toBe(false)
+    expect(isDown(house.destruction.piece(beam.id)?.status)).toBe(false)
     // what came loose is an object of its own, falling: none of it is still held in the house
     const inHouse = all.world.state(house.destruction.id!)!.parts.filter((part) => tops.includes(part.id) && !isDown(part.status))
     expect(inHouse.map((part) => part.id)).toEqual([])
@@ -155,7 +158,7 @@ describe('the lot wall of a house', () => {
     const pillar = house.structure.parts.find((p) => p.id === 'lot_column_wall_0_1')!
     const centre = [(pillar.aabb[0] + pillar.aabb[2]) / 2, (pillar.aabb[1] + pillar.aabb[3]) / 2]
     const before = new Set(scene.children)
-    for (const id of ['lot_wall_m1', 'lot_bond_beam_0_1', pillar.id]) {
+    for (const id of ['lot_wall_m1', beamOn(house.structure, 'lot_wall_m1').id, pillar.id]) {
       const part = house.structure.byId.get(id)!
       for (let blow = 0; blow < 60 && !isDown(house.destruction.piece(id)?.status); blow++) house.destruction.strike(id, { x: Math.min(Math.max(centre[0]!, part.aabb[0]), part.aabb[2]), y: (part.y0 + part.y1) / 2, z: centre[1]! }, 'strike', 1e9, { hpMax: 1 })
       expect(isDown(house.destruction.piece(id)?.status), id).toBe(true)

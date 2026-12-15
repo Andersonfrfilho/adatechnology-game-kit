@@ -5,9 +5,13 @@ export function installInteractionCollision(K: Kernel, shared: Shared): void {
   const inter = (): InteractiveState => shared.inter;
   // ---------- collision with objects (first person) ----------
   const NO_COLLIDE = /(^|_)(rug|floor|concrete|dirt|lawn|deck|ceiling_light|pendant|chandelier|spot|picture|curtain|blinds|wall_shelving|plank_shelf|wall_ac|ac_condenser|pool|soaking_tub|pergola|stairs|mirror)/;
+  /** Plan items drawn by the fleet of vehicles (`furniture/extra-types`). */
+  const FLEET_ITEM = /^(car|car_small|garage_car|motorcycle|bicycle)$/;
   function registerCollision(m: HouseItem, M: Mount): void {
     const h = m.h || 0, y = M.y || 0;
     if (NO_COLLIDE.test(m.type) || m.category === 'ground_cover' || h < 0.3 || y >= 0.9 || !(m.w > 0.05) || !(m.d > 0.05)) return;
+    // with no fleet of vehicles a plan's car or motorcycle is not drawn, so nothing stands there (outside the Visor's scene, which keeps the team's colliders)
+    if (!K.FLEET && !shared.ctx.visorScene && FLEET_ITEM.test(m.type)) return;
     const w = m.w, d = m.d;
     inter().objs.push({ f: M.floor as number, cx: m.x, cz: m.z, c: Math.cos(M.ry), s: Math.sin(M.ry), hw: w / 2, hd: d / 2, h, type: m.type });
   }

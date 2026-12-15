@@ -13,6 +13,7 @@ export { WALL_PILLAR_SIDE, WALL_PILLAR_SPACING, pillarStations } from './structu
 export { GROUND_BEAM_DEPTH } from './structure/ground-beams'
 export { LOT_WALL_PILLAR_SPACING } from './structure/lot-walls'
 export { isLotPart } from './lot-parts'
+export { GARAGE_GATE_LEAF_HEIGHT, LOT_GATE_PILLAR_HEAD, SLIDING_GATE_TAIL, isLotGatePillar, lotGateLeafHeight, lotGateModel, lotSlideSide } from './lot-gates'
 export { LOT_PILE_BARS, LOT_PILE_TABLE, lotPileRowFor } from './lot-piles'
 export type { LotPileRow } from './lot-piles'
 export { SILL_BEAM_DEPTH } from './wall-detail/panels'

@@ -60,7 +60,9 @@ const BLAST_RADIUS = 6
 // to rest on its coping instead of its bond beam: other joints
 // Recorded again when a rafter came to be the beam laid on its slope, not the box from the eave to the ridge's height round it: the wave no longer grazes the
 // rafters of the far side (four stay intact, eight damage events fewer) and two near ones lose a little less; every other part's status and hp is the same
-const RECORDED_BLAST_OUTCOME = 'c65963ef358bf9dfcb2cb2f643b94a342cc8f955'
+// Recorded again when the gates came to hang on pillars of the structure (with their piles), the stub of lot wall inside one gone and the car that is not drawn
+// no longer colliding: the world holds other parts of the lot
+const RECORDED_BLAST_OUTCOME = '964fdfee2431634773af251362bff863fd364bf6'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
