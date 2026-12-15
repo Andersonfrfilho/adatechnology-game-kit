@@ -32,9 +32,11 @@ const FRAME_OVER_TILES: Readonly<Record<string, number>> = {
  * draws no timber, and a round that went through the slab's hole stops on them, short of the tiles.
  */
 const FRAME_UNDER_TILES: Readonly<Record<string, number>> = {
-  budget_semi_detached: 1128, farm: 1725, high_end_contemporary: 1945, mansion: 1532, mid_modern_single_storey: 1670, mid_modern_townhouse: 1986, single_storey_a: 1543,
+  budget_semi_detached: 1128, farm: 1725, high_end_contemporary: 1945, mansion: 1532, mid_modern_single_storey: 1670, mid_modern_townhouse: 1990, single_storey_a: 1543,
   townhouse: 1434,
 }
+// mid_modern_townhouse 1986 -> 1990 (owner approved): with every door at least 0.8 m the attic's water pipe changed its way and no longer stood under rafter_b_7 and
+// rafter_b_8 (x 7.48, z 7.84 to 9.00), where it stopped 4 shots; the structure's frame and the tiles are the same. The cure is the structure framing the roof the house draws.
 /** How far under a patch's tiles a shot from inside starts (metres: under the ceiling of a storey), and how many drawn things it may pass on its way up. */
 const BELOW_FROM = 3
 const BELOW_HITS = 24
