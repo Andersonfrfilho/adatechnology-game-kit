@@ -42,9 +42,11 @@ const phaseAt = (/** @type {string} */ id, /** @type {'untrained' | 'trained'} *
 /** @type {[string, 'untrained' | 'trained'][]} */
 const SKILLS = [['sem-treino', 'untrained'], ['treinado', 'trained']]
 /** @type {[string, string][]} */
-const STRIKES = [['gancho', 'hook'], ['uppercut', 'uppercut'], ['empurrao', 'shove_two_hands']]
+const STRIKES = [['jab', 'jab'], ['direto', 'punch_right'], ['gancho', 'hook'], ['uppercut', 'uppercut'], ['empurrao', 'shove_two_hands']]
 /** @type {[string, string][]} */
 const PHASES = [['1-carregado', 'drive'], ['2-impulso', 'throw'], ['3-impacto', 'impact'], ['4-volta', 'back']]
+/** The front kick has no drive or throw: its chamber, the impact, the recovery and the way back. @type {[string, string][]} */
+const KICK_PHASES = [['1-recolhe', 'strike'], ['2-impacto', 'impact'], ['3-recupera', 'recover'], ['4-volta', 'back']]
 const timeOf = (/** @type {string} */ id, /** @type {string} */ type) => /** @type {number} */ (pure.BODY_ANIMATIONS.find((/** @type {{ id: string }} */ a) => a.id === id)?.events.find((/** @type {{ type: string }} */ e) => e.type === type)?.t)
 /** @type {[string, string, number][]} */
 const POSES = [['guarda', 'fight_guard', 0], ['jab', 'jab', timeOf('jab', 'impact')], ['direto', 'punch_right', timeOf('punch_right', 'impact')], ['empurrao', 'shove_two_hands', timeOf('shove_two_hands', 'impact')]]
@@ -105,12 +107,14 @@ try {
     await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), bodyId)
     for (const [poseName, id, t] of POSES) await print(bodyId, id, t, `${poseName}-${bodyName}.png`)
   }
-  // the phases of the hook, the uppercut and the shove on the man, at each skill level, and the guard at the top of its breath
+  // the phases of every strike and of the kick on the man, at each skill level, and the guard idle out and in its breath
   await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), 'average_m')
+  await print('average_m', 'fight_guard', 0, 'guarda-expirando-homem.png')
   await print('average_m', 'fight_guard', 1.5, 'guarda-inspirando-homem.png')
   for (const [skillName, skill] of SKILLS) {
     await run((level) => /** @type {any} */ (window).__mannequin.setSkill(level), skill)
     for (const [strikeName, id] of STRIKES) for (const [phaseName, label] of PHASES) await print('average_m', id, phaseAt(id, skill, label), `${strikeName}-${skillName}-${phaseName}-homem.png`)
+    for (const [phaseName, label] of KICK_PHASES) await print('average_m', 'front_kick', phaseAt('front_kick', skill, label), `chute-${skillName}-${phaseName}-homem.png`)
   }
   await run((level) => /** @type {any} */ (window).__mannequin.setSkill(level), pure.DEFAULT_SKILL)
   if (opened.errors.length) console.log(`guarda: page errors: ${opened.errors.slice(0, 3).join(' | ')}`)
