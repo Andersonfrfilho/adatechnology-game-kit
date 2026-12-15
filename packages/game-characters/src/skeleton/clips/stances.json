@@ -16,8 +16,9 @@
  "guard": {
   "kind": "estimate",
   "source": ["boxingwiki", "balazs"],
-  "reason": "orthodox guard (left foot and left fist forward): elbows low and closed against the ribs, at the side of the trunk and in front of it, forearms nearly vertical, fists at the cheek and the chin, chin down. The shoulder is flexed 50 degrees, 8 degrees across (adducted), turned in 40 degrees, the elbow at 140: on an upright 1.756 m man the elbows land just inside the shoulder line (x 0.17 m, 17 cm below the shoulder, in front of the ribs) and the knuckles at the cheek (x 0.10 m, 8 cm above the shoulder, in front of the chin).",
-  "arm": { "shoulder": { "flexion": 50, "abduction": -8, "internalRotation": 40 }, "elbow": { "flexion": 140 } }
+  "reason": "orthodox guard (left foot and left fist forward): elbows low and closed against the ribs, at the side of the trunk and in front of it, forearms nearly vertical, fists at the cheek and the chin, chin down. The shoulder is flexed 50 degrees, 8 degrees across (adducted), turned in 40 degrees, the elbow at 140: on an upright 1.756 m man the elbows land just inside the shoulder line (x 0.17 m, 17 cm below the shoulder, in front of the ribs) and the knuckles at the cheek (x 0.10 m, 8 cm above the shoulder, in front of the chin). The lead (left) arm is `lead` over `arm`: shoulder 55, elbow 125, so its fist stands a few centimetres further out in front of the face than the rear one, as the guard of the texts has it (the same fist at the cheek went into the face of a child, whose head is larger for the arm).",
+  "arm": { "shoulder": { "flexion": 50, "abduction": -8, "internalRotation": 40 }, "elbow": { "flexion": 140 } },
+  "lead": { "shoulder": { "flexion": 55 }, "elbow": { "flexion": 125 } }
  },
  "stance": {
   "kind": "estimate",
@@ -77,7 +78,7 @@
   "breathSeconds": 3,
   "bouncesPerBreath": 6,
   "breath": { "thoracic.flexion": -2.5, "clavicleL.elevation": 2.5, "clavicleR.elevation": 2.5, "neck.flexion": 1.5 },
-  "bounce": { "kneeL.flexion": 4, "kneeR.flexion": 4, "hipL.flexion": 2, "hipR.flexion": 2 },
+  "bounce": { "drop": 0.012 },
   "hands": { "shoulderL.flexion": 2, "shoulderR.flexion": -2, "shoulderL.internalRotation": -2, "shoulderR.internalRotation": 2 }
  },
  "armClearance": {

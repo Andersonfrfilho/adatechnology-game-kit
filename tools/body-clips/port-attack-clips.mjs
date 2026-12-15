@@ -303,7 +303,7 @@ const footPitch = (side) => Math.asin(Math.max(-1, Math.min(1, rotate(`ankle${si
 /**
  * The feet of the guard: the ball of each foot (the toes joint) on the floor, where the foot points and how far its heel is up. Every key of a clip that starts from the guard
  * keeps its feet there, since a foot on the floor does not slide (the old port moved only the pelvis height, so the balls of the feet slid 10 to 23 cm through a hook or a shove).
- * @type {Record<'L' | 'R', { ball: Vec, yaw: number, pitch: number }> | null}
+ * @type {Record<'L' | 'R', { ball: Vec, yaw: number, pitch: number }> & { root: number } | null}
  */
 let GUARD_FEET = null
 /**
@@ -326,7 +326,8 @@ const plantFeet = (pose, pivot = {}, drop = 0, heelLift = {}) => {
   const yawTarget = (/** @type {'L' | 'R'} */ side) => (pivot === 'keep' ? own[side].yaw : feet[side].yaw + (pivot[side] ?? 0))
   const pitchTarget = (/** @type {'L' | 'R'} */ side) => (pivot === 'keep' ? own[side].pitch : feet[side].pitch - (heelLift[side] ?? 0))
   const error = (/** @type {'L' | 'R'} */ side) =>
-    miss(pos(`toes${side}`), feet[side].ball) * 1e7 + 50 * ((footYaw(side) - yawTarget(side)) / DEG) ** 2 + 50 * ((footPitch(side) - pitchTarget(side)) / DEG) ** 2
+    // the ball's miss in metres squared, the foot's direction and tilt in degrees squared: a millimetre weighs about as much as half a degree
+    miss(pos(`toes${side}`), feet[side].ball) * 1e7 + 50 * (footYaw(side) - yawTarget(side)) ** 2 + 50 * (footPitch(side) - pitchTarget(side)) ** 2
   for (let reach = 0; reach < 4 && error('L') + error('R') > 1e-6; reach++) {
     for (let round = 0; round < 2; round++) for (const side of /** @type {const} */ (['L', 'R'])) {
       const hip = [slotOf(`hip${side}`, 'flexion'), slotOf(`hip${side}`, 'abduction'), slotOf(`hip${side}`, 'internalRotation')]
@@ -463,7 +464,8 @@ const portKey = (clip, q, index = 0, authored = undefined) => {
     if (fight) {
       // the authored guard, in proportion to how near this arm is to the rich guard
       const w = nearGuard(q, [`arm${side}`, `arm${side}z`, `elb${side}`])
-      const guard = stances.guard.arm
+      // the lead fist (the left, orthodox) stands further out in front of the face than the rear one at the cheek: `lead` overrides the guard arm for it
+      const guard = side === 'L' ? { shoulder: { ...stances.guard.arm.shoulder, ...stances.guard.lead.shoulder }, elbow: { ...stances.guard.arm.elbow, ...stances.guard.lead.elbow } } : stances.guard.arm
       for (const [axis, value] of Object.entries(guard.shoulder)) {
         const slot = slotOf(`shoulder${side}`, axis)
         pose[slot] += w * (/** @type {number} */ (value) - pose[slot])
@@ -624,8 +626,9 @@ const idleKeys = () => {
     const shift = Math.sin(2 * Math.PI * b)
     /** @type {Record<string, number>} */
     const add = {}
-    for (const [table, amount] of /** @type {[Record<string, number>, number][]} */ ([[breath, inhale], [bounce, up], [hands, shift]])) for (const [name, value] of Object.entries(table)) add[name] = (add[name] ?? 0) + value * amount
-    const key = j === 0 || j === n ? guardKey() : portKey({ id: 'fight_guard' }, GUARD_Q, 0, { add })
+    for (const [table, amount] of /** @type {[Record<string, number>, number][]} */ ([[breath, inhale], [hands, shift]])) for (const [name, value] of Object.entries(table)) add[name] = (add[name] ?? 0) + value * amount
+    // the bounce lowers the pelvis on the planted feet (the knees and the ankles bend for it)
+    const key = j === 0 || j === n ? guardKey() : portKey({ id: 'fight_guard' }, GUARD_Q, 0, { add, drop: bounce.drop * up })
     keys.push({ t: Math.round(((breathSeconds * j) / n) * 1e4) / 1e4, angles: key.angles, rootOfLeg: key.rootOfLeg, ...(j === 0 ? { label: 'breath' } : {}) })
   }
   return keys
