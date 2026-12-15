@@ -20,6 +20,12 @@ Fontes que os revisores especialistas (`.claude/agents/`) usam para julgar o kit
 - NASA-STD-3001 / *Man-Systems Integration Standards* (NASA-STD-3000), vol. I, cap. 3: antropometria e alcance.
 - Fleisig, G. S. et al. "Kinetics of baseball pitching with implications about injury mechanisms", *American Journal of Sports Medicine* 23 (1995): as fases do arremesso por cima (preparação, armar, aceleração, soltura, seguimento) e as posições do ombro e do cotovelo em cada uma (TA.5.0).
 - Mogale, N.; Sonenblum, S. E. et al. "A novel approach for quantitative imaging of the seated anatomy of the buttocks using ultrasound and MRI", *Frontiers in Physics* 11:1209538 (2023): espessura do tecido sob a tuberosidade isquiática sentado (5,39 ± 0,93 cm sem carga), o limite do glúteo pendurado sob a coxa flexionada (`mannequin-gluteal-flexion`).
+- *Sensors* 21(23):7882 (2021), doi:10.3390/s21237882 (31 boxeadores, sensores de punho a 1000 Hz): fases do soco (golpe, contato, retração) por nível, em ms com DP; o giro do tronco começa 0,1–0,2 s antes do golpe (`strike-timing.json`).
+- Dinu, D.; Louis, J. "Biomechanical analysis of the cross, hook, and uppercut in junior vs. elite boxers", *Frontiers in Sports and Active Living* 2:598861 (2020), doi:10.3389/fspor.2020.598861 (PMC7739747): ângulo do joelho no uppercut.
+- Estudo de cinemática do soco no boxe e no sanda, PMC11466798 (2024): velocidades angulares de pico de quadril, tronco, ombro e cotovelo; ordem quadril, ombro, cotovelo, punho do direto.
+- Dunn, E. C. et al., *PLoS One* 12(12):e0188675 (2017), doi:10.1371/journal.pone.0188675: tempo de quique do boxeador por round (guarda parada, `stances.json` `idle`).
+- Farley, C. T. et al. "Hopping frequency in humans", *Journal of Applied Physiology* 71(6):2127 (1991), doi:10.1152/jappl.1991.71.6.2127: frequência preferida de quique (2,2 Hz).
+- OpenStax, *Clinical Nursing Skills*, 15.6 Respiration: frequência respiratória do adulto em repouso, 12–20/min (respiração da guarda).
 - Williams, R. *The Animator's Survival Kit*; Thomas, F.; Johnston, O. *The Illusion of Life*: peso, antecipação, arco e tempo do movimento.
 - Repositórios e dados: OpenSim (`github.com/opensim-org/opensim-core`, modelos musculoesqueléticos); CMU Graphics Lab Motion Capture Database
   (`mocap.cs.cmu.edu`, captura real para comparar trajetórias).

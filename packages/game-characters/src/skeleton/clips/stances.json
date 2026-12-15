@@ -1,0 +1,107 @@
+{
+ "note": "Authored layer on the ported attack clips (tools/body-clips/port-attack-clips.mjs applies it, so the clips are regenerated, never edited): the fighting guard that jab, cross, hook and uppercut start from and return to, the staggered base they stand on, and the open hand of the two-handed shove. Degrees, joint.axis names of joints.json. `kind` says what backs each number: `sourced` (a paper opened or read in its abstract) or `estimate` (coaching texts and the geometry of the orthodox stance, no peer-reviewed number found); the `limits` are what tests/skeleton-fight-guard.test.ts holds the clips to.",
+ "sources": {
+  "boxingwiki": "https://boxingwiki.org/articles/proper-boxing-stance (boxing coaching text: rear foot about 45 degrees out, lead foot slightly in, about 18 in (0.46 m) between the feet front to back, a little more than shoulder width side to side, 60/40 weight)",
+  "balazs": "https://www.balazsboxing.com/boxing-footwork-drills-basics-stance/ (boxing coaching text: rear foot about 45 degrees, lead foot slightly inward, heel of the rear foot may rise, knees soft)",
+  "ryu1991": "Ryu J, Cooney WP, Askew LJ, An KN, Chao EY. Functional ranges of motion of the wrist joint. J Hand Surg Am 1991;16(3):409-419 (all 52 hand tasks done within 60 degrees of extension, 54 of flexion, 40 of ulnar and 17 of radial deviation)",
+  "brumfield1984": "Brumfield RH, Champoux JA. A biomechanical study of normal functional wrist motion. Clin Orthop Relat Res 1984;187:23-25 (most daily tasks within 10 degrees of flexion to 35 of extension)",
+  "joints": "packages/game-characters/src/skeleton/joints.json, S8:wrist.extension: the wrist reaches 70 degrees of extension at most",
+  "sensors2021": "Sensors 2021, 21(23), 7882, doi:10.3390/s21237882 (https://www.mdpi.com/1424-8220/21/23/7882), 31 boxers with wrist sensors at 1000 Hz: the throw runs from the first movement of the fist toward the target to the contact; the trunk rotation starts on average 0.1 to 0.2 s before the throw",
+  "sanda2024": "Boxing and Sanda punch kinematics, 20 athletes per group (https://pmc.ncbi.nlm.nih.gov/articles/PMC11466798/): peak angular velocities of hip, trunk, shoulder and elbow in the cross and the uppercut; cites an EMG study for the hip, shoulder, elbow, wrist order of the cross",
+  "dinu2020": "Dinu D, Louis J. Biomechanical analysis of the cross, hook, and uppercut in junior vs. elite boxers. Front Sports Act Living 2020;2:598861, doi:10.3389/fspor.2020.598861 (PMC7739747): knee angle in the uppercut 141 to 146 degrees (34 to 39 of flexion)",
+  "openstax-respiration": "OpenStax, Clinical Nursing Skills, 15.6 Respiration (https://openstax.org/books/clinical-nursing-skills/pages/15-6-respiration): resting adult respiratory rate 12 to 20 per minute",
+  "dunn2017": "Dunn et al. PLoS One 2017;12(12):e0188675, doi:10.1371/journal.pone.0188675 (PMC5747423): elite amateur boxers bounce 44 to 57 s of each 3 min round",
+  "farley1991": "Farley CT, Blickhan R, Saito J, Taylor CR. Hopping frequency in humans: a test of how springs set stride frequency in bouncing gaits. J Appl Physiol 1991;71(6):2127-2132, doi:10.1152/jappl.1991.71.6.2127 (preferred hopping frequency 2.2 Hz)"
+ },
+ "guard": {
+  "kind": "estimate",
+  "source": ["boxingwiki", "balazs"],
+  "reason": "orthodox guard (left foot and left fist forward): elbows low and closed against the ribs, at the side of the trunk and in front of it, forearms nearly vertical, fists at the cheek and the chin, chin down. The shoulder is flexed 50 degrees, 8 degrees across (adducted), turned in 40 degrees, the elbow at 140: on an upright 1.756 m man the elbows land just inside the shoulder line (x 0.17 m, 17 cm below the shoulder, in front of the ribs) and the knuckles at the cheek (x 0.10 m, 8 cm above the shoulder, in front of the chin).",
+  "arm": { "shoulder": { "flexion": 50, "abduction": -8, "internalRotation": 40 }, "elbow": { "flexion": 140 } }
+ },
+ "stance": {
+  "kind": "estimate",
+  "source": ["boxingwiki", "balazs"],
+  "reason": "staggered base: the front foot ahead pointing slightly in, the back foot behind and out, turned out about 40 degrees (the texts say 45), a little more than shoulder width apart side to side, the knees soft (the 30 and 45-60 degrees are a geometry estimate, the texts only say 'soft': front about 30 degrees, the rear one more, about 45 to 60: the weight rides on the front leg, the rear heel is a little up and the long step back makes that leg the longer one, so it bends until both feet stand), and the shoulders turned 30 to 45 degrees from the line to the opponent (the left shoulder ahead). Front to back the old guard already had the 0.46 m of the texts and is kept.",
+  "front": { "abduction": 12, "internalRotation": 10, "kneeAdd": 12 },
+  "back": { "abduction": 12, "internalRotation": -30, "kneeAdd": 30 },
+  "backHeelLift": 6,
+  "trunk": { "pelvisTwist": -7, "thoracicTwist": -8 }
+ },
+ "push": {
+  "kind": "estimate",
+  "source": ["ryu1991", "joints"],
+  "reason": "two-handed shove: a staggered base (width and the turn of the feet as the guard), the rear leg driving, the weight over the front knee; the hands open, palms to the target. The shove starts from the guard, so its feet do not swivel under the body and its knees stay soft as in the guard (the rear one less, it drives).",
+  "front": { "abduction": 12, "internalRotation": 10, "kneeAdd": 12 },
+  "back": { "abduction": 12, "internalRotation": -30, "kneeAdd": 20 },
+  "backHeelLift": 6,
+  "wristExtension": { "ready": 35, "contact": 62 }
+ },
+ "strikes": {
+  "kind": "estimate",
+  "source": ["sensors2021", "sanda2024", "dinu2020", "boxingwiki"],
+  "reason": "Every punch and the shove are built in the same phases (the guard, set-up, drive, throw, contact, retraction, the guard): `setup` ends on the loaded pose (weight on the loading leg, knees bent), `drive` is the stretch where the hips and the trunk turn before the fist leaves (Sensors 2021: the rotation starts 0.1 to 0.2 s before the throw), `throw` ends on the impact, `contact` holds it, `retraction` goes back along the same path (the striking arm half way from the impact to its loaded pose, the rest half way to the guard) to the guard, and the other hand never leaves the guard. The drive pose is the loaded pose carried toward the impact segment by segment, the proximal ones first (`chain`: the pelvis and the legs most, the spine less, the arm least), so the hips lead the fist (the hip, shoulder, elbow, wrist order of the cross in the EMG study cited by the Sanda paper). `side` is the striking arm (orthodox guard: L lead, R rear). `load`, `impact` (and `drive` where the fist's path needs it: the hook) are authored on top of the guard: `set` gives a joint axis its value, `add` adds to the guard's, `drop` lowers the pelvis (metres; the knees bend for it), `heelLift` raises that heel (the foot on its ball), `pivot` turns that foot on its ball (degrees, + toward +x); every key keeps the balls of the feet where the guard has them (the legs are solved to them), so a foot on the floor never slides. The end of the contact follows through a tenth past the impact. Clips with `ported` take those poses from the old rig's keys instead (windup, impact, end of the contact).",
+  "chain": { "pelvis": 0.85, "hip": 0.85, "knee": 0.85, "ankle": 0.85, "toes": 0.85, "root": 0.85, "lumbar": 0.6, "thoracic": 0.6, "neck": 0.6, "head": 0.6, "clavicle": 0.25, "shoulder": 0.25, "elbow": 0.1, "forearm": 0.1, "wrist": 0.1, "fingers": 0.1 },
+  "clips": {
+   "jab": { "side": "L", "ported": { "load": 1, "impact": 2, "hold": 3 } },
+   "punch_right": { "side": "R", "ported": { "load": 1, "impact": 2, "hold": 3 } },
+   "hook": {
+    "side": "L",
+    "reason": "lead hook: set-up shifts the weight onto the lead leg and counter-turns the hips a little while the lead elbow rises; the hips then turn to the right on the ball of the lead foot (heel out), the trunk follows, the arm locked at about 90 degrees sweeps a horizontal arc at shoulder height, palm down, to the front of the chin line; the rear hand stays at the chin.",
+    "load": { "drop": 0.02, "add": { "pelvis.twist": 6, "lumbar.lateralFlexion": 3 }, "set": { "shoulderL.flexion": 50, "shoulderL.abduction": 30, "shoulderL.internalRotation": 40, "elbowL.flexion": 120 } },
+    "drive": { "add": { "pelvis.twist": -28, "lumbar.lateralFlexion": 1, "thoracic.twist": 18 }, "set": { "shoulderL.flexion": 30, "shoulderL.abduction": 65, "shoulderL.internalRotation": 15, "elbowL.flexion": 105 }, "heelLift": { "L": 8 }, "pivot": { "L": -12 } },
+    "impact": { "drop": 0.01, "add": { "pelvis.twist": -38, "lumbar.lateralFlexion": -2 }, "set": { "shoulderL.flexion": 12, "shoulderL.abduction": 86, "shoulderL.internalRotation": 0, "elbowL.flexion": 90 }, "heelLift": { "L": 14 }, "pivot": { "L": -20 } }
+   },
+   "uppercut": {
+    "side": "R",
+    "reason": "rear uppercut: set-up drops the level by bending both knees with the weight onto the rear leg (the right hip loads, the hips counter-turn to the right, the right shoulder dips), the rear fist drops to the chest with the elbow at about 90 degrees and the palm turned up toward the puncher; the legs then extend and the hips turn to the left, the trunk follows, and the fist rises in front of the body, close to the chest, to chin height in front of the midline, palm facing the puncher; the lead hand stays at the chin.",
+    "load": { "drop": 0.05, "add": { "pelvis.twist": -8, "lumbar.lateralFlexion": -5, "lumbar.flexion": 6 }, "set": { "shoulderR.flexion": 25, "shoulderR.abduction": 5, "shoulderR.internalRotation": 35, "elbowR.flexion": 95, "forearmR.pronation": -60 } },
+    "impact": { "drop": -0.01, "add": { "pelvis.twist": 30, "lumbar.lateralFlexion": 3 }, "set": { "shoulderR.flexion": 70, "shoulderR.abduction": -5, "shoulderR.internalRotation": 20, "elbowR.flexion": 95, "forearmR.pronation": -60 }, "pivot": { "R": 20 } }
+   },
+   "shove_two_hands": { "side": "both", "ported": { "load": 1, "impact": 2, "hold": 3 }, "load": { "drop": 0.06, "set": { "shoulderL.flexion": 15, "shoulderL.abduction": 0, "shoulderL.internalRotation": 25, "elbowL.flexion": 125, "shoulderR.flexion": 15, "shoulderR.abduction": 0, "shoulderR.internalRotation": 25, "elbowR.flexion": 125 } } }
+  },
+  "captions": {
+   "setup": { "en": "Set-up (weight onto the loading leg)", "pt-BR": "Preparação (peso na perna que carrega)" },
+   "drive": { "en": "Drive (hips turn first)", "pt-BR": "Impulso (o quadril gira primeiro)" },
+   "throw": { "en": "Throw", "pt-BR": "Golpe" },
+   "contact": { "en": "Contact", "pt-BR": "Contato" },
+   "retraction": { "en": "Back to the guard", "pt-BR": "Volta para a guarda" },
+   "guard": { "en": "Guard", "pt-BR": "Guarda" },
+   "breath": { "en": "Guard (breathing, bouncing)", "pt-BR": "Guarda (respirando, gingando)" }
+  }
+ },
+ "idle": {
+  "kind": "estimate",
+  "source": ["openstax-respiration", "dunn2017", "farley1991"],
+  "reason": "the guard at rest is a loop of one breath: the visible breathing is the thoracic spine extending, the clavicles and the shoulders rising on the in-breath (the rib cage itself is not modelled yet), a small bounce of the knees on the balls of the feet, and the hands making small adjustments at the chin. The breath is 20 per minute (3 s), the top of the resting adult range of 12 to 20 (OpenStax Clinical Nursing Skills 15.6): an alert fighter, not yet out of breath. Boxers bounce for about a third of a round (Dunn et al. 2017, PLoS One, doi:10.1371/journal.pone.0188675) but no paper opened gives the bounce's rate: 2 per second is declared, near the preferred hopping rate of 2.2 Hz (Farley et al. 1991, J Appl Physiol 71(6):2127, doi:10.1152/jappl.1991.71.6.2127). The amplitudes are estimates (no millimetre source for the clavicle's rise in quiet breathing was found).",
+  "breathSeconds": 3,
+  "bouncesPerBreath": 6,
+  "breath": { "thoracic.flexion": -2.5, "clavicleL.elevation": 2.5, "clavicleR.elevation": 2.5, "neck.flexion": 1.5 },
+  "bounce": { "kneeL.flexion": 4, "kneeR.flexion": 4, "hipL.flexion": 2, "hipR.flexion": 2 },
+  "hands": { "shoulderL.flexion": 2, "shoulderR.flexion": -2, "shoulderL.internalRotation": -2, "shoulderR.internalRotation": 2 }
+ },
+ "armClearance": {
+  "kind": "estimate",
+  "source": ["joints"],
+  "reason": "an upper arm that hangs (the shoulder flexed less than `hangingBelowFlexionDeg`) is held at least `abductionFloorDeg` away from the trunk: the old rig's arm hangs on the side of a trunk without a rib cage, and ported as it is the uppercut's back arm and the kick's arms went 15 to 50 mm into the ribs, the pelvis and the thigh (tests/mannequin-strikes-penetration.test.ts)",
+  "abductionFloorDeg": 10,
+  "hangingBelowFlexionDeg": 40
+ },
+ "limits": {
+  "kind": "estimate",
+  "source": ["boxingwiki", "balazs", "ryu1991", "joints"],
+  "elbowSeparationOverBiacromial": [0.7, 1.4],
+  "elbowOffMidlineOverBiacromial": [0.3, 0.9],
+  "fistAboveShoulderOverStature": [0.01, 0.1],
+  "feetSideToSideOverBiacromial": [0.85, 1.5],
+  "feetFrontToBackOverStature": [0.2, 0.33],
+  "backFootTurnOutDeg": [30, 50],
+  "frontFootTurnInDeg": [-15, 10],
+  "kneeFlexionDeg": { "front": [20, 45], "back": [20, 65] },
+  "shoulderTurnDeg": [30, 45],
+  "wristExtensionAtContactDeg": [55, 65],
+  "shoveWristHeightOverStature": [0.7, 0.86],
+  "palmFacesForwardWithinDeg": 40,
+  "reason": "ranges around the sourced or declared values above; the wrist interval is around the 60 degrees of Ryu 1991 and inside the 70 of joints.json (the joint reaches 70, the tasks of the study need 60); side to side is the ankle spacing over the biacromial breadth (0.374 m on the 1.756 m man): 'a little more than shoulder width' of the texts."
+ }
+}

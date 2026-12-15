@@ -26,6 +26,13 @@
 //          rigid on its shank; here the ankle keeps the sole level (dorsiflexion = the shank's tilt) inside its -50..20 degrees, so a back foot past 20 rises on the ball.
 //   root   the rich `drop` is not copied: the pelvis height of each key (`rootOfLeg`, a share of the hip height) puts the lowest point of the feet on the floor, solved
 //          on the average adult man, as the demo cycles do.
+// Authored layer (clips/stances.json, applied here so the file stays generated): the old rig's guard has the elbows crossing the midline and both feet side by side, so for the
+//   clips that start from and return to the guard (FIGHT) the arm that is in the guard (within 0.35 rad of the guard's channels) takes the authored guard arms (elbows closed at the
+//   ribs, forearms upright, fists at the cheek) in proportion to how near it is, the trunk takes the authored turn (shoulders 30 to 45 degrees from the line to the opponent), and
+//   every key stands on the staggered base (back foot turned out, knees soft, rear heel up). jab and hook come from the old rig as right-lead clips (the mirror of the guard): they
+//   are mirrored here so that they leave and return to the same left-lead guard. The two-handed shove (PUSH) starts from the ready pose (hands at the chest, not hanging), stands
+//   on a staggered base driving from the rear leg, and its hands are open, palms to the target, the wrist in extension (the fingers up), solved per key. `port.maxErrorDeg` is
+//   still the error of the port itself against the old rig, before the authored layer.
 // Body the solve runs on: 1.75 m, male, 30 years (the body of tests/skeleton-demo-sequences.test.ts). `--check` fails when the committed file differs from a fresh port.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -38,6 +45,7 @@ const OUTPUT = 'packages/game-characters/src/skeleton/clips/attack-clips.json'
 const { skeleton: S } = await import(resolve(root, 'packages/game-characters/dist/index.js'))
 
 const source = JSON.parse(readFileSync(resolve(root, SOURCE), 'utf8'))
+const stances = JSON.parse(readFileSync(resolve(root, 'packages/game-characters/src/skeleton/clips/stances.json'), 'utf8'))
 const sk = S.buildSkeleton(S.bodyMeasuresOf({ stature: 1.75, sex: 'male', age: 30 }))
 const posed = S.createPosedSkeleton(sk)
 const DEG = 180 / Math.PI
@@ -201,9 +209,183 @@ const FIST = (() => {
 /** The cost (squared direction misses) past which the clavicle helps the shoulder: about 2 degrees off on the arm's two segments. */
 const REACH_FROM_GIRDLE = 2 * (2 / DEG) ** 2
 const UNARMED = new Set(['punch_right', 'jab', 'hook', 'uppercut', 'fight_guard', 'front_kick'])
+/** The clips that start from and return to the guard, the ones the old rig made right-lead (the guard's mirror), and the shove. */
+const FIGHT = new Set(['fight_guard', 'punch_right', 'jab', 'hook', 'uppercut'])
+const MIRRORED = new Set(['jab', 'hook'])
+const PUSH = new Set(['shove_two_hands'])
+/** The rich pose of the guard (key 0 of fight_guard) and how near a pose is to it on some channels: 1 on it, 0 from `span` radians off. */
+const GUARD_Q = /** @type {RichPose} */ (source.clips.find((/** @type {{ id: string }} */ c) => c.id === 'fight_guard').keys[0].pose)
+/** @param {RichPose} q @param {string[]} names */
+const nearGuard = (q, names) => Math.max(0, 1 - Math.max(...names.map((n) => Math.abs((q[n] ?? 0) - (GUARD_Q[n] ?? 0)))) / 0.35)
+/** The left-lead clip of a right-lead one: sides swapped, the turns and the sideways channels negated. @param {RichPose} q @returns {RichPose} */
+const mirrorRich = (q) => {
+  /** @type {RichPose} */
+  const out = {}
+  for (const [name, value] of Object.entries(q)) {
+    const m = /^(arm|elb|leg|knee)([LR])(z?)$/.exec(name)
+    if (m) out[`${m[1]}${m[2] === 'L' ? 'R' : 'L'}${m[3]}`] = m[3] === 'z' ? -value : value
+    else out[name] = ['twist', 'side', 'headY', 'headZ'].includes(name) ? -value : value
+  }
+  return out
+}
+/** The shove's legs by key (a staggered base, the left foot forward as in the guard; at contact the front knee bends and the rear leg drives): [legL, kneeL, legR, kneeR]. */
+const SHOVE_LEGS = [[-0.3, 0.3, 0.25, 0.3], [-0.38, 0.55, 0.32, 0.7], [-0.45, 0.5, 0.5, 0.08], [-0.42, 0.46, 0.46, 0.1], [-0.3, 0.3, 0.25, 0.3]]
 
-/** @param {{ id: string }} clip @param {RichPose} q */
-const portKey = (clip, q) => {
+/** A pose authored on top of the guard (stances.json `strikes.clips.<id>.load|impact`, `idle`): `set` gives a joint axis its value, `add` adds to it, `heelLift` raises a heel. */
+/** @typedef {{ set?: Record<string, number>, add?: Record<string, number>, heelLift?: Partial<Record<'L' | 'R', number>>, pivot?: Partial<Record<'L' | 'R', number>>, drop?: number }} Authored */
+/** @param {Float64Array} pose @param {Authored | undefined} authored @param {(joint: string) => boolean} which */
+const applyAuthored = (pose, authored, which) => {
+  for (const [name, value] of Object.entries(authored?.set ?? {})) {
+    const [joint, axis] = name.split('.')
+    if (which(joint)) pose[slotOf(joint, axis)] = value
+  }
+  for (const [name, value] of Object.entries(authored?.add ?? {})) {
+    const [joint, axis] = name.split('.')
+    if (which(joint)) pose[slotOf(joint, axis)] += value
+  }
+}
+const LEG = /^(hip|knee|ankle|toes)[LR]$/
+/** The lowest drawn point of a foot (ankle, toes joint, toes end) of the posed skeleton, metres. @param {'L' | 'R'} side */
+const lowestOf = (side) => {
+  const ankle = `ankle${side}`
+  const toes = `toes${side}`
+  const ankleRef = sk.reference[jointOf(ankle) * 3 + 1]
+  const toesRef = sk.reference[jointOf(toes) * 3 + 1]
+  return Math.min(pos(ankle)[1] + rotate(ankle, [0, -ankleRef, 0])[1], pos(toes)[1] + rotate(toes, [0, -toesRef, 0])[1], endOf(toes)[1])
+}
+/** The key of a pose: its angles rounded to 0.1 degree and the pelvis height that puts the lowest point of the feet on the floor. @param {Float64Array} pose */
+const finish = (pose) => {
+  S.poseSkeleton(sk, pose, posed)
+  const lowest = Math.min(lowestOf('L'), lowestOf('R'))
+  const rootOfLeg = -lowest / sk.measures.hipHeight
+  /** @type {Record<string, number>} */
+  const angles = {}
+  sk.defs.forEach((/** @type {{ id: string, axes: { name: string }[] }} */ def, /** @type {number} */ i) => def.axes.forEach((axis, k) => {
+    const value = Math.round(pose[sk.slot[i] + k] * 10) / 10
+    if (value !== 0) angles[`${def.id}.${axis.name}`] = value
+  }))
+  return { angles, rootOfLeg: Math.round(rootOfLeg * 1e5) / 1e5 }
+}
+
+/**
+ * The staggered base: the legs of the two sides differ in reach (the rear heel up makes its leg the longer one), so the foot that hangs above the other is brought to it by
+ * shortening the longer leg (knee and half the hip), the pelvis then drops and both feet stand. `stand` re-stands a foot after its leg changed.
+ * @param {Float64Array} pose @param {(side: 'L' | 'R') => void} stand
+ */
+const levelFeet = (pose, stand) => {
+  S.poseSkeleton(sk, pose, posed)
+  const [high, low] = /** @type {['L' | 'R', 'L' | 'R']} */ (lowestOf('L') > lowestOf('R') ? ['L', 'R'] : ['R', 'L'])
+  if (lowestOf(high) - lowestOf(low) <= 0.01 * sk.measures.hipHeight) return
+  const knee = slotOf(`knee${low}`, 'flexion')
+  const hipFlexion = slotOf(`hip${low}`, 'flexion')
+  const [knee0, hip0] = [pose[knee], pose[hipFlexion]]
+  let [lo, hi] = [0, 40]
+  for (let step = 0; step < 30; step++) {
+    const mid = (lo + hi) / 2
+    pose[knee] = knee0 + mid
+    pose[hipFlexion] = hip0 + mid / 2
+    stand(low)
+    if (lowestOf(low) < lowestOf(high)) lo = mid
+    else hi = mid
+  }
+  pose[knee] = knee0 + (lo + hi) / 2
+  pose[hipFlexion] = hip0 + (lo + hi) / 4
+  stand(low)
+}
+
+/** Where the foot points on the floor: the yaw of the ankle's forward axis, degrees (+ toward +x). @param {'L' | 'R'} side */
+const footYaw = (side) => {
+  const v = rotate(`ankle${side}`, [0, 0, 1])
+  return Math.atan2(v[0], v[2]) * DEG
+}
+/** How far the foot is tipped onto its ball: the pitch of the ankle's forward axis, degrees (- with the heel up). @param {'L' | 'R'} side */
+const footPitch = (side) => Math.asin(Math.max(-1, Math.min(1, rotate(`ankle${side}`, [0, 0, 1])[1]))) * DEG
+/**
+ * The feet of the guard: the ball of each foot (the toes joint) on the floor, where the foot points and how far its heel is up. Every key of a clip that starts from the guard
+ * keeps its feet there, since a foot on the floor does not slide (the old port moved only the pelvis height, so the balls of the feet slid 10 to 23 cm through a hook or a shove).
+ * @type {Record<'L' | 'R', { ball: Vec, yaw: number, pitch: number }> | null}
+ */
+let GUARD_FEET = null
+/**
+ * Plants the feet of a pose on the guard's: at the guard's pelvis height (a blended pose: its own, never above the guard's) lowered by `drop` metres (the uppercut's set-up dropping the level); each leg (hip, knee and
+ * ankle) is solved so the ball of the foot is where the guard's is, the foot points where the guard's does turned by `pivot` degrees (a foot pivoting on its ball: the hook's lead
+ * foot) and its heel is up as the guard's plus `heelLift` degrees; with `pivot` 'keep' (a blended pose) the foot keeps its own direction and tilt. The knees then bend as the
+ * pelvis height and the stride demand, not as a number says. A leg that cannot reach lowers the pelvis by what it misses. The toes stay flat on the floor.
+ * @param {Float64Array} pose @param {Partial<Record<'L' | 'R', number>> | 'keep'} [pivot] @param {number} [drop] @param {Partial<Record<'L' | 'R', number>>} [heelLift]
+ */
+const plantFeet = (pose, pivot = {}, drop = 0, heelLift = {}) => {
+  const feet = GUARD_FEET
+  if (!feet) return
+  // the skeleton stands every pose on its sole by itself; the legs are solved with the pelvis held where it is put (`stand` off), so a lower pelvis bends the knees
+  pose[1] = 0
+  S.poseSkeleton(sk, pose, posed)
+  // a key stands at the guard's height less its `drop` (its own legs are solved again here, so the height they had says nothing); a blended pose ('keep') at its own, never above the guard
+  pose[1] = (pivot === 'keep' ? Math.min(posed.angles[1], feet.root) : feet.root) - drop
+  S.poseSkeleton(sk, pose, posed, false)
+  const own = { L: { yaw: footYaw('L'), pitch: footPitch('L') }, R: { yaw: footYaw('R'), pitch: footPitch('R') } }
+  const yawTarget = (/** @type {'L' | 'R'} */ side) => (pivot === 'keep' ? own[side].yaw : feet[side].yaw + (pivot[side] ?? 0))
+  const pitchTarget = (/** @type {'L' | 'R'} */ side) => (pivot === 'keep' ? own[side].pitch : feet[side].pitch - (heelLift[side] ?? 0))
+  const error = (/** @type {'L' | 'R'} */ side) =>
+    miss(pos(`toes${side}`), feet[side].ball) * 1e7 + 50 * ((footYaw(side) - yawTarget(side)) / DEG) ** 2 + 50 * ((footPitch(side) - pitchTarget(side)) / DEG) ** 2
+  for (let reach = 0; reach < 4 && error('L') + error('R') > 1e-6; reach++) {
+    for (let round = 0; round < 2; round++) for (const side of /** @type {const} */ (['L', 'R'])) {
+      const hip = [slotOf(`hip${side}`, 'flexion'), slotOf(`hip${side}`, 'abduction'), slotOf(`hip${side}`, 'internalRotation')]
+      const knee = slotOf(`knee${side}`, 'flexion')
+      const ankle = [slotOf(`ankle${side}`, 'dorsiflexion'), slotOf(`ankle${side}`, 'inversion')]
+      const start = [...hip.map((slot) => pose[slot]), pose[knee], pose[ankle[0]]]
+      const set = (/** @type {number[]} */ x) => {
+        const h = project(`hip${side}`, x.slice(0, 3))
+        hip.forEach((slot, k) => (pose[slot] = h[k]))
+        pose[knee] = project(`knee${side}`, [x[3]])[0]
+        // the ankle's range couples its two axes (a swing cone): both take the projected values
+        const a = project(`ankle${side}`, [x[4], pose[ankle[1]]])
+        pose[ankle[0]] = a[0]
+        pose[ankle[1]] = a[1]
+        S.poseSkeleton(sk, pose, posed, false)
+        return [...h, pose[knee], pose[ankle[0]]]
+      }
+      const cost = (/** @type {number[]} */ x) => error(side) + 1e-3 * x.reduce((sum, v, k) => sum + ((v - start[k]) / DEG) ** 2, 0)
+      // from the pose's own hip rotation and from 25 degrees to each side of it (the search runs along one angle at a time and can stall where turning the hip moves the foot)
+      let best = { x: start, f: Infinity }
+      for (const turn of [0, -25, 25]) {
+        let x = set([start[0], start[1], start[2] + turn, start[3], start[4]])
+        let f = cost(x)
+        for (const step of [8, 4, 2, 1, 0.5, 0.25, 0.1, 0.05]) {
+          let improved = true
+          while (improved) {
+            improved = false
+            for (let k = 0; k < x.length; k++) for (const d of [step, -step]) {
+              const y = x.slice()
+              y[k] += d
+              const p = set(y)
+              const fy = cost(p)
+              if (fy < f - 1e-12) {
+                x = p
+                f = fy
+                improved = true
+              }
+            }
+          }
+        }
+        if (f < best.f) best = { x, f }
+      }
+      set(best.x)
+    }
+    const gap = Math.max(pos('toesL')[1] - feet.L.ball[1], pos('toesR')[1] - feet.R.ball[1])
+    if (gap <= 0.003) break
+    pose[1] -= gap
+    S.poseSkeleton(sk, pose, posed, false)
+  }
+  // the toes stay flat on the floor while the heel is up (the foot bends at the ball, the tips do not dig into the floor)
+  for (const side of /** @type {const} */ (['L', 'R'])) solveJoint(pose, `toes${side}`, [[0]], () => rotate(`toes${side}`, [0, 0, 1])[1] ** 2)
+  pose[1] = 0
+  S.poseSkeleton(sk, pose, posed)
+}
+
+/** @param {{ id: string }} clip @param {RichPose} q @param {number} [index] @param {Authored} [authored] */
+const portKey = (clip, q, index = 0, authored = undefined) => {
+  const fight = FIGHT.has(clip.id)
+  const push = PUSH.has(clip.id)
   /** @param {string} name */
   const v = (name) => (q[name] ?? 0) * DEG
   const pose = S.createPose(sk)
@@ -216,10 +398,11 @@ const portKey = (clip, q) => {
   const tilt = Math.min(lean + 28, Math.max(lean / 2, -18 - backThigh))
   const spineLean = lean - tilt
   const side = -v('side')
-  write(pose, 'pelvis', [tilt, 0, pelvisTwist])
+  const wTrunk = fight ? nearGuard(q, ['lean', 'twist']) : 0
+  write(pose, 'pelvis', [tilt, 0, pelvisTwist + wTrunk * stances.stance.trunk.pelvisTwist])
   const flexShare = spineLean >= 0 ? [54 / 90, 36 / 90] : [18 / 30, 12 / 30]
   write(pose, 'lumbar', [spineLean * flexShare[0], side / 2, (spineTwist * 5) / 30])
-  write(pose, 'thoracic', [spineLean * flexShare[1], side / 2, (spineTwist * 25) / 30])
+  write(pose, 'thoracic', project('thoracic', [spineLean * flexShare[1], side / 2, (spineTwist * 25) / 30 + wTrunk * stances.stance.trunk.thoracicTwist]))
   // head
   const [hx, hy, hz] = [v('headX'), v('headY'), -v('headZ')]
   write(pose, 'neck', [(hx * 2) / 3, (hz * 2) / 3, (hy * 2) / 3])
@@ -228,6 +411,24 @@ const portKey = (clip, q) => {
   if (UNARMED.has(clip.id)) for (const [name, value] of Object.entries(FIST)) {
     const [joint, axis] = name.split('.')
     pose[slotOf(joint, axis)] = value
+  }
+  /** The ankle: the sole level inside its range, then (fight, push) the rear heel up. @param {'L' | 'R'} side */
+  const standOn = (side) => {
+    solveJoint(pose, `ankle${side}`, [[0, 0]], () => rotate(`ankle${side}`, [0, 0, 1])[1] ** 2 + rotate(`ankle${side}`, [1, 0, 0])[1] ** 2 + 1e-6 * pose[slotOf(`ankle${side}`, 'inversion')] ** 2)
+    if ((fight || push) && side === 'R') {
+      const dorsiflexion = slotOf(`ankle${side}`, 'dorsiflexion')
+      pose[dorsiflexion] = project(`ankle${side}`, [pose[dorsiflexion] - (fight ? stances.stance : stances.push).backHeelLift, 0])[0]
+      S.poseSkeleton(sk, pose, posed)
+    }
+    const lift = authored?.heelLift?.[side] ?? 0
+    if (lift) {
+      // the foot on its ball (the hook's lead foot pivoting, the uppercut's rear foot driving)
+      const dorsiflexion = slotOf(`ankle${side}`, 'dorsiflexion')
+      pose[dorsiflexion] = project(`ankle${side}`, [pose[dorsiflexion] - lift, 0])[0]
+      S.poseSkeleton(sk, pose, posed)
+    }
+    // the toes stay flat on the floor while the heel is up (the foot bends at the ball, the tips do not dig into the floor)
+    solveJoint(pose, `toes${side}`, [[0]], () => rotate(`toes${side}`, [0, 0, 1])[1] ** 2)
   }
   const targets = richTargets(q)
   const errors = { arms: 0, legs: 0 }
@@ -254,7 +455,49 @@ const portKey = (clip, q) => {
       }
     }
     errors.arms = Math.max(errors.arms, angleBetween(unit(sub(pos(`elbow${side}`), pos(`shoulder${side}`))), t.upper), angleBetween(unit(sub(pos(`wrist${side}`), pos(`elbow${side}`))), t.lower))
+    if (fight || push || clip.id === 'front_kick') {
+      // the arm that hangs keeps clear of the ribs, the pelvis and the thigh
+      const abduction = slotOf(`shoulder${side}`, 'abduction')
+      if (pose[slotOf(`shoulder${side}`, 'flexion')] < stances.armClearance.hangingBelowFlexionDeg) pose[abduction] = Math.max(pose[abduction], stances.armClearance.abductionFloorDeg)
+    }
+    if (fight) {
+      // the authored guard, in proportion to how near this arm is to the rich guard
+      const w = nearGuard(q, [`arm${side}`, `arm${side}z`, `elb${side}`])
+      const guard = stances.guard.arm
+      for (const [axis, value] of Object.entries(guard.shoulder)) {
+        const slot = slotOf(`shoulder${side}`, axis)
+        pose[slot] += w * (/** @type {number} */ (value) - pose[slot])
+      }
+      const elbow = slotOf(`elbow${side}`, 'flexion')
+      pose[elbow] += w * (guard.elbow.flexion - pose[elbow])
+      for (const axis of ['elevation', 'protraction']) pose[slotOf(`clavicle${side}`, axis)] *= 1 - w
+    }
+    if (push) {
+      // open hand, palm to the target: the wrist in extension, the forearm turned so the palm faces forward and the fingers rise
+      const ext = [35, 35, 62, 62, 35][index] ?? 35
+      pose[slotOf(`wrist${side}`, 'flexion')] = -ext
+      const palm = () => rotate(`wrist${side}`, [side === 'L' ? -1 : 1, 0, 0])
+      const fingers = () => rotate(`wrist${side}`, [0, -1, 0])
+      const palmCost = () => miss(palm(), [0, 0, 1]) + 0.3 * miss(fingers(), [0, 1, 0])
+      // the upper arm turns about its own axis (shoulder rotation) as well as the forearm (pronation, at most 80 degrees): the best pair that keeps the arm where the rich rig has it
+      const spin = slotOf(`shoulder${side}`, 'internalRotation')
+      const spin0 = pose[spin]
+      /** @type {{ f: number, spin: number, forearm: number }} */
+      let best = { f: Infinity, spin: spin0, forearm: 0 }
+      for (let r = spin0 - 20; r <= spin0 + 40; r += 4) {
+        pose[spin] = Math.min(69.7, Math.max(-89.7, r))
+        const [forearm] = solveJoint(pose, `forearm${side}`, [[0], [60], [-60]], palmCost)
+        const f = palmCost() + 30 * (miss(unit(sub(pos(`elbow${side}`), pos(`shoulder${side}`))), t.upper) + miss(unit(sub(pos(`wrist${side}`), pos(`elbow${side}`))), t.lower))
+        if (f < best.f) best = { f, spin: pose[spin], forearm }
+      }
+      pose[spin] = best.spin
+      pose[slotOf(`forearm${side}`, 'pronation')] = best.forearm
+      for (const finger of ['index', 'middle', 'ring', 'little']) pose[slotOf(`${finger}MCP${side}`, 'flexion')] = 0
+      pose[slotOf(`thumbCMC${side}`, 'abduction')] = 30
+    }
   }
+  // the authored pose (trunk, head, arms) on top of the ported one; the legs take theirs on the staggered base, below
+  applyAuthored(pose, authored, (joint) => !LEG.test(joint))
   for (const side of /** @type {const} */ (['L', 'R'])) {
     const t = targets[side].leg
     pose[slotOf(`knee${side}`, 'flexion')] = project(`knee${side}`, [v(`knee${side}`)])[0]
@@ -266,39 +509,166 @@ const portKey = (clip, q) => {
     }
     solveJoint(pose, `hip${side}`, [[-v(`leg${side}`) + tilt, 0, 0], [-v(`leg${side}`) + tilt, 0, 20], [-v(`leg${side}`) + tilt, 0, -20]], cost)
     errors.legs = Math.max(errors.legs, angleBetween(unit(sub(pos(`knee${side}`), pos(`hip${side}`))), t.upper), angleBetween(unit(sub(pos(`ankle${side}`), pos(`knee${side}`))), t.lower))
-    // ankle: the sole level, inside the range
-    solveJoint(pose, `ankle${side}`, [[0, 0]], () => rotate(`ankle${side}`, [0, 0, 1])[1] ** 2 + 1e-6 * pose[slotOf(`ankle${side}`, 'inversion')] ** 2)
+    if (fight || push) {
+      // the staggered base: the left leg is the front one; width, the back foot out (fight), the knees soft
+      const base = fight ? stances.stance : stances.push
+      const leg = side === 'L' ? base.front : base.back
+      const soft = leg.kneeAdd
+      const hip = [slotOf(`hip${side}`, 'flexion'), slotOf(`hip${side}`, 'abduction'), slotOf(`hip${side}`, 'internalRotation')]
+      const next = project(`hip${side}`, [pose[hip[0]] + soft / 2, pose[hip[1]] + leg.abduction, pose[hip[2]] + leg.internalRotation])
+      hip.forEach((slot, k) => (pose[slot] = next[k]))
+      const knee = slotOf(`knee${side}`, 'flexion')
+      pose[knee] = project(`knee${side}`, [pose[knee] + soft])[0]
+    }
+    applyAuthored(pose, authored, (joint) => joint.endsWith(side) && LEG.test(joint))
+    standOn(side)
+  }
+  if (fight || push) {
+    levelFeet(pose, standOn)
+    plantFeet(pose, authored?.pivot, authored?.drop ?? 0, authored?.heelLift)
   }
   // root: the lowest point of the feet on the floor
+  return { ...finish(pose), pose, errors }
+}
+
+// --- the strikes in phases, and the guard's idle -------------------------------------------------------------------------------------------------------------------
+/** @typedef {{ side: 'L' | 'R' | 'both', ported?: { load: number, impact: number, hold: number }, load?: Authored, drive?: Authored, impact?: Authored }} PhasedSpec */
+/** @typedef {{ t: number, angles: Record<string, number>, rootOfLeg: number, label?: string }} OutKey */
+const TIMING = JSON.parse(readFileSync(resolve(root, 'packages/game-characters/src/skeleton/clips/strike-timing.json'), 'utf8'))
+/** The guard every strike starts from and returns to, and the idle starts and ends on: the rich guard on the authored guard and base. */
+const guardKey = () => portKey({ id: 'fight_guard' }, GUARD_Q, 0)
+GUARD_FEET = (() => {
+  const { pose } = guardKey()
+  pose[1] = 0
   S.poseSkeleton(sk, pose, posed)
-  let lowest = Infinity
-  for (const side of ['L', 'R']) {
-    const ankle = `ankle${side}`
-    const toes = `toes${side}`
-    const ankleRef = sk.reference[jointOf(ankle) * 3 + 1]
-    const toesRef = sk.reference[jointOf(toes) * 3 + 1]
-    lowest = Math.min(lowest, pos(ankle)[1] + rotate(ankle, [0, -ankleRef, 0])[1], pos(toes)[1] + rotate(toes, [0, -toesRef, 0])[1], endOf(toes)[1])
+  const feet = { root: posed.angles[1], L: { ball: pos('toesL'), yaw: footYaw('L'), pitch: footPitch('L') }, R: { ball: pos('toesR'), yaw: footYaw('R'), pitch: footPitch('R') } }
+  pose[1] = 0
+  return feet
+})()
+/** @param {string} jointId */
+const chainOf = (jointId) => {
+  const base = jointId.replace(/[LR]$/, '')
+  const chain = /** @type {Record<string, number>} */ (stances.strikes.chain)
+  return chain[base] ?? (/^(index|middle|ring|little|thumb)/.test(base) ? chain.fingers : 0.5)
+}
+/** Each joint of `a` carried toward `b` by `weightOf(joint)`, then stood on the floor. @param {Float64Array} a @param {Float64Array} b @param {(jointId: string) => number} weightOf */
+const blendPoses = (a, b, weightOf) => {
+  const out = a.slice()
+  sk.defs.forEach((/** @type {{ id: string, axes: unknown[] }} */ def, /** @type {number} */ i) => {
+    const w = weightOf(def.id)
+    for (let k = 0; k < def.axes.length; k++) out[sk.slot[i] + k] = a[sk.slot[i] + k] + w * (b[sk.slot[i] + k] - a[sk.slot[i] + k])
+  })
+  return out
+}
+/** A blended pose with both feet on the floor (the angles of two standing poses mixed can leave one foot in the air). @param {Float64Array} pose */
+const stood = (pose) => {
+  levelFeet(pose, () => S.poseSkeleton(sk, pose, posed))
+  plantFeet(pose, 'keep')
+  return pose
+}
+/** Every joint of a pose inside its range (an extrapolated pose can pass one). @param {Float64Array} pose */
+const projected = (pose) => {
+  sk.defs.forEach((/** @type {{ id: string, axes: unknown[] }} */ def, /** @type {number} */ i) => {
+    const values = project(def.id, Array.from(pose.subarray(sk.slot[i], sk.slot[i] + def.axes.length)))
+    values.forEach((v, k) => (pose[sk.slot[i] + k] = v))
+  })
+  return pose
+}
+const ARM = /^(clavicle|shoulder|elbow|forearm|wrist|index|middle|ring|little|thumb)/
+/**
+ * The keys of a strike in phases (stances.json `strikes`): guard, loaded (end of the set-up), driven (the hips and the trunk ahead of the arm: `chain`), impact, end of the
+ * contact, the striking arm back at its loaded pose on the way to the guard, guard. Their times are the untrained phase lengths (strike-timing.json); the catalogue retimes them per level.
+ * @param {SourceClip} clip @param {PhasedSpec} spec @param {(index: number, authored?: Authored) => { angles: Record<string, number>, rootOfLeg: number, pose: Float64Array }} portIndex @returns {OutKey[]}
+ */
+const phasedKeys = (clip, spec, portIndex) => {
+  const guard = guardKey()
+  const authoredKey = (/** @type {Authored | undefined} */ authored) => portKey(clip, GUARD_Q, 0, authored)
+  const striking = (/** @type {string} */ jointId) => ARM.test(jointId) && (spec.side === 'both' || jointId.endsWith(spec.side))
+  // the hand that does not strike stays in the guard at every key (the old rig's keys let it drift a few centimetres)
+  const guarded = (/** @type {{ pose: Float64Array }} */ key) => {
+    const pose = blendPoses(key.pose, guard.pose, (id) => (ARM.test(id) && !striking(id) ? 1 : 0))
+    return { ...finish(pose), pose }
   }
-  const rootOfLeg = -lowest / sk.measures.hipHeight
-  /** @type {Record<string, number>} */
-  const angles = {}
-  sk.defs.forEach((/** @type {{ id: string, axes: { name: string }[] }} */ def, /** @type {number} */ i) => def.axes.forEach((axis, k) => {
-    const value = Math.round(pose[sk.slot[i] + k] * 10) / 10
-    if (value !== 0) angles[`${def.id}.${axis.name}`] = value
-  }))
-  return { angles, rootOfLeg: Math.round(rootOfLeg * 1e5) / 1e5, errors }
+  // a ported clip may still author its loaded pose over the old rig's (the shove's hands at the chest, elbows in)
+  const load = guarded(spec.ported ? portIndex(spec.ported.load, spec.load) : authoredKey(spec.load))
+  const impact = guarded(spec.ported ? portIndex(spec.ported.impact) : authoredKey(spec.impact))
+  // the drive: authored where the path of the fist needs it (the hook's elbow rises and its fist goes out before it sweeps in), else the loaded pose carried toward the impact
+  // segment by segment, the proximal ones first
+  const drive = spec.drive ? guarded(authoredKey(spec.drive)) : guarded({ pose: stood(blendPoses(load.pose, impact.pose, chainOf)) })
+  // the end of the contact: the ported clips have their own; an authored strike follows through (the hips keep turning, the fist keeps going) a tenth past the impact on the
+  // line from the drive, inside the joints' ranges, instead of freezing on it
+  const hold = spec.ported ? guarded(portIndex(spec.ported.hold)) : guarded({ pose: stood(projected(blendPoses(drive.pose, impact.pose, () => 1.1))) })
+  // the way back: the striking arm goes back along its path, half way from the impact to its loaded pose, while the rest is half way to the guard (the fist does not swing
+  // out of the line it came in on: an uppercut drops back toward the chest, a hook comes back along its arc), then everything to the guard
+  const recoil = finish(stood(blendPoses(blendPoses(hold.pose, guard.pose, () => 0.5), blendPoses(hold.pose, load.pose, () => 0.5), (id) => (striking(id) ? 1 : 0))))
+  const phases = TIMING.strikes[clip.id].phases.untrained
+  const ms = (/** @type {string} */ phase) => phases[phase].ms / 1000
+  const times = [0, ms('setup'), ms('drive'), ms('throw'), ms('contact'), ms('retraction') * 0.6, ms('retraction') * 0.4]
+  let t = 0
+  const labels = ['setup', 'drive', 'throw', 'contact', 'retraction', undefined, 'guard']
+  return [guard, load, drive, impact, hold, recoil, guard].map((key, i) => {
+    t += times[i]
+    return { t: Math.round(t * 1e4) / 1e4, angles: key.angles, rootOfLeg: key.rootOfLeg, ...(labels[i] ? { label: labels[i] } : {}) }
+  })
+}
+/** The guard at rest, one breath long (stances.json `idle`): the breath (spine, clavicles), the bounce (knees) and the hands' small moves, starting and ending on the guard. @returns {OutKey[]} */
+const idleKeys = () => {
+  const { breathSeconds, bouncesPerBreath, breath, bounce, hands } = stances.idle
+  const n = bouncesPerBreath * 2
+  /** @type {OutKey[]} */
+  const keys = []
+  for (let j = 0; j <= n; j++) {
+    const b = j / n
+    const inhale = (1 - Math.cos(2 * Math.PI * b)) / 2
+    const up = (1 - Math.cos(2 * Math.PI * bouncesPerBreath * b)) / 2
+    const shift = Math.sin(2 * Math.PI * b)
+    /** @type {Record<string, number>} */
+    const add = {}
+    for (const [table, amount] of /** @type {[Record<string, number>, number][]} */ ([[breath, inhale], [bounce, up], [hands, shift]])) for (const [name, value] of Object.entries(table)) add[name] = (add[name] ?? 0) + value * amount
+    const key = j === 0 || j === n ? guardKey() : portKey({ id: 'fight_guard' }, GUARD_Q, 0, { add })
+    keys.push({ t: Math.round(((breathSeconds * j) / n) * 1e4) / 1e4, angles: key.angles, rootOfLeg: key.rootOfLeg, ...(j === 0 ? { label: 'breath' } : {}) })
+  }
+  return keys
 }
 
 // --- every clip --------------------------------------------------------------------------------------------------------------------------------------------------
 const PHASE = 'attack_clip.phase.'
 /** @typedef {{ t: number, type: string, data?: Record<string, unknown> }} SourceEvent */
 /** @typedef {{ id: string, duration: number, loop?: boolean, channels: string, keys: { t: number, pose: RichPose }[], events?: SourceEvent[] }} SourceClip */
-const clips = /** @type {SourceClip[]} */ (source.clips).map((clip) => {
+const clips = /** @type {SourceClip[]} */ (source.clips).map((original) => {
+  let clip = original
+  if (MIRRORED.has(clip.id)) clip = { ...clip, keys: clip.keys.map((key) => ({ ...key, pose: mirrorRich(key.pose) })) }
+  if (PUSH.has(clip.id)) {
+    // from the ready pose (hands at the chest) and back to it, on a staggered base
+    const ready = { ...clip.keys[1].pose, lean: 0, headX: 0 }
+    const keys = clip.keys.map((key, index) => {
+      const [legL, kneeL, legR, kneeR] = SHOVE_LEGS[index]
+      const raise = index === 2 || index === 3 ? -0.26 : 0 // at contact the hands rise to the shoulder, so the extended wrist turns the palm to face forward
+      // the prep (key 1) crouches and leans in a little; its arms (hands at the chest, elbows in) are authored in stances.json
+      const pose = /** @type {RichPose} */ (index === 0 || index === clip.keys.length - 1 ? ready : index === 1 ? { ...key.pose, lean: 0.06 } : key.pose)
+      return { ...key, pose: { ...pose, armL: pose.armL + raise, armR: pose.armR + raise, legL, kneeL, legR, kneeR } }
+    })
+    clip = { ...clip, channels: 'full', keys }
+  }
   let arms = 0
   let legs = 0
+  if (clip.id === 'fight_guard') return { id: clip.id, duration: stances.idle.breathSeconds, loop: true, channels: clip.channels, keys: idleKeys(), events: clip.events ?? [], port: { maxErrorDeg: { arms: 0, legs: 0 } } }
+  const phased = /** @type {Record<string, PhasedSpec>} */ (stances.strikes.clips)[clip.id]
+  if (phased) {
+    const portIndex = (/** @type {number} */ index, /** @type {Authored | undefined} */ authored) => {
+      const ported = portKey(clip, clip.keys[index].pose, index, authored)
+      arms = Math.max(arms, ported.errors.arms)
+      legs = Math.max(legs, ported.errors.legs)
+      return ported
+    }
+    const keys = phasedKeys(clip, phased, portIndex)
+    const kind = (clip.events ?? []).find((event) => event.type === 'impact')?.data?.kind ?? 'punch'
+    const impactAt = keys.find((key) => key.label === 'contact')?.t ?? 0
+    return { id: clip.id, duration: keys.at(-1)?.t ?? 0, loop: false, channels: 'full', keys, events: [{ t: impactAt, type: 'impact', data: { kind } }], port: { maxErrorDeg: { arms: Math.round(arms * 10) / 10, legs: Math.round(legs * 10) / 10 } } }
+  }
   const phases = (clip.events ?? []).filter((event) => event.type === 'phase')
   const keys = clip.keys.map((key, index) => {
-    const ported = portKey(clip, key.pose)
+    const ported = portKey(clip, key.pose, index)
     arms = Math.max(arms, ported.errors.arms)
     legs = Math.max(legs, ported.errors.legs)
     const next = clip.keys[index + 1]?.t ?? Infinity
@@ -322,6 +692,7 @@ for (const [locale, table] of Object.entries(/** @type {Record<string, Record<st
   const id = name.slice(PHASE.length)
   captions[id] = { ...captions[id], [locale]: text }
 }
+for (const [id, names] of Object.entries(/** @type {Record<string, Record<string, string>>} */ (stances.strikes.captions))) captions[id] = { ...captions[id], ...names }
 const out = {
   note: `Generated by tools/body-clips/port-attack-clips.mjs from ${SOURCE} (one-time port of the old rig's clips to the pure skeleton; see the script's header for how each channel maps). Degrees, joint.axis names of joints.json; rootOfLeg is the pelvis height as a share of the hip height. Do not edit by hand: change the script and run it again.`,
   source: SOURCE,

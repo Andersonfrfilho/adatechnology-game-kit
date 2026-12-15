@@ -1,0 +1,313 @@
+{
+ "note": "How long each phase of a strike lasts, by skill level, and the stance it is played from. Every strike is played as a sequence (animation-catalogue.ts, `composeStrikes`): the stance's idle loop (the guard breathing), then the strike's own phases, then the same idle again; a combo is a list of strikes, each one's retraction blending into the next one's set-up, the guard idle only at the ends. The phases are the labels of the clip's keys (clips/attack-clips.json): `setup` (from the guard to the loaded pose), `drive` (the hips and the trunk turn before the fist leaves), `throw` (the fist travels to the impact), `contact`, `retraction` (back to the guard). throw, contact and retraction are the measured means and standard deviations (milliseconds) of a wearable-sensor study of 31 boxers, 11 experienced (at least three years of boxing) and 20 not: Sensors 2021, 21(23), 7882 (https://www.mdpi.com/1424-8220/21/23/7882); its throw starts at the first movement of the fist toward the target, and the paper says the trunk rotation starts on average 0.1 to 0.2 s before it: that is `drive` (150 +- 50 ms, both levels). Before this fix the whole set-up and drive of the clip were squeezed into the paper's throw (a hook went from the guard to the impact in 72 ms, the fist at 20 m/s). `setup` has no measured length (the paper's boxers held the stance at least 2 s, then punched): 250 ms is declared. `sd: null` is a number the paper does not give; the interval then is declared as 30 percent of the mean.",
+ "levels": [
+  "untrained",
+  "trained"
+ ],
+ "defaultLevel": "untrained",
+ "levelsNames": {
+  "untrained": {
+   "en": "Untrained",
+   "pt-BR": "Sem treino"
+  },
+  "trained": {
+   "en": "Trained",
+   "pt-BR": "Treinado"
+  }
+ },
+ "intervalWhenNoSd": 0.3,
+ "declared": {
+  "setup": {
+   "kind": "estimate",
+   "ms": 250,
+   "reason": "no source measures the set-up of a punch from a held guard (weight onto the loading leg, the knees bend): 250 ms is declared"
+  },
+  "drive": {
+   "kind": "range from a source",
+   "source": "Sensors 2021, 21(23), 7882 (doi:10.3390/s21237882): the trunk rotation starts on average 0.1 to 0.2 s before the throw phase",
+   "reason": "the paper gives a range, not a mean and SD: 150 ms is the middle of 0.1 to 0.2 s and 50 ms its half width, used as the tolerance where the phases carry an SD",
+   "ms": 150,
+   "sd": 50
+  }
+ },
+ "strikes": {
+  "punch_right": {
+   "punch": "cross",
+   "stance": "fight_guard",
+   "phases": {
+    "trained": {
+     "setup": {
+      "ms": 250,
+      "sd": null
+     },
+     "drive": {
+      "ms": 150,
+      "sd": 50
+     },
+     "throw": {
+      "ms": 111,
+      "sd": 41
+     },
+     "contact": {
+      "ms": 122,
+      "sd": 18
+     },
+     "retraction": {
+      "ms": 169,
+      "sd": 41
+     }
+    },
+    "untrained": {
+     "setup": {
+      "ms": 250,
+      "sd": null
+     },
+     "drive": {
+      "ms": 150,
+      "sd": 50
+     },
+     "throw": {
+      "ms": 102,
+      "sd": 37
+     },
+     "contact": {
+      "ms": 118,
+      "sd": 25
+     },
+     "retraction": {
+      "ms": 235,
+      "sd": 79
+     }
+    }
+   }
+  },
+  "jab": {
+   "punch": "jab",
+   "stance": "fight_guard",
+   "note": "the paper gives no contact time for the experienced jab: 263 ms is its total (524) minus throw and retraction; the untrained retraction is printed 212 +- 75 in one table and 262 +- 42 in the text, the first is used (it adds up to the total of 485)",
+   "phases": {
+    "trained": {
+     "setup": {
+      "ms": 250,
+      "sd": null
+     },
+     "drive": {
+      "ms": 150,
+      "sd": 50
+     },
+     "throw": {
+      "ms": 117,
+      "sd": 25
+     },
+     "contact": {
+      "ms": 263,
+      "sd": null
+     },
+     "retraction": {
+      "ms": 144,
+      "sd": 27
+     }
+    },
+    "untrained": {
+     "setup": {
+      "ms": 250,
+      "sd": null
+     },
+     "drive": {
+      "ms": 150,
+      "sd": 50
+     },
+     "throw": {
+      "ms": 135,
+      "sd": null
+     },
+     "contact": {
+      "ms": 138,
+      "sd": 28
+     },
+     "retraction": {
+      "ms": 212,
+      "sd": 75
+     }
+    }
+   }
+  },
+  "hook": {
+   "punch": "hook",
+   "stance": "fight_guard",
+   "note": "the untrained hook throw is printed 72 +- 233 (an SD three times the mean, read as a typo): no SD is taken",
+   "phases": {
+    "trained": {
+     "setup": {
+      "ms": 250,
+      "sd": null
+     },
+     "drive": {
+      "ms": 150,
+      "sd": 50
+     },
+     "throw": {
+      "ms": 91,
+      "sd": 50
+     },
+     "contact": {
+      "ms": 141,
+      "sd": 29
+     },
+     "retraction": {
+      "ms": 168,
+      "sd": 97
+     }
+    },
+    "untrained": {
+     "setup": {
+      "ms": 250,
+      "sd": null
+     },
+     "drive": {
+      "ms": 150,
+      "sd": 50
+     },
+     "throw": {
+      "ms": 72,
+      "sd": null
+     },
+     "contact": {
+      "ms": 212,
+      "sd": 198
+     },
+     "retraction": {
+      "ms": 186,
+      "sd": 83
+     }
+    }
+   }
+  },
+  "uppercut": {
+   "punch": "uppercut",
+   "stance": "fight_guard",
+   "phases": {
+    "trained": {
+     "setup": {
+      "ms": 250,
+      "sd": null
+     },
+     "drive": {
+      "ms": 150,
+      "sd": 50
+     },
+     "throw": {
+      "ms": 71,
+      "sd": 36
+     },
+     "contact": {
+      "ms": 143,
+      "sd": 34
+     },
+     "retraction": {
+      "ms": 171,
+      "sd": 33
+     }
+    },
+    "untrained": {
+     "setup": {
+      "ms": 250,
+      "sd": null
+     },
+     "drive": {
+      "ms": 150,
+      "sd": 50
+     },
+     "throw": {
+      "ms": 83,
+      "sd": 29
+     },
+     "contact": {
+      "ms": 163,
+      "sd": 23
+     },
+     "retraction": {
+      "ms": 204,
+      "sd": 41
+     }
+    }
+   }
+  },
+  "shove_two_hands": {
+   "stance": "fight_guard",
+   "note": "no source found for the time of a two-handed shove (searched: pushing, judo, sumo, push-hands, police tactics): every phase is declared, the whole as the old clip (0.5 s) plus the set-up",
+   "phases": {
+    "trained": {
+     "setup": {
+      "ms": 300,
+      "sd": null
+     },
+     "drive": {
+      "ms": 120,
+      "sd": null
+     },
+     "throw": {
+      "ms": 140,
+      "sd": null
+     },
+     "contact": {
+      "ms": 80,
+      "sd": null
+     },
+     "retraction": {
+      "ms": 250,
+      "sd": null
+     }
+    },
+    "untrained": {
+     "setup": {
+      "ms": 300,
+      "sd": null
+     },
+     "drive": {
+      "ms": 120,
+      "sd": null
+     },
+     "throw": {
+      "ms": 140,
+      "sd": null
+     },
+     "contact": {
+      "ms": 80,
+      "sd": null
+     },
+     "retraction": {
+      "ms": 250,
+      "sd": null
+     }
+    }
+   }
+  },
+  "front_kick": {
+   "stance": "fight_guard",
+   "note": "no opened source gives the front kick's phases (the systematic review https://www.mdpi.com/2075-4663/11/8/141 says execution time exists only for elite karateka kicking a solid target, and cites Pozo et al. 2011 for the phases): the clip keeps its own 0.6 s; it does not start on the guard, so the set-up and the retraction blend from and to it in the declared lengths",
+   "phases": {
+    "trained": {
+     "setup": {
+      "ms": 250,
+      "sd": null
+     },
+     "retraction": {
+      "ms": 250,
+      "sd": null
+     }
+    },
+    "untrained": {
+     "setup": {
+      "ms": 250,
+      "sd": null
+     },
+     "retraction": {
+      "ms": 250,
+      "sd": null
+     }
+    }
+   }
+  }
+ }
+}
