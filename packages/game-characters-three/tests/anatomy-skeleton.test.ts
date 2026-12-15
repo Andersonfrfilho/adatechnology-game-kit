@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { coincidentFacesOf } from '@adatechnology/game-shapes-three'
+import { coincidentFacesOf, describeCoincidentFaces, GAME_DEPTH_PRECISION } from '@adatechnology/game-shapes-three'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -19,7 +19,12 @@ import type { DrawnPiece, PoseAt } from './helpers/anatomy'
  */
 
 const LEDGER = join(process.cwd(), 'tests/fixtures/anatomy-skin-ledger.json')
-type Ledger = { readonly toleranceMm: number; readonly why: Readonly<Record<string, string>>; readonly pieces: Readonly<Record<string, number>> }
+type Ledger = {
+  readonly toleranceMm: number
+  readonly why: Readonly<Record<string, string>>
+  readonly pieces: Readonly<Record<string, number>>
+  readonly ulnaCarpusGapMm: { readonly max: number; readonly why: string }
+}
 
 /** Pieces every skeleton must have (both sides where sided): the bones of each region the spec lists. */
 const REQUIRED = [
@@ -138,11 +143,12 @@ describe('anatomy: the skeleton level', () => {
     mannequin.dispose()
   }, 120_000)
 
-  it('the bones of the two legs, and of the arms and the trunk, do not pass through each other in any pose', async () => {
+  it('the bones of the two legs, of the arms and the trunk, and of the turning forearm do not pass through each other in any pose', async () => {
     /** Deeper than this inside another bone is a crossing (the bones of a joint touch through their cartilage; the decimated surfaces are within a millimetre or two). */
     const CROSSING = 0.004
     const LEG = /^(hip_bone|femur|patella|tibia|fibula|talus|calcaneus|navicular|cuboid|.*cuneiform|metatarsal_.*|toe_.*)$/
     const ARM = /^(humerus|ulna|radius|scaphoid|lunate|triquetral|pisiform|trapezium|trapezoid|capitate|hamate|metacarpal_.*|thumb_.*|index_.*|middle_.*|ring_.*|little_.*)$/
+    const CARPUS = /^(scaphoid|lunate|triquetral|pisiform|trapezium|trapezoid|capitate|hamate)$/
     const TRUNK = /^(rib\d+|sternum_body|manubrium|xiphoid|hip_bone|sacrum|[tl]\d+)$/
     const { skeleton, mannequin } = await mannequinAt('average_m', 'skeleton')
     const pieces = drawnPieces(mannequin.root)
@@ -151,12 +157,17 @@ describe('anatomy: the skeleton level', () => {
       for (const q of pieces) {
         const legs = LEG.test(p.id) && LEG.test(q.id) && p.key.endsWith('L') && q.key.endsWith('R') && p.id !== 'hip_bone'
         const armTrunk = ARM.test(p.id) && TRUNK.test(q.id)
-        if (legs || armTrunk) pairs.push([p, q])
+        // the forearm turning: the radius over the ulna, and the carpus (which the radius carries) against both
+        const sameSide = p.key.slice(-1) === q.key.slice(-1)
+        const forearm = sameSide && ((p.id === 'radius' && q.id === 'ulna') || (CARPUS.test(p.id) && (q.id === 'radius' || q.id === 'ulna')))
+        if (legs || armTrunk || forearm) pairs.push([p, q])
       }
     const crossings = new Map<string, string>()
     const point = new THREE.Vector3()
     let tested = 0
-    for (const at of [REST, ...sequencePoses(3)]) {
+    // every demo sequence, and the forearm through its whole range (elbows: pronation to supination)
+    const elbows = Array.from({ length: 9 }, (_, k) => ({ sequence: 'elbows', share: k / 8 }))
+    for (const at of [REST, ...sequencePoses(3), ...elbows]) {
       applyPose(skeleton, mannequin, at)
       await new Promise((resolve) => setImmediate(resolve))
       const boxes = new Map(pieces.map((piece) => [piece, new THREE.Box3().setFromBufferAttribute(piece.mesh.geometry.getAttribute('position') as THREE.BufferAttribute).applyMatrix4(piece.mesh.matrixWorld)]))
@@ -179,19 +190,50 @@ describe('anatomy: the skeleton level', () => {
     mannequin.dispose()
   }, 180_000)
 
-  it('no two faces of the bones and cartilages fight (§13)', async () => {
+  it('the carpus stays at the ulnar head through the forearm\'s turn, to the ledger (the kit\'s twist axis is the debt)', async () => {
+    const ledger = JSON.parse(readFileSync(LEDGER, 'utf8')) as Ledger
     const { skeleton, mannequin } = await mannequinAt('average_m', 'skeleton')
-    applyPose(skeleton, mannequin, REST)
-    const group = new THREE.Group()
-    for (const mesh of anatomyMeshes(mannequin.root)) {
-      const copy = new THREE.Mesh(mesh.geometry, mesh.material)
-      copy.name = mesh.name
-      mesh.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale)
-      group.add(copy)
+    const pieces = drawnPieces(mannequin.root)
+    const worldOf = (key: string): THREE.Vector3[] => {
+      const piece = pieces.find((p) => p.key === key)!
+      const position = piece.mesh.geometry.getAttribute('position')
+      return piece.vertices.map((v) => new THREE.Vector3().fromBufferAttribute(position, v).applyMatrix4(piece.mesh.matrixWorld))
     }
-    expect(coincidentFacesOf(group, { maxHits: 20 })).toEqual([])
+    const gapOf = (a: readonly THREE.Vector3[], b: readonly THREE.Vector3[]): number => Math.min(...a.map((p) => Math.min(...b.map((q) => p.distanceTo(q)))))
+    let worst = 0
+    for (const at of [REST, ...Array.from({ length: 9 }, (_, k) => ({ sequence: 'elbows', share: k / 8 }))]) {
+      applyPose(skeleton, mannequin, at)
+      const gap = gapOf(worldOf('ulnaL'), worldOf('lunateL')) * 1000
+      if (at === REST) expect(gap, 'the lunate at the ulnar head with the forearm neutral (mm)').toBeLessThan(5)
+      worst = Math.max(worst, gap)
+    }
+    expect(worst, 'the widest gap between the ulnar head and the lunate as the forearm turns (mm)').toBeLessThanOrEqual(ledger.ulnaCarpusGapMm.max)
+    expect(worst, 'the ledger only goes down: lower it').toBeGreaterThan(ledger.ulnaCarpusGapMm.max - 2)
     mannequin.dispose()
   }, 120_000)
+
+  it('no two faces of the bones and cartilages fight at the depth the game tells apart (§13), on three bodies at rest and with the forearm turned', async () => {
+    for (const id of ['average_m', 'child', 'full_f']) {
+      const { skeleton, mannequin } = await mannequinAt(id, 'skeleton')
+      for (const at of [REST, { sequence: 'elbows', share: 0.3 }, { sequence: 'elbows', share: 0.8 }]) {
+        applyPose(skeleton, mannequin, at)
+        // one mesh per piece, so a hit names the bones (the drawn meshes merge the pieces of a joint)
+        const group = new THREE.Group()
+        for (const piece of drawnPieces(mannequin.root)) {
+          const copy = pieceMesh(piece)
+          copy.name = piece.key
+          piece.mesh.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale)
+          group.add(copy)
+        }
+        // overlaps under 5 mm² are left: BodyParts3D's skull bones meet at the sutures (the temporal's squama over the parietal) by a few square millimetres, a pixel or two at
+        // the bench's distance; anything the size of a face of a piece is a hit
+        const hits = coincidentFacesOf(group, { depth: GAME_DEPTH_PRECISION, minArea: 5e-6, maxHits: 20 })
+        expect(hits.length, `${id} ${poseName(at)}: ${describeCoincidentFaces(hits, 6)}`).toBe(0)
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+      mannequin.dispose()
+    }
+  }, 300_000)
 
   it('dispose frees every geometry of the level', async () => {
     const { mannequin } = await mannequinAt('child', 'skeleton')
@@ -231,7 +273,7 @@ const pieceMesh = (piece: DrawnPiece): THREE.Mesh => {
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', source.getAttribute('position'))
   geometry.setIndex(Array.from({ length: own.count }, (_, k) => source.index!.getX(own.start + k)))
-  const mesh = new THREE.Mesh(geometry)
+  const mesh = new THREE.Mesh(geometry, piece.mesh.material)
   mesh.matrixWorld.copy(piece.mesh.matrixWorld)
   return mesh
 }

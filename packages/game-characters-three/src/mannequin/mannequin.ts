@@ -897,6 +897,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     kit.material('joint').visible = next.hardware
     kit.material('dark').visible = next.hardware
     kit.material('hair').visible = next.hair
+    // the eyes are soft tissue: they go with the skin (the bare skeleton has empty orbits)
+    kit.material('eye').visible = next.skin > 0
+    kit.material('pupil').visible = next.skin > 0
   }
 
   /**

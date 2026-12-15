@@ -189,15 +189,16 @@ export function benchEntries(options: EntryOptions = {}): BenchEntry[] {
     const body = mannequinRow.find((b) => b.id === id)!
     const skeleton = pureSkeleton.buildSkeleton(pureSkeleton.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
     entries.push({ id: `characters/mannequin:${id}`, run: () => createMannequin(skeleton, { THREE }).root })
-    // the skeleton level: the BodyParts3D bones registered on the body (the asset is preloaded by the CLI, so the level builds at once)
-    entries.push({
-      id: `characters/mannequin:${id}:skeleton`,
-      run: () => {
-        const mannequin = createMannequin(skeleton, { THREE })
-        mannequin.setLevel('skeleton')
-        return mannequin.root
-      },
-    })
+    // the levels with the bones: the BodyParts3D bones registered on the body, under the see-through skin or alone (the asset is preloaded by the CLI, so the level builds at once)
+    for (const level of ['skin_translucent', 'skeleton'] as const)
+      entries.push({
+        id: `characters/mannequin:${id}:${level}`,
+        run: () => {
+          const mannequin = createMannequin(skeleton, { THREE })
+          mannequin.setLevel(level)
+          return mannequin.root
+        },
+      })
     // every hair cut on the average woman: the shell is one mesh, so each cut adds one draw call
     if (id === 'average_f') for (const { id: hair } of HAIR_CUTS) entries.push({ id: `characters/mannequin:${id}:hair-${hair}`, run: () => createMannequin(skeleton, { THREE, hair }).root })
   }

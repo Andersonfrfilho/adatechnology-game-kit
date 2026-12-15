@@ -16,6 +16,40 @@ import { reduce } from './reduce.ts'
  * Triangles drawn per level, both sides counted (a left piece is drawn twice): the skeleton's. The cost is drawn once per body on the bench (three to seven bodies), so the level
  * stays under the skin's own count times a few (tools/shapes-bench records it).
  */
+
+/**
+ * A sided piece is drawn twice, the right one the mirror of the left: what of it crosses the midline (the parietal's sagittal edge by 7 mm, the nasal, the maxilla and the palatine by
+ * 1 to 2 mm) would lie on its own mirror, facing the same way, and flicker (§13). The bone stops 1 mm short of the midline, where its twin's suture meets it.
+ */
+const MIDLINE_GAP = 0.001
+const keepOffMidline = (positions: Float64Array): void => {
+  for (let i = 0; i < positions.length; i += 3) positions[i] = Math.max(positions[i]!, MIDLINE_GAP)
+}
+
+/**
+ * An intervertebral disc's rim lies flush with the rims of the vertebral bodies above and below it, which are placed by another group's scale: flush faces facing the same way
+ * flicker (§13). The disc is drawn receded 3 mm into the bodies, every point of its section toward its centre in the transverse plane.
+ */
+const DISC_RECESS = 0.003
+const recedeFromRim = (positions: Float64Array): void => {
+  let cx = 0
+  let cz = 0
+  const n = positions.length / 3
+  for (let i = 0; i < positions.length; i += 3) {
+    cx += positions[i]! / n
+    cz += positions[i + 2]! / n
+  }
+  // every point of the rim comes in by the recess, toward the centre (a scale per point: the disc's outline keeps its shape)
+  for (let i = 0; i < positions.length; i += 3) {
+    const dx = positions[i]! - cx
+    const dz = positions[i + 2]! - cz
+    const r = Math.sqrt(dx * dx + dz * dz)
+    const scale = r > 2 * DISC_RECESS ? (r - DISC_RECESS) / r : 0.5
+    positions[i] = cx + dx * scale
+    positions[i + 2] = cz + dz * scale
+  }
+}
+
 export const LAYER_BUDGET: Readonly<Record<AnatomyLayer, number>> = { bone: 28000, cartilage: 3000 }
 /** No piece is reduced below this many triangles (or its own count, if smaller): a phalanx or a carpal keeps its shape. */
 const MIN_TRIANGLES = 48
@@ -65,7 +99,9 @@ export const packAsset = async ({ parts, pieces, landmarks, out }: PackInput) =>
   for (const part of parts) {
     const mesh = pieces.get(part.id)!
     const frame: GroupFrame = landmarks.frames[part.group]
-    const source = landmarks.moved.get(part.id) ?? mesh.positions
+    const source = Float64Array.from(landmarks.moved.get(part.id) ?? mesh.positions)
+    if (part.sided) keepOffMidline(source)
+    if (part.id.startsWith('disc_')) recedeFromRim(source)
     const local = new Float64Array(source.length)
     for (let i = 0; i < source.length / 3; i++) local.set(inFrame(frame, [source[i * 3]!, source[i * 3 + 1]!, source[i * 3 + 2]!]), i * 3)
     const reduced = await reduce(local, mesh.indices, quota.get(part.layer)!(mesh.indices.length / 3))

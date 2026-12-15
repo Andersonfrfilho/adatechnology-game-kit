@@ -27,8 +27,13 @@ Em 2026-12-15 o dono decidiu: anatomia real, não "parecida" (§1), com as malha
   junta (peso 1: custo zero por quadro); o rádio gira em torno do seu eixo de pronação com o ângulo do antebraço.
 - **Carga sob demanda**: o asset é um chunk separado (`import()`), carregado na primeira vez que um nível o mostra, e cada corpo monta as peças uma vez; `dispose` libera tudo
   (§8). `preloadAnatomy()` carrega antes (tela de carregamento, banco de custo).
-- **Custo** (shapes-bench, gravado): o nível de ossos soma ~58 chamadas de desenho (uma por junta e camada, osso e cartilagem) e 30.920 triângulos ao corpo
-  (`characters/mannequin:<corpo>:skeleton`). É o preço de não ter custo de CPU por quadro; juntar tudo num `SkinnedMesh` cortaria as chamadas a 2, com skinning na GPU.
+- **Custo** (shapes-bench, gravado; o banco passou a não contar material desligado, que não é desenhado): corpo médio, nível `skin` 118 chamadas; nível `skeleton`
+  62 chamadas e 32.668 triângulos (58 malhas de osso e cartilagem, uma por junta e camada, 30.924 triângulos, e o que resta visível); nível `skin_translucent` 126 chamadas e
+  ~71.600 triângulos (a pele translúcida sobre os ossos). Não há custo de CPU por quadro além dos dois pivôs do rádio. É um nível de visualização da sala: para muitos corpos no
+  jogo (raio-X), juntar os ossos num `SkinnedMesh` rígido (peso 1 por vértice) cortaria as 58 chamadas a 1 ou 2.
+- **Sem z-fighting** (§13, no modo de profundidade do jogo): as peças `sided` param a 1 mm da linha média (o parietal do BodyParts3D passava 7 mm e brigava com o seu espelho)
+  e os discos intervertebrais ficam 3 mm para dentro da borda dos corpos vertebrais.
+- **Olhos**: são tecido mole; somem no nível de ossos (órbitas vazias).
 
 ### Simplificações do kit achadas (não são do registro; ficam registradas, não remendadas)
 
@@ -42,6 +47,12 @@ entrada ficar maior que o necessário (a lista só diminui).
   A junta da cabeça do kit fica ~1,65 cm mais alta que os côndilos em relação ao queixo.
 - **Pescoço**: a base do pescoço do kit desce 7,9 cm de C7 à incisura; no BodyParts3D, 4,5 cm. A articulação esternoclavicular do kit fica ~4,4 cm acima da incisura.
 - **Pé**: o calcanhar lofado arredonda abaixo de `heelHeight`, onde a tuberosidade do calcâneo ainda está (sai até 11 mm); o tornozelo do corpo magro é fino em volta do tálus.
+- **Antebraço**: o kit gira o antebraço em torno da linha do centro do cotovelo ao centro do punho (meio dos estiloides); no corpo real o rádio e o carpo giram em torno
+  da cabeça da ulna. O rádio vai com a mão e a ulna fica: o semilunar se afasta da cabeça da ulna 3 mm com o antebraço neutro, 16 mm a 75° de pronação e 21 mm a 80° de
+  supinação (`ulnaCarpusGapMm` no livro, só diminui). A causa é o eixo da junta `forearm` do esqueleto puro (`game-characters/src/skeleton`), não o registro.
+- **Clavícula**: o pivô `clavicle` do esqueleto puro fica ~4,4 cm acima da articulação esternoclavicular onde a clavícula é posta: uma elevação da clavícula (os clipes de
+  ataque a usam; as sequências de demonstração não) desloca a ponta medial (~6 mm a 7,7°, ~2,3 cm a 30°). A causa é o pivô no esqueleto puro, que deveria ficar na
+  esternoclavicular.
 - **Membros**: as peles são elipses; os pontos ósseos subcutâneos (maléolo lateral, patela, crista ilíaca, estiloide do rádio, pisiforme) saem 5 a 8 mm.
 
 ### Testes (CI, `packages/game-characters-three/tests/anatomy-skeleton.test.ts`)

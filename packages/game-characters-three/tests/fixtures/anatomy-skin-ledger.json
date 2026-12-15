@@ -15,13 +15,13 @@
     "inferior_nasal_concha": 8,
     "lacrimal": 5,
     "mandible": 8,
-    "maxilla": 15,
+    "maxilla": 16,
     "metatarsal_first": 7,
     "metatarsal_second": 6,
     "nasal": 14,
     "navicular": 9,
     "occipital": 3.5,
-    "parietal": 7,
+    "parietal": 6.5,
     "patella": 5,
     "pisiform": 8,
     "radius": 5.5,
@@ -32,5 +32,9 @@
     "triquetral": 6.5,
     "vomer": 5.5,
     "zygomatic": 5
+  },
+  "ulnaCarpusGapMm": {
+    "max": 22,
+    "why": "The kit's forearm twists about the line from the elbow's centre to the wrist's (the middle of the styloids); the real radius and carpus turn about the ulnar head. The radius goes with the hand, the ulna stays: through the turn the lunate leaves the ulnar head, 3 mm at the neutral forearm, 16 mm at 75 degrees of pronation, 21 mm at 80 of supination. The cause is in the pure skeleton (the forearm joint's axis, game-characters/src/skeleton), not in the registration; this only goes down."
   }
 }
