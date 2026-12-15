@@ -63,7 +63,9 @@ const BLAST_RADIUS = 6
 // Recorded again when the gates came to hang on pillars of the structure (with their piles), the stub of lot wall inside one gone and the car that is not drawn
 // no longer colliding: the world holds other parts of the lot; and when each gate came to declare what it hangs on (pistons, track and fittings are pieces)
 // Recorded again when every door opening came to be at least 0.8 m (a person passes): other wall pieces beside the doors, other door frames and leaves
-const RECORDED_BLAST_OUTCOME = '5ad9dea2fb95710d52dc08b7c92965a14cb9b89e'
+// Recorded again when the pillars, beams and slabs drawn rendered came to carry the plaster coat they are drawn with (bugs-rua R34): every part's status and hp
+// is the same but two baseboards (a chip lands on the other one); 31 more spalls of plaster (layer 0) on them, three of them cracked to stage 1, two wall chips fewer
+const RECORDED_BLAST_OUTCOME = 'e1de239a95989601ba84e6bf64401552dbab776e'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
