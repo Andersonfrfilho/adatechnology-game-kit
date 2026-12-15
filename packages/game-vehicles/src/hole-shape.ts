@@ -39,6 +39,8 @@ export interface BulletHoleShape {
   /** The size was fitted to the panel (`createMarkFitter`): drawn as it is, never raised to the smallest mark drawn. */
   readonly fitted?: boolean
 }
+/** The exit of a round tears wider than its entry: the mark of the exit is this many bores across. */
+export const EXIT_SPREAD = 2.8
 /** The smallest mark drawn, metres across, unless it was fitted to its panel. */
 export const HOLE_MIN_MARK = 0.004
 

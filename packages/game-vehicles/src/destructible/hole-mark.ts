@@ -5,13 +5,21 @@
  */
 import type { BufferGeometry, Material } from '../three-types'
 import type { KitShared, Three } from '../types'
-import type { VehicleKit } from '../api'
 import type { HoleStyle } from '../hole-shape'
 import { drawExtraMark, EXTRA_MARK_STYLES } from './mark-textures'
 import type { ExtraMarkStyle } from './mark-textures'
 
 /** Every mark a vehicle's skin takes: a round's entry (`HoleStyle`) or one of the others (a blade's, a dent's paint, a round's exit). */
 export type MarkStyle = HoleStyle | ExtraMarkStyle
+
+/**
+ * What draws a mark needs of its host: its three.js, and the page's document for the canvas of the texture (no document: the mark is the kit's dark material). A vehicle's
+ * kit is one; so is the three.js of any other drawing that marks sheet metal (`game-destruction-three`'s gate leaf, an appliance), so one hole is drawn the same on all.
+ */
+export interface MarkKit {
+  readonly THREE: Three
+  readonly document?: Document
+}
 
 /** What `holeDecal` draws: the style, the size across (metres) and the stretch along the swing or the round's path. */
 export interface MarkLook {
@@ -203,18 +211,19 @@ function drawMark(x: CanvasRenderingContext2D, material: string, style: HoleStyl
 }
 
 /** The material of every mark of one panel material and one style (shared, never disposed with a vehicle: the kit owns it). */
-export function holeMarkMaterial(kit: VehicleKit, material: string, style: MarkStyle): Material {
-  const key = kit as unknown as object
+export function holeMarkMaterial(kit: MarkKit, material: string, style: MarkStyle): Material {
+  // per three.js, not per kit: a car and a gate leaf drawn with the same three.js share one material per panel material and style
+  const key = kit.THREE as unknown as object
   const cache = materials.get(key) ?? new Map<string, Material>()
   materials.set(key, cache)
   const id = `${material}|${style}`
   const known = cache.get(id)
   if (known) return known
-  const shared = (kit as unknown as { _: KitShared })._
   const THREE: Three = kit.THREE
-  const canvas = (kit as unknown as { document?: Document }).document?.createElement?.('canvas')
+  const canvas = kit.document?.createElement?.('canvas')
   const context = canvas?.getContext?.('2d')
-  let made: Material = shared.MATERIALS.dark
+  // a vehicle's kit has a dark material of its own; any other host gets a plain dark one
+  let made: Material = (kit as unknown as { _?: KitShared })._?.MATERIALS.dark ?? new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, depthWrite: false })
   if (canvas && context) {
     canvas.width = canvas.height = TEXTURE_SIZE
     if (EXTRA_MARK_STYLES.has(style)) drawExtraMark(context, TEXTURE_SIZE, style as ExtraMarkStyle)
