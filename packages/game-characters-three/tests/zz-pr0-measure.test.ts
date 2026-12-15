@@ -219,6 +219,7 @@ describe('PR 0 measure', () => {
         let crossed = { worst: 0, t: 0, label: '' }
         for (let s = 0; s <= samples; s++) {
           const t = Math.min(source.duration, s / RATE)
+          if (process.env.PR0_TIMES && !process.env.PR0_TIMES.split(',').map(Number).includes(t)) continue
           const { label } = pure.sampleSequence(compiled, t, pose)
           show()
           for (const pair of pairs) {
