@@ -2120,6 +2120,15 @@ importers:
         specifier: workspace:^
         version: link:../game-weapons
     devDependencies:
+      '@adatechnology/game-floorplan':
+        specifier: workspace:^
+        version: link:../game-floorplan
+      '@adatechnology/game-floorplan-residential':
+        specifier: workspace:^
+        version: link:../game-floorplan-residential
+      '@adatechnology/game-floorplan-structure':
+        specifier: workspace:^
+        version: link:../game-floorplan-structure
       '@adatechnology/game-floorplan-three':
         specifier: workspace:^
         version: link:../game-floorplan-three

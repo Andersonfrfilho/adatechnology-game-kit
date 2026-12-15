@@ -70,6 +70,9 @@
     "three": "^0.160.0"
   },
   "devDependencies": {
+    "@adatechnology/game-floorplan": "workspace:^",
+    "@adatechnology/game-floorplan-residential": "workspace:^",
+    "@adatechnology/game-floorplan-structure": "workspace:^",
     "@adatechnology/game-floorplan-three": "workspace:^",
     "@adatechnology/game-interactables": "workspace:^",
     "@adatechnology/game-interactables-household": "workspace:^",

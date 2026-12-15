@@ -62,7 +62,8 @@ const BLAST_RADIUS = 6
 // rafters of the far side (four stay intact, eight damage events fewer) and two near ones lose a little less; every other part's status and hp is the same
 // Recorded again when the gates came to hang on pillars of the structure (with their piles), the stub of lot wall inside one gone and the car that is not drawn
 // no longer colliding: the world holds other parts of the lot; and when each gate came to declare what it hangs on (pistons, track and fittings are pieces)
-const RECORDED_BLAST_OUTCOME = '592f2cf52dd2d563a5e8e50d4672de68635879ff'
+// Recorded again when every door opening came to be at least 0.8 m (a person passes): other wall pieces beside the doors, other door frames and leaves
+const RECORDED_BLAST_OUTCOME = '5ad9dea2fb95710d52dc08b7c92965a14cb9b89e'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
