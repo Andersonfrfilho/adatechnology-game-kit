@@ -2,6 +2,7 @@ import { TNT_JOULES } from '@adatechnology/game-contracts'
 import type { Hit } from '@adatechnology/game-contracts'
 import { DEFAULT_BAR_DIAMETER, DEFAULT_BAR_YIELD_JOULES, DEFAULT_BAR_YIELD_PA, DEFAULT_PROFILE, PIT_WATER, TERRAIN_MATERIALS, TERRAIN_PROFILES } from './catalog'
 import { createCrackStore, CRACK_REFERENCE_JOULES } from './cracks'
+import { barCoverDepth, barStratumIndex } from './bar-strata'
 import { createDebrisStore } from './debris'
 import { lossOf, SLIDE_LOSS_MIN_LOWERING, tallyLowered, voidUnder } from './ground-loss'
 import type { HeightGrid, LossTally } from './ground-loss'
@@ -982,37 +983,33 @@ export function createTerrain(options: TerrainOptions): Terrain {
   }
 
   /** Depth under the surface of the bars of a profile, and the stratum that holds them. */
-  function barsOf(profile: TerrainProfile): { stratum: TerrainStratum; cover: number } | null {
-    const bars = profile.strata.find((stratum) => stratum.reinforcement)
-    if (!bars?.reinforcement) return null
-    let cover = bars.reinforcement.cover
-    for (const stratum of profile.strata) {
-      if (stratum === bars) break
-      cover += stratum.thickness
-    }
-    return { stratum: bars, cover }
-  }
-
   /**
    * Weights on bare bars. Each bar over the hole works as a beam that yields at its plastic moment fy·d³/6; the bars of a mesh crossing a hole of any size hold 8·Mp/spacing
    * on a spot, so the bend is the weight over that. Weights over the same bars add up (a stack, things side by side). The share of a footprint on intact concrete is carried
    * by the concrete. Bars do not spring back: the bend only grows.
    */
   function bearAll(loads: readonly TerrainLoad[]): boolean {
-    const bends = new Map<number, number>()
-    const touched: { load: TerrainLoad; reach: number; profile: TerrainProfile }[] = []
+    // the scratch below is kept between calls, and left empty when this returns: the weights are weighed 5 times a second, in every room that has any
+    bentCount = 0
+    let weighed = 0
     for (const load of loads) {
-      const spread = spreadLoad(load, bends)
-      if (spread) touched.push({ load, ...spread })
+      if (spreadLoad(load)) bearLoads[weighed++] = load
     }
     let opened = false
-    const tally: LossTally = new Map()
-    for (const [index, bend] of bends) {
+    const tally = bearTally
+    if (tally.size > 0) tally.clear()
+    for (let at = 0; at < bentCount; at++) {
+      const index = bentCells[at]!
+      const bend = bendSum[index]!
+      bendSum[index] = 0
       if (barBend[index]! >= bend) continue
+      // the bend is kept in 32 bits: one that rounds to what is kept already (a weight standing still, each time it is weighed) changes nothing on the ground, so no chunk is marked to be drawn again
+      const before = barBend[index]
       barBend[index] = bend
+      const changed = barBend[index] !== before
       const column = index % stride
       const row = (index - column) / stride
-      touchVertex(column, row)
+      if (changed) touchVertex(column, row)
       const profile = profileList[profileIndex[index]!]!
       const limit = maxDepthOfProfile(profile)
       if (bend >= 1 && profile.drop !== undefined && dug[index]! >= limit * COLLAPSE_DEPTH_SHARE && dug[index]! < limit + profile.drop) {
@@ -1020,47 +1017,60 @@ export function createTerrain(options: TerrainOptions): Terrain {
         opened = true
       }
     }
-    if (opened) for (const { load, reach, profile } of touched) giveWay({ x: load.x, z: load.z, reach, profile, tally })
+    if (opened) for (let at = 0; at < weighed; at++) giveWay({ x: bearLoads[at]!.x, z: bearLoads[at]!.z, reach: bearingReach(bearLoads[at]!), profile: profileList[profileIndex[vertexOf(bearLoads[at]!.x, bearLoads[at]!.z).index]!]!, tally })
     emitGroundLoss(tally, 'slab', 0)
     return opened
   }
+  /** The bend each cell has collected in the call (`bendSum`, zero where none), the cells that have one in the order they got it (`bentCount` of them), and the weights that stood on bars. */
+  const bendSum = new Float64Array(vertexCount)
+  const bentCells = new Int32Array(vertexCount)
+  const bareCells = new Int32Array(vertexCount)
+  const bearLoads: TerrainLoad[] = []
+  const bearTally: LossTally = new Map()
+  let bentCount = 0
+  // the footprint of a box reaches its corners: a disc of its half side would leave them standing on the slab; the bars of a hole carry together what stands on it: weights side by side add up as a stack does
+  const bearingReach = (load: TerrainLoad): number => Math.max(load.radius * Math.SQRT2 + cellSize, BARS_SHARE_REACH)
 
-  /** Adds the bend one weight gives the bare bars under it to `bends`; null where it stands on no bare bars. */
-  function spreadLoad(load: TerrainLoad, bends: Map<number, number>): { reach: number; profile: TerrainProfile } | null {
-    if (!contains(load.x, load.z) || load.newtons <= 0) return null
-    const profile = profileList[profileIndex[vertexOf(load.x, load.z).index]!]!
-    const bars = barsOf(profile)
-    if (!bars) return null
-    const reinforcement = bars.stratum.reinforcement!
+  /** Adds the bend one weight gives the bare bars under it to `bendSum`; false where it stands on no bare bars. */
+  function spreadLoad(load: TerrainLoad): boolean {
+    if (!contains(load.x, load.z) || load.newtons <= 0) return false
+    const profile = profileList[profileIndex[clampIndex(Math.round((load.z - z0) / cellSize), rows) * stride + clampIndex(Math.round((load.x - x0) / cellSize), columns)]!]!
+    const barAt = barStratumIndex(profile)
+    if (barAt < 0) return false
+    const cover = barCoverDepth(profile, barAt)
+    const reinforcement = profile.strata[barAt]!.reinforcement!
     const moment = ((reinforcement.yieldPa ?? DEFAULT_BAR_YIELD_PA) * (reinforcement.diameter ?? DEFAULT_BAR_DIAMETER) ** 3) / 6
     const holds = (8 * moment) / reinforcement.spacing
-    // the footprint of a box reaches its corners: a disc of its half side would leave them standing on the slab
     const footprint = load.radius * Math.SQRT2 + cellSize
-    // and the bars of a hole carry together what stands on it: weights side by side add up as a stack does
-    const reach = Math.max(footprint, BARS_SHARE_REACH)
+    const reach = bearingReach(load)
     const column0 = clampIndex(Math.floor((load.x - reach - x0) / cellSize), columns)
     const column1 = clampIndex(Math.ceil((load.x + reach - x0) / cellSize), columns)
     const row0 = clampIndex(Math.floor((load.z - reach - z0) / cellSize), rows)
     const row1 = clampIndex(Math.ceil((load.z + reach - z0) / cellSize), rows)
-    const bare: number[] = []
-    let under = 0
-    let onBars = 0
+    const bare = bareCells
+    let bareCount = 0, under = 0, onBars = 0
     for (let row = row0; row <= row1; row++) {
       for (let column = column0; column <= column1; column++) {
-        const distance = Math.hypot(x0 + column * cellSize - load.x, z0 + row * cellSize - load.z)
+        // sqrt of the sum of squares, not Math.hypot: a variadic call boxes its arguments, and this runs for every cell under every weight
+        const dx = x0 + column * cellSize - load.x, dz = z0 + row * cellSize - load.z
+        const distance = Math.sqrt(dx * dx + dz * dz)
         if (distance >= reach) continue
         const index = row * stride + column
-        const isBare = dug[index]! >= bars.cover
-        if (isBare) bare.push(index)
+        const isBare = dug[index]! >= cover
+        if (isBare) bare[bareCount++] = index
         if (distance >= footprint) continue
         under++
         if (isBare) onBars++
       }
     }
-    if (onBars === 0) return null
+    if (onBars === 0) return false
     const bend = (load.newtons * (onBars / under)) / holds
-    for (const index of bare) bends.set(index, (bends.get(index) ?? 0) + bend)
-    return { reach, profile }
+    for (let at = 0; at < bareCount; at++) {
+      const index = bare[at]!
+      if (bendSum[index] === 0) bentCells[bentCount++] = index
+      bendSum[index] = bendSum[index]! + bend
+    }
+    return true
   }
 
   const maxDepthOfProfile = (profile: TerrainProfile): number => maxDepthOf[indexOfProfile.get(profile.id)!]!
