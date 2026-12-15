@@ -117,6 +117,8 @@ try {
 }
 // the anatomical mannequin (spec 027): its prints in shots/mannequin, on a page of their own
 if (!process.env.SKIP_MANNEQUIN) await import('./mannequin.mjs')
+// the interactions between two mannequins: each interaction, two pairs, side, third and first person, in shots/interactions
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_INTERACTIONS) await import('./interactions.mjs')
 // the mannequin's hair cuts: every cut of each body in shots/mannequin-hair, and the toe-touch with the hair falling
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_MANNEQUIN_HAIR) await import('./mannequin-hair.mjs')
 // the mannequin's face by sex and age: front, three quarters and side of a man, a woman and the child, bald, with hair and with the jaw open (shots/mannequin-face)
