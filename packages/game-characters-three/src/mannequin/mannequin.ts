@@ -2,7 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import type { THREE_NS, Three } from '../three'
-import { chestZone, quarterOutline, shapeChest } from './chest'
+import { chestZone, quarterOutline, shapeChest, unionOutline } from './chest'
 import { PUPIL, createFace } from './head'
 import type { HairAnchor } from './head'
 import { createAnatomyLevels } from './anatomy'
@@ -107,10 +107,14 @@ const HYOID_SHARE = 0.75
 const THROAT_RING_STEP = 0.005
 const NAPE_AT = 0.22
 const NAPE_ENDS = 0.17
-/** The trapezius rounds into the neck above C7. */
+/** The fillet where the neck comes out of the trunk, a share of the neck's breadth, and the front's sector (radians either side of the middle) left to the neck (`thoracic`). Drawing choices. */
+const NECK_SEAT_SOFT = 0.25
+const NECK_SEAT_OPEN = 0.6
+/** A rounding ring of the trunk nearer a level's ring than this is left out (metres): a sliver strip between them turns the light (`torsoRings`). */
+const RING_FROM_MARK = 0.004
+/** The trapezius rounds into the neck above C7: over this share of the neck's length, in this many rings (`thoracic`). */
 const TRAPEZIUS_STEPS = 6
 const TRAPEZIUS_OF_NECK = 0.48
-const TRAPEZIUS_INSIDE = 0.92
 /**
  * The trunk's front stays this far behind the neck's front above the sternal notch, so the neck is the surface a viewer from the front meets: the 2 mm of CLAUDE.md §13 (at half a
  * millimetre the depth buffer could not tell them apart from a few metres and the front of the neck showed a jagged pale strip down to the notch).
@@ -264,19 +268,45 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const neckLowCentre = notchFront - S.neck.depth / 2
   /** The z of the neck's centre at global height `h` (0 from C7 up, leaning back down to the notch). */
   const neckCentre = (h: number): number => (h >= S.torso.neckBase.height ? 0 : (neckLowCentre * (S.torso.neckBase.height - h)) / neckDrop)
+  /** The neck's length, neck-base joint to skull-base joint. */
+  const neckTop = reference[index.get('head')! * 3 + 1]! - reference[index.get('neck')! * 3 + 1]!
+  /**
+   * The nape: above C7 the back of the neck leaves the cervical line and sweeps back to the skull's own surface at the head joint (the curve of the neck into the occiput); the
+   * front stays the neck's. `y` from the neck-base joint up.
+   */
+  const nape = (y: number): number => {
+    const skull = Math.max(S.neck.back, -face.back(Math.max(y - neckTop, -NAPE_AT * m.headHeight)) * NAPE_INSIDE_SKULL)
+    return (skull - S.neck.back) * smooth(y / (neckTop - NAPE_ENDS * m.headHeight))
+  }
+  /** The neck's section at `y` from the neck-base joint (its node's frame): the neck's own rings, and the ring the trapezius rounds onto (`thoracic`). */
+  // the neck keeps its own section down into the trunk: the GPT session widened it 16 % at the base, which stood out of the trunk's sides on the child (a collar), and the
+  // trapezius now rounds onto the neck itself (`thoracic`)
+  const neckSection = (y: number, station?: string): Ring => ({ y, breadth: S.neck.breadth, depth: S.neck.depth + nape(y), shape: S.neck.shape, cz: neckCentre(m.cervicaleHeight + y) - nape(y) / 2, station })
   /** The rings of a torso piece from global height `lo` to `hi` (node-local y), every level in between a ring; across `zone` (ascending global heights) the rings are those heights. */
   const torsoRings = (base: number, lo: number, hi: number, zone: readonly number[] = []): Ring[] => {
     const inside = levels.filter((l) => l.height > lo + 1e-9 && l.height < hi - 1e-9)
     const notch = S.torso.neckBase.frontHeight!
     const [zoneLo, zoneHi] = zone.length ? [zone[0]!, zone[zone.length - 1]!] : [Infinity, -Infinity]
     const ends = zone.length ? [zoneLo, zoneHi].filter((h) => h > lo + 1e-9 && h < hi - 1e-9) : []
-    const marks = [...inside.map((l) => l.height), ...(notch > lo + 1e-9 && notch < hi - 1e-9 ? [notch] : []), ...ends].sort((a, b) => a - b)
+    // the rings every piece must have, the measured levels first: a notch or a zone's end within `RING_FROM_MARK` of one is that ring (the shoulders' level, the notch and the
+    // chest's top lay within 2 mm of each other, three rings whose strips were slivers, a band across the chest and the trapezius: owner's print dono-boca-preta.png)
+    const marks: number[] = []
+    for (const h of [...inside.map((l) => l.height), ...(notch > lo + 1e-9 && notch < hi - 1e-9 ? [notch] : []), ...ends]) if (marks.every((mark) => Math.abs(mark - h) >= RING_FROM_MARK)) marks.push(h)
+    marks.sort((a, b) => a - b)
     const shoulder = S.torso.shoulders
     const neckBase = S.torso.neckBase
     const transition = neckBase.height - shoulder.height
     const roundShoulder = Array.from({ length: 7 }, (_, k) => shoulder.height + ((k + 1) / 8) * transition)
-    const regular = [...samplesBetween(lo, hi, marks, 2), ...roundShoulder.filter((h) => h > lo && h < hi)].filter((h) => h <= zoneLo + 1e-9 || h >= zoneHi - 1e-9)
-    const zoned = zone.filter((h) => h > zoneLo + 1e-9 && h < zoneHi - 1e-9 && h > lo + 1e-9 && h < hi - 1e-9)
+    // the shoulder's rounding rings are evenly spaced, not at the levels: one a millimetre or two from a level (the measured stations, the notch) made a sliver strip between
+    // two rings of a different trim, a band all round the trunk (owner's print dono-boca-preta.png, the seam across the chest and the trapezius)
+    const clearOfMarks = (h: number): boolean => marks.every((mark) => Math.abs(mark - h) >= RING_FROM_MARK)
+    // over the shoulders' rounding its own rings are the samples (the two sets interleaved 3 mm apart)
+    const rounding = roundShoulder.filter((h) => h > lo && h < hi && clearOfMarks(h))
+    const isMark = (h: number): boolean => marks.some((mark) => Math.abs(mark - h) < 1e-9)
+    // the samples between two marks: none nearer a mark than `RING_FROM_MARK` (two samples between marks 4 mm apart were slivers)
+    const sampled = samplesBetween(lo, hi, marks, 2).filter((h) => isMark(h) || (clearOfMarks(h) && (!rounding.length || h <= shoulder.height + 1e-9 || h >= neckBase.height - 1e-9)))
+    const regular = [...sampled, ...rounding].filter((h) => h <= zoneLo + 1e-9 || h >= zoneHi - 1e-9)
+    const zoned = zone.filter((h) => h > zoneLo + 1e-9 && h < zoneHi - 1e-9 && h > lo + 1e-9 && h < hi - 1e-9 && clearOfMarks(h))
     // a level inside the zone is a ring at its own height in place of the zone's nearest (the nipple line is one of the zone's heights already): beside it, a ring a fraction
     // of a millimetre away made slivers whose normals turned the light across the trunk
     const within = inside.map((l) => l.height).filter((h) => h > zoneLo && h < zoneHi)
@@ -590,14 +620,28 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         if (lowerTop) rings[0] = { ...section, outline: lowerTop }
         const last = rings[rings.length - 1]!
         // the neck's length (neck-base joint to skull-base joint), not the thoracic piece's: rising by a share of the thoracic length put the top rings inside the head, a loose
-        // wedge in front of the neck when the head is hidden
-        const neckLength = reference[index.get('head')! * 3 + 1]! - reference[index.get('neck')! * 3 + 1]!
+        // wedge in front of the neck when the head is hidden.
+        // The trapezius rounds onto the neck: each ring goes from the trunk's top section to the neck's own section at its height, `NECK_IN_HEAD_CLEARANCE` inside it (§13), by a
+        // share that grows fast and then levels (1 - (1 - u)^2): the slope leaves the shoulders' top and lies down along the neck, the two surfaces meeting at a grazing angle.
+        // Before, the rings went to a section 8 % inside the neck by a share flat at both ends (an S): the slope crossed the neck's surface still at 60 degrees, a ring of
+        // crease all round the neck's base (owner's print dono-boca-preta.png: "olha esse pescoço", a collar).
         for (let k = 1; k <= TRAPEZIUS_STEPS; k++) {
           const u = k / TRAPEZIUS_STEPS
-          const w = smooth(u)
+          const w = 1 - (1 - u) ** 2
           const lerp = (a: number, b: number): number => a + (b - a) * w
-          const up = TRAPEZIUS_OF_NECK * neckLength * u
-          rings.push({ y: last.y + up, breadth: lerp(last.breadth, TRAPEZIUS_INSIDE * S.neck.breadth), depth: lerp(last.depth, TRAPEZIUS_INSIDE * S.neck.depth), shape: lerp(last.shape ?? 2, S.neck.shape), cz: lerp(last.cz ?? 0, neckCentre(m.cervicaleHeight + up)) })
+          const up = TRAPEZIUS_OF_NECK * neckTop * u
+          const onto = neckSection(up)
+          rings.push({ y: last.y + up, breadth: lerp(last.breadth, onto.breadth - 2 * NECK_IN_HEAD_CLEARANCE), depth: lerp(last.depth, onto.depth - 2 * NECK_IN_HEAD_CLEARANCE), shape: lerp(last.shape ?? 2, onto.shape ?? 2), cz: lerp(last.cz ?? 0, onto.cz ?? 0) })
+        }
+        // from the notch up, at the sides and the back the trunk's rings are grown over the neck (`unionOutline`, a fillet of `NECK_SEAT_SOFT`), the neck `NECK_IN_HEAD_CLEARANCE`
+        // inside: the neck went down into the trunk as its own tube and came out of it along a crease at 45 to 65 degrees round the base (owner's print dono-boca-preta.png,
+        // "olha esse pescoço": a collar). In front, within `NECK_SEAT_OPEN` of the middle, the throat stays the neck's (it goes with the head and the jaw).
+        for (let r = 0; r < rings.length; r++) {
+          const ring = rings[r]!
+          if (base + ring.y < S.torso.neckBase.frontHeight! - 1e-9) continue
+          const neck = neckSection(ring.y - last.y)
+          const grown = { ...neck, breadth: neck.breadth + 2 * NECK_IN_HEAD_CLEARANCE, depth: neck.depth + 2 * NECK_IN_HEAD_CLEARANCE }
+          rings[r] = { ...ring, outline: unionOutline(ring, quarterOutline(grown, segments), segments, NECK_SEAT_SOFT * S.neck.breadth, NECK_SEAT_OPEN) }
         }
         // the chest wall under the mound lies behind the section's front by what the wall loft leaves (none at the seam with the lower trunk, growing to all of it at the fold)
         const fold = nippleHeight - S.chestFront.below
@@ -636,20 +680,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         // The neck base is inclined (C7 behind, the sternal notch in front, `frontHeight`): the piece goes down to the notch, its front edge on the trunk's front surface there and leaning back to the neck's own axis at C7.
         // Above C7 the back of the neck is the nape: it leaves the cervical line and sweeps back to the skull's own surface at the head joint (the curve of the neck into the occiput), the front stays the neck's
         const top = to[1]
-        const nape = (y: number): number => {
-          const skull = Math.max(S.neck.back, -face.back(Math.max(y - top, -NAPE_AT * m.headHeight)) * NAPE_INSIDE_SKULL)
-          return (skull - S.neck.back) * smooth(y / (top - NAPE_ENDS * m.headHeight))
-        }
-        const ring = (y: number, station?: string): Ring => {
-          const baseBlend = smooth(-y / neckDrop)
-          return {
-            y, breadth: S.neck.breadth * (1 + 0.16 * baseBlend),
-            depth: S.neck.depth + nape(y), shape: S.neck.shape,
-            // Sink the free lower edge below the chest and widen the base into the shoulders.
-            cz: neckCentre(m.cervicaleHeight + y) - nape(y) / 2 - 0.005 * baseBlend,
-            station,
-          }
-        }
+        const ring = neckSection
         // the rings: the neck's own, and one at the chin plate, where the part drawn into the head begins
         const fromChin = top + face.bottom
         const thyroid = S.head.face.thyroid
