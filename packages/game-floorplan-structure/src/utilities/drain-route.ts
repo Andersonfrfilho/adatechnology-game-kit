@@ -70,6 +70,9 @@ export interface DrainPlan {
   readonly fixtures?: readonly PlumbingPoint[]
 }
 
+/** How much farther from its fixture than the nearest a shaft may stand and still be as good, metres. */
+const SHAFT_DETOUR = 1
+
 /** A box in plan [x0, z0, x1, z1] and its heights. */
 export interface DrainObstacle { readonly aabb: readonly number[]; readonly y0: number; readonly y1: number }
 
@@ -421,7 +424,7 @@ function runBeside(plan: DrainPlan, point: PlumbingPoint, taken: readonly DrainO
     return pick(from, spots, (s) => fits(s, [run, furnished()]) && clear(s)) ?? pick(from, spots, (s) => fits(s, [run]))
   }
   /** From `start` (at its height) down through the slab, level under it to a shaft of the storey below. */
-  const through = (head: Vec3[], from: readonly [number, number]): { points: Vec3[]; spot: Spot } | undefined => {
+  const through = (head: Vec3[], from: readonly [number, number]): { points: Vec3[]; spot: Spot; clear: boolean } | undefined => {
     // (what the drop through the slab already goes into no route leaves behind: it does not rule the others out)
     const drop: Vec3[] = [head[head.length - 1]!, [from[0], underY, from[1]]]
     const [under] = roomOf(drop, bore)
@@ -443,7 +446,7 @@ function runBeside(plan: DrainPlan, point: PlumbingPoint, taken: readonly DrainO
     // under the slab no wall nor beam is cut: the shaft it can be reached from level, by legs long enough for a fitting at each end
     const fittable = (route: readonly Vec3[]): boolean => route.every((p, i) => i === 0 || Math.hypot(p[0] - route[i - 1]![0], p[2] - route[i - 1]![2]) >= bore)
     const spot = shaftAt(floor - 1, from, [SUBFLOOR_Y, underY], (s) => fittable(legsTo(s)) && hits(level, legsTo(s), bore) === 0, (s) => clashes(avoidable, legsTo(s), bore) === 0)
-    return spot ? { points: [...head, ...legsTo(spot)], spot } : undefined
+    return spot ? { points: [...head, ...legsTo(spot)], spot, clear: clashes(avoidable, legsTo(spot), bore) === 0 && shaftFits(between(SUBFLOOR_Y, underY), spot, bore, [SUBFLOOR_Y, underY], [furnished()]) } : undefined
   }
   const down = (head: Vec3[], spot: Spot, shafts: DrainShaft[]): DrainRun => {
     const points = [...head]
@@ -467,10 +470,23 @@ function runBeside(plan: DrainPlan, point: PlumbingPoint, taken: readonly DrainO
     // one shaft straight down, where a wall of the storey has another under it; else down to the floor beside the fixture's wall and across in the slab
     const straight = shaftAt(floor, at, [SUBFLOOR_Y, top])
     const upper = shaftAt(floor, at, [y0, top])
-    if (straight && (!upper || cost(at, straight) <= cost(at, upper) + 1)) return down([[straight.u, top, straight.v]], straight, [shaftOf(plan, straight, bore, [SUBFLOOR_Y, top])])
+    if (straight && (!upper || cost(at, straight) <= cost(at, upper) + SHAFT_DETOUR)) return down([[straight.u, top, straight.v]], straight, [shaftOf(plan, straight, bore, [SUBFLOOR_Y, top])])
     if (!upper) return null
-    const crossed = through([[upper.u, top, upper.v]], [upper.u, upper.v])
-    return crossed ? down(crossed.points, crossed.spot, [shaftOf(plan, upper, bore, [y0, top]), shaftOf(plan, crossed.spot, bore, [SUBFLOOR_Y, underY], elbow)]) : null
+    const across = (from: Spot) => through([[from.u, top, from.v]], [from.u, from.v])
+    let head = upper, crossed = across(upper)
+    // the nearest shaft may have no way across clear of the furniture: one about as near may
+    if (!crossed?.clear) {
+      const others = shaftSpots(floor, at).filter((s) => cost(at, s) <= cost(at, upper) + SHAFT_DETOUR).sort((a, b) => cost(at, a) - cost(at, b))
+      for (const other of others) {
+        if (!backed(plan, between(y0, top), other, [y0, top]) || !shaftFits(between(y0, top), other, bore, [y0, top], [run, furnished()])) continue
+        const way = across(other)
+        if (!way?.clear) continue
+        head = other
+        crossed = way
+        break
+      }
+    }
+    return crossed ? down(crossed.points, crossed.spot, [shaftOf(plan, head, bore, [y0, top]), shaftOf(plan, crossed.spot, bore, [SUBFLOOR_Y, underY], elbow)]) : null
   }
   const crossed = through([[at[0], y0 - FLOOR_OUTLET_DROP, at[1]]], at)
   return crossed ? down(crossed.points, crossed.spot, [shaftOf(plan, crossed.spot, bore, [SUBFLOOR_Y, underY], elbow)]) : null
