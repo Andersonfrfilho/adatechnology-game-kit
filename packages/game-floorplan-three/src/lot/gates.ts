@@ -5,6 +5,7 @@ import { SLIDING_GATE_TAIL, isLotGatePillar, lotGateLeafHeight, lotGateModel, lo
 import type { StructurePart } from '@adatechnology/game-floorplan-structure';
 import type { ResultGate, ResultLot } from '@adatechnology/game-floorplan';
 
+import { TILT_DRIVE, TILT_DRIVE_SIDES, tiltDrive } from './tilt-drive.js';
 import { footingJointOf } from '../destruction/footing.js';
 import type { Hex, HouseRecord, Kernel, KernelLotGates, Shared } from '../kernel-types.js';
 
@@ -23,6 +24,7 @@ export function installLotGates(K: Kernel, shared: Shared): void {
   function gates(): void {
     const R: HouseRecord = shared.ctx.r, lt = R.lot, C = shared.ctx.colors; if (!lt) return; cursor.group = 'lot';
     const structure = R.style, auto = structure !== 'budget', wall = colorOf('wall') || 0xb8b4aa, cu = (lt.rect[0] + lt.rect[2]) / 2, cz = (lt.rect[1] + lt.rect[3]) / 2;
+    const hangs = shared.ctx.gateHangs = new Map<string, readonly string[]>();
     for (const planned of lt.gates) {
       // (outside the Visor's scene a sliding gate with no side to run to is built to tilt up, `lotGateModel`)
       const g: ResultGate = shared.ctx.visorScene ? planned : { ...planned, model: lotGateModel(planned, lt) };
@@ -50,12 +52,43 @@ export function installLotGates(K: Kernel, shared: Shared): void {
       /** What is fixed to the pillar at `u` is drawn as part of it, so it comes down with it. */
       const fixedTo = (u: number, draw: () => void): void => {
         const pillar = pillars.find((p) => u > p.aabb[0] && u < p.aabb[2] && v > p.aabb[1] && v < p.aabb[3]);
-        if (pillar) cursor.pc = pieceRecord(pillar.id, pillar.material, pillar.role, { floor: pillar.floor });
+        if (pillar) cursor.pc = pieceRecord(`lot_gate_fitting:${pillar.id}`, 'steel', null, { floor: pillar.floor, holder: pillar.id, holdJoint: 'bolt', tags: ['gate_fitting'] });
         try { draw(); } finally { cursor.pc = null; }
       };
       // (its own posts stand with their faces on the edges of the opening too; the Visor's reach 3 cm into it)
       const reach = delivered ? 0.03 : 0;
       if (!built) try { post('a', a - 0.22, a + reach, h + 0.14); post('b', b - reach, b + 0.22, h + 0.14); } finally { shared.ctx.keepOut = kept; }
+      // what holds it: the pillar (or post) of its side `a` (low u) or `b`
+      const holderOf = (side: 'a' | 'b'): string => pillars.find((p) => { const u = side === 'a' ? a - 0.01 : b + 0.01; return u > p.aabb[0] && u < p.aabb[2] && v > p.aabb[1] && v < p.aabb[3]; })?.id ?? `gate_post:${g.id}:${side}`;
+      // a swing leaf hangs on its hinges alone (the latch holds nothing up); a tilt-up one turns on an axle in each pillar and needs both
+      if (!delivered && ped) hangs.set(g.id, [holderOf('a')]);
+      if (!delivered && tilt) hangs.set(g.id, [holderOf('a'), holderOf('b')]);
+      /** Drawn as part of the leaf wherever it stands in it, so it moves with it (handles, lock and pins reach past the leaf's plane). */
+      const onLeaf = (draw: () => void): void => { const group = cursor.group; cursor.group = `ix:gate:${g.id}`; try { draw(); } finally { cursor.group = group; } };
+      /** A leaf of a steel gate: a frame of tube, a middle rail and upright, the panel of sheet in it and the ribs of the sheet (none on the plane of another, §13). */
+      const panelled = (u0: number, y0: number, u1: number, y1: number, zc: number): void => {
+        const mid = y0 + (y1 - y0) * 0.48, centre = (u0 + u1) / 2, frame = sh(gc, 0.75), head = y1 - 0.063;
+        bx('metal', u0, y0, zc - 0.025, u0 + 0.05, y1, zc + 0.025, frame); bx('metal', u1 - 0.05, y0, zc - 0.025, u1, y1, zc + 0.025, frame);
+        bx('metal', centre - 0.025, y0 + 0.06, zc - 0.025, centre + 0.025, head, zc + 0.025, frame);
+        for (const [c0, c1] of [[u0 + 0.05, centre - 0.025], [centre + 0.025, u1 - 0.05]] as const) {
+          bx('metal', c0, y0, zc - 0.025, c1, y0 + 0.06, zc + 0.025, frame); bx('metal', c0, mid, zc - 0.022, c1, mid + 0.05, zc + 0.022, frame); bx('metal', c0, head, zc - 0.025, c1, y1 - 0.002, zc + 0.025, frame);
+          for (const [low, high] of [[y0 + 0.06, mid], [mid + 0.05, head]] as const) {
+            bx('metal', c0, low, zc - 0.004, c1, high, zc + 0.004, gc);
+            for (let y = low + 0.03; y + 0.05 < high; y += 0.1) bx('metal', c0 + 0.003, y, zc - 0.012, c1 - 0.003, y + 0.05, zc + 0.012, sh(gc, 1.15));
+          }
+        }
+      };
+      /** A pull on the `face` side (+1 or -1) of a leaf standing at `zc`: a bar on two stubs off the frame. */
+      const pull = (u: number, y: number, zc: number, face: number): void => onLeaf(() => {
+        const z = (d: number): number => zc + face * d, part = (y0: number, y1: number, d0: number, d1: number): void => bx('metal', u - 0.01, y0, Math.min(z(d0), z(d1)), u + 0.01, y1, Math.max(z(d0), z(d1)), 0xc8c8cc);
+        part(y - 0.15, y + 0.15, 0.055, 0.075); part(y - 0.14, y - 0.11, 0.02, 0.055); part(y + 0.11, y + 0.14, 0.02, 0.055);
+      });
+      /** The lock's plate and key cylinder on the `face` side of a leaf. */
+      const lock = (u: number, y: number, zc: number, face: number): void => onLeaf(() => {
+        const z = (d: number): number => zc + face * d;
+        bx('metal', u - 0.035, y - 0.06, Math.min(z(0.02), z(0.038)), u + 0.035, y + 0.06, Math.max(z(0.02), z(0.038)), 0x8a8e92);
+        bx('metal', u - 0.012, y - 0.02, Math.min(z(0.038), z(0.046)), u + 0.012, y + 0.02, Math.max(z(0.038), z(0.046)), 0x2a2a2c);
+      });
       const anchor = (x: number, y: number): void => { cylBase('metal', x, y, v - 0.0, 0.016, 0.1, gc); };
       const bars = (u0: number, y0: number, u1: number, y1: number, zc: number): void => { // grille leaf: frame and round bars
         const n = Math.max(3, Math.round((u1 - u0) / 0.12));
@@ -66,6 +99,13 @@ export function installLotGates(K: Kernel, shared: Shared): void {
       const blade = (u0: number, y0: number, u1: number, y1: number, zc: number): void => { bx('metal', u0, y0, zc - t / 2, u1, y1, zc + t / 2, gc); const rib = shared.ctx.visorScene ? 0 : 0.005; for (let y = y0 + 0.12; y < y1 - 0.05; y += 0.16) bx('metal', u0 + rib, y, zc - t / 2 - 0.01, u1 - rib, y + 0.03, zc + t / 2 + 0.01, sh(gc, 0.6)); }; // the ribs stop short of the blade's ends
       if (ped) {
         bars(a + 0.05, 0.1, b - 0.05, h - 0.03, v);
+        if (!delivered) {
+          // the sheet of its lower third, the lock on its latch stile and a pull on each side
+          bx('metal', a + 0.1, 0.167, v - 0.004, b - 0.1, 0.1 + (h - 0.13) / 2, v + 0.004, sh(gc, 1.15));
+          for (const face of [-1, 1]) { lock(b - 0.1, 0.92, v, face); pull(b - 0.1, 1.2, v, face); }
+          // the third hinge, halfway up
+          fixedTo(a - 0.05, () => { cylBase('metal', a + 0.035, h * 0.6 - 0.07, v, 0.018, 0.14, sh(gc, 1.3)); bx('metal', a - 0.004, h * 0.6 - 0.035, v - 0.014, a + 0.052, h * 0.6 + 0.035, v + 0.014, sh(gc, 0.9)); });
+        }
         // hinges (pin on the pillar and flap, let into its face)
         for (const y of [0.3, h - 0.3]) fixedTo(a - 0.05, () => { cylBase('metal', a + 0.035, y - 0.06, v, 0.014, 0.12, sh(gc, 1.3)); bx('metal', a - (delivered ? 0 : 0.004), y - 0.03, v - 0.012, a + 0.2 > b - 0.05 ? b - 0.05 : a + 0.04, y + 0.03, v + 0.012, sh(gc, 0.9)); });
         // lock and latch (the latch reaches the lock, never ends on the leaf's stile): the lock is the strike on the face of the pillar
@@ -73,25 +113,81 @@ export function installLotGates(K: Kernel, shared: Shared): void {
         fixedTo(b + 0.05, () => bx('plain', strike, h * 0.5 - 0.06, v - 0.03, delivered ? b - 0.012 : b + 0.004, h * 0.5 + 0.06, v + 0.03, 0x2a2a2c));
         bx('metal', b - 0.06, h * 0.5 - 0.02, v - 0.034, delivered ? b - 0.05 : strike, h * 0.5 + 0.02, v + 0.034, 0xc8c8cc);
       } else if (tilt) {
-        blade(a + 0.05, 0.05, b - 0.05, h, v); bx('metal', a + 0.05 + (shared.ctx.visorScene ? 0 : 0.008), h - 0.06, v - 0.03, b - 0.05 - (shared.ctx.visorScene ? 0 : 0.008), h + (shared.ctx.visorScene ? 0 : 0.005), v + 0.03, sh(gc, 0.8)); // the top rail caps the blade: short of its ends, over its top
+        if (delivered) blade(a + 0.05, 0.05, b - 0.05, h, v);
+        else { panelled(a + 0.05, 0.05, b - 0.05, h, v); lock(g.u, 0.82, v, -sd); pull(g.u, 1.05, v, -sd); pull(g.u, 1.05, v, sd); }
+        bx('metal', a + 0.05 + (shared.ctx.visorScene ? 0 : 0.008), h - 0.06, v - 0.03, b - 0.05 - (shared.ctx.visorScene ? 0 : 0.008), h + (shared.ctx.visorScene ? 0 : 0.005), v + 0.03, sh(gc, 0.8)); // the top rail caps the blade: short of its ends, over its top
         for (const [u0, u1] of [[a - 0.03, a + 0.05], [b - 0.05, b + 0.03]] as const) fixedTo((u0 + u1) / 2 < g.u ? a - 0.05 : b + 0.05, () => bx('metal', u0, h - 0.02, v - 0.06, u1, h + 0.06, v + 0.06, 0x3a3a3e)); // axle bearings
-        // the motor: over the middle of the leaf as delivered; with the structure's pillars, fixed to the lot's face of one, under the axle it turns
-        if (auto && !delivered) fixedTo(b + 0.05, () => {
-          const face = v + sd * 0.1;
-          bx('plain', b + 0.02, h - 0.45, face, b + 0.18, h - 0.1, face + sd * 0.14, 0xdcdcd8); bx('plain', b + 0.04, h - 0.4, face + sd * 0.14, b + 0.16, h - 0.32, face + sd * 0.15, 0x2a2a2c); bx('emissive', b + 0.13, h - 0.18, face + sd * 0.14, b + 0.16, h - 0.15, face + sd * 0.143, 0xff5a3a);
-        });
+        // the motor over the middle of the leaf as delivered; with the structure's pillars, the counterweights and the spindle opener on them (`tilt-drive`)
+        if (!delivered) for (const side of TILT_DRIVE_SIDES) {
+          const D = TILT_DRIVE, out = side === 'a' ? -1 : 1, edge = side === 'a' ? a : b, drive = tiltDrive(h, h + 0.005, sd), [closed, open] = drive.nut, group = cursor.group;
+          const xw = edge + out * D.cableAside, xa = edge + out * D.armAside, xf = edge + out * D.screwAside;
+          const pinY = h - D.pinDrop, pulley = h + D.pulleyAbove, top = open + 0.14;
+          /** A box between two depths into the lot, its ends along u in either order. */
+          const slab = (u0: number, u1: number, y0: number, y1: number, d0: number, d1: number, color: Hex, mat = 'metal'): void =>
+            bx(mat, Math.min(u0, u1), y0, Math.min(v + sd * d0, v + sd * d1), Math.max(u0, u1), y1, Math.max(v + sd * d0, v + sd * d1), color);
+          const moving = (part: string, draw: () => void): void => { cursor.group = `ix:link:${g.id}:${side}:${part}`; draw(); cursor.group = group; };
+          // the pin on the leaf, on a plate from its stile
+          onLeaf(() => {
+            slab(edge - out * 0.09, (side === 'a' ? xw : xa) + out * 0.012, pinY - 0.012, pinY + 0.012, D.pin - 0.016, D.pin + 0.016, 0x3a3a3e);
+            slab(edge - out * 0.09, edge - out * 0.084, pinY - 0.03, pinY + 0.03, 0.027, D.pin - 0.016, 0x3a3a3e);
+          });
+          // the cable's two falls and the weight (the parts that move are drawn closed, each its own piece, posed with the leaf)
+          moving('cable', () => slab(xw - 0.003, xw + 0.003, pinY, pulley, D.cableFront - 0.003, D.cableFront + 0.003, 0xb8bcc0));
+          moving('drop', () => slab(xw - 0.003, xw + 0.003, D.weightTop, pulley, D.cableBack - 0.003, D.cableBack + 0.003, 0xb8bcc0));
+          moving('weight', () => slab(xw - 0.024, xw + 0.024, D.weightTop - D.weightHeight, D.weightTop, 0.108, 0.132, 0x5a5a5e));
+          if (side === 'b') {
+            moving('screw', () => {
+              slab(xf - 0.011, xf + 0.011, closed - 0.12, top, D.screw - 0.011, D.screw + 0.011, 0x8a8e92);
+              // the thread: steps winding up the rod, what shows it turning
+              for (let k = 0, y = closed - 0.1; y < top - 0.02; k++, y += D.pitch / 4) {
+                const [du, dd] = ([[1, 0], [0, 1], [-1, 0], [0, -1]] as const)[k % 4]!;
+                slab(xf + du * 0.012 - 0.0045, xf + du * 0.012 + 0.0045, y, y + 0.012, D.screw + dd * 0.012 - 0.0045, D.screw + dd * 0.012 + 0.0045, 0xc8c8cc);
+              }
+            });
+            moving('nut', () => {
+              slab(xf - 0.03, xf + 0.03, closed - 0.04, closed + 0.04, D.screw - 0.03, D.screw + 0.03, 0x2a2a2c);
+              slab(xa + 0.01, xf - 0.03, closed - 0.012, closed + 0.012, D.screw - 0.012, D.screw + 0.012, 0x2a2a2c);
+            });
+            moving('arm', () => slab(xa - 0.01, xa + 0.01, closed, closed + D.arm, D.screw - 0.01, D.screw + 0.01, 0x3a3a3e));
+          }
+          // bolted to the pillar's face: the upright the weight runs in, the pulley on its bracket and, on side b, the motor with its cover and the spindle's top bearing
+          fixedTo(edge + out * 0.03, () => {
+            slab(xw - 0.034, xw + 0.034, 0.04, h + 0.02, 0.1, 0.106, 0x4a4a4e);
+            for (const flange of [-0.034, 0.028]) slab(xw + flange, xw + flange + 0.006, 0.04, h + 0.02, 0.106, 0.14, 0x4a4a4e);
+            slab(xw - 0.006, xw + 0.006, pulley - 0.03, pulley + 0.03, 0.115, 0.175, 0x2a2a2c);
+            slab(xw + out * 0.006, xw + out * 0.016, pulley - 0.012, pulley + 0.012, 0.1, 0.145, 0x4a4a4e);
+            if (side === 'b') {
+              slab(xf - 0.05, xf + 0.05, closed - 0.4, closed - 0.14, 0.1, 0.31, 0xc8c8c4);
+              slab(xf - 0.056, xf + 0.056, closed - 0.14, closed - 0.12, 0.1, 0.316, 0x4a4a4e);
+              slab(xf - 0.025, xf + 0.025, top, top + 0.03, 0.1, D.screw + 0.03, 0x4a4a4e);
+            }
+          });
+          // nobody walks through the opener: its column stands on the pillar's face, out of the opening (the motor reaches farther on its side)
+          const column = [edge, edge + out * (D.screwAside + 0.06)], deep = [v + sd * 0.09, v + sd * (side === 'b' ? 0.32 : 0.18)];
+          shared.ctx.colliders.push({ type: 'gate_opener', f: -1, x0: Math.min(...column), z0: Math.min(...deep), x1: Math.max(...column), z1: Math.max(...deep) });
+        }
         else if (auto) { const mx = g.u; bx('plain', mx - 0.2, h + 0.02, v - 0.05 + sd * 0.1, mx + 0.2, h + 0.3, v + 0.2 + sd * 0.1, 0xdcdcd8); bx('plain', mx - 0.17, h + 0.04, v + sd * 0.3, mx + 0.17, h + 0.12, v + sd * 0.31, 0x2a2a2c); bx('emissive', mx + 0.1, h + 0.2, v + sd * 0.2 + sd * 0.0, mx + 0.13, h + 0.23, v + sd * 0.21 + 0.003 * sd, 0xff5a3a); }
       } else { // sliding (R37): the WHOLE leaf (blade, frames, rack) slides on a track; the tail sits on the side it opens to, the track covers the whole travel
         const zc = v + sd * 0.19, tail = SLIDING_GATE_TAIL, dirx = slideDirection(g, lt), D = dirx * g.width;
         const x0 = dirx > 0 ? a + 0.05 : a + 0.05 - tail, x1 = dirx > 0 ? b - 0.05 + tail : b - 0.05;
         const r0 = Math.min(x0, x0 + D) - 0.1, r1 = Math.max(x1, x1 + D) + 0.1;
+        // the track is a piece of its own bolted to the ground: the leaf stands on it, held upright by the guide on the pillar it opens past
+        const track = `lot_gate_track:${g.id}`;
+        if (!delivered) { cursor.pc = pieceRecord(track, 'steel', null, { holder: 'ground', holdJoint: 'bolt', tags: ['gate_track'], carries: true }); hangs.set(g.id, [track, holderOf(dirx > 0 ? 'b' : 'a')]); }
         bx('metal', r0, 0, zc - 0.05, r1, 0.04, zc + 0.05, 0x6a6a6e); bx('plain', r0, 0.04, zc - 0.012, r1, shared.ctx.visorScene ? 0.05 : 0.047, zc + 0.012, 0x2a2a2c); /* (the track's top 3 mm under the path's outside the Visor's scene, 5 mm under the leaf) */
+        cursor.pc = null;
         if (!delivered) {
           // no beam over the opening and no post through the leaf: the end stop of the track, the catch on the closing pillar and the guide rollers on the other
           const far = dirx > 0 ? r1 - 0.05 : r0 + 0.05;
           bx('metal', far - 0.025, 0, zc - 0.04, far + 0.025, h + 0.09, zc + 0.04, 0x5a5a5e);
-          const closing = dirx > 0 ? a - 0.04 : b + 0.04, opening = dirx > 0 ? b + 0.08 : a - 0.08, back = v + sd * 0.1;
-          fixedTo(closing, () => { bx('plain', closing - 0.02, h * 0.5 - 0.06, back, closing + 0.02, h * 0.5 + 0.06, zc + sd * 0.045, 0x5a5a5e); bx('plain', closing + 0.02, h * 0.5 - 0.06, zc + sd * 0.033, closing + 0.07, h * 0.5 + 0.06, zc + sd * 0.045, 0x5a5a5e); });
+          // the catch on the closing pillar, the same on either side (`dirx` mirrors it): the leaf's end runs into its stop and behind its lip
+          const closing = dirx > 0 ? a - 0.04 : b + 0.04, opening = dirx > 0 ? b + 0.08 : a - 0.08, back = v + sd * 0.1, end = dirx > 0 ? a + 0.05 : b - 0.05;
+          const catchBox = (u0: number, u1: number, z0: number, z1: number): void => bx('plain', Math.min(u0, u1), h * 0.5 - 0.06, Math.min(z0, z1), Math.max(u0, u1), h * 0.5 + 0.06, Math.max(z0, z1), 0x5a5a5e);
+          fixedTo(closing, () => {
+            catchBox(closing - 0.02, closing + 0.02, back, zc + sd * 0.052);
+            catchBox(closing + dirx * 0.02, end, zc - sd * 0.018, zc + sd * 0.018);
+            catchBox(closing + dirx * 0.02, end + dirx * 0.03, zc + sd * 0.047, zc + sd * 0.052);
+          });
           fixedTo(opening, () => {
             bx('plain', opening - 0.02, h + 0.012, back, opening + 0.02, h + 0.045, zc + sd * 0.06, 0x5a5a5e);
             for (const off of [-0.046, 0.046]) cylBase('metal', opening, h - 0.06, zc + off, 0.012, 0.072, 0x2a2a2c);
@@ -103,10 +199,15 @@ export function installLotGates(K: Kernel, shared: Shared): void {
         // leaf (captured by gatesInteractive: part 'ix:gate:<id>' with pose by type 'sliding_gate')
         // (outside the Visor's scene the leaf rides over the rail's groove, its top bar caps the blade short of its ends, the casters reach the leaf)
         const V = shared.ctx.visorScene, cap = V ? 0 : 0.008; // (the ribs stop 5 mm short)
-        blade(x0, 0.08, x1, h, zc); bx('metal', x0, V ? 0.04 : 0.052, zc - 0.03, x1, 0.08, zc + 0.03, sh(gc, 0.8)); bx('metal', x0 + cap, h - 0.07, zc - 0.03, x1 - cap, h + cap, zc + 0.03, sh(gc, 0.8));
+        if (V) blade(x0, 0.08, x1, h, zc);
+        else { panelled(x0, 0.08, x1, h - 0.005, zc); pull(dirx > 0 ? x0 + 0.2 : x1 - 0.2, 1.05, zc, sd); }
+        bx('metal', x0, V ? 0.04 : 0.052, zc - 0.03, x1, 0.08, zc + 0.03, sh(gc, 0.8)); bx('metal', x0 + cap, h - 0.07, zc - 0.03, x1 - cap, h + cap, zc + 0.03, sh(gc, 0.8));
         for (let x = x0 + 0.04; x < x1 - 0.04; x += 0.06) bx('metal', x, 0.08, zc + sd * 0.03, x + 0.03, 0.12, zc + sd * 0.045, 0x8a8a8e); // rack
         for (const x of [x0 + 0.2, x1 - 0.2]) cylBase('metal', x, 0.0, zc, 0.03, V ? 0.05 : 0.052, 0x2a2a2c); // casters
+        // (the motor is a steel box of its own bolted to the ground beside the track)
+        if (auto && !V) cursor.pc = pieceRecord(`lot_gate_motor:${g.id}`, 'steel', null, { holder: 'ground', holdJoint: 'bolt', tags: ['gate_motor'] });
         if (auto) { const mx = dirx > 0 ? b + 0.45 : a - 0.45; bx('plain', mx - 0.22, 0, zc - sd * 0.0 + sd * 0.1, mx + 0.22, 0.34, zc + sd * 0.45, 0xdcdcd8); bx('plain', mx - 0.2, 0.34, zc + sd * 0.12, mx + 0.2, 0.37, zc + sd * 0.43, 0x2a2a2c); cylBase('metal', mx, 0.05, zc + sd * 0.07, 0.035, 0.05, 0xb0b4b8); bx('emissive', mx + 0.1, 0.28, zc + sd * 0.452, mx + 0.14, 0.31, zc + sd * 0.455, 0x62e07a); }
+        cursor.pc = null;
       }
       shared.ctx.keepOut = kept;
       if (!g.open || ped) shared.ctx.colliders.push({ type: 'gate', f: -1, x0: a, z0: v - 0.1, x1: b, z1: v + 0.1 });

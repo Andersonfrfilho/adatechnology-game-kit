@@ -102,3 +102,16 @@ describe('the open gates of a lot', () => {
     }
   })
 })
+
+it('turns the spindle and runs the nut up it as a tilt-up gate opens', () => {
+  const plan = planOf('single_storey_a', 1)
+  const { house } = houseOf(plan)
+  const gate = plan.lot!.gates.find((g) => g.type === 'garage')!
+  const leaf = house.parts[`ix:gate:${gate.id}`]!
+  const part = (name: string) => (leaf.def as { links: { name: string; inner: InstanceType<typeof THREE.Object3D> }[] }).links.find((p) => p.name.endsWith(name))!.inner
+  const screw = part(':screw'), nut = part(':nut')
+  expect([screw.rotation.y, nut.position.y]).toEqual([0, 0])
+  leaf.opens(1)
+  expect(Math.abs(screw.rotation.y)).toBeGreaterThan(2 * Math.PI * 5)
+  expect(nut.position.y).toBeGreaterThan(0.5)
+})

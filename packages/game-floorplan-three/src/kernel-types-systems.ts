@@ -1,4 +1,5 @@
 /** The kernel's types of the house's systems and state: materials, mirrors, cars, vegetation, interaction, room lights, the interactables kit and the build. */
+import type { PieceMotion } from './lot/tilt-drive.js';
 import type { Aabb } from './house/solids.js';
 import type { CordPath, ItemBounds } from './furniture/item-bounds.js';
 import type * as THREE_NS from 'three'
@@ -195,6 +196,12 @@ export interface InteractivePiece {
   axis?: 'x' | 'y' | 'z'
   /** The item that opens it. */
   item?: InteractiveItem
+  /** Pieces that move with this one (the opener of a tilt-up gate): `applyPiece` takes them to the same `t`. */
+  links?: InteractivePiece[]
+  /** A part of a linkage: how it stands at `t` (`lot/tilt-drive`). */
+  move?: (t: number) => PieceMotion
+  /** The part of the structure this piece is fixed to: it falls with it. */
+  holder?: string
   damageable?: Damageable
 }
 
@@ -733,6 +740,8 @@ export interface BuildContext {
   lotWalls: Aabb[]
   /** The structure's parts of the lot's wall and its supports; kept out of `structureIndex`, which is the house's. */
   lotStructure: { readonly parts: readonly StructurePart[]; readonly supports: readonly Support[] }
+  /** What each lot gate hangs on or stands on (`lot/gates`): it stays while every one of them does. */
+  gateHangs?: Map<string, readonly string[]>
   /** How far along its wall each box of a switch or an outlet was moved off a wall's end ([du, dv], outside the Visor's scene): its chase in the masonry moves with it. */
   wallBoxShifts?: Map<object, readonly [number, number]>
   /** The boxes of the eaves laid so far (soffits, fascias and bands of the roof's covers, outside the Visor's eave): a later cover's eave keeps out of them. */

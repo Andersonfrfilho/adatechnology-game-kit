@@ -177,8 +177,10 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
         }
         if (shared.ctx.iv) ivAssemble(shared.ctx.iv, gs);
         assembleInteractive(gs); linkDoorLeaves(); mailboxInteractive(); lidsInteractive(); walkInInteractive();
+        // the thin parts of a gate's opener cast no shadow: less drawing in the sun pass
+        for (const def of shared.inter.defs.values()) if (def.kind === 'linkage') def.outer?.traverse((o) => { o.castShadow = false; });
         if (cs) {
-          for (const def of shared.inter.defs.values()) { if (def.outer && !def.outer.userData.constructionStage) def.outer.userData.constructionStage = /^gate/.test(def.kind) ? 'perimeter' : 'furniture'; }
+          for (const def of shared.inter.defs.values()) { if (def.outer && !def.outer.userData.constructionStage) def.outer.userData.constructionStage = /^(gate|linkage)/.test(def.kind) ? 'perimeter' : 'furniture'; }
           for (const g of Object.values(gs)) for (const c of g.children) if (!c.userData.constructionStage) c.userData.constructionStage = 'furniture';
         }
         const root = markKitOrigin(new THREE.Group(), { owner: 'game-floorplan-three', kind: 'structure', id: r.template }), house = new THREE.Group(); root.name = 'house3d'; root.add(house); shared.mirrors.house = house;
@@ -213,7 +215,7 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
           parts[id] = { id, type: fo.type === 'steel' ? 'garage_door' : 'door', group: fo.gs[0] || null, groups: fo.gs, floor: fo.floor, damageable: dn, opens: (t: number) => { fo.open = t > 0.5; fo.t = t; fo.phase = null; if (fo.col) { fo.col.off = fo.open; colliderChanged(fo.col); } shared.doorState.set(fo.id, fo.open); applyLeaf(fo); invalidateShadow(); }, get t() { return fo.t; }, leaf: fo };
         }
         for (const def of shared.inter.defs.values()) {
-          if (!def.outer) continue; const cab = def.kind === 'swing' || def.kind === 'drawer', gate = /^gate/.test(def.kind);
+          if (!def.outer || def.kind === 'linkage') continue; const cab = def.kind === 'swing' || def.kind === 'drawer', gate = /^gate/.test(def.kind);
           const dn = cab ? tagDamage('wood') : gate ? tagDamage('metal') : null; if (dn) def.damageable = dn;
           mark(def.outer, def.name); parts[def.name] = { id: def.name, type: gate ? 'gate' : def.kind, group: def.outer, internal: def.inner, damageable: dn, opens: (t: number) => setOpen(def, t), get t() { return def.t; }, def };
         }
