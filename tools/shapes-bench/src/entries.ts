@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 import { createAnimalsThree } from '@adatechnology/game-animals-three'
 import { createRng, skeleton as pureSkeleton } from '@adatechnology/game-characters'
-import { bakeBody, buildInstancedBody, createBestBuilder, createMannequin, createPersonBuilder } from '@adatechnology/game-characters-three'
+import { bakeBody, buildInstancedBody, createBestBuilder, createMannequin, createPersonBuilder, HAIR_CUTS } from '@adatechnology/game-characters-three'
 import { mannequinRowOf } from '@adatechnology/game-characters-three/testing'
 import { getAgePreset } from '@adatechnology/game-characters-people'
 import { UNDEAD_TYPES } from '@adatechnology/game-characters-undead'
@@ -189,6 +189,8 @@ export function benchEntries(options: EntryOptions = {}): BenchEntry[] {
     const body = mannequinRow.find((b) => b.id === id)!
     const skeleton = pureSkeleton.buildSkeleton(pureSkeleton.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
     entries.push({ id: `characters/mannequin:${id}`, run: () => createMannequin(skeleton, { THREE }).root })
+    // every hair cut on the average woman: the shell is one mesh, so each cut adds one draw call
+    if (id === 'average_f') for (const { id: hair } of HAIR_CUTS) entries.push({ id: `characters/mannequin:${id}:hair-${hair}`, run: () => createMannequin(skeleton, { THREE, hair }).root })
   }
 
   // vegetation: the 18 plants of the module and the nursery planted (scenery, lot, colliders, walker)

@@ -538,7 +538,7 @@
     },
     "household/wood_stove": {
       "draws": 8,
-      "triangles": 818,
+      "triangles": 828,
       "materials": 3
     },
     "household/fireplace": {
@@ -3148,7 +3148,7 @@
     },
     "characters/person:criancas": {
       "draws": 503,
-      "triangles": 58956,
+      "triangles": 65296,
       "materials": 27
     },
     "characters/person:brasa": {
@@ -3281,6 +3281,61 @@
       "triangles": 47970,
       "materials": 7
     },
+    "characters/mannequin:average_f:hair-none": {
+      "draws": 118,
+      "triangles": 47970,
+      "materials": 7
+    },
+    "characters/mannequin:average_f:hair-fade": {
+      "draws": 119,
+      "triangles": 54306,
+      "materials": 7
+    },
+    "characters/mannequin:average_f:hair-long_loose": {
+      "draws": 119,
+      "triangles": 54306,
+      "materials": 7
+    },
+    "characters/mannequin:average_f:hair-ponytail": {
+      "draws": 119,
+      "triangles": 54818,
+      "materials": 7
+    },
+    "characters/mannequin:average_f:hair-bun": {
+      "draws": 119,
+      "triangles": 54626,
+      "materials": 7
+    },
+    "characters/mannequin:average_f:hair-bob": {
+      "draws": 119,
+      "triangles": 54306,
+      "materials": 7
+    },
+    "characters/mannequin:average_f:hair-child_short": {
+      "draws": 119,
+      "triangles": 54306,
+      "materials": 7
+    },
+    "characters/mannequin:average_f:hair-pigtails": {
+      "draws": 119,
+      "triangles": 55330,
+      "materials": 7
+    },
+    "characters/mannequin:average_f:hair-norwood_3": {
+      "draws": 119,
+      "triangles": 54306,
+      "materials": 7
+    },
+    "characters/mannequin:average_f:hair-norwood_6": {
+      "draws": 119,
+      "triangles": 54594,
+      "materials": 7
+    },
+    "characters/mannequin:average_f:hair-afro": {
+      "draws": 119,
+      "triangles": 54306,
+      "materials": 7
+    },
     "characters/mannequin:average_m": {
       "draws": 118,
       "triangles": 48374,
@@ -3368,12 +3423,12 @@
     },
     "vegetation/potted_fern": {
       "draws": 6,
-      "triangles": 816,
+      "triangles": 828,
       "materials": 2
     },
     "vegetation/potted_cactus": {
       "draws": 10,
-      "triangles": 912,
+      "triangles": 924,
       "materials": 3
     },
     "vegetation/lawn_tuft": {
@@ -3383,7 +3438,7 @@
     },
     "vegetation/nursery:1": {
       "draws": 50,
-      "triangles": 118492,
+      "triangles": 118516,
       "materials": 26
     },
     "urban/pole:concrete": {
@@ -3457,38 +3512,38 @@
       "materials": 4
     },
     "houses/single_storey_a": {
-      "draws": 257,
-      "triangles": 70290,
+      "draws": 259,
+      "triangles": 70738,
       "materials": 19
     },
     "houses/apartment_basic": {
-      "draws": 294,
-      "triangles": 47858,
+      "draws": 306,
+      "triangles": 48170,
       "materials": 15
     },
     "houses/townhouse": {
-      "draws": 501,
-      "triangles": 101094,
+      "draws": 533,
+      "triangles": 102132,
       "materials": 19
     },
     "houses/mid_modern_single_storey": {
-      "draws": 398,
-      "triangles": 97641,
+      "draws": 406,
+      "triangles": 99367,
       "materials": 18
     },
     "houses/apartment_modern": {
-      "draws": 317,
-      "triangles": 45426,
+      "draws": 325,
+      "triangles": 45658,
       "materials": 17
     },
     "houses/market": {
-      "draws": 216,
-      "triangles": 48542,
+      "draws": 218,
+      "triangles": 49218,
       "materials": 13
     },
     "houses/pharmacy": {
-      "draws": 174,
-      "triangles": 34022,
+      "draws": 176,
+      "triangles": 34656,
       "materials": 14
     },
     "shapes/three:cylinder-cached": {

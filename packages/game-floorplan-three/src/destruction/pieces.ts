@@ -17,6 +17,8 @@ const WALL_ROLES = new Set(['wall', 'partition', 'column']);
 const SPAN_ROLES = new Set(['beam', 'slab']);
 /** What a fitting hung from the ceiling may hang from. */
 const OVERHEAD_ROLES = new Set(['slab', 'beam', 'roof']);
+/** Steel gauge of a gate leaf (m): the sheet and the wall of its frame tube. Without it a leaf reads as a solid block as deep as its box, which no round gets through. */
+const GATE_STEEL = 0.0015
 /** Metres between a hung piece and what holds it (a gate leaf's hinge pin, a mailbox door in its box): no farther than that. */
 const HOLD_REACH = 0.2;
 /** A shower's door hangs on its enclosure, fixed to the bathroom wall at most this far from the door. */
@@ -56,13 +58,13 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           else if (tp === 'pipe_sleeve') tagObject(id, [g], 'plastic', null, { mass: g.userData.mass ?? 1, tags: ['pipe'], run: g.userData.run, sleeves: g.userData.sleeves, holder: g.userData.holder, hostedIn: g.userData.hostedIn });
           else if (tp === 'drain_shaft') tagObject(id, [g], 'plaster', null, { mass: g.userData.mass ?? 8, tags: ['shaft'], holder: g.userData.holder });
           else if (tp === 'shower_door') tagObject(id, [g], 'tempered_glass', null, { holdOn: 'wall', holdJoint: 'hinge', holdReach: SHOWER_DOOR_REACH, mass: 25 });
-          else if (tp === 'gate_leaf' || tp === 'mailbox_door') tagObject(id, [g], 'steel', null, { holdOn: 'wall', holdJoint: 'hinge', mass: 30 });
+          else if (tp === 'gate_leaf' || tp === 'mailbox_door') tagObject(id, [g], 'steel', null, { holdOn: 'wall', holdJoint: 'hinge', mass: 30, thickness: GATE_STEEL });
         }
         for (const def of shared.inter.defs.values()) { if (!def.outer) continue;
           // a gate's leaf hangs on what `lot/gates` says it needs (the Visor's on the wall beside it); a part of its opener is fixed to its pillar
           const hung = def.gate && shared.ctx.gateHangs?.get(def.gate.id);
           if (def.kind === 'linkage') tagObject(def.name, [def.outer], 'steel', null, { holder: def.holder, holdJoint: 'hinge', mass: 4, tags: ['gate_opener'] });
-          else if (/^gate/.test(def.kind)) tagObject(def.name, [def.outer], 'steel', null, { ...(hung ? { hungOn: hung } : { holdOn: 'wall' }), holdJoint: def.kind === 'gate_sliding' ? 'slide' : 'hinge', mass: 80, tags: ['gate'] }); else if (def.kind === 'swing' || def.kind === 'drawer') tagObject(def.name, [def.outer], 'mdf', null, { holdOn: 'floor', holdJoint: def.kind === 'drawer' ? 'slide' : 'hinge', mass: 6 }); }
+          else if (/^gate/.test(def.kind)) tagObject(def.name, [def.outer], 'steel', null, { ...(hung ? { hungOn: hung } : { holdOn: 'wall' }), holdJoint: def.kind === 'gate_sliding' ? 'slide' : 'hinge', mass: 80, thickness: GATE_STEEL, tags: ['gate'] }); else if (def.kind === 'swing' || def.kind === 'drawer') tagObject(def.name, [def.outer], 'mdf', null, { holdOn: 'floor', holdJoint: def.kind === 'drawer' ? 'slide' : 'hinge', mass: 6 }); }
       }
   /**
    * A patch of a pitched roof's covering laid where the house draws its tiles: the structure lays it on its own slope (its pitch, from the plate), and the

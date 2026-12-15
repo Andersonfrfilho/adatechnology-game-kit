@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createDestructionRenderer } from '@adatechnology/game-destruction-three'
 
+import { houseSolids } from '../src/test-area/blocker-solids'
 import { THREE, houseOf, planOf } from './helpers/houses'
 import { physicsOption } from './setup-physics'
 
@@ -195,12 +196,23 @@ describe('the gates of a lot, pillar by pillar', () => {
         const pillar = house.structure.parts.find((p) => p.id.startsWith('lot_column_gate_') && u > p.aabb[0] && u < p.aabb[2] && gate.v > p.aabb[1] && gate.v < p.aabb[3])!
         const needed = supports.some((s) => s.on === pillar.id)
         const at = { x: (pillar.aabb[0] + pillar.aabb[2]) / 2, y: 0.5, z: gate.v }
+        // what a walking body is stopped at: the shut leaf, and the opener's column on each pillar of a tilt-up gate
+        house.parts[`ix:gate:${gate.id}`]!.opens(0)
+        const stops = (type: string, piece: string): boolean => {
+          const keys = new Set(houseSolids(THREE, house, true).map((solid) => solid.key))
+          return house.colliders.some((collider, index) => collider.type === type && (collider as { piece?: string }).piece === piece && keys.has(`${type}:${index}`))
+        }
+        expect(stops('gate', `ix:gate:${gate.id}`)).toBe(true)
+        expect(stops('gate_opener', pillar.id)).toBe(gate.model === 'tilting')
         for (let blow = 0; blow < 60 && !isDown(house.destruction.piece(pillar.id)?.status); blow++) house.destruction.strike(pillar.id, at, 'strike', 1e9, { hpMax: 1 })
         expect(isDown(house.destruction.piece(pillar.id)?.status), pillar.id).toBe(true)
         run(all, 300)
         // (a leaf that came loose is an object of its own, falling: it is no longer a part of the house)
         const held = all.world.state(house.destruction.id!)!.parts.some((part) => part.id === `ix:gate:${gate.id}` && !isDown(part.status))
         expect(!held, `${gate.model} ${gate.id} without its pillar ${side}`).toBe(needed)
+        // nothing invisible collides: what fell with the pillar stops nobody
+        expect(stops('gate', `ix:gate:${gate.id}`), `shut ${gate.id} without ${side}`).toBe(!needed)
+        expect(stops('gate_opener', pillar.id), `opener of ${gate.id} without ${side}`).toBe(false)
       }
       // a swing leaf needs its hinges, a tilt-up one both axles, a sliding one its track and its guide
       expect(supports.map((s) => s.required).filter(Boolean)).toHaveLength(gate.model === 'pedestrian' ? 1 : 2)

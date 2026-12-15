@@ -117,3 +117,5 @@ try {
 }
 // the anatomical mannequin (spec 027): its prints in shots/mannequin, on a page of their own
 if (!process.env.SKIP_MANNEQUIN) await import('./mannequin.mjs')
+// the mannequin's hair cuts: every cut of each body in shots/mannequin-hair, and the toe-touch with the hair falling
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_MANNEQUIN_HAIR) await import('./mannequin-hair.mjs')
