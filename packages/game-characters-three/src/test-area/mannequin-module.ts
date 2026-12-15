@@ -5,6 +5,7 @@ import { discardObject3D } from '@adatechnology/game-shapes-three'
 import { createHeldRig } from '../mannequin/held-tool-rig'
 import type { HeldRig } from '../mannequin/held-tool-rig'
 import type { MannequinTools, ToolChoice } from '../mannequin/held-tool'
+import { HRA_ANATOMY_CREDIT } from '../mannequin/anatomy/credits'
 import { ANATOMY_CREDITS, BODY_LEVELS, createMannequin, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from '../mannequin'
 import type { HairStyle, Mannequin } from '../mannequin'
 import { jointReachOf, rowCentres } from './mannequin-layout'
@@ -46,8 +47,8 @@ const BOARD_BEHIND = 0.9
 const BOARD_HEIGHT = 3.4
 
 const TEXT = {
-  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', groupOfBodies: 'Group of bodies', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Skin', skin_translucent: 'Translucent skin', muscles: 'Muscles (and bones)', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time', weapon: 'Weapon', hands: 'Hands', handed: 'Handedness', blow: 'Blow', right: 'Right-handed', left: 'Left-handed', oneHand: 'One hand', twoHands: 'Two hands', nothing: 'none (this animation has no tool)', bodyA: 'Body A (interaction)', bodyB: 'Body B (interaction)', testGrid: 'Test the whole grid', grid: 'Grid check', anatomy_credits: 'Anatomy credits' },
-  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', groupOfBodies: 'Grupo de corpos', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Pele', skin_translucent: 'Pele translúcida', muscles: 'Músculos (e ossos)', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência', weapon: 'Arma', hands: 'Mãos', handed: 'Lateralidade', blow: 'Golpe', right: 'Destro', left: 'Canhoto', oneHand: 'Uma mão', twoHands: 'Duas mãos', nothing: 'nenhuma (esta animação não usa ferramenta)', bodyA: 'Corpo A (interação)', bodyB: 'Corpo B (interação)', testGrid: 'Testar a grade inteira', grid: 'Teste da grade', anatomy_credits: 'Créditos da anatomia' },
+  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', groupOfBodies: 'Group of bodies', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Complete mannequin', organs: 'Organs and translucent skeleton', muscles: 'Muscles (and bones)', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time', weapon: 'Weapon', hands: 'Hands', handed: 'Handedness', blow: 'Blow', right: 'Right-handed', left: 'Left-handed', oneHand: 'One hand', twoHands: 'Two hands', nothing: 'none (this animation has no tool)', bodyA: 'Body A (interaction)', bodyB: 'Body B (interaction)', testGrid: 'Test the whole grid', grid: 'Grid check', anatomy_credits: 'Anatomy credits' },
+  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', groupOfBodies: 'Grupo de corpos', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Boneco completo', organs: 'Órgãos e esqueleto translúcido', muscles: 'Músculos (e ossos)', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência', weapon: 'Arma', hands: 'Mãos', handed: 'Lateralidade', blow: 'Golpe', right: 'Destro', left: 'Canhoto', oneHand: 'Uma mão', twoHands: 'Duas mãos', nothing: 'nenhuma (esta animação não usa ferramenta)', bodyA: 'Corpo A (interação)', bodyB: 'Corpo B (interação)', testGrid: 'Testar a grade inteira', grid: 'Teste da grade', anatomy_credits: 'Créditos da anatomia' },
 } as const
 
 export type MannequinTestOptions = {
@@ -91,7 +92,7 @@ export type MannequinTestModule = TestableModule & {
   arrange(ids: readonly MannequinBodyId[], spacing: number, labels?: boolean): void
   /** Puts the whole row back where the area laid it: every body shown at its own place, spaced by its reach, with its label. */
   resetRow(): void
-  /** Sets the body level (an index of `BODY_LEVELS`: skin, translucent skin, muscles, skeleton) on the stage and the row. */
+  /** Sets the body level (an index of `BODY_LEVELS`: skeleton, muscles, organs, complete mannequin) on the stage and the row. */
   setLevel(level: number): void
   /** The ids of the body levels, in the slider's order. */
   readonly levelIds: readonly string[]
@@ -135,7 +136,7 @@ export type MannequinTestModule = TestableModule & {
 export function createMannequinTestModule(options: MannequinTestOptions = {}): MannequinTestModule {
   let MANNEQUIN_ROW = mannequinRowOf(options.child)
   const text = TEXT[(options.locale ?? 'pt-BR') as keyof typeof TEXT] ?? TEXT['pt-BR']
-  const settings = { sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, level: 0, group: 'current' as MannequinBodyGroup, speed: 1, time: 0, paused: false, weapon: '', hands: 2 as 1 | 2, handed: 'R' as 'R' | 'L', blow: '' }
+  const settings = { sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, level: BODY_LEVELS.length - 1, group: 'current' as MannequinBodyGroup, speed: 1, time: 0, paused: false, weapon: '', hands: 2 as 1 | 2, handed: 'R' as 'R' | 'L', blow: '' }
   let host: ModuleHost | null = null
   /**
    * Whether the row and the stage are in the host's scene. The host attaches every module it loads, whichever area is open, so the bodies are laid only when the host opens
@@ -504,14 +505,17 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     applyLevel()
   }
 
+  // The preview uses the guard's three-second breathing cycle and stays in phase when seeking.
+  const inhaleAt = (seconds: number): number => (1 - Math.cos((2 * Math.PI * seconds) / 3)) / 2
   const step = (dt: number): void => {
     if (pair) {
       if (!settings.paused) settings.time += dt * settings.speed
       let words = ''
+      const inhale = inhaleAt(settings.time)
       for (let i = 0; i < pair.bodies.length; i++) {
         const sampled = pure.sampleSequence(pair.staged.compiled[i]!, settings.time, pair.poses[i]!)
         pure.poseSkeleton(pair.skeletons[i]!, pair.poses[i]!, pair.posed[i]!)
-        pair.bodies[i]!.apply(pair.posed[i]!)
+        pair.bodies[i]!.apply(pair.posed[i]!, inhale)
         pair.bodies[i]!.setEyelids(sampled.lids)
         if (i === 0) words = sampled.label
       }
@@ -524,10 +528,16 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     }
     if (!stage || !compiled || !pose.value || !posed.value || !stageSkeleton) return
     if (!settings.paused) settings.time += dt * settings.speed
+    const inhale = inhaleAt(settings.time)
     const { lids, label: words } = pure.sampleSequence(compiled, settings.time, pose.value)
     pure.poseSkeleton(stageSkeleton, pose.value, posed.value)
     stageRig?.apply(pose.value, posed.value, stageRig.tool.motionOf(settings.blow) ?? null, share(settings.time))
-    stage.apply(posed.value)
+    // Two footfalls per locomotion cycle, with a small delay after contact. Seeking samples the same deformation as playback.
+    const gait = settings.sequence === 'walk' ? 0.72 : settings.sequence === 'run' ? 1 : 0
+    const phase = gait ? (2 * Math.PI * settings.time) / compiled.sequence.duration : 0
+    const bounce = gait * Math.sin(2 * phase - 0.65)
+    const sway = gait * Math.sin(phase - 0.35)
+    stage.apply(posed.value, inhale, bounce, sway)
     stage.setEyelids(lids)
     if (words !== caption) {
       caption = words
@@ -540,7 +550,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       const rowLids = pure.samplePose(rowCompiled[i]!, settings.time, rowPoses[i]!)
       pure.poseSkeleton(rowSkeletons[i]!, rowPoses[i]!, rowPosed[i]!)
       rowRigs[i]?.apply(rowPoses[i]!, rowPosed[i]!, rowRigs[i]!.tool.motionOf(settings.blow) ?? null, share(settings.time))
-      rowBody.apply(rowPosed[i]!)
+      rowBody.apply(rowPosed[i]!, inhale, bounce, sway)
       rowBody.setEyelids(rowLids)
     }
   }
@@ -586,7 +596,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         stage?.setHair(settings.hair)
         return
       case 'level':
-        settings.level = Number(value)
+        settings.level = Number(value) - 1
         return applyLevel()
       case 'speed':
         settings.speed = Number(value)
@@ -786,6 +796,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       return { placements: [], view: { eye: [0, 1.4, Math.max(VIEW_MIN_DISTANCE, (VIEW_DISTANCE_PER_HALF_WIDTH * rowExtent()) / 2 + stageZOf())], target: [0, 0.95, stageZOf() / 2] } }
     },
     controls: (): ModuleControl[] => [
+      { kind: 'number', id: 'level', name: text.level, min: 1, max: BODY_LEVELS.length, step: 1, default: BODY_LEVELS.length },
       { kind: 'choice', id: 'category', name: text.category, options: categoryOptions, default: categoryOf('walk') },
       { kind: 'choice', id: 'sequence', name: text.sequence, options: animationOptions(categoryOf('walk')), default: 'walk' },
       choice('group', text.groupOfBodies, MANNEQUIN_BODY_GROUPS, 'current'),
@@ -799,7 +810,6 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
           ] as ModuleControl[])
         : []),
       { kind: 'choice', id: 'hair', name: text.hair, options: hairOptions(bodyOf(settings.body)), default: settings.hair },
-      { kind: 'number', id: 'level', name: text.level, min: 0, max: BODY_LEVELS.length - 1, step: 1, default: 0 },
       { kind: 'number', id: 'speed', name: text.speed, min: 0, max: 3, step: 0.25, default: 1 },
       { kind: 'action', id: 'restart', name: 'restart' },
       choice('body_a', text.bodyA, GRID.map((entry) => entry.id), pairSettings.a),
@@ -813,7 +823,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       { id: 'caption', name: text.caption, read: () => caption },
       { id: 'grid_check', name: text.grid, read: () => gridStatus },
       // CC BY 4.0 asks for the credit wherever the pieces are shown: the bones are BodyParts3D's
-      { id: 'anatomy_credits', name: text.anatomy_credits, read: () => ANATOMY_CREDITS.attribution },
+      { id: 'anatomy_credits', name: text.anatomy_credits, read: () => levelId() === 'organs' ? `${ANATOMY_CREDITS.attribution} · ${HRA_ANATOMY_CREDIT}` : ANATOMY_CREDITS.attribution },
     ],
     seek(seconds: number) {
       settings.paused = true

@@ -37,8 +37,8 @@ const REQUIRED = [
 ]
 
 describe('anatomy: the skeleton level', () => {
-  it('the levels go from the skin to the bones, and nothing of the anatomy is built before a level shows it', async () => {
-    expect(BODY_LEVELS.map((level) => level.id)).toEqual(['skin', 'skin_translucent', 'muscles', 'skeleton'])
+  it('the levels go from the bones to the skin, and nothing of the anatomy is built before a level shows it', async () => {
+    expect(BODY_LEVELS.map((level) => level.id)).toEqual(['skeleton', 'muscles', 'organs', 'combined', 'skin'])
     const { mannequin } = await mannequinAt('average_m', 'skin')
     expect(anatomyMeshes(mannequin.root), 'the skin level builds no bone').toHaveLength(0)
     mannequin.setLevel('skeleton')

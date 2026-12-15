@@ -3,7 +3,7 @@
  * to 16 bits in its own box. The numbers of the BodyParts3D body each group scales by come with it (`refs`, `points`, `profile`), so a body registers the pieces by its own
  * measures (register.ts).
  */
-export type AnatomyLayer = 'bone' | 'cartilage' | 'muscle'
+export type AnatomyLayer = 'bone' | 'cartilage' | 'muscle' | 'organ'
 
 export type V3 = readonly [number, number, number]
 

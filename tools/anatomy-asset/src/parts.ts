@@ -3,7 +3,7 @@
  * the group of the skeleton each one follows. The left piece of a pair is read and the right one is its mirror (the BodyParts3D body is one man and its two sides mirror each other
  * to the millimetre; the kit's bodies are symmetric). `name` is the file's own English name (the FMA preferred name), checked against the file when it is read.
  */
-export type Layer = 'bone' | 'cartilage' | 'muscle'
+export type Layer = 'bone' | 'cartilage' | 'muscle' | 'organ'
 
 /**
  * A group is a set of pieces that move with one joint of the skeleton and are registered together (anatomy/register.ts in game-characters-three): its frame comes from landmarks

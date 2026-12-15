@@ -6,7 +6,7 @@ import { chestZone, quarterOutline, shapeChest } from './chest'
 import { PUPIL, createFace } from './head'
 import type { HairAnchor } from './head'
 import { createAnatomyLevels } from './anatomy'
-import { BODY_LEVELS } from './bones'
+import { BODY_LEVELS, TRANSLUCENT_LEVEL } from './bones'
 import { HAIR_STYLES, hairGeometry } from './hair'
 import { createHairGravity } from './hair-gravity'
 import type { HairGravity, HairHang } from './hair-gravity'
@@ -41,12 +41,12 @@ export type Mannequin = {
   readonly hairAnchors: readonly HairAnchor[]
   readonly layers: ReadingLayersHandle
   /** Copies the joint transforms of the posed skeleton into the nodes (the only thing that writes them) and refreshes the layers that are on. */
-  apply(posed: pure.PosedSkeleton): void
+  apply(posed: pure.PosedSkeleton, inhale?: number, bounce?: number, sway?: number): void
   /** Eyelids, 0 open to 1 closed. */
   setEyelids(closed: number): void
   setHair(style: HairStyle): void
   setLayers(flags: Partial<ReadingLayers>): void
-  /** The level of the body drawn (`BODY_LEVELS`): the skin, the skin see-through over the bones, the muscles over the bones, the bones alone. The anatomy is loaded and built the first time a level shows it. */
+  /** The level of the body drawn (`BODY_LEVELS`): skeleton, muscles, organs with eyes, and complete mannequin. The anatomy is loaded and built the first time a level shows it. */
   setLevel(id: string): void
   readonly level: string
   /** Resolves when what the current level shows is built (the anatomy asset loads on first use). */
@@ -105,9 +105,9 @@ const HYOID_SHARE = 0.75
 const THROAT_RING_STEP = 0.005
 const NAPE_AT = 0.22
 const NAPE_ENDS = 0.17
-/** The trapezius: three rings above the neck base, rising this share of the neck's length to a section this share of the neck's. */
-const TRAPEZIUS_STEPS = 3
-const TRAPEZIUS_OF_NECK = 0.5
+/** The trapezius rounds into the neck above C7. */
+const TRAPEZIUS_STEPS = 6
+const TRAPEZIUS_OF_NECK = 0.48
 const TRAPEZIUS_INSIDE = 0.92
 /**
  * The trunk's front stays this far behind the neck's front above the sternal notch, so the neck is the surface a viewer from the front meets: the 2 mm of CLAUDE.md §13 (at half a
@@ -269,7 +269,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const [zoneLo, zoneHi] = zone.length ? [zone[0]!, zone[zone.length - 1]!] : [Infinity, -Infinity]
     const ends = zone.length ? [zoneLo, zoneHi].filter((h) => h > lo + 1e-9 && h < hi - 1e-9) : []
     const marks = [...inside.map((l) => l.height), ...(notch > lo + 1e-9 && notch < hi - 1e-9 ? [notch] : []), ...ends].sort((a, b) => a - b)
-    const regular = samplesBetween(lo, hi, marks, 2).filter((h) => h <= zoneLo + 1e-9 || h >= zoneHi - 1e-9)
+    const shoulder = S.torso.shoulders
+    const neckBase = S.torso.neckBase
+    const transition = neckBase.height - shoulder.height
+    const roundShoulder = Array.from({ length: 7 }, (_, k) => shoulder.height + ((k + 1) / 8) * transition)
+    const regular = [...samplesBetween(lo, hi, marks, 2), ...roundShoulder.filter((h) => h > lo && h < hi)].filter((h) => h <= zoneLo + 1e-9 || h >= zoneHi - 1e-9)
     const zoned = zone.filter((h) => h > zoneLo + 1e-9 && h < zoneHi - 1e-9 && h > lo + 1e-9 && h < hi - 1e-9)
     // a level inside the zone is a ring at its own height in place of the zone's nearest (the nipple line is one of the zone's heights already): beside it, a ring a fraction
     // of a millimetre away made slivers whose normals turned the light across the trunk
@@ -285,7 +289,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const trim = station ? 0 : Math.min(NECK_FRONT_CLEARANCE, Math.max(0, gap + NECK_FRONT_CLEARANCE))
       return {
         y: h - base,
-        breadth: torsoBreadth(h),
+        breadth: transition > 0 && h > shoulder.height && h < neckBase.height
+          ? shoulder.breadth + (neckBase.breadth - shoulder.breadth) * smooth((h - shoulder.height) / transition)
+          : torsoBreadth(h),
         depth: torsoDepth(h) - trim,
         shape: torsoShape(h),
         cz: trunkCentre(h) - over - trim / 2,
@@ -447,13 +453,13 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const rise = smooth((h - S.torso.neckBase.frontHeight!) / neckDrop)
     if (rise === 0 || r.station) return r
     const cz = neckCentre(h)
-    const a = S.neck.breadth / 2 - NECK_IN_HEAD_CLEARANCE
-    const b = S.neck.depth / 2 - NECK_IN_HEAD_CLEARANCE
+    const a = S.neck.breadth / 2 - 2 * NECK_IN_HEAD_CLEARANCE
+    const b = S.neck.depth / 2 - 2 * NECK_IN_HEAD_CLEARANCE
     let moved = false
     const outline = Array.from({ length: segments }, (_, k): [number, number] => {
       const [x, z] = r.outline?.[k] ?? ringPoint(r, (k / segments) * Math.PI * 2)
       const e = Math.sqrt((x / a) ** 2 + ((z - cz) / b) ** 2)
-      const front = 1 - smooth((Math.abs(Math.atan2(x, z - cz)) - Math.PI / 4) / (Math.PI / 6))
+      const front = 1 - smooth((Math.abs(Math.atan2(x, z - cz)) - Math.PI / 3) / (Math.PI / 5))
       const share = rise * front
       if (e <= 1 || share === 0) return [x, z]
       moved = true
@@ -617,7 +623,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         // so they leave no shelf across the throat under the chin (the open jaw's chin came down onto it)
         const throatClear = joined.map((ring) => clearThroat(ring, base, segments))
         const fittedTrunk = throatClear.map((ring) => insideHead(ring, headFromHere, headTwists, segments))
-        thoracicSkin = kit.skin(node, fittedTrunk, 'body', { start: false, name: 'skin:thoracic', segments: lowerTop?.length })
+        thoracicSkin = kit.skin(node, fittedTrunk, 'body', { start: false, end: false, name: 'skin:thoracic', segments: lowerTop?.length })
         // its top, drawn inside the head over the jaw's room, goes down with the jaw (it stood out through the lower face as the jaw went down and back)
         followJaw(thoracicSkin, i)
         spineDisc(node, def.id, base, joined)
@@ -632,20 +638,49 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const skull = Math.max(S.neck.back, -face.back(Math.max(y - top, -NAPE_AT * m.headHeight)) * NAPE_INSIDE_SKULL)
           return (skull - S.neck.back) * smooth(y / (top - NAPE_ENDS * m.headHeight))
         }
-        const ring = (y: number, station?: string): Ring => ({ y, breadth: S.neck.breadth, depth: S.neck.depth + nape(y), shape: S.neck.shape, cz: neckCentre(m.cervicaleHeight + y) - nape(y) / 2, station })
+        const ring = (y: number, station?: string): Ring => {
+          const baseBlend = smooth(-y / neckDrop)
+          return {
+            y, breadth: S.neck.breadth * (1 + 0.16 * baseBlend),
+            depth: S.neck.depth + nape(y), shape: S.neck.shape,
+            // Sink the free lower edge below the chest and widen the base into the shoulders.
+            cz: neckCentre(m.cervicaleHeight + y) - nape(y) / 2 - 0.005 * baseBlend,
+            station,
+          }
+        }
         // the rings: the neck's own, and one at the chin plate, where the part drawn into the head begins
         const fromChin = top + face.bottom
+        const thyroid = S.head.face.thyroid
+        const reliefY = fromChin - (fromChin + neckDrop) / 3
+        const reliefHeight = thyroid.height * 0.85
+        const reliefWidth = Math.max(0.012, 2 * thyroid.prominence * Math.tan((thyroid.angle * Math.PI) / 360))
+        const reliefRings = thyroid.prominence > 0 ? [-1, -0.5, 0, 0.5, 1].map((t) => reliefY + t * reliefHeight).filter((y) => y > -neckDrop && y < top) : []
         // under the chin the throat stretches with the opening jaw: its rings close together there
         const throatRings = throat > 0 ? Array.from({ length: Math.ceil(throat / THROAT_RING_STEP) }, (_, k) => fromChin - (throat * k) / Math.ceil(throat / THROAT_RING_STEP)) : []
-        const ys = [...new Set([-neckDrop, -neckDrop / 2, 0, ...[0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 1].map((f) => f * top), fromChin, ...throatRings])]
+        const ys = [...new Set([-neckDrop, -neckDrop * 0.75, -neckDrop / 2, -neckDrop * 0.25, 0, ...reliefRings, ...[0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 1].map((f) => f * top), fromChin, ...throatRings])]
           .sort((p, q) => p - q)
           .filter((y, k, all) => k === 0 || y - all[k - 1]! > 1e-5)
         // above the chin plate the neck is inside the head over the head joint's whole range (`insideHead`)
-        const neckRings = ys.map((y) => insideHead(ring(y, y === 0 ? 'neck' : undefined), to, headRange, RING_SEGMENTS))
+        const neckRings = ys.map((y) => {
+          const section = ring(y, y === 0 ? 'neck' : undefined)
+          const heightShare = reliefHeight > 0 ? 1 - smooth(Math.abs(y - reliefY) / reliefHeight) : 0
+          const relief = thyroid.prominence * heightShare
+          const shaped = relief <= 0 ? section : {
+            ...section,
+            outline: Array.from({ length: RING_SEGMENTS }, (_, k): [number, number] => {
+              const [x, z] = ringPoint(section, (k / RING_SEGMENTS) * Math.PI * 2)
+              const bump = z > (section.cz ?? 0) ? relief * (1 - smooth(Math.abs(x) / reliefWidth)) : 0
+              return [x, z + bump]
+            }),
+          }
+          return insideHead(shaped, to, headRange, RING_SEGMENTS)
+        })
         const neckSkin = kit.skin(node, neckRings, 'body', { start: false, name: 'skin:neck' })
-        // the skin under the chin and in front of the throat follows the jaw, and the larynx under it
-        const thyroid = face.drawThroat(kit, node, fromChin, -neckDrop, (y) => (ring(y).cz ?? 0) + ring(y).depth / 2)
-        for (const piece of thyroid ? [neckSkin, thyroid] : [neckSkin]) followJaw(piece, i)
+        if (thyroid.prominence > 0) {
+          const base = ring(reliefY)
+          neckSkin.userData.throat = { y: reliefY, front: (base.cz ?? 0) + base.depth / 2 }
+        }
+        followJaw(neckSkin, i)
         // the joint ball stays inside the neck as drawn: no wider than the section, nor than the rings drawn in under the face allow at their height (it showed under the chin)
         ballOf(def.id, 2 * ballInside(neckRings, 0.3 * smallest(S.neck)))
         break
@@ -873,16 +908,16 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const setEyelids = (closed: number): void => {
     const c = Math.min(1, Math.max(0, closed))
     // every frame: an index, not an iterator (the iterator is an object a frame whenever this small function is not yet optimised)
-    const angle = -Math.PI * (1 - c)
+    const angle = -0.86 * Math.PI * (1 - c)
     for (let i = 0; i < lids.length; i++) lids[i]!.rotation.x = angle
   }
   setEyelids(0)
 
   // ---- levels of the body (bones.ts): the skin materials fade or hide, the hardware and the hair hide, the anatomy shows (anatomy/)
   const anatomy = createAnatomyLevels(THREE, skeleton, nodes, (layer) => kit.material(layer))
-  let level = BODY_LEVELS[0]!.id
+  let level = 'skin'
   const setLevel = (id: string): void => {
-    const next = BODY_LEVELS.find((entry) => entry.id === id)
+    const next = id === TRANSLUCENT_LEVEL.id ? TRANSLUCENT_LEVEL : BODY_LEVELS.find((entry) => entry.id === id)
     if (!next) throw new Error(`unknown body level "${id}"`)
     level = id
     anatomy.show(next)
@@ -894,12 +929,21 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       skin.visible = next.skin > 0
       skin.needsUpdate = true
     }
+    // Leave bone landmarks visible around the organs without hiding them behind ribs or the skull.
+    for (const key of ['bone', 'cartilage', 'muscle'] as const) {
+      const material = kit.material(key)
+      const translucent = next.organs === true && (key !== 'muscle' || next.muscles)
+      material.opacity = translucent ? key === 'muscle' ? 0.18 : 0.24 : 1
+      material.transparent = translucent
+      material.depthWrite = !translucent
+      material.needsUpdate = true
+    }
     kit.material('joint').visible = next.hardware
     kit.material('dark').visible = next.hardware
     kit.material('hair').visible = next.hair
-    // the eyes are soft tissue: they go with the skin (the bare skeleton has empty orbits)
-    kit.material('eye').visible = next.skin > 0
-    kit.material('pupil').visible = next.skin > 0
+    // The eyes show with the skin and with the organs.
+    kit.material('eye').visible = next.skin > 0 || !!next.organs
+    kit.material('pupil').visible = next.skin > 0 || !!next.organs
   }
 
   /**
@@ -1326,7 +1370,72 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       out[v * 3 + 2] = out[v * 3 + 2]! + (point.z - out[v * 3 + 2]!) * release
     }
   }
-  const skinLower = (piece: NonNullable<typeof lower>): void => {
+  /** Offsets layered over the posed skin, with zero weight at the trunk seams and inner thighs. */
+  const gluteMotion = (() => {
+    if (!lower) return { vertices: new Uint32Array(), weights: new Float32Array(), mask: new Uint8Array() }
+    const { rest, hipY, drop, thighSide } = lower
+    const vertices: number[] = []
+    const weights: number[] = []
+    const mask = new Uint8Array(rest.length / 3)
+    const breadth = S.torso.hips.breadth / 2
+    const depth = S.torso.hips.back
+    for (let v = 0; v < mask.length; v++) {
+      if (thighSide[v] !== 0) continue
+      const x = rest[v * 3]!, y = rest[v * 3 + 1]!, z = rest[v * 3 + 2]!
+      const horizontal = (Math.abs(x) - breadth * 0.43) / (breadth * 0.34)
+      const vertical = (y - hipY + drop * 0.32) / (drop * 0.60)
+      const back = smooth((-z / depth - 0.43) / 0.46)
+      const weight = (1 - smooth(Math.hypot(horizontal, vertical))) * back
+      if (weight === 0) continue
+      vertices.push(v * 3)
+      weights.push(weight * Math.sign(x))
+      mask[v] = 1
+    }
+    return { vertices: Uint32Array.from(vertices), weights: Float32Array.from(weights), mask }
+  })()
+  const chestMotion = (() => {
+    if (!thoracicSkin || S.chestFront.form !== 'breasts') return undefined
+    const geometry = thoracicSkin.geometry
+    const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
+    const shape = S.chestFront
+    const nippleY = S.torso.chest.height - at('thoracic').position.y
+    const vertices: number[] = []
+    const weights: number[] = []
+    const rest: number[] = []
+    for (let v = 0; v < position.count; v++) {
+      const x = position.getX(v), y = position.getY(v), z = position.getZ(v)
+      if (z < S.torso.chest.front * 0.52) continue
+      const vertical = (y - nippleY) / (y < nippleY ? shape.below : shape.above)
+      const side = (Math.abs(x) - shape.nippleToMidline * 0.86) / (shape.halfBase * 0.72)
+      const weight = 1 - smooth(Math.hypot(side, vertical))
+      if (weight === 0) continue
+      vertices.push(v * 3)
+      weights.push(weight * Math.sign(x))
+      rest.push(y, z)
+    }
+    return { geometry, position, vertices: Uint32Array.from(vertices), weights: Float32Array.from(weights), rest: Float32Array.from(rest) }
+  })()
+  let priorBounce = 0
+  let priorSway = 0
+  const moveChest = (bounce: number, sway: number): void => {
+    if (!chestMotion || (bounce === priorBounce && sway === priorSway)) return
+    priorBounce = bounce
+    priorSway = sway
+    const { geometry, position, vertices, weights, rest } = chestMotion
+    const array = position.array as Float32Array
+    const range = Math.min(0.005, S.chestFront.projection * 0.075)
+    for (let i = 0; i < vertices.length; i++) {
+      const v = vertices[i]!
+      const side = weights[i]!
+      const delta = range * (Math.abs(side) * bounce + side * sway * 0.27)
+      array[v + 1] = rest[i * 2]! + delta
+      array[v + 2] = rest[i * 2 + 1]! + delta * 0.3
+    }
+    position.needsUpdate = true
+    geometry.computeVertexNormals()
+  }
+
+  const skinLower = (piece: NonNullable<typeof lower>, sway: number): void => {
     const pelvis = at('pelvis')
     pelvis.updateMatrix()
     const pelvisInverse = scratch.copy(pelvis.matrix).invert()
@@ -1345,6 +1454,15 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     waistStage(piece, out, pelvisInverse)
     // 4. the inner thighs' contact against each other's posed rings (groin.ts)
     pressThighs(piece.contact, piece.thighSide, out, pelvisInverse, at('hipL').matrix, at('hipR').matrix)
+    if (sway !== 0) {
+      const amount = sway * Math.min(0.004, S.torso.hips.back * 0.035)
+      for (let i = 0; i < gluteMotion.vertices.length; i++) {
+        const v = gluteMotion.vertices[i]!
+        const delta = amount * gluteMotion.weights[i]!
+        out[v + 1] = out[v + 1]! + delta
+        out[v + 2] = out[v + 2]! - delta * 0.32
+      }
+    }
     // 5. a cap's copy of its ring's vertex goes where the ring's vertex went
     for (let k = 0; k < piece.copies.length; k += 2) {
       const copy = piece.copies[k]!
@@ -1373,7 +1491,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const moving = new Uint8Array(count)
     for (let v = 0; v < count; v++) {
       const w = smooth((rest[v * 3 + 1]! - (piece.lumbarY - piece.lumbarBand)) / (2 * piece.lumbarBand))
-      if (share[v * 2]! !== 0 || share[v * 2 + 1]! !== 0 || w !== 0 || thighSide[v]! !== 0 || v < piece.seam) moving[v] = 1
+      if (share[v * 2]! !== 0 || share[v * 2 + 1]! !== 0 || w !== 0 || thighSide[v]! !== 0 || gluteMotion.mask[v] || v < piece.seam) moving[v] = 1
     }
     for (const column of piece.columns) for (const v of column) moving[v] = 1
     for (let k = 0; k < piece.copies.length; k += 2) if (moving[piece.copies[k + 1]!]) moving[piece.copies[k]!] = 1
@@ -1585,7 +1703,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     get hairAnchors() {
       return anchors
     },
-    apply(posed) {
+    apply(posed, inhale, bounce = 0, sway = 0) {
       // read straight from the posed arrays: passing each number to set() boxed it whenever the call was not inlined
       for (let i = 0; i < count; i++) {
         const node = nodeOf[i]!
@@ -1595,8 +1713,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       // first the jaw (it bends the trunk's top too), then the lower trunk, whose seam normals are the thoracic piece's (shareSeamNormals)
       // a call only while the jaw is open or shutting: with the jaw shut (the walk, every sequence but the jaw's) the frame does not spend the optimiser's inlining on it
       if (jawWasOpen || posed.angles[jawAngle] !== 0) bendJaw()
+      if (bounce || sway || priorBounce || priorSway) moveChest(bounce, sway)
       if (lower) {
-        skinLower(lower)
+        skinLower(lower, sway)
         shareSeamNormals()
       }
       if (hairGravity) {
@@ -1610,7 +1729,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         gravity[2] = -e[9]! / length
         hairGravity.follow()
       }
-      anatomy.follow(posed)
+      anatomy.follow(posed, inhale)
       layers.update(posed)
     },
     setEyelids,

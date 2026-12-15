@@ -1,8 +1,8 @@
 # Créditos de terceiros
 
-## Anatomia do boneco (níveis de ossos e de músculos)
+## Anatomia do boneco (níveis de ossos, músculos e órgãos)
 
-Os ossos, as cartilagens e os músculos dos níveis de anatomia do boneco (`src/mannequin/anatomy/asset.generated.ts`) vêm do BodyParts3D:
+Os ossos, as cartilagens e os músculos dos níveis de anatomia do boneco (`src/mannequin/anatomy/asset.generated.ts`) vêm do BodyParts3D. Os órgãos usam as mesmas fontes e são empacotados separadamente em `src/mannequin/anatomy/organs.generated.ts`:
 
 > BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International
 
@@ -17,3 +17,11 @@ Os ossos, as cartilagens e os músculos dos níveis de anatomia do boneco (`src/
 O que foi mudado: as peças foram escolhidas, reduzidas a um orçamento de triângulos (meshoptimizer, MIT), quantizadas em 16 bits e registradas em cada
 corpo pelas juntas e medidas do esqueleto do kit (`tools/anatomy-asset`, `src/mannequin/anatomy/register.ts`). A mesma atribuição aparece na sala do boneco
 (métrica "Créditos da anatomia") e em `ANATOMY_CREDITS`.
+
+Os órgãos selecionados vêm da árvore PART-OF 4.0 e da versão 3.0 (parede do coração, lobos pulmonares, fígado e baço). As peças da 3.0 usam o mesmo alinhamento pelos marcos ósseos do tronco. Os olhos são os globos articulados do próprio manequim.
+
+A medula espinhal e as peças femininas de útero, ovários, tubas uterinas e vagina foram adaptadas da biblioteca de objetos de referência 3D do [Human Reference Atlas](https://humanatlas.io/3d-reference-library), publicada pelo HuBMAP sob CC BY 4.0 a partir do Visible Human Project da National Library of Medicine. As malhas foram selecionadas, alinhadas pelos marcos ósseos, simplificadas e quantizadas. Arquivos de referência usados: [medula masculina](https://ccf-ontology.hubmapconsortium.org/objects/v1.2/VH_M_Spinal_Cord.glb), [corpo masculino](https://ccf-ontology.hubmapconsortium.org/objects/v1.2/VH_M_United.glb) e [corpo feminino](https://ccf-ontology.hubmapconsortium.org/objects/v1.2/VH_F_United.glb).
+
+O nível 3 combina órgãos e olhos com o esqueleto translúcido. Os corpos cavernoso e esponjoso e a glande usam as malhas IS-A 4.0 do BodyParts3D e aparecem na variante masculina adulta.
+
+A bancada agora oferece um nível combinado de ossos, músculos e órgãos. Os ossos e músculos ficam translúcidos nesse nível, e o boneco completo fica no último nível.

@@ -20,9 +20,10 @@ export type MannequinColors = {
   readonly cartilage: number
   /** The muscles of the muscle level: the red-brown of skeletal muscle (a drawing colour). */
   readonly muscle: number
+  readonly organ: number
 }
 /** One skin colour (`body`) for every piece of skin; the joints in a contrasting tone; `lid` is the slightly darker feature tone of the eyelids and lips, not a skin piece. */
-export const MANNEQUIN_COLORS: MannequinColors = { body: 0xb8afa2, joint: 0x2d6e8e, lid: 0xa59c8f, hair: 0x5b4632, dark: 0x1c1c1c, eye: 0xf2f2f2, pupil: 0x101010, bone: 0xd2c4a4, cartilage: 0xc4d3d8, muscle: 0x9c4a3c }
+export const MANNEQUIN_COLORS: MannequinColors = { body: 0xb8afa2, joint: 0x2d6e8e, lid: 0xa59c8f, hair: 0x5b4632, dark: 0x1c1c1c, eye: 0xf2f2f2, pupil: 0x101010, bone: 0xd2c4a4, cartilage: 0xc4d3d8, muscle: 0x9c4a3c, organ: 0xffffff }
 
 export type ColorKey = keyof MannequinColors
 
@@ -33,6 +34,7 @@ export type ColorKey = keyof MannequinColors
 const SURFACE: Partial<Record<ColorKey, { readonly roughness: number; readonly vertexColors: boolean }>> = {
   bone: { roughness: 0.85, vertexColors: true },
   cartilage: { roughness: 0.45, vertexColors: true },
+  organ: { roughness: 0.7, vertexColors: true },
 }
 export type V3 = readonly [number, number, number]
 

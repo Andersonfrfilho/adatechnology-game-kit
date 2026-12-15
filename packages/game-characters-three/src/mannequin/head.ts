@@ -2,7 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 
 import type { THREE_NS, Three } from '../three'
 import type { MannequinKit, V3 } from './kit'
-import { loftGeometry, monotone, smooth } from './loft'
+import { loftGeometry, monotone, ringPoint, smooth } from './loft'
 import type { Ring } from './loft'
 
 /** Where a hair strand roots on the head, in the head joint's frame: the simulated chain of the hair comes later and hangs from these. */
@@ -31,7 +31,7 @@ const TAU = Math.PI * 2
  * the jaw is, where the jaw's cut leaves the skull behind the hinge. The sizes themselves (breadth, length, height of the head, the eye and the chin point) come from the
  * measures and the skeleton.
  */
-const EYE_SUNK = 0.7
+const EYE_SUNK = 0.84
 const UNDERSIDE = 0.97
 const LOWER_ROUNDNESS = 2.4
 const HINGE_BEHIND = 0.02
@@ -43,18 +43,10 @@ const ZYGION_UNDER_EYE = 1
 const POGONION_OF_CHIN = 0.45
 const GNATHION_BEHIND = 0.004
 /** A lip's half depth (front to back) in its vermilion's heights (a drawing ratio: the lip is a roll about as deep as it is high, half of it inside the face). */
-const LIP_DEPTH = 0.95
+const LIP_DEPTH = 0.64
 /** The lips' width, a share of the mouth's (cheilion to cheilion: the corners are skin, `CORNER_SHARE`); the lower lip is a little narrower (drawing ratios). */
 const LIP_WIDTH = { upper: 0.8, lower: 0.7 } as const
-/** The nose from the sourced lengths (K16S: nasion-pronasale, subnasale-pronasale, alar breadth): the tip's lobule, the wings and the dorsum as shares of the alar breadth and the tip's protrusion (drawing ratios). */
-const NOSE = { tip: { across: 0.3, high: 0.4, deep: 0.5 }, wing: { across: 0.2, high: 0.3, deep: 0.4 }, dorsum: { across: 0.22, deep: 0.3 } } as const
-/**
- * The thyroid cartilage's prominence stands out of the throat on the neck's front, centred at the disc between the fourth and fifth cervical vertebrae (the laminae lie over
- * C4-C5). The front of the neck runs from the chin, over the hyoid at the third, to the sternal notch at the top of the second thoracic: six vertebrae (C3 to T1), of which the
- * C4-C5 disc is two down, this share. Its depth is twice the prominence, embedded by half, and its breadth the V of the laminae's angle at that depth (T20).
- */
-const THYROID_AT = 2 / 6
-const FACE_SQUARENESS = 0.9
+const FACE_SQUARENESS = 0.72
 /** The share of the hinge-to-mouth drop below the jaw line over which the cheek's skin goes from staying with the skull to following the jaw (a drawing ratio). */
 const CHEEK_STRETCH = 0.75
 /**
@@ -87,7 +79,7 @@ const CAVITY_CLEARANCE = 0.002
 const SEGMENTS = 64
 
 /** The pupil on the eyeball: its centre this share of the eyeball's radius in front of the eye's centre, its radius this share of it (a drawing ratio). */
-export const PUPIL = { forward: 0.75, radius: 0.45 } as const
+export const PUPIL = { forward: 0.83, radius: 0.32 } as const
 /** How far the drawn eye reaches from its centre (the eyeball, or the front of the pupil, which stands out of it): what the closed lid has to cover. */
 export const eyeReach = (radius: number): number => Math.max(1, PUPIL.forward + PUPIL.radius) * radius
 /** The lid's tessellation: around, and down its quarter of a sphere. */
@@ -264,6 +256,48 @@ export const createFace = (input: FaceInput) => {
     return Math.abs(x / a) ** p + Math.abs((z - cz) / b) ** p <= 1
   }
 
+  // One surface from the nasion through the tip and alae, with the rise confined to the medial face.
+  const noseFloor = ySn - 0.14 * F.noseProtrusion
+  const noseTip = monotone([noseFloor, ySn, prn[0]], [front(noseFloor), zSn + 0.38 * F.noseProtrusion, prn[1]])
+  const noseRidge = (y: number): number => y < prn[0]
+    ? noseTip(y)
+    : prn[1] + ((y - prn[0]) / (yN - prn[0])) * (zN - prn[1])
+  // The midline's lips and philtrum do not make horizontal ridges at the sides of the mouth.
+  const cheekLine = monotone(
+    [bottom, yPg, yMouth, yZy, yG],
+    [front(bottom), front(yPg), (skinUnder.upper + skinUnder.lower) / 2, front(yZy), front(yG)],
+  )
+  const noseRing = (r: Ring): Ring => {
+    const hasNose = r.y > noseFloor && r.y < yN
+    const height = smooth((r.y - ySn) / (yN - ySn))
+    const halfWidth = F.noseBreadth * (0.65 - 0.24 * height)
+    const ridge = Math.max(0, noseRidge(r.y) - front(r.y))
+    const alae = 0.20 * F.noseProtrusion * (1 - smooth(Math.abs(r.y - ySn - 0.14 * F.noseProtrusion) / (0.45 * F.noseProtrusion)))
+    return { ...r, outline: Array.from({ length: SEGMENTS }, (_, k): [number, number] => {
+      const a = (k / SEGMENTS) * TAU
+      // Sample the bridge and nasal wings more closely while keeping the extremities of every section.
+      const [x, z] = ringPoint(r, a - 0.16 * Math.sin(2 * a))
+      if (Math.cos(a) <= 0) return [x, z]
+      // Keep the detail of the midline while the cheeks read as one curved surface.
+      const lateral = Math.abs(x) / (r.breadth / 2)
+      const across = smooth(lateral / 0.50)
+      const behind = back(r.y)
+      const cheekFront = cheekLine(r.y)
+      const round = Math.sqrt(Math.max(0, 1 - lateral * lateral))
+      const cheek = (cheekFront + behind + (cheekFront - behind) * round) / 2
+      const faceShare = 1 - smooth((r.y - yG) / (0.12 * height))
+      const blend = across * faceShare * (1 - smooth((lateral - 0.70) / 0.30))
+      const relief = 1 - smooth(Math.hypot((Math.abs(x) - eye.x) / (1.55 * R), (r.y - eye.y) / (1.35 * R)))
+      const skin = z + (cheek - z) * blend
+      const orbit = skin - Math.max(0, skin - (eye.z + 0.76 * R)) * relief
+      if (!hasNose) return [x, orbit]
+      const medial = 1 - smooth(Math.abs(x) / halfWidth)
+      const wing = 1 - smooth(Math.abs(Math.abs(x) - 0.29 * F.noseBreadth) / (0.22 * F.noseBreadth))
+      const edge = 1 - smooth(Math.abs(x) / (0.54 * F.noseBreadth))
+      return [x, orbit + ridge * medial + alae * wing * edge]
+    }) }
+  }
+
   /** The rings of the whole head, crown first: the top of the ellipsoid, then every 5 mm of the face down to the chin plate. */
   const headRings = (): Ring[] => {
     const ys = new Set<number>([bottom])
@@ -274,7 +308,9 @@ export const createFace = (input: FaceInput) => {
     // the ring of the mouth: the lips part along it
     ys.add(yMouth)
     // a ring at each turn of the profile, so the drawn surface has its nasion, glabella, sulcus and chin where the profile does (between rings it is straight)
-    for (const y of [yN, yG, ySn, yLs, yLi, yLipEdge, ySl, yPg]) ys.add(y)
+    for (const y of [yN, yG, ySn, yLs, yLi, yLipEdge, ySl, yPg, noseFloor, prn[0]]) ys.add(y)
+    const noseSteps = Math.ceil((yN - noseFloor) / 0.0025)
+    for (let i = 1; i < noseSteps; i++) ys.add(noseFloor + ((yN - noseFloor) * i) / noseSteps)
     return [...ys].sort((a, b) => b - a).filter((y, i, all) => i === 0 || all[i - 1]! - y > 1e-5).map((y) => ringAt(y))
   }
   /** The jaw line in the side view: through the hinge (the jaw joint) and the mouth line. */
@@ -319,7 +355,7 @@ export const createFace = (input: FaceInput) => {
    * so the lower lip's edge can leave the upper one. `userData.follow` is each vertex's share of the jaw's motion (`follow`; the copies the lower lip's, `lowerLip`).
    */
   const surface = (THREE: Three): THREE_NS.BufferGeometry => {
-    const rings = headRings()
+    const rings = headRings().map(noseRing)
     const whole = loftGeometry(THREE, rings, { start: true, end: true }, SEGMENTS)
     const at = rings.findIndex((r) => Math.abs(r.y - yMouth) < 1e-9)
     const position = whole.getAttribute('position')
@@ -378,7 +414,9 @@ export const createFace = (input: FaceInput) => {
     const lids: THREE_NS.Group[] = []
     for (const side of eyeSides) {
       const browY = eye.y + 1.9 * R
-      kit.ellipsoid(node, [side.x, browY, Math.max(frontAt(browY, side.x) + 0.2 * R, eye.z + 0.7 * R)], [1.25 * R, 0.2 * R, 0.35 * R], 'hair', 'brow')
+      const brow = kit.ellipsoid(node, [side.x, browY, frontAt(browY, side.x) - 0.025 * R], [1.25 * R, 0.11 * R, 0.15 * R], 'hair', 'brow')
+      brow.rotation.y = Math.sign(side.x) * 0.30
+      brow.rotation.z = Math.sign(side.x) * -0.10
       // the eyelid: a front hemisphere over the eyeball and the pupil (`lidRadius`), turned up and back when open (see setEyelids)
       const lid = new THREE.Group()
       lid.name = `lid${side.name}`
@@ -392,13 +430,6 @@ export const createFace = (input: FaceInput) => {
       const sign = side.x >= 0 ? 1 : -1
       kit.ellipsoid(node, [sign * (halfBreadth(0) + 0.2 * earSemi[0]), 0, -0.07 * height], earSemi, 'body', 'ear')
     }
-    // the nose: its dorsum from the nasion to the tip (its front on that line), the tip's lobule with its front at the pronasale, the wings out to the alar breadth over the subnasale
-    const along = Math.hypot(prn[0] - yN, prn[1] - zN)
-    const bridge = kit.ellipsoid(node, [0, (yN + prn[0]) / 2 - NOSE.dorsum.deep * F.noseProtrusion * Math.cos(dorsum), (zN + prn[1]) / 2 + NOSE.dorsum.deep * F.noseProtrusion * Math.sin(dorsum)], [NOSE.dorsum.across * F.noseBreadth, along / 2, NOSE.dorsum.deep * F.noseProtrusion], 'body', 'nose-bridge')
-    // its long axis (y) turned onto the dorsum, its depth (z) square to it, half of it inside the face
-    bridge.rotation.x = Math.PI / 2 - dorsum
-    kit.ellipsoid(node, [0, prn[0], prn[1] - NOSE.tip.deep * F.noseProtrusion], [NOSE.tip.across * F.noseBreadth, NOSE.tip.high * F.noseProtrusion, NOSE.tip.deep * F.noseProtrusion], 'body', 'nose-tip')
-    for (const sign of [1, -1]) kit.ellipsoid(node, [sign * (0.5 - NOSE.wing.across) * F.noseBreadth, ySn + NOSE.wing.high * F.noseProtrusion, zSn + NOSE.wing.deep * F.noseProtrusion], [NOSE.wing.across * F.noseBreadth, NOSE.wing.high * F.noseProtrusion, NOSE.wing.deep * F.noseProtrusion], 'body', 'nose-wing')
     // the lips: each a roll of its vermilion's height (K16S), its front at the profile's labrale, half inside the face
     weigh(THREE, kit.ellipsoid(node, [0, yLs, zLs - lips.upper], [LIP_WIDTH.upper * mouthHalf, F.upperVermilion / 2, lips.upper], 'lid', 'lip-upper'), (q) => follow(q.x, yMouth, mouthZ))
     // each lip goes as the skin's edge it lies on, at its own place across the mouth (its weight from x alone)
@@ -459,16 +490,9 @@ export const createFace = (input: FaceInput) => {
    * C4-C5 disc (`THYROID_AT` of the way down the neck's front from the chin, at `chin`, to the sternal notch, at `notch`, both in the neck node's frame), its front
    * `F.thyroid.prominence` out of the neck's front there (`frontAt`).
    */
-  const drawThroat = (kit: MannequinKit, node: THREE_NS.Object3D, chin: number, notch: number, frontAt: (y: number) => number): THREE_NS.Mesh | undefined => {
-    const thyroid = F.thyroid
-    if (thyroid.prominence <= 0) return undefined
-    const y = chin - THYROID_AT * (chin - notch)
-    const depth = 2 * thyroid.prominence
-    return kit.ellipsoid(node, [0, y, frontAt(y) + thyroid.prominence - depth], [depth * Math.tan((thyroid.angle * deg) / 2), thyroid.height / 2, depth], 'body', 'thyroid')
-  }
   /** The heights of the face's landmarks in the head joint's frame (Farkas' names): what the drawing put where, for the checks. */
   const landmarks = { v: top, g: yG, n: yN, zy: yZy, sn: ySn, sto: yMouth, go: yGo, sl: ySl, gn: bottom }
 
-  return { cy, bottom, semi: [semiB, semiH, semiL] as V3, cz: 0, yMouth, landmarks, front, back, contains, follow, drawHead, drawThroat, hairAnchors: hairAnchors() }
+  return { cy, bottom, semi: [semiB, semiH, semiL] as V3, cz: 0, yMouth, landmarks, front, back, contains, follow, drawHead, hairAnchors: hairAnchors() }
 }
 export type Face = ReturnType<typeof createFace>

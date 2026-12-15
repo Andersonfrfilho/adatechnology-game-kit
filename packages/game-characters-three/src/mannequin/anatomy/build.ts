@@ -95,9 +95,21 @@ export const buildAnatomy = (THREE: Three, skeleton: pure.Skeleton, nodes: Reado
     }
     return found
   }
+  const organColors: Readonly<Record<string, number>> = {
+    brain: 0xd68f93, heart: 0x9e2737, lung: 0xd7868d, liver: 0x71313a,
+    stomach: 0xd99981, trachea: 0xd9b8a0, pancreas: 0xe2a36a, kidney: 0x94374e,
+    esophagus: 0xc48983, spleen: 0x814461, gallbladder: 0x758641, bladder: 0xd0ad69, prostate: 0xc67b73,
+    'small intestine': 0xd29479, 'large intestine': 0x9e6156,
+    diaphragm: 0xb67872, aorta: 0xa92839, 'vena cava': 0x485f91,
+    'spinal cord': 0xd7c4a2, uterus: 0xb96775, vagina: 0xb57c82, ovary: 0xcd8c8d, 'uterine tube': 0xd29b97,
+    'pulmonary artery': 0x586a9f, 'pulmonary vein': 0xbe4e5d, 'seminal vesicle': 0xc27c77, testis: 0xb7847c, penis: 0xb9817b,
+  }
   const placed = new Float32Array(3)
   for (const piece of asset.pieces) {
     if (!layers.includes(piece.layer)) continue
+    const reproductiveSex = /^(prostate|seminal vesicle|testis|penis):/.test(piece.id) ? 'male'
+      : /^(uterus|ovary|uterine tube|vagina):/.test(piece.id) ? 'female' : undefined
+    if (reproductiveSex && (skeleton.measures.sex !== reproductiveSex || skeleton.measures.age < 18)) continue
     const map: GroupMap | undefined = maps[piece.group]
     if (!map) throw new Error(`anatomy: no map for group "${piece.group}"`)
     const q = new Uint16Array(data.buffer, data.byteOffset + piece.offset, piece.vertices * 3)
@@ -143,7 +155,21 @@ export const buildAnatomy = (THREE: Three, skeleton: pure.Skeleton, nodes: Reado
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(bucket.positions, 3))
     geometry.setIndex(bucket.positions.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(bucket.indices, 1) : new THREE.Uint16BufferAttribute(bucket.indices, 1))
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(bucket.normals, 3))
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(bucket.colors, 3))
+    const rgb = new Float32Array(bucket.colors)
+    if (bucket.layer === 'organ') {
+      // the organ's own tint over its baked cavity shade: one material draws every organ
+      const color = new THREE.Color()
+      for (const piece of bucket.pieces) {
+        color.setHex(organColors[piece.id.split(':')[0]!] ?? 0xbc817a)
+        for (let i = piece.start; i < piece.start + piece.count; i++) {
+          const v = bucket.indices[i]! * 3
+          rgb[v] = rgb[v]! * color.r
+          rgb[v + 1] = rgb[v + 1]! * color.g
+          rgb[v + 2] = rgb[v + 2]! * color.b
+        }
+      }
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(rgb, 3))
     geometry.computeBoundingSphere()
     const mesh = new THREE.Mesh(geometry, materials[bucket.layer])
     mesh.name = `${bucket.layer}:${bucket.joint}`

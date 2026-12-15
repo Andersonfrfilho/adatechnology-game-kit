@@ -58,3 +58,15 @@ O que ela faz, em ordem:
 
 O registro em cada corpo (escala por segmento, sexo, idade e compleição) é feito no kit, em `src/mannequin/anatomy/register.ts`, com as juntas e as
 medidas do esqueleto puro.
+
+## Gerar o nível de órgãos
+
+O nível de órgãos tem um asset separado. A ferramenta usa a lista de elementos PART-OF 4.0 para selecionar peças do cérebro e dos intestinos. Coração, lobos pulmonares, fígado e baço vêm da versão 3.0, alinhados pelos mesmos marcos ósseos do tronco.
+
+```sh
+node tools/anatomy-asset/src/organs.ts ~/bodyparts3d/partof_BP3D_4.0_obj_99 \
+  ~/bodyparts3d/BodyParts3D_3.0_obj_99 ~/bodyparts3d/partof_element_parts.txt \
+  ~/bodyparts3d/isa_BP3D_4.0_obj_99 ~/hra
+```
+
+A pasta `~/hra` contém `male.glb` (VH_M_United), `female.glb` (VH_F_United) e `spinal-cord.glb` (VH_M_Spinal_Cord). Os links e a atribuição estão em [CREDITS.md](../../packages/game-characters-three/CREDITS.md). O segundo conjunto de malhas se alinha aos centros das vértebras e ao sacro e aos ossos do quadril. Essa adaptação serve à visualização da bancada.
