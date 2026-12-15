@@ -599,7 +599,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
 
   const setEyelids = (closed: number): void => {
     const c = Math.min(1, Math.max(0, closed))
-    for (const lid of lids) lid.rotation.x = -Math.PI * (1 - c)
+    // every frame: an index, not an iterator (the iterator is an object a frame whenever this small function is not yet optimised)
+    const angle = -Math.PI * (1 - c)
+    for (let i = 0; i < lids.length; i++) lids[i]!.rotation.x = angle
   }
   setEyelids(0)
 
@@ -787,6 +789,33 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     sum = preliminary
     return Math.sqrt(sum) * max
   }
+  /** Math.hypot of three numbers, the same bits, as `hypot2`: the builtin boxes its three arguments and its result, twice a frame (once per hip). */
+  const hypot3 = (a: number, b: number, c: number): number => {
+    const x = Math.abs(a)
+    const y = Math.abs(b)
+    const z = Math.abs(c)
+    if (x === Infinity || y === Infinity || z === Infinity) return Infinity
+    if (Number.isNaN(x) || Number.isNaN(y) || Number.isNaN(z)) return NaN
+    const max = x > y ? (x > z ? x : z) : y > z ? y : z
+    if (max === 0) return 0
+    let sum = 0
+    let compensation = 0
+    const nx = x / max
+    let summand = nx * nx - compensation
+    let preliminary = sum + summand
+    compensation = preliminary - sum - summand
+    sum = preliminary
+    const ny = y / max
+    summand = ny * ny - compensation
+    preliminary = sum + summand
+    compensation = preliminary - sum - summand
+    sum = preliminary
+    const nz = z / max
+    summand = nz * nz - compensation
+    preliminary = sum + summand
+    sum = preliminary
+    return Math.sqrt(sum) * max
+  }
   // The stages of the skinning are functions of their own: one function of all of them was past what the optimiser inlines into, and every call it kept (an angle, a share, a
   // hypotenuse) boxed its numbers, megabytes a frame.
   /** 1. flexion: each hip's twist about the pelvis's side axis, a line through both hip joints, so both hips fold the trunk about one line. */
@@ -888,7 +917,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     else twist.normalize()
     swing.copy(turn).multiply(inverse.copy(twist).invert())
     if (swing.w < 0) swing.set(-swing.x, -swing.y, -swing.z, -swing.w)
-    const sine = Math.hypot(swing.x, swing.y, swing.z)
+    const sine = hypot3(swing.x, swing.y, swing.z)
     const angle = 2 * Math.atan2(sine, swing.w)
     if (sine > 1e-9) swingAxis.set(swing.x / sine, swing.y / sine, swing.z / sine)
     else swingAxis.set(1, 0, 0).addScaledVector(axis, -axis.x).normalize()
@@ -1131,8 +1160,39 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const seamRest: Float32Array | undefined = thoracicSkin && lower ? Float32Array.from((thoracicSkin.geometry.getAttribute('normal') as THREE_NS.BufferAttribute).array.slice(0, lower.seam * 3)) : undefined
   const lowerBack = new THREE.Quaternion()
   const upperBack = new THREE.Quaternion()
-  const seamA = new THREE.Vector3()
-  const seamB = new THREE.Vector3()
+  /** The four turns of the seam (the pelvis's, the thoracic joint's and their inverses), x y z w each, read once a frame. */
+  const seamTurns = new Float64Array(16)
+  const seamVector = new Float64Array(3)
+  const turnsInto = (q: THREE_NS.Quaternion, offset: number): void => {
+    seamTurns[offset] = q.x
+    seamTurns[offset + 1] = q.y
+    seamTurns[offset + 2] = q.z
+    seamTurns[offset + 3] = q.w
+  }
+  /**
+   * `seamVector` turned by the turn at `offset` in `seamTurns`: Vector3.applyQuaternion written out (the same arithmetic in the same order). The seam called Vector3 and BufferAttribute
+   * methods with numbers on every vertex (set, setXYZ), and a call the optimiser does not inline boxes each number: when the compiled function was a caller of `apply` (a frame that
+   * samples, poses and applies, as the game's and the row's), its budget of inlined bytecode ran out before the seam's calls and each frame allocated some ten kilobytes.
+   */
+  const turnSeamVector = (offset: number): void => {
+    const qx = seamTurns[offset]!
+    const qy = seamTurns[offset + 1]!
+    const qz = seamTurns[offset + 2]!
+    const qw = seamTurns[offset + 3]!
+    const vx = seamVector[0]!
+    const vy = seamVector[1]!
+    const vz = seamVector[2]!
+    const tx = 2 * (qy * vz - qz * vy)
+    const ty = 2 * (qz * vx - qx * vz)
+    const tz = 2 * (qx * vy - qy * vx)
+    seamVector[0] = vx + qw * tx + qy * tz - qz * ty
+    seamVector[1] = vy + qw * ty + qz * tx - qx * tz
+    seamVector[2] = vz + qw * tz + qx * ty - qy * tx
+  }
+  const LOWER_TURN = 0
+  const UPPER_TURN = 4
+  const UPPER_BACK = 8
+  const LOWER_BACK = 12
   const shareSeamNormals = (): void => {
     if (!lower || !thoracicSkin || !seamRest) return
     const lowerNormals = lower.mesh.geometry.getAttribute('normal') as THREE_NS.BufferAttribute
@@ -1141,16 +1201,47 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const upperTurn = at('thoracic').quaternion
     lowerBack.copy(lowerTurn).invert()
     upperBack.copy(upperTurn).invert()
-    const a = seamA
-    const b = seamB
+    turnsInto(lowerTurn, LOWER_TURN)
+    turnsInto(upperTurn, UPPER_TURN)
+    turnsInto(upperBack, UPPER_BACK)
+    turnsInto(lowerBack, LOWER_BACK)
+    const lowerArray = lowerNormals.array as Float32Array
+    const upperArray = upperNormals.array as Float32Array
+    // per vertex, as before: a = the lower piece's normal turned by the pelvis, b = the thoracic rest normal turned by the thoracic joint, a = normalize(a + b), each piece takes a
+    // turned back by its own node; the same operations in the same order (Vector3.add, .normalize as times 1 / (length || 1), setXYZ), on numbers that are never passed to a call
     for (let v = 0; v < lower.seam; v++) {
-      a.fromBufferAttribute(lowerNormals, v).applyQuaternion(lowerTurn)
-      b.set(seamRest[v * 3]!, seamRest[v * 3 + 1]!, seamRest[v * 3 + 2]!).applyQuaternion(upperTurn)
-      a.add(b).normalize()
-      b.copy(a).applyQuaternion(upperBack)
-      upperNormals.setXYZ(v, b.x, b.y, b.z)
-      a.applyQuaternion(lowerBack)
-      lowerNormals.setXYZ(v, a.x, a.y, a.z)
+      seamVector[0] = lowerArray[v * 3]!
+      seamVector[1] = lowerArray[v * 3 + 1]!
+      seamVector[2] = lowerArray[v * 3 + 2]!
+      turnSeamVector(LOWER_TURN)
+      const ax = seamVector[0]!
+      const ay = seamVector[1]!
+      const az = seamVector[2]!
+      seamVector[0] = seamRest[v * 3]!
+      seamVector[1] = seamRest[v * 3 + 1]!
+      seamVector[2] = seamRest[v * 3 + 2]!
+      turnSeamVector(UPPER_TURN)
+      let x = ax + seamVector[0]!
+      let y = ay + seamVector[1]!
+      let z = az + seamVector[2]!
+      const scale = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
+      x = x * scale
+      y = y * scale
+      z = z * scale
+      seamVector[0] = x
+      seamVector[1] = y
+      seamVector[2] = z
+      turnSeamVector(UPPER_BACK)
+      upperArray[v * 3] = seamVector[0]!
+      upperArray[v * 3 + 1] = seamVector[1]!
+      upperArray[v * 3 + 2] = seamVector[2]!
+      seamVector[0] = x
+      seamVector[1] = y
+      seamVector[2] = z
+      turnSeamVector(LOWER_BACK)
+      lowerArray[v * 3] = seamVector[0]!
+      lowerArray[v * 3 + 1] = seamVector[1]!
+      lowerArray[v * 3 + 2] = seamVector[2]!
     }
     lowerNormals.needsUpdate = true
     upperNormals.needsUpdate = true
