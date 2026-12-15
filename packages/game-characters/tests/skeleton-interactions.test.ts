@@ -30,7 +30,9 @@ describe('interactions between bodies: the contract', () => {
   it('stages the bodies at the declared distance: the wave far, the conversation in the personal zone, the handshake at reach, the embrace touching', () => {
     const a = skeletonOf(1.76, 'male', 30)
     const b = skeletonOf(1.63, 'female', 30)
-    const distance = (id: string): number => interaction.stageInteraction(interaction.BODY_INTERACTIONS.find((entry) => entry.id === id)!, [a, b]).distance
+    // the distance is decided before any contact is solved: read without staging, once per interaction
+    const distances = new Map(interaction.BODY_INTERACTIONS.map((entry) => [entry.id, interaction.interactionDistance(entry, [a, b])]))
+    const distance = (id: string): number => distances.get(id)!
     expect(distance('wave')).toBeCloseTo(3, 6)
     expect(distance('conversation')).toBeCloseTo(1, 6)
     // Hall's personal distance (0.45 to 1.2 m): two adults shake hands inside it
@@ -41,19 +43,16 @@ describe('interactions between bodies: the contract', () => {
     expect(distance('embrace')).toBeGreaterThan(0.2)
   })
 
-  it('gives each role an animation of its own that moves the body, in the interactions category', () => {
-    const a = skeletonOf(1.76, 'male', 30)
-    const b = skeletonOf(1.17, 'male', 6)
-    for (const entry of interaction.BODY_INTERACTIONS) {
-      const staged = interaction.stageInteraction(entry, [a, b])
-      expect(staged.animations).toHaveLength(2)
-      staged.animations.forEach((animation, i) => {
-        expect(animation.category).toBe('interactions')
-        expect(animation.duration).toBe(entry.duration)
-        const moved = animation.keys.some((key) => Object.values(key.angles).some((angle) => Math.abs(angle) > 5))
-        expect(moved, `${entry.id} role ${i}`).toBe(true)
-      })
-    }
+  // one case per interaction: each stages one pair once (the staging solves every contact at 15 samples a second, about a second a pair)
+  it.each(interaction.BODY_INTERACTIONS.map((entry) => [entry.id, entry] as const))('gives each role of "%s" an animation of its own that moves the body, in the interactions category', (_id, entry) => {
+    const staged = interaction.stageInteraction(entry, [skeletonOf(1.76, 'male', 30), skeletonOf(1.17, 'male', 6)])
+    expect(staged.animations).toHaveLength(2)
+    staged.animations.forEach((animation, i) => {
+      expect(animation.category).toBe('interactions')
+      expect(animation.duration).toBe(entry.duration)
+      const moved = animation.keys.some((key) => Object.values(key.angles).some((angle) => Math.abs(angle) > 5))
+      expect(moved, `${entry.id} role ${i}`).toBe(true)
+    })
   })
 
   it('places a ring of bodies facing its centre, two of them face to face at the distance', () => {

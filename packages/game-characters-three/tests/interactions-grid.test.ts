@@ -20,11 +20,12 @@ import { GRID_ROW } from './helpers/mannequin-row'
  */
 const BODIES = pure.interaction.representativeBodies(GRID_ROW.map((body) => ({ id: body.id, skeleton: pure.buildSkeleton(mannequinMeasuresOf(body)) })))
 /**
- * Failing (pair, check, body, joint) rows each interaction still has on the representative set, measured 2026-12-15: the handshake's finger tips 1 to 1.2 cm into the
- * partner's hand as the grip closes and a palm 2 to 4 cm short in the child pairs; the embrace's fingers, wrists and forearms through the partner's back while the arms come
- * round and go back (up to 5.7 cm), and palms up to 9 cm short of the back the first frames of the hold. Lower it when a fix removes some; never raise it.
+ * Failing (pair, check, body, joint) rows each interaction still has on the representative set, measured 2026-12-15 (handshake 16 and embrace 482 when the debt was first
+ * written): the handshake's adult palm 0.2 to 1.5 mm past the 2 cm tolerance at the bottom of a pump with a child; the embrace's second body (it solves after the first, around
+ * the first one's arms) up to 11 cm short of the back at the first and last frames of the hold, and fingers into the partner's shoulder as the arms let go. Lower it when a
+ * fix removes some; never raise it.
  */
-const DEBT: Readonly<Record<string, number>> = { wave: 0, handshake: 16, embrace: 482, conversation: 0 }
+const DEBT: Readonly<Record<string, number>> = { wave: 0, handshake: 4, embrace: 126, conversation: 0 }
 
 describe('interactions between bodies over the grid of bodies', () => {
   it('picks the representative set by the extremes of stature, mass, age and volume', () => {
