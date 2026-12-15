@@ -1,3 +1,5 @@
+import { loadavg } from 'node:os'
+
 import { skeleton as pure } from '@adatechnology/game-characters'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -12,7 +14,7 @@ import { MANNEQUIN_ROW } from './helpers/mannequin-row'
  * every branch of the fold (both hips, flexion and extension, the waist) is taken. The median frame must allocate nothing beyond the meter's own noise: a single tuple per vertex
  * per frame, as before, was some hundreds of kilobytes.
  */
-const { bodyMeasuresOf, buildSkeleton, createPosedSkeleton, createPose, poseSkeleton, DEMO_SEQUENCES, compileSequence, sampleSequence } = pure
+const { bodyMeasuresOf, buildSkeleton, createPosedSkeleton, createPose, poseSkeleton, DEMO_SEQUENCES, compileSequence, samplePose, sampleSequence } = pure
 
 /** What a frame may read as allocated: the meter's noise (a heap read now and then lands a few hundred bytes), far under one array per vertex (thousands of vertices). */
 const NOISE_BYTES = 512
@@ -53,5 +55,55 @@ describe('mannequin apply allocates nothing per frame', () => {
     expect(run.frames, 'frames measured (a collection cut every one)').toBeGreaterThan(FRAMES / 4)
     expect(run.medianBytes, 'bytes the middle frame allocated').toBeLessThanOrEqual(NOISE_BYTES)
     mannequin.dispose()
+  })
+
+  /** The whole row plays the sequence with the stage (the area's `step`): every body of it samples, poses and applies each frame, and each allocates nothing. */
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('the row body "%s" playing the walk', async (_id, body) => {
+    const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+    const mannequin = createMannequin(skeleton, { THREE })
+    const posed = createPosedSkeleton(skeleton)
+    const pose = createPose(skeleton)
+    const compiled = compileSequence(skeleton, DEMO_SEQUENCES.find((s) => s.id === 'walk')!)
+    let t = 0
+    const frame = (): void => {
+      t += 1 / 60
+      const lids = samplePose(compiled, t, pose)
+      poseSkeleton(skeleton, pose, posed)
+      mannequin.apply(posed)
+      mannequin.setEyelids(lids)
+    }
+    let run = { medianBytes: Infinity, frames: 0 }
+    for (let batch = 0; batch < MAX_BATCHES && !(run.frames > FRAMES / 4 && run.medianBytes <= NOISE_BYTES); batch++) {
+      for (let i = 0; i < 200; i++) frame()
+      await new Promise((done) => setTimeout(done, 10))
+      run = await measureFrames(frame, FRAMES)
+    }
+    expect(run.frames, 'frames measured (a collection cut every one)').toBeGreaterThan(FRAMES / 4)
+    expect(run.medianBytes, 'bytes the middle frame allocated').toBeLessThanOrEqual(NOISE_BYTES)
+    mannequin.dispose()
+  })
+
+  /** The cost of the nine bodies a frame (sample, pose, apply), logged for the record of the PR; the bound only catches a collapse (the machine's load moves the number). */
+  it('the nine bodies of the row cost a frame', () => {
+    const bodies = MANNEQUIN_ROW.map((body) => {
+      const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+      return { skeleton, mannequin: createMannequin(skeleton, { THREE }), posed: createPosedSkeleton(skeleton), pose: createPose(skeleton), compiled: compileSequence(skeleton, DEMO_SEQUENCES.find((s) => s.id === 'walk')!) }
+    })
+    let t = 0
+    const frame = (): void => {
+      t += 1 / 60
+      for (const body of bodies) {
+        samplePose(body.compiled, t, body.pose)
+        poseSkeleton(body.skeleton, body.pose, body.posed)
+        body.mannequin.apply(body.posed)
+      }
+    }
+    for (let i = 0; i < 300; i++) frame()
+    const started = performance.now()
+    for (let i = 0; i < 300; i++) frame()
+    const ms = (performance.now() - started) / 300
+    console.info(`mannequin row of ${bodies.length}: ${ms.toFixed(3)} ms a frame (load ${loadavg()[0]!.toFixed(1)})`)
+    expect(ms).toBeLessThan(16)
+    for (const body of bodies) body.mannequin.dispose()
   })
 })
