@@ -106,6 +106,8 @@ const BARE_STEEL = 0xc4c8cc
  */
 const METAL_RIM_CONTRAST = 0.2
 const DENT_SHADE = 0.62
+/** The world dishes the metal round a round three calibres wide (`addDent` of a ballistic hit, game-destruction): the bore of the round that left a dish. */
+const DENT_CALIBERS = 3
 /**
  * Metres behind a torn cloth part within which what it covers shows in the tear (the padding of a cushion cover, the mattress under a sheet): a cover lies on what it
  * covers; past this the round only crossed air, and the tear shows the dark inside.
@@ -113,6 +115,8 @@ const DENT_SHADE = 0.62
 const COVER_BACKING_REACH = 0.1
 
 type Ev<T extends DestructionEvent['type']> = Extract<DestructionEvent, { type: T }>
+/** What names one round on one part: its object, part, time and blow. */
+type StruckEvent = Pick<Ev<'hole'>, 'object' | 'part' | 'time' | 'blow'>
 
 const GLOW_FROM_C = 430
 /** A settlement crack is drawn at least this wide (m), so that a hairline still shows a few metres away; and in the colour of the open joint. */
@@ -619,6 +623,8 @@ class Renderer implements DestructionRenderer {
   private readonly coverWhenWentOff = new WeakMap<DestructionEvent, Map<string, number>>()
   /** The pose (world matrix) the object of a mark was drawn at when the world made the mark (`poseWhenMarked`). */
   private readonly markPoses = new WeakMap<DestructionEvent, Float64Array>()
+  /** The round whose strike on metal last played (`metalStrike`): its object, part and time. The hole, the dish round it and the bits it throws are one round. */
+  private struck: Pick<StruckEvent, 'object' | 'part' | 'time'> = { object: '', part: '', time: -1 }
   private readonly markMatrix: THREE_NS.Matrix4
   private readonly markVector: THREE_NS.Vector3
   /** Places a blow broke a hard face at: grit and dust keep coming off them for a few seconds, less and less (`TRICKLE_SECONDS`). */
@@ -2295,6 +2301,8 @@ class Renderer implements DestructionRenderer {
         break
       }
       case 'debris':
+        // the sparks of a round on metal are its strike (`metalStrike`), played once with the hole or the dish it left
+        if (ev.kind === 'sparks' && this.debrisStrike(ev)) break
         this.vfx.burst(ev.kind, ev.point, ev.normal, ev.count, ev.speed > 0 ? ev.speed : DEFAULT_SPEED[ev.kind] ?? 1, this.debrisOptions(ev.kind, ev.object, ev.part, ev.material))
         break
       case 'fracture': {
@@ -2598,7 +2606,7 @@ class Renderer implements DestructionRenderer {
     const shown = pv.meshes.filter((mv) => this.visuals.shown(mv))
     const reach = shown.reduce((widest, mv) => Math.max(widest, this.visuals.dentReach(mv, wp, ev.dent)), ev.dent.radius)
     this.visuals.applyPartDent(shown, wp, wn, ev.dent, reach)
-    if (def?.tags?.includes('metal')) this.vfx.burst('sparks', at, [wn.x, wn.y, wn.z], 4 + Math.min(8, ev.dent.depth * 150), 3.2)
+    if (def?.tags?.includes('metal') && !this.metalStrike('dent', ev, pv, def, at, [wn.x, wn.y, wn.z], (ev.dent.radius * 2) / DENT_CALIBERS)) this.vfx.burst('sparks', at, [wn.x, wn.y, wn.z], 4 + Math.min(8, ev.dent.depth * 150), 3.2)
     this.impactSound(pv.material, at, clamp(0.3 + ev.dent.depth * 12, 0.3, 1), ev.blow)
   }
 
@@ -2613,7 +2621,7 @@ class Renderer implements DestructionRenderer {
     const exit = ev.exitPoint ? this.drawnExit(pv, at, this.markedPoint(ev, b, ev.exitPoint)) : undefined
     this.drawHoleMark(pv, at, n, ev.hole.diameter, ev.time)
     if (ev.hole.through && exit) this.drawHoleMark(pv, exit, n.clone().negate(), ev.hole.diameter, ev.time)
-    if (look.sparks) this.vfx.burst('sparks', at, [n.x, n.y, n.z], 6, 3.5)
+    if (look.sparks && !this.metalStrike('hole', ev, pv, def, at, [n.x, n.y, n.z], ev.hole.diameter, ev.direction)) this.vfx.burst('sparks', at, [n.x, n.y, n.z], 6, 3.5)
     if (ev.powder) {
       // what the part holds loose (flakes, flour) puffs out: a little back out of the entry, most out of the exit along the shot
       const puff = { color: ev.powder.color, size: 0.6, life: 1.6, alpha: 1.3 }
@@ -2622,6 +2630,35 @@ class Renderer implements DestructionRenderer {
     }
     // the blow's own keys first (`impact_steel_ballistic`...), then the round's per-family key (`shot_metal`), which falls back to the plain impact
     this.sound(shotKey(def), at, 0.6, impactSoundKeys(pv.material, def, ev.blow))
+  }
+
+  /**
+   * A round on metal (sheet, tube, plate): the kit's strike (`impact_bodywork` through the event map, `hole`/`dent` of the `metal` family), with streaks off the
+   * reflected path, a flash and slivers in the part's paint and bare steel, once per round: the hole, the dish round it and the sparks the world throws (or the
+   * sparks alone of a round that glanced off) are one round, and whichever of them the renderer applies first strikes. Only a round strikes; a blow of a bar or a
+   * fall keeps the plain sparks. `bore` is the round's when the event knows it (the effect's own 9 mm otherwise). Answers whether the round struck, so the caller
+   * leaves out the dot sparks it replaces.
+   */
+  private metalStrike(kind: 'hole' | 'dent', ev: StruckEvent, pv: PartVis, def: MaterialDef | undefined, at: Vec3, n: Vec3, bore?: number, path?: Vec3): boolean {
+    if (ev.blow !== 'ballistic') return false
+    if (this.struckBy(ev)) return true
+    const way = path ?? [-n[0], -n[1], -n[2]]
+    const values = { ...(bore === undefined ? {} : { bore }), paint: this.partColor(pv, def) ?? fallbackColor(def), metal: this.metalRim(pv, def), dx: way[0], dy: way[1], dz: way[2] }
+    if (!this.playEvent({ kind, material: 'metal' }, at, { material: 'metal', values }, n)) return false
+    this.struck = { object: ev.object, part: ev.part, time: ev.time }
+    return true
+  }
+
+  /** Sparks a round threw off a metal part (not off the bars inside concrete, which throw their own): the round's strike (`metalStrike`). */
+  private debrisStrike(ev: Ev<'debris'>): boolean {
+    const pv = this.partVis(ev.object, ev.part)
+    const def = pv && ev.material === undefined ? this.world.materials.get(pv.material) : undefined
+    return !!pv && def?.tags?.includes('metal') === true && this.metalStrike('dent', ev, pv, def, ev.point, ev.normal)
+  }
+
+  /** Whether the round of `ev` already struck its part (`metalStrike`). */
+  private struckBy(ev: StruckEvent): boolean {
+    return this.struck.time === ev.time && this.struck.object === ev.object && this.struck.part === ev.part
   }
 
   /**
