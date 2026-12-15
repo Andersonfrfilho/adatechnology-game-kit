@@ -42,6 +42,14 @@ export function loadInto(room, options = {}) {
   const mannequin = createMannequinTestModule({ locale: lang, child: AGE_PRESETS.find((preset) => preset.id === 'child') })
   room.loadModule(mannequin)
   globalThis.__mannequin = mannequin
-  room.openArea(new URLSearchParams(globalThis.location?.search ?? '').get('area') === MANNEQUIN_AREA_ID ? MANNEQUIN_AREA_ID : CHARACTERS_AREA_ID)
+  const area = new URLSearchParams(globalThis.location?.search ?? '').get('area') === MANNEQUIN_AREA_ID ? MANNEQUIN_AREA_ID : CHARACTERS_AREA_ID
+  // the area is heavy (the mannequins' reach is read over every sequence, the bodies are drawn): the room's loading indicator shows while it is laid, one frame after this returns.
+  // `__areaOpening` is the readiness signal the scripted checks wait on (tools/check-area/contact-sheet.mjs openRoomPage): true until the area is fully open
+  if (room.openAreaAsync) {
+    /** @type {any} */ (globalThis).__areaOpening = true
+    void room.openAreaAsync(area).finally(() => {
+      /** @type {any} */ (globalThis).__areaOpening = false
+    })
+  } else room.openArea(area)
   return report
 }

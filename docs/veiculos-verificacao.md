@@ -274,6 +274,24 @@ outra mão, alavanca inclinando por marcha); `game-test-room/tests/seating.test.
 | De longe ou do outro lado do carro o botão Dirigir ainda põe o corpo direto no banco (sem caminho em volta do carro) | `game-test-room` (`reachFor`) |
 | Moto, barco e aeronave: senta e sai, sem gesto próprio no guidão ou no manche | `driverStation` |
 
+## Porta quebrada por explosão continua levando tiro (2026-12-14)
+
+Relato do dono: o tiro do M32 na porta do carro parece atravessar a porta. Medido na sala (`game-vehicles-three`): o primeiro tiro estoura na porta em toda
+a frota; a explosão quebra a porta (`fracture`), e o segundo e o terceiro tiro passavam por ela e estouravam na porta do outro lado ou no chão 20 m depois
+do carro, com a porta ainda desenhada no lugar. Causa: o `surfaceRay` do veículo (`game-vehicles/src/destructible/impl.ts`) pulava toda superfície de
+peça já perdida (`p.lost`) e só lia o que está debaixo do nó do veículo. Desde o PR #845 a pele da porta só sai da carroceria alguns passos depois da
+explosão (fila de consequências e corte no worker), e depois vira uma peça solta que o motor segura parada no vão; nos dois estados ela é desenhada e
+nenhum raio a encontrava. Correção: o raio responde pelo que está desenhado, peça perdida também (a peça inteira primeiro), e lê as peças que saíram do
+veículo (`VehicleVisuals.thrown`) onde estiverem. Vale para tiro, granada, foguete e toda peça arremessada (porta, tampa, capô, roda, retrovisor).
+
+Testes: `game-vehicles-fleet/tests/broken-door-rays.test.ts` (frota inteira, 26 modelos com porta reprovam no código antigo) e
+`game-vehicles-three/tests/launcher-at-doors.test.ts` (M32 na sala, três tiros por porta em 7 tipos de veículo; 38 tiros reprovavam no código antigo).
+
+| Pendência | Onde |
+|---|---|
+| A porta arrancada pela explosão fica parada no vão (antes do #845 ela caía para fora do carro) | `game-vehicles-three/src/crash-parts.ts`, corpo da peça solta |
+| Uma peça solta longe de todas as caixas das peças do veículo só é lida se o raio passar por alguma caixa do veículo (o mundo filtra pelas caixas antes de perguntar ao `surfaceRay`) | `game-destruction`, `implBoxesOf` |
+
 ## Fumaça do motor presa pelo capô (2026-12-01)
 
 Com o capô fechado, a fumaça e o vapor do motor avariado atravessavam a chapa. Causa: a fonte nascia acima da tampa (o ponto do motor mais uma altura

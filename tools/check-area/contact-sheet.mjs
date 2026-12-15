@@ -392,6 +392,8 @@ export async function openRoomPage({ chromium, pageFile, query = '' }) {
   page.on('pageerror', (/** @type {Error} */ error) => errors.push(`pageerror: ${error.message}`))
   await page.goto(pathToFileURL(pageFile).href + query, { timeout: 180000 })
   await page.waitForFunction(() => /** @type {any} */ (window).__testRoom, null, { timeout: 120000 })
+  // an entry that opens its area asynchronously (room.openAreaAsync) holds `__areaOpening` true until the area is fully open: nothing is read before
+  await page.waitForFunction(() => /** @type {any} */ (window).__areaOpening !== true, null, { timeout: 600000, polling: 250 })
   // the bare room (examples/test-room/area-page.mjs) draws nothing while its shaders link: the first sheet would be the empty floor drawn before (the bows read
   // "rendered-empty"). A page without that flag (an older build) only gets the wait below
   await page.waitForFunction(() => /** @type {any} */ (window).__testRoomWarm === true || !('__testRoomReady' in window), null, { timeout: 600000, polling: 500 })

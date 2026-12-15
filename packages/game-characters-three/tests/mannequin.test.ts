@@ -264,8 +264,9 @@ describe('mannequin skin from the sections', () => {
       expect(size.z, `${name} front-back`).toBeLessThanOrEqual(limit.z + 1e-6)
       checked++
     })
-    // 14 joint pieces: the waist has no core (its skin is the lower trunk's, one surface across the lumbar joint), the thoracic joint has its own
-    expect(checked).toBeGreaterThanOrEqual(14)
+    // 12 joint pieces: the waist has no core (its skin is the lower trunk's, one surface across the lumbar joint), the thoracic joint has its own, and the shoulder has no ball
+    // (the upper arm's dome closes over the humeral head, tests/mannequin-shoulder.test.ts)
+    expect(checked).toBeGreaterThanOrEqual(12)
     mannequin.dispose()
   })
 

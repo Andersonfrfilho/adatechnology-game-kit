@@ -241,9 +241,9 @@ const labelAt = (source: DemoSequence, t: number): string => {
   return label
 }
 
-/** Writes the pose at `t` seconds (smoothstep between keys, looping) into `pose` and returns the eyelids and the caption. */
-export const sampleSequence = (compiled: CompiledSequence, t: number, pose: Float64Array): { lids: number; label: string } => {
-  const { times, poses, lids, sequence: source } = compiled
+/** Writes the pose at `t` seconds (smoothstep between keys, looping) into `pose` and returns the eyelids; allocates nothing, so every body of a row can play every frame. */
+export const samplePose = (compiled: CompiledSequence, t: number, pose: Float64Array): number => {
+  const { times, poses, lids } = compiled
   const last = times.length - 1
   const time = ((t % times[last]!) + times[last]!) % times[last]!
   let i = 1
@@ -254,5 +254,12 @@ export const sampleSequence = (compiled: CompiledSequence, t: number, pose: Floa
   const a = poses[i - 1]!
   const b = poses[i]!
   for (let k = 0; k < pose.length; k++) pose[k] = a[k]! + (b[k]! - a[k]!) * s
-  return { lids: lids[i - 1]! + (lids[i]! - lids[i - 1]!) * s, label: labelAt(source, time) }
+  return lids[i - 1]! + (lids[i]! - lids[i - 1]!) * s
+}
+
+/** Writes the pose at `t` seconds (as `samplePose`) and returns the eyelids and the caption. */
+export const sampleSequence = (compiled: CompiledSequence, t: number, pose: Float64Array): { lids: number; label: string } => {
+  const lids = samplePose(compiled, t, pose)
+  const time = ((t % compiled.times[compiled.times.length - 1]!) + compiled.times[compiled.times.length - 1]!) % compiled.times[compiled.times.length - 1]!
+  return { lids, label: labelAt(compiled.sequence, time) }
 }

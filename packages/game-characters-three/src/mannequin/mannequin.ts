@@ -60,6 +60,8 @@ const THUMB_OF_BREADTH = 0.96
 const TOE_BREADTHS = [0.3, 0.2, 0.17, 0.15, 0.13] as const
 const TOE_LENGTHS = [1, 0.93, 0.86, 0.78, 0.68] as const
 const SUB = 3
+/** Rings of the upper arm's dome over the humeral head, from its apex (a point) down to the joint's level. */
+const SHOULDER_DOME_STEPS = 8
 /**
  * The fold of the lower trunk's skinning (see skinLower): the margin of the rigid sector beyond the crotch ring and the width of the sectors either side of it, radians (the
  * compressed one widens with the swing so it keeps at least `FOLD_KEEP` of its angle), and how far the compressed wedge is pushed out from the axis per share of angle lost.
@@ -489,9 +491,17 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         break
       }
       case 'shoulder': {
-        const diameter = sized('shoulder', S.upperArm.proximal)
-        ballOf(def.id, diameter)
-        limb(node, i, 'upperArm', S.upperArm, 'upperArm', m.upperArm, gapOf(diameter), gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)))
+        // the upper arm closes over the humeral head as the deltoid does: from the joint's level up it is a dome about the joint (the arm's section there, rounded to the head's
+        // radius above it), so the joint is inside the arm in every pose and the arm's top meets the trunk's shoulder. A ball in a gap under a flat top left the head and the
+        // space round it outside the skin: a loose ball and a band between the arm and the trunk (tests/mannequin-shoulder.test.ts)
+        const head = sized('shoulder', S.upperArm.proximal) / 2
+        const rings = limbRings(i, 'upperArm', S.upperArm, 'upperArm', m.upperArm, 0, gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)))
+        const level = rings[0]!
+        const dome = Array.from({ length: SHOULDER_DOME_STEPS }, (_, k): Ring => {
+          const a = ((SHOULDER_DOME_STEPS - k) / SHOULDER_DOME_STEPS) * (Math.PI / 2)
+          return { ...level, y: head * Math.sin(a), breadth: level.breadth * Math.cos(a), depth: level.depth * Math.cos(a), station: undefined }
+        })
+        kit.skin(node, [...dome, ...rings], 'body', { start: false, name: 'skin:upperArm' })
         break
       }
       case 'elbow': {
