@@ -21,9 +21,16 @@ import { GRID_ROW } from './helpers/mannequin-row'
 const BODIES = pure.interaction.representativeBodies(GRID_ROW.map((body) => ({ id: body.id, skeleton: pure.buildSkeleton(mannequinMeasuresOf(body)) })))
 /**
  * Failing (pair, check, body, joint) rows each interaction still has on the representative set, measured 2026-12-15 (handshake 16 and embrace 482 when the debt was first
- * written): the handshake's adult palm 0.2 to 1.5 mm past the 2 cm tolerance at the bottom of a pump with a child; the embrace's second body (it solves after the first, around
- * the first one's arms) up to 11 cm short of the back at the first and last frames of the hold, and fingers into the partner's shoulder as the arms let go. Lower it when a
- * fix removes some; never raise it.
+ * written). The log keeps the worst frame of each row, the first one at a tie, so a miss that lasts a whole hold shows at its first frame. By class:
+ * - handshake (4): the adult's palm 0.2 to 1.5 mm past the 2 cm tolerance at the bottom of a pump with a child.
+ * - embrace, palm off the back (36, both roles, up to 11 cm): the same miss over the whole hold. Measured on gynoid_m x gynoid_m: the hand's own points are clear of the partner
+ *   and the shoulder is 0.45 to 0.51 m from the target with the elbow bent 54 to 69 degrees (reach is not the limit); the elbow and forearm sit at the avoidance limit against
+ *   the partner's flank and arms, so the arm does not wrap as far round as the declared spot. Not removed yet: where the arm lies round a partner is the cause to fix next.
+ * - embrace, elbow or forearm into the partner (15, up to 4.8 cm): 13 as the arm comes round the partner's side (0.5 to 0.63 s), 2 as it lets go.
+ * - embrace, trunk surface into trunk (25, 1.3 to 2.4 cm, mostly during the hold): the two chests pressed together; soft tissue gives there, but it is not modelled, so it
+ *   stays a failure (no wider tolerance).
+ * - embrace, fingers into the partner (50, up to 3.2 cm, mostly 4.6 to 4.85 s as the arms let go, a few during the reach).
+ * Lower it when a fix removes some; never raise it.
  */
 const DEBT: Readonly<Record<string, number>> = { wave: 0, handshake: 4, embrace: 126, conversation: 0 }
 

@@ -55,6 +55,31 @@ describe('interactions between bodies: the contract', () => {
     })
   })
 
+  it('arranges an embrace by the two heights (S11): criss-cross near in height, neck-waist far apart', () => {
+    const contactsOf = (who: number) => interaction.EMBRACE.contacts.filter((c): c is pure.interaction.PlaceContact => c.kind === 'place' && c.who === who)
+    const levels = (bodies: { skeleton: ReturnType<typeof skeletonOf> }[], who: number) => contactsOf(who).map((c) => `${c.hand} ${interaction.levelOf(c, bodies)}`).sort()
+    // near in height: each body's right arm over the partner's shoulder onto the upper back, its left arm under the partner's arm
+    const near = [{ skeleton: skeletonOf(1.76, 'male', 30) }, { skeleton: skeletonOf(1.68, 'female', 30) }]
+    for (const who of [0, 1]) expect(levels(near, who)).toEqual(['left middle', 'right upper'])
+    // an adult and a child: the adult's arms over the child's shoulders, the child's around the adult's waist
+    const apart = [{ skeleton: skeletonOf(1.76, 'male', 30) }, { skeleton: skeletonOf(1.25, 'male', 8) }]
+    expect(levels(apart, 0)).toEqual(['left shoulders', 'right shoulders'])
+    expect(levels(apart, 1)).toEqual(['left waist', 'right waist'])
+  })
+
+  it('bends the knees of a body far above a child to shake its hand, the feet planted, and not for a partner of its height', () => {
+    const adult = skeletonOf(1.76, 'male', 30)
+    const grip = (partner: ReturnType<typeof skeletonOf>) => interaction.HANDSHAKE.roles[0]!.keys(adult, partner).find((k) => k.label === 'grip')!
+    const withChild = grip(skeletonOf(1.25, 'male', 8))
+    const withAdult = grip(skeletonOf(1.74, 'male', 30))
+    expect(withChild.angles['kneeR.flexion'] ?? 0).toBeGreaterThan(10)
+    expect(withChild.angles['kneeR.flexion']).toBe(withChild.angles['kneeL.flexion'])
+    expect(withAdult.angles['kneeR.flexion'] ?? 0).toBeLessThan(1)
+    // the bend carries a root that keeps the feet where they stand (the grid check reads the foot, the slide and the balance over every frame)
+    expect(withChild.root).toBeDefined()
+    expect(Math.hypot(withChild.root![0], withChild.root![2])).toBeGreaterThan(0)
+  })
+
   it('places a ring of bodies facing its centre, two of them face to face at the distance', () => {
     const [first, second] = interaction.ringPlacements(2, 1)
     expect(first).toMatchObject({ x: expect.closeTo(0, 9), z: expect.closeTo(-0.5, 9) })

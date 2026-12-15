@@ -256,9 +256,8 @@ const meetTargets = (contact: MeetContact, who: number, t: number, all: readonly
   return side
 }
 
-/** The back height of a place contact on body `on`, the reference height of a level of its torso (`backPoint` poses it with the spine that carries it). */
 /** Where on the partner's back a place contact's hand rests (S11 for `overUnder`, see `PlaceContact`). */
-const levelOf = (contact: PlaceContact, all: readonly Participant[]): 'upper' | 'middle' | 'shoulders' | 'waist' => {
+export const levelOf = (contact: PlaceContact, all: readonly { readonly skeleton: Skeleton }[]): 'upper' | 'middle' | 'shoulders' | 'waist' => {
   if (contact.level !== 'overUnder') return contact.level
   const self = all[contact.who]!.skeleton.measures.shoulderHeight
   const on = all[contact.on]!.skeleton.measures.shoulderHeight
@@ -268,6 +267,7 @@ const levelOf = (contact: PlaceContact, all: readonly Participant[]): 'upper' | 
   if (Math.abs(self - on) >= NECK_WAIST_FROM) return self > on ? 'shoulders' : 'waist'
   return contact.hand === 'right' ? 'upper' : 'middle'
 }
+/** The back height of a place contact on body `on`, the reference height of a level of its torso (`backPoint` poses it with the spine that carries it). */
 export const placeHeightOf = (contact: PlaceContact, all: readonly Participant[]): number => {
   const torso = all[contact.on]!.skeleton.measures.sections.torso
   const level = levelOf(contact, all)
