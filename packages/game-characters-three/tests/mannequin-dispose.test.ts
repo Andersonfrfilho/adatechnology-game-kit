@@ -15,8 +15,8 @@ describe('mannequin dispose', () => {
   it('releases every geometry and material it made and leaves the scene', () => {
     const body = MANNEQUIN_ROW.find((b) => b.id === 'average_f')!
     const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
-    const mannequin = createMannequin(skeleton, { THREE, hair: 'long' })
-    mannequin.setHair('tied')
+    const mannequin = createMannequin(skeleton, { THREE, hair: 'long_loose' })
+    mannequin.setHair('ponytail')
     mannequin.setLayers({ axes: true, centreOfMass: true, support: true, trails: true })
     const posed = createPosedSkeleton(skeleton)
     poseSkeleton(skeleton, createPose(skeleton), posed)
