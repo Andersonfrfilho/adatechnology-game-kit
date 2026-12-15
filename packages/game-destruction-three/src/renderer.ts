@@ -87,6 +87,10 @@ const CHIP_GAP_WIDTH = 1.15
 const CRATER_RADIUS = 2.5
 const CRATER_MIN_RADIUS = 0.012
 const CRATER_LIGHTEN = 0.12
+/** The hollow of a crater: the share of its radius in the shadow of its depth, how dark that is (share of the inside's colour) and what turns its outline from the rim's. */
+const CRATER_DEPTH_SHARE = 0.5
+const CRATER_DEPTH_SHADE = 0.55
+const CRATER_DEPTH_SEED = 0x7f4a7c15
 const WOOD_RIM = 1.5
 /**
  * A round through sheet metal (an appliance's shell, a car's body) tears its hole into petals bent in, wipes the lip black and knocks the paint off round it in chips
@@ -2643,6 +2647,8 @@ class Renderer implements DestructionRenderer {
     const wp = new this.THREE.Vector3(point[0], point[1], point[2])
     const mv = this.nearestMesh(pv, wp)
     if (!mv) return
+    // the shot's own seed: its crater, rim and pit are ragged and differ from the next round's (bugs-rua R34)
+    const shot = hashNumbers(time, point[0], point[1], point[2], diameter * 1e4)
     if (look.mark === 'star_crack') {
       const seed = hashNumbers(time, point[0], point[1], point[2])
       this.visuals.addCrack(mv, wp, normal, 7, Math.max(0.05, diameter * 5), 0xe8f4ff, seed)
@@ -2650,13 +2656,16 @@ class Renderer implements DestructionRenderer {
     }
     // wood tears its fibres around the hole: a ragged rim of fresh wood under it
     const fresh = look.mark === 'splintered_hole' ? def?.visual?.innerColor : undefined
-    if (fresh !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(0.006, diameter * WOOD_RIM), fresh)
+    if (fresh !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(0.006, diameter * WOOD_RIM), fresh, shot)
     // masonry and concrete crater around the hole: the patch of fresh broken material under the dark hole, unless the world breaks the crater itself (its `spall`
-    // event draws it, sized by the round): two patches for one round only spent the mesh's marks
-    // (nor where the drawing breaks its own coat and units, the house's breach: `drawnSpalls`)
+    // event of the core draws it, sized by the round: a bare part of a material that craters): two patches for one round only spent the mesh's marks. A drawing
+    // that breaks its own coat and units (the house's breach on a wall of units, `drawnSpalls`) shows the units under the coat itself, an orange ring laid on them
+    // is a second crater; a coated part of one material (a plastered concrete pillar) is left its crater here, where the world breaks only the coat (bugs-rua R34:
+    // the pillar showed bare concrete with black dots and no crater)
+    const worldCrater = def?.hits?.ballistic?.crater === true && this.world.layers(pv.home, pv.id).length === 0
     const drawnHere = (mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(pv.id) === true
-    const core = look.mark === 'crater' && !def?.hits?.ballistic?.crater && !drawnHere ? def?.visual?.innerColor : undefined
-    if (core !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(CRATER_MIN_RADIUS, diameter * CRATER_RADIUS), lighten(core, CRATER_LIGHTEN))
+    const core = look.mark === 'crater' && !worldCrater && !drawnHere ? def?.visual?.innerColor : undefined
+    if (core !== undefined) this.drawCrater(mv, wp, normal, Math.max(CRATER_MIN_RADIUS, diameter * CRATER_RADIUS), core, shot)
     // sheet metal tears into petals bent in round the round, wiped black on the lip, with bare metal out to where the paint chipped off
     if (look.mark === 'dent') {
       const seed = hashNumbers(time, point[0], point[1], point[2], diameter * 1e4)
@@ -2672,7 +2681,18 @@ class Renderer implements DestructionRenderer {
       this.visuals.addTear(mv, wp, normal, { radius: diameter * TEAR_CALIBERS, cloth, core, seed: hashNumbers(time, point[0], point[1], point[2], diameter * 1e4) })
     }
     // the round's own small ragged hole in the middle of it, not a punched disc
-    this.visuals.addHole(mv, wp, normal, diameter, tears ? hashNumbers(time, point[0], point[1], point[2]) : undefined)
+    // in what breaks (masonry, concrete, wood) the pit is as ragged as what broke round it
+    this.visuals.addHole(mv, wp, normal, diameter, tears ? hashNumbers(time, point[0], point[1], point[2]) : undefined, look.mark === 'crater' || look.mark === 'splintered_hole' ? shot : undefined)
+  }
+
+  /**
+   * The crater a round or a blow knocks out of a hard face (masonry, concrete), ragged and the shot's own (`seed`): fresh broken material a shade lighter than its
+   * inside out to `radius`, and the shadow of its depth in the middle, so it reads as a hollow in any material (grey concrete in grey concrete as much as brick
+   * under plaster), never a flat disc (bugs-rua R34).
+   */
+  private drawCrater(mv: MeshVis, point: THREE_NS.Vector3, normal: THREE_NS.Vector3, radius: number, core: number, seed: number): void {
+    this.visuals.addSpall(mv, point, normal, radius, lighten(core, CRATER_LIGHTEN), seed)
+    this.visuals.addGapShadow(mv, point, normal, radius * CRATER_DEPTH_SHARE, shadeHex(core, CRATER_DEPTH_SHADE), seed ^ CRATER_DEPTH_SEED)
   }
 
   /** The bare metal round a hole in sheet metal: as it is, or shaded where the paint is as light as it (the bowl of the dent faces away from the light). */
@@ -2787,9 +2807,15 @@ class Renderer implements DestructionRenderer {
     // the impact faces the face it broke: its mark lies on a floor or a table top as on a wall
     else this.playEvent({ kind: 'spall', material: look.impact }, ev.point, undefined, [normal.x, normal.y, normal.z])
     if (core !== undefined) this.trickleFrom(ev.point, [normal.x, normal.y, normal.z], core, mv, ev.object)
+    const radius = Math.sqrt(ev.area / Math.PI)
+    const seed = hashNumbers(ev.time, ev.point[0], ev.point[1], ev.point[2], ev.area * 1e4)
+    // the world's crater in a bare face (`layer` -1: concrete with no coat) is a hollow in the material, drawn here whoever draws the coats
+    if (ev.layer < 0 && core !== undefined) {
+      this.drawCrater(mv, wp, normal, radius, core, seed)
+      return
+    }
     // a drawing that shows the coat coming off itself (the house renderer cuts its plaster and draws the bricks under it) takes no flat patch
     if ((mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(ev.part)) return
-    const radius = Math.sqrt(ev.area / Math.PI)
     // a coat that tears (cloth, paper) does not flake off as a patch: it tears, with a ragged frayed rim of its own colour and the core showing inside it
     const layer = ev.layer >= 0 ? this.world.layers(ev.object, ev.part)[ev.layer] : undefined
     const coat = layer ? this.world.materials.get(layer.material) : undefined
@@ -2798,7 +2824,8 @@ class Renderer implements DestructionRenderer {
       this.visuals.addTear(mv, wp, normal, { radius, cloth, core: core ?? fallbackColor(def), seed: hashNumbers(ev.time, ev.point[0], ev.point[1], ev.point[2], ev.area * 1e4) })
       return
     }
-    this.visuals.addSpall(mv, wp, normal, radius, core ?? fallbackColor(def))
+    // the coat flakes off ragged, as large as the world says, and never the same patch twice
+    this.visuals.addSpall(mv, wp, normal, radius, core ?? fallbackColor(def), seed)
   }
 
   /**
@@ -3015,8 +3042,9 @@ class Renderer implements DestructionRenderer {
         // as wide as the narrower side of the unit's face: a round part (a pole) shows its gap on its face, not past its edges. The broken material shows in its own
         // colour, the shadow of the depth only in the middle: one flat dark disc read as a black circle stuck on the post, not as concrete broken out to its bars
         const radius = (Math.min(ev.size[(axis + 1) % 3]!, ev.size[(axis + 2) % 3]!) / 2) * CHIP_GAP_WIDTH
-        this.visuals.addSpall(mv, face, normal, radius, inner)
-        this.visuals.addGapShadow(mv, face, normal, radius * CHIP_GAP_CORE, color)
+        const seed = hashNumbers(face.x, face.y, face.z, radius * 1e4)
+        this.visuals.addSpall(mv, face, normal, radius, inner, seed)
+        this.visuals.addGapShadow(mv, face, normal, radius * CHIP_GAP_CORE, color, seed)
       }
     }
   }

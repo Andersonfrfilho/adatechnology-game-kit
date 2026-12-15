@@ -4236,10 +4236,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     setStage(o, p, 1, {}, src)
   }
 
-  /** A crater in the bare surface of a part (concrete): the surface around the hit flakes off with its dust, drawn as a spall of the core (`layer` -1). */
+  /**
+   * A crater in the bare surface of a part (concrete): the surface around the hit flakes off with its dust, drawn as a spall of the core (`layer` -1), on the face
+   * the round hit (`normal`, world): a square pillar has no thin axis to find it by, and a crater laid on the guessed face was laid nowhere (bugs-rua R34).
+   */
   const crater = (o: ObjRT, p: PartRT, wp: Vec3, normal: Vec3, radius: number, src?: string) => {
     markDamaged(p)
-    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: -1, point: wp, area: Math.PI * radius * radius })
+    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: -1, point: wp, area: Math.PI * radius * radius, normal: [normal[0], normal[1], normal[2]] })
     debris(o, p, p.mat.breakDebris, wp, normal, 6, 1.5, src)
     setStage(o, p, 1, {}, src)
   }
@@ -5903,7 +5906,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       return { penetrated: false, exitEnergy: 0, damage: dmg }
     }
     if (p.layers.length > 0) spallOuter(o, p, entry, face, n, Math.max(0.03, (caliber / 1000) * 4), src, (caliber / 1000) * TEAR_CALIBERS)
-    else if (mat.hits?.ballistic?.crater) crater(o, p, entry, n, clamp(0.02 + Math.sqrt(E) * 0.0015, 0.02, 0.15), src)
+    // the crater in the bare face is the one the round breaks through a unit (`craterAcross`: 6 cm for a pistol round, 10 for a rifle round), not a second size
+    // twice as wide (a 7.62 drew a crater 22 cm across on a pillar, bugs-rua R34)
+    else if (mat.hits?.ballistic?.crater) crater(o, p, entry, n, craterAcross(E) / 2, src)
     const brittle = mat.ductility < 0.3
     const ratio = Ep / Math.max(thr, 1e-6)
     const crackLen = clamp(0.03 + ratio * 0.2, 0.03, 0.8)

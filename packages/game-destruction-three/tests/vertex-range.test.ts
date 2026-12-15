@@ -167,7 +167,8 @@ describe('bind by vertex range', () => {
   it('a fracture hides the part\'s faces without touching its neighbour or the mesh', () => {
     const { world, renderer, mesh, geo, ranges } = setup()
     const before = pos(mesh)
-    world.emit({ type: 'hole', object: 'house', part: 'b', worldPoint: [1.5, 2, 3], hole: { point: [0.5, 0, 0], normal: [0, 0, 1], diameter: 0.02, through: false } })
+    // on b's front face (z = 3.5 in the world): a mark is laid on a drawn face, never at a point inside or beside the piece
+    world.emit({ type: 'hole', object: 'house', part: 'b', worldPoint: [1.5, 2, 3.5], hole: { point: [0.5, 0, 0.5], normal: [0, 0, 1], diameter: 0.02, through: false } })
     renderer.update(0.016)
     expect(renderer.stats().decals).toBeGreaterThan(0)
     world.emit({ type: 'fracture', object: 'house', part: 'b', style: 'splinter', fragments: [], point: [1.6, 2, 3] })
@@ -191,7 +192,7 @@ describe('bind by vertex range', () => {
       expect(none).toBe(0)
       // dent and shoot part b first
       world.emit({ ...dentA, part: 'b', worldPoint: [1.1, 2, 3], dent: { ...dentA.dent, point: [0.1, 0, 0], normal: [-1, 0, 0] } })
-      world.emit({ type: 'hole', object: 'house', part: 'b', worldPoint: [1.6, 2, 3], hole: { point: [0.6, 0, 0], normal: [1, 0, 0], diameter: 0.02, through: false } })
+      world.emit({ type: 'hole', object: 'house', part: 'b', worldPoint: [2.1, 2, 3], hole: { point: [1.1, 0, 0], normal: [1, 0, 0], diameter: 0.02, through: false } })
       renderer.update(0.016)
       const dented = pos(mesh)
       const [v0, v1] = ranges[1]

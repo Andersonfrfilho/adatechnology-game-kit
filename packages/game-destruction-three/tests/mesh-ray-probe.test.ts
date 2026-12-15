@@ -332,13 +332,17 @@ describe('the probe gives the hits of mesh.raycast without visiting every triang
     const { mesh } = row()
     const visuals = new Visuals(THREE, false, 1000)
     const mv = visuals.makeMeshVis(mesh, 'row')
-    const spots = shortRays(mesh, HOLES).map((raycaster) => raycaster.ray.at(0.03, new THREE.Vector3()))
+    const rays = shortRays(mesh, HOLES)
+    const spots = rays.map((raycaster) => raycaster.ray.at(0.03, new THREE.Vector3()))
+    // a spot past the end of the row is beside the drawing: no face there takes a mark (bugs-rua R34)
+    const drawn = spots.filter((spot) => new THREE.Raycaster(spot.clone().addScaledVector(FACE, 0.03), FACE.clone().negate(), 0, 0.06).intersectObject(mesh).length > 0).length
+    expect(drawn).toBeGreaterThan(HOLES / 2)
     const spy = vi.spyOn(THREE.Ray.prototype, 'intersectTriangle')
     for (const spot of spots) visuals.addHole(mv, spot, FACE.clone(), 0.05)
     const tested = spy.mock.calls.length
     spy.mockRestore()
     expect(tested).toBeLessThan(HOLES * 40)
-    expect(mv.decals.length).toBe(Math.min(MESH_DECAL_CAP, HOLES))
+    expect(mv.decals.length).toBe(Math.min(MESH_DECAL_CAP, drawn))
   })
 
   it.each([

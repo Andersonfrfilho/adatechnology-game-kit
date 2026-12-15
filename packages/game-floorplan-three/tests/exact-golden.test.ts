@@ -106,6 +106,9 @@ cases.push(['destruction/spall', () => destroyed(({ world, d }) => world.hitPart
 // 22 houses, breach, spall and fracture once more when the flowers came to share the foliage's material (2fa811377): the same objects, one material fewer
 // media_terrea_moderna (its fruit tree) when each fruit came to hang its stalk's length below where the stalk leaves the leaves, and fracture when a loose piece's engine
 // body came to have its centre of mass where the kit has the weight of its parts (`massCentre`): the same objects, only where the fruit hangs and where the debris lands
+// breach and fracture once more when a mark came to go on a drawn face or nowhere (bugs-rua R34/R35): the marks the old code laid in the air beside a piece are gone
+// (breach 900 -> 899, fracture 1024 -> 1020; with them kept the counts match), and the craters and pits of masonry and concrete are ragged outlines, not discs;
+// in fracture the shadow of a gap is drawn after its rim (`renderOrder` 1.5, the same objects)
 cases.push(['destruction/fracture', () => destroyed(({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }))])
 // the specimens include rural typologies: their pack is registered when the first specimen is drawn (after the houses)
 let rural = false

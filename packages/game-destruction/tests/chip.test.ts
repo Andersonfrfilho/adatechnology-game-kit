@@ -108,6 +108,8 @@ describe('concrete under fire: a material answers each kind of blow its own way'
     b.fire(500, 9, 10)
     expect(b.of('spall').length).toBe(10)
     expect(b.of('spall').every((e) => e.layer === -1)).toBe(true)
+    // each crater says the face the round hit (+z, toward the shooter): a square member has no thin axis a renderer could find it by (bugs-rua R34)
+    for (const e of b.of('spall')) expect(e.normal?.map((v) => Math.round(v * 1000) / 1000)).toEqual([0, 0, 1])
     expect(b.of('chip')).toHaveLength(0)
     expect(b.of('expose')).toHaveLength(0)
   })
