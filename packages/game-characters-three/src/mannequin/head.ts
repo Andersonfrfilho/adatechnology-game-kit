@@ -314,7 +314,7 @@ export const createFace = (input: FaceInput) => {
       position.setXYZ(v, x, y, hinge[2] + (z > 0 ? reach * z : CAVITY_BACK * depth * z))
     }
     geometry.computeVertexNormals()
-    // the joints' dark material, shared (no material of its own): seen from in front across the lips, its outer side
+    // the joints' dark material, shared (no material of its own), drawn from both sides: its front folds a little as the jaw opens
     const cavity = kit.mesh(node, geometry, 'dark', [0, 0, 0], 'mouth')
     // its lower half goes as the lower lip's edge, its upper half as the upper's, at the same place across the mouth (it spans the parted lips everywhere); its back
     // stays (the jaw turning about the hinge folded the back of the cavity over)

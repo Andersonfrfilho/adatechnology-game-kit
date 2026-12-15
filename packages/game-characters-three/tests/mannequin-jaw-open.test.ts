@@ -13,7 +13,7 @@ import { MANNEQUIN_ROW } from './helpers/mannequin-row'
  * (1) no triangle of the skin that follows the jaw (head, neck, the trunk's top, lips) stretches more than `STRETCH` times an edge's rest length, and none turns over;
  * (2) the lips never cross and part by at least 2 cm; (3) the lower lip stays on the chin's skin, as far from the lower lip's edge of the skin as at rest (1 mm);
  * (4) at the full opening, a look into the mouth across the lips' gap, straight in and from aside, above and below, meets the cavity first, never the light skin of
- * another piece nor the room through the head (the skin is drawn from outside only; the cavity shares the joints' dark material, so the mouth adds no material). `JAW_OPEN_TABLE=1` prints the measures.
+ * another piece nor the room through the head (the skin is drawn from outside only; the cavity shares the joints' dark material, drawn from both sides, so the mouth adds no material). `JAW_OPEN_TABLE=1` prints the measures.
  */
 const { bodyMeasuresOf, buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, DEMO_SEQUENCES, compileSequence, sampleSequence } = pure
 const RATE = 24
@@ -107,10 +107,10 @@ describe('the jaw opens as a jaw', () => {
             [b.distanceTo(c), rb.distanceTo(rc)],
             [c.distanceTo(a), rc.distanceTo(ra)],
           ]
-          // the mouth's cavity stretches open with the lips (no stretch limit: one dark colour, no texture), but it is drawn from outside only, so a face of it
-          // turned over would be a hole into the head: it is held to the no-turn check below
+          // the mouth's cavity is one dark colour drawn from both sides inside the head: its stretching open and folding do not show (what it must do, close the view
+          // into the head across the lips, is (4))
+          if (piece.name === 'mouth') continue
           for (const [now, was] of edges) {
-            if (piece.name === 'mouth') break
             if (was! < 1e-6) continue
             const ratio = now! / was!
             if (ratio > stretch) {

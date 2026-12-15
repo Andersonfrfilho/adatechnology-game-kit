@@ -784,6 +784,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const headInverse = new THREE.Matrix4()
   const bent = new THREE.Vector3()
   let jawWasOpen = true
+  /** The jaw's angle in the posed skeleton (a hinge: one axis); at 0 it is shut and, once the skin is back as built, `apply` does not call `bendJaw` at all. */
+  const jawAngle = skeleton.slot[skeleton.index.get('jaw')!]!
   const bendJaw = (): void => {
     if (!jawFollowers.length) return
     headNode.updateMatrix()
@@ -1545,7 +1547,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         node.quaternion.fromArray(posed.orientation, i * 4)
       }
       // first the jaw (it bends the trunk's top too), then the lower trunk, whose seam normals are the thoracic piece's (shareSeamNormals)
-      bendJaw()
+      // a call only while the jaw is open or shutting: with the jaw shut (the walk, every sequence but the jaw's) the frame does not spend the optimiser's inlining on it
+      if (jawWasOpen || posed.angles[jawAngle] !== 0) bendJaw()
       if (lower) {
         skinLower(lower)
         shareSeamNormals()
