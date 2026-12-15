@@ -38,7 +38,7 @@ const REQUIRED = [
 
 describe('anatomy: the skeleton level', () => {
   it('the levels go from the skin to the bones, and nothing of the anatomy is built before a level shows it', async () => {
-    expect(BODY_LEVELS.map((level) => level.id)).toEqual(['skin', 'skin_translucent', 'skeleton'])
+    expect(BODY_LEVELS.map((level) => level.id)).toEqual(['skin', 'skin_translucent', 'muscles', 'skeleton'])
     const { mannequin } = await mannequinAt('average_m', 'skin')
     expect(anatomyMeshes(mannequin.root), 'the skin level builds no bone').toHaveLength(0)
     mannequin.setLevel('skeleton')
@@ -62,7 +62,7 @@ describe('anatomy: the skeleton level', () => {
       const { mannequin } = await mannequinAt(id, 'skeleton')
       const keys = new Set(drawnPieces(mannequin.root).map((piece) => piece.key))
       expect(REQUIRED.filter((key) => !keys.has(key)), `${id}: missing pieces`).toEqual([])
-      expect(keys.size, `${id}: pieces`).toBe(ANATOMY_ASSET.pieces.reduce((n, piece) => n + (piece.sided ? 2 : 1), 0))
+      expect(keys.size, `${id}: pieces`).toBe(ANATOMY_ASSET.pieces.reduce((n, piece) => n + (piece.layer === 'muscle' ? 0 : piece.sided ? 2 : 1), 0))
       mannequin.dispose()
     }
   })
@@ -257,11 +257,13 @@ describe('anatomy: the skeleton level', () => {
     expect(pkg.files, 'CREDITS.md ships with the package').toContain('CREDITS.md')
   })
 
-  it('the per-frame work of the level makes no tuple per vertex: no Math.hypot, no Vector3.set or applyQuaternion fed numbers', () => {
-    const source = readFileSync(join(process.cwd(), 'src/mannequin/anatomy/build.ts'), 'utf8')
-    const follow = source.slice(source.indexOf('follow(posed) {'))
-    expect(follow.length).toBeGreaterThan(0)
-    expect(follow).not.toMatch(/Math\.hypot|\.set\(|applyQuaternion|new [A-Z]|\[\s*[^\]]+,[^\]]+\]/)
+  it('the per-frame work of the levels makes no tuple per vertex: no Math.hypot, no Vector3.set or applyQuaternion fed numbers', () => {
+    for (const file of ['build.ts', 'muscles.ts']) {
+      const source = readFileSync(join(process.cwd(), 'src/mannequin/anatomy', file), 'utf8')
+      const at = source.indexOf('follow(posed) {')
+      expect(at, file).toBeGreaterThan(0)
+      expect(source.slice(at), file).not.toMatch(/Math\.hypot|\.set\(|applyQuaternion|new [A-Z]|\[\s*[^\]]+,[^\]]+\]/)
+    }
   })
 })
 

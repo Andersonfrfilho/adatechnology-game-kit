@@ -4,13 +4,15 @@
  */
 import { writeFileSync } from 'node:fs'
 
-import type { AnatomyAsset, AnatomyLayer, AnatomyPiece } from '../../../packages/game-characters-three/src/mannequin/anatomy/asset-types.ts'
+import type { AnatomyAsset, AnatomyChainLink, AnatomyLayer, AnatomyPiece } from '../../../packages/game-characters-three/src/mannequin/anatomy/asset-types.ts'
 import type { GroupFrame, Landmarks } from './landmarks.ts'
 import { inFrame } from './landmarks.ts'
+import { centroid, dot, principalAxis, rotateAbout, sub } from './math.ts'
 import type { V3 } from './math.ts'
 import type { ObjMesh } from './obj.ts'
-import type { Part } from './parts.ts'
+import type { GroupId, MusclePart, Part } from './parts.ts'
 import { reduce } from './reduce.ts'
+import { separateFlush } from './separate.ts'
 
 /**
  * Triangles drawn per level, both sides counted (a left piece is drawn twice): the skeleton's. The cost is drawn once per body on the bench (three to seven bodies), so the level
@@ -50,15 +52,15 @@ const recedeFromRim = (positions: Float64Array): void => {
   }
 }
 
-export const LAYER_BUDGET: Readonly<Record<AnatomyLayer, number>> = { bone: 28000, cartilage: 3000 }
+export const LAYER_BUDGET: Readonly<Record<AnatomyLayer, number>> = { bone: 28000, cartilage: 3000, muscle: 40000 }
 /** No piece is reduced below this many triangles (or its own count, if smaller): a phalanx or a carpal keeps its shape. */
 const MIN_TRIANGLES = 48
 const QUANT = 65535
 
 export const SOURCE: AnatomyAsset['source'] = {
   database: 'BodyParts3D',
-  release: '4.0 (2013-06-19)',
-  tree: 'PART-OF, polygon reduction rate 99 %',
+  release: '4.0 (2013-06-19); 3.0 (2011-09-15) for the latissimus dorsi, the rectus abdominis, the masseter and the temporalis, which 4.0 does not have',
+  tree: 'PART-OF (bones and cartilages) and IS-A (muscles), polygon reduction rate 99 %',
   url: 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html',
   license: 'CC BY 4.0',
   licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
@@ -83,6 +85,102 @@ const round = (value: number, digits = 6): number => Number(value.toFixed(digits
 const roundV = (v: V3): V3 => [round(v[0]), round(v[1]), round(v[2])]
 const finite = (values: readonly number[]): (number | null)[] => values.map((v) => (Number.isFinite(v) ? round(v) : null))
 
+const isMuscle = (part: Part): part is MusclePart => 'chain' in part
+
+/** The skeleton's tree over the groups: a group's parent is the group whose joint carries it. */
+const PARENT: Readonly<Partial<Record<GroupId, GroupId>>> = {
+  lumbar: 'pelvis', thorax: 'lumbar', neck: 'thorax', skull: 'neck', mandible: 'skull', girdle: 'thorax', humerus: 'girdle', ulna: 'humerus', radius: 'humerus', hand: 'radius',
+  femur: 'pelvis', shank: 'femur', foot: 'shank',
+}
+const descends = (child: GroupId, ancestor: GroupId): boolean => {
+  for (let g = PARENT[child]; g; g = PARENT[g]) if (g === ancestor) return true
+  return false
+}
+/** Where a muscle passes from group `a` to group `b`: the joint of the one that descends from the other (its frame's origin), the jaw's hinge between the skull and the mandible. */
+const jointBetween = (landmarks: Landmarks, a: GroupId, b: GroupId): V3 => {
+  if ((a === 'skull' && b === 'mandible') || (a === 'mandible' && b === 'skull')) return landmarks.condyle
+  return descends(a, b) ? landmarks.frames[a].origin : landmarks.frames[b].origin
+}
+/**
+ * Half the length, along the muscle, over which a vertex passes from one group to the next across a joint (a drawing choice: the muscle bends over about 6 cm about the joint,
+ * as the skin of a limb does, instead of breaking at it).
+ */
+const BLEND = 0.03
+const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
+/** The groups of the trunk's axis: a muscle whose chain stays among them bends along its own long axis (`axisSharesOf`), not by the nearest bone. */
+const AXIAL: ReadonlySet<GroupId> = new Set(['pelvis', 'lumbar', 'thorax', 'neck', 'skull'])
+/**
+ * The share of a muscle's vertex along a chain of the trunk's axis: the muscle's own long axis (its points' principal axis), each joint of the chain where it crosses that axis,
+ * and the vertex passing to the next group over BLEND each side of the joint. The abdominal wall and the back's long muscles lie far from the vertebral bodies, so the nearest bone
+ * would not tell their levels apart; the spine's joints along the muscle do.
+ */
+const axisSharesOf = (points: readonly V3[], chain: readonly GroupId[], landmarks: Landmarks): Skin[] => {
+  const joints = chain.slice(1).map((g, k) => jointBetween(landmarks, chain[k]!, g))
+  const centre = centroid(points)
+  const hint: V3 = joints.length > 1 ? sub(joints[joints.length - 1]!, joints[0]!) : sub(joints[0]!, landmarks.frames[chain[0]!].origin)
+  const axis = principalAxis(points, hint)
+  const at = joints.map((j) => dot(sub(j, centre), axis))
+  for (let k = 1; k < at.length; k++) if (at[k]! < at[k - 1]!) throw new Error(`muscle over ${chain.join('-')}: its joints do not follow each other along it`)
+  return points.map((p): Skin => {
+    const u = at.reduce((sum, a) => sum + smooth(a - BLEND, a + BLEND, dot(sub(p, centre), axis)), 0)
+    const k = Math.min(at.length - 1, Math.floor(u))
+    return [k, k + 1, u - k]
+  })
+}
+/**
+ * Where, between two neighbouring groups, a vertex passes from the nearer to the other, as the share of its distances `d_near / (d_near + d_other)` (0 on the near bone, 1/2 half
+ * way): a vertex nearer one bone by a third or more goes with it alone, the ones about half way between bend (a drawing choice, as BLEND).
+ */
+const BEND_FROM = 0.3
+/**
+ * The skin of a muscle's vertex over a chain that crosses a limb joint or the jaw: the vertex goes with the bones of the chain's group it lies nearest (its origin stays on the
+ * bone it springs from even where that lies past the joint along the muscle, as the adductor magnus's on the ischium below the hip, the teres major's on the scapula, the
+ * iliacus's in the iliac fossa; a long flexor's tendon goes with the phalanx it lies on), and passes to the next nearest group as it nears half way between the two bones.
+ */
+const nearestSharesOf = (points: readonly V3[], chain: readonly GroupId[], clouds: ReadonlyMap<GroupId, readonly V3[]>): Skin[] => {
+  const near = (p: V3, group: GroupId): number => {
+    const cloud = clouds.get(group)
+    if (!cloud || cloud.length === 0) throw new Error(`muscle over ${chain.join('-')}: no bone of group ${group}`)
+    let best = Infinity
+    for (const q of cloud) best = Math.min(best, (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2)
+    return Math.sqrt(best)
+  }
+  return points.map((p): Skin => {
+    const d = chain.map((g) => near(p, g))
+    const order = d.map((_, k) => k).sort((x, y) => d[x]! - d[y]!)
+    const [first, second] = [order[0]!, order[1] ?? order[0]!]
+    const pass = second === first ? 0 : 0.5 * smooth(BEND_FROM, 0.5, d[first]! / (d[first]! + d[second]!))
+    return [first, second, pass]
+  })
+}
+/** A vertex's skin: the two groups of the chain it moves with (indices into the chain) and the weight of the second. */
+type Skin = readonly [number, number, number]
+const sharesOf = (positions: Float64Array, chain: readonly GroupId[], landmarks: Landmarks, clouds: ReadonlyMap<GroupId, readonly V3[]>): Skin[] => {
+  const points: V3[] = []
+  for (let i = 0; i < positions.length; i += 3) points.push([positions[i]!, positions[i + 1]!, positions[i + 2]!])
+  return chain.every((g) => AXIAL.has(g)) ? axisSharesOf(points, chain, landmarks) : nearestSharesOf(points, chain, clouds)
+}
+/** The rigid change from the coordinates of frame `from` to those of frame `to`. */
+const linkOf = (group: GroupId, from: GroupFrame, to: GroupFrame): AnatomyChainLink => {
+  const axes = (f: GroupFrame): readonly V3[] => [f.across, f.along, f.forward]
+  const rotation = axes(to).flatMap((row) => axes(from).map((col) => round(dot(row, col), 9)))
+  return { group, rotation, offset: roundV(inFrame(to, from.origin)) }
+}
+/** The forearm's muscles turn from supination to the kit's neutral forearm with the radius: none at the radial head, all of the turn at the wrist and beyond (landmarks.ts). */
+const turnForearm = (positions: Float64Array, landmarks: Landmarks): void => {
+  const { centre, axis, angle, length: span } = landmarks.pronation
+  for (let i = 0; i < positions.length; i += 3) {
+    const p: V3 = [positions[i]!, positions[i + 1]!, positions[i + 2]!]
+    const share = Math.max(0, Math.min(1, dot(sub(p, centre), axis) / span))
+    if (share > 0) positions.set(rotateAbout(p, centre, axis, angle * share), i)
+  }
+}
+const FOREARM = /^(ulna|radius|hand)$/
+const FOREARM_BONES: ReadonlySet<GroupId> = new Set(['ulna', 'radius'])
+
 export type PackInput = { readonly parts: readonly Part[]; readonly pieces: ReadonlyMap<string, ObjMesh>; readonly landmarks: Landmarks; readonly out: string }
 
 export const packAsset = async ({ parts, pieces, landmarks, out }: PackInput) => {
@@ -93,18 +191,47 @@ export const packAsset = async ({ parts, pieces, landmarks, out }: PackInput) =>
       return [layer, budgetOf(own.map((p) => ({ triangles: pieces.get(p.id)!.indices.length / 3, copies: p.sided ? 2 : 1 })), LAYER_BUDGET[layer])]
     }),
   )
+  // the bones of each group, as the muscles' shares measure them (the forearm's two bones are one: both hang from the forearm, ulna and radius alike)
+  const clouds = new Map<GroupId, V3[]>()
+  for (const part of parts) {
+    if (part.layer !== 'bone') continue
+    const positions = landmarks.moved.get(part.id) ?? pieces.get(part.id)!.positions
+    const groups: readonly GroupId[] = FOREARM_BONES.has(part.group) ? [...FOREARM_BONES] : [part.group]
+    for (const group of groups) {
+      const cloud = clouds.get(group) ?? []
+      for (let i = 0; i < positions.length; i += 3) cloud.push([positions[i]!, positions[i + 1]!, positions[i + 2]!])
+      clouds.set(group, cloud)
+    }
+  }
+  /** A piece's source points where it lies, moved off the midline and from the rims, the forearm's muscles turned to the kit's neutral forearm. */
+  const sourceOf = (part: Part): Float64Array => {
+    const source = Float64Array.from(landmarks.moved.get(part.id) ?? pieces.get(part.id)!.positions)
+    if (part.sided) keepOffMidline(source)
+    if (part.id.startsWith('disc_')) recedeFromRim(source)
+    if (isMuscle(part) && part.chain.some((g) => FOREARM.test(g))) turnForearm(source, landmarks)
+    return source
+  }
+  // the muscles are reduced where they lie, all of them before any is written: the faces of one lying flush on another's are parted first (separate.ts)
+  const muscles = new Map<string, Awaited<ReturnType<typeof reduce>>>()
+  for (const part of parts) if (isMuscle(part)) muscles.set(part.id, await reduce(sourceOf(part), pieces.get(part.id)!.indices, quota.get(part.layer)!(pieces.get(part.id)!.indices.length / 3)))
+  const parted = separateFlush([...muscles.values()])
   const chunks: Uint8Array[] = []
   let offset = 0
   const written: AnatomyPiece[] = []
   for (const part of parts) {
     const mesh = pieces.get(part.id)!
     const frame: GroupFrame = landmarks.frames[part.group]
-    const source = Float64Array.from(landmarks.moved.get(part.id) ?? mesh.positions)
-    if (part.sided) keepOffMidline(source)
-    if (part.id.startsWith('disc_')) recedeFromRim(source)
-    const local = new Float64Array(source.length)
-    for (let i = 0; i < source.length / 3; i++) local.set(inFrame(frame, [source[i * 3]!, source[i * 3 + 1]!, source[i * 3 + 2]!]), i * 3)
-    const reduced = await reduce(local, mesh.indices, quota.get(part.layer)!(mesh.indices.length / 3))
+    const muscle = isMuscle(part) ? part : undefined
+    const source = muscle ? new Float64Array(0) : sourceOf(part)
+    // a muscle is reduced where it lies (its shares are measured on the kept vertices), a bone in its frame
+    const toLocal = (world: Float64Array): Float64Array => {
+      const local = new Float64Array(world.length)
+      for (let i = 0; i < world.length / 3; i++) local.set(inFrame(frame, [world[i * 3]!, world[i * 3 + 1]!, world[i * 3 + 2]!]), i * 3)
+      return local
+    }
+    const kept = muscle ? muscles.get(part.id)! : await reduce(toLocal(source), mesh.indices, quota.get(part.layer)!(mesh.indices.length / 3))
+    const shares = muscle ? sharesOf(kept.positions, muscle.chain, landmarks, clouds) : undefined
+    const reduced = muscle ? { positions: toLocal(kept.positions), indices: kept.indices } : kept
     const vertices = reduced.positions.length / 3
     if (vertices > 65535) throw new Error(`${part.id}: ${vertices} vertices, over 16-bit indices`)
     const min: [number, number, number] = [Infinity, Infinity, Infinity]
@@ -122,12 +249,26 @@ export const packAsset = async ({ parts, pieces, landmarks, out }: PackInput) =>
     }
     const indices = Uint16Array.from(reduced.indices)
     chunks.push(new Uint8Array(quantized.buffer), new Uint8Array(indices.buffer))
-    written.push({ id: part.id, name: mesh.name, conceptId: mesh.conceptId, file: part.file, group: part.group, layer: part.layer, sided: part.sided, vertices, triangles: indices.length / 3, min: box[0], max: box[1], offset })
-    offset += quantized.byteLength + indices.byteLength
+    let bytes = quantized.byteLength + indices.byteLength
+    let chain: AnatomyChainLink[] | undefined
+    if (muscle && shares) {
+      if (muscle.chain.length > 256) throw new Error(`${part.id}: a chain of ${muscle.chain.length} groups, over 8-bit indices`)
+      // per vertex two 16-bit words: the two groups (low byte, high byte), then the second's weight
+      const packed = new Uint16Array(shares.length * 2)
+      shares.forEach(([a, b, w], v) => {
+        packed[v * 2] = a | (b << 8)
+        packed[v * 2 + 1] = Math.round(Math.min(1, Math.max(0, w)) * QUANT)
+      })
+      chunks.push(new Uint8Array(packed.buffer))
+      bytes += packed.byteLength
+      chain = muscle.chain.slice(1).map((g) => linkOf(g, frame, landmarks.frames[g]))
+    }
+    written.push({ id: part.id, name: mesh.name, conceptId: mesh.conceptId, file: part.file, group: part.group, layer: part.layer, sided: part.sided, vertices, triangles: indices.length / 3, min: box[0], max: box[1], offset, ...(chain ? { chain } : {}) })
+    offset += bytes
   }
   const data = Buffer.concat(chunks)
   const groups = Object.fromEntries(
-    [...new Set(parts.map((p) => p.group))].map((id) => {
+    [...new Set(parts.flatMap((p) => (isMuscle(p) ? p.chain : [p.group])))].map((id) => {
       const frame = landmarks.frames[id]
       return [
         id,
@@ -157,6 +298,7 @@ export const packAsset = async ({ parts, pieces, landmarks, out }: PackInput) =>
   return {
     report: {
       pieces: written.length,
+      flushMusclePairsParted: parted,
       triangles: written.reduce((sum, p) => sum + p.triangles, 0),
       drawnTriangles: drawn,
       bytes: data.byteLength,

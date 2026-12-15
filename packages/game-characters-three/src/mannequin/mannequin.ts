@@ -46,7 +46,7 @@ export type Mannequin = {
   setEyelids(closed: number): void
   setHair(style: HairStyle): void
   setLayers(flags: Partial<ReadingLayers>): void
-  /** The level of the body drawn (`BODY_LEVELS`): the skin, the skin see-through over the bones, the bones alone. The anatomy is loaded and built the first time a level shows it. */
+  /** The level of the body drawn (`BODY_LEVELS`): the skin, the skin see-through over the bones, the muscles over the bones, the bones alone. The anatomy is loaded and built the first time a level shows it. */
   setLevel(id: string): void
   readonly level: string
   /** Resolves when what the current level shows is built (the anatomy asset loads on first use). */
