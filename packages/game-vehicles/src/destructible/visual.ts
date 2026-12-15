@@ -196,6 +196,11 @@ export class VehicleVisuals implements CreaseWork {
   /** Where a part that comes off goes instead of the fling (a physics engine takes it as a body); null: the fling. */
   sink: PartSink | null = null
   private detaching: PartDef | null = null
+  /**
+   * The holder of each piece that came off (a door, a lid, a wheel), by the part it came from: the fling or the host's engine (`sink`) moves it out of the vehicle's node,
+   * and it is drawn wherever it lies, so a ray still meets it there (CLAUDE.md §7: the shot hits what is drawn).
+   */
+  readonly thrown = new Map<Object3D, string>()
   /** Shows or hides the plate and the recess of a door or lid by its state (see `showWhenOpen`). */
   private readonly syncPlates = new Map<string, () => void>()
   /** Doors and lids whose own skin was cut from the body and hung on the hinge (true), or that had none to take and keep the plate (false). */
@@ -1992,6 +1997,7 @@ export class VehicleVisuals implements CreaseWork {
   private fling(obj: Object3D, v: Vector3, w: Vector3, trail: number): void {
     const piece = this.I.fling(this.c, obj, v, w)
     if (!piece) return
+    if (this.detaching) this.thrown.set(piece.o, this.detaching.id)
     if (!this.sink || !this.detaching) {
       piece.trail = trail
       return

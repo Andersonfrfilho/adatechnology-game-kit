@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { createAnimalsThree } from '@adatechnology/game-animals-three'
-import { createRng } from '@adatechnology/game-characters'
-import { bakeBody, buildInstancedBody, createBestBuilder, createPersonBuilder } from '@adatechnology/game-characters-three'
+import { createRng, skeleton as pureSkeleton } from '@adatechnology/game-characters'
+import { bakeBody, buildInstancedBody, createBestBuilder, createMannequin, createPersonBuilder } from '@adatechnology/game-characters-three'
+import { mannequinRowOf } from '@adatechnology/game-characters-three/testing'
+import { getAgePreset } from '@adatechnology/game-characters-people'
 import { UNDEAD_TYPES } from '@adatechnology/game-characters-undead'
 import { SPECIES } from '@adatechnology/game-animals-species'
 import { engine as floorplanEngine } from '@adatechnology/game-floorplan'
@@ -157,7 +159,7 @@ export function benchEntries(options: EntryOptions = {}): BenchEntry[] {
   const vehicles = createVehiclesThree(THREE, { kit: vehicleKit, fleet: defaultVehicleFleet() })
   for (const key of BENCH_VEHICLES) entries.push({ id: `vehicles/${key}:lite`, run: () => vehicles.build(key, { quality: 'lite', seed: 7 }) })
 
-  // characters: the first 12 people of the Retratos, the 13 Bestiário bodies (decay 1, full detail), three bakes and the instanced body
+  // characters: the first 12 people of the Retratos, the 13 Bestiário bodies (decay 1, full detail), three bakes, the instanced body and four mannequins
   const people = JSON.parse(readFileSync(fileURLToPath(new URL('../../../specs/001-migracao-entregas-dos-times/game-slice/characters/people.json', import.meta.url)), 'utf8')) as Array<Record<string, unknown>>
   const createCanvas = (): HTMLCanvasElement => document.createElement('canvas') as HTMLCanvasElement
   for (const person of people.slice(0, 12)) {
@@ -179,6 +181,15 @@ export function benchEntries(options: EntryOptions = {}): BenchEntry[] {
     entries.push({ id: `characters/bake:${card.name}`, run: () => bakeBody(THREE, builders as never, { type: card.name, decay: 1, seed: 3 }, 1) })
   }
   entries.push({ id: 'characters/instanced:8', run: () => buildInstancedBody(THREE, { segments: 8 }) })
+  // the anatomical mannequin (spec 027): a child, the average woman and man and the fullest woman of the row (the skeleton built once; the bench is the drawing)
+  const childPreset = getAgePreset('child')
+  if (!childPreset) throw new Error('shapes-bench: the people catalogue has no child age preset')
+  const mannequinRow = mannequinRowOf(childPreset)
+  for (const id of ['child', 'average_f', 'average_m', 'full_f'] as const) {
+    const body = mannequinRow.find((b) => b.id === id)!
+    const skeleton = pureSkeleton.buildSkeleton(pureSkeleton.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+    entries.push({ id: `characters/mannequin:${id}`, run: () => createMannequin(skeleton, { THREE }).root })
+  }
 
   // vegetation: the 18 plants of the module and the nursery planted (scenery, lot, colliders, walker)
   const vegetation = createVegetationTestModule({ GameVegetationSpecies, locale: 'en' })

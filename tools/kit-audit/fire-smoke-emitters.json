@@ -23,6 +23,13 @@
       "what": "Brilho dos olhos (criatura)"
     },
     {
+      "file": "packages/game-characters-three/src/test-area/mannequin-module.ts",
+      "emitter": "three:Sprite",
+      "count": 2,
+      "class": "other",
+      "what": "Legenda de texto do boneco anatômico (rótulo sob cada corpo da fila e a legenda da sequência), não fogo nem fumaça"
+    },
+    {
       "file": "packages/game-characters-three/src/rich/best-builder.ts",
       "emitter": "three:Sprite",
       "count": 1,

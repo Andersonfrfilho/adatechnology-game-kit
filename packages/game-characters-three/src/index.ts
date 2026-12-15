@@ -115,3 +115,5 @@ export type {
   RestPose,
   StanceDef,
 } from './first-person/types'
+export { HAIR_STYLES, LAYER_COLORS, MANNEQUIN_COLORS, NO_LAYERS, createMannequin, createReadingLayers } from './mannequin'
+export type { HairAnchor, HairStyle, LayerColors, Mannequin, MannequinColors, MannequinOptions, ReadingLayers, ReadingLayersHandle } from './mannequin'

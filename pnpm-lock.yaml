@@ -519,6 +519,9 @@ importers:
       '@adatechnology/game-render-three':
         specifier: workspace:^
         version: link:../game-render-three
+      '@adatechnology/game-shapes':
+        specifier: workspace:^
+        version: link:../game-shapes
       '@adatechnology/game-shapes-three':
         specifier: workspace:^
         version: link:../game-shapes-three
@@ -3083,6 +3086,9 @@ importers:
       '@adatechnology/game-characters':
         specifier: workspace:*
         version: link:../../packages/game-characters
+      '@adatechnology/game-characters-people':
+        specifier: workspace:*
+        version: link:../../packages/game-characters-people
       '@adatechnology/game-characters-three':
         specifier: workspace:*
         version: link:../../packages/game-characters-three

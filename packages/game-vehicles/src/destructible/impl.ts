@@ -415,12 +415,13 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     return Math.hypot(dx, dy, dz)
   }
   const vol = (d: PartDef): number => d.box.size[0] * d.box.size[1] * d.box.size[2]
-  const locate = (v: Vector3, tol: number, skip?: (p: PState) => boolean): PState | null => {
+  /** The part whose box is nearest `v` within `tol`; `withLost`: a lost part too (a surface still drawn on the body answers for it). */
+  const locate = (v: Vector3, tol: number, skip?: (p: PState) => boolean, withLost = false): PState | null => {
     let best: PState | null = null
     let bd = Infinity
     for (const d of model.parts) {
       const p = ps.get(d.id)!
-      if (p.lost || (skip && skip(p))) continue
+      if ((p.lost && !withLost) || (skip && skip(p))) continue
       const dist = distToBox(d, v)
       if (dist > tol) continue
       if (dist < bd - 1e-6 || (Math.abs(dist - bd) <= 1e-6 && best && vol(d) < vol(best.def))) {
@@ -1138,7 +1139,9 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
       const piece = vis?.extraIdOf(q)
       if (piece) return ps.get(piece) ?? null
     }
-    return locate(v, 0.08, (p) => p.def.role === 'glass' || isCabin(p))
+    // a part still whole first; then a lost one whose skin is still drawn there (a door the blast broke, until its cut is hung)
+    const skip = (p: PState): boolean => p.def.role === 'glass' || isCabin(p)
+    return locate(v, 0.08, skip) ?? locate(v, 0.08, skip, true)
   }
   /**
    * The meshes a ray can meet: drawn ones, pruned at the first hidden, decal or ghost node, and never a copy of the parts made for drawing
@@ -1158,15 +1161,50 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     // the vehicle's own node is not checked for visibility (the LOD hides the full model above it; hit tests still read it); the snapshot brings
     // the matrices up to date as `updateWorldMatrix(true, true)` would, composing only what moved since the last ray
     const hits = options.bruteForceRays ? surfaceRays.intersectObjects([...surfaces.refresh()], false) : surfaces.raycast(surfaceRays, ray.pass, options.surfaceCounts)
+    let best: SurfaceRayHit | null = null
     for (const h of hits) {
       if (!h.face || !isDrawnSurface(h.object)) continue
       const p = partOfSurface(h.object, c.vehicle.worldToLocal(h.point.clone()))
-      if (!p || p.lost || ray.ignored?.(p.def.id)) continue
-      const n = h.face.normal.clone().transformDirection(h.object.matrixWorld)
-      if (n.dot(surfaceRays.ray.direction) > 0) n.negate()
-      return { part: p.def.id, point: [h.point.x, h.point.y, h.point.z], normal: [n.x, n.y, n.z], distance: h.distance, pathLen: 0.02 }
+      if (!p || ray.ignored?.(p.def.id)) continue
+      best = surfaceHit(p.def.id, h.point, h.face.normal, h.object, h.distance)
+      break
     }
-    return null
+    return thrownRay(ray, best)
+  }
+  const surfaceHit = (part: string, point: Vector3, faceNormal: Vector3, object: Object3D, distance: number): SurfaceRayHit => {
+    const n = faceNormal.clone().transformDirection(object.matrixWorld)
+    if (n.dot(surfaceRays.ray.direction) > 0) n.negate()
+    return { part, point: [point.x, point.y, point.z], normal: [n.x, n.y, n.z], distance, pathLen: 0.02 }
+  }
+  const thrownMeshes: Object3D[] = []
+  const listThrownMesh = (o: Object3D): void => {
+    if ((o as { isMesh?: boolean }).isMesh) thrownMeshes.push(o)
+  }
+  /** The pieces that came off the vehicle (`VehicleVisuals.thrown`), drawn where the fling or the host's engine put them: the nearer of them and `best`. */
+  const thrownRay = (ray: SurfaceRay, best: SurfaceRayHit | null): SurfaceRayHit | null => {
+    if (!vis || vis.thrown.size === 0) return best
+    for (const [holder, part] of vis.thrown) {
+      // a piece taken out of the scene is forgotten (CLAUDE.md §8)
+      if (!holder.parent) {
+        vis.thrown.delete(holder)
+        continue
+      }
+      if (ray.ignored?.(part)) continue
+      holder.updateWorldMatrix(true, true)
+      thrownMeshes.length = 0
+      holder.traverse(listThrownMesh)
+      for (const h of surfaceRays.intersectObjects(thrownMeshes, false)) {
+        if (best && h.distance >= best.distance) break
+        if (!h.face || !isThrownSurface(h.object, holder)) continue
+        best = surfaceHit(part, h.point, h.face.normal, h.object, h.distance)
+        break
+      }
+    }
+    return best
+  }
+  const isThrownSurface = (o: Object3D, holder: Object3D): boolean => {
+    for (let q: Object3D | null = o; q && q !== holder.parent; q = q.parent) if (pruned(q)) return false
+    return true
   }
 
   const hit = (h: Hit): DestructionEvent[] => {
