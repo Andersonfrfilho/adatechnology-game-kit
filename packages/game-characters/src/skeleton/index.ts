@@ -11,3 +11,5 @@ export { buildSkeleton, clampedNames, createPose, createPosedSkeleton, poseSkele
 export type { PosedSkeleton, Skeleton } from './skeleton'
 export { DEMO_SEQUENCES, compileSequence, jointSweeps, samplePose, sampleSequence } from './demo-sequences'
 export type { CompiledSequence, DemoSequence, SequenceKey } from './demo-sequences'
+export { ANIMATION_CATEGORIES, BODY_ANIMATIONS, animationCategoriesIn, bodyAnimationsOf, captionOf } from './animation-catalogue'
+export type { AnimationCategory, AnimationEvent, BodyAnimation } from './animation-catalogue'
