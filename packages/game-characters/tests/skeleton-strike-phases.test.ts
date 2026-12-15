@@ -133,6 +133,29 @@ describe('a strike plays as a sequence: the guard idle, set-up, drive, throw, co
   })
 })
 
+describe('the fist comes back slower than it went out', () => {
+  // the throw starts when the fist first moves (Sensors 2021): the fist stays loaded through the set-up and the drive, so the throw carries it the whole way out in its measured
+  // time, and the way back (a longer measured phase over the same path) is slower
+  it.each(PHASED.flatMap((id) => SKILL_LEVELS.map((skill) => [id, skill] as const)))('%s (%s): the fist\'s peak speed on the way back is under its peak in the blow', (id, skill) => {
+    const animation = strikeOf(id, skill)
+    const sample = sampler(animation)
+    const wrist = `wrist${STRIKING[id] ?? 'R'}`
+    const peak = (from: number, to: number): number => {
+      let best = 0
+      let previous = at(sample(from).posed, wrist)
+      for (let t = from + 0.001; t <= to; t += 0.001) {
+        const now = at(sample(t).posed, wrist)
+        best = Math.max(best, len(sub(now, previous)) / 0.001)
+        previous = now
+      }
+      return best
+    }
+    const out = peak(timeOf(animation, 'setup'), impactOf(animation))
+    const back = peak(timeOf(animation, 'retraction'), timeOf(animation, 'guard') - 1e-6)
+    expect(back, `back ${back.toFixed(2)} m/s, out ${out.toFixed(2)} m/s`).toBeLessThan(out)
+  })
+})
+
 describe('the feet stay planted through every strike', () => {
   // the kick stands on the front foot only; every other strike keeps both feet down
   const planted = (id: string): readonly ('L' | 'R')[] => (id === 'front_kick' ? ['L'] : ['L', 'R'])

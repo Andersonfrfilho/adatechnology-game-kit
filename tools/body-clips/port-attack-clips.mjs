@@ -277,6 +277,10 @@ const handTargetOf = (side, target) => {
   return [0, 1, 2].map((k) => at[k] + toSide * target.across * sk.measures.biacromial * across[k] + target.forward * H * forward[k] + target.up * H * up[k])
 }
 const ARM_IK = { L: S.createArmIk(sk, 'L'), R: S.createArmIk(sk, 'R') }
+/** The arm's IK stops on a range's edge; the key keeps its angles a little inside (`project`), so their rounding to 0.1 degree never crosses it. @param {Float64Array} pose @param {'L' | 'R'} side */
+const insideRanges = (pose, side) => {
+  for (const joint of ['shoulder', 'elbow', 'forearm', 'wrist'].map((name) => `${name}${side}`)) write(pose, joint, project(joint, AXES(joint).map((axis) => pose[slotOf(joint, axis)])))
+}
 /** Solves the arm of `pose` so its wrist reaches the target, the hand keeping the turn its angles give it. @param {Float64Array} pose @param {'L' | 'R'} side @param {HandTarget} target */
 const reach = (pose, side, target) => {
   S.poseSkeleton(sk, pose, posed)
@@ -285,7 +289,22 @@ const reach = (pose, side, target) => {
   const quaternion = Float64Array.from([0, 1, 2, 3].map((k) => posed.orientation[i * 4 + k]))
   ARM_IK[side].reset()
   const result = ARM_IK[side].solve(pose, position, quaternion)
+  insideRanges(pose, side)
   if (result.positionError > 0.005) throw new Error(`hand ${side} misses its target at the ${target.at} by ${(result.positionError * 1000).toFixed(0)} mm`)
+}
+/**
+ * Solves the arm of `pose` so its wrist stands where it stands in `from` (place and turn), the feet of both on the same floor; as near as the arm's ranges let it.
+ * @param {Float64Array} pose @param {'L' | 'R'} side @param {Float64Array} from
+ */
+const holdWrist = (pose, side, from) => {
+  S.poseSkeleton(sk, from, posed)
+  const i = jointOf(`wrist${side}`)
+  const position = Float64Array.from([0, 1, 2].map((k) => posed.position[i * 3 + k]))
+  const quaternion = Float64Array.from([0, 1, 2, 3].map((k) => posed.orientation[i * 4 + k]))
+  ARM_IK[side].reset()
+  const result = ARM_IK[side].solve(pose, position, quaternion)
+  insideRanges(pose, side)
+  if (result.positionError > 0.03) console.warn(`the ${side} wrist stays ${(result.positionError * 1000).toFixed(0)} mm off its loaded place in the drive`)
 }
 /** The lowest drawn point of a foot (ankle, toes joint, toes end) of the posed skeleton, metres. @param {'L' | 'R'} side */
 const lowestOf = (side) => {
@@ -644,11 +663,19 @@ const phasedKeys = (clip, spec, portIndex) => {
     return { ...finish(pose), pose }
   }
   // a ported clip may still author its loaded pose over the old rig's (the shove's hands at the chest, elbows in)
-  const load = guarded(spec.ported ? portIndex(spec.ported.load, spec.load) : authoredKey(spec.load))
+  const loaded = spec.ported ? portIndex(spec.ported.load, spec.load) : authoredKey(spec.load)
+  // the set-up loads the legs and the trunk, not the fist: a striking fist with no authored place (the old rig's windups pushed it toward the target) stays where the guard has it
+  for (const side of /** @type {const} */ (['L', 'R'])) if ((spec.side === 'both' || spec.side === side) && !spec.load?.hand?.[side] && !spec.load?.set) holdWrist(loaded.pose, side, guard.pose)
+  const load = guarded({ pose: loaded.pose })
   const impact = guarded(spec.ported ? portIndex(spec.ported.impact) : authoredKey(spec.impact))
   // the drive: authored where the path of the fist needs it (the hook's elbow rises and its fist goes out before it sweeps in), else the loaded pose carried toward the impact
   // segment by segment, the proximal ones first
-  const drive = spec.drive ? guarded(authoredKey(spec.drive)) : guarded({ pose: stood(blendPoses(load.pose, impact.pose, chainOf)) })
+  const turned = spec.drive ? authoredKey(spec.drive).pose : stood(blendPoses(load.pose, impact.pose, chainOf))
+  // the fist has not left yet: the throw starts when the fist first moves toward the target (Sensors 2021), so through the drive the hips and the trunk turn under a fist that
+  // stays where the set-up loaded it, the striking arm taking up the turn. Carried by the trunk instead, the fist travelled most of its way in the drive, the throw had little
+  // left, and the way back (a longer measured phase over the whole path) came out faster than the blow
+  for (const side of /** @type {const} */ (['L', 'R'])) if (spec.side === 'both' || spec.side === side) holdWrist(turned, side, load.pose)
+  const drive = guarded({ pose: turned })
   // the end of the contact: the ported clips have their own; an authored strike follows through (the hips keep turning, the fist keeps going) a tenth past the impact on the
   // line from the drive, inside the joints' ranges, instead of freezing on it
   const hold = spec.ported ? guarded(portIndex(spec.ported.hold)) : guarded({ pose: stood(projected(blendPoses(drive.pose, impact.pose, () => 1.1))) })
