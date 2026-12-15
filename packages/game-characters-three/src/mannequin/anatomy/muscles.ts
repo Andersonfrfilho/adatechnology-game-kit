@@ -46,6 +46,11 @@ export type SkinnedLayer = {
   readonly include?: (piece: AnatomyPiece) => boolean
   /** Changes the placed rest points before they are skinned (the organs' scale to their reference mass). */
   readonly adjust?: (placed: readonly PlacedPiece[]) => void
+  /**
+   * Puts back what parting the flush sheets changed (after `separateSheets`, before the mesh is made): the organs' volumes to their reference mass, since the face behind goes 2 mm
+   * into its organ. `positions` are the parted rest points of the whole layer, `pieces` the triangles of each piece in `indices`.
+   */
+  readonly refit?: (positions: Float32Array, indices: readonly number[], pieces: readonly AnatomyPieceInfo[]) => void
   /** A colour per piece, as a vertex colour (linear RGB): the organs' tissues in one draw. */
   readonly colorOf?: (piece: AnatomyPiece) => readonly [number, number, number]
   /** Per piece, the offset of each rest point at a full breath (metres, the body's frame), or nothing. */
@@ -193,6 +198,7 @@ export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
   })
   centroids.forEach((sum, k) => (centroids[k] = sum / counts[Math.floor(k / 3)]!))
   separateSheets({ positions: parted, indices, owner, centroids, depths })
+  spec.refit?.(parted, indices, pieces)
   const geometry = new THREE.BufferGeometry()
   const position = new THREE.Float32BufferAttribute(parted, 3)
   position.setUsage(THREE.DynamicDrawUsage)

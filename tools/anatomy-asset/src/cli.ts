@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { fitSimilarity, surfaceCentroid } from './align.ts'
+import { placeHra } from './hra.ts'
 import { measureLandmarks } from './landmarks.ts'
 import { readObj } from './obj.ts'
 import type { ObjMesh } from './obj.ts'
@@ -27,8 +28,9 @@ const main = async (): Promise<void> => {
   const isa = argument('--isa')
   const bp3 = argument('--bp3')
   const bp3List = argument('--bp3-list')
-  if (!source || !isa || !bp3 || !bp3List) {
-    throw new Error('usage: node tools/anatomy-asset/src/cli.ts --source <partof_BP3D_4.0_obj_99> --isa <isa_BP3D_4.0_obj_99> --bp3 <BodyParts3D_3.0_obj_99> --bp3-list <parts_list_e.txt> [--report <file>]')
+  const hraFolder = argument('--hra')
+  if (!source || !isa || !bp3 || !bp3List || !hraFolder) {
+    throw new Error('usage: node tools/anatomy-asset/src/cli.ts --source <partof_BP3D_4.0_obj_99> --isa <isa_BP3D_4.0_obj_99> --bp3 <BodyParts3D_3.0_obj_99> --bp3-list <parts_list_e.txt> --hra <HRA folder> [--report <file>]')
   }
   const repo = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
   const readIn = (folder: string, file: string, name: string): ObjMesh => {
@@ -81,11 +83,13 @@ const main = async (): Promise<void> => {
   )
   if (organFit.rms > 0.006) throw new Error(`3.0 into 4.0 (organs): the bones still lie ${(organFit.rms * 1000).toFixed(1)} mm apart after the fit`)
   const folders = { partof: source, isa } as const
+  // the HRA's organs (what the BodyParts3D man has not), put on the man by his own pelvis and spine
+  const hra = placeHra(hraFolder, (id) => pieces.get(id)!)
   /** The volume of what ICRP 89 weighs of each organ on the BodyParts3D man (cubic metres): the drawn files, or the files of `measure` where only the surface is drawn. */
   const organVolumes: Partial<Record<OrganId, number>> = {}
   for (const part of ORGANS) {
-    const meshes = part.files.map(([file, name]) => {
-      if (part.source !== 'bp3') return readIn(folders[part.source], file, name)
+    const meshes = part.source === 'hra' ? hra.meshes(part.hra!, part.files) : part.files.map(([file, name]) => {
+      if (part.source === 'partof' || part.source === 'isa') return readIn(folders[part.source], file, name)
       const mesh = readBp3(file, name)
       const positions = new Float64Array(mesh.positions.length)
       for (let i = 0; i < positions.length; i += 3) positions.set(organFit.apply([mesh.positions[i]!, mesh.positions[i + 1]!, mesh.positions[i + 2]!]), i)
@@ -113,6 +117,7 @@ const main = async (): Promise<void> => {
   )
   const reportPath = argument('--report')
   if (reportPath) writeFileSync(reportPath, JSON.stringify({ points: landmarks.points, condyle: landmarks.condyle, pronation: landmarks.pronation, align: alignReport, frames: landmarks.frames, ...report }, null, 1))
+  console.log(`HRA onto BodyParts3D: spine ${hra.rmsMm.spine.toFixed(1)} mm, pelvis ${hra.rmsMm.pelvis.toFixed(1)} mm`)
   console.log(`3.0 into 4.0: ${Object.entries(alignReport).map(([r, a]) => `${r} ${a.rmsMm.toFixed(1)} mm (scale ${a.scale.toFixed(3)})`).join(', ')}`)
   console.log(`muscle faces parted from a flush neighbour: ${report.flushMusclePairsParted}, organ faces: ${report.flushOrganPairsParted}`)
   console.log(`organs (cm3 on the BodyParts3D man): ${Object.entries(organVolumes).map(([o, v]) => `${o} ${(v * 1e6).toFixed(0)}`).join(', ')}`)

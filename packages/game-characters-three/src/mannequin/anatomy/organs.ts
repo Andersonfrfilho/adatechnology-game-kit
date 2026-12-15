@@ -3,7 +3,7 @@ import type { OrganMassId, skeleton as pure } from '@adatechnology/game-characte
 
 import type { THREE_NS, Three } from '../../three'
 import type { AnatomyPiece } from './asset-types'
-import type { LoadedAnatomy } from './build'
+import type { AnatomyPieceInfo, LoadedAnatomy } from './build'
 import { buildSkinned } from './muscles'
 import type { MusclesBuilt, PlacedPiece } from './muscles'
 import { registerGroups } from './register'
@@ -49,25 +49,25 @@ const EXCURSION = { male: 0.01, female: 0.009 } as const
 
 const isOrganMass = (organ: string): organ is OrganMassId => (ORGAN_MASS_IDS as readonly string[]).includes(organ)
 
-/** The signed volume a piece's rest triangles enclose (cubic metres) and the sum of its points (for the organ's centre). */
+/** Six times the signed volume the triangle (a, b, c) of `points` makes with the origin (a closed surface's sum over its triangles is six times its volume). */
+const signedVolume = (points: ArrayLike<number>, a: number, b: number, c: number): number => {
+  const ax = points[a * 3]!
+  const ay = points[a * 3 + 1]!
+  const az = points[a * 3 + 2]!
+  const bx = points[b * 3]!
+  const by = points[b * 3 + 1]!
+  const bz = points[b * 3 + 2]!
+  const cx = points[c * 3]!
+  const cy = points[c * 3 + 1]!
+  const cz = points[c * 3 + 2]!
+  return (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6
+}
+
+/** The signed volume a piece's rest triangles enclose (cubic metres). */
 const volumeOf = ({ rest, triangles }: PlacedPiece): number => {
   let sum = 0
-  for (let k = 0; k < triangles.length; k += 3) {
-    const a = triangles[k]! * 3
-    const b = triangles[k + 1]! * 3
-    const c = triangles[k + 2]! * 3
-    const ax = rest[a]!
-    const ay = rest[a + 1]!
-    const az = rest[a + 2]!
-    const bx = rest[b]!
-    const by = rest[b + 1]!
-    const bz = rest[b + 2]!
-    const cx = rest[c]!
-    const cy = rest[c + 1]!
-    const cz = rest[c + 2]!
-    sum += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)
-  }
-  return sum / 6
+  for (let k = 0; k < triangles.length; k += 3) sum += signedVolume(rest, triangles[k]!, triangles[k + 1]!, triangles[k + 2]!)
+  return sum
 }
 
 export const buildOrgans = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy): MusclesBuilt => {
@@ -85,6 +85,51 @@ export const buildOrgans = (THREE: Three, skeleton: pure.Skeleton, root: THREE_N
     }
     return found
   }
+  /** Each organ's drawn volume on this body (cubic metres: ICRP 89's mass over the density, times the share the drawn surface encloses), and the organ of each piece. */
+  const targets = new Map<string, number>()
+  const organOfPiece = new Map<string, string>()
+  /** Scales the points about their centre so the triangles enclose `target` (the parting's and the registration's change both put back). */
+  const scaleTo = (points: Float32Array, vertices: readonly number[], volume: number, target: number): void => {
+    const scale = Math.cbrt(target / volume)
+    let cx = 0
+    let cy = 0
+    let cz = 0
+    for (const v of vertices) {
+      cx += points[v * 3]!
+      cy += points[v * 3 + 1]!
+      cz += points[v * 3 + 2]!
+    }
+    cx /= vertices.length
+    cy /= vertices.length
+    cz /= vertices.length
+    for (const v of vertices) {
+      points[v * 3] = cx + (points[v * 3]! - cx) * scale
+      points[v * 3 + 1] = cy + (points[v * 3 + 1]! - cy) * scale
+      points[v * 3 + 2] = cz + (points[v * 3 + 2]! - cz) * scale
+    }
+  }
+  /** After the parting of flush faces (muscles.ts): each organ back to its volume, the faces that went in by 2 mm pulled out by the organ's scale about its centre. */
+  const refit = (positions: Float32Array, indices: readonly number[], pieces: readonly AnatomyPieceInfo[]): void => {
+    const byOrgan = new Map<string, AnatomyPieceInfo[]>()
+    for (const piece of pieces) {
+      const organ = organOfPiece.get(piece.id)
+      if (organ && targets.has(organ)) byOrgan.set(organ, [...(byOrgan.get(organ) ?? []), piece])
+    }
+    for (const [organ, own] of byOrgan) {
+      const vertices = new Set<number>()
+      let volume = 0
+      for (const { start, count } of own) {
+        for (let k = start; k < start + count; k += 3) {
+          const a = indices[k]!
+          const b = indices[k + 1]!
+          const c = indices[k + 2]!
+          vertices.add(a).add(b).add(c)
+          volume += signedVolume(positions, a, b, c)
+        }
+      }
+      scaleTo(positions, [...vertices], volume, targets.get(organ)!)
+    }
+  }
   /** Each organ's pieces scaled together about their centre to the body's reference volume. */
   const adjust = (placed: readonly PlacedPiece[]): void => {
     const byOrgan = new Map<string, PlacedPiece[]>()
@@ -97,8 +142,11 @@ export const buildOrgans = (THREE: Three, skeleton: pure.Skeleton, root: THREE_N
       const source = asset.organs?.[organ]
       const reference = source && isOrganMass(organ) ? organMassOf(organ, sex, age) : null
       if (!source || !reference) continue
+      const target = reference.volume * (source.drawnVolume / source.sourceVolume)
+      targets.set(organ, target)
+      for (const p of pieces) organOfPiece.set(p.piece.id, organ)
       const drawn = pieces.reduce((sum, p) => sum + volumeOf(p), 0)
-      const scale = Math.cbrt((reference.volume * (source.drawnVolume / source.sourceVolume)) / drawn)
+      const scale = Math.cbrt(target / drawn)
       let cx = 0
       let cy = 0
       let cz = 0
@@ -144,5 +192,6 @@ export const buildOrgans = (THREE: Three, skeleton: pure.Skeleton, root: THREE_N
     adjust,
     colorOf,
     breathOf,
+    refit,
   })
 }

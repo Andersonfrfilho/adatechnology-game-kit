@@ -346,7 +346,24 @@ export type OrganId =
   | 'largeIntestine'
   | 'bladder'
   | 'prostate'
-export type OrganSource = 'partof' | 'isa' | 'bp3'
+  | 'aorta'
+  | 'venaCava'
+  | 'pulmonaryArteries'
+  | 'pulmonaryVeins'
+  | 'gallbladder'
+  | 'spinalCord'
+  | 'uterus'
+  | 'ovaries'
+  | 'uterineTubes'
+  | 'vagina'
+/**
+ * Where an organ's meshes come from: BodyParts3D 4.0's PART-OF or IS-A tree, its release 3.0, or the Human Reference Atlas (`hra`: the HuBMAP 3D reference organs, made from the
+ * Visible Human Project, CC BY 4.0), for what BodyParts3D, one man, does not have: the uterus, the ovaries, the uterine tubes and the vagina (VH_F_United) and the spinal cord
+ * (VH_M_Spinal_Cord). An HRA mesh is first put on the BodyParts3D man (`hra`'s placement, cli.ts): the female organs by the hip bones and the sacrum, the cord by the vertebrae.
+ */
+export type OrganSource = 'partof' | 'isa' | 'bp3' | 'hra'
+/** How an HRA organ is put on the BodyParts3D man: by its pelvis (VH_F_United's hip bones and sacrum) or by its vertebrae (the cord, following the man's own spine). */
+export type HraPlacement = { readonly file: 'female' | 'spinal-cord'; readonly by: 'pelvis' | 'vertebrae' }
 export type OrganPart = Part & {
   readonly source: OrganSource
   readonly chain: readonly GroupId[]
@@ -355,8 +372,23 @@ export type OrganPart = Part & {
   readonly concept: string
   readonly triangles: number
   readonly measure?: readonly string[]
+  /** An organ of one sex only (the uterus, the prostate): not drawn on the other. */
+  readonly sex?: 'male' | 'female'
+  /** An HRA organ's file and placement (`source` 'hra'). */
+  readonly hra?: HraPlacement
 }
-const organ = (id: string, organId: OrganId, source: OrganSource, files: readonly (readonly [string, string])[], concept: string, name: string, chain: readonly GroupId[], triangles: number, measure?: readonly string[]): OrganPart => ({
+const organ = (
+  id: string,
+  organId: OrganId,
+  source: OrganSource,
+  files: readonly (readonly [string, string])[],
+  concept: string,
+  name: string,
+  chain: readonly GroupId[],
+  triangles: number,
+  measure?: readonly string[],
+  only?: Pick<OrganPart, 'sex' | 'hra'>,
+): OrganPart => ({
   id,
   file: files[0]![0],
   name,
@@ -370,6 +402,7 @@ const organ = (id: string, organId: OrganId, source: OrganSource, files: readonl
   concept,
   triangles,
   ...(measure ? { measure } : {}),
+  ...only,
 })
 
 /** The brain's surface: the gyri and lobes of the cortex (the insula, under the opercula, left out), the cerebellum, the pons, the medulla and the midbrain (two halves each). */
@@ -397,7 +430,14 @@ const BRAIN_ALL: readonly string[] = [
  * The organs ICRP 89 does not weigh as BodyParts3D draws them: the diaphragm is not in its table; the trachea's and the main bronchi's meshes enclose the airway, and ICRP weighs
  * their wall. They are registered by the bones alone.
  */
-export const UNWEIGHED: ReadonlySet<OrganId> = new Set(['diaphragm', 'trachea', 'bronchi'])
+export const UNWEIGHED: ReadonlySet<OrganId> = new Set(['diaphragm', 'trachea', 'bronchi', 'aorta', 'venaCava', 'pulmonaryArteries', 'pulmonaryVeins', 'gallbladder', 'spinalCord', 'uterineTubes', 'vagina'])
+/*
+ * Also unweighed, by what the source draws: the great vessels are walls about the blood, ICRP 89 weighs the blood and not the wall; the gallbladder is weighed by ICRP 89 (its wall
+ * and its bile) but organ-mass.json has no cell of it yet, so it keeps the bones' registration until one is read; the spinal cord, the uterine tubes and the vagina of the HRA are
+ * open surfaces (their ends and their ostia are open), which enclose no volume to hold to a mass.
+ */
+const FEMALE_PELVIS: HraPlacement = { file: 'female', by: 'pelvis' }
+const FEMALE = { sex: 'female', hra: FEMALE_PELVIS } as const
 
 const CHEST: readonly GroupId[] = ['thorax']
 const UPPER_ABDOMEN: readonly GroupId[] = ['lumbar', 'thorax']
@@ -434,7 +474,21 @@ export const ORGANS: readonly OrganPart[] = [
   organ('rectum', 'largeIntestine', 'partof', [['FJ2571', 'Rectum']], 'FMA14544', 'Rectum', ['pelvis', 'lumbar'], 600),
   // the pelvis (BodyParts3D is one man: no uterus or ovaries in it, 4.0 or 3.0)
   organ('bladder', 'bladder', 'partof', [['FJ3149', 'Urinary bladder']], 'FMA15900', 'Urinary bladder', ['pelvis'], 400),
-  organ('prostate', 'prostate', 'partof', [['FJ3139', 'Prostate']], 'FMA9600', 'Prostate', ['pelvis'], 300),
+  organ('prostate', 'prostate', 'partof', [['FJ3139', 'Prostate']], 'FMA9600', 'Prostate', ['pelvis'], 300, undefined, { sex: 'male' }),
+  // the great vessels and the gallbladder, BodyParts3D 4.0 (the GPT session's selection)
+  organ('aorta', 'aorta', 'partof', [['FJ3413', 'Ascending aorta'], ['FJ3411', 'Arch of aorta'], ['FJ1931', 'Descending thoracic aorta'], ['FJ1932', 'Abdominal aorta']], 'FMA3734', 'Aorta', ['thorax', 'lumbar'], 1200),
+  organ('vena_cava', 'venaCava', 'partof', [['FJ3645', 'Superior vena cava'], ['FJ3441', 'Inferior vena cava'], ['FJ3659', 'Inferior vena cava']], 'FMA4720', 'Venae cavae', ['thorax', 'lumbar'], 700),
+  organ('pulmonary_arteries', 'pulmonaryArteries', 'partof', [['FJ2966', 'Pulmonary trunk'], ['FJ2924', 'Left pulmonary artery'], ['FJ3019', 'Right pulmonary artery']], 'FMA8612', 'Pulmonary trunk and arteries', CHEST, 500),
+  organ('pulmonary_veins', 'pulmonaryVeins', 'partof', [['FJ2933', 'Left superior pulmonary vein'], ['FJ2955', 'Left inferior pulmonary vein'], ['FJ3020', 'Right superior pulmonary vein'], ['FJ3040', 'Right inferior pulmonary vein']], 'FMA49911', 'Pulmonary veins', CHEST, 400),
+  organ('gallbladder', 'gallbladder', 'partof', [['FJ2817', 'Gallbladder']], 'FMA7202', 'Gallbladder', UPPER_ABDOMEN, 300),
+  // the spinal cord, C1 to the conus, HRA (VH_M_Spinal_Cord): its 31 segments are one piece
+  organ('spinal_cord', 'spinalCord', 'hra', [['VH_M_*', 'spinal cord segments']], 'FMA7647', 'Spinal cord', ['lumbar', 'thorax', 'neck'], 1200, undefined, { hra: { file: 'spinal-cord', by: 'vertebrae' } }),
+  // the female pelvis, HRA (VH_F_United): the uterus by its two walls (closed surfaces, the corpus; the cervix is open in the source), the ovaries, the tubes and the vagina
+  organ('uterus', 'uterus', 'hra', [['VH_F_anterior_wall_of_uterus', 'Anterior wall of uterus'], ['VH_F_posterior_wall_of_uterus', 'Posterior wall of uterus']], 'FMA17558', 'Uterus', ['pelvis'], 800, undefined, FEMALE),
+  organ('ovary_left', 'ovaries', 'hra', [['VH_F_left_ovary', 'Left ovary']], 'FMA7214', 'Left ovary', ['pelvis'], 200, undefined, FEMALE),
+  organ('ovary_right', 'ovaries', 'hra', [['VH_F_right_ovary', 'Right ovary']], 'FMA7213', 'Right ovary', ['pelvis'], 200, undefined, FEMALE),
+  organ('uterine_tubes', 'uterineTubes', 'hra', [['VH_F_ampulla_of_uterine_tube_L', 'Ampulla of left uterine tube'], ['VH_F_isthmus_of_fallopian_tube_L', 'Isthmus of left uterine tube'], ['VH_F_ampulla_of_uterine_tube_R', 'Ampulla of right uterine tube'], ['VH_F_isthmus_of_fallopian_tube_R', 'Isthmus of right uterine tube']], 'FMA18245', 'Uterine tubes', ['pelvis'], 600, undefined, FEMALE),
+  organ('vagina', 'vagina', 'hra', [['VH_F_vagina', 'vagina']], 'FMA19949', 'Vagina', ['pelvis'], 400, undefined, FEMALE),
 ]
 
 /** The axial bones both 3.0 and 4.0 have, that bring 3.0's organs into 4.0: the ribs, the sternum, the spine and the pelvis, without the limbs and the shoulder girdle. */

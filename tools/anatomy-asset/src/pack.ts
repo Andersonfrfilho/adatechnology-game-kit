@@ -349,6 +349,7 @@ export const packAsset = async ({ parts, pieces, landmarks, organVolumes, out, s
       offset,
       ...(chain ? { chain } : {}),
       ...(isOrgan(part) ? { organ: part.organ } : {}),
+      ...(isOrgan(part) && part.sex ? { sex: part.sex } : {}),
     })
     if (isOrgan(part) && organVolumes[part.organ] !== undefined) drawnVolumes[part.organ] = (drawnVolumes[part.organ] ?? 0) + volumeOf(kept.positions, kept.indices)
     offset += bytes
