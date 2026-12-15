@@ -3,122 +3,175 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { createMannequin } from '../src/mannequin'
-import { RING_SEGMENTS } from '../src/mannequin/loft'
 import { GRID_ROW } from './helpers/mannequin-row'
 import { mannequinMeasuresOf } from '../src/testing'
 
 /**
- * The shoulder of the mannequin (owner's print of 2026-12-12: a loose blue ball on each shoulder and a band between the arm's top and the trunk). The humeral head, a sphere of the
- * shoulder joint's breadth (`sections.joints.shoulder`, never wider than the arm section under it) about the shoulder joint, lies inside the skin (the upper arm's or the trunk's) in
- * every frame of every demo sequence, so neither the joint nor the space round it shows; and the upper arm's skin goes into the trunk's in every frame, so no gap opens between them.
- * A point counts as inside a closed piece by the parity of a ray's crossings with its triangles. Tolerance, taken off the head's radius: the chord sag of the loft (a ring of
- * `RING_SEGMENTS` vertices lies inside its smooth outline by up to 1 - cos(pi / RING_SEGMENTS) of its radius), since the arm's dome touches the head at its apex and its facets
- * there lie that little inside it (0.2 mm on the adults).
+ * The shoulder of the mannequin is one surface (spec 027, boneco/frente-boneco.md item 0a: "ombro contínuo, braço e tronco numa superfície só"): the thoracic piece is open at each
+ * armhole and the upper arm's sleeve (shoulder.ts) carries the skin on from the armhole's border to the arm, rebuilt every frame from the posed nodes. In every frame of every animation
+ * of the body (the demo sequences, the ported attack clips and the sweep of every joint), on the bodies of the row:
+ * - the seam is closed: the sleeve's first row is the armhole's border, vertex for vertex, wherever the nodes are (no slit opens between arm and trunk);
+ * - the humeral head (a sphere of the shoulder joint's breadth, never wider than the arm section under it) lies inside the skin, read as one closed surface (the trunk's pieces and the
+ *   two arms: the sleeves close the armholes);
+ * - the sleeve folds over itself no more than it does today, per animation (`FOLDS`): a fold is a pair of the sleeve's triangles that cross. The old shoulder (a tube pushed into the
+ *   trunk under a dome) has no sleeve and fails the first guard.
  */
-const { buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, DEMO_SEQUENCES, compileSequence, sampleSequence } = pure
-/** Frames per sequence checked (evenly spaced over its duration, both ends included). */
+const { buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, compileSequence, sampleSequence, bodyAnimationsOf } = pure
+/** Frames per animation checked (evenly spaced over its duration, both ends included). */
 const FRAMES = 12
+/** How far a sleeve vertex of the border may lie from the thoracic piece's vertex it continues (metres): float noise of the two nodes' matrices. */
+const SEAM = 1e-6
 /** Directions on the head's sphere: the 26 of a cube's faces, edges and corners. */
 const DIRECTIONS = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => new THREE.Vector3(x, y, z)))).filter((d) => d.lengthSq() > 0).map((d) => d.normalize())
+/**
+ * The most folds of both sleeves together in any frame of an animation, by body and animation, as drawn today: the armpit's columns, where the border's bottom edge meets the arm's
+ * inside pressed against the trunk's side, cross their neighbours over a few millimetres. They may only go down.
+ */
+const FOLDS: Readonly<Record<string, number>> = {}
+const PROBE = process.env.SHOULDER_PROBE
 
-type Solid = { readonly mesh: THREE.Mesh; readonly triangles: Float32Array; readonly box: THREE.Box3 }
-const solidOf = (mesh: THREE.Mesh): Solid => {
-  const position = mesh.geometry.getAttribute('position')
-  const index = mesh.geometry.getIndex()!
-  const triangles = new Float32Array(index.count * 3)
-  for (let k = 0; k < index.count; k++) {
-    const v = index.getX(k)
-    triangles.set([position.getX(v), position.getY(v), position.getZ(v)], k * 3)
-  }
-  mesh.geometry.computeBoundingBox()
-  return { mesh, triangles, box: mesh.geometry.boundingBox!.clone() }
+const named = (root: THREE.Object3D, name: string): THREE.Mesh[] => {
+  const found: THREE.Mesh[] = []
+  root.traverse((object) => {
+    if ((object as THREE.Mesh).isMesh && object.name === name) found.push(object as THREE.Mesh)
+  })
+  return found
 }
-/** A ray direction off every axis, so it never runs along an edge of the lofts' rings. */
+
+/** The world triangles of the meshes, nine numbers each. */
+const worldTriangles = (meshes: readonly THREE.Mesh[], rows?: number): Float64Array => {
+  const out: number[] = []
+  const v = new THREE.Vector3()
+  for (const mesh of meshes) {
+    const position = mesh.geometry.getAttribute('position')
+    const index = mesh.geometry.getIndex()!
+    const count = rows === undefined ? index.count : Math.min(index.count, rows * (mesh.userData.armhole as { around: number }).around * 6)
+    for (let k = 0; k < count; k++) {
+      v.fromBufferAttribute(position, index.getX(k)).applyMatrix4(mesh.matrixWorld)
+      out.push(v.x, v.y, v.z)
+    }
+  }
+  return Float64Array.from(out)
+}
+
+/**
+ * Whether the point is inside the closed, outward-wound surface the triangles make: the winding number of a ray from it, each crossing counted by the side it crosses from (Möller-Trumbore),
+ * is not zero. Not the parity: where the hanging arm rests pressed into the trunk's side the surface passes through itself, and a point in both counts twice.
+ */
 const RAY = new THREE.Vector3(1, 0.0123, 0.0071).normalize()
-const local = new THREE.Vector3()
-const inverse = new THREE.Matrix4()
-const e1 = new THREE.Vector3()
-const e2 = new THREE.Vector3()
-const p = new THREE.Vector3()
-const t = new THREE.Vector3()
-const q = new THREE.Vector3()
-/** Whether the world point is inside the closed piece: an odd number of crossings of the ray from it (Möller-Trumbore). */
-const inside = (solid: Solid, world: THREE.Vector3, side: number): boolean => {
-  local.copy(world).applyMatrix4(inverse.copy(solid.mesh.matrixWorld).invert())
-  if (!solid.box.containsPoint(local)) return false
-  const dir = RAY.clone().setX(RAY.x * side)
-  const tri = solid.triangles
+const inside = (tri: Float64Array, x: number, y: number, z: number): boolean => {
+  const [dx, dy, dz] = [RAY.x, RAY.y, RAY.z]
   let crossings = 0
   for (let k = 0; k < tri.length; k += 9) {
-    e1.set(tri[k + 3]! - tri[k]!, tri[k + 4]! - tri[k + 1]!, tri[k + 5]! - tri[k + 2]!)
-    e2.set(tri[k + 6]! - tri[k]!, tri[k + 7]! - tri[k + 1]!, tri[k + 8]! - tri[k + 2]!)
-    p.crossVectors(dir, e2)
-    const det = e1.dot(p)
+    const e1x = tri[k + 3]! - tri[k]!, e1y = tri[k + 4]! - tri[k + 1]!, e1z = tri[k + 5]! - tri[k + 2]!
+    const e2x = tri[k + 6]! - tri[k]!, e2y = tri[k + 7]! - tri[k + 1]!, e2z = tri[k + 8]! - tri[k + 2]!
+    const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x
+    const det = e1x * px + e1y * py + e1z * pz
     if (Math.abs(det) < 1e-14) continue
-    t.set(local.x - tri[k]!, local.y - tri[k + 1]!, local.z - tri[k + 2]!)
-    const u = t.dot(p) / det
+    const tx = x - tri[k]!, ty = y - tri[k + 1]!, tz = z - tri[k + 2]!
+    const u = (tx * px + ty * py + tz * pz) / det
     if (u < 0 || u > 1) continue
-    q.crossVectors(t, e1)
-    const v = dir.dot(q) / det
-    if (v < 0 || u + v > 1) continue
-    if (e2.dot(q) / det > 0) crossings++
+    const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x
+    const w = (dx * qx + dy * qy + dz * qz) / det
+    if (w < 0 || u + w > 1) continue
+    if ((e2x * qx + e2y * qy + e2z * qz) / det > 0) crossings += det > 0 ? 1 : -1
   }
-  return crossings % 2 === 1
-}
-const named = (root: THREE.Object3D, name: string): THREE.Mesh => {
-  let found: THREE.Mesh | undefined
-  root.traverse((object) => {
-    if ((object as THREE.Mesh).isMesh && object.name === name) found = object as THREE.Mesh
-  })
-  return found!
+  return crossings !== 0
 }
 
-describe('the shoulder of the mannequin', () => {
-  it.each(GRID_ROW.map((body) => [body.id, body] as const))('keeps the humeral head inside the skin and the arm in the trunk in every frame of every demo sequence for "%s"', (_id, body) => {
+/** Pairs of triangles (nine numbers each) that share no corner and cross: an edge of one goes through the other. */
+const folds = (tri: Float64Array): number => {
+  const n = tri.length / 9
+  const corner = (t: number, c: number): THREE.Vector3 => new THREE.Vector3(tri[t * 9 + c * 3], tri[t * 9 + c * 3 + 1], tri[t * 9 + c * 3 + 2])
+  const corners = Array.from({ length: n }, (_, t) => [corner(t, 0), corner(t, 1), corner(t, 2)] as const)
+  const boxes = corners.map((c) => new THREE.Box3().setFromPoints([...c]))
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => boxes[a]!.min.x - boxes[b]!.min.x)
+  const ray = new THREE.Ray()
+  const hit = new THREE.Vector3()
+  const shares = (a: readonly THREE.Vector3[], b: readonly THREE.Vector3[]): boolean => a.some((p) => b.some((q) => p.distanceToSquared(q) < 1e-16))
+  const through = (a: THREE.Vector3, b: THREE.Vector3, t: readonly THREE.Vector3[]): boolean => {
+    const length = a.distanceTo(b)
+    if (length < 1e-9) return false
+    ray.set(a, b.clone().sub(a).normalize())
+    const found = ray.intersectTriangle(t[0]!, t[1]!, t[2]!, false, hit)
+    return found !== null && a.distanceTo(hit) < length - 1e-7 && a.distanceTo(hit) > 1e-7
+  }
+  let count = 0
+  for (let i = 0; i < n; i++) {
+    const s = corners[order[i]!]!
+    const box = boxes[order[i]!]!
+    for (let j = i + 1; j < n; j++) {
+      const other = boxes[order[j]!]!
+      if (other.min.x > box.max.x) break
+      if (!box.intersectsBox(other)) continue
+      const t = corners[order[j]!]!
+      if (shares(s, t)) continue
+      if ([0, 1, 2].some((k) => through(s[k]!, s[(k + 1) % 3]!, t) || through(t[k]!, t[(k + 1) % 3]!, s))) count++
+    }
+  }
+  return count
+}
+
+const BODIES = process.env.SHOULDER_BODIES ? GRID_ROW.filter((body) => process.env.SHOULDER_BODIES!.split(',').includes(body.id)) : GRID_ROW
+
+describe('the shoulder of the mannequin: arm and trunk one surface', () => {
+  it.each(BODIES.map((body) => [body.id, body] as const))('closes the seam, keeps the humeral head in the skin and folds no more than today in every frame of every animation for "%s"', (_id, body) => {
     const skeleton = buildSkeleton(mannequinMeasuresOf(body))
     const mannequin = createMannequin(skeleton, { THREE })
     const posed = createPosedSkeleton(skeleton)
     const S = skeleton.measures.sections
     const e = pure.extentsOf('upperArm', S.upperArm.proximal)
-    const radius = Math.min(S.joints.shoulder, e.x, e.z) / 2
-    const head = radius * Math.cos(Math.PI / RING_SEGMENTS)
-    const trunk = solidOf(named(mannequin.root, 'skin:thoracic'))
-    const sides = (['L', 'R'] as const).map((s) => {
-      const node = mannequin.nodes.get(`shoulder${s}`)!
-      const arm = solidOf(named(node, 'skin:upperArm'))
-      const position = arm.mesh.geometry.getAttribute('position')
-      return { s, side: s === 'L' ? 1 : -1, node, arm, vertices: Array.from({ length: position.count }, (_, v) => new THREE.Vector3().fromBufferAttribute(position, v)) }
-    })
+    const head = Math.min(S.joints.shoulder, e.x, e.z) / 2
+    const thoracic = named(mannequin.root, 'skin:thoracic')[0]!
+    const arms = named(mannequin.root, 'skin:upperArm')
+    expect(arms).toHaveLength(2)
+    const closed = [...named(mannequin.root, 'skin:pelvis'), thoracic, ...arms]
+    const open: string[] = []
     const exposed: string[] = []
-    const apart: string[] = []
+    const seen: Record<string, number> = {}
+    const a = new THREE.Vector3()
+    const b = new THREE.Vector3()
     const centre = new THREE.Vector3()
-    const point = new THREE.Vector3()
-    const check = (label: string, pose: Float64Array): void => {
+    const check = (animation: string, label: string, pose: Float64Array): void => {
       poseSkeleton(skeleton, pose, posed)
       mannequin.apply(posed)
       mannequin.root.updateMatrixWorld(true)
-      for (const { s, side, node, arm, vertices } of sides) {
-        node.getWorldPosition(centre)
-        const out = DIRECTIONS.filter((d) => {
-          point.copy(d).multiplyScalar(head).add(centre)
-          return !inside(arm, point, side) && !inside(trunk, point, side)
-        })
-        if (out.length) exposed.push(`${label} ${s}: ${out.length} of ${DIRECTIONS.length} points of the head outside the skin`)
-        const into = vertices.some((v) => inside(trunk, point.copy(v).applyMatrix4(arm.mesh.matrixWorld), side))
-        if (!into) apart.push(`${label} ${s}`)
+      const trunkPosition = thoracic.geometry.getAttribute('position')
+      let gap = 0
+      for (const arm of arms) {
+        const { border } = arm.userData.armhole as { border: Uint32Array }
+        const position = arm.geometry.getAttribute('position')
+        for (let q = 0; q < border.length; q++) {
+          a.fromBufferAttribute(position, q).applyMatrix4(arm.matrixWorld)
+          b.fromBufferAttribute(trunkPosition, border[q]!).applyMatrix4(thoracic.matrixWorld)
+          gap = Math.max(gap, a.distanceTo(b))
+        }
       }
+      if (gap > SEAM) open.push(`${animation} ${label}: ${(gap * 1000).toFixed(3)} mm`)
+      const surface = worldTriangles(closed)
+      for (const s of ['L', 'R']) {
+        mannequin.nodes.get(`shoulder${s}`)!.getWorldPosition(centre)
+        const out = DIRECTIONS.filter((d) => !inside(surface, centre.x + d.x * head, centre.y + d.y * head, centre.z + d.z * head)).length
+        if (out) exposed.push(`${animation} ${label} ${s}: ${out} of ${DIRECTIONS.length} points of the head outside the skin`)
+      }
+      const rows = (arms[0]!.userData.armhole as { rows: number }).rows + 1
+      const count = arms.reduce((sum, arm) => sum + folds(worldTriangles([arm], rows)), 0)
+      seen[animation] = Math.max(seen[animation] ?? 0, count)
     }
-    check('rest', createPose(skeleton))
-    for (const sequence of DEMO_SEQUENCES) {
-      const compiled = compileSequence(skeleton, sequence)
+    check('rest', 'rest', createPose(skeleton))
+    for (const animation of bodyAnimationsOf(skeleton)) {
+      const compiled = compileSequence(skeleton, animation)
       for (let f = 0; f <= FRAMES; f++) {
         const pose = createPose(skeleton)
         sampleSequence(compiled, (f / FRAMES) * compiled.sequence.duration, pose)
-        check(`${sequence.id} frame ${f}`, pose)
+        check(animation.id, `frame ${f}`, pose)
       }
     }
+    if (PROBE) console.log('FOLDS', body.id, JSON.stringify(seen))
+    expect(open.slice(0, 8), `${open.length} open`).toEqual([])
     expect(exposed.slice(0, 8), `${exposed.length} exposed`).toEqual([])
-    expect(apart.slice(0, 8), `${apart.length} apart`).toEqual([])
+    const more = Object.entries(seen).filter(([id, count]) => count > (FOLDS[`${body.id} ${id}`] ?? 0)).map(([id, count]) => `${id}: ${count} > ${FOLDS[`${body.id} ${id}`] ?? 0}`)
+    expect(more).toEqual([])
     mannequin.dispose()
   })
 })

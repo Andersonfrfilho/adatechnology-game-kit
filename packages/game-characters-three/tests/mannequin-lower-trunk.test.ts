@@ -258,16 +258,20 @@ describe('lower trunk: one closed branching surface', () => {
     const arms = named(mannequin, 'skin:upperArm')
     expect(arms).toHaveLength(2)
     show(poses[0]![1])
-    const restNormals = normalsOf(joinedTrunk(piece, thoracic, arms))
+    const restNormals = normalsOf(joinedTrunk(piece, thoracic))
     for (const [label, pose] of poses) {
       show(pose)
       // closed with the thoracic piece, which carries the skin on from the lower trunk's open top, and the two arms, which carry it on from the armholes
-      const trunk = joinedTrunk(piece, thoracic, arms)
+      const closed = joinedTrunk(piece, thoracic, arms)
+      expect(openEdges(welded(closed).triangles), `${label}: edges not in exactly two opposite triangles`).toEqual([])
+      closed.geometry.dispose()
+      // the trunk's own surface turns and crosses nowhere (the hanging arm rests on its side, pressed into it by the soft tissue its rest angle allows: the arms' own guards are in
+      // tests/mannequin-shoulder.test.ts)
+      const trunk = joinedTrunk(piece, thoracic)
       const turned = turnedInside(trunk, restNormals)
       if (process.env.LOWER_TABLE && turned) console.log(`TURNED ${body.id} ${label} ${turned}`)
       expect(turned, `${label}: triangles turned by more than a quarter turn that face into the body (known: ${KNOWN_TURNED[`${body.id} ${label}`]?.[1] ?? 'none'})`).toBe(KNOWN_TURNED[`${body.id} ${label}`]?.[0] ?? 0)
       const { points, triangles } = welded(trunk)
-      expect(openEdges(triangles), `${label}: edges not in exactly two opposite triangles`).toEqual([])
       expect(crossings(points, triangles), `${label}: crossing triangles`).toBe(0)
       trunk.geometry.dispose()
     }
