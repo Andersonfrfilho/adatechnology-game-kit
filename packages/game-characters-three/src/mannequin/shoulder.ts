@@ -84,8 +84,7 @@ type Side = {
   readonly around: number
   /** The border's vertices in the thoracic piece, in the order of the piece's columns. */
   readonly border: Uint32Array
-  /** The border's rest positions and the tangents across it into the hole (thoracic frame), and the thoracic piece's one-sided normals there (rest). */
-  readonly borderRest: Float64Array
+  /** The tangents across the border into the hole (thoracic frame), and the thoracic piece's one-sided normals there (rest). */
   readonly tangent: Float64Array
   readonly borderNormal: Float64Array
   /** The arm's direction down its axis at `A` (shoulder frame). */
@@ -229,13 +228,9 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
       sy += y / l
       sz += z / l
     }
-    const borderRest = new Float64Array(around * 3)
     const borderNormal = new Float64Array(around * 3)
     border.forEach((v, q) => {
-      for (let c = 0; c < 3; c++) {
-        borderRest[q * 3 + c] = P[v * 3 + c]!
-        borderNormal[q * 3 + c] = thoracicNormals[v * 3 + c]!
-      }
+      for (let c = 0; c < 3; c++) borderNormal[q * 3 + c] = thoracicNormals[v * 3 + c]!
     })
 
     // ---- the arm: the ring A at the armpit's height (a share of the arm's length below the joint) and the rings under it, each with the border's count of vertices. Each edge of
@@ -333,7 +328,7 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
     mask.fill(1, 0, (SLEEVE_ROWS + 1) * around)
     // the outside's columns (the top edge's, round to the corners) arrive from over the head: the ring A's depth under the joint and the head's radius, by how far out the column faces
     const deltoid = Float64Array.from(angles, (angle) => Math.max(0, side.sign * Math.sin(angle)) * (dA + side.head))
-    return { mesh, node: side.node, head: side.head, deltoid, around, border: Uint32Array.from(border), borderRest, tangent, borderNormal, axis, p0: new Float64Array(around * 3), t0: new Float64Array(around * 3), affected, triangles, mask, scratch: new Float64Array((SLEEVE_ROWS - 3) * around * 3) }
+    return { mesh, node: side.node, head: side.head, deltoid, around, border: Uint32Array.from(border), tangent, borderNormal, axis, p0: new Float64Array(around * 3), t0: new Float64Array(around * 3), affected, triangles, mask, scratch: new Float64Array((SLEEVE_ROWS - 3) * around * 3) }
   })
 
   // every transform the sleeves read each frame is made here, once
@@ -374,16 +369,18 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
       e[c * 4 + 2] = r20 * x + r21 * y + r22 * z
       e[c * 4 + 3] = w
     }
-    const { around, borderRest, tangent, p0, t0, axis } = side
+    const { around, border, tangent, p0, t0, axis } = side
     const attribute = side.mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute
     const out = attribute.array as Float32Array
     const ux = axis[0]!
     const uy = axis[1]!
     const uz = axis[2]!
     for (let q = 0; q < around; q++) {
-      const x = borderRest[q * 3]!
-      const y = borderRest[q * 3 + 1]!
-      const z = borderRest[q * 3 + 2]!
+      // the border as the thoracic piece holds it now (the jaw's follow reaches the top edge's skin under the neck)
+      const b = border[q]! * 3
+      const x = P[b]!
+      const y = P[b + 1]!
+      const z = P[b + 2]!
       p0[q * 3] = e[0]! * x + e[4]! * y + e[8]! * z + e[12]!
       p0[q * 3 + 1] = e[1]! * x + e[5]! * y + e[9]! * z + e[13]!
       p0[q * 3 + 2] = e[2]! * x + e[6]! * y + e[10]! * z + e[14]!
@@ -393,6 +390,8 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
       t0[q * 3] = e[0]! * tx + e[4]! * ty + e[8]! * tz
       t0[q * 3 + 1] = e[1]! * tx + e[5]! * ty + e[9]! * tz
       t0[q * 3 + 2] = e[2]! * tx + e[6]! * ty + e[10]! * tz
+    }
+    for (let q = 0; q < around; q++) {
       // the ring A's vertex of this column (fixed in the shoulder's frame)
       const a = (SLEEVE_ROWS * around + q) * 3
       const ax = out[a]!
