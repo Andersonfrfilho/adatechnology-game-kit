@@ -41,9 +41,11 @@ export const ORGAN_COLORS: Readonly<Record<string, number>> = {
 /**
  * Breathing, ready and not animated (`setBreath`, 0 at the end of a quiet breath out): at a full quiet breath in the diaphragm's dome goes down by its excursion and the lungs'
  * bases with it, the share of the move falling to nothing at their apices. Boussuges A, Gole Y, Blanc P (2009), Diaphragmatic motion studied by M-mode ultrasonography: methods,
- * reproducibility, and normal values, Chest 135(2):391-400, doi:10.1378/chest.08-1541 (abstract): quiet breathing, 1.8 cm in men and 1.6 cm in women.
+ * reproducibility, and normal values, Chest 135(2):391-400, doi:10.1378/chest.08-1541, PMID 19017880. Its abstract gives, for quiet breathing, only the lower limit of normal
+ * ("close to 0.9 cm for women and 1 cm for men"); the mean is in the full text, which was not opened, so the breath stays at that floor (the 1.8 and 1.6 cm the abstract also
+ * gives are the floor of a voluntary sniff, not of a quiet breath).
  */
-const EXCURSION = { male: 0.018, female: 0.016 } as const
+const EXCURSION = { male: 0.01, female: 0.009 } as const
 
 const isOrganMass = (organ: string): organ is OrganMassId => (ORGAN_MASS_IDS as readonly string[]).includes(organ)
 

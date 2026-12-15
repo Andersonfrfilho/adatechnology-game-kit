@@ -80,5 +80,7 @@ export type AnatomyAsset = {
   readonly groups: Readonly<Record<string, AnatomyGroup>>
   readonly pieces: readonly AnatomyPiece[]
   readonly organs?: Readonly<Record<string, AnatomyOrgan>>
+  /** How far BodyParts3D's own organs run into each other as the asset keeps them (`a|b`, a's points in b, millimetres; tools/anatomy-asset/src/overlap.ts). */
+  readonly organOverlapsMm?: Readonly<Record<string, number>>
   readonly bytes: number
 }

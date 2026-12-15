@@ -191,17 +191,19 @@ describe('anatomy: the organ level', () => {
       }
       mannequin.dispose()
     }
+    // two organs may run into each other as far as BodyParts3D's own do, plus the tolerance: the source's overlap is the source's (the asset carries it), the ledger what the kit adds
+    const fromSource = (key: string): number => (ANATOMY_ASSET.organOverlapsMm?.[key] ?? 0) + ledger.toleranceMm
     const sorted = (m: Map<string, { mm: number }>): Record<string, number> =>
-      Object.fromEntries([...m].filter(([, v]) => v.mm > ledger.toleranceMm).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, Math.ceil(v.mm * 2) / 2]))
+      Object.fromEntries([...m].filter(([k, v]) => v.mm > (m === organs ? fromSource(k) : ledger.toleranceMm)).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, Math.ceil(v.mm * 2) / 2]))
     if (process.env.UPDATE_ANATOMY_LEDGER === '1') {
       writeFileSync(LEDGER, `${JSON.stringify({ ...ledger, skin: sorted(skin), bones: sorted(bones), organs: sorted(organs) }, null, 2)}\n`)
       writeFileSync(join(process.cwd(), '../../.omc/anatomy-organ-measured.json'), `${JSON.stringify({ skin: Object.fromEntries(skin), bones: Object.fromEntries(bones), organs: Object.fromEntries(organs) }, null, 2)}\n`)
     }
     const over = (kind: string, measured: Map<string, { mm: number; where: string }>, allowed: Readonly<Record<string, number>>): string[] =>
-      [...measured].filter(([key, m]) => m.mm > Math.max(ledger.toleranceMm, allowed[key] ?? 0)).map(([key, m]) => `${kind} ${key}: ${m.mm.toFixed(1)} mm (${m.where})`)
+      [...measured].filter(([key, m]) => m.mm > Math.max(kind === 'organ' ? fromSource(key) : ledger.toleranceMm, allowed[key] ?? 0)).map(([key, m]) => `${kind} ${key}: ${m.mm.toFixed(1)} mm (${m.where})`)
     expect([...over('skin', skin, ledger.skin), ...over('bone', bones, ledger.bones), ...over('organ', organs, ledger.organs)], 'beyond the tolerance and the ledger').toEqual([])
     const stale = (kind: string, measured: Map<string, { mm: number }>, allowed: Readonly<Record<string, number>>): string[] =>
-      Object.entries(allowed).filter(([key, mm]) => (measured.get(key)?.mm ?? 0) < Math.max(ledger.toleranceMm, mm - 1)).map(([key, mm]) => `${kind} ${key}: ledger ${mm}, measured ${(measured.get(key)?.mm ?? 0).toFixed(1)}`)
+      Object.entries(allowed).filter(([key, mm]) => (measured.get(key)?.mm ?? 0) < Math.max(kind === 'organ' ? fromSource(key) : ledger.toleranceMm, mm - 1)).map(([key, mm]) => `${kind} ${key}: ledger ${mm}, measured ${(measured.get(key)?.mm ?? 0).toFixed(1)}`)
     expect([...stale('skin', skin, ledger.skin), ...stale('bone', bones, ledger.bones), ...stale('organ', organs, ledger.organs)], 'ledger entries larger than needed (UPDATE_ANATOMY_LEDGER=1 lowers them)').toEqual([])
     const keys = [...Object.keys(ledger.skin), ...Object.keys(ledger.bones), ...Object.keys(ledger.organs)]
     for (const key of keys) expect(Object.keys(ledger.why).some((group) => group.split(',').includes(key)), `${key}: the ledger says why`).toBe(true)
@@ -257,8 +259,8 @@ describe('anatomy: the organ level', () => {
       }
       return most
     }
-    expect(dropOf('diaphragm')).toBeCloseTo(0.018, 3)
-    expect(dropOf('lung_right_lower')).toBeGreaterThan(0.01)
+    expect(dropOf('diaphragm'), 'the floor of a quiet breath in men (Boussuges 2009)').toBeCloseTo(0.01, 3)
+    expect(dropOf('lung_right_lower')).toBeGreaterThan(0.005)
     expect(dropOf('liver'), 'the breath moves the diaphragm and the lungs only').toBe(0)
     mannequin.setBreath(0)
     applyPose(skeleton, mannequin, REST)

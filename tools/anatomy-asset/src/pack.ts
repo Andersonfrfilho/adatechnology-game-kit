@@ -267,12 +267,20 @@ export const packAsset = async ({ parts, pieces, landmarks, organVolumes, out }:
   }
   // the muscles are reduced where they lie, all of them before any is written: the faces of one lying flush on another's are parted first (separate.ts)
   const muscles = new Map<string, Awaited<ReturnType<typeof reduce>>>()
-  for (const part of parts) if (isSkinned(part)) muscles.set(part.id, await reduce(sourceOf(part), pieces.get(part.id)!.indices, trianglesOf(part)))
+  for (const part of parts) if (part.layer === 'muscle') muscles.set(part.id, await reduce(sourceOf(part), pieces.get(part.id)!.indices, trianglesOf(part)))
   const parted = separateFlush(parts.filter((p) => p.layer === 'muscle').map((p) => muscles.get(p.id)!))
-  const partedOrgans = separateFlush(parts.filter(isOrgan).map((p) => muscles.get(p.id)!))
-  const byOrgan = new Map<string, Awaited<ReturnType<typeof reduce>>[]>()
-  for (const p of parts.filter(isOrgan)) byOrgan.set(p.organ, [...(byOrgan.get(p.organ) ?? []), muscles.get(p.id)!])
-  const sourceOverlapsMm = organOverlaps(byOrgan)
+  // the organs are reduced only after the bones and the muscles: meshoptimizer 0.18's WebAssembly simplifier gives a piece a slightly different result (0.15 mm on the
+  // frontal) depending on the calls made before it, so reducing the organs first moved the skull the skeleton's skin ledger measures; this order keeps every earlier piece as it was
+  let partedOrgans: ReturnType<typeof separateFlush> | undefined
+  let sourceOverlapsMm: ReturnType<typeof organOverlaps> = {}
+  const reduceOrgans = async (): Promise<void> => {
+    const organs = parts.filter(isOrgan)
+    for (const part of organs) muscles.set(part.id, await reduce(sourceOf(part), pieces.get(part.id)!.indices, trianglesOf(part)))
+    partedOrgans = separateFlush(organs.map((p) => muscles.get(p.id)!))
+    const byOrgan = new Map<string, Awaited<ReturnType<typeof reduce>>[]>()
+    for (const p of organs) byOrgan.set(p.organ, [...(byOrgan.get(p.organ) ?? []), muscles.get(p.id)!])
+    sourceOverlapsMm = organOverlaps(byOrgan)
+  }
   const chunks: Uint8Array[] = []
   let offset = 0
   const written: AnatomyPiece[] = []
@@ -282,6 +290,7 @@ export const packAsset = async ({ parts, pieces, landmarks, organVolumes, out }:
     const mesh = pieces.get(part.id)!
     const frame: GroupFrame = landmarks.frames[part.group]
     const muscle = isSkinned(part) ? part : undefined
+    if (isOrgan(part) && !muscles.has(part.id)) await reduceOrgans()
     const source = muscle ? new Float64Array(0) : sourceOf(part)
     // a muscle is reduced where it lies (its shares are measured on the kept vertices), a bone in its frame
     const toLocal = (world: Float64Array): Float64Array => {
@@ -363,7 +372,7 @@ export const packAsset = async ({ parts, pieces, landmarks, organVolumes, out }:
       return [organ, { sourceVolume: round(weighed, 9), drawnVolume: round(drawn, 9) }]
     }),
   )
-  const asset: AnatomyAsset = { version: 1, source: SOURCE, groups, pieces: written, organs, bytes: data.byteLength }
+  const asset: AnatomyAsset = { version: 1, source: SOURCE, groups, pieces: written, organs, organOverlapsMm: sourceOverlapsMm, bytes: data.byteLength }
   writeFileSync(
     out,
     [

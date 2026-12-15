@@ -3,7 +3,7 @@
 Pedido do dono (2026-12-14), para a sala do boneco anatômico (`mannequin_area`): "testes de níveis do corpo, como mostrar esqueleto (ossos) e órgãos, não existe; seria um range de níveis".
 Em 2026-12-15 o dono decidiu: anatomia real, não "parecida" (§1), com as malhas do **BodyParts3D** (DBCLS), em três PRs: ossos, músculos, órgãos.
 
-**Estado: o nível de ossos está feito (PR 1) e o de músculos também (PR 2). Órgãos (PR 3) seguem o plano abaixo.** Este arquivo deixou de ser rascunho: é o registro do que foi feito.
+**Estado: os níveis de ossos (PR 1), músculos (PR 2) e órgãos (PR 3) estão feitos.** Este arquivo deixou de ser rascunho: é o registro do que foi feito.
 
 ## O que foi feito (PR 1: ossos de verdade)
 
@@ -98,6 +98,45 @@ crédito da 3.0. `mannequin-alloc` roda com o nível de músculos ligado. O cust
   lascas de 5 a 40 mm², a menos de 1 mm, que o registro de cada corpo faz onde uma lâmina fina passa entre dois mapas de grupo. O §13 pede zero para peça nova: está no
   livro como dívida, não como tolerância.
 - **Músculos fora da pele.** Os maiores ficam no ombro e na escápula (até 34 mm), pela mesma simplificação do ombro dos ossos. Devem descer com o PR do ombro.
+
+## O que foi feito (PR 3: órgãos de verdade)
+
+- **Malhas.** Do BodyParts3D, escolhidos pelo id FMA (`tools/anatomy-asset/src/parts.ts`, `ORGANS`): encéfalo (giros, cerebelo, ponte, bulbo e mesencéfalo da PART-OF 4.0), coração (parede, FMA7274),
+  os cinco lobos dos pulmões (dois à esquerda, três à direita), traqueia e brônquios principais, esôfago, diafragma, fígado, estômago, baço (IS-A), pâncreas, rins, duodeno, jejuno, íleo,
+  cólons ascendente, transverso e descendente, reto, bexiga e próstata. A 4.0 não tem superfície fechada dos lobos dos pulmões, do fígado, da parede do coração, do jejuno e do íleo:
+  vêm da **3.0**, alinhada à 4.0 por uma semelhança ajustada só nos ossos axiais (5,2 mm de erro, escala 0,981).
+- **Falta: útero e ovários.** O BodyParts3D é um corpo masculino; nem a 4.0 (PART-OF e IS-A) nem a 3.0 têm útero ou ovários. A massa deles está em `organ-mass.json` (ICRP 89), mas não
+  há malha de fonte aberta compatível: a mulher fica sem órgão reprodutor desenhado (a próstata só aparece no homem). Não foi inventado.
+- **Massa.** `organMassOf` (`game-characters`, dados em `organ-mass.json`): ICRP 89, Tabela 2.8, por sexo e nas idades da tabela (recém-nascido, 1, 5, 10, 15 anos e adulto), lida em
+  Lee et al. 2010, *Phys Med Biol* 55(2):339, Tabela 5 (PMC2800036), que dá a massa do fantasma e a diferença para a ICRP: a ICRP é massa / (1 + diferença). O PDF da ICRP não abriu.
+  Cada órgão é escalado em volta do próprio centro, depois do registro, até o volume da massa na densidade do tecido (a parte desenhada sobre a parte pesada, quando o BodyParts3D
+  desenha só a superfície). Diafragma, traqueia e brônquios não são pesados.
+- **Como seguem o corpo.** Como os músculos (`anatomy/muscles.ts`, agora `buildSkinned` para as duas camadas): cada vértice entre dois níveis da coluna (crânio, pescoço, tórax,
+  lombar, pelve). Uma malha e uma chamada de desenho para todos os órgãos; cor por tecido no vértice sob um `MeshPhysicalMaterial` (rugosidade 0,5, verniz e brilho de veludo de leve
+  no lugar da subsuperfície).
+- **Respiração.** `setBreath(0..1)`: o domo do diafragma desce e as bases dos pulmões com ele, sem animar. Excursão no limite inferior do normal da respiração calma, 1,0 cm no homem
+  e 0,9 cm na mulher (Boussuges et al. 2009, *Chest* 135(2):391, PMID 19017880, resumo); a média do artigo não foi lida.
+- **Raiz achada no registro do tórax.** O perfil da pele do tronco do BodyParts3D contava os braços encostados como largura do tronco (escala de 0,677 no tórax): os órgãos do peito
+  entravam com dois terços do volume e a escala da ICRP os empurrava para fora. `armFree` (`tools/anatomy-asset/src/landmarks.ts`) mede a largura onde o braço encosta pela caixa
+  torácica mais as partes moles; os livros dos ossos e dos músculos desceram com isso (escápula 25,5 → 24,5 mm, deltoide, trapézio, romboides), menos o grande dorsal (+1 mm na
+  adolescente) e uma lasca a mais no z-fighting do homem andando, registrados com o porquê.
+- **Ordem da redução.** O simplificador do meshoptimizer 0.18 (WebAssembly) dá à mesma peça um resultado diferente conforme as chamadas feitas antes: reduzir os órgãos primeiro
+  mexia 0,15 mm no crânio. Os órgãos são reduzidos depois dos ossos e dos músculos, que ficam iguais aos de antes.
+
+### Testes (CI, `anatomy-organs.test.ts`)
+
+Monta só quando o nível aparece; todos os órgãos nos corpos da grade, a próstata só no homem, uma chamada de desenho; a massa de cada órgão bate com a ICRP 89 a 1 % em nove corpos
+(homem, mulher, criança, idosos, magra, cheio, forte, adolescente); o fígado e o coração da criança e da mulher menores que os do homem; dentro da pele, sem atravessar osso e sem
+entrar em outro órgão além da tolerância de 3 mm e do quanto o próprio BodyParts3D sobrepõe (no asset, `organOverlapsMm`), com o livro `anatomy-organ-ledger.json`, que só desce e diz
+o porquê; seguem o tronco curvado; respiração; z-fighting contra o livro; `dispose`; crédito da 3.0.
+
+### Dívidas abertas
+
+- **Órgãos que crescem uns nos outros.** Escalado sozinho à massa da ICRP, um órgão entra no vizinho (rins no fígado e no baço até 20 mm, ponta do coração no fígado pela cúpula do
+  diafragma). Falta empacotar os órgãos crescidos uns contra os outros.
+- **Cabeça da criança.** O encéfalo da criança de 6 anos na massa da ICRP sai até 14 mm pela coroa: o crânio do kit para essa idade tem 86 a 88 % do comprimento do adulto, e a
+  cabeça real perto de 89 % de circunferência. A correção é a proporção da cabeça da criança no corpo, não o encéfalo.
+- **Útero e ovários**, sem malha (acima).
 
 ## Níveis como dado (já pronto no slider)
 

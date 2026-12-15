@@ -8,7 +8,7 @@
   },
   "pieces": {
     "calcaneus": 11,
-    "clavicle": 19,
+    "clavicle": 18.5,
     "fibula": 8,
     "hip_bone": 7.5,
     "metatarsal_first": 7,
@@ -19,7 +19,7 @@
     "patella": 5,
     "pisiform": 8,
     "radius": 5.5,
-    "scapula": 25.5,
+    "scapula": 24.5,
     "talus": 11,
     "temporal": 5.5,
     "toe_big_distal": 6,
