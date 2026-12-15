@@ -58,7 +58,11 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           else if (tp === 'shower_door') tagObject(id, [g], 'tempered_glass', null, { holdOn: 'wall', holdJoint: 'hinge', holdReach: SHOWER_DOOR_REACH, mass: 25 });
           else if (tp === 'gate_leaf' || tp === 'mailbox_door') tagObject(id, [g], 'steel', null, { holdOn: 'wall', holdJoint: 'hinge', mass: 30 });
         }
-        for (const def of shared.inter.defs.values()) { if (!def.outer) continue; if (/^gate/.test(def.kind)) tagObject(def.name, [def.outer], 'steel', null, { holdOn: 'wall', holdJoint: def.kind === 'gate_sliding' ? 'slide' : 'hinge', mass: 80, tags: ['gate'] }); else if (def.kind === 'swing' || def.kind === 'drawer') tagObject(def.name, [def.outer], 'mdf', null, { holdOn: 'floor', holdJoint: def.kind === 'drawer' ? 'slide' : 'hinge', mass: 6 }); }
+        for (const def of shared.inter.defs.values()) { if (!def.outer) continue;
+          // a gate's leaf hangs on what `lot/gates` says it needs (the Visor's on the wall beside it); a piston is fixed to its pillar
+          const hung = def.gate && shared.ctx.gateHangs?.get(def.gate.id);
+          if (def.kind === 'strut') tagObject(def.name, [def.outer], 'steel', null, { holder: def.holder, holdJoint: 'hinge', mass: 4, tags: ['gate_strut'] });
+          else if (/^gate/.test(def.kind)) tagObject(def.name, [def.outer], 'steel', null, { ...(hung ? { hungOn: hung } : { holdOn: 'wall' }), holdJoint: def.kind === 'gate_sliding' ? 'slide' : 'hinge', mass: 80, tags: ['gate'] }); else if (def.kind === 'swing' || def.kind === 'drawer') tagObject(def.name, [def.outer], 'mdf', null, { holdOn: 'floor', holdJoint: def.kind === 'drawer' ? 'slide' : 'hinge', mass: 6 }); }
       }
   /**
    * A patch of a pitched roof's covering laid where the house draws its tiles: the structure lays it on its own slope (its pitch, from the plate), and the
@@ -201,8 +205,9 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
         for (const [id, pc] of shared.ctx.pieces) { // tagged pieces that do not come from the plan: windows, doors, tank, pipes, wiring, cylinder, walls
           if (byId.has(id) || panelIds.has(id) || !meshes.has(id)) continue;
           const b = box3(id); if (!b) continue; const vol = Math.max(1e-6, (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]));
-          const p: HouseStructurePart = { id, role: 'none', material: pc.mat, aabb: [b[0], b[2], b[3], b[5]], y0: b[1], y1: b[4], floor: pc.floor != null ? pc.floor : floorAtY(b[1] + 0.1), mass: pc.mass != null ? pc.mass : Math.max(0.5, vol * (DENSITY[pc.mat] || 800) * (pc.fill != null ? pc.fill as number : 0.15)), meshes: meshes.get(id)!.length, extra: true } as HouseStructurePart;
-          for (const k of ['contains', 'explodes', 'tags', 'form', 'thickness', 'fill', 'units', 'aperture', 'sleeves', 'holder', 'holdOn', 'holdJoint', 'holdReach', 'restsOn', 'embedment', 'hostedIn', 'chain', 'tears', 'face', 'bar', 'fixedTo']) if (pc[k] != null) p[k] = pc[k];
+          // what needs its supports (`hungOn`) or is one of them (`carries`) takes part in the load path: only a structural part waits for a required support
+          const p: HouseStructurePart = { id, role: pc.hungOn || pc.carries ? 'beam' : 'none', material: pc.mat, aabb: [b[0], b[2], b[3], b[5]], y0: b[1], y1: b[4], floor: pc.floor != null ? pc.floor : floorAtY(b[1] + 0.1), mass: pc.mass != null ? pc.mass : Math.max(0.5, vol * (DENSITY[pc.mat] || 800) * (pc.fill != null ? pc.fill as number : 0.15)), meshes: meshes.get(id)!.length, extra: true } as HouseStructurePart;
+          for (const k of ['contains', 'explodes', 'tags', 'form', 'thickness', 'fill', 'units', 'aperture', 'sleeves', 'holder', 'hungOn', 'carries', 'holdOn', 'holdJoint', 'holdReach', 'restsOn', 'embedment', 'hostedIn', 'chain', 'tears', 'face', 'bar', 'fixedTo']) if (pc[k] != null) p[k] = pc[k];
           parts.push(p); byId.set(id, p);
         }
         for (const { def, t } of opened) { def.t = t; K.applyPiece(def); }
@@ -262,7 +267,14 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           // (the stretches of one run are also joined to the one before it: one that a hole frees from its host still hangs by them)
           const chained = (Array.isArray(p.chain) ? p.chain as string[] : []).filter(next => byId.has(next));
           for (const next of chained) supports.push({ part: p.id, on: next, joint: 'glue', bears: false, extra: true });
-          if (p.holder === 'ground') { supports.push(toGround(p)); continue; }
+          if (Array.isArray(p.hungOn)) {
+            const needed = p.hungOn as string[];
+            for (const on of needed) if (byId.has(on)) supports.push({ part: p.id, on, joint: p.holdJoint ?? 'clip', required: on, extra: true });
+            if (!needed.every(on => byId.has(on))) unheld.push(p.id);
+            continue;
+          }
+          // (one that carries others bears on the ground: it is a step of their load path, not only tied to it)
+          if (p.holder === 'ground') { const { bears, ...tie } = toGround(p); supports.push(p.carries ? tie : { ...tie, bears }); continue; }
           if (typeof p.holder === 'string' && (byId.has(p.holder) || panelIds.has(p.holder))) { supports.push({ part: p.id, on: p.holder, joint: p.holdJoint ?? 'clip', bears: false, extra: true, ...(p.tears ? { tears: true as const } : {}) }); continue; }
           // a holder that was never built (a pole the kit draws, one left out) holds nothing: reported, never a loose piece at the start
           if (typeof p.holder === 'string') { unheld.push(p.id); continue; }

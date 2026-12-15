@@ -195,7 +195,24 @@ export interface InteractivePiece {
   axis?: 'x' | 'y' | 'z'
   /** The item that opens it. */
   item?: InteractiveItem
+  /** Pieces that move with this one (the pistons of a tilt-up gate): `applyPiece` takes them to the same `t`. */
+  struts?: InteractivePiece[]
+  /** A piston: its ends and the axle of the leaf it holds (`interaction/struts`). */
+  strut?: PistonPose
+  /** The part of the structure this piece is fixed to: it falls with it. */
+  holder?: string
   damageable?: Damageable
+}
+
+/** A piston of a tilt-up gate: from its end on the pillar (`base`, [y, z]) to its end on the leaf, `arm` = [y, z] of it from the leaf's `axle` when closed. */
+export interface PistonPose {
+  base: readonly [number, number]
+  axle: readonly [number, number]
+  arm: readonly [number, number]
+  /** The leaf's turn when open, radians. */
+  angle: number
+  /** The rod slides out of the tube; the tube only turns. */
+  rod: boolean
 }
 
 /** What `definePiece` takes: the piece without its name, meshes and position, which it fills. */
@@ -733,6 +750,8 @@ export interface BuildContext {
   lotWalls: Aabb[]
   /** The structure's parts of the lot's wall and its supports; kept out of `structureIndex`, which is the house's. */
   lotStructure: { readonly parts: readonly StructurePart[]; readonly supports: readonly Support[] }
+  /** What each lot gate hangs on or stands on (`lot/gates`): it stays while every one of them does. */
+  gateHangs?: Map<string, readonly string[]>
   /** How far along its wall each box of a switch or an outlet was moved off a wall's end ([du, dv], outside the Visor's scene): its chase in the masonry moves with it. */
   wallBoxShifts?: Map<object, readonly [number, number]>
   /** The boxes of the eaves laid so far (soffits, fascias and bands of the roof's covers, outside the Visor's eave): a later cover's eave keeps out of them. */
