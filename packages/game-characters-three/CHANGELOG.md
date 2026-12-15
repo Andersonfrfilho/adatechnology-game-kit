@@ -1,5 +1,43 @@
 # @adatechnology/game-characters-three
 
+## 0.25.0
+
+### Minor Changes
+
+- be38f00: Cortes de cabelo do boneco novo, cada um com quem o usa.
+
+  - Tabela tipada de cortes (`HAIR_CUTS`): curto masculino com degradê, comprido solto, rabo de cavalo, coque, chanel, infantil curto, infantil com marias-chiquinhas, careca, calvície masculina (Norwood 3 e 6) e crespo/afro volumoso. Cada corte lista quem o usa (`male`, `female`, `child` ou `any`); `hairCutsFor` filtra e `defaultHairOf` dá o corte do corpo pelo sexo e pela idade. Os ids antigos (`short`, `medium`, `long`, `tied`) saíram.
+  - A sala do boneco oferece só os cortes que cabem no corpo escolhido e a fileira veste cada corpo com o corte do seu sexo e da sua idade.
+  - A linha do cabelo desce até a costeleta, no meio da orelha (Farkas, 1994), sem passar do plano dos olhos.
+  - Rabo de cavalo que afina para a ponta, com seção achatada e mechas; coque e marias-chiquinhas; a calota ganha mechas irregulares, risca e a espiral da coroa.
+  - O cabelo que pende cai com a gravidade quando a cabeça abaixa (corrente de mechas por quadro, sem alocação: a gravidade entra e a última usada ficam em `Float64Array`, não em argumentos nem em variáveis do fechamento, que alocavam 32 B por chamada já otimizada e mais até lá).
+
+- de8c3e4: Variações de corpo na sala do boneco: grupos de corpos e testes na grade.
+
+  - `anthropometry.json` ganha `body.variants` com as estaturas de fonte: P5/P95 do ANSUR II por sexo (altura baixa e alta), adolescente de 15 anos (CDC 2000 P50), perda de altura do idoso (Sorkin 1999) e a perda de músculo com a idade (Mitchell 2012).
+  - Sala do boneco: seletor de grupo de corpos (atual, alturas, idades, gordura, músculo) que troca a fileira; cada grupo tem os extremos e o meio do seu eixo. A fileira padrão não muda. Corpos novos: baixa e alta (f/m), adolescente, idoso, androide e ginoide, músculo fraco.
+  - `mannequinGridOf` (todos os corpos de todos os grupos) e `mannequinMeasuresOf`; os testes do boneco rodam na grade.
+
+- cf70d61: game-shapes: Catmull-Clark subdivision of a quad mesh as linear stencils (`catmullClarkStep`, `applyStencil`, `refineGrid`, `packStencil`/`unpackStencil`), `catmullClarkLimit` (the limit position and normal of every vertex), pure geometry. game-characters-three: the mannequin's lower trunk is a pants-shaped cage subdivided twice (stencils generated at build time), replacing the split ring and Hermite columns.
+
+### Patch Changes
+
+- 7604642: Catálogo de animações do esqueleto puro e os 14 golpes do corpo antigo portados para ele.
+
+  - `skeleton.BODY_ANIMATIONS` / `bodyAnimationsOf(skeleton)`: cada animação com id, categoria (`ANIMATION_CATEGORIES`), nomes em en e pt-BR, duração, quadros no formato das sequências de demonstração, legendas e eventos.
+  - `src/skeleton/clips/attack-clips.json`: os 14 clipes de `attack-clips.json` convertidos uma vez (`tools/body-clips/port-attack-clips.mjs`) para as juntas do esqueleto, dentro dos limites; o JSON antigo fica intacto para o corpo antigo.
+  - Sala do boneco: seletor de categoria e de animação lidos do catálogo; palco e fileira tocam a escolhida, com a legenda traduzida.
+
+- Updated dependencies [7604642]
+- Updated dependencies [de8c3e4]
+- Updated dependencies [cf70d61]
+- Updated dependencies [27b8380]
+  - @adatechnology/game-characters@0.4.0
+  - @adatechnology/game-shapes@0.6.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-characters-people@0.7.1
+  - @adatechnology/game-shapes-three@0.6.1
+
 ## 0.24.3
 
 ### Patch Changes

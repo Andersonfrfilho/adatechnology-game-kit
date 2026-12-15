@@ -1,5 +1,14 @@
 # @adatechnology/game-interactables
 
+## 0.15.5
+
+### Patch Changes
+
+- Updated dependencies [cf70d61]
+- Updated dependencies [27b8380]
+  - @adatechnology/game-shapes@0.6.0
+  - @adatechnology/game-contracts@0.62.1
+
 ## 0.15.4
 
 ### Patch Changes

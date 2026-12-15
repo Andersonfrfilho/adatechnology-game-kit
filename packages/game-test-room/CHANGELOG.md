@@ -1,5 +1,23 @@
 # @adatechnology/game-test-room
 
+## 1.20.4
+
+### Patch Changes
+
+- ece2677: Destroços do terreno e pesos sobre armadura sem alocação por quadro: a camada de destroços escreve matriz e cor direto nos vetores da instância, o passo dos destroços e o peso sobre as barras não usam `Math.hypot` nem listas novas, e um peso parado não marca o trecho do terreno para ser desenhado de novo.
+- Updated dependencies [ece2677]
+- Updated dependencies [622e172]
+- Updated dependencies [27b8380]
+- Updated dependencies [c1a17be]
+  - @adatechnology/game-terrain@0.9.28
+  - @adatechnology/game-terrain-three@0.7.10
+  - @adatechnology/game-destruction-three@1.12.9
+  - @adatechnology/game-destruction@0.46.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-kit-defaults@1.10.3
+  - @adatechnology/game-shapes-three@0.6.1
+  - @adatechnology/game-items@0.11.4
+
 ## 1.20.3
 
 ### Patch Changes

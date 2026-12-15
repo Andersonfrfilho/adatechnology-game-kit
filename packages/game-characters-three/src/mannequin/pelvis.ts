@@ -68,6 +68,8 @@ export type LowerTrunk = {
   readonly stations: readonly { readonly id: string; readonly y: number; readonly side?: 1 | -1 }[]
   /** The surface's columns, each from a thigh's crotch ring up through the step rings and (off the saddle) the trunk to the top ring: the order the skinning's fold must keep. */
   readonly columns: readonly (readonly number[])[]
+  /** Every column of each thigh from its knee-side end up through the junction to the split ring, and on up the trunk off the saddle: the order the fold (rule 1b) keeps, the rigid thigh included. */
+  readonly chains: readonly (readonly number[])[]
   /** The cage the surface is subdivided from (x, y, z per cage vertex, pelvis-node frame) and its size (trunk rows, rows under a thigh's first ring): pelvis-topology.ts. */
   readonly cage: Float64Array
   readonly cageRows: readonly [number, number]
@@ -128,7 +130,6 @@ const CREASE_WIDTH_OF_DEPTH = 0.12
 /** The crease's reach in widths: its compact profile matches exp(-d^2) in depth and curvature at the centre. */
 const CREASE_REACH = Math.sqrt(3)
 const MIDLINE_BAND_OF_HIP = 1.6
-const RAMP_OF_DROP = 2.4
 
 type Topology = {
   /** The two levels: cage -> level 1, level 1 -> level 2 (applied in turn). */
@@ -385,7 +386,6 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   const [hx, hy, hz] = spec.hip
   const crotchRing = spec.thighRings[0]!
   const crotchY = hy + crotchRing.y
-  const drop = hy - crotchY
   const hipsY = spec.hipsY
   const hips = spec.trunkAt(hipsY)
   const above = spec.levels.filter((l) => l.y > hipsY + 1e-9 && l.y < spec.top - 1e-9).sort((a, b) => b.y - a.y)
@@ -469,7 +469,7 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     }
   })
 
-  const { order, count, trunkRows, thighRows, saddleOut, trunkSide, splitColumn } = orderOf(topo)
+  const { order, count, trunkRows, thighRows, trunkSide, splitColumn } = orderOf(topo)
   const crotchRow = 2 ** LEVELS
   const J = JUNCTION_SPANS
   const finalRow = (i: number): number => i * 2 ** LEVELS
@@ -1052,17 +1052,19 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   })
   // no cap on the top ring: it is the thoracic piece's bottom ring, one skin across it (a cap there, in the plane where the two skins meet, showed through as a dotted dark line)
 
-  // ---- shares (pelvis.ts, unchanged): the pelvis holds the midline, the thigh turns with its hip below the groin
+  // ---- shares: the pelvis holds the midline (the band |x| < MIDLINE_BAND_OF_HIP hips), the crotch ring and the thigh below it turn rigidly with their hip (share 1), and the pelvis lets
+  // go down the junction between them, by the junction's own length (`junctionAt`, 0 at the split, 1 at the crotch ring). The midline of the crotch is shared by both hips on top of
+  // this (groin.ts, `shareGroin`). Until 2026-12-15 the pelvis let go only over RAMP 2.4 hips-to-crotch drops of radius from the hips' side axis, so the crotch ring and 20 cm of thigh
+  // took 0.58 to 0.97 of the hip: the buttock hung under the bent thigh (8.9 to 11.4 cm, the gluteal guard) and the inner thigh sheared on the midplane (virilha-desenho.md)
   const total = positions.length / 3
   const thighSide = Int8Array.from({ length: total }, (_, v) => sideOf[v] ?? 0)
   const share = new Float32Array(total * 2)
   const band = MIDLINE_BAND_OF_HIP * hx
-  const ramp = RAMP_OF_DROP * drop
-  const radiusOf = (v: number): number => Math.hypot(positions[v * 3 + 1]! - hy, positions[v * 3 + 2]! - hz)
-  const apex = Math.max(...saddleOut.map(radiusOf))
+  const down = new Float32Array(total).fill(1)
+  for (const rows of thighRows) for (let i = 1; i < J; i++) for (const o of rows[i]!) down[o] = junctionAt[i - 1]!
   for (let v = 0; v < total; v++) {
     const x = positions[v * 3]!
-    const held = (1 - smooth(Math.abs(x) / band)) * (thighSide[v] === 0 ? 1 : 1 - smooth((radiusOf(v) - apex) / ramp))
+    const held = (1 - smooth(Math.abs(x) / band)) * (thighSide[v] === 0 ? 1 : 1 - smooth(down[v]!))
     share[v * 2] = x > 0 ? 1 - held : 0
     share[v * 2 + 1] = x < 0 ? 1 - held : 0
   }
@@ -1087,7 +1089,15 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
       return [[...rows.slice(0, J + 1).map((row) => row[k]!).reverse(), ...trunkRows.slice(0, -1).map((row) => row[j]!).reverse()]]
     }),
   )
+  const chains = thighRows.flatMap((rows) =>
+    rows[0]!.flatMap((top, k) => {
+      const j = splitColumn[top]!
+      if (j >= 0) return [[...rows.map((row) => row[k]!).reverse(), ...trunkRows.slice(0, -1).map((row) => row[j]!).reverse()]]
+      return [rows.map((row) => row[k]!).reverse()]
+    }),
+  )
   return {
+    chains,
     cage: Float64Array.from(cage),
     cageRows: [rowsT, rowsL],
     positions: new Float32Array(positions),

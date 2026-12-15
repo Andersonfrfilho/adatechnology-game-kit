@@ -1,5 +1,27 @@
 # @adatechnology/game-kit-defaults
 
+## 1.10.3
+
+### Patch Changes
+
+- Updated dependencies [ece2677]
+- Updated dependencies [cf70d61]
+- Updated dependencies [622e172]
+- Updated dependencies [27b8380]
+- Updated dependencies [c1a17be]
+- Updated dependencies [2eea6a3]
+  - @adatechnology/game-terrain@0.9.28
+  - @adatechnology/game-terrain-three@0.7.10
+  - @adatechnology/game-shapes@0.6.0
+  - @adatechnology/game-destruction-three@1.12.9
+  - @adatechnology/game-destruction@0.46.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-urban@1.1.0
+  - @adatechnology/game-vehicles@0.14.7
+  - @adatechnology/game-characters-people@0.7.1
+  - @adatechnology/game-crowd@0.8.29
+  - @adatechnology/game-floorplan-residential@11.0.0
+
 ## 1.10.2
 
 ### Patch Changes

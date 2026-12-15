@@ -1,5 +1,17 @@
 # @adatechnology/game-interactables-three
 
+## 0.8.13
+
+### Patch Changes
+
+- Updated dependencies [cf70d61]
+- Updated dependencies [27b8380]
+  - @adatechnology/game-shapes@0.6.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-interactables@0.15.5
+  - @adatechnology/game-props3d@1.0.2
+  - @adatechnology/game-shapes-three@0.6.1
+
 ## 0.8.12
 
 ### Patch Changes

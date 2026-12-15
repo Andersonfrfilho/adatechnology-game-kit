@@ -1,5 +1,13 @@
 # @adatechnology/game-floorplan-rural
 
+## 10.0.0
+
+### Patch Changes
+
+- Updated dependencies [18dae89]
+  - @adatechnology/game-floorplan@0.8.0
+  - @adatechnology/game-floorplan-residential@11.0.0
+
 ## 9.0.0
 
 ### Patch Changes
