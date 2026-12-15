@@ -155,6 +155,22 @@ describe('bars under load', () => {
     expect(bendAtCentre(terrain)).toBeCloseTo(person * 2, 5)
   })
 
+  it('a weight standing still on bare bars marks no chunk to be drawn again each time it is weighed', () => {
+    // the bend is kept in 32 bits: for some weights the kept value rounds under the 64-bit one, so the same weight weighed again still reads as more bend; those must not mark
+    // the ground again. Twenty weights, a person's to a heavy load, cover both roundings
+    for (let k = 0; k < 20; k++) {
+      const terrain = make('concrete_slab')
+      digDown(terrain)
+      const weight = { x: 0, z: 0, radius: 0.2, newtons: 700 + 37 * k }
+      terrain.bear([weight])
+      expect(bendAtCentre(terrain)).toBeGreaterThan(0)
+      while (terrain.dirtyChunkCount > 0) terrain.drainDirtyChunks(1_000)
+      terrain.bear([weight])
+      terrain.bear([weight])
+      expect(terrain.dirtyChunkCount, `${weight.newtons} N`).toBe(0)
+    }
+  })
+
   it('weights over the same bars add up: a stack of blocks is as heavy as their sum', () => {
     const one = make('suspended_slab')
     digDown(one)
