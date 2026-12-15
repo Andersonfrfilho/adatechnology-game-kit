@@ -4480,9 +4480,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     }
   }
 
+  /** How deep the blocks of a member worn where it is hit are cast (`units.size[2]`, `wornLocally`): shallower than the member, its grid is layered across it (`unitGrid`). */
+  const unitDepth = (p: PartRT): number | undefined => (wornLocally(p) ? unitsOf(p).size[2] : undefined)
+
   const gridOf = (p: PartRT): UnitCell[] => {
     let grid = unitGrids.get(p)
-    if (!grid) unitGrids.set(p, (grid = unitGrid(p.dims, p.thin, unitsOf(p), BREACH_GRID_CAP)))
+    if (!grid) unitGrids.set(p, (grid = unitGrid(p.dims, p.thin, unitsOf(p), BREACH_GRID_CAP, unitDepth(p))))
     return grid
   }
 
@@ -4589,10 +4592,39 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /** A member whose shots `wearMember` takes where they land (a pillar, a beam, cast with its bars): its hit points do not decide its concrete. */
   const wornLocally = (p: PartRT): boolean => !!p.spec.reinforcement && !!p.spec.units && p.spec.units.mortar === p.spec.material && isMember(p.dims, p.spec.structure?.role) && p.spec.shape.kind === 'box'
 
+  /** How far along the unit `d` from `from` the line enters the box at `center` of `size` (0 when `from` is inside it); Infinity when it misses it or the box is behind. */
+  const rayIntoBox = (from: Vec3, d: Vec3, center: Vec3, size: Vec3): number => {
+    let near = 0
+    let far = Infinity
+    for (let k = 0; k < 3; k++) {
+      const lo = center[k]! - size[k]! / 2 - from[k]!, hi = center[k]! + size[k]! / 2 - from[k]!
+      if (Math.abs(d[k]!) < 1e-12) {
+        if (lo > 1e-9 || hi < -1e-9) return Infinity
+        continue
+      }
+      const a = lo / d[k]!, b = hi / d[k]!
+      near = Math.max(near, Math.min(a, b))
+      far = Math.min(far, Math.max(a, b))
+      if (near > far + 1e-9) return Infinity
+    }
+    return near
+  }
+
+  /** How far along the unit `d` from `from`, inside the box of `size` centred on the origin, the line leaves it. */
+  const rayOutOfBox = (from: Vec3, d: Vec3, size: Vec3): number => {
+    let far = Infinity
+    for (let k = 0; k < 3; k++) {
+      if (Math.abs(d[k]!) < 1e-12) continue
+      far = Math.min(far, Math.max((-size[k]! / 2 - from[k]!) / d[k]!, (size[k]! / 2 - from[k]!) / d[k]!))
+    }
+    return Math.max(0, far)
+  }
+
   const wearMember = (o: ObjRT, p: PartRT, entry: Vec3, d: Vec3, E: number, caliber: number, penMm: number | undefined, src?: string): boolean => {
     if (!p.spec.reinforcement || !p.spec.units || !isMember(p.dims, p.spec.structure?.role) || p.st.stripped || isLost(p) || p.spec.shape.kind !== 'box') return false
     const along = p.dims.indexOf(Math.max(...p.dims))
-    const lp = toLocal(p.pos, p.q, objLocal(o, entry))
+    // the entry lies on the face, where the cells of that side end: a hair along the shot it is inside the block it hit, whatever the rounding (`CHIP_PROBE_DEPTH`)
+    const lp = toLocal(p.pos, p.q, objLocal(o, vec.madd(entry, d, CHIP_PROBE_DEPTH)))
     const ld = rotateVec(quat.conjugate(p.q), objLocalDir(o, d))
     // the depth of the member along the shot, and how far the round goes into its concrete
     let depth = Infinity
@@ -4619,13 +4651,28 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       // the craters past the cover add up in the block of concrete they land in: past `MEMBER_UNIT_LOSS` it breaks off there, the bars and the blocks
       // around it stay (a pellet or a pistol round only pits the cover)
       if (h <= REBAR_COVER) return true
-      const [u, v] = planeAxes(p.thin)
-      const hit = grid.findIndex((cell, i) => gone[i] !== -1 && Math.abs(lp[u] - cell.center[u]) <= cell.size[u] / 2 && Math.abs(lp[v] - cell.center[v]) <= cell.size[v] / 2)
+      // the block the round meets first along its way: the one it entered, or past a block already gone the one behind it (a layered member, `unitDepth`)
+      let hit = -1
+      let nearest = Infinity
+      for (let i = 0; i < grid.length; i++) {
+        if (gone[i] === -1) continue
+        const t = rayIntoBox(lp, ld, grid[i]!.center, grid[i]!.size)
+        if (t < nearest) {
+          nearest = t
+          hit = i
+        }
+      }
       if (hit < 0) return true
       const wear = (p.rt.cellWear ??= {})
       const cell = grid[hit]!
       wear[hit] = (wear[hit] ?? 0) + volume
-      if (wear[hit]! >= MEMBER_UNIT_LOSS * cell.size[0] * cell.size[1] * cell.size[2]) knockOutUnits(o, p, entry, E, [hit], src, d)
+      // a block at the face the round came in by is cover: it spalls off at `MEMBER_UNIT_LOSS`. One behind it (past a block already out) is held between the bars
+      // and the blocks round it, with no free face to spall from: the craters wear the section there (`MEMBER_CUT_LOSS`), and it goes with the band when that is cut
+      const back = rayOutOfBox(lp, vec.scale(ld, -1), p.dims)
+      const surface = vec.madd(lp, ld, -back)
+      let behind = false
+      for (let i = 0; i < grid.length && !behind; i++) if (gone[i] === -1 && rayIntoBox(surface, ld, grid[i]!.center, grid[i]!.size) < back + nearest) behind = true
+      if (!behind && wear[hit]! >= MEMBER_UNIT_LOSS * cell.size[0] * cell.size[1] * cell.size[2]) knockOutUnits(o, p, entry, E, [hit], src, d)
       return true
     }
     // cut through: the band's concrete goes; above it the concrete stays on its bars (they hold it, cast with the bond beam on them), only the cut is open
@@ -5491,7 +5538,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   const giveAtCut = (o: ObjRT, p: PartRT, src?: string, cut?: { at: Vec3; d: Vec3 | null }): boolean => {
-    if (!p.spec.reinforcement || !p.spec.units || !p.st.chipped?.length || sectionLoss(p) <= 0) return false
+    // a bare cage (`stripPart`) has no concrete left across it anywhere: it is cut wherever it is asked
+    if (!p.spec.reinforcement || !p.spec.units || (!p.st.stripped && (!p.st.chipped?.length || sectionLoss(p) <= 0))) return false
     const opened: JointRT[] = []
     const keeps = cut ? sideStillBorne(o, p, cut.at) : null
     for (const j of o.byPart.get(p.spec.id) ?? []) {
@@ -5531,7 +5579,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /** The units of the part that are still there (the opening of a breach is already gone), as a fragment plan. */
   const unitFragmentPlan = (p: PartRT, cap: number): PlannedFragment[] => {
-    const grid = unitGrid(p.dims, p.thin, unitsOf(p), cap)
+    const grid = unitGrid(p.dims, p.thin, unitsOf(p), cap, unitDepth(p))
     const op = p.st.opening
     const cells = op ? cellsOutside(grid, p.thin, toLocal(p.pos, p.q, op.center), op.radius) : grid
     const [u, v] = planeAxes(p.thin)
@@ -5654,6 +5702,14 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     setStage(o, p, 3, {}, src)
     if (reinforcement) {
       stripPart(o, p, reinforcement, src)
+      // a member cast in blocks (`wornLocally`) that broke has no concrete left across it: what stood on it leans on its bars from where it broke, the way the blow
+      // went (`giveAtCut`), as at a band cut through; it does not stand on a bare cage. The bars bend inside the member, a band (`MEMBER_BAND`) clear of its ends,
+      // where the joints to what it holds and stands on are
+      if (wornLocally(p) && !isLost(p)) {
+        const along = p.dims.indexOf(Math.max(...p.dims))
+        const end = p.dims[along] / 2 - MEMBER_BAND
+        giveAtCut(o, p, src, { at: alongAt(along, clamp(hitLocal[along]!, -end, end)), d: dir })
+      }
       return
     }
     if (ex) {

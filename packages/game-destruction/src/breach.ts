@@ -16,8 +16,10 @@ export const BREACH_GRID_CAP = 4096
 /**
  * Every unit of the wall laid in `bond`: rows along the plane's second axis, running bond shifts odd rows by half a unit, edge units are cut to
  * the wall. More than `cap` units are merged into bigger ones (the same bond) so a whole wall stays a drawable number of fragments.
+ * With `depth` shallower than the part, each unit is also cut across its thickness in layers about that deep (the thickness shared out evenly): a block of a
+ * thick member broken off by a round is its cover, not a tunnel through it. Without it a unit spans the whole thickness, as a brick does a wall.
  */
-export const unitGrid = (dims: Vec3, thin: number, units: Pick<PartUnits, 'size' | 'bond'>, cap: number): UnitCell[] => {
+export const unitGrid = (dims: Vec3, thin: number, units: Pick<PartUnits, 'size' | 'bond'>, cap: number, depth?: number): UnitCell[] => {
   const [u, v] = planeAxes(thin)
   let unitU = Math.min(units.size[0], dims[u]), unitV = Math.min(units.size[1], dims[v])
   const rowsFor = (h: number): number => Math.ceil(dims[v] / h - 1e-9)
@@ -27,6 +29,8 @@ export const unitGrid = (dims: Vec3, thin: number, units: Pick<PartUnits, 'size'
     unitU = Math.min(unitU * merge, dims[u])
     unitV = Math.min(unitV * merge, dims[v])
   }
+  // as many layers as blocks that deep fit, the thickness shared out evenly among them: no sliver of a layer left at the back
+  const layers = depth !== undefined && depth > 0 && depth < dims[thin] - 0.01 ? Math.max(1, Math.round(dims[thin] / depth)) : 1
   const cells: UnitCell[] = []
   for (let row = 0; row < rowsFor(unitV); row++) {
     const v0 = -dims[v] / 2 + row * unitV, v1 = Math.min(v0 + unitV, dims[v] / 2)
@@ -34,13 +38,17 @@ export const unitGrid = (dims: Vec3, thin: number, units: Pick<PartUnits, 'size'
     for (let col = 0; col < colsFor(unitU); col++) {
       const u0 = Math.max(-dims[u] / 2 + col * unitU - shift, -dims[u] / 2), u1 = Math.min(-dims[u] / 2 + (col + 1) * unitU - shift, dims[u] / 2)
       if (u1 - u0 < 0.01) continue
-      const center: Vec3 = [0, 0, 0], size: Vec3 = [0, 0, 0]
-      center[u] = (u0 + u1) / 2
-      center[v] = (v0 + v1) / 2
-      size[u] = u1 - u0
-      size[v] = v1 - v0
-      size[thin] = dims[thin]
-      cells.push({ center, size })
+      for (let layer = 0; layer < layers; layer++) {
+        const t0 = -dims[thin] / 2 + (layer * dims[thin]) / layers, t1 = layer === layers - 1 ? dims[thin] / 2 : -dims[thin] / 2 + ((layer + 1) * dims[thin]) / layers
+        const center: Vec3 = [0, 0, 0], size: Vec3 = [0, 0, 0]
+        center[u] = (u0 + u1) / 2
+        center[v] = (v0 + v1) / 2
+        center[thin] = (t0 + t1) / 2
+        size[u] = u1 - u0
+        size[v] = v1 - v0
+        size[thin] = t1 - t0
+        cells.push({ center, size })
+      }
     }
   }
   return cells

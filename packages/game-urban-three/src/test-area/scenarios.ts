@@ -10,6 +10,7 @@ import {
   LUMINAIRE_HEAD_IDS,
   POLE_CATEGORIES,
   TRANSMISSION_TOWERS,
+  castInStretches,
 } from '@adatechnology/game-urban'
 import type { CityPlanInput, PlacementPart, TerrainOptions, UrbanOptions, UrbanPart } from '@adatechnology/game-urban'
 import { composeCityNetworks, createPowerNetworkRuntime } from '@adatechnology/game-urban/networks'
@@ -185,7 +186,9 @@ export const createModularScenarios = (text: UrbanText, getThree?: () => Three |
       for (const spec of specs) {
         const built = buildModularPoleObject(THREE, spec, { lit: true })
         const origin = kitOriginOf(built.root)
-        const ok = built.meshes.size === spec.parts.length && built.root.children.length === spec.parts.length && origin?.owner === 'game-urban-three'
+        // one mesh per part as it is cast: a concrete mast in its stretches (`castInStretches`)
+        const cast = castInStretches(spec.parts).length
+        const ok = built.meshes.size === cast && built.root.children.length === cast && origin?.owner === 'game-urban-three'
         ctx.expect(ok, say('modular_pole_built', spec.id, built.meshes.size, origin?.owner ?? 'none'), { spec: spec.id, meshes: built.meshes.size })
         built.dispose()
       }

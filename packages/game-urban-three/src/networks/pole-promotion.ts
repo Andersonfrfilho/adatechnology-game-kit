@@ -12,7 +12,7 @@ import { polylineLength } from '@adatechnology/game-shapes'
 import type { Span, SpanMaterial, SpanVec3 } from '@adatechnology/game-shapes'
 import { createSpanCord } from '@adatechnology/game-shapes-three'
 import type { SpanCord } from '@adatechnology/game-shapes-three'
-import { DEFAULT_MODULAR_SUPPORTS, MODULAR_GAP } from '@adatechnology/game-urban'
+import { DEFAULT_MODULAR_SUPPORTS, MODULAR_GAP, partHolding } from '@adatechnology/game-urban'
 import type { DistributionSpec, ModularPrimitive, ModularSupportSpec } from '@adatechnology/game-urban'
 import { DISTRIBUTION, createPowerNetworkRuntime, distributionHardwareOf } from '@adatechnology/game-urban/networks'
 import type { HardwareRole, NetworkEdge, NetworkNode, PowerNetworkRuntime, PowerOutageDiff, UtilityNetworks } from '@adatechnology/game-urban/networks'
@@ -429,8 +429,9 @@ export function createPolePromotionManager(THREE: Three, options: PolePromotionO
     const toSpec = POLE_NODE_KINDS.has(toNode.kind) ? resolveSpec(toNode) : null
     const fromLocal: Vec3 = fromSpec ? anchorLocalOf(fromSpec, edge.kind) : [0, 0, 0]
     const toLocal: Vec3 = toSpec ? anchorLocalOf(toSpec, edge.kind) : [0, 0, 0]
-    const fromPartId = fromSpec ? primaryPartOf(fromSpec) : 'anchor'
-    const toPartId = toSpec ? primaryPartOf(toSpec) : 'anchor'
+    // the wire goes with the part it is tied to: the stretch of the mast at its height, which comes down with the top when the mast is cut under it
+    const fromPartId = fromSpec ? partHolding(fromSpec, fromLocal) : 'anchor'
+    const toPartId = toSpec ? partHolding(toSpec, toLocal) : 'anchor'
     const externalFrom = resolveExternal(fromNode)
     const externalTo = resolveExternal(toNode)
 

@@ -73,7 +73,8 @@ describe('the padrão of the whole house under rifle fire and grenades at its ba
 
   it('grenades at its base cut the concrete there, their case pieces cut the bars bared at the cut, and the pole comes down', () => {
     const h = setUp()
-    for (let i = 0; i < 8 && h.yields().at(-1)?.moment !== 0; i++) h.grenade(i)
+    // a grenade breaks out the cover of the base; the concrete behind it, held by the bars, goes only as the blasts and pieces take it: about ten of them
+    for (let i = 0; i < 12 && h.yields().at(-1)?.moment !== 0; i++) h.grenade(i)
     expect(h.yields().length).toBeGreaterThan(1)
     expect(h.yields().at(-1)!.moment, 'the pieces of the cases cut every bar at the cut').toBe(0)
     expect(h.events.some((e) => e.type === 'collapse')).toBe(true)

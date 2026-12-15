@@ -2187,6 +2187,9 @@ importers:
         specifier: workspace:^
         version: link:../game-vehicles-fleet
     devDependencies:
+      '@adatechnology/game-destruction':
+        specifier: workspace:^
+        version: link:../game-destruction
       '@adatechnology/game-floorplan-commercial':
         specifier: workspace:^
         version: link:../game-floorplan-commercial

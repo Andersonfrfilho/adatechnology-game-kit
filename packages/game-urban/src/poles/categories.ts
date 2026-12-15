@@ -924,6 +924,8 @@ export const DEFAULT_CATEGORY_POLES: readonly ModularSupportSpec[] = [
         material: 'concrete',
         jointKind: 'mortar',
         anchored: true,
+        // a concrete pole is reinforced concrete, as the distribution pole it is (its cage, the same as `mast_main`'s)
+        reinforcement: { material: 'steel', spacing: 0.1, diameter: 0.01 },
       },
       {
         id: 'riser_conduit',

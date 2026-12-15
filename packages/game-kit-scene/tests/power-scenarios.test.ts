@@ -118,13 +118,15 @@ describe('a blast', () => {
     const { world, pack, lots } = await attach(generated)
     const pole = generated.networks.nodes.find((node) => node.id === 'pole:east:03')!
     expect(world.destruction.world.has(`net:${pole.id}`)).toBe(false)
-    const heard = listen(world, ['fracture', 'collapse'])
+    const heard = listen(world, ['fracture', 'chip', 'collapse'])
     // 20 MJ at the foot of a pole nothing has touched: it is no object of the world yet. A plain `explode` tells the world's listeners nothing, the host tells the power
     world.destruction.world.explode([pole.at[0], 0.5, pole.at[2]], 2e7, 6)
     pack.blast({ point: [pole.at[0], 0.5, pole.at[2]], energy: 2e7, radius: 6 })
     step(world, 2)
     expect(world.destruction.world.has(`net:${pole.id}`)).toBe(true)
-    expect(heard.some((entry) => entry.startsWith('fracture'))).toBe(true)
+    // the concrete of its mast, cast in blocks round its cage, breaks out at the charge (a `chip` of the blocks; a part of no blocks fractures) and what stood above comes down
+    expect(heard.some((entry) => entry.startsWith('fracture') || entry.startsWith('chip'))).toBe(true)
+    expect(heard.some((entry) => entry.startsWith('collapse'))).toBe(true)
     expect(lots.get('lot_2')).toBe(false)
     // the poles out of its radius stay instances
     expect(world.destruction.world.has('net:pole:east:01')).toBe(false)
