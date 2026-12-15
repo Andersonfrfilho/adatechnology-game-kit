@@ -74,7 +74,7 @@ const LEG_CHAIN = /^(knee|ankle)$/
 const referenceOf = (def: JointDef, m: BodyMeasures): Vec => {
   const hanging = hangingReferenceOf(def, m)
   const side = def.side === 'R' ? -1 : 1
-  const arm = (h: Vec): Vec => abducted(m.armRestAbduction, side, { x: m.shoulderJointSpacing / 2, y: m.shoulderHeight }, ...h)
+  const arm = (h: Vec): Vec => abducted(m.armRestAbduction, side, { x: m.shoulderJointSpacing / 2, y: m.shoulderJointHeight }, ...h)
   if (ARM_CHAIN.test(def.base)) return arm(hanging)
   if (HAND_CHAIN.test(def.base)) {
     // the hand hangs straight down from the wrist (the wrist rests in ulnar deviation by the arm's tilt), so the fingers bend in the sagittal plane of the world frames
@@ -99,7 +99,7 @@ const hangingReferenceOf = (def: JointDef, m: BodyMeasures): Vec => {
   const H = m.stature
   const hl = m.handLength
   const sx = (m.shoulderJointSpacing / 2) * s
-  const wristY = m.shoulderHeight - m.upperArm - m.forearm
+  const wristY = m.shoulderJointHeight - m.upperArm - m.forearm
   const hx = (m.hipJointSpacing / 2) * s
   const hand = m.sections.hand
   const finger = /^(index|middle|ring|little)(MCP|PIP|DIP)$/.exec(def.base)
@@ -136,10 +136,10 @@ const hangingReferenceOf = (def: JointDef, m: BodyMeasures): Vec => {
     case 'clavicle':
       return [e.claviclePivot.halfWidth * H * s, m.cervicaleHeight - e.claviclePivot.dropFromC7 * H, e.claviclePivot.forward * H]
     case 'shoulder':
-      return [sx, m.shoulderHeight, 0]
+      return [sx, m.shoulderJointHeight, 0]
     case 'elbow':
     case 'forearm':
-      return [sx, m.shoulderHeight - m.upperArm, 0]
+      return [sx, m.shoulderJointHeight - m.upperArm, 0]
     case 'wrist':
       return [sx, wristY, 0]
     case 'thumbCMC':

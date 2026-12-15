@@ -88,8 +88,10 @@ const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de 
 const armsOut = (source: DemoSequence, degrees: number): DemoSequence => ({ ...source, keys: source.keys.map((k) => ({ ...k, angles: { ...lr('shoulder.abduction', degrees), ...k.angles } })) })
 
 const REST = {}
-// arms straight (elbow 0) and pointing at the toes: the trunk folds 130 degrees in all (pelvis 80, lumbar 30, thoracic 20), the arms swing 115 forward against it, the fingertips end within 6 cm of the toe tips (tests/skeleton-demo-sequences.test.ts)
-const toeTouch = mix({ 'pelvis.flexion': 80, 'lumbar.flexion': 30, 'thoracic.flexion': 20, 'neck.flexion': 20 }, lr('hip.flexion', 80), lr('shoulder.flexion', 115), lr('elbow.flexion', 0))
+// arms straight (elbow 0) and pointing at the toes: the trunk folds 130 degrees in all (pelvis 80, lumbar 30, thoracic 20), the arms swing 115 forward against it and the shoulder
+// girdles reach with them (clavicle protraction 10 and elevation 10: the scapula slides forward and up the rib cage as the arm reaches), the fingertips end within 6 cm of the toe tips
+// (tests/skeleton-demo-sequences.test.ts: 2.7 cm for the man, 4.6 for the woman). The girdle carries the arm since it hangs from the glenohumeral centre, under the acromion
+const toeTouch = mix({ 'pelvis.flexion': 80, 'lumbar.flexion': 30, 'thoracic.flexion': 20, 'neck.flexion': 20 }, lr('hip.flexion', 80), lr('clavicle.protraction', 10), lr('clavicle.elevation', 10), lr('shoulder.flexion', 115), lr('elbow.flexion', 0))
 
 export const DEMO_SEQUENCES: readonly DemoSequence[] = [
   sequence('fingers_open_close', 'Fingers: open and close', 'Dedos: abrir e fechar', [key(0, fingers(-25, 0, 0), { label: 'open' }), key(1.2, mix(fingers(80, 90, 65), thumb(25, 0, 45, 70)), { label: 'close' }), key(2.4, fingers(-25, 0, 0))]),

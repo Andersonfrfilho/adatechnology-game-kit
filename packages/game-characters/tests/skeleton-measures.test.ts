@@ -94,6 +94,32 @@ describe('bodyMeasuresOf (spec 027 T1.1)', () => {
     expect(JSON.stringify(bodyMeasuresOf({ stature: 1.7, sex: 'female', age: 25 }))).toBe(JSON.stringify(bodyMeasuresOf({ stature: 1.7, sex: 'female', age: 25 })))
   })
 
+  it('hangs the arm from the glenohumeral centre under the acromion by the BodyParts3D measure, so the elbow lands between the cited elbow heights (adults, every stature, sex and build)', () => {
+    const row = (id: string, landmark: 'surface' | 'joint-centre', source: string, population: 'M' | 'F'): number =>
+      ANTHROPOMETRY_REFERENCE.lengths.find((r) => r.id === id && r.landmark === landmark && r.source === source && r.population === population)!.fraction
+    const arm = ANTHROPOMETRY_REFERENCE.body.armSections
+    expect(arm.source).toBe('BP3D')
+    expect(arm.measured).toBe(true)
+    for (const stature of STATURES) {
+      for (const sex of SEXES) {
+        for (const build of [0.68, 1, 1.18]) {
+          const m = bodyMeasuresOf({ stature, sex, age: 30, build })
+          const label = `${stature} ${sex} b${build}`
+          // the measured depth of the centre under the acromion's skin, as a share of the humerus (BodyParts3D: 39 mm under a 269 mm humerus)
+          expect(m.shoulderHeight - m.shoulderJointHeight, label).toBeCloseTo(arm.jointBelowAcromionOfUpperArm * m.upperArm, 9)
+          const elbow = m.shoulderJointHeight - m.upperArm
+          // Drillis and Contini (Winter, S1): acromion height less acromion-elbow, 0.632 H for the man
+          const winter = (row('shoulderHeight', 'surface', 'S1', 'M') - row('upperArm', 'surface', 'S1', 'M')) * stature
+          // ANSUR II (S4): acromion height less acromion-radiale, the elbow centre over the radiale by the BodyParts3D measure
+          const P = sex === 'male' ? 'M' : 'F'
+          const ansur = (row('shoulderHeight', 'surface', 'S4', P) - row('upperArm', 'surface', 'S4', P)) * stature + arm.elbowAboveRadialeOfUpperArm * m.upperArm
+          expect(Math.abs(elbow - winter) / stature, `${label} elbow against Winter`).toBeLessThan(0.006)
+          expect(Math.abs(elbow - ansur) / stature, `${label} elbow against ANSUR II`).toBeLessThan(0.006)
+        }
+      }
+    }
+  })
+
   it('rejects an impossible input', () => {
     expect(() => bodyMeasuresOf({ stature: 0, sex: 'male', age: 30 })).toThrow(RangeError)
     expect(() => bodyMeasuresOf({ stature: 1.8, sex: 'male', age: -1 })).toThrow(RangeError)

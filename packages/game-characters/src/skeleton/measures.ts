@@ -82,8 +82,9 @@ export const LIMB_IDS: readonly LimbId[] = ['upperArm', 'forearm', 'thigh', 'sha
 export type LimbStationId = 'proximal' | 'mid' | 'distal'
 export const LIMB_STATION_IDS: readonly LimbStationId[] = ['proximal', 'mid', 'distal']
 /**
- * `at` is the station's position along the joint-centre to joint-centre length, from the proximal joint (0 to 1). `medial` (only the thigh at the crotch) is how far the section centre lies
- * toward the midline from the line of the hip joint centres, in metres, across the body (x), negative when it lies outside it: the two thighs meet at the midline there.
+ * `at` is the station's position along the joint-centre to joint-centre length, from the proximal joint (0 to 1). `medial` (the thigh at the crotch and the upper arm) is how far the
+ * section centre lies toward the midline from the line of the joint centres, in metres, across the body (x), negative when it lies outside it: the two thighs meet at the midline there,
+ * and the upper arm's soft tissue lies lateral of the line from the humeral head to the elbow (`upperArmLateralOf`).
  */
 export type LimbSection = Cross & { readonly at: number; readonly medial?: number }
 export type JointSizeId = 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle' | 'knuckle'
@@ -242,7 +243,12 @@ export type BodyMeasures = {
   /** Height of the gluteal fold (the furrow under the buttock at its lowest, surface): a share of the crotch height by sex (`estimates.fractions.glutealFoldOfCrotchHeight`, Hsiao 2003). */
   readonly glutealFoldHeight: number
   readonly cervicaleHeight: number
+  /** Floor to the acromion (surface, cited): the trunk's shoulder level, not the joint. */
   readonly shoulderHeight: number
+  /**
+   * Floor to the glenohumeral rotation centre (the humeral head's centre), under the acromion's skin by `shoulderJointBelowAcromionOf` (measured, BP3D): the arm hangs from here.
+   */
+  readonly shoulderJointHeight: number
   /** Height of the atlanto-occipital joint (base of the skull, behind the jaw). */
   readonly headJointHeight: number
   readonly eyeHeight: number
@@ -292,6 +298,21 @@ const femaleRatio = (id: string): number => {
   const f = lengths.find((row) => row.id === id && row.source === 'S4' && row.population === 'F' && row.landmark !== 'joint-centre')
   const m = lengths.find((row) => row.id === id && row.source === 'S4' && row.population === 'M' && row.landmark !== 'joint-centre')
   return f && m ? f.fraction / m.fraction : 1
+}
+
+/**
+ * How far the glenohumeral rotation centre lies under the acromion's skin (metres) for an upper arm of `upperArm` between the joint centres: measured on BodyParts3D
+ * (`anthropometry.json` body.armSections, BP3D) as a share of its humerus, so it scales with the arm and grows with it in the child. About 4 cm on the medium man.
+ */
+export const shoulderJointBelowAcromionOf = (upperArm: number): number => body.armSections.jointBelowAcromionOfUpperArm * upperArm
+/**
+ * How far the upper arm's section centre lies LATERAL of the joint line at a share `at` of the upper arm, as a share of the section's breadth: half the lateral less the medial skin
+ * distance over their sum, measured on BodyParts3D (`anthropometry.json` body.armSections). The deltoid wraps the humerus laterally while medially, under the axilla, the shaft has
+ * only the coracobrachialis and the short head of the biceps, and the shaft itself lies lateral of the line from the humeral head (medial) to the elbow.
+ */
+export const upperArmLateralOf = (at: number): number => {
+  const { t, lateral, medial } = body.armSections
+  return lerpKeys(t, t.map((_, k) => (lateral[k]! - medial[k]!) / (2 * (lateral[k]! + medial[k]!))), at)
 }
 /**
  * The share of the thigh (hip joint to knee) the crotch lies under the hip joint: the cited adult crotch (the sourced thigh girth is taken there, ANSUR, at the gluteal furrow); a child
@@ -612,12 +633,15 @@ const armRestAbductionOf = (m: {
   const s = m.sections
   const wrist = m.upperArm + m.forearm
   const boneAt = (from: number, to: number, at: number): number => boneShaftOfEnd * lerp(from, to, at)
-  const armStation = (along: number, section: Cross, at: number, from: number, to: number): RestLimb => {
+  const armStation = (along: number, section: LimbSection, from: number, to: number): RestLimb => {
     const x = extentsOf('upperArm', section).x
-    return { along, x, soft: Math.max(0, (x - boneAt(from, to, at)) / 2) }
+    // the soft tissue of its medial side, the one that rests on the trunk: from the measured medial skin (its share of the breadth) to the shaft's medial face (the shaft lies
+    // lateral of the joint line, `anthropometry.json` body.armSections.shaftLateral)
+    const shaft = lerpKeys(body.armSections.t, body.armSections.shaftLateral, section.at) * m.upperArm
+    return { along, x, soft: Math.max(0, x * (0.5 - upperArmLateralOf(section.at)) + shaft - boneAt(from, to, section.at) / 2) }
   }
   const stations: RestLimb[] = [
-    ...LIMB_STATION_IDS.map((st) => armStation(s.upperArm[st].at * m.upperArm, s.upperArm[st], s.upperArm[st].at, s.joints.shoulder, s.joints.elbow)),
+    ...LIMB_STATION_IDS.map((st) => armStation(s.upperArm[st].at * m.upperArm, s.upperArm[st], s.joints.shoulder, s.joints.elbow)),
     ...LIMB_STATION_IDS.map((st) => {
       const x = extentsOf('forearm', s.forearm[st]).x
       return { along: m.upperArm + s.forearm[st].at * m.forearm, x, soft: Math.max(0, (x - boneAt(s.joints.elbow, s.joints.wrist, s.forearm[st].at)) / 2) }
@@ -658,7 +682,9 @@ const armRestAbductionOf = (m: {
       violation = Math.max(violation, press - tissue * (armSoft + lerpKeys(profileKeys, profileSoft, -y)))
     }
     for (let along = 0; along <= wrist; along += 0.01) {
-      const halfWidth = extentAlong(keys, widths, along) / (2 * Math.cos(theta))
+      // the section's inner edge, square to the tilted arm (wider across by the cosine): the upper arm's lies its measured medial share of the breadth from the joint line
+      // (`upperArmLateralOf`, the mannequin draws it so), the forearm's half its breadth
+      const halfWidth = extentAlong(keys, widths, along) * (along <= m.upperArm ? 0.5 - upperArmLateralOf(along / m.upperArm) : 0.5) / Math.cos(theta)
       note(m.shoulderHalfSpacing + along * Math.sin(theta), m.shoulderHeight - along * Math.cos(theta), halfWidth, extentAlong(keys, softs, along))
     }
     // the hand hangs straight down from the wrist (the fingers bend in the sagittal plane: see `skeleton.ts`): the palm thickness to the finger roots, a finger breadth beyond
@@ -907,6 +933,8 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   }
   // elbow and knee ends run across the body (x); the wrist ends (styloids) run along the forearm breadth axis
   upperArmSections.distal = wideAlong(upperArmSections.distal, 'breadth', boneEnd('elbow'))
+  // the upper arm's soft tissue lies lateral of its joint line by the measured share of its breadth (BP3D: the deltoid laterally, the shaft lateral of the humeral head)
+  for (const st of LIMB_STATION_IDS) upperArmSections[st] = { ...upperArmSections[st], medial: -upperArmLateralOf(upperArmSections[st].at) * upperArmSections[st].breadth }
   forearmSections.proximal = wideAlong(forearmSections.proximal, 'depth', boneEnd('elbow'))
   forearmSections.distal = wideAlong(forearmSections.distal, 'breadth', boneEnd('wrist'))
   thighSections.distal = wideAlong(thighSections.distal, 'breadth', boneEnd('knee'))
@@ -1033,9 +1061,11 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const joints = {} as Record<JointSizeId, number>
   for (const id of JOINT_SIZE_IDS) joints[id] = Math.min(id === 'ankle' ? measureOf('bimalleolar', bone) : jointTable[id as Exclude<JointSizeId, 'ankle'>] * 0.01 * scale, jointLimit[id] ?? Infinity)
   const bideltoid = Math.max(v('bideltoid'), biacromial)
-  // the humeral heads sit under the acromia (never farther apart than the biacromial breadth) and inside the deltoids: the spacing is the bideltoid breadth less the upper arm breadth under the joint (about 2 cm in from the acromion tip on a medium man)
-  const shoulderJointSpacing = Math.min(biacromial, bideltoid - upperArmSections.proximal.breadth)
+  // the humeral heads sit under the acromia (never farther apart than the biacromial breadth) and inside the deltoids: the spacing is the bideltoid breadth less what of the upper arm
+  // section under the joint lies lateral of the joint (its half breadth and its centre's lateral offset, `medial` negative)
+  const shoulderJointSpacing = Math.min(biacromial, bideltoid - upperArmSections.proximal.breadth + 2 * (upperArmSections.proximal.medial ?? 0))
   const shoulderHeight = cited('shoulderHeight', 'surface', 'S4', sex) * H
+  const shoulderJointHeight = shoulderHeight - shoulderJointBelowAcromionOf(upperArm)
   const sections: BodySections = {
     torso,
     chestFront,
@@ -1089,7 +1119,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     joints,
   }
   const axillaHeight = cited('axillaHeight', 'surface', 'S4', sex) * H
-  const armRest = armRestAbductionOf({ shoulderHeight, axillaHeight, shoulderHalfSpacing: shoulderJointSpacing / 2, hipHeight, hipJointSpacing, upperArm, forearm, thigh, handLength, legRestAbduction, sections })
+  const armRest = armRestAbductionOf({ shoulderHeight: shoulderJointHeight, axillaHeight, shoulderHalfSpacing: shoulderJointSpacing / 2, hipHeight, hipJointSpacing, upperArm, forearm, thigh, handLength, legRestAbduction, sections })
   const girths: Record<GirthId, number> = {
     neck: sections.neck.girth,
     chest: torso.chest.girth,
@@ -1140,6 +1170,7 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     glutealFoldHeight: crotchHeight * estimates.fractions.glutealFoldOfCrotchHeight[sex],
     cervicaleHeight,
     shoulderHeight,
+    shoulderJointHeight,
     headJointHeight,
     // the eye under the nasion, the nasion the sourced face height over the chin
     eyeHeight: H - headHeight + sections.head.face.height - sections.head.face.pupilBelowNasion,
