@@ -65,10 +65,10 @@ export const createKit = (THREE: Three, colors: MannequinColors) => {
   }
   const Y = new THREE.Vector3(0, 1, 0)
   /** A cylinder across the joint, along the hinge `axis`. */
-  const barrel = (parent: THREE_NS.Object3D, axis: V3, diameter: number, length: number, name: string, position: V3 = [0, 0, 0]): THREE_NS.Mesh => {
+  const hingePin = (parent: THREE_NS.Object3D, axis: V3, diameter: number, length: number, name: string, position: V3 = [0, 0, 0]): THREE_NS.Mesh => {
     const made = mesh(parent, new THREE.CylinderGeometry(diameter / 2, diameter / 2, length, 20, 1), 'joint', position, name)
     made.quaternion.setFromUnitVectors(Y, new THREE.Vector3(...axis).normalize())
-    made.userData.joint = { kind: 'barrel', diameter, length }
+    made.userData.joint = { kind: 'hinge', diameter, length }
     return made
   }
   const ellipsoid = (parent: THREE_NS.Object3D, center: V3, semi: V3, key: ColorKey, name?: string): THREE_NS.Mesh => {
@@ -76,6 +76,6 @@ export const createKit = (THREE: Three, colors: MannequinColors) => {
     made.scale.set(...semi)
     return made
   }
-  return { material, materials, mesh, skin, ball, barrel, ellipsoid }
+  return { material, materials, mesh, skin, ball, hingePin, ellipsoid }
 }
 export type MannequinKit = ReturnType<typeof createKit>

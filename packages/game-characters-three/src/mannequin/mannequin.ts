@@ -132,7 +132,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const end = (i: number): V3 => [endOffset[i * 3]!, endOffset[i * 3 + 1]!, endOffset[i * 3 + 2]!]
   const hinge = (i: number): V3 => [axis[i * 9]!, axis[i * 9 + 1]!, axis[i * 9 + 2]!]
   const smallest = (...sections: readonly { readonly breadth: number; readonly depth: number }[]): number => Math.min(...sections.flatMap((s) => [s.breadth, s.depth]))
-  /** A joint ball or barrel never wider than the limb section beside it. */
+  /** A joint ball or hinge pin never wider than the limb section beside it. */
   const sized = (joint: pure.JointSizeId, ...limbs: readonly { readonly breadth: number; readonly depth: number }[]): number => Math.min(S.joints[joint], smallest(...limbs))
   const gapOf = (diameter: number): number => GAP * (diameter / 2)
 
@@ -340,8 +340,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const ballZ = reference[toesI * 3 + 2]! - reference[ankleI * 3 + 2]!
   const toeLength = endOffset[toesI * 3 + 2]!
   const heelZ = ballZ + toeLength - S.foot.length
-  const toeBarrel = 0.9 * 2 * ballH
-  const toeGap = gapOf(toeBarrel)
+  const toePin = 0.9 * 2 * ballH
+  const toeGap = gapOf(toePin)
   const footWidth = S.foot.breadth
   /** How far a foot section of this breadth lies lateral of the ankle: its medial edge reaches in to the medial malleolus at most (`foot.medialReach`), the rest is lateral. */
   const lateralOf = (breadth: number): number => Math.max(0, breadth / 2 - S.foot.medialReach)
@@ -361,7 +361,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const diameter = finger3[1] === 'thumb' ? width : Math.min(S.joints.knuckle, 1.15 * width)
       const isBall = finger3[2] === 'CMC' || (finger3[2] === 'MCP' && finger3[1] !== 'thumb')
       if (isBall) kit.ball(node, diameter, `joint:${def.id}`)
-      else kit.barrel(node, hinge(i), diameter, 0.98 * width, `joint:${def.id}`)
+      else kit.hingePin(node, hinge(i), diameter, 0.98 * width, `joint:${def.id}`)
       const tip = finger3[2] === 'DIP' || finger3[2] === 'IP'
       const g = gapOf(diameter)
       const lean = -to[0] / to[1]
@@ -496,7 +496,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       }
       case 'elbow': {
         const diameter = sized('elbow', S.upperArm.distal, S.forearm.proximal)
-        kit.barrel(node, hinge(i), diameter, 0.92 * Math.min(S.upperArm.distal.breadth, S.forearm.proximal.breadth), `joint:${def.id}`)
+        kit.hingePin(node, hinge(i), diameter, 0.92 * Math.min(S.upperArm.distal.breadth, S.forearm.proximal.breadth), `joint:${def.id}`)
         break
       }
       case 'forearm':
@@ -527,7 +527,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       }
       case 'knee': {
         const diameter = sized('knee', S.thigh.distal, S.shank.proximal)
-        kit.barrel(node, hinge(i), diameter, 0.92 * Math.min(S.thigh.distal.breadth, S.shank.proximal.breadth), `joint:${def.id}`)
+        kit.hingePin(node, hinge(i), diameter, 0.92 * Math.min(S.thigh.distal.breadth, S.shank.proximal.breadth), `joint:${def.id}`)
         limb(node, i, 'shank', S.shank, 'shank', m.shank, gapOf(diameter), gapOf(sized('ankle', S.shank.distal)), true)
         break
       }
@@ -547,7 +547,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         break
       }
       case 'toes': {
-        kit.barrel(node, hinge(i), toeBarrel, 0.9 * footWidth, `joint:${def.id}`, [side * lateralOf(footWidth), 0, 0])
+        kit.hingePin(node, hinge(i), toePin, 0.9 * footWidth, `joint:${def.id}`, [side * lateralOf(footWidth), 0, 0])
         const top = 2 * ballH * 0.95
         let cum = 0
         TOE_BREADTHS.forEach((share, k) => {
