@@ -16,6 +16,8 @@ import type { MannequinColors, V3 } from './kit'
 import { LAYER_COLORS, NO_LAYERS, createReadingLayers } from './layers'
 import type { ReadingLayers, ReadingLayersHandle } from './layers'
 import { RING_SEGMENTS, monotone, naturalSpline, ringPoint, samplesBetween, smooth } from './loft'
+import { pressThighs, shareGroin, thighContactOf } from './groin'
+import type { ThighContact } from './groin'
 import type { Ring } from './loft'
 import { lowerTrunk } from './pelvis'
 
@@ -77,11 +79,6 @@ const FOLD_KEEP = 0.2
 const FOLD_BULGE = 0.2
 /** Vertices around a thigh ring of the lower trunk (whose trunk rings have one and a half times as many). */
 const THIGH_SEGMENTS = 48
-/**
- * The inner thighs meet at the midplane and never cross it: after the skinning a thigh vertex is held at least this far on its own side (pelvis frame), so the two thighs touch and
- * press together there in a stride and never pass through each other.
- */
-const THIGH_CONTACT = 0.0001
 /** The lumbar joint takes the skin over the lumbosacral joint across this many spine gaps either side of it (the waist bends with the lumbar spine, smoothly). */
 const LUMBAR_BLEND_GAPS = 3
 /** Between the lumbosacral joint and the top of the lower trunk's piece, where (a share of the way up) the hip's fold has died out and the skin is the lumbar joint's alone. */
@@ -193,6 +190,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         /** Per vertex: its thigh's side on a thigh ring below the split (+1 left, -1 right, 0 elsewhere), and 1 where the thigh turns rigidly with its hip (the crotch ring and below). */
         readonly thighSide: Int8Array
         readonly columns: readonly (readonly number[])[]
+        /** The columns from each thigh's knee-side end up (pelvis.ts `chains`): the order the fold of rule 1b keeps. */
+        readonly chains: readonly (readonly number[])[]
+        /** The inner thighs' contact (groin.ts). */
+        readonly contact: ThighContact
         readonly copies: readonly number[]
         readonly rigid: Uint8Array
         /** The hip joints' height and their drop to the crotch, pelvis frame. */
@@ -550,7 +551,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const hipY = reference[hipI * 3 + 1]! - base
         const rigid = new Uint8Array(built.thighSide.length)
         for (let v = 0; v < rigid.length; v++) if (built.thighSide[v] !== 0 && built.positions[v * 3 + 1]! <= built.crotchY + 1e-9) rigid[v] = 1
-        lower = { mesh, rest: built.positions, share: built.share, crotchRings: [built.crotchRings.L, built.crotchRings.R], thighSide: built.thighSide, columns: built.columns, copies: built.copies, rigid, hipY, drop: hipY - built.crotchY, lumbarY: to[1], lumbarBand: LUMBAR_BLEND_GAPS * spineGap, top, seam: built.rings[0]!.outline!.length }
+        shareGroin({ rest: built.positions, share: built.share, thighSide: built.thighSide, rigid, copies: built.copies, crotchY: built.crotchY, drop: hipY - built.crotchY }, reference[hipI * 3]! - reference[i * 3]!)
+        const contact = thighContactOf(THREE, thighRings, pure.limbContactPressOf(skeleton.measures, 'thigh', 'thigh'))
+        lower = { mesh, rest: built.positions, share: built.share, crotchRings: [built.crotchRings.L, built.crotchRings.R], thighSide: built.thighSide, columns: built.columns, chains: built.chains, contact, copies: built.copies, rigid, hipY, drop: hipY - built.crotchY, lumbarY: to[1], lumbarBand: LUMBAR_BLEND_GAPS * spineGap, top, seam: built.rings[0]!.outline!.length }
         break
       }
       case 'lumbar':
@@ -1047,6 +1050,34 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     point.y = vy + qw * ty + qz * tx - qx * tz
     point.z = vz + qw * tz + qx * ty - qy * tx
   }
+  /** `hypot2` of legs[0] and legs[1] into legs[2], for a caller that must pass no number (see columnStage). */
+  const legs = new Float64Array(3)
+  const hypotOfLegs = (): void => {
+    // hypot2 written out (a call here would pass numbers again)
+    const x = Math.abs(legs[0]!)
+    const y = Math.abs(legs[1]!)
+    if (Number.isNaN(x) || Number.isNaN(y)) {
+      legs[2] = x === Infinity || y === Infinity ? Infinity : NaN
+      return
+    }
+    const max = x > y ? x : y
+    if (max === Infinity || max === 0) {
+      legs[2] = max
+      return
+    }
+    let sum = 0
+    let compensation = 0
+    const nx = x / max
+    let summand = nx * nx - compensation
+    let preliminary = sum + summand
+    compensation = preliminary - sum - summand
+    sum = preliminary
+    const ny = y / max
+    summand = ny * ny - compensation
+    preliminary = sum + summand
+    sum = preliminary
+    legs[2] = Math.sqrt(sum) * max
+  }
   /**
    * Math.hypot of two numbers, the same bits: V8's builtin (max of the absolute values, Kahan sum of the squares of each over the max, square root times the max), written out so the
    * optimiser inlines it. The builtin is a call that boxes its arguments and its result, three heap numbers per vertex per frame.
@@ -1163,12 +1194,13 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   }
   /**
    * 1b. where the two hips turn by different angles (the walk) the vertices of one column take different folds, and a thigh's vertex could pass the trunk's above it: up each column
-   * from the crotch ring, a vertex keeps at least FOLD_KEEP of its rest angle's gap from the one below (the trunk is pushed ahead of the thigh, as skin is).
+   * from the thigh's knee-side end (the rigid thigh included: its share is 1), a vertex keeps at least FOLD_KEEP of its rest angle's gap from the one below (the trunk is pushed ahead of
+   * the thigh, as skin is).
    */
   const columnStage = (piece: NonNullable<typeof lower>, out: Float32Array): void => {
     const rest = piece.rest
-    for (let c = 0; c < piece.columns.length; c++) {
-      const column = piece.columns[c]!
+    for (let c = 0; c < piece.chains.length; c++) {
+      const column = piece.chains[c]!
       for (let i = 1; i < column.length; i++) {
         const below = column[i - 1]!
         const v = column[i]!
@@ -1177,7 +1209,12 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const posed = sideAngle(out, below) + wrapped(sideAngle(out, v) - sideAngle(out, below))
         if (need < 1e-9 || (posed - sideAngle(out, below)) * Math.sign(gap) >= need) continue
         const b = sideAngle(out, below) + Math.sign(gap) * need
-        const radius = hypot2(out[v * 3 + 1]! - line.y, out[v * 3 + 2]! - line.z)
+        // the hypotenuse through `legs` (hypot2's arithmetic): this stage is small and inlined into its caller, where a hypot2 call left out of the inlining budget boxed its numbers on
+        // every vertex the fold pushes (1.4 kB a frame with the rigid thigh's chains, tests/mannequin-alloc-inlined.test.ts)
+        legs[0] = out[v * 3 + 1]! - line.y
+        legs[1] = out[v * 3 + 2]! - line.z
+        hypotOfLegs()
+        const radius = legs[2]!
         out[v * 3 + 1] = line.y - radius * Math.cos(b)
         out[v * 3 + 2] = line.z - radius * Math.sin(b)
       }
@@ -1293,12 +1330,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     hipStage(piece, out, 0)
     hipStage(piece, out, 1)
     waistStage(piece, out, pelvisInverse)
-    // 4. the contact plane: a thigh vertex never crosses the midplane (the two inner thighs meet there and press, in every frame)
-    const thighSide = piece.thighSide
-    for (let v = 0; v < thighSide.length; v++) {
-      const side = thighSide[v]!
-      if (side !== 0 && side * out[v * 3]! < THIGH_CONTACT) out[v * 3] = side * THIGH_CONTACT
-    }
+    // 4. the inner thighs' contact against each other's posed rings (groin.ts)
+    pressThighs(piece.contact, piece.thighSide, out, pelvisInverse, at('hipL').matrix, at('hipR').matrix)
     // 5. a cap's copy of its ring's vertex goes where the ring's vertex went
     for (let k = 0; k < piece.copies.length; k += 2) {
       const copy = piece.copies[k]!
