@@ -302,16 +302,43 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
   })
 
   // every transform the sleeves read each frame is made here, once
-  const shoulderInverse = new THREE.Matrix4()
-  const relative = new THREE.Matrix4()
+  const relative = new Float64Array(16)
   const thoracicNormalAttribute = geometry.getAttribute('normal') as THREE_NS.BufferAttribute
 
   /** The sleeve of one side for the nodes' current matrices: the border posed into the shoulder's frame, a Bézier per column down to the ring A, the normals of the rows it moves. */
   const sleeve = (side: Side): void => {
-    side.node.updateMatrix()
-    // thoracic frame to shoulder frame: S^-1 T (the nodes' matrices are local to the root)
-    relative.multiplyMatrices(shoulderInverse.copy(side.node.matrix).invert(), input.thoracicNode.matrix)
-    const e = relative.elements
+    // thoracic frame to shoulder frame: S^-1 T (both local to the root), written out by hand into a typed array: S^-1 = diag(1/s) R^T [I | -t] from the shoulder's position,
+    // quaternion and scale, T the thoracic node's matrix (column-major, as three.js keeps it)
+    const { position, quaternion, scale } = side.node
+    const qx = quaternion.x
+    const qy = quaternion.y
+    const qz = quaternion.z
+    const qw = quaternion.w
+    const sx = 1 / scale.x
+    const sy = 1 / scale.y
+    const sz = 1 / scale.z
+    // rows of R^T (the columns of R), each over its scale
+    const r00 = (1 - 2 * (qy * qy + qz * qz)) * sx
+    const r01 = 2 * (qx * qy + qz * qw) * sx
+    const r02 = 2 * (qx * qz - qy * qw) * sx
+    const r10 = 2 * (qx * qy - qz * qw) * sy
+    const r11 = (1 - 2 * (qx * qx + qz * qz)) * sy
+    const r12 = 2 * (qy * qz + qx * qw) * sy
+    const r20 = 2 * (qx * qz + qy * qw) * sz
+    const r21 = 2 * (qy * qz - qx * qw) * sz
+    const r22 = (1 - 2 * (qx * qx + qy * qy)) * sz
+    const t = input.thoracicNode.matrix.elements
+    const e = relative
+    for (let c = 0; c < 4; c++) {
+      const w = c === 3 ? 1 : 0
+      const x = t[c * 4]! - position.x * w
+      const y = t[c * 4 + 1]! - position.y * w
+      const z = t[c * 4 + 2]! - position.z * w
+      e[c * 4] = r00 * x + r01 * y + r02 * z
+      e[c * 4 + 1] = r10 * x + r11 * y + r12 * z
+      e[c * 4 + 2] = r20 * x + r21 * y + r22 * z
+      e[c * 4 + 3] = w
+    }
     const { around, borderRest, tangent, p0, t0, axis } = side
     const attribute = side.mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute
     const out = attribute.array as Float32Array
@@ -347,8 +374,9 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
       // leave along the trunk only as far as the trunk's tangent heads towards the arm, arrive along the arm's axis (less when the axis turns from the chord)
       const leaving = (t0[q * 3]! * cx + t0[q * 3 + 1]! * cy + t0[q * 3 + 2]! * cz) * inv
       const arriving = (ux * cx + uy * cy + uz * cz) * inv
-      const lead = LEAVE * chord * (leaving > LEAVE_LEAST ? (leaving < 1 ? leaving : 1) : LEAVE_LEAST)
-      const trail = ARRIVE * chord * (arriving > ARRIVE_LEAST ? (arriving < 1 ? arriving : 1) : ARRIVE_LEAST)
+      // clamped with Math.min/max: a ternary that joins a double with the literal 1 (a small integer) leaves V8 a tagged value, a heap number per column
+      const lead = LEAVE * chord * Math.min(1, Math.max(LEAVE_LEAST, leaving))
+      const trail = ARRIVE * chord * Math.min(1, Math.max(ARRIVE_LEAST, arriving))
       const b1x = px + t0[q * 3]! * lead
       const b1y = py + t0[q * 3 + 1]! * lead
       const b1z = pz + t0[q * 3 + 2]! * lead
@@ -457,7 +485,7 @@ export const createShoulders = (input: ShoulderInput): Shoulders => {
    * The border is one ring of vertices in two pieces, each of which smooths its normals over its own triangles: both take the joined surface's one normal there, the mean of the
    * thoracic piece's (rest, its frame) and the sleeve's (this frame, the shoulder's), each written in its own piece's frame. `e` is the thoracic-to-shoulder matrix.
    */
-  const shareBorderNormals = (side: Side, e: ArrayLike<number>): void => {
+  const shareBorderNormals = (side: Side, e: Float64Array): void => {
     const nrm = (side.mesh.geometry.getAttribute('normal') as THREE_NS.BufferAttribute).array as Float32Array
     const { around, border, borderNormal } = side
     for (let q = 0; q < around; q++) {
