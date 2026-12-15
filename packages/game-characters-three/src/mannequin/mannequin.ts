@@ -638,7 +638,15 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const toHips = [new THREE.Matrix4(), new THREE.Matrix4()]
   const thighPress = pure.limbContactPressOf(skeleton.measures, 'thigh', 'thigh')
   const CONTACT_EPSILON = 1e-5
-  const NOCONTACT = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PR0_NOCONTACT === '1'
+  /** PR 0c diagnosis: the fold of step 1b over HEAD's columns (crotch ring up) in place of the chains (knee up). */
+  const PR0C_HALF = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PR0C_HALF === '1' || (globalThis as { __PR0C_HALF?: boolean }).__PR0C_HALF === true
+  const PR0_COLUMNS = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PR0_COLUMNS === '1' || (globalThis as { __PR0_COLUMNS?: boolean }).__PR0_COLUMNS === true
+  /** The contact's rings, ascending y, five numbers each (y, breadth, depth, cx, cz), and the two hips' frames (toHip, hipFrame) a frame writes: made once. */
+  const contactRingCount = lower ? lower.thighRings.length : 0
+  const contactRings = new Float64Array(contactRingCount * 5)
+  if (lower) lower.thighRings.forEach((r, k) => contactRings.set([r.y, r.breadth, r.depth, r.cx ?? 0, r.cz ?? 0], k * 5))
+  const contactFrames = new Float64Array(64)
+  const NOCONTACT = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PR0_NOCONTACT === '1' || (globalThis as { __PR0_NOCONTACT?: boolean }).__PR0_NOCONTACT === true
   // every buffer and transform the skinning writes each frame is made here, once (CLAUDE.md §15: no allocation per frame; tests/mannequin-alloc.test.ts)
   const turn = new THREE.Quaternion()
   const twist = new THREE.Quaternion()
@@ -853,12 +861,71 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     }
   }
   /**
+   * PR 0 experiment, step 4: contact against the other thigh's posed ring stack (the harness's volume), in place of the fixed midplane. A thigh vertex inside the other thigh's
+   * rings deeper than the light-touch press goes out to that depth, along the ring's elliptic radius. Written out over the buffers (CLAUDE.md §15, as `shareSeamNormals` in
+   * #875): the rings are a Float64Array made once, the two hip frames are read once a frame into `contactFrames`, and no call per vertex passes a number (`Math.hypot` is a
+   * builtin the optimiser never inlines: it boxed its two arguments and its result for every thigh vertex in the rings' height, ~100 kB a frame).
+   */
+  const thighContact = (piece: NonNullable<typeof lower>, out: Float32Array): void => {
+    const thighSide = piece.thighSide
+    const rings = contactRings
+    const last = contactRingCount - 1
+    const e = contactFrames
+    for (let v = 0; v < thighSide.length; v++) {
+      const side = thighSide[v]!
+      if (side === 0) continue
+      // the other hip's frame: toHip at 0, hipFrame at 16 of each hip's 32
+      const m = side > 0 ? 32 : 0
+      const mirror = side > 0 ? -1 : 1
+      const ox = out[v * 3]!
+      const oy = out[v * 3 + 1]!
+      const oz = out[v * 3 + 2]!
+      const w0 = 1 / (e[m + 3]! * ox + e[m + 7]! * oy + e[m + 11]! * oz + e[m + 15]!)
+      const px = (e[m]! * ox + e[m + 4]! * oy + e[m + 8]! * oz + e[m + 12]!) * w0
+      const py = (e[m + 1]! * ox + e[m + 5]! * oy + e[m + 9]! * oz + e[m + 13]!) * w0
+      const pz = (e[m + 2]! * ox + e[m + 6]! * oy + e[m + 10]! * oz + e[m + 14]!) * w0
+      if (py < rings[0]! || py > rings[last * 5]!) continue
+      let k = 0
+      while (k < last - 1 && py > rings[(k + 1) * 5]!) k++
+      const a = k * 5
+      const b = a + 5
+      const ay = rings[a]!
+      const by = rings[b]!
+      const t = by > ay ? (py - ay) / (by - ay) : 0
+      const breadth = rings[a + 1]! + (rings[b + 1]! - rings[a + 1]!) * t
+      const depth = rings[a + 2]! + (rings[b + 2]! - rings[a + 2]!) * t
+      const cx = mirror * (rings[a + 3]! + (rings[b + 3]! - rings[a + 3]!) * t)
+      const cz = rings[a + 4]! + (rings[b + 4]! - rings[a + 4]!) * t
+      const dx = px - cx
+      const dz = pz - cz
+      const ux = dx / (breadth / 2)
+      const uz = dz / (depth / 2)
+      const u = Math.sqrt(ux * ux + uz * uz)
+      const semi = (breadth < depth ? breadth : depth) / 2
+      const deep = (1 - u) * semi
+      if (u >= 1 || u < 1e-9) continue
+      // 10 micrometres inside the press: the float32 position must not round past it. PR 0c (PR0C_HALF): the two thighs give way alike, each to half the overlap at most, so the
+      // two pressed faces meet and never pass each other (a vertex left at the press depth inside the other thigh crossed the other's face, which is there too)
+      const keep = PR0C_HALF ? Math.min(thighPress - CONTACT_EPSILON, deep / 2) : thighPress - CONTACT_EPSILON
+      if (PR0C_HALF ? deep <= keep : deep <= thighPress) continue
+      const scale = (1 - keep / semi) / u
+      const qx = cx + dx * scale
+      const qz = cz + dz * scale
+      const n = m + 16
+      const w1 = 1 / (e[n + 3]! * qx + e[n + 7]! * py + e[n + 11]! * qz + e[n + 15]!)
+      out[v * 3] = (e[n]! * qx + e[n + 4]! * py + e[n + 8]! * qz + e[n + 12]!) * w1
+      out[v * 3 + 1] = (e[n + 1]! * qx + e[n + 5]! * py + e[n + 9]! * qz + e[n + 13]!) * w1
+      out[v * 3 + 2] = (e[n + 2]! * qx + e[n + 6]! * py + e[n + 10]! * qz + e[n + 14]!) * w1
+    }
+  }
+
+  /**
    * 1b. where the two hips turn by different angles (the walk) the vertices of one column take different folds, and a thigh's vertex could pass the trunk's above it: up each column
    * from the crotch ring, a vertex keeps at least FOLD_KEEP of its rest angle's gap from the one below (the trunk is pushed ahead of the thigh, as skin is).
    */
   const columnStage = (piece: NonNullable<typeof lower>, out: Float32Array): void => {
     const rest = piece.rest
-    const list = PR0 ? piece.chains : piece.columns
+    const list = PR0 && !PR0_COLUMNS ? piece.chains : piece.columns
     for (let c = 0; c < list.length; c++) {
       const column = list[c]!
       for (let i = 1; i < column.length; i++) {
@@ -995,39 +1062,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       for (let h = 0; h < 2; h++) {
         hipFrames[h]!.copy(pelvisInverse).multiply(at(HIPS[h]!).matrix)
         toHips[h]!.copy(hipFrames[h]!).invert()
+        contactFrames.set(toHips[h]!.elements, h * 32)
+        contactFrames.set(hipFrames[h]!.elements, h * 32 + 16)
       }
-      const rings = piece.thighRings
-      for (let v = 0; v < thighSide.length; v++) {
-        const side = thighSide[v]!
-        if (side === 0) continue
-        const o = side > 0 ? 1 : 0
-        const mirror = side > 0 ? -1 : 1
-        point.set(out[v * 3]!, out[v * 3 + 1]!, out[v * 3 + 2]!).applyMatrix4(toHips[o]!)
-        const y = point.y
-        if (y < rings[0]!.y || y > rings[rings.length - 1]!.y) continue
-        let k = 0
-        while (k < rings.length - 2 && y > rings[k + 1]!.y) k++
-        const a = rings[k]!
-        const b = rings[k + 1]!
-        const t = b.y > a.y ? (y - a.y) / (b.y - a.y) : 0
-        const breadth = a.breadth + (b.breadth - a.breadth) * t
-        const depth = a.depth + (b.depth - a.depth) * t
-        const cx = mirror * ((a.cx ?? 0) + ((b.cx ?? 0) - (a.cx ?? 0)) * t)
-        const cz = (a.cz ?? 0) + ((b.cz ?? 0) - (a.cz ?? 0)) * t
-        const dx = point.x - cx
-        const dz = point.z - cz
-        const u = Math.hypot(dx / (breadth / 2), dz / (depth / 2))
-        const semi = Math.min(breadth, depth) / 2
-        if (u >= 1 || (1 - u) * semi <= thighPress || u < 1e-9) continue
-        // 10 micrometres inside the press: the float32 position must not round past it
-        const scale = (1 - (thighPress - CONTACT_EPSILON) / semi) / u
-        point.x = cx + dx * scale
-        point.z = cz + dz * scale
-        point.applyMatrix4(hipFrames[o]!)
-        out[v * 3] = point.x
-        out[v * 3 + 1] = point.y
-        out[v * 3 + 2] = point.z
-      }
+      thighContact(piece, out)
     } else
     for (let v = 0; v < thighSide.length; v++) {
       const side = thighSide[v]!
@@ -1053,6 +1091,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const PR0B = PR0 ? (env?.PR0B ?? (globalThis as { __PR0B?: string }).__PR0B ?? '') : ''
   const PR0B_ITERS = Number(env?.PR0B_ITERS ?? (globalThis as { __PR0B_ITERS?: number }).__PR0B_ITERS ?? 4)
   const SADDLE_WIDTH_OF_HIP = Number(env?.PR0B_W ?? (globalThis as { __PR0B_W?: number }).__PR0B_W ?? 0.5)
+  const PR0C_HB = Number(env?.PR0C_HB ?? (globalThis as { __PR0C_HB?: number }).__PR0C_HB ?? 0)
   const SADDLE_HEIGHT_OF_DROP = Number(env?.PR0B_H ?? (globalThis as { __PR0B_H?: number }).__PR0B_H ?? 0.6)
   const B_KEEP = 0.5
   const D_SIGMA = 0.35
@@ -1080,9 +1119,23 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     // A: the strip follows both hips, blended by the signed distance to the midline (the pelvis's hold fades out towards the strip's bottom middle)
     if (PR0B.includes('A')) {
       const share = piece.share
-      for (const v of strip) {
+      // PR 0c: with PR0C_HB > 0 the blend also reaches down the rigid thigh's inner side, fading out HB drops under the crotch ring, so the two crotch rings' inner vertices
+      // (a few millimetres apart at the midline, each rigid with its own hip) no longer shear the strip's first rows across the hips' whole difference
+      const HB = PR0C_HB * piece.drop
+      const blended: number[] = []
+      if (HB > 0) {
+        for (let v = 0; v < count; v++) {
+          const x = rest[v * 3]!
+          const y = rest[v * 3 + 1]!
+          if (isCopy[v] || Math.abs(x) >= W || y > piece.crotchY + H || y < piece.crotchY - HB) continue
+          if (!inStrip[v] && !(rigid[v] && thighSide[v] !== 0)) continue
+          blended.push(v)
+        }
+      } else blended.push(...strip)
+      for (const v of blended) {
         const x = rest[v * 3]!
-        const g = (1 - smooth(Math.abs(x) / W)) * (1 - smooth((rest[v * 3 + 1]! - piece.crotchY) / H))
+        const y = rest[v * 3 + 1]!
+        const g = (1 - smooth(Math.abs(x) / W)) * (1 - smooth(y >= piece.crotchY ? (y - piece.crotchY) / H : (piece.crotchY - y) / HB))
         const left = smooth((x / W + 1) / 2)
         share[v * 2] = (1 - g) * share[v * 2]! + g * left
         share[v * 2 + 1] = (1 - g) * share[v * 2 + 1]! + g * (1 - left)

@@ -1065,10 +1065,12 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   // PR 0 experiment (round 5, flexao-gluteo-experimento.patch): the crotch ring and the thigh below it take all of their hip (share 1); the pelvis lets go down the junction
   const PR0 = ((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PR0 === '1' || (globalThis as { __PR0?: boolean }).__PR0 === true)
   const down = new Float32Array(total).fill(1)
+  // PR 0c diagnosis: HEAD's share with the rest of PR 0
+  const PR0_HEADSHARE = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PR0_HEADSHARE === '1' || (globalThis as { __PR0_HEADSHARE?: boolean }).__PR0_HEADSHARE === true
   for (const rows of thighRows) for (let i = 1; i < J; i++) for (const o of rows[i]!) down[o] = junctionAt[i - 1]!
   for (let v = 0; v < total; v++) {
     const x = positions[v * 3]!
-    const released = PR0 ? smooth(down[v]!) : smooth((radiusOf(v) - apex) / ramp)
+    const released = PR0 && !PR0_HEADSHARE ? smooth(down[v]!) : smooth((radiusOf(v) - apex) / ramp)
     const held = (1 - smooth(Math.abs(x) / band)) * (thighSide[v] === 0 ? 1 : 1 - released)
     share[v * 2] = x > 0 ? 1 - held : 0
     share[v * 2 + 1] = x < 0 ? 1 - held : 0
