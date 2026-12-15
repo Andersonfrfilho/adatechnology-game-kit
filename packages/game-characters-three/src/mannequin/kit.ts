@@ -10,9 +10,11 @@ export type MannequinColors = {
   readonly dark: number
   readonly eye: number
   readonly pupil: number
+  /** The bones of the skeleton levels. */
+  readonly bone: number
 }
 /** One skin colour (`body`) for every piece of skin; the joints in a contrasting tone; `lid` is the slightly darker feature tone of the eyelids and lips, not a skin piece. */
-export const MANNEQUIN_COLORS: MannequinColors = { body: 0xb8afa2, joint: 0x2d6e8e, lid: 0xa59c8f, hair: 0x5b4632, dark: 0x1c1c1c, eye: 0xf2f2f2, pupil: 0x101010 }
+export const MANNEQUIN_COLORS: MannequinColors = { body: 0xb8afa2, joint: 0x2d6e8e, lid: 0xa59c8f, hair: 0x5b4632, dark: 0x1c1c1c, eye: 0xf2f2f2, pupil: 0x101010, bone: 0xe6dcc4 }
 
 export type ColorKey = keyof MannequinColors
 export type V3 = readonly [number, number, number]

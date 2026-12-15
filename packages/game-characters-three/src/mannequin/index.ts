@@ -1,3 +1,5 @@
+export { BODY_LEVELS } from './bones'
+export type { BodyLevel, BoneInfo } from './bones'
 export { HAIR_STYLES, MANNEQUIN_COLORS, createMannequin } from './mannequin'
 export type { HairAnchor, HairStyle, Mannequin, MannequinColors, MannequinOptions } from './mannequin'
 export { LAYER_COLORS, NO_LAYERS, createReadingLayers } from './layers'

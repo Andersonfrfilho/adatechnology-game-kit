@@ -28,6 +28,8 @@ describe('mannequin apply allocates nothing per frame', () => {
   it.each(['child', 'average_f', 'full_m'].map((id) => [id, MANNEQUIN_ROW.find((body) => body.id === id)!] as const))('"%s"', async (_id, body) => {
     const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
     const mannequin = createMannequin(skeleton, { THREE })
+    // the bones are children of the joint nodes: the level adds meshes, and `apply` still writes only the nodes
+    mannequin.setLevel('skeleton')
     const posed = createPosedSkeleton(skeleton)
     // the poses are sampled before the measure: the frame is only pose -> apply
     const poses: Float64Array[] = []
