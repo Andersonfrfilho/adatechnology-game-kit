@@ -13,11 +13,20 @@ export type NoRulerEntry = { readonly id: string; readonly reason: string }
 
 /** A sourced body measure of one sex in millimetres: mean, SD, the percentiles the source gives, the four BMI class means (<18.5, 18.5-25, 25-30, >=30) and the normal-class value. */
 export type BodyRow = { readonly mean: number; readonly sd: number; readonly p1?: number; readonly p5?: number; readonly p50?: number; readonly p95?: number; readonly p99?: number; readonly byBmi?: readonly number[]; readonly normal?: number }
+/** Stature of a whole survey sample in millimetres: mean, SD and the percentiles the variants read. */
+export type StatureRow = { readonly mean: number; readonly sd: number; readonly p5: number; readonly p50: number; readonly p95: number }
 export type BodyEntry = { readonly def: string; readonly source: string; readonly male: BodyRow; readonly female: BodyRow }
 export type BodyTable = {
   readonly note: string
   readonly bmi: { readonly classCentres: Readonly<Record<'male' | 'female', readonly number[]>>; readonly floor: Readonly<Record<'male' | 'female', number>>; readonly reason: string }
   readonly referenceStatureMm: { readonly male: number; readonly female: number }
+  /** The sourced statures the body variants of the mannequin area are made from (short and tall ends, adolescent, the loss of stature of an elder) and the muscle loss that goes with age. */
+  readonly variants: {
+    readonly statureMm: { readonly source: string; readonly male: StatureRow; readonly female: StatureRow }
+    readonly adolescent: { readonly source: string; readonly ageYears: number; readonly statureMm: Readonly<Record<'male' | 'female', number>> }
+    readonly heightLoss: { readonly source: string; readonly ages: readonly number[]; readonly male: readonly number[]; readonly female: readonly number[] }
+    readonly muscleLoss: { readonly source: string; readonly def: string }
+  }
   readonly adult: Readonly<Record<string, BodyEntry>>
   readonly child: { readonly ages: readonly number[]; readonly statureM: readonly number[]; readonly bmi: { readonly ages: readonly number[]; readonly p5: readonly number[]; readonly p50: readonly number[]; readonly p95: readonly number[]; readonly source: string }; readonly values: Readonly<Record<string, readonly (number | null)[]>> }
   readonly muscle: { readonly male: Readonly<Record<string, number>>; readonly female: Readonly<Record<string, number>>; readonly massOfBmi: Readonly<Record<'male' | 'female', number>> }

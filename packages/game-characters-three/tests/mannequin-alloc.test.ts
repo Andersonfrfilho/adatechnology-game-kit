@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest'
 
 import { measureFrames } from '../../game-test-room/tests/alloc/frame-alloc'
 import { createMannequin } from '../src/mannequin'
-import { MANNEQUIN_ROW } from './helpers/mannequin-row'
+import { GRID_ROW, MANNEQUIN_ROW } from './helpers/mannequin-row'
+import { mannequinMeasuresOf } from '../src/testing'
 
 /**
  * `apply` runs every frame for every mannequin on screen (CLAUDE.md §15: no allocation per frame): the skinning of the lower trunk, its normals and the shared normals of the seam
@@ -14,7 +15,7 @@ import { MANNEQUIN_ROW } from './helpers/mannequin-row'
  * every branch of the fold (both hips, flexion and extension, the waist) is taken. The median frame must allocate nothing beyond the meter's own noise: a single tuple per vertex
  * per frame, as before, was some hundreds of kilobytes.
  */
-const { bodyMeasuresOf, buildSkeleton, createPosedSkeleton, createPose, poseSkeleton, DEMO_SEQUENCES, compileSequence, samplePose, sampleSequence } = pure
+const { buildSkeleton, createPosedSkeleton, createPose, poseSkeleton, DEMO_SEQUENCES, compileSequence, samplePose, sampleSequence } = pure
 
 /** What a frame may read as allocated: the meter's noise (a heap read now and then lands a few hundred bytes), far under one array per vertex (thousands of vertices). */
 const NOISE_BYTES = 512
@@ -25,8 +26,8 @@ const MAX_BATCHES = 30
 const TIME_VALID_LOAD = 4
 
 describe('mannequin apply allocates nothing per frame', () => {
-  it.each(['child', 'average_f', 'full_m'].map((id) => [id, MANNEQUIN_ROW.find((body) => body.id === id)!] as const))('"%s"', async (_id, body) => {
-    const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+  it.each(['child', 'average_f', 'full_m', 'short_f', 'tall_m', 'teen_m', 'elder_f', 'android_m', 'gynoid_f', 'weak_f'].map((id) => [id, GRID_ROW.find((body) => body.id === id)!] as const))('"%s"', async (_id, body) => {
+    const skeleton = buildSkeleton(mannequinMeasuresOf(body))
     const mannequin = createMannequin(skeleton, { THREE })
     // the bones are children of the joint nodes: the level adds meshes, and `apply` still writes only the nodes
     mannequin.setLevel('skeleton')
@@ -63,8 +64,8 @@ describe('mannequin apply allocates nothing per frame', () => {
   })
 
   /** The whole row plays the sequence with the stage (the area's `step`): every body of it samples, poses and applies each frame, and each allocates nothing. */
-  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('the row body "%s" playing the walk', async (_id, body) => {
-    const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+  it.each(GRID_ROW.map((body) => [body.id, body] as const))('the grid body "%s" playing the walk', async (_id, body) => {
+    const skeleton = buildSkeleton(mannequinMeasuresOf(body))
     const mannequin = createMannequin(skeleton, { THREE })
     const posed = createPosedSkeleton(skeleton)
     const pose = createPose(skeleton)
@@ -95,7 +96,7 @@ describe('mannequin apply allocates nothing per frame', () => {
    */
   it('the nine bodies of the row cost a frame', () => {
     const bodies = MANNEQUIN_ROW.map((body) => {
-      const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+      const skeleton = buildSkeleton(mannequinMeasuresOf(body))
       return { skeleton, mannequin: createMannequin(skeleton, { THREE }), posed: createPosedSkeleton(skeleton), pose: createPose(skeleton), compiled: compileSequence(skeleton, DEMO_SEQUENCES.find((s) => s.id === 'walk')!) }
     })
     let t = 0

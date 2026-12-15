@@ -2,13 +2,14 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import * as THREE from 'three'
 
 import { createMannequin } from '../../src/mannequin'
+import { mannequinMeasuresOf } from '../../src/testing'
 import type { Ring as LoftRing } from '../../src/mannequin/loft'
-import { MANNEQUIN_ROW } from './mannequin-row'
+import { GRID_ROW } from './mannequin-row'
 import { floorVolume, jointFrame, meshVolume, objectFrame, pointsVolume, ringVolume } from './interpenetration'
 import type { Body, Ring, Scene, Volume } from './interpenetration'
 
 /** Volumes of the mannequin for the interpenetration harness (`interpenetration.ts`): the bones' sections, the drawn skin and the floor. */
-export const ROW_BODIES: readonly Body[] = MANNEQUIN_ROW.map((body) => ({ id: body.id, skeleton: pure.buildSkeleton(pure.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity })) }))
+export const ROW_BODIES: readonly Body[] = GRID_ROW.map((body) => ({ id: body.id, skeleton: pure.buildSkeleton(mannequinMeasuresOf(body)) }))
 export const SEQUENCES = (skeleton: pure.Skeleton): readonly pure.DemoSequence[] => [...pure.DEMO_SEQUENCES, pure.jointSweeps(skeleton)]
 
 const SIDES = [['L', 1], ['R', -1]] as const

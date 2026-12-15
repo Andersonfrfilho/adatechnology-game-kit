@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 
 import { createMannequin } from '../src/mannequin'
 import { RING_SEGMENTS } from '../src/mannequin/loft'
-import { MANNEQUIN_ROW } from './helpers/mannequin-row'
+import { GRID_ROW } from './helpers/mannequin-row'
+import { mannequinMeasuresOf } from '../src/testing'
 
 /**
  * The shoulder of the mannequin (owner's print of 2026-12-12: a loose blue ball on each shoulder and a band between the arm's top and the trunk). The humeral head, a sphere of the
@@ -14,7 +15,7 @@ import { MANNEQUIN_ROW } from './helpers/mannequin-row'
  * `RING_SEGMENTS` vertices lies inside its smooth outline by up to 1 - cos(pi / RING_SEGMENTS) of its radius), since the arm's dome touches the head at its apex and its facets
  * there lie that little inside it (0.2 mm on the adults).
  */
-const { bodyMeasuresOf, buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, DEMO_SEQUENCES, compileSequence, sampleSequence } = pure
+const { buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, DEMO_SEQUENCES, compileSequence, sampleSequence } = pure
 /** Frames per sequence checked (evenly spaced over its duration, both ends included). */
 const FRAMES = 12
 /** Directions on the head's sphere: the 26 of a cube's faces, edges and corners. */
@@ -73,8 +74,8 @@ const named = (root: THREE.Object3D, name: string): THREE.Mesh => {
 }
 
 describe('the shoulder of the mannequin', () => {
-  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('keeps the humeral head inside the skin and the arm in the trunk in every frame of every demo sequence for "%s"', (_id, body) => {
-    const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+  it.each(GRID_ROW.map((body) => [body.id, body] as const))('keeps the humeral head inside the skin and the arm in the trunk in every frame of every demo sequence for "%s"', (_id, body) => {
+    const skeleton = buildSkeleton(mannequinMeasuresOf(body))
     const mannequin = createMannequin(skeleton, { THREE })
     const posed = createPosedSkeleton(skeleton)
     const S = skeleton.measures.sections
