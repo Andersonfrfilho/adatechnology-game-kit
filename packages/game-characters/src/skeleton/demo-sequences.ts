@@ -15,6 +15,8 @@ export type SequenceKey = {
   readonly angles: Readonly<Record<string, number>>
   /** Pelvis translation from the reference position, metres (default 0). */
   readonly root?: readonly [number, number, number]
+  /** Pelvis height above the reference position as a share of the hip height, added to `root` (the ported strike clips carry it; the gait cycles do not: `poseSkeleton` stands the body on its sole). */
+  readonly rootOfLeg?: number
   /** Eyelids, 0 open to 1 closed (default 0). */
   readonly lids?: number
   /** A caption that holds until the next key that has one. */
@@ -251,6 +253,7 @@ export const compileSequence = (skeleton: Skeleton, source: DemoSequence): Compi
       pose[skeleton.slot[i]! + n] = value
     }
     if (k.root) pose.set(k.root, 0)
+    if (k.rootOfLeg) pose[1] = pose[1]! + k.rootOfLeg * skeleton.measures.hipHeight
     return pose
   })
   const times = Float64Array.from(source.keys.map((k) => k.t))
