@@ -133,17 +133,25 @@ describe('a strike plays as a sequence: the guard idle, set-up, drive, throw, co
   })
 })
 
-describe('both feet stay on the floor through every strike', () => {
-  it.each(PHASED.map((id) => [id]))('%s: the lowest point of each foot stays within 1.5 cm of the floor', (id) => {
+describe('the feet stay planted through every strike', () => {
+  // the kick stands on the front foot only; every other strike keeps both feet down
+  const planted = (id: string): readonly ('L' | 'R')[] => (id === 'front_kick' ? ['L'] : ['L', 'R'])
+  it.each([...PHASED, 'front_kick'].map((id) => [id]))('%s: each planted foot stays within 1.5 cm of the floor and its ball slides under 3 cm', (id) => {
     const animation = strikeOf(id)
     const sample = sampler(animation)
     const toes = (posed: PosedSkeleton, side: 'L' | 'R'): number => {
       const i = MAN.index.get(`toes${side}`)!
       return Math.min(posed.position[i * 3 + 1]!, posed.end[i * 3 + 1]!)
     }
+    const start = { L: at(sample(0).posed, 'toesL'), R: at(sample(0).posed, 'toesR') }
     for (let t = 0; t <= animation.duration; t += 0.005) {
       const { posed } = sample(t)
-      for (const side of ['L', 'R'] as const) expect(toes(posed, side), `${side} at ${t.toFixed(3)} s`).toBeLessThan(0.015)
+      for (const side of planted(id)) {
+        expect(toes(posed, side), `${side} at ${t.toFixed(3)} s`).toBeLessThan(0.015)
+        // on the floor the ball does not slide: the keys hold it to the millimetre, the joint-space blend between keys lets it drift (a foot lock at run time is pending)
+        const ball = at(posed, `toes${side}`)
+        expect(Math.hypot(ball[0] - start[side][0], ball[2] - start[side][2]), `${side} slide at ${t.toFixed(3)} s`).toBeLessThan(0.03)
+      }
     }
   })
 })
@@ -300,7 +308,7 @@ describe('shove: a set-up brings the hands to the chest before the push', () => 
     const dot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
     for (const side of ['L', 'R'] as const) {
       const offset = sub(at(posed, `wrist${side}`), middle)
-      expect(dot(offset, forward), `wrist ${side} in front of the chest, within 0.15 m of the sternum`).toBeGreaterThan(0.1)
+      expect(dot(offset, forward), `wrist ${side} in front of the chest, 0.1 to 0.25 m ahead of the shoulder line (the sternum is about 0.1 m ahead of it)`).toBeGreaterThan(0.1)
       expect(dot(offset, forward)).toBeLessThan(0.25)
       expect(Math.abs(dot(offset, across)), `wrist ${side} inside the shoulders`).toBeLessThan(halfWidth)
     }

@@ -71,6 +71,11 @@
    "breath": { "en": "Guard (breathing, bouncing)", "pt-BR": "Guarda (respirando, gingando)" }
   }
  },
+ "kick": {
+  "kind": "estimate",
+  "reason": "the front kick from the guard stands on the front foot and puts the kicking foot back on its guard spot: before it lands the foot is above that spot, the knee bent and the hip a little flexed (`landing`, at a share `at` of the way from the recovered knee to the guard), so it comes down onto the floor instead of swinging through it. Amplitudes are a geometry estimate (no source opened for the landing of a front kick).",
+  "landing": { "at": 0.6, "add": { "hipR.flexion": 10, "kneeR.flexion": 40 } }
+ },
  "idle": {
   "kind": "estimate",
   "source": ["openstax-respiration", "dunn2017", "farley1991"],

@@ -285,28 +285,10 @@
   },
   "front_kick": {
    "stance": "fight_guard",
-   "note": "no opened source gives the front kick's phases (the systematic review https://www.mdpi.com/2075-4663/11/8/141 says execution time exists only for elite karateka kicking a solid target, and cites Pozo et al. 2011 for the phases): the clip keeps its own 0.6 s; it does not start on the guard, so the set-up and the retraction blend from and to it in the declared lengths",
+   "note": "no opened source gives the front kick's phases (the systematic review https://www.mdpi.com/2075-4663/11/8/141 says execution time exists only for elite karateka kicking a solid target, and cites Pozo et al. 2011 for the phases): the clip keeps its own 0.6 s; it starts and ends on the guard (the generator puts it there, standing on the guard's front foot), so it needs no set-up or retraction blend",
    "phases": {
-    "trained": {
-     "setup": {
-      "ms": 250,
-      "sd": null
-     },
-     "retraction": {
-      "ms": 250,
-      "sd": null
-     }
-    },
-    "untrained": {
-     "setup": {
-      "ms": 250,
-      "sd": null
-     },
-     "retraction": {
-      "ms": 250,
-      "sd": null
-     }
-    }
+    "trained": {},
+    "untrained": {}
    }
   }
  }

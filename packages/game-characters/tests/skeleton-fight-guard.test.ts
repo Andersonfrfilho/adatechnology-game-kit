@@ -172,15 +172,17 @@ describe('strike timing', () => {
     expect([...SKILL_LEVELS].sort()).toEqual(['trained', 'untrained'])
   })
 
-  it('a phase without a measured length is declared (the set-up, every phase of the shove, the kick\'s blends)', () => {
+  it('a phase without a measured length is declared (the set-up, every phase of the shove, the kick)', () => {
     expect(strikeTiming.declared.setup.kind).toBe('estimate')
     for (const id of ['shove_two_hands', 'front_kick'] as const) expect(strikeTiming.strikes[id].note.length).toBeGreaterThan(20)
   })
 
-  it('the kick keeps its own length between the set-up and the retraction blends', () => {
-    const clip = (attackClips.clips as { id: string; duration: number }[]).find((entry) => entry.id === 'front_kick')!
+  it('the kick starts and ends on the guard and keeps its own length', () => {
+    const clip = (attackClips.clips as { id: string; duration: number; keys: { angles: Record<string, number> }[] }[]).find((entry) => entry.id === 'front_kick')!
+    const guard = (attackClips.clips as { id: string; keys: { angles: Record<string, number> }[] }[]).find((entry) => entry.id === 'fight_guard')!.keys[0]!
+    expect(clip.keys[0]!.angles).toEqual(guard.angles)
+    expect(clip.keys[clip.keys.length - 1]!.angles).toEqual(guard.angles)
     const animation = animationOf('front_kick')
-    const { setup, retraction } = strikeTiming.strikes.front_kick.phases.untrained
-    expect(animation.duration - stances.idle.breathSeconds - (setup.ms + retraction.ms) / 1000).toBeCloseTo(clip.duration, 6)
+    expect(animation.duration - stances.idle.breathSeconds).toBeCloseTo(clip.duration, 6)
   })
 })

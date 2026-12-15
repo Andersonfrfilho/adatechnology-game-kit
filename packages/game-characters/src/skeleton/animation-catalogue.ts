@@ -132,10 +132,12 @@ export const composeStrikes = (ids: readonly string[], skill: SkillLevel = DEFAU
       const length = phased ? ms(clip.keys[begin]!.label as StrikePhase) : undefined
       return length === undefined || own <= 0 ? clip.keys[to]!.t - clip.keys[from]!.t : ((length / 1000) * (clip.keys[to]!.t - clip.keys[from]!.t)) / own
     }
-    const from = phased ? 1 : 0
+    // a clip that starts on the guard (a phased strike, a kick) plays from its second key at its own pace; any other blends from the guard in the declared set-up length
+    const onGuard = phased || sameAngles(clip.keys[0]!, guard)
+    const from = onGuard ? 1 : 0
     // the set-up: from the guard (or the last strike's way back) to the clip's first pose that is not the guard
     keys[keys.length - 1] = { ...keys[keys.length - 1]!, label: 'setup' }
-    push(clip.keys[from]!, phased ? span(0, 1) : (ms('setup') ?? 250) / 1000)
+    push(clip.keys[from]!, onGuard ? span(0, 1) : (ms('setup') ?? 250) / 1000)
     const stop = last || !phased ? clip.keys.length - 1 : clip.keys.length - 2
     const clipTimes = [clip.keys[from]!.t]
     const shownTimes = [t]
