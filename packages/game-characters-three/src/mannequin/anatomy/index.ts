@@ -1,0 +1,6 @@
+export { ANATOMY_CREDITS } from './credits'
+export { createAnatomyLevels } from './levels'
+export { preloadAnatomy } from './load'
+export type { AnatomyLevels } from './levels'
+export type { AnatomyMeshInfo, AnatomyPieceInfo } from './build'
+export type { AnatomyLayer } from './asset-types'

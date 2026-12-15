@@ -2,6 +2,8 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { preloadAnatomy } from '@adatechnology/game-characters-three'
+
 import { runCost } from './cost-cli'
 import { benchEntries, costOnlyEntries } from './entries'
 import { best, CALIBRATION, compare, compareGroups, summary, timeEntry, toBaseline } from './timing'
@@ -137,4 +139,6 @@ function main(): void {
   }
 }
 
+// the anatomy levels of the mannequin load their asset on demand: loaded first, so the entries that show a level build it in their own run
+await preloadAnatomy()
 main()

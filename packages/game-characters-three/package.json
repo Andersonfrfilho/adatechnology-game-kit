@@ -39,7 +39,8 @@
     "./global": "./dist/index.global.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "CREDITS.md"
   ],
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
