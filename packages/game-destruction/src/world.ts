@@ -146,6 +146,18 @@ const BREACH_AREA = 0.25
 const BREACH_BLAST_REACH = 0.12
 /** Share of the breach reach within which a blast cuts a reinforced wall through (a charge at or near contact opens a breach); further off it blows its concrete out block by block. */
 const MEMBER_CUT_REACH = 0.5
+/** Kilograms of TNT that cut a square inch of section of mild steel at contact (FM 5-250, steel cutting charges, structural steel: P = 3/8 A pounds, A in in²). */
+const STEEL_CUT_TNT_KG_PER_IN2 = 0.4536 * 0.375
+/** Metres in an inch. */
+const INCH = 0.0254
+/** Density of cast TNT (kg/m³): the size of the sphere a charge of it makes. */
+const TNT_DENSITY = 1600
+/** Young's modulus of steel (GPa) when its material does not give one. */
+const STEEL_ELASTIC_GPA = 200
+/** Effective length factor of a bar bared across a cut bowing on its own: both ends held fast in the concrete, the block above one for all bars (Euler, fixed-fixed). */
+const BAR_BUCKLING_K = 0.5
+/** Effective length factor of the whole cage swaying over a cut under the weight above: both ends held fast, the top free to move sideways. */
+const BAR_SWAY_K = 1
 /** Share of its hit points a blast leaves a reinforced member with: the wave loads it whole, so it weakens it only where it knocks the concrete out (`blastUnits`). */
 const FAR_MEMBER_HP_FLOOR = 0.25
 /**
@@ -5320,17 +5332,86 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * false when nothing rested on it, for the whole part to break as before.
    */
   /**
-   * Moment (N·m) the bars of a reinforced member still hold across a cut through its section: the ones left (`severedBars` taken off), half of them in tension, at the
-   * lever between the rows of the two faces (the side less a cover each way), at the yield of their steel.
+   * Moment (N·m) the bars of a reinforced member still hold across a cut through its section, the weight above it (`weight`, N) on them. Each bar left (`severedBars`
+   * taken off) carries a force between its yield pulled and what it holds pressed (`barHolds`: buckling over the length of it with no concrete round it, `bareLength`),
+   * and turns it about the axis by its distance from it along the lean (`toward`, object frame): pressed on the side the top leans to, pulled on the other. The forces
+   * add up to the weight (C − T = W); of all the ways they can, the steel holds the one that turns most (the plastic moment): every bar at its limit the way it turns,
+   * and the weight taken first by the bars that turn least (those on the axis, then the nearest). With the bars unable to carry the weight, or the whole cage able to
+   * sway over the cut under it (`barHolds` with the top free, K = 1, summed), it is 0. A bar bared a band (10 cm) still yields; bared 60 cm by a charge it buckles under
+   * half of that, and with the bars of the charge's face cut the top folds toward it. Without `toward` (or a hinge's), half the bars each way at the lever between the rows.
    */
-  const barsMoment = (p: PartRT): number => {
+  const barsMoment = (p: PartRT, toward: Vec3 | undefined = p.rt.hinges?.[0]?.toward, weight = p.rt.hinges?.[0]?.weight ?? 0): number => {
     const r = p.spec.reinforcement
     if (!r) return 0
-    const left = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).length - (p.rt.severedBars?.length ?? 0)
+    const bars = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role)
+    const cut = p.rt.severedBars ?? []
     const along = p.dims.indexOf(Math.max(...p.dims))
-    const side = Math.min(...p.dims.filter((_, a) => a !== along))
-    const fy = (materials.get(r.material)?.bending?.yieldMPa ?? STEEL_YIELD_MPA) * 1e6
-    return (Math.max(0, left) / 2) * Math.PI * (r.diameter / 2) ** 2 * fy * Math.max(0, side - 2 * REBAR_COVER)
+    const steel = materials.get(r.material)
+    const fy = (steel?.bending?.yieldMPa ?? STEEL_YIELD_MPA) * 1e6
+    const yieldForce = Math.PI * (r.diameter / 2) ** 2 * fy
+    if (!toward) {
+      const side = Math.min(...p.dims.filter((_, a) => a !== along))
+      return (Math.max(0, bars.length - cut.length) / 2) * yieldForce * Math.max(0, side - 2 * REBAR_COVER)
+    }
+    const lean = rotateVec(quat.conjugate(p.q), toward)
+    const elastic = (steel?.bending?.elasticGPa ?? STEEL_ELASTIC_GPA) * 1e9
+    const left: Array<{ at: number; pressed: number; force: number }> = []
+    let sway = 0
+    bars.forEach(([a], i) => {
+      if (cut.includes(i)) return
+      const bare = bareLength(p, a, along)
+      sway += barHolds(r.diameter, bare, BAR_SWAY_K, fy, elastic)
+      const at = a.reduce((sum, x, k) => (k === along ? sum : sum + x * lean[k]!), 0)
+      const pressed = barHolds(r.diameter, bare, BAR_BUCKLING_K, fy, elastic)
+      // each at the limit that turns the way the top leans; on the axis it turns nothing either way
+      left.push({ at, pressed, force: at > 1e-6 ? pressed : at < -1e-6 ? -yieldForce : 0 })
+    })
+    if (sway < weight) return 0
+    let short = weight - left.reduce((sum, bar) => sum + bar.force, 0)
+    // the weight left over (or the push too much) goes to the bars that turn least for it
+    for (const bar of [...left].sort((x, y) => Math.abs(x.at) - Math.abs(y.at))) {
+      if (Math.abs(short) < 1e-9) break
+      const room = short > 0 ? bar.pressed - bar.force : -yieldForce - bar.force
+      const move = short > 0 ? Math.min(short, room) : Math.max(short, room)
+      bar.force += move
+      short -= move
+    }
+    if (Math.abs(short) > 1e-6) return 0
+    return Math.max(0, left.reduce((sum, bar) => sum + bar.force * bar.at, 0))
+  }
+
+  /**
+   * Newtons a bar of `diameter` bared `bare` metres holds pressed: its yield, or less where it buckles first, by the effective length `k·bare` (Euler past the
+   * slenderness where the two meet, Johnson's parabola short of it: a short stocky bar yields, a long slender one bows).
+   */
+  const barHolds = (diameter: number, bare: number, k: number, fy: number, elastic: number): number => {
+    const area = Math.PI * (diameter / 2) ** 2
+    if (bare <= 0) return area * fy
+    const slenderness = (k * bare) / (diameter / 4)
+    const limit = Math.PI * Math.sqrt((2 * elastic) / fy)
+    const stress = slenderness >= limit ? (Math.PI ** 2 * elastic) / slenderness ** 2 : fy - ((fy * slenderness) / (2 * Math.PI)) ** 2 / elastic
+    return area * Math.min(fy, stress)
+  }
+
+  /** Metres of a bar of a member at `bar` (part frame) with no concrete round it: the longest run along it of heights where every block it runs through came out. */
+  const bareLength = (p: PartRT, bar: Vec3, along: number): number => {
+    const gone = p.rt.chips
+    if (!gone) return 0
+    const [u, v] = [0, 1, 2].filter((k) => k !== along) as [number, number]
+    // on a seam between two blocks the bar runs through both
+    const levels = new Map<number, { size: number; out: boolean }>()
+    gridOf(p).forEach((cell, i) => {
+      if (Math.abs(bar[u]! - cell.center[u]!) > cell.size[u]! / 2 + 1e-6 || Math.abs(bar[v]! - cell.center[v]!) > cell.size[v]! / 2 + 1e-6) return
+      const key = Math.round(cell.center[along]! * 1e4)
+      levels.set(key, { size: cell.size[along]!, out: (levels.get(key)?.out ?? true) && gone[i] === -1 })
+    })
+    let longest = 0
+    let run = 0
+    for (const [, level] of [...levels].sort((x, y) => x[0] - y[0])) {
+      run = level.out ? run + level.size : 0
+      longest = Math.max(longest, run)
+    }
+    return longest
   }
 
   /** The smaller side of a member's section (its long axis left out): a post's width, a pipe's diameter. */
@@ -5360,18 +5441,22 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * the height of the cut (`at`, on the part's axis, part frame), on the steel that is left: `behind` metres past the axis along the blow `d` (the far side of a tube the
    * rounds holed from the front; the far row of a cage), so what stood above, whose weight is on the axis, leans back toward where the blow came from once the steel gives.
    */
-  const hingeAcross = (o: ObjRT, p: PartRT, opened: readonly JointRT[], cut: { at: Vec3; d: Vec3 | null; behind: number; moment: number }, src?: string) => {
-    const blow = cut.d ? objLocalDir(o, cut.d) : ([1, 0, 0] as Vec3)
-    const across = vec.normalize([blow[0], 0, blow[2]], [1, 0, 0])
-    const point = vec.madd(vec.add(p.pos, rotateVec(p.q, cut.at)), across, cut.behind)
-    const toward = vec.scale(across, -1)
+  const hingeAcross = (o: ObjRT, p: PartRT, opened: readonly JointRT[], cut: { at: Vec3; d: Vec3 | null; behind: number; moment: number; weight?: number }, src?: string) => {
+    const toward = leanToward(o, cut.d)
+    const point = vec.madd(vec.add(p.pos, rotateVec(p.q, cut.at)), toward, -cut.behind)
     const moment = cut.moment
     const hinges = (p.rt.hinges ??= [])
     for (const j of opened) {
       j.st.yields = { point, toward, moment }
-      hinges.push({ joint: j.spec.id, point, toward, moment })
+      hinges.push({ joint: j.spec.id, point, toward, moment, ...(cut.weight !== undefined ? { weight: cut.weight } : {}) })
     }
     emitYields(o, p, src)
+  }
+
+  /** Where what stood above a cut leans once the steel gives (object frame, level): back toward where the blow `d` came from. */
+  const leanToward = (o: ObjRT, d: Vec3 | null): Vec3 => {
+    const blow = d ? objLocalDir(o, d) : ([1, 0, 0] as Vec3)
+    return vec.scale(vec.normalize([blow[0], 0, blow[2]], [1, 0, 0]), -1)
   }
 
   /** The hinges across a cut through `p` hold `moment` now (a bar cut through, another hole); 0 when nothing holds any more. */
@@ -5537,6 +5622,21 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     }
   }
 
+  /**
+   * Newtons resting on a cut through `p` at `at` (part frame): what each joint it `opened` carried down (the part there with what it bore, `st.load`, else its mass) and
+   * the share of `p` itself above the cut.
+   */
+  const weightAboveCut = (o: ObjRT, p: PartRT, opened: readonly JointRT[], at: Vec3): number => {
+    const along = p.dims.indexOf(Math.max(...p.dims))
+    const up = Math.sign(rotateVec(p.q, alongAt(along, 1))[1]) || 1
+    const own = p.st.mass * clamp(0.5 - (up * at[along]) / p.dims[along], 0, 1)
+    const carried = opened.reduce((sum, j) => {
+      const other = o.parts[j.ia === o.idx.get(p.spec.id) ? j.ib : j.ia]!
+      return sum + (other.st.load ?? other.st.mass)
+    }, 0)
+    return (own + carried) * GRAVITY
+  }
+
   const giveAtCut = (o: ObjRT, p: PartRT, src?: string, cut?: { at: Vec3; d: Vec3 | null }): boolean => {
     // a bare cage (`stripPart`) has no concrete left across it anywhere: it is cut wherever it is asked
     if (!p.spec.reinforcement || !p.spec.units || (!p.st.stripped && (!p.st.chipped?.length || sectionLoss(p) <= 0))) return false
@@ -5554,7 +5654,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     p.st.hp = Math.max(p.st.hp, p.st.maxHp * GIVE_AT_CUT_HP)
     markDamaged(p)
     // the bars still cross the cut: what stood above leans on them, it does not drop off them
-    if (cut) hingeAcross(o, p, opened, { at: cut.at, d: cut.d, behind: memberSide(p) / 2 - REBAR_COVER, moment: barsMoment(p) }, src)
+    if (cut) {
+      const weight = weightAboveCut(o, p, opened, cut.at)
+      hingeAcross(o, p, opened, { at: cut.at, d: cut.d, behind: memberSide(p) / 2 - REBAR_COVER, moment: barsMoment(p, leanToward(o, cut.d), weight), weight }, src)
+    }
     loosened(o, opened, 'break', src)
     // nothing rests on the bars at the cut any more: they show straight, the hinge bends them as what stood above leans (the host draws that)
     exposeRebar(o, p, src, !cut)
@@ -6272,7 +6375,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         if (!isLost(p)) blastUnits(o, p, wp, energy, dist, src, point)
       }
       // the blast takes the concrete it reaches out of a member block by block; the bars show there and the cage holds the member to what it rests on
-      else if (member || bonded) blastUnits(o, p, wp, energy, dist, src, point)
+      else if (member || bonded) {
+        blastUnits(o, p, wp, energy, dist, src, point)
+        if (member) cutBarsByCharge(o, p, point, energy * blastTntPerJoule, src)
+      }
       else if (dist <= breachReach) {
         addBreach(o, p, wp, breachAreaOf(p, dealt, true), Ein, null, src)
         tearSteel(o, p, tear, src)
@@ -6305,6 +6411,38 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     markHostedDirty(o, p.spec.id)
     exposeRebar(o, p, src)
     releaseOverOpening(o, p, src)
+  }
+
+  /**
+   * A charge cuts the bars of a member it holds explosive enough for: at contact by FM 5-250 (steel cutting, mild steel: P = 3/8 A pounds of TNT, A the bar's section in
+   * square inches, 21 g for a 10 mm bar). Further off (the manual gives contact only; this is the game's reach) it takes more as the cube of the distance, the scaled
+   * distance of a blast: it cuts each bar whose axis passes within `r·∛(m/P)` of it, `r` the radius of its own sphere of TNT. A 0.76 kg charge set on a pole cuts the
+   * bars within 16 cm of it, those of the face it is on; a 45 g grenade reaches 2.5 cm, short of the bars under the cover, and its case pieces cut them (`severBars`). What stood on the cut leans on the bars left (`reyield`), or drops with none left (`dropAboveCut`).
+   */
+  const cutBarsByCharge = (o: ObjRT, p: PartRT, charge: Vec3, tnt: number, src?: string): void => {
+    const r = p.spec.reinforcement
+    if (!r || isLost(p) || p.st.stripped || !(tnt > 0)) return
+    const perBar = STEEL_CUT_TNT_KG_PER_IN2 * Math.PI * (r.diameter / INCH / 2) ** 2
+    const reach = Math.cbrt((3 * tnt) / (4 * Math.PI * TNT_DENSITY)) * Math.cbrt(tnt / perBar)
+    const at = toLocal(p.pos, p.q, objLocal(o, charge))
+    const cut = (p.rt.severedBars ??= [])
+    let severed = 0
+    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).forEach(([a, b], i) => {
+      if (cut.includes(i)) return
+      const ab = vec.sub(b, a)
+      const s = clamp(vec.dot(vec.sub(at, a), ab) / Math.max(1e-9, vec.dot(ab, ab)), 0, 1)
+      if (vec.distance(at, vec.madd(a, ab, s)) > reach) return
+      cut.push(i)
+      severed++
+    })
+    if (severed > 0) markDamaged(p)
+    // the blast bared the bars further too: what they hold is measured again
+    const hinge = p.rt.hinges?.[0]
+    if (!hinge) return
+    const moment = barsMoment(p)
+    if (moment === hinge.moment) return
+    reyield(o, p, moment, src)
+    if (moment <= 0) dropAboveCut(o, p, charge, src)
   }
 
   /** The charge whose blast is opening a part now (`blastPart`): the opening it makes tears the steel as near as it is. */
