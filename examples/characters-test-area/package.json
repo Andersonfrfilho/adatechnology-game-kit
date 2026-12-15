@@ -14,6 +14,9 @@
     "@adatechnology/game-characters-people": "workspace:*",
     "@adatechnology/game-characters-three": "workspace:*",
     "@adatechnology/game-characters-undead": "workspace:*",
-    "@adatechnology/game-contracts": "workspace:*"
+    "@adatechnology/game-contracts": "workspace:*",
+    "@adatechnology/game-items-three": "workspace:*",
+    "@adatechnology/game-weapons": "workspace:*",
+    "@adatechnology/game-weapons-three": "workspace:*"
   }
 }

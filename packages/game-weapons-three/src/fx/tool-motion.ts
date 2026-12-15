@@ -254,6 +254,20 @@ export function sampleToolMotion(motion: ToolMotion, at: number): Omit<ToolMotio
   return { offset: mix(a.offset, b.offset), turn: mix(a.turn, b.turn) }
 }
 
+/** `sampleToolMotion` written into `out` (its `offset` and `turn`, kept by the caller), for the frame loop that may not allocate. */
+export function sampleToolMotionInto(motion: ToolMotion, at: number, out: { offset: [number, number, number]; turn: [number, number, number] }): void {
+  const keys = motion.keys
+  const t = Math.min(1, Math.max(0, at))
+  let k = 0
+  while (k + 1 < keys.length - 1 && keys[k + 1]!.at <= t) k++
+  const a = keys[k]!, b = keys[Math.min(k + 1, keys.length - 1)]!
+  const s = b.at > a.at ? ease((t - a.at) / (b.at - a.at)) : 1
+  for (let i = 0; i < 3; i++) {
+    out.offset[i] = a.offset[i]! + (b.offset[i]! - a.offset[i]!) * s
+    out.turn[i] = a.turn[i]! + (b.turn[i]! - a.turn[i]!) * s
+  }
+}
+
 /**
  * The turn about a tool's own length (radians, about the placement's z: the tool lies down -z with its edge toward +x) that has its edge (`bladeEdge`) lead the blow: facing the way the
  * head goes through the motion's fastest stretch between two keys (the strike), summed step by step in the tool's frame of each step, square to the length. `toHead`: from the point the motion turns about (the
