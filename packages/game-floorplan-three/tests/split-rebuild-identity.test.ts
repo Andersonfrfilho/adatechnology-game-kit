@@ -62,10 +62,11 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // the charge are the same, part for part; what changed is where the rafters are in the world it serializes
 // and when the gates came to hang on pillars of the structure (`lot_column_gate_*`, with their piles) and the stub of lot wall inside one went: other parts in the lot
 // and when each gate came to declare what it hangs on, with its pistons, track and fittings as pieces of the lot (other joints)
+// and when the pistons gave way to the spindle opener with its counterweights, solid to a walking body (other parts and colliders in the lot)
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, '3ec4cb7da59fe5b71b127adac7d9e8aa8955390e8203993483f8a82e6706c377'],
-    ['sobrado', 2, '8d9a2a049d5a69a91f06dc2aebf70a145fab5eb9f5c07157f4405246060b575a'],
+    ['single_storey_a', 1, 'ef1258c1d0731fb1bcb4ab9a8bd5db3fb0fe3133d7a290f6d8e673bf56bcec5a'],
+    ['sobrado', 2, '298866b8000e356571958fbcd1c9092000f30729122292c24a1f08d252d76246'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)
