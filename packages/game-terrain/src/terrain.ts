@@ -982,15 +982,26 @@ export function createTerrain(options: TerrainOptions): Terrain {
     }
   }
 
-  /** Depth under the surface of the bars of a profile, and the stratum that holds them. */
   /**
    * Weights on bare bars. Each bar over the hole works as a beam that yields at its plastic moment fy·d³/6; the bars of a mesh crossing a hole of any size hold 8·Mp/spacing
    * on a spot, so the bend is the weight over that. Weights over the same bars add up (a stack, things side by side). The share of a footprint on intact concrete is carried
    * by the concrete. Bars do not spring back: the bend only grows.
    */
   function bearAll(loads: readonly TerrainLoad[]): boolean {
-    // the scratch below is kept between calls, and left empty when this returns: the weights are weighed 5 times a second, in every room that has any
+    // the scratch below is kept between calls (the weights are weighed 5 times a second, in every room that has any): `bendSum` is zero again wherever this call wrote it,
+    // even when it throws; `bearLoads` keeps the weights of the last call until the next one writes over them (no more than the largest call held). A deform listener that
+    // weighs again from inside this call would write over that scratch while it is read, so it is refused
+    if (bearing) throw new Error('terrain.bear: called again from inside a deform listener of the same weighing')
+    bearing = true
     bentCount = 0
+    try {
+      return bearOnce(loads)
+    } finally {
+      for (let at = 0; at < bentCount; at++) bendSum[bentCells[at]!] = 0
+      bearing = false
+    }
+  }
+  function bearOnce(loads: readonly TerrainLoad[]): boolean {
     let weighed = 0
     for (const load of loads) {
       if (spreadLoad(load)) bearLoads[weighed++] = load
@@ -1028,6 +1039,7 @@ export function createTerrain(options: TerrainOptions): Terrain {
   const bearLoads: TerrainLoad[] = []
   const bearTally: LossTally = new Map()
   let bentCount = 0
+  let bearing = false
   // the footprint of a box reaches its corners: a disc of its half side would leave them standing on the slab; the bars of a hole carry together what stands on it: weights side by side add up as a stack does
   const bearingReach = (load: TerrainLoad): number => Math.max(load.radius * Math.SQRT2 + cellSize, BARS_SHARE_REACH)
 
