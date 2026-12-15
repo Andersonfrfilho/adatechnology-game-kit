@@ -1,7 +1,7 @@
 /**
  * Measures the upper arm of the BodyParts3D body (CC BY 4.0, "BodyParts3D, (c) The Database Center for Life Science licensed under CC Attribution 4.0 International") around its
- * humerus: the glenohumeral centre against the acromion, and the skin's cross-sections from above the joint down to the elbow. The table it prints is what
- * `estimates.json` (game-characters, `sections.armRest.armSections`) records as measured.
+ * humerus: the glenohumeral centre against the acromion, and the skin's cross-sections from above the joint down to the elbow. The record it prints last is what
+ * `anthropometry.json` (game-characters, `body.armSections`, source BP3D) keeps.
  *
  * Run (Node 22, outside the repository's packages; the meshes are untrusted data, read by `obj.ts`), on the IS-A set (it holds the arm muscles the PART-OF set lacks):
  *   node tools/anatomy-asset/src/arm-sections.ts --source ~/bodyparts3d-isa/isa_BP3D_4.0_obj_99
