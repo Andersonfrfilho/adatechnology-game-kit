@@ -55,6 +55,13 @@ const FALL_FULL = 0.5 * Math.PI
 const STEEPEST_RISE = (30 * Math.PI) / 180
 /** The sideburn never comes down closer to the temple's start than this (radians of azimuth). */
 const SIDEBURN_AFTER_TEMPLE = 0.15
+/**
+ * The hairline climbs from the sideburn to over the ear's top as the square of the share of the way (a drawing ratio): it leaves the sideburn's level slowly and takes the climb at
+ * the ear. The face's plane lets the sideburn down no further forward than where the skull falls behind the eyes (`reach`), which on a face set back from the skull is close to the
+ * ear; a straight climb from there left the temple bare a little behind the sideburn.
+ */
+const CLIMB_EASE = 2
+const CLIMB_KNOTS = [0.25, 0.5, 0.75] as const
 const AZIMUTH_STEP = 0.01
 /** Heights between the middle of the ear and the brows at which the side of the head is checked against the eyes' plane. */
 const SIDE_HEIGHTS = 6
@@ -153,7 +160,9 @@ const hairlineOf = (input: HairInput, recede: number, edge: number, ringAt: (y: 
   while (reach - AZIMUTH_STEP > TEMPLE_FROM * Math.PI + SIDEBURN_AFTER_TEMPLE && behind(reach - AZIMUTH_STEP)) reach -= AZIMUTH_STEP
   // and the sideburn is as far in front of the ear as the climb over it can be gentle
   const sideburn = Math.min(earAt - 0.02, Math.max(reach + 0.02, earAt - Math.max(0, overEar - midEar) / (Math.tan(STEEPEST_RISE) * input.semi[0])))
-  const curve = monotone([0, TEMPLE_FROM * Math.PI, reach, sideburn, earAt, earRear, NAPE_FROM * Math.PI, Math.PI], [centre, centre, raised, temple, Math.max(overEar, temple), temple, nape, nape])
+  const peak = Math.max(overEar, temple)
+  const climb = CLIMB_KNOTS.map((share): [number, number] => [sideburn + share * (earAt - sideburn), temple + (peak - temple) * share ** CLIMB_EASE])
+  const curve = monotone([0, TEMPLE_FROM * Math.PI, reach, sideburn, ...climb.map(([a]) => a), earAt, earRear, NAPE_FROM * Math.PI, Math.PI], [centre, centre, raised, temple, ...climb.map(([, y]) => y), peak, temple, nape, nape])
   return (a: number): number => curve(Math.abs(wrap(a)))
 }
 

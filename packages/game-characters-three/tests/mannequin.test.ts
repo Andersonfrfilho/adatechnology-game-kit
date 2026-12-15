@@ -279,12 +279,13 @@ describe('mannequin skin from the sections', () => {
     mannequin.root.traverse((object) => {
       if ((object as THREE.Mesh).isMesh) meshes.push(object)
     })
-    // from the front on the midline, down from the chin in 0.5 mm steps: the first surface hit is the neck until the collar
+    // from the front on the midline, down from the chin in 0.5 mm steps: the first surface hit is the neck until the collar (its skin, or the larynx's prominence on it: a piece of the neck's node)
+    const neck = mannequin.nodes.get('neck')!
     let visible = 0
     for (let y = chin - 0.0005; y > chin - 0.2; y -= 0.0005) {
       raycaster.set(new THREE.Vector3(0, y, 2), new THREE.Vector3(0, 0, -1))
       const hit = raycaster.intersectObjects(meshes, false)[0]
-      if (!hit || !hit.object.name.startsWith('skin:neck')) break
+      if (!hit || !(hit.object.name.startsWith('skin:neck') || (hit.object.name === 'thyroid' && hit.object.parent === neck))) break
       visible = chin - y
     }
     expect(m.frontNeck).toBeGreaterThan(0)

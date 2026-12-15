@@ -119,5 +119,7 @@ try {
 if (!process.env.SKIP_MANNEQUIN) await import('./mannequin.mjs')
 // the mannequin's hair cuts: every cut of each body in shots/mannequin-hair, and the toe-touch with the hair falling
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_MANNEQUIN_HAIR) await import('./mannequin-hair.mjs')
+// the mannequin's face by sex and age: front, three quarters and side of a man, a woman and the child, bald, with hair and with the jaw open (shots/mannequin-face)
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_MANNEQUIN_FACE) await import('./mannequin-face.mjs')
 // the body groups of the mannequin area (heights, ages, fat, muscle): front and side prints of each group's row, walking and bent to the toes
 if (!process.env.SKIP_VARIACOES) await import('./variacoes.mjs')

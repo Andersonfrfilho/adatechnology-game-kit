@@ -49,9 +49,10 @@ describe('the jaw', () => {
     const head = skeleton.index.get('head')!
     const joint = sub([0, 1, 2].map((k) => skeleton.reference[jaw * 3 + k]!), [0, 1, 2].map((k) => skeleton.reference[head * 3 + k]!))
     const chin = joint.map((v, k) => v + skeleton.endOffset[jaw * 3 + k]!)
-    // at the ear canal's height above the chin, and the tragion (the joint less the condyle's lead) the cited tragion-gnathion depth from the chin
-    expect(joint[1]! - chin[1]!).toBeCloseTo(estimates.fractions.headLandmarksAboveChin.earCanal * m.headHeight, 6)
-    const tragion = [joint[0]!, joint[1]!, joint[2]! - J.condyleForwardOfHeadHeight * m.headHeight]
+    // at the tragion's height (ANSUR II tragion-top of head under the vertex), and the tragion (the joint less the condyle's lead, beside the midline by half the cited
+    // tragion-tragion breadth) the cited tragion-gnathion depth from the chin
+    expect(m.headAboveJoint - joint[1]!).toBeCloseTo(m.sections.head.tragionBelowVertex, 6)
+    const tragion = [m.sections.head.face.bitragion / 2, joint[1]!, joint[2]! - J.condyleForwardOfHeadHeight * m.headHeight]
     expect(Math.hypot(...sub(tragion, chin))).toBeCloseTo(m.sections.head.face.lowerDepth, 6)
     expect(Math.hypot(...joint)).toBeGreaterThan(0.01)
   })

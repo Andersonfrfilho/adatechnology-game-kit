@@ -368,6 +368,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     eye: { x: reference[eyeI * 3]!, y: reference[eyeI * 3 + 1]! - reference[headI * 3 + 1]!, z: reference[eyeI * 3 + 2]! - reference[headI * 3 + 2]!, radius: endOffset[eyeI * 3 + 2]! },
     chin: [jawHinge[0] + endOffset[jawI * 3]!, jawHinge[1] + endOffset[jawI * 3 + 1]!, jawHinge[2] + endOffset[jawI * 3 + 2]!],
     hinge: jawHinge,
+    jawMax: (skeleton.max[jawI * 3]! * Math.PI) / 180,
   })
   const lids: THREE_NS.Group[] = []
   const anchors: HairAnchor[] = face.hairAnchors
@@ -376,11 +377,19 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const neckI = index.get('neck')!
   // the skin under the chin that the opening jaw stretches: down the throat a share of the way from the chin plate to the neck's front at the sternal notch
   const throat = Math.max(0, HYOID_SHARE * (reference[headI * 3 + 1]! - reference[neckI * 3 + 1]! + face.bottom + neckDrop))
-  /** Gives a piece hanging from the node of joint `i` its weights of the jaw's motion (the head's `follow`, faded out down the throat) and makes it a follower. */
+  /**
+   * Gives a piece hanging from the node of joint `i` its weights of the jaw's motion (the head's `follow`, faded out down the throat) and makes it a follower. Each vertex is weighed
+   * where the piece puts it in the node (its own matrix: a skin's is the identity, an ellipsoid's places and scales a unit sphere).
+   */
   const followJaw = (mesh: THREE_NS.Mesh, i: number): void => {
     const position = mesh.geometry.getAttribute('position')
     const [dx, dy, dz] = [0, 1, 2].map((k) => reference[i * 3 + k]! - reference[headI * 3 + k]!) as [number, number, number]
-    mesh.userData.follow = Float32Array.from({ length: position.count }, (_, v) => face.follow(position.getX(v) + dx, position.getY(v) + dy, position.getZ(v) + dz, throat))
+    mesh.updateMatrix()
+    const q = new THREE.Vector3()
+    mesh.userData.follow = Float32Array.from({ length: position.count }, (_, v) => {
+      q.fromBufferAttribute(position, v).applyMatrix4(mesh.matrix)
+      return face.follow(q.x + dx, q.y + dy, q.z + dz, throat)
+    })
     if ((mesh.userData.follow as Float32Array).some((w) => w > 0)) jawFollowers.push(mesh)
   }
   /**
@@ -634,8 +643,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         // above the chin plate the neck is inside the head over the head joint's whole range (`insideHead`)
         const neckRings = ys.map((y) => insideHead(ring(y, y === 0 ? 'neck' : undefined), to, headRange, RING_SEGMENTS))
         const neckSkin = kit.skin(node, neckRings, 'body', { start: false, name: 'skin:neck' })
-        // the skin under the chin and in front of the throat follows the jaw
-        followJaw(neckSkin, i)
+        // the skin under the chin and in front of the throat follows the jaw, and the larynx under it
+        const thyroid = face.drawThroat(kit, node, fromChin, -neckDrop, (y) => (ring(y).cz ?? 0) + ring(y).depth / 2)
+        for (const piece of thyroid ? [neckSkin, thyroid] : [neckSkin]) followJaw(piece, i)
         // the joint ball stays inside the neck as drawn: no wider than the section, nor than the rings drawn in under the face allow at their height (it showed under the chin)
         ballOf(def.id, 2 * ballInside(neckRings, 0.3 * smallest(S.neck)))
         break

@@ -132,7 +132,7 @@ const hangingReferenceOf = (def: JointDef, m: BodyMeasures): Vec => {
       return [0, m.headJointHeight + y, z]
     }
     case 'eye':
-      return [(e.interocular.value * H * s) / 2, m.eyeHeight, e.eyeForwardOfHeadHeight.value * m.headHeight]
+      return [(m.sections.head.face.interpupillary * s) / 2, m.eyeHeight, faceLandmarksOf(m).eyeZ]
     case 'clavicle':
       return [e.claviclePivot.halfWidth * H * s, m.cervicaleHeight - e.claviclePivot.dropFromC7 * H, e.claviclePivot.forward * H]
     case 'shoulder':
@@ -161,33 +161,64 @@ const hangingReferenceOf = (def: JointDef, m: BodyMeasures): Vec => {
   }
 }
 
-/**
- * The jaw's joint, the temporomandibular joint, from the head joint (the skull base) in the reference pose: the condyle at the ear canal's height above the chin, in front of
- * the tragion by `condyleForwardOfHeadHeight`; the tragion lies the cited tragion-gnathion depth (`face.lowerDepth`) from the chin point. Before it was the head joint itself,
- * and the jaw swung about the back of the skull, the chin back into the neck.
- */
-export const jawJointOf = (m: BodyMeasures): Vec => {
-  const e = estimates.fractions
-  const chinY = m.headAboveJoint - m.headHeight
-  const chinZ = e.chinForwardOfHeadHeight.value * m.headHeight
-  const up = e.headLandmarksAboveChin.earCanal * m.headHeight
-  const tragionZ = chinZ - Math.sqrt(Math.max(0, m.sections.head.face.lowerDepth ** 2 - up ** 2))
-  return [0, chinY + up, tragionZ + e.jawJoint.condyleForwardOfHeadHeight * m.headHeight]
+/** The face's midline landmarks in the head joint's frame (y up, z ahead) and the right tragion (x out). */
+export type FaceLandmarks = {
+  readonly tragion: Vec
+  readonly nasion: readonly [number, number]
+  readonly subnasale: readonly [number, number]
+  readonly gnathion: readonly [number, number]
+  /** The eye centre's depth. */
+  readonly eyeZ: number
 }
 
 /**
- * The forward glide of the condyle at the jaw's full opening, in the head's frame: the share of the incisal point's displacement that rotation does not explain
- * (`rotationShare`), the incisal point at the mouth (`stomionOfLowerFace` of subnasale-gnathion above the chin). `poseSkeleton` adds it times the square of the opening's share.
+ * Where the face stands, from the head joint (the skull base) in the reference pose. The tragion is the cited tragion-top of head under the vertex (ANSUR II), the
+ * cited tragion-tragion half breadth (K16S cranial base width) beside the midline, over the head joint (`tragionForwardOfHeadJoint`); the nasion, the subnasale and the gnathion
+ * stand on the midline at their cited heights above the chin (n-gn, sn-gn) and at the cited straight distances from it (K16S tragion-nasion, tragion-subnasale, tragion-gnathion
+ * depths: each a distance in space, across the half breadth and the height between them as well as ahead). The eye centre lies `eyeBehindNasionOfEyeRadius` eyeball radii
+ * behind the nasion. Before, the chin and the eye stood at shares of the head height in front of the joint (no opened source) and the chin came 20 mm in front of the face.
+ */
+export const faceLandmarksOf = (m: BodyMeasures): FaceLandmarks => {
+  const e = estimates.fractions
+  const face = m.sections.head.face
+  const chinY = m.headAboveJoint - m.headHeight
+  const tragion: Vec = [face.bitragion / 2, m.headAboveJoint - m.sections.head.tragionBelowVertex, e.tragionForwardOfHeadJoint.value * m.headHeight]
+  const ahead = (depth: number, y: number): readonly [number, number] => [y, tragion[2] + Math.sqrt(Math.max(0, depth ** 2 - tragion[0] ** 2 - (y - tragion[1]) ** 2))]
+  const nasion = ahead(face.upperDepth, chinY + face.height)
+  return {
+    tragion,
+    nasion,
+    subnasale: ahead(face.midDepth, chinY + face.lowerHeight),
+    gnathion: ahead(face.lowerDepth, chinY),
+    eyeZ: nasion[1] - e.eyeBehindNasionOfEyeRadius.value * face.eyeRadius,
+  }
+}
+
+/**
+ * The jaw's joint, the temporomandibular joint, from the head joint (the skull base) in the reference pose: the condyle at the tragion's height, in front of it by
+ * `condyleForwardOfHeadHeight`, on the midline (the jaw hinges as one bone). Before it was the head joint itself, and the jaw swung about the back of the skull, the chin back
+ * into the neck.
+ */
+export const jawJointOf = (m: BodyMeasures): Vec => {
+  const { tragion } = faceLandmarksOf(m)
+  return [0, tragion[1], tragion[2] + estimates.fractions.jawJoint.condyleForwardOfHeadHeight * m.headHeight]
+}
+
+/**
+ * The glide of the condyle at the jaw's full opening, in the head's frame: the share of the incisal point's displacement that rotation does not explain
+ * (`rotationShare`), the incisal point at the mouth (`stomionOfLowerFace` of subnasale-gnathion above the chin), forward and down the articular eminence
+ * (`eminenceInclination` under the head's horizontal). `poseSkeleton` adds it times the square of the opening's share.
  */
 const jawGlideOf = (m: BodyMeasures, maxDeg: number): Vec => {
   const e = estimates.fractions
   const [, y, z] = jawJointOf(m)
-  const chinY = m.headAboveJoint - m.headHeight
-  const chinZ = e.chinForwardOfHeadHeight.value * m.headHeight
+  const [chinY, chinZ] = faceLandmarksOf(m).gnathion
   const face = m.sections.head.face
   const incisal = Math.hypot(chinY + e.jawJoint.stomionOfLowerFace * (face.height - face.noseLength) - y, chinZ - z)
   const rotation = 2 * incisal * Math.sin((maxDeg * Math.PI) / 360)
-  return [0, 0, rotation * (1 / e.jawJoint.rotationShare - 1)]
+  const glide = rotation * (1 / e.jawJoint.rotationShare - 1)
+  const slope = (e.jawJoint.eminenceInclination * Math.PI) / 180
+  return [0, -glide * Math.sin(slope), glide * Math.cos(slope)]
 }
 
 /** Tips of the terminal segments, from the joint, in the reference pose. */
@@ -202,10 +233,11 @@ const tipOf = (def: JointDef, m: BodyMeasures): Vec | undefined => {
       return [0, m.headAboveJoint, 0]
     case 'jaw': {
       const [, y, z] = jawJointOf(m)
-      return [0, m.headAboveJoint - m.headHeight - y, e.chinForwardOfHeadHeight.value * m.headHeight - z]
+      const [chinY, chinZ] = faceLandmarksOf(m).gnathion
+      return [0, chinY - y, chinZ - z]
     }
     case 'eye':
-      return [0, 0, e.eyeRadius.value * m.stature]
+      return [0, 0, m.sections.head.face.eyeRadius]
     case 'thumbIP':
       return down(e.thumb.distal * hl)
     case 'toes':
