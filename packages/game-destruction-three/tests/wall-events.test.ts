@@ -129,14 +129,20 @@ describe('the mark of a round by material', () => {
     const least = 2 * (small.mesh.children.find((c) => c.renderOrder === 1) as THREE.Mesh).scale.x
     expect(least).toBeGreaterThanOrEqual(0.024 - 1e-9)
     expect(least).toBeLessThanOrEqual(0.024 * CRATER_SIZE[1] + 1e-9)
+    // a wall of units whose drawing breaks its own coat and units (the house's breach, `drawnSpalls`) shows the bricks itself: no coloured crater laid on them
+    const drawn = piece('brick', 0xb04a30)
+    drawn.mesh.userData.drawnSpalls = ['p']
+    drawn.world.emit({ type: 'hole', object: 'o1', part: 'p', hole: { point: [0, 0, 0.025], normal: [0, 0, 1], diameter: 0.00762, through: false }, worldPoint: [0, 0, 0.025] })
+    drawn.renderer.update(0.016)
+    expect(drawn.mesh.children.some((c) => c.renderOrder === 1 || c.renderOrder === 1.5)).toBe(false)
   })
 
-  it('a plastered pillar whose plaster a drawing breaks itself still shows the crater the round knocked out of the concrete under it, ragged (bugs-rua R34)', () => {
+  it('a plastered pillar shows the crater the round knocked out of the concrete under its plaster, ragged (bugs-rua R34)', () => {
     const { world, renderer, mesh } = piece('concrete', 0xcfc6b8)
     // the kit's concrete: it craters (`hits.ballistic.crater`) where it is bare, and its inside is grey
     world.materials.set('concrete', MATERIALS.find((m) => m.id === 'concrete')!)
-    // the house's breach draws the plaster coming off this part (`drawnSpalls`); the part is coated, so the world breaks no crater of its own in the concrete
-    mesh.userData.drawnSpalls = ['p']
+    // the part is coated, so the world breaks no crater of its own in the concrete (only the coat's spall); no drawing claims its units (`drawnSpalls`: a
+    // pillar of one material has none)
     world.coats.set('o1/p', [{ material: 'plaster', thickness: 0.02, faces: 'both' } as never])
     world.emit({ type: 'hole', object: 'o1', part: 'p', hole: { point: [0, 0, 0.025], normal: [0, 0, 1], diameter: 0.0079, through: false }, worldPoint: [0, 0, 0.025] })
     renderer.update(0.016)

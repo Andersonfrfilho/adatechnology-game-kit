@@ -2643,10 +2643,12 @@ class Renderer implements DestructionRenderer {
     if (fresh !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(0.006, diameter * WOOD_RIM), fresh, shot)
     // masonry and concrete crater around the hole: the patch of fresh broken material under the dark hole, unless the world breaks the crater itself (its `spall`
     // event of the core draws it, sized by the round: a bare part of a material that craters): two patches for one round only spent the mesh's marks. A drawing
-    // that breaks its own coat (the house's breach, `drawnSpalls`) draws the plaster coming off, not the crater the round knocked out of the brick or concrete
-    // under it: that one is drawn here, on what shows under the coat (bugs-rua R34: the pillar showed bare concrete with black dots and no crater)
+    // that breaks its own coat and units (the house's breach on a wall of units, `drawnSpalls`) shows the units under the coat itself, an orange ring laid on them
+    // is a second crater; a coated part of one material (a plastered concrete pillar) is left its crater here, where the world breaks only the coat (bugs-rua R34:
+    // the pillar showed bare concrete with black dots and no crater)
     const worldCrater = def?.hits?.ballistic?.crater === true && this.world.layers(pv.home, pv.id).length === 0
-    const core = look.mark === 'crater' && !worldCrater ? def?.visual?.innerColor : undefined
+    const drawnHere = (mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(pv.id) === true
+    const core = look.mark === 'crater' && !worldCrater && !drawnHere ? def?.visual?.innerColor : undefined
     if (core !== undefined) this.drawCrater(mv, wp, normal, Math.max(CRATER_MIN_RADIUS, diameter * CRATER_RADIUS), core, shot)
     // sheet metal tears into petals bent in round the round, wiped black on the lip, with bare metal out to where the paint chipped off
     if (look.mark === 'dent') {

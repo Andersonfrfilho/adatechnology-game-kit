@@ -15,6 +15,8 @@ import { householdArea, runFor } from '../support/household-room'
 const TEARS = new Set(MATERIALS.filter((material) => material.fracture === 'tear').map((material) => material.id))
 const CALIBER_MM = 9
 const ENERGY = 500
+/** How far from where a round lands a drawn face of the part may be and still carry its mark: the renderer's decal snap (`DECAL_SNAP`, visual.ts). */
+const DRAWN_NEAR = 0.03
 /** Directions a round comes from, outside in: down onto a seat or a mattress, and level onto every side. */
 const FROM: readonly Vec3[] = [[0, -1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]]
 const partOf = (mesh: THREE.Object3D): string | undefined => (mesh.userData.destructionPart ?? mesh.parent?.userData.destructionPart) as string | undefined
@@ -45,8 +47,18 @@ describe('o estofado rasga onde a bala entra', () => {
       room.world.on('hole', (event) => holed.add((event as { part: string }).part))
       for (const [part, meshes] of byPart) {
         const center = new THREE.Box3().setFromObject(meshes[0]!).getCenter(new THREE.Vector3())
-        // the first side a round meets this part from outside the piece (the world's own ray)
-        const from = FROM.find((d) => room.world.raycast([center.x - d[0] * 3, center.y - d[1] * 3, center.z - d[2] * 3], d, 6)?.part === part)
+        // the first side a round meets this part from outside the piece (the world's own ray) where the part is drawn there: a mark goes on a drawn face within the
+        // renderer's snap (`DECAL_SNAP`, 3 cm) of where the round lands or nowhere (bugs-rua R34, R35), and a sheet hung edge-on to a round from above has none
+        const drawnAt = (d: Vec3): boolean => {
+          const origin: Vec3 = [center.x - d[0] * 3, center.y - d[1] * 3, center.z - d[2] * 3]
+          const landing = room.world.raycast(origin, d, 6)
+          if (landing?.part !== part) return false
+          const ray = new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...d))
+          ray.layers.enableAll()
+          const met = ray.intersectObjects(meshes, false)[0]
+          return !!met && met.point.distanceTo(new THREE.Vector3(...landing.point)) <= DRAWN_NEAR
+        }
+        const from = FROM.find(drawnAt)
         if (!from) continue
         holed.clear()
         const [landed] = room.world.shoot([center.x - from[0] * 3, center.y - from[1] * 3, center.z - from[2] * 3], from, ENERGY, CALIBER_MM)
