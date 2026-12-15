@@ -1,0 +1,19 @@
+{
+  "note": "The walk cycle's contact timing and the pelvis path it keeps, from the gait literature. Phases are shares of the stride from the heel strike of the foot in question.",
+  "midstance": {
+    "value": 0.3,
+    "source": "Perry & Burnfield, Gait Analysis: Normal and Pathological Function (2nd ed., 2010): loading response 0-10%, midstance 10-30%, terminal stance 30-50%, pre-swing 50-60%; the single-limb support of one leg runs from 10% to 50% and its middle is 30%, where the body is highest"
+  },
+  "toeOff": {
+    "value": 0.6,
+    "source": "Perry & Burnfield (2010): stance ends and swing begins at 60% of the stride; the two double supports (0-10% and 50-60%) add up to 20%"
+  },
+  "initialSwingEnd": {
+    "value": 0.73,
+    "source": "Perry & Burnfield (2010): initial swing runs from 60% to 73%; from there on the knee follows the swing curve, before it the stance leg still carries the foot off the floor"
+  },
+  "comExcursionOfHipHeight": {
+    "value": 0.048,
+    "reason": "declared estimate: the vertical excursion of the body's centre at free walking speed is 4 to 5 cm in an adult (Winter, Biomechanics and Motor Control of Human Movement, 4th ed., 2009; Saunders, Inman & Eberhart 1953, J Bone Joint Surg 35-A, about 2 in; Perry & Burnfield 2010), 4.5 cm at the 0.936 m hip height of the adult male mannequin; it is kept as a share of the hip height (leg length) so that a woman or a child rises and falls in proportion to the leg"
+  }
+}

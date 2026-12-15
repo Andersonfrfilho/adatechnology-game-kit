@@ -1,6 +1,6 @@
 import estimates from './estimates.json'
 import { JOINT_DEFS } from './joints'
-import type { JointDef } from './joints'
+import type { JointDef, Side } from './joints'
 import type { BodyMeasures } from './measures'
 import { soleOf } from './sole'
 import type { Sole } from './sole'
@@ -307,13 +307,14 @@ export const buildSkeleton = (measures: BodyMeasures): Skeleton => {
 export const SUPPORT_STRIDE = 10
 const AXIS = new Float64Array(3)
 
-/** The lowest y of the posed sole: per ring, the centre's height less the ring's reach downward (an ellipse of half axes u and v reaches sqrt(u_y^2 + v_y^2) below its centre). */
-const lowestSupport = (skeleton: Skeleton, out: PosedSkeleton): number => {
+/** The lowest y of the posed sole (of one foot with `side`, of both without): per ring, the centre's height less the ring's reach downward (an ellipse of half axes u and v reaches sqrt(u_y^2 + v_y^2) below its centre). */
+export const lowestSupport = (skeleton: Skeleton, out: PosedSkeleton, side?: Side): number => {
   const { support } = skeleton
   const { orientation, position } = out
   let lowest = Infinity
   for (let r = 0; r < support.length; r += SUPPORT_STRIDE) {
     const j = support[r]!
+    if (side !== undefined && skeleton.defs[j]!.side !== side) continue
     rotateAdd(AXIS, 0, orientation, j * 4, support[r + 1]!, support[r + 2]!, support[r + 3]!, position[j * 3]!, position[j * 3 + 1]!, position[j * 3 + 2]!)
     const cy = AXIS[1]!
     rotateAdd(AXIS, 0, orientation, j * 4, support[r + 4]!, support[r + 5]!, support[r + 6]!, 0, 0, 0)
