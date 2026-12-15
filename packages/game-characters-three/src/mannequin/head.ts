@@ -68,6 +68,16 @@ const LIP_WHOLE = 0.5
 const CORNER_SHARE = 0.75
 /** How far round the corners of the mouth the skin is pulled with them, in the mouth's half widths. */
 const CORNER_REACH = 3
+/**
+ * The fairing of the face's sides (`fairSides`): it starts at this share of the row's half breadth (the nose's wings and the lips' corners are inside it) and is whole `FAIR_OVER`
+ * further out; `FAIR_PASSES` pairs of Taubin's steps, λ and μ his values for a low-pass filter that keeps the surface's size (k_PB 0.1). Drawing choices.
+ */
+const FAIR_FROM = 0.3
+/** The softness of the orbit's hold on the skin over the eye, in eye radii (a drawing choice). */
+const ORBIT_SOFT = 0.15
+const FAIR_OVER = 0.35
+const FAIR_PASSES = 12
+const TAUBIN = { lambda: 0.5, mu: -0.53 } as const
 /** The mouth's cavity at rest is this share of the hinge-to-mouth drop high (it fits just behind the lips; opening, its lower half goes down with the jaw). */
 const CAVITY_HIGH = 0.2
 /** The cavity reaches this share of the mouth's half width to each side, past the corners (they part too, `CORNER_SHARE`). */
@@ -242,18 +252,36 @@ export const createFace = (input: FaceInput) => {
   const frontAt = (y: number, x: number): number => (front(y) + back(y)) / 2 + ((front(y) - back(y)) / 2) * sideFall(y, x)
 
   /**
-   * Whether the point (x, z) at height y (the head joint's frame) lies inside the head's section there, `inset` metres in from its surface (the section's superellipse with
-   * its semi-axes `inset` shorter: the front half of the ring's `frontPower`, the back half an ellipse). Below the chin plate nothing is inside.
+   * Whether the point (x, z) at height y (the head joint's frame) lies inside the drawn head there, `inset` metres in from its surface. The section is the drawn skin's own
+   * (`drawnRings`, the rings `surface` lofts, the nose and the cheeks included), interpolated between the two rows about y as the loft is: every piece fitted inside the face
+   * (the mouth's cavity, the neck under the chin) is fitted to the skin that is drawn, never to a profile the drawing has since moved (owner's print dono-boca-preta.png: the
+   * cheeks drawn back over the corners of the mouth left the cavity, fitted to the older profile, standing out of them as two black blocks). Below the chin plate nothing is inside.
    */
   const contains = (y: number, x: number, z: number, inset: number): boolean => {
     if (y <= bottom || y >= top) return false
-    const r = ringAt(y)
-    const cz = r.cz ?? 0
-    const a = r.breadth / 2 - inset
-    const b = r.depth / 2 - inset
-    if (a <= 0 || b <= 0) return false
-    const p = z > cz ? r.frontPower ?? 2 : 2
-    return Math.abs(x / a) ** p + Math.abs((z - cz) / b) ** p <= 1
+    const rings = drawnRings()
+    // rows run crown first (y going down)
+    let k = 1
+    while (k < rings.length - 1 && rings[k]!.y > y) k++
+    const above = rings[k - 1]!.outline!
+    const below = rings[k]!.outline!
+    const span = rings[k - 1]!.y - rings[k]!.y
+    const t = span > 0 ? (rings[k - 1]!.y - y) / span : 0
+    let inside = false
+    let nearest = Infinity
+    for (let i = 0, j = SEGMENTS - 1; i < SEGMENTS; j = i++) {
+      const xi = above[i]![0] + (below[i]![0] - above[i]![0]) * t
+      const zi = above[i]![1] + (below[i]![1] - above[i]![1]) * t
+      const xj = above[j]![0] + (below[j]![0] - above[j]![0]) * t
+      const zj = above[j]![1] + (below[j]![1] - above[j]![1]) * t
+      if (zi > z !== zj > z && x < xi + ((z - zi) * (xj - xi)) / (zj - zi)) inside = !inside
+      // the distance to the edge (i, j) of the section
+      const ex = xj - xi
+      const ez = zj - zi
+      const along = Math.max(0, Math.min(1, ((x - xi) * ex + (z - zi) * ez) / (ex * ex + ez * ez || 1)))
+      nearest = Math.min(nearest, Math.hypot(x - xi - along * ex, z - zi - along * ez))
+    }
+    return inside && nearest >= inset
   }
 
   // One surface from the nasion through the tip and alae, with the rise confined to the medial face.
@@ -289,7 +317,9 @@ export const createFace = (input: FaceInput) => {
       const blend = across * faceShare * (1 - smooth((lateral - 0.70) / 0.30))
       const relief = 1 - smooth(Math.hypot((Math.abs(x) - eye.x) / (1.55 * R), (r.y - eye.y) / (1.35 * R)))
       const skin = z + (cheek - z) * blend
-      const orbit = skin - Math.max(0, skin - (eye.z + 0.76 * R)) * relief
+      // the skin over the eye held back to the eye's front, by a soft step (a hard max put a crease along the orbit's rim, row after row)
+      const over = skin - (eye.z + 0.76 * R)
+      const orbit = skin - ORBIT_SOFT * R * Math.log1p(Math.exp(over / (ORBIT_SOFT * R))) * relief
       if (!hasNose) return [x, orbit]
       const medial = 1 - smooth(Math.abs(x) / halfWidth)
       const wing = 1 - smooth(Math.abs(Math.abs(x) - 0.29 * F.noseBreadth) / (0.22 * F.noseBreadth))
@@ -300,19 +330,63 @@ export const createFace = (input: FaceInput) => {
 
   /** The rings of the whole head, crown first: the top of the ellipsoid, then every 5 mm of the face down to the chin plate. */
   const headRings = (): Ring[] => {
-    const ys = new Set<number>([bottom])
+    // the rows that must be there: the chin plate, the mouth's (the lips part along it), and one at each turn of the profile, so the drawn surface has its nasion, glabella,
+    // sulcus and chin where the profile does (between rows it is straight)
+    const kept = [bottom, yMouth, yN, yG, ySn, yLs, yLi, yLipEdge, ySl, yPg, noseFloor, prn[0]]
+    // the even rows between them: every 5 mm down the face, every 2.5 mm over the nose (its ridge and wings turn faster), and the crown's at 5 mm of arc
+    const even: number[] = []
     const up = Math.ceil((Math.PI / 2 - 0.1) / (0.005 / semiH))
-    for (let k = 0; k <= up; k++) ys.add(cy + semiH * Math.cos(0.1 + ((Math.PI / 2 - 0.1) * k) / up))
+    for (let k = 0; k <= up; k++) even.push(cy + semiH * Math.cos(0.1 + ((Math.PI / 2 - 0.1) * k) / up))
     const steps = Math.max(8, Math.round((cy - bottom) / 0.005))
-    for (let k = 1; k < steps; k++) ys.add(cy - ((cy - bottom) * k) / steps)
-    // the ring of the mouth: the lips part along it
-    ys.add(yMouth)
-    // a ring at each turn of the profile, so the drawn surface has its nasion, glabella, sulcus and chin where the profile does (between rings it is straight)
-    for (const y of [yN, yG, ySn, yLs, yLi, yLipEdge, ySl, yPg, noseFloor, prn[0]]) ys.add(y)
+    for (let k = 1; k < steps; k++) {
+      const y = cy - ((cy - bottom) * k) / steps
+      if (y <= noseFloor || y >= yN) even.push(y)
+    }
     const noseSteps = Math.ceil((yN - noseFloor) / 0.0025)
-    for (let i = 1; i < noseSteps; i++) ys.add(noseFloor + ((yN - noseFloor) * i) / noseSteps)
-    return [...ys].sort((a, b) => b - a).filter((y, i, all) => i === 0 || all[i - 1]! - y > 1e-5).map((y) => ringAt(y))
+    for (let i = 1; i < noseSteps; i++) even.push(noseFloor + ((yN - noseFloor) * i) / noseSteps)
+    // an even row nearer a kept one than this is dropped: a sliver of a strip between two rows a fraction of a millimetre apart turns the shading's normals at once (the
+    // horizontal bands of the owner's print dono-boca-preta.png on the forehead and the nose)
+    const gap = (y: number): number => (y < yN && y > noseFloor ? 0.0025 : 0.005) * 0.4
+    const ys = [...kept, ...even.filter((y) => kept.every((k) => Math.abs(k - y) >= gap(y)))]
+    return ys.sort((a, b) => b - a).filter((y, i, all) => i === 0 || all[i - 1]! - y > 1e-5).map((y) => ringAt(y))
   }
+  /**
+   * Fairs the sides of the face down its rows (owner's print dono-boca-preta.png: "o rosto ainda não está melhor", horizontal bands on the forehead and the cheeks, the lips like
+   * stacked rings). Each row is the head's section at its height, its front the middle line's profile (`front`) carried to the sides by `sideFall`: so the turns of the middle
+   * line (the glabella, the lips' rolls, the mental sulcus) were drawn across the whole face, as ridges along the rows out to the temples and the cheeks, where the face has none.
+   * Down each column of the rows the point is moved towards the mean of the rows above and below (Taubin's λ|μ, which does not shrink the surface: Taubin 1995, "A signal
+   * processing approach to fair surface design", SIGGRAPH), by a share that is none on the middle line and its features (the nose, the lips, within `FAIR_FROM` of the half
+   * breadth) and all of it at the sides. The caps' rows (the crown's first, the chin plate's last) do not move.
+   */
+  const fairSides = (rings: Ring[]): Ring[] => {
+    const outlines = rings.map((r) => r.outline!.map(([x, z]) => [x, z] as [number, number]))
+    const share = rings.map((r) => r.outline!.map(([x]) => smooth((Math.abs(x) / (r.breadth / 2) - FAIR_FROM) / FAIR_OVER)))
+    const pass = (factor: number): void => {
+      const next = outlines.map((row) => row.map(([x, z]) => [x, z] as [number, number]))
+      for (let i = 1; i < rings.length - 1; i++) {
+        // the neighbours weighed by their nearness (the rows are not evenly spaced)
+        const up = 1 / (rings[i - 1]!.y - rings[i]!.y)
+        const down = 1 / (rings[i]!.y - rings[i + 1]!.y)
+        for (let k = 0; k < SEGMENTS; k++) {
+          const w = factor * share[i]![k]!
+          if (w === 0) continue
+          for (const c of [0, 1] as const) {
+            const mean = (outlines[i - 1]![k]![c] * up + outlines[i + 1]![k]![c] * down) / (up + down)
+            next[i]![k]![c] = outlines[i]![k]![c] + w * (mean - outlines[i]![k]![c])
+          }
+        }
+      }
+      outlines.splice(0, outlines.length, ...next)
+    }
+    for (let n = 0; n < FAIR_PASSES; n++) {
+      pass(TAUBIN.lambda)
+      pass(TAUBIN.mu)
+    }
+    return rings.map((r, i) => ({ ...r, outline: outlines[i]! }))
+  }
+  /** The rows the skin is lofted through (`surface`), crown first: the head's rings with the nose and the cheeks drawn on them. Made once. */
+  let drawn: Ring[] | undefined
+  const drawnRings = (): Ring[] => (drawn ??= fairSides(headRings().map(noseRing)))
   /** The jaw line in the side view: through the hinge (the jaw joint) and the mouth line. */
   const mouthZ = front(yMouth)
   const mouthHalf = m.sections.head.face.mouthWidth / 2
@@ -355,7 +429,7 @@ export const createFace = (input: FaceInput) => {
    * so the lower lip's edge can leave the upper one. `userData.follow` is each vertex's share of the jaw's motion (`follow`; the copies the lower lip's, `lowerLip`).
    */
   const surface = (THREE: Three): THREE_NS.BufferGeometry => {
-    const rings = headRings().map(noseRing)
+    const rings = drawnRings()
     const whole = loftGeometry(THREE, rings, { start: true, end: true }, SEGMENTS)
     const at = rings.findIndex((r) => Math.abs(r.y - yMouth) < 1e-9)
     const position = whole.getAttribute('position')
@@ -407,7 +481,7 @@ export const createFace = (input: FaceInput) => {
   const drawHead = (THREE: Three, kit: MannequinKit, node: THREE_NS.Object3D, eyeSides: readonly { x: number; name: string }[]): THREE_NS.Group[] => {
     // the body's own material, drawn from outside only: through the parted lips the cavity behind them (`drawCavity`) shows, never the light skin nor the room through the head
     const skin = kit.mesh(node, surface(THREE), 'body', [0, 0, 0], 'cranium')
-    skin.userData.rings = headRings()
+    skin.userData.rings = drawnRings()
     skin.userData.follow = skin.geometry.userData.follow
     skin.userData.landmarks = landmarks
     drawCavity(THREE, kit, node)
