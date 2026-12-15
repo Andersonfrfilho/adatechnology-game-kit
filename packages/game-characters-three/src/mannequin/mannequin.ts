@@ -175,6 +175,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         readonly columns: readonly (readonly number[])[]
         readonly chains: readonly (readonly number[])[]
         readonly thighRings: readonly Ring[]
+        /** PR 0b experiment: the trunk's rings (ascending y), the split and crotch heights. */
+        readonly trunkRings: readonly Ring[]
+        readonly splitY: number
+        readonly crotchY: number
         readonly copies: readonly number[]
         readonly rigid: Uint8Array
         /** The hip joints' height and their drop to the crotch, pelvis frame. */
@@ -398,7 +402,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const hipY = reference[hipI * 3 + 1]! - base
         const rigid = new Uint8Array(built.thighSide.length)
         for (let v = 0; v < rigid.length; v++) if (built.thighSide[v] !== 0 && built.positions[v * 3 + 1]! <= built.crotchY + 1e-9) rigid[v] = 1
-        lower = { mesh, rest: built.positions, share: built.share, crotchRings: [built.crotchRings.L, built.crotchRings.R], thighSide: built.thighSide, columns: built.columns, chains: built.chains, thighRings: [...thighRings].sort((a, b) => a.y - b.y), copies: built.copies, rigid, hipY, drop: hipY - built.crotchY, lumbarY: to[1], lumbarBand: LUMBAR_BLEND_GAPS * spineGap, top, seam: built.rings[0]!.outline!.length }
+        lower = { mesh, rest: built.positions, share: built.share, crotchRings: [built.crotchRings.L, built.crotchRings.R], thighSide: built.thighSide, columns: built.columns, chains: built.chains, thighRings: [...thighRings].sort((a, b) => a.y - b.y), trunkRings: [...built.rings].sort((a, b) => a.y - b.y), splitY: built.splitY, crotchY: built.crotchY, copies: built.copies, rigid, hipY, drop: hipY - built.crotchY, lumbarY: to[1], lumbarBand: LUMBAR_BLEND_GAPS * spineGap, top, seam: built.rings[0]!.outline!.length }
         break
       }
       case 'lumbar':
@@ -1029,6 +1033,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const side = thighSide[v]!
       if (side !== 0 && side * out[v * 3]! < THIGH_CONTACT) out[v * 3] = side * THIGH_CONTACT
     }
+    saddleStage(piece, out)
     // 5. a cap's copy of its ring's vertex goes where the ring's vertex went
     for (let k = 0; k < piece.copies.length; k += 2) {
       const copy = piece.copies[k]!
@@ -1040,6 +1045,311 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     attribute.needsUpdate = true
     posedNormals(piece)
     posedBounds(piece, pelvisInverse)
+  }
+
+  // ---- PR 0b experiment (virilha-pr0b): treatments of the saddle strip on top of PR 0, each behind its own switch (PR0B=A|B|C|D, combinable, e.g. CA; PR0B_ITERS for C and D).
+  // The strip: the vertices at the midline (|x| < SADDLE_WIDTH_OF_HIP x the hip's x) from the crotch up SADDLE_HEIGHT_OF_DROP hips-to-crotch drops, the rigid thigh left out.
+  const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env
+  const PR0B = PR0 ? (env?.PR0B ?? (globalThis as { __PR0B?: string }).__PR0B ?? '') : ''
+  const PR0B_ITERS = Number(env?.PR0B_ITERS ?? (globalThis as { __PR0B_ITERS?: number }).__PR0B_ITERS ?? 4)
+  const SADDLE_WIDTH_OF_HIP = Number(env?.PR0B_W ?? (globalThis as { __PR0B_W?: number }).__PR0B_W ?? 0.5)
+  const SADDLE_HEIGHT_OF_DROP = Number(env?.PR0B_H ?? (globalThis as { __PR0B_H?: number }).__PR0B_H ?? 0.6)
+  const B_KEEP = 0.5
+  const D_SIGMA = 0.35
+  const D_STOP_COS = Math.cos((55 * Math.PI) / 180)
+  const D_STEP = 5e-4
+  const saddle = ((): { strip: Uint32Array; ringStart: Uint32Array; ring: Uint32Array; phi: Float64Array; triStart: Uint32Array; tris: Uint32Array; anchor: Int32Array; anchorNormal: Float64Array; anchorRest: Float64Array; iso: Float64Array } | undefined => {
+    if (!lower || PR0B === '') return undefined
+    const piece = lower
+    const { rest, thighSide, rigid } = piece
+    const count = rest.length / 3
+    const W = SADDLE_WIDTH_OF_HIP * Math.abs(hipCentres[0]!.x)
+    const H = SADDLE_HEIGHT_OF_DROP * piece.drop
+    const inStrip = new Uint8Array(count)
+    const strip: number[] = []
+    // the caps' copies stay out (they follow their ring vertex)
+    const isCopy = new Uint8Array(count)
+    for (let k = 0; k < piece.copies.length; k += 2) isCopy[piece.copies[k]!] = 1
+    for (let v = 0; v < count; v++) {
+      const x = rest[v * 3]!
+      const y = rest[v * 3 + 1]!
+      if (rigid[v] || isCopy[v] || Math.abs(x) >= W || y < piece.crotchY - 1e-9 || y > piece.crotchY + H) continue
+      inStrip[v] = 1
+      strip.push(v)
+    }
+    // A: the strip follows both hips, blended by the signed distance to the midline (the pelvis's hold fades out towards the strip's bottom middle)
+    if (PR0B.includes('A')) {
+      const share = piece.share
+      for (const v of strip) {
+        const x = rest[v * 3]!
+        const g = (1 - smooth(Math.abs(x) / W)) * (1 - smooth((rest[v * 3 + 1]! - piece.crotchY) / H))
+        const left = smooth((x / W + 1) / 2)
+        share[v * 2] = (1 - g) * share[v * 2]! + g * left
+        share[v * 2 + 1] = (1 - g) * share[v * 2 + 1]! + g * (1 - left)
+      }
+    }
+    // one-ring neighbours and incident triangles of the strip's vertices, and the mean value coordinates of each in its rest tangent plane (Hormann and Floater 2006, as Vaillant 2013 eq. 5)
+    const index = piece.mesh.geometry.getIndex()!
+    const trisOf = new Map<number, number[]>()
+    for (let t = 0; t < index.count; t += 3) for (let k = 0; k < 3; k++) {
+      const v = index.getX(t + k)
+      if (inStrip[v]) {
+        const list = trisOf.get(v) ?? []
+        list.push(index.getX(t), index.getX(t + 1), index.getX(t + 2))
+        trisOf.set(v, list)
+      }
+    }
+    const P = (v: number): THREE_NS.Vector3 => new THREE.Vector3(rest[v * 3]!, rest[v * 3 + 1]!, rest[v * 3 + 2]!)
+    const ringStart: number[] = [0]
+    const ring: number[] = []
+    const phi: number[] = []
+    const triStart: number[] = [0]
+    const tris: number[] = []
+    for (const v of strip) {
+      const list = trisOf.get(v) ?? []
+      const c = P(v)
+      const n = new THREE.Vector3()
+      for (let i = 0; i < list.length; i += 3) n.add(P(list[i + 1]!).sub(P(list[i]!)).cross(P(list[i + 2]!).sub(P(list[i]!))))
+      n.normalize()
+      const proj = (p: THREE_NS.Vector3): THREE_NS.Vector3 => p.sub(c).projectOnPlane(n)
+      const weight = new Map<number, number>()
+      for (let i = 0; i < list.length; i += 3) {
+        const k = [list[i]!, list[i + 1]!, list[i + 2]!].indexOf(v)
+        const p = list[i + ((k + 1) % 3)]!
+        const q = list[i + ((k + 2) % 3)]!
+        const a = proj(P(p))
+        const b = proj(P(q))
+        const alpha = a.angleTo(b)
+        const tanHalf = Math.tan(alpha / 2)
+        weight.set(p, (weight.get(p) ?? 0) + tanHalf / Math.max(a.length(), 1e-9))
+        weight.set(q, (weight.get(q) ?? 0) + tanHalf / Math.max(b.length(), 1e-9))
+        tris.push(list[i]!, list[i + 1]!, list[i + 2]!)
+      }
+      const sum = [...weight.values()].reduce((s, w) => s + w, 0)
+      for (const [p, w] of weight) {
+        ring.push(p)
+        phi.push(sum > 0 ? w / sum : 0)
+      }
+      ringStart.push(ring.length)
+      triStart.push(tris.length)
+    }
+    // B: each junction vertex of the strip keeps on the outer side of the plane through its nearest saddle vertex (midline, no thigh side), along that vertex's rest normal
+    const normals = piece.mesh.geometry.getAttribute('normal')
+    const saddleVs = strip.filter((v) => thighSide[v] === 0)
+    const anchor = new Int32Array(strip.length).fill(-1)
+    const anchorNormal = new Float64Array(strip.length * 3)
+    const anchorRest = new Float64Array(strip.length)
+    strip.forEach((v, i) => {
+      if (thighSide[v] === 0 || saddleVs.length === 0) return
+      let best = -1
+      let bestD = Infinity
+      for (const s of saddleVs) {
+        const d = P(s).distanceTo(P(v))
+        if (d < bestD) {
+          bestD = d
+          best = s
+        }
+      }
+      const n = new THREE.Vector3(normals.getX(best), normals.getY(best), normals.getZ(best)).normalize()
+      const d0 = n.dot(P(v).sub(P(best)))
+      if (d0 <= 1e-6) return
+      anchor[i] = best
+      anchorNormal.set([n.x, n.y, n.z], i * 3)
+      anchorRest[i] = d0
+    })
+    return { strip: Uint32Array.from(strip), ringStart: Uint32Array.from(ringStart), ring: Uint32Array.from(ring), phi: Float64Array.from(phi), triStart: Uint32Array.from(triStart), tris: Uint32Array.from(tris), anchor, anchorNormal, anchorRest, iso: new Float64Array(strip.length) }
+  })()
+  /** The current normal of strip vertex `i` (the sum of its triangles' unnormalised normals), into `stripNormal`. */
+  const stripNormal = new Float64Array(3)
+  const normalOfStrip = (s: NonNullable<typeof saddle>, out: Float32Array, i: number): void => {
+    let nx = 0
+    let ny = 0
+    let nz = 0
+    for (let t = s.triStart[i]!; t < s.triStart[i + 1]!; t += 3) {
+      const a = s.tris[t]! * 3
+      const b = s.tris[t + 1]! * 3
+      const c = s.tris[t + 2]! * 3
+      const ux = out[b]! - out[a]!
+      const uy = out[b + 1]! - out[a + 1]!
+      const uz = out[b + 2]! - out[a + 2]!
+      const wx = out[c]! - out[a]!
+      const wy = out[c + 1]! - out[a + 1]!
+      const wz = out[c + 2]! - out[a + 2]!
+      nx += uy * wz - uz * wy
+      ny += uz * wx - ux * wz
+      nz += ux * wy - uy * wx
+    }
+    const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
+    stripNormal[0] = nx / l
+    stripNormal[1] = ny / l
+    stripNormal[2] = nz / l
+  }
+  /** C: one Gauss-Seidel sweep of tangential relaxation (Vaillant 2013 eq. 5, mu = `mu`, or each vertex's own `muOf` when given): each strip vertex to the mean value combination of its one ring projected on its tangent plane. */
+  const relaxSweep = (s: NonNullable<typeof saddle>, out: Float32Array, mu: number, muOf: Float64Array | undefined): void => {
+    for (let i = 0; i < s.strip.length; i++) {
+      const v = s.strip[i]! * 3
+      normalOfStrip(s, out, i)
+      const nx = stripNormal[0]!
+      const ny = stripNormal[1]!
+      const nz = stripNormal[2]!
+      let cx = 0
+      let cy = 0
+      let cz = 0
+      for (let j = s.ringStart[i]!; j < s.ringStart[i + 1]!; j++) {
+        const p = s.ring[j]! * 3
+        const w = s.phi[j]!
+        const dx = out[p]! - out[v]!
+        const dy = out[p + 1]! - out[v + 1]!
+        const dz = out[p + 2]! - out[v + 2]!
+        const along = dx * nx + dy * ny + dz * nz
+        cx += w * (dx - along * nx)
+        cy += w * (dy - along * ny)
+        cz += w * (dz - along * nz)
+      }
+      const m = muOf ? muOf[i]! : mu
+      out[v] = out[v]! + m * cx
+      out[v + 1] = out[v + 1]! + m * cy
+      out[v + 2] = out[v + 2]! + m * cz
+    }
+  }
+  /** B: the junction's strip vertices out of the saddle's half-space, along the saddle vertex's normal, to B_KEEP of their rest offset. */
+  const saddleContact = (s: NonNullable<typeof saddle>, out: Float32Array): void => {
+    for (let i = 0; i < s.strip.length; i++) {
+      const a = s.anchor[i]!
+      if (a < 0) continue
+      const v = s.strip[i]! * 3
+      const nx = s.anchorNormal[i * 3]!
+      const ny = s.anchorNormal[i * 3 + 1]!
+      const nz = s.anchorNormal[i * 3 + 2]!
+      const d = (out[v]! - out[a * 3]!) * nx + (out[v + 1]! - out[a * 3 + 1]!) * ny + (out[v + 2]! - out[a * 3 + 2]!) * nz
+      const need = B_KEEP * s.anchorRest[i]!
+      if (d >= need) continue
+      out[v] = out[v]! + (need - d) * nx
+      out[v + 1] = out[v + 1]! + (need - d) * ny
+      out[v + 2] = out[v + 2]! + (need - d) * nz
+    }
+  }
+  // D: the composed field (Vaillant 2013 §4): per bone a signed distance to its ring stack (the elliptic radius, as the contact's), capped at its open ends, remapped by t_r (eq. 2, r
+  // the farthest semi-axis) to [0, 1] with 0.5 on the surface, composed by union (max). Bones: the pelvis (trunk rings, open below the split) and each thigh (its rings in its hip's frame).
+  const fieldOut = new Float64Array(1)
+  const fieldPoint = new Float64Array(3)
+  const pelvisR = lower ? Math.max(...lower.trunkRings.map((r) => Math.max(r.breadth, r.depth) / 2)) : 1
+  const thighR = lower ? Math.max(...lower.thighRings.map((r) => Math.max(r.breadth, r.depth) / 2)) : 1
+  const remap = (d: number, r: number): number => {
+    if (d <= -r) return 1
+    if (d >= r) return 0
+    const t = d / r
+    return (-3 / 16) * t ** 5 + (5 / 8) * t ** 3 - (15 / 16) * t + 0.5
+  }
+  /** Signed distance to ring stack `rings` at (x, y, z) (centres mirrored by `mirror`), capped below `low` and above `high`, into fieldOut. */
+  const ringDistance = (rings: readonly Ring[], mirror: number, x: number, y: number, z: number, low: number, high: number): void => {
+    const yy = Math.min(Math.max(y, rings[0]!.y), rings[rings.length - 1]!.y)
+    let k = 0
+    while (k < rings.length - 2 && yy > rings[k + 1]!.y) k++
+    const a = rings[k]!
+    const b = rings[k + 1]!
+    const t = b.y > a.y ? (yy - a.y) / (b.y - a.y) : 0
+    const half = (a.breadth + (b.breadth - a.breadth) * t) / 2
+    const deep = (a.depth + (b.depth - a.depth) * t) / 2
+    const cx = mirror * ((a.cx ?? 0) + ((b.cx ?? 0) - (a.cx ?? 0)) * t)
+    const cz = (a.cz ?? 0) + ((b.cz ?? 0) - (a.cz ?? 0)) * t
+    const u = Math.sqrt(((x - cx) / half) ** 2 + ((z - cz) / deep) ** 2)
+    fieldOut[0] = Math.max((u - 1) * Math.min(half, deep), low - y, y - high)
+  }
+  const fieldAt = (piece: NonNullable<typeof lower>): number => {
+    const x = fieldPoint[0]!
+    const y = fieldPoint[1]!
+    const z = fieldPoint[2]!
+    const tr = piece.trunkRings
+    ringDistance(tr, 1, x, y, z, piece.splitY, tr[tr.length - 1]!.y)
+    let f = remap(fieldOut[0]!, pelvisR)
+    const rings = piece.thighRings
+    for (let h = 0; h < 2; h++) {
+      const e = toHips[h]!.elements
+      const hx = e[0]! * x + e[4]! * y + e[8]! * z + e[12]!
+      const hy = e[1]! * x + e[5]! * y + e[9]! * z + e[13]!
+      const hz = e[2]! * x + e[6]! * y + e[10]! * z + e[14]!
+      ringDistance(rings, h === 0 ? 1 : -1, hx, hy, hz, rings[0]!.y, rings[rings.length - 1]!.y)
+      f = Math.max(f, remap(fieldOut[0]!, thighR))
+    }
+    return f
+  }
+  const gradient = new Float64Array(4)
+  /** The field and its gradient (central differences) at (x, y, z), into `gradient` (gx, gy, gz, f). */
+  const fieldGradient = (piece: NonNullable<typeof lower>, x: number, y: number, z: number): void => {
+    fieldPoint[0] = x
+    fieldPoint[1] = y
+    fieldPoint[2] = z
+    gradient[3] = fieldAt(piece)
+    for (let k = 0; k < 3; k++) {
+      fieldPoint[k] = (k === 0 ? x : k === 1 ? y : z) + D_STEP
+      const up = fieldAt(piece)
+      fieldPoint[k] = (k === 0 ? x : k === 1 ? y : z) - D_STEP
+      const down = fieldAt(piece)
+      fieldPoint[k] = k === 0 ? x : k === 1 ? y : z
+      gradient[k] = (up - down) / (2 * D_STEP)
+    }
+  }
+  const stopped = saddle ? new Uint8Array(saddle.strip.length) : new Uint8Array(0)
+  const muOf = saddle ? new Float64Array(saddle.strip.length) : new Float64Array(0)
+  const lastGradient = saddle ? new Float64Array(saddle.strip.length * 3) : new Float64Array(0)
+  /** D: one Newton step of each strip vertex towards its rest field value (eq. 4, sigma 0.35), stopping a vertex for the frame where the gradient turns by more than 55 degrees (contact). */
+  const projectStep = (piece: NonNullable<typeof lower>, s: NonNullable<typeof saddle>, out: Float32Array, first: boolean): void => {
+    for (let i = 0; i < s.strip.length; i++) {
+      if (stopped[i]) continue
+      const v = s.strip[i]! * 3
+      fieldGradient(piece, out[v]!, out[v + 1]!, out[v + 2]!)
+      const gx = gradient[0]!
+      const gy = gradient[1]!
+      const gz = gradient[2]!
+      const g2 = gx * gx + gy * gy + gz * gz
+      if (g2 < 1e-12) continue
+      if (!first) {
+        const lx = lastGradient[i * 3]!
+        const ly = lastGradient[i * 3 + 1]!
+        const lz = lastGradient[i * 3 + 2]!
+        const cos = (gx * lx + gy * ly + gz * lz) / Math.sqrt(g2 * (lx * lx + ly * ly + lz * lz) || 1)
+        if (cos < D_STOP_COS) {
+          stopped[i] = 1
+          continue
+        }
+      }
+      lastGradient[i * 3] = gx
+      lastGradient[i * 3 + 1] = gy
+      lastGradient[i * 3 + 2] = gz
+      const step = (D_SIGMA * (s.iso[i]! - gradient[3]!)) / g2
+      out[v] = out[v]! + step * gx
+      out[v + 1] = out[v + 1]! + step * gy
+      out[v + 2] = out[v + 2]! + step * gz
+      // the relaxation's mu (eq. 6), from how far the vertex still is from its value
+      const off = Math.abs(gradient[3]! - s.iso[i]!)
+      muOf[i] = Math.max(0, 1 - (off - 1) ** 4)
+    }
+  }
+  if (saddle && lower && PR0B.includes('D')) {
+    // the rest field values: the rest pose's hips (the hip node's rest frame, relative to the pelvis's)
+    for (let h = 0; h < 2; h++) toHips[h]!.copy(pelvisRest).invert().multiply(restOf(HIPS[h]!)).invert()
+    for (let i = 0; i < saddle.strip.length; i++) {
+      const v = saddle.strip[i]!
+      fieldPoint[0] = lower.rest[v * 3]!
+      fieldPoint[1] = lower.rest[v * 3 + 1]!
+      fieldPoint[2] = lower.rest[v * 3 + 2]!
+      saddle.iso[i] = fieldAt(lower)
+    }
+  }
+  /** The PR 0b passes, after the contact (step 4): B, then D (projection steps interleaved with relaxation, as Vaillant 2013 §5), then C. */
+  const saddleStage = (piece: NonNullable<typeof lower>, out: Float32Array): void => {
+    if (!saddle) return
+    if (PR0B.includes('B')) saddleContact(saddle, out)
+    if (PR0B.includes('D')) {
+      stopped.fill(0)
+      muOf.fill(0)
+      for (let k = 0; k < PR0B_ITERS; k++) {
+        projectStep(piece, saddle, out, k === 0)
+        if (k % 2 === 1) relaxSweep(saddle, out, 0, muOf)
+      }
+    }
+    if (PR0B.includes('C')) for (let k = 0; k < PR0B_ITERS; k++) relaxSweep(saddle, out, 1, undefined)
   }
 
   /**
@@ -1060,6 +1370,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       if (share[v * 2]! !== 0 || share[v * 2 + 1]! !== 0 || w !== 0 || thighSide[v]! !== 0 || v < piece.seam) moving[v] = 1
     }
     for (const column of piece.columns) for (const v of column) moving[v] = 1
+    if (saddle) for (const v of saddle.strip) moving[v] = 1
     for (let k = 0; k < piece.copies.length; k += 2) if (moving[piece.copies[k + 1]!]) moving[piece.copies[k]!] = 1
     const index = piece.mesh.geometry.getIndex()!
     const isAffected = new Uint8Array(count)
