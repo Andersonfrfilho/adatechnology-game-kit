@@ -68,6 +68,8 @@ export type LowerTrunk = {
   readonly stations: readonly { readonly id: string; readonly y: number; readonly side?: 1 | -1 }[]
   /** The surface's columns, each from a thigh's crotch ring up through the step rings and (off the saddle) the trunk to the top ring: the order the skinning's fold must keep. */
   readonly columns: readonly (readonly number[])[]
+  /** PR 0 experiment (round 5): every column of each thigh from its knee-side end up through the junction to the split ring, on up the trunk off the saddle. */
+  readonly chains: readonly (readonly number[])[]
   /** The cage the surface is subdivided from (x, y, z per cage vertex, pelvis-node frame) and its size (trunk rows, rows under a thigh's first ring): pelvis-topology.ts. */
   readonly cage: Float64Array
   readonly cageRows: readonly [number, number]
@@ -1060,9 +1062,14 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   const ramp = RAMP_OF_DROP * drop
   const radiusOf = (v: number): number => Math.hypot(positions[v * 3 + 1]! - hy, positions[v * 3 + 2]! - hz)
   const apex = Math.max(...saddleOut.map(radiusOf))
+  // PR 0 experiment (round 5, flexao-gluteo-experimento.patch): the crotch ring and the thigh below it take all of their hip (share 1); the pelvis lets go down the junction
+  const PR0 = ((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PR0 === '1' || (globalThis as { __PR0?: boolean }).__PR0 === true)
+  const down = new Float32Array(total).fill(1)
+  for (const rows of thighRows) for (let i = 1; i < J; i++) for (const o of rows[i]!) down[o] = junctionAt[i - 1]!
   for (let v = 0; v < total; v++) {
     const x = positions[v * 3]!
-    const held = (1 - smooth(Math.abs(x) / band)) * (thighSide[v] === 0 ? 1 : 1 - smooth((radiusOf(v) - apex) / ramp))
+    const released = PR0 ? smooth(down[v]!) : smooth((radiusOf(v) - apex) / ramp)
+    const held = (1 - smooth(Math.abs(x) / band)) * (thighSide[v] === 0 ? 1 : 1 - released)
     share[v * 2] = x > 0 ? 1 - held : 0
     share[v * 2 + 1] = x < 0 ? 1 - held : 0
   }
@@ -1087,7 +1094,15 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
       return [[...rows.slice(0, J + 1).map((row) => row[k]!).reverse(), ...trunkRows.slice(0, -1).map((row) => row[j]!).reverse()]]
     }),
   )
+  const chains = thighRows.flatMap((rows) =>
+    rows[0]!.flatMap((top, k) => {
+      const j = splitColumn[top]!
+      if (j >= 0) return [[...rows.map((row) => row[k]!).reverse(), ...trunkRows.slice(0, -1).map((row) => row[j]!).reverse()]]
+      return [rows.map((row) => row[k]!).reverse()]
+    }),
+  )
   return {
+    chains,
     cage: Float64Array.from(cage),
     cageRows: [rowsT, rowsL],
     positions: new Float32Array(positions),

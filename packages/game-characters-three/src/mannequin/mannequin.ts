@@ -173,6 +173,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         /** Per vertex: its thigh's side on a thigh ring below the split (+1 left, -1 right, 0 elsewhere), and 1 where the thigh turns rigidly with its hip (the crotch ring and below). */
         readonly thighSide: Int8Array
         readonly columns: readonly (readonly number[])[]
+        readonly chains: readonly (readonly number[])[]
+        readonly thighRings: readonly Ring[]
         readonly copies: readonly number[]
         readonly rigid: Uint8Array
         /** The hip joints' height and their drop to the crotch, pelvis frame. */
@@ -396,7 +398,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const hipY = reference[hipI * 3 + 1]! - base
         const rigid = new Uint8Array(built.thighSide.length)
         for (let v = 0; v < rigid.length; v++) if (built.thighSide[v] !== 0 && built.positions[v * 3 + 1]! <= built.crotchY + 1e-9) rigid[v] = 1
-        lower = { mesh, rest: built.positions, share: built.share, crotchRings: [built.crotchRings.L, built.crotchRings.R], thighSide: built.thighSide, columns: built.columns, copies: built.copies, rigid, hipY, drop: hipY - built.crotchY, lumbarY: to[1], lumbarBand: LUMBAR_BLEND_GAPS * spineGap, top, seam: built.rings[0]!.outline!.length }
+        lower = { mesh, rest: built.positions, share: built.share, crotchRings: [built.crotchRings.L, built.crotchRings.R], thighSide: built.thighSide, columns: built.columns, chains: built.chains, thighRings: [...thighRings].sort((a, b) => a.y - b.y), copies: built.copies, rigid, hipY, drop: hipY - built.crotchY, lumbarY: to[1], lumbarBand: LUMBAR_BLEND_GAPS * spineGap, top, seam: built.rings[0]!.outline!.length }
         break
       }
       case 'lumbar':
@@ -627,6 +629,12 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   })
   const thighAxes = (['hipL', 'hipR'] as const).map((id) => new THREE.Vector3(...end(index.get(id)!)).normalize())
   const HIPS = ['hipL', 'hipR'] as const
+  const PR0 = ((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PR0 === '1' || (globalThis as { __PR0?: boolean }).__PR0 === true)
+  const hipFrames = [new THREE.Matrix4(), new THREE.Matrix4()]
+  const toHips = [new THREE.Matrix4(), new THREE.Matrix4()]
+  const thighPress = pure.limbContactPressOf(skeleton.measures, 'thigh', 'thigh')
+  const CONTACT_EPSILON = 1e-5
+  const NOCONTACT = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PR0_NOCONTACT === '1'
   // every buffer and transform the skinning writes each frame is made here, once (CLAUDE.md §15: no allocation per frame; tests/mannequin-alloc.test.ts)
   const turn = new THREE.Quaternion()
   const twist = new THREE.Quaternion()
@@ -846,8 +854,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
    */
   const columnStage = (piece: NonNullable<typeof lower>, out: Float32Array): void => {
     const rest = piece.rest
-    for (let c = 0; c < piece.columns.length; c++) {
-      const column = piece.columns[c]!
+    const list = PR0 ? piece.chains : piece.columns
+    for (let c = 0; c < list.length; c++) {
+      const column = list[c]!
       for (let i = 1; i < column.length; i++) {
         const below = column[i - 1]!
         const v = column[i]!
@@ -974,6 +983,48 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     waistStage(piece, out, pelvisInverse)
     // 4. the contact plane: a thigh vertex never crosses the midplane (the two inner thighs meet there and press, in every frame)
     const thighSide = piece.thighSide
+    if (PR0 && NOCONTACT) {
+      // diagnosis only: neither the midplane nor the contact
+    } else if (PR0) {
+      // PR 0 experiment: contact against the other thigh's posed ring stack (the harness's volume), in place of the fixed midplane: a thigh vertex inside the other thigh's rings
+      // deeper than the light-touch press goes out to that depth, along the ring's elliptic radius
+      for (let h = 0; h < 2; h++) {
+        hipFrames[h]!.copy(pelvisInverse).multiply(at(HIPS[h]!).matrix)
+        toHips[h]!.copy(hipFrames[h]!).invert()
+      }
+      const rings = piece.thighRings
+      for (let v = 0; v < thighSide.length; v++) {
+        const side = thighSide[v]!
+        if (side === 0) continue
+        const o = side > 0 ? 1 : 0
+        const mirror = side > 0 ? -1 : 1
+        point.set(out[v * 3]!, out[v * 3 + 1]!, out[v * 3 + 2]!).applyMatrix4(toHips[o]!)
+        const y = point.y
+        if (y < rings[0]!.y || y > rings[rings.length - 1]!.y) continue
+        let k = 0
+        while (k < rings.length - 2 && y > rings[k + 1]!.y) k++
+        const a = rings[k]!
+        const b = rings[k + 1]!
+        const t = b.y > a.y ? (y - a.y) / (b.y - a.y) : 0
+        const breadth = a.breadth + (b.breadth - a.breadth) * t
+        const depth = a.depth + (b.depth - a.depth) * t
+        const cx = mirror * ((a.cx ?? 0) + ((b.cx ?? 0) - (a.cx ?? 0)) * t)
+        const cz = (a.cz ?? 0) + ((b.cz ?? 0) - (a.cz ?? 0)) * t
+        const dx = point.x - cx
+        const dz = point.z - cz
+        const u = Math.hypot(dx / (breadth / 2), dz / (depth / 2))
+        const semi = Math.min(breadth, depth) / 2
+        if (u >= 1 || (1 - u) * semi <= thighPress || u < 1e-9) continue
+        // 10 micrometres inside the press: the float32 position must not round past it
+        const scale = (1 - (thighPress - CONTACT_EPSILON) / semi) / u
+        point.x = cx + dx * scale
+        point.z = cz + dz * scale
+        point.applyMatrix4(hipFrames[o]!)
+        out[v * 3] = point.x
+        out[v * 3 + 1] = point.y
+        out[v * 3 + 2] = point.z
+      }
+    } else
     for (let v = 0; v < thighSide.length; v++) {
       const side = thighSide[v]!
       if (side !== 0 && side * out[v * 3]! < THIGH_CONTACT) out[v * 3] = side * THIGH_CONTACT
