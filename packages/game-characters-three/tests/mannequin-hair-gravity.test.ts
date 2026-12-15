@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 
 import { HAIR_STYLES, createMannequin, hairCutOf } from '../src/mannequin'
 import type { HairLockReport } from '../src/mannequin/hair'
+import type { Ring } from '../src/mannequin/loft'
+import { outsideHead } from './helpers/outside-head'
 
 /**
  * Hair that hangs falls with gravity (spec 027): in the toe-touch, with the head down, a long cut and the tails hang towards the floor, not along the head's own axis, and none of it goes
@@ -64,14 +66,12 @@ describe('hanging hair falls with gravity', () => {
         const joint = head.getWorldPosition(new THREE.Vector3()).y
         expect(joint - lowest, `${style}: the hair hangs below the head`).toBeGreaterThan(0.4 * m.headHeight)
       }
-      // nothing goes through the skull: every vertex outside its ellipsoid, a little less than the surface
-      const cy = m.headAboveJoint - m.headHeight / 2
-      const semi = [m.headBreadth / 2, m.headHeight / 2, m.headDepth / 2] as const
+      // nothing goes through the skull: every vertex outside the head as drawn (its rings, the surface itself; the head's nominal ellipsoid is wider than the face between the glabella and the zygion)
+      const rings = head.getObjectByName('cranium')!.userData.rings as Ring[]
       const local = new THREE.Vector3()
       for (let k = 0; k < position.count; k++) {
         local.fromBufferAttribute(position, k)
-        const r = Math.hypot(local.x / semi[0], (local.y - cy) / semi[1], local.z / semi[2])
-        expect(r, `${style}: vertex ${k} inside the skull`).toBeGreaterThan(0.9)
+        expect(outsideHead(rings, local), `${style}: vertex ${k} inside the skull`).toBeGreaterThan(1)
       }
       mannequin.dispose()
     }

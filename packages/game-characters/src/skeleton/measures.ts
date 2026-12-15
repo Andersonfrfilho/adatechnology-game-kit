@@ -127,6 +127,34 @@ export type ChestFront = {
 }
 
 /** Everything the skin draws a body from, one side (the left is the right mirrored). Metres. */
+/**
+ * The face's profile by sex and age (K16S below 19 years, the adult rows over 18; angles AM08, throat T20, eye G22 and L09; `anthropometry.json` body): lengths in metres
+ * at the body's stature, angles in degrees.
+ */
+export type FaceProfile = {
+  /** Subnasale to gnathion (the lower face). */
+  readonly lowerHeight: number
+  /** Subnasale to stomion. */
+  readonly upperLip: number
+  /** Stomion to sublabiale; the chin (sublabiale to gnathion) is the lower face less the two lips. */
+  readonly lowerLip: number
+  /** The red of the lips: labiale superius to stomion, stomion to labiale inferius. */
+  readonly upperVermilion: number
+  readonly lowerVermilion: number
+  /** Subnasale to pronasale (the tip's protrusion) and nasion to pronasale (the bridge). */
+  readonly noseProtrusion: number
+  readonly noseBridge: number
+  /** Glabella-nasion-dorsum, columella-subnasale-upper lip, lower lip-sublabiale-pogonion: a child takes the adult woman's, going to its own sex's over puberty (`facePuberty`). */
+  readonly angles: { readonly nasofrontal: number; readonly nasolabial: number; readonly mentolabial: number }
+  /** How far the lips' fronts stand in front of the subnasale-soft pogonion line (Legan and Burstone 1980): the same for every body. */
+  readonly lipProtrusion: { readonly upper: number; readonly lower: number }
+  /** How far the thyroid cartilage's prominence stands out of the throat (0 under puberty and for a woman: hers is the reference throat) and the height of its lamina. */
+  readonly thyroid: { readonly prominence: number; readonly height: number; readonly angle: number }
+  /** The eyeball's radius (half the axial length, by age) and the eye centre's drop under the nasion. */
+  readonly eyeRadius: number
+  readonly pupilBelowNasion: number
+}
+
 export type BodySections = {
   readonly torso: Readonly<Record<TorsoLevelId, TorsoSection>>
   readonly chestFront: ChestFront
@@ -139,8 +167,10 @@ export type BodySections = {
     readonly height: number
     /** The occiput (back of the skull) lies this far behind the skull-base joint (a share of `length`); the face ahead of the joint is `length` less this. */
     readonly behindJoint: number
-    /** Face measures for the skin (not modelled here): bizygomatic and mandibular breadth, nasion-gnathion height, tragion depths of the lower, middle and upper face, nose breadth and length (nasion-subnasale), mouth width, interpupillary. */
-    readonly face: { readonly bizygomatic: number; readonly mandibular: number; readonly height: number; readonly lowerDepth: number; readonly midDepth: number; readonly upperDepth: number; readonly noseBreadth: number; readonly noseLength: number; readonly mouthWidth: number; readonly interpupillary: number }
+    /** The tragion's height under the vertex (ANSUR II tragion-top of head, as a share of the head height). */
+    readonly tragionBelowVertex: number
+    /** Face measures for the skin: bizygomatic and mandibular breadth, nasion-gnathion height, tragion depths of the lower, middle and upper face, nose breadth and length (nasion-subnasale), mouth width, interpupillary; then the face's profile (`FaceProfile`). */
+    readonly face: { readonly bizygomatic: number; readonly mandibular: number; readonly height: number; readonly lowerDepth: number; readonly midDepth: number; readonly upperDepth: number; readonly bitragion: number; readonly noseBreadth: number; readonly noseLength: number; readonly mouthWidth: number; readonly interpupillary: number } & FaceProfile
   }
   readonly upperArm: Readonly<Record<LimbStationId, LimbSection>>
   readonly forearm: Readonly<Record<LimbStationId, LimbSection>>
@@ -501,6 +531,17 @@ const fatResponse = (key: string, sex: Sex, bmi: number): number => {
   const at = by[i]! + ((by[i + 1]! - by[i]!) * (x - c[i]!)) / (c[i + 1]! - c[i]!)
   return at / by[1]!
 }
+const FACE_YOUNG: ReadonlySet<string> = new Set(Object.keys(body.face.values))
+/**
+ * A face measure of the young (under 18) in millimetres at the reference stature of its age: the K16S bands of its sex, each carried from the band's own mean stature to the
+ * reference stature at the band's age by the head exponent, then by age to the adult row at 18.
+ */
+const youngFace = (key: string, sex: Sex, age: number): number => {
+  const ages = body.face.ages[sex]
+  const exponent = sectionTable.headScale.exponent
+  const values = body.face.values[key]![sex].map(([mean = 0], i) => mean * (referenceStatureMm(sex, ages[i]!) / body.face.statureMm[sex][i]!) ** exponent)
+  return lerpKeys([...ages, ADULT_AGE], [...values, normalOf(key, sex)], age)
+}
 /** `bmi` is the adult-equivalent BMI the class curves are read at (a child's is the normal-class BMI times its fatness over the median child of its age). */
 type Who = { readonly sex: Sex; readonly age: number; readonly stature: number; readonly bmi: number; readonly muscleStep: number; /** The sex whose class curves give the fat response (`FatDistribution`). */ readonly fatSex: Sex }
 /** A sourced measure of this body in metres: the normal-class value of its sex (child table below 12, the two blended to 18), scaled by stature, moved by fat along the class curve and by muscle. */
@@ -508,7 +549,7 @@ const measureOf = (key: string, who: Who): number => {
   const { sex, age } = who
   const w = age >= 18 ? 1 : age <= 12 ? 0 : (age - 12) / 6
   const adult = normalOf(key, sex)
-  const normal = w >= 1 ? adult : w <= 0 ? childBase(key, sex, age) : lerp(childBase(key, sex, 12), adult, w)
+  const normal = FACE_YOUNG.has(key) ? (age >= ADULT_AGE ? adult : youngFace(key, sex, age)) : w >= 1 ? adult : w <= 0 ? childBase(key, sex, age) : lerp(childBase(key, sex, 12), adult, w)
   const like = (sectionTable.muscleLike as unknown as Readonly<Record<string, string>>)[key] ?? key
   const ratio = body.muscle[sex][like] ?? 1
   const muscle = 1 + (ratio - 1) * who.muscleStep * clamp01((age - 12) / 6)
@@ -843,6 +884,13 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
   const stanceCos = Math.cos((legRestAbduction * Math.PI) / 180)
   const headLength = v('headLength')
   const headBreadth = v('headBreadth')
+  // the face's profile: the adult woman's angles under puberty, the sex's own over it (estimates sections.facePuberty); the thyroid's prominence, the laminae's front out of the line of their back edges (T20), over the woman's
+  const shape = body.faceShape
+  const [pubertyFrom = ADULT_AGE, pubertyTo = ADULT_AGE] = S.facePuberty.ages
+  const puberty = clamp01((age - pubertyFrom) / (pubertyTo - pubertyFrom))
+  const angleOf = (id: 'nasofrontal' | 'nasolabial' | 'mentolabial'): number => lerp(shape.angles[id].female, shape.angles[id][sex], puberty)
+  const thyroidOf = (id: 'angle' | 'breadth' | 'height', of: Sex): number => shape.thyroid[id][of][0]!
+  const laryngeal = (of: Sex): number => thyroidOf('breadth', of) * Math.cos(((thyroidOf('angle', of) / 2) * Math.PI) / 180)
   const jointTable = sideOf(S.joints) as Readonly<Record<JointSizeId, number>>
   const handLength = cited('hand', 'surface', 'S4', sex) * H
   const handBreadth = v('handBreadth') * (1 + S.handResponse.fat[0]! * fatStep)
@@ -997,6 +1045,9 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
       length: headLength,
       height: headHeight,
       behindJoint: headLength * S.spine.headBehindJointOfLength,
+      // the cited tragion-top of head as a share of the head height of the source's mean body (the head height a share of the stature, S1), as the head's other heights are
+      // shares of it (the skull base, the mastoid tip): the ear stays on the head drawn at any stature and age
+      tragionBelowVertex: (headHeight * normalOf('tragionTopOfHead', sex)) / (cited('headHeight', 'surface', 'S1', sex) * body.referenceStatureMm[sex]),
       face: {
         bizygomatic: measureOf('bizygomatic', bone),
         mandibular: measureOf('mandibularBreadth', bone),
@@ -1004,10 +1055,23 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
         lowerDepth: measureOf('lowerFaceDepth', bone),
         midDepth: measureOf('midFaceDepth', bone),
         upperDepth: measureOf('upperFaceDepth', bone),
+        bitragion: measureOf('cranialBaseWidth', bone),
         noseBreadth: measureOf('noseBreadth', bone),
         noseLength: measureOf('noseLength', bone),
         mouthWidth: measureOf('mouthWidth', bone),
         interpupillary: measureOf('interpupillary', bone),
+        lowerHeight: measureOf('lowerFaceHeight', bone),
+        upperLip: measureOf('upperLipHeight', bone),
+        lowerLip: measureOf('lowerLipHeight', bone),
+        upperVermilion: measureOf('upperVermilion', bone),
+        lowerVermilion: measureOf('lowerVermilion', bone),
+        noseProtrusion: measureOf('noseProtrusion', bone),
+        noseBridge: measureOf('noseBridgeLength', bone),
+        angles: { nasofrontal: angleOf('nasofrontal'), nasolabial: angleOf('nasolabial'), mentolabial: angleOf('mentolabial') },
+        thyroid: { prominence: puberty * Math.max(0, laryngeal(sex) - laryngeal('female')) * scale / 1000, height: thyroidOf('height', sex) * scale / 1000, angle: thyroidOf('angle', sex) },
+        lipProtrusion: { upper: (shape.lipProtrusion.upper[0] ?? 0) / 1000, lower: (shape.lipProtrusion.lower[0] ?? 0) / 1000 },
+        eyeRadius: lerpKeys(shape.eyeAxialLength.ages, shape.eyeAxialLength.mm, age) / 2000,
+        pupilBelowNasion: estimates.fractions.pupilBelowNasionOfFaceHeight.value * measureOf('faceHeight', bone),
       },
     },
     upperArm: upperArmSections,
@@ -1077,7 +1141,8 @@ export const bodyMeasuresOf = ({ stature, sex, age, build: requestedBuild, muscu
     cervicaleHeight,
     shoulderHeight,
     headJointHeight,
-    eyeHeight: H - headHeight * estimates.fractions.eyeBelowVertexOfHeadHeight.value,
+    // the eye under the nasion, the nasion the sourced face height over the chin
+    eyeHeight: H - headHeight + sections.head.face.height - sections.head.face.pupilBelowNasion,
     suprasternaleHeight,
     frontNeck: H - headHeight - suprasternaleHeight,
     shoulderJointSpacing,

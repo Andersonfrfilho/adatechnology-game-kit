@@ -54,13 +54,14 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
       const chin = m.stature - m.headHeight
       const base = y(sk, 'head')
       if (Math.abs(base - (chin + skullBaseAboveChin.value * m.headHeight)) > 1e-9) out.push('skull base height = stature - head height + the declared fraction')
-      if (!(base > chin + marks.mastoidTip * m.headHeight && base < chin + marks.earCanal * m.headHeight)) out.push('skull base between the mastoid tip and the ear canal')
+      const tragion = m.stature - m.sections.head.tragionBelowVertex
+      if (!(base > chin + marks.mastoidTip * m.headHeight && base < tragion)) out.push('skull base between the mastoid tip and the ear canal (the tragion)')
       if (!(base > chin)) out.push('head joint above the chin')
       const neck = base - y(sk, 'neck')
       if (Math.abs(neck - m.neck) > 1e-9) out.push('neck length = skull base to C7')
       if (neck / m.stature < range.min || neck / m.stature > range.max) out.push(`neck length ${(neck * 100).toFixed(1)} cm outside ${range.min}-${range.max} of the stature`)
-      // the jaw hinges at the temporomandibular joint, at the ear canal's height (it was the head joint itself, the skull base: the chin swung into the neck)
-      if (Math.abs(y(sk, 'jaw') - (chin + marks.earCanal * m.headHeight)) > 1e-9) out.push('jaw hinge at the ear canal height')
+      // the jaw hinges at the temporomandibular joint, at the tragion's height (it was the head joint itself, the skull base: the chin swung into the neck)
+      if (Math.abs(y(sk, 'jaw') - tragion) > 1e-9) out.push('jaw hinge at the tragion height')
       return out
     })
     expect(count).toBeGreaterThan(2000)
