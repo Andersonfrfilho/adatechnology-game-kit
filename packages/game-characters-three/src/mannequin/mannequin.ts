@@ -5,6 +5,8 @@ import type { THREE_NS, Three } from '../three'
 import { chestZone, quarterOutline, shapeChest } from './chest'
 import { createFace } from './head'
 import type { HairAnchor } from './head'
+import { HAIR_STYLES, hairGeometry } from './hair'
+import type { HairStyle } from './hair'
 import { MANNEQUIN_COLORS, createKit } from './kit'
 import type { MannequinColors, V3 } from './kit'
 import { LAYER_COLORS, NO_LAYERS, createReadingLayers } from './layers'
@@ -13,11 +15,8 @@ import { RING_SEGMENTS, monotone, naturalSpline, samplesBetween, smooth } from '
 import type { Ring } from './loft'
 import { lowerTrunk } from './pelvis'
 
-export { MANNEQUIN_COLORS }
-export type { HairAnchor, MannequinColors }
-
-export type HairStyle = 'none' | 'short' | 'medium' | 'long' | 'tied'
-export const HAIR_STYLES: readonly HairStyle[] = ['none', 'short', 'medium', 'long', 'tied']
+export { HAIR_STYLES, MANNEQUIN_COLORS }
+export type { HairAnchor, HairStyle, MannequinColors }
 
 export type MannequinOptions = {
   /** The three.js namespace (the package never imports three itself). */
@@ -48,13 +47,12 @@ export type Mannequin = {
 
 /**
  * Ratios of the drawing, not anatomy: how far a joint ball stands off the piece that leaves it (as a fraction of its radius), how big the core of a spine joint is and how
- * wide the gap that lets it bend, how thick a hair strand is, how finger and toe widths share the hand and the foot. Everything else (lengths, widths, sections, positions,
+ * wide the gap that lets it bend, how finger and toe widths share the hand and the foot. Everything else (lengths, widths, sections, positions,
  * axes) comes from the skeleton and its measures.
  */
 const GAP = pure.JOINT_GAP_OF_RADIUS
 const SPINE_GAP = 0.02
 const SPINE_CORE_OVERLAP = 3
-const STRAND_OF_HEAD = 0.04
 const FINGER_OF_BREADTH = 0.95
 const THUMB_OF_BREADTH = 0.96
 const SUB = 3
@@ -551,44 +549,30 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     }
   }
   for (let i = 0; i < count; i++) pieceOf(i)
-  // ---- hair: rigid strands from the anchors (the simulated chain comes later, from the same anchors)
+  // ---- hair: one sculpted shell over the scalp, shaped from the head as drawn (its rings, brows and ears), under the head node so it follows the head in every pose
   const hairGroup = new THREE.Group()
   hairGroup.name = 'hair'
-  at('head').add(hairGroup)
+  const headNode = at('head')
+  headNode.add(hairGroup)
+  const drawnOnHead = (name: string): THREE_NS.Object3D[] => headNode.children.filter((child) => child.name === name)
+  const hairInput = {
+    rings: drawnOnHead('cranium')[0]!.userData.rings as Ring[],
+    top: m.headAboveJoint,
+    cy: face.cy,
+    semi: face.semi,
+    height: m.headHeight,
+    brow: Math.max(...drawnOnHead('brow').map((brow) => brow.position.y)),
+    mouth: face.yMouth,
+    ears: drawnOnHead('ear').map((ear) => ({ center: ear.position.toArray() as V3, semi: ear.scale.toArray() as V3 })),
+    shoulders: m.cervicaleHeight - m.headJointHeight,
+  }
   const setHair = (next: HairStyle): void => {
     for (const child of [...hairGroup.children]) {
       hairGroup.remove(child)
       discardObject3D(child, { keep: root })
     }
     if (next === 'none') return
-    const strand = m.headHeight * STRAND_OF_HEAD
-    const hangs = { short: 0.12, medium: 0.6, long: 1.6, tied: 0.9 }[next] * m.headHeight
-    const hairMaterial = kit.material('hair')
-    const Y = new THREE.Vector3(0, 1, 0)
-    let strands = 0
-    const add = (from: V3, to: V3, r: number): void => {
-      const d = new THREE.Vector3(to[0] - from[0], to[1] - from[1], to[2] - from[2])
-      const made = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 6, 1), hairMaterial)
-      made.position.set((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2)
-      made.quaternion.setFromUnitVectors(Y, d.normalize())
-      // each strand rolled by its own angle: strands that share a plane never share a facet
-      made.rotateY(0.61 * (strands += 1))
-      hairGroup.add(made)
-    }
-    const knot: V3 = [0, face.cy, face.cz - face.semi[2] - strand]
-    for (const anchor of anchors) {
-      const p = anchor.position
-      const n = anchor.normal
-      const root0: V3 = [p[0] + n[0] * strand * 0.5, p[1] + n[1] * strand * 0.5, p[2] + n[2] * strand * 0.5]
-      if (next === 'tied') add(root0, [root0[0] + (knot[0] - root0[0]) * 0.8, root0[1] + (knot[1] - root0[1]) * 0.8, root0[2] + (knot[2] - root0[2]) * 0.8], strand * 0.5)
-      else if (next === 'short') add(root0, [p[0] + n[0] * hangs, p[1] + n[1] * hangs, p[2] + n[2] * hangs], strand * 0.5)
-      else {
-        const outer: V3 = [p[0] + n[0] * strand * 2, p[1] + n[1] * strand * 2, p[2] + n[2] * strand * 2]
-        add(root0, outer, strand * 0.5)
-        add(outer, [outer[0], outer[1] - hangs, outer[2]], strand * 0.5)
-      }
-    }
-    if (next === 'tied') add(knot, [knot[0], knot[1] - hangs, knot[2] - strand], strand * 1.5)
+    kit.mesh(hairGroup, hairGeometry(THREE, hairInput, next), 'hair', [0, 0, 0], `hair:${next}`)
   }
   setHair(options.hair ?? 'none')
 

@@ -3281,6 +3281,26 @@
       "triangles": 47970,
       "materials": 7
     },
+    "characters/mannequin:average_f:hair-short": {
+      "draws": 119,
+      "triangles": 52194,
+      "materials": 7
+    },
+    "characters/mannequin:average_f:hair-medium": {
+      "draws": 119,
+      "triangles": 52194,
+      "materials": 7
+    },
+    "characters/mannequin:average_f:hair-long": {
+      "draws": 119,
+      "triangles": 52194,
+      "materials": 7
+    },
+    "characters/mannequin:average_f:hair-tied": {
+      "draws": 119,
+      "triangles": 52506,
+      "materials": 7
+    },
     "characters/mannequin:average_m": {
       "draws": 118,
       "triangles": 48374,
