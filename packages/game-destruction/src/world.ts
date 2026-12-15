@@ -4665,7 +4665,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       wear[hit] = (wear[hit] ?? 0) + volume
       // a block at the face the round came in by is cover: it spalls off at `MEMBER_UNIT_LOSS`. One behind it (past a block already out) is held between the bars
       // and the blocks round it, with no free face to spall from: the craters wear the section there (`MEMBER_CUT_LOSS`), and it goes with the band when that is cut
-      const behind = nearest + rayOutOfBox(lp, vec.scale(ld, -1), p.dims) > 2 * CHIP_PROBE_DEPTH
+      const back = rayOutOfBox(lp, vec.scale(ld, -1), p.dims)
+      const surface = vec.madd(lp, ld, -back)
+      let behind = false
+      for (let i = 0; i < grid.length && !behind; i++) if (gone[i] === -1 && rayIntoBox(surface, ld, grid[i]!.center, grid[i]!.size) < back + nearest) behind = true
       if (!behind && wear[hit]! >= MEMBER_UNIT_LOSS * cell.size[0] * cell.size[1] * cell.size[2]) knockOutUnits(o, p, entry, E, [hit], src, d)
       return true
     }

@@ -119,6 +119,6 @@ describe('split caches: the same world as measuring everything again', () => {
     // entered (`wearMember` looks a hair inside the face): on the face itself the pillars' 15 cm blocks were missed by the rounding and their rounds wore nothing;
     // and again when only the cover of a member spalls off: a block behind one already out, held by the bars, is worn by the rounds into the gap and goes with the
     // band when it is cut, no longer breaking off at a few rounds as the cover does (`wearMember`)
-    expect(hash).toBe('b1998ab28b84ea26fb9ab4a2fa69b722d9e3a252fc144cccb7cea3eb5a61139a')
+    expect(hash).toBe('02a3607868a5ef3d2c824ac7607fdbf2cba45527494c542921f1bcc23d0cb851')
   })
 })
