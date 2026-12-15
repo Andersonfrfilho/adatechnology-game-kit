@@ -27,6 +27,8 @@ if (!chromium) {
 
 const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
 const { page: tab } = opened
+// the row plays the selected sequence with the stage by default; every print of the row below is of bodies at rest
+await tab.evaluate(() => /** @type {any} */ (window).__mannequin.setRowPlays(false))
 const FRAMES = 8
 const WIDTH = 1600
 const HEIGHT = 900
@@ -60,6 +62,8 @@ const shot = async (file) => {
   await tab.screenshot({ path: join(out, file) })
   written.push(file)
 }
+/** Where the stage body stands along z: in front of the row, past the farthest the row bodies go (it follows the body on the stage). */
+const stageZ = () => run(() => /** @type {any} */ (window).__mannequin.stageZ)
 /** The world position of a joint of the stage body. @param {string} joint */
 const where = (joint) => run((id) => { const n = /** @type {any} */ (window).__mannequin.stage.nodes.get(id); const p = n.getWorldPosition(new n.position.constructor()); return [p.x, p.y, p.z] }, joint)
 /** A strip: `FRAMES` clips of the middle of the frame side by side (at the given phases of the sequence, by default evenly), one PNG. @param {string} file @param {string} id @param {number} clipMetres @param {number} span @param {number[]} [phases] */
@@ -244,7 +248,7 @@ try {
       const thoracic = await where('thoracic')
       for (const [view, yaw] of /** @type {[string, number][]} */ ([['front', FRONT], ['side', SIDE]])) {
         await run((y) => /** @type {any} */ (window).__mannequin.turn(y), yaw)
-        await frame([0, thoracic[1] + 0.12, 0], 0.55, 6)
+        await frame([0, thoracic[1] + 0.12, await stageZ()], 0.55, 6)
         await shot(`chest-${id}-${view}.png`)
       }
     }
@@ -254,7 +258,7 @@ try {
         await seek('arms', t)
         await run((y) => /** @type {any} */ (window).__mannequin.turn(y), yaw)
         const thoracic = await where('thoracic')
-        await frame([0, thoracic[1] + 0.2, 0], 1.0, 8)
+        await frame([0, thoracic[1] + 0.2, await stageZ()], 1.0, 8)
         await shot(`arms-${id}-${name}.png`)
       }
     }
@@ -284,7 +288,7 @@ try {
     await seek('arm_sweep', 0)
     for (const [view, yaw] of views) {
       await run((y) => /** @type {any} */ (window).__mannequin.turn(y), yaw)
-      await frame([0, 1.0, 0], 2.5, 12)
+      await frame([0, 1.0, await stageZ()], 2.5, 12)
       await shot(`${name}-${view}.png`)
     }
   }
@@ -324,15 +328,22 @@ try {
 
   // the strips of 8 frames: one body, the side camera fixed
   await run((y) => { const m = /** @type {any} */ (window).__mannequin; m.turn(y); m.stage.setLayers({}) }, SIDE)
-  await frame([0, 0.95, 0], 2.4, 12)
+  await frame([0, 0.95, await stageZ()], 2.4, 12)
   for (const [id, clip] of /** @type {[string, number][]} */ ([['walk', 1.5], ['run', 1.5], ['touch_toes', 1.5], ['trunk_twist', 1.1], ['hip_turn', 1.1], ['arm_sweep', 1.5]])) {
     await strip(`strip-${id}.png`, id, clip, 2.4)
   }
   // every reading layer on, one frame in the middle of a stretch
   await seek('touch_toes', 1.6)
   await run(() => { /** @type {any} */ (window).__mannequin.stage.setLayers({ axes: true, centreOfMass: true, support: true, trails: true }) })
-  await frame([0, 0.95, 0], 2.4, 12)
+  await frame([0, 0.95, await stageZ()], 2.4, 12)
   await shot('layers-all.png')
+  // the whole area at once: the stage in front and the row behind it, all of them playing the same sequence, the layers off
+  await run(() => { const m = /** @type {any} */ (window).__mannequin; m.setStageVisible(true, false); m.resetRow(); m.setRowVisible(true); m.setRowPlays(true); m.turn(0); m.stage.setLayers({}); m.select('arms') })
+  const reaches = await run(() => /** @type {any} */ (window).__mannequin.rowReaches)
+  const wholeWidth = 2 * reaches.reduce((/** @type {number} */ sum, /** @type {number} */ r) => sum + r, 0)
+  await seek('arms', 3.5)
+  await frame([0, 0.9, (await stageZ()) / 2], (wholeWidth * 9) / 16, 12)
+  await shot('all-moving.png')
   if (opened.external.length) throw new Error(`a request left the page: ${opened.external.slice(0, 3).join(', ')}`)
   if (opened.errors.length) console.log(`mannequin: page errors: ${opened.errors.slice(0, 3).join(' | ')}`)
   writeFileSync(join(out, 'index.json'), `${JSON.stringify({ files: written }, null, 2)}\n`)

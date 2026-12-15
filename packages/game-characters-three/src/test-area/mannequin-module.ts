@@ -4,6 +4,7 @@ import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import { HAIR_STYLES, createMannequin } from '../mannequin'
 import type { HairStyle, Mannequin } from '../mannequin'
+import { jointReachOf, rowCentres } from './mannequin-layout'
 import { rankedRatiosOf } from './ranked-ratios'
 import type { THREE_NS, Three } from '../three'
 
@@ -43,8 +44,12 @@ export const bodyLabel = (body: MannequinBody): [string, string, string] => {
   return [`${body.stature.toFixed(2)} m  ${body.sex === 'male' ? 'M' : 'F'}  build ${buildClassOf(body)}`, `muscle ${body.muscularity}  (build x ${body.build.toFixed(2)})`, `BMI ${(m.mass / (m.stature * m.stature)).toFixed(1)}  mass ${m.mass.toFixed(0)} kg`]
 }
 
-/** The spacing of the row, the board behind it and where the bodies stand: all in metres of the stage. */
-const ROW_SPACING = 0.8
+/** How far the camera stands from the middle of the row per metre of the row's half width: the ratio of the first framing (eye 7.5 m back for a row 3.62 m to each side). */
+const VIEW_DISTANCE_PER_HALF_WIDTH = 7.5 / 3.62
+/** The eye never comes nearer than this to the row, metres. */
+const VIEW_MIN_DISTANCE = 7.5
+/** The board behind the row reaches this far beyond the outer bodies, metres. */
+const BOARD_MARGIN = 1
 /**
  * The grazing light (a reading layer: a surface that turns fast shows as a line in it): the sun at this intensity from the side (+x) or from above, nearly parallel to the front of the
  * bodies, with the room's other lights at this share of theirs; where it comes from and points, metres.
@@ -75,12 +80,20 @@ export type MannequinTestModule = TestableModule & {
   setStageVisible(visible: boolean, caption?: boolean): void
   /** Hides or shows the row of bodies and their labels (for prints of one body). */
   setRowVisible(visible: boolean): void
+  /** Whether the row plays the selected sequence with the stage (the default) or stands at rest (for prints of the row at rest, and while a check poses it itself). */
+  setRowPlays(plays: boolean): void
+  /** Where the stage body stands along z, metres: in front of the row, past the farthest any row body goes in any sequence, and the stage body's own reach. */
+  readonly stageZ: number
+  /** The farthest from its own axis each row body (skin included) goes in any demo sequence, metres, in row order: the row's spacing is made of these. */
+  readonly rowReaches: readonly number[]
   /** Turns every body (the row's and the stage's) about its own vertical axis, radians: the camera stays, so every print is from the same side of the stage. */
   turn(yaw: number): void
   /** Puts this body of the row on the stage. */
   setBody(id: MannequinBodyId): void
   /** Shows only these row bodies, side by side centred on x = 0, `spacing` metres apart (labels under them unless `labels` is false). */
   arrange(ids: readonly MannequinBodyId[], spacing: number, labels?: boolean): void
+  /** Puts the whole row back where the area laid it: every body shown at its own place, spaced by its reach, with its label. */
+  resetRow(): void
   /** Hides or shows the heads (with the face and hair) of the row bodies and of the stage body. */
   setHeadsVisible(visible: boolean): void
   /** Turns both hips of every row body by the given angles (degrees, the skeleton's hip slots); zero for both is the rest pose. */
@@ -95,8 +108,11 @@ export type MannequinTestModule = TestableModule & {
 }
 
 /**
- * The anatomical mannequin area (spec 027 T1.3c): a row of mannequins of the extremes at rest, and a stage where one plays the demo sequences (`game-characters` skeleton
- * `DEMO_SEQUENCES` plus the sweep of every joint) in a loop with a caption. The reading layers are the bench's layers. Everything drawn comes from the pure skeleton.
+ * The anatomical mannequin area (spec 027 T1.3c): a row of mannequins of the extremes and a stage where one plays the demo sequences (`game-characters` skeleton
+ * `DEMO_SEQUENCES` plus the sweep of every joint) in a loop with a caption. The whole row plays the same sequence in place, at the same time, speed and pause as the stage body
+ * (unless `setRowPlays(false)`). The bodies are spaced by the measured reach of each (the farthest any joint goes over every sequence, plus its skin), so no sweep enters a
+ * neighbour's, and the stage stands in front of the row at the distance of the row's farthest reach plus its own: stage and row never share space. The reading layers are the
+ * bench's layers. Everything drawn comes from the pure skeleton.
  */
 export function createMannequinTestModule(options: MannequinTestOptions = {}): MannequinTestModule {
   const MANNEQUIN_ROW = mannequinRowOf(options.child)
@@ -109,6 +125,15 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   let caption = ''
   let label: THREE_NS.Sprite | null = null
   let row: Mannequin[] = []
+  // the row plays too: one skeleton, compiled sequence, pose and posed state per body, made once (apply allocates nothing per frame)
+  let rowSkeletons: pure.Skeleton[] = []
+  let rowCompiled: pure.CompiledSequence[] = []
+  let rowPoses: Float64Array[] = []
+  let rowPosed: pure.PosedSkeleton[] = []
+  let rowRest: pure.PosedSkeleton[] = []
+  let rowPlays = true
+  let rowReaches: number[] = []
+  let rowX: number[] = []
   const posed: { value: pure.PosedSkeleton | null } = { value: null }
   const pose: { value: Float64Array | null } = { value: null }
   let board: THREE_NS.Mesh | null = null
@@ -197,7 +222,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
 
   /** The height scale behind the bodies: a slate board with a line every 10 cm, bolder every 50 cm, and the height written at every 50 cm each 1.2 m along it. */
   const buildBoard = (THREE: Three, scene: THREE_NS.Object3D): void => {
-    const width = ROW_SPACING * MANNEQUIN_ROW.length + 2
+    const width = rowExtent() + 2 * BOARD_MARGIN
     const pixelsPerMetre = 220
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(width * pixelsPerMetre)
@@ -231,6 +256,17 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     scene.add(board)
   }
 
+  /** The row's width from the outer edge of the first body to the outer edge of the last, metres. */
+  const rowExtent = (): number => (rowX.length > 0 ? rowX[rowX.length - 1]! - rowX[0]! + rowReaches[0]! + rowReaches[rowReaches.length - 1]! : 0)
+  /** The stage in front of the row: past the farthest any row body goes (the labels hang below the floor, out of the way) and the stage body's own reach. */
+  const stageZOf = (): number => {
+    const own = rowReaches[MANNEQUIN_ROW.findIndex((entry) => entry.id === settings.body)]
+    return own === undefined ? 0 : Math.max(...rowReaches) + own
+  }
+  const compileRow = (): void => {
+    rowCompiled = rowSkeletons.map((skeleton) => pure.compileSequence(skeleton, sequencesOf(skeleton).find((sequence) => sequence.id === settings.sequence) ?? pure.DEMO_SEQUENCES[0]!))
+  }
+
   const buildStage = (THREE: Three, scene: THREE_NS.Object3D): void => {
     if (stage) {
       scene.remove(stage.root)
@@ -238,9 +274,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     }
     stageSkeleton = skeletonOf(settings.body)
     stage = createMannequin(stageSkeleton, { THREE, hair: settings.hair })
-    stage.root.position.set(0, 0, 0)
+    stage.root.position.set(0, 0, stageZOf())
     stage.root.rotation.y = yaw
-    label?.position.set(0, stageSkeleton.measures.stature + 0.3, 0)
+    label?.position.set(0, stageSkeleton.measures.stature + 0.3, stageZOf())
     scene.add(stage.root)
     posed.value = pure.createPosedSkeleton(stageSkeleton)
     pose.value = pure.createPose(stageSkeleton)
@@ -260,6 +296,14 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       caption = words
       if (host) drawLabel(host.THREE as Three, label, `${compiled.sequence.name[(options.locale ?? 'pt-BR') as 'en' | 'pt-BR'] ?? compiled.sequence.id}: ${words}`)
     }
+    if (!rowPlays) return
+    for (let i = 0; i < row.length; i++) {
+      const rowBody = row[i]!
+      const rowLids = pure.samplePose(rowCompiled[i]!, settings.time, rowPoses[i]!)
+      pure.poseSkeleton(rowSkeletons[i]!, rowPoses[i]!, rowPosed[i]!)
+      rowBody.apply(rowPosed[i]!)
+      rowBody.setEyelids(rowLids)
+    }
   }
 
   const onChange = (change: BenchChange): void => {
@@ -274,6 +318,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     switch (change.id) {
       case 'sequence':
         settings.sequence = String(value)
+        compileRow()
         return buildStage(THREE, scene)
       case 'body':
         settings.body = String(value) as MannequinBodyId
@@ -291,6 +336,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
 
   const select = (sequenceId: string): void => {
     settings.sequence = sequenceId
+    compileRow()
     if (host) buildStage(host.THREE as Three, host.scene as THREE_NS.Object3D)
   }
 
@@ -302,7 +348,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     group: text.group,
     ground: { surface: 'concrete_slab' },
     items: () => [],
-    area: (): ModuleArea => ({ placements: [], view: { eye: [0, 1.4, 7.5], target: [0, 0.95, 0] } }),
+    area: (): ModuleArea => ({ placements: [], view: { eye: [0, 1.4, Math.max(VIEW_MIN_DISTANCE, (VIEW_DISTANCE_PER_HALF_WIDTH * rowExtent()) / 2 + stageZOf())], target: [0, 0.95, stageZOf() / 2] } }),
     controls: (): ModuleControl[] => [
       choice('sequence', text.sequence, sequenceIds, 'walk'),
       choice('body', text.body, MANNEQUIN_ROW.map((entry) => entry.id), 'average_m'),
@@ -330,6 +376,16 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       for (const mannequin of row) mannequin.root.visible = visible
       for (const sprite of rowLabels) sprite.visible = visible
     },
+    setRowPlays(plays) {
+      rowPlays = plays
+      if (!plays) row.forEach((mannequin, i) => mannequin.apply(rowRest[i]!))
+    },
+    get stageZ() {
+      return stageZOf()
+    },
+    get rowReaches() {
+      return rowReaches
+    },
     turn(next) {
       yaw = next
       for (const mannequin of [...row, ...(stage ? [stage] : [])]) mannequin.root.rotation.y = next
@@ -344,6 +400,14 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         const x = (k - (ids.length - 1) / 2) * spacing
         row[i]!.root.position.x = x
         rowLabels[i]!.position.x = x
+      })
+    },
+    resetRow() {
+      row.forEach((mannequin, i) => {
+        mannequin.root.visible = true
+        mannequin.root.position.x = rowX[i]!
+        rowLabels[i]!.visible = true
+        rowLabels[i]!.position.x = rowX[i]!
       })
     },
     setHeadsVisible(visible) {
@@ -381,15 +445,36 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       host = lent
       const THREE = lent.THREE as Three
       const scene = lent.scene as THREE_NS.Object3D
-      buildBoard(THREE, scene)
       rowLabels = []
-      row = MANNEQUIN_ROW.map((body, index) => {
-        const skeleton = skeletonOf(body.id)
-        const mannequin = createMannequin(skeleton, { THREE })
+      rowSkeletons = MANNEQUIN_ROW.map((body) => skeletonOf(body.id))
+      rowPoses = rowSkeletons.map((skeleton) => pure.createPose(skeleton))
+      rowPosed = rowSkeletons.map((skeleton) => pure.createPosedSkeleton(skeleton))
+      rowRest = rowSkeletons.map((skeleton) => {
         const rest = pure.createPosedSkeleton(skeleton)
         pure.poseSkeleton(skeleton, pure.createPose(skeleton), rest)
-        mannequin.apply(rest)
-        const x = (index - (MANNEQUIN_ROW.length - 1) / 2) * ROW_SPACING
+        return rest
+      })
+      row = MANNEQUIN_ROW.map((_, index) => {
+        const mannequin = createMannequin(rowSkeletons[index]!, { THREE })
+        mannequin.apply(rowRest[index]!)
+        return mannequin
+      })
+      // how far each body goes from its axis in any sequence: the joints' reach over the sequences, plus the skin, read on the drawn body at rest (its box beyond its joints at rest)
+      const box = new THREE.Box3()
+      rowReaches = row.map((mannequin, index) => {
+        mannequin.root.updateMatrixWorld(true)
+        box.setFromObject(mannequin.root)
+        const rest = rowRest[index]!
+        let restReach = 0
+        for (let j = 0; j < rowSkeletons[index]!.count; j++) restReach = Math.max(restReach, Math.hypot(rest.position[j * 3]!, rest.position[j * 3 + 2]!), Math.hypot(rest.end[j * 3]!, rest.end[j * 3 + 2]!))
+        const skin = Math.max(0, Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) - restReach)
+        return jointReachOf(rowSkeletons[index]!) + skin
+      })
+      rowX = rowCentres(rowReaches)
+      compileRow()
+      buildBoard(THREE, scene)
+      row.forEach((mannequin, index) => {
+        const x = rowX[index]!
         mannequin.root.position.set(x, 0, 0)
         scene.add(mannequin.root)
         // the label hangs below the floor line in front of the feet (never over them), readable from the front camera
@@ -398,9 +483,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         text.position.set(x, -0.17, 0.55)
         text.renderOrder = 30
         scene.add(text)
-        drawLabel(THREE, text, bodyLabel(body))
+        drawLabel(THREE, text, bodyLabel(MANNEQUIN_ROW[index]!))
         rowLabels.push(text)
-        return mannequin
       })
       label = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }))
       label.scale.set(2.4, 0.3, 1)
@@ -418,6 +502,13 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         stopFrame()
         for (const mannequin of row) mannequin.dispose()
         row = []
+        rowSkeletons = []
+        rowCompiled = []
+        rowPoses = []
+        rowPosed = []
+        rowRest = []
+        rowReaches = []
+        rowX = []
         for (const sprite of rowLabels) {
           scene.remove(sprite)
           ;(sprite.material as THREE_NS.SpriteMaterial).map?.dispose()
