@@ -988,24 +988,13 @@ export function createTerrain(options: TerrainOptions): Terrain {
    * by the concrete. Bars do not spring back: the bend only grows.
    */
   function bearAll(loads: readonly TerrainLoad[]): boolean {
-    // the scratch below is kept between calls (the weights are weighed 5 times a second, in every room that has any): `bendSum` is zero again wherever this call wrote it,
-    // even when it throws; `bearLoads` keeps the weights of the last call until the next one writes over them (no more than the largest call held). A deform listener that
-    // weighs again from inside this call would write over that scratch while it is read, so it is refused
-    if (bearing) throw new Error('terrain.bear: called again from inside a deform listener of the same weighing')
+    // scratch kept between calls (weighed 5 times a second): bendSum is zeroed as it is read, bearLoads holds the last call's weights until overwritten. A deform listener that
+    // weighs again inside this call would overwrite it while read, and a call that threw left it unknown: either way the weighing is refused, loudly
+    if (bearing) throw new Error('terrain.bear: called again inside a weighing, or after one that threw')
     bearing = true
     bentCount = 0
-    try {
-      return bearOnce(loads)
-    } finally {
-      for (let at = 0; at < bentCount; at++) bendSum[bentCells[at]!] = 0
-      bearing = false
-    }
-  }
-  function bearOnce(loads: readonly TerrainLoad[]): boolean {
     let weighed = 0
-    for (const load of loads) {
-      if (spreadLoad(load)) bearLoads[weighed++] = load
-    }
+    for (const load of loads) if (spreadLoad(load)) bearLoads[weighed++] = load
     let opened = false
     const tally = bearTally
     if (tally.size > 0) tally.clear()
@@ -1030,6 +1019,7 @@ export function createTerrain(options: TerrainOptions): Terrain {
     }
     if (opened) for (let at = 0; at < weighed; at++) giveWay({ x: bearLoads[at]!.x, z: bearLoads[at]!.z, reach: bearingReach(bearLoads[at]!), profile: profileList[profileIndex[vertexOf(bearLoads[at]!.x, bearLoads[at]!.z).index]!]!, tally })
     emitGroundLoss(tally, 'slab', 0)
+    bearing = false
     return opened
   }
   /** The bend each cell has collected in the call (`bendSum`, zero where none), the cells that have one in the order they got it (`bentCount` of them), and the weights that stood on bars. */
