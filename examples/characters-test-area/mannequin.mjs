@@ -50,7 +50,7 @@ const frame = async (target, span, fov, direction = [0, 0, 1]) => {
   const length = Math.hypot(...direction)
   await look(target.map((v, k) => v + (direction[k] / length) * distance), target, fov)
 }
-/** @param {string} id @param {number} seconds */
+/** @param {string | null} id the sequence to select first, or null to keep the selected one @param {number} seconds */
 const seek = async (id, seconds) => {
   await run(([s, t]) => { const m = /** @type {any} */ (window).__mannequin; if (s) m.select(s); m.seek(t) }, [id, seconds])
   await tab.waitForTimeout(500)
@@ -62,7 +62,7 @@ const shot = async (file) => {
 }
 /** The world position of a joint of the stage body. @param {string} joint */
 const where = (joint) => run((id) => { const n = /** @type {any} */ (window).__mannequin.stage.nodes.get(id); const p = n.getWorldPosition(new n.position.constructor()); return [p.x, p.y, p.z] }, joint)
-/** A strip: `FRAMES` clips of the middle of the frame side by side (at the given phases of the sequence, by default evenly), one PNG. @param {string} file @param {string} id @param {number} clipMetres @param {number} span @param {number[]} [phases] */
+/** A strip: `FRAMES` clips of the middle of the frame side by side (at the given phases of the sequence, by default evenly), one PNG. @param {string} file @param {string} id @param {number} clipMetres @param {number} span @param {number[]} [phases] @param {(() => Promise<void>) | null} [follow] */
 const strip = async (file, id, clipMetres, span, phases = Array.from({ length: FRAMES }, (_, k) => k / FRAMES), follow = null) => {
   const duration = await run((s) => { const m = /** @type {any} */ (window).__mannequin; m.select(s); return m.durationOf(s) }, id)
   const clipWidth = Math.round((WIDTH * clipMetres) / ((span * 16) / 9))
@@ -74,8 +74,8 @@ const strip = async (file, id, clipMetres, span, phases = Array.from({ length: F
     tiles.push((await tab.screenshot({ clip })).toString('base64'))
   }
   const composer = await opened.context.newPage()
-  const png = await composer.evaluate(async (data) => {
-    const images = await Promise.all(data.map((b64) => new Promise((resolve) => { const image = new Image(); image.onload = () => resolve(image); image.src = `data:image/png;base64,${b64}` })))
+  const png = await composer.evaluate(async (/** @type {string[]} */ data) => {
+    const images = await Promise.all(data.map((/** @type {string} */ b64) => new Promise((resolve) => { const image = new Image(); image.onload = () => resolve(image); image.src = `data:image/png;base64,${b64}` })))
     const first = /** @type {HTMLImageElement} */ (images[0])
     const canvas = document.createElement('canvas')
     canvas.width = first.width * images.length
@@ -173,10 +173,10 @@ try {
     await run(() => window.__mannequin.arrange(['average_f', 'full_m'], 0.8, false))
     await frame([0, 0.88, 0], 0.8, 8)
     for (const [layer, file] of /** @type {[string, string][]} */ ([['grazing_side', 'normais-luz-lateral-esq.png'], ['grazing_top', 'normais-luz-lateral-cima.png']])) {
-      await run((id) => window.__testRoom.bench('mannequin_area').setLayer(id, true), layer)
+      await run((id) => { const bench = window.__testRoom.bench('mannequin_area'); if (!bench) throw new Error('mannequin: the room has no mannequin bench'); bench.setLayer(id, true) }, layer)
       await tab.waitForTimeout(700)
       await shot(file)
-      await run((id) => window.__testRoom.bench('mannequin_area').setLayer(id, false), layer)
+      await run((id) => { const bench = window.__testRoom.bench('mannequin_area'); if (!bench) throw new Error('mannequin: the room has no mannequin bench'); bench.setLayer(id, false) }, layer)
     }
   }
   if (process.env.MANNEQUIN_ONLY === 'close') {
@@ -195,7 +195,7 @@ try {
     for (const t of list) {
       const box = document.createElement('div')
       box.style.cssText = `position:absolute;top:300px;width:400px;left:${Math.round(window.innerWidth / 2 + t.x * scale - 200)}px;background:rgba(20,20,20,0.85);padding:4px 8px;box-sizing:border-box`
-      box.innerHTML = `<b>${t.title}</b> (model | sourced)<br>${t.rows.map((r) => `${r.name.padEnd(24, ' ').replace(/ /g, '&nbsp;')}${r.model.toFixed(3)} | ${r.sourced.toFixed(3)}`).join('<br>')}`
+      box.innerHTML = `<b>${t.title}</b> (model | sourced)<br>${t.rows.map((/** @type {{ name: string, model: number, sourced: number }} */ r) => `${r.name.padEnd(24, ' ').replace(/ /g, '&nbsp;')}${r.model.toFixed(3)} | ${r.sourced.toFixed(3)}`).join('<br>')}`
       host.appendChild(box)
     }
     document.body.appendChild(host)
@@ -296,7 +296,7 @@ try {
   await run((b) => /** @type {any} */ (window).__mannequin.setBody(b), 'average_m')
   await seek('blink_jaw', 0.9)
   const head = await where('head')
-  for (const [name, yaw, t] of /** @type {[string, number, number][]] */ ([['front', FRONT, 0.9], ['side', SIDE, 0.9], ['jaw-open', SIDE, 2.4]])) {
+  for (const [name, yaw, t] of /** @type {[string, number, number][]} */ ([['front', FRONT, 0.9], ['side', SIDE, 0.9], ['jaw-open', SIDE, 2.4]])) {
     await run((y) => /** @type {any} */ (window).__mannequin.turn(y), yaw)
     await seek('blink_jaw', t)
     await frame([head[0], head[1] + 0.01, head[2]], 0.5, 6)
