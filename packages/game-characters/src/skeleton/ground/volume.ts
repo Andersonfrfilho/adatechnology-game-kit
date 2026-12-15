@@ -207,6 +207,32 @@ function lowestInto(volume: GroundVolume, posed: PosedSkeleton, e: number, out: 
 
 const LOW = new Float64Array(3)
 
+/** The centre of element `e` of the posed body (a point fixed in the body, where its lowest point rolls as the element turns) into `out` at `o` (x, y, z). No allocation. */
+export function centreInto(volume: GroundVolume, posed: PosedSkeleton, e: number, out: Float64Array, o: number): void {
+  const s = volume.elements
+  const r = e * ELEMENT_STRIDE
+  const j = s[r]!
+  const p = posed.position
+  rotate(posed, j, s, r + 1)
+  out[o] = p[j * 3]! + V[0]!
+  out[o + 1] = p[j * 3 + 1]! + V[1]!
+  out[o + 2] = p[j * 3 + 2]! + V[2]!
+}
+
+/** Moves the whole posed body over the floor by (dx, dz): every joint, every bone end, and the root the pose reads (`angles[0]`, `angles[2]`). No allocation. */
+export function shiftBody(volume: GroundVolume, posed: PosedSkeleton, dx: number, dz: number): void {
+  const { position, end, angles } = posed
+  const count = volume.skeleton.count
+  for (let i = 0; i < count; i++) {
+    position[i * 3] = position[i * 3]! + dx
+    position[i * 3 + 2] = position[i * 3 + 2]! + dz
+    end[i * 3] = end[i * 3]! + dx
+    end[i * 3 + 2] = end[i * 3 + 2]! + dz
+  }
+  angles[0] = angles[0]! + dx
+  angles[2] = angles[2]! + dz
+}
+
 /** The lowest y of the posed body (every element), metres. */
 export function lowestOf(volume: GroundVolume, posed: PosedSkeleton): number {
   let lowest = Infinity

@@ -4,9 +4,9 @@ import type { BodyMeasures } from '../measures'
 import type { PosedSkeleton, Skeleton } from '../skeleton'
 import { GROUND_POSTURES, GROUND_SOURCES } from './postures'
 import type { GroundPostureId } from './postures'
-import { lowestOfParts, solveGroundPosture } from './solve'
-import type { SolvedKey } from './solve'
-import { groundVolumeOf, partIndex } from './volume'
+import { TOUCH_BAND, meets, solveGroundKey, solveGroundPosture } from './solve'
+import type { GroundKeySpec, SolvedKey } from './solve'
+import { ELEMENT_STRIDE, GROUND_PARTS, centreInto, groundBody, groundVolumeOf, partHeights, partIndex, shiftBody } from './volume'
 import type { GroundPart, GroundVolume } from './volume'
 
 type Names = Readonly<Record<'en' | 'pt-BR', string>>
@@ -17,11 +17,12 @@ type Names = Readonly<Record<'en' | 'pt-BR', string>>
  *
  * A key names a posture, the seconds since the key before (`after`), how long the body holds it (`hold`, a static phase: the contacts touch and the centre of mass stands over the
  * support), and the parts that stay where they were in the key before (`anchor`: a foot that does not slide, the buttocks that land under where they were). Between keys the angles
- * blend (smoothstep, as every clip of the catalogue) and the whole body stays on the floor (`groundBody`).
+ * blend (smoothstep, as every clip of the catalogue); every frame `placeGroundFrame` moves the body over the floor so the anchored parts of the transition stay where they were (a
+ * blended root alone drifts them: a loaded foot slid 2.5 to 6 cm in a crouch) and puts it on the floor (`groundBody`).
  *
  * Durations: no source opened gives the time to crouch, kneel or sit down (the floor-rise studies time the whole rise: Schwickert et al. 2016, 3.7 s from lying to standing at 20 to
  * 50 years); the times of a transition here are declared estimates, at real time, and grow with age by the ratio of the older to the younger medians of that study (5.7 / 3.7 at 60
- * and over, linear from 50): Alexander et al. 1997 found healthy older adults about twice as slow.
+ * and over, linear from 50).
  */
 export type GroundClipKey = {
   readonly posture: GroundPostureId
@@ -29,6 +30,7 @@ export type GroundClipKey = {
   readonly after: number
   /** Seconds the posture is held after reaching it (a static phase). */
   readonly hold?: number
+  /** The parts that stay where they were in the key before, all the way from that key to this one (a loaded foot, the buttocks): the root follows them every frame. */
   readonly anchor?: readonly GroundPart[]
   /** The caption from this key on. */
   readonly label: string
@@ -52,7 +54,6 @@ export const GROUND_CAPTIONS: Readonly<Record<string, Names>> = {
 }
 
 const FEET: readonly GroundPart[] = ['ballL', 'ballR']
-const BUTTOCKS: readonly GroundPart[] = ['buttockL', 'buttockR']
 const key = (posture: GroundPostureId, after: number, label: string, extra: Partial<GroundClipKey> = {}): GroundClipKey => ({ posture, after, label, ...extra })
 
 /** Stand, go down to a posture in `after` seconds with `anchor` in place, hold it, and come back up. */
@@ -73,48 +74,14 @@ export const GROUND_CLIPS: readonly GroundClipDef[] = [
     id: 'squat_full',
     name: { en: 'Crouch (full squat)', 'pt-BR': 'Agachar (cócoras)' },
     sources: ['hemmerich2006', 'ganokroj2021', 'yamasaki2010', 'kasuyama2009'],
-    keys: () => downAndUp('squat_full', 1.2, FEET, 2),
-  },
-  {
-    id: 'kneel_one',
-    name: { en: 'Kneel on one knee', 'pt-BR': 'Ajoelhar (um joelho)' },
-    sources: ['vansant1988'],
-    keys: () => downAndUp('kneel_one', 1.3, ['ballL'], 2),
-  },
-  {
-    id: 'kneel_both',
-    name: { en: 'Kneel on both knees', 'pt-BR': 'Ajoelhar (dois joelhos)' },
-    sources: ['ganokroj2021', 'vansant1988'],
+    // up onto the balls of the feet standing (the weight goes over them while the ankle is free), then down on them into the full squat; up the same way. Through the half
+    // crouch instead, the heels would lift with the weight still over the arch: an ankle at its 20 degrees cannot carry it over the balls with the heels down
     keys: () => [
       key('stand', 0, 'stand', { hold: 0.6 }),
-      key('kneel_one', 1.3, 'down', { anchor: ['ballL'] }),
-      key('kneel_both', 0.9, 'hold', { anchor: ['kneeR'], hold: 2 }),
-      key('kneel_one', 0.9, 'up', { anchor: ['kneeR'] }),
-      key('stand', 1.3, 'stand', { anchor: ['ballL'], hold: 0.6 }),
-    ],
-  },
-  {
-    id: 'sit_cross',
-    name: { en: 'Sit on the floor (legs crossed)', 'pt-BR': 'Sentar no chão (pernas cruzadas)' },
-    sources: ['ganokroj2021', 'hemmerich2006'],
-    keys: () => [
-      key('stand', 0, 'stand', { hold: 0.6 }),
-      key('squat_full', 1.2, 'down', { anchor: FEET }),
-      key('sit_cross', 1.2, 'sit', { anchor: BUTTOCKS, hold: 3 }),
-      key('squat_full', 1.4, 'up', { anchor: BUTTOCKS }),
-      key('stand', 1.4, 'stand', { anchor: FEET, hold: 0.6 }),
-    ],
-  },
-  {
-    id: 'sit_long',
-    name: { en: 'Sit on the floor (legs out)', 'pt-BR': 'Sentar no chão (pernas esticadas)' },
-    sources: ['ganokroj2021'],
-    keys: () => [
-      key('stand', 0, 'stand', { hold: 0.6 }),
-      key('squat_full', 1.2, 'down', { anchor: FEET }),
-      key('sit_long', 1.3, 'sit', { anchor: BUTTOCKS, hold: 3 }),
-      key('squat_full', 1.5, 'up', { anchor: BUTTOCKS }),
-      key('stand', 1.4, 'stand', { anchor: FEET, hold: 0.6 }),
+      key('stand_on_balls', 0.4, 'down', { anchor: FEET }),
+      key('squat_full', 0.9, 'hold', { anchor: FEET, hold: 2 }),
+      key('stand_on_balls', 0.9, 'up', { anchor: FEET }),
+      key('stand', 0.4, 'stand', { anchor: FEET, hold: 0.6 }),
     ],
   },
 ]
@@ -124,44 +91,133 @@ export const timeScaleOf = (m: Pick<BodyMeasures, 'age'>): number => 1 + (5.7 / 
 
 /** A solved posture of a body, cached per body (a posture is solved once whatever clip uses it). */
 type Solved = SolvedKey & { readonly variant: number; readonly met: boolean }
-const SOLVED = new WeakMap<Skeleton, { volume: GroundVolume; postures: Map<GroundPostureId, Solved> }>()
 
-/** The ground volume and the solved postures of a body (made on first use). */
-export const groundOf = (skeleton: Skeleton): { readonly volume: GroundVolume; posture(id: GroundPostureId): Solved } => {
+/** How many balanced in-between keys a transition gets: enough that the pose blended between two of them keeps the weight over the support (measured: the ZMP inside it). */
+export const GROUND_BETWEEN = 7
+
+/**
+ * The parts a solved posture rests on: those its spec declares and every other within `TOUCH_BAND` of the floor (the check's support). The toes of a standing foot carry weight
+ * though the stance names only the heel and the ball; an in-between that kept the balls alone would stand on a strip 2 cm deep.
+ */
+const restingOn = (volume: GroundVolume, spec: GroundKeySpec, solved: Solved): Set<GroundPart> => {
+  const on = new Set<GroundPart>((spec.touch ?? []).flatMap((entry) => (typeof entry === 'string' ? [entry] : entry)))
+  const heights = new Float64Array(GROUND_PARTS.length)
+  partHeights(volume, solved.posed, heights)
+  GROUND_PARTS.forEach((part, i) => {
+    if (heights[i]! <= TOUCH_BAND) on.add(part)
+  })
+  return on
+}
+
+/**
+ * The in-between of two solved postures of a body at `u` (0 at `a`, 1 at `b`): the blend of their angles, moved by the solver so the parts both rest on (`restingOn`) stay on the floor and the
+ * centre of mass stands over them. A blend of angles alone lets the weight leave the support between two balanced postures (a heels-up squat: 13 cm behind the balls of the feet).
+ */
+const solveBetween = (skeleton: Skeleton, volume: GroundVolume, a: Solved, specA: GroundKeySpec, b: Solved, specB: GroundKeySpec, u: number): Solved => {
+  const angles: Record<string, number> = {}
+  for (const name of new Set([...Object.keys(a.angles), ...Object.keys(b.angles)])) angles[name] = (a.angles[name] ?? 0) * (1 - u) + (b.angles[name] ?? 0) * u
+  // every angle either key moves, one per side (the two sides of a blend need not move together)
+  const free = new Set<string>(['root.x', 'root.z'])
+  for (const name of [...(specA.free ?? []), ...(specB.free ?? [])]) {
+    if (name.startsWith('root.')) continue
+    const [joint, axis] = name.split('.') as [string, string]
+    if (skeleton.index.has(joint)) free.add(name)
+    else for (const side of ['L', 'R']) free.add(`${joint}${side}.${axis}`)
+  }
+  const onA = restingOn(volume, specA, a)
+  const onB = restingOn(volume, specB, b)
+  const shared = [...onB].filter((part) => onA.has(part))
+  // the weight over the parts both ends rest on; the parts of the nearer end stay down as long as they can (the heels of a crouch until the weight is over the balls)
+  const solve = (touch: readonly GroundPart[]): Solved => {
+    const spec: GroundKeySpec = { angles, free: [...free], touch, balance: shared.length > 0, support: shared }
+    // from the blend first (it is close); from the spread of starts where that does not close
+    const near = solveGroundKey(volume, spec, 120, true)
+    const key = meets(spec, near) ? near : solveGroundKey(volume, spec)
+    return { ...key, variant: 0, met: meets(spec, key) }
+  }
+  const nearer = [...(u < 0.5 ? onA : onB)]
+  if (nearer.length > shared.length) {
+    const held = solve(nearer)
+    if (held.met) return held
+  }
+  return solve(shared)
+}
+
+type Entry = { volume: GroundVolume; postures: Map<GroundPostureId, Solved>; between: Map<string, Solved> }
+const SOLVED = new WeakMap<Skeleton, Entry>()
+
+/** The ground volume, the solved postures and the in-betweens of a body (made on first use). */
+export const groundOf = (
+  skeleton: Skeleton,
+): { readonly volume: GroundVolume; posture(id: GroundPostureId): Solved; between(a: GroundPostureId, b: GroundPostureId, u: number): Solved } => {
   let entry = SOLVED.get(skeleton)
   if (!entry) {
-    entry = { volume: groundVolumeOf(skeleton), postures: new Map() }
+    entry = { volume: groundVolumeOf(skeleton), postures: new Map(), between: new Map() }
     SOLVED.set(skeleton, entry)
   }
-  const { volume, postures } = entry
+  const { volume, postures, between } = entry
+  const posture = (id: GroundPostureId): Solved => {
+    let solved = postures.get(id)
+    if (!solved) {
+      solved = solveGroundPosture(volume, GROUND_POSTURES[id](skeleton.measures))
+      postures.set(id, solved)
+    }
+    return solved
+  }
+  const specOf = (id: GroundPostureId): GroundKeySpec => GROUND_POSTURES[id](skeleton.measures)[posture(id).variant]!
   return {
     volume,
-    posture(id) {
-      let solved = postures.get(id)
+    posture,
+    between(a, b, u) {
+      // the way down and the way back up pass through the same in-betweens
+      const [first, second, at] = a < b ? [a, b, u] : [b, a, 1 - u]
+      const id = `${first}>${second}@${at.toFixed(4)}`
+      let solved = between.get(id)
       if (!solved) {
-        solved = solveGroundPosture(volume, GROUND_POSTURES[id](skeleton.measures))
-        postures.set(id, solved)
+        solved = solveBetween(skeleton, volume, posture(first), specOf(first), posture(second), specOf(second), at)
+        between.set(id, solved)
       }
       return solved
     },
   }
 }
 
-/** A key of a ground clip solved for a body: the pose key of the catalogue, the posture, and the span it is held over. */
-export type GroundSequenceKey = SequenceKey & { readonly posture: GroundPostureId; readonly holdUntil: number }
+/**
+ * A key of a ground clip solved for a body: the pose key of the catalogue, the posture, the span it is held over, and the anchor of the transition that ends at it: the elements
+ * (indices of the volume) whose mean centre stays at `anchorAt` (x, z) from the key before to this one, or null.
+ */
+export type GroundSequenceKey = SequenceKey & {
+  readonly posture: GroundPostureId
+  readonly holdUntil: number
+  readonly anchor: Int32Array | null
+  readonly anchorAt: readonly [number, number]
+  /** An in-between key of a transition (`GROUND_BETWEEN` of them before each posture key), not a posture of its own. */
+  readonly between: boolean
+}
 
 const P = new Float64Array(3)
 const Q = new Float64Array(3)
+const R = new Float64Array(3)
 
-/** The mean place over the floor (x, z) of the lowest points of `parts` of a posed body, shifted by (dx, dz). */
-const placeOf = (volume: GroundVolume, posed: PosedSkeleton, parts: readonly GroundPart[], out: Float64Array): void => {
-  out[0] = 0
-  out[2] = 0
-  for (const part of parts) {
-    lowestOfParts(volume, posed, [partIndex(part)], P)
-    out[0] = out[0]! + P[0]! / parts.length
-    out[2] = out[2]! + P[2]! / parts.length
+/** The elements of the volume that make up `parts`. */
+const elementsOf = (volume: GroundVolume, parts: readonly GroundPart[]): Int32Array => {
+  const wanted = parts.map(partIndex)
+  const out: number[] = []
+  for (let e = 0; e < volume.count; e++) if (wanted.includes(volume.elements[e * ELEMENT_STRIDE + 13]!)) out.push(e)
+  return Int32Array.from(out)
+}
+
+/** The mean centre (x, z into `out[0]`, `out[2]`) of the elements `elements` of a posed body. No allocation. */
+const anchorOf = (volume: GroundVolume, posed: PosedSkeleton, elements: Int32Array, out: Float64Array): void => {
+  let x = 0
+  let z = 0
+  for (let k = 0; k < elements.length; k++) {
+    centreInto(volume, posed, elements[k]!, P, 0)
+    x += P[0]!
+    z += P[2]!
   }
+  out[0] = x / elements.length
+  out[2] = z / elements.length
 }
 
 /**
@@ -173,36 +229,83 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
   const scale = timeScaleOf(skeleton.measures)
   const out: GroundSequenceKey[] = []
   let t = start
-  let previous: { solved: Solved; dx: number; dz: number } | null = null
+  let previous: { id: GroundPostureId; solved: Solved; dx: number; dz: number } | null = null
+  /** Where `solved` goes over the floor to keep the anchored elements where they were (or, without an anchor, to keep the root's own place). */
+  const place = (solved: Solved, anchor: Int32Array | null, anchorAt: readonly [number, number]): [number, number] => {
+    if (!previous) return [at[0] - solved.root[0], at[1] - solved.root[2]]
+    if (!anchor) return [previous.dx + previous.solved.root[0] - solved.root[0], previous.dz + previous.solved.root[2] - solved.root[2]]
+    anchorOf(ground.volume, solved.posed, anchor, Q)
+    return [anchorAt[0] - Q[0]!, anchorAt[1] - Q[2]!]
+  }
   for (const k of keys) {
     const solved = ground.posture(k.posture)
-    let dx = at[0] - solved.root[0]
-    let dz = at[1] - solved.root[2]
+    let anchor: Int32Array | null = null
+    let anchorAt: readonly [number, number] = [0, 0]
     if (previous && k.anchor && k.anchor.length > 0) {
-      // where the anchored parts were in the key before, and where they are in this posture at its own root
-      placeOf(ground.volume, previous.solved.posed, k.anchor, Q)
-      const wasX = Q[0]! + previous.dx
-      const wasZ = Q[2]! + previous.dz
-      placeOf(ground.volume, solved.posed, k.anchor, Q)
-      dx = wasX - Q[0]!
-      dz = wasZ - Q[2]!
-    } else if (previous) {
-      dx = previous.dx + previous.solved.root[0] - solved.root[0]
-      dz = previous.dz + previous.solved.root[2] - solved.root[2]
+      // where the anchored parts were in the key before: they stay there all through the transition
+      anchor = elementsOf(ground.volume, k.anchor)
+      anchorOf(ground.volume, previous.solved.posed, anchor, Q)
+      anchorAt = [Q[0]! + previous.dx, Q[2]! + previous.dz]
     }
-    t += k.after * scale
+    const span = k.after * scale
+    if (previous && span > 0 && previous.id !== k.posture) {
+      // the balanced in-betweens, at even steps of the transition's progress; the body passes through them without stopping (`through`)
+      for (let b = 1; b <= GROUND_BETWEEN; b++) {
+        const u = b / (GROUND_BETWEEN + 1)
+        const between = ground.between(previous.id, k.posture, u)
+        // a blend the solver cannot balance (past what a range allows near one end) is not a pose of the way: the curve goes from its neighbours
+        if (!between.met) continue
+        const [dx, dz] = place(between, anchor, anchorAt)
+        out.push({
+          t: t + span * u,
+          angles: between.angles,
+          root: [between.root[0] + dx, between.root[1], between.root[2] + dz],
+          posture: k.posture,
+          holdUntil: 0,
+          anchor,
+          anchorAt,
+          through: true,
+          between: true,
+        })
+      }
+    }
+    const [dx, dz] = place(solved, anchor, anchorAt)
+    t += span
     const root = [solved.root[0] + dx, solved.root[1], solved.root[2] + dz] as const
     const holdUntil = t + (k.hold ?? 0) * scale
-    out.push({ t, angles: solved.angles, root, label: k.label, posture: k.posture, holdUntil })
-    // the end of the hold: the same pose again, no caption of its own
+    out.push({ t, angles: solved.angles, root, label: k.label, posture: k.posture, holdUntil, anchor, anchorAt, between: false })
+    // the end of the hold: the same pose again, no caption of its own, the same parts in the same place
     if (k.hold) {
       t = holdUntil
-      out.push({ t, angles: solved.angles, root, posture: k.posture, holdUntil })
+      out.push({ t, angles: solved.angles, root, posture: k.posture, holdUntil, anchor, anchorAt, between: false })
     }
-    previous = { solved, dx, dz }
+    previous = { id: k.posture, solved, dx, dz }
   }
   return out
 }
+
+
+/**
+ * Places a frame of a ground clip: `posed` is the pose `samplePose` gave at `t` (seconds, looping like it) posed with `poseSkeleton(..., stand = false)`. The body moves over the
+ * floor so the anchored parts of the transition it is in stay where they were (the blended root alone drifts them), then onto the floor. No allocation: it runs every frame.
+ */
+export function placeGroundFrame(volume: GroundVolume, animation: GroundAnimation, t: number, posed: PosedSkeleton): void {
+  const keys = animation.keys
+  const last = keys.length - 1
+  const end = keys[last]!.t
+  const time = ((t % end) + end) % end
+  let i = 1
+  while (i < last && time > keys[i]!.t) i++
+  const key = keys[i]!
+  if (key.anchor) {
+    anchorOf(volume, posed, key.anchor, R)
+    shiftBody(volume, posed, key.anchorAt[0] - R[0]!, key.anchorAt[1] - R[2]!)
+  }
+  groundBody(volume, posed)
+}
+
+/** Whether an animation of the catalogue is a ground clip (the whole body on the floor). */
+export const isGroundAnimation = (animation: BodyAnimation | GroundAnimation): animation is GroundAnimation => animation.floor === 'body'
 
 /** A ground clip as an animation of the catalogue for one body (`category` 'ground', `floor` 'body': the player puts the whole body on the floor). */
 export type GroundAnimation = Omit<BodyAnimation, 'keys' | 'floor'> & { readonly floor: 'body'; readonly keys: readonly GroundSequenceKey[] }

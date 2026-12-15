@@ -27,12 +27,20 @@ export type GroundKeySpec = {
   readonly clear?: readonly GroundPart[]
   /** The centre of mass over the support polygon of the touching parts, `BALANCE_MARGIN` inside it (a static posture). */
   readonly balance?: boolean
+  /** The parts `balance` reads the support over, when not every touch part: an in-between keeps the parts of its near end on the floor while its weight moves over the parts both ends share. */
+  readonly support?: readonly GroundPart[]
 }
 
 /** How far a cleared part stays off the floor, metres. */
 export const CLEAR = 0.02
 /** How far inside the support polygon the solver puts the centre of mass, metres. */
 export const BALANCE_MARGIN = 0.02
+/**
+ * How far inside the support a balanced key must keep the centre of mass to count as met, metres: half the solver's margin. A posture with the centre of mass
+ * on the edge of its feet is not held but tipping, and the blend into it leaves the support (the 6-year-old's heels-down squat stood 2.8 mm inside); such a
+ * body takes the next variant (heels up) instead.
+ */
+export const STABLE = BALANCE_MARGIN / 2
 /** The band of height a point of the body counts as touching the floor in, metres. */
 export const TOUCH_BAND = 0.01
 
@@ -112,13 +120,18 @@ const SOLVE_BAND = 0.02
  * distance to the nearest one (positive). Allocates.
  */
 export const offSupport = (volume: GroundVolume, posed: PosedSkeleton, parts: readonly number[] | null, band = TOUCH_BAND): number => {
+  centreOfMass(volume.skeleton, posed, COM)
+  return outsideSupport(volume, posed, parts, COM[0]!, COM[2]!, band)
+}
+
+/** How far the point (x, z) on the floor lies outside the support polygon of `parts` (as `offSupport`; negative inside, the nearest support point's distance with fewer than three). */
+export const outsideSupport = (volume: GroundVolume, posed: PosedSkeleton, parts: readonly number[] | null, x: number, z: number, band = TOUCH_BAND): number => {
   const points: [number, number][] = []
   supportPoints(volume, posed, parts, band, points)
-  centreOfMass(volume.skeleton, posed, COM)
-  const outside = outsideHull(points, COM[0]!, COM[2]!)
+  const outside = outsideHull(points, x, z)
   if (Number.isFinite(outside)) return outside
   let nearest = 1
-  for (const [x, z] of points) nearest = Math.min(nearest, Math.hypot(x - COM[0]!, z - COM[2]!))
+  for (const [px, pz] of points) nearest = Math.min(nearest, Math.hypot(px - x, pz - z))
   return nearest
 }
 
@@ -277,9 +290,9 @@ const descend = (c: Context, x: Float64Array, iterations: number, tolerance = 1e
 /**
  * Solves one posture spec for one body: from the declared angles and from starts `START_SPREAD` degrees around them (every free angle up, every one down, and alternating), the
  * lowest cost wins; a best that still misses its contacts or its balance is polished with the declared angles weighing a tenth, over the support polygon the check reads.
- * Allocates (it runs when a clip is made, never per frame).
+ * `single` starts from the declared angles only (an in-between key, declared on the way between two solved keys). Allocates (it runs when a clip is made, never per frame).
  */
-export function solveGroundKey(volume: GroundVolume, spec: GroundKeySpec, iterations = 120): SolvedKey {
+export function solveGroundKey(volume: GroundVolume, spec: GroundKeySpec, iterations = 120, single = false): SolvedKey {
   const skeleton = volume.skeleton
   const vars = parseVariables(skeleton, spec)
   const base = declaredPose(skeleton, spec.angles)
@@ -294,7 +307,7 @@ export function solveGroundKey(volume: GroundVolume, spec: GroundKeySpec, iterat
     posed,
     touch: (spec.touch ?? []).map(partsOf),
     clear: (spec.clear ?? []).map(partIndex),
-    supportParts: (spec.touch ?? []).flatMap(partsOf),
+    supportParts: spec.support ? spec.support.map(partIndex) : (spec.touch ?? []).flatMap(partsOf),
     low: new Float64Array(volume.count),
     declared: W_DECLARED,
     band: SOLVE_BAND,
@@ -317,7 +330,7 @@ export function solveGroundKey(volume: GroundVolume, spec: GroundKeySpec, iterat
   }
   let best: Float64Array | null = null
   let bestCost = Infinity
-  for (const pattern of patterns) {
+  for (const pattern of single ? patterns.slice(0, 1) : patterns) {
     const x = Float64Array.from(declared)
     vars.forEach((v, k) => {
       if (v.slots[0]! >= 3) x[k] = Math.min(v.max, Math.max(v.min, x[k]! + pattern(k) * START_SPREAD))
@@ -355,8 +368,8 @@ export function solveGroundKey(volume: GroundVolume, spec: GroundKeySpec, iterat
   return { angles, root: [posed.angles[0]!, posed.angles[1]!, posed.angles[2]!], gap, offBalance, posed }
 }
 
-/** Whether a solved key meets its contacts (every gap within `TOUCH_BAND`) and, for a balanced spec, holds the centre of mass inside the support. */
-export const meets = (spec: GroundKeySpec, key: SolvedKey): boolean => key.gap <= TOUCH_BAND && (!spec.balance || key.offBalance <= 0)
+/** Whether a solved key meets its contacts (every gap within `TOUCH_BAND`) and, for a balanced spec, holds the centre of mass `STABLE` inside the support. */
+export const meets = (spec: GroundKeySpec, key: SolvedKey): boolean => key.gap <= TOUCH_BAND && (!spec.balance || key.offBalance <= -STABLE)
 
 /** The variant of a posture a body takes: the first one it meets, or the one that comes closest when none does (the check then names it). */
 export function solveGroundPosture(volume: GroundVolume, variants: readonly GroundKeySpec[]): SolvedKey & { readonly variant: number; readonly met: boolean } {

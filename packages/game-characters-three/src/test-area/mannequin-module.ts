@@ -18,6 +18,8 @@ export const MANNEQUIN_AREA_ID = 'mannequin_area'
 export { mannequinGridOf, mannequinMeasuresOf, mannequinRowOf, MANNEQUIN_BODY_GROUPS } from './mannequin-bodies'
 export type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
 export type MannequinBodyId = string
+/** A body played on the floor: its ground volume and the ground clip (its keys carry the anchors `placeGroundFrame` holds every frame). */
+type GroundFloor = { readonly volume: pure.ground.GroundVolume; readonly animation: pure.ground.GroundAnimation }
 const measuresOfBody = mannequinMeasuresOf
 /** The build class the row names a body by: the thin and full ends of the table, the normal class between them; the child is its own class. */
 const buildClassOf = (body: MannequinBody): string => (body.id === 'child' ? 'child' : /^thin/.test(body.id) ? 'thin' : /^(full|android|gynoid)/.test(body.id) ? 'full' : 'medium')
@@ -146,8 +148,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   let stageSkeleton: pure.Skeleton | null = null
   let compiled: pure.CompiledSequence | null = null
   /** The floor of the stage's animation: null stands the body on its soles, a ground volume puts the whole body on the floor (a ground clip: crouch, kneel, sit). */
-  let stageFloor: pure.ground.GroundVolume | null = null
-  let rowFloors: (pure.ground.GroundVolume | null)[] = []
+  let stageFloor: GroundFloor | null = null
+  let rowFloors: (GroundFloor | null)[] = []
   let caption = ''
   let label: THREE_NS.Sprite | null = null
   let row: Mannequin[] = []
@@ -187,8 +189,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   // --- the animation catalogue: the category and the animation selectors read it; the demo sequences are one category of it -------------------------------
   const locale: 'en' | 'pt-BR' = options.locale === 'en' ? 'en' : 'pt-BR'
   const sequencesOf = (skeleton: pure.Skeleton): readonly pure.BodyAnimation[] => [...pure.bodyAnimationsOf(skeleton), ...pure.ground.groundAnimationsOf(skeleton)]
-  /** The ground volume of a body when the animation puts the whole body on the floor, else null (the soles). */
-  const floorOf = (skeleton: pure.Skeleton, animation: pure.BodyAnimation): pure.ground.GroundVolume | null => (animation.floor === 'body' ? pure.ground.groundOf(skeleton).volume : null)
+  /** The ground volume of a body and the clip when the animation puts the whole body on the floor, else null (the soles). */
+  const floorOf = (skeleton: pure.Skeleton, animation: pure.BodyAnimation | pure.ground.GroundAnimation): GroundFloor | null =>
+    pure.ground.isGroundAnimation(animation) ? { volume: pure.ground.groundOf(skeleton).volume, animation } : null
   /** The catalogue as the selectors list it (the sweep of every joint is the same animation in every body: its keys come from the shared ranges). */
   const CATALOGUE = sequencesOf(skeletonOf(settings.body))
   const sequenceIds = CATALOGUE.map((animation) => animation.id)
@@ -534,7 +537,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (!settings.paused) settings.time += dt * settings.speed
     const { lids, label: words } = pure.sampleSequence(compiled, settings.time, pose.value)
     pure.poseSkeleton(stageSkeleton, pose.value, posed.value, stageFloor === null)
-    if (stageFloor) pure.ground.groundBody(stageFloor, posed.value)
+    if (stageFloor) pure.ground.placeGroundFrame(stageFloor.volume, stageFloor.animation, settings.time, posed.value)
     stageRig?.apply(pose.value, posed.value, stageRig.tool.motionOf(settings.blow) ?? null, share(settings.time))
     stage.apply(posed.value)
     stage.setEyelids(lids)
@@ -548,7 +551,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       const rowBody = row[i]!
       const rowLids = pure.samplePose(rowCompiled[i]!, settings.time, rowPoses[i]!)
       pure.poseSkeleton(rowSkeletons[i]!, rowPoses[i]!, rowPosed[i]!, rowFloors[i] === null)
-      if (rowFloors[i]) pure.ground.groundBody(rowFloors[i]!, rowPosed[i]!)
+      if (rowFloors[i]) pure.ground.placeGroundFrame(rowFloors[i]!.volume, rowFloors[i]!.animation, settings.time, rowPosed[i]!)
       rowRigs[i]?.apply(rowPoses[i]!, rowPosed[i]!, rowRigs[i]!.tool.motionOf(settings.blow) ?? null, share(settings.time))
       rowBody.apply(rowPosed[i]!)
       rowBody.setEyelids(rowLids)

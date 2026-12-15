@@ -5,14 +5,19 @@ import {
   GROUND_CLIPS,
   GROUND_POSTURES,
   GROUND_SOURCES,
+  STABLE,
   TOUCH_BAND,
+  SLIDE,
   checkGround,
+  checkGroundAnimation,
   groundAnimationsOf,
   groundBody,
   groundFailureLine,
   groundOf,
   groundVolumeOf,
   lowestOf,
+  meets,
+  solveGroundKey,
   timeScaleOf,
 } from '../src/skeleton/ground/index'
 import type { GroundPostureId } from '../src/skeleton/ground/index'
@@ -35,7 +40,7 @@ const BODIES: readonly [string, Skeleton][] = [
   ['heavy', buildSkeleton(bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, build: 1.35 }))],
 ]
 const POSTURES = Object.keys(GROUND_POSTURES) as GroundPostureId[]
-const PR1: readonly GroundPostureId[] = ['crouch_half', 'squat_full', 'kneel_one', 'kneel_both', 'sit_cross', 'sit_long']
+const PR1: readonly GroundPostureId[] = ['crouch_half', 'squat_full', 'stand_on_balls', 'stand_lift_r', 'kneel_one', 'kneel_lift_l', 'kneel_both']
 
 describe('ground clips: the catalogue', () => {
   it('every clip is in the ground category, names both locales, cites a source of GROUND_SOURCES and plays only postures that exist', () => {
@@ -66,13 +71,13 @@ describe('ground clips: the catalogue', () => {
 })
 
 describe.each(BODIES)('ground clips on "%s"', (name, skeleton) => {
-  it('every posture of PR 1 meets its contacts and its balance (a variant of it)', () => {
+  it('every posture of PR 1 (and the steps between them) meets its contacts and its balance (a variant of it)', () => {
     const { posture } = groundOf(skeleton)
     for (const id of PR1) {
       const solved = posture(id)
       expect(solved.met, `${name} ${id}: gap ${(solved.gap * 100).toFixed(1)} cm, off ${(solved.offBalance * 100).toFixed(1)} cm`).toBe(true)
       expect(solved.gap, `${name} ${id}`).toBeLessThanOrEqual(TOUCH_BAND)
-      expect(solved.offBalance, `${name} ${id}`).toBeLessThanOrEqual(0)
+      expect(solved.offBalance, `${name} ${id}`).toBeLessThanOrEqual(-STABLE)
     }
   })
 
@@ -90,9 +95,15 @@ describe.each(BODIES)('ground clips on "%s"', (name, skeleton) => {
 })
 
 describe('ground: the body chooses', () => {
-  it('heels down where the ankle lets the shank lean far enough, on the balls of the feet where it does not (Yamasaki 2010): both happen across the bodies', () => {
-    const variants = new Set(BODIES.map(([, skeleton]) => groundOf(skeleton).posture('squat_full').variant))
-    expect([...variants].sort()).toEqual([0, 1])
+  it('heels down only where the ankle lets the shank lean far enough to stand STABLE inside the feet, on the balls of the feet where it does not (Yamasaki 2010)', () => {
+    for (const [name, skeleton] of BODIES) {
+      const ground = groundOf(skeleton)
+      const [heelsDown] = GROUND_POSTURES.squat_full(skeleton.measures)
+      const down = solveGroundKey(ground.volume, heelsDown!)
+      const chosen = ground.posture('squat_full')
+      expect(chosen.variant, `${name}: heels down ${(down.offBalance * 100).toFixed(2)} cm off the support`).toBe(meets(heelsDown!, down) ? 0 : 1)
+      expect(chosen.offBalance, name).toBeLessThanOrEqual(-STABLE)
+    }
   })
 
   it('time scale: 1 up to 50 years, the ratio of the medians (5.7 / 3.7 s) from 60 on', () => {
@@ -100,6 +111,18 @@ describe('ground: the body chooses', () => {
     expect(timeScaleOf({ age: 50 })).toBe(1)
     expect(timeScaleOf({ age: 55 })).toBeCloseTo(1 + (5.7 / 3.7 - 1) / 2, 9)
     expect(timeScaleOf({ age: 80 })).toBeCloseTo(5.7 / 3.7, 9)
+  })
+
+  it('the feet stay put through a crouch: the clip as played holds them, the plain blend (no in-betweens, no per-frame anchor) slides them past SLIDE', () => {
+    let unanchoredWorst = 0
+    for (const [name, skeleton] of BODIES.slice(0, 3)) {
+      const clip = groundAnimationsOf(skeleton).find((a) => a.id === 'squat_full')!
+      expect(checkGroundAnimation(skeleton, clip).filter((f) => f.check === 'slide'), name).toEqual([])
+      // the clip as it was before the fix: the postures blended straight, no in-betweens, no anchor held per frame
+      const unanchored = { ...clip, keys: clip.keys.filter((k) => !k.between).map((k) => ({ ...k, anchor: null })) }
+      for (const f of checkGroundAnimation(skeleton, unanchored)) if (f.check === 'slide') unanchoredWorst = Math.max(unanchoredWorst, f.value)
+    }
+    expect(unanchoredWorst).toBeGreaterThan(SLIDE)
   })
 
   it('groundBody puts the lowest point of the volume on the floor, whatever the pose', () => {

@@ -21,7 +21,7 @@ const SKIN_BELOW = 0.015
 const SKIN_CONTACT = 0.02
 /** The drawn skin near a contact: the vertices within this distance (over the floor) of the contact point of the volume. */
 const NEAR = 0.06
-const PR1: readonly pure.ground.GroundPostureId[] = ['crouch_half', 'squat_full', 'kneel_one', 'kneel_both', 'sit_cross', 'sit_long']
+const PR1: readonly pure.ground.GroundPostureId[] = ['crouch_half', 'squat_full', 'stand_on_balls', 'stand_lift_r', 'kneel_one', 'kneel_lift_l', 'kneel_both']
 const NOISE_BYTES = 512
 const FRAMES = 40
 const MAX_BATCHES = 30
@@ -91,17 +91,18 @@ describe('a frame of a ground clip allocates nothing', () => {
     await mannequin.levelReady()
     const volume = ground.groundOf(skeleton).volume
     // the clips are solved before the measure (solving allocates; it runs when a clip is chosen, never per frame)
-    const compiled = ground.groundAnimationsOf(skeleton).map((animation) => pure.compileSequence(skeleton, animation))
+    const animations = ground.groundAnimationsOf(skeleton)
+    const compiled = animations.map((animation) => pure.compileSequence(skeleton, animation))
     const posed = pure.createPosedSkeleton(skeleton)
     const pose = pure.createPose(skeleton)
     let t = 0
     let at = 0
     const frame = (): void => {
       t += 1 / 60
-      const clip = compiled[at++ % compiled.length]!
-      pure.samplePose(clip, t % clip.sequence.duration, pose)
+      const i = at++ % compiled.length
+      pure.samplePose(compiled[i]!, t, pose)
       pure.poseSkeleton(skeleton, pose, posed, false)
-      ground.groundBody(volume, posed)
+      ground.placeGroundFrame(volume, animations[i]!, t, posed)
       mannequin.apply(posed)
     }
     let run = { medianBytes: Infinity, frames: 0 }

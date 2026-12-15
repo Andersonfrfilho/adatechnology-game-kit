@@ -1,4 +1,4 @@
-// The ground clips of the mannequin area (crouch, kneel, sit: game-characters `skeleton.ground`), recorded in the browser like mannequin.mjs: the man, the woman and the child of the
+// The ground clips of the mannequin area (crouch; kneel and sit come in the next step: game-characters `skeleton.ground`), recorded in the browser like mannequin.mjs: the man, the woman and the child of the
 // grid side by side, each posture in the middle of its hold, from the front, the side and three quarters (CLAUDE.md §5). The room has one camera, a debug one: there is no first
 // person in this area. Prints go to examples/characters-test-area/shots/ground/ (or GROUND_OUT).
 // Run: node build.mjs && node ground.mjs (test.mjs runs it at the end unless SKIP_MANNEQUIN=1 or SKIP_GROUND=1). Software GL, file:// with the network blocked.
@@ -27,11 +27,8 @@ if (!chromium) {
 /** The middle of each clip's hold, seconds, for a body under 50 (no time scaling): the stand's 0.6 s, the moves down, then half the hold (`GROUND_CLIPS`). */
 const HOLDS = /** @type {[string, number][]} */ ([
   ['crouch_half', 0.6 + 0.9 + 1],
-  ['squat_full', 0.6 + 1.2 + 1],
-  ['kneel_one', 0.6 + 1.3 + 1],
-  ['kneel_both', 0.6 + 1.3 + 0.9 + 1],
-  ['sit_cross', 0.6 + 1.2 + 1.2 + 1.5],
-  ['sit_long', 0.6 + 1.2 + 1.3 + 1.5],
+  // up onto the balls (0.4 s), down into the squat (0.9 s), a second into the hold
+  ['squat_full', 0.6 + 0.4 + 0.9 + 1],
 ])
 /** The yaw of each view: the camera looks along -z from +z; the bodies turn, the camera stays. */
 const VIEWS = /** @type {[string, number][]} */ ([['front', 0], ['side', -Math.PI / 2], ['three-quarter', -Math.PI / 4]])

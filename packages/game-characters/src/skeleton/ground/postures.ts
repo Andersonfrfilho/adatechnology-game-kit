@@ -12,17 +12,23 @@ import type { GroundPart } from './volume'
  * - full squat: hip flexion 95 to 100 degrees (Hemmerich et al. 2006, heels down 95; Ganokroj et al. 2021, median 99.7); the knee goes to 157 in that study (heels up), past the
  *   declared knee range (135, `joints.json`): the squat stops at 130, inside it, and is shallower than the measured one;
  * - heels down or up: the ankle's weight-bearing dorsiflexion decides it (Yamasaki et al. 2010: no subject under 10 degrees could squat, every one over 20 could; Kasuyama et al. 2009:
- *   dorsiflexion was the strongest discriminator). The declared range is 20 degrees (`joints.json`), so the solver keeps the heels down only where 20 is enough for the body's proportions;
- * - cross-legged: hip flexion 87.7, abduction 28.9, external rotation 62 (Ganokroj et al. 2021, Table 3); the external rotation stops at the declared 45;
- * - kneeling: hip flexion 51.8 (toes tucked) and 67.4 (feet flat) when sitting back on the heels (Ganokroj et al. 2021); the tall kneel here keeps the hips over the knees;
+ *   dorsiflexion was the strongest discriminator). Those are loaded measures; the declared range is the unloaded one (20 degrees, `joints.json`, AAOS), so the solver keeps the heels
+ *   down only where 20 is enough for the body's proportions, and most adults rise onto the balls of the feet: a limit of the declared range, not a finding;
+ * - cross-legged: hip flexion 87.7, abduction 28.9, external rotation 62 (Ganokroj et al. 2021, Table 3; the 62 is the hip's declared external rotation, `joints.json`);
+ * - kneeling: no source opened gives the tall kneel (the hips over the knees); its angles are declared estimates;
  * - the rest of each posture (the trunk, the arms, the head) is declared, an estimate: no source gives it.
  */
 export type GroundPostureId =
   | 'stand'
+  | 'stand_lift_r'
+  | 'stand_on_balls'
   | 'crouch_half'
   | 'squat_full'
   | 'kneel_one'
+  | 'kneel_lift_l'
   | 'kneel_both'
+  | 'sit_knees_up'
+  | 'sit_feet_up'
   | 'sit_cross'
   | 'sit_long'
 
@@ -37,7 +43,9 @@ export const GROUND_SOURCES = {
 
 type Spec = GroundKeySpec
 /** The span the cross-legged hip stays in around the measured mean (Ganokroj 2021, Table 3: flexion 87.7, abduction 28.9), wide enough for every body to seat its feet. */
-const CROSS_LEGGED: Readonly<Record<string, readonly [number, number]>> = { 'hipL.flexion': [65, 110], 'hipR.flexion': [65, 110], 'hip.abduction': [15, 40] }
+const CROSS_LEGGED: Readonly<Record<string, readonly [number, number]>> = { 'hipL.flexion': [70, 105], 'hipR.flexion': [70, 105], 'hip.abduction': [20, 40], 'hip.internalRotation': [-62, -40] }
+/** The kneeling right shank and foot: the knee bent past 90 so the tucked toes lift the ankle, the toes extended under the foot. */
+const KNEELING_R = { 'kneeR.flexion': 110, 'ankleR.dorsiflexion': 10, 'toesR.extension': 60 } as const
 const FEET_FLAT: readonly GroundPart[] = ['heelL', 'heelR', 'ballL', 'ballR']
 const ON_BALLS: readonly GroundPart[] = ['ballL', 'ballR', 'toesL', 'toesR']
 
@@ -59,32 +67,83 @@ const crouch = (hip: number, knee: number, lean: number, arms: Record<string, nu
 /** The postures, each a function of the body (none needs more than the measures today; the strategies of the clips do). */
 export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures) => readonly Spec[]>> = {
   stand: () => [{ angles: {}, touch: FEET_FLAT, free: ['root.x', 'root.z'] }],
+  // on the left foot, the right foot lifted behind (the knee bent): the step that takes the right leg back to kneel, and brings it forward to stand
+  stand_lift_r: () => [
+    {
+      angles: { 'hipR.flexion': -5, 'kneeR.flexion': 70, 'ankleR.dorsiflexion': -10, ...armsForward(10, 15) },
+      free: ['pelvis.flexion', 'pelvis.lateralFlexion', 'hipL.flexion', 'hipL.abduction', 'ankleL.dorsiflexion', 'ankleL.inversion', 'root.x', 'root.z'],
+      touch: ['heelL', 'ballL'],
+      clear: ['heelR', 'archR', 'ballR', 'toesR'],
+      balance: true,
+    },
+  ],
+  // standing on the balls of the feet, the heels up (a calf raise): the weight moves over the balls before the knees bend, the way into a squat on them
+  stand_on_balls: () => [
+    {
+      angles: { 'ankle.dorsiflexion': -20, 'toes.extension': 35, ...armsForward(30, 20) },
+      free: ['pelvis.flexion', 'hip.flexion', 'ankle.dorsiflexion', 'toes.extension', 'root.x', 'root.z'],
+      touch: ON_BALLS,
+      clear: ['heelL', 'heelR'],
+      balance: true,
+    },
+  ],
   crouch_half: () => crouch(100, 75, 45, armsForward(45, 25)),
   squat_full: () => crouch(100, 130, 20, armsForward(60, 30)),
   // one knee down (the right), the left foot flat in front: the genuflection that starts and ends the floor transfers (VanSant's asymmetric squat, half kneel)
   kneel_one: () => [
     {
-      angles: { 'hipL.flexion': 85, 'kneeL.flexion': 95, 'hipR.flexion': -5, 'kneeR.flexion': 110, 'toesR.extension': 60, 'ankleR.dorsiflexion': 10, ...armsForward(15, 20) },
-      free: ['pelvis.flexion', 'hipL.flexion', 'kneeL.flexion', 'ankleL.dorsiflexion', 'hipR.flexion', 'kneeR.flexion', 'ankleR.dorsiflexion', 'toesR.extension', 'root.x', 'root.z'],
+      angles: { 'hipL.flexion': 85, 'kneeL.flexion': 95, 'hipR.flexion': -5, ...KNEELING_R, ...armsForward(15, 20) },
+      // the right shank and foot keep their angles (KNEELING_LEG) from the first knee down to the last: its knee and toes stay on the floor, a rigid pair that does not slide
+      free: ['pelvis.flexion', 'hipL.flexion', 'kneeL.flexion', 'ankleL.dorsiflexion', 'hipR.flexion', 'root.x', 'root.z'],
       touch: ['heelL', 'ballL', 'kneeR', 'toesR'],
       balance: true,
     },
   ],
-  // both knees, the hips over the knees, the toes tucked under (the position the floor transfers pass through)
+  // the left knee down beside the right, its heel drawn up behind toward the buttock (the foot off the floor): the pass from one knee to both, on three supports
+  kneel_lift_l: () => [
+    {
+      // the hips move together, as in kneeling on both knees: the knees land side by side where kneel_both has them
+      angles: { 'hip.flexion': 0, 'kneeL.flexion': 130, 'ankleL.dorsiflexion': -30, ...KNEELING_R, ...armsForward(15, 20) },
+      free: ['pelvis.flexion', 'hip.flexion', 'root.x', 'root.z'],
+      touch: ['kneeL', 'kneeR', 'toesR'],
+      clear: ['heelL', 'archL', 'ballL', 'toesL'],
+      balance: true,
+    },
+  ],
+  // both knees, the hips over the knees, the toes tucked under (the position the floor transfers pass through); both shanks keep the kneeling leg's angles
   kneel_both: () => [
     {
-      angles: { 'hip.flexion': 0, 'knee.flexion': 110, 'toes.extension': 60, 'ankle.dorsiflexion': 10, ...armsForward(10, 15) },
-      free: ['pelvis.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'toes.extension', 'root.x', 'root.z'],
+      angles: { 'hip.flexion': 0, 'knee.flexion': KNEELING_R['kneeR.flexion'], 'toes.extension': KNEELING_R['toesR.extension'], 'ankle.dorsiflexion': KNEELING_R['ankleR.dorsiflexion'], ...armsForward(10, 15) },
+      free: ['pelvis.flexion', 'hip.flexion', 'root.x', 'root.z'],
       touch: ['kneeL', 'kneeR', 'toesL', 'toesR'],
       balance: true,
     },
   ],
-  // the legs crossed in front, the knees out and up, the feet on their outer borders: the external rotation the source measured (62) is past the declared range (45), so the
-  // shanks cannot lie flat under the opposite thighs; they cross in front, the left over the right, and the feet carry them
+  // the legs crossed, the knees out and up, the feet under the opposite shins on their outer borders: the hip flexed, abducted and turned out as Ganokroj et al. 2021 measured
+  // (87.7, 28.9, 62; the solver keeps them in `CROSS_LEGGED`)
+  // sitting with the knees up and the feet flat where the squat left them: the buttocks went down behind the heels
+  sit_knees_up: () => [
+    {
+      angles: { 'pelvis.flexion': -10, 'hip.flexion': 100, 'knee.flexion': 115, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'shoulder.flexion': 45, 'elbow.flexion': 60 },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
+      touch: ['buttockL', 'buttockR', 'heelL', 'ballL', 'heelR', 'ballR'],
+      balance: true,
+    },
+  ],
+  // sitting with the feet lifted off the floor, balanced on the buttocks: the legs are free to cross or to stretch without dragging the feet
+  sit_feet_up: () => [
+    {
+      angles: { 'pelvis.flexion': -15, 'hip.flexion': 95, 'knee.flexion': 100, 'lumbar.flexion': 20, 'thoracic.flexion': 10, 'shoulder.flexion': 50, 'elbow.flexion': 40 },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'knee.flexion', 'root.x', 'root.z'],
+      touch: ['buttockL', 'buttockR'],
+      clear: ['heelL', 'archL', 'ballL', 'toesL', 'heelR', 'archR', 'ballR', 'toesR'],
+      balance: true,
+    },
+  ],
   sit_cross: (): readonly Spec[] => [
     {
-      angles: { 'pelvis.flexion': -15, 'hipL.flexion': 80, 'hipR.flexion': 70, 'hip.abduction': 30, 'hip.internalRotation': -40, 'kneeL.flexion': 120, 'kneeR.flexion': 128, 'ankle.dorsiflexion': -10, 'ankle.inversion': 3, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'shoulder.flexion': 30, 'elbow.flexion': 60 },
-      free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hipL.flexion', 'hipR.flexion', 'hip.abduction', 'kneeL.flexion', 'kneeR.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
+      angles: { 'pelvis.flexion': -15, 'hipL.flexion': 80, 'hipR.flexion': 70, 'hip.abduction': 30, 'hip.internalRotation': -62, 'kneeL.flexion': 120, 'kneeR.flexion': 128, 'ankle.dorsiflexion': -10, 'ankle.inversion': 3, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'shoulder.flexion': 30, 'elbow.flexion': 60 },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hipL.flexion', 'hipR.flexion', 'hip.abduction', 'hip.internalRotation', 'kneeL.flexion', 'kneeR.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
       // Ganokroj 2021: hip flexion 87.7, abduction 28.9 cross-legged
       bounds: CROSS_LEGGED,
       touch: ['buttockL', 'buttockR', ['heelL', 'archL', 'ballL', 'toesL', 'shankL'], ['heelR', 'archR', 'ballR', 'toesR', 'shankR']],
@@ -92,8 +151,8 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
     },
     // a body whose weight sits behind the seat (a child's big head, a heavy trunk) props itself on the hands beside the hips
     {
-      angles: { 'pelvis.flexion': -15, 'hipL.flexion': 80, 'hipR.flexion': 70, 'hip.abduction': 30, 'hip.internalRotation': -40, 'kneeL.flexion': 120, 'kneeR.flexion': 128, 'ankle.dorsiflexion': -10, 'ankle.inversion': 3, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'shoulder.flexion': -25, 'shoulder.abduction': 15, 'elbow.flexion': 5, 'forearm.pronation': 80, 'wrist.flexion': -60 },
-      free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hipL.flexion', 'hipR.flexion', 'hip.abduction', 'kneeL.flexion', 'kneeR.flexion', 'ankle.dorsiflexion', 'shoulder.flexion', 'shoulder.abduction', 'shoulder.internalRotation', 'elbow.flexion', 'forearm.pronation', 'wrist.flexion', 'root.x', 'root.z'],
+      angles: { 'pelvis.flexion': -15, 'hipL.flexion': 80, 'hipR.flexion': 70, 'hip.abduction': 30, 'hip.internalRotation': -62, 'kneeL.flexion': 120, 'kneeR.flexion': 128, 'ankle.dorsiflexion': -10, 'ankle.inversion': 3, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'shoulder.flexion': -25, 'shoulder.abduction': 15, 'elbow.flexion': 5, 'forearm.pronation': 80, 'wrist.flexion': -60 },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hipL.flexion', 'hipR.flexion', 'hip.abduction', 'hip.internalRotation', 'kneeL.flexion', 'kneeR.flexion', 'ankle.dorsiflexion', 'shoulder.flexion', 'shoulder.abduction', 'shoulder.internalRotation', 'elbow.flexion', 'forearm.pronation', 'wrist.flexion', 'root.x', 'root.z'],
       // Ganokroj 2021: hip flexion 87.7, abduction 28.9 cross-legged
       bounds: CROSS_LEGGED,
       touch: ['buttockL', 'buttockR', ['heelL', 'archL', 'ballL', 'toesL', 'shankL'], ['heelR', 'archR', 'ballR', 'toesR', 'shankR'], ['handL', 'fingersL'], ['handR', 'fingersR']],
