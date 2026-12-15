@@ -98,7 +98,7 @@ const cycle = (id: string, en: string, pt: string, seconds: number, rows: readon
 // Foot: heel strike with the foot dorsiflexed and the toes a little up, flat foot, the shank rolling over the foot, heel-off and push-off with the toes extended so that they lie flat on
 // the floor while the rest of the foot rotates over them (the extension at each key is the one that makes the toes horizontal: 60 degrees at the walk's push-off, 64 in the run, inside
 // the joint's -45 to 70), toe-off with the ankle plantarflexed, then the toes come back to neutral in swing. Demo keys, solved on the average adult male.
-const WALK = cycle('walk', 'Walk cycle (demo keys)', 'Ciclo de caminhada (quadros de demonstração)', 1.1, [[0, 25, 5, 6], [0.15, 15, 15, -2], [0.4, 0, 5, 8], [0.5, -15, 20.5, -12], [0.6, -7, 40, -18], [0.72, 9, 57, -10], [0.8, 20, 40, -2], [0.92, 28, 10, 5], [1, 25, 5, 6]], { swing: 20, elbow: 20 }, { lean: 3, twist: 5 }, [8, 0.3, 3, 0.5, 50.5, 60, 40, 8], WALK_STANCE)
+const WALK = cycle('walk', 'Walk cycle (demo keys)', 'Ciclo de caminhada (quadros de demonstração)', 1.1, [[0, 28, 5, 6], [0.1, 28, 17, -4], [0.15, 25, 17, -2], [0.4, 0, 5, 8], [0.5, -15, 20.5, -12], [0.6, -7, 40, -18], [0.72, 9, 57, -10], [0.8, 20, 40, -2], [0.92, 28, 10, 5], [1, 28, 5, 6]], { swing: 20, elbow: 20 }, { lean: 3, twist: 5 }, [8, 0.3, 3, 0.5, 50.5, 60, 40, 8], WALK_STANCE)
 const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de demonstração)', 0.7, [[0, 40, 20, 5], [0.12, 25, 35, -5], [0.35, -10, 20, -10], [0.5, -20, 70, -25], [0.65, 10, 115, -10], [0.82, 45, 80, 5], [0.92, 48, 35, 8], [1, 40, 20, 5]], { swing: 45, elbow: 90 }, { lean: 12, twist: 10 }, [10, 27, 41, 64, 53, 25, 5, 5])
 
 /** The same sequence with the arms held out by `degrees` of shoulder abduction (a key that sets its own abduction keeps it): the legs, the hips or the trunk move through where the arms hang. */
@@ -301,7 +301,10 @@ export const samplePose = (compiled: CompiledSequence, t: number, pose: Float64A
     // cubic Hermite through the keys with the slopes of `compileSequence`: no stop at a key, no step at the seam
     const u2 = u * u
     const u3 = u2 * u
-    const [h00, h10, h01, h11] = [2 * u3 - 3 * u2 + 1, u3 - 2 * u2 + u, -2 * u3 + 3 * u2, u3 - u2]
+    const h00 = 2 * u3 - 3 * u2 + 1
+    const h10 = u3 - 2 * u2 + u
+    const h01 = -2 * u3 + 3 * u2
+    const h11 = u3 - u2
     const ma = slopes[i - 1]!
     const mb = slopes[i]!
     for (let k = 0; k < pose.length; k++) pose[k] = h00 * a[k]! + h10 * span * ma[k]! + h01 * b[k]! + h11 * span * mb[k]!

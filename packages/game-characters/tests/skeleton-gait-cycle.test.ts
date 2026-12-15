@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { DEMO_SEQUENCES, compileSequence, sampleSequence } from '../src/skeleton/demo-sequences'
 import { bodyMeasuresOf, childAgeOfStature } from '../src/skeleton/measures'
-import { buildSkeleton, createPose, createPosedSkeleton, lowestSupport, poseSkeleton } from '../src/skeleton/skeleton'
+import { buildSkeleton, createPose, createPosedSkeleton, lowestSupport, poseSkeleton, poseSlot } from '../src/skeleton/skeleton'
 
 /**
  * The walk cycle of the mannequin, measured over one stride on three bodies (the report of the owner: "the walk seems to hop"). The numbers a walking body has, from the gait literature:
@@ -10,6 +10,8 @@ import { buildSkeleton, createPose, createPosedSkeleton, lowestSupport, poseSkel
  *   Gait Analysis: Normal and Pathological Function), highest at midstance (about 30% of the stride from the heel strike, Perry & Burnfield) and lowest in the double support;
  * - there is no flight: a foot is on the floor in every frame, and both are for about 20% of the stride (10% + 10%, Perry & Burnfield; longer in a small child, Sutherland et al. 1980,
  *   The development of mature gait, J Bone Joint Surg 62-A);
+ * - the swing foot clears the floor by about 1.3 cm at its lowest in mid-swing (Winter 1992, Foot trajectory in human gait, Phys Ther 72), and the legs bend as a walking leg does: the knee 15 to 20
+ *   degrees in the loading response, 55 to 65 at the peak of the swing (Perry & Burnfield), the hip about 30 flexed at the heel strike (Perry & Burnfield; Winter);
  * - the loop has no step: the last frame continues into the first in position and in velocity.
  * The pelvis stands for the centre of mass (its height follows the body's by a constant). Before the fix the pelvis went 3 to 4 times per half stride up and down by centimetres (a joint stopping
  * at each of 8 keys), and fell 4.5 cm in 80 ms at the push-off while the other foot was still in the air (the supporting leg shortening before the other took the load): a step in height at every
@@ -105,6 +107,41 @@ describe.each(BODIES)('walk cycle of the %s', (_name, body) => {
     const both = trace.left.filter((left, f) => left < CONTACT && trace.right[f]! < CONTACT).length / frames
     expect(both, 'share of the stride with both feet down').toBeGreaterThan(0.15)
     expect(both, 'share of the stride with both feet down').toBeLessThan(body.stature > 1.7 ? 0.25 : 0.3)
+  })
+
+  it('keeps the swing foot off the floor in mid-swing, in proportion to the leg', () => {
+    // the left leg swings from 73% to 87% of the stride, the right half a stride later
+    for (const [feet, from] of [[trace.left, 0], [trace.right, 0.5]] as const) {
+      let least = Infinity
+      for (let f = 0; f < frames; f++) {
+        const phase = (phaseOf(f) - from + 1) % 1
+        if (phase >= 0.75 && phase <= 0.85) least = Math.min(least, feet[f]!)
+      }
+      expect(least / trace.hipHeight, 'least height of the swing foot, share of the hip height').toBeGreaterThan(0.01)
+    }
+  })
+
+  it('bends the hip, the knee and the ankle as a walking leg does', () => {
+    const skeleton = buildSkeleton(bodyMeasuresOf(body))
+    const compiled = compileSequence(skeleton, walk)
+    const pose = createPose(skeleton)
+    const hip = poseSlot(skeleton, 'hipL', 'flexion')
+    const knee = poseSlot(skeleton, 'kneeL', 'flexion')
+    let loadingKnee = 0
+    let swingKnee = 0
+    let hipAtStrike = 0
+    for (let f = 0; f < 200; f++) {
+      const phase = f / 200
+      sampleSequence(compiled, phase * walk.duration, pose)
+      if (phase < 0.3) loadingKnee = Math.max(loadingKnee, pose[knee]!)
+      if (phase >= 0.6 && phase <= 0.9) swingKnee = Math.max(swingKnee, pose[knee]!)
+      if (phase <= 0.1) hipAtStrike = Math.max(hipAtStrike, pose[hip]!)
+    }
+    expect(loadingKnee, 'peak knee flexion in the loading response, degrees').toBeLessThan(25)
+    expect(swingKnee, 'peak knee flexion in the swing, degrees').toBeGreaterThan(50)
+    expect(swingKnee, 'peak knee flexion in the swing, degrees').toBeLessThan(65)
+    expect(hipAtStrike, 'hip flexion at the heel strike, degrees').toBeGreaterThan(25)
+    expect(hipAtStrike, 'hip flexion at the heel strike, degrees').toBeLessThan(35)
   })
 
   it('never changes the pelvis speed faster than twice gravity (a body carried by its legs does not jump)', () => {

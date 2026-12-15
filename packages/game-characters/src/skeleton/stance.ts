@@ -9,7 +9,7 @@ import type { Skeleton } from './skeleton'
  * a keyed walk. Here the pelvis keeps the path of a walking body (highest at midstance, lowest in the middle of each double support, the excursion of `walk-gait.json`) and each leg in
  * contact is solved (hip, knee and ankle flexion) to put its sole on the floor at that height with the foot where the cycle keys it (the ankle's distance from the pelvis, the foot's pitch:
  * the heel rocker, the flat foot, the heel rise), so both legs carry the same body through the double support and the path has no corner. After toe-off the legs go back to the swing curves of
- * the cycle over the initial swing. Every number is a phase or a share from `walk-gait.json`; the leg lengths come from the body.
+ * the cycle over the initial swing, and the swing foot is kept off the floor by bending the knee more where the keys would scrape it. Every number is a phase or a share from `walk-gait.json`; the leg lengths come from the body.
  */
 export type Stance = {
   /** Phase of the stride (0 = heel strike of the foot) at the middle of the single support, where the pelvis is highest. */
@@ -20,13 +20,21 @@ export type Stance = {
   readonly initialSwingEnd: number
   /** Vertical excursion of the pelvis as a share of the hip height. */
   readonly excursionOfHipHeight: number
+  /** Phase at which the mid-swing ends and the foot starts to come down for the heel strike: until then it keeps its clearance. */
+  readonly midSwingEnd: number
+  /** The least height of the swing foot over the floor from the end of the initial swing to `midSwingEnd`, as a share of the hip height. */
+  readonly clearanceOfHipHeight: number
 }
 
-export const WALK_STANCE: Stance = { midstance: walk.midstance.value, toeOff: walk.toeOff.value, initialSwingEnd: walk.initialSwingEnd.value, excursionOfHipHeight: walk.comExcursionOfHipHeight.value }
+export const WALK_STANCE: Stance = { midstance: walk.midstance.value, toeOff: walk.toeOff.value, initialSwingEnd: walk.initialSwingEnd.value, excursionOfHipHeight: walk.comExcursionOfHipHeight.value, midSwingEnd: walk.midSwingEnd.value, clearanceOfHipHeight: walk.toeClearanceOfHipHeight.value }
 
+type Joint = { slot: number; lo: number; hi: number }
 const SIDES: readonly Side[] = ['L', 'R']
 const AXES = ['hip', 'knee', 'ankle'] as const
 const ITERATIONS = 40
+const BISECTIONS = 40
+/** Keys on either side over which the clearance's extra knee flexion is spread (the keys are 1/50 of the stride apart, so 3 is 6% of it). */
+const CLEARANCE_SPREAD = 3
 const PROBE_DEGREES = 0.05
 const TOLERANCE = 1e-7
 /** Pull toward the angles the solve started from (the keyed ones, or the previous key's answer) in the least squares: weak next to the residuals (metres and radians against degrees), enough to pick the answer nearest that start when the foot's distance, which the cycle's keys give only roughly, is not reachable together with its pitch and the pelvis height. */
@@ -41,7 +49,7 @@ export const plantStance = (skeleton: Skeleton, stance: Stance, phases: readonly
   const posed = createPosedSkeleton(skeleton)
   const pelvis = skeleton.index.get('pelvis') ?? 0
   const work = new Float64Array(skeleton.poseSize)
-  const slotsOf = (side: Side): { slot: number; lo: number; hi: number }[] =>
+  const slotsOf = (side: Side): Joint[] =>
     AXES.map((joint, n) => {
       const id = `${joint}${side}`
       const slot = poseSlot(skeleton, id, n === 2 ? 'dorsiflexion' : 'flexion')
@@ -155,6 +163,79 @@ export const plantStance = (skeleton: Skeleton, stance: Stance, phases: readonly
       joints[side].forEach(({ slot }, n) => (pose[slot] = solved[i]![s]![n]! * (1 - swing) + pose[slot]! * swing))
     }),
   )
+  const clearance = stance.clearanceOfHipHeight * skeleton.measures.hipHeight
+  SIDES.forEach((side) => {
+    const own = joints[side]
+    const [, knee, ankle] = own as [Joint, Joint, Joint]
+    const order = poses.map((_, i) => i).filter((i) => i < poses.length - 1).sort((a, b) => legPhase(phases[a]!, side) - legPhase(phases[b]!, side))
+    /** The knee flexion the clearance asks for on top of the key's, and how many degrees of ankle go with each degree of knee to keep the foot's pitch. */
+    const more = new Float64Array(order.length)
+    const keep = new Float64Array(order.length)
+    order.forEach((i, r) => {
+      const p = legPhase(phases[i]!, side)
+      // the swing foot clears the floor through the mid-swing; in the terminal swing it comes down to the heel strike
+      if (p < stance.initialSwingEnd || p > stance.midSwingEnd) return
+      const need = clearance
+      const pose = poses[i]!
+      const body = height(p)
+      work.set(pose)
+      const keyedKnee = pose[knee.slot]!
+      const keyedAnkle = pose[ankle.slot]!
+      legState(work, side, probe)
+      work[knee.slot] = keyedKnee + 1
+      legState(work, side, now)
+      const kneePitch = now[2]! - probe[2]!
+      work[knee.slot] = keyedKnee
+      work[ankle.slot] = keyedAnkle + 1
+      legState(work, side, now)
+      keep[r] = -kneePitch / (now[2]! - probe[2]!)
+      // the pelvis is at `body` (the other leg is in contact): the foot's height is the pelvis height less the leg's length, which more flexion (the foot's pitch kept) shortens
+      const lift = (extra: number): number => {
+        work[knee.slot] = keyedKnee + extra
+        work[ankle.slot] = keyedAnkle + keep[r]! * extra
+        legState(work, side, now)
+        return body - now[0]!
+      }
+      if (lift(0) >= need) return
+      let lo = 0
+      let top = knee.hi - keyedKnee
+      if (lift(top) < need) {
+        more[r] = top
+        return
+      }
+      for (let n = 0; n < BISECTIONS; n++) {
+        const mid = (lo + top) / 2
+        if (lift(mid) < need) lo = mid
+        else top = mid
+      }
+      more[r] = top
+    })
+    // what the clearance asks for is the larger of two curves where the keys scrape the floor and nothing where they do not: spread it over the neighbouring keys (the largest of them, then their mean, never less than the key asks), inside the swing only, so the knee does not jump between keys and the legs in contact are left alone
+    const swingStart = order.findIndex((i) => legPhase(phases[i]!, side) >= stance.initialSwingEnd)
+    const spread = (values: Float64Array, width: number, mean: boolean): Float64Array =>
+      values.map((_, r) => {
+        if (r < swingStart) return 0
+        let sum = 0
+        let top = 0
+        let count = 0
+        for (let k = Math.max(swingStart, r - width); k <= Math.min(values.length - 1, r + width); k++) {
+          sum += values[k]!
+          top = Math.max(top, values[k]!)
+          count++
+        }
+        return mean ? sum / count : top
+      })
+    const extra = spread(spread(more, CLEARANCE_SPREAD, false), CLEARANCE_SPREAD, true)
+    order.forEach((i, r) => {
+      const pose = poses[i]!
+      pose[knee.slot] = Math.min(knee.hi, pose[knee.slot]! + extra[r]!)
+      pose[ankle.slot] = Math.min(ankle.hi, Math.max(ankle.lo, pose[ankle.slot]! + keep[r]! * extra[r]!))
+    })
+    // the last key is the first again
+    const last = poses[poses.length - 1]!
+    const first = poses[0]!
+    for (const { slot } of own) last[slot] = first[slot]!
+  })
 }
 
 /** Solves the 3 x 3 system `a x = b` by Gaussian elimination with pivoting; `a` is left changed. */

@@ -15,5 +15,13 @@
   "comExcursionOfHipHeight": {
     "value": 0.048,
     "reason": "declared estimate: the vertical excursion of the body's centre at free walking speed is 4 to 5 cm in an adult (Winter, Biomechanics and Motor Control of Human Movement, 4th ed., 2009; Saunders, Inman & Eberhart 1953, J Bone Joint Surg 35-A, about 2 in; Perry & Burnfield 2010), 4.5 cm at the 0.936 m hip height of the adult male mannequin; it is kept as a share of the hip height (leg length) so that a woman or a child rises and falls in proportion to the leg"
+  },
+  "midSwingEnd": {
+    "value": 0.87,
+    "source": "Perry & Burnfield (2010): mid-swing runs from 73% to 87%, terminal swing from 87% to the heel strike"
+  },
+  "toeClearanceOfHipHeight": {
+    "value": 0.014,
+    "reason": "declared estimate: the least height of the toe over the floor in mid-swing is about 1.3 cm in healthy adults (Winter 1992, Foot trajectory in human gait: a precise and multifactorial motor control task, Phys Ther 72), 1.4% of the 0.936 m hip height of the adult male mannequin; a share of the hip height so that a smaller leg clears the floor in proportion"
   }
 }
