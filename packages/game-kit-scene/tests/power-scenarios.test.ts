@@ -149,7 +149,9 @@ describe('a blast', () => {
     expect(face?.object).toBe(`net:${pole.id}`)
     const at = face!.point as [number, number, number]
     const moments: number[] = []
-    world.destruction.world.on('yield', (event) => moments.push(event.moment))
+    world.destruction.world.on('yield', (event) => {
+      if (event.type === 'yield') moments.push(event.moment)
+    })
     const report = world.destruction.world.explode(at, 345600, 18, 'test', { charge: { tnt: 0.76 } })
     world.destruction.renderer.explode(at, 345600, 18, { report })
     // the top of the mast wherever it is drawn now: on the pole, or on the piece that broke off it
