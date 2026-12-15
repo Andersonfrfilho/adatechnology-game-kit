@@ -43,23 +43,37 @@ const posed = S.createPosedSkeleton(sk)
 const DEG = 180 / Math.PI
 
 // --- the rich rig (three.js Euler XYZ) -------------------------------------------------------------------------------------------------------------------------
+/** @typedef {number[]} Vec */
+/** @typedef {number[][]} Mat */
+/** @typedef {{ upper: Vec, lower: Vec, turn: Vec }} Limb */
+/** @typedef {Record<string, number>} RichPose */
+/** @param {number} a @returns {Mat} */
 const rx = (a) => [[1, 0, 0], [0, Math.cos(a), -Math.sin(a)], [0, Math.sin(a), Math.cos(a)]]
+/** @param {number} a @returns {Mat} */
 const ry = (a) => [[Math.cos(a), 0, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]]
+/** @param {number} a @returns {Mat} */
 const rz = (a) => [[Math.cos(a), -Math.sin(a), 0], [Math.sin(a), Math.cos(a), 0], [0, 0, 1]]
+/** @param {Mat} a @param {Mat} b @returns {Mat} */
 const mul = (a, b) => a.map((row) => [0, 1, 2].map((j) => row[0] * b[0][j] + row[1] * b[1][j] + row[2] * b[2][j]))
+/** @param {Mat} m @param {Vec} v @returns {Vec} */
 const apply = (m, v) => m.map((row) => row[0] * v[0] + row[1] * v[1] + row[2] * v[2])
+/** @param {number} x @param {number} y @param {number} z @returns {Mat} */
 const euler = (x, y, z) => mul(mul(rx(x), ry(y)), rz(z))
 const DOWN = [0, -1, 0]
 
 /** World directions of the rich rig's segments for one key (a channel a clip does not set is the rig's rest: 0). */
+/** @param {RichPose} q @returns {Record<'L' | 'R', { arm: Limb, leg: Limb }>} */
 const richTargets = (q) => {
+  /** @param {string} name */
   const v = (name) => q[name] ?? 0
   const trunk = euler(v('lean'), v('twist'), v('side'))
+  /** @param {number} s @param {string} side @returns {Limb} */
   const arm = (s, side) => {
     const shoulder = mul(trunk, euler(v(`arm${side}`), 0, v(`arm${side}z`)))
     const elbow = mul(shoulder, rx(v(`elb${side}`)))
     return { upper: apply(shoulder, DOWN), lower: apply(elbow, DOWN), turn: apply(elbow, [-s, 0, 0]) }
   }
+  /** @param {string} side @returns {Limb} */
   const leg = (side) => {
     const hip = rx(v(`leg${side}`))
     const knee = mul(hip, rx(v(`knee${side}`)))
@@ -69,20 +83,25 @@ const richTargets = (q) => {
 }
 
 // --- the skeleton ------------------------------------------------------------------------------------------------------------------------------------------------
+/** @param {string} id @returns {number} */
 const jointOf = (id) => sk.index.get(id)
+/** @param {string} joint @param {string} axis @returns {number} */
 const slotOf = (joint, axis) => {
   const s = S.poseSlot(sk, joint, axis)
   if (s < 0) throw new Error(`no ${joint}.${axis}`)
   return s
 }
+/** @param {string} id @returns {Vec} */
 const pos = (id) => {
   const i = jointOf(id)
   return [posed.position[i * 3], posed.position[i * 3 + 1], posed.position[i * 3 + 2]]
 }
+/** @param {string} id @returns {Vec} */
 const endOf = (id) => {
   const i = jointOf(id)
   return [posed.end[i * 3], posed.end[i * 3 + 1], posed.end[i * 3 + 2]]
 }
+/** @param {string} id @param {Vec} v @returns {Vec} */
 const rotate = (id, v) => {
   const i = jointOf(id)
   const [x, y, z, w] = [posed.orientation[i * 4], posed.orientation[i * 4 + 1], posed.orientation[i * 4 + 2], posed.orientation[i * 4 + 3]]
@@ -91,20 +110,27 @@ const rotate = (id, v) => {
   const tz = 2 * (x * v[1] - y * v[0])
   return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx]
 }
+/** @param {Vec} a @param {Vec} b @returns {Vec} */
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+/** @param {Vec} a @returns {Vec} */
 const unit = (a) => {
   const n = Math.hypot(a[0], a[1], a[2])
   return [a[0] / n, a[1] / n, a[2] / n]
 }
+/** @param {Vec} a @param {Vec} b */
 const angleBetween = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * DEG
+/** @param {Vec} a @param {Vec} b */
 const miss = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2
 
 /** Keeps a ball joint's swing inside 97% of its elliptic cone and every angle 0.3 degrees inside its range (the rounding to 0.1 then never crosses a limit). */
+/** @param {string} joint @param {number[]} values @returns {number[]} */
 const project = (joint, values) => {
   const i = jointOf(joint)
   const kind = sk.defs[i].kind
   const out = values.slice()
+  /** @param {number} k */
   const lo = (k) => sk.min[i * 3 + k] + 0.3
+  /** @param {number} k */
   const hi = (k) => sk.max[i * 3 + k] - 0.3
   if (kind === 'swingTwist' || kind === 'swing' || kind === 'free') {
     const la = out[0] >= 0 ? sk.max[i * 3] : -sk.min[i * 3]
@@ -121,17 +147,22 @@ const project = (joint, values) => {
   return out
 }
 
-const AXES = (joint) => sk.defs[jointOf(joint)].axes.map((a) => a.name)
+/** @param {string} joint @returns {string[]} */
+const AXES = (joint) => sk.defs[jointOf(joint)].axes.map((/** @type {{ name: string }} */ a) => a.name)
+/** @param {Float64Array} pose @param {string} joint @param {number[]} values */
 const write = (pose, joint, values) => AXES(joint).forEach((axis, k) => (pose[slotOf(joint, axis)] = values[k] ?? 0))
 
 /** Pattern search of a ball joint's angles so `cost` (after forward kinematics) is least, from each start; the angles stay projected inside the range. */
+/** @param {Float64Array} pose @param {string} joint @param {number[][]} starts @param {() => number} cost @returns {number[]} */
 const solveJoint = (pose, joint, starts, cost) => {
+  /** @param {number[]} values */
   const evaluate = (values) => {
     write(pose, joint, values)
     S.poseSkeleton(sk, pose, posed)
     return cost()
   }
-  let best = null
+  /** @type {{ x: number[], f: number }} */
+  let best = { x: [], f: Infinity }
   for (const start of starts) {
     let x = project(joint, start)
     let f = evaluate(x)
@@ -154,7 +185,7 @@ const solveJoint = (pose, joint, starts, cost) => {
         }
       }
     }
-    if (!best || f < best.f) best = { x, f }
+    if (f < best.f) best = { x, f }
   }
   write(pose, joint, best.x)
   S.poseSkeleton(sk, pose, posed)
@@ -163,14 +194,17 @@ const solveJoint = (pose, joint, starts, cost) => {
 
 // --- one key -----------------------------------------------------------------------------------------------------------------------------------------------------
 const FIST = (() => {
-  const close = S.DEMO_SEQUENCES.find((sequence) => sequence.id === 'fingers_open_close').keys[1].angles
+  /** @type {Record<string, number>} */
+  const close = S.DEMO_SEQUENCES.find((/** @type {{ id: string }} */ sequence) => sequence.id === 'fingers_open_close').keys[1].angles
   return close
 })()
 /** The cost (squared direction misses) past which the clavicle helps the shoulder: about 2 degrees off on the arm's two segments. */
 const REACH_FROM_GIRDLE = 2 * (2 / DEG) ** 2
 const UNARMED = new Set(['punch_right', 'jab', 'hook', 'uppercut', 'fight_guard', 'front_kick'])
 
+/** @param {{ id: string }} clip @param {RichPose} q */
 const portKey = (clip, q) => {
+  /** @param {string} name */
   const v = (name) => (q[name] ?? 0) * DEG
   const pose = S.createPose(sk)
   // trunk
@@ -197,7 +231,7 @@ const portKey = (clip, q) => {
   }
   const targets = richTargets(q)
   const errors = { arms: 0, legs: 0 }
-  for (const side of ['L', 'R']) {
+  for (const side of /** @type {const} */ (['L', 'R'])) {
     // arm: elbow copied (hinge in both), shoulder solved
     const t = targets[side].arm
     pose[slotOf(`elbow${side}`, 'flexion')] = project(`elbow${side}`, [-v(`elb${side}`)])[0]
@@ -221,7 +255,7 @@ const portKey = (clip, q) => {
     }
     errors.arms = Math.max(errors.arms, angleBetween(unit(sub(pos(`elbow${side}`), pos(`shoulder${side}`))), t.upper), angleBetween(unit(sub(pos(`wrist${side}`), pos(`elbow${side}`))), t.lower))
   }
-  for (const side of ['L', 'R']) {
+  for (const side of /** @type {const} */ (['L', 'R'])) {
     const t = targets[side].leg
     pose[slotOf(`knee${side}`, 'flexion')] = project(`knee${side}`, [v(`knee${side}`)])[0]
     const cost = () => {
@@ -246,8 +280,9 @@ const portKey = (clip, q) => {
     lowest = Math.min(lowest, pos(ankle)[1] + rotate(ankle, [0, -ankleRef, 0])[1], pos(toes)[1] + rotate(toes, [0, -toesRef, 0])[1], endOf(toes)[1])
   }
   const rootOfLeg = -lowest / sk.measures.hipHeight
+  /** @type {Record<string, number>} */
   const angles = {}
-  sk.defs.forEach((def, i) => def.axes.forEach((axis, k) => {
+  sk.defs.forEach((/** @type {{ id: string, axes: { name: string }[] }} */ def, /** @type {number} */ i) => def.axes.forEach((axis, k) => {
     const value = Math.round(pose[sk.slot[i] + k] * 10) / 10
     if (value !== 0) angles[`${def.id}.${axis.name}`] = value
   }))
@@ -256,7 +291,9 @@ const portKey = (clip, q) => {
 
 // --- every clip --------------------------------------------------------------------------------------------------------------------------------------------------
 const PHASE = 'attack_clip.phase.'
-const clips = source.clips.map((clip) => {
+/** @typedef {{ t: number, type: string, data?: Record<string, unknown> }} SourceEvent */
+/** @typedef {{ id: string, duration: number, loop?: boolean, channels: string, keys: { t: number, pose: RichPose }[], events?: SourceEvent[] }} SourceClip */
+const clips = /** @type {SourceClip[]} */ (source.clips).map((clip) => {
   let arms = 0
   let legs = 0
   const phases = (clip.events ?? []).filter((event) => event.type === 'phase')
@@ -266,7 +303,7 @@ const clips = source.clips.map((clip) => {
     legs = Math.max(legs, ported.errors.legs)
     const next = clip.keys[index + 1]?.t ?? Infinity
     const phase = phases.filter((event) => event.t >= key.t && event.t < next).at(-1)
-    return { t: key.t, angles: ported.angles, rootOfLeg: ported.rootOfLeg, ...(phase ? { label: String(phase.data.label).slice(PHASE.length) } : {}) }
+    return { t: key.t, angles: ported.angles, rootOfLeg: ported.rootOfLeg, ...(phase ? { label: String(phase.data?.label).slice(PHASE.length) } : {}) }
   })
   return {
     id: clip.id,
@@ -278,8 +315,9 @@ const clips = source.clips.map((clip) => {
     port: { maxErrorDeg: { arms: Math.round(arms * 10) / 10, legs: Math.round(legs * 10) / 10 } },
   }
 })
+/** @type {Record<string, Record<string, string>>} */
 const captions = {}
-for (const [locale, table] of Object.entries(source.locales)) for (const [name, text] of Object.entries(table)) {
+for (const [locale, table] of Object.entries(/** @type {Record<string, Record<string, string>>} */ (source.locales))) for (const [name, text] of Object.entries(table)) {
   if (!name.startsWith(PHASE)) continue
   const id = name.slice(PHASE.length)
   captions[id] = { ...captions[id], [locale]: text }
