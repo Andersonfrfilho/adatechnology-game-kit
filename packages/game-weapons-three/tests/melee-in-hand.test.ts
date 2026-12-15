@@ -1,5 +1,3 @@
-import { writeFileSync } from 'node:fs'
-
 import { skeleton as pure } from '@adatechnology/game-characters'
 import { createHeldRig, createMannequin } from '@adatechnology/game-characters-three'
 import { mannequinMeasuresOf, mannequinRowOf } from '@adatechnology/game-characters-three/testing'
@@ -57,7 +55,6 @@ const WORKING_REACH_ERROR = 0.12
 const AIM_ERROR = 0.4
 /** The declared ceiling (radians) of the turn the working hand is still short of its grip (the haft's direction, the roll about it counting for next to nothing): measured per weapon below. */
 const ANGLE_ERROR = 1.9
-const ANGLES = new Map<string, number>()
 /** How far (metres) a bone's skin may sink into the handle's: the declared floor of the clearance between hand and handle. */
 const BONE_OVERLAP = 0.002
 const FRAMES = 40
@@ -147,14 +144,9 @@ describe('melee weapons in the hands of the mannequin', () => {
       expect(grip.distanceTo(palmOf(held.posed, c.side)), `${at}: the handle is in the palm`).toBeLessThan(0.006)
       expect(handleClearance(held, c.side), `${at}: the fingers of the working hand do not go through the handle`).toBeGreaterThanOrEqual(-BONE_OVERLAP)
     }
-    ANGLES.set(label(c), turned)
     expect(turned, `${label(c)}: the working hand is within the declared turn of its grip`).toBeLessThan(ANGLE_ERROR)
     held.dispose()
   }, 120000)
-
-  it('the turn the working hand falls short of its grip, per weapon (the table of the PR)', () => {
-    writeFileSync('../../.omc/angle.txt', [...ANGLES].map(([k, v]) => `${k} ${v.toFixed(2)}`).join('\n'))
-  })
 
   it.each(CASES.filter((c) => c.side === 'R').map((c) => [label(c), c] as const))("%s: the striking part is where the blow is aimed (the weapon's reach), within the declared error", (_name, c) => {
     const held = setUp(c)

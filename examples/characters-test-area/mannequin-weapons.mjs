@@ -68,34 +68,6 @@ const shot = async (file) => {
 const stageZ = () => run(() => /** @type {any} */ (window).__mannequin.stageZ)
 /** The world position of a joint of the stage body. @param {string} joint */
 const where = (joint) => run((id) => { const n = /** @type {any} */ (window).__mannequin.stage.nodes.get(id); const p = n.getWorldPosition(new n.position.constructor()); return [p.x, p.y, p.z] }, joint)
-/** A strip: `FRAMES` clips of the middle of the frame side by side (at the given phases of the sequence, by default evenly), one PNG. @param {string} file @param {string} id @param {number} clipMetres @param {number} span @param {number[]} [phases] @param {(() => Promise<void>) | null} [follow] */
-const strip = async (file, id, clipMetres, span, phases = Array.from({ length: FRAMES }, (_, k) => k / FRAMES), follow = null) => {
-  const duration = await run((s) => { const m = /** @type {any} */ (window).__mannequin; m.select(s); return m.durationOf(s) }, id)
-  const clipWidth = Math.round((WIDTH * clipMetres) / ((span * 16) / 9))
-  const clip = { x: Math.round((WIDTH - clipWidth) / 2), y: 0, width: clipWidth, height: HEIGHT }
-  const tiles = []
-  for (const phase of phases) {
-    await seek(null, (duration || 1) * phase)
-    if (follow) await follow()
-    tiles.push((await tab.screenshot({ clip })).toString('base64'))
-  }
-  const composer = await opened.context.newPage()
-  const png = await composer.evaluate(async (/** @type {string[]} */ data) => {
-    const images = await Promise.all(data.map((/** @type {string} */ b64) => new Promise((resolve) => { const image = new Image(); image.onload = () => resolve(image); image.src = `data:image/png;base64,${b64}` })))
-    const first = /** @type {HTMLImageElement} */ (images[0])
-    const canvas = document.createElement('canvas')
-    canvas.width = first.width * images.length
-    canvas.height = first.height
-    const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'))
-    images.forEach((image, k) => context.drawImage(/** @type {HTMLImageElement} */ (image), k * first.width, 0))
-    return canvas.toDataURL('image/png').split(',')[1]
-  }, tiles)
-  await composer.close()
-  writeFileSync(join(out, file), Buffer.from(/** @type {string} */ (png), 'base64'))
-  written.push(file)
-}
-
-
 /** @param {string} id the weapon @param {string} clip the animation @param {string} blow the blow @param {'R' | 'L'} handed */
 const views = async (id, clip, blow, handed) => {
   await run(([c, w, b, h]) => { const m = /** @type {any} */ (window).__mannequin; m.select(c); m.setTool({ weapon: w, blow: b, hands: 1, handed: h }) }, [clip, id, blow, handed])
