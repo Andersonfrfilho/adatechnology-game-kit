@@ -6,6 +6,7 @@ import strikeTiming from '../src/skeleton/clips/strike-timing.json'
 import { BODY_ANIMATIONS, DEFAULT_SKILL, SKILL_LEVELS, bodyAnimationsOf } from '../src/skeleton/animation-catalogue'
 import type { BodyAnimation, SkillLevel } from '../src/skeleton/animation-catalogue'
 import { compileSequence, samplePose } from '../src/skeleton/demo-sequences'
+import { handTargetPosition } from '../src/skeleton/hand-targets'
 import { bodyMeasuresOf } from '../src/skeleton/measures'
 import { buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, poseSlot } from '../src/skeleton/skeleton'
 import type { PosedSkeleton, Skeleton } from '../src/skeleton/skeleton'
@@ -184,5 +185,41 @@ describe('strike timing', () => {
     expect(clip.keys[clip.keys.length - 1]!.angles).toEqual(guard.angles)
     const animation = animationOf('front_kick')
     expect(animation.duration - stances.idle.breathSeconds).toBeCloseTo(clip.duration, 6)
+  })
+})
+
+describe('the hands stand on the body\'s landmarks in every body (the child\'s guard at its chin, not at its eyes)', () => {
+  // the keys were posed on one man: their arm angles put a child's fists 3 cm off, up at its eyes (its head is larger for its arm); each key now says where the wrists stand
+  // (`hands`: from the chin or the sternum, shares of the shoulder breadth and the stature) and the arms of each body are solved to it when the sequence is compiled
+  const STRIKES = ['fight_guard', 'jab', 'punch_right', 'hook', 'uppercut', 'shove_two_hands', 'front_kick']
+  const target = new Float64Array(3)
+  it.each(BODIES.map(([name, skeleton]) => [name, skeleton] as const))('%s: every key of the guard and the strikes has its wrists on their targets, to 5 mm (2 cm with the arm straight, past its reach)', (_name, skeleton) => {
+    const posed = createPosedSkeleton(skeleton)
+    for (const id of STRIKES) {
+      const animation = bodyAnimationsOf(skeleton).find((entry) => entry.id === id)!
+      const compiled = compileSequence(skeleton, animation)
+      animation.keys.forEach((key, k) => {
+        expect(key.hands, `${id} key ${k} places the hands`).toBeDefined()
+        poseSkeleton(skeleton, compiled.poses[k]!, posed, false)
+        for (const side of ['L', 'R'] as const) {
+          handTargetPosition(skeleton, posed, side, key.hands![side]!, target)
+          const wrist = at(skeleton, posed, `wrist${side}`)
+          const miss = Math.hypot(wrist[0] - target[0]!, wrist[1] - target[1]!, wrist[2] - target[2]!)
+          // a straight punch's impact is past a shorter arm's reach (the target scales with the stature): the arm is then straight toward it, a couple of centimetres short
+          const straight = compiled.poses[k]![poseSlot(skeleton, `elbow${side}`, 'flexion')]! < 10
+          expect(miss, `${id} key ${k} wrist ${side}`).toBeLessThan(straight ? 0.02 : 0.005)
+        }
+      })
+    }
+  })
+  it('the guard\'s fists are at the chin of the child as of the man: their height over the chin, as a share of the stature, within 0.5 percent', () => {
+    const heightOverChin = (skeleton: Skeleton): number[] => {
+      const { posed } = posedAt(skeleton, animationOf('fight_guard'), 0)
+      handTargetPosition(skeleton, posed, 'L', { at: 'chin', across: 0, forward: 0, up: 0 }, target)
+      return (['L', 'R'] as const).map((side) => (at(skeleton, posed, `wrist${side}`)[1] - target[1]!) / skeleton.measures.stature)
+    }
+    const man = heightOverChin(BODIES[0]![1])
+    const child = heightOverChin(BODIES[2]![1])
+    child.forEach((share, k) => expect(Math.abs(share - man[k]!), k === 0 ? 'lead fist' : 'rear fist').toBeLessThan(0.005))
   })
 })

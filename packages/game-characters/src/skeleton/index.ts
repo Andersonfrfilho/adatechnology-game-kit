@@ -16,6 +16,8 @@ export type { CompiledSequence, DemoSequence, SequenceKey } from './demo-sequenc
 export { ANIMATION_CATEGORIES, BODY_ANIMATIONS, DEFAULT_SKILL, SKILL_LEVELS, SKILL_NAMES, STRIKE_IDS, animationCategoriesIn, bodyAnimationsOf, captionOf, composeStrikes } from './animation-catalogue'
 export type { AnimationCategory, AnimationEvent, BodyAnimation, SkillLevel, StrikePhase } from './animation-catalogue'
 export { createArmIk } from './arm-ik'
+export { createHandReach, handTargetOf, handTargetPosition } from './hand-targets'
+export type { HandLandmark, HandReach, HandTarget, HandTargets } from './hand-targets'
 export type { ArmIk, ArmReach } from './arm-ik'
 export { HAND_FRAME, applyClosure, closureOf, handFrameQuaternion, palmOfWrist, wristOfHand } from './hand-grip'
 export type { Closure, Haft } from './hand-grip'

@@ -252,29 +252,15 @@ const applyAuthored = (pose, authored, which) => {
 const LEG = /^(hip|knee|ankle|toes)[LR]$/
 
 // --- hands placed on the body's landmarks ------------------------------------------------------------------------------------------------------------------------
-const FACE = S.faceLandmarksOf(sk.measures)
 /**
- * A landmark of the posed skeleton on the midline: the chin (gnathion) and the nose (subnasale) on the head, the sternal notch (suprasternale) on the thoracic spine.
- * @param {HandTarget['at']} at @returns {Vec}
- */
-const landmarkOf = (at) => {
-  if (at === 'sternum') return add(pos('thoracic'), rotate('thoracic', [0, sk.measures.suprasternaleHeight - sk.reference[jointOf('thoracic') * 3 + 1], 0]))
-  const [y, z] = at === 'chin' ? FACE.gnathion : FACE.subnasale
-  return add(pos('head'), rotate('head', [0, y, z]))
-}
-/**
- * Where a hand target puts the wrist: from the landmark, in the chest's frame, `across` shares of the shoulder breadth toward the hand's own side, `forward` and `up` shares of
- * the stature. A hand placed this way stays at the chin or the sternum whatever the arm's lengths and the shoulder's place (the arm's angles are solved, not fixed).
+ * Where a hand target puts the wrist on the reference body as posed now (`hand-targets.ts`, the one the catalogue solves each body's arms with): from the landmark, in the
+ * chest's frame, `across` shares of the shoulder breadth toward the hand's own side, `forward` and `up` shares of the stature.
  * @param {'L' | 'R'} side @param {HandTarget} target @returns {Vec}
  */
 const handTargetOf = (side, target) => {
-  const H = sk.measures.stature
-  const toSide = side === 'L' ? 1 : -1
-  const across = rotate('thoracic', [1, 0, 0])
-  const forward = rotate('thoracic', [0, 0, 1])
-  const up = rotate('thoracic', [0, 1, 0])
-  const at = landmarkOf(target.at)
-  return [0, 1, 2].map((k) => at[k] + toSide * target.across * sk.measures.biacromial * across[k] + target.forward * H * forward[k] + target.up * H * up[k])
+  const out = new Float64Array(3)
+  S.handTargetPosition(sk, posed, side, target, out)
+  return Array.from(out)
 }
 const ARM_IK = { L: S.createArmIk(sk, 'L'), R: S.createArmIk(sk, 'R') }
 /** The arm's IK stops on a range's edge; the key keeps its angles a little inside (`project`), so their rounding to 0.1 degree never crosses it. @param {Float64Array} pose @param {'L' | 'R'} side */
@@ -792,6 +778,29 @@ const clips = /** @type {SourceClip[]} */ (source.clips).map((original) => {
     port: { maxErrorDeg: { arms: Math.round(arms * 10) / 10, legs: Math.round(legs * 10) / 10 } },
   }
 })
+// --- the hands on the body's landmarks ----------------------------------------------------------------------------------------------------------------------------
+// Every key of the clips played from the guard says where its wrists stand on the body (the landmark each is nearest, the chin or the sternum), as the reference body has them:
+// the catalogue solves each body's arms to the same places (`compileSequence`), so a child's fists are at its chin, not at its eyes where the man's angles put them.
+const ANCHORED = new Set([...FIGHT, ...PUSH, ...KICK])
+const LANDMARKS = /** @type {const} */ (['chin', 'sternum'])
+for (const clip of clips) {
+  if (!ANCHORED.has(clip.id)) continue
+  const compiled = S.compileSequence(sk, { id: clip.id, name: { en: '', 'pt-BR': '' }, duration: clip.duration, keys: clip.keys })
+  clip.keys = clip.keys.map((/** @type {OutKey} */ key, /** @type {number} */ k) => {
+    S.poseSkeleton(sk, compiled.poses[k], posed, false)
+    /** @type {Record<string, unknown>} */
+    const hands = {}
+    for (const side of /** @type {const} */ (['L', 'R'])) {
+      const wrist = pos(`wrist${side}`)
+      const distance = (/** @type {HandTarget['at']} */ at) => miss(handTargetOf(side, { at, across: 0, forward: 0, up: 0 }), wrist)
+      const at = LANDMARKS.reduce((a, b) => (distance(b) < distance(a) ? b : a))
+      const target = S.handTargetOf(sk, posed, side, at)
+      const round = (/** @type {number} */ v) => Math.round(v * 1e4) / 1e4
+      hands[side] = { at, across: round(target.across), forward: round(target.forward), up: round(target.up) }
+    }
+    return { ...key, hands }
+  })
+}
 /** @type {Record<string, Record<string, string>>} */
 const captions = {}
 for (const [locale, table] of Object.entries(/** @type {Record<string, Record<string, string>>} */ (source.locales))) for (const [name, text] of Object.entries(table)) {

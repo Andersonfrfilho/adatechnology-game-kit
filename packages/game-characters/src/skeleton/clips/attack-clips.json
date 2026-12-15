@@ -123,7 +123,21 @@
       "toesR.extension": 27.7
      },
      "rootOfLeg": -0.00547,
-     "label": "setup"
+     "label": "setup",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     },
     {
      "t": 0.25,
@@ -196,7 +210,21 @@
       "toesR.extension": 28
      },
      "rootOfLeg": -0.00603,
-     "label": "drive"
+     "label": "drive",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1859,
+       "forward": 0.0752,
+       "up": 0.0213
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3207,
+       "forward": 0.0654,
+       "up": -0.0071
+      }
+     }
     },
     {
      "t": 0.4,
@@ -269,7 +297,21 @@
       "toesR.extension": 28
      },
      "rootOfLeg": -0.00594,
-     "label": "throw"
+     "label": "throw",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.2646,
+       "forward": 0.0725,
+       "up": 0.0217
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.2406,
+       "forward": 0.0862,
+       "up": 0.0256
+      }
+     }
     },
     {
      "t": 0.502,
@@ -340,7 +382,21 @@
       "toesR.extension": 27.9
      },
      "rootOfLeg": -0.00593,
-     "label": "contact"
+     "label": "contact",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.3172,
+       "forward": 0.0746,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.2452,
+       "forward": 0.2625,
+       "up": 0.0233
+      }
+     }
     },
     {
      "t": 0.62,
@@ -411,7 +467,21 @@
       "toesR.extension": 27.7
      },
      "rootOfLeg": -0.00596,
-     "label": "retraction"
+     "label": "retraction",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.3092,
+       "forward": 0.0741,
+       "up": 0.0215
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.217,
+       "forward": 0.2591,
+       "up": 0.0139
+      }
+     }
     },
     {
      "t": 0.7245,
@@ -483,7 +553,21 @@
       "toesL.extension": 1.8,
       "toesR.extension": 27.7
      },
-     "rootOfLeg": -0.0066
+     "rootOfLeg": -0.0066,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.2533,
+       "forward": 0.0725,
+       "up": 0.0217
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.2135,
+       "forward": 0.1879,
+       "up": 0.0227
+      }
+     }
     },
     {
      "t": 0.855,
@@ -558,7 +642,21 @@
       "toesR.extension": 27.7
      },
      "rootOfLeg": -0.00547,
-     "label": "guard"
+     "label": "guard",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     }
    ],
    "backOverThrow": 1.461,
@@ -657,7 +755,21 @@
       "toesR.extension": 27.7
      },
      "rootOfLeg": -0.00547,
-     "label": "setup"
+     "label": "setup",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     },
     {
      "t": 0.25,
@@ -728,7 +840,21 @@
       "toesR.extension": 27.8
      },
      "rootOfLeg": -0.00674,
-     "label": "drive"
+     "label": "drive",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.2418,
+       "forward": 0.1213,
+       "up": 0.0165
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     },
     {
      "t": 0.4,
@@ -799,7 +925,21 @@
       "toesR.extension": 27.7
      },
      "rootOfLeg": -0.00594,
-     "label": "throw"
+     "label": "throw",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.2618,
+       "forward": 0.1379,
+       "up": 0.0436
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3209,
+       "forward": 0.0447,
+       "up": 0.0114
+      }
+     }
     },
     {
      "t": 0.535,
@@ -870,7 +1010,21 @@
       "toesR.extension": 27.7
      },
      "rootOfLeg": -0.00588,
-     "label": "contact"
+     "label": "contact",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.3499,
+       "forward": 0.265,
+       "up": 0.0241
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3267,
+       "forward": 0.0452,
+       "up": 0.0113
+      }
+     }
     },
     {
      "t": 0.673,
@@ -942,7 +1096,21 @@
       "toesR.extension": 27.9
      },
      "rootOfLeg": -0.00667,
-     "label": "retraction"
+     "label": "retraction",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.3322,
+       "forward": 0.2588,
+       "up": 0.0279
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3226,
+       "forward": 0.0448,
+       "up": 0.0114
+      }
+     }
     },
     {
      "t": 0.7363,
@@ -1012,7 +1180,21 @@
       "toesL.extension": 0.8,
       "toesR.extension": 27.9
      },
-     "rootOfLeg": -0.00645
+     "rootOfLeg": -0.00645,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.2495,
+       "forward": 0.2091,
+       "up": 0.0306
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3178,
+       "forward": 0.0445,
+       "up": 0.0114
+      }
+     }
     },
     {
      "t": 0.885,
@@ -1087,7 +1269,21 @@
       "toesR.extension": 27.7
      },
      "rootOfLeg": -0.00547,
-     "label": "guard"
+     "label": "guard",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     }
    ],
    "backOverThrow": 1.299,
@@ -1186,7 +1382,21 @@
       "toesR.extension": 27.7
      },
      "rootOfLeg": -0.00547,
-     "label": "setup"
+     "label": "setup",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     },
     {
      "t": 0.25,
@@ -1258,7 +1468,21 @@
       "toesR.extension": 27.9
      },
      "rootOfLeg": -0.00714,
-     "label": "drive"
+     "label": "drive",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.195,
+       "forward": 0.1062,
+       "up": -0.0315
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     },
     {
      "t": 0.4,
@@ -1331,7 +1555,21 @@
       "toesR.extension": 27.4
      },
      "rootOfLeg": -0.00776,
-     "label": "throw"
+     "label": "throw",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.6526,
+       "forward": 0.1389,
+       "up": -0.0358
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     },
     {
      "t": 0.472,
@@ -1406,7 +1644,21 @@
       "toesR.extension": 27.3
      },
      "rootOfLeg": -0.00863,
-     "label": "contact"
+     "label": "contact",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.9997,
+       "forward": 0.1241,
+       "up": -0.0038
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     },
     {
      "t": 0.684,
@@ -1482,7 +1734,21 @@
       "toesR.extension": 27.3
      },
      "rootOfLeg": -0.00933,
-     "label": "retraction"
+     "label": "retraction",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 1.0272,
+       "forward": 0.1209,
+       "up": 0.0021
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     },
     {
      "t": 0.752,
@@ -1558,7 +1824,21 @@
       "toesL.extension": 9.6,
       "toesR.extension": 28.3
      },
-     "rootOfLeg": -0.00795
+     "rootOfLeg": -0.00795,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.6143,
+       "forward": 0.1418,
+       "up": -0.0495
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     },
     {
      "t": 0.87,
@@ -1633,7 +1913,21 @@
       "toesR.extension": 27.7
      },
      "rootOfLeg": -0.00547,
-     "label": "guard"
+     "label": "guard",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     }
    ],
    "backOverThrow": 2.278,
@@ -1732,7 +2026,21 @@
       "toesR.extension": 27.7
      },
      "rootOfLeg": -0.00547,
-     "label": "setup"
+     "label": "setup",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     },
     {
      "t": 0.25,
@@ -1806,7 +2114,21 @@
       "toesR.extension": 29
      },
      "rootOfLeg": -0.00608,
-     "label": "drive"
+     "label": "drive",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.2398,
+       "forward": 0.1437,
+       "up": -0.1264
+      }
+     }
     },
     {
      "t": 0.4,
@@ -1881,7 +2203,21 @@
       "toesR.extension": 28.8
      },
      "rootOfLeg": -0.00543,
-     "label": "throw"
+     "label": "throw",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.2539,
+       "forward": 0.1595,
+       "up": -0.0812
+      }
+     }
     },
     {
      "t": 0.483,
@@ -1956,7 +2292,21 @@
       "toesR.extension": 28.3
      },
      "rootOfLeg": -0.00552,
-     "label": "contact"
+     "label": "contact",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3417,
+       "forward": 0.1491,
+       "up": 0.0565
+      }
+     }
     },
     {
      "t": 0.646,
@@ -2032,7 +2382,21 @@
       "toesR.extension": 27.5
      },
      "rootOfLeg": -0.00425,
-     "label": "retraction"
+     "label": "retraction",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3551,
+       "forward": 0.1434,
+       "up": 0.0691
+      }
+     }
     },
     {
      "t": 0.7351,
@@ -2107,7 +2471,21 @@
       "toesL.extension": 2.2,
       "toesR.extension": 27.5
      },
-     "rootOfLeg": -0.0058
+     "rootOfLeg": -0.0058,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.2796,
+       "forward": 0.1666,
+       "up": -0.0281
+      }
+     }
     },
     {
      "t": 0.85,
@@ -2182,7 +2560,21 @@
       "toesR.extension": 27.7
      },
      "rootOfLeg": -0.00547,
-     "label": "guard"
+     "label": "guard",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     }
    ],
    "backOverThrow": 1.624,
@@ -2281,7 +2673,21 @@
       "toesR.extension": 27.7
      },
      "rootOfLeg": -0.00547,
-     "label": "breath"
+     "label": "breath",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     },
     {
      "t": 0.25,
@@ -2356,7 +2762,21 @@
       "toesL.extension": 2,
       "toesR.extension": 27.4
      },
-     "rootOfLeg": -0.0059
+     "rootOfLeg": -0.0059,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.2069,
+       "forward": 0.0738,
+       "up": 0.0242
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3044,
+       "forward": 0.0443,
+       "up": 0.0097
+      }
+     }
     },
     {
      "t": 0.5,
@@ -2432,7 +2852,21 @@
       "toesL.extension": 1.3,
       "toesR.extension": 27.7
      },
-     "rootOfLeg": -0.00547
+     "rootOfLeg": -0.00547,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.2132,
+       "forward": 0.0735,
+       "up": 0.0266
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.2975,
+       "forward": 0.0443,
+       "up": 0.0088
+      }
+     }
     },
     {
      "t": 0.75,
@@ -2507,7 +2941,21 @@
       "toesL.extension": 2,
       "toesR.extension": 27.4
      },
-     "rootOfLeg": -0.0059
+     "rootOfLeg": -0.0059,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.2131,
+       "forward": 0.0733,
+       "up": 0.0281
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.2948,
+       "forward": 0.0445,
+       "up": 0.0089
+      }
+     }
     },
     {
      "t": 1,
@@ -2583,7 +3031,21 @@
       "toesL.extension": 1.3,
       "toesR.extension": 27.7
      },
-     "rootOfLeg": -0.00547
+     "rootOfLeg": -0.00547,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.2088,
+       "forward": 0.0735,
+       "up": 0.0283
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.2949,
+       "forward": 0.0444,
+       "up": 0.0103
+      }
+     }
     },
     {
      "t": 1.25,
@@ -2658,7 +3120,21 @@
       "toesL.extension": 2,
       "toesR.extension": 27.4
      },
-     "rootOfLeg": -0.0059
+     "rootOfLeg": -0.0059,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.2002,
+       "forward": 0.0739,
+       "up": 0.0271
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3,
+       "forward": 0.0444,
+       "up": 0.0124
+      }
+     }
     },
     {
      "t": 1.5,
@@ -2734,7 +3210,21 @@
       "toesL.extension": 1.3,
       "toesR.extension": 27.7
      },
-     "rootOfLeg": -0.00547
+     "rootOfLeg": -0.00547,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1905,
+       "forward": 0.0744,
+       "up": 0.0247
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3069,
+       "forward": 0.0442,
+       "up": 0.0147
+      }
+     }
     },
     {
      "t": 1.75,
@@ -2809,7 +3299,21 @@
       "toesL.extension": 2,
       "toesR.extension": 27.4
      },
-     "rootOfLeg": -0.0059
+     "rootOfLeg": -0.0059,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1821,
+       "forward": 0.0748,
+       "up": 0.0217
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3148,
+       "forward": 0.0439,
+       "up": 0.0165
+      }
+     }
     },
     {
      "t": 2,
@@ -2885,7 +3389,21 @@
       "toesL.extension": 1.3,
       "toesR.extension": 27.7
      },
-     "rootOfLeg": -0.00547
+     "rootOfLeg": -0.00547,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1769,
+       "forward": 0.0752,
+       "up": 0.0191
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3211,
+       "forward": 0.0437,
+       "up": 0.0174
+      }
+     }
     },
     {
      "t": 2.25,
@@ -2960,7 +3478,21 @@
       "toesL.extension": 2,
       "toesR.extension": 27.4
      },
-     "rootOfLeg": -0.0059
+     "rootOfLeg": -0.0059,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1758,
+       "forward": 0.0752,
+       "up": 0.0178
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3249,
+       "forward": 0.0436,
+       "up": 0.0171
+      }
+     }
     },
     {
      "t": 2.5,
@@ -3036,7 +3568,21 @@
       "toesL.extension": 1.3,
       "toesR.extension": 27.7
      },
-     "rootOfLeg": -0.00547
+     "rootOfLeg": -0.00547,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1804,
+       "forward": 0.0751,
+       "up": 0.0176
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3244,
+       "forward": 0.0437,
+       "up": 0.0157
+      }
+     }
     },
     {
      "t": 2.75,
@@ -3111,7 +3657,21 @@
       "toesL.extension": 2,
       "toesR.extension": 27.4
      },
-     "rootOfLeg": -0.0059
+     "rootOfLeg": -0.0059,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1881,
+       "forward": 0.0748,
+       "up": 0.0191
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3199,
+       "forward": 0.0439,
+       "up": 0.0137
+      }
+     }
     },
     {
      "t": 3,
@@ -3185,7 +3745,21 @@
       "toesL.extension": 1.3,
       "toesR.extension": 27.7
      },
-     "rootOfLeg": -0.00547
+     "rootOfLeg": -0.00547,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     }
    ],
    "events": [
@@ -3283,7 +3857,21 @@
       "toesR.extension": 27.7
      },
      "rootOfLeg": -0.00547,
-     "label": "setup"
+     "label": "setup",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     },
     {
      "t": 0.3,
@@ -3323,7 +3911,21 @@
       "toesR.extension": 31.2
      },
      "rootOfLeg": -0.00643,
-     "label": "drive"
+     "label": "drive",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.2903,
+       "forward": 0.0738,
+       "up": -0.0803
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.2903,
+       "forward": 0.0738,
+       "up": -0.0803
+      }
+     }
     },
     {
      "t": 0.42,
@@ -3364,7 +3966,21 @@
       "toesR.extension": 29.1
      },
      "rootOfLeg": -0.00602,
-     "label": "throw"
+     "label": "throw",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.3143,
+       "forward": 0.1086,
+       "up": -0.0374
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3143,
+       "forward": 0.1086,
+       "up": -0.0374
+      }
+     }
     },
     {
      "t": 0.56,
@@ -3404,7 +4020,21 @@
       "toesR.extension": 28.3
      },
      "rootOfLeg": -0.00582,
-     "label": "contact"
+     "label": "contact",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.3493,
+       "forward": 0.253,
+       "up": 0.0371
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3493,
+       "forward": 0.253,
+       "up": 0.0371
+      }
+     }
     },
     {
      "t": 0.64,
@@ -3443,7 +4073,21 @@
       "toesR.extension": 27.2
      },
      "rootOfLeg": -0.00597,
-     "label": "retraction"
+     "label": "retraction",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.377,
+       "forward": 0.2562,
+       "up": 0.0192
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.377,
+       "forward": 0.2562,
+       "up": 0.0192
+      }
+     }
     },
     {
      "t": 0.733,
@@ -3488,7 +4132,21 @@
       "toesL.extension": 1.7,
       "toesR.extension": 27.4
      },
-     "rootOfLeg": -0.00586
+     "rootOfLeg": -0.00586,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.2963,
+       "forward": 0.2049,
+       "up": -0.0395
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3552,
+       "forward": 0.2049,
+       "up": -0.0395
+      }
+     }
     },
     {
      "t": 0.89,
@@ -3563,7 +4221,21 @@
       "toesR.extension": 27.7
      },
      "rootOfLeg": -0.00547,
-     "label": "guard"
+     "label": "guard",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     }
    ],
    "backOverThrow": 1.674,
@@ -3662,7 +4334,21 @@
       "toesR.extension": 27.7
      },
      "rootOfLeg": -0.00547,
-     "label": "windup"
+     "label": "windup",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     },
     {
      "t": 0.18,
@@ -3732,7 +4418,21 @@
       "toesR.extension": 20.7
      },
      "rootOfLeg": -0.00714,
-     "label": "strike"
+     "label": "strike",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.2555,
+       "forward": 0.0702,
+       "up": 0.0156
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.2551,
+       "forward": 0.04,
+       "up": 0.0056
+      }
+     }
     },
     {
      "t": 0.32,
@@ -3801,7 +4501,21 @@
       "toesL.extension": 1.1,
       "toesR.extension": -28.8
      },
-     "rootOfLeg": -0.00713
+     "rootOfLeg": -0.00713,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.2555,
+       "forward": 0.0709,
+       "up": 0.0179
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.2551,
+       "forward": 0.0407,
+       "up": 0.008
+      }
+     }
     },
     {
      "t": 0.42,
@@ -3870,7 +4584,21 @@
       "toesL.extension": 0.2
      },
      "rootOfLeg": -0.00715,
-     "label": "recover"
+     "label": "recover",
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.2555,
+       "forward": 0.0706,
+       "up": 0.017
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.2551,
+       "forward": 0.0404,
+       "up": 0.0071
+      }
+     }
     },
     {
      "t": 0.528,
@@ -3944,7 +4672,21 @@
       "toesL.extension": 1.3,
       "toesR.extension": 27.7
      },
-     "rootOfLeg": -0.00481
+     "rootOfLeg": -0.00481,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     },
     {
      "t": 0.6,
@@ -4018,7 +4760,21 @@
       "toesL.extension": 1.3,
       "toesR.extension": 27.7
      },
-     "rootOfLeg": -0.00547
+     "rootOfLeg": -0.00547,
+     "hands": {
+      "L": {
+       "at": "chin",
+       "across": 0.1981,
+       "forward": 0.0743,
+       "up": 0.0214
+      },
+      "R": {
+       "at": "chin",
+       "across": 0.3126,
+       "forward": 0.0441,
+       "up": 0.0115
+      }
+     }
     }
    ],
    "events": [

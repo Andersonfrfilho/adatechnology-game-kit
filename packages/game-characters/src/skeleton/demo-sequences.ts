@@ -1,3 +1,5 @@
+import { createHandReach } from './hand-targets'
+import type { HandReach, HandTargets } from './hand-targets'
 import type { Skeleton } from './skeleton'
 
 /**
@@ -19,6 +21,8 @@ export type SequenceKey = {
   readonly lids?: number
   /** A caption that holds until the next key that has one. */
   readonly label?: string
+  /** Where the wrists stand on the body's landmarks (`hand-targets.ts`): the arms' angles of the key are solved to them for each body when the sequence is compiled. */
+  readonly hands?: HandTargets
 }
 
 export type DemoSequence = {
@@ -220,8 +224,9 @@ export type CompiledSequence = {
   readonly lids: Float64Array
 }
 
-/** Resolves the `joint.axis` names to pose slots once; throws on a name the skeleton does not have. */
+/** Resolves the `joint.axis` names to pose slots once (throws on a name the skeleton does not have) and solves the arms of the keys that place the hands on the body (`SequenceKey.hands`). */
 export const compileSequence = (skeleton: Skeleton, source: DemoSequence): CompiledSequence => {
+  let hands: HandReach | undefined
   const poses = source.keys.map((k) => {
     const pose = new Float64Array(skeleton.poseSize)
     for (const [name, value] of Object.entries(k.angles)) {
@@ -233,6 +238,10 @@ export const compileSequence = (skeleton: Skeleton, source: DemoSequence): Compi
     }
     if (k.root) pose.set(k.root, 0)
     if (k.rootOfLeg) pose[1] = pose[1]! + k.rootOfLeg * skeleton.measures.hipHeight
+    if (k.hands) {
+      hands ??= createHandReach(skeleton)
+      hands.reach(pose, k.hands)
+    }
     return pose
   })
   return { sequence: source, times: Float64Array.from(source.keys.map((k) => k.t)), poses, lids: Float64Array.from(source.keys.map((k) => k.lids ?? 0)) }
