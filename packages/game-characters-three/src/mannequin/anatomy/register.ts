@@ -1,4 +1,4 @@
-import type { skeleton as pure } from '@adatechnology/game-characters'
+import { skeleton as pure } from '@adatechnology/game-characters'
 
 import type { AnatomyAsset, AnatomyGroup, AnatomyProfile, V3 } from './asset-types'
 
@@ -167,16 +167,25 @@ export const registerGroups = (skeleton: pure.Skeleton, asset: AnatomyAsset): Re
     const map = between(id, joint, origin, distal, [1, 0, 0])
     return { ...map, across_: acrossFixed !== undefined ? constant(acrossFixed) : both(knots('across')), forward_: { pos: knots('front'), neg: knots('back') } }
   }
-  // ---- the head: the BodyParts3D head (vertex to chin, glabella to the back of the head, breadth) to the body's, vertex and glabella in place
+  // ---- the head: the BodyParts3D head (vertex to chin, glabella to the back of the head, breadth) to the body's, vertex and glabella in place; under the glabella, the face to
+  // the body's face (faceLandmarksOf, head.ts): a child's face is smaller next to its cranium than an adult's, so the cranium's ratios would set the jaw and the cheekbones out of it
   const head = (): GroupMap => {
-    const r = group('skull').refs
-    const vertical = m.headHeight / (r.up! + r.down!)
-    const depth = m.headDepth / (r.front! + r.back!)
-    const breadth = m.headBreadth / 2 / r.across!
+    const r = (key: string): number => ref('skull', key)
+    const vertical = m.headHeight / (r('up') + r('down'))
+    const depth = m.headDepth / (r('front') + r('back'))
+    const breadth = m.headBreadth / 2 / r('across')
     const joint = at('head')
     // the BodyParts3D skull base lands where the vertex and the glabella put it: the body's head (head.ts) is an ellipsoid as deep in front of the joint as behind it
-    const origin: V3 = [0, joint[1] + m.headAboveJoint - r.up! * vertical, joint[2] + m.headDepth / 2 - r.front! * depth]
-    return { joint: 'head', origin, across: [1, 0, 0], along: [0, 1, 0], forward: [0, 0, 1], length: r.up!, across_: constant(breadth), along_: constant(vertical), forward_: constant(depth) }
+    const origin: V3 = [0, joint[1] + m.headAboveJoint - r('up') * vertical, joint[2] + m.headDepth / 2 - r('front') * depth]
+    const share = (key: string): number => r(key) / r('up')
+    // in front, at the height of each landmark of the BodyParts3D face, the depth that puts it at the body's (gnathion, subnasale, nasion); the cranium's from the glabella up
+    const face = pure.faceLandmarksOf(m)
+    const ahead = (key: string, z: number): readonly [number, number] => [share(`${key}Y`), (joint[2] + z - origin[2]) / r(`${key}Z`)]
+    const front: Knots = [ahead('gnathion', face.gnathion[1]), ahead('subnasale', face.subnasale[1]), ahead('nasion', face.nasion[1]), [share('glabellaY'), depth]]
+    // across, the face's sourced breadths where the body's head narrows to them (head.ts): the bigonial at the jaw's angle, the bizygomatic at the zygion; the head's from the glabella up
+    const F = S.head.face
+    const across: Knots = [[share('gonionY'), F.mandibular / 2 / r('gonionX')], [share('zygionY'), F.bizygomatic / 2 / r('zygionX')], [share('glabellaY'), breadth]]
+    return { joint: 'head', origin, across: [1, 0, 0], along: [0, 1, 0], forward: [0, 0, 1], length: r('up'), across_: both(across), along_: constant(vertical), forward_: { pos: front, neg: constant(depth).neg } }
   }
   const thorax = (() => {
     const map = trunk('thorax', 'thoracic', at('thoracic'), at('neck'), ['waist', 'underbust', 'chest'])

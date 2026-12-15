@@ -242,6 +242,29 @@ export const measureLandmarks = (parts: readonly Part[], pieces: ReadonlyMap<str
   const headBreadth = 2 * Math.max(...cranium.map((p) => Math.abs(p[0])))
   const glabella = Math.max(...headSkin.filter((p) => Math.abs(p[0]) < 0.015 && p[1] > headJoint[1] + 0.045 && p[1] < headJoint[1] + 0.075).map((p) => p[2]))
   const opisthocranion = Math.min(...cranium.filter((p) => Math.abs(p[0]) < 0.03).map((p) => p[2]))
+  // ---- the face's skin landmarks, the ones the kit draws its face from (faceLandmarksOf and head.ts: the K16S heights and depths, the bizygomatic and bigonial breadths)
+  // the midline's front profile: the front-most skin point of each 2 mm band of height, ahead of the head joint
+  const profile = headSkin
+    .filter((p) => Math.abs(p[0]) < 0.006 && p[2] > headJoint[2])
+    .reduce((bands, p) => {
+      const k = Math.round((p[1] - headJoint[1]) / 0.002)
+      if (!bands.has(k) || bands.get(k)![2] < p[2]) bands.set(k, p)
+      return bands
+    }, new Map<number, V3>())
+  const front = [...profile.values()]
+  const within = (from: number, to: number): V3[] => front.filter((p) => p[1] >= from && p[1] <= to)
+  const pronasale = extreme(within(headJoint[1] - 0.03, headJoint[1] + 0.05), FORWARD)
+  // the gnathion: the chin's front-most and lowest point (half-way round the chin, ahead and down), over the chin's bottom (under it the profile is the throat's)
+  const gnathion = extreme(within(chinSkin - 0.002, pronasale[1] - 0.03), [0, -Math.SQRT1_2, Math.SQRT1_2])
+  // the subnasale and the nasion: the deepest point of the profile right under the nose's tip and over it; the glabella: the front-most over the nasion
+  const subnasale = extreme(within(pronasale[1] - 0.02, pronasale[1] - 0.008), scale(FORWARD, -1))
+  const nasion = extreme(within(pronasale[1] + 0.03, headJoint[1] + 0.075), scale(FORWARD, -1))
+  const glabellaPoint = extreme(within(nasion[1], nasion[1] + 0.03), FORWARD)
+  // the zygion: the skin's widest point beside the zygomatic bone's most lateral one, ahead of the ear; the gonion: the skin's breadth over the mandible's angle
+  const zygomaticBone = extreme(pts('zygomatic'), LEFT)
+  const zygion = extreme(headSkin.filter((p) => Math.abs(p[1] - zygomaticBone[1]) < 0.005 && p[2] > zygomaticBone[2] - 0.025), LEFT)
+  const gonionBone = extreme(mandible.filter((p) => p[0] > 0), [0, -Math.SQRT1_2, -Math.SQRT1_2])
+  const gonion = extreme(headSkin.filter((p) => Math.abs(p[1] - gonionBone[1]) < 0.005 && Math.abs(p[2] - gonionBone[2]) < 0.01), LEFT)
 
   // ---- frames
   const limb = (origin: V3, distal: V3, acrossHint: V3, refs: Record<string, number>, points?: Record<string, V3>): GroupFrame => {
@@ -271,7 +294,25 @@ export const measureLandmarks = (parts: readonly Part[], pieces: ReadonlyMap<str
     across: LEFT,
     along: UP,
     forward: FORWARD,
-    refs: { up: vertex - headJoint[1], down: headJoint[1] - chinSkin, across: headBreadth / 2, front: glabella - headJoint[2], back: headJoint[2] - opisthocranion },
+    refs: {
+      up: vertex - headJoint[1],
+      down: headJoint[1] - chinSkin,
+      across: headBreadth / 2,
+      front: glabella - headJoint[2],
+      back: headJoint[2] - opisthocranion,
+      // the face (heights and depths from the head joint, half-breadths from the midline)
+      glabellaY: glabellaPoint[1] - headJoint[1],
+      nasionY: nasion[1] - headJoint[1],
+      nasionZ: nasion[2] - headJoint[2],
+      subnasaleY: subnasale[1] - headJoint[1],
+      subnasaleZ: subnasale[2] - headJoint[2],
+      gnathionY: gnathion[1] - headJoint[1],
+      gnathionZ: gnathion[2] - headJoint[2],
+      zygionY: zygion[1] - headJoint[1],
+      zygionX: zygion[0],
+      gonionY: gonion[1] - headJoint[1],
+      gonionX: gonion[0],
+    },
   })
   const fingerFrames = Object.fromEntries(
     FINGER_IDS.flatMap((f) => {

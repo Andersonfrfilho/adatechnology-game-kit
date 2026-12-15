@@ -23,7 +23,7 @@ Em 2026-12-15 o dono decidiu: anatomia real, não "parecida" (§1), com as malha
   No corpo, o mesmo referencial sai das juntas da pose de referência; ao longo, a razão dos comprimentos; através dos ossos longos, a razão da largura das pontas
   (`sections.joints`), **nunca maior que a razão da pele do membro** (`sections.<membro>` sobre o perfil da pele do BodyParts3D na mesma fração): o corpo magro guarda os ossos
   dentro dele; no tronco, a razão da pele em cada nível (`sections.torso`), **nunca maior que a do comprimento** (a gordura fica por fora das costelas); o dorso do pé pela altura
-  dos anéis da sola; a cabeça pela largura, altura e comprimento. Estatura, sexo, idade e compleição entram por essas medidas do corpo. Cada osso é filho rígido do nó da sua
+  dos anéis da sola; a cabeça pela largura, altura e comprimento, e a face pela face do corpo (`faceLandmarksOf`: profundidade do gnátio, do subnasal e do násio; larguras bizigomática e bigoníaca, K16S), cada uma na altura do ponto medido na pele do BodyParts3D. Estatura, sexo, idade e compleição entram por essas medidas do corpo. Cada osso é filho rígido do nó da sua
   junta (peso 1: custo zero por quadro); o rádio gira em torno do seu eixo de pronação com o ângulo do antebraço.
 - **Carga sob demanda**: o asset é um chunk separado (`import()`), carregado na primeira vez que um nível o mostra, e cada corpo monta as peças uma vez; `dispose` libera tudo
   (§8). `preloadAnatomy()` carrega antes (tela de carregamento, banco de custo).
@@ -42,8 +42,10 @@ entrada ficar maior que o necessário (a lista só diminui).
 
 - **Ombro**: a junta do ombro do kit fica na altura do acrômio (`shoulderHeight`), ~3,5 cm acima do centro glenoumeral anatômico, e a pele fecha 2 a 3 cm acima dela:
   acrômio e ponta da clavícula saem até 19 mm (escápula até 25 mm com o braço em movimento).
-- **Cabeça**: a pele da cabeça é um crânio lofado com nariz de elipsoides; a calvária sai 3 a 7 mm e a face adulta escalada numa criança sai até 15 mm (a face da criança é menor
-  em relação ao crânio). No BodyParts3D o occipício fica a 0,40 do comprimento da cabeça atrás dos côndilos; o kit estima 0,58 (`behindJoint`) e o desenho centra a cabeça na junta.
+- **Cabeça**: a pele da cabeça é um crânio lofado com nariz de elipsoides. Até o rosto por sexo e idade (#888) a face era escalada pelas razões do crânio e, na criança, saía
+  até 17 mm (mandíbula; maxila 16, nasal 14). Com a face registrada pelos pontos da face do corpo, maxila, nasal, mandíbula, vômer, lacrimal, concha e frontal ficam dentro da
+  tolerância; sobram o arco zigomático e o zigomático (5,5 mm), o occipital (4 mm) e o parietal, porque a altura da cabeça segue uma razão só do vértice ao queixo e esses pontos
+  caem alguns milímetros fora das alturas onde a cabeça do kit estreita. No BodyParts3D o occipício fica a 0,40 do comprimento da cabeça atrás dos côndilos; o kit estima 0,58 (`behindJoint`) e o desenho centra a cabeça na junta.
   A junta da cabeça do kit fica ~1,65 cm mais alta que os côndilos em relação ao queixo.
 - **Pescoço**: a base do pescoço do kit desce 7,9 cm de C7 à incisura; no BodyParts3D, 4,5 cm. A articulação esternoclavicular do kit fica ~4,4 cm acima da incisura.
 - **Pé**: o calcanhar lofado arredonda abaixo de `heelHeight`, onde a tuberosidade do calcâneo ainda está (sai até 11 mm); o tornozelo do corpo magro é fino em volta do tálus.
