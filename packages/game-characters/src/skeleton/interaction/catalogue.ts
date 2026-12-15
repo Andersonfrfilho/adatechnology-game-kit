@@ -185,8 +185,13 @@ const HUG_GAP = 0.03
 const HUG_SHOULDER_ABOVE = 0.12
 /** The arms open wide to the sides before they close around the partner, and open so again to let go: never forward through the partner standing close. */
 const hugOpen = { 'shoulderR.flexion': 30, 'shoulderL.flexion': 30, 'shoulderR.abduction': 80, 'shoulderL.abduction': 80, 'elbowR.flexion': 30, 'elbowL.flexion': 30 }
-/** The arms out to the sides, not yet forward: the way into `hugOpen` from the hanging arms and back. */
+/** The arms out to the sides, not yet forward: the way into `hugOpen` from the hanging arms. */
 const hugSide = { 'shoulderR.abduction': 60, 'shoulderL.abduction': 60, 'elbowR.flexion': 20, 'elbowL.flexion': 20 }
+/**
+ * Where the arms come to as they let go (owner, 2026-12-15: they never fling open): the hands slide off the partner's back toward its sides and shoulders, the elbows drop
+ * and the arms come down by the body's sides, out of the space between the two bodies still standing close (declared, from how people let go of a hug; no measured kinematics).
+ */
+const hugDown = { 'shoulderR.abduction': 12, 'shoulderL.abduction': 12, 'elbowR.flexion': 15, 'elbowL.flexion': 15 }
 /** The bend that lowers a body's shoulders: hips, knees and ankles (feet flat: the ankle takes the knee's bend less the hip's), and the trunk over them; `share` 0 to 1. */
 const bend = (share: number): Angles => ({
   'hipL.flexion': 50 * share,
@@ -278,17 +283,17 @@ const hugKeys = (self: Skeleton, partner: Skeleton): SequenceKey[] => {
   const full = stages[3]!
   // the head turns to its own left, so the two faces pass beside each other
   const head = { 'neck.twist': 28, 'head.twist': 10, 'neck.lateralFlexion': 6 }
-  // the arms open to the sides first and only then come forward, and let go out to the sides: a hand that swung forward from the hanging arm, or came back forward
-  // around a partner still standing close, would sweep through the partner
+  // the arms open to the sides first and only then come forward (a hand that swung forward from the hanging arm would sweep through the partner); they let go
+  // down, close to the body (`hugDown`): the staging carries each hand off the back past the partner's side or shoulder first
   const into = (from: number, to: number, arms: Angles): SequenceKey[] => stages.map((stage, k) => key(Math.round((from + ((to - from) * (k + 1)) / 4) * 1e4) / 1e4, mix(k === 0 ? hugSide : arms, stage.angles), { root: stage.root }))
-  const outOf = (from: number, to: number): SequenceKey[] => stages.slice(0, 3).reverse().map((stage, k) => key(Math.round((from + ((to - from) * (k + 1)) / 4) * 1e4) / 1e4, mix(hugSide, stage.angles), { root: stage.root }))
+  const outOf = (from: number, to: number): SequenceKey[] => stages.slice(0, 3).reverse().map((stage, k) => key(Math.round((from + ((to - from) * (k + 1)) / 4) * 1e4) / 1e4, mix(hugDown, stage.angles), { root: stage.root }))
   return [
     key(0, {}, { label: 'open' }),
     key(HUG.reach, {}),
     ...into(HUG.reach, HUG.hold - 0.3, hugOpen),
     key(HUG.hold, mix(hugOpen, full.angles, head), { label: 'embrace', root: full.root }),
     key(HUG.release, mix(hugOpen, full.angles, head), { label: 'release', root: full.root }),
-    key(HUG.end, mix(hugSide, full.angles), { root: full.root }),
+    key(HUG.end, mix(hugDown, full.angles), { root: full.root }),
     ...outOf(HUG.end, HUG.end + 0.4),
     key(HUG.end + 0.4, {}),
     key(HUG_DURATION, {}),

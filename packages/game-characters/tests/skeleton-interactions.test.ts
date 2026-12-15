@@ -80,6 +80,34 @@ describe('interactions between bodies: the contract', () => {
     expect(Math.hypot(withChild.root![0], withChild.root![2])).toBeGreaterThan(0)
   })
 
+  it('lets go of an embrace with the arms down by the body, never opening them wider than on the way in', () => {
+    const bodies = [skeletonOf(1.76, 'male', 30), skeletonOf(1.25, 'male', 8)]
+    const staged = interaction.stageInteraction(interaction.EMBRACE, bodies)
+    const window = interaction.EMBRACE.contacts[0]!.window
+    staged.participants.forEach((p, i) => {
+      const skeleton = p.skeleton
+      const slots = ['shoulderR', 'shoulderL'].map((id) => {
+        const j = skeleton.index.get(id)!
+        return skeleton.slot[j]! + skeleton.defs[j]!.axes.findIndex((axis) => axis.name === 'abduction')
+      })
+      const pose = pure.createPose(skeleton)
+      const peak = (from: number, to: number): number => {
+        let most = -Infinity
+        for (let t = from; t <= to; t += 1 / 60) {
+          pure.samplePose(staged.compiled[i]!, t, pose)
+          for (const slot of slots) most = Math.max(most, pose[slot]!)
+        }
+        return most
+      }
+      const reach = peak(window.reach, window.hold)
+      const release = peak(window.release, interaction.EMBRACE.duration)
+      // in degrees or radians alike: the release peak is not above the reach peak, and the arms end down by the body
+      expect(release, `body ${i}`).toBeLessThanOrEqual(reach + 1e-9)
+      pure.samplePose(staged.compiled[i]!, window.end, pose)
+      for (const slot of slots) expect(pose[slot]!, `body ${i} at the end of the release`).toBeLessThan(reach / 2)
+    })
+  })
+
   it('places a ring of bodies facing its centre, two of them face to face at the distance', () => {
     const [first, second] = interaction.ringPlacements(2, 1)
     expect(first).toMatchObject({ x: expect.closeTo(0, 9), z: expect.closeTo(-0.5, 9) })
