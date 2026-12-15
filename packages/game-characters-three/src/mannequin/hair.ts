@@ -48,10 +48,11 @@ const CUTS: Record<Exclude<HairStyle, 'none'>, Cut> = {
 /**
  * Ratios of the drawing: where the hairline sits (the front a share of the forehead above the brow, as the face's thirds put it; at the side just over the ear; at the
  * back the nape a share of the head height under the head joint), the gap between the scalp and the inside of the shell (2 mm, CLAUDE.md section 13), the columns and
- * rows of the shell, the azimuth from which the hair may fall (never in front of the face) and the tail's size.
+ * rows of the shell, the azimuth from which the hair may fall (never in front of the face), how tight the tie packs the gathered hair and the tail's length.
  */
 const HAIRLINE_OF_FOREHEAD = 0.38
-const TEMPLE_RISE = 0.03
+const TEMPLE_FROM = 0.1
+const NAPE_FROM = 0.86
 const OVER_EAR = 0.03
 const NAPE_BELOW_JOINT = 0.12
 const SCALP_GAP = 0.002
@@ -60,10 +61,11 @@ const ROWS = 22
 const FALL_FROM = 0.32 * Math.PI
 const FALL_FULL = 0.5 * Math.PI
 const LOCKS = 9
-const TAIL_RADIUS = 0.11
+const TAIL_PACK = 0.6
 const TAIL_LENGTH = 0.95
 const TAIL_RINGS = 12
 const TAIL_SEGMENTS = 12
+const TAIL_END_RINGS = 4
 const TAU = Math.PI * 2
 
 /** The ring of the head surface at height y (interpolated between the drawn rings; over the top ring, the crown closes as an ellipse to the top of the head). */
@@ -92,23 +94,20 @@ const ringAtOf = (rings: readonly Ring[], top: number) => {
 }
 
 /**
- * The hairline: its height at the azimuth `a` (0 the middle of the forehead, pi the nape). Across the forehead a share of the way from the brow to the top; the temple corner a
- * little higher; the sideburn down in front of the ear to the ear's middle; over the ear just above its top; behind it down to the nape, under the head joint.
+ * The hairline: its height at the azimuth `a` (0 the middle of the forehead, pi the nape). Across the forehead a share of the way from the brow to the top, then one smooth
+ * descent from the temple (TEMPLE_FROM of a half turn) over the top of the ear down to the nape under the head joint, level across the back of the neck (from NAPE_FROM), so the curve meets its mirror at the forehead and at the nape with no corner. The knots go one way only after the temple, so the monotone curve through them has no step and no corner (C1) all the way round.
  */
 const hairlineOf = (input: HairInput): ((a: number) => number) => {
   const h = input.height
   const front = input.brow + HAIRLINE_OF_FOREHEAD * (input.top - input.brow)
   const ear = input.ears[0] ?? { center: [input.semi[0], input.cy - input.semi[1] / 2, 0] as V3, semi: [0, 0.1 * h, 0.06 * h] as V3 }
-  // the ear's azimuth on the skull's ellipse, and how far around it reaches front and back
+  // the ear's azimuth on the skull's ellipse
   const earAt = Math.atan2(Math.abs(ear.center[0]) / input.semi[0], ear.center[2] / input.semi[2])
-  const earSpan = Math.atan2(ear.semi[2], input.semi[2])
-  const earTop = ear.center[1] + ear.semi[1]
+  const overEar = ear.center[1] + ear.semi[1] + OVER_EAR * h
   const nape = -NAPE_BELOW_JOINT * h
-  // the temple: the corner turns down to the brow's height and the sideburn runs down in front of the ear, so the hair edge there is nearly upright, as on a real head
-  const sideburnAt = Math.min(0.43 * Math.PI, earAt - earSpan - 0.03 * Math.PI)
   const curve = monotone(
-    [0, 0.25 * Math.PI, 0.36 * Math.PI, sideburnAt, earAt, earAt + earSpan + 0.08 * Math.PI, Math.PI],
-    [front, front + TEMPLE_RISE * h, input.brow, ear.center[1], earTop + OVER_EAR * h, Math.min(ear.center[1] - 0.6 * ear.semi[1], (earTop + nape) / 2), nape],
+    [0, TEMPLE_FROM * Math.PI, earAt, NAPE_FROM * Math.PI, Math.PI],
+    [front, front, overEar, nape, nape],
   )
   return (a: number): number => curve(Math.abs(Math.atan2(Math.sin(a), Math.cos(a))))
 }
@@ -184,6 +183,7 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
   // the two shells, column by column from the crown down to the end of the hair
   const outer: number[][] = []
   const inner: number[][] = []
+  let thicknessSum = 0
   for (let c = 0; c < COLUMNS; c++) {
     const a = (c / COLUMNS) * TAU
     const line = hairline(a)
@@ -202,6 +202,7 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
       const onScalp = Math.min(1, d / Math.max(1e-6, dLine))
       const below = d > dLine ? Math.min(1, (d - dLine) / Math.max(1e-6, dEnd - dLine)) : 0
       const thick = (cut.edge + (cut.thickness - cut.edge) * (1 - smooth((onScalp - 0.35) / 0.65))) * h * (below > 0 ? lock : 1)
+      thicknessSum += thick
       const o: [number, number, number] = [s[0] + n[0] * (SCALP_GAP + thick), s[1] + n[1] * (SCALP_GAP + thick), s[2] + n[2] * (SCALP_GAP + thick)]
       const i: [number, number, number] = [s[0] + n[0] * SCALP_GAP, s[1] + n[1] * SCALP_GAP, s[2] + n[2] * SCALP_GAP]
       if (cut.hang !== 0) {
@@ -240,47 +241,63 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
     const [oa, ob, ia, ib] = [outer[c]![ROWS - 1]!, outer[next]![ROWS - 1]!, inner[c]![ROWS - 1]!, inner[next]![ROWS - 1]!]
     indices.push(oa, ia, ob, ob, ia, ib)
   }
+  // the hairline as drawn: the outer shell's last row, in order round the head (the checks read it)
+  const at = (k: number): V3 => [positions[k * 3]!, positions[k * 3 + 1]!, positions[k * 3 + 2]!]
+  const drawnLine = outer.map((column) => at(column[ROWS - 1]!))
+  let tail: { gathered: number; root: number; end: number } | undefined
   if (cut.tail) {
-    // the tail: gathered at the back of the head a little under the middle of the skull, it leaves the shell backwards and then hangs
+    // the tail: all the hair of the shell gathered at the back, a little under the middle of the skull. Its section is the hair it gathers: the shell's mean thickness
+    // times the length of the hairline it comes from (TAIL_PACK for the strands pressed by the tie), so its girth comes from the cut, not from a size of its own
+    const perimeter = drawnLine.reduce((sum, p, k) => sum + Math.hypot(...([0, 1, 2].map((i) => p[i]! - drawnLine[(k + 1) % drawnLine.length]![i]!) as [number, number, number])), 0)
+    const gathered = (thicknessSum / (COLUMNS * ROWS)) * perimeter * TAIL_PACK
+    const r0 = Math.sqrt(gathered / Math.PI)
     const ky = input.cy - 0.2 * semiH
     const ks = surface(Math.PI, ky)
     const kn = normal(Math.PI, dOf(ky))
-    const r0 = TAIL_RADIUS * h
     const base: V3 = [0, ky + kn[1] * (SCALP_GAP + cut.thickness * h), ks[2] + kn[2] * (SCALP_GAP + cut.thickness * h)]
-    const ringsStart = positions.length / 3
+    const length = TAIL_LENGTH * h
+    // the centre line: out from the head over the first part, then down under its own weight
+    const centre = (t: number): [number, number] => [base[1] - length * t ** 1.3, base[2] - r0 * (0.6 + 0.7 * smooth(t / 0.3))]
+    // the girth: pressed at the tie, the full gathered section along the tail, a little less at the end where the strands thin out; then a round end
+    const girth = (t: number): number => r0 * (t === 0 ? 0.85 : (1 + 0.12 * Math.sin(Math.PI * Math.min(1, t * 1.6))) * (1 - 0.2 * t * t))
+    const profile: { y: number; z: number; r: number }[] = []
     for (let k = 0; k <= TAIL_RINGS; k++) {
       const t = k / TAIL_RINGS
-      // the centre line: out from the head over the first part, then down under its own weight
-      const out = r0 * (0.4 + 0.6 * smooth(t / 0.3))
-      const y = base[1] - TAIL_LENGTH * h * t ** 1.3
-      const radius = r0 * (k === 0 ? 0.55 : (0.75 + 0.45 * Math.sin(Math.PI * Math.min(1, t * 1.4))) * (1 - 0.55 * t * t))
+      const [y, z] = centre(t)
+      profile.push({ y, z, r: girth(t) })
+    }
+    const last = profile[profile.length - 1]!
+    for (let k = 1; k < TAIL_END_RINGS; k++) {
+      const theta = (k / TAIL_END_RINGS) * (Math.PI / 2)
+      profile.push({ y: last.y - last.r * Math.sin(theta), z: last.z, r: last.r * Math.cos(theta) })
+    }
+    const ringsStart = positions.length / 3
+    for (const ring of profile) {
       for (let s = 0; s < TAIL_SEGMENTS; s++) {
         const phi = (s / TAIL_SEGMENTS) * TAU
-        push([radius * Math.sin(phi), y, base[2] - out + radius * Math.cos(phi)])
+        push([ring.r * Math.sin(phi), ring.y, ring.z + ring.r * Math.cos(phi)])
       }
     }
-    for (let k = 0; k < TAIL_RINGS; k++) {
+    for (let k = 0; k < profile.length - 1; k++) {
       for (let s = 0; s < TAIL_SEGMENTS; s++) {
         const a = ringsStart + k * TAIL_SEGMENTS + s
         const b = ringsStart + k * TAIL_SEGMENTS + ((s + 1) % TAIL_SEGMENTS)
-        const c = a + TAIL_SEGMENTS
-        const d = b + TAIL_SEGMENTS
-        indices.push(a, c, b, b, c, d)
+        indices.push(a, a + TAIL_SEGMENTS, b, b, a + TAIL_SEGMENTS, b + TAIL_SEGMENTS)
       }
     }
-    // the top of the tail closed where it leaves the shell, the end drawn to a tip
-    const centre = push([0, base[1], base[2] - 0.4 * r0])
-    for (let s = 0; s < TAIL_SEGMENTS; s++) indices.push(centre, ringsStart + s, ringsStart + ((s + 1) % TAIL_SEGMENTS))
-    const tip = push([0, base[1] - TAIL_LENGTH * h - 0.03 * h, base[2] - r0])
-    for (let s = 0; s < TAIL_SEGMENTS; s++) {
-      const a = ringsStart + TAIL_RINGS * TAIL_SEGMENTS + s
-      const b = ringsStart + TAIL_RINGS * TAIL_SEGMENTS + ((s + 1) % TAIL_SEGMENTS)
-      indices.push(a, tip, b)
-    }
+    // the top of the tail closed where it leaves the shell, the round end closed at its lowest point
+    const top = push([0, profile[0]!.y, profile[0]!.z])
+    for (let s = 0; s < TAIL_SEGMENTS; s++) indices.push(top, ringsStart + s, ringsStart + ((s + 1) % TAIL_SEGMENTS))
+    const lastRing = ringsStart + (profile.length - 1) * TAIL_SEGMENTS
+    const tip = push([0, last.y - last.r, last.z])
+    for (let s = 0; s < TAIL_SEGMENTS; s++) indices.push(lastRing + s, tip, lastRing + ((s + 1) % TAIL_SEGMENTS))
+    tail = { gathered, root: profile[0]!.r, end: last.r }
   }
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   geometry.setIndex(indices)
   geometry.computeVertexNormals()
+  geometry.userData.hairline = drawnLine
+  if (tail) geometry.userData.tail = tail
   return geometry
 }

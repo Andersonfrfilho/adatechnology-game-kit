@@ -20,6 +20,8 @@ const BODIES = [
   { name: 'short thin F', stature: 1.4, sex: 'female', age: 30, build: 0.75 },
 ] as const
 const STYLES = HAIR_STYLES.filter((style) => style !== 'none')
+/** The most the hairline may turn between two samples (degrees): a smooth curve over the shell's columns turns far less; a step or a notch turns more. */
+const MAX_TURN = 35
 
 /** How far a point is outside the head surface at its height: above 1 outside, below 1 inside (the ring's superellipse, interpolated like the loft). */
 const outsideHead = (rings: readonly Ring[], p: THREE.Vector3): number => {
@@ -84,6 +86,31 @@ describe('mannequin hair', () => {
           if (Math.abs(p.x) < eye.x + 0.06 * h) expect(p.z, `${style}: vertex ${k} over the face`).toBeLessThan(0)
         }
       }
+      // the hairline is one smooth curve round the head: between consecutive samples the boundary turns by a bounded angle (no step, no notch at the ear)
+      if (style === 'short' || style === 'tied') {
+        const line = mesh.geometry.userData.hairline as [number, number, number][]
+        for (let k = 0; k < line.length; k++) {
+          const [p0, p1, p2] = [line[k]!, line[(k + 1) % line.length]!, line[(k + 2) % line.length]!].map((v) => new THREE.Vector3(...v))
+          const turn = p1!.clone().sub(p0!).angleTo(p2!.clone().sub(p1!))
+          expect(turn, `${style}: the hairline turns ${((turn * 180) / Math.PI).toFixed(0)} degrees at sample ${k + 1}`).toBeLessThan((MAX_TURN * Math.PI) / 180)
+        }
+      }
+      // the tail keeps the girth of the hair it gathers (the hairline's length times a shell at least 2 mm thick) and ends round, not in a point
+      if (style === 'tied') {
+        const tail = mesh.geometry.userData.tail as { gathered: number; root: number; end: number }
+        const line = mesh.geometry.userData.hairline as [number, number, number][]
+        const perimeter = line.reduce((sum, p, k) => sum + new THREE.Vector3(...p).distanceTo(new THREE.Vector3(...line[(k + 1) % line.length]!)), 0)
+        expect(tail.gathered).toBeGreaterThan(perimeter * 0.002)
+        const gatheredRadius = Math.sqrt(tail.gathered / Math.PI)
+        expect(tail.root, 'the tie presses the gathered hair, it does not make it a cord').toBeGreaterThan(0.75 * gatheredRadius)
+        expect(tail.end, 'the tail ends blunt, most of its girth kept').toBeGreaterThan(0.6 * gatheredRadius)
+        // and the mesh really is that thick at its end: the lowest ring of full girth, measured on the vertices under the head
+        let lowest = Infinity
+        for (let k = 0; k < position.count; k++) lowest = Math.min(lowest, position.getY(k))
+        let width = 0
+        for (let k = 0; k < position.count; k++) if (position.getY(k) < lowest + tail.end) width = Math.max(width, Math.abs(position.getX(k)))
+        expect(width, 'the tail end is round, with its girth near the bottom').toBeGreaterThan(0.5 * tail.end)
+      }
       // volume over the crown
       expect(highest - m.headAboveJoint, style).toBeGreaterThan(0.02 * h)
       // the cuts that fall hang below the mouth, the long one down to the shoulders
@@ -98,10 +125,10 @@ describe('mannequin hair', () => {
       for (let polar = 0; polar <= 8; polar++) {
         for (let k = 0; k < 16; k++) {
           const a = (k / 16) * Math.PI * 2
-          // over the forehead only above the hairline (up to 40 degrees from the top), over the temples down to the brows, over the ears down to their top, behind them down
+          // over the forehead only above the hairline (up to 40 degrees from the top), over the temples down to just above the brows, over the ears down to a little above their top, behind them down
           // to the level of the head joint
           const down = (y: number): number => Math.PI / 2 - Math.atan2(y - cy, m.headBreadth / 2)
-          const reach = Math.cos(a) > 0.5 ? Math.PI / 4.5 : Math.cos(a) > 0.25 ? down(brow.y) : Math.cos(a) > -0.5 ? down(earTop) : Math.PI / 2 + Math.atan2(cy, m.headDepth / 2)
+          const reach = Math.cos(a) > 0.5 ? Math.PI / 4.5 : Math.cos(a) > 0.25 ? down(brow.y + 0.06 * h) : Math.cos(a) > -0.5 ? down(earTop + 0.08 * h) : Math.PI / 2 + Math.atan2(cy, m.headDepth / 2)
           const theta = (polar / 8) * reach
           const dir = new THREE.Vector3(Math.sin(theta) * Math.sin(a), Math.cos(theta), Math.sin(theta) * Math.cos(a)).normalize()
           ray.set(from, dir)
