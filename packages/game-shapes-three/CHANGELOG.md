@@ -1,5 +1,12 @@
 # @adatechnology/game-shapes-three
 
+## 0.6.1
+
+### Patch Changes
+
+- Updated dependencies [cf70d61]
+  - @adatechnology/game-shapes@0.6.0
+
 ## 0.6.0
 
 ### Minor Changes

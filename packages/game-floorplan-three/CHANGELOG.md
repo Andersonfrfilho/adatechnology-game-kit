@@ -1,5 +1,45 @@
 # @adatechnology/game-floorplan-three
 
+## 15.0.0
+
+### Minor Changes
+
+- 73e0afe: Portões do lote com mecanismo e apoio de verdade.
+
+  - Cada portão declara do que depende e cai quando isso cai: o de pedestre nas dobradiças, o basculante nos dois pilares, o de correr no trilho e na guia do pilar.
+  - O basculante tem o automatizador de fuso: motor no pilar, fuso que gira, porca e braço que puxam a folha; contrapesos com cabo de aço e roldana nos dois montantes.
+  - Folhas de aço com quadro em tubo, travessas e lambri; fechadura, puxadores e terceira dobradiça no de pedestre. Ferragens, motores e trilho são peças de aço próprias.
+  - O encaixe do portão de correr fica igual nos dois lados e encosta na ponta da folha.
+
+### Patch Changes
+
+- 622e172: Portões: furo de bala na folha (chapa e tubo de 1,5 mm, antes um bloco de aço da profundidade da caixa) com a saída na última face desenhada, e nenhum colisor de portão, automatizador ou folha que caiu continua parando quem anda.
+- 4e78996: Portões do lote passáveis e pendurados nos pilares do muro.
+
+  - O portão basculante tem no mínimo 2,25 m até o eixo (`lotGateLeafHeight`) e aberto fica deitado no alto: passa uma pessoa em pé e os carros e picapes da frota.
+  - O portão de correr perde a viga sobre o vão e o poste que atravessava a folha; onde a folha não tem lado livre (cruzaria o portão de pedestre, mesmo fechada) ele é construído basculante (`lotGateModel`).
+  - Os dois lados de cada portão são pilares da estrutura (`lot_column_gate_*`), com broca e chapim; o `gate_post` que era desenhado em volta do pilar do muro saiu.
+  - A cinta do muro é rebocada como o muro (aparecia como uma faixa cinza sob o chapim).
+  - Sem frota de veículos, o carro da planta não é desenhado e agora também não colide.
+  - O toco de muro que cabia inteiro dentro do pilar do portão deixou de existir, então a numeração das cintas (`lot_bond_beam_*`) muda nos lotes que tinham esse toco.
+
+- 27b8380: Marcas de tiro (bugs-rua R34, R35). game-destruction: a cratera da face nua diz a face em que está (`normal` do `spall` de camada -1) e tem o tamanho da cratera que o tiro abre numa unidade (`craterAcross`: 6 cm pistola, 10 cm fuzil), não 22 cm. game-destruction-three: cratera e lasca de reboco irregulares (contornos compartilhados `crater-look.ts`, girados, esticados e dimensionados pelo tiro, nada criado por tiro em face plana), com a borda de material novo e o fundo escuro; o furo em alvenaria e concreto é irregular; a cratera no concreto ou tijolo sob o reboco que a casa desenha também é desenhada; marca sem face desenhada perto não é desenhada (nada no ar ao lado da peça); a mancha perto da borda encolhe até ficar na face; `reseatMarks` leva para o tijolo as marcas do reboco que caiu, ou as tira quando nada fica atrás. game-floorplan-three: o recorte da casa chama `reseatMarks` depois de pintar o recorte.
+- 18dae89: Toda porta deixa uma pessoa passar. O vão na alvenaria é de no mínimo 0,80 m (`DOOR_MIN_OPENING`: folha de 70 cm mais o batente); com 0,70 m sobravam 0,60 m entre os marcos para um corpo de 0,64 m, e não se entrava no banheiro. A porta deixou de tirar a altura de um guarda-corpo na mesma linha de parede (saía com 0,95 m, com uma faixa de parede atravessada no vão), e um vão de guarda-corpo (a escada da varanda) não ganha mais batente nem folha. No estado abandonado, casa apertada volta a ter as duas manchas de sangue. O layout do Visor de casas 3D (`visorLayout`) mantém as portas do time.
+- Updated dependencies [4e78996]
+- Updated dependencies [27b8380]
+- Updated dependencies [18dae89]
+- Updated dependencies [9438fb1]
+- Updated dependencies [c1a17be]
+  - @adatechnology/game-floorplan-structure@7.0.0
+  - @adatechnology/game-destruction@0.46.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-floorplan@0.8.0
+  - @adatechnology/game-urban@1.1.0
+  - @adatechnology/game-props3d@1.0.2
+  - @adatechnology/game-shapes-three@0.6.1
+  - @adatechnology/game-floorplan-residential@11.0.0
+  - @adatechnology/game-floorplan-interactables@18.0.0
+
 ## 14.2.0
 
 ### Minor Changes

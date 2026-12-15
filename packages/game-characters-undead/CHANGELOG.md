@@ -1,5 +1,13 @@
 # @adatechnology/game-characters-undead
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [7604642]
+- Updated dependencies [de8c3e4]
+  - @adatechnology/game-characters@0.4.0
+
 ## 0.4.0
 
 ### Minor Changes

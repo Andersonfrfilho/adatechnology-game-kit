@@ -1,5 +1,14 @@
 # @adatechnology/game-vehicles
 
+## 0.14.7
+
+### Patch Changes
+
+- 2eea6a3: O raio do veículo (`surfaceRay`) encontra a porta que a explosão quebrou: a pele dela que ainda está na carroceria e a peça solta depois que sai do carro. Antes o segundo tiro do M32 (e qualquer tiro, granada ou foguete) atravessava a porta ainda desenhada.
+- Updated dependencies [27b8380]
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-shapes-three@0.6.1
+
 ## 0.14.6
 
 ### Patch Changes

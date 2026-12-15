@@ -1,5 +1,13 @@
 # @adatechnology/game-terrain
 
+## 0.9.28
+
+### Patch Changes
+
+- ece2677: Destroços do terreno e pesos sobre armadura sem alocação por quadro: a camada de destroços escreve matriz e cor direto nos vetores da instância, o passo dos destroços e o peso sobre as barras não usam `Math.hypot` nem listas novas, e um peso parado não marca o trecho do terreno para ser desenhado de novo.
+- Updated dependencies [27b8380]
+  - @adatechnology/game-contracts@0.62.1
+
 ## 0.9.27
 
 ### Patch Changes

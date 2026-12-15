@@ -1,5 +1,17 @@
 # @adatechnology/game-vehicles-three
 
+## 0.20.2
+
+### Patch Changes
+
+- Updated dependencies [cf70d61]
+- Updated dependencies [27b8380]
+- Updated dependencies [2eea6a3]
+  - @adatechnology/game-shapes@0.6.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-vehicles@0.14.7
+  - @adatechnology/game-shapes-three@0.6.1
+
 ## 0.20.1
 
 ### Patch Changes

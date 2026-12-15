@@ -1,5 +1,28 @@
 # @adatechnology/game-floorplan-structure
 
+## 7.0.0
+
+### Minor Changes
+
+- 4e78996: Portões do lote passáveis e pendurados nos pilares do muro.
+
+  - O portão basculante tem no mínimo 2,25 m até o eixo (`lotGateLeafHeight`) e aberto fica deitado no alto: passa uma pessoa em pé e os carros e picapes da frota.
+  - O portão de correr perde a viga sobre o vão e o poste que atravessava a folha; onde a folha não tem lado livre (cruzaria o portão de pedestre, mesmo fechada) ele é construído basculante (`lotGateModel`).
+  - Os dois lados de cada portão são pilares da estrutura (`lot_column_gate_*`), com broca e chapim; o `gate_post` que era desenhado em volta do pilar do muro saiu.
+  - A cinta do muro é rebocada como o muro (aparecia como uma faixa cinza sob o chapim).
+  - Sem frota de veículos, o carro da planta não é desenhado e agora também não colide.
+  - O toco de muro que cabia inteiro dentro do pilar do portão deixou de existir, então a numeração das cintas (`lot_bond_beam_*`) muda nos lotes que tinham esse toco.
+
+### Patch Changes
+
+- 9438fb1: A drain that has to cross under a slab no longer settles for the nearest shaft when there is no way across from it clear of the furniture: a shaft about as near (within 1 m) with a clear way is taken instead.
+- Updated dependencies [27b8380]
+- Updated dependencies [18dae89]
+- Updated dependencies [c1a17be]
+  - @adatechnology/game-destruction@0.46.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-floorplan@0.8.0
+
 ## 6.6.0
 
 ### Minor Changes
