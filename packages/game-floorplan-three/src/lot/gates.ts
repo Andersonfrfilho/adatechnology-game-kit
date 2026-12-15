@@ -131,12 +131,12 @@ export function installLotGates(K: Kernel, shared: Shared): void {
           bx('metal', Math.min(x - outward * 0.09, x + outward * 0.022), high - 0.015, z - 0.016, Math.max(x - outward * 0.09, x + outward * 0.022), high + 0.015, z + 0.016, 0x3a3a3e);
           bx('metal', x - outward * 0.09, high - 0.03, v + sd * 0.027, x - outward * 0.084, high + 0.03, z, 0x3a3a3e);
           cursor.group = group;
-          // the upright bolted to the pillar's face, the lug the piston stands on and, on an automatic gate, the motor with its cover under it
+          // the upright bolted to the pillar's face, the lug the piston stands on and, on side b, the motor with its cover under it (the pistons are the opener)
           fixedTo(x, () => {
             const face = (d0: number, d1: number, u0: number, y0: number, u1: number, y1: number, color: Hex, mat = 'metal'): void => bx(mat, u0, y0, Math.min(v + sd * d0, v + sd * d1), u1, y1, Math.max(v + sd * d0, v + sd * d1), color);
             face(0.1, 0.112, x - 0.03, 0.02, x + 0.028, h - 0.03, 0x4a4a4e);
             face(0.112, 0.165, x - 0.027, low - 0.05, x + 0.025, low - 0.002, 0x3a3a3e);
-            if (auto && side === 'b') {
+            if (side === 'b') {
               face(0.112, 0.2, x - 0.024, low - 0.34, x + 0.11, low - 0.075, 0xc8c8c4);
               face(0.112, 0.206, x - 0.03, low - 0.075, x + 0.116, low - 0.055, 0x4a4a4e);
               face(0.2, 0.204, x + 0.06, low - 0.13, x + 0.09, low - 0.1, 0xff5a3a, 'emissive');

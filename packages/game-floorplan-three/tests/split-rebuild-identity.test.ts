@@ -64,8 +64,8 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // and when each gate came to declare what it hangs on, with its pistons, track and fittings as pieces of the lot (other joints)
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, '19e223efda675dbf18cf4de969cc2e36485740c6f50c6af652be503220214f16'],
-    ['sobrado', 2, '53a06d7a5028dbcabb64f9d7383c316570fa9262f36d299e8760be23817b44a8'],
+    ['single_storey_a', 1, '20581d100cebe5a61baebd09f41732c0e60ed11dfdbe8bec5713d0fed160f54b'],
+    ['sobrado', 2, 'b64cdc981e27a4710321c8059eee10d282069b1d38b7299984af8879a9d5d3bf'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)
