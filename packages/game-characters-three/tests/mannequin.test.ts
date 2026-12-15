@@ -252,6 +252,7 @@ describe('mannequin skin from the sections', () => {
     }
     const box = new THREE.Box3()
     const size = new THREE.Vector3()
+    const point = new THREE.Vector3()
     let checked = 0
     mannequin.root.traverse((object) => {
       const name = object.name
@@ -259,7 +260,20 @@ describe('mannequin skin from the sections', () => {
       const id = name.slice('joint:'.length).replace(/[LR]$/, '')
       const limit = beside[id]
       if (!limit) return
-      box.setFromObject(object).getSize(size)
+      // read in the frame of the part beside it, as its sections are: a hinge laid along an axis the arm's rest abduction tilts (skeleton.ts) is turned back to the table's axis
+      const i = skeleton.index.get(name.slice('joint:'.length))!
+      const def = skeleton.defs[i]!
+      const back = new THREE.Quaternion()
+      if (def.axes.length === 1) back.setFromUnitVectors(new THREE.Vector3(skeleton.axis[i * 9]!, skeleton.axis[i * 9 + 1]!, skeleton.axis[i * 9 + 2]!), new THREE.Vector3(...def.axes[0]!.axis))
+      box.makeEmpty()
+      object.updateWorldMatrix(true, true)
+      object.traverse((piece) => {
+        const geometry = (piece as THREE.Mesh).geometry as THREE.BufferGeometry | undefined
+        if (!geometry) return
+        const position = geometry.getAttribute('position')
+        for (let v = 0; v < position.count; v++) box.expandByPoint(point.fromBufferAttribute(position, v).applyMatrix4(piece.matrixWorld).applyQuaternion(back))
+      })
+      box.getSize(size)
       expect(size.x, `${name} across`).toBeLessThanOrEqual(limit.x + 1e-6)
       expect(size.z, `${name} front-back`).toBeLessThanOrEqual(limit.z + 1e-6)
       checked++
