@@ -2,7 +2,7 @@ import { ANTHROPOMETRY_REFERENCE, skeleton as pure } from '@adatechnology/game-c
 import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableModule } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
-import { createMannequin, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from '../mannequin'
+import { BODY_LEVELS, createMannequin, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from '../mannequin'
 import type { HairStyle, Mannequin } from '../mannequin'
 import { jointReachOf, rowCentres } from './mannequin-layout'
 import { rankedRatiosOf } from './ranked-ratios'
@@ -62,8 +62,8 @@ const BOARD_BEHIND = 0.9
 const BOARD_HEIGHT = 3.4
 
 const TEXT = {
-  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', body: 'Body on the stage', hair: 'Hair', speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time' },
-  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', body: 'Corpo no palco', hair: 'Cabelo', speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência' },
+  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Skin', skin_translucent: 'Translucent skin', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time' },
+  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Pele', skin_translucent: 'Pele translúcida', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência' },
 } as const
 
 export type MannequinTestOptions = {
@@ -96,6 +96,8 @@ export type MannequinTestModule = TestableModule & {
   arrange(ids: readonly MannequinBodyId[], spacing: number, labels?: boolean): void
   /** Puts the whole row back where the area laid it: every body shown at its own place, spaced by its reach, with its label. */
   resetRow(): void
+  /** Sets the body level (an index of `BODY_LEVELS`: skin, translucent skin, skeleton) on the stage and the row. */
+  setLevel(level: number): void
   /** Hides or shows the heads (with the face and hair) of the row bodies and of the stage body. */
   setHeadsVisible(visible: boolean): void
   /** Turns both hips of every row body by the given angles (degrees, the skeleton's hip slots); zero for both is the rest pose. */
@@ -121,7 +123,7 @@ export type MannequinTestModule = TestableModule & {
 export function createMannequinTestModule(options: MannequinTestOptions = {}): MannequinTestModule {
   const MANNEQUIN_ROW = mannequinRowOf(options.child)
   const text = TEXT[(options.locale ?? 'pt-BR') as keyof typeof TEXT] ?? TEXT['pt-BR']
-  const settings = { sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, speed: 1, time: 0, paused: false }
+  const settings = { sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, level: 0, speed: 1, time: 0, paused: false }
   let host: ModuleHost | null = null
   let stage: Mannequin | null = null
   let stageSkeleton: pure.Skeleton | null = null
@@ -175,6 +177,12 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     const flags = layerFlags()
     for (const mannequin of [...row, ...(stage ? [stage] : [])]) mannequin.setLayers(flags)
     applyGrazing()
+  }
+
+  /** The body level of the slider (`BODY_LEVELS`, in order) on every body of the bench: the row's and the stage's. */
+  const levelId = (): string => BODY_LEVELS[Math.round(settings.level)]!.id
+  const applyLevel = (): void => {
+    for (const mannequin of [...row, ...(stage ? [stage] : [])]) mannequin.setLevel(levelId())
   }
 
   /** What the grazing layers changed, to put back: the room's lights' intensities and the sun's position, intensity and aim. */
@@ -302,6 +310,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     compiled = pure.compileSequence(stageSkeleton, animationById(stageSkeleton, settings.sequence))
     settings.time = 0
     applyLayers()
+    applyLevel()
   }
 
   const step = (dt: number): void => {
@@ -349,6 +358,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         settings.hair = String(value) as HairStyle
         stage?.setHair(settings.hair)
         return
+      case 'level':
+        settings.level = Number(value)
+        return applyLevel()
       case 'speed':
         settings.speed = Number(value)
         return
@@ -393,12 +405,14 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       { kind: 'choice', id: 'sequence', name: text.sequence, options: animationOptions(categoryOf('walk')), default: 'walk' },
       choice('body', text.body, MANNEQUIN_ROW.map((entry) => entry.id), 'average_m'),
       { kind: 'choice', id: 'hair', name: text.hair, options: hairOptions(bodyOf(settings.body)), default: settings.hair },
+      { kind: 'number', id: 'level', name: text.level, min: 0, max: BODY_LEVELS.length - 1, step: 1, default: 0 },
       { kind: 'number', id: 'speed', name: text.speed, min: 0, max: 3, step: 0.25, default: 1 },
       { kind: 'action', id: 'restart', name: 'restart' },
     ],
     layers: (): ModuleLayer[] => (['axes', 'centre_of_mass', 'support', 'trails', 'grazing_side', 'grazing_top'] as const).map((id) => ({ id, name: text[id], default: false })),
     metrics: (): ModuleMetric[] => [
       { id: 'time', name: text.time, unit: 's', digits: 2, read: () => settings.time },
+      { id: 'level_name', name: text.level_name, read: () => text.levels[levelId() as keyof typeof text.levels] ?? levelId() },
       { id: 'caption', name: text.caption, read: () => caption },
     ],
     seek(seconds: number) {
@@ -449,6 +463,10 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         rowLabels[i]!.visible = true
         rowLabels[i]!.position.x = rowX[i]!
       })
+    },
+    setLevel(level) {
+      settings.level = level
+      applyLevel()
     },
     setHeadsVisible(visible) {
       for (const mannequin of [...row, ...(stage ? [stage] : [])]) for (const id of ['head', 'jaw', 'eyeL', 'eyeR']) mannequin.nodes.get(id)!.visible = visible
@@ -536,6 +554,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       label.renderOrder = 30
       scene.add(label)
       buildStage(THREE, scene)
+      applyLevel()
       const stopChange = lent.bench?.onChange(onChange)
       const stopFrame = lent.onFrame((dt) => {
         step(dt)

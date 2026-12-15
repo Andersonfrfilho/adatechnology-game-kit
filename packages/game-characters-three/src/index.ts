@@ -115,5 +115,5 @@ export type {
   RestPose,
   StanceDef,
 } from './first-person/types'
-export { CHILD_UP_TO_AGE, HAIR_CUTS, HAIR_STYLES, LAYER_COLORS, MANNEQUIN_COLORS, NO_LAYERS, createMannequin, createReadingLayers, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from './mannequin'
-export type { HairAnchor, HairCut, HairStyle, HairWearer, LayerColors, Mannequin, MannequinColors, MannequinOptions, ReadingLayers, ReadingLayersHandle } from './mannequin'
+export { BODY_LEVELS, CHILD_UP_TO_AGE, HAIR_CUTS, HAIR_STYLES, LAYER_COLORS, MANNEQUIN_COLORS, NO_LAYERS, createMannequin, createReadingLayers, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from './mannequin'
+export type { BodyLevel, BoneInfo, HairAnchor, HairCut, HairStyle, HairWearer, LayerColors, Mannequin, MannequinColors, MannequinOptions, ReadingLayers, ReadingLayersHandle } from './mannequin'
