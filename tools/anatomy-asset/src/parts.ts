@@ -186,13 +186,13 @@ export const SKIN = { file: 'FJ2810', name: 'Skin' } as const
 
 /**
  * A muscle: a piece of BodyParts3D 4.0's IS-A tree (`isa`, its left file, the "M" twin of the right one), or of release 3.0 (2011, `bp3`) for the four 4.0 does not have
- * (latissimus dorsi, rectus abdominis, masseter, temporalis; the same body meshed again, brought into 4.0 by the bones both have, align.ts). `chain` is the run of groups it spans,
- * from one end to the other: each vertex is placed and skinned between two consecutive groups of it, by where it lies along the muscle (pack.ts), so the muscle bends with the
- * joints it crosses instead of riding one of them.
+ * (latissimus dorsi, rectus abdominis, masseter, temporalis; the same body meshed again, brought into 4.0 by the bones both have, align.ts). `chain` is the groups whose bones
+ * it springs from, runs over and inserts on: each vertex is placed and skinned between two of them (pack.ts: the two whose bones it lies nearest, or for a muscle of the trunk
+ * alone the spine's levels along it, `chain` then in order from one end to the other), so the muscle bends with the joints it crosses instead of riding one of them.
  */
 export type MusclePart = Part & { readonly source: 'isa' | 'bp3'; readonly chain: readonly GroupId[] }
 
-/** The phalanges of the four fingers, where the long flexors' and extensor's tendons run to: each tendon goes with the finger it lies on. */
+/** The phalanges of the four fingers, where the long flexors' and extensor's tendons run to: each tendon goes with the finger it lies on (the superficial flexor's to the middle phalanges). */
 const FINGER_GROUPS: readonly GroupId[] = (['index', 'middle', 'ring', 'little'] as const).flatMap((f) => (['Proximal', 'Middle', 'Distal'] as const).map((s): GroupId => `${f}${s}`))
 const muscle = (id: string, file: string, name: string, chain: readonly GroupId[], source: 'isa' | 'bp3' = 'isa'): MusclePart => ({
   id,
@@ -228,7 +228,7 @@ export const MUSCLES: readonly MusclePart[] = [
   muscle('flexor_carpi_radialis', 'FJ1496M', 'Left flexor carpi radialis', ['humerus', 'radius', 'hand']),
   muscle('flexor_carpi_ulnaris_humeral', 'FJ1473M', 'Humeral head of left flexor carpi ulnaris', ['humerus', 'ulna', 'hand']),
   muscle('flexor_carpi_ulnaris_ulnar', 'FJ1518M', 'Ulnar head of left flexor carpi ulnaris', ['ulna', 'hand']),
-  muscle('flexor_digitorum_superficialis', 'FJ1475M', 'Left flexor digitorum superficialis', ['humerus', 'radius', 'hand', ...FINGER_GROUPS]),
+  muscle('flexor_digitorum_superficialis', 'FJ1475M', 'Left flexor digitorum superficialis', ['humerus', 'ulna', 'radius', 'hand', ...FINGER_GROUPS.filter((g) => !g.endsWith('Distal'))]),
   muscle('flexor_digitorum_profundus', 'FJ1497M', 'Left flexor digitorum profundus', ['ulna', 'hand', ...FINGER_GROUPS]),
   muscle('extensor_carpi_radialis_longus', 'FJ1490M', 'Left extensor carpi radialis longus', ['humerus', 'radius', 'hand']),
   muscle('extensor_carpi_radialis_brevis', 'FJ1489M', 'Left extensor carpi radialis brevis', ['humerus', 'radius', 'hand']),
@@ -246,8 +246,8 @@ export const MUSCLES: readonly MusclePart[] = [
   muscle('rhomboid_major', 'FJ1536M', 'Left rhomboid major', ['thorax', 'girdle']),
   muscle('rhomboid_minor', 'FJ1537M', 'Left rhomboid minor', ['thorax', 'girdle']),
   muscle('levator_scapulae', 'FJ1532M', 'Left levator scapulae', ['neck', 'girdle']),
-  muscle('latissimus_dorsi', 'FMA13359', 'left latissimus dorsi', ['lumbar', 'thorax', 'humerus'], 'bp3'),
-  muscle('sternocleidomastoid', 'FJ1573', 'Left sternocleidomastoid', ['thorax', 'neck', 'skull']),
+  muscle('latissimus_dorsi', 'FMA13359', 'left latissimus dorsi', ['pelvis', 'lumbar', 'thorax', 'humerus'], 'bp3'),
+  muscle('sternocleidomastoid', 'FJ1573', 'Left sternocleidomastoid', ['thorax', 'girdle', 'neck', 'skull']),
   muscle('splenius_capitis', 'FJ1545M', 'Left splenius capitis', ['thorax', 'neck', 'skull']),
   // ---- the jaw
   muscle('masseter_superficial', 'FMA49002', 'superficial part of left masseter', ['skull', 'mandible'], 'bp3'),

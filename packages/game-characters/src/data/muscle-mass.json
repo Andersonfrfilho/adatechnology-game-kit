@@ -8,8 +8,8 @@
     "quote": "Men had significantly (P < 0.001) more SM in comparison to women in both absolute terms (33.0 vs. 21.0 kg) and relative to body mass (38.4 vs. 30.6%). The gender differences were greater in the upper (40%) than lower (33%) body (P < 0.01).",
     "muscleKg": { "male": 33.0, "female": 21.0 },
     "shareOfBodyMass": { "male": 0.384, "female": 0.306 },
-    "maleOverFemale": { "upper": 1.4, "lower": 1.33 },
-    "reason": "The kit's woman is already a smaller body (her skeleton and her limbs scale by her own measures), so the factor is her muscle per kilogram of body against the man's, region by region: the region's muscle ratio (1 / maleOverFemale) over the ratio of the two body masses (muscleKg / shareOfBodyMass: 85.9 kg and 68.6 kg). Upper body: the arm and the forearm; lower body: the thigh and the leg."
+    "femaleShortfall": { "upper": 0.4, "lower": 0.33 },
+    "reason": "The kit's woman is already a smaller body (her skeleton and her limbs scale by her own measures), so the factor is her muscle per kilogram of body against the man's, region by region: the region's muscle ratio over the ratio of the two body masses (muscleKg / shareOfBodyMass: 85.9 kg and 68.6 kg). The 40% and 33% are how much less muscle the women have (her muscle is 1 - femaleShortfall of his, region by region): read as his over hers (1.40, 1.33) they would give her at least 33.0 / 1.40 = 23.6 kg, against the 21.0 kg of the same abstract; read as her shortfall they give 33.0 x (1 - 0.33 to 0.40) = 19.8 to 22.1 kg, which holds it. Upper body: the arm and the forearm; lower body: the thigh and the leg."
   },
   "age": {
     "source": "Mitchell WK, Williams J, Atherton P, Larvin M, Lund J, Narici M (2012). Sarcopenia, dynapenia, and the impact of advancing age on human skeletal muscle size and strength; a quantitative review. Front Physiol 3:260. doi:10.3389/fphys.2012.00260, PMC3429036 (full text, read 2026-12-15 from NCBI E-utilities)",

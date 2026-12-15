@@ -31,6 +31,9 @@ const REQUIRED = [
 
 const muscleMesh = (root: THREE.Object3D): THREE.Mesh | undefined => anatomyMeshes(root).find((mesh) => (mesh.userData.anatomy as AnatomyMeshInfo).layer === 'muscle')
 const musclePieces = (root: THREE.Object3D): DrawnPiece[] => drawnPieces(root).filter((piece) => (piece.mesh.userData.anatomy as AnatomyMeshInfo).layer === 'muscle')
+/** A muscle vertex this near a bone of its chain at rest is on it (an origin or an insertion), and must stay within ATTACHED_MOVE_MM of that bone point in every pose. */
+const ATTACHED = 0.003
+const ATTACHED_MOVE_MM = 15
 const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 describe('anatomy: the muscle level', () => {
@@ -144,7 +147,7 @@ describe('anatomy: the muscle level', () => {
     const muscles = musclePieces(mannequin.root)
     const p = new THREE.Vector3()
     /** Each muscle's vertices (a sample) with, for each, the bone vertex of its chain's groups nearest at rest: as the joints move, the two must keep their distance. */
-    type Tie = { readonly key: string; readonly muscle: DrawnPiece; readonly bone: DrawnPiece[]; readonly pairs: [number, number, number, number][] }
+    type Tie = { readonly key: string; readonly muscle: DrawnPiece; readonly bone: DrawnPiece[]; readonly pairs: [number, number, number, number][]; readonly attached: [number, number, number, number][] }
     const world = (piece: DrawnPiece, v: number, out: THREE.Vector3): THREE.Vector3 => out.fromBufferAttribute(piece.mesh.geometry.getAttribute('position'), v).applyMatrix4(piece.mesh.matrixWorld)
     applyPose(skeleton, mannequin, REST)
     const q = new THREE.Vector3()
@@ -154,8 +157,10 @@ describe('anatomy: the muscle level', () => {
       const side = muscle.key.slice(-1)
       const own = bones.filter((bone) => groups.has(groupOf.get(bone.id)!) && (!/[LR]$/.test(bone.key) || bone.key.endsWith(side) || !source.sided))
       const pairs: [number, number, number, number][] = []
+      const attached: [number, number, number, number][] = []
       const step = Math.max(1, Math.floor(muscle.vertices.length / 40))
-      for (let k = 0; k < muscle.vertices.length; k += step) {
+      // every vertex is looked at for its attachments, a sample of them for the mean
+      for (let k = 0; k < muscle.vertices.length; k++) {
         world(muscle, muscle.vertices[k]!, p)
         let best = Infinity
         let pick: [number, number] = [0, 0]
@@ -168,9 +173,11 @@ describe('anatomy: the muscle level', () => {
             }
           }
         })
-        pairs.push([muscle.vertices[k]!, pick[0], pick[1], Math.sqrt(best)])
+        const pair: [number, number, number, number] = [muscle.vertices[k]!, pick[0], pick[1], Math.sqrt(best)]
+        if (k % step === 0) pairs.push(pair)
+        if (pair[3] < ATTACHED) attached.push(pair)
       }
-      return { key: muscle.key, muscle, bone: own, pairs }
+      return { key: muscle.key, muscle, bone: own, pairs, attached }
     })
     const off: string[] = []
     let worst = 0
@@ -179,7 +186,12 @@ describe('anatomy: the muscle level', () => {
       for (const tie of ties) {
         let sum = 0
         for (const [v, b, w, rest] of tie.pairs) sum += Math.abs(world(tie.muscle, v, p).distanceTo(world(tie.bone[b]!, w, q)) - rest)
+        // a vertex on its bone at rest (an origin or an insertion) stays on it, point by point: the mean would hide the olecranon turning with the radius
+        let attached = 0
+        for (const [v, b, w, rest] of tie.attached) attached = Math.max(attached, Math.abs(world(tie.muscle, v, p).distanceTo(world(tie.bone[b]!, w, q)) - rest))
         const mean = (sum / tie.pairs.length) * 1000
+        if (attached * 1000 > ATTACHED_MOVE_MM) off.push(`${tie.key} ${poseName(at)}: a point attached to its bone moved ${(attached * 1000).toFixed(1)} mm off it`)
+        if (process.env.ANATOMY_PROBE === '1') console.log(`${tie.key} ${poseName(at)} attached ${(attached * 1000).toFixed(1)}`)
         worst = Math.max(worst, mean)
         // a muscle on the wrong joint drifts by centimetres off its bone (measured: the adductor magnus skinned along its axis, its ischial origin with the femur, 5 cm in
         // the walk; the forearm's flexors on the humerus alone would leave the radius by some 10 cm as the elbow bends); a small muscle across the bend (the anconeus) moves
@@ -252,7 +264,10 @@ describe('anatomy: the muscle level', () => {
     }
     if (process.env.UPDATE_ANATOMY_LEDGER === '1') {
       const current = JSON.parse(readFileSync(LEDGER, 'utf8')) as Record<string, unknown>
-      writeFileSync(LEDGER, `${JSON.stringify({ ...current, zFighting: { ...ledger, hits: Object.fromEntries(Object.entries(measured).filter(([, n]) => n > 0)) } }, null, 2)}\n`)
+      // the ledger only goes down: a count is lowered to the measure, never raised, and no new pose comes in (ANATOMY_LEDGER_SEED=1 only for the first recording)
+      const seed = process.env.ANATOMY_LEDGER_SEED === '1'
+      const hits = seed ? Object.fromEntries(Object.entries(measured).filter(([, n]) => n > 0)) : Object.fromEntries(Object.entries(ledger.hits).map(([at, n]) => [at, Math.min(n, measured[at] ?? 0)]).filter(([, n]) => (n as number) > 0))
+      writeFileSync(LEDGER, `${JSON.stringify({ ...current, zFighting: { ...ledger, hits } }, null, 2)}\n`)
     }
     expect(where, 'flush faces beyond the ledger').toEqual([])
     const stale = Object.entries(ledger.hits).filter(([at, n]) => (measured[at] ?? 0) < n).map(([at, n]) => `${at}: ledger ${n}, measured ${measured[at] ?? 0}`)

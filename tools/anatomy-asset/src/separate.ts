@@ -1,17 +1,18 @@
 /**
  * BodyParts3D models the sheet muscles lying on each other (the latissimus dorsi over the teres major, the trapezius over the latissimus, the rhomboids on the splenius, the two
  * heads of the flexor carpi ulnaris along their seam) and some of them folding onto themselves: faces in the same plane, facing the same way, over each other, which flicker
- * (CLAUDE.md §13). The rule is that the detail goes in: of two such faces the one behind (along their normal) is pushed `GAP` into the body, its vertices along its inward normal.
+ * (CLAUDE.md §13). The rule is that the detail goes in: of two such faces the one behind (along their normal) is pushed `GAP` (2 mm) into the body, its vertices along its inward normal.
  */
 import { dominantAxis, overlapOfTriangles, projectTriangle } from '../../../packages/game-shapes/src/coincident-geometry.ts'
 import type { Vec3 } from '../../../packages/game-shapes/src/coincident-geometry.ts'
 
-export const GAP = 0.002
 /**
- * Two faces nearer than this along their normal, facing the same way within `FACING`, and over each other by `MIN_AREA`, are flush: a margin over the game's depth precision at
- * 30 m (1.07 mm, game-shapes' GAME_DEPTH_PRECISION), as each body's registration scales the gap a little.
+ * The gap the face behind is pushed to, and the band within which two faces count as flush, in BodyParts3D's body (a margin over the game's depth precision at 30 m, 1.07 mm,
+ * game-shapes' GAME_DEPTH_PRECISION). Measured: 4 mm, to outlast the registration's scale on a child, parts no more on the grid than 2 mm (the longer pushes bring new faces flush).
  */
-const FLUSH = 0.002
+export const GAP = 0.002
+/** Two faces nearer than `FLUSH` along their normal, facing the same way within `FACING`, and over each other by `MIN_AREA`, are flush. */
+const FLUSH = GAP
 const FACING = Math.cos((15 * Math.PI) / 180)
 const MIN_AREA = 1e-6
 const CELL = 0.02

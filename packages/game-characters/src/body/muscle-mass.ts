@@ -17,9 +17,9 @@ const clamp01 = (x: number): number => Math.max(0, Math.min(1, x))
 
 /** Muscle per kilogram of body of a woman over a man's, in the upper or the lower body (Janssen 2000, the abstract's numbers; see muscle-mass.json `sex.reason`). */
 const femaleMassOf = (upper: boolean): number => {
-  const { muscleKg, shareOfBodyMass, maleOverFemale } = table.sex
+  const { muscleKg, shareOfBodyMass, femaleShortfall } = table.sex
   const bodyMass = muscleKg.female / shareOfBodyMass.female / (muscleKg.male / shareOfBodyMass.male)
-  return 1 / (upper ? maleOverFemale.upper : maleOverFemale.lower) / bodyMass
+  return (1 - (upper ? femaleShortfall.upper : femaleShortfall.lower)) / bodyMass
 }
 
 /** The muscle left at `age` of its peak (Mitchell 2012's rates from Janssen's onset). */

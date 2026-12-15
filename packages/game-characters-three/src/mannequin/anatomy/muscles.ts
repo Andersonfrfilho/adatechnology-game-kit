@@ -27,8 +27,11 @@ export type MusclesBuilt = {
 
 const QUANT = 65535
 const rightOf = (joint: string): string => (joint.endsWith('L') ? `${joint.slice(0, -1)}R` : joint)
-/** The joint whose node a group's muscle vertices move with: the forearm's twist joint for the forearm (its skin hangs there: the muscles turn with the hand), else the group's. */
-const skinJointOf = (group: string, map: GroupMap): string => (group === 'ulna' || group === 'radius' ? 'forearmL' : map.joint)
+/**
+ * The joint a group's muscle vertices move with: the radius's the forearm's twist joint (the radius turns about the ulna with the hand, as the forearm's skin does), every other
+ * group's its own (the ulna's the elbow: the ulna does not turn in pronation, so the triceps's insertion on the olecranon stays where it is).
+ */
+const skinJointOf = (group: string, map: GroupMap): string => (group === 'radius' ? 'forearmL' : map.joint)
 
 export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy): MusclesBuilt => {
   const { asset, data } = loaded
@@ -123,7 +126,7 @@ export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
   geometry.setAttribute('position', position)
   geometry.setIndex(positions.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(indices, 1) : new THREE.Uint16BufferAttribute(indices, 1))
   geometry.computeVertexNormals()
-  const normal = geometry.getAttribute('position') === position ? (geometry.getAttribute('normal') as THREE_NS.BufferAttribute) : undefined
+  const normal = geometry.getAttribute('normal') as THREE_NS.BufferAttribute | undefined
   if (!normal) throw new Error('anatomy: the muscles have no normals')
   normal.setUsage(THREE.DynamicDrawUsage)
   const restPositions = Float32Array.from(position.array as Float32Array)

@@ -158,10 +158,48 @@ const nearestSharesOf = (points: readonly V3[], chain: readonly GroupId[], cloud
 }
 /** A vertex's skin: the two groups of the chain it moves with (indices into the chain) and the weight of the second. */
 type Skin = readonly [number, number, number]
+/**
+ * How far about a vertex its skin is averaged (a drawing choice): both faces of a thin sheet (the serratus, the rhomboids, the sternocleidomastoid, a few millimetres thick) and
+ * the vertices next to each other along a seam between two groups get the same blend, so the two groups' maps, which scale differently, move them together and never fold the
+ * sheet onto itself (faces folded flush flicker, §13).
+ */
+const SMOOTH = 0.008
+const smoothSkins = (points: readonly V3[], skins: readonly Skin[], groups: number): Skin[] => {
+  const cell = (p: V3): string => `${Math.floor(p[0] / SMOOTH)},${Math.floor(p[1] / SMOOTH)},${Math.floor(p[2] / SMOOTH)}`
+  const grid = new Map<string, number[]>()
+  points.forEach((p, i) => {
+    const key = cell(p)
+    const list = grid.get(key)
+    if (list) list.push(i)
+    else grid.set(key, [i])
+  })
+  const weights = new Float64Array(groups)
+  return points.map((p): Skin => {
+    weights.fill(0)
+    const [cx, cy, cz] = p.map((x) => Math.floor(x / SMOOTH)) as [number, number, number]
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dz = -1; dz <= 1; dz++)
+          for (const j of grid.get(`${cx + dx},${cy + dy},${cz + dz}`) ?? []) {
+            const q = points[j]!
+            const d = Math.sqrt((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2)
+            if (d >= SMOOTH) continue
+            const near = 1 - d / SMOOTH
+            const [a, b, w] = skins[j]!
+            weights[a] = weights[a]! + near * (1 - w)
+            weights[b] = weights[b]! + near * w
+          }
+    const order = Array.from(weights.keys()).sort((x, y) => weights[y]! - weights[x]!)
+    const [first, second] = [order[0]!, order[1]!]
+    const sum = weights[first]! + weights[second]!
+    return weights[second]! > 0 ? [first, second, weights[second]! / sum] : [first, first, 0]
+  })
+}
 const sharesOf = (positions: Float64Array, chain: readonly GroupId[], landmarks: Landmarks, clouds: ReadonlyMap<GroupId, readonly V3[]>): Skin[] => {
   const points: V3[] = []
   for (let i = 0; i < positions.length; i += 3) points.push([positions[i]!, positions[i + 1]!, positions[i + 2]!])
-  return chain.every((g) => AXIAL.has(g)) ? axisSharesOf(points, chain, landmarks) : nearestSharesOf(points, chain, clouds)
+  const skins = chain.every((g) => AXIAL.has(g)) ? axisSharesOf(points, chain, landmarks) : nearestSharesOf(points, chain, clouds)
+  return smoothSkins(points, skins, chain.length)
 }
 /** The rigid change from the coordinates of frame `from` to those of frame `to`. */
 const linkOf = (group: GroupId, from: GroupFrame, to: GroupFrame): AnatomyChainLink => {
@@ -179,7 +217,6 @@ const turnForearm = (positions: Float64Array, landmarks: Landmarks): void => {
   }
 }
 const FOREARM = /^(ulna|radius|hand)$/
-const FOREARM_BONES: ReadonlySet<GroupId> = new Set(['ulna', 'radius'])
 
 export type PackInput = { readonly parts: readonly Part[]; readonly pieces: ReadonlyMap<string, ObjMesh>; readonly landmarks: Landmarks; readonly out: string }
 
@@ -191,17 +228,14 @@ export const packAsset = async ({ parts, pieces, landmarks, out }: PackInput) =>
       return [layer, budgetOf(own.map((p) => ({ triangles: pieces.get(p.id)!.indices.length / 3, copies: p.sided ? 2 : 1 })), LAYER_BUDGET[layer])]
     }),
   )
-  // the bones of each group, as the muscles' shares measure them (the forearm's two bones are one: both hang from the forearm, ulna and radius alike)
+  // the bones of each group, as the muscles' shares measure them (the ulna and the radius apart: the ulna stays with the elbow, the radius turns about it with the hand)
   const clouds = new Map<GroupId, V3[]>()
   for (const part of parts) {
     if (part.layer !== 'bone') continue
     const positions = landmarks.moved.get(part.id) ?? pieces.get(part.id)!.positions
-    const groups: readonly GroupId[] = FOREARM_BONES.has(part.group) ? [...FOREARM_BONES] : [part.group]
-    for (const group of groups) {
-      const cloud = clouds.get(group) ?? []
-      for (let i = 0; i < positions.length; i += 3) cloud.push([positions[i]!, positions[i + 1]!, positions[i + 2]!])
-      clouds.set(group, cloud)
-    }
+    const cloud = clouds.get(part.group) ?? []
+    for (let i = 0; i < positions.length; i += 3) cloud.push([positions[i]!, positions[i + 1]!, positions[i + 2]!])
+    clouds.set(part.group, cloud)
   }
   /** A piece's source points where it lies, moved off the midline and from the rims, the forearm's muscles turned to the kit's neutral forearm. */
   const sourceOf = (part: Part): Float64Array => {

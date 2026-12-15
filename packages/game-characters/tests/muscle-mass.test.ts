@@ -12,9 +12,12 @@ describe('muscle mass by sex, age and muscularity (spec 027, muscles level)', ()
     const woman = muscleScaleOf({ sex: 'female', age: 30, muscularity: 'medium' })
     expect(woman.upperArm).toBeLessThan(woman.thigh)
     expect(woman.thigh).toBeLessThan(1)
-    // the mass factors from the abstract's numbers: (1 / 1.40) / (68.63 / 85.94) = 0.894 and (1 / 1.33) / 0.7986 = 0.941, the radius their square roots
-    expect(woman.upperArm ** 2).toBeCloseTo(0.8944, 3)
-    expect(woman.thigh ** 2).toBeCloseTo(0.9415, 3)
+    // the mass factors from the abstract's numbers: (1 - 0.40) / (68.63 / 85.94) = 0.751 and (1 - 0.33) / 0.7986 = 0.839, the radius their square roots
+    expect(woman.upperArm ** 2).toBeCloseTo(0.7513, 3)
+    expect(woman.thigh ** 2).toBeCloseTo(0.839, 3)
+    // read so, the shortfalls hold the abstract's total: her 21.0 kg lies between his 33.0 kg less 40% and less 33%
+    expect(33.0 * (1 - table.sex.femaleShortfall.upper)).toBeLessThan(table.sex.muscleKg.female)
+    expect(33.0 * (1 - table.sex.femaleShortfall.lower)).toBeGreaterThan(table.sex.muscleKg.female)
   })
 
   it('loses muscle from the end of the fifth decade at Mitchell 2012\'s rates, faster from 75', () => {

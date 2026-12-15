@@ -78,8 +78,8 @@ andando, por nível e corpo).
   `posição + R (p0 − referência)` de cada junta, com a posição e a orientação posadas da junta: é o mesmo movimento que o nó dá aos ossos, sem deslocamento fixo. O
   ombro que descer no esqueleto leva os músculos junto. Uma malha para o corpo todo (uma chamada de desenho), CPU, buffers feitos uma vez (`anatomy/muscles.ts`).
 - **Espessura.** Nos membros, a seção do músculo em volta do osso é a do osso vezes o fator de músculo do corpo (`muscleScaleOf` em `game-characters`, dados em
-  `muscle-mass.json`), limitada pela pele do membro: sexo por Janssen et al. 2000 (33,0 contra 21,0 kg; 38,4 % contra 30,6 % da massa; diferença 40 % maior em cima e
-  33 % embaixo), idade pela taxa de Mitchell et al. 2012 (PMC3429036: "The median of values of rate of loss reported across studies is 0.47% per year in men and 0.37%
+  `muscle-mass.json`), limitada pela pele do membro: sexo por Janssen et al. 2000 (33,0 contra 21,0 kg; 38,4 % contra 30,6 % da massa; a mulher com 40 % a menos em cima e 33 % a menos
+  embaixo, o que fecha os 21,0 kg), idade pela taxa de Mitchell et al. 2012 (PMC3429036: "The median of values of rate of loss reported across studies is 0.47% per year in men and 0.37%
   per year in women", e 0,80–0,98 %/ano nos homens e 0,64–0,70 %/ano nas mulheres aos 75) a partir do fim da quinta década (Janssen), e musculatura pelas
   circunferências de força já gravadas no kit. O fator multiplica o raio (raiz da massa: a massa é seção vezes comprimento).
 
