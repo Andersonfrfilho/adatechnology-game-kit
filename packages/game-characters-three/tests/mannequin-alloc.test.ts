@@ -33,7 +33,8 @@ describe('mannequin apply allocates nothing per frame', () => {
     const posed = createPosedSkeleton(skeleton)
     // the poses are sampled before the measure: the frame is only pose -> apply
     const poses: Float64Array[] = []
-    for (const id of ['walk', 'run', 'legs', 'side_split']) {
+    // blink_jaw: the jaw's skin bends on the CPU while the mouth is open
+    for (const id of ['walk', 'run', 'legs', 'side_split', 'blink_jaw']) {
       const sequence = DEMO_SEQUENCES.find((s) => s.id === id)!
       const compiled = compileSequence(skeleton, sequence)
       for (let f = 0; f < 16; f++) {

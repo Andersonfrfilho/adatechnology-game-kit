@@ -34,7 +34,9 @@ export const createKit = (THREE: Three, colors: MannequinColors) => {
   const material = (key: ColorKey): THREE_NS.MeshStandardMaterial => {
     let found = materials.get(key)
     if (!found) {
-      found = new THREE.MeshStandardMaterial({ color: colors[key], roughness: 0.7, metalness: 0 })
+      // the dark is drawn from both sides: it is the mouth's cavity, whose front folds as the jaw opens (a face turned over would be a hole into the head), and the
+      // spine joints' cores, closed and inside the trunk (their back faces are hidden behind their front ones)
+      found = new THREE.MeshStandardMaterial({ color: colors[key], roughness: 0.7, metalness: 0, side: key === 'dark' ? THREE.DoubleSide : THREE.FrontSide })
       materials.set(key, found)
     }
     return found

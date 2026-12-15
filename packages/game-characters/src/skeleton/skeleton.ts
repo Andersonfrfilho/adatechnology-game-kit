@@ -36,6 +36,8 @@ export type Skeleton = {
   readonly sole: Sole
   /** The sole's rings of both sides flattened for `poseSkeleton`, `SUPPORT_STRIDE` numbers each, in the joint's frame: joint index, centre (3), the two half axes of the ring (3 + 3). */
   readonly support: Float64Array
+  /** The glide of a hinge joint at the end of its range, in the parent's frame (3 per joint, zero for most): added to its offset times the square of the angle's share of the range (the jaw's condyle). */
+  readonly glide: Float64Array
 }
 
 /** The world state of a posed skeleton, allocated once (`createPosedSkeleton`) and rewritten by every `poseSkeleton`. */
@@ -124,8 +126,11 @@ const hangingReferenceOf = (def: JointDef, m: BodyMeasures): Vec => {
     case 'neck':
       return [0, m.cervicaleHeight, 0]
     case 'head':
-    case 'jaw':
       return [0, m.headJointHeight, 0]
+    case 'jaw': {
+      const [, y, z] = jawJointOf(m)
+      return [0, m.headJointHeight + y, z]
+    }
     case 'eye':
       return [(e.interocular.value * H * s) / 2, m.eyeHeight, e.eyeForwardOfHeadHeight.value * m.headHeight]
     case 'clavicle':
@@ -156,6 +161,35 @@ const hangingReferenceOf = (def: JointDef, m: BodyMeasures): Vec => {
   }
 }
 
+/**
+ * The jaw's joint, the temporomandibular joint, from the head joint (the skull base) in the reference pose: the condyle at the ear canal's height above the chin, in front of
+ * the tragion by `condyleForwardOfHeadHeight`; the tragion lies the cited tragion-gnathion depth (`face.lowerDepth`) from the chin point. Before it was the head joint itself,
+ * and the jaw swung about the back of the skull, the chin back into the neck.
+ */
+export const jawJointOf = (m: BodyMeasures): Vec => {
+  const e = estimates.fractions
+  const chinY = m.headAboveJoint - m.headHeight
+  const chinZ = e.chinForwardOfHeadHeight.value * m.headHeight
+  const up = e.headLandmarksAboveChin.earCanal * m.headHeight
+  const tragionZ = chinZ - Math.sqrt(Math.max(0, m.sections.head.face.lowerDepth ** 2 - up ** 2))
+  return [0, chinY + up, tragionZ + e.jawJoint.condyleForwardOfHeadHeight * m.headHeight]
+}
+
+/**
+ * The forward glide of the condyle at the jaw's full opening, in the head's frame: the share of the incisal point's displacement that rotation does not explain
+ * (`rotationShare`), the incisal point at the mouth (`stomionOfLowerFace` of subnasale-gnathion above the chin). `poseSkeleton` adds it times the square of the opening's share.
+ */
+const jawGlideOf = (m: BodyMeasures, maxDeg: number): Vec => {
+  const e = estimates.fractions
+  const [, y, z] = jawJointOf(m)
+  const chinY = m.headAboveJoint - m.headHeight
+  const chinZ = e.chinForwardOfHeadHeight.value * m.headHeight
+  const face = m.sections.head.face
+  const incisal = Math.hypot(chinY + e.jawJoint.stomionOfLowerFace * (face.height - face.noseLength) - y, chinZ - z)
+  const rotation = 2 * incisal * Math.sin((maxDeg * Math.PI) / 360)
+  return [0, 0, rotation * (1 / e.jawJoint.rotationShare - 1)]
+}
+
 /** Tips of the terminal segments, from the joint, in the reference pose. */
 const tipOf = (def: JointDef, m: BodyMeasures): Vec | undefined => {
   const e = estimates.fractions
@@ -166,8 +200,10 @@ const tipOf = (def: JointDef, m: BodyMeasures): Vec | undefined => {
   switch (def.base) {
     case 'head':
       return [0, m.headAboveJoint, 0]
-    case 'jaw':
-      return [0, m.headAboveJoint - m.headHeight, e.chinForwardOfHeadHeight.value * m.headHeight]
+    case 'jaw': {
+      const [, y, z] = jawJointOf(m)
+      return [0, m.headAboveJoint - m.headHeight - y, e.chinForwardOfHeadHeight.value * m.headHeight - z]
+    }
     case 'eye':
       return [0, 0, e.eyeRadius.value * m.stature]
     case 'thumbIP':
@@ -230,7 +266,10 @@ export const buildSkeleton = (measures: BodyMeasures): Skeleton => {
     const r = sole.pin.diameter / 2
     for (const end of [-1, 1]) rows.push(toes, sign * sole.pin.cx + (end * sole.pin.length) / 2, 0, 0, 0, r, 0, 0, 0, r)
   }
-  return { measures, defs, count, index, parent, children, reference, offset, endOffset, slot, slotCount, poseSize: next, axis, min, max, sole, support: Float64Array.from(rows) }
+  const glide = new Float64Array(count * 3)
+  const jaw = index.get('jaw')
+  if (jaw !== undefined) glide.set(jawGlideOf(measures, max[jaw * 3]!), jaw * 3)
+  return { measures, defs, count, index, parent, children, reference, offset, endOffset, slot, slotCount, poseSize: next, axis, min, max, sole, support: Float64Array.from(rows), glide }
 }
 
 export const SUPPORT_STRIDE = 10
@@ -320,7 +359,7 @@ const clampTo = (value: number, low: number, high: number): number => (value < l
  * to say so; none does yet. Returns how many angles were clamped. No allocation.
  */
 export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedSkeleton, stand = true): number => {
-  const { count, parent, offset, endOffset, slot, slotCount, axis, min, max, reference } = skeleton
+  const { count, parent, offset, endOffset, slot, slotCount, axis, min, max, reference, glide } = skeleton
   const { position, orientation, end, angles, clamped } = out
   clamped.fill(0)
   let clampedCount = 0
@@ -406,7 +445,10 @@ export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedS
       position[i * 3 + 2] = reference[i * 3 + 2]! + pose[2]!
     } else {
       multiply(orientation, orientation, p * 4, LOCAL, 0, i * 4)
-      rotateAdd(position, i * 3, orientation, p * 4, offset[i * 3]!, offset[i * 3 + 1]!, offset[i * 3 + 2]!, position[p * 3]!, position[p * 3 + 1]!, position[p * 3 + 2]!)
+      // a hinge that glides (the jaw's condyle) moves its joint along the glide by the square of the angle's share of the range
+      const share = !ball && max[i * 3]! > 0 ? angles[at]! / max[i * 3]! : 0
+      const g = share * share
+      rotateAdd(position, i * 3, orientation, p * 4, offset[i * 3]! + glide[i * 3]! * g, offset[i * 3 + 1]! + glide[i * 3 + 1]! * g, offset[i * 3 + 2]! + glide[i * 3 + 2]! * g, position[p * 3]!, position[p * 3 + 1]!, position[p * 3 + 2]!)
     }
     rotateAdd(end, i * 3, orientation, i * 4, endOffset[i * 3]!, endOffset[i * 3 + 1]!, endOffset[i * 3 + 2]!, position[i * 3]!, position[i * 3 + 1]!, position[i * 3 + 2]!)
   }

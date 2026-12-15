@@ -182,7 +182,7 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
     key(1.5, {}),
     key(1.65, {}, { lids: 1 }),
     key(1.8, {}, { lids: 0 }),
-    key(2.4, { 'jaw.opening': 40 }, { label: 'jaw open' }),
+    key(2.4, { 'jaw.opening': 33 }, { label: 'jaw open' }),
     key(3.6, {}),
     key(4.2, { 'eyeL.elevation': 15, 'eyeR.elevation': 15, 'eyeL.adduction': 25, 'eyeR.adduction': -30 }, { label: 'eyes' }),
     key(5.4, { 'eyeL.elevation': -20, 'eyeR.elevation': -20, 'eyeL.adduction': -25, 'eyeR.adduction': 25 }),

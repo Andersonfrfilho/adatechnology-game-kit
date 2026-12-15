@@ -58,7 +58,13 @@
       "reason": "eye centre in front of the head joint as a share of head height; no opened source"
     },
     "eyeRadius": {"value": 0.0068, "reason": "globe radius as a share of stature; no opened source"},
-    "chinForwardOfHeadHeight": {"value": 0.45, "reason": "chin in front of the jaw joint as a share of head height; no opened source"},
+    "chinForwardOfHeadHeight": {"value": 0.45, "reason": "chin in front of the head joint (the skull base) as a share of head height; no opened source"},
+    "jawJoint": {
+      "condyleForwardOfHeadHeight": 0.05,
+      "stomionOfLowerFace": 0.67,
+      "rotationShare": 0.77,
+      "reason": "the jaw hinges at the temporomandibular joint, the condyle just in front of the tragion (about 1 cm on a 23 cm head, 0.05 of it) at the ear canal's height (headLandmarksAboveChin.earCanal); the tragion is placed from the cited tragion-gnathion depth (K16 lowerFaceDepth). The incisal point is at the mouth, two thirds of subnasale-gnathion above the chin (the classical thirds of the lower face). At maximal habitual opening rotation explains 77% of the incisal point's displacement, the rest is the condyle's forward glide (PMID 15777532: optoelectronic, 12 men and 15 women aged 19-30, opening 56 / 46 mm, rotation 34 / 32 degrees; opened as the abstract only); the glide grows with the square of the opening (rotation first, translation late: no opened source for the curve). The condyle head and stomion shares: no opened source"
+    },
     "trunkSplit": {
       "lumbar": 0.2,
       "thoracic": 0.26,
