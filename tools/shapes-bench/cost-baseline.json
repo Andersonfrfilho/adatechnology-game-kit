@@ -3271,6 +3271,26 @@
       "triangles": 648,
       "materials": 0
     },
+    "characters/mannequin:child": {
+      "draws": 118,
+      "triangles": 45252,
+      "materials": 7
+    },
+    "characters/mannequin:average_f": {
+      "draws": 118,
+      "triangles": 47970,
+      "materials": 7
+    },
+    "characters/mannequin:average_m": {
+      "draws": 118,
+      "triangles": 48374,
+      "materials": 7
+    },
+    "characters/mannequin:full_f": {
+      "draws": 118,
+      "triangles": 47586,
+      "materials": 7
+    },
     "vegetation/mango_tree": {
       "draws": 90,
       "triangles": 3826,

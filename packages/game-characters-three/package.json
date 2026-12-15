@@ -44,7 +44,9 @@
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:crotch": "vitest run --config vitest.crotch.config.ts",
+    "gen:pelvis-stencils": "node scripts/gen-pelvis-stencils.ts"
   },
   "dependencies": {
     "@adatechnology/game-audio": "workspace:^",
@@ -53,6 +55,7 @@
     "@adatechnology/game-contracts": "workspace:^",
     "@adatechnology/game-fluids": "workspace:^",
     "@adatechnology/game-render-three": "workspace:^",
+    "@adatechnology/game-shapes": "workspace:^",
     "@adatechnology/game-shapes-three": "workspace:^"
   },
   "peerDependencies": {

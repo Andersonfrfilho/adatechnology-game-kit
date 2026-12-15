@@ -1,4 +1,4 @@
-{ "note": "Only numbers with an opened source (S#) in specs/027-corpo-com-anatomia/design/T0.1-referencia.md; figures marked [F?] or [est.] there are not here (see noRuler). Fractions are of standing stature H.", "sources": { "S1": "Winter, Biomechanics and Motor Control of Human Movement, 4th ed. 2009, ch. 4 (Fig 4.1 Drillis and Contini 1966; Tab 4.1 Dempster 1955), reproduction", "S3": "de Leva 1996, Adjustments to Zatsiorsky-Seluyanov segment inertia parameters, J Biomech 29(9):1223-1230", "S4": "ANSUR II public male and female CSV (4082 men, 1986 women); means computed by the reference author", "S6": "NASA/SP-2010-3407 Rev1, Human Integration Design Handbook, appendix B (active range of motion of astronaut applicants)", "S7": "CDC Public Use Dataset for Normal Joint Range of Motion (passive, n=674, ages 2-69, sexes pooled)", "S8": "Hendriks et al. 2020, supplementary table of AAOS normal ROM values (reproduction; the AAOS original was not opened)", "S9": "38 CFR 4.71a, note 2 of the general formula for the spine (regulatory normal values)", "S10": "McClure et al. 2001, J Shoulder Elbow Surg 10(3):269-277" }, "lengths": [
+{ "note": "Only numbers with an opened source (S#) in specs/027-corpo-com-anatomia/design/T0.1-referencia.md; figures marked [F?] or [est.] there are not here (see noRuler). Fractions are of standing stature H.", "sources": { "S1": "Winter, Biomechanics and Motor Control of Human Movement, 4th ed. 2009, ch. 4 (Fig 4.1 Drillis and Contini 1966; Tab 4.1 Dempster 1955), reproduction", "S3": "de Leva 1996, Adjustments to Zatsiorsky-Seluyanov segment inertia parameters, J Biomech 29(9):1223-1230", "S4": "ANSUR II public male and female CSV (4082 men, 1986 women); means computed by the reference author", "S6": "NASA/SP-2010-3407 Rev1, Human Integration Design Handbook, appendix B (active range of motion of astronaut applicants)", "S7": "CDC Public Use Dataset for Normal Joint Range of Motion (passive, n=674, ages 2-69, sexes pooled)", "S8": "Hendriks et al. 2020, supplementary table of AAOS normal ROM values (reproduction; the AAOS original was not opened)", "S9": "38 CFR 4.71a, note 2 of the general formula for the spine (regulatory normal values)", "S10": "McClure et al. 2001, J Shoulder Elbow Surg 10(3):269-277", "A2": "ANSUR II public male and female files (4082 men, 1986 women, US Army 2010-2012): mean, SD, percentiles and BMI class means computed from the individual records (anatomia/referencia-secoes.md, referencia-tracos-por-sexo.md)", "NIOSH05": "Zhuang and Bradtmiller 2005, J Occup Environ Hyg 2(11):567-576, Table VI (calliper, 2543 men, 1454 women)", "K16": "Kesterke et al. 2016, Biol Sex Differ 7:23, Table 3 (3D Facial Norms, 22-25 years, 222 men, 360 women)", "SN75": "Snyder, Spencer, Owings, Schneider 1975, UM-HSRI, Physical Characteristics of Children (via NIST), combined sexes", "SN77": "Snyder, Schneider, Owings, Reynolds, Golomb, Schork 1977, UM-HSRI-77-17, Anthropometry of Infants, Children, and Youths to Age 18 for Product Safety Design (via NIST anthrokids data1977), combined sexes, age bands 3.5-4.5, 7.5-8.5, 11.5-12.5", "Z08": "Zivicnjak et al. 2008, Coll Antropol 32(2):419-431, biiliocristal breadth", "S30": "CDC 2000 growth charts, stature-for-age, P50" }, "lengths": [
   { "id": "upperArm", "fraction": 0.162, "landmark": "joint-centre", "population": "M", "source": "S3" },
   { "id": "forearm", "fraction": 0.1545, "landmark": "joint-centre", "population": "M", "source": "S3" },
   { "id": "thigh", "fraction": 0.2425, "landmark": "joint-centre", "population": "M", "source": "S3" },
@@ -28,6 +28,8 @@
   { "id": "hipHeight", "fraction": 0.53, "landmark": "surface", "population": "M", "source": "S1", "note": "trochanter height" },
   { "id": "hipHeight", "fraction": 0.513, "landmark": "surface", "population": "M", "source": "S4", "note": "trochanter height" },
   { "id": "hipHeight", "fraction": 0.5191, "landmark": "surface", "population": "F", "source": "S4", "note": "trochanter height" },
+  { "id": "crotchHeight", "fraction": 0.482, "landmark": "surface", "population": "M", "source": "A2", "note": "crotchheight, floor to the crotch (846 mm at the mean stature)" },
+  { "id": "crotchHeight", "fraction": 0.48, "landmark": "surface", "population": "F", "source": "A2", "note": "crotchheight, floor to the crotch (782 mm at the mean stature)" },
   { "id": "shoulderHeight", "fraction": 0.818, "landmark": "surface", "population": "M", "source": "S1", "note": "acromion height" },
   { "id": "shoulderHeight", "fraction": 0.8204, "landmark": "surface", "population": "M", "source": "S4" },
   { "id": "shoulderHeight", "fraction": 0.8198, "landmark": "surface", "population": "F", "source": "S4" },
@@ -38,7 +40,19 @@
   { "id": "biacromialBreadth", "fraction": 0.2244, "landmark": "surface", "population": "F", "source": "S4" },
   { "id": "hipBreadth", "fraction": 0.1969, "landmark": "surface", "population": "M", "source": "S4", "note": "standing hip breadth" },
   { "id": "hipBreadth", "fraction": 0.2173, "landmark": "surface", "population": "F", "source": "S4", "note": "standing hip breadth" },
-  { "id": "kneeHeight", "fraction": 0.285, "landmark": "surface", "population": "M", "source": "S1" }
+  { "id": "kneeHeight", "fraction": 0.285, "landmark": "surface", "population": "M", "source": "S1" },
+  { "id": "ankleHeight", "fraction": 0.039, "landmark": "surface", "population": "M", "source": "S1", "note": "lateral malleolus height" },
+  { "id": "ankleHeight", "fraction": 0.0415, "landmark": "surface", "population": "M", "source": "S4", "note": "lateral malleolus height" },
+  { "id": "ankleHeight", "fraction": 0.0385, "landmark": "surface", "population": "F", "source": "S4", "note": "lateral malleolus height" },
+  { "id": "cervicaleHeight", "fraction": 0.864, "landmark": "surface", "population": "M", "source": "S4", "note": "C7 height standing" },
+  { "id": "cervicaleHeight", "fraction": 0.857, "landmark": "surface", "population": "F", "source": "S4", "note": "C7 height standing" },
+  { "id": "suprasternaleHeight", "fraction": 0.819, "landmark": "surface", "population": "M", "source": "S4", "note": "sternal notch height standing: 1439 mm over the mean stature of the survey" },
+  { "id": "suprasternaleHeight", "fraction": 0.817, "landmark": "surface", "population": "F", "source": "S4", "note": "sternal notch height standing: 1330 mm over the mean stature of the survey" },
+  { "id": "axillaHeight", "fraction": 0.7568, "landmark": "surface", "population": "M", "source": "S4", "note": "axilla height standing: ANSUR II mean 1329.1 mm over mean stature 1756.2 mm" },
+  { "id": "axillaHeight", "fraction": 0.7608, "landmark": "surface", "population": "F", "source": "S4", "note": "axilla height standing: ANSUR II mean 1239.0 mm over mean stature 1628.5 mm" },
+  { "id": "headLength", "fraction": 0.1136, "landmark": "surface", "population": "M", "source": "S4", "note": "head length front-back: ANSUR II mean 199.5 mm over mean stature 1756 mm (T0.1 section 6)" },
+  { "id": "headLength", "fraction": 0.1166, "landmark": "surface", "population": "F", "source": "S4", "note": "head length front-back: ANSUR II mean 189.8 mm over mean stature 1628 mm (T0.1 section 6)" },
+  { "id": "footBreadth", "fraction": 0.055, "landmark": "surface", "population": "M", "source": "S1", "note": "Drillis and Contini foot width; the female reads the same fraction (no female row)" }
  ], "inertia": [
   { "segment": "head", "massFraction": 0.0694, "comFraction": 0.5002, "comLandmark": "vertex to cervicale, from the vertex", "population": "M", "source": "S3" },
   { "segment": "head", "massFraction": 0.0668, "comFraction": 0.4841, "comLandmark": "vertex to cervicale, from the vertex", "population": "F", "source": "S3" },
@@ -130,6 +144,9 @@
   { "joint": "ankle", "motion": "plantarflexion", "valueDeg": 36, "kind": "mean-active", "source": "S6" },
   { "joint": "toe", "motion": "extension", "valueDeg": 70, "kind": "reference-normal", "source": "S8", "note": "MTP" },
   { "joint": "toe", "motion": "flexion", "valueDeg": 45, "kind": "reference-normal", "source": "S8", "note": "MTP" },
+  { "joint": "thumbCMC", "motion": "abduction", "valueDeg": 60, "kind": "reference-normal", "source": "S8", "note": "palmar and radial, added to the AAOS table by Hendriks 2020" },
+  { "joint": "thumbMCP", "motion": "flexion", "valueDeg": 50, "kind": "reference-normal", "source": "S8" },
+  { "joint": "thumbIP", "motion": "flexion", "valueDeg": 80, "kind": "reference-normal", "source": "S8" },
   { "joint": "fingerMCP", "motion": "flexion", "valueDeg": 80, "kind": "reference-normal", "source": "S8" },
   { "joint": "fingerPIP", "motion": "flexion", "valueDeg": 90, "kind": "reference-normal", "source": "S8" },
   { "joint": "fingerDIP", "motion": "flexion", "valueDeg": 65, "kind": "reference-normal", "source": "S8" }
@@ -148,4 +165,266 @@
   { "id": "hipFlexionKneeStraight", "reason": "estimate only" },
   { "id": "angularVelocity", "reason": "only athletes studied (S11 to S16); no ruler for ordinary people" },
   { "id": "headNeckEyeLimits", "reason": "eye-in-head threshold is an estimate; saccade figures come from a review that cites the primary study (S20)" }
- ] }
+ ],
+  "body": {
+    "note": "Sourced body measures in millimetres at the reference stature (spec 027 Fase 0, anatomia/referencia-secoes.md and referencia-tracos-por-sexo.md). Adult rows are computed by us from the public individual-level ANSUR II files (A2) or read from the NIOSH05 / K16 tables; mean and SD, the published or computed percentiles, the four BMI class means (byBmi: <18.5, 18.5-25, 25-30, >=30) and the normal-class value (normal) where the file gives them. normal = the normal-BMI class median (or class mean when only that is known); a row without byBmi or normal is an all-sample value used as the normal one.",
+    "bmi": {
+      "classCentres": {"male": [18.24, 23.18, 27.43, 32.08], "female": [17.89, 22.92, 27.04, 31.93]},
+      "floor": {"male": 15.4, "female": 16.4},
+      "reason": "classCentres: the median BMI of the records of each class (<18.5, 18.5-25, 25-30, >=30) of the sex, computed from the ANSUR II individual files (A2; n M 9 / 1061 / 1904 / 1108, F 13 / 936 / 847 / 190; the underweight classes are indicative); the class means of this table are read at these BMI. Before: 17.5, 21.75, 27.5, 33 (the middle of each range, which put the normal-class body 1.4 BMI points under the people whose measures it carries and the underweight class 0.7 under its own). floor: the lowest BMI of the records of the sex (M 15.4, F 16.4, P0 of the A2 files; the P1 is 19.5 M / 18.8 F, above the underweight class median, so it cannot be the floor); below the underweight class mean the curve continues on the slope between the underweight and normal classes down to the floor, and a build under it is held at the floor (a smaller BMI is outside every table here)"
+    },
+    "referenceStatureMm": {"male": 1758.5, "female": 1626.6, "source": "A2", "def": "median stature of the normal-BMI class (referencia-tracos-por-sexo.md, A2 absolutes); every linear measure scales with H / this"},
+    "adult": {
+      "neckCirc": {
+        "def": "ANSUR neckcircumference: at the thyroid cartilage, tape horizontal",
+        "source": "A2",
+        "male": {"mean": 398, "sd": 26, "p5": 360, "p50": 395, "p95": 443, "byBmi": [345, 373, 396, 424], "normal": 373.4},
+        "female": {"mean": 330, "sd": 19, "p5": 302, "p50": 328, "p95": 363, "byBmi": [297, 319, 336, 357], "normal": 318.8}
+      },
+      "neckBaseCirc": {
+        "def": "ANSUR neckcircumferencebase: at the base, near C7. Class values = the neck class values x this ratio of means (declared in estimates.json fatFollows)",
+        "source": "A2",
+        "male": {"mean": 435, "sd": 26, "p5": 395, "p50": 433, "p95": 479},
+        "female": {"mean": 371, "sd": 20, "p5": 340, "p50": 370, "p95": 405}
+      },
+      "biacromial": {
+        "def": "ANSUR biacromialbreadth: between the acromia (bone; held at the normal-class value for every build)",
+        "source": "A2",
+        "male": {"mean": 416, "sd": 19, "p5": 384, "p50": 415, "p95": 447, "byBmi": [390, 408, 414, 425], "normal": 408.1},
+        "female": {"mean": 365, "sd": 18, "p5": 335, "p50": 365, "p95": 396, "byBmi": [350, 362, 368, 370], "normal": 361.9}
+      },
+      "bideltoid": {
+        "def": "ANSUR bideltoidbreadth: between the most lateral points of the deltoids",
+        "source": "A2",
+        "male": {"mean": 510, "sd": 33, "p5": 459, "p50": 509, "p95": 567, "byBmi": [437, 478, 509, 545], "normal": 478.5},
+        "female": {"mean": 450, "sd": 29, "p5": 406, "p50": 450, "p95": 499, "byBmi": [391, 431, 463, 492], "normal": 431.3}
+      },
+      "shoulderCirc": {
+        "def": "ANSUR shouldercircumference: over the deltoids (not a torso section; kept for the record)",
+        "source": "A2",
+        "male": {"mean": 1179, "sd": 64, "p5": 1080, "p50": 1176, "p95": 1288},
+        "female": {"mean": 1028, "sd": 53, "p5": 944, "p50": 1027, "p95": 1119}
+      },
+      "chestBreadth": {
+        "def": "ANSUR chestbreadth: at the nipple level (4th rib), arms relaxed",
+        "source": "A2",
+        "male": {"mean": 289, "sd": 18, "p5": 261, "p50": 289, "p95": 320, "byBmi": [260, 276, 289, 304]},
+        "female": {"mean": 269, "sd": 19, "p5": 241, "p50": 268, "p95": 302, "byBmi": [237, 259, 276, 290]}
+      },
+      "chestDepth": {
+        "def": "ANSUR chestdepth: at the nipple level; in women it includes the breast",
+        "source": "A2",
+        "male": {"mean": 254, "sd": 26, "p5": 211, "p50": 253, "p95": 298, "byBmi": [205, 226, 253, 282]},
+        "female": {"mean": 247, "sd": 27, "p5": 205, "p50": 245, "p95": 296, "byBmi": [202, 229, 259, 290]}
+      },
+      "chestCirc": {
+        "def": "ANSUR chestcircumference: at the nipple level",
+        "source": "A2",
+        "male": {"mean": 1059, "sd": 87, "p5": 922, "p50": 1056, "p95": 1207, "byBmi": [879, 963, 1056, 1157]},
+        "female": {"mean": 947, "sd": 83, "p5": 824, "p50": 940, "p95": 1094, "byBmi": [790, 891, 982, 1078]}
+      },
+      "waistBreadth": {
+        "def": "ANSUR waistbreadth: at the umbilicus (omphalion) level",
+        "source": "A2",
+        "male": {"mean": 326, "sd": 35, "p5": 272, "p50": 325, "p95": 385, "byBmi": [262, 290, 325, 364]},
+        "female": {"mean": 300, "sd": 33, "p5": 250, "p50": 298, "p95": 356, "byBmi": [234, 278, 314, 348]}
+      },
+      "waistDepth": {
+        "def": "ANSUR waistdepth: at the umbilicus level",
+        "source": "A2",
+        "male": {"mean": 238, "sd": 35, "p5": 188, "p50": 234, "p95": 300, "byBmi": [172, 203, 235, 277]},
+        "female": {"mean": 213, "sd": 31, "p5": 169, "p50": 209, "p95": 271, "byBmi": [165, 191, 226, 267]}
+      },
+      "waistCirc": {
+        "def": "ANSUR waistcircumference: at the umbilicus level (not the natural waist)",
+        "source": "A2",
+        "male": {"mean": 941, "sd": 112, "p5": 768, "p50": 937, "p95": 1131, "byBmi": [711, 820, 935, 1068]},
+        "female": {"mean": 861, "sd": 100, "p5": 710, "p50": 852, "p95": 1040, "byBmi": [669, 791, 906, 1020]}
+      },
+      "bicristal": {
+        "def": "ANSUR bicristalbreadth: between the iliac crests (bi-iliac)",
+        "source": "A2",
+        "male": {"mean": 275, "sd": 18, "p5": 247, "p50": 275, "p95": 305, "byBmi": [259, 266, 274, 287]},
+        "female": {"mean": 273, "sd": 22, "p5": 237, "p50": 273, "p95": 310, "byBmi": [242, 263, 279, 300]}
+      },
+      "hipBreadth": {
+        "def": "ANSUR hipbreadth: standing, widest over the trochanters and tissue",
+        "source": "A2",
+        "male": {"mean": 346, "sd": 24, "p5": 308, "p50": 344, "p95": 387, "byBmi": [300, 324, 344, 369]},
+        "female": {"mean": 354, "sd": 27, "p5": 311, "p50": 353, "p95": 400, "byBmi": [304, 337, 364, 391]}
+      },
+      "buttockDepth": {
+        "def": "ANSUR buttockdepth: front-back at the buttocks",
+        "source": "A2",
+        "male": {"mean": 246, "sd": 27, "p5": 204, "p50": 246, "p95": 291, "byBmi": [190, 217, 245, 275]},
+        "female": {"mean": 233, "sd": 24, "p5": 196, "p50": 231, "p95": 277, "byBmi": [188, 216, 243, 275]}
+      },
+      "buttockCirc": {
+        "def": "ANSUR buttockcircumference: maximum over the buttocks (not the WHO hip circumference)",
+        "source": "A2",
+        "male": {"mean": 1020, "sd": 77, "p5": 899, "p50": 1017, "p95": 1149, "byBmi": [846, 938, 1017, 1103]},
+        "female": {"mean": 1021, "sd": 76, "p5": 901, "p50": 1018, "p95": 1156, "byBmi": [860, 968, 1055, 1143]}
+      },
+      "bicepsFlexed": {
+        "def": "ANSUR bicepscircumferenceflexed: arm flexed, maximum (the only upper-arm girth ANSUR II has; a relaxed arm is smaller, no source)",
+        "source": "A2",
+        "male": {"mean": 358, "sd": 35, "p5": 303, "p50": 357, "p95": 418, "byBmi": [279, 323, 358, 392]},
+        "female": {"mean": 306, "sd": 31, "p5": 259, "p50": 304, "p95": 360, "byBmi": [245, 285, 318, 359]}
+      },
+      "forearmFlexed": {
+        "def": "ANSUR forearmcircumferenceflexed: maximum",
+        "source": "A2",
+        "male": {"mean": 310, "sd": 22, "p5": 275, "p50": 310, "p95": 348, "byBmi": [262, 290, 310, 330], "normal": 290},
+        "female": {"mean": 264, "sd": 19, "p5": 235, "p50": 263, "p95": 296, "byBmi": [229, 253, 271, 291], "normal": 253}
+      },
+      "wristCirc": {
+        "def": "ANSUR wristcircumference",
+        "source": "A2",
+        "male": {"mean": 176, "sd": 9, "p5": 162, "p50": 176, "p95": 191, "byBmi": [163, 170, 175, 182], "normal": 170.4},
+        "female": {"mean": 155, "sd": 8, "p5": 142, "p50": 154, "p95": 168, "byBmi": [141, 152, 156, 163], "normal": 151.8}
+      },
+      "thighCirc": {
+        "def": "ANSUR thighcircumference: proximal, at the gluteal furrow",
+        "source": "A2",
+        "male": {"mean": 625, "sd": 59, "p5": 532, "p50": 624, "p95": 723, "byBmi": [480, 561, 625, 688]},
+        "female": {"mean": 616, "sd": 56, "p5": 527, "p50": 613, "p95": 711, "byBmi": [491, 577, 642, 705]}
+      },
+      "lowerThighCirc": {
+        "def": "ANSUR lowerthighcircumference: just above the patella; byBmi the means of the BMI classes (< 18.5, 18.5-25, 25-30, >= 30) computed from the ANSUR II public files (M n = 9, 1061, 1904, 1108; F n = 13, 936, 847, 190), the same classes as thighCirc's (whose class means the same script gives exactly)",
+        "source": "A2",
+        "male": {"mean": 409, "sd": 32, "p5": 359, "p50": 408, "p95": 463, "byBmi": [331, 377, 409, 442]},
+        "female": {"mean": 401, "sd": 35, "p5": 347, "p50": 398, "p95": 465, "byBmi": [332, 379, 413, 455]}
+      },
+      "calfCirc": {
+        "def": "ANSUR calfcircumference: maximum",
+        "source": "A2",
+        "male": {"mean": 392, "sd": 30, "p5": 346, "p50": 392, "p95": 443, "byBmi": [322, 364, 391, 422]},
+        "female": {"mean": 373, "sd": 29, "p5": 328, "p50": 372, "p95": 423, "byBmi": [310, 357, 383, 414]}
+      },
+      "ankleCirc": {
+        "def": "ANSUR anklecircumference: minimum above the malleoli (no class table; follows calfCirc)",
+        "source": "A2",
+        "male": {"mean": 229, "sd": 15, "p5": 206, "p50": 228, "p95": 254},
+        "female": {"mean": 216, "sd": 15, "p5": 193, "p50": 215, "p95": 242}
+      },
+      "bimalleolar": {
+        "def": "ANSUR bimalleolarbreadth: bone, held at the normal-class value for every build",
+        "source": "A2",
+        "male": {"mean": 74.8, "sd": 4.1, "p5": 68, "p50": 75, "p95": 81, "byBmi": [69, 73, 75, 76]},
+        "female": {"mean": 67.0, "sd": 3.5, "p5": 61, "p50": 67, "p95": 73, "byBmi": [62, 66, 67, 69]}
+      },
+      "headBreadth": {
+        "def": "ANSUR headbreadth",
+        "source": "A2",
+        "male": {"mean": 154.3, "sd": 5.5, "p5": 146, "p50": 154, "p95": 163},
+        "female": {"mean": 147.8, "sd": 5.2, "p5": 140, "p50": 147, "p95": 156}
+      },
+      "headLength": {
+        "def": "ANSUR headlength: glabella to opisthocranion",
+        "source": "A2",
+        "male": {"mean": 199.5, "sd": 7.0, "p5": 188, "p50": 200, "p95": 211, "normal": 198},
+        "female": {"mean": 189.8, "sd": 7.4, "p5": 178, "p50": 190, "p95": 202, "normal": 189}
+      },
+      "headCirc": {
+        "def": "ANSUR headcircumference",
+        "source": "A2",
+        "male": {"mean": 574.4, "sd": 16.0, "p5": 548, "p50": 574, "p95": 601},
+        "female": {"mean": 561.1, "sd": 19.4, "p5": 532, "p50": 560, "p95": 597}
+      },
+      "bizygomatic": {
+        "def": "ANSUR bizygomaticbreadth (NIOSH05: 143.5 / 135.1 with P1-P99, same landmark)",
+        "source": "A2",
+        "male": {"mean": 142.6, "sd": 6.2, "p5": 133, "p50": 143, "p95": 153, "normal": 138},
+        "female": {"mean": 133.8, "sd": 5.6, "p5": 125, "p50": 134, "p95": 143, "normal": 132}
+      },
+      "mentonSellion": {
+        "def": "ANSUR mentonsellionlength: chin to the nasal root",
+        "source": "A2",
+        "male": {"mean": 122.6, "sd": 6.7, "p5": 112, "p50": 123, "p95": 134, "normal": 122},
+        "female": {"mean": 113.1, "sd": 6.1, "p5": 104, "p50": 113, "p95": 123, "normal": 112}
+      },
+      "interpupillary": {
+        "def": "ANSUR interpupillarybreadth (CSV in 0.1 mm, divided by 10); NIOSH05 64.5 / 61.9",
+        "source": "A2",
+        "male": {"mean": 64.0, "sd": 3.4, "p5": 58.5, "p50": 64.0, "p95": 70.0, "normal": 63.0},
+        "female": {"mean": 61.7, "sd": 3.6, "p5": 55.5, "p50": 62.0, "p95": 67.5, "normal": 61.5}
+      },
+      "handBreadth": {
+        "def": "ANSUR handbreadth: metacarpal",
+        "source": "A2",
+        "male": {"mean": 88.3, "sd": 4.4, "p5": 81, "p50": 88, "p95": 96, "normal": 86.3},
+        "female": {"mean": 78.2, "sd": 3.8, "p5": 72, "p50": 78, "p95": 85, "normal": 77.3}
+      },
+      "footBreadth": {
+        "def": "ANSUR footbreadthhorizontal",
+        "source": "A2",
+        "male": {"mean": 101.9, "sd": 5.2, "p5": 94, "p50": 102, "p95": 111, "normal": 99},
+        "female": {"mean": 92.7, "sd": 4.8, "p5": 85, "p50": 93, "p95": 101, "normal": 91}
+      },
+      "mandibularBreadth": {
+        "def": "K16 mandibular width, gonion to gonion, calliper (NIOSH05 bigonial: 120.4 / 110.1, a different sample)",
+        "source": "K16",
+        "male": {"mean": 103.9, "sd": 5.5},
+        "female": {"mean": 96.5, "sd": 5.9}
+      },
+      "faceHeight": {
+        "def": "K16 morphological facial height, nasion to gnathion",
+        "source": "K16",
+        "male": {"mean": 126.6, "sd": 6.4},
+        "female": {"mean": 118.3, "sd": 6.1}
+      },
+      "lowerFaceDepth": {
+        "def": "K16 lower facial depth, tragion to gnathion",
+        "source": "K16",
+        "male": {"mean": 150.8, "sd": 6.1},
+        "female": {"mean": 138.7, "sd": 6.0}
+      },
+      "midFaceDepth": {
+        "def": "K16 middle facial depth, tragion to subnasale",
+        "source": "K16",
+        "male": {"mean": 131.7, "sd": 5.2},
+        "female": {"mean": 123.2, "sd": 4.9}
+      },
+      "upperFaceDepth": {
+        "def": "K16 upper facial depth, tragion to nasion",
+        "source": "K16",
+        "male": {"mean": 125.9, "sd": 5.2},
+        "female": {"mean": 118.2, "sd": 4.7}
+      },
+      "noseBreadth": {
+        "def": "NIOSH05 nose breadth (alar), calliper; K16 alare-alare 36.0 / 32.4",
+        "source": "NIOSH05",
+        "male": {"mean": 36.6, "sd": 4.1, "p1": 29, "p5": 31, "p50": 36, "p95": 45, "p99": 48},
+        "female": {"mean": 33.2, "sd": 3.9, "p1": 26, "p5": 28, "p50": 33, "p95": 41, "p99": 45}
+      },
+      "noseLength": {
+        "def": "K16 nasal height, nasion to subnasale (the alar-pronasale curve is 35.1 / 31.5)",
+        "source": "K16",
+        "male": {"mean": 56.7, "sd": 3.7},
+        "female": {"mean": 54.5, "sd": 3.9}
+      },
+      "mouthWidth": {
+        "def": "NIOSH05 mouth breadth, cheilion to cheilion",
+        "source": "NIOSH05",
+        "male": {"mean": 51.1, "sd": 4.2, "p1": 42, "p5": 44, "p50": 51, "p95": 58, "p99": 61},
+        "female": {"mean": 48.0, "sd": 4.0, "p1": 40, "p5": 42, "p50": 48, "p95": 55, "p99": 58}
+      }
+    },
+    "child": {
+      "ages": [4, 8, 12],
+      "statureM": [1017.5, 1279.5, 1504.0],
+      "source": "SN75",
+      "statureSource": "S30",
+      "reason": "SN75 (Snyder et al. 1975, 1975 US child survey, combined sexes, means in mm; null = table not read); stature = mean of the CDC 2000 male and female P50 (S30); waistBreadth and hipBreadth = SN77 (Snyder et al. 1977, the 1975-77 US child survey, combined sexes, means in mm), read at the landmarks of the adult rows they blend into: waist breadth at the umbilicus (feet together, as ANSUR II waistbreadth at the omphalion; SN75's waist breadth, 152/173/200, is 11 to 15 % narrower than the umbilicus breadth of the same children and is not the adult row's landmark) and hip breadth between the greater trochanters (ANSUR II hipbreadth, the widest over the trochanters); bicristal = Zagreb 2008 (Z08, Table 4) biiliocristal, mean of the sexes at exactly 4, 8 and 12 years: the paper's age cohorts are chronological (the cohort of 4 is 4.00 to 4.99 years, centred on 4.5), so the value at an exact age is the mean of the cohorts on either side (3 and 4, 7 and 8, 11 and 12; F 171.0, 200.25, 237.85; M 172.5, 203.3, 230.45), not the cohort of that age (175.0, 203.5, 238.5 were the cohorts, half a year older than the ages they stood at, while SN75 and SN77 bands are centred on the age); thighCirc = SN77 upper thigh circumference (at the gluteal furrow, the landmark of ANSUR thighcircumference); SN75's midThighCirc (kept: the line from the furrow to the lower thigh passes within 3 % of it at the mid station) is SN75's only thigh girth, \"Mid-thigh circumference\" (midway between the abdomen-thigh flexure crease and the knee), not the ANSUR thighcircumference at the gluteal furrow",
+      "bmi": {"ages": [2, 4, 8, 12], "p5": [14.6, 13.9, 13.8, 14.8], "p50": [16.4, 15.4, 15.9, 18.0], "p95": [19.3, 17.4, 19.7, 24.0], "source": "CDC 2000 BMI-for-age charts (sexes read alike), P5, P50 and P95 at the ages of the child survey; values read from memory, NOT opened in T0.1 (about 0.5 BMI points of uncertainty), so they are declared bounds, not a cited ruler"},
+      "values": {"headBreadth": [136.0, 141.0, null], "headLength": [179.0, 183.0, 187.0], "headCirc": [504.0, 521.0, 537.0], "neckCirc": [251.0, 275.0, 306.0], "bideltoid": [251.0, 298.0, 352.0], "chestBreadth": [176.0, 203.0, 235.0], "chestDepth": [123.0, 140.0, 165.0], "chestCirc": [517.0, 594.0, 704.0], "waistBreadth": [170.0, 204.0, 234.0], "hipBreadth": [187.0, 224.0, 266.0], "waistCirc": [486.0, 536.0, 611.0], "bicepsFlexed": [156.0, 177.0, 212.0], "midThighCirc": [280.0, 336.0, 410.0], "thighCirc": [309.0, 385.0, 456.0], "calfCirc": [207.0, 243.0, 290.0], "ankleCirc": [143.0, 161.0, 189.0], "handBreadth": [52.0, 63.0, 73.0], "bicristal": [171.8, 201.8, 234.2]}
+    },
+    "muscle": {
+      "male": {"neckCirc": 1.0509, "bideltoid": 1.069, "chestCirc": 1.0809, "thighCirc": 1.0873, "calfCirc": 1.0632, "bicepsFlexed": 1.2012, "forearmFlexed": 1.1172, "buttockDepth": 1.03},
+      "female": {"neckCirc": 1.0439, "bideltoid": 1.0672, "chestCirc": 1.082, "thighCirc": 1.0988, "calfCirc": 1.0672, "bicepsFlexed": 1.1684, "forearmFlexed": 1.087, "buttockDepth": 1.03},
+      "massOfBmi": {"male": 1.1345, "female": 1.1463},
+      "source": "A2",
+      "def": "strong / normal-class value: the 5% largest flexed biceps among BMI < 27 (M n=92, F n=68, a proxy: soldiers, not strength athletes) over the normal-class mean of the same measure (referencia-secoes.md 6c and 6a). Muscle goes where muscle is and never into the waist or the hip breadth (the proxy group is also 3 BMI points heavier, so its waist and hip ratios are fat and are not read). buttockDepth is DECLARED 1.03 (the girth does not move: the hip breadth is bone plus fat) (a little: a third of the proxy's 5-10%, the rest being fat). massOfBmi: mean BMI of that group over the mean BMI of the normal class (M 25.97 / 22.89, F 26.02 / 22.70, computed from A2), the mass a strong body carries over a medium one of the same fat"
+    }
+  }
+}

@@ -100,3 +100,4 @@ export type {
   SegmentStatus,
 } from './types'
 export * from './pose-clips'
+export * as skeleton from './skeleton/index'
