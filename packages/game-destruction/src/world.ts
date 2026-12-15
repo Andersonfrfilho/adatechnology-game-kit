@@ -4659,7 +4659,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // the bars show where a block of the concrete broke off (`knockOutUnits` bares them), not under a crater: the concrete over them is still there
     const grid = gridOf(p)
     const gone = (p.rt.chips ??= {})
-    if (before >= MEMBER_CUT_LOSS || after < MEMBER_CUT_LOSS) {
+    if (before >= 1 || after < MEMBER_CUT_LOSS) {
       // the craters past the cover add up in the block of concrete they land in: past `MEMBER_UNIT_LOSS` it breaks off there, the bars and the blocks
       // around it stay (a pellet or a pistol round only pits the cover)
       if (h <= REBAR_COVER) return true
@@ -4684,8 +4684,18 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const surface = vec.madd(lp, ld, -back)
       let behind = false
       for (let i = 0; i < grid.length && !behind; i++) if (gone[i] === -1 && rayIntoBox(surface, ld, grid[i]!.center, grid[i]!.size) < back + nearest) behind = true
-      if (!behind && wear[hit]! >= MEMBER_UNIT_LOSS * cell.size[0] * cell.size[1] * cell.size[2]) knockOutUnits(o, p, entry, E, [hit], src, d)
-      return true
+      const block = cell.size[0] * cell.size[1] * cell.size[2]
+      if (behind || wear[hit]! < MEMBER_UNIT_LOSS * block) return true
+      // the block that broke off takes all its concrete out of the section, not only the craters in it: the rest of it is lost to the bands it spans
+      const lo = cell.center[along]! - cell.size[along]! / 2, hi = cell.center[along]! + cell.size[along]! / 2
+      const rest = Math.max(0, block - wear[hit]!) / cell.size[along]!
+      for (let b = 0; b < bands; b++) {
+        const b0 = -p.dims[along] / 2 + b * height
+        const overlap = Math.min(hi, b0 + height) - Math.max(lo, b0)
+        if (overlap > 1e-9 && (worn[b] ?? 0) < 1) worn[b] = Math.min(1, (worn[b] ?? 0) + (rest * overlap) / (section * height))
+      }
+      knockOutUnits(o, p, entry, E, [hit], src, d)
+      if (isLost(p) || (worn[band] ?? 0) >= 1 || worn[band]! < MEMBER_CUT_LOSS) return true
     }
     // cut through: the band's concrete goes; above it the concrete stays on its bars (they hold it, cast with the bond beam on them), only the cut is open
     const out: number[] = []
