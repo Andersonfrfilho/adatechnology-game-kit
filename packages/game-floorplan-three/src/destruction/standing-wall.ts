@@ -15,5 +15,7 @@ export function standingWall({ house, piece }: StandingWallParams): 'whole' | 'g
   if (!piece || !house.structure.byId.has(piece) || !house.destruction.active) return 'whole'
   const state = house.destruction.piece(piece)
   if (state && !STANDING_STATUS.has(state.status)) return 'gone'
+  // a piece the house adds (a gate leaf, what is fixed to a pillar) that is no part of the house any more fell off it: it collides as its own body now
+  if (!state && (house.structure.byId.get(piece) as { extra?: boolean }).extra) return 'gone'
   return house.destruction.breach.standing(piece) ?? 'whole'
 }

@@ -164,7 +164,7 @@ export function installLotGates(K: Kernel, shared: Shared): void {
           });
           // nobody walks through the opener: its column stands on the pillar's face, out of the opening (the motor reaches farther on its side)
           const column = [edge, edge + out * (D.screwAside + 0.06)], deep = [v + sd * 0.09, v + sd * (side === 'b' ? 0.32 : 0.18)];
-          shared.ctx.colliders.push({ type: 'gate_opener', f: -1, x0: Math.min(...column), z0: Math.min(...deep), x1: Math.max(...column), z1: Math.max(...deep) });
+          shared.ctx.colliders.push({ type: 'gate_opener', f: -1, piece: holderOf(side), x0: Math.min(...column), z0: Math.min(...deep), x1: Math.max(...column), z1: Math.max(...deep) });
         }
         else if (auto) { const mx = g.u; bx('plain', mx - 0.2, h + 0.02, v - 0.05 + sd * 0.1, mx + 0.2, h + 0.3, v + 0.2 + sd * 0.1, 0xdcdcd8); bx('plain', mx - 0.17, h + 0.04, v + sd * 0.3, mx + 0.17, h + 0.12, v + sd * 0.31, 0x2a2a2c); bx('emissive', mx + 0.1, h + 0.2, v + sd * 0.2 + sd * 0.0, mx + 0.13, h + 0.23, v + sd * 0.21 + 0.003 * sd, 0xff5a3a); }
       } else { // sliding (R37): the WHOLE leaf (blade, frames, rack) slides on a track; the tail sits on the side it opens to, the track covers the whole travel
@@ -210,7 +210,7 @@ export function installLotGates(K: Kernel, shared: Shared): void {
         cursor.pc = null;
       }
       shared.ctx.keepOut = kept;
-      if (!g.open || ped) shared.ctx.colliders.push({ type: 'gate', f: -1, x0: a, z0: v - 0.1, x1: b, z1: v + 0.1 });
+      if (!g.open || ped) shared.ctx.colliders.push({ type: 'gate', f: -1, ...(delivered ? {} : { piece: `ix:gate:${g.id}` }), x0: a, z0: v - 0.1, x1: b, z1: v + 0.1 });
     }
   }
   const defined: KernelLotGates = { slideDirection, gates };

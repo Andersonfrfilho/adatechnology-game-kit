@@ -99,7 +99,9 @@ function wallBoxes(entry: Entry): NavObstacleBox[] {
 const obstacleOf = (entry: Entry): NavObstacle => {
   const { collider } = entry
   if (entry.kind === NAV_OBSTACLE_KIND.DOOR) {
-    return { id: entry.id, kind: entry.kind, boxes: [{ rect: worldRect(entry.house, [collider.x0, collider.z0, collider.x1, collider.z1]), height: DOOR_HEIGHT }], open: collider.off === true, boards: entry.boards }
+    // a gate that fell stands in nobody's way
+    const gone = collider.type === 'gate' && standingWall({ house: entry.house, piece: collider.piece }) === 'gone'
+    return { id: entry.id, kind: entry.kind, boxes: gone ? [] : [{ rect: worldRect(entry.house, [collider.x0, collider.z0, collider.x1, collider.z1]), height: DOOR_HEIGHT }], open: collider.off === true, boards: entry.boards }
   }
   return { id: entry.id, kind: entry.kind, boxes: collider.type === 'wall' ? wallBoxes(entry) : [{ rect: worldRect(entry.house, [collider.x0, collider.z0, collider.x1, collider.z1]), height: entry.wallHeight }], open: false, boards: 0 }
 }
@@ -172,7 +174,7 @@ export function createHouseNavObstacles(houses: readonly House[]): HouseNavObsta
   const offs = houses.map((house) => {
     const walls = new Map<string, Entry[]>()
     for (const entry of entries) {
-      const piece = entry.house === house && entry.collider.type === 'wall' ? entry.collider.piece : undefined
+      const piece = entry.house === house && (entry.collider.type === 'wall' || entry.collider.type === 'gate') ? entry.collider.piece : undefined
       if (piece) walls.set(piece, [...(walls.get(piece) ?? []), entry])
     }
     return house.destruction.onEvent((event) => {

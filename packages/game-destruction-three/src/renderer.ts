@@ -2606,7 +2606,7 @@ class Renderer implements DestructionRenderer {
     const n = this.worldDir(b, ev.hole.normal)
     const look = debrisLook(def, 'shot')
     const at = this.markedPoint(ev, b, ev.worldPoint)
-    const exit = ev.exitPoint ? this.markedPoint(ev, b, ev.exitPoint) : undefined
+    const exit = ev.exitPoint ? this.drawnExit(pv, at, this.markedPoint(ev, b, ev.exitPoint)) : undefined
     this.drawHoleMark(pv, at, n, ev.hole.diameter, ev.time)
     if (ev.hole.through && exit) this.drawHoleMark(pv, exit, n.clone().negate(), ev.hole.diameter, ev.time)
     if (look.sparks) this.vfx.burst('sparks', at, [n.x, n.y, n.z], 6, 3.5)
@@ -2618,6 +2618,22 @@ class Renderer implements DestructionRenderer {
     }
     // the blow's own keys first (`impact_steel_ballistic`...), then the round's per-family key (`shot_metal`), which falls back to the plain impact
     this.sound(shotKey(def), at, 0.6, impactSoundKeys(pv.material, def, ev.blow))
+  }
+
+  /**
+   * Where a round that went through `pv` leaves what is drawn of it: the last drawn face on its way from `entry` to `exit`. The world gives the exit on the part's
+   * shape, which for a leaf of sheet and tube is a box far deeper than the steel, so a mark left there floats behind it. A part drawn as a range of a merged mesh, or
+   * with no face on the way, keeps the shape's exit.
+   */
+  private drawnExit(pv: PartVis, entry: Vec3, exit: Vec3): Vec3 {
+    const dx = entry[0] - exit[0]
+    const dy = entry[1] - exit[1]
+    const dz = entry[2] - exit[2]
+    const far = Math.hypot(dx, dy, dz)
+    if (far < 1e-6 || pv.meshes.some((mv) => (!!mv.host && !mv.loose) || this.visuals.drawnElsewhere(mv))) return exit
+    const direction: Vec3 = [dx / far, dy / far, dz / far]
+    const hit = this.visuals.traceMeshes(pv.meshes.filter((mv) => this.visuals.shown(mv)), { origin: exit, direction, near: 0, far })
+    return hit ? [exit[0] + direction[0] * hit.distance, exit[1] + direction[1] * hit.distance, exit[2] + direction[2] * hit.distance] : exit
   }
 
   /** The mark of one hole on the mesh of `pv` nearest to the world `point`: a star crack in glass; elsewhere a dark disc over its rim (torn wood, a masonry crater, bare steel). */
