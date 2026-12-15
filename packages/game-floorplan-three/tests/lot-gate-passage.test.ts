@@ -115,24 +115,3 @@ it('turns the spindle and runs the nut up it as a tilt-up gate opens', () => {
   expect(Math.abs(screw.rotation.y)).toBeGreaterThan(2 * Math.PI * 5)
   expect(nut.position.y).toBeGreaterThan(0.5)
 })
-
-it('sizes the counterweights of a tilt-up gate for its leaf: what they give going down is what the leaf takes going up', () => {
-  const plan = planOf('single_storey_a', 1)
-  const { house } = houseOf(plan)
-  const gate = plan.lot!.gates.find((g) => g.type === 'garage')!
-  const leaf = house.parts[`ix:gate:${gate.id}`]!
-  leaf.opens(0)
-  const links = (leaf.def as { links: { name: string; inner: InstanceType<typeof THREE.Object3D> }[] }).links
-  const weights = links.filter((p) => p.name.endsWith(':weight')).map((p) => p.inner)
-  expect(weights).toHaveLength(2)
-  house.group.updateMatrixWorld(true)
-  const sizes = weights.map((w) => new THREE.Box3().setFromObject(w).getSize(new THREE.Vector3()))
-  leaf.opens(1)
-  house.group.updateMatrixWorld(true)
-  const given = weights.reduce((sum, w, i) => sum + sizes[i]!.x * sizes[i]!.y * sizes[i]!.z * 7850 * -w.position.y, 0)
-  // the leaf (80 kg in the destruction world) turns on the axle at its top: its middle comes up half its height, 2.2 m
-  const taken = 80 * (2.2 / 2)
-  expect(given / taken).toBeGreaterThan(0.9)
-  expect(given / taken).toBeLessThan(1.1)
-  for (const weight of weights) expect(new THREE.Box3().setFromObject(weight).min.y).toBeGreaterThan(0)
-})

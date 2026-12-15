@@ -63,7 +63,7 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
         for (const def of shared.inter.defs.values()) { if (!def.outer) continue;
           // a gate's leaf hangs on what `lot/gates` says it needs (the Visor's on the wall beside it); a part of its opener is fixed to its pillar
           const hung = def.gate && shared.ctx.gateHangs?.get(def.gate.id);
-          if (def.kind === 'linkage') tagObject(def.name, [def.outer], 'steel', null, { holder: def.holder, holdJoint: 'hinge', mass: def.mass ?? 4, tags: ['gate_opener'] });
+          if (def.kind === 'linkage') tagObject(def.name, [def.outer], 'steel', null, { holder: def.holder, holdJoint: 'hinge', mass: 4, tags: ['gate_opener'] });
           else if (/^gate/.test(def.kind)) tagObject(def.name, [def.outer], 'steel', null, { ...(hung ? { hungOn: hung } : { holdOn: 'wall' }), holdJoint: def.kind === 'gate_sliding' ? 'slide' : 'hinge', mass: 80, thickness: GATE_STEEL, tags: ['gate'] }); else if (def.kind === 'swing' || def.kind === 'drawer') tagObject(def.name, [def.outer], 'mdf', null, { holdOn: 'floor', holdJoint: def.kind === 'drawer' ? 'slide' : 'hinge', mass: 6 }); }
       }
   /**
