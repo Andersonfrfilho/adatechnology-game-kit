@@ -11,6 +11,9 @@ const skeletonOf = (stature: number, sex: 'male' | 'female', age: number, build 
  * from (the reach solver, the shell, the ring of places) do what they say. The check of every interaction over the grid of bodies runs in game-characters-three
  * (`interactions-grid.test.ts`), where the grid lives.
  */
+/** Staging solves every contact at 15 samples a second (about a second a pair here, several on a loaded CI runner): the 5 s default is not enough for the tests that stage. */
+const STAGING_TIMEOUT = 60_000
+
 describe('interactions between bodies: the contract', () => {
   it('declares every interaction with sources, two roles, phases and contact windows in order', () => {
     expect(interaction.BODY_INTERACTIONS.map((entry) => entry.id)).toEqual(['wave', 'handshake', 'embrace', 'conversation'])
@@ -39,7 +42,7 @@ describe('interactions between bodies: the contract', () => {
     // intimate distance: the axes closer than the two torsos' depths added, never closer than the profiles touching
     expect(distance('embrace')).toBeLessThan(0.45)
     expect(distance('embrace')).toBeGreaterThan(0.2)
-  })
+  }, STAGING_TIMEOUT)
 
   it('gives each role an animation of its own that moves the body, in the interactions category', () => {
     const a = skeletonOf(1.76, 'male', 30)
@@ -54,7 +57,7 @@ describe('interactions between bodies: the contract', () => {
         expect(moved, `${entry.id} role ${i}`).toBe(true)
       })
     }
-  })
+  }, STAGING_TIMEOUT)
 
   it('places a ring of bodies facing its centre, two of them face to face at the distance', () => {
     const [first, second] = interaction.ringPlacements(2, 1)
@@ -115,5 +118,5 @@ describe('interactions between bodies: the contract', () => {
     expect(report.pairs).toBe(4)
     expect(report.refused).toBe(3)
     expect(report.failures).toEqual([])
-  })
+  }, STAGING_TIMEOUT)
 })
