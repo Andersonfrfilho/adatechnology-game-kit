@@ -67,8 +67,8 @@ const sheet = async (file, clipWidth) => {
     tiles.push((await tab.screenshot({ clip })).toString('base64'))
   }
   const composer = await opened.context.newPage()
-  const png = await composer.evaluate(async (data) => {
-    const images = await Promise.all(data.map((b64) => new Promise((resolve) => { const image = new Image(); image.onload = () => resolve(image); image.src = `data:image/png;base64,${b64}` })))
+  const png = await composer.evaluate(async (/** @type {string[]} */ data) => {
+    const images = await Promise.all(data.map((/** @type {string} */ b64) => new Promise((resolve) => { const image = new Image(); image.onload = () => resolve(image); image.src = `data:image/png;base64,${b64}` })))
     const first = /** @type {HTMLImageElement} */ (images[0])
     const canvas = document.createElement('canvas')
     canvas.width = first.width * images.length
