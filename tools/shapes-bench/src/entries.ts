@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { createAnimalsThree } from '@adatechnology/game-animals-three'
 import { createRng, skeleton as pureSkeleton } from '@adatechnology/game-characters'
 import { bakeBody, buildInstancedBody, createBestBuilder, createMannequin, createPersonBuilder } from '@adatechnology/game-characters-three'
-import { MANNEQUIN_ROW } from '@adatechnology/game-characters-three/testing'
+import { mannequinRowOf } from '@adatechnology/game-characters-three/testing'
+import { getAgePreset } from '@adatechnology/game-characters-people'
 import { UNDEAD_TYPES } from '@adatechnology/game-characters-undead'
 import { SPECIES } from '@adatechnology/game-animals-species'
 import { engine as floorplanEngine } from '@adatechnology/game-floorplan'
@@ -181,8 +182,11 @@ export function benchEntries(options: EntryOptions = {}): BenchEntry[] {
   }
   entries.push({ id: 'characters/instanced:8', run: () => buildInstancedBody(THREE, { segments: 8 }) })
   // the anatomical mannequin (spec 027): a child, the average woman and man and the fullest woman of the row (the skeleton built once; the bench is the drawing)
+  const childPreset = getAgePreset('child')
+  if (!childPreset) throw new Error('shapes-bench: the people catalogue has no child age preset')
+  const mannequinRow = mannequinRowOf(childPreset)
   for (const id of ['child', 'average_f', 'average_m', 'full_f'] as const) {
-    const body = MANNEQUIN_ROW.find((b) => b.id === id)!
+    const body = mannequinRow.find((b) => b.id === id)!
     const skeleton = pureSkeleton.buildSkeleton(pureSkeleton.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
     entries.push({ id: `characters/mannequin:${id}`, run: () => createMannequin(skeleton, { THREE }).root })
   }

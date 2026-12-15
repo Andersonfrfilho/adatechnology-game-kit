@@ -3077,6 +3077,9 @@ importers:
       '@adatechnology/game-characters':
         specifier: workspace:*
         version: link:../../packages/game-characters
+      '@adatechnology/game-characters-people':
+        specifier: workspace:*
+        version: link:../../packages/game-characters-people
       '@adatechnology/game-characters-three':
         specifier: workspace:*
         version: link:../../packages/game-characters-three

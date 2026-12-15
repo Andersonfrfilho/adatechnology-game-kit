@@ -305,21 +305,43 @@ const ellipseGirth = (breadth: number, depth: number): number => {
   const b = depth / 2
   return Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)))
 }
-const OCTANT_STEPS = 64
-/** Arc length of the superellipse of semi-axes a (along x) and b from (0, b) to the diagonal point: the slope stays below 1, so a uniform step in x is accurate (under 0.04% up to exponent 60). */
-const octantArc = (a: number, b: number, n: number): number => {
-  const xEnd = a * 2 ** (-1 / n)
-  let px = 0
-  let py = b
-  let length = 0
-  for (let i = 1; i <= OCTANT_STEPS; i++) {
-    const x = (xEnd * i) / OCTANT_STEPS
-    const y = b * (1 - (x / a) ** n) ** (1 / n)
-    length += Math.hypot(x - px, y - py)
-    px = x
-    py = y
+/** The nodes and weights of the Gauss-Legendre rule of `order` points on [-1, 1] (Newton on the Legendre polynomial, Golub-Welsch values to 1e-15). */
+const gaussLegendre = (order: number): { readonly nodes: Float64Array; readonly weights: Float64Array } => {
+  const nodes = new Float64Array(order)
+  const weights = new Float64Array(order)
+  for (let i = 0; i < order; i++) {
+    let z = Math.cos((Math.PI * (i + 0.75)) / (order + 0.5))
+    let slope = 1
+    for (let k = 0; k < 100; k++) {
+      let p1 = 1
+      let p2 = 0
+      for (let j = 1; j <= order; j++) {
+        const p3 = p2
+        p2 = p1
+        p1 = ((2 * j - 1) * z * p2 - (j - 1) * p3) / j
+      }
+      slope = (order * (z * p1 - p2)) / (z * z - 1)
+      const step = p1 / slope
+      z -= step
+      if (Math.abs(step) < 1e-15) break
+    }
+    nodes[i] = z
+    weights[i] = 2 / ((1 - z * z) * slope * slope)
   }
-  return length
+  return { nodes, weights }
+}
+/** 12 points: under 1e-8 of the perimeter for every exponent of `SHAPE_RANGE` and aspect 0.3 to 3 (the 64-step polyline it replaced was 3e-5 short and five times the work). */
+const OCTANT_RULE = gaussLegendre(12)
+/** Arc length of the superellipse of semi-axes a (along x) and b from (0, b) to the diagonal point: the integral of sqrt(1 + y'^2) over x, whose slope stays below 1 there, so the integrand is smooth. */
+const octantArc = (a: number, b: number, n: number): number => {
+  const half = (a * 2 ** (-1 / n)) / 2
+  let length = 0
+  for (let i = 0; i < OCTANT_RULE.nodes.length; i++) {
+    const u = (half * (OCTANT_RULE.nodes[i]! + 1)) / a
+    const slope = (b / a) * u ** (n - 1) * (1 - u ** n) ** (1 / n - 1)
+    length += OCTANT_RULE.weights[i]! * Math.sqrt(1 + slope * slope)
+  }
+  return length * half
 }
 /** Perimeter of the superellipse of this breadth, depth and exponent (2 = ellipse, large = rectangle). */
 export const superellipsePerimeter = (breadth: number, depth: number, shape: number): number =>
@@ -329,13 +351,15 @@ export const SHAPE_RANGE = { min: 2, max: 4 } as const
 /** Perimeter of a torso section: the front half (z > 0) is half the superellipse of this breadth, twice the `front` depth and the section's exponent; the back half the same with the `back` depth. */
 export const torsoPerimeter = (breadth: number, front: number, back: number, shape: number): number =>
   0.5 * superellipsePerimeter(breadth, 2 * front, shape) + 0.5 * superellipsePerimeter(breadth, 2 * back, shape)
+/** Where the bisections stop: 1e-12 on a length (metres) and on the exponent, so two bodies with the same sourced girth get the same section to the precision the guards compare (1e-12). */
+const SOLVE_TOLERANCE = 1e-12
 /** The exponent in the range whose perimeter is the sourced girth (the end of the range when the girth is out of reach). */
 const solveShape = (perimeterAt: (shape: number) => number, girth: number): number => {
   if (girth <= perimeterAt(SHAPE_RANGE.min)) return SHAPE_RANGE.min
   if (girth >= perimeterAt(SHAPE_RANGE.max)) return SHAPE_RANGE.max
   let lo: number = SHAPE_RANGE.min
   let hi: number = SHAPE_RANGE.max
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 60 && hi - lo > SOLVE_TOLERANCE; i++) {
     const mid = (lo + hi) / 2
     if (perimeterAt(mid) < girth) lo = mid
     else hi = mid
@@ -346,7 +370,7 @@ const solveShape = (perimeterAt: (shape: number) => number, girth: number): numb
 const solveBreadth = (perimeterOf: (breadth: number) => number, depth: number, girth: number): number => {
   let lo = depth * 0.05
   let hi = depth * 20
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 80 && hi - lo > SOLVE_TOLERANCE; i++) {
     const mid = (lo + hi) / 2
     if (perimeterOf(mid) < girth) lo = mid
     else hi = mid
@@ -371,7 +395,7 @@ const solveSection = (caliper: number, depth: number, girth: number, backShare: 
 const solveDepth = (breadth: number, girth: number, shape: number): number => {
   let lo = breadth * 0.05
   let hi = breadth * 20
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 80 && hi - lo > SOLVE_TOLERANCE; i++) {
     const mid = (lo + hi) / 2
     if (superellipsePerimeter(breadth, mid, shape) < girth) lo = mid
     else hi = mid
