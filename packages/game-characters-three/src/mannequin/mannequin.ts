@@ -51,14 +51,12 @@ export type Mannequin = {
  * wide the gap that lets it bend, how thick a hair strand is, how finger and toe widths share the hand and the foot. Everything else (lengths, widths, sections, positions,
  * axes) comes from the skeleton and its measures.
  */
-const GAP = 0.5
+const GAP = pure.JOINT_GAP_OF_RADIUS
 const SPINE_GAP = 0.02
 const SPINE_CORE_OVERLAP = 3
 const STRAND_OF_HEAD = 0.04
 const FINGER_OF_BREADTH = 0.95
 const THUMB_OF_BREADTH = 0.96
-const TOE_BREADTHS = [0.3, 0.2, 0.17, 0.15, 0.13] as const
-const TOE_LENGTHS = [1, 0.93, 0.86, 0.78, 0.68] as const
 const SUB = 3
 /** Rings of the upper arm's dome over the humeral head, from its apex (a point) down to the joint's level. */
 const SHOULDER_DOME_STEPS = 8
@@ -336,17 +334,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const thumbWidth = THUMB_OF_BREADTH * S.hand.thumbBreadth
   const knuckle = S.joints.knuckle
   // foot
-  const toesI = index.get('toesL')!
-  const ankleI = index.get('ankleL')!
-  const ballH = reference[toesI * 3 + 1]!
-  const ballZ = reference[toesI * 3 + 2]! - reference[ankleI * 3 + 2]!
-  const toeLength = endOffset[toesI * 3 + 2]!
-  const heelZ = ballZ + toeLength - S.foot.length
-  const toePin = 0.9 * 2 * ballH
-  const toeGap = gapOf(toePin)
   const footWidth = S.foot.breadth
-  /** How far a foot section of this breadth lies lateral of the ankle: its medial edge reaches in to the medial malleolus at most (`foot.medialReach`), the rest is lateral. */
-  const lateralOf = (breadth: number): number => Math.max(0, breadth / 2 - S.foot.medialReach)
 
   /** A piece lying along the local z (a foot, a toe): the loft is made along y and turned, so a ring of `z`, breadth, `height` centred `centre` above the node's y=0. */
   const zRing = (z: number, breadth: number, height: number, centre: number, cx = 0, station?: string): Ring => ({ y: z, breadth, depth: height, cx, cz: -centre, station })
@@ -544,34 +532,16 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       case 'ankle': {
         const diameter = sized('ankle', S.shank.distal)
         ballOf(def.id, diameter)
-        const f = S.foot
-        const floor = -m.ankleHeight
-        const zEnd = ballZ - toeGap
-        const instepZ = heelZ + 0.42 * f.length
-        const zs = [heelZ, heelZ + 0.06 * f.length, instepZ, zEnd]
-        const heightAt = monotone(zs, [0.6 * f.heelHeight, f.heelHeight, f.instepHeight, 2 * ballH])
-        const breadthAt = monotone(zs, [0.5 * f.breadth, 0.62 * f.breadth, 0.8 * f.breadth, f.breadth])
-        const rings = samplesBetween(heelZ, zEnd, [zs[1]!, instepZ, 0], 3).map((z) => zRing(z, breadthAt(z), heightAt(z), floor + heightAt(z) / 2, side * lateralOf(breadthAt(z)), z === zEnd ? 'foot' : undefined))
+        // the sole of the skeleton (pure `sole.ts`): the same rings the body stands on in `poseSkeleton`
+        const rings = skeleton.sole.foot.map((r) => zRing(r.z, r.breadth, r.height, r.cy, side * r.cx, r.station))
         const made = kit.skin(node, rings, 'body', { name: 'skin:foot' })
         made.rotation.x = Math.PI / 2
         break
       }
       case 'toes': {
-        kit.hingePin(node, hinge(i), toePin, 0.9 * footWidth, `joint:${def.id}`, [side * lateralOf(footWidth), 0, 0])
-        const top = 2 * ballH * 0.95
-        let cum = 0
-        TOE_BREADTHS.forEach((share, k) => {
-          const width = share * footWidth
-          const x = side * lateralOf(footWidth) - side * (footWidth / 2 - cum - width / 2)
-          cum += width
-          const length = toeLength * TOE_LENGTHS[k]!
-          const heightAt = (z: number): number => top * (1 - 0.35 * ((z - toeGap) / (length - toeGap)))
-          const zs = [toeGap, toeGap + (length - toeGap) * 0.5, length - 0.25 * width, length]
-          const rings = zs.map((z, n) => {
-            const shrink = n === 3 ? 0.5 : n === 2 ? 0.88 : 1
-            const h = heightAt(z) * shrink
-            return zRing(z, width * 0.92 * shrink, h, -ballH + h / 2, x, k === 0 && n === 3 ? 'toe' : undefined)
-          })
+        kit.hingePin(node, hinge(i), skeleton.sole.pin.diameter, skeleton.sole.pin.length, `joint:${def.id}`, [side * skeleton.sole.pin.cx, 0, 0])
+        skeleton.sole.toes.forEach((toe, k) => {
+          const rings = toe.map((r) => zRing(r.z, r.breadth, r.height, r.cy, side * r.cx, r.station))
           kit.skin(node, rings, 'body', { name: `skin:toe${k}` }).rotation.x = Math.PI / 2
         })
         break
@@ -629,7 +599,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
 
   const setEyelids = (closed: number): void => {
     const c = Math.min(1, Math.max(0, closed))
-    for (const lid of lids) lid.rotation.x = -Math.PI * (1 - c)
+    // every frame: an index, not an iterator (the iterator is an object a frame whenever this small function is not yet optimised)
+    const angle = -Math.PI * (1 - c)
+    for (let i = 0; i < lids.length; i++) lids[i]!.rotation.x = angle
   }
   setEyelids(0)
 
@@ -817,6 +789,33 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     sum = preliminary
     return Math.sqrt(sum) * max
   }
+  /** Math.hypot of three numbers, the same bits, as `hypot2`: the builtin boxes its three arguments and its result, twice a frame (once per hip). */
+  const hypot3 = (a: number, b: number, c: number): number => {
+    const x = Math.abs(a)
+    const y = Math.abs(b)
+    const z = Math.abs(c)
+    if (x === Infinity || y === Infinity || z === Infinity) return Infinity
+    if (Number.isNaN(x) || Number.isNaN(y) || Number.isNaN(z)) return NaN
+    const max = x > y ? (x > z ? x : z) : y > z ? y : z
+    if (max === 0) return 0
+    let sum = 0
+    let compensation = 0
+    const nx = x / max
+    let summand = nx * nx - compensation
+    let preliminary = sum + summand
+    compensation = preliminary - sum - summand
+    sum = preliminary
+    const ny = y / max
+    summand = ny * ny - compensation
+    preliminary = sum + summand
+    compensation = preliminary - sum - summand
+    sum = preliminary
+    const nz = z / max
+    summand = nz * nz - compensation
+    preliminary = sum + summand
+    sum = preliminary
+    return Math.sqrt(sum) * max
+  }
   // The stages of the skinning are functions of their own: one function of all of them was past what the optimiser inlines into, and every call it kept (an angle, a share, a
   // hypotenuse) boxed its numbers, megabytes a frame.
   /** 1. flexion: each hip's twist about the pelvis's side axis, a line through both hip joints, so both hips fold the trunk about one line. */
@@ -918,7 +917,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     else twist.normalize()
     swing.copy(turn).multiply(inverse.copy(twist).invert())
     if (swing.w < 0) swing.set(-swing.x, -swing.y, -swing.z, -swing.w)
-    const sine = Math.hypot(swing.x, swing.y, swing.z)
+    const sine = hypot3(swing.x, swing.y, swing.z)
     const angle = 2 * Math.atan2(sine, swing.w)
     if (sine > 1e-9) swingAxis.set(swing.x / sine, swing.y / sine, swing.z / sine)
     else swingAxis.set(1, 0, 0).addScaledVector(axis, -axis.x).normalize()
@@ -1161,8 +1160,39 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const seamRest: Float32Array | undefined = thoracicSkin && lower ? Float32Array.from((thoracicSkin.geometry.getAttribute('normal') as THREE_NS.BufferAttribute).array.slice(0, lower.seam * 3)) : undefined
   const lowerBack = new THREE.Quaternion()
   const upperBack = new THREE.Quaternion()
-  const seamA = new THREE.Vector3()
-  const seamB = new THREE.Vector3()
+  /** The four turns of the seam (the pelvis's, the thoracic joint's and their inverses), x y z w each, read once a frame. */
+  const seamTurns = new Float64Array(16)
+  const seamVector = new Float64Array(3)
+  const turnsInto = (q: THREE_NS.Quaternion, offset: number): void => {
+    seamTurns[offset] = q.x
+    seamTurns[offset + 1] = q.y
+    seamTurns[offset + 2] = q.z
+    seamTurns[offset + 3] = q.w
+  }
+  /**
+   * `seamVector` turned by the turn at `offset` in `seamTurns`: Vector3.applyQuaternion written out (the same arithmetic in the same order). The seam called Vector3 and BufferAttribute
+   * methods with numbers on every vertex (set, setXYZ), and a call the optimiser does not inline boxes each number: when the compiled function was a caller of `apply` (a frame that
+   * samples, poses and applies, as the game's and the row's), its budget of inlined bytecode ran out before the seam's calls and each frame allocated some ten kilobytes.
+   */
+  const turnSeamVector = (offset: number): void => {
+    const qx = seamTurns[offset]!
+    const qy = seamTurns[offset + 1]!
+    const qz = seamTurns[offset + 2]!
+    const qw = seamTurns[offset + 3]!
+    const vx = seamVector[0]!
+    const vy = seamVector[1]!
+    const vz = seamVector[2]!
+    const tx = 2 * (qy * vz - qz * vy)
+    const ty = 2 * (qz * vx - qx * vz)
+    const tz = 2 * (qx * vy - qy * vx)
+    seamVector[0] = vx + qw * tx + qy * tz - qz * ty
+    seamVector[1] = vy + qw * ty + qz * tx - qx * tz
+    seamVector[2] = vz + qw * tz + qx * ty - qy * tx
+  }
+  const LOWER_TURN = 0
+  const UPPER_TURN = 4
+  const UPPER_BACK = 8
+  const LOWER_BACK = 12
   const shareSeamNormals = (): void => {
     if (!lower || !thoracicSkin || !seamRest) return
     const lowerNormals = lower.mesh.geometry.getAttribute('normal') as THREE_NS.BufferAttribute
@@ -1171,16 +1201,47 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const upperTurn = at('thoracic').quaternion
     lowerBack.copy(lowerTurn).invert()
     upperBack.copy(upperTurn).invert()
-    const a = seamA
-    const b = seamB
+    turnsInto(lowerTurn, LOWER_TURN)
+    turnsInto(upperTurn, UPPER_TURN)
+    turnsInto(upperBack, UPPER_BACK)
+    turnsInto(lowerBack, LOWER_BACK)
+    const lowerArray = lowerNormals.array as Float32Array
+    const upperArray = upperNormals.array as Float32Array
+    // per vertex, as before: a = the lower piece's normal turned by the pelvis, b = the thoracic rest normal turned by the thoracic joint, a = normalize(a + b), each piece takes a
+    // turned back by its own node; the same operations in the same order (Vector3.add, .normalize as times 1 / (length || 1), setXYZ), on numbers that are never passed to a call
     for (let v = 0; v < lower.seam; v++) {
-      a.fromBufferAttribute(lowerNormals, v).applyQuaternion(lowerTurn)
-      b.set(seamRest[v * 3]!, seamRest[v * 3 + 1]!, seamRest[v * 3 + 2]!).applyQuaternion(upperTurn)
-      a.add(b).normalize()
-      b.copy(a).applyQuaternion(upperBack)
-      upperNormals.setXYZ(v, b.x, b.y, b.z)
-      a.applyQuaternion(lowerBack)
-      lowerNormals.setXYZ(v, a.x, a.y, a.z)
+      seamVector[0] = lowerArray[v * 3]!
+      seamVector[1] = lowerArray[v * 3 + 1]!
+      seamVector[2] = lowerArray[v * 3 + 2]!
+      turnSeamVector(LOWER_TURN)
+      const ax = seamVector[0]!
+      const ay = seamVector[1]!
+      const az = seamVector[2]!
+      seamVector[0] = seamRest[v * 3]!
+      seamVector[1] = seamRest[v * 3 + 1]!
+      seamVector[2] = seamRest[v * 3 + 2]!
+      turnSeamVector(UPPER_TURN)
+      let x = ax + seamVector[0]!
+      let y = ay + seamVector[1]!
+      let z = az + seamVector[2]!
+      const scale = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
+      x = x * scale
+      y = y * scale
+      z = z * scale
+      seamVector[0] = x
+      seamVector[1] = y
+      seamVector[2] = z
+      turnSeamVector(UPPER_BACK)
+      upperArray[v * 3] = seamVector[0]!
+      upperArray[v * 3 + 1] = seamVector[1]!
+      upperArray[v * 3 + 2] = seamVector[2]!
+      seamVector[0] = x
+      seamVector[1] = y
+      seamVector[2] = z
+      turnSeamVector(LOWER_BACK)
+      lowerArray[v * 3] = seamVector[0]!
+      lowerArray[v * 3 + 1] = seamVector[1]!
+      lowerArray[v * 3 + 2] = seamVector[2]!
     }
     lowerNormals.needsUpdate = true
     upperNormals.needsUpdate = true

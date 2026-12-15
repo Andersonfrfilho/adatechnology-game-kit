@@ -79,7 +79,7 @@ export function createDebrisStore(max: () => number): DebrisStore {
         const ground = world.heightAt(position[0], position[2]) + piece.radius * 0.6
         if (position[1] > ground) continue
         position[1] = ground
-        const speed = Math.hypot(velocity[0], velocity[1], velocity[2])
+        const speed = Math.sqrt(velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2])
         if (speed < REST_SPEED || piece.bounces >= MAX_BOUNCES) {
           piece.atRest = true
           if (world.settle(piece)) list.splice(i, 1)
