@@ -1270,7 +1270,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         headNode.updateWorldMatrix(true, false)
         const e = headNode.matrixWorld.elements
         const length = Math.sqrt(e[1]! * e[1]! + e[5]! * e[5]! + e[9]! * e[9]!)
-        hairGravity.follow(-e[1]! / length, -e[5]! / length, -e[9]! / length)
+        const gravity = hairGravity.gravity
+        gravity[0] = -e[1]! / length
+        gravity[1] = -e[5]! / length
+        gravity[2] = -e[9]! / length
+        hairGravity.follow()
       }
       layers.update(posed)
     },

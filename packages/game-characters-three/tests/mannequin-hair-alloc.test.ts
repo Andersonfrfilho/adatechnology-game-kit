@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { measureFrames } from '../../game-test-room/tests/alloc/frame-alloc'
 import { createMannequin } from '../src/mannequin'
 import type { HairStyle } from '../src/mannequin'
+import { createHairGravity } from '../src/mannequin/hair-gravity'
+import type { HairHang } from '../src/mannequin/hair-gravity'
 import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 
 /**
@@ -16,14 +18,17 @@ const { bodyMeasuresOf, buildSkeleton, createPosedSkeleton, createPose, poseSkel
 
 /** What a frame may read as allocated: the meter's noise, far under one array per vertex (thousands of vertices). */
 const NOISE_BYTES = 512
+/** What `follow` may read as allocated by itself: the meter's noise is far under this (it reads 0 once optimised), and one heap number is 16. */
+const FOLLOW_BYTES = 16
 const FRAMES = 40
 /** Batches of 200 frames, each followed by a measure, before the test gives up on a clean frame. */
 const MAX_BATCHES = 30
 const CUTS: readonly HairStyle[] = ['long_loose', 'ponytail', 'pigtails']
 
 /**
- * One mannequin for all the cuts, warmed up bare before any hair is drawn: the optimiser's feedback on the skinning is taken from the first mannequin of the run, and building a hair
- * (a surface of thousands of vertices out of the same helpers) before that code is hot was seen to leave it boxing its numbers (about 170 KB a frame, with or without hair) for every mannequin after it, which would read as hair; the bare baseline is asserted first.
+ * One mannequin for all the cuts, with hair from the first frame: nothing is warmed on a bare head first, because in the game every body has hair. (An earlier version of this file warmed a bare
+ * mannequin and asserted it before any hair was drawn, on the belief that building a hair left the skinning boxing about 170 KB a frame; that was not reproduced, neither on Node 22 nor on 24,
+ * with or without the bare warm-up, in this file or in a row of nine bodies with their default cuts, so the warm-up only hid a question and is gone.)
  */
 describe('mannequin hair allocates nothing per frame while it moves', () => {
   it('long, ponytail and pigtails, in the toe-touch, the walk and the run', async () => {
@@ -55,9 +60,6 @@ describe('mannequin hair allocates nothing per frame while it moves', () => {
       }
       return run
     }
-    // the bare head first: the baseline this measure stands on
-    const bare = await steady()
-    expect(bare.medianBytes, 'bytes the middle frame allocated with no hair').toBeLessThanOrEqual(NOISE_BYTES)
     for (const cut of CUTS) {
       mannequin.setHair(cut)
       const mesh = mannequin.nodes.get('head')!.getObjectByName('hair')!.children[0] as THREE.Mesh
@@ -73,6 +75,38 @@ describe('mannequin hair allocates nothing per frame while it moves', () => {
       for (let k = 0; k < before.length; k++) moved = Math.max(moved, Math.abs(after[k]! - before[k]!))
       expect(moved, `${cut}: the largest move of a vertex (m)`).toBeGreaterThan(0.01)
     }
+    mannequin.dispose()
+  })
+})
+
+/**
+ * The shaping of the hair in isolation (`follow`), with a gravity that changes every call so it shapes every time: what the whole frame hides under the 512 bytes of its own noise. The pull is
+ * handed over in a buffer (`gravity`) and the last one it shaped for is kept in a buffer: a number passed to a function the optimiser did not inline is a heap number, and so is a double
+ * stored in a variable of a closure, in every frame the head moves (the old `follow(gx, gy, gz)` with `lastX`, `lastY`, `lastZ`: 32 bytes a call once optimised, more before).
+ */
+describe('the hair gravity allocates nothing per call', () => {
+  it('long_loose, shaped for a gravity that moves every call', async () => {
+    const body = MANNEQUIN_ROW.find((entry) => entry.id === 'average_f')!
+    const skeleton = buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+    const mannequin = createMannequin(skeleton, { THREE, hair: 'long_loose' })
+    const mesh = mannequin.nodes.get('head')!.getObjectByName('hair')!.children[0] as THREE.Mesh
+    const gravity = createHairGravity(mesh.geometry, mesh.geometry.userData.hang as HairHang, { cy: 0.1, semi: [0.08, 0.11, 0.1] })
+    let turn = 0
+    const frame = (): void => {
+      const angle = 0.3 * Math.sin(turn++ * 0.37)
+      gravity.gravity[0] = Math.sin(angle)
+      gravity.gravity[1] = -Math.cos(angle)
+      gravity.gravity[2] = 0
+      gravity.follow()
+    }
+    let run = { medianBytes: Infinity, frames: 0 }
+    for (let batch = 0; batch < MAX_BATCHES && !(run.frames > FRAMES / 4 && run.medianBytes <= FOLLOW_BYTES); batch++) {
+      for (let i = 0; i < 200; i++) frame()
+      await new Promise((done) => setTimeout(done, 10))
+      run = await measureFrames(frame, FRAMES)
+    }
+    expect(run.frames, 'frames measured (a collection cut every one)').toBeGreaterThan(FRAMES / 4)
+    expect(run.medianBytes, 'bytes the middle call allocated').toBeLessThanOrEqual(FOLLOW_BYTES)
     mannequin.dispose()
   })
 })

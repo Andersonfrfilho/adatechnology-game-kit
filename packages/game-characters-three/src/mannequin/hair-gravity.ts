@@ -40,8 +40,13 @@ export type HairHang = {
 export type HairSkull = { readonly cy: number; readonly semi: readonly [number, number, number] }
 
 export type HairGravity = {
-  /** Shapes the hair for the pull of gravity given in the head's frame (a unit vector); false when it was already shaped for this one. */
-  follow(gx: number, gy: number, gz: number): boolean
+  /**
+   * The pull of gravity in the head's frame (a unit vector, xyz), written by the caller before `follow`. It is a buffer and not three arguments: a number passed to a function the optimiser
+   * did not inline is a heap number (16 bytes), and so is a number stored in a variable of a closure, in every frame the head moves.
+   */
+  readonly gravity: Float64Array
+  /** Shapes the hair for the pull in `gravity`; false when it was already shaped for this one. */
+  follow(): boolean
 }
 
 /** The normals of an indexed triangle surface, in the buffer given (no allocation). */
@@ -94,15 +99,20 @@ export const createHairGravity = (geometry: THREE_NS.BufferGeometry, hang: HairH
   const sy = skull.semi[1] + hang.clearance
   const sz = skull.semi[2] + hang.clearance
   // the gravity the drawing is at rest for: straight down in the head's frame
-  let lastX = 0
-  let lastY = -1
-  let lastZ = 0
+  const gravity = new Float64Array(3)
+  gravity[1] = -1
+  // the one it was shaped for (a buffer: a double kept in a variable of this closure is a heap number made anew at every assignment)
+  const last = new Float64Array(3)
+  last[1] = -1
 
-  const follow = (gx: number, gy: number, gz: number): boolean => {
-    if (Math.abs(gx - lastX) < GRAVITY_STEP && Math.abs(gy - lastY) < GRAVITY_STEP && Math.abs(gz - lastZ) < GRAVITY_STEP) return false
-    lastX = gx
-    lastY = gy
-    lastZ = gz
+  const follow = (): boolean => {
+    const gx = gravity[0]!
+    const gy = gravity[1]!
+    const gz = gravity[2]!
+    if (Math.abs(gx - last[0]!) < GRAVITY_STEP && Math.abs(gy - last[1]!) < GRAVITY_STEP && Math.abs(gz - last[2]!) < GRAVITY_STEP) return false
+    last[0] = gx
+    last[1] = gy
+    last[2] = gz
     // how the gravity differs from the one at rest
     const dx = gx
     const dy = gy + 1
@@ -185,5 +195,5 @@ export const createHairGravity = (geometry: THREE_NS.BufferGeometry, hang: HairH
     normalAttribute.needsUpdate = true
     return true
   }
-  return { follow }
+  return { gravity, follow }
 }
