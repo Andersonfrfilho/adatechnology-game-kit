@@ -273,7 +273,7 @@ export function checkStaged(staged: StagedInteraction, ids: readonly string[], f
       const depths = trunkDepth[i]!
       for (let k = 0; k < depths.length; k++) {
         const over = depths[k]! - restDepth[i]![k]!
-        if (over > CHECK_TOLERANCE.penetration) fail('self', t, i, `${participants[i]!.skeleton.defs[participants[i]!.shell.capsules[Math.floor(k / ARM_SAMPLES) * 3 + 1]!]!.id} in own trunk`, over, CHECK_TOLERANCE.penetration)
+        if (over > CHECK_TOLERANCE.penetration) fail('self', t, i, `${participants[i]!.skeleton.defs[participants[i]!.shell.capsules[Math.floor(k / ARM_SAMPLES) * 4 + 1]!]!.id} in own trunk`, over, CHECK_TOLERANCE.penetration)
       }
     }
     // feet and balance
