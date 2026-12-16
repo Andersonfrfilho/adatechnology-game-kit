@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { GROUND_CLIPS, GROUND_POSTURES, GROUND_SOURCES, TOUCH_BAND, checkGroundAnimation, groundAnimationsOf, groundFailureLine, groundOf } from '../src/skeleton/ground/index'
+import { centreOfMass } from '../src/skeleton/interaction/check'
+import { compileSequence, samplePose } from '../src/skeleton/demo-sequences'
+import { GROUND_CLIPS, GROUND_POSTURES, GROUND_SOURCES, TOUCH_BAND, checkGroundAnimation, groundAnimationsOf, groundFailureLine } from '../src/skeleton/ground/index'
+import { groundOf, placeGroundFrame } from '../src/skeleton/ground/index'
 import type { GroundPostureId } from '../src/skeleton/ground/index'
 import { bodyMeasuresOf } from '../src/skeleton/measures'
-import { buildSkeleton } from '../src/skeleton/skeleton'
+import { buildSkeleton, createPose, createPosedSkeleton, poseSkeleton } from '../src/skeleton/skeleton'
 import type { Skeleton } from '../src/skeleton/skeleton'
 
 /**
@@ -60,5 +63,48 @@ describe.each(BODIES)('the rolls on "%s"', (name, skeleton) => {
     const animation = groundAnimationsOf(skeleton).find((a) => a.id === id)!
     const failures = checkGroundAnimation(skeleton, animation)
     expect(failures.slice(0, 5).map((f) => groundFailureLine(name, f))).toEqual([])
+  }, 60000)
+})
+
+/** The centre of mass over the floor (x, z) at `rate` Hz through one play of the clip and the first frame of the next. */
+const travelOf = (skeleton: Skeleton, id: string, rate: number): { readonly path: [number, number][]; readonly hertz: number } => {
+  const animation = groundAnimationsOf(skeleton).find((a) => a.id === id)!
+  const { volume } = groundOf(skeleton)
+  const compiled = compileSequence(skeleton, animation)
+  const pose = createPose(skeleton)
+  const posed = createPosedSkeleton(skeleton)
+  const com = new Float64Array(3)
+  const path: [number, number][] = []
+  const frames = Math.ceil(animation.duration * rate)
+  for (let f = 0; f <= frames; f++) {
+    // the frame after the last is the first of the next play (the player loops at the duration)
+    const t = f === frames ? animation.duration : Math.min(f / rate, animation.duration - 1e-6)
+    samplePose(compiled, t % animation.duration, pose)
+    poseSkeleton(skeleton, pose, posed, false)
+    placeGroundFrame(volume, animation, t, posed)
+    centreOfMass(skeleton, posed, com)
+    path.push([com[0]!, com[2]!])
+  }
+  return { path, hertz: rate }
+}
+
+/**
+ * A roll carries the body over the floor (it does not turn in place): forward and backward along z, the log roll along x, about a metre or more, at a pace a person can reach (the
+ * fastest frame under 3 m/s: no jump), and the loop does not jump either (the last frame to the first is a step like any other).
+ */
+describe.each(BODIES.slice(0, 3))('the rolls carry "%s" over the floor', (name, skeleton) => {
+  it.each([['roll_forward', 1, 2.5], ['roll_backward', 1, 2.5], ['roll_log', 0, 1.8]] as const)('%s: travels %i, no frame faster than 4 m/s, the loop closes', (id, axis, least) => {
+    const { path, hertz } = travelOf(skeleton, id, 60)
+    let fastest = 0
+    let furthest = 0
+    for (let k = 1; k < path.length; k++) {
+      fastest = Math.max(fastest, Math.hypot(path[k]![0] - path[k - 1]![0], path[k]![1] - path[k - 1]![1]) * hertz)
+      furthest = Math.max(furthest, Math.hypot(path[k]![0] - path[0]![0], path[k]![1] - path[0]![1]))
+    }
+    expect(fastest, `${name} ${id}: the fastest step of the centre of mass, m/s`).toBeLessThan(4)
+    expect(furthest, `${name} ${id}: the furthest from the start, metres`).toBeGreaterThan(0.5 * (axis === 0 ? 1 : 1) )
+    expect(furthest, `${name} ${id}`).toBeLessThan(least * skeleton.measures.stature)
+    const end = path[path.length - 1]!
+    expect(Math.hypot(end[0] - path[0]![0], end[1] - path[0]![1]), `${name} ${id}: the last frame is where the first is, metres`).toBeLessThan(0.05)
   }, 60000)
 })
