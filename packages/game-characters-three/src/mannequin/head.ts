@@ -114,6 +114,7 @@ export const lidRadius = (radius: number): number => (eyeReach(radius) + LID_CLE
  */
 export const createFace = (input: FaceInput) => {
   const { measures: m, eye, hinge } = input
+  const adultFemale = m.sex === 'female' && m.age >= 18
   const top = m.headAboveJoint
   const height = m.headHeight
   const semiH = height / 2
@@ -266,7 +267,7 @@ export const createFace = (input: FaceInput) => {
     const underJaw = posterior + Math.max(0, -0.065 * m.headDepth - posterior) * rise
     return {
       y,
-      breadth: 2 * halfBreadth(y) * (1 - 0.20 * rise),
+      breadth: 2 * halfBreadth(y) * (1 - (adultFemale ? 0.34 : 0.20) * rise),
       depth: anterior - underJaw,
       cz: (anterior + underJaw) / 2,
       frontPower: frontPower(y),
@@ -322,8 +323,11 @@ export const createFace = (input: FaceInput) => {
   const noseRing = (r: Ring): Ring => {
     const hasNose = r.y > noseFloor && r.y < yN
     const height = smooth((r.y - ySn) / (yN - ySn))
-    const halfWidth = F.noseBreadth * (0.65 - 0.24 * height)
+    const halfWidth = F.noseBreadth * (adultFemale ? 0.56 - 0.22 * height : 0.65 - 0.24 * height)
     const ridge = Math.max(0, noseRidge(r.y) - front(r.y))
+    // Ease the bridge into a rounded tip without moving the eye sockets.
+    const tip = 1 - smooth(Math.abs(r.y - prn[0]) / (0.65 * F.noseProtrusion))
+    const projection = adultFemale ? 1 - (0.32 - 0.12 * tip) * smooth(((yN - r.y) / (yN - prn[0]) - 0.54) / 0.4) : 1
     const alae = 0.20 * F.noseProtrusion * (1 - smooth(Math.abs(r.y - ySn - 0.14 * F.noseProtrusion) / (0.45 * F.noseProtrusion)))
     return { ...r, outline: Array.from({ length: SEGMENTS }, (_, k): [number, number] => {
       const a = (k / SEGMENTS) * TAU
@@ -349,7 +353,7 @@ export const createFace = (input: FaceInput) => {
       const medial = 1 - smooth(Math.abs(x) / halfWidth)
       const wing = 1 - smooth(Math.abs(Math.abs(x) - 0.29 * F.noseBreadth) / (0.22 * F.noseBreadth))
       const edge = 1 - smooth(Math.abs(x) / (0.54 * F.noseBreadth))
-      return [x, orbit + ridge * medial + alae * wing * edge]
+      return [x, orbit + ridge * projection * medial + alae * wing * edge]
     }) }
   }
 

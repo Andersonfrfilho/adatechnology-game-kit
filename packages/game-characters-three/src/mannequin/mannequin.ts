@@ -275,6 +275,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   let neckBreadth = S.neck.breadth
   const neckShaftHeight = S.torso.neckBase.height
   const shoulders = S.torso.shoulders
+  const adultFemale = m.sex === 'female' && m.age >= 18
   const shoulderJoint = index.get('shoulderL')!
   const shoulderHalfSpan = reference[shoulderJoint * 3]!
   const shoulderRise = shoulders.height - reference[shoulderJoint * 3 + 1]!
@@ -311,6 +312,19 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const within = inside.map((l) => l.height).filter((h) => h > zoneLo && h < zoneHi)
     const nearest = new Set(within.map((l) => zoned.reduce((best, h) => (Math.abs(h - l) < Math.abs(best - l) ? h : best), Infinity)))
     const heights = [...regular, ...zoned.filter((h) => !nearest.has(h)), ...within].sort((a, b) => a - b).filter((h, i, all) => i === 0 || h - all[i - 1]! > 1e-9)
+    // Sample the lower breast curve directly on the torso splines so the
+    // wall and fold share a continuous slope even on short torsos.
+    if (adultFemale && zone.length) {
+      const front = S.chestFront
+      const edge = S.torso.chest.height - front.below
+      for (let j = heights.length - 1; j > 0; j--) {
+        const a = heights[j - 1]!
+        const gap = heights[j]! - a
+        if (a > edge + 2 * front.softness) continue
+        const steps = Math.ceil(gap / (front.softness / 5))
+        for (let k = 1; k < steps; k++) heights.splice(j + k - 1, 0, a + gap * k / steps)
+      }
+    }
     return heights.map((h) => {
       const station = levels.find((level) => Math.abs(level.height - h) < 1e-9)?.id
       return {
@@ -498,7 +512,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const neckField = (y: number): ((a: number) => number) => {
     const sweep = smooth(y / napeJoin)
     const throatSpan = fromChin + neckDrop
-    const throatRecess = Math.min(0.15 * S.neck.depth, 0.22 * throatSpan) * hollow((y + neckDrop) / throatSpan)
+    const throatRecess = Math.min((adultFemale ? 0.10 : 0.15) * S.neck.depth, 0.22 * throatSpan) * hollow((y + neckDrop) / throatSpan)
     const backRecess = napeRecess(y)
     // Ease the sides inward beneath the mastoid so the neck stays inside the lower skull.
     const sideRecess = 0.14 * S.neck.breadth * smooth((y - fromChin + JAW_TUCK) / (3 * JAW_TUCK))
@@ -751,7 +765,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const h = base + y
           return Math.max(0, trunkCentre(h) + torsoDepth(h) / 2 - wallCentre(h) - wallDepth(h) / 2) * smooth(y / (fold - base))
         }
-        const shaped = shapeChest(rings, segments, { front: S.chestFront, nippleY: nippleHeight - base, recess })
+        const shaped = shapeChest(rings, segments, { roundUpper: adultFemale, front: S.chestFront, nippleY: nippleHeight - base, recess })
         // the lower trunk's surface rounds the corners of its sections (between the axes it lies up to half a centimetre inside them): its top ring differs from the section
         // there, and the ring above, the section itself, stepped out in a few millimetres of height, a ledge around the trunk that read as a dark line under the chest. Every ring
         // here is an outline at equal steps of length (as the seam's), and the seam's difference from its section fades out smoothly by the nipple line
@@ -829,7 +843,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
               r += (z - (cz - neckHere[2]) - r) * front * cos ** 2
             }
             // Taper the roof of the shoulder into the neck while keeping both end sections.
-            const shoulderTaper = 1 - (m.age >= 18 ? 0.10 : 0.07) * hollow(u)
+            const shoulderTaper = 1 - (adultFemale ? 0.23 : m.age >= 18 ? 0.10 : 0.07) * hollow(u)
             return [neckHere[0] + sin * r * shoulderTaper, cz + cos * r]
           })
           return { ...last, y, outline: quarterOutline({ y, breadth: 0, depth: 0, outline }, segments), station: undefined }
@@ -1729,6 +1743,26 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     }
     return { vertices: Uint32Array.from(vertices), weights: Float32Array.from(weights), mask }
   })()
+  // Distribute the extra fullness over both sides of the hip and into the
+  // upper thigh. It flattens as the buttock stretches over the bent hip.
+  const gluteShape = (() => {
+    if (!lower || !adultFemale) return undefined
+    const { rest, hipY, drop } = lower
+    const hips = S.torso.hips
+    const vertices: number[] = []
+    const offsets: number[] = []
+    for (let v = 0; v < rest.length; v += 3) {
+      const x = rest[v]!, y = rest[v + 1]!, z = rest[v + 2]!
+      const lateral = (Math.abs(x) / hips.breadth - 0.295) / 0.185
+      const vertical = (y - hipY - 0.14 * drop) / drop
+      const q = 1 - lateral ** 2 - vertical ** 2
+      if (q <= 0 || z >= 0) continue
+      vertices.push(v)
+      offsets.push(Math.min(0.05 * hips.depth, Math.max(0, hips.back + z)) * q ** 2 * smooth(-z / hips.back))
+      gluteMotion.mask[v / 3] = 1
+    }
+    return { vertices: Uint32Array.from(vertices), offsets: Float32Array.from(offsets) }
+  })()
   const chestMotion = (() => {
     if (!thoracicSkin || S.chestFront.form !== 'breasts') return undefined
     const geometry = thoracicSkin.geometry
@@ -1790,6 +1824,13 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     waistStage(piece, out, pelvisInverse)
     // 4. the inner thighs' contact against each other's posed rings (groin.ts)
     pressThighs(piece.contact, piece.thighSide, out, pelvisInverse, at('hipL').matrix, at('hipR').matrix)
+    if (gluteShape) {
+      const stretch = smooth(Math.max(Math.abs(flexes[0]!), Math.abs(flexes[1]!)) / (Math.PI / 3))
+      for (let i = 0; i < gluteShape.vertices.length; i++) {
+        const z = gluteShape.vertices[i]! + 2
+        out[z] = out[z]! - (1 - stretch) * gluteShape.offsets[i]!
+      }
+    }
     if (sway !== 0) {
       const amount = sway * Math.min(0.004, S.torso.hips.back * 0.035)
       for (let i = 0; i < gluteMotion.vertices.length; i++) {

@@ -61,6 +61,8 @@ Use `mannequin.setLevel(id)` to switch levels and await `mannequin.levelReady()`
 
 The neck uses cross-sections from BodyParts3D, scaled by the breadth and depth in `BodyMeasures.sections.neck`. The base follows the sternal notch in front and C7 behind. In profile, the underside of the jaw rises from the chin toward the skull base, where it meets the neck. On adults the front of the throat curves into the underside of the jaw behind the tip of the chin. The renderer samples that curve directly on the upper trunk mesh and applies the existing jaw weights. The neck recedes at the nape and opens into the upper chest and back. The upper trapezius shapes the slope from the back of the neck to the shoulders. The upper neck follows the head during animation. `skeleton.neckSectionOf` and `skeleton.jawLineOf` expose the measured section and jaw border for other renderers. [BodyParts3D](https://lifesciencedb.jp/bp3d/) · [Anthropometric neck models](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0219954)
 
+For adult female mannequins, the renderer tapers the lower jaw and shoulder slope, narrows the nose and rounds the upper breast contour. It samples the fold beneath the breast more densely to smooth the transition into the torso. The outer gluteal contour uses the measured hip depth as its limit. The additional volume fades as either hip bends, reaching zero at 60 degrees. These adjustments use the existing skin and pose controls.
+
 ## Geometry
 
 The builders (`createPersonBuilder`, `createBestBuilder`, `bakeBody`, `buildInstancedBody`, `createFlyingLimbs`, `createEye`) draw with

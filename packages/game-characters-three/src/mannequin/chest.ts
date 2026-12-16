@@ -1,6 +1,6 @@
 import type { skeleton as pure } from '@adatechnology/game-characters'
 
-import { ringPoint } from './loft'
+import { ringPoint, smooth } from './loft'
 import type { Ring } from './loft'
 
 /**
@@ -69,6 +69,7 @@ export const reach = (outline: readonly (readonly [number, number])[], cx: numbe
 }
 
 export type ChestShaping = {
+  readonly roundUpper?: boolean
   readonly front: pure.ChestFront
   /** The nipple line, in the frame of the rings. */
   readonly nippleY: number
@@ -136,7 +137,9 @@ export const shapeChest = (rings: readonly Ring[], n: number, shaping: ChestShap
   const drawn = (ring: Ring, apex: number, medial: number): [number, number][] => {
     const { points, arc, side } = wallOf(ring)
     const mound = moundOf(front, medial, Math.min(front.halfBase, side - front.nippleToMidline))
-    const v = ring.y - nippleY
+    const height = ring.y - nippleY
+    // Keep the apex and the attachment fixed while filling out the upper curve.
+    const v = shaping.roundUpper && height > 0 ? height * (1 - 0.28 * (1 - smooth(height / front.above))) : height
     return points.map(([x, z], k): [number, number] => {
       const frontHalf = k <= n / 4 || k >= (3 * n) / 4
       if (!frontHalf) return [x, z]
