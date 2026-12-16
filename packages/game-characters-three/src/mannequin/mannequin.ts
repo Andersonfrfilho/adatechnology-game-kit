@@ -840,7 +840,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
             const t = (lo + hi) / 2
             let r = at(t, r0, p1r, r2, r2)
             const front = 1 - smooth((Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) - THROAT_SECTOR) / THROAT_SECTOR)
-            const fromChest = smooth((y - y0) / (span / 3))
+            const fromChest = smooth((y - y0) / (2 * THROAT_RING_STEP))
             r += Math.max(0, neck(a) - r) * front * fromChest
             return [neckHere[0] + Math.sin(a) * r, cz + Math.cos(a) * r]
           })
