@@ -27,6 +27,7 @@ import { PELVIS_STENCILS } from './pelvis-stencils.generated'
  */
 
 export type LowerTrunkSpec = {
+  readonly longCleft?: boolean
   /** The piece's top (pelvis-node y: the thoracic joint, at the lowest ribs, less its gap). */
   readonly top: number
   /** The lumbosacral joint's pelvis-node height (the gluteal cleft fades into the sacrum below it). */
@@ -547,7 +548,15 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
     const y = pos[o * 3 + 1]!
     const z = pos[o * 3 + 2]!
     let dz = 0
-    if (trunkSide[o] === 1) {
+    if (spec.longCleft) {
+      // Continue the midline across the branching rows, tapering toward
+      // the saddle instead of closing the groove at the top of the thighs.
+      const width = 0.58 * cleftHalf
+      const lower = smooth((y - crotchY) / (0.97 * (hipsY - crotchY)))
+      const upper = smooth((cleftTop - y) / (cleftTop - hipsY))
+      const rear = smooth((hz - z) / (0.55 * hips.back))
+      dz += 0.58 * cleftDepth * lower * upper * rear * Math.max(0, 1 - (x / width) ** 2) ** 2
+    } else if (trunkSide[o] === 1) {
       const s = sectionAt(y)
       const depthHere = y >= hipsY ? (y >= cleftTop ? 0 : 1 - smooth((y - hipsY) / (cleftTop - hipsY))) : smooth((y - splitCageY) / (hipsY - splitCageY))
       const behind = smooth(-2 * ((z - (s.cz ?? 0)) / (s.depth / 2)))

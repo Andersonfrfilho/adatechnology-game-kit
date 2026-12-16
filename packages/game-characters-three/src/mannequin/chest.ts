@@ -145,7 +145,9 @@ export const shapeChest = (rings: readonly Ring[], n: number, shaping: ChestShap
       if (!frontHalf) return [x, z]
       const s = arc[k]!
       const lift = Math.max(mound(s - front.nippleToMidline, v), mound(-s - front.nippleToMidline, v))
-      return [x, z + apex * lift]
+      // Soften the outer edge of the lower pole as it joins the rib cage.
+      const fall = shaping.roundUpper ? smooth(-height / front.below) * smooth(Math.abs(Math.abs(s) - front.nippleToMidline) / front.halfBase) : 0
+      return [x, z + apex * lift ** (1 + fall)]
     })
   }
   const chest = rings.reduce((best, ring) => (Math.abs(ring.y - nippleY) < Math.abs(best.y - nippleY) ? ring : best))

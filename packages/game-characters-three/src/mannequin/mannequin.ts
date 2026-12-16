@@ -714,6 +714,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           levels: levels.map((l) => ({ y: l.height - base, id: l.id })).filter((l) => l.y < top),
           thighRings,
           segments: THIGH_SEGMENTS,
+          longCleft: adultFemale,
           foldBelowCrotch: m.crotchHeight - m.glutealFoldHeight,
         })
         lowerTop = built.rings[0]!.outline
@@ -923,8 +924,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
               const blend = smooth((ring.y - upper) / Math.max(0.001, neckHere[1] + fromChin - upper)) * smooth((seamY - ring.y) / 0.008)
               const outline = radii[i]!.map(([x, z], k): [number, number] => {
                 const [fx, fz] = fair[i]![k]!
-                const w = blend * smooth((z - neckHere[2]) / 0.02)
-                return [x + w * (fx - x), z + w * smooth(Math.abs(x) / 0.024) * (fz - z)]
+                const w = blend * smooth((z - neckHere[2] + 0.035) / 0.045)
+                return [x + w * (fx - x), z + w * smooth(Math.abs(x) / 0.012) * (fz - z)]
               })
               fittedTrunk[i] = insideHead({ ...ring, outline }, headFromHere, headAtRest, segments)
               continue
@@ -939,6 +940,28 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
               return [x + blend * (fx - x + dx * across ** 2), z + blend * (fz - z + dz * (1 - across ** 2))]
             })
             fittedTrunk[i] = { ...ring, outline }
+          }
+        }
+        // Blend the side columns toward the first row inside the jaw, leaving
+        // the tangent of the throat at the midline and the nape untouched.
+        if (adultFemale) {
+          const chinY = neckHere[1] + fromChin
+          const top = fittedTrunk.findIndex(ring => ring.y > chinY + 0.001)
+          const bottom = fittedTrunk.findIndex(ring => ring.y >= chinY - 0.022)
+          if (top > bottom && bottom >= 0) {
+            const a = fittedTrunk[bottom]!
+            const b = fittedTrunk[top]!
+            for (let i = bottom + 1; i < top; i++) {
+              const ring = fittedTrunk[i]!
+              const t = (ring.y - a.y) / (b.y - a.y)
+              const outline = ring.outline!.map(([x, z], k): [number, number] => {
+                const w = smooth(Math.abs(x) / 0.015) * smooth((z - neckHere[2] + 0.015) / 0.03)
+                const [ax, az] = a.outline![k]!
+                const [bx, bz] = b.outline![k]!
+                return [x + w * (ax + t * (bx - ax) - x), z + w * (az + t * (bz - az) - z)]
+              })
+              fittedTrunk[i] = { ...ring, outline }
+            }
           }
         }
         thoracicSkin = kit.skin(node, fittedTrunk, 'body', { start: false, end: false, name: 'skin:thoracic', segments: lowerTop?.length })

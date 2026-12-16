@@ -126,6 +126,19 @@ describe('pelvis and nape skin', () => {
     expect(missed).toEqual([])
   })
 
+  it.each(MANNEQUIN_ROW.filter(body => body.age >= 18 && body.sex === 'female'))(
+    'continues the gluteal groove past the split on $id',
+    (body) => {
+      const { skeleton, mannequin } = built(body)
+      const { crotchHeight, sections } = skeleton.measures
+      const hips = sections.torso.hips
+      const y = hips.height - 0.4 * (hips.height - crotchHeight)
+      const backAt = (x: number) => hits(mannequin, [x, y, -1], [0, 0, 1])[0]!.point.z
+      for (const side of [-1, 1]) expect(backAt(0) - backAt(side * 0.055 * hips.breadth)).toBeGreaterThan(0.002)
+      mannequin.dispose()
+    },
+  )
+
   it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('draws two gluteal masses on "%s": the back at the middle line is in front of the back over each mass', (_id, body) => {
     const { skeleton, mannequin } = built(body)
     const hipY = skeleton.reference[skeleton.index.get('hipL')! * 3 + 1]!
