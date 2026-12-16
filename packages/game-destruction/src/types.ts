@@ -944,6 +944,11 @@ export interface PartRuntime {
   hinges?: Array<{ joint: string; point: Vec3; toward: Vec3; moment: number; /** Newtons that rested on the cut when it gave (`barsMoment`). */ weight?: number }>
   /** Places of a reinforced member whose cover the shots took off (part space): its bars show there although no unit came out. */
   bared?: Array<{ center: Vec3; size: Vec3 }>
+  /**
+   * Blocks of a cast member (indices into its unit grid) that the crack of a cut ran round a bar (`breakRagged`): out of the concrete, so the bar is bare across them
+   * (`bareRuns`), but still gripped by the bar they were cast on (Tepfers 1979), drawn on it (`expose` lumps) and moved with it where it bows.
+   */
+  clinging?: number[]
   /** Mass in kg that left the part in a breach. */
   removed?: number
   /** Damage taken by each band across a long wooden part (`splinter`), by band index from its negative end: the band that runs out breaks it there. */

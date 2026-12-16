@@ -221,6 +221,28 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
     world.explode([0, 1, -0.25], C4.energy, C4.radius, 'test')
     settle(3)
     expect(furthest(1) - straight, 'the far bars bulge out of their ring by their bow').toBeGreaterThan(0.005)
+    // the blocks the cut left on the bars (`clinging`) are drawn on them where they are drawn, bowed or not: none hangs off its bar in the air (CLAUDE.md §12)
+    const last = new Map<string, Extract<DestructionEvent, { type: 'expose' }>>()
+    for (const event of events) if (event.type === 'expose') last.set(event.part, event)
+    const lumps = [...last.values()].flatMap((e) => (e.lumps ?? []).map((lump) => ({ lump, bars: e.bars })))
+    expect(lumps.length, 'no lump of concrete is left on the bars').toBeGreaterThan(0)
+    const bowedOn: number[] = []
+    for (const { lump, bars } of lumps) {
+      // a drawn bar point inside the lump's box (in the lump's axes: the part's)
+      const [qx, qy, qz, qw] = lump.rotation
+      const inLump = (x: readonly number[]): boolean => {
+        const d = [x[0]! - lump.center[0], x[1]! - lump.center[1], x[2]! - lump.center[2]]
+        // the conjugate turn: v + 2w(-q×v) + 2(-q)×(-q×v)
+        const t = [2 * (-qy * d[2]! + qz * d[1]!), 2 * (-qz * d[0]! + qx * d[2]!), 2 * (-qx * d[1]! + qy * d[0]!)]
+        const l = [d[0]! + qw * t[0]! + (-qy * t[2]! + qz * t[1]!), d[1]! + qw * t[1]! + (-qz * t[0]! + qx * t[2]!), d[2]! + qw * t[2]! + (-qx * t[1]! + qy * t[0]!)]
+        return [0, 1, 2].every((k) => Math.abs(l[k]!) <= lump.size[k]! / 2 + 1e-6)
+      }
+      const on = bars.flatMap(([a, b]) => Array.from({ length: 11 }, (_, n) => [0, 1, 2].map((k) => a[k]! + ((b[k]! - a[k]!) * n) / 10))).filter(inLump)
+      expect(on.length, `a lump at ${lump.center.map((v) => v.toFixed(3))} is on no drawn bar`).toBeGreaterThan(0)
+      for (const [x, y, z] of on) if (z! > 0 && y! >= 0.3 && y! <= 1.7) bowedOn.push(Math.hypot(x!, z!) - drawnFace(mastOf(spec), y!, 0))
+    }
+    // and those on the bars the charge bowed went out with them
+    expect(Math.max(...bowedOn) - straight, 'no lump rides a bowed bar').toBeGreaterThan(0.005)
   })
 
   it('a rocket at its face breaks the concrete out to the bars there and leaves no bare cage standing', () => {

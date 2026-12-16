@@ -1043,8 +1043,11 @@ export type DestructionEvent =
   | (EventBase & { type: 'chip'; part: string; center: Vec3; size: Vec3; rotation: Quat; fragments: readonly Fragment[]; torn?: true; units?: readonly { center: Vec3; size: Vec3 }[]; severed?: { point: Vec3; normal: Vec3 } })
   /** A part embedded in `host` (`PartSpec.hostedIn`) lies in a hole of it now: it shows (once per part). */
   | (EventBase & { type: 'reveal'; part: string; host: string })
-  /** Rebar of a reinforced part is bare: segments in world space. Empty `bars` means the cage is gone. */
-  | (EventBase & { type: 'expose'; part: string; bars: readonly [Vec3, Vec3][] })
+  /**
+   * Rebar of a reinforced part is bare: segments in world space. Empty `bars` means the cage is gone. `lumps`: blocks of the part's concrete that broke out of it but
+   * still grip a bar (`center` in world space, `size` in the part's axes, turned by `rotation`): drawn on the bars, they go where the cage goes.
+   */
+  | (EventBase & { type: 'expose'; part: string; bars: readonly [Vec3, Vec3][]; lumps?: readonly { center: Vec3; size: Vec3; rotation: Quat }[] })
   /** A living body changed: a wound, a broken or severed limb, a destroyed segment, a split torso, limp, crawl, stun or death. `below` lists the parts that fall with a severed one. */
   | (EventBase & {
       type: 'body'

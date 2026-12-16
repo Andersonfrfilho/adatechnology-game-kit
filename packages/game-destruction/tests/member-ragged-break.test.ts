@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createDestruction } from '../src'
+import { createDestruction, rebarBars, ringSectionOf } from '../src'
 import type { DestructionEvent, PartSpec } from '../src'
 
 /**
@@ -37,6 +37,7 @@ const pillarStretch = (id: string, y: number, extra: Partial<PartSpec> = {}): Pa
 })
 
 type Chip = Extract<DestructionEvent, { type: 'chip' }>
+type Expose = Extract<DestructionEvent, { type: 'expose' }>
 
 /** A 7.62x51 ball round at the muzzle (`game-weapons`: 9.7 g at 850 m/s, 120 mm into concrete). */
 const RIFLE = { energy: 0.5 * 0.0097 * 850 * 850, caliber: 7.62, penetration: { concrete: 120 } }
@@ -60,7 +61,11 @@ const cutByRounds = (stretch: typeof tubeStretch, seed: number) => {
   // the stretch parts where it is cut (`sever`): the blocks of the side above the cut are of the piece it parted into
   const low = new Set(['low', ...events.flatMap((e) => (e.type === 'sever' && e.part === 'low' ? [e.into] : []))])
   const units = at < 0 ? [] : events.slice(at).filter((e): e is Chip => e.type === 'chip' && low.has(e.part)).flatMap((c) => c.units ?? [{ center: c.center, size: c.size }])
-  return { cut: at >= 0, units, Y }
+  // the lumps of concrete drawn on the bars of each side now (the last `expose` of each), with the bars drawn with them
+  const last = new Map<string, Expose>()
+  for (const e of events) if (e.type === 'expose' && low.has(e.part)) last.set(e.part, e)
+  const lumps = [...last.values()].flatMap((e) => (e.lumps ?? []).map((lump) => ({ lump, drawn: e.bars })))
+  return { cut: at >= 0, units, Y, lumps }
 }
 
 describe('a cast member cut through breaks along a ragged face', () => {
@@ -80,6 +85,34 @@ describe('a cast member cut through breaks along a ragged face', () => {
       expect(Math.min(...counts)).toBeLessThan(Math.max(...counts))
       // and no farther than the crack across the section goes: a section's depth along the member, half of it either side of the band (`CUT_CRACK_REACH`)
       expect(Math.max(...off)).toBeLessThanOrEqual(0.05 + depth / 2 + 1e-6)
+    })
+
+    // past the band, the crack runs round a bar and the bond holds the block it is cast through (Tepfers 1979): the bared bars end in lumps of concrete on them
+    it(`${name}: a block past the cut band that a bar runs through stays on the bar as a lump drawn on it, and those between the bars break out`, () => {
+      const spec = stretch('low', 0.6)
+      const ring = spec.shape.kind === 'cylinder' ? ringSectionOf(spec.shape, spec.thickness) : undefined
+      const dims: [number, number, number] = spec.shape.kind === 'cylinder' ? [2 * OUTER, 1.2, 2 * OUTER] : [...(spec.shape as { size: readonly number[] }).size] as [number, number, number]
+      // the bars across the section (x, z in the part frame, which is the world's but for height)
+      const bars = rebarBars(dims, Math.min(dims[0], dims[2]), CAGE.spacing, 'column', ring).filter(([a, b]) => a[1] !== b[1]).map(([a]) => [a[0], a[2]] as const)
+      const pierced = (u: { center: readonly number[]; size: readonly number[] }): boolean => bars.some(([x, z]) => Math.abs(x - u.center[0]!) <= u.size[0]! / 2 && Math.abs(z - u.center[2]!) <= u.size[2]! / 2)
+      for (const seed of [3, 7, 11]) {
+        const { cut, units, Y, lumps } = cutByRounds(stretch, seed)
+        expect(cut).toBe(true)
+        const past = units.filter((u) => Math.abs(u.center[1] - Y) > 0.05 + 1e-6)
+        expect(past.filter((u) => !pierced(u)).length, 'blocks between the bars break out past the band').toBeGreaterThan(0)
+        // the blocks a bar runs through came out of the concrete (the bar is bare there) but hang on the bar: one lump drawn on a drawn bar for each
+        const held = past.filter(pierced)
+        expect(held.length, `seed ${seed}: no block past the band was on a bar`).toBeGreaterThan(0)
+        expect(lumps.length, `seed ${seed}: the blocks on the bars are not drawn on them`).toBe(held.length)
+        for (const { lump, drawn } of lumps) {
+          const inside = (x: readonly number[]) => [0, 1, 2].every((k) => Math.abs(x[k]! - lump.center[k]!) <= lump.size[k]! / 2 + 1e-6)
+          // a bar drawn through the lump: some point of a drawn bar inside its box (the part is not turned: its axes are the world's)
+          const on = drawn.some(([a, b]) => Array.from({ length: 21 }, (_, n) => [0, 1, 2].map((k) => a[k]! + ((b[k]! - a[k]!) * n) / 20)).some(inside))
+          expect(on, `seed ${seed}: a lump at ${lump.center.map((v) => v.toFixed(3))} is on no bar`).toBe(true)
+          // and it is no bigger than the block it was
+          expect(Math.max(...lump.size)).toBeLessThanOrEqual(block + 1e-6)
+        }
+      }
     })
   }
 })

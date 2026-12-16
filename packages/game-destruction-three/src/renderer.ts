@@ -73,6 +73,8 @@ const COLLAPSE_CLOUD_KG = 1000
 /** Colour of bare rebar (the cages' material) and of a bar that came down; the steel of a bar weighs this much per cubic metre when the catalogue has no steel. */
 const REBAR_COLOR = 0x74665c
 const STEEL_DENSITY = 7850
+/** Kilograms a cubic metre of a lump of concrete a bar held, when the catalogue has no density for the part's material. */
+const CONCRETE_DENSITY = 2400
 /** Metres around a unit that came out within which its decals go too: the plaster over it and the ragged edge that breaks with it. */
 const CHIP_DECAL_EDGE = 0.05
 /** How far inside the drawn face a unit's face may sit and still be on it (the drawing is round, the unit a box): its gap is drawn there (`drawChipGap`). */
@@ -2380,7 +2382,7 @@ class Renderer implements DestructionRenderer {
         break
       case 'expose':
         this.exposed.set(`${ev.object}|${ev.part}`, ev.bars)
-        if (ev.bars.length > 0) this.cages.set(`${ev.object}|${ev.part}`, ev.bars, this.bounds.get(ev.object)?.root)
+        if (ev.bars.length > 0) this.cages.set(`${ev.object}|${ev.part}`, ev.bars, this.bounds.get(ev.object)?.root, ev.lumps, ev.lumps?.length ? this.lumpLook(ev.object, ev.part) : undefined)
         else this.dropCage(ev.object, ev.part)
         if (ev.bars.length > 0) {
           const [a, b] = ev.bars[0] as [Vec3, Vec3]
@@ -3251,7 +3253,23 @@ class Renderer implements DestructionRenderer {
    * ground with a body (`FragmentSystem.spawn` with `lasting`), not as bars left standing in the air.
    */
   private dropCage(objectId: string, partId: string): void {
+    // the lumps of concrete on the bars come down with them (CLAUDE.md §12), as pieces of the part's concrete
+    const lumps = this.cages.takeLumps(`${objectId}|${partId}`)
     const bars = this.cages.take(`${objectId}|${partId}`)
+    if (lumps.length > 0) {
+      const pv = this.partVis(objectId, partId)
+      const def = pv ? this.world.materials.get(pv.material) : undefined
+      const look = this.lumpLook(objectId, partId)
+      const rnd = createRng(hashString(`${objectId}|${partId}|lumps`))
+      lumps.forEach((lump, i) => {
+        const fragment: Fragment = {
+          id: `${partId}#lump${i}`, part: partId, material: pv?.material ?? 'concrete', shape: 'chunk', center: lump.center, size: lump.size, rotation: [...lump.rotation],
+          velocity: [(rnd() - 0.5) * 0.4, 0, (rnd() - 0.5) * 0.4], angularVelocity: [(rnd() - 0.5) * 1.5, (rnd() - 0.5) * 1.5, (rnd() - 0.5) * 1.5],
+          mass: (def?.density ?? CONCRETE_DENSITY) * lump.size[0] * lump.size[1] * lump.size[2],
+        }
+        this.fragments.spawn(fragment, look, objectId, this.maxFragments, true)
+      })
+    }
     if (bars.length === 0) return
     const radius = this.cages.barRadius
     const density = this.world.materials.get('steel')?.density ?? STEEL_DENSITY
@@ -3265,6 +3283,13 @@ class Renderer implements DestructionRenderer {
       }
       this.fragments.spawn(fragment, material, objectId, this.maxFragments, true)
     })
+  }
+
+  /** How the lumps of a part's concrete its bars still grip are drawn: the part's own colour, as its fragments are. */
+  private lumpLook(objectId: string, partId: string): THREE_NS.Material {
+    const pv = this.partVis(objectId, partId)
+    const def = pv ? this.world.materials.get(pv.material) : undefined
+    return this.fragments.materialFor(pv?.material ?? 'concrete', (pv ? this.partColor(pv, def) : null) ?? fallbackColor(def), false)
   }
 
   /**
