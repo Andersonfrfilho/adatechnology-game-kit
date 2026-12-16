@@ -1,0 +1,79 @@
+import { skeleton } from '@adatechnology/game-characters'
+import * as THREE from 'three'
+import { expect, it } from 'vitest'
+
+import { createMannequin } from '../src/mannequin'
+import type { Mannequin, MannequinOptions } from '../src/mannequin'
+import { PROFILES_BY_SEX, profileForBody } from '../src/mannequin/chest-profiles'
+import { mannequinMeasuresOf } from '../src/test-area/mannequin-bodies'
+import { MANNEQUIN_ROW } from './helpers/mannequin-row'
+
+const build = (sex: 'male' | 'female', age: number, options: Partial<MannequinOptions> = {}) => {
+  const body = MANNEQUIN_ROW.find(b => b.id === (sex === 'male' ? 'average_m' : 'average_f'))!
+  const sk = skeleton.buildSkeleton(mannequinMeasuresOf({ ...body, age }))
+  const posed = skeleton.createPosedSkeleton(sk)
+  skeleton.poseSkeleton(sk, skeleton.createPose(sk), posed)
+  const mannequin = createMannequin(sk, { THREE, ...options })
+  return { mannequin, posed }
+}
+const chest = (m: Mannequin) => (m.root.getObjectByName('skin:thoracic') as THREE.Mesh).geometry.getAttribute('position').array.slice()
+
+for (const sex of ['female', 'male'] as const) {
+  it('restricts pelvic detail and custom profiles to adults, ' + sex, () => {
+    const a = build(sex, 17).mannequin
+    const b = build(sex, 17, { chestProfile: PROFILES_BY_SEX[sex][1], chestVolume: 1.6 }).mannequin
+    expect(chest(a)).toEqual(chest(b))
+    b.root.traverse(o => expect(o.name.startsWith('pelvic:')).toBe(false))
+    a.dispose()
+    b.dispose()
+  })
+  it('switches external and internal anatomy with the level, ' + sex, async () => {
+    const { mannequin } = build(sex, 18)
+    const external = mannequin.root.getObjectByName('pelvic:penis')
+    const surface = (mannequin.root.getObjectByName('skin:pelvis') as THREE.Mesh).geometry.getAttribute('position')
+    const before = surface.array.slice()
+    const internal = mannequin.root.getObjectByName(sex === 'female' ? 'pelvic:vagina' : 'pelvic:penis-internal')!
+    expect(internal.parent).toBe(mannequin.nodes.get('pelvis'))
+    mannequin.setLevel('skin', { intimateParts: false })
+    if (sex === 'female') expect(surface.array.some((v, i) => before[i] !== v)).toBe(true)
+    else expect(external!.visible).toBe(false)
+    mannequin.setLevel('organs')
+    await mannequin.levelReady()
+    expect(internal.visible).toBe(false)
+    mannequin.setLevel('skin', { intimateParts: true })
+    for (const level of ['skeleton', 'muscles', 'organs', 'combined', 'skin']) {
+      mannequin.setLevel(level)
+      await mannequin.levelReady()
+      if (sex === 'male') expect(external!.visible).toBe(level === 'skin')
+      expect(internal.visible).toBe(level === 'organs' || level === 'combined')
+    }
+    mannequin.dispose()
+  })
+  it('gives each profile distinct finite vertices, ' + sex, () => {
+    const shapes = new Set<string>()
+    for (const chestProfile of PROFILES_BY_SEX[sex]) {
+      const { mannequin } = build(sex, 30, { chestProfile })
+      const positions = chest(mannequin)
+      expect(positions.every(Number.isFinite)).toBe(true)
+      shapes.add(positions.join(','))
+      mannequin.dispose()
+    }
+    expect(shapes.size).toBe(PROFILES_BY_SEX[sex].length)
+  })
+}
+it.each([0, 1])('returns to the rest shape after a stride with motion %i', chestMotion => {
+  const { mannequin, posed } = build('female', 30, { chestProfile: 'round', chestMotion })
+  mannequin.apply(posed)
+  const before = chest(mannequin)
+  mannequin.apply(posed, 0, 1, -1)
+  expect(chest(mannequin).some((x, i) => x !== before[i])).toBe(chestMotion > 0)
+  mannequin.apply(posed)
+  expect(chest(mannequin)).toEqual(before)
+  mannequin.dispose()
+})
+
+it('reserves automatic muscular profiles for strong bodies', () => {
+  for (const body of MANNEQUIN_ROW.filter(b => b.sex === 'male' && b.age >= 18)) {
+    expect(['muscular', 'defined', 'bulky'].includes(profileForBody(body)), body.id).toBe(body.muscularity === 'strong')
+  }
+})

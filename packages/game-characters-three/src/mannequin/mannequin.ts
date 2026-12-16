@@ -19,6 +19,9 @@ import { RING_SEGMENTS, monotone, naturalSpline, ringPoint, samplesBetween, smoo
 import { pressThighs, shareGroin, thighContactOf } from './groin'
 import type { ThighContact } from './groin'
 import type { Ring } from './loft'
+import { pelvicAnatomy } from './pelvic-anatomy'
+import { CHEST_PROFILES, PROFILES_BY_SEX, profileForBody } from './chest-profiles'
+import type { ChestProfile } from './chest-profiles'
 import { lowerTrunk } from './pelvis'
 
 export { HAIR_STYLES, MANNEQUIN_COLORS }
@@ -29,6 +32,12 @@ export type MannequinOptions = {
   readonly THREE: Three
   readonly colors?: Partial<MannequinColors>
   readonly hair?: HairStyle
+  readonly chestProfile?: ChestProfile | 'auto'
+  readonly chestSpacing?: number
+  readonly showIntimateParts?: boolean
+  readonly gluteVolume?: number
+  readonly chestVolume?: number
+  readonly chestMotion?: number
   readonly layers?: Partial<ReadingLayers>
   /** Points kept by each hand and foot trail (default 90). */
   readonly trailLength?: number
@@ -47,7 +56,7 @@ export type Mannequin = {
   setHair(style: HairStyle): void
   setLayers(flags: Partial<ReadingLayers>): void
   /** The level of the body drawn (`BODY_LEVELS`): skeleton, muscles, organs, the three combined, and the complete mannequin; `muscles` lays the muscles over the organs. The anatomy is loaded and built the first time a level shows it. */
-  setLevel(id: string, layers?: { readonly muscles?: boolean }): void
+  setLevel(id: string, layers?: { readonly muscles?: boolean; readonly intimateParts?: boolean }): void
   readonly level: string
   /** Resolves when what the current level shows is built (the anatomy asset loads on first use). */
   levelReady(): Promise<void>
@@ -275,6 +284,16 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   let neckBreadth = S.neck.breadth
   const neckShaftHeight = S.torso.neckBase.height
   const shoulders = S.torso.shoulders
+  const requested = options.chestProfile === 'auto' ? profileForBody(m) : options.chestProfile
+  const profile = m.age >= 18 && requested && PROFILES_BY_SEX[m.sex].includes(requested) ? requested : 'measured'
+  const preset = CHEST_PROFILES[profile]
+  const scale = (value: number | undefined, min: number, max: number): number =>
+    m.age >= 18 && value !== undefined && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : 1
+  const spacing = m.age >= 18 && m.sex === 'female' && Number.isFinite(options.chestSpacing)
+    ? Math.max(-0.2, Math.min(0.3, options.chestSpacing!)) : 0
+  const volume = scale(options.chestVolume, 0.6, 1.6)
+  const fullness = scale(options.gluteVolume, 0, 1.6)
+  const movement = scale(options.chestMotion, 0, 2)
   const adultFemale = m.sex === 'female' && m.age >= 18
   const shoulderJoint = index.get('shoulderL')!
   const shoulderHalfSpan = reference[shoulderJoint * 3]!
@@ -766,7 +785,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const h = base + y
           return Math.max(0, trunkCentre(h) + torsoDepth(h) / 2 - wallCentre(h) - wallDepth(h) / 2) * smooth(y / (fold - base))
         }
-        const shaped = shapeChest(rings, segments, { roundUpper: adultFemale, front: S.chestFront, nippleY: nippleHeight - base, recess })
+        const shaped = shapeChest(rings, segments, { roundUpper: adultFemale, profile, volume, spacing, front: S.chestFront, nippleY: nippleHeight - base, recess })
         // the lower trunk's surface rounds the corners of its sections (between the axes it lies up to half a centimetre inside them): its top ring differs from the section
         // there, and the ring above, the section itself, stepped out in a few millimetres of height, a ledge around the trunk that read as a dark line under the chest. Every ring
         // here is an outline at equal steps of length (as the seam's), and the seam's difference from its section fades out smoothly by the nipple line
@@ -1285,15 +1304,28 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   setEyelids(0)
 
   // ---- levels of the body (bones.ts): the skin materials fade or hide, the hardware and the hair hide, the anatomy shows (anatomy/)
+  const pelvic = pelvicAnatomy(THREE, kit, at('pelvis'), m, lower!.rest)
   const anatomy = createAnatomyLevels(THREE, skeleton, nodes, (layer) => kit.material(layer))
+  let intimateParts = options.showIntimateParts ?? true
+  pelvic?.show(BODY_LEVELS[BODY_LEVELS.length - 1]!, intimateParts)
   let level = 'skin'
-  const setLevel = (id: string, layers?: { readonly muscles?: boolean }): void => {
+  const setLevel = (id: string, layers?: { readonly muscles?: boolean; readonly intimateParts?: boolean }): void => {
     const found = id === TRANSLUCENT_LEVEL.id ? TRANSLUCENT_LEVEL : BODY_LEVELS.find((entry) => entry.id === id)
     if (!found) throw new Error(`unknown body level "${id}"`)
     // the muscles over the organs on request (the organ level's toggle)
     const next = layers?.muscles === undefined ? found : { ...found, muscles: layers.muscles }
     level = id
     anatomy.show(next)
+    if (layers?.intimateParts !== undefined && layers.intimateParts !== intimateParts) {
+      intimateParts = layers.intimateParts
+      if (adultFemale && lower) {
+        const position = lower.mesh.geometry.getAttribute('position')
+        pelvic?.deform(position.array as Float32Array, intimateParts ? 1 : -1)
+        position.needsUpdate = true
+        posedNormals(lower)
+      }
+    }
+    pelvic?.show(next, intimateParts)
     for (const key of ['body', 'lid'] as const) {
       const skin = kit.material(key)
       skin.opacity = next.skin
@@ -1776,18 +1808,21 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const offsets: number[] = []
     for (let v = 0; v < rest.length; v += 3) {
       const x = rest[v]!, y = rest[v + 1]!, z = rest[v + 2]!
-      const lateral = (Math.abs(x) / hips.breadth - 0.295) / 0.185
-      const vertical = (y - hipY - 0.14 * drop) / drop
+      const lateral = (Math.abs(x) / hips.breadth - 0.253) / 0.215
+      const vertical = (y - hipY + 0.05 * drop) / (0.94 * drop)
       const q = 1 - lateral ** 2 - vertical ** 2
       if (q <= 0 || z >= 0) continue
       vertices.push(v)
-      offsets.push(Math.min(0.05 * hips.depth, Math.max(0, hips.back + z)) * q ** 2 * smooth(-z / hips.back))
+      // Keep the measured hip ring, leaving room for the lower pole below it.
+      const room = Math.max(0, hips.back + z) + 0.08 * hips.depth * smooth((hipY - y) / (0.64 * drop))
+      const lift = fullness * 0.125 * hips.depth * q ** 2 * smooth(-z / hips.back)
+      offsets.push(room > 0 ? room * (1 - Math.exp(-lift / room)) : 0)
       gluteMotion.mask[v / 3] = 1
     }
     return { vertices: Uint32Array.from(vertices), offsets: Float32Array.from(offsets) }
   })()
   const chestMotion = (() => {
-    if (!thoracicSkin || S.chestFront.form !== 'breasts') return undefined
+    if (!thoracicSkin || m.age < 18 || (!adultFemale && profile === 'measured') || movement === 0) return undefined
     const geometry = thoracicSkin.geometry
     const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
     const shape = S.chestFront
@@ -1799,12 +1834,13 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const x = position.getX(v), y = position.getY(v), z = position.getZ(v)
       if (z < S.torso.chest.front * 0.52) continue
       const vertical = (y - nippleY) / (y < nippleY ? shape.below : shape.above)
-      const side = (Math.abs(x) - shape.nippleToMidline * 0.86) / (shape.halfBase * 0.72)
+      const centre = shape.nippleToMidline + (preset.offset + spacing) * shape.halfBase
+      const side = (Math.abs(x) - centre * 0.88) / (shape.halfBase * 0.9)
       const weight = 1 - smooth(Math.hypot(side, vertical))
       if (weight === 0) continue
       vertices.push(v * 3)
       weights.push(weight * Math.sign(x))
-      rest.push(y, z)
+      rest.push(x, y, z)
     }
     return { geometry, position, vertices: Uint32Array.from(vertices), weights: Float32Array.from(weights), rest: Float32Array.from(rest) }
   })()
@@ -1816,13 +1852,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     priorSway = sway
     const { geometry, position, vertices, weights, rest } = chestMotion
     const array = position.array as Float32Array
-    const range = Math.min(0.005, S.chestFront.projection * 0.075)
+    const range = Math.min(0.012, S.chestFront.projection * 0.19 * preset.projection * preset.motion * movement * volume)
     for (let i = 0; i < vertices.length; i++) {
       const v = vertices[i]!
       const side = weights[i]!
       const delta = range * (Math.abs(side) * bounce + side * sway * 0.27)
-      array[v + 1] = rest[i * 2]! + delta
-      array[v + 2] = rest[i * 2 + 1]! + delta * 0.3
+      array[v] = rest[i * 3]! + range * Math.abs(side) * sway * 0.48
+      array[v + 1] = rest[i * 3 + 1]! + delta
+      array[v + 2] = rest[i * 3 + 2]! + delta * 0.3
     }
     position.needsUpdate = true
     geometry.computeVertexNormals()
@@ -1847,6 +1884,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     waistStage(piece, out, pelvisInverse)
     // 4. the inner thighs' contact against each other's posed rings (groin.ts)
     pressThighs(piece.contact, piece.thighSide, out, pelvisInverse, at('hipL').matrix, at('hipR').matrix)
+    if (intimateParts && adultFemale) pelvic?.deform(out)
     if (gluteShape) {
       const stretch = smooth(Math.max(Math.abs(flexes[0]!), Math.abs(flexes[1]!)) / (Math.PI / 3))
       for (let i = 0; i < gluteShape.vertices.length; i++) {
@@ -2178,6 +2216,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       joined = true
     }
   })()
+  if (adultFemale && intimateParts && lower) {
+    pelvic?.deform(lower.mesh.geometry.getAttribute('position').array as Float32Array)
+    posedNormals(lower)
+  }
   const nodeOf = defs.map((def) => nodes.get(def.id)!)
 
   return {

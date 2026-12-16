@@ -1,3 +1,4 @@
+export type { ChestProfile } from './chest-profiles'
 export { BODY_LEVELS } from './bones'
 export type { BodyLevel } from './bones'
 export { ANATOMY_CREDITS, preloadAnatomy } from './anatomy'

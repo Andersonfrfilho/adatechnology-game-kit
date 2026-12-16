@@ -2,6 +2,8 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableModule } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
+import { CHEST_PROFILES, PROFILES_BY_SEX } from '../mannequin/chest-profiles'
+import type { ChestProfile } from '../mannequin/chest-profiles'
 import { createHeldRig } from '../mannequin/held-tool-rig'
 import type { HeldRig } from '../mannequin/held-tool-rig'
 import type { MannequinTools, ToolChoice } from '../mannequin/held-tool'
@@ -140,6 +142,8 @@ export type MannequinTestModule = TestableModule & {
 export function createMannequinTestModule(options: MannequinTestOptions = {}): MannequinTestModule {
   let MANNEQUIN_ROW = mannequinRowOf(options.child)
   const text = TEXT[(options.locale ?? 'pt-BR') as keyof typeof TEXT] ?? TEXT['pt-BR']
+  const chest = { female: 'auto' as ChestProfile | 'auto', male: 'auto' as ChestProfile | 'auto', spacing: 0, volume: 1, motion: 1, glutes: 1 }
+  let intimateParts = true
   const settings = { skill: pure.DEFAULT_SKILL as pure.SkillLevel, sequence: 'walk', body: 'average_m' as MannequinBodyId, hair: defaultHairOf(MANNEQUIN_ROW.find((entry) => entry.id === 'average_m')!) as HairStyle, level: BODY_LEVELS.length - 1, group: 'current' as MannequinBodyGroup, speed: 1, time: 0, paused: false, weapon: '', hands: 2 as 1 | 2, handed: 'R' as 'R' | 'L', blow: '' }
   let host: ModuleHost | null = null
   /**
@@ -238,7 +242,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   const levelId = (): string => BODY_LEVELS[Math.round(settings.level)]!.id
   const applyLevel = (): void => {
     // the muscles over the organs are their own level ('combined'), not a toggle
-    for (const mannequin of [...row, ...(stage ? [stage] : []), ...(pair?.bodies ?? [])]) mannequin.setLevel(levelId())
+    for (const mannequin of [...row, ...(stage ? [stage] : []), ...(pair?.bodies ?? [])]) mannequin.setLevel(levelId(), { intimateParts })
   }
 
   /** What the grazing layers changed, to put back: the room's lights' intensities and the sun's position, intensity and aim. */
@@ -411,7 +415,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       return rest
     })
     row = MANNEQUIN_ROW.map((_, index) => {
-      const mannequin = createMannequin(rowSkeletons[index]!, { THREE, hair: defaultHairOf(MANNEQUIN_ROW[index]!) })
+      const mannequin = createMannequin(rowSkeletons[index]!, { THREE, chestProfile: 'auto', hair: defaultHairOf(MANNEQUIN_ROW[index]!) })
       mannequin.apply(rowRest[index]!)
       return mannequin
     })
@@ -501,7 +505,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       stage.dispose()
     }
     stageSkeleton = skeletonOf(settings.body)
-    stage = createMannequin(stageSkeleton, { THREE, hair: settings.hair })
+    stage = createMannequin(stageSkeleton, { THREE, hair: settings.hair, chestProfile: chest[stageSkeleton.measures.sex], chestVolume: chest.volume, chestSpacing: chest.spacing, chestMotion: chest.motion, gluteVolume: chest.glutes })
     stage.root.position.set(0, 0, stageZOf())
     stage.root.rotation.y = yaw
     stage.root.visible = !pairMode
@@ -612,6 +616,33 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         useBody(String(value) as MannequinBodyId)
         if (shown) buildStage(THREE, scene)
         return
+      case 'intimate_parts':
+        intimateParts = value === true
+        return applyLevel()
+      case 'chest_spacing':
+      case 'glute_volume':
+      case 'female':
+      case 'male':
+      case 'chest_volume':
+      case 'chest_motion': {
+        if (change.id === 'chest_spacing') chest.spacing = Number(value)
+        else if (change.id === 'glute_volume') chest.glutes = Number(value)
+        else if (change.id === 'chest_volume') chest.volume = Number(value)
+        else if (change.id === 'chest_motion') chest.motion = Number(value)
+        else {
+          const profile = String(value) as ChestProfile | 'auto'
+          if (profile !== 'auto' && !PROFILES_BY_SEX[change.id].includes(profile)) return
+          chest[change.id] = profile
+          if (stageSkeleton?.measures.sex !== change.id) return
+        }
+        if (shown && !pairMode) {
+          const time = settings.time
+          buildStage(THREE, scene)
+          settings.time = time
+          step(0)
+        }
+        return
+      }
       case 'hair':
         settings.hair = String(value) as HairStyle
         stage?.setHair(settings.hair)
@@ -696,7 +727,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     group.position.set(0, 0, stageZOf())
     group.rotation.y = PAIR_YAW + yaw
     const mannequins = skeletons.map((skeleton, i) => {
-      const mannequin = createMannequin(skeleton, { THREE, hair: defaultHairOf(bodies[i]!) })
+      const mannequin = createMannequin(skeleton, { THREE, chestProfile: 'auto', hair: defaultHairOf(bodies[i]!) })
       const placement = staged.participants[i]!.placement
       mannequin.root.position.set(placement.x, 0, placement.z)
       mannequin.root.rotation.y = placement.yaw
@@ -831,6 +862,16 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
             { kind: 'choice', id: 'handed', name: text.handed, options: handedOptions(), default: settings.handed },
           ] as ModuleControl[])
         : []),
+      ...(['female', 'male'] as const).map((sex): ModuleControl => ({
+        kind: 'choice', id: sex, default: chest[sex],
+        name: language === 'en' ? (sex === 'female' ? 'Breast shape' : 'Pectoral shape') : (sex === 'female' ? 'Formato dos seios' : 'Formato do peitoral'),
+        options: [{ id: 'auto', name: language === 'en' ? 'Match body' : 'Automático pelo corpo' }, ...PROFILES_BY_SEX[sex].map(id => ({ id, name: CHEST_PROFILES[id][language === 'en' ? 'en' : 'pt'] }))],
+      })),
+      { kind: 'boolean', id: 'intimate_parts', name: language === 'en' ? 'Show intimate parts' : 'Mostrar partes íntimas', default: intimateParts },
+      { kind: 'number', id: 'chest_spacing', name: language === 'en' ? 'Breast spacing' : 'Distância entre os seios', min: -0.2, max: 0.3, step: 0.05, default: chest.spacing },
+      { kind: 'number', id: 'chest_volume', name: language === 'en' ? 'Chest volume' : 'Volume do peito', min: 0.6, max: 1.6, step: 0.1, default: chest.volume },
+      { kind: 'number', id: 'chest_motion', name: language === 'en' ? 'Chest motion' : 'Balanço do peito', min: 0, max: 2, step: 0.1, default: chest.motion },
+      { kind: 'number', id: 'glute_volume', name: language === 'en' ? 'Gluteal volume (female)' : 'Volume dos glúteos (fem.)', min: 0, max: 1.6, step: 0.1, default: chest.glutes },
       { kind: 'choice', id: 'hair', name: text.hair, options: hairOptions(bodyOf(settings.body)), default: settings.hair },
       { kind: 'number', id: 'speed', name: text.speed, min: 0, max: 3, step: 0.25, default: 1 },
       { kind: 'action', id: 'restart', name: 'restart' },
