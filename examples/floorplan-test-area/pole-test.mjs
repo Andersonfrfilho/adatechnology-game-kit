@@ -122,7 +122,7 @@ const rounds = await page.evaluate(([p, id]) => {
   for (let i = 0; i < 30; i++) {
     const hits = window.__testRoom.world.shoot([p[0] + 0.04 * ((i % 5) - 2), 1.0 + 0.01 * (i % 3), p[2] - 5], [0, 0, 1], 2000, 7.62, 'test')
     const onPole = hits.filter((h) => h.object === id)
-    if (onPole.some((h) => h.point[2] > p[2])) farWall++
+    if (onPole.some((h) => (h.point?.[2] ?? -Infinity) > p[2])) farWall++
     for (const h of onPole) for (const e of h.events ?? []) tally[e.type] = (tally[e.type] ?? 0) + 1
   }
   return { tally, farWall }
