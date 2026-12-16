@@ -165,18 +165,47 @@ const nearestSharesOf = (id: string, points: readonly V3[], chain: readonly Grou
   })
 }
 /**
- * The muscles that make one belly in layers about one bone and end in one tendon over the next (the three vasti of the quadriceps, over the femur to the patella): the share of their
- * vertex is the same function of the distance along the bone to the joint for all of them (the nearest bone would tell their layers apart by a few millimetres, and the layers would slide
- * over each other as the knee bends, §13).
+ * The muscles that make one belly in layers about one bone and end in one tendon over the next (the three vasti of the quadriceps, over the femur to the patella; the gastrocnemius's two
+ * heads, from the femur's condyles over the shank to the calcaneus by the calcaneal tendon): the share of their vertex is the same function of the distance along the limb's bones to
+ * each joint for all of them (the nearest bone would tell their layers apart by a few millimetres, and the layers would slide over each other as the knee bends, §13).
  */
-const SHARED_FIELD: ReadonlySet<string> = new Set(['vastus_lateralis', 'vastus_medialis', 'vastus_intermedius'])
+const SHARED_FIELD: ReadonlySet<string> = new Set(['vastus_lateralis', 'vastus_medialis', 'vastus_intermedius', 'gastrocnemius_medial', 'gastrocnemius_lateral'])
 const sharedFieldSharesOf = (points: readonly V3[], chain: readonly GroupId[], landmarks: Landmarks): Skin[] => {
   const origin = landmarks.frames[chain[0]!].origin
-  const joint = jointBetween(landmarks, chain[0]!, chain[1]!)
-  const along = sub(joint, origin)
+  const joints = chain.slice(1).map((g, k) => jointBetween(landmarks, chain[k]!, g))
+  const along = sub(joints[joints.length - 1]!, origin)
   const length = Math.sqrt(dot(along, along))
-  const at = length
-  return points.map((p): Skin => [0, 1, smooth(at - BLEND, at + BLEND, dot(sub(p, origin), along) / length)])
+  const at = joints.map((j) => dot(sub(j, origin), along) / length)
+  return points.map((p): Skin => {
+    const x = dot(sub(p, origin), along) / length
+    const u = at.reduce((sum, a) => sum + smooth(a - BLEND, a + BLEND, x), 0)
+    const k = Math.min(at.length - 1, Math.floor(u))
+    return [k, k + 1, u - k]
+  })
+}
+/**
+ * The muscles that end together in one tendon on the last bone of their chain (the latissimus dorsi and the teres major, inserted side by side in the humerus's intertubercular
+ * sulcus, the latissimus's tendon wrapped about the teres's; Moore, Clinically Oriented Anatomy): the share of that bone is the same function of the distance to it for both, the
+ * vertex passing to the muscle's other groups over BLEND each side of BLEND from the bone (the nearest bone weighed it by the distance to the other group as well, the thorax for
+ * the one, the scapula for the other, and the two tendons slid over each other as the arm swings, §13). Further from the bone, the nearest of the other groups.
+ */
+const SHARED_INSERTION: ReadonlySet<string> = new Set(['latissimus_dorsi', 'teres_major'])
+const sharedInsertionSharesOf = (id: string, points: readonly V3[], chain: readonly GroupId[], clouds: ReadonlyMap<GroupId, readonly V3[]>, landmarks: Landmarks): Skin[] => {
+  const last = chain.length - 1
+  const rest = chain.slice(0, last)
+  const bone = clouds.get(chain[last]!) ?? []
+  const away = (p: V3): number => {
+    let best = Infinity
+    for (const q of bone) best = Math.min(best, (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2)
+    return Math.sqrt(best)
+  }
+  const others = rest.length > 1 ? nearestSharesOf(id, points, rest, clouds, landmarks) : points.map((): Skin => [0, 0, 0])
+  return points.map((p, i): Skin => {
+    const share = 1 - smooth(0, BLEND, away(p))
+    const [a, b, w] = others[i]!
+    if (share > 0) return [w > 0.5 ? b : a, last, share]
+    return [a, b, w]
+  })
 }
 /** A vertex's skin: the two groups of the chain it moves with (indices into the chain) and the weight of the second. */
 type Skin = readonly [number, number, number]
@@ -220,8 +249,12 @@ const smoothSkins = (points: readonly V3[], skins: readonly Skin[], groups: numb
 const sharesOf = (id: string, positions: Float64Array, chain: readonly GroupId[], landmarks: Landmarks, clouds: ReadonlyMap<GroupId, readonly V3[]>): Skin[] => {
   const points: V3[] = []
   for (let i = 0; i < positions.length; i += 3) points.push([positions[i]!, positions[i + 1]!, positions[i + 2]!])
-  if (SHARED_FIELD.has(id) && chain.length === 2) return sharedFieldSharesOf(points, chain, landmarks)
-  const skins = chain.every((g) => AXIAL.has(g)) ? axisSharesOf(points, chain, landmarks) : nearestSharesOf(id, points, chain, clouds, landmarks)
+  if (SHARED_FIELD.has(id)) return sharedFieldSharesOf(points, chain, landmarks)
+  const skins = SHARED_INSERTION.has(id)
+    ? sharedInsertionSharesOf(id, points, chain, clouds, landmarks)
+    : chain.every((g) => AXIAL.has(g))
+      ? axisSharesOf(points, chain, landmarks)
+      : nearestSharesOf(id, points, chain, clouds, landmarks)
   return smoothSkins(points, skins, chain.length)
 }
 /** The rigid change from the coordinates of frame `from` to those of frame `to`. */
