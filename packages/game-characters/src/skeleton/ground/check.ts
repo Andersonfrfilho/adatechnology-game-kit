@@ -16,9 +16,11 @@ import { ELEMENT_STRIDE, GROUND_PARTS, centreInto, lowestOf, partHeights, partIn
  * - balance: in the static frames of a balanced posture, the centre of mass inside the support polygon of the parts it declares; in every other frame (the transitions, slow
  *   enough to be quasi-static), inside the support polygon of the parts on the floor in that frame;
  * - slide (every transition): a part that stays on the floor (within `TOUCH_BAND`) all through a transition carries weight, so its centre moves at most `SLIDE` over the floor.
+ * A roll (a transition into a key that is `dynamic`) is not quasi-static: the body turns over its support, so its centre of mass leaves the support polygon and the parts on the floor change all the time. There the
+ * balance and the slide do not apply, and the check is that the body rests on the floor in every frame (support: some part within `TOUCH_BAND` of it, none under it) and, in the keys, on the contacts the posture declares.
  * Each failure names the clip, the time, the check and what was measured.
  */
-export type GroundFailure = { readonly clip: string; readonly t: number; readonly check: 'floor' | 'range' | 'contact' | 'balance' | 'slide'; readonly what: string; readonly value: number; readonly limit: number }
+export type GroundFailure = { readonly clip: string; readonly t: number; readonly check: 'floor' | 'range' | 'contact' | 'balance' | 'slide' | 'support'; readonly what: string; readonly value: number; readonly limit: number }
 
 export const GROUND_CHECK_RATE = 30
 /** How far a part that stays on the floor all through a transition may move over it, metres (Perry: a loaded foot does not slide). */
@@ -54,12 +56,13 @@ export function checkGroundAnimation(skeleton: Skeleton, animation: GroundAnimat
     return [x / elements[part]!.length, z / elements[part]!.length]
   }
   let segment = -1
+  let segmentRolls = false
   let stayed: boolean[] = []
   let from: [number, number][] = []
   let went: number[] = []
   const closeSegment = (t: number): void => {
     stayed.forEach((on, part) => {
-      if (on && went[part]! > SLIDE) failures.push({ clip: animation.id, t, check: 'slide', what: GROUND_PARTS[part]!, value: went[part]!, limit: SLIDE })
+      if (on && !segmentRolls && went[part]! > SLIDE) failures.push({ clip: animation.id, t, check: 'slide', what: GROUND_PARTS[part]!, value: went[part]!, limit: SLIDE })
     })
   }
   for (let f = 0; f <= frames; f++) {
@@ -76,6 +79,7 @@ export function checkGroundAnimation(skeleton: Skeleton, animation: GroundAnimat
     if (k !== segment) {
       if (segment >= 0) closeSegment(t)
       segment = k
+      segmentRolls = keys[k]!.dynamic
       stayed = GROUND_PARTS.map((_, part) => elements[part]!.length > 0)
       from = GROUND_PARTS.map((_, part) => (elements[part]!.length > 0 ? centre(part) : [0, 0]))
       went = GROUND_PARTS.map(() => 0)
@@ -95,6 +99,10 @@ export function checkGroundAnimation(skeleton: Skeleton, animation: GroundAnimat
     // a static frame: inside a hold (between a key and the end of its hold)
     const held = keys.find((k) => k.holdUntil > k.t && t >= k.t && t <= k.holdUntil)
     if (!held) {
+      if (keys[k]!.dynamic) {
+        if (onFloor(heights).length === 0) failures.push({ clip: animation.id, t, check: 'support', what: 'no part on the floor', value: Math.min(...heights), limit: TOUCH_BAND })
+        continue
+      }
       const outside = offSupport(volume, posed, onFloor(heights))
       if (outside > 0) failures.push({ clip: animation.id, t, check: 'balance', what: 'transition: centre of mass', value: outside, limit: 0 })
       continue
