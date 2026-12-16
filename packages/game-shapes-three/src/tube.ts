@@ -71,6 +71,10 @@ const FINE_PAD = 1.6
 const HOLE_KERNEL = 0.8
 const HOLE_EDGE = 0.6
 const HOLE_EDGE_NOISE = 0.15
+/** Metres the edge of a breach can tear out past the rows and columns of the blocks gone, times the noise (about ±0.4): a centimetre and a half, a coarse aggregate. */
+const HOLE_WARP = 0.035
+/** Times `GRAIN` the edge wanders over: about 4 cm from bulge to notch. */
+const HOLE_WARP_SCALE = 2.2
 /** Lattice of the aggregate's noise (m): a broken face is as rough as the stones in it (16 mm aggregate, CRE NTCRE 009/01). */
 const GRAIN = 0.018
 
@@ -175,12 +179,21 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
       const r = outerAt(y) - wall / 2
       const s = a * r
       const noise = grain(s, y, 1)
-      let mask = 0
-      for (const hole of holes) {
-        const high = hole.y1 - hole.y0
-        const across = overlap(turnBetween(a, hole.angle) * r, hole.width, HOLE_KERNEL * hole.width)
-        if (across > 0) mask += across * overlap(y - (hole.y0 + hole.y1) / 2, high, HOLE_KERNEL * high)
+      // the breach is where the blocks went, its edge torn: the blocks are also looked up from the point moved by a coarse noise (`HOLE_WARP` over
+      // `HOLE_WARP_SCALE`), and the wall is as broken as the more broken of the two, so the edge of blocks gone in a row tears out past their rows here and there, by a
+      // centimetre or so as concrete breaks round the aggregate, instead of running straight along them; what the world took out is always open
+      const ws = s + HOLE_WARP * grain(s / HOLE_WARP_SCALE, y / HOLE_WARP_SCALE, 7)
+      const wy = y + HOLE_WARP * grain(s / HOLE_WARP_SCALE, y / HOLE_WARP_SCALE, 13)
+      const blocks = (ps: number, py: number): number => {
+        let sum = 0
+        for (const hole of holes) {
+          const high = hole.y1 - hole.y0
+          const across = overlap(turnBetween(ps / r, hole.angle) * r, hole.width, HOLE_KERNEL * hole.width)
+          if (across > 0) sum += across * overlap(py - (hole.y0 + hole.y1) / 2, high, HOLE_KERNEL * high)
+        }
+        return sum
       }
+      const mask = holes.length === 0 ? 0 : Math.max(blocks(s, y), blocks(ws, wy))
       const edge = HOLE_EDGE + HOLE_EDGE_NOISE * noise
       // the wall gives towards a hole from both faces: a cone of broken concrete either side, meeting in the middle of the wall at the hole's edge
       const toward = Math.min(1, Math.max(0, (mask - 0.12 + 0.08 * noise) / (edge - 0.12)))
@@ -239,7 +252,8 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
             const pv = grid[at(Math.min(rows, i + 1), j)]!, mv = grid[at(Math.max(0, i - 1), j)]!
             const ux = pu[0] - mu[0], uy = pu[1] - mu[1], uz = pu[2] - mu[2]
             const vx = pv[0] - mv[0], vy = pv[1] - mv[1], vz = pv[2] - mv[2]
-            let nx = (vy * uz - vz * uy) * out, ny = (vz * ux - vx * uz) * out, nz = (vx * uy - vy * ux) * out
+            // across the round (u) then up the wall (v): u × v points out of the outer face (`out` 1) and into the bore for the face of the bore
+            let nx = (uy * vz - uz * vy) * out, ny = (uz * vx - ux * vz) * out, nz = (ux * vy - uy * vx) * out
             const len = Math.hypot(nx, ny, nz)
             if (len < 1e-12) {
               nx = fx

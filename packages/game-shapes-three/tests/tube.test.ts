@@ -99,3 +99,41 @@ describe('a tube whose wall is broken', () => {
     expect(triangles(g).every((t) => Number.isFinite(t.normal.x) && t.normal.lengthSq() > 0.5)).toBe(true)
   })
 })
+
+describe('the broken stretch, shaded', () => {
+  it('away from what broke it, its outer face shades as the plain wall: every normal points out, round, not into the bore (no band of another tone)', () => {
+    const g = tubeGeometry(THREE, TUBE, { holes: [{ angle: 0, width: 0.05, y0: -0.02, y1: 0.03 }] })
+    const pos = g.getAttribute('position'), nrm = g.getAttribute('normal')
+    const outerAt = (y: number): number => 0.18 - (y / TUBE.height) * 0.02
+    let seen = 0
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i)
+      const r = Math.hypot(x, z)
+      // the outer face, round from the hole, off the ends
+      if (Math.abs(Math.atan2(x, z)) < 1.2 || r < outerAt(y) * 0.95 || Math.abs(y) > TUBE.height / 2 - 0.01) continue
+      seen++
+      expect((nrm.getX(i) * x + nrm.getZ(i) * z) / r).toBeGreaterThan(0.98)
+    }
+    expect(seen).toBeGreaterThan(500)
+  })
+})
+
+describe('a breach of many rounds', () => {
+  it('has a torn edge, not the rows of the blocks gone: the top of a breach three blocks wide wanders up and down along it', () => {
+    // 30 rifle rounds within ±8 cm of one point: the world knocks out a patch three blocks wide and two high (15 by 10 cm)
+    const r = 0.155
+    const holes = [-1, 0, 1].flatMap((i) => [block((i * 0.05) / r, 0), block((i * 0.05) / r, 0.05)])
+    const g = tubeGeometry(THREE, TUBE, { holes })
+    const tops: number[] = []
+    for (let a = -0.06; a <= 0.06 + 1e-9; a += 0.01) {
+      let y = 0
+      while (y < 0.12 && openAt(g, a / r, y)) y += 0.002
+      tops.push(y)
+    }
+    // open through the middle of the breach
+    expect(Math.min(...tops)).toBeGreaterThan(0.04)
+    // the old drawing's top ran level along the row (within the kernel's rounding at the ends); torn, it goes up and down by a centimetre and more
+    const inner = tops.slice(2, -2)
+    expect(Math.max(...inner) - Math.min(...inner)).toBeGreaterThan(0.01)
+  })
+})
