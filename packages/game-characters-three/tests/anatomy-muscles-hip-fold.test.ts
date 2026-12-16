@@ -26,7 +26,7 @@ import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 const HIP = [0, 30, 60, 70, 85, 110]
 const KNEE = [0, 60, 95, 120, 130]
 const LEG = /^(semitendinosus|semimembranosus|biceps_femoris_long|biceps_femoris_short|tensor_fasciae_latae|gluteus_(maximus|medius|minimus)|gracilis|sartorius|rectus_femoris|vastus_[a-z]+|adductor_[a-z]+|pectineus|iliacus|psoas_major|piriformis|obturator_[a-z]+|gemellus_[a-z]+|quadratus_femoris)$/
-const OPEN_MM: Readonly<Record<string, number>> = { tensor_fasciae_latae: 9, rectus_femoris: 6, sartorius: 4.5, iliacus: 4.5, semimembranosus: 4 }
+const OPEN_MM: Readonly<Record<string, number>> = { tensor_fasciae_latae: 9, sartorius: 4.5, iliacus: 4.5, semimembranosus: 2 }
 /** The worst each piece was, over every body (the last test compares it with `OPEN_MM`). */
 const WORST = new Map<string, number>()
 const LEDGER = join(process.cwd(), 'tests/fixtures/anatomy-muscle-ledger.json')

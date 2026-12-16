@@ -9,6 +9,7 @@ import type { AnatomyBuilt } from './build'
 import type { LoadedAnatomy } from './build'
 import { loadAnatomy, loadedAnatomy } from './load'
 import { buildMuscles } from './muscles'
+import type { RestSkin } from './rest-skin'
 import type { MusclesBuilt } from './muscles'
 
 /** The layers of the asset each flag of a level shows: the skeleton is the bones and their cartilages (intervertebral discs, costal cartilages). */
@@ -28,7 +29,7 @@ export type AnatomyLevels = {
  * The anatomy layers of a mannequin (spec 027, niveis-musculos-orgaos.md): nothing is loaded or built until a level shows it, then the asset is loaded once for the page and the
  * body's pieces once for the body.
  */
-export const createAnatomyLevels = (THREE: Three, skeleton: pure.Skeleton, nodes: ReadonlyMap<string, THREE_NS.Object3D>, material: (layer: AnatomyLayer) => THREE_NS.Material, lowerFold: () => LowerFold | undefined = () => undefined): AnatomyLevels => {
+export const createAnatomyLevels = (THREE: Three, skeleton: pure.Skeleton, nodes: ReadonlyMap<string, THREE_NS.Object3D>, material: (layer: AnatomyLayer) => THREE_NS.Material, lowerFold: () => LowerFold | undefined = () => undefined, restSkin: () => RestSkin | undefined = () => undefined): AnatomyLevels => {
   let current: BodyLevel | undefined
   let bones: AnatomyBuilt | undefined
   let muscles: MusclesBuilt | undefined
@@ -47,7 +48,7 @@ export const createAnatomyLevels = (THREE: Three, skeleton: pure.Skeleton, nodes
   const build = (loaded: LoadedAnatomy): void => {
     if (disposed || !current) return
     if (current.bones && !bones) bones = buildAnatomy(THREE, skeleton, nodes, { bone: material('bone'), cartilage: material('cartilage'), muscle: material('muscle') }, loaded, LAYERS_OF.bones)
-    if (current.muscles && !muscles) muscles = buildMuscles(THREE, skeleton, rootOf(), material('muscle'), loaded, lowerFold())
+    if (current.muscles && !muscles) muscles = buildMuscles(THREE, skeleton, rootOf(), material('muscle'), loaded, lowerFold(), restSkin())
     apply()
   }
   return {

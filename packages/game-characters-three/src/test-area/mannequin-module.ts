@@ -7,7 +7,7 @@ import type { HeldRig } from '../mannequin/held-tool-rig'
 import type { MannequinTools, ToolChoice } from '../mannequin/held-tool'
 import { ANATOMY_CREDITS, BODY_LEVELS, createMannequin, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from '../mannequin'
 import type { HairStyle, Mannequin } from '../mannequin'
-import { jointReachOf, rowCentres } from './mannequin-layout'
+import { groundSweepOf, jointReachOf, rowCentres } from './mannequin-layout'
 import { MANNEQUIN_BODY_GROUPS, mannequinGridOf, mannequinMeasuresOf, mannequinRowOf } from './mannequin-bodies'
 import type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
 import { rankedRatiosOf } from './ranked-ratios'
@@ -167,6 +167,11 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   let rowRigs: (HeldRig | null)[] = []
   let compiledDuration = 1
   let rowReaches: number[] = []
+  /** How far each row body goes along z in the selected animation, metres: the stage stands past the farthest of these. */
+  let rowDepths: number[] = []
+  /** The standing sweep of each row body over the catalogue (joints only) and its skin, metres: what the reach is made of before the selected ground clip adds its travel. */
+  let rowJoints: number[] = []
+  let rowSkins: number[] = []
   let rowX: number[] = []
   const posed: { value: pure.PosedSkeleton | null } = { value: null }
   const pose: { value: Float64Array | null } = { value: null }
@@ -341,12 +346,40 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   const rowExtent = (): number => (rowX.length > 0 ? rowX[rowX.length - 1]! - rowX[0]! + rowReaches[0]! + rowReaches[rowReaches.length - 1]! : 0)
   /** The stage in front of the row: past the farthest any row body goes (the labels hang below the floor, out of the way) and the stage body's own reach. */
   const stageZOf = (): number => {
-    const own = rowReaches[MANNEQUIN_ROW.findIndex((entry) => entry.id === settings.body)]
-    return own === undefined ? 0 : Math.max(...rowReaches) + own
+    const own = rowDepths[MANNEQUIN_ROW.findIndex((entry) => entry.id === settings.body)]
+    return own === undefined ? 0 : Math.max(...rowDepths) + own
   }
   const compileRow = (): void => {
     rowCompiled = rowSkeletons.map((skeleton) => pure.compileSequence(skeleton, animationById(skeleton, settings.sequence)))
     rowFloors = rowSkeletons.map((skeleton, i) => floorOf(skeleton, rowCompiled[i]!.sequence as pure.BodyAnimation))
+    reserveRow()
+  }
+  /**
+   * What each row body reserves, from the animation that is playing: the standing sweep and the skin, and the travel of the ground clip over the floor (a roll goes metres from the
+   * mark). The row is spaced by it along x and the stage stands past it along z, so no body's sweep enters another's whichever animation plays. The bodies, labels and board follow
+   * when they are laid.
+   */
+  const reserveRow = (): void => {
+    const sweeps = rowFloors.map((floor, i) => (floor ? groundSweepOf(rowSkeletons[i]!, floor.animation) : { x: 0, z: 0 }))
+    rowReaches = rowJoints.map((joint, i) => Math.max(joint, sweeps[i]!.x) + rowSkins[i]!)
+    rowDepths = rowJoints.map((joint, i) => Math.max(joint, sweeps[i]!.z) + rowSkins[i]!)
+    rowX = rowCentres(rowReaches)
+    if (rowLabels.length !== row.length) return
+    row.forEach((mannequin, i) => {
+      mannequin.root.position.x = rowX[i]!
+      rowLabels[i]!.position.x = rowX[i]!
+    })
+    if (host && board) {
+      removeBoard(host.scene as THREE_NS.Object3D)
+      buildBoard(host.THREE as Three, host.scene as THREE_NS.Object3D)
+    }
+  }
+  const removeBoard = (scene: THREE_NS.Object3D): void => {
+    if (!board) return
+    scene.remove(board)
+    ;(board.material as THREE_NS.MeshBasicMaterial).map?.dispose()
+    discardObject3D(board)
+    board = null
   }
 
   // --- the weapon in hand: the selectors list what the animation's blows use ------------------------------------------------------------------------------
@@ -415,16 +448,15 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     })
     // how far each body goes from its axis in any sequence: the joints' reach over the sequences, plus the skin, read on the drawn body at rest (its box beyond its joints at rest)
     const box = new THREE.Box3()
-    rowReaches = row.map((mannequin, index) => {
+    rowJoints = rowSkeletons.map((skeleton) => jointReachOf(skeleton))
+    rowSkins = row.map((mannequin, index) => {
       mannequin.root.updateMatrixWorld(true)
       box.setFromObject(mannequin.root)
       const rest = rowRest[index]!
       let restReach = 0
       for (let j = 0; j < rowSkeletons[index]!.count; j++) restReach = Math.max(restReach, Math.hypot(rest.position[j * 3]!, rest.position[j * 3 + 2]!), Math.hypot(rest.end[j * 3]!, rest.end[j * 3 + 2]!))
-      const skin = Math.max(0, Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) - restReach)
-      return jointReachOf(rowSkeletons[index]!) + skin
+      return Math.max(0, Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) - restReach)
     })
-    rowX = rowCentres(rowReaches)
     compileRow()
     settleTool()
     rowRigs = row.map((mannequin, index) => holdRig(rowSkeletons[index]!, mannequin))
@@ -459,6 +491,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     rowPosed = []
     rowRest = []
     rowReaches = []
+    rowDepths = []
+    rowJoints = []
+    rowSkins = []
     rowX = []
     for (const sprite of rowLabels) {
       scene.remove(sprite)
@@ -466,12 +501,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       discardObject3D(sprite)
     }
     rowLabels = []
-    if (board) {
-      scene.remove(board)
-      ;(board.material as THREE_NS.MeshBasicMaterial).map?.dispose()
-      discardObject3D(board)
-      board = null
-    }
+    removeBoard(scene)
   }
 
   /** A group of bodies picked: the row is rebuilt with its bodies, the body selector lists them, and the stage keeps its body when the group has it. */
