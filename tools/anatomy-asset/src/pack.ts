@@ -135,8 +135,8 @@ const axisSharesOf = (points: readonly V3[], chain: readonly GroupId[], landmark
  * way): a vertex nearer one bone by a third or more goes with it alone, the ones about half way between bend (a drawing choice, as BLEND).
  */
 const BEND_FROM = 0.3
-/** The muscles that spring from the shoulder blade and then run on the humerus's shaft (the triceps's long head, from the infraglenoid tubercle down the back of the arm; Moore, Clinically Oriented Anatomy). */
-const ON_THE_SHAFT: ReadonlySet<string> = new Set(['triceps_long'])
+/** The muscles that spring from the shoulder blade and then run on the humerus's shaft (the triceps's long head, from the infraglenoid tubercle down the back of the arm; the coracobrachialis, from the coracoid to the middle of the humerus's medial face; Moore, Clinically Oriented Anatomy). */
+const ON_THE_SHAFT: ReadonlySet<string> = new Set(['triceps_long', 'coracobrachialis'])
 /**
  * The skin of a muscle's vertex over a chain that crosses a limb joint or the jaw: the vertex goes with the bones of the chain's group it lies nearest (its origin stays on the
  * bone it springs from even where that lies past the joint along the muscle, as the adductor magnus's on the ischium below the hip, the teres major's on the scapula, the
@@ -163,6 +163,20 @@ const nearestSharesOf = (id: string, points: readonly V3[], chain: readonly Grou
     const pass = second === first ? 0 : 0.5 * smooth(BEND_FROM, 0.5, d[first]! / (d[first]! + d[second]!))
     return [first, second, pass]
   })
+}
+/**
+ * The muscles that make one belly in layers about one bone and end in one tendon over the next (the three vasti of the quadriceps, over the femur to the patella): the share of their
+ * vertex is the same function of the distance along the bone to the joint for all of them (the nearest bone would tell their layers apart by a few millimetres, and the layers would slide
+ * over each other as the knee bends, §13).
+ */
+const SHARED_FIELD: ReadonlySet<string> = new Set(['vastus_lateralis', 'vastus_medialis', 'vastus_intermedius'])
+const sharedFieldSharesOf = (points: readonly V3[], chain: readonly GroupId[], landmarks: Landmarks): Skin[] => {
+  const origin = landmarks.frames[chain[0]!].origin
+  const joint = jointBetween(landmarks, chain[0]!, chain[1]!)
+  const along = sub(joint, origin)
+  const length = Math.sqrt(dot(along, along))
+  const at = length
+  return points.map((p): Skin => [0, 1, smooth(at - BLEND, at + BLEND, dot(sub(p, origin), along) / length)])
 }
 /** A vertex's skin: the two groups of the chain it moves with (indices into the chain) and the weight of the second. */
 type Skin = readonly [number, number, number]
@@ -206,6 +220,7 @@ const smoothSkins = (points: readonly V3[], skins: readonly Skin[], groups: numb
 const sharesOf = (id: string, positions: Float64Array, chain: readonly GroupId[], landmarks: Landmarks, clouds: ReadonlyMap<GroupId, readonly V3[]>): Skin[] => {
   const points: V3[] = []
   for (let i = 0; i < positions.length; i += 3) points.push([positions[i]!, positions[i + 1]!, positions[i + 2]!])
+  if (SHARED_FIELD.has(id) && chain.length === 2) return sharedFieldSharesOf(points, chain, landmarks)
   const skins = chain.every((g) => AXIAL.has(g)) ? axisSharesOf(points, chain, landmarks) : nearestSharesOf(id, points, chain, clouds, landmarks)
   return smoothSkins(points, skins, chain.length)
 }

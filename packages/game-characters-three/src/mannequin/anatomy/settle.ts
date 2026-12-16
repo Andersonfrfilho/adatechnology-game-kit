@@ -187,16 +187,28 @@ export const settleUnderSkin = (positions: Float32Array, skin: RestSkin, relatio
     let inside = false
     let nearest = -1
     let blocked = Infinity
+    let blockedPiece = -1
+    let halved = false
     for (let s = 0; s < pieces && !inside; s++) {
       const hit = best[s]!
       if (!Number.isFinite(hit.distance)) continue
       if (hit.blocked) {
         blocked = Math.min(blocked, hit.distance)
+        if (blockedPiece < 0 || hit.distance < best[blockedPiece]!.distance) blockedPiece = s
         continue
       }
       const side = (p[0]! - hit.px) * hit.nx + (p[1]! - hit.py) * hit.ny + (p[2]! - hit.pz) * hit.nz
       if (side < 0) inside = true
       else if (nearest < 0 || hit.distance < best[nearest]!.distance) nearest = s
+    }
+    // a vertex with no skin of its own joints in reach but one that a twist turns (the tendons at the wrist) settles under that one by its side of the nearest triangle
+    if (!inside && nearest < 0 && blockedPiece >= 0) {
+      const hit = best[blockedPiece]!
+      if ((p[0]! - hit.px) * hit.nx + (p[1]! - hit.py) * hit.ny + (p[2]! - hit.pz) * hit.nz >= 0) {
+        nearest = blockedPiece
+        blocked = Infinity
+        halved = true
+      }
     }
     if (inside || nearest < 0 || Number.isFinite(blocked)) continue
     for (let s = 0; s < pieces && !inside; s++) {
@@ -208,7 +220,8 @@ export const settleUnderSkin = (positions: Float32Array, skin: RestSkin, relatio
     const hit = best[nearest]!
     const d = hit.distance
     if (d < 1e-9) continue
-    need[v] = d + SKIN_CLEARANCE
+    // under the skin that a twist turns the vertex settles half way: that skin is about the limb's line in the pose and the muscle is not
+    need[v] = halved ? (d + SKIN_CLEARANCE) / 2 : d + SKIN_CLEARANCE
     toward[v * 3] = (hit.px - p[0]!) / d
     toward[v * 3 + 1] = (hit.py - p[1]!) / d
     toward[v * 3 + 2] = (hit.pz - p[2]!) / d

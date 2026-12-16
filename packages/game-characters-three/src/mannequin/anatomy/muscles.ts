@@ -161,13 +161,13 @@ export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
       for (let k = x; k >= 0; k = skeleton.parent[k]!) if (k === y) return true
       return false
     }
-    // a twist joint right between the two (the forearm's, one or two joints from the vertex's) turns the skin it carries about the limb's line while the bones' muscles stay
+    // a twist joint right between the two (the forearm's, one or two joints from the vertex's) turns the skin it carries, the skin below it, about the limb's line while the bones' muscles stay
     const twisted = (x: number, y: number): boolean => {
       let steps = 0
       for (let k = x; k >= 0 && k !== y; k = skeleton.parent[k]!, steps++) if (skeleton.defs[k]!.kind === 'twist') return steps <= 1
       return false
     }
-    const relationOf = (o: number, j: number): 0 | 1 | 2 => (above(o, j) ? (twisted(o, j) ? 2 : 1) : above(j, o) ? (twisted(j, o) ? 2 : 1) : 0)
+    const relationOf = (o: number, j: number): 0 | 1 | 2 => (above(o, j) ? (twisted(o, j) ? 2 : 1) : above(j, o) ? 1 : 0)
     const owners = restSkin.owners.map((name) => index.get(name) ?? -1)
     const relations = new Map<number, (0 | 1 | 2)[]>()
     settleUnderSkin(parted, restSkin, (v, piece) => {
