@@ -8,6 +8,8 @@ import type { LowerFold } from './fold'
 import { placeInto, registerGroups } from './register'
 import type { GroupMap } from './register'
 import { separateSheets } from './separate'
+import { settleUnderSkin } from './settle'
+import type { RestSkin } from './rest-skin'
 
 /**
  * The muscle level (spec 027, niveis-musculos-orgaos.md): BodyParts3D's muscles on the body, one mesh for all of them (one draw call), skinned to the joints each one crosses.
@@ -47,6 +49,7 @@ export type SkinnedLayer = {
   readonly include?: (piece: AnatomyPiece) => boolean
   /** The lower trunk's fold (mannequin.ts `skinLower`): the vertices the pelvis and the hips hold go where the skin goes there. */
   readonly lowerFold?: LowerFold
+  readonly restSkin?: RestSkin
   /** Changes the placed rest points before they are skinned (the organs' scale to their reference mass). */
   readonly adjust?: (placed: readonly PlacedPiece[]) => void
   /**
@@ -79,13 +82,13 @@ const rightOf = (joint: string): string => (joint.endsWith('L') ? `${joint.slice
  */
 const skinJointOf = (group: string, map: GroupMap): string => (group === 'radius' ? 'forearmL' : map.joint)
 
-export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy, lowerFold?: LowerFold): MusclesBuilt =>
-  buildSkinned(THREE, skeleton, root, material, loaded, { layer: 'muscle', maps: registerGroups(skeleton, loaded.asset, muscleScaleOf(skeleton.measures)), lowerFold })
+export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy, lowerFold?: LowerFold, restSkin?: RestSkin): MusclesBuilt =>
+  buildSkinned(THREE, skeleton, root, material, loaded, { layer: 'muscle', maps: registerGroups(skeleton, loaded.asset, muscleScaleOf(skeleton.measures)), lowerFold, restSkin })
 
 /** A layer of pieces skinned to the joints, one mesh for the body (the muscles above; the organs, organs.ts). */
 export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy, spec: SkinnedLayer): MusclesBuilt => {
   const { asset, data } = loaded
-  const { maps, layer, lowerFold } = spec
+  const { maps, layer, lowerFold, restSkin } = spec
   const { index, reference } = skeleton
   const jointIndex = (joint: string): number => {
     const i = index.get(joint)
@@ -193,15 +196,49 @@ export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
   }
   // the sheets this body's registration left under a millimetre apart go 2 mm apart, once here (§13), so the pose never brings them flush
   const parted = Float32Array.from(positions)
-  const centroids = new Float32Array(depths.length * 3)
-  const counts = new Uint32Array(depths.length)
-  owner.forEach((o, v) => {
-    counts[o]!++
-    for (let c = 0; c < 3; c++) centroids[o * 3 + c] = centroids[o * 3 + c]! + parted[v * 3 + c]!
-  })
-  centroids.forEach((sum, k) => (centroids[k] = sum / counts[Math.floor(k / 3)]!))
-  separateSheets({ positions: parted, indices, owner, centroids, depths })
+  const part = (): void => {
+    const centroids = new Float32Array(depths.length * 3)
+    const counts = new Uint32Array(depths.length)
+    owner.forEach((o, v) => {
+      counts[o]!++
+      for (let c = 0; c < 3; c++) centroids[o * 3 + c] = centroids[o * 3 + c]! + parted[v * 3 + c]!
+    })
+    centroids.forEach((sum, k) => (centroids[k] = sum / counts[Math.floor(k / 3)]!))
+    separateSheets({ positions: parted, indices, owner, centroids, depths })
+  }
+  part()
   spec.refit?.(parted, indices, pieces)
+  // where the body's skin is shallower than the anatomy measured, the layer then settles under it (settle.ts); the lower trunk's fold, which places its own vertices by the skin's, takes
+  // the points where the registration put them and the settling rides on top of it (`settled`, below)
+  const unsettled = Float32Array.from(parted)
+  if (restSkin) {
+    // the skin a vertex settles under is the skin of the joints it moves with, their parents and their children: not a hand's that hangs by the thigh at rest
+    const above = (x: number, y: number): boolean => {
+      for (let k = x; k >= 0; k = skeleton.parent[k]!) if (k === y) return true
+      return false
+    }
+    // a twist joint right between the two (the forearm's, one or two joints from the vertex's) turns the skin it carries, the skin below it, about the limb's line while the bones' muscles stay
+    const twisted = (x: number, y: number): boolean => {
+      let steps = 0
+      for (let k = x; k >= 0 && k !== y; k = skeleton.parent[k]!, steps++) if (skeleton.defs[k]!.kind === 'twist') return steps <= 1
+      return false
+    }
+    const relationOf = (o: number, j: number): 0 | 1 | 2 => (above(o, j) ? (twisted(o, j) ? 2 : 1) : above(j, o) ? 1 : 0)
+    const owners = restSkin.owners.map((name) => index.get(name) ?? -1)
+    const relations = new Map<number, (0 | 1 | 2)[]>()
+    settleUnderSkin(parted, restSkin, (v, piece) => {
+      const key = jointA[v]! * 4096 + jointB[v]!
+      let row = relations.get(key)
+      if (!row) {
+        row = owners.map((o): 0 | 1 | 2 => (o < 0 ? 1 : (Math.max(relationOf(o, jointA[v]!), relationOf(o, jointB[v]!)) as 0 | 1 | 2)))
+        relations.set(key, row)
+      }
+      return row[piece]!
+    }, (u, v) => jointA[u] === jointA[v] || jointA[u] === jointB[v] || jointB[u] === jointA[v] || jointB[u] === jointB[v])
+    // the settling squeezes the layers a little nearer: parted again
+    part()
+  }
+  const settled = Float32Array.from(parted, (x, k) => x - unsettled[k]!)
   const geometry = new THREE.BufferGeometry()
   const position = new THREE.Float32BufferAttribute(parted, 3)
   position.setUsage(THREE.DynamicDrawUsage)
@@ -237,7 +274,7 @@ export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
     trunkShare[v] = (trunkJoints.has(a[v]!) && w[v]! < 1 ? 1 : 0) | (trunkJoints.has(b[v]!) && w[v]! > 0 ? 2 : 0)
     wanted[v] = trunkShare[v] ? 1 : 0
   }
-  const folded = lowerFold?.attach(restPositions, wanted)
+  const folded = lowerFold?.attach(unsettled, wanted)
   const slotOf = folded?.slot ?? new Int32Array(w.length).fill(-1)
   const foldOut = folded?.out ?? new Float32Array(0)
   const pelvis = jointIndex('pelvis')
@@ -330,6 +367,20 @@ export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
           out[i] = r * (aOnly ? px : frame[fa]! * ox + frame[fa + 1]! * oy + frame[fa + 2]! * oz + frame[fa + 9]!) + s * (bOnly ? px : frame[fb]! * ox + frame[fb + 1]! * oy + frame[fb + 2]! * oz + frame[fb + 9]!)
           out[i + 1] = r * (aOnly ? py : frame[fa + 3]! * ox + frame[fa + 4]! * oy + frame[fa + 5]! * oz + frame[fa + 10]!) + s * (bOnly ? py : frame[fb + 3]! * ox + frame[fb + 4]! * oy + frame[fb + 5]! * oz + frame[fb + 10]!)
           out[i + 2] = r * (aOnly ? pz : frame[fa + 6]! * ox + frame[fa + 7]! * oy + frame[fa + 8]! * oz + frame[fa + 11]!) + s * (bOnly ? pz : frame[fb + 6]! * ox + frame[fb + 7]! * oy + frame[fb + 8]! * oz + frame[fb + 11]!)
+          // the fold's place is where the registration put the point: the settling under the skin goes with the point's joint
+          const sx = settled[i]!
+          const sy = settled[i + 1]!
+          const sz = settled[i + 2]!
+          if (aOnly) {
+            out[i] += r * (frame[fa]! * sx + frame[fa + 1]! * sy + frame[fa + 2]! * sz)
+            out[i + 1] += r * (frame[fa + 3]! * sx + frame[fa + 4]! * sy + frame[fa + 5]! * sz)
+            out[i + 2] += r * (frame[fa + 6]! * sx + frame[fa + 7]! * sy + frame[fa + 8]! * sz)
+          }
+          if (bOnly) {
+            out[i] += s * (frame[fb]! * sx + frame[fb + 1]! * sy + frame[fb + 2]! * sz)
+            out[i + 1] += s * (frame[fb + 3]! * sx + frame[fb + 4]! * sy + frame[fb + 5]! * sz)
+            out[i + 2] += s * (frame[fb + 6]! * sx + frame[fb + 7]! * sy + frame[fb + 8]! * sz)
+          }
         }
         const tx = m0 * nx + m1 * ny + m2 * nz
         const ty = m3 * nx + m4 * ny + m5 * nz

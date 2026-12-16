@@ -1,26 +1,25 @@
 {
   "toleranceMm": 3,
   "why": {
-    "clavicle,scapula": "The kit's shoulder joint stands at the acromion's height (shoulderHeight), about 3.5 cm above the anatomical glenohumeral centre, and the shoulder's skin closes 2 to 3 cm above that joint: the acromion and the lateral end of the clavicle rise over it. A drawing simplification of the shoulder, not of the registration (spec 027, niveis-musculos-orgaos.md).",
+    "scapula": "The shoulder's skin closes over the glenohumeral centre (now under the acromion, BP3D) by the upper arm's proximal section and the trunk's chest level: the acromion and the scapular spine, which stand over the humeral head, still rise out of it in places. The deltoid dome over the head is the follow-up (spec 027, niveis-musculos-orgaos.md).",
     "parietal,occipital,temporal,zygomatic": "The head's skin is a lofted cranium with ellipsoid nose pieces (head.ts). The skull is scaled by the head's breadth, height and length, and its face by the body's face (faceLandmarksOf: the gnathion, subnasale and nasion depths; the bizygomatic and bigonial breadths), each at the height of the BodyParts3D landmark; the height stays one ratio from the vertex to the chin, so the cheekbone, the zygomatic arch and the calvaria's curve, a few millimetres off the heights where the body's head narrows, stand out of it in places.",
     "calcaneus,talus,navicular,metatarsal_first,metatarsal_second,toe_big_distal": "The foot's skin is lofted from the sole's rings (sole.ts): its heel rounds off under heelHeight, where the calcaneal tuber still stands, and the ankle of a thin body is the shank's slender distal section around the talus and the navicular.",
     "fibula,patella,hip_bone,radius,triquetral,pisiform,trapezium": "The limb skins are ellipses of the limb's breadth and depth: the bony points right under the skin (lateral malleolus, patella, iliac crest, radial styloid, pisiform and the carpal row) stand out of an ellipse that fits the section around them."
   },
   "pieces": {
     "calcaneus": 11,
-    "clavicle": 18.5,
     "fibula": 8,
     "hip_bone": 7.5,
     "metatarsal_first": 7,
     "metatarsal_second": 6,
-    "navicular": 9,
+    "navicular": 6,
     "occipital": 4,
     "parietal": 6.5,
     "patella": 5,
     "pisiform": 8,
     "radius": 5.5,
-    "scapula": 24.5,
-    "talus": 11,
+    "scapula": 19.5,
+    "talus": 8,
     "temporal": 5.5,
     "toe_big_distal": 6,
     "trapezium": 6,
@@ -28,7 +27,7 @@
     "zygomatic": 5.5
   },
   "ulnaCarpusGapMm": {
-    "max": 22,
-    "why": "The kit's forearm twists about the line from the elbow's centre to the wrist's (the middle of the styloids); the real radius and carpus turn about the ulnar head. The radius goes with the hand, the ulna stays: through the turn the lunate leaves the ulnar head, 3 mm at the neutral forearm, 16 mm at 75 degrees of pronation, 21 mm at 80 of supination. The cause is in the pure skeleton (the forearm joint's axis, game-characters/src/skeleton), not in the registration; this only goes down."
+    "max": 9,
+    "why": "The kit's forearm twists about the forearm's own line (the elbow's hinge and the forearm's twist turn with the arm's rest abduction, skeleton.ts); the real radius and carpus turn about the ulnar head, a few millimetres off that line. Through the turn the lunate still leaves the ulnar head by 8 mm at most. Before the axis followed the arm it twisted about the vertical, and the gap grew with the rest abduction (21.5 mm at 3.9 degrees, 24.3 at 4.6). This only goes down."
   }
 }

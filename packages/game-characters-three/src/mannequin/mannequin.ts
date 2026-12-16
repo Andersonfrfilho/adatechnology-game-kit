@@ -5,7 +5,7 @@ import type { THREE_NS, Three } from '../three'
 import { chestZone, quarterOutline, reach, shapeChest } from './chest'
 import { PUPIL, createFace } from './head'
 import type { HairAnchor } from './head'
-import { createAnatomyLevels } from './anatomy'
+import { createAnatomyLevels, restSkinOf } from './anatomy'
 import type { LowerFold } from './anatomy/fold'
 import { BODY_LEVELS, TRANSLUCENT_LEVEL } from './bones'
 import { HAIR_STYLES, hairGeometry } from './hair'
@@ -1305,8 +1305,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   setEyelids(0)
 
   // ---- levels of the body (bones.ts): the skin materials fade or hide, the hardware and the hair hide, the anatomy shows (anatomy/)
+  // the skin as it stands at rest, before any pose (read once everything is built, below): the muscle level settles its layer under it (anatomy/settle.ts)
+  const skinAtRest: { skin?: ReturnType<typeof restSkinOf> } = {}
+  const anatomy = createAnatomyLevels(THREE, skeleton, nodes, (layer) => kit.material(layer), () => lowerFold, () => skinAtRest.skin)
   const pelvic = pelvicAnatomy(THREE, kit, at('pelvis'), m, lower!.rest)
-  const anatomy = createAnatomyLevels(THREE, skeleton, nodes, (layer) => kit.material(layer), () => lowerFold)
   let intimateParts = options.showIntimateParts ?? true
   pelvic?.show(BODY_LEVELS[BODY_LEVELS.length - 1]!, intimateParts)
   let level = 'skin'
@@ -2305,6 +2307,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   }
   const nodeOf = defs.map((def) => nodes.get(def.id)!)
 
+  skinAtRest.skin = restSkinOf(root)
   return {
     root,
     nodes,
