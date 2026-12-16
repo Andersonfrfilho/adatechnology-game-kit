@@ -225,7 +225,8 @@ describe('a pipe holed at one height bends there and comes down, leaning on what
     expect(engine.links.get(leaning)?.through ?? [], 'it passes through nothing once it lies down').toEqual([])
     // the foot is drawn as the world left it (CLAUDE.md §12: nothing invisible collides, nothing drawn is not there): the stub, cut where the concrete over it came down,
     // its section closed; the collar 55 cm over the cut is gone with the rest
-    const severed = events.flatMap((e) => (e.type === 'chip' && e.part === 'foot' && e.severed ? [e.severed] : []))
+    // (cut by a chip through its section, or parted at the cut into the stub and a piece that goes with what it carried: `sever`, game-destruction `partAtCut`)
+    const severed = events.flatMap((e) => (e.type === 'chip' && e.part === 'foot' && e.severed ? [e.severed] : e.type === 'sever' && e.part === 'foot' ? [{ point: e.point }] : []))
     expect(severed.length, 'the world said the foot was cut through').toBeGreaterThan(0)
     const plane = severed[severed.length - 1]!.point[1]
     expect(plane, 'cut low, where the rounds went').toBeLessThan(0.5)

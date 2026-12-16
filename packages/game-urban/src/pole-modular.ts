@@ -19,6 +19,14 @@ import type { LampLightSpec } from './pole-specs'
 /** Minimum gap between touching modular parts so no coplanar faces cause z-fighting (CLAUDE.md §13). */
 export const MODULAR_GAP = 0.002
 
+/**
+ * Wall of a spun (centrifuged) round concrete pole, metres. The concrete flung against the mould leaves a tube whose bore stays open at the base (Neoenergia DIS-ETE-011
+ * rev. 06, 4.2.2.3, after ABNT NBR 8451-1), with at least 15 mm of concrete over any bar (4.3.5.1) and a tolerance of +10/-5 mm on the wall (4.3.7 e). Neither the
+ * specification nor the makers' sheets found give the wall itself: it is laid as the least that holds the cage with its cover on both faces (15 + 5 mm of spiral +
+ * 10 mm bar + 15 mm), 45 mm, taken up to 50 mm. A choice of drawing within that range, not a figure of the norm.
+ */
+export const SPUN_POLE_WALL = 0.05
+
 export const POLE_CATEGORIES = [
   'concrete_distribution',
   'steel_distribution',
@@ -131,6 +139,8 @@ export type ModularPrimitive = {
   readonly grain?: 'x' | 'y' | 'z'
   readonly mass?: number
   readonly tag?: ModularPartTag
+  /** The column this part is a stretch of (`castInStretches`): it is laid already, and is not laid in stretches again. */
+  readonly stretchOf?: string
 }
 
 export type ModularAttachments = {
@@ -205,6 +215,13 @@ const isSquareSection = (part: ModularPrimitive): boolean => part.kind === 'cyli
 
 const squareSide = (part: ModularPrimitive): number => (((part.radiusTop ?? 0.05) + (part.radiusBottom ?? 0.05)) / 2) * Math.SQRT2
 
+/** A cast column laid as a tube (`thickness` under its radius: a spun pole, `SPUN_POLE_WALL`): the world wears and cuts its wall, its bore open (game-destruction `ringSectionOf`). */
+export const isCastTube = (part: ModularPrimitive): boolean =>
+  isCastColumn(part) && part.segments !== 4 && part.thickness !== undefined && part.thickness < Math.min(part.radiusTop ?? 0.05, part.radiusBottom ?? 0.05)
+
+/** Share of a tube's round its wall fills (the mass of the concrete, not of a solid round). */
+const tubeFill = (part: ModularPrimitive, radius: number): number => 1 - ((radius - part.thickness!) / radius) ** 2
+
 function shapeOf(part: ModularPrimitive): PartShape {
   if (part.kind === 'box') {
     const [w, h, d] = part.size ?? [0.1, 0.1, 0.1]
@@ -215,6 +232,8 @@ function shapeOf(part: ModularPrimitive): PartShape {
     const side = squareSide(part)
     return { kind: 'box', size: [side, part.height ?? 0.1, side] }
   }
+  // a tube meets the world on its drawn wall: a stretch of a tapered pole barely tapers, its round is the mean of its two ends
+  if (isCastTube(part)) return { kind: 'cylinder', radius: ((part.radiusTop ?? 0.05) + (part.radiusBottom ?? 0.05)) / 2, height: part.height ?? 0.1 }
   const radius = Math.max(part.radiusTop ?? 0.05, part.radiusBottom ?? 0.05)
   return { kind: 'cylinder', radius, height: part.height ?? 0.1 }
 }
@@ -255,7 +274,7 @@ export function castInStretches(parts: readonly ModularPrimitive[]): ModularPrim
   const out: ModularPrimitive[] = []
   for (const part of parts) {
     const height = part.height ?? 0.1
-    const count = isCastColumn(part) ? Math.floor(height / (CAST_STRETCH_SIDES * widestSide(part))) : 0
+    const count = isCastColumn(part) && part.stretchOf === undefined ? Math.floor(height / (CAST_STRETCH_SIDES * widestSide(part))) : 0
     if (count < 2) {
       out.push(part)
       continue
@@ -277,6 +296,7 @@ export function castInStretches(parts: readonly ModularPrimitive[]): ModularPrim
         radiusBottom: radiusAt(y0),
         radiusTop: radiusAt(y1),
         height: y1 - y0,
+        stretchOf: part.id,
         ...(mass !== undefined ? { mass: mass / count } : {}),
         ...(k === 0 ? { ...(anchored ? { anchored } : {}), ...(parentId ? { parentId } : {}) } : { parentId: stretches[k - 1]!.id, jointKind: 'rebar' as const }),
       })
@@ -301,7 +321,9 @@ export function castInStretches(parts: readonly ModularPrimitive[]): ModularPrim
  */
 function castUnits(part: ModularPrimitive, shape: PartShape): PartSpec['units'] | undefined {
   if (!isCastColumn(part) || !part.reinforcement) return undefined
-  // the world wears a member block by block when it is a box (a square mast: `isSquareSection`)
+  // a tube's blocks are as deep as its wall and as wide and high: a round breaks out the wall where it lands and shows the bore behind it
+  if (isCastTube(part)) return { size: [part.thickness!, part.thickness!, part.thickness!], bond: 'stack', mortar: part.material }
+  // the world wears a member block by block when it is a box (a square mast: `isSquareSection`) or a tube
   if (shape.kind !== 'box') return undefined
   return { size: [part.reinforcement.spacing, part.reinforcement.spacing, part.reinforcement.spacing], bond: 'stack', mortar: part.material }
 }
@@ -330,7 +352,7 @@ export function toPoleAssemblySpec(spec: ModularSupportSpec, poleId = spec.id): 
     const rotation = rotationOf(prim)
     const units = castUnits(prim, shape)
     const thickness = prim.thickness ?? (prim.role === 'insulator' ? 0.01 : undefined)
-    const fill = prim.role === 'insulator' ? 0.25 : undefined
+    const fill = prim.role === 'insulator' ? 0.25 : isCastTube(prim) && shape.kind === 'cylinder' ? tubeFill(prim, shape.radius) : undefined
     const part: PartSpec = {
       id: prim.id,
       material: prim.material,

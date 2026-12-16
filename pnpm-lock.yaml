@@ -2680,6 +2680,12 @@ importers:
       '@adatechnology/game-audio':
         specifier: workspace:^
         version: link:../game-audio
+      '@adatechnology/game-characters':
+        specifier: workspace:^
+        version: link:../game-characters
+      '@adatechnology/game-characters-three':
+        specifier: workspace:^
+        version: link:../game-characters-three
       '@adatechnology/game-contracts':
         specifier: workspace:^
         version: link:../game-contracts
@@ -2708,15 +2714,9 @@ importers:
         specifier: workspace:^
         version: link:../game-weapons
     devDependencies:
-      '@adatechnology/game-characters':
-        specifier: workspace:^
-        version: link:../game-characters
       '@adatechnology/game-characters-people':
         specifier: workspace:^
         version: link:../game-characters-people
-      '@adatechnology/game-characters-three':
-        specifier: workspace:^
-        version: link:../game-characters-three
       '@adatechnology/game-physics-jolt':
         specifier: workspace:^
         version: link:../game-physics-jolt

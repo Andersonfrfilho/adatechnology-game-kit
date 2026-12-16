@@ -120,7 +120,14 @@ describe('split caches: the same world as measuring everything again', () => {
     // and again when only the cover of a member spalls off: a block behind one already out, held by the bars, is worn by the rounds into the gap and goes with the
     // band when it is cut, no longer breaking off at a few rounds as the cover does (`wearMember`); and again when the bars across a cut came to hold the weight
     // above them with what they hold pressed limited by buckling over their bared length (`barsMoment`), and a charge to cut the bars it is big enough for; and again
-    // when the cover of a block a round breaks off (outside the stirrups) came to leave the band's section, not only the craters in it (`wearMember`)
-    expect(hash).toBe('7721af21ff4ddc1ef3c73986cf062cda9bed467b44b6c4254b464b5e107255f7')
+    // when the cover of a block a round breaks off (outside the stirrups) came to leave the band's section, not only the craters in it (`wearMember`); and again when
+    // a member cut through came to break along a ragged face, a share of the blocks of the bands either side of the cut going with it (`breakRagged`); and again when
+    // a member cut through came to part in two at the cut, the side above a new part of the object, instead of letting go at the seam it was cast in (`partAtCut`); and again
+    // when the band the cut opened came to stay with the side that stands (`partAtCut`), and the bars a charge bares and does not cut to bow (`barBowOf`, Perry-Robertson);
+    // and again when the bow came to take Jones's λ for a round bar (m·V₀²·L²/(M₀·H), 3π/2 of the old one), to need the blow to bring three times what the bar stores
+    // elastic (energy ratio), and to count only across a cut inside the stretch it bowed; and again when a block past the cut band that a bar runs through came to stay
+    // gripped by it (`breakRagged`, `PartRuntime.clinging`: out of the concrete, its mass kept, no fragment) and the bare run of a bar to go on through every piece a
+    // cut parted (`bareOn`)
+    expect(hash).toBe('6ea7226a4db8294af7531daaa450b3def8f399ac8577e2dff24257dddbee198e')
   })
 })

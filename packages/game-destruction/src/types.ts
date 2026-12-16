@@ -932,12 +932,23 @@ export interface PartRuntime {
   cellWear?: Record<number, number>
   /** The bars of a reinforced member that rounds cut through where its section was cut (indices into its `rebarBars`): the hinge across the cut holds only the rest. */
   severedBars?: number[]
+  /**
+   * The stretches of bars of a reinforced member that the blast of a charge bared and did not cut left bowed (`barBowOf`), in the object's frame: the point of the bar
+   * nearest the charge (`base`), the bar's way (`axis`), the way it was pushed (`push`, across it), the bare span bowed (`span`, m) and the bow at its middle (`bow`, m).
+   * A bar buckles sooner across a cut inside its bowed stretch (Perry-Robertson), and is drawn bent there. One list for the sides a cut parted (`partAtCut`).
+   */
+  barBow?: Array<{ readonly base: Vec3; readonly axis: Vec3; readonly push: Vec3; readonly span: number; readonly bow: number }>
   /** Height (object frame) of the cut through this member whose last bar went (`dropAboveCut`): nothing of it, concrete or steel, stands above it any more. */
   cutThrough?: number
   /** The plastic hinges across a cut through this part (`yield`): the joint each was on, its point and lean (object frame) and the moment it holds; kept on the part, which stays when what leaned on it leaves the object. */
   hinges?: Array<{ joint: string; point: Vec3; toward: Vec3; moment: number; /** Newtons that rested on the cut when it gave (`barsMoment`). */ weight?: number }>
   /** Places of a reinforced member whose cover the shots took off (part space): its bars show there although no unit came out. */
   bared?: Array<{ center: Vec3; size: Vec3 }>
+  /**
+   * Blocks of a cast member (indices into its unit grid) that the crack of a cut ran round a bar (`breakRagged`): out of the concrete, so the bar is bare across them
+   * (`bareRuns`), but still gripped by the bar they were cast on (Tepfers 1979), drawn on it (`expose` lumps) and moved with it where it bows.
+   */
+  clinging?: number[]
   /** Mass in kg that left the part in a breach. */
   removed?: number
   /** Damage taken by each band across a long wooden part (`splinter`), by band index from its negative end: the band that runs out breaks it there. */

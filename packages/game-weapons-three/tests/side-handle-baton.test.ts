@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { HOLD_PART_TAG } from '@adatechnology/game-contracts'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
-import { ATTACK_CLIPS, FIRST_PERSON_CLIPS } from '@adatechnology/game-characters-people'
+import { ATTACK_CLIPS, FIRST_PERSON_CLIPS, phasesOfClip } from '@adatechnology/game-characters-people'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
 import { meleeFamilyOf } from '@adatechnology/game-weapons'
 
@@ -50,7 +50,7 @@ const setup = (camera: Camera, side: Side): { room: TestRoom; arm: () => Arm } =
   const container = document.createElement('div')
   document.body.appendChild(container)
   const arms = createFirstPersonArms(THREE, { rig: { elbowView: [null, null] }, clips: FIRST_PERSON_CLIPS })
-  const avatar = createPlayerAvatar(THREE, { cascade: false })
+  const avatar = createPlayerAvatar(THREE, { phasesOfClip, cascade: false })
   const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal, firstPersonArms: arms, dominantHand: side })
   rooms.push(room)
   expect(room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal })).problems).toEqual([])

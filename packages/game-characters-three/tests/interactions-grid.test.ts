@@ -36,8 +36,46 @@ const BODIES = pure.interaction.representativeBodies(GRID_ROW.map((body) => ({ i
  * 2026-12-15 (braço no tronco, the `self` check: an arm never deeper into its own trunk than it rests): measured on origin/main before the fix handshake 2 and embrace 184 (the embrace
  * number above was already out of date); after it handshake 2, embrace 82, no `self` row. The wave (10 rows on origin/main after the glenohumeral centre, #894: the child's palm 2.8 cm off its target at 1.92 s and
  * 2.38 s) was the aim offsets in absolute metres, past a child's arm: they are now fractions of the body's own arm, and the wave has no debt.
+ *
+ * 2026-12-15 (duelo): the wave's hand rises above the shoulder joint the skeleton has (the glenohumeral centre), not the acromion's measured height; with main's fractions of
+ * the arm (#916) the wave stays at no debt.
+ * The duels (`DUEL_INTERACTIONS`: each attack answered by each defence, at the default skill), measured on their first run (the hook's after main's loaded-fist fix): the rows, by kind, over all of them
+ * (606 penetration, 370 self, 139 contact, 129 miss, 93 balance, 70 foot, 17 guard, 16 motion):
+ * - self (370, 2 to 3 cm, 305 of them the defender): the fight guard's tucked elbows lie deeper in the trunk than the resting arm, in the guard idle itself (the clip, before any
+ *   strike), and the gloves brought down in front of the chest; the clip's arms are not solved against their own trunk.
+ * - penetration: the fingers of a fist or a palm into the partner around the contact (the fist's hold point keeps the knuckles out, the fingers' curl of the clip is not
+ *   fitted), and a defender's glove into the attacker's arm as it passes (the guard does not move out of the arm's way).
+ * - contact and miss: the hold misses its point by 2 to 7 cm where the arm (the wrist kept as the gesture holds it) cannot turn the fist as far as the surface asks; a dodge
+ *   goes only as far as its joints' ranges (`dodgeReachOf`), so the duck under a hook of a taller attacker stays in the fist's way, and an untrained body moves at its reaction
+ *   (no anticipation), still on the line as the fist comes.
+ * - balance and foot: the stagger's steps and the deep duck past what the leg solve holds.
+ * 2026-12-16, after main's tapered arm capsule (#907): six duels rose (the fingers of the attacker's fist into the defender's arm around the contact, the guard's elbows
+ * in its own trunk). Fixed in the staging, for every strike against any body: a two-handed strike keeps its whole hands out of the partner (the shove's fingers were not
+ * avoided); a landed fist stands off the part it lands on for every turn it may land at (the solve turns it only part of the way); and in a fight every arm outside its
+ * contacts keeps out of the other body and of its own trunk (the wind-up passed through the partner's guard and the guard's elbows lay in the ribs, both unsolved). All lowered.
+ * Lower each when a fix removes some; never raise it.
  */
-const DEBT: Readonly<Record<string, number>> = { wave: 0, handshake: 2, embrace: 82, conversation: 0 }
+const DEBT: Readonly<Record<string, number>> = {
+  wave: 0,
+  handshake: 2,
+  embrace: 82,
+  conversation: 0,
+  'duel.jab.receive': 52,
+  'duel.jab.block': 26,
+  'duel.jab.dodge': 38,
+  'duel.punch_right.receive': 46,
+  'duel.punch_right.block': 7,
+  'duel.punch_right.dodge': 14,
+  'duel.hook.receive': 87,
+  'duel.hook.block': 58,
+  'duel.hook.dodge': 237,
+  'duel.uppercut.receive': 76,
+  'duel.uppercut.block': 13,
+  'duel.uppercut.dodge': 5,
+  'duel.shove_two_hands.receive': 141,
+  'duel.shove_two_hands.block': 45,
+  'duel.shove_two_hands.dodge': 24,
+}
 
 describe('interactions between bodies over the grid of bodies', () => {
   it('picks the representative set by the extremes of stature, mass, age and volume', () => {
@@ -52,7 +90,7 @@ describe('interactions between bodies over the grid of bodies', () => {
   })
 
   const lines: string[] = []
-  it.each(pure.interaction.BODY_INTERACTIONS.map((entry) => [entry.id, entry] as const))('"%s": every pair of the representative set, every frame', (id, entry) => {
+  it.each([...pure.interaction.BODY_INTERACTIONS, ...pure.interaction.DUEL_INTERACTIONS].map((entry) => [entry.id, entry] as const))('"%s": every pair of the representative set, every frame', (id, entry) => {
     const report = pure.interaction.checkInteraction(entry, BODIES)
     expect(report.pairs).toBe(BODIES.length * BODIES.length)
     expect(report.refused).toBe(0)

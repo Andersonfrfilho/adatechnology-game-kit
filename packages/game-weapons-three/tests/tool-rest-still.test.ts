@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { weaponHandsOf } from '@adatechnology/game-weapons'
 import { createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 
@@ -50,7 +51,7 @@ describe('third person: a tool at rest in the hands stays where it rests', () =>
     const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal, dominantHand: side })
     rooms.push(room)
     room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal }))
-    room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { cascade: false })))
+    room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, cascade: false })))
     room.setCameraMode('third')
     room.look([0, 1.7, 5], [0, 1.7, -11])
     room.setTool(id)

@@ -1393,15 +1393,18 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const HIPS = ['hipL', 'hipR'] as const
   // every buffer and transform the skinning writes each frame is made here, once (CLAUDE.md §15: no allocation per frame; tests/mannequin-alloc.test.ts)
   const turn = new THREE.Quaternion()
-  const twist = new THREE.Quaternion()
-  const inverse = new THREE.Quaternion()
-  const swing = new THREE.Quaternion()
   const unturned = new THREE.Quaternion()
   const swingAxis = new THREE.Vector3()
   const across = new THREE.Vector3()
   const moved = new THREE.Vector3()
   const point = new THREE.Vector3()
-  const residuals = [new THREE.Quaternion(), new THREE.Quaternion()]
+  /**
+   * The quaternions of the hips' turns, as numbers in typed arrays and their arithmetic written out (Quaternion set, normalize, invert, multiply: the same sums in the same order):
+   * the calls the optimiser left out of the stages took their numbers boxed, some 200 B a frame per body with the hips turned (the fighting stance's staggered feet,
+   * tests/interactions-alloc.test.ts). `residuals` is each hip's turn without its flexion [x, y, z, w; left then right], `twistQ` the twist `turnPoint` turns by.
+   */
+  const residuals = new Float64Array(8)
+  const twistQ = new Float64Array(4)
   /** Each hip's flexion angle this frame, and the sector of each crotch ring about the side axis (low, high; left then right). */
   const flexes = new Float64Array(2)
   const crotchSectors = new Float64Array(4)
@@ -1458,10 +1461,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const y = unturned.y
     const z = unturned.z
     const w = unturned.w
-    let qx = twist.x
-    let qy = twist.y
-    let qz = twist.z
-    let qw = twist.w
+    let qx = twistQ[0]!
+    let qy = twistQ[1]!
+    let qz = twistQ[2]!
+    let qw = twistQ[3]!
     if (t !== 1) {
       let cosHalfTheta = w * qw + x * qx + y * qy + z * qz
       if (cosHalfTheta < 0) {
@@ -1572,15 +1575,28 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     sum = preliminary
     return Math.sqrt(sum) * max
   }
-  /** Math.hypot of three numbers, the same bits, as `hypot2`: the builtin boxes its three arguments and its result, twice a frame (once per hip). */
-  const hypot3 = (a: number, b: number, c: number): number => {
-    const x = Math.abs(a)
-    const y = Math.abs(b)
-    const z = Math.abs(c)
-    if (x === Infinity || y === Infinity || z === Infinity) return Infinity
-    if (Number.isNaN(x) || Number.isNaN(y) || Number.isNaN(z)) return NaN
+  /**
+   * Math.hypot of legs3[0..2] into legs3[3], the same bits, as `hypot2`: the builtin boxes its three arguments and its result, and so did this helper while it took and gave them as
+   * numbers (once per hip a frame).
+   */
+  const legs3 = new Float64Array(4)
+  const hypot3OfLegs = (): void => {
+    const x = Math.abs(legs3[0]!)
+    const y = Math.abs(legs3[1]!)
+    const z = Math.abs(legs3[2]!)
+    if (x === Infinity || y === Infinity || z === Infinity) {
+      legs3[3] = Infinity
+      return
+    }
+    if (Number.isNaN(x) || Number.isNaN(y) || Number.isNaN(z)) {
+      legs3[3] = NaN
+      return
+    }
     const max = x > y ? (x > z ? x : z) : y > z ? y : z
-    if (max === 0) return 0
+    if (max === 0) {
+      legs3[3] = 0
+      return
+    }
     let sum = 0
     let compensation = 0
     const nx = x / max
@@ -1597,7 +1613,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     summand = nz * nz - compensation
     preliminary = sum + summand
     sum = preliminary
-    return Math.sqrt(sum) * max
+    legs3[3] = Math.sqrt(sum) * max
   }
   // The stages of the skinning are functions of their own: one function of all of them was past what the optimiser inlines into, and every call it kept (an angle, a share, a
   // hypotenuse) boxed its numbers, megabytes a frame.
@@ -1605,11 +1621,32 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const flexTurns = (piece: NonNullable<typeof lower>, out: Float32Array): void => {
     for (let h = 0; h < 2; h++) {
       turn.setFromRotationMatrix(relative[h]!)
-      twist.set(turn.x, 0, 0, turn.w)
-      if (twist.lengthSq() < 1e-12) twist.identity()
-      else twist.normalize()
-      residuals[h]!.copy(turn).multiply(inverse.copy(twist).invert())
-      flexes[h] = 2 * Math.atan2(twist.x, twist.w)
+      // the twist about the side axis (x): turn's x and w, normalised; then the residual, turn times the twist's inverse (see `residuals`)
+      const ax = turn.x
+      const ay = turn.y
+      const az = turn.z
+      const aw = turn.w
+      let tx = ax
+      let tw = aw
+      const lengthSq = tx * tx + tw * tw
+      if (lengthSq < 1e-12) {
+        tx = 0
+        tw = 1
+      } else {
+        const l = 1 / Math.sqrt(lengthSq)
+        tx = tx * l
+        tw = tw * l
+      }
+      // the inverse is the conjugate: (-tx, -0, -0, tw)
+      const bx = -tx
+      const by = -0
+      const bz = -0
+      const r = h * 4
+      residuals[r] = ax * tw + aw * bx + ay * bz - az * by
+      residuals[r + 1] = ay * tw + aw * by + az * bx - ax * bz
+      residuals[r + 2] = az * tw + aw * bz + ax * by - ay * bx
+      residuals[r + 3] = aw * tw - ax * bx - ay * by - az * bz
+      flexes[h] = 2 * Math.atan2(tx, tw)
     }
     for (let h = 0; h < 2; h++) {
       const ring = piece.crotchRings[h]!
@@ -1701,20 +1738,68 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const matrix = relative[h]!
     const centre = hipCentres[h]!
     const axis = thighAxes[h]!
-    turn.copy(residuals[h]!)
+    const r = h * 4
+    const ax = residuals[r]!
+    const ay = residuals[r + 1]!
+    const az = residuals[r + 2]!
+    const aw = residuals[r + 3]!
     moved.copy(centre).applyMatrix4(matrix).sub(centre)
-    // swing-twist: the twist is the turn's part about the thigh's axis, the swing the rest (its axis across the thigh)
-    const along = turn.x * axis.x + turn.y * axis.y + turn.z * axis.z
-    twist.set(axis.x * along, axis.y * along, axis.z * along, turn.w)
-    if (twist.lengthSq() < 1e-12) twist.identity()
-    else twist.normalize()
-    swing.copy(turn).multiply(inverse.copy(twist).invert())
-    if (swing.w < 0) swing.set(-swing.x, -swing.y, -swing.z, -swing.w)
-    const sine = hypot3(swing.x, swing.y, swing.z)
-    const angle = 2 * Math.atan2(sine, swing.w)
-    if (sine > 1e-9) swingAxis.set(swing.x / sine, swing.y / sine, swing.z / sine)
-    else swingAxis.set(1, 0, 0).addScaledVector(axis, -axis.x).normalize()
-    across.crossVectors(swingAxis, axis).normalize()
+    // swing-twist: the twist is the turn's part about the thigh's axis, the swing the rest (its axis across the thigh); written out, see `residuals`
+    const along = ax * axis.x + ay * axis.y + az * axis.z
+    let tx = axis.x * along
+    let ty = axis.y * along
+    let tz = axis.z * along
+    let tw = aw
+    const lengthSq = tx * tx + ty * ty + tz * tz + tw * tw
+    if (lengthSq < 1e-12) {
+      tx = 0
+      ty = 0
+      tz = 0
+      tw = 1
+    } else {
+      const l = 1 / Math.sqrt(lengthSq)
+      tx = tx * l
+      ty = ty * l
+      tz = tz * l
+      tw = tw * l
+    }
+    twistQ[0] = tx
+    twistQ[1] = ty
+    twistQ[2] = tz
+    twistQ[3] = tw
+    // the swing: the turn times the twist's inverse (its conjugate), on the positive half
+    const bx = -tx
+    const by = -ty
+    const bz = -tz
+    let sx = ax * tw + aw * bx + ay * bz - az * by
+    let sy = ay * tw + aw * by + az * bx - ax * bz
+    let sz = az * tw + aw * bz + ax * by - ay * bx
+    let sw = aw * tw - ax * bx - ay * by - az * bz
+    if (sw < 0) {
+      sx = -sx
+      sy = -sy
+      sz = -sz
+      sw = -sw
+    }
+    legs3[0] = sx
+    legs3[1] = sy
+    legs3[2] = sz
+    hypot3OfLegs()
+    const sine = legs3[3]!
+    const angle = 2 * Math.atan2(sine, sw)
+    if (sine > 1e-9) {
+      swingAxis.x = sx / sine
+      swingAxis.y = sy / sine
+      swingAxis.z = sz / sine
+    } else swingAxis.set(1, 0, 0).addScaledVector(axis, -axis.x).normalize()
+    // across = swingAxis x axis, normalised (Vector3 crossVectors and normalize)
+    const cx = swingAxis.y * axis.z - swingAxis.z * axis.y
+    const cy = swingAxis.z * axis.x - swingAxis.x * axis.z
+    const cz = swingAxis.x * axis.y - swingAxis.y * axis.x
+    const scale = 1 / (Math.sqrt(cx * cx + cy * cy + cz * cz) || 1)
+    across.x = cx * scale
+    across.y = cy * scale
+    across.z = cz * scale
     // the rigid sector: every vertex of the crotch ring, twisted (a ring vertex takes all of its hip), with a margin
     let near = 0
     let far = 0

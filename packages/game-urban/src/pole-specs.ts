@@ -1,7 +1,8 @@
 import type { PartStyle } from './types'
 
 /** The pole that carries the lamp: a tapered cylinder. */
-export type MastSpec = { radiusTop: number; radiusBottom: number; height: number; color: number; segments?: number; style?: PartStyle }
+/** A mast: a tapered round (`segments` sides), solid, or a tube with a `wall` that thick round its bore (a spun concrete pole: `SPUN_POLE_WALL`). */
+export type MastSpec = { radiusTop: number; radiusBottom: number; height: number; color: number; segments?: number; wall?: number; style?: PartStyle }
 /** A bar or a box of the pole, placed by its base `y`. `reach` is how far from the mast its centre sits. */
 export type BarSpec = { reach: number; y: number; width: number; height: number; depth: number; color: number }
 /** The box of a lamp head: its colour is the lens, lit or unlit. */

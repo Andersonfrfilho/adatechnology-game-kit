@@ -237,10 +237,10 @@ export const PROFILE_BIN = 0.02
 export const PROFILE_BINS = 130
 
 /**
- * How far in front of the body's own axis (z, its own frame) the posed torso, neck and head reach at each height, one number per `PROFILE_BIN` of height into `out`
+ * How far in front of the body's own axis (z, its own frame) the posed torso, neck and head (and the arms, with `arms`) reach at each height, one number per `PROFILE_BIN` of height into `out`
  * (`-Infinity` where the body has nothing): two bodies face to face touch when their profiles at some height add up to the distance between their axes.
  */
-export function frontProfile(shell: BodyShell, posed: PosedSkeleton, out: Float64Array): void {
+export function frontProfile(shell: BodyShell, posed: PosedSkeleton, out: Float64Array, arms = false): void {
   out.fill(-Infinity)
   shellPoints(
     shell,
@@ -251,6 +251,21 @@ export function frontProfile(shell: BodyShell, posed: PosedSkeleton, out: Float6
     },
     24,
   )
+  if (!arms) return
+  // the arms' capsules, their front skin along each segment (a bin's worth of steps)
+  const { capsules } = shell
+  const { position } = posed
+  for (let c = 0; c < capsules.length; c += 3) {
+    const j = capsules[c]!
+    const k = capsules[c + 1]!
+    const radius = capsules[c + 2]!
+    for (let step = 0; step <= 8; step++) {
+      const u = step / 8
+      const y = position[j * 3 + 1]! + u * (position[k * 3 + 1]! - position[j * 3 + 1]!)
+      const z = position[j * 3 + 2]! + u * (position[k * 3 + 2]! - position[j * 3 + 2]!) + radius
+      for (let bin = Math.floor((y - radius) / PROFILE_BIN); bin <= Math.floor((y + radius) / PROFILE_BIN); bin++) if (bin >= 0 && bin < out.length && z > out[bin]!) out[bin] = z
+    }
+  }
 }
 
 /** The distance between the axes of two bodies face to face at which their front profiles just touch at the height where they stand out most, plus `gap`. */
@@ -258,4 +273,55 @@ export function touchingDistance(a: Float64Array, b: Float64Array, gap: number):
   let widest = 0
   for (let bin = 0; bin < a.length; bin++) if (a[bin]! > -Infinity && b[bin]! > -Infinity) widest = Math.max(widest, a[bin]! + b[bin]!)
   return widest + gap
+}
+
+/**
+ * A point on the front of the torso at `height` (a reference height, metres) and `across` of the half breadth toward the body's left (+) or right (-), with the outward normal,
+ * posed in the body's frame: `out[0..2]` the point, `out[3..5]` the unit normal (as `backPoint`, on the front of the ring).
+ */
+export function frontPoint(shell: BodyShell, posed: PosedSkeleton, height: number, across: number, out: Float64Array): void {
+  const { skeleton, rings } = shell
+  let r = 0
+  while (r + 2 * RING < rings.length && rings[r + RING + 1]! < height) r += RING
+  const y0 = rings[r + 1]!
+  const y1 = rings[r + RING + 1]!
+  const u = Math.max(0, Math.min(1, (height - y0) / (y1 - y0)))
+  const a = rings[r + 2]! + (rings[r + RING + 2]! - rings[r + 2]!) * u
+  const b = rings[r + 3]! + (rings[r + RING + 3]! - rings[r + 3]!) * u
+  const cz = rings[r + 4]! + (rings[r + RING + 4]! - rings[r + 4]!) * u
+  const x = across * a
+  const z = cz + b * Math.sqrt(Math.max(0, 1 - across * across))
+  let nx = x / (a * a)
+  let nz = (z - cz) / (b * b)
+  const length = Math.hypot(nx, nz)
+  nx /= length
+  nz /= length
+  const j = rings[r]!
+  toPosed(skeleton, posed, j, x, height, z, out, 0)
+  toPosed(skeleton, posed, j, x + nx * 0.01, height, z + nz * 0.01, out, 3)
+  for (let c = 0; c < 3; c++) out[3 + c] = (out[3 + c]! - out[c]!) / 0.01
+}
+
+/**
+ * A point on the front half of the head's ellipsoid, with the outward normal, posed in the body's frame: `up` is the share of the half height above (+) or below (-) the
+ * ellipsoid's centre (the face's mouth about -0.3, the chin's underside near -0.85), `across` the share of the half breadth toward the body's left (+) or right (-) at that
+ * height. `out[0..2]` the point, `out[3..5]` the unit normal.
+ */
+export function headPoint(shell: BodyShell, posed: PosedSkeleton, up: number, across: number, out: Float64Array): void {
+  const { skeleton, head } = shell
+  const y = Math.max(-1, Math.min(1, up))
+  const ring = Math.sqrt(Math.max(0, 1 - y * y))
+  const x = Math.max(-1, Math.min(1, across)) * ring
+  const z = Math.sqrt(Math.max(0, 1 - y * y - x * x))
+  const ha = head[4]!, hb = head[5]!, hc = head[6]!
+  const px = head[1]! + ha * x, py = head[2]! + hb * y, pz = head[3]! + hc * z
+  let nx = x / ha, ny = y / hb, nz = z / hc
+  const length = Math.hypot(nx, ny, nz)
+  nx /= length
+  ny /= length
+  nz /= length
+  const j = head[0]!
+  toPosed(skeleton, posed, j, px, py, pz, out, 0)
+  toPosed(skeleton, posed, j, px + nx * 0.01, py + ny * 0.01, pz + nz * 0.01, out, 3)
+  for (let c = 0; c < 3; c++) out[3 + c] = (out[3 + c]! - out[c]!) / 0.01
 }

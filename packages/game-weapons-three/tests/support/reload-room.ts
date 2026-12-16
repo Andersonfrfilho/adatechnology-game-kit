@@ -1,6 +1,7 @@
 import { expect } from 'vitest'
 import * as THREE from 'three'
 import { createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 import { createHeadlessRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar, TestRoom } from '@adatechnology/game-test-room'
 
@@ -42,7 +43,7 @@ export function setupWithBody(view: 'first' | 'third'): { room: TestRoom; last: 
   const room = createHeadlessRoom({ physics: roomPhysics(), THREE, catalog: [], arsenal })
   rooms.push(room)
   expect(room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal })).problems).toEqual([])
-  const avatar = createPlayerAvatar(THREE)
+  const avatar = createPlayerAvatar(THREE, { phasesOfClip })
   room.setAvatar(toRoomAvatar(avatar))
   room.look([0, 1.7, 5], [0, 1.2, -11])
   room.setCameraMode(view)

@@ -354,7 +354,6 @@ export const poseSlot = (skeleton: Skeleton, jointId: string, axisName: string):
 
 const DEG = Math.PI / 180
 const SWING = new Float64Array(4)
-const TWIST = new Float64Array(4)
 const LOCAL = new Float64Array(4)
 
 const axisQuaternion = (out: Float64Array, ax: number, ay: number, az: number, radians: number): void => {
@@ -467,8 +466,15 @@ export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedS
         SWING[3] = 1
       }
       if (n === 3 && angles[at + 2] !== 0) {
-        axisQuaternion(TWIST, axis[i * 9 + 6]!, axis[i * 9 + 7]!, axis[i * 9 + 8]!, angles[at + 2]! * DEG)
-        multiply(LOCAL, SWING, 0, TWIST, 0, 0)
+        // the twist about the bone axis, then LOCAL = SWING * TWIST, written out here: as calls they left a boxed number on the heap every frame (CLAUDE.md §15)
+        const h = (angles[at + 2]! * DEG) / 2
+        const s = Math.sin(h)
+        const tx = axis[i * 9 + 6]! * s, ty = axis[i * 9 + 7]! * s, tz = axis[i * 9 + 8]! * s, tw = Math.cos(h)
+        const sx = SWING[0]!, sy = SWING[1]!, sz = SWING[2]!, sw = SWING[3]!
+        LOCAL[0] = sw * tx + sx * tw + sy * tz - sz * ty
+        LOCAL[1] = sw * ty - sx * tz + sy * tw + sz * tx
+        LOCAL[2] = sw * tz + sx * ty - sy * tx + sz * tw
+        LOCAL[3] = sw * tw - sx * tx - sy * ty - sz * tz
       } else {
         for (let k = 0; k < 4; k++) LOCAL[k] = SWING[k]!
       }

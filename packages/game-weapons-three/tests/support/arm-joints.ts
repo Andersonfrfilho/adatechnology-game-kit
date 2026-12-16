@@ -17,6 +17,7 @@ import { firstPersonArmOf } from '@adatechnology/game-characters-three/testing'
 import { createWeaponsTestModule } from '../../src'
 import { hasWeaponModel } from '../../src/models'
 import { VIEWMODEL_NODE_NAME } from '../../src/laser-raycast'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 import { roomPhysics } from './room-physics'
 import { arsenal } from './reload-room'
 
@@ -61,7 +62,7 @@ export const setupRoom = (
   body: Body,
 ): { room: HeadlessRoom; sample: (side: 'R' | 'L') => Joints | null; avatar: ReturnType<typeof createPlayerAvatar>; arms: ReturnType<typeof createFirstPersonArms> } => {
   const arms = createFirstPersonArms(THREE, {})
-  const avatar = createPlayerAvatar(THREE, { cascade: false, ...(body.heightMetres ? { heightMetres: body.heightMetres } : {}) })
+  const avatar = createPlayerAvatar(THREE, { phasesOfClip, cascade: false, ...(body.heightMetres ? { heightMetres: body.heightMetres } : {}) })
   if (body.arm !== 1) shortenArms(avatar, body.arm)
   const room = createHeadlessRoom({ physics: roomPhysics(), THREE, catalog: [], arsenal, firstPersonArms: arms })
   rooms.push(room)

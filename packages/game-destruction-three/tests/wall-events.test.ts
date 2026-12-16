@@ -268,6 +268,35 @@ describe('exposed rebar', () => {
     for (const box of solids) expect(box.max[1]).toBeLessThan(0.05)
   })
 
+  // the blocks a cut left gripped by a bar (`PartRuntime.clinging`) hang on it: drawn where the world says, in the part's concrete, gone with the cage and down with it (§12)
+  it('the lumps of concrete on the bars are drawn with the cage, and come down to the ground with it', () => {
+    const { scene, world, renderer } = setup()
+    const lumps = [{ center: [0, 0.7, 0] as [number, number, number], size: [0.046, 0.096, 0.046] as [number, number, number], rotation: [0, 0, 0, 1] as [number, number, number, number] }]
+    world.emit({ type: 'expose', object: 'o1', part: 'wall', bars, lumps })
+    renderer.update(0.016)
+    const drawn: THREE.InstancedMesh[] = []
+    scene.traverse((c) => { if (c instanceof THREE.InstancedMesh && c.name === 'rebar-lumps') drawn.push(c) })
+    expect(drawn).toHaveLength(1)
+    const m = new THREE.Matrix4()
+    drawn[0]!.getMatrixAt(0, m)
+    m.premultiply(drawn[0]!.matrixWorld)
+    const position = new THREE.Vector3(), quaternion = new THREE.Quaternion(), scale = new THREE.Vector3()
+    m.decompose(position, quaternion, scale)
+    expect(position.toArray().map((v) => +v.toFixed(6))).toEqual([0, 0.7, 0])
+    expect(scale.toArray().map((v) => +v.toFixed(6))).toEqual([0.046, 0.096, 0.046])
+    // in the colour of the wall's concrete, not the steel's
+    expect((drawn[0]!.material as THREE.MeshLambertMaterial).color.getHex()).not.toBe(0x74665c)
+    world.emit({ type: 'expose', object: 'o1', part: 'wall', bars: [] })
+    for (let t = 0; t < 30; t += 1 / 60) renderer.update(1 / 60)
+    const left: THREE.Object3D[] = []
+    scene.traverse((c) => { if (c.name === 'rebar-lumps') left.push(c) })
+    expect(left).toHaveLength(0)
+    const fallen: THREE.Mesh[] = []
+    scene.traverse((c) => { if (c instanceof THREE.Mesh && c.name === 'fragment' && kitOriginOf(c)?.id === 'concrete') fallen.push(c) })
+    expect(fallen).toHaveLength(1)
+    expect(fallen[0]!.position.y).toBeLessThan(0.1)
+  })
+
   it('the bars of a part that comes down with its piece go with it', () => {
     const { scene, world, renderer, wall } = setup()
     world.emit({ type: 'expose', object: 'o1', part: 'wall', bars })

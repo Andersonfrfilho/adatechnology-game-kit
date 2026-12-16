@@ -970,6 +970,12 @@ export type DestructionEvent =
    * steel loses more (a bar shot through, another hole), and with 0 when nothing holds any more.
    */
   | (EventBase & { type: 'yield'; part: string; joint: string; point: Vec3; toward: Vec3; moment: number })
+  /**
+   * A cast member cut through parted in two at the height of the damage, not at a seam it was cast in: `part` keeps the side it stands on, the other side is the new
+   * part `into` of the same object, from the plane through `point` (world) on, `normal` (world, unit) pointing from `part` into it. The meshes of `part` draw both: each is
+   * cut at the plane, the side past it drawn by `into`. Sent before the `yield` and `detach` of the joint of the bars across the cut (`${part}~${into}`).
+   */
+  | (EventBase & { type: 'sever'; part: string; into: string; point: Vec3; normal: Vec3 })
   /** `powder`: the part's loose dry contents (`PartSpec.powder`), which puff out of the hole. */
   | (EventBase & { type: 'hole'; part: string; hole: Hole; worldPoint: Vec3; exitPoint?: Vec3; powder?: { color: number }; /** Joules the round still carries out of the part, when the part knows. */ energyLeft?: number; /** The surface normal at `worldPoint` in world space (facing the round), when the part knows its drawn surface. */ worldNormal?: Vec3; /** Which way the round was going, in world space (unit), when the part knows. */ direction?: Vec3 })
   | (EventBase & { type: 'crack'; part: string; crack: Crack; worldPoint: Vec3 })
@@ -1037,8 +1043,11 @@ export type DestructionEvent =
   | (EventBase & { type: 'chip'; part: string; center: Vec3; size: Vec3; rotation: Quat; fragments: readonly Fragment[]; torn?: true; units?: readonly { center: Vec3; size: Vec3 }[]; severed?: { point: Vec3; normal: Vec3 } })
   /** A part embedded in `host` (`PartSpec.hostedIn`) lies in a hole of it now: it shows (once per part). */
   | (EventBase & { type: 'reveal'; part: string; host: string })
-  /** Rebar of a reinforced part is bare: segments in world space. Empty `bars` means the cage is gone. */
-  | (EventBase & { type: 'expose'; part: string; bars: readonly [Vec3, Vec3][] })
+  /**
+   * Rebar of a reinforced part is bare: segments in world space. Empty `bars` means the cage is gone. `lumps`: blocks of the part's concrete that broke out of it but
+   * still grip a bar (`center` in world space, `size` in the part's axes, turned by `rotation`): drawn on the bars, they go where the cage goes.
+   */
+  | (EventBase & { type: 'expose'; part: string; bars: readonly [Vec3, Vec3][]; lumps?: readonly { center: Vec3; size: Vec3; rotation: Quat }[] })
   /** A living body changed: a wound, a broken or severed limb, a destroyed segment, a split torso, limp, crawl, stun or death. `below` lists the parts that fall with a severed one. */
   | (EventBase & {
       type: 'body'
