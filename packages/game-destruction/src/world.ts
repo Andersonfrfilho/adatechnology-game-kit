@@ -4601,15 +4601,18 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return { t, n: rotateVec(o.st.rotation, rotateVec(p.q, local)) }
   }
 
-  /** A ray that starts in the bore of a tube (`ringOf`) and is inside its round (`r`): it enters the part where it reaches the bore's face, the face looking at the axis. */
+  /**
+   * A ray that starts inside the round of a tube (`ringOf`, `r`: in its bore, or in its wall heading for the bore): it enters the part where it comes out of the bore onto the
+   * face of the far wall, the face looking at the axis.
+   */
   const inBore = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, r: { t0: number; t1: number; n: Vec3 }): void => {
     const ring = ringOf(p)
     if (!ring) return
     const lo = toLocal(p.pos, p.q, objLocal(o, origin))
-    if (offAxis(lo) >= ring.inner) return
     const ld = rotateVec(quat.conjugate(p.q), objLocalDir(o, d))
+    // from in the wall itself (a ray that starts inside the concrete leaves it, as from any part) the bore is still ahead when the line crosses it
     const t = boreExit(lo, ld, ring.inner)
-    if (t === null || t >= r.t1) return
+    if (t === null || t <= 0 || t >= r.t1) return
     const at = vec.madd(lo, ld, t)
     const radius = offAxis(at) || 1
     r.t0 = t

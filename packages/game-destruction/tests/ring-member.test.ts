@@ -52,8 +52,8 @@ describe('a member cast as a tube (a spun concrete pole)', () => {
     const hits = world.shoot([0.01, 0.6, -3], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
     // the near wall, then the far wall, the same part
     expect(hits.map((h) => h.part)).toEqual(['stretch', 'stretch'])
-    expect(hits[0]!.point[2]).toBeCloseTo(-Math.sqrt(OUTER * OUTER - 0.01 * 0.01), 3)
-    expect(hits[1]!.point[2]).toBeCloseTo(Math.sqrt((OUTER - WALL) ** 2 - 0.01 * 0.01), 3)
+    expect(hits[0]!.point![2]).toBeCloseTo(-Math.sqrt(OUTER * OUTER - 0.01 * 0.01), 3)
+    expect(hits[1]!.point![2]).toBeCloseTo(Math.sqrt((OUTER - WALL) ** 2 - 0.01 * 0.01), 3)
     // the hole through the near wall comes out in the bore
     const hole = events.find((e): e is Extract<DestructionEvent, { type: 'hole' }> => e.type === 'hole' && e.hole.through)
     expect(hole).toBeDefined()

@@ -138,7 +138,7 @@ describe('a blast', () => {
     pack.dispose()
   })
 
-  it('a C4 charge set on a concrete pole bares its bars over half a metre: pressed, they buckle under the top, which leans over them and lies on the ground in 6 s', async () => {
+  it('a C4 charge on one face of a spun concrete pole leaves the top leaning on the bars of the far side; a second on that side and the top lies on the ground in 6 s', async () => {
     const generated = composeNeighborhood({ plan: town([eastStreet]), lots: eastLots, seed: 9 })
     const { world, pack } = await attach(generated)
     const pole = generated.networks.nodes.find((node) => node.id === 'pole:east:03')!
@@ -154,12 +154,18 @@ describe('a blast', () => {
     })
     const report = world.destruction.world.explode(at, 345600, 18, 'test', { charge: { tnt: 0.76 } })
     world.destruction.renderer.explode(at, 345600, 18, { report })
-    // the top of the mast wherever it is drawn now: on the pole, or on the piece that broke off it
+    // the top stretch of the mast (the one with the highest number, `castInStretches`) wherever it is drawn now: on the pole, or on the piece that broke off it
+    let last = 0
+    world.view.scene.traverse((child) => {
+      const match = /^mast_(\d+)$/.exec(String(child.userData.destructionPart ?? ''))
+      if (match) last = Math.max(last, Number(match[1]))
+    })
+    const topStretch = `mast_${last}`
     const top = (): number => {
       let y = Number.NaN
       world.view.scene.updateMatrixWorld(true)
       world.view.scene.traverse((child) => {
-        if (child.userData.destructionPart !== 'mast_8' || !(child as THREE.Mesh).isMesh) return
+        if (child.userData.destructionPart !== topStretch || !(child as THREE.Mesh).isMesh) return
         const at = new THREE.Box3().setFromObject(child).getCenter(new THREE.Vector3())
         if (Math.hypot(at.x - pole.at[0], at.z - pole.at[2]) < 12) y = at.y
       })
@@ -167,10 +173,16 @@ describe('a blast', () => {
     }
     const standing = top()
     expect(standing).toBeGreaterThan(8)
-    // what the bars still hold pressed over the gap is short of the weight's moment: the top does not stay standing on them, it moves and comes down
-    // the charge cut the bars of its face (FM 5-250) and bared the rest 60 cm: what is left turns less than the weight of the 1.3 t top does once it leans a few
-    // degrees (12.5 kN, 4 m up), where rifle rounds that cut the same section leave 11.8 kN·m (`barsMoment`)
-    expect(moments.at(-1)).toBeLessThan(2000)
+    // the pole is a tube (`SPUN_POLE_WALL`), its bars round the middle of its wall: the charge cuts those within its reach of the face it is on (FM 5-250, 16 cm), and
+    // the bars of the far side still hold the top as a plastic hinge (`barsMoment`), leaning a few degrees on them
+    expect(moments.at(-1)).toBeGreaterThan(0)
+    step(world, 120)
+    expect(top(), 'the top hangs on the bars of the far side').toBeGreaterThan(8)
+    // a second charge on the far face cuts those: what is left near the axis of the hinge turns less than the weight of the top does once it leans, and it comes down
+    // set against the far face: the face the first one was on, across the axis of the mast
+    const behind: [number, number, number] = [2 * pole.at[0] - at[0], at[1], 2 * pole.at[2] - at[2]]
+    const second = world.destruction.world.explode(behind, 345600, 18, 'test', { charge: { tnt: 0.76 } })
+    world.destruction.renderer.explode(behind, 345600, 18, { report: second })
     step(world, 360)
     expect(top(), 'the top of the pole lies low, not standing on its bars').toBeLessThan(3)
     pack.dispose()
