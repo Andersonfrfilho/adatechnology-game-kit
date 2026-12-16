@@ -5935,22 +5935,25 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (shape.kind === 'cylinder' && along !== 1) return null
     const length = p.dims[along]
     const grid = gridOf(p)
+    const self = o.idx.get(p.spec.id)!
+    const sideOf = (j: JointRT, from: number): number => {
+      const [lo, hi] = contactBox(p, o.parts[j.ia === self ? j.ib : j.ia]!)
+      return (lo[along] + hi[along]) / 2 > from ? 1 : -1
+    }
+    const side = sideOf(lets[0]!, at[along])
+    if (lets.some((j) => sideOf(j, at[along]) !== side)) return null
+    // the band the cut opened stays with the side that stands, its bars and the hinge on them in one part: the new part starts past it
+    const band = length / Math.max(1, Math.round(length / MEMBER_BAND))
+    const target = at[along] + (side * band) / 2
     let seam = NaN
     for (const cell of grid) {
       for (const edge of [cell.center[along] - cell.size[along] / 2, cell.center[along] + cell.size[along] / 2]) {
-        if (Math.abs(edge) < length / 2 - MEMBER_BAND / 2 && (Number.isNaN(seam) || Math.abs(edge - at[along]) < Math.abs(seam - at[along]))) seam = edge
+        if (Math.abs(edge) < length / 2 - MEMBER_BAND / 2 && (Number.isNaN(seam) || Math.abs(edge - target) < Math.abs(seam - target))) seam = edge
       }
     }
-    if (Number.isNaN(seam)) return null
-    const self = o.idx.get(p.spec.id)!
-    const sideOf = (j: JointRT): number => {
-      const [lo, hi] = contactBox(p, o.parts[j.ia === self ? j.ib : j.ia]!)
-      return (lo[along] + hi[along]) / 2 > seam ? 1 : -1
-    }
-    const side = sideOf(lets[0]!)
-    if (lets.some((j) => sideOf(j) !== side)) return null
+    if (Number.isNaN(seam) || lets.some((j) => sideOf(j, seam) !== side)) return null
     // read on the whole part, before it is cut
-    const moved = (o.byPart.get(p.spec.id) ?? []).filter((j) => sideOf(j) === side)
+    const moved = (o.byPart.get(p.spec.id) ?? []).filter((j) => sideOf(j, seam) === side)
     const far: [number, number] = side > 0 ? [seam, length / 2] : [-length / 2, seam]
     const near: [number, number] = side > 0 ? [-length / 2, seam] : [seam, length / 2]
     const farMid = (far[0] + far[1]) / 2, nearMid = (near[0] + near[1]) / 2
