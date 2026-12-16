@@ -2,7 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import type { THREE_NS, Three } from '../three'
-import { chestZone, quarterOutline, reach, shapeChest, unionOutline } from './chest'
+import { chestZone, quarterOutline, reach, shapeChest } from './chest'
 import { PUPIL, createFace } from './head'
 import type { HairAnchor } from './head'
 import { createAnatomyLevels } from './anatomy'
@@ -112,31 +112,13 @@ const HYOID_SHARE = 0.75
 /** The neck's rings under the chin, where the skin stretches as the jaw opens, are this far apart (the stretch is shared out over them and no triangle tears). */
 const THROAT_RING_STEP = 0.005
 /** The fillet where the neck comes out of the trunk, as a share of the neck's breadth. */
-const NECK_SEAT_SOFT = 0.25
 /** A rounding ring of the trunk nearer a level's ring than this is left out (metres): a sliver strip between them turns the light (`torsoRings`). */
 const RING_FROM_MARK = 0.004
 /** The trapezius rounds into the neck above C7 in this many rings. */
 const TRAPEZIUS_STEPS = 6
 const TRAPEZIUS_OF_NECK = 0.3
-/**
- * The trapezius' upper border from the shoulders' level to the trunk's seam on the neck (`thoracic`): along each direction a cubic curve from the trunk at the shoulders, leaving
- * it along the trunk's own slope, to the neck at the seam, arriving along the neck; both handles this share of the way up. A drawing choice.
- */
-const TRAPEZIUS_BEND = 0.5
-/**
- * In front of the neck's axis (within this many radians of straight ahead, fading out over as many again) the throat is the neck's: the trunk is never inside it (`thoracic`).
- * Wider, the neck's measured section at its base, which runs out over the clavicles, stood out of the trunk beside the notch.
- */
 const THROAT_SECTOR = Math.PI / 6
 const SEAT_SEGMENTS = 96
-/**
- * The trunk's front stays this far behind the neck's front above the sternal notch, so the neck is the surface a viewer from the front meets: the 2 mm of CLAUDE.md §13 (at half a
- * millimetre the depth buffer could not tell them apart from a few metres and the front of the neck showed a jagged pale strip down to the notch).
- */
-const NECK_FRONT_CLEARANCE = 0.002
-/** A measured torso level keeps its section's depth (the section guard holds it to half a millimetre) and moving it back further turns the nape past its limit, so its front stays
- * only this far behind the neck's front: the throat strip still shows there. */
-const STATION_FRONT_CLEARANCE = 0.0005
 const { extentsOf } = pure
 
 type Station = { readonly d: number; readonly breadth: number; readonly depth: number; readonly shape: number; readonly id: string }
@@ -327,20 +309,15 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const nearest = new Set(within.map((l) => zoned.reduce((best, h) => (Math.abs(h - l) < Math.abs(best - l) ? h : best), Infinity)))
     const heights = [...regular, ...zoned.filter((h) => !nearest.has(h)), ...within].sort((a, b) => a - b).filter((h, i, all) => i === 0 || h - all[i - 1]! > 1e-9)
     return heights.map((h) => {
-      // above the notch the front of the trunk stays behind the neck's front: the ring keeps its depth and moves back (the inclined neck base), and the clearance comes off its
-      // front only, so the back of the shoulders and the nape stay where the move puts them; a measured level keeps its depth and moves back by the least clearance instead
-      const station = levels.find((l) => Math.abs(l.height - h) < 1e-9)?.id
-      const gap = h > notch - 1e-9 ? trunkCentre(h) + torsoDepth(h) / 2 - (neckCentre(h) + S.neck.depth / 2) : -Infinity
-      const over = Math.max(0, station ? gap + STATION_FRONT_CLEARANCE : gap)
-      const trim = station ? 0 : Math.min(NECK_FRONT_CLEARANCE, Math.max(0, gap + NECK_FRONT_CLEARANCE))
+      const station = levels.find((level) => Math.abs(level.height - h) < 1e-9)?.id
       return {
         y: h - base,
         breadth: transition > 0 && h > shoulder.height
           ? neckBreadth + (trunkShoulderBreadth - neckBreadth) * (1 - Math.min(1, (h - shoulder.height) / transition)) ** 3
           : torsoBreadth(h) - (shoulder.breadth - trunkShoulderBreadth) * smooth((h - S.torso.chest.height) / (shoulder.height - S.torso.chest.height)),
-        depth: torsoDepth(h) - trim,
+        depth: torsoDepth(h),
         shape: torsoShape(h),
-        cz: trunkCentre(h) - over - trim / 2,
+        cz: trunkCentre(h),
         station,
       }
     })
@@ -761,16 +738,6 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const section = rings[0]!
         if (lowerTop) rings[0] = { ...section, outline: lowerTop }
         const last = rings[rings.length - 1]!
-        // Blend the shoulder seat up to C7. Above C7 the final rows are fitted directly to the moving neck's rest outline below.
-        for (let r = 1; r < rings.length; r++) {
-          const ring = rings[r]!
-          const height = base + ring.y
-          // above the shoulders the trapezius' curve takes over (below)
-          if (ring.station || height < S.torso.neckBase.frontHeight! - 1e-9 || height > S.torso.shoulders.height + 1e-9) continue
-          const neck = fittedNeckRing(ring.y - last.y)
-          const shoulder = (1 - smooth((height - S.torso.shoulders.height) / (neckShaftHeight - S.torso.shoulders.height))) ** 2
-          rings[r] = { ...ring, outline: unionOutline(ring, quarterOutline(neck, segments), segments, NECK_SEAT_SOFT * neckBreadth * shoulder) }
-        }
         // the chest wall under the mound lies behind the section's front by what the wall loft leaves (none at the seam with the lower trunk, growing to all of it at the fold)
         const fold = nippleHeight - S.chestFront.below
         const recess = (y: number): number => {
@@ -793,11 +760,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         // open at the bottom: the lower trunk carries the skin on from the shared ring, and no cap lies between the two skins (tests/mannequin-seam-caps.test.ts)
         // above the chin plate the trunk's rings (the top of the trapezius slope, and on a short neck the trunk's own top) are inside the head as it turns on the neck (`insideHead`)
         const headFromHere: V3 = [reference[headI * 3]! - reference[i * 3]!, reference[headI * 3 + 1]! - reference[i * 3 + 1]!, reference[headI * 3 + 2]! - reference[i * 3 + 2]!]
-        // The trapezius: from the shoulders' level up to the seam on the neck every ring is, along each direction about the neck's axis, a quadratic curve from the trunk's
-        // ring at the shoulders to the neck's ring at the seam (`TRAPEZIUS_BEND`), and in front never inside the neck's own section (the throat, its relief and the
-        // sternocleidomastoids are the neck's). The seam ring is the neck's own: the two lofts share its vertices. Before, the shoulders' section was narrowed to a drawn shaft of
-        // 56 % of the neck's measured breadth and the trunk stayed wide up to C7 and fell onto it over a few millimetres: a breastplate with a step at C7, a shelf over the shoulders
-        // and a pencil neck with a corner under the head all round (owner's prints, 2026-12-16).
+        // Form the upper torso in radial sections from chest and back to the measured
+        // neck. Each direction leaves the shoulder with the trunk's own slope.
         const shoulderAt = S.torso.shoulders.height
         const from = joined.findIndex((ring) => Math.abs(base + ring.y - shoulderAt) < 1e-9)
         const neckHere: V3 = [reference[neckI * 3]! - reference[i * 3]!, reference[neckI * 3 + 1]! - base, reference[neckI * 3 + 2]! - reference[i * 3 + 2]!]
@@ -805,48 +769,71 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const below = joined[from]!
         const belowOutline = below.outline ?? quarterOutline(below, segments)
         const seamOutline = (seamRing.outline ?? quarterOutline(seamRing, segments)).map(([x, z]): [number, number] => [x + neckHere[0], z + neckHere[2]])
-        const under = joined[from - 1]!
+        const under = joined.slice(0, from).reverse().find((ring) => below.y - ring.y >= shoulderRise / 2) ?? joined[from - 1]!
         const underOutline = under.outline ?? quarterOutline(under, segments)
+        const span = seamY - below.y
+        const throatSpan = Math.max(2 * THROAT_RING_STEP, neckHere[1] + reliefY - below.y)
+        const directions = Array.from({ length: SEAT_SEGMENTS }, (_, k) => {
+          const a = (k / SEAT_SEGMENTS) * Math.PI * 2
+          const sin = Math.sin(a)
+          const cos = Math.cos(a)
+          const start = reach(belowOutline, neckHere[0], czOf(below.y), a)
+          const end = reach(seamOutline, neckHere[0], neckHere[2], a)
+          const startSlope = (start - reach(underOutline, neckHere[0], czOf(under.y), a)) / (below.y - under.y)
+          const excursion = Math.abs(end - start)
+          const front = 1 - smooth((Math.abs(Math.atan2(sin, cos)) - THROAT_SECTOR) / THROAT_SECTOR)
+          return { a, sin, cos, start, end, first: Math.min(excursion, Math.max(-excursion, startSlope * span)), front }
+        })
+        function czOf(y: number): number {
+          return neckHere[2] + neckCentre(base + y)
+        }
         const curveRing = (y: number): Ring => {
-          const h = base + y
-          const cz = neckHere[2] + neckCentre(h)
-          const cz0 = neckHere[2] + neckCentre(shoulderAt)
-          const czUnder = neckHere[2] + neckCentre(base + under.y)
-          const y0 = below.y
-          const span = seamY - y0
+          const cz = czOf(y)
+          const u = (y - below.y) / span
           const neckRing = fittedNeckRing(y - neckHere[1])
           const neckOutline = neckRing.outline ?? quarterOutline(neckRing, segments)
-          const neck = (a: number): number => reach(neckOutline, 0, neckCentre(h), a)
-          const outline = Array.from({ length: SEAT_SEGMENTS }, (_, k): [number, number] => {
-            const a = (k / SEAT_SEGMENTS) * Math.PI * 2
-            const r0 = reach(belowOutline, neckHere[0], cz0, a)
-            const r2 = reach(seamOutline, neckHere[0], neckHere[2], a)
-            // a cubic from the shoulders' ring, leaving it along the trunk's own slope there (from the ring under it), to the seam, arriving along the neck: its handles
-            // `TRAPEZIUS_BEND` of the way up
-            const dr = r0 - reach(underOutline, neckHere[0], czUnder, a)
-            const dy = y0 - under.y
-            const handle = (TRAPEZIUS_BEND * span) / Math.hypot(dr, dy)
-            const p1r = r0 + dr * handle
-            const p1y = y0 + dy * handle
-            const p2y = y0 + TRAPEZIUS_BEND * span
-            const at = (t: number, p0: number, p1: number, p2: number, p3: number): number => (1 - t) ** 3 * p0 + 3 * t * (1 - t) ** 2 * p1 + 3 * t * t * (1 - t) * p2 + t ** 3 * p3
-            let lo = 0
-            let hi = 1
-            for (let n = 0; n < 30; n++) {
-              const mid = (lo + hi) / 2
-              if (at(mid, y0, p1y, p2y, seamY) < y) lo = mid
-              else hi = mid
-            }
-            const t = (lo + hi) / 2
-            let r = at(t, r0, p1r, r2, r2)
-            const front = 1 - smooth((Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) - THROAT_SECTOR) / THROAT_SECTOR)
-            const fromChest = smooth((y - y0) / (2 * THROAT_RING_STEP))
-            r += Math.max(0, neck(a) - r) * front * fromChest
-            return [neckHere[0] + Math.sin(a) * r, cz + Math.cos(a) * r]
+          const outline = directions.map(({ a, sin, cos, start, end, first, front }): [number, number] => {
+            const blend = smooth(u)
+            const bend = u * (1 - u)
+            const radius = start + (end - start) * blend + bend * (1 - u) * first
+            const neckRadius = reach(neckOutline, 0, cz - neckHere[2], a)
+            // The anterior throat grows into the chest along the same loft. Its contribution
+            // vanishes with zero slope at the shoulder line, so it cannot form a raised lip.
+            const difference = neckRadius - radius
+            const belowHead = 1 - smooth((y - neckHere[1]) / (seatHeight / 2))
+            const throat = Math.max(0, difference) + Math.min(0, difference) * belowHead
+            const r = radius + throat * front * smooth((y - below.y) / throatSpan)
+            return [neckHere[0] + sin * r, cz + cos * r]
           })
-          return { ...joined[joined.length - 1]!, y, outline: quarterOutline({ y, breadth: 0, depth: 0, outline }, segments), station: undefined }
+          return { ...last, y, outline: quarterOutline({ y, breadth: 0, depth: 0, outline }, segments), station: undefined }
         }
-        const curved = joined.map((ring, r) => (r > from ? curveRing(ring.y) : ring))
+        const backStart = S.torso.underbust.height
+        const backSpan = shoulderAt - backStart
+        const backEnd = m.cervicaleHeight
+        const curved = joined.map((ring, r): Ring => {
+          const section = r > from ? curveRing(ring.y) : ring
+          const height = base + section.y
+          if (height <= backStart || height >= backEnd) return section
+
+          // The two trapezius surfaces spread from the spine towards the shoulder girdle.
+          // Their relief fades into the middle back and stays within the measured back depth.
+          const lower = smooth((height - backStart) / backSpan)
+          const upper = smooth((backEnd - height) / (backEnd - shoulderAt))
+          const outline = section.outline ?? quarterOutline(section, segments)
+          const centre = outline[0]![1]
+          const back = outline[segments / 2]![1]
+          const halfSpan = Math.abs(outline[segments / 4]![0])
+          const breadth = halfSpan * (0.32 + 0.18 * lower * upper)
+          const rise = 0.04 * S.torso.shoulders.depth * lower * upper
+          return {
+            ...section,
+            outline: outline.map(([x, z]): [number, number] => {
+              const across = smooth(1 - Math.abs(Math.abs(x) - breadth) / (halfSpan * 0.48))
+              const rear = smooth((centre - z) / (centre - back) * 2 - 1)
+              return [x, z - Math.min(rise * across * rear, Math.max(0, z - back))]
+            }),
+          }
+        })
         const fittedTrunk = curved.map((ring) => insideHead(ring, headFromHere, headTwists, segments))
         // Use one open boundary for the trunk and neck. The two lofts share its vertices, so there is no rim or strip where the old surfaces overlapped.
         for (const neck of seatNeckRings) {

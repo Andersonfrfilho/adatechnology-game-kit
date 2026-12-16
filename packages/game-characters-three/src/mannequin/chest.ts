@@ -1,6 +1,6 @@
 import type { skeleton as pure } from '@adatechnology/game-characters'
 
-import { ringPoint, smooth } from './loft'
+import { ringPoint } from './loft'
 import type { Ring } from './loft'
 
 /**
@@ -67,41 +67,6 @@ export const reach = (outline: readonly (readonly [number, number])[], cx: numbe
   return far
 }
 
-/**
- * The outline of `outer` grown smoothly over `inner` (both closed, about `outer`'s centre): along each direction from the centre the farther of the two, by a smooth maximum of
- * width `soft` (metres), so where `inner` comes out of `outer` the two run into each other by a fillet, not a crease. Resampled like `quarterOutline` (each quarter at equal
- * steps of length, from the front), so it lofts against the rings above and below it vertex for vertex.
- */
-export const unionOutline = (outer: Ring, inner: readonly (readonly [number, number])[], n: number, soft: number): [number, number][] => {
-  const own = quarterOutline(outer, n)
-  const cx = outer.cx ?? 0
-  const cz = outer.cz ?? 0
-  const quarter = n / 4
-  const out: [number, number][] = []
-  for (let q = 0; q < 4; q++) {
-    const pts = Array.from({ length: FINE + 1 }, (_, i): [number, number] => {
-      const a = ((q + i / FINE) * Math.PI) / 2
-      const r1 = reach(own, cx, cz, a)
-      const r2 = reach(inner, cx, cz, a)
-      // The throat carries its own relief at the front; the fillet blends in towards the sides.
-      const width = soft * smooth(Math.abs(Math.sin(a)) * 2)
-      const blend = Math.max(0, width - Math.abs(r1 - r2))
-      const r = Math.max(r1, r2) + (width > 0 ? (blend * blend) / (4 * width) : 0)
-      return [cx + r * Math.sin(a), cz + r * Math.cos(a)]
-    })
-    const cum = [0]
-    for (let i = 1; i <= FINE; i++) cum.push(cum[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]))
-    for (let s = 0; s < quarter; s++) {
-      const target = (s / quarter) * cum[FINE]!
-      let i = 0
-      while (i < FINE - 1 && cum[i + 1]! < target) i++
-      const t = (target - cum[i]!) / (cum[i + 1]! - cum[i]! || 1)
-      out.push([pts[i]![0] + (pts[i + 1]![0] - pts[i]![0]) * t, pts[i]![1] + (pts[i + 1]![1] - pts[i]![1]) * t])
-    }
-  }
-  return out
-}
-
 export type ChestShaping = {
   readonly front: pure.ChestFront
   /** The nipple line, in the frame of the rings. */
@@ -141,7 +106,7 @@ const moundOf = (front: pure.ChestFront, medial: number, lateral: number) => (u:
   const q = 1 - rho2
   if (q <= -blend || (blend === 0 && q <= 0)) return 0
   const rounded = q >= blend ? q : (q + blend) ** 2 / (4 * blend)
-  return rounded ** (SMOOTH_EDGE + (LOWER_EDGE - SMOOTH_EDGE) * down)
+  return rounded ** (front.form === 'pectorals' ? SMOOTH_EDGE : SMOOTH_EDGE + (LOWER_EDGE - SMOOTH_EDGE) * down)
 }
 
 /**

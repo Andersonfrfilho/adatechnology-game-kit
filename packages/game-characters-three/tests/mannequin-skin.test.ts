@@ -67,6 +67,19 @@ describe('pelvis and nape skin', () => {
     mannequin.dispose()
   })
 
+  it.each(MANNEQUIN_ROW.filter((body) => body.age >= 18).map((body) => [body.id, body] as const))(
+    'continues the front and back of "%s" through the shoulders',
+    (_id, body) => {
+      const { skeleton, mannequin } = built(body)
+      const { shoulders, neckBase } = skeleton.measures.sections.torso
+      const halfSpan = (neckBase.height - shoulders.height) / 3
+      const profile = profileOf(mannequin, range(shoulders.height - halfSpan, shoulders.height + halfSpan, STEP))
+      expect(maxTurningDegrees(profile.front, STEP), 'chest to throat').toBeLessThanOrEqual(30)
+      expect(maxTurningDegrees(profile.back, STEP), 'back to trapezius').toBeLessThanOrEqual(30)
+      mannequin.dispose()
+    },
+  )
+
   it.each([0, 90])('leaves no gap at the crotch and the inguinal fold of any body at hip flexion %s degrees', (flexion) => {
     const missed: string[] = []
     for (const body of MANNEQUIN_ROW) {
