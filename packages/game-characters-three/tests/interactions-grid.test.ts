@@ -37,8 +37,40 @@ const BODIES = pure.interaction.representativeBodies(GRID_ROW.map((body) => ({ i
  * its target at 1.92 s and 2.38 s, not touched here), handshake 2, embrace 184 (the numbers above were already out of date); after it wave 10, handshake 6, embrace 115, no `self` row.
  * The 4 handshake rows more are children (the child's fingers 1 to 2 cm into a partner, a wide adult's palm 3 to 5 cm off the target of a child's hand): the arm that no longer goes through
  * its trunk lands elsewhere on the non-convex solve. Not removed yet: the distance the handshake stands at takes the reach and the front profile, not the arm's way round a wide trunk.
+ *
+ * 2026-12-15 (duelo): the wave's 10 are gone (its hand rose above the measured acromion while the shoulder joint sits lower since the glenohumeral centre; it now rises above the joint).
+ * The duels (`DUEL_INTERACTIONS`: each attack answered by each defence, at the default skill), measured on their first run: the rows, by kind, over all of them
+ * (606 penetration, 370 self, 139 contact, 129 miss, 93 balance, 70 foot, 17 guard, 16 motion):
+ * - self (370, 2 to 3 cm, 305 of them the defender): the fight guard's tucked elbows lie deeper in the trunk than the resting arm, in the guard idle itself (the clip, before any
+ *   strike), and the gloves brought down in front of the chest; the clip's arms are not solved against their own trunk.
+ * - penetration: the fingers of a fist or a palm into the partner around the contact (the fist's hold point keeps the knuckles out, the fingers' curl of the clip is not
+ *   fitted), and a defender's glove into the attacker's arm as it passes (the guard does not move out of the arm's way).
+ * - contact and miss: the hold misses its point by 2 to 7 cm where the wrist cannot turn the fist as far as the surface asks, and the duck under a hook clears the fist on the
+ *   planted body as searched (`dodgeReachOf`) but the leg's solve over the whole timeline drops the head less than the search does.
+ * - balance and foot: the stagger's steps and the deep duck past what the leg solve holds.
+ * Lower each when a fix removes some; never raise it.
  */
-const DEBT: Readonly<Record<string, number>> = { wave: 10, handshake: 6, embrace: 115, conversation: 0 }
+const DEBT: Readonly<Record<string, number>> = {
+  wave: 0,
+  handshake: 6,
+  embrace: 115,
+  conversation: 0,
+  'duel.jab.receive': 87,
+  'duel.jab.block': 91,
+  'duel.jab.dodge': 60,
+  'duel.punch_right.receive': 52,
+  'duel.punch_right.block': 17,
+  'duel.punch_right.dodge': 39,
+  'duel.hook.receive': 119,
+  'duel.hook.block': 120,
+  'duel.hook.dodge': 221,
+  'duel.uppercut.receive': 79,
+  'duel.uppercut.block': 53,
+  'duel.uppercut.dodge': 5,
+  'duel.shove_two_hands.receive': 201,
+  'duel.shove_two_hands.block': 250,
+  'duel.shove_two_hands.dodge': 46,
+}
 
 describe('interactions between bodies over the grid of bodies', () => {
   it('picks the representative set by the extremes of stature, mass, age and volume', () => {
