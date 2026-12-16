@@ -48,11 +48,9 @@ const KNOWN_TURNED: Readonly<Record<string, readonly [number, string]>> = {
   'average_m run 0.5': [1, STRIDE],
   'child run 0.5': [1, STRIDE],
   'full_f run 0.5': [1, STRIDE],
-  'full_f walk 0.5': [1, STRIDE],
   'full_m run 0.5': [1, STRIDE],
   'strong_f run 0': [1, STRIDE],
   'strong_f run 0.5': [1, STRIDE],
-  'strong_f walk 0.5': [1, STRIDE],
   'strong_m run 0.5': [1, STRIDE],
 }
 /** The share of each cycle sampled. */

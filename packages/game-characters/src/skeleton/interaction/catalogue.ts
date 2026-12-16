@@ -21,6 +21,8 @@ import type { BodyInteraction, Names } from './contract'
  * - S7 Stivers, T. et al. (2009) Universals and cultural variation in turn-taking in conversation. PNAS 106(26): 10587-10592: the gap between turns is about 0 to 200 ms.
  * - S8 McClave, E. Z. (2000) Linguistic functions of head movements in the context of speech. Journal of Pragmatics 32: 855-878: the listener's nods as back-channel.
  * - S9 McNeill, D. (1992) Hand and Mind: beat gestures are small, quick flicks of the hand in the centre of the gesture space, in front of the trunk.
+ * - S11 Dueren, A. L., Vafeiadou, A., Edgar, C. and Banissy, M. J. (2021) The influence of duration, arm crossing style, gender, and emotional closeness on hugging
+ *   behaviour. Acta Psychologica 221: 103441: the two arm styles of an embrace, criss-cross and neck-waist (one pair of arms over the shoulders, the other around the waist).
  * - S10 Pellegrino, F., Coupé, C. and Marsico, E. (2011) A cross-language perspective on speech information rate. Language 87(3): 539-558: about 5 to 8 syllables a
  *   second; the jaw here opens at 5 a second, the slow end.
  */
@@ -115,21 +117,28 @@ const shakeGrip = hand('R', 45, 40, 15, [15, 40, 20, 15])
 const SHAKE_LEAN_PER_METRE = 60
 const SHAKE_LEAN_FROM = 0.15
 const SHAKE_LEAN_MAX = 30
+/** How far above the partner's shoulders the taller one's may stay in a handshake before its knees bend, metres, and the deepest share of the bend it takes (declared). */
+const SHAKE_SHOULDER_ABOVE = 0.25
+const SHAKE_BEND_MAX = 0.5
 const shakeLeanOf = (self: Skeleton, partner: Skeleton): Angles => {
   const lean = Math.min(SHAKE_LEAN_MAX, SHAKE_LEAN_PER_METRE * Math.max(0, self.measures.shoulderHeight - partner.measures.shoulderHeight - SHAKE_LEAN_FROM))
   return lean > 0 ? { 'lumbar.flexion': 0.6 * lean, 'thoracic.flexion': 0.4 * lean } : {}
 }
 const shakeKeys = (nodAt: number) => (self: Skeleton, partner: Skeleton): SequenceKey[] => {
-  const lean = shakeLeanOf(self, partner)
+  // far above a small partner the trunk's lean is not enough: the knees bend too, the feet planted and the weight over them (as the embrace's bend), down to
+  // `SHAKE_SHOULDER_ABOVE` over the partner's shoulders
+  const bent = balancedBend(self, Math.min(SHAKE_BEND_MAX, bendTo(self, partner.measures.shoulderHeight + SHAKE_SHOULDER_ABOVE)))
+  const lean = mix(bent.angles, shakeLeanOf(self, partner))
+  const root = { root: bent.root }
   return [
     key(0, {}, { label: 'eye_contact' }),
     key(SHAKE.reach, {}, { label: 'reach' }),
-    key(SHAKE.hold - 0.15, mix(shakeForward, shakeOpen, lean)),
-    key(SHAKE.hold, mix(shakeForward, shakeGrip, lean), { label: 'grip' }),
-    key(nodAt, mix(shakeForward, shakeGrip, lean, { 'neck.flexion': 10 })),
-    key(nodAt + 0.4, mix(shakeForward, shakeGrip, lean)),
-    key(SHAKE.release, mix(shakeForward, shakeGrip, lean), { label: 'release' }),
-    key(SHAKE.release + 0.2, mix(shakeForward, shakeOpen, lean)),
+    key(SHAKE.hold - 0.15, mix(shakeForward, shakeOpen, lean), root),
+    key(SHAKE.hold, mix(shakeForward, shakeGrip, lean), { label: 'grip', ...root }),
+    key(nodAt, mix(shakeForward, shakeGrip, lean, { 'neck.flexion': 10 }), root),
+    key(nodAt + 0.4, mix(shakeForward, shakeGrip, lean), root),
+    key(SHAKE.release, mix(shakeForward, shakeGrip, lean), { label: 'release', ...root }),
+    key(SHAKE.release + 0.2, mix(shakeForward, shakeOpen, lean), root),
     key(SHAKE.end, {}),
     key(4.2, {}),
   ]
@@ -176,6 +185,13 @@ const HUG_GAP = 0.03
 const HUG_SHOULDER_ABOVE = 0.12
 /** The arms open wide to the sides before they close around the partner, and open so again to let go: never forward through the partner standing close. */
 const hugOpen = { 'shoulderR.flexion': 30, 'shoulderL.flexion': 30, 'shoulderR.abduction': 80, 'shoulderL.abduction': 80, 'elbowR.flexion': 30, 'elbowL.flexion': 30 }
+/** The arms out to the sides, not yet forward: the way into `hugOpen` from the hanging arms. */
+const hugSide = { 'shoulderR.abduction': 60, 'shoulderL.abduction': 60, 'elbowR.flexion': 20, 'elbowL.flexion': 20 }
+/**
+ * Where the arms come to as they let go (owner, 2026-12-15: they never fling open): the hands slide off the partner's back toward its sides and shoulders, the elbows drop
+ * and the arms come down by the body's sides, out of the space between the two bodies still standing close (declared, from how people let go of a hug; no measured kinematics).
+ */
+const hugDown = { 'shoulderR.abduction': 12, 'shoulderL.abduction': 12, 'elbowR.flexion': 15, 'elbowL.flexion': 15 }
 /** The bend that lowers a body's shoulders: hips, knees and ankles (feet flat: the ankle takes the knee's bend less the hip's), and the trunk over them; `share` 0 to 1. */
 const bend = (share: number): Angles => ({
   'hipL.flexion': 50 * share,
@@ -267,15 +283,17 @@ const hugKeys = (self: Skeleton, partner: Skeleton): SequenceKey[] => {
   const full = stages[3]!
   // the head turns to its own left, so the two faces pass beside each other
   const head = { 'neck.twist': 28, 'head.twist': 10, 'neck.lateralFlexion': 6 }
-  const into = (from: number, to: number, arms: Angles): SequenceKey[] => stages.map((stage, k) => key(Math.round((from + ((to - from) * (k + 1)) / 4) * 1e4) / 1e4, mix(arms, stage.angles), { root: stage.root }))
-  const outOf = (from: number, to: number): SequenceKey[] => stages.slice(0, 3).reverse().map((stage, k) => key(Math.round((from + ((to - from) * (k + 1)) / 4) * 1e4) / 1e4, mix(hugOpen, stage.angles), { root: stage.root }))
+  // the arms open to the sides first and only then come forward (a hand that swung forward from the hanging arm would sweep through the partner); they let go
+  // down, close to the body (`hugDown`): the staging carries each hand off the back past the partner's side or shoulder first
+  const into = (from: number, to: number, arms: Angles): SequenceKey[] => stages.map((stage, k) => key(Math.round((from + ((to - from) * (k + 1)) / 4) * 1e4) / 1e4, mix(k === 0 ? hugSide : arms, stage.angles), { root: stage.root }))
+  const outOf = (from: number, to: number): SequenceKey[] => stages.slice(0, 3).reverse().map((stage, k) => key(Math.round((from + ((to - from) * (k + 1)) / 4) * 1e4) / 1e4, mix(hugDown, stage.angles), { root: stage.root }))
   return [
     key(0, {}, { label: 'open' }),
     key(HUG.reach, {}),
     ...into(HUG.reach, HUG.hold - 0.3, hugOpen),
     key(HUG.hold, mix(hugOpen, full.angles, head), { label: 'embrace', root: full.root }),
     key(HUG.release, mix(hugOpen, full.angles, head), { label: 'release', root: full.root }),
-    key(HUG.end, mix(hugOpen, full.angles), { root: full.root }),
+    key(HUG.end, mix(hugDown, full.angles), { root: full.root }),
     ...outOf(HUG.end, HUG.end + 0.4),
     key(HUG.end + 0.4, {}),
     key(HUG_DURATION, {}),
@@ -289,7 +307,7 @@ export const EMBRACE: BodyInteraction = {
   id: 'embrace',
   name: names('Embrace', 'Abraço'),
   kind: 'social',
-  sources: ['S1 Hall 1966 (intimate distance)', 'S2 Kendon and Ferber 1973 (close salutation)', 'S4 Nagy 2011 (about 3 s)'],
+  sources: ['S1 Hall 1966 (intimate distance)', 'S2 Kendon and Ferber 1973 (close salutation)', 'S4 Nagy 2011 (about 3 s)', 'S11 Dueren et al. 2021 (criss-cross and neck-waist)'],
   duration: HUG_DURATION,
   roles: [
     { id: 'first', name: names('embraces', 'abraça'), keys: hugKeys },

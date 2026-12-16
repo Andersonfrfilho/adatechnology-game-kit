@@ -43,10 +43,6 @@
       "female": 0.972,
       "reason": "height of the gluteal fold (the furrow under the buttock, where its lower round turns into the back of the thigh, at its lowest, behind the middle of the thigh) as a share of the crotch height: Hsiao, Bradtmiller and Whitestone 2003 (Ergonomics 46(12):1233, fall-protection harness fit, read in anatomia/fonte-vao-coxas.md section 1) measured it 1.3 cm under the crotch in men (crotch 80.7 cm) and 2.1 cm in women (75.9 cm): 1 - 1.3/80.7 and 1 - 2.1/75.9. Small sample; the child takes its sex's share. Before: 1 (the fold at the crotch, declared)"
     },
-    "shoulderJointAtAcromion": {
-      "value": 0,
-      "reason": "shoulder joint centre at the acromion height (S4); the glenohumeral centre sits a few cm lower, not modelled"
-    },
     "pupilBelowNasionOfFaceHeight": {
       "value": 0.079,
       "reason": "the eye centre lies under the soft-tissue nasion by this share of the face height (nasion-gnathion, K16S): the nasion at the height of the upper lid's crease, about 6 mm over the lid's margin, itself about 4 mm over the pupil's centre (the margin reflex distance), 10 mm on the 126.6 mm adult male face; no opened source (search snippets only). Was eyeBelowVertexOfHeadHeight 0.43 (no opened source), which put the eye above the nasion of the sourced face height"

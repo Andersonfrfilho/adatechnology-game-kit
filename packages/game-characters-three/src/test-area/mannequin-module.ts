@@ -19,6 +19,8 @@ export const MANNEQUIN_AREA_ID = 'mannequin_area'
 export { mannequinGridOf, mannequinMeasuresOf, mannequinRowOf, MANNEQUIN_BODY_GROUPS } from './mannequin-bodies'
 export type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
 export type MannequinBodyId = string
+/** A body played on the floor: its ground volume and the ground clip (its keys carry the anchors `placeGroundFrame` holds every frame). */
+type GroundFloor = { readonly volume: pure.ground.GroundVolume; readonly animation: pure.ground.GroundAnimation }
 const measuresOfBody = mannequinMeasuresOf
 /** The build class the row names a body by: the thin and full ends of the table, the normal class between them; the child is its own class. */
 const buildClassOf = (body: MannequinBody): string => (body.id === 'child' ? 'child' : /^thin/.test(body.id) ? 'thin' : /^(full|android|gynoid)/.test(body.id) ? 'full' : 'medium')
@@ -148,6 +150,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   let stage: Mannequin | null = null
   let stageSkeleton: pure.Skeleton | null = null
   let compiled: pure.CompiledSequence | null = null
+  /** The floor of the stage's animation: null stands the body on its soles, a ground volume puts the whole body on the floor (a ground clip: crouch, kneel, sit). */
+  let stageFloor: GroundFloor | null = null
+  let rowFloors: (GroundFloor | null)[] = []
   let caption = ''
   let label: THREE_NS.Sprite | null = null
   let row: Mannequin[] = []
@@ -186,7 +191,10 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   }
   // --- the animation catalogue: the category and the animation selectors read it; the demo sequences are one category of it -------------------------------
   const locale: 'en' | 'pt-BR' = options.locale === 'en' ? 'en' : 'pt-BR'
-  const sequencesOf = (skeleton: pure.Skeleton): readonly pure.BodyAnimation[] => pure.bodyAnimationsOf(skeleton, settings.skill)
+  const sequencesOf = (skeleton: pure.Skeleton): readonly pure.BodyAnimation[] => [...pure.bodyAnimationsOf(skeleton, settings.skill), ...pure.ground.groundAnimationsOf(skeleton)]
+  /** The ground volume of a body and the clip when the animation puts the whole body on the floor, else null (the soles). */
+  const floorOf = (skeleton: pure.Skeleton, animation: pure.BodyAnimation | pure.ground.GroundAnimation): GroundFloor | null =>
+    pure.ground.isGroundAnimation(animation) ? { volume: pure.ground.groundOf(skeleton).volume, animation } : null
   /** The catalogue as the selectors list it (the sweep of every joint is the same animation in every body: its keys come from the shared ranges). */
   const CATALOGUE = sequencesOf(skeletonOf(settings.body))
   const sequenceIds = CATALOGUE.map((animation) => animation.id)
@@ -340,6 +348,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   }
   const compileRow = (): void => {
     rowCompiled = rowSkeletons.map((skeleton) => pure.compileSequence(skeleton, animationById(skeleton, settings.sequence)))
+    rowFloors = rowSkeletons.map((skeleton, i) => floorOf(skeleton, rowCompiled[i]!.sequence as pure.BodyAnimation))
   }
 
   // --- the weapon in hand: the selectors list what the animation's blows use ------------------------------------------------------------------------------
@@ -447,6 +456,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     row = []
     rowSkeletons = []
     rowCompiled = []
+    rowFloors = []
     rowPoses = []
     rowPosed = []
     rowRest = []
@@ -500,6 +510,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     posed.value = pure.createPosedSkeleton(stageSkeleton)
     pose.value = pure.createPose(stageSkeleton)
     compiled = pure.compileSequence(stageSkeleton, animationById(stageSkeleton, settings.sequence))
+    stageFloor = floorOf(stageSkeleton, compiled.sequence as pure.BodyAnimation)
     compiledDuration = Math.max(1e-6, (compiled.sequence as pure.BodyAnimation).duration)
     settleTool()
     stageRig = holdRig(stageSkeleton, stage)
@@ -533,7 +544,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (!settings.paused) settings.time += dt * settings.speed
     const inhale = inhaleAt(settings.time)
     const { lids, label: words } = pure.sampleSequence(compiled, settings.time, pose.value)
-    pure.poseSkeleton(stageSkeleton, pose.value, posed.value)
+    pure.poseSkeleton(stageSkeleton, pose.value, posed.value, stageFloor === null)
+    if (stageFloor) pure.ground.placeGroundFrame(stageFloor.volume, stageFloor.animation, settings.time, posed.value)
     stageRig?.apply(pose.value, posed.value, stageRig.tool.motionOf(settings.blow) ?? null, share(settings.time))
     // Two footfalls per locomotion cycle, with a small delay after contact. Seeking samples the same deformation as playback.
     const gait = settings.sequence === 'walk' ? 0.72 : settings.sequence === 'run' ? 1 : 0
@@ -551,7 +563,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     for (let i = 0; i < row.length; i++) {
       const rowBody = row[i]!
       const rowLids = pure.samplePose(rowCompiled[i]!, settings.time, rowPoses[i]!)
-      pure.poseSkeleton(rowSkeletons[i]!, rowPoses[i]!, rowPosed[i]!)
+      pure.poseSkeleton(rowSkeletons[i]!, rowPoses[i]!, rowPosed[i]!, rowFloors[i] === null)
+      if (rowFloors[i]) pure.ground.placeGroundFrame(rowFloors[i]!.volume, rowFloors[i]!.animation, settings.time, rowPosed[i]!)
       rowRigs[i]?.apply(rowPoses[i]!, rowPosed[i]!, rowRigs[i]!.tool.motionOf(settings.blow) ?? null, share(settings.time))
       rowBody.apply(rowPosed[i]!, inhale, bounce, sway)
       rowBody.setEyelids(rowLids)

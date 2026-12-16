@@ -38,6 +38,11 @@ export type PoleWorldHost = {
 }
 
 export type KitPoleDestructionPort = PoleDestructionPort & {
+  /**
+   * Whether the renderer draws the pole as an object of its own now (its first touch came, `SpawnPoleParams.onFirstTouch`): from then on it collides by the solids of its
+   * drawn parts, a piece cut off it by its own, and no box of the host may stand in for it. False for a pole still drawn by the instances, and for an id it did not spawn.
+   */
+  isDrawn(objectId: string): boolean
   /** Stops hearing the world and takes every pole it spawned out of it. */
   close(): void
 }
@@ -161,6 +166,11 @@ export function createKitPoleDestructionPort(THREE: Three, world: PoleWorldHost)
     show(handle) {
       const pole = byPoleObject.get(handle.id)
       if (pole) draw(pole)
+    },
+
+    isDrawn(objectId) {
+      const pole = byPoleObject.get(objectId)
+      return pole !== undefined && pole.root !== null && pole.waiting === undefined
     },
 
     applyImpulse(handle, partId, impulse, worldPoint) {

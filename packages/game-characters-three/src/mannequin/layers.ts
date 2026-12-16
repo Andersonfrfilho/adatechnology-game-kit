@@ -97,7 +97,8 @@ export const createReadingLayers = (THREE: Three, skeleton: pure.Skeleton, footW
     const end = new THREE.Vector3(skeleton.endOffset[i * 3]!, skeleton.endOffset[i * 3 + 1]!, skeleton.endOffset[i * 3 + 2]!)
     const radius = Math.max(end.length() * ARC_OF_SEGMENT, 1e-4)
     def.axes.forEach((axis, k) => {
-      const a = new THREE.Vector3(...axis.axis)
+      // the axis as the skeleton turns it (the elbow's and the forearm's follow the arm's rest abduction), not the table's
+      const a = new THREE.Vector3(skeleton.axis[i * 9 + k * 3]!, skeleton.axis[i * 9 + k * 3 + 1]!, skeleton.axis[i * 9 + k * 3 + 2]!)
       const along = end.clone().sub(a.clone().multiplyScalar(end.dot(a)))
       const u = along.lengthSq() > 1e-12 ? along.normalize() : Math.abs(a.y) < 0.9 ? new THREE.Vector3(0, 1, 0).cross(a).normalize() : new THREE.Vector3(1, 0, 0).cross(a).normalize()
       const v = a.clone().cross(u)

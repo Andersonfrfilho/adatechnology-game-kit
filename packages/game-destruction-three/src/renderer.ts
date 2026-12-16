@@ -2,6 +2,8 @@ import type * as THREE_NS from 'three'
 import type { AssemblyFlex, Crack, DamageType, DebrisKind, DestructionEvent, Fragment, MaterialDef, ObjectState, PartSettlement, PartSpec, PartSurfaceHit, PartSurfaceQuery, RayHitInto, Vec3 } from '@adatechnology/game-destruction'
 import { breakSoundKeys, impactSoundKeys, ricochetSoundKeys } from './audio/impact-keys'
 import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, blastShove, drainDetached, warnOnce } from '@adatechnology/game-contracts'
+import { bulletHoleShape, EXIT_SPREAD } from '@adatechnology/game-vehicles'
+import type { MarkLook } from '@adatechnology/game-vehicles'
 import { worldAirSolids } from './air-solids'
 import { TEAR_RIM_SHADE } from './cloth-tear'
 import { enclosedPartsOf, isEnclosedMesh, openedEnclosures, openedPartOf, showEnclosed } from './enclosed-parts'
@@ -92,13 +94,7 @@ const CRATER_DEPTH_SHARE = 0.5
 const CRATER_DEPTH_SHADE = 0.55
 const CRATER_DEPTH_SEED = 0x7f4a7c15
 const WOOD_RIM = 1.5
-/**
- * A round through sheet metal (an appliance's shell, a car's body) tears its hole into petals bent in, wipes the lip black and knocks the paint off round it in chips
- * (`sheet-puncture.ts`, the metal family's `DebrisMark` 'dent'). The hole per round's diameter (its petals tear a little past the round) and its least radius (m), and
- * the colour of bare steel where the material gives none of its own (`visual.innerColor`).
- */
-const METAL_HOLE = 1.25
-const METAL_HOLE_MIN = 0.002
+/** The colour of bare steel where the material gives none of its own (`visual.innerColor`): the bare metal of the sparks and slivers a round throws off sheet metal. */
 const BARE_STEEL = 0xc4c8cc
 /**
  * On paint as light as bare steel (a white appliance) the bare ring would not show: the bowl the round pushes in faces away from the light, so its bare metal is drawn
@@ -106,6 +102,13 @@ const BARE_STEEL = 0xc4c8cc
  */
 const METAL_RIM_CONTRAST = 0.2
 const DENT_SHADE = 0.62
+/** What the world knows of the round that left a hole: whether it went through, its path (world, unit) and the joules it still carried, and whether this is the exit. */
+interface RoundOfHole {
+  readonly through: boolean
+  readonly direction?: Vec3
+  readonly energy?: number
+  readonly exit?: boolean
+}
 /** The world dishes the metal round a round three calibres wide (`addDent` of a ballistic hit, game-destruction): the bore of the round that left a dish. */
 const DENT_CALIBERS = 3
 /**
@@ -2619,8 +2622,9 @@ class Renderer implements DestructionRenderer {
     const look = debrisLook(def, 'shot')
     const at = this.markedPoint(ev, b, ev.worldPoint)
     const exit = ev.exitPoint ? this.drawnExit(pv, at, this.markedPoint(ev, b, ev.exitPoint)) : undefined
-    this.drawHoleMark(pv, at, n, ev.hole.diameter, ev.time)
-    if (ev.hole.through && exit) this.drawHoleMark(pv, exit, n.clone().negate(), ev.hole.diameter, ev.time)
+    const round: RoundOfHole = { through: ev.hole.through, ...(ev.direction ? { direction: ev.direction } : {}), ...(ev.energyLeft === undefined ? {} : { energy: ev.energyLeft }) }
+    this.drawHoleMark(pv, at, n, ev.hole.diameter, ev.time, round)
+    if (ev.hole.through && exit) this.drawHoleMark(pv, exit, n.clone().negate(), ev.hole.diameter, ev.time, { ...round, exit: true })
     if (look.sparks && !this.metalStrike('hole', ev, pv, def, at, [n.x, n.y, n.z], ev.hole.diameter, ev.direction)) this.vfx.burst('sparks', at, [n.x, n.y, n.z], 6, 3.5)
     if (ev.powder) {
       // what the part holds loose (flakes, flour) puffs out: a little back out of the entry, most out of the exit along the shot
@@ -2678,7 +2682,7 @@ class Renderer implements DestructionRenderer {
   }
 
   /** The mark of one hole on the mesh of `pv` nearest to the world `point`: a star crack in glass; elsewhere a dark disc over its rim (torn wood, a masonry crater, bare steel). */
-  private drawHoleMark(pv: PartVis, point: Vec3, normal: THREE_NS.Vector3, diameter: number, time: number): void {
+  private drawHoleMark(pv: PartVis, point: Vec3, normal: THREE_NS.Vector3, diameter: number, time: number, round: RoundOfHole): void {
     const def = this.world.materials.get(pv.material)
     const look = debrisLook(def, 'shot')
     const wp = new this.THREE.Vector3(point[0], point[1], point[2])
@@ -2705,10 +2709,13 @@ class Renderer implements DestructionRenderer {
     const drawnHere = (mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(pv.id) === true
     const core = look.mark === 'crater' && !worldCrater && (craters || !drawnHere) ? def?.visual?.innerColor : undefined
     if (core !== undefined) this.drawCrater(mv, wp, normal, Math.max(CRATER_MIN_RADIUS, diameter * CRATER_RADIUS), core, shot)
-    // sheet metal tears into petals bent in round the round, wiped black on the lip, with bare metal out to where the paint chipped off
+    // sheet metal takes the round as a vehicle's skin does: the kit's bullet mark (`bulletHoleShape` and the texture of its style, `game-vehicles`), not a mark of its own
     if (look.mark === 'dent') {
-      const seed = hashNumbers(time, point[0], point[1], point[2], diameter * 1e4)
-      this.visuals.addPuncture(mv, wp, normal, { radius: Math.max(METAL_HOLE_MIN, diameter * 0.5 * METAL_HOLE), paint: this.partColor(pv, def) ?? fallbackColor(def), bare: this.metalRim(pv, def), seed })
+      const cos = round.direction ? Math.abs(round.direction[0] * normal.x + round.direction[1] * normal.y + round.direction[2] * normal.z) : 1
+      const shape = bulletHoleShape({ caliberMm: diameter * 1000, energy: round.energy ?? 0, cosIncidence: cos, through: round.through, material: 'steel', boreDiameter: diameter })
+      const markLook: MarkLook = round.exit ? { style: 'exit', markDiameter: diameter * EXIT_SPREAD, elongation: 1 } : { style: shape.style, markDiameter: shape.markDiameter, elongation: shape.elongation }
+      const along = round.direction ? new this.THREE.Vector3(round.direction[0], round.direction[1], round.direction[2]) : undefined
+      this.visuals.addBulletMark(mv, wp, normal, { look: markLook, material: pv.material === 'aluminium' ? 'aluminium' : 'steel', ...(along ? { along } : {}) })
       return
     }
     // a round through what tears (cloth, foam, paper) tears it: the frayed rim a little wider than the round and what lies behind showing in it, as a coat that tears
@@ -5070,7 +5077,7 @@ class Renderer implements DestructionRenderer {
       const reach = shown.reduce((widest, mv) => Math.max(widest, this.visuals.dentReach(mv, wp, dent)), dent.radius)
       this.visuals.applyPartDent(shown, wp, this.worldDir(b, dent.normal), dent, reach)
     }
-    for (const hole of ps.holes) this.drawHoleMark(pv, toWorld(hole.point), this.worldDir(b, hole.normal), hole.diameter, 0)
+    for (const hole of ps.holes) this.drawHoleMark(pv, toWorld(hole.point), this.worldDir(b, hole.normal), hole.diameter, 0, { through: hole.through })
     for (const crack of ps.cracks) this.drawCrackMark(b, pv, crack, toWorld(crack.point), 0)
     if (ps.bend !== undefined && ps.bendHinge) {
       const hinge = new this.THREE.Vector3(...toWorld(ps.bendHinge.point))
