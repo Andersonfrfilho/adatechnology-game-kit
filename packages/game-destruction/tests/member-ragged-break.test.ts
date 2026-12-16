@@ -5,7 +5,7 @@ import type { DestructionEvent, PartSpec } from '../src'
 
 /**
  * Concrete fails across a member along a ragged face, not a sawn plane: where a cast member (a spun pole's tube, a square pillar) is cut through, what of the cut band
- * stands goes, and of the bands either side a share of the blocks goes with it, fewer the farther (`CUT_RAGGED`). The stub under the cut and what leans over it end
+ * stands goes, and of the blocks either side up to where the crack across the section ends a share goes with it, fewer the farther (`CUT_CRACK_REACH`). The stub under the cut and what leans over it end
  * in a broken edge with the bars bared across it, never in a flat face at one height.
  */
 const CAGE = { material: 'steel', spacing: 0.1, diameter: 0.01 } as const
@@ -62,7 +62,7 @@ const cutByRounds = (stretch: typeof tubeStretch, seed: number) => {
 }
 
 describe('a cast member cut through breaks along a ragged face', () => {
-  for (const [name, stretch, block] of [['a spun pole (tube)', tubeStretch, WALL], ['a square pillar', pillarStretch, 0.1]] as const) {
+  for (const [name, stretch, block, depth] of [['a spun pole (tube)', tubeStretch, WALL, 2 * OUTER], ['a square pillar', pillarStretch, 0.1, 0.3]] as const) {
     it(`${name}: what breaks out with the cut reaches the bands either side of it, part of them, not a flat slot at one height`, () => {
       const { cut, units, Y } = cutByRounds(stretch, 7)
       expect(cut, 'the rounds did not cut the stretch').toBe(true)
@@ -70,13 +70,14 @@ describe('a cast member cut through breaks along a ragged face', () => {
       const rows = new Map<number, number>()
       for (const u of units) rows.set(Math.round(u.center[1] / block), (rows.get(Math.round(u.center[1] / block)) ?? 0) + 1)
       const off = units.map((u) => Math.abs(u.center[1] - Y))
-      // blocks broke out more than a band (0.1 m) off the cut, above and below it
-      expect(units.some((u) => u.center[1] > Y + 0.1)).toBe(true)
-      expect(units.some((u) => u.center[1] < Y - 0.1)).toBe(true)
+      // blocks broke out past the band the rounds cut (0.05 m off its middle), above and below it
+      expect(units.some((u) => u.center[1] > Y + 0.05 + 1e-6)).toBe(true)
+      expect(units.some((u) => u.center[1] < Y - 0.05 - 1e-6)).toBe(true)
       // and the face is ragged: the rows it reaches past the band are not taken whole
       const counts = [...rows.values()]
       expect(Math.min(...counts)).toBeLessThan(Math.max(...counts))
-      expect(Math.max(...off)).toBeLessThan(0.1 * 2.5 + block)
+      // and no farther than the crack across the section goes: a section's depth along the member, half of it either side of the band (`CUT_CRACK_REACH`)
+      expect(Math.max(...off)).toBeLessThanOrEqual(0.05 + depth / 2 + 1e-6)
     })
   }
 })

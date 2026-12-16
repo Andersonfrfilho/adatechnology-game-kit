@@ -121,8 +121,12 @@ describe('concentrated fire on a pillar', () => {
       const local = at - (s.bottom + s.top) / 2
       const lowestGone = Math.min(...chipped.map((c) => c.center[1] - c.size[1] / 2))
       const highestGone = Math.max(...chipped.map((c) => c.center[1] + c.size[1] / 2))
-      expect(lowestGone).toBeGreaterThanOrEqual(local - 0.16)
-      expect(highestGone).toBeLessThanOrEqual(local + 0.16)
+      // the cut band and the blocks its crack breaks out past it: concrete fails across a section on a 45° crack, a section's depth along the member, so the face it
+      // leaves reaches half the pillar's depth either side of the band (`CUT_CRACK_REACH` of game-destruction), and nothing farther
+      const size = (s.world.serialize!().objects.find((o) => o.id === s.id)!.spec.parts.find((p) => p.id === PILLAR)!.shape as { size: number[] }).size
+      const depth = Math.min(...size.filter((v) => v !== Math.max(...size)))
+      expect(lowestGone).toBeGreaterThanOrEqual(local - 0.16 - depth / 2)
+      expect(highestGone).toBeLessThanOrEqual(local + 0.16 + depth / 2)
       if (below) expect(lowestGone).toBeGreaterThan(-(s.top - s.bottom) / 2 + 0.2)
       // the bond beam stays up on the wall and the other pillars: nothing above the cut floats, and it does not fall either
       const beam = s.world.part(s.id, BEAM)!

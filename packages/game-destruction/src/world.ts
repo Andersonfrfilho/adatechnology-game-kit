@@ -157,7 +157,11 @@ const TNT_DENSITY = 1600
 const STEEL_ELASTIC_GPA = 200
 /** Effective length factor of a bar bared across a cut bowing on its own: both ends held fast in the concrete, the block above one for all bars (Euler, fixed-fixed). */
 const BAR_BUCKLING_K = 0.5
-/** Effective length factor of the whole cage swaying over a cut under the weight above: both ends held fast, the top free to move sideways. */
+/**
+ * Effective length factor of the whole cage swaying over a cut under the weight above: both ends held fast against turning (the bars run on into the concrete under the
+ * cut and into the block above, and the block cannot turn on bars that push and pull either side of it), the top free to move sideways: AISC 360-16 Commentary
+ * table C-A-7.1, case (d), K = 1.0.
+ */
 const BAR_SWAY_K = 1
 /** Share of its hit points a blast leaves a reinforced member with: the wave loads it whole, so it weakens it only where it knocks the concrete out (`blastUnits`). */
 const FAR_MEMBER_HP_FLOOR = 0.25
@@ -193,11 +197,13 @@ const MEMBER_BAND = 0.1
 const MEMBER_CRATER_CALIBRES = 3.4
 const MEMBER_CUT_LOSS = 0.9
 /**
- * Share of the blocks of the bands next to a cut through a member (one band off, two bands off) that break out with it (`cutBand`): a section of concrete that fails
- * crushes and spalls past the crack over about a section's depth either side of it (the cone of a punched or sheared section, ~45°), so its face is ragged. Half of
- * the next band and a fifth of the one after spread that over 0.2 to 0.3 m either side, a pole's or a pillar's depth.
+ * How far past the band a cut through a member went the concrete of its face breaks out with it (`breakRagged`), as a share of the section's depth: a section that fails
+ * in shear and bending cracks on an incline of about 45° across it (the diagonal crack of the truss analogy, Mörsch; EN 1992-1-1 6.2.3 takes cot θ = 1 at most 2.5, and 1
+ * is the steepest), so the crack runs a section's depth `h` along the member from one face to the other, and its two ends lie `h/2` either side of where it is cut. A block
+ * of the face that far out breaks with it fewer the farther (the share falls straight to none at `h/2`): a 15 cm pillar breaks a hand's width either side, a 38 cm pole
+ * a span. A fixed count of bands broke a pillar as far out as a pole.
  */
-const CUT_RAGGED = [0.5, 0.2] as const
+const CUT_CRACK_REACH = 0.5
 /** Share of a unit of a reinforced member (a block of its concrete between the bars) the craters in it take before it breaks off: about three rifle rounds in one place. */
 const MEMBER_UNIT_LOSS = 0.12
 /**
@@ -5487,14 +5493,14 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    */
   /**
    * Moment (N·m) the bars of a reinforced member still hold across a cut through its section, the weight above it (`weight`, N) on them. Each bar left (`severedBars`
-   * taken off) carries a force between its yield pulled and what it holds pressed (`barHolds`: buckling over the length of it with no concrete round it, `bareLength`),
+   * taken off) carries a force between its yield pulled and what it holds pressed (`barHolds`: buckling over the length of it with no concrete round it, `bareAcross`),
    * and turns it about the axis by its distance from it along the lean (`toward`, object frame): pressed on the side the top leans to, pulled on the other. The forces
    * add up to the weight (C − T = W); of all the ways they can, the steel holds the one that turns most (the plastic moment): every bar at its limit the way it turns,
    * and the weight taken first by the bars that turn least (those on the axis, then the nearest). With the bars unable to carry the weight, or the whole cage able to
    * sway over the cut under it (`barHolds` with the top free, K = 1, summed), it is 0. A bar bared a band (10 cm) still yields; bared 60 cm by a charge it buckles under
    * half of that, and with the bars of the charge's face cut the top folds toward it. Without `toward` (or a hinge's), half the bars each way at the lever between the rows.
    */
-  const barsMoment = (p: PartRT, toward: Vec3 | undefined = p.rt.hinges?.[0]?.toward, weight = p.rt.hinges?.[0]?.weight ?? 0): number => {
+  const barsMoment = (o: ObjRT, p: PartRT, toward: Vec3 | undefined = p.rt.hinges?.[0]?.toward, weight = p.rt.hinges?.[0]?.weight ?? 0, across: readonly JointRT[] = hingeJoints(o, p)): number => {
     const r = p.spec.reinforcement
     if (!r) return 0
     const bars = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role, ringOf(p))
@@ -5513,7 +5519,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     let sway = 0
     bars.forEach(([a], i) => {
       if (cut.includes(i)) return
-      const bare = bareLength(p, a, along)
+      const bare = bareAcross(o, p, a, across)
       sway += barHolds(r.diameter, bare, BAR_SWAY_K, fy, elastic)
       const at = a.reduce((sum, x, k) => (k === along ? sum : sum + x * lean[k]!), 0)
       const pressed = barHolds(r.diameter, bare, BAR_BUCKLING_K, fy, elastic)
@@ -5547,10 +5553,43 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return area * Math.min(fy, stress)
   }
 
-  /** Metres of a bar of a member at `bar` (part frame) with no concrete round it: the longest run along it of heights where every block it runs through came out. */
-  const bareLength = (p: PartRT, bar: Vec3, along: number): number => {
+  /** The joints a cut through `p` gave at (its hinges'): the bars cross them into the part on the other side. */
+  const hingeJoints = (o: ObjRT, p: PartRT): JointRT[] => (p.rt.hinges ?? []).flatMap((h) => o.jointMap.get(h.joint) ?? [])
+
+  /**
+   * Metres of the bar of `p` at `bar` (part frame) with no concrete round it across the cut: the longest bare run in `p` (`bareRuns`), or the run that reaches the end of
+   * `p` facing the part across each joint `across` (where the cut gave) and goes on bare into that part from its end, the bar being one bar through both.
+   */
+  const bareAcross = (o: ObjRT, p: PartRT, bar: Vec3, across: readonly JointRT[]): number => {
+    const along = p.dims.indexOf(Math.max(...p.dims))
+    const own = bareRuns(p, bar, along)
+    let longest = own.longest
+    const self = o.idx.get(p.spec.id)
+    for (const j of across) {
+      const q = o.parts[j.ia === self ? j.ib : j.ia]
+      if (!q || q === p || !q.spec.units || !q.spec.reinforcement) continue
+      const axis = rotateVec(p.q, alongAt(along, 1))
+      const qAlong = q.dims.indexOf(Math.max(...q.dims))
+      // the bars run straight on only into the same member laid on past the joint (the next stretch of a column), not into a beam across it
+      if (Math.abs(vec.dot(axis, rotateVec(q.q, alongAt(qAlong, 1)))) < 0.99) continue
+      const up = vec.dot(vec.sub(q.pos, p.pos), axis) > 0
+      const mine = up ? own.high : own.low
+      // the bar where it enters q, in q's frame
+      const inQ = toLocal(q.pos, q.q, vec.add(p.pos, rotateVec(p.q, bar)))
+      const theirs = bareRuns(q, inQ, qAlong)
+      const facing = vec.dot(vec.sub(p.pos, q.pos), rotateVec(q.q, alongAt(qAlong, 1))) > 0
+      longest = Math.max(longest, mine + (facing ? theirs.high : theirs.low))
+    }
+    return longest
+  }
+
+  /**
+   * Metres of a bar of a member at `bar` (part frame) with no concrete round it: the longest run along it of heights where every block it runs through came out
+   * (`longest`), and the runs from its low end and up to its high end (`low`, `high`: what goes on bare into the part past each end).
+   */
+  const bareRuns = (p: PartRT, bar: Vec3, along: number): { longest: number; low: number; high: number } => {
     const gone = p.rt.chips
-    if (!gone) return 0
+    if (!gone) return { longest: 0, low: 0, high: 0 }
     const [u, v] = [0, 1, 2].filter((k) => k !== along) as [number, number]
     // on a seam between two blocks the bar runs through both
     const levels = new Map<number, { size: number; out: boolean }>()
@@ -5561,11 +5600,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     })
     let longest = 0
     let run = 0
+    let low = 0
+    let lowOpen = true
     for (const [, level] of [...levels].sort((x, y) => x[0] - y[0])) {
       run = level.out ? run + level.size : 0
       longest = Math.max(longest, run)
+      if (lowOpen && level.out) low += level.size
+      else lowOpen = false
     }
-    return longest
+    return { longest, low, high: run }
   }
 
   /** The smaller side of a member's section (its long axis left out): a post's width, a pipe's diameter. */
@@ -5685,7 +5728,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       loseCage(o, p, src)
       return
     }
-    if (p.rt.hinges?.length) reyield(o, p, barsMoment(p), src)
+    if (p.rt.hinges?.length) reyield(o, p, barsMoment(o, p), src)
     solveStructure(o)
     collapseCheck(o, src)
   }
@@ -5713,8 +5756,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       debris(o, p, 'sparks', at, vec.scale(d, -1), 6, 3, src)
     })
     if (severed === 0) return
-    reyield(o, p, barsMoment(p), src)
-    if (barsMoment(p) <= 0) dropAboveCut(o, p, origin, src)
+    reyield(o, p, barsMoment(o, p), src)
+    if (barsMoment(o, p) <= 0) dropAboveCut(o, p, origin, src)
   }
 
   /**
@@ -5793,7 +5836,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /**
    * The face a cast member (`wornLocally`: a pillar, a beam, a spun pole) breaks along where it was cut through at `at` (part frame): concrete fails across a section on
-   * a ragged face, not a sawn plane. What of the cut band still stands goes, and of the bands either side a share of the blocks (`CUT_RAGGED`), fewer the farther, so
+   * a ragged face, not a sawn plane. What of the cut band still stands goes, and of the blocks either side up to where the crack ends a share (`CUT_CRACK_REACH`), fewer the farther, so
    * the stub under the cut and what leans over it end in a broken edge, the bars that cross it bared (`exposeRebar`) and a tube's bore open through it.
    */
   const breakRagged = (o: ObjRT, p: PartRT, at: Vec3, d: Vec3 | null, src?: string): void => {
@@ -5803,11 +5846,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const height = p.dims[along] / bands
     const grid = gridOf(p)
     const gone = p.rt.chips ?? {}
+    const reach = CUT_CRACK_REACH * memberSide(p)
     const out: number[] = []
     for (let i = 0; i < grid.length; i++) {
       if (gone[i] === -1) continue
-      const off = Math.abs(grid[i]!.center[along] - at[along]!) / height
-      if (off <= 0.5 + 1e-6 || (off <= CUT_RAGGED.length + 0.5 && rnd() < CUT_RAGGED[Math.round(off) - 1]!)) out.push(i)
+      // metres past the cut band the middle of the block is
+      const past = Math.abs(grid[i]!.center[along] - at[along]!) - height / 2
+      if (past <= 1e-6 || (past < reach && rnd() < 1 - past / reach)) out.push(i)
     }
     if (out.length === 0) return
     const { c, q } = partXf(o, p)
@@ -5834,7 +5879,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // the bars still cross the cut: what stood above leans on them, it does not drop off them
     if (cut) {
       const weight = weightAboveCut(o, p, opened, cut.at)
-      hingeAcross(o, p, opened, { at: cut.at, d: cut.d, behind: memberSide(p) / 2 - REBAR_COVER, moment: barsMoment(p, leanToward(o, cut.d), weight), weight }, src)
+      hingeAcross(o, p, opened, { at: cut.at, d: cut.d, behind: memberSide(p) / 2 - REBAR_COVER, moment: barsMoment(o, p, leanToward(o, cut.d), weight, opened), weight }, src)
       breakRagged(o, p, cut.at, cut.d, src)
     }
     loosened(o, opened, 'break', src)
@@ -6622,7 +6667,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // the blast bared the bars further too: what they hold is measured again
     const hinge = p.rt.hinges?.[0]
     if (!hinge) return
-    const moment = barsMoment(p)
+    const moment = barsMoment(o, p)
     if (moment === hinge.moment) return
     reyield(o, p, moment, src)
     if (moment <= 0) dropAboveCut(o, p, charge, src)

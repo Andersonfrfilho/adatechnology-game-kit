@@ -122,6 +122,6 @@ describe('split caches: the same world as measuring everything again', () => {
     // above them with what they hold pressed limited by buckling over their bared length (`barsMoment`), and a charge to cut the bars it is big enough for; and again
     // when the cover of a block a round breaks off (outside the stirrups) came to leave the band's section, not only the craters in it (`wearMember`); and again when
     // a member cut through came to break along a ragged face, a share of the blocks of the bands either side of the cut going with it (`breakRagged`)
-    expect(hash).toBe('fe43bb33aa4954322fcaf93ce2895fa07bf0ee91ffde3174c233c3615318a9b7')
+    expect(hash).toBe('0a9a1390809afeafc35c17aa9cfb55374c2f7e8a4c22cd62400461343d867e98')
   })
 })
