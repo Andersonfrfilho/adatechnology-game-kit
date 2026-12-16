@@ -233,6 +233,57 @@
     }
    }
   },
+  "uppercut_lead": {
+   "punch": "uppercut",
+   "stance": "fight_guard",
+   "note": "the lead uppercut (punch 5): Sensors 2021 measured \"the uppercut\" without naming the hand, so its numbers are those of the rear uppercut (no opened source times the lead one apart)",
+   "phases": {
+    "trained": {
+     "setup": {
+      "ms": 250,
+      "sd": null
+     },
+     "drive": {
+      "ms": 150,
+      "sd": 50
+     },
+     "throw": {
+      "ms": 71,
+      "sd": 36
+     },
+     "contact": {
+      "ms": 143,
+      "sd": 34
+     },
+     "retraction": {
+      "ms": 171,
+      "sd": 33
+     }
+    },
+    "untrained": {
+     "setup": {
+      "ms": 250,
+      "sd": null
+     },
+     "drive": {
+      "ms": 150,
+      "sd": 50
+     },
+     "throw": {
+      "ms": 83,
+      "sd": 29
+     },
+     "contact": {
+      "ms": 163,
+      "sd": 23
+     },
+     "retraction": {
+      "ms": 204,
+      "sd": 41
+     }
+    }
+   }
+  },
   "shove_two_hands": {
    "stance": "fight_guard",
    "note": "no source found for the time of a two-handed shove (searched: pushing, judo, sumo, push-hands, police tactics): every phase is declared, the whole as the old clip (0.5 s) plus the set-up",
@@ -290,6 +341,92 @@
     "trained": {},
     "untrained": {}
    }
+  }
+ },
+ "combos": {
+  "note": "The classic combinations, as lists of strikes played one into the next (animation-catalogue.ts, `composeStrikes`). Between two strikes the guard is not reached: the first one's way back overlaps the next one's set-up and drive (two hands) or runs into its set-up (the same hand twice), and the time from one impact to the next is the interval measured below. The first strike starts from the guard idle and the last one returns to it.",
+  "numbering": {
+   "source": "ExpertBoxing, Johnny N, \"7 basic boxing combinations\" (2010, https://expertboxing.com/7-basic-boxing-combinations), and the punch number system of the gyms (Evolve MMA, \"Boxing fundamentals: understanding the boxing punch number system\", https://evolve-mma.com/blog/boxing-fundamentals-understanding-the-boxing-punch-number-system/), orthodox stance: odd numbers the lead (left) hand, even the rear",
+   "punches": {
+    "1": "jab",
+    "2": "punch_right",
+    "3": "hook",
+    "5": "uppercut_lead",
+    "6": "uppercut"
+   },
+   "reason": "4 (the rear hook) has no clip yet and no listed combination uses it; the hook clip is the lead hook (3)"
+  },
+  "list": [
+   {
+    "numbers": "1-2",
+    "name": {
+     "en": "jab, cross",
+     "pt-BR": "jab, direto"
+    }
+   },
+   {
+    "numbers": "1-1-2",
+    "name": {
+     "en": "double jab, cross",
+     "pt-BR": "jab duplo, direto"
+    }
+   },
+   {
+    "numbers": "1-2-3",
+    "name": {
+     "en": "jab, cross, lead hook",
+     "pt-BR": "jab, direto, gancho"
+    }
+   },
+   {
+    "numbers": "1-2-3-2",
+    "name": {
+     "en": "jab, cross, lead hook, cross",
+     "pt-BR": "jab, direto, gancho, direto"
+    }
+   },
+   {
+    "numbers": "1-6-3-2",
+    "name": {
+     "en": "jab, rear uppercut, lead hook, cross",
+     "pt-BR": "jab, uppercut de trás, gancho, direto"
+    }
+   },
+   {
+    "numbers": "1-2-5-2",
+    "name": {
+     "en": "jab, cross, lead uppercut, cross",
+     "pt-BR": "jab, direto, uppercut da frente, direto"
+    }
+   }
+  ],
+  "interval": {
+   "kind": "measured mean, per interval",
+   "source": "Piorkowski, Lees & Barton 2011, \"Single maximal versus combination punch kinematics\", Sports Biomechanics 10(1):1-11 (doi:10.1080/14763141.2010.547590), 10 orthodox boxers from local to European competition standard: a four-punch combination from the contact of the first punch to the contact of the fourth lasted 1.06 +- 0.46 s with the hands alternating (left lead; 1.04 +- 0.42 s right lead) and 1.35 +- 0.27 s with one hand four times; in a combination the forearm starts toward the target only after the previous impact, with no counter-movement and less drop of the fist than in a single punch",
+   "reason": "three intervals in the four punches: 1060 / 3 and 1350 / 3 ms between one impact and the next (the paper gives the SD of the whole sequence only: none per interval). Its boxers are the trained level; no opened source times the combinations of boxers with less than three years, so the untrained interval is the trained one scaled by the mean ratio of the untrained to the trained single punch (throw + contact + retraction of jab, cross, hook, uppercut, Sensors 2021)",
+   "alternating": {
+    "trained": {
+     "ms": 353,
+     "sd": null
+    }
+   },
+   "sameHand": {
+    "trained": {
+     "ms": 450,
+     "sd": null
+    }
+   },
+   "untrainedFrom": [
+    "jab",
+    "punch_right",
+    "hook",
+    "uppercut"
+   ]
+  },
+  "minContact": {
+   "kind": "estimate",
+   "ms": 30,
+   "reason": "in a combination the hold on the target is cut short by the next punch (the paper: the next forearm moves only after the impact); the fist still stays on the target at least this long (declared, no source times it)"
   }
  }
 }

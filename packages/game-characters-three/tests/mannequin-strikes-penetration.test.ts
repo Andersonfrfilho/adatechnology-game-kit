@@ -15,12 +15,14 @@ import { mannequinMeasuresOf } from '../src/testing'
  * harness for the legs and the floor and `penetrationsOf` for the arms and hands against the body. The legs' known crossing is the crotch skin that does not follow an abducted hip
  * (`mannequin-legs-floor.test.ts`): the staggered base abducts both hips, which that crossing does not reach, so nothing is known here.
  */
-const IDS = ['fight_guard', 'punch_right', 'jab', 'hook', 'uppercut', 'shove_two_hands', 'front_kick']
+// the whole strikes category, the combinations among them: a new strike or combination is checked without anyone adding it here (a combination's blend between blows, the last
+// blow's way back with the next arm loaded, is a pose no single strike has)
+const STRIKES_CATEGORY = 'strikes'
 const BODY_IDS = ['average_m', 'average_f', 'child']
 const BODIES: readonly Body[] = ROW_BODIES.filter((body) => BODY_IDS.includes(body.id))
 const RATE = 10
 const FLOOR_TOLERANCE = 1e-6
-const strikes = (skeleton: pure.Skeleton): readonly pure.DemoSequence[] => pure.bodyAnimationsOf(skeleton).filter((animation) => IDS.includes(animation.id))
+const strikes = (skeleton: pure.Skeleton): readonly pure.DemoSequence[] => pure.bodyAnimationsOf(skeleton).filter((animation) => animation.category === STRIKES_CATEGORY)
 const press = (body: Body, pair: readonly [string, string]): number => {
   const limb = (id: string): pure.LimbId => (id.startsWith('thigh') ? 'thigh' : 'shank')
   return pure.limbContactPressOf(body.skeleton.measures, limb(pair[0]), limb(pair[1]))

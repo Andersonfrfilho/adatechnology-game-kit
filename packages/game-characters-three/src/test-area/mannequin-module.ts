@@ -46,8 +46,8 @@ const BOARD_BEHIND = 0.9
 const BOARD_HEIGHT = 3.4
 
 const TEXT = {
-  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', skill: 'Skill (punch speed)', skills: { untrained: 'Untrained', trained: 'Trained' }, groupOfBodies: 'Group of bodies', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Skin', skin_translucent: 'Translucent skin', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time', weapon: 'Weapon', hands: 'Hands', handed: 'Handedness', blow: 'Blow', right: 'Right-handed', left: 'Left-handed', oneHand: 'One hand', twoHands: 'Two hands', nothing: 'none (this animation has no tool)', bodyA: 'Body A (interaction)', bodyB: 'Body B (interaction)', testGrid: 'Test the whole grid', grid: 'Grid check', anatomy_credits: 'Anatomy credits' },
-  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', skill: 'Habilidade (velocidade do soco)', skills: { untrained: 'Sem treino', trained: 'Treinado' }, groupOfBodies: 'Grupo de corpos', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Pele', skin_translucent: 'Pele translúcida', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência', weapon: 'Arma', hands: 'Mãos', handed: 'Lateralidade', blow: 'Golpe', right: 'Destro', left: 'Canhoto', oneHand: 'Uma mão', twoHands: 'Duas mãos', nothing: 'nenhuma (esta animação não usa ferramenta)', bodyA: 'Corpo A (interação)', bodyB: 'Corpo B (interação)', testGrid: 'Testar a grade inteira', grid: 'Teste da grade', anatomy_credits: 'Créditos da anatomia' },
+  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', skill: 'Skill (punch speed)', skills: { untrained: 'Untrained', trained: 'Trained' }, combo: 'Combination (punch numbers)', noCombo: 'none', groupOfBodies: 'Group of bodies', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Skin', skin_translucent: 'Translucent skin', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time', weapon: 'Weapon', hands: 'Hands', handed: 'Handedness', blow: 'Blow', right: 'Right-handed', left: 'Left-handed', oneHand: 'One hand', twoHands: 'Two hands', nothing: 'none (this animation has no tool)', bodyA: 'Body A (interaction)', bodyB: 'Body B (interaction)', testGrid: 'Test the whole grid', grid: 'Grid check', anatomy_credits: 'Anatomy credits' },
+  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', skill: 'Habilidade (velocidade do soco)', skills: { untrained: 'Sem treino', trained: 'Treinado' }, combo: 'Combinação (números dos golpes)', noCombo: 'nenhuma', groupOfBodies: 'Grupo de corpos', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Pele', skin_translucent: 'Pele translúcida', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência', weapon: 'Arma', hands: 'Mãos', handed: 'Lateralidade', blow: 'Golpe', right: 'Destro', left: 'Canhoto', oneHand: 'Uma mão', twoHands: 'Duas mãos', nothing: 'nenhuma (esta animação não usa ferramenta)', bodyA: 'Corpo A (interação)', bodyB: 'Corpo B (interação)', testGrid: 'Testar a grade inteira', grid: 'Teste da grade', anatomy_credits: 'Créditos da anatomia' },
 } as const
 
 export type MannequinTestOptions = {
@@ -574,6 +574,11 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         compileRow()
         if (shown) buildStage(THREE, scene)
         return
+      case 'combo':
+        if (!value) return
+        select(String(value))
+        host?.bench?.patch('sequence', { value: String(value) })
+        return
       case 'group':
         return pickGroup(String(value) as MannequinBodyGroup)
       case 'body_a':
@@ -796,6 +801,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       { kind: 'choice', id: 'category', name: text.category, options: categoryOptions, default: categoryOf('walk') },
       { kind: 'choice', id: 'sequence', name: text.sequence, options: animationOptions(categoryOf('walk')), default: 'walk' },
       { kind: 'choice', id: 'skill', name: text.skill, options: pure.SKILL_LEVELS.map((level) => ({ id: level, name: text.skills[level] })), default: pure.DEFAULT_SKILL },
+      // the classic combinations of the strikes category (1-2, 1-1-2, ...): picking one plays it, as picking it in the animation selector does
+      { kind: 'choice', id: 'combo', name: text.combo, options: [{ id: '', name: text.noCombo }, ...pure.COMBOS.map((combo) => ({ id: combo.id, name: combo.name[locale] }))], default: '' },
       choice('group', text.groupOfBodies, MANNEQUIN_BODY_GROUPS, 'current'),
       choice('body', text.body, MANNEQUIN_ROW.map((entry) => entry.id), 'average_m'),
       ...(options.tools

@@ -31,9 +31,9 @@ type Vec = [number, number, number]
 type Clip = { id: string; keys: { t: number; angles: Record<string, number>; label?: string }[] }
 const CLIPS = attackClips.clips as unknown as Clip[]
 const TIMING = strikeTiming.strikes as unknown as Record<string, { phases: Record<SkillLevel, Partial<Record<StrikePhase, { ms: number; sd: number | null }>>> }>
-const PUNCHES = ['jab', 'punch_right', 'hook', 'uppercut'] as const
+const PUNCHES = ['jab', 'punch_right', 'hook', 'uppercut', 'uppercut_lead'] as const
 const PHASED = [...PUNCHES, 'shove_two_hands'] as const
-const STRIKING: Record<string, 'L' | 'R'> = { jab: 'L', hook: 'L', punch_right: 'R', uppercut: 'R' }
+const STRIKING: Record<string, 'L' | 'R'> = { jab: 'L', hook: 'L', punch_right: 'R', uppercut: 'R', uppercut_lead: 'L' }
 
 const strikeOf = (id: string, skill: SkillLevel = 'untrained'): BodyAnimation => bodyAnimationsOf(MAN, skill).find((animation) => animation.id === id)!
 
@@ -183,9 +183,9 @@ describe('the feet stay planted through every strike', () => {
 
 describe('a combo is a list of strikes', () => {
   const combo = composeStrikes(['jab', 'punch_right', 'hook'])
-  it('goes from one strike\'s retraction into the next one\'s set-up, the idle only at the ends, and loops on the idle', () => {
+  it('goes from one strike\'s way back into the next one\'s drive (the hands alternating: one blow\'s turn loads the next), the idle only at the ends, and loops on the idle', () => {
     const labels = combo.keys.map((key) => key.label).filter((label): label is string => label !== undefined)
-    expect(labels).toEqual(['breath', 'setup', 'drive', 'throw', 'contact', 'retraction', 'setup', 'drive', 'throw', 'contact', 'retraction', 'setup', 'drive', 'throw', 'contact', 'retraction', 'guard'])
+    expect(labels).toEqual(['breath', 'setup', 'drive', 'throw', 'contact', 'retraction', 'drive', 'throw', 'contact', 'retraction', 'drive', 'throw', 'contact', 'retraction', 'guard'])
     expect(combo.events.filter((event) => event.type === 'impact')).toHaveLength(3)
     expect(combo.keys[combo.keys.length - 1]!.angles).toEqual(combo.keys[0]!.angles)
     // shorter than three strikes played one by one (no idle and no guard between them)
@@ -228,7 +228,7 @@ describe('the kinetic chain: hips, then shoulders, then the fist', () => {
     }
     return { half, peak, turn: { pelvis: end.pelvis - start.pelvis, shoulders: end.shoulders - start.shoulders } }
   }
-  it.each((['hook', 'uppercut'] as const).flatMap((id) => SKILL_LEVELS.map((level) => [id, level] as const)))('%s (%s): the hips lead the shoulders and the fist', (id, level) => {
+  it.each((['hook', 'uppercut', 'uppercut_lead'] as const).flatMap((id) => SKILL_LEVELS.map((level) => [id, level] as const)))('%s (%s): the hips lead the shoulders and the fist', (id, level) => {
     const { half, peak, turn } = chainOf(id, level)
     expect(Math.abs(turn.pelvis), 'the hips turn').toBeGreaterThan(15)
     // the shoulders turn with the hips or after them, never ahead; the hips are at their fastest before the fist is
@@ -274,8 +274,8 @@ describe('hook: a horizontal arc at shoulder height on the pivoting lead foot', 
   })
 })
 
-describe('uppercut: the legs drop and drive, the fist rises in front of the body', () => {
-  const uppercut = strikeOf('uppercut')
+describe.each([['uppercut', 'R'], ['uppercut_lead', 'L']] as const)('%s: the legs drop and drive, the fist rises in front of the body', (id, side) => {
+  const uppercut = strikeOf(id)
   const sample = sampler(uppercut)
   const guard = sample(0).pose.slice()
   const knee = (pose: Float64Array, side: 'L' | 'R'): number => pose[poseSlot(MAN, `knee${side}`, 'flexion')]!
@@ -292,20 +292,20 @@ describe('uppercut: the legs drop and drive, the fist rises in front of the body
   })
   it('the fist rises mostly upward from the chest to the chin, close in front of the body, palm toward the puncher, elbow near 90', () => {
     const loaded = sample(timeOf(uppercut, 'drive')).posed
-    const from = at(loaded, 'wristR')
+    const from = at(loaded, `wrist${side}`)
     const chest = at(loaded, 'thoracic')
-    const shoulder = at(loaded, 'shoulderR')
+    const shoulder = at(loaded, `shoulder${side}`)
     const { posed, pose } = sample(impactOf(uppercut))
-    const to = at(posed, 'wristR')
+    const to = at(posed, `wrist${side}`)
     const rise = to[1] - from[1]
     expect(rise).toBeGreaterThan(0.25)
     expect(rise, 'more up than forward').toBeGreaterThan(Math.abs(to[2] - from[2]))
     expect(from[1], 'starts low, at the chest').toBeLessThan(shoulder[1] - 0.15)
     expect(from[2] - chest[2], 'close in front of the body').toBeLessThan(0.35)
     expect(Math.abs(to[1] - at(posed, 'head')[1]), 'at the chin').toBeLessThan(0.12)
-    const palm = rotate(posed, 'wristR', [1, 0, 0])
+    const palm = rotate(posed, `wrist${side}`, [side === 'L' ? -1 : 1, 0, 0])
     expect(palm[2], 'the palm faces the puncher').toBeLessThan(-0.5)
-    const elbow = pose[poseSlot(MAN, 'elbowR', 'flexion')]!
+    const elbow = pose[poseSlot(MAN, `elbow${side}`, 'flexion')]!
     expect(elbow).toBeGreaterThanOrEqual(80)
     expect(elbow).toBeLessThanOrEqual(110)
   })

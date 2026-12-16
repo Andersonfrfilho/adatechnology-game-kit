@@ -1142,6 +1142,19 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     sum = preliminary
     return Math.sqrt(sum) * max
   }
+  /**
+   * `twist` made a unit quaternion, or the identity when it has no length (three's lengthSq and normalize, the same arithmetic written out): each of those returns a number, and a call
+   * the optimiser leaves out of its inlining boxes it, a heap number per hip per frame (the child's jab, tests/mannequin-catalogue-alloc.test.ts).
+   */
+  const unitTwist = (): void => {
+    const squared = twist.x * twist.x + twist.y * twist.y + twist.z * twist.z + twist.w * twist.w
+    if (squared < 1e-12) {
+      twist.identity()
+      return
+    }
+    const inverseLength = 1 / Math.sqrt(squared)
+    twist.set(twist.x * inverseLength, twist.y * inverseLength, twist.z * inverseLength, twist.w * inverseLength)
+  }
   // The stages of the skinning are functions of their own: one function of all of them was past what the optimiser inlines into, and every call it kept (an angle, a share, a
   // hypotenuse) boxed its numbers, megabytes a frame.
   /** 1. flexion: each hip's twist about the pelvis's side axis, a line through both hip joints, so both hips fold the trunk about one line. */
@@ -1151,8 +1164,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     for (let h = 0; h < 2; h++) {
       turn.setFromRotationMatrix(relative[h]!)
       twist.set(turn.x, 0, 0, turn.w)
-      if (twist.lengthSq() < 1e-12) twist.identity()
-      else twist.normalize()
+      unitTwist()
       residuals[h]!.copy(turn).multiply(inverse.copy(twist).invert())
       flexes[h] = 2 * Math.atan2(twist.x, twist.w)
     }
@@ -1245,8 +1257,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     // swing-twist: the twist is the turn's part about the thigh's axis, the swing the rest (its axis across the thigh)
     const along = turn.x * axis.x + turn.y * axis.y + turn.z * axis.z
     twist.set(axis.x * along, axis.y * along, axis.z * along, turn.w)
-    if (twist.lengthSq() < 1e-12) twist.identity()
-    else twist.normalize()
+    unitTwist()
     swing.copy(turn).multiply(inverse.copy(twist).invert())
     if (swing.w < 0) swing.set(-swing.x, -swing.y, -swing.z, -swing.w)
     const sine = hypot3(swing.x, swing.y, swing.z)
