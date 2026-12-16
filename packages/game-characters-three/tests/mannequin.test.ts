@@ -244,10 +244,7 @@ describe('mannequin skin from the sections', () => {
           expect(maxZ - minZ, `${station.id} front-back`).toBeCloseTo(e.z, 3)
           expect(girth, `${station.id} girth`).toBeGreaterThanOrEqual(section.girth! - GIRTH_TOLERANCE)
         } else {
-          if (station.id === 'torso.neckBase') {
-            // The stylized shaft is inset at C7 and still scales with the body's measured neck.
-            expect(maxX - minX).toBeCloseTo(0.56 * skeleton.measures.sections.neck.breadth, 3)
-          } else if (station.id === 'torso.shoulders') {
+          if (station.id === 'torso.shoulders') {
             // The torso meets the deltoids over the shoulder joint centres.
             expect(maxX - minX).toBeCloseTo(2 * skeleton.reference[skeleton.index.get('shoulderL')! * 3]!, 3)
           } else {
@@ -258,8 +255,10 @@ describe('mannequin skin from the sections', () => {
         seen.add(station.id)
       }
     })
+    // the neck base's level (ANSUR's neck base circumference, a tape over the neck-shoulder junction from C7 to the notch, no horizontal section) is no ring of the skin: there
+    // the trunk is the trapezius' curve from the shoulders to the neck (`thoracic`)
     const expected = [
-      ...pure.TORSO_LEVEL_IDS.map((id) => `torso.${id}`),
+      ...pure.TORSO_LEVEL_IDS.filter((id) => id !== 'neckBase').map((id) => `torso.${id}`),
       'hand',
       ...pure.LIMB_IDS.flatMap((limb) => pure.LIMB_STATION_IDS.map((st) => `${limb}.${st}`)),
     ]

@@ -47,7 +47,7 @@ export const quarterOutline = (ring: Ring, n: number): [number, number][] => {
 }
 
 /** The farthest point along the ray from (cx, cz) at angle `a` (sin to x, cos to z, as `ringPoint`) where it leaves the closed outline, or 0 when it misses it. */
-const reach = (outline: readonly (readonly [number, number])[], cx: number, cz: number, a: number): number => {
+export const reach = (outline: readonly (readonly [number, number])[], cx: number, cz: number, a: number): number => {
   const dx = Math.sin(a)
   const dz = Math.cos(a)
   let far = 0
