@@ -191,7 +191,12 @@ const hugSide = { 'shoulderR.abduction': 60, 'shoulderL.abduction': 60, 'elbowR.
  * Where the arms come to as they let go (owner, 2026-12-15: they never fling open): the hands slide off the partner's back toward its sides and shoulders, the elbows drop
  * and the arms come down by the body's sides, out of the space between the two bodies still standing close (declared, from how people let go of a hug; no measured kinematics).
  */
-const hugDown = { 'shoulderR.abduction': 12, 'shoulderL.abduction': 12, 'elbowR.flexion': 15, 'elbowL.flexion': 15 }
+const HUG_DOWN_ABDUCTION = 12
+/** `hugDown` for this body: the arms never come closer to the trunk than they rest (`armRestAbduction`: a wide body's arms hang further out, and 12 degrees would put them into its trunk). */
+const hugDownOf = (self: Skeleton): Angles => {
+  const abduction = Math.max(HUG_DOWN_ABDUCTION, self.measures.armRestAbduction)
+  return { 'shoulderR.abduction': abduction, 'shoulderL.abduction': abduction, 'elbowR.flexion': 15, 'elbowL.flexion': 15 }
+}
 /** The bend that lowers a body's shoulders: hips, knees and ankles (feet flat: the ankle takes the knee's bend less the hip's), and the trunk over them; `share` 0 to 1. */
 const bend = (share: number): Angles => ({
   'hipL.flexion': 50 * share,
@@ -277,6 +282,7 @@ export const balancedBend = (self: Skeleton, share: number): { angles: Angles; r
   return offset(high)
 }
 const hugKeys = (self: Skeleton, partner: Skeleton): SequenceKey[] => {
+  const hugDown = hugDownOf(self)
   const share = bendTo(self, partner.measures.shoulderHeight + HUG_SHOULDER_ABOVE)
   // the bend comes in and goes out through keys of its own, each with its feet planted and its weight over them
   const stages = [0.25, 0.5, 0.75, 1].map((k) => balancedBend(self, share * k))
