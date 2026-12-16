@@ -1,7 +1,7 @@
 import walk from './walk-gait.json'
 import { createPosedSkeleton, lowestSupport, poseSkeleton, poseSlot } from './skeleton'
 import type { Side } from './joints'
-import type { Skeleton } from './skeleton'
+import type { PosedSkeleton, Skeleton } from './skeleton'
 
 /**
  * Ground contact of a gait cycle (spec 027): the stance leg is as long as the body is high. The body stands on whichever foot is lower (`poseSkeleton`), so a cycle whose legs are keyed
@@ -24,6 +24,8 @@ export type Stance = {
   readonly midSwingEnd: number
   /** The least height of the swing foot over the floor from the end of the initial swing to `midSwingEnd`, as a share of the hip height. */
   readonly clearanceOfHipHeight: number
+  /** Solve each key of the stance from its own keyed angles instead of from the key before (default false): a crouched gait's keys are already near the answer, and the key before may sit on a joint's limit. */
+  readonly fromKeyed?: boolean
 }
 
 export const WALK_STANCE: Stance = { midstance: walk.midstance.value, toeOff: walk.toeOff.value, initialSwingEnd: walk.initialSwingEnd.value, excursionOfHipHeight: walk.comExcursionOfHipHeight.value, midSwingEnd: walk.midSwingEnd.value, clearanceOfHipHeight: walk.toeClearanceOfHipHeight.value }
@@ -33,6 +35,9 @@ const SIDES: readonly Side[] = ['L', 'R']
 const AXES = ['hip', 'knee', 'ankle'] as const
 const ITERATIONS = 40
 const BISECTIONS = 40
+const DEG = Math.PI / 180
+/** How far under its limit the crouched knee is kept, degrees: the cubic through the keys of a cycle swings a little past them, and a knee at its limit would be clamped between two keys. */
+const KNEE_HEADROOM = 10
 /** Keys on either side over which the clearance's extra knee flexion is spread (the keys are 1/50 of the stride apart, so 3 is 6% of it). */
 const CLEARANCE_SPREAD = 3
 const PROBE_DEGREES = 0.05
@@ -44,11 +49,8 @@ const WEIGHTS = [10, 0.5, 1] as const
 /** The least damping of the Levenberg-Marquardt step. */
 const DAMPING = 1e-9
 
-/** Sets the sagittal angles of every key of a cycle (`poses`, one per key, at `phases` of the stride; the legs half a stride apart) so that each leg in contact puts its sole at the pelvis path's height. */
-export const plantStance = (skeleton: Skeleton, stance: Stance, phases: readonly number[], poses: readonly Float64Array[]): void => {
-  const posed = createPosedSkeleton(skeleton)
-  const pelvis = skeleton.index.get('pelvis') ?? 0
-  const work = new Float64Array(skeleton.poseSize)
+/** The sagittal joints of each leg: the pose slot and the range of the hip's, the knee's and the ankle's flexion. */
+const legJointsOf = (skeleton: Skeleton): Record<Side, Joint[]> => {
   const slotsOf = (side: Side): Joint[] =>
     AXES.map((joint, n) => {
       const id = `${joint}${side}`
@@ -57,19 +59,110 @@ export const plantStance = (skeleton: Skeleton, stance: Stance, phases: readonly
       const axis = slot - skeleton.slot[index]!
       return { slot, lo: skeleton.min[index * 3 + axis]!, hi: skeleton.max[index * 3 + axis]! }
     })
-  const joints = { L: slotsOf('L'), R: slotsOf('R') }
+  return { L: slotsOf('L'), R: slotsOf('R') }
+}
+
+/** The scratch skeleton of a body and what a leg does in a pose: the pelvis height above its lowest sole point, the ankle's distance forward of the pelvis, the foot's pitch (the forward axis of the foot against the horizontal; positive toes up). */
+const legProbeOf = (skeleton: Skeleton): { readonly posed: PosedSkeleton; legState(pose: Float64Array, side: Side, out: Float64Array): void } => {
+  const posed = createPosedSkeleton(skeleton)
+  const pelvis = skeleton.index.get('pelvis') ?? 0
   const ankleOf = { L: skeleton.index.get('ankleL')!, R: skeleton.index.get('ankleR')! }
-  /** What a leg does in a pose: the pelvis height above its lowest sole point, the ankle's distance forward of the pelvis, the foot's pitch (the forward axis of the foot against the horizontal). */
-  const legState = (pose: Float64Array, side: Side, out: Float64Array): void => {
-    poseSkeleton(skeleton, pose, posed, false)
-    const ankle = ankleOf[side]
-    const q = ankle * 4
-    const [x, y, z, w] = [posed.orientation[q]!, posed.orientation[q + 1]!, posed.orientation[q + 2]!, posed.orientation[q + 3]!]
-    out[0] = posed.position[pelvis * 3 + 1]! - lowestSupport(skeleton, posed, side)
-    out[1] = posed.position[ankle * 3 + 2]! - posed.position[pelvis * 3 + 2]!
-    // the foot's forward axis (0, 0, 1) in the world: its y and z give the pitch
-    out[2] = Math.atan2(2 * (y * z - w * x), 1 - 2 * (x * x + y * y))
+  return {
+    posed,
+    legState: (pose, side, out) => {
+      poseSkeleton(skeleton, pose, posed, false)
+      const ankle = ankleOf[side]
+      const q = ankle * 4
+      const [x, y, z, w] = [posed.orientation[q]!, posed.orientation[q + 1]!, posed.orientation[q + 2]!, posed.orientation[q + 3]!]
+      out[0] = posed.position[pelvis * 3 + 1]! - lowestSupport(skeleton, posed, side)
+      out[1] = posed.position[ankle * 3 + 2]! - posed.position[pelvis * 3 + 2]!
+      // the foot's forward axis (0, 0, 1) in the world: its y and z give the pitch
+      out[2] = Math.atan2(2 * (y * z - w * x), 1 - 2 * (x * x + y * y))
+    },
   }
+}
+
+/**
+ * A crouched gait from an upright one (owner, 2026-12-15): the keys of the upright cycle, every foot kept on the path it has in the pelvis' frame (its height, its distance forward, its pitch) with the pelvis
+ * lower by `dropOfHipHeight` of the hip height, the feet `reachOfHipHeight` of it further forward (the lower pelvis sits behind the feet, the trunk bent over them) and the distance of each from the mean of
+ * its cycle scaled by `stepScale` (a shorter stride). The two-link leg is solved for the ankle's new place (the law of cosines, the knee forward) and the ankle for the foot's pitch as it was keyed, at every
+ * key of both legs, the swing too; each angle moves by what the thigh's and the shank's pitch change, so every other angle of the key stays. The last key is the first again.
+ */
+export type Crouch = { readonly dropOfHipHeight: number; readonly reachOfHipHeight: number; readonly stepScale: number }
+export const crouchLegs = (skeleton: Skeleton, crouch: Crouch, poses: readonly Float64Array[]): void => {
+  const { posed, legState } = legProbeOf(skeleton)
+  const joints = legJointsOf(skeleton)
+  const keyed = new Float64Array(3)
+  const now = new Float64Array(3)
+  const at = new Float64Array(6)
+  const lower = crouch.dropOfHipHeight * skeleton.measures.hipHeight
+  const forward = crouch.reachOfHipHeight * skeleton.measures.hipHeight
+  /** The sagittal pitch of the thigh and of the shank (from straight down, the knee and the ankle forward positive) and the hip's and the ankle's z and y into `at`. */
+  const pitches = (pose: Float64Array, side: Side): void => {
+    legState(pose, side, now)
+    const [hip, knee, ankle] = ['hip', 'knee', 'ankle'].map((joint) => skeleton.index.get(`${joint}${side}`)! * 3) as [number, number, number]
+    const p = posed.position
+    at[0] = Math.atan2(p[knee + 2]! - p[hip + 2]!, p[hip + 1]! - p[knee + 1]!)
+    at[1] = Math.atan2(p[ankle + 2]! - p[knee + 2]!, p[knee + 1]! - p[ankle + 1]!)
+    at[2] = p[hip + 2]!
+    at[3] = p[hip + 1]!
+    at[4] = p[ankle + 2]!
+    at[5] = p[ankle + 1]!
+  }
+  /** How much a reading changes for one degree more of `joint` (the pose is left as it was). */
+  const slopeOf = (pose: Float64Array, joint: Joint, read: () => number): number => {
+    const saved = pose[joint.slot]!
+    const before = read()
+    pose[joint.slot] = saved + 1
+    const after = read()
+    pose[joint.slot] = saved
+    return after - before
+  }
+  SIDES.forEach((side) => {
+    const [hipJoint, kneeJoint, ankleJoint] = joints[side] as [Joint, Joint, Joint]
+    const kneeAt = skeleton.index.get(`knee${side}`)! * 3
+    let middle = 0
+    for (let i = 0; i < poses.length - 1; i++) {
+      legState(poses[i]!, side, now)
+      middle += now[1]! / (poses.length - 1)
+    }
+    for (let i = 0; i < poses.length - 1; i++) {
+      const pose = poses[i]!
+      pitches(pose, side)
+      keyed.set(now)
+      const [thigh, shank, hipZ, hipY, ankleZ, ankleY] = at as unknown as [number, number, number, number, number, number]
+      const kneeZ = posed.position[kneeAt + 2]!
+      const kneeY = posed.position[kneeAt + 1]!
+      const lengthThigh = Math.hypot(kneeZ - hipZ, kneeY - hipY)
+      const lengthShank = Math.hypot(ankleZ - kneeZ, ankleY - kneeY)
+      // the calibration of each joint's angle against the pitch it moves (+1 or -1)
+      const thighSlope = slopeOf(pose, hipJoint, () => (pitches(pose, side), at[0]!)) > 0 ? 1 : -1
+      const kneeSlope = slopeOf(pose, kneeJoint, () => (pitches(pose, side), at[0]! - at[1]!)) > 0 ? 1 : -1
+      const dz = ankleZ + (middle + (keyed[1]! - middle) * crouch.stepScale + forward - keyed[1]!) - hipZ
+      const dy = ankleY + lower - hipY
+      const reach = Math.min(Math.hypot(dz, dy), (lengthThigh + lengthShank) * 0.9995)
+      const line = Math.atan2(dz, -dy)
+      const bend = Math.acos(Math.min(1, Math.max(-1, (lengthThigh * lengthThigh + reach * reach - lengthShank * lengthShank) / (2 * lengthThigh * reach))))
+      const thighTo = line + bend
+      const shankTo = Math.atan2(reach * Math.sin(line) - lengthThigh * Math.sin(thighTo), reach * Math.cos(line) - lengthThigh * Math.cos(thighTo))
+      pose[hipJoint.slot] = Math.min(hipJoint.hi, Math.max(hipJoint.lo, pose[hipJoint.slot]! + (thighSlope * (thighTo - thigh)) / DEG))
+      pose[kneeJoint.slot] = Math.min(kneeJoint.hi - KNEE_HEADROOM, Math.max(kneeJoint.lo, pose[kneeJoint.slot]! + (kneeSlope * (thighTo - shankTo - (thigh - shank))) / DEG))
+      // the ankle: the foot's pitch as it was keyed
+      const pitchSlope = slopeOf(pose, ankleJoint, () => (legState(pose, side, now), now[2]!))
+      legState(pose, side, now)
+      pose[ankleJoint.slot] = Math.min(ankleJoint.hi, Math.max(ankleJoint.lo, pose[ankleJoint.slot]! + (keyed[2]! - now[2]!) / pitchSlope))
+    }
+    const last = poses[poses.length - 1]!
+    const first = poses[0]!
+    for (const { slot } of joints[side]) last[slot] = first[slot]!
+  })
+}
+
+/** Sets the sagittal angles of every key of a cycle (`poses`, one per key, at `phases` of the stride; the legs half a stride apart) so that each leg in contact puts its sole at the pelvis path's height. */
+export const plantStance = (skeleton: Skeleton, stance: Stance, phases: readonly number[], poses: readonly Float64Array[]): void => {
+  const { legState } = legProbeOf(skeleton)
+  const work = new Float64Array(skeleton.poseSize)
+  const joints = legJointsOf(skeleton)
   const legPhase = (phase: number, side: Side): number => (((phase + (side === 'R' ? 0.5 : 0)) % 1) + 1) % 1
   const state = new Float64Array(3)
   // the highest the pelvis goes: the length of the leg at midstance, as keyed
@@ -77,8 +170,7 @@ export const plantStance = (skeleton: Skeleton, stance: Stance, phases: readonly
   phases.forEach((phase, i) => {
     if (Math.abs(phase - stance.midstance) < Math.abs(phases[nearest]! - stance.midstance)) nearest = i
   })
-  legState(poses[nearest]!, 'L', state)
-  const peak = state[0]!
+  let peak = 0
   const excursion = stance.excursionOfHipHeight * skeleton.measures.hipHeight
   /** Pelvis height at a phase of the stride: two peaks per stride, at midstance of each leg, the lowest halfway between them. */
   const height = (phase: number): number => peak - (excursion * (1 - Math.cos(4 * Math.PI * (phase - stance.midstance)))) / 2
@@ -142,6 +234,8 @@ export const plantStance = (skeleton: Skeleton, stance: Stance, phases: readonly
     }
     return Float64Array.from(own, ({ lo, hi }, n) => Math.min(hi, Math.max(lo, angle[n]!)))
   }
+  legState(poses[nearest]!, 'L', state)
+  peak = state[0]!
   // each leg's keys in the order of its own phase, every one solved from the one before (the answer nearest it: the foot's distance is only a soft constraint, so the keys alone leave the leg more than one way to reach the height)
   const solved: Float64Array[][] = poses.map(() => [new Float64Array(3), new Float64Array(3)])
   SIDES.forEach((side, s) => {
@@ -149,7 +243,7 @@ export const plantStance = (skeleton: Skeleton, stance: Stance, phases: readonly
     const order = poses.map((_, i) => i).filter((i) => i < poses.length - 1).sort((a, b) => legPhase(phases[a]!, side) - legPhase(phases[b]!, side))
     let before: Float64Array | null = null
     for (const i of order) {
-      before = plant(poses[i]!, side, height(legPhase(phases[i]!, side)), before)
+      before = plant(poses[i]!, side, height(legPhase(phases[i]!, side)), stance.fromKeyed ? null : before)
       solved[i]![s] = before
     }
     solved[poses.length - 1]![s] = solved[0]![s]!

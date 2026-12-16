@@ -143,7 +143,9 @@ export type Participant = {
   readonly opening: PosedSkeleton
   /** How deep each point of the arms' skin lies in the body's own trunk in the reference pose (`armTrunkDepths`), metres: the soft tissue the resting arm presses into, what the same point of a posed arm may press. */
   readonly restTrunk: Float64Array
-  /** The same for each reach point (`points`), metres. */
+  /** The skin radius of each reach point that has a place on the shell's arm capsules (the ones the self check reads), 0 for the others (fingers, thumbs): what keeps the point out of the body's own trunk. */
+  readonly selfRadii: Float64Array
+  /** How deep each reach point's skin (`selfRadii`) lies in the body's own trunk in the reference pose, metres. */
   readonly restPoints: Float64Array
 }
 const TRUNK_ONLY = { torso: true } as const
@@ -155,10 +157,11 @@ const SOLVE_ITERATIONS = 30
 const AVOID_MARGIN = 0.005
 /**
  * How many times more an arm's skin in its OWN trunk weighs in the solve than in a partner (which has the solver's own weight): a hand may stop a few centimetres off its target
- * (the contact tolerance is 2 cm) where the soft tissue of a wide body gives, but the arm never goes through its trunk (declared; 3, the partner's alone, left the arm 1 to 2 cm
- * too deep at the release of an embrace with an obese body; the solve is not convex, so a weight is read by the grid's counts, not by a formula).
+ * (the contact tolerance is 2 cm) where the soft tissue of a wide body gives, but the arm never goes through its trunk. A solver weight, not derived from the geometry: the solve is
+ * not convex (a penalty, not a constraint, and the arm's elbow swivels freely), so the weight is read from the grid's counts. At 1 the arm still ends 1 cm too deep at the release
+ * of an embrace with a wide body; from 3 to 5 the counts of the grid are the same (handshake 2, no `self` row), and 4 is the middle of that plateau.
  */
-const SELF_AVOID_WEIGHT = 6
+const SELF_AVOID_WEIGHT = 4
 
 /** The joints of a fist past the reach points the hand already has (the middle finger's tip and the thumb's base and knuckle): the fingers' three joints and the thumb's last. */
 const FIST_JOINTS: readonly string[] = [...['index', 'middle', 'ring', 'little'].flatMap((f) => [`${f}MCP`, `${f}PIP`, `${f}DIP`]), 'thumbIP']
@@ -721,18 +724,42 @@ const restTrunkOf = (skeleton: Skeleton, shell: BodyShell): Float64Array => {
   return out
 }
 
+/**
+ * The skin radius of the reach points that lie on a capsule of the shell's arm (upper arm along its length, elbow, forearm middle, wrist, palm), read from the capsule at that point so
+ * the solver keeps out of the trunk exactly the skin the check reads; 0 for the points the shell has no capsule for (fingers, thumbs, the hand's edges).
+ */
+const selfRadiiOf = (shell: BodyShell, count: number): Float64Array => {
+  const out = new Float64Array(count)
+  const { capsules } = shell
+  // capsules: upper arm L, R, forearm L, R, hand L, R (`ARM_SEGMENTS`)
+  const radiusAt = (capsule: number, u: number): number => capsules[capsule * 4 + 2]! + (capsules[capsule * 4 + 3]! - capsules[capsule * 4 + 2]!) * u
+  for (const side of ['right', 'left'] as const) {
+    const o = side === 'right' ? 1 : 0
+    const hand = handPoint(side)
+    out[hand] = radiusAt(4 + o, 0)
+    out[hand + 1] = radiusAt(4 + o, 1)
+    const arm = side === 'right' ? 6 : 9
+    out[arm] = radiusAt(o, 1)
+    out[arm + 1] = radiusAt(2 + o, 0.5)
+    out[side === 'right' ? 16 : 19] = radiusAt(2 + o, 1)
+    for (const [k, point] of upperArmPoints(side).entries()) out[point] = radiusAt(o, (k + 1) / (UPPER_ARM_POINTS + 1))
+  }
+  return out
+}
+
 /** How deep each reach point's skin lies in the trunk in the reference pose, metres. */
 const restPointsOf = (skeleton: Skeleton, shell: BodyShell, points: readonly ReachPoint[], radii: Float64Array): Float64Array => {
   const solver = createReachSolver(skeleton, [], points)
   const at = new Float64Array(points.length * 3)
   solver.pointsOf(createPose(skeleton), at)
-  return Float64Array.from(points, (_, k) => depthIn(shell, solver.posed, at[k * 3]!, at[k * 3 + 1]!, at[k * 3 + 2]!, TRUNK_ONLY, radii[k]!))
+  return Float64Array.from(points, (_, k) => radii[k]! > 0 ? depthIn(shell, solver.posed, at[k * 3]!, at[k * 3 + 1]!, at[k * 3 + 2]!, TRUNK_ONLY, radii[k]!) : 0)
 }
 
 const participantOf = (skeleton: Skeleton, placement: Placement, opening: PosedSkeleton): Participant => {
   const shell = bodyShellOf(skeleton)
   const points = pointsOf(skeleton)
   const radii = radiiOf(skeleton)
+  const selfRadii = selfRadiiOf(shell, points.length)
   return {
     skeleton,
     shell,
@@ -741,7 +768,8 @@ const participantOf = (skeleton: Skeleton, placement: Placement, opening: PosedS
     points,
     radii,
     restTrunk: restTrunkOf(skeleton, shell),
-    restPoints: restPointsOf(skeleton, shell, points, radii),
+    selfRadii,
+    restPoints: restPointsOf(skeleton, shell, points, selfRadii),
     opening,
   }
 }
@@ -1060,7 +1088,7 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
           for (let j = 0; j < count; j++) {
             if (j === i) {
               // the arm's own trunk, the one the gesture carries (the solve moves the arms alone): the skin may press into it as the resting arm does, no deeper
-              deepest = Math.max(deepest, SELF_AVOID_WEIGHT * (depthIn(self.shell, gesturePosed[i]!, x, y, z, TRUNK_ONLY, self.radii[point]!) - self.restPoints[point]!))
+              if (self.selfRadii[point]! > 0) deepest = Math.max(deepest, SELF_AVOID_WEIGHT * (depthIn(self.shell, gesturePosed[i]!, x, y, z, TRUNK_ONLY, self.selfRadii[point]!) - self.restPoints[point]!))
               continue
             }
             placeToWorld(self.placement, x, y, z, W, 0)

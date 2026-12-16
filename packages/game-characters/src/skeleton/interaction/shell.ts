@@ -13,11 +13,13 @@ export type BodyShell = {
   readonly rings: Float64Array
   /** The head: joint, centre (3, reference), half axes (3: breadth, height, length). */
   readonly head: Float64Array
-  /** Capsules (upper arms, forearms, palms), 3 numbers each: from joint, to joint, radius (between the two joints' posed positions). */
+  /** Capsules (upper arms, forearms, palms), 4 numbers each: from joint, to joint, radius at the first joint and at the second (tapering along the limb, between the two joints' posed positions). */
   readonly capsules: Float64Array
 }
 
 const RING = 6
+/** Numbers a capsule of `BodyShell.capsules` takes. */
+const CAPSULE = 4
 const SPINE = ['pelvis', 'lumbar', 'thoracic', 'neck'] as const
 const ARM_SEGMENTS = [
   ['shoulderL', 'elbowL', 'upperArm'],
@@ -51,9 +53,17 @@ export function bodyShellOf(skeleton: Skeleton): BodyShell {
   const head = Float64Array.from([headJoint, 0, m.stature - h.height / 2, reference[headJoint * 3 + 2]! + h.length / 2 - h.behindJoint, h.breadth / 2, h.height / 2, h.length / 2])
   const capsules: number[] = []
   for (const [from, to, part] of ARM_SEGMENTS) {
-    // the palm is as thick as the hand; a limb's capsule is as round as its narrower axis at the middle
-    const radius = part === 'hand' ? m.sections.hand.thickness / 2 : Math.min(m.sections[part].mid.breadth, m.sections[part].mid.depth) / 2
-    capsules.push(index.get(from)!, index.get(to)!, radius)
+    // the palm is as thick as the hand; a limb's capsule is as round as its narrower axis, and tapers as the skin does: the radius runs straight through the proximal and the distal
+    // stations of the sections (the mannequin's skin is lofted through them), out to the joints (a forearm is as thick at the wrist as the wrist, not as at its middle)
+    if (part === 'hand') {
+      capsules.push(index.get(from)!, index.get(to)!, m.sections.hand.thickness / 2, m.sections.hand.thickness / 2)
+      continue
+    }
+    const limb = m.sections[part]
+    const round = (c: { readonly breadth: number; readonly depth: number }): number => Math.min(c.breadth, c.depth) / 2
+    const slope = (round(limb.distal) - round(limb.proximal)) / (limb.distal.at - limb.proximal.at)
+    const at = (u: number): number => Math.max(round(limb.distal) / 2, round(limb.proximal) + slope * (u - limb.proximal.at))
+    capsules.push(index.get(from)!, index.get(to)!, at(0), at(1))
   }
   return { skeleton, rings: Float64Array.from(rows), head, capsules: Float64Array.from(capsules) }
 }
@@ -119,7 +129,7 @@ export function depthIn(shell: BodyShell, posed: PosedSkeleton, x: number, y: nu
   }
   if (parts.arms) {
     const { position } = posed
-    for (let c = 0; c < capsules.length; c += 3) {
+    for (let c = 0; c < capsules.length; c += CAPSULE) {
       const j = capsules[c]!
       const k = capsules[c + 1]!
       const ax = position[j * 3]!, ay = position[j * 3 + 1]!, az = position[j * 3 + 2]!
@@ -127,7 +137,7 @@ export function depthIn(shell: BodyShell, posed: PosedSkeleton, x: number, y: nu
       const length2 = dx * dx + dy * dy + dz * dz
       const s = length2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / length2)) : 0
       const distance = Math.hypot(x - ax - dx * s, y - ay - dy * s, z - az - dz * s)
-      const radius = capsules[c + 2]! + inflate
+      const radius = capsules[c + 2]! + (capsules[c + 3]! - capsules[c + 2]!) * s + inflate
       if (distance < radius) deepest = Math.max(deepest, radius - distance)
     }
   }
@@ -138,7 +148,7 @@ export function depthIn(shell: BodyShell, posed: PosedSkeleton, x: number, y: nu
 export const ARM_SAMPLES = 6
 const TRUNK_ONLY = { torso: true } as const
 /** How many numbers `armTrunkDepths` writes for this shell. */
-export const armTrunkSamples = (shell: BodyShell): number => (shell.capsules.length / 3) * ARM_SAMPLES
+export const armTrunkSamples = (shell: BodyShell): number => (shell.capsules.length / CAPSULE) * ARM_SAMPLES
 
 /**
  * How deep the skin of the arms (the shell's capsules, each grown by its radius) lies inside the same body's torso and neck, metres, at `ARM_SAMPLES` points along each capsule
@@ -149,7 +159,7 @@ export function armTrunkDepths(shell: BodyShell, posed: PosedSkeleton, out: Floa
   const { capsules } = shell
   const { position } = posed
   let n = 0
-  for (let c = 0; c < capsules.length; c += 3) {
+  for (let c = 0; c < capsules.length; c += CAPSULE) {
     const a = capsules[c]!
     const b = capsules[c + 1]!
     for (let k = 1; k <= ARM_SAMPLES; k++) {
@@ -157,7 +167,7 @@ export function armTrunkDepths(shell: BodyShell, posed: PosedSkeleton, out: Floa
       const x = position[a * 3]! + (position[b * 3]! - position[a * 3]!) * u
       const y = position[a * 3 + 1]! + (position[b * 3 + 1]! - position[a * 3 + 1]!) * u
       const z = position[a * 3 + 2]! + (position[b * 3 + 2]! - position[a * 3 + 2]!) * u
-      out[n++] = depthIn(shell, posed, x, y, z, TRUNK_ONLY, capsules[c + 2]!)
+      out[n++] = depthIn(shell, posed, x, y, z, TRUNK_ONLY, capsules[c + 2]! + (capsules[c + 3]! - capsules[c + 2]!) * u)
     }
   }
 }
