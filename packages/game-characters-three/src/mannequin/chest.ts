@@ -1,5 +1,7 @@
 import type { skeleton as pure } from '@adatechnology/game-characters'
 
+import { CHEST_PROFILES } from './chest-profiles'
+import type { ChestProfile } from './chest-profiles'
 import { ringPoint, smooth } from './loft'
 import type { Ring } from './loft'
 
@@ -109,6 +111,10 @@ export const unionOutline = (outer: Ring, inner: readonly (readonly [number, num
 }
 
 export type ChestShaping = {
+  readonly profile?: ChestProfile
+  readonly volume?: number
+  readonly spacing?: number
+  readonly roundUpper?: boolean
   readonly front: pure.ChestFront
   /** The nipple line, in the frame of the rings. */
   readonly nippleY: number
@@ -147,7 +153,7 @@ const moundOf = (front: pure.ChestFront, medial: number, lateral: number) => (u:
   const q = 1 - rho2
   if (q <= -blend || (blend === 0 && q <= 0)) return 0
   const rounded = q >= blend ? q : (q + blend) ** 2 / (4 * blend)
-  return rounded ** (SMOOTH_EDGE + (LOWER_EDGE - SMOOTH_EDGE) * down)
+  return rounded ** (front.form === 'pectorals' ? SMOOTH_EDGE : SMOOTH_EDGE + (LOWER_EDGE - SMOOTH_EDGE) * down)
 }
 
 /**
@@ -173,16 +179,38 @@ export const shapeChest = (rings: readonly Ring[], n: number, shaping: ChestShap
     }
     return { points, arc, side: arc[n / 4]! }
   }
-  const drawn = (ring: Ring, apex: number, medial: number): [number, number][] => {
+  const drawn = (ring: Ring, apex: number, medial: number, styled = false): [number, number][] => {
     const { points, arc, side } = wallOf(ring)
     const mound = moundOf(front, medial, Math.min(front.halfBase, side - front.nippleToMidline))
-    const v = ring.y - nippleY
+    const height = ring.y - nippleY
+    // Keep the apex and the attachment fixed while filling out the upper curve.
+    const v = shaping.roundUpper && height > 0 ? height * (1 - 0.28 * (1 - smooth(height / front.above))) : height
+    const style = CHEST_PROFILES[styled ? shaping.profile ?? 'measured' : 'measured']
+    const centre = front.nippleToMidline + (style.offset + (styled ? shaping.spacing ?? 0 : 0)) * front.halfBase
+    const h = v + style.drop * front.below * (1 - smooth(Math.abs(height) / (height < 0 ? front.below : front.above)))
     return points.map(([x, z], k): [number, number] => {
       const frontHalf = k <= n / 4 || k >= (3 * n) / 4
       if (!frontHalf) return [x, z]
       const s = arc[k]!
-      const lift = Math.max(mound(s - front.nippleToMidline, v), mound(-s - front.nippleToMidline, v))
-      return [x, z + apex * lift]
+      const lift = mound(Math.abs(s) - centre, h)
+      const bias = styled && shaping.profile === 'asymmetric' ? 1 + Math.sign(s) * 0.15 : 1
+      const projection = styled ? style.projection * (shaping.volume ?? 1) * bias : 1
+      if (styled && front.form === 'pectorals' && shaping.profile && shaping.profile !== 'measured') {
+        // Spread the pectoral over the rib cage and turn it gradually into the abdomen.
+        // The lower edge rises toward the axilla. Keep the shared ring at the waist fixed.
+        const across = Math.abs(s) / side
+        const top = front.above
+        const peak = top * (0.17 - style.drop * 0.55 + 0.13 * across ** 2)
+        const bottom = -Math.min(nippleY, front.below * (2.3 + style.drop)) * (1 - 0.48 * across ** 2)
+        const vertical = height > peak ? (height - peak) / (top - peak) : (peak - height) / (peak - bottom)
+        const span = 1 - smooth((across - 0.31) / 0.47)
+        const groove = 1 - 0.53 * (1 - smooth(Math.abs(s) / (0.49 * centre)))
+        const bell = Math.max(0, 1 - vertical ** 2) ** (1 + style.fullness)
+        return [x, z + front.projection * projection * span * groove * bell]
+      }
+      // Soften the outer edge of the lower pole as it joins the rib cage.
+      const fall = shaping.roundUpper ? smooth(-height / front.below) * smooth(Math.abs(Math.abs(s) - centre) / front.halfBase) : 0
+      return [x, z + apex * projection * lift ** (style.fullness + fall)]
     })
   }
   const chest = rings.reduce((best, ring) => (Math.abs(ring.y - nippleY) < Math.abs(best.y - nippleY) ? ring : best))
@@ -207,5 +235,5 @@ export const shapeChest = (rings: readonly Ring[], n: number, shaping: ChestShap
       apex = solveApex(medial)
     }
   }
-  return rings.map((ring, i) => (i === 0 ? ring : { ...ring, outline: drawn(ring, apex, medial) }))
+  return rings.map((ring, i) => (i === 0 ? ring : { ...ring, outline: drawn(ring, apex, medial, true) }))
 }

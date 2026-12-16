@@ -20,6 +20,9 @@ import { RING_SEGMENTS, monotone, naturalSpline, ringPoint, samplesBetween, smoo
 import { pressThighs, shareGroin, thighContactOf } from './groin'
 import type { ThighContact } from './groin'
 import type { Ring } from './loft'
+import { pelvicAnatomy } from './pelvic-anatomy'
+import { CHEST_PROFILES, PROFILES_BY_SEX, profileForBody } from './chest-profiles'
+import type { ChestProfile } from './chest-profiles'
 import { lowerTrunk, midlineHeldAt } from './pelvis'
 
 export { HAIR_STYLES, MANNEQUIN_COLORS }
@@ -30,6 +33,12 @@ export type MannequinOptions = {
   readonly THREE: Three
   readonly colors?: Partial<MannequinColors>
   readonly hair?: HairStyle
+  readonly chestProfile?: ChestProfile | 'auto'
+  readonly chestSpacing?: number
+  readonly showIntimateParts?: boolean
+  readonly gluteVolume?: number
+  readonly chestVolume?: number
+  readonly chestMotion?: number
   readonly layers?: Partial<ReadingLayers>
   /** Points kept by each hand and foot trail (default 90). */
   readonly trailLength?: number
@@ -48,7 +57,7 @@ export type Mannequin = {
   setHair(style: HairStyle): void
   setLayers(flags: Partial<ReadingLayers>): void
   /** The level of the body drawn (`BODY_LEVELS`): skeleton, muscles, organs, the three combined, and the complete mannequin; `muscles` lays the muscles over the organs. The anatomy is loaded and built the first time a level shows it. */
-  setLevel(id: string, layers?: { readonly muscles?: boolean }): void
+  setLevel(id: string, layers?: { readonly muscles?: boolean; readonly intimateParts?: boolean }): void
   readonly level: string
   /** Resolves when what the current level shows is built (the anatomy asset loads on first use). */
   levelReady(): Promise<void>
@@ -91,7 +100,7 @@ const BOUND_MARGIN = 0.05
 /**
  * The nape: behind the side the neck sweeps out to the skull's own surface (this share of its reach, a millimetre inside), read at this share of the head's height below the head
  * joint at most (`NAPE_AT`, the occiput's lower round) and reached this share of the head's height below the head joint (`NAPE_ENDS`), from `NAPE_SAMPLES` directions from the side
- * round to straight back, from the side on over this cosine behind it (`NAPE_FROM_SIDE`).
+ * round to straight back. The blend is strongest at the back and fades toward the sides.
  */
 const NAPE_INSIDE_SKULL = 0.99
 /**
@@ -304,6 +313,17 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   let neckBreadth = S.neck.breadth
   const neckShaftHeight = S.torso.neckBase.height
   const shoulders = S.torso.shoulders
+  const requested = options.chestProfile === 'auto' ? profileForBody(m) : options.chestProfile
+  const profile = m.age >= 18 && requested && PROFILES_BY_SEX[m.sex].includes(requested) ? requested : 'measured'
+  const preset = CHEST_PROFILES[profile]
+  const scale = (value: number | undefined, min: number, max: number): number =>
+    m.age >= 18 && value !== undefined && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : 1
+  const spacing = m.age >= 18 && m.sex === 'female' && Number.isFinite(options.chestSpacing)
+    ? Math.max(-0.2, Math.min(0.3, options.chestSpacing!)) : 0
+  const volume = scale(options.chestVolume, 0.6, 1.6)
+  const fullness = scale(options.gluteVolume, 0, 1.6)
+  const movement = scale(options.chestMotion, 0, 2)
+  const adultFemale = m.sex === 'female' && m.age >= 18
   const shoulderJoint = index.get('shoulderL')!
   const shoulderHalfSpan = reference[shoulderJoint * 3]!
   const shoulderRise = shoulders.height - reference[shoulderJoint * 3 + 1]!
@@ -340,6 +360,19 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const within = inside.map((l) => l.height).filter((h) => h > zoneLo && h < zoneHi)
     const nearest = new Set(within.map((l) => zoned.reduce((best, h) => (Math.abs(h - l) < Math.abs(best - l) ? h : best), Infinity)))
     const heights = [...regular, ...zoned.filter((h) => !nearest.has(h)), ...within].sort((a, b) => a - b).filter((h, i, all) => i === 0 || h - all[i - 1]! > 1e-9)
+    // Sample the lower breast curve directly on the torso splines so the
+    // wall and fold share a continuous slope even on short torsos.
+    if (adultFemale && zone.length) {
+      const front = S.chestFront
+      const edge = S.torso.chest.height - front.below
+      for (let j = heights.length - 1; j > 0; j--) {
+        const a = heights[j - 1]!
+        const gap = heights[j]! - a
+        if (a > edge + 2 * front.softness) continue
+        const steps = Math.ceil(gap / (front.softness / 5))
+        for (let k = 1; k < steps; k++) heights.splice(j + k - 1, 0, a + gap * k / steps)
+      }
+    }
     return heights.map((h) => {
       // above the notch the front of the trunk stays behind the neck's front: the ring keeps its depth and moves back (the inclined neck base), and the clearance comes off its
       // front only, so the back of the shoulders and the nape stay where the move puts them; a measured level keeps its depth and moves back by the least clearance instead
@@ -762,6 +795,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           levels: levels.map((l) => ({ y: l.height - base, id: l.id })).filter((l) => l.y < top),
           thighRings,
           segments: THIGH_SEGMENTS,
+          longCleft: adultFemale,
           foldBelowCrotch: m.crotchHeight - m.glutealFoldHeight,
         })
         lowerTop = built.rings[0]!.outline
@@ -823,7 +857,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const h = base + y
           return Math.max(0, trunkCentre(h) + torsoDepth(h) / 2 - wallCentre(h) - wallDepth(h) / 2) * smooth(y / (fold - base))
         }
-        const shaped = shapeChest(rings, segments, { front: S.chestFront, nippleY: nippleHeight - base, recess })
+        const shaped = shapeChest(rings, segments, { roundUpper: adultFemale, profile, volume, spacing, front: S.chestFront, nippleY: nippleHeight - base, recess })
         // the lower trunk's surface rounds the corners of its sections (between the axes it lies up to half a centimetre inside them): its top ring differs from the section
         // there, and the ring above, the section itself, stepped out in a few millimetres of height, a ledge around the trunk that read as a dark line under the chest. Every ring
         // here is an outline at equal steps of length (as the seam's), and the seam's difference from its section fades out smoothly by the nipple line
@@ -972,7 +1006,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const rings = limbRings(i, 'upperArm', S.upperArm, 'upperArm', m.upperArm, 0, gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)), false, false, lateralAt)
         const level = rings[0]!
         const lateral = Math.min(0.8, Math.max(0, (shoulders.breadth - trunkShoulderBreadth) / level.breadth))
-        const domeRise = Math.max(head, shoulderRise / Math.sqrt(1 - lateral ** 2))
+        const domeRise = Math.max(head, shoulderRise * (0.6 + 0.4 / Math.sqrt(1 - lateral ** 2)))
         const dome = Array.from({ length: SHOULDER_DOME_STEPS }, (_, k): Ring => {
           const a = ((SHOULDER_DOME_STEPS - k) / SHOULDER_DOME_STEPS) * (Math.PI / 2)
           return { ...level, y: domeRise * Math.sin(a), breadth: level.breadth * Math.cos(a), depth: level.depth * Math.cos(a), station: undefined }
@@ -1241,14 +1275,27 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   // the skin as it stands at rest, before any pose (read once everything is built, below): the muscle level settles its layer under it (anatomy/settle.ts)
   const skinAtRest: { skin?: ReturnType<typeof restSkinOf> } = {}
   const anatomy = createAnatomyLevels(THREE, skeleton, nodes, (layer) => kit.material(layer), () => lowerFold, () => skinAtRest.skin)
+  const pelvic = pelvicAnatomy(THREE, kit, at('pelvis'), m, lower!.rest)
+  let intimateParts = options.showIntimateParts ?? true
+  pelvic?.show(BODY_LEVELS[BODY_LEVELS.length - 1]!, intimateParts)
   let level = 'skin'
-  const setLevel = (id: string, layers?: { readonly muscles?: boolean }): void => {
+  const setLevel = (id: string, layers?: { readonly muscles?: boolean; readonly intimateParts?: boolean }): void => {
     const found = id === TRANSLUCENT_LEVEL.id ? TRANSLUCENT_LEVEL : BODY_LEVELS.find((entry) => entry.id === id)
     if (!found) throw new Error(`unknown body level "${id}"`)
     // the muscles over the organs on request (the organ level's toggle)
     const next = layers?.muscles === undefined ? found : { ...found, muscles: layers.muscles }
     level = id
     anatomy.show(next)
+    if (layers?.intimateParts !== undefined && layers.intimateParts !== intimateParts) {
+      intimateParts = layers.intimateParts
+      if (adultFemale && lower) {
+        const position = lower.mesh.geometry.getAttribute('position')
+        pelvic?.deform(position.array as Float32Array, intimateParts ? 1 : -1)
+        position.needsUpdate = true
+        posedNormals(lower)
+      }
+    }
+    pelvic?.show(next, intimateParts)
     for (const key of ['body', 'lid'] as const) {
       const skin = kit.material(key)
       skin.opacity = next.skin
@@ -1804,6 +1851,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       out[v * 3 + 2] = out[v * 3 + 2]! + (point.z - out[v * 3 + 2]!) * release
     }
   }
+  /** The points the lower trunk's fold moves besides its own vertices (`lowerFold`): rest positions, hip shares and rigid flags as a vertex of the piece has them, and where they are posed. */
+  type FoldCloud = { readonly rest: Float32Array; readonly share: Float32Array; readonly rigid: Uint8Array }
+  let foldCloud: (FoldCloud & { readonly out: Float32Array; active: boolean }) | undefined
   /** Offsets layered over the posed skin, with zero weight at the trunk seams and inner thighs. */
   const gluteMotion = (() => {
     if (!lower) return { vertices: new Uint32Array(), weights: new Float32Array(), mask: new Uint8Array() }
@@ -1827,8 +1877,31 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     }
     return { vertices: Uint32Array.from(vertices), weights: Float32Array.from(weights), mask }
   })()
+  // Distribute the extra fullness over both sides of the hip and into the
+  // upper thigh. It flattens as the buttock stretches over the bent hip.
+  const gluteShape = (() => {
+    if (!lower || !adultFemale) return undefined
+    const { rest, hipY, drop } = lower
+    const hips = S.torso.hips
+    const vertices: number[] = []
+    const offsets: number[] = []
+    for (let v = 0; v < rest.length; v += 3) {
+      const x = rest[v]!, y = rest[v + 1]!, z = rest[v + 2]!
+      const lateral = (Math.abs(x) / hips.breadth - 0.253) / 0.215
+      const vertical = (y - hipY - 0.18 * drop) / (0.80 * drop)
+      const q = 1 - lateral ** 2 - vertical ** 2
+      if (q <= 0 || z >= 0) continue
+      vertices.push(v)
+      // Keep the measured hip ring, leaving room for the lower pole below it.
+      const room = Math.max(0, hips.back + z) + 0.08 * hips.depth * smooth((hipY - y) / (0.64 * drop))
+      const lift = fullness * 0.10 * hips.depth * q ** 2 * smooth(-z / hips.back)
+      offsets.push(room > 0 ? room * (1 - Math.exp(-lift / room)) : 0)
+      gluteMotion.mask[v / 3] = 1
+    }
+    return { vertices: Uint32Array.from(vertices), offsets: Float32Array.from(offsets) }
+  })()
   const chestMotion = (() => {
-    if (!thoracicSkin || S.chestFront.form !== 'breasts') return undefined
+    if (!thoracicSkin || m.age < 18 || (!adultFemale && profile === 'measured') || movement === 0) return undefined
     const geometry = thoracicSkin.geometry
     const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
     const shape = S.chestFront
@@ -1840,12 +1913,13 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const x = position.getX(v), y = position.getY(v), z = position.getZ(v)
       if (z < S.torso.chest.front * 0.52) continue
       const vertical = (y - nippleY) / (y < nippleY ? shape.below : shape.above)
-      const side = (Math.abs(x) - shape.nippleToMidline * 0.86) / (shape.halfBase * 0.72)
+      const centre = shape.nippleToMidline + (preset.offset + spacing) * shape.halfBase
+      const side = (Math.abs(x) - centre * 0.88) / (shape.halfBase * 0.9)
       const weight = 1 - smooth(Math.hypot(side, vertical))
       if (weight === 0) continue
       vertices.push(v * 3)
       weights.push(weight * Math.sign(x))
-      rest.push(y, z)
+      rest.push(x, y, z)
     }
     return { geometry, position, vertices: Uint32Array.from(vertices), weights: Float32Array.from(weights), rest: Float32Array.from(rest) }
   })()
@@ -1857,21 +1931,19 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     priorSway = sway
     const { geometry, position, vertices, weights, rest } = chestMotion
     const array = position.array as Float32Array
-    const range = Math.min(0.005, S.chestFront.projection * 0.075)
+    const range = Math.min(0.012, S.chestFront.projection * 0.19 * preset.projection * preset.motion * movement * volume)
     for (let i = 0; i < vertices.length; i++) {
       const v = vertices[i]!
       const side = weights[i]!
       const delta = range * (Math.abs(side) * bounce + side * sway * 0.27)
-      array[v + 1] = rest[i * 2]! + delta
-      array[v + 2] = rest[i * 2 + 1]! + delta * 0.3
+      array[v] = rest[i * 3]! + range * Math.abs(side) * sway * 0.48
+      array[v + 1] = rest[i * 3 + 1]! + delta
+      array[v + 2] = rest[i * 3 + 2]! + delta * 0.3
     }
     position.needsUpdate = true
     geometry.computeVertexNormals()
   }
 
-  /** The points the lower trunk's fold moves besides its own vertices (`lowerFold`): rest positions, hip shares and rigid flags as a vertex of the piece has them, and where they are posed. */
-  type FoldCloud = { readonly rest: Float32Array; readonly share: Float32Array; readonly rigid: Uint8Array }
-  let foldCloud: (FoldCloud & { readonly out: Float32Array; active: boolean }) | undefined
   const skinLower = (piece: NonNullable<typeof lower>, sway: number): void => {
     const pelvis = at('pelvis')
     pelvis.updateMatrix()
@@ -1902,6 +1974,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     if (cloud) waistStage(piece, cloud, cloud.out, pelvisInverse)
     // 4. the inner thighs' contact against each other's posed rings (groin.ts)
     pressThighs(piece.contact, piece.thighSide, out, pelvisInverse, at('hipL').matrix, at('hipR').matrix)
+    if (intimateParts && adultFemale) pelvic?.deform(out)
+    if (gluteShape) {
+      const stretch = smooth(Math.max(Math.abs(flexes[0]!), Math.abs(flexes[1]!)) / (Math.PI / 3))
+      for (let i = 0; i < gluteShape.vertices.length; i++) {
+        const z = gluteShape.vertices[i]! + 2
+        out[z] = out[z]! - (1 - stretch) * gluteShape.offsets[i]!
+      }
+    }
     if (sway !== 0) {
       const amount = sway * Math.min(0.004, S.torso.hips.back * 0.035)
       for (let i = 0; i < gluteMotion.vertices.length; i++) {
@@ -2316,6 +2396,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       joined = true
     }
   })()
+  if (adultFemale && intimateParts && lower) {
+    pelvic?.deform(lower.mesh.geometry.getAttribute('position').array as Float32Array)
+    posedNormals(lower)
+  }
   const nodeOf = defs.map((def) => nodes.get(def.id)!)
 
   skinAtRest.skin = restSkinOf(root)

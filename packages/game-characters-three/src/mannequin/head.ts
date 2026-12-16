@@ -120,6 +120,7 @@ export const lidRadius = (radius: number): number => (eyeReach(radius) + LID_CLE
  */
 export const createFace = (input: FaceInput) => {
   const { measures: m, eye, hinge } = input
+  const adultFemale = m.sex === 'female' && m.age >= 18
   const top = m.headAboveJoint
   const height = m.headHeight
   const semiH = height / 2
@@ -240,7 +241,15 @@ export const createFace = (input: FaceInput) => {
     [zPg - GNATHION_BEHIND, zPg, zSl, zLipEdge, skinUnder.lower, (skinUnder.lower + skinUnder.upper) / 2, skinUnder.upper, zSn, zN, zG, ...above.map((y) => Math.min(zG, ellipsoidFront(y)))],
   )
   const faceTop = above[4]!
-  const front = (y: number): number => (y >= faceTop ? ellipsoidFront(y) : faceProfile(y))
+  const chinSpan = (y: number): number => {
+    const t = Math.max(0, (yPg - y) / (yPg - bottom))
+    return Math.sqrt(Math.max(0, 1 - t * t))
+  }
+  const front = (y: number): number => {
+    if (y >= faceTop) return ellipsoidFront(y)
+    if (y >= yPg) return faceProfile(y)
+    return zPg - 0.55 * (ySl - bottom) * (1 - chinSpan(y))
+  }
   /** The front of the ring at height y, `x` to the side, for the front half's power `p`. */
   const fallAt = (y: number, x: number, p: number): number => {
     const half = (front(y) - back(y)) / 2
@@ -266,7 +275,23 @@ export const createFace = (input: FaceInput) => {
   }
   /** The ratio of the front depth at the eye's side to the depth at the middle of the ring, at height y. */
   const sideFall = (y: number, x: number): number => (1 - Math.min(0.99, Math.abs(x) / halfBreadth(y)) ** frontPower(y)) ** (1 / frontPower(y))
-  const ringAt = (y: number): Ring => ({ y, breadth: 2 * halfBreadth(y), depth: front(y) - back(y), cz: (front(y) + back(y)) / 2, frontPower: frontPower(y) })
+  const ringAt = (y: number): Ring => {
+    const anterior = front(y)
+    const posterior = back(y)
+    // Keep the chin low and let its underside rise toward the skull base.
+    const jawHeight = yGo - bottom
+    const rise = Math.max(0, 1 - (y - bottom) / jawHeight) ** 2
+    // Round the front in profile while preserving the jaw's bearing surface.
+    // Narrowing the entire ring here pinches the neck as the head turns.
+    const underJaw = posterior + Math.max(0, -0.065 * m.headDepth - posterior) * rise
+    return {
+      y,
+      breadth: 2 * halfBreadth(y) * (1 - (adultFemale ? 0.34 : 0.20) * rise),
+      depth: anterior - underJaw,
+      cz: (anterior + underJaw) / 2,
+      frontPower: frontPower(y),
+    }
+  }
   /** The surface in front at height y and `x` to the side (the head's middle line at x = 0). */
   const frontAt = (y: number, x: number): number => (front(y) + back(y)) / 2 + ((front(y) - back(y)) / 2) * sideFall(y, x)
 
@@ -274,7 +299,7 @@ export const createFace = (input: FaceInput) => {
    * Whether the point (x, z) at height y (the head joint's frame) lies inside the drawn head there, `inset` metres in from its surface. The section is the drawn skin's own
    * (`drawnRings`, the rings `surface` lofts, the nose and the cheeks included), interpolated between the two rows about y as the loft is: every piece fitted inside the face
    * (the mouth's cavity, the neck under the chin) is fitted to the skin that is drawn, never to a profile the drawing has since moved (owner's print dono-boca-preta.png: the
-   * cheeks drawn back over the corners of the mouth left the cavity, fitted to the older profile, standing out of them as two black blocks). Below the chin plate nothing is inside.
+   * cheeks drawn back over the corners of the mouth left the cavity, fitted to the older profile, standing out of them as two black blocks). Below the rounded chin nothing is inside.
    */
   const contains = (y: number, x: number, z: number, inset: number): boolean => {
     if (y <= bottom || y >= top) return false
@@ -316,9 +341,12 @@ export const createFace = (input: FaceInput) => {
   )
   const noseRing = (r: Ring): Ring => {
     const hasNose = r.y > noseFloor && r.y < yN
-    const height = smooth((r.y - ySn) / (yN - ySn))
-    const halfWidth = F.noseBreadth * (0.65 - 0.24 * height)
+    const bridgeHeight = smooth((r.y - ySn) / (yN - ySn))
+    const halfWidth = F.noseBreadth * (adultFemale ? 0.56 - 0.22 * bridgeHeight : 0.65 - 0.24 * bridgeHeight)
     const ridge = Math.max(0, noseRidge(r.y) - front(r.y))
+    // Ease the bridge into a rounded tip without moving the eye sockets.
+    const tip = 1 - smooth(Math.abs(r.y - prn[0]) / (0.65 * F.noseProtrusion))
+    const projection = adultFemale ? 1 - (0.32 - 0.12 * tip) * smooth(((yN - r.y) / (yN - prn[0]) - 0.54) / 0.4) : 1
     const alae = 0.20 * F.noseProtrusion * (1 - smooth(Math.abs(r.y - ySn - 0.14 * F.noseProtrusion) / (0.45 * F.noseProtrusion)))
     return { ...r, outline: Array.from({ length: SEGMENTS }, (_, k): [number, number] => {
       const a = (k / SEGMENTS) * TAU
@@ -335,7 +363,8 @@ export const createFace = (input: FaceInput) => {
       const round = Math.sqrt(Math.max(0, 1 - lateral * lateral))
       const cheek = (cheekFront + behind + (cheekFront - behind) * round) / 2
       const faceShare = 1 - smooth((r.y - yG) / (0.12 * height))
-      const blend = across * faceShare * (1 - smooth((lateral - 0.70) / 0.30))
+      const cheekShare = smooth((r.y - yPg) / (ySl - yPg))
+      const blend = across * faceShare * cheekShare * (1 - smooth((lateral - 0.48) / 0.24))
       const relief = 1 - smooth(Math.hypot((Math.abs(x) - eye.x) / (1.55 * R), (r.y - eye.y) / (1.35 * R)))
       const skin = z + (cheek - z) * blend
       // the skin over the eye held back to the eye's front, by a soft step (a hard max put a crease along the orbit's rim, row after row)
@@ -345,7 +374,7 @@ export const createFace = (input: FaceInput) => {
       const medial = 1 - smooth(Math.abs(x) / halfWidth)
       const wing = 1 - smooth(Math.abs(Math.abs(x) - 0.29 * F.noseBreadth) / (0.22 * F.noseBreadth))
       const edge = 1 - smooth(Math.abs(x) / (0.54 * F.noseBreadth))
-      return [x, orbit + ridge * medial + alae * wing * edge]
+      return [x, orbit + ridge * projection * medial + alae * wing * edge]
     }) }
   }
 
@@ -353,7 +382,8 @@ export const createFace = (input: FaceInput) => {
   const headRings = (): Ring[] => {
     // the rows that must be there: the chin plate, the mouth's (the lips part along it), and one at each turn of the profile, so the drawn surface has its nasion, glabella,
     // sulcus and chin where the profile does (between rows it is straight)
-    const kept = [bottom, yMouth, yN, yG, ySn, yLs, yLi, yLipEdge, ySl, yPg, noseFloor, prn[0]]
+    const chin = [1, 2, 3, 4, 5].map((k) => yPg - (yPg - bottom) * Math.sin((k * Math.PI) / 12))
+    const kept = [bottom, yMouth, yN, yG, ySn, yLs, yLi, yLipEdge, ySl, yPg, noseFloor, prn[0], ...chin]
     // the even rows between them: every 5 mm down the face, every 2.5 mm over the nose (its ridge and wings turn faster), and the crown's at 5 mm of arc
     const even: number[] = []
     const up = Math.ceil((Math.PI / 2 - 0.1) / (0.005 / semiH))
@@ -369,7 +399,7 @@ export const createFace = (input: FaceInput) => {
     // horizontal bands of the owner's print dono-boca-preta.png on the forehead and the nose)
     const gap = (y: number): number => (y < yN && y > noseFloor ? 0.0025 : 0.005) * 0.4
     const ys = [...kept, ...even.filter((y) => kept.every((k) => Math.abs(k - y) >= gap(y)))]
-    return ys.sort((a, b) => b - a).filter((y, i, all) => i === 0 || all[i - 1]! - y > 1e-5).map((y) => ringAt(y))
+    return ys.sort((a, b) => b - a).filter((y, i, all) => i === 0 || all[i - 1]! - y > 1e-5).map(ringAt)
   }
   /**
    * Fairs the sides of the face down its rows (owner's print dono-boca-preta.png: "o rosto ainda não está melhor", horizontal bands on the forehead and the cheeks, the lips like
@@ -433,8 +463,7 @@ export const createFace = (input: FaceInput) => {
    * the chin went down.
    */
   const follow = (x: number, y: number, z: number, under = 0): number => {
-    // the chin plate's own ring and cap are on it (to rounding)
-    const reach = y >= bottom - 1e-6 ? 1 : under > 0 ? smooth((y - bottom + under) / under) : 0
+    const reach = under > 0 ? smooth((y - bottom + under) / under) : y >= bottom - 1e-6 ? 1 : 0
     if (reach === 0) return 0
     const cheek = smooth((jawLine(z) - y) / (CHEEK_STRETCH * drop))
     // the mouth's ring itself (to the float's rounding) is the upper lip's edge
@@ -451,7 +480,7 @@ export const createFace = (input: FaceInput) => {
    */
   const surface = (THREE: Three): THREE_NS.BufferGeometry => {
     const rings = drawnRings()
-    const whole = loftGeometry(THREE, rings, { start: true, end: true }, SEGMENTS)
+    const whole = loftGeometry(THREE, rings, { start: true, end: true, smoothEnd: true }, SEGMENTS)
     const at = rings.findIndex((r) => Math.abs(r.y - yMouth) < 1e-9)
     const position = whole.getAttribute('position')
     const index = Array.from(whole.getIndex()!.array as ArrayLike<number>)

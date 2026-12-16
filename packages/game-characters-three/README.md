@@ -59,7 +59,27 @@ The character test area exposes five body levels in order: skeleton, muscles wit
 
 Use `mannequin.setLevel(id)` to switch levels and await `mannequin.levelReady()` before reading or capturing the anatomy meshes. The upper trunk and neck share one skin boundary that follows the neck in a pose. The character room uses the same mannequin builder as the SDK.
 
-The neck uses cross-sections from BodyParts3D, scaled by the breadth and depth in `BodyMeasures.sections.neck`. The base follows the sternal notch in front and C7 behind. The upper contour follows the jaw and the base of the skull. `skeleton.neckSectionOf` exposes the normalized profile for other renderers. [BodyParts3D](https://lifesciencedb.jp/bp3d/) · [Anthropometric neck models](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0219954)
+The neck uses cross-sections from BodyParts3D, scaled by the breadth and depth in `BodyMeasures.sections.neck`. The base follows the sternal notch in front and C7 behind. In profile, the underside of the jaw rises from the chin toward the skull base, where it meets the neck. On adults the front of the throat curves into the underside of the jaw behind the tip of the chin. The renderer samples that curve directly on the upper trunk mesh and applies the existing jaw weights. The neck recedes at the nape and opens into the upper chest and back. The upper trapezius shapes the slope from the back of the neck to the shoulders. The upper neck follows the head during animation. `skeleton.neckSectionOf` and `skeleton.jawLineOf` expose the measured section and jaw border for other renderers. [BodyParts3D](https://lifesciencedb.jp/bp3d/) · [Anthropometric neck models](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0219954)
+
+For adult female mannequins, the renderer tapers the lower jaw and shoulder slope, narrows the nose and rounds the upper breast contour. It samples the fold beneath the breast more densely to smooth the transition into the torso. The gluteal contour preserves the measured hip and thigh rings and adds fullness between them. The additional volume fades as either hip bends, reaching zero at 60 degrees. These adjustments use the existing skin and pose controls.
+
+### Adult mannequin controls
+
+The bench starts with `chestProfile: 'auto'` on both the stage and the comparison row. In automatic mode the male profile follows build and muscularity. Only strong bodies get the defined, muscular or bulky profile. The female profile starts with the teardrop shape fitted to the body's measures. Manual controls change the stage and keep the current animation time. Switch back to **Automático pelo corpo** to compare builds. SDK callers who omit the profile retain the original measured chest.
+
+| Bench control | Option in `createMannequin` | Values |
+| --- | --- | --- |
+| `female` | `chestProfile` | auto, measured, teardrop, round, asymmetric, relaxed, spaced, lateral |
+| `male` | `chestProfile` | auto, measured, natural, lean, defined, muscular, bulky, soft, heavy |
+| `chest_spacing` | `chestSpacing` | −0.2 to 0.3 times the breast half base per side, negative moves inward |
+| `chest_volume` | `chestVolume` | 0.6 to 1.6 times the profile projection |
+| `chest_motion` | `chestMotion` | 0 to 2, zero disables secondary motion |
+| `glute_volume` | `gluteVolume` | 0 to 1.6 times the additional female gluteal contour |
+| `intimate_parts` | `showIntimateParts` | Boolean, initially on. Applies across the stage, row and pair |
+
+The adult-only pelvic details are stylised. The complete mannequin shows the penis and scrotum or the vulva shaped directly on the pelvic skin. The organ and combined levels show the penis and testes or the vaginal canal. Call `mannequin.setLevel('skin', { intimateParts: false })` to hide these details across subsequent levels. Setting it to true restores them. No such details are built below age 18.
+
+Walking and running supply the last two parameters of `mannequin.apply(posed, inhale, bounce, sway)` from the stride phase. Pass zero for both to return to rest. Shape controls change the rendered surface and leave the skeleton, reference measurements and mass unchanged.
 
 ## Geometry
 

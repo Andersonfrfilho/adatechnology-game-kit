@@ -1,3 +1,4 @@
+export type { ChestProfile } from './mannequin/chest-profiles'
 /**
  * @adatechnology/game-characters-three: the three.js presentation of the living bodies. The instanced crowd body (GPU pose, LOD, baking,
  * variants, torn-off limbs) and the rich bodies (Bestiário v17 builder, survivors, animator, wounds). three.js is passed in by the host.

@@ -46,6 +46,35 @@ const skins = (mannequin: Mannequin): THREE.Mesh[] => {
 const hits = (mannequin: Mannequin, origin: readonly [number, number, number], direction: readonly [number, number, number]): THREE.Intersection[] =>
   new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...direction)).intersectObjects(skins(mannequin), false)
 
+describe('the chin and neck in profile', () => {
+  it.each(MANNEQUIN_ROW.filter((body) => body.age >= 18).map((body) => [body.id, body] as const))(
+    'raises the underside of the jaw toward the skull base on "%s"',
+    (_id, body) => {
+      const { mannequin, skeleton } = built(body)
+      const head = mannequin.nodes.get('head')!
+      const cranium = head.children.find((piece) => piece.name === 'cranium')!
+      const rings = cranium.userData.rings as { y: number; cz: number; depth: number }[]
+      const lowest = rings.reduce((a, b) => a.y < b.y ? a : b)
+      const front = lowest.cz + lowest.depth / 2
+      const heightAt = (z: number): number => {
+        const start = head.localToWorld(new THREE.Vector3(0, lowest.y - 0.05, z))
+        const ray = new THREE.Raycaster(start, new THREE.Vector3(0, 1, 0))
+        const hit = ray.intersectObject(cranium)[0]!
+        return head.worldToLocal(hit.point).y
+      }
+      expect(heightAt(-0.15 * skeleton.measures.headDepth) - heightAt(front - 0.005)).toBeGreaterThan(0.006)
+      const chinHeight = head.localToWorld(new THREE.Vector3(0, lowest.y, 0)).y
+      const chinProfile = profileOf(mannequin, [chinHeight + 0.001, chinHeight + 0.009])
+      expect(chinProfile.front[1]! - chinProfile.front[0]!, 'the chin rounds underneath').toBeGreaterThan(0.006)
+      // In the last centimetre under the jaw the throat used to turn back
+      // by several millimetres, leaving a pointed lip in the side silhouette.
+      const throat = profileOf(mannequin, [0.010, 0.007, 0.004, 0.001].map((drop) => chinHeight - drop)).front
+      for (let i = 1; i < throat.length; i++) expect(throat[i]!).toBeGreaterThanOrEqual(throat[i - 1]! - 0.0005)
+      mannequin.dispose()
+    },
+  )
+})
+
 describe('pelvis and nape skin', () => {
   it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('puts the back contour of "%s" at the buttock behind the one at the waist by the measured difference', (_id, body) => {
     const { skeleton, mannequin } = built(body)
@@ -67,6 +96,19 @@ describe('pelvis and nape skin', () => {
     mannequin.dispose()
   })
 
+  it.each(MANNEQUIN_ROW.filter((body) => body.age >= 18).map((body) => [body.id, body] as const))(
+    'continues the front and back of "%s" through the shoulders',
+    (_id, body) => {
+      const { skeleton, mannequin } = built(body)
+      const { shoulders, neckBase } = skeleton.measures.sections.torso
+      const halfSpan = (neckBase.height - shoulders.height) / 3
+      const profile = profileOf(mannequin, range(shoulders.height - halfSpan, shoulders.height + halfSpan, STEP))
+      expect(maxTurningDegrees(profile.front, STEP), 'chest to throat').toBeLessThanOrEqual(30)
+      expect(maxTurningDegrees(profile.back, STEP), 'back to trapezius').toBeLessThanOrEqual(30)
+      mannequin.dispose()
+    },
+  )
+
   it.each([0, 90])('leaves no gap at the crotch and the inguinal fold of any body at hip flexion %s degrees', (flexion) => {
     const missed: string[] = []
     for (const body of MANNEQUIN_ROW) {
@@ -83,6 +125,19 @@ describe('pelvis and nape skin', () => {
     }
     expect(missed).toEqual([])
   })
+
+  it.each(MANNEQUIN_ROW.filter(body => body.age >= 18 && body.sex === 'female'))(
+    'continues the gluteal groove past the split on $id',
+    (body) => {
+      const { skeleton, mannequin } = built(body)
+      const { crotchHeight, sections } = skeleton.measures
+      const hips = sections.torso.hips
+      const y = hips.height - 0.4 * (hips.height - crotchHeight)
+      const backAt = (x: number) => hits(mannequin, [x, y, -1], [0, 0, 1])[0]!.point.z
+      for (const side of [-1, 1]) expect(backAt(0) - backAt(side * 0.055 * hips.breadth)).toBeGreaterThan(0.002)
+      mannequin.dispose()
+    },
+  )
 
   it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('draws two gluteal masses on "%s": the back at the middle line is in front of the back over each mass', (_id, body) => {
     const { skeleton, mannequin } = built(body)
