@@ -4,6 +4,9 @@ import { createDestruction } from '@adatechnology/game-destruction'
 import { coincidentFacesOf, tubeGeometry, tubeOf } from '@adatechnology/game-shapes-three'
 import type { DestructibleSpec, DestructionEvent } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '../src/renderer'
+import { severMesh } from '../src/sever-mesh'
+import { craterTubeMesh } from '../src/tube-hole'
+import { Visuals } from '../src/visual'
 import { physicsOption } from './setup-physics'
 
 /**
@@ -131,5 +134,41 @@ describe('a block knocked out of the wall of a tube the renderer draws', () => {
     rifle(4)
     const chip = chips.find((c) => !c.torn)!
     expect(firstFace(chip.center[0], chip.center[1])).toBeCloseTo(OUTER, 1)
+  })
+})
+
+describe('a tube cut through', () => {
+  it('stays a tube on each side, where it stood, and a round on it later leaves its round crater, not a block cut out', () => {
+    const visuals = new Visuals(THREE, false, 1000)
+    const below = tubeMesh(true)
+    const above = below.clone(false)
+    above.geometry = below.geometry.clone()
+    const root = new THREE.Group()
+    root.add(below, above)
+    root.updateMatrixWorld(true)
+    // a crater before the cut, on the side that stays below
+    const low = visuals.makeMeshVis(below, 'pole')
+    const high = visuals.makeMeshVis(above, 'pole')
+    expect(craterTubeMesh(THREE, low, [0, 0.2, OUTER], 0.0076, false)).toBe(true)
+    // cut at 0.5 m: below keeps [0, 0.5], above [0.5, 1.2]
+    expect(severMesh(THREE, low, [0, 0.5, 0], [0, 1, 0])).toBe(true)
+    expect(severMesh(THREE, high, [0, 0.5, 0], [0, -1, 0])).toBe(true)
+    for (const [mesh, from, to] of [[below, 0, 0.5], [above, 0.5, 1.2]] as const) {
+      expect(tubeOf(mesh.geometry), 'still a tube').not.toBeNull()
+      mesh.updateWorldMatrix(true, false)
+      const box = new THREE.Box3().setFromObject(mesh)
+      expect(box.min.y).toBeCloseTo(from, 4)
+      expect(box.max.y).toBeCloseTo(to, 4)
+    }
+    // the crater made before the cut is still on the side it was on
+    expect(tubeOf(below.geometry)!.gaps?.craters).toHaveLength(1)
+    expect(tubeOf(above.geometry)!.gaps?.craters ?? []).toHaveLength(0)
+    // and a round on the piece above leaves a crater of the tube where it hit (world 0.9 m)
+    above.updateMatrixWorld(true)
+    expect(craterTubeMesh(THREE, high, [0, 0.9, OUTER], 0.0076, false)).toBe(true)
+    const crater = tubeOf(above.geometry)!.gaps!.craters![0]!
+    const tube = tubeOf(above.geometry)!
+    expect(crater.y + (tube.offset ?? 0) + Y).toBeCloseTo(0.9, 4)
+    expect(new THREE.Box3().setFromObject(above).min.y).toBeCloseTo(0.5, 3)
   })
 })

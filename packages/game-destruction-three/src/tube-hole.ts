@@ -88,12 +88,15 @@ export const holeTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, blocks: Readon
   const mesh = mv.mesh
   const toLocal = new THREE.Matrix4().copy(mesh.matrixWorld).invert()
   const { height: h, wall } = tube
+  const offset = tube.offset ?? 0
   const holes = [...(tube.gaps?.holes ?? [])]
   const craters = [...(tube.gaps?.craters ?? [])]
   let solids = builtSolidsOf(mesh)
   let added = 0
   for (const block of blocks) {
+    // from the tube's own middle (`TubeShape.offset`: a tube cut through keeps its mesh's frame)
     const at = new THREE.Vector3(block.center[0], block.center[1], block.center[2]).applyMatrix4(toLocal)
+    at.y -= offset
     const outer = tube.radiusBottom + ((tube.radiusTop - tube.radiusBottom) * (at.y + h / 2)) / h
     const radius = Math.hypot(at.x, at.z)
     if (Math.abs(at.y) > h / 2 || radius < outer - wall * (1 + WALL_REACH) || radius > outer + wall * WALL_REACH) continue
@@ -112,7 +115,7 @@ export const holeTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, blocks: Readon
     if (solids) {
       // the middle of the block, in the middle of the wall: inside the box of its side
       const mid = outer - wall / 2
-      solids = solidsAround(THREE, solids, new THREE.Vector3(mid * Math.sin(angle), at.y, mid * Math.cos(angle)), hole.y0, hole.y1)
+      solids = solidsAround(THREE, solids, new THREE.Vector3(mid * Math.sin(angle), at.y + offset, mid * Math.cos(angle)), hole.y0 + offset, hole.y1 + offset)
     }
   }
   if (added === 0) return false
@@ -132,6 +135,7 @@ export const craterTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: reado
   if (!tube || !(diameter > 0)) return false
   const mesh = mv.mesh
   const at = new THREE.Vector3(point[0], point[1], point[2]).applyMatrix4(new THREE.Matrix4().copy(mesh.matrixWorld).invert())
+  at.y -= tube.offset ?? 0
   const { height: h, wall } = tube
   const outer = tube.radiusBottom + ((tube.radiusTop - tube.radiusBottom) * (at.y + h / 2)) / h
   const radius = Math.hypot(at.x, at.z)

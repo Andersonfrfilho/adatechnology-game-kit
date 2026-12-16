@@ -82,4 +82,48 @@ describe('a member the world parts at a cut is drawn as two pieces', () => {
     expect(world.part('c', 'low')?.status).toBe('intact')
     renderer.dispose()
   })
+
+  it('a stretch drawn by a range of a merged mesh is drawn up to the cut too, and the piece above by a mesh of its own: nothing that collides is drawn by nothing', () => {
+    const world = createDestruction({ seed: 7 })
+    const scene = new THREE.Scene()
+    const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world, eventBudgetMs: Infinity })
+    const spec = { name: 'column', fixed: true, parts: [stretch('low', 0.6, { anchored: true }), stretch('high', 1.8)], joints: [{ a: 'high', b: 'low', kind: 'rebar' as const }] }
+    world.add(spec, { id: 'c' })
+    // both stretches in one mesh, as a house merges what it draws: a range of vertices each
+    const boxes = spec.parts.map((part) => new THREE.BoxGeometry(0.3, 1.2, 0.3).translate(...(part.position as Vec3)).toNonIndexed())
+    const count = boxes[0]!.getAttribute('position').count
+    const merged = new THREE.BufferGeometry()
+    for (const name of ['position', 'normal', 'uv'] as const) {
+      const size = boxes[0]!.getAttribute(name).itemSize
+      merged.setAttribute(name, new THREE.BufferAttribute(new Float32Array([...boxes[0]!.getAttribute(name).array, ...boxes[1]!.getAttribute(name).array]), size))
+    }
+    const mesh = new THREE.Mesh(merged, new THREE.MeshStandardMaterial())
+    const root = new THREE.Group()
+    root.add(mesh)
+    scene.add(root)
+    root.updateMatrixWorld(true)
+    renderer.bind('c', root, { parts: { low: { mesh, range: [0, count] }, high: { mesh, range: [count, 2 * count] } } })
+    const events: DestructionEvent[] = []
+    world.on('*', (e) => events.push(e))
+    for (let round = 0; round < 600 && !events.some((e) => e.type === 'sever'); round++) {
+      world.shoot([-0.12 + (0.24 * ((round * 7) % 25)) / 24, 0.65, -3], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
+      renderer.update(1 / 60)
+    }
+    const sever = events.find((e): e is Extract<DestructionEvent, { type: 'sever' }> => e.type === 'sever')
+    expect(sever, 'the rounds did not part the stretch').toBeDefined()
+    const cut = sever!.point[1]
+    const drawn: THREE.Mesh[] = []
+    scene.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.userData.destructionPart === sever!.into) drawn.push(o as THREE.Mesh)
+    })
+    expect(drawn, 'the piece above the cut is drawn').toHaveLength(1)
+    expect(Math.abs(worldBox(drawn[0]!).min.y - cut)).toBeLessThan(0.01)
+    // the range of the stretch ends at the cut: none of its vertices is drawn over it
+    mesh.updateWorldMatrix(true, false)
+    const position = mesh.geometry.getAttribute('position')
+    let top = -Infinity
+    for (let i = 0; i < count; i++) top = Math.max(top, new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).y)
+    expect(Math.abs(top - cut)).toBeLessThan(0.01)
+    renderer.dispose()
+  })
 })

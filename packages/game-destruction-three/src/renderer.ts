@@ -3099,16 +3099,25 @@ class Renderer implements DestructionRenderer {
   /**
    * A member the world parted at a cut (`sever`): its meshes draw both sides. Each is cloned for the new part (`into`, its own geometry), the clone cut to the side past the
    * plane and the mesh to the side before it (`severMesh`), so each side is drawn once and collides as drawn; the clones leave on the reset (`restoreHome`). A part drawn
-   * by a range of a merged mesh is not cut (`severMesh` leaves it): the new part is drawn by nothing then, as a part with no mesh of its own.
+   * by a range of a merged mesh gives the new part a mesh of its own copied from its range (`rangeMesh`), cut like a clone, and its range ends at the plane
+   * (`flattenPast`): a part that collides is drawn (CLAUDE.md §12). A range another drawing took over (the breach of a house wall) is that drawing's to cut.
    */
   private onSever(ev: Ev<'sever'>): void {
     const b = this.bounds.get(ev.object)
     const pv = b?.parts.get(ev.part)
     if (!b || !pv) return
     const clones: Mesh[] = []
+    const ranged: MeshVis[] = []
     for (const mv of pv.meshes) {
       const mesh = mv.mesh
-      if (mv.host || mv.range || mv.hidden || Array.isArray(mesh.material) || !mesh.parent) continue
+      if (mv.hidden || Array.isArray(mesh.material) || !mesh.parent) continue
+      if (mv.host && mv.range && !mv.loose) {
+        if (this.visuals.drawnElsewhere(mv)) continue
+        clones.push(this.visuals.rangeMesh(mv))
+        ranged.push(mv)
+        continue
+      }
+      if (mv.host || mv.range) continue
       const clone = mesh.clone(false)
       clone.geometry = mesh.geometry.clone()
       mesh.parent.add(clone)
@@ -3121,6 +3130,9 @@ class Renderer implements DestructionRenderer {
     this.tagPart(into, ev.object)
     this.sever(into, ev.object, { point: ev.point, normal: [-ev.normal[0], -ev.normal[1], -ev.normal[2]] })
     this.sever(pv, ev.object, { point: ev.point, normal: ev.normal })
+    const point = new this.THREE.Vector3(ev.point[0], ev.point[1], ev.point[2])
+    const normal = new this.THREE.Vector3(ev.normal[0], ev.normal[1], ev.normal[2])
+    for (const mv of ranged) if (this.visuals.flattenPast(mv, point, normal)) this.staticDirty.add(ev.object)
   }
 
   /** The part drawn cut through at the plane the world cut it (`severed` of a chip): each of its meshes ends there (`severMesh`), and the statics follow the drawing. */

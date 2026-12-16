@@ -2,13 +2,18 @@ import type * as THREE_NS from 'three'
 
 import type { Three } from './geometry'
 
-/** A tapered tube round y: its outer radius at the top and the bottom, its height, the sides it is drawn with, and its wall. Centred on its middle. */
+/** A tapered tube round y: its outer radius at the top and the bottom, its height, the sides it is drawn with, and its wall. Centred on its middle (`offset` off the geometry's origin). */
 export interface TubeShape {
   readonly radiusTop: number
   readonly radiusBottom: number
   readonly height: number
   readonly segments: number
   readonly wall: number
+  /**
+   * Where the middle of the tube lies along its axis in the geometry's frame (m, 0 by default): a tube cut through keeps the frame of its mesh, so what is left of it
+   * stands where it stood. The gaps (`TubeHole.y0`, `TubeCrater.y`) are measured from the tube's own middle.
+   */
+  readonly offset?: number
 }
 
 /**
@@ -332,7 +337,9 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
   geometry.setIndex(index)
-  const data: TubeData = { radiusTop: rt, radiusBottom: rb, height: h, segments: n, wall, ...(holes.length > 0 || craters.length > 0 ? { gaps: { holes: [...holes], craters: [...craters] } } : {}) }
+  const offset = tube.offset ?? 0
+  if (offset !== 0) geometry.translate(0, offset, 0)
+  const data: TubeData = { radiusTop: rt, radiusBottom: rb, height: h, segments: n, wall, ...(offset !== 0 ? { offset } : {}), ...(holes.length > 0 || craters.length > 0 ? { gaps: { holes: [...holes], craters: [...craters] } } : {}) }
   geometry.userData.tube = data
   geometry.computeBoundingBox()
   geometry.computeBoundingSphere()
