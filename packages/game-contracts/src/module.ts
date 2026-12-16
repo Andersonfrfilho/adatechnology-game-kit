@@ -246,6 +246,15 @@ export interface GroundZone {
   readonly surface: string
   /** Sign a renderer lays on the front edge of the zone (the side of +z). */
   readonly label?: string
+  /**
+   * Height of the zone's ground in metres over the untouched surface (0 when not given: the zone does not move the ground). The floor, what is dug in it and the host's
+   * physics all read this one value. The cell the zone ends in holds the slope down to its neighbour, so a step is as wide as the host's terrain cell.
+   */
+  readonly level?: number
+  /** Level at the far end of the `along` axis (`level` at the near one, the rectangle's least coordinate), falling linearly between: a ramp. Needs `level`. */
+  readonly levelTo?: number
+  /** Axis the level falls along; the rectangle's longer side when not given. */
+  readonly along?: 'x' | 'z'
 }
 
 /**
