@@ -27,6 +27,7 @@ import { drainLiquids } from './liquid'
 import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
 import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
 import { severMesh, unsever } from './sever-mesh'
+import { holeTubeMesh, isTubeGeometry } from './tube-hole'
 import { builtSolidsOf, isPassable, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
 import { BodyFires } from './body-fires'
@@ -3016,7 +3017,7 @@ class Renderer implements DestructionRenderer {
     // a part cut through (its bars gone under what stood on them): the drawing goes where the concrete went, down to the stub, and collides so; the gap of what
     // came down is not drawn, there is nothing left there to draw it on
     if (pv && ev.severed) this.sever(pv, ev.object, ev.severed)
-    else if (pv && !plate) this.drawChipGap(pv, ev, center, rotation)
+    else if (pv && !plate && !this.holeTube(pv, ev)) this.drawChipGap(pv, ev, center, rotation)
     // a puff of the unit's own dust; not the bullet impact effect, which would leave its black mark on the hole the unit left
     this.vfx.burst('dust', ev.center, [0, 1, 0], ev.units ? Math.min(40, 8 + ev.units.length) : 8, ev.units ? 1.6 : 0.8, { color })
     this.impactSound(pv?.material ?? '', ev.center, 0.7, ev.blow)
@@ -3060,6 +3061,21 @@ class Renderer implements DestructionRenderer {
         rotation: piece.rotation, velocity: [mean[0] + spread(), mean[1] + spread(), mean[2] + spread()], angularVelocity: [0, 0, 0], mass: density * area * piece.size[2], outline: piece.outline,
       }
     })
+  }
+
+  /**
+   * A part drawn as a tube (`isTubeGeometry`: a spun concrete pole) loses each block the chip took as a gap through its wall, its bore showing through it, and its
+   * statics follow the drawing. False when the part is not drawn as a tube (its gap is drawn on its face, `drawChipGap`).
+   */
+  private holeTube(pv: PartVis, ev: Ev<'chip'>): boolean {
+    if (!pv.meshes.some((mv) => isTubeGeometry(mv.mesh.geometry))) return false
+    let changed = false
+    for (const unit of ev.units ?? [{ center: ev.center, size: ev.size }]) {
+      const mv = this.nearestMesh(pv, new this.THREE.Vector3(unit.center[0], unit.center[1], unit.center[2]))
+      if (mv && holeTubeMesh(this.THREE, mv, unit)) changed = true
+    }
+    if (changed) this.staticDirty.add(ev.object)
+    return true
   }
 
   /** The part drawn cut through at the plane the world cut it (`severed` of a chip): each of its meshes ends there (`severMesh`), and the statics follow the drawing. */
