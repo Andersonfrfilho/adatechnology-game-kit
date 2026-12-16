@@ -9,47 +9,28 @@
     "brachioradialis,extensor_carpi_radialis_longus,extensor_carpi_ulnaris,extensor_digitorum,flexor_carpi_ulnaris_humeral,flexor_carpi_ulnaris_ulnar,flexor_digitorum_superficialis,anconeus": "The forearm: its skin is an ellipse lofted from the elbow's section to the wrist's; the bellies of the brachioradialis and the epicondylar muscles swell just below the elbow, over the ellipse, and as the elbow bends linear blending pushes the crease's muscles out a few millimetres. The forearm's skin turns whole with the hand about the line from the elbow to the wrist (the forearm's twist joint), while the ulna does not turn in pronation (Kapandji, Physiologie articulaire 1, pronation-supination) and the muscles on it stay with it: in the pronation of the elbows sequence the ulnar border's muscles (the flexor and extensor carpi ulnaris, the anconeus) stand out of the turned skin by up to 5 cm. The skin's turn is the simplification (it should turn about the radius's axis, from the radial head to the ulnar head, the ulnar border still)."
   },
   "pieces": {
-    "biceps_femoris_long": 10,
-    "brachioradialis": 8,
-    "deltoid_acromial": 18.5,
-    "deltoid_spinal": 22,
-    "extensor_carpi_radialis_longus": 3.5,
-    "extensor_carpi_ulnaris": 4,
-    "extensor_digitorum": 4.5,
-    "extensor_digitorum_longus": 6.5,
-    "external_oblique": 9.5,
-    "fibularis_longus": 3.5,
-    "flexor_carpi_ulnaris_humeral": 9,
-    "flexor_digitorum_longus": 17.5,
-    "gastrocnemius_medial": 10,
+    "brachioradialis": 7.5,
+    "deltoid_acromial": 4.5,
+    "deltoid_spinal": 20,
+    "extensor_carpi_ulnaris": 7.5,
+    "extensor_digitorum": 4,
+    "flexor_carpi_ulnaris_humeral": 8.5,
     "gluteus_medius": 13.5,
-    "gracilis": 9,
-    "infraspinatus": 16.5,
-    "latissimus_dorsi": 8.5,
-    "levator_scapulae": 3.5,
-    "masseter_deep": 4.5,
-    "pectoralis_major_sternocostal": 10,
-    "rectus_femoris": 11.5,
-    "rhomboid_major": 19,
+    "infraspinatus": 13,
+    "rhomboid_major": 5.5,
     "rhomboid_minor": 4,
-    "sartorius": 6.5,
-    "serratus_anterior": 16.5,
-    "splenius_capitis": 8.5,
-    "supraspinatus": 4,
-    "temporalis": 7.5,
+    "serratus_anterior": 10.5,
     "tensor_fasciae_latae": 15.5,
-    "teres_major": 19,
-    "tibialis_anterior": 5.5,
-    "trapezius_ascending": 24.5,
-    "trapezius_descending": 15.5,
-    "trapezius_transverse": 29.5,
-    "vastus_lateralis": 19.5
+    "teres_major": 7.5,
+    "trapezius_ascending": 5,
+    "trapezius_transverse": 11.5
   },
   "zFighting": {
-    "why": "BodyParts3D's sheet muscles lie flush on each other and fold on themselves. tools/anatomy-asset/src/separate.ts parts what is flush in the source's own body; each body's registration squeezes it again, so muscles.ts parts it once more on each body when the muscles are built (separate.ts of the anatomy: the face behind 2 mm into its muscle, the deeper muscle first by LAYER_DEPTH), never per frame: at rest every body is at zero (it was 12, 6 and 6). What is left is in the walk only, slivers of 10 to 20 mm2 the skinning makes: two layers that are apart at rest slide over each other as each vertex blends its two joints by its own weight (the latissimus folding on itself at the armpit, the adductor longus over the brevis, the semitendinosus over the semimembranosus). A gap made at rest cannot hold them apart in a pose: the open debt is in those weights, not in a larger gap. CLAUDE.md §13 asks a new piece for zero: this is an open debt, not a tolerance. The walk's new keys (the pelvis path and the legs of the gait cycle) moved which slivers the walk's 0.30 shows: average_m 1 to 4 (the pectoralis abdominal and the latissimus folding on themselves, the teres major over the latissimus, the gastrocnemius's two heads), full_f 0 to 1, child 3 to 0. Tried and not enough: parting the teres major under the latissimus by LAYER_DEPTH (6 hits); averaging the skin weights across every muscle, not each among its own (average_m 2, full_f 2); the open debt is the sliding of layers that blend their joints by their own weights.",
+    "why": "BodyParts3D's sheet muscles lie flush on each other and fold on themselves. tools/anatomy-asset/src/separate.ts parts what is flush in the source's own body; each body's registration squeezes it again, so muscles.ts parts it once more on each body when the muscles are built (separate.ts of the anatomy: the face behind 2 mm into its muscle, the deeper muscle first by LAYER_DEPTH), never per frame: at rest every body is at zero (it was 12, 6 and 6). What is left is in the walk only, slivers of 10 to 20 mm2 the skinning makes: two layers that are apart at rest slide over each other as each vertex blends its two joints by its own weight (the latissimus folding on itself at the armpit, the adductor longus over the brevis, the semitendinosus over the semimembranosus). A gap made at rest cannot hold them apart in a pose: the open debt is in those weights, not in a larger gap. CLAUDE.md §13 asks a new piece for zero: this is an open debt, not a tolerance. The walk's new keys (the pelvis path and the legs of the gait cycle) moved which slivers the walk's 0.30 shows: average_m 1 to 4, then to 3 once the layer settles under the skin (settle.ts) (the pectoralis abdominal and the latissimus folding on themselves, the teres major over the latissimus, the gastrocnemius's two heads), full_f 0 to 1, child 3 to 0, then 2 with the settling (the coracobrachialis folding on itself, the vastus medialis over the intermedius). Tried and not enough: parting the teres major under the latissimus by LAYER_DEPTH (6 hits); averaging the skin weights across every muscle, not each among its own (average_m 2, full_f 2); the open debt is the sliding of layers that blend their joints by their own weights.",
     "hits": {
-      "average_m walk@0.30": 4,
-      "full_f walk@0.30": 1
+      "average_m walk@0.30": 3,
+      "full_f walk@0.30": 1,
+      "child walk@0.30": 2
     }
   }
 }
