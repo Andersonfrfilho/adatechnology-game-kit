@@ -500,7 +500,14 @@ const dodgeReachOf = (self: Skeleton, partner: Skeleton, guard: Float64Array, an
   const pose = new Float64Array(guard.length)
   // the dodge as the body plays it: from the guard, the feet planted and the weight kept over them (`plantFeet`)
   const planted = { times: [0, 1], last: pose }
+  const asked = new Float64Array(guard.length)
+  const slots = Object.keys(angles).map((name) => poseSlot(self, ...(name.split('.') as [string, string])))
   for (let k = 1; k < DODGE_SCALE_MAX; k += DODGE_SCALE_STEP) {
+    // never past a joint's range: the dodge goes as far as the first joint it moves reaches its limit, and no further
+    asked.set(guard)
+    addAngles(self, asked, angles, k)
+    poseSkeleton(self, asked, posed)
+    if (k > 1 && slots.some((slot) => slot >= 0 && posed.clamped[slot])) return k - DODGE_SCALE_STEP
     const poseAt = (t: number, out: Float64Array): number => {
       out.set(guard)
       if (t < 1) return 0
@@ -640,16 +647,18 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
       const dodge = DODGE[strike.dodge]
       const angles: Angles = { ...dodge.angles }
       for (const name of dodge.side) angles[name] = angles[name]! * side * leftwardSign(self, name, name.endsWith('twist'))
-      // the head is off the line by the time the fist is halfway there: a body that would react too late for that reads the set-up and goes early (anticipation)
+      // the head is off the line by the time the fist is halfway there
       const full = round(phases.throw + DODGE_BY * (phases.contact - phases.throw))
-      const start = Math.min(react, full - MOVE.dodge.ms / 1000)
+      // only a trained body reads the set-up and goes early (anticipation: mori2002, ripoll1995); an untrained one moves at its reaction, in place by the contact
+      const start = skill === 'trained' ? Math.min(react, full - MOVE.dodge.ms / 1000) : react
+      const inPlaceBy = skill === 'trained' ? full : inPlace(MOVE.dodge.ms)
       const back = phases.guard + RECOVER
       const reach = dodgeReachOf(self, partner, guardAtContact, angles, dodge.root, side, strike.target)
       labels.push({ t: round(start), angles: {}, label: strike.dodge })
       poseAt = (t, pose) => {
         const lids = samplePose(compiled, t, pose)
         // held until the fist is back in its guard: it comes back along the way it went
-        const w = reach * envelope(t, start, full, phases.guard, back)
+        const w = reach * envelope(t, start, inPlaceBy, phases.guard, back)
         addAngles(self, pose, angles, w)
         pose[0] = pose[0]! + side * dodge.root[0] * w
         pose[2] = pose[2]! + dodge.root[1] * w

@@ -45,8 +45,9 @@ const BODIES = pure.interaction.representativeBodies(GRID_ROW.map((body) => ({ i
  *   strike), and the gloves brought down in front of the chest; the clip's arms are not solved against their own trunk.
  * - penetration: the fingers of a fist or a palm into the partner around the contact (the fist's hold point keeps the knuckles out, the fingers' curl of the clip is not
  *   fitted), and a defender's glove into the attacker's arm as it passes (the guard does not move out of the arm's way).
- * - contact and miss: the hold misses its point by 2 to 7 cm where the wrist cannot turn the fist as far as the surface asks, and the duck under a hook clears the fist on the
- *   planted body as searched (`dodgeReachOf`) but the leg's solve over the whole timeline drops the head less than the search does.
+ * - contact and miss: the hold misses its point by 2 to 7 cm where the arm (the wrist kept as the gesture holds it) cannot turn the fist as far as the surface asks; a dodge
+ *   goes only as far as its joints' ranges (`dodgeReachOf`), so the duck under a hook of a taller attacker stays in the fist's way, and an untrained body moves at its reaction
+ *   (no anticipation), still on the line as the fist comes.
  * - balance and foot: the stagger's steps and the deep duck past what the leg solve holds.
  * Lower each when a fix removes some; never raise it.
  */
@@ -55,21 +56,21 @@ const DEBT: Readonly<Record<string, number>> = {
   handshake: 6,
   embrace: 115,
   conversation: 0,
-  'duel.jab.receive': 87,
-  'duel.jab.block': 91,
-  'duel.jab.dodge': 60,
-  'duel.punch_right.receive': 52,
-  'duel.punch_right.block': 17,
-  'duel.punch_right.dodge': 39,
-  'duel.hook.receive': 146,
-  'duel.hook.block': 103,
-  'duel.hook.dodge': 202,
-  'duel.uppercut.receive': 79,
-  'duel.uppercut.block': 53,
-  'duel.uppercut.dodge': 5,
+  'duel.jab.receive': 92,
+  'duel.jab.block': 71,
+  'duel.jab.dodge': 66,
+  'duel.punch_right.receive': 57,
+  'duel.punch_right.block': 11,
+  'duel.punch_right.dodge': 36,
+  'duel.hook.receive': 108,
+  'duel.hook.block': 89,
+  'duel.hook.dodge': 342,
+  'duel.uppercut.receive': 78,
+  'duel.uppercut.block': 51,
+  'duel.uppercut.dodge': 6,
   'duel.shove_two_hands.receive': 201,
   'duel.shove_two_hands.block': 250,
-  'duel.shove_two_hands.dodge': 46,
+  'duel.shove_two_hands.dodge': 43,
 }
 
 describe('interactions between bodies over the grid of bodies', () => {

@@ -1,3 +1,4 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -104,7 +105,8 @@ describe('mannequin area', () => {
     const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false })
     const module = createMannequinTestModule({ locale: 'en', child: CHILD_PRESET })
     expect(room.loadModule(module as never).problems).toEqual([])
-    expect(module.interactionIds).toEqual(['wave', 'handshake', 'embrace', 'conversation'])
+    // the social interactions, then each duel of the catalogue (an attack against each defence, "Luta" in the panel)
+    expect(module.interactionIds).toEqual(['wave', 'handshake', 'embrace', 'conversation', ...pure.interaction.DUEL_INTERACTIONS.map((entry) => entry.id)])
     // chosen while another area is open: nothing is laid
     room.openArea('another_area')
     module.selectInteraction('handshake', 'average_m', 'child')

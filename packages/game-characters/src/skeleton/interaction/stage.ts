@@ -233,6 +233,7 @@ const STRIKE_POINTS: Readonly<Record<HandSide, readonly number[]>> = {
 const ARM_SLOTS = (s: 'L' | 'R'): string[] => [`clavicle${s}.elevation`, `clavicle${s}.protraction`, `shoulder${s}.flexion`, `shoulder${s}.abduction`, `shoulder${s}.internalRotation`, `elbow${s}.flexion`, `forearm${s}.pronation`, `wrist${s}.flexion`, `wrist${s}.radialDeviation`]
 /** The trunk's posture is the gesture's (a body bends to a child in its own keys): the arms alone reach, so a solve never leans a trunk into the partner. */
 const TRUNK_SLOTS: readonly string[] = []
+// a strike keeps the gesture's wrist (the metacarpals in line with the forearm, the knuckles first): the shoulder, the elbow, the forearm's turn and the trunk aim the fist
 /** A strike aims with the trunk too: the spine turns and tips the few degrees that put the fist on the line (the arm alone, its swing in its cone, cannot cross the body's middle). */
 const STRIKE_TRUNK_SLOTS: readonly string[] = ['lumbar.twist', 'thoracic.twist']
 
@@ -927,11 +928,11 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
   const fingerShares = new Map<string, number>()
   const lids = new Float64Array(count)
   const solvers = all.map((p) => {
-    const make = (sides: readonly HandSide[], trunk: readonly string[] = TRUNK_SLOTS, avoid = ARM_POINTS): ReachSolver => {
-      const slots = [...sides.flatMap((side) => ARM_SLOTS(sideLetter(side))), ...trunk]
+    const make = (sides: readonly HandSide[], trunk: readonly string[] = TRUNK_SLOTS, avoid = ARM_POINTS, wrist = true): ReachSolver => {
+      const slots = [...sides.flatMap((side) => ARM_SLOTS(sideLetter(side)).filter((slot) => wrist || !slot.startsWith('wrist'))), ...trunk]
       return createReachSolver(p.skeleton, slots, p.points, sides.flatMap((side) => avoid[side]))
     }
-    return { right: make(['right']), left: make(['left']), both: make(['right', 'left']), strikeRight: make(['right'], STRIKE_TRUNK_SLOTS, STRIKE_POINTS), strikeLeft: make(['left'], STRIKE_TRUNK_SLOTS, STRIKE_POINTS) }
+    return { right: make(['right']), left: make(['left']), both: make(['right', 'left']), strikeRight: make(['right'], STRIKE_TRUNK_SLOTS, STRIKE_POINTS, false), strikeLeft: make(['left'], STRIKE_TRUNK_SLOTS, STRIKE_POINTS, false) }
   })
   const targets = new Float64Array(all[0]!.points.length * 3 * 4)
   const weights = new Float64Array(64)
