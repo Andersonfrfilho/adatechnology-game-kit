@@ -7,10 +7,11 @@ import { writeFileSync } from 'node:fs'
 import type { AnatomyAsset, AnatomyChainLink, AnatomyLayer, AnatomyPiece } from '../../../packages/game-characters-three/src/mannequin/anatomy/asset-types.ts'
 import type { GroupFrame, Landmarks } from './landmarks.ts'
 import { inFrame } from './landmarks.ts'
-import { centroid, dot, principalAxis, rotateAbout, sub } from './math.ts'
+import { centroid, dot, normalize, principalAxis, rotateAbout, sub, volumeOf } from './math.ts'
 import type { V3 } from './math.ts'
 import type { ObjMesh } from './obj.ts'
-import type { GroupId, MusclePart, Part } from './parts.ts'
+import type { GroupId, MusclePart, OrganId, OrganPart, Part } from './parts.ts'
+import { organOverlaps } from './overlap.ts'
 import { reduce } from './reduce.ts'
 import { separateFlush } from './separate.ts'
 
@@ -52,15 +53,17 @@ const recedeFromRim = (positions: Float64Array): void => {
   }
 }
 
-export const LAYER_BUDGET: Readonly<Record<AnatomyLayer, number>> = { bone: 28000, cartilage: 3000, muscle: 40000 }
+/** The organs' budget is the sum of each organ's own share (`OrganPart.triangles`, parts.ts): their meshes are far denser in some organs (the heart's wall, the diaphragm) than others. */
+export const LAYER_BUDGET: Readonly<Record<Exclude<AnatomyLayer, 'organ'>, number>> = { bone: 28000, cartilage: 3000, muscle: 40000 }
 /** No piece is reduced below this many triangles (or its own count, if smaller): a phalanx or a carpal keeps its shape. */
 const MIN_TRIANGLES = 48
 const QUANT = 65535
 
 export const SOURCE: AnatomyAsset['source'] = {
   database: 'BodyParts3D',
-  release: '4.0 (2013-06-19); 3.0 (2011-09-15) for the latissimus dorsi, the rectus abdominis, the masseter and the temporalis, which 4.0 does not have',
-  tree: 'PART-OF (bones and cartilages) and IS-A (muscles), polygon reduction rate 99 %',
+  release:
+    '4.0 (2013-06-19); 3.0 (2011-09-15) for the latissimus dorsi, the rectus abdominis, the masseter and the temporalis, and for the lungs\' lobes, the liver, the heart\'s wall, the jejunum and the ileum, which 4.0 does not have as closed surfaces',
+  tree: 'PART-OF (bones, cartilages and organs) and IS-A (muscles, the spleen), polygon reduction rate 99 %',
   url: 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html',
   license: 'CC BY 4.0',
   licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
@@ -85,7 +88,10 @@ const round = (value: number, digits = 6): number => Number(value.toFixed(digits
 const roundV = (v: V3): V3 => [round(v[0]), round(v[1]), round(v[2])]
 const finite = (values: readonly number[]): (number | null)[] => values.map((v) => (Number.isFinite(v) ? round(v) : null))
 
-const isMuscle = (part: Part): part is MusclePart => 'chain' in part
+/** A piece skinned between the groups of its chain: a muscle or an organ. */
+type Skinned = MusclePart | OrganPart
+const isSkinned = (part: Part): part is Skinned => 'chain' in part
+const isOrgan = (part: Part): part is OrganPart => part.layer === 'organ'
 
 /** The skeleton's tree over the groups: a group's parent is the group whose joint carries it. */
 const PARENT: Readonly<Partial<Record<GroupId, GroupId>>> = {
@@ -117,11 +123,12 @@ const AXIAL: ReadonlySet<GroupId> = new Set(['pelvis', 'lumbar', 'thorax', 'neck
  * and the vertex passing to the next group over BLEND each side of the joint. The abdominal wall and the back's long muscles lie far from the vertebral bodies, so the nearest bone
  * would not tell their levels apart; the spine's joints along the muscle do.
  */
-const axisSharesOf = (points: readonly V3[], chain: readonly GroupId[], landmarks: Landmarks): Skin[] => {
+const axisSharesOf = (points: readonly V3[], chain: readonly GroupId[], landmarks: Landmarks, alongSpine: boolean): Skin[] => {
   const joints = chain.slice(1).map((g, k) => jointBetween(landmarks, chain[k]!, g))
   const centre = centroid(points)
   const hint: V3 = joints.length > 1 ? sub(joints[joints.length - 1]!, joints[0]!) : sub(joints[0]!, landmarks.frames[chain[0]!].origin)
-  const axis = principalAxis(points, hint)
+  // an organ's level is its height along the spine (the liver and the transverse colon lie across it, their own long axis would cross the joints out of order)
+  const axis = alongSpine ? normalize(hint) : principalAxis(points, hint)
   const at = joints.map((j) => dot(sub(j, centre), axis))
   for (let k = 1; k < at.length; k++) if (at[k]! < at[k - 1]!) throw new Error(`muscle over ${chain.join('-')}: its joints do not follow each other along it`)
   return points.map((p): Skin => {
@@ -195,10 +202,12 @@ const smoothSkins = (points: readonly V3[], skins: readonly Skin[], groups: numb
     return weights[second]! > 0 ? [first, second, weights[second]! / sum] : [first, first, 0]
   })
 }
-const sharesOf = (positions: Float64Array, chain: readonly GroupId[], landmarks: Landmarks, clouds: ReadonlyMap<GroupId, readonly V3[]>): Skin[] => {
+const sharesOf = (positions: Float64Array, chain: readonly GroupId[], landmarks: Landmarks, clouds: ReadonlyMap<GroupId, readonly V3[]>, organ: boolean): Skin[] => {
   const points: V3[] = []
   for (let i = 0; i < positions.length; i += 3) points.push([positions[i]!, positions[i + 1]!, positions[i + 2]!])
-  const skins = chain.every((g) => AXIAL.has(g)) ? axisSharesOf(points, chain, landmarks) : nearestSharesOf(points, chain, clouds)
+  // a piece of one group (the brain in the skull, the heart and the lungs in the thorax, the bladder in the pelvis) moves with it alone
+  if (chain.length === 1) return points.map((): Skin => [0, 0, 0])
+  const skins = chain.every((g) => AXIAL.has(g)) ? axisSharesOf(points, chain, landmarks, organ) : nearestSharesOf(points, chain, clouds)
   return smoothSkins(points, skins, chain.length)
 }
 /** The rigid change from the coordinates of frame `from` to those of frame `to`. */
@@ -218,12 +227,21 @@ const turnForearm = (positions: Float64Array, landmarks: Landmarks): void => {
 }
 const FOREARM = /^(ulna|radius|hand)$/
 
-export type PackInput = { readonly parts: readonly Part[]; readonly pieces: ReadonlyMap<string, ObjMesh>; readonly landmarks: Landmarks; readonly out: string }
+export type PackInput = {
+  readonly parts: readonly Part[]
+  readonly pieces: ReadonlyMap<string, ObjMesh>
+  readonly landmarks: Landmarks
+  /** What ICRP 89 weighs of each organ, on the BodyParts3D man (cubic metres, cli.ts). */
+  readonly organVolumes: Partial<Record<OrganId, number>>
+  readonly out: string
+  /** The asset's sources and attribution (default BodyParts3D's alone). */
+  readonly source?: AnatomyAsset['source']
+}
 
-export const packAsset = async ({ parts, pieces, landmarks, out }: PackInput) => {
+export const packAsset = async ({ parts, pieces, landmarks, organVolumes, out, source = SOURCE }: PackInput) => {
   const layers = [...new Set(parts.map((p) => p.layer))]
   const quota = new Map(
-    layers.map((layer) => {
+    layers.filter((layer): layer is Exclude<AnatomyLayer, 'organ'> => layer !== 'organ').map((layer) => {
       const own = parts.filter((p) => p.layer === layer)
       return [layer, budgetOf(own.map((p) => ({ triangles: pieces.get(p.id)!.indices.length / 3, copies: p.sided ? 2 : 1 })), LAYER_BUDGET[layer])]
     }),
@@ -242,20 +260,39 @@ export const packAsset = async ({ parts, pieces, landmarks, out }: PackInput) =>
     const source = Float64Array.from(landmarks.moved.get(part.id) ?? pieces.get(part.id)!.positions)
     if (part.sided) keepOffMidline(source)
     if (part.id.startsWith('disc_')) recedeFromRim(source)
-    if (isMuscle(part) && part.chain.some((g) => FOREARM.test(g))) turnForearm(source, landmarks)
+    if (isSkinned(part) && part.chain.some((g) => FOREARM.test(g))) turnForearm(source, landmarks)
     return source
+  }
+  const trianglesOf = (part: Part): number => {
+    const own = pieces.get(part.id)!.indices.length / 3
+    return isOrgan(part) ? Math.min(own, part.triangles) : quota.get(part.layer as Exclude<AnatomyLayer, 'organ'>)!(own)
   }
   // the muscles are reduced where they lie, all of them before any is written: the faces of one lying flush on another's are parted first (separate.ts)
   const muscles = new Map<string, Awaited<ReturnType<typeof reduce>>>()
-  for (const part of parts) if (isMuscle(part)) muscles.set(part.id, await reduce(sourceOf(part), pieces.get(part.id)!.indices, quota.get(part.layer)!(pieces.get(part.id)!.indices.length / 3)))
-  const parted = separateFlush([...muscles.values()])
+  for (const part of parts) if (part.layer === 'muscle') muscles.set(part.id, await reduce(sourceOf(part), pieces.get(part.id)!.indices, trianglesOf(part)))
+  const parted = separateFlush(parts.filter((p) => p.layer === 'muscle').map((p) => muscles.get(p.id)!))
+  // the organs are reduced only after the bones and the muscles: meshoptimizer 0.18's WebAssembly simplifier gives a piece a slightly different result (0.15 mm on the
+  // frontal) depending on the calls made before it, so reducing the organs first moved the skull the skeleton's skin ledger measures; this order keeps every earlier piece as it was
+  let partedOrgans: ReturnType<typeof separateFlush> | undefined
+  let sourceOverlapsMm: ReturnType<typeof organOverlaps> = {}
+  const reduceOrgans = async (): Promise<void> => {
+    const organs = parts.filter(isOrgan)
+    for (const part of organs) muscles.set(part.id, await reduce(sourceOf(part), pieces.get(part.id)!.indices, trianglesOf(part)))
+    partedOrgans = separateFlush(organs.map((p) => muscles.get(p.id)!))
+    const byOrgan = new Map<string, Awaited<ReturnType<typeof reduce>>[]>()
+    for (const p of organs) byOrgan.set(p.organ, [...(byOrgan.get(p.organ) ?? []), muscles.get(p.id)!])
+    sourceOverlapsMm = organOverlaps(byOrgan)
+  }
   const chunks: Uint8Array[] = []
   let offset = 0
   const written: AnatomyPiece[] = []
+  /** The volume of each organ's drawn pieces as reduced, on the BodyParts3D man: with `organVolumes`, the share of the weighed organ the drawn surface encloses. */
+  const drawnVolumes: Partial<Record<OrganId, number>> = {}
   for (const part of parts) {
     const mesh = pieces.get(part.id)!
     const frame: GroupFrame = landmarks.frames[part.group]
-    const muscle = isMuscle(part) ? part : undefined
+    const muscle = isSkinned(part) ? part : undefined
+    if (isOrgan(part) && !muscles.has(part.id)) await reduceOrgans()
     const source = muscle ? new Float64Array(0) : sourceOf(part)
     // a muscle is reduced where it lies (its shares are measured on the kept vertices), a bone in its frame
     const toLocal = (world: Float64Array): Float64Array => {
@@ -263,8 +300,8 @@ export const packAsset = async ({ parts, pieces, landmarks, out }: PackInput) =>
       for (let i = 0; i < world.length / 3; i++) local.set(inFrame(frame, [world[i * 3]!, world[i * 3 + 1]!, world[i * 3 + 2]!]), i * 3)
       return local
     }
-    const kept = muscle ? muscles.get(part.id)! : await reduce(toLocal(source), mesh.indices, quota.get(part.layer)!(mesh.indices.length / 3))
-    const shares = muscle ? sharesOf(kept.positions, muscle.chain, landmarks, clouds) : undefined
+    const kept = muscle ? muscles.get(part.id)! : await reduce(toLocal(source), mesh.indices, trianglesOf(part))
+    const shares = muscle ? sharesOf(kept.positions, muscle.chain, landmarks, clouds, isOrgan(part)) : undefined
     const reduced = muscle ? { positions: toLocal(kept.positions), indices: kept.indices } : kept
     const vertices = reduced.positions.length / 3
     if (vertices > 65535) throw new Error(`${part.id}: ${vertices} vertices, over 16-bit indices`)
@@ -297,12 +334,29 @@ export const packAsset = async ({ parts, pieces, landmarks, out }: PackInput) =>
       bytes += packed.byteLength
       chain = muscle.chain.slice(1).map((g) => linkOf(g, frame, landmarks.frames[g]))
     }
-    written.push({ id: part.id, name: mesh.name, conceptId: mesh.conceptId, file: part.file, group: part.group, layer: part.layer, sided: part.sided, vertices, triangles: indices.length / 3, min: box[0], max: box[1], offset, ...(chain ? { chain } : {}) })
+    written.push({
+      id: part.id,
+      name: mesh.name,
+      conceptId: mesh.conceptId,
+      file: part.file,
+      group: part.group,
+      layer: part.layer,
+      sided: part.sided,
+      vertices,
+      triangles: indices.length / 3,
+      min: box[0],
+      max: box[1],
+      offset,
+      ...(chain ? { chain } : {}),
+      ...(isOrgan(part) ? { organ: part.organ } : {}),
+      ...(isOrgan(part) && part.sex ? { sex: part.sex } : {}),
+    })
+    if (isOrgan(part) && organVolumes[part.organ] !== undefined) drawnVolumes[part.organ] = (drawnVolumes[part.organ] ?? 0) + volumeOf(kept.positions, kept.indices)
     offset += bytes
   }
   const data = Buffer.concat(chunks)
   const groups = Object.fromEntries(
-    [...new Set(parts.flatMap((p) => (isMuscle(p) ? p.chain : [p.group])))].map((id) => {
+    [...new Set(parts.flatMap((p) => (isSkinned(p) ? p.chain : [p.group])))].map((id) => {
       const frame = landmarks.frames[id]
       return [
         id,
@@ -314,12 +368,19 @@ export const packAsset = async ({ parts, pieces, landmarks, out }: PackInput) =>
       ]
     }),
   )
-  const asset: AnatomyAsset = { version: 1, source: SOURCE, groups, pieces: written, bytes: data.byteLength }
+  const organs = Object.fromEntries(
+    Object.entries(drawnVolumes).map(([organ, drawn]) => {
+      const weighed = organVolumes[organ as OrganId]
+      if (!weighed || !(drawn > 0)) throw new Error(`${organ}: no volume measured (${weighed}, drawn ${drawn})`)
+      return [organ, { sourceVolume: round(weighed, 9), drawnVolume: round(drawn, 9) }]
+    }),
+  )
+  const asset: AnatomyAsset = { version: 1, source, groups, pieces: written, organs, organOverlapsMm: sourceOverlapsMm, bytes: data.byteLength }
   writeFileSync(
     out,
     [
       '// GENERATED by tools/anatomy-asset (node tools/anatomy-asset/src/cli.ts --source <BodyParts3D folder>). Do not edit.',
-      `// ${SOURCE.attribution} (${SOURCE.licenseUrl}). Changes: pieces selected, reduced to a triangle budget, moved into the frames of the skeleton's groups and quantized to 16 bits.`,
+      `// ${source.attribution} (${source.licenseUrl}). Changes: pieces selected, reduced to a triangle budget, moved into the frames of the skeleton's groups and quantized to 16 bits.`,
       "import type { AnatomyAsset } from './asset-types'",
       '',
       `export const ANATOMY_ASSET: AnatomyAsset = ${JSON.stringify(asset)}`,
@@ -333,6 +394,8 @@ export const packAsset = async ({ parts, pieces, landmarks, out }: PackInput) =>
     report: {
       pieces: written.length,
       flushMusclePairsParted: parted,
+      flushOrganPairsParted: partedOrgans,
+      sourceOverlapsMm,
       triangles: written.reduce((sum, p) => sum + p.triangles, 0),
       drawnTriangles: drawn,
       bytes: data.byteLength,

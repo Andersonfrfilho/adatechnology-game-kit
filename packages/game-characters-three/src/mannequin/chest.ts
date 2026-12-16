@@ -1,6 +1,6 @@
 import type { skeleton as pure } from '@adatechnology/game-characters'
 
-import { ringPoint } from './loft'
+import { ringPoint, smooth } from './loft'
 import type { Ring } from './loft'
 
 /**
@@ -29,6 +29,61 @@ export const quarterOutline = (ring: Ring, n: number): [number, number][] => {
   const out: [number, number][] = []
   for (let q = 0; q < 4; q++) {
     const pts = Array.from({ length: FINE + 1 }, (_, i) => ringPoint(ring, ((q + i / FINE) * Math.PI) / 2))
+    const cum = [0]
+    for (let i = 1; i <= FINE; i++) cum.push(cum[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]))
+    for (let s = 0; s < quarter; s++) {
+      const target = (s / quarter) * cum[FINE]!
+      let i = 0
+      while (i < FINE - 1 && cum[i + 1]! < target) i++
+      const t = (target - cum[i]!) / (cum[i + 1]! - cum[i]! || 1)
+      out.push([pts[i]![0] + (pts[i + 1]![0] - pts[i]![0]) * t, pts[i]![1] + (pts[i + 1]![1] - pts[i]![1]) * t])
+    }
+  }
+  return out
+}
+
+/** The farthest point along the ray from (cx, cz) at angle `a` (sin to x, cos to z, as `ringPoint`) where it leaves the closed outline, or 0 when it misses it. */
+const reach = (outline: readonly (readonly [number, number])[], cx: number, cz: number, a: number): number => {
+  const dx = Math.sin(a)
+  const dz = Math.cos(a)
+  let far = 0
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [x1, z1] = outline[j]!
+    const [x2, z2] = outline[i]!
+    const ex = x2 - x1
+    const ez = z2 - z1
+    const det = dx * -ez - dz * -ex
+    if (Math.abs(det) < 1e-12) continue
+    const ox = x1 - cx
+    const oz = z1 - cz
+    const t = (ox * -ez - oz * -ex) / det
+    const u = (dx * oz - dz * ox) / det
+    if (t > far && u >= 0 && u <= 1) far = t
+  }
+  return far
+}
+
+/**
+ * The outline of `outer` grown smoothly over `inner` (both closed, about `outer`'s centre): along each direction from the centre the farther of the two, by a smooth maximum of
+ * width `soft` (metres), so where `inner` comes out of `outer` the two run into each other by a fillet, not a crease. Resampled like `quarterOutline` (each quarter at equal
+ * steps of length, from the front), so it lofts against the rings above and below it vertex for vertex. Within `open` radians of the front `inner` is let out by degrees (none at
+ * the front, all of it `open` further round): there `outer` stays as it is.
+ */
+export const unionOutline = (outer: Ring, inner: readonly (readonly [number, number])[], n: number, soft: number, open = 0): [number, number][] => {
+  const own = quarterOutline(outer, n)
+  const cx = outer.cx ?? 0
+  const cz = outer.cz ?? 0
+  const quarter = n / 4
+  const out: [number, number][] = []
+  for (let q = 0; q < 4; q++) {
+    const pts = Array.from({ length: FINE + 1 }, (_, i): [number, number] => {
+      const a = ((q + i / FINE) * Math.PI) / 2
+      const r1 = reach(own, cx, cz, a)
+      const fromFront = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))
+      const r2 = reach(inner, cx, cz, a) * (open > 0 ? smooth((fromFront - open) / open) : 1)
+      const r = (r1 + r2 + Math.sqrt((r1 - r2) ** 2 + soft * soft)) / 2 - soft / 2
+      return [cx + r * Math.sin(a), cz + r * Math.cos(a)]
+    })
     const cum = [0]
     for (let i = 1; i <= FINE; i++) cum.push(cum[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]))
     for (let s = 0; s < quarter; s++) {
@@ -97,7 +152,8 @@ export const shapeChest = (rings: readonly Ring[], n: number, shaping: ChestShap
     const cz = ring.cz ?? 0
     const half = ring.depth / 2
     const keep = 1 - Math.min(half, recess(ring.y)) / half
-    const points = quarterOutline(ring, n).map(([x, z]): [number, number] => [x, z > cz ? cz + (z - cz) * keep : z])
+    // a ring already drawn as an outline (the trunk grown over the neck, mannequin.ts) keeps it
+    const points = (ring.outline ?? quarterOutline(ring, n)).map(([x, z]): [number, number] => [x, z > cz ? cz + (z - cz) * keep : z])
     const arc = new Array<number>(n).fill(0)
     for (let k = 1; k <= n / 4; k++) arc[k] = arc[k - 1]! + Math.hypot(points[k]![0] - points[k - 1]![0], points[k]![1] - points[k - 1]![1])
     for (let k = n - 1; k >= (3 * n) / 4; k--) {

@@ -2,7 +2,7 @@ import { muscleScaleOf } from '@adatechnology/game-characters'
 import type { skeleton as pure } from '@adatechnology/game-characters'
 
 import type { THREE_NS, Three } from '../../three'
-import type { AnatomyChainLink } from './asset-types'
+import type { AnatomyChainLink, AnatomyPiece } from './asset-types'
 import type { AnatomyMeshInfo, AnatomyPieceInfo, LoadedAnatomy } from './build'
 import { placeInto, registerGroups } from './register'
 import type { GroupMap } from './register'
@@ -24,6 +24,37 @@ export type MusclesBuilt = {
   setVisible(visible: boolean): void
   /** Moves the vertices with the posed skeleton (only while shown): no allocation, no Math.hypot, no Vector3 calls. */
   follow(posed: pure.PosedSkeleton): void
+  /** Moves the rest points by `depth` times the layer's breathing offsets (the organs' lungs and diaphragm; nothing for the muscles). Not per frame: once per change. */
+  setBreath(depth: number): void
+}
+
+/** A piece placed on the body at rest, before it is skinned: its rest points (`rest`, the body's frame) and, per vertex, its two groups and the second's weight. */
+export type PlacedPiece = {
+  readonly piece: AnatomyPiece
+  readonly rest: Float32Array
+  readonly triangles: Uint16Array
+  readonly first: Uint8Array
+  readonly second: Uint8Array
+  readonly weight: Float32Array
+}
+
+/** What makes a layer of pieces skinned to the joints (the muscles, the organs): the maps that place it and what it does with its pieces once placed. */
+export type SkinnedLayer = {
+  readonly layer: 'muscle' | 'organ'
+  readonly maps: Readonly<Record<string, GroupMap>>
+  /** Whether a piece is drawn on this body (an organ of the other sex is not). */
+  readonly include?: (piece: AnatomyPiece) => boolean
+  /** Changes the placed rest points before they are skinned (the organs' scale to their reference mass). */
+  readonly adjust?: (placed: readonly PlacedPiece[]) => void
+  /**
+   * Puts back what parting the flush sheets changed (after `separateSheets`, before the mesh is made): the organs' volumes to their reference mass, since the face behind goes 2 mm
+   * into its organ. `positions` are the parted rest points of the whole layer, `pieces` the triangles of each piece in `indices`.
+   */
+  readonly refit?: (positions: Float32Array, indices: readonly number[], pieces: readonly AnatomyPieceInfo[]) => void
+  /** A colour per piece, as a vertex colour (linear RGB): the organs' tissues in one draw. */
+  readonly colorOf?: (piece: AnatomyPiece) => readonly [number, number, number]
+  /** Per piece, the offset of each rest point at a full breath (metres, the body's frame), or nothing. */
+  readonly breathOf?: (placed: PlacedPiece) => Float32Array | undefined
 }
 
 const QUANT = 65535
@@ -45,9 +76,13 @@ const rightOf = (joint: string): string => (joint.endsWith('L') ? `${joint.slice
  */
 const skinJointOf = (group: string, map: GroupMap): string => (group === 'radius' ? 'forearmL' : map.joint)
 
-export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy): MusclesBuilt => {
+export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy): MusclesBuilt =>
+  buildSkinned(THREE, skeleton, root, material, loaded, { layer: 'muscle', maps: registerGroups(skeleton, loaded.asset, muscleScaleOf(skeleton.measures)) })
+
+/** A layer of pieces skinned to the joints, one mesh for the body (the muscles above; the organs, organs.ts). */
+export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy, spec: SkinnedLayer): MusclesBuilt => {
   const { asset, data } = loaded
-  const maps = registerGroups(skeleton, asset, muscleScaleOf(skeleton.measures))
+  const { maps, layer } = spec
   const { index, reference } = skeleton
   const jointIndex = (joint: string): number => {
     const i = index.get(joint)
@@ -59,9 +94,13 @@ export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
   const jointA: number[] = []
   const jointB: number[] = []
   const weights: number[] = []
+  const colors: number[] = []
+  const breaths: number[] = []
+  let breathes = false
   const pieces: AnatomyPieceInfo[] = []
   const owner: number[] = []
   const depths: number[] = []
+  const placedPieces: PlacedPiece[] = []
   const placed = new Float32Array(6)
   const coords = new Float64Array(3)
   /** A point of the first group's frame in the frame of the chain's link (or the first group's own). */
@@ -78,9 +117,10 @@ export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
     coords[2] = r[6]! * a + r[7]! * t + r[8]! * f + link.offset[2]
   }
   for (const piece of asset.pieces) {
-    if (piece.layer !== 'muscle') continue
+    if (piece.layer !== layer || (spec.include && !spec.include(piece))) continue
     const chain = piece.chain
-    if (!chain || chain.length === 0) throw new Error(`anatomy: muscle "${piece.id}" has no chain`)
+    // a muscle spans two groups at least; an organ may stay in one (the brain in the skull)
+    if (!chain || (layer === 'muscle' && chain.length === 0)) throw new Error(`anatomy: ${layer} "${piece.id}" has no chain`)
     const groups = [piece.group, ...chain.map((link) => link.group)]
     const links: readonly (AnatomyChainLink | undefined)[] = [undefined, ...chain]
     const groupMaps = groups.map((g) => {
@@ -112,6 +152,16 @@ export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
       second[v] = kb
       weight[v] = w
     }
+    placedPieces.push({ piece, rest, triangles, first, second, weight })
+  }
+  spec.adjust?.(placedPieces)
+  for (const placedPiece of placedPieces) {
+    const { piece, rest, triangles, first, second, weight } = placedPiece
+    const groups = [piece.group, ...(piece.chain ?? []).map((link) => link.group)]
+    const groupMaps = groups.map((g) => maps[g]!)
+    const color = spec.colorOf?.(piece)
+    const breath = spec.breathOf?.(placedPiece)
+    if (breath) breathes = true
     const sides: readonly ('L' | 'R')[] = piece.sided ? ['L', 'R'] : ['L']
     for (const side of sides) {
       const mirror = side === 'R' ? -1 : 1
@@ -126,6 +176,8 @@ export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
         jointB.push(joints[second[v]!]!)
         weights.push(weight[v]!)
         owner.push(depths.length)
+        if (color) colors.push(color[0], color[1], color[2])
+        breaths.push(breath ? breath[v * 3]! * mirror : 0, breath ? breath[v * 3 + 1]! : 0, breath ? breath[v * 3 + 2]! : 0)
       }
       depths.push(LAYER_DEPTH[piece.id] ?? Number.NaN)
       const start = indices.length
@@ -146,23 +198,28 @@ export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
   })
   centroids.forEach((sum, k) => (centroids[k] = sum / counts[Math.floor(k / 3)]!))
   separateSheets({ positions: parted, indices, owner, centroids, depths })
+  spec.refit?.(parted, indices, pieces)
   const geometry = new THREE.BufferGeometry()
   const position = new THREE.Float32BufferAttribute(parted, 3)
   position.setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('position', position)
   geometry.setIndex(positions.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(indices, 1) : new THREE.Uint16BufferAttribute(indices, 1))
+  if (spec.colorOf) geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
   geometry.computeVertexNormals()
   const normal = geometry.getAttribute('normal') as THREE_NS.BufferAttribute | undefined
-  if (!normal) throw new Error('anatomy: the muscles have no normals')
+  if (!normal) throw new Error(`anatomy: the ${layer} layer has no normals`)
   normal.setUsage(THREE.DynamicDrawUsage)
   const restPositions = Float32Array.from(position.array as Float32Array)
+  /** The rest points with no breath, and each one's offset at a full breath (only for a layer that breathes). */
+  const basePositions = breathes ? Float32Array.from(restPositions) : undefined
+  const breathOffsets = breathes ? Float32Array.from(breaths) : undefined
   const restNormals = Float32Array.from(normal.array as Float32Array)
   const a = Uint16Array.from(jointA)
   const b = Uint16Array.from(jointB)
   const w = Float32Array.from(weights)
   const mesh = new THREE.Mesh(geometry, material)
-  mesh.name = 'muscle:body'
-  mesh.userData.anatomy = { joint: 'body', layer: 'muscle', pieces } satisfies AnatomyMeshInfo
+  mesh.name = `${layer}:body`
+  mesh.userData.anatomy = { joint: 'body', layer, pieces } satisfies AnatomyMeshInfo
   // the vertices move with the pose anywhere about the body: the rest bounds do not hold them, and one mesh for the body is never worth culling apart from it
   mesh.frustumCulled = false
   root.add(mesh)
@@ -178,6 +235,10 @@ export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
     setVisible(shown) {
       visible = shown
       mesh.visible = shown
+    },
+    setBreath(depth) {
+      if (!basePositions || !breathOffsets) return
+      for (let i = 0; i < restPositions.length; i++) restPositions[i] = basePositions[i]! + breathOffsets[i]! * depth
     },
     follow(posed) {
       if (!visible) return

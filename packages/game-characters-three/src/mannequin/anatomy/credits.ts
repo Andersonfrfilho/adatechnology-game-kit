@@ -10,3 +10,6 @@ export const ANATOMY_CREDITS = {
   source: 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html',
   changes: 'Pieces selected from release 4.0 (PART-OF tree, 99 % reduction), reduced to a triangle budget, quantized and registered on each body by its joints and measures.',
 } as const
+
+/** Shown when the organ level displays meshes derived from the Visible Human data. */
+export const HRA_ANATOMY_CREDIT = 'Human Reference Atlas (HuBMAP), Visible Human Project (NLM), CC BY 4.0. Meshes adapted for the mannequin.'
