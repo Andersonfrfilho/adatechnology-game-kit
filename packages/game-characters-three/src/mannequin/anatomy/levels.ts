@@ -7,6 +7,8 @@ import { buildAnatomy } from './build'
 import type { AnatomyBuilt } from './build'
 import type { LoadedAnatomy } from './build'
 import { loadAnatomy, loadedAnatomy } from './load'
+import { buildMuscles } from './muscles'
+import type { MusclesBuilt } from './muscles'
 
 /** The layers of the asset each flag of a level shows: the skeleton is the bones and their cartilages (intervertebral discs, costal cartilages). */
 const LAYERS_OF = { bones: ['bone', 'cartilage'] } as const satisfies Readonly<Record<string, readonly AnatomyLayer[]>>
@@ -28,19 +30,30 @@ export type AnatomyLevels = {
 export const createAnatomyLevels = (THREE: Three, skeleton: pure.Skeleton, nodes: ReadonlyMap<string, THREE_NS.Object3D>, material: (layer: AnatomyLayer) => THREE_NS.Material): AnatomyLevels => {
   let current: BodyLevel | undefined
   let bones: AnatomyBuilt | undefined
+  let muscles: MusclesBuilt | undefined
   let pending: Promise<void> = Promise.resolve()
   let disposed = false
-  const apply = (): void => bones?.setVisible(current?.bones ?? false)
+  const apply = (): void => {
+    bones?.setVisible(current?.bones ?? false)
+    muscles?.setVisible(current?.muscles ?? false)
+  }
+  /** The muscles' one mesh goes where the joints' nodes are (they are children of the mannequin's root): its vertices are moved to the posed joints in that frame. */
+  const rootOf = (): THREE_NS.Object3D => {
+    const parent = nodes.get('pelvis')?.parent
+    if (!parent) throw new Error('anatomy: the joints\' nodes have no parent')
+    return parent
+  }
+  const build = (loaded: LoadedAnatomy): void => {
+    if (disposed || !current) return
+    if (current.bones && !bones) bones = buildAnatomy(THREE, skeleton, nodes, { bone: material('bone'), cartilage: material('cartilage'), muscle: material('muscle') }, loaded, LAYERS_OF.bones)
+    if (current.muscles && !muscles) muscles = buildMuscles(THREE, skeleton, rootOf(), material('muscle'), loaded)
+    apply()
+  }
   return {
     show(level) {
       current = level
       apply()
-      if (level.bones && !bones) {
-        const build = (loaded: LoadedAnatomy): void => {
-          if (disposed || bones) return
-          bones = buildAnatomy(THREE, skeleton, nodes, { bone: material('bone'), cartilage: material('cartilage') }, loaded, LAYERS_OF.bones)
-          apply()
-        }
+      if ((level.bones && !bones) || (level.muscles && !muscles)) {
         const now = loadedAnatomy()
         if (now) build(now)
         else pending = loadAnatomy().then(build)
@@ -49,6 +62,7 @@ export const createAnatomyLevels = (THREE: Three, skeleton: pure.Skeleton, nodes
     ready: () => pending,
     follow(posed) {
       if (bones) bones.follow(posed)
+      if (muscles) muscles.follow(posed)
     },
     dispose() {
       disposed = true

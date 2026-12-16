@@ -1,4 +1,5 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
+import type { MuscleRegion } from '@adatechnology/game-characters'
 
 import type { AnatomyAsset, AnatomyGroup, AnatomyProfile, V3 } from './asset-types'
 
@@ -94,7 +95,11 @@ export const placePoint = (map: GroupMap, p: V3): V3 => {
 const FINGERS = ['index', 'middle', 'ring', 'little'] as const
 
 /** The map of every group of the asset on a body (the left side; a sided piece's right twin is the mirror). */
-export const registerGroups = (skeleton: pure.Skeleton, asset: AnatomyAsset): Readonly<Record<string, GroupMap>> => {
+/**
+ * `muscle`: the maps of the muscles, not of the bones: across and through each limb the bone ends' ratio times the body's muscle factor of the limb (muscleScaleOf: sex, age,
+ * muscularity), never more than the limb's skin over BodyParts3D's: a strong arm's muscles are thicker about the same humerus, an old leg's thinner, a fat body's stay under the fat.
+ */
+export const registerGroups = (skeleton: pure.Skeleton, asset: AnatomyAsset, muscle?: Readonly<Record<MuscleRegion, number>>): Readonly<Record<string, GroupMap>> => {
   const { reference, endOffset, axis, index, measures: m } = skeleton
   const S = m.sections
   const at = (id: string): V3 => {
@@ -135,8 +140,9 @@ export const registerGroups = (skeleton: pure.Skeleton, asset: AnatomyAsset): Re
    * length (the limb's sections, `sections.<limb>`, on each side of the bone): a slender limb keeps its bones inside it. `round` takes the smaller of the section's breadth and depth
    * on both axes (the forearm, whose section axes turn with the hand).
    */
-  const longBone = (id: string, joint: string, from: string, to: string, hinge: string, proximal: number, distal: number, limb: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, round = false): GroupMap => {
-    const bone = (t: number): number => knotAt([[0, proximal / ref(id, 'proximal')], [1, distal / ref(id, 'distal')]], t)
+  const longBone = (id: string, joint: string, from: string, to: string, hinge: string, proximal: number, distal: number, limb: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, round = false, region?: MuscleRegion): GroupMap => {
+    const thick = region && muscle ? muscle[region] : 1
+    const bone = (t: number): number => thick * knotAt([[0, proximal / ref(id, 'proximal')], [1, distal / ref(id, 'distal')]], t)
     const profile = group(id).profile!
     const stations = Object.values(limb).sort((p, q) => p.at - q.at)
     const half = (key: 'breadth' | 'depth', t: number): number => knotAt(stations.map((s) => [s.at, (round ? Math.min(s.breadth, s.depth) : s[key]) / 2] as const), t)
@@ -226,7 +232,7 @@ export const registerGroups = (skeleton: pure.Skeleton, asset: AnatomyAsset): Re
     return { ...map, forward_: { pos: map.forward_.pos, neg: up } }
   })()
   const J = S.joints
-  const forearm = (id: string): GroupMap => longBone(id, 'elbowL', 'elbowL', 'wristL', 'elbowL', J.elbow, J.wrist, S.forearm, true)
+  const forearm = (id: string): GroupMap => longBone(id, 'elbowL', 'elbowL', 'wristL', 'elbowL', J.elbow, J.wrist, S.forearm, true, 'forearm')
   return {
     pelvis: trunk('pelvis', 'pelvis', at('pelvis'), at('lumbar'), ['hips', 'iliacCrest', 'waist'], at('hipL')[0] / (ref('pelvis', 'hipSpacing') / 2)),
     lumbar: trunk('lumbar', 'lumbar', at('lumbar'), at('thoracic'), ['iliacCrest', 'waist', 'underbust']),
@@ -239,7 +245,7 @@ export const registerGroups = (skeleton: pure.Skeleton, asset: AnatomyAsset): Re
     })(),
     skull,
     mandible: { ...skull, joint: 'jaw' },
-    humerus: longBone('humerus', 'shoulderL', 'shoulderL', 'elbowL', 'elbowL', J.shoulder, J.elbow, S.upperArm),
+    humerus: longBone('humerus', 'shoulderL', 'shoulderL', 'elbowL', 'elbowL', J.shoulder, J.elbow, S.upperArm, false, 'upperArm'),
     ulna: forearm('ulna'),
     radius: forearm('radius'),
     hand: between('hand', 'wristL', at('wristL'), at('middleMCPL'), handAcross, { across_: constant(handRatio), forward_: constant(handRatio) }),
@@ -247,8 +253,8 @@ export const registerGroups = (skeleton: pure.Skeleton, asset: AnatomyAsset): Re
     thumbProximal: thumb('thumbProximal', 'thumbMCP', at('thumbIPL')),
     thumbDistal: thumb('thumbDistal', 'thumbIP', tipOf('thumbIPL')),
     ...fingerMaps,
-    femur: longBone('femur', 'hipL', 'hipL', 'kneeL', 'kneeL', J.hip, J.knee, S.thigh),
-    shank: longBone('shank', 'kneeL', 'kneeL', 'ankleL', 'kneeL', J.knee, J.ankle, S.shank),
+    femur: longBone('femur', 'hipL', 'hipL', 'kneeL', 'kneeL', J.hip, J.knee, S.thigh, false, 'thigh'),
+    shank: longBone('shank', 'kneeL', 'kneeL', 'ankleL', 'kneeL', J.knee, J.ankle, S.shank, false, 'shank'),
     foot,
     toes: between('toes', 'toesL', at('toesL'), tipOf('toesL'), [1, 0, 0], footScales),
   }

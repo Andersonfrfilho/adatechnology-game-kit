@@ -29,8 +29,9 @@ describe('mannequin apply allocates nothing per frame', () => {
   it.each(['child', 'average_f', 'full_m', 'short_f', 'tall_m', 'teen_m', 'elder_f', 'android_m', 'gynoid_f', 'weak_f'].map((id) => [id, GRID_ROW.find((body) => body.id === id)!] as const))('"%s"', async (_id, body) => {
     const skeleton = buildSkeleton(mannequinMeasuresOf(body))
     const mannequin = createMannequin(skeleton, { THREE })
-    // the bones are children of the joint nodes (the radius of a pivot the forearm's pronation turns): the level adds meshes, and `apply` writes only the nodes and the pivots
-    mannequin.setLevel('skeleton')
+    // the muscle level shows the bones too: the bones are children of the joint nodes (the radius of a pivot the forearm's pronation turns), and `apply` writes only the nodes
+    // and the pivots; the muscles are skinned on the CPU into buffers made once
+    mannequin.setLevel('muscles')
     await mannequin.levelReady()
     const posed = createPosedSkeleton(skeleton)
     // the poses are sampled before the measure: the frame is only pose -> apply

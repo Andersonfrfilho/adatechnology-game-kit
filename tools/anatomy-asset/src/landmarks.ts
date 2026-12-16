@@ -131,6 +131,13 @@ export type Landmarks = {
   readonly moved: ReadonlyMap<string, Float64Array>
   /** Named points, for the report. */
   readonly points: Readonly<Record<string, V3>>
+  /**
+   * The turn that brought the radius and the hand from BodyParts3D's supination to the kit's neutral forearm: about `axis` through `centre` (the radial head to the ulnar head) by
+   * `angle` radians, over `length` (the share along it from the radial head goes 0 to 1). The muscles of the forearm turn with it by that share (pack.ts).
+   */
+  readonly pronation: { readonly centre: V3; readonly axis: V3; readonly angle: number; readonly length: number }
+  /** The jaw's hinge: the top of the mandible's condyle, where the muscles of the jaw change from the skull to the mandible. */
+  readonly condyle: V3
 }
 
 const FINGER_IDS = ['index', 'middle', 'ring', 'little'] as const
@@ -351,9 +358,12 @@ export const measureLandmarks = (parts: readonly Part[], pieces: ReadonlyMap<str
     foot: longBone(ankleC, ball, footAcross, { breadth: footBreadth, height: ankleHeight }),
     toes: limb(ball, toeTip, footAcross, { breadth: footBreadth, height: ankleHeight }),
   }
+  const condyle = extreme(mandible.filter((p) => p[0] > 0), [0, Math.SQRT1_2, -Math.SQRT1_2])
   return {
     frames,
     moved,
+    pronation: { centre: radialHead, axis: pronationAxis, angle: pronation, length: length(sub(ulnarHead, radialHead)) },
+    condyle,
     points: {
       hipC, kneeC, ankleC, ball, toeTip, shoulderC, elbowC, wristC, radialStyloid, ulnarStyloid, l5s1, t12l1, c7t1, headJoint, sternoclavicular, notch, menton,
       femoralHeadRadius: [femoralHead.radius, 0, 0], humeralHeadRadius: [humeralHead.radius, 0, 0], pronationDeg: [(pronation * 180) / Math.PI, 0, 0], floor: [0, floor, 0],
