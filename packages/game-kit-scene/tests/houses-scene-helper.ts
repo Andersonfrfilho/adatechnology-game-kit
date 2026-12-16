@@ -2,7 +2,7 @@ import * as THREE from 'three'
 
 import type { AreaSite } from '@adatechnology/game-floorplan-three/testing'
 import { createFloorplanTestModule } from '@adatechnology/game-floorplan-three/testing'
-import type { ModuleHost } from '@adatechnology/game-contracts'
+import type { HostSolid, ModuleHost } from '@adatechnology/game-contracts'
 import { engine } from '@adatechnology/game-floorplan'
 import { defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as GameVegetation from '@adatechnology/game-vegetation'
@@ -16,7 +16,11 @@ import { typologies } from './frontage-helpers'
 import { makeWorld } from './world-helpers'
 
 /** The houses room as the page builds it (`examples/floorplan-test-area`): the floorplan module with its house, the street as its site and the kit's real world and physics. */
-export async function makeHousesRoom({ withStreet, template = 'single_storey_a', seed = 1, state, floors }: { readonly withStreet: boolean; readonly template?: string; readonly seed?: number; readonly state?: string; readonly floors?: number }) {
+/**
+ * With `bodied`, a blocker the module adds with its boxes is a body of the engine too, as the room makes it (`game-test-room`, `createModuleBlockers`): the pieces meet the street's
+ * stand-ins as they do on the page.
+ */
+export async function makeHousesRoom({ withStreet, template = 'single_storey_a', seed = 1, state, floors, bodied = false }: { readonly withStreet: boolean; readonly template?: string; readonly seed?: number; readonly state?: string; readonly floors?: number; readonly bodied?: boolean }) {
   typologies()
   const world = await makeWorld({ bounds: [-60, -40, 60, 60] })
   const vegetation = { GameVegetation: { ...GameVegetation, ...GameVegetationThree }, GameVegetationSpecies: defaultVegetationSpecies() }
@@ -51,7 +55,15 @@ export async function makeHousesRoom({ withStreet, template = 'single_storey_a',
     on: () => () => undefined,
     onFrame: (fn: (dt: number) => void) => (frames.add(fn), () => frames.delete(fn)),
     onClear: () => () => undefined,
-    addBlocker: (fn: (x: number, z: number, radius: number) => boolean) => (blockers.add(fn), () => blockers.delete(fn)),
+    addBlocker: (fn: (x: number, z: number, radius: number) => boolean, solids?: () => readonly HostSolid[]) => {
+      blockers.add(fn)
+      const id = `module-blocker:${blockers.size}`
+      if (bodied && solids) world.destruction.renderer.setHostSolids(id, solids)
+      return () => {
+        blockers.delete(fn)
+        if (bodied && solids) world.destruction.renderer.setHostSolids(id, null)
+      }
+    },
     log: () => undefined,
     bench: {
       value: () => undefined,

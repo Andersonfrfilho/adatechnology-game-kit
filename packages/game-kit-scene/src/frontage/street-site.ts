@@ -246,6 +246,9 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
     return [...parkedCars, ...masts, ...trunks]
   }
 
+  /** Whether the renderer draws and collides the object by its own parts now (a pole or a tree something touched). */
+  const drawsItself = (id: string): boolean => (power?.port.isDrawn(id) ?? false) || (trees?.isDrawn(id) ?? false)
+
   const solidsOf = (): readonly HostSolid[] => {
     if (solidList) return solidList
     const world = worldOf?.destruction?.world
@@ -254,8 +257,10 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
       candidates = candidatesOf()
       for (const candidate of candidates) if (candidate.part !== undefined) candidateIds.add(candidate.id)
     }
+    // a mast or a trunk is a box here only while the instances or the merged lot draw it: once touched, the renderer draws it as an object of its own and collides it by its
+    // drawn parts, and a box of the whole height kept beside them would be an invisible body the top cut off it is born inside (thrown up out of it, then held up on it)
     solidList = candidates
-      .filter((entry) => entry.part === undefined || (world.has(entry.id) && isStanding(world.part(entry.id, entry.part))))
+      .filter((entry) => entry.part === undefined || (world.has(entry.id) && isStanding(world.part(entry.id, entry.part)) && !drawsItself(entry.id)))
       .map((entry) => ({ center: [entry.x, entry.height / 2, entry.z], half: [entry.halfX, entry.height / 2, entry.halfZ], key: entry.id }))
     return solidList
   }
