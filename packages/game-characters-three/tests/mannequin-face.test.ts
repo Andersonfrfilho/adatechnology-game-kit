@@ -40,18 +40,20 @@ const sdOf = (key: string, sex: Sex, age: number): number => {
   return (sds[k - 1]! + ((sds[k]! - sds[k - 1]!) * (age - ages[k - 1]!)) / (ages[k]! - ages[k - 1]!)) / 1000
 }
 
-type Built = { readonly body: Body; readonly measures: pure.BodyMeasures; readonly face: FaceMeasured; readonly eyeShare: number; readonly thyroid?: THREE.Mesh; readonly neckFront: number }
+type Built = { readonly body: Body; readonly measures: pure.BodyMeasures; readonly face: FaceMeasured; readonly eyeShare: number; readonly thyroid?: { readonly y: number; readonly front: number }; readonly neckFront: number }
 const built: Built[] = MANNEQUIN_ROW.map((entry) => {
   const measures = bodyMeasuresOf({ stature: entry.stature, sex: entry.sex, age: entry.age, build: entry.build, muscularity: entry.muscularity })
   const skeleton = buildSkeleton(measures)
   const mannequin = createMannequin(skeleton, { THREE })
   const at = (id: string, k: number): number => skeleton.reference[skeleton.index.get(id)! * 3 + k]!
   const face = measureFace(mannequin, at('jaw', 2) - at('head', 2))
-  const thyroid = mannequin.nodes.get('neck')!.children.find((child) => child.name === 'thyroid') as THREE.Mesh | undefined
-  // the neck's front at the thyroid's height: a ray from in front on the middle line, against the neck's skin
-  const neck = mannequin.nodes.get('neck')!.children.find((child) => child.name === 'skin:neck') as THREE.Mesh
-  const ray = new THREE.Raycaster(new THREE.Vector3(0, thyroid?.position.y ?? 0, 1), new THREE.Vector3(0, 0, -1))
-  const neckFront = ray.intersectObject(new THREE.Mesh(neck.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), false)[0]?.point.z ?? 0
+  // The throat's skin spans the neck and upper trunk meshes.
+  const neck = mannequin.root.getObjectByName('skin:neck') as THREE.Mesh
+  const trunk = mannequin.root.getObjectByName('skin:thoracic') as THREE.Mesh
+  const thyroid = neck.userData.throat as Built['thyroid']
+  mannequin.root.updateMatrixWorld(true)
+  const ray = new THREE.Raycaster(new THREE.Vector3(0, neck.parent!.position.y + (thyroid?.y ?? 0), 1), new THREE.Vector3(0, 0, -1))
+  const neckFront = ray.intersectObjects([neck, trunk], false)[0]?.point.z ?? 0
   // the eye's centre over the chin, as a share of the head's height (vertex to chin)
   const eyeShare = (at('eyeL', 1) - (at('head', 1) + measures.headAboveJoint - measures.headHeight)) / measures.headHeight
   mannequin.dispose()
@@ -112,9 +114,8 @@ describe('the face is the norm of its sex and age', () => {
         continue
       }
       expect(thyroid, who.id).toBeDefined()
-      const front = thyroid!.position.z + thyroid!.scale.z
-      // the prominence over the neck's drawn front, to the ring's facets (1 mm)
-      expect(Math.abs(front - neckFront - prominence), who.id).toBeLessThan(0.001)
+      // Sample the moulded skin against the same section before the prominence is added.
+      expect(Math.abs(neckFront - thyroid!.front - prominence), who.id).toBeLessThan(0.001)
       expect(prominence, who.id).toBeGreaterThan(0.004)
     }
   })

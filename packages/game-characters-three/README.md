@@ -53,6 +53,14 @@ The module takes the body, the view (`camera: { mode, set }`) and the state (`st
 
 **First-person arms.** `createFirstPersonArms(THREE, { colors?, rig?, stances?, clips?, blend?, bob? })` builds sleeves (upper arm, forearm, elbow, cuff) and hands of skin (palm, four fingers of three segments, a thumb that close on a grip) drawn in the camera's space, plus the right leg that only shows during a kick. `arms.update(dt, { camera, targets, stance, speed, running, crouch, contact? })`: the `relaxed` and `fists` stances are rest poses (`FIRST_PERSON_STANCES`, from `presets/first-person-arms.json`), `hold` follows the `HandTargets` of `game-contracts` (world space) with a two-bone IK from fixed shoulders, the elbow bending down and out; a target out of reach is clamped (the shoulder moves `reachShift` toward it first). `arms.play('punch_right' | 'shove_two_hands' | 'front_kick')` overlays a `FirstPersonClip` (`FIRST_PERSON_CLIPS` of `game-characters-people`, same durations and impact seconds as the attack clips); `arms.on('event', fn)` gives its `impact`; `arms.handPose(side)` reads where a hand is drawn. `contact(origin, direction, maxDistance)` (optional; distance to the first surface or null) makes the hands and the kick foot stop a few millimetres before a surface along the camera forward (the elbow bends); `arms.play('front_kick', { leg: 'left' })` kicks with the left leg and `arms.play('punch_right', { hand: 'left' })` punches with the left hand (the hands of the clip in a mirror). Hand frame: x wrist to knuckles, y back of the hand, z little-finger side; a left hand is the right one mirrored.
 
+## Anatomical mannequin
+
+The character test area exposes five body levels in order: skeleton, muscles with bones, organs with translucent bones, bones with muscles and organs, and the complete mannequin. The same selector applies to the stage and the row of bodies. The SDK also exposes a translucent skin view for diagnostics.
+
+Use `mannequin.setLevel(id)` to switch levels and await `mannequin.levelReady()` before reading or capturing the anatomy meshes. The upper trunk and neck share one skin boundary that follows the neck in a pose. The character room uses the same mannequin builder as the SDK.
+
+The neck uses cross-sections from BodyParts3D, scaled by the breadth and depth in `BodyMeasures.sections.neck`. The base follows the sternal notch in front and C7 behind. The upper contour follows the jaw and the base of the skull. `skeleton.neckSectionOf` exposes the normalized profile for other renderers. [BodyParts3D](https://lifesciencedb.jp/bp3d/) · [Anthropometric neck models](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0219954)
+
 ## Geometry
 
 The builders (`createPersonBuilder`, `createBestBuilder`, `bakeBody`, `buildInstancedBody`, `createFlyingLimbs`, `createEye`) draw with

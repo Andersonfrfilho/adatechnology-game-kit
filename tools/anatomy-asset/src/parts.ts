@@ -3,7 +3,7 @@
  * the group of the skeleton each one follows. The left piece of a pair is read and the right one is its mirror (the BodyParts3D body is one man and its two sides mirror each other
  * to the millimetre; the kit's bodies are symmetric). `name` is the file's own English name (the FMA preferred name), checked against the file when it is read.
  */
-export type Layer = 'bone' | 'cartilage' | 'muscle'
+export type Layer = 'bone' | 'cartilage' | 'muscle' | 'organ'
 
 /**
  * A group is a set of pieces that move with one joint of the skeleton and are registered together (anatomy/register.ts in game-characters-three): its frame comes from landmarks
@@ -319,3 +319,177 @@ export const ALIGN_BONES: Readonly<Record<'head' | 'trunk', readonly (readonly [
 }
 /** The region whose bones align each 3.0 muscle. */
 export const ALIGN_REGION_OF = (chain: readonly GroupId[]): 'head' | 'trunk' => (chain.includes('mandible') ? 'head' : 'trunk')
+
+/**
+ * An organ (spec 027, niveis-musculos-orgaos.md, PR 3): one piece of BodyParts3D, merged from one or more of its files (`files`: the brain's gyri, lobes, cerebellum and brain stem
+ * are 36 files of 4.0's PART-OF tree), from 4.0's PART-OF or IS-A tree or from release 3.0 where 4.0 has no closed surface of it (the lungs' lobes and the liver: 4.0 has their
+ * vessels and segments, not their surfaces; the heart's wall: 4.0 has the atria's walls and the cavities, not the ventricles'; the jejunum and the ileum: 4.0 cuts them into zones).
+ * Organs are not mirrored (`sided` is false): the body's two sides differ (the liver, the spleen, the stomach, the kidneys' heights). `organ` is the ICRP 89 entry its mass is held
+ * to (organ-mass.json in game-characters); `measure` the files whose volume is the organ ICRP weighs when the drawn files are only its surface (the brain: every one of its 59
+ * files, the white matter and the ventricles included); `triangles` its share of the level's budget (a drawing choice). Its vertices are skinned along the spine's levels of
+ * `chain`, like the trunk's muscles (pack.ts), or stay with its one group (the brain with the skull).
+ */
+export type OrganId =
+  | 'brain'
+  | 'heart'
+  | 'lungs'
+  | 'trachea'
+  | 'bronchi'
+  | 'oesophagus'
+  | 'diaphragm'
+  | 'liver'
+  | 'stomach'
+  | 'spleen'
+  | 'pancreas'
+  | 'kidneys'
+  | 'smallIntestine'
+  | 'largeIntestine'
+  | 'bladder'
+  | 'prostate'
+  | 'aorta'
+  | 'venaCava'
+  | 'pulmonaryArteries'
+  | 'pulmonaryVeins'
+  | 'gallbladder'
+  | 'spinalCord'
+  | 'uterus'
+  | 'ovaries'
+  | 'uterineTubes'
+  | 'vagina'
+/**
+ * Where an organ's meshes come from: BodyParts3D 4.0's PART-OF or IS-A tree, its release 3.0, or the Human Reference Atlas (`hra`: the HuBMAP 3D reference organs, made from the
+ * Visible Human Project, CC BY 4.0), for what BodyParts3D, one man, does not have: the uterus, the ovaries, the uterine tubes and the vagina (VH_F_United) and the spinal cord
+ * (VH_M_Spinal_Cord). An HRA mesh is first put on the BodyParts3D man (`hra`'s placement, cli.ts): the female organs by the hip bones and the sacrum, the cord by the vertebrae.
+ */
+export type OrganSource = 'partof' | 'isa' | 'bp3' | 'hra'
+/** How an HRA organ is put on the BodyParts3D man: by its pelvis (VH_F_United's hip bones and sacrum) or by its vertebrae (the cord, following the man's own spine). */
+export type HraPlacement = { readonly file: 'female' | 'spinal-cord'; readonly by: 'pelvis' | 'vertebrae' }
+export type OrganPart = Part & {
+  readonly source: OrganSource
+  readonly chain: readonly GroupId[]
+  readonly organ: OrganId
+  readonly files: readonly (readonly [string, string])[]
+  readonly concept: string
+  readonly triangles: number
+  readonly measure?: readonly string[]
+  /** An organ of one sex only (the uterus, the prostate): not drawn on the other. */
+  readonly sex?: 'male' | 'female'
+  /** An HRA organ's file and placement (`source` 'hra'). */
+  readonly hra?: HraPlacement
+}
+const organ = (
+  id: string,
+  organId: OrganId,
+  source: OrganSource,
+  files: readonly (readonly [string, string])[],
+  concept: string,
+  name: string,
+  chain: readonly GroupId[],
+  triangles: number,
+  measure?: readonly string[],
+  only?: Pick<OrganPart, 'sex' | 'hra'>,
+): OrganPart => ({
+  id,
+  file: files[0]![0],
+  name,
+  group: chain[0]!,
+  layer: 'organ',
+  sided: false,
+  source,
+  chain,
+  organ: organId,
+  files,
+  concept,
+  triangles,
+  ...(measure ? { measure } : {}),
+  ...only,
+})
+
+/** The brain's surface: the gyri and lobes of the cortex (the insula, under the opercula, left out), the cerebellum, the pons, the medulla and the midbrain (two halves each). */
+const BRAIN_SURFACE: readonly (readonly [string, string])[] = [
+  ['FJ1732', 'Left angular gyrus'], ['FJ1733', 'Right angular gyrus'], ['FJ1739', 'Left cingulate gyrus'], ['FJ1740', 'Right cingulate gyrus'],
+  ['FJ1744', 'Left inferior frontal gyrus'], ['FJ1745', 'Right inferior frontal gyrus'], ['FJ1746', 'Left inferior temporal gyrus'], ['FJ1747', 'Right inferior temporal gyrus'],
+  ['FJ1783', 'Left fusiform gyrus'], ['FJ1784', 'Right fusiform gyrus'], ['FJ1785', 'Left parahippocampal gyrus'], ['FJ1786', 'Right parahippocampal gyrus'],
+  ['FJ1787', 'Left middle frontal gyrus'], ['FJ1788', 'Right middle frontal gyrus'], ['FJ1789', 'Left middle temporal gyrus'], ['FJ1790', 'Right middle temporal gyrus'],
+  ['FJ1791', 'Left occipital lobe'], ['FJ1792', 'Right occipital lobe'], ['FJ1797', 'Left postcentral gyrus'], ['FJ1798', 'Right postcentral gyrus'],
+  ['FJ1800', 'Left precentral gyrus'], ['FJ1801', 'Right precentral gyrus'], ['FJ1833', 'Left superior frontal gyrus'], ['FJ1834', 'Right superior frontal gyrus'],
+  ['FJ1835', 'Left superior parietal lobule'], ['FJ1836', 'Right superior parietal lobule'], ['FJ1841', 'Left supramarginal gyrus'], ['FJ1842', 'Right supramarginal gyrus'],
+  ['FJ1781', 'Cerebellum'], ['FJ1830', 'Cerebellum'], ['FJ1775', 'Pons'], ['FJ1822', 'Pons'], ['FJ1769', 'Medulla oblongata'], ['FJ1831', 'Medulla oblongata'],
+  ['FJ1770', 'Midbrain'], ['FJ1817', 'Midbrain'],
+]
+
+/** Every file of the brain (FMA50801) in 4.0's PART-OF element list (partof_element_parts.txt), the white matter, the deep nuclei and the ventricles with the cortex: the brain ICRP 89 weighs. */
+const BRAIN_ALL: readonly string[] = [
+  'FJ1730', 'FJ1731', 'FJ1732', 'FJ1733', 'FJ1738', 'FJ1739', 'FJ1740', 'FJ1743', 'FJ1744', 'FJ1745', 'FJ1746', 'FJ1747', 'FJ1748', 'FJ1749', 'FJ1750',
+  'FJ1751', 'FJ1758', 'FJ1759', 'FJ1760', 'FJ1762', 'FJ1767', 'FJ1769', 'FJ1770', 'FJ1775', 'FJ1779', 'FJ1780', 'FJ1781', 'FJ1783', 'FJ1784', 'FJ1785',
+  'FJ1786', 'FJ1787', 'FJ1788', 'FJ1789', 'FJ1790', 'FJ1791', 'FJ1792', 'FJ1795', 'FJ1797', 'FJ1798', 'FJ1800', 'FJ1801', 'FJ1806', 'FJ1807', 'FJ1808',
+  'FJ1810', 'FJ1814', 'FJ1817', 'FJ1822', 'FJ1826', 'FJ1828', 'FJ1830', 'FJ1831', 'FJ1833', 'FJ1834', 'FJ1835', 'FJ1836', 'FJ1841', 'FJ1842',
+]
+
+/**
+ * The organs ICRP 89 does not weigh as BodyParts3D draws them: the diaphragm is not in its table; the trachea's and the main bronchi's meshes enclose the airway, and ICRP weighs
+ * their wall. They are registered by the bones alone.
+ */
+export const UNWEIGHED: ReadonlySet<OrganId> = new Set(['diaphragm', 'trachea', 'bronchi', 'aorta', 'venaCava', 'pulmonaryArteries', 'pulmonaryVeins', 'gallbladder', 'spinalCord', 'uterineTubes', 'vagina'])
+/*
+ * Also unweighed, by what the source draws: the great vessels are walls about the blood, ICRP 89 weighs the blood and not the wall; the gallbladder is weighed by ICRP 89 (its wall
+ * and its bile) but organ-mass.json has no cell of it yet, so it keeps the bones' registration until one is read; the spinal cord, the uterine tubes and the vagina of the HRA are
+ * open surfaces (their ends and their ostia are open), which enclose no volume to hold to a mass.
+ */
+const FEMALE_PELVIS: HraPlacement = { file: 'female', by: 'pelvis' }
+const FEMALE = { sex: 'female', hra: FEMALE_PELVIS } as const
+
+const CHEST: readonly GroupId[] = ['thorax']
+const UPPER_ABDOMEN: readonly GroupId[] = ['lumbar', 'thorax']
+const ABDOMEN: readonly GroupId[] = ['pelvis', 'lumbar', 'thorax']
+
+export const ORGANS: readonly OrganPart[] = [
+  // the head: the whole brain is measured, its surface drawn
+  organ('brain', 'brain', 'partof', BRAIN_SURFACE, 'FMA50801', 'Brain', ['skull'], 7000, BRAIN_ALL),
+  // the chest
+  organ('heart', 'heart', 'bp3', [['FMA7274', 'wall of heart']], 'FMA7274', 'wall of heart', CHEST, 3000),
+  organ('lung_right_upper', 'lungs', 'bp3', [['FMA7333', 'upper lobe of right lung']], 'FMA7333', 'upper lobe of right lung', CHEST, 1300),
+  organ('lung_right_middle', 'lungs', 'bp3', [['FMA7383', 'middle lobe of lung']], 'FMA7383', 'middle lobe of right lung', CHEST, 900),
+  organ('lung_right_lower', 'lungs', 'bp3', [['FMA7337', 'lower lobe of right lung']], 'FMA7337', 'lower lobe of right lung', CHEST, 1300),
+  organ('lung_left_upper', 'lungs', 'bp3', [['FMA7370', 'upper lobe of left lung']], 'FMA7370', 'upper lobe of left lung', CHEST, 1300),
+  organ('lung_left_lower', 'lungs', 'bp3', [['FMA7371', 'lower lobe of left lung']], 'FMA7371', 'lower lobe of left lung', CHEST, 1300),
+  organ('trachea', 'trachea', 'partof', [['FJ2541', 'Trachea']], 'FMA7394', 'Trachea', ['thorax', 'neck'], 500),
+  organ('bronchus_right', 'bronchi', 'partof', [['FJ2539', 'Right main bronchus proper']], 'FMA68418', 'Right main bronchus proper', CHEST, 300),
+  organ('bronchus_left', 'bronchi', 'partof', [['FJ2450', 'Left main bronchus']], 'FMA7396', 'Left main bronchus', CHEST, 300),
+  organ('oesophagus', 'oesophagus', 'partof', [['FJ2563', 'Esophagus']], 'FMA7131', 'Esophagus', ['lumbar', 'thorax', 'neck'], 500),
+  organ('diaphragm', 'diaphragm', 'partof', [['FJ3131', 'Diaphragm']], 'FMA13295', 'Diaphragm', UPPER_ABDOMEN, 2500),
+  // the abdomen
+  organ('liver', 'liver', 'bp3', [['FMA7197', 'liver']], 'FMA7197', 'liver', UPPER_ABDOMEN, 2500),
+  organ('stomach', 'stomach', 'partof', [['FJ2564', 'Stomach']], 'FMA7148', 'Stomach', UPPER_ABDOMEN, 1500),
+  organ('spleen', 'spleen', 'isa', [['FJ2561', 'Spleen']], 'FMA7196', 'Spleen', UPPER_ABDOMEN, 600),
+  organ('pancreas', 'pancreas', 'partof', [['FJ1895', 'Pancreas']], 'FMA7198', 'Pancreas', UPPER_ABDOMEN, 800),
+  organ('kidney_left', 'kidneys', 'partof', [['FJ3145', 'Left kidney']], 'FMA7205', 'Left kidney', UPPER_ABDOMEN, 800),
+  organ('kidney_right', 'kidneys', 'partof', [['FJ3147', 'Right kidney']], 'FMA7204', 'Right kidney', UPPER_ABDOMEN, 800),
+  organ('duodenum', 'smallIntestine', 'partof', [['FJ2573', 'Duodenum']], 'FMA7206', 'Duodenum', UPPER_ABDOMEN, 600),
+  organ('jejunum', 'smallIntestine', 'bp3', [['FMA7207', 'jejunum']], 'FMA7207', 'jejunum', ABDOMEN, 2500),
+  organ('ileum', 'smallIntestine', 'bp3', [['FMA7208', 'ileum']], 'FMA7208', 'ileum', ABDOMEN, 2500),
+  organ('colon_ascending', 'largeIntestine', 'partof', [['FJ2566', 'Ascending colon']], 'FMA14545', 'Ascending colon', ABDOMEN, 1000),
+  organ('colon_transverse', 'largeIntestine', 'partof', [['FJ2572', 'Transverse colon']], 'FMA14546', 'Transverse colon', ABDOMEN, 1000),
+  organ('colon_descending', 'largeIntestine', 'partof', [['FJ2567', 'Descending colon']], 'FMA14547', 'Descending colon', ABDOMEN, 1000),
+  organ('rectum', 'largeIntestine', 'partof', [['FJ2571', 'Rectum']], 'FMA14544', 'Rectum', ['pelvis', 'lumbar'], 600),
+  // the pelvis (BodyParts3D is one man: no uterus or ovaries in it, 4.0 or 3.0)
+  organ('bladder', 'bladder', 'partof', [['FJ3149', 'Urinary bladder']], 'FMA15900', 'Urinary bladder', ['pelvis'], 400),
+  organ('prostate', 'prostate', 'partof', [['FJ3139', 'Prostate']], 'FMA9600', 'Prostate', ['pelvis'], 300, undefined, { sex: 'male' }),
+  // the great vessels and the gallbladder, BodyParts3D 4.0 (the GPT session's selection)
+  organ('aorta', 'aorta', 'partof', [['FJ3413', 'Ascending aorta'], ['FJ3411', 'Arch of aorta'], ['FJ1931', 'Descending thoracic aorta'], ['FJ1932', 'Abdominal aorta']], 'FMA3734', 'Aorta', ['thorax', 'lumbar'], 1200),
+  organ('vena_cava', 'venaCava', 'partof', [['FJ3645', 'Superior vena cava'], ['FJ3441', 'Inferior vena cava'], ['FJ3659', 'Inferior vena cava']], 'FMA4720', 'Venae cavae', ['thorax', 'lumbar'], 700),
+  organ('pulmonary_arteries', 'pulmonaryArteries', 'partof', [['FJ2966', 'Pulmonary trunk'], ['FJ2924', 'Left pulmonary artery'], ['FJ3019', 'Right pulmonary artery']], 'FMA8612', 'Pulmonary trunk and arteries', CHEST, 500),
+  organ('pulmonary_veins', 'pulmonaryVeins', 'partof', [['FJ2933', 'Left superior pulmonary vein'], ['FJ2955', 'Left inferior pulmonary vein'], ['FJ3020', 'Right superior pulmonary vein'], ['FJ3040', 'Right inferior pulmonary vein']], 'FMA49911', 'Pulmonary veins', CHEST, 400),
+  organ('gallbladder', 'gallbladder', 'partof', [['FJ2817', 'Gallbladder']], 'FMA7202', 'Gallbladder', UPPER_ABDOMEN, 300),
+  // the spinal cord, C1 to the conus, HRA (VH_M_Spinal_Cord): its 31 segments are one piece
+  organ('spinal_cord', 'spinalCord', 'hra', [['VH_M_*', 'spinal cord segments']], 'FMA7647', 'Spinal cord', ['lumbar', 'thorax', 'neck'], 1200, undefined, { hra: { file: 'spinal-cord', by: 'vertebrae' } }),
+  // the female pelvis, HRA (VH_F_United): the uterus by its two walls (closed surfaces, the corpus; the cervix is open in the source), the ovaries, the tubes and the vagina
+  organ('uterus', 'uterus', 'hra', [['VH_F_anterior_wall_of_uterus', 'Anterior wall of uterus'], ['VH_F_posterior_wall_of_uterus', 'Posterior wall of uterus']], 'FMA17558', 'Uterus', ['pelvis'], 800, undefined, FEMALE),
+  organ('ovary_left', 'ovaries', 'hra', [['VH_F_left_ovary', 'Left ovary']], 'FMA7214', 'Left ovary', ['pelvis'], 200, undefined, FEMALE),
+  organ('ovary_right', 'ovaries', 'hra', [['VH_F_right_ovary', 'Right ovary']], 'FMA7213', 'Right ovary', ['pelvis'], 200, undefined, FEMALE),
+  organ('uterine_tubes', 'uterineTubes', 'hra', [['VH_F_ampulla_of_uterine_tube_L', 'Ampulla of left uterine tube'], ['VH_F_isthmus_of_fallopian_tube_L', 'Isthmus of left uterine tube'], ['VH_F_ampulla_of_uterine_tube_R', 'Ampulla of right uterine tube'], ['VH_F_isthmus_of_fallopian_tube_R', 'Isthmus of right uterine tube']], 'FMA18245', 'Uterine tubes', ['pelvis'], 600, undefined, FEMALE),
+  organ('vagina', 'vagina', 'hra', [['VH_F_vagina', 'vagina']], 'FMA19949', 'Vagina', ['pelvis'], 400, undefined, FEMALE),
+]
+
+/** The axial bones both 3.0 and 4.0 have, that bring 3.0's organs into 4.0: the ribs, the sternum, the spine and the pelvis, without the limbs and the shoulder girdle. */
+export const ALIGN_ORGAN_BONES: readonly (readonly [string, string, string])[] = ALIGN_BONES.trunk.filter(([, , part]) => !/^(clavicle|scapula|humerus)$/.test(part))

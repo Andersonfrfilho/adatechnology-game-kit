@@ -44,6 +44,34 @@ describe('mannequin', () => {
     mannequin.dispose()
   })
 
+  it.each(BODIES.map((body) => [body.name, body] as const))('shares the shoulder and neck boundary of "%s" in poses', (_name, body) => {
+    const skeleton = skeletonOf(body)
+    const mannequin = createMannequin(skeleton, { THREE })
+    const pose = createPose(skeleton)
+    const posed = createPosedSkeleton(skeleton)
+    const trunk = mannequin.root.getObjectByName('skin:thoracic') as THREE.Mesh
+    const neck = mannequin.root.getObjectByName('skin:neck') as THREE.Mesh
+    const rings = trunk.userData.rings as readonly unknown[]
+    const trunkPosition = trunk.geometry.getAttribute('position')
+    const neckPosition = neck.geometry.getAttribute('position')
+    const segments = trunkPosition.count / rings.length
+    const a = new THREE.Vector3()
+    const b = new THREE.Vector3()
+    for (const [clip, t] of [['walk', 0.3], ['touch_toes', 2.4], ['blink_jaw', 1.4]] as const) {
+      const compiled = compileSequence(skeleton, DEMO_SEQUENCES.find((item) => item.id === clip)!)
+      sampleSequence(compiled, t, pose)
+      poseSkeleton(skeleton, pose, posed)
+      mannequin.apply(posed)
+      mannequin.root.updateMatrixWorld(true)
+      for (let k = 0; k < segments; k++) {
+        a.fromBufferAttribute(trunkPosition, trunkPosition.count - segments + k).applyMatrix4(trunk.matrixWorld)
+        b.fromBufferAttribute(neckPosition, k).applyMatrix4(neck.matrixWorld)
+        expect(a.distanceTo(b), `${clip} neck boundary vertex ${k}`).toBeLessThan(0.0001)
+      }
+    }
+    mannequin.dispose()
+  })
+
   it('follows the posed skeleton within 0.1 mm at rest and in 5 poses', () => {
     const mannequin = createMannequin(average, { THREE, layers: { axes: true, centreOfMass: true, support: true, trails: true } })
     const posed = createPosedSkeleton(average)
@@ -216,15 +244,21 @@ describe('mannequin skin from the sections', () => {
           expect(maxZ - minZ, `${station.id} front-back`).toBeCloseTo(e.z, 3)
           expect(girth, `${station.id} girth`).toBeGreaterThanOrEqual(section.girth! - GIRTH_TOLERANCE)
         } else {
-          expect(maxX - minX, `${station.id} across the body`).toBeCloseTo(e.x, 3)
+          if (station.id === 'torso.shoulders') {
+            // The torso meets the deltoids over the shoulder joint centres.
+            expect(maxX - minX).toBeCloseTo(2 * skeleton.reference[skeleton.index.get('shoulderL')! * 3]!, 3)
+          } else {
+            expect(maxX - minX, `${station.id} across the body`).toBeCloseTo(e.x, 3)
+          }
           expect(maxZ - minZ, `${station.id} front-back`).toBeCloseTo(e.z, 3)
         }
         seen.add(station.id)
       }
     })
+    // the neck base's level (ANSUR's neck base circumference, a tape over the neck-shoulder junction from C7 to the notch, no horizontal section) is no ring of the skin: there
+    // the trunk is the trapezius' curve from the shoulders to the neck (`thoracic`)
     const expected = [
-      ...pure.TORSO_LEVEL_IDS.map((id) => `torso.${id}`),
-      'neck',
+      ...pure.TORSO_LEVEL_IDS.filter((id) => id !== 'neckBase').map((id) => `torso.${id}`),
       'hand',
       ...pure.LIMB_IDS.flatMap((limb) => pure.LIMB_STATION_IDS.map((st) => `${limb}.${st}`)),
     ]
@@ -293,13 +327,12 @@ describe('mannequin skin from the sections', () => {
     mannequin.root.traverse((object) => {
       if ((object as THREE.Mesh).isMesh) meshes.push(object)
     })
-    // from the front on the midline, down from the chin in 0.5 mm steps: the first surface hit is the neck until the collar (its skin, or the larynx's prominence on it: a piece of the neck's node)
-    const neck = mannequin.nodes.get('neck')!
+    // From the front on the midline, the skin between chin and notch is continuous across the two lofts.
     let visible = 0
     for (let y = chin - 0.0005; y > chin - 0.2; y -= 0.0005) {
       raycaster.set(new THREE.Vector3(0, y, 2), new THREE.Vector3(0, 0, -1))
       const hit = raycaster.intersectObjects(meshes, false)[0]
-      if (!hit || !(hit.object.name.startsWith('skin:neck') || (hit.object.name === 'thyroid' && hit.object.parent === neck))) break
+      if (!hit || !['skin:neck', 'skin:thoracic'].includes(hit.object.name) || y < m.suprasternaleHeight) break
       visible = chin - y
     }
     expect(m.frontNeck).toBeGreaterThan(0)
@@ -409,13 +442,11 @@ describe('mannequin parts', () => {
     mannequin.dispose()
   })
 
-  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('draws a neck piece of "%s" from the sternal notch in front to the skull base, as long as the back neck plus the notch drop, and a collar no wider than its section', (_id, body) => {
+  it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('draws the upper neck of "%s" up to the skull base and keeps its joint inside its section', (_id, body) => {
     const { skeleton, mannequin } = built(body)
     const neck = drawn(mannequin, named('skin:neck'))
     expect(neck.max.y - neck.min.y).toBeGreaterThan(0)
-    // the neck base is inclined: the piece starts at the sternal notch (`neckBase.frontHeight`), under C7, and ends at the skull base
-    const drop = skeleton.measures.cervicaleHeight - skeleton.measures.suprasternaleHeight
-    expect(Math.abs(neck.max.y - neck.min.y - skeleton.measures.neck - drop)).toBeLessThan(0.001)
+    expect(neck.max.y).toBeCloseTo(mannequin.nodes.get('head')!.position.y, 3)
     const collar = drawn(mannequin, named('joint:neck'))
     expect(collar.max.x - collar.min.x).toBeLessThanOrEqual(Math.min(skeleton.measures.sections.neck.breadth, skeleton.measures.sections.neck.depth) + 1e-6)
     mannequin.dispose()

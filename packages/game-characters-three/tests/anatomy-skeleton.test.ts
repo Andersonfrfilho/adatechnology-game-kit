@@ -37,8 +37,8 @@ const REQUIRED = [
 ]
 
 describe('anatomy: the skeleton level', () => {
-  it('the levels go from the skin to the bones, and nothing of the anatomy is built before a level shows it', async () => {
-    expect(BODY_LEVELS.map((level) => level.id)).toEqual(['skin', 'skin_translucent', 'muscles', 'skeleton'])
+  it('the levels go from the bones to the skin, and nothing of the anatomy is built before a level shows it', async () => {
+    expect(BODY_LEVELS.map((level) => level.id)).toEqual(['skeleton', 'muscles', 'organs', 'combined', 'skin'])
     const { mannequin } = await mannequinAt('average_m', 'skin')
     expect(anatomyMeshes(mannequin.root), 'the skin level builds no bone').toHaveLength(0)
     mannequin.setLevel('skeleton')
@@ -62,7 +62,7 @@ describe('anatomy: the skeleton level', () => {
       const { mannequin } = await mannequinAt(id, 'skeleton')
       const keys = new Set(drawnPieces(mannequin.root).map((piece) => piece.key))
       expect(REQUIRED.filter((key) => !keys.has(key)), `${id}: missing pieces`).toEqual([])
-      expect(keys.size, `${id}: pieces`).toBe(ANATOMY_ASSET.pieces.reduce((n, piece) => n + (piece.layer === 'muscle' ? 0 : piece.sided ? 2 : 1), 0))
+      expect(keys.size, `${id}: pieces`).toBe(ANATOMY_ASSET.pieces.reduce((n, piece) => n + (piece.layer === 'muscle' || piece.layer === 'organ' ? 0 : piece.sided ? 2 : 1), 0))
       mannequin.dispose()
     }
   })
