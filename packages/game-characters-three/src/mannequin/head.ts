@@ -310,7 +310,9 @@ export const createFace = (input: FaceInput) => {
       const lateral = Math.abs(x) / (r.breadth / 2)
       const across = smooth(lateral / 0.50)
       const behind = back(r.y)
-      const cheekFront = cheekLine(r.y)
+      // above the glabella the line is the middle profile's own (the forehead and the crown): held at the glabella's front, the blend (faded out only 12 cm above it) drew
+      // the small rows of the crown forward to the forehead's front, a fold at the top of the head that read the hair over it as under the skin (tests/mannequin-hair-skull.test.ts)
+      const cheekFront = r.y > yG ? front(r.y) : cheekLine(r.y)
       const round = Math.sqrt(Math.max(0, 1 - lateral * lateral))
       const cheek = (cheekFront + behind + (cheekFront - behind) * round) / 2
       const faceShare = 1 - smooth((r.y - yG) / (0.12 * height))
