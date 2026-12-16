@@ -1,12 +1,13 @@
 import type * as THREE_NS from 'three'
 
 import { shapeGeometries } from '@adatechnology/game-shapes-three'
-import { DEFAULT_MODULAR_SUPPORTS, DEFAULT_POLES } from '@adatechnology/game-urban'
+import { DEFAULT_MODULAR_SUPPORTS, DEFAULT_POLES, isCastTube } from '@adatechnology/game-urban'
 import type { ModularPrimitive, ModularSupportSpec } from '@adatechnology/game-urban'
 import { slotsOfPole } from '@adatechnology/game-urban/networks'
 import type { NetworkNode, NetworkNodeKind, UtilityNetworks } from '@adatechnology/game-urban/networks'
 
 import type { Vec3 } from './catenary'
+import { mastTubeGeometry } from './mast-tube'
 
 type Three = typeof THREE_NS
 type MaterialClass = 'lit' | 'standard'
@@ -120,6 +121,7 @@ function shapeKeyOf(part: ModularPrimitive): string {
   const h = part.height ?? 0.1
   const segs = part.segments ?? 10
   if (part.kind === 'cone') return `cone:${rb}:${h}:${segs}`
+  if (isCastTube(part)) return `tube:${rt}:${rb}:${h}:${segs}:${part.thickness}`
   return `cyl:${rt}:${rb}:${h}:${segs}`
 }
 
@@ -136,6 +138,7 @@ function geometryForPart(
   const h = part.height ?? 0.1
   const segs = part.segments ?? 10
   if (part.kind === 'cone') return new T.ConeGeometry(rb, h, segs)
+  if (isCastTube(part)) return mastTubeGeometry(T, { radiusTop: rt, radiusBottom: rb, height: h, segments: segs, wall: part.thickness! })
   return new T.CylinderGeometry(rt, rb, h, segs)
 }
 

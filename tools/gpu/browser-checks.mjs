@@ -120,6 +120,10 @@ if (areas.includes('test-room')) {
   // the frames of the opening: every area loads and each frame over 100 ms in the first 20 s is listed (a report; the budget is T11.3 of spec 024)
   steps.push({ label: 'frames of the room opening', args: ['examples/test-room/opening-frames.mjs'], needs: 'build test-room' })
 }
+if (areas.includes('floorplan-test-area')) {
+  // the street's spun concrete poles: rounds open the wall into the bore, a C4 on each face brings the top down (owner, 2026-12-16)
+  steps.push({ label: 'the street poles: rounds and C4 on the hollow mast', args: ['examples/floorplan-test-area/pole-test.mjs'], needs: 'build floorplan-test-area' })
+}
 if (chosen.has('scene')) steps.push({ label: 'where every drawn piece comes from', args: ['tools/kit-audit/scene.mjs', '--check'] })
 if (chosen.has('cost')) steps.push({ label: 'what every piece costs to draw', args: ['tools/kit-audit/cost.mjs', '--check'] })
 if (chosen.has('leak')) {

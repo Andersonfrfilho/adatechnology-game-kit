@@ -67,7 +67,10 @@ const BLAST_RADIUS = 6
 // their bared length) and a charge to cut the bars it is big enough for (game-destruction `barsMoment`, `cutBarsByCharge`): other moments on the pillars' hinges
 // Recorded again when the pillars, beams and slabs drawn rendered came to carry the plaster coat they are drawn with (bugs-rua R34): every part's status and hp
 // is the same but two baseboards (a chip lands on the other one); 31 more spalls of plaster (layer 0) on them, three of them cracked to stage 1, two wall chips fewer
-const RECORDED_BLAST_OUTCOME = '3c7265fc774ed040105f9610ddb898f267db6881'
+// Recorded again when a cut through a member came to break along the 45° crack (`CUT_CRACK_REACH`), to part the member in two at the cut (`partAtCut`, the band it
+// opened with the side that stands) and the bars a charge bares and does not cut to bow and buckle sooner (`barBowOf`, Perry-Robertson): game-destruction, PR #917
+// And again when the stretch of a pillar over a cut came to hang from its bond beam without bearing it, and the crack of a cut to stay its face (PR #917)
+const RECORDED_BLAST_OUTCOME = '2aca865812a6af6859207999ba2d9c568f362d66'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

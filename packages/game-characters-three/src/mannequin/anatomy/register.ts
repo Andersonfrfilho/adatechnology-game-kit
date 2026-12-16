@@ -228,7 +228,7 @@ export const registerGroups = (skeleton: pure.Skeleton, asset: AnatomyAsset, mus
     const tilt = ball[2] / norm([0, ball[1], ball[2]])
     const profile = group('foot').profile!
     // the instep: from where the sole rings stand clear of the ankle to the ball; at the ankle and behind it, the ankle's height
-    const up: Knots = [[0, ankleHeightRatio], ...[0.4, 0.55, 0.7, 0.85, 1].map((t) => [t, Math.min(ankleHeightRatio, ((top(t * ball[2]) - t * ball[1]) * tilt) / profileAt(profile, 'back', t))] as const)]
+    const up: Knots = [[0, ankleHeightRatio], ...[0.1, 0.2, 0.3, 0.4, 0.55, 0.7, 0.85, 1].map((t) => [t, Math.min(ankleHeightRatio, ((top(t * ball[2]) - t * ball[1]) * tilt) / profileAt(profile, 'back', t))] as const)]
     return { ...map, forward_: { pos: map.forward_.pos, neg: up } }
   })()
   const J = S.joints

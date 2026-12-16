@@ -23,9 +23,9 @@ function setup() {
   scene.add(house.group)
   house.destruction.activate()
   const marks: Point[] = []
-  const visuals = (renderer as unknown as { visuals: { addPuncture: (...args: unknown[]) => void } }).visuals
-  const draw = visuals.addPuncture.bind(visuals)
-  visuals.addPuncture = (...args) => {
+  const visuals = (renderer as unknown as { visuals: { addBulletMark: (...args: unknown[]) => void } }).visuals
+  const draw = visuals.addBulletMark.bind(visuals)
+  visuals.addBulletMark = (...args) => {
     marks.push((args[1] as { toArray: () => Point }).toArray())
     draw(...args)
   }

@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 
 import { createWeaponsTestModule } from '../../src'
 import { VIEWMODEL_NODE_NAME } from '../../src/laser-raycast'
@@ -75,7 +76,7 @@ const holdIn = (camera: Camera, id: string, dominantHand: 'R' | 'L' = 'R'): { ro
   const container = document.createElement('div')
   document.body.appendChild(container)
   const arms = createFirstPersonArms(THREE, {})
-  const avatar = createPlayerAvatar(THREE, { cascade: false })
+  const avatar = createPlayerAvatar(THREE, { phasesOfClip, cascade: false })
   const renderer = stubRenderer()
   container.appendChild(renderer.domElement)
   const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer, ui: false, arsenal, firstPersonArms: arms, dominantHand })

@@ -8,7 +8,7 @@ import type { MannequinTools, ToolChoice } from '../mannequin/held-tool'
 import { HRA_ANATOMY_CREDIT } from '../mannequin/anatomy/credits'
 import { ANATOMY_CREDITS, BODY_LEVELS, createMannequin, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from '../mannequin'
 import type { HairStyle, Mannequin } from '../mannequin'
-import { jointReachOf, rowCentres } from './mannequin-layout'
+import { groundSweepOf, jointReachOf, rowCentres } from './mannequin-layout'
 import { MANNEQUIN_BODY_GROUPS, mannequinGridOf, mannequinMeasuresOf, mannequinRowOf } from './mannequin-bodies'
 import type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
 import { rankedRatiosOf } from './ranked-ratios'
@@ -49,8 +49,8 @@ const BOARD_BEHIND = 0.9
 const BOARD_HEIGHT = 3.4
 
 const TEXT = {
-  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', skill: 'Skill (punch speed)', skills: { untrained: 'Untrained', trained: 'Trained' }, groupOfBodies: 'Group of bodies', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Complete mannequin', combined: 'Bones, muscles and organs', organs: 'Organs (and translucent bones)', muscles: 'Muscles (and bones)', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time', weapon: 'Weapon', hands: 'Hands', handed: 'Handedness', blow: 'Blow', right: 'Right-handed', left: 'Left-handed', oneHand: 'One hand', twoHands: 'Two hands', nothing: 'none (this animation has no tool)', bodyA: 'Body A (interaction)', bodyB: 'Body B (interaction)', testGrid: 'Test the whole grid', grid: 'Grid check', anatomy_credits: 'Anatomy credits' },
-  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', skill: 'Habilidade (velocidade do soco)', skills: { untrained: 'Sem treino', trained: 'Treinado' }, groupOfBodies: 'Grupo de corpos', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Boneco completo', combined: 'Ossos, músculos e órgãos', organs: 'Órgãos (e ossos translúcidos)', muscles: 'Músculos (e ossos)', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência', weapon: 'Arma', hands: 'Mãos', handed: 'Lateralidade', blow: 'Golpe', right: 'Destro', left: 'Canhoto', oneHand: 'Uma mão', twoHands: 'Duas mãos', nothing: 'nenhuma (esta animação não usa ferramenta)', bodyA: 'Corpo A (interação)', bodyB: 'Corpo B (interação)', testGrid: 'Testar a grade inteira', grid: 'Teste da grade', anatomy_credits: 'Créditos da anatomia' },
+  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', skill: 'Skill (punch speed)', skills: { untrained: 'Untrained', trained: 'Trained' }, groupOfBodies: 'Group of bodies', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Complete mannequin', combined: 'Bones, muscles and organs', organs: 'Organs (and translucent bones)', muscles: 'Muscles (and bones)', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time', weapon: 'Weapon', hands: 'Hands', handed: 'Handedness', blow: 'Blow', right: 'Right-handed', left: 'Left-handed', oneHand: 'One hand', twoHands: 'Two hands', nothing: 'none (this animation has no tool)', bodyA: 'Body A (interaction)', attack: 'Attack (fight)', defence: 'Defence (fight)', bodyB: 'Body B (interaction)', testGrid: 'Test the whole grid', grid: 'Grid check', anatomy_credits: 'Anatomy credits' },
+  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', skill: 'Habilidade (velocidade do soco)', skills: { untrained: 'Sem treino', trained: 'Treinado' }, groupOfBodies: 'Grupo de corpos', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Boneco completo', combined: 'Ossos, músculos e órgãos', organs: 'Órgãos (e ossos translúcidos)', muscles: 'Músculos (e ossos)', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência', weapon: 'Arma', hands: 'Mãos', handed: 'Lateralidade', blow: 'Golpe', right: 'Destro', left: 'Canhoto', oneHand: 'Uma mão', twoHands: 'Duas mãos', nothing: 'nenhuma (esta animação não usa ferramenta)', bodyA: 'Corpo A (interação)', attack: 'Ataque (luta)', defence: 'Defesa (luta)', bodyB: 'Corpo B (interação)', testGrid: 'Testar a grade inteira', grid: 'Teste da grade', anatomy_credits: 'Créditos da anatomia' },
 } as const
 
 export type MannequinTestOptions = {
@@ -168,6 +168,11 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   let rowRigs: (HeldRig | null)[] = []
   let compiledDuration = 1
   let rowReaches: number[] = []
+  /** How far each row body goes along z in the selected animation, metres: the stage stands past the farthest of these. */
+  let rowDepths: number[] = []
+  /** The standing sweep of each row body over the catalogue (joints only) and its skin, metres: what the reach is made of before the selected ground clip adds its travel. */
+  let rowJoints: number[] = []
+  let rowSkins: number[] = []
   let rowX: number[] = []
   const posed: { value: pure.PosedSkeleton | null } = { value: null }
   const pose: { value: Float64Array | null } = { value: null }
@@ -178,7 +183,18 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   const INTERACTIONS = pure.interaction.BODY_INTERACTIONS
   const GRID = mannequinGridOf(options.child)
   const gridBody = (id: MannequinBodyId): MannequinBody => GRID.find((entry) => entry.id === id) ?? GRID[0]!
-  const pairSettings = { interaction: INTERACTIONS[1]!.id, a: 'average_m' as MannequinBodyId, b: GRID.some((entry) => entry.id === 'average_f') ? 'average_f' : 'average_m' }
+  const pairSettings = {
+    interaction: INTERACTIONS[1]!.id,
+    a: 'average_m' as MannequinBodyId,
+    b: GRID.some((entry) => entry.id === 'average_f') ? 'average_f' : 'average_m',
+    attack: pure.interaction.DUEL_ATTACKS[0]!,
+    defence: 'receive' as pure.interaction.DuelDefenceChoice,
+  }
+  /** Every interaction the area checks: the declared ones and each duel (attack x defence); the fight plays as one entry (`DUEL_ID`), its attack and defence picked apart. */
+  const CHECKED = [...INTERACTIONS, ...pure.interaction.DUEL_INTERACTIONS]
+  /** The interaction an entry of the selector plays: the fight is the duel of the attack and defence picked, at the skill picked. */
+  const interactionOf = (id: string): pure.interaction.BodyInteraction =>
+    id === pure.interaction.DUEL_ID ? pure.interaction.duelInteraction(pairSettings.attack, pairSettings.defence, settings.skill) : (INTERACTIONS.find((entry) => entry.id === id) ?? INTERACTIONS[0]!)
   /** Whether the stage plays an interaction (the category `interactions` is picked). */
   let pairMode = false
   let pair: { bodies: Mannequin[]; skeletons: pure.Skeleton[]; staged: pure.interaction.StagedInteraction; group: THREE_NS.Group; poses: Float64Array[]; posed: pure.PosedSkeleton[] } | null = null
@@ -205,7 +221,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     ...pure.animationCategoriesIn(CATALOGUE).map((category) => ({ id: category, name: pure.ANIMATION_CATEGORIES[category][locale] })),
     { id: 'interactions', name: pure.ANIMATION_CATEGORIES.interactions[locale] },
   ]
-  const interactionOptions = INTERACTIONS.map((interaction) => ({ id: interaction.id, name: interaction.name[locale] }))
+  const interactionOptions = [...INTERACTIONS.map((interaction) => ({ id: interaction.id, name: interaction.name[locale] })), { id: pure.interaction.DUEL_ID, name: pure.interaction.DUEL_NAME[locale] }]
+  const attackOptions = pure.interaction.DUEL_ATTACKS.map((attack) => ({ id: attack, name: CATALOGUE.find((animation) => animation.id === attack)?.name[locale] ?? attack }))
+  const defenceOptions = pure.interaction.DUEL_DEFENCES.map((defence) => ({ id: defence, name: pure.interaction.DUEL_DEFENCE_NAMES[defence][locale] }))
   const animationById = (skeleton: pure.Skeleton, id: string): pure.BodyAnimation => sequencesOf(skeleton).find((animation) => animation.id === id) ?? sequencesOf(skeleton)[0]!
   /** A category picked: the animation selector lists that category's animations and the first one plays. */
   const pickCategory = (category: pure.AnimationCategory): void => {
@@ -343,12 +361,40 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   const rowExtent = (): number => (rowX.length > 0 ? rowX[rowX.length - 1]! - rowX[0]! + rowReaches[0]! + rowReaches[rowReaches.length - 1]! : 0)
   /** The stage in front of the row: past the farthest any row body goes (the labels hang below the floor, out of the way) and the stage body's own reach. */
   const stageZOf = (): number => {
-    const own = rowReaches[MANNEQUIN_ROW.findIndex((entry) => entry.id === settings.body)]
-    return own === undefined ? 0 : Math.max(...rowReaches) + own
+    const own = rowDepths[MANNEQUIN_ROW.findIndex((entry) => entry.id === settings.body)]
+    return own === undefined ? 0 : Math.max(...rowDepths) + own
   }
   const compileRow = (): void => {
     rowCompiled = rowSkeletons.map((skeleton) => pure.compileSequence(skeleton, animationById(skeleton, settings.sequence)))
     rowFloors = rowSkeletons.map((skeleton, i) => floorOf(skeleton, rowCompiled[i]!.sequence as pure.BodyAnimation))
+    reserveRow()
+  }
+  /**
+   * What each row body reserves, from the animation that is playing: the standing sweep and the skin, and the travel of the ground clip over the floor (a roll goes metres from the
+   * mark). The row is spaced by it along x and the stage stands past it along z, so no body's sweep enters another's whichever animation plays. The bodies, labels and board follow
+   * when they are laid.
+   */
+  const reserveRow = (): void => {
+    const sweeps = rowFloors.map((floor, i) => (floor ? groundSweepOf(rowSkeletons[i]!, floor.animation) : { x: 0, z: 0 }))
+    rowReaches = rowJoints.map((joint, i) => Math.max(joint, sweeps[i]!.x) + rowSkins[i]!)
+    rowDepths = rowJoints.map((joint, i) => Math.max(joint, sweeps[i]!.z) + rowSkins[i]!)
+    rowX = rowCentres(rowReaches)
+    if (rowLabels.length !== row.length) return
+    row.forEach((mannequin, i) => {
+      mannequin.root.position.x = rowX[i]!
+      rowLabels[i]!.position.x = rowX[i]!
+    })
+    if (host && board) {
+      removeBoard(host.scene as THREE_NS.Object3D)
+      buildBoard(host.THREE as Three, host.scene as THREE_NS.Object3D)
+    }
+  }
+  const removeBoard = (scene: THREE_NS.Object3D): void => {
+    if (!board) return
+    scene.remove(board)
+    ;(board.material as THREE_NS.MeshBasicMaterial).map?.dispose()
+    discardObject3D(board)
+    board = null
   }
 
   // --- the weapon in hand: the selectors list what the animation's blows use ------------------------------------------------------------------------------
@@ -417,16 +463,15 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     })
     // how far each body goes from its axis in any sequence: the joints' reach over the sequences, plus the skin, read on the drawn body at rest (its box beyond its joints at rest)
     const box = new THREE.Box3()
-    rowReaches = row.map((mannequin, index) => {
+    rowJoints = rowSkeletons.map((skeleton) => jointReachOf(skeleton))
+    rowSkins = row.map((mannequin, index) => {
       mannequin.root.updateMatrixWorld(true)
       box.setFromObject(mannequin.root)
       const rest = rowRest[index]!
       let restReach = 0
       for (let j = 0; j < rowSkeletons[index]!.count; j++) restReach = Math.max(restReach, Math.hypot(rest.position[j * 3]!, rest.position[j * 3 + 2]!), Math.hypot(rest.end[j * 3]!, rest.end[j * 3 + 2]!))
-      const skin = Math.max(0, Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) - restReach)
-      return jointReachOf(rowSkeletons[index]!) + skin
+      return Math.max(0, Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) - restReach)
     })
-    rowX = rowCentres(rowReaches)
     compileRow()
     settleTool()
     rowRigs = row.map((mannequin, index) => holdRig(rowSkeletons[index]!, mannequin))
@@ -461,6 +506,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     rowPosed = []
     rowRest = []
     rowReaches = []
+    rowDepths = []
+    rowJoints = []
+    rowSkins = []
     rowX = []
     for (const sprite of rowLabels) {
       scene.remove(sprite)
@@ -468,12 +516,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       discardObject3D(sprite)
     }
     rowLabels = []
-    if (board) {
-      scene.remove(board)
-      ;(board.material as THREE_NS.MeshBasicMaterial).map?.dispose()
-      discardObject3D(board)
-      board = null
-    }
+    removeBoard(scene)
   }
 
   /** A group of bodies picked: the row is rebuilt with its bodies, the body selector lists them, and the stage keeps its body when the group has it. */
@@ -597,6 +640,15 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
         settings.skill = String(value) as pure.SkillLevel
         compileRow()
         if (shown) buildStage(THREE, scene)
+        if (pairMode && shown) buildPair(THREE, scene)
+        return
+      case 'attack':
+        pairSettings.attack = String(value)
+        if (pairMode && shown) buildPair(THREE, scene)
+        return
+      case 'defence':
+        pairSettings.defence = String(value) as pure.interaction.DuelDefenceChoice
+        if (pairMode && shown) buildPair(THREE, scene)
         return
       case 'group':
         return pickGroup(String(value) as MannequinBodyGroup)
@@ -687,7 +739,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   /** The two bodies of the interaction, staged by game-characters (placed, contacts solved against each other, heads turned), on the stage in place of the stage body. */
   const buildPair = (THREE: Three, scene: THREE_NS.Object3D): void => {
     clearPair(scene)
-    const interaction = INTERACTIONS.find((entry) => entry.id === pairSettings.interaction) ?? INTERACTIONS[0]!
+    const interaction = interactionOf(pairSettings.interaction)
     const bodies = [gridBody(pairSettings.a), gridBody(pairSettings.b)]
     const skeletons = bodies.map((body) => pure.buildSkeleton(measuresOfBody(body)))
     const staged = pure.interaction.stageInteraction(interaction, skeletons)
@@ -723,6 +775,15 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   }
   /** Plays an interaction on the stage: the pair replaces the stage body and the row stands at rest beside it. */
   const selectInteraction = (id: string, a?: MannequinBodyId, b?: MannequinBodyId): void => {
+    // a duel by its own id (`duel.<attack>.<defence>`) picks the fight with that attack and defence
+    const [head, attack, defence] = id.split('.')
+    if (head === pure.interaction.DUEL_ID && attack && defence) {
+      pairSettings.attack = attack
+      pairSettings.defence = defence as pure.interaction.DuelDefenceChoice
+      host?.bench?.patch('attack', { value: attack })
+      host?.bench?.patch('defence', { value: defence })
+      id = pure.interaction.DUEL_ID
+    }
     pairSettings.interaction = id
     if (a) pairSettings.a = a
     if (b) pairSettings.b = b
@@ -739,9 +800,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
    * The interaction check on the whole grid (every body of every group, every ordered pair, both roles), a pair per frame so the page keeps drawing; the status line and the
    * console list the failing pairs (interaction, pair, check, frame, body, joint).
    */
-  const checkGrid = (ids: readonly string[] = INTERACTIONS.map((interaction) => interaction.id)): Promise<readonly pure.interaction.InteractionReport[]> => {
+  const checkGrid = (ids: readonly string[] = CHECKED.map((interaction) => interaction.id)): Promise<readonly pure.interaction.InteractionReport[]> => {
     const bodies = GRID.map((body) => ({ id: body.id, skeleton: pure.buildSkeleton(measuresOfBody(body)) }))
-    const chosen = INTERACTIONS.filter((interaction) => ids.includes(interaction.id))
+    const chosen = CHECKED.filter((interaction) => ids.includes(interaction.id))
     const jobs = chosen.flatMap((interaction) => bodies.flatMap((a) => bodies.map((b) => ({ interaction, a, b }))))
     const reports = new Map(chosen.map((interaction) => [interaction.id, { interaction: interaction.id, pairs: 0, frames: 0, refused: 0, failures: [] as pure.interaction.InteractionFailure[] }]))
     let done = 0
@@ -836,6 +897,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       { kind: 'action', id: 'restart', name: 'restart' },
       choice('body_a', text.bodyA, GRID.map((entry) => entry.id), pairSettings.a),
       choice('body_b', text.bodyB, GRID.map((entry) => entry.id), pairSettings.b),
+      { kind: 'choice', id: 'attack', name: text.attack, options: attackOptions, default: pairSettings.attack },
+      { kind: 'choice', id: 'defence', name: text.defence, options: defenceOptions, default: pairSettings.defence },
       { kind: 'action', id: 'test_grid', name: text.testGrid },
     ],
     layers: (): ModuleLayer[] => (['axes', 'centre_of_mass', 'support', 'trails', 'grazing_side', 'grazing_top'] as const).map((id) => ({ id, name: text[id], default: false })),
@@ -854,7 +917,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     },
     select,
     setSkill: (level) => onChange({ kind: 'control', id: 'skill', value: level }),
-    durationOf: (sequenceId) => sequencesOf(skeletonOf(settings.body)).find((animation) => animation.id === sequenceId)?.duration ?? INTERACTIONS.find((interaction) => interaction.id === sequenceId)?.duration ?? 0,
+    durationOf: (sequenceId) => sequencesOf(skeletonOf(settings.body)).find((animation) => animation.id === sequenceId)?.duration ?? CHECKED.find((interaction) => interaction.id === sequenceId)?.duration ?? (sequenceId === pure.interaction.DUEL_ID ? interactionOf(sequenceId).duration : 0),
     toolsIn: (sequenceId) => options.tools?.toolsFor(sequenceId) ?? [],
     setTool(change) {
       if (change.weapon !== undefined) {
@@ -960,7 +1023,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     get stage() {
       return stage
     },
-    interactionIds: INTERACTIONS.map((interaction) => interaction.id),
+    interactionIds: CHECKED.map((interaction) => interaction.id),
     selectInteraction,
     get pair() {
       return pair

@@ -23,7 +23,7 @@ const HOUSE_ALONE_DEBT: readonly DrawnDebt[] = HOUSE_DEBT.map((debt, index) => (
 /** What the street draws that is no object of the world yet, and is not of this fix. */
 const STREET_DEBT: readonly DrawnDebt[] = [
   { match: /^network:(mv|lv|telecom|drops)$/, why: 'a wire is no object of the world: it is cut through its pole or insulator', groups: 4 },
-  { match: /^network:surface|^street:(kerb|beds|parking)$/, why: 'covers, boxes, kerbs, bed stones and bay paint are no objects of the world', groups: 4 },
+  { match: /^network:surface|^street:(kerb|beds|parking)$/, why: 'covers, boxes, kerbs, bed stones and bay paint are no objects of the world (3 groups since the loose ramp of the lane went, the 4th)', groups: 3 },
   { match: /^vehicle:/, why: 'the hulls of a standing vehicle leave out the wheels (the constraint owns them) and enclose the cabin: the same in the vehicles room and the district', groups: 7, atMost: 0.2 },
   { match: /^street:trees$/, why: 'the drawn faces of a crown lie inside the coarse hulls of its parts, where a ray starting inside finds nothing', groups: 1, atMost: 0.35 },
 ]

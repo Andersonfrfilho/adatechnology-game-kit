@@ -30,6 +30,32 @@ export function jointReachOf(skeleton: pure.Skeleton): number {
   return reach
 }
 
+/**
+ * How far along x and along z of its own origin any joint or segment end of the body goes in a ground clip (a crouch, a roll), metres: the clip travels the body over the floor (a
+ * forward roll goes 1.5 to 2.7 m, a log roll about 1.3 m to the side), which the standing sweep above never reads. Read as the player places each frame (`placeGroundFrame`), so
+ * the volume the row reserves is the one the body really goes through. Reading it solves the clip's keys (about 0.5 s a clip), so it is read for the clip that is playing only.
+ */
+export function groundSweepOf(skeleton: pure.Skeleton, animation: pure.ground.GroundAnimation): { readonly x: number; readonly z: number } {
+  const ground = pure.ground.groundOf(skeleton)
+  const posed = pure.createPosedSkeleton(skeleton)
+  const pose = pure.createPose(skeleton)
+  const compiled = pure.compileSequence(skeleton, animation)
+  const samples = Math.min(MAX_SAMPLES, Math.ceil(animation.duration * SAMPLES_PER_SECOND))
+  let x = 0
+  let z = 0
+  for (let k = 0; k <= samples; k++) {
+    const t = (k / samples) * animation.duration
+    pure.samplePose(compiled, t, pose)
+    pure.poseSkeleton(skeleton, pose, posed, false)
+    pure.ground.placeGroundFrame(ground.volume, animation, t, posed)
+    for (let i = 0; i < skeleton.count; i++) {
+      x = Math.max(x, Math.abs(posed.position[i * 3]!), Math.abs(posed.end[i * 3]!))
+      z = Math.max(z, Math.abs(posed.position[i * 3 + 2]!), Math.abs(posed.end[i * 3 + 2]!))
+    }
+  }
+  return { x, z }
+}
+
 /** The centres along x of bodies side by side, centred on 0, each pair apart by the two reaches (no body's sweep enters its neighbour's). */
 export function rowCentres(reaches: readonly number[]): number[] {
   const centres: number[] = []

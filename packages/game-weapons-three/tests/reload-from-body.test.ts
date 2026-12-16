@@ -6,6 +6,7 @@ import { KIT_WORLD, createPhysicsLoop } from '@adatechnology/game-physics'
 import type { BodyId, Layer } from '@adatechnology/game-physics'
 import { createJoltEngine } from '@adatechnology/game-physics-jolt'
 import { createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import { createWeaponsTestModule } from '../src'
 import { feedSourceOf, feedTimesOf } from '../src/fx/reload-feed'
@@ -193,7 +194,7 @@ describe('the old magazine is a body of the physics world', () => {
     document.body.appendChild(container)
     const room = createTestRoom({ physics: createPhysicsLoop(world), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal })
     room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal }))
-    room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE)))
+    room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip })))
     room.look([0, 1.7, 5], [0, 1.2, -11])
     room.setCameraMode('third')
     room.setTool('glock_17')

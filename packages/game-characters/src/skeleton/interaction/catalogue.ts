@@ -43,8 +43,8 @@ const names = (en: string, pt: string): Names => ({ en, 'pt-BR': pt })
 
 /** Distance of the wave, metres: inside Hall's social zone (S1), far enough that no hand could reach (declared). */
 const WAVE_DISTANCE = 3
-/** One sway of the waving hand, seconds, and its reach to each side, metres; the hand rolls with it (declared estimates: a relaxed wave, about two sways a second). */
-const WAVE_SWAY = { amplitude: 0.07, period: 0.5, roll: 12 } as const
+/** One sway of the waving hand, seconds, and its reach to each side, as a fraction of the arm (0.07 m on the average adult's 0.557 m arm); the hand rolls with it (declared estimates: a relaxed wave, about two sways a second). */
+const WAVE_SWAY = { amplitude: 0.125, period: 0.5, roll: 12 } as const
 /** The second body answers the wave this much later, seconds (declared). */
 const WAVE_ANSWER = 0.45
 const waveRaised = { 'shoulderR.abduction': 95, 'shoulderR.flexion': 20, 'shoulderR.internalRotation': -40, 'elbowR.flexion': 100 }
@@ -73,8 +73,8 @@ export const WAVE: BodyInteraction = {
   ],
   distance: { kind: 'proxemic', metres: WAVE_DISTANCE },
   contacts: [
-    { kind: 'aim', who: 0, toward: 1, hand: 'right', window: wave(0), side: 0.14, up: 0.32, forward: 0.12, sway: WAVE_SWAY },
-    { kind: 'aim', who: 1, toward: 0, hand: 'right', window: wave(WAVE_ANSWER), side: 0.14, up: 0.32, forward: 0.12, sway: WAVE_SWAY },
+    { kind: 'aim', who: 0, toward: 1, hand: 'right', window: wave(0), side: 0.25, up: 0.57, forward: 0.22, sway: WAVE_SWAY },
+    { kind: 'aim', who: 1, toward: 0, hand: 'right', window: wave(WAVE_ANSWER), side: 0.25, up: 0.57, forward: 0.22, sway: WAVE_SWAY },
   ],
   gaze: [
     { who: 0, at: 1, spans: [[0, 3.8]], ease: 0.2 },

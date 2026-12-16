@@ -1730,11 +1730,14 @@ export class Visuals {
    * new mesh that takes the merged mesh's transform and material, then attached to `group`; the range is collapsed in the merged mesh. Decals
    * go with it.
    */
-  extract(mv: MeshVis, group: THREE_NS.Object3D): void {
-    if (!mv.host || !mv.range || !mv.merged || mv.loose) return
-    const host = mv.host
+  /**
+   * A mesh of its own drawing the range of a ranged part as it is drawn now (the faces whose vertices all lie in it, with the current dents and colours), with the merged
+   * mesh's transform and a copy of its material, added beside it; the merged mesh keeps the range.
+   */
+  rangeMesh(mv: MeshVis): THREE_NS.Mesh {
+    const host = mv.host as HostVis
     this.flushRebuilds(true, host.mesh)
-    const [v0, v1] = mv.range
+    const [v0, v1] = mv.range as [number, number]
     const src = host.mesh.geometry
     const geo = new this.THREE.BufferGeometry()
     const count = v1 - v0
@@ -1772,6 +1775,43 @@ export class Visuals {
     const parent = host.mesh.parent
     if (parent) parent.add(loose)
     loose.updateMatrixWorld(true)
+    return loose
+  }
+
+  /**
+   * The part's vertices past a plane (world `point`, `normal` toward the side that went) put on it: a straight member's drawing (a box, a ranged part of a merged mesh)
+   * ends at the plane, its end face moved onto it, and is measured so (`reshaped`). False when nothing was past it or the positions cannot be written.
+   */
+  flattenPast(mv: MeshVis, point: THREE_NS.Vector3, normal: THREE_NS.Vector3): boolean {
+    const mesh = mv.mesh
+    mesh.updateWorldMatrix(true, false)
+    if (!this.ownGeometry(mv)) return false
+    const toLocal = this.m4.copy(mesh.matrixWorld).invert()
+    const plane = new this.THREE.Plane().setFromNormalAndCoplanarPoint(this.b.copy(normal).normalize(), this.a.copy(point)).applyMatrix4(toLocal)
+    const work = (mv.host ? mv.host.work : mv.work) as Float32Array
+    const from = mv.range ? mv.range[0] * 3 : 0
+    const to = mv.range ? mv.range[1] * 3 : work.length
+    let moved = false
+    for (let i = from; i < to; i += 3) {
+      const d = plane.normal.x * work[i]! + plane.normal.y * work[i + 1]! + plane.normal.z * work[i + 2]! + plane.constant
+      if (d <= 0) continue
+      work[i] -= plane.normal.x * d
+      work[i + 1] -= plane.normal.y * d
+      work[i + 2] -= plane.normal.z * d
+      moved = true
+    }
+    if (!moved) return false
+    mv.touched = true
+    this.reshaped(mv)
+    this.writePositions(mv, positionAttr(mesh.geometry) as THREE_NS.BufferAttribute)
+    return true
+  }
+
+  extract(mv: MeshVis, group: THREE_NS.Object3D): void {
+    if (!mv.host || !mv.range || !mv.merged || mv.loose) return
+    const loose = this.rangeMesh(mv)
+    const geo = loose.geometry
+    const count = mv.range[1] - mv.range[0]
     // the merged mesh loses the range; the decals and the part's state follow the new mesh
     this.collapse(mv)
     for (const d of mv.decals) {

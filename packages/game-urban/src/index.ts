@@ -19,8 +19,10 @@ export {
   LUMINAIRE_HEAD_IDS,
   MODULAR_GAP,
   POLE_CATEGORIES,
+  SPUN_POLE_WALL,
   castInStretches,
   flangedGussetBaseParts,
+  isCastTube,
   partHolding,
   toPoleAssemblySpec,
   validateModularSupport,
@@ -72,3 +74,5 @@ export type { ConePart, ItemBox, LabelPart, Flickering, LightAllowance, LightBud
 export * from './neighbourhoods'
 export * from './terrain'
 export * from './cities'
+export { STREET_SECTION_RULES, drivewayOf, gutterRiseAt, streetSection } from './street-section'
+export type { Driveway, DrivewayZone, SectionBand, SectionBandId, StreetSection, StreetSectionRules } from './street-section'

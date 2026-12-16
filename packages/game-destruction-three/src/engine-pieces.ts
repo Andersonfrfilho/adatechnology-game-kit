@@ -813,7 +813,12 @@ export class EnginePieces {
     this.world.removeJoint(held.joint)
     this.world.removeBody(held.anchor)
     this.hung.delete(b)
+    const plastic = b.hinge?.plastic
     b.hinge = undefined
+    // turning on the bars it went into the stub as far as the concrete crushed under its edge (`throughCut`); let go, it is solid against it again: out of it the
+    // shortest way, as a piece made inside a fixed thing (CLAUDE.md §12), or it would lie on through the stub with the pair still ignored (`meetStaticsAgain`)
+    const link = plastic ? this.links.get(b) : undefined
+    if (link?.through?.length) this.outOfStatics(b, link)
   }
 
   /** The engine's awake bodies in one crossing: a sleeping piece one of them wakes (a blow) is among the awake pieces from now on, and read back in this same step. */

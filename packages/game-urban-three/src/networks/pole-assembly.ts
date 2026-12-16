@@ -3,7 +3,9 @@ import type * as THREE_NS from 'three'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import type { PoleAssemblySpec } from '@adatechnology/game-contracts'
 import { shapeGeometries } from '@adatechnology/game-shapes-three'
-import { castInStretches, toPoleAssemblySpec } from '@adatechnology/game-urban'
+import { castInStretches, isCastTube, toPoleAssemblySpec } from '@adatechnology/game-urban'
+
+import { mastTubeGeometry, mastTubeSolids } from './mast-tube'
 import type { ModularPrimitive, ModularSupportSpec } from '@adatechnology/game-urban'
 
 type Three = typeof THREE_NS
@@ -47,6 +49,8 @@ function geometryOf(T: ReturnType<typeof shapeGeometries>, part: ModularPrimitiv
   const h = part.height ?? 0.1
   const segs = part.segments ?? 10
   if (part.kind === 'cone') return new T.ConeGeometry(rb, h, segs)
+  // a spun concrete pole is a tube, its bore open: drawn so, and collided by its wall (`solidFor`)
+  if (isCastTube(part)) return mastTubeGeometry(T, { radiusTop: rt, radiusBottom: rb, height: h, segments: segs, wall: part.thickness! })
   return new T.CylinderGeometry(rt, rb, h, segs)
 }
 
@@ -54,6 +58,9 @@ function solidFor(part: ModularPrimitive) {
   if (part.kind === 'box') {
     const [w, h, d] = part.size ?? [0.1, 0.1, 0.1]
     return [{ center: [0, 0, 0] as const, half: [w / 2, h / 2, d / 2] as const }]
+  }
+  if (isCastTube(part)) {
+    return mastTubeSolids({ radiusTop: part.radiusTop ?? 0.05, radiusBottom: part.radiusBottom ?? 0.05, height: part.height ?? 0.1, segments: part.segments ?? 10, wall: part.thickness! })
   }
   const r = Math.max(part.radiusTop ?? 0.05, part.radiusBottom ?? 0.05)
   const h = part.height ?? 0.1

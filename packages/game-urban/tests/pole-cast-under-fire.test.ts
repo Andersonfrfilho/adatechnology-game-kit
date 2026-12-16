@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createDestruction } from '@adatechnology/game-destruction'
 import type { DestructionEvent, DestructionWorld } from '@adatechnology/game-destruction'
 
-import { CAST_STRETCH_SIDES, DEFAULT_MODULAR_SUPPORTS, castInStretches, partHolding, toPoleAssemblySpec } from '../src'
+import { CAST_STRETCH_SIDES, DEFAULT_MODULAR_SUPPORTS, SPUN_POLE_WALL, castInStretches, partHolding, toPoleAssemblySpec } from '../src'
 import type { ModularPrimitive, ModularSupportSpec } from '../src'
 
 /**
@@ -28,13 +28,11 @@ const isCastColumn = (part: ModularPrimitive): boolean => part.role === 'column'
 const CONCRETE_POLES = DEFAULT_MODULAR_SUPPORTS.filter((spec) => spec.parts.some(isCastColumn))
 const mastOf = (spec: ModularSupportSpec): ModularPrimitive => spec.parts.find(isCastColumn)!
 
-/** The drawn half-width of the four-sided mast at height `y` along the shot's line `x` off its axis: the drawing is a cylinder of four sides, its corners on the radius. */
+/** The drawn half-width of the round mast at height `y` along the shot's line `x` off its axis: a spun pole is round (a tube, `SPUN_POLE_WALL`). */
 const drawnFace = (mast: ModularPrimitive, y: number, x: number): number => {
   const bottom = mast.center[1] - mast.height! / 2
   const radius = mast.radiusBottom! + ((mast.radiusTop! - mast.radiusBottom!) * (y - bottom)) / mast.height!
-  // turned as the drawing is: with no turn its corners lie on x and z (|x| + |z| = r), turned an eighth its faces do (|z| = r / √2)
-  const turned = Math.abs(Math.abs(mast.rotation?.[1] ?? 0) - Math.PI / 4) < 1e-6
-  return turned ? radius / Math.SQRT2 : radius - Math.abs(x)
+  return Math.sqrt(radius * radius - x * x)
 }
 
 const standUp = (spec: ModularSupportSpec): { world: DestructionWorld; events: DestructionEvent[]; settle: (seconds: number) => void } => {
@@ -57,7 +55,8 @@ describe('a concrete pole of the catalogue is reinforced concrete cast in stretc
       expect(mast.reinforcement, `${spec.id}: a concrete pole has its bars`).toBeDefined()
       const stretches = castInStretches(spec.parts).filter(isCastColumn)
       expect(stretches.length).toBeGreaterThanOrEqual(2)
-      const side = Math.max(mast.radiusBottom!, mast.radiusTop!) * Math.SQRT2
+      // a round mast: its widest side is its diameter at the base
+      const side = 2 * Math.max(mast.radiusBottom!, mast.radiusTop!)
       for (const s of stretches) expect(s.height!).toBeGreaterThanOrEqual(CAST_STRETCH_SIDES * side - 1e-9)
       // laid once is laid: the stretches are not laid again
       expect(castInStretches(castInStretches(spec.parts)).length).toBe(castInStretches(spec.parts).length)
@@ -77,15 +76,18 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
     expect(Math.abs(hit!.point![2] - drawnFace(mastOf(spec), AT, x))).toBeLessThan(0.01)
   })
 
-  it('rifle rounds at one height crater the concrete without going through, break it out to the bars, and the cut brings the pole down whole with what it carries', () => {
+  it('rifle rounds at one height hole the wall into the bore, break it out to the bars, and the cut brings the pole down whole with what it carries', () => {
     const { world, events, settle } = standUp(spec)
     let rounds = 0
     for (; rounds < ROUNDS && !events.some((e) => e.type === 'collapse'); rounds++) {
       world.shoot([GROUP[rounds % GROUP.length]!, AT, 6], [0, 0, -1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
       settle(0.1)
     }
-    // the rounds stay in the concrete: none holes the mast through
-    expect(events.filter((e) => e.type === 'hole' && e.hole.through)).toEqual([])
+    // a rifle round (120 mm into concrete) holes the 5 cm wall into the bore and goes on to the far wall, holed from inside: the pole is a tube, not a solid round
+    const mastParts = new Set(castInStretches(spec.parts).filter(isCastColumn).map((p) => p.id))
+    const through = events.filter((e): e is Extract<DestructionEvent, { type: 'hole' }> => e.type === 'hole' && e.hole.through && mastParts.has(e.part))
+    expect(through.some((e) => e.hole.point[2] > 0), 'the near wall holed through').toBe(true)
+    expect(through.some((e) => e.hole.point[2] < 0 && e.hole.normal[2] > 0), 'the far wall struck from the bore').toBe(true)
     const held = partHolding(spec, [0, AT, 0])
     // the first round only craters the face (a spall with its dust), it does not break a block out
     const first = events.findIndex((e) => e.type === 'spall')
@@ -93,16 +95,18 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
     expect(events.findIndex((e) => e.type === 'chip')).toBeGreaterThan(first)
     // a few rounds on the same place break a block out and the bars show there
     expect(events.some((e) => e.type === 'expose' && e.part === held)).toBe(true)
-    // what breaks out before the cut is the cover and the concrete behind it, a block at a time: never one through the whole mast, a tunnel the next round flies through
+    // what breaks out before the cut is the wall of the tube, a block at a time, each no deeper than the wall: never one across the bore
     const cutAt = events.findIndex((e) => e.type === 'collapse')
     const chips = events.slice(0, cutAt).filter((e): e is Extract<DestructionEvent, { type: 'chip' }> => e.type === 'chip' && !e.severed)
     expect(chips.length).toBeGreaterThan(0)
+    // a cut parts the mast where it is (`sever`): the blocks of the side that came off are of the new part
+    const drawn = world.serialize().objects.find((o) => o.id === 'pole')!.spec.parts
     for (const chip of chips) {
-      const side = Math.min(...(toPoleAssemblySpec(spec, 'p').destructible.parts.find((p) => p.id === chip.part)!.shape as { size: [number, number, number] }).size)
+      const part = drawn.find((p) => p.id === chip.part)!
+      expect(part.shape.kind, `${chip.part} is a tube`).toBe('cylinder')
       for (const unit of chip.units ?? []) {
-        // across the section (the block's sides but the one along the mast, its local y) no block spans the mast from face to face
-        const across = [unit.size[0], unit.size[2]]
-        for (const extent of across) expect(extent, `${chip.part}: a block ${extent.toFixed(3)} m across a mast ${side.toFixed(3)} m thick`).toBeLessThan(side - 0.05)
+        // across the section (the block's sides but the one along the mast, its local y) a block is as deep as the wall, never across the bore
+        for (const extent of [unit.size[0], unit.size[2]]) expect(extent, `${chip.part}: a block ${extent.toFixed(3)} m across`).toBeLessThanOrEqual(SPUN_POLE_WALL + 1e-9)
       }
     }
     // and the pole comes down: everything above the cut at once, the top of the mast with its cross arm and what hangs on it
@@ -113,11 +117,12 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
     const above = castInStretches(spec.parts).filter((p) => p.center[1] > cutTop.center[1] + cutTop.height! / 2 && !p.tears)
     expect(above.length).toBeGreaterThan(0)
     expect([...collapse!.parts].sort()).toEqual(expect.arrayContaining(above.map((p) => p.id).sort()))
-    // the rounds take the concrete of a band 10 cm high across the section, a crater at a time (3.4 calibres across, as deep as the round goes): only the cover
+    // the rounds take the concrete of the ring of the wall in a band 10 cm high, a crater at a time (3.4 calibres across, as deep as the wall): only the cover
     // spalls off ahead of them, so it takes at least half of what the volume says, never a magazine
-    const side = 2 * drawnFace(mastOf(spec), AT, 0)
-    const crater = (Math.PI / 3) * ((3.4 * RIFLE.caliber) / 1000) ** 2 * (RIFLE.penetration.concrete / 1000)
-    expect(rounds).toBeGreaterThan((0.5 * 0.9 * side * side * 0.1) / crater)
+    const outer = drawnFace(mastOf(spec), AT, 0)
+    const ring = Math.PI * (outer * outer - (outer - SPUN_POLE_WALL) ** 2)
+    const crater = (Math.PI / 3) * ((3.4 * RIFLE.caliber) / 1000) ** 2 * SPUN_POLE_WALL
+    expect(rounds).toBeGreaterThan((0.5 * ring * 0.1) / crater)
     // the stub stays set in the ground
     expect(world.anchoredParts('pole')).toContain(mastOf(spec).id)
     expect(world.fixedInPlace('pole')).toBe(true)
@@ -147,6 +152,97 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
       if (part && isCastColumn(part)) expect(part.center[1] - part.height! / 2).toBeLessThan(y + 0.01)
       expect(world.part('pole', id)?.stripped, `${id} stands as a bare cage`).not.toBe(true)
     }
+  })
+
+  it('a charge at 1 m parts the mast in the concrete it broke out: what comes down starts at the cut, not at the seam the mast was cast in', () => {
+    const { world, events, settle } = standUp(spec)
+    const at = atFace(world, 1)
+    events.length = 0
+    world.explode(at, C4.energy, C4.radius, 'test')
+    settle(3)
+    const sever = events.find((e): e is Extract<DestructionEvent, { type: 'sever' }> => e.type === 'sever')
+    expect(sever, `${spec.id}: the mast is not parted where the charge broke it`).toBeDefined()
+    const cut = sever!.point[1]
+    // in the breach the charge opened round it (a contact charge breaks the ring out over most of a metre), and away from every seam of the stretches
+    expect(Math.abs(cut - at[1])).toBeLessThan(0.6)
+    const seams = castInStretches(spec.parts).filter(isCastColumn).map((p) => p.center[1] - p.height! / 2)
+    for (const seam of seams) expect(Math.abs(cut - seam), `cut at ${cut.toFixed(2)} m, a seam at ${seam.toFixed(2)} m`).toBeGreaterThan(0.05)
+    // what comes down starts at the cut, and the stub ends there
+    // (the stretches the cut piece carried may come down first, the bowed bars letting it go after them: `dropAboveCut`)
+    const collapsed = events.flatMap((e) => (e.type === 'collapse' ? e.parts : []))
+    expect(collapsed).toContain(sever!.into)
+    const object = world.serialize().objects.find((o) => o.id === 'pole')!
+    const span = (id: string): [number, number] => {
+      const p = object.spec.parts.find((part) => part.id === id)!
+      const half = (p.shape as { height: number }).height / 2
+      return [object.state.position[1] + p.position[1] - half, object.state.position[1] + p.position[1] + half]
+    }
+    expect(span(sever!.into)[0]).toBeCloseTo(cut, 3)
+    expect(span(sever!.part)[1]).toBeCloseTo(cut, 3)
+  })
+
+  // The bars of a cut that a charge bares and does not cut are left bowed by its impulse (N. Jones, Structural Impact, Cambridge 1989, ch. 7: the clamped beam under an
+  // impulsive velocity, a 10 mm bar bared a metre bows centimetres), and a bowed bar buckles at a fraction of what a straight one holds (Perry-Robertson, Timoshenko &
+  // Gere 1961, 1.11; EN 1993-1-1 6.3.1.2). Straight, the bars left across this cut held the top at some 9.7 kN·m; bowed they hold nothing (the owner's decision, 2026-12-16).
+  it('after a burst opened its wall, a charge at the burst leaves the bars it did not cut bowed: they no longer hold the top on the cut', () => {
+    const { world, events, settle } = standUp(spec)
+    for (let i = 0; i < 30; i++) world.shoot([0.04 * ((i % 5) - 2), 1 + 0.01 * (i % 3), -5], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
+    settle(1)
+    events.length = 0
+    world.explode([0, 1, -0.25], C4.energy, C4.radius, 'test')
+    settle(3)
+    const sever = events.find((e): e is Extract<DestructionEvent, { type: 'sever' }> => e.type === 'sever')
+    expect(sever, `${spec.id}: the charge did not cut the mast`).toBeDefined()
+    const yields = events.filter((e): e is Extract<DestructionEvent, { type: 'yield' }> => e.type === 'yield' && e.part === sever!.part)
+    expect(yields.length).toBeGreaterThan(0)
+    // the first hinge is the bars as the cut found them; once the blast has bowed those it did not cut, what is left holds nothing
+    expect(yields[0]!.moment).toBeGreaterThan(0)
+    expect(yields.at(-1)!.moment).toBe(0)
+  })
+
+  // The bar the world buckles is the bar on screen (CLAUDE.md §17): the stretches a charge bowed are drawn bent the way it pushed them (`blastBowed`), the bars of the
+  // far side bulging out of the ring they were cast on.
+  it('the bars that charge bowed are drawn bowed: those of the far side bulge out past the ring they were cast on', () => {
+    const { world, events, settle } = standUp(spec)
+    for (let i = 0; i < 30; i++) world.shoot([0.04 * ((i % 5) - 2), 1 + 0.01 * (i % 3), -5], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
+    settle(1)
+    // how far off the face of the mast a bar point on the line of the shots is drawn, the taper of the mast taken out (`side` the face: -1 the shots', 1 the far one)
+    const furthest = (side: number): number => {
+      let most = Number.NEGATIVE_INFINITY
+      for (const event of events)
+        if (event.type === 'expose')
+          for (const bar of event.bars) for (const [x, y, z] of bar) if (z * side > 0 && Math.abs(x) <= 0.05 && y >= 0.3 && y <= 1.7) most = Math.max(most, Math.hypot(x, z) - drawnFace(mastOf(spec), y, 0))
+      return most
+    }
+    // the bars the rounds bared are straight: they lie on the ring they were cast on
+    const straight = furthest(-1)
+    expect(straight).toBeGreaterThan(-SPUN_POLE_WALL)
+    events.length = 0
+    world.explode([0, 1, -0.25], C4.energy, C4.radius, 'test')
+    settle(3)
+    expect(furthest(1) - straight, 'the far bars bulge out of their ring by their bow').toBeGreaterThan(0.005)
+    // the blocks the cut left on the bars (`clinging`) are drawn on them where they are drawn, bowed or not: none hangs off its bar in the air (CLAUDE.md §12)
+    const last = new Map<string, Extract<DestructionEvent, { type: 'expose' }>>()
+    for (const event of events) if (event.type === 'expose') last.set(event.part, event)
+    const lumps = [...last.values()].flatMap((e) => (e.lumps ?? []).map((lump) => ({ lump, bars: e.bars })))
+    expect(lumps.length, 'no lump of concrete is left on the bars').toBeGreaterThan(0)
+    const bowedOn: number[] = []
+    for (const { lump, bars } of lumps) {
+      // a drawn bar point inside the lump's box (in the lump's axes: the part's)
+      const [qx, qy, qz, qw] = lump.rotation
+      const inLump = (x: readonly number[]): boolean => {
+        const d = [x[0]! - lump.center[0], x[1]! - lump.center[1], x[2]! - lump.center[2]]
+        // the conjugate turn: v + 2w(-q×v) + 2(-q)×(-q×v)
+        const t = [2 * (-qy * d[2]! + qz * d[1]!), 2 * (-qz * d[0]! + qx * d[2]!), 2 * (-qx * d[1]! + qy * d[0]!)]
+        const l = [d[0]! + qw * t[0]! + (-qy * t[2]! + qz * t[1]!), d[1]! + qw * t[1]! + (-qz * t[0]! + qx * t[2]!), d[2]! + qw * t[2]! + (-qx * t[1]! + qy * t[0]!)]
+        return [0, 1, 2].every((k) => Math.abs(l[k]!) <= lump.size[k]! / 2 + 1e-6)
+      }
+      const on = bars.flatMap(([a, b]) => Array.from({ length: 11 }, (_, n) => [0, 1, 2].map((k) => a[k]! + ((b[k]! - a[k]!) * n) / 10))).filter(inLump)
+      expect(on.length, `a lump at ${lump.center.map((v) => v.toFixed(3))} is on no drawn bar`).toBeGreaterThan(0)
+      for (const [x, y, z] of on) if (z! > 0 && y! >= 0.3 && y! <= 1.7) bowedOn.push(Math.hypot(x!, z!) - drawnFace(mastOf(spec), y!, 0))
+    }
+    // and those on the bars the charge bowed went out with them
+    expect(Math.max(...bowedOn) - straight, 'no lump rides a bowed bar').toBeGreaterThan(0.005)
   })
 
   it('a rocket at its face breaks the concrete out to the bars there and leaves no bare cage standing', () => {
