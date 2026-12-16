@@ -6142,6 +6142,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * The face a cast member (`wornLocally`: a pillar, a beam, a spun pole) breaks along where it was cut through at `at` (part frame): concrete fails across a section on
    * a ragged face, not a sawn plane. What of the cut band still stands goes, and of the blocks either side up to where the crack ends a share (`CUT_CRACK_REACH`), fewer the farther, so
    * the stub under the cut and what leans over it end in a broken edge, the bars that cross it bared (`exposeRebar`) and a tube's bore open through it.
+   * Where the section is already gone all round past the band (a blast that took the ring out over a span), the crack starts where the concrete starts again: measured
+   * from the band, it ended inside the breach and left the piece the level mouth of the rows the blast took.
    * A block past the band that a bar runs through stays on the bar: the crack runs round it and the bond grips the concrete cast on it (the ring of Tepfers' model, 1979,
    * some kN on a 10 mm bar against the newtons a block weighs). It is out of the concrete all the same (`PartRuntime.clinging`): the bar is bare across it and buckles as
    * a bare bar (`bareRuns`), so what stood on the cut drops as it would without it; the lump goes with the bar, drawn on it (`exposeRebar`), never in the air (CLAUDE.md §12).
@@ -6158,10 +6160,30 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const bars = r ? barsOf(p, r.spacing) : []
     const out: number[] = []
     const held: number[] = []
+    // the face the crack starts from, either side: the cut band's end, or past it the end of the rows already gone all round (a blast that took the section out
+    // over more than the band leaves its face where the concrete starts again, and the crack runs on from there, not from the band inside the breach)
+    const rows = new Map<number, { empty: boolean; half: number }>()
+    for (let i = 0; i < grid.length; i++) {
+      const key = Math.round(grid[i]!.center[along] / 1e-4)
+      const row = rows.get(key)
+      rows.set(key, { empty: (row?.empty ?? true) && gone[i] === -1, half: Math.max(row?.half ?? 0, grid[i]!.size[along] / 2) })
+    }
+    const face = [1, -1].map((side) => {
+      let reached = height / 2
+      const ahead = [...rows].map(([k, row]) => ({ d: (k * 1e-4 - at[along]!) * side, ...row })).filter((row) => row.d > 0).sort((a, b) => a.d - b.d)
+      for (const row of ahead) {
+        if (row.d + row.half <= reached + 1e-6) continue
+        // (the band of a piece parted off is its own length's share, a few millimetres off its rows: a gap under half a row is no row standing)
+        if (!row.empty || row.d - row.half > reached + row.half) break
+        reached = row.d + row.half
+      }
+      return reached
+    })
     for (let i = 0; i < grid.length; i++) {
       if (gone[i] === -1) continue
-      // metres past the cut band the middle of the block is
-      const past = Math.abs(grid[i]!.center[along] - at[along]!) - height / 2
+      // metres past the face of the cut the middle of the block is
+      const off = grid[i]!.center[along] - at[along]!
+      const past = Math.abs(off) - face[off >= 0 ? 0 : 1]!
       if (past <= 1e-6) out.push(i)
       else if (past < reach && rnd() < 1 - past / reach) (clipBarsToVolume(bars, grid[i]!.center, grid[i]!.size).length > 0 ? held : out).push(i)
     }

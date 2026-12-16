@@ -255,3 +255,29 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
     for (const part of castInStretches(spec.parts).filter(isCastColumn)) expect(world.part('pole', part.id)?.stripped, `${part.id} stands as a bare cage`).not.toBe(true)
   })
 })
+
+// The owner's sequence on the street pole (2026-12-16): bursts that only chip the mast at 1 m, then a rocket at its face a little higher. The blast takes the ring
+// out over more than the cut's band, rows gone all round; the crack of the cut runs on from where the concrete starts again, not from the band inside the breach, so
+// the piece that comes down ends in a broken edge, never the level mouth of the rows the blast took (`breakRagged`).
+describe('chipped by bursts, then cut by a rocket', () => {
+  it.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s: the top the rocket parts off ends in a ragged break, not the level rows the blast took', (_id, spec) => {
+    const { world, events, settle } = standUp(spec)
+    for (let i = 0; i < 30; i++) world.shoot([0.04 * ((i % 5) - 2), 1 + 0.01 * (i % 3), -5], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
+    settle(1)
+    const [hit] = world.shoot([0, 1.3, -6], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'probe', { penetration: RIFLE.penetration })
+    events.length = 0
+    world.explode([hit!.point![0], hit!.point![1], hit!.point![2]], RPG.energy, RPG.radius, 'test')
+    settle(3)
+    // the piece that comes down with the top of the pole (a short piece left between two cuts with its concrete all gone has nothing to break)
+    const top = partHolding(spec, [0, spec.height - 0.1, 0])
+    const down = new Set(events.flatMap((e) => (e.type === 'collapse' && e.parts.includes(top) ? e.parts : [])))
+    const severs = events.flatMap((e, i) => (e.type === 'sever' && down.has(e.into) ? [{ e, i }] : []))
+    expect(severs.length, `${spec.id}: the rocket did not cut the mast under its top`).toBeGreaterThan(0)
+    for (const { e, i } of severs) {
+      // the blocks the crack broke out of the piece parted off, after it parted: more than a block, over more than one row of the mast
+      const units = events.slice(i + 1).flatMap((c) => (c.type === 'chip' && c.part === e.into ? (c.units ?? []) : []))
+      expect(units.length, `${e.into}: its end is the level mouth the blast left`).toBeGreaterThan(5)
+      expect(new Set(units.map((u) => u.center[1].toFixed(2))).size, `${e.into}: broken on one row`).toBeGreaterThan(1)
+    }
+  })
+})
