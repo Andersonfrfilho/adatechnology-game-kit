@@ -135,12 +135,19 @@ const axisSharesOf = (points: readonly V3[], chain: readonly GroupId[], landmark
  * way): a vertex nearer one bone by a third or more goes with it alone, the ones about half way between bend (a drawing choice, as BLEND).
  */
 const BEND_FROM = 0.3
+/** The muscles that spring from the shoulder blade and then run on the humerus's shaft (the triceps's long head, from the infraglenoid tubercle down the back of the arm; the coracobrachialis, from the coracoid to the middle of the humerus's medial face; Moore, Clinically Oriented Anatomy). */
+const ON_THE_SHAFT: ReadonlySet<string> = new Set(['triceps_long', 'coracobrachialis'])
 /**
  * The skin of a muscle's vertex over a chain that crosses a limb joint or the jaw: the vertex goes with the bones of the chain's group it lies nearest (its origin stays on the
  * bone it springs from even where that lies past the joint along the muscle, as the adductor magnus's on the ischium below the hip, the teres major's on the scapula, the
  * iliacus's in the iliac fossa; a long flexor's tendon goes with the phalanx it lies on), and passes to the next nearest group as it nears half way between the two bones.
  */
-const nearestSharesOf = (points: readonly V3[], chain: readonly GroupId[], clouds: ReadonlyMap<GroupId, readonly V3[]>): Skin[] => {
+const nearestSharesOf = (id: string, points: readonly V3[], chain: readonly GroupId[], clouds: ReadonlyMap<GroupId, readonly V3[]>, landmarks: Landmarks): Skin[] => {
+  // the scapula's rim lies as near the humerus's shaft as the shaft's own muscles do, so the nearest bone cannot tell a vertex of the arm from one of the shoulder blade (the long head
+  // of the triceps, from the infraglenoid tubercle down the back of the arm, was half scapula, half humerus at mid-arm, and the arm raised dragged it half way across the armpit):
+  // along the fibre of a muscle of `ON_THE_SHAFT`, a vertex further down the humerus than BLEND from the joint, and further than BLEND from the scapula's own surface (the origin
+  // stays on the scapula), goes with the humerus alone
+  const shoulder = ON_THE_SHAFT.has(id) && chain[0] === 'girdle' && chain[1] === 'humerus' ? landmarks.frames.humerus : undefined
   const near = (p: V3, group: GroupId): number => {
     const cloud = clouds.get(group)
     if (!cloud || cloud.length === 0) throw new Error(`muscle over ${chain.join('-')}: no bone of group ${group}`)
@@ -150,10 +157,56 @@ const nearestSharesOf = (points: readonly V3[], chain: readonly GroupId[], cloud
   }
   return points.map((p): Skin => {
     const d = chain.map((g) => near(p, g))
+    if (shoulder && dot(sub(p, shoulder.origin), shoulder.along) > BLEND && d[0]! > BLEND) return [1, 1, 0]
     const order = d.map((_, k) => k).sort((x, y) => d[x]! - d[y]!)
     const [first, second] = [order[0]!, order[1] ?? order[0]!]
     const pass = second === first ? 0 : 0.5 * smooth(BEND_FROM, 0.5, d[first]! / (d[first]! + d[second]!))
     return [first, second, pass]
+  })
+}
+/**
+ * The muscles that make one belly in layers about one bone and end in one tendon over the next (the three vasti of the quadriceps, over the femur to the patella; the gastrocnemius's two
+ * heads, from the femur's condyles over the shank to the calcaneus by the calcaneal tendon): the share of their vertex is the same function of the distance along the limb's bones to
+ * each joint for all of them (the nearest bone would tell their layers apart by a few millimetres, and the layers would slide over each other as the knee bends, §13).
+ */
+const SHARED_FIELD: ReadonlySet<string> = new Set(['vastus_lateralis', 'vastus_medialis', 'vastus_intermedius', 'gastrocnemius_medial', 'gastrocnemius_lateral'])
+const sharedFieldSharesOf = (points: readonly V3[], chain: readonly GroupId[], landmarks: Landmarks): Skin[] => {
+  const origin = landmarks.frames[chain[0]!].origin
+  const joints = chain.slice(1).map((g, k) => jointBetween(landmarks, chain[k]!, g))
+  const along = sub(joints[joints.length - 1]!, origin)
+  const length = Math.sqrt(dot(along, along))
+  const at = joints.map((j) => dot(sub(j, origin), along) / length)
+  return points.map((p): Skin => {
+    const x = dot(sub(p, origin), along) / length
+    const u = at.reduce((sum, a) => sum + smooth(a - BLEND, a + BLEND, x), 0)
+    const k = Math.min(at.length - 1, Math.floor(u))
+    return [k, k + 1, u - k]
+  })
+}
+/**
+ * The muscles that end together in one tendon on the last bone of their chain (the latissimus dorsi and the teres major, inserted side by side in the humerus's intertubercular
+ * sulcus, the latissimus's tendon wrapped about the teres's; Moore, Clinically Oriented Anatomy): the share of that bone is the same function of the distance to it for both, the
+ * vertex passing to the muscle's other groups over BLEND each side of BLEND from the bone (the nearest bone weighed it by the distance to the other group as well, the thorax for
+ * the one, the scapula for the other, and the two tendons slid over each other as the arm swings, §13). Further from the bone, the other groups: along the muscle's own long axis
+ * where they are the trunk's (the latissimus's sheet lies far from the vertebral bodies, and the nearest bone folded it on itself over the lower back, `axisSharesOf`), else the nearest.
+ */
+const SHARED_INSERTION: ReadonlySet<string> = new Set(['latissimus_dorsi', 'teres_major'])
+const sharedInsertionSharesOf = (id: string, points: readonly V3[], chain: readonly GroupId[], clouds: ReadonlyMap<GroupId, readonly V3[]>, landmarks: Landmarks): Skin[] => {
+  const last = chain.length - 1
+  const rest = chain.slice(0, last)
+  const bone = clouds.get(chain[last]!) ?? []
+  const away = (p: V3): number => {
+    let best = Infinity
+    for (const q of bone) best = Math.min(best, (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2)
+    return Math.sqrt(best)
+  }
+  const others =
+    rest.length < 2 ? points.map((): Skin => [0, 0, 0]) : rest.every((g) => AXIAL.has(g)) ? axisSharesOf(points, rest, landmarks) : nearestSharesOf(id, points, rest, clouds, landmarks)
+  return points.map((p, i): Skin => {
+    const share = 1 - smooth(0, BLEND, away(p))
+    const [a, b, w] = others[i]!
+    if (share > 0) return [w > 0.5 ? b : a, last, share]
+    return [a, b, w]
   })
 }
 /** A vertex's skin: the two groups of the chain it moves with (indices into the chain) and the weight of the second. */
@@ -195,10 +248,15 @@ const smoothSkins = (points: readonly V3[], skins: readonly Skin[], groups: numb
     return weights[second]! > 0 ? [first, second, weights[second]! / sum] : [first, first, 0]
   })
 }
-const sharesOf = (positions: Float64Array, chain: readonly GroupId[], landmarks: Landmarks, clouds: ReadonlyMap<GroupId, readonly V3[]>): Skin[] => {
+const sharesOf = (id: string, positions: Float64Array, chain: readonly GroupId[], landmarks: Landmarks, clouds: ReadonlyMap<GroupId, readonly V3[]>): Skin[] => {
   const points: V3[] = []
   for (let i = 0; i < positions.length; i += 3) points.push([positions[i]!, positions[i + 1]!, positions[i + 2]!])
-  const skins = chain.every((g) => AXIAL.has(g)) ? axisSharesOf(points, chain, landmarks) : nearestSharesOf(points, chain, clouds)
+  if (SHARED_FIELD.has(id)) return sharedFieldSharesOf(points, chain, landmarks)
+  const skins = SHARED_INSERTION.has(id)
+    ? sharedInsertionSharesOf(id, points, chain, clouds, landmarks)
+    : chain.every((g) => AXIAL.has(g))
+      ? axisSharesOf(points, chain, landmarks)
+      : nearestSharesOf(id, points, chain, clouds, landmarks)
   return smoothSkins(points, skins, chain.length)
 }
 /** The rigid change from the coordinates of frame `from` to those of frame `to`. */
@@ -264,7 +322,7 @@ export const packAsset = async ({ parts, pieces, landmarks, out }: PackInput) =>
       return local
     }
     const kept = muscle ? muscles.get(part.id)! : await reduce(toLocal(source), mesh.indices, quota.get(part.layer)!(mesh.indices.length / 3))
-    const shares = muscle ? sharesOf(kept.positions, muscle.chain, landmarks, clouds) : undefined
+    const shares = muscle ? sharesOf(part.id, kept.positions, muscle.chain, landmarks, clouds) : undefined
     const reduced = muscle ? { positions: toLocal(kept.positions), indices: kept.indices } : kept
     const vertices = reduced.positions.length / 3
     if (vertices > 65535) throw new Error(`${part.id}: ${vertices} vertices, over 16-bit indices`)

@@ -34,10 +34,11 @@ const BODIES = pure.interaction.representativeBodies(GRID_ROW.map((body) => ({ i
  * Lower it when a fix removes some; never raise it.
  *
  * 2026-12-15 (braço no tronco, the `self` check: an arm never deeper into its own trunk than it rests): measured on origin/main before the fix handshake 2 and embrace 184 (the embrace
- * number above was already out of date); after it handshake 2, embrace 82, no `self` row. The wave (10 rows on origin/main, the child's palm 2.8 cm off its target at 1.92 s and
- * 2.38 s) is not touched here and stays red as it is on origin/main.
+ * number above was already out of date); after it handshake 2, embrace 82, no `self` row. The wave (10 rows on origin/main after the glenohumeral centre, #894: the child's palm 2.8 cm off its target at 1.92 s and
+ * 2.38 s) was the aim offsets in absolute metres, past a child's arm: they are now fractions of the body's own arm, and the wave has no debt.
  *
- * 2026-12-15 (duelo): the wave's 10 are gone (its hand rose above the measured acromion while the shoulder joint sits lower since the glenohumeral centre; it now rises above the joint).
+ * 2026-12-15 (duelo): the wave's hand rises above the shoulder joint the skeleton has (the glenohumeral centre), not the acromion's measured height; with main's fractions of
+ * the arm (#916) the wave stays at no debt.
  * The duels (`DUEL_INTERACTIONS`: each attack answered by each defence, at the default skill), measured on their first run (the hook's after main's loaded-fist fix): the rows, by kind, over all of them
  * (606 penetration, 370 self, 139 contact, 129 miss, 93 balance, 70 foot, 17 guard, 16 motion):
  * - self (370, 2 to 3 cm, 305 of them the defender): the fight guard's tucked elbows lie deeper in the trunk than the resting arm, in the guard idle itself (the clip, before any
