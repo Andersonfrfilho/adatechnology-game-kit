@@ -59,6 +59,8 @@ The character test area exposes five body levels in order: skeleton, muscles wit
 
 Use `mannequin.setLevel(id)` to switch levels and await `mannequin.levelReady()` before reading or capturing the anatomy meshes. The upper trunk and neck share one skin boundary that follows the neck in a pose. The character room uses the same mannequin builder as the SDK.
 
+The neck uses cross-sections from BodyParts3D, scaled by the breadth and depth in `BodyMeasures.sections.neck`. The base follows the sternal notch in front and C7 behind. The upper contour follows the jaw and the base of the skull. `skeleton.neckSectionOf` exposes the normalized profile for other renderers. [BodyParts3D](https://lifesciencedb.jp/bp3d/) · [Anthropometric neck models](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0219954)
+
 ## Geometry
 
 The builders (`createPersonBuilder`, `createBestBuilder`, `bakeBody`, `buildInstancedBody`, `createFlyingLimbs`, `createEye`) draw with
