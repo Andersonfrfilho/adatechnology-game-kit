@@ -68,6 +68,10 @@ createUrban({
 
 The heights come from where the building is drawn: `block.fill`'s `minHeight` and `maxHeight`, or the `buildings` of the `downtown` pattern (raise them with `patch`). The pack `TOWER_PATTERNS` (not in the sample sheet) adds `financial_district`, the avenue with 20 m lots and towers of 70 to 180 m: `createUrban({ packs: { neighbourhoods: TOWER_PATTERNS }, towers: true })`.
 
+## Street section
+
+`streetSection(rules?)` is the cross-section of a street as data: gutter (sarjeta, 0.50 m, 3 % to the kerb), kerb (0.15 x 0.12 m), a 2.00 m sidewalk with a 1.20 m free strip and a service strip beside the kerb, levels over the sidewalk (the road 12 cm under it). `drivewayOf({ x0, x1 })` is the lowered kerb and access ramp of a vehicle gate: only in the service strip, no step, wings of 0.50 m; `levelAt(x, d)` is its surface. `gutterRiseAt(x, inlets)` is the gutter's flow line over its lowest point, at the inlet. The sources of the numbers are in `STREET_SECTION_RULES`.
+
 ## Neighbourhood patterns
 
 `urban.neighbourhoods` has the ten patterns of the Galeria's sample sheet: `downtown`, `suburb`, `working_class`, `historic_street`, `industrial_port`, `railway_village`, `mountain_resort`, `stilt_village`, `military` and `rural`. A pattern is data (`streetWidth`, `walkWidth`, `typologies`, `pole`, `lightColor`, `spacing`, `lit` = the share of lamps on and the rest burnt out, `marker`, `text` in `pt-BR` and `en`, and the `params` of its composer) plus a `compose` key into the registry of composers, which draw the street. A game changes a number with `patch`, adds a pattern with `packs` and a composer with `composers`, or takes one out with `remove`.
