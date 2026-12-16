@@ -799,8 +799,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         // sternocleidomastoids are the neck's). The seam ring is the neck's own: the two lofts share its vertices. Before, the shoulders' section was narrowed to a drawn shaft of
         // 56 % of the neck's measured breadth and the trunk stayed wide up to C7 and fell onto it over a few millimetres: a breastplate with a step at C7, a shelf over the shoulders
         // and a pencil neck with a corner under the head all round (owner's prints, 2026-12-16).
-        const shoulderAt = S.torso.shoulders.height
-        const from = joined.findIndex((ring) => Math.abs(base + ring.y - shoulderAt) < 1e-9)
+        // the ring at the shoulders' level, or the mark that stands for it: a level within `RING_FROM_MARK` of a lower one is that one's ring (`torsoRings`; on a toddler the notch
+        // and the shoulders lie that close, and no ring was at the shoulders' own height)
+        const from = joined.reduce((best, ring, r) => (Math.abs(base + ring.y - S.torso.shoulders.height) < Math.abs(base + joined[best]!.y - S.torso.shoulders.height) ? r : best), 0)
+        const shoulderAt = base + joined[from]!.y
         const neckHere: V3 = [reference[neckI * 3]! - reference[i * 3]!, reference[neckI * 3 + 1]! - base, reference[neckI * 3 + 2]! - reference[i * 3 + 2]!]
         const seamY = last.y + seatHeight
         const below = joined[from]!
