@@ -1,5 +1,5 @@
-import { plantStance, WALK_STANCE } from './stance'
-import type { Stance } from './stance'
+import { crouchLegs, plantStance, WALK_STANCE } from './stance'
+import type { Crouch, Stance } from './stance'
 import type { Skeleton } from './skeleton'
 
 /**
@@ -38,6 +38,8 @@ export type DemoSequence = {
   readonly cyclic?: boolean
   /** A walk: the supporting legs are planted at the pelvis path of `Stance` when the sequence is compiled for a body (`plantStance`). */
   readonly stance?: Stance
+  /** A crouched gait: the legs of the keys are lowered and moved forward before they are planted (`crouchLegs`). */
+  readonly crouch?: Crouch
 }
 
 const lr = (name: string, value: number, right = value): Record<string, number> => {
@@ -51,7 +53,7 @@ const fingers = (mcp: number, pip: number, dip: number): Record<string, number> 
   mix(...FINGERS.flatMap((f) => [lr(`${f}MCP.flexion`, mcp), lr(`${f}PIP.flexion`, pip), lr(`${f}DIP.flexion`, dip)]))
 const thumb = (cmcFlex: number, cmcAbd: number, mcp: number, ip: number): Record<string, number> =>
   mix(lr('thumbCMC.flexion', cmcFlex), lr('thumbCMC.abduction', cmcAbd), lr('thumbMCP.flexion', mcp), lr('thumbIP.flexion', ip))
-const sequence = (id: string, en: string, pt: string, keys: readonly SequenceKey[], cyclic = false, stance?: Stance): DemoSequence => ({ id, name: { en, 'pt-BR': pt }, duration: keys[keys.length - 1]!.t, keys, ...(cyclic ? { cyclic } : {}), ...(stance ? { stance } : {}) })
+const sequence = (id: string, en: string, pt: string, keys: readonly SequenceKey[], cyclic = false, stance?: Stance, crouch?: Crouch): DemoSequence => ({ id, name: { en, 'pt-BR': pt }, duration: keys[keys.length - 1]!.t, keys, ...(cyclic ? { cyclic } : {}), ...(stance ? { stance } : {}), ...(crouch ? { crouch } : {}) })
 
 /** Keys per gait cycle: the sampling of the leg curves (22 ms at the walk's 1.1 s), fine enough that the periodic cubic between keys follows them. */
 const CYCLE_KEYS = 50
@@ -68,7 +70,7 @@ const periodicAt = (values: readonly number[], phase: number): number => {
 }
 
 /** A cycle of leg rows `[phase, hip, knee, ankle]` (left leg, phase 0..1, closed at 1), the right leg half a cycle later, arms against the legs; `toes` is the toes joint's extension at 8 evenly spaced phases of the left foot (the right foot half a cycle later). Sampled at `CYCLE_KEYS` and joined by a periodic cubic (`cyclic`), never eased to rest at a key: a walker's joints do not stop 8 times per stride. */
-const cycle = (id: string, en: string, pt: string, seconds: number, rows: readonly (readonly [number, number, number, number])[], arm: { swing: number; elbow: number }, trunk: { lean: number; twist: number }, toes: readonly number[], stance?: Stance): DemoSequence => {
+const cycle = (id: string, en: string, pt: string, seconds: number, rows: readonly (readonly [number, number, number, number])[], arm: { swing: number; elbow: number }, trunk: { lean: number; twist: number; spine?: number; gaze?: number }, toes: readonly number[], stance?: Stance, crouch?: Crouch): DemoSequence => {
   const at = (phase: number, column: 1 | 2 | 3): number => {
     const p = ((phase % 1) + 1) % 1
     for (let i = 1; i < rows.length; i++) {
@@ -94,20 +96,37 @@ const cycle = (id: string, en: string, pt: string, seconds: number, rows: readon
           lr('toes.extension', periodicAt(toes, p), periodicAt(toes, p + 0.5)),
           lr('shoulder.flexion', arm.swing * swingL, arm.swing * (hipL / 30)),
           lr('elbow.flexion', arm.elbow),
-          { 'pelvis.flexion': trunk.lean, 'thoracic.twist': -trunk.twist * Math.sin(p * 2 * Math.PI), 'pelvis.twist': trunk.twist * Math.sin(p * 2 * Math.PI) },
+          { 'pelvis.flexion': trunk.lean, ...(trunk.spine ? { 'lumbar.flexion': trunk.spine * 0.6, 'thoracic.flexion': trunk.spine * 0.4, 'neck.flexion': -(trunk.gaze ?? 0) } : {}), 'thoracic.twist': -trunk.twist * Math.sin(p * 2 * Math.PI), 'pelvis.twist': trunk.twist * Math.sin(p * 2 * Math.PI) },
         ),
         i === 0 ? { label: en } : {},
       ),
     )
   }
-  return sequence(id, en, pt, keys, true, stance)
+  return sequence(id, en, pt, keys, true, stance, crouch)
 }
 
 // Foot: heel strike with the foot dorsiflexed and the toes a little up, flat foot, the shank rolling over the foot, heel-off and push-off with the toes extended so that they lie flat on
 // the floor while the rest of the foot rotates over them (the extension at each key is the one that makes the toes horizontal: 60 degrees at the walk's push-off, 64 in the run, inside
 // the joint's -45 to 70), toe-off with the ankle plantarflexed, then the toes come back to neutral in swing. Demo keys, solved on the average adult male.
+const WALK_ROWS = [[0, 28, 5, 6], [0.1, 28, 17, -4], [0.15, 25, 17, -2], [0.4, 0, 5, 8], [0.5, -15, 20.5, -12], [0.6, -7, 40, -18], [0.72, 9, 57, -10], [0.8, 20, 40, -2], [0.92, 28, 10, 5], [1, 28, 5, 6]] as const
 const WALK = cycle('walk', 'Walk cycle (demo keys)', 'Ciclo de caminhada (quadros de demonstração)', 1.1, [[0, 28, 5, 6], [0.1, 28, 17, -4], [0.15, 25, 17, -2], [0.4, 0, 5, 8], [0.5, -15, 20.5, -12], [0.6, -7, 40, -18], [0.72, 9, 57, -10], [0.8, 20, 40, -2], [0.92, 28, 10, 5], [1, 28, 5, 6]], { swing: 20, elbow: 20 }, { lean: 3, twist: 5 }, [8, 0.3, 3, 0.5, 50.5, 60, 40, 8], WALK_STANCE)
-const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de demonstração)', 0.7, [[0, 40, 20, 5], [0.12, 25, 35, -5], [0.35, -10, 20, -10], [0.5, -20, 70, -25], [0.65, 10, 115, -10], [0.82, 45, 80, 5], [0.92, 48, 35, 8], [1, 40, 20, 5]], { swing: 45, elbow: 90 }, { lean: 12, twist: 10 }, [10, 27, 41, 64, 53, 25, 5, 5])
+const RUN_ROWS = [[0, 40, 20, 5], [0.12, 25, 35, -5], [0.35, -10, 20, -10], [0.5, -20, 70, -25], [0.65, 10, 115, -10], [0.82, 45, 80, 5], [0.92, 48, 35, 8], [1, 40, 20, 5]] as const
+const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de demonstração)', 0.7, RUN_ROWS, { swing: 45, elbow: 90 }, { lean: 12, twist: 10 }, [10, 27, 41, 64, 53, 25, 5, 5])
+
+/**
+ * The crouched gait (owner, 2026-12-15): the walk and the run of the same generator (`cycle`: the same rows, toe curves and, for the walk, stance), the legs then lowered and moved forward by `crouchLegs`
+ * (the foot keeps the path it has in the pelvis' frame; the pelvis sits `dropOfHipHeight` lower, behind the feet) and the trunk bent forward with the gaze kept level, so the stance legs of the walk
+ * are planted by `plantStance` at the pelvis height the flexed leg gives: the sole is on the floor at every frame of the stance and the pelvis path has no corner, as in the walk.
+ * Source of the pattern: crouch gait is the one whose knee stays flexed through the stance, 15 to 30 degrees at the least in a mild crouch and 30 to 50 in a moderate one, with the ankle dorsiflexed over
+ * 5 degrees (Steele KM, van der Krogt MM, Schwartz MH, Delp SL. How much muscle strength is required to walk in a crouch gait? J Biomech 2012;45(15):2564-2569, doi:10.1016/j.jbiomech.2012.07.028); the
+ * timing of the stance and the swing, the pelvis path and the toe clearance are the walk's (`walk-gait.json`, Perry & Burnfield 2010). Declared as design choices (no source gives them for a voluntary
+ * crouch walk or run): the depth (the pelvis 20% of the hip height lower in the walk, 17% in the run: a knee flexed past 55 in the stance, deeper than the moderate crouch of the clinic, the ankle at its
+ * 20 degrees of dorsiflexion keeping the foot flat), the feet's reach (25% and 20%), the stride shortened to 75% and 85% (the stride of a crouch gait is shorter than the upright one's: Steele et al.
+ * 2012 report no step lengths; a stroke study that walked healthy adults in erect and crouch gait at 0.3 m/s found the patients' steps at 61 to 84% of the controls': Int J Rehabil Res, doi:10.1097/MRR.0000000000000236), the time of
+ * the stride (1.15 s, a little slower than the walk's 1.1 s; 0.72 s for the run), the trunk bent 5 at the pelvis and 24 at the spine (14 and 20 in the run), the arms' swing.
+ */
+const CROUCH_WALK = cycle('crouch_walk', 'Crouched walk', 'Andar agachado', 1.15, WALK_ROWS, { swing: 12, elbow: 35 }, { lean: 5, twist: 4, spine: 24, gaze: 20 }, [8, 0.3, 3, 0.5, 50.5, 60, 40, 8], { ...WALK_STANCE, fromKeyed: true }, { dropOfHipHeight: 0.2, reachOfHipHeight: 0.25, stepScale: 0.75 })
+const CROUCH_RUN = cycle('crouch_run', 'Crouched run', 'Correr agachado', 0.72, RUN_ROWS, { swing: 30, elbow: 90 }, { lean: 14, twist: 8, spine: 20, gaze: 18 }, [10, 27, 41, 64, 53, 25, 5, 5], undefined, { dropOfHipHeight: 0.17, reachOfHipHeight: 0.2, stepScale: 0.85 })
 
 /** The same sequence with the arms held out by `degrees` of shoulder abduction (a key that sets its own abduction keeps it): the legs, the hips or the trunk move through where the arms hang. */
 const armsOut = (source: DemoSequence, degrees: number): DemoSequence => ({ ...source, keys: source.keys.map((k) => ({ ...k, angles: { ...lr('shoulder.abduction', degrees), ...k.angles } })) })
@@ -204,6 +223,8 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
   ]),
   armsOut(WALK, 8),
   armsOut(RUN, 12),
+  armsOut(CROUCH_WALK, 8),
+  armsOut(CROUCH_RUN, 12),
   sequence('blink_jaw', 'Blink and open the jaw', 'Piscar e abrir a boca', [
     key(0, {}, { label: 'blink' }),
     key(0.15, {}, { lids: 1 }),
@@ -269,6 +290,7 @@ export const compileSequence = (skeleton: Skeleton, source: DemoSequence): Compi
     return pose
   })
   const times = Float64Array.from(source.keys.map((k) => k.t))
+  if (source.crouch) crouchLegs(skeleton, source.crouch, poses)
   if (source.stance) plantStance(skeleton, source.stance, Array.from(times, (t) => t / source.duration), poses)
   const last = poses.length - 1
   const slopes = source.cyclic
