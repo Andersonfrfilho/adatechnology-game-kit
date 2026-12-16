@@ -3,6 +3,7 @@ import type * as THREE_NS from 'three'
 import type { DistributionSpec } from '@adatechnology/game-urban'
 import { shapeGeometries } from '@adatechnology/game-shapes-three'
 
+import { mastTubeGeometry } from './mast-tube'
 import type { WorldBox, WorldCylinder, WorldMast } from './pieces'
 
 type Three = typeof THREE_NS
@@ -48,8 +49,12 @@ export function drawPieces(THREE: Three, { masts, boxes, cylinders, specOf }: { 
   }
   for (const specId of new Set(masts.map((mast) => mast.specId))) {
     const { mast } = specOf(specId)
-    // a tapered square post with its faces to the road and along the line (a 4-sided cylinder turned 45°), its foot on the ground
-    const geometry = new T.CylinderGeometry(mast.radiusTop, mast.radiusBottom, mast.height, mast.segments ?? 4).rotateY(Math.PI / 4).translate(0, mast.height / 2, 0)
+    // a spun concrete pole is a tube, its bore open (`mastTubeGeometry`, as its object draws it); a solid post is a tapered square with its faces to the road and along
+    // the line (a 4-sided cylinder turned 45°); the foot on the ground
+    const geometry = (mast.wall !== undefined
+      ? mastTubeGeometry(T, { radiusTop: mast.radiusTop, radiusBottom: mast.radiusBottom, height: mast.height, segments: mast.segments ?? 16, wall: mast.wall })
+      : new T.CylinderGeometry(mast.radiusTop, mast.radiusBottom, mast.height, mast.segments ?? 4)
+    ).rotateY(Math.PI / 4).translate(0, mast.height / 2, 0)
     const ofSpec = masts.filter((item) => item.specId === specId)
     const mesh = instanced(geometry, new THREE.MeshStandardMaterial({ color: mast.color, roughness: 0.9 }), ofSpec.length, `network:masts:${specId}`)
     ofSpec.forEach((item, index) => {

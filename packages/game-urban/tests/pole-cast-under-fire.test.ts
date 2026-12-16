@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createDestruction } from '@adatechnology/game-destruction'
 import type { DestructionEvent, DestructionWorld } from '@adatechnology/game-destruction'
 
-import { CAST_STRETCH_SIDES, DEFAULT_MODULAR_SUPPORTS, castInStretches, partHolding, toPoleAssemblySpec } from '../src'
+import { CAST_STRETCH_SIDES, DEFAULT_MODULAR_SUPPORTS, SPUN_POLE_WALL, castInStretches, partHolding, toPoleAssemblySpec } from '../src'
 import type { ModularPrimitive, ModularSupportSpec } from '../src'
 
 /**
@@ -28,13 +28,11 @@ const isCastColumn = (part: ModularPrimitive): boolean => part.role === 'column'
 const CONCRETE_POLES = DEFAULT_MODULAR_SUPPORTS.filter((spec) => spec.parts.some(isCastColumn))
 const mastOf = (spec: ModularSupportSpec): ModularPrimitive => spec.parts.find(isCastColumn)!
 
-/** The drawn half-width of the four-sided mast at height `y` along the shot's line `x` off its axis: the drawing is a cylinder of four sides, its corners on the radius. */
+/** The drawn half-width of the round mast at height `y` along the shot's line `x` off its axis: a spun pole is round (a tube, `SPUN_POLE_WALL`). */
 const drawnFace = (mast: ModularPrimitive, y: number, x: number): number => {
   const bottom = mast.center[1] - mast.height! / 2
   const radius = mast.radiusBottom! + ((mast.radiusTop! - mast.radiusBottom!) * (y - bottom)) / mast.height!
-  // turned as the drawing is: with no turn its corners lie on x and z (|x| + |z| = r), turned an eighth its faces do (|z| = r / √2)
-  const turned = Math.abs(Math.abs(mast.rotation?.[1] ?? 0) - Math.PI / 4) < 1e-6
-  return turned ? radius / Math.SQRT2 : radius - Math.abs(x)
+  return Math.sqrt(radius * radius - x * x)
 }
 
 const standUp = (spec: ModularSupportSpec): { world: DestructionWorld; events: DestructionEvent[]; settle: (seconds: number) => void } => {
@@ -57,7 +55,8 @@ describe('a concrete pole of the catalogue is reinforced concrete cast in stretc
       expect(mast.reinforcement, `${spec.id}: a concrete pole has its bars`).toBeDefined()
       const stretches = castInStretches(spec.parts).filter(isCastColumn)
       expect(stretches.length).toBeGreaterThanOrEqual(2)
-      const side = Math.max(mast.radiusBottom!, mast.radiusTop!) * Math.SQRT2
+      // a round mast: its widest side is its diameter at the base
+      const side = 2 * Math.max(mast.radiusBottom!, mast.radiusTop!)
       for (const s of stretches) expect(s.height!).toBeGreaterThanOrEqual(CAST_STRETCH_SIDES * side - 1e-9)
       // laid once is laid: the stretches are not laid again
       expect(castInStretches(castInStretches(spec.parts)).length).toBe(castInStretches(spec.parts).length)
@@ -77,15 +76,18 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
     expect(Math.abs(hit!.point![2] - drawnFace(mastOf(spec), AT, x))).toBeLessThan(0.01)
   })
 
-  it('rifle rounds at one height crater the concrete without going through, break it out to the bars, and the cut brings the pole down whole with what it carries', () => {
+  it('rifle rounds at one height hole the wall into the bore, break it out to the bars, and the cut brings the pole down whole with what it carries', () => {
     const { world, events, settle } = standUp(spec)
     let rounds = 0
     for (; rounds < ROUNDS && !events.some((e) => e.type === 'collapse'); rounds++) {
       world.shoot([GROUP[rounds % GROUP.length]!, AT, 6], [0, 0, -1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
       settle(0.1)
     }
-    // the rounds stay in the concrete: none holes the mast through
-    expect(events.filter((e) => e.type === 'hole' && e.hole.through)).toEqual([])
+    // a rifle round (120 mm into concrete) holes the 5 cm wall into the bore and goes on to the far wall, holed from inside: the pole is a tube, not a solid round
+    const mastParts = new Set(castInStretches(spec.parts).filter(isCastColumn).map((p) => p.id))
+    const through = events.filter((e): e is Extract<DestructionEvent, { type: 'hole' }> => e.type === 'hole' && e.hole.through && mastParts.has(e.part))
+    expect(through.some((e) => e.hole.point[2] > 0), 'the near wall holed through').toBe(true)
+    expect(through.some((e) => e.hole.point[2] < 0 && e.hole.normal[2] > 0), 'the far wall struck from the bore').toBe(true)
     const held = partHolding(spec, [0, AT, 0])
     // the first round only craters the face (a spall with its dust), it does not break a block out
     const first = events.findIndex((e) => e.type === 'spall')
@@ -93,16 +95,16 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
     expect(events.findIndex((e) => e.type === 'chip')).toBeGreaterThan(first)
     // a few rounds on the same place break a block out and the bars show there
     expect(events.some((e) => e.type === 'expose' && e.part === held)).toBe(true)
-    // what breaks out before the cut is the cover and the concrete behind it, a block at a time: never one through the whole mast, a tunnel the next round flies through
+    // what breaks out before the cut is the wall of the tube, a block at a time, each no deeper than the wall: never one across the bore
     const cutAt = events.findIndex((e) => e.type === 'collapse')
     const chips = events.slice(0, cutAt).filter((e): e is Extract<DestructionEvent, { type: 'chip' }> => e.type === 'chip' && !e.severed)
     expect(chips.length).toBeGreaterThan(0)
     for (const chip of chips) {
-      const side = Math.min(...(toPoleAssemblySpec(spec, 'p').destructible.parts.find((p) => p.id === chip.part)!.shape as { size: [number, number, number] }).size)
+      const part = toPoleAssemblySpec(spec, 'p').destructible.parts.find((p) => p.id === chip.part)!
+      expect(part.shape.kind, `${chip.part} is a tube`).toBe('cylinder')
       for (const unit of chip.units ?? []) {
-        // across the section (the block's sides but the one along the mast, its local y) no block spans the mast from face to face
-        const across = [unit.size[0], unit.size[2]]
-        for (const extent of across) expect(extent, `${chip.part}: a block ${extent.toFixed(3)} m across a mast ${side.toFixed(3)} m thick`).toBeLessThan(side - 0.05)
+        // across the section (the block's sides but the one along the mast, its local y) a block is as deep as the wall, never across the bore
+        for (const extent of [unit.size[0], unit.size[2]]) expect(extent, `${chip.part}: a block ${extent.toFixed(3)} m across`).toBeLessThanOrEqual(SPUN_POLE_WALL + 1e-9)
       }
     }
     // and the pole comes down: everything above the cut at once, the top of the mast with its cross arm and what hangs on it
@@ -113,11 +115,12 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
     const above = castInStretches(spec.parts).filter((p) => p.center[1] > cutTop.center[1] + cutTop.height! / 2 && !p.tears)
     expect(above.length).toBeGreaterThan(0)
     expect([...collapse!.parts].sort()).toEqual(expect.arrayContaining(above.map((p) => p.id).sort()))
-    // the rounds take the concrete of a band 10 cm high across the section, a crater at a time (3.4 calibres across, as deep as the round goes): only the cover
+    // the rounds take the concrete of the ring of the wall in a band 10 cm high, a crater at a time (3.4 calibres across, as deep as the wall): only the cover
     // spalls off ahead of them, so it takes at least half of what the volume says, never a magazine
-    const side = 2 * drawnFace(mastOf(spec), AT, 0)
-    const crater = (Math.PI / 3) * ((3.4 * RIFLE.caliber) / 1000) ** 2 * (RIFLE.penetration.concrete / 1000)
-    expect(rounds).toBeGreaterThan((0.5 * 0.9 * side * side * 0.1) / crater)
+    const outer = drawnFace(mastOf(spec), AT, 0)
+    const ring = Math.PI * (outer * outer - (outer - SPUN_POLE_WALL) ** 2)
+    const crater = (Math.PI / 3) * ((3.4 * RIFLE.caliber) / 1000) ** 2 * SPUN_POLE_WALL
+    expect(rounds).toBeGreaterThan((0.5 * ring * 0.1) / crater)
     // the stub stays set in the ground
     expect(world.anchoredParts('pole')).toContain(mastOf(spec).id)
     expect(world.fixedInPlace('pole')).toBe(true)

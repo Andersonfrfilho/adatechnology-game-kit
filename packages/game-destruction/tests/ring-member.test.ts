@@ -47,6 +47,18 @@ describe('a member cast as a tube (a spun concrete pole)', () => {
     expect(ringSectionOf({ kind: 'box', size: [0.4, 1.2, 0.4] }, WALL)).toBeUndefined()
   })
 
+  it('a rifle round goes through the near wall into the bore and strikes the far wall from inside: the 5 cm wall is no solid round 40 cm deep', () => {
+    const { world, events } = stand()
+    const hits = world.shoot([0.01, 0.6, -3], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
+    // the near wall, then the far wall, the same part
+    expect(hits.map((h) => h.part)).toEqual(['stretch', 'stretch'])
+    expect(hits[0]!.point[2]).toBeCloseTo(-Math.sqrt(OUTER * OUTER - 0.01 * 0.01), 3)
+    expect(hits[1]!.point[2]).toBeCloseTo(Math.sqrt((OUTER - WALL) ** 2 - 0.01 * 0.01), 3)
+    // the hole through the near wall comes out in the bore
+    const hole = events.find((e): e is Extract<DestructionEvent, { type: 'hole' }> => e.type === 'hole' && e.hole.through)
+    expect(hole).toBeDefined()
+  })
+
   it('rounds break the near wall out to its bars, and past the gap a ray crosses the bore and meets the far wall, not the air inside it', () => {
     const { world, events } = stand()
     let rounds = 0
@@ -76,7 +88,7 @@ describe('a member cast as a tube (a spun concrete pole)', () => {
   it('the rounds that go on wear the far wall from the bore, and a band worn through cuts the tube', () => {
     const { world, events } = stand()
     const across = [0, 0.05, -0.05, 0.1, -0.1, 0.13, -0.13, 0.03, -0.03, 0.08, -0.08]
-    for (let i = 0; i < 400 && !events.some((e) => e.type === 'yield' || e.type === 'collapse' || e.type === 'loosen'); i++) {
+    for (let i = 0; i < 400 && !events.some((e) => e.type === 'yield' || e.type === 'collapse'); i++) {
       world.shoot([across[i % across.length]!, 0.6, -3], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
       world.shoot([-3, 0.6, across[(i + 3) % across.length]!], [1, 0, 0], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
     }

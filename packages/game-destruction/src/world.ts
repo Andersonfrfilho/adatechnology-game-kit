@@ -3467,6 +3467,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           r.t0 = 0
           r.n = vec.scale(d, -1)
         }
+        // from inside a tube's bore (a round through its near wall) the ray meets the face of the far wall, not the round round both
+        if (r && r.t0 < 0 && r.t1 > 0) inBore(o, p, origin, d, r)
         if (!r || r.t0 < 0 || r.t0 > maxDist) continue
         // the hole a blow opened and the opening of a frame are in the object's frame: the ray's point goes there first
         if (p.st.opening && insideOpening(o, p, objLocal(o, vec.madd(origin, d, r.t0)))) continue
@@ -4597,6 +4599,40 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const local: Vec3 = [0, 0, 0]
     local[axis] = -Math.sign(ld[axis])
     return { t, n: rotateVec(o.st.rotation, rotateVec(p.q, local)) }
+  }
+
+  /** A ray that starts in the bore of a tube (`ringOf`) and is inside its round (`r`): it enters the part where it reaches the bore's face, the face looking at the axis. */
+  const inBore = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, r: { t0: number; t1: number; n: Vec3 }): void => {
+    const ring = ringOf(p)
+    if (!ring) return
+    const lo = toLocal(p.pos, p.q, objLocal(o, origin))
+    if (offAxis(lo) >= ring.inner) return
+    const ld = rotateVec(quat.conjugate(p.q), objLocalDir(o, d))
+    const t = boreExit(lo, ld, ring.inner)
+    if (t === null || t >= r.t1) return
+    const at = vec.madd(lo, ld, t)
+    const radius = offAxis(at) || 1
+    r.t0 = t
+    r.n = rotateVec(o.st.rotation, rotateVec(p.q, [-at[0] / radius, 0, -at[2] / radius]))
+  }
+
+  /** How far along `d` a round that entered a tube's wall at `entry` (world) crosses it: to the bore from outside, out of the round from the bore. Null for a solid part. */
+  const tubeCrossing = (o: ObjRT, p: PartRT, entry: Vec3, d: Vec3): number | null => {
+    const ring = ringOf(p)
+    if (!ring) return null
+    const lo = toLocal(p.pos, p.q, objLocal(o, entry))
+    const ld = rotateVec(quat.conjugate(p.q), objLocalDir(o, d))
+    const a = ld[0] * ld[0] + ld[2] * ld[2]
+    if (a < 1e-12) return null
+    const b = 2 * (lo[0] * ld[0] + lo[2] * ld[2])
+    const root = (radius: number, far: boolean): number | null => {
+      const disc = b * b - 4 * a * (lo[0] * lo[0] + lo[2] * lo[2] - radius * radius)
+      return disc < 0 ? null : (-b + (far ? 1 : -1) * Math.sqrt(disc)) / (2 * a)
+    }
+    // from outside, the near root of the bore (a round past its edge, missing the bore, goes on to the far side of the round)
+    const intoBore = offAxis(lo) >= ring.inner - 1e-6 ? root(ring.inner, false) : null
+    if (intoBore !== null && intoBore > 0) return intoBore
+    return root(ring.outer, true)
   }
 
   /** Whether a point (part frame) lies in a block of the part that is still there. */
@@ -6181,9 +6217,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     let shellShare = 0
     const holeWidth = (caliber / 1000) * (mat.ductility >= 0.3 ? 1 : 1.5)
     if (penetrated) {
-      const exitDist = (p.spec.contains || (p.spec.fill !== undefined && p.spec.fill < 0.5) || p.thickness < pathLen * 0.5)
-        ? pathLen
-        : Math.min(pathLen, effM + layersThickness(p.layers, face) / slant + layersThickness(p.layers, -face) / slant)
+      // a tube's wall is crossed into its bore, where the round goes on to the far wall (`inBore`)
+      const tube = tubeCrossing(o, p, entry, d)
+      const exitDist = tube !== null
+        ? clamp(tube, 0, pathLen)
+        : (p.spec.contains || (p.spec.fill !== undefined && p.spec.fill < 0.5) || p.thickness < pathLen * 0.5)
+          ? pathLen
+          : Math.min(pathLen, effM + layersThickness(p.layers, face) / slant + layersThickness(p.layers, -face) / slant)
       exitPoint = vec.madd(entry, d, exitDist)
       const hole = addHole(o, p, entry, n, holeWidth, true, exitPoint, src)
       shellShare = wearsShell(p, hole.diameter * 2)
@@ -7014,7 +7054,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const start = cur.length
       const out = ballistic(o, p, rh.point, rh.normal, d, E, caliber, rh.pathLen, source, flight ? { ...scaledExtras(E), piece: flight } : scaledExtras(E))
       results.push({ object: o.id, part: p.spec.id, point: rh.point, damage: out.damage, penetrated: out.penetrated, exitEnergy: out.exitEnergy, events: cur.slice(start) })
-      ignore.add(`${o.id}\0${p.spec.id}`)
+      // a round through the near wall of a tube is in its bore: the far wall is the same part, still ahead of it
+      const ring = out.exitPoint ? ringOf(p) : undefined
+      if (!ring || offAxis(toLocal(p.pos, p.q, objLocal(o, out.exitPoint!))) > ring.inner + 1e-3) ignore.add(`${o.id}\0${p.spec.id}`)
       if (!out.penetrated || !out.exitPoint) break
       org = vec.madd(out.exitPoint, d, 0.001)
       E = out.exitEnergy
