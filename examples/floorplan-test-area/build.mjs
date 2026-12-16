@@ -1,7 +1,8 @@
 // Bundles the houses area (@adatechnology/game-floorplan-three with the content packs: residential, commercial, rural, post-apocalyptic and the structure) into dist/floorplan-area.js (IIFE, global `FloorplanArea`)
 // and, when the shared test room page is found (ROOM_HTML, default the kit's own examples/test-room build), writes dist/sala-casas.html: the room page with the area loaded and opened, one file, no network.
 import { createRequire } from 'node:module'
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -84,6 +85,18 @@ writeFileSync(join(here, 'dist/floorplan-area.js'), bundle)
 console.log(`dist/floorplan-area.js ${(bundle.length / 1024).toFixed(0)} KB`)
 
 const roomHtml = process.env.ROOM_HTML || join(here, '../test-room/base/test-room.html')
+// the room page inlines the kit's packages as they were built when it was made: one made before the last `pnpm build` serves the old world and the old renderer under
+// this area's new bundle (2026-12-16: the pole's holes and its spalls were in the packages and not on the page). The kit's own page is made again when it is older
+// than any package it inlines; a page given by ROOM_HTML is the caller's
+if (!process.env.ROOM_HTML) {
+  const { DIST_PACKAGES } = await import('../test-room/page-packages.mjs')
+  const builtAt = (/** @type {string} */ p) => statSync(join(here, '../../packages', p, 'dist/index.js'), { throwIfNoEntry: false })?.mtimeMs ?? 0
+  const stale = !existsSync(roomHtml) || DIST_PACKAGES.some((/** @type {string} */ p) => builtAt(p) > statSync(roomHtml).mtimeMs)
+  if (stale) {
+    console.log('the room page is older than the packages it inlines: building examples/test-room again')
+    execFileSync(process.execPath, [join(here, '../test-room/build.mjs')], { stdio: 'inherit' })
+  }
+}
 if (existsSync(roomHtml)) {
   const safe = (/** @type {string} */ s) => s.replace(/<\/(script)/gi, '<\\/$1')
   let page = readFileSync(roomHtml, 'utf8')

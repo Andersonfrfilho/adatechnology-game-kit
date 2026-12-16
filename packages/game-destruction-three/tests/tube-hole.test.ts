@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { createDestruction } from '@adatechnology/game-destruction'
-import { tubeGeometry } from '@adatechnology/game-shapes-three'
+import { coincidentFacesOf, tubeGeometry, tubeOf } from '@adatechnology/game-shapes-three'
 import type { DestructibleSpec, DestructionEvent } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '../src/renderer'
 import { physicsOption } from './setup-physics'
@@ -103,6 +103,32 @@ describe('a block knocked out of the wall of a tube the renderer draws', () => {
     const at = chip.center[1] - Y
     expect(solids.length).toBeGreaterThan(0)
     expect(solids.some((s) => Math.abs(at - s.center[1]!) < s.half[1]! && Math.abs(chip.center[2] - s.center[2]!) < s.half[2]!)).toBe(false)
+  })
+
+  it('spalls the cover round each hole: a crater one cell wide where the round went in, a wider scab where it came out of the far wall', () => {
+    const { mesh, rifle } = build()
+    rifle(4)
+    const gaps = tubeOf(mesh.geometry)!.gaps!
+    const n = 24
+    const cellsOn = (ids: readonly number[], near: boolean): Array<[number, number]> =>
+      ids.map((id) => [Math.floor(id / n), id % n] as [number, number]).filter(([, k]) => Math.cos(((k + 0.5) / n) * Math.PI * 2) > 0 === near)
+    const off = (a: [number, number], b: [number, number]): number => Math.max(Math.abs(a[0] - b[0]), Math.min(Math.abs(a[1] - b[1]), n - Math.abs(a[1] - b[1])))
+    const spalled = (gaps.spalls ?? []).map(([id]) => id)
+    for (const near of [true, false]) {
+      const holes = cellsOn(gaps.cells, near)
+      const spalls = cellsOn(spalled, near)
+      expect(holes.length).toBeGreaterThan(0)
+      // every cell next to a hole lost its cover
+      for (const hole of holes) for (const dr of [-1, 0, 1]) for (const ds of [-1, 0, 1]) {
+        const cell: [number, number] = [hole[0] + dr, (hole[1] + ds + n) % n]
+        if (holes.some((h) => off(h, cell) === 0)) continue
+        expect(spalls.some((sp) => off(sp, cell) === 0)).toBe(true)
+      }
+      const reach = Math.max(...spalls.map((sp) => Math.min(...holes.map((h) => off(h, sp)))))
+      // the face the round went in by keeps its crater to the ring round the hole; the face it came out of scabs off farther
+      expect(reach).toBe(near ? 1 : 2)
+    }
+    expect(coincidentFacesOf(mesh as never, { maxHits: Number.POSITIVE_INFINITY })).toEqual([])
   })
 
   it('a part not drawn as a tube keeps its face whole and takes the patch on it', () => {

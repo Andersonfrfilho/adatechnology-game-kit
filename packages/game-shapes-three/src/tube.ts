@@ -18,6 +18,11 @@ export interface TubeShape {
 export interface TubeGaps {
   readonly cell: number
   readonly cells: readonly number[]
+  /**
+   * Cells whose cover spalled off the outer face without the wall going through (the crater round a hole, the scab where a round came out): `[cell, depth]`, the outer
+   * face of that cell sunk `depth` metres into the wall (never through it), the edge it leaves to the cells round it drawn as broken wall.
+   */
+  readonly spalls?: ReadonlyArray<readonly [number, number]>
 }
 
 /** What a tube's geometry carries in `userData.tube`: what it was built from, so what breaks it can build it again with its gaps (`tubeGeometry`). */
@@ -32,6 +37,9 @@ export const tubeOf = (geometry: THREE_NS.BufferGeometry): TubeData | null => {
   const numbers = [tube.radiusTop, tube.radiusBottom, tube.height, tube.segments, tube.wall]
   return numbers.every((n) => typeof n === 'number' && Number.isFinite(n)) ? (tube as TubeData) : null
 }
+
+/** The deepest a spall sinks a cell's outer face, as a share of the wall: the inner half of a spun pole's wall holds the bars and its own cover, and goes only through. */
+const SPALL_MAX = 0.5
 
 /** How many rows of `cell` the wall of a tube is cut in (the top one may be shorter). */
 export const tubeRows = (tube: TubeShape, cell: number): number => Math.max(1, Math.ceil(tube.height / cell - 1e-9))
@@ -63,9 +71,14 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
   const topOf = (row: number): number => Math.min(h / 2, bottomOf(row) + cell)
   const gone = new Set(gaps?.cells ?? [])
   const isGone = (side: number, row: number): boolean => row >= 0 && row < rows && gone.has(row * n + (((side % n) + n) % n))
-  // a band of a side of the tube between two heights, along sides `from` to `to`, outward (`out` 1, the outer face) or into the bore (-1): its normal leans by the taper
-  const side = (out: 1 | -1, from: number, to: number, y0: number, y1: number): void => {
-    const radius = out === 1 ? outerAt : innerAt
+  const sunk = new Map<number, number>()
+  for (const [id, depth] of gaps?.spalls ?? []) if (!gone.has(id) && depth > 0) sunk.set(id, Math.min(depth, wall * SPALL_MAX))
+  // how deep the outer face of a cell is sunk (0 where its cover is whole)
+  const depthOf = (k: number, row: number): number => sunk.get(row * n + (((k % n) + n) % n)) ?? 0
+  const sunkBy = (depth: number) => (y: number): number => outerAt(y) - depth
+  // a band of a side of the tube between two heights, along sides `from` to `to`, outward (`out` 1, the outer face, `radius` of it) or into the bore (-1): its normal
+  // leans by the taper
+  const side = (out: 1 | -1, from: number, to: number, y0: number, y1: number, radius: (y: number) => number = out === 1 ? outerAt : innerAt): void => {
     const slope = (radius(-h / 2) - radius(h / 2)) / h
     const len = Math.hypot(1, slope)
     const first = positions.length / 3
@@ -81,14 +94,15 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
       else index.push(a, c, b, b, c, d)
     }
   }
-  // a ring of the wall between the bore and the outer face at height `y`, along sides `from` to `to`, facing up (`up` 1) or down: an end, or a side of a gap
-  const ring = (y: number, up: 1 | -1, from: number, to: number): void => {
-    const outer = outerAt(y), inner = innerAt(y)
+  // a ring of the wall at height `y`, along sides `from` to `to`, facing up (`up` 1) or down, between the radii `inner` and `outer` there: an end, a side of a gap,
+  // or the step of a sunk cell's edge
+  const ring = (y: number, up: 1 | -1, from: number, to: number, outer = outerAt(y), inner = innerAt(y)): void => {
     const first = positions.length / 3
+    const rim = outerAt(y)
     for (let k = from; k <= to; k++) {
       const s = Math.sin(angle(k)), c = Math.cos(angle(k))
-      vertex(outer * s, y, outer * c, 0, up, 0, 0.5 + 0.5 * s, 0.5 + 0.5 * c)
-      vertex(inner * s, y, inner * c, 0, up, 0, 0.5 + (0.5 * s * inner) / outer, 0.5 + (0.5 * c * inner) / outer)
+      vertex(outer * s, y, outer * c, 0, up, 0, 0.5 + (0.5 * s * outer) / rim, 0.5 + (0.5 * c * outer) / rim)
+      vertex(inner * s, y, inner * c, 0, up, 0, 0.5 + (0.5 * s * inner) / rim, 0.5 + (0.5 * c * inner) / rim)
     }
     for (let k = 0; k < to - from; k++) {
       const a = first + 2 * k, b = a + 1, c = a + 2, d = a + 3
@@ -96,46 +110,68 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
       else index.push(a, b, c, b, d, c)
     }
   }
-  // the broken wall on the line of side `k` between two heights, facing round the tube towards greater angles (`turn` 1) or smaller
-  const radial = (k: number, y0: number, y1: number, turn: 1 | -1): void => {
+  // the broken wall on the line of side `k` between two heights and the radii `inner` and `outer`, facing round the tube towards greater angles (`turn` 1) or smaller
+  const radial = (k: number, y0: number, y1: number, turn: 1 | -1, outer: (y: number) => number = outerAt, inner: (y: number) => number = innerAt): void => {
     const s = Math.sin(angle(k)), c = Math.cos(angle(k))
     const nx = turn * c, nz = -turn * s
-    const a = vertex(outerAt(y1) * s, y1, outerAt(y1) * c, nx, 0, nz, 0, 1)
-    const b = vertex(outerAt(y0) * s, y0, outerAt(y0) * c, nx, 0, nz, 0, 0)
-    const d = vertex(innerAt(y1) * s, y1, innerAt(y1) * c, nx, 0, nz, 1, 1)
-    const e = vertex(innerAt(y0) * s, y0, innerAt(y0) * c, nx, 0, nz, 1, 0)
+    const a = vertex(outer(y1) * s, y1, outer(y1) * c, nx, 0, nz, 0, 1)
+    const b = vertex(outer(y0) * s, y0, outer(y0) * c, nx, 0, nz, 0, 0)
+    const d = vertex(inner(y1) * s, y1, inner(y1) * c, nx, 0, nz, 1, 1)
+    const e = vertex(inner(y0) * s, y0, inner(y0) * c, nx, 0, nz, 1, 0)
     if (turn === 1) index.push(a, b, d, b, e, d)
     else index.push(a, d, b, b, d, e)
   }
-  if (gone.size === 0) {
+  if (gone.size === 0 && sunk.size === 0) {
     side(1, 0, n, -h / 2, h / 2)
     side(-1, 0, n, -h / 2, h / 2)
     ring(h / 2, 1, 0, n)
     ring(-h / 2, -1, 0, n)
   } else {
-    for (const out of [1, -1] as const) {
-      for (let k = 0; k < n; k++) {
-        // each run of rows still standing on this side, one band
-        for (let row = 0; row < rows; row++) {
-          if (isGone(k, row)) continue
-          let last = row
-          while (last + 1 < rows && !isGone(k, last + 1)) last++
-          side(out, k, k + 1, bottomOf(row), topOf(last))
-          row = last
+    for (let k = 0; k < n; k++) {
+      // each run of rows still standing on this side, one band of the bore; of the outer face, one band per run of rows sunk alike
+      for (let row = 0; row < rows; row++) {
+        if (isGone(k, row)) continue
+        let last = row
+        while (last + 1 < rows && !isGone(k, last + 1)) last++
+        side(-1, k, k + 1, bottomOf(row), topOf(last))
+        for (let from = row; from <= last; ) {
+          let to = from
+          while (to + 1 <= last && depthOf(k, to + 1) === depthOf(k, from)) to++
+          side(1, k, k + 1, bottomOf(from), topOf(to), sunkBy(depthOf(k, from)))
+          from = to + 1
         }
+        row = last
       }
     }
     for (let k = 0; k < n; k++) {
-      if (!isGone(k, rows - 1)) ring(h / 2, 1, k, k + 1)
-      if (!isGone(k, 0)) ring(-h / 2, -1, k, k + 1)
+      if (!isGone(k, rows - 1)) ring(h / 2, 1, k, k + 1, outerAt(h / 2) - depthOf(k, rows - 1))
+      if (!isGone(k, 0)) ring(-h / 2, -1, k, k + 1, outerAt(-h / 2) - depthOf(k, 0))
     }
     for (const id of gone) {
       const row = Math.floor(id / n), k = id % n
       if (row < 0 || row >= rows) continue
-      if (row > 0 && !isGone(k, row - 1)) ring(bottomOf(row), 1, k, k + 1)
-      if (row < rows - 1 && !isGone(k, row + 1)) ring(topOf(row), -1, k, k + 1)
-      if (!isGone(k - 1, row)) radial(k, bottomOf(row), topOf(row), 1)
-      if (!isGone(k + 1, row)) radial(k + 1, bottomOf(row), topOf(row), -1)
+      if (row > 0 && !isGone(k, row - 1)) ring(bottomOf(row), 1, k, k + 1, outerAt(bottomOf(row)) - depthOf(k, row - 1))
+      if (row < rows - 1 && !isGone(k, row + 1)) ring(topOf(row), -1, k, k + 1, outerAt(topOf(row)) - depthOf(k, row + 1))
+      if (!isGone(k - 1, row)) radial(k, bottomOf(row), topOf(row), 1, sunkBy(depthOf(k - 1, row)))
+      if (!isGone(k + 1, row)) radial(k + 1, bottomOf(row), topOf(row), -1, sunkBy(depthOf(k + 1, row)))
+    }
+    // the edge a sunk cell leaves to a standing cell less sunk: the broken cover between the two faces, facing the sunk one
+    for (let row = 0; row < rows; row++) {
+      for (let k = 0; k < n; k++) {
+        if (isGone(k, row)) continue
+        const here = depthOf(k, row)
+        // with the cell round the tube from it (side k + 1), on the line of side k + 1
+        if (!isGone(k + 1, row)) {
+          const next = depthOf(k + 1, row)
+          if (next !== here) radial(k + 1, bottomOf(row), topOf(row), next > here ? 1 : -1, sunkBy(Math.min(here, next)), sunkBy(Math.max(here, next)))
+        }
+        // with the cell over it, at the top of this row
+        if (row + 1 < rows && !isGone(k, row + 1)) {
+          const above = depthOf(k, row + 1)
+          const y = topOf(row)
+          if (above !== here) ring(y, above > here ? 1 : -1, k, k + 1, outerAt(y) - Math.min(here, above), outerAt(y) - Math.max(here, above))
+        }
+      }
     }
   }
   const geometry = new THREE.BufferGeometry()
@@ -143,7 +179,7 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
   geometry.setIndex(index)
-  const data: TubeData = { radiusTop: rt, radiusBottom: rb, height: h, segments: n, wall, ...(gaps && gone.size > 0 ? { gaps: { cell, cells: [...gone].sort((a, b) => a - b) } } : {}) }
+  const data: TubeData = { radiusTop: rt, radiusBottom: rb, height: h, segments: n, wall, ...(gaps && (gone.size > 0 || sunk.size > 0) ? { gaps: { cell, cells: [...gone].sort((a, b) => a - b), ...(sunk.size > 0 ? { spalls: [...sunk].sort((a, b) => a[0] - b[0]) } : {}) } } : {}) }
   geometry.userData.tube = data
   geometry.computeBoundingBox()
   geometry.computeBoundingSphere()

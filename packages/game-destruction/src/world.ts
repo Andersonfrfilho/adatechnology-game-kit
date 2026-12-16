@@ -192,6 +192,12 @@ const PANEL_POINTS_LOADED = 4
 const MEMBER_BAND = 0.1
 const MEMBER_CRATER_CALIBRES = 3.4
 const MEMBER_CUT_LOSS = 0.9
+/**
+ * Share of the blocks of the bands next to a cut through a member (one band off, two bands off) that break out with it (`cutBand`): a section of concrete that fails
+ * crushes and spalls past the crack over about a section's depth either side of it (the cone of a punched or sheared section, ~45°), so its face is ragged. Half of
+ * the next band and a fifth of the one after spread that over 0.2 to 0.3 m either side, a pole's or a pillar's depth.
+ */
+const CUT_RAGGED = [0.5, 0.2] as const
 /** Share of a unit of a reinforced member (a block of its concrete between the bars) the craters in it take before it breaks off: about three rifle rounds in one place. */
 const MEMBER_UNIT_LOSS = 0.12
 /**
@@ -5785,6 +5791,30 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return (own + carried) * GRAVITY
   }
 
+  /**
+   * The face a cast member (`wornLocally`: a pillar, a beam, a spun pole) breaks along where it was cut through at `at` (part frame): concrete fails across a section on
+   * a ragged face, not a sawn plane. What of the cut band still stands goes, and of the bands either side a share of the blocks (`CUT_RAGGED`), fewer the farther, so
+   * the stub under the cut and what leans over it end in a broken edge, the bars that cross it bared (`exposeRebar`) and a tube's bore open through it.
+   */
+  const breakRagged = (o: ObjRT, p: PartRT, at: Vec3, d: Vec3 | null, src?: string): void => {
+    if (!wornLocally(p) || p.st.stripped || isLost(p)) return
+    const along = p.dims.indexOf(Math.max(...p.dims))
+    const bands = Math.max(1, Math.round(p.dims[along] / MEMBER_BAND))
+    const height = p.dims[along] / bands
+    const grid = gridOf(p)
+    const gone = p.rt.chips ?? {}
+    const out: number[] = []
+    for (let i = 0; i < grid.length; i++) {
+      if (gone[i] === -1) continue
+      const off = Math.abs(grid[i]!.center[along] - at[along]!) / height
+      if (off <= 0.5 + 1e-6 || (off <= CUT_RAGGED.length + 0.5 && rnd() < CUT_RAGGED[Math.round(off) - 1]!)) out.push(i)
+    }
+    if (out.length === 0) return
+    const { c, q } = partXf(o, p)
+    const wp = vec.add(c, rotateVec(q, at))
+    knockOutUnits(o, p, wp, 0, out, src, d ?? undefined)
+  }
+
   const giveAtCut = (o: ObjRT, p: PartRT, src?: string, cut?: { at: Vec3; d: Vec3 | null }): boolean => {
     // a bare cage (`stripPart`) has no concrete left across it anywhere: it is cut wherever it is asked
     if (!p.spec.reinforcement || !p.spec.units || (!p.st.stripped && (!p.st.chipped?.length || sectionLoss(p) <= 0))) return false
@@ -5805,6 +5835,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (cut) {
       const weight = weightAboveCut(o, p, opened, cut.at)
       hingeAcross(o, p, opened, { at: cut.at, d: cut.d, behind: memberSide(p) / 2 - REBAR_COVER, moment: barsMoment(p, leanToward(o, cut.d), weight), weight }, src)
+      breakRagged(o, p, cut.at, cut.d, src)
     }
     loosened(o, opened, 'break', src)
     // nothing rests on the bars at the cut any more: they show straight, the hinge bends them as what stood above leans (the host draws that)

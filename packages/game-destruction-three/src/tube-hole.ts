@@ -11,6 +11,20 @@ import type { MeshVis } from './internal'
  */
 export const isTubeGeometry = (geometry: THREE_NS.BufferGeometry): boolean => tubeOf(geometry) !== null
 
+/** Cells round a hole whose cover spalls off where the round went in (one ring of cells), and where what broke out flew out of the face (two: the scab is wider). */
+const CRATER_REACH = 1
+const SCAB_REACH = 2
+/** Share of the outer ring of a crater that stays: its edge is ragged, not a square. */
+const SPALL_PATCHY = 0.4
+/** How deep the cover spalls, as a share of the wall at most (`tubeGeometry` stops it at the bars' half of it). */
+const SPALL_DEPTH = 0.5
+
+/** A number in [0, 1) fixed by `k`: the same crater from the same hole every time (no `Math.random` in a drawing). */
+const spallHash = (k: number): number => {
+  const x = Math.sin(k * 12.9898) * 43758.5453
+  return x - Math.floor(x)
+}
+
 /** How far, as a share of the wall, a block may lie off the wall and still be of it: a block of the world's grid sits a little off the round of the wall. */
 const WALL_REACH = 1
 
@@ -40,7 +54,7 @@ const solidsAround = (THREE: typeof THREE_NS, solids: readonly BuiltSolid[], cen
  * closes its sides), and the solid of that side loses the gap's height (CLAUDE.md §12: nothing undrawn collides). False when the mesh is drawn from a shared host,
  * the block is not in its wall, or that cell was open already.
  */
-export const holeTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, block: { readonly center: readonly number[]; readonly size: readonly number[] }): boolean => {
+export const holeTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, block: { readonly center: readonly number[]; readonly size: readonly number[] }, flight?: readonly number[]): boolean => {
   const mesh = mv.mesh
   const tube = tubeOf(mesh.geometry)
   if (!tube || mv.host || mv.range || mv.hidden || Array.isArray(mesh.material)) return false
@@ -58,7 +72,31 @@ export const holeTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, block: { reado
   const id = row * n + side
   const cells = tube.gaps?.cells ?? []
   if (cells.includes(id)) return false
-  const cut = tubeGeometry(THREE, tube, { cell, cells: [...cells, id] })
+  // the cover round the hole spalls off the outer face: the crater where a round went in, a wider scab where what broke out flew out of the face (`flight` along the
+  // outward normal there), never through the wall (`tubeGeometry` keeps the bars' half of it)
+  let outward = false
+  if (flight) {
+    const along = new THREE.Vector3(flight[0], flight[1], flight[2]).transformDirection(new THREE.Matrix4().copy(mesh.matrixWorld).invert())
+    outward = along.x * at.x + along.z * at.z > 0
+  }
+  const spalls = new Map(tube.gaps?.spalls ?? [])
+  const rows = tubeRows(tube, cell)
+  const reach = outward ? SCAB_REACH : CRATER_REACH
+  for (let dr = -reach; dr <= reach; dr++) {
+    for (let ds = -reach; ds <= reach; ds++) {
+      const r = row + dr
+      if (r < 0 || r >= rows || (dr === 0 && ds === 0)) continue
+      const near = Math.max(Math.abs(dr), Math.abs(ds))
+      const other = r * n + (((side + ds) % n) + n) % n
+      const seed = spallHash(other * 7919 + id)
+      // the ring next to the hole goes all round it; the one past it only in places, so the edge of the crater is ragged
+      if (near > 1 && seed < SPALL_PATCHY) continue
+      const depth = wall * SPALL_DEPTH * (0.5 + 0.5 * spallHash(other * 104729 + id * 31) - 0.25 * (near - 1))
+      if (depth > (spalls.get(other) ?? 0)) spalls.set(other, depth)
+    }
+  }
+  spalls.delete(id)
+  const cut = tubeGeometry(THREE, tube, { cell, cells: [...cells, id], spalls: [...spalls] })
   mv.severed ??= { solids: mesh.userData.solids }
   const solids = builtSolidsOf(mesh)
   if (mv.ownGeo) mesh.geometry.dispose()

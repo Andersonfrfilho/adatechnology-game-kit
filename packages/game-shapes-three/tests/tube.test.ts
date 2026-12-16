@@ -56,3 +56,34 @@ describe('a tube with cells of its wall knocked out', () => {
     expect(coincidentFacesOf(new THREE.Mesh(holed) as never, { maxHits: Number.POSITIVE_INFINITY })).toEqual([])
   })
 })
+
+describe('a tube whose cover spalled off round a hole', () => {
+  it('sinks the outer face of a spalled cell into the wall, never through it, and keeps the spalls to build it again', () => {
+    // side 0 row 12 gone, side 1 row 12 spalled 2 cm
+    const holed = tubeGeometry(THREE, TUBE, { cell: CELL, cells: [12 * 16], spalls: [[12 * 16 + 1, 0.02]] })
+    expect(tubeOf(holed)?.gaps?.spalls).toEqual([[12 * 16 + 1, 0.02]])
+    // a look at the middle of the spalled cell meets its face 2 cm (along the look, a little more) behind where the whole tube's face is
+    const a = (Math.PI * 2 * 1.5) / 16
+    const x = 0.17 * Math.sin(a)
+    const whole = firstZ(tubeGeometry(THREE, TUBE), x, 0.025)!
+    const sunk = firstZ(holed, x, 0.025)!
+    expect(whole - sunk).toBeGreaterThan(0.015)
+    expect(whole - sunk).toBeLessThan(0.03)
+    // a spall deeper than half the wall stops there: the bars' half of it stays
+    const deep = tubeGeometry(THREE, TUBE, { cell: CELL, cells: [], spalls: [[12 * 16 + 1, 0.2]] })
+    expect(whole - firstZ(deep, x, 0.025)!).toBeLessThan(0.035)
+  })
+
+  it('closes the edge between a sunk cell and the whole cover round it with broken wall facing the sunk one, and no two faces coincide (§13)', () => {
+    const spalls: Array<readonly [number, number]> = [[11 * 16, 0.02], [13 * 16, 0.01], [12 * 16 + 1, 0.015], [12 * 16 + 15, 0.02], [13 * 16 + 1, 0.02]]
+    const holed = tubeGeometry(THREE, TUBE, { cell: CELL, cells: [12 * 16], spalls })
+    const tris = triangles(holed)
+    const inWall = (t: { centre: THREE.Vector3 }): boolean => Math.hypot(t.centre.x, t.centre.z) > 0.12 && t.centre.z > 0
+    // the step at the bottom of the sunk cell under the gap (row 11, its top 5 cm under the middle): the cover of row 10 stands out under it, facing up at -5 cm
+    expect(tris.filter((t) => inWall(t) && t.normal.y > 0.99 && Math.abs(t.centre.y + 0.05) < 1e-6).length).toBeGreaterThan(0)
+    // the floor of the gap reaches only to the sunk face of the cell under it
+    const floor = tris.filter((t) => inWall(t) && t.normal.y > 0.99 && Math.abs(t.centre.y) < 1e-6 && Math.atan2(t.centre.x, t.centre.z) > 0 && Math.atan2(t.centre.x, t.centre.z) < Math.PI / 8)
+    expect(floor.length).toBe(2)
+    expect(coincidentFacesOf(new THREE.Mesh(holed) as never, { maxHits: Number.POSITIVE_INFINITY })).toEqual([])
+  })
+})

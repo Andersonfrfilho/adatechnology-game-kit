@@ -3072,7 +3072,7 @@ class Renderer implements DestructionRenderer {
     let changed = false
     for (const unit of ev.units ?? [{ center: ev.center, size: ev.size }]) {
       const mv = this.nearestMesh(pv, new this.THREE.Vector3(unit.center[0], unit.center[1], unit.center[2]))
-      if (mv && holeTubeMesh(this.THREE, mv, unit)) changed = true
+      if (mv && holeTubeMesh(this.THREE, mv, unit, ev.fragments[0]?.velocity)) changed = true
     }
     if (changed) this.staticDirty.add(ev.object)
     return true
