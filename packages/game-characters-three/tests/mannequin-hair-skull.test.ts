@@ -28,7 +28,7 @@ const POSES: readonly (readonly [string, Readonly<Record<string, number>>])[] = 
 ]
 /**
  * How far every point of a face must stand off the skin: a quarter of the 2 mm gap the vertices stand at. Between its vertices a flat face over a round head dips under the arc
- * (that is what showed the skin through, up to 9 mm on a child), and the shell raises the faces that would, to this much at least.
+ * (that is what showed the skin through, up to 9 mm on a child): the shell gives the strips where the hairline steps columns of their own, so the faces are short, and raises the few that still would, to this much at least.
  */
 const CLEARANCE = 0.0005
 /** The points of a face that are measured, as weights of its three corners: the middle of each edge and the middle of the face. */
