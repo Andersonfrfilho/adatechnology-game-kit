@@ -43,7 +43,7 @@ export const quarterOutline = (ring: Ring, n: number): [number, number][] => {
 }
 
 /** The farthest point along the ray from (cx, cz) at angle `a` (sin to x, cos to z, as `ringPoint`) where it leaves the closed outline, or 0 when it misses it. */
-const reach = (outline: readonly (readonly [number, number])[], cx: number, cz: number, a: number): number => {
+export const reach = (outline: readonly (readonly [number, number])[], cx: number, cz: number, a: number): number => {
   const dx = Math.sin(a)
   const dz = Math.cos(a)
   let far = 0
@@ -64,27 +64,27 @@ const reach = (outline: readonly (readonly [number, number])[], cx: number, cz: 
 }
 
 /**
- * The outline of `outer` grown smoothly over `inner` (both closed, about `outer`'s centre): along each direction from the centre the farther of the two, by a smooth maximum of
- * width `soft` (metres), so where `inner` comes out of `outer` the two run into each other by a fillet, not a crease. Resampled like `quarterOutline` (each quarter at equal
- * steps of length, from the front), so it lofts against the rings above and below it vertex for vertex. Within `open` radians of the front `inner` is let out by degrees (none at
- * the front, all of it `open` further round): there `outer` stays as it is.
+ * A trunk ring fitted to the neck's section (`thoracic`): along each direction `a` from the neck's axis at (`cx`, `cz`) (0 straight ahead, turning towards +x), the nearer of the
+ * trunk's own outline and `target(a)` by a smooth minimum of width `soft` (metres) with compact support (a fillet only where the two lie within `soft` of each other: elsewhere
+ * the nearer is left as it is), taken by `share(a)` of the way from the trunk's outline. With no `outer` (the rings above the trunk's own top) the ring is `target` itself.
+ * Resampled like `quarterOutline` (each quarter at equal steps of length, from the front), so it lofts against the rings above and below it vertex for vertex.
  */
-export const unionOutline = (outer: Ring, inner: readonly (readonly [number, number])[], n: number, soft: number, open = 0): [number, number][] => {
-  const own = quarterOutline(outer, n)
-  const cx = outer.cx ?? 0
-  const cz = outer.cz ?? 0
+/** The nearer of `a` and `b` by a smooth minimum of width `soft` with compact support: a fillet only where the two lie within `soft` of each other. */
+export const softMin = (a: number, b: number, soft: number): number => Math.min(a, b) - Math.max(soft - Math.abs(a - b), 0) ** 2 / (4 * soft)
+
+export const seatOutline = (outer: Ring | undefined, cx: number, cz: number, target: (a: number) => number, n: number, soft: number, share: (a: number) => number): [number, number][] => {
+  const own = outer && quarterOutline(outer, n)
   const quarter = n / 4
   const out: [number, number][] = []
   for (let q = 0; q < 4; q++) {
     const pts = Array.from({ length: FINE + 1 }, (_, i): [number, number] => {
       const a = ((q + i / FINE) * Math.PI) / 2
-      const r1 = reach(own, cx, cz, a)
-      const fromFront = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))
-      const share = open > 0 ? smooth((fromFront - open) / open) : 1
-      const r2 = reach(inner, cx, cz, a)
-      // a smooth maximum with compact support: the farther of the two, plus a fillet only where they lie within `soft` of each other (elsewhere a ring is left as it is:
-      // the shoulders' measured ring, 12 cm out of the neck, came out 3 mm wider under a maximum whose rounding never ends)
-      const r = r1 + (Math.max(r1, r2) + Math.max(soft - Math.abs(r1 - r2), 0) ** 2 / (4 * soft) - r1) * share
+      const r2 = target(a)
+      let r = r2
+      if (own) {
+        const r1 = reach(own, cx, cz, a)
+        r = r1 + (softMin(r1, r2, soft) - r1) * share(a)
+      }
       return [cx + r * Math.sin(a), cz + r * Math.cos(a)]
     })
     const cum = [0]
