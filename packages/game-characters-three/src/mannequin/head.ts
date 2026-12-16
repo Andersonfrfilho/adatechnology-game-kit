@@ -247,7 +247,22 @@ export const createFace = (input: FaceInput) => {
   }
   /** The ratio of the front depth at the eye's side to the depth at the middle of the ring, at height y. */
   const sideFall = (y: number, x: number): number => (1 - Math.min(0.99, Math.abs(x) / halfBreadth(y)) ** frontPower(y)) ** (1 / frontPower(y))
-  const ringAt = (y: number): Ring => ({ y, breadth: 2 * halfBreadth(y), depth: front(y) - back(y), cz: (front(y) + back(y)) / 2, frontPower: frontPower(y) })
+  const ringAt = (y: number): Ring => {
+    const anterior = front(y)
+    const posterior = back(y)
+    // Keep the chin low and let its underside rise toward the skull base.
+    // The bottom cap then covers only the chin, instead of stretching across the neck.
+    const jawHeight = yGo - bottom
+    const rise = Math.max(0, 1 - (y - bottom) / jawHeight) ** 2
+    const underJaw = posterior + Math.max(0, -0.065 * m.headDepth - posterior) * rise
+    return {
+      y,
+      breadth: 2 * halfBreadth(y) * (1 - 0.20 * rise),
+      depth: anterior - underJaw,
+      cz: (anterior + underJaw) / 2,
+      frontPower: frontPower(y),
+    }
+  }
   /** The surface in front at height y and `x` to the side (the head's middle line at x = 0). */
   const frontAt = (y: number, x: number): number => (front(y) + back(y)) / 2 + ((front(y) - back(y)) / 2) * sideFall(y, x)
 
@@ -309,7 +324,7 @@ export const createFace = (input: FaceInput) => {
       // Keep the detail of the midline while the cheeks read as one curved surface.
       const lateral = Math.abs(x) / (r.breadth / 2)
       const across = smooth(lateral / 0.50)
-      const behind = back(r.y)
+      const behind = (r.cz ?? 0) - r.depth / 2
       const cheekFront = cheekLine(r.y)
       const round = Math.sqrt(Math.max(0, 1 - lateral * lateral))
       const cheek = (cheekFront + behind + (cheekFront - behind) * round) / 2

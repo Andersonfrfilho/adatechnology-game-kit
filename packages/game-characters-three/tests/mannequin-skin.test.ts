@@ -46,18 +46,23 @@ const skins = (mannequin: Mannequin): THREE.Mesh[] => {
 const hits = (mannequin: Mannequin, origin: readonly [number, number, number], direction: readonly [number, number, number]): THREE.Intersection[] =>
   new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...direction)).intersectObjects(skins(mannequin), false)
 
-describe('throat profile under the jaw', () => {
+describe('the chin and neck in profile', () => {
   it.each(MANNEQUIN_ROW.filter((body) => body.age >= 18).map((body) => [body.id, body] as const))(
-    'brings the throat up to the underside of the chin on "%s"',
+    'raises the underside of the jaw toward the skull base on "%s"',
     (_id, body) => {
-      const { mannequin } = built(body)
+      const { mannequin, skeleton } = built(body)
       const head = mannequin.nodes.get('head')!
       const cranium = head.children.find((piece) => piece.name === 'cranium')!
-      const rings = cranium.userData.rings as { y: number }[]
-      const chin = head.getWorldPosition(new THREE.Vector3()).y + Math.min(...rings.map((ring) => ring.y))
-      // A small overhang rounds the chin. A larger step makes the underside read as a loose edge.
-      const { front: [throat, chinFront] } = profileOf(mannequin, [chin - 0.002, chin + 0.002])
-      expect(chinFront! - throat!).toBeLessThanOrEqual(0.013)
+      const rings = cranium.userData.rings as { y: number; cz: number; depth: number }[]
+      const lowest = rings.reduce((a, b) => a.y < b.y ? a : b)
+      const front = lowest.cz + lowest.depth / 2
+      const heightAt = (z: number): number => {
+        const start = head.localToWorld(new THREE.Vector3(0, lowest.y - 0.05, z))
+        const ray = new THREE.Raycaster(start, new THREE.Vector3(0, 1, 0))
+        const hit = ray.intersectObject(cranium)[0]!
+        return head.worldToLocal(hit.point).y
+      }
+      expect(heightAt(-0.15 * skeleton.measures.headDepth) - heightAt(front - 0.005)).toBeGreaterThan(0.006)
       mannequin.dispose()
     },
   )

@@ -507,30 +507,24 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const yh = y - neckTop
     const tuck = smooth((yh - face.bottom + JAW_TUCK) / JAW_TUCK)
     const tuckFrom = fromChin - JAW_TUCK
-    const underChin = smooth((y - tuckFrom) / JAW_TUCK) * (1 - smooth((y - fromChin) / JAW_TUCK))
+    const jawInset = 0.08 * S.neck.depth * smooth((y - tuckFrom) / JAW_TUCK)
     return (a) => {
       // under the C7 section the record runs out onto its own shoulders, which are the trunk's here: the neck keeps the section at C7 down into the trunk
       const s = Math.max(0, neckSectionAt(y, a))
       const deg = (a * 180) / Math.PI
       let r = pure.neckSectionOf(s)(deg) * neckUnit(a, neckSide)
       const cos = Math.cos(a)
-      r -= throatRecess * Math.max(0, cos) ** 2 + sideRecess * Math.sin(a) ** 2
+      r -= (throatRecess + jawInset) * Math.max(0, cos) ** 2 + sideRecess * Math.sin(a) ** 2
       if (cos > 0 && yh > face.bottom - JAW_TUCK) {
         const jaw = jawLineAt(Math.sin(a), cos)
         const contact = jaw + NECK_IN_HEAD_CLEARANCE
+        const lower = pure.neckSectionOf(neckSectionAt(tuckFrom, a))(deg) * neckUnit(a, neckSide)
+        r += (Math.min(r, lower) - r) * tuck * smooth(cos)
         const limit = headReachAt(a, Math.max(contact, yh)) - NECK_IN_HEAD_CLEARANCE
         if (limit > 0) {
           const join = smooth((yh - jaw + JAW_TUCK) / JAW_TUCK)
-          const lower = pure.neckSectionOf(neckSectionAt(tuckFrom, a))(deg) * neckUnit(a, neckSide)
-          r += (Math.min(r, lower) - r) * tuck * smooth(cos)
           r += (Math.min(r, limit) - r) * join
         }
-      }
-      if (underChin > 0 && cos > 0) {
-        // Reach under the chin's actual lower section so its flat underside does not overhang the throat.
-        const chin = headReachAt(a, face.bottom + NECK_IN_HEAD_CLEARANCE)
-        const support = 0.88 * chin
-        r += Math.max(0, support - r) * underChin * cos ** 4
       }
       const behind = smooth(-cos / NAPE_FROM_SIDE)
       const recess = backRecess * Math.max(0, -cos) ** 2
@@ -822,7 +816,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
             const rear = (backRecess - seamRecess * blend) * Math.max(0, -cos) ** 2
             const r = radius + throat * front * smooth((y - below.y) / throatSpan) - rear
             // Taper the roof of the shoulder into the neck while keeping both end sections.
-            const shoulderTaper = 1 - 0.14 * hollow(u)
+            const shoulderTaper = 1 - 0.07 * hollow(u)
             return [neckHere[0] + sin * r * shoulderTaper, cz + cos * r]
           })
           return { ...last, y, outline: quarterOutline({ y, breadth: 0, depth: 0, outline }, segments), station: undefined }
@@ -852,7 +846,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
               const across = smooth(1 - Math.abs(Math.abs(x) - breadth) / (halfSpan * 0.48))
               const rear = smooth((centre - z) / (centre - back) * 2 - 1)
               const sagittal = (2 * z - centre - back) / (centre - back)
-              return [x, z - shoulderDepth * sagittal - Math.min(rise * across * rear, Math.max(0, z - back))]
+              const taper = sagittal - 0.4 * Math.max(0, sagittal) ** 2
+              return [x, z - shoulderDepth * taper - Math.min(rise * across * rear, Math.max(0, z - back))]
             }),
           }
         })
