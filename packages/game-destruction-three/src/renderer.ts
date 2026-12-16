@@ -27,7 +27,7 @@ import { drainLiquids } from './liquid'
 import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
 import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
 import { severMesh, unsever } from './sever-mesh'
-import { holeTubeMesh, isTubeGeometry } from './tube-hole'
+import { craterTubeMesh, holeTubeMesh, isTubeGeometry } from './tube-hole'
 import { builtSolidsOf, isPassable, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
 import { BodyFires } from './body-fires'
@@ -2624,8 +2624,13 @@ class Renderer implements DestructionRenderer {
     const at = this.markedPoint(ev, b, ev.worldPoint)
     const exit = ev.exitPoint ? this.drawnExit(pv, at, this.markedPoint(ev, b, ev.exitPoint)) : undefined
     const round: RoundOfHole = { through: ev.hole.through, ...(ev.direction ? { direction: ev.direction } : {}), ...(ev.energyLeft === undefined ? {} : { energy: ev.energyLeft }) }
-    this.drawHoleMark(pv, at, n, ev.hole.diameter, ev.time, round)
-    if (ev.hole.through && exit) this.drawHoleMark(pv, exit, n.clone().negate(), ev.hole.diameter, ev.time, { ...round, exit: true })
+    // a part drawn as a tube (a spun pole) takes the round as a crater in its wall where it went in and a wider scab where it came out, not a mark on its face
+    if (this.craterTube(pv, at, ev.hole.diameter, false)) {
+      if (ev.hole.through && exit) this.craterTube(pv, exit, ev.hole.diameter, true)
+    } else {
+      this.drawHoleMark(pv, at, n, ev.hole.diameter, ev.time, round)
+      if (ev.hole.through && exit) this.drawHoleMark(pv, exit, n.clone().negate(), ev.hole.diameter, ev.time, { ...round, exit: true })
+    }
     if (look.sparks && !this.metalStrike('hole', ev, pv, def, at, [n.x, n.y, n.z], ev.hole.diameter, ev.direction)) this.vfx.burst('sparks', at, [n.x, n.y, n.z], 6, 3.5)
     if (ev.powder) {
       // what the part holds loose (flakes, flour) puffs out: a little back out of the entry, most out of the exit along the shot
@@ -3069,13 +3074,22 @@ class Renderer implements DestructionRenderer {
    */
   private holeTube(pv: PartVis, ev: Ev<'chip'>): boolean {
     if (!pv.meshes.some((mv) => isTubeGeometry(mv.mesh.geometry))) return false
-    let changed = false
+    // the blocks of each mesh together: the tube is built again once per chip, not once per block of a charge's hundred
+    const byMesh = new Map<MeshVis, Array<{ readonly center: Vec3; readonly size: Vec3 }>>()
     for (const unit of ev.units ?? [{ center: ev.center, size: ev.size }]) {
       const mv = this.nearestMesh(pv, new this.THREE.Vector3(unit.center[0], unit.center[1], unit.center[2]))
-      if (mv && holeTubeMesh(this.THREE, mv, unit, ev.fragments[0]?.velocity)) changed = true
+      if (mv) byMesh.set(mv, [...(byMesh.get(mv) ?? []), unit])
     }
+    let changed = false
+    for (const [mv, blocks] of byMesh) if (holeTubeMesh(this.THREE, mv, blocks, ev.fragments[0]?.velocity)) changed = true
     if (changed) this.staticDirty.add(ev.object)
     return true
+  }
+
+  /** A round's crater (or its scab, `exit`) in the wall of the tube of `pv` nearest the point (`craterTubeMesh`); false when `pv` is not drawn as a tube there. */
+  private craterTube(pv: PartVis, point: Vec3, diameter: number, exit: boolean): boolean {
+    const mv = this.nearestMesh(pv, new this.THREE.Vector3(point[0], point[1], point[2]))
+    return !!mv && craterTubeMesh(this.THREE, mv, point, diameter, exit)
   }
 
   /** The part drawn cut through at the plane the world cut it (`severed` of a chip): each of its meshes ends there (`severMesh`), and the statics follow the drawing. */

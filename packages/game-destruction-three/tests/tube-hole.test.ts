@@ -77,22 +77,19 @@ describe('a block knocked out of the wall of a tube the renderer draws', () => {
     expect(seen === null || seen < -(OUTER - WALL) + 0.01).toBe(true)
   })
 
-  it('draws the sides of the gap, the broken wall between the outer face and the bore, facing into it', () => {
+  it('draws the broken wall round the gap, between the outer face and the bore, so the gap has an edge and not a square cut', () => {
     const { mesh, chips, rifle } = build()
     rifle(4)
     const chip = chips.find((c) => !c.torn)!
-    const triangles = mesh.geometry.toNonIndexed()
-    const position = triangles.getAttribute('position')
-    const normal = triangles.getAttribute('normal')
+    const position = mesh.geometry.getAttribute('position')
     const local = chip.center[1] - Y
-    let top = 0
-    for (let i = 0; i + 2 < position.count; i += 3) {
-      const y = (position.getY(i) + position.getY(i + 1) + position.getY(i + 2)) / 3
-      const z = (position.getZ(i) + position.getZ(i + 1) + position.getZ(i + 2)) / 3
-      // the roof of the gap: in the wall, over the block, facing down into the gap
-      if (normal.getY(i) < -0.9 && y > local && z > OUTER - WALL - 0.01 && z < OUTER + 0.01 && Math.abs(y) < HEIGHT / 2 - 1e-3) top++
+    let inWall = 0
+    for (let i = 0; i < position.count; i++) {
+      const r = Math.hypot(position.getX(i), position.getZ(i))
+      // a point of the drawing inside the wall's thickness, near the block that went: the faces sunk towards the gap and meeting at its edge
+      if (Math.abs(position.getY(i) - local) < 0.06 && position.getZ(i) > 0 && r > OUTER - WALL + 0.005 && r < OUTER - 0.005) inWall++
     }
-    expect(top).toBeGreaterThan(0)
+    expect(inWall).toBeGreaterThan(20)
   })
 
   it('takes the gap out of the box the wall collides as: nothing undrawn holds anything (§12)', () => {
@@ -105,29 +102,27 @@ describe('a block knocked out of the wall of a tube the renderer draws', () => {
     expect(solids.some((s) => Math.abs(at - s.center[1]!) < s.half[1]! && Math.abs(chip.center[2] - s.center[2]!) < s.half[2]!)).toBe(false)
   })
 
-  it('spalls the cover round each hole: a crater one cell wide where the round went in, a wider scab where it came out of the far wall', () => {
+  it('leaves each round its own crater where it went in and a wider scab where it came out, in the faces they are on', () => {
     const { mesh, rifle } = build()
     rifle(4)
-    const gaps = tubeOf(mesh.geometry)!.gaps!
-    const n = 24
-    const cellsOn = (ids: readonly number[], near: boolean): Array<[number, number]> =>
-      ids.map((id) => [Math.floor(id / n), id % n] as [number, number]).filter(([, k]) => Math.cos(((k + 0.5) / n) * Math.PI * 2) > 0 === near)
-    const off = (a: [number, number], b: [number, number]): number => Math.max(Math.abs(a[0] - b[0]), Math.min(Math.abs(a[1] - b[1]), n - Math.abs(a[1] - b[1])))
-    const spalled = (gaps.spalls ?? []).map(([id]) => id)
-    for (const near of [true, false]) {
-      const holes = cellsOn(gaps.cells, near)
-      const spalls = cellsOn(spalled, near)
-      expect(holes.length).toBeGreaterThan(0)
-      // every cell next to a hole lost its cover
-      for (const hole of holes) for (const dr of [-1, 0, 1]) for (const ds of [-1, 0, 1]) {
-        const cell: [number, number] = [hole[0] + dr, (hole[1] + ds + n) % n]
-        if (holes.some((h) => off(h, cell) === 0)) continue
-        expect(spalls.some((sp) => off(sp, cell) === 0)).toBe(true)
-      }
-      const reach = Math.max(...spalls.map((sp) => Math.min(...holes.map((h) => off(h, sp)))))
-      // the face the round went in by keeps its crater to the ring round the hole; the face it came out of scabs off farther
-      expect(reach).toBe(near ? 1 : 2)
+    const craters = tubeOf(mesh.geometry)!.gaps!.craters ?? []
+    // the near wall: entered from the street (its outer face), scabbed into the bore; the far wall: entered from the bore, scabbed out of its outer face
+    const near = craters.filter((c) => Math.cos(c.angle) > 0)
+    const far = craters.filter((c) => Math.cos(c.angle) < 0)
+    const entry = near.filter((c) => c.face === 1)
+    const scab = near.filter((c) => c.face === -1)
+    expect(entry.length).toBeGreaterThanOrEqual(1)
+    expect(scab.length).toBeGreaterThan(0)
+    expect(Math.min(...scab.map((c) => c.radius))).toBeGreaterThan(Math.max(...entry.map((c) => c.radius)))
+    expect(far.some((c) => c.face === -1)).toBe(true)
+    // the street sees the craters: the outer face round the shot is sunk, not flat
+    const position = mesh.geometry.getAttribute('position')
+    let sunk = 0
+    for (let i = 0; i < position.count; i++) {
+      const r = Math.hypot(position.getX(i), position.getZ(i))
+      if (position.getZ(i) > 0.1 && Math.abs(position.getX(i)) < 0.05 && r < OUTER * Math.cos(Math.PI / 24) - 0.005 && r > OUTER - WALL + 0.005) sunk++
     }
+    expect(sunk).toBeGreaterThan(20)
     expect(coincidentFacesOf(mesh as never, { maxHits: Number.POSITIVE_INFINITY })).toEqual([])
   })
 
