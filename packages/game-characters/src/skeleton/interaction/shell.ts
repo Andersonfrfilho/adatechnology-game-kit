@@ -134,6 +134,34 @@ export function depthIn(shell: BodyShell, posed: PosedSkeleton, x: number, y: nu
   return deepest
 }
 
+/** Points along each arm capsule `armTrunkDepths` reads, evenly from its start (the joint, which the shoulder girdle carries: not read) to its far end (read). */
+export const ARM_SAMPLES = 6
+const TRUNK_ONLY = { torso: true } as const
+/** How many numbers `armTrunkDepths` writes for this shell. */
+export const armTrunkSamples = (shell: BodyShell): number => (shell.capsules.length / 3) * ARM_SAMPLES
+
+/**
+ * How deep the skin of the arms (the shell's capsules, each grown by its radius) lies inside the same body's torso and neck, metres, at `ARM_SAMPLES` points along each capsule
+ * (`out[k]`, `armTrunkSamples(shell)` of them). The resting arm presses into the trunk by the declared soft tissue (`armRestPress`): read at the reference pose it is what each
+ * point of the arm may press, posed.
+ */
+export function armTrunkDepths(shell: BodyShell, posed: PosedSkeleton, out: Float64Array): void {
+  const { capsules } = shell
+  const { position } = posed
+  let n = 0
+  for (let c = 0; c < capsules.length; c += 3) {
+    const a = capsules[c]!
+    const b = capsules[c + 1]!
+    for (let k = 1; k <= ARM_SAMPLES; k++) {
+      const u = k / ARM_SAMPLES
+      const x = position[a * 3]! + (position[b * 3]! - position[a * 3]!) * u
+      const y = position[a * 3 + 1]! + (position[b * 3 + 1]! - position[a * 3 + 1]!) * u
+      const z = position[a * 3 + 2]! + (position[b * 3 + 2]! - position[a * 3 + 2]!) * u
+      out[n++] = depthIn(shell, posed, x, y, z, TRUNK_ONLY, capsules[c + 2]!)
+    }
+  }
+}
+
 /**
  * A point on the back at `height` (the reference height of a torso level, metres) and `across` of the half breadth toward the body's left (+) or right (-), with the outward
  * normal there, both posed in the body's frame: `out[0..2]` the point, `out[3..5]` the unit normal.

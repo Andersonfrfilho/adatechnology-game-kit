@@ -6,7 +6,7 @@ import type { PosedSkeleton, Skeleton } from '../skeleton'
 import type { BodyInteraction, HandSide, InteractionContact, MeetContact, PhaseWindow, PlaceContact, AimContact, StrikeContact } from './contract'
 import { createReachSolver } from './reach'
 import type { ReachPoint, ReachSolver } from './reach'
-import { PROFILE_BIN, PROFILE_BINS, backPoint, bodyShellOf, depthIn, frontPoint, frontProfile, headPoint, touchingDistance } from './shell'
+import { PROFILE_BIN, PROFILE_BINS, armTrunkDepths, armTrunkSamples, backPoint, bodyShellOf, depthIn, frontPoint, frontProfile, headPoint, touchingDistance } from './shell'
 import type { BodyShell } from './shell'
 
 /** Where a participant stands: its own axis at (x, z) on the floor, turned `yaw` radians about the vertical (three.js `rotation.y`: yaw 0 looks to +z). */
@@ -141,13 +141,24 @@ export type Participant = {
   readonly radii: Float64Array
   /** The body as it stands at the start of the interaction (its gesture at 0 s): the line a strike is thrown along (`StrikeContact` `miss`). */
   readonly opening: PosedSkeleton
+  /** How deep each point of the arms' skin lies in the body's own trunk in the reference pose (`armTrunkDepths`), metres: the soft tissue the resting arm presses into, what the same point of a posed arm may press. */
+  readonly restTrunk: Float64Array
+  /** The same for each reach point (`points`), metres. */
+  readonly restPoints: Float64Array
 }
+const TRUNK_ONLY = { torso: true } as const
 const TORSO_AND_HEAD = { torso: true, head: true } as const
 const ALL_PARTS = { torso: true, head: true, arms: true } as const
 /** Iterations of a contact solve at one sample (warm started from the sample before). */
 const SOLVE_ITERATIONS = 30
 /** The skin of a reaching arm keeps this far off a partner it goes around, metres (declared: a sleeve's breadth, so a drawn arm never grazes into the drawn back). */
 const AVOID_MARGIN = 0.005
+/**
+ * How many times more an arm's skin in its OWN trunk weighs in the solve than in a partner (which has the solver's own weight): a hand may stop a few centimetres off its target
+ * (the contact tolerance is 2 cm) where the soft tissue of a wide body gives, but the arm never goes through its trunk (declared; 3, the partner's alone, left the arm 1 to 2 cm
+ * too deep at the release of an embrace with an obese body; the solve is not convex, so a weight is read by the grid's counts, not by a formula).
+ */
+const SELF_AVOID_WEIGHT = 6
 
 /** The joints of a fist past the reach points the hand already has (the middle finger's tip and the thumb's base and knuckle): the fingers' three joints and the thumb's last. */
 const FIST_JOINTS: readonly string[] = [...['index', 'middle', 'ring', 'little'].flatMap((f) => [`${f}MCP`, `${f}PIP`, `${f}DIP`]), 'thumbIP']
@@ -155,15 +166,17 @@ const radiiOf = (skeleton: Skeleton): Float64Array => {
   const s = skeleton.measures.sections
   const hand = s.hand.thickness / 2
   const half = (c: { readonly breadth: number; readonly depth: number }): number => Math.max(c.breadth, c.depth) / 2
-  // the points' order of `pointsOf`: palm, knuckle, normal point (right, then left), then elbow, forearm middle, fingertip (right, then left), then the thumbs' bases, then their knuckles, then the wrist and the index and little knuckles (right, then left), then the fist's joints (right, then left)
-  const finger = s.hand.fingerBreadth / 2
-  const fist = FIST_JOINTS.map((id) => (id.startsWith('thumb') ? s.hand.thumbBreadth / 2 : finger))
-  return Float64Array.from([hand, hand, 0, hand, hand, 0, half(s.upperArm.distal), half(s.forearm.mid), finger, half(s.upperArm.distal), half(s.forearm.mid), finger, s.hand.thumbBreadth / 2, s.hand.thumbBreadth / 2, s.hand.thumbBreadth / 2, s.hand.thumbBreadth / 2, hand, finger, finger, hand, finger, finger, ...fist, ...fist])
+  // the points' order of `pointsOf`: palm, knuckle, normal point (right, then left), then elbow, forearm middle, fingertip (right, then left), then the thumbs' bases, then their knuckles, then the wrist and the index and little knuckles (right, then left), then the middle of the upper arms (right, then left), then the fist's joints (right, then left)
+  const fist = FIST_JOINTS.map((id) => (id.startsWith('thumb') ? s.hand.thumbBreadth / 2 : s.hand.fingerBreadth / 2))
+  return Float64Array.from([hand, hand, 0, hand, hand, 0, half(s.upperArm.distal), half(s.forearm.mid), s.hand.fingerBreadth / 2, half(s.upperArm.distal), half(s.forearm.mid), s.hand.fingerBreadth / 2, s.hand.thumbBreadth / 2, s.hand.thumbBreadth / 2, s.hand.thumbBreadth / 2, s.hand.thumbBreadth / 2, hand, s.hand.fingerBreadth / 2, s.hand.fingerBreadth / 2, hand, s.hand.fingerBreadth / 2, s.hand.fingerBreadth / 2, ...Array<number>(2 * UPPER_ARM_POINTS).fill(Math.min(s.upperArm.mid.breadth, s.upperArm.mid.depth) / 2), ...fist, ...fist])
 }
 
 const smooth = (u: number): number => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u))
 /** How much a contact's target holds at `t`: 0 before `reach` and after `end`, 1 from `hold` to `release`, eased between. */
 export const weightOf = (w: PhaseWindow, t: number): number => (t <= w.reach || t >= w.end ? 0 : t < w.hold ? smooth((t - w.reach) / (w.hold - w.reach)) : t <= w.release ? 1 : 1 - smooth((t - w.release) / (w.end - w.release)))
+
+/** Points along each upper arm that keep it out of its own trunk (`pointsOf`). */
+const UPPER_ARM_POINTS = 5
 
 const pointsOf = (skeleton: Skeleton): ReachPoint[] => {
   const ref = (id: string): [number, number, number] => {
@@ -192,15 +205,26 @@ const pointsOf = (skeleton: Skeleton): ReachPoint[] => {
   for (const s of ['R', 'L'] as const) points.push({ joint: `thumbMCP${s}`, at: ref(`thumbMCP${s}`) })
   // and the hand's breadth: the wrist and the knuckles of the index and the little finger (a hand is a plate, not the line through its middle: its edges sweep round a partner too)
   for (const s of ['R', 'L'] as const) points.push({ joint: `wrist${s}`, at: ref(`wrist${s}`) }, { joint: `indexMCP${s}`, at: ref(`indexMCP${s}`) }, { joint: `littleMCP${s}`, at: ref(`littleMCP${s}`) })
+  // and the upper arm along its length (right, then left; the sixths the check reads, but the two ends): its skin, wide with the build, keeps out of the body's own trunk as the forearm and the hand do
+  for (const s of ['R', 'L'] as const) {
+    const shoulder = ref(`shoulder${s}`)
+    const elbow = ref(`elbow${s}`)
+    for (let k = 1; k < UPPER_ARM_POINTS + 1; k++) {
+      const u = k / (UPPER_ARM_POINTS + 1)
+      points.push({ joint: `shoulder${s}`, at: [shoulder[0] + (elbow[0] - shoulder[0]) * u, shoulder[1] + (elbow[1] - shoulder[1]) * u, shoulder[2] + (elbow[2] - shoulder[2]) * u] })
+    }
+  }
   // and every other joint of the fingers and the thumb's last (right, then left): the whole fist, which a strike keeps out of what it lands on
   for (const s of ['R', 'L'] as const) for (const id of FIST_JOINTS) points.push({ joint: `${id}${s}`, at: ref(`${id}${s}`) })
   return points
 }
 /** Index of the first point of a hand in `Participant.points`. */
 export const handPoint = (side: HandSide): number => (side === 'right' ? 0 : HAND_POINTS)
-const ARM_POINTS: Readonly<Record<HandSide, readonly number[]>> = { right: [0, 1, 6, 7, 8, 12, 14, 16, 17, 18], left: [3, 4, 9, 10, 11, 13, 15, 19, 20, 21] }
-/** The first fist point (`FIST_JOINTS`, right then left) in `Participant.points`. */
-const FIST_FIRST = 22
+/** Index of each upper arm point of a side in `Participant.points`: after the 22 of the hands and the forearms, right then left. */
+const upperArmPoints = (side: HandSide): number[] => Array.from({ length: UPPER_ARM_POINTS }, (_, k) => 22 + (side === 'right' ? 0 : UPPER_ARM_POINTS) + k)
+const ARM_POINTS: Readonly<Record<HandSide, readonly number[]>> = { right: [0, 1, 6, 7, 8, 12, 14, 16, 17, 18, ...upperArmPoints('right')], left: [3, 4, 9, 10, 11, 13, 15, 19, 20, 21, ...upperArmPoints('left')] }
+/** The first fist point (`FIST_JOINTS`, right then left) in `Participant.points`: after the upper arms'. */
+const FIST_FIRST = 22 + 2 * UPPER_ARM_POINTS
 /** A striking arm keeps its whole fist out too. */
 const STRIKE_POINTS: Readonly<Record<HandSide, readonly number[]>> = {
   right: [...ARM_POINTS.right, ...FIST_JOINTS.map((_, k) => FIST_FIRST + k)],
@@ -687,15 +711,39 @@ export const slotNamesOf = (skeleton: Skeleton): string[] => {
   return names
 }
 
-const participantOf = (skeleton: Skeleton, placement: Placement, opening: PosedSkeleton): Participant => ({
-  skeleton,
-  shell: bodyShellOf(skeleton),
-  placement,
-  hands: { right: handGeometryOf(skeleton, 'right'), left: handGeometryOf(skeleton, 'left') },
-  points: pointsOf(skeleton),
-  radii: radiiOf(skeleton),
-  opening,
-})
+/** How deep each point of the arms' skin lies in the trunk in the reference pose (`armTrunkDepths`), what a posed arm's same point may press. */
+const restTrunkOf = (skeleton: Skeleton, shell: BodyShell): Float64Array => {
+  const rest = createPosedSkeleton(skeleton)
+  poseSkeleton(skeleton, createPose(skeleton), rest)
+  const out = new Float64Array(armTrunkSamples(shell))
+  armTrunkDepths(shell, rest, out)
+  return out
+}
+
+/** How deep each reach point's skin lies in the trunk in the reference pose, metres. */
+const restPointsOf = (skeleton: Skeleton, shell: BodyShell, points: readonly ReachPoint[], radii: Float64Array): Float64Array => {
+  const solver = createReachSolver(skeleton, [], points)
+  const at = new Float64Array(points.length * 3)
+  solver.pointsOf(createPose(skeleton), at)
+  return Float64Array.from(points, (_, k) => depthIn(shell, solver.posed, at[k * 3]!, at[k * 3 + 1]!, at[k * 3 + 2]!, TRUNK_ONLY, radii[k]!))
+}
+
+const participantOf = (skeleton: Skeleton, placement: Placement, opening: PosedSkeleton): Participant => {
+  const shell = bodyShellOf(skeleton)
+  const points = pointsOf(skeleton)
+  const radii = radiiOf(skeleton)
+  return {
+    skeleton,
+    shell,
+    placement,
+    hands: { right: handGeometryOf(skeleton, 'right'), left: handGeometryOf(skeleton, 'left') },
+    points,
+    radii,
+    restTrunk: restTrunkOf(skeleton, shell),
+    restPoints: restPointsOf(skeleton, shell, points, radii),
+    opening,
+  }
+}
 /** The body at the start of its gesture. */
 const openingOf = (skeleton: Skeleton, gesture: CompiledSequence): PosedSkeleton => {
   const pose = createPose(skeleton)
@@ -1009,7 +1057,11 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
         const depthOf = (x: number, y: number, z: number, point: number): number => {
           let deepest = 0
           for (let j = 0; j < count; j++) {
-            if (j === i) continue
+            if (j === i) {
+              // the arm's own trunk, the one the gesture carries (the solve moves the arms alone): the skin may press into it as the resting arm does, no deeper
+              deepest = Math.max(deepest, SELF_AVOID_WEIGHT * (depthIn(self.shell, gesturePosed[i]!, x, y, z, TRUNK_ONLY, self.radii[point]!) - self.restPoints[point]!))
+              continue
+            }
             placeToWorld(self.placement, x, y, z, W, 0)
             worldToPlace(all[j]!.placement, W[0]!, W[1]!, W[2]!, W, 3)
             const other = solvedNow[j] ? solvedPosed[j]! : gesturePosed[j]!
