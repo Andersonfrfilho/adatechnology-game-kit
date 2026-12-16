@@ -1,4 +1,5 @@
 import attackClips from './clips/attack-clips.json'
+import strikeTiming from './clips/strike-timing.json'
 import { DEMO_SEQUENCES, jointSweeps } from './demo-sequences'
 import type { DemoSequence, SequenceKey } from './demo-sequences'
 import type { Skeleton } from './skeleton'
@@ -49,6 +50,8 @@ type PortedClip = {
   readonly loop: boolean
   readonly keys: readonly SequenceKey[]
   readonly events: readonly AnimationEvent[]
+  /** A strike in phases: how much further the fist goes on the way back (impact to guard) than in the throw, on the reference body (the generator measures it). */
+  readonly backOverThrow?: number
 }
 type PortedFile = { readonly source: string; readonly captions: Readonly<Record<string, Names>>; readonly clips: readonly PortedClip[] }
 
@@ -72,19 +75,117 @@ const ATTACK_CLIPS: Readonly<Record<string, { readonly category: AnimationCatego
 
 const ported = attackClips as unknown as PortedFile
 
-const portedAnimation = (clip: PortedClip): BodyAnimation => {
+/** How practised the body that strikes is: the lengths of the phases of a punch come from boxers with at least three years of boxing or without (`clips/strike-timing.json`). */
+export type SkillLevel = 'untrained' | 'trained'
+export const SKILL_LEVELS: readonly SkillLevel[] = strikeTiming.levels as SkillLevel[]
+export const DEFAULT_SKILL: SkillLevel = strikeTiming.defaultLevel as SkillLevel
+export const SKILL_NAMES: Readonly<Record<SkillLevel, Names>> = strikeTiming.levelsNames as Record<SkillLevel, Names>
+
+type PhaseTime = { readonly ms: number; readonly sd: number | null }
+/** The phases of a strike, in the order its keys carry them as labels (clips/attack-clips.json). */
+export type StrikePhase = 'setup' | 'drive' | 'throw' | 'contact' | 'retraction'
+type StrikeTiming = { readonly stance: string; readonly phases: Readonly<Record<SkillLevel, Readonly<Partial<Record<StrikePhase, PhaseTime>>>>> }
+const STRIKES = strikeTiming.strikes as unknown as Readonly<Record<string, StrikeTiming>>
+/** The strikes that play as a sequence from a stance (every one of `clips/strike-timing.json`); a combo is a list of them. */
+export const STRIKE_IDS: readonly string[] = Object.keys(STRIKES)
+
+const clipById = new Map(ported.clips.map((clip) => [clip.id, clip]))
+const sameAngles = (a: SequenceKey, b: SequenceKey): boolean => {
+  const ka = Object.keys(a.angles)
+  return ka.length === Object.keys(b.angles).length && ka.every((name) => a.angles[name] === b.angles[name]) && (a.rootOfLeg ?? 0) === (b.rootOfLeg ?? 0)
+}
+
+/**
+ * A strike or a combo as a sequence, in the clips' own data and at the real speed of the skill level: the stance's idle loop (the guard breathing, bouncing), then each strike in
+ * its phases (`setup`, `drive`, `throw`, `contact`, `retraction`, the labels of its keys, each lasting the level's measured or declared length), then back to the idle, whose
+ * first pose is the guard the strikes start and end on, so the whole loops without a jump. Between two strikes of a combo the first one's retraction stops at its way-back pose
+ * and the next one's set-up starts from there (the guard idle only at the ends); the hand that does not strike stays in the guard throughout. A clip that does not start (end)
+ * on the guard gets the set-up (retraction) length to blend from (to) it. Built once, when the catalogue is made: playing it is `samplePose`, which allocates nothing.
+ */
+export const composeStrikes = (ids: readonly string[], skill: SkillLevel = DEFAULT_SKILL): BodyAnimation => {
+  if (ids.length === 0) throw new Error('composeStrikes: no strike')
+  const timings = ids.map((id) => {
+    const timing = STRIKES[id]
+    const clip = clipById.get(id)
+    if (!timing || !clip) throw new Error(`composeStrikes: ${id} is not a strike with timing`)
+    return { id, timing, clip }
+  })
+  const stance = timings[0]!.timing.stance
+  if (timings.some((entry) => entry.timing.stance !== stance)) throw new Error(`composeStrikes: ${ids.join(', ')} do not share a stance`)
+  const idle = clipById.get(stance)
+  if (!idle) throw new Error(`composeStrikes: no idle clip ${stance}`)
+  const guard = idle.keys[0]!
+  const keys: SequenceKey[] = idle.keys.map((key) => ({ ...key }))
+  const events: AnimationEvent[] = []
+  let t = idle.duration
+  const push = (key: SequenceKey, dt: number): void => {
+    t += dt
+    keys.push({ ...key, t })
+  }
+  timings.forEach(({ timing, clip }, n) => {
+    const phases = timing.phases[skill]
+    const phased = clip.keys[0]!.label === 'setup'
+    // the way back is never faster than the blow: it lasts the measured retraction, or, where the fist goes further back than it went in the throw (it rides the hips and the
+    // trunk out through the drive, so the throw alone covers less of the way the retraction covers whole), as long as that way takes at the throw's pace
+    const backAtThrowPace = (phases.throw?.ms ?? 0) * (clip.backOverThrow ?? 0)
+    const ms = (phase: StrikePhase): number | undefined => (phase === 'retraction' && phases.retraction ? Math.max(phases.retraction.ms, backAtThrowPace) : phases[phase]?.ms)
+    const last = n === timings.length - 1
+    // the clip's times (seconds) to the presented ones: each labelled phase stretched to the level's length, the keys inside a phase in proportion
+    const span = (from: number, to: number): number => {
+      let begin = from
+      while (begin > 0 && clip.keys[begin]!.label === undefined) begin--
+      let end = from + 1
+      while (end < clip.keys.length - 1 && clip.keys[end]!.label === undefined) end++
+      const own = clip.keys[end]!.t - clip.keys[begin]!.t
+      const length = phased ? ms(clip.keys[begin]!.label as StrikePhase) : undefined
+      return length === undefined || own <= 0 ? clip.keys[to]!.t - clip.keys[from]!.t : ((length / 1000) * (clip.keys[to]!.t - clip.keys[from]!.t)) / own
+    }
+    // a clip that starts on the guard (a phased strike, a kick) plays from its second key at its own pace; any other blends from the guard in the declared set-up length
+    const onGuard = phased || sameAngles(clip.keys[0]!, guard)
+    const from = onGuard ? 1 : 0
+    // the set-up: from the guard (or the last strike's way back) to the clip's first pose that is not the guard
+    keys[keys.length - 1] = { ...keys[keys.length - 1]!, label: 'setup' }
+    push(clip.keys[from]!, onGuard ? span(0, 1) : (ms('setup') ?? 250) / 1000)
+    const stop = last || !phased ? clip.keys.length - 1 : clip.keys.length - 2
+    const clipTimes = [clip.keys[from]!.t]
+    const shownTimes = [t]
+    for (let k = from + 1; k <= stop; k++) {
+      push(clip.keys[k]!, span(k - 1, k))
+      clipTimes.push(clip.keys[k]!.t)
+      shownTimes.push(t)
+    }
+    for (const event of clip.events) {
+      if (event.t < clipTimes[0]! || event.t > clipTimes[clipTimes.length - 1]!) continue
+      let k = 0
+      while (k < clipTimes.length - 2 && event.t > clipTimes[k + 1]!) k++
+      const own = clipTimes[k + 1]! - clipTimes[k]!
+      events.push({ ...event, t: shownTimes[k]! + (own > 0 ? ((shownTimes[k + 1]! - shownTimes[k]!) * (event.t - clipTimes[k]!)) / own : 0) })
+    }
+    if (last && !sameAngles(clip.keys[clip.keys.length - 1]!, guard)) push(guard, (ms('retraction') ?? 250) / 1000)
+  })
+  keys[keys.length - 1] = { ...guard, t, label: 'guard' }
+  const names = timings.map(({ id }) => ATTACK_CLIPS[id]?.name)
+  const name: Names = { en: names.map((entry) => entry?.en ?? '').join(' + '), 'pt-BR': names.map((entry) => entry?.['pt-BR'] ?? '').join(' + ') }
+  const entry = ATTACK_CLIPS[ids[0]!]
+  return { id: ids.join('+'), name, duration: t, keys, category: entry?.category ?? 'strikes', loop: true, captions: ported.captions, events, source: ported.source }
+}
+
+const portedAnimation = (clip: PortedClip, skill: SkillLevel): BodyAnimation => {
   const entry = ATTACK_CLIPS[clip.id]
   if (!entry) throw new Error(`animation catalogue: ported clip ${clip.id} has no category and names`)
+  if (STRIKES[clip.id]) return { ...composeStrikes([clip.id], skill), name: entry.name }
   return { id: clip.id, name: entry.name, duration: clip.duration, keys: clip.keys, category: entry.category, loop: clip.loop, captions: ported.captions, events: clip.events, source: ported.source }
 }
 
 const demoAnimation = (sequence: DemoSequence): BodyAnimation => ({ ...sequence, category: 'demo', loop: true, events: [], source: 'packages/game-characters/src/skeleton/demo-sequences.ts' })
 
-/** Every animation of the body that does not depend on the body: the demo sequences and the ported attack clips, in selector order. */
-export const BODY_ANIMATIONS: readonly BodyAnimation[] = [...DEMO_SEQUENCES.map(demoAnimation), ...ported.clips.map(portedAnimation)]
+const animationsOf = (skill: SkillLevel): readonly BodyAnimation[] => [...DEMO_SEQUENCES.map(demoAnimation), ...ported.clips.map((clip) => portedAnimation(clip, skill))]
 
-/** The catalogue for one body: `BODY_ANIMATIONS` plus the sweep of every joint, made from the body's own ranges. */
-export const bodyAnimationsOf = (skeleton: Skeleton): readonly BodyAnimation[] => [...BODY_ANIMATIONS, demoAnimation(jointSweeps(skeleton))]
+/** Every animation of the body that does not depend on the body: the demo sequences and the ported attack clips, in selector order, at the default skill level. */
+export const BODY_ANIMATIONS: readonly BodyAnimation[] = animationsOf(DEFAULT_SKILL)
+
+/** The catalogue for one body: `BODY_ANIMATIONS` (at the skill level given) plus the sweep of every joint, made from the body's own ranges. */
+export const bodyAnimationsOf = (skeleton: Skeleton, skill: SkillLevel = DEFAULT_SKILL): readonly BodyAnimation[] => [...(skill === DEFAULT_SKILL ? BODY_ANIMATIONS : animationsOf(skill)), demoAnimation(jointSweeps(skeleton))]
 
 /** The categories that hold at least one animation, in declaration order. */
 export const animationCategoriesIn = (animations: readonly BodyAnimation[]): AnimationCategory[] =>

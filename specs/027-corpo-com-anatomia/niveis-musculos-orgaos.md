@@ -3,7 +3,7 @@
 Pedido do dono (2026-12-14), para a sala do boneco anatômico (`mannequin_area`): "testes de níveis do corpo, como mostrar esqueleto (ossos) e órgãos, não existe; seria um range de níveis".
 Em 2026-12-15 o dono decidiu: anatomia real, não "parecida" (§1), com as malhas do **BodyParts3D** (DBCLS), em três PRs: ossos, músculos, órgãos.
 
-**Estado: o nível de ossos está feito (PR 1). Músculos (PR 2) e órgãos (PR 3) seguem o plano abaixo.** Este arquivo deixou de ser rascunho: é o registro do que foi feito.
+**Estado: o nível de ossos está feito (PR 1) e o de músculos também (PR 2). Órgãos (PR 3) seguem o plano abaixo.** Este arquivo deixou de ser rascunho: é o registro do que foi feito.
 
 ## O que foi feito (PR 1: ossos de verdade)
 
@@ -64,6 +64,40 @@ livro acima); cada osso longo vai de uma junta à outra em todas as poses; os os
 `dispose` libera cada geometria; a atribuição CC BY está no asset, no pacote e no `CREDITS.md`; o `follow` por quadro não usa `Math.hypot`, `set` nem `applyQuaternion`.
 `mannequin-alloc` e `mannequin-alloc-inlined` rodam com o nível ligado e montado. Prints: `examples/characters-test-area/anatomy-levels.mjs` (frente, lado e costas, parado e
 andando, por nível e corpo).
+
+## O que foi feito (PR 2: músculos de verdade)
+
+- **Malhas.** 74 músculos do lado esquerdo (o direito é o espelho), da árvore IS-A da release 4.0 do BodyParts3D. Quatro que a 4.0 não tem (grande dorsal FMA13357,
+  reto do abdome FMA9628, masseter FMA48996, temporal FMA48993; nem na IS-A nem na PART-OF) estão na **release 3.0** (2011-09-15, mesma base, mesma licença CC BY 4.0
+  pela página de licença do dbarchive): grande dorsal esquerdo FMA13359, reto do abdome esquerdo FMA13378, partes superficial FMA49002 e profunda FMA49005 do masseter,
+  temporal esquerdo FMA49008. Nenhum ficou de fora; nada inventado. A 3.0 é outra malha do mesmo corpo e entra alinhada à 4.0 por semelhança nos ossos que as duas têm
+  (`tools/anatomy-asset/src/align.ts`: cabeça 0,1 mm, tronco 5,1 mm de erro).
+- **Como seguem o esqueleto.** Cada músculo tem uma cadeia de grupos (o bíceps: cintura escapular, úmero, rádio; o gastrocnêmio: fêmur, perna, pé; os flexores dos
+  dedos: até as falanges de cada dedo). Cada vértice se move entre dois grupos dela, com peso: o osso mais próximo e o seguinte (a origem fica no osso de onde nasce,
+  mesmo passando da junta ao longo do músculo), ou, nos músculos só do tronco, o nível da coluna ao longo do músculo. No quadro o vértice vai para
+  `posição + R (p0 − referência)` de cada junta, com a posição e a orientação posadas da junta: é o mesmo movimento que o nó dá aos ossos, sem deslocamento fixo. O
+  ombro que descer no esqueleto leva os músculos junto. Uma malha para o corpo todo (uma chamada de desenho), CPU, buffers feitos uma vez (`anatomy/muscles.ts`).
+- **Espessura.** Nos membros, a seção do músculo em volta do osso é a do osso vezes o fator de músculo do corpo (`muscleScaleOf` em `game-characters`, dados em
+  `muscle-mass.json`), limitada pela pele do membro: sexo por Janssen et al. 2000 (33,0 contra 21,0 kg; 38,4 % contra 30,6 % da massa; a mulher com 40 % a menos em cima e 33 % a menos
+  embaixo, o que fecha os 21,0 kg), idade pela taxa de Mitchell et al. 2012 (PMC3429036: "The median of values of rate of loss reported across studies is 0.47% per year in men and 0.37%
+  per year in women", e 0,80–0,98 %/ano nos homens e 0,64–0,70 %/ano nas mulheres aos 75) a partir do fim da quinta década (Janssen), e musculatura pelas
+  circunferências de força já gravadas no kit. O fator multiplica o raio (raiz da massa: a massa é seção vezes comprimento).
+
+### Testes (CI, `anatomy-muscles.test.ts`)
+
+O nível só monta quando aparece, sobre os ossos; os músculos de cada região estão nos corpos da grade; o membro forte tem músculo mais grosso que o fraco e o velho mais
+fino que o jovem; os músculos ficam dentro da pele nas poses de demonstração nos 23 corpos da grade, à tolerância de 3 mm e ao livro
+(`tests/fixtures/anatomy-muscle-ledger.json`, que só desce, com o porquê de cada grupo: ombro e escápula como nos ossos, quadril e coxa, antebraço, perna e pé, cabeça);
+no repouso ficam onde o registro pôs; cada músculo fica nos seus ossos quando as juntas se movem (reprova o código que dividia o músculo pelo eixo: a origem do adutor magno
+ia 5 cm com o fêmur); nenhum rasga (aresta mais de 8 vezes o repouso); faces rentes contra o livro do z-fighting (dívida aberta, ver abaixo); `dispose` libera tudo;
+crédito da 3.0. `mannequin-alloc` roda com o nível de músculos ligado. O custo de desenho do nível está em `tools/shapes-bench/cost-baseline.json`.
+
+### Dívidas abertas
+
+- **Z-fighting residual.** A passada de `separate.ts` levou as faces rentes de 34, 28 e 26 para 14, 14 e 2 (homem médio, criança, mulher cheia, em repouso). O resto são
+  lascas de 5 a 40 mm², a menos de 1 mm, que o registro de cada corpo faz onde uma lâmina fina passa entre dois mapas de grupo. O §13 pede zero para peça nova: está no
+  livro como dívida, não como tolerância.
+- **Músculos fora da pele.** Os maiores ficam no ombro e na escápula (até 34 mm), pela mesma simplificação do ombro dos ossos. Devem descer com o PR do ombro.
 
 ## Níveis como dado (já pronto no slider)
 

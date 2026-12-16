@@ -2708,7 +2708,7 @@ class Renderer implements DestructionRenderer {
     // sheet metal tears into petals bent in round the round, wiped black on the lip, with bare metal out to where the paint chipped off
     if (look.mark === 'dent') {
       const seed = hashNumbers(time, point[0], point[1], point[2], diameter * 1e4)
-      this.visuals.addPuncture(mv, wp, normal, { radius: Math.max(METAL_HOLE_MIN, diameter * 0.5 * METAL_HOLE), paint: this.partColor(pv, def) ?? fallbackColor(def), bare: this.metalRim(pv, def), seed })
+      this.visuals.addPuncture(mv, wp, normal, { radius: Math.max(METAL_HOLE_MIN, diameter * 0.5 * METAL_HOLE), paint: this.partColor(pv, def) ?? fallbackColor(def), bare: this.metalRim(pv, def), seed, ...(def?.ductility === undefined ? {} : { ductility: def.ductility }) })
       return
     }
     // a round through what tears (cloth, foam, paper) tears it: the frayed rim a little wider than the round and what lies behind showing in it, as a coat that tears
