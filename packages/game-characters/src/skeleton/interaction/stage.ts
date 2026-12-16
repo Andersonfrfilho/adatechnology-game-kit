@@ -480,11 +480,13 @@ const aimTargets = (contact: AimContact, t: number, all: readonly Participant[],
   const m = self.skeleton.measures
   const shoulder = self.skeleton.index.get(`shoulder${sideLetter(side)}`)!
   const outward = -palmFacing(side)
+  // the offsets are fractions of this body's own arm (shoulder to wrist), so a short arm is never asked for a spot beyond its reach
+  const arm = m.upperArm + m.forearm
   let sway = 0
   let roll = 0
   if (contact.sway && t > contact.window.hold && t < contact.window.release) {
     const phase = Math.sin((2 * Math.PI * (t - contact.window.hold)) / contact.sway.period)
-    sway = contact.sway.amplitude * phase
+    sway = contact.sway.amplitude * arm * phase
     roll = ((contact.sway.roll * Math.PI) / 180) * phase
   }
   // the partner's direction, horizontal, in this body's frame
@@ -492,9 +494,9 @@ const aimTargets = (contact: AimContact, t: number, all: readonly Participant[],
   worldToPlace(self.placement, toward.placement.x, 0, toward.placement.z, W, 0)
   const l = Math.hypot(W[0]!, W[2]!)
   const px = W[0]! / l, pz = W[2]! / l
-  T[0] = self.skeleton.reference[shoulder * 3]! + outward * (contact.side + sway) * pz + contact.forward * px
-  T[1] = m.shoulderHeight + contact.up
-  T[2] = self.skeleton.reference[shoulder * 3 + 2]! - outward * (contact.side + sway) * px + contact.forward * pz
+  T[0] = self.skeleton.reference[shoulder * 3]! + outward * (contact.side * arm + sway) * pz + contact.forward * arm * px
+  T[1] = m.shoulderHeight + contact.up * arm
+  T[2] = self.skeleton.reference[shoulder * 3 + 2]! - outward * (contact.side * arm + sway) * px + contact.forward * arm * pz
   // fingers up, rolled about the partner direction; the palm to the partner
   T[3] = Math.sin(roll) * outward * pz
   T[4] = Math.cos(roll)

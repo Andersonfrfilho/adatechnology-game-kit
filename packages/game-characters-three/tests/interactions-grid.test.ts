@@ -34,8 +34,8 @@ const BODIES = pure.interaction.representativeBodies(GRID_ROW.map((body) => ({ i
  * Lower it when a fix removes some; never raise it.
  *
  * 2026-12-15 (braço no tronco, the `self` check: an arm never deeper into its own trunk than it rests): measured on origin/main before the fix handshake 2 and embrace 184 (the embrace
- * number above was already out of date); after it handshake 2, embrace 82, no `self` row. The wave (10 rows on origin/main, the child's palm 2.8 cm off its target at 1.92 s and
- * 2.38 s) is not touched here and stays red as it is on origin/main.
+ * number above was already out of date); after it handshake 2, embrace 82, no `self` row. The wave (10 rows on origin/main after the glenohumeral centre, #894: the child's palm 2.8 cm off its target at 1.92 s and
+ * 2.38 s) was the aim offsets in absolute metres, past a child's arm: they are now fractions of the body's own arm, and the wave has no debt.
  */
 const DEBT: Readonly<Record<string, number>> = { wave: 0, handshake: 2, embrace: 82, conversation: 0 }
 

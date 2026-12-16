@@ -69,7 +69,7 @@ export type PlaceContact = {
 
 /**
  * A hand held at a point of the body's own space with no partner surface (a wave: the hand up by the head, the palm to the partner, swaying). The palm centre goes to the
- * hand's shoulder plus `side` (outward), `up` and `forward`, metres; the fingers point up and the palm faces the partner; `sway` moves it side to side (amplitude metres,
+ * hand's shoulder plus `side` (outward), `up` and `forward`, as fractions of the body's own arm (upper arm plus forearm: a child's short arm is never asked for a spot beyond its reach); the fingers point up and the palm faces the partner; `sway` moves it side to side (amplitude as a fraction of the arm,
  * period seconds) and rolls it by `roll` degrees.
  */
 export type AimContact = {
