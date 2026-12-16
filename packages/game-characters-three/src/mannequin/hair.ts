@@ -74,7 +74,7 @@ const BAND_FULL = 0.25
 /** Over this share of the band the shell grows from the edge's thickness to its full one at the bare crown's border. */
 const BORDER_SHARE = 0.5
 const LOCKS = 9
-/** The grid of the shell: its columns round the head and its rows from the crown to the end of the hair (the checks read the vertices by it: per column and row, the outer shell's vertex and then the inner's). */
+/** The grid of the shell: its columns round the head and its rows from the crown to the end of the hair (the checks read the vertices by it: per column and row, the outer shell's vertex and then the inner's; the extra columns a strip needs where the hairline steps come after all of these). */
 export const HAIR_GRID = { columns: COLUMNS, rows: ROWS } as const
 /** The streaks of the hair over the scalp: coarse and fine clumps round the head, which twist along the way from the crown to the hairline (the whorl). */
 const CLUMPS_COARSE = 7
@@ -104,6 +104,16 @@ const BUN_RINGS = 10
 /** The ball of a bun sits this many radii off the hair under it along the head's normal: the tie holds it a little clear of the hair, and its lowest point stays out of the head. */
 const BUN_SEAT = 1.0
 const TAU = Math.PI * 2
+/** The most columns a strip between two neighbours may be given. */
+const STRIP_MAX = 8
+/** How far every point of an edge of the shell stands off the skull at least (half a millimetre): the vertices stand at the 2 mm gap, the middle of an edge may sag under the arc to this. */
+const MIN_CLEAR = 5e-4
+/** What an edge that sags is raised beyond `MIN_CLEAR` (0.9 mm): the skull is read at a few points of the edge only, and it bends between them. */
+const SAG_MARGIN = 9e-4
+/** An edge that sags under the arc by no more than this stands clear without being read: what the gap allows over `MIN_CLEAR` and the margin. */
+const SAG_IGNORED = SCALP_GAP - MIN_CLEAR - SAG_MARGIN
+/** A vertex pair of the shell's grid before it is drawn: the azimuth and height of the skull under it, the normal there, the thickness, the points of the outer and the inner shell, whether each still follows the skull (the hanging part does not) and how far it is raised off it. */
+type Cell = { readonly y: number; readonly n: V3; readonly thick: number; readonly o: [number, number, number]; readonly i: [number, number, number]; onOuter: boolean; onInner: boolean; raise: number }
 
 /** The ring of the head surface at height y (interpolated between the drawn rings; over the top ring, the crown closes as an ellipse to the top of the head). */
 const ringAtOf = (rings: readonly Ring[], top: number) => {
@@ -247,6 +257,11 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
   const firstRow = open ? 0 : 1
   const rowsN = open ? ROWS + 1 : ROWS
 
+  /** Where a column starts (the bare crown's border), where the hairline is and where the hair ends, as lengths down the head from the crown. */
+  const extentsOf = (a: number): readonly [number, number, number] => {
+    const dLine = dOf(hairline(a))
+    return [bareOf(a) * dLine, dLine, dOf(endOf(a))]
+  }
   const positions: number[] = []
   const indices: number[] = []
   const push = (p: readonly number[]): number => {
@@ -258,18 +273,15 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
   const chains: { first: number; count: number }[] = []
   const attached: { vertex: number; node: number }[] = []
 
-  // the two shells, column by column from the crown (or the bare crown's border) down to the end of the hair
-  const outer: number[][] = []
-  const inner: number[][] = []
+  // the two shells, column by column from the crown (or the bare crown's border) down to the end of the hair: first where each vertex stands over the skull, then the faces raised clear of it, then drawn
+  const cells: Cell[][] = []
+  const hangRows: number[] = []
+  const azimuths: number[] = []
   let thicknessSum = 0
-  for (let c = 0; c < COLUMNS; c++) {
-    const a = (c / COLUMNS) * TAU
-    const line = hairline(a)
-    const dLine = dOf(line)
-    const dEnd = dOf(endOf(a))
-    const dStart = bareOf(a) * dLine
-    const outs: number[] = []
-    const ins: number[] = []
+  const columnAt = (a: number, extents: readonly [number, number, number] = extentsOf(a)): void => {
+    azimuths.push(a)
+    const [dStart, dLine, dEnd] = extents
+    const column: Cell[] = []
     const widest = { outer: 0, inner: 0, ox: 0, oz: 0, ix: 0, iz: 0 }
     const lock = 1 + cut.locks * Math.cos(LOCKS * a + 0.7)
     let hangRow = -1
@@ -293,6 +305,10 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
       thicknessSum += thick
       const o: [number, number, number] = [s[0] + n[0] * (SCALP_GAP + thick), s[1] + n[1] * (SCALP_GAP + thick), s[2] + n[2] * (SCALP_GAP + thick)]
       const i: [number, number, number] = [s[0] + n[0] * SCALP_GAP, s[1] + n[1] * SCALP_GAP, s[2] + n[2] * SCALP_GAP]
+      // out of the ears before the shell is read against the skull: the push along the line from the ear's centre can take a point under the head
+      clearOfEars(o, SCALP_GAP + thick)
+      clearOfEars(i, SCALP_GAP)
+      const cell: Cell = { y, n, thick, o, i, onOuter: true, onInner: true, raise: 0 }
       if (cut.hang !== 0) {
         // gravity: once the column has passed the widest point of the skull it no longer follows the head in, it falls straight down
         const ro = Math.hypot(o[0], o[2])
@@ -300,17 +316,135 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
         if (ro < widest.outer) {
           if (hangRow < 0) hangRow = k
           ;[o[0], o[1], o[2]] = [widest.ox * flare, y, widest.oz * flare]
+          cell.onOuter = false
         } else Object.assign(widest, { outer: ro, ox: o[0], oz: o[2] })
         const ri = Math.hypot(i[0], i[2])
-        if (ri < widest.inner) [i[0], i[1], i[2]] = [widest.ix, y, widest.iz]
-        else Object.assign(widest, { inner: ri, ix: i[0], iz: i[2] })
+        if (ri < widest.inner) {
+          ;[i[0], i[1], i[2]] = [widest.ix, y, widest.iz]
+          cell.onInner = false
+        } else Object.assign(widest, { inner: ri, ix: i[0], iz: i[2] })
       }
-      clearOfEars(o, SCALP_GAP + thick)
-      clearOfEars(i, SCALP_GAP)
-      outs.push(push(o))
-      ins.push(push(i))
+      column.push(cell)
+    }
+    cells.push(column)
+    hangRows.push(hangRow)
+  }
+  for (let c = 0; c < COLUMNS; c++) columnAt((c / COLUMNS) * TAU)
+  // The shell is flat between its vertices and the skull is not. The rows of a column are a share of its own length to the end of the hair, and the hairline steps down at the temple, so
+  // two neighbouring columns there have their rows tens of millimetres apart and a face across them is a chord that dips under the round skull (sag L^2 / 8R) and shows the skin. So
+  // where the lines of two neighbouring columns are further apart than a chord may be (what the gap allows), the strip between them gets columns of its own, built like the rest and
+  // spaced so that each of its edges is as long as that: the faces stay short wherever the hairline steps. The columns of the grid keep their places (the checks read them); the ones
+  // the strips add come after them, and `pairs` lists the neighbours in order round the head.
+  const pairs: [number, number][] = []
+  const chordMax = Math.sqrt(8 * Math.min(semiB, input.semi[2]) * SAG_IGNORED)
+  for (let c = 0; c < COLUMNS; c++) {
+    const next = (c + 1) % COLUMNS
+    const [a0, a1] = [azimuths[c]!, azimuths[next]! + (next === 0 ? TAU : 0)]
+    // how far apart the two columns' lines are, the greatest change of the start, the line or the end, and the columns the strip is given between: the extents of each go from
+    // one neighbour's to the other's in a straight line (as the faces between the two did), so the drawn hairline and the coverage of the temple are the same as without them
+    const [from, to] = [extentsOf(a0), extentsOf(a1)]
+    const extra = Math.min(STRIP_MAX, Math.ceil(Math.max(...to.map((d, j) => Math.abs(d - from[j]!))) / chordMax) - 1)
+    let last = c
+    for (let e = 1; e <= extra; e++) {
+      const t = e / (extra + 1)
+      columnAt(a0 + (a1 - a0) * t, [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t])
+      pairs.push([last, cells.length - 1])
+      last = cells.length - 1
+    }
+    pairs.push([last, next])
+  }
+  // The shell is flat between its vertices and the skull is not, so each edge of the grid (along the column, along the row and across the quad) is read against the skull under it: how
+  // far the edge stands off the skull's point at the same azimuth and height, against the gap, and the ends go out along their normals by what is lacking, over how much of that the
+  // edge gains there (the length of the mean of the normals, the cosine of half the turn between them); where an end does not follow the skull, the hanging part, the other goes out by
+  // twice as much. The skull between two rings is straight in height, so where it bends is at the heights of the rings: an edge is read at its middle and at each ring it crosses. A
+  // corner is raised by the most any edge round it asks for. The strips above keep the edges short, so what is lacking is the skull's own bends and one reading of each edge is enough.
+  const ringsUp = [...input.rings].sort((x, y) => x.y - y.y)
+  const ringHeights = ringsUp.map((ring) => ring.y)
+  // how much the skull turns at each ring, where its profile is a straight line from the ring below to the ring above (the greater of its breadth's and its depth's: the radius is half of
+  // them), and the running sum of it by ring from the bottom
+  const turnTo = ringsUp.map((ring, k) => {
+    const [below, above] = [ringsUp[k - 1], ringsUp[k + 1]]
+    if (!below || !above) return 0
+    const slope = (x: Ring, y: Ring, side: 'breadth' | 'depth'): number => (y[side] - x[side]) / 2 / Math.max(1e-9, y.y - x.y)
+    return Math.max(...(['breadth', 'depth'] as const).map((side) => Math.abs(Math.atan(slope(ring, above, side)) - Math.atan(slope(below, ring, side)))))
+  })
+  const turnBefore = [0]
+  turnTo.forEach((turn, k) => turnBefore.push(turnBefore[k]! + turn))
+  /** What the edge from `p` to `q` (azimuths `ap`, `aq`) lacks at the share `t` of its way to stand clear of the skull, as how far its ends go out. */
+  const lackAt = (p: Cell, q: Cell, ap: number, aq: number, t: number): number => {
+    const free = (1 - t) * (p.onInner ? 1 : 0) + t * (q.onInner ? 1 : 0)
+    const [nx, ny, nz] = [p.n[0] + (q.n[0] - p.n[0]) * t, p.n[1] + (q.n[1] - p.n[1]) * t, p.n[2] + (q.n[2] - p.n[2]) * t]
+    const length = Math.sqrt(nx * nx + ny * ny + nz * nz)
+    if (free === 0 || length < 1e-6) return 0
+    const mid = surface(ap + (aq - ap) * t, p.y + (q.y - p.y) * t)
+    const clear = ((p.i[0] + (q.i[0] - p.i[0]) * t - mid[0]) * nx + (p.i[1] + (q.i[1] - p.i[1]) * t - mid[1]) * ny + (p.i[2] + (q.i[2] - p.i[2]) * t - mid[2]) * nz) / length
+    return Math.max(0, (MIN_CLEAR + SAG_MARGIN - clear) / (free * length))
+  }
+  const edgeRaise = (p: Cell, q: Cell, ap: number, aq: number): void => {
+    if (!p.onInner && !q.onInner) return
+    const low = (p.y < q.y ? p.y : q.y) + 1e-6
+    const high = (p.y < q.y ? q.y : p.y) - 1e-6
+    // the first ring over `low`, by bisection, and on up to `high`
+    let first = 0
+    let hi = ringHeights.length
+    while (first < hi) {
+      const mid = (first + hi) >> 1
+      if (ringHeights[mid]! <= low) first = mid + 1
+      else hi = mid
+    }
+    let end = first
+    while (end < ringHeights.length && ringHeights[end]! < high) end++
+    // an edge that follows the skull at both ends is under it by at most L t / 4, t the turning of the skull along it: the turn between the ends' normals (L t / 8 when there is no
+    // ring to bend at: an arc) and, at each ring it crosses, the bend of the profile there. An edge that sags less than the gap allows needs no reading.
+    if (p.onInner && q.onInner) {
+      // (the turn is read as the distance between the unit normals, the same to the third order over the few degrees an edge turns)
+      const turn = Math.sqrt((p.n[0] - q.n[0]) ** 2 + (p.n[1] - q.n[1]) ** 2 + (p.n[2] - q.n[2]) ** 2)
+      const length = Math.sqrt((p.i[0] - q.i[0]) ** 2 + (p.i[1] - q.i[1]) ** 2 + (p.i[2] - q.i[2]) ** 2)
+      if (length * (end === first ? turn / 2 : turn + turnBefore[end]! - turnBefore[first]!) <= 4 * SAG_IGNORED) return
+    }
+    let lack = lackAt(p, q, ap, aq, 0.5)
+    for (let k = first; k < end; k++) lack = Math.max(lack, lackAt(p, q, ap, aq, (ringHeights[k]! - p.y) / (q.y - p.y)))
+    if (lack > p.raise) p.raise = lack
+    if (lack > q.raise) q.raise = lack
+  }
+  for (const [c, next] of pairs) {
+    const [a0, a1] = [azimuths[c]!, azimuths[next]! + (azimuths[next]! < azimuths[c]! ? TAU : 0)]
+    for (let r = 0; r < rowsN; r++) {
+      const [p, u] = [cells[c]![r]!, cells[next]![r]!]
+      edgeRaise(p, u, a0, a1)
+      if (r === rowsN - 1) continue
+      const q = cells[c]![r + 1]!
+      edgeRaise(p, q, a0, a0)
+      edgeRaise(u, q, a1, a0)
+    }
+  }
+  for (const column of cells) {
+    for (const cell of column) {
+      if (cell.raise === 0) continue
+      // below the brows the hair stays behind the eyes' plane (as the hairline's reach is read): a corner does not go out further forward than that
+      if (cell.o[1] < input.brow && cell.n[2] > 0) cell.raise = Math.max(0, Math.min(cell.raise, (input.eyeZ - cell.o[2]) / cell.n[2]))
+      for (let m = 0; m < 3; m++) {
+        if (cell.onOuter) cell.o[m] = cell.o[m]! + cell.n[m]! * cell.raise
+        if (cell.onInner) cell.i[m] = cell.i[m]! + cell.n[m]! * cell.raise
+      }
+    }
+  }
+  const outer: number[][] = []
+  const inner: number[][] = []
+  for (let c = 0; c < cells.length; c++) {
+    const outs: number[] = []
+    const ins: number[] = []
+    for (const cell of cells[c]!) {
+      // a point the shell raised may have gone into an ear
+      if (cell.raise > 0) {
+        clearOfEars(cell.o, SCALP_GAP + cell.thick)
+        clearOfEars(cell.i, SCALP_GAP)
+      }
+      outs.push(push(cell.o))
+      ins.push(push(cell.i))
     }
     // the hanging part of the column is a chain from the last row still on the head to its end; the inner shell hangs from the same nodes
+    const hangRow = hangRows[c]!
     if (hangRow > 0) {
       const first = nodes.length / 3
       for (let k = hangRow - 1; k < rowsN; k++) {
@@ -327,15 +461,13 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
     // the crown: one point of each shell over the top of the head
     const crownOuter = push([0, input.top + SCALP_GAP + cut.thickness * h, ringAt(input.top).cz ?? 0])
     const crownInner = push([0, input.top + SCALP_GAP, ringAt(input.top).cz ?? 0])
-    for (let c = 0; c < COLUMNS; c++) {
-      const next = (c + 1) % COLUMNS
+    for (const [c, next] of pairs) {
       // columns turn towards +x (a = 0 ahead): the outer faces outward with (crown, c, next) seen from outside
       indices.push(crownOuter, outer[c]![0]!, outer[next]![0]!)
       indices.push(crownInner, inner[next]![0]!, inner[c]![0]!)
     }
   }
-  for (let c = 0; c < COLUMNS; c++) {
-    const next = (c + 1) % COLUMNS
+  for (const [c, next] of pairs) {
     for (let r = 0; r < rowsN - 1; r++) {
       const [a, b, d, e] = [outer[c]![r]!, outer[next]![r]!, outer[c]![r + 1]!, outer[next]![r + 1]!]
       indices.push(a, d, b, b, d, e)
@@ -353,7 +485,7 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
   }
   // the hairline as drawn: the outer shell's last row, in order round the head (the checks read it)
   const at = (k: number): V3 => [positions[k * 3]!, positions[k * 3 + 1]!, positions[k * 3 + 2]!]
-  const drawnLine = outer.map((column) => at(column[rowsN - 1]!))
+  const drawnLine = outer.slice(0, COLUMNS).map((column) => at(column[rowsN - 1]!))
 
   const locks: HairLockReport[] = []
   /**
@@ -402,8 +534,7 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
   const shellVolume = (): number => {
     const p = (k: number): V3 => at(k)
     let volume = 0
-    for (let c = 0; c < COLUMNS; c++) {
-      const next = (c + 1) % COLUMNS
+    for (const [c, next] of pairs) {
       for (let r = 0; r < rowsN - 1; r++) {
         const [ia, ib, id, ie] = [inner[c]![r]!, inner[next]![r]!, inner[c]![r + 1]!, inner[next]![r + 1]!]
         const area = (u: V3, v: V3, w: V3): number => {
@@ -423,7 +554,7 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
     // all the hair of the shell gathered at the tie. Its section is the hair it gathers: the shell's mean thickness times the length of the hairline it comes from (TAIL_PACK for
     // the strands pressed by the tie), so its girth comes from the cut, not from a size of its own
     const perimeter = drawnLine.reduce((sum, p, k) => sum + Math.hypot(...([0, 1, 2].map((i) => p[i]! - drawnLine[(k + 1) % drawnLine.length]![i]!) as [number, number, number])), 0)
-    const section = (thicknessSum / (COLUMNS * rowsN)) * perimeter
+    const section = (thicknessSum / (cells.length * rowsN)) * perimeter
     const ties = gather.pair ? [gather.at * Math.PI, -gather.at * Math.PI] : [gather.at * Math.PI]
     for (const a of ties) {
       const ky = input.cy + gather.rise * semiH

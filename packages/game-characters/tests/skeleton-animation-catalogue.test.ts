@@ -67,7 +67,7 @@ describe('animation catalogue', () => {
       expect(ANIMATION_CATEGORIES[category].en).not.toBe('')
       expect(ANIMATION_CATEGORIES[category]['pt-BR']).not.toBe('')
     }
-    expect(animationCategoriesIn(bodyAnimationsOf(skeleton))).toEqual(['demo', 'strikes', 'melee', 'tools', 'firearms'])
+    expect(animationCategoriesIn(bodyAnimationsOf(skeleton))).toEqual(['demo', 'strikes', 'melee', 'tools', 'firearms', 'locomotion'])
   })
 
   it('keeps the old rig\'s limb directions: the port recorded at most 2 degrees off on any arm or leg segment of any key', () => {
@@ -80,7 +80,7 @@ describe('animation catalogue', () => {
   describe.each(BODIES)('on the %s', (_body, skeleton) => {
     const pose = createPose(skeleton)
     const posed = createPosedSkeleton(skeleton)
-    const ported = BODY_ANIMATIONS.filter((animation) => animation.category !== 'demo')
+    const ported = BODY_ANIMATIONS.filter((animation) => animation.category !== 'demo' && animation.category !== 'locomotion')
 
     it.each(bodyAnimationsOf(skeleton).map((animation) => [animation.id, animation] as const))('%s: every key inside the joint ranges (no angle clamped)', (_id, animation) => {
       const compiled = compileSequence(skeleton, animation)

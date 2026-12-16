@@ -14,12 +14,12 @@
       0
      ],
      "min": {
-      "deg": -180,
-      "estimate": "root of the body: orientation in the world is unconstrained"
+      "deg": -540,
+      "estimate": "root of the body: orientation in the world is unconstrained; the angle runs a turn and a half either way (a roll turns the whole body, one continuous angle, not a swing that wraps at 180)"
      },
      "max": {
-      "deg": 180,
-      "estimate": "root of the body: orientation in the world is unconstrained"
+      "deg": 540,
+      "estimate": "root of the body: orientation in the world is unconstrained; the angle runs a turn and a half either way (a roll turns the whole body, one continuous angle, not a swing that wraps at 180)"
      }
     },
     {
@@ -30,12 +30,12 @@
       -1
      ],
      "min": {
-      "deg": -180,
-      "estimate": "root of the body: orientation in the world is unconstrained"
+      "deg": -540,
+      "estimate": "root of the body: orientation in the world is unconstrained; the angle runs a turn and a half either way (a roll turns the whole body, one continuous angle, not a swing that wraps at 180)"
      },
      "max": {
-      "deg": 180,
-      "estimate": "root of the body: orientation in the world is unconstrained"
+      "deg": 540,
+      "estimate": "root of the body: orientation in the world is unconstrained; the angle runs a turn and a half either way (a roll turns the whole body, one continuous angle, not a swing that wraps at 180)"
      }
     },
     {
@@ -46,12 +46,12 @@
       0
      ],
      "min": {
-      "deg": -180,
-      "estimate": "root of the body: orientation in the world is unconstrained"
+      "deg": -540,
+      "estimate": "root of the body: orientation in the world is unconstrained; the angle runs a turn and a half either way (a roll turns the whole body, one continuous angle, not a swing that wraps at 180)"
      },
      "max": {
-      "deg": 180,
-      "estimate": "root of the body: orientation in the world is unconstrained"
+      "deg": 540,
+      "estimate": "root of the body: orientation in the world is unconstrained; the angle runs a turn and a half either way (a roll turns the whole body, one continuous angle, not a swing that wraps at 180)"
      }
     }
    ]

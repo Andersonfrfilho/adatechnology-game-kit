@@ -31,6 +31,19 @@ export type GroundPostureId =
   | 'sit_feet_up'
   | 'sit_cross'
   | 'sit_long'
+  | 'stand_turned'
+  | 'roll_set'
+  | 'roll_tuck'
+  | 'roll_over'
+  | 'roll_shoulders'
+  | 'roll_back'
+  | 'roll_sit'
+  | 'roll_crouch'
+  | 'lie_supine'
+  | 'lie_side'
+  | 'lie_prone'
+  | 'lie_side_far'
+  | 'lie_supine_turned'
 
 export const GROUND_SOURCES = {
   hemmerich2006: 'Hemmerich A et al. Hip, knee, and ankle kinematics of high range of motion activities of daily living. J Orthop Res 2006;24(4):770-781, doi:10.1002/jor.20114',
@@ -38,6 +51,7 @@ export const GROUND_SOURCES = {
   yamasaki2010: 'Yamasaki H et al. Rigakuryoho Kagaku 2010;25(2):209-212, doi:10.1589/rika.25.209 (ankle dorsiflexion and the ability to squat)',
   kasuyama2009: 'Kasuyama T et al. J Phys Ther Sci 2009;21:195-199, doi:10.1589/jpts.21.195 (deep squat and ankle dorsiflexion)',
   schwickert2016: 'Schwickert L et al. Aging Clin Exp Res 2016;28(2):277-287, PMID 26130427 (lie-to-stand: median 3.7 s at 20 to 50 years, 5.7 s over 60)',
+  lockhart2022: 'Lockhart R et al. A Systematic Review on the Biomechanics of Breakfall Technique (Ukemi) in Relation to Injury in Judo within the Adult Judoka Population. Int J Environ Res Public Health 2022;19(7):4259, doi:10.3390/ijerph19074259 (the forward breakfall with a roll, mae maware ukemi; no angle or time of the roll is given: those are declared design choices)',
   vansant1988: 'VanSant AF. Rising from a supine position to erect stance. Phys Ther 1988;68(2):185-192; most common adult pattern (Phys Ther 1995;75:952-964): upper limbs push and reach, trunk forward with rotation, lower limbs asymmetric squat',
 } as const
 
@@ -63,6 +77,17 @@ const crouch = (hip: number, knee: number, lean: number, arms: Record<string, nu
     { angles: { ...angles, 'toes.extension': 45 }, free: [...free, 'toes.extension'], touch: ON_BALLS, clear: ['heelL', 'heelR'], balance: true },
   ]
 }
+
+
+/** The same posture with the pelvis turned `turn` degrees further about the sagittal axis (a roll's whole turn is one continuous angle: 360 is standing again). */
+const turned = (variants: readonly Spec[], turn: number): readonly Spec[] => variants.map((spec) => ({ ...spec, angles: { ...spec.angles, 'pelvis.flexion': (spec.angles['pelvis.flexion'] ?? 0) + turn } }))
+const HANDS: readonly (readonly GroundPart[])[] = [['handL', 'fingersL'], ['handR', 'fingersR']]
+/** A roll's tucked body: the chin on the chest, the spine rounded, the knees drawn up. */
+const TUCKED = { 'lumbar.flexion': 40, 'thoracic.flexion': 25, 'neck.flexion': 28, 'head.flexion': 12 } as const
+/** A body lying along the floor with the arms overhead and the legs together: the pelvis tipped over 90 degrees (back or front), `twist` turning it about its long axis. */
+const lying = (flexion: number, twist: number): readonly Spec[] => [
+  { angles: { 'pelvis.flexion': flexion, 'pelvis.twist': twist, 'shoulder.flexion': 170, 'shoulder.abduction': 10, 'ankle.dorsiflexion': -15 }, free: ['root.x', 'root.z'] },
+]
 
 /** The postures, each a function of the body (none needs more than the measures today; the strategies of the clips do). */
 export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures) => readonly Spec[]>> = {
@@ -159,6 +184,61 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
       balance: true,
     },
   ],
+  // the forward roll (owner, 2026-12-15): the pelvis' turn about the sagittal axis runs 0 (standing) to 360 (standing again), the angles after it are the rolling body's. Declared angles, solved to the floor:
+  // the hands and the balls of the feet, the hips raised and the chin on the chest, the upper back, the rounded back, the seat, the feet landing. The contacts are the support of the moment; a roll is not quasi-static, so no balance
+  stand_turned: () => [{ angles: { 'pelvis.flexion': 360 }, touch: FEET_FLAT, free: ['root.x', 'root.z'] }],
+  roll_set: () => [
+    {
+      angles: { 'pelvis.flexion': 50, 'hip.flexion': 100, 'knee.flexion': 100, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'shoulder.flexion': 100, 'elbow.flexion': 10, 'wrist.flexion': -50 },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'shoulder.flexion', 'elbow.flexion', 'wrist.flexion', 'root.x', 'root.z'],
+      touch: ['ballL', 'ballR', ...HANDS],
+    },
+  ],
+  roll_tuck: () => [
+    {
+      angles: { 'pelvis.flexion': 100, 'hip.flexion': 75, 'knee.flexion': 25, 'ankle.dorsiflexion': -20, 'toes.extension': 30, ...TUCKED, 'shoulder.flexion': 110, 'elbow.flexion': 40, 'wrist.flexion': -50 },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'toes.extension', 'shoulder.flexion', 'elbow.flexion', 'wrist.flexion', 'root.x', 'root.z'],
+      touch: ['ballL', 'ballR', ...HANDS],
+    },
+  ],
+  roll_over: () => [
+    {
+      angles: { 'pelvis.flexion': 150, 'hip.flexion': 80, 'knee.flexion': 90, ...TUCKED, 'shoulder.flexion': 70, 'elbow.flexion': 70 },
+      free: ['pelvis.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
+      touch: [['trunk', 'upperArmL', 'upperArmR']],
+      clear: ['head'],
+    },
+  ],
+  roll_shoulders: () => [
+    {
+      angles: { 'pelvis.flexion': 195, 'hip.flexion': 110, 'knee.flexion': 115, ...TUCKED, 'shoulder.flexion': 60, 'elbow.flexion': 90 },
+      free: ['pelvis.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
+      touch: ['trunk'],
+      clear: ['head'],
+    },
+  ],
+  roll_back: () => [
+    {
+      angles: { 'pelvis.flexion': 255, 'hip.flexion': 120, 'knee.flexion': 130, ...TUCKED, 'shoulder.flexion': 70, 'elbow.flexion': 100 },
+      free: ['pelvis.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
+      touch: [['trunk', 'pelvis', 'buttockL', 'buttockR']],
+    },
+  ],
+  // the seat and the feet landing: the sitting posture of the floor transfers, the turn carried on
+  roll_sit: () => [
+    {
+      angles: { 'pelvis.flexion': 345, 'hip.flexion': 115, 'knee.flexion': 125, 'lumbar.flexion': 25, 'thoracic.flexion': 15, 'neck.flexion': 10, 'shoulder.flexion': 60, 'elbow.flexion': 70 },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', 'root.x', 'root.z'],
+      touch: ['buttockL', 'buttockR'],
+    },
+  ],
+  roll_crouch: (m) => turned(GROUND_POSTURES.crouch_half(m), 360),
+  // the log roll: lying along the floor, the pelvis tipped back (supine, front) or forward (prone) and turned about its long axis by a quarter each key
+  lie_supine: () => lying(-90, 0),
+  lie_side: () => lying(-90, 90),
+  lie_prone: () => lying(-90, 180),
+  lie_side_far: () => lying(-90, 270),
+  lie_supine_turned: () => lying(-90, 360),
   sit_long: (): readonly Spec[] => [
     {
       angles: { 'pelvis.flexion': -25, 'hip.flexion': 65, 'ankle.dorsiflexion': -20, 'lumbar.flexion': 10, 'shoulder.flexion': -10, 'shoulder.abduction': 15, 'elbow.flexion': 5, 'forearm.pronation': 80, 'wrist.flexion': -60, 'neck.flexion': 10 },
