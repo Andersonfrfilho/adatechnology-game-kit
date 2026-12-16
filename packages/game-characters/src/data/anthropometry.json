@@ -206,7 +206,7 @@
     },
     "adult": {
       "neckCirc": {
-        "def": "ANSUR neckcircumference: at the thyroid cartilage, tape horizontal",
+        "def": "ANSUR neckcircumference: at the level of the infrathyroid landmark, the plane of the measurement perpendicular to the long axis of the neck (Measurer's Handbook TR-11-017, 6.4.63)",
         "source": "A2",
         "male": {"mean": 398, "sd": 26, "p5": 360, "p50": 395, "p95": 443, "byBmi": [345, 373, 396, 424], "normal": 373.4},
         "female": {"mean": 330, "sd": 19, "p5": 302, "p50": 328, "p95": 363, "byBmi": [297, 319, 336, 357], "normal": 318.8}

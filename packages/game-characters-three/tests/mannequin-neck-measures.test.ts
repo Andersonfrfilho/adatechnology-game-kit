@@ -6,41 +6,45 @@ import { createMannequin } from '../src/mannequin'
 import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 
 /**
- * The drawn neck measures as a person's neck at three heights, against the sources by sex, each scaled to the body by its own neck girth (its ANSUR neck circumference over the
- * median of its sex: build and muscle move both together):
- * - under the jaw, at the gnathion's height (the chin's lowest point: the highest level the neck shows all round under the mandible), level: the breadth, side to side.
- *   Amir et al. 2020 (https://pmc.ncbi.nlm.nih.gov/articles/PMC7288875/, table 1, coronal neck width, digital calipers, 15 men and 15 women of 18-33): men 118.5 +/- 10.6
- *   mm, women 96.7 +/- 7.9 mm;
- * - at the thyroid cartilage, level at the laryngeal prominence's height (`NECK_SECTION_STATION` of the way from the sternal notch up to the chin, the measured neck's
- *   station): the depth, front to back, Amir et al. 2020 table 1 (sagittal neck width at the thyroid level): men 120.3 +/- 9.9 mm, women 97.2 +/- 7.3 mm; and the girth,
- *   ANSUR II neck circumference (at the thyroid cartilage, tape level; median men 395 mm, women 328 mm, SD 26 and 19);
- * - at the base, level at the cervicale (C7): the girth, ANSUR II neck circumference at the base (median men 433 mm, women 370 mm, SD 26 and 20).
+ * The drawn neck measures as a person's neck, against the sources by sex, each scaled to the body by its own neck girth (its ANSUR neck circumference over the neck girth of
+ * the source's own people: build and muscle move both together; Amir's thinner sample is not ANSUR's median). Each measure is taken where its source took it, on the neck's sections as the kit measures them (neck-sections.ts: section s
+ * runs in front s of the way from the sternal notch to the chin, behind s of the way from C7 to the skull-base joint, read level along each direction from the neck's line,
+ * the neck-base joint to the skull-base joint):
+ * - at the thyroid cartilage, on the measured neck's station (`NECK_SECTION_STATION`, the section through the laryngeal prominence): ANSUR II neck circumference, "at the
+ *   level of the infrathyroid landmark ... the plane of the measurement is perpendicular to the long axis of the neck" (Measurer's Handbook, TR-11-017, 6.4.63; median men
+ *   395 mm, women 328 mm, SD 26 and 19), the loop's length seen from above; on the same section its breadth (coronal width) and its depth (sagittal width at the thyroid
+ *   level), Amir et al. 2020 (https://pmc.ncbi.nlm.nih.gov/articles/PMC7288875/, table 1, calipers at the thyroid level, 15 men and 15 women of 18-33): men 118.5 +/- 10.6
+ *   and 120.3 +/- 9.9 mm, women 96.7 +/- 7.9 and 97.2 +/- 7.3 mm;
+ * - at the base: ANSUR II neck circumference, base, a tape laid round the base of the neck over the anterior neck landmark (the sternal notch's top) and the lateral ones,
+ *   across the back at C7 (6.4.64 and 5.2.29; median men 433 mm, women 370 mm, SD 26 and 20). The tape is taut: through the notch in front and C7 behind, at each direction
+ *   it lies at the height between the base's own section (s = 0) and the thyroid's that makes the loop shortest, as a tape held with only enough tension to keep contact does
+ *   (it bridges a hollow and rides off the slope of the shoulders); its length is read seen from above, as every girth of the kit's sections is (the survey's girths are
+ *   the perimeters of horizontal sections, game-characters measures.ts), so the 8 cm the base falls from C7 to the notch does not count as girth.
  * Tolerance: one standard deviation of the source, the spread of people of the same sex (the body is already scaled to its own girth). The child is left out: no source of the
- * same measures for children was opened. The outer surface is read by level rays from outside towards the neck's axis (the line from the neck-base joint to the skull-base
- * joint) every `STEP` degrees round, the neck's and the trunk's skin whichever is hit first.
+ * same measures for children was opened. The skin is read by level rays from outside towards the neck's line, the neck's and the trunk's skin whichever is hit first. Before,
+ * the measures were read on level sections at the thyroid's and C7's height and the breadth under the jaw: on this neck, whose thyroid stands as high as C7, those cut the
+ * upper back behind the thyroid and the trapezius' slope beside C7, and Amir's breadth is the neck's at the thyroid, not the jaw's.
  */
 const { bodyMeasuresOf, buildSkeleton, createPose, createPosedSkeleton, poseSkeleton, NECK_SECTION_STATION } = pure
 const STEP = 5
+/** The taut tape at the base: the heights it may take at each direction, from the base's own to the thyroid section's. */
+const TAPE_HEIGHTS = 16
+/** Per measure [mean, SD, the neck girth of the source's own people]: Amir's widths belong to his sample's thyroid girth (table 1: men 375.7, women 318.1 mm), ANSUR's to its median. */
 const SOURCES = {
-  male: { width: [118.5, 10.6], depth: [120.3, 9.9], girth: [395, 26], base: [433, 26] },
-  female: { width: [96.7, 7.9], depth: [97.2, 7.3], girth: [328, 19], base: [370, 20] },
+  male: { width: [118.5, 10.6, 375.7], depth: [120.3, 9.9, 375.7], girth: [395, 26, 395], base: [433, 26, 395] },
+  female: { width: [96.7, 7.9, 318.1], depth: [97.2, 7.3, 318.1], girth: [328, 19, 328], base: [370, 20, 328] },
 } as const
 const ADULTS = MANNEQUIN_ROW.filter((body) => body.age >= 18)
 /**
- * Open debt, only goes down: per body, how far (mm, drawn less source) each measure that is off by more than its tolerance stands out. Every one is over: the drawn neck is
- * larger than the sources at all three heights, and barely follows the body's own girth (thin and full differ by 4-10 % where the sources' scale differs by 23 %). Found
- * with this test (2026-12-16), not yet traced: under the jaw the trunk's curve up to the seam (C7 + 30 % of the neck) is the surface at the sides; at the thyroid the back
- * of the level section is the upper back at C7 (the thyroid stands about as high as C7) and the front stands out by the thyroid's relief and the throat's tuck to the chin.
+ * Open debt, only goes down: per body, how far (mm, drawn less source) each measure that is off by more than its tolerance stands out. The base of the women's necks and the thin
+ * man's (the men's average, strong and full are inside): the tape starts in front on the trunk's front at the sternal notch, which stands well ahead of the measured neck's front at
+ * its base (average_f: about 77 mm ahead of the neck's line, the record's s = 0 front 59 mm); not yet traced further (2026-12-16).
  */
 const OPEN: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  thin_f: { width: 22.8, depth: 55.2, girth: 96.2, base: 70.5 },
-  average_f: { width: 19.1, depth: 50.7, girth: 82.0, base: 51.3 },
-  full_f: { width: 16.3, depth: 43.7, girth: 68.4, base: 32.5 },
-  strong_f: { width: 17.5, depth: 48.8, girth: 76.7, base: 43.4 },
-  thin_m: { width: 24.5, depth: 58.3, girth: 139.8, base: 98.9 },
-  average_m: { width: 20.4, depth: 47.4, girth: 115.8, base: 69.2 },
-  full_m: { width: 19.8, depth: 35.2, girth: 110.3, base: 57.9 },
-  strong_m: { width: 19.3, depth: 42.7, girth: 111.3, base: 62.4 },
+  thin_f: { base: 43.7 },
+  average_f: { base: 40.1 },
+  strong_f: { base: 29.4 },
+  thin_m: { base: 36.0 },
 }
 
 describe('the neck measures as a person’s at three heights', () => {
@@ -66,51 +70,69 @@ describe('the neck measures as a person’s at three heights', () => {
     const ray = new THREE.Raycaster()
     const neckY = at('neck', 1)
     const headY = at('head', 1)
-    /** The neck's axis at height y: the line from the neck-base joint to the skull-base joint. */
-    const axis = (y: number): [number, number] => {
+    /** The neck's line at height y: from the neck-base joint (the C7-T1 disc) to the skull-base joint, as the measured sections' (neck-sections.ts). */
+    const axis = (y: number): THREE.Vector3 => {
       const t = (y - neckY) / (headY - neckY)
-      return [at('neck', 0) + (at('head', 0) - at('neck', 0)) * t, at('neck', 2) + (at('head', 2) - at('neck', 2)) * t]
+      return new THREE.Vector3(at('neck', 0) + (at('head', 0) - at('neck', 0)) * t, y, at('neck', 2) + (at('head', 2) - at('neck', 2)) * t)
     }
-    /**
-     * The loop of the outer surface on a section leaning from `front` (its height straight ahead) to `back` (straight behind), along direction d at the height between them by
-     * (1 + cos d) / 2 (as the neck's sections are measured, neck-sections.ts): one point per direction, by a level ray from outside towards the neck's axis.
-     */
-    const loop = (front: number, back: number): THREE.Vector3[] => {
-      const points: THREE.Vector3[] = []
-      for (let deg = 0; deg < 360; deg += STEP) {
-        const a = (deg * Math.PI) / 180
-        const y = back + (front - back) * ((1 + Math.cos(a)) / 2)
-        const [x, z] = axis(y)
-        const out = new THREE.Vector3(Math.sin(a), 0, Math.cos(a))
-        ray.set(new THREE.Vector3(x, y, z).addScaledVector(out, 1), out.clone().negate())
-        const hit = ray.intersectObjects(skins, false)[0]
-        if (hit) points.push(hit.point)
-      }
-      return points
+    /** The first skin hit coming in level from outside along direction `a` (0 straight ahead, turning to +x) to the neck's line at height y. */
+    const skinAt = (y: number, a: number): THREE.Vector3 | undefined => {
+      const out = new THREE.Vector3(Math.sin(a), 0, Math.cos(a))
+      ray.set(axis(y).addScaledVector(out, 1), out.negate())
+      return ray.intersectObjects(skins, false)[0]?.point
     }
-    const girth = (points: readonly THREE.Vector3[]): number => points.reduce((sum, p, k) => sum + p.distanceTo(points[(k + 1) % points.length]!), 0)
     const chin = headY + m.headAboveJoint - m.headHeight
     const notch = m.sections.torso.neckBase.frontHeight!
-    const underJaw = loop(chin, chin)
-    // level, as the survey's tapes are held (anthropometry.json: neckCirc 'tape horizontal', neckBaseCirc 'at the base, near C7')
-    const thyroid = notch + NECK_SECTION_STATION * (chin - notch)
-    const atThyroid = loop(thyroid, thyroid)
-    const base = loop(m.cervicaleHeight, m.cervicaleHeight)
+    /** The height of the section s of the measured neck along direction a: in front s of the way from the sternal notch to the chin, behind from C7 to the skull-base joint. */
+    const sectionY = (s: number, a: number): number => {
+      const w = (1 + Math.cos(a)) / 2
+      return m.cervicaleHeight + s * (headY - m.cervicaleHeight) + (notch + s * (chin - notch) - m.cervicaleHeight - s * (headY - m.cervicaleHeight)) * w
+    }
+    const section: THREE.Vector3[] = []
+    for (let deg = 0; deg < 360; deg += STEP) {
+      const a = (deg * Math.PI) / 180
+      const hit = skinAt(sectionY(NECK_SECTION_STATION, a), a)
+      if (hit) section.push(hit)
+    }
+    /** The length of the loop seen from above (its points level): the measured sections' girth, whose breadth and depth are read level (neck-sections.ts). */
+    const loopLength = (points: readonly THREE.Vector3[]): number => points.reduce((sum, p, k) => sum + Math.hypot(p.x - points[(k + 1) % points.length]!.x, p.z - points[(k + 1) % points.length]!.z), 0)
+    const extent = (values: readonly number[]): number => Math.max(...values) - Math.min(...values)
+    // the base: the taut tape from the notch in front to C7 behind, each half the shortest path over the candidate heights at every direction (dynamic programming), between
+    // the base's own section (s = 0) and the thyroid's
+    const halves = [1, -1].map((sign) => {
+      const columns: THREE.Vector3[][] = []
+      for (let deg = 0; deg <= 180; deg += STEP) {
+        const a = (sign * deg * Math.PI) / 180
+        const low = sectionY(0, a)
+        const upper = sectionY(NECK_SECTION_STATION, a)
+        const heights = deg === 0 || deg === 180 ? [low] : Array.from({ length: TAPE_HEIGHTS }, (_, j) => low + ((upper - low) * j) / (TAPE_HEIGHTS - 1))
+        columns.push(heights.map((y) => skinAt(y, a)).filter((p): p is THREE.Vector3 => p !== undefined))
+      }
+      // per candidate, the shortest tape up to it and that tape's length seen from above
+      let best = columns[0]!.map(() => ({ tape: 0, level: 0 }))
+      for (let k = 1; k < columns.length; k++) {
+        const prev = best
+        best = columns[k]!.map((p) =>
+          columns[k - 1]!.reduce((shortest, q, j) => {
+            const tape = prev[j]!.tape + q.distanceTo(p)
+            return tape < shortest.tape ? { tape, level: prev[j]!.level + Math.hypot(p.x - q.x, p.z - q.z) } : shortest
+          }, { tape: Infinity, level: Infinity }),
+        )
+      }
+      return best.reduce((a, b) => (b.tape < a.tape ? b : a)).level
+    })
     mannequin.dispose()
-    const xs = underJaw.map((p) => p.x)
-    const zs = atThyroid.map((p) => p.z)
     const measured = {
-      width: (Math.max(...xs) - Math.min(...xs)) * 1000,
-      depth: (Math.max(...zs) - Math.min(...zs)) * 1000,
-      girth: girth(atThyroid) * 1000,
-      base: girth(base) * 1000,
+      width: extent(section.map((p) => p.x)) * 1000,
+      depth: extent(section.map((p) => p.z)) * 1000,
+      girth: loopLength(section) * 1000,
+      base: (halves[0]! + halves[1]!) * 1000,
     }
     const source = SOURCES[body.sex]
-    const scale = (m.girths.neck * 1000) / SOURCES[body.sex].girth[0]
     const debt = OPEN[body.id] ?? {}
     const off = (Object.keys(measured) as (keyof typeof measured)[]).flatMap((key) => {
-      const [mean, sd] = source[key]
-      const wanted = mean * scale
+      const [mean, sd, sampleGirth] = source[key]
+      const wanted = (mean * m.girths.neck * 1000) / sampleGirth
       const line = `${key} ${measured[key].toFixed(1)} mm, source ${wanted.toFixed(1)} +/- ${sd}`
       if (process.env.NECK_MEASURES_TABLE) console.log(`${body.id}\t${line}`)
       const ceiling = debt[key]
