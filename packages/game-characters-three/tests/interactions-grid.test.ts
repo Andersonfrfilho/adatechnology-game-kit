@@ -39,7 +39,7 @@ const BODIES = pure.interaction.representativeBodies(GRID_ROW.map((body) => ({ i
  * its trunk lands elsewhere on the non-convex solve. Not removed yet: the distance the handshake stands at takes the reach and the front profile, not the arm's way round a wide trunk.
  *
  * 2026-12-15 (duelo): the wave's 10 are gone (its hand rose above the measured acromion while the shoulder joint sits lower since the glenohumeral centre; it now rises above the joint).
- * The duels (`DUEL_INTERACTIONS`: each attack answered by each defence, at the default skill), measured on their first run: the rows, by kind, over all of them
+ * The duels (`DUEL_INTERACTIONS`: each attack answered by each defence, at the default skill), measured on their first run (the hook's after main's loaded-fist fix): the rows, by kind, over all of them
  * (606 penetration, 370 self, 139 contact, 129 miss, 93 balance, 70 foot, 17 guard, 16 motion):
  * - self (370, 2 to 3 cm, 305 of them the defender): the fight guard's tucked elbows lie deeper in the trunk than the resting arm, in the guard idle itself (the clip, before any
  *   strike), and the gloves brought down in front of the chest; the clip's arms are not solved against their own trunk.
@@ -61,9 +61,9 @@ const DEBT: Readonly<Record<string, number>> = {
   'duel.punch_right.receive': 52,
   'duel.punch_right.block': 17,
   'duel.punch_right.dodge': 39,
-  'duel.hook.receive': 119,
-  'duel.hook.block': 120,
-  'duel.hook.dodge': 221,
+  'duel.hook.receive': 146,
+  'duel.hook.block': 103,
+  'duel.hook.dodge': 202,
   'duel.uppercut.receive': 79,
   'duel.uppercut.block': 53,
   'duel.uppercut.dodge': 5,
