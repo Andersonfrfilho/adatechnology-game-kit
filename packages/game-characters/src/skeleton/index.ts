@@ -6,6 +6,7 @@ export { AXES_OF_KIND, JOINT_DEFS, JOINT_NAMES, expandJoints, jointDef } from '.
 export type { AxisDef, Axis3, Bound, JointDef, JointKind, Side } from './joints'
 export { FAT_DISTRIBUTIONS, STANCES, JOINT_SIZE_IDS, LIMB_IDS, LIMB_STATION_IDS, MUSCULARITIES, SECTION_BREADTH_AXIS, SEGMENT_IDS, TORSO_LEVEL_IDS, bmiFloorOf, bmiOfBody, bmiOfBuild, bmiRangeOf, bodyMeasuresOf, buildMedianOf, buildOfBmi, childAgeOfStature, extentsOf, limbContactPressOf, limbSoftTissueOf, stackedStature, upperArmLateralOf } from './measures'
 export { monotone } from './monotone'
+export { jawLineOf } from './jaw-line'
 export { NECK_SECTION_STATION, neckSectionOf } from './neck-sections'
 export type { BodyMeasures, BodyMeasuresInput, BodySections, ChestForm, ChestFront, Cross, FatDistribution, Stance, GirthId, JointSizeId, LimbId, LimbSection, LimbStationId, Muscularity, SectionPart, SegmentId, SegmentInertia, Sex, TorsoLevelId, TorsoSection } from './measures'
 export { JOINT_GAP_OF_RADIUS, TOE_BREADTHS, TOE_LENGTHS, TOE_PIN_OF_BALL, TOE_PIN_OF_FOOT_BREADTH, soleOf } from './sole'

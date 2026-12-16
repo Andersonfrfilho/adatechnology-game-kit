@@ -45,6 +45,18 @@ export type BodyTable = {
     readonly eyeAxialLength: { readonly sources: readonly string[]; readonly reason: string; readonly ages: readonly number[]; readonly mm: readonly number[] }
   }
   /**
+   * The jaw line measured on one body (BodyParts3D, BP3D): the mandible's lower border from the menton round to the gonion and up the ramus behind it, each point [across, up,
+   * back] over the mandible's landmarks (`def`), so a body puts it on its own gonion, menton and condyle.
+   */
+  readonly jawLine: {
+    readonly source: string
+    readonly measured: boolean
+    readonly def: string
+    readonly script: string
+    readonly gonion: readonly number[]
+    readonly border: readonly (readonly number[])[]
+  }
+  /**
    * The neck measured on one body (BodyParts3D, BP3D): on sections leaning between its landmarks (`s` 0 the neck's base from the sternal notch to C7, 1 from the menton to the
    * skull-base joint, `station` the laryngeal prominence's), the skin's distance from the neck's joint line along `directions` (degrees from straight ahead), over the station's
    * half breadth and half depth along it (`def`).
