@@ -3,6 +3,7 @@ import type { skeleton as pure } from '@adatechnology/game-characters'
 import type { THREE_NS, Three } from '../../three'
 import type { BodyLevel } from '../bones'
 import type { AnatomyLayer } from './asset-types'
+import type { LowerFold } from './fold'
 import { buildAnatomy } from './build'
 import type { AnatomyBuilt } from './build'
 import type { LoadedAnatomy } from './build'
@@ -31,7 +32,7 @@ export type AnatomyLevels = {
  * The anatomy layers of a mannequin (spec 027, niveis-musculos-orgaos.md): nothing is loaded or built until a level shows it, then the asset is loaded once for the page and the
  * body's pieces once for the body.
  */
-export const createAnatomyLevels = (THREE: Three, skeleton: pure.Skeleton, nodes: ReadonlyMap<string, THREE_NS.Object3D>, material: (layer: AnatomyLayer) => THREE_NS.Material): AnatomyLevels => {
+export const createAnatomyLevels = (THREE: Three, skeleton: pure.Skeleton, nodes: ReadonlyMap<string, THREE_NS.Object3D>, material: (layer: AnatomyLayer) => THREE_NS.Material, lowerFold: () => LowerFold | undefined = () => undefined): AnatomyLevels => {
   let current: BodyLevel | undefined
   let bones: AnatomyBuilt | undefined
   let muscles: MusclesBuilt | undefined
@@ -54,7 +55,7 @@ export const createAnatomyLevels = (THREE: Three, skeleton: pure.Skeleton, nodes
   const build = (loaded: LoadedAnatomy): void => {
     if (disposed || !current) return
     if (current.bones && !bones) bones = buildAnatomy(THREE, skeleton, nodes, materials(), loaded, LAYERS_OF.bones)
-    if (current.muscles && !muscles) muscles = buildMuscles(THREE, skeleton, rootOf(), material('muscle'), loaded)
+    if (current.muscles && !muscles) muscles = buildMuscles(THREE, skeleton, rootOf(), material('muscle'), loaded, lowerFold())
     if (current.organs && !organs) {
       organs = buildOrgans(THREE, skeleton, rootOf(), material('organ'), loaded)
       organs.setBreath(breath)
