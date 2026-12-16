@@ -218,8 +218,14 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
           open.push(cut.open)
         }
       }
+      // the normal of the side's flat face, leaning by the taper
+      const slope = (outerAt(-h / 2) - outerAt(h / 2)) / h
+      const m = Math.hypot((s0 + s1) / 2, (c0 + c1) / 2)
+      const ux = (s0 + s1) / 2 / m, uz = (c0 + c1) / 2 / m
+      const tilt = Math.hypot(1, slope * m)
       const face = (grid: ReadonlyArray<readonly [number, number, number]>, out: 1 | -1): void => {
         const first = positions.length / 3
+        const fx = (out * ux) / tilt, fy = (out * slope * m) / tilt, fz = (out * uz) / tilt
         for (let i = 0; i <= rows; i++) {
           for (let j = 0; j <= cols; j++) {
             const p = grid[at(i, j)]!
@@ -231,14 +237,25 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
             let nx = (vy * uz - vz * uy) * out, ny = (vz * ux - vx * uz) * out, nz = (vx * uy - vy * ux) * out
             const len = Math.hypot(nx, ny, nz)
             if (len < 1e-12) {
-              nx = ((s0 + s1) / 2) * out
-              ny = 0
-              nz = ((c0 + c1) / 2) * out
+              nx = fx
+              ny = fy
+              nz = fz
             } else {
               nx /= len
               ny /= len
               nz /= len
             }
+            // the plain wall is shaded round (`side`: the normal of each corner, blended across the side): the broken face bends that normal by what it bends the
+            // side's flat one, so where nothing is broken the fine stretch shades as the wall over and under it, with no band
+            const across = Math.hypot(p[0], p[2]) || 1
+            const rl = Math.hypot(1, slope)
+            nx += (out * p[0]) / across / rl - fx
+            ny += (out * slope) / rl - fy
+            nz += (out * p[2]) / across / rl - fz
+            const bent = Math.hypot(nx, ny, nz) || 1
+            nx /= bent
+            ny /= bent
+            nz /= bent
             vertex(p[0], p[1], p[2], nx, ny, nz, (k + j / cols) / n, (p[1] + h / 2) / h)
           }
         }
