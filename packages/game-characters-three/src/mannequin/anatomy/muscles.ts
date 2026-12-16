@@ -4,6 +4,7 @@ import type { skeleton as pure } from '@adatechnology/game-characters'
 import type { THREE_NS, Three } from '../../three'
 import type { AnatomyChainLink } from './asset-types'
 import type { AnatomyMeshInfo, AnatomyPieceInfo, LoadedAnatomy } from './build'
+import type { LowerFold } from './fold'
 import { placeInto, registerGroups } from './register'
 import type { GroupMap } from './register'
 import { separateSheets } from './separate'
@@ -45,7 +46,7 @@ const rightOf = (joint: string): string => (joint.endsWith('L') ? `${joint.slice
  */
 const skinJointOf = (group: string, map: GroupMap): string => (group === 'radius' ? 'forearmL' : map.joint)
 
-export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy): MusclesBuilt => {
+export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy, lowerFold?: LowerFold): MusclesBuilt => {
   const { asset, data } = loaded
   const maps = registerGroups(skeleton, asset, muscleScaleOf(skeleton.measures))
   const { index, reference } = skeleton
@@ -167,10 +168,27 @@ export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
   mesh.frustumCulled = false
   root.add(mesh)
   // ---- the joints the muscles move with: a joint's node stands at its reference centre with no turn at rest (mannequin.ts), as the bones' pieces assume
-  const used = Int32Array.from(new Set([...a, ...b]))
+  // the vertices the pelvis's and the hips' joints hold, in the pelvis's own region, go where the lower trunk's skin goes there (mannequin.ts `skinLower`), which folds about the hips' side
+  // axis instead of blending the two joints: each such vertex takes the fold's place for the joints of the trunk (the pelvis and the hips) and blends it with the other joint, if it has one
+  const trunkJoints = new Set(['pelvis', 'hipL', 'hipR'].map(jointIndex))
+  const wanted = new Uint8Array(w.length)
+  /** Per vertex, bit 0: its first joint is of the trunk and has a share, bit 1: so is its second. */
+  const trunkShare = new Uint8Array(w.length)
+  for (let v = 0; v < w.length; v++) {
+    trunkShare[v] = (trunkJoints.has(a[v]!) && w[v]! < 1 ? 1 : 0) | (trunkJoints.has(b[v]!) && w[v]! > 0 ? 2 : 0)
+    wanted[v] = trunkShare[v] ? 1 : 0
+  }
+  const folded = lowerFold?.attach(restPositions, wanted)
+  const slotOf = folded?.slot ?? new Int32Array(w.length).fill(-1)
+  const foldOut = folded?.out ?? new Float32Array(0)
+  const pelvis = jointIndex('pelvis')
+  const used = Int32Array.from(new Set([...a, ...b, ...(folded ? [pelvis] : [])]))
   /** Per joint, this frame: its rotation (3 x 3 row-major), then its translation. */
   const frame = new Float64Array(skeleton.count * 12)
   const out = position.array as Float32Array
+  const pelvisX = reference[pelvis * 3]!
+  const pelvisY = reference[pelvis * 3 + 1]!
+  const pelvisZ = reference[pelvis * 3 + 2]!
   const outNormal = normal.array as Float32Array
   let visible = true
   return {
@@ -178,6 +196,7 @@ export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
     setVisible(shown) {
       visible = shown
       mesh.visible = shown
+      folded?.setActive(shown)
     },
     follow(posed) {
       if (!visible) return
@@ -232,6 +251,23 @@ export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
         out[i] = m0 * ox + m1 * oy + m2 * oz + frame[fa + 9]! * r + frame[fb + 9]! * s
         out[i + 1] = m3 * ox + m4 * oy + m5 * oz + frame[fa + 10]! * r + frame[fb + 10]! * s
         out[i + 2] = m6 * ox + m7 * oy + m8 * oz + frame[fa + 11]! * r + frame[fb + 11]! * s
+        const g = slotOf[v]!
+        if (g >= 0) {
+          // the fold's place, in the pelvis node's frame, taken to the root's by the pelvis joint, stands for each trunk joint of the vertex
+          const fx = foldOut[g * 3]! + pelvisX
+          const fy = foldOut[g * 3 + 1]! + pelvisY
+          const fz = foldOut[g * 3 + 2]! + pelvisZ
+          const fp = pelvis * 12
+          const px = frame[fp]! * fx + frame[fp + 1]! * fy + frame[fp + 2]! * fz + frame[fp + 9]!
+          const py = frame[fp + 3]! * fx + frame[fp + 4]! * fy + frame[fp + 5]! * fz + frame[fp + 10]!
+          const pz = frame[fp + 6]! * fx + frame[fp + 7]! * fy + frame[fp + 8]! * fz + frame[fp + 11]!
+          const kind = trunkShare[v]!
+          const aOnly = kind & 1
+          const bOnly = kind & 2
+          out[i] = r * (aOnly ? px : frame[fa]! * ox + frame[fa + 1]! * oy + frame[fa + 2]! * oz + frame[fa + 9]!) + s * (bOnly ? px : frame[fb]! * ox + frame[fb + 1]! * oy + frame[fb + 2]! * oz + frame[fb + 9]!)
+          out[i + 1] = r * (aOnly ? py : frame[fa + 3]! * ox + frame[fa + 4]! * oy + frame[fa + 5]! * oz + frame[fa + 10]!) + s * (bOnly ? py : frame[fb + 3]! * ox + frame[fb + 4]! * oy + frame[fb + 5]! * oz + frame[fb + 10]!)
+          out[i + 2] = r * (aOnly ? pz : frame[fa + 6]! * ox + frame[fa + 7]! * oy + frame[fa + 8]! * oz + frame[fa + 11]!) + s * (bOnly ? pz : frame[fb + 6]! * ox + frame[fb + 7]! * oy + frame[fb + 8]! * oz + frame[fb + 11]!)
+        }
         const tx = m0 * nx + m1 * ny + m2 * nz
         const ty = m3 * nx + m4 * ny + m5 * nz
         const tz = m6 * nx + m7 * ny + m8 * nz
