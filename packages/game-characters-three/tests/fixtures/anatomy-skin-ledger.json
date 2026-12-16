@@ -18,13 +18,13 @@
     "patella": 5,
     "pisiform": 8,
     "radius": 5.5,
-    "scapula": 19.5,
+    "scapula": 14,
     "talus": 8,
     "temporal": 5.5,
     "toe_big_distal": 6,
     "trapezium": 6,
     "triquetral": 6.5,
-    "zygomatic": 5.5
+    "zygomatic": 3.5
   },
   "ulnaCarpusGapMm": {
     "max": 9,

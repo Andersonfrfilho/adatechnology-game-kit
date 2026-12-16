@@ -33,8 +33,8 @@ const skeletonOf = (id: string) => {
 }
 const MOVES_HEAD = DEMO_SEQUENCES.filter((source) => source.keys.some((key) => Object.keys(key.angles).some((name) => /^(neck|head)\./.test(name))))
 
-/** Whether (x, z) is inside or behind the drawn section at height y. The throat may meet the rear edge of the rounded chin. */
-const withinOrBehindHead = (rings: readonly HeadRing[], y: number, x: number, z: number): boolean => {
+/** Whether (x, z) at height y of the head's frame is inside the ring stack (the rings' superellipse, the front half of its `frontPower`), linearly between two rings. */
+const insideHead = (rings: readonly HeadRing[], y: number, x: number, z: number): boolean => {
   if (y <= rings[0]!.y || y >= rings[rings.length - 1]!.y) return false
   let k = 0
   while (k < rings.length - 2 && y > rings[k + 1]!.y) k++
@@ -43,10 +43,8 @@ const withinOrBehindHead = (rings: readonly HeadRing[], y: number, x: number, z:
   const t = (y - a.y) / (b.y - a.y)
   const lerp = (p: number, q: number): number => p + (q - p) * t
   const cz = lerp(a.cz ?? 0, b.cz ?? 0)
-  const halfDepth = lerp(a.depth, b.depth) / 2
-  if (z < cz - halfDepth) return true
   const p = z > cz ? lerp(a.frontPower ?? 2, b.frontPower ?? 2) : 2
-  return Math.abs(x / (lerp(a.breadth, b.breadth) / 2)) ** p + Math.abs((z - cz) / halfDepth) ** p <= 1
+  return Math.abs(x / (lerp(a.breadth, b.breadth) / 2)) ** p + Math.abs((z - cz) / (lerp(a.depth, b.depth) / 2)) ** p <= 1
 }
 
 /**
@@ -79,13 +77,13 @@ const besideTheJaw = (mannequin: Mannequin, line: readonly (readonly [number, nu
       // a measured section keeps its measure: see the note on the trunk above
       if (stations.some((y) => Math.abs(position.getY(v) - y) < 1e-6)) continue
       point.fromBufferAttribute(position, v).applyMatrix4(mesh.matrixWorld).applyMatrix4(toHead)
-      if (point.y >= 0 || point.z <= 0 || point.y <= jawLineHeight(line, Math.atan2(Math.abs(point.x), point.z)) + 1e-6 || withinOrBehindHead(rings, point.y, point.x, point.z)) continue
+      if (point.y >= 0 || point.z <= 0 || point.y <= jawLineHeight(line, Math.atan2(Math.abs(point.x), point.z)) + 1e-6 || insideHead(rings, point.y, point.x, point.z)) continue
       // how far out: drawn in towards the head's axis at that height until inside
       let inside = 0
       let outside = 1
       for (let n = 0; n < 24; n++) {
         const t = (inside + outside) / 2
-        if (withinOrBehindHead(rings, point.y, point.x * t, point.z * t)) inside = t
+        if (insideHead(rings, point.y, point.x * t, point.z * t)) inside = t
         else outside = t
       }
       const depth = pulled.set(point.x * (1 - inside), 0, point.z * (1 - inside)).length()
