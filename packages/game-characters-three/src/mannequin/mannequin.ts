@@ -815,7 +815,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
             const rear = (backRecess - seamRecess * blend) * Math.max(0, -cos) ** 2
             const r = radius + throat * front * smooth((y - below.y) / throatSpan) - rear
             // Taper the roof of the shoulder into the neck while keeping both end sections.
-            const shoulderTaper = 1 - 0.07 * hollow(u)
+            const shoulderTaper = 1 - 0.13 * hollow(u)
             return [neckHere[0] + sin * r * shoulderTaper, cz + cos * r]
           })
           return { ...last, y, outline: quarterOutline({ y, breadth: 0, depth: 0, outline }, segments), station: undefined }
@@ -838,8 +838,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const halfSpan = Math.abs(outline[segments / 4]![0])
           const breadth = halfSpan * (0.32 + 0.18 * lower * upper)
           const rise = 0.01 * S.torso.shoulders.depth * lower * upper
-          const shoulderDepth = 0.065 * S.torso.shoulders.depth * hollow((height - S.torso.chest.height) / (backEnd - S.torso.chest.height))
-          const rearShoulder = 0.055 * S.torso.shoulders.depth * lower * upper
+          const between = hollow((height - shoulderAt) / (backEnd - shoulderAt))
+          const shoulderDepth = 0.065 * shoulders.depth * between
+          const rearShoulder = 0.09 * shoulders.depth * between
           return {
             ...section,
             outline: outline.map(([x, z]): [number, number] => {
@@ -859,16 +860,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         }
         thoracicSkin = kit.skin(node, fittedTrunk, 'body', { start: false, end: false, name: 'skin:thoracic', segments: lowerTop?.length })
         // Lower the shoulder slope in profile without moving the deltoid attachment or the neck boundary.
-        const upperChest = S.torso.chest.height
-        const shoulderDrop = 0.09 * shoulders.depth
+        const shoulderDrop = 0.075 * shoulders.depth
         const shoulderSkin = thoracicSkin.geometry.getAttribute('position')
         for (let v = 0; v < shoulderSkin.count; v++) {
           const y = shoulderSkin.getY(v)
           const height = base + y
           const x = Math.abs(shoulderSkin.getX(v)) / shoulderHalfSpan
           const across = 1 - smooth((x - 0.65) / 0.35)
-          const atShoulder = smooth((height - upperChest) / (shoulderAt - upperChest))
-            * smooth((m.cervicaleHeight - height) / (m.cervicaleHeight - shoulderAt))
+          const atShoulder = hollow((height - shoulderAt) / (backEnd - shoulderAt))
           const aboveNotch = smooth((height - S.torso.neckBase.frontHeight!) / (neckDrop / 2))
           const front = smooth((shoulderSkin.getZ(v) - neckHere[2]) / (shoulders.depth / 4))
           shoulderSkin.setY(v, y - shoulderDrop * across * atShoulder * (1 - aboveNotch * front))
@@ -940,10 +939,16 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const rings = limbRings(i, 'upperArm', S.upperArm, 'upperArm', m.upperArm, 0, gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)), false, false, lateralAt)
         const level = rings[0]!
         const lateral = Math.min(0.8, Math.max(0, (shoulders.breadth - trunkShoulderBreadth) / level.breadth))
-        const domeRise = Math.max(head, shoulderRise / Math.sqrt(1 - lateral ** 2))
+        const byBreadth = shoulderRise / Math.sqrt(1 - lateral ** 2)
+        const domeRise = Math.max(head, shoulderRise + 0.4 * (byBreadth - shoulderRise))
         const dome = Array.from({ length: SHOULDER_DOME_STEPS }, (_, k): Ring => {
           const a = ((SHOULDER_DOME_STEPS - k) / SHOULDER_DOME_STEPS) * (Math.PI / 2)
-          return { ...level, y: domeRise * Math.sin(a), breadth: level.breadth * Math.cos(a), depth: level.depth * Math.cos(a), station: undefined }
+          const y = domeRise * Math.sin(a)
+          const section = Math.cos(a)
+          const jointDiameter = 2 * Math.sqrt(Math.max(0, head ** 2 - y ** 2))
+          const taper = 1 - 0.27 * Math.sin(a) ** 2
+          // Keep the joint covered while taking the excess front-to-back roundness off the cap.
+          return { ...level, y, breadth: Math.max(jointDiameter, level.breadth * section), depth: Math.max(jointDiameter, level.depth * section * taper), station: undefined }
         })
         kit.skin(node, [...dome, ...rings], 'body', { start: false, name: 'skin:upperArm' })
         break

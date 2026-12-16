@@ -262,11 +262,12 @@ export const createFace = (input: FaceInput) => {
     const jawHeight = yGo - bottom
     const rise = Math.max(0, 1 - (y - bottom) / jawHeight) ** 2
     const jawBack = posterior + Math.max(0, -0.065 * m.headDepth - posterior) * rise
-    const round = Math.max(0.06, chinSpan(y))
-    const underJaw = anterior - (anterior - jawBack) * round
+    const round = chinSpan(y)
+    // The lowest section still reaches back under the jaw. Its front and sides round into it.
+    const underJaw = anterior - (anterior - jawBack) * (0.65 + 0.35 * round)
     return {
       y,
-      breadth: 2 * halfBreadth(y) * (1 - 0.20 * rise) * round,
+      breadth: 2 * halfBreadth(y) * (1 - 0.20 * rise) * (0.22 + 0.78 * round),
       depth: anterior - underJaw,
       cz: (anterior + underJaw) / 2,
       frontPower: frontPower(y),
