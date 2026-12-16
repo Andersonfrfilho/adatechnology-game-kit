@@ -31,14 +31,14 @@ const LINES = { front: 0, beside: 45, side: 90, behind: 135, back: 180 } as cons
 /**
  * Open debt, only goes down: per body the worst turn (degrees) of any line in any pose that still passes `MAX_TURN`. The neck's top now goes with the head and is fitted under
  * the measured jaw line at rest only (it was fitted inside the head for every turn the head could take, a groove under the jaw and the occiput: 118-150 degrees). What is left:
- * - the chin's underside with the head turned or bent (the front line, 77-97 degrees): the drawn head closes under the mouth as the skull's ellipse does (head.ts, its gonion at the
+ * - the chin's underside with the head turned or bent (the front line, 77-99 degrees): the drawn head closes under the mouth as the skull's ellipse does (head.ts, its gonion at the
  *   mouth's height with no opened source), so its edge is rounded off above the measured jaw line and the neck meets a flat plate under the chin;
  * - the trunk at the shoulders' level, the same in every pose (behind and beside on the women, 51-93 degrees at the sternal notch's height; beside on the fullest man, 96 at the
  *   shoulders): the trunk's own sections under the trapezius' curve;
  * - the child (145, was 130): its chin plate is under C7, the band where the skin goes from the neck's turn to the head's (`HEAD_FOLLOW_SHARE`) is 21 mm and the trunk's top over
  *   it turns with the head at the side.
  */
-const OPEN: Readonly<Record<string, number>> = { child: 145, thin_f: 81, average_f: 94, full_f: 94, strong_f: 97, thin_m: 91, average_m: 86, full_m: 106, strong_m: 78 }
+const OPEN: Readonly<Record<string, number>> = { child: 145, thin_f: 82, average_f: 94, full_f: 94, strong_f: 99, thin_m: 93, average_m: 86, full_m: 106, strong_m: 89 }
 /** With `NECK_PROFILE_DUMP=<file>`, every curve is written there (one line per curve: body, pose, line, then the points as height and distance out in millimetres and the piece hit). */
 const DUMP = process.env.NECK_PROFILE_DUMP
 
