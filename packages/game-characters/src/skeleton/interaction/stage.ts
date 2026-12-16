@@ -229,6 +229,10 @@ export function contactTargets(contact: InteractionContact, who: number, t: numb
 
 /** The reach point of a hand's knuckle (the fist's front), after its palm point. */
 export const KNUCKLE = 1
+/** The reach point a strike lands with: the knuckles, or the palm's centre for a strike with the palm. */
+export const strikeLeadOf = (contact: StrikeContact): number => (contact.with === 'palm' ? 0 : KNUCKLE)
+/** The reach point of a hand's palm normal (the palm's centre moved out along the way the palm faces), after its knuckle. */
+const PALM_NORMAL = 2
 /** The knuckles' skin keeps this far off what they land on, past the margin an arm keeps off a partner, metres (declared: as a palm on a back, `placeTargets`). */
 const STRIKE_SKIN = AVOID_MARGIN + 0.001
 /**
@@ -237,18 +241,18 @@ const STRIKE_SKIN = AVOID_MARGIN + 0.001
  */
 export const STRIKE_REACH_UP = 0.5
 /** Where on the head each target is (`headPoint`: share of the half height, share of the half breadth on the fist's side), declared from the face's landmarks: the mouth, the jaw's angle, the chin from below. */
-const HEAD_TARGETS: Readonly<Record<StrikeContact['target'], readonly [number, number]>> = { face: [-0.3, 0], jaw: [-0.45, 0.7], chin: [-0.7, 0] }
+export const STRIKE_HEAD_TARGETS: Readonly<Record<StrikeContact['target'], readonly [number, number]>> = { face: [-0.3, 0], jaw: [-0.45, 0.7], chin: [-0.7, 0], chest: [-0.3, 0] }
 /** A target on the trunk sits on its front, the hook's on the fist's side (declared: the ribs under the arm). */
-const TRUNK_ACROSS: Readonly<Record<StrikeContact['target'], number>> = { face: 0, jaw: 0.75, chin: 0 }
+const TRUNK_ACROSS: Readonly<Record<StrikeContact['target'], number>> = { face: 0, jaw: 0.75, chin: 0, chest: 0.5 }
 
 /**
  * The height a strike of `self` on `on` lands at on the trunk, reference metres, or null when it lands on the head: the face (the mouth's height on the head's ellipsoid) within
  * the fist's reach above the shoulder.
  */
-export const strikeTrunkHeightOf = (self: Skeleton, on: BodyShell): number | null => {
+export const strikeTrunkHeightOf = (self: Skeleton, on: BodyShell, target: StrikeContact['target'] = 'face'): number | null => {
   const m = self.measures
   const top = m.shoulderHeight + STRIKE_REACH_UP * (m.upperArm + m.forearm + m.handLength)
-  if (on.head[2]! + on.head[5]! * HEAD_TARGETS.face[0] <= top) return null
+  if (target !== 'chest' && on.head[2]! + on.head[5]! * STRIKE_HEAD_TARGETS.face[0] <= top) return null
   const torso = on.skeleton.measures.sections.torso
   return Math.max(torso.iliacCrest.height, Math.min(torso.chest.height, top))
 }
@@ -260,18 +264,38 @@ const V3 = new Float64Array(3)
  * arm keeps off a partner, is inside the partner as it stands (`onPosed`): the fist laid as it lands (its front, wrist to the middle knuckle, against the surface), its
  * fingers bent as they are in `selfPosed` (the gesture's, the same in the staging and the check). Moves `S[0..2]` out by it.
  */
-const standOff = (self: Participant, hand: HandSide, selfPosed: PosedSkeleton, on: Participant, onPosed: PosedSkeleton): void => {
+const standOff = (self: Participant, hand: HandSide, selfPosed: PosedSkeleton, on: Participant, onPosed: PosedSkeleton, palm = false): void => {
   const s = sideLetter(hand)
-  const { index } = self.skeleton
+  const { index, reference } = self.skeleton
   const p = selfPosed.position
   const wrist = index.get(`wrist${s}`)!
   const knuckle = index.get(`middleMCP${s}`)!
-  // the fist's front and each joint's offset from the knuckle, into the partner's frame
+  // where the offsets are read from: the knuckle, or the palm's middle (halfway from the wrist to the middle knuckle)
+  const share = palm ? 0.5 : 1
+  const ox = p[wrist * 3]! + share * (p[knuckle * 3]! - p[wrist * 3]!)
+  const oy = p[wrist * 3 + 1]! + share * (p[knuckle * 3 + 1]! - p[wrist * 3 + 1]!)
+  const oz = p[wrist * 3 + 2]! + share * (p[knuckle * 3 + 2]! - p[wrist * 3 + 2]!)
+  // the front and each joint's offset from its origin, into the partner's frame
   const toPartner = (x: number, y: number, z: number): void => {
     directionToWorld(self.placement, x, y, z, V3, 0)
     directionToPlace(on.placement, V3[0]!, V3[1]!, V3[2]!, V3, 0)
   }
-  toPartner(p[knuckle * 3]! - p[wrist * 3]!, p[knuckle * 3 + 1]! - p[wrist * 3 + 1]!, p[knuckle * 3 + 2]! - p[wrist * 3 + 2]!)
+  if (palm) {
+    // the way the palm faces: across the knuckles' row and the hand's length, signed as the palm faces in the reference pose (`palmFacing`)
+    const index1 = index.get(`indexMCP${s}`)!
+    const little = index.get(`littleMCP${s}`)!
+    const across = (q: ArrayLike<number>, out: Float64Array): void => {
+      const ax = q[index1 * 3]! - q[wrist * 3]!, ay = q[index1 * 3 + 1]! - q[wrist * 3 + 1]!, az = q[index1 * 3 + 2]! - q[wrist * 3 + 2]!
+      const bx = q[little * 3]! - q[wrist * 3]!, by = q[little * 3 + 1]! - q[wrist * 3 + 1]!, bz = q[little * 3 + 2]! - q[wrist * 3 + 2]!
+      out[0] = ay * bz - az * by
+      out[1] = az * bx - ax * bz
+      out[2] = ax * by - ay * bx
+    }
+    across(reference, V3)
+    const sign = Math.sign(V3[0]! * palmFacing(hand)) || 1
+    across(p, V3)
+    toPartner(sign * V3[0]!, sign * V3[1]!, sign * V3[2]!)
+  } else toPartner(p[knuckle * 3]! - p[wrist * 3]!, p[knuckle * 3 + 1]! - p[wrist * 3 + 1]!, p[knuckle * 3 + 2]! - p[wrist * 3 + 2]!)
   let fx = V3[0]!, fy = V3[1]!, fz = V3[2]!
   const l = Math.hypot(fx, fy, fz)
   fx /= l; fy /= l; fz /= l
@@ -287,7 +311,7 @@ const standOff = (self: Participant, hand: HandSide, selfPosed: PosedSkeleton, o
     let deepest = 0
     for (let k = 0; k < FIST_JOINTS.length; k++) {
       const j = index.get(`${FIST_JOINTS[k]}${s}`)!
-      toPartner(p[j * 3]! - p[knuckle * 3]!, p[j * 3 + 1]! - p[knuckle * 3 + 1]!, p[j * 3 + 2]! - p[knuckle * 3 + 2]!)
+      toPartner(p[j * 3]! - ox, p[j * 3 + 1]! - oy, p[j * 3 + 2]! - oz)
       let vx = V3[0]!, vy = V3[1]!, vz = V3[2]!
       if (sin > 1e-9) {
         const dot = ax * vx + ay * vy + az * vz
@@ -313,7 +337,7 @@ const strikeTarget = (contact: StrikeContact, all: readonly Participant[], posed
   const self = all[contact.who]!
   const on = all[contact.on]!
   // the knuckles' skin: the radius the knuckle point keeps out of a partner with (`radiiOf`), and the margin
-  const skin = self.radii[handPoint(contact.hand) + KNUCKLE]! + STRIKE_SKIN
+  const skin = self.radii[handPoint(contact.hand) + strikeLeadOf(contact)]! + STRIKE_SKIN
   if (contact.outcome === 'block') {
     const guard = contact.guard ?? { hand: contact.hand === 'right' ? 'left' : 'right', part: 'glove' as const }
     const g = sideLetter(guard.hand)
@@ -343,15 +367,15 @@ const strikeTarget = (contact: StrikeContact, all: readonly Participant[], posed
     directionToPlace(on.placement, W[0]!, 0, W[2]!, W, 3)
     const side = Math.sign(W[3]!) || 1
     const at = contact.outcome === 'miss' ? on.opening : posed[contact.on]!
-    const trunk = strikeTrunkHeightOf(self.skeleton, on.shell)
+    const trunk = strikeTrunkHeightOf(self.skeleton, on.shell, contact.target)
     if (trunk === null) {
-      const [up, across] = HEAD_TARGETS[contact.target]
+      const [up, across] = STRIKE_HEAD_TARGETS[contact.target]
       headPoint(on.shell, at, up, side * across, S)
     } else frontPoint(on.shell, at, trunk, side * TRUNK_ACROSS[contact.target], S)
     for (let c = 0; c < 3; c++) S[c] = S[c]! + S[3 + c]! * skin
   }
   // the whole fist out of what it lands on (a dodged strike goes to the line, whatever stands there now)
-  if (contact.outcome !== 'miss' && posed[contact.who] && posed[contact.on]) standOff(self, contact.hand, posed[contact.who]!, on, posed[contact.on]!)
+  if (contact.outcome !== 'miss' && posed[contact.who] && posed[contact.on]) standOff(self, contact.hand, posed[contact.who]!, on, posed[contact.on]!, contact.with === 'palm')
   placeToWorld(on.placement, S[0]!, S[1]!, S[2]!, W, 0)
   worldToPlace(self.placement, W[0]!, W[1]!, W[2]!, out, o)
   directionToWorld(on.placement, S[3]!, S[4]!, S[5]!, W, 0)
@@ -698,7 +722,7 @@ const strikeDistanceOf = (strike: StrikeContact, skeletons: readonly Skeleton[],
   const posed = createPosedSkeleton(self.skeleton)
   poseSkeleton(self.skeleton, pose, posed)
   const shoulder = self.skeleton.index.get(`shoulder${sideLetter(strike.hand)}`)!
-  const k = (handPoint(strike.hand) + KNUCKLE) * 3
+  const k = (handPoint(strike.hand) + strikeLeadOf(strike)) * 3
   const sx = posed.position[shoulder * 3]!, sy = posed.position[shoulder * 3 + 1]!, sz = posed.position[shoulder * 3 + 2]!
   const reach = REACH_SHARE * Math.hypot(points[k]! - sx, points[k + 1]! - sy, points[k + 2]! - sz)
   // the target in the partner's frame (any placement facing it gives the same: the ring's two places face each other on z)
@@ -919,7 +943,7 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
           // (through the contact the fist stays on its point: the gesture's hand at the contact, not its drift)
           if (contact.kind === 'strike') {
             const hold = strikeHolds.get(contact)!
-            fistOnto(t >= contact.window.hold && t <= contact.window.release ? hold : targets, hold, first, scratch)
+            fistOnto(t >= contact.window.hold && t <= contact.window.release ? hold : targets, hold, first, strikeLeadOf(contact), scratch)
           }
           // a hand that goes around a partner passes by the partner's side first: the first half of the way to the side, the second half from there onto the back
           const around = contact.kind === 'place' && aroundOf(contact, all, current, VIA)
@@ -965,7 +989,7 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
               }
             }
             // a strike holds its knuckles on their point first and the fist's turn after (the wrist and the forearm cannot always turn it all the way)
-            weights[first + k] = contact.kind === 'strike' && k !== KNUCKLE ? STRIKE_TURN_WEIGHT : 1
+            weights[first + k] = contact.kind === 'strike' && k !== strikeLeadOf(contact) ? STRIKE_TURN_WEIGHT : 1
           }
           active[side] = true
           if (contact.kind === 'strike') striking = true
@@ -1052,11 +1076,12 @@ const FIST = new Float64Array(9)
  * knuckles) to the inward normal `out[3..5]` of what the fist lands on, and moved so the contact's knuckles stand on `out[0..2]`. At the contact the fist lands knuckles
  * first on its point; before and after it the fist keeps its own arc (a hook stays a hook) beside the target.
  */
-const fistOnto = (from: Float64Array, hold: Float64Array, first: number, out: Float64Array): void => {
-  const k = (first + KNUCKLE) * 3
+const fistOnto = (from: Float64Array, hold: Float64Array, first: number, lead: number, out: Float64Array): void => {
+  const k = (first + lead) * 3
   const p = first * 3
-  // the fist's front at the contact, unit, and the way into the surface
-  let fx = hold[k]! - hold[p]!, fy = hold[k + 1]! - hold[p + 1]!, fz = hold[k + 2]! - hold[p + 2]!
+  // the front at the contact, unit (the fist's, palm centre to knuckles; a palm's, the way it faces), and the way into the surface
+  const f = lead === KNUCKLE ? k : (first + PALM_NORMAL) * 3
+  let fx = hold[f]! - hold[p]!, fy = hold[f + 1]! - hold[p + 1]!, fz = hold[f + 2]! - hold[p + 2]!
   let l = Math.hypot(fx, fy, fz)
   fx /= l; fy /= l; fz /= l
   let gx = -out[3]!, gy = -out[4]!, gz = -out[5]!

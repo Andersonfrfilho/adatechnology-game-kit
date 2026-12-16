@@ -8,18 +8,37 @@
     "smith2000": "Smith, M. S., Dyson, R. J., Hale, T. and Janaway, L. (2000) Development of a boxing dynamometer and its punch force discrimination efficacy. Journal of Sports Sciences 18(6): 445-450: the rear hand's straight punch hits harder than the lead hand's at every level of skill"
   },
   "reaction": {
-    "untrained": { "ms": 220, "kind": "range from a source", "source": "kosinski2013, welford1980", "reason": "a simple visual reaction, the middle of the 190 to 250 ms of young adults" },
-    "trained": { "ms": 150, "kind": "estimate", "source": "mori2002, ripoll1995", "reason": "a trained fighter reads the set-up (the trunk and the weight), not the fist: the sources measure that experts answer earlier, not this number; 150 ms is declared" }
+    "untrained": {
+      "ms": 220,
+      "kind": "range from a source",
+      "source": "kosinski2013, welford1980",
+      "reason": "a simple visual reaction, the middle of the 190 to 250 ms of young adults"
+    },
+    "trained": {
+      "ms": 150,
+      "kind": "estimate",
+      "source": "mori2002, ripoll1995",
+      "reason": "a trained fighter reads the set-up (the trunk and the weight), not the fist: the sources measure that experts answer earlier, not this number; 150 ms is declared"
+    }
   },
   "move": {
-    "block": { "ms": 200, "kind": "estimate", "reason": "a forearm or a glove moves 10 to 20 cm from the guard to cover the line: declared" },
-    "dodge": { "ms": 320, "kind": "estimate", "reason": "the head moves 15 to 30 cm with the trunk and the knees (slip, duck, pull back): declared, longer than the block" }
+    "block": {
+      "ms": 200,
+      "kind": "estimate",
+      "reason": "a forearm or a glove moves 10 to 20 cm from the guard to cover the line: declared"
+    },
+    "dodge": {
+      "ms": 320,
+      "kind": "estimate",
+      "reason": "the head moves 15 to 30 cm with the trunk and the knees (slip, duck, pull back): declared, longer than the block"
+    }
   },
   "energy": {
-    "note": "How hard each strike pushes the body it lands on, as a share of the rear hand's straight punch (the cross, 1), estimates after smith2000 (the lead hand's straight hits about 0.6 of the rear's); the hook and the uppercut are declared near the cross. The push is scaled by the attacker's mass over the defender's (`duel.ts`).",
+    "note": "How hard each strike pushes the body it lands on, as a share of the rear hand's straight punch (the cross, 1), estimates after smith2000 (the lead hand's straight hits about 0.6 of the rear's); the hook and the uppercut are declared near the cross. The push is scaled by the attacker's mass over the defender's (`duel.ts`). The two-handed shove is declared above the cross (no source found for its push): it is a push, not an impact, and moves the whole body.",
     "jab": 0.6,
     "punch_right": 1,
     "hook": 0.9,
-    "uppercut": 0.85
+    "uppercut": 0.85,
+    "shove_two_hands": 1.3
   }
 }

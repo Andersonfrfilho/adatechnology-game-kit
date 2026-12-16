@@ -96,7 +96,8 @@ export type AimContact = {
  *   reads that no knuckle or finger of the fist comes within `margin` metres of the partner's head.
  * The hand keeps the gesture's turn (a fist stays the strike's fist); only its place is solved.
  */
-export type StrikeTarget = 'face' | 'jaw' | 'chin'
+/** On the head (the face, the jaw's side, the chin from below), or the chest (a shove's palms, always on the trunk). */
+export type StrikeTarget = 'face' | 'jaw' | 'chin' | 'chest'
 export type StrikeContact = {
   readonly kind: 'strike'
   readonly who: number
@@ -107,6 +108,8 @@ export type StrikeContact = {
   readonly outcome: 'land' | 'block' | 'miss'
   /** The partner's hand that blocks and the part the fist lands on (`block`). */
   readonly guard?: { readonly hand: HandSide; readonly part: 'glove' | 'forearm' }
+  /** What lands: the fist's knuckles (the default) or the palm, flat (a shove). */
+  readonly with?: 'knuckles' | 'palm'
   /** How far the fist's skin stays from the partner's head through the whole window (`miss`), metres. */
   readonly margin?: number
 }

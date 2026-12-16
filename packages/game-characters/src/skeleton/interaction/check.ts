@@ -3,7 +3,7 @@ import { SUPPORT_STRIDE, createPose, createPosedSkeleton, poseSkeleton } from '.
 import type { PosedSkeleton, Skeleton } from '../skeleton'
 import type { BodyInteraction, FootStep } from './contract'
 import { depthIn, shellPoints } from './shell'
-import { HAND_POINTS, KNUCKLE, contactTargets, handPoint, placeToWorld, stageInteraction, weightOf, worldToPlace } from './stage'
+import { HAND_POINTS, contactTargets, strikeLeadOf, handPoint, placeToWorld, stageInteraction, weightOf, worldToPlace } from './stage'
 import type { StagedInteraction } from './stage'
 import { createReachSolver } from './reach'
 
@@ -147,10 +147,10 @@ const solePoints = (skeleton: Skeleton, posed: PosedSkeleton, visit: (x: number,
 }
 
 /** The points of the posed soles on the floor (within the foot tolerance), x and z: the support the centre of mass stands over. */
-export const solePointsOf = (skeleton: Skeleton, posed: PosedSkeleton): [number, number][] => {
+export const solePointsOf = (skeleton: Skeleton, posed: PosedSkeleton, foot?: 'left' | 'right'): [number, number][] => {
   const out: [number, number][] = []
-  solePoints(skeleton, posed, (x, y, z) => {
-    if (y <= CHECK_TOLERANCE.foot) out.push([x, z])
+  solePoints(skeleton, posed, (x, y, z, left) => {
+    if (y <= CHECK_TOLERANCE.foot && (foot === undefined || left === (foot === 'left'))) out.push([x, z])
   })
   return out
 }
@@ -259,11 +259,11 @@ export function checkStaged(staged: StagedInteraction, ids: readonly string[], f
         const i = contact.who
         const j = contact.on
         const side = contactTargets(contact, i, t, participants, posed, TARGET, 0)!
-        const k = (handPoint(side) + KNUCKLE) * 3
+        const k = (handPoint(side) + strikeLeadOf(contact)) * 3
         const error = Math.hypot(points[i]![k]! - TARGET[0]!, points[i]![k + 1]! - TARGET[1]!, points[i]![k + 2]! - TARGET[2]!)
         // landed or blocked: the knuckles on their point through the contact, and off it before the throw and after the way back
-        if (contact.outcome !== 'miss' && holding && error > CHECK_TOLERANCE.contact) fail('contact', t, i, `knuckles ${side}`, error, CHECK_TOLERANCE.contact)
-        if (contact.outcome !== 'miss' && w === 0 && error < CHECK_TOLERANCE.apart) fail('apart', t, i, `knuckles ${side}`, CHECK_TOLERANCE.apart - error, 0)
+        if (contact.outcome !== 'miss' && holding && error > CHECK_TOLERANCE.contact) fail('contact', t, i, `${contact.with === 'palm' ? 'palm' : 'knuckles'} ${side}`, error, CHECK_TOLERANCE.contact)
+        if (contact.outcome !== 'miss' && w === 0 && error < CHECK_TOLERANCE.apart) fail('apart', t, i, `${contact.with === 'palm' ? 'palm' : 'knuckles'} ${side}`, CHECK_TOLERANCE.apart - error, 0)
         // dodged: the whole fist `margin` off the head through the window; blocked: never on it
         if (contact.outcome !== 'land' && w > 0) {
           const margin = contact.outcome === 'miss' ? (contact.margin ?? 0) : CHECK_TOLERANCE.guard

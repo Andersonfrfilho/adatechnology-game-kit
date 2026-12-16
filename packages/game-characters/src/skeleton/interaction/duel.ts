@@ -9,8 +9,8 @@ import { centreOfMass, outsideHull, solePointsOf } from './check'
 import type { BodyInteraction, FootStep, HandSide, InteractionRole, Names, RoleFeet, StrikeContact, StrikeTarget } from './contract'
 import { createReachSolver } from './reach'
 import type { ReachPoint } from './reach'
-import { bodyShellOf, frontPoint, headPoint } from './shell'
-import { handGeometryOf, handTargets, slotNamesOf, strikeTrunkHeightOf } from './stage'
+import { bodyShellOf, depthIn, frontPoint, headPoint } from './shell'
+import { STRIKE_HEAD_TARGETS, handGeometryOf, handTargets, slotNamesOf, strikeTrunkHeightOf } from './stage'
 
 /**
  * A duel between two bodies (owner, 2026-12-15: "não vi iterações de lutas"): body A throws a strike of the catalogue at body B, and B answers with a defence:
@@ -30,7 +30,7 @@ import { handGeometryOf, handTargets, slotNamesOf, strikeTrunkHeightOf } from '.
 export type DuelDefence = 'receive' | 'block' | 'dodge'
 export type DuelDefenceChoice = DuelDefence | 'auto'
 /** The strikes a duel throws: the fist strikes of the catalogue that play from the guard. */
-export const DUEL_ATTACKS: readonly string[] = ['jab', 'punch_right', 'hook', 'uppercut']
+export const DUEL_ATTACKS: readonly string[] = ['jab', 'punch_right', 'hook', 'uppercut', 'shove_two_hands']
 export const DUEL_DEFENCES: readonly DuelDefenceChoice[] = ['receive', 'block', 'dodge', 'auto']
 export const DUEL_DEFENCE_NAMES: Readonly<Record<DuelDefenceChoice, Names>> = {
   receive: { en: 'take the hit', 'pt-BR': 'receber' },
@@ -44,13 +44,17 @@ export const DUEL_NAME: Names = { en: 'Fight', 'pt-BR': 'Luta' }
 
 /** Where each strike lands and how it is dodged (the target on the head: the face for the straights, the jaw's side for the hook, the chin from below for the uppercut). */
 /** The block of each target: the glove in front of the face, the forearm against the temple, the glove under the chin. */
-const BLOCK_AT: Readonly<Record<StrikeTarget, GloveAt>> = { face: 'high', jaw: 'earmuff', chin: 'catch' }
+const BLOCK_AT: Readonly<Record<StrikeTarget, GloveAt>> = { face: 'high', jaw: 'earmuff', chin: 'catch', chest: 'low' }
 const STRIKE_OF: Readonly<Record<string, { readonly target: StrikeTarget; readonly dodge: 'slip' | 'duck' | 'pull'; readonly block: 'glove' | 'forearm' }>> = {
   jab: { target: 'face', dodge: 'slip', block: 'glove' },
   punch_right: { target: 'face', dodge: 'slip', block: 'glove' },
   hook: { target: 'jaw', dodge: 'duck', block: 'forearm' },
   uppercut: { target: 'chin', dodge: 'pull', block: 'glove' },
+  // the shove: both palms on the chest; braced against with both forearms up in front of it, or leaned back out of it
+  shove_two_hands: { target: 'chest', dodge: 'pull', block: 'forearm' },
 }
+/** The strikes thrown with both hands at once, palms first (each hand a contact of its own). */
+const TWO_HANDED: ReadonlySet<string> = new Set(['shove_two_hands'])
 
 type Timing = { readonly ms: number }
 const REACTION = duelTiming.reaction as Readonly<Record<SkillLevel, Timing>>
@@ -102,6 +106,8 @@ const RECOIL: Readonly<Record<StrikeTarget | 'trunk', Readonly<Record<string, nu
   jaw: { 'neck.twist': 24, 'head.twist': 10, 'neck.lateralFlexion': 10, 'thoracic.twist': 6 },
   // uppercut under the chin: the head goes up and back
   chin: { 'neck.flexion': -20, 'head.flexion': -12, 'thoracic.flexion': -6 },
+  // a shove on the chest: the trunk goes back, the head lags forward over it
+  chest: { 'lumbar.flexion': -8, 'thoracic.flexion': -6, 'neck.flexion': 10 },
   // to the trunk: the body folds around the blow
   trunk: { 'lumbar.flexion': 10, 'thoracic.flexion': 8, 'neck.flexion': 6 },
 }
@@ -109,15 +115,15 @@ const RECOIL: Readonly<Record<StrikeTarget | 'trunk', Readonly<Record<string, nu
 const DODGE: Readonly<Record<'slip' | 'duck' | 'pull', { readonly angles: Readonly<Record<string, number>>; readonly side: readonly string[]; readonly root: readonly [number, number] }>> = {
   // the slip: the trunk bends and turns to the side, the knees give a little, the weight goes over the front leg's side
   slip: {
-    angles: { 'lumbar.lateralFlexion': 10, 'thoracic.lateralFlexion': 13, 'neck.lateralFlexion': 8, 'thoracic.twist': 10, 'hipL.flexion': 8, 'hipR.flexion': 8, 'kneeL.flexion': 12, 'kneeR.flexion': 12, 'lumbar.flexion': 6 },
+    angles: { 'lumbar.lateralFlexion': 10, 'thoracic.lateralFlexion': 13, 'neck.lateralFlexion': 8, 'thoracic.twist': 10, 'hipL.flexion': 8, 'hipR.flexion': 8, 'kneeL.flexion': 12, 'kneeR.flexion': 12 },
     side: ['lumbar.lateralFlexion', 'thoracic.lateralFlexion', 'neck.lateralFlexion', 'thoracic.twist'],
     root: [0.05, 0],
   },
-  // the duck (bob and weave): hips and knees bend deep, the trunk leans forward over them, the eyes stay on the partner
+  // the duck (bob and weave): the knees bend deep and the hips go back under a trunk that stays nearly upright (it drops under the fist, not into the partner), the eyes on the partner
   duck: {
-    angles: { 'hipL.flexion': 45, 'hipR.flexion': 45, 'kneeL.flexion': 55, 'kneeR.flexion': 55, 'ankleL.dorsiflexion': 12, 'ankleR.dorsiflexion': 12, 'lumbar.flexion': 18, 'thoracic.flexion': 12, 'neck.flexion': -12 },
+    angles: { 'hipL.flexion': 40, 'hipR.flexion': 40, 'kneeL.flexion': 60, 'kneeR.flexion': 60, 'ankleL.dorsiflexion': 15, 'ankleR.dorsiflexion': 15, 'lumbar.flexion': 6, 'thoracic.flexion': 4, 'neck.flexion': -6 },
     side: [],
-    root: [0, -0.03],
+    root: [0, -0.06],
   },
   // the pull back: the trunk and the head lean back over the rear leg, which bends
   pull: {
@@ -230,6 +236,7 @@ const plantFeet = (
   labels: readonly SequenceKey[],
   steps: readonly FootStep[],
   offBalance: readonly (readonly [number, number])[],
+  at?: { readonly times: readonly number[]; readonly last: Float64Array },
 ): SequenceKey[] => {
   const points = [...footPoints(self, 'L'), ...footPoints(self, 'R')]
   const solver = createReachSolver(self, [...LEG_SLOTS('L'), ...LEG_SLOTS('R')], points)
@@ -243,17 +250,29 @@ const plantFeet = (
   const com = new Float64Array(3)
   const delta = new Float64Array(self.poseSize)
   const names = slotNamesOf(self)
+  // the body as it stands on the floor (a pose's root height is where its lowest sole point rests on it): a knee that bends lowers the pelvis, it does not lift the foot
+  const grounded = (target: Float64Array): void => {
+    poseSkeleton(self, target, posed)
+    target[1] = posed.angles[1]!
+  }
   poseAt(0, pose)
+  grounded(pose)
   solver.pointsOf(pose, start)
+  // the soles on the floor as the body stands at the start: the support the weight is kept over is where the feet are planted (moved by their steps), not where a leg
+  // that cannot hold its foot would carry it
+  poseSkeleton(self, pose, posed)
+  const soles = (['left', 'right'] as const).map((foot) => solePointsOf(self, posed, foot))
+  const shift = [new Float64Array(2), new Float64Array(2)]
   const times = new Set<number>()
   const samples = Math.ceil(duration * PLANT_RATE)
   for (let k = 0; k <= samples; k++) times.add(round((k / samples) * duration))
   for (const key of labels) times.add(round(key.t))
   for (const step of steps) for (const t of [step.from, step.to]) times.add(round(t))
-  const sorted = [...times].filter((t) => t >= 0 && t <= duration).sort((a, b) => a - b)
+  const sorted = at ? at.times : [...times].filter((t) => t >= 0 && t <= duration).sort((a, b) => a - b)
   const keys: SequenceKey[] = []
   for (const t of sorted) {
     const lids = poseAt(t, rest)
+    grounded(rest)
     pose.set(rest)
     for (let s = 3; s < pose.length; s++) pose[s] = pose[s]! + delta[s]!
     let lifted = false
@@ -272,6 +291,8 @@ const plantFeet = (
           lifted = true
         }
       }
+      shift[foot]![0] = dx
+      shift[foot]![1] = dz
       for (let p = foot * 3; p < foot * 3 + 3; p++) {
         targets[p * 3] = start[p * 3]! + dx
         targets[p * 3 + 1] = start[p * 3 + 1]! + lift
@@ -284,7 +305,7 @@ const plantFeet = (
       for (let pass = 0; pass < 4; pass++) {
         poseSkeleton(self, pose, posed)
         centreOfMass(self, posed, com)
-        const support = solePointsOf(self, posed)
+        const support = soles.flatMap((points, foot) => points.map(([x, z]): [number, number] => [x + shift[foot]![0]!, z + shift[foot]![1]!]))
         const outside = outsideHull(support, com[0]!, com[2]!)
         if (outside <= 0) break
         let cx = 0
@@ -311,6 +332,7 @@ const plantFeet = (
     const label = labels.find((key) => Math.abs(key.t - t) < 1e-6 && key.label !== undefined)?.label
     keys.push({ t, angles, root: [pose[0]!, pose[1]!, pose[2]!], lids, ...(label !== undefined ? { label } : {}) })
   }
+  at?.last.set(pose)
   return keys
 }
 
@@ -449,6 +471,51 @@ const durationOf = (attack: string, skill: SkillLevel): number => {
   return round(Math.max(phases.contact + STAGGER.end, phases.guard + RECOVER) + TAIL)
 }
 
+/** The most a dodge is scaled past its declared angles to clear the fist (declared: past it the joints are at their limits anyway), and the step it is searched by. */
+const DODGE_SCALE_MAX = 2.5
+const DODGE_SCALE_STEP = 0.1
+/** What a dodge keeps between the fist and the head past the check's margin (declared: the fist's joints sit round its middle, not on one sphere). */
+const DODGE_SLACK = 0.02
+/** Where in the throw (share of the way from the throw to the contact) the dodge is in place: the fist halfway to the head (declared). */
+const DODGE_BY = 0.5
+/**
+ * How far a dodge goes, as a share of its declared angles and root shift: the least (from the declared dodge up) that takes the head off the strike's line, read on the two
+ * bodies. The fist, a ball of half the partner's hand breadth and a finger's half thickness whose front is on the target the strike is thrown at (the head as it stands in the guard), keeps the dodge's margin
+ * and `DODGE_SLACK` off the head. A body the strike cannot reach the head of (it goes to the trunk) dodges as declared.
+ */
+const dodgeReachOf = (self: Skeleton, partner: Skeleton, guard: Float64Array, angles: Angles, root: readonly [number, number], side: number, target: StrikeTarget): number => {
+  const shell = bodyShellOf(self)
+  if (target === 'chest' || strikeTrunkHeightOf(partner, shell, target) !== null) return 1
+  const posed = createPosedSkeleton(self)
+  poseSkeleton(self, guard, posed)
+  const [up, across] = STRIKE_HEAD_TARGETS[target]
+  const at = new Float64Array(6)
+  headPoint(shell, posed, up, side * across, at)
+  // the knuckles' row across, and the fingers' own thickness round each joint of it
+  const hand = partner.measures.sections.hand
+  const fist = hand.breadth / 2 + hand.fingerBreadth / 2
+  const x = at[0]! + at[3]! * fist
+  const y = at[1]! + at[4]! * fist
+  const z = at[2]! + at[5]! * fist
+  const pose = new Float64Array(guard.length)
+  // the dodge as the body plays it: from the guard, the feet planted and the weight kept over them (`plantFeet`)
+  const planted = { times: [0, 1], last: pose }
+  for (let k = 1; k < DODGE_SCALE_MAX; k += DODGE_SCALE_STEP) {
+    const poseAt = (t: number, out: Float64Array): number => {
+      out.set(guard)
+      if (t < 1) return 0
+      addAngles(self, out, angles, k)
+      out[0] = out[0]! + side * root[0] * k
+      out[2] = out[2]! + root[1] * k
+      return 0
+    }
+    plantFeet(self, 1, poseAt, [], [], [], planted)
+    poseSkeleton(self, pose, posed)
+    if (depthIn(shell, posed, x, y, z, { head: true }, fist + DODGE_MARGIN + DODGE_SLACK) <= 0) return k
+  }
+  return DODGE_SCALE_MAX
+}
+
 /**
  * The duel of `attack` (an id of `DUEL_ATTACKS`) answered by `defence`, at `skill` (both bodies' timing): an interaction of two roles, the attacker and the defender, to stage
  * and check as any other. `auto` is resolved here (`autoDefenceOf`).
@@ -467,13 +534,16 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
   const hand = strikingHandOf(attackOf(attack, skill, duration).keys, phases)
   // the side of the defender the fist comes from: the attacker's left is the defender's right
   const side = hand === 'left' ? -1 : 1
-  const guardHand: HandSide = side < 0 ? 'right' : 'left'
-  const contact: StrikeContact =
+  // one contact a striking hand: a shove's two palms, each met by the forearm across from it
+  const hands: readonly HandSide[] = TWO_HANDED.has(attack) ? ['right', 'left'] : [hand]
+  const palm = TWO_HANDED.has(attack) ? ({ with: 'palm' } as const) : {}
+  const contacts: StrikeContact[] = hands.map((own) =>
     defence === 'receive'
-      ? { kind: 'strike', who: 0, on: 1, hand, window, target: strike.target, outcome: 'land' }
+      ? { kind: 'strike', who: 0, on: 1, hand: own, window, target: strike.target, outcome: 'land', ...palm }
       : defence === 'block'
-        ? { kind: 'strike', who: 0, on: 1, hand, window, target: strike.target, outcome: 'block', guard: { hand: guardHand, part: strike.block } }
-        : { kind: 'strike', who: 0, on: 1, hand, window, target: strike.target, outcome: 'miss', margin: DODGE_MARGIN }
+        ? { kind: 'strike', who: 0, on: 1, hand: own, window, target: strike.target, outcome: 'block', guard: { hand: own === 'left' ? 'right' : 'left', part: strike.block }, ...palm }
+        : { kind: 'strike', who: 0, on: 1, hand: own, window, target: strike.target, outcome: 'miss', margin: DODGE_MARGIN, ...palm },
+  )
 
   const attacker: InteractionRole = {
     id: 'attacker',
@@ -516,8 +586,8 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
     const labels: SequenceKey[] = [{ t: 0, angles: {}, label: 'guard' }]
     let poseAt: (t: number, pose: Float64Array) => number
     if (defence === 'receive') {
-      const trunk = strikeTrunkHeightOf(partner, bodyShellOf(self)) !== null
-      const recoil: Angles = { ...RECOIL[trunk ? 'trunk' : strike.target] }
+      const trunk = strikeTrunkHeightOf(partner, bodyShellOf(self), strike.target) !== null
+      const recoil: Angles = { ...RECOIL[strike.target === 'chest' ? 'chest' : trunk ? 'trunk' : strike.target] }
       if (!trunk && strike.target === 'jaw') {
         // the face turns away from the fist and the head tips away from it
         for (const name of ['neck.twist', 'head.twist', 'thoracic.twist']) recoil[name] = recoil[name]! * -side * leftwardSign(self, name, true)
@@ -555,7 +625,9 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
         return Math.max(lids, envelope(t, phases.contact - 0.03, phases.contact, phases.contact + 0.08, phases.contact + 0.2))
       }
     } else if (defence === 'block') {
-      const angles = gloveAnglesOf(self, guardAtContact, guardHand, BLOCK_AT[strike.target], side)
+      // the forearm that meets each striking hand
+      const angles: Angles = {}
+      for (const own of hands) Object.assign(angles, gloveAnglesOf(self, guardAtContact, own === 'left' ? 'right' : 'left', BLOCK_AT[strike.target], own === 'left' ? -1 : 1))
       const full = inPlace(MOVE.block.ms)
       const back = phases.guard + RECOVER
       labels.push({ t: react, angles: {}, label: 'block' })
@@ -568,12 +640,16 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
       const dodge = DODGE[strike.dodge]
       const angles: Angles = { ...dodge.angles }
       for (const name of dodge.side) angles[name] = angles[name]! * side * leftwardSign(self, name, name.endsWith('twist'))
-      const full = inPlace(MOVE.dodge.ms)
+      // the head is off the line by the time the fist is halfway there: a body that would react too late for that reads the set-up and goes early (anticipation)
+      const full = round(phases.throw + DODGE_BY * (phases.contact - phases.throw))
+      const start = Math.min(react, full - MOVE.dodge.ms / 1000)
       const back = phases.guard + RECOVER
-      labels.push({ t: react, angles: {}, label: strike.dodge })
+      const reach = dodgeReachOf(self, partner, guardAtContact, angles, dodge.root, side, strike.target)
+      labels.push({ t: round(start), angles: {}, label: strike.dodge })
       poseAt = (t, pose) => {
         const lids = samplePose(compiled, t, pose)
-        const w = envelope(t, react, full, phases.retraction, back)
+        // held until the fist is back in its guard: it comes back along the way it went
+        const w = reach * envelope(t, start, full, phases.guard, back)
         addAngles(self, pose, angles, w)
         pose[0] = pose[0]! + side * dodge.root[0] * w
         pose[2] = pose[2]! + dodge.root[1] * w
@@ -606,7 +682,7 @@ export function duelInteraction(attack: string, defenceChoice: DuelDefenceChoice
     duration,
     roles: [attacker, defender],
     distance: { kind: 'strike', gap: 0.1 },
-    contacts: [contact],
+    contacts,
     gaze: [
       { who: 0, at: 1, spans: [[0, duration]], ease: 0.2 },
       { who: 1, at: 0, spans: [[0, duration]], ease: 0.2 },
