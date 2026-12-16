@@ -302,13 +302,16 @@ describe('wallPiece', () => {
     expect(pillar.status).not.toBe('broken')
     expect(pillar.stripped ?? false).toBe(false)
     // the concrete goes in a band around the charge, half a metre or so of a 2.8 m pillar, not from there to the top
-    const ys = (pillar.chipped ?? []).map((c) => c.center[1] + col.position[1]!)
+    // the blocks are in the frame of the pillar as it is now: a cut parts it (`partAtCut` of game-destruction), and the stub's middle is no longer the pillar's
+    const py = (world.serialize().objects.find((o) => o.id === id)!.spec.parts.find((p) => p.id === 'wall_column_0_1')!.position as number[])[1]!
+    const ys = (pillar.chipped ?? []).map((c) => c.center[1] + py)
     expect(ys.length).toBeGreaterThan(0)
     expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(0.8)
     expect(Math.min(...ys)).toBeGreaterThan(0.9)
     expect(Math.max(...ys)).toBeLessThan(1.9)
     // the bars show there, and the stirrups around them: legs across the section (along x or z) every 15 cm
-    const bars = events.filter((e) => e.type === 'expose' && e.part === 'wall_column_0_1').flatMap((e) => (e.type === 'expose' ? e.bars : []))
+    // the pillar is both sides of the cut: the stub and the stretch over it (`<id>.cutN`), the bars and stirrups of the band show on whichever holds that block
+    const bars = events.filter((e) => e.type === 'expose' && /^wall_column_0_1(\.cut\d+)?$/.test(e.part)).flatMap((e) => (e.type === 'expose' ? e.bars : []))
     const across = bars.filter(([a, b]) => Math.abs(a[1] - b[1]) < 1e-6 && Math.hypot(a[0] - b[0], a[2] - b[2]) > 0.05)
     const along = bars.filter(([a, b]) => Math.abs(a[1] - b[1]) > 0.05)
     expect(along.length).toBeGreaterThanOrEqual(4)
@@ -331,7 +334,10 @@ describe('wallPiece', () => {
     // the texels of the core mask over the pillar, 2 cm inside its faces: nothing is cut there
     const at = (x: number) => Math.floor(((x - core.start) / core.len) * core.w)
     // the band the rocket cut out of the pillar goes through, of course; the rest of it must not
-    const band = (world.part(id, 'wall_column_0_1')!.chipped ?? []).map((c) => c.center[1] + col.position[1]!)
+    // the blocks are in the frame of the pillar as it is now: a cut parts it (`partAtCut` of game-destruction), and the stub's middle is no longer the pillar's
+    // and the band is the blocks out of both sides of the cut: the stub and the stretch over it (`<id>.cutN`)
+    const sides = world.serialize().objects.find((o) => o.id === id)!.spec.parts.filter((p) => /^wall_column_0_1(\.cut\d+)?$/.test(p.id))
+    const band = sides.flatMap((p) => (world.part(id, p.id)!.chipped ?? []).map((c) => c.center[1] + (p.position as number[])[1]!))
     const rows: number[] = []
     for (let j = 0; j < core.h; j++) {
       const y = core.y0 + ((j + 0.5) / core.h) * core.height

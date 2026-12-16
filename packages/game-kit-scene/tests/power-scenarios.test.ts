@@ -138,7 +138,11 @@ describe('a blast', () => {
     pack.dispose()
   })
 
-  it('a C4 charge on one face of a spun concrete pole leaves the top leaning on the bars of the far side; a second on that side and the top lies on the ground in 6 s', async () => {
+  // The owner's decision (2026-12-16): the bars a charge bares and does not cut are left bowed by its impulse (N. Jones, Structural Impact, Cambridge 1989, ch. 7, the
+  // clamped beam under an impulsive velocity: λ = m·V₀²·L²/(M₀·H)) and a bowed bar buckles sooner (Perry-Robertson, Timoshenko & Gere 1961, 1.11; EN 1993-1-1
+  // 6.3.1.2). One 0.76 kg charge on the face of the mast cuts the bars of that face and bares and bows those of the far side: bowed, they no longer hold the top
+  // pressed, and it comes down with the first charge (before the decision a second charge on the far side was needed).
+  it('a C4 charge on one face of a spun concrete pole cuts the bars of that face and bows those of the far side, which buckle under the top: it lies on the ground in 12 s', async () => {
     const generated = composeNeighborhood({ plan: town([eastStreet]), lots: eastLots, seed: 9 })
     const { world, pack } = await attach(generated)
     const pole = generated.networks.nodes.find((node) => node.id === 'pole:east:03')!
@@ -173,18 +177,12 @@ describe('a blast', () => {
     }
     const standing = top()
     expect(standing).toBeGreaterThan(8)
-    // the pole is a tube (`SPUN_POLE_WALL`), its bars round the middle of its wall: the charge cuts those within its reach of the face it is on (FM 5-250, 16 cm), and
-    // the bars of the far side still hold the top as a plastic hinge (`barsMoment`), leaning a few degrees on them
-    expect(moments.at(-1)).toBeGreaterThan(0)
-    step(world, 120)
-    expect(top(), 'the top hangs on the bars of the far side').toBeGreaterThan(8)
-    // a second charge on the far face cuts those: what is left near the axis of the hinge turns less than the weight of the top does once it leans, and it comes down
-    // set against the far face: the face the first one was on, across the axis of the mast
-    const behind: [number, number, number] = [2 * pole.at[0] - at[0], at[1], 2 * pole.at[2] - at[2]]
-    const second = world.destruction.world.explode(behind, 345600, 18, 'test', { charge: { tnt: 0.76 } })
-    world.destruction.renderer.explode(behind, 345600, 18, { report: second })
+    // the pole is a tube (`SPUN_POLE_WALL`), its bars round the middle of its wall: the charge cuts those within its reach of the face it is on (FM 5-250, 16 cm); the
+    // bars of the far side, bared and bowed some centimetres, hold nothing pressed under the top any more (`barsMoment` 0) and it comes down
+    expect(moments.length).toBeGreaterThan(0)
+    expect(moments.at(-1)).toBe(0)
     step(world, 360)
-    expect(top(), 'the top of the pole lies low, not standing on its bars').toBeLessThan(3)
+    expect(top(), 'the top of the pole lies low, not standing on its bowed bars').toBeLessThan(3)
     pack.dispose()
   })
 })

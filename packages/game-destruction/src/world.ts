@@ -290,6 +290,10 @@ const BONDED_REMNANT = 0.25
 const EDGE_REACH = 1.5
 /** Metres a bar of an exposed cage bows out of the part's plane at full overload (stress 1.5 and up), per metre of bar. */
 const BAR_BOW = 0.08
+/** Energy ratio (kinetic over elastic at yield) under which a bar a blast pushes springs back straight (N. Jones, Structural Impact, 1989: rigid-plastic holds above ~3). */
+const BAR_BOW_ENERGY_RATIO = 3
+/** Metres of a bowed bar drawn straight: the bend shows as a chain of pieces this long. */
+const BOW_STEP = 0.04
 /** Metres of a joint one bullet shakes loose: a joint longer than this takes only its share of the wear. */
 const BULLET_JOINT_SPAN = 0.3
 /** Metres a part has to go down for the ground loss to report it again (a `subside` event). */
@@ -1225,8 +1229,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const b = j.bears
     if (!b) return -1
     const k = b === true ? (j.ia === r ? j.ib : j.ia) : b === 'a_on_b' ? (j.ia === r ? j.ib : -1) : j.ib === r ? j.ia : -1
-    if (k < 0 || j.spec.kind !== 'tie') return k
-    return partXf(o, o.parts[k]).c[1] > partXf(o, o.parts[r]).c[1] + 1e-6 ? k : -1
+    if (k >= 0) return j.spec.kind !== 'tie' || partXf(o, o.parts[k]).c[1] > partXf(o, o.parts[r]).c[1] + 1e-6 ? k : -1
+    // a standing reinforced member cast into the reinforced part over it (a pillar into its ring beam, `rebar`) hangs from it by its bars when what it stood on is
+    // gone: its bars run up into that part, anchored there, and pull (NBR 6118 9.4.2.4; 4 bars of 10 mm hold some 150 kN). The stretch of a pillar over a cut stays
+    // on the beam. A beam's bars run along it, not up into the slab over it: a beam does not hang from its slab.
+    const other = j.ia === r ? j.ib : j.ia
+    const p = o.parts[r]!
+    if (j.spec.kind !== 'rebar' || !p.spec.reinforcement || !o.parts[other]!.spec.reinforcement || !isMember(memberDims(p), p.spec.structure?.role)) return -1
+    if (Math.abs(rotateVec(p.q, alongAt(alongOf(p), 1))[1]) < 0.9) return -1
+    return partXf(o, o.parts[other]).c[1] > partXf(o, p).c[1] + 1e-6 ? other : -1
   }
 
   // -------------------------------------------------------------------------------------------------------------------------------------------
@@ -5092,6 +5103,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         bars = tearBarsByDisc(bars, { u, v, thin: p.thin }, [tc[u], tc[v]], torn.radius, torn.side * TORN_BAR_CURL)
       }
     }
+    // the stretches a charge bowed are drawn bowed (`barBow`): the bar the world buckles is the bar on screen (CLAUDE.md §17)
+    bars = blastBowed(o, p, bars, r.diameter)
     const bow = bowed ? clamp(((p.st.stress ?? 0) - 1) / 0.5, 0, 1) : 0
     if (bow > 0) bars = bars.flatMap((bar, i) => bendBar(bar, p.thin, bow * BAR_BOW, i))
     // a member's stirrups show where its concrete went, around the bars they hold
@@ -5104,6 +5117,38 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       } else for (const box of [...(p.st.chipped ?? []), ...(p.rt.bared ?? [])]) bars.push(...clipBarsToVolume(stirrups, box.center, box.size))
     }
     emit({ ...base(o, src), type: 'expose', part: p.spec.id, bars: worldBars(o, p, belowCut(p, bars)) })
+  }
+
+  /**
+   * The bars of `p` (part frame) bent where a charge bowed them (`barBow`): a piece of bar in a bowed stretch is cut in lengths of `BOW_STEP` and each point moved across
+   * the bar by the clamped bar's lasting shape, W·(1 + cos 2πs/L)/2 the way the blast pushed it.
+   */
+  const blastBowed = (o: ObjRT, p: PartRT, bars: Array<[Vec3, Vec3]>, diameter: number): Array<[Vec3, Vec3]> => {
+    const bows = p.rt.barBow
+    if (!bows?.length) return bars
+    const inv = quat.conjugate(p.q)
+    const local = bows.map((b) => ({ base: toLocal(p.pos, p.q, b.base), axis: rotateVec(inv, b.axis), push: rotateVec(inv, b.push), span: b.span, bow: b.bow }))
+    const shift = (x: Vec3): Vec3 => {
+      let out = x
+      for (const b of local) {
+        const off = vec.sub(x, b.base)
+        const s = vec.dot(off, b.axis)
+        if (Math.abs(s) >= b.span / 2 || vec.length(vec.madd(off, b.axis, -s)) > diameter) continue
+        out = vec.madd(out, b.push, (b.bow * (1 + Math.cos((2 * Math.PI * s) / b.span))) / 2)
+      }
+      return out
+    }
+    return bars.flatMap(([a, b]): Array<[Vec3, Vec3]> => {
+      const length = vec.distance(a, b)
+      const touched = local.some((w) => {
+        const sa = vec.dot(vec.sub(a, w.base), w.axis), sb = vec.dot(vec.sub(b, w.base), w.axis)
+        return Math.min(sa, sb) < w.span / 2 && Math.max(sa, sb) > -w.span / 2 && vec.length(vec.madd(vec.sub(a, w.base), w.axis, -sa)) <= diameter
+      })
+      if (!touched) return [[a, b]]
+      const n = Math.max(1, Math.ceil(length / BOW_STEP))
+      const points = Array.from({ length: n + 1 }, (_, k) => shift(vec.add(a, vec.scale(vec.sub(b, a), k / n))))
+      return points.slice(1).map((q, k) => [points[k]!, q])
+    })
   }
 
   /** The bars (part space) as far as they still stand: up to the cut through the member whose last bar went (`PartRuntime.cutThrough`), all of them while it has none. */
@@ -5566,7 +5611,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     bars.forEach(([a], i) => {
       if (cut.includes(i)) return
       const bare = bareAcross(o, p, a, across)
-      const bow = p.rt.barBow?.[i] ?? 0
+      const bow = bowAt(o, p, a, r.diameter)
       sway += barHolds(r.diameter, bare, BAR_SWAY_K, fy, elastic, bow)
       const at = a.reduce((sum, x, k) => (k === along ? sum : sum + x * lean[k]!), 0)
       const pressed = barHolds(r.diameter, bare, BAR_BUCKLING_K, fy, elastic, bow)
@@ -5604,6 +5649,30 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const sum = fy + (1 + (8 * bow) / diameter) * euler
     const perry = (sum - Math.sqrt(Math.max(0, sum * sum - 4 * fy * euler))) / 2
     return area * Math.min(fy, stress, perry)
+  }
+
+  /**
+   * Metres the bar of `p` at `bar` (part frame) is bowed where it crosses the cut its hinge is at (`barBow`): the bow of each stretch of that bar a charge bent that
+   * reaches the cut, as the clamped bar's lasting shape W·(1 + cos 2πs/L)/2, `s` from the stretch's middle (the cut anywhere when it has no hinge yet).
+   */
+  const bowAt = (o: ObjRT, p: PartRT, bar: Vec3, diameter: number): number => {
+    const bows = p.rt.barBow
+    if (!bows?.length) return 0
+    const start = vec.add(p.pos, rotateVec(p.q, bar))
+    const at = p.rt.hinges?.[0]?.point
+    let sum = 0
+    for (const b of bows) {
+      const off = vec.sub(start, b.base)
+      const s = vec.dot(off, b.axis)
+      if (vec.length(vec.madd(off, b.axis, -s)) > diameter) continue
+      if (!at) {
+        sum += b.bow
+        continue
+      }
+      const along = vec.dot(vec.sub(at, b.base), b.axis)
+      if (Math.abs(along) < b.span / 2) sum += (b.bow * (1 + Math.cos((2 * Math.PI * along) / b.span))) / 2
+    }
+    return sum
   }
 
   /** The joints a cut through `p` gave at (its hinges'): the bars cross them into the part on the other side. */
@@ -6039,7 +6108,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (qChips) q.rt.chips = qChips
     // one cage across the cut: a bar cut through is cut for both sides
     q.rt.severedBars = p.rt.severedBars ??= []
-    q.rt.barBow = p.rt.barBow ??= {}
+    q.rt.barBow = p.rt.barBow ??= []
     const st = before.st
     const nearCells = cellsOf(false, nearMid)
     st.mass -= q.st.mass
@@ -6898,13 +6967,18 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /**
    * Metres a bar of `diameter` bared `bare` metres between the concrete either side is left bowed by a blast's reflected impulse `impulse` (Pa·s) on it: the impulse on
    * its face (`impulse·d` a metre) sets it moving at V₀ = 4·i/(ρ·π·d), and a beam clamped at both ends, rigid-plastic, takes that up bending and stretching to a lasting
-   * deflection W = H·(√(1 + 3λ/4) − 1)/2, λ = ρ·V₀²·L²/(σ₀·H²), L half the span and H its depth (N. Jones, Structural Impact, Cambridge 1989, ch. 7: the fully clamped
-   * beam under a uniform impulsive velocity, membrane forces taken in). A 10 mm bar bared 1 m a span off a 0.76 kg charge bows some 3 cm.
+   * deflection W = H·(√(1 + 3λ/4) − 1)/2, λ = m·V₀²·L²/(M₀·H), L half the span, H its depth, m its mass a metre and M₀ its plastic moment (N. Jones, Structural Impact,
+   * Cambridge 1989, ch. 7: the fully clamped beam under a uniform impulsive velocity, membrane forces taken in). For a round bar m = ρπd²/4, M₀ = σ₀d³/6 and H = d, so
+   * λ = (3π/2)·ρ·V₀²·L²/(σ₀·d²). The rigid-plastic answer holds only when the blow brings far more energy than the bar stores springing back (Jones, ch. 1 and 3: the
+   * energy ratio E_r = K/U_e above about 3, U_e = σ₀²/(2E) a cubic metre); short of it the bar mostly springs back straight and keeps no bow. A 10 mm bar bared 1 m a span
+   * off a 0.76 kg charge (V₀ ≈ 44 m/s, E_r ≈ 12) bows some 8 cm.
    */
-  const barBowOf = (impulse: number, bare: number, diameter: number, fy: number, density: number): number => {
+  const barBowOf = (impulse: number, bare: number, diameter: number, fy: number, elastic: number, density: number): number => {
     if (!(impulse > 0) || bare <= 0) return 0
     const speed = (4 * impulse) / (density * Math.PI * diameter)
-    const lambda = (density * speed * speed * (bare / 2) ** 2) / (fy * diameter * diameter)
+    // kinetic energy of the bar over what it stores elastic at yield, both a cubic metre: ½ρV₀² against σ₀²/(2E)
+    if ((density * speed * speed * elastic) / (fy * fy) < BAR_BOW_ENERGY_RATIO) return 0
+    const lambda = (1.5 * Math.PI * density * speed * speed * (bare / 2) ** 2) / (fy * diameter * diameter)
     return (diameter * (Math.sqrt(1 + (3 * lambda) / 4) - 1)) / 2
   }
 
@@ -6926,28 +7000,39 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const steel = materials.get(r.material)
     const fy = (steel?.bending?.yieldMPa ?? STEEL_YIELD_MPA) * 1e6
     const density = steel?.density ?? STEEL_DENSITY
-    const across = hingeJoints(o, p)
+    const elastic = (steel?.bending?.elasticGPa ?? STEEL_ELASTIC_GPA) * 1e9
+    const across = hingeJoints(o, hingeHolder(o, p))
     barsOf(p, r.spacing).forEach(([a, b], i) => {
       if (cut.includes(i)) return
       const ab = vec.sub(b, a)
       const s = clamp(vec.dot(vec.sub(at, a), ab) / Math.max(1e-9, vec.dot(ab, ab)), 0, 1)
-      const distance = vec.distance(at, vec.madd(a, ab, s))
+      const near = vec.madd(a, ab, s)
+      const distance = vec.distance(at, near)
       if (distance > reach) {
-        const bow = barBowOf(blastImpulse(tnt, distance, flexure), bareAcross(o, p, a, across), r.diameter, fy, density)
-        if (bow > 0) (p.rt.barBow ??= {})[i] = (p.rt.barBow?.[i] ?? 0) + bow
+        const span = bareAcross(o, p, a, across)
+        const bow = barBowOf(blastImpulse(tnt, distance, flexure), span, r.diameter, fy, elastic, density)
+        if (bow <= 0) return
+        // the stretch bowed is the bare span about the point of the bar nearest the charge, pushed away from it across the bar (object frame)
+        const axis = rotateVec(p.q, vec.normalize(ab))
+        const off = rotateVec(p.q, vec.sub(near, at))
+        const push = vec.madd(off, axis, -vec.dot(off, axis))
+        const side = vec.length(push)
+        if (side < 1e-9) return
+        ;(p.rt.barBow ??= []).push({ base: vec.add(p.pos, rotateVec(p.q, near)), axis, push: vec.scale(push, 1 / side), span, bow })
         return
       }
       cut.push(i)
       severed++
     })
     if (severed > 0) markDamaged(p)
-    // the blast bared the bars further too: what they hold is measured again
-    const hinge = p.rt.hinges?.[0]
+    // the blast bared the bars further too: what they hold is measured again, on the side that holds the hinge (the bars are one set across a cut, `partAtCut`)
+    const hinged = hingeHolder(o, p)
+    const hinge = hinged.rt.hinges?.[0]
     if (!hinge) return
-    const moment = barsMoment(o, p)
+    const moment = barsMoment(o, hinged)
     if (moment === hinge.moment) return
-    reyield(o, p, moment, src)
-    if (moment <= 0) dropAboveCut(o, p, charge, src)
+    reyield(o, hinged, moment, src)
+    if (moment <= 0) dropAboveCut(o, hinged, charge, src)
   }
 
   /** The charge whose blast is opening a part now (`blastPart`): the opening it makes tears the steel as near as it is. */

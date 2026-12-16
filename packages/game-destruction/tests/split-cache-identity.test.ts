@@ -123,7 +123,9 @@ describe('split caches: the same world as measuring everything again', () => {
     // when the cover of a block a round breaks off (outside the stirrups) came to leave the band's section, not only the craters in it (`wearMember`); and again when
     // a member cut through came to break along a ragged face, a share of the blocks of the bands either side of the cut going with it (`breakRagged`); and again when
     // a member cut through came to part in two at the cut, the side above a new part of the object, instead of letting go at the seam it was cast in (`partAtCut`); and again
-    // when the band the cut opened came to stay with the side that stands (`partAtCut`), and the bars a charge bares and does not cut to bow (`barBowOf`, Perry-Robertson)
-    expect(hash).toBe('d067ada655937770c9404d977ca408f466e900d02c181eb7c1533ca96513b8d0')
+    // when the band the cut opened came to stay with the side that stands (`partAtCut`), and the bars a charge bares and does not cut to bow (`barBowOf`, Perry-Robertson);
+    // and again when the bow came to take Jones's λ for a round bar (m·V₀²·L²/(M₀·H), 3π/2 of the old one), to need the blow to bring three times what the bar stores
+    // elastic (energy ratio), and to count only across a cut inside the stretch it bowed
+    expect(hash).toBe('68e29e83820d6d421e65ffcdf03abc3da87b5e75a09cc4a59843a3e8d953881f')
   })
 })
