@@ -48,6 +48,8 @@ const BODIES = pure.interaction.representativeBodies(GRID_ROW.map((body) => ({ i
  *   goes only as far as its joints' ranges (`dodgeReachOf`), so the duck under a hook of a taller attacker stays in the fist's way, and an untrained body moves at its reaction
  *   (no anticipation), still on the line as the fist comes.
  * - balance and foot: the stagger's steps and the deep duck past what the leg solve holds.
+ * After main's tapered arm capsule and crouch/roll stances (#907, #908, merged 2026-12-16) nine duels fell and are lowered here; six rose (fingers of the
+ * attacker's fist into the defender's arm around the contact, the guard's elbows), measured and left at their old numbers: they fail until a fix brings them back.
  * Lower each when a fix removes some; never raise it.
  */
 const DEBT: Readonly<Record<string, number>> = {
@@ -55,20 +57,20 @@ const DEBT: Readonly<Record<string, number>> = {
   handshake: 2,
   embrace: 82,
   conversation: 0,
-  'duel.jab.receive': 92,
-  'duel.jab.block': 71,
-  'duel.jab.dodge': 66,
-  'duel.punch_right.receive': 57,
+  'duel.jab.receive': 87,
+  'duel.jab.block': 62,
+  'duel.jab.dodge': 58,
+  'duel.punch_right.receive': 55,
   'duel.punch_right.block': 11,
-  'duel.punch_right.dodge': 36,
+  'duel.punch_right.dodge': 24,
   'duel.hook.receive': 108,
   'duel.hook.block': 89,
-  'duel.hook.dodge': 342,
+  'duel.hook.dodge': 301,
   'duel.uppercut.receive': 78,
   'duel.uppercut.block': 51,
-  'duel.uppercut.dodge': 6,
-  'duel.shove_two_hands.receive': 201,
-  'duel.shove_two_hands.block': 250,
+  'duel.uppercut.dodge': 5,
+  'duel.shove_two_hands.receive': 165,
+  'duel.shove_two_hands.block': 147,
   'duel.shove_two_hands.dodge': 43,
 }
 
