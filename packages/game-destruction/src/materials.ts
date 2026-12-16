@@ -117,8 +117,8 @@ export const partCapacity = (part: PartSpec, material: MaterialDef, options: { m
   const d = shapeDims(part.shape).sort((a, b) => a - b)
   const role = part.structure?.role
   const sh = shapeDims(part.shape)
-  // a member cast as a tube (a spun pole) carries on the ring of its wall, not on the bore
-  const ring = ringSectionOf(part.shape, part.thickness)
+  // a member cast as a tube (a spun pole: reinforced, cast in blocks) carries on the ring of its wall, not on the bore
+  const ring = part.reinforcement && part.units ? ringSectionOf(part.shape, part.thickness) : undefined
   const section = ring ? ringArea(ring) : role === 'wall' || role === 'partition' ? Math.min(sh[0], sh[2]) * Math.max(sh[0], sh[2]) : role === 'slab' ? d[0] * d[2] : d[0] * d[1]
   const foundation = role === 'foundation' ? 10 : 1
   const strength = material.strength

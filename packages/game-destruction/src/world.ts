@@ -636,11 +636,14 @@ const lineToSegment = (o: Vec3, d: Vec3, a: Vec3, b: Vec3): { point: Vec3; dista
   return { point, distance: vec.distance(point, vec.madd(o, d, t)) }
 }
 
-/** The wall of a part cast as a tube round its axis (`RingSection`: a spun concrete pole), remembered by the spec; undefined for a solid part. */
+/**
+ * The wall of a part cast as a tube round its axis (`RingSection`: a spun concrete pole, reinforced and cast in blocks), remembered by the spec; undefined for a solid part
+ * and for any other hollow cylinder (a tank, a pipe: a shell, as before).
+ */
 const ringsBySpec = new WeakMap<PartSpec, RingSection | null>()
 const ringOf = (p: PartRT): RingSection | undefined => {
   let ring = ringsBySpec.get(p.spec)
-  if (ring === undefined) ringsBySpec.set(p.spec, (ring = ringSectionOf(p.spec.shape, p.spec.thickness) ?? null))
+  if (ring === undefined) ringsBySpec.set(p.spec, (ring = (p.spec.reinforcement && p.spec.units ? ringSectionOf(p.spec.shape, p.spec.thickness) : undefined) ?? null))
   return ring ?? undefined
 }
 
