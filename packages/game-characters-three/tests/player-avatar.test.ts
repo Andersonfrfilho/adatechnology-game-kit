@@ -37,8 +37,8 @@ describe('createPlayerAvatar', () => {
   it('crouch bends the knees as the shader does (1.9) and lowers the hip by 0.35', () => {
     const avatar = createPlayerAvatar(THREE, { cascade: false })
     avatar.update(1 / 60, { speed: 0, crouch: true })
-    expect(avatar.rig.legs[0]!.kn.rotation.x).toBeCloseTo(1.9, 5)
-    expect(avatar.rig.legs[0]!.g.rotation.x).toBeCloseTo(-0.95, 5)
+    expect(avatar.rig.legR.kn.rotation.x).toBeCloseTo(1.9, 5)
+    expect(avatar.rig.legR.g.rotation.x).toBeCloseTo(-0.95, 5)
     expect(avatar.rig.upper.rotation.x).toBeCloseTo(0.25, 5)
     expect(avatar.rig.fig.position.y - avatar.rig.dropBase).toBeCloseTo(-0.35, 5)
   })
@@ -49,18 +49,18 @@ describe('createPlayerAvatar', () => {
       const avatar = createPlayerAvatar(THREE, { cascade: false })
       avatar.play(clipOf(id))
       run(avatar, 0.2, { speed: 0, crouch: true })
-      expect(avatar.rig.legs[0]!.kn.rotation.x).toBeCloseTo(1.9, 5)
+      expect(avatar.rig.legR.kn.rotation.x).toBeCloseTo(1.9, 5)
       expect(avatar.rig.fig.position.y - avatar.rig.dropBase).toBeCloseTo(-0.35, 5)
     }
     const kicking = createPlayerAvatar(THREE, { cascade: false })
     kicking.play(clipOf('front_kick'))
     run(kicking, 0.3, { speed: 0, crouch: true })
-    expect(kicking.rig.legs[0]!.kn.rotation.x).not.toBeCloseTo(1.9, 1)
+    expect(kicking.rig.legR.kn.rotation.x).not.toBeCloseTo(1.9, 1)
   })
 
   /** The thigh's own meshes (the shin hangs from it and is left out): what rests on the cushion. */
   const thighBox = (avatar: ReturnType<typeof createPlayerAvatar>): THREE.Box3 => {
-    const leg = avatar.rig.legs[0]!
+    const leg = avatar.rig.legR
     const thigh = leg.g as unknown as THREE.Object3D
     const knee = leg.kn as unknown as THREE.Object3D
     const box = new THREE.Box3()
@@ -78,7 +78,7 @@ describe('createPlayerAvatar', () => {
     const standing = new THREE.Box3().setFromObject(avatar.root)
     run(avatar, 0.2, { seat: { pose: 'sit', surface: 0.48 } })
     const box = new THREE.Box3().setFromObject(avatar.root)
-    expect(avatar.rig.legs[0]!.g.rotation.x).toBeCloseTo(-1.5, 5)
+    expect(avatar.rig.legR.g.rotation.x).toBeCloseTo(-1.5, 5)
     // the underside of the thigh is on the cushion: not sunk into it, not floating over it
     expect(thighBox(avatar).min.y).toBeGreaterThan(0.48 - 0.005)
     expect(thighBox(avatar).min.y).toBeLessThan(0.48 + 0.02)
@@ -135,10 +135,10 @@ describe('createPlayerAvatar', () => {
   it('armed: both arms follow the aim', () => {
     const avatar = createPlayerAvatar(THREE, { cascade: false })
     avatar.update(1 / 60, { armed: true, pitch: -1 })
-    const low = avatar.rig.arms[1]!.g.rotation.x
+    const low = avatar.rig.armR.g.rotation.x
     avatar.update(1 / 60, { armed: true, pitch: 1.5 })
-    expect(avatar.rig.arms[1]!.g.rotation.x).toBeGreaterThan(low)
-    expect(avatar.rig.arms[1]!.g.rotation.z).toBeCloseTo(0.29, 5)
+    expect(avatar.rig.armR.g.rotation.x).toBeGreaterThan(low)
+    expect(avatar.rig.armR.g.rotation.z).toBeCloseTo(0.29, 5)
   })
 
   describe('play', () => {
@@ -147,8 +147,8 @@ describe('createPlayerAvatar', () => {
       duration: 1,
       channels: 'upper',
       keys: [
-        { t: 0, pose: { armR: -2, armL: -2, elbR: -1, legL: 1.2, kneeL: 1.2 } },
-        { t: 1, pose: { armR: -2, armL: -2, elbR: -1, legL: 1.2, kneeL: 1.2 } },
+        { t: 0, pose: { armL: -2, armR: -2, elbL: -1, legR: 1.2, kneeR: 1.2 } },
+        { t: 1, pose: { armL: -2, armR: -2, elbL: -1, legR: 1.2, kneeR: 1.2 } },
       ],
       events: [{ t: 0.5, type: 'impact' }],
     }
@@ -160,7 +160,7 @@ describe('createPlayerAvatar', () => {
       run(plain, 0.6, { speed: 3 })
       run(clipped, 0.6, { speed: 3 })
       expect(clipped.playing).toBe('raise')
-      expect(clipped.rig.arms[0]!.g.rotation.x).toBeCloseTo(-2, 5)
+      expect(clipped.rig.armL.g.rotation.x).toBeCloseTo(-2, 5)
       expect(Math.abs(arms(clipped)[0]! - arms(plain)[0]!)).toBeGreaterThan(0.5)
       expect(legs(clipped)).toEqual(legs(plain))
     })
@@ -169,7 +169,7 @@ describe('createPlayerAvatar', () => {
       const avatar = createPlayerAvatar(THREE, { cascade: false })
       avatar.play({ ...clip, channels: 'full' })
       run(avatar, 0.6, { speed: 3 })
-      expect(avatar.rig.legs[0]!.g.rotation.x).toBeCloseTo(1.2, 5)
+      expect(avatar.rig.legR.g.rotation.x).toBeCloseTo(1.2, 5)
     })
 
     it('fires each event once, to onEvent and to on(event), and ends by itself', () => {
@@ -199,22 +199,22 @@ describe('createPlayerAvatar', () => {
   it('has a hand socket under the weapon arm (-x) and one under the other, with articulated fingers in third person', () => {
     const avatar = createPlayerAvatar(THREE, { cascade: false })
     const right = avatar.hand('R')
-    expect(right.parent).toBe(avatar.rig.arms[1]!.el)
-    expect(avatar.hand('L').parent).toBe(avatar.rig.arms[0]!.el)
+    expect(right.parent).toBe(avatar.rig.armR.el)
+    expect(avatar.hand('L').parent).toBe(avatar.rig.armL.el)
     expect(right.position.y).toBeCloseTo(-0.33, 5)
-    const handGroupR = (avatar.rig.arms[1]!.el as unknown as THREE.Object3D).getObjectByName('hand_group_R')
-    const handGroupL = (avatar.rig.arms[0]!.el as unknown as THREE.Object3D).getObjectByName('hand_group_L')
+    const handGroupR = (avatar.rig.armR.el as unknown as THREE.Object3D).getObjectByName('hand_group_R')
+    const handGroupL = (avatar.rig.armL.el as unknown as THREE.Object3D).getObjectByName('hand_group_L')
     expect(handGroupR).toBeDefined()
     expect(handGroupL).toBeDefined()
     expect(handGroupR!.children.length).toBeGreaterThanOrEqual(6) // palm + 4 fingers + thumb
 
     // holding raises the right arm and curls the fingers; drinking brings the right hand toward the mouth and tilts the head back
     avatar.update(1 / 60, { speed: 0 })
-    const idleArmL = avatar.rig.arms[1]!.g.rotation.x
-    const idleElbL = avatar.rig.arms[1]!.el.rotation.x
+    const idleArmL = avatar.rig.armR.g.rotation.x
+    const idleElbL = avatar.rig.armR.el.rotation.x
     avatar.update(1 / 60, { speed: 0, holding: true })
-    const holdArmL = avatar.rig.arms[1]!.g.rotation.x
-    const holdElbL = avatar.rig.arms[1]!.el.rotation.x
+    const holdArmL = avatar.rig.armR.g.rotation.x
+    const holdElbL = avatar.rig.armR.el.rotation.x
     expect(holdArmL).toBeLessThan(idleArmL - 0.3)
     expect(holdElbL).toBeLessThan(idleElbL - 0.5)
 
@@ -223,8 +223,8 @@ describe('createPlayerAvatar', () => {
       holding: true,
       itemUse: { id: 'drink', position: [0, 0.02, -0.2], rotation: [-1.22, 0, 0] },
     })
-    expect(avatar.rig.arms[1]!.g.rotation.x).toBeLessThan(holdArmL - 0.8)
-    expect(avatar.rig.arms[1]!.g.rotation.z).toBeGreaterThan(0.5)
+    expect(avatar.rig.armR.g.rotation.x).toBeLessThan(holdArmL - 0.8)
+    expect(avatar.rig.armR.g.rotation.z).toBeGreaterThan(0.5)
     expect(avatar.rig.headG.rotation.x).toBeLessThan(-0.15)
   })
 
@@ -234,11 +234,11 @@ describe('createPlayerAvatar', () => {
     right.update(1 / 60, { speed: 0, holding: true, itemUse: eating })
     const left = createPlayerAvatar(THREE, { cascade: false })
     left.update(1 / 60, { speed: 0, holding: true, itemUse: { ...eating, hand: 'L' } })
-    // arms[1] is the puppet's right arm, arms[0] the left one
-    expect(left.rig.arms[0]!.g.rotation.x).toBeCloseTo(right.rig.arms[1]!.g.rotation.x, 5)
-    expect(left.rig.arms[0]!.g.rotation.z).toBeCloseTo(-right.rig.arms[1]!.g.rotation.z, 5)
-    expect(left.rig.arms[0]!.el.rotation.x).toBeCloseTo(right.rig.arms[1]!.el.rotation.x, 5)
-    expect(Math.abs(left.rig.arms[1]!.g.rotation.x)).toBeLessThan(0.1)
+    // `armR` is the puppet's right arm, `armL` the left one
+    expect(left.rig.armL.g.rotation.x).toBeCloseTo(right.rig.armR.g.rotation.x, 5)
+    expect(left.rig.armL.g.rotation.z).toBeCloseTo(-right.rig.armR.g.rotation.z, 5)
+    expect(left.rig.armL.el.rotation.x).toBeCloseTo(right.rig.armR.el.rotation.x, 5)
+    expect(Math.abs(left.rig.armR.g.rotation.x)).toBeLessThan(0.1)
     const mouth = right.hand('R').getWorldPosition(new THREE.Vector3())
     const raised = left.hand('L').getWorldPosition(new THREE.Vector3())
     expect(raised.y).toBeCloseTo(mouth.y, 1)
@@ -249,13 +249,13 @@ describe('createPlayerAvatar', () => {
     const avatar = createPlayerAvatar(THREE, { cascade: false })
     avatar.update(1 / 60, { speed: 0 })
     // arms hang down at rest (close to 0 rad)
-    expect(Math.abs(avatar.rig.arms[0]!.g.rotation.x)).toBeLessThan(0.1)
-    expect(Math.abs(avatar.rig.arms[1]!.g.rotation.x)).toBeLessThan(0.1)
+    expect(Math.abs(avatar.rig.armL.g.rotation.x)).toBeLessThan(0.1)
+    expect(Math.abs(avatar.rig.armR.g.rotation.x)).toBeLessThan(0.1)
     // walking arms swing gently beside the hips, staying within [-0.38, 0.38] rad
     for (let i = 0; i < 60; i++) {
       avatar.update(1 / 60, { speed: 3 })
-      expect(Math.abs(avatar.rig.arms[0]!.g.rotation.x)).toBeLessThan(0.38)
-      expect(Math.abs(avatar.rig.arms[1]!.g.rotation.x)).toBeLessThan(0.38)
+      expect(Math.abs(avatar.rig.armL.g.rotation.x)).toBeLessThan(0.38)
+      expect(Math.abs(avatar.rig.armR.g.rotation.x)).toBeLessThan(0.38)
     }
   })
 
@@ -263,18 +263,18 @@ describe('createPlayerAvatar', () => {
     const avatar = createPlayerAvatar(THREE, { cascade: false })
     run(avatar, 0.5, { speed: 5, running: true })
     expect(avatar.rig.upper.rotation.x).toBeGreaterThan(0.1) // forward torso lean
-    expect(avatar.rig.arms[0]!.el.rotation.x).toBeLessThan(-0.8) // bent elbow
-    expect(avatar.rig.arms[1]!.el.rotation.x).toBeLessThan(-0.8) // bent elbow
+    expect(avatar.rig.armL.el.rotation.x).toBeLessThan(-0.8) // bent elbow
+    expect(avatar.rig.armR.el.rotation.x).toBeLessThan(-0.8) // bent elbow
   })
 
   it('disarming returns arm z rotations to the rest carrying angle to clear the hips', () => {
     const avatar = createPlayerAvatar(THREE, { cascade: false })
     avatar.update(1 / 60, { armed: true })
-    expect(avatar.rig.arms[0]!.g.rotation.z).toBeCloseTo(-0.47, 2)
-    expect(avatar.rig.arms[1]!.g.rotation.z).toBeCloseTo(0.29, 2)
+    expect(avatar.rig.armL.g.rotation.z).toBeCloseTo(-0.47, 2)
+    expect(avatar.rig.armR.g.rotation.z).toBeCloseTo(0.29, 2)
     avatar.update(1 / 60, { armed: false })
-    expect(avatar.rig.arms[0]!.g.rotation.z).toBeCloseTo(0.18, 2)
-    expect(avatar.rig.arms[1]!.g.rotation.z).toBeCloseTo(-0.18, 2)
+    expect(avatar.rig.armL.g.rotation.z).toBeCloseTo(0.18, 2)
+    expect(avatar.rig.armR.g.rotation.z).toBeCloseTo(-0.18, 2)
   })
 
   it('takes a spec override', () => {

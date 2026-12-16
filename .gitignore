@@ -16,6 +16,9 @@ examples/audio-test-area/shots/body-reel/
 # contact sheets of the six catalogue areas (tools/check-area/contact-sheet.mjs): the PNGs and the pixel check are rewritten by every run (and by the nightly), only shots/index.json is kept
 examples/animals-test-area/shots/*.png
 examples/characters-test-area/shots/*.png
+# the interaction prints of the mannequin area (examples/characters-test-area/interactions.mjs): rewritten by every run, only their index.json is kept
+examples/characters-test-area/shots/interactions/*.png
+examples/characters-test-area/shots/ground/*.png
 examples/urban-test-area/shots/*.png
 examples/vegetation-test-area/shots/*.png
 examples/vehicles-test-area/shots/*.png
@@ -60,3 +63,6 @@ examples/vehicles-test-area/shots/phase0-sanity.json
 
 # prints of the reference district (pnpm check:district): rewritten by every run
 examples/reference-district/shots/
+examples/characters-test-area/shots/mannequin/
+examples/characters-test-area/shots/mannequin-levels/
+examples/characters-test-area/shots/anatomy/

@@ -168,7 +168,7 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
     const spec = aliasedType ? HHP.drawHouseholdAssembly({ household: aliasedType.household, assembly: aliasedType.assembly, api: mesh.api }) : assemblies.draw(localeOf(loc), type, mesh.api)
     const res = mesh.finish(spec)
     for (const l of res.lights) l.removeFromParent()
-    const tagGroup = (/** @type {string} */ id, /** @type {string} */ material, /** @type {{ id: string; piece?: string; joint?: string }} */ tag) => {
+    const tagGroup = (/** @type {string} */ id, /** @type {string} */ material, /** @type {{ id: string; piece?: string; joint?: string; liquidDrainParts?: readonly string[] }} */ tag) => {
       const g = res.parts[id]
       if (!g) return
       g.name = id
@@ -180,11 +180,12 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
         o.name = id
         o.userData.destructionMaterial = material
         o.userData.destructionPart = id
+        if (o.userData.material === 'water' && tag.liquidDrainParts) o.userData.destructionDrainParts = tag.liquidDrainParts
         o.castShadow = o.userData.material !== 'glass' && o.userData.material !== 'emissive'
         o.receiveShadow = false
       })
     }
-    for (const p of a.pieces) tagGroup(p.id, p.material, { id: p.id, piece: p.key })
+    for (const p of a.pieces) tagGroup(p.id, p.material, { id: p.id, piece: p.key, ...(p.liquidDrainParts ? { liquidDrainParts: p.liquidDrainParts } : {}) })
     for (const m of a.movers) tagGroup(/** @type {string} */ (a.partIds.get(m.source.id)), m.material, { id: m.id, piece: m.tag.piece, joint: m.tag.joint })
     // the wires (a conduit run, the clothesline's cables) are the host's to draw: the kit's tubes, a wire that is a piece of its own tagged as that piece
     for (const wire of GT.wireMeshes(THREE, spec.wires)) {

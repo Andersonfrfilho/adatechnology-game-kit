@@ -4,6 +4,7 @@ import type { HairStyle, MoveBlend } from '@adatechnology/game-characters'
 import type { SourceHandle } from '@adatechnology/game-render-three'
 
 import type { THREE_NS } from '../three'
+import type { LimbPair, SideOfBody } from './limbs'
 
 /** A clothing or gear entry: its id and, for the ones that take it, a colour. */
 export type PersonExtra = readonly [id: string, color?: number, ...more: number[]]
@@ -54,7 +55,7 @@ export type ArmRig = {
   el: THREE_NS.Group
   hg: THREE_NS.Group
   mount: THREE_NS.Group
-  /** Side: 1 right, -1 left. */
+  /** Side: +1 at +x (the character's left), -1 at -x (its right). */
   s: number
   fingers: THREE_NS.Group[]
   th: THREE_NS.Group | null
@@ -64,6 +65,7 @@ export type ArmRig = {
   grip?: boolean
 }
 
+/** `s` as in `ArmRig`: +1 left (+x), -1 right (-x). */
 export type LegRig = { g: THREE_NS.Group; kn: THREE_NS.Group; s: number }
 
 /** One body segment a hit or a cut can reach. */
@@ -75,15 +77,16 @@ export type BodySegment = {
   state?: string
   r?: number
   flip?: number
-  arm?: number
-  leg?: number
+  /** The side of the limb a segment belongs to. */
+  arm?: SideOfBody
+  leg?: SideOfBody
   kind?: string
 }
 
 export type DogRig = { tail: THREE_NS.Group; dlegs: Array<{ lg: THREE_NS.Group; ph: number }> }
 
 /** A built survivor: the scene graph and the rig `pose` moves. */
-export type PersonCharacter = {
+export type PersonCharacter = LimbPair<ArmRig, LegRig> & {
   /** Lights the person's items took from the host's LightBudget (the flare); whoever removes the person releases them. */
   lightSources: SourceHandle[]
   mv: MoveBlend
@@ -92,7 +95,7 @@ export type PersonCharacter = {
   segs: Record<string, BodySegment>
   dmg: { leg: number; dead: number }
   pends: unknown[]
-  limp: [number, number]
+  limp: Record<SideOfBody, number>
   skirt: boolean
   root: THREE_NS.Group
   fig: THREE_NS.Group
@@ -121,12 +124,12 @@ export type BestCuts = {
   readonly head?: boolean
   readonly blown?: boolean
   readonly jaw?: boolean
-  readonly armR?: boolean
   readonly armL?: boolean
-  readonly dangleR?: boolean
+  readonly armR?: boolean
   readonly dangleL?: boolean
-  readonly shoulderR?: boolean
+  readonly dangleR?: boolean
   readonly shoulderL?: boolean
+  readonly shoulderR?: boolean
 }
 
 /** The pose and the look switches of a Bestiário type: the base pose (`BEST` `BASE`) and what a type changes. Angles in radians. */
@@ -134,14 +137,14 @@ export type BestPose = {
   s?: number
   bulk?: number
   lean?: number
-  armL?: number
   armR?: number
-  elbL?: number
+  armL?: number
   elbR?: number
-  legL?: number
+  elbL?: number
   legR?: number
-  kneeL?: number
+  legL?: number
   kneeR?: number
+  kneeL?: number
   headX?: number
   headZ?: number
   headFwd?: number

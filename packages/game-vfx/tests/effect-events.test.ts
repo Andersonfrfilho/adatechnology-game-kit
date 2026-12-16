@@ -17,14 +17,18 @@ describe('event effects', () => {
     expect(effectForEvent({ kind: 'explode' })).toBe('explosion')
     expect(effectForEvent({ kind: 'fracture', material: 'glass' })).toBe('glass_burst')
     expect(effectForEvent({ kind: 'fracture', material: 'wood' })).toBeUndefined()
+    // a round into metal (its hole, or the dish of a round that stops in it): the strike of a round into painted sheet, sparks off the reflected path and a flash
+    expect(effectForEvent({ kind: 'hole', material: 'metal' })).toBe('impact_bodywork')
+    expect(effectForEvent({ kind: 'dent', material: 'metal' })).toBe('impact_bodywork')
+    expect(effectForEvent({ kind: 'hole', material: 'masonry' })).toBeUndefined()
     expect(effectForEvent({ kind: 'nothing' })).toBeUndefined()
   })
 
   it('has a recipe, or an explosion of the catalogue, for every effect the map names', () => {
     const world = createVfx()
-    const names = [...EVENT_EFFECTS.map((effect) => effect.id), 'explosion']
+    const names = [...Object.keys(GAME_EFFECTS), 'explosion']
     const families = DEBRIS_EFFECT_FAMILIES.flatMap((family) => [`stage_crack_${family}`, `breach_dust_${family}`, `collapse_dust_${family}`])
-    for (const id of ['impact_concrete', 'impact_metal', 'impact_wood', 'impact_glass', 'impact_flesh', 'impact_water', ...families, 'rebar_expose', 'glass_burst']) {
+    for (const id of ['impact_concrete', 'impact_metal', 'impact_wood', 'impact_glass', 'impact_flesh', 'impact_water', ...families, 'rebar_expose', 'glass_burst', 'impact_bodywork']) {
       expect(names).toContain(id)
       expect(world.effectIds()).toContain(id)
     }

@@ -1,5 +1,6 @@
 import type { Vec3 } from '@adatechnology/game-interactables'
 import type { Ctx } from '../ctx'
+import typesJson from '../data/types.json'
 import { LATHE_FLAT, STAGGER, laundryDrum } from './drum'
 import { HANDLE, hingedDoor, plugged, shell } from '../parts'
 import { round3, shade } from '../util'
@@ -59,6 +60,16 @@ export function wallSwitch(c: Ctx): void {
 /** The padrão of a street with a utility network (variant `network`): a slim square concrete post and the drop's bracket on its street face (-z). */
 const NETWORK_POST = { half: 0.07, anchor: 5.7, bracket: 0.06 } as const
 
+const DROP_SPAN = {
+  aluminium: { material: 'aluminium' as const, section: 2e-5 },
+  copper: { material: 'copper' as const, section: 8e-6 },
+} as const
+
+const DEFAULT_HEIGHT: Readonly<Record<'service_entrance' | 'service_mast', number>> = {
+  service_entrance: typesJson.find((t) => t.id === 'service_entrance')!.h,
+  service_mast: typesJson.find((t) => t.id === 'service_mast')!.h,
+}
+
 function networkPost(c: Ctx): void {
   const { h } = c
   const { half, anchor, bracket } = NETWORK_POST
@@ -101,7 +112,7 @@ export function serviceEntrance(c: Ctx): void {
       gp.push([round3(g0[0] + (gh[0] - g0[0]) * t), round3(g0[1] + (gh[1] - g0[1]) * t - (c.M.sag ?? 0.5) * 4 * t * (1 - t)), round3(g0[2] + (gh[2] - g0[2]) * t)])
     }
     // a pair of 4 mm² copper conductors twisted off a roll
-    c.add('wires', { id: 'drop', kind: 'drop', radius: 0.006, points: gp, span: { material: 'copper', section: 8e-6 } })
+    c.add('wires', { id: 'drop', kind: 'drop', radius: 0.006, points: gp, span: { ...DROP_SPAN.copper } })
     c.add('wires', { id: 'hook', kind: 'cable', radius: 0.004, points: [[0.22, round3(ay + 0.17), 0], [0.12, round3(ay + 0.06), 0.05], [round3(g0[0]), round3(g0[1]), 0]] })
     c.spec.colliders = []
     c.collider('pole', -0.15, 0, -0.15, 0.15, h, 0.15)
@@ -144,7 +155,7 @@ export function serviceEntrance(c: Ctx): void {
     pts.push([round3(A[0] + (house[0] - A[0]) * t), round3(A[1] + (house[1] - A[1]) * t - sag * 4 * t * (1 - t)), round3(A[2] + (house[2] - A[2]) * t)])
   }
   // the utility's multiplexed drop: aluminium conductors of 2 x 10 mm² (about 3.4 kN to break)
-  c.add('wires', { id: 'drop', kind: 'drop', radius: 0.008, points: pts, span: { material: 'aluminium', section: 2e-5 } })
+  c.add('wires', { id: 'drop', kind: 'drop', radius: 0.008, points: pts, span: { ...DROP_SPAN.aluminium } })
   c.add('wires', { id: 'riser', kind: 'conduit', radius: 0.014, points: [[0.05, my + 0.5, mz], [0.05, my + 0.7, 0.14], [0.05, round3(ay + 0.05), 0.115], [0, round3(A[1]), 0.0]] })
   c.add('wires', { id: 'earth', kind: 'cable', radius: 0.006, points: [[-0.1, my, mz], [-0.16, 0.9, 0.16], [-0.16, 0.05, 0.18]] })
   c.cyl('metal', -0.16, 0.001, 0.18, 0.01, 0.3, 0xb87333, 'cyl6') // earth rod
@@ -196,6 +207,43 @@ export function serviceMast(c: Ctx): void {
   c.spec.colliders = []
   const foot = points[0]!
   c.collider('mast', foot[0] - MAST.radius, foot[1], foot[2] - MAST.radius, foot[0] + MAST.radius, end[1], foot[2] + MAST.radius)
+}
+
+export type ServiceDropAnchorOptions = {
+  readonly variant?: string
+  readonly h?: number
+  readonly points?: readonly Vec3[]
+}
+
+export type ServiceDropAnchor = {
+  readonly anchor: Vec3
+  readonly material: 'aluminium' | 'copper'
+  readonly section: number
+}
+
+/** Local service-drop anchor point and conductor span metadata for `service_entrance` or `service_mast`. */
+export function serviceDropAnchorOf(
+  type: 'service_entrance' | 'service_mast',
+  options?: ServiceDropAnchorOptions,
+): ServiceDropAnchor {
+  if (type === 'service_mast') {
+    const h = options?.h ?? DEFAULT_HEIGHT.service_mast
+    const points = options?.points && options.points.length >= 2 ? options.points : mastAxis(h)
+    const end = points[points.length - 1]!
+    return { anchor: [end[0], end[1], end[2]], ...DROP_SPAN.aluminium }
+  }
+  if (options?.variant === 'network') {
+    return {
+      anchor: [0, NETWORK_POST.anchor, -NETWORK_POST.half - NETWORK_POST.bracket],
+      ...DROP_SPAN.aluminium,
+    }
+  }
+  const h = options?.h ?? DEFAULT_HEIGHT.service_entrance
+  const y = round3(h - 0.35 + 0.17)
+  if (options?.variant === 'gato') {
+    return { anchor: [0, y, 0], ...DROP_SPAN.copper }
+  }
+  return { anchor: [0, y, 0], ...DROP_SPAN.aluminium }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------

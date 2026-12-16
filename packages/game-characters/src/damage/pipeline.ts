@@ -71,7 +71,7 @@ const DEFAULT_PATH_METRES = 0.2
 /** Length of the path through a part (its diameter), for the exit point of a projectile that goes through. */
 const pathThrough = (spec: DestructibleSpec, id: SegmentId): number => {
   const shape = spec.parts.find((part) => part.id === id)?.shape
-  return shape && shape.kind !== 'box' ? 2 * shape.radius : DEFAULT_PATH_METRES
+  return shape && (shape.kind === 'cylinder' || shape.kind === 'sphere') ? 2 * shape.radius : DEFAULT_PATH_METRES
 }
 
 const exitOf = (hit: BodyHit, depth: number): Vec3 => {

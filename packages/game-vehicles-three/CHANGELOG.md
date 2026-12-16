@@ -1,5 +1,81 @@
 # @adatechnology/game-vehicles-three
 
+## 0.20.2
+
+### Patch Changes
+
+- Updated dependencies [cf70d61]
+- Updated dependencies [27b8380]
+- Updated dependencies [2eea6a3]
+  - @adatechnology/game-shapes@0.6.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-vehicles@0.14.7
+  - @adatechnology/game-shapes-three@0.6.1
+
+## 0.20.1
+
+### Patch Changes
+
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-shapes-three@0.6.0
+  - @adatechnology/game-audio@0.16.10
+  - @adatechnology/game-player@0.19.2
+  - @adatechnology/game-render-three@0.7.3
+  - @adatechnology/game-shapes@0.5.18
+  - @adatechnology/game-vehicles@0.14.6
+  - @adatechnology/game-vehicles-driving@0.4.11
+  - @adatechnology/game-vehicles-proving@0.4.25
+
+## 0.20.0
+
+### Minor Changes
+
+- 647e6ad: Parked vehicles collide: `attachStreet` stands each parked vehicle in the world as the destructible of its model (`standVehicle`, also exported for loose vehicles), so shots, blasts and debris stop on it, and `StreetPack.footprints` tells the ground each takes for a walk grid. `createVehiclesThree` exports `primaryPaint`.
+
+## 0.19.6
+
+### Patch Changes
+
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-audio@0.16.9
+  - @adatechnology/game-player@0.19.1
+  - @adatechnology/game-render-three@0.7.2
+  - @adatechnology/game-shapes@0.5.17
+  - @adatechnology/game-vehicles@0.14.5
+  - @adatechnology/game-vehicles-driving@0.4.10
+  - @adatechnology/game-vehicles-proving@0.4.24
+
+## 0.19.5
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [995c13a]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-player@0.19.0
+  - @adatechnology/game-audio@0.16.8
+  - @adatechnology/game-render-three@0.7.1
+  - @adatechnology/game-shapes@0.5.16
+  - @adatechnology/game-vehicles@0.14.4
+  - @adatechnology/game-vehicles-driving@0.4.9
+  - @adatechnology/game-vehicles-proving@0.4.23
+
+## 0.19.4
+
+### Patch Changes
+
+- 9f6c698: Corrige a regressão do #779: as caixas substitutas (camada `vehicleProxy`) passam a morar no motor, e todo corpo dinâmico da camada `vehicle` as ganha, venha de `createBody` ou de `createVehicle`. Antes só os carros do `createPhysicalCar` tinham caixas, e o destroço atravessava os veículos do `game-vehicles-proving`. Contrato novo: `StandInBox`, `PhysicsWorld.setStandIns` (as caixas do host, no lugar da caixa em volta do casco) e `standInOf` (o corpo das caixas); `createProxyFollower` só entrega as caixas do veículo. O corpo das caixas nasce com o casco: cada casco custa um corpo a mais no motor, que conta em `maxBodies` (N carros precisam de 2N corpos) e ocupa nós da broadphase (com 200 carros, uma página de 32 KB do alocador de nós do Jolt); o limite de corpos aparece na chamada que fez o casco. As caixas acompanham `restoreState`, um casco acordado posto longe e a forma nova do casco (nova massa; sem caixas nomeadas, um corpo novo com a nova caixa em volta, que herda os pares ignorados). `readAwakeBounds` não lista as caixas. `sleepEarly` olha só os corpos acordados (lascas dormindo não custam nada por passo). `EngineStatics.has`/`covers` não contam as caixas como peça desenhada, e uma peça que muda de tipo ganha corpo novo na camada certa.
+- Updated dependencies [9f6c698]
+  - @adatechnology/game-physics@0.13.0
+  - @adatechnology/game-player@0.18.1
+  - @adatechnology/game-vehicles-driving@0.4.8
+  - @adatechnology/game-vehicles-proving@0.4.22
+
 ## 0.19.3
 
 ### Patch Changes

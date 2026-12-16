@@ -1,13 +1,36 @@
+import type { ModularSupportSpec } from '@adatechnology/game-urban'
 import type { NetworkEdge, NetworkNode, NetworkSurface, PolePoint } from '@adatechnology/game-urban/networks'
 
 import { catenaryPoints } from './catenary'
 import type { Vec3 } from './catenary'
+import { worldAnchorOf } from './modular-draw'
+import type { ModularNodeEntry } from './modular-draw'
 import { lineDirectionsOf, worldOf } from './pole-frames'
 import type { NetworkIndex, PoleFrame } from './pole-frames'
 
 /** The merged mesh a conductor goes into (design-redes §7, R13: one mesh per conductor class). */
-export type WireClass = 'mv' | 'lv' | 'telecom' | 'drops' | 'guys'
-export const WIRE_CLASSES: readonly WireClass[] = ['mv', 'lv', 'telecom', 'drops', 'guys']
+export type WireClass =
+  | 'mv'
+  | 'lv'
+  | 'telecom'
+  | 'drops'
+  | 'guys'
+  | 'tx'
+  | 'shield'
+  | 'rail_messenger'
+  | 'rail_contact'
+
+export const WIRE_CLASSES: readonly WireClass[] = [
+  'mv',
+  'lv',
+  'telecom',
+  'drops',
+  'guys',
+  'tx',
+  'shield',
+  'rail_messenger',
+  'rail_contact',
+]
 
 /** The conductors of one edge (or one guy wire), each a polyline of the catenary, in one class. */
 export type WireRun = { readonly id: string; readonly wireClass: WireClass; readonly conductors: readonly (readonly Vec3[])[] }
@@ -15,17 +38,76 @@ export type WireRun = { readonly id: string; readonly wireClass: WireClass; read
 /** Shorter conductors than this (metres) are not drawn. */
 const MIN_LENGTH = 0.05
 
-const CLASS_OF: Partial<Record<NetworkEdge['kind'], WireClass>> = { mv_span: 'mv', lv_span: 'lv', telecom_span: 'telecom', service_drop: 'drops', telecom_drop: 'drops' }
+const CLASS_OF: Partial<Record<NetworkEdge['kind'], WireClass>> = {
+  mv_span: 'mv',
+  lv_span: 'lv',
+  telecom_span: 'telecom',
+  service_drop: 'drops',
+  telecom_drop: 'drops',
+  tx_line: 'tx',
+  shield_wire: 'shield',
+  rail_messenger: 'rail_messenger',
+  rail_contact: 'rail_contact',
+  guy_wire: 'guys',
+}
 
-type Ends = { readonly frames: ReadonlyMap<string, PoleFrame>; readonly index: NetworkIndex }
+type Ends = {
+  readonly frames: ReadonlyMap<string, PoleFrame>
+  readonly index: NetworkIndex
+  readonly modularNodes?: ReadonlyMap<string, ModularNodeEntry>
+}
 
 /** The fixing points of a class on a pole, in its frame. */
 function pointsOn(frame: PoleFrame, kind: NetworkEdge['kind'], conductors: number): readonly PolePoint[] {
   const { attachments } = frame.hardware
-  if (kind === 'mv_span') return attachments.mv
+  if (kind === 'mv_span' || kind === 'tx_line') return attachments.mv
   if (kind === 'telecom_span') return attachments.telecom.slice(0, conductors)
   if (kind === 'telecom_drop') return attachments.telecom.slice(0, 1)
+  if (kind === 'guy_wire') return [attachments.guy]
   return [attachments.lv]
+}
+
+function modularPointsOn(
+  node: NetworkNode,
+  spec: ModularSupportSpec,
+  edge: NetworkEdge,
+  conductors: number,
+): Vec3[] {
+  const { attachments } = spec
+  if (edge.kind === 'tx_line' || edge.kind === 'mv_span') {
+    const mv = attachments.mv ?? []
+    const count = edge.conductors ?? mv.length
+    return mv.length > 0 ? mv.slice(0, count).map((pt) => worldAnchorOf(node, pt)) : [worldAnchorOf(node, [0, spec.height * 0.9, 0])]
+  }
+  if (edge.kind === 'shield_wire') {
+    const shield = attachments.shield ?? []
+    const count = edge.conductors ?? shield.length
+    return shield.length > 0 ? shield.slice(0, count).map((pt) => worldAnchorOf(node, pt)) : [worldAnchorOf(node, [0, spec.height, 0])]
+  }
+  if (edge.kind === 'rail_messenger') {
+    return attachments.railMessenger
+      ? [worldAnchorOf(node, attachments.railMessenger)]
+      : [worldAnchorOf(node, [0, spec.height * 0.9, 0])]
+  }
+  if (edge.kind === 'rail_contact') {
+    return attachments.railContact
+      ? [worldAnchorOf(node, attachments.railContact)]
+      : [worldAnchorOf(node, [0, spec.height * 0.8, 0])]
+  }
+  if (edge.kind === 'guy_wire') {
+    return attachments.guy
+      ? [worldAnchorOf(node, attachments.guy)]
+      : [worldAnchorOf(node, [0, spec.height * 0.75, 0])]
+  }
+  if (edge.kind === 'telecom_span' || edge.kind === 'telecom_drop') {
+    const telecom = attachments.telecom ?? []
+    return telecom.length > 0
+      ? telecom.slice(0, conductors).map((pt) => worldAnchorOf(node, pt))
+      : [worldAnchorOf(node, [0, spec.height * 0.6, 0])]
+  }
+  return attachments.lv
+    ? [worldAnchorOf(node, attachments.lv)]
+    : [worldAnchorOf(node, [0, spec.height * 0.75, 0])]
 }
 
 /** The pole a node that is not one borrows its frame from (a feed, a splice): the pole at the other end of the edge, or the splice's neighbour. */
@@ -36,20 +118,30 @@ function frameNear({ frames, index }: Ends, node: NetworkNode, other: string): P
   return near === undefined ? undefined : frames.get(near)
 }
 
-/** Where the conductors of `edge` are fixed at one end: on a pole, on its transformer, at a lot's anchor, or a feed and a splice placed as the next pole's hardware. */
+/** Where the conductors of `edge` are fixed at one end: on a pole, modular support, transformer, substation, guy anchor, or lot anchor. */
 function endOf(ends: Ends, edge: NetworkEdge, id: string, other: string): Vec3[] {
   const node = ends.index.nodes.get(id)
   if (!node) return []
   const conductors = edge.kind === 'telecom_span' ? edge.conductors ?? 1 : edge.kind === 'mv_span' ? 3 : 1
   const pole = ends.frames.get(id)
   if (pole) return pointsOn(pole, edge.kind, conductors).map((point) => worldOf(pole, point))
+  const modular = ends.modularNodes?.get(id)
+  if (modular) return modularPointsOn(modular.node, modular.spec, edge, conductors)
   if (node.kind === 'transformer') {
     const host = ends.frames.get(id.slice('transformer:'.length))
     const points = host?.hardware.attachments.transformer
-    if (!host || !points) return []
-    return (edge.kind === 'mv_span' ? points.mv : [points.lv]).map((point) => worldOf(host, point))
+    if (host && points) return (edge.kind === 'mv_span' ? points.mv : [points.lv]).map((point) => worldOf(host, point))
+    if (node.mount === 'pad') {
+      const modOther = ends.modularNodes?.get(other)
+      if (modOther) {
+        const placed: NetworkNode = { ...modOther.node, at: [node.at[0], node.at[1], node.at[2]] }
+        return modularPointsOn(placed, modOther.spec, edge, conductors)
+      }
+      return [node.at]
+    }
+    return []
   }
-  if (node.kind === 'connection') return [node.at]
+  if (node.kind === 'connection' || node.kind === 'guy_anchor' || node.kind === 'substation') return [node.at]
   const near = frameNear(ends, node, other)
   if (!near) return [node.at]
   const placed = { ...near, x: node.at[0], z: node.at[2], y: 0 }

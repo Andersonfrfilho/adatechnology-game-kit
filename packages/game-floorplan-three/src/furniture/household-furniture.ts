@@ -20,7 +20,7 @@ export const INTERACTIVE_FURNITURE_TYPES = ['bbq_grill', 'bbq_simple', 'fountain
 /** What `furnitureSpec` reads of a household assembly (`HouseholdAssembly` of game-interactables-household). */
 export interface FurnitureAssembly {
   readonly spec: ObjectSpec
-  readonly pieces: readonly { readonly id: string; readonly key?: string; readonly material: string; readonly box: readonly number[] }[]
+  readonly pieces: readonly { readonly id: string; readonly key?: string; readonly material: string; readonly box: readonly number[]; readonly liquidDrainParts?: readonly string[] }[]
   readonly movers: readonly { readonly id: string; readonly material: string; readonly source: { readonly id: string }; readonly tag: { readonly piece?: string; readonly joint?: string } }[]
   readonly partIds: ReadonlyMap<string, string>
   readonly destructible: DestructibleSpec
@@ -103,7 +103,7 @@ function drawAssembly(params: { THREE: Three; HH: HouseholdModule; GT: ThreeModu
   const drawn = assemblies.draw(locale, type, mesh.api)
   const result = mesh.finish(drawn)
   for (const light of result.lights) discardObject3D(light)
-  const tag = (id: string | undefined, material: string): void => {
+  const tag = (id: string | undefined, material: string, liquidDrainParts?: readonly string[]): void => {
     const group = id === undefined ? undefined : result.parts[id]
     if (!id || !group) return
     group.name = id
@@ -114,10 +114,11 @@ function drawAssembly(params: { THREE: Three; HH: HouseholdModule; GT: ThreeModu
       object.name = id
       object.userData.destructionMaterial = material
       object.userData.destructionPart = id
+      if (object.userData.material === 'water' && liquidDrainParts) object.userData.destructionDrainParts = liquidDrainParts
       object.castShadow = object.userData.material !== 'glass' && object.userData.material !== 'emissive'
     })
   }
-  for (const piece of assembly.pieces) tag(piece.id, piece.material)
+  for (const piece of assembly.pieces) tag(piece.id, piece.material, piece.liquidDrainParts)
   for (const mover of assembly.movers) tag(assembly.partIds.get(mover.source.id), mover.material)
   for (const wire of GT.wireMeshes?.(THREE, drawn.wires) ?? []) {
     const points = (drawn.wires ?? []).find((spec) => spec.id === wire.name)?.points ?? []

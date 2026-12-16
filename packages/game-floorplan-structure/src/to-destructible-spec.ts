@@ -1,3 +1,4 @@
+import { partShapeSize } from '@adatechnology/game-contracts'
 import type { DestructibleSpec, JointSpec, MaterialId, PartSpec, PileSpec, SoilProfile, StructureRole } from '@adatechnology/game-contracts'
 import { GRAVITY, MATERIALS, SOILS, assemblyPart, partMass, pileLength, profileOf, sizeRebar } from '@adatechnology/game-destruction'
 import type { SoilDef } from '@adatechnology/game-destruction'
@@ -10,6 +11,7 @@ import { applySlabPanels, beamDepthFor, deepenBondBeams } from './slab-panels'
 import { applyPanels, applyUnits } from './wall-detail'
 import { withWindowApertures } from './wall-apertures'
 import type { FoundationType, PartRole, PlanStructure, StructurePart, WallDetail } from './types'
+import { frameRebarOf } from './lot-parts'
 
 export interface DestructibleSpecOptions {
   /** Fraction of its capacity a pillar or bearing wall uses at rest (default 0.65). */
@@ -79,12 +81,36 @@ const RAFT_FOUNDATIONS: ReadonlySet<FoundationType> = new Set(['raft', 'basement
  */
 export const REBAR_RATIOS: Readonly<Record<'beam' | 'slab' | 'roof' | 'stair', number>> = { beam: 0.008, slab: 0.0025, roof: 0.0025, stair: 0.004 }
 
-const CONTRACT_ROLE: Record<PartRole, StructureRole> = { column: 'column', beam: 'beam', slab: 'slab', wall: 'wall', partition: 'partition', roof: 'roof', stair: 'stair', none: 'none' }
+const CONTRACT_ROLE: Record<PartRole, StructureRole> = { column: 'column', beam: 'beam', truss: 'truss', slab: 'slab', wall: 'wall', partition: 'partition', roof: 'roof', stair: 'stair', none: 'none' }
 
 const TERRAIN_MARGIN = 6
 const TERRAIN_THICKNESS = 0.5
 
+/**
+ * A patch of a pitched roof's covering (`StructurePart.slope`) as the slab it is: as wide as its bay, as long as its row measured along the slope, as thick as
+ * the covering, and tilted with the slope, so a ray, a blast or a fragment meets it where its tiles are and never in the air over them.
+ */
+const slopeSpec = (part: StructurePart, slope: NonNullable<StructurePart['slope']>, capacity: number | undefined): PartSpec => {
+  const [u0, v0, u1, v1] = part.aabb
+  const radians = (slope.pitch * Math.PI) / 180
+  const tan = Math.tan(radians), cos = Math.cos(radians), sin = Math.sin(radians)
+  const alongV = slope.axis === 'v'
+  const run = alongV ? v1 - v0 : u1 - u0
+  const width = alongV ? u1 - u0 : v1 - v0
+  const thickness = Math.max(0.005, (part.y1 - part.y0 - run * tan) * cos)
+  // the middle of the row on the slope, then half the slab out along the slope's normal
+  const y = part.y0 + (run * tan) / 2 + (thickness / 2) * cos
+  const back = slope.sign * (thickness / 2) * sin
+  const position: [number, number, number] = alongV ? [(u0 + u1) / 2, y, (v0 + v1) / 2 - back] : [(u0 + u1) / 2 - back, y, (v0 + v1) / 2]
+  const size: [number, number, number] = alongV ? [width, thickness, run / cos] : [run / cos, thickness, width]
+  return {
+    id: part.id, material: part.material, shape: { kind: 'box', size }, position, rotation: alongV ? [-slope.sign * radians, 0, 0] : [0, 0, slope.sign * radians], mass: Math.max(0.1, part.mass || 1),
+    structure: capacity === undefined ? { role: CONTRACT_ROLE[part.role] } : { role: CONTRACT_ROLE[part.role], capacity },
+  }
+}
+
 const boxSpec = (part: StructurePart, capacity: number | undefined): PartSpec => {
+  if (part.slope) return slopeSpec(part, part.slope, capacity)
   const [u0, v0, u1, v1] = part.aabb
   return {
     id: part.id, material: part.material, shape: { kind: 'box', size: [Math.max(0.01, u1 - u0), Math.max(0.01, part.y1 - part.y0), Math.max(0.01, v1 - v0)] },
@@ -145,7 +171,10 @@ const caged = (spec: PartSpec, part: StructurePart, rebar: MaterialId | null): P
   const size = spec.shape.kind === 'box' ? spec.shape.size : null
   if (!size) return spec
   const thin = Math.min(...size)
-  const reinforcement = { material: rebar, spacing: MEMBER_CAGE.spacing, diameter: MEMBER_CAGE.diameter }
+  // a member with its own bars has them at the corners of its section: a spacing as wide as the section leaves two a face
+  const reinforcement = part.bars
+    ? { material: rebar, spacing: [...size].sort((x, y) => x - y)[1]!, diameter: part.bars.diameter }
+    : { material: rebar, spacing: MEMBER_CAGE.spacing, diameter: MEMBER_CAGE.diameter }
   return {
     ...spec,
     reinforcement: part.role === 'column' ? { ...reinforcement, residualCapacity: cageResidualCapacity(size, reinforcement, spec.structure?.capacity) } : reinforcement,
@@ -157,8 +186,8 @@ const partSpecOf = (part: StructurePart, capacity: number | undefined, detailed:
   if (detailed && part.assembly) return assemblySpec(part, capacity)
   const spec = boxSpec(part, capacity)
   const out = detailed ? caged(spec, part, rebar) : spec
-  // a ground beam is buried in the soil on its footing: part of the foundation, it holds what stands on it and never falls
-  return part.beamKind === 'ground_beam' ? { ...out, anchored: true, structure: { role: 'foundation' } } : out
+  // a ground beam or a bored pile is buried in the soil: part of the foundation, it holds what stands on it and never falls
+  return part.beamKind === 'ground_beam' || part.pile ? { ...out, anchored: true, structure: { role: 'foundation' } } : out
 }
 
 /**
@@ -185,7 +214,7 @@ export function toDestructibleSpec(structure: PlanStructure, options: Destructib
   const onFoundation = foundation.size ? panels.supports.filter((s) => !foundation.has(s.part)).map((s) => (foundation.has(s.on) ? { ...s, on: GROUND } : s)) : panels.supports
   const sized = { ...panels, capacities: options.sized === false ? new Map<string, number>() : sizeCapacities(panels.parts.filter((part) => !foundation.has(part.id)), onFoundation, sizing) }
   const { parts, supports, capacities } = detail === 'units' ? applyUnits(sized, structure) : sized
-  const specs = parts.map((part) => partSpecOf(part, capacities.get(part.id), detail !== 'coarse', structure.construction.frame.rebar))
+  const specs = parts.map((part) => partSpecOf(part, capacities.get(part.id), detail !== 'coarse', frameRebarOf(part, structure.construction)))
   const margin = options.terrainMargin ?? TERRAIN_MARGIN
   const x0 = Math.min(...parts.map((part) => part.aabb[0]))
   const z0 = Math.min(...parts.map((part) => part.aabb[1]))
@@ -196,7 +225,7 @@ export function toDestructibleSpec(structure: PlanStructure, options: Destructib
   // in a frame (`portico`) the walls only close: a beam rests on the pillars, not on the wall under it, and is sized for the span between pillars (a wall that is lost does not bring the beam down)
   const infill = new Set(portico && slabOptions ? kept.filter((part) => part.role === 'wall').map((part) => part.id) : [])
   const beams = new Set(parts.filter((part) => part.role === 'beam' && (part.beamKind === 'bond_beam' || part.slab !== undefined)).map((part) => part.id))
-  const joints: JointSpec[] = supports.filter((s) => present.has(s.part) && present.has(s.on)).map((s) => ({ id: `${s.part}~${s.on}`, a: s.part, b: s.on, kind: s.joint, bears: s.bears === false || (beams.has(s.part) && infill.has(s.on)) ? false : 'a_on_b', ...(s.tears ? { tears: true } : {}), ...(s.strength !== undefined ? { strength: s.strength } : {}) }))
+  const joints: JointSpec[] = supports.filter((s) => present.has(s.part) && present.has(s.on)).map((s) => ({ id: `${s.part}~${s.on}`, a: s.part, b: s.on, kind: s.joint, bears: s.bears === false || (beams.has(s.part) && infill.has(s.on)) ? false : 'a_on_b', ...(s.tears ? { tears: true } : {}), ...(s.strength !== undefined ? { strength: s.strength } : {}), ...(s.required ? { required: s.required } : {}) }))
   const built: DestructibleSpec = { name: options.name ?? 'house', parts: specs, joints, tags: ['structure', 'house'], loadSharing: options.loadSharing ?? HOUSE_SHARING }
   // one part per wall: the window gaps are apertures of it (the finer details cut the wall around them)
   const spec = detail === 'coarse' && options.windowApertures !== false ? withWindowApertures(built, structure.openings) : built
@@ -228,7 +257,7 @@ function onSoil(spec: DestructibleSpec, structure: PlanStructure, options: Destr
   // the raft is under what stands on the ground (walls, pillars, the ground floor), not under the eaves
   const onGround = new Set((out.joints ?? []).filter((j) => j.b === GROUND).map((j) => j.a))
   const footprint = house.filter((p) => onGround.has(p.id))
-  const half = (p: PartSpec, k: number) => (p.shape.kind === 'box' ? p.shape.size[k] / 2 : p.shape.kind === 'cylinder' ? (k === 1 ? p.shape.height / 2 : p.shape.radius) : p.shape.radius)
+  const half = (p: PartSpec, k: number) => partShapeSize(p.shape)[k]! / 2
   const under = footprint.length ? footprint : house
   const x0 = Math.min(...under.map((p) => p.position[0] - half(p, 0))) - RAFT_MARGIN, x1 = Math.max(...under.map((p) => p.position[0] + half(p, 0))) + RAFT_MARGIN
   const z0 = Math.min(...under.map((p) => p.position[2] - half(p, 2))) - RAFT_MARGIN, z1 = Math.max(...under.map((p) => p.position[2] + half(p, 2))) + RAFT_MARGIN

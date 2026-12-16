@@ -5,7 +5,7 @@ import { EXPLOSIONS, EXPLOSION_ALIASES } from './catalog'
 import { hexToLinearRgb } from './color'
 import { DEFAULT_GRAVITY, DEFAULT_WIND } from './constants'
 import type { RandomMode, VfxCore } from './core'
-import { addFire, createFirePool, SMOKE_RISE_ABOVE_FIRE, SMOKE_RISE_PER_RADIUS, updateFires } from './emitters/fire'
+import { addFire, createFirePool, smokeRiseOf, updateFires } from './emitters/fire'
 import { addTrail, createTrailPool, updateTrails } from './emitters/trail'
 import { addTracer, endTracer, updateTracers } from './emitters/tracer'
 import type { Tracer } from './emitters/tracer'
@@ -401,7 +401,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
         const smokeOnly = id === 'volumetric_smoke'
         addFire(core, streamOf(playOptions.seed), {
           x: point[0],
-          y: smokeOnly ? point[1] - SMOKE_RISE_ABOVE_FIRE - radius * SMOKE_RISE_PER_RADIUS : point[1],
+          y: smokeOnly ? point[1] - smokeRiseOf(radius) : point[1],
           z: point[2],
           r: radius,
           life: values?.life ?? 24,
@@ -411,7 +411,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
           ...(values?.smokeScale !== undefined ? { smokeScale: values.smokeScale } : {}),
           ...(values?.smokeHeat !== undefined ? { smokeHeat: values.smokeHeat } : {}),
           ...(values?.smokeColor !== undefined ? { color: hexToLinearRgb(values.smokeColor) } : {}),
-          ...(playOptions.track ? { follow: followOf(playOptions.track), fy: smokeOnly ? -(SMOKE_RISE_ABOVE_FIRE + radius * SMOKE_RISE_PER_RADIUS) : 0 } : {}),
+          ...(playOptions.track ? { follow: followOf(playOptions.track), fy: smokeOnly ? -smokeRiseOf(radius) : 0 } : {}),
         }, handle)
         return handle
       }

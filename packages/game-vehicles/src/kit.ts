@@ -1,4 +1,4 @@
-import { shapeGeometries } from '@adatechnology/game-shapes-three'
+import { discardObject3D, shapeGeometries } from '@adatechnology/game-shapes-three'
 
 import { assignDeep, createMatchers, createTranslate, registerLocale, resolveStrings } from './locale'
 import { LEGACY_STATES, registerLegacySeeds } from './legacy-seeds'
@@ -73,7 +73,7 @@ export function createVehicleKit(options: VehicleKitOptions): VehicleKit {
     clamp,
     smooth,
     // filled by the modules below, each with the helpers it shares
-    _: {} as Kit['_'],
+    _: { discardObject3D } as Kit['_'],
   }
 
   /* ================= data ================= */

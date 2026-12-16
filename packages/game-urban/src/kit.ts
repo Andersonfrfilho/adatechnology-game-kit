@@ -9,6 +9,8 @@ import { createTowerDrawer, DEFAULT_TOWER_PRESETS } from './tower'
 import type { TowerOptions } from './tower'
 import { DEFAULT_POLES, POLE_SHAPES } from './poles'
 import type { PoleDef, PoleOptions, PoleShapeBuilder } from './poles'
+import { DEFAULT_MODULAR_SUPPORTS } from './poles/index'
+import type { ModularSupportSpec, PoleCategory } from './pole-modular'
 import { drawContainer, drawFence, drawSandbags, drawStripLabel, drawTent, drawWatchtower, drawWires, DEFAULT_PROP_COLORS } from './props'
 import type { PropColors } from './props'
 import { composePattern, patternMarker, SAMPLE_GROUND } from './neighbourhoods/compose'
@@ -35,11 +37,11 @@ export const DEFAULT_URBAN_SEED = 7
 
 export type UrbanOptions = {
   /** Entries added to the catalogues (an entry with an existing id replaces it). */
-  packs?: { poles?: readonly PoleDef[]; neighbourhoods?: readonly NeighbourhoodPattern[]; districtKinds?: readonly DistrictKindDef[]; cityPlans?: readonly CityPlanInput[] }
+  packs?: { poles?: readonly PoleDef[]; modularPoles?: readonly ModularSupportSpec[]; neighbourhoods?: readonly NeighbourhoodPattern[]; districtKinds?: readonly DistrictKindDef[]; cityPlans?: readonly CityPlanInput[] }
   /** Numbers changed on shipped entries, by id (objects merge, arrays replace). */
-  patch?: { poles?: Record<string, DeepPartial<PoleDef>>; neighbourhoods?: Record<string, DeepPartial<NeighbourhoodPattern>>; districtKinds?: Record<string, DeepPartial<DistrictKindDef>>; cityPlans?: Record<string, DeepPartial<CityPlanInput>> }
+  patch?: { poles?: Record<string, DeepPartial<PoleDef>>; modularPoles?: Record<string, DeepPartial<ModularSupportSpec>>; neighbourhoods?: Record<string, DeepPartial<NeighbourhoodPattern>>; districtKinds?: Record<string, DeepPartial<DistrictKindDef>>; cityPlans?: Record<string, DeepPartial<CityPlanInput>> }
   /** Ids taken out of the catalogues. */
-  remove?: { poles?: readonly string[]; neighbourhoods?: readonly string[]; districtKinds?: readonly string[]; cityPlans?: readonly string[] }
+  remove?: { poles?: readonly string[]; modularPoles?: readonly string[]; neighbourhoods?: readonly string[]; districtKinds?: readonly string[]; cityPlans?: readonly string[] }
   /** Shape builders for the poles a pack adds; the five of the Galeria are always there. */
   shapes?: Readonly<Record<string, PoleShapeBuilder>>
   /** Composers for the patterns a pack adds; the ten of the Galeria are always there. */
@@ -75,6 +77,9 @@ export function createUrban(options: UrbanOptions = {}) {
   const entries = mergeById(DEFAULT_POLES, options.packs?.poles)
   applyPatches(entries, options.patch?.poles)
   removeIds(entries, options.remove?.poles)
+  const modularEntries = mergeById(DEFAULT_MODULAR_SUPPORTS, options.packs?.modularPoles)
+  applyPatches(modularEntries, options.patch?.modularPoles)
+  removeIds(modularEntries, options.remove?.modularPoles)
   const shapes: Record<string, PoleShapeBuilder> = { ...POLE_SHAPES, ...options.shapes }
   const patterns = mergeById(DEFAULT_PATTERNS, options.packs?.neighbourhoods)
   applyPatches(patterns, options.patch?.neighbourhoods)
@@ -172,5 +177,16 @@ export function createUrban(options: UrbanOptions = {}) {
     presets: towers?.presets ?? DEFAULT_TOWER_PRESETS,
     fill: core.block.fill,
   })
-  return { ...core, poles, cities, builder, neighbourhoods, terrain, drawTerrain, towers: { enabled: towers !== null, options: towers } }
+  const modularPoles = {
+    ids: (): string[] => [...modularEntries.keys()],
+    list: (): ModularSupportSpec[] => [...modularEntries.values()],
+    byCategory: (category: PoleCategory): ModularSupportSpec[] => [...modularEntries.values()].filter((item) => item.category === category),
+    get(id: string): ModularSupportSpec {
+      const spec = modularEntries.get(id)
+      if (!spec) throw new Error(`Unknown modular pole "${id}"`)
+      return spec
+    },
+  }
+
+  return { ...core, poles, modularPoles, cities, builder, neighbourhoods, terrain, drawTerrain, towers: { enabled: towers !== null, options: towers } }
 }

@@ -1,5 +1,60 @@
 # @adatechnology/game-stories
 
+## 0.3.44
+
+### Patch Changes
+
+- Updated dependencies [9b0e62d]
+- Updated dependencies [a5a7694]
+  - @adatechnology/game-characters@0.5.0
+  - @adatechnology/game-characters-people@0.7.2
+
+## 0.3.43
+
+### Patch Changes
+
+- Updated dependencies [7604642]
+- Updated dependencies [de8c3e4]
+- Updated dependencies [27b8380]
+  - @adatechnology/game-characters@0.4.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-characters-people@0.7.1
+
+## 0.3.42
+
+### Patch Changes
+
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-characters@0.3.2
+
+## 0.3.41
+
+### Patch Changes
+
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-characters@0.3.1
+
+## 0.3.40
+
+### Patch Changes
+
+- Updated dependencies [cd62457]
+  - @adatechnology/game-characters@0.3.0
+  - @adatechnology/game-characters-people@0.7.0
+
+## 0.3.39
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-characters@0.2.53
+
 ## 0.3.38
 
 ### Patch Changes

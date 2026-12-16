@@ -30,13 +30,24 @@ const filterFor = (w: JoltWorldHost, filter?: QueryFilter): JoltNS.ObjectLayerFi
   return f
 }
 
-/** The body filter of a query: the world's (lets everything through) unless the query names bodies to leave out. */
+/** The body filter of a query: the world's (lets everything through) unless the query names bodies to leave out, or the only bodies it asks of (`releaseBodies` after it). */
 const bodiesFor = (w: JoltWorldHost, filter?: QueryFilter): JoltNS.BodyFilter => {
+  if (filter?.among) {
+    if (filter.ignore && filter.ignore.length > 0) throw new Error('QueryFilter: `among` and `ignore` together; leave the ignored bodies out of `among`')
+    return amongFilter(w, filter.among, -1 as BodyId)
+  }
   if (!filter?.ignore || filter.ignore.length === 0) return w.bodyFilter
   const ignoring = (w.ignoreFilter ??= new w.J.IgnoreMultipleBodiesFilter())
   ignoring.Clear()
   for (const id of filter.ignore) ignoring.IgnoreBody(w.entry(id).id)
   return ignoring
+}
+
+/** After a query of `bodiesFor`: the set of `among` is the caller's, not held past the query (CLAUDE.md §8). */
+const releaseBodies = (w: JoltWorldHost, filter?: QueryFilter): void => {
+  if (!filter?.among) return
+  w.among.set = NO_BODIES
+  w.among.self = -1
 }
 
 const hitOf = (w: JoltWorldHost, bodyKey: number, sub: JoltNS.SubShapeID, distance: number): RayHit => {
@@ -55,6 +66,7 @@ export const rayAll = (w: JoltWorldHost, c: Cast, out: RayHit[], filter?: QueryF
   const col = w.rayCollector
   col.Reset()
   w.system.GetNarrowPhaseQuery().CastRay(w.ray, w.raySettings, col, w.bpFilter, filterFor(w, filter), bodiesFor(w, filter), w.shapeFilter)
+  releaseBodies(w, filter)
   col.Sort()
   out.length = 0
   const hits = col.mHits
@@ -70,6 +82,7 @@ export const rayFirst = (w: JoltWorldHost, c: Cast, filter?: QueryFilter): RayHi
   const col = w.rayClosest
   col.Reset()
   w.system.GetNarrowPhaseQuery().CastRay(w.ray, w.raySettings, col, w.bpFilter, filterFor(w, filter), bodiesFor(w, filter), w.shapeFilter)
+  releaseBodies(w, filter)
   if (!col.HadHit()) return null
   return hitOf(w, col.mHit.mBodyID.GetIndexAndSequenceNumber(), col.mHit.mSubShapeID2, col.mHit.mFraction * c.length)
 }
@@ -115,6 +128,7 @@ export const overlapSphere = (w: JoltWorldHost, at: { readonly center: Vec3; rea
   try {
     w.system.GetNarrowPhaseQuery().CollideShape(shape, w.v2, w.queryAt, w.collideSettings, w.r1, c, w.bpFilter, filterFor(w, filter), bodiesFor(w, filter), w.shapeFilter)
   } finally {
+    releaseBodies(w, filter)
     w.onCollide = NO_HIT
   }
   return out.length
@@ -173,6 +187,7 @@ export const overlapShape = (w: JoltWorldHost, at: { readonly shape: ShapeDesc; 
   try {
     w.system.GetNarrowPhaseQuery().CollideShape(shape, w.v2, m, w.collideSettings, w.r1, c, w.bpFilter, filterFor(w, filter), bodiesFor(w, filter), w.shapeFilter)
   } finally {
+    releaseBodies(w, filter)
     w.onCollide = NO_HIT
     J.destroy(m)
   }
@@ -261,6 +276,7 @@ export const sphereCastAll = (w: JoltWorldHost, c: Cast & { readonly radius: num
   try {
     w.system.GetNarrowPhaseQuery().CastShape(cast, w.castSettings, w.r1, col, w.bpFilter, filterFor(w, filter), bodiesFor(w, filter), w.shapeFilter)
   } finally {
+    releaseBodies(w, filter)
     w.onCast = NO_HIT
     J.destroy(cast)
   }
@@ -274,6 +290,47 @@ export const sphereCastAll = (w: JoltWorldHost, c: Cast & { readonly radius: num
 }
 
 const byDistance = (a: RayHit, b: RayHit): number => a.distance - b.distance
+
+// what one `boundsCastAll` fills and asks of each body: set for the query and let go after it (a query never runs inside another)
+let boundsOut: BodyId[] = []
+let boundsAmong: ReadonlySet<BodyId> | null = null
+let boundsIgnore: readonly BodyId[] | null = null
+const NO_OUT: BodyId[] = []
+
+/** The bodies whose bounds a box swept along the segment meets (`PhysicsWorld.boundsCastAll`): the broad phase's tree only, one call into JavaScript per body. */
+export const boundsCastAll = (w: JoltWorldHost, c: Cast & { readonly radius: number }, out: BodyId[], filter?: QueryFilter): number => {
+  const J = w.J
+  if (filter?.among && filter.ignore && filter.ignore.length > 0) throw new Error('QueryFilter: `among` and `ignore` together; leave the ignored bodies out of `among`')
+  if (!w.boundsCast) {
+    const collector = new J.CastShapeBodyCollectorJS()
+    collector.Reset = () => undefined
+    // a `BroadPhaseCastResult` starts with its `BodyID`, one uint32
+    collector.AddHit = (pointer: number) => {
+      const id = J.HEAPU32[pointer >> 2] as BodyId
+      if (boundsAmong && !boundsAmong.has(id)) return
+      if (boundsIgnore && boundsIgnore.includes(id)) return
+      boundsOut.push(id)
+    }
+    w.boundsCast = { collector, cast: new J.AABoxCast() }
+  }
+  const { collector, cast } = w.boundsCast
+  const box = cast.mBox
+  box.mMin.Set(c.from[0] - c.radius, c.from[1] - c.radius, c.from[2] - c.radius)
+  box.mMax.Set(c.from[0] + c.radius, c.from[1] + c.radius, c.from[2] + c.radius)
+  cast.mDirection.Set(c.direction[0] * c.length, c.direction[1] * c.length, c.direction[2] * c.length)
+  out.length = 0
+  boundsOut = out
+  boundsAmong = filter?.among ?? null
+  boundsIgnore = filter?.ignore && filter.ignore.length > 0 ? filter.ignore : null
+  try {
+    w.system.GetBroadPhaseQuery().CastAABox(cast, collector, w.bpFilter, filterFor(w, filter))
+  } finally {
+    boundsOut = NO_OUT
+    boundsAmong = null
+    boundsIgnore = null
+  }
+  return out.length
+}
 
 /** The deepest overlap of a body with the fixed bodies where it stands, and the way out of it (`PhysicsWorld.penetration`). */
 export const penetration = (w: JoltWorldHost, id: BodyId, out: Float64Array, among?: ReadonlySet<BodyId>): number => {
@@ -316,7 +373,8 @@ const NO_BODIES: ReadonlySet<BodyId> = new Set()
 
 /**
  * The world's one body filter that lets through only the bodies of `among` but the queried body itself (made once; the set and the body are swapped in per query and cleared
- * after it). A `BodyID` is one uint32 in the heap. Shared state: only `penetration` uses it, and a query never runs inside another, so it is never reentered.
+ * after it). A `BodyID` is one uint32 in the heap. Shared state: `penetration` and a query with `QueryFilter.among` use it, and a query never runs inside another, so it is
+ * never reentered.
  */
 const amongFilter = (w: JoltWorldHost, among: ReadonlySet<BodyId>, self: BodyId): JoltNS.BodyFilter => {
   w.among.set = among

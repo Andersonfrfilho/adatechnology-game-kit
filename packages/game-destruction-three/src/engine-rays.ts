@@ -1,5 +1,5 @@
 import type { RayBroadPhase, Vec3 } from '@adatechnology/game-destruction'
-import type { BodyId, QueryFilter, RayHit, SeamWorld } from '@adatechnology/game-physics'
+import type { BodyId, QueryFilter, SeamWorld } from '@adatechnology/game-physics'
 
 import type { EngineStatics } from './engine-statics'
 
@@ -13,7 +13,7 @@ const LONGEST_RAY = 2000
  * near it. The air asks one per puff of smoke per frame, 4 mm to 2 cm long (measured: 62 a frame after an M32 blast in the test room).
  */
 const SHORTEST_RAY = RAY_MARGIN
-const FIXED_ONLY: QueryFilter = { layers: ['static', 'vehiclePiece'] }
+const FIXED_LAYERS: QueryFilter['layers'] = ['static', 'vehiclePiece']
 
 /** Whether the segment (origin, unit direction, length) comes within `RAY_MARGIN` of the box (min x, y, z then max x, y, z): the slab test on the box grown by the margin. */
 const segmentMeetsBox = (origin: Vec3, direction: Vec3, length: number, box: Float64Array): boolean => {
@@ -38,16 +38,19 @@ const segmentMeetsBox = (origin: Vec3, direction: Vec3, length: number, box: Flo
 }
 
 /**
- * The engine's broad phase for the rays of the destruction world: the fixed bodies a fat ray (the ray swept by `RAY_MARGIN`, and the sphere where it starts) meets name the
- * objects it may touch. It only leaves objects out; the hit is still the drawn surface, which the world tests. An object the engine does not hold every part of is always tried.
+ * The engine's broad phase for the rays of the destruction world: the fixed bodies whose bounds a fat ray (a box `RAY_MARGIN` round the ray, swept from where it starts)
+ * meets name the objects it may touch. It only leaves objects out; the hit is still the drawn surface, which the world tests. An object the engine does not hold every part
+ * of is always tried. The engine's tree of bounds only, never the shapes: a sphere cast tested every triangle of the meshes the ray passed (30 to 60 ms in the frame a gas
+ * bottle blows in the test room, its fireball's rays to the parts round it), and the world tests the drawn surface after it anyway.
  */
 export const createEngineRayBroadPhase = (world: SeamWorld, statics: EngineStatics): RayBroadPhase => {
-  const hits: RayHit[] = []
-  const inside: BodyId[] = []
+  const bodies: BodyId[] = []
   const met = new Set<string>()
   const metList: string[] = []
   const from: Vec3 = [0, 0, 0]
   const toward: Vec3 = [0, 0, 0]
+  // only the bodies it holds, which name an object: the ground is fixed too
+  const held: QueryFilter = { layers: FIXED_LAYERS, among: statics.ids }
   return {
     begin(origin, direction, maxDistance) {
       if (!(maxDistance <= LONGEST_RAY) || maxDistance < SHORTEST_RAY) return false
@@ -59,9 +62,9 @@ export const createEngineRayBroadPhase = (world: SeamWorld, statics: EngineStati
       toward[0] = direction[0]
       toward[1] = direction[1]
       toward[2] = direction[2]
-      const count = world.sphereCastAll(from, toward, maxDistance, RAY_MARGIN, hits, FIXED_ONLY)
+      const count = world.boundsCastAll(from, toward, maxDistance, RAY_MARGIN, bodies, held)
       for (let i = 0; i < count; i++) {
-        const owner = statics.ownerOf.get(hits[i]!.body)
+        const owner = statics.ownerOf.get(bodies[i]!)
         if (owner !== undefined && !met.has(owner)) {
           met.add(owner)
           metList.push(owner)
@@ -70,14 +73,6 @@ export const createEngineRayBroadPhase = (world: SeamWorld, statics: EngineStati
       // a mesh is the drawn surface, which can lie well inside the volume the world tests (a crown of leaves under its box): the box around the meshes is met as well
       for (const [owner, bounds] of statics.meshBounds) {
         if (!met.has(owner) && segmentMeetsBox(origin, direction, maxDistance, bounds)) {
-          met.add(owner)
-          metList.push(owner)
-        }
-      }
-      const around = world.overlapSphere(from, RAY_MARGIN, inside, FIXED_ONLY)
-      for (let i = 0; i < around; i++) {
-        const owner = statics.ownerOf.get(inside[i]!)
-        if (owner !== undefined && !met.has(owner)) {
           met.add(owner)
           metList.push(owner)
         }

@@ -6,16 +6,16 @@ import { describe, expect, it } from 'vitest'
 import { ATTACK_CLIPS, ATTACK_CLIP_LOCALES } from '../src'
 
 /** The relaxed upper body the melee clips start and end at (the first key of the Bestiário human clip). */
-const NEUTRAL_UPPER: Record<string, number> = { lean: 0, twist: 0, side: 0, headX: 0, headY: 0, headZ: 0, armR: 0.05, armL: -0.1, elbR: -0.2, elbL: -0.2, armRz: 0, armLz: 0 }
-const NEUTRAL_FULL: Record<string, number> = { ...NEUTRAL_UPPER, drop: 0, legL: -0.05, legR: 0.05, kneeL: 0.05, kneeR: 0.05 }
+const NEUTRAL_UPPER: Record<string, number> = { lean: 0, twist: 0, side: 0, headX: 0, headY: 0, headZ: 0, armL: 0.05, armR: -0.1, elbL: -0.2, elbR: -0.2, armLz: 0, armRz: 0 }
+const NEUTRAL_FULL: Record<string, number> = { ...NEUTRAL_UPPER, drop: 0, legR: -0.05, legL: 0.05, kneeR: 0.05, kneeL: 0.05 }
 /** Both hands on the weapon at pitch 0, as `createPlayerAvatar` poses the armed body (`AIMED` in the avatar); the recoil clips start and end here. */
-const NEUTRAL_AIMED: Record<string, number> = { lean: 0, twist: 0, headX: 0, armR: -1.42, armL: -1.42, elbR: -0.04, elbL: -0.12, armRz: -0.54, armLz: 0.36 }
+const NEUTRAL_AIMED: Record<string, number> = { lean: 0, twist: 0, headX: 0, armL: -1.42, armR: -1.42, elbL: -0.04, elbR: -0.12, armLz: -0.54, armRz: 0.36 }
 /** The orthodox fighting guard (left foot and left fist forward, chin down) the punches leave from and go back to: the `fight_guard` clip's first key. */
-const GUARD: Record<string, number> = { lean: 0.12, twist: -0.3, side: 0, drop: -0.06, headX: 0.18, headY: 0.28, headZ: 0, armR: -0.85, elbR: -1.95, armRz: -0.5, armL: -0.75, elbL: -2.0, armLz: 0.55, legL: 0.25, kneeL: 0.3, legR: -0.3, kneeR: 0.3 }
+const GUARD: Record<string, number> = { lean: 0.12, twist: -0.3, side: 0, drop: -0.06, headX: 0.18, headY: 0.28, headZ: 0, armL: -0.85, elbL: -1.95, armLz: -0.5, armR: -0.75, elbR: -2.0, armRz: 0.55, legR: 0.25, kneeR: 0.3, legL: -0.3, kneeL: 0.3 }
 /** The guard as a lead-hand punch written for the right hand stores it: its mirror, so the left hand plays it from the orthodox guard. */
 const GUARD_MIRRORED: Record<string, number> = mirrorPose(GUARD)
 /** Standing with a long tool in both hands (a shovel): the body upright, the arms where the tool's grips hold them; the shovel's clips start and end here. */
-const TOOL_HELD: Record<string, number> = { lean: 0.05, twist: 0, side: 0, drop: 0, headX: 0.25, headY: 0, headZ: 0, legL: 0, legR: 0, kneeL: 0.05, kneeR: 0.05 }
+const TOOL_HELD: Record<string, number> = { lean: 0.05, twist: 0, side: 0, drop: 0, headX: 0.25, headY: 0, headZ: 0, legR: 0, legL: 0, kneeR: 0.05, kneeL: 0.05 }
 const TOLERANCE = 0.12
 const STEPS = 200
 

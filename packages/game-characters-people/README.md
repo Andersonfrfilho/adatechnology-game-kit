@@ -19,7 +19,7 @@ kit.create({ seed: 5, kind: 'nurse' })
 `front_kick` (0.6 s, 0.32 s, full body) and the body recoil of a shot, `recoil_rifle` (0.22 s) and `recoil_pistol` (0.18 s), both with the impact on the first frame. The punches are whole-body boxing technique: they leave from the orthodox
 guard of `fight_guard` (left foot and left fist forward, chin down, fists closed by a `grip` event) and come back to it, turning hips and shoulders, reaching full extension and bending the front knee; the
 lead-hand punches (`jab`, `hook`) are written for the right hand from the mirrored guard, so the left hand plays them from the orthodox one. The shove and recoils drive the upper body only (the legs keep walking). The `phase` labels (`attack_clip.phase.windup`, `strike`, `recover`) are in `ATTACK_CLIP_LOCALES` (`pt-BR`, `en`), in the shape of `POSE_CLIP_LOCALES`.
-The punches are written for the right hand (`armL`, the weapon arm `arms[1]`); the left one plays their mirror (`mirrorPoseClip`). `FIRST_PERSON_CLIPS` has each strike for the first-person arms.
+The punches are written for the right hand (`armR`, the weapon arm at -x); the left one plays their mirror (`mirrorPoseClip`). `FIRST_PERSON_CLIPS` has each strike for the first-person arms.
 Authored in the kit; replace with the Elenco team's clips when delivered.
 
 **Punch combo.** `PUNCH_COMBO` (`StrikeCombo`) is an ability: jab (left), cross (right), hook (left), uppercut (right), for the `hand` and `fists` tools, starting over after a 1 s pause. The test room

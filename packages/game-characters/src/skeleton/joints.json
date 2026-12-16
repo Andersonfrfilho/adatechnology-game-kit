@@ -1,0 +1,1135 @@
+{
+ "note": "Joint definitions of the body (spec 027 T1.1). Reference pose: standing, arms at the sides, palms to the thighs, looking to +z, left = +x, every joint frame aligned with the world. Entries with sided:true are the LEFT joint; the right one is its mirror, made in code. axis = rotation axis (positive angle = the named motion) in the parent frame; swingTwist axes are [swing A, swing B, twist], swing [A, B], hinge and twist one. Bounds: cite = a row of anthropometry.json (source:joint.motion), neutral = 0 by the definition of the anatomical position, estimate = declared, with the reason.",
+ "joints": [
+  {
+   "id": "pelvis",
+   "parent": null,
+   "kind": "free",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": -180,
+      "estimate": "root of the body: orientation in the world is unconstrained"
+     },
+     "max": {
+      "deg": 180,
+      "estimate": "root of the body: orientation in the world is unconstrained"
+     }
+    },
+    {
+     "name": "lateralFlexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": -180,
+      "estimate": "root of the body: orientation in the world is unconstrained"
+     },
+     "max": {
+      "deg": 180,
+      "estimate": "root of the body: orientation in the world is unconstrained"
+     }
+    },
+    {
+     "name": "twist",
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "min": {
+      "deg": -180,
+      "estimate": "root of the body: orientation in the world is unconstrained"
+     },
+     "max": {
+      "deg": 180,
+      "estimate": "root of the body: orientation in the world is unconstrained"
+     }
+    }
+   ]
+  },
+  {
+   "id": "lumbar",
+   "parent": "pelvis",
+   "kind": "swingTwist",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": -18,
+      "estimate": "split of the cited thoracolumbar total between lumbar and thoracic: no opened source",
+      "sumCite": "S9:thoracolumbar.extension"
+     },
+     "max": {
+      "deg": 54,
+      "estimate": "split of the cited thoracolumbar total between lumbar and thoracic: no opened source",
+      "sumCite": "S9:thoracolumbar.flexion"
+     }
+    },
+    {
+     "name": "lateralFlexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": -15,
+      "estimate": "split of the cited thoracolumbar total between lumbar and thoracic: no opened source",
+      "sumCite": "S9:thoracolumbar.lateralFlexion"
+     },
+     "max": {
+      "deg": 15,
+      "estimate": "split of the cited thoracolumbar total between lumbar and thoracic: no opened source",
+      "sumCite": "S9:thoracolumbar.lateralFlexion"
+     }
+    },
+    {
+     "name": "twist",
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "min": {
+      "deg": -5,
+      "estimate": "split of the cited thoracolumbar total between lumbar and thoracic: no opened source",
+      "sumCite": "S9:thoracolumbar.rotation"
+     },
+     "max": {
+      "deg": 5,
+      "estimate": "split of the cited thoracolumbar total between lumbar and thoracic: no opened source",
+      "sumCite": "S9:thoracolumbar.rotation"
+     }
+    }
+   ]
+  },
+  {
+   "id": "thoracic",
+   "parent": "lumbar",
+   "kind": "swingTwist",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": -12,
+      "estimate": "split of the cited thoracolumbar total between lumbar and thoracic: no opened source",
+      "sumCite": "S9:thoracolumbar.extension"
+     },
+     "max": {
+      "deg": 36,
+      "estimate": "split of the cited thoracolumbar total between lumbar and thoracic: no opened source",
+      "sumCite": "S9:thoracolumbar.flexion"
+     }
+    },
+    {
+     "name": "lateralFlexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": -15,
+      "estimate": "split of the cited thoracolumbar total between lumbar and thoracic: no opened source",
+      "sumCite": "S9:thoracolumbar.lateralFlexion"
+     },
+     "max": {
+      "deg": 15,
+      "estimate": "split of the cited thoracolumbar total between lumbar and thoracic: no opened source",
+      "sumCite": "S9:thoracolumbar.lateralFlexion"
+     }
+    },
+    {
+     "name": "twist",
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "min": {
+      "deg": -25,
+      "estimate": "split of the cited thoracolumbar total between lumbar and thoracic: no opened source",
+      "sumCite": "S9:thoracolumbar.rotation"
+     },
+     "max": {
+      "deg": 25,
+      "estimate": "split of the cited thoracolumbar total between lumbar and thoracic: no opened source",
+      "sumCite": "S9:thoracolumbar.rotation"
+     }
+    }
+   ]
+  },
+  {
+   "id": "neck",
+   "parent": "thoracic",
+   "kind": "swingTwist",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": -30,
+      "estimate": "split of the cited cervical total between neck and head joints: no opened source",
+      "sumCite": "S8:cervical.extension"
+     },
+     "max": {
+      "deg": 30,
+      "estimate": "split of the cited cervical total between neck and head joints: no opened source",
+      "sumCite": "S8:cervical.flexion"
+     }
+    },
+    {
+     "name": "lateralFlexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": -30,
+      "estimate": "split of the cited cervical total between neck and head joints: no opened source",
+      "sumCite": "S8:cervical.lateralFlexion"
+     },
+     "max": {
+      "deg": 30,
+      "estimate": "split of the cited cervical total between neck and head joints: no opened source",
+      "sumCite": "S8:cervical.lateralFlexion"
+     }
+    },
+    {
+     "name": "twist",
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "min": {
+      "deg": -40,
+      "estimate": "split of the cited cervical total between neck and head joints: no opened source",
+      "sumCite": "S8:cervical.rotation"
+     },
+     "max": {
+      "deg": 40,
+      "estimate": "split of the cited cervical total between neck and head joints: no opened source",
+      "sumCite": "S8:cervical.rotation"
+     }
+    }
+   ]
+  },
+  {
+   "id": "head",
+   "parent": "neck",
+   "kind": "swingTwist",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": -15,
+      "estimate": "split of the cited cervical total between neck and head joints: no opened source",
+      "sumCite": "S8:cervical.extension"
+     },
+     "max": {
+      "deg": 15,
+      "estimate": "split of the cited cervical total between neck and head joints: no opened source",
+      "sumCite": "S8:cervical.flexion"
+     }
+    },
+    {
+     "name": "lateralFlexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": -15,
+      "estimate": "split of the cited cervical total between neck and head joints: no opened source",
+      "sumCite": "S8:cervical.lateralFlexion"
+     },
+     "max": {
+      "deg": 15,
+      "estimate": "split of the cited cervical total between neck and head joints: no opened source",
+      "sumCite": "S8:cervical.lateralFlexion"
+     }
+    },
+    {
+     "name": "twist",
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "min": {
+      "deg": -20,
+      "estimate": "split of the cited cervical total between neck and head joints: no opened source",
+      "sumCite": "S8:cervical.rotation"
+     },
+     "max": {
+      "deg": 20,
+      "estimate": "split of the cited cervical total between neck and head joints: no opened source",
+      "sumCite": "S8:cervical.rotation"
+     }
+    }
+   ]
+  },
+  {
+   "id": "jaw",
+   "parent": "head",
+   "kind": "hinge",
+   "axes": [
+    {
+     "name": "opening",
+     "axis": [
+      1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": 0,
+      "neutral": true
+     },
+     "max": {
+      "deg": 33,
+      "estimate": "maximal habitual opening, the jaw's rotation: 34 degrees in men and 32 in women (PMID 15777532, optoelectronic, 27 young adults; abstract), between them; the condyle's glide on top of it is the skeleton's (estimates jawJoint)"
+     }
+    }
+   ]
+  },
+  {
+   "id": "eye",
+   "sided": true,
+   "parent": "head",
+   "kind": "swing",
+   "axes": [
+    {
+     "name": "elevation",
+     "axis": [
+      -1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": -30,
+      "estimate": "eye-in-head limit is an estimate (T0.1 noRuler headNeckEyeLimits)"
+     },
+     "max": {
+      "deg": 25,
+      "estimate": "eye-in-head limit is an estimate (T0.1 noRuler headNeckEyeLimits)"
+     }
+    },
+    {
+     "name": "adduction",
+     "axis": [
+      0,
+      -1,
+      0
+     ],
+     "min": {
+      "deg": -45,
+      "estimate": "eye-in-head limit is an estimate (T0.1 noRuler headNeckEyeLimits)"
+     },
+     "max": {
+      "deg": 40,
+      "estimate": "eye-in-head limit is an estimate (T0.1 noRuler headNeckEyeLimits)"
+     }
+    }
+   ]
+  },
+  {
+   "id": "clavicle",
+   "sided": true,
+   "parent": "thoracic",
+   "kind": "swing",
+   "axes": [
+    {
+     "name": "elevation",
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "min": {
+      "deg": -10,
+      "estimate": "clavicle elevation and protraction in degrees: T0.1 noRuler (only qualitative, S10)"
+     },
+     "max": {
+      "deg": 30,
+      "estimate": "clavicle elevation and protraction in degrees: T0.1 noRuler (only qualitative, S10)"
+     }
+    },
+    {
+     "name": "protraction",
+     "axis": [
+      0,
+      -1,
+      0
+     ],
+     "min": {
+      "deg": -15,
+      "estimate": "clavicle elevation and protraction in degrees: T0.1 noRuler (only qualitative, S10)"
+     },
+     "max": {
+      "deg": 25,
+      "estimate": "clavicle elevation and protraction in degrees: T0.1 noRuler (only qualitative, S10)"
+     }
+    }
+   ]
+  },
+  {
+   "id": "shoulder",
+   "sided": true,
+   "parent": "clavicle",
+   "kind": "swingTwist",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      -1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": -60,
+      "cite": "S8:shoulder.extension"
+     },
+     "max": {
+      "deg": 180,
+      "cite": "S8:shoulder.flexion"
+     }
+    },
+    {
+     "name": "abduction",
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "min": {
+      "deg": -40,
+      "cite": "S8:shoulder.adduction"
+     },
+     "max": {
+      "deg": 180,
+      "cite": "S8:shoulder.abduction"
+     }
+    },
+    {
+     "name": "internalRotation",
+     "axis": [
+      0,
+      -1,
+      0
+     ],
+     "min": {
+      "deg": -90,
+      "estimate": "shoulder internal and external rotation: AAOS 70/90 from memory only (T0.1 noRuler)"
+     },
+     "max": {
+      "deg": 70,
+      "estimate": "shoulder internal and external rotation: AAOS 70/90 from memory only (T0.1 noRuler)"
+     }
+    }
+   ]
+  },
+  {
+   "id": "elbow",
+   "sided": true,
+   "parent": "shoulder",
+   "kind": "hinge",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      -1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": 0,
+      "neutral": true
+     },
+     "max": {
+      "deg": 150,
+      "cite": "S8:elbow.flexion"
+     }
+    }
+   ]
+  },
+  {
+   "id": "forearm",
+   "sided": true,
+   "parent": "elbow",
+   "kind": "twist",
+   "axes": [
+    {
+     "name": "pronation",
+     "axis": [
+      0,
+      -1,
+      0
+     ],
+     "min": {
+      "deg": -87.5,
+      "cite": "S7:forearm.supination"
+     },
+     "max": {
+      "deg": 80,
+      "cite": "S7:forearm.pronation"
+     }
+    }
+   ]
+  },
+  {
+   "id": "wrist",
+   "sided": true,
+   "parent": "forearm",
+   "kind": "swing",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": -70,
+      "cite": "S8:wrist.extension"
+     },
+     "max": {
+      "deg": 80,
+      "cite": "S8:wrist.flexion"
+     }
+    },
+    {
+     "name": "radialDeviation",
+     "axis": [
+      -1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": -19,
+      "cite": "S6:wrist.ulnarDeviation"
+     },
+     "max": {
+      "deg": 16,
+      "cite": "S6:wrist.radialDeviation"
+     }
+    }
+   ]
+  },
+  {
+   "id": "thumbCMC",
+   "sided": true,
+   "parent": "wrist",
+   "kind": "swing",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": -10,
+      "estimate": "thumb CMC flexion/extension: no opened number"
+     },
+     "max": {
+      "deg": 30,
+      "estimate": "thumb CMC flexion/extension: no opened number"
+     }
+    },
+    {
+     "name": "abduction",
+     "axis": [
+      -1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": 0,
+      "neutral": true
+     },
+     "max": {
+      "deg": 60,
+      "cite": "S8:thumbCMC.abduction"
+     }
+    }
+   ]
+  },
+  {
+   "id": "thumbMCP",
+   "sided": true,
+   "parent": "thumbCMC",
+   "kind": "hinge",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": 0,
+      "neutral": true
+     },
+     "max": {
+      "deg": 50,
+      "cite": "S8:thumbMCP.flexion"
+     }
+    }
+   ]
+  },
+  {
+   "id": "thumbIP",
+   "sided": true,
+   "parent": "thumbMCP",
+   "kind": "hinge",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": 0,
+      "neutral": true
+     },
+     "max": {
+      "deg": 80,
+      "cite": "S8:thumbIP.flexion"
+     }
+    }
+   ]
+  },
+  {
+   "id": "middleMCP",
+   "sided": true,
+   "parent": "wrist",
+   "kind": "swing",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": -30,
+      "estimate": "finger abduction and MCP extension: no opened number"
+     },
+     "max": {
+      "deg": 80,
+      "cite": "S8:fingerMCP.flexion"
+     }
+    },
+    {
+     "name": "abduction",
+     "axis": [
+      -1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": -20,
+      "estimate": "finger abduction and MCP extension: no opened number"
+     },
+     "max": {
+      "deg": 20,
+      "estimate": "finger abduction and MCP extension: no opened number"
+     }
+    }
+   ]
+  },
+  {
+   "id": "middlePIP",
+   "sided": true,
+   "parent": "middleMCP",
+   "kind": "hinge",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": 0,
+      "neutral": true
+     },
+     "max": {
+      "deg": 90,
+      "cite": "S8:fingerPIP.flexion"
+     }
+    }
+   ]
+  },
+  {
+   "id": "middleDIP",
+   "sided": true,
+   "parent": "middlePIP",
+   "kind": "hinge",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": 0,
+      "neutral": true
+     },
+     "max": {
+      "deg": 65,
+      "cite": "S8:fingerDIP.flexion"
+     }
+    }
+   ]
+  },
+  {
+   "id": "indexMCP",
+   "sided": true,
+   "parent": "wrist",
+   "kind": "swing",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": -30,
+      "estimate": "finger abduction and MCP extension: no opened number"
+     },
+     "max": {
+      "deg": 80,
+      "cite": "S8:fingerMCP.flexion"
+     }
+    },
+    {
+     "name": "abduction",
+     "axis": [
+      -1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": -20,
+      "estimate": "finger abduction and MCP extension: no opened number"
+     },
+     "max": {
+      "deg": 20,
+      "estimate": "finger abduction and MCP extension: no opened number"
+     }
+    }
+   ]
+  },
+  {
+   "id": "indexPIP",
+   "sided": true,
+   "parent": "indexMCP",
+   "kind": "hinge",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": 0,
+      "neutral": true
+     },
+     "max": {
+      "deg": 90,
+      "cite": "S8:fingerPIP.flexion"
+     }
+    }
+   ]
+  },
+  {
+   "id": "indexDIP",
+   "sided": true,
+   "parent": "indexPIP",
+   "kind": "hinge",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": 0,
+      "neutral": true
+     },
+     "max": {
+      "deg": 65,
+      "cite": "S8:fingerDIP.flexion"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ringMCP",
+   "sided": true,
+   "parent": "wrist",
+   "kind": "swing",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": -30,
+      "estimate": "finger abduction and MCP extension: no opened number"
+     },
+     "max": {
+      "deg": 80,
+      "cite": "S8:fingerMCP.flexion"
+     }
+    },
+    {
+     "name": "abduction",
+     "axis": [
+      -1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": -20,
+      "estimate": "finger abduction and MCP extension: no opened number"
+     },
+     "max": {
+      "deg": 20,
+      "estimate": "finger abduction and MCP extension: no opened number"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ringPIP",
+   "sided": true,
+   "parent": "ringMCP",
+   "kind": "hinge",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": 0,
+      "neutral": true
+     },
+     "max": {
+      "deg": 90,
+      "cite": "S8:fingerPIP.flexion"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ringDIP",
+   "sided": true,
+   "parent": "ringPIP",
+   "kind": "hinge",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": 0,
+      "neutral": true
+     },
+     "max": {
+      "deg": 65,
+      "cite": "S8:fingerDIP.flexion"
+     }
+    }
+   ]
+  },
+  {
+   "id": "littleMCP",
+   "sided": true,
+   "parent": "wrist",
+   "kind": "swing",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": -30,
+      "estimate": "finger abduction and MCP extension: no opened number"
+     },
+     "max": {
+      "deg": 80,
+      "cite": "S8:fingerMCP.flexion"
+     }
+    },
+    {
+     "name": "abduction",
+     "axis": [
+      -1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": -20,
+      "estimate": "finger abduction and MCP extension: no opened number"
+     },
+     "max": {
+      "deg": 20,
+      "estimate": "finger abduction and MCP extension: no opened number"
+     }
+    }
+   ]
+  },
+  {
+   "id": "littlePIP",
+   "sided": true,
+   "parent": "littleMCP",
+   "kind": "hinge",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": 0,
+      "neutral": true
+     },
+     "max": {
+      "deg": 90,
+      "cite": "S8:fingerPIP.flexion"
+     }
+    }
+   ]
+  },
+  {
+   "id": "littleDIP",
+   "sided": true,
+   "parent": "littlePIP",
+   "kind": "hinge",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      0,
+      0,
+      -1
+     ],
+     "min": {
+      "deg": 0,
+      "neutral": true
+     },
+     "max": {
+      "deg": 65,
+      "cite": "S8:fingerDIP.flexion"
+     }
+    }
+   ]
+  },
+  {
+   "id": "hip",
+   "sided": true,
+   "parent": "pelvis",
+   "kind": "swingTwist",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      -1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": -20,
+      "cite": "S8:hip.extension"
+     },
+     "max": {
+      "deg": 120,
+      "cite": "S8:hip.flexion"
+     }
+    },
+    {
+     "name": "abduction",
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "min": {
+      "deg": -20,
+      "cite": "S8:hip.adduction"
+     },
+     "max": {
+      "deg": 40,
+      "cite": "S8:hip.abduction"
+     }
+    },
+    {
+     "name": "internalRotation",
+     "axis": [
+      0,
+      -1,
+      0
+     ],
+     "min": {
+      "deg": -45,
+      "estimate": "hip internal and external rotation: ~45/45 seen only in a search summary (T0.1 noRuler)"
+     },
+     "max": {
+      "deg": 45,
+      "estimate": "hip internal and external rotation: ~45/45 seen only in a search summary (T0.1 noRuler)"
+     }
+    }
+   ]
+  },
+  {
+   "id": "knee",
+   "sided": true,
+   "parent": "hip",
+   "kind": "hinge",
+   "axes": [
+    {
+     "name": "flexion",
+     "axis": [
+      1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": 0,
+      "neutral": true
+     },
+     "max": {
+      "deg": 135,
+      "cite": "S8:knee.flexion"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ankle",
+   "sided": true,
+   "parent": "knee",
+   "kind": "swing",
+   "axes": [
+    {
+     "name": "dorsiflexion",
+     "axis": [
+      -1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": -50,
+      "cite": "S8:ankle.plantarflexion"
+     },
+     "max": {
+      "deg": 20,
+      "cite": "S8:ankle.dorsiflexion"
+     }
+    },
+    {
+     "name": "inversion",
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "min": {
+      "deg": -5,
+      "estimate": "subtalar inversion and eversion: ~5/5 from a study card, not reliable (T0.1 noRuler)"
+     },
+     "max": {
+      "deg": 5,
+      "estimate": "subtalar inversion and eversion: ~5/5 from a study card, not reliable (T0.1 noRuler)"
+     }
+    }
+   ]
+  },
+  {
+   "id": "toes",
+   "sided": true,
+   "parent": "ankle",
+   "kind": "hinge",
+   "axes": [
+    {
+     "name": "extension",
+     "axis": [
+      -1,
+      0,
+      0
+     ],
+     "min": {
+      "deg": -45,
+      "cite": "S8:toe.flexion"
+     },
+     "max": {
+      "deg": 70,
+      "cite": "S8:toe.extension"
+     }
+    }
+   ]
+  }
+ ]
+}

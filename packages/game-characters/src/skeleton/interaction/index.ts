@@ -1,0 +1,11 @@
+/** Interactions between bodies on the pure skeleton: the contract, the catalogue, the staging (placement, contacts by inverse kinematics, gaze) and the check over a grid of bodies. */
+export type { AimContact, BodyInteraction, HandSide, InteractionBalance, InteractionContact, InteractionDistance, InteractionGaze, InteractionPhase, InteractionRole, MeetContact, Names, PhaseWindow, PlaceContact } from './contract'
+export { BODY_INTERACTIONS, CONVERSATION, EMBRACE, HANDSHAKE, WAVE, bendTo, plantedRootOf } from './catalogue'
+export { createReachSolver } from './reach'
+export type { DepthOf, ReachPoint, ReachSolver } from './reach'
+export { PROFILE_BIN, PROFILE_BINS, backPoint, bodyShellOf, depthIn, frontProfile, shellPoints, touchingDistance } from './shell'
+export type { BodyShell, ShellParts } from './shell'
+export { STAGE_RATE, acrossOf, contactTargets, gazeWeight, handGeometryOf, handPoint, handTargets, interactionDistance, levelOf, placeToWorld, ringPlacements, stageInteraction, weightOf, worldToPlace } from './stage'
+export type { HandGeometry, Participant, Placement, StagedInteraction } from './stage'
+export { CHECK_RATE, CHECK_TOLERANCE, INTERACTIONS_ACCEPTED, centreOfMass, checkInteraction, checkStaged, failureLine, outsideHull, refusalOf, representativeBodies } from './check'
+export type { BodyKind, CheckBody, CheckName, InteractionFailure, InteractionReport } from './check'

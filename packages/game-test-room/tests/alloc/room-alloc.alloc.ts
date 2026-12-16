@@ -6,7 +6,8 @@
 // ~4000 calls), and a blast in a fresh room leaves a different number of awake pieces (1 run in 4 keeps ~800 KB a frame for 100 frames where the others keep ~65). A budget held to the mean of
 // one cold run (759 KB for shelf_table on Node 22, where the cold run reads 800-850) failed on CI at random and could not tell a regression from the run it landed on. So every scene is run
 // `HEAT_PASSES` times first, then `MEASURED_RUNS` times, and the lowest mean is the number (`sceneAllocation`). 5 process runs read, on Node 22 / 24: quiet 44-50 / 46 KB, m32_wall 96-104 / 130-133,
-// shelf_table 363-368 / 405-412, fire 221-227 / 237-241. The budget is the highest of those + 10%, and only goes down.
+// shelf_table 363-368 / 405-412, fire 221-227 / 237-241 (the Node 24 column as it was on 2026-12-08). Since the debris layer, the bearing of the weights and the debris step stopped allocating
+// in the frame (2026-12-15, Node 22, load 33): quiet 41.5, m32_wall 89.5, shelf_table 344-353 (it had gone to ~397 with more debris awake), fire 213. The budget is the highest of those + 10%, and only goes down.
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { makeRoom } from '../helpers'

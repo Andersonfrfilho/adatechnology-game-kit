@@ -1,11 +1,14 @@
 import { engine } from '@adatechnology/game-floorplan'
 import { createDestruction } from '@adatechnology/game-destruction'
 import type { DestructionEvent } from '@adatechnology/game-destruction'
-import { GROUND, register as registerStructure, slabsOffSupport, toDestructibleSpec, validateSpec, validateStructure } from '@adatechnology/game-floorplan-structure'
+import { GROUND, LOT_WALL_PILLAR_SPACING, isLotPart, register as registerStructure, slabsOffSupport, toDestructibleSpec, validateSpec, validateStructure } from '@adatechnology/game-floorplan-structure'
 import type { SourceDoor, Structure } from '@adatechnology/game-floorplan-structure'
 import { describe, expect, it } from 'vitest'
 
-import { buildResidentialTower, register, residentialTemplateIds } from '../src'
+import { lotWallFaults } from '../../../test-support/lot-wall-faults'
+import type { LotPlan } from '../../../test-support/lot-wall-faults'
+
+import { buildResidentialTower, register, residentialStyles, residentialTemplateIds } from '../src'
 
 register(engine, { region: 'br' })
 registerStructure(engine)
@@ -40,7 +43,8 @@ describe('residential construction', () => {
       const spec = toDestructibleSpec(plan.structure, { wallDetail: 'coarse' })
       // what bears on the ground: the ground beams of a house, the pillars of a building
       const onGround = new Set((spec.joints ?? []).filter((joint) => joint.b === GROUND).map((joint) => joint.a))
-      const bearers = spec.parts.filter((part) => onGround.has(part.id))
+      // (the house's: the lot's wall stands on its own piles round it)
+      const bearers = spec.parts.filter((part) => onGround.has(part.id) && !isLotPart(part))
       expect(bearers.length).toBeGreaterThan(0)
       const world = createDestruction({ seed: 1 })
       const house = world.add(spec)
@@ -60,4 +64,28 @@ describe('residential construction', () => {
       expect(standing.length).toBeGreaterThan(parts.length / 2)
     })
   }
+})
+
+/** The lot's wall is confined masonry too (CLAUDE.md §11), with its pillars closer than a house's. */
+describe('residential lot wall construction', () => {
+  for (const id of HOUSES) {
+    it(`${id}: ground beam, pillars, brick and bond beam round the lot, on every style`, () => {
+      for (const style of residentialStyles) {
+        for (const seed of SEEDS) {
+          const plan = engine.generate(id, { seed, style: style.id, lotWalls: true }) as unknown as LotPlan<Structure, SourceDoor>
+          if (!plan.lot?.perimeter.some((piece) => piece.type !== 'fence')) continue
+          const label = `${id} ${style.id} seed ${seed}`
+          expect(plan.structure.parts.filter((part) => part.id.startsWith('lot_wall_')).length, label).toBeGreaterThan(0)
+          expect(lotWallFaults(plan, LOT_WALL_PILLAR_SPACING), label).toEqual([])
+          expect(validateStructure(plan.structure, { doors: plan.doors }), label).toEqual([])
+        }
+      }
+    })
+  }
+
+  it('is carried by a generated plan unless the caller turns it off', () => {
+    const lotParts = (options: { seed: number; lotWalls?: boolean }) => (engine.generate(HOUSES[0]!, options) as unknown as LotPlan<Structure, SourceDoor>).structure.parts.filter(isLotPart)
+    expect(lotParts({ seed: 1 }).length).toBeGreaterThan(0)
+    expect(lotParts({ seed: 1, lotWalls: false })).toEqual([])
+  })
 })

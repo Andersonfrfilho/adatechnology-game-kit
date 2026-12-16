@@ -2,6 +2,7 @@ import { NAV_OBSTACLE_KIND } from '@adatechnology/game-contracts'
 import type { DestructionEvent } from '@adatechnology/game-destruction'
 import type { NavObstacle, NavObstacleBox, NavObstacleSource } from '@adatechnology/game-contracts'
 
+import { standingWall } from '../destruction/standing-wall.js'
 import type { BoxCollider } from '../kernel-types.js'
 import type { House, HouseFurnitureCollider } from '../types.js'
 
@@ -15,8 +16,6 @@ const BODY_LOW = 0.25
 const BODY_HIGH = 1.5
 /** Step (m) a cut wall is read in along its length: what stands of it is merged into boxes this fine. */
 const CUT_STEP = 0.25
-/** The part states the destruction still draws standing (what `follow.blocks` answers for too). */
-const STANDING_STATUS = new Set(['intact', 'damaged', 'collapsed'])
 /** The destruction events after which what stands of a wall may differ. */
 const CUT_EVENTS = new Set(['stage', 'spall', 'fracture', 'collapse', 'detach'])
 
@@ -75,12 +74,9 @@ function runsOf(heights: readonly number[], start: number, step: number): Array<
 function wallBoxes(entry: Entry): NavObstacleBox[] {
   const { house, collider } = entry
   const whole = [{ rect: worldRect(house, [collider.x0, collider.z0, collider.x1, collider.z1]), height: entry.wallHeight }]
-  const piece = collider.piece
-  if (!piece || !house.structure.byId.has(piece) || !house.destruction.active) return whole
-  const state = house.destruction.piece(piece)
-  if (state && !STANDING_STATUS.has(state.status)) return []
-  const left = house.destruction.breach.standing(piece)
-  if (!left) return whole
+  const left = standingWall({ house, piece: collider.piece })
+  if (left === 'gone') return []
+  if (left === 'whole') return whole
   const floorY = house.r.floors[0]?.y0 ?? 0
   const s0 = left.axes.along === 0 ? collider.x0 : collider.z0
   const s1 = left.axes.along === 0 ? collider.x1 : collider.z1
@@ -103,7 +99,9 @@ function wallBoxes(entry: Entry): NavObstacleBox[] {
 const obstacleOf = (entry: Entry): NavObstacle => {
   const { collider } = entry
   if (entry.kind === NAV_OBSTACLE_KIND.DOOR) {
-    return { id: entry.id, kind: entry.kind, boxes: [{ rect: worldRect(entry.house, [collider.x0, collider.z0, collider.x1, collider.z1]), height: DOOR_HEIGHT }], open: collider.off === true, boards: entry.boards }
+    // a gate that fell stands in nobody's way
+    const gone = collider.type === 'gate' && standingWall({ house: entry.house, piece: collider.piece }) === 'gone'
+    return { id: entry.id, kind: entry.kind, boxes: gone ? [] : [{ rect: worldRect(entry.house, [collider.x0, collider.z0, collider.x1, collider.z1]), height: DOOR_HEIGHT }], open: collider.off === true, boards: entry.boards }
   }
   return { id: entry.id, kind: entry.kind, boxes: collider.type === 'wall' ? wallBoxes(entry) : [{ rect: worldRect(entry.house, [collider.x0, collider.z0, collider.x1, collider.z1]), height: entry.wallHeight }], open: false, boards: 0 }
 }
@@ -176,7 +174,7 @@ export function createHouseNavObstacles(houses: readonly House[]): HouseNavObsta
   const offs = houses.map((house) => {
     const walls = new Map<string, Entry[]>()
     for (const entry of entries) {
-      const piece = entry.house === house && entry.collider.type === 'wall' ? entry.collider.piece : undefined
+      const piece = entry.house === house && (entry.collider.type === 'wall' || entry.collider.type === 'gate') ? entry.collider.piece : undefined
       if (piece) walls.set(piece, [...(walls.get(piece) ?? []), entry])
     }
     return house.destruction.onEvent((event) => {

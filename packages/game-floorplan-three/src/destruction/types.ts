@@ -42,6 +42,8 @@ export type HouseStructurePart = StructurePart & PieceHold & {
   tags?: string[]
   thickness?: number
   fill?: number
+  /** In plan, [x, z] each, what the part covers when that is not its box: a roof patch's tiles on one plane where a hip or a valley cuts the patch. */
+  outline?: [number, number][]
   [field: string]: unknown
 }
 
@@ -123,6 +125,8 @@ export interface HouseDestruction {
   restore(): void
   sync(): void
   ranges(): Record<string, BoundMeshes[]>
+  /** Tells the world which groups of the house are not shown (`House.show` calls it): their parts leave the world, and come back with them (their damage is undone). */
+  view(hidden: ReadonlySet<THREE_NS.Object3D>): void
   activate(world?: DestructionWorld | null, specOptions?: DestructibleSpecOptions | null): HouseDestruction
   deactivate(): void
   follow(world: DestructionWorld, id: string, spec: DestructibleSpec): HouseFollow

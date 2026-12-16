@@ -1,5 +1,7 @@
 import { EDGE_CLASS, isAerialEdgeKind } from './classes'
 import { NETWORK_VIOLATION } from './codes'
+import { CORRIDOR_CLEARANCE } from './rules'
+import type { CorridorAerialClass } from './rules'
 import { catenaryHeight, circleShares, pointInPolygon, polygonCrossings, segmentEntersPolygon } from './geometry'
 import type { PlanPoint } from './geometry'
 import { edgeLength } from './graph'
@@ -20,7 +22,8 @@ function validateDrop(context: ValidationContext, edge: NetworkEdge): void {
 
 /** The lowest point of the conductor over each sampled surface against the clearance of its class. */
 function validateClearance(context: ValidationContext, span: Span): void {
-  const row = context.rules.clearance[EDGE_CLASS[span.edge.kind] as AerialClass]
+  const cls = EDGE_CLASS[span.edge.kind] as AerialClass
+  const row = context.rules.clearance[cls] ?? CORRIDOR_CLEARANCE[cls as CorridorAerialClass]
   const samples = Math.max(1, context.rules.catenarySamples)
   const lowest = new Map<'road' | 'sidewalk' | 'lot', number>()
   for (let index = 0; index <= samples; index++) {
@@ -101,7 +104,7 @@ export function validateAerial(context: ValidationContext): void {
       continue
     }
     const span: Span = { edge, from: ends[0], to: ends[1], sag: edge.sag, heights: edge.heights ?? [ends[0].at[1], ends[1].at[1]] }
-    validateClearance(context, span)
+    if (edge.kind !== 'guy_wire') validateClearance(context, span)
     validateBuildings(context, span)
     validateCrowns(context, span)
   }

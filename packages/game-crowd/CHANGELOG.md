@@ -1,5 +1,65 @@
 # @adatechnology/game-crowd
 
+## 0.8.30
+
+### Patch Changes
+
+- Updated dependencies [9b0e62d]
+- Updated dependencies [a5a7694]
+  - @adatechnology/game-characters@0.5.0
+
+## 0.8.29
+
+### Patch Changes
+
+- Updated dependencies [7604642]
+- Updated dependencies [de8c3e4]
+- Updated dependencies [27b8380]
+  - @adatechnology/game-characters@0.4.0
+  - @adatechnology/game-contracts@0.62.1
+
+## 0.8.28
+
+### Patch Changes
+
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-characters@0.3.2
+
+## 0.8.27
+
+### Patch Changes
+
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-characters@0.3.1
+
+## 0.8.26
+
+### Patch Changes
+
+- Updated dependencies [cd62457]
+  - @adatechnology/game-characters@0.3.0
+
+## 0.8.25
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-characters@0.2.53
+
+## 0.8.24
+
+### Patch Changes
+
+- Updated dependencies [9f6c698]
+  - @adatechnology/game-physics@0.13.0
+  - @adatechnology/game-characters@0.2.52
+
 ## 0.8.23
 
 ### Patch Changes

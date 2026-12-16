@@ -1,5 +1,57 @@
 # @adatechnology/game-fluids-three
 
+## 0.7.1
+
+### Patch Changes
+
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-fluids@0.9.1
+  - @adatechnology/game-render-three@0.7.3
+  - @adatechnology/game-vfx-three@0.12.2
+
+## 0.7.0
+
+### Minor Changes
+
+- 4de27b9: Liquid lies where it lands: pools join only when they touch (`mergeDistance` is now the gap bridged, default 0), a pool is drawn as thick as `stainThickness` says with a rounded edge and follows the ground under it, and the test room no longer lays a flat floor surface over its ground (`groundPorosity` says how much the ground soaks up).
+
+### Patch Changes
+
+- Updated dependencies [4de27b9]
+  - @adatechnology/game-fluids@0.9.0
+
+## 0.6.31
+
+### Patch Changes
+
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-fluids@0.8.10
+  - @adatechnology/game-render-three@0.7.2
+  - @adatechnology/game-vfx-three@0.12.1
+
+## 0.6.30
+
+### Patch Changes
+
+- Updated dependencies [b62b498]
+  - @adatechnology/game-vfx@0.25.1
+  - @adatechnology/game-vfx-three@0.12.0
+
+## 0.6.29
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-fluids@0.8.9
+  - @adatechnology/game-render-three@0.7.1
+  - @adatechnology/game-vfx-three@0.11.19
+
 ## 0.6.28
 
 ### Patch Changes

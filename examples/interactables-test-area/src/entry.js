@@ -222,6 +222,7 @@ function loadSteps(room, options, lang) {
       locale: lang,
       measure: (itemId) => room.measure(itemId),
       engine: registerFloorplanPacks(),
+      poleWorld: { destruction: { world: room.world, renderer: room.renderer } },
       house: {
         destruction: room.world,
         destructionRenderer: room.renderer,

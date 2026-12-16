@@ -1,5 +1,162 @@
 # @adatechnology/game-kit-defaults
 
+## 1.10.3
+
+### Patch Changes
+
+- Updated dependencies [ece2677]
+- Updated dependencies [cf70d61]
+- Updated dependencies [622e172]
+- Updated dependencies [27b8380]
+- Updated dependencies [c1a17be]
+- Updated dependencies [2eea6a3]
+  - @adatechnology/game-terrain@0.9.28
+  - @adatechnology/game-terrain-three@0.7.10
+  - @adatechnology/game-shapes@0.6.0
+  - @adatechnology/game-destruction-three@1.12.9
+  - @adatechnology/game-destruction@0.46.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-urban@1.1.0
+  - @adatechnology/game-vehicles@0.14.7
+  - @adatechnology/game-characters-people@0.7.1
+  - @adatechnology/game-crowd@0.8.29
+  - @adatechnology/game-floorplan-residential@11.0.0
+
+## 1.10.2
+
+### Patch Changes
+
+- ecd8c49: The screen no longer blinks under the automatic graphics mode. Turning the sun's shadow off keeps the lights' program state (no shadow pass and no reading of the map, through uniforms and flags), so no shader program is linked again in the middle of the game, and the wait of a shader warm-up is no longer counted by the tuner as the cost of a frame.
+- Updated dependencies [ecd8c49]
+- Updated dependencies [ecd8c49]
+  - @adatechnology/game-render-three@0.7.4
+  - @adatechnology/game-graphics-three@0.1.1
+
+## 1.10.1
+
+### Patch Changes
+
+- Updated dependencies [3504524]
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [8fd184a]
+- Updated dependencies [d651052]
+- Updated dependencies [0ade197]
+  - @adatechnology/game-destruction@0.45.0
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-destruction-three@1.12.8
+  - @adatechnology/game-items-goods@0.10.12
+  - @adatechnology/game-terrain@0.9.27
+  - @adatechnology/game-audio@0.16.10
+  - @adatechnology/game-crowd@0.8.28
+  - @adatechnology/game-fluids@0.9.1
+  - @adatechnology/game-fluids-three@0.7.1
+  - @adatechnology/game-interactables-household@0.12.5
+  - @adatechnology/game-render-three@0.7.3
+  - @adatechnology/game-runtime@0.3.26
+  - @adatechnology/game-shapes@0.5.18
+  - @adatechnology/game-terrain-three@0.7.9
+  - @adatechnology/game-urban@1.0.3
+  - @adatechnology/game-vehicles@0.14.6
+  - @adatechnology/game-vfx-three@0.12.2
+  - @adatechnology/game-workers@0.1.26
+  - @adatechnology/game-vegetation-species@0.4.1
+
+## 1.10.0
+
+### Minor Changes
+
+- 4de27b9: Liquid lies where it lands: pools join only when they touch (`mergeDistance` is now the gap bridged, default 0), a pool is drawn as thick as `stainThickness` says with a rounded edge and follows the ground under it, and the test room no longer lays a flat floor surface over its ground (`groundPorosity` says how much the ground soaks up).
+
+### Patch Changes
+
+- Updated dependencies [4de27b9]
+- Updated dependencies [19d5fab]
+  - @adatechnology/game-fluids@0.9.0
+  - @adatechnology/game-fluids-three@0.7.0
+  - @adatechnology/game-interactables-household@0.12.4
+  - @adatechnology/game-items-goods@0.10.11
+
+## 1.9.1
+
+### Patch Changes
+
+- Updated dependencies [5aa022f]
+- Updated dependencies [a4318d1]
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-destruction-three@1.12.7
+  - @adatechnology/game-interactables-household@0.12.3
+  - @adatechnology/game-destruction@0.44.3
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-urban@1.0.2
+  - @adatechnology/game-audio@0.16.9
+  - @adatechnology/game-crowd@0.8.27
+  - @adatechnology/game-fluids@0.8.10
+  - @adatechnology/game-fluids-three@0.6.31
+  - @adatechnology/game-items-goods@0.10.10
+  - @adatechnology/game-render-three@0.7.2
+  - @adatechnology/game-runtime@0.3.25
+  - @adatechnology/game-shapes@0.5.17
+  - @adatechnology/game-terrain@0.9.26
+  - @adatechnology/game-terrain-three@0.7.8
+  - @adatechnology/game-vehicles@0.14.5
+  - @adatechnology/game-vfx-three@0.12.1
+  - @adatechnology/game-workers@0.1.25
+
+## 1.9.0
+
+### Minor Changes
+
+- b62b498: Every fire draws its flames and smoke in the one puff layer, the Lab's faceted 3D standard: the lasting fires (hearth, campfire, burning parts, cars, a molotov's burning stain) no longer go to a second soft see-through layer (`vfx-puffs-soft`). Removed `Puff.soft`, `LASTING_SMOKE_OPACITY` and `VfxRendererOptions.lastingSmokeOpacity`; the lasting fire keeps its flames and light sized by what burns.
+
+  The look of that layer is configured by `VfxRendererOptions.puffLook` (`PuffLook`: `flameOpacity`, `smokeOpacity`, `writesDepth`, `detail`; default the Lab's opaque faceted look) and `KitWorldOptions.fireLook`; the preset `LIGHT_SMOKE` gives the light translucent smoke of checklist 10.16.
+
+### Patch Changes
+
+- Updated dependencies [cd62457]
+- Updated dependencies [b62b498]
+  - @adatechnology/game-characters-people@0.7.0
+  - @adatechnology/game-vfx@0.25.1
+  - @adatechnology/game-vfx-three@0.12.0
+  - @adatechnology/game-crowd@0.8.26
+  - @adatechnology/game-destruction-three@1.12.5
+  - @adatechnology/game-fluids-three@0.6.30
+
+## 1.8.3
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-audio@0.16.8
+  - @adatechnology/game-crowd@0.8.25
+  - @adatechnology/game-destruction@0.44.1
+  - @adatechnology/game-destruction-three@1.12.4
+  - @adatechnology/game-fluids@0.8.9
+  - @adatechnology/game-fluids-three@0.6.29
+  - @adatechnology/game-interactables-household@0.12.1
+  - @adatechnology/game-items-goods@0.10.9
+  - @adatechnology/game-render-three@0.7.1
+  - @adatechnology/game-runtime@0.3.24
+  - @adatechnology/game-shapes@0.5.16
+  - @adatechnology/game-terrain@0.9.25
+  - @adatechnology/game-terrain-three@0.7.7
+  - @adatechnology/game-urban@1.0.1
+  - @adatechnology/game-vehicles@0.14.4
+  - @adatechnology/game-vfx-three@0.11.19
+  - @adatechnology/game-workers@0.1.24
+
+## 1.8.2
+
+### Patch Changes
+
+- Updated dependencies [9f6c698]
+  - @adatechnology/game-physics@0.13.0
+  - @adatechnology/game-physics-jolt@0.9.0
+  - @adatechnology/game-destruction-three@1.12.3
+  - @adatechnology/game-crowd@0.8.24
+
 ## 1.8.1
 
 ### Patch Changes

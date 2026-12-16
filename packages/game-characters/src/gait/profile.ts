@@ -21,16 +21,16 @@ export type GaitProfile = {
 export type JointAngles = { readonly shoulder: number; readonly elbow: number }
 export type LegAngles = { readonly hip: number; readonly knee: number; readonly lost?: boolean }
 
-/**
- * The pose the gait swings around. `arms[0]` is the right arm and `arms[1]` the left; `legs[0]` is the left leg and `legs[1]` the right
- * (the order the Bestiário builds them in). `hipY` is the rest height of the hips.
- */
+/** One value per side of the body: the character looks to +z, its left is +x and its right is -x. */
+export type Sided<T> = { readonly L: T; readonly R: T }
+
+/** The pose the gait swings around, by side of the body. `hipY` is the rest height of the hips. */
 export type RestPose = {
   readonly hipY: number
   readonly lean: number
   readonly headX: number
-  readonly arms: readonly [JointAngles, JointAngles]
-  readonly legs: readonly [LegAngles, LegAngles]
+  readonly arms: Sided<JointAngles>
+  readonly legs: Sided<LegAngles>
 }
 
 /** What a gait sets this frame; a field the gait does not write stays `undefined` and the joint keeps what it had. */
@@ -38,11 +38,11 @@ export type GaitSample = {
   hipY?: number
   upper: { x?: number; y?: number; z?: number }
   head: { x?: number; y?: number }
-  arms: { shoulder?: number; elbow?: number }[]
-  legs: { hip?: number; knee?: number }[]
+  arms: Record<'L' | 'R', { shoulder?: number; elbow?: number }>
+  legs: Record<'L' | 'R', { hip?: number; knee?: number }>
 }
 
-export const emptySample = (): GaitSample => ({ upper: {}, head: {}, arms: [{}, {}], legs: [{}, {}] })
+export const emptySample = (): GaitSample => ({ upper: {}, head: {}, arms: { L: {}, R: {} }, legs: { L: {}, R: {} } })
 
 export type CascadeJoint = keyof typeof gait.cascade
 

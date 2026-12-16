@@ -1,7 +1,7 @@
 import { registerAssembly } from '@adatechnology/game-destruction'
 import { describe, expect, it } from 'vitest'
 
-import { STRUCTURAL_VIOLATION, buildSkyscraper, buildStructure, buildTower, buildWallSpecimen, masonryConstruction, validateSpec, validateStructure } from '../src'
+import { STRUCTURAL_VIOLATION, buildSkyscraper, buildStructure, buildTower, buildWallSpecimen, masonryConstruction, validateSpec, validateStructure, woodFrameConstruction } from '../src'
 import type { SourceWindow, Structure, StructurePart, StructureSource } from '../src'
 import { rectangularHouse } from './synthetic-plan'
 
@@ -44,6 +44,22 @@ describe('structural validator: what a structural engineer signs', () => {
     expect(codesOf(gardenWall({ wallPillars: false }), { wallDetail: 'coarse' })).toEqual([STRUCTURAL_VIOLATION.BEAM_ON_WEAK_MASONRY, STRUCTURAL_VIOLATION.WALL_END_WITHOUT_PILLAR, STRUCTURAL_VIOLATION.WALL_SPAN_WITHOUT_PILLAR])
     const corner = buildStructure(rectangularHouse())
     expect(codesOf(without(corner, (p) => p.id === 'column_0_0'))).toEqual([STRUCTURAL_VIOLATION.CORNER_WITHOUT_PILLAR])
+  })
+
+  it('holds a wall to the pillar spacing the part itself declares, never past the limit of the kit', () => {
+    const wall = gardenWall({ wallPillars: { spacing: 3.5 } })
+    const id = wall.parts.find((p) => p.role === 'wall')!.id
+    expect(codesOf(wall, { wallDetail: 'coarse' })).toEqual([])
+    expect(codesOf(changed(wall, id, { spacing: 3 }), { wallDetail: 'coarse' })).toEqual([STRUCTURAL_VIOLATION.WALL_SPAN_WITHOUT_PILLAR])
+    const sparse = gardenWall({ wallPillars: { spacing: 6 } })
+    expect(codesOf(changed(sparse, id, { spacing: 8 }), { wallDetail: 'coarse' })).toContain(STRUCTURAL_VIOLATION.WALL_SPAN_WITHOUT_PILLAR)
+  })
+
+  it('checks the lot wall of a timber house as the masonry it is', () => {
+    const lot = { perimeter: [{ id: 'm0', side: 'back', type: 'wall', height: 1.8, thickness: 0.15, u0: -3, v0: 9, u1: 9, v1: 9 }] }
+    const house = buildStructure({ ...rectangularHouse({ construction: woodFrameConstruction() }), lot })
+    expect(validateStructure(house)).toEqual([])
+    expect(codesOf(without(house, (p) => p.id === 'lot_column_wall_0_0'))).toContain(STRUCTURAL_VIOLATION.WALL_END_WITHOUT_PILLAR)
   })
 
   it('finds a pillar that stops under the bond beam, one off the ground, a floating part and a wall without bond beam', () => {

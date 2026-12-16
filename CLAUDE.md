@@ -49,6 +49,28 @@ de peça: `tools/kit-audit/rules.json` (MCP `game-kit`: `kit_owner`, `kit_origin
 | Cidade | `game-urban`/`-three` |
 | Jogo e ferramentas | `game-camera`, `game-audio`, `game-graphics`/`-three`, `game-devtools`, `game-test-room` (sala de teste) |
 
+## Quem revisa o quê (agentes em `.claude/agents/`)
+
+Revisores especialistas: leem, rodam os testes e relatam com arquivo e fonte; nenhum edita código. **Chame só os da área que o PR mexe**, nunca
+todos: cada um diz no próprio `description` quando entra e quando não entra. As fontes de cada time estão em `docs/referencias-tecnicas.md`.
+
+| O PR mexe em | Revisor |
+|---|---|
+| Parede, muro, pilar, viga, laje, fundação, casa, prédio | `engenheiro-estrutural` |
+| Geometria de qualquer peça desenhada | `revisor-z-fighting` |
+| Pose, clipe, IK, pegada, golpe, recarga, arremesso, uso da mão, esqueleto de pessoa | `revisor-anatomia` |
+| Zumbi, infectado, horda, multidão, animal | `revisor-monstros` |
+| Material, fratura, destroço, explosão, fogo, fumaça, líquido, terreno deformável | `revisor-destruicao-vfx` |
+| História, papel, elenco, crônica, ficha, simulação de vida, texto, decisão de NPC | `revisor-historias-npcs` |
+| PR `perf(...)` ou qualquer afirmação de tempo | `perf-medicao` (primeiro; sem número válido os outros `perf-*` não opinam sobre tempo) |
+| Laço por quadro, passo fixo, filas, alocação por quadro, `room.ts` | `perf-quadro` |
+| Corpos rígidos, Jolt, dormir e acordar, cascata | `perf-fisica` |
+| Peça desenhada, material, shader, luz, sombra, instancing, partícula | `perf-render` |
+| Objetos de cena, listas de objetos vivos, caches, pools | `perf-memoria` |
+| Trabalho fora do quadro, coordenador, `SharedArrayBuffer` | `perf-workers` |
+
+Um PR que toca duas áreas chama os dois revisores, e só eles.
+
 ## Onde mora cada coisa
 
 - **Paredes e muros**: `wallPiece` em `packages/game-floorplan-three/src/wall.ts`; paredes da casa em `.../src/house/walls.ts`; a estrutura (pilares,

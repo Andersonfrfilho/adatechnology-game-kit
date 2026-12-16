@@ -1,7 +1,8 @@
 import type { MeshData, PartKind, Vec3, Placement, PlantMesh, PlantPiece, PlantSpec, GenerateOptions } from '../types'
 import type { Lot } from '../lot'
-import { extractPlant, hideLotPlant } from '../lot'
+import { extractPlant, hideLotPlant, showLotPlant } from '../lot'
 import { generate } from '../generate'
+import { plantPartId } from '../destructible'
 import type { BufferGeometry as Geo, ThreeNS, VegetationMaterials } from './types'
 import { createVegetationMaterials } from './materials'
 import { materialKeyForPart, resolveMaterialIds, type MaterialIds } from '../destruction'
@@ -128,6 +129,19 @@ export function createPlantObject(THREE: ThreeNS, plant: PlantMesh, materials?: 
   return g
 }
 
+/**
+ * Binds each mesh of a separable plant (`createPlantObject(..., { separable: true })`) to its part of `plantDestructibleSpec`: the mesh is named and tagged by the part's id
+ * (`userData.destructionPart`, with the section's `prefix`); the SDK's record of the piece stays as `userData.plantPiece`.
+ */
+export function bindPlantParts(object: { readonly children: ReadonlyArray<{ name: string; userData: Record<string, unknown> }> }, prefix = ''): void {
+  for (const child of object.children) {
+    const piece = child.userData.destructionPart as { readonly id: string } | undefined
+    child.name = prefix + plantPartId(String(piece?.id ?? child.name))
+    child.userData.plantPiece = piece
+    child.userData.destructionPart = child.name
+  }
+}
+
 /** A merged lot: at most 3 meshes. userData: colliders, triangleCount. */
 export function createLotObject(THREE: ThreeNS, lot: Lot, materials?: VegetationMaterials, options: DestructionOptions = {}): InstanceType<ThreeNS['Group']> {
   const mats = materials ?? createVegetationMaterials(THREE)
@@ -142,6 +156,20 @@ export function createLotObject(THREE: ThreeNS, lot: Lot, materials?: Vegetation
   return g
 }
 
+/** The lot's geometries share its index arrays: after a hide or a show, the renderer uploads them again. */
+function refreshLotIndices(lotObject: Obj): void {
+  lotObject.traverse((o) => {
+    const geo = (o as InstanceType<ThreeNS['Mesh']>).geometry as Geo | undefined
+    if (geo?.index) geo.index.needsUpdate = true
+  })
+}
+
+/** Undo `separatePlantFromLot` in the merged drawing; removing and disposing the separable object is the caller's. */
+export function returnPlantToLot(lot: Lot, lotObject: Obj, plantIndex: number): void {
+  showLotPlant(lot, plantIndex)
+  refreshLotIndices(lotObject)
+}
+
 /**
  * Swap one merged plant of a lot for its separable version: its triangles are hidden in the lot meshes (`lotObject` is the result
  * of createLotObject for `lot`) and a Group with one child per piece is returned, already placed (position, rotation.y, scale).
@@ -150,10 +178,7 @@ export function createLotObject(THREE: ThreeNS, lot: Lot, materials?: Vegetation
 export function separatePlantFromLot(THREE: ThreeNS, lot: Lot, lotObject: Obj, plantIndex: number, materials?: VegetationMaterials, options: DestructionOptions = {}): InstanceType<ThreeNS['Group']> {
   const { plant, placement } = extractPlant(lot, plantIndex)
   hideLotPlant(lot, plantIndex)
-  lotObject.traverse((o) => {
-    const geo = (o as InstanceType<ThreeNS['Mesh']>).geometry as Geo | undefined
-    if (geo?.index) geo.index.needsUpdate = true
-  })
+  refreshLotIndices(lotObject)
   const obj = createPlantObject(THREE, plant, materials, { ...options, separable: true })
   obj.position.set(placement.x, 0, placement.z)
   obj.rotation.y = placement.ry

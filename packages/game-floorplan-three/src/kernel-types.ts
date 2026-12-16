@@ -1,3 +1,4 @@
+import type { StructurePart } from '@adatechnology/game-floorplan-structure';
 /**
  * The kernel `K` is the closure the team's Casa3DSDK kept in one function: every installer of a module reads what the earlier ones
  * defined from it and adds what it defines (`Object.assign(K, ...)`). `Shared` holds the per-house state `enter(house)` swaps.
@@ -74,6 +75,8 @@ export interface PieceHold {
    * any of them built, `holdOn` is not looked for.
    */
   restsOn?: readonly string[]
+  /** The pieces it needs, every one of them: it bears on each (`JointSpec.required`) and falls when any one is gone (a gate's leaf on its pillars). */
+  hungOn?: readonly string[]
   /** The base it has in the ground below what is drawn (a pole drawn from the surface up): set in the ground, it holds as that base does. */
   embedment?: Embedment
 }
@@ -670,7 +673,9 @@ export interface KernelHouseWalls {
   /** The wall segment of the line closest to `c` (door lintels belong to it). */
   nearestWall(f: number, axis: string, L: number, c: number): HouseWall | null
   walls(): void
-  wallPillars(looks: ReadonlyMap<string, WallLook>): void
+  wallPillars(looks: ReadonlyMap<string, WallLook>, parts?: readonly StructurePart[]): void
+  /** The lot's wall from its structure parts, with the coping of each bond beam that has one. */
+  lotMasonry(parts: readonly StructurePart[], looks: ReadonlyMap<string, WallLook>, copings: ReadonlyMap<string, Hex>, houseWalls: readonly (readonly [number, number, number, number, number, number])[]): void
 }
 
 /** A door leaf group: its name and where its hinge stands. */
@@ -737,6 +742,8 @@ export interface KernelRoofTiles {
   tileRelief(mat: string, pts: readonly (readonly number[])[], color: Hex, type: string, origin?: readonly number[]): void
   /** Tile relief on a roof plane, one piece per bay of the plan's panes it covers. */
   paneTiles(mat: string, pts: readonly (readonly number[])[], color: Hex, type: string): void
+  /** Once every roof plane is drawn: each patch keeps its id on the plane with most of its tiles, the others take their own (`BuildContext.roofPortions`). */
+  finishRoofPortions(): void
   /** Ridge or hip cap along a line. */
   ridge(a: readonly number[], b: readonly number[], type: string, roofColor: Hex): void
   /** The structure piece of the roof plane under the point (or the nearest). */

@@ -4,7 +4,7 @@ import { connectedNodes } from './graph'
 import type { NetworkKind, UtilityNetworks } from './types'
 import type { ValidationContext } from './validate-context'
 
-const NETWORKS: readonly NetworkKind[] = ['power_mv', 'power_lv', 'lighting', 'telecom', 'sewer', 'storm', 'water']
+const NETWORKS: readonly NetworkKind[] = ['power_hv', 'power_mv', 'power_lv', 'lighting', 'signal', 'cctv', 'rail_catenary', 'telecom', 'sewer', 'storm', 'water']
 
 /** Ids used twice, edges to missing nodes, edges whose ends do not carry their network. */
 export function validateIds(context: ValidationContext, networks: UtilityNetworks): void {

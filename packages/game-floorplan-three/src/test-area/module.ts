@@ -227,13 +227,20 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     host.setGround({ ...own, ...(site ? { zones: [...(own.zones ?? []), ...site.zones] } : {}), ...dug })
   }
 
+  /** What the layers and the floor control show of each house. */
+  const view = (): { readonly floor: number; readonly cut: boolean; readonly lot: boolean } => ({
+    floor: settings.floorView === 'all' ? -1 : Number(settings.floorView),
+    cut: !(host?.bench?.layer('roof') ?? true),
+    lot: host?.bench?.layer('lot') ?? false,
+  })
+
   const showAll = (): void => {
-    const sel = settings.floorView === 'all' ? -1 : Number(settings.floorView)
-    const roof = host?.bench?.layer('roof') ?? true
-    const lot = host?.bench?.layer('lot') ?? false
+    const shown = view()
+    const { floor: sel, lot } = shown
+    const roof = !shown.cut
     const water = host?.bench?.layer('water') ?? false
     for (const p of placed) {
-      p.house.show({ floor: sel, cut: !roof, lot })
+      p.house.show(shown)
       p.house.group.visible = isHouseOnLot(options.site, settings.constructionLevel)
       p.house.setConstructionLevel?.(houseLevelAt(options.site, settings.constructionLevel), {
         waterLayer: water,
@@ -292,7 +299,11 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     }
     layout()
     options.site?.build({ THREE: THREE as Three, scene, houses: placed.map((p) => ({ group: p.house.group, plan: p.plan, width: p.width, depth: p.depth, water: p.house.water })), locale, isNight: night, lights: host.lights })
-    for (const p of placed) if (options.world) p.house.destruction.activate()
+    // shown before they enter the world: what the view hides is left out of it
+    for (const p of placed) if (options.world) {
+      p.house.show(view())
+      p.house.destruction.activate()
+    }
     if (host.rainCover) for (const p of placed) removeCovers.push(addHouseRainCover(host.rainCover, p.house))
     buried?.setHouses(placed.map((p) => p.house.group as THREE_NS.Object3D))
     showAll()
@@ -358,6 +369,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     return { x: at.x, y: at.y, z: at.z, floor: floorOf(p, camera.position.y), yaw: Math.atan2(forward.x, forward.z), pitch: Math.asin(Math.max(-1, Math.min(1, forward.y))) }
   }
   const blocked = (x: number, z: number, radius: number): boolean => {
+    if (options.site?.collide?.(x, z, radius)) return true
     for (const p of placed) {
       const c = toLocal(p, x, 0.5, z)
       const lot = host?.bench?.layer('lot') ?? false
@@ -741,7 +753,8 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     attach(lent) {
       host = lent
       THREE = lent.THREE as Three
-      removers.push(lent.addBlocker?.(blocked, () => placed.flatMap((p) => houseSolids(lent.THREE as Three, p.house, lent.bench?.layer('lot') ?? false))) ?? (() => undefined))
+      removers.push(lent.addBlocker?.(blocked, () => [...placed.flatMap((p) => houseSolids(lent.THREE as Three, p.house, lent.bench?.layer('lot') ?? false)), ...(options.site?.solids?.() ?? [])]) ?? (() => undefined))
+      if (options.site?.step) removers.push(lent.onFrame((dt) => options.site?.step?.(dt), { phase: 'fixedSimulate', order: 610 }))
       removers.push(lent.onClear?.(clearHouses) ?? (() => undefined))
       buried = createBuriedLeaks(lent, THREE)
       removers.push(lent.onReset?.(() => buried?.reset()) ?? (() => undefined))

@@ -1,5 +1,6 @@
 import materialsJson from './data/materials.json'
 import hintsJson from './data/material-hints.json'
+import { outlineArea } from '@adatechnology/game-contracts'
 import { aabbOf, quatFromEuler, shapeDims } from './math'
 import { GRAVITY, isSlender, resolveFlexure, resolveMasonry, slendernessFactor } from './flexure'
 import { thinAxisOf } from './layers'
@@ -64,6 +65,7 @@ export const guessMaterial = (name: string): MaterialId | undefined => {
 export const partVolume = (shape: PartShape): number => {
   if (shape.kind === 'box') return shape.size[0] * shape.size[1] * shape.size[2]
   if (shape.kind === 'cylinder') return Math.PI * shape.radius * shape.radius * shape.height
+  if (shape.kind === 'prism') return outlineArea(shape.outline) * shape.height
   return (4 / 3) * Math.PI * shape.radius ** 3
 }
 

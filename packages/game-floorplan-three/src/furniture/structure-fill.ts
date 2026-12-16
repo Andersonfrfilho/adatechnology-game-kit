@@ -1,3 +1,4 @@
+import { partShapeSize } from '@adatechnology/game-contracts'
 import type { PartSpec } from '@adatechnology/game-contracts'
 
 /**
@@ -41,11 +42,11 @@ const shellFraction = (shape: PartSpec['shape'], skin: number): number => {
     const inner = Math.max(0, r - skin) ** 2 * Math.max(0, h - 2 * skin)
     return 1 - inner / (r * r * h)
   }
+  if (shape.kind === 'prism') return Math.min(1, (2 * skin) / shape.height)
   return 1 - (Math.max(0, shape.radius - skin) / shape.radius) ** 3
 }
 
-const thinnest = (shape: PartSpec['shape']): number =>
-  shape.kind === 'box' ? Math.min(...shape.size) : shape.kind === 'cylinder' ? Math.min(shape.radius * 2, shape.height) : shape.radius * 2
+const thinnest = (shape: PartSpec['shape']): number => Math.min(...partShapeSize(shape))
 
 /** `fill` of a block of `material` drawn as `shape` (1: solid through). */
 export function structureFill(material: string, shape: PartSpec['shape']): number {

@@ -1,5 +1,28 @@
 # @adatechnology/game-characters-uniformed
 
+## 0.1.15
+
+### Patch Changes
+
+- Updated dependencies [9b0e62d]
+- Updated dependencies [a5a7694]
+  - @adatechnology/game-characters@0.5.0
+
+## 0.1.14
+
+### Patch Changes
+
+- Updated dependencies [7604642]
+- Updated dependencies [de8c3e4]
+  - @adatechnology/game-characters@0.4.0
+
+## 0.1.13
+
+### Patch Changes
+
+- Updated dependencies [cd62457]
+  - @adatechnology/game-characters@0.3.0
+
 ## 0.1.12
 
 ### Patch Changes

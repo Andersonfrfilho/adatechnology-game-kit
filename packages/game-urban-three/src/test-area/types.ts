@@ -23,10 +23,13 @@ export type UrbanTestOptions = {
   readonly plantSpec?: (id: string) => Parameters<typeof generate>[0]
   /** Where the bench draws its neighbourhood in the room, `[x, z]` (default `[0, -60]`). */
   readonly benchOrigin?: readonly [number, number]
+  /** When `true`, appends the 3 modular pole, luminaire, and corridor/power scenarios to `scenarios()`. Default `false` so existing area baselines stay at 8 scenarios. */
+  readonly includeModularScenarios?: boolean
 }
 
 /** What a scenario needs of the room: the pass/fail line and time. The checks of this area are on the kit's own numbers, so no object of the room is touched. */
 export type UrbanContext = {
   expect(condition: boolean, label: string, data?: Record<string, unknown>): void
   step(seconds: number): void
+  readonly THREE?: unknown
 }

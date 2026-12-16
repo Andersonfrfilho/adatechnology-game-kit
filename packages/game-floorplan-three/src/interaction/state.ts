@@ -68,12 +68,18 @@ export function installInteractionState(K: Kernel, shared: Shared): void {
       case 'curtain': n.scale.x = 1 + ((p.k as number) - 1) * p.t; break;
       case 'gate_swing': n.rotation.y = p.t * (p.angle as number); break;
       case 'gate_tilting': n.rotation.x = p.t * (p.angle as number); break;
+      case 'linkage': {
+        const { at = [0, 0, 0], rx = 0, ry = 0, sy = 1 } = p.move!(p.t);
+        n.position.set(...(at as [number, number, number])); n.rotation.set(rx, ry, 0); n.scale.y = sy;
+        break;
+      }
       case 'gate_sliding': n.position.x = p.t * (p.travel as number); break;
       case 'light_switch': n.rotation[p.axis as 'x'] = (p.t * 2 - 1) * 0.42 * (p.sgn as number); break;
       case 'handle': n.rotation[p.axis as 'x'] = p.t * (p.angle as number); break;
       case 'part': applyPart(n, p.t); return; // moving part of the part:<id>:<n> contract (mailbox): pose by userData.opens
     }
     n.updateMatrix();
+    for (const s of p.links ?? []) { s.t = p.t; applyPiece(s); }
     // a gate, a drawer or a cupboard door that is a part of the house's world takes its part along
     shared.ctx.posePiece?.(p.name);
   }

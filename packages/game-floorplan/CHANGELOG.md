@@ -1,5 +1,40 @@
 # @adatechnology/game-floorplan
 
+## 0.8.0
+
+### Minor Changes
+
+- 18dae89: Toda porta deixa uma pessoa passar. O vão na alvenaria é de no mínimo 0,80 m (`DOOR_MIN_OPENING`: folha de 70 cm mais o batente); com 0,70 m sobravam 0,60 m entre os marcos para um corpo de 0,64 m, e não se entrava no banheiro. A porta deixou de tirar a altura de um guarda-corpo na mesma linha de parede (saía com 0,95 m, com uma faixa de parede atravessada no vão), e um vão de guarda-corpo (a escada da varanda) não ganha mais batente nem folha. No estado abandonado, casa apertada volta a ter as duas manchas de sangue. O layout do Visor de casas 3D (`visorLayout`) mantém as portas do time.
+
+### Patch Changes
+
+- Updated dependencies [27b8380]
+  - @adatechnology/game-contracts@0.62.1
+
+## 0.7.11
+
+### Patch Changes
+
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+
+## 0.7.10
+
+### Patch Changes
+
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-contracts@0.61.0
+
+## 0.7.9
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+
 ## 0.7.8
 
 ### Patch Changes

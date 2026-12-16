@@ -5,7 +5,7 @@ import { round2 } from '../geometry'
 import { GROUND } from '../types'
 import type { PartRole, Rect, StructurePart, Support } from '../types'
 
-export type PartExtras = Partial<Pick<StructurePart, 'host' | 'exterior' | 'spacing' | 'beamKind' | 'steps' | 'door' | 'cover' | 'studs' | 'pitch' | 'tent' | 'form' | 'liters' | 'assembly' | 'footprint'>>
+export type PartExtras = Partial<Pick<StructurePart, 'host' | 'exterior' | 'spacing' | 'beamKind' | 'steps' | 'door' | 'cover' | 'studs' | 'pitch' | 'slope' | 'tent' | 'form' | 'liters' | 'assembly' | 'footprint' | 'pile' | 'bars'>>
 export interface PartOptions extends PartExtras {
   floor?: number
   /** Solid fraction of the box (studs, trusses, tile roofs). */
@@ -42,10 +42,11 @@ export class StructureBuilder {
     return part
   }
 
-  rest(part: StructurePart | string, on: StructurePart | string, joint: JointKind): void {
+  /** `part` rests on `on`; with `required` it needs that support (`Support.required`). */
+  rest(part: StructurePart | string, on: StructurePart | string, joint: JointKind, required?: string): void {
     const id = typeof part === 'string' ? part : part.id
     const base = typeof on === 'string' ? on : on.id
-    this.supports.push({ part: id, on: base === GROUND ? GROUND : base, joint })
+    this.supports.push({ part: id, on: base === GROUND ? GROUND : base, joint, ...(required ? { required } : {}) })
   }
 
   has(id: string): boolean {

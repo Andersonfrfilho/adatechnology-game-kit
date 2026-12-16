@@ -7,13 +7,17 @@ import type { GuyAnchor, WireClass, WireRun } from './wire-runs'
 
 type Three = typeof THREE_NS
 
-/** How each class of conductor looks: the radius of its tube and its colour (bare aluminium medium voltage, black insulated cables, steel guys). */
+/** How each class of conductor looks: the radius of its tube and its colour (bare aluminium medium/high voltage, black insulated cables, steel guys, rail catenary). */
 export const WIRE_STYLE: Readonly<Record<WireClass, { readonly radius: number; readonly color: number; readonly metalness: number; readonly roughness: number }>> = {
   mv: { radius: 0.007, color: 0x8e9297, metalness: 0.5, roughness: 0.5 },
   lv: { radius: 0.016, color: 0x1b1c1e, metalness: 0, roughness: 0.8 },
   telecom: { radius: 0.008, color: 0x141516, metalness: 0, roughness: 0.85 },
   drops: { radius: 0.007, color: 0x1c1c1e, metalness: 0, roughness: 0.8 },
   guys: { radius: 0.005, color: 0x7a7c7e, metalness: 0.6, roughness: 0.5 },
+  tx: { radius: 0.018, color: 0xa2a7ad, metalness: 0.6, roughness: 0.4 },
+  shield: { radius: 0.008, color: 0x7e848a, metalness: 0.65, roughness: 0.45 },
+  rail_messenger: { radius: 0.01, color: 0x8c7853, metalness: 0.55, roughness: 0.45 },
+  rail_contact: { radius: 0.008, color: 0xb87333, metalness: 0.7, roughness: 0.35 },
 }
 
 /** Where a span's conductors lie in the merged meshes (R8): its range of indices in its class's tube mesh (`near`) and in the far lines. */
@@ -27,6 +31,8 @@ export type DrawnWires = {
   readonly spans: ReadonlyMap<string, SpanRange>
   /** Spans within `distance` of the point are tubes, the others lines: an upload of each index buffer only when a span changes side. */
   setFocus(x: number, z: number, distance: number): void
+  /** Hides or restores a single span by zeroing or restoring its index range in both near tubes and far lines. */
+  setSpanVisible(spanId: string, visible: boolean): void
   dispose(): void
 }
 
@@ -93,25 +99,66 @@ export function drawWires(THREE: Three, { runs, guys }: { readonly runs: readonl
   far.visible = false
 
   const ids = [...spans.keys()]
+  const spanIndexById = new Map(ids.map((id, idx) => [id, idx]))
   const ends = all.map((run) => [run.conductors[0]![0]!, run.conductors[0]![run.conductors[0]!.length - 1]!] as const)
   const originals = new Map(near.map((mesh) => [mesh, (mesh.geometry.index!.array as Uint32Array).slice()]))
+  const nearMeshByClass = new Map(near.map((mesh) => [mesh.name.slice('network:'.length) as WireClass, mesh]))
   const farOriginal = (lineGeometry.index!.array as Uint32Array).slice()
-  let shown = ids.map(() => true)
+  const hiddenSpans = new Set<string>()
+  let inNearFocus = ids.map(() => true)
   return {
     near,
     far,
     spans,
     setFocus(x, z, distance) {
-      const next = ends.map(([a, b]) => distanceToSegment(x, z, a, b) <= distance)
-      if (next.every((value, span) => value === shown[span])) return
-      shown = next
+      const nextInFocus = ends.map(([a, b]) => distanceToSegment(x, z, a, b) <= distance)
+      if (nextInFocus.every((value, span) => value === inNearFocus[span])) return
+      inNearFocus = nextInFocus
+      const nearShown = inNearFocus.map((inFocus, idx) => inFocus && !hiddenSpans.has(ids[idx]!))
+      const farShown = inNearFocus.map((inFocus, idx) => !inFocus && !hiddenSpans.has(ids[idx]!))
       for (const mesh of near) {
         const wireClass = mesh.name.slice('network:'.length)
-        apply(mesh.geometry.index!, originals.get(mesh)!, ids.map((id) => (spans.get(id)!.wireClass === wireClass ? spans.get(id)!.near : undefined)), shown)
-        mesh.visible = ids.some((id, span) => shown[span] && spans.get(id)!.wireClass === wireClass)
+        apply(mesh.geometry.index!, originals.get(mesh)!, ids.map((id) => (spans.get(id)!.wireClass === wireClass ? spans.get(id)!.near : undefined)), nearShown)
+        mesh.visible = ids.some((id, span) => nearShown[span] && spans.get(id)!.wireClass === wireClass)
       }
-      apply(lineGeometry.index!, farOriginal, ids.map((id) => spans.get(id)!.far), shown.map((value) => !value))
-      far.visible = shown.some((value) => !value)
+      apply(lineGeometry.index!, farOriginal, ids.map((id) => spans.get(id)!.far), farShown)
+      far.visible = farShown.some((value) => value)
+    },
+    setSpanVisible(spanId, visible) {
+      const range = spans.get(spanId)
+      const spanIndex = spanIndexById.get(spanId)
+      if (!range || spanIndex === undefined) return
+      if (visible && !hiddenSpans.has(spanId)) return
+      if (!visible && hiddenSpans.has(spanId)) return
+      if (visible) hiddenSpans.delete(spanId)
+      else hiddenSpans.add(spanId)
+
+      const nearMesh = nearMeshByClass.get(range.wireClass)
+      if (nearMesh) {
+        const attr = nearMesh.geometry.index!
+        const array = attr.array as Uint32Array
+        const [start, count] = range.near
+        if (visible && inNearFocus[spanIndex]) {
+          array.set(originals.get(nearMesh)!.subarray(start, start + count), start)
+        } else {
+          array.fill(0, start, start + count)
+        }
+        attr.needsUpdate = true
+        nearMesh.visible = ids.some(
+          (id, idx) => inNearFocus[idx] && !hiddenSpans.has(id) && spans.get(id)!.wireClass === range.wireClass,
+        )
+      }
+
+      const farAttr = lineGeometry.index!
+      const farArray = farAttr.array as Uint32Array
+      const [farStart, farCount] = range.far
+      if (visible && !inNearFocus[spanIndex]) {
+        farArray.set(farOriginal.subarray(farStart, farStart + farCount), farStart)
+      } else {
+        farArray.fill(0, farStart, farStart + farCount)
+      }
+      farAttr.needsUpdate = true
+      far.visible = ids.some((id, idx) => !inNearFocus[idx] && !hiddenSpans.has(id))
     },
     dispose() {
       for (const item of owned.splice(0)) item.dispose()

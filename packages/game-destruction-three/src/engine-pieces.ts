@@ -761,8 +761,14 @@ export class EnginePieces {
     // only the start of the lean (CLAUDE.md §12): what the steel holds stays, what it cannot hold goes on leaning under its own weight
     if (plastic && bend && !plastic.started) {
       plastic.started = true
+      const wx = bend[0] * PLASTIC_LEAN_START
+      const wz = bend[2] * PLASTIC_LEAN_START
+      const rx = c.x - hinge.point[0]
+      const ry = c.y - hinge.point[1]
+      const rz = c.z - hinge.point[2]
+      const v: Vec3 = [-wz * ry, wz * rx - wx * rz, wx * ry]
       this.o.kitEnergy?.begin(b)
-      this.world.setVelocity(link.id, [0, 0, 0], [bend[0] * PLASTIC_LEAN_START, 0, bend[2] * PLASTIC_LEAN_START])
+      this.world.setVelocity(link.id, v, [wx, 0, wz])
       this.o.kitEnergy?.end(KIT_RULE.PLASTIC_LEAN, b)
     }
   }

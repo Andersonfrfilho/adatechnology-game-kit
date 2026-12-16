@@ -21,6 +21,26 @@ import { physicsOption } from './setup-physics'
  * and perimeter, a building floor, the abandoned and fortified states, a breached wall and a spalled slab (the destruction renderer's scene too), and the
  * test area's specimens. Recorded on the old path (three's own geometry constructors) before the move to game-shapes, so the move cannot change
  * a byte. `UPDATE_EXACT=1` rewrites it.
+ *
+ * Recorded again (owner's approval) after PR #836, which changed what a house with a gas stove draws at the rough-in: the copper line is a run of its own in
+ * its chase (`gas_pipe`), the stove stands off its wall for the one hose the kit builds, the drains inside a wall lie in chases, and the bed and ground slab are
+ * split round the trenches (`backfill`). The 30 cases are the houses of those templates and the destruction scenes; mercado, farmacia and the specimens did not change.
+ *
+ * Recorded again after PRs #835 and #839: #835 lays each roof patch as a thin slab on its own row up the slope, cut along the drawn planes (the four specimens
+ * with a roof and the destruction scenes); #839 routes the drains clear of the structure (every house, the destruction scenes). Only `house_barraca` did not change.
+ * The five `apartamento` and `apartamento_novo` cases of seed 1 again after PR #851, which plans the drains of a house together, clear of furniture and lamps.
+ *
+ * Recorded again after PR #848, which stands the ridge of a gable roof on posts: the four specimens with one draw one object more per post (portico and
+ * inteira 11, wood frame 14, tronco 6, the `ridge_post_*` of their structures). Nothing else changed.
+ *
+ * Recorded again when the eave boards, gables, gutters, hip caps, outbuilding covers and every ceiling fitting came to be pieces of the house (the drawn-is-solid
+ * guard): the drawn geometry of the 28 template houses is byte for byte the same; what changed is which piece each vertex range names.
+ *
+ * Recorded again (owner's approval) when the planter plants came to fit inside their bed: 21 cases (casaA, sobrado, media_terrea_moderna and breach, fracture, spall
+ * of the sobrado) change only the positions of the three planter meshes (`veg/wood`, `veg/foliage`, `veg/flowers`): same vertices, objects and materials.
+ *
+ * Recorded again when a rafter of the structure came to be the beam laid on its slope instead of the box from the eave to the ridge's height round it (shots
+ * from above met that box before the tiles): the four specimens with a roof draw their rafters from the spec, so only the rafters' meshes moved; same objects.
  */
 const FIXTURE = join(process.cwd(), 'tests/fixtures/exact-floorplan.json')
 
@@ -86,6 +106,11 @@ cases.push(['destruction/spall', () => destroyed(({ world, d }) => world.hitPart
 // 22 houses, breach, spall and fracture once more when the flowers came to share the foliage's material (2fa811377): the same objects, one material fewer
 // media_terrea_moderna (its fruit tree) when each fruit came to hang its stalk's length below where the stalk leaves the leaves, and fracture when a loose piece's engine
 // body came to have its centre of mass where the kit has the weight of its parts (`massCentre`): the same objects, only where the fruit hangs and where the debris lands
+// breach and fracture once more when a mark came to go on a drawn face or nowhere (bugs-rua R34/R35): the marks the old code laid in the air beside a piece are gone
+// (breach 900 -> 899, fracture 1024 -> 1020; with them kept the counts match), and the craters and pits of masonry and concrete are ragged outlines, not discs;
+// in fracture the shadow of a gap is drawn after its rim (`renderOrder` 1.5, the same objects)
+// spall and fracture once more when a pillar, beam or slab drawn rendered came to carry the plaster coat it is drawn with (bugs-rua R34): the blast takes their plaster
+// off first, which the house cuts itself, and knocks fewer units out of what stands by the charge (fracture 1047 -> 985 objects)
 cases.push(['destruction/fracture', () => destroyed(({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }))])
 // the specimens include rural typologies: their pack is registered when the first specimen is drawn (after the houses)
 let rural = false

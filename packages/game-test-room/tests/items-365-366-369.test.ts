@@ -97,7 +97,7 @@ describe('itens 365, 366 e 369: tinta sem beber, controle remoto de TV, saco de 
       for (const bagId of ['trash_bag', 'full_trash_bag'] as const) {
         const box = new THREE.Box3().setFromObject(bin.root)
         const c = box.getCenter(new THREE.Vector3())
-        room.spawn(bagId, [c.x + 0.6, 0, c.z + 0.5], 0)
+        const bag = room.spawn(bagId, [c.x + 0.6, 0, c.z + 0.5], 0)
         runFor(room, 0.1)
         room.look([c.x + 0.6, 1.55, c.z + 1.3], [c.x + 0.6, 0.01, c.z + 0.5])
         expect(room.grab(), bagId).toBe(true)
@@ -107,9 +107,14 @@ describe('itens 365, 366 e 369: tinta sem beber, controle remoto de TV, saco de 
         const open = menuIsOpen()
         const acts = listed()
         const picked = open ? choose('control:use.throw') : false
-        runFor(room, 0.4)
+        runFor(room, 1.0)
         expect(picked, `${bagId}: open=${open} acts=${JSON.stringify(acts)}`).toBe(true)
         expect(room.log.entries({ type: 'control' }).some((e) => e.data?.control === 'use.throw' && e.data?.ok === true), `${bagId}: ${JSON.stringify(room.log.entries({ type: 'control' }))}`).toBe(true)
+        const bagBox = new THREE.Box3().setFromObject(bag.root)
+        const bagCenter = bagBox.getCenter(new THREE.Vector3())
+        expect(Math.hypot(bagCenter.x - c.x, bagCenter.z - c.z), `${bagId} horizontal dist`).toBeLessThan(0.15)
+        expect(bagCenter.y, `${bagId} y inside bin`).toBeGreaterThan(box.min.y)
+        expect(bagCenter.y, `${bagId} y below rim`).toBeLessThan(box.max.y)
       }
     } finally {
       room.dispose()

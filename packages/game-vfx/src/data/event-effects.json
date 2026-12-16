@@ -4,5 +4,7 @@
   "expose": "rebar_expose",
   "collapse": "collapse_dust_{material}",
   "explode": "explosion",
-  "fracture": { "glass": "glass_burst" }
+  "fracture": { "glass": "glass_burst" },
+  "hole": { "metal": "impact_bodywork" },
+  "dent": { "metal": "impact_bodywork" }
 }

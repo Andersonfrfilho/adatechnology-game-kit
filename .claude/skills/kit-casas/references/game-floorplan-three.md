@@ -41,7 +41,7 @@ bindNavigator(navigator, 'casa', house) // parede no estágio 2 abre células; p
 |---|---|
 | `create(THREE, options)` (`createHouseRenderer`) | O renderizador: `build`, `newState`, `types` (tipo de móvel para builder), `mv`, `cars`, `materials`, `setNight`, `lighting`, `dispose` |
 | `renderer.build(plan, { quality, night, cut, state, terrain, noPerimeter, pieces, building, drawCallBudget })` | A casa: `group`, `floors[]`, `ceilings[]`, `roof`, `lot`, `colliders`, `parts`, `doors`, `stairs`, `lights { list, byRoom }`, `cars`, `structure`, `destruction`, `stats` |
-| `house.update(dt, time, focus)` / `show({ floor, cut, lot })` / `setLod(n)` | Quadro, visibilidade por andar, LOD manual (0 completo, 1 sem peças pequenas, 2 oculta) |
+| `house.update(dt, time, focus)` / `show({ floor, cut, lot })` / `setLod(n)` | Quadro, visibilidade por andar, LOD manual (0 completo, 1 sem peças pequenas, 2 oculta). O que `show` esconde sai do mundo de destruição (nada invisível colide); mudar isso numa casa ativa repõe o objeto e desfaz o dano |
 | `house.target` / `interact` / `toggleDoor` / `lightOn` / `toggleLight` / `collide` / `roomAt` / `message` | O que o jogador faz; textos de `locales` (`en`, `pt-BR`) |
 | `house.damage(id, point, type, amount)` | Dano legado (hp da peça, `onDamage`) que vira golpe no mundo de destruição |
 | `house.structure` / `house.destruction` | Peças com a faixa de vértices (`structure.meshesOf(id)`), `spec()`; adaptador do mundo (`activate`, `reset`, `piece`, `statistics`, `onEvent`) |

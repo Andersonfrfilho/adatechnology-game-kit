@@ -6,6 +6,8 @@ import type { Puddle } from './fluids'
 import type { BuildContext, Kit, SceneNode } from './types'
 import { clamp, hash, markDecal } from './util'
 import { raycastIndexed } from './tri-index'
+import { dentVertices, positionBounds } from './impact-dent'
+import type { DentSpec, ImpactLater } from './impact-dent'
 
 /** The dent of one impact: point, direction into the body, radius, depth, ripple phase and the body centre it never crosses. */
 type DentSpot = { p: Vector3; dir: Vector3; R: number; depth: number; ph: number; C: Vector3 }
@@ -81,6 +83,31 @@ export function installImpact(kit: Kit) {
     I.burst(c, 'spark', new V3(pd.x0, 0.1, pd.z0), 14, { speed: 2.5 })
   }
   kit.igniteFuel = igniteFuel
+  /** The joules an impact of `force` puts into a fuel tank it reaches (`blastDamage`): a petrol tank hit hard enough. */
+  function tankJoules(c: BuildContext, pt: VehiclePart, force: number) {
+    return tankFuel(c, pt) === 'gasoline' && force >= 1.0 ? force * 180 : 0
+  }
+  /** The radius an impact of `force` reaches on the vehicle's parts. */
+  function impactRadius(c: BuildContext, force: number) {
+    const air = c.meta.kind === 'plane' || c.meta.kind === 'heli'
+    return (0.55 + 0.45 * force) * (air ? 1.25 : 1)
+  }
+  /** Whether an impact of radius `R` at `p` reaches the part `pt` (once: a part it reached is done). */
+  function reachesPart(pt: VehiclePart, p: Vector3, R: number) {
+    return !pt.done && pt.pos.distanceTo(p) < R * pt.reach + 0.1
+  }
+  /**
+   * The joules an impact at `p` of `force` will put into the fuel tank (`blastDamage`), read without touching anything: for who decides, before the
+   * impact, what the blast after it does (`createVehicleDestructible` choosing the doors it tears off before the dent).
+   */
+  function impactTankLoad(c: BuildContext, p: Vector3, force: number) {
+    const R = impactRadius(c, force)
+    let joules = 0
+    c.parts.forEach(function (pt) {
+      if (pt.kind === 'fuel_tank' && !pt.onHit && reachesPart(pt, p, R)) joules += tankJoules(c, pt, force)
+    })
+    return joules
+  }
   function applyPart(c: BuildContext, pt: VehiclePart, force: number, dir: Vector3, p: Vector3) {
     const k = pt.kind
     const o = pt.obj
@@ -117,7 +144,8 @@ export function installImpact(kit: Kit) {
         const pd = I.puddle(c, fu, pt.pos, (fu === 'diesel' ? 1.0 : 0.9) + force * 0.7)
         if (fu === 'gasoline' && force >= 1.0) igniteFuel(c, pd)
       }
-      if (fu === 'gasoline' && force >= 1.0) kit.blastDamage(c, force * 180)
+      const joules = tankJoules(c, pt, force)
+      if (joules > 0) kit.blastDamage(c, joules)
     } else if (k === 'battery') {
       kit.addEmitter(c, pt.pos.clone().add(new V3(0, 0.15, 0)), 'fire')
       kit.addEmitter(c, pt.pos.clone().add(new V3(0, 0.7, 0)), 'black', { rate: 3 })
@@ -231,7 +259,7 @@ export function installImpact(kit: Kit) {
     const m = c.meta
     const air = m.kind === 'plane' || m.kind === 'heli'
     const Wref = air ? m.fuselageWidth || 1.3 : m.width || 1.7
-    const R0 = (0.55 + 0.45 * force) * (air ? 1.25 : 1)
+    const R0 = impactRadius(c, force)
     /* depth: up to 18% of the width, never more than 0.3 m nor 35% of the dent radius; meta.stiff (0..1) hardens armour */
     const maxD = Math.min(0.18 * Wref, 0.26, R0 * 0.32, opts.maxDepth || 9) * (1 - 0.85 * clamp(m.stiff || 0, 0, 1))
     const H: DentSpot = {
@@ -247,17 +275,21 @@ export function installImpact(kit: Kit) {
     const rel = new THREE.Matrix4()
     const irel = new THREE.Matrix4()
     const v = new V3()
-    const v0 = new V3()
     const w = new V3()
     const sc = new V3()
     const local = new V3()
     const cab = m.cabin && !c.flipped && !c.rollState ? m.cabin : null
-    c.deform.forEach(function (msh) {
+    const spec: DentSpec = { px: p.x, py: p.y, pz: p.z, dx: dir.x, dy: dir.y, dz: dir.z, R: H.R, depth: H.depth, ph: H.ph, cx: H.C.x, cy: H.C.y, cz: H.C.z, maxD, cab }
+    const bounds = new Float64Array(10)
+    // a blast's frame only records the dent (`later.dent`): the car's body is dented by `destructible/blast-shape.ts`, off the frame, and the marks are left in a step of the queue
+    const later: ImpactLater | undefined = opts.later
+    if (later) later.dent(spec)
+    const toDent = later ? [] : c.deform
+    toDent.forEach(function (msh) {
       if (!msh.parent || !msh.visible) return
       rel.multiplyMatrices(gInv, msh.matrixWorld)
       const g = msh.geometry
       const pos = g.attributes.position
-      let changed = false
       if (!g.boundingSphere) g.computeBoundingSphere()
       sc.setFromMatrixScale(rel)
       v.copy(g.boundingSphere!.center).applyMatrix4(rel)
@@ -269,26 +301,8 @@ export function installImpact(kit: Kit) {
       local.copy(p).applyMatrix4(irel)
       const reach = H.R / Math.max(1e-6, Math.min(sc.x, sc.y, sc.z))
       const reach2 = reach * reach
-      const arr = pos.array
-      for (let i = 0; i < pos.count; i++) {
-        const dx = arr[3 * i] - local.x
-        const dy = arr[3 * i + 1] - local.y
-        const dz = arr[3 * i + 2] - local.z
-        if (dx * dx + dy * dy + dz * dz >= reach2) continue
-        v.fromBufferAttribute(pos, i).applyMatrix4(rel)
-        const a = dentField(v, H)
-        if (a <= 0) continue
-        v.addScaledVector(dir, a)
-        v0.set(p0[3 * i], p0[3 * i + 1], p0[3 * i + 2]).applyMatrix4(rel)
-        w.subVectors(v, v0)
-        if (w.length() > maxD) v.copy(v0).add(w.setLength(maxD))
-        /* the bodywork does not enter the cabin: it stops at the outer face of the liner (meta.cabin) */
-        if (cab && v0.x > cab.x0 && v0.x < cab.x1 && v0.y > cab.y0 && v0.y < cab.y1 && Math.abs(v0.z) >= cab.z && Math.abs(v.z) < cab.z)
-          v.z = (v0.z > 0 ? 1 : -1) * cab.z
-        v.applyMatrix4(irel)
-        pos.setXYZ(i, v.x, v.y, v.z)
-        changed = true
-      }
+      const arr = pos.array as Float32Array
+      const changed = dentVertices(arr, p0, pos.count, rel.elements, irel.elements, local.x, local.y, local.z, reach2, spec)
       if (changed) {
         pos.needsUpdate = true
         // with drawn damage the creased normals are smoothed in slices by the frame budget (`c.smoothLater`); without it, now
@@ -306,26 +320,11 @@ export function installImpact(kit: Kit) {
           sphere.radius = Math.sqrt(far2)
         } else {
           const box = g.boundingBox ?? (g.boundingBox = new THREE.Box3())
-          let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity
-          for (let i = 0; i < pos.count * 3; i += 3) {
-            const x = arr[i], y = arr[i + 1], z = arr[i + 2]
-            if (x < x0) x0 = x
-            if (y < y0) y0 = y
-            if (z < z0) z0 = z
-            if (x > x1) x1 = x
-            if (y > y1) y1 = y
-            if (z > z1) z1 = z
-          }
-          box.min.set(x0, y0, z0)
-          box.max.set(x1, y1, z1)
-          box.getCenter(sphere.center)
-          const cx = sphere.center.x, cy = sphere.center.y, cz = sphere.center.z
-          let far2 = 0
-          for (let i = 0; i < pos.count * 3; i += 3) {
-            const dx = cx - arr[i], dy = cy - arr[i + 1], dz = cz - arr[i + 2]
-            far2 = Math.max(far2, dx * dx + dy * dy + dz * dz)
-          }
-          sphere.radius = Math.sqrt(far2)
+          positionBounds(arr, pos.count, bounds)
+          box.min.set(bounds[0]!, bounds[1]!, bounds[2]!)
+          box.max.set(bounds[3]!, bounds[4]!, bounds[5]!)
+          sphere.center.set(bounds[6]!, bounds[7]!, bounds[8]!)
+          sphere.radius = bounds[9]!
         }
       }
     })
@@ -367,8 +366,7 @@ export function installImpact(kit: Kit) {
     })
     const hit: VehiclePart[] = []
     c.parts.forEach(function (pt) {
-      if (pt.done) return
-      if (pt.pos.distanceTo(p) < H.R * pt.reach + 0.1) {
+      if (reachesPart(pt, p, H.R)) {
         pt.done = true
         applyPart(c, pt, force, dir, p)
         hit.push(pt)
@@ -390,20 +388,25 @@ export function installImpact(kit: Kit) {
       }
     }
     /* stain (config.impactStain) and scratches only where there is bodywork (bikes and motorcycles are hollow) */
-    const surf = findSurface(c, p, dir)
-    if (surf) {
-      if (kit.config.impactStain && !opts.noStain && force > 0.45 && !air && m.kind !== 'boat') {
-        const sp = surf.p.clone().addScaledVector(surf.n, 0.002)
-        markDecal(
-          kit.splat(c, sp, surf.n, 0.08 + force * 0.04, {
-            fluid: kit.config.impactStain,
-            obj: surf.obj,
-            glass: !!(surf.obj && surf.obj.userData.glass),
-          }).grp,
-        )
+    const at = later ? p.clone() : p
+    const leaveMarks = (): void => {
+      const surf = findSurface(c, at, dir)
+      if (surf) {
+        if (kit.config.impactStain && !opts.noStain && force > 0.45 && !air && m.kind !== 'boat') {
+          const sp = surf.p.clone().addScaledVector(surf.n, 0.002)
+          markDecal(
+            kit.splat(c, sp, surf.n, 0.08 + force * 0.04, {
+              fluid: kit.config.impactStain,
+              obj: surf.obj,
+              glass: !!(surf.obj && surf.obj.userData.glass),
+            }).grp,
+          )
+        }
+        scratches(c, surf.p, surf.n.clone().negate(), force)
       }
-      scratches(c, surf.p, surf.n.clone().negate(), force)
     }
+    if (later) later.surface(leaveMarks)
+    else leaveMarks()
     hit.forEach(function (pt) {
       c.log.push(pt)
     })
@@ -519,6 +522,7 @@ export function installImpact(kit: Kit) {
     dentField,
     hangBumper,
     tankFuel,
+    impactTankLoad,
     hurtEngine,
     igniteFuel,
     applyPart,

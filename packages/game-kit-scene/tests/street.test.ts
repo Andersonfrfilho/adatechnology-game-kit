@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import '../../../test-support/canvas-2d'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -38,6 +39,21 @@ describe('a minimal host with a street', () => {
     expect(pack.leaks!.running.length).toBeGreaterThan(0)
     // the rain runs: the weather's rain falls on the street each step of the frame
     pack.dispose()
+  })
+
+  it('stops a ray at each parked vehicle and tells the ground it takes', async () => {
+    const world = await makeWorld()
+    const pack = attachStreet(world, { THREE, generated, streets: [STREET], houses: { setLotWater: () => true, setLotGrid: () => true }, seed: 1, options: { underground: false, runoff: false, trees: false } })
+    const cars = pack.parking[0]!.carsRoot!.children
+    expect(cars.length).toBeGreaterThan(0)
+    expect(pack.footprints).toHaveLength(cars.length)
+    for (const [x0, z0, x1, z1] of pack.footprints) {
+      // from above the middle of what it takes, down: the vehicle is there, not the ground
+      const hit = world.destruction.world.raycast([(x0 + x1) / 2, 6, (z0 + z1) / 2], [0, -1, 0], 10, { body: true })
+      expect(hit?.object).toMatch(/^parked:/)
+    }
+    pack.dispose()
+    expect(world.destruction.world.ids().filter((id) => id.startsWith('parked:'))).toEqual([])
   })
 
   it('turns each part off by an explicit false', async () => {

@@ -1,5 +1,52 @@
 # @adatechnology/game-urban
 
+## 1.1.0
+
+### Minor Changes
+
+- c1a17be: Postes de concreto armado sob tiro, explosão e batida: lascam, mostram o vergalhão, perdem seção e caem com o que carregam.
+
+  - `game-urban`: o mastro de concreto é armado (`riser_mast` ganha a gaiola) e moldado em trechos que são peças estruturais (`castInStretches`, `CAST_STRETCH_SIDES`, NBR 6118 22.4); o mastro de quatro lados colide como caixa quadrada, onde está desenhado; os vãos dos fios se prendem ao trecho da altura deles (`partHolding`).
+  - `game-destruction`: o bloco de uma peça moldada mais rasa que ela (`units.size[2]`) é uma camada (`unitGrid(..., depth)`): o tiro arranca o cobrimento e segue para o bloco de trás, nunca abre um túnel de face a face; o tiro procura o bloco onde entrou um pouco para dentro da face (o arredondamento perdia os blocos dos pilares de 15 cm); uma peça moldada em blocos quebrada por um golpe não fica de pé como gaiola nua: o que estava em cima apoia nos vergalhões e cai para o lado do golpe.
+  - `game-urban-three`: desenha os trechos do mastro e prende os vãos ao trecho certo.
+
+### Patch Changes
+
+- Updated dependencies [27b8380]
+- Updated dependencies [18dae89]
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-floorplan@0.8.0
+
+## 1.0.3
+
+### Patch Changes
+
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-load-path@0.2.0
+  - @adatechnology/game-floorplan@0.7.11
+  - @adatechnology/game-vegetation-species@0.4.1
+
+## 1.0.2
+
+### Patch Changes
+
+- f20cf7e: Map power composition (spec 028, T4.2 and T4.3): `composeCity`, `composeVillage`, `composeNeighborhood` and `composeHighway` in `game-kit-scene` lay the networks of a plan by context preset (`composeCityNetworks` takes `avoid` now); a blast reaches the poles still drawn as instances (`PoleDestructionPort.applyBlast` gives them the explosive hit of the blast's own point and energy, `PolePromotionManager.hitByBlast` takes `energy` instead of an invented `impulse`; `attachPowerNetworks` hears the world's `blast` and `explode` events and has `blast()` for a host whose blast tells nothing); the pole port follows the pieces of a pole by the meshes the renderer tags and takes any host with a destruction world and a renderer (`PoleWorldHost`), so the interactables test area uses it instead of its own copy.
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-floorplan@0.7.10
+
+## 1.0.1
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-floorplan@0.7.9
+
 ## 1.0.0
 
 ### Major Changes

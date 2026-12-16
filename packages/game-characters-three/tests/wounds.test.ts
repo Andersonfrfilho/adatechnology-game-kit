@@ -88,9 +88,9 @@ describe('wounds on the rich body', () => {
     wounds.handle(body, bodyEvent('broken', 'upperArmR'))
     expect(body.nodes.upperArmR!.node.children.some((child) => child.userData.stump)).toBe(true)
     wounds.update(0.02)
-    expect(rig.arms[1]!.g.rotation.x).not.toBe(rig.arms[1]!.base)
+    expect(rig.armR.g.rotation.x).not.toBe(rig.armR.base)
     wounds.handle(body, bodyEvent('limp', 'shinL'))
-    const hurt = rig.legs[body.nodes.shinL!.leg!]!
+    const hurt = body.nodes.shinL!.leg === 'L' ? rig.legL : rig.legR
     const kneeBefore = hurt.kn.rotation.x
     wounds.applyLimp(body)
     expect(hurt.kn.rotation.x).toBe(0.05)

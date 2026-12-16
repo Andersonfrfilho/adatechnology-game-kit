@@ -3,9 +3,9 @@
 // comes by option (`vegetationSpecies` of `furnitureSpec`), and a plant asked for without it fails (`MissingVegetationSpeciesError`).
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import type { JointSpec, PartSpec } from '@adatechnology/game-contracts'
-import { generate, plantDestructibleSpec, plantPartId, plantSectionPrefix } from '@adatechnology/game-vegetation'
+import { fitPlacement, generate, plantBounds, plantDestructibleSpec, plantSectionPrefix } from '@adatechnology/game-vegetation'
 import type { PlantSection } from '@adatechnology/game-vegetation'
-import { createPlantObject, createVegetationMaterials } from '@adatechnology/game-vegetation/three'
+import { bindPlantParts, createPlantObject, createVegetationMaterials } from '@adatechnology/game-vegetation/three'
 import type * as THREE_NS from 'three'
 
 import type { SpeciesLibrary } from '../adapter-shapes.js'
@@ -57,16 +57,6 @@ export function plantFurnitureSpec({ type, seed, species: pack }: PlantFurniture
   }
 }
 
-/** The house binds a mesh to its part by the part's id (`userData.destructionPart`, with the section's `prefix`); the SDK's record of the piece stays as `plantPiece`. */
-function bindPlantParts(object: { readonly children: ReadonlyArray<{ name: string; userData: Record<string, unknown> }> }, prefix: string): void {
-  for (const child of object.children) {
-    const piece = child.userData.destructionPart as { readonly id: string } | undefined
-    child.name = prefix + plantPartId(String(piece?.id ?? child.name))
-    child.userData.plantPiece = piece
-    child.userData.destructionPart = child.name
-  }
-}
-
 /**
  * A planter laid alone carries its plants as it does in the house: the planter's scatter (`planterPlants`) on its soil, each plant a species of the vegetation SDK and
  * a section of the planter's spec (`plantDestructibleSpec`), drawn one mesh per piece. A type that is no planter is returned as it is.
@@ -75,10 +65,11 @@ export function withPlanterPlants(result: FurnitureSpecResult, { type, seed, spe
   const species = houseVegetationMaps().VEG_PLANTER[type]
   if (!species || species.length === 0) return result
   const { toSpec } = lentSpecies(pack, type)
-  const sections: PlantSection[] = planterPlants({ species, w: result.size.w, d: result.size.d, seed: `furniture_${type}_${seed}` }).map((placement) => ({
-    plant: generate(toSpec(placement.species), { seed: placement.seed, species: placement.species, scale: placement.scale }),
-    offset: [placement.x, PLANTER_SOIL_TOP, placement.z],
-  }))
+  const sections: PlantSection[] = planterPlants({ species, w: result.size.w, d: result.size.d, seed: `furniture_${type}_${seed}` }).map((scattered) => {
+    const options = { seed: scattered.seed, species: scattered.species }
+    const placement = fitPlacement(scattered, plantBounds(toSpec(scattered.species), options).radius)
+    return { plant: generate(toSpec(placement.species), { ...options, scale: placement.scale }), offset: [placement.x, PLANTER_SOIL_TOP, placement.z] }
+  })
   if (sections.length === 0) return result
   const plants = plantDestructibleSpec(sections, { name: type })
   const soil = soilPartOf(result.spec.parts)

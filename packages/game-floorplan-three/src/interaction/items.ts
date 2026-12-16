@@ -42,7 +42,7 @@ export function installInteractionItems(K: Kernel, shared: Shared): void {
   function lightItem(m: ItemRef, M: Mount, ent: TypeEntry, api: FurnitureApi, parent: string): void { // own lamp: separate mesh and lights tagged with the room
     M.on = M.light = M.lit = true; const n0 = LIGHTS.length, name = shared.quality === 'game' ? 'ix:light:' + m.room + '@' + parent : 'ix:light:' + m.id; // 'game': all the room's lamps in a single piece
     // the fitting is the piece its socket is (`roughInBoxes`): hung from the ceiling, it falls with it when a hole frees its hold
-    cursor.group = name; cursor.pc = m.type === 'ceiling_light' ? pieceRecord(lampPieceId(m.id), 'plastic', null, { tags: ['lamp'], mass: LAMP_MASS, holdOn: 'ceiling' }) : null;
+    cursor.group = name; cursor.pc = pieceRecord(lampPieceId(m.id), 'plastic', null, { tags: ['lamp'], mass: LAMP_MASS, holdOn: 'ceiling' }); // every fitting, whatever its type
     try { ent.f(M, api); } finally { cursor.group = parent; cursor.pc = null; }
     for (let i = n0; i < LIGHTS.length; i++) LIGHTS[i].roomId = m.room;
     if (!I().defs.has(name)) definePiece(name, { kind: 'light', pivot: [0, 0, 0], ry: 0, parent, roomId: m.room }); I().litRooms.add(m.room as string); /* a lamp of the lot has no room: kept as delivered */

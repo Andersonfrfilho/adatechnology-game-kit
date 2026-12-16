@@ -5,7 +5,8 @@ import type { DestructionRenderer, PacedBlast } from '@adatechnology/game-destru
 import type { VfxWorld } from '@adatechnology/game-vfx'
 import { ExplosiveBody, backblastEffect, blastEffect, createExplosiveBody, sweepGround, tripwireSegment } from '@adatechnology/game-weapons'
 import type { Arsenal, Detonation, SurfaceProbe, Use } from '@adatechnology/game-weapons'
-import type { HostEvent } from '@adatechnology/game-contracts'
+import { SMOKE_COLOR_OF_CAUSE, SmokeCause, SustainedFires, stopperedVessel } from '@adatechnology/game-contracts'
+import type { EffectPose, HostEvent, HostLiquid, SustainedFireSink, SustainedSource } from '@adatechnology/game-contracts'
 import type { BodyId, SeamWorld } from '@adatechnology/game-physics'
 import type { AudioEngine, AudioLoopHandle } from '@adatechnology/game-audio'
 
@@ -68,6 +69,10 @@ interface Projectile {
   body?: ExplosiveBody | undefined
   /** The body that flies it in the physics engine (a hand grenade with a collider, when the room steps its pieces with an engine): the engine moves it, the explosive body only counts its fuse. */
   engine?: BodyId
+  /** The fire on its lit rag (a molotov in flight), followed on the rag's `wick` mark (or its centre) until it bursts. */
+  rag?: SustainedSource
+  /** Takes out what its vessel is filled with (a molotov's fuel, `ExplosiveDef.contents`), drawn in it while it flies. */
+  dropLiquid?: () => void
   /** Points along its velocity (a rocket). */
   aligned?: boolean
   /** The axis of the mesh that points along its velocity (default +y). */
@@ -110,6 +115,10 @@ export type ExplosivesContext = {
   readonly renderer: Pick<DestructionRenderer, 'emit' | 'explode'>
   /** The effects world that draws the blast of an explosive by its id; the renderer keeps the shove on pieces and the sound. */
   readonly effects: Pick<VfxWorld, 'explosion' | 'spawn' | 'play'>
+  /** The host's effect sink (`host.effects`), where the lasting fire of a lit rag in flight burns: the same fire it had in the hand. */
+  readonly fires?: SustainedFireSink
+  /** The host's liquids (`ModuleHost.holdLiquid`): what a thrown vessel is filled with (a molotov's fuel) is drawn in it as it flies. */
+  readonly holdLiquid?: (object: unknown, liquid: HostLiquid) => () => void
   readonly arsenal: Pick<Arsenal, 'explosives' | 'rules'>
   /** The roots of the objects a blast can reach (the arena is not one). */
   readonly objects: () => readonly THREE_NS.Object3D[]
@@ -234,7 +243,12 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     releaseObject3D(objects, { keep: scene })
   }
 
+  const rags = new SustainedFires(() => context.fires)
+  let ragCount = 0
+  const ragAt = new THREE.Vector3()
+
   const clear = (): void => {
+    rags.clear()
     // a blast still spread over frames goes with the room: nothing of it lands on what comes back
     context.blasts?.clear()
     smokeSources.length = 0
@@ -257,7 +271,7 @@ export function createExplosives(context: ExplosivesContext): Explosives {
   }
 
   /** Puts the host's model of a projectile in the scene, or undefined when the host has none. */
-  const addModel = (query: ProjectileQuery, at: Vec3): { mesh: THREE_NS.Object3D; axis?: THREE_NS.Vector3; body?: ProjectileBody } | undefined => {
+  const addModel = (query: ProjectileQuery, at: Vec3): { mesh: THREE_NS.Object3D; axis?: THREE_NS.Vector3; body?: ProjectileBody; vessel?: NonNullable<ProjectileModel['vessel']> } | undefined => {
     const custom = context.projectileModel?.(query)
     if (!custom) return undefined
     custom.model.position.set(at[0], at[1], at[2])
@@ -266,7 +280,21 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     })
     scene.add(custom.model)
     meshes.push(custom.model)
-    return { mesh: custom.model, ...(custom.axis ? { axis: new THREE.Vector3(custom.axis[0], custom.axis[1], custom.axis[2]).normalize() } : {}), ...(custom.body ? { body: custom.body } : {}) }
+    return { mesh: custom.model, ...(custom.axis ? { axis: new THREE.Vector3(custom.axis[0], custom.axis[1], custom.axis[2]).normalize() } : {}), ...(custom.body ? { body: custom.body } : {}), ...(custom.vessel ? { vessel: custom.vessel } : {}) }
+  }
+
+  /** The fire of a lit rag thrown (`ExplosiveDef.ignition`): as wide and sooty as it burnt in the hand, on the rag's tip while the bottle flies. */
+  const ragOf = (projectile: Pick<Projectile, 'mesh' | 'pos'>, ignition: { readonly flame: number; readonly smoke: number }, key: string): Projectile['rag'] => {
+    const pose: { point: [number, number, number] } = { point: [projectile.pos.x, projectile.pos.y, projectile.pos.z] }
+    const wick = projectile.mesh.getObjectByName('wick')
+    const track = (): EffectPose => {
+      const at = wick ? wick.getWorldPosition(ragAt) : projectile.pos
+      pose.point[0] = at.x
+      pose.point[1] = at.y
+      pose.point[2] = at.z
+      return pose
+    }
+    return { key, kind: 'fire', pos: pose.point, size: ignition.flame, intensity: 1, smokeCause: SmokeCause.FIRE, smokeColor: SMOKE_COLOR_OF_CAUSE[SmokeCause.FIRE], ownSmoke: ignition.smoke, track }
   }
 
   /**
@@ -289,6 +317,7 @@ export function createExplosives(context: ExplosivesContext): Explosives {
 
   const remove = (projectile: Projectile): void => {
     projectile.body = undefined
+    projectile.dropLiquid?.()
     projectile.roar?.stop()
     for (const extra of projectile.attached ?? []) {
       const extraAt = meshes.indexOf(extra)
@@ -318,7 +347,7 @@ export function createExplosives(context: ExplosivesContext): Explosives {
       weapon: context.toolId(),
       armDistance: use.armDistance ?? 0,
       fuse: use.fuse,
-      burstOnImpact: isMolotov && use.fuse <= 0,
+      burstOnImpact: isMolotov && use.trigger !== 'timer',
       energy: use.energy,
       radius: use.radius,
       halfWidth: crossHalfWidth(mesh),
@@ -326,6 +355,11 @@ export function createExplosives(context: ExplosivesContext): Explosives {
       age: 0,
       ...(use.explosive !== undefined ? { body: explosiveBody, aligned: isRocket } : {}),
     })
+    const ignition = explosiveBody?.explosive.ignition
+    const thrown = projectiles.at(-1)
+    if (ignition && thrown) thrown.rag = ragOf(thrown, ignition, `rag:${++ragCount}`)
+    const contents = explosiveBody?.explosive.contents
+    if (contents && thrown && modeled?.vessel && context.holdLiquid) thrown.dropLiquid = context.holdLiquid(modeled.vessel.object, { container: stopperedVessel(modeled.vessel.shape, contents) })
     const tracer = explosiveBody?.tracerBurning ? explosiveBody.explosive.flight?.tracer : undefined
     if (tracer) rideOn(projectiles.at(-1)!, ROUND_TRACER, (body) => body.tracerBurning, { life: tracer.burn })
     if (!isRocket && !isMolotov && use.explosive !== undefined) context.audio?.play(GRENADE_PIN_SOUND, { position: use.origin })
@@ -698,8 +732,16 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     hissSmoke()
   }
 
+  /** Keeps the fire on every lit rag still flying; one that burst or is gone goes out. */
+  const burnRags = (): void => {
+    rags.begin()
+    for (const projectile of projectiles) if (projectile.rag && projectile.body && !projectile.body.done) rags.burn(projectile.rag)
+    rags.settle()
+  }
+
   const update = (dt: number): void => {
     burnSmoke(dt)
+    burnRags()
     for (let index = projectiles.length - 1; index >= 0; index--) {
       const projectile = projectiles[index]
       if (!projectile) continue

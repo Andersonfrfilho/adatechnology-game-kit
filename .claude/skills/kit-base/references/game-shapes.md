@@ -38,8 +38,13 @@ buildPrimitive({ kind: 'cylinder', radialSegments: 12 }) // uma primitiva sozinh
   `custom` é função: registre dos dois lados. `createShapeCache({ maxEntries, maxBytes })` é o LRU por chave.
 - `transferablesOf(buffers)` lista os `ArrayBuffer` para `postMessage`.
 
+- Subdivisão de superfície: `catmullClarkStep(quads, count)` devolve o estêncil de um nível de Catmull-Clark (mapa linear esparso, só da conectividade) e os quads do nível seguinte; `applyStencil` aplica a uma gaiola; `refineGrid` acompanha uma grade estruturada;
+- Superfície-limite: `catmullClarkLimit(quads, count, positions)` devolve, por vértice, a posição-limite e a normal-limite de uma malha de quads (a de Catmull-Clark sem fim; exata em qualquer valência, NaN na borda). O limite não muda ao subdividir: é a medida que não depende da resolução da malha (uma coluna da grade ou o diedro de uma aresta mudam com ela).
+  `packStencil`/`unpackStencil` guardam o estêncil como dado gerado no build (o tronco inferior do boneco faz isso). Geometria pura, sem three.js, reaproveitável por outros corpos.
+
 ## Arquivos
 - `src/primitives/three-generators.ts`, `extrude.ts`, `earcut.ts` (cópia do three): os portes; `difference.ts`: o booleano barato.
 - `src/math.ts`: compose, euler, normal matrix como o three. `src/generate.ts`: o assado, peças, faixas, pontos, LOD, instâncias.
 - `src/schema.ts` + `schema/shape.schema.json`: JSON Schema e validador. `tests/three-parity.test.ts`: a prova bit a bit.
 - `src/cache.ts`, `src/pool.ts`, `src/worker.ts`: cache e workers; `tests/pool.test.ts` compara o worker_threads byte a byte.
+- `src/subdivision.ts`: Catmull-Clark em estênceis; `tests/subdivision.test.ts`: cubo, valência 3 e 5, borda, linearidade.

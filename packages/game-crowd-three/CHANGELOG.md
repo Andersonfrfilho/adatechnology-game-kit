@@ -1,5 +1,90 @@
 # @adatechnology/game-crowd-three
 
+## 0.9.27
+
+### Patch Changes
+
+- Updated dependencies [9b0e62d]
+- Updated dependencies [a5a7694]
+  - @adatechnology/game-characters@0.5.0
+  - @adatechnology/game-characters-three@0.26.0
+  - @adatechnology/game-crowd@0.8.30
+
+## 0.9.26
+
+### Patch Changes
+
+- Updated dependencies [be38f00]
+- Updated dependencies [7604642]
+- Updated dependencies [de8c3e4]
+- Updated dependencies [cf70d61]
+- Updated dependencies [27b8380]
+  - @adatechnology/game-characters-three@0.25.0
+  - @adatechnology/game-characters@0.4.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-crowd@0.8.29
+  - @adatechnology/game-shapes-three@0.6.1
+
+## 0.9.25
+
+### Patch Changes
+
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-shapes-three@0.6.0
+  - @adatechnology/game-characters@0.3.2
+  - @adatechnology/game-characters-three@0.24.3
+  - @adatechnology/game-audio@0.16.10
+  - @adatechnology/game-crowd@0.8.28
+  - @adatechnology/game-player@0.19.2
+
+## 0.9.24
+
+### Patch Changes
+
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-audio@0.16.9
+  - @adatechnology/game-characters@0.3.1
+  - @adatechnology/game-characters-three@0.24.1
+  - @adatechnology/game-crowd@0.8.27
+  - @adatechnology/game-player@0.19.1
+
+## 0.9.23
+
+### Patch Changes
+
+- Updated dependencies [cd62457]
+  - @adatechnology/game-characters@0.3.0
+  - @adatechnology/game-characters-three@0.24.0
+  - @adatechnology/game-crowd@0.8.26
+
+## 0.9.22
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [995c13a]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-characters-three@0.23.0
+  - @adatechnology/game-player@0.19.0
+  - @adatechnology/game-audio@0.16.8
+  - @adatechnology/game-characters@0.2.53
+  - @adatechnology/game-crowd@0.8.25
+
+## 0.9.21
+
+### Patch Changes
+
+- Updated dependencies [9f6c698]
+  - @adatechnology/game-physics@0.13.0
+  - @adatechnology/game-characters@0.2.52
+  - @adatechnology/game-crowd@0.8.24
+  - @adatechnology/game-player@0.18.1
+
 ## 0.9.20
 
 ### Patch Changes

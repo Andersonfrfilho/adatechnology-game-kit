@@ -1,5 +1,42 @@
 # @adatechnology/game-items-goods
 
+## 0.10.12
+
+### Patch Changes
+
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-items@0.11.3
+  - @adatechnology/game-fluids@0.9.1
+
+## 0.10.11
+
+### Patch Changes
+
+- Updated dependencies [4de27b9]
+  - @adatechnology/game-fluids@0.9.0
+
+## 0.10.10
+
+### Patch Changes
+
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-fluids@0.8.10
+  - @adatechnology/game-items@0.11.2
+
+## 0.10.9
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-fluids@0.8.9
+  - @adatechnology/game-items@0.11.1
+
 ## 0.10.8
 
 ### Patch Changes

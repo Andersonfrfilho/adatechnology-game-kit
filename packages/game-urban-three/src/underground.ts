@@ -111,6 +111,18 @@ export type StreetLeaksParams = {
   readonly houses: { setLotWater(lot: string, on: boolean): boolean; setLotGrid(lot: string, on: boolean): boolean }
   /** The drawn street lights (`DrawnNetworks`): the lamps a cut duct leaves dark go out, and light again on reset. */
   readonly lamps?: { setLampsPowered(ids: readonly string[], on: boolean): void }
+  /**
+   * The grid of the whole network, aerial and buried together (`attachPowerNetworks` of game-kit-scene over `PowerNetworkRuntime`). Given, each pipe a blow cuts is reported
+   * to it and mended through it on reset, and it alone decides which houses and lamps go dark: a lot fed by a duct the blast cut and by a span a fallen pole cut comes back
+   * only when both are mended. Absent, the leaks darken the lots and lamps past a cut duct themselves (`powerOutageOf`).
+   */
+  readonly power?: StreetPowerGrid
+}
+
+/** Where the cuts of the buried networks go when one grid decides the power of the street (`StreetLeaksParams.power`). */
+export type StreetPowerGrid = {
+  severEdge(edgeId: string): void
+  mendEdge(edgeId: string): void
 }
 
 export type StreetLeaks = {
@@ -141,7 +153,7 @@ const turnOf = (ry: number): [number, number, number, number] => [0, Math.sin(ry
  * a main that breaks cuts the water to the houses downstream, a duct of power the grid and the lamps past it (outage events); a cover that was thrown leaves its shaft open in the ground and flies off as a plate of
  * cast iron, a loose piece of the destruction world that lands and stays.
  */
-export function createStreetLeaks({ world, scene, generated, sewers, isRaining, houses, lamps }: StreetLeaksParams): StreetLeaks {
+export function createStreetLeaks({ world, scene, generated, sewers, isRaining, houses, lamps, power }: StreetLeaksParams): StreetLeaks {
   const { networks } = generated
   const { fluids } = world
   const events: NetworkEvent[] = []
@@ -199,16 +211,19 @@ export function createStreetLeaks({ world, scene, generated, sewers, isRaining, 
       }
       emit({ type: 'network_outage', outage })
     }
-    // a duct of underground power cut: the houses past it lose their grid, the lamps past it go out
+    // a duct of underground power cut: the houses past it lose their grid, the lamps past it go out (the street's grid decides that when there is one)
+    for (const id of fresh) power?.severEdge(id)
     const dark = powerOutageOf(networks, { before, after: [...severed] })
     if (dark !== undefined) {
-      for (const lot of dark.lots.filter((id) => !darkLots.has(id))) {
-        darkLots.add(lot)
-        houses.setLotGrid(lot, false)
+      if (power === undefined) {
+        for (const lot of dark.lots.filter((id) => !darkLots.has(id))) {
+          darkLots.add(lot)
+          houses.setLotGrid(lot, false)
+        }
+        const lights = (dark.lights ?? []).filter((id) => !darkLamps.has(id))
+        for (const id of lights) darkLamps.add(id)
+        lamps?.setLampsPowered(lights, false)
       }
-      const lights = (dark.lights ?? []).filter((id) => !darkLamps.has(id))
-      for (const id of lights) darkLamps.add(id)
-      lamps?.setLampsPowered(lights, false)
       emit({ type: 'network_outage', outage: dark })
     }
     for (const id of breach.surface) {
@@ -242,6 +257,7 @@ export function createStreetLeaks({ world, scene, generated, sewers, isRaining, 
       draw.dispose()
     }
     lids.clear()
+    for (const id of severed) power?.mendEdge(id)
     severed.clear()
     for (const lot of dryLots) houses.setLotWater(lot, true)
     dryLots.clear()
@@ -285,12 +301,13 @@ export type StreetUndergroundParams = {
   readonly isRaining: () => boolean
   readonly houses: StreetLeaksParams['houses']
   readonly lamps?: StreetLeaksParams['lamps']
+  readonly power?: StreetPowerGrid
 }
 
 /** The whole underground of a street in one call: the sewers drawn and answering the blows, and the leaks, lids and outages they cause. The pages that do not need them apart call this. */
-export function createStreetUnderground({ THREE, scene, generated, world, isRaining, houses, lamps }: StreetUndergroundParams): { readonly sewers: StreetSewers; readonly leaks: StreetLeaks; dispose(): void } {
+export function createStreetUnderground({ THREE, scene, generated, world, isRaining, houses, lamps, power }: StreetUndergroundParams): { readonly sewers: StreetSewers; readonly leaks: StreetLeaks; dispose(): void } {
   const sewers = createStreetSewers({ THREE, generated, onBlow: world.onBlow })
   scene.add(sewers.surface.root, sewers.buried.root)
-  const leaks = createStreetLeaks({ world, scene, generated, sewers, isRaining, houses, ...(lamps ? { lamps } : {}) })
+  const leaks = createStreetLeaks({ world, scene, generated, sewers, isRaining, houses, ...(lamps ? { lamps } : {}), ...(power ? { power } : {}) })
   return { sewers, leaks, dispose: () => (leaks.dispose(), sewers.dispose()) }
 }

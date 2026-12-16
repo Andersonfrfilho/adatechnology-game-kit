@@ -110,6 +110,66 @@ describe("a fixed object's boxes changing in the engine", () => {
     world.dispose()
   })
 
+  it('panels whose triangles changed take their new shapes out of the per-update triangle budget, in list order, and the object stays covered meanwhile', async () => {
+    const engine = await createJoltEngine()
+    const world = engine.createWorld({ fixedStep: 1 / 120 })
+    const shaped: string[] = []
+    const ids = new Map<number, string>()
+    const counted: PhysicsWorld = Object.create(world) as PhysicsWorld
+    counted.createBodies = (...a: Parameters<PhysicsWorld['createBodies']>) => {
+      const made = world.createBodies(...a)
+      for (const id of made) ids.set(id as number, `p${ids.size}`)
+      return made
+    }
+    counted.setShape = (...a: Parameters<PhysicsWorld['setShape']>) => {
+      shaped.push(ids.get(a[0] as number) ?? '?')
+      world.setShape(...a)
+    }
+    // a strip of `n` triangles in the plane z = z0, sagging by `dent` in its middle (a panel dented)
+    const strip = (x0: number, n: number, dent: number): StaticSolid => {
+      const columns = n / 2 + 1
+      const vertices = new Float32Array(columns * 2 * 3)
+      for (let c = 0; c < columns; c++) {
+        const x = x0 + c / (columns - 1)
+        const z = -3 - (c === Math.floor(columns / 2) ? dent : 0)
+        vertices.set([x, 0.5, z, x, 1.5, z], c * 6)
+      }
+      const indices = new Uint32Array(n * 3)
+      for (let c = 0; c < columns - 1; c++) indices.set([c * 2, c * 2 + 2, c * 2 + 1, c * 2 + 1, c * 2 + 2, c * 2 + 3], c * 6)
+      return { center: [x0 + 0.5, 1, -3 - dent / 2], half: [0.5, 0.5, 0.01 + dent / 2], rotation: [0, 0, 0, 1], key: `panel${x0}`, mesh: { vertices, indices } }
+    }
+    const panels = (dent: number): StaticSolid[] => [strip(0, 800, dent), strip(2, 800, dent), strip(4, 800, dent)]
+    let boxes = panels(0)
+    const system = new PieceSystem(THREE, { groundAt: () => 0, gravity: 9.81, onHardLanding: () => undefined, scene: new THREE.Scene(), physics: counted, staticSolids: () => new Map([['car', boxes]]) })
+    for (let i = 0; i < 3; i++) system.update(0.05)
+    const broad = system.rayBroadPhase()!.candidates!
+    expect(broad.covers('car')).toBe(true)
+    boxes = panels(0.2)
+    const perUpdate: string[][] = []
+    for (let i = 0; i < 4; i++) {
+      shaped.length = 0
+      system.update(0.05)
+      perUpdate.push([...shaped])
+      expect(broad.covers('car')).toBe(true)
+    }
+    // 800 triangles each against 1200 an update: one panel an update, the first of the list first, then nothing left to do
+    expect(perUpdate).toEqual([['p0'], ['p1'], ['p2'], []])
+    // the last shape is the new one: a ray down the middle of the third panel meets the dent
+    expect(world.rayFirst([4.5, 1, -2], [0, 0, -1], 3, { layers: ['static'] })?.distance).toBeCloseTo(1.2, 2)
+    // the first panel dented again at every update does not keep the others waiting: a panel that waited goes before it
+    let flip = 0
+    const dent = (): StaticSolid[] => [strip(0, 800, 0.3 + 0.05 * (flip++ % 2)), strip(2, 800, 0.5), strip(4, 800, 0.5)]
+    const served: string[][] = []
+    for (let i = 0; i < 4; i++) {
+      boxes = dent()
+      shaped.length = 0
+      system.update(0.05)
+      served.push([...shaped])
+    }
+    expect(served).toEqual([['p0'], ['p1'], ['p2'], ['p0']])
+    world.dispose()
+  })
+
   it('an object the host calls unsure (measured in part, or with a part left out) is not covered until it is whole, and the revision moves with it', async () => {
     const engine = await createJoltEngine()
     const world = engine.createWorld({ fixedStep: 1 / 120 })

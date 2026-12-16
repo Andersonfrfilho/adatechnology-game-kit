@@ -26,12 +26,24 @@ const PART_SPAN = 2 ** 30
 const JOB_NUMBERS_PER_CALL = 200_000
 /** Triangles of work a call may do (placing triangles in pieces, gathering a piece); what is left waits for the next call. */
 const DEFAULT_BUDGET = Infinity
+/**
+ * Triangles of work one triangle of a piece costs when the piece is gathered: it is placed in the piece's soup and walked again by the fit (`colliderOf`: the box tries, the
+ * coarsening), about twice what `assign` spends on one (measured on the fleet after a blast: 0.4 to 0.85 µs against 0.15 to 0.45 µs).
+ */
+const GATHER_WORK = 2
+/** Drawn vertices `follow` compares for one triangle of work (measured: about 0.02 µs a vertex). */
+const FOLLOW_VERTICES = 16
 /** Metres a drawn vertex moves before the colliders take its shape again (they are coarsened to a centimetre: `createVehicleColliders`). */
 const FOLLOW_TOLERANCE = 0.001
 /** Of a pose matrix (rotation terms and metres alike): a ten-thousandth of a radian, a tenth of a millimetre. */
 const MATRIX_TOLERANCE = 1e-4
 
 type Three = typeof THREE_NS
+/** The triangles of work one `pieces()` call has left, of the `total` it started with. */
+interface CallBudget {
+  left: number
+  readonly total: number
+}
 
 export interface VehicleCollidersOptions {
   /** Triangles of work per `pieces()` call: a vehicle that spawns fills in over several calls. Default all at once. */
@@ -337,17 +349,23 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
       if (options.hulls) touch(entry)
       else shift(entry)
     }
-    if ((position as THREE_NS.BufferAttribute).version !== entry.version) follow(entry, position)
+    if ((position as THREE_NS.BufferAttribute).version === entry.version) return
+    // comparing every vertex of a dented mesh is work of the call too: with the budget spent the mesh keeps its old version and is compared on the next call
+    if (budget.left <= 0) {
+      pending = true
+      return
+    }
+    budget.left -= Math.ceil(entry.positions.length / 3 / FOLLOW_VERTICES)
+    follow(entry, position)
   }
 
   // the corners of the triangle `rebuild` is adding (addTriangle reads them and keeps none): one tuple for all, not one per triangle
   const corners: [number, number, number] = [0, 0, 0]
-  const rebuild = (piece: Piece, budget: { left: number }): void => {
+  const rebuild = (piece: Piece): void => {
     const soup = soupOf()
     for (const entry of piece.entries) {
       for (const t of entry.chunks.get(piece.key) ?? []) {
         const index = entry.indexArray
-        budget.left--
         corners[0] = index ? (index[t * 3] as number) : t * 3
         corners[1] = index ? (index[t * 3 + 1] as number) : t * 3 + 1
         corners[2] = index ? (index[t * 3 + 2] as number) : t * 3 + 2
@@ -465,7 +483,13 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
 
   // the pieces of one `make` call, walked with `forEach` and one callback (a `for of` over the map's entries made an array per piece in every call)
   let made: DrawnCollider[] = []
-  let makeBudget = { left: 0 }
+  let makeBudget: CallBudget = { left: 0, total: 0 }
+  /** The work gathering the piece costs (`GATHER_WORK` a triangle), known before it starts: a piece is gathered whole or not at all. */
+  const gatherWorkOf = (piece: Piece): number => {
+    let triangles = 0
+    for (const entry of piece.entries) triangles += entry.chunks.get(piece.key)?.length ?? 0
+    return triangles * GATHER_WORK
+  }
   const collectPiece = (piece: Piece, key: number): void => {
     if (piece.entries.size === 0) {
       pieces.delete(key)
@@ -473,8 +497,13 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
     }
     if (piece.moved && !piece.dirty) placeMoved(piece)
     if (piece.dirty) {
-      if (makeBudget.left <= 0) pending = true
-      else rebuild(piece, makeBudget)
+      // a piece starts only where its work fits what the call has left, or as the call's first work (a piece bigger than the whole budget is still made, on a call of its own)
+      const work = gatherWorkOf(piece)
+      if (work > makeBudget.left && makeBudget.left !== makeBudget.total) pending = true
+      else {
+        rebuild(piece)
+        makeBudget.left -= work
+      }
     }
     if (piece.collider && !(isGone(piece.part) && isShown.get(piece.part))) {
       made.push(piece.collider)
@@ -491,7 +520,8 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
     toVehicle.copy(root.matrixWorld).invert()
     // the model's parts are fixed: each call writes over the same keys
     for (const part of vehicle.state().parts) partState.set(part.id, part)
-    const budget = { left: options.budget ?? DEFAULT_BUDGET }
+    const total = options.budget ?? DEFAULT_BUDGET
+    const budget: CallBudget = { left: total, total }
     pending = false
     stamp++
     liveCount = 0

@@ -47,9 +47,9 @@ export const clipEventsBetween = (clip: Pick<PoseClip, 'events'>, from: number, 
 /** The names of the joints a channel set drives, from the names `PoseTargets` of the rich animator knows. */
 export const POSE_CHANNEL_JOINTS: Readonly<Record<PoseClipChannels, readonly string[] | undefined>> = {
   full: undefined,
-  upper: ['lean', 'twist', 'side', 'headX', 'headY', 'headZ', 'armR', 'armL', 'elbR', 'elbL', 'armRz', 'armLz'],
-  lower: ['drop', 'legL', 'legR', 'kneeL', 'kneeR'],
-  body: ['lean', 'twist', 'side', 'drop', 'headX', 'headY', 'headZ', 'legL', 'legR', 'kneeL', 'kneeR'],
+  upper: ['lean', 'twist', 'side', 'headX', 'headY', 'headZ', 'armL', 'armR', 'elbL', 'elbR', 'armLz', 'armRz'],
+  lower: ['drop', 'legR', 'legL', 'kneeR', 'kneeL'],
+  body: ['lean', 'twist', 'side', 'drop', 'headX', 'headY', 'headZ', 'legR', 'legL', 'kneeR', 'kneeL'],
 }
 
 /** Keeps from a sampled pose only the joints of the channel set (`full` keeps everything, including extra channels such as `x`). */
@@ -62,7 +62,7 @@ export const filterPoseChannels = (pose: Record<string, number>, channels: PoseC
 }
 
 /** Joints that swap with their opposite when a clip is mirrored, and the channels that change sign (side, twist and the sideways turns). */
-const MIRROR_PAIRS: ReadonlyArray<readonly [string, string]> = [['armR', 'armL'], ['elbR', 'elbL'], ['armRz', 'armLz'], ['legR', 'legL'], ['kneeR', 'kneeL']]
+const MIRROR_PAIRS: ReadonlyArray<readonly [string, string]> = [['armL', 'armR'], ['elbL', 'elbR'], ['armLz', 'armRz'], ['legL', 'legR'], ['kneeL', 'kneeR']]
 const MIRROR_NEGATED: ReadonlySet<string> = new Set(['side', 'twist', 'headY', 'headZ'])
 
 /** The clip as seen in a mirror: left and right swap and the sideways channels change sign; the times, the events and the duration stay, so the impact falls at the same second. */
@@ -75,7 +75,7 @@ export const mirrorPoseClip = (clip: PoseClip, id: string): PoseClip => ({
     for (const [a, b] of MIRROR_PAIRS) {
       const va = key.pose[a]
       const vb = key.pose[b]
-      const sign = a === 'armRz' ? -1 : 1 // the sideways swing of an arm opens to the other side
+      const sign = a === 'armLz' ? -1 : 1 // the sideways swing of an arm opens to the other side
       if (vb !== undefined) pose[a] = sign * vb
       else delete pose[a]
       if (va !== undefined) pose[b] = sign * va

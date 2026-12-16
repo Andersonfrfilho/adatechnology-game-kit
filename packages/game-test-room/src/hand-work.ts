@@ -85,10 +85,11 @@ function holdingOf(hands: ReturnType<HandWorkDeps['hands']>): { R: boolean; L: b
   return { R: (hands.weapon && !weaponL) || hands.held === 'R' || hands.held === 'both', L: weaponL || hands.offTool || hands.held === 'L' || hands.held === 'both' }
 }
 
-/** The hand that carries a thing (not a weapon): it is the one that puts it in a bin or pours it. */
+/** The hand that carries a thing (piece or carried tool/cookware): it is the one that puts it in a bin, on a burner, or pours it. */
 function carryingOf(hands: ReturnType<HandWorkDeps['hands']>): BodyHand | null {
-  if (!hands.piece || hands.held === null) return null
-  return hands.held === 'L' ? 'L' : 'R'
+  if (hands.piece && hands.held !== null) return hands.held === 'L' ? 'L' : 'R'
+  if (hands.weapon) return hands.weaponIn === 'L' ? 'L' : 'R'
+  return null
 }
 
 /** How far down the head nods to look at a hand at work (the player's own pitch stops at 1.5). */

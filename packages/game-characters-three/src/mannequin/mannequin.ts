@@ -1,0 +1,1636 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
+import { discardObject3D } from '@adatechnology/game-shapes-three'
+
+import type { THREE_NS, Three } from '../three'
+import { chestZone, quarterOutline, shapeChest } from './chest'
+import { PUPIL, createFace } from './head'
+import type { HairAnchor } from './head'
+import { createAnatomyLevels } from './anatomy'
+import { BODY_LEVELS } from './bones'
+import { HAIR_STYLES, hairGeometry } from './hair'
+import { createHairGravity } from './hair-gravity'
+import type { HairGravity, HairHang } from './hair-gravity'
+import type { HairStyle } from './hair'
+import { MANNEQUIN_COLORS, createKit } from './kit'
+import type { MannequinColors, V3 } from './kit'
+import { LAYER_COLORS, NO_LAYERS, createReadingLayers } from './layers'
+import type { ReadingLayers, ReadingLayersHandle } from './layers'
+import { RING_SEGMENTS, monotone, naturalSpline, ringPoint, samplesBetween, smooth } from './loft'
+import { pressThighs, shareGroin, thighContactOf } from './groin'
+import type { ThighContact } from './groin'
+import type { Ring } from './loft'
+import { lowerTrunk } from './pelvis'
+
+export { HAIR_STYLES, MANNEQUIN_COLORS }
+export type { HairAnchor, HairStyle, MannequinColors }
+
+export type MannequinOptions = {
+  /** The three.js namespace (the package never imports three itself). */
+  readonly THREE: Three
+  readonly colors?: Partial<MannequinColors>
+  readonly hair?: HairStyle
+  readonly layers?: Partial<ReadingLayers>
+  /** Points kept by each hand and foot trail (default 90). */
+  readonly trailLength?: number
+}
+
+export type Mannequin = {
+  readonly root: THREE_NS.Group
+  /** One node per joint of the skeleton, by joint id: the node IS the joint (same name, same position). */
+  readonly nodes: ReadonlyMap<string, THREE_NS.Object3D>
+  readonly hairAnchors: readonly HairAnchor[]
+  readonly layers: ReadingLayersHandle
+  /** Copies the joint transforms of the posed skeleton into the nodes (the only thing that writes them) and refreshes the layers that are on. */
+  apply(posed: pure.PosedSkeleton): void
+  /** Eyelids, 0 open to 1 closed. */
+  setEyelids(closed: number): void
+  setHair(style: HairStyle): void
+  setLayers(flags: Partial<ReadingLayers>): void
+  /** The level of the body drawn (`BODY_LEVELS`): the skin, the skin see-through over the bones, the muscles over the bones, the bones alone. The anatomy is loaded and built the first time a level shows it. */
+  setLevel(id: string): void
+  readonly level: string
+  /** Resolves when what the current level shows is built (the anatomy asset loads on first use). */
+  levelReady(): Promise<void>
+  /** The foot breadth the body was drawn with, metres (the foot measure). */
+  readonly footWidth: number
+  dispose(): void
+}
+
+/**
+ * Ratios of the drawing, not anatomy: how far a joint ball stands off the piece that leaves it (as a fraction of its radius), how big the core of a spine joint is and how
+ * wide the gap that lets it bend, how finger and toe widths share the hand and the foot. Everything else (lengths, widths, sections, positions,
+ * axes) comes from the skeleton and its measures.
+ */
+const GAP = pure.JOINT_GAP_OF_RADIUS
+const SPINE_GAP = 0.02
+const SPINE_CORE_OVERLAP = 3
+const FINGER_OF_BREADTH = 0.95
+const THUMB_OF_BREADTH = 0.96
+const SUB = 3
+/** Rings of the upper arm's dome over the humeral head, from its apex (a point) down to the joint's level. */
+const SHOULDER_DOME_STEPS = 8
+/**
+ * The fold of the lower trunk's skinning (see skinLower): the margin of the rigid sector beyond the crotch ring and the width of the sectors either side of it, radians (the
+ * compressed one widens with the swing so it keeps at least `FOLD_KEEP` of its angle), and how far the compressed wedge is pushed out from the axis per share of angle lost.
+ */
+const RIGID_MARGIN = 0.05
+const FOLD_SECTOR = 1.8
+const FOLD_KEEP = 0.2
+const FOLD_BULGE = 0.2
+/** Vertices around a thigh ring of the lower trunk (whose trunk rings have one and a half times as many). */
+const THIGH_SEGMENTS = 48
+/** The lumbar joint takes the skin over the lumbosacral joint across this many spine gaps either side of it (the waist bends with the lumbar spine, smoothly). */
+const LUMBAR_BLEND_GAPS = 3
+/** Between the lumbosacral joint and the top of the lower trunk's piece, where (a share of the way up) the hip's fold has died out and the skin is the lumbar joint's alone. */
+const FOLD_RELEASE_FROM = 0.3
+/** Margin on the lower trunk's bounds from the skeleton (metres): the blend of the waist between two joints' motions is not a rotation about either. */
+const BOUND_MARGIN = 0.05
+/**
+ * The nape: the back of the neck leaves the cervical line at C7 and sweeps back to the skull's own back (this share inside it), taken at this share of the head's height below the head
+ * joint (the occiput's lower round, where the skull's back is already out), reached this share of the head's height below the head joint. The share inside the skull is
+ * a millimetre's worth, so the neck's back meets the skull's lower round almost on it (3 % inside, the back contour turned a corner of 48 to 50 degrees there on the thinnest and
+ * fullest men).
+ */
+const NAPE_INSIDE_SKULL = 0.99
+/** The neck's rings inside the head stay this far inside its surface: CLAUDE.md §13, two surfaces at least 2 mm apart (nearer, the depth buffer cannot tell them apart). */
+const NECK_IN_HEAD_CLEARANCE = 0.002
+/** A point of a ring drawn into the head (`insideHead`) eases its neighbours in over this many vertices each side, so the drawn-in outline has no single-vertex spike. */
+const FIT_EASE = 2
+/**
+ * The skin under the chin that the opening jaw stretches reaches down the throat this share of the way from the chin plate to the neck's front at the sternal notch (a drawing
+ * ratio: half the way, the chin going down and back folded the shorter throat of the child over). Below it the neck stays with the neck, its base on the trunk.
+ */
+const HYOID_SHARE = 0.75
+/** The neck's rings under the chin, where the skin stretches as the jaw opens, are this far apart (the stretch is shared out over them and no triangle tears). */
+const THROAT_RING_STEP = 0.005
+const NAPE_AT = 0.22
+const NAPE_ENDS = 0.17
+/** The trapezius: three rings above the neck base, rising this share of the neck's length to a section this share of the neck's. */
+const TRAPEZIUS_STEPS = 3
+const TRAPEZIUS_OF_NECK = 0.5
+const TRAPEZIUS_INSIDE = 0.92
+/**
+ * The trunk's front stays this far behind the neck's front above the sternal notch, so the neck is the surface a viewer from the front meets: the 2 mm of CLAUDE.md §13 (at half a
+ * millimetre the depth buffer could not tell them apart from a few metres and the front of the neck showed a jagged pale strip down to the notch).
+ */
+const NECK_FRONT_CLEARANCE = 0.002
+/** A measured torso level keeps its section's depth (the section guard holds it to half a millimetre) and moving it back further turns the nape past its limit, so its front stays
+ * only this far behind the neck's front: the throat strip still shows there. */
+const STATION_FRONT_CLEARANCE = 0.0005
+const { extentsOf } = pure
+
+type Station = { readonly d: number; readonly breadth: number; readonly depth: number; readonly shape: number; readonly id: string }
+
+/**
+ * The anatomical mannequin (spec 027 T1.3b): an articulated artist's mannequin generated only from the pure skeleton and its measures. The skin is lofted through the body's
+ * cross-sections (`measures.sections`), one rigid piece per segment with the joints in view in the gaps between them (sized by `sections.joints`, never wider than the limb
+ * section beside them), a face with a jaw that hinges and test hair. Each scene node is a joint of the skeleton; `apply(posed)` copies the joint transforms and nothing
+ * else writes them.
+ */
+export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptions): Mannequin => {
+  const { THREE } = options
+  const colors = { ...MANNEQUIN_COLORS, ...options.colors }
+  const { defs, count, index, measures: m, reference, endOffset, axis } = skeleton
+  const S = m.sections
+  const kit = createKit(THREE, colors)
+  const root = new THREE.Group()
+  root.name = 'mannequin'
+  const nodes = new Map<string, THREE_NS.Object3D>()
+  defs.forEach((def, i) => {
+    const node = new THREE.Object3D()
+    node.name = def.id
+    node.position.set(reference[i * 3]!, reference[i * 3 + 1]!, reference[i * 3 + 2]!)
+    root.add(node)
+    nodes.set(def.id, node)
+  })
+  const at = (id: string): THREE_NS.Object3D => nodes.get(id)!
+  const end = (i: number): V3 => [endOffset[i * 3]!, endOffset[i * 3 + 1]!, endOffset[i * 3 + 2]!]
+  const hinge = (i: number): V3 => [axis[i * 9]!, axis[i * 9 + 1]!, axis[i * 9 + 2]!]
+  const smallest = (...sections: readonly { readonly breadth: number; readonly depth: number }[]): number => Math.min(...sections.flatMap((s) => [s.breadth, s.depth]))
+  /** A joint ball or hinge pin never wider than the limb section beside it. */
+  const sized = (joint: pure.JointSizeId, ...limbs: readonly { readonly breadth: number; readonly depth: number }[]): number => Math.min(S.joints[joint], smallest(...limbs))
+  const gapOf = (diameter: number): number => GAP * (diameter / 2)
+
+  /**
+   * A limb: rings through its stations (joint to joint, hanging along the joint's end offset: the ring centres lean with it, so an arm at rest abduction ends on its elbow), from
+   * `fromGap` to `length - toGap`. Each section is read in the part's own frame (`extentsOf`): x across the body, z front-back. With `calf` the front of the limb stays a straight
+   * line from the first to the last station and the swelling in between goes behind it (a shank: the calf is behind the shin). A section's `medial` moves its centre towards the
+   * midline. With `junction` the limb starts at its first station (a thigh's rings from the crotch down, for the lower trunk). `medialAt` (distance from the joint, breadth there),
+   * when given, is the centre's offset toward the midline all along instead of the stations' `medial`.
+   */
+  const limbRings = (i: number, part: pure.SectionPart, sections: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, name: string, length: number, fromGap: number, toGap: number, calf = false, junction = false, medialAt?: (d: number, breadth: number) => number): Ring[] => {
+    const lean = -end(i)[0] / end(i)[1]
+    const toMidline = -Math.sign(reference[i * 3]!)
+    const stations: Station[] = (['proximal', 'mid', 'distal'] as const).map((id) => ({ d: sections[id].at * length, breadth: sections[id].breadth, depth: sections[id].depth, shape: sections[id].shape, id: `${name}.${id}` }))
+    const from = junction ? stations[0]!.d : Math.min(fromGap, stations[0]!.d * 0.9)
+    const to = length - Math.min(toGap, (length - stations[2]!.d) * 0.9)
+    const ds = stations.map((s) => s.d)
+    const extents = stations.map((s) => extentsOf(part, s))
+    const fx = monotone(ds, extents.map((e) => e.x))
+    const fz = monotone(ds, extents.map((e) => e.z))
+    const fs = monotone(ds, stations.map((st) => st.shape))
+    const fm = monotone(ds, (['proximal', 'mid', 'distal'] as const).map((id) => sections[id].medial ?? 0))
+    const frontAt = (d: number): number => {
+      const [a, , b] = extents
+      const t = Math.min(1, Math.max(0, (d - ds[0]!) / (ds[2]! - ds[0]!)))
+      return (a!.z + (b!.z - a!.z) * t) / 2
+    }
+    return samplesBetween(from, to, ds, SUB).map((d) => ({ y: -d, breadth: fx(d), depth: fz(d), shape: fs(d), cx: lean * d + toMidline * (medialAt ? medialAt(d, fx(d)) : fm(d)), cz: calf ? frontAt(d) - fz(d) / 2 : 0, station: stations.find((s) => Math.abs(s.d - d) < 1e-9)?.id }))
+  }
+  const limb = (node: THREE_NS.Object3D, i: number, part: pure.SectionPart, sections: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, name: string, length: number, fromGap: number, toGap: number, calf = false): void => {
+    kit.skin(node, limbRings(i, part, sections, name, length, fromGap, toGap, calf), 'body', { name: `skin:${name}` })
+  }
+  const thighGaps = (): [number, number] => [gapOf(sized('hip', S.thigh.proximal)), gapOf(sized('knee', S.thigh.distal, S.shank.proximal))]
+  /** The lower trunk (pelvis.ts): its rest positions and bone weights, skinned to the pelvis, both hips and the lumbar joint in `apply`. */
+  let lower:
+    | {
+        readonly mesh: THREE_NS.Mesh
+        readonly rest: Float32Array
+        readonly share: Float32Array
+        readonly crotchRings: readonly (readonly number[])[]
+        /** Per vertex: its thigh's side on a thigh ring below the split (+1 left, -1 right, 0 elsewhere), and 1 where the thigh turns rigidly with its hip (the crotch ring and below). */
+        readonly thighSide: Int8Array
+        readonly columns: readonly (readonly number[])[]
+        /** The columns from each thigh's knee-side end up (pelvis.ts `chains`): the order the fold of rule 1b keeps. */
+        readonly chains: readonly (readonly number[])[]
+        /** The inner thighs' contact (groin.ts). */
+        readonly contact: ThighContact
+        readonly copies: readonly number[]
+        readonly rigid: Uint8Array
+        /** The hip joints' height and their drop to the crotch, pelvis frame. */
+        readonly hipY: number
+        readonly drop: number
+        /** The lumbosacral joint's height (pelvis frame) and the half height of the band over which the lumbar joint takes the skin over. */
+        readonly lumbarY: number
+        readonly lumbarBand: number
+        /** The piece's top (pelvis frame), under the lowest ribs. */
+        readonly top: number
+        /** The vertices of the top ring (the first of the mesh): the seam shared with the thoracic piece. */
+        readonly seam: number
+      }
+    | undefined
+
+  /** The lower trunk's top ring (x, z of each vertex): the thoracic piece's bottom ring is these same vertices, so the seam between the two pieces is one set of vertices. */
+  let lowerTop: readonly (readonly [number, number])[] | undefined
+  /** The lower trunk's rows as built, from its top ring down (pelvis frame): what the core of the thoracic joint is sized against (`spineDisc`). */
+  let lowerRows: readonly Ring[] | undefined
+  /** The thoracic piece, whose bottom ring is the lower trunk's top ring: the two pieces share the seam's normals (see `shareSeamNormals`). */
+  let thoracicSkin: THREE_NS.Mesh | undefined
+  // ---- torso: one loft through the levels, cut into the pieces the spine joints need
+  const levels = Object.entries(S.torso)
+    .map(([id, level]) => ({ id: `torso.${id}`, ...level }))
+    .sort((a, b) => a.height - b.height)
+  const torsoBreadth = monotone(levels.map((l) => l.height), levels.map((l) => l.breadth))
+  const torsoDepth = monotone(levels.map((l) => l.height), levels.map((l) => l.depth))
+  const torsoShape = monotone(levels.map((l) => l.height), levels.map((l) => l.shape))
+  /** The breadth of the bone under the skin: the calliper breadth where a level has one apart from its skin's (the iliac crest, `caliperBreadth`), else the skin's. */
+  const torsoBone = monotone(levels.map((l) => l.height), levels.map((l) => l.caliperBreadth ?? l.breadth))
+  const spineGap = SPINE_GAP * S.torso.waist.depth
+  /**
+   * Where the surface of the trunk is in front of and behind the spine line (z = 0, the spine joints): each level has a depth in front (`front`: chest, bust, belly) and a depth
+   * behind (`back`: shoulder blades, the lumbar curve going in, the buttocks going out), so the ring's centre is half their difference and the back is no straight line from the
+   * scapula to the thigh. The extent of every ring is still its section's depth.
+   */
+  const trunkCentre = monotone(levels.map((l) => l.height), levels.map((l) => (l.front - l.back) / 2))
+  /**
+   * The chest wall (chest.ts): the same loft through the levels with the nipple line's front taken back by the projection of the chest front, since the measured depth there reaches
+   * the apex of the breast or the pectoral (the calliper's front touches it). Every other level is the same in both, so the wall and the section agree at the fold and above the mound.
+   */
+  const wallLevels = levels.map((l) => (l.id === 'torso.chest' ? { ...l, depth: l.depth - S.chestFront.projection, front: l.front - S.chestFront.projection } : l))
+  const wallDepth = monotone(wallLevels.map((l) => l.height), wallLevels.map((l) => l.depth))
+  const wallCentre = monotone(wallLevels.map((l) => l.height), wallLevels.map((l) => (l.front - l.back) / 2))
+  /**
+   * The lower trunk's front (in front of the spine line) from the hips up to the second level above them (the waist): the monotone curves above hold a peak of the data flat and then
+   * drop, and the iliac crest of a woman is where her front is furthest forward (the belly over the hips), so the surface held still above the crest and turned 17 to 25 degrees in the
+   * centimetre across it. Here the front is the C2 spline through the levels, which rounds the peak; it goes back over to the monotone curve by the waist, so the rings above (the thoracic
+   * piece's) are the same as ever.
+   */
+  const trunkFront = (() => {
+    const heights = levels.map((l) => l.height)
+    const rounded = naturalSpline(heights, levels.map((l) => l.front))
+    const [, crest, waist] = heights.slice(heights.indexOf(S.torso.hips.height))
+    return (h: number): number => {
+      const flat = trunkCentre(h) + torsoDepth(h) / 2
+      return flat + (rounded(h) - flat) * (1 - smooth((h - crest!) / (waist! - crest!)))
+    }
+  })()
+  /**
+   * The neck base is inclined: C7 behind (`neckBase.height`), the sternal notch in front (`neckBase.frontHeight`). The neck piece goes down to the notch with its front edge on the
+   * trunk's front surface there, leaning back to its own axis at C7; above the notch the trunk's front never passes the neck's front, so the neck is what the front shows.
+   */
+  const neckDrop = S.torso.neckBase.height - S.torso.neckBase.frontHeight!
+  const notchFront = trunkCentre(S.torso.neckBase.frontHeight!) + torsoDepth(S.torso.neckBase.frontHeight!) / 2
+  const neckLowCentre = notchFront - S.neck.depth / 2
+  /** The z of the neck's centre at global height `h` (0 from C7 up, leaning back down to the notch). */
+  const neckCentre = (h: number): number => (h >= S.torso.neckBase.height ? 0 : (neckLowCentre * (S.torso.neckBase.height - h)) / neckDrop)
+  /** The rings of a torso piece from global height `lo` to `hi` (node-local y), every level in between a ring; across `zone` (ascending global heights) the rings are those heights. */
+  const torsoRings = (base: number, lo: number, hi: number, zone: readonly number[] = []): Ring[] => {
+    const inside = levels.filter((l) => l.height > lo + 1e-9 && l.height < hi - 1e-9)
+    const notch = S.torso.neckBase.frontHeight!
+    const [zoneLo, zoneHi] = zone.length ? [zone[0]!, zone[zone.length - 1]!] : [Infinity, -Infinity]
+    const ends = zone.length ? [zoneLo, zoneHi].filter((h) => h > lo + 1e-9 && h < hi - 1e-9) : []
+    const marks = [...inside.map((l) => l.height), ...(notch > lo + 1e-9 && notch < hi - 1e-9 ? [notch] : []), ...ends].sort((a, b) => a - b)
+    const regular = samplesBetween(lo, hi, marks, 2).filter((h) => h <= zoneLo + 1e-9 || h >= zoneHi - 1e-9)
+    const zoned = zone.filter((h) => h > zoneLo + 1e-9 && h < zoneHi - 1e-9 && h > lo + 1e-9 && h < hi - 1e-9)
+    // a level inside the zone is a ring at its own height in place of the zone's nearest (the nipple line is one of the zone's heights already): beside it, a ring a fraction
+    // of a millimetre away made slivers whose normals turned the light across the trunk
+    const within = inside.map((l) => l.height).filter((h) => h > zoneLo && h < zoneHi)
+    const nearest = new Set(within.map((l) => zoned.reduce((best, h) => (Math.abs(h - l) < Math.abs(best - l) ? h : best), Infinity)))
+    const heights = [...regular, ...zoned.filter((h) => !nearest.has(h)), ...within].sort((a, b) => a - b).filter((h, i, all) => i === 0 || h - all[i - 1]! > 1e-9)
+    return heights.map((h) => {
+      // above the notch the front of the trunk stays behind the neck's front: the ring keeps its depth and moves back (the inclined neck base), and the clearance comes off its
+      // front only, so the back of the shoulders and the nape stay where the move puts them; a measured level keeps its depth and moves back by the least clearance instead
+      const station = levels.find((l) => Math.abs(l.height - h) < 1e-9)?.id
+      const gap = h > notch - 1e-9 ? trunkCentre(h) + torsoDepth(h) / 2 - (neckCentre(h) + S.neck.depth / 2) : -Infinity
+      const over = Math.max(0, station ? gap + STATION_FRONT_CLEARANCE : gap)
+      const trim = station ? 0 : Math.min(NECK_FRONT_CLEARANCE, Math.max(0, gap + NECK_FRONT_CLEARANCE))
+      return {
+        y: h - base,
+        breadth: torsoBreadth(h),
+        depth: torsoDepth(h) - trim,
+        shape: torsoShape(h),
+        cz: trunkCentre(h) - over - trim / 2,
+        station,
+      }
+    })
+  }
+  const ballOf = (id: string, diameter: number): void => {
+    kit.ball(at(id), diameter, `joint:${id}`)
+  }
+  /**
+   * The largest radius up to `wanted` of a ball at the piece's origin that lies the §13 clearance inside its rings (a ring outside the ball's height does not bound it): the
+   * distance from the origin to each side of every ring's outline, at the ring's height.
+   */
+  const ballInside = (rings: readonly Ring[], wanted: number): number => {
+    let radius = wanted
+    for (const r of rings) {
+      if (Math.abs(r.y) >= radius) continue
+      const points = r.outline ?? Array.from({ length: RING_SEGMENTS }, (_, k) => ringPoint(r, (k / RING_SEGMENTS) * Math.PI * 2))
+      let nearest = Infinity
+      points.forEach(([ax, az], k) => {
+        const [bx, bz] = points[(k + 1) % points.length]!
+        const dx = bx - ax
+        const dz = bz - az
+        const t = Math.min(1, Math.max(0, -(ax * dx + az * dz) / (dx * dx + dz * dz || 1)))
+        nearest = Math.min(nearest, Math.hypot(ax + dx * t, az + dz * t))
+      })
+      const across = Math.max(0, nearest - NECK_IN_HEAD_CLEARANCE)
+      radius = Math.min(radius, Math.hypot(r.y, across))
+    }
+    return radius
+  }
+  /**
+   * The core of a spine joint: a dark disc 4% inside the trunk's skin (and never wider than the waist's) at the joint's height (breadth, depth, shape and centre), tall enough to sit well inside
+   * both pieces, so a bend shows a seam and never a hole, and no part of it reaches the skin. Inside the skin AS BUILT: the part of it below the joint is the lower trunk's own outline
+   * at that height (its rows, interpolated) taken in by 4%, not the measured section's: the subdivided surface falls 3 to 4 mm inside the section at the diagonals of the waist, which left
+   * the formula's disc 0.5 mm under the skin there (black specks at the waist of the thin and average bodies, the disc through the skin of the child).
+   */
+  const spineDisc = (node: THREE_NS.Object3D, id: string, base: number, above: readonly Ring[]): void => {
+    // the trunk's centre moves from one ring to the next (the spine line is not at the middle of the section): the disc gives up that much depth so the two rings together stay inside the waist's depth
+    const drift = Math.abs(trunkCentre(base + spineGap * SPINE_CORE_OVERLAP) - trunkCentre(base - spineGap * SPINE_CORE_OVERLAP))
+    const ring = (y: number): Ring => ({ y, breadth: Math.min(torsoBreadth(base + y) * 0.96, S.torso.waist.breadth * 0.97), depth: Math.min(torsoDepth(base + y) * 0.96, S.torso.waist.depth * 0.97) - drift, shape: torsoShape(base + y), cz: trunkCentre(base + y) })
+    const below = -spineGap * SPINE_CORE_OVERLAP
+    /** The skin's outline at `at` between two of `rows` (each with an outline, in the order of height either way), taken in 4% and never wider than the formula's disc. */
+    const skinned = (y: number, rows: readonly Ring[] | undefined, at: number): Ring => {
+      const here = ring(y)
+      if (!rows || rows.length < 2) return here
+      const down = rows[0]!.y > rows[1]!.y
+      let i = 0
+      while (i < rows.length - 2 && (down ? rows[i + 1]!.y > at : rows[i + 1]!.y < at)) i++
+      const a = rows[i]!
+      const b = rows[i + 1]!
+      const u = Math.min(1, Math.max(0, (at - a.y) / (b.y - a.y)))
+      const outline = a.outline!.map(([x, z], k): [number, number] => [x + (b.outline![k]![0] - x) * u, z + (b.outline![k]![1] - z) * u])
+      const xs = outline.map((p) => p[0])
+      const zs = outline.map((p) => p[1])
+      const cx = (Math.max(...xs) + Math.min(...xs)) / 2
+      const cz = (Math.max(...zs) + Math.min(...zs)) / 2
+      const width = Math.max(...xs) - Math.min(...xs)
+      const depth = Math.max(...zs) - Math.min(...zs)
+      // 4% inside the skin, and never wider than the formula's disc (which is held inside the waist's section)
+      const sx = Math.min(0.96, here.breadth / width)
+      const sz = Math.min(0.96, here.depth / depth)
+      return { y, breadth: width * sx, depth: depth * sz, outline: outline.map(([x, z]): [number, number] => [cx + (x - cx) * sx, cz + (z - cz) * sz]) }
+    }
+    // under the joint the lower trunk's rows (from the seam down, its frame), over it the thoracic piece's rings as built (the seam's rounding fades out through them)
+    const seam = lowerRows?.[0]?.y
+    kit.skin(node, [skinned(below, seam === undefined ? undefined : lowerRows, (seam ?? 0) + below), skinned(-below, lowerTop ? above : undefined, -below)], 'dark', { name: `joint:${id}`, segments: lowerTop?.length })
+  }
+
+
+  // ---- the piece of each joint
+  const eyeI = index.get('eyeL')!
+  const headI = index.get('head')!
+  const jawI = index.get('jaw')!
+  /** The jaw's joint (the temporomandibular joint) in the head joint's frame. */
+  const jawHinge: V3 = [reference[jawI * 3]! - reference[headI * 3]!, reference[jawI * 3 + 1]! - reference[headI * 3 + 1]!, reference[jawI * 3 + 2]! - reference[headI * 3 + 2]!]
+  const face = createFace({
+    measures: m,
+    eye: { x: reference[eyeI * 3]!, y: reference[eyeI * 3 + 1]! - reference[headI * 3 + 1]!, z: reference[eyeI * 3 + 2]! - reference[headI * 3 + 2]!, radius: endOffset[eyeI * 3 + 2]! },
+    chin: [jawHinge[0] + endOffset[jawI * 3]!, jawHinge[1] + endOffset[jawI * 3 + 1]!, jawHinge[2] + endOffset[jawI * 3 + 2]!],
+    hinge: jawHinge,
+    jawMax: (skeleton.max[jawI * 3]! * Math.PI) / 180,
+  })
+  const lids: THREE_NS.Group[] = []
+  const anchors: HairAnchor[] = face.hairAnchors
+  /** The pieces whose skin follows the jaw by a weight per vertex (`userData.follow`), the rest of the way staying with their own node (`bendJaw`). */
+  const jawFollowers: THREE_NS.Mesh[] = []
+  const neckI = index.get('neck')!
+  // the skin under the chin that the opening jaw stretches: down the throat a share of the way from the chin plate to the neck's front at the sternal notch
+  const throat = Math.max(0, HYOID_SHARE * (reference[headI * 3 + 1]! - reference[neckI * 3 + 1]! + face.bottom + neckDrop))
+  /**
+   * Gives a piece hanging from the node of joint `i` its weights of the jaw's motion (the head's `follow`, faded out down the throat) and makes it a follower. Each vertex is weighed
+   * where the piece puts it in the node (its own matrix: a skin's is the identity, an ellipsoid's places and scales a unit sphere).
+   */
+  const followJaw = (mesh: THREE_NS.Mesh, i: number): void => {
+    const position = mesh.geometry.getAttribute('position')
+    const [dx, dy, dz] = [0, 1, 2].map((k) => reference[i * 3 + k]! - reference[headI * 3 + k]!) as [number, number, number]
+    mesh.updateMatrix()
+    const q = new THREE.Vector3()
+    mesh.userData.follow = Float32Array.from({ length: position.count }, (_, v) => {
+      q.fromBufferAttribute(position, v).applyMatrix4(mesh.matrix)
+      return face.follow(q.x + dx, q.y + dy, q.z + dz, throat)
+    })
+    if ((mesh.userData.follow as Float32Array).some((w) => w > 0)) jawFollowers.push(mesh)
+  }
+  /**
+   * A piece under the head never stands beside the face (owner's print 45: the mouth sank into the neck, no jaw line). The neck went up whole to the skull base and the
+   * trunk's top rings rose level all round to the mouth: wider than the lower face, both stood beside it from the chin up. Above the chin plate every point of such a ring that comes
+   * in front of the head joint is
+   * drawn in towards the head joint's vertical until it lies the §13 clearance inside the head's section, for every turn of the head in `turns` (the head's frame is the piece's
+   * frame moved to the head joint at `head` and turned back by the turn). A ring below the chin plate is left whole: the chin bending down over it presses into the neck's
+   * front (the soft tissue under the chin), and hollowing the throat for it bared the neck's joint ball.
+   */
+  const insideHead = (r: Ring, head: V3, turns: readonly THREE_NS.Quaternion[], segments: number): Ring => {
+    // a measured section (a ring with a station) keeps its measure
+    if (r.y - head[1] <= face.bottom || r.station) return r
+    // drawn in towards the head joint's vertical, which is behind the face (and so held) in every turn
+    const [cx, , cz] = head
+    const held = (x: number, z: number): boolean =>
+      turns.every((turn) => {
+        pointInHead.set(x - head[0], r.y - head[1], z - head[2]).applyQuaternion(unturn.copy(turn).invert())
+        // behind the head joint is the nape, which meets the skull by its own sweep (`nape`): only what comes in front of it, under the face, is held to the head
+        return pointInHead.z <= 0 || pointInHead.y <= face.bottom || face.contains(pointInHead.y, pointInHead.x, pointInHead.z, NECK_IN_HEAD_CLEARANCE)
+      })
+    const points = Array.from({ length: segments }, (_, k) => r.outline?.[k] ?? ringPoint(r, (k / segments) * Math.PI * 2))
+    // each point's share of its distance from the head joint's vertical that it keeps
+    const kept = points.map(([x, z]) => {
+      if (held(x, z)) return 1
+      let inside = 0
+      let outside = 1
+      for (let n = 0; n < 30; n++) {
+        const t = (inside + outside) / 2
+        if (held(cx + (x - cx) * t, cz + (z - cz) * t)) inside = t
+        else outside = t
+      }
+      return inside
+    })
+    if (kept.every((t) => t === 1)) return r
+    // a point drawn in takes its neighbours in with it, easing back out over `FIT_EASE` vertices each side: one point drawn in alone between two kept ones stood out as a shard
+    const eased = kept.map((_, k) => {
+      let t = kept[k]!
+      for (let d = 1; d <= FIT_EASE; d++) {
+        const reach = smooth(d / (FIT_EASE + 1))
+        for (const j of [(k + d) % segments, (k - d + segments) % segments]) t = Math.min(t, kept[j]! + (1 - kept[j]!) * reach)
+      }
+      return t
+    })
+    const outline = points.map(([x, z], k): [number, number] => [cx + (x - cx) * eased[k]!, cz + (z - cz) * eased[k]!])
+    return { ...r, outline }
+  }
+  /**
+   * The front of a trunk ring above the sternal notch drawn inside the neck's section (its ellipse, the §13 clearance in): fully from C7's height down, fading to nothing at
+   * the notch; only the sector in front of the neck's axis (straight ahead to 45 degrees each side, fading out by 75), so the trapezius keeps its slope at the sides and the back.
+   * A measured ring (a station) keeps its measure.
+   */
+  const clearThroat = (r: Ring, base: number, segments: number): Ring => {
+    const h = base + r.y
+    const rise = smooth((h - S.torso.neckBase.frontHeight!) / neckDrop)
+    if (rise === 0 || r.station) return r
+    const cz = neckCentre(h)
+    const a = S.neck.breadth / 2 - NECK_IN_HEAD_CLEARANCE
+    const b = S.neck.depth / 2 - NECK_IN_HEAD_CLEARANCE
+    let moved = false
+    const outline = Array.from({ length: segments }, (_, k): [number, number] => {
+      const [x, z] = r.outline?.[k] ?? ringPoint(r, (k / segments) * Math.PI * 2)
+      const e = Math.sqrt((x / a) ** 2 + ((z - cz) / b) ** 2)
+      const front = 1 - smooth((Math.abs(Math.atan2(x, z - cz)) - Math.PI / 4) / (Math.PI / 6))
+      const share = rise * front
+      if (e <= 1 || share === 0) return [x, z]
+      moved = true
+      return [x + (x / e - x) * share, z + (cz + (z - cz) / e - z) * share]
+    })
+    return moved ? { ...r, outline } : r
+  }
+  const pointInHead = new THREE.Vector3()
+  const unturn = new THREE.Quaternion()
+  /**
+   * The head's turns relative to the frame of joint `from` at every corner of the given axes (each at its min, 0 and max, every combination), from the skeleton's own posing:
+   * the neck's rings take every corner of the head joint, the trunk's the head's turns about the neck (the twist of the neck and of the head; bending the neck forward brings
+   * the chin down to the trunk's top, a contact this does not take away).
+   */
+  const headTurns = (from: string, axes: readonly (readonly [string, string])[]): THREE_NS.Quaternion[] => {
+    const pose = pure.createPose(skeleton)
+    const posedHere = pure.createPosedSkeleton(skeleton)
+    const fromI = index.get(from)!
+    const slots = axes.map(([joint, name]) => {
+      const j = index.get(joint)!
+      const n = defs[j]!.axes.findIndex((a) => a.name === name)
+      return { slot: skeleton.slot[j]! + n, min: defs[j]!.axes[n]!.min.deg, max: defs[j]!.axes[n]!.max.deg }
+    })
+    const corners = slots.reduce<number[][]>((all, axis) => all.flatMap((values) => [axis.min, 0, axis.max].map((deg) => [...values, deg])), [[]])
+    return corners.map((corner) => {
+      pose.fill(0)
+      corner.forEach((deg, n) => (pose[slots[n]!.slot] = deg))
+      pure.poseSkeleton(skeleton, pose, posedHere)
+      const base = new THREE.Quaternion().fromArray(posedHere.orientation, fromI * 4)
+      return base.invert().multiply(new THREE.Quaternion().fromArray(posedHere.orientation, headI * 4))
+    })
+  }
+  const headRange = headTurns('neck', defs[headI]!.axes.map((a) => ['head', a.name] as const))
+  const headTwists = headTurns('thoracic', [['neck', 'twist'], ['head', 'twist']])
+
+  // fingers: the finger breadth of the measures (the thumb its own), the palm centred on the four finger roots
+  const knuckleZ = (['index', 'middle', 'ring', 'little'] as const).map((f) => reference[index.get(`${f}MCPL`)! * 3 + 2]! - reference[index.get('wristL')! * 3 + 2]!)
+  const palmCentre = (Math.min(...knuckleZ) + Math.max(...knuckleZ)) / 2
+  const finger = FINGER_OF_BREADTH * S.hand.fingerBreadth
+  const thumbWidth = THUMB_OF_BREADTH * S.hand.thumbBreadth
+  const knuckle = S.joints.knuckle
+  // foot
+  const footWidth = S.foot.breadth
+
+  /** A piece lying along the local z (a foot, a toe): the loft is made along y and turned, so a ring of `z`, breadth, `height` centred `centre` above the node's y=0. */
+  const zRing = (z: number, breadth: number, height: number, centre: number, cx = 0, station?: string): Ring => ({ y: z, breadth, depth: height, cx, cz: -centre, station })
+
+  const pieceOf = (i: number): void => {
+    const def = defs[i]!
+    const node = at(def.id)
+    const to = end(i)
+    const l = Math.hypot(...to)
+    const side = def.side === 'R' ? -1 : 1
+    const finger3 = /^(thumb|index|middle|ring|little)(CMC|MCP|PIP|DIP|IP)$/.exec(def.base)
+    if (finger3) {
+      const width = finger3[1] === 'thumb' ? thumbWidth : finger
+      const diameter = finger3[1] === 'thumb' ? width : Math.min(S.joints.knuckle, 1.15 * width)
+      const isBall = finger3[2] === 'CMC' || (finger3[2] === 'MCP' && finger3[1] !== 'thumb')
+      if (isBall) kit.ball(node, diameter, `joint:${def.id}`)
+      else kit.hingePin(node, hinge(i), diameter, 0.98 * width, `joint:${def.id}`)
+      const tip = finger3[2] === 'DIP' || finger3[2] === 'IP'
+      const g = gapOf(diameter)
+      const lean = -to[0] / to[1]
+      const round = (d: number, scale: number): Ring => ({ y: -d, breadth: width * scale, depth: width * scale, cx: lean * d })
+      const rings: Ring[] = [round(g, 1), round(g + (l - g) * 0.5, 0.94), round(tip ? l - 0.3 * width : l - g, 0.86)]
+      if (tip) rings.push(round(l, 0.55))
+      kit.skin(node, rings, 'body', { name: `skin:${def.id}` })
+      return
+    }
+    switch (def.base) {
+      case 'pelvis': {
+        // the trunk from the lowest ribs (the thoracic joint) down, the pelvis and both thighs to the knees: one closed branching surface (pelvis.ts)
+        const base = node.position.y
+        const hipI = index.get('hipL')!
+        const thoracicY = reference[index.get('thoracic')! * 3 + 1]! - base
+        const top = thoracicY
+        const thighRings = limbRings(hipI, 'thigh', S.thigh, 'thigh', m.thigh, ...thighGaps(), false, true)
+        const built = lowerTrunk({
+          top,
+          lumbarY: to[1],
+          hip: [reference[hipI * 3]! - reference[i * 3]!, reference[hipI * 3 + 1]! - base, reference[hipI * 3 + 2]! - reference[i * 3 + 2]!],
+          hipsY: S.torso.hips.height - base,
+          trunkAt: (y) => ({ breadth: torsoBreadth(base + y), bone: torsoBone(base + y), front: trunkFront(base + y), back: torsoDepth(base + y) / 2 - trunkCentre(base + y), shape: torsoShape(base + y) }),
+          levels: levels.map((l) => ({ y: l.height - base, id: l.id })).filter((l) => l.y < top),
+          thighRings,
+          segments: THIGH_SEGMENTS,
+          foldBelowCrotch: m.crotchHeight - m.glutealFoldHeight,
+        })
+        lowerTop = built.rings[0]!.outline
+        lowerRows = built.rings
+        const geometry = new THREE.BufferGeometry()
+        geometry.setAttribute('position', new THREE.BufferAttribute(built.positions.slice(), 3))
+        geometry.setIndex([...built.indices])
+        // one group, all skin: the top is open onto the thoracic piece, which shares its ring (no dark cap between two skins, tests/mannequin-seam-caps.test.ts)
+        geometry.addGroup(0, built.indices.length, 0)
+        geometry.computeVertexNormals()
+        const mesh = new THREE.Mesh(geometry, kit.material('body'))
+        mesh.name = 'skin:pelvis'
+        mesh.userData.rings = built.rings
+        mesh.userData.stations = built.stations
+        mesh.userData.thighRings = thighRings
+        mesh.userData.lowerTrunk = { cage: built.cage, cageRows: built.cageRows, splitY: built.splitY, crotchY: built.crotchY, share: built.share, thighSide: built.thighSide, crotchRings: built.crotchRings, columns: built.columns }
+        node.add(mesh)
+        const hipY = reference[hipI * 3 + 1]! - base
+        const rigid = new Uint8Array(built.thighSide.length)
+        for (let v = 0; v < rigid.length; v++) if (built.thighSide[v] !== 0 && built.positions[v * 3 + 1]! <= built.crotchY + 1e-9) rigid[v] = 1
+        shareGroin({ rest: built.positions, share: built.share, thighSide: built.thighSide, rigid, copies: built.copies, crotchY: built.crotchY, drop: hipY - built.crotchY }, reference[hipI * 3]! - reference[i * 3]!)
+        const contact = thighContactOf(THREE, thighRings, pure.limbContactPressOf(skeleton.measures, 'thigh', 'thigh'))
+        lower = { mesh, rest: built.positions, share: built.share, crotchRings: [built.crotchRings.L, built.crotchRings.R], thighSide: built.thighSide, columns: built.columns, chains: built.chains, contact, copies: built.copies, rigid, hipY, drop: hipY - built.crotchY, lumbarY: to[1], lumbarBand: LUMBAR_BLEND_GAPS * spineGap, top, seam: built.rings[0]!.outline!.length }
+        break
+      }
+      case 'lumbar':
+        // the waist's skin is the lower trunk's, one surface across this joint (skinned to it above the lumbosacral one): there is no seam here and no core, which a flexed hip's fold
+        // would uncover as a black patch on the skin
+        break
+      case 'thoracic': {
+        const base = node.position.y
+        // above the neck base the trapezius slopes up into the neck: three more rings from the trunk's top section to a little inside the neck's, so the trunk has no flat top beside it
+        // the front of the chest (chest.ts): across the mound the rings are spaced about as far apart as the vertices around them
+        const segments = lowerTop?.length ?? RING_SEGMENTS
+        const nippleHeight = S.torso.chest.height
+        const zone = S.chestFront.form === 'flat' ? [] : chestZone(S.chestFront, nippleHeight, S.torso.chest.girth / segments)
+        const rings = torsoRings(base, base, base + to[1], zone)
+        // its bottom ring is the lower trunk's top ring, vertex for vertex: the two pieces share the seam's vertices (and the lower trunk's top follows this joint, see skinLower)
+        const section = rings[0]!
+        if (lowerTop) rings[0] = { ...section, outline: lowerTop }
+        const last = rings[rings.length - 1]!
+        // the neck's length (neck-base joint to skull-base joint), not the thoracic piece's: rising by a share of the thoracic length put the top rings inside the head, a loose
+        // wedge in front of the neck when the head is hidden
+        const neckLength = reference[index.get('head')! * 3 + 1]! - reference[index.get('neck')! * 3 + 1]!
+        for (let k = 1; k <= TRAPEZIUS_STEPS; k++) {
+          const u = k / TRAPEZIUS_STEPS
+          const w = smooth(u)
+          const lerp = (a: number, b: number): number => a + (b - a) * w
+          const up = TRAPEZIUS_OF_NECK * neckLength * u
+          rings.push({ y: last.y + up, breadth: lerp(last.breadth, TRAPEZIUS_INSIDE * S.neck.breadth), depth: lerp(last.depth, TRAPEZIUS_INSIDE * S.neck.depth), shape: lerp(last.shape ?? 2, S.neck.shape), cz: lerp(last.cz ?? 0, neckCentre(m.cervicaleHeight + up)) })
+        }
+        // the chest wall under the mound lies behind the section's front by what the wall loft leaves (none at the seam with the lower trunk, growing to all of it at the fold)
+        const fold = nippleHeight - S.chestFront.below
+        const recess = (y: number): number => {
+          const h = base + y
+          return Math.max(0, trunkCentre(h) + torsoDepth(h) / 2 - wallCentre(h) - wallDepth(h) / 2) * smooth(y / (fold - base))
+        }
+        const shaped = shapeChest(rings, segments, { front: S.chestFront, nippleY: nippleHeight - base, recess })
+        // the lower trunk's surface rounds the corners of its sections (between the axes it lies up to half a centimetre inside them): its top ring differs from the section
+        // there, and the ring above, the section itself, stepped out in a few millimetres of height, a ledge around the trunk that read as a dark line under the chest. Every ring
+        // here is an outline at equal steps of length (as the seam's), and the seam's difference from its section fades out smoothly by the nipple line
+        const seam = lowerTop
+        const offset = seam && quarterOutline(section, segments).map(([x, z], k): [number, number] => [seam[k]![0] - x, seam[k]![1] - z])
+        const fadeTo = nippleHeight - base
+        const joined = shaped.map((ring, r): Ring => {
+          if (r === 0 || !offset) return ring
+          const keep = 1 - smooth(Math.min(1, ring.y / fadeTo))
+          const outline = ring.outline ?? quarterOutline(ring, segments)
+          return { ...ring, outline: outline.map(([x, z], k): [number, number] => [x + offset[k]![0] * keep, z + offset[k]![1] * keep]) }
+        })
+        // open at the bottom: the lower trunk carries the skin on from the shared ring, and no cap lies between the two skins (tests/mannequin-seam-caps.test.ts)
+        // above the chin plate the trunk's rings (the top of the trapezius slope, and on a short neck the trunk's own top) are inside the head as it turns on the neck (`insideHead`)
+        const headFromHere: V3 = [reference[headI * 3]! - reference[i * 3]!, reference[headI * 3 + 1]! - reference[i * 3 + 1]!, reference[headI * 3 + 2]! - reference[i * 3 + 2]!]
+        // in front, above the sternal notch, the throat is the neck's: the trunk's rings there (its top at C7 and the trapezius slope, level all round) are drawn inside the neck,
+        // so they leave no shelf across the throat under the chin (the open jaw's chin came down onto it)
+        const throatClear = joined.map((ring) => clearThroat(ring, base, segments))
+        const fittedTrunk = throatClear.map((ring) => insideHead(ring, headFromHere, headTwists, segments))
+        thoracicSkin = kit.skin(node, fittedTrunk, 'body', { start: false, name: 'skin:thoracic', segments: lowerTop?.length })
+        // its top, drawn inside the head over the jaw's room, goes down with the jaw (it stood out through the lower face as the jaw went down and back)
+        followJaw(thoracicSkin, i)
+        spineDisc(node, def.id, base, joined)
+        break
+      }
+      case 'neck': {
+        // the neck piece: the whole way from the neck-base joint to the skull-base joint, its top inside the head; the joint ball is hidden in it, never wider than the section.
+        // The neck base is inclined (C7 behind, the sternal notch in front, `frontHeight`): the piece goes down to the notch, its front edge on the trunk's front surface there and leaning back to the neck's own axis at C7.
+        // Above C7 the back of the neck is the nape: it leaves the cervical line and sweeps back to the skull's own surface at the head joint (the curve of the neck into the occiput), the front stays the neck's
+        const top = to[1]
+        const nape = (y: number): number => {
+          const skull = Math.max(S.neck.back, -face.back(Math.max(y - top, -NAPE_AT * m.headHeight)) * NAPE_INSIDE_SKULL)
+          return (skull - S.neck.back) * smooth(y / (top - NAPE_ENDS * m.headHeight))
+        }
+        const ring = (y: number, station?: string): Ring => ({ y, breadth: S.neck.breadth, depth: S.neck.depth + nape(y), shape: S.neck.shape, cz: neckCentre(m.cervicaleHeight + y) - nape(y) / 2, station })
+        // the rings: the neck's own, and one at the chin plate, where the part drawn into the head begins
+        const fromChin = top + face.bottom
+        // under the chin the throat stretches with the opening jaw: its rings close together there
+        const throatRings = throat > 0 ? Array.from({ length: Math.ceil(throat / THROAT_RING_STEP) }, (_, k) => fromChin - (throat * k) / Math.ceil(throat / THROAT_RING_STEP)) : []
+        const ys = [...new Set([-neckDrop, -neckDrop / 2, 0, ...[0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 1].map((f) => f * top), fromChin, ...throatRings])]
+          .sort((p, q) => p - q)
+          .filter((y, k, all) => k === 0 || y - all[k - 1]! > 1e-5)
+        // above the chin plate the neck is inside the head over the head joint's whole range (`insideHead`)
+        const neckRings = ys.map((y) => insideHead(ring(y, y === 0 ? 'neck' : undefined), to, headRange, RING_SEGMENTS))
+        const neckSkin = kit.skin(node, neckRings, 'body', { start: false, name: 'skin:neck' })
+        // the skin under the chin and in front of the throat follows the jaw, and the larynx under it
+        const thyroid = face.drawThroat(kit, node, fromChin, -neckDrop, (y) => (ring(y).cz ?? 0) + ring(y).depth / 2)
+        for (const piece of thyroid ? [neckSkin, thyroid] : [neckSkin]) followJaw(piece, i)
+        // the joint ball stays inside the neck as drawn: no wider than the section, nor than the rings drawn in under the face allow at their height (it showed under the chin)
+        ballOf(def.id, 2 * ballInside(neckRings, 0.3 * smallest(S.neck)))
+        break
+      }
+      case 'head':
+        lids.push(...face.drawHead(THREE, kit, node, [{ x: reference[eyeI * 3]!, name: 'L' }, { x: -reference[eyeI * 3]!, name: 'R' }]))
+        for (const piece of node.children) if ((piece as THREE_NS.Mesh).isMesh && piece.userData.follow) jawFollowers.push(piece as THREE_NS.Mesh)
+        break
+      case 'jaw':
+        // the jaw draws nothing of its own: the head's skin, lips and mouth follow it (`bendJaw`)
+        break
+      case 'eye': {
+        const r = to[2]
+        kit.ball(node, r * 2, `eyeball:${def.id}`).material = kit.material('eye')
+        kit.ellipsoid(node, [0, 0, r * PUPIL.forward], [r * PUPIL.radius, r * PUPIL.radius, r * PUPIL.radius], 'pupil', 'pupil')
+        break
+      }
+      case 'shoulder': {
+        // the upper arm closes over the humeral head as the deltoid does: from the joint's level up it is a dome about the joint (the arm's section there, rounded to the head's
+        // radius above it), so the joint is inside the arm in every pose and the arm's top meets the trunk's shoulder. A ball in a gap under a flat top left the head and the
+        // space round it outside the skin: a loose ball and a band between the arm and the trunk (tests/mannequin-shoulder.test.ts)
+        const head = sized('shoulder', S.upperArm.proximal) / 2
+        // the arm's soft tissue lies lateral of the joint line by its measured share of the breadth (pure.upperArmLateralOf, the same the rest abduction reads); above the
+        // first station the arm closes into the dome about the joint, centred on it at the joint's level
+        const first = S.upperArm.proximal.at * m.upperArm
+        const lateralAt = (d: number, breadth: number): number => -pure.upperArmLateralOf(Math.max(d, first) / m.upperArm) * breadth * Math.min(1, d / first)
+        const rings = limbRings(i, 'upperArm', S.upperArm, 'upperArm', m.upperArm, 0, gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)), false, false, lateralAt)
+        const level = rings[0]!
+        const dome = Array.from({ length: SHOULDER_DOME_STEPS }, (_, k): Ring => {
+          const a = ((SHOULDER_DOME_STEPS - k) / SHOULDER_DOME_STEPS) * (Math.PI / 2)
+          return { ...level, y: head * Math.sin(a), breadth: level.breadth * Math.cos(a), depth: level.depth * Math.cos(a), station: undefined }
+        })
+        kit.skin(node, [...dome, ...rings], 'body', { start: false, name: 'skin:upperArm' })
+        break
+      }
+      case 'elbow': {
+        const diameter = sized('elbow', S.upperArm.distal, S.forearm.proximal)
+        kit.hingePin(node, hinge(i), diameter, 0.92 * Math.min(S.upperArm.distal.breadth, S.forearm.proximal.breadth), `joint:${def.id}`)
+        break
+      }
+      case 'forearm':
+        limb(node, i, 'forearm', S.forearm, 'forearm', m.forearm, gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)), gapOf(sized('wrist', S.forearm.distal)))
+        break
+      case 'wrist': {
+        const diameter = sized('wrist', S.forearm.distal)
+        ballOf(def.id, diameter)
+        const g = gapOf(diameter)
+        const gKnuckle = gapOf(knuckle)
+        const h = S.hand
+        // the palm: the hand's breadth runs front-back in the reference pose (extentsOf), its thickness across; centred on the finger roots, leaning with the hand
+        const lean = -to[0] / to[1]
+        const palm = (d: number, breadth: number, thickness: number, centre: number, station?: string): Ring => {
+          const e = extentsOf('hand', { breadth, depth: thickness })
+          return { y: -d, breadth: e.x, depth: e.z, cx: lean * d, cz: centre, station }
+        }
+        // the palm ends at the surface of the finger-root ball, not before it: a finger bent at its root swings its first ring through the space in front of the ball
+        const dEnd = l - 2 * gKnuckle
+        kit.skin(node, [palm(g, h.breadth * 0.75, h.thickness * 1.1, 0), palm(g + (dEnd - g) * 0.5, h.breadth * 0.92, h.thickness, palmCentre * 0.5), palm(dEnd, h.breadth, h.thickness, palmCentre, 'hand')], 'body', { name: 'skin:palm' })
+        break
+      }
+      case 'hip': {
+        const diameter = sized('hip', S.thigh.proximal)
+        // the thigh's skin is the lower trunk's, down to the knee
+        ballOf(def.id, diameter)
+        break
+      }
+      case 'knee': {
+        const diameter = sized('knee', S.thigh.distal, S.shank.proximal)
+        kit.hingePin(node, hinge(i), diameter, 0.92 * Math.min(S.thigh.distal.breadth, S.shank.proximal.breadth), `joint:${def.id}`)
+        limb(node, i, 'shank', S.shank, 'shank', m.shank, gapOf(diameter), gapOf(sized('ankle', S.shank.distal)), true)
+        break
+      }
+      case 'ankle': {
+        const diameter = sized('ankle', S.shank.distal)
+        ballOf(def.id, diameter)
+        // the sole of the skeleton (pure `sole.ts`): the same rings the body stands on in `poseSkeleton`
+        const rings = skeleton.sole.foot.map((r) => zRing(r.z, r.breadth, r.height, r.cy, side * r.cx, r.station))
+        const made = kit.skin(node, rings, 'body', { name: 'skin:foot' })
+        made.rotation.x = Math.PI / 2
+        break
+      }
+      case 'toes': {
+        kit.hingePin(node, hinge(i), skeleton.sole.pin.diameter, skeleton.sole.pin.length, `joint:${def.id}`, [side * skeleton.sole.pin.cx, 0, 0])
+        skeleton.sole.toes.forEach((toe, k) => {
+          const rings = toe.map((r) => zRing(r.z, r.breadth, r.height, r.cy, side * r.cx, r.station))
+          kit.skin(node, rings, 'body', { name: `skin:toe${k}` }).rotation.x = Math.PI / 2
+        })
+        break
+      }
+      default:
+        break
+    }
+  }
+  for (let i = 0; i < count; i++) pieceOf(i)
+  // ---- hair: one sculpted shell over the scalp, shaped from the head as drawn (its rings, brows and ears), under the head node so it follows the head in every pose
+  const hairGroup = new THREE.Group()
+  hairGroup.name = 'hair'
+  const headNode = at('head')
+  headNode.add(hairGroup)
+  const drawnOnHead = (name: string): THREE_NS.Object3D[] => headNode.children.filter((child) => child.name === name)
+  const hairInput = {
+    rings: drawnOnHead('cranium')[0]!.userData.rings as Ring[],
+    top: m.headAboveJoint,
+    cy: face.cy,
+    semi: face.semi,
+    height: m.headHeight,
+    brow: Math.max(...drawnOnHead('brow').map((brow) => brow.position.y)),
+    mouth: face.yMouth,
+    ears: drawnOnHead('ear').map((ear) => ({ center: ear.position.toArray() as V3, semi: ear.scale.toArray() as V3 })),
+    shoulders: m.cervicaleHeight - m.headJointHeight,
+    eyeZ: reference[eyeI * 3 + 2]! - reference[headI * 3 + 2]!,
+  }
+  /** The hanging hair (a curtain, a tail) falls with gravity: shaped in `apply` for the pull in the head's frame, in buffers made once. */
+  let hairGravity: HairGravity | null = null
+  const setHair = (next: HairStyle): void => {
+    for (const child of [...hairGroup.children]) {
+      hairGroup.remove(child)
+      discardObject3D(child, { keep: root })
+    }
+    hairGravity = null
+    if (next === 'none') return
+    const geometry = hairGeometry(THREE, hairInput, next)
+    const made = kit.mesh(hairGroup, geometry, 'hair', [0, 0, 0], `hair:${next}`)
+    const hang = geometry.userData.hang as HairHang | undefined
+    if (hang) {
+      // the vertices move in the head's frame each time the head turns: the bounds of the rest pose no longer hold
+      made.frustumCulled = false
+      hairGravity = createHairGravity(geometry, hang, { cy: face.cy, semi: face.semi })
+    }
+  }
+  setHair(options.hair ?? 'none')
+
+  // ---- layers
+  const layers = createReadingLayers(THREE, skeleton, footWidth, LAYER_COLORS, options.trailLength)
+  root.add(layers.group)
+  layers.set({ ...NO_LAYERS, ...options.layers })
+
+  /**
+   * The skin that follows the jaw: each vertex of a follower goes its weight's share of the way from where its own node holds it to where the jaw would, if it were fixed to the jaw
+   * at rest (the jaw node rests at the hinge, turned as the head: a point of the head's frame is fixed to the jaw by the hinge's offset). In the follower's frame that is one matrix,
+   * M_piece^-1 * M_jaw * T(-hinge) * M_head^-1 * M_piece, the nodes' matrices relative to the root (the nodes hang from the root). At a shut jaw it is the identity and the skin is as
+   * built; the normals are recomputed only while the jaw is open and once as it shuts. Nothing is allocated.
+   */
+  const jawNode = nodes.get('jaw')!
+  const followRest = jawFollowers.map((mesh) => Float32Array.from(mesh.geometry.getAttribute('position').array as ArrayLike<number>))
+  // only the vertices that follow at all are touched
+  const followed = jawFollowers.map((mesh) => Uint32Array.from(Array.from(mesh.userData.follow as Float32Array).flatMap((w, v) => (w > 0 ? [v] : []))))
+  const hingeBack = new THREE.Matrix4().makeTranslation(-jawHinge[0], -jawHinge[1], -jawHinge[2])
+  const jawMotion = new THREE.Matrix4()
+  const pieceMatrix = new THREE.Matrix4()
+  const pieceInverse = new THREE.Matrix4()
+  const toPiece = new THREE.Matrix4()
+  const headInverse = new THREE.Matrix4()
+  const bent = new THREE.Vector3()
+  let jawWasOpen = true
+  /** The jaw's angle in the posed skeleton (a hinge: one axis); at 0 it is shut and, once the skin is back as built, `apply` does not call `bendJaw` at all. */
+  const jawAngle = skeleton.slot[skeleton.index.get('jaw')!]!
+  const bendJaw = (): void => {
+    if (!jawFollowers.length) return
+    headNode.updateMatrix()
+    jawNode.updateMatrix()
+    jawMotion.multiplyMatrices(jawNode.matrix, hingeBack).multiply(headInverse.copy(headNode.matrix).invert())
+    const e = jawMotion.elements
+    const open = Math.abs(e[0]! - 1) + Math.abs(e[5]! - 1) + Math.abs(e[10]! - 1) + Math.abs(e[12]!) + Math.abs(e[13]!) + Math.abs(e[14]!) > 1e-7
+    if (!open && !jawWasOpen) return
+    jawWasOpen = open
+    for (let f = 0; f < jawFollowers.length; f++) {
+      const mesh = jawFollowers[f]!
+      const rest = followRest[f]!
+      const follow = mesh.userData.follow as Float32Array
+      const moving = followed[f]!
+      const position = mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute
+      mesh.parent!.updateMatrix()
+      mesh.updateMatrix()
+      pieceMatrix.multiplyMatrices(mesh.parent!.matrix, mesh.matrix)
+      toPiece.multiplyMatrices(pieceInverse.copy(pieceMatrix).invert(), jawMotion).multiply(pieceMatrix)
+      for (let n = 0; n < moving.length; n++) {
+        const v = moving[n]!
+        const w = follow[v]!
+        const x = rest[v * 3]!
+        const y = rest[v * 3 + 1]!
+        const z = rest[v * 3 + 2]!
+        if (!open) {
+          position.setXYZ(v, x, y, z)
+          continue
+        }
+        bent.set(x, y, z).applyMatrix4(toPiece)
+        position.setXYZ(v, x + (bent.x - x) * w, y + (bent.y - y) * w, z + (bent.z - z) * w)
+      }
+      position.needsUpdate = true
+      smoothNormals(mesh.geometry)
+    }
+  }
+  /** The vertex normals of an indexed surface again from its triangles (three's computeVertexNormals, without its new vectors on every call). */
+  const ab = new THREE.Vector3()
+  const cb = new THREE.Vector3()
+  const addNormal = (n: Float32Array, v: number): void => {
+    n[v] = n[v]! + cb.x
+    n[v + 1] = n[v + 1]! + cb.y
+    n[v + 2] = n[v + 2]! + cb.z
+  }
+  const smoothNormals = (geometry: THREE_NS.BufferGeometry): void => {
+    const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
+    const normal = geometry.getAttribute('normal') as THREE_NS.BufferAttribute
+    const index = geometry.getIndex()!
+    const p = position.array as Float32Array
+    const n = normal.array as Float32Array
+    n.fill(0)
+    for (let t = 0; t < index.count; t += 3) {
+      const a = index.getX(t) * 3
+      const b = index.getX(t + 1) * 3
+      const c = index.getX(t + 2) * 3
+      cb.set(p[c]! - p[b]!, p[c + 1]! - p[b + 1]!, p[c + 2]! - p[b + 2]!)
+      ab.set(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!)
+      cb.cross(ab)
+      addNormal(n, a)
+      addNormal(n, b)
+      addNormal(n, c)
+    }
+    for (let v = 0; v < n.length; v += 3) {
+      const length = Math.hypot(n[v]!, n[v + 1]!, n[v + 2]!) || 1
+      n[v] = n[v]! / length
+      n[v + 1] = n[v + 1]! / length
+      n[v + 2] = n[v + 2]! / length
+    }
+    normal.needsUpdate = true
+  }
+
+  const setEyelids = (closed: number): void => {
+    const c = Math.min(1, Math.max(0, closed))
+    // every frame: an index, not an iterator (the iterator is an object a frame whenever this small function is not yet optimised)
+    const angle = -Math.PI * (1 - c)
+    for (let i = 0; i < lids.length; i++) lids[i]!.rotation.x = angle
+  }
+  setEyelids(0)
+
+  // ---- levels of the body (bones.ts): the skin materials fade or hide, the hardware and the hair hide, the anatomy shows (anatomy/)
+  const anatomy = createAnatomyLevels(THREE, skeleton, nodes, (layer) => kit.material(layer))
+  let level = BODY_LEVELS[0]!.id
+  const setLevel = (id: string): void => {
+    const next = BODY_LEVELS.find((entry) => entry.id === id)
+    if (!next) throw new Error(`unknown body level "${id}"`)
+    level = id
+    anatomy.show(next)
+    for (const key of ['body', 'lid'] as const) {
+      const skin = kit.material(key)
+      skin.opacity = next.skin
+      skin.transparent = next.skin < 1
+      skin.depthWrite = next.skin >= 1
+      skin.visible = next.skin > 0
+      skin.needsUpdate = true
+    }
+    kit.material('joint').visible = next.hardware
+    kit.material('dark').visible = next.hardware
+    kit.material('hair').visible = next.hair
+    // the eyes are soft tissue: they go with the skin (the bare skeleton has empty orbits)
+    kit.material('eye').visible = next.skin > 0
+    kit.material('pupil').visible = next.skin > 0
+  }
+
+  /**
+   * Skinning of the lower trunk, on the CPU (spec 027, the fold at the groin). Each hip's motion relative to the pelvis, M_pelvis^-1 * M_hip * M_hip,rest^-1 * M_pelvis,rest (the
+   * nodes rest at their reference positions, unrotated), is split into its twist about the thigh's rest axis and its swing about an axis across it. The twist turns each vertex by its
+   * share, fading from none at the hip joint's height to all of it at the crotch ring. The swing does not blend positions: about the swing axis through the hip joint every vertex keeps
+   * its distance from the axis and its place along it and only its angle changes, by a map that never reverses the order of angles (no two vertices can pass each other):
+   * - the sector around the thigh's axis that holds the whole crotch ring turns rigidly, all of the swing (the thigh piece starts on that ring at every pose);
+   * - on the side the thigh turns towards (the groin in flexion, the flank in abduction, the buttock in extension) the next sector is compressed: its angles slide towards the fold
+   *   line, the trunk's edge of the sector pinned, the thigh's edge turned with the thigh, so the flesh there is pressed into a thin wedge between the thigh and the trunk, laid against
+   *   both and never through either; the wedge is pushed out from the axis by the share it lost (the volume it would lose);
+   * - on the other side the sector stretches (the buttock over a flexed thigh), and beyond both sectors the trunk does not move.
+   * Each hip moves the vertex by its share of the swing angle (half each on the midline, all of its own on a crotch ring); the crotch ring and the thigh below it turn rigidly with
+   * their hip. Then the waist above the lumbosacral joint goes over to the lumbar joint's motion (a smooth blend across its band), and last each thigh vertex is held on its own
+   * side of the midplane (the inner thighs press together there, never through each other).
+   */
+  const relative = [new THREE.Matrix4(), new THREE.Matrix4()]
+  const scratch = new THREE.Matrix4()
+  const restOf = (id: string): THREE_NS.Matrix4 => {
+    const k = index.get(id)!
+    return new THREE.Matrix4().makeTranslation(reference[k * 3]!, reference[k * 3 + 1]!, reference[k * 3 + 2]!)
+  }
+  const pelvisRest = restOf('pelvis')
+  const hipRestInverse = [restOf('hipL').invert(), restOf('hipR').invert()]
+  const lumbarRestInverse = restOf('lumbar').invert()
+  const lumbarRelative = new THREE.Matrix4()
+  const thoracicRestInverse = restOf('thoracic').invert()
+  const thoracicRelative = new THREE.Matrix4()
+  /** The hip joints in the pelvis node's rest frame, and the thigh's rest axis (towards the knee). */
+  const hipCentres = (['hipL', 'hipR'] as const).map((id) => {
+    const k = index.get(id)!
+    const p = index.get('pelvis')!
+    return new THREE.Vector3(reference[k * 3]! - reference[p * 3]!, reference[k * 3 + 1]! - reference[p * 3 + 1]!, reference[k * 3 + 2]! - reference[p * 3 + 2]!)
+  })
+  const thighAxes = (['hipL', 'hipR'] as const).map((id) => new THREE.Vector3(...end(index.get(id)!)).normalize())
+  const HIPS = ['hipL', 'hipR'] as const
+  // every buffer and transform the skinning writes each frame is made here, once (CLAUDE.md §15: no allocation per frame; tests/mannequin-alloc.test.ts)
+  const turn = new THREE.Quaternion()
+  const twist = new THREE.Quaternion()
+  const inverse = new THREE.Quaternion()
+  const swing = new THREE.Quaternion()
+  const unturned = new THREE.Quaternion()
+  const swingAxis = new THREE.Vector3()
+  const across = new THREE.Vector3()
+  const moved = new THREE.Vector3()
+  const point = new THREE.Vector3()
+  const residuals = [new THREE.Quaternion(), new THREE.Quaternion()]
+  /** Each hip's flexion angle this frame, and the sector of each crotch ring about the side axis (low, high; left then right). */
+  const flexes = new Float64Array(2)
+  const crotchSectors = new Float64Array(4)
+  /**
+   * The numbers the helpers of the per-vertex loops take and give go through typed arrays, never as arguments or results: a call the optimiser does not inline boxes each number it
+   * passes (a heap number per argument per vertex per frame), and whether it inlines depends on the size of the caller. `foldArgs` is what `fold` reads: [the angle `a` (radians,
+   * positive towards where the turn goes), the turn `theta` >= 0, rigidTowards, rigidAway, towards, away]; `folded` what it writes: [the new angle, how far the vertex is pushed out
+   * from the axis]; `twistShare` is [the share of the twist `twistInto` turns by, the turn `turnPoint` takes].
+   */
+  const foldArgs = new Float64Array(6)
+  const folded = new Float64Array(2)
+  const twistShare = new Float64Array(2)
+  /** The fold of one angle (`foldArgs`), into `folded`. */
+  const fold = (): void => {
+    const a = foldArgs[0]!
+    const theta = foldArgs[1]!
+    const rigidTowards = foldArgs[2]!
+    const rigidAway = foldArgs[3]!
+    const towards = foldArgs[4]!
+    const away = foldArgs[5]!
+    folded[1] = 1
+    if (a >= -rigidAway && a <= rigidTowards) folded[0] = a + theta
+    else if (a > rigidTowards && a < rigidTowards + towards) {
+      const u = (a - rigidTowards) / towards
+      folded[0] = rigidTowards + theta + (a - rigidTowards) * (1 - theta / towards)
+      folded[1] = 1 + FOLD_BULGE * (theta / towards) * Math.sin(Math.PI * u)
+    } else if (a < -rigidAway && a > -rigidAway - away) folded[0] = -rigidAway - away + (a + rigidAway + away) * (1 + theta / away)
+    else folded[0] = a
+  }
+  /** The side axis: a line through both hip joints. The angle about it of a vertex of `positions`, from straight down (0) towards the back (where a positive turn carries it). */
+  const line = hipCentres[0]!
+  const sideAngle = (positions: Float32Array, v: number): number => Math.atan2(-(positions[v * 3 + 2]! - line.z), -(positions[v * 3 + 1]! - line.y))
+  const wrapped = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
+  /** Vertex `v` about the hip `centre`, turned by its share (`twistShare`) of the twist (fading in from the hip joint's height to the crotch ring), into `point`. */
+  const twistInto = (piece: NonNullable<typeof lower>, out: Float32Array, v: number, centre: THREE_NS.Vector3): void => {
+    point.x = out[v * 3]! - centre.x
+    point.y = out[v * 3 + 1]! - centre.y
+    point.z = out[v * 3 + 2]! - centre.z
+    const t = twistShare[0]! * smooth((piece.hipY - piece.rest[v * 3 + 1]!) / piece.drop)
+    if (t > 0) {
+      twistShare[1] = t
+      turnPoint()
+    }
+  }
+  /**
+   * `point` turned by the share `t` (`twistShare[1]`) of `twist` from no turn: Quaternion.slerp from the identity and Vector3.applyQuaternion, written out (the same arithmetic in the same order). The
+   * calls boxed `t` and the four components on every vertex.
+   */
+  const turnPoint = (): void => {
+    const t = twistShare[1]!
+    const x = unturned.x
+    const y = unturned.y
+    const z = unturned.z
+    const w = unturned.w
+    let qx = twist.x
+    let qy = twist.y
+    let qz = twist.z
+    let qw = twist.w
+    if (t !== 1) {
+      let cosHalfTheta = w * qw + x * qx + y * qy + z * qz
+      if (cosHalfTheta < 0) {
+        qw = -qw
+        qx = -qx
+        qy = -qy
+        qz = -qz
+        cosHalfTheta = -cosHalfTheta
+      }
+      if (cosHalfTheta >= 1.0) {
+        qw = w
+        qx = x
+        qy = y
+        qz = z
+      } else {
+        const sqrSinHalfTheta = 1.0 - cosHalfTheta * cosHalfTheta
+        if (sqrSinHalfTheta <= Number.EPSILON) {
+          const a = 1 - t
+          qw = a * w + t * qw
+          qx = a * x + t * qx
+          qy = a * y + t * qy
+          qz = a * z + t * qz
+          let l = Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+          if (l === 0) {
+            qx = 0
+            qy = 0
+            qz = 0
+            qw = 1
+          } else {
+            l = 1 / l
+            qx = qx * l
+            qy = qy * l
+            qz = qz * l
+            qw = qw * l
+          }
+        } else {
+          const sinHalfTheta = Math.sqrt(sqrSinHalfTheta)
+          const halfTheta = Math.atan2(sinHalfTheta, cosHalfTheta)
+          const ratioA = Math.sin((1 - t) * halfTheta) / sinHalfTheta
+          const ratioB = Math.sin(t * halfTheta) / sinHalfTheta
+          qw = w * ratioA + qw * ratioB
+          qx = x * ratioA + qx * ratioB
+          qy = y * ratioA + qy * ratioB
+          qz = z * ratioA + qz * ratioB
+        }
+      }
+    }
+    const vx = point.x
+    const vy = point.y
+    const vz = point.z
+    const tx = 2 * (qy * vz - qz * vy)
+    const ty = 2 * (qz * vx - qx * vz)
+    const tz = 2 * (qx * vy - qy * vx)
+    point.x = vx + qw * tx + qy * tz - qz * ty
+    point.y = vy + qw * ty + qz * tx - qx * tz
+    point.z = vz + qw * tz + qx * ty - qy * tx
+  }
+  /** `hypot2` of legs[0] and legs[1] into legs[2], for a caller that must pass no number (see columnStage). */
+  const legs = new Float64Array(3)
+  const hypotOfLegs = (): void => {
+    // hypot2 written out (a call here would pass numbers again)
+    const x = Math.abs(legs[0]!)
+    const y = Math.abs(legs[1]!)
+    if (Number.isNaN(x) || Number.isNaN(y)) {
+      legs[2] = x === Infinity || y === Infinity ? Infinity : NaN
+      return
+    }
+    const max = x > y ? x : y
+    if (max === Infinity || max === 0) {
+      legs[2] = max
+      return
+    }
+    let sum = 0
+    let compensation = 0
+    const nx = x / max
+    let summand = nx * nx - compensation
+    let preliminary = sum + summand
+    compensation = preliminary - sum - summand
+    sum = preliminary
+    const ny = y / max
+    summand = ny * ny - compensation
+    preliminary = sum + summand
+    sum = preliminary
+    legs[2] = Math.sqrt(sum) * max
+  }
+  /**
+   * Math.hypot of two numbers, the same bits: V8's builtin (max of the absolute values, Kahan sum of the squares of each over the max, square root times the max), written out so the
+   * optimiser inlines it. The builtin is a call that boxes its arguments and its result, three heap numbers per vertex per frame.
+   */
+  // hypotOfLegs (columnStage's push radius) repeats this arithmetic in place: change both together
+  const hypot2 = (a: number, b: number): number => {
+    const x = Math.abs(a)
+    const y = Math.abs(b)
+    if (Number.isNaN(x) || Number.isNaN(y)) return x === Infinity || y === Infinity ? Infinity : NaN
+    const max = x > y ? x : y
+    if (max === Infinity) return Infinity
+    if (max === 0) return 0
+    let sum = 0
+    let compensation = 0
+    const nx = x / max
+    let summand = nx * nx - compensation
+    let preliminary = sum + summand
+    compensation = preliminary - sum - summand
+    sum = preliminary
+    const ny = y / max
+    summand = ny * ny - compensation
+    preliminary = sum + summand
+    sum = preliminary
+    return Math.sqrt(sum) * max
+  }
+  /** Math.hypot of three numbers, the same bits, as `hypot2`: the builtin boxes its three arguments and its result, twice a frame (once per hip). */
+  const hypot3 = (a: number, b: number, c: number): number => {
+    const x = Math.abs(a)
+    const y = Math.abs(b)
+    const z = Math.abs(c)
+    if (x === Infinity || y === Infinity || z === Infinity) return Infinity
+    if (Number.isNaN(x) || Number.isNaN(y) || Number.isNaN(z)) return NaN
+    const max = x > y ? (x > z ? x : z) : y > z ? y : z
+    if (max === 0) return 0
+    let sum = 0
+    let compensation = 0
+    const nx = x / max
+    let summand = nx * nx - compensation
+    let preliminary = sum + summand
+    compensation = preliminary - sum - summand
+    sum = preliminary
+    const ny = y / max
+    summand = ny * ny - compensation
+    preliminary = sum + summand
+    compensation = preliminary - sum - summand
+    sum = preliminary
+    const nz = z / max
+    summand = nz * nz - compensation
+    preliminary = sum + summand
+    sum = preliminary
+    return Math.sqrt(sum) * max
+  }
+  // The stages of the skinning are functions of their own: one function of all of them was past what the optimiser inlines into, and every call it kept (an angle, a share, a
+  // hypotenuse) boxed its numbers, megabytes a frame.
+  /** 1. flexion: each hip's twist about the pelvis's side axis, a line through both hip joints, so both hips fold the trunk about one line. */
+  const flexStage = (piece: NonNullable<typeof lower>, out: Float32Array): void => {
+    const { share, rigid } = piece
+    const count = out.length / 3
+    for (let h = 0; h < 2; h++) {
+      turn.setFromRotationMatrix(relative[h]!)
+      twist.set(turn.x, 0, 0, turn.w)
+      if (twist.lengthSq() < 1e-12) twist.identity()
+      else twist.normalize()
+      residuals[h]!.copy(turn).multiply(inverse.copy(twist).invert())
+      flexes[h] = 2 * Math.atan2(twist.x, twist.w)
+    }
+    for (let h = 0; h < 2; h++) {
+      const ring = piece.crotchRings[h]!
+      let low = 0
+      let high = 0
+      for (let k = 0; k < ring.length; k++) {
+        const a = sideAngle(out, ring[k]!)
+        low = Math.min(low, a)
+        high = Math.max(high, a)
+      }
+      crotchSectors[h * 2] = low - RIGID_MARGIN
+      crotchSectors[h * 2 + 1] = high + RIGID_MARGIN
+    }
+    const lowL = crotchSectors[0]!
+    const highL = crotchSectors[1]!
+    const lowR = crotchSectors[2]!
+    const highR = crotchSectors[3]!
+    // a vertex turns by its shares of the two hips' angles, and the sectors are its shares of each hip's (with both hips at one angle every vertex takes one map: nothing can pass
+    // through anything)
+    for (let v = 0; v < count; v++) {
+      const sL = share[v * 2]!
+      const sR = share[v * 2 + 1]!
+      const theta = sL * flexes[0]! + sR * flexes[1]!
+      if (Math.abs(theta) < 1e-9) continue
+      const sign = Math.sign(theta)
+      // the sector is the one of the hip(s) the vertex follows (the pelvis's share, which does not turn, has none)
+      const followed = sL + sR
+      const rigidTowards = (sign > 0 ? sL * highL + sR * highR : -(sL * lowL + sR * lowR)) / followed
+      const rigidAway = (sign > 0 ? -(sL * lowL + sR * lowR) : sL * highL + sR * highR) / followed
+      const towards = Math.min(Math.PI - rigidTowards, Math.max(FOLD_SECTOR, Math.abs(theta) / (1 - FOLD_KEEP)))
+      const away = Math.min(Math.PI - rigidAway, FOLD_SECTOR)
+      const dy = -(out[v * 3 + 1]! - line.y)
+      const dz = -(out[v * 3 + 2]! - line.z)
+      const radius = hypot2(dy, dz)
+      if (rigid[v]) {
+        folded[0] = sign * Math.atan2(dz, dy) + Math.abs(theta)
+        folded[1] = 1
+      } else {
+        foldArgs[0] = sign * Math.atan2(dz, dy)
+        foldArgs[1] = Math.abs(theta)
+        foldArgs[2] = rigidTowards
+        foldArgs[3] = rigidAway
+        foldArgs[4] = towards
+        foldArgs[5] = away
+        fold()
+      }
+      out[v * 3 + 1] = line.y - radius * folded[1]! * Math.cos(sign * folded[0]!)
+      out[v * 3 + 2] = line.z - radius * folded[1]! * Math.sin(sign * folded[0]!)
+    }
+  }
+  /**
+   * 1b. where the two hips turn by different angles (the walk) the vertices of one column take different folds, and a thigh's vertex could pass the trunk's above it: up each column
+   * from the thigh's knee-side end (the rigid thigh included: its share is 1), a vertex keeps at least FOLD_KEEP of its rest angle's gap from the one below (the trunk is pushed ahead of
+   * the thigh, as skin is).
+   */
+  const columnStage = (piece: NonNullable<typeof lower>, out: Float32Array): void => {
+    const rest = piece.rest
+    for (let c = 0; c < piece.chains.length; c++) {
+      const column = piece.chains[c]!
+      for (let i = 1; i < column.length; i++) {
+        const below = column[i - 1]!
+        const v = column[i]!
+        const gap = wrapped(sideAngle(rest, v) - sideAngle(rest, below))
+        const need = FOLD_KEEP * Math.abs(gap)
+        const posed = sideAngle(out, below) + wrapped(sideAngle(out, v) - sideAngle(out, below))
+        if (need < 1e-9 || (posed - sideAngle(out, below)) * Math.sign(gap) >= need) continue
+        const b = sideAngle(out, below) + Math.sign(gap) * need
+        // the hypotenuse through `legs` (hypot2's arithmetic): this stage is small and inlined into its caller, where a hypot2 call left out of the inlining budget boxed its numbers on
+        // every vertex the fold pushes (1.4 kB a frame with the rigid thigh's chains, tests/mannequin-alloc-inlined.test.ts)
+        legs[0] = out[v * 3 + 1]! - line.y
+        legs[1] = out[v * 3 + 2]! - line.z
+        hypotOfLegs()
+        const radius = legs[2]!
+        out[v * 3 + 1] = line.y - radius * Math.cos(b)
+        out[v * 3 + 2] = line.z - radius * Math.sin(b)
+      }
+    }
+  }
+  /** 2. the rest of hip `h`'s turn (abduction, the thigh's roll), about its own joint. */
+  const hipStage = (piece: NonNullable<typeof lower>, out: Float32Array, h: number): void => {
+    const { share, rigid } = piece
+    const count = out.length / 3
+    const matrix = relative[h]!
+    const centre = hipCentres[h]!
+    const axis = thighAxes[h]!
+    turn.copy(residuals[h]!)
+    moved.copy(centre).applyMatrix4(matrix).sub(centre)
+    // swing-twist: the twist is the turn's part about the thigh's axis, the swing the rest (its axis across the thigh)
+    const along = turn.x * axis.x + turn.y * axis.y + turn.z * axis.z
+    twist.set(axis.x * along, axis.y * along, axis.z * along, turn.w)
+    if (twist.lengthSq() < 1e-12) twist.identity()
+    else twist.normalize()
+    swing.copy(turn).multiply(inverse.copy(twist).invert())
+    if (swing.w < 0) swing.set(-swing.x, -swing.y, -swing.z, -swing.w)
+    const sine = hypot3(swing.x, swing.y, swing.z)
+    const angle = 2 * Math.atan2(sine, swing.w)
+    if (sine > 1e-9) swingAxis.set(swing.x / sine, swing.y / sine, swing.z / sine)
+    else swingAxis.set(1, 0, 0).addScaledVector(axis, -axis.x).normalize()
+    across.crossVectors(swingAxis, axis).normalize()
+    // the rigid sector: every vertex of the crotch ring, twisted (a ring vertex takes all of its hip), with a margin
+    let near = 0
+    let far = 0
+    const ring = piece.crotchRings[h]!
+    for (let k = 0; k < ring.length; k++) {
+      twistShare[0] = 1
+      twistInto(piece, out, ring[k]!, centre)
+      const a = Math.atan2(point.dot(across), point.dot(axis))
+      far = Math.max(far, a)
+      near = Math.min(near, a)
+    }
+    const rigidTowards = far + RIGID_MARGIN
+    const rigidAway = -near + RIGID_MARGIN
+    const towards = Math.min(Math.PI - rigidTowards, Math.max(FOLD_SECTOR, angle / (1 - FOLD_KEEP)))
+    const away = Math.min(Math.PI - rigidAway, FOLD_SECTOR)
+    for (let v = 0; v < count; v++) {
+      const s = share[v * 2 + h]!
+      if (s === 0) continue
+      twistShare[0] = s
+      twistInto(piece, out, v, centre)
+      const p = point
+      const axial = p.dot(swingAxis)
+      const x = p.dot(axis)
+      const y = p.dot(across)
+      const radius = hypot2(x, y)
+      if (rigid[v]) {
+        folded[0] = Math.atan2(y, x) + s * angle
+        folded[1] = 1
+      } else {
+        foldArgs[0] = Math.atan2(y, x)
+        foldArgs[1] = s * angle
+        foldArgs[2] = rigidTowards
+        foldArgs[3] = rigidAway
+        foldArgs[4] = towards
+        foldArgs[5] = away
+        fold()
+      }
+      // the swing axis's part times its share, then the axis's and the across's (Vector3 multiplyScalar and addScaledVector, written out: the same sums in the same order)
+      const onAxis = radius * folded[1]! * Math.cos(folded[0]!)
+      const onAcross = radius * folded[1]! * Math.sin(folded[0]!)
+      out[v * 3] = centre.x + (swingAxis.x * axial + axis.x * onAxis + across.x * onAcross) + moved.x * s
+      out[v * 3 + 1] = centre.y + (swingAxis.y * axial + axis.y * onAxis + across.y * onAcross) + moved.y * s
+      out[v * 3 + 2] = centre.z + (swingAxis.z * axial + axis.z * onAxis + across.z * onAcross) + moved.z * s
+    }
+  }
+  /** 3. the waist: above the lumbosacral joint the skin goes over to the lumbar joint's motion, blended across the band either side of it. */
+  const waistStage = (piece: NonNullable<typeof lower>, out: Float32Array, pelvisInverse: THREE_NS.Matrix4): void => {
+    const rest = piece.rest
+    const count = out.length / 3
+    const lumbar = at('lumbar')
+    lumbar.updateMatrix()
+    lumbarRelative.copy(pelvisInverse).multiply(lumbar.matrix).multiply(lumbarRestInverse).multiply(pelvisRest)
+    const thoracic = at('thoracic')
+    thoracic.updateMatrix()
+    thoracicRelative.copy(pelvisInverse).multiply(thoracic.matrix).multiply(thoracicRestInverse).multiply(pelvisRest)
+    for (let v = 0; v < count; v++) {
+      const w = smooth((rest[v * 3 + 1]! - (piece.lumbarY - piece.lumbarBand)) / (2 * piece.lumbarBand))
+      if (w === 0) continue
+      point.set(out[v * 3]!, out[v * 3 + 1]!, out[v * 3 + 2]!).applyMatrix4(lumbarRelative)
+      out[v * 3] = out[v * 3]! + (point.x - out[v * 3]!) * w
+      out[v * 3 + 1] = out[v * 3 + 1]! + (point.y - out[v * 3 + 1]!) * w
+      out[v * 3 + 2] = out[v * 3 + 2]! + (point.z - out[v * 3 + 2]!) * w
+      // the hip's fold dies out towards the top of the piece, which meets the ribs, and the skin there goes over to the thoracic joint's motion: the piece's top ring is the thoracic
+      // piece's bottom ring (the same vertices), so it follows the same joint and the seam never opens when thorax and lumbar turn differently
+      const release = smooth((rest[v * 3 + 1]! - (piece.lumbarY + FOLD_RELEASE_FROM * (piece.top - piece.lumbarY))) / ((1 - FOLD_RELEASE_FROM) * (piece.top - piece.lumbarY)))
+      if (release === 0) continue
+      point.set(rest[v * 3]!, rest[v * 3 + 1]!, rest[v * 3 + 2]!).applyMatrix4(thoracicRelative)
+      out[v * 3] = out[v * 3]! + (point.x - out[v * 3]!) * release
+      out[v * 3 + 1] = out[v * 3 + 1]! + (point.y - out[v * 3 + 1]!) * release
+      out[v * 3 + 2] = out[v * 3 + 2]! + (point.z - out[v * 3 + 2]!) * release
+    }
+  }
+  const skinLower = (piece: NonNullable<typeof lower>): void => {
+    const pelvis = at('pelvis')
+    pelvis.updateMatrix()
+    const pelvisInverse = scratch.copy(pelvis.matrix).invert()
+    for (let h = 0; h < 2; h++) {
+      const hip = at(HIPS[h]!)
+      hip.updateMatrix()
+      relative[h]!.copy(pelvisInverse).multiply(hip.matrix).multiply(hipRestInverse[h]!).multiply(pelvisRest)
+    }
+    const attribute = piece.mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute
+    const out = attribute.array as Float32Array
+    out.set(piece.rest)
+    flexStage(piece, out)
+    columnStage(piece, out)
+    hipStage(piece, out, 0)
+    hipStage(piece, out, 1)
+    waistStage(piece, out, pelvisInverse)
+    // 4. the inner thighs' contact against each other's posed rings (groin.ts)
+    pressThighs(piece.contact, piece.thighSide, out, pelvisInverse, at('hipL').matrix, at('hipR').matrix)
+    // 5. a cap's copy of its ring's vertex goes where the ring's vertex went
+    for (let k = 0; k < piece.copies.length; k += 2) {
+      const copy = piece.copies[k]!
+      const source = piece.copies[k + 1]!
+      out[copy * 3] = out[source * 3]!
+      out[copy * 3 + 1] = out[source * 3 + 1]!
+      out[copy * 3 + 2] = out[source * 3 + 2]!
+    }
+    attribute.needsUpdate = true
+    posedNormals(piece)
+    posedBounds(piece, pelvisInverse)
+  }
+
+  /**
+   * The normals of the posed lower trunk, recomputed only where the pose changes them. A vertex the skinning never moves (no hip share, below the lumbar band, no thigh side, in
+   * no column, not on the seam) keeps its rest position; its normal changes only if one of its triangles holds a vertex that moves. So the vertices that can move (`moving`) and
+   * every vertex of a triangle that holds one (`affected`) are found once, with the triangles around them (`around`, in the index's order); each frame those vertices are zeroed,
+   * the triangles' unnormalised normals summed into them and the sums normalised, exactly as `BufferGeometry.computeVertexNormals` does (same order, same arithmetic: the same bits),
+   * and every other normal stays the one computed at rest. A body at rest walks about a third of the piece (the knees' rings and the trunk's bottom half below the lumbar band stay).
+   */
+  const normalWork = ((): { affected: Uint32Array; around: Uint32Array } | undefined => {
+    if (!lower) return undefined
+    const piece = lower
+    const { rest, share, thighSide } = piece
+    const count = rest.length / 3
+    const moving = new Uint8Array(count)
+    for (let v = 0; v < count; v++) {
+      const w = smooth((rest[v * 3 + 1]! - (piece.lumbarY - piece.lumbarBand)) / (2 * piece.lumbarBand))
+      if (share[v * 2]! !== 0 || share[v * 2 + 1]! !== 0 || w !== 0 || thighSide[v]! !== 0 || v < piece.seam) moving[v] = 1
+    }
+    for (const column of piece.columns) for (const v of column) moving[v] = 1
+    for (let k = 0; k < piece.copies.length; k += 2) if (moving[piece.copies[k + 1]!]) moving[piece.copies[k]!] = 1
+    const index = piece.mesh.geometry.getIndex()!
+    const isAffected = new Uint8Array(count)
+    for (let t = 0; t < index.count; t += 3) {
+      const a = index.getX(t)
+      const b = index.getX(t + 1)
+      const c = index.getX(t + 2)
+      if (moving[a] || moving[b] || moving[c]) isAffected[a] = isAffected[b] = isAffected[c] = 1
+    }
+    const around: number[] = []
+    for (let t = 0; t < index.count; t += 3) if (isAffected[index.getX(t)] || isAffected[index.getX(t + 1)] || isAffected[index.getX(t + 2)]) around.push(index.getX(t), index.getX(t + 1), index.getX(t + 2))
+    const affected: number[] = []
+    for (let v = 0; v < count; v++) if (isAffected[v]) affected.push(v)
+    return { affected: Uint32Array.from(affected), around: Uint32Array.from(around) }
+  })()
+  const affectedMask = lower ? new Uint8Array(lower.rest.length / 3) : new Uint8Array(0)
+  if (normalWork) for (let i = 0; i < normalWork.affected.length; i++) affectedMask[normalWork.affected[i]!] = 1
+  const posedNormals = (piece: NonNullable<typeof lower>): void => {
+    const { affected, around } = normalWork!
+    const attribute = piece.mesh.geometry.getAttribute('normal') as THREE_NS.BufferAttribute
+    const n = attribute.array as Float32Array
+    const p = (piece.mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute).array as Float32Array
+    for (let i = 0; i < affected.length; i++) {
+      const v = affected[i]! * 3
+      n[v] = 0
+      n[v + 1] = 0
+      n[v + 2] = 0
+    }
+    for (let t = 0; t < around.length; t += 3) {
+      const a = around[t]!
+      const b = around[t + 1]!
+      const c = around[t + 2]!
+      // cb x ab, as Vector3.cross
+      const cbx = p[c * 3]! - p[b * 3]!
+      const cby = p[c * 3 + 1]! - p[b * 3 + 1]!
+      const cbz = p[c * 3 + 2]! - p[b * 3 + 2]!
+      const abx = p[a * 3]! - p[b * 3]!
+      const aby = p[a * 3 + 1]! - p[b * 3 + 1]!
+      const abz = p[a * 3 + 2]! - p[b * 3 + 2]!
+      const x = cby * abz - cbz * aby
+      const y = cbz * abx - cbx * abz
+      const z = cbx * aby - cby * abx
+      if (affectedMask[a]) {
+        n[a * 3] = n[a * 3]! + x
+        n[a * 3 + 1] = n[a * 3 + 1]! + y
+        n[a * 3 + 2] = n[a * 3 + 2]! + z
+      }
+      if (affectedMask[b]) {
+        n[b * 3] = n[b * 3]! + x
+        n[b * 3 + 1] = n[b * 3 + 1]! + y
+        n[b * 3 + 2] = n[b * 3 + 2]! + z
+      }
+      if (affectedMask[c]) {
+        n[c * 3] = n[c * 3]! + x
+        n[c * 3 + 1] = n[c * 3 + 1]! + y
+        n[c * 3 + 2] = n[c * 3 + 2]! + z
+      }
+    }
+    for (let i = 0; i < affected.length; i++) {
+      const v = affected[i]! * 3
+      // as Vector3.normalize: times 1 / (length || 1)
+      const scale = 1 / (Math.sqrt(n[v]! * n[v]! + n[v + 1]! * n[v + 1]! + n[v + 2]! * n[v + 2]!) || 1)
+      n[v] = n[v]! * scale
+      n[v + 1] = n[v + 1]! * scale
+      n[v + 2] = n[v + 2]! * scale
+    }
+    attribute.needsUpdate = true
+  }
+
+  /**
+   * The posed piece's bounds from the skeleton, not from its vertices: the box of the joints the skin follows (the pelvis, the lumbar and thoracic joints, both hips and knees, in the
+   * pelvis node's frame) grown by `reach`, the farthest any rest vertex lies from the nearest of those joints, times the fold's bulge, with a margin. The skinning keeps a vertex's
+   * distance from the joint it turns about (the hip turns the thigh rigidly, the fold only pushes out by FOLD_BULGE, the waist goes over to the lumbar and thoracic joints), so the box
+   * holds every vertex in every pose; tests/mannequin-posed-normals.test.ts checks it over the demo sequences. Seven joints a frame instead of every vertex twice.
+   */
+  const BOUND_JOINTS = ['pelvis', 'lumbar', 'thoracic', 'hipL', 'hipR', 'kneeL', 'kneeR'] as const
+  const boundReach = ((): number => {
+    if (!lower) return 0
+    const rest = lower.rest
+    const p = index.get('pelvis')!
+    const joints = BOUND_JOINTS.map((id) => {
+      const k = index.get(id)!
+      return [reference[k * 3]! - reference[p * 3]!, reference[k * 3 + 1]! - reference[p * 3 + 1]!, reference[k * 3 + 2]! - reference[p * 3 + 2]!] as const
+    })
+    let reach = 0
+    for (let v = 0; v < rest.length / 3; v++) {
+      let nearest = Infinity
+      for (const [x, y, z] of joints) nearest = Math.min(nearest, Math.hypot(rest[v * 3]! - x, rest[v * 3 + 1]! - y, rest[v * 3 + 2]! - z))
+      reach = Math.max(reach, nearest)
+    }
+    return reach * (1 + FOLD_BULGE) + BOUND_MARGIN
+  })()
+  if (lower) {
+    lower.mesh.geometry.boundingBox = new THREE.Box3()
+    lower.mesh.geometry.boundingSphere = new THREE.Sphere()
+  }
+  const posedBounds = (piece: NonNullable<typeof lower>, pelvisInverse: THREE_NS.Matrix4): void => {
+    const box = piece.mesh.geometry.boundingBox!
+    box.makeEmpty()
+    for (let j = 0; j < BOUND_JOINTS.length; j++) box.expandByPoint(point.copy(at(BOUND_JOINTS[j]!).position).applyMatrix4(pelvisInverse))
+    box.expandByScalar(boundReach)
+    box.getBoundingSphere(piece.mesh.geometry.boundingSphere!)
+  }
+
+  /**
+   * The seam between the lower trunk and the thoracic piece is one ring of vertices (the lower trunk's top ring is the thoracic piece's bottom ring), and each piece smooths its normals
+   * over its own triangles only: each saw one side of the surface at the ring, the two normals differed and the waist read as a line. Both pieces take the one normal of the joined surface
+   * there, the mean of the two one-sided ones, in the world of the frame (the two nodes turn differently when the trunk bends).
+   */
+  const seamRest: Float32Array | undefined = thoracicSkin && lower ? Float32Array.from((thoracicSkin.geometry.getAttribute('normal') as THREE_NS.BufferAttribute).array.slice(0, lower.seam * 3)) : undefined
+  const lowerBack = new THREE.Quaternion()
+  const upperBack = new THREE.Quaternion()
+  /** The four turns of the seam (the pelvis's, the thoracic joint's and their inverses), x y z w each, read once a frame. */
+  const seamTurns = new Float64Array(16)
+  const seamVector = new Float64Array(3)
+  const turnsInto = (q: THREE_NS.Quaternion, offset: number): void => {
+    seamTurns[offset] = q.x
+    seamTurns[offset + 1] = q.y
+    seamTurns[offset + 2] = q.z
+    seamTurns[offset + 3] = q.w
+  }
+  /**
+   * `seamVector` turned by the turn at `offset` in `seamTurns`: Vector3.applyQuaternion written out (the same arithmetic in the same order). The seam called Vector3 and BufferAttribute
+   * methods with numbers on every vertex (set, setXYZ), and a call the optimiser does not inline boxes each number: when the compiled function was a caller of `apply` (a frame that
+   * samples, poses and applies, as the game's and the row's), its budget of inlined bytecode ran out before the seam's calls and each frame allocated some ten kilobytes.
+   */
+  const turnSeamVector = (offset: number): void => {
+    const qx = seamTurns[offset]!
+    const qy = seamTurns[offset + 1]!
+    const qz = seamTurns[offset + 2]!
+    const qw = seamTurns[offset + 3]!
+    const vx = seamVector[0]!
+    const vy = seamVector[1]!
+    const vz = seamVector[2]!
+    const tx = 2 * (qy * vz - qz * vy)
+    const ty = 2 * (qz * vx - qx * vz)
+    const tz = 2 * (qx * vy - qy * vx)
+    seamVector[0] = vx + qw * tx + qy * tz - qz * ty
+    seamVector[1] = vy + qw * ty + qz * tx - qx * tz
+    seamVector[2] = vz + qw * tz + qx * ty - qy * tx
+  }
+  const LOWER_TURN = 0
+  const UPPER_TURN = 4
+  const UPPER_BACK = 8
+  const LOWER_BACK = 12
+  const shareSeamNormals = (): void => {
+    if (!lower || !thoracicSkin || !seamRest) return
+    const lowerNormals = lower.mesh.geometry.getAttribute('normal') as THREE_NS.BufferAttribute
+    const upperNormals = thoracicSkin.geometry.getAttribute('normal') as THREE_NS.BufferAttribute
+    const lowerTurn = at('pelvis').quaternion
+    const upperTurn = at('thoracic').quaternion
+    lowerBack.copy(lowerTurn).invert()
+    upperBack.copy(upperTurn).invert()
+    turnsInto(lowerTurn, LOWER_TURN)
+    turnsInto(upperTurn, UPPER_TURN)
+    turnsInto(upperBack, UPPER_BACK)
+    turnsInto(lowerBack, LOWER_BACK)
+    const lowerArray = lowerNormals.array as Float32Array
+    const upperArray = upperNormals.array as Float32Array
+    // per vertex, as before: a = the lower piece's normal turned by the pelvis, b = the thoracic rest normal turned by the thoracic joint, a = normalize(a + b), each piece takes a
+    // turned back by its own node; the same operations in the same order (Vector3.add, .normalize as times 1 / (length || 1), setXYZ), on numbers that are never passed to a call
+    for (let v = 0; v < lower.seam; v++) {
+      seamVector[0] = lowerArray[v * 3]!
+      seamVector[1] = lowerArray[v * 3 + 1]!
+      seamVector[2] = lowerArray[v * 3 + 2]!
+      turnSeamVector(LOWER_TURN)
+      const ax = seamVector[0]!
+      const ay = seamVector[1]!
+      const az = seamVector[2]!
+      seamVector[0] = seamRest[v * 3]!
+      seamVector[1] = seamRest[v * 3 + 1]!
+      seamVector[2] = seamRest[v * 3 + 2]!
+      turnSeamVector(UPPER_TURN)
+      let x = ax + seamVector[0]!
+      let y = ay + seamVector[1]!
+      let z = az + seamVector[2]!
+      const scale = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
+      x = x * scale
+      y = y * scale
+      z = z * scale
+      seamVector[0] = x
+      seamVector[1] = y
+      seamVector[2] = z
+      turnSeamVector(UPPER_BACK)
+      upperArray[v * 3] = seamVector[0]!
+      upperArray[v * 3 + 1] = seamVector[1]!
+      upperArray[v * 3 + 2] = seamVector[2]!
+      seamVector[0] = x
+      seamVector[1] = y
+      seamVector[2] = z
+      turnSeamVector(LOWER_BACK)
+      lowerArray[v * 3] = seamVector[0]!
+      lowerArray[v * 3 + 1] = seamVector[1]!
+      lowerArray[v * 3 + 2] = seamVector[2]!
+    }
+    lowerNormals.needsUpdate = true
+    upperNormals.needsUpdate = true
+  }
+  shareSeamNormals()
+  const nodeOf = defs.map((def) => nodes.get(def.id)!)
+
+  return {
+    root,
+    nodes,
+    layers,
+    footWidth,
+    get hairAnchors() {
+      return anchors
+    },
+    apply(posed) {
+      // read straight from the posed arrays: passing each number to set() boxed it whenever the call was not inlined
+      for (let i = 0; i < count; i++) {
+        const node = nodeOf[i]!
+        node.position.fromArray(posed.position, i * 3)
+        node.quaternion.fromArray(posed.orientation, i * 4)
+      }
+      // first the jaw (it bends the trunk's top too), then the lower trunk, whose seam normals are the thoracic piece's (shareSeamNormals)
+      // a call only while the jaw is open or shutting: with the jaw shut (the walk, every sequence but the jaw's) the frame does not spend the optimiser's inlining on it
+      if (jawWasOpen || posed.angles[jawAngle] !== 0) bendJaw()
+      if (lower) {
+        skinLower(lower)
+        shareSeamNormals()
+      }
+      if (hairGravity) {
+        // the pull of gravity in the head's frame: the world's down turned by the head's orientation (the middle row of its matrix), read without allocating: Math.hypot boxes its numbers
+        headNode.updateWorldMatrix(true, false)
+        const e = headNode.matrixWorld.elements
+        const length = Math.sqrt(e[1]! * e[1]! + e[5]! * e[5]! + e[9]! * e[9]!)
+        const gravity = hairGravity.gravity
+        gravity[0] = -e[1]! / length
+        gravity[1] = -e[5]! / length
+        gravity[2] = -e[9]! / length
+        hairGravity.follow()
+      }
+      anatomy.follow(posed)
+      layers.update(posed)
+    },
+    setEyelids,
+    setHair,
+    setLayers: (flags) => layers.set(flags),
+    setLevel,
+    get level() {
+      return level
+    },
+    levelReady: () => anatomy.ready(),
+    dispose() {
+      anatomy.dispose()
+      root.parent?.remove(root)
+      discardObject3D(root)
+      kit.materials.clear()
+    },
+  }
+}

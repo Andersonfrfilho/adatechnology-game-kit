@@ -109,7 +109,7 @@ const worstOver = (arm: Arm): { excess: number; at: string; measured: number } =
 const playerArms = (heightMetres?: number): Arm[] => {
   const avatar = createPlayerAvatar(THREE, { cascade: false, ...(heightMetres === undefined ? {} : { heightMetres }) })
   return (['R', 'L'] as const).map((side) => {
-    const forearm = (side === 'R' ? avatar.rig.arms[1]! : avatar.rig.arms[0]!).el as unknown as THREE.Object3D
+    const forearm = (side === 'R' ? avatar.rig.armR : avatar.rig.armL).el as unknown as THREE.Object3D
     return { side, forearm, hand: forearm.getObjectByName(`hand_group_${side}`)! }
   })
 }
@@ -119,8 +119,10 @@ const personArms = (sleeve: (typeof SLEEVES)[number], fem: boolean): Arm[] => {
   const spec = { skin: 0xc49070, hair: { s: 'short', c: 0x222222 }, top: { c: 0x445566, sl: sleeve }, pants: { c: 0x333333 }, shoes: 0x111111, ...(fem ? { fem: true } : {}) } as unknown as PersonSpec
   const person = createPersonBuilder(THREE, { random: createRng(5), detail: 2, createCanvas: () => document.createElement('canvas') }).build(spec)
   person.root.updateWorldMatrix(true, true)
-  // the person's arms: [0] at +x (its left), [1] at -x (its right)
-  return person.arms.map((arm, index) => ({ side: index === 0 ? ('L' as const) : ('R' as const), forearm: arm.el as unknown as THREE.Object3D, hand: arm.hg as unknown as THREE.Object3D }))
+  return (['L', 'R'] as const).map((side) => {
+    const arm = side === 'L' ? person.armL : person.armR
+    return { side, forearm: arm.el as unknown as THREE.Object3D, hand: arm.hg as unknown as THREE.Object3D }
+  })
 }
 
 describe('the hand comes out of the sleeve at the wrist, in every body', () => {

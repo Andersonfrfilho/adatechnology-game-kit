@@ -7,6 +7,9 @@ export { CABIN_PARTS, cabinPartOf, isCabinPartId } from './cabin-part'
 export type { CabinPart } from './cabin-part'
 export { bulletHoleShape, holeStyleOf, GOUGE_COS, HEAVY_CALIBER_MM, RIFLE_ENERGY_DENSITY, RIFLE_SPEED } from './hole-shape'
 export type { BulletHoleInput, BulletHoleShape, HoleStyle } from './hole-shape'
+export { HOLE_MIN_MARK, EXIT_SPREAD } from './hole-shape'
+export { holeMarkGeometry, holeMarkMaterial } from './destructible/hole-mark'
+export type { MarkKit, MarkLook, MarkStyle } from './destructible/hole-mark'
 export { strikeMarkShape, CUT_ENERGY, GASH_ENERGY, PAINT_CRACK_DEPTH } from './strike-shape'
 export type { StrikeInput, StrikeMarkKind, StrikeMarkShape } from './strike-shape'
 export { registerLocale, resolveStrings, listLocales, format, createTranslate } from './locale'
@@ -71,7 +74,9 @@ export type { StrayLamp } from './stray-lamps'
 export { strayLampsOf } from './stray-lamps'
 export { DOOR_SHELL_DEPTH, DOOR_SHELL_MAX_DEPTH, DOOR_SHELL_MIN_DEPTH, doorShell, openEdgeCount } from './destructible/door-shell'
 export type { DoorShellParams, DoorShellResult } from './destructible/door-shell'
-export { ARMOUR_LEVELS, armourLevelOf, CRASH_RULES, crashDeltaV, crashVehicle, createCreaseQueue, createVehicleDestructible, buildVehicleItem, buildVehicleModel, JOINT_RULES, trackCabinEnclosure, trackBayEnclosure, bayEnclosure, bayBoxOf, BAY_LEAK, cabinEnclosure, cabinBoxOf, swingOf, CABIN_LEAK, createVehicleRainCover, RAIN_MOVE_STEP, RAIN_OPENING_DIAMETER, RAIN_TURN_STEP } from './destructible'
+export { edgeProbe } from './destructible/edge-probe'
+export type { EdgeHit, EdgeProbeRect } from './destructible/edge-probe'
+export { ARMOUR_LEVELS, armourLevelOf, COST_KINDS, COST_PER_THOUSAND, costUnits, CONSEQUENCE_SCHEDULE_KEEP_STEPS, CONSEQUENCE_UNITS_PER_STEP, CONSEQUENCE_WEIGHT, createConsequenceQueue, CRASH_RULES, crashDeltaV, crashVehicle, createCreaseQueue, createVehicleDestructible, buildVehicleItem, buildVehicleModel, JOINT_RULES, trackCabinEnclosure, trackBayEnclosure, bayEnclosure, bayBoxOf, BAY_LEAK, cabinEnclosure, cabinBoxOf, swingOf, CABIN_LEAK, createVehicleRainCover, RAIN_MOVE_STEP, RAIN_OPENING_DIAMETER, RAIN_TURN_STEP } from './destructible'
 export { knownRoofLine, roofLine, roofLineAt, ROOF_LINE_SAMPLES, UNDER_SKIN } from './destructible'
 export { MAX_PROXY_BOXES, vehicleProxy } from './destructible'
 export type { VehicleProxyBuilder } from './destructible'
@@ -91,6 +96,9 @@ export type {
   VehicleRainCoverOptions,
   CreaseQueue,
   CreaseWork,
+  ConsequenceEntry,
+  ConsequenceKind,
+  ConsequenceQueue,
   JointDef,
   LocalBox,
   PartDef,
@@ -98,6 +106,7 @@ export type {
   VehicleDestructible,
   VehicleDestructibleOptions,
   SurfaceReadCounts,
+  SkinWork,
   PartSink,
   VehicleItem,
   VehicleItemOptions,
@@ -117,10 +126,19 @@ export type { SeatOptions, DashboardOptions, InteriorOptions, BusRowsOptions } f
 export type { Puddle, PuddleLobe, Splat } from './fluids'
 export type { ZoneDef } from './zone-derive'
 export { crackedGlassMaterial } from './glass-damage'
+export { trunkCarpetMaterial } from './destructible/trunk-bay'
 export { CABIN_CATEGORIES, CABIN_MINIMUMS, CABIN_SOURCE, ENTRY_DUCK_FACTOR, cabinMinimumOf } from './cabin'
 export type { CabinCategory, CabinDoorMinimum, CabinMinimum } from './cabin'
 export { hullPlanKind, planHulls } from './hull-plan-kind'
 export type { HullPlanJob, HullPlanLeaf, HullPlanPiece, HullPlanResult } from './hull-plan-kind'
+export { creaseNormals, cutDoorSkins, doorSkinKind, sideFaceBottomOf, skinFlagsOf } from './destructible/door-skin-kind'
+export type { DoorSkinCacheStats } from './destructible/door-skin-cache'
+export { BLAST_DENT_FRAME, DOOR_TEAR_FRAMES } from './destructible/door-tear'
+export type { DoorTearStats } from './destructible/door-tear'
+export { blastShape, BlastShape } from './destructible/blast-shape'
+export { doorTearKind } from './destructible/door-tear-kind'
+export type { BlastDentMesh, BlastDentResult, BlastShapeJob, BlastShapeResult, DoorTearCut, DoorTearResult } from './destructible/blast-shape'
+export type { DoorSkinCut, DoorSkinDoor, DoorSkinDoorResult, DoorSkinJob, DoorSkinMesh, DoorSkinPart, DoorSkinResult } from './destructible/door-skin-kind'
 export { newHullPlan, planDivision } from './hull-plan'
 export type { DivisionLimits, HullPlan } from './hull-plan'
 export { FLOATING_AREA } from './hull-excess'

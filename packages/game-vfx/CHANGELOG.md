@@ -1,5 +1,25 @@
 # @adatechnology/game-vfx
 
+## 0.25.3
+
+### Patch Changes
+
+- b634e59: Tiro em metal (folha do portão, poste e tubo de aço, chapa): o furo, a mossa e as faíscas de um tiro tocam uma vez o efeito de impacto em metal do kit (`impact_bodywork`, pelo mapa de eventos `hole`/`dent` da família `metal`): faíscas em risco pelo caminho refletido, clarão e lascas da tinta e do aço, no lugar dos pontinhos genéricos.
+
+## 0.25.2
+
+### Patch Changes
+
+- 7ceb1ea: A small flame (a lighter's, 1.5 cm wide) is drawn as the same faceted puffs as a big fire, proportioned: its puffs take the wind in proportion to their size (they lay the flame down sideways at the Lab's 0.4), are born as many as `1 / glow` (capped, `SMALL_FLAME_MAX_DENSITY`) so they overlap into one flame, and cool to a dark ember, not a smoke-coloured lump, when the fire declares no smoke. A full fire is born as before.
+
+## 0.25.1
+
+### Patch Changes
+
+- b62b498: Every fire draws its flames and smoke in the one puff layer, the Lab's faceted 3D standard: the lasting fires (hearth, campfire, burning parts, cars, a molotov's burning stain) no longer go to a second soft see-through layer (`vfx-puffs-soft`). Removed `Puff.soft`, `LASTING_SMOKE_OPACITY` and `VfxRendererOptions.lastingSmokeOpacity`; the lasting fire keeps its flames and light sized by what burns.
+
+  The look of that layer is configured by `VfxRendererOptions.puffLook` (`PuffLook`: `flameOpacity`, `smokeOpacity`, `writesDepth`, `detail`; default the Lab's opaque faceted look) and `KitWorldOptions.fireLook`; the preset `LIGHT_SMOKE` gives the light translucent smoke of checklist 10.16.
+
 ## 0.25.0
 
 ### Minor Changes

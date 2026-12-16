@@ -12,7 +12,8 @@ import { clusterStatics, layInStretches } from './cluster'
 import type { CastWith } from './cluster'
 import { createDrawRecorder, NOOP_API } from './draw-recorder'
 import { revealersOf } from './enclosed'
-import type { RecordedPrimitive } from './geometry'
+import { boxGap } from './geometry'
+import type { Box6, RecordedPrimitive } from './geometry'
 import { fluidOf } from './fluid'
 import { jointsOf } from './joints'
 import type { AssembledJoint } from './joints'
@@ -55,6 +56,33 @@ interface AssembleParams {
   castWith?: CastWith
 }
 
+/** How close (m) a piece must be to a water's box to bound it: the water lies on the floor or against the wall. */
+const WATER_TOUCH = 0.025
+
+const volumeOf = (box: Box6): number => (box[3] - box[0]) * (box[4] - box[1]) * (box[5] - box[2])
+const overlapOf = (a: Box6, b: Box6, k: 0 | 2): number => Math.max(0, Math.min(a[k + 3], b[k + 3]) - Math.max(a[k], b[k]))
+
+/**
+ * Water is no solid and no piece: each drawn water goes in the piece that holds it, drawn in that piece's group so it is lost with it (CLAUDE.md §12). The vessel is the
+ * smallest piece whose box holds the water (a bowl), else the piece it lies on (the floor of a shaft). The water drains when that piece or any piece bounding it (the walls of
+ * a trough, the blocks of a curb) is lost.
+ */
+function attachLiquid(pieces: readonly BodyPiece[], statics: readonly RecordedPrimitive[]): void {
+  statics.forEach((water, i) => {
+    if (water.key !== 'water') return
+    const w: Box6 = water.aabb
+    const holds = pieces.filter((p) => p.box[0] <= w[0] + 1e-3 && p.box[1] <= w[1] + 1e-3 && p.box[2] <= w[2] + 1e-3 && p.box[3] >= w[3] - 1e-3 && p.box[4] >= w[4] - 1e-3 && p.box[5] >= w[5] - 1e-3)
+    const under = pieces.filter((p) => p.box[4] <= w[1] + WATER_TOUCH && overlapOf(p.box, w, 0) * overlapOf(p.box, w, 2) > 0)
+    const vessel = holds.sort((a, b) => volumeOf(a.box) - volumeOf(b.box))[0] ?? under.sort((a, b) => overlapOf(b.box, w, 0) * overlapOf(b.box, w, 2) - overlapOf(a.box, w, 0) * overlapOf(a.box, w, 2))[0]
+    if (!vessel) return
+    ;(vessel.liquid ??= []).push(i)
+    // what stands in the water (a pedestal) holds none of it; what bounds it (the floor, the walls, the blocks of a curb) does
+    const standsIn = (p: BodyPiece): boolean => p.box[0] > w[0] && p.box[3] < w[3] && p.box[2] > w[2] && p.box[5] < w[5]
+    const walls = pieces.filter((p) => p.material === vessel.material && boxGap(p.box, w) <= WATER_TOUCH && !standsIn(p)).map((p) => p.id)
+    vessel.liquidDrainParts = [...new Set([vessel.id, ...(vessel.liquidDrainParts ?? []), ...walls])]
+  })
+}
+
 /** Assembles one household type: the drawing is measured, never drawn. */
 export function assembleHouseholdType({ household, type, castWith = castWithMember }: AssembleParams): HouseholdAssembly {
   const recorder = createDrawRecorder(NOOP_API)
@@ -74,6 +102,7 @@ export function assembleHouseholdType({ household, type, castWith = castWithMemb
     const piece = byId.get(id)
     if (piece) piece.revealedBy = revealedBy
   }
+  attachLiquid(pieces, recorder.statics)
   const movers = moverPiecesOf({ spec, recorded: recorder.movers, partIds })
   const parts = partsOf({ type, spec, pieces, all: [...pieces, ...movers], massKg: def?.massKg, hold: planted ? 'ground' : mounted ? 'wall' : 'none' })
   const joints = jointsOf({ spec, pieces, movers, statics: recorder.statics })

@@ -1,5 +1,22 @@
 # @adatechnology/game-shapes-three
 
+## 0.6.1
+
+### Patch Changes
+
+- Updated dependencies [cf70d61]
+  - @adatechnology/game-shapes@0.6.0
+
+## 0.6.0
+
+### Minor Changes
+
+- 565e12b: A part can be a thin slab with a convex outline: `PartShape` `{ kind: 'prism', outline, height }`, the outline in the part's own x-z plane and the height along its y (turn the part to lay it in any plane). `checkSpec` takes a convex outline of 3 points or more; `isConvexOutline`, `outlineArea` and `partShapeSize` (the box round any shape) are new in game-contracts. In game-destruction a ray, a blast (distance, projected area), the mass, the bounds and the nearest surface follow the outline, not the box round it, and a broken prism's fragments are born inside its outline; it bends, rests and spans as the plate of its box. game-destruction-three binds a drawn mesh to a prism part by its outline, and `prismGeometry` (game-shapes-three) draws one.
+
+### Patch Changes
+
+- @adatechnology/game-shapes@0.5.18
+
 ## 0.5.1
 
 ### Patch Changes

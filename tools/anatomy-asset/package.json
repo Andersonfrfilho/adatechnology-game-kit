@@ -1,0 +1,18 @@
+{
+  "name": "@adatechnology/anatomy-asset-tool",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Offline builder of the mannequin's anatomy asset (spec 027, niveis-musculos-orgaos.md): reads the BodyParts3D meshes (CC BY 4.0, DBCLS) from a folder outside the repository as untrusted data (only the v and f lines), reduces each piece with meshoptimizer, measures the landmarks the body registers each piece by, and writes the quantized asset into game-characters-three.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "build-asset": "node src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.7",
+    "meshoptimizer": "0.18.1",
+    "typescript": "^5.7.3"
+  }
+}

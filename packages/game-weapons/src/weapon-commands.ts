@@ -113,6 +113,7 @@ export abstract class WeaponCommands extends WeaponCore {
   }
 
   refill(): void {
+    const empty = this._ammo <= 0
     this._ammo = this._capacity
     this.reserve = this.initialReserve
     this._reloading = false
@@ -125,5 +126,7 @@ export abstract class WeaponCommands extends WeaponCore {
     this.latched = false
     this.cook = null
     this.extra = 0
+    // a stack of throwables found again with the hand empty: the first is drawn before it can be thrown
+    if (empty && this.action.kind === 'throwable' && this._ammo > 0) this.draw()
   }
 }

@@ -71,7 +71,7 @@ const reading = (dominant: Side, mode: 'first' | 'third'): Read[] => {
     const face = new THREE.Vector3(0, 1, 0).transformDirection(letter.matrixWorld)
     const facing = face.dot(eye.clone().sub(middle).normalize())
     // the printed face sampled on a grid: a point is covered when the ray from the eye meets an arm before it
-    const blockers = (mode === 'first' ? [arms!.root] : (['R', 'L'] as const).map((side) => avatar.rig.arms[side === 'R' ? 1 : 0]!.el as unknown as THREE.Object3D)).flatMap(meshesOf)
+    const blockers = (mode === 'first' ? [arms!.root] : (['R', 'L'] as const).map((side) => (side === 'R' ? avatar.rig.armR : avatar.rig.armL).el as unknown as THREE.Object3D)).flatMap(meshesOf)
     const ray = new THREE.Raycaster()
     // the first-person arms draw on their own layer: the ray must see every layer
     ray.layers.enableAll()

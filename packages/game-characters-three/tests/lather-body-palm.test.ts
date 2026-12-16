@@ -73,7 +73,7 @@ const measure = (mode: CameraMode, fem: boolean, worked: Worked): Measure[] => {
   for (let i = 0; i < 48 || (i < 300 && (!room.avatarState().holding || (room.avatarState().squat ?? 0) > 0)); i++) room.update(1 / 60)
   expect(room.useItem(worked.clip)).toBe(true)
   const root = avatar.root as unknown as THREE.Object3D
-  const otherArm = avatar.rig.arms[0]!.g as unknown as THREE.Object3D
+  const otherArm = avatar.rig.armL.g as unknown as THREE.Object3D
   const bodyArms = avatar.rig.arms.map((arm) => arm.g as unknown as THREE.Object3D)
   const out: Measure[] = []
   const raycaster = new THREE.Raycaster()

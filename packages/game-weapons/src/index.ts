@@ -49,3 +49,5 @@ export { BLADE_BITE, BOW_CHARGE, THROW_CHARGE, bowHoldingN, bowLaunchSpeed, bowS
 export type { BladeBiteParams, ChargeRule } from './charge'
 export { CHORD_LEAD, HAND_PATH_SAMPLES, HAND_PATH_SHAPES, createHandPath, handPathPointsInto, handPathSectionStart, solveHandPath } from './strike-hand-path'
 export type { HandPath, HandPathCapsule, HandPathHold, HandPathInput, HandPathPlane, HandPathSample, HandPathSection, HandPathSphere, HandPathTurn } from './strike-hand-path'
+export { THROW_STYLES, throwSpecOf, throwStylesOf } from './throw-styles'
+export type { ThrowRequirement, ThrowSpec, ThrowSpecs, ThrowStyleId } from './throw-styles'

@@ -52,10 +52,26 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 // recorded again when desks got a drawer and hampers and water tanks a lid; and when the roof came to be laid in patches and its drawn timber to rest on the
 // timber under it; and when each lighting point came to be a piece of the house hung from what is over it; and when the houses came to draw their pictures and mirrors
 // as framed panels, the water tank stand as concrete and the sawn-board furniture board by board (101ceea3f, 31fbccf97, 55fc2d3c9: the world the charge goes off in holds other parts)
+// and when each roof patch came to be a thin slab on its own row up the slope (#835) and the drains came to be routed clear of the structure (#839)
+// and when the ridge came to stand on posts (#848: new parts in the world) and the rafters to declare the supports they need (`JointSpec.required` in the
+// joints the world serializes; what breaks and what falls in these two scenes is the same as on #848 alone)
+// and when the eave boards, gables, gutters, hip caps and outbuilding covers came to be pieces of the house (drawn is solid), the soffit and fascia hung on the
+// rafters (the cover over them) and a ridge or hip cap on both planes it is bedded on (other joints)
+// and when what stands on the lot's wall came to rest on its coping instead of its bond beam (other joints)
+// and when a rafter came to be the beam laid on its slope, not the box from the eave to the ridge's height round it: the parts that break and fall after
+// the charge are the same, part for part; what changed is where the rafters are in the world it serializes
+// and when the gates came to hang on pillars of the structure (`lot_column_gate_*`, with their piles) and the stub of lot wall inside one went: other parts in the lot
+// and when each gate came to declare what it hangs on, with its pistons, track and fittings as pieces of the lot (other joints)
+// and when the pistons gave way to the spindle opener with its counterweights, solid to a walking body (other parts and colliders in the lot)
+// and when the gate leaves came to be 1.5 mm steel instead of a solid block (other masses)
+// and when every door opening came to be at least 0.8 m (a person passes): other wall pieces beside the doors, other door frames and leaves
+// and when the bars across a cut pillar came to hold the plastic moment of the bars left with the weight above, pressed bars limited by buckling, and a charge
+// to cut the bars it is big enough for (game-destruction `barsMoment`, `cutBarsByCharge`): other moments on the hinges, other bars cut
+// and when the pillars, beams and slabs drawn rendered came to carry the plaster coat they are drawn with (bugs-rua R34): other layers in the world, other spalls
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, '409d7e7a6988400c9df165e03c545ebfa1ef7879e1a40727d0cc3b6e06d9b96b'],
-    ['sobrado', 2, 'b7275ba2d0a522877b95032f632d946481e6793a638b9ea80f05982d912180b4'],
+    ['single_storey_a', 1, 'c6ec6b31428421746a38eac21686fab95c34639aa9fe41c96a26119cb640c195'],
+    ['sobrado', 2, '10254b95f0ec8e842196da1ece4e3e9203a62eef8872e9350928cf85913a2eed'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)

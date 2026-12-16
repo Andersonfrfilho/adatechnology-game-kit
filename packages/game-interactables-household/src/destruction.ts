@@ -121,8 +121,8 @@ export const DESTRUCTION: Record<string, TypeDestruction> = {
   // a masonry counter under a stone top: the grill's brickwork and the cabinet's door are its parts
   gourmet_counter: gourmetMasonry,
   gourmet_counter_small: gourmetMasonry,
-  // cast stone, the pump's rocker clipped in its box
-  fountain: { body: { material: 'stone', joint: 'mortar' }, parts: [['pump_switch', { material: 'plastic', joint: 'clip', piece: 'rocker' }]] },
+  // cast concrete (the builder draws it `CONCRETE`; a bowl 7 cm thick is no carved stone), the pump's rocker clipped in its box
+  fountain: { body: { material: 'concrete', joint: 'mortar' }, parts: [['pump_switch', { material: 'plastic', joint: 'clip', piece: 'rocker' }]] },
   wall_ac: { body: { material: 'plastic', joint: 'screw' }, parts: [['power', { material: 'plastic', joint: 'clip', piece: 'button' }]] },
   clothesline: { body: { material: 'steel', joint: 'weld' }, parts: [[/^cloth_/, { material: 'fabric', joint: 'tie', piece: 'cloth' }]] },
 }

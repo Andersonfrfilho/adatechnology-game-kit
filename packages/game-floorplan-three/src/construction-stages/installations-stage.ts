@@ -1,3 +1,4 @@
+import { DRAIN_BORE } from '@adatechnology/game-floorplan-structure'
 import type * as THREE_NS from 'three'
 import type { GroundExcavation } from '@adatechnology/game-contracts'
 
@@ -11,8 +12,7 @@ import type { SewerBeam, SewerNetwork } from '@adatechnology/game-floorplan-stru
 import { FEED_EXIT_Y, FEED_Y, houseFootprint, routingPlanOf } from './installation-routes.js'
 import type { RoutePoint } from './installation-routes.js'
 
-/** What drains into the sewer, and the bore of its pipe (metres). */
-export const DRAIN_BORE: Readonly<Record<string, number>> = { flush: 0.1, shower: 0.05, tap: 0.05, tub: 0.05, machine: 0.05 }
+export { DRAIN_BORE }
 /** A trench is dug to its pipe: the sand bed under it (NBR 12266, 0.10 m) and the working room each side of it, metres. */
 const BEDDING = 0.1
 const WORKING_ROOM = 0.15
@@ -320,7 +320,7 @@ interface Trench {
 const PIT_MARGIN = 0.15
 
 /** `r` less the rectangles `holes` (each cut leaves up to four pieces). */
-function rectMinus(r: Rect, holes: readonly Rect[]): Rect[] {
+export function rectMinus(r: Rect, holes: readonly Rect[]): Rect[] {
   let pieces: Rect[] = [r]
   for (const h of holes) {
     pieces = pieces.flatMap((p): Rect[] => {
@@ -504,6 +504,18 @@ function feedLayout(plan: HouseRecord): { readonly runs: { readonly a: RoutePoin
   return { runs, trenches, boxes }
 }
 
+/** The bore of the gas line's copper tube, metres (15 mm, NBR 15526). */
+const GAS_BORE = 0.015
+
+/** The stretches of the gas lines that pass under the floor (a doorway on their way): each in a trench of its own. The line itself is the house's (`gas_pipe`). */
+function gasTrenches(plan: HouseRecord): Trench[] {
+  const items = (plan.items ?? []) as readonly { pipe?: { route?: readonly (readonly number[])[] } }[]
+  return items.flatMap((item) => {
+    const points = (item.pipe?.route ?? []).map((p): RoutePoint => [p[0]!, p[2]!, p[1]!])
+    return points.slice(1).flatMap((b, i) => (points[i]![1] < 0 && b[1] < 0 ? [trenchFor(points[i]!, b, GAS_BORE)] : []))
+  })
+}
+
 /** The warning tape over a buried feed, laid in the backfill: a strip along each run. */
 function addWarningTape(THREE: Three, parent: THREE_NS.Group, runs: readonly { readonly a: RoutePoint; readonly b: RoutePoint }[]): void {
   const tape = new BoxBatch()
@@ -527,7 +539,8 @@ export function buildInstallationsStage(THREE: Three, plan: HouseRecord, rain: r
   group.name = 'stage:4:installations'
   const drains = drainsOf(plan)
   const feeds = feedLayout(plan)
-  if (!drains.length && !rain.length && !feeds.runs.length) return group
+  const gas = gasTrenches(plan)
+  if (!drains.length && !rain.length && !feeds.runs.length && !gas.length) return group
   const mats = {
     pipe: new THREE.MeshStandardMaterial({ color: 0xe8e4dc, roughness: 0.65 }),
     rain: new THREE.MeshStandardMaterial({ color: 0xc8ccd0, roughness: 0.6 }),
@@ -545,7 +558,7 @@ export function buildInstallationsStage(THREE: Three, plan: HouseRecord, rain: r
   const lot = plan.lot?.rect as Rect | undefined
   // the lot's own ground is dug open; the public sidewalk and the street, already finished, are not (the connections to the network are cut there by the street's own works)
   const diggable: Rect | undefined = lot && [lot[0], lot[1] - DIG_PAST_FRONT, lot[2], lot[3]]
-  const dug = [...layout.trenches, ...rainwater.trenches, ...feeds.trenches, ...boxes.map(pitOf)].flatMap((trench): Trench[] => {
+  const dug = [...layout.trenches, ...rainwater.trenches, ...feeds.trenches, ...gas, ...boxes.map(pitOf)].flatMap((trench): Trench[] => {
     const rect = diggable ? clipTo(trench.rect, diggable) : trench.rect
     return rect ? [{ ...trench, rect }] : []
   })

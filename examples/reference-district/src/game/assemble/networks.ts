@@ -1,11 +1,12 @@
 import type * as THREE_NS from 'three'
 
 import { connectionsInWorld } from '@adatechnology/game-floorplan-structure'
+import { composeNeighborhood } from '@adatechnology/game-kit-scene'
 import type { LightBudget } from '@adatechnology/game-render-three'
 import type { CityPlanInput, LampShares, PlanRect, UrbanKit } from '@adatechnology/game-urban'
 import { createUrbanThree } from '@adatechnology/game-urban-three'
 import type { DrawnNetworks } from '@adatechnology/game-urban-three'
-import { generateNetworks, validateNetworks } from '@adatechnology/game-urban/networks'
+import { validateNetworks } from '@adatechnology/game-urban/networks'
 import type { GeneratedNetworks, PowerModes } from '@adatechnology/game-urban/networks'
 
 import { SIDEWALK_WIDTH } from '../ground'
@@ -41,7 +42,7 @@ export function isUndergroundLot({ plan, power, rect }: { readonly plan: CityPla
  */
 export function buildNetworks({ plan, site, lots, avoid, power }: NetworksParams): GeneratedNetworks {
   const connections = lots.flatMap(({ lot, plan: house, placement }) => connectionsInWorld({ plan: house, lot: lot.id, placement, kerb: SIDEWALK_WIDTH }))
-  const generated = generateNetworks({ plan, lots: site.lots, seed: site.seed, avoid, connections, ...(power === undefined ? {} : { power }) })
+  const generated = composeNeighborhood({ plan, lots: site.lots, seed: site.seed, avoid, connections, ...(power === undefined ? {} : { power }) })
   const violations = validateNetworks(generated.networks, { connections: generated.connections, surfaceAt: generated.surfaceAt, frontages: generated.frontages, undergroundAt: generated.undergroundAt })
   if (violations.length > 0) console.error(`the networks of "${plan.id}" break ${violations.length} rule(s)`, violations)
   if (generated.warnings.length > 0) console.error(`the networks of "${plan.id}" were laid with ${generated.warnings.length} warning(s)`, generated.warnings)

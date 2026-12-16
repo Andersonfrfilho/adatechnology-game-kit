@@ -34,8 +34,11 @@ export abstract class WeaponCore {
   /** The hands a melee weapon is swung in. */
   protected _hands: 1 | 2
   protected latched = false
-  /** A throwable whose pin is pulled: the clock it started at, its whole fuse and the aim of the last frame it was held. */
-  protected cook: { readonly start: number; readonly fuse: number; origin: Vec3; direction: Vec3 } | null = null
+  /**
+   * A throwable whose pin is pulled: the clock its fuse starts at, its whole fuse and the aim of the last frame it was held. One lit by hand starts its fuse when it catches (`start`
+   * after the lighting, `lit` false until then).
+   */
+  protected cook: { readonly start: number; readonly fuse: number; lit: boolean; origin: Vec3; direction: Vec3 } | null = null
 
   protected _reloading = false
   protected reloadEnd = 0

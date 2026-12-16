@@ -444,9 +444,9 @@ if (runs('hands')) {
       // the gun rides the body in both views (spec 004 T3.1): the support hand is checked from the player's own first person
       window.C.armed(id)
       r.pause()
-      // the body's support arm (arms[0], at +x): elbow and hand in the world
+      // the body's support arm (`armL`, at +x): elbow and hand in the world
       const T = window.__THREE
-      const elbow = /** @type {import('three').Object3D} */ (/** @type {unknown} */ (/** @type {PlayerBody} */ (/** @type {unknown} */ (r.avatar)).avatar.rig.arms[0].el)).getWorldPosition(new T.Vector3())
+      const elbow = /** @type {import('three').Object3D} */ (/** @type {unknown} */ (/** @type {PlayerBody} */ (/** @type {unknown} */ (r.avatar)).avatar.rig.armL.el)).getWorldPosition(new T.Vector3())
       const wrist = /** @type {PlayerBody} */ (/** @type {unknown} */ (r.avatar)).avatar.hand('L').getWorldPosition(new T.Vector3())
       const j = { elbow, wrist }
       const fore = j.wrist.clone().sub(j.elbow)

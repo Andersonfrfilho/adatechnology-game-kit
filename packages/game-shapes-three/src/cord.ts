@@ -1,4 +1,6 @@
 import type * as ThreeNS from 'three'
+import { hangTail, solveSpan } from '@adatechnology/game-shapes'
+import type { Span, SpanShape, SpanVec3 } from '@adatechnology/game-shapes'
 
 export type Vec3 = [number, number, number]
 type ThreeLib = typeof ThreeNS
@@ -157,6 +159,185 @@ export function createHangingCord(THREE: ThreeLib, options: { readonly segments:
       normalAttribute.needsUpdate = true
       sphere.center.addVectors(low, high).multiplyScalar(0.5)
       sphere.radius = sphere.center.distanceTo(high) + options.radius
+    },
+  }
+}
+
+/** An end that moved less than this (metres) since the cord was last drawn leaves it as it is. */
+const SPAN_MOVED = 1e-3
+
+/** Configuration for a physics-backed catenary/tension tube cord (`createSpanCord`). */
+export type SpanCordOptions = {
+  readonly span: Span
+  readonly radius: number
+  readonly material: ThreeNS.Material
+  readonly segments?: number
+  readonly radialSegments?: number
+  readonly ground?: (x: number, z: number) => number
+  readonly onSnap?: (end: 'from' | 'to', shape: SpanShape) => void
+  readonly name?: string
+}
+
+/** A cord between two movable anchors that follows `solveSpan`, snaps past strength or on demand, and hangs via `hangTail`. */
+export type SpanCord = {
+  readonly mesh: ThreeNS.Mesh
+  readonly snapped: 'from' | 'to' | null
+  readonly lastShape: SpanShape | null
+  update(from: SpanVec3, to: SpanVec3, force?: boolean): SpanShape | null
+  snap(end: 'from' | 'to'): void
+  dispose(): void
+}
+
+type SpanTubeBuffers = {
+  readonly geometry: ThreeNS.BufferGeometry
+  readonly positions: Float32Array
+  readonly normals: Float32Array
+  readonly positionAttr: ThreeNS.BufferAttribute
+  readonly normalAttr: ThreeNS.BufferAttribute
+}
+
+/** Allocates a single indexed tube `BufferGeometry` with pre-sized `position` and `normal` buffers. */
+function allocateSpanTube(THREE: ThreeLib, rings: number, sides: number): SpanTubeBuffers {
+  const positions = new Float32Array(rings * sides * 3)
+  const normals = new Float32Array(rings * sides * 3)
+  const positionAttr = new THREE.BufferAttribute(positions, 3)
+  const normalAttr = new THREE.BufferAttribute(normals, 3)
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', positionAttr)
+  geometry.setAttribute('normal', normalAttr)
+  const index: number[] = []
+  for (let r = 0; r + 1 < rings; r++) {
+    for (let s = 0; s < sides; s++) {
+      const a = r * sides + s
+      const b = r * sides + ((s + 1) % sides)
+      index.push(a, a + sides, b, b, a + sides, b + sides)
+    }
+  }
+  geometry.setIndex(index)
+  geometry.boundingBox = new THREE.Box3()
+  geometry.boundingSphere = new THREE.Sphere()
+  return { geometry, positions, normals, positionAttr, normalAttr }
+}
+
+/** Rewrites pre-allocated tube ring vertices and normals in place along `points`. */
+function writeSpanTube(buffers: SpanTubeBuffers, points: readonly SpanVec3[], radius: number, sides: number): void {
+  const { geometry, positions, normals, positionAttr, normalAttr } = buffers
+  for (let i = 0; i < points.length; i++) {
+    const before = points[Math.max(0, i - 1)]!
+    const after = points[Math.min(points.length - 1, i + 1)]!
+    const dx = after[0] - before[0]
+    const dy = after[1] - before[1]
+    const dz = after[2] - before[2]
+    const length = Math.hypot(dx, dy, dz) || 1
+    const tx = dx / length
+    const ty = dy / length
+    const tz = dz / length
+    const upright = Math.abs(ty) > 0.9
+    const rx = upright ? 0 : -tz
+    const ry = upright ? tz : 0
+    const rz = upright ? -ty : tx
+    const nl = Math.hypot(rx, ry, rz) || 1
+    const nx = rx / nl
+    const ny = ry / nl
+    const nz = rz / nl
+    const bx = ty * nz - tz * ny
+    const by = tz * nx - tx * nz
+    const bz = tx * ny - ty * nx
+    const p = points[i]!
+    for (let s = 0; s < sides; s++) {
+      const angle = (s / sides) * Math.PI * 2
+      const cos = Math.cos(angle)
+      const sin = Math.sin(angle)
+      const ox = nx * cos + bx * sin
+      const oy = ny * cos + by * sin
+      const oz = nz * cos + bz * sin
+      const offset = (i * sides + s) * 3
+      positions[offset] = p[0] + ox * radius
+      positions[offset + 1] = p[1] + oy * radius
+      positions[offset + 2] = p[2] + oz * radius
+      normals[offset] = ox
+      normals[offset + 1] = oy
+      normals[offset + 2] = oz
+    }
+  }
+  positionAttr.needsUpdate = true
+  normalAttr.needsUpdate = true
+  geometry.computeBoundingSphere()
+  geometry.computeBoundingBox()
+}
+
+const spanEndMoved = (hasLast: boolean, lx: number, ly: number, lz: number, now: SpanVec3): boolean =>
+  !hasLast || Math.hypot(now[0] - lx, now[1] - ly, now[2] - lz) > SPAN_MOVED
+
+/**
+ * A tube cord between two movable anchors (`from` and `to`) backed by `solveSpan` and `hangTail`.
+ * Rewrites a single pre-allocated `BufferGeometry` in place on each update with no per-frame geometry or array allocations.
+ */
+export function createSpanCord(THREE: ThreeLib, options: SpanCordOptions): SpanCord {
+  const segments = Math.max(2, Math.floor(options.segments ?? 16))
+  const sides = Math.max(3, Math.floor(options.radialSegments ?? 5))
+  const buffers = allocateSpanTube(THREE, segments, sides)
+  const mesh = new THREE.Mesh(buffers.geometry, options.material)
+  mesh.name = options.name ?? 'span-cord'
+  mesh.castShadow = true
+  const ground = options.ground ? { ground: options.ground } : {}
+  const clearance = options.radius
+  let snapped: 'from' | 'to' | null = null
+  let lastShape: SpanShape | null = null
+  let hasLast = false
+  const lastFrom: [number, number, number] = [0, 0, 0]
+  const lastTo: [number, number, number] = [0, 0, 0]
+  const toward: [number, number, number] = [0, 0, 0]
+
+  const drawTail = (from: SpanVec3, to: SpanVec3): void => {
+    const anchor = snapped === 'from' ? to : from
+    const other = snapped === 'from' ? from : to
+    toward[0] = other[0] - anchor[0]
+    toward[1] = 0
+    toward[2] = other[2] - anchor[2]
+    writeSpanTube(buffers, hangTail({ anchor, length: options.span.length, toward, segments, clearance, ...ground }), options.radius, sides)
+  }
+
+  return {
+    mesh,
+    get snapped() {
+      return snapped
+    },
+    get lastShape() {
+      return lastShape
+    },
+    update(from, to, force = false) {
+      if (!force && !spanEndMoved(hasLast, lastFrom[0], lastFrom[1], lastFrom[2], from) && !spanEndMoved(hasLast, lastTo[0], lastTo[1], lastTo[2], to)) {
+        return null
+      }
+      hasLast = true
+      lastFrom[0] = from[0]
+      lastFrom[1] = from[1]
+      lastFrom[2] = from[2]
+      lastTo[0] = to[0]
+      lastTo[1] = to[1]
+      lastTo[2] = to[2]
+      const shape = solveSpan({ span: options.span, from, to, segments, clearance, ...ground })
+      lastShape = shape
+      if (!snapped && shape.snaps) {
+        snapped = shape.snaps
+        options.onSnap?.(shape.snaps, shape)
+      }
+      if (!snapped) {
+        writeSpanTube(buffers, shape.points, options.radius, sides)
+        return shape
+      }
+      drawTail(from, to)
+      return shape
+    },
+    snap(end) {
+      if (snapped) return
+      snapped = end
+      if (hasLast) drawTail(lastFrom, lastTo)
+    },
+    dispose() {
+      mesh.removeFromParent()
+      buffers.geometry.dispose()
     },
   }
 }

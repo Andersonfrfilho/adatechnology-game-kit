@@ -89,7 +89,8 @@ export class LiquidBody {
       this.mesh = new T.Mesh(this.geometry)
       this.mesh.name = 'fluid_liquid'
       this.mesh.frustumCulled = false
-      this.mesh.renderOrder = 3
+      // drawn before the other see-through meshes: a glass shell writes its depth, so a liquid drawn after it would fail the depth test behind the glass's near wall and never show
+      this.mesh.renderOrder = -1
       this.group.add(this.mesh)
     } else this.mesh.geometry = this.geometry
   }
@@ -160,12 +161,19 @@ export class LiquidBody {
   }
 
   /**
-   * Every mesh of the bound object (the liquid itself aside) is drawn with an opaque material. The marks drawn on its surface (bullet holes, scorches: the
+   * Every mesh of the shell (the liquid itself aside) is drawn with an opaque material. The marks drawn on its surface (bullet holes, scorches: the
    * `userData.destructionDebris` meshes of `game-destruction-three`) are see-through discs on the shell, not windows into it.
+   * The shell is the bound object; a bound object that draws nothing of its own (a vessel's mark, `VESSEL_MARK`: an empty anchor at the inner bottom) is a place in
+   * the model that draws the walls, so the shell is that model (its parent): a glass bottle is judged by its glass, not by the empty anchor that sits in it.
    */
   private isShellOpaque(): boolean {
-    let opaque = true
+    let drawsOwn = false
     this.object.traverse((child) => {
+      if (child !== this.mesh && (child as THREE_NS.Mesh).isMesh && child.userData?.destructionDebris !== true) drawsOwn = true
+    })
+    const shell = drawsOwn ? this.object : (this.object.parent ?? this.object)
+    let opaque = true
+    shell.traverse((child) => {
       const mesh = child as THREE_NS.Mesh
       if (!opaque || !mesh.isMesh || child === this.mesh || child.userData?.destructionDebris === true) return
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]

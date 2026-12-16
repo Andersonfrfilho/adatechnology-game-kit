@@ -57,3 +57,28 @@ describe('the gas hose of a stove', () => {
     }
   })
 })
+
+/** How far past half its thickness a wall's face stands, metres. */
+const RENDER = 0
+
+describe('the gas hose of a stove and the walls', () => {
+  it('runs outside every wall, from the inlet of the stove to its valve', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const { specs, planned, source } = added(seed)
+      for (const stove of planned.items.filter((e) => e.type === 'stove')) {
+        const placed = specs.get(stove.id)
+        const hose = placed?.spec.wires?.find((w) => w.id === 'gas_hose')
+        const item = source.items.find((m) => m.id === stove.id)
+        if (!placed || !hose?.points || !item) continue
+        const radius = hose.radius ?? 0.008
+        // the inlet itself (the first point) is on the stove's back
+        for (const point of hose.points.slice(1)) {
+          const u = item.x + Math.cos(placed.ry) * point[0]! + Math.sin(placed.ry) * point[2]!
+          const v = item.z - Math.sin(placed.ry) * point[0]! + Math.cos(placed.ry) * point[2]!
+          const inside = source.walls.filter((w) => w.floor === item.floor && (w.axis === 'u' ? u > w.u0 && u < w.u1 && Math.abs(v - w.v0) < (w.thickness || 0.15) / 2 + RENDER + radius - 1e-3 : v > w.v0 && v < w.v1 && Math.abs(u - w.u0) < (w.thickness || 0.15) / 2 + RENDER + radius - 1e-3))
+          expect(inside.map((w) => `${w.axis} ${w.u0},${w.v0}`), `seed ${seed} ${stove.id} at ${u.toFixed(3)},${v.toFixed(3)}`).toEqual([])
+        }
+      }
+    }
+  })
+})

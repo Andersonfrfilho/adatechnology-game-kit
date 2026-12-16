@@ -78,7 +78,7 @@ describe('avatar test area', () => {
     bench().act('armed_on')
     for (let i = 0; i < 40; i++) room.update(1 / 60)
     expect(room.avatarState()).toMatchObject({ crouch: true, armed: true, down: false })
-    expect(avatar.rig.legs[0]!.kn.rotation.x).toBeGreaterThan(1)
+    expect(avatar.rig.legR.kn.rotation.x).toBeGreaterThan(1)
     bench().act('fall')
     for (let i = 0; i < 40; i++) room.update(1 / 60)
     expect(Math.abs(avatar.root.children[0]!.rotation.x)).toBeGreaterThan(1)

@@ -99,9 +99,13 @@ export function installExplosion(kit: Kit, modelOf: BlastModelOf) {
     return fuse
   }
   /* explosion damage on the tank (sum). Returns "fire", "explosion" or null */
+  /** Whether the tank, with `total` joules summed on it, bursts: read without touching anything (`blastDamage` sums and acts on it). */
+  function tankBursts(c: BuildContext, total: number) {
+    return total > 400 && !c.exploded && (!c.blast || c.blast.phase === 'fire')
+  }
   kit.blastDamage = function (c: BuildContext, amount: number) {
     c.tankDamage = (c.tankDamage || 0) + amount
-    if (c.tankDamage > 400 && !c.exploded && (!c.blast || c.blast.phase === 'fire')) {
+    if (tankBursts(c, c.tankDamage)) {
       c.blast = { phase: 'fire', t: 0, T: 0.6 }
       return 'explosion'
     }
@@ -530,7 +534,7 @@ export function installExplosion(kit: Kit, modelOf: BlastModelOf) {
     }
   }
 
-  const shared = { BURNT, BURNT_RUB, boomMat, enginePos, fling, burnAll, bigBoomFx, detonate, tickBoom, tickFlying }
+  const shared = { BURNT, BURNT_RUB, boomMat, enginePos, fling, burnAll, bigBoomFx, detonate, tickBoom, tickFlying, tankBursts }
 
   Object.assign(I, shared)
 

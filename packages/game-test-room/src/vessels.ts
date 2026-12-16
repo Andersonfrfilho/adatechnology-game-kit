@@ -1,6 +1,10 @@
 // The liquid of an item that holds one (a bottle, a cup, a bowl of soup) lives in the fluid world while the vessel holds it.
+import type * as THREE_NS from 'three'
 import type { DestructionWorld } from '@adatechnology/game-destruction'
 import type { FluidWorld } from '@adatechnology/game-fluids'
+
+import { createHeldLiquids } from './held-liquids'
+import type { HeldLiquids } from './held-liquids'
 
 /** What the room keeps of a vessel: the id of its container in the fluid world, while it has one. */
 export interface VesselEntry {
@@ -10,9 +14,10 @@ export interface VesselEntry {
 }
 
 export interface VesselsDeps {
+  readonly THREE: typeof THREE_NS
   readonly world: DestructionWorld
   readonly fluids: FluidWorld
-  readonly view: { unbindContainer(id: string): void }
+  readonly view: { bindContainer(id: string, object: THREE_NS.Object3D): void; unbindContainer(id: string): void }
 }
 
 export interface Vessels {
@@ -23,11 +28,14 @@ export interface Vessels {
    * container is gone, instead of a disc of liquid staying where the vessel stood. Returns whether it did.
    */
   shatterIfBroken(entry: VesselEntry, objectId: string): boolean
+  /** The liquids of the vessels a module draws and moves itself (a molotov's bottle in the hand and in flight): `ModuleHost.holdLiquid`. */
+  readonly held: HeldLiquids
 }
 
 const GONE = new Set(['broken', 'melted', 'ashes'])
 
-export function createVessels({ world, fluids, view }: VesselsDeps): Vessels {
+export function createVessels({ THREE, world, fluids, view }: VesselsDeps): Vessels {
+  const held = createHeldLiquids({ THREE, fluids, view })
   const broken = (objectId: string, part?: string): boolean => {
     if (part) {
       const state = world.part(objectId, part)
@@ -45,6 +53,7 @@ export function createVessels({ world, fluids, view }: VesselsDeps): Vessels {
     entry.containerId = undefined
   }
   return {
+    held,
     remove: (entry) => release(entry, 'remove'),
     shatterIfBroken(entry, objectId) {
       if (!entry.containerId || !broken(objectId, entry.fluidPart)) return false

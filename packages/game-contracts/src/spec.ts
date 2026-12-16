@@ -1,4 +1,5 @@
-import type { DestructibleSpec, PartSpec } from './destruction'
+import { isConvexOutline } from './destruction'
+import type { DestructibleSpec, PartSpec, StructureRole } from './destruction'
 
 export interface CheckSpecOptions {
   /** Known material ids. When given, every part's material must be one of them. */
@@ -13,7 +14,7 @@ export interface SpecReport {
   warnings: string[]
 }
 
-const STRUCTURE_ROLES = ['foundation', 'column', 'beam', 'slab', 'wall', 'partition', 'roof', 'stair', 'none']
+const STRUCTURE_ROLES: readonly StructureRole[] = ['foundation', 'column', 'beam', 'truss', 'slab', 'wall', 'partition', 'roof', 'stair', 'none']
 const BEARS = [true, false, 'a_on_b', 'b_on_a']
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
@@ -77,6 +78,8 @@ export const checkSpec = (spec: DestructibleSpec, options: CheckSpecOptions = {}
       if (!positive(s.radius) || !positive(s.height)) problems.push(`${label} cylinder radius and height must be finite and positive`)
     } else if (s?.kind === 'sphere') {
       if (!positive(s.radius)) problems.push(`${label} sphere radius must be finite and positive`)
+    } else if (s?.kind === 'prism') {
+      if (!positive(s.height) || !Array.isArray(s.outline) || !isConvexOutline(s.outline)) problems.push(`${label} prism needs a finite positive height and a convex outline of 3 points or more`)
     } else problems.push(`${label} has an unknown shape`)
     if (!vec3(p?.position)) problems.push(`${label} needs a finite position [x, y, z]`)
     if (p?.rotation !== undefined && !vec3(p.rotation)) problems.push(`${label} has an invalid rotation`)

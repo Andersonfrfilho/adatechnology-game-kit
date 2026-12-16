@@ -1,6 +1,6 @@
 // @ts-check
 // Phase 0 of spec 013 (T0.1 locomotion prints, T0.2 foot slide and joint jump): the player body walks, runs and crouch-walks in the room, third person, an explicit camera from the side and from the front;
-// per frame the lowest point of each foot, where the foot stands on the ground and the hip height are read from the rig (rig.legs[i].g), then the stance slide, the stride and the hip height are summarised.
+// per frame the lowest point of each foot, where the foot stands on the ground and the hip height are read from the rig (rig.legL.g, rig.legR.g), then the stance slide, the stride and the hip height are summarised.
 // The undead types and the professions are recorded by the sheets of test.mjs (the module walks them in place, so no ground speed is known for them: see the finding in index.json).
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -52,7 +52,7 @@ async function gaitInPage({ speed, crouch, steps, record }) {
     room.update(1 / 60)
     if (!record) continue
     const feet = rig.legs.map(footOf)
-    rig.legs[0].g.getWorldPosition(corner)
+    rig.legR.g.getWorldPosition(corner)
     const player = room.playerPosition
     samples.push({ step, feet, hipY: corner.y, player: [player[0] ?? player.x, player[2] ?? player.z], speed: room.avatarState().speed })
   }

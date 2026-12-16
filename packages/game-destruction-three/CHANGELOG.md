@@ -1,5 +1,105 @@
 # @adatechnology/game-destruction-three
 
+## 1.12.10
+
+### Patch Changes
+
+- b634e59: Tiro em metal (folha do portão, poste e tubo de aço, chapa): o furo, a mossa e as faíscas de um tiro tocam uma vez o efeito de impacto em metal do kit (`impact_bodywork`, pelo mapa de eventos `hole`/`dent` da família `metal`): faíscas em risco pelo caminho refletido, clarão e lascas da tinta e do aço, no lugar dos pontinhos genéricos.
+- d14d484: Marcas de tiro no reboco (bugs-rua R34). game-floorplan-three: a peça de alvenaria ou concreto que a casa desenha rebocada (pilar do portão, pilar dentro da parede ou do muro, viga de cinta, chapim, laje) leva no mundo de destruição a mesma camada de reboco das paredes (`brick_wall_plastered`, 2 cm, em todas as faces); o tiro tira o reboco antes de chegar ao concreto, como na parede. O pilar desenhado dentro da parede usa o acabamento da parede em que está (`drawnIn`). game-destruction-three: a cratera do tiro num material que forma cratera (concreto) sob o reboco é desenhada mesmo quando a casa recorta o reboco ela mesma.
+- Updated dependencies [b634e59]
+- Updated dependencies [3553933]
+  - @adatechnology/game-vfx@0.25.3
+  - @adatechnology/game-destruction@0.46.1
+
+## 1.12.9
+
+### Patch Changes
+
+- 622e172: Portões: furo de bala na folha (chapa e tubo de 1,5 mm, antes um bloco de aço da profundidade da caixa) com a saída na última face desenhada, e nenhum colisor de portão, automatizador ou folha que caiu continua parando quem anda.
+- 27b8380: Marcas de tiro (bugs-rua R34, R35). game-destruction: a cratera da face nua diz a face em que está (`normal` do `spall` de camada -1) e tem o tamanho da cratera que o tiro abre numa unidade (`craterAcross`: 6 cm pistola, 10 cm fuzil), não 22 cm. game-destruction-three: cratera e lasca de reboco irregulares (contornos compartilhados `crater-look.ts`, girados, esticados e dimensionados pelo tiro, nada criado por tiro em face plana), com a borda de material novo e o fundo escuro; o furo em alvenaria e concreto é irregular; a cratera no concreto ou tijolo sob o reboco que a casa desenha também é desenhada; marca sem face desenhada perto não é desenhada (nada no ar ao lado da peça); a mancha perto da borda encolhe até ficar na face; `reseatMarks` leva para o tijolo as marcas do reboco que caiu, ou as tira quando nada fica atrás. game-floorplan-three: o recorte da casa chama `reseatMarks` depois de pintar o recorte.
+- Updated dependencies [ece2677]
+- Updated dependencies [cf70d61]
+- Updated dependencies [27b8380]
+- Updated dependencies [c1a17be]
+  - @adatechnology/game-terrain@0.9.28
+  - @adatechnology/game-shapes@0.6.0
+  - @adatechnology/game-destruction@0.46.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-shapes-three@0.6.1
+
+## 1.12.8
+
+### Patch Changes
+
+- 565e12b: A part can be a thin slab with a convex outline: `PartShape` `{ kind: 'prism', outline, height }`, the outline in the part's own x-z plane and the height along its y (turn the part to lay it in any plane). `checkSpec` takes a convex outline of 3 points or more; `isConvexOutline`, `outlineArea` and `partShapeSize` (the box round any shape) are new in game-contracts. In game-destruction a ray, a blast (distance, projected area), the mass, the bounds and the nearest surface follow the outline, not the box round it, and a broken prism's fragments are born inside its outline; it bends, rests and spans as the plate of its box. game-destruction-three binds a drawn mesh to a prism part by its outline, and `prismGeometry` (game-shapes-three) draws one.
+- 8fd184a: A removed piece stays removed: writing `held` or `sleeping` on a handle still held elsewhere (a furniture push letting go of what a room clear removed) no longer gives it a physics body again, an invisible collider that could carry the player.
+- Updated dependencies [3504524]
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+- Updated dependencies [0ade197]
+  - @adatechnology/game-destruction@0.45.0
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-shapes-three@0.6.0
+  - @adatechnology/game-terrain@0.9.27
+  - @adatechnology/game-audio@0.16.10
+  - @adatechnology/game-render-three@0.7.3
+  - @adatechnology/game-shapes@0.5.18
+  - @adatechnology/game-vfx-three@0.12.2
+
+## 1.12.7
+
+### Patch Changes
+
+- 5aa022f: The water of a vessel is part of the vessel: the household assembly no longer makes a solid piece of each drawn water (the fountain's two sheets were 38 kg and 7 kg of "stone" that took shots and blasts as solid parts, the well's shaft and trough water the same); each water is drawn in the group of the piece that holds it, and `game-destruction-three` drains it (hides it, restored with the part) when that piece or a wall that holds it is lost or comes off the body. The fountain is cast concrete, not stone.
+- Updated dependencies [a4318d1]
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-destruction@0.44.3
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-audio@0.16.9
+  - @adatechnology/game-render-three@0.7.2
+  - @adatechnology/game-shapes@0.5.17
+  - @adatechnology/game-terrain@0.9.26
+  - @adatechnology/game-vfx-three@0.12.1
+
+## 1.12.6
+
+### Patch Changes
+
+- bd2c8e5: Yard and house masonry, sheet and tabletop destruction: a thin steel sheet is torn by a round or a blast by the span it really has (a stove's sheet parts no longer need a whole metre of work); a thin lining bonded flat on solid masonry bears on its backing instead of flexing as a free plate; a close blast opens the mortar beds of the bricks it reaches by the beds' own tensile strength, so a grill or hearth breaks where it is struck, not all at once; only multi-unit vertical masonry walls carry `units` (single bricks, linings and horizontal slabs break whole) and stone has its own density; `cutPlateMesh` cuts only thin plates (a block or brick chips as masonry); the camping table top is `mdf`, not a metal sheet.
+- Updated dependencies [bd2c8e5]
+  - @adatechnology/game-destruction@0.44.2
+
+## 1.12.5
+
+### Patch Changes
+
+- Updated dependencies [b62b498]
+  - @adatechnology/game-vfx@0.25.1
+  - @adatechnology/game-vfx-three@0.12.0
+
+## 1.12.4
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-audio@0.16.8
+  - @adatechnology/game-destruction@0.44.1
+  - @adatechnology/game-render-three@0.7.1
+  - @adatechnology/game-shapes@0.5.16
+  - @adatechnology/game-terrain@0.9.25
+  - @adatechnology/game-vfx-three@0.11.19
+
+## 1.12.3
+
+### Patch Changes
+
+- 9f6c698: Corrige a regressão do #779: as caixas substitutas (camada `vehicleProxy`) passam a morar no motor, e todo corpo dinâmico da camada `vehicle` as ganha, venha de `createBody` ou de `createVehicle`. Antes só os carros do `createPhysicalCar` tinham caixas, e o destroço atravessava os veículos do `game-vehicles-proving`. Contrato novo: `StandInBox`, `PhysicsWorld.setStandIns` (as caixas do host, no lugar da caixa em volta do casco) e `standInOf` (o corpo das caixas); `createProxyFollower` só entrega as caixas do veículo. O corpo das caixas nasce com o casco: cada casco custa um corpo a mais no motor, que conta em `maxBodies` (N carros precisam de 2N corpos) e ocupa nós da broadphase (com 200 carros, uma página de 32 KB do alocador de nós do Jolt); o limite de corpos aparece na chamada que fez o casco. As caixas acompanham `restoreState`, um casco acordado posto longe e a forma nova do casco (nova massa; sem caixas nomeadas, um corpo novo com a nova caixa em volta, que herda os pares ignorados). `readAwakeBounds` não lista as caixas. `sleepEarly` olha só os corpos acordados (lascas dormindo não custam nada por passo). `EngineStatics.has`/`covers` não contam as caixas como peça desenhada, e uma peça que muda de tipo ganha corpo novo na camada certa.
+- Updated dependencies [9f6c698]
+  - @adatechnology/game-physics@0.13.0
+
 ## 1.12.2
 
 ### Patch Changes

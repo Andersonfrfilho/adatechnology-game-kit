@@ -1,0 +1,18 @@
+{
+  "note": "How each hand-thrown weapon leaves the hand (owner, 2026-12-11, specs/025-matriz-de-acoes/design/TA5-arremesso.md): grenade overhand with an underhand alternative, molotov overhand only, a blade overhand, a two-hand tool over the head. `requires`: what must be done before the release (`pin` pulled, `lit` fuse or rag burning); a throw without it does not leave the hand. Placed charges (c4, claymore, semtex) are set down, not thrown.",
+  "weapons": {
+    "frag_grenade": { "style": "overhand", "alt": "underhand", "grip": "one", "requires": ["pin"] },
+    "flashbang": { "style": "overhand", "alt": "underhand", "grip": "one", "requires": ["pin"] },
+    "smoke_grenade": { "style": "overhand", "alt": "underhand", "grip": "one", "requires": ["pin"] },
+    "pipe_bomb": { "style": "overhand", "alt": "underhand", "grip": "one", "requires": ["lit"] },
+    "dynamite": { "style": "overhand", "alt": "underhand", "grip": "one", "requires": ["lit"] },
+    "molotov": { "style": "overhand", "grip": "one", "requires": ["lit"] },
+    "knife": { "style": "overhand", "grip": "one" },
+    "tactical_knife": { "style": "overhand", "grip": "one" },
+    "kabar": { "style": "overhand", "grip": "one" },
+    "meat_cleaver": { "style": "overhand", "grip": "one" },
+    "machete": { "style": "overhand", "grip": "one" },
+    "hatchet": { "style": "overhand", "grip": "one" },
+    "axe": { "style": "overhead_two_hand", "grip": "two" }
+  }
+}

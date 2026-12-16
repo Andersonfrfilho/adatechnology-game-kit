@@ -2,16 +2,17 @@ import { CASCADE, animateProfile, lerpPose, stepCascade } from '@adatechnology/g
 import type { CascadeJoint, GaitProfile, GaitSample, RestPose, StrideParams } from '@adatechnology/game-characters'
 
 import type { THREE_NS } from '../three'
+import type { LimbPair } from './limbs'
 
 type Euler3 = { x: number; y: number; z: number }
 type Node3 = { rotation: Euler3; position: { x: number; y: number; z: number } }
 
 /** A limb of the rich body, as the Bestiário builds it: the group at the joint, the one below it (elbow, knee) and the rest angles. */
-type RigArm = { g: Node3; el: Node3 & { userData: Record<string, unknown> }; base: number; eBase: number }
-type RigLeg = { g: Node3; kn: Node3; base: number; kBase: number; lost?: boolean }
+type RigArm = { g: Node3; el: Node3 & { userData: Record<string, unknown> }; base: number; eBase: number; s: number }
+type RigLeg = { g: Node3; kn: Node3; base: number; kBase: number; s: number; lost?: boolean }
 
 /** What `RichBodyBuilder.build` leaves in `root.userData.rig` (the page's `rig`). */
-export type RichRig = {
+export type RichRig = LimbPair<RigArm, RigLeg> & {
   readonly type: string
   readonly fig: Node3
   readonly upper: Node3
@@ -33,11 +34,11 @@ export type RichRig = {
 
 /** The names a pose may set (the Bestiário's `setPose`). All are optional: a joint a pose does not name keeps what it had. */
 export type PoseTargets = Partial<
-  Record<'lean' | 'twist' | 'side' | 'drop' | 'headX' | 'headY' | 'headZ' | 'armR' | 'armL' | 'elbR' | 'elbL' | 'armRz' | 'armLz' | 'legL' | 'legR' | 'kneeL' | 'kneeR', number>
+  Record<'lean' | 'twist' | 'side' | 'drop' | 'headX' | 'headY' | 'headZ' | 'armL' | 'armR' | 'elbL' | 'elbR' | 'armLz' | 'armRz' | 'legR' | 'legL' | 'kneeR' | 'kneeL', number>
 >
 
 /** The parts of a pose a paced driver may move (a reach's squat: the drop of the hips, the lean of the trunk, the thighs and the knees). */
-export type PacedPart = 'drop' | 'lean' | 'legL' | 'legR' | 'kneeL' | 'kneeR'
+export type PacedPart = 'drop' | 'lean' | 'legR' | 'legL' | 'kneeR' | 'kneeL'
 
 export type RigAnimatorOptions = {
   /** Gait profile by the type name the rig carries (`rig.type`); a type that is not here walks like the first type of the Bestiário (the slow one). */
@@ -64,6 +65,8 @@ export type RigAnimator = {
   lerpPose: typeof lerpPose
 }
 
+const SIDES = ['L', 'R'] as const
+
 const rigOf = (root: THREE_NS.Object3D): RichRig | undefined => root.userData.rig as RichRig | undefined
 
 /** Applies the numbers a gait wrote; a field the gait left out keeps what the joint had. */
@@ -74,16 +77,16 @@ const apply = (rig: RichRig, sample: GaitSample): void => {
   if (sample.upper.z !== undefined) rig.upper.rotation.z = sample.upper.z
   if (sample.head.x !== undefined) rig.headG.rotation.x = sample.head.x
   if (sample.head.y !== undefined) rig.headG.rotation.y = sample.head.y
-  rig.arms.forEach((arm, index) => {
-    const target = sample.arms[index]
-    if (target?.shoulder !== undefined) arm.g.rotation.x = target.shoulder
-    if (target?.elbow !== undefined) arm.el.rotation.x = target.elbow
-  })
-  rig.legs.forEach((leg, index) => {
-    const target = sample.legs[index]
-    if (target?.hip !== undefined) leg.g.rotation.x = target.hip
-    if (target?.knee !== undefined) leg.kn.rotation.x = target.knee
-  })
+  for (const side of SIDES) {
+    const arm = side === 'L' ? rig.armL : rig.armR
+    const armTarget = sample.arms[side]
+    if (armTarget.shoulder !== undefined) arm.g.rotation.x = armTarget.shoulder
+    if (armTarget.elbow !== undefined) arm.el.rotation.x = armTarget.elbow
+    const leg = side === 'L' ? rig.legL : rig.legR
+    const legTarget = sample.legs[side]
+    if (legTarget.hip !== undefined) leg.g.rotation.x = legTarget.hip
+    if (legTarget.knee !== undefined) leg.kn.rotation.x = legTarget.knee
+  }
 }
 
 /**
@@ -97,14 +100,14 @@ export const createRigAnimator = (options: RigAnimatorOptions = {}): RigAnimator
     hipY: rig.dropBase,
     lean: rig.leanBase,
     headX: rig.hxBase,
-    arms: [
-      { shoulder: rig.arms[0]!.base, elbow: rig.arms[0]!.eBase },
-      { shoulder: rig.arms[1]!.base, elbow: rig.arms[1]!.eBase },
-    ],
-    legs: [
-      { hip: rig.legs[0]!.base, knee: rig.legs[0]!.kBase, ...(rig.legs[0]!.lost ? { lost: true } : {}) },
-      { hip: rig.legs[1]!.base, knee: rig.legs[1]!.kBase, ...(rig.legs[1]!.lost ? { lost: true } : {}) },
-    ],
+    arms: {
+      L: { shoulder: rig.armL.base, elbow: rig.armL.eBase },
+      R: { shoulder: rig.armR.base, elbow: rig.armR.eBase },
+    },
+    legs: {
+      L: { hip: rig.legL.base, knee: rig.legL.kBase, ...(rig.legL.lost ? { lost: true } : {}) },
+      R: { hip: rig.legR.base, knee: rig.legR.kBase, ...(rig.legR.lost ? { lost: true } : {}) },
+    },
   })
   const animate0: RigAnimator['animate0'] = (root, time, stride) => {
     const rig = rigOf(root)
@@ -155,9 +158,9 @@ export const createRigAnimator = (options: RigAnimatorOptions = {}): RigAnimator
     },
     carry(rig, part, delta) {
       if (!rig.cur || !rig.jl) return
-      const [legL, legR] = rig.legs as [RigLeg, RigLeg]
+      const { legL, legR } = rig
       const node: Node3 | Euler3 =
-        part === 'drop' ? rig.fig.position : part === 'lean' ? rig.upper.rotation : part === 'legL' ? legL.g.rotation : part === 'legR' ? legR.g.rotation : part === 'kneeL' ? legL.kn.rotation : legR.kn.rotation
+        part === 'drop' ? rig.fig.position : part === 'lean' ? rig.upper.rotation : part === 'legR' ? legR.g.rotation : part === 'legL' ? legL.g.rotation : part === 'kneeR' ? legR.kn.rotation : legL.kn.rotation
       const axis = part === 'drop' ? 'y' : 'x'
       for (const joint of rig.jl) if (joint[0] === node && joint[1] === axis) rig.cur.set(joint, (rig.cur.get(joint) as number) + delta)
     },
@@ -169,18 +172,18 @@ export const createRigAnimator = (options: RigAnimatorOptions = {}): RigAnimator
       if (q.headX != null) rig.headG.rotation.x = q.headX
       if (q.headY != null) rig.headG.rotation.y = q.headY
       if (q.headZ != null) rig.headG.rotation.z = q.headZ
-      const [armR, armL] = rig.arms as [RigArm, RigArm]
-      if (q.armR != null) armR.g.rotation.x = q.armR
+      const { armL, armR } = rig
       if (q.armL != null) armL.g.rotation.x = q.armL
-      if (q.elbR != null) armR.el.rotation.x = q.elbR
+      if (q.armR != null) armR.g.rotation.x = q.armR
       if (q.elbL != null) armL.el.rotation.x = q.elbL
-      if (q.armRz != null) armR.g.rotation.z = q.armRz
+      if (q.elbR != null) armR.el.rotation.x = q.elbR
       if (q.armLz != null) armL.g.rotation.z = q.armLz
-      const [legL, legR] = rig.legs as [RigLeg, RigLeg]
-      if (q.legL != null) legL.g.rotation.x = q.legL
+      if (q.armRz != null) armR.g.rotation.z = q.armRz
+      const { legL, legR } = rig
       if (q.legR != null) legR.g.rotation.x = q.legR
-      if (q.kneeL != null) legL.kn.rotation.x = q.kneeL
+      if (q.legL != null) legL.g.rotation.x = q.legL
       if (q.kneeR != null) legR.kn.rotation.x = q.kneeR
+      if (q.kneeL != null) legL.kn.rotation.x = q.kneeL
     },
     lerpPose,
   }

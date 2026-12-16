@@ -38,17 +38,26 @@ export interface RoofCoveringDef {
   material: string
   /** How the covering is fixed to the trusses. */
   joint: JointKind
+  /** Kilograms a square metre of the laid covering weighs, measured along the slope (a patch of the roof weighs its area times this). */
+  weight: number
+  /** Metres the laid covering stands off the battens, across the slope (a patch is a slab this thick). */
+  thickness: number
 }
 
+/**
+ * The coverings a pitched roof is laid with. Weights per m² of slope, as laid (estimates from the usual catalogues): colonial clay tiles about 24 a m² at
+ * 2.0 to 2.6 kg (capa e canal); 6 mm corrugated fibre cement 14 to 18; asphalt shingles 10 to 14; 0.5 mm corrugated zinc 4 to 6; wooden shingles 12 to 18;
+ * canvas under 1; thatch 30 to 50. Thicknesses are the height of the laid profile (the curve of capa e canal, the wave of the sheet).
+ */
 export const ROOF_COVERINGS = new Map<string, RoofCoveringDef>([
-  ['colonial', { material: 'ceramic', joint: 'resting' }],
-  ['fiber_cement', { material: 'concrete', joint: 'bolt' }],
-  ['slab', { material: 'concrete', joint: 'rebar' }],
-  ['asphalt', { material: 'plastic', joint: 'nail' }],
-  ['zinc', { material: 'steel', joint: 'nail' }],
-  ['wood', { material: 'wood_soft', joint: 'nail' }],
-  ['canvas', { material: 'fabric', joint: 'tie' }],
-  ['thatch', { material: 'foliage', joint: 'tie' }],
+  ['colonial', { material: 'ceramic', joint: 'resting', weight: 55, thickness: 0.07 }],
+  ['fiber_cement', { material: 'concrete', joint: 'bolt', weight: 16, thickness: 0.05 }],
+  ['slab', { material: 'concrete', joint: 'rebar', weight: 300, thickness: 0.12 }],
+  ['asphalt', { material: 'plastic', joint: 'nail', weight: 12, thickness: 0.02 }],
+  ['zinc', { material: 'steel', joint: 'nail', weight: 5, thickness: 0.02 }],
+  ['wood', { material: 'wood_soft', joint: 'nail', weight: 15, thickness: 0.03 }],
+  ['canvas', { material: 'fabric', joint: 'tie', weight: 0.5, thickness: 0.005 }],
+  ['thatch', { material: 'foliage', joint: 'tie', weight: 40, thickness: 0.25 }],
 ])
 
 export function registerRoofCovering(id: string, def: RoofCoveringDef): void {

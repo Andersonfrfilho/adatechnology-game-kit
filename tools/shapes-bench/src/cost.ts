@@ -72,7 +72,10 @@ const isDrawable = (node: SceneNode): boolean => node.isMesh === true || node.is
 function tallyDrawable(node: SceneNode, tally: Tally): void {
   // a mesh drawn inside a batch is off the camera layer: the batch is what costs
   if (node.layers && (node.layers.mask & 1) === 0) return
-  const materials: readonly unknown[] = Array.isArray(node.material) ? node.material : [node.material]
+  const all: readonly unknown[] = Array.isArray(node.material) ? node.material : [node.material]
+  // a material switched off (`visible: false`) is not drawn: a level that hides the skin by its material draws only what is left
+  const materials = all.filter((material) => !(isRecord(material) && material.visible === false))
+  if (materials.length === 0) return
   tally.draws += materials.length + (node.castShadow ? 1 : 0)
   tally.triangles += trianglesOf(node.geometry) * (node.count ?? 1)
   for (const material of materials) tally.materials.add(material)

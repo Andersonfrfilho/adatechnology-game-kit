@@ -1,5 +1,53 @@
 # @adatechnology/game-interactables-household
 
+## 0.12.5
+
+### Patch Changes
+
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-items@0.11.3
+  - @adatechnology/game-items-goods@0.10.12
+  - @adatechnology/game-interactables@0.15.4
+  - @adatechnology/game-props3d@1.0.1
+
+## 0.12.4
+
+### Patch Changes
+
+- 19d5fab: A destruction piece no longer takes a primitive it does not touch when one it touches is there: the dog house's blocks no longer leave bits hanging in the air once their neighbours break (same for the wardrobe, sofa, armchair and campfire).
+  - @adatechnology/game-items-goods@0.10.11
+
+## 0.12.3
+
+### Patch Changes
+
+- 5aa022f: The water of a vessel is part of the vessel: the household assembly no longer makes a solid piece of each drawn water (the fountain's two sheets were 38 kg and 7 kg of "stone" that took shots and blasts as solid parts, the well's shaft and trough water the same); each water is drawn in the group of the piece that holds it, and `game-destruction-three` drains it (hides it, restored with the part) when that piece or a wall that holds it is lost or comes off the body. The fountain is cast concrete, not stone.
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-interactables@0.15.3
+  - @adatechnology/game-items@0.11.2
+  - @adatechnology/game-items-goods@0.10.10
+
+## 0.12.2
+
+### Patch Changes
+
+- bd2c8e5: Yard and house masonry, sheet and tabletop destruction: a thin steel sheet is torn by a round or a blast by the span it really has (a stove's sheet parts no longer need a whole metre of work); a thin lining bonded flat on solid masonry bears on its backing instead of flexing as a free plate; a close blast opens the mortar beds of the bricks it reaches by the beds' own tensile strength, so a grill or hearth breaks where it is struck, not all at once; only multi-unit vertical masonry walls carry `units` (single bricks, linings and horizontal slabs break whole) and stone has its own density; `cutPlateMesh` cuts only thin plates (a block or brick chips as masonry); the camping table top is `mdf`, not a metal sheet.
+
+## 0.12.1
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-interactables@0.15.2
+  - @adatechnology/game-items@0.11.1
+  - @adatechnology/game-items-goods@0.10.9
+
 ## 0.12.0
 
 ### Minor Changes

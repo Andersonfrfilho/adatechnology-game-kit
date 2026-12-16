@@ -119,3 +119,7 @@ export { FAMILY_MOTIONS, TOOL_MOTIONS, sampleToolMotion } from './fx/tool-motion
 export type { ToolMotion, ToolMotionKey } from './fx/tool-motion'
 export { GROUND_SLOT, HOLSTER_PLACEMENT, HOLSTER_THROW, HOLSTER_TOSS, THROWN_SLOT, SLING_HANG, buildHolsterRig, createHolsteredWeapons, holsteredModel } from './fx/holstered'
 export type { HolsterRig, HolsteredWeapons, HolsteredWeaponsOptions } from './fx/holstered'
+export { createMeleeInHand } from './fx/melee-in-hand'
+export type { MeleeHaft, MeleeInHand, MeleeInHandOptions } from './fx/melee-in-hand'
+export { createMannequinTools } from './mannequin-tools'
+export type { MeleeToolChoice, MeleeTools, MeleeToolsOptions } from './mannequin-tools'

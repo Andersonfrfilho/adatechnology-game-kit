@@ -88,7 +88,7 @@ export { createBodyFoam, createFoamClusters } from './player/body-foam'
 export type { BodyFoam, BodyFoamAmounts, BodyFoamAnchors, BodyFoamSurface, FoamPlace } from './player/body-foam'
 export { createHandWater, palmFrameOf } from './player/hand-water'
 export type { HandWater, HandWaterAnchor, HandWaterAnchors, PalmFrame } from './player/hand-water'
-export type { AvatarClimbPose, AvatarEvent, AvatarFixturePose, AvatarItemUsePose, AvatarUpdate, PlayPoseOptions, PlayerAvatar, PlayerAvatarColors, PlayerAvatarOptions, PlayerAvatarSpec, TrialPoses } from './player/avatar'
+export type { AvatarClimbPose, AvatarEvent, AvatarFixturePose, AvatarItemUsePose, AvatarSwimPose, AvatarUpdate, PlayPoseOptions, PlayerAvatar, PlayerAvatarColors, PlayerAvatarOptions, PlayerAvatarSpec, TrialPoses } from './player/avatar'
 export type { AvatarViewMode } from './player/head-hiding'
 export type { AvatarViewOptions } from './player/avatar'
 export type { ReachEnvelope, ReachEnvelopeQuery, ReachView } from './player/arm-reach'
@@ -117,3 +117,7 @@ export type {
   RestPose,
   StanceDef,
 } from './first-person/types'
+export { ANATOMY_CREDITS, BODY_LEVELS, CHILD_UP_TO_AGE, HAIR_CUTS, HAIR_STYLES, LAYER_COLORS, MANNEQUIN_COLORS, NO_LAYERS, createMannequin, createReadingLayers, defaultHairOf, preloadAnatomy, hairCutOf, hairCutsFor, wearerOf } from './mannequin'
+export { createHeldRig } from './mannequin'
+export type { HeldAnchor, HeldHaft, HeldRig, HeldTool, MannequinTools, ToolChoice } from './mannequin'
+export type { AnatomyLayer, AnatomyMeshInfo, AnatomyPieceInfo, BodyLevel, HairAnchor, HairCut, HairStyle, HairWearer, LayerColors, Mannequin, MannequinColors, MannequinOptions, ReadingLayers, ReadingLayersHandle } from './mannequin'

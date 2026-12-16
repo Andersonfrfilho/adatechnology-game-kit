@@ -49,7 +49,25 @@ const BLAST_RADIUS = 6
 // Recorded again when each lighting point (its socket and the fitting in it) came to be a piece hung from what is over it, and a charge at contact to tear the steel of the opening it makes
 // Recorded again when every brittle plate came to break under a blast at its elastic limit (Biggs SDOF, mu = 1): more glass and tile break round the charge
 // Recorded again when MDF came to bend to its elastic deflection under a blast (failureGPa 3): the furniture panels near the charge break by their own modulus
-const RECORDED_BLAST_OUTCOME = '68cc361066c7f986ad826b9ceeb9ef11c1ac199f'
+// Recorded again when each roof patch came to be a thin slab on its own row up the slope, weighed by its covering (#835), and the drains came to be routed clear of
+// the structure (#839): the house the charge goes off in holds other parts
+// Recorded again when the ridge came to stand on posts (#848: the house holds the `ridge_post_*`) and a rafter to wait for both supports it needs
+// (`JointSpec.required`): the events, the results and every part's status and hp are those of #848 alone; the order the load path reaches the rafters
+// moves the last bit of some loads and stresses (relative 2e-16)
+// Recorded again when the eave boards, gables, gutters, hip caps and outbuilding covers came to be pieces of the house: the world holds more parts; and when the
+// soffit and fascia came to hang on the rafters (the cover over them) and a ridge or hip cap on both planes it is bedded on: other joints
+// And when the lot's wall came to be parts of the structure, carried by the plan by default: more parts in the world; and when what stands on the wall came
+// to rest on its coping instead of its bond beam: other joints
+// Recorded again when a rafter came to be the beam laid on its slope, not the box from the eave to the ridge's height round it: the wave no longer grazes the
+// rafters of the far side (four stay intact, eight damage events fewer) and two near ones lose a little less; every other part's status and hp is the same
+// Recorded again when the gates came to hang on pillars of the structure (with their piles), the stub of lot wall inside one gone and the car that is not drawn
+// no longer colliding: the world holds other parts of the lot; and when each gate came to declare what it hangs on (pistons, track and fittings are pieces)
+// Recorded again when every door opening came to be at least 0.8 m (a person passes): other wall pieces beside the doors, other door frames and leaves
+// Recorded again when the bars across a cut pillar came to hold the plastic moment of the bars left with the weight above (pressed bars limited by buckling over
+// their bared length) and a charge to cut the bars it is big enough for (game-destruction `barsMoment`, `cutBarsByCharge`): other moments on the pillars' hinges
+// Recorded again when the pillars, beams and slabs drawn rendered came to carry the plaster coat they are drawn with (bugs-rua R34): every part's status and hp
+// is the same but two baseboards (a chip lands on the other one); 31 more spalls of plaster (layer 0) on them, three of them cracked to stage 1, two wall chips fewer
+const RECORDED_BLAST_OUTCOME = '3c7265fc774ed040105f9610ddb898f267db6881'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

@@ -148,10 +148,10 @@ export type ReachEnvelope = { readonly near: number; readonly far: number; reado
  * (game-contracts): x from the wrist to the knuckles, y the back of the hand, z the little-finger side of a right hand; the left hand is the mirror image.
  */
 export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Record<Side, THREE_NS.Object3D>>): ArmReach => {
-  // rig.arms[1] is the weapon hand (the puppet's right, at -x), rig.arms[0] the support hand (+x)
+  // the right arm is the weapon hand (the puppet's right, at -x), the left the support hand (+x)
   const arms: Record<Side, ReachArm> = {
-    R: { g: rig.arms[1]!.g as unknown as THREE_NS.Object3D, el: rig.arms[1]!.el as unknown as THREE_NS.Object3D, hand: hands.R, outward: -1 },
-    L: { g: rig.arms[0]!.g as unknown as THREE_NS.Object3D, el: rig.arms[0]!.el as unknown as THREE_NS.Object3D, hand: hands.L, outward: 1 },
+    R: { g: rig.armR.g as unknown as THREE_NS.Object3D, el: rig.armR.el as unknown as THREE_NS.Object3D, hand: hands.R, outward: -1 },
+    L: { g: rig.armL.g as unknown as THREE_NS.Object3D, el: rig.armL.el as unknown as THREE_NS.Object3D, hand: hands.L, outward: 1 },
   }
   const upper = rig.upper as unknown as THREE_NS.Object3D
   // hand-local axes of `HandPose` in the hand group's space: the fingers hang along -y, the palm faces the body (+x for the right hand, -x for the left), the thumb is in front (+z)
@@ -177,6 +177,11 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   const lengthScale = new THREE.Vector3()
   const camera = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), inverse: new THREE.Quaternion(), probe: new THREE.Vector3(), forward: new THREE.Vector3(), fingers: new THREE.Vector3(), hand: new THREE.Quaternion() }
   let bendLimit: readonly [number, number] | null = null
+  /**
+   * A blow's reach: each pass slides the shoulder blade from where the pose has it, so the hand never lands past the arm's shell (`envelope`). Any other reach keeps the slide a pass left
+   * and slides on in the next (the wrist turned back into its range), as it did before the shell: what the room asks of a hand for a drink or a lighter is not bound by it.
+   */
+  let strikeReach = false
   /** The hand a gesture puts on a point of the world (`HandTargets.reachOut`): the view's bend does not hold its elbow. */
   let reachOut: Side | null = null
   /** The hand closed round a round shaft across its fist (`HandTargets.roundFist`). */
@@ -328,8 +333,10 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       if (excess > 0) v.shoulder.add(v.b.copy(v.wrist).sub(v.shoulder).normalize().multiplyScalar(Math.min(excess, ARM_REACH.protraction)))
       return
     }
-    arm.g.position.copy(saved.arms[side].position)
-    arm.g.updateMatrixWorld(true)
+    if (strikeReach) {
+      arm.g.position.copy(saved.arms[side].position)
+      arm.g.updateMatrixWorld(true)
+    }
     const excess = arm.g.getWorldPosition(v.shoulder).distanceTo(v.wrist) - limit
     if (excess <= 0) return
     const parent = arm.g.parent!
@@ -804,7 +811,8 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       // nor is it for a body side-on to the aim (`HandTargets.sideOn`), which holds its bow arm out straight (kept, the bow arm out of it turned the chest, and the face the string is
       // anchored at with it), nor for a blow: the arm is thrown out as far as it goes, from both shoulders
       const alongShaft = !!targets.slideL && !targets.slideL.heldUp
-      bendLimit = view && !alongShaft && !targets.sideOn && !((targets.strike?.weight ?? 0) > 0) ? (view.reachBend ?? ARM_REACH.viewBend) : null
+      strikeReach = (targets.strike?.weight ?? 0) > 0
+      bendLimit = view && !alongShaft && !targets.sideOn && !strikeReach ? (view.reachBend ?? ARM_REACH.viewBend) : null
       if (view?.keepOutside) {
         view.camera.updateWorldMatrix(true, false)
         view.camera.matrixWorld.decompose(camera.position, camera.quaternion, v.a)
@@ -827,6 +835,7 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       if (L && !((kept || stays) && working === 'L')) reach('L', L, support === 'L' ? targets.slideL : null)
       if (!trialing && !kept && !stays && asked) keepLanded(working)
       bendLimit = null
+      strikeReach = false
       reachOut = null
       roundFist = null
       support = 'L'

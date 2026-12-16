@@ -1,5 +1,176 @@
 # @adatechnology/game-floorplan-three
 
+## 15.0.1
+
+### Patch Changes
+
+- d14d484: Marcas de tiro no reboco (bugs-rua R34). game-floorplan-three: a peça de alvenaria ou concreto que a casa desenha rebocada (pilar do portão, pilar dentro da parede ou do muro, viga de cinta, chapim, laje) leva no mundo de destruição a mesma camada de reboco das paredes (`brick_wall_plastered`, 2 cm, em todas as faces); o tiro tira o reboco antes de chegar ao concreto, como na parede. O pilar desenhado dentro da parede usa o acabamento da parede em que está (`drawnIn`). game-destruction-three: a cratera do tiro num material que forma cratera (concreto) sob o reboco é desenhada mesmo quando a casa recorta o reboco ela mesma.
+- Updated dependencies [3553933]
+  - @adatechnology/game-destruction@0.46.1
+
+## 15.0.0
+
+### Minor Changes
+
+- 73e0afe: Portões do lote com mecanismo e apoio de verdade.
+
+  - Cada portão declara do que depende e cai quando isso cai: o de pedestre nas dobradiças, o basculante nos dois pilares, o de correr no trilho e na guia do pilar.
+  - O basculante tem o automatizador de fuso: motor no pilar, fuso que gira, porca e braço que puxam a folha; contrapesos com cabo de aço e roldana nos dois montantes.
+  - Folhas de aço com quadro em tubo, travessas e lambri; fechadura, puxadores e terceira dobradiça no de pedestre. Ferragens, motores e trilho são peças de aço próprias.
+  - O encaixe do portão de correr fica igual nos dois lados e encosta na ponta da folha.
+
+### Patch Changes
+
+- 622e172: Portões: furo de bala na folha (chapa e tubo de 1,5 mm, antes um bloco de aço da profundidade da caixa) com a saída na última face desenhada, e nenhum colisor de portão, automatizador ou folha que caiu continua parando quem anda.
+- 4e78996: Portões do lote passáveis e pendurados nos pilares do muro.
+
+  - O portão basculante tem no mínimo 2,25 m até o eixo (`lotGateLeafHeight`) e aberto fica deitado no alto: passa uma pessoa em pé e os carros e picapes da frota.
+  - O portão de correr perde a viga sobre o vão e o poste que atravessava a folha; onde a folha não tem lado livre (cruzaria o portão de pedestre, mesmo fechada) ele é construído basculante (`lotGateModel`).
+  - Os dois lados de cada portão são pilares da estrutura (`lot_column_gate_*`), com broca e chapim; o `gate_post` que era desenhado em volta do pilar do muro saiu.
+  - A cinta do muro é rebocada como o muro (aparecia como uma faixa cinza sob o chapim).
+  - Sem frota de veículos, o carro da planta não é desenhado e agora também não colide.
+  - O toco de muro que cabia inteiro dentro do pilar do portão deixou de existir, então a numeração das cintas (`lot_bond_beam_*`) muda nos lotes que tinham esse toco.
+
+- 27b8380: Marcas de tiro (bugs-rua R34, R35). game-destruction: a cratera da face nua diz a face em que está (`normal` do `spall` de camada -1) e tem o tamanho da cratera que o tiro abre numa unidade (`craterAcross`: 6 cm pistola, 10 cm fuzil), não 22 cm. game-destruction-three: cratera e lasca de reboco irregulares (contornos compartilhados `crater-look.ts`, girados, esticados e dimensionados pelo tiro, nada criado por tiro em face plana), com a borda de material novo e o fundo escuro; o furo em alvenaria e concreto é irregular; a cratera no concreto ou tijolo sob o reboco que a casa desenha também é desenhada; marca sem face desenhada perto não é desenhada (nada no ar ao lado da peça); a mancha perto da borda encolhe até ficar na face; `reseatMarks` leva para o tijolo as marcas do reboco que caiu, ou as tira quando nada fica atrás. game-floorplan-three: o recorte da casa chama `reseatMarks` depois de pintar o recorte.
+- 18dae89: Toda porta deixa uma pessoa passar. O vão na alvenaria é de no mínimo 0,80 m (`DOOR_MIN_OPENING`: folha de 70 cm mais o batente); com 0,70 m sobravam 0,60 m entre os marcos para um corpo de 0,64 m, e não se entrava no banheiro. A porta deixou de tirar a altura de um guarda-corpo na mesma linha de parede (saía com 0,95 m, com uma faixa de parede atravessada no vão), e um vão de guarda-corpo (a escada da varanda) não ganha mais batente nem folha. No estado abandonado, casa apertada volta a ter as duas manchas de sangue. O layout do Visor de casas 3D (`visorLayout`) mantém as portas do time.
+- Updated dependencies [4e78996]
+- Updated dependencies [27b8380]
+- Updated dependencies [18dae89]
+- Updated dependencies [9438fb1]
+- Updated dependencies [c1a17be]
+  - @adatechnology/game-floorplan-structure@7.0.0
+  - @adatechnology/game-destruction@0.46.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-floorplan@0.8.0
+  - @adatechnology/game-urban@1.1.0
+  - @adatechnology/game-props3d@1.0.2
+  - @adatechnology/game-shapes-three@0.6.1
+  - @adatechnology/game-floorplan-residential@11.0.0
+  - @adatechnology/game-floorplan-interactables@18.0.0
+
+## 14.2.0
+
+### Minor Changes
+
+- 5977df9: The lot's wall is drawn from the structure's `lot_*` parts and the generated plans carry it by default (`lotWalls: false` turns it off; the Visor's scene never has it): pillars, brick stretches, ground and bond beams, piles and a coping that falls with its bond beam; paths stop at it; shards, wire and grilles are pieces of their own held by it, so a bullet meets them and they come down with it. The walking body is stopped by each stretch and pillar only while it stands. `game-floorplan-structure` exports `isLotPart`; the validator now asks the pile to come up to the pillar's foot and takes the narrow bearing of a bond beam only where the lot's wall meets another.
+
+### Patch Changes
+
+- 09238ef: O madeiramento do telhado fica debaixo das telhas: um tiro, uma explosão ou um estilhaço que vem de cima acerta a telha antes do caibro. O caibro da estrutura
+  deixa de ser a caixa de ar do beiral até a cumeeira (um bloco da altura do telhado inteiro) e passa a ser a peça de 8 x 16 cm deitada na água, com o mesmo peso
+  de antes (a parte do madeiramento que ele carrega); a madeira das etapas de construção (caibros, terças, espigões, ripas) deixa de ser a caixa em volta da peça
+  inclinada e vira a peça girada ao longo dela. Na casa, caibros, cumeeira e pontaletes (`roofFrame`) se assentam sob o telhado desenhado, como os panos já se
+  assentam: o caibro segue as águas desenhadas sobre ele (o quadril, outra inclinação) e vai só até onde há telhado do seu andar, a cumeeira se corta no trecho em
+  que o telhado desenhado passa por cima dela e o pontalete desce até ele.
+- Updated dependencies [5977df9]
+- Updated dependencies [09238ef]
+  - @adatechnology/game-floorplan-structure@6.6.0
+
+## 14.1.3
+
+### Patch Changes
+
+- 5f23085: The lot's ground: `concrete` (parking, side yards, backyards) is laid as `concrete_slab` and `deck_floor` (the deck round a pool) as `wood_floor`, both were grass; a ground with no surface now throws `UnknownGroundSurfaceError`. Planters: no plant leaves the planter's footprint (a wall it stands against stays clear): a placement may carry `within` (`PlantBox`), and `fitPlacement` (used by `buildLot`) shrinks the crown to the box and moves it inside.
+- Updated dependencies [5f23085]
+  - @adatechnology/game-vegetation@0.6.0
+
+## 14.1.2
+
+### Patch Changes
+
+- Updated dependencies [c6629cd]
+  - @adatechnology/game-vegetation@0.5.0
+
+## 14.1.1
+
+### Patch Changes
+
+- 22c931b: Desenhado é sólido (telhado): cinta do beiral, forro, testeira, oitão, calha, curva do condutor, cumeeira/espigão e o telhado das edículas viram peças da
+  estrutura, cada uma medida onde é desenhada; toda luminária de teto (não só `ceiling_light`) é a peça do seu ponto de luz. Antes o tiro atravessava ou
+  quebrava o pano de telha do meio da casa. A arandela externa só é desenhada onde há parede na porta (a barraca tinha uma no ar).
+- f590d20: O forro e a testeira do beiral ficam pregados nos caibros (o pano do telhado sobre eles, ou o telhado da estrutura quando a planta não tem panos, como a barraca),
+  não na cinta do beiral: com as etapas de construção a cinta não é desenhada e, na barraca, o forro, a testeira e a calha caíam sozinhos. A cumeeira e o espigão
+  assentam nos dois panos em que se apoiam. A arandela externa só é desenhada (e ligada) onde há parede da estrutura para segurá-la.
+- Updated dependencies [f590d20]
+  - @adatechnology/game-floorplan-structure@6.4.1
+
+## 14.1.0
+
+### Minor Changes
+
+- 0e1cc8a: Each roof patch is one thin slab on the roof plane its tiles are drawn on. The house records, for every patch cut from a slope, the polygon of each drawn plane its tiles lie on (`BuildContext.roofPortions`); a patch a hip or a valley crosses keeps its id on the plane with the most of its tiles, and its tiles on each other plane become a patch of their own (`<id>_p<k>`, `ROOF_PORTION`), weighing its share of the tiles by area and resting on the frames under it that held the patch (`HouseStructurePart.outline` gives its plan). In the destruction world each one is a `prism` laid on its plane, as thick as the covering: no patch is more than the 7 cm of its tiles thick any more (up to 28 cm next to a hip before), and a ray, a blast or a fragment meets the roof on the tiles, never over the next plane past a hip. The rain cover takes the prisms' tops.
+- d651052: The street of the houses room stands in the world by the assemblies `attachStreet` uses: parked cars, poles and trees stop shots and walking bodies, and the lamps follow the hour of the room's weather. `AreaSite` takes `step`, `collide` and `solids`; `standTrees`, `standParking` and `bindPlantParts` are new; a standing pole is drawn by its instanced pieces until it is first touched (`attachPowerNetworks` option `standPoles`).
+
+  `StreetWorld.destruction` of `createStreetSite` now takes the world and renderer of a `KitWorld`.
+
+### Patch Changes
+
+- bdca65e: Obra (nível 4): o leito compactado e o piso térreo deixam as valas abertas e voltam no reaterro; o esgoto que desce dentro da parede ganha rasgo e aparece; a linha de cobre do gás é um trecho embutido (`gas_pipe`), com rasgo na parede e vala sob o piso. O fogão fica 5,5 cm afastado da parede, o registro sai da face do reboco e a casa não desenha uma segunda mangueira quando o kit já desenha o fogão.
+- 80e8900: Esgoto fora da estrutura (NBR 6118): o traçado passa a ser do planejador (`drainRunOf`). Nenhum tubo atravessa pilar ou verga; o rasgo tem no máximo um terço do tijolo; a viga baldrame é cruzada a prumo, com camisa (`pipe_sleeve`) de no máximo um terço da largura, e o esgoto e o gás passam por baixo dela; o DN100 do vaso e o esgoto que desce de um pavimento superior vão numa prumada com fechamento de gesso (`drain_shaft`).
+
+  Revisão estrutural: cada fechamento é preso à parede do próprio pavimento (ou pendurado na laje) e o tubo dentro dele tem abraçadeira na parede ou na laje; camisa de esgoto em viga com 5 cm de concreto até as faces (NBR 6118 13.2.5), por isso o esgoto do térreo sob viga baldrame estreita desce num fechamento ao lado dela; furo na laje com camisa; o esgoto do pavimento superior corre sob a laje, num fechamento de forro.
+
+- e099193: As prumadas de esgoto de uma casa são planejadas juntas: nenhuma ocupa o lugar de outra. O fechamento de gesso desvia dos móveis e das luminárias como são desenhadas (a calha fluorescente vai além da caixa do item), por um caminho mais longo se preciso.
+- 565e12b: A part can be a thin slab with a convex outline: `PartShape` `{ kind: 'prism', outline, height }`, the outline in the part's own x-z plane and the height along its y (turn the part to lay it in any plane). `checkSpec` takes a convex outline of 3 points or more; `isConvexOutline`, `outlineArea` and `partShapeSize` (the box round any shape) are new in game-contracts. In game-destruction a ray, a blast (distance, projected area), the mass, the bounds and the nearest surface follow the outline, not the box round it, and a broken prism's fragments are born inside its outline; it bends, rests and spans as the plate of its box. game-destruction-three binds a drawn mesh to a prism part by its outline, and `prismGeometry` (game-shapes-three) draws one.
+- 2e30af0: A roof patch is its own slice of the slope, with the weight of its tiles. Each patch cut from a pitched roof spans only its row in height (`StructurePart.slope`: the axis it rises along, the way and the pitch) and weighs its area along the slope times the covering's weight (`RoofCoveringDef.weight`, kg/m², and `thickness`, new in `ROOF_COVERINGS`: colonial tiles 55 kg/m², where a 1.5 x 0.6 m patch weighed 686 kg as a box from the eave to the ridge). `toDestructibleSpec` makes it a thin box tilted with the slope. The house lays each patch on the covers it draws (`roofHeightAt`: their own eave, pitch and hips), so a ray, a rocket or a fragment meets the roof on the tiles instead of up to 3 m over them, and a PG-7V on the tiles breaks the patches around it.
+- Updated dependencies [bdca65e]
+- Updated dependencies [80e8900]
+- Updated dependencies [e099193]
+- Updated dependencies [21c87fe]
+- Updated dependencies [b4a157a]
+- Updated dependencies [3504524]
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [cb71c98]
+- Updated dependencies [2e30af0]
+- Updated dependencies [d651052]
+- Updated dependencies [0ade197]
+  - @adatechnology/game-floorplan-structure@6.4.0
+  - @adatechnology/game-destruction@0.45.0
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-shapes-three@0.6.0
+  - @adatechnology/game-vegetation@0.4.0
+  - @adatechnology/game-player@0.19.2
+  - @adatechnology/game-render-three@0.7.3
+  - @adatechnology/game-urban@1.0.3
+  - @adatechnology/game-props3d@1.0.1
+
+## 14.0.3
+
+### Patch Changes
+
+- fc86f71: Nothing invisible collides in a house. A wall the destruction cut stops the walking body only where it still stands (`houseSolids` asks `breach.standing`, as the horde's grid does). What the view does not show (`House.show`: lot off, roof off, floors over the one seen) is no longer in the destruction world, so no round or rocket meets a hidden pole, wire grid, roof or upper floor; it comes back when shown. Changing what is shown in an active house lays its object again, so the damage on it is undone. `HouseDestruction.view` is new.
+
+## 14.0.2
+
+### Patch Changes
+
+- 5aa022f: The water of a vessel is part of the vessel: the household assembly no longer makes a solid piece of each drawn water (the fountain's two sheets were 38 kg and 7 kg of "stone" that took shots and blasts as solid parts, the well's shaft and trough water the same); each water is drawn in the group of the piece that holds it, and `game-destruction-three` drains it (hides it, restored with the part) when that piece or a wall that holds it is lost or comes off the body. The fountain is cast concrete, not stone.
+- Updated dependencies [a4318d1]
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-destruction@0.44.3
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-urban@1.0.2
+  - @adatechnology/game-floorplan-structure@6.3.7
+  - @adatechnology/game-player@0.19.1
+  - @adatechnology/game-render-three@0.7.2
+  - @adatechnology/game-vegetation@0.3.2
+
+## 14.0.1
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [995c13a]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-player@0.19.0
+  - @adatechnology/game-destruction@0.44.1
+  - @adatechnology/game-floorplan-structure@6.3.6
+  - @adatechnology/game-render-three@0.7.1
+  - @adatechnology/game-urban@1.0.1
+  - @adatechnology/game-vegetation@0.3.1
+
 ## 14.0.0
 
 ### Major Changes

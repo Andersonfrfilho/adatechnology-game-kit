@@ -115,3 +115,19 @@ try {
 } finally {
   await opened.browser.close()
 }
+// the anatomical mannequin (spec 027): its prints in shots/mannequin, on a page of their own
+if (!process.env.SKIP_MANNEQUIN) await import('./mannequin.mjs')
+// the interactions between two mannequins: each interaction, two pairs, side, third and first person, in shots/interactions
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_INTERACTIONS) await import('./interactions.mjs')
+// the fighting guard and three blows of the mannequin (front, side, above; man, woman, child): shots/guarda
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GUARDA) await import('./guarda.mjs')
+// the ground clips (crouch, kneel, sit): the man, the woman and the child in each held posture, front, side and three quarters, in shots/ground
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GROUND) await import('./ground.mjs')
+// the mannequin's hair cuts: every cut of each body in shots/mannequin-hair, and the toe-touch with the hair falling
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_MANNEQUIN_HAIR) await import('./mannequin-hair.mjs')
+// the mannequin's face by sex and age: front, three quarters and side of a man, a woman and the child, bald, with hair and with the jaw open (shots/mannequin-face)
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_MANNEQUIN_FACE) await import('./mannequin-face.mjs')
+// the levels of the body (skin, translucent skin, bones of BodyParts3D): one sheet per level and body in shots/anatomy, front, side and back, at rest and walking
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ANATOMY) await import('./anatomy-levels.mjs')
+// the body groups of the mannequin area (heights, ages, fat, muscle): front and side prints of each group's row, walking and bent to the toes
+if (!process.env.SKIP_VARIACOES) await import('./variacoes.mjs')

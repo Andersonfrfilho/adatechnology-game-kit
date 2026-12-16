@@ -27,10 +27,14 @@ export interface StructurePart {
   assembly?: string
   /** A brick, block or log: the unit of a wall (`units` detail, log courses), not a piece of it. */
   unit?: true
-  /** Distance between repeated members (joists, ceiling joists). */
+  /** Distance between repeated members (joists, ceiling joists); on a wall, the most it runs between two of its pillars. */
   spacing?: number
   /** `plate` (timber top plate), `bond_beam` (masonry bond beam) or `ground_beam` (the masonry ground beam, viga baldrame, buried under a ground-floor wall). */
   beamKind?: 'plate' | 'bond_beam' | 'ground_beam'
+  /** A bored pile (broca) buried under a pillar of the lot's wall; `diameter` in metres (its box is the square round it). */
+  pile?: { diameter: number }
+  /** Longitudinal bars of a concrete member whose steel is set part by part (`diameter` in metres). */
+  bars?: { count: number; diameter: number }
   /** An exterior wall (it carries the bond beam and the pillars of confined masonry). */
   exterior?: true
   steps?: number
@@ -41,6 +45,11 @@ export interface StructurePart {
   liters?: number
   studs?: { spacing: number; section: string }
   pitch?: number
+  /**
+   * A patch of a pitched roof's covering: the plan axis its slope rises along, the way it rises (`1` towards growing u or v) and the pitch in degrees. The
+   * patch is then a slab of the covering laid on its row of the slope (its `y0`..`y1` span only that row), not a box from the eave to the ridge.
+   */
+  slope?: { axis: 'u' | 'v'; sign: 1 | -1; pitch: number }
   tent?: string
   form?: string
   /** Rooms a concrete slab covers (the rectangles of the storey it carries); the slab itself is their bounding box. `toDestructibleSpec` cuts the slab into panels over it. */
@@ -59,6 +68,8 @@ export interface Support {
   tears?: true
   /** Hit points of the joint (`JointSpec.strength`; default the kind's): a part set in the ground holds as its buried base does (`embedmentStrength`). */
   strength?: number
+  /** The part needs this support (`JointSpec.required`): it stands only while one support with each of its keys carries it (a rafter's `foot` and `head`). */
+  required?: string
 }
 
 export interface RoofPane {
@@ -319,6 +330,8 @@ export interface StructureOptions {
    * most every `spacing` metres, default `WALL_PILLAR_SPACING`). `false`: only the corner pillars. Default `true`.
    */
   wallPillars?: boolean | { spacing?: number }
+  /** The lot's masonry wall (and the base of its railing) as confined masonry, parts `lot_*`. Default `true`; the plans of the engine only with the option (`register`). */
+  lotWalls?: boolean
   /** A reinforced concrete ground beam (viga baldrame) under each ground-floor wall of a masonry house on strip footings (`GROUND_BEAM_DEPTH` deep). Default `true`. */
   groundBeams?: boolean
   /** The sections the Visor de casas 3D drew below the NBR 6118 minimum (16 cm balcony pillars), for the team's golden only. Default `false`. */

@@ -95,6 +95,7 @@ describe('flashbang fuse: a seeded range of 1.0 to 2.3 s from the lever (M84)', 
   it('the body explodes at the sampled fuse, and the successive throws of one weapon differ', () => {
     const weapon = arsenal.create('flashbang', { seed: 11 })
     const first = throwOf(weapon)
+    weapon.update(arsenal.rules.draw) // the next one of the stack is drawn before it can be thrown
     const second = throwOf(weapon)
     expect(fuseOf(first)).not.toBe(fuseOf(second))
     expect(detonationTime(arsenal.explosiveBody(first) as ExplosiveBody)).toBeCloseTo(fuseOf(first), 1)

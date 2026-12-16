@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unused-vars -- port of the team's closure: dead locals and shapes stay as delivered */
 import { markKitOrigin } from '@adatechnology/game-contracts';
+import type { GroundExcavation } from '@adatechnology/game-contracts';
 import { isMesh } from '@adatechnology/game-shapes-three';
 
 import { panelViewOf } from '../destruction/panels.js';
@@ -29,6 +30,7 @@ import { WALL_BOX, wallBehindOf, wallBoxExtent } from '../utilities/wall-box.js'
 import type { Aabb } from '../house/solids.js';
 
 import type * as THREE_NS from 'three';
+import { isLotPart } from '@adatechnology/game-floorplan-structure';
 import type { Outbuilding, Structure } from '@adatechnology/game-floorplan-structure';
 import type { ApartmentBuilding, BoxCollider, DoorLeaf, Eye, HouseInstance, HouseRecord, InteractionTarget, InteractivePiece, Kernel, KernelBuildBuild, KitTargetOptions, LightRequest, Rect, Shared } from '../kernel-types.js';
 import type { BuildOptions, Damageable, House, HouseFurnitureCollider, HouseInteractable, HousePart, HousePoint, HouseTargetOptions } from '../types.js';
@@ -58,20 +60,25 @@ function withLaidConduits(r: HouseRecord, stages: boolean): HouseRecord {
 }
 
 /** Radius of the runs in the walls when the part does not say: a 20 mm conduit, a 25 mm water pipe. */
-const RUN_RADIUS = { wall_conduit: 0.01, wall_pipe: 0.0125 } as const
+const RUN_RADIUS = { wall_conduit: 0.01, wall_pipe: 0.0125, gas_pipe: 0.0075 } as const
 
-/** The stretches of the conduits and the water pipes laid in the house that go plumb up or down (inside a wall), in plan: where its masonry gets a chase. */
+/** The stretches of the conduits, water pipes and sewer drains that go plumb up or down (inside a wall) and of the gas line, in plan: where the masonry gets a chase. */
 function embeddedRunsOf(house: THREE_NS.Object3D): EmbeddedRun[] {
   const out: EmbeddedRun[] = []
   house.traverse((o) => {
     const part = o.userData.part as string | undefined
-    if (part !== 'wall_conduit' && part !== 'wall_pipe') return
+    const drain = part === 'drain_pipe' && o.userData.embedded === true
+    const gas = part === 'gas_pipe'
+    if (part !== 'wall_conduit' && part !== 'wall_pipe' && !drain && !gas) return
+    const radius = drain ? (o.userData.bore as number) / 2 : RUN_RADIUS[part as keyof typeof RUN_RADIUS]
     // a conduit keeps its plan points [u, v, y]; a pipe its routes in the house's frame [u, y, v]
     const routes = part === 'wall_conduit' ? [((o.userData.points ?? []) as number[][]).map((p) => [p[0]!, p[2]!, p[1]!])] : ((o.userData.routes ?? []) as number[][][])
     for (const route of routes) for (let i = 0; i + 1 < route.length; i++) {
       const a = route[i]!, b = route[i + 1]!
-      if (Math.hypot(a[0]! - b[0]!, a[2]! - b[2]!) > 1e-3 || Math.abs(a[1]! - b[1]!) < 0.05) continue
-      out.push({ u: a[0]!, v: a[2]!, y0: Math.min(a[1]!, b[1]!), y1: Math.max(a[1]!, b[1]!), radius: RUN_RADIUS[part] });
+      // the gas line also runs level in the wall and goes through it
+      if (gas && Math.abs(a[1]! - b[1]!) < 1e-3) { out.push({ u: a[0]!, v: a[2]!, end: { u: b[0]!, v: b[2]! }, y0: a[1]! - radius, y1: a[1]! + radius, radius }); continue; }
+      if (Math.hypot(a[0]! - b[0]!, a[2]! - b[2]!) > 1e-3 || Math.abs(a[1]! - b[1]!) < (gas ? 1e-3 : 0.05)) continue
+      out.push({ u: a[0]!, v: a[2]!, y0: Math.min(a[1]!, b[1]!), y1: Math.max(a[1]!, b[1]!), radius });
     }
   });
   return out;
@@ -124,14 +131,20 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
         const opts: BuildOptions = options || {};
         const r = withLaidConduits(applyOutbuildings(r0), !!(opts.constructionStages || opts.constructionLevel != null)); // R43: the outbuilding (res.outbuildings) enters the plan the SDK draws as a room, walls, door, windows and items; res.r stays the original plan
         const t0 = performance.now();
+        // the lot's wall parts go into the world only where this renderer draws them: not in the Visor's scene, nor when the game brings its own wall (§12)
+        const planStructure = r0.structure as Structure | undefined;
+        const visorOptions = opts.gutters === 'visor' && opts.eave === 'visor' && opts.wallCorners === 'visor' && opts.ceilings === 'visor';
+        const houseStructure = planStructure && { ...planStructure, parts: planStructure.parts.filter((p) => !isLotPart(p)), supports: planStructure.supports.filter((s) => !s.part.startsWith('lot_')) };
+        const drawsLot = !opts.noPerimeter && !visorOptions && !!r0.lot;
+        const drawnStructure = drawsLot ? planStructure : houseStructure;
         const h: HouseInstance = { ctx: { mv: props, types: TYPES } as HouseInstance['ctx'], inter: newInteractiveState(), state: opts.state || newState(), mirrors: newMirrorState(), quality: opts.quality === 'game' || opts.quality === 'high' ? opts.quality : (cfg.quality === 'game' ? 'game' : 'high'), lodCurrent: 0, lodMin: 0 } as Omit<HouseInstance, 'houseGroup'> as HouseInstance; /* the groups come at the end of the build */
         enter(h);
         cursor.accs.clear(); LIGHTS.length = 0;
         const pr: NonNullable<BuildOptions['building']> & { showIt?: boolean } = opts.building || {};
         shared.ctx.r = r; shared.ctx.colors = r.colors as unknown as Record<string, number>; shared.ctx.cut = !!opts.cut; shared.ctx.night = !!opts.night; shared.ctx.labels = []; shared.ctx.colliders = []; shared.ctx.stairs = []; shared.ctx.noTerrain = opts.terrain === false; shared.ctx.noGroundSurfaces = opts.groundSurfaces === false; shared.ctx.serviceFrom = opts.serviceFrom ?? null;
         shared.ctx.roomById = {}; for (const c of r.rooms) shared.ctx.roomById[c.id] = c;
-        shared.ctx.pieces = new Map(); shared.ctx.pieceObjects = new Map(); shared.ctx.structureIndex = {}; for (const e of (r0.structure as Structure | undefined)?.parts || []) shared.ctx.structureIndex[e.id] = e; { const view = shared.ctx.panelView = panelViewOf(r0.structure as Structure | undefined, !!cfg.destruction); shared.ctx.panelsOf = new Map(); for (const id of view.replaced) delete shared.ctx.structureIndex[id]; for (const e of view.panels) { shared.ctx.structureIndex[e.id] = e; const l = shared.ctx.panelsOf.get(e.slab as string); if (l) l.push(e); else shared.ctx.panelsOf.set(e.slab as string, [e]); } } shared.ctx.panes = (r0.roof as { panes?: BuildContextPanes } | undefined)?.panes || []; shared.ctx.noPiece = false;
-        cursor.separate = opts.pieces === 'meshes'; cursor.pc = null; shared.ctx.showPillars = opts.pillars !== 'hidden'; shared.ctx.baseboardBand = opts.baseboard === 'band'; shared.ctx.fittedWindows = opts.windows !== 'visor'; shared.ctx.windowFrame = opts.windowFrame; shared.ctx.segmentLimits = { ...DEFAULT_SEGMENT_LIMITS, ...opts.segmentLimits }; shared.ctx.visorGutters = opts.gutters === 'visor'; shared.ctx.visorEave = opts.eave === 'visor'; shared.ctx.visorCorners = opts.wallCorners === 'visor'; shared.ctx.visorCeilings = opts.ceilings === 'visor'; shared.ctx.visorScene = shared.ctx.visorGutters && shared.ctx.visorEave && shared.ctx.visorCorners && shared.ctx.visorCeilings; shared.ctx.occupied = []; shared.ctx.floorFinishes = []; shared.ctx.paving = []; shared.ctx.baseboards = []; shared.ctx.blockLaid = undefined; shared.ctx.unitGround = undefined; shared.ctx.lotWalls = []; shared.ctx.wallBoxShifts = new Map(); shared.ctx.railBoxes = [];
+        shared.ctx.pieces = new Map(); shared.ctx.pieceObjects = new Map(); shared.ctx.structureIndex = {}; for (const e of houseStructure?.parts || []) shared.ctx.structureIndex[e.id] = e; shared.ctx.lotStructure = { parts: (drawsLot ? planStructure?.parts.filter(isLotPart) : undefined) ?? [], supports: planStructure?.supports ?? [] }; { const view = shared.ctx.panelView = panelViewOf(houseStructure, !!cfg.destruction); shared.ctx.panelsOf = new Map(); for (const id of view.replaced) delete shared.ctx.structureIndex[id]; for (const e of view.panels) { shared.ctx.structureIndex[e.id] = e; const l = shared.ctx.panelsOf.get(e.slab as string); if (l) l.push(e); else shared.ctx.panelsOf.set(e.slab as string, [e]); } } shared.ctx.panes = (r0.roof as { panes?: BuildContextPanes } | undefined)?.panes || []; shared.ctx.noPiece = false;
+        cursor.separate = opts.pieces === 'meshes'; cursor.pc = null; shared.ctx.showPillars = opts.pillars !== 'hidden'; shared.ctx.baseboardBand = opts.baseboard === 'band'; shared.ctx.fittedWindows = opts.windows !== 'visor'; shared.ctx.windowFrame = opts.windowFrame; shared.ctx.segmentLimits = { ...DEFAULT_SEGMENT_LIMITS, ...opts.segmentLimits }; shared.ctx.visorGutters = opts.gutters === 'visor'; shared.ctx.visorEave = opts.eave === 'visor'; shared.ctx.visorCorners = opts.wallCorners === 'visor'; shared.ctx.visorCeilings = opts.ceilings === 'visor'; shared.ctx.visorScene = shared.ctx.visorGutters && shared.ctx.visorEave && shared.ctx.visorCorners && shared.ctx.visorCeilings; shared.ctx.occupied = []; shared.ctx.slabOpenings = []; shared.ctx.floorFinishes = []; shared.ctx.paving = []; shared.ctx.baseboards = []; shared.ctx.blockLaid = undefined; shared.ctx.unitGround = undefined; shared.ctx.lotWalls = []; shared.ctx.drawnIn = new Map(); shared.ctx.wallBoxShifts = new Map(); shared.ctx.railBoxes = [];
         shared.ctx.apartment = r.template === 'apartment_modern'; shared.ctx.pa = Math.max(3, Math.min(20, pr.floors != null ? pr.floors : 5)); shared.ctx.pf = Math.max(1, Math.min(shared.ctx.pa, pr.floor != null ? pr.floor : 3)); shared.ctx.pu = Math.max(0, pr.unit != null ? pr.unit : 0);
         shared.ctx.showBuilding = shared.ctx.apartment && (pr.showIt == null ? true : !!pr.showIt);
         shared.ctx.limits = { x0: -2, z0: -2, x1: r.w + 2, z1: r.d + 2 };
@@ -164,8 +177,10 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
         }
         if (shared.ctx.iv) ivAssemble(shared.ctx.iv, gs);
         assembleInteractive(gs); linkDoorLeaves(); mailboxInteractive(); lidsInteractive(); walkInInteractive();
+        // the thin parts of a gate's opener cast no shadow: less drawing in the sun pass
+        for (const def of shared.inter.defs.values()) if (def.kind === 'linkage') def.outer?.traverse((o) => { o.castShadow = false; });
         if (cs) {
-          for (const def of shared.inter.defs.values()) { if (def.outer && !def.outer.userData.constructionStage) def.outer.userData.constructionStage = /^gate/.test(def.kind) ? 'perimeter' : 'furniture'; }
+          for (const def of shared.inter.defs.values()) { if (def.outer && !def.outer.userData.constructionStage) def.outer.userData.constructionStage = /^(gate|linkage)/.test(def.kind) ? 'perimeter' : 'furniture'; }
           for (const g of Object.values(gs)) for (const c of g.children) if (!c.userData.constructionStage) c.userData.constructionStage = 'furniture';
         }
         const root = markKitOrigin(new THREE.Group(), { owner: 'game-floorplan-three', kind: 'structure', id: r.template }), house = new THREE.Group(); root.name = 'house3d'; root.add(house); shared.mirrors.house = house;
@@ -200,7 +215,7 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
           parts[id] = { id, type: fo.type === 'steel' ? 'garage_door' : 'door', group: fo.gs[0] || null, groups: fo.gs, floor: fo.floor, damageable: dn, opens: (t: number) => { fo.open = t > 0.5; fo.t = t; fo.phase = null; if (fo.col) { fo.col.off = fo.open; colliderChanged(fo.col); } shared.doorState.set(fo.id, fo.open); applyLeaf(fo); invalidateShadow(); }, get t() { return fo.t; }, leaf: fo };
         }
         for (const def of shared.inter.defs.values()) {
-          if (!def.outer) continue; const cab = def.kind === 'swing' || def.kind === 'drawer', gate = /^gate/.test(def.kind);
+          if (!def.outer || def.kind === 'linkage') continue; const cab = def.kind === 'swing' || def.kind === 'drawer', gate = /^gate/.test(def.kind);
           const dn = cab ? tagDamage('wood') : gate ? tagDamage('metal') : null; if (dn) def.damageable = dn;
           mark(def.outer, def.name); parts[def.name] = { id: def.name, type: gate ? 'gate' : def.kind, group: def.outer, internal: def.inner, damageable: dn, opens: (t: number) => setOpen(def, t), get t() { return def.t; }, def };
         }
@@ -253,11 +268,11 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
         // the stage groups go up first: the roof's timber is pieces of the house (each stretch of it breaks where the hit lands), and the structure takes them in
         if (cs) {
           const bp = buildBlueprintStage(THREE, K.DOC as Document | null, r, rectsOf);
-          // the masonry is laid with the chases of the runs that go up and down inside it
-          const stGroups = buildStructuralStageGroups(THREE, r0.structure as Structure | undefined, (r.outbuildings || []) as readonly Outbuilding[], [...embeddedRunsOf(house), ...wallBoxRunsOf(r, shared.ctx.wallBoxShifts)], shared.ctx.blockLaid ?? []);
-          const instGroup = buildInstallationsStage(THREE, r, shared.ctx.gutterInfo?.drains ?? [], shared.ctx.paving ?? []);
+          // the installations first: the bed is laid round their trenches, the masonry with the chases of the runs inside it
+          const instGroup = buildInstallationsStage(THREE, { ...r, structure: houseStructure } as typeof r, shared.ctx.gutterInfo?.drains ?? [], shared.ctx.paving ?? []);
+          const stGroups = buildStructuralStageGroups(THREE, houseStructure, (r.outbuildings || []) as readonly Outbuilding[], [...embeddedRunsOf(house), ...wallBoxRunsOf(r, shared.ctx.wallBoxShifts)], shared.ctx.blockLaid ?? [], (instGroup.userData.excavations as readonly GroundExcavation[] | undefined)?.map((e) => e.rect), shared.ctx.slabOpenings);
           // (its rafters clear of the faces of the slabs' edges they pass, finished or bare (the roof goes on before the render), its timbers cut around the water tank standing in the attic and the gutters hung on the eaves)
-          const roofFraming = buildRoofFramingStage(THREE, shared.ctx.roofRects || [], undefined, [...(shared.ctx.occupied ?? []), ...bareBoxesOf(THREE, [stGroups.frame, stGroups.masonry])], [...atticKeepOut(THREE, house, Object.values(parts)), ...gutterKeepOut(shared.ctx.gutterInfo?.gutters ?? [])], (t) => { pieceRecord(t.id, ROOF_TIMBER_MATERIAL, null, { holdOn: t.kind === 'post' ? 'floor' : 'wall', holdReach: ROOF_TIMBER_REACH, holdJoint: 'nail', restsOn: t.rests, mass: t.mass, tags: ['roof_timber', t.kind], ...(t.chain.length ? { chain: t.chain } : {}) }); });
+          const roofFraming = buildRoofFramingStage(THREE, shared.ctx.roofRects || [], undefined, [...(shared.ctx.occupied ?? []), ...bareBoxesOf(THREE, [stGroups.frame, stGroups.masonry])], [...atticKeepOut(THREE, house, Object.values(parts)), ...gutterKeepOut(shared.ctx.gutterInfo?.gutters ?? [])], (t) => { pieceRecord(t.id, ROOF_TIMBER_MATERIAL, null, { holdOn: t.kind === 'post' ? 'floor' : 'wall', holdReach: ROOF_TIMBER_REACH, holdJoint: 'nail', restsOn: t.rests, mass: t.mass, tags: ['roof_timber', t.kind], ...(t.chain.length ? { chain: t.chain } : {}), ...(t.bar ? { bar: t.bar } : {}) }); });
           const yardBoxes = instGroup.userData.yardBoxes as THREE_NS.Group | undefined; // a plan with no drains digs no sewer
           for (const sg of [bp, stGroups.foundation, stGroups.starterBars, stGroups.frame, stGroups.masonry, instGroup, ...(yardBoxes ? [yardBoxes] : []), roofFraming]) {
             gs[sg.name] = sg;
@@ -265,7 +280,7 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
           }
         }
         markGroups(r, root, parts);
-        const structure = assembleStructure(r0, root), destruction = createHouseDestruction(root, house, structure, parts, colliders, water); h.destruction = destruction; shared.ctx.posePiece = (id: string) => destruction.pose(id); destruction.breach.setLod(h.lodCurrent);
+        const structure = assembleStructure({ ...r0, structure: drawnStructure } as typeof r0, root), destruction = createHouseDestruction(root, house, structure, parts, colliders, water); h.destruction = destruction; shared.ctx.posePiece = (id: string) => destruction.pose(id); destruction.breach.setLod(h.lodCurrent);
         if (cs) {
           currentConstructionLevel = applyConstructionLevel(house, opts.constructionLevel ?? CONSTRUCTION_LEVEL_MAX);
           partStages = partStagesOf(house);
@@ -322,6 +337,7 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
           },
           show(options?: { floor?: number; cut?: boolean; lot?: boolean }) { // visibility per floor: {floor: -1 all, cut: bool, lot: bool}
             enter(h); const o = options || {}; const rr = shared.ctx.r, nA = rr.floors.length, a = o.floor == null ? -1 : o.floor, sel = a >= nA ? -1 : a, cut = !!o.cut;
+            const hidden = new Set<THREE_NS.Group>();
             for (const [k, g] of Object.entries(gs)) {
               if (k.startsWith('stage:')) continue;
               let v = true;
@@ -331,7 +347,9 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
               else if (k === 'attic_tank') v = (cut || sel >= 0) && (sel < 0 || nA - 1 <= sel); // attic water tank: only with the roof cut
               else if (k === 'lot') v = o.lot == null ? true : !!o.lot;
               g.visible = v;
+              if (!v) hidden.add(g);
             }
+            destruction.view(hidden);
             if (cs && currentConstructionLevel < CONSTRUCTION_LEVEL_MAX) {
               stageOptsNow = { roofLayer: !cut && sel < 0, lotLayer: o.lot !== false };
               applyConstructionLevel(house, currentConstructionLevel, stageOptsNow);

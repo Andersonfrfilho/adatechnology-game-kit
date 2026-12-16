@@ -1,0 +1,964 @@
+import type { BodyAnimation } from '../animation-catalogue'
+import { compileSequence, samplePose } from '../demo-sequences'
+import type { CompiledSequence, SequenceKey } from '../demo-sequences'
+import { createPose, createPosedSkeleton, poseSkeleton } from '../skeleton'
+import type { PosedSkeleton, Skeleton } from '../skeleton'
+import type { BodyInteraction, HandSide, InteractionContact, MeetContact, PhaseWindow, PlaceContact, AimContact } from './contract'
+import { createReachSolver } from './reach'
+import type { ReachPoint, ReachSolver } from './reach'
+import { PROFILE_BIN, PROFILE_BINS, backPoint, bodyShellOf, depthIn, frontProfile, touchingDistance } from './shell'
+import type { BodyShell } from './shell'
+
+/** Where a participant stands: its own axis at (x, z) on the floor, turned `yaw` radians about the vertical (three.js `rotation.y`: yaw 0 looks to +z). */
+export type Placement = { readonly x: number; readonly z: number; readonly yaw: number }
+
+/**
+ * `count` bodies on a ring, each facing its centre, the facing ones `distance` apart (Kendon's F-formation: the bodies around a shared space). Two bodies stand on the z axis,
+ * the first at -distance/2 looking to +z, the second at +distance/2 looking back.
+ */
+export function ringPlacements(count: number, distance: number): Placement[] {
+  // the radius that puts two bodies across the ring `distance` apart; for more, neighbours on the ring are the ones `distance` apart
+  const radius = count <= 2 ? distance / 2 : distance / (2 * Math.sin(Math.PI / count))
+  return Array.from({ length: count }, (_, i) => {
+    const phi = Math.PI + (2 * Math.PI * i) / count
+    return { x: radius * Math.sin(phi) + 0, z: radius * Math.cos(phi), yaw: phi + Math.PI }
+  })
+}
+
+/** A point in the world from the body's own frame (in place, `out[o..o+2]`). */
+export const placeToWorld = (p: Placement, x: number, y: number, z: number, out: Float64Array, o = 0): void => {
+  const c = Math.cos(p.yaw)
+  const s = Math.sin(p.yaw)
+  out[o] = p.x + x * c + z * s
+  out[o + 1] = y
+  out[o + 2] = p.z - x * s + z * c
+}
+/** A point of the world in the body's own frame. */
+export const worldToPlace = (p: Placement, x: number, y: number, z: number, out: Float64Array, o = 0): void => {
+  const c = Math.cos(p.yaw)
+  const s = Math.sin(p.yaw)
+  const dx = x - p.x
+  const dz = z - p.z
+  out[o] = dx * c - dz * s
+  out[o + 1] = y
+  out[o + 2] = dx * s + dz * c
+}
+/** A direction of the world in the body's own frame. */
+const directionToPlace = (p: Placement, x: number, y: number, z: number, out: Float64Array, o = 0): void => {
+  const c = Math.cos(p.yaw)
+  const s = Math.sin(p.yaw)
+  out[o] = x * c - z * s
+  out[o + 1] = y
+  out[o + 2] = x * s + z * c
+}
+const directionToWorld = (p: Placement, x: number, y: number, z: number, out: Float64Array, o = 0): void => {
+  const c = Math.cos(p.yaw)
+  const s = Math.sin(p.yaw)
+  out[o] = x * c + z * s
+  out[o + 1] = y
+  out[o + 2] = -x * s + z * c
+}
+
+// ---- the hand: three points that fix where it is and how it is turned --------------------------------------------------------------------------------------------------
+
+/** The points of one hand, carried by the wrist: the palm centre, the knuckle of the middle finger and a point 5 cm out of the palm along its normal. */
+export const HAND_POINTS = 3
+const NORMAL_OUT = 0.05
+export type HandGeometry = {
+  /** Reference positions of the palm centre, the knuckle and the normal point. */
+  readonly palm: readonly [number, number, number]
+  readonly knuckle: readonly [number, number, number]
+  readonly normal: readonly [number, number, number]
+  readonly thickness: number
+}
+const sideLetter = (side: HandSide): 'L' | 'R' => (side === 'left' ? 'L' : 'R')
+/** The palm faces the thigh in the reference pose: toward +x for the right hand (the body's left), -x for the left. */
+const palmFacing = (side: HandSide): number => (side === 'right' ? 1 : -1)
+
+export const handGeometryOf = (skeleton: Skeleton, side: HandSide): HandGeometry => {
+  const s = sideLetter(side)
+  const ref = (id: string): [number, number, number] => {
+    const i = skeleton.index.get(id)!
+    return [skeleton.reference[i * 3]!, skeleton.reference[i * 3 + 1]!, skeleton.reference[i * 3 + 2]!]
+  }
+  const wrist = ref(`wrist${s}`)
+  const knuckle = ref(`middleMCP${s}`)
+  const palm: [number, number, number] = [(wrist[0] + knuckle[0]) / 2, (wrist[1] + knuckle[1]) / 2, (wrist[2] + knuckle[2]) / 2]
+  return { palm, knuckle, normal: [palm[0] + palmFacing(side) * NORMAL_OUT, palm[1], palm[2]], thickness: skeleton.measures.sections.hand.thickness }
+}
+
+const V = new Float64Array(9)
+/**
+ * The three target points (into `out` from `o`) of a hand whose palm centre is at `palm`, whose fingers point along `fingers` and whose palm faces along `facing` (both in
+ * the body's frame, not necessarily unit): the reference hand turned by the rotation that takes its own fingers and palm normal there.
+ */
+export function handTargets(hand: HandGeometry, side: HandSide, palm: ArrayLike<number>, fingers: ArrayLike<number>, facing: ArrayLike<number>, out: Float64Array, o: number): void {
+  // reference frame: fingers (palm to knuckle), normal, and their cross
+  let fx = hand.knuckle[0] - hand.palm[0], fy = hand.knuckle[1] - hand.palm[1], fz = hand.knuckle[2] - hand.palm[2]
+  let l = Math.hypot(fx, fy, fz)
+  fx /= l; fy /= l; fz /= l
+  let nx = palmFacing(side), ny = 0, nz = 0
+  let d = nx * fx + ny * fy + nz * fz
+  nx -= d * fx; ny -= d * fy; nz -= d * fz
+  l = Math.hypot(nx, ny, nz)
+  nx /= l; ny /= l; nz /= l
+  const tx = fy * nz - fz * ny, ty = fz * nx - fx * nz, tz = fx * ny - fy * nx
+  // target frame
+  let gx = fingers[0]!, gy = fingers[1]!, gz = fingers[2]!
+  l = Math.hypot(gx, gy, gz)
+  gx /= l; gy /= l; gz /= l
+  let mx = facing[0]!, my = facing[1]!, mz = facing[2]!
+  d = mx * gx + my * gy + mz * gz
+  mx -= d * gx; my -= d * gy; mz -= d * gz
+  l = Math.hypot(mx, my, mz)
+  mx /= l; my /= l; mz /= l
+  const ux = gy * mz - gz * my, uy = gz * mx - gx * mz, uz = gx * my - gy * mx
+  V[0] = palm[0]!; V[1] = palm[1]!; V[2] = palm[2]!
+  const turn = (vx: number, vy: number, vz: number, k: number): void => {
+    const a = vx * fx + vy * fy + vz * fz
+    const b = vx * nx + vy * ny + vz * nz
+    const c = vx * tx + vy * ty + vz * tz
+    out[o + k * 3] = palm[0]! + a * gx + b * mx + c * ux
+    out[o + k * 3 + 1] = palm[1]! + a * gy + b * my + c * uy
+    out[o + k * 3 + 2] = palm[2]! + a * gz + b * mz + c * uz
+  }
+  turn(0, 0, 0, 0)
+  turn(hand.knuckle[0] - hand.palm[0], hand.knuckle[1] - hand.palm[1], hand.knuckle[2] - hand.palm[2], 1)
+  turn(hand.normal[0] - hand.palm[0], hand.normal[1] - hand.palm[1], hand.normal[2] - hand.palm[2], 2)
+}
+
+// ---- the participants ---------------------------------------------------------------------------------------------------------------------------------------------------
+
+/** One body of a staged interaction and what the staging and the check read from it. */
+export type Participant = {
+  readonly skeleton: Skeleton
+  readonly shell: BodyShell
+  readonly placement: Placement
+  readonly hands: Readonly<Record<HandSide, HandGeometry>>
+  /** The reach points of the solver: the three points of the right hand, of the left hand, then the elbow, the forearm's middle and the middle fingertip of each side, then the thumbs' bases and knuckles. */
+  readonly points: readonly ReachPoint[]
+  /** The skin's radius around each reach point (half the palm's thickness, the forearm's, a finger's), metres: what keeps out of a partner is the skin, not the centre line. */
+  readonly radii: Float64Array
+}
+const TORSO_AND_HEAD = { torso: true, head: true } as const
+const ALL_PARTS = { torso: true, head: true, arms: true } as const
+/** Iterations of a contact solve at one sample (warm started from the sample before). */
+const SOLVE_ITERATIONS = 30
+/** The skin of a reaching arm keeps this far off a partner it goes around, metres (declared: a sleeve's breadth, so a drawn arm never grazes into the drawn back). */
+const AVOID_MARGIN = 0.005
+
+const radiiOf = (skeleton: Skeleton): Float64Array => {
+  const s = skeleton.measures.sections
+  const hand = s.hand.thickness / 2
+  const half = (c: { readonly breadth: number; readonly depth: number }): number => Math.max(c.breadth, c.depth) / 2
+  // the points' order of `pointsOf`: palm, knuckle, normal point (right, then left), then elbow, forearm middle, fingertip (right, then left), then the thumbs' bases, then their knuckles, then the wrist and the index and little knuckles (right, then left)
+  return Float64Array.from([hand, hand, 0, hand, hand, 0, half(s.upperArm.distal), half(s.forearm.mid), s.hand.fingerBreadth / 2, half(s.upperArm.distal), half(s.forearm.mid), s.hand.fingerBreadth / 2, s.hand.thumbBreadth / 2, s.hand.thumbBreadth / 2, s.hand.thumbBreadth / 2, s.hand.thumbBreadth / 2, hand, s.hand.fingerBreadth / 2, s.hand.fingerBreadth / 2, hand, s.hand.fingerBreadth / 2, s.hand.fingerBreadth / 2])
+}
+
+const smooth = (u: number): number => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u))
+/** How much a contact's target holds at `t`: 0 before `reach` and after `end`, 1 from `hold` to `release`, eased between. */
+export const weightOf = (w: PhaseWindow, t: number): number => (t <= w.reach || t >= w.end ? 0 : t < w.hold ? smooth((t - w.reach) / (w.hold - w.reach)) : t <= w.release ? 1 : 1 - smooth((t - w.release) / (w.end - w.release)))
+
+const pointsOf = (skeleton: Skeleton): ReachPoint[] => {
+  const ref = (id: string): [number, number, number] => {
+    const i = skeleton.index.get(id)!
+    return [skeleton.reference[i * 3]!, skeleton.reference[i * 3 + 1]!, skeleton.reference[i * 3 + 2]!]
+  }
+  const points: ReachPoint[] = []
+  for (const side of ['right', 'left'] as const) {
+    const hand = handGeometryOf(skeleton, side)
+    const s = sideLetter(side)
+    points.push({ joint: `wrist${s}`, at: hand.palm }, { joint: `wrist${s}`, at: hand.knuckle }, { joint: `wrist${s}`, at: hand.normal })
+  }
+  for (const s of ['R', 'L'] as const) {
+    const elbow = ref(`elbow${s}`)
+    const wrist = ref(`wrist${s}`)
+    const tip = skeleton.index.get(`middleDIP${s}`)!
+    points.push(
+      { joint: `elbow${s}`, at: elbow },
+      { joint: `forearm${s}`, at: [(elbow[0] + wrist[0]) / 2, (elbow[1] + wrist[1]) / 2, (elbow[2] + wrist[2]) / 2] },
+      { joint: `middleDIP${s}`, at: [skeleton.reference[tip * 3]! + skeleton.endOffset[tip * 3]!, skeleton.reference[tip * 3 + 1]! + skeleton.endOffset[tip * 3 + 1]!, skeleton.reference[tip * 3 + 2]! + skeleton.endOffset[tip * 3 + 2]!] },
+    )
+  }
+  // the base of each thumb (right, then left): the hand's widest point off the palm's line
+  for (const s of ['R', 'L'] as const) points.push({ joint: `thumbCMC${s}`, at: ref(`thumbCMC${s}`) })
+  // and the knuckle of each thumb: in a grip it lies across the partner's hand, and the fingers' fit cannot lift it off when its base is in
+  for (const s of ['R', 'L'] as const) points.push({ joint: `thumbMCP${s}`, at: ref(`thumbMCP${s}`) })
+  // and the hand's breadth: the wrist and the knuckles of the index and the little finger (a hand is a plate, not the line through its middle: its edges sweep round a partner too)
+  for (const s of ['R', 'L'] as const) points.push({ joint: `wrist${s}`, at: ref(`wrist${s}`) }, { joint: `indexMCP${s}`, at: ref(`indexMCP${s}`) }, { joint: `littleMCP${s}`, at: ref(`littleMCP${s}`) })
+  return points
+}
+/** Index of the first point of a hand in `Participant.points`. */
+export const handPoint = (side: HandSide): number => (side === 'right' ? 0 : HAND_POINTS)
+const ARM_POINTS: Readonly<Record<HandSide, readonly number[]>> = { right: [0, 1, 6, 7, 8, 12, 14, 16, 17, 18], left: [3, 4, 9, 10, 11, 13, 15, 19, 20, 21] }
+const ARM_SLOTS = (s: 'L' | 'R'): string[] => [`clavicle${s}.elevation`, `clavicle${s}.protraction`, `shoulder${s}.flexion`, `shoulder${s}.abduction`, `shoulder${s}.internalRotation`, `elbow${s}.flexion`, `forearm${s}.pronation`, `wrist${s}.flexion`, `wrist${s}.radialDeviation`]
+/** The trunk's posture is the gesture's (a body bends to a child in its own keys): the arms alone reach, so a solve never leans a trunk into the partner. */
+const TRUNK_SLOTS: readonly string[] = []
+
+// ---- the targets: where each contact puts a hand, read from the partner's posed body --------------------------------------------------------------------------------------
+
+const W = new Float64Array(6)
+const T = new Float64Array(9)
+
+/** The target points of the hand of `contact` held by participant `who` at `t`, in that participant's frame, from the posed bodies of all; false when the contact has no hand of `who`. */
+export function contactTargets(contact: InteractionContact, who: number, t: number, all: readonly Participant[], posed: readonly PosedSkeleton[], out: Float64Array, o: number): HandSide | null {
+  if (contact.kind === 'meet') return meetTargets(contact, who, t, all, out, o)
+  if (contact.kind === 'place') return contact.who === who ? placeTargets(contact, t, all, posed, out, o) : null
+  return contact.who === who ? aimTargets(contact, t, all, out, o) : null
+}
+
+/** The height a meet contact's hands meet at: between the two bodies' elbow joints at rest (read on the skeleton, not from the measures), plus the contact's lift. */
+/** Shoulder to fingertip, metres. */
+const armOf = (p: Participant): number => p.skeleton.measures.upperArm + p.skeleton.measures.forearm + p.skeleton.measures.handLength
+
+export const meetHeightOf = (contact: MeetContact, all: readonly Participant[]): number => {
+  const elbow = (p: Participant): number => p.skeleton.reference[p.skeleton.index.get('elbowR')! * 3 + 1]!
+  // between the two elbows, each body's share of the way in proportion to its arm, as along the floor (`meetTargets`): the shorter arm reaches less of the height too
+  const a = all[contact.who[0]]!
+  const b = all[contact.who[1]]!
+  const share = armOf(a) / (armOf(a) + armOf(b))
+  return elbow(a) + share * (elbow(b) - elbow(a)) + contact.lift
+}
+
+const meetTargets = (contact: MeetContact, who: number, t: number, all: readonly Participant[], out: Float64Array, o: number): HandSide | null => {
+  const k = contact.who.indexOf(who)
+  if (k < 0) return null
+  const self = all[who]!
+  const other = all[contact.who[1 - k]!]!
+  const side = contact.hands[k]!
+  const hand = self.hands[side]
+  let y = meetHeightOf(contact, all)
+  if (contact.pump && t > contact.window.hold && t < contact.window.release) y += contact.pump.amplitude * Math.sin((2 * Math.PI * (t - contact.window.hold)) / contact.pump.period)
+  // the meeting point between the two axes, each body's share of the way in proportion to its arm (a child's short arm reaches less of it than an adult's), in this body's
+  // frame; the fingers point at the partner, the palm faces the other palm
+  const share = armOf(self) / (armOf(self) + armOf(other))
+  worldToPlace(self.placement, self.placement.x + share * (other.placement.x - self.placement.x), y, self.placement.z + share * (other.placement.z - self.placement.z), W, 0)
+  worldToPlace(self.placement, other.placement.x, 0, other.placement.z, W, 3)
+  const l = Math.hypot(W[3]!, W[5]!)
+  const hx = W[3]! / l, hz = W[5]! / l
+  // up x fingers is the body's left of the fingers: the right palm faces it, the left palm the other way
+  const nx = palmFacing(side) * hz, nz = -palmFacing(side) * hx
+  // the fingers toward the partner, tilted down; the webs meet at the meeting point, so the palm centre is behind it along the hand by most of the palm's half length
+  const tilt = (contact.tilt * Math.PI) / 180
+  const fx = hx * Math.cos(tilt), fy = -Math.sin(tilt), fz = hz * Math.cos(tilt)
+  const back = 0.75 * Math.hypot(hand.knuckle[0] - hand.palm[0], hand.knuckle[1] - hand.palm[1], hand.knuckle[2] - hand.palm[2])
+  const half = hand.thickness / 2
+  T[0] = W[0]! - nx * half - fx * back
+  T[1] = y - fy * back
+  T[2] = W[2]! - nz * half - fz * back
+  T[3] = fx
+  T[4] = fy
+  T[5] = fz
+  T[6] = nx
+  T[7] = 0
+  T[8] = nz
+  handTargets(hand, side, T.subarray(0, 3), T.subarray(3, 6), T.subarray(6, 9), out, o)
+  return side
+}
+
+/** Where on the partner's back a place contact's hand rests (S11 for `overUnder`, see `PlaceContact`). */
+export const levelOf = (contact: PlaceContact, all: readonly { readonly skeleton: Skeleton }[]): 'upper' | 'middle' | 'shoulders' | 'waist' => {
+  if (contact.level !== 'overUnder') return contact.level
+  const self = all[contact.who]!.skeleton.measures.shoulderHeight
+  const on = all[contact.on]!.skeleton.measures.shoulderHeight
+  // far apart in height the embrace is neck-waist (S11): the taller's arms over the shorter's shoulders, the shorter's around the taller's waist; near in height it is
+  // criss-cross (S11): each body's right arm over the partner's left shoulder onto the upper back, its left arm under the partner's right arm onto the lower ribs, so the
+  // arm that goes over always meets one that goes under
+  if (Math.abs(self - on) >= NECK_WAIST_FROM) return self > on ? 'shoulders' : 'waist'
+  return contact.hand === 'right' ? 'upper' : 'middle'
+}
+/** The back height of a place contact on body `on`, the reference height of a level of its torso (`backPoint` poses it with the spine that carries it). */
+export const placeHeightOf = (contact: PlaceContact, all: readonly Participant[]): number => {
+  const torso = all[contact.on]!.skeleton.measures.sections.torso
+  const level = levelOf(contact, all)
+  return level === 'upper' ? torso.chest.height + 0.5 * (torso.shoulders.height - torso.chest.height)
+    : level === 'shoulders' ? torso.chest.height + NECK_WAIST_HIGH * (torso.shoulders.height - torso.chest.height)
+    : level === 'waist' ? torso.waist.height
+    : torso.underbust.height
+}
+/**
+ * The difference of shoulder heights from which an embrace is neck-waist rather than the arms at near heights, metres (declared estimate: S11 describes the two styles, not the
+ * height at which people pick one), and how high between the chest and the shoulders the taller one's hands rest in it (declared: the top of the shoulder blades).
+ */
+const NECK_WAIST_FROM = 0.15
+const NECK_WAIST_HIGH = 0.85
+
+/** A hand on a back goes around the partner no farther than this share of the arm's length, along the partner's side (declared: the arm bent around it, never straight). */
+const AROUND_REACH = 0.85
+const A = new Float64Array(6)
+/**
+ * How far from the spine (a share of the back's half breadth) a hand of a place contact rests: the declared `across`, or nearer the partner's side when the arm is too short to
+ * reach so far around (a broad partner, a short arm). Read on the two bodies standing at rest at their places, so the staging and the check agree on it.
+ */
+export const acrossOf = (contact: PlaceContact, all: readonly Participant[], posed?: readonly PosedSkeleton[]): number => {
+  const self = all[contact.who]!
+  const on = all[contact.on]!
+  const m = self.skeleton.measures
+  const reach = AROUND_REACH * (m.upperArm + m.forearm + m.handLength / 2)
+  if (posed) return acrossPosed(contact, all, posed, reach)
+  const shoulder = self.skeleton.index.get(`shoulder${sideLetter(contact.hand)}`)!
+  const ref = self.skeleton.reference
+  placeToWorld(self.placement, ref[shoulder * 3]!, ref[shoulder * 3 + 1]!, ref[shoulder * 3 + 2]!, A, 0)
+  worldToPlace(on.placement, A[0]!, A[1]!, A[2]!, A, 3)
+  const height = placeHeightOf(contact, all)
+  const level = on.skeleton.measures.sections.torso
+  // the partner's back at that height, at rest: the torso level nearest it
+  let nearest = level.chest
+  for (const id of ['shoulders', 'chest', 'underbust', 'waist', 'iliacCrest'] as const) if (Math.abs(level[id].height - height) < Math.abs(nearest.height - height)) nearest = level[id]
+  const a = nearest.breadth / 2
+  const b = nearest.depth / 2
+  const cz = (nearest.front - nearest.back) / 2
+  // the arm goes to the partner's side (across 1, the ellipse's widest point) and around the back along it: the path is the straight line to the side plus the arc from there
+  const sideX = Math.sign(A[3]!) * a
+  const toSide = Math.hypot(A[3]! - sideX, A[4]! - height, A[5]! - cz)
+  const pointAt = (across: number): [number, number] => [Math.sign(A[3]!) * across * a, cz - b * Math.sqrt(Math.max(0, 1 - across * across))]
+  for (let across = contact.across; across < 1; across += 0.05) {
+    let arc = 0
+    let [px, pz] = pointAt(across)
+    for (let k = across + 0.01; k <= 1.0001; k += 0.01) {
+      const [qx, qz] = pointAt(Math.min(1, k))
+      arc += Math.hypot(qx - px, qz - pz)
+      px = qx
+      pz = qz
+    }
+    if (toSide + arc <= reach) return across
+  }
+  return 1
+}
+
+const ACROSS_W = new Float64Array(12)
+/**
+ * `acrossOf` on the two bodies as posed (the partner bent to the other, the shoulder where the gesture put it): the path of the hand is the straight line from the shoulder to
+ * the partner's side at the contact's height and the arc of the posed back from there, in steps of a twentieth of the half breadth.
+ */
+const acrossPosed = (contact: PlaceContact, all: readonly Participant[], posed: readonly PosedSkeleton[], reach: number): number => {
+  const self = all[contact.who]!
+  const on = all[contact.on]!
+  const shoulder = self.skeleton.index.get(`shoulder${sideLetter(contact.hand)}`)!
+  const p = posed[contact.who]!.position
+  placeToWorld(self.placement, p[shoulder * 3]!, p[shoulder * 3 + 1]!, p[shoulder * 3 + 2]!, ACROSS_W, 0)
+  worldToPlace(on.placement, ACROSS_W[0]!, ACROSS_W[1]!, ACROSS_W[2]!, ACROSS_W, 0)
+  const sign = Math.sign(ACROSS_W[0]!) || 1
+  const height = placeHeightOf(contact, all)
+  backPoint(on.shell, posed[contact.on]!, height, sign, ACROSS_W.subarray(3, 9))
+  let path = Math.hypot(ACROSS_W[0]! - ACROSS_W[3]!, ACROSS_W[1]! - ACROSS_W[4]!, ACROSS_W[2]! - ACROSS_W[5]!)
+  let px = ACROSS_W[3]!, py = ACROSS_W[4]!, pz = ACROSS_W[5]!
+  let best = 1
+  for (let k = 19; k >= 0; k--) {
+    const across = Math.max(contact.across, k / 20)
+    backPoint(on.shell, posed[contact.on]!, height, sign * across, ACROSS_W.subarray(6, 12))
+    path += Math.hypot(ACROSS_W[6]! - px, ACROSS_W[7]! - py, ACROSS_W[8]! - pz)
+    px = ACROSS_W[6]!
+    py = ACROSS_W[7]!
+    pz = ACROSS_W[8]!
+    if (path > reach) break
+    best = across
+    if (across <= contact.across) break
+  }
+  return best
+}
+
+const VIA = new Float64Array(6)
+const VIA_FRAME = new Float64Array(6)
+const VIA_POINTS = new Float64Array(9)
+/** Whether the waypoint is over the partner's shoulder (`[0]` 1): there the palm faces down and the fingers point out along the shoulder; beside the partner they point on. */
+const VIA_OVER = new Uint8Array(1)
+/** How far outside the partner's side the hand passes on its way around, metres (declared: a forearm's breadth and a margin). */
+const AROUND_CLEAR = 0.08
+/** How far off the back a hand of a place contact comes before it lands flat on it and after it lifts off, metres (declared: the fingers clear the back's curve). */
+const PLACE_LIFT = 0.05
+/** Where across the shoulders' level an arm that goes over the partner's shoulder passes, a share of the half breadth (declared: over the shoulder blade, inside the deltoid). */
+const OVER_ACROSS = 0.7
+/**
+ * Where the palm of a place contact's hand passes on its way to the back: beside the partner's side at the contact's height, `AROUND_CLEAR` out, in the hand's body frame (`out[0..2]`).
+ * True for a place contact (always).
+ */
+const aroundOf = (contact: PlaceContact, all: readonly Participant[], posed: readonly PosedSkeleton[], out: Float64Array): boolean => {
+  const self = all[contact.who]!
+  const on = all[contact.on]!
+  directionToWorld(self.placement, -palmFacing(contact.hand), 0, 0, W, 0)
+  directionToPlace(on.placement, W[0]!, 0, W[2]!, W, 3)
+  const level = levelOf(contact, all)
+  VIA_OVER[0] = 0
+  if (level === 'upper' || level === 'shoulders') {
+    // an arm that goes over the partner's shoulder comes and goes over it, above the shoulder on that side (never through the partner's arm under it at the side)
+    // and behind its top: the back at the shoulders' level toward that side, out of it and up by the upper arm's half breadth and the clearance
+    const torso = on.skeleton.measures.sections.torso
+    const above = on.skeleton.measures.sections.upperArm.proximal.breadth / 2 + AROUND_CLEAR
+    backPoint(on.shell, posed[contact.on]!, torso.shoulders.height, Math.sign(W[3]!) * OVER_ACROSS, out)
+    out[0] = out[0]! + out[3]! * AROUND_CLEAR
+    out[1] = out[1]! + above
+    out[2] = out[2]! + out[5]! * AROUND_CLEAR
+    out[3] = Math.sign(W[3]!)
+    out[4] = 0
+    out[5] = 0
+    VIA_OVER[0] = 1
+    placeToWorld(on.placement, out[0]!, out[1]!, out[2]!, W, 0)
+  } else {
+    backPoint(on.shell, posed[contact.on]!, placeHeightOf(contact, all), Math.sign(W[3]!), out)
+    placeToWorld(on.placement, out[0]! + out[3]! * AROUND_CLEAR, out[1]! + out[4]! * AROUND_CLEAR, out[2]! + out[5]! * AROUND_CLEAR, W, 0)
+  }
+  // the side's outward normal, into this body's frame (`out[3..5]`)
+  directionToWorld(on.placement, out[3]!, out[4]!, out[5]!, W, 3)
+  worldToPlace(self.placement, W[0]!, W[1]!, W[2]!, out, 0)
+  directionToPlace(self.placement, W[3]!, W[4]!, W[5]!, out, 3)
+  return true
+}
+
+const placeTargets = (contact: PlaceContact, _t: number, all: readonly Participant[], posed: readonly PosedSkeleton[], out: Float64Array, o: number): HandSide => {
+  const self = all[contact.who]!
+  const on = all[contact.on]!
+  const side = contact.hand
+  const hand = self.hands[side]
+  // which side of the partner's back this hand lands on: the hand's own side (its body's x, outward) seen from the partner
+  directionToWorld(self.placement, -palmFacing(side), 0, 0, W, 0)
+  directionToPlace(on.placement, W[0]!, 0, W[2]!, W, 3)
+  const across = Math.sign(W[3]!) * acrossOf(contact, all, posed)
+  backPoint(on.shell, posed[contact.on]!, placeHeightOf(contact, all), across, W)
+  // into the world, then into this body's frame: the palm a half thickness out of the back, facing into it
+  const P = new Float64Array(3)
+  placeToWorld(on.placement, W[0]!, W[1]!, W[2]!, P, 0)
+  worldToPlace(self.placement, P[0]!, P[1]!, P[2]!, P, 0)
+  directionToWorld(on.placement, W[3]!, W[4]!, W[5]!, T, 6)
+  directionToPlace(self.placement, T[6]!, T[7]!, T[8]!, T, 6)
+  // the palm's skin just past the margin the arm keeps off the partner
+  const half = hand.thickness / 2 + AVOID_MARGIN + 0.001
+  T[0] = P[0]! + T[6]! * half
+  T[1] = P[1]! + T[7]! * half
+  T[2] = P[2]! + T[8]! * half
+  // the fingers toward the spine, along the back: the partner's axis at that height, less its part along the normal
+  placeToWorld(on.placement, 0, T[1]!, 0, W, 0)
+  worldToPlace(self.placement, W[0]!, W[1]!, W[2]!, W, 0)
+  let gx = W[0]! - T[0]!, gy = 0.15 * Math.hypot(W[0]! - T[0]!, W[2]! - T[2]!), gz = W[2]! - T[2]!
+  const d = gx * T[6]! + gy * T[7]! + gz * T[8]!
+  gx -= d * T[6]!
+  gy -= d * T[7]!
+  gz -= d * T[8]!
+  T[3] = gx
+  T[4] = gy
+  T[5] = gz
+  // the palm faces into the back
+  T[6] = -T[6]!
+  T[7] = -T[7]!
+  T[8] = -T[8]!
+  handTargets(hand, side, T.subarray(0, 3), T.subarray(3, 6), T.subarray(6, 9), out, o)
+  return side
+}
+
+const aimTargets = (contact: AimContact, t: number, all: readonly Participant[], out: Float64Array, o: number): HandSide => {
+  const self = all[contact.who]!
+  const side = contact.hand
+  const hand = self.hands[side]
+  const m = self.skeleton.measures
+  const shoulder = self.skeleton.index.get(`shoulder${sideLetter(side)}`)!
+  const outward = -palmFacing(side)
+  let sway = 0
+  let roll = 0
+  if (contact.sway && t > contact.window.hold && t < contact.window.release) {
+    const phase = Math.sin((2 * Math.PI * (t - contact.window.hold)) / contact.sway.period)
+    sway = contact.sway.amplitude * phase
+    roll = ((contact.sway.roll * Math.PI) / 180) * phase
+  }
+  // the partner's direction, horizontal, in this body's frame
+  const toward = all[contact.toward]!
+  worldToPlace(self.placement, toward.placement.x, 0, toward.placement.z, W, 0)
+  const l = Math.hypot(W[0]!, W[2]!)
+  const px = W[0]! / l, pz = W[2]! / l
+  T[0] = self.skeleton.reference[shoulder * 3]! + outward * (contact.side + sway) * pz + contact.forward * px
+  T[1] = m.shoulderHeight + contact.up
+  T[2] = self.skeleton.reference[shoulder * 3 + 2]! - outward * (contact.side + sway) * px + contact.forward * pz
+  // fingers up, rolled about the partner direction; the palm to the partner
+  T[3] = Math.sin(roll) * outward * pz
+  T[4] = Math.cos(roll)
+  T[5] = -Math.sin(roll) * outward * px
+  T[6] = px
+  T[7] = 0
+  T[8] = pz
+  handTargets(hand, side, T.subarray(0, 3), T.subarray(3, 6), T.subarray(6, 9), out, o)
+  return side
+}
+
+// ---- staging ------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+export type StagedInteraction = {
+  readonly interaction: BodyInteraction
+  readonly participants: readonly Participant[]
+  /** Between the facing axes, metres. */
+  readonly distance: number
+  /** One animation per participant, in the participants' order: the role's gesture with the contacts solved and the gaze turned, sampled into keys. */
+  readonly animations: readonly BodyAnimation[]
+  readonly compiled: readonly CompiledSequence[]
+}
+
+/** A hand meeting another half way stays this share of its length off each body's front (declared: the hand and the partner's crossing it). */
+const HAND_CLEAR = 0.6
+
+/** Samples a second the staging solves the contacts and the gaze at (between them the keys interpolate). */
+export const STAGE_RATE = 15
+const NAME_OF_SLOT = new WeakMap<Skeleton, string[]>()
+const slotNamesOf = (skeleton: Skeleton): string[] => {
+  let names = NAME_OF_SLOT.get(skeleton)
+  if (!names) {
+    names = new Array<string>(skeleton.poseSize).fill('')
+    skeleton.defs.forEach((def, i) => def.axes.forEach((axis, k) => (names![skeleton.slot[i]! + k] = `${def.id}.${axis.name}`)))
+    NAME_OF_SLOT.set(skeleton, names)
+  }
+  return names
+}
+
+const participantOf = (skeleton: Skeleton, placement: Placement): Participant => ({
+  skeleton,
+  shell: bodyShellOf(skeleton),
+  placement,
+  hands: { right: handGeometryOf(skeleton, 'right'), left: handGeometryOf(skeleton, 'left') },
+  points: pointsOf(skeleton),
+  radii: radiiOf(skeleton),
+})
+
+/** The distance the interaction declares for these bodies, read from their gesture poses (`gesture[i]` compiled for body `i`). */
+const distanceOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[], gesture: readonly CompiledSequence[]): number => {
+  // the profiles of the two first bodies at every key time: the closest they may stand
+  const shells = skeletons.map(bodyShellOf)
+  const posed = skeletons.map(createPosedSkeleton)
+  const pose = skeletons.map(createPose)
+  const profiles = skeletons.map(() => new Float64Array(PROFILE_BINS))
+  const times = new Set<number>()
+  for (const g of gesture) for (const t of g.times) times.add(t)
+  // and between the keys, where a bend and its root interpolate
+  for (let t = 0; t <= interaction.duration; t += 0.1) times.add(t)
+  let touching = 0
+  for (const t of times) {
+    for (let i = 0; i < 2; i++) {
+      samplePose(gesture[i]!, t, pose[i]!)
+      poseSkeleton(skeletons[i]!, pose[i]!, posed[i]!)
+      frontProfile(shells[i]!, posed[i]!, profiles[i]!)
+    }
+    touching = Math.max(touching, touchingDistance(profiles[0]!, profiles[1]!, 0))
+  }
+  const d = interaction.distance
+  if (d.kind === 'touching') return touching + d.gap
+  if (d.kind === 'proxemic') return Math.max(d.metres, touching + 0.1)
+  // reach: how far in front of its axis each body's meeting palm is at the hold of the first meet contact, in its gesture pose
+  const meet = interaction.contacts.find((c): c is MeetContact => c.kind === 'meet')
+  if (!meet) return touching + 0.1
+  let reach = 0
+  // and never so close that a hand, half way, comes nearer than most of its length to either body's front at the meeting height (two full bellies keep the hands off them)
+  const height = (meetHeightOf(meet, skeletons.map((skeleton) => ({ skeleton }) as Participant)) / PROFILE_BIN) | 0
+  let front = 0
+  for (let k = 0; k < 2; k++) {
+    const i = meet.who[k]!
+    samplePose(gesture[i]!, meet.window.hold, pose[i]!)
+    poseSkeleton(skeletons[i]!, pose[i]!, posed[i]!)
+    frontProfile(shells[i]!, posed[i]!, profiles[i]!)
+    let here = -Infinity
+    for (let bin = Math.max(0, height - 2); bin <= height + 2; bin++) here = Math.max(here, profiles[i]![bin]!)
+    front = Math.max(front, here + HAND_CLEAR * skeletons[i]!.measures.handLength)
+  }
+  for (let k = 0; k < 2; k++) {
+    const i = meet.who[k]!
+    const skeleton = skeletons[i]!
+    samplePose(gesture[i]!, meet.window.hold, pose[i]!)
+    const points = pointsOf(skeleton)
+    const solver = createReachSolver(skeleton, [], points)
+    const out = new Float64Array(points.length * 3)
+    solver.pointsOf(pose[i]!, out)
+    reach += out[handPoint(meet.hands[k]!) * 3 + 2]!
+  }
+  return Math.max(reach, 2 * front, touching + 0.1)
+}
+
+/** Each role's keys and its gesture (the role's own animation, before any contact is solved), in role order. */
+const gesturesOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[]): { roleKeys: (readonly SequenceKey[])[]; gesture: CompiledSequence[] } => {
+  if (skeletons.length !== interaction.roles.length) throw new Error(`interaction ${interaction.id}: ${interaction.roles.length} roles, ${skeletons.length} bodies`)
+  const count = skeletons.length
+  const roleKeys = interaction.roles.map((role, i) => role.keys(skeletons[i]!, skeletons[(i + 1) % count]!))
+  const gesture = roleKeys.map((keys, i) => compileSequence(skeletons[i]!, { id: `${interaction.id}.${interaction.roles[i]!.id}`, name: interaction.name, duration: interaction.duration, keys }))
+  return { roleKeys, gesture }
+}
+
+/** The distance between the axes these bodies stand at for this interaction (what `stageInteraction` places them at), without solving any contact. */
+export function interactionDistance(interaction: BodyInteraction, skeletons: readonly Skeleton[]): number {
+  return distanceOf(interaction, skeletons, gesturesOf(interaction, skeletons).gesture)
+}
+
+/**
+ * Stages an interaction for these bodies (one per role, in role order): places them, plays each role's gesture, solves every contact against the partner's posed body at
+ * `STAGE_RATE` samples a second (and at every key), turns the heads to the partners' eyes, and returns one ordinary animation per body. Done once when the bodies are
+ * chosen; playing it is `samplePose` and `poseSkeleton`, as any animation of the catalogue (nothing allocated per frame).
+ */
+export function stageInteraction(interaction: BodyInteraction, skeletons: readonly Skeleton[]): StagedInteraction {
+  const count = skeletons.length
+  const { roleKeys, gesture } = gesturesOf(interaction, skeletons)
+  const distance = distanceOf(interaction, skeletons, gesture)
+  const placements = ringPlacements(count, distance)
+  const all = skeletons.map((skeleton, i) => participantOf(skeleton, placements[i]!))
+
+  // the sample times: every key of every role, and STAGE_RATE a second over the whole duration (the gaze and the contacts move between keys)
+  const times = new Set<number>()
+  for (const keys of roleKeys) for (const k of keys) times.add(k.t)
+  const samples = Math.ceil(interaction.duration * STAGE_RATE)
+  for (let k = 0; k <= samples; k++) times.add(Math.round(((k / samples) * interaction.duration) * 1e6) / 1e6)
+  // the hands sweep around a partner while a contact comes and goes: twice the rate there
+  for (const contact of interaction.contacts) {
+    for (const [from, to] of [
+      [contact.window.reach, contact.window.hold],
+      [contact.window.release, contact.window.end],
+    ] as const) {
+      const n = Math.ceil((to - from) * STAGE_RATE * 2)
+      for (let k = 0; k <= n; k++) times.add(Math.round((from + ((to - from) * k) / n) * 1e6) / 1e6)
+    }
+  }
+  // a contact that moves on its own (a wave's sway, a handshake's pumps) is solved a twelfth of its period apart while it holds
+  for (const contact of interaction.contacts) {
+    const period = contact.kind === 'meet' ? contact.pump?.period : contact.kind === 'aim' ? contact.sway?.period : undefined
+    if (!period) continue
+    const { reach, end } = contact.window
+    const n = Math.ceil(((end - reach) * 12) / period)
+    for (let k = 0; k <= n; k++) times.add(Math.round((reach + ((end - reach) * k) / n) * 1e6) / 1e6)
+  }
+  const sorted = [...times].filter((t) => t >= 0 && t <= interaction.duration).sort((a, b) => a - b)
+
+  const gesturePose = skeletons.map(createPose)
+  const gesturePosed = skeletons.map(createPosedSkeleton)
+  const solvedPosed = skeletons.map(createPosedSkeleton)
+  const solvedNow = new Uint8Array(count)
+  const current: PosedSkeleton[] = [...gesturePosed]
+  const solved = skeletons.map(createPose)
+  const previousDelta = skeletons.map(createPose)
+  // the share of its flexion each finger chain closed to at the sample before (`fitFingers`)
+  const fingerShares = new Map<string, number>()
+  const lids = new Float64Array(count)
+  const solvers = all.map((p) => {
+    const make = (sides: readonly HandSide[]): ReachSolver => {
+      const slots = [...sides.flatMap((side) => ARM_SLOTS(sideLetter(side))), ...TRUNK_SLOTS]
+      return createReachSolver(p.skeleton, slots, p.points, sides.flatMap((side) => ARM_POINTS[side]))
+    }
+    return { right: make(['right']), left: make(['left']), both: make(['right', 'left']) }
+  })
+  const targets = new Float64Array(all[0]!.points.length * 3 * 4)
+  const weights = new Float64Array(64)
+  const keysOut: SequenceKey[][] = skeletons.map(() => [])
+  const labelAt = (keys: readonly SequenceKey[], t: number): string | undefined => keys.find((k) => Math.abs(k.t - t) < 1e-9 && k.label !== undefined)?.label
+  const scratch = new Float64Array(all[0]!.points.length * 3 * 4)
+
+  for (const t of sorted) {
+    for (let i = 0; i < count; i++) {
+      lids[i] = samplePose(gesture[i]!, t, gesturePose[i]!)
+      poseSkeleton(skeletons[i]!, gesturePose[i]!, gesturePosed[i]!)
+    }
+    // Gauss-Seidel over the bodies: each solves against the others as they stand now (a body already solved this sample with its arms, the others with their torso and head
+    // only), twice, so the first body sees the second's arms too: two embracing bodies' arms keep out of each other
+    for (let i = 0; i < count; i++) {
+      solved[i]!.set(gesturePose[i]!)
+      solvedNow[i] = 0
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      let any = false
+      for (let i = 0; i < count; i++) {
+        const self = all[i]!
+        const pose = solved[i]!
+        // the partners as they stand now: solved this sample, or still in their gesture
+        for (let j = 0; j < count; j++) current[j] = solvedNow[j] ? solvedPosed[j]! : gesturePosed[j]!
+        weights.fill(0)
+        const active = { right: false, left: false }
+        // where the gesture alone puts every point: the targets blend from there
+        solvers[i]!.both.pointsOf(gesturePose[i]!, targets)
+        for (const contact of interaction.contacts) {
+          const w = weightOf(contact.window, t)
+          if (w <= 0) continue
+          // the target of this body's hand, blended from where the gesture puts it
+          const side = contactTargets(contact, i, t, all, current, scratch, 0)
+          if (!side) continue
+          const first = handPoint(side)
+          // a hand that goes around a partner passes by the partner's side first: the first half of the way to the side, the second half from there onto the back
+          const around = contact.kind === 'place' && aroundOf(contact, all, current, VIA)
+          // and it lands on the back and leaves it square to it: off the back by `PLACE_LIFT` first, then flat onto it (a hand slid along a curved back drives its
+          // fingers into it); the facing is the palm's (the third hand point less the first)
+          let lx = 0, ly = 0, lz = 0
+          if (around) {
+            // beside the partner the palm faces the partner's side and the fingers point on toward where the palm lands, never at the spine through the side
+            if (VIA_OVER[0]) {
+              VIA_FRAME[0] = VIA[3]!
+              VIA_FRAME[1] = VIA[4]!
+              VIA_FRAME[2] = VIA[5]!
+              VIA_FRAME[3] = 0
+              VIA_FRAME[4] = -1
+              VIA_FRAME[5] = 0
+            } else {
+              VIA_FRAME[0] = scratch[0]! - VIA[0]!
+              VIA_FRAME[1] = scratch[1]! - VIA[1]!
+              VIA_FRAME[2] = scratch[2]! - VIA[2]!
+              VIA_FRAME[3] = -VIA[3]!
+              VIA_FRAME[4] = -VIA[4]!
+              VIA_FRAME[5] = -VIA[5]!
+            }
+            handTargets(self.hands[side], side, VIA, VIA_FRAME.subarray(0, 3), VIA_FRAME.subarray(3, 6), VIA_POINTS, 0)
+            lx = scratch[6]! - scratch[0]!
+            ly = scratch[7]! - scratch[1]!
+            lz = scratch[8]! - scratch[2]!
+            const l = Math.hypot(lx, ly, lz) || 1
+            lx = (-lx / l) * PLACE_LIFT
+            ly = (-ly / l) * PLACE_LIFT
+            lz = (-lz / l) * PLACE_LIFT
+          }
+          for (let k = 0; k < HAND_POINTS; k++) {
+            const p = (first + k) * 3
+            for (let c = 0; c < 3; c++) {
+              const from = targets[p + c]!
+              const to = scratch[k * 3 + c]!
+              if (!around) targets[p + c] = from + (to - from) * w
+              else {
+                const via = VIA_POINTS[k * 3 + c]!
+                const lifted = to + (c === 0 ? lx : c === 1 ? ly : lz)
+                targets[p + c] = w < 0.5 ? from + (via - from) * (w / 0.5) : w < 0.75 ? via + (lifted - via) * ((w - 0.5) / 0.25) : lifted + (to - lifted) * ((w - 0.75) / 0.25)
+              }
+            }
+            weights[first + k] = 1
+          }
+          active[side] = true
+        }
+        if (!(active.right || active.left)) {
+          previousDelta[i]!.fill(0)
+          continue
+        }
+        any = true
+        // warm start: the previous sample's correction on top of this sample's gesture (the second pass starts from the first)
+        if (pass === 0) for (let s = 0; s < pose.length; s++) pose[s] = pose[s]! + previousDelta[i]![s]!
+        const solver = active.right && active.left ? solvers[i]!.both : active.right ? solvers[i]!.right : solvers[i]!.left
+        const depthOf = (x: number, y: number, z: number, point: number): number => {
+          let deepest = 0
+          for (let j = 0; j < count; j++) {
+            if (j === i) continue
+            placeToWorld(self.placement, x, y, z, W, 0)
+            worldToPlace(all[j]!.placement, W[0]!, W[1]!, W[2]!, W, 3)
+            const other = solvedNow[j] ? solvedPosed[j]! : gesturePosed[j]!
+            deepest = Math.max(deepest, depthIn(all[j]!.shell, other, W[3]!, W[4]!, W[5]!, solvedNow[j] ? ALL_PARTS : TORSO_AND_HEAD, self.radii[point]! + AVOID_MARGIN))
+          }
+          return deepest
+        }
+        // only the points of the active hands are weighted; the gesture's own positions stand for the others
+        solver.solve(pose, targets, weights, gesturePose[i]!, depthOf, SOLVE_ITERATIONS)
+        poseSkeleton(skeletons[i]!, pose, solvedPosed[i]!)
+        solvedNow[i] = 1
+        for (let s = 0; s < pose.length; s++) previousDelta[i]![s] = pose[s]! - gesturePose[i]![s]!
+      }
+      if (!any) break
+    }
+    // the fingers of a hand on a partner close only until they touch it (a grip wraps the partner's hand; a hand on a back lies on it)
+    const touching = interaction.contacts.filter((c) => c.kind !== 'aim' && weightOf(c.window, t) > 0)
+    if (touching.length > 0) {
+      for (let i = 0; i < count; i++) poseSkeleton(skeletons[i]!, solved[i]!, solvedPosed[i]!)
+      for (const contact of touching) {
+        for (let i = 0; i < count; i++) {
+          const side = contact.kind === 'meet' ? (contact.who.indexOf(i) >= 0 ? contact.hands[contact.who.indexOf(i)]! : null) : contact.who === i ? contact.hand : null
+          if (!side) continue
+          const partner = contact.kind === 'meet' ? contact.who[1 - contact.who.indexOf(i)]! : contact.kind === 'place' ? contact.on : -1
+          if (partner < 0) continue
+          fitFingers(all, i, partner, side, solved[i]!, solvedPosed[partner]!, fingerShares)
+        }
+      }
+    }
+    // the gaze, on top of the solved pose
+    for (const gaze of interaction.gaze) {
+      const w = gazeWeight(gaze.spans, gaze.ease, t)
+      if (w <= 0) continue
+      turnGaze(all, solved, gesturePosed, gaze.who, gaze.at, w)
+    }
+    for (let i = 0; i < count; i++) {
+      const names = slotNamesOf(skeletons[i]!)
+      const pose = solved[i]!
+      const angles: Record<string, number> = {}
+      for (let s = 3; s < pose.length; s++) if (Math.abs(pose[s]!) > 1e-6) angles[names[s]!] = Math.round(pose[s]! * 1e4) / 1e4
+      const label = labelAt(roleKeys[i]!, t)
+      keysOut[i]!.push({ t, angles, root: [pose[0]!, pose[1]!, pose[2]!], lids: lids[i]!, ...(label !== undefined ? { label } : {}) })
+    }
+  }
+  const animations: BodyAnimation[] = interaction.roles.map((role, i) => ({
+    id: `${interaction.id}.${role.id}`,
+    name: { en: `${interaction.name.en}: ${role.name.en}`, 'pt-BR': `${interaction.name['pt-BR']}: ${role.name['pt-BR']}` },
+    duration: interaction.duration,
+    keys: keysOut[i]!,
+    category: 'interactions',
+    loop: true,
+    captions: interaction.captions,
+    events: [],
+    source: interaction.sources.join(' | '),
+  }))
+  return { interaction, participants: all, distance, animations, compiled: animations.map((animation, i) => compileSequence(skeletons[i]!, animation)) }
+}
+
+/** How much the gaze holds at `t`: 1 inside a span, eased over `ease` seconds at both ends. */
+export const gazeWeight = (spans: readonly (readonly [number, number])[], ease: number, t: number): number => {
+  let w = 0
+  for (const [from, to] of spans) w = Math.max(w, weightOf({ reach: from - ease, hold: from, release: to, end: to + ease }, t))
+  return w
+}
+
+const EYES = new Float64Array(6)
+/** Turns the neck (60 %) and the head (40 %) of `who` toward the eyes of `at` by `w`, added to the angles the pose already has (a nod stays a nod). */
+const turnGaze = (all: readonly Participant[], poses: readonly Float64Array[], posedOf: readonly PosedSkeleton[], who: number, at: number, w: number): void => {
+  const self = all[who]!
+  const skeleton = self.skeleton
+  const posed = createPosedSkeleton(skeleton)
+  poseSkeleton(skeleton, poses[who]!, posed)
+  const eyesOf = (p: PosedSkeleton, s: Skeleton, out: Float64Array, o: number): void => {
+    const l = s.index.get('eyeL')!
+    const r = s.index.get('eyeR')!
+    for (let c = 0; c < 3; c++) out[o + c] = (p.position[l * 3 + c]! + p.position[r * 3 + c]!) / 2
+  }
+  eyesOf(posed, skeleton, EYES, 0)
+  const other = all[at]!
+  eyesOf(posedOf[at]!, other.skeleton, EYES, 3)
+  placeToWorld(other.placement, EYES[3]!, EYES[4]!, EYES[5]!, W, 0)
+  worldToPlace(self.placement, W[0]!, W[1]!, W[2]!, W, 3)
+  // the direction in the thoracic frame (the trunk may lean or turn)
+  const th = skeleton.index.get('thoracic')!
+  const q = posed.orientation
+  const qx = -q[th * 4]!, qy = -q[th * 4 + 1]!, qz = -q[th * 4 + 2]!, qw = q[th * 4 + 3]!
+  const vx = W[3]! - EYES[0]!, vy = W[4]! - EYES[1]!, vz = W[5]! - EYES[2]!
+  const tx = 2 * (qy * vz - qz * vy), ty = 2 * (qz * vx - qx * vz), tz = 2 * (qx * vy - qy * vx)
+  const dx = vx + qw * tx + qy * tz - qz * ty
+  const dy = vy + qw * ty + qz * tx - qx * tz
+  const dz = vz + qw * tz + qx * ty - qy * tx
+  const yaw = (Math.atan2(dx, dz) * 180) / Math.PI
+  const pitch = (Math.atan2(-dy, Math.hypot(dx, dz)) * 180) / Math.PI
+  const pose = poses[who]!
+  /** Adds `want` degrees to a slot inside its range; returns what did not fit. */
+  const give = (name: string, want: number): number => {
+    const [joint, axis] = name.split('.') as [string, string]
+    const i = skeleton.index.get(joint)!
+    const k = skeleton.defs[i]!.axes.findIndex((a) => a.name === axis)
+    const slot = skeleton.slot[i]! + k
+    const was = pose[slot]!
+    const next = Math.max(skeleton.min[i * 3 + k]!, Math.min(skeleton.max[i * 3 + k]!, was + want))
+    pose[slot] = next
+    return want - (next - was)
+  }
+  // the neck takes 60 %, the head the rest and what the neck could not, the eyes what is left (a child looks up at an adult with its eyes too)
+  const yawLeft = give('head.twist', 0.4 * w * yaw + give('neck.twist', 0.6 * w * yaw))
+  const pitchLeft = give('head.flexion', 0.4 * w * pitch + give('neck.flexion', 0.6 * w * pitch))
+  // eyes: elevation is up (a look down is negative); adduction turns each eye toward the nose, so a look to the left (+x) abducts the left eye and adducts the right
+  give('eyeL.elevation', -pitchLeft)
+  give('eyeR.elevation', -pitchLeft)
+  give('eyeL.adduction', -yawLeft)
+  give('eyeR.adduction', yawLeft)
+  // the neck, the head and the eyes swing in elliptic cones: what the scalar ranges let through, the cone may not; keep what the joints take
+  poseSkeleton(skeleton, pose, posed)
+  for (const id of ['neck', 'head', 'eyeL', 'eyeR']) {
+    const i = skeleton.index.get(id)!
+    for (let k = 0; k < skeleton.slotCount[i]!; k++) pose[skeleton.slot[i]! + k] = posed.angles[skeleton.slot[i]! + k]!
+  }
+}
+
+const FINGER_CHAINS = [
+  ['indexMCP', 'indexPIP', 'indexDIP'],
+  ['middleMCP', 'middlePIP', 'middleDIP'],
+  ['ringMCP', 'ringPIP', 'ringDIP'],
+  ['littleMCP', 'littlePIP', 'littleDIP'],
+  ['thumbCMC', 'thumbMCP', 'thumbIP'],
+] as const
+/** How far a finger's skin keeps off the partner it closes on at the staged samples, metres (declared: 4 mm, what the hands move between two samples of a pump). */
+const FINGER_MARGIN = 0.004
+const FINGER_W = new Float64Array(6)
+
+/**
+ * Closes each finger of `side` of body `who` (in `pose`, in place) only as far as keeps its joints and its tip, with the finger's skin radius, out of the partner's posed body:
+ * the share of the finger's flexion is the largest of 0 to 1 that touches without entering. A grip then wraps the partner's hand as far as it goes, whatever the two
+ * hands' sizes; a hand flat on a back keeps its fingers on it.
+ */
+const fitFingers = (all: readonly Participant[], who: number, partner: number, side: HandSide, pose: Float64Array, partnerPosed: PosedSkeleton, previous: Map<string, number>): void => {
+  const self = all[who]!
+  const skeleton = self.skeleton
+  const other = all[partner]!
+  const s = sideLetter(side)
+  const radius = skeleton.measures.sections.hand.fingerBreadth / 2 + FINGER_MARGIN
+  const posed = createPosedSkeleton(skeleton)
+  for (const chain of FINGER_CHAINS) {
+    const id = `${who}.${partner}.${side}.${chain[0]}`
+    const joints = chain.map((id) => skeleton.index.get(`${id}${s}`)!)
+    const slots: number[] = []
+    const low: number[] = []
+    const high: number[] = []
+    // only the bend of the chain: the thumb keeps its abduction (it opposes across the partner's hand and lifts off by extending, never by closing on the index)
+    for (const j of joints)
+      for (let k = 0; k < skeleton.slotCount[j]!; k++) {
+        if (skeleton.defs[j]!.axes[k]!.name !== 'flexion') continue
+        slots.push(skeleton.slot[j]! + k)
+        low.push(skeleton.min[j * 3 + k]!)
+        high.push(skeleton.max[j * 3 + k]!)
+      }
+    const full = slots.map((slot) => pose[slot]!)
+    // each angle at the share of its flexion, kept in its range (a joint that cannot extend stays straight)
+    const at = (share: number, k: number): number => Math.max(low[k]!, Math.min(high[k]!, full[k]! * share))
+    const depthAt = (share: number): number => {
+      slots.forEach((slot, k) => (pose[slot] = at(share, k)))
+      poseSkeleton(skeleton, pose, posed)
+      let deepest = 0
+      const read = (x: number, y: number, z: number): void => {
+        placeToWorld(self.placement, x, y, z, FINGER_W, 0)
+        worldToPlace(other.placement, FINGER_W[0]!, FINGER_W[1]!, FINGER_W[2]!, FINGER_W, 3)
+        deepest = Math.max(deepest, depthIn(other.shell, partnerPosed, FINGER_W[3]!, FINGER_W[4]!, FINGER_W[5]!, undefined, radius))
+      }
+      for (const j of joints) read(posed.position[j * 3]!, posed.position[j * 3 + 1]!, posed.position[j * 3 + 2]!)
+      const tip = joints[joints.length - 1]!
+      read(posed.end[tip * 3]!, posed.end[tip * 3 + 1]!, posed.end[tip * 3 + 2]!)
+      return deepest
+    }
+    // the share of the sample before carries on: a finger that fitted closed at one sample and open at the next would sweep through the partner's hand between them. It keeps
+    // that share and closes from it as far as it keeps out; where that share enters now, it takes the nearest share on a grid of tenths that keeps out (down to half the
+    // flexion turned the other way: a finger lifts off by extending, within its range), and where none does, the share that goes least deep
+    const before = previous.get(id)
+    let share = before ?? 1
+    if (depthAt(share) <= 0) {
+      let above = share
+      while (above < 1 && depthAt(Math.min(1, above + 0.1)) <= 0) above = Math.min(1, above + 0.1)
+      share = above
+      if (share < 1) {
+        let over = Math.min(1, share + 0.1)
+        for (let k = 0; k < 6; k++) {
+          const mid = (share + over) / 2
+          if (depthAt(mid) > 0) over = mid
+          else share = mid
+        }
+      }
+    } else {
+      let found = -Infinity
+      let least = share
+      let leastDepth = Infinity
+      const grid: number[] = []
+      for (let k = 10; k >= -5; k--) grid.push(k / 10)
+      grid.sort((a, b) => Math.abs(a - share) - Math.abs(b - share) || b - a)
+      for (const g of grid) {
+        const depth = depthAt(g)
+        if (depth <= 0) {
+          found = g
+          break
+        }
+        if (depth < leastDepth) {
+          leastDepth = depth
+          least = g
+        }
+      }
+      // where none keeps out the base of the finger is in the partner, not its bend: the share stays unless another goes a finger's margin less deep
+      if (found === -Infinity) {
+        if (depthAt(share) > leastDepth + FINGER_MARGIN) share = least
+      }
+      else {
+        // refined toward the share it came from
+        let toward = share
+        share = found
+        for (let k = 0; k < 6; k++) {
+          const mid = (share + toward) / 2
+          if (depthAt(mid) > 0) toward = mid
+          else share = mid
+        }
+      }
+    }
+    previous.set(id, share)
+    slots.forEach((slot, k) => (pose[slot] = at(share, k)))
+    // the chain's joints as the skeleton keeps them: a joint that swings on two axes is clamped to its cone, not to each range apart (the thumb's base, bent back while
+    // abducted, can leave the cone with both angles in range)
+    poseSkeleton(skeleton, pose, posed)
+    for (const j of joints) for (let k = 0; k < skeleton.slotCount[j]!; k++) pose[skeleton.slot[j]! + k] = posed.angles[skeleton.slot[j]! + k]!
+  }
+}

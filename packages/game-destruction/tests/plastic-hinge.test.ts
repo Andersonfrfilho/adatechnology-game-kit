@@ -47,8 +47,9 @@ describe('the steel left across a cut holds what stood above it as a plastic hin
     const first = yields(events)[0]!
     expect(first, 'the cut leaves a hinge').toBeDefined()
     expect(Math.abs(first.point[1] - 1.0), 'at the height the rounds cut, not at a seam of the stretches').toBeLessThan(0.1)
-    // the cage's 8 bars (3 a face, 10 mm, 250 MPa), half of them in tension 20 cm from the others: about 16 kN·m
-    expect(first.moment).toBeGreaterThan(12000)
+    // the cage's 8 bars (3 a face, 10 mm, 250 MPa): the 3 of the near face pressed and the 3 of the far face pulled, each 10 cm off the axis, the 2 on the axis
+    // carrying the weight and turning nothing: 6 × 19.6 kN × 0.1 m, about 11.8 kN·m (`barsMoment`)
+    expect(first.moment).toBeGreaterThan(10000)
     expect(first.moment).toBeLessThan(20000)
     // the hinge is on the far row of bars: what stood above leans back toward where the rounds came from
     expect(first.toward[2]).toBeGreaterThan(0.9)
@@ -119,7 +120,9 @@ describe('the steel left across a cut holds what stood above it as a plastic hin
     const near = cuts(0.135)
     expect(near.length, 'at contact').toBeGreaterThan(0)
     for (const y of near) expect(Math.abs(y.point[1] - 0.8), 'at the height of the charge').toBeLessThan(0.3)
-    expect(near[0]!.moment, 'the bars still hold it: it does not drop off them').toBeGreaterThan(12000)
+    // the blast bares the bars a few bands up and down from the charge: pressed, they buckle over that length (`barsMoment`) under their yield (the 11.8 kN·m of
+    // the same cut by rifle rounds), and still hold the 200 kg above upright, many times what its weight turns at the hinge
+    expect(near[0]!.moment, 'the bars still hold it: it does not drop off them').toBeGreaterThan(3000)
     expect(cuts(0.2).length, '20 cm off').toBeGreaterThan(0)
     expect(cuts(0.5), 'half a metre off: chips only').toEqual([])
     expect(cuts(2)).toEqual([])

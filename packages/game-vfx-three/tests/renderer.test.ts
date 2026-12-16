@@ -23,7 +23,7 @@ describe('shaders', () => {
     expect(PUFF_FRAGMENT).toContain('normalize(cross(dFdx(vWP),dFdy(vWP)))')
     expect(PUFF_FRAGMENT).toContain('float band=lam>.55?1.:lam>.15?.68:.42;')
     expect(PUFF_FRAGMENT).toContain('float hq=floor(h*5.+.5)/5.;')
-    expect(PUFF_FRAGMENT).toContain('gl_FragColor=vec4(col,1.);')
+    expect(PUFF_FRAGMENT).toContain('gl_FragColor=vec4(col,mix(uSmokeOpacity,uFlameOpacity,hot));')
     expect(PUFF_FRAGMENT).toContain('vec3 c0=L(vec3(.36,.07,.03))')
     expect(PUFF_VERTEX).toContain('p*=0.78+0.5*n;')
     // the soft style is seen through: the sphere's normal and an alpha that thins at the edge and with age

@@ -20,6 +20,7 @@
     "@adatechnology/game-animals-species": "workspace:*",
     "@adatechnology/game-animals-three": "workspace:*",
     "@adatechnology/game-characters": "workspace:*",
+    "@adatechnology/game-characters-people": "workspace:*",
     "@adatechnology/game-characters-three": "workspace:*",
     "@adatechnology/game-characters-undead": "workspace:*",
     "@adatechnology/game-floorplan": "workspace:*",

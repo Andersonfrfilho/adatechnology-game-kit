@@ -362,6 +362,46 @@ describe('sealed containers', () => {
   })
 })
 
+describe('a vessel drawn by a model and bound by its mark (an empty anchor at the inner bottom, `ModuleHost.holdLiquid`)', () => {
+  const shown = (transparent: boolean): boolean => {
+    const world = createFluids()
+    world.addContainer({ capacity: 0.5, liquid: 'fuel', liters: 0.5, shape: { kind: 'cylinder', radius: 0.033, height: 0.166 }, opening: 0, closed: true }, { id: 'bottle', position: [0, 1, 0] })
+    const scene = new THREE.Scene()
+    const model = new THREE.Group()
+    model.add(new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.17), new THREE.MeshStandardMaterial({ transparent, opacity: transparent ? 0.72 : 1 })))
+    const mark = new THREE.Object3D()
+    model.add(mark)
+    scene.add(model)
+    const renderer = createFluidRenderer(THREE, { scene, fluids: world })
+    renderer.bindContainer('bottle', mark)
+    step(world, renderer, 0.1)
+    return find(model, 'fluid_liquid').some((mesh) => mesh.visible)
+  }
+
+  it('shows its liquid through the glass of the model that carries the mark, and none through an opaque one', () => {
+    expect(shown(true)).toBe(true)
+    expect(shown(false)).toBe(false)
+  })
+
+  it('is drawn before the glass that holds it, which writes its depth and would otherwise hide it from outside', () => {
+    const world = createFluids()
+    world.addContainer({ capacity: 0.5, liquid: 'fuel', liters: 0.5, shape: { kind: 'cylinder', radius: 0.033, height: 0.166 }, opening: 0, closed: true }, { id: 'bottle', position: [0, 1, 0] })
+    const scene = new THREE.Scene()
+    const model = new THREE.Group()
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.17), new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.72 }))
+    const mark = new THREE.Object3D()
+    model.add(glass, mark)
+    scene.add(model)
+    const renderer = createFluidRenderer(THREE, { scene, fluids: world })
+    renderer.bindContainer('bottle', mark)
+    step(world, renderer, 0.1)
+    const [liquid] = find(model, 'fluid_liquid')
+    expect(glass.material).toMatchObject({ transparent: true, depthWrite: true })
+    expect((liquid?.material as THREE.Material).depthWrite).toBe(false)
+    expect(liquid?.renderOrder).toBeLessThan(glass.renderOrder)
+  })
+})
+
 describe('a shot can', () => {
   const shown = (opening: number, holed: boolean): boolean => {
     const world = createFluids()

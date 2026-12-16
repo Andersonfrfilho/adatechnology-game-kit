@@ -64,6 +64,8 @@ export interface BuildContext {
   hasBasement: boolean
   topSlab?: StructurePart
   ceilingJoists?: StructurePart[]
+  /** The ridge beam of the main roof and where its posts may stand (`addRidgePosts`). */
+  ridge?: { part: StructurePart; axis: 'u' | 'v'; middle: number; floor: number; stations: number[] }
   roof: Roof
   level(floor: number): number
   ceilingOf(floor: number): number

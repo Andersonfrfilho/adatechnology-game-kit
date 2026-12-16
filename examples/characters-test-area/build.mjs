@@ -23,7 +23,7 @@ function findEsbuild() {
 }
 const esbuild = createRequire(import.meta.url)(findEsbuild())
 
-const packages = ['game-audio', 'game-characters', 'game-characters-three', 'game-characters-people', 'game-characters-undead']
+const packages = ['game-audio', 'game-characters', 'game-characters-three', 'game-characters-people', 'game-characters-undead', 'game-weapons', 'game-weapons-three', 'game-items-three', 'game-interactables', 'game-props3d', 'game-interactables-three']
 for (const p of [...packages, 'game-contracts']) {
   if (!existsSync(join(pkg(p), 'dist/index.js'))) throw new Error(`${p} is not built: run pnpm -r build first`)
 }

@@ -1,5 +1,113 @@
 # @adatechnology/game-weapons-three
 
+## 0.35.0
+
+### Minor Changes
+
+- 9b0e62d: Armas brancas e ferramentas na mão do boneco novo (PR 4 do plano de animação).
+
+  - `game-characters` (esqueleto puro): `createArmIk` (o braço alcança o punho por cinemática inversa sobre a própria cinemática direta do esqueleto, então todo limite de junta vale; alvo fora do alcance é reportado pelo erro, nunca cortado em silêncio; o giro em torno do cabo é livre) e `closureOf`/`applyClosure` (os dedos fecham no cabo pelas falanges, uma vez por configuração). `HAND_FRAME`, `palmOfWrist` e `wristOfHand` ligam a mão do jogo ao punho do esqueleto.
+  - `game-weapons-three`: `createMeleeInHand` monta a arma branca na mão pelo mesmo caminho do jogo (modelo, pegada de `holdOfProp`, golpe de `TOOL_MOTIONS` por fração do golpe, destro/canhoto por `mirrorToolMotion`, alcance e pesos de `box-fx`) sem alocar por quadro; `createMannequinTools` lista, para cada animação de golpe, as armas da família (contrato de `game-weapons`) e seus golpes. As 18 armas das famílias e a pá (cavar, aterrar, golpear) entram.
+  - `game-characters-three`: `createHeldRig` põe a arma no nó do punho, o braço no cabo e os dedos fechados; a sala do boneco ganha os seletores de arma, golpe, mãos e lateralidade (opção `tools`), e a fileira também empunha a arma.
+  - Limites declarados (testes e PR): só uma mão (duas precisa de cadeia fechada), sem ferramentas de oficina, arremesso, arco, mira e recarga; o giro da mão de trabalho fica até 1,9 rad do que o placement do jogo pede (os limites das juntas), a solução aloca cerca de 1 KB e o polegar fica a cerca de 1 cm do cabo.
+
+### Patch Changes
+
+- Updated dependencies [b634e59]
+- Updated dependencies [d14d484]
+  - @adatechnology/game-vfx@0.25.3
+  - @adatechnology/game-floorplan-three@15.0.1
+
+## 0.34.5
+
+### Patch Changes
+
+- Updated dependencies [622e172]
+- Updated dependencies [73e0afe]
+- Updated dependencies [4e78996]
+- Updated dependencies [27b8380]
+- Updated dependencies [18dae89]
+  - @adatechnology/game-floorplan-three@15.0.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-shapes-three@0.6.1
+  - @adatechnology/game-items-three@0.14.14
+
+## 0.34.4
+
+### Patch Changes
+
+- Updated dependencies [bdca65e]
+- Updated dependencies [80e8900]
+- Updated dependencies [e099193]
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [0e1cc8a]
+- Updated dependencies [2e30af0]
+- Updated dependencies [d651052]
+  - @adatechnology/game-floorplan-three@14.1.0
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-shapes-three@0.6.0
+  - @adatechnology/game-items-three@0.14.13
+  - @adatechnology/game-audio@0.16.10
+  - @adatechnology/game-render-three@0.7.3
+  - @adatechnology/game-vfx-three@0.12.2
+  - @adatechnology/game-weapons@0.18.3
+
+## 0.34.3
+
+### Patch Changes
+
+- Updated dependencies [5aa022f]
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-floorplan-three@14.0.2
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-audio@0.16.9
+  - @adatechnology/game-items-three@0.14.11
+  - @adatechnology/game-render-three@0.7.2
+  - @adatechnology/game-vfx-three@0.12.1
+  - @adatechnology/game-weapons@0.18.2
+
+## 0.34.2
+
+### Patch Changes
+
+- 66fecc0: Lighting a molotov by hand: the free hand's fist no longer faces straight ahead (which bent its wrist to the limit of the range in both cameras, the crooked arm); its fingers lean in across the body and down, along the forearm that comes from the hand's own side (`RAG_LIGHTING.inward`, `droop`).
+- Updated dependencies [7ceb1ea]
+  - @adatechnology/game-vfx@0.25.2
+
+## 0.34.1
+
+### Patch Changes
+
+- Updated dependencies [b62b498]
+  - @adatechnology/game-vfx@0.25.1
+  - @adatechnology/game-vfx-three@0.12.0
+
+## 0.34.0
+
+### Minor Changes
+
+- 94dcbd7: `weaponDrivers(def, { THREE, arsenal })` em `@adatechnology/game-weapons-three/testing` (spec 025, TA.0 passo 5): as ações de uma arma para o amostrador de pose de `game-characters-three` — `fire` (sacar, mirar, dois tiros, uma fase por passo do clipe de recarga — os marcadores de estágio, ou os passos do clipe quando ele não os tem —, alimentação tiro a tiro, guardar; lançadores pelo mesmo caminho), `blow` (os golpes da família) e `throw` (carregar e arremessar).
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-audio@0.16.8
+  - @adatechnology/game-floorplan-three@14.0.1
+  - @adatechnology/game-items-three@0.14.10
+  - @adatechnology/game-render-three@0.7.1
+  - @adatechnology/game-vfx-three@0.11.19
+  - @adatechnology/game-weapons@0.18.1
+
+## 0.33.1
+
+### Patch Changes
+
+- Updated dependencies [9f6c698]
+  - @adatechnology/game-physics@0.13.0
+
 ## 0.33.0
 
 ### Minor Changes

@@ -1,5 +1,48 @@
 # @adatechnology/game-items
 
+## 0.11.4
+
+### Patch Changes
+
+- Updated dependencies [27b8380]
+- Updated dependencies [c1a17be]
+  - @adatechnology/game-destruction@0.46.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-interactables@0.15.5
+
+## 0.11.3
+
+### Patch Changes
+
+- Updated dependencies [3504524]
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+- Updated dependencies [0ade197]
+  - @adatechnology/game-destruction@0.45.0
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-interactables@0.15.4
+
+## 0.11.2
+
+### Patch Changes
+
+- Updated dependencies [a4318d1]
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-destruction@0.44.3
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-interactables@0.15.3
+
+## 0.11.1
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-destruction@0.44.1
+  - @adatechnology/game-interactables@0.15.2
+
 ## 0.11.0
 
 ### Minor Changes

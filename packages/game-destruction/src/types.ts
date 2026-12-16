@@ -537,6 +537,8 @@ export interface SweepProbe {
   readonly shapeTests: number
   /** Objects and hosted bodies at least one part of which was tried shape by shape, in the order first tried. */
   readonly shapeTested: readonly string[]
+  /** Objects the broad phase looked at before the rays (`DestructionOptions.broadPhase`): the ones the ray grid names near the sweep, 0 without a broad phase. */
+  readonly broadVisits: number
 }
 
 export interface DestructionOptions {
@@ -733,7 +735,7 @@ export interface DestructionWorld {
    * The object's own motion was stopped by a blow of `energy` J along `direction` (a loose piece landing, a piece thrown into a wall: the host's contact with what it met).
    * Every part is stopped with it, so each joint carries the inertia of the part it holds: laid masonry (units on `mortar`) lets go where that passes the bond of the
    * mortar (`strength.tensileMPa` of the masonry over the face the units share), and brickwork that lands hard comes apart into bricks and clumps. Nothing else is
-   * damaged here (the blow on the part it landed on is a `hit`). An object still anchored, or unknown, is left as it is. Returns the events.
+   * damaged here (the blow on the part it landed on is a `hit`). An object still anchored that is no piece cut off another (`splitGroup`), or unknown, is left as it is. Returns the events.
    */
   stopMotion(objectId: string, energy: number, direction: Vec3, source?: string): DestructionEvent[]
   /**
@@ -933,7 +935,7 @@ export interface PartRuntime {
   /** Height (object frame) of the cut through this member whose last bar went (`dropAboveCut`): nothing of it, concrete or steel, stands above it any more. */
   cutThrough?: number
   /** The plastic hinges across a cut through this part (`yield`): the joint each was on, its point and lean (object frame) and the moment it holds; kept on the part, which stays when what leaned on it leaves the object. */
-  hinges?: Array<{ joint: string; point: Vec3; toward: Vec3; moment: number }>
+  hinges?: Array<{ joint: string; point: Vec3; toward: Vec3; moment: number; /** Newtons that rested on the cut when it gave (`barsMoment`). */ weight?: number }>
   /** Places of a reinforced member whose cover the shots took off (part space): its bars show there although no unit came out. */
   bared?: Array<{ center: Vec3; size: Vec3 }>
   /** Mass in kg that left the part in a breach. */

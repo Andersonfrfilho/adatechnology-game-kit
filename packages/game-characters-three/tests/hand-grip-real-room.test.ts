@@ -117,7 +117,7 @@ describe('o corpo de uma garrafa passa longe da manga', () => {
   for (const side of ['R', 'L'] as const) {
     it(`mão ${side}: a garrafa de vidro fica a mais de 4 cm do eixo do antebraço`, () => {
       const { avatar, root } = holding('glass_bottle', side, 'third')
-      const arm = avatar.rig.arms[side === 'R' ? 1 : 0]!.el as unknown as THREE.Object3D
+      const arm = (side === 'R' ? avatar.rig.armR : avatar.rig.armL).el as unknown as THREE.Object3D
       arm.updateWorldMatrix(true, false)
       const elbow = arm.getWorldPosition(new THREE.Vector3())
       const wrist = handGroupOf(avatar, side).getWorldPosition(new THREE.Vector3())

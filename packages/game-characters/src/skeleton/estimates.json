@@ -1,0 +1,387 @@
+{
+  "note": "Every number here is a declared estimate: no opened source in T0.1 gives it. Each carries the reason. Cited numbers live in src/data/anthropometry.json. Fractions are of standing stature H unless the name says otherwise.",
+  "age": {
+    "keys": [2, 4, 8, 12, 18],
+    "headHeight": {
+      "values": [0.25, 0.18, 0.15, 0.138, 0.13],
+      "reason": "children: head about 1/4 of stature at 2, 1/6 at 6, 1/7.5 adult is from memory in T0.1 (marked F?); 0.13 at 18 is the cited adult S1 value; the others are interpolated"
+    },
+    "legFactor": {
+      "values": [0.8, 0.88, 0.94, 0.98, 1],
+      "reason": "children: thigh and shank as a share of the adult fraction; no open table (T0.1 1b: segment fractions by age not found)"
+    },
+    "armFactor": {
+      "values": [0.88, 0.92, 0.96, 0.99, 1],
+      "reason": "children: upper arm and forearm as a share of the adult fraction; no open table (T0.1 1b)"
+    }
+  },
+  "fractions": {
+    "neck": {
+      "male": 0.0554,
+      "female": 0.0624,
+      "reason": "skull base (atlanto-occipital joint) to C7 as a share of stature: the head joint height (1 - 0.62 x 0.13, the skull base 0.38 of the head height above the chin) minus the cited C7 height (S4, 0.864 / 0.857); 9.7 cm (male) and 10.2 cm (female) at 1.756 / 1.628 m. Before: 0.071 / 0.078, with the joint at half the head height"
+    },
+    "skullBaseAboveChin": {
+      "value": 0.38,
+      "reason": "atlanto-occipital joint (base of the skull, behind the jaw) as a share of the vertex-to-chin head height ABOVE THE CHIN: between the mastoid tip / ear lobe (0.30) and the ear canal (0.46), the joint being a little above the mastoid tip; no opened source (was 0.5 of the head height, which put the joint above the ear canal)"
+    },
+    "headLandmarksAboveChin": {
+      "mastoidTip": 0.3,
+      "reason": "ear lobe / mastoid tip height above the chin as a share of the head height: the lower bound the skull base joint must lie over (guard skeleton-defects; the upper is the tragion, ANSUR II tragion-top of head); no opened source. The ear canal's share (0.46, no opened source) gave way to the cited tragion-top of head"
+    },
+    "neckLengthOfStature": {
+      "min": 0.04,
+      "max": 0.07,
+      "reason": "range of the skull-base-to-C7 vertical distance as a share of stature (about 7 to 12 cm on an adult); declared, no opened source; used by the guard skeleton-defects"
+    },
+    "hipJointSpacing": {
+      "value": 0.55,
+      "reason": "femoral head centres apart as a share of the standing hip breadth (S4); no opened source for the joint-centre spacing"
+    },
+    "glutealFoldOfCrotchHeight": {
+      "male": 0.984,
+      "female": 0.972,
+      "reason": "height of the gluteal fold (the furrow under the buttock, where its lower round turns into the back of the thigh, at its lowest, behind the middle of the thigh) as a share of the crotch height: Hsiao, Bradtmiller and Whitestone 2003 (Ergonomics 46(12):1233, fall-protection harness fit, read in anatomia/fonte-vao-coxas.md section 1) measured it 1.3 cm under the crotch in men (crotch 80.7 cm) and 2.1 cm in women (75.9 cm): 1 - 1.3/80.7 and 1 - 2.1/75.9. Small sample; the child takes its sex's share. Before: 1 (the fold at the crotch, declared)"
+    },
+    "pupilBelowNasionOfFaceHeight": {
+      "value": 0.079,
+      "reason": "the eye centre lies under the soft-tissue nasion by this share of the face height (nasion-gnathion, K16S): the nasion at the height of the upper lid's crease, about 6 mm over the lid's margin, itself about 4 mm over the pupil's centre (the margin reflex distance), 10 mm on the 126.6 mm adult male face; no opened source (search snippets only). Was eyeBelowVertexOfHeadHeight 0.43 (no opened source), which put the eye above the nasion of the sourced face height"
+    },
+    "tragionForwardOfHeadJoint": {
+      "value": 0,
+      "reason": "the tragion (the ear canal's front) stands on the head joint's vertical: the external acoustic meatus lies over the occipital condyles. The face is placed from it by the cited tragion-nasion, tragion-subnasale and tragion-gnathion depths and the tragion-tragion breadth (K16S), so this is the one depth of the face that is not cited; no opened source. Replaces eyeForwardOfHeadHeight 0.33 and chinForwardOfHeadHeight 0.45 (no opened source), which put the chin 20 mm in front of the face the sourced depths draw"
+    },
+    "eyeBehindNasionOfEyeRadius": {
+      "value": 2,
+      "reason": "the eye centre lies this many eyeball radii behind the soft-tissue nasion: the cornea one radius behind it, the nasal root standing out of the plane of the eyes. No opened source; on the adult male it keeps the eye where eyeForwardOfHeadHeight 0.33 put it (76 against 75 mm)"
+    },
+    "jawJoint": {
+      "condyleForwardOfHeadHeight": 0.05,
+      "stomionOfLowerFace": 0.67,
+      "rotationShare": 0.77,
+      "eminenceInclination": 37.33,
+      "reason": "eminenceInclination: the condyle glides down the articular eminence, whose slope is this many degrees under the Frankfurt plane (the head's horizontal at rest): Paknahad, Shahidi, Akhlaghian, Abolvardi 2016, J Dent (Shiraz) 17(2):134-141, PMC4885671, Table 3, symptom-free controls 37.33 +/- 13.63 (CBCT, top-roof line, 23 people, 46 joints). Before, the glide was straight ahead. the jaw hinges at the temporomandibular joint, the condyle just in front of the tragion (about 1 cm on a 23 cm head, 0.05 of it) at the ear canal's height (headLandmarksAboveChin.earCanal); the tragion is placed by tragionForwardOfHeadJoint, at the cited tragion-tragion half breadth (K16S cranial base width) beside the midline. The incisal point is at the mouth, two thirds of subnasale-gnathion above the chin (the classical thirds of the lower face). At maximal habitual opening rotation explains 77% of the incisal point's displacement, the rest is the condyle's forward glide (PMID 15777532: optoelectronic, 12 men and 15 women aged 19-30, opening 56 / 46 mm, rotation 34 / 32 degrees; opened as the abstract only); the glide grows with the square of the opening (rotation first, translation late: no opened source for the curve). The condyle head and stomion shares: no opened source"
+    },
+    "trunkSplit": {
+      "lumbar": 0.2,
+      "thoracic": 0.26,
+      "neck": 0.54,
+      "reason": "steps of the hip-to-C7 length: hip joint centres to the lumbosacral joint (L5-S1) 0.20 (11.6 cm male, 10.3 cm female: about 5 cm under the iliac crest level, which is 0.28), lumbosacral to the thoracolumbar joint (T12-L1) 0.26 (T12-L1 at 0.46, about 0.68 of stature, under the lowest rib), thoracolumbar to the cervicothoracic joint (C7-T1, at the cited C7 height; the spinous-process height stands for the joint, no opened source for the body-to-process offset) 0.54; no opened source for the vertebral level heights. Before: 0.10 / 0.30 / 0.60, which cut the pelvis 5.8 cm above the hips"
+    },
+    "claviclePivot": {
+      "dropFromC7": 0.02,
+      "halfWidth": 0.012,
+      "forward": 0.014,
+      "reason": "sternoclavicular joint relative to C7, in stature fractions; no opened source"
+    },
+    "metacarpalAtOfHand": {"value": 0.43, "reason": "finger base (MCP) along the hand length from the wrist; no opened source"},
+    "phalanxOfHand": {
+      "proximal": 0.26,
+      "middle": 0.17,
+      "distal": 0.14,
+      "reason": "phalanx lengths as shares of the hand length, for the middle finger; no opened source"
+    },
+    "fingerLength": {
+      "middle": 1,
+      "index": 0.95,
+      "ring": 0.93,
+      "little": 0.75,
+      "reason": "finger length against the middle finger; no opened source"
+    },
+    "fingerSpacing": {
+      "index": 1,
+      "middle": 0,
+      "ring": -1,
+      "little": -2,
+      "reason": "finger roots (MCP) along the front-to-back direction of the reference pose (palm to the thigh), in steps of the root spacing; the middle finger on the forearm axis; the spacing is (hand breadth - knuckle) / 3, so the four roots span the metacarpal heads (hand breadth minus one knuckle, centre to centre); no opened source for the step ratios. Before: fixed stature fractions of 1.5 cm, under the 1.9 cm knuckle"
+    },
+    "thumbBreadthOfKnuckle": {
+      "value": 1.2,
+      "reason": "thumb breadth (at the interphalangeal joint) as a multiple of the finger (knuckle) breadth; the thumb root sits beside the index root with their two half-breadths between the centres; no opened source"
+    },
+    "thumb": {
+      "cmcBelowWristOfHand": 0.12,
+      "metacarpal": 0.25,
+      "proximal": 0.17,
+      "distal": 0.14,
+      "reason": "thumb base height and bone lengths as shares of the hand length (the thumb root sits on the radial side of the palm base, beside the index root, see fingerSpacing and thumbBreadthOfKnuckle); no opened source"
+    },
+    "foot": {
+      "ankleFromHeelOfFoot": 0.22,
+      "ballFromHeelOfFoot": 0.72,
+      "ballHeightOfAnkleHeight": 0.2,
+      "reason": "ankle and ball-of-foot positions along the foot length and the ball height; no opened source"
+    }
+  },
+  "sections": {
+    "muscularity": {
+      "weak": -0.7,
+      "medium": 0,
+      "strong": 1,
+      "reason": "steps of the people catalogue strength (fraco, medio, forte; spec 027 tasks T4 matrix) as a signed factor on the muscle response; the weak step is smaller than the strong one because a weak adult is near the lean-muscle floor; no opened source"
+    },
+    "levelAtTrunk": {
+      "hips": 0,
+      "iliacCrest": 0.28,
+      "waist": 0.37,
+      "underbust": 0.53,
+      "chest": {"male": 0.63, "female": 0.59},
+      "reason": "height of the level as a share of the hip-joint-to-C7 span (shoulders and the neck base use the cited acromion and C7 heights, S4); landmark heights of iliac crest (~0.61 H), natural waist (~0.64 H) and lower ribs (~0.70 H) are from memory, not opened. `chest` (the nipple line) by sex: ANSUR II chestheight over the trochanter-to-C7 span, computed on the public CSV (4082 men, 1986 women): men 0.633 (SD 0.028), women 0.593 (SD 0.039) (anatomia/fonte-peito-seios.md section 1, [C]); the survey's base is the trochanter, a few centimetres under the hip joint centre the kit spans from, so on the kit's span the nipple line may sit up to about a centimetre high (the same section, [D]); before: 0.60 for both, from memory. `underbust` is the man's (lower ribs, declared); a woman's underbust is the inframammary fold, `chestFront.breast` below the nipple line (0.48 of the span, D3 of the same file)"
+    },
+    "chestFront": {
+      "fromAge": 18,
+      "nippleSpanOfChestCirc": {
+        "male": 0.246,
+        "female": 0.205,
+        "reason": "nipple to nipple along the skin over the chest girth at the nipple line. Women: Henseler 2023 (GMS Interdiscip Plast Reconstr Surg DGPW 12:Doc03, PMC10413273, n = 100, Vectra 3D surface) nipple to midline 9.4 and 10.0 cm (mean 9.7, span 19.4), over the ANSUR II female mean chest circumference 94.7 cm (the sample's own girth is not reported: read at the survey mean); SizeUSA (Sohn and Kim 2026, Fashion Text 13:8, n = 2750) bust to bust 21.2 cm (SD 2.5) at bust girth 104.6 cm checks it (0.205 x 104.6 = 21.4), as does its slope by ethnicity, +0.20 cm of span per cm of bust. Men: chest anthropometry, Mexico (PMC12399017, n = 100, tape) 22.9 cm over a chest girth of 93.1 cm, 25 +- 1 % in every BMI group (21.8 / 88.5, 24.4 / 98.3). anatomia/fonte-peito-seios.md 2b, 2c, 3"
+      },
+      "breast": {
+        "baseWidth": 0.133,
+        "baseAtBmi": 23,
+        "basePerBmi": 0.0038,
+        "baseBmi": [18.2, 39.9],
+        "nippleToFold": 0.064,
+        "foldVerticalOfSurface": 0.85,
+        "foldSoftness": 0.008,
+        "reason": "metres at the reference stature of the sex, scaled with the stature. `baseWidth`: under-breast width 13.4 / 13.2 cm (Henseler 2023, n = 100), read at BMI 23 (the sample's BMI is not reported); `basePerBmi`: base width x BMI rho 0.691, +1.82 cm per SD of BMI (4.78) = 0.38 cm per unit, over BMI 18.2 to 39.9, held at the ends (J Clin Med 2026 15(5):2028, PMC12986069, n = 32; DERIVED, small surgical sample: confidence medium for the direction, low for the value). `nippleToFold`: 6.4 +- 1.1 cm along the skin (Henseler 2023), on the vertical `foldVerticalOfSurface` of it (the arc over the lower pole, ESTIMATED, D3). The projection is not a datum: no open source measures it (searched again 2026-12-14: the 3D studies report volume and symmetry, not projection). It is DERIVED in measures.ts from the two lengths above: the lower pole drawn as a parabola from the apex down to the fold whose arc is the 6.4 cm of skin over its vertical drop, 2.9 to 3.0 cm at BMI 23 (between the ANSUR floor of 1.7 to 2.8 cm, D2, and the 3 to 5 cm the clinic uses), and grown with the base by BMI (the volume follows the BMI, r 0.83, Estler 2023, n = 400). The mound's top is the sternal notch's height, as the pectoral's: the upper pole rises from the clavicle region (Henseler: sternal notch to nipple 19.9 +- 2.3 cm along the skin, the whole height of the upper pole); before, the breast height 11.26 cm of the surgical sample (PMC12986069) made a 5.8 cm upper pole, a flat chest with a mound hung under it. `foldSoftness`: the half-height over which the fold's crease turns, ESTIMATED (a schematic mannequin's skin crease, no source): the lower pole meets the wall in a soft crease, not a cut. anatomia/fonte-peito-seios.md 2b, D2, D3, D4"
+      },
+      "pectoral": {
+        "lowerBorderBelowNipple": 0.03,
+        "projection": 0.012,
+        "groove": 0.0075,
+        "spanOfChestWidth": 0.6,
+        "borderSoftness": 0.01,
+        "reason": "metres at the reference stature, scaled with the stature. `spanOfChestWidth`: the nipple span is 60 % (+- 4 %) of the chest width between the anterior axillary lines, in every BMI group (Mexico, PMC12399017, n = 100): the muscle reaches that line. ESTIMATED, no open source: the lower border of the pectoralis major lies 2 to 4 cm under the nipple (5th-6th rib, atlas anatomy), `projection` the muscle's face over the wall under its border and `groove` the sternal groove between the two muscles, 0.5 to 1 cm deep in an average man (anatomia/fonte-peito-seios.md D6); the same for every BMI (no source by BMI). `borderSoftness`: the half-height over which the lower border turns into the wall, ESTIMATED: the border of the muscle is rounded over a third of its drop under the nipple, so it reads as a muscle and not a shelf"
+      },
+      "reason": "the front of the chest over the wall of the ribs: two breasts on an adult woman (the adult female body shape, not an anatomy option), two pectorals on an adult man, a flat chest under `fromAge` (the owner's rule: the child's chest is flat and pubertal-neutral)"
+    },
+    "limbStationAt": {
+      "upperArm": {"proximal": 0.1, "mid": 0.5, "distal": 0.92},
+      "forearm": {"proximal": 0.08, "mid": 0.5, "distal": 0.92},
+      "thigh": {"proximal": "crotch", "mid": 0.5, "distal": 0.9},
+      "shank": {"proximal": 0.08, "mid": 0.3, "distal": 0.92},
+      "reason": "station along the joint-centre to joint-centre length from the proximal joint: just below the proximal joint (thigh: at the crotch, see crotchHeight in measures.ts, where the sourced thigh girth is taken), the middle (calf: its widest, a third down), just above the distal joint; no opened source"
+    },
+    "stations": {
+      "torso.neckBase": {
+        "girth": "neckBaseCirc",
+        "aspect": {"male": 0.867, "female": 0.885}
+      },
+      "torso.shoulders": {
+        "breadth": "biacromial",
+        "aspect": {"male": 0.411, "female": 0.419}
+      },
+      "torso.chest": {"breadth": "chestBreadth", "depth": "chestDepth", "girth": "chestCirc"},
+      "torso.underbust": {
+        "of": "torso.chest",
+        "ratio": {
+          "male": [0.926, 0.94],
+          "female": [0.915, 0.854]
+        }
+      },
+      "torso.waist": {"breadth": "waistBreadth", "depth": "waistDepth", "girth": "waistCirc"},
+      "torso.iliacCrest": {
+        "breadth": "bicristal",
+        "depthOf": "torso.waist",
+        "depthRatio": {"male": 0.978, "female": 1.05},
+        "exponentOf": "torso.waist",
+        "skinTissue": {
+          "bmi": [21.75, 27.5, 32.5],
+          "female": [0.0108, 0.0199, 0.0241],
+          "male": [0.0076, 0.0145, 0.0214],
+          "growth": {
+            "ages": [6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5, 13.5, 14.5, 15.5, 16.5, 17.5],
+            "male": [4.427, 5.029, 5.586, 6.074, 6.502, 6.832, 7.158, 7.656, 8.372, 9.082, 9.687, 10.242],
+            "female": [4.983, 5.94, 7.052, 8.293, 9.454, 10.432, 11.319, 12.222, 13.121, 13.949, 14.698, 15.381],
+            "reason": "the tissue above is an adult's (metres per side); a child's is that times its suprailiac skinfold over the one at 17 of the same sex. Suprailiac skinfold medians (LMS M, mm, Holtain calliper, horizontal fold 2 cm above the iliac crest), Cicek, Ozturk, Unalan, Bayat, Kurtoglu 2014, J Pak Med Assoc 64(10):1154, Table 1A, 4285 schoolchildren of Kayseri aged 6 to 17; cohorts are chronological (6.00 to 6.99 is 6), so each sits at its middle (6.5 ... 17.5), held at the ends. The skinfolds at 17 against the adult tissue of the normal class (15.4 / 10.8 mm women, 10.2 / 7.6 mm men) are 0.70 and 0.74 of a fold per millimetre of tissue alike, so the ratio carries. Without it a child of 6 wore an adult's 9 mm over each crest on a 179 mm pelvis, 7 mm over the skin breadth the child survey reads 1 cm under the crest (SN77 waist breadth at the umbilicus; boneco/silhueta/LEIA.md)"
+          },
+          "reason": "ANSUR II bicristalbreadth is taken with the calliper pressed through the tissue to the bone (anatomia/boneco/F4/T1.3d-bacia-por-sexo.md 1c): it is the bone breadth, not the skin's. The skin over the crest is that plus the soft tissue over the crest on each side (metres per side), by the adult-equivalent BMI at the middles of the normal, overweight and obese classes, held at the ends (no extrapolation). Women: total subcutaneous thickness at the 'hip' site, 10.8 / 19.9 / 24.1 mm, ultrasound, 6270 images (Annunziata 2025, J Transl Med, PMC11869708; T1.3d section 4: site read as suprailiac, the supplement that names it not opened). Men: the study has no hip site; DERIVED as the women's value times the men to women ratio of the same study's abdomen site in the same class (12.3/17.5, 22.2/30.4, 40.0/45.0). Confidence: medium for women, low for men"
+        }
+      },
+      "torso.hips": {"breadth": "hipBreadth", "depth": "buttockDepth", "girth": "buttockCirc"},
+      "neck": {
+        "girth": "neckCirc",
+        "aspect": {"male": 0.966, "female": 0.961}
+      },
+      "upperArm.mid": {
+        "girth": "bicepsFlexed",
+        "aspect": {"male": 0.959, "female": 0.977}
+      },
+      "upperArm.proximal": {
+        "of": "upperArm.mid",
+        "ratio": {
+          "male": [1.071, 1.064],
+          "female": [1.07, 1.06]
+        }
+      },
+      "upperArm.distal": {
+        "of": "upperArm.mid",
+        "ratio": {
+          "male": [0.837, 0.787],
+          "female": [0.837, 0.786]
+        }
+      },
+      "forearm.proximal": {
+        "girth": "forearmFlexed",
+        "aspect": {"male": 0.977, "female": 0.987}
+      },
+      "forearm.mid": {
+        "of": "forearm.proximal",
+        "ratio": {
+          "male": [0.907, 0.81],
+          "female": [0.893, 0.811]
+        }
+      },
+      "forearm.distal": {
+        "girth": "wristCirc",
+        "aspect": {"male": 0.742, "female": 0.741}
+      },
+      "thigh.proximal": {
+        "girth": "thighCirc",
+        "aspect": {"male": 1.011, "female": 1.024}
+      },
+      "thigh.mid": {
+        "between": ["thigh.proximal", "thigh.distal"],
+        "reason": "no survey of adults reads the thigh between the gluteal furrow (ANSUR II thighcircumference) and just above the patella (lowerthighcircumference): the mid station's girth and aspect lie on the shape-preserving curve through the two stations along the thigh (two points: the straight line), instead of a declared 0.894 to 0.897 of the furrow's breadth"
+      },
+      "thigh.distal": {
+        "girth": "lowerThighCirc",
+        "aspect": {"male": 1.034, "female": 1.037}
+      },
+      "shank.mid": {
+        "girth": "calfCirc",
+        "aspect": {"male": 1.052, "female": 1.059}
+      },
+      "shank.proximal": {
+        "of": "shank.mid",
+        "ratio": {
+          "male": [0.914, 0.902],
+          "female": [0.941, 0.926]
+        }
+      },
+      "shank.distal": {
+      "breadth": "bimalleolar",
+      "girth": "ankleCirc",
+      "aspect": {"male": 0.911, "female": 0.929}
+    },
+      "reason": "which sourced measure(s) each section reads (anthropometry.json body.adult) and what is declared. Three sourced measures (breadth, depth, girth): the superellipse exponent is solved, nothing declared. Girth only: the depth/breadth ratio (aspect) is declared, taken from the earlier table of this file, and the section is an ellipse (exponent 2). Breadth only (shoulders): aspect declared, ellipse. `of`: no sourced number for the station; breadth and depth are the sourced neighbour station times a declared ratio, same exponent (the ratios are the earlier declared table). Iliac crest: depth is the waist depth times a declared ratio, exponent of the waist. Underbust (and the bust of a woman: chest depth at the nipple less the underbust depth) has no source in ANSUR II; SizeUSA gives bust less underbust girth as 16.7 cm (women 26-45) but not their depth, so the ratio of the underbust to the chest is declared"
+    },
+    "fatFollows": {
+      "neckBaseCirc": "neckCirc",
+      "ankleCirc": "calfCirc",
+      "forearmFlexed": "forearmFlexed",
+      "reason": "measures with no BMI class table follow the class response of this measure (relative to the normal class); declared. Bone breadths (biacromial, bimalleolar, head, face) never move with fat, as the reference says of the skeletal sites"
+    },
+    "muscleLike": {
+      "chestBreadth": "chestCirc",
+      "chestDepth": "chestCirc",
+      "neckBaseCirc": "neckCirc",
+      "lowerThighCirc": "thighCirc",
+      "reason": "the strong/normal ratio of the table is read for the girth; the breadth and depth of the same section take the ratio of its girth"
+    },
+    "weakMuscle": {
+      "value": -0.7,
+      "reason": "the weak step is the signed muscle step -0.7 (see muscularity); no sourced data of a weak adult"
+    },
+    "child": {
+      "buildMedian": 0.72,
+      "muscleFromAge": 12,
+      "adultAt": 18,
+      "reason": "buildMedian: what the `build` of the people catalogue means for a child. The catalogue gives its children 0.68 to 0.76 (middle 0.72) only because it drew them as scaled-down adults, so for a child under 12 `build / 0.72` is the fatness relative to the median child of the age (1 = the child table row and the median BMI of the age), moving to the adult meaning (`build` itself) at 18; the BMI of a child is the age median times that ratio squared, held between the P5 and P95 of the age. 12 to 18 years: every measure goes linearly from the 12-year row of the child survey (sexes combined; the Zagreb survey has no shoulder or hip difference of sex before 10-12 years) to the adult row of its sex; muscle response starts at 12; declared"
+    },
+    "handResponse": {
+      "fat": [0.03, 0.05],
+      "reason": "hand breadth and thickness move this much per unit of (build - 1); no source"
+    },
+    "handThicknessOfBreadth": {
+      "male": 0.326,
+      "female": 0.321,
+      "reason": "palm thickness over metacarpal breadth, the earlier declared table; no source of the hand thickness"
+    },
+    "joints": {
+      "male": {"shoulder": 4.8, "elbow": 6.9, "wrist": 5.3, "hip": 4.8, "knee": 9.9, "knuckle": 1.9},
+      "female": {"shoulder": 4.2, "elbow": 6.2, "wrist": 4.7, "hip": 4.2, "knee": 8.9, "knuckle": 1.65},
+      "reason": "cm at the reference stature: humeral head and femoral head diameters (shoulder, hip), biepicondylar humerus (elbow), bistyloid (wrist), biepicondylar femur (knee), bimalleolar (ankle), metacarpal head (knuckle). Standard anthropometric bone-end measures; the values are from memory, not opened in T0.1 (T0.1 has no bone-end breadth). The size a body gets is the smaller of this and the smaller of breadth and depth of the limb section beside the joint (a ball must fit inside the limb): the wrist (bistyloid wider than the wrist is deep) and the ankle (bimalleolar wider than the shank above it is deep) took the depth; the ankle is now the sourced bimalleolar breadth (anthropometry.json body.adult.bimalleolar), and no bone end moves with fat"
+    },
+    "armRest": {
+      "maxAbductionDeg": 25,
+      "tissue": 0.2,
+      "boneShaftOfEnd": 0.4,
+      "axillaOfChest": 0.95,
+      "handSoftShare": 0.5,
+      "reason": "a relaxed arm RESTS AGAINST the trunk and the thigh, it does not keep a gap: the arms hang from the shoulder joint centre tilted outward in the frontal plane by the smallest angle at which, at every height the arm reaches (upper arm, forearm, hand; from the armpit down), the inner edge of the arm may press into the body by `tissue` of the soft tissue between the two surfaces (0 on a body whose arm already rests there). The soft tissue of a side is its half breadth minus the half breadth of the bone: arm = section x extent minus `boneShaftOfEnd` of the breadth of the bone ends it lies between (the shaft is about 0.4 of an epiphysis: humeral shaft 2.3 cm against 6.9 cm biepicondylar), hand = `handSoftShare` of its half thickness; trunk = surface breadth minus the caliper breadth of the level (what the girth forces beyond the rib cage: it grows with fat); thigh = half breadth minus `boneShaftOfEnd` of the femoral head. `tissue` 0.2: under the light touch of a hanging arm the skin and the fat give about a fifth of the tissue between the bones (the muscle gives little). `axillaOfChest`: the trunk breadth at the armpit (the axilla height is cited, A2) is the chest breadth times this, the rib cage narrowing toward the armpit; the widest chest (nipple line) is not the lateral wall the arm lies on up there. The cap is the most a relaxed arm rests away from a broad trunk, a body that needs more is out of what the people recipe makes. All four numbers declared, no opened source"
+    },
+    "relaxed": {
+      "bicepsFlexed": 0.92,
+      "reason": "ANSUR II measures the upper arm only flexed (maximum biceps). A relaxed upper arm is smaller by 2 to 3 cm of 30 to 36 (declared ratio 0.92: 33 cm relaxed for the 36 cm flexed of a medium man); the section of a hanging arm is the flexed one times this. No opened source"
+    },
+    "spine": {
+      "backOfDepth": {
+        "neckBase": 0.5,
+        "shoulders": 0.5,
+        "chest": 0.38,
+        "underbust": 0.37,
+        "waist": 0.34,
+        "iliacCrest": 0.36,
+        "hips": 0.55
+      },
+      "neckBackOfDepth": 0.56,
+      "headBehindJointOfLength": 0.58,
+      "reason": "where the spine line (the axis of the vertebral bodies, the z of the spine joints) lies in each torso section, as the share of the depth BEHIND it. The back is not a straight line from the scapula to the thigh: the scapula stands out (chest 0.38 of the depth behind the line: ribs and shoulder blades), the lumbar curve goes in (waist 0.34: the lumbar vertebrae lie a third of the abdominal depth from the back), the buttock goes out again (hips 0.55: the sacrum and the gluteal muscles stand behind the line while the hip joints are in front of the middle of the pelvis), the neck base and the acromion level are centred on the line. The profile is rounded by these depths changing level by level (scapula out, lumbar in, buttock out), not by a different exponent of the back half: the sourced girth fixes one exponent per level and a rounder back would only push the breadth wider than the caliper. `neckBackOfDepth`: the cervical vertebrae lie in the front half of the neck, the nape muscles behind them. `headBehindJointOfLength`: the occiput lies this share of the head length behind the skull-base joint (the joint is a little in front of the middle of the skull). All declared, no opened source (ANSUR II has the total depths only)"
+    },
+    "legRest": {
+      "maxAbductionDeg": 2,
+      "heelSpacing": 0.17,
+      "clearanceByBmi": {
+        "bmi": [18.5, 22],
+        "clearance": [0.01, 0.001],
+        "reason": "the gap between the inner edge of a thigh and the midline at the crotch, per side (metres), as a continuous function of the adult-equivalent BMI: linear between the two ends of the sourced thin class and held at the ends outside it (no extrapolation). At BMI 22 and over it is 0.001: the inner thighs are in skin contact at the crotch over 7.6 to 13.6 cm front to back (2 x thigh girth less buttock girth over 2, ANSUR II classes: men thin 7.6, normal 9.8, full 11.6, obese 13.6; women 8.1, 9.8, 11.4, 13.4) and the web between them is at most 2 mm (two skins, recommendation 1d of fonte-largura-virilha.md). Thin class 18.5 to 22: the gap on the hip breadth less two thigh breadths is 0 to 2 cm (a web of 0 to 20 mm, 0 to 10 mm per side, default 5 mm for the class: the class middle, BMI 20.25, comes out 5.5 mm), so 0.010 at the thin end of the class, 0.001 at its contact end. DERIVED, not measured: no open source measures the crotch width standing by sex and BMI (ANSUR II, ISO 7250, CAESAR, Size Korea searched); the derivation takes the sourced hip breadth, the sourced thigh girth, a thigh taper of 0.5 cm per side (declared) and a breadth to depth ratio of the thigh of 0.75 to 1 (declared). Confidence: medium from BMI 22 up, low below it. Research: anatomia/fonte-largura-virilha.md sections 1c and 1d (2026-12-13)"
+      },
+      "crotchDepthOfHips": 0.95,
+      "crotchDepthReason": "the thigh's section at the crotch is no deeper than this share of the hips' depth: under the hips the buttock rounds in towards the gluteal fold, so the lower trunk just above the crotch is about this share of the hips' depth, and a thigh deeper than that stands out of the body as a step (the strong bodies' thighs, their breadth pressed to the hip joint spacing with the sourced girth kept, came out 12 to 22 mm deeper than their hips). The sourced thigh girth is ANSUR's at the gluteal furrow, where the thigh is free all round; at the crotch the thighs and the buttocks share the section, so the girth there is what fits. Declared, no opened source",
+      "reason": "the legs stand at the angle that takes the ankles from the hip joint spacing to the natural stance width: the heel centres of a person standing quietly are `heelSpacing` apart (17 cm centre to centre, n = 262, McIlroy and Maki 1997, Clin Biomech 12(1):66-70; 15.1 +- 2.9 cm, Appl Sci 2025, 15(10):5417; 16.4 +- 4.2 cm, Front Bioeng Biotechnol 2025, 10.3389/fbioe.2025.1538286; the width grows with the stature, r = 0.56, J Neurol 2022: it is scaled by the stature over the reference stature of the sex), the legs are straight from the hip to the ankle, so sin(angle) = (heel spacing - hip joint spacing) / 2 over the leg length (negative: the feet are closer than the hips, the legs converge). It is NOT the angle at which the sections stop touching: the thighs of a full body touch and press each other (the sections are pressed to fit, see the thigh squeeze in `bodyMeasuresOf`, measures.ts), they do not push the legs apart. `maxAbductionDeg` caps the angle either way: the sourced stance and joint spacings give about 0 degrees, a body that needs more than 2 contradicts the sources (research fonte-vao-coxas.md, recommendation 2); declared cap, no opened source"
+    },
+    "foot": {
+      "heelHeightOfAnkleHeight": 0.65,
+      "instepHeightOfAnkleHeight": 0.9,
+      "reason": "heel (Achilles insertion) and instep heights as shares of the cited lateral malleolus height (S4); no opened source",
+      "medialReason": "how far the foot reaches medial of the ankle centre: no further than the medial malleolus (half the bimalleolar breadth). The foot's long axis runs from the heel through about the second metatarsal, so most of the forefoot lies lateral of the ankle and the medial border runs about in line with the medial malleolus: standing with the feet together the malleoli and the medial borders meet, not feet centred on the ankles. The foot is drawn as broad as it is, its medial edge held to this reach and the rest lateral. DECLARED (anatomy: the foot axis and the malleoli; no opened source gives the medial border's offset from the ankle centre in millimetres): a foot centred on the ankle reached 12 to 16 mm further in than the malleolus, so with the feet together the feet met first and held the ankles 2.6 cm and the knees 1 to 2.6 cm apart (boneco/silhueta/LEIA.md, rodada 6)"
+    },
+    "reason": "cross-sections (spec 027 Fase 0): the sourced sizes are in anthropometry.json body; this block keeps only what no opened source gives",
+    "childAnchor": {
+      "neckBaseCirc": "neckCirc",
+      "shoulderCirc": "bideltoid",
+      "biacromial": "bideltoid",
+      "buttockDepth": "chestDepth",
+      "buttockCirc": "waistCirc",
+      "waistDepth": "chestDepth",
+      "forearmFlexed": "bicepsFlexed",
+      "wristCirc": "ankleCirc",
+      "lowerThighCirc": "calfCirc",
+      "bimalleolar": "ankleCirc",
+      "footBreadth": "handBreadth",
+      "mandibularBreadth": "headLength",
+      "faceHeight": "headLength",
+      "lowerFaceDepth": "headLength",
+      "midFaceDepth": "headLength",
+      "upperFaceDepth": "headLength",
+      "noseBreadth": "headLength",
+      "noseLength": "headLength",
+      "mouthWidth": "headLength",
+      "bizygomatic": "headLength",
+      "mentonSellion": "headLength",
+      "interpupillary": "headLength",
+      "reason": "a measure the child survey did not read: the adult sexes-mean value times the child/adult ratio of this read measure at the age (declared; the sexes are not told apart before 12 years because the survey and the Zagreb data show no difference)"
+    },
+    "facePuberty": {
+      "ages": [12, 18],
+      "reason": "the sex differences of the face grow at puberty (K16S: Cohen's d of the facial height 0.31 at 7-12 against 1.06 at 13-15 and 1.58 at 22-25; of the nasal width 0.35 against 1.57): under the first age both sexes take the adult woman's profile angles (AM08) and no thyroid prominence (T20), and over the band to the second they go to their own sex's, as the muscle of a strong body does (the same 12 to 18)"
+    },
+    "headScale": {
+      "keys": ["headBreadth", "headLength", "headCirc", "bizygomatic", "mandibularBreadth", "faceHeight", "lowerFaceDepth", "midFaceDepth", "upperFaceDepth", "cranialBaseWidth", "noseBreadth", "noseLength", "mouthWidth", "interpupillary", "lowerFaceHeight", "upperLipHeight", "lowerLipHeight", "upperVermilion", "lowerVermilion", "noseProtrusion", "noseBridgeLength"],
+      "exponent": 0.75,
+      "reason": "head and face sizes scale with (stature / reference stature) to this power, not isometrically: among adults of one sex the head grows much less than the stature (an isometric 1.93 m woman gets a 17.5 cm wide head, over the 16.5 cm of the NASA astronaut applicants); the exponent is declared, no opened source"
+    }
+  },
+  "buildMassExponent": {"value": 2, "reason": "mass grows with the square of the build factor (width and depth); no opened source"}
+}

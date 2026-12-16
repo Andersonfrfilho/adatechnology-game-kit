@@ -519,6 +519,9 @@ importers:
       '@adatechnology/game-render-three':
         specifier: workspace:^
         version: link:../game-render-three
+      '@adatechnology/game-shapes':
+        specifier: workspace:^
+        version: link:../game-shapes
       '@adatechnology/game-shapes-three':
         specifier: workspace:^
         version: link:../game-shapes-three
@@ -810,6 +813,9 @@ importers:
       '@adatechnology/game-terrain':
         specifier: workspace:^
         version: link:../game-terrain
+      '@adatechnology/game-vehicles':
+        specifier: workspace:^
+        version: link:../game-vehicles
       '@adatechnology/game-vfx':
         specifier: workspace:^
         version: link:../game-vfx
@@ -1318,6 +1324,9 @@ importers:
       '@adatechnology/game-physics':
         specifier: workspace:^
         version: link:../game-physics
+      '@adatechnology/game-shapes':
+        specifier: workspace:^
+        version: link:../game-shapes
     devDependencies:
       '@adatechnology/game-physics-jolt':
         specifier: workspace:^
@@ -1676,6 +1685,9 @@ importers:
       '@adatechnology/game-kit-defaults':
         specifier: workspace:^
         version: link:../game-kit-defaults
+      '@adatechnology/game-shapes-three':
+        specifier: workspace:^
+        version: link:../game-shapes-three
       '@adatechnology/game-terrain-three':
         specifier: workspace:^
         version: link:../game-terrain-three
@@ -1710,15 +1722,15 @@ importers:
       '@adatechnology/game-floorplan-commercial':
         specifier: workspace:^
         version: link:../game-floorplan-commercial
+      '@adatechnology/game-floorplan-post-apocalyptic':
+        specifier: workspace:^
+        version: link:../game-floorplan-post-apocalyptic
       '@adatechnology/game-floorplan-residential':
         specifier: workspace:^
         version: link:../game-floorplan-residential
       '@adatechnology/game-floorplan-rural':
         specifier: workspace:^
         version: link:../game-floorplan-rural
-      '@adatechnology/game-shapes-three':
-        specifier: workspace:^
-        version: link:../game-shapes-three
       '@types/three':
         specifier: ^0.160.0
         version: 0.160.0
@@ -2111,6 +2123,15 @@ importers:
         specifier: workspace:^
         version: link:../game-weapons
     devDependencies:
+      '@adatechnology/game-floorplan':
+        specifier: workspace:^
+        version: link:../game-floorplan
+      '@adatechnology/game-floorplan-residential':
+        specifier: workspace:^
+        version: link:../game-floorplan-residential
+      '@adatechnology/game-floorplan-structure':
+        specifier: workspace:^
+        version: link:../game-floorplan-structure
       '@adatechnology/game-floorplan-three':
         specifier: workspace:^
         version: link:../game-floorplan-three
@@ -2159,6 +2180,9 @@ importers:
       '@adatechnology/game-floorplan':
         specifier: workspace:^
         version: link:../game-floorplan
+      '@adatechnology/game-load-path':
+        specifier: workspace:^
+        version: link:../game-load-path
       '@adatechnology/game-vegetation-species':
         specifier: workspace:^
         version: link:../game-vegetation-species
@@ -2166,6 +2190,9 @@ importers:
         specifier: workspace:^
         version: link:../game-vehicles-fleet
     devDependencies:
+      '@adatechnology/game-destruction':
+        specifier: workspace:^
+        version: link:../game-destruction
       '@adatechnology/game-floorplan-commercial':
         specifier: workspace:^
         version: link:../game-floorplan-commercial
@@ -2196,6 +2223,9 @@ importers:
       '@adatechnology/game-render-three':
         specifier: workspace:^
         version: link:../game-render-three
+      '@adatechnology/game-shapes':
+        specifier: workspace:^
+        version: link:../game-shapes
       '@adatechnology/game-shapes-three':
         specifier: workspace:^
         version: link:../game-shapes-three
@@ -2347,6 +2377,9 @@ importers:
       '@adatechnology/game-shapes-three':
         specifier: workspace:^
         version: link:../game-shapes-three
+      '@adatechnology/game-workers':
+        specifier: workspace:^
+        version: link:../game-workers
     devDependencies:
       '@adatechnology/game-weapons':
         specifier: workspace:^
@@ -2802,6 +2835,18 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@22.20.5)(happy-dom@17.6.3)
 
+  tools/anatomy-asset:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.7
+        version: 22.20.5
+      meshoptimizer:
+        specifier: 0.18.1
+        version: 0.18.1
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+
   tools/animals-catalog:
     devDependencies:
       '@adatechnology/golden-tool':
@@ -3062,6 +3107,9 @@ importers:
       '@adatechnology/game-characters':
         specifier: workspace:*
         version: link:../../packages/game-characters
+      '@adatechnology/game-characters-people':
+        specifier: workspace:*
+        version: link:../../packages/game-characters-people
       '@adatechnology/game-characters-three':
         specifier: workspace:*
         version: link:../../packages/game-characters-three

@@ -96,8 +96,17 @@ const wait = (weapon: WeaponState, seconds: number): void => {
   for (let elapsed = 0; elapsed < seconds - 1e-9; elapsed += FRAME) weapon.update(FRAME)
 }
 
+/** Seconds a throwable lit by hand (a molotov's rag) takes to catch: the pull holds the trigger that long before it lets go. */
+const EXPLOSIVES = createArsenal().explosives
+const lightingOf = (weapon: WeaponState): number => {
+  const action = weapon.def.action
+  return action.kind === 'throwable' && action.explosive !== undefined ? (EXPLOSIVES.get(action.explosive)?.ignition?.seconds ?? 0) : 0
+}
+
 const pull = (weapon: WeaponState): TriggerResult => {
-  const result = weapon.trigger(ORIGIN, AIM, 0, false)
+  const first = weapon.trigger(ORIGIN, AIM, 0, false)
+  const lighting = weapon.cooking ? lightingOf(weapon) : 0
+  const result = lighting > 0 ? weapon.trigger(ORIGIN, AIM, lighting, true) : first
   return weapon.release(ORIGIN, AIM) ?? result
 }
 

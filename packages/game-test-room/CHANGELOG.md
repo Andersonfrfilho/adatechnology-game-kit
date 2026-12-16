@@ -1,5 +1,121 @@
 # @adatechnology/game-test-room
 
+## 1.20.4
+
+### Patch Changes
+
+- ece2677: Destroços do terreno e pesos sobre armadura sem alocação por quadro: a camada de destroços escreve matriz e cor direto nos vetores da instância, o passo dos destroços e o peso sobre as barras não usam `Math.hypot` nem listas novas, e um peso parado não marca o trecho do terreno para ser desenhado de novo.
+- Updated dependencies [ece2677]
+- Updated dependencies [622e172]
+- Updated dependencies [27b8380]
+- Updated dependencies [c1a17be]
+  - @adatechnology/game-terrain@0.9.28
+  - @adatechnology/game-terrain-three@0.7.10
+  - @adatechnology/game-destruction-three@1.12.9
+  - @adatechnology/game-destruction@0.46.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-kit-defaults@1.10.3
+  - @adatechnology/game-shapes-three@0.6.1
+  - @adatechnology/game-items@0.11.4
+
+## 1.20.3
+
+### Patch Changes
+
+- 565e12b: A part can be a thin slab with a convex outline: `PartShape` `{ kind: 'prism', outline, height }`, the outline in the part's own x-z plane and the height along its y (turn the part to lay it in any plane). `checkSpec` takes a convex outline of 3 points or more; `isConvexOutline`, `outlineArea` and `partShapeSize` (the box round any shape) are new in game-contracts. In game-destruction a ray, a blast (distance, projected area), the mass, the bounds and the nearest surface follow the outline, not the box round it, and a broken prism's fragments are born inside its outline; it bends, rests and spans as the plate of its box. game-destruction-three binds a drawn mesh to a prism part by its outline, and `prismGeometry` (game-shapes-three) draws one.
+- Updated dependencies [3504524]
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [8fd184a]
+- Updated dependencies [d651052]
+- Updated dependencies [0ade197]
+  - @adatechnology/game-destruction@0.45.0
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-destruction-three@1.12.8
+  - @adatechnology/game-shapes-three@0.6.0
+  - @adatechnology/game-items@0.11.3
+  - @adatechnology/game-kit-defaults@1.10.1
+  - @adatechnology/game-terrain@0.9.27
+  - @adatechnology/game-audio@0.16.10
+  - @adatechnology/game-fluids@0.9.1
+  - @adatechnology/game-fluids-three@0.7.1
+  - @adatechnology/game-player@0.19.2
+  - @adatechnology/game-render-three@0.7.3
+  - @adatechnology/game-runtime@0.3.26
+  - @adatechnology/game-terrain-three@0.7.9
+  - @adatechnology/game-weapons@0.18.3
+
+## 1.20.2
+
+### Patch Changes
+
+- 4de27b9: Liquid lies where it lands: pools join only when they touch (`mergeDistance` is now the gap bridged, default 0), a pool is drawn as thick as `stainThickness` says with a rounded edge and follows the ground under it, and the test room no longer lays a flat floor surface over its ground (`groundPorosity` says how much the ground soaks up).
+- Updated dependencies [4de27b9]
+  - @adatechnology/game-fluids@0.9.0
+  - @adatechnology/game-fluids-three@0.7.0
+  - @adatechnology/game-kit-defaults@1.10.0
+
+## 1.20.1
+
+### Patch Changes
+
+- Updated dependencies [5aa022f]
+- Updated dependencies [a4318d1]
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-destruction-three@1.12.7
+  - @adatechnology/game-destruction@0.44.3
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-audio@0.16.9
+  - @adatechnology/game-fluids@0.8.10
+  - @adatechnology/game-fluids-three@0.6.31
+  - @adatechnology/game-items@0.11.2
+  - @adatechnology/game-kit-defaults@1.9.1
+  - @adatechnology/game-player@0.19.1
+  - @adatechnology/game-render-three@0.7.2
+  - @adatechnology/game-runtime@0.3.25
+  - @adatechnology/game-terrain@0.9.26
+  - @adatechnology/game-terrain-three@0.7.8
+  - @adatechnology/game-weapons@0.18.2
+
+## 1.20.0
+
+### Minor Changes
+
+- a188b1f: Amostrador de pose da matriz de ações (spec 025, TA.0 passo 4). `PoseHost` ganha `key(code, down)`; `createHeadlessRoom` devolve `HeadlessRoom`, a sala com o teclado do jogador (`key` despacha o `KeyboardEvent` na janela; a sala não ganha método). `@adatechnology/game-characters-three/testing` exporta `sampleActionTimeline` (24 amostras por fase em passo fixo de 1/60 s, lidas do corpo que a sala posou), `firstPersonArmOf` (a leitura única do braço de primeira pessoa), `locomotionDriver`, `pickUpDrivers` e `handUseDrivers`.
+- a66e7f1: `createHeadlessRoom(options)` e `headlessRenderer()`: a sala de teste sem tela (um contêiner no documento e um renderizador que não desenha), o caminho único com que os testes de cada pacote montam a sala (spec 025, TA.0). Quem chama passa a física e libera a sala ao fim do teste.
+
+### Patch Changes
+
+- 995c13a: A escolha de qual alvo cada mão segue (empurrão, trilhos da escada, gesto, peça da mão de apoio, maçaneta da porta, uso, carga e ferramenta na mão) sai da sala de teste e vai para o `game-player` como função pura, `arbitrateHands(sources)`: qualquer jogo que desenhe um corpo põe as mãos no mesmo lugar que a sala (CLAUDE.md §17). A sala só a chama; nada muda no que as mãos fazem.
+- Updated dependencies [a188b1f]
+- Updated dependencies [995c13a]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-player@0.19.0
+  - @adatechnology/game-audio@0.16.8
+  - @adatechnology/game-destruction@0.44.1
+  - @adatechnology/game-destruction-three@1.12.4
+  - @adatechnology/game-fluids@0.8.9
+  - @adatechnology/game-fluids-three@0.6.29
+  - @adatechnology/game-items@0.11.1
+  - @adatechnology/game-kit-defaults@1.8.3
+  - @adatechnology/game-render-three@0.7.1
+  - @adatechnology/game-runtime@0.3.24
+  - @adatechnology/game-terrain@0.9.25
+  - @adatechnology/game-terrain-three@0.7.7
+  - @adatechnology/game-weapons@0.18.1
+
+## 1.19.1
+
+### Patch Changes
+
+- Updated dependencies [9f6c698]
+  - @adatechnology/game-physics@0.13.0
+  - @adatechnology/game-physics-jolt@0.9.0
+  - @adatechnology/game-destruction-three@1.12.3
+  - @adatechnology/game-kit-defaults@1.8.2
+  - @adatechnology/game-player@0.18.1
+
 ## 1.19.0
 
 ### Minor Changes

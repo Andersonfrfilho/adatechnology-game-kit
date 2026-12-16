@@ -1,4 +1,4 @@
-export { createVehiclesThree } from './build'
+export { createVehiclesThree, primaryPaint } from './build'
 export { createCabinSmoke } from './cabin-smoke'
 export type { CabinSmoke } from './cabin-smoke'
 export { createVehicleRainCovers, RAIN_SHELL_INTERVAL } from './rain-cover'

@@ -1,6 +1,6 @@
 import { GROUND } from '../types'
 import type { Rect, StructurePart } from '../types'
-import { round2, touches } from '../geometry'
+import { round2, touches, unionOf } from '../geometry'
 import { pillarBox } from './context'
 import type { BuildContext, BuildWall } from './context'
 import { addWallPillars } from './wall-pillars'
@@ -19,7 +19,7 @@ const alongOf = (wall: BuildWall, pick: (a: number, b: number) => number): numbe
 const acrossOf = (wall: BuildWall): number => (wall.axis === 'u' ? wall.v0 : wall.u0)
 
 /** Continuous runs of exterior wall on one line and height: a plate or bond beam runs along each. */
-function runsOf(context: BuildContext, walls: readonly BuildWall[], floor: number): Run[][] {
+function runsOf(context: BuildContext, walls: readonly BuildWall[], floor: number, maxGap: number): Run[][] {
   const lines = new Map<string, BuildWall[]>()
   for (const wall of walls) {
     if (!wall.exterior || wall.type !== 'wall') continue
@@ -34,7 +34,7 @@ function runsOf(context: BuildContext, walls: readonly BuildWall[], floor: numbe
       const from = alongOf(wall, Math.min)
       const to = alongOf(wall, Math.max)
       const last = runs[runs.length - 1]
-      if (last && from - last.to <= MAX_GAP_WITHIN_RUN) {
+      if (last && from - last.to <= maxGap) {
         last.to = Math.max(last.to, to)
         last.walls.push(wall)
       } else runs.push({ from, to, walls: [wall] })
@@ -69,20 +69,32 @@ export interface PlatesResult {
   pillars: StructurePart[]
 }
 
-function addPlates(context: BuildContext, walls: readonly BuildWall[], floor: number): PlatesResult {
+export interface PlateOptions {
+  /** Ids are `<prefix><floor>_<n>`. */
+  prefix?: string
+  /** Walls on one line closer than this carry one plate. */
+  maxGap?: number
+  /** The plate ends where the boxes of its walls end, not half a thickness past their centre lines. */
+  onWalls?: boolean
+}
+
+/** A plate (bond beam) along each run of exterior wall of a storey, resting on the walls of the run. */
+export function addPlates(context: BuildContext, walls: readonly BuildWall[], floor: number, options: PlateOptions = {}): PlatesResult {
+  const { prefix = 'plate_', maxGap = MAX_GAP_WITHIN_RUN, onWalls = false } = options
   const { builder, system, construction } = context
   const plates: StructurePart[] = []
   const pillars: StructurePart[] = []
   let counter = 0
-  for (const runs of runsOf(context, walls, floor)) {
+  for (const runs of runsOf(context, walls, floor, maxGap)) {
     for (const run of runs) {
       const first = run.walls[0]!
       const half = (first.thickness ?? 0.15) / 2
       const across = acrossOf(first)
       const top = context.wallParts.get(first.id)!.y1
-      const aabb: Rect = first.axis === 'u' ? [run.from - half, across - half, run.to + half, across + half] : [across - half, run.from - half, across + half, run.to + half]
+      const overEnds: Rect = first.axis === 'u' ? [run.from - half, across - half, run.to + half, across + half] : [across - half, run.from - half, across + half, run.to + half]
+      const aabb = onWalls ? unionOf(run.walls.map((wall) => wall.box)) : overEnds
       const material = context.isTimber ? construction.frame.timber : construction.frame.beams
-      const plate = builder.add({ id: `plate_${floor}_${counter++}`, role: 'beam', material, aabb, y0: top, y1: top + system.plateThickness }, { floor, beamKind: context.isTimber ? 'plate' : 'bond_beam' })
+      const plate = builder.add({ id: `${prefix}${floor}_${counter++}`, role: 'beam', material, aabb, y0: top, y1: top + system.plateThickness }, { floor, beamKind: context.isTimber ? 'plate' : 'bond_beam' })
       if (construction.system === 'improvised') pillars.push(...addShackPosts(context, run, plate, floor, counter))
       else for (const wall of run.walls) builder.rest(plate, context.wallParts.get(wall.id)!, system.joints.beam)
       plates.push(plate)
@@ -127,13 +139,15 @@ function cornerBox(context: BuildContext, walls: readonly BuildWall[], u: number
 }
 
 /** Concrete corner pillars of a masonry storey where two exterior walls of different axes meet; they run up to the highest plate they touch. */
-function addCornerPillars(context: BuildContext, walls: readonly BuildWall[], floor: number, plates: readonly StructurePart[]): StructurePart[] {
+export function addCornerPillars(context: BuildContext, walls: readonly BuildWall[], floor: number, plates: readonly StructurePart[], prefix = 'column_', taken: readonly StructurePart[] = []): StructurePart[] {
   const { builder } = context
   const topOfFloor = context.topOf(floor)
-  return cornerPoints(walls).map(([u, v], k) => {
+  // a corner a pillar already stands on needs no second one
+  const stands = ([u, v]: [number, number]): boolean => taken.some(({ aabb }) => u >= aabb[0] && u <= aabb[2] && v >= aabb[1] && v <= aabb[3])
+  return cornerPoints(walls).filter((point) => !stands(point)).map(([u, v], k) => {
     const box = cornerBox(context, walls, u, v)
     const top = Math.max(topOfFloor, ...plates.filter((plate) => touches(plate.aabb, box, 0.05)).map((plate) => plate.y0))
-    const pillar = builder.add({ id: `column_${floor}_${k}`, role: 'column', material: context.construction.frame.pillars, aabb: box, y0: context.level(floor), y1: top }, { floor })
+    const pillar = builder.add({ id: `${prefix}${floor}_${k}`, role: 'column', material: context.construction.frame.pillars, aabb: box, y0: context.level(floor), y1: top }, { floor })
     const base = context.baseOf(floor)
     builder.rest(pillar, base === GROUND || !base ? GROUND : base, 'rebar')
     for (const plate of plates.filter((p) => touches(p.aabb, pillar.aabb, 0.05))) builder.rest(plate, pillar, 'rebar')

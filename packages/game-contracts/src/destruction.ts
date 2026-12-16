@@ -42,6 +42,48 @@ export type PartShape =
   | { kind: 'box'; size: Vec3 }
   | { kind: 'cylinder'; radius: number; height: number }
   | { kind: 'sphere'; radius: number }
+  /**
+   * A thin slab with a convex outline (a right prism): the polygon `outline`, [x, z] points in the part's own x-z plane about its centre, either way round, stood
+   * `height` thick along the part's y (from -height/2 to height/2). Turn the part to lay it in any plane: a cut piece of a sheet whose edge is not square to it.
+   */
+  | { kind: 'prism'; outline: ReadonlyArray<readonly [number, number]>; height: number }
+
+/** Size of the box round a part's shape along its own axes (a cylinder stands along y; a prism's outline lies in x-z, its height along y). */
+export const partShapeSize = (shape: PartShape): Vec3 => {
+  if (shape.kind === 'box') return [shape.size[0], shape.size[1], shape.size[2]]
+  if (shape.kind === 'cylinder') return [shape.radius * 2, shape.height, shape.radius * 2]
+  if (shape.kind === 'prism') {
+    const xs = shape.outline.map((p) => p[0]), zs = shape.outline.map((p) => p[1])
+    return [Math.max(...xs) - Math.min(...xs), shape.height, Math.max(...zs) - Math.min(...zs)]
+  }
+  return [shape.radius * 2, shape.radius * 2, shape.radius * 2]
+}
+
+/** Area (m²) of a prism's outline, whichever way round it goes. */
+export const outlineArea = (outline: ReadonlyArray<readonly [number, number]>): number => {
+  let twice = 0
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i]!, b = outline[(i + 1) % outline.length]!
+    twice += a[0] * b[1] - b[0] * a[1]
+  }
+  return Math.abs(twice) / 2
+}
+
+/** Whether the points go round a convex polygon of some area (either way), with no three in a line closing it to nothing. */
+export const isConvexOutline = (outline: ReadonlyArray<readonly [number, number]>): boolean => {
+  if (outline.length < 3 || !outline.every((p) => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]))) return false
+  let sign = 0, twice = 0
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i]!, b = outline[(i + 1) % outline.length]!, c = outline[(i + 2) % outline.length]!
+    const turn = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+    if (turn !== 0) {
+      if (sign !== 0 && Math.sign(turn) !== sign) return false
+      sign = Math.sign(turn)
+    }
+    twice += a[0] * b[1] - b[0] * a[1]
+  }
+  return Math.abs(twice) > 1e-12
+}
 
 export type FluidKind = 'water' | 'fuel' | 'oil' | 'gas' | 'sap' | 'acid' | 'blood' | string
 
@@ -317,7 +359,7 @@ export type DamageStage = 0 | 1 | 2 | 3
  * Role of a part in the structure of a building. `partition` is a non-load-bearing wall: it is supported by other parts and carries nothing, so
  * breaking it never drops anything.
  */
-export type StructureRole = 'foundation' | 'column' | 'beam' | 'slab' | 'wall' | 'partition' | 'roof' | 'stair' | 'none'
+export type StructureRole = 'foundation' | 'column' | 'beam' | 'truss' | 'slab' | 'wall' | 'partition' | 'roof' | 'stair' | 'none'
 
 /** How two parts are attached. Decides the default strength and the tool that undoes it. */
 export type JointKind = 'screw' | 'bolt' | 'nail' | 'weld' | 'glue' | 'hinge' | 'slide' | 'clip' | 'tie' | 'mortar' | 'fused' | 'stem' | 'rebar' | 'resting'
@@ -343,6 +385,13 @@ export interface JointSpec {
    * anchored part. A part that loses every support path to an anchored part collapses, even if it is still connected sideways to other parts.
    */
   bears?: boolean | 'a_on_b' | 'b_on_a'
+  /**
+   * The resting part needs this support (with `bears: 'a_on_b'` or `'b_on_a'`): it stands only while, for each key on its joints, at least one support
+   * with that key still carries it. A rafter laid on the wall plate (`foot`) and on the ridge (`head`) comes down when either end loses all of its supports
+   * instead of hanging from the other. A needed support bears by contact, so it carries while both parts stand even after the joint lets go (torn nails do
+   * not lift a rafter off its plate). Joints without a key are extra supports. Default none: the part stands while any support path is left.
+   */
+  required?: string
   /**
    * Part `a` hangs from `b` only while `b` stands (is in an anchored group): if `b` is loose the joint lets go, so a wire clipped to a falling pole comes
    * down as a piece of its own instead of riding the pole (default false: a joint always joins its two parts in one group).
@@ -969,7 +1018,7 @@ export type DestructionEvent =
   /** A group with structural parts lost every anchored part (an anchored part exists in the object): it falls. Reported once per group. */
   | (EventBase & { type: 'collapse'; parts: string[]; mass: number })
   /** The outer coat of a layered part came off at `point` (`layer` indexes `PartSpec.layers`; `area` in m²); `layer` -1 is a crater in the bare core (`MaterialHit.crater`). */
-  /** `normal`: world outward normal of the face the coat came off when that face is across a thick axis (a part covered all round); without it the face is one across the thin axis, found from the drawn box. */
+  /** `normal`: world outward normal of the face the coat came off when that face is across a thick axis (a part covered all round), and always the face a crater (`layer` -1) is in; without it the face is one across the thin axis, found from the drawn box. */
   | (EventBase & { type: 'spall'; part: string; layer: number; point: Vec3; area: number; normal?: Vec3 })
   /**
    * A staged part changed stage. At stage 2 `opening` is where the breach is and `fragments` the unit-sized pieces that came out (the part is not

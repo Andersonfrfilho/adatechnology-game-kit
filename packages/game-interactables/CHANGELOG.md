@@ -1,5 +1,47 @@
 # @adatechnology/game-interactables
 
+## 0.15.5
+
+### Patch Changes
+
+- Updated dependencies [cf70d61]
+- Updated dependencies [27b8380]
+  - @adatechnology/game-shapes@0.6.0
+  - @adatechnology/game-contracts@0.62.1
+
+## 0.15.4
+
+### Patch Changes
+
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-shapes@0.5.18
+
+## 0.15.3
+
+### Patch Changes
+
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-shapes@0.5.17
+
+## 0.15.2
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+
+## 0.15.1
+
+### Patch Changes
+
+- Updated dependencies [9f6c698]
+  - @adatechnology/game-physics@0.13.0
+
 ## 0.15.0
 
 ### Minor Changes

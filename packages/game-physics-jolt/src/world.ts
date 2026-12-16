@@ -46,7 +46,7 @@ import { createStandIn } from './stand-ins'
 import type { StandIn } from './stand-ins'
 import { roll, touch, updateFriction } from './friction'
 import { breakJoints, createGroup, createJoint, createRagdoll, jointAngles, releaseGroup, removeJoint, removeRagdoll } from './joints'
-import { contactBodies, overlapShape, overlapSphere, penetration, rayAll, rayFirst, sphereCastAll } from './queries'
+import { boundsCastAll, contactBodies, overlapShape, overlapSphere, penetration, rayAll, rayFirst, sphereCastAll } from './queries'
 import { HullSet } from './hull-cache'
 import { createRagdollCache, releaseRagdollCache } from './ragdoll-cache'
 import { makeCentredShape, makeShape } from './shapes'
@@ -128,6 +128,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   readonly objFilter: JoltNS.DefaultObjectLayerFilter
   readonly bodyFilter: JoltNS.BodyFilter
   ignoreFilter: JoltNS.IgnoreMultipleBodiesFilter | null = null
+  boundsCast: { readonly collector: JoltNS.CastShapeBodyCollectorJS; readonly cast: JoltNS.AABoxCast } | null = null
   readonly shapeFilter: JoltNS.ShapeFilter
   readonly layerFilters = new Map<number, JoltNS.ObjectLayerFilterJS>()
   readonly among: { filter: JoltNS.BodyFilterJS | null; set: ReadonlySet<BodyId>; self: number } = { filter: null, set: new Set(), self: -1 }
@@ -967,6 +968,10 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     return sphereCastAll(this, { from, direction, length, radius }, out, filter)
   }
 
+  boundsCastAll(from: Vec3, direction: Vec3, length: number, radius: number, out: BodyId[], filter?: QueryFilter): number {
+    return boundsCastAll(this, { from, direction, length, radius }, out, filter)
+  }
+
   // Step --------------------------------------------------------------------------------------------------------------------------------
 
   /** Runs every whole fixed step in `dt` (the rest waits for the next call). Contacts and sensor events are those of these steps. */
@@ -1062,6 +1067,11 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     }
     for (const o of [this.v1, this.v2, this.r1, this.q1, this.ray, this.raySettings, this.rayCollector, this.rayClosest, this.bpFilter, this.objFilter, this.bodyFilter, this.shapeFilter, this.collideSettings, this.collideCollector, this.castSettings, this.castCollector, this.queryAt, this.subShape, this.activeIds]) J.destroy(o)
     if (this.ignoreFilter) J.destroy(this.ignoreFilter)
+    if (this.boundsCast) {
+      J.destroy(this.boundsCast.collector)
+      J.destroy(this.boundsCast.cast)
+      this.boundsCast = null
+    }
     J.destroy(this.iface)
     if (this.listener) J.destroy(this.listener)
     this.onDispose?.()

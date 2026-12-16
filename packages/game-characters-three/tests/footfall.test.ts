@@ -8,15 +8,15 @@ type Body = ReturnType<typeof toRoomAvatar>
 /** Walks the body `seconds` at `speed` and answers each footfall with the frame it came on and the forward reach of each foot then. */
 const walk = (body: Body, seconds: number, speed: number, running = false) => {
   const falls: { frame: number; foot: 'left' | 'right'; ahead: { left: number; right: number } }[] = []
-  const footZ = (index: 0 | 1): number => {
-    const knee = body.avatar.rig.legs[index]!.kn as unknown as THREE.Object3D
+  const footZ = (side: 'L' | 'R'): number => {
+    const knee = (side === 'L' ? body.avatar.rig.legL : body.avatar.rig.legR).kn as unknown as THREE.Object3D
     return body.root.worldToLocal(knee.getWorldPosition(new THREE.Vector3())).z
   }
   for (let frame = 0; frame < Math.round(seconds * 60); frame++) {
     body.update(1 / 60, { speed, running, crouch: false, down: false, armed: false, pitch: 0 })
     body.root.updateMatrixWorld(true)
     const foot = body.footfall()
-    if (foot) falls.push({ frame, foot, ahead: { left: footZ(0), right: footZ(1) } })
+    if (foot) falls.push({ frame, foot, ahead: { left: footZ('L'), right: footZ('R') } })
   }
   return falls
 }
@@ -39,6 +39,17 @@ describe('footfalls of the player body', () => {
       const front = fall.ahead.left > fall.ahead.right ? 'left' : 'right'
       expect(fall.foot).toBe(front)
     }
+  })
+
+  it('a footfall named left is the foot on the +x side of the body, one named right the foot on -x (the body looks to +z)', () => {
+    const body = toRoomAvatar(createPlayerAvatar(THREE))
+    const falls = walk(body, 3, 1.4).slice(1)
+    expect(falls.length).toBeGreaterThan(2)
+    const knee = (side: 'L' | 'R'): THREE.Object3D => (side === 'L' ? body.avatar.rig.legL : body.avatar.rig.legR).kn as unknown as THREE.Object3D
+    const x = (side: 'L' | 'R'): number => body.root.worldToLocal(knee(side).getWorldPosition(new THREE.Vector3())).x
+    expect(x('L')).toBeGreaterThan(0.05)
+    expect(x('R')).toBeLessThan(-0.05)
+    for (const fall of falls) expect(fall.ahead.left > fall.ahead.right ? 'left' : 'right').toBe(fall.foot)
   })
 
   it('steps faster running than walking, and not at all standing', () => {

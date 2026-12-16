@@ -45,7 +45,7 @@ describe('first person: the body seen from its own eyes is whole', () => {
     const camera = eyeCamera(avatar, 1.1)
     avatar.setView('first', camera)
     const hips = (avatar.rig.fig as unknown as THREE.Object3D).children.find((child) => (child as THREE.Mesh).isMesh) as THREE.Mesh
-    const thigh = (avatar.rig.legs[0]!.g as unknown as THREE.Object3D).children.find((child) => (child as THREE.Mesh).isMesh) as THREE.Mesh
+    const thigh = (avatar.rig.legR.g as unknown as THREE.Object3D).children.find((child) => (child as THREE.Mesh).isMesh) as THREE.Mesh
     let trunk: THREE.Mesh | null = null
     ;(avatar.rig.upper as unknown as THREE.Object3D).traverse((o) => { if (!trunk && (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.type === 'LatheGeometry') trunk = o as THREE.Mesh })
     const forward = new THREE.Vector3(0, 0, 1).transformDirection(avatar.root.matrixWorld)

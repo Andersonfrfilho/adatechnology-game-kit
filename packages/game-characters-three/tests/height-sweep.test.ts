@@ -41,23 +41,23 @@ describe('Spec 012 R3 (T2.3) — avatar scales eye, hip, shoulder, door reach an
     const door = { phase: 'swing' as const, progress: 0.5, height: 1.1, pull: true }
     short.update(1 / 60, { door })
     tall.update(1 / 60, { door })
-    // Negative armR raises the arm forward/up; the 1.40 m person raises further than the 2.10 m person for a 1.1 m handle.
-    expect(short.rig.arms[0]!.g.rotation.x).toBeLessThan(tall.rig.arms[0]!.g.rotation.x)
+    // Negative armL raises the arm forward/up; the 1.40 m person raises further than the 2.10 m person for a 1.1 m handle.
+    expect(short.rig.armL.g.rotation.x).toBeLessThan(tall.rig.armL.g.rotation.x)
   })
 
   it('keeps alternating heel-strike footfalls matching the ground at every height from 1.40 to 2.10 m', () => {
     for (const h of HEIGHTS) {
       const body = toRoomAvatar(createPlayerAvatar(THREE, { heightMetres: h }))
       const falls: { foot: 'left' | 'right'; ahead: { left: number; right: number } }[] = []
-      const footZ = (index: 0 | 1): number => {
-        const knee = body.avatar.rig.legs[index]!.kn as unknown as THREE.Object3D
+      const footZ = (side: 'L' | 'R'): number => {
+        const knee = (side === 'L' ? body.avatar.rig.legL : body.avatar.rig.legR).kn as unknown as THREE.Object3D
         return body.root.worldToLocal(knee.getWorldPosition(new THREE.Vector3())).z
       }
       for (let frame = 0; frame < 180; frame++) {
         body.update(1 / 60, { speed: 1.4, running: false, crouch: false, down: false, armed: false, pitch: 0 })
         body.root.updateMatrixWorld(true)
         const foot = body.footfall()
-        if (foot) falls.push({ foot, ahead: { left: footZ(0), right: footZ(1) } })
+        if (foot) falls.push({ foot, ahead: { left: footZ('L'), right: footZ('R') } })
       }
       expect(falls.length, `height ${h} m`).toBeGreaterThan(3)
       for (let i = 1; i < falls.length; i++) {

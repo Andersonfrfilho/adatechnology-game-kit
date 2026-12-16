@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
-import { describeConflict, holedSlabConflicts, houseConflicts, houseTemplates, pairKey, selectedTemplates } from './z-fighting-houses'
+import { describeConflict, holedSlabConflicts, houseConflicts, houseTemplates, lotTopConflicts, pairKey, selectedTemplates } from './z-fighting-houses'
 import type { HouseConflict } from './z-fighting-houses'
 
 const PER_PAIR_CAP = 3
@@ -41,6 +41,15 @@ export function describeHouseSweep(defaultSeeds: readonly number[], options: { r
       it('a floor slab opened by blows from under it draws no conflict either (townhouse, seed 1)', () => {
         const result = holedSlabConflicts('townhouse', 1, PER_PAIR_CAP)
         expect(result.skipped).toBeUndefined()
+        found.push(...result.conflicts)
+      }, 600_000)
+    }
+
+    // the houses above are `normal`: the barbed wire of the lot's wall only comes with a post-apocalyptic state
+    if (options.hasFramelessCheck) {
+      it('the barbed wire of a lot wall, cut where an outbuilding meets it, draws no conflict (single_storey_a, fortified, seed 5)', () => {
+        const result = lotTopConflicts('single_storey_a', 5, 'fortified', PER_PAIR_CAP)
+        expect(result.cut, 'the plan has a stretch of barbed wire cut by an outbuilding').toBe(true)
         found.push(...result.conflicts)
       }, 600_000)
     }

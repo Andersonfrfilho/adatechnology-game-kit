@@ -68,14 +68,15 @@ const stepUntilBuilt = (scene: Scene): PhysicalCar => {
   return car
 }
 
-/** A coordinator that plans in the call's own thread but answers late, as a worker does. */
+/** A coordinator with one worker that runs each job in the call's own thread but answers late, as a worker does; `calls` counts the hull plans. */
 const lateWorkers = (): { workers: WorkerCoordinator; calls: () => number } => {
   let calls = 0
   const workers = {
-    run: (_kind: unknown, job: HullPlanJob) => {
-      calls++
-      return new Promise((resolve) => setTimeout(() => resolve(planHulls(job)), 5))
+    run: (kind: { id: string; run(job: unknown): unknown }, job: unknown) => {
+      if (kind.id === 'vehicles.hull-plan') calls++
+      return new Promise((resolve) => setTimeout(() => resolve(kind.id === 'vehicles.hull-plan' ? planHulls(job as HullPlanJob) : kind.run(job)), 5))
     },
+    stats: () => ({ workers: 1, kinds: [] }),
   } as unknown as WorkerCoordinator
   return { workers, calls: () => calls }
 }
@@ -91,7 +92,12 @@ describe('TS.4: the room car on the engine loop', () => {
     expect(world.has(car.chassis()!)).toBe(true)
     expect(world.has(world.standInOf!(car.chassis()!)!)).toBe(true)
     world.setVelocity(car.chassis()!, [0, 0, CRASH_SPEED], [0, 0, 0])
-    for (let step = 0; step < 900; step++) loop.stepFixed(1)
+    // the host's frame ticks the car's own `update` (its consequence queue hands the torn parts to the physics): the loop here steps only the fixed world
+    const destructible = rootOf(scene).userData.destructible as VehicleDestructible
+    for (let step = 0; step < 900; step++) {
+      loop.stepFixed(1)
+      destructible.update!(1 / 60)
+    }
     const stats = car.parts()!.stats()
     expect(stats.events).toBeGreaterThan(0)
     expect(stats.released).toBeGreaterThan(0)

@@ -1,4 +1,4 @@
-import { POWER_DUCTS, isAerialEdgeKind, isDuctEdgeKind } from './classes'
+import { POWER_DUCTS, isAerialEdgeKind, isDuctEdgeKind, isTransitionEdgeKind } from './classes'
 import { NETWORK_VIOLATION } from './codes'
 import { nearestShare, segmentCrossing } from './geometry'
 import type { PlanPoint } from './geometry'
@@ -22,7 +22,7 @@ function groundAt(context: ValidationContext, pipe: Pipe, t: number): number {
 
 /** The pipe of a buried edge, reporting a missing invert or diameter unless `quiet` (a second pass over the same edges). */
 export function pipeOf(context: ValidationContext, edge: NetworkEdge, { quiet = false }: { readonly quiet?: boolean } = {}): Pipe | undefined {
-  if (isAerialEdgeKind(edge.kind)) return undefined
+  if (isAerialEdgeKind(edge.kind) || isTransitionEdgeKind(edge.kind)) return undefined
   const ends = edgeEnds(context, edge)
   if (ends === undefined) return undefined
   const inverts = edge.inverts ?? (ends[0].invert !== undefined && ends[1].invert !== undefined ? ([ends[0].invert, ends[1].invert] as const) : undefined)

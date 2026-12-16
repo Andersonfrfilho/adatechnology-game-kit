@@ -20,7 +20,7 @@ Plain script: `dist/index.global.js` exposes the `GameCharacters` global.
 
 ## Pose clips
 
-Keyframed poses over the joint names of the rich body (`lean`, `twist`, `side`, `drop`, `headX/Y/Z`, `armR/L`, `elbR/L`, `armRz/Lz`, `legL/R`, `kneeL/R`). `samplePoseClip(clip, t)` is
+Keyframed poses over the joint names of the rich body (`lean`, `twist`, `side`, `drop`, `headX/Y/Z`, `armL/R`, `elbL/R`, `armLz/Rz`, `legL/R`, `kneeL/R`; the character looks to +z, its left is +x and its right -x). `samplePoseClip(clip, t)` is
 the Bestiário's `sample` (find the segment, clamp, smoothstep, `lerpPose`); `clipEventsBetween(clip, t0, t1)` gives the events crossed in `(t0, t1]` (`impact` for "the blow lands
 now", `phase` with a locale key). `channels` says what a clip drives: `full`, `upper` (the legs keep walking) or `lower`. `POSE_CLIPS` has the two clips of the "grab and bite"
 scene (`grabbed_bitten_human`, `grab_bite_zombie`, with `x` and `run` as extra channels), texts in `POSE_CLIP_LOCALES` (`pt-BR`, `en`). A game adds or replaces clips with
@@ -45,3 +45,17 @@ samplePoseClip(clips.get('grabbed_bitten_human')!, 2.5) // { lean, headY, armL, 
 
 Event types: `impact` is the moment the blow, bite or hit lands (the game applies the damage when it fires); `phase` carries `data.label`, a locale key. Any other type is the game's.
 `clipEventsBetween` returns an event once, for the interval it falls in `(t0, t1]`.
+
+## Skeleton (`skeleton` namespace, spec 027 T1.1, built beside the old rig)
+
+Not wired into the rig, the drawn body or damage yet; nothing that exists changes behaviour.
+
+- `skeleton.bodyMeasuresOf({ stature, sex, age, build })`: bone lengths between joint centres, widths, reference heights, girths, head at the proportion of the age, mass and
+  centre of mass per segment, from `src/data/anthropometry.json` (cited) and `src/skeleton/estimates.json` (declared estimates, each with its reason). `build` (thin to fat) and
+  `muscularity` (`weak`/`medium`/`strong`, the people catalogue's strength) change the cross-sections and mass, never a bone length. `sections` gives the skin, per torso level
+  (neck base, shoulders, chest, underbust, waist, iliac crest, hips), limb station (proximal, mid, distal), neck, head, hand, foot and joint (bone-end breadth), the breadth,
+  depth and an elliptic girth; `girths` are read off those sections. Guards: `tests/skeleton-sections.test.ts`. `stackedStature` closes on the stature by construction.
+- `skeleton.JOINT_DEFS` (`src/skeleton/joints.json`): 56 joints, parent, kind, axes and a range per axis; each range end cites a row of the table, is neutral by definition,
+  or is an estimate with its reason. The right side is the left mirrored in code.
+- `skeleton.buildSkeleton(measures)` and `skeleton.poseSkeleton(skeleton, pose, out)`: reference pose (y up, +z forward, left = +x), forward kinematics from swing-twist and
+  hinge angles in degrees, clamped to the ranges (the swing to an elliptic cone); returns how many angles it clamped, no allocation per call.

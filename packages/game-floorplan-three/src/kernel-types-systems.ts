@@ -1,9 +1,10 @@
 /** The kernel's types of the house's systems and state: materials, mirrors, cars, vegetation, interaction, room lights, the interactables kit and the build. */
+import type { PieceMotion } from './lot/tilt-drive.js';
 import type { Aabb } from './house/solids.js';
 import type { CordPath, ItemBounds } from './furniture/item-bounds.js';
 import type * as THREE_NS from 'three'
 import type { ResultGate, WindowFrame } from '@adatechnology/game-floorplan'
-import type { Outbuilding, StructurePart } from '@adatechnology/game-floorplan-structure'
+import type { Outbuilding, StructurePart, Support } from '@adatechnology/game-floorplan-structure'
 import type { PanelView } from './destruction/panels.js'
 import type { Kernel } from './kernel-types.js'
 import type { SegmentLimits } from './utilities/segments.js'
@@ -195,6 +196,12 @@ export interface InteractivePiece {
   axis?: 'x' | 'y' | 'z'
   /** The item that opens it. */
   item?: InteractiveItem
+  /** Pieces that move with this one (the opener of a tilt-up gate): `applyPiece` takes them to the same `t`. */
+  links?: InteractivePiece[]
+  /** A part of a linkage: how it stands at `t` (`lot/tilt-drive`). */
+  move?: (t: number) => PieceMotion
+  /** The part of the structure this piece is fixed to: it falls with it. */
+  holder?: string
   damageable?: Damageable
 }
 
@@ -670,6 +677,14 @@ export interface VegetationInfo {
 }
 
 /** What one build of a house knows while it draws (`shared.ctx`): the record, its tables and what each module collected. */
+/** The tiles of a roof patch on one drawn plane: that plane's polygon cut to the patch (house space, x y z each) and the piece its tiles are bound to. */
+export interface RoofPortion {
+  readonly pts: readonly (readonly number[])[]
+  /** Plan area of `pts` (m²). */
+  readonly area: number
+  readonly record: PieceRecord
+}
+
 export interface BuildContext {
   /** The house is built with its construction stages (`BuildOptions.constructionStages`): the builders tag what they draw with the stage it belongs to. */
   constructionStages?: boolean
@@ -695,6 +710,12 @@ export interface BuildContext {
   pieceObjects: Map<string, THREE_NS.Object3D[]>
   structureIndex: Record<string, StructurePart>
   panelView: PanelView
+  /**
+   * The tiles of each roof patch cut from a slope, one entry per drawn roof plane they lie on (`paneTiles`), by the patch's id. A patch whose tiles lie on more
+   * than one plane (a hip or a valley crosses it) keeps its id on the plane with the most of them; the tiles on each other plane are a patch of their own
+   * (`<id>_p<k>`), so each is one thin slab on its plane (`finishRoofPortions`).
+   */
+  roofPortions?: Map<string, RoofPortion[]>
   panelsOf: Map<string, StructurePart[]>
   showPillars: boolean
   baseboardBand: boolean
@@ -717,14 +738,28 @@ export interface BuildContext {
   occupied: Aabb[]
   /** The boxes of the lot's walls (outside the Visor's scene): the house's sidewalk and baseboard are laid round where one meets the house. */
   lotWalls: Aabb[]
+  /** The wall a pillar of confined masonry is drawn as part of (`wallPillars`), by the pillar's id: the pillar has no mesh of its own and shows that wall's finish. */
+  drawnIn?: Map<string, string>
+  /** The structure's parts of the lot's wall and its supports; kept out of `structureIndex`, which is the house's. */
+  lotStructure: { readonly parts: readonly StructurePart[]; readonly supports: readonly Support[] }
+  /** What each lot gate hangs on or stands on (`lot/gates`): it stays while every one of them does. */
+  gateHangs?: Map<string, readonly string[]>
   /** How far along its wall each box of a switch or an outlet was moved off a wall's end ([du, dv], outside the Visor's scene): its chase in the masonry moves with it. */
   wallBoxShifts?: Map<object, readonly [number, number]>
   /** The boxes of the eaves laid so far (soffits, fascias and bands of the roof's covers, outside the Visor's eave): a later cover's eave keeps out of them. */
   eaveBoxes?: Aabb[] | undefined
+  /** The fascia piece of each side (x0, z0, x1, z1) of the cover being laid, for its gutters to hang on. */
+  eaveFascias?: (string | undefined)[]
+  /** Planes laid so far on covers that have no panes of the plan (outbuildings), for their pieces' ids. */
+  coverPlanes?: number
+  /** Ridge and hip caps laid so far, for their pieces' ids. */
+  roofCaps?: number
   /** The boxes of the railings laid with the walls (outside the Visor's scene): the baseboard on the wall a railing runs into is laid round its rails. */
   railBoxes?: Aabb[]
   /** The boxes of the storeys' floor finishes and slabs (outside the Visor's scene): the furniture and the flights standing on them keep out of them. */
   floorFinishes: Aabb[]
+  /** The openings left in the slabs for the pipes that go down through them: what the frame stage casts the slabs round. */
+  slabOpenings: Aabb[]
   /** While set (the block of an apartment drawn with construction stages, outside the Visor's scene): every plain box drawn is kept here, as laid. */
   blockBoxes?: Aabb[] | undefined
   /** The boxes the apartment's block laid (`blockBoxes` once it is drawn). */

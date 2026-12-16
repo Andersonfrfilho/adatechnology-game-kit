@@ -3,12 +3,15 @@
 // Aim at a body and click to shoot it with the tool in hand; the bench "Hit" button fires the chosen load at the body you shot last. The 13 undead types stand in the back row,
 // the professions in the front row and the five in the lane are the first five professions; the crowd stands in the east field and is filled by the bench.
 import { createCharacters } from '@adatechnology/game-characters'
-import { createPeoplePack, PROFESSIONS } from '@adatechnology/game-characters-people'
+import { AGE_PRESETS, createPeoplePack, PROFESSIONS } from '@adatechnology/game-characters-people'
 import { bloodLookOfAge } from '@adatechnology/game-characters-three'
-import { BODY_MATERIAL_DEF, CHARACTERS_AREA_ID, createCharactersTestModule, registerBodyMaterial } from '@adatechnology/game-characters-three/testing'
+import { BODY_MATERIAL_DEF, CHARACTERS_AREA_ID, MANNEQUIN_AREA_ID, createCharactersTestModule, createMannequinTestModule, registerBodyMaterial } from '@adatechnology/game-characters-three/testing'
+import { createArsenal } from '@adatechnology/game-weapons'
+import { createMannequinTools } from '@adatechnology/game-weapons-three'
+import { itemModels } from '@adatechnology/game-items-three'
 import { UNDEAD_TYPES, createUndead, createUndeadPack, getUndeadAge } from '@adatechnology/game-characters-undead'
 
-export { BODY_MATERIAL_DEF, createCharactersTestModule, registerBodyMaterial }
+export { BODY_MATERIAL_DEF, createCharactersTestModule, createMannequinTestModule, registerBodyMaterial }
 
 /** The module with the kit's own packs; options replace or extend any of them (the game's numbers, its own professions). */
 /** @param {Partial<Parameters<typeof createCharactersTestModule>[0]>} [options] */
@@ -38,6 +41,20 @@ export function loadInto(room, options = {}) {
   // the world's materials are a read-only map to the rest of the kit; the room's own world takes the body material before the module loads
   registerBodyMaterial(/** @type {{ readonly materials: Map<string, unknown> }} */ (/** @type {unknown} */ (room.world)))
   const report = room.loadModule(createModule({ fluids: room.fluids, film: room.film, ...options, locale: lang }))
-  room.openArea(CHARACTERS_AREA_ID)
+  // the anatomical mannequin (spec 027): its own area beside the characters, opened with `?area=mannequin_area`; the checks reach it as `window.__mannequin`
+  // the melee weapons and tools of the arsenal in the hands of the bodies, assembled by the weapons SDK as the game does (selectors: weapon, blow, hands, handedness)
+  const tools = createMannequinTools({ arsenal: createArsenal({ locale: lang }), items: itemModels })
+  const mannequin = createMannequinTestModule({ locale: lang, child: AGE_PRESETS.find((preset) => preset.id === 'child'), tools })
+  room.loadModule(mannequin)
+  globalThis.__mannequin = mannequin
+  const area = new URLSearchParams(globalThis.location?.search ?? '').get('area') === MANNEQUIN_AREA_ID ? MANNEQUIN_AREA_ID : CHARACTERS_AREA_ID
+  // the area is heavy (the mannequins' reach is read over every sequence, the bodies are drawn): the room's loading indicator shows while it is laid, one frame after this returns.
+  // `__areaOpening` is the readiness signal the scripted checks wait on (tools/check-area/contact-sheet.mjs openRoomPage): true until the area is fully open
+  if (room.openAreaAsync) {
+    /** @type {any} */ (globalThis).__areaOpening = true
+    void room.openAreaAsync(area).finally(() => {
+      /** @type {any} */ (globalThis).__areaOpening = false
+    })
+  } else room.openArea(area)
   return report
 }

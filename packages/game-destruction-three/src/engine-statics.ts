@@ -30,6 +30,8 @@ export interface StaticSolid {
 interface Held {
   solid: StaticSolid
   id: BodyId
+  /** Its new triangles waited for the budget in the last update: it is served before the parts that changed since (none waits for ever behind a part that changes every update). */
+  stale?: boolean
 }
 
 interface Fixed {
@@ -39,6 +41,8 @@ interface Fixed {
   held: Map<string, Held>
   /** Meshes left for a later update. */
   waiting: number
+  /** Held parts whose triangles changed and whose new shape waits for a later update (the body keeps the last one meanwhile, so the object stays covered). */
+  stale: number
   /** Every part was made once: from then on what lies by a part that came or went wakes (when the house is first filled, nothing lies there). */
   settled: boolean
 }
@@ -78,6 +82,10 @@ const sameShape = (a: StaticSolid, b: StaticSolid): boolean => near(a.center, b.
 const sameBox = (a: StaticSolid, b: StaticSolid): boolean => a === b || (sameShape(a, b) && sameFriction(a.friction, b.friction))
 
 export const sameSolids = (a: readonly StaticSolid[], b: readonly StaticSolid[]): boolean => a.length === b.length && a.every((s, i) => sameBox(s, b[i]))
+
+/** The triangles a part's change builds anew: its mesh's, unless the mesh only moved (`reshape` keeps the shape then) or there is none. */
+const rebuiltTriangles = (was: StaticSolid, now: StaticSolid): number =>
+  now.mesh && !(was.mesh && sameTriangles(was.mesh, now.mesh)) ? now.mesh.indices.length / 3 : 0
 
 const NONE: ReadonlySet<string> = new Set()
 const MESH_ORIGIN: Vec3 = [0, 0, 0]
@@ -125,7 +133,7 @@ const shapeOf = (s: StaticSolid): ShapeDesc => {
  * compared part by part with the last: an unchanged part is left alone, a changed one keeps its body and takes the new shape in place (`setShape`: what touches it keeps its
  * contacts), a part that went loses its body and a new one gets its own, so an object of hundreds of parts costs one body when one part breaks, and a leaking water tank's box wakes
  * only what lies by it (the room's `single_storey_a` after a blast). What wakes is only what lies by a part that went, came or moved. A mesh costs to build: each update
- * makes new ones up to `TRIANGLES_PER_UPDATE` triangles and leaves the rest for the next (boxes are made at once).
+ * makes new ones, and new triangles for a held part, up to `TRIANGLES_PER_UPDATE` triangles and leaves the rest for the next (boxes are made at once).
  */
 export class EngineStatics {
   readonly bodies = new Map<string, Fixed>()
@@ -180,10 +188,14 @@ export class EngineStatics {
       this.coverageRevision++
     }
     const budget = { triangles: TRIANGLES_PER_UPDATE }
-    for (const [id, solids] of now) {
+    // the objects with a part waiting for its triangles first, for the same reason
+    let isWaiting = false
+    for (const f of this.bodies.values()) isWaiting ||= f.stale > 0
+    const order = !isWaiting ? now : [...now].sort(([a], [b]) => Number((this.bodies.get(b)?.stale ?? 0) > 0) - Number((this.bodies.get(a)?.stale ?? 0) > 0))
+    for (const [id, solids] of order) {
       const f = this.bodies.get(id)
-      if (f?.solids === solids && f.waiting === 0) continue
-      const fixed = f ?? { objectId: id, solids, held: new Map<string, Held>(), waiting: 0, settled: false }
+      if (f?.solids === solids && f.waiting === 0 && f.stale === 0) continue
+      const fixed = f ?? { objectId: id, solids, held: new Map<string, Held>(), waiting: 0, stale: 0, settled: false }
       this.bodies.set(id, fixed)
       fixed.solids = solids
       this.coverageRevision++
@@ -222,7 +234,10 @@ export class EngineStatics {
     }
     const fresh: Array<{ key: string; solid: StaticSolid }> = []
     let waiting = 0
-    for (const [key, solid] of next) {
+    let stale = 0
+    // the parts that waited for their triangles first, then the list's order (a stable sort)
+    const order = f.stale > 0 ? [...next].sort(([a], [b]) => Number(f.held.get(b)?.stale ?? false) - Number(f.held.get(a)?.stale ?? false)) : next
+    for (const [key, solid] of order) {
       const h = f.held.get(key)
       if (!h) {
         const cost = solid.mesh ? solid.mesh.indices.length / 3 : 0
@@ -235,7 +250,17 @@ export class EngineStatics {
         fresh.push({ key, solid })
         continue
       }
+      h.stale = false
       if (h.solid === solid || sameBox(h.solid, solid)) continue
+      // new triangles are built like a new mesh, out of the same budget (a dented car's panels after a blast were 50-90 ms of one frame): over it, the part keeps its
+      // last shape and takes the new one in a later update, before the parts that changed after it
+      const cost = rebuiltTriangles(h.solid, solid)
+      if (cost > budget.triangles && budget.triangles < TRIANGLES_PER_UPDATE) {
+        stale++
+        h.stale = true
+        continue
+      }
+      budget.triangles -= cost
       if (f.settled) {
         this.wakeAround(h.solid)
         this.wakeAround(solid)
@@ -258,6 +283,7 @@ export class EngineStatics {
       })
     }
     f.waiting = waiting
+    f.stale = stale
     if (waiting === 0) f.settled = true
     this.boundMeshes(f)
   }

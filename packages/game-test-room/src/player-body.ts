@@ -110,6 +110,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
   let mustCrouch = false
   let flying = false
   let seated = false
+  let afloat = false
   let held = false
   let pendingUnpark = false
   let wasSupported = true
@@ -279,7 +280,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
   }
 
   const sync = (): void => {
-    const shouldPark = flying || seated || held
+    const shouldPark = flying || seated || afloat || held
     if (shouldPark && !walker.parked) {
       walker.read(now)
       manual.set(now)
@@ -311,7 +312,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
     flying = !flying
     sync()
     // nothing fits where the body would come down: it stays in flight
-    if (!flying && walker.parked && !seated && !held) {
+    if (!flying && walker.parked && !seated && !afloat && !held) {
       flying = true
       pendingUnpark = false
     }
@@ -363,6 +364,10 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       seated = value
       sync()
     },
+    setAfloat(value) {
+      afloat = value
+      sync()
+    },
     hold(value) {
       held = value
       sync()
@@ -394,7 +399,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       return out
     },
     place(position) {
-      const floor = restFloorAt(position[0], position[2], position[1])
+      const floor = afloat ? position[1] - STANDING_EYE_HEIGHT : restFloorAt(position[0], position[2], position[1])
       if (walker.parked) {
         manual[0] = position[0]
         manual[1] = flying ? position[1] : floor

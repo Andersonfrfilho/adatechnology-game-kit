@@ -5,7 +5,7 @@ import { describeEvent, resolveStrings } from './locale'
 import { GRAVITY, Rng, add, clamp, copy3, cross, distance, dot, length, normalize, quatConjugate, quatRotate, scale } from './math'
 import { levelFor, lipOf, lipRadius, makeColumns, planeFraction, planeRange, shapeHeight } from './shapes'
 import type { Columns } from './shapes'
-import { addInflow, createStain, makeBasis, meanRadius, nudgeCenter, stepStain } from './stains'
+import { addInflow, createStain, makeBasis, meanRadius, minFilm, nudgeCenter, reachToward, stepStain } from './stains'
 import type { Basis, StainInt, StainSurface } from './stains'
 import type {
   ContainerSpec,
@@ -117,7 +117,8 @@ export function createFluids(options: FluidOptions = {}): FluidWorld {
   const ambientC = options.ambientC ?? 20
   const gravity = options.gravity ?? GRAVITY
   const groundAt = options.groundAt ?? (() => 0)
-  const mergeDistance = options.mergeDistance ?? 0.15
+  const mergeDistance = options.mergeDistance ?? 0
+  const groundPorosity = options.groundPorosity ?? GROUND_POROSITY
   const maxStains = options.maxStains ?? 64
 
   let rng = new Rng(options.seed ?? 1)
@@ -139,7 +140,8 @@ export function createFluids(options: FluidOptions = {}): FluidWorld {
     t2: [0, 0, -1],
     point: [0, 0, 0],
     half: [Infinity, Infinity],
-    porosity: GROUND_POROSITY,
+    porosity: groundPorosity,
+    heightAt: groundAt,
   }
 
   // ---- events ----
@@ -156,6 +158,7 @@ export function createFluids(options: FluidOptions = {}): FluidWorld {
   const toWorld = (c: ContainerInt, p: Vec3): Vec3 => add(c.position, quatRotate(c.rotation, p))
   const defOf = (c: ContainerInt): LiquidDef | null => (c.liquid ? (liquids.get(c.liquid) ?? null) : null)
   const viscScale = (def: LiquidDef): number => 1 / Math.sqrt(Math.max(1, def.viscosity))
+  const isThinStream = (rate: number, def: LiquidDef | null): boolean => rate < 0.04 && (!def || def.viscosity < 20)
 
   const refreshLevel = (c: ContainerInt): void => {
     c.normal = normalize([c.slosh[0], 1, c.slosh[1]])
@@ -221,12 +224,13 @@ export function createFluids(options: FluidOptions = {}): FluidWorld {
       endStreamKey(c, key)
       return
     }
+    const thin = isThinStream(rate, defOf(c))
     const existing = c.streams[key] ? streams.get(c.streams[key]) : undefined
     if (existing) {
       existing.rate = rate
       existing.origin = origin
       existing.velocity = velocity
-      existing.thin = rate < 0.04
+      existing.thin = thin
       existing.visualOnly = visualOnly
       existing.temperature = c.temperature
       return
@@ -241,7 +245,7 @@ export function createFluids(options: FluidOptions = {}): FluidWorld {
       velocity,
       rate,
       landing: null,
-      thin: rate < 0.04,
+      thin,
       flightTime: MAX_FLIGHT,
       key,
       lastSplash: -1,
@@ -344,15 +348,18 @@ export function createFluids(options: FluidOptions = {}): FluidWorld {
 
   // ---- stains ----
 
-  const stainAt = (surfaceId: string, liquid: LiquidId, point: Vec3): StainInt | null => {
+  /** The pool that what lands at `point` touches: its own footprint (the disc its litres cover at the film thickness) reaches that pool's outline. */
+  const stainAt = (surfaceId: string, def: LiquidDef, point: Vec3, liters: number): StainInt | null => {
+    const footprint = Math.sqrt(liters / 1000 / minFilm(def) / Math.PI)
     let best: StainInt | null = null
-    let bestD = Infinity
+    let bestGap = Infinity
     for (const s of stains.values()) {
-      if (s.surface !== surfaceId || s.liquid !== liquid) continue
-      const d = distance(point, s.center)
-      if (d < mergeDistance + 0.5 * meanRadius(s.front) && d < bestD) {
+      if (s.surface !== surfaceId || s.liquid !== def.id) continue
+      const { radius, distance: d } = reachToward(s, point)
+      const gap = d - radius - footprint
+      if (gap <= mergeDistance && gap < bestGap) {
         best = s
-        bestD = d
+        bestGap = gap
       }
     }
     return best
@@ -370,7 +377,7 @@ export function createFluids(options: FluidOptions = {}): FluidWorld {
   const deposit = (liquid: LiquidId, hit: Pick<Hit, 'point' | 'surface' | 'normal'>, liters: number, velocity: Vec3 | null, tint?: StainTint): void => {
     const def = liquids.get(liquid)
     if (!def || liters <= 0) return
-    let s = stainAt(hit.surface, liquid, hit.point)
+    let s = stainAt(hit.surface, def, hit.point, liters)
     if (s) {
       const basis: Basis = { normal: s.normal, t1: s.tangent, t2: cross(s.normal, s.tangent) }
       nudgeCenter(s, hit.point, clamp((liters / (s.liters + liters)) * 0.5, 0, 0.5), basis)
@@ -381,7 +388,7 @@ export function createFluids(options: FluidOptions = {}): FluidWorld {
     while (stains.size >= maxStains) evictStain()
     const surface = surfaceFor(hit.surface)
     const basis: Basis = hit.surface === GROUND_ID ? makeBasis(hit.normal) : surface
-    s = createStain(`stain_${++counters.stain}`, hit.surface, def, basis, hit.point, liters, rng)
+    s = createStain(`stain_${++counters.stain}`, hit.surface, def, basis, hit.point, liters, rng, surface)
     if (velocity) addInflow(s, 0, velocity)
     if (tint) s.tint = { ...tint }
     s.sinceInflow = 0

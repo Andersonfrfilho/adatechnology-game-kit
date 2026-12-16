@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { createAnimalsThree } from '@adatechnology/game-animals-three'
-import { createRng } from '@adatechnology/game-characters'
-import { bakeBody, buildInstancedBody, createBestBuilder, createPersonBuilder } from '@adatechnology/game-characters-three'
+import { createRng, skeleton as pureSkeleton } from '@adatechnology/game-characters'
+import { bakeBody, buildInstancedBody, createBestBuilder, createMannequin, createPersonBuilder, HAIR_CUTS } from '@adatechnology/game-characters-three'
+import { mannequinGridOf, mannequinMeasuresOf, mannequinRowOf } from '@adatechnology/game-characters-three/testing'
+import { getAgePreset } from '@adatechnology/game-characters-people'
 import { UNDEAD_TYPES } from '@adatechnology/game-characters-undead'
 import { SPECIES } from '@adatechnology/game-animals-species'
 import { engine as floorplanEngine } from '@adatechnology/game-floorplan'
@@ -87,7 +89,7 @@ export interface EntryOptions {
 
 /**
  * The builders only the cost census builds (`--cost`): too slow to time, built once to be counted. The rest of the fleet at the quality the bench times its three
- * (`BENCH_VEHICLES`).
+ * (`BENCH_VEHICLES`), and the mannequin's anatomy levels.
  */
 export function costOnlyEntries(options: EntryOptions = {}): BenchEntry[] {
   const document = stubDocument()
@@ -97,6 +99,24 @@ export function costOnlyEntries(options: EntryOptions = {}): BenchEntry[] {
   const timed = new Set<string>(BENCH_VEHICLES)
   const keys: string[] = Object.values(fleetGroups).flat()
   const entries = keys.filter((key) => !timed.has(key)).map((key): BenchEntry => ({ id: `vehicles/${key}:lite`, run: () => vehicles.build(key, { quality: 'lite', seed: 7 }) }))
+  // the mannequin's anatomy levels (spec 027): the BodyParts3D bones registered on the body, under the see-through skin, under the muscles (one skinned mesh) or alone.
+  // Counted, not timed (each builds the whole body and its anatomy); the asset is preloaded by the CLI, so the level builds in the run
+  const childPreset = getAgePreset('child')
+  if (!childPreset) throw new Error('shapes-bench: the people catalogue has no child age preset')
+  const mannequinRow = mannequinRowOf(childPreset)
+  for (const id of ['child', 'average_f', 'average_m', 'full_f'] as const) {
+    const body = mannequinRow.find((b) => b.id === id)!
+    const skeleton = pureSkeleton.buildSkeleton(pureSkeleton.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+    for (const level of ['skin_translucent', 'muscles', 'skeleton'] as const)
+      entries.push({
+        id: `characters/mannequin:${id}:${level}`,
+        run: () => {
+          const mannequin = createMannequin(skeleton, { THREE })
+          mannequin.setLevel(level)
+          return mannequin.root
+        },
+      })
+  }
   const { filter } = options
   return filter ? entries.filter((e) => e.id.includes(filter)) : entries
 }
@@ -157,7 +177,7 @@ export function benchEntries(options: EntryOptions = {}): BenchEntry[] {
   const vehicles = createVehiclesThree(THREE, { kit: vehicleKit, fleet: defaultVehicleFleet() })
   for (const key of BENCH_VEHICLES) entries.push({ id: `vehicles/${key}:lite`, run: () => vehicles.build(key, { quality: 'lite', seed: 7 }) })
 
-  // characters: the first 12 people of the Retratos, the 13 Bestiário bodies (decay 1, full detail), three bakes and the instanced body
+  // characters: the first 12 people of the Retratos, the 13 Bestiário bodies (decay 1, full detail), three bakes, the instanced body and four mannequins
   const people = JSON.parse(readFileSync(fileURLToPath(new URL('../../../specs/001-migracao-entregas-dos-times/game-slice/characters/people.json', import.meta.url)), 'utf8')) as Array<Record<string, unknown>>
   const createCanvas = (): HTMLCanvasElement => document.createElement('canvas') as HTMLCanvasElement
   for (const person of people.slice(0, 12)) {
@@ -179,6 +199,25 @@ export function benchEntries(options: EntryOptions = {}): BenchEntry[] {
     entries.push({ id: `characters/bake:${card.name}`, run: () => bakeBody(THREE, builders as never, { type: card.name, decay: 1, seed: 3 }, 1) })
   }
   entries.push({ id: 'characters/instanced:8', run: () => buildInstancedBody(THREE, { segments: 8 }) })
+  // the anatomical mannequin (spec 027): a child, the average woman and man and the fullest woman of the row (the skeleton built once; the bench is the drawing)
+  const childPreset = getAgePreset('child')
+  if (!childPreset) throw new Error('shapes-bench: the people catalogue has no child age preset')
+  const mannequinRow = mannequinRowOf(childPreset)
+  for (const id of ['child', 'average_f', 'average_m', 'full_f'] as const) {
+    const body = mannequinRow.find((b) => b.id === id)!
+    const skeleton = pureSkeleton.buildSkeleton(pureSkeleton.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+    entries.push({ id: `characters/mannequin:${id}`, run: () => createMannequin(skeleton, { THREE }).root })
+    // every hair cut on the average woman: the shell is one mesh, so each cut adds one draw call
+    if (id === 'average_f') for (const { id: hair } of HAIR_CUTS) entries.push({ id: `characters/mannequin:${id}:hair-${hair}`, run: () => createMannequin(skeleton, { THREE, hair }).root })
+  }
+  // one body of each group the area added (short, adolescent, elder, android, weak): the same drawing on other measures, so the cost is read on one of each axis (the timed bench has 15 minutes, and
+  // the rest of the grid shares these builders' geometry: the grid tests run on all of them)
+  const GROUP_COST_BODIES: readonly string[] = ['short_f', 'teen_m', 'elder_f', 'android_m', 'weak_f']
+  for (const body of mannequinGridOf(childPreset)) {
+    if (!GROUP_COST_BODIES.includes(body.id)) continue
+    const skeleton = pureSkeleton.buildSkeleton(mannequinMeasuresOf(body))
+    entries.push({ id: `characters/mannequin:${body.id}`, run: () => createMannequin(skeleton, { THREE }).root })
+  }
 
   // vegetation: the 18 plants of the module and the nursery planted (scenery, lot, colliders, walker)
   const vegetation = createVegetationTestModule({ GameVegetationSpecies, locale: 'en' })

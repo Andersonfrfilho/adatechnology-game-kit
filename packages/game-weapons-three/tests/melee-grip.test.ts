@@ -79,7 +79,7 @@ const setupRoom = (camera: Camera, situation: Situation = LEVEL): { room: TestRo
       arms.root.updateMatrixWorld(true)
       return { palm: pose.position.clone().applyMatrix4(arms.root.matrixWorld), turn: arms.root.getWorldQuaternion(new THREE.Quaternion()).multiply(pose.quaternion), shoulder: null, elbow: null, wrist: null }
     }
-    const arm = side === 'R' ? avatar.rig.arms[1]! : avatar.rig.arms[0]!
+    const arm = side === 'R' ? avatar.rig.armR : avatar.rig.armL
     const upper = arm.g as unknown as THREE.Object3D
     const elbow = arm.el as unknown as THREE.Object3D
     const group = elbow.getObjectByName(`hand_group_${side}`)

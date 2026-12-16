@@ -36,8 +36,11 @@ export type PowerRules = {
 /** Cover of a pipe: from the ground down to its top, metres. */
 export type CoverRange = { readonly min: number; readonly max?: number }
 
+export type BaseAerialClass = 'power_mv' | 'power_lv' | 'street_light' | 'service_drop' | 'telecom'
+export type CorridorAerialClass = Exclude<AerialClass, BaseAerialClass>
+
 export type NetworkRules = {
-  readonly clearance: Readonly<Record<AerialClass, ClearanceRow>>
+  readonly clearance: Readonly<Record<BaseAerialClass, ClearanceRow>> & Readonly<Partial<Record<CorridorAerialClass, ClearanceRow>>>
   /** Samples along a span when the catenary is checked. */
   readonly catenarySamples: number
   readonly power: PowerRules
@@ -79,6 +82,13 @@ export type NetworkRules = {
 }
 
 const LOW_VOLTAGE: ClearanceRow = { road: 5.5, sidewalk: 4.5, lot: 3.5 }
+
+/** Default clearances for corridor-specific aerial classes (kept separate from `DEFAULT_NETWORK_RULES` so existing district goldens stay byte-identical). */
+export const CORRIDOR_CLEARANCE: Readonly<Record<CorridorAerialClass, ClearanceRow>> = {
+  power_hv: { road: 12, sidewalk: 10, lot: null },
+  rail_catenary: { road: 6.2, sidewalk: 5.5, lot: null },
+  guy: { road: null, sidewalk: 2.5, lot: 2.5 },
+}
 
 /** Brazilian practice (NBR 15688, NBR 9649, NBR 12218 and the utilities' sharing rules), with no brand. Every number is patched by `resolveNetworkRules`. */
 export const DEFAULT_NETWORK_RULES: NetworkRules = {

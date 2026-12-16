@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { MATERIALS, TEAR_CALIBERS } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '../src/renderer'
 import { TEAR_SIDES } from '../src/cloth-tear'
+import { CRATER_SIZE } from '../src/crater-look'
 import { FakeWorld, mat, partState } from './fake-world'
 import { physicsOption } from './setup-physics'
 
@@ -99,17 +100,20 @@ describe('a round tears the cloth cover of a cushion: a ragged tear with the foa
     expect(hole.scale.x).toBeCloseTo(0.0056 * 0.5 * 1.25, 6)
   })
 
-  it('a plaster coat that comes off still draws the plain round patch of the core', () => {
+  it('a plaster coat that comes off flakes off as a ragged patch of the core, never a tear, as large as the world says give or take the shot', () => {
     const { world, renderer, wall } = setup()
     world.emit({ type: 'spall', object: 'w', part: 'wall', layer: 0, point: [5.3, 1.2, 0.1], area: 0.0113 })
     world.emit({ type: 'spall', object: 'w', part: 'wall', layer: 0, point: [4.7, 1.2, 0.1], area: 0.0113 })
     renderer.update(0.016)
     expect(wall.children).toHaveLength(2)
+    const radius = Math.sqrt(0.0113 / Math.PI)
     for (const patch of wall.children as THREE.Mesh[]) {
-      expect(patch.geometry).toBeInstanceOf(THREE.CircleGeometry)
+      // plaster flakes off ragged (bugs-rua R34), with no frayed rim of a tear
+      expect(patch.geometry).not.toBeInstanceOf(THREE.CircleGeometry)
       expect(patch.userData.tear).toBeUndefined()
       expect((patch.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xb8693f)
-      expect(patch.scale.x).toBeCloseTo(Math.sqrt(0.0113 / Math.PI), 6)
+      expect(patch.scale.x).toBeGreaterThanOrEqual(radius * CRATER_SIZE[0] - 1e-9)
+      expect(patch.scale.x).toBeLessThanOrEqual(radius * CRATER_SIZE[1] + 1e-9)
     }
   })
 })

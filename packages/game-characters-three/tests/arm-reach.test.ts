@@ -43,8 +43,8 @@ const standing = (): ReturnType<typeof createPlayerAvatar> => {
   return avatar
 }
 const handGroup = (avatar: ReturnType<typeof createPlayerAvatar>, side: 'R' | 'L'): THREE.Object3D =>
-  ((side === 'R' ? avatar.rig.arms[1]! : avatar.rig.arms[0]!).el as unknown as THREE.Object3D).getObjectByName(`hand_group_${side}`)!
-const elbowBend = (avatar: ReturnType<typeof createPlayerAvatar>, side: 'R' | 'L'): number => -(side === 'R' ? avatar.rig.arms[1]! : avatar.rig.arms[0]!).el.rotation.x
+  ((side === 'R' ? avatar.rig.armR : avatar.rig.armL).el as unknown as THREE.Object3D).getObjectByName(`hand_group_${side}`)!
+const elbowBend = (avatar: ReturnType<typeof createPlayerAvatar>, side: 'R' | 'L'): number => -(side === 'R' ? avatar.rig.armR : avatar.rig.armL).el.rotation.x
 const palmMiss = (avatar: ReturnType<typeof createPlayerAvatar>, side: 'R' | 'L', pose: HandPose): number =>
   handGroup(avatar, side).localToWorld(new THREE.Vector3(0, -0.042, 0)).distanceTo(new THREE.Vector3(...pose.position))
 
@@ -219,7 +219,7 @@ describe('the elbow goes round to keep the hand on its grip, smoothly', () => {
   // a pistol held at the body's own shoulder, as game-weapons-three's BODY_HOLD places it: its grip toward the middle of the chest, a little low, at the reach of bent arms
   const pistolAtShoulder = (avatar: ReturnType<typeof createPlayerAvatar>, pitch = 0): HandPose => {
     avatar.root.updateMatrixWorld(true)
-    const shoulder = (avatar.rig.arms[1]!.g as unknown as THREE.Object3D).getWorldPosition(new THREE.Vector3())
+    const shoulder = (avatar.rig.armR.g as unknown as THREE.Object3D).getWorldPosition(new THREE.Vector3())
     const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitch)
     const grip = new THREE.Vector3(-0.15, -0.04, -0.42).applyQuaternion(turn).add(shoulder)
     const quaternion = new THREE.Quaternion(...HOLDS.glock_17!.R!.quaternion).premultiply(turn)
@@ -248,7 +248,7 @@ describe('the elbow goes round to keep the hand on its grip, smoothly', () => {
       avatar.update(1 / 60, { armed: true, pitch: -pitch })
       avatar.reach({ R: pistolAtShoulder(avatar, pitch), L: null })
       avatar.root.updateMatrixWorld(true)
-      const elbow = (avatar.rig.arms[1]!.el as unknown as THREE.Object3D).getWorldPosition(new THREE.Vector3())
+      const elbow = (avatar.rig.armR.el as unknown as THREE.Object3D).getWorldPosition(new THREE.Vector3())
       const turn = drawnTurn(avatar)
       if (previous) {
         worstElbow = Math.max(worstElbow, elbow.distanceTo(previous.elbow))
@@ -300,7 +300,7 @@ describe('the third-person reach makes nothing per frame (CLAUDE.md §15)', () =
 
 describe('the forearm takes the hand\'s roll, the wrist only bends', () => {
   const elbowOf = (avatar: ReturnType<typeof createPlayerAvatar>, side: 'R' | 'L'): THREE.Vector3 =>
-    ((side === 'R' ? avatar.rig.arms[1]! : avatar.rig.arms[0]!).el as unknown as THREE.Object3D).getWorldPosition(new THREE.Vector3())
+    ((side === 'R' ? avatar.rig.armR : avatar.rig.armL).el as unknown as THREE.Object3D).getWorldPosition(new THREE.Vector3())
   /** A hand's `HandPose` axes in its hand group (`HAND_GROUP_BASIS`): the group's world turn is the pose's times the inverse of this. */
   const poseAxes = (side: 'R' | 'L'): THREE.Quaternion => {
     const { x, y, z } = HAND_GROUP_BASIS[side]

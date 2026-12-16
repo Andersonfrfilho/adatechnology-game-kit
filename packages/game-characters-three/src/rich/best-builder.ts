@@ -9,6 +9,8 @@ import { assertHeight, createBloodStream, createRng, defaultHeightMetres, drawAp
 import type { Three, THREE_NS } from '../three'
 
 import { RICH_PORT_SKULL_TOP_METRES } from './deviations'
+import { withLimbs } from './limbs'
+import type { LimbPair } from './limbs'
 import type { BestCuts, BestPose, BestSpec } from './types'
 
 type Obj = THREE_NS.Object3D
@@ -35,7 +37,7 @@ export const SHOE_ANKLE: readonly [number, number, number] = [0, -0.38, 0]
 
 export type BestLegRig = { g: THREE_NS.Group; kn: THREE_NS.Group; s: number; base: number; kBase: number; lost: boolean | undefined }
 export type BestArmRig = { g: THREE_NS.Group; el: THREE_NS.Group; s: number; base: number; eBase: number }
-export type BestRig = {
+export type BestRig = LimbPair<BestArmRig, BestLegRig> & {
   flaps: Obj[]
   dangles: BestArmRig[]
   type: string
@@ -111,21 +113,21 @@ export const createBestBuilder = (host: Three, { types, random = Math.random }: 
   const capGeo=(r: number,len?: number)=>SPH(r,20,10,0,PI*2,0,len||PI/2);
 
   // pose base: braços/pernas em rotação x (negativo = para a frente), cotovelo e joelho dobram, drop desce o quadril
-  const BASE: Required<Pick<BestPose, 's' | 'bulk' | 'lean' | 'armL' | 'armR' | 'elbL' | 'elbR' | 'legL' | 'legR' | 'kneeL' | 'kneeR' | 'headX' | 'headZ' | 'drop' | 'neck'>>={s:1,bulk:1,lean:.15,armL:-1.15,armR:-.85,elbL:-.25,elbR:-.4,legL:-.15,legR:.25,kneeL:.15,kneeR:.35,headX:.08,headZ:.22,drop:-.02,neck:0};
+  const BASE: Required<Pick<BestPose, 's' | 'bulk' | 'lean' | 'armR' | 'armL' | 'elbR' | 'elbL' | 'legR' | 'legL' | 'kneeR' | 'kneeL' | 'headX' | 'headZ' | 'drop' | 'neck'>>={s:1,bulk:1,lean:.15,armR:-1.15,armL:-.85,elbR:-.25,elbL:-.4,legR:-.15,legL:.25,kneeR:.15,kneeL:.35,headX:.08,headZ:.22,drop:-.02,neck:0};
   const TYPES: Record<string, BestPose>={
     Lento:{},
-    Corredor:{s:.97,bulk:.88,lean:.75,armL:-1.35,armR:-1.05,elbL:-.08,elbR:-.12,legL:-.75,legR:.55,kneeL:.45,kneeR:1.25,headX:-.55,headZ:0,drop:-.1},
-    Brutamonte:{s:1.42,bulk:1.32,lean:.3,armL:-.4,armR:-.25,elbL:-.35,elbR:-.25,legL:-.12,legR:.12,kneeL:.12,kneeR:.12,headX:-.2,headZ:0,neck:-.07,drop:-.02},
-    Rastejante:{noLegs:true,lean:1.42,drop:-.74,armL:-2.75,armR:-2.35,elbL:-.5,elbR:-.3,headX:-1.35,headZ:.1},
-    Gritador:{bulk:.84,lean:-.18,armL:.35,armR:.45,elbL:-.6,elbR:-.5,legL:-.05,legR:.1,kneeL:.05,kneeR:.1,headX:-.65,headZ:0,neck:.12,mouth:true,drop:0},
-    Inchado:{bloat:true,s:1.03,bulk:1.15,lean:0,armL:-.55,armR:-.45,elbL:-.3,elbR:-.3,legL:0,legR:0,kneeL:.05,kneeR:.05,headZ:.1,drop:0,armOut:.45},
-    Espreitador:{bulk:.86,lean:1.2,drop:-.36,legL:-1.05,legR:-.85,kneeL:1.75,kneeR:1.6,armL:-1.1,armR:-1.35,elbL:-.05,elbR:-.1,headX:-1.05,headZ:0,dim:true},
-    Farejador:{lean:.45,headX:-.75,headFwd:.07,armL:-.35,armR:-.2,elbL:-.45,elbR:-.4,legL:-.25,legR:.2,kneeL:.3,kneeR:.45,headZ:.12,nose:true,drop:-.04},
-    Saltador:{bulk:.86,lean:.65,drop:-.36,legL:-1.15,legR:-.9,kneeL:1.9,kneeR:1.7,armL:.7,armR:.5,elbL:-.6,elbR:-.5,headX:-.7,headZ:0},
-    Cego:{lean:.05,armL:-.6,armR:-.35,elbL:-.5,elbR:-.7,legL:-.08,legR:.1,kneeL:.08,kneeR:.12,headX:-.25,headZ:.45,blind:true,mouth:true},
-    Afogado:{bulk:1.08,lean:.22,armL:-.25,armR:-.15,elbL:-.1,elbR:-.15,headX:.35,headZ:.3,wet:true},
-    Carbonizado:{lean:.2,armL:-1,armR:-.6,elbL:-.6,elbR:-.9,headX:.05,headZ:-.15,char:true},
-    Devorador:{lean:.95,drop:-.42,legL:-1.45,legR:-1.3,kneeL:2.3,kneeR:2.2,armL:-1.55,armR:-1.35,elbL:-.7,elbR:-.9,headX:.25,headZ:0,gore:true}
+    Corredor:{s:.97,bulk:.88,lean:.75,armR:-1.35,armL:-1.05,elbR:-.08,elbL:-.12,legR:-.75,legL:.55,kneeR:.45,kneeL:1.25,headX:-.55,headZ:0,drop:-.1},
+    Brutamonte:{s:1.42,bulk:1.32,lean:.3,armR:-.4,armL:-.25,elbR:-.35,elbL:-.25,legR:-.12,legL:.12,kneeR:.12,kneeL:.12,headX:-.2,headZ:0,neck:-.07,drop:-.02},
+    Rastejante:{noLegs:true,lean:1.42,drop:-.74,armR:-2.75,armL:-2.35,elbR:-.5,elbL:-.3,headX:-1.35,headZ:.1},
+    Gritador:{bulk:.84,lean:-.18,armR:.35,armL:.45,elbR:-.6,elbL:-.5,legR:-.05,legL:.1,kneeR:.05,kneeL:.1,headX:-.65,headZ:0,neck:.12,mouth:true,drop:0},
+    Inchado:{bloat:true,s:1.03,bulk:1.15,lean:0,armR:-.55,armL:-.45,elbR:-.3,elbL:-.3,legR:0,legL:0,kneeR:.05,kneeL:.05,headZ:.1,drop:0,armOut:.45},
+    Espreitador:{bulk:.86,lean:1.2,drop:-.36,legR:-1.05,legL:-.85,kneeR:1.75,kneeL:1.6,armR:-1.1,armL:-1.35,elbR:-.05,elbL:-.1,headX:-1.05,headZ:0,dim:true},
+    Farejador:{lean:.45,headX:-.75,headFwd:.07,armR:-.35,armL:-.2,elbR:-.45,elbL:-.4,legR:-.25,legL:.2,kneeR:.3,kneeL:.45,headZ:.12,nose:true,drop:-.04},
+    Saltador:{bulk:.86,lean:.65,drop:-.36,legR:-1.15,legL:-.9,kneeR:1.9,kneeL:1.7,armR:.7,armL:.5,elbR:-.6,elbL:-.5,headX:-.7,headZ:0},
+    Cego:{lean:.05,armR:-.6,armL:-.35,elbR:-.5,elbL:-.7,legR:-.08,legL:.1,kneeR:.08,kneeL:.12,headX:-.25,headZ:.45,blind:true,mouth:true},
+    Afogado:{bulk:1.08,lean:.22,armR:-.25,armL:-.15,elbR:-.1,elbL:-.15,headX:.35,headZ:.3,wet:true},
+    Carbonizado:{lean:.2,armR:-1,armL:-.6,elbR:-.6,elbL:-.9,headX:.05,headZ:-.15,char:true},
+    Devorador:{lean:.95,drop:-.42,legR:-1.45,legL:-1.3,kneeR:2.3,kneeL:2.2,armR:-1.55,armL:-1.35,elbR:-.7,elbL:-.9,headX:.25,headZ:0,gore:true}
   };
   const OUTFITS: Record<string, Outfit>={
     policial:{cloth:0x1f2a44,pants:0x1a1f2c,vest:0x15171a,hat:"cap",hatC:0x1b2238},
@@ -144,8 +146,8 @@ export const createBestBuilder = (host: Three, { types, random = Math.random }: 
     else{const typeS=TYPES[spec.type ?? '']?.s??1;const targetH=defaultHeightMetres(spec.human?'human':spec.type);P.s=(P.s/typeS)*(targetH/RICH_PORT_SKULL_TOP_METRES)*(spec.h??1)}
     P.bulk*=spec.bulk??1;
     if(life===0){P.s*=.94;P.bulk*=.9}
-    if(life===2){P.lean+=.28;P.headX-=.18;P.armL*=.8;P.armR*=.8;P.kneeL+=.1;P.kneeR+=.1}
-    if(spec.lying)Object.assign(P,{armL:.2,armR:-.15,elbL:-.15,elbR:-.3,legL:-.05,legR:.12,kneeL:.05,kneeR:.2,lean:0,drop:0,headX:0,headZ:.35});
+    if(life===2){P.lean+=.28;P.headX-=.18;P.armR*=.8;P.armL*=.8;P.kneeR+=.1;P.kneeL+=.1}
+    if(spec.lying)Object.assign(P,{armR:.2,armL:-.15,elbR:-.15,elbL:-.3,legR:-.05,legL:.12,kneeR:.05,kneeL:.2,lean:0,drop:0,headX:0,headZ:.35});
     const op=spec.opacity??1;
     const cache: Record<number, THREE_NS.MeshLambertMaterial>={};
     const M=(c: THREE_NS.ColorRepresentation)=>{const k=new THREE.Color(c).getHex();if(cache[k])return cache[k];const m=new THREE.MeshLambertMaterial({color:c});if(op<1){m.transparent=true;m.opacity=op}return cache[k]=m};
@@ -184,7 +186,7 @@ export const createBestBuilder = (host: Three, { types, random = Math.random }: 
     // quadril e pernas
     const pel=ball(fig,.2,pantsM,0,.92,0);pel.scale.set(fem?1.16:1.08,.62,.74);
     const legs: BestLegRig[]=[];
-    ([[-1,P.legL,P.kneeL],[1,P.legR,P.kneeR]] as const).forEach(([s,r,kr])=>{
+    ([[-1,P.legR,P.kneeR],[1,P.legL,P.kneeL]] as const).forEach(([s,r,kr])=>{
       const g=new THREE.Group();g.position.set(s*(fem?.115:.105),.9,0);fig.add(g);
       add(g,cylDown(P.bloat?.13:fem?.11:.105,P.bloat?.095:.078,.42),pantsM,0,P.bloat&&s>0?-.003:0,0);
       const kn=new THREE.Group();kn.position.y=-.42;g.add(kn);
@@ -288,7 +290,7 @@ export const createBestBuilder = (host: Three, { types, random = Math.random }: 
     }
     // braços: ombro -> cotovelo -> mão
     const arms: BestArmRig[]=[];
-    ([[1,P.armR,P.elbR,cut.armR],[-1,P.armL,P.elbL,cut.armL]] as const).forEach(([s,r,er,isCut])=>{
+    ([[1,P.armL,P.elbL,cut.armL],[-1,P.armR,P.elbR,cut.armR]] as const).forEach(([s,r,er,isCut])=>{
       const g=new THREE.Group();g.position.set(s*(P.bloat?.37:fem?.285:.305),1.475,0);U.add(g);
       const upM=V.sleeve==="tank"?skinM:topM, foreM=V.sleeve==="long"?topM:skinM, ab=P.bloat?1.35:1;
       ball(g,.088*ab,upM);add(g,cylDown(.083*ab,.075*ab,.31),upM);
@@ -296,13 +298,13 @@ export const createBestBuilder = (host: Three, { types, random = Math.random }: 
       if(isCut){stump(el,.07,0);drip(el,0,-.05,0,null,.9)}
       else{ball(el,.06*ab,foreM);add(el,cylDown(.06*ab,.046*ab,.29),foreM);const h=ball(el,.055*ab,skinM,0,-.33,.005);h.scale.set(.85,1.15,.7);
         if(spec.bandage&&s<0)add(el,CYL(.068,.064,.09,SEG),M(0xe8e4d8),0,-.17,0)}
-      const dang=(s>0?cut.dangleR:cut.dangleL);if(dang&&!isCut){const fl=add(el,CYL(.065,.05,.06,10),red,0,.01,0);drip(el,0,-.33,0,null,.8);el.userData.dangle=true}
-      if((s>0?cut.shoulderR:cut.shoulderL)){g.children.slice().forEach(c=>{if(c!==el)g.remove(c)});el.visible=false;stump(g,.085,0);drip(g,0,-.05,0,null,.7)}
+      const dang=(s>0?cut.dangleL:cut.dangleR);if(dang&&!isCut){const fl=add(el,CYL(.065,.05,.06,10),red,0,.01,0);drip(el,0,-.33,0,null,.8);el.userData.dangle=true}
+      if((s>0?cut.shoulderL:cut.shoulderR)){g.children.slice().forEach(c=>{if(c!==el)g.remove(c)});el.visible=false;stump(g,.085,0);drip(g,0,-.05,0,null,.7)}
       g.rotation.x=r;g.rotation.z=s*(.07+(P.armOut||0));el.rotation.x=isCut?0:er;
       arms.push({g,el,s,base:r,eBase:el.rotation.x});
     });
     const flaps: Obj[]=[];root.traverse(o=>{if(o.userData.flap)flaps.push(o)});
-    const rig: BestRig={flaps,dangles:arms.filter(a=>a.el.userData.dangle),type:spec.type||"Lento",fig,upper,headG,arms,legs,P,ph:(spec.phase??options.random()*6),dropBase:fig.position.y,leanBase:P.lean,hxBase:P.headX};
+    const rig: BestRig=withLimbs({flaps,dangles:arms.filter(a=>a.el.userData.dangle),type:spec.type||"Lento",fig,upper,headG,arms,legs,P,ph:(spec.phase??options.random()*6),dropBase:fig.position.y,leanBase:P.lean,hxBase:P.headX},arms,legs);
     if(neck)Object.defineProperty(rig,"neck",{value:neck}); // not enumerable: the rig is part of what the goldens hash, and the neck is a handle, not a drawing
     if(spec.lying){root.rotation.x=-PI/2;root.position.set(0,.16*P.s,.9*P.s);const w=new THREE.Group();w.add(root);return w}
     root.userData.rig=rig;return root;

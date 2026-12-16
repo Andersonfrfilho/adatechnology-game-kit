@@ -45,6 +45,19 @@ The halos, puffs, sparks and sprites hold what lies past the camera's far plane 
 the sky draws however far it is, over the sky dome and behind anything of the world nearer.
 `configure({ lod_band: 'auto' | 'near' | 'middle' | 'far' })` forces the scale, `configure({ quality: 'high' | 'medium' | 'low' })` thins the recipes and `configure({ layer_puffs: false })` hides a layer (`puffs`, `sparks`, `glows`, `debris`, `shock`, `sprites`). In Node (tests) pass `createCanvas` so the marks can draw their textures.
 
+### The look of fire and smoke (`puffLook`)
+
+Every flame, fireball and puff of smoke (a blast's, a hearth's, a burning part's, a car's, a molotov's) is drawn by one puff layer, `vfx-puffs`. Its look is set by options, never by a second layer or a per-source flag:
+
+| Option (`VfxRendererOptions.puffLook`, type `PuffLook`) | Default | What it does |
+|---|---|---|
+| `flameOpacity` | `1` | How much of what is behind a flame (the hot part of a puff) it hides, 0..1. |
+| `smokeOpacity` | `1` | The same for the smoke (the part that is not hot), 0..1. |
+| `writesDepth` | `true` while both are `1`, else `false` | Whether the puffs write depth. A translucent look makes the material transparent; the puffs are not sorted by distance, so it blends in pool order (fine for thin smoke, approximate close to the camera). `true` with a translucent look hides what is behind each puff. |
+| `detail` | `1` (faceted), `2` (soft) | Subdivisions of each puff's icosahedron, 0..4: 0 is 60 vertices, 1 the Lab's 240, 2 is 540. |
+
+`puffStyle: 'faceted' | 'soft'` stays the shader choice (the Lab's default is `faceted`; `soft` keeps its own alpha and takes only `detail`). The defaults are the faceted 3D standard of the Lab. `LIGHT_SMOKE` (`{ smokeOpacity: 0.5, writesDepth: false }`) is the preset of checklist 10.16, light translucent faceted smoke over opaque flames: `createVfxRenderer(THREE, { scene, camera, puffLook: LIGHT_SMOKE })`, or `createKitWorld(THREE, { fireLook: LIGHT_SMOKE })` from `game-kit-defaults`.
+
 ## Install
 
 ```sh

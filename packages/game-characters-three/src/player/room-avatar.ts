@@ -5,7 +5,7 @@ import type { ArmShell, BlowPhases, BodyClearance, HandPose, HandTargets } from 
 
 import type { ReachEnvelope, ReachEnvelopeQuery, ReachView } from './arm-reach'
 import type { Outfit } from './outfit'
-import type { AvatarClimbPose, AvatarFixturePose, AvatarItemUsePose, AvatarViewOptions, PlayerAvatar, TrialPoses } from './avatar'
+import type { AvatarClimbPose, AvatarFixturePose, AvatarItemUsePose, AvatarSwimPose, AvatarViewOptions, PlayerAvatar, TrialPoses } from './avatar'
 import type { BodySlotName } from './body-slots'
 import type { AvatarViewMode } from './head-hiding'
 import type { THREE_NS } from '../three'
@@ -14,7 +14,7 @@ import type { BodyFoamAmounts } from './body-foam'
 /** What `@adatechnology/game-test-room` calls a `RoomAvatar`, restated here so this package does not depend on the room. */
 export type RoomAvatarLike = {
   root: THREE_NS.Object3D
-  update(dt: number, state: { speed: number; running: boolean; crouch: boolean; squat?: number; rise?: number; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; pitchPaced?: boolean; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null; fixture?: AvatarFixturePose | null; climb?: AvatarClimbPose | null; clipRate?: number; foam?: BodyFoamAmounts }): void
+  update(dt: number, state: { speed: number; running: boolean; crouch: boolean; squat?: number; rise?: number; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; pitchPaced?: boolean; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null; fixture?: AvatarFixturePose | null; climb?: AvatarClimbPose | null; swim?: AvatarSwimPose | null; clipRate?: number; foam?: BodyFoamAmounts }): void
   hand(side: 'R' | 'L'): THREE_NS.Object3D
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
   /** The joint of a shoulder as the body is drawn now (`PlayerAvatar.drawnShoulder`). */
@@ -104,13 +104,13 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
   const punchBlend = options.punchBlend ?? 0.05
   let strikeLeft = 0 // seconds of the punch still to play
   // Heel strikes, read off the legs the walk drew: the hip angles of the two legs (more negative is further forward) part and close; each time
-  // their difference turns back, one leg is at its furthest forward and its heel is down. The left leg is `legs[0]` (+x, the body's left).
+  // their difference turns back, one leg is at its furthest forward and its heel is down. The left leg is `legL` (+x).
   let footDown: 'left' | 'right' | null = null
   let walking = false
   let lastSpread: number | null = null
   let lastSlope = 0
   const updateFeet = (state: Parameters<RoomAvatarLike['update']>[1]): void => {
-    walking = state.speed >= FOOTFALL_SPEED && !state.down && !state.seat && !state.climb
+    walking = state.speed >= FOOTFALL_SPEED && !state.down && !state.seat && !state.climb && !state.swim
     if (!walking) {
       lastSpread = null
       lastSlope = 0
@@ -118,8 +118,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
   }
   const readFeet = (): void => {
     if (!walking) return
-    const [left, right] = avatar.rig.legs
-    if (!left || !right) return
+    const { legL: left, legR: right } = avatar.rig
     const spread = (left.g as unknown as THREE_NS.Object3D).rotation.x - (right.g as unknown as THREE_NS.Object3D).rotation.x
     if (lastSpread !== null) {
       const slope = spread - lastSpread
@@ -176,6 +175,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
         ...(state.seat !== undefined ? { seat: state.seat } : {}),
         ...(state.fixture !== undefined ? { fixture: state.fixture } : {}),
         ...(state.climb !== undefined ? { climb: state.climb } : {}),
+        ...(state.swim !== undefined ? { swim: state.swim } : {}),
         ...(state.door !== undefined ? { door: state.door } : {}),
         ...(state.fallForward !== undefined ? { fallForward: state.fallForward } : {}),
         ...(state.clipRate !== undefined ? { clipRate: state.clipRate } : {}),

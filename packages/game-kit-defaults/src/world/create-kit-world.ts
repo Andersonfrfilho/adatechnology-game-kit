@@ -65,10 +65,10 @@ function assembleKitWorld<TRecord>({ THREE, options, physics }: { readonly THREE
   const sound = createSound({ world, audio: options.audio, onSound: options.onSound })
   const lazy: { renderer?: ReturnType<typeof createDestructionHost>['renderer']; fluids?: ReturnType<typeof createFluidWorld>['fluids'] } = {}
   const ground = createGround({ THREE, scene, world, bounds: options.bounds, layout: options.ground, budget: options.terrainBudget, name: options.groundName ?? DEFAULT_GROUND_NAME, random: options.random ?? seeded.next, renderer: () => lazy.renderer as NonNullable<typeof lazy.renderer>, fluids: () => lazy.fluids as NonNullable<typeof lazy.fluids>, playSound: sound.play })
-  const fluids = createFluidWorld({ fluids: options.fluids, locale, liquids: options.liquids, groundAt: ground.at, surfaces: options.surfaces ?? [] })
+  const fluids = createFluidWorld({ fluids: options.fluids, locale, liquids: options.liquids, groundAt: ground.at, groundPorosity: options.groundPorosity, surfaces: options.surfaces ?? [] })
   lazy.fluids = fluids.fluids
   const budget = createRenderBudget({ THREE, scene, camera, gl, lightSizes: options.lightSizes })
-  const effects = createEffects({ THREE, scene, lights: budget.lights, camera, container: view.container, quality, pointScale: view.pointScale, terrain: ground.terrain, groundAt: ground.at, particles: options.debris?.particles })
+  const effects = createEffects({ THREE, scene, lights: budget.lights, camera, container: view.container, quality, pointScale: view.pointScale, terrain: ground.terrain, groundAt: ground.at, particles: options.debris?.particles, fireLook: options.fireLook })
   // a bonnet, a door, a slab of a collapse thrown by an effect is a body of the world: it lands, leans and meets the player as every loose thing does
   if (physics.services) lendEffectBodies({ workshop: effects.world.workshop(), world: physics.services.world, densityOf: (id) => world.materials.get(id)?.density })
   const water = createWater({ THREE, scene, terrain: ground.terrain })

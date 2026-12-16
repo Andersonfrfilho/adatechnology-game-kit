@@ -71,7 +71,7 @@ const setup = (camera: Camera, side: Side): { room: TestRoom; arm: () => Arm } =
         turn: room.camera.getWorldQuaternion(new THREE.Quaternion()).multiply(hand.quaternion),
       }
     }
-    const limb = side === 'R' ? avatar.rig.arms[1]! : avatar.rig.arms[0]!
+    const limb = side === 'R' ? avatar.rig.armR : avatar.rig.armL
     const elbow = limb.el as unknown as THREE.Object3D
     const group = elbow.getObjectByName(`hand_group_${side}`)!
     avatar.root.updateMatrixWorld(true)

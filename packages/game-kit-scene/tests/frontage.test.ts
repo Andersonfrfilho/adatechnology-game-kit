@@ -9,6 +9,7 @@ import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
 
 import { STREET_STAGES, createStreetSite } from '../src/frontage/street-site'
+import type { StreetWorld } from '../src/frontage/street-site'
 import { PLANTING_BED, STREET } from '../src/frontage/street-plan'
 import { streetOf, typologies } from './frontage-helpers'
 
@@ -178,7 +179,7 @@ describe('what a blast does beyond breaking a pipe', () => {
     site.watch({
       terrain: terrain as never,
       fluids: { addTap: (spec) => spec.id, removeTap: () => undefined, setTap: () => undefined },
-      destruction: { world: { add: (_spec, options) => void calls.added.push(options.id), remove: () => undefined }, renderer: { bind: () => undefined, unbind: () => undefined, makePiece: (id) => void calls.pieces.push(id) } },
+      destruction: { world: { add: (_spec: unknown, options: { id: string }) => void calls.added.push(options.id), remove: () => undefined, on: () => () => undefined }, renderer: { bind: () => undefined, unbind: () => undefined, makePiece: (id: string) => void calls.pieces.push(id) } } as unknown as NonNullable<StreetWorld['destruction']>,
     })
     const cover = site.drawn()!.surface.pieces.find((piece) => piece.shaft !== undefined && !piece.solid)!
     blow = { point: [cover.at[0], 0, cover.at[2]], radius: 1.5, totalDepth: 2.5 }

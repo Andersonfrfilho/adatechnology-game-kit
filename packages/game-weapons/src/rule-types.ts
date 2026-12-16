@@ -2,6 +2,9 @@ import type { AttachmentId, AttachmentInstall, MountKind, StatModifier, StockDef
 import type { ExplosiveTripwire } from './explosive-types'
 import type { AmmoCore, AmmoJacket, CaseType, FireMode, WeaponCategory, WeaponDef, WeaponId } from './types'
 
+/** The steps of cooking a throwable (`cook` events). */
+export type CookPhase = 'light' | 'out' | 'start' | 'throw' | 'burst'
+
 export type FaultId = 'misfire' | 'stovepipe' | 'double_feed' | 'failure_to_extract'
 
 /** Wear of a weapon and how likely it jams. */
@@ -217,8 +220,11 @@ export type WeaponEvent =
   | { type: 'safety'; on: boolean; at: number }
   /** The hammer of a revolver is thumbed back (`cocked`, single action) or let down by hand (`false`); a shot always lets it fall. */
   | { type: 'hammer'; cocked: boolean; at: number }
-  /** Cooking a throwable: `start` pulls the pin, `throw` releases it with `fuse` seconds left, `burst` is the fuse running out while held (`fuse` 0). */
-  | { type: 'cook'; phase: 'start' | 'throw' | 'burst'; fuse: number; at: number }
+  /**
+   * Cooking a throwable: `start` pulls the pin (or the rag of one lit by hand catches), `throw` releases it with `fuse` seconds left, `burst` is the fuse running out while held (`fuse` 0).
+   * One lit by hand (`ExplosiveDef.ignition`) first has `light` (the lighting starts, `fuse` its seconds) and, let go before it catches, `out` (nothing thrown).
+   */
+  | { type: 'cook'; phase: CookPhase; fuse: number; at: number }
   /** An accessory goes on (`fit`), comes off (`remove`) or breaks (`break`, a home-made suppressor). `mount` is where it was. */
   | { type: 'attachment'; action: 'fit' | 'remove' | 'break'; id: AttachmentId; mount: MountKind; at: number }
   /** A light or a laser is turned on or off. */

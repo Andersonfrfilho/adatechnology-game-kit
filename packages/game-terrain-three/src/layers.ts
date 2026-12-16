@@ -102,12 +102,8 @@ export function createDebrisLayer(THREE: ThreeLib, terrain: Terrain): { mesh: TH
   mesh.castShadow = true
   mesh.frustumCulled = false
   mesh.setColorAt(0, new THREE.Color(1, 1, 1))
-  const matrix = new THREE.Matrix4()
-  const position = new THREE.Vector3()
-  const scale = new THREE.Vector3()
-  const quaternion = new THREE.Quaternion()
-  const euler = new THREE.Euler()
-  const colour = new THREE.Color()
+  const matrices = mesh.instanceMatrix.array as Float32Array
+  const colours = mesh.instanceColor!.array as Float32Array
   let seenVersion = -1
   return {
     mesh,
@@ -117,18 +113,67 @@ export function createDebrisLayer(THREE: ThreeLib, terrain: Terrain): { mesh: TH
       seenVersion = terrain.debrisVersion
       const pieces = terrain.debris()
       let count = 0
-      for (const piece of pieces) {
-        const [x, y, z] = piece.position
+      // Written straight into the instance arrays, with no three.js call in between: a double passed to a call that V8 does not inline is boxed, and this loop is every moving
+      // piece in every frame. The turn is the Euler XYZ → quaternion → `Matrix4.compose` of three.js, step by step.
+      for (let at = 0; at < pieces.length; at++) {
+        const piece = pieces[at]!
+        const x = piece.position[0]
+        const y = piece.position[1]
+        const z = piece.position[2]
         // the turn follows the distance travelled, so that a piece at rest stays as it landed
         const travelled = x * 1.7 + z * 1.3 + y
-        euler.set(piece.spin[0] * travelled * 0.2 + piece.id, piece.spin[1] * travelled * 0.2, piece.spin[2] * travelled * 0.2)
+        const ex = piece.spin[0] * travelled * 0.2 + piece.id
+        const ey = piece.spin[1] * travelled * 0.2
+        const ez = piece.spin[2] * travelled * 0.2
+        const c1 = Math.cos(ex / 2)
+        const c2 = Math.cos(ey / 2)
+        const c3 = Math.cos(ez / 2)
+        const s1 = Math.sin(ex / 2)
+        const s2 = Math.sin(ey / 2)
+        const s3 = Math.sin(ez / 2)
+        const qx = s1 * c2 * c3 + c1 * s2 * s3
+        const qy = c1 * s2 * c3 - s1 * c2 * s3
+        const qz = c1 * c2 * s3 + s1 * s2 * c3
+        const qw = c1 * c2 * c3 - s1 * s2 * s3
+        const x2 = qx + qx
+        const y2 = qy + qy
+        const z2 = qz + qz
+        const xx = qx * x2
+        const xy = qx * y2
+        const xz = qx * z2
+        const yy = qy * y2
+        const yz = qy * z2
+        const zz = qz * z2
+        const wx = qw * x2
+        const wy = qw * y2
+        const wz = qw * z2
         const shape = TERRAIN_PIECE_SHAPE[piece.kind]
-        scale.set(shape[0] * piece.radius, shape[1] * piece.radius, shape[2] * piece.radius)
-        matrix.compose(position.set(x, y, z), quaternion.setFromEuler(euler), scale)
-        mesh.setMatrixAt(count, matrix)
-        const [r, g, b] = terrain.material(piece.material).color
+        const sx = shape[0] * piece.radius
+        const sy = shape[1] * piece.radius
+        const sz = shape[2] * piece.radius
+        const m = count * 16
+        matrices[m] = (1 - (yy + zz)) * sx
+        matrices[m + 1] = (xy + wz) * sx
+        matrices[m + 2] = (xz - wy) * sx
+        matrices[m + 3] = 0
+        matrices[m + 4] = (xy - wz) * sy
+        matrices[m + 5] = (1 - (xx + zz)) * sy
+        matrices[m + 6] = (yz + wx) * sy
+        matrices[m + 7] = 0
+        matrices[m + 8] = (xz + wy) * sz
+        matrices[m + 9] = (yz - wx) * sz
+        matrices[m + 10] = (1 - (xx + yy)) * sz
+        matrices[m + 11] = 0
+        matrices[m + 12] = x
+        matrices[m + 13] = y
+        matrices[m + 14] = z
+        matrices[m + 15] = 1
+        const rgb = terrain.material(piece.material).color
         const tone = 0.85 + ((piece.id * 37) % 30) / 100
-        mesh.setColorAt(count, colour.setRGB(r * tone, g * tone, b * tone))
+        const c = count * 3
+        colours[c] = rgb[0] * tone
+        colours[c + 1] = rgb[1] * tone
+        colours[c + 2] = rgb[2] * tone
         count++
       }
       mesh.count = count

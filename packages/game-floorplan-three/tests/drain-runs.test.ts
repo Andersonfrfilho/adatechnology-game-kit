@@ -5,8 +5,12 @@ import type { House } from '../src'
 import { fakeRoom } from './helpers/area-room'
 import { TEMPLATES, THREE, houseOf, planOf } from './helpers/houses'
 
-/** 30 kJ in the bathroom of single_storey_a, against the wall behind the basin (wall_0_17), at the height of its drain's outlet in it. */
-const AT_BASIN: [number, number, number] = [9.59, 0.5, 6.85]
+/** 30 kJ in the bathroom of single_storey_a, at the boxing of the basin's drain against wall_0_17 (its ground beam leaves no room for a sleeve in a chase). */
+const AT_BASIN: [number, number, number] = [9.88, 0.3, 6.95]
+/** The boxing of that drain: the pipe is hidden in it and clamped to the wall behind. */
+const BASIN_BOXING = 'shaft:sewer_pt3:0'
+/** A charge that breaks the boxing's light sheet, not only the wall behind it. */
+const BASIN_CHARGE = 100000
 
 /** A house of the room, built as the area builds it, with every event of its destruction world recorded. */
 const roomHouse = (template: string, seed: number) => {
@@ -46,9 +50,9 @@ const isHeld = ({ room, id }: Scene, stretch: string, host: string): boolean => 
 }
 
 describe('the drain runs of a finished house are pieces, hidden in the walls and slabs they run through', () => {
-  it('lays the sewer of a bathroom inside its wall, in stretches held by it, and hides what is embedded', () => {
+  it('lays the sewer of a bathroom boxed against its wall, in stretches clamped to it, and hides what is boxed', () => {
     const scene = roomHouse('single_storey_a', 1)
-    const basin = hostedBy(scene.house, /^drain:sewer_pt3/, 'wall_0_17')
+    const basin = hostedBy(scene.house, /^drain:sewer_pt3/, BASIN_BOXING)
     expect(basin.length).toBeGreaterThan(0)
     for (const stretch of basin) {
       expect(isDrawn(scene.house, stretch), stretch).toBe(false)
@@ -61,8 +65,8 @@ describe('the drain runs of a finished house are pieces, hidden in the walls and
 
   it('buries them again when the house is put back', () => {
     const scene = roomHouse('single_storey_a', 1)
-    const embedded = hostedBy(scene.house, /^drain:sewer_pt3/, 'wall_0_17')
-    blastAt(scene, AT_BASIN, 30000)
+    const embedded = hostedBy(scene.house, /^drain:sewer_pt3/, BASIN_BOXING)
+    blastAt(scene, AT_BASIN, BASIN_CHARGE)
     for (const stretch of embedded) expect(isDrawn(scene.house, stretch), stretch).toBe(true)
     scene.house.destruction.restore()
     for (const stretch of embedded) expect(isDrawn(scene.house, stretch), stretch).toBe(false)
@@ -78,8 +82,8 @@ describe('a blast hole in a wall exposes the drain pipe that runs through it', (
 
   it('shows the stretch in the hole, drawn and no longer hidden, and brings it off the wall', () => {
     const scene = roomHouse('single_storey_a', 1)
-    const embedded = hostedBy(scene.house, /^drain:sewer_pt3/, 'wall_0_17')
-    blastAt(scene, AT_BASIN, 30000)
+    const embedded = hostedBy(scene.house, /^drain:sewer_pt3/, BASIN_BOXING)
+    blastAt(scene, AT_BASIN, BASIN_CHARGE)
     const shown = revealed(scene.events)
     for (const stretch of embedded) {
       expect(shown, stretch).toContain(stretch)
@@ -94,15 +98,20 @@ describe('a blast hole in a wall exposes the drain pipe that runs through it', (
   })
 
   it('exposes only the stretches inside or crossing the hole: the rest of the run stays hidden, embedded and held', () => {
-    // 10 kJ against the ground floor's wall the upstairs toilet's stack goes down in (townhouse): the hole takes the stretches of the run there, not the ones in the slab over it nor under the floor
+    // the upstairs toilet's DN100 fits no chase: it goes down beside the ground floor's wall in a shaft. 100 kJ right beside the middle board of its boxing (a
+    // light sheet, broken whole): the blast takes the stretch there, not the ones in the slab over it, under the other boards nor under the floor
     const scene = roomHouse('townhouse', 3)
     const run = stretchesOf(scene.house, /^drain:sewer_pt6:/).filter((part) => part.hostedIn !== undefined).map((part) => part.id)
-    expect(run.length).toBeGreaterThan(6)
-    blastAt(scene, [5.4, 1.4, 11.0], 10000)
+    expect(run.length).toBeGreaterThanOrEqual(6)
+    const [board] = stretchesOf(scene.house, /^shaft:sewer_pt6:5$/)
+    const [x, y, z] = (board as unknown as { position: [number, number, number] }).position
+    blastAt(scene, [x + 0.1, y, z], 100000)
     const shown = revealed(scene.events).filter((id) => run.includes(id))
     expect(shown.length).toBeGreaterThan(0)
     expect(shown.length).toBeLessThan(run.length)
     const hostOf = (id: string): string => stretchesOf(scene.house, new RegExp(`^${id}$`))[0]!.hostedIn!
+    // what each stretch is fixed to: the bracket in the wall or the slab, not the boxing that hides it
+    const holderOf = (id: string): string => scene.house.structure.supports.find((support) => support.part === id && !support.on.startsWith('drain:'))?.on ?? hostOf(id)
     for (const stretch of run) {
       if (shown.includes(stretch)) {
         expect(isDrawn(scene.house, stretch), stretch).toBe(true)
@@ -110,7 +119,9 @@ describe('a blast hole in a wall exposes the drain pipe that runs through it', (
       }
       expect(isDrawn(scene.house, stretch), `${stretch} stays hidden`).toBe(false)
       expect(scene.room.world.part(scene.id, stretch)!.exposed, stretch).toBeUndefined()
-      expect(isHeld(scene, stretch, hostOf(stretch)), `${stretch} stays held`).toBe(true)
+      // held while what carries it stands; a wall the charge brings down takes its brackets with it
+      const stands = scene.room.world.state(scene.id)!.parts.find((part) => part.id === holderOf(stretch))?.status !== 'broken'
+      expect(isHeld(scene, stretch, holderOf(stretch)), `${stretch} held by ${holderOf(stretch)}`).toBe(stands)
     }
     // every stretch the hole took lies in a part of the wall that opened (a part it took nothing from keeps its stretches)
     const opened = new Set(scene.room.world.state(scene.id)!.parts.filter((part) => (part.chipped?.length ?? 0) > 0 || part.opening || part.status === 'broken').map((part) => part.id))
@@ -134,8 +145,8 @@ describe('a blast hole in a wall exposes the drain pipe that runs through it', (
       expect(revealed(holed.events), stretch).toContain(stretch)
       expect(isDrawn(holed.house, stretch), stretch).toBe(true)
     }
-    // the run goes on down in the wall of the ground floor, out of the hole's reach, and stays hidden
-    const below = hostedBy(holed.house, /^drain:sewer_pt8:/, 'wall_0_12').filter((stretch) => !revealed(holed.events).includes(stretch))
+    // the run goes on down in its shaft beside the ground floor's wall, out of the hole's reach, and stays hidden
+    const below = stretchesOf(holed.house, /^drain:sewer_pt8:/).filter((part) => part.hostedIn?.startsWith('shaft:')).map((part) => part.id).filter((stretch) => !revealed(holed.events).includes(stretch))
     expect(below.length).toBeGreaterThan(0)
     for (const stretch of below) expect(isDrawn(holed.house, stretch), stretch).toBe(false)
   })
@@ -219,7 +230,7 @@ describe('the drain runs hold, nothing floats, nothing is a collider without geo
 
   it('every loose drain piece the blast leaves has colliders that hug its drawing: boxes, and none without a stretch drawn', () => {
     const scene = roomHouse('single_storey_a', 1)
-    blastAt(scene, AT_BASIN, 30000)
+    blastAt(scene, AT_BASIN, BASIN_CHARGE)
     const loose = scene.room.renderer.pieces().filter((piece) => scene.room.world.state(piece.objectId)?.parts.some((part) => part.id.startsWith('drain:')))
     expect(loose.length).toBeGreaterThan(0)
     for (const piece of loose) {

@@ -62,6 +62,7 @@ export type {
   ToolKind,
   Vec3,
 } from './destruction'
+export { isConvexOutline, outlineArea, partShapeSize } from './destruction'
 export type { BusyOptions, BusySink, BusyTask } from './busy'
 export { blastShove, DEFAULT_BLAST_SHOVE } from './blast-shove'
 export { chargeFireball, fireballDose, fuelFireball, ignitionDose } from './fireball'
@@ -89,10 +90,14 @@ export { DEFAULT_IGNITION_RULES, fillFactor, ignitionChance, resolveIgnitionRule
 export type { IgnitionRules } from './ignition'
 export type { Shot, Use } from './weapons'
 export type { ContainerSpec, ItemUseDef, LiquidId } from './fluids'
+export { VESSEL_MARK, capacityOf, isVesselShape, stopperedVessel } from './vessel'
+export type { VesselShape } from './vessel'
 export { sealBlock, sealOpener } from './seal'
 export type { SealBlock, SealSpec, SealState } from './seal'
 export type { ArmBones, ArmShell, BodyClearance, ClearanceCapsule, ClearanceSphere, HandPose, HandSeat, HandStrike, HandStrikeTrack, StrikeCommitShares, HandTargetSource, HeldTool, HoldFrame, HandTargets, MuzzlePose, MuzzleSource, ToolHand } from './hands'
 export { CARRY_HANDLE_TAG, FIRST_PERSON_LAYER, HAND_FIST, HAND_HOOK, HAND_PALM, HAND_STRIKE_TRACK_STATE, HAND_STRIKE_TRACK_VERSION, HOLD_PART_TAG } from './hands'
+export type { ActionCase, CatalogueSource } from './action-case'
+export type { ActionDriver, ActionPhase, Aim, Gait, JointSample, PoseCamera, PoseHost, PoseSample, TimelineCase } from './action-timeline'
 export { TWIST_LIFT, twistStroke } from './twist'
 export type { TwistOptions, TwistStroke } from './twist'
 export type { EffectHandle, EffectPose, EffectRequest, EffectSink, Enclosure, EnclosureBox } from './effects'
@@ -109,9 +114,22 @@ export type { BodyGesture, ControlBodyAction, ControlBodyBlock, ControlledBody, 
 export { ITEM_TOOLS, PLUNGE_STROKE_SECONDS } from './item-controls'
 export { BODY_FOAM_SURFACES, BODY_WASH_TARGETS, WASH_SURFACES, bodyFoamOf, isBodyWashTarget, surfacesOfWashTarget } from './washing'
 export type { BodyFoamAmounts, BodyFoamSurface, BodyWashTarget, WashSurface } from './washing'
-export type { BlowPhases, ReachTrial, ReachTrialOf, FrameOptions, AreaPlacement, GroundExcavation, GroundLayout, GroundZone, HostEvent, HostGraphics, HostTool, HostToolAttachment, CornerImage, ModuleArea, ModuleHost, HostMovable, HostShove, ModuleView, ModuleItemFluid, ModuleItemSeal, ModuleItemUse, ModuleItemWash, ModuleItemConsumable, ModuleScenario, PlayerState, ItemLadder, ItemSeat, HostSeatHolder, HostSeatState, HostSeating, ItemSounds, TestableItem, TestableModule, Thumbnail, ToolCommand, ToolCommandResult, HostGesture, HostReach, HostTakenItem, HostTap } from './module'
+export type { BlowPhases, ReachTrial, ReachTrialOf, FrameOptions, AreaPlacement, GroundExcavation, GroundLayout, GroundZone, HostEvent, HostGraphics, HostTool, HostToolAttachment, CornerImage, ModuleArea, ModuleHost, HostMovable, HostShove, ModuleView, ModuleItemFluid, ModuleItemSeal, ModuleItemUse, ModuleItemWash, ModuleItemConsumable, ModuleScenario, PlayerState, ItemLadder, ItemSeat, HostSeatHolder, HostSeatState, HostSeating, ItemSounds, TestableItem, TestableModule, Thumbnail, ToolCommand, ToolCommandResult, HostGesture, HostReach, HostTakenItem, HostTap, HostLiquid } from './module'
 export { applyPatches, deepMerge, mergeById, removeIds } from './registry'
 export type { DeepPartial } from './registry'
+export type {
+  BoundPoleHandle,
+  PoleAssemblyPartMeta,
+  PoleAssemblySpec,
+  PoleBrokenEvent,
+  PoleBlast,
+  PoleBrokenEventKind,
+  PoleDestructionPort,
+  PoleStructuralKind,
+  PoleTransform,
+  PowerGridControl,
+  SpawnPoleParams,
+} from './pole-port'
 import { resetWarnOnce as resetWarnOnceForTests } from './warn'
 
 export { warnOnce } from './warn'

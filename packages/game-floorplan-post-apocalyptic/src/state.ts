@@ -260,7 +260,8 @@ function fortified(c: StateContext): PlacedItem[] {
 
 function abandoned(c: StateContext): PlacedItem[] {
   const t = toolbox(c)
-  const { plan, items, rng, make, roomById, out, placeMany, groundFloorRooms, campZones } = t
+  const { plan, items, rng, make, roomById, out, placeMany, placeItem, groundFloorRooms, campZones, kit, CATALOG } = t
+  const { usableParts, overlaps } = kit
   void make
   void roomById
   const openedDoors: string[] = []
@@ -301,6 +302,16 @@ function abandoned(c: StateContext): PlacedItem[] {
   const stainsWanted = 2 + Math.floor(rng() * 3)
   let stains = placeMany(bloodRooms, 'blood_stains', { flat: true }, stainsWanted)
   for (let k = 0; k < 6 && stains < 2; k++) stains += placeMany(bloodRooms, 'blood_stains', { flat: true }, 2 - stains) // a tight room: insist until there are at least 2 stains
+  // tight houses: the random tries miss the little floor left, so sweep it on a fixed grid, each stain clear of the others (as the mattress of a fortified house)
+  const side = CATALOG.blood_stains.w
+  for (const room of bloodRooms) {
+    if (stains >= 2) break
+    const spots: Rect[] = []
+    for (const p of usableParts(room, 0)) for (let x = p[0]; x + side <= p[2] + 1e-6; x += 0.2) for (let z = p[1]; z + side <= p[3] + 1e-6; z += 0.2) spots.push([x, z, x + side, z + side])
+    const taken = out.filter((m) => m.type === 'blood_stains' && m.room === room.id).map((m) => m._r as Rect)
+    const free = spots.filter((spot) => !taken.some((r) => overlaps(spot, r)))
+    if (free.length && placeItem(room, 'blood_stains', { flat: true, cands: free, ordered: true })) stains++
+  }
   if (plan.lot) {
     const openedGates: string[] = []
     for (const g of plan.gates)

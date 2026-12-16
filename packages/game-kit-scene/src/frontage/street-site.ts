@@ -3,19 +3,26 @@
 // then the house's connections (the drops, the inspection box, the water meter, the downspout's mouth). Every piece comes from the SDK: networks from game-urban, their drawing from game-urban-three, the ground from
 // game-terrain's layered profiles (a crater digs through asphalt, base and soil down to the pipes).
 import type * as THREE_NS from 'three'
-import type { GroundExcavation, GroundZone } from '@adatechnology/game-contracts'
+import type { GroundExcavation, GroundZone, HostSolid, PartState } from '@adatechnology/game-contracts'
+import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
+import type { VehicleKit } from '@adatechnology/game-vehicles'
 import type { AreaSite, AreaSiteGround, AreaSiteStage } from '@adatechnology/game-floorplan-three/testing'
 import { parkedMixOf } from '@adatechnology/game-vehicles-fleet'
-import { planTrees, validateTrees } from '@adatechnology/game-urban/networks'
-import type { PlacedTree, TreeSite, TreeSpecies, TreeViolation } from '@adatechnology/game-urban/networks'
+import type { PlacedTree, TreeSite, TreeViolation } from '@adatechnology/game-urban/networks'
 import type { KerbObstacles, LeakState, NetworkLeak, ParkedCar, ParkingBay, ParkingViolation, RunoffState } from '@adatechnology/game-urban/networks'
 import { buriedSewerOf } from '@adatechnology/game-floorplan-three'
 import { TERRAIN_SKY, TERRAIN_WET } from '@adatechnology/game-terrain-three'
 import { createWetness } from '@adatechnology/game-weather'
-import { KERB_WIDTH, createStreetLeaks, createStreetParking, createStreetRunoff, createStreetSewers, createUrbanThree, drawKerbs, kerbRunsOf } from '@adatechnology/game-urban-three'
-import type { GroundBlow, StreetFrame, StreetLeaks, StreetParking, StreetRunoff, StreetSewers } from '@adatechnology/game-urban-three'
+import { KERB_WIDTH, createStreetLeaks, createStreetParking, createStreetRunoff, createStreetSewers, createStreetTrees, createUrbanThree, drawKerbs, kerbRunsOf } from '@adatechnology/game-urban-three'
+import type { GroundBlow, ParkedVehicles, StreetFrame, StreetLeaks, StreetParking, StreetRunoff, StreetSewers, StreetTrees, StreetVegetation } from '@adatechnology/game-urban-three'
 import type { DrawnBuried, DrawnKerbs, DrawnNetworks, DrawnSurface } from '@adatechnology/game-urban-three'
 
+import type { StandingVehicle } from '../parked-vehicle'
+import { attachPowerNetworks } from '../power-networks'
+import type { PowerNetworksPack } from '../power-networks'
+import { standTrees } from '../standing-trees'
+import type { StandingTrees } from '../standing-trees'
+import { STREET_TREE_SPECIES, standParking } from '../street'
 import { STREET, planStreet } from './street-plan'
 import type { StreetPlan } from './street-plan'
 
@@ -48,8 +55,12 @@ const BASE = 'gravel_bed'
 const ASPHALT = 'road'
 const SIDEWALK = 'sidewalk'
 const BED_SURFACE = 'lawn'
-/** The street trees to choose from (`game-vegetation-species`): tall shade trees for the open sky and small fruit trees for under the wires. */
-const TREE_SPECIES = ['yellow_ipe', 'sidewalk_ficus', 'mango_tree', 'avocado_tree', 'jabuticaba_tree', 'guava_tree', 'lemon_tree', 'pitanga_bush_tree', 'crape_myrtle', 'ipe_mirim', 'dwarf_quaresmeira', 'myrtle']
+/** The level of the whole sequence each thing of the street is on the ground from: nothing not drawn yet stands in the world. */
+const TREES_FROM = 3
+const POLES_FROM = 4
+const CARS_FROM = 4
+/** The share of night past which the photocells light the street's lamps, the same the headlights turn on at. */
+const NIGHT_FROM = 0.3
 
 /** What the site watches: the room's terrain (every hit that digs it comes through `applyHit`, a thrown piece's blow through `strike`) and its fluids (a severed pipe opens a tap). */
 export type StreetWorld = {
@@ -58,15 +69,18 @@ export type StreetWorld = {
   /** The room's weather (`EnvironmentBus`): the rain in mm/h and the wet of the ground, 0..1. */
   readonly environment?: { get(): { readonly rain: number; readonly wetness: number; readonly nightFactor?: number } }
   readonly destruction?: {
-    readonly world: { add(spec: never, options: { id: string; position: [number, number, number]; rotation: [number, number, number, number] }): unknown; remove(id: string): unknown }
-    readonly renderer: { bind(id: string, root: THREE_NS.Object3D): void; unbind(id: string): void; makePiece(id: string, options: { mass: number; velocity: [number, number, number] }): unknown }
+    readonly world: KitWorld['destruction']['world']
+    readonly renderer: Pick<KitWorld['destruction']['renderer'], 'bind' | 'unbind' | 'release' | 'piece' | 'impulse' | 'makePiece'>
   }
   readonly fluids: { addTap(spec: { id: string; position: [number, number, number]; direction: [number, number, number]; liquid: string; rate: number }): string; removeTap(id: string): void; setTap(id: string, on: boolean, rate: number): void }
 }
 
 
 /** Builds the parked cars (`game-vehicles-three`): a model of the fleet by id, with its size. Absent, the bays stay empty. */
-export type VehicleMaker = (THREE: typeof THREE_NS) => { build(ref: string, options: { quality: 'lite'; seed: number }): { readonly group: THREE_NS.Object3D; readonly width: number; readonly length: number } }
+export type VehicleMaker = (THREE: typeof THREE_NS) => ParkedVehicles & {
+  /** The kit the cars were built with (`defaultParkedVehicles`): with it each one stands in the world; without it they are scenery. */
+  readonly kit?: VehicleKit
+}
 
 /** The kind of district the street stands in: the mix of cars parked in it (`game-vehicles-fleet`). */
 const DISTRICT_KIND = 'residential_popular'
@@ -92,10 +106,24 @@ export type StreetSite = AreaSite & {
   drawn(): { readonly networks: DrawnNetworks; readonly surface: DrawnSurface; readonly buried: DrawnBuried; readonly roots: readonly THREE_NS.Object3D[]; readonly furniture: readonly THREE_NS.Object3D[]; readonly trees: number } | undefined
 }
 
+/** A box standing on the street: its middle, half sizes and height. */
+type Obstacle = { readonly id: string; readonly x: number; readonly z: number; readonly halfX: number; readonly halfZ: number; readonly height: number }
+
+/** An obstacle and, when it can come down, the part of its world object that holds it up. */
+type Candidate = Obstacle & { readonly part?: string }
+
+/**
+ * Still where it was built: in its own object (a part split off into a loose piece is gone from it), in the group that keeps the object's place, and whole.
+ * Broken, collapsed, melted or burned is a way through.
+ */
+const isStanding = (part: PartState | null): boolean => part !== null && part.group === 0 && (part.status === 'intact' || part.status === 'damaged')
+
+const NO_SOLIDS: readonly HostSolid[] = []
+
 export function createStreetSite({ vegetation, vehicles, daylight }: { readonly daylight?: { update(): void }; readonly vehicles?: VehicleMaker; readonly vegetation?: { readonly GameVegetation: Vegetation; readonly GameVegetationSpecies: Species } } = {}): StreetSite {
   let planned: StreetPlan | undefined
   let drawn: ReturnType<StreetSite['drawn']>
-  let scene: THREE_NS.Object3D | undefined
+  let threeOf: typeof THREE_NS | undefined
   let bedRoot: THREE_NS.Object3D | undefined
   let kerbRoot: THREE_NS.Object3D | undefined
   let kerbs: DrawnKerbs | undefined
@@ -111,16 +139,67 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
   let parked: ReturnType<StreetSite['parking']>
   let treed: ReturnType<StreetSite['trees']>
   let carsRoot: THREE_NS.Object3D | undefined
+  let vehicleKit: VehicleKit | undefined
+  let plantedTrees: StreetTrees | undefined
+  // what stands in the world, mounted and taken down with the stage that draws it
+  let cars: readonly StandingVehicle[] | undefined
+  let trees: StandingTrees | undefined
+  let power: PowerNetworksPack | undefined
+  const powerSteps = new Set<Parameters<KitWorld['frame']['add']>[0]>()
+  let isNightLayer = false
+  let isNight = false
   const wetness = createWetness()
   let groups: readonly THREE_NS.Object3D[] = []
   const waterOf = new Map<string, NonNullable<Parameters<AreaSite['build']>[0]['houses'][number]['water']>>()
   let level = 0
 
+  const takeDownCars = (): void => {
+    for (const car of cars ?? []) car.dispose()
+    cars = undefined
+  }
+  const takeDownTrees = (): void => {
+    trees?.dispose()
+    trees = undefined
+  }
+  const takeDownPower = (): void => {
+    power?.dispose()
+    power = undefined
+  }
+
+  /** Stands in the world what the stage draws, by the same assemblies `attachStreet` and a district use (CLAUDE.md §17). */
+  const settle = (): void => {
+    forgetObstacles()
+    const destruction = worldOf?.destruction
+    if (!drawn || !planned || !destruction || !sceneOf) return
+    const scene = sceneOf
+    const T = threeOf!
+    if (level < CARS_FROM) takeDownCars()
+    else if (!cars && parked && vehicleKit) cars = standParking({ destruction }, { THREE: T, scene, kit: vehicleKit, streetId: 'main_street', parking: parked })
+    if (level < TREES_FROM) takeDownTrees()
+    else if (!trees && plantedTrees) trees = standTrees({ destruction }, { THREE: T, scene, trees: plantedTrees, idPrefix: 'tree:main_street' })
+    if (level < POLES_FROM) takeDownPower()
+    else if (!power) {
+      const host = {
+        view: { scene },
+        destruction,
+        ground: { at: () => 0 },
+        frame: { add: (system: Parameters<KitWorld['frame']['add']>[0]) => (powerSteps.add(system), () => void powerSteps.delete(system)) },
+      }
+      power = attachPowerNetworks(host, { THREE: T, generated: planned.generated, drawn: drawn.networks, houses: { setLotGrid: () => true }, lamps: drawn.networks, standPoles: true })
+    }
+  }
+
   const clear = (): void => {
     if (!drawn) return
+    forgetObstacles()
+    takeDownCars()
+    takeDownTrees()
+    takeDownPower()
+    plantedTrees?.dispose()
+    plantedTrees = undefined
     for (const root of drawn.roots) root.removeFromParent()
     drawn.networks.dispose()
-    for (const root of [bedRoot, kerbRoot, treeRoot]) root?.removeFromParent()
+    for (const root of [bedRoot, kerbRoot]) root?.removeFromParent()
     kerbs?.dispose()
     kerbs = undefined
     bedRoot = kerbRoot = treeRoot = undefined
@@ -139,6 +218,51 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
     carsRoot = undefined
     rain = undefined
     waterOf.clear()
+  }
+
+  // what a walking body cannot cross, asked every step: the candidates change with the stage, which of them stand only with a world event of theirs
+  let candidates: readonly Candidate[] | undefined
+  const candidateIds = new Set<string>()
+  let solidList: readonly HostSolid[] | undefined
+
+  const forgetObstacles = (): void => {
+    candidates = solidList = undefined
+    candidateIds.clear()
+  }
+
+  /** The parked cars, the masts and the trunks the stage stood in the world. */
+  const candidatesOf = (): readonly Candidate[] => {
+    const parkedCars = (cars ?? []).map((car, index): Candidate => {
+      const [x0, z0, x1, z1] = car.footprint
+      return { id: `car:${index}`, x: (x0 + x1) / 2, z: (z0 + z1) / 2, halfX: (x1 - x0) / 2, halfZ: (z1 - z0) / 2, height: car.height }
+    })
+    const masts = power ? (planned?.generated.networks.nodes ?? []).flatMap((node): Candidate[] => {
+      const pole = drawn!.networks.poleDrawing(node.id)
+      if (!pole) return []
+      const half = pole.spec.mast.radiusBottom * Math.SQRT1_2
+      return [{ id: `net:${node.id}`, part: 'mast', x: pole.x, z: pole.z, halfX: half, halfZ: half, height: pole.spec.mast.height }]
+    }) : []
+    const trunks = (trees?.trunks() ?? []).map((trunk): Candidate => ({ id: trunk.id, part: trunk.part, x: trunk.x, z: trunk.z, halfX: trunk.radius, halfZ: trunk.radius, height: trunk.height }))
+    return [...parkedCars, ...masts, ...trunks]
+  }
+
+  /** Whether the renderer draws and collides the object by its own parts now (a pole or a tree something touched). */
+  const drawsItself = (id: string): boolean => (power?.port.isDrawn(id) ?? false) || (trees?.isDrawn(id) ?? false)
+
+  const solidsOf = (): readonly HostSolid[] => {
+    if (solidList) return solidList
+    const world = worldOf?.destruction?.world
+    if (!world || !drawn) return NO_SOLIDS
+    if (!candidates) {
+      candidates = candidatesOf()
+      for (const candidate of candidates) if (candidate.part !== undefined) candidateIds.add(candidate.id)
+    }
+    // a mast or a trunk is a box here only while the instances or the merged lot draw it: once touched, the renderer draws it as an object of its own and collides it by its
+    // drawn parts, and a box of the whole height kept beside them would be an invisible body the top cut off it is born inside (thrown up out of it, then held up on it)
+    solidList = candidates
+      .filter((entry) => entry.part === undefined || (world.has(entry.id) && isStanding(world.part(entry.id, entry.part)) && !drawsItself(entry.id)))
+      .map((entry) => ({ center: [entry.x, entry.height / 2, entry.z], half: [entry.halfX, entry.height / 2, entry.halfZ], key: entry.id }))
+    return solidList
   }
 
   /** Cuts or gives back one lot's water: drawing the whole tank through one of its points runs it dry. */
@@ -191,6 +315,7 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
       if (level >= CONNECTED) drawn.surface.restore(id)
       else drawn.surface.remove(id)
     }
+    settle()
   }
 
   const zonesAt = (at: number, plan: StreetPlan): GroundZone[] => {
@@ -269,6 +394,8 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
   /** Marked bays on both kerbs where the rules allow, the lowered kerbs' ramps and cars of the fleet in some bays (`createStreetParking`). */
   const parkOf = (T: typeof THREE_NS, plan: StreetPlan, surface: DrawnSurface, parent: THREE_NS.Object3D): StreetParking => {
     const pointsOf = (kind: string): (readonly [number, number])[] => surface.pieces.filter((piece) => piece.kind === kind).map((piece) => [piece.at[0], piece.at[2]] as const)
+    const made = vehicles?.(T)
+    vehicleKit = made?.kit
     const parking = createStreetParking({
       THREE: T,
       scene: parent,
@@ -276,7 +403,7 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
       inlets: pointsOf('inlet_grate'),
       hydrants: pointsOf('hydrant'),
       driveways: drivewaysOf(plan).map((way) => ({ ...way, side: 0 as const })),
-      ...(vehicles ? { vehicles: vehicles(T), mix: parkedMixOf(DISTRICT_KIND) } : {}),
+      ...(made ? { vehicles: made, mix: parkedMixOf(DISTRICT_KIND) } : {}),
       share: 0.55,
       seed: plan.lots.length * 1000 + Math.round(plan.xRange[0]),
     })
@@ -319,33 +446,26 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
     }
   }
 
-  const drawTrees = (THREE: unknown, plan: StreetPlan, parent: THREE_NS.Object3D, treeSite: TreeSite): number => {
+  /** The trees of the beds (`createStreetTrees`, the street's own assembly). */
+  const drawTrees = (T: typeof THREE_NS, plan: StreetPlan, parent: THREE_NS.Object3D, treeSite: TreeSite): number => {
     if (!vegetation || plan.beds.length === 0) return 0
-    const { GameVegetation: V, GameVegetationSpecies: S } = vegetation
-    const species: TreeSpecies[] = TREE_SPECIES.flatMap((id): TreeSpecies[] => {
-      const params = S.getSpecies(id)?.params
-      if (!params) return []
-      return [{ id, height: Number(params.height), crownRadius: Number(params.crownRadius ?? 2), trunkRadius: Number(params.trunkRadius ?? 0.2) }]
-    })
+    const kit = { vegetation: vegetation.GameVegetation as unknown as StreetVegetation['vegetation'], species: vegetation.GameVegetationSpecies }
     // the bed is a strip a metre wide: the tree is planned on its middle, with the rules of the poles and the networks
-    const { trees: placed, bare } = planTrees({ beds: plan.beds, species, site: treeSite, seed: plan.lots.length * 31 + Math.round(plan.xRange[0]) })
-    treed = { placed, bare, site: treeSite, violations: validateTrees(placed, treeSite) }
-    if (placed.length === 0) return 0
-    const placements = placed.map((tree, index) => ({ species: tree.species.id, x: tree.at[0], z: tree.at[1], ry: index, scale: 1, seed: index + 1 }))
-    const lot = V.buildLot(placements, (id) => S.toSpec(id), { seed: 'street-trees', quality: 'game' })
-    treeRoot = V.createLotObject(THREE, lot)
-    treeRoot.name = 'street:trees'
-    parent.add(treeRoot)
-    return placements.length
+    plantedTrees = createStreetTrees({ THREE: T, scene: parent, beds: plan.beds, site: treeSite, speciesIds: STREET_TREE_SPECIES, kit, seed: plan.lots.length * 31 + Math.round(plan.xRange[0]) })
+    treed = { placed: plantedTrees.placed, bare: plantedTrees.bare, site: treeSite, violations: plantedTrees.violations }
+    treeRoot = plantedTrees.root
+    return plantedTrees.placed.length
   }
 
   const site: StreetSite = {
     before: STREET_STAGES.before,
     after: STREET_STAGES.after,
-    build({ THREE, scene: parent, houses, isNight = false, lights }) {
+    build({ THREE, scene: parent, houses, isNight: isNightAsked = false, lights }) {
       clear()
-      scene = parent
       const T = THREE as typeof THREE_NS
+      threeOf = T
+      isNightLayer = isNightAsked
+      isNight = isNightLayer || (worldOf?.environment?.get().nightFactor ?? 0) > NIGHT_FROM
       planned = planStreet({ houses: houses.map((house) => ({ plan: house.plan, x: house.group.position.x, z: house.group.position.z })), seed: 3 })
       if (!planned) return
       // the street's lamps take their lights from the host's budget (a lit lamp at night, flickering by its state)
@@ -379,6 +499,13 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
     update(dt, focus) {
       daylight?.update()
       drawn?.networks.setFocus(focus.x, focus.z)
+      // the hour of the room's weather turns the lamps on, not only the bench's night layer
+      const night = isNightLayer || (worldOf?.environment?.get().nightFactor ?? 0) > NIGHT_FROM
+      if (drawn && night !== isNight) {
+        isNight = night
+        drawn.networks.setNight(night)
+        power?.promotion.relight()
+      }
       if (rain && worldOf?.environment) {
         const weather = worldOf.environment.get()
         // the ground wets in two minutes of rain and dries three minutes after it stops (game-weather); the terrain's paving reads it
@@ -386,6 +513,16 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
       }
       leaks?.step(dt)
     },
+    step(dt) {
+      for (const system of powerSteps) system({ dt } as Parameters<Parameters<KitWorld['frame']['add']>[0]>[0])
+    },
+    collide(x, z, radius) {
+      for (const { center, half } of solidsOf()) {
+        if (Math.abs(x - center[0]) < half[0] + radius && Math.abs(z - center[2]) < half[2] + radius) return true
+      }
+      return false
+    },
+    solids: solidsOf,
     watch(world) {
       worldOf = world
       type Blow = { point: readonly [number, number, number]; radius: number; totalDepth: number }
@@ -400,7 +537,15 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
         }) as (typeof terrain)[typeof method]
       }
       ensureLeaks()
-      return () => Object.assign(terrain, original)
+      settle()
+      const stop = world.destruction?.world.on('*', (event) => {
+        if (candidateIds.has(event.object)) solidList = undefined
+      })
+      return () => {
+        stop?.()
+        forgetObstacles()
+        Object.assign(terrain, original)
+      }
     },
     setCut(on) {
       isCut = on
@@ -415,6 +560,5 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
     plan: () => planned,
     drawn: () => drawn,
   }
-  void scene
   return site
 }

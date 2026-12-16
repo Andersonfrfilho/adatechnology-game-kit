@@ -1,0 +1,80 @@
+import { createTestRoom } from '@adatechnology/game-test-room'
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+
+import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
+import { CHILD_PRESET, MANNEQUIN_ROW } from './helpers/mannequin-row'
+import { roomPhysics } from './support/room-physics'
+
+const stubRenderer = (): THREE.WebGLRenderer => {
+  const dom = document.createElement('canvas')
+  return { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
+}
+
+/** Samples of each sequence the swept boxes are read at (the reach the layout is made of reads 60 a second, 120 at most). */
+const SAMPLES = 32
+
+/**
+ * Stage and row never share space (the owner saw the walking body pass through a standing one: the stage stood at the origin, inside the middle body of the row), and the
+ * whole row plays the sequence in place, so no body's sweep may enter a neighbour's. The box of each body is swept over the whole of every demo sequence (the union of its
+ * boxes at every sample), as drawn: the world box of the meshes.
+ */
+describe('mannequin area: no body enters another over any sequence', () => {
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false })
+  const module = createMannequinTestModule({ locale: 'en', child: CHILD_PRESET })
+  room.loadModule(module as never)
+  room.openArea(MANNEQUIN_AREA_ID)
+  for (let i = 0; i < 4; i++) room.update(1 / 60)
+
+  const sweep = (sequenceId: string, body: (typeof MANNEQUIN_ROW)[number]['id']): THREE.Box3[] => {
+    module.setBody(body)
+    module.select(sequenceId)
+    const bodies = [module.stage!, ...module.row]
+    const swept = bodies.map(() => new THREE.Box3().makeEmpty())
+    const box = new THREE.Box3()
+    const duration = module.durationOf(sequenceId)
+    for (let k = 0; k <= SAMPLES; k++) {
+      module.seek((k / SAMPLES) * duration)
+      bodies.forEach((mannequin, i) => {
+        mannequin.root.updateMatrixWorld(true)
+        swept[i]!.union(box.setFromObject(mannequin.root))
+      })
+    }
+    return swept
+  }
+
+  // one test per sequence: the whole row is skinned at every sample, twice, and a synchronous test of all of them (63-65 s on CI after the groin's chains and thigh contact,
+  // groin.ts, 2026-12-15) held the worker past vitest's 60 s RPC timeout ("Timeout calling onTaskUpdate", an unhandled error that fails the run with every test green)
+  it.each(module.sequenceIds.map((id) => [id] as const))('the stage body never meets a row body, whichever body is on the stage: %s', (id) => {
+    const meetings: string[] = []
+    for (const body of [MANNEQUIN_ROW[0]!.id, 'average_m' as const]) {
+      const [stage, ...row] = sweep(id, body)
+      row.forEach((rowBox, i) => {
+        if (rowBox.intersectsBox(stage!)) meetings.push(`${id} / stage ${body} meets row ${MANNEQUIN_ROW[i]!.id}`)
+      })
+    }
+    expect(meetings).toEqual([])
+  })
+
+  it.each(module.sequenceIds.map((id) => [id] as const))('no row body meets another: %s', (id) => {
+    const meetings: string[] = []
+    const [, ...row] = sweep(id, 'average_m')
+    for (let i = 0; i < row.length; i++) for (let j = i + 1; j < row.length; j++) if (row[i]!.intersectsBox(row[j]!)) meetings.push(`${id}: ${MANNEQUIN_ROW[i]!.id} meets ${MANNEQUIN_ROW[j]!.id}`)
+    expect(meetings).toEqual([])
+  })
+
+  it('the row plays the stage sequence at the stage time, and stands at rest when it is told to', () => {
+    module.select('walk')
+    module.seek(0.3)
+    const walking = module.row.map((mannequin) => mannequin.nodes.get('hipL')!.quaternion.toArray())
+    module.seek(0.55)
+    expect(module.row.map((mannequin) => mannequin.nodes.get('hipL')!.quaternion.toArray())).not.toEqual(walking)
+    module.setRowPlays(false)
+    const rest = module.row.map((mannequin) => mannequin.nodes.get('hipL')!.quaternion.toArray())
+    module.seek(0.3)
+    expect(module.row.map((mannequin) => mannequin.nodes.get('hipL')!.quaternion.toArray())).toEqual(rest)
+    module.setRowPlays(true)
+  })
+})

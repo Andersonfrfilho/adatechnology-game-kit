@@ -11,6 +11,7 @@ const KEY_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> 
   sink_bathroom: { wood: 'mdf' },
   gourmet_counter: { wood: 'stone' },
   gourmet_counter_small: { wood: 'stone' },
+  camp_table: { plain: 'mdf' },
   mailbox: { wood: 'steel' },
   sofa: { metal: 'spring_steel' },
   armchair: { metal: 'spring_steel' },
@@ -38,6 +39,7 @@ export const DENSITY: Readonly<Record<string, number>> = {
   foam: 40,
   brick: 1800,
   concrete: 2400,
+  stone: 2700,
   foliage: 100,
 }
 export const DEFAULT_DENSITY = 800

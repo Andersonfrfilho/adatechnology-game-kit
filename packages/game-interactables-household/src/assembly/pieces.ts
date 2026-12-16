@@ -25,6 +25,10 @@ export interface BodyPiece extends PieceBase {
   fitting?: true
   /** Drawn enclosed: the pieces round it, any of which leaving shows it (`HouseholdApi.hidden`). Its mass, solids and joints are those of any piece. */
   revealedBy?: string[]
+  /** The water drawn in this vessel (indices of the statics): drawn in the piece's group so it goes with the piece; it is no solid of the piece. */
+  liquid?: number[]
+  /** The pieces that hold that water (this one and the walls round it): the water drains when any of them is lost. */
+  liquidDrainParts?: string[]
 }
 
 /** A movable part of the spec (door, drawer, lid, knob), a piece of its own. */
@@ -97,12 +101,15 @@ export function moverPiecesOf({ spec, recorded, partIds }: MoverParams): MoverPi
   const movers: MoverPiece[] = []
   for (const p of spec.parts ?? []) {
     const r = recorded.get(p.id)
-    if (!r || r.prims.length === 0) continue
-    const box = p.bounds ?? moverBox(r)
+    if (!r) continue
+    // the water a part carries (a bucket's) is drawn with it and is no solid of it
+    const solidPrims = r.prims.filter((q) => q.key !== 'water')
+    if (solidPrims.length === 0) continue
+    const box = p.bounds ?? moverBox({ ...r, prims: solidPrims })
     if (!box) continue
-    const vol = r.prims.reduce((sum, q) => sum + q.vol, 0)
+    const vol = solidPrims.reduce((sum, q) => sum + q.vol, 0)
     const tag: Partial<PartDestruction> = p.destruction ?? {}
-    const solids = solidsOf(r.prims.map((q) => ({ aabb: primitiveBoxInObject(r, q) })), box)
+    const solids = solidsOf(solidPrims.map((q) => ({ aabb: primitiveBoxInObject(r, q) })), box)
     const id = partIds.get(p.id) ?? p.id
     movers.push({ id, source: p, indices: [], box, vol, material: tag.material ?? spec.destruction?.material ?? 'plastic', mover: true, tag, ...(solids ? { solids } : {}) })
   }

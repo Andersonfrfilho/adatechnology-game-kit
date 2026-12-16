@@ -24,10 +24,11 @@ export function createFluidWorld(options: {
   readonly locale: string
   readonly liquids?: LiquidDef[]
   readonly groundAt: (x: number, z: number) => number
+  readonly groundPorosity?: number
   readonly surfaces: readonly SurfaceSpec[]
 }): KitWorldFluids {
   const isOwned = !options.fluids
-  const fluids = options.fluids ?? createFluids({ seed: 1, locale: options.locale, liquids: options.liquids, groundAt: options.groundAt })
+  const fluids = options.fluids ?? createFluids({ seed: 1, locale: options.locale, liquids: options.liquids, groundAt: options.groundAt, groundPorosity: options.groundPorosity })
   const pristine = isOwned ? fluids.serialize() : null
   for (const surface of options.surfaces) fluids.addSurface(surface)
   return {
@@ -61,7 +62,7 @@ export function createLiquidViews(options: {
   readonly vfx: VfxWorld
 }): KitWorldFilm {
   const { THREE, scene, camera, gl, fluids, groundAt } = options
-  const view = createFluidRenderer(THREE, { scene, fluids, quality: options.quality, pointScale: options.pointScale, vfx: options.vfx })
+  const view = createFluidRenderer(THREE, { scene, fluids, quality: options.quality, pointScale: options.pointScale, vfx: options.vfx, groundAt })
   const random = createFilmLcg(1)
   const film = createFilmManager(THREE, {
     scene,

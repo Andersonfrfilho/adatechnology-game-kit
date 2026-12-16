@@ -1,5 +1,69 @@
 # @adatechnology/game-destruction
 
+## 0.46.1
+
+### Patch Changes
+
+- 3553933: O topo de um poste de concreto cortado não fica mais em pé sobre a gaiola quando as barras não aguentam.
+
+  - A rótula sobre o corte (`barsMoment`) passa a ser o momento plástico das barras que sobraram com o peso que estava sobre o corte: cada barra vai do escoamento tracionada até o que segura comprimida (flambagem sobre o trecho dela sem concreto em volta, Euler com pontas presas, K = 0,5, e a parábola de Johnson abaixo da esbeltez limite) e gira pela distância dela ao eixo na direção do tombo; as forças somam o peso (C − T = W), que vai primeiro para as barras que menos giram (as do eixo). Se a gaiola inteira oscila sob o peso (K = 1, somada) ou não carrega o peso, o momento é 0. A seção intacta cortada a tiro dá 11,8 kN·m (antes 17,9: as barras do eixo contavam com o braço cheio).
+  - Uma carga corta as barras de uma peça armada para as quais tem explosivo: em contato pelo FM 5-250 (aço doce, P = 3/8 A libras de TNT, 21 g para uma barra de 10 mm); mais longe, aproximação do jogo, na razão do cubo da distância. Os 0,76 kg do C4 cortam as barras a até 16 cm dele, as da face; a granada de 40 mm (45 g) chega a 2,5 cm e não corta nenhuma, como antes.
+
+## 0.46.0
+
+### Minor Changes
+
+- c1a17be: Postes de concreto armado sob tiro, explosão e batida: lascam, mostram o vergalhão, perdem seção e caem com o que carregam.
+
+  - `game-urban`: o mastro de concreto é armado (`riser_mast` ganha a gaiola) e moldado em trechos que são peças estruturais (`castInStretches`, `CAST_STRETCH_SIDES`, NBR 6118 22.4); o mastro de quatro lados colide como caixa quadrada, onde está desenhado; os vãos dos fios se prendem ao trecho da altura deles (`partHolding`).
+  - `game-destruction`: o bloco de uma peça moldada mais rasa que ela (`units.size[2]`) é uma camada (`unitGrid(..., depth)`): o tiro arranca o cobrimento e segue para o bloco de trás, nunca abre um túnel de face a face; o tiro procura o bloco onde entrou um pouco para dentro da face (o arredondamento perdia os blocos dos pilares de 15 cm); uma peça moldada em blocos quebrada por um golpe não fica de pé como gaiola nua: o que estava em cima apoia nos vergalhões e cai para o lado do golpe.
+  - `game-urban-three`: desenha os trechos do mastro e prende os vãos ao trecho certo.
+
+### Patch Changes
+
+- 27b8380: Marcas de tiro (bugs-rua R34, R35). game-destruction: a cratera da face nua diz a face em que está (`normal` do `spall` de camada -1) e tem o tamanho da cratera que o tiro abre numa unidade (`craterAcross`: 6 cm pistola, 10 cm fuzil), não 22 cm. game-destruction-three: cratera e lasca de reboco irregulares (contornos compartilhados `crater-look.ts`, girados, esticados e dimensionados pelo tiro, nada criado por tiro em face plana), com a borda de material novo e o fundo escuro; o furo em alvenaria e concreto é irregular; a cratera no concreto ou tijolo sob o reboco que a casa desenha também é desenhada; marca sem face desenhada perto não é desenhada (nada no ar ao lado da peça); a mancha perto da borda encolhe até ficar na face; `reseatMarks` leva para o tijolo as marcas do reboco que caiu, ou as tira quando nada fica atrás. game-floorplan-three: o recorte da casa chama `reseatMarks` depois de pintar o recorte.
+- Updated dependencies [27b8380]
+  - @adatechnology/game-contracts@0.62.1
+
+## 0.45.0
+
+### Minor Changes
+
+- 565e12b: A part can be a thin slab with a convex outline: `PartShape` `{ kind: 'prism', outline, height }`, the outline in the part's own x-z plane and the height along its y (turn the part to lay it in any plane). `checkSpec` takes a convex outline of 3 points or more; `isConvexOutline`, `outlineArea` and `partShapeSize` (the box round any shape) are new in game-contracts. In game-destruction a ray, a blast (distance, projected area), the mass, the bounds and the nearest surface follow the outline, not the box round it, and a broken prism's fragments are born inside its outline; it bends, rests and spans as the plate of its box. game-destruction-three binds a drawn mesh to a prism part by its outline, and `prismGeometry` (game-shapes-three) draws one.
+- e0c0444: A part can declare the supports it needs (`JointSpec.required`, `SupportEdge.required`): it stands only while, for each key on its supports, at least one of them still carries it. A needed support bears by contact: it carries while both parts stand, its joint torn or not. The load path rule (`solveSupports`), the destruction world and the sizing of the structure read it the same way. The rafters of a gable roof need their foot (the wall plate) and their head (the ridge), so cutting the wall under one side drops that side instead of leaving its rafters hanging from the ridge.
+
+### Patch Changes
+
+- 3504524: A member cut through gives only where nothing is left under it. A wall plate shot through at its end used to let go of every rafter and the ceiling slab along its whole length (each joint to what stood above the plate opened at the cut). Now each side of the cut that still rests on something under it (the plate on its wall, a pillar on its footing) keeps carrying what stands on that side; a pillar cut under its top still lets go of what stood on its top.
+- 0ade197: Um pedaço de parede de blocos cortado do resto, levando a própria fiada ancorada, se solta nas juntas de argamassa quando cai, em vez de ficar uma placa inteira no chão.
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [d651052]
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-load-path@0.2.0
+
+## 0.44.3
+
+### Patch Changes
+
+- a4318d1: A casing of sheet metal that breaks (steel, aluminium or copper wall thinner than the part's shortest side, drawn as a solid box: a camp stove's tray, a gas bottle) now tears into scraps one wall thick, which the renderer draws as bent sheet, instead of solid slabs as deep as the box; a solid piece of the same metal still snaps in lumps.
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-contracts@0.61.0
+
+## 0.44.2
+
+### Patch Changes
+
+- bd2c8e5: Yard and house masonry, sheet and tabletop destruction: a thin steel sheet is torn by a round or a blast by the span it really has (a stove's sheet parts no longer need a whole metre of work); a thin lining bonded flat on solid masonry bears on its backing instead of flexing as a free plate; a close blast opens the mortar beds of the bricks it reaches by the beds' own tensile strength, so a grill or hearth breaks where it is struck, not all at once; only multi-unit vertical masonry walls carry `units` (single bricks, linings and horizontal slabs break whole) and stone has its own density; `cutPlateMesh` cuts only thin plates (a block or brick chips as masonry); the camping table top is `mdf`, not a metal sheet.
+
+## 0.44.1
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+
 ## 0.44.0
 
 ### Minor Changes

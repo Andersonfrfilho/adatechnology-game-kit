@@ -418,6 +418,11 @@ export interface QueryFilter {
   readonly layers?: readonly Layer[]
   /** Bodies the query leaves out before the narrow phase (a corpse asking what is in its way does not meet its own parts). */
   readonly ignore?: readonly BodyId[]
+  /**
+   * Only these bodies: the others are left out before the narrow phase, one check per body the broad phase found, where a mesh or a heightfield the query only touches
+   * (the ground under a ray along it) is one call per triangle. Not with `ignore`: leave those out of the set instead.
+   */
+  readonly among?: ReadonlySet<BodyId>
 }
 
 /**
@@ -678,6 +683,12 @@ export interface PhysicsWorld {
   penetration(id: BodyId, out: Float64Array, among?: ReadonlySet<BodyId>): number
   /** A sphere swept along the ray: every body it meets, nearest first. */
   sphereCastAll(from: Vec3, direction: Vec3, length: number, radius: number, out: RayHit[], filter?: QueryFilter): number
+  /**
+   * The bodies whose bounding box a cube of half side `radius`, swept from `from` along the segment, meets (the start included), into `out` (cleared; each body once, in
+   * no set order); returns the count. The engine's broad phase only: no shape is tested, so it names every body `sphereCastAll` would and some it would not, at one
+   * check per body where a mesh or a height field the cast touches is one per triangle. For a caller that only narrows what it tests itself.
+   */
+  boundsCastAll(from: Vec3, direction: Vec3, length: number, radius: number, out: BodyId[], filter?: QueryFilter): number
   /**
    * The bounds and the horizontal speed of what moves in the world, for a host that keeps ground under it: one row of `AWAKE_BOUNDS_STRIDE` numbers per awake dynamic body
    * and per character (`AWAKE_KIND_BODY` or `AWAKE_KIND_CHARACTER`, its id, min x y z, max x y z, vx, vz). A kinematic body is not listed, nor a body in `skip`.

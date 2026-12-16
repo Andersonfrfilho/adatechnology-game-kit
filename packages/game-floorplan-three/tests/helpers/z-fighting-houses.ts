@@ -115,4 +115,23 @@ export function holedSlabConflicts(template: string, seed: number, cap: number):
   return { conflicts: hits.map((hit) => ({ template, seed, level: 8, hit })) }
 }
 
+/** Above every footing, sandbag and path of a lot: what is higher and on the lot is its wall and what stands on it. */
+const LOT_TOP_FROM = 1.6
+
+/**
+ * The top of the lot's wall of a post-apocalyptic house: barbed wire and concertina, cut where an outbuilding of the house meets the wall and closed
+ * with a post. Only the lot's conflicts up there (the rest of what a state adds to a house is not this sweep's). `cut` says the plan has such a stretch.
+ */
+export function lotTopConflicts(template: string, seed: number, state: (typeof postApocalypticStates)[number], cap: number): { conflicts: HouseConflict[]; cut: boolean } {
+  const plan = engine.generate(template, { seed, state }) as unknown as HousePlan & {
+    lot?: { perimeter: { u0: number; v0: number; u1: number; v1: number; top: string }[] }
+    outbuildings?: { aabb: [number, number, number, number] }[]
+  }
+  const cut = (plan.lot?.perimeter ?? []).some((piece) => piece.top === 'barbed_wire' && piece.u0 === piece.u1
+    && (plan.outbuildings ?? []).some(({ aabb }) => piece.u0 >= aabb[0] - 0.3 && piece.u0 <= aabb[2] + 0.3))
+  const house = houseOf(plan, {}, { quality: 'game' }).house as StagedHouse
+  const onLot = (hit: CoincidentFaceHit): boolean => hit.point[1] > LOT_TOP_FROM && (hit.labelA.startsWith('lot/') || hit.labelB.startsWith('lot/'))
+  return { cut, conflicts: conflictsAt(house, 8, cap).filter(onLot).map((hit) => ({ template, seed, level: 8, hit })) }
+}
+
 export { THREE }

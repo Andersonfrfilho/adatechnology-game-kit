@@ -34,6 +34,20 @@ export interface RoofTimberPiece {
   readonly mass: number
   readonly chain: readonly string[]
   readonly rests: readonly string[]
+  /** The stretch as the sawn timber it is, along its slope (`TimberBar`); a plumb post has none (its box is the post). */
+  readonly bar?: TimberBar
+}
+
+/**
+ * A stretch of sawn timber as a box turned along it: its middle line from `from` to `to`, `width` along `across` (level, square to the run in plan) and `depth`
+ * square to both. The box round a sloping stretch stood up to its top end's height over its whole run, out of the tiles laid on it.
+ */
+export interface TimberBar {
+  readonly from: Vec
+  readonly to: Vec
+  readonly across: Vec
+  readonly width: number
+  readonly depth: number
 }
 
 /**
@@ -58,6 +72,7 @@ interface LoggedTimber {
   readonly mass: number
   readonly chain: readonly string[]
   box: Aabb | null
+  bar?: TimberBar
 }
 
 /** Metres of the longest stretch a timber is cut into as pieces: a blast breaks the stretches it reaches, never a whole batten across the roof. */
@@ -100,10 +115,20 @@ function withRests(logged: readonly LoggedTimber[]): RoofTimberPiece[] {
     // (a short purlin left with no post under it, cut by the tank or by a hip, is held by the rafters nailed across it)
     const under = touching(RESTS_ON[piece.kind])
     const rests = under.length || piece.kind === 'post' ? under : touching(TIMBER_KINDS.filter((kind) => kind !== piece.kind && kind !== 'post'))
-    return { id: piece.id, kind: piece.kind, mass: piece.mass, chain: piece.chain, rests }
+    return { id: piece.id, kind: piece.kind, mass: piece.mass, chain: piece.chain, rests, ...(piece.bar ? { bar: piece.bar } : {}) }
   })
 }
 const LOGS = new WeakMap<BoxBatch, TimberLog>()
+
+/**
+ * The stretch of a timber whose top edge runs from `a` to `b` (not plumb), `width` across and `height` down, as a box along its middle line: its sides are
+ * plumb, so square to the run it is `height` times the cosine of the slope deep.
+ */
+function timberBar(a: Vec, b: Vec, width: number, height: number): TimberBar {
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2]
+  const flat = Math.hypot(dx, dz), length = Math.hypot(dx, dy, dz)
+  return { from: [a[0], a[1] - height / 2, a[2]], to: [b[0], b[1] - height / 2, b[2]], across: [-dz / flat, 0, dx / flat], width, depth: (height * flat) / length }
+}
 
 /** A timber between two points of its top edge, `width` across and `height` down from it, its sides plumb (cut into stretches when its batch logs pieces). */
 function addTimber(batch: BoxBatch, top0: Vec, top1: Vec, width: number, height: number, kind: RoofTimberKind): void {
@@ -126,6 +151,7 @@ function addTimber(batch: BoxBatch, top0: Vec, top1: Vec, width: number, height:
     if (log) {
       const piece = log.next(kind, TIMBER_DENSITY * width * height * (length / stretches), before ? [before] : [])
       piece.box = boxOfPoints(corners)
+      if (flat >= 1e-4) piece.bar = timberBar(a, b, width, height)
       before = piece.id
       batch.piece(before)
     }

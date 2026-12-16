@@ -50,6 +50,8 @@ export interface FluidRendererOptions {
   vfx?: VfxWorld
   /** Camera of the own effects world (distance LOD); only read when `vfx` is not given. Default a camera at the origin. */
   camera?: THREE_NS.Camera
+  /** Ground height sampler for draping ground stains over steps, curbs, and uneven terrain. */
+  groundAt?: (x: number, z: number) => number
 }
 
 export interface BindOptions {

@@ -31,7 +31,7 @@ export function createVehicleBuilder(THREE, locale = 'pt-BR', effects = undefine
  * @param {Partial<Parameters<typeof createUrbanTestModule>[0]> & { locale?: string; effects?: Parameters<typeof createVehicleBuilder>[2] }} [options]
  */
 export function createModule(options = {}) {
-  return createUrbanTestModule({ providers: defaultUrbanProviders(), plantSpec: defaultPlantSpec, vehicles: (THREE) => createVehicleBuilder(THREE, options.locale, options.effects), ...options })
+  return createUrbanTestModule({ includeModularScenarios: true, providers: defaultUrbanProviders(), plantSpec: defaultPlantSpec, vehicles: (THREE) => createVehicleBuilder(THREE, options.locale, options.effects), ...options })
 }
 
 /**

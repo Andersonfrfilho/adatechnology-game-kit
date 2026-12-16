@@ -1,5 +1,72 @@
 # @adatechnology/game-items-three
 
+## 0.14.14
+
+### Patch Changes
+
+- Updated dependencies [622e172]
+- Updated dependencies [73e0afe]
+- Updated dependencies [4e78996]
+- Updated dependencies [27b8380]
+- Updated dependencies [18dae89]
+  - @adatechnology/game-floorplan-three@15.0.0
+  - @adatechnology/game-contracts@0.62.1
+  - @adatechnology/game-interactables@0.15.5
+  - @adatechnology/game-shapes-three@0.6.1
+  - @adatechnology/game-items@0.11.4
+
+## 0.14.13
+
+### Patch Changes
+
+- Updated dependencies [bdca65e]
+- Updated dependencies [80e8900]
+- Updated dependencies [e099193]
+- Updated dependencies [565e12b]
+- Updated dependencies [e0c0444]
+- Updated dependencies [0e1cc8a]
+- Updated dependencies [2e30af0]
+- Updated dependencies [d651052]
+  - @adatechnology/game-floorplan-three@14.1.0
+  - @adatechnology/game-contracts@0.62.0
+  - @adatechnology/game-shapes-three@0.6.0
+  - @adatechnology/game-items@0.11.3
+  - @adatechnology/game-fluids@0.9.1
+  - @adatechnology/game-interactables@0.15.4
+
+## 0.14.12
+
+### Patch Changes
+
+- Updated dependencies [fc86f71]
+- Updated dependencies [4de27b9]
+  - @adatechnology/game-floorplan-three@14.0.3
+  - @adatechnology/game-fluids@0.9.0
+
+## 0.14.11
+
+### Patch Changes
+
+- Updated dependencies [5aa022f]
+- Updated dependencies [f20cf7e]
+  - @adatechnology/game-floorplan-three@14.0.2
+  - @adatechnology/game-contracts@0.61.0
+  - @adatechnology/game-fluids@0.8.10
+  - @adatechnology/game-interactables@0.15.3
+  - @adatechnology/game-items@0.11.2
+
+## 0.14.10
+
+### Patch Changes
+
+- Updated dependencies [a188b1f]
+- Updated dependencies [9a6f9c3]
+  - @adatechnology/game-contracts@0.60.0
+  - @adatechnology/game-floorplan-three@14.0.1
+  - @adatechnology/game-fluids@0.8.9
+  - @adatechnology/game-interactables@0.15.2
+  - @adatechnology/game-items@0.11.1
+
 ## 0.14.9
 
 ### Patch Changes

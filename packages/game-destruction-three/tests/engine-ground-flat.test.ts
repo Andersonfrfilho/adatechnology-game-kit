@@ -87,6 +87,21 @@ describe('a tile proved level from the terrain is laid without reading it (T3.8a
     same(surfaceOf(fast, 0, 0), surfaceOf(full, 0, 0))
   })
 
+  it('past the terrain (no baseHeight, level at 0) a tile is proved level too: a blast throws debris far past the yard, and each tile it lands on is a slab, not 25921 reads', () => {
+    const fast = lab(true)
+    const full = lab(false)
+    fast.reads.count = 0
+    for (const [ix, iz] of [[10, 0], [-12, 7], [30, -30]] as const) {
+      fast.engine.layTile(keyOf(ix, iz), ix, iz, undefined)
+      full.engine.layTile(keyOf(ix, iz), ix, iz, undefined)
+      const tile = fast.engine.tiles.get(keyOf(ix, iz))!
+      expect(tile.slab).toBe(true)
+      expect(tile.samples).toBeNull()
+      same(surfaceOf(fast, ix, iz), surfaceOf(full, ix, iz))
+    }
+    expect(fast.reads.count).toBeLessThanOrEqual(3)
+  })
+
   it('level ground at another height lays the slab at that height', () => {
     const at = (): number => 0.4
     const fast = lab(true, at)

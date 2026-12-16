@@ -436,8 +436,8 @@ export interface Terrain {
   heightPatch(minX: number, maxX: number, minZ: number, maxZ: number, into?: Float64Array): HeightPatch | null
   /**
    * The lowest and the highest `heightAt` can answer over the rectangle, exact bounds (the height between vertices is a blend of the four around it, so no
-   * point is under the lowest or over the highest vertex of the cells the rectangle covers); null when the rectangle is not wholly inside the terrain, where the ground is the
-   * host's `baseHeight` and no bound is known. Costs the vertices the rectangle covers, not a read per sample.
+   * point is under the lowest or over the highest vertex of the cells the rectangle covers). Past the terrain the ground is level at 0, and it counts in the bound; with a
+   * host's `baseHeight`, which answers there and has no known bound, null when the rectangle is not wholly inside. Costs the vertices the rectangle covers, not a read per sample.
    */
   heightRange(minX: number, maxX: number, minZ: number, maxZ: number): { readonly low: number; readonly high: number } | null
   /** Height of vertex (column, row). */
