@@ -30,8 +30,12 @@ const HEIGHT = 900
 const FOV = 8
 /** The yaw of each side: the camera looks along -z from +z; the left of the body is +x. */
 const VIEWS = /** @type {[string, number][]} */ ([['front', 0], ['side', -Math.PI / 2], ['back', Math.PI]])
-/** The share of the walk each walking frame is taken at: mid-stance of the left leg, the arms apart. */
-const WALK_PHASE = 0.3
+/**
+ * The sequence of the moving tiles and the share of it they are taken at: by default the walk at mid-stance of the left leg, the arms apart. ANATOMY_MOTION and ANATOMY_PHASE
+ * take another (the guard, a punch at its reach: the muscles' prints in motion, CLAUDE.md §5); the sheet is then `<level>-<body>-<motion>.png`.
+ */
+const MOTION = process.env.ANATOMY_MOTION ?? 'walk'
+const PHASE = Number(process.env.ANATOMY_PHASE ?? 0.3)
 
 const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
 const { page: tab } = opened
@@ -73,14 +77,14 @@ try {
       const clip = { x: Math.round((WIDTH - clipWidth) / 2), y: 0, width: clipWidth, height: HEIGHT }
       const tiles = []
       for (const walking of [false, true]) {
-        await run(([walk, phase]) => {
+        await run(([walk, phase, motion]) => {
           const m = /** @type {any} */ (window).__mannequin
-          m.select('walk')
+          m.select(motion)
           // selecting a sequence rebuilds the stage body, visible: hidden again, so only the framed row body is drawn
           m.setStageVisible(false)
           m.setRowPlays(walk)
-          m.seek(walk ? m.durationOf('walk') * phase : 0)
-        }, [walking, WALK_PHASE])
+          m.seek(walk ? m.durationOf(motion) * phase : 0)
+        }, [walking, PHASE, MOTION])
         for (const [, yaw] of VIEWS) {
           await run((y) => /** @type {any} */ (window).__mannequin.turn(y), yaw)
           await tab.waitForTimeout(600)
@@ -99,12 +103,12 @@ try {
         return canvas.toDataURL('image/png').split(',')[1]
       }, tiles)
       await composer.close()
-      const file = `${level}-${body}.png`
+      const file = MOTION === 'walk' ? `${level}-${body}.png` : `${level}-${body}-${MOTION}.png`
       writeFileSync(join(out, file), Buffer.from(/** @type {string} */ (png), 'base64'))
       written.push(file)
     }
   }
-  console.log(`anatomy-levels: ${written.length} sheets in ${out} (front, side, back at rest, then the same in the walk)`)
+  console.log(`anatomy-levels: ${written.length} sheets in ${out} (front, side, back at rest, then the same in ${MOTION} at ${PHASE})`)
 } finally {
   await opened.browser.close()
 }

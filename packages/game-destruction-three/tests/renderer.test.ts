@@ -108,9 +108,9 @@ describe('holes and cracks', () => {
     world.emit({ type: 'hole', object: 'o1', part: 'top', worldPoint: [0, 2.025, 0], hole: { point: [0, 0.025, 0], normal: [0, 1, 0], diameter: 0.02, through: false } })
     world.emit({ type: 'crack', object: 'o1', part: 'top', worldPoint: [0.2, 2.025, 0], crack: { point: [0.2, 0, 0], normal: [0, 1, 0], length: 0.3, rays: 6 } })
     renderer.update(0.016)
-    // steel: entry and exit, each one puncture: the hole with its petals, the wipe and the bare metal out to the chipped paint (sheet-steel-hole.test.ts)
+    // steel: entry and exit, each one bullet mark of the kit, the one a car's skin takes (sheet-steel-hole.test.ts)
     expect(a.children.length).toBe(2)
-    expect(a.children.every((c) => c instanceof THREE.Mesh && c.userData.puncture !== undefined)).toBe(true)
+    expect(a.children.every((c) => c instanceof THREE.Mesh && c.userData.bulletMark !== undefined)).toBe(true)
     expect(b.children.length).toBe(2) // glass: crack stars instead of discs
     expect(b.children.every((c) => c instanceof THREE.LineSegments)).toBe(true)
     expect(renderer.stats().decals).toBe(4)

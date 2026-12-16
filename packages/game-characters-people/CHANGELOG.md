@@ -1,5 +1,13 @@
 # @adatechnology/game-characters-people
 
+## 0.7.2
+
+### Patch Changes
+
+- Updated dependencies [9b0e62d]
+- Updated dependencies [a5a7694]
+  - @adatechnology/game-characters@0.5.0
+
 ## 0.7.1
 
 ### Patch Changes

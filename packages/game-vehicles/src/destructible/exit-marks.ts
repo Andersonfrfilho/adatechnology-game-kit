@@ -6,6 +6,7 @@
 import type { Vector3 } from '../three-types'
 import type { PartDef } from './model'
 import type { MarkLook } from './hole-mark'
+import { EXIT_SPREAD } from '../hole-shape'
 
 type Vec3 = [number, number, number]
 
@@ -15,8 +16,7 @@ const BEHIND_SHEET = 0.0015
 const BEHIND_REACH = 0.3
 /** The exit on the card's far face sits this far off it, towards the cabin, metres. */
 const CARD_LIFT = 0.0015
-/** The exit of a round tears wider than its entry. */
-const EXIT_SPREAD = 2.8
+/** The hole in the card behind the sheet is this many bores across. */
 const CARD_SPREAD = 1.6
 
 export interface ExitMarkDeps {

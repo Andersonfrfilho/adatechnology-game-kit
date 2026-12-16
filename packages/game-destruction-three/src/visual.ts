@@ -7,7 +7,7 @@ import { MeshRayProbe } from './mesh-ray-probe'
 import type { Decal, HostVis, MeshVis, PartVis } from './internal'
 import { clamp, createRng, lerp } from './math'
 import { shellDisplacementAt, type ShellSnapshot } from './skin-dent'
-import { punctureDecal, type PunctureLook } from './sheet-puncture'
+import { HOLE_MIN_MARK, holeMarkGeometry, holeMarkMaterial, type MarkLook } from '@adatechnology/game-vehicles'
 import { isFlatLayer } from './flat-layer'
 import { builtSolidsOf, takenOverSolidsOf } from './built-solids'
 import { pushFittedBoxes } from './fitted-boxes'
@@ -240,6 +240,13 @@ const RESEAT_PROBE_OFF = 0.004
 /** Metres a stair-step crack sits off the face, and how narrow its far end is (share of its width). */
 const STAIR_CRACK_LIFT = 0.002
 const STAIR_CRACK_TAPER = 0.35
+
+/** A round's mark on sheet metal: what it looks like (`bulletHoleShape` of the kit), the material it is drawn for and the round's path. */
+export interface BulletMark {
+  readonly look: MarkLook
+  readonly material: string
+  readonly along?: THREE_NS.Vector3
+}
 
 export class Visuals {
   readonly kit: DecalKit
@@ -1256,13 +1263,34 @@ export class Visuals {
     this.addDecal(mv, { obj: tear, geometry: tear.geometry })
   }
 
-  /** A round through painted sheet metal (`sheet-puncture.ts`): the hole with its petals bent in, the round's wipe and the bare metal out to the chipped paint. */
-  addPuncture(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, look: PunctureLook): void {
+  /**
+   * A round's mark on sheet metal, drawn as the kit draws it on a vehicle's skin (`holeMarkGeometry` / `holeMarkMaterial` of `game-vehicles`: the bowl disc and the texture of its
+   * style, one per material): the same hole on a car door, a gate leaf or an appliance. `along` (world) is the round's path, which a gouge lies along.
+   */
+  addBulletMark(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, mark: BulletMark): void {
     const pose = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.0025)
     if (!pose) return
     const { s, pos, quat } = pose
-    const mark = punctureDecal(this.THREE, this.kit.tearMaterial(), { look: { ...look, radius: Math.max(0.002, look.radius) / s }, pos, quat })
-    this.addDecal(mv, { obj: mark, geometry: mark.geometry })
+    const T = this.THREE
+    const across = Math.max(HOLE_MIN_MARK, mark.look.markDiameter) / 2 / s
+    const disc = new T.Mesh(holeMarkGeometry(T), holeMarkMaterial({ THREE: T, document: globalThis.document }, mark.material, mark.look.style))
+    disc.position.copy(pos)
+    disc.quaternion.copy(quat)
+    if (mark.along) {
+      // the mark's x axis lies along the round's path over the face: turn it about the normal from where the face's own turn left it
+      const ln = new T.Vector3(0, 0, 1).applyQuaternion(quat)
+      const want = mark.along.clone().transformDirection(this.m4.copy(mv.mesh.matrixWorld).invert())
+      want.addScaledVector(ln, -want.dot(ln))
+      if (want.lengthSq() > 1e-8) {
+        const x = new T.Vector3(1, 0, 0).applyQuaternion(quat)
+        const turn = Math.atan2(new T.Vector3().crossVectors(x, want).dot(ln), x.dot(want))
+        disc.quaternion.multiply(this.craterTurn.setFromAxisAngle(this.zAxis, turn))
+      }
+    }
+    disc.scale.set(across * mark.look.elongation, across, 1)
+    disc.renderOrder = 2
+    disc.userData.bulletMark = mark.look.style
+    this.addDecal(mv, { obj: disc })
   }
 
   /** A star of jagged lines: `rays` rays up to `length` metres, seeded so the same event always draws the same star. */
