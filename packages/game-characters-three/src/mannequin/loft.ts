@@ -98,7 +98,12 @@ export const samplesBetween = (from: number, to: number, keys: readonly number[]
   return out
 }
 
-export type LoftCaps = { readonly start: boolean; readonly end: boolean }
+export type LoftCaps = {
+  readonly start: boolean
+  readonly end: boolean
+  /** Share the last ring with the cap so its normals continue across the edge. */
+  readonly smoothEnd?: boolean
+}
 
 /** Group 0 is the side, 1 the cap at the first ring, 2 the cap at the last. `segments` is the vertices around a ring (a multiple of 4). */
 export const loftGeometry = (THREE: Three, rings: readonly Ring[], caps: LoftCaps = { start: true, end: true }, segments = RING_SEGMENTS): THREE_NS.BufferGeometry => {
@@ -123,13 +128,15 @@ export const loftGeometry = (THREE: Three, rings: readonly Ring[], caps: LoftCap
     }
   }
   const sideCount = indices.length
-  const cap = (ring: Ring, facesUp: boolean): void => {
+  const cap = (ring: Ring, facesUp: boolean, sharedEdge?: number): void => {
     const centre = positions.length / 3
     positions.push(ring.cx ?? 0, ring.y, ring.cz ?? 0)
-    const first = positions.length / 3
-    for (let k = 0; k < n; k++) {
-      const [x, z] = ring.outline?.[k] ?? ringPoint(ring, (k / n) * TAU)
-      positions.push(x, ring.y, z)
+    const first = sharedEdge ?? positions.length / 3
+    if (sharedEdge === undefined) {
+      for (let k = 0; k < n; k++) {
+        const [x, z] = ring.outline?.[k] ?? ringPoint(ring, (k / n) * TAU)
+        positions.push(x, ring.y, z)
+      }
     }
     for (let k = 0; k < n; k++) {
       const a = first + k
@@ -145,7 +152,7 @@ export const loftGeometry = (THREE: Three, rings: readonly Ring[], caps: LoftCap
   if (caps.start) cap(rings[0]!, !up)
   geometry.addGroup(startAt, indices.length - startAt, 1)
   cursor = indices.length
-  if (caps.end) cap(rings[rings.length - 1]!, up)
+  if (caps.end) cap(rings[rings.length - 1]!, up, caps.smoothEnd ? (rings.length - 1) * n : undefined)
   geometry.addGroup(cursor, indices.length - cursor, 2)
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   geometry.setIndex(indices)

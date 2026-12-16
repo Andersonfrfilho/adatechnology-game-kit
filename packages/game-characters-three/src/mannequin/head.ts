@@ -445,7 +445,7 @@ export const createFace = (input: FaceInput) => {
    */
   const surface = (THREE: Three): THREE_NS.BufferGeometry => {
     const rings = drawnRings()
-    const whole = loftGeometry(THREE, rings, { start: true, end: true }, SEGMENTS)
+    const whole = loftGeometry(THREE, rings, { start: true, end: true, smoothEnd: true }, SEGMENTS)
     const at = rings.findIndex((r) => Math.abs(r.y - yMouth) < 1e-9)
     const position = whole.getAttribute('position')
     const index = Array.from(whole.getIndex()!.array as ArrayLike<number>)

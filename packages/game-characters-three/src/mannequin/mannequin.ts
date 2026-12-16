@@ -96,7 +96,7 @@ const NAPE_INSIDE_SKULL = 0.99
 const NAPE_AT = 0.22
 const NAPE_ENDS = 0.17
 const NAPE_SAMPLES = 12
-const NAPE_FROM_SIDE = 0.5
+const NAPE_FROM_SIDE = 0.65
 /** Under the jaw line the neck goes to the head's jaw over this height under the chin plate (`neckSection`, a drawing choice). */
 const JAW_TUCK = 0.015
 /**
