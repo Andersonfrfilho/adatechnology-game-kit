@@ -46,6 +46,12 @@ export const quarterOutline = (ring: Ring, n: number): [number, number][] => {
   return out
 }
 
+/**
+ * How far past its ends an edge still takes the ray (a share of the edge): a ray through a vertex meets the two edges that share it at their ends, and rounding put both just
+ * outside them. The ray missed the outline and the trunk's top drew in to the neck's axis there, a hole as the head turned (tests/mannequin-neck-seat.test.ts, the full man).
+ */
+const AT_VERTEX = 1e-9
+
 /** The farthest point along the ray from (cx, cz) at angle `a` (sin to x, cos to z, as `ringPoint`) where it leaves the closed outline, or 0 when it misses it. */
 export const reach = (outline: readonly (readonly [number, number])[], cx: number, cz: number, a: number): number => {
   const dx = Math.sin(a)
@@ -62,7 +68,7 @@ export const reach = (outline: readonly (readonly [number, number])[], cx: numbe
     const oz = z1 - cz
     const t = (ox * -ez - oz * -ex) / det
     const u = (dx * oz - dz * ox) / det
-    if (t > far && u >= 0 && u <= 1) far = t
+    if (t > far && u >= -AT_VERTEX && u <= 1 + AT_VERTEX) far = t
   }
   return far
 }
