@@ -1102,7 +1102,6 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const headTurn = new THREE.Matrix4()
   const lastHeadTurn = new THREE.Matrix4()
   const neckInverse = new THREE.Matrix4()
-  const followed3 = new THREE.Vector3()
   const followHead = (): boolean => {
     if (!neckSkin || !neckFollow || !neckSkinPosition || !neckRest) return false
     neckJointNode.updateMatrix()
@@ -1110,17 +1109,21 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     headTurn.copy(neckInverse.copy(neckJointNode.matrix).invert()).multiply(headNode.matrix).multiply(headAtRestOnNeck)
     if (headTurn.equals(lastHeadTurn)) return false
     lastHeadTurn.copy(headTurn)
+    // the turn's elements read once, the vertices moved in numbers (no call per vertex: see `smoothNormals`)
+    const e = headTurn.elements
+    const out = neckSkinPosition.array as Float32Array
     for (let n = 0; n < headFollowers.length; n++) {
       const v = headFollowers[n]!
       const w = neckFollow[v]!
       const x = neckRest[v * 3]!
       const y = neckRest[v * 3 + 1]!
       const z = neckRest[v * 3 + 2]!
-      followed3.set(x, y, z).applyMatrix4(headTurn)
-      const fx = x + (followed3.x - x) * w
-      const fy = y + (followed3.y - y) * w
-      const fz = z + (followed3.z - z) * w
-      neckSkinPosition.setXYZ(v, fx, fy, fz)
+      const fx = x + (e[0]! * x + e[4]! * y + e[8]! * z + e[12]! - x) * w
+      const fy = y + (e[1]! * x + e[5]! * y + e[9]! * z + e[13]! - y) * w
+      const fz = z + (e[2]! * x + e[6]! * y + e[10]! * z + e[14]! - z) * w
+      out[v * 3] = fx
+      out[v * 3 + 1] = fy
+      out[v * 3 + 2] = fz
       if (neckJawRest) {
         neckJawRest[v * 3] = fx
         neckJawRest[v * 3 + 1] = fy
@@ -1131,35 +1134,42 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     smoothNormals(neckSkin.geometry)
     return true
   }
-  /** The vertex normals of an indexed surface again from its triangles (three's computeVertexNormals, without its new vectors on every call). */
-  const ab = new THREE.Vector3()
-  const cb = new THREE.Vector3()
-  const addNormal = (n: Float32Array, v: number): void => {
-    n[v] = n[v]! + cb.x
-    n[v + 1] = n[v + 1]! + cb.y
-    n[v + 2] = n[v + 2]! + cb.z
-  }
+  /**
+   * The vertex normals of an indexed surface again from its triangles (three's computeVertexNormals: the same arithmetic, without its new vectors on every call). Written out in
+   * numbers, no call per triangle or per vertex: it runs every frame the neck moves (`joinNeck`, `followHead`), and a call the optimiser left out of the frame's budget boxed its
+   * numbers (tests/mannequin-alloc-inlined.test.ts).
+   */
   const smoothNormals = (geometry: THREE_NS.BufferGeometry): void => {
-    const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
     const normal = geometry.getAttribute('normal') as THREE_NS.BufferAttribute
-    const index = geometry.getIndex()!
-    const p = position.array as Float32Array
+    const p = geometry.getAttribute('position').array as Float32Array
     const n = normal.array as Float32Array
+    const index = geometry.getIndex()!.array
     n.fill(0)
-    for (let t = 0; t < index.count; t += 3) {
-      const a = index.getX(t) * 3
-      const b = index.getX(t + 1) * 3
-      const c = index.getX(t + 2) * 3
-      cb.set(p[c]! - p[b]!, p[c + 1]! - p[b + 1]!, p[c + 2]! - p[b + 2]!)
-      ab.set(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!)
-      cb.cross(ab)
-      addNormal(n, a)
-      addNormal(n, b)
-      addNormal(n, c)
+    for (let t = 0; t < index.length; t += 3) {
+      const a = index[t]! * 3
+      const b = index[t + 1]! * 3
+      const c = index[t + 2]! * 3
+      const cx = p[c]! - p[b]!
+      const cy = p[c + 1]! - p[b + 1]!
+      const cz = p[c + 2]! - p[b + 2]!
+      const ax = p[a]! - p[b]!
+      const ay = p[a + 1]! - p[b + 1]!
+      const az = p[a + 2]! - p[b + 2]!
+      const nx = cy * az - cz * ay
+      const ny = cz * ax - cx * az
+      const nz = cx * ay - cy * ax
+      n[a] = n[a]! + nx
+      n[a + 1] = n[a + 1]! + ny
+      n[a + 2] = n[a + 2]! + nz
+      n[b] = n[b]! + nx
+      n[b + 1] = n[b + 1]! + ny
+      n[b + 2] = n[b + 2]! + nz
+      n[c] = n[c]! + nx
+      n[c + 1] = n[c + 1]! + ny
+      n[c + 2] = n[c + 2]! + nz
     }
     for (let v = 0; v < n.length; v += 3) {
-      // `hypot3`, not Math.hypot: the builtin boxes its numbers, an allocation per vertex every frame the neck moves (tests/mannequin-alloc.test.ts)
-      const length = hypot3(n[v]!, n[v + 1]!, n[v + 2]!) || 1
+      const length = Math.sqrt(n[v]! * n[v]! + n[v + 1]! * n[v + 1]! + n[v + 2]! * n[v + 2]!) || 1
       n[v] = n[v]! / length
       n[v + 1] = n[v + 1]! / length
       n[v + 2] = n[v + 2]! / length
@@ -2064,15 +2074,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     )
     const previous = new THREE.Matrix4()
     const jawInTrunk = new THREE.Matrix4()
-    const rotation = new THREE.Quaternion()
-    const back = new THREE.Quaternion()
-    const original = new THREE.Vector3()
-    const moved = new THREE.Vector3()
-    const normal = new THREE.Vector3()
-    const opposingNormal = new THREE.Vector3()
     const fadeFrom = S.torso.shoulders.height - trunkNode.position.y
     const seamY = rest[start * 3 + 1]!
     const first = Math.floor(rest.findIndex((height, i) => i % 3 === 1 && height > fadeFrom) / 3)
+    // each vertex's share of the neck's turn, read once: `smooth` called per vertex every frame returned a boxed number when it was not inlined (tests/mannequin-ground.test.ts)
+    const neckShares = Float32Array.from({ length: start }, (_, v) => (v < first ? 0 : smooth((rest[v * 3 + 1]! - fadeFrom) / (seamY - fadeFrom))))
     // the trunk's top over the throat goes with the head as the neck's top does (`followHead`), by the same share at the same height
     const headShares = Float32Array.from({ length: start }, (_, v) => headShareAt(rest[v * 3 + 1]! + trunkNode.position.y - neckNode.position.y))
     const headRestFromTrunk = new THREE.Matrix4().makeTranslation(
@@ -2093,31 +2099,78 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       headNode.updateMatrix()
       headInTrunk.copy(fromTrunk).multiply(headNode.matrix).multiply(headRestFromTrunk)
       if (jawWasOpen) jawInTrunk.copy(fromTrunk).multiply(jawMotion).multiply(trunkNode.matrix)
+      // in numbers, the matrices' elements read once: no call per vertex (see `smoothNormals`)
+      const r = relative.elements
+      const h = headInTrunk.elements
+      const j = jawInTrunk.elements
+      const out = trunkPosition.array as Float32Array
       for (let v = first; v < start; v++) {
-        original.fromArray(rest, v * 3)
-        const weight = smooth((original.y - fadeFrom) / (seamY - fadeFrom))
-        original.lerp(moved.copy(original).applyMatrix4(relative), weight)
+        const x0 = rest[v * 3]!
+        const y0 = rest[v * 3 + 1]!
+        const z0 = rest[v * 3 + 2]!
+        const weight = neckShares[v]!
+        let x = x0 + (r[0]! * x0 + r[4]! * y0 + r[8]! * z0 + r[12]! - x0) * weight
+        let y = y0 + (r[1]! * x0 + r[5]! * y0 + r[9]! * z0 + r[13]! - y0) * weight
+        let z = z0 + (r[2]! * x0 + r[6]! * y0 + r[10]! * z0 + r[14]! - z0) * weight
         const share = headShares[v]!
-        if (share > 0) original.lerp(moved.fromArray(rest, v * 3).applyMatrix4(headInTrunk), share)
-        if (jawWasOpen) original.lerp(moved.copy(original).applyMatrix4(jawInTrunk), jawWeights[v]!)
-        trunkPosition.setXYZ(v, original.x, original.y, original.z)
+        if (share > 0) {
+          x += (h[0]! * x0 + h[4]! * y0 + h[8]! * z0 + h[12]! - x) * share
+          y += (h[1]! * x0 + h[5]! * y0 + h[9]! * z0 + h[13]! - y) * share
+          z += (h[2]! * x0 + h[6]! * y0 + h[10]! * z0 + h[14]! - z) * share
+        }
+        if (jawWasOpen) {
+          const jw = jawWeights[v]!
+          const jx = j[0]! * x + j[4]! * y + j[8]! * z + j[12]!
+          const jy = j[1]! * x + j[5]! * y + j[9]! * z + j[13]!
+          const jz = j[2]! * x + j[6]! * y + j[10]! * z + j[14]!
+          x += (jx - x) * jw
+          y += (jy - y) * jw
+          z += (jz - z) * jw
+        }
+        out[v * 3] = x
+        out[v * 3 + 1] = y
+        out[v * 3 + 2] = z
       }
+      // the seam read and written straight in the arrays: BufferAttribute.getX and setXYZ are calls that boxed their numbers whenever they were not inlined (tests/mannequin-ground.test.ts)
+      const neckPositions = neckPosition.array as Float32Array
+      const m = toTrunk.elements
       for (let k = 0; k < count; k++) {
-        moved.fromBufferAttribute(neckPosition, k).applyMatrix4(toTrunk)
-        trunkPosition.setXYZ(start + k, moved.x, moved.y, moved.z)
+        const x = neckPositions[k * 3]!
+        const y = neckPositions[k * 3 + 1]!
+        const z = neckPositions[k * 3 + 2]!
+        out[(start + k) * 3] = m[0]! * x + m[4]! * y + m[8]! * z + m[12]!
+        out[(start + k) * 3 + 1] = m[1]! * x + m[5]! * y + m[9]! * z + m[13]!
+        out[(start + k) * 3 + 2] = m[2]! * x + m[6]! * y + m[10]! * z + m[14]!
       }
       trunkPosition.needsUpdate = true
       smoothNormals(trunk.geometry)
-      rotation.setFromRotationMatrix(toTrunk)
-      back.copy(rotation).invert()
+      const neckNormals = neckNormal.array as Float32Array
+      const trunkNormals = trunkNormal.array as Float32Array
       for (let k = 0; k < count; k++) {
-        if (jawChanged) normal.fromBufferAttribute(neckNormal, k).toArray(restNeckNormals, k * 3)
-        normal.fromArray(restNeckNormals, k * 3).applyQuaternion(rotation)
-        opposingNormal.fromBufferAttribute(trunkNormal, start + k)
-        normal.add(opposingNormal).normalize()
-        trunkNormal.setXYZ(start + k, normal.x, normal.y, normal.z)
-        normal.applyQuaternion(back)
-        neckNormal.setXYZ(k, normal.x, normal.y, normal.z)
+        const n = k * 3
+        const t = (start + k) * 3
+        if (jawChanged) {
+          restNeckNormals[n] = neckNormals[n]!
+          restNeckNormals[n + 1] = neckNormals[n + 1]!
+          restNeckNormals[n + 2] = neckNormals[n + 2]!
+        }
+        // the neck's normal turned into the trunk's frame (the neck's turn: the rotation of `toTrunk`), averaged with the trunk's, and turned back for the neck
+        const rx = restNeckNormals[n]!
+        const ry = restNeckNormals[n + 1]!
+        const rz = restNeckNormals[n + 2]!
+        let x = m[0]! * rx + m[4]! * ry + m[8]! * rz + trunkNormals[t]!
+        let y = m[1]! * rx + m[5]! * ry + m[9]! * rz + trunkNormals[t + 1]!
+        let z = m[2]! * rx + m[6]! * ry + m[10]! * rz + trunkNormals[t + 2]!
+        const length = Math.sqrt(x * x + y * y + z * z) || 1
+        x /= length
+        y /= length
+        z /= length
+        trunkNormals[t] = x
+        trunkNormals[t + 1] = y
+        trunkNormals[t + 2] = z
+        neckNormals[n] = m[0]! * x + m[1]! * y + m[2]! * z
+        neckNormals[n + 1] = m[4]! * x + m[5]! * y + m[6]! * z
+        neckNormals[n + 2] = m[8]! * x + m[9]! * y + m[10]! * z
       }
       neckNormal.needsUpdate = true
       trunkNormal.needsUpdate = true
