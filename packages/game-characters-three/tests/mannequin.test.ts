@@ -247,6 +247,9 @@ describe('mannequin skin from the sections', () => {
           if (station.id === 'torso.neckBase') {
             // The stylized shaft is inset at C7 and still scales with the body's measured neck.
             expect(maxX - minX).toBeCloseTo(0.56 * skeleton.measures.sections.neck.breadth, 3)
+          } else if (station.id === 'torso.shoulders') {
+            // The torso meets the deltoids over the shoulder joint centres.
+            expect(maxX - minX).toBeCloseTo(2 * skeleton.reference[skeleton.index.get('shoulderL')! * 3]!, 3)
           } else {
             expect(maxX - minX, `${station.id} across the body`).toBeCloseTo(e.x, 3)
           }
