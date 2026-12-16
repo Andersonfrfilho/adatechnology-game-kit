@@ -5,7 +5,7 @@ import type { THREE_NS, Three } from '../three'
 import { chestZone, quarterOutline, shapeChest } from './chest'
 import { PUPIL, createFace } from './head'
 import type { HairAnchor } from './head'
-import { createAnatomyLevels } from './anatomy'
+import { createAnatomyLevels, restSkinOf } from './anatomy'
 import type { LowerFold } from './anatomy/fold'
 import { BODY_LEVELS } from './bones'
 import { HAIR_STYLES, hairGeometry } from './hair'
@@ -885,7 +885,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   setEyelids(0)
 
   // ---- levels of the body (bones.ts): the skin materials fade or hide, the hardware and the hair hide, the anatomy shows (anatomy/)
-  const anatomy = createAnatomyLevels(THREE, skeleton, nodes, (layer) => kit.material(layer), () => lowerFold)
+  // the skin as it stands at rest, before any pose (read once everything is built, below): the muscle level settles its layer under it (anatomy/settle.ts)
+  const skinAtRest: { skin?: ReturnType<typeof restSkinOf> } = {}
+  const anatomy = createAnatomyLevels(THREE, skeleton, nodes, (layer) => kit.material(layer), () => lowerFold, () => skinAtRest.skin)
   let level = BODY_LEVELS[0]!.id
   const setLevel = (id: string): void => {
     const next = BODY_LEVELS.find((entry) => entry.id === id)
@@ -1665,6 +1667,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   shareSeamNormals()
   const nodeOf = defs.map((def) => nodes.get(def.id)!)
 
+  skinAtRest.skin = restSkinOf(root)
   return {
     root,
     nodes,
