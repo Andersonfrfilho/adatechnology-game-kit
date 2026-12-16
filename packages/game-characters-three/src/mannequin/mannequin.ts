@@ -506,7 +506,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const yh = y - neckTop
     const tuck = smooth((yh - face.bottom + JAW_TUCK) / JAW_TUCK)
     const tuckFrom = fromChin - JAW_TUCK
-    const jawInset = 0.08 * S.neck.depth * smooth((y - tuckFrom) / JAW_TUCK)
+    const jawInset = 0.16 * S.neck.depth * smooth((y - tuckFrom) / JAW_TUCK)
     return (a) => {
       // under the C7 section the record runs out onto its own shoulders, which are the trunk's here: the neck keeps the section at C7 down into the trunk
       const s = Math.max(0, neckSectionAt(y, a))
@@ -837,8 +837,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const back = outline[segments / 2]![1]
           const halfSpan = Math.abs(outline[segments / 4]![0])
           const breadth = halfSpan * (0.32 + 0.18 * lower * upper)
-          const rise = 0.02 * S.torso.shoulders.depth * lower * upper
+          const rise = 0.01 * S.torso.shoulders.depth * lower * upper
           const shoulderDepth = 0.065 * S.torso.shoulders.depth * hollow((height - S.torso.chest.height) / (backEnd - S.torso.chest.height))
+          const rearShoulder = 0.055 * S.torso.shoulders.depth * lower * upper
           return {
             ...section,
             outline: outline.map(([x, z]): [number, number] => {
@@ -846,7 +847,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
               const rear = smooth((centre - z) / (centre - back) * 2 - 1)
               const sagittal = (2 * z - centre - back) / (centre - back)
               const taper = sagittal - 0.4 * Math.max(0, sagittal) ** 2
-              return [x, z - shoulderDepth * taper - Math.min(rise * across * rear, Math.max(0, z - back))]
+              return [x, z - shoulderDepth * taper + rearShoulder * rear - Math.min(rise * across * rear, Math.max(0, z - back))]
             }),
           }
         })
@@ -857,6 +858,23 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           fittedTrunk.push(neck === seamRing ? { ...neck, y, outline: quarterOutline(neck, segments).map(([x, z]): [number, number] => [x + neckHere[0], z + neckHere[2]]) } : insideHead(curveRing(y), headFromHere, headAtRest, segments))
         }
         thoracicSkin = kit.skin(node, fittedTrunk, 'body', { start: false, end: false, name: 'skin:thoracic', segments: lowerTop?.length })
+        // Lower the shoulder slope in profile without moving the deltoid attachment or the neck boundary.
+        const upperChest = S.torso.chest.height
+        const shoulderDrop = 0.09 * shoulders.depth
+        const shoulderSkin = thoracicSkin.geometry.getAttribute('position')
+        for (let v = 0; v < shoulderSkin.count; v++) {
+          const y = shoulderSkin.getY(v)
+          const height = base + y
+          const x = Math.abs(shoulderSkin.getX(v)) / shoulderHalfSpan
+          const across = 1 - smooth((x - 0.65) / 0.35)
+          const atShoulder = smooth((height - upperChest) / (shoulderAt - upperChest))
+            * smooth((m.cervicaleHeight - height) / (m.cervicaleHeight - shoulderAt))
+          const aboveNotch = smooth((height - S.torso.neckBase.frontHeight!) / (neckDrop / 2))
+          const front = smooth((shoulderSkin.getZ(v) - neckHere[2]) / (shoulders.depth / 4))
+          shoulderSkin.setY(v, y - shoulderDrop * across * atShoulder * (1 - aboveNotch * front))
+        }
+        shoulderSkin.needsUpdate = true
+        thoracicSkin.geometry.computeVertexNormals()
         // its top, drawn inside the head over the jaw's room, goes down with the jaw (it stood out through the lower face as the jaw went down and back)
         followJaw(thoracicSkin, i)
         spineDisc(node, def.id, base, joined)

@@ -63,6 +63,9 @@ describe('the chin and neck in profile', () => {
         return head.worldToLocal(hit.point).y
       }
       expect(heightAt(-0.15 * skeleton.measures.headDepth) - heightAt(front - 0.005)).toBeGreaterThan(0.006)
+      const chinHeight = head.localToWorld(new THREE.Vector3(0, lowest.y, 0)).y
+      const chinProfile = profileOf(mannequin, [chinHeight + 0.001, chinHeight + 0.009])
+      expect(chinProfile.front[1]! - chinProfile.front[0]!, 'the chin rounds underneath').toBeGreaterThan(0.006)
       mannequin.dispose()
     },
   )
