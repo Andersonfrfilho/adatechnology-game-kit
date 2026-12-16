@@ -27,6 +27,7 @@ import { drainLiquids } from './liquid'
 import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
 import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
 import { severMesh, unsever } from './sever-mesh'
+import { discardObject3D } from '@adatechnology/game-shapes-three'
 import { craterTubeMesh, holeTubeMesh, isTubeGeometry } from './tube-hole'
 import { builtSolidsOf, isPassable, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
@@ -2290,6 +2291,9 @@ class Renderer implements DestructionRenderer {
       case 'yield':
         this.onYield(ev)
         break
+      case 'sever':
+        this.onSever(ev)
+        break
       case 'hole':
         this.onHole(ev)
         break
@@ -3090,6 +3094,33 @@ class Renderer implements DestructionRenderer {
   private craterTube(pv: PartVis, point: Vec3, diameter: number, exit: boolean): boolean {
     const mv = this.nearestMesh(pv, new this.THREE.Vector3(point[0], point[1], point[2]))
     return !!mv && craterTubeMesh(this.THREE, mv, point, diameter, exit)
+  }
+
+  /**
+   * A member the world parted at a cut (`sever`): its meshes draw both sides. Each is cloned for the new part (`into`, its own geometry), the clone cut to the side past the
+   * plane and the mesh to the side before it (`severMesh`), so each side is drawn once and collides as drawn; the clones leave on the reset (`restoreHome`). A part drawn
+   * by a range of a merged mesh is not cut (`severMesh` leaves it): the new part is drawn by nothing then, as a part with no mesh of its own.
+   */
+  private onSever(ev: Ev<'sever'>): void {
+    const b = this.bounds.get(ev.object)
+    const pv = b?.parts.get(ev.part)
+    if (!b || !pv) return
+    const clones: Mesh[] = []
+    for (const mv of pv.meshes) {
+      const mesh = mv.mesh
+      if (mv.host || mv.range || mv.hidden || Array.isArray(mesh.material) || !mesh.parent) continue
+      const clone = mesh.clone(false)
+      clone.geometry = mesh.geometry.clone()
+      mesh.parent.add(clone)
+      clones.push(clone)
+    }
+    if (clones.length === 0) return
+    const into = this.makePartVis(pv.home, ev.into, pv.material, clones.map((mesh) => ({ mesh })), new Map())
+    into.cutFrom = ev.part
+    b.parts.set(ev.into, into)
+    this.tagPart(into, ev.object)
+    this.sever(into, ev.object, { point: ev.point, normal: [-ev.normal[0], -ev.normal[1], -ev.normal[2]] })
+    this.sever(pv, ev.object, { point: ev.point, normal: ev.normal })
   }
 
   /** The part drawn cut through at the plane the world cut it (`severed` of a chip): each of its meshes ends there (`severMesh`), and the statics follow the drawing. */
@@ -5181,6 +5212,13 @@ class Renderer implements DestructionRenderer {
       for (const [pid, pv] of [...b.parts]) {
         if (pv.home !== home) continue
         this.settlement.forget(pv)
+        if (pv.cutFrom !== undefined) {
+          // a side of a member a cut parted (`onSever`): the member comes back whole, drawn by its own meshes
+          for (const mv of pv.meshes) this.visuals.restoreMesh(mv)
+          discardObject3D(pv.meshes.map((mv) => mv.mesh))
+          b.parts.delete(pid)
+          continue
+        }
         for (const mv of pv.meshes) {
           uncutPlate(mv)
           unsever(mv)

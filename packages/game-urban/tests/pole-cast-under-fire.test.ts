@@ -99,8 +99,10 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
     const cutAt = events.findIndex((e) => e.type === 'collapse')
     const chips = events.slice(0, cutAt).filter((e): e is Extract<DestructionEvent, { type: 'chip' }> => e.type === 'chip' && !e.severed)
     expect(chips.length).toBeGreaterThan(0)
+    // a cut parts the mast where it is (`sever`): the blocks of the side that came off are of the new part
+    const drawn = world.serialize().objects.find((o) => o.id === 'pole')!.spec.parts
     for (const chip of chips) {
-      const part = toPoleAssemblySpec(spec, 'p').destructible.parts.find((p) => p.id === chip.part)!
+      const part = drawn.find((p) => p.id === chip.part)!
       expect(part.shape.kind, `${chip.part} is a tube`).toBe('cylinder')
       for (const unit of chip.units ?? []) {
         // across the section (the block's sides but the one along the mast, its local y) a block is as deep as the wall, never across the bore
@@ -150,6 +152,32 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
       if (part && isCastColumn(part)) expect(part.center[1] - part.height! / 2).toBeLessThan(y + 0.01)
       expect(world.part('pole', id)?.stripped, `${id} stands as a bare cage`).not.toBe(true)
     }
+  })
+
+  it('a charge at 1 m parts the mast in the concrete it broke out: what comes down starts at the cut, not at the seam the mast was cast in', () => {
+    const { world, events, settle } = standUp(spec)
+    const at = atFace(world, 1)
+    events.length = 0
+    world.explode(at, C4.energy, C4.radius, 'test')
+    settle(3)
+    const sever = events.find((e): e is Extract<DestructionEvent, { type: 'sever' }> => e.type === 'sever')
+    expect(sever, `${spec.id}: the mast is not parted where the charge broke it`).toBeDefined()
+    const cut = sever!.point[1]
+    // in the breach the charge opened round it (a contact charge breaks the ring out over most of a metre), and away from every seam of the stretches
+    expect(Math.abs(cut - at[1])).toBeLessThan(0.6)
+    const seams = castInStretches(spec.parts).filter(isCastColumn).map((p) => p.center[1] - p.height! / 2)
+    for (const seam of seams) expect(Math.abs(cut - seam), `cut at ${cut.toFixed(2)} m, a seam at ${seam.toFixed(2)} m`).toBeGreaterThan(0.05)
+    // what comes down starts at the cut, and the stub ends there
+    const collapse = events.find((e): e is Extract<DestructionEvent, { type: 'collapse' }> => e.type === 'collapse')!
+    expect(collapse.parts).toContain(sever!.into)
+    const object = world.serialize().objects.find((o) => o.id === 'pole')!
+    const span = (id: string): [number, number] => {
+      const p = object.spec.parts.find((part) => part.id === id)!
+      const half = (p.shape as { height: number }).height / 2
+      return [object.state.position[1] + p.position[1] - half, object.state.position[1] + p.position[1] + half]
+    }
+    expect(span(sever!.into)[0]).toBeCloseTo(cut, 3)
+    expect(span(sever!.part)[1]).toBeCloseTo(cut, 3)
   })
 
   it('a rocket at its face breaks the concrete out to the bars there and leaves no bare cage standing', () => {

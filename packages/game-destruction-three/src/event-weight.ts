@@ -19,6 +19,8 @@ export const EVENT_APPLY_WEIGHT = {
   dent: 20,
   bend: 20,
   yield: 20,
+  // a mesh cloned and both cut at a plane (`severMesh` twice), as an expose rebuilds its cage
+  sever: 60,
   burnout: 20,
   explode: 20,
   hole: 10,

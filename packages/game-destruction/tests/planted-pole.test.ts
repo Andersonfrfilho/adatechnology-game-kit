@@ -122,7 +122,8 @@ describe('a concrete pole cut through at its foot', () => {
     expect(holes).toBeLessThan(100)
     const collapse = events.find((e): e is Extract<DestructionEvent, { type: 'collapse' }> => e.type === 'collapse')
     expect(collapse, 'the pole comes down').toBeDefined()
-    expect(collapse!.parts).toEqual(['shaft_2', 'shaft_3', 'shaft_4', 'shaft_5', 'shaft_6', 'shaft_7', 'arm'])
+    // with the piece of the cut stretch above the cut (`sever`): the pole comes down from the height of the rounds, not from the seam above them
+    expect(collapse!.parts).toEqual(['shaft_2', 'shaft_3', 'shaft_4', 'shaft_5', 'shaft_6', 'shaft_7', 'arm', 'shaft_1.cut1'])
     expect(events.some((e) => e.type === 'expose' && e.part === 'shaft_1'), 'the bars show at the cut').toBe(true)
     const groups = world.state('pole')!.groups
     expect(groups).toHaveLength(2)

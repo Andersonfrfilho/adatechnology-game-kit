@@ -57,7 +57,9 @@ const cutByRounds = (stretch: typeof tubeStretch, seed: number) => {
     world.shoot([-0.12 + 0.24 * ((round * 7) % 25) / 24, Y, -3], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
     if (events.slice(from).some((e) => e.type === 'yield')) at = from
   }
-  const units = at < 0 ? [] : events.slice(at).filter((e): e is Chip => e.type === 'chip' && e.part === 'low').flatMap((c) => c.units ?? [{ center: c.center, size: c.size }])
+  // the stretch parts where it is cut (`sever`): the blocks of the side above the cut are of the piece it parted into
+  const low = new Set(['low', ...events.flatMap((e) => (e.type === 'sever' && e.part === 'low' ? [e.into] : []))])
+  const units = at < 0 ? [] : events.slice(at).filter((e): e is Chip => e.type === 'chip' && low.has(e.part)).flatMap((c) => c.units ?? [{ center: c.center, size: c.size }])
   return { cut: at >= 0, units, Y }
 }
 
