@@ -1241,7 +1241,17 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const p = o.parts[r]!
     if (j.spec.kind !== 'rebar' || !p.spec.reinforcement || !o.parts[other]!.spec.reinforcement || !isMember(memberDims(p), p.spec.structure?.role)) return -1
     if (Math.abs(rotateVec(p.q, alongAt(alongOf(p), 1))[1]) < 0.9) return -1
-    return partXf(o, o.parts[other]).c[1] > partXf(o, p).c[1] + 1e-6 ? other : -1
+    const y = partXf(o, p).c[1]
+    if (partXf(o, o.parts[other]!).c[1] <= y + 1e-6) return -1
+    // only once nothing under it bears it: a pillar that still stands on its footing (or on the stretch under it) sends its weight down, not up into the beam (which
+    // would carry it twice and give way with nothing hitting it)
+    if (p.anchored) return -1
+    for (const q of o.byPart.get(p.spec.id) ?? []) {
+      if (q === j || q.st.open || !q.bears || q.spec.kind === 'tie') continue
+      const k = q.bears === true ? (q.ia === r ? q.ib : q.ia) : q.bears === 'a_on_b' ? (q.ia === r ? q.ib : -1) : q.ib === r ? q.ia : -1
+      if (k >= 0 && !isLost(o.parts[k]!) && partXf(o, o.parts[k]!).c[1] < y - 1e-6) return -1
+    }
+    return other
   }
 
   // -------------------------------------------------------------------------------------------------------------------------------------------
@@ -5109,8 +5119,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     }
     // the stretches a charge bowed are drawn bowed (`barBow`): the bar the world buckles is the bar on screen (CLAUDE.md §17)
     bars = blastBowed(o, p, bars, r.diameter)
-    const lumps = clingingLumps(o, p, all, r.diameter)
     const bow = bowed ? clamp(((p.st.stress ?? 0) - 1) / 0.5, 0, 1) : 0
+    const straight = bars
+    // the lumps on the bars go where the bars are drawn: bowed by the charge, and bent by the overload as each piece of bar is (`bendBar`)
+    const lumps = clingingLumps(o, p, all, r.diameter, bow > 0 ? (x) => bentAt(straight, x, p.thin, bow * BAR_BOW, r.diameter) : undefined)
     if (bow > 0) bars = bars.flatMap((bar, i) => bendBar(bar, p.thin, bow * BAR_BOW, i))
     // a member's stirrups show where its concrete went, around the bars they hold
     const stirrups = memberStirrups(p.dims, undefined, p.spec.structure?.role, ringOf(p))
@@ -5130,23 +5142,25 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * blocks' or the next lump's); a tube's is narrowed across the bar to what lies between the bar and the wall's faces, so it never stands out of the round. A block whose
    * bar is gone (cut above `cutThrough`) went with it: it is not drawn.
    */
-  const clingingLumps = (o: ObjRT, p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number): Array<{ center: Vec3; size: Vec3; rotation: Quat }> => {
+  const clingingLumps = (o: ObjRT, p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number, bend?: (x: Vec3) => Vec3): Array<{ center: Vec3; size: Vec3; rotation: Quat }> => {
     const clinging = p.rt.clinging
     if (!clinging?.length) return []
     const grid = gridOf(p)
     const along = alongOf(p)
     const ring = ringOf(p)
-    const standing = belowCut(p, all)
     const local = localBows(p)
     const { c, q } = partXf(o, p)
     const out: Array<{ center: Vec3; size: Vec3; rotation: Quat }> = []
     for (const i of clinging) {
       const cell = grid[i]
-      const piece = cell && clipBarsToVolume(standing, cell.center, cell.size)[0]
-      if (!cell || !piece) continue
+      const bar = cell ? all.findIndex((b) => clipBarsToVolume(belowCut(p, [b]), cell.center, cell.size).length > 0) : -1
+      if (!cell || bar < 0) continue
+      const piece = clipBarsToVolume(belowCut(p, [all[bar]!]), cell.center, cell.size)[0]!
       const on = vec.scale(vec.add(piece[0], piece[1]), 0.5)
       const center: Vec3 = [cell.center[0], cell.center[1], cell.center[2]]
       const size = cell.size.map((v) => Math.max(v - 2 * LUMP_INSET, LUMP_INSET)) as Vec3
+      // the lumps of the bars next to each other end at heights a few mm apart (by the bar), so a bar bowed sideways onto its neighbour's lump shares no plane with it (§13)
+      size[along] = Math.max(cell.size[along]! - 2 * LUMP_INSET * (1 + (bar % 3) * 0.75), LUMP_INSET)
       if (ring) {
         const r = offAxis(on)
         // a square of this half side round the bar lies within the circle of the nearer face, whichever way round the bar it is
@@ -5158,8 +5172,28 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           size[k] = Math.max(hi - lo, diameter)
         }
       }
-      out.push({ center: toWorld(c, q, vec.add(center, vec.sub(bowedAt(local, on, diameter), on))), size, rotation: q })
+      const moved = bowedAt(local, on, diameter)
+      out.push({ center: toWorld(c, q, vec.add(center, vec.sub(bend ? bend(moved) : moved, on))), size, rotation: q })
     }
+    return out
+  }
+
+  /**
+   * Where the point `x` of a bar (part frame) lying on the pieces `bars` is drawn once each piece is bent at its middle by `amount` of its length (`bendBar`, the
+   * piece's index giving the side): moved across along `thin` as much as the bent piece is there.
+   */
+  const bentAt = (bars: ReadonlyArray<readonly [Vec3, Vec3]>, x: Vec3, thin: number, amount: number, diameter: number): Vec3 => {
+    let best = -1, bestT = 0, bestD = Infinity
+    bars.forEach(([a, b], i) => {
+      const ab = vec.sub(b, a)
+      const t = clamp(vec.dot(vec.sub(x, a), ab) / Math.max(1e-12, vec.dot(ab, ab)), 0, 1)
+      const d = vec.distance(x, vec.madd(a, ab, t))
+      if (d < bestD) [best, bestT, bestD] = [i, t, d]
+    })
+    if (best < 0 || bestD > diameter) return x
+    const [a, b] = bars[best]!
+    const out: Vec3 = [x[0], x[1], x[2]]
+    out[thin] += (best % 2 === 0 ? 1 : -1) * amount * vec.distance(a, b) * (1 - Math.abs(2 * bestT - 1))
     return out
   }
 
@@ -5981,8 +6015,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     }))
     // the bars above the cut went with what stood on them: the cage drawn is the stub's (`exposeRebar`), cut there as the concrete is
     p.rt.cutThrough = floor
+    // and the lumps they gripped up there (`clinging`) come down with them, their mass off the stub
+    const falling = (p.rt.clinging ?? []).filter((i) => vec.add(p.pos, rotateVec(p.q, grid[i]!.center))[1] > floor)
+    if (falling.length > 0) p.rt.clinging = p.rt.clinging!.filter((i) => !falling.includes(i))
     const severed = { point: toWorld(o.st.position, o.st.rotation, [p.pos[0], floor, p.pos[2]]), normal: rotateVec(o.st.rotation, [0, 1, 0]) }
-    knockOutUnits(o, p, wp, 0, above, src, [0, -1, 0], 0, severed)
+    knockOutUnits(o, p, wp, 0, [...above, ...falling], src, [0, -1, 0], 0, severed)
     exposeRebar(o, p, src)
   }
 
@@ -6295,7 +6332,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const bars = barsOf(p, reinforcement.spacing)
     p.st.stripped = true
     p.st.hp = p.st.maxHp
-    p.st.mass = rebarMass(bars, reinforcement.diameter, materials.get(reinforcement.material)?.density)
+    // the cage weighs its steel and the lumps of concrete its bars still grip (`clinging`), drawn on it
+    const grid = gridOf(p)
+    const lumps = (p.rt.clinging ?? []).reduce((sum, i) => sum + (grid[i] ? grid[i].size[0] * grid[i].size[1] * grid[i].size[2] : 0), 0)
+    p.st.mass = rebarMass(bars, reinforcement.diameter, materials.get(reinforcement.material)?.density) + p.mat.density * lumps
     p.st.holes = []
     p.st.burning = false
     p.rt.jet = false

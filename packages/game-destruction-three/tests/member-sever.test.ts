@@ -22,9 +22,10 @@ const stretch = (id: string, y: number, extra: Partial<PartSpec> = {}): PartSpec
 /** A 7.62x51 ball round at the muzzle (`game-weapons`: 9.7 g at 850 m/s, 120 mm into concrete). */
 const RIFLE = { energy: 0.5 * 0.0097 * 850 * 850, caliber: 7.62, penetration: { concrete: 120 } }
 
+// the box of what is drawn, vertex by vertex (`precise`): the box of each child's own box turned (a crater's decal on the slant of the broken face) is wider than it
 const worldBox = (mesh: THREE.Mesh): THREE.Box3 => {
   mesh.updateWorldMatrix(true, false)
-  return new THREE.Box3().setFromObject(mesh)
+  return new THREE.Box3().setFromObject(mesh, true)
 }
 
 describe('a member the world parts at a cut is drawn as two pieces', () => {

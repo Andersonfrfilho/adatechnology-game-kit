@@ -65,7 +65,9 @@ const cutByRounds = (stretch: typeof tubeStretch, seed: number) => {
   const last = new Map<string, Expose>()
   for (const e of events) if (e.type === 'expose' && low.has(e.part)) last.set(e.part, e)
   const lumps = [...last.values()].flatMap((e) => (e.lumps ?? []).map((lump) => ({ lump, drawn: e.bars })))
-  return { cut: at >= 0, units, Y, lumps }
+  // and every lump drawn on the way, with the bars drawn with it (bent by the load the part carries, `bendBar`, or not)
+  const drawnAll = events.flatMap((e) => (e.type === 'expose' && low.has(e.part) ? (e.lumps ?? []).map((lump) => ({ lump, drawn: e.bars })) : []))
+  return { cut: at >= 0, units, Y, lumps, drawnAll }
 }
 
 describe('a cast member cut through breaks along a ragged face', () => {
@@ -96,7 +98,7 @@ describe('a cast member cut through breaks along a ragged face', () => {
       const bars = rebarBars(dims, Math.min(dims[0], dims[2]), CAGE.spacing, 'column', ring).filter(([a, b]) => a[1] !== b[1]).map(([a]) => [a[0], a[2]] as const)
       const pierced = (u: { center: readonly number[]; size: readonly number[] }): boolean => bars.some(([x, z]) => Math.abs(x - u.center[0]!) <= u.size[0]! / 2 && Math.abs(z - u.center[2]!) <= u.size[2]! / 2)
       for (const seed of [3, 7, 11]) {
-        const { cut, units, Y, lumps } = cutByRounds(stretch, seed)
+        const { cut, units, Y, lumps, drawnAll } = cutByRounds(stretch, seed)
         expect(cut).toBe(true)
         const past = units.filter((u) => Math.abs(u.center[1] - Y) > 0.05 + 1e-6)
         expect(past.filter((u) => !pierced(u)).length, 'blocks between the bars break out past the band').toBeGreaterThan(0)
@@ -104,7 +106,7 @@ describe('a cast member cut through breaks along a ragged face', () => {
         const held = past.filter(pierced)
         expect(held.length, `seed ${seed}: no block past the band was on a bar`).toBeGreaterThan(0)
         expect(lumps.length, `seed ${seed}: the blocks on the bars are not drawn on them`).toBe(held.length)
-        for (const { lump, drawn } of lumps) {
+        for (const { lump, drawn } of [...lumps, ...drawnAll]) {
           const inside = (x: readonly number[]) => [0, 1, 2].every((k) => Math.abs(x[k]! - lump.center[k]!) <= lump.size[k]! / 2 + 1e-6)
           // a bar drawn through the lump: some point of a drawn bar inside its box (the part is not turned: its axes are the world's)
           const on = drawn.some(([a, b]) => Array.from({ length: 21 }, (_, n) => [0, 1, 2].map((k) => a[k]! + ((b[k]! - a[k]!) * n) / 20)).some(inside))
