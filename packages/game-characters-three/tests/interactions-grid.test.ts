@@ -39,7 +39,7 @@ describe('interactions between bodies over the grid of bodies', () => {
   })
 
   const lines: string[] = []
-  it.each(pure.interaction.BODY_INTERACTIONS.map((entry) => [entry.id, entry] as const))('"%s": every pair of the representative set, every frame', (id, entry) => {
+  it.each([...pure.interaction.BODY_INTERACTIONS, ...pure.interaction.DUEL_INTERACTIONS].map((entry) => [entry.id, entry] as const))('"%s": every pair of the representative set, every frame', (id, entry) => {
     const report = pure.interaction.checkInteraction(entry, BODIES)
     expect(report.pairs).toBe(BODIES.length * BODIES.length)
     expect(report.refused).toBe(0)

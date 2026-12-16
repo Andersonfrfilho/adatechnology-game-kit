@@ -19,7 +19,7 @@ const bodyOf = (id: string): pure.Skeleton => {
 }
 
 describe('a staged interaction allocates nothing per frame', () => {
-  it.each(pure.interaction.BODY_INTERACTIONS.map((entry) => [entry.id, entry] as const))('"%s" between two bodies', async (_id, entry) => {
+  it.each([...pure.interaction.BODY_INTERACTIONS, ...pure.interaction.DUEL_INTERACTIONS].map((entry) => [entry.id, entry] as const))('"%s" between two bodies', async (_id, entry) => {
     const skeletons = [bodyOf(MANNEQUIN_ROW[0]!.id), bodyOf(MANNEQUIN_ROW[MANNEQUIN_ROW.length - 1]!.id)]
     const staged = pure.interaction.stageInteraction(entry, skeletons)
     const mannequins = skeletons.map((skeleton) => createMannequin(skeleton, { THREE }))

@@ -1,9 +1,9 @@
 import { samplePose } from '../demo-sequences'
 import { SUPPORT_STRIDE, createPose, createPosedSkeleton, poseSkeleton } from '../skeleton'
 import type { PosedSkeleton, Skeleton } from '../skeleton'
-import type { BodyInteraction } from './contract'
+import type { BodyInteraction, FootStep } from './contract'
 import { depthIn, shellPoints } from './shell'
-import { HAND_POINTS, contactTargets, handPoint, placeToWorld, stageInteraction, weightOf, worldToPlace } from './stage'
+import { HAND_POINTS, KNUCKLE, contactTargets, handPoint, placeToWorld, stageInteraction, weightOf, worldToPlace } from './stage'
 import type { StagedInteraction } from './stage'
 import { createReachSolver } from './reach'
 
@@ -32,19 +32,19 @@ export type CheckBody = {
  * The check stages the accepted pairs and verifies that a refused pair is refused by `refusalOf` before any staging.
  */
 export type BodyKind = 'person' | 'mannequin' | 'undead'
-export const INTERACTIONS_ACCEPTED: Readonly<Record<BodyKind, 'social' | readonly string[]>> = { person: 'social', mannequin: 'social', undead: [] }
+export const INTERACTIONS_ACCEPTED: Readonly<Record<BodyKind, 'social' | 'any' | readonly string[]>> = { person: 'any', mannequin: 'any', undead: [] }
 
 /** Why these bodies cannot play this interaction (a kind that does not accept it), or null. */
 export const refusalOf = (interaction: BodyInteraction, kinds: readonly BodyKind[]): string | null => {
   for (const kind of kinds) {
     const accepted = INTERACTIONS_ACCEPTED[kind]
-    const ok = accepted === 'social' ? interaction.kind === 'social' : accepted.includes(interaction.id)
+    const ok = accepted === 'any' || (accepted === 'social' ? interaction.kind === 'social' : accepted.includes(interaction.id))
     if (!ok) return `${kind} does not take part in ${interaction.id}`
   }
   return null
 }
 
-export type CheckName = 'contact' | 'apart' | 'penetration' | 'foot' | 'slide' | 'balance' | 'range' | 'motion' | 'timing'
+export type CheckName = 'contact' | 'apart' | 'guard' | 'miss' | 'penetration' | 'foot' | 'slide' | 'step' | 'balance' | 'range' | 'motion' | 'timing'
 export type InteractionFailure = {
   readonly interaction: string
   readonly pair: string
@@ -66,12 +66,19 @@ export type InteractionReport = {
   readonly failures: readonly InteractionFailure[]
 }
 
-/** The tolerances, metres (the range in degrees: the key values are rounded to 1e-4 degrees, an angle at its limit may read past it by that): a contact's palm within 2 cm of its target; a skin 1 cm inside the partner; a sole 1 cm off the floor; an ankle 3 cm from where it stood; the centre of mass 1 cm outside the support. */
-export const CHECK_TOLERANCE = { range: 0.01, contact: 0.02, apart: 0.05, penetration: 0.01, foot: 0.01, slide: 0.03, balance: 0.01, motion: 0.05 } as const
+/**
+ * The tolerances, metres (the range in degrees: the key values are rounded to 1e-4 degrees, an angle at its limit may read past it by that): a contact's palm (a strike's
+ * knuckles) within 2 cm of its target; a skin 1 cm inside the partner; a sole 1 cm off the floor; an ankle 3 cm from where it stood (or from where its declared step puts it);
+ * the centre of mass 1 cm outside the support; a blocked fist's skin never on the partner's head.
+ */
+export const CHECK_TOLERANCE = { range: 0.01, contact: 0.02, apart: 0.05, penetration: 0.01, foot: 0.01, slide: 0.03, balance: 0.01, motion: 0.05, guard: 0 } as const
 /** Frames a second the check reads: not a multiple of the staging's rate, so most frames fall between two solved samples, where the keys interpolate. */
 export const CHECK_RATE = 24
 
 const R = new Float64Array(6)
+/** The joints of a fist (its wrist and every finger joint, the thumb's too) by side: a dodged strike keeps all of them off the head, a blocked one too. */
+const FIST_JOINTS = ['wrist', 'thumbCMC', 'thumbMCP', 'thumbIP', ...['index', 'middle', 'ring', 'little'].flatMap((f) => [`${f}MCP`, `${f}PIP`, `${f}DIP`])]
+const HEAD_ONLY = { head: true } as const
 const TARGET = new Float64Array(HAND_POINTS * 3)
 
 /** The skin radius at each joint for the penetration check: the limbs' sections; the spine joints are inside the torso surface the check samples on its own (0). */
@@ -139,6 +146,15 @@ const solePoints = (skeleton: Skeleton, posed: PosedSkeleton, visit: (x: number,
   }
 }
 
+/** The points of the posed soles on the floor (within the foot tolerance), x and z: the support the centre of mass stands over. */
+export const solePointsOf = (skeleton: Skeleton, posed: PosedSkeleton): [number, number][] => {
+  const out: [number, number][] = []
+  solePoints(skeleton, posed, (x, y, z) => {
+    if (y <= CHECK_TOLERANCE.foot) out.push([x, z])
+  })
+  return out
+}
+
 /** How far the point (x, z) is outside the convex hull of `points` (x, z pairs), metres; negative inside (the distance to the nearest edge). */
 export const outsideHull = (points: readonly (readonly [number, number])[], x: number, z: number): number => {
   if (points.length < 3) return Infinity
@@ -191,6 +207,16 @@ export function checkStaged(staged: StagedInteraction, ids: readonly string[], f
     if (Math.abs(animation.duration - interaction.duration) > 1e-9) fail('timing', NaN, i, 'duration', animation.duration, interaction.duration)
   })
 
+  // each role's declared steps and off-balance spans against its partner, and their timing
+  const feet = participants.map((p, i) => interaction.roles[i]!.feet?.(p.skeleton, participants[(i + 1) % count]!.skeleton) ?? { steps: [], offBalance: [] })
+  feet.forEach(({ steps, offBalance }, i) => {
+    steps.forEach((step, k) => {
+      if (!(0 <= step.from && step.from < step.to && step.to <= interaction.duration)) fail('timing', NaN, i, `step ${k}`, 1, 0)
+    })
+    offBalance.forEach(([from, to], k) => {
+      if (!(0 <= from && from <= to && to <= interaction.duration)) fail('timing', NaN, i, `off balance ${k}`, 1, 0)
+    })
+  })
   const poses = participants.map((p) => createPose(p.skeleton))
   const posed = participants.map((p) => createPosedSkeleton(p.skeleton))
   const radii = participants.map((p) => jointRadii(p.skeleton))
@@ -229,6 +255,32 @@ export function checkStaged(staged: StagedInteraction, ids: readonly string[], f
     for (const contact of interaction.contacts) {
       const w = weightOf(contact.window, t)
       const holding = t >= contact.window.hold && t <= contact.window.release
+      if (contact.kind === 'strike') {
+        const i = contact.who
+        const j = contact.on
+        const side = contactTargets(contact, i, t, participants, posed, TARGET, 0)!
+        const k = (handPoint(side) + KNUCKLE) * 3
+        const error = Math.hypot(points[i]![k]! - TARGET[0]!, points[i]![k + 1]! - TARGET[1]!, points[i]![k + 2]! - TARGET[2]!)
+        // landed or blocked: the knuckles on their point through the contact, and off it before the throw and after the way back
+        if (contact.outcome !== 'miss' && holding && error > CHECK_TOLERANCE.contact) fail('contact', t, i, `knuckles ${side}`, error, CHECK_TOLERANCE.contact)
+        if (contact.outcome !== 'miss' && w === 0 && error < CHECK_TOLERANCE.apart) fail('apart', t, i, `knuckles ${side}`, CHECK_TOLERANCE.apart - error, 0)
+        // dodged: the whole fist `margin` off the head through the window; blocked: never on it
+        if (contact.outcome !== 'land' && w > 0) {
+          const margin = contact.outcome === 'miss' ? (contact.margin ?? 0) : CHECK_TOLERANCE.guard
+          const a = participants[i]!
+          const b = participants[j]!
+          const s = side === 'left' ? 'L' : 'R'
+          for (const id of FIST_JOINTS) {
+            const joint = a.skeleton.index.get(`${id}${s}`)!
+            const position = posed[i]!.position
+            placeToWorld(a.placement, position[joint * 3]!, position[joint * 3 + 1]!, position[joint * 3 + 2]!, R, 0)
+            worldToPlace(b.placement, R[0]!, R[1]!, R[2]!, R, 3)
+            const depth = depthIn(b.shell, posed[j]!, R[3]!, R[4]!, R[5]!, HEAD_ONLY, radii[i]![joint]! + margin)
+            if (depth > 0) fail(contact.outcome === 'miss' ? 'miss' : 'guard', t, i, `${id}${s} near the head of ${ids[j]}`, depth, 0)
+          }
+        }
+        continue
+      }
       for (let i = 0; i < count; i++) {
         const side = contactTargets(contact, i, t, participants, posed, TARGET, 0)
         if (!side) continue
@@ -262,10 +314,14 @@ export function checkStaged(staged: StagedInteraction, ids: readonly string[], f
         if (surface > CHECK_TOLERANCE.penetration) fail('penetration', t, i, `trunk surface in ${ids[j]}`, surface, CHECK_TOLERANCE.penetration)
       }
     }
-    // feet and balance
-    if (interaction.balance === 'standing') {
-      for (let i = 0; i < count; i++) {
+    // feet and balance: every body that stands or staggers keeps its feet where they stood, or where its declared steps put them
+    for (let i = 0; i < count; i++) {
+      const role = interaction.roles[i]!
+      const balance = role.balance ?? interaction.balance
+      if (balance === 'standing' || balance === 'staggering') {
         const skeleton = participants[i]!.skeleton
+        const { steps, offBalance } = feet[i]!
+        const stepping = (left: boolean): FootStep | undefined => steps.find((step) => (step.foot === 'left') === left && t > step.from && t < step.to)
         let lowL = Infinity
         let lowR = Infinity
         const support: [number, number][] = []
@@ -274,20 +330,32 @@ export function checkStaged(staged: StagedInteraction, ids: readonly string[], f
           else lowR = Math.min(lowR, y)
           if (y <= CHECK_TOLERANCE.foot) support.push([x, z])
         })
-        if (lowL > CHECK_TOLERANCE.foot) fail('foot', t, i, 'sole L', lowL, CHECK_TOLERANCE.foot)
-        if (lowR > CHECK_TOLERANCE.foot) fail('foot', t, i, 'sole R', lowR, CHECK_TOLERANCE.foot)
+        if (lowL > CHECK_TOLERANCE.foot && !stepping(true)) fail('foot', t, i, 'sole L', lowL, CHECK_TOLERANCE.foot)
+        if (lowR > CHECK_TOLERANCE.foot && !stepping(false)) fail('foot', t, i, 'sole R', lowR, CHECK_TOLERANCE.foot)
         const position = posed[i]!.position
         ankles[i]!.forEach((a, k) => {
           if (f === 0) {
             startAnkles[i]![k * 2] = position[a * 3]!
             startAnkles[i]![k * 2 + 1] = position[a * 3 + 2]!
           }
-          const slide = Math.hypot(position[a * 3]! - startAnkles[i]![k * 2]!, position[a * 3 + 2]! - startAnkles[i]![k * 2 + 1]!)
-          if (slide > CHECK_TOLERANCE.slide) fail('slide', t, i, k === 0 ? 'ankleL' : 'ankleR', slide, CHECK_TOLERANCE.slide)
+          if (stepping(k === 0)) return
+          // where the foot should stand now: where it stood, moved by every declared step it has finished
+          let x = startAnkles[i]![k * 2]!
+          let z = startAnkles[i]![k * 2 + 1]!
+          for (const step of steps) {
+            if ((step.foot === 'left') !== (k === 0) || t < step.to) continue
+            x += step.by[0]
+            z += step.by[1]
+          }
+          const slide = Math.hypot(position[a * 3]! - x, position[a * 3 + 2]! - z)
+          const stepped = steps.some((step) => (step.foot === 'left') === (k === 0) && t >= step.to)
+          if (slide > CHECK_TOLERANCE.slide) fail(stepped ? 'step' : 'slide', t, i, k === 0 ? 'ankleL' : 'ankleR', slide, CHECK_TOLERANCE.slide)
         })
-        centreOfMass(skeleton, posed[i]!, com)
-        const outside = outsideHull(support, com[0]!, com[2]!)
-        if (outside > CHECK_TOLERANCE.balance) fail('balance', t, i, 'centre of mass', outside, CHECK_TOLERANCE.balance)
+        if (!offBalance.some(([from, to]) => t >= from && t <= to)) {
+          centreOfMass(skeleton, posed[i]!, com)
+          const outside = outsideHull(support, com[0]!, com[2]!)
+          if (outside > CHECK_TOLERANCE.balance) fail('balance', t, i, 'centre of mass', outside, CHECK_TOLERANCE.balance)
+        }
       }
     }
   }

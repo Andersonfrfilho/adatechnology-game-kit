@@ -3,10 +3,10 @@ import { compileSequence, samplePose } from '../demo-sequences'
 import type { CompiledSequence, SequenceKey } from '../demo-sequences'
 import { createPose, createPosedSkeleton, poseSkeleton } from '../skeleton'
 import type { PosedSkeleton, Skeleton } from '../skeleton'
-import type { BodyInteraction, HandSide, InteractionContact, MeetContact, PhaseWindow, PlaceContact, AimContact } from './contract'
+import type { BodyInteraction, HandSide, InteractionContact, MeetContact, PhaseWindow, PlaceContact, AimContact, StrikeContact } from './contract'
 import { createReachSolver } from './reach'
 import type { ReachPoint, ReachSolver } from './reach'
-import { PROFILE_BIN, PROFILE_BINS, backPoint, bodyShellOf, depthIn, frontProfile, touchingDistance } from './shell'
+import { PROFILE_BIN, PROFILE_BINS, backPoint, bodyShellOf, depthIn, frontPoint, frontProfile, headPoint, touchingDistance } from './shell'
 import type { BodyShell } from './shell'
 
 /** Where a participant stands: its own axis at (x, z) on the floor, turned `yaw` radians about the vertical (three.js `rotation.y`: yaw 0 looks to +z). */
@@ -139,6 +139,8 @@ export type Participant = {
   readonly points: readonly ReachPoint[]
   /** The skin's radius around each reach point (half the palm's thickness, the forearm's, a finger's), metres: what keeps out of a partner is the skin, not the centre line. */
   readonly radii: Float64Array
+  /** The body as it stands at the start of the interaction (its gesture at 0 s): the line a strike is thrown along (`StrikeContact` `miss`). */
+  readonly opening: PosedSkeleton
 }
 const TORSO_AND_HEAD = { torso: true, head: true } as const
 const ALL_PARTS = { torso: true, head: true, arms: true } as const
@@ -147,12 +149,16 @@ const SOLVE_ITERATIONS = 30
 /** The skin of a reaching arm keeps this far off a partner it goes around, metres (declared: a sleeve's breadth, so a drawn arm never grazes into the drawn back). */
 const AVOID_MARGIN = 0.005
 
+/** The joints of a fist past the reach points the hand already has (the middle finger's tip and the thumb's base and knuckle): the fingers' three joints and the thumb's last. */
+const FIST_JOINTS: readonly string[] = [...['index', 'middle', 'ring', 'little'].flatMap((f) => [`${f}MCP`, `${f}PIP`, `${f}DIP`]), 'thumbIP']
 const radiiOf = (skeleton: Skeleton): Float64Array => {
   const s = skeleton.measures.sections
   const hand = s.hand.thickness / 2
   const half = (c: { readonly breadth: number; readonly depth: number }): number => Math.max(c.breadth, c.depth) / 2
   // the points' order of `pointsOf`: palm, knuckle, normal point (right, then left), then elbow, forearm middle, fingertip (right, then left), then the thumbs' bases, then their knuckles
-  return Float64Array.from([hand, hand, 0, hand, hand, 0, half(s.upperArm.distal), half(s.forearm.mid), s.hand.fingerBreadth / 2, half(s.upperArm.distal), half(s.forearm.mid), s.hand.fingerBreadth / 2, s.hand.thumbBreadth / 2, s.hand.thumbBreadth / 2, s.hand.thumbBreadth / 2, s.hand.thumbBreadth / 2])
+  const finger = s.hand.fingerBreadth / 2
+  const fist = FIST_JOINTS.map((id) => (id.startsWith('thumb') ? s.hand.thumbBreadth / 2 : finger))
+  return Float64Array.from([hand, hand, 0, hand, hand, 0, half(s.upperArm.distal), half(s.forearm.mid), finger, half(s.upperArm.distal), half(s.forearm.mid), finger, s.hand.thumbBreadth / 2, s.hand.thumbBreadth / 2, s.hand.thumbBreadth / 2, s.hand.thumbBreadth / 2, ...fist, ...fist])
 }
 
 const smooth = (u: number): number => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u))
@@ -184,14 +190,23 @@ const pointsOf = (skeleton: Skeleton): ReachPoint[] => {
   for (const s of ['R', 'L'] as const) points.push({ joint: `thumbCMC${s}`, at: ref(`thumbCMC${s}`) })
   // and the knuckle of each thumb: in a grip it lies across the partner's hand, and the fingers' fit cannot lift it off when its base is in
   for (const s of ['R', 'L'] as const) points.push({ joint: `thumbMCP${s}`, at: ref(`thumbMCP${s}`) })
+  // and every other joint of the fingers and the thumb's last (right, then left): the whole fist, which a strike keeps out of what it lands on
+  for (const s of ['R', 'L'] as const) for (const id of FIST_JOINTS) points.push({ joint: `${id}${s}`, at: ref(`${id}${s}`) })
   return points
 }
 /** Index of the first point of a hand in `Participant.points`. */
 export const handPoint = (side: HandSide): number => (side === 'right' ? 0 : HAND_POINTS)
 const ARM_POINTS: Readonly<Record<HandSide, readonly number[]>> = { right: [0, 1, 6, 7, 8, 12, 14], left: [3, 4, 9, 10, 11, 13, 15] }
+/** A striking arm keeps its whole fist out too. */
+const STRIKE_POINTS: Readonly<Record<HandSide, readonly number[]>> = {
+  right: [...ARM_POINTS.right, ...FIST_JOINTS.map((_, k) => 16 + k)],
+  left: [...ARM_POINTS.left, ...FIST_JOINTS.map((_, k) => 16 + FIST_JOINTS.length + k)],
+}
 const ARM_SLOTS = (s: 'L' | 'R'): string[] => [`clavicle${s}.elevation`, `clavicle${s}.protraction`, `shoulder${s}.flexion`, `shoulder${s}.abduction`, `shoulder${s}.internalRotation`, `elbow${s}.flexion`, `forearm${s}.pronation`, `wrist${s}.flexion`, `wrist${s}.radialDeviation`]
 /** The trunk's posture is the gesture's (a body bends to a child in its own keys): the arms alone reach, so a solve never leans a trunk into the partner. */
 const TRUNK_SLOTS: readonly string[] = []
+/** A strike aims with the trunk too: the spine turns and tips the few degrees that put the fist on the line (the arm alone, its swing in its cone, cannot cross the body's middle). */
+const STRIKE_TRUNK_SLOTS: readonly string[] = ['lumbar.twist', 'thoracic.twist']
 
 // ---- the targets: where each contact puts a hand, read from the partner's posed body --------------------------------------------------------------------------------------
 
@@ -202,7 +217,142 @@ const T = new Float64Array(9)
 export function contactTargets(contact: InteractionContact, who: number, t: number, all: readonly Participant[], posed: readonly PosedSkeleton[], out: Float64Array, o: number): HandSide | null {
   if (contact.kind === 'meet') return meetTargets(contact, who, t, all, out, o)
   if (contact.kind === 'place') return contact.who === who ? placeTargets(contact, t, all, posed, out, o) : null
+  if (contact.kind === 'strike') return contact.who === who ? strikeTarget(contact, all, posed, out, o) : null
   return contact.who === who ? aimTargets(contact, t, all, out, o) : null
+}
+
+// ---- strikes: where the knuckles of a fist go ---------------------------------------------------------------------------------------------------------------------------
+
+/** The reach point of a hand's knuckle (the fist's front), after its palm point. */
+export const KNUCKLE = 1
+/** The knuckles' skin keeps this far off what they land on, past the margin an arm keeps off a partner, metres (declared: as a palm on a back, `placeTargets`). */
+const STRIKE_SKIN = AVOID_MARGIN + 0.001
+/**
+ * How high above its shoulder a fist is thrown at most, as a share of the arm (shoulder to fingertip; declared: half an arm, the fist about 30 degrees above the shoulder):
+ * a partner whose face is higher than that is struck on the trunk, at that height (a child punches an adult in the body).
+ */
+export const STRIKE_REACH_UP = 0.5
+/** Where on the head each target is (`headPoint`: share of the half height, share of the half breadth on the fist's side), declared from the face's landmarks: the mouth, the jaw's angle, the chin from below. */
+const HEAD_TARGETS: Readonly<Record<StrikeContact['target'], readonly [number, number]>> = { face: [-0.3, 0], jaw: [-0.45, 0.7], chin: [-0.7, 0] }
+/** A target on the trunk sits on its front, the hook's on the fist's side (declared: the ribs under the arm). */
+const TRUNK_ACROSS: Readonly<Record<StrikeContact['target'], number>> = { face: 0, jaw: 0.75, chin: 0 }
+
+/**
+ * The height a strike of `self` on `on` lands at on the trunk, reference metres, or null when it lands on the head: the face (the mouth's height on the head's ellipsoid) within
+ * the fist's reach above the shoulder.
+ */
+export const strikeTrunkHeightOf = (self: Skeleton, on: BodyShell): number | null => {
+  const m = self.measures
+  const top = m.shoulderHeight + STRIKE_REACH_UP * (m.upperArm + m.forearm + m.handLength)
+  if (on.head[2]! + on.head[5]! * HEAD_TARGETS.face[0] <= top) return null
+  const torso = on.skeleton.measures.sections.torso
+  return Math.max(torso.iliacCrest.height, Math.min(torso.chest.height, top))
+}
+
+const S = new Float64Array(6)
+const V3 = new Float64Array(3)
+/**
+ * How far out along the normal `S[3..5]` the knuckles at `S[0..2]` (both in the partner's frame) must stand so that no joint of the whole fist, with its skin and the margin an
+ * arm keeps off a partner, is inside the partner as it stands (`onPosed`): the fist laid as it lands (its front, wrist to the middle knuckle, against the surface), its
+ * fingers bent as they are in `selfPosed` (the gesture's, the same in the staging and the check). Moves `S[0..2]` out by it.
+ */
+const standOff = (self: Participant, hand: HandSide, selfPosed: PosedSkeleton, on: Participant, onPosed: PosedSkeleton): void => {
+  const s = sideLetter(hand)
+  const { index } = self.skeleton
+  const p = selfPosed.position
+  const wrist = index.get(`wrist${s}`)!
+  const knuckle = index.get(`middleMCP${s}`)!
+  // the fist's front and each joint's offset from the knuckle, into the partner's frame
+  const toPartner = (x: number, y: number, z: number): void => {
+    directionToWorld(self.placement, x, y, z, V3, 0)
+    directionToPlace(on.placement, V3[0]!, V3[1]!, V3[2]!, V3, 0)
+  }
+  toPartner(p[knuckle * 3]! - p[wrist * 3]!, p[knuckle * 3 + 1]! - p[wrist * 3 + 1]!, p[knuckle * 3 + 2]! - p[wrist * 3 + 2]!)
+  let fx = V3[0]!, fy = V3[1]!, fz = V3[2]!
+  const l = Math.hypot(fx, fy, fz)
+  fx /= l; fy /= l; fz /= l
+  const gx = -S[3]!, gy = -S[4]!, gz = -S[5]!
+  let ax = fy * gz - fz * gy, ay = fz * gx - fx * gz, az = fx * gy - fy * gx
+  const sin = Math.hypot(ax, ay, az)
+  const cos = fx * gx + fy * gy + fz * gz
+  if (sin > 1e-9) {
+    ax /= sin; ay /= sin; az /= sin
+  }
+  const first = handPoint(hand) === 0 ? 16 : 16 + FIST_JOINTS.length
+  for (let pass = 0; pass < 3; pass++) {
+    let deepest = 0
+    for (let k = 0; k < FIST_JOINTS.length; k++) {
+      const j = index.get(`${FIST_JOINTS[k]}${s}`)!
+      toPartner(p[j * 3]! - p[knuckle * 3]!, p[j * 3 + 1]! - p[knuckle * 3 + 1]!, p[j * 3 + 2]! - p[knuckle * 3 + 2]!)
+      let vx = V3[0]!, vy = V3[1]!, vz = V3[2]!
+      if (sin > 1e-9) {
+        const dot = ax * vx + ay * vy + az * vz
+        const cx = ay * vz - az * vy, cy = az * vx - ax * vz, cz = ax * vy - ay * vx
+        vx = vx * cos + cx * sin + ax * dot * (1 - cos)
+        vy = vy * cos + cy * sin + ay * dot * (1 - cos)
+        vz = vz * cos + cz * sin + az * dot * (1 - cos)
+      }
+      deepest = Math.max(deepest, depthIn(on.shell, onPosed, S[0]! + vx, S[1]! + vy, S[2]! + vz, undefined, self.radii[first + k]! + AVOID_MARGIN + 0.001))
+    }
+    if (deepest <= 0) return
+    S[0] = S[0]! + S[3]! * deepest
+    S[1] = S[1]! + S[4]! * deepest
+    S[2] = S[2]! + S[5]! * deepest
+  }
+}
+
+/**
+ * The point (`out[o..o+2]`, in `self`'s frame) the knuckles of a strike go to, and the outward normal of what they land on (`out[o+3..o+5]`), read from `posed` (the partner
+ * as it stands now) or, for a miss, from the partner's opening pose. The side of a hook's jaw (or ribs) is the side of the partner that faces the fist.
+ */
+const strikeTarget = (contact: StrikeContact, all: readonly Participant[], posed: readonly PosedSkeleton[], out: Float64Array, o: number): HandSide => {
+  const self = all[contact.who]!
+  const on = all[contact.on]!
+  // the knuckles' skin: the radius the knuckle point keeps out of a partner with (`radiiOf`), and the margin
+  const skin = self.radii[handPoint(contact.hand) + KNUCKLE]! + STRIKE_SKIN
+  if (contact.outcome === 'block') {
+    const guard = contact.guard ?? { hand: contact.hand === 'right' ? 'left' : 'right', part: 'glove' as const }
+    const g = sideLetter(guard.hand)
+    const index = on.skeleton.index
+    const [from, to] = guard.part === 'glove' ? [index.get(`wrist${g}`)!, index.get(`middleMCP${g}`)!] : [index.get(`elbow${g}`)!, index.get(`wrist${g}`)!]
+    // the glove's middle, or the forearm's third nearest the wrist, then out of it toward the fist's shoulder by the part's radius and the knuckles' skin
+    const share = guard.part === 'glove' ? 0.5 : 0.7
+    const p = posed[contact.on]!.position
+    for (let c = 0; c < 3; c++) S[c] = p[from * 3 + c]! + share * (p[to * 3 + c]! - p[from * 3 + c]!)
+    const shoulder = self.skeleton.index.get(`shoulder${sideLetter(contact.hand)}`)!
+    placeToWorld(self.placement, self.skeleton.reference[shoulder * 3]!, self.skeleton.reference[shoulder * 3 + 1]!, self.skeleton.reference[shoulder * 3 + 2]!, W, 0)
+    worldToPlace(on.placement, W[0]!, W[1]!, W[2]!, W, 3)
+    let dx = W[3]! - S[0]!, dy = W[4]! - S[1]!, dz = W[5]! - S[2]!
+    const l = Math.hypot(dx, dy, dz)
+    dx /= l; dy /= l; dz /= l
+    const s = on.skeleton.measures.sections
+    const radius = guard.part === 'glove' ? s.hand.thickness / 2 : Math.min(s.forearm.mid.breadth, s.forearm.mid.depth) / 2
+    S[0] = S[0]! + dx * (radius + skin)
+    S[1] = S[1]! + dy * (radius + skin)
+    S[2] = S[2]! + dz * (radius + skin)
+    S[3] = dx
+    S[4] = dy
+    S[5] = dz
+  } else {
+    // which side of the partner faces the fist: the hand's own side (its body's x, outward) seen from the partner
+    directionToWorld(self.placement, -palmFacing(contact.hand), 0, 0, W, 0)
+    directionToPlace(on.placement, W[0]!, 0, W[2]!, W, 3)
+    const side = Math.sign(W[3]!) || 1
+    const at = contact.outcome === 'miss' ? on.opening : posed[contact.on]!
+    const trunk = strikeTrunkHeightOf(self.skeleton, on.shell)
+    if (trunk === null) {
+      const [up, across] = HEAD_TARGETS[contact.target]
+      headPoint(on.shell, at, up, side * across, S)
+    } else frontPoint(on.shell, at, trunk, side * TRUNK_ACROSS[contact.target], S)
+    for (let c = 0; c < 3; c++) S[c] = S[c]! + S[3 + c]! * skin
+  }
+  // the whole fist out of what it lands on (a dodged strike goes to the line, whatever stands there now)
+  if (contact.outcome !== 'miss' && posed[contact.who] && posed[contact.on]) standOff(self, contact.hand, posed[contact.who]!, on, posed[contact.on]!)
+  placeToWorld(on.placement, S[0]!, S[1]!, S[2]!, W, 0)
+  worldToPlace(self.placement, W[0]!, W[1]!, W[2]!, out, o)
+  directionToWorld(on.placement, S[3]!, S[4]!, S[5]!, W, 0)
+  directionToPlace(self.placement, W[0]!, W[1]!, W[2]!, out, o + 3)
+  return contact.hand
 }
 
 /** The height a meet contact's hands meet at: the mean of the two bodies' elbow heights at rest, plus the contact's lift. */
@@ -413,8 +563,13 @@ const HAND_CLEAR = 0.6
 
 /** Samples a second the staging solves the contacts and the gaze at (between them the keys interpolate). */
 export const STAGE_RATE = 15
+/** How much the turn of a striking fist (its palm and palm-normal points) weighs against its knuckles' place (declared). */
+const STRIKE_TURN_WEIGHT = 0.3
+/** Samples a second the staging solves a strike at, from its throw to its way back (a fist moves 5 to 10 m/s, a hit head snaps back within a tenth of a second). */
+const STRIKE_RATE = 60
 const NAME_OF_SLOT = new WeakMap<Skeleton, string[]>()
-const slotNamesOf = (skeleton: Skeleton): string[] => {
+/** The `joint.axis` name of every pose slot of a skeleton (cached). */
+export const slotNamesOf = (skeleton: Skeleton): string[] => {
   let names = NAME_OF_SLOT.get(skeleton)
   if (!names) {
     names = new Array<string>(skeleton.poseSize).fill('')
@@ -424,17 +579,60 @@ const slotNamesOf = (skeleton: Skeleton): string[] => {
   return names
 }
 
-const participantOf = (skeleton: Skeleton, placement: Placement): Participant => ({
+const participantOf = (skeleton: Skeleton, placement: Placement, opening: PosedSkeleton): Participant => ({
   skeleton,
   shell: bodyShellOf(skeleton),
   placement,
   hands: { right: handGeometryOf(skeleton, 'right'), left: handGeometryOf(skeleton, 'left') },
   points: pointsOf(skeleton),
   radii: radiiOf(skeleton),
+  opening,
 })
+/** The body at the start of its gesture. */
+const openingOf = (skeleton: Skeleton, gesture: CompiledSequence): PosedSkeleton => {
+  const pose = createPose(skeleton)
+  const posed = createPosedSkeleton(skeleton)
+  samplePose(gesture, 0, pose)
+  poseSkeleton(skeleton, pose, posed)
+  return posed
+}
 
-/** The distance the interaction declares for these bodies, read from their gesture poses (`gesture[i]` compiled for body `i`). */
-const distanceOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[], gesture: readonly CompiledSequence[]): number => {
+/**
+ * How far a strike's arm stays short of its reach in the gesture at the contact (declared: a punch lands with the elbow still bent and drives through the target, the arm
+ * reaching on as the struck head or trunk gives way): the bodies stand where the fist's reach at its contact in the gesture, times this share, meets the target.
+ */
+const REACH_SHARE = 0.85
+/** The distance at which the first strike contact's fist, at its hold in the attacker's gesture, reaches its target on the partner standing in its opening pose. */
+const strikeDistanceOf = (strike: StrikeContact, skeletons: readonly Skeleton[], gesture: readonly CompiledSequence[], openings?: readonly PosedSkeleton[]): number => {
+  const placements = ringPlacements(2, 1)
+  const all = skeletons.map((skeleton, i) => participantOf(skeleton, placements[i]!, openings?.[i] ?? openingOf(skeleton, gesture[i]!)))
+  const self = all[strike.who]!
+  const pose = createPose(self.skeleton)
+  samplePose(gesture[strike.who]!, strike.window.hold, pose)
+  const points = new Float64Array(self.points.length * 3)
+  createReachSolver(self.skeleton, [], self.points).pointsOf(pose, points)
+  const posed = createPosedSkeleton(self.skeleton)
+  poseSkeleton(self.skeleton, pose, posed)
+  const shoulder = self.skeleton.index.get(`shoulder${sideLetter(strike.hand)}`)!
+  const k = (handPoint(strike.hand) + KNUCKLE) * 3
+  const sx = posed.position[shoulder * 3]!, sy = posed.position[shoulder * 3 + 1]!, sz = posed.position[shoulder * 3 + 2]!
+  const reach = REACH_SHARE * Math.hypot(points[k]! - sx, points[k + 1]! - sy, points[k + 2]! - sz)
+  // the target in the partner's frame (any placement facing it gives the same: the ring's two places face each other on z)
+  const miss: StrikeContact = { ...strike, outcome: 'miss' }
+  const target = new Float64Array(3)
+  strikeTarget(miss, all, [], target, 0)
+  worldToPlace(all[strike.on]!.placement, ...placeToWorldOf(self.placement, target), W, 0)
+  // in the attacker's frame at distance D the target is at (-x, y, D - z): the D where it is `reach` from the shoulder, the far root
+  const lateral = (-W[0]! - sx) ** 2 + (W[1]! - sy) ** 2
+  return W[2]! + sz + Math.sqrt(Math.max(0, reach * reach - lateral))
+}
+const placeToWorldOf = (p: Placement, at: Float64Array): [number, number, number] => {
+  placeToWorld(p, at[0]!, at[1]!, at[2]!, W, 3)
+  return [W[3]!, W[4]!, W[5]!]
+}
+
+/** The distance the interaction declares for these bodies, read from their gesture poses (`gesture[i]` compiled for body `i`; a strike reads the opening poses when given). */
+const distanceOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[], gesture: readonly CompiledSequence[], openings?: readonly PosedSkeleton[]): number => {
   // the profiles of the two first bodies at every key time: the closest they may stand
   const shells = skeletons.map(bodyShellOf)
   const posed = skeletons.map(createPosedSkeleton)
@@ -445,16 +643,22 @@ const distanceOf = (interaction: BodyInteraction, skeletons: readonly Skeleton[]
   // and between the keys, where a bend and its root interpolate
   for (let t = 0; t <= interaction.duration; t += 0.1) times.add(t)
   let touching = 0
+  // two bodies that face each other in a guard (a duel) start with their guards' arms out of each other too (the strike's own arm reaches in later, as declared)
+  const arms = interaction.distance.kind === 'strike'
   for (const t of times) {
     for (let i = 0; i < 2; i++) {
       samplePose(gesture[i]!, t, pose[i]!)
       poseSkeleton(skeletons[i]!, pose[i]!, posed[i]!)
-      frontProfile(shells[i]!, posed[i]!, profiles[i]!)
+      frontProfile(shells[i]!, posed[i]!, profiles[i]!, arms && t === 0)
     }
     touching = Math.max(touching, touchingDistance(profiles[0]!, profiles[1]!, 0))
   }
   const d = interaction.distance
   if (d.kind === 'touching') return touching + d.gap
+  if (d.kind === 'strike') {
+    const strike = interaction.contacts.find((c): c is StrikeContact => c.kind === 'strike')
+    return strike ? Math.max(strikeDistanceOf(strike, skeletons, gesture, openings), touching + d.gap) : touching + d.gap
+  }
   if (d.kind === 'proxemic') return Math.max(d.metres, touching + 0.1)
   // reach: how far in front of its axis each body's meeting palm is at the hold of the first meet contact, in its gesture pose
   const meet = interaction.contacts.find((c): c is MeetContact => c.kind === 'meet')
@@ -495,9 +699,22 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
   const count = skeletons.length
   const roleKeys = interaction.roles.map((role, i) => role.keys(skeletons[i]!, skeletons[(i + 1) % count]!))
   const gesture = roleKeys.map((keys, i) => compileSequence(skeletons[i]!, { id: `${interaction.id}.${interaction.roles[i]!.id}`, name: interaction.name, duration: interaction.duration, keys }))
-  const distance = distanceOf(interaction, skeletons, gesture)
-  const placements = ringPlacements(count, distance)
-  const all = skeletons.map((skeleton, i) => participantOf(skeleton, placements[i]!))
+  // the bodies placed at a distance, each one's opening pose with its gaze at 0 s turned (the head a strike is thrown at looks at the attacker)
+  const place = (distance: number): Participant[] => {
+    const placements = ringPlacements(count, distance)
+    const placed = skeletons.map((skeleton, i) => participantOf(skeleton, placements[i]!, openingOf(skeleton, gesture[i]!)))
+    turnOpenings(interaction, placed, gesture)
+    return placed
+  }
+  let distance = distanceOf(interaction, skeletons, gesture)
+  let all = place(distance)
+  // a strike's reach is read again from the openings as they look at each other
+  if (interaction.distance.kind === 'strike') {
+    distance = distanceOf(interaction, skeletons, gesture, all.map((p) => p.opening))
+    all = place(distance)
+  }
+  // a body with no hand in any contact plays its gesture as it is: its arms are where they will be, and a reaching hand keeps out of them too
+  const final = skeletons.map((_, i) => !interaction.contacts.some((c) => (c.kind === 'meet' ? c.who.includes(i) : c.who === i)))
 
   // the sample times: every key of every role, and STAGE_RATE a second over the whole duration (the gaze and the contacts move between keys)
   const times = new Set<number>()
@@ -513,6 +730,13 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
       const n = Math.ceil((to - from) * STAGE_RATE * 2)
       for (let k = 0; k <= n; k++) times.add(Math.round((from + ((to - from) * k) / n) * 1e6) / 1e6)
     }
+  }
+  // a strike lands on a body that moves under it (a head snaps back): its whole window is solved `STRIKE_RATE` a second
+  for (const contact of interaction.contacts) {
+    if (contact.kind !== 'strike') continue
+    const { reach, end } = contact.window
+    const n = Math.ceil((end - reach) * STRIKE_RATE)
+    for (let k = 0; k <= n; k++) times.add(Math.round((reach + ((end - reach) * k) / n) * 1e6) / 1e6)
   }
   // a contact that moves on its own (a wave's sway, a handshake's pumps) is solved a twelfth of its period apart while it holds
   for (const contact of interaction.contacts) {
@@ -535,22 +759,40 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
   const fingerShares = new Map<string, number>()
   const lids = new Float64Array(count)
   const solvers = all.map((p) => {
-    const make = (sides: readonly HandSide[]): ReachSolver => {
-      const slots = [...sides.flatMap((side) => ARM_SLOTS(sideLetter(side))), ...TRUNK_SLOTS]
-      return createReachSolver(p.skeleton, slots, p.points, sides.flatMap((side) => ARM_POINTS[side]))
+    const make = (sides: readonly HandSide[], trunk: readonly string[] = TRUNK_SLOTS, avoid = ARM_POINTS): ReachSolver => {
+      const slots = [...sides.flatMap((side) => ARM_SLOTS(sideLetter(side))), ...trunk]
+      return createReachSolver(p.skeleton, slots, p.points, sides.flatMap((side) => avoid[side]))
     }
-    return { right: make(['right']), left: make(['left']), both: make(['right', 'left']) }
+    return { right: make(['right']), left: make(['left']), both: make(['right', 'left']), strikeRight: make(['right'], STRIKE_TRUNK_SLOTS, STRIKE_POINTS), strikeLeft: make(['left'], STRIKE_TRUNK_SLOTS, STRIKE_POINTS) }
   })
   const targets = new Float64Array(all[0]!.points.length * 3 * 4)
   const weights = new Float64Array(64)
   const keysOut: SequenceKey[][] = skeletons.map(() => [])
   const labelAt = (keys: readonly SequenceKey[], t: number): string | undefined => keys.find((k) => Math.abs(k.t - t) < 1e-9 && k.label !== undefined)?.label
   const scratch = new Float64Array(all[0]!.points.length * 3 * 4)
+  // each strike's fist in its gesture at the contact: the path the staging moves onto the target
+  const strikeHolds = new Map<InteractionContact, Float64Array>()
+  for (const contact of interaction.contacts) {
+    if (contact.kind !== 'strike') continue
+    const pose = createPose(skeletons[contact.who]!)
+    samplePose(gesture[contact.who]!, contact.window.hold, pose)
+    const at = new Float64Array(all[contact.who]!.points.length * 3)
+    solvers[contact.who]!.both.pointsOf(pose, at)
+    strikeHolds.set(contact, at)
+  }
 
   for (const t of sorted) {
     for (let i = 0; i < count; i++) {
       lids[i] = samplePose(gesture[i]!, t, gesturePose[i]!)
       poseSkeleton(skeletons[i]!, gesturePose[i]!, gesturePosed[i]!)
+    }
+    // a body with no hand in a contact turns its gaze before the others reach for it: a strike's target on its face is where its head will be seen
+    for (const gaze of interaction.gaze) {
+      if (!final[gaze.who]) continue
+      const w = gazeWeight(gaze.spans, gaze.ease, t)
+      if (w <= 0) continue
+      turnGaze(all, gesturePose, gesturePosed, gaze.who, gaze.at, w)
+      poseSkeleton(skeletons[gaze.who]!, gesturePose[gaze.who]!, gesturePosed[gaze.who]!)
     }
     // Gauss-Seidel over the bodies: each solves against the others as they stand now (a body already solved this sample with its arms, the others with their torso and head
     // only), twice, so the first body sees the second's arms too: two embracing bodies' arms keep out of each other
@@ -567,6 +809,7 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
         for (let j = 0; j < count; j++) current[j] = solvedNow[j] ? solvedPosed[j]! : gesturePosed[j]!
         weights.fill(0)
         const active = { right: false, left: false }
+        let striking = false
         // where the gesture alone puts every point: the targets blend from there
         solvers[i]!.both.pointsOf(gesturePose[i]!, targets)
         for (const contact of interaction.contacts) {
@@ -576,6 +819,12 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
           const side = contactTargets(contact, i, t, all, current, scratch, 0)
           if (!side) continue
           const first = handPoint(side)
+          // a strike lands knuckles first: the gesture's fist, turned the least that puts its front (wrist to knuckles) against the surface, its knuckles on their point
+          // (through the contact the fist stays on its point: the gesture's hand at the contact, not its drift)
+          if (contact.kind === 'strike') {
+            const hold = strikeHolds.get(contact)!
+            fistOnto(t >= contact.window.hold && t <= contact.window.release ? hold : targets, hold, first, scratch)
+          }
           // a hand that goes around a partner passes by the partner's side first: the first half of the way to the side, the second half from there onto the back
           const around = contact.kind === 'place' && aroundOf(contact, all, current, VIA)
           for (let k = 0; k < HAND_POINTS; k++) {
@@ -589,9 +838,11 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
                 targets[p + c] = w < 0.5 ? from + (via - from) * (w / 0.5) : via + (to - via) * ((w - 0.5) / 0.5)
               }
             }
-            weights[first + k] = 1
+            // a strike holds its knuckles on their point first and the fist's turn after (the wrist and the forearm cannot always turn it all the way)
+            weights[first + k] = contact.kind === 'strike' && k !== KNUCKLE ? STRIKE_TURN_WEIGHT : 1
           }
           active[side] = true
+          if (contact.kind === 'strike') striking = true
         }
         if (!(active.right || active.left)) {
           previousDelta[i]!.fill(0)
@@ -600,7 +851,11 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
         any = true
         // warm start: the previous sample's correction on top of this sample's gesture (the second pass starts from the first)
         if (pass === 0) for (let s = 0; s < pose.length; s++) pose[s] = pose[s]! + previousDelta[i]![s]!
-        const solver = active.right && active.left ? solvers[i]!.both : active.right ? solvers[i]!.right : solvers[i]!.left
+        const solver =
+          active.right && active.left ? solvers[i]!.both
+          : striking ? (active.right ? solvers[i]!.strikeRight : solvers[i]!.strikeLeft)
+          : active.right ? solvers[i]!.right
+          : solvers[i]!.left
         const depthOf = (x: number, y: number, z: number, point: number): number => {
           let deepest = 0
           for (let j = 0; j < count; j++) {
@@ -608,7 +863,7 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
             placeToWorld(self.placement, x, y, z, W, 0)
             worldToPlace(all[j]!.placement, W[0]!, W[1]!, W[2]!, W, 3)
             const other = solvedNow[j] ? solvedPosed[j]! : gesturePosed[j]!
-            deepest = Math.max(deepest, depthIn(all[j]!.shell, other, W[3]!, W[4]!, W[5]!, solvedNow[j] ? ALL_PARTS : TORSO_AND_HEAD, self.radii[point]! + AVOID_MARGIN))
+            deepest = Math.max(deepest, depthIn(all[j]!.shell, other, W[3]!, W[4]!, W[5]!, solvedNow[j] || final[j] ? ALL_PARTS : TORSO_AND_HEAD, self.radii[point]! + AVOID_MARGIN))
           }
           return deepest
         }
@@ -621,7 +876,7 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
       if (!any) break
     }
     // the fingers of a hand on a partner close only until they touch it (a grip wraps the partner's hand; a hand on a back lies on it)
-    const touching = interaction.contacts.filter((c) => c.kind !== 'aim' && weightOf(c.window, t) > 0)
+    const touching = interaction.contacts.filter((c) => (c.kind === 'meet' || c.kind === 'place') && weightOf(c.window, t) > 0)
     if (touching.length > 0) {
       for (let i = 0; i < count; i++) poseSkeleton(skeletons[i]!, solved[i]!, solvedPosed[i]!)
       for (const contact of touching) {
@@ -636,6 +891,7 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
     }
     // the gaze, on top of the solved pose
     for (const gaze of interaction.gaze) {
+      if (final[gaze.who]) continue
       const w = gazeWeight(gaze.spans, gaze.ease, t)
       if (w <= 0) continue
       turnGaze(all, solved, gesturePosed, gaze.who, gaze.at, w)
@@ -661,6 +917,63 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
     source: interaction.sources.join(' | '),
   }))
   return { interaction, participants: all, distance, animations, compiled: animations.map((animation, i) => compileSequence(skeletons[i]!, animation)) }
+}
+
+const FIST = new Float64Array(9)
+/**
+ * The three target points of a striking hand into `out[0..8]`: the strike's own path moved onto its target. `hold` is the gesture's hand at the contact (points `first` to
+ * `first + 2`), `from` the gesture's hand now: the hand now is turned about the contact's knuckles by the least rotation that takes the contact's front (palm centre to
+ * knuckles) to the inward normal `out[3..5]` of what the fist lands on, and moved so the contact's knuckles stand on `out[0..2]`. At the contact the fist lands knuckles
+ * first on its point; before and after it the fist keeps its own arc (a hook stays a hook) beside the target.
+ */
+const fistOnto = (from: Float64Array, hold: Float64Array, first: number, out: Float64Array): void => {
+  const k = (first + KNUCKLE) * 3
+  const p = first * 3
+  // the fist's front at the contact, unit, and the way into the surface
+  let fx = hold[k]! - hold[p]!, fy = hold[k + 1]! - hold[p + 1]!, fz = hold[k + 2]! - hold[p + 2]!
+  let l = Math.hypot(fx, fy, fz)
+  fx /= l; fy /= l; fz /= l
+  let gx = -out[3]!, gy = -out[4]!, gz = -out[5]!
+  l = Math.hypot(gx, gy, gz)
+  gx /= l; gy /= l; gz /= l
+  // Rodrigues: axis f x g, cosine f . g
+  let ax = fy * gz - fz * gy, ay = fz * gx - fx * gz, az = fx * gy - fy * gx
+  const sin = Math.hypot(ax, ay, az)
+  const cos = fx * gx + fy * gy + fz * gz
+  if (sin > 1e-9) {
+    ax /= sin; ay /= sin; az /= sin
+  }
+  const tx = out[0]!, ty = out[1]!, tz = out[2]!
+  for (let n = 0; n < HAND_POINTS; n++) {
+    const q = (first + n) * 3
+    const vx = from[q]! - hold[k]!, vy = from[q + 1]! - hold[k + 1]!, vz = from[q + 2]! - hold[k + 2]!
+    let rx = vx, ry = vy, rz = vz
+    if (sin > 1e-9) {
+      const dot = ax * vx + ay * vy + az * vz
+      const cx = ay * vz - az * vy, cy = az * vx - ax * vz, cz = ax * vy - ay * vx
+      rx = vx * cos + cx * sin + ax * dot * (1 - cos)
+      ry = vy * cos + cy * sin + ay * dot * (1 - cos)
+      rz = vz * cos + cz * sin + az * dot * (1 - cos)
+    }
+    FIST[n * 3] = tx + rx
+    FIST[n * 3 + 1] = ty + ry
+    FIST[n * 3 + 2] = tz + rz
+  }
+  out.set(FIST, 0)
+}
+
+/** Turns each participant's opening pose by the gaze that holds at 0 s, as the staging turns its first sample. */
+const turnOpenings = (interaction: BodyInteraction, all: readonly Participant[], gesture: readonly CompiledSequence[]): void => {
+  const poses = all.map((p, i) => {
+    const pose = createPose(p.skeleton)
+    samplePose(gesture[i]!, 0, pose)
+    return pose
+  })
+  for (const gaze of interaction.gaze) {
+    const w = gazeWeight(gaze.spans, gaze.ease, 0)
+    if (w > 0) turnGaze(all, poses, all.map((p) => p.opening), gaze.who, gaze.at, w)
+  }
+  all.forEach((p, i) => poseSkeleton(p.skeleton, poses[i]!, p.opening))
 }
 
 /** How much the gaze holds at `t`: 1 inside a span, eased over `ease` seconds at both ends. */

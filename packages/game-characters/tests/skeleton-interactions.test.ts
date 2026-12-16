@@ -27,6 +27,32 @@ describe('interactions between bodies: the contract', () => {
     }
   })
 
+  it('declares every duel: an attack of the strike clips answered by a defence, with sources, the contact in the strike phases and the defence after a reaction time', () => {
+    expect(interaction.DUEL_INTERACTIONS).toHaveLength(interaction.DUEL_ATTACKS.length * 3)
+    for (const entry of interaction.DUEL_INTERACTIONS) {
+      expect(entry.kind, entry.id).toBe('physical')
+      expect(entry.sources.length, entry.id).toBeGreaterThan(0)
+      expect(entry.roles).toHaveLength(2)
+      const strike = entry.contacts[0]!
+      expect(strike.kind, entry.id).toBe('strike')
+      const w = strike.window
+      expect(0 < w.reach && w.reach < w.hold && w.hold < w.release && w.release <= w.end && w.end <= entry.duration, entry.id).toBe(true)
+    }
+    // a trained fighter has time to slip what an untrained one can only take or cover
+    const jab = interaction.strikePhasesOf('jab', 'untrained')
+    expect(jab.setup < jab.throw && jab.throw < jab.contact && jab.contact < jab.retraction).toBe(true)
+    expect(interaction.duelInteraction('jab', 'auto').id).toBe(`duel.jab.${interaction.autoDefenceOf('jab')}`)
+    expect(() => interaction.duelInteraction('kick', 'block')).toThrow(/jab/)
+  })
+
+  it('stages the duel at striking reach, from the two bodies', () => {
+    const a = skeletonOf(1.76, 'male', 30)
+    const b = skeletonOf(1.63, 'female', 30)
+    const duel = interaction.stageInteraction(interaction.duelInteraction('punch_right', 'receive'), [a, b]).distance
+    expect(duel).toBeGreaterThan(0.5)
+    expect(duel).toBeLessThan(a.measures.stature * 0.6)
+  })
+
   it('stages the bodies at the declared distance: the wave far, the conversation in the personal zone, the handshake at reach, the embrace touching', () => {
     const a = skeletonOf(1.76, 'male', 30)
     const b = skeletonOf(1.63, 'female', 30)
