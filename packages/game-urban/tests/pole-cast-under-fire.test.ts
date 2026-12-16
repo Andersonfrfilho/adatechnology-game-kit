@@ -168,8 +168,9 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
     const seams = castInStretches(spec.parts).filter(isCastColumn).map((p) => p.center[1] - p.height! / 2)
     for (const seam of seams) expect(Math.abs(cut - seam), `cut at ${cut.toFixed(2)} m, a seam at ${seam.toFixed(2)} m`).toBeGreaterThan(0.05)
     // what comes down starts at the cut, and the stub ends there
-    const collapse = events.find((e): e is Extract<DestructionEvent, { type: 'collapse' }> => e.type === 'collapse')!
-    expect(collapse.parts).toContain(sever!.into)
+    // (the stretches the cut piece carried may come down first, the bowed bars letting it go after them: `dropAboveCut`)
+    const collapsed = events.flatMap((e) => (e.type === 'collapse' ? e.parts : []))
+    expect(collapsed).toContain(sever!.into)
     const object = world.serialize().objects.find((o) => o.id === 'pole')!
     const span = (id: string): [number, number] => {
       const p = object.spec.parts.find((part) => part.id === id)!
@@ -178,6 +179,25 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
     }
     expect(span(sever!.into)[0]).toBeCloseTo(cut, 3)
     expect(span(sever!.part)[1]).toBeCloseTo(cut, 3)
+  })
+
+  // The bars of a cut that a charge bares and does not cut are left bowed by its impulse (N. Jones, Structural Impact, Cambridge 1989, ch. 7: the clamped beam under an
+  // impulsive velocity, a 10 mm bar bared a metre bows centimetres), and a bowed bar buckles at a fraction of what a straight one holds (Perry-Robertson, Timoshenko &
+  // Gere 1961, 1.11; EN 1993-1-1 6.3.1.2). Straight, the bars left across this cut held the top at some 9.7 kN·m; bowed they hold nothing (the owner's decision, 2026-12-16).
+  it('after a burst opened its wall, a charge at the burst leaves the bars it did not cut bowed: they no longer hold the top on the cut', () => {
+    const { world, events, settle } = standUp(spec)
+    for (let i = 0; i < 30; i++) world.shoot([0.04 * ((i % 5) - 2), 1 + 0.01 * (i % 3), -5], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
+    settle(1)
+    events.length = 0
+    world.explode([0, 1, -0.25], C4.energy, C4.radius, 'test')
+    settle(3)
+    const sever = events.find((e): e is Extract<DestructionEvent, { type: 'sever' }> => e.type === 'sever')
+    expect(sever, `${spec.id}: the charge did not cut the mast`).toBeDefined()
+    const yields = events.filter((e): e is Extract<DestructionEvent, { type: 'yield' }> => e.type === 'yield' && e.part === sever!.part)
+    expect(yields.length).toBeGreaterThan(0)
+    // the first hinge is the bars as the cut found them; once the blast has bowed those it did not cut, what is left holds nothing
+    expect(yields[0]!.moment).toBeGreaterThan(0)
+    expect(yields.at(-1)!.moment).toBe(0)
   })
 
   it('a rocket at its face breaks the concrete out to the bars there and leaves no bare cage standing', () => {

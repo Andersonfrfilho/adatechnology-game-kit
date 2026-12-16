@@ -13,7 +13,7 @@ import { buildPartGrid, PART_GRID_MIN_PARTS } from './part-grid'
 import type { PartGrid } from './part-grid'
 import { faceAxis, faceOfNormal, layersEnergy, layersThickness, MAX_SPALLS, outerLayer, resolveLayer, thinAxisOf, thinSidesOf, tornPatchAt } from './layers'
 import type { LayerRT, TornPatch } from './layers'
-import { bendBar, clipBarsToBox, clipBarsToDisc, clipBarsToVolume, isMember, memberStirrups, REBAR_COVER, rebarBars, rebarMass, ringArea, ringSectionOf, tearBarsByDisc, TORN_BAR_CURL } from './rebar'
+import { bendBar, clipBarsToBox, clipBarsToDisc, clipBarsToVolume, isMember, memberStirrups, REBAR_COVER, rebarBars, rebarMass, ringArea, ringSectionOf, STEEL_DENSITY, tearBarsByDisc, TORN_BAR_CURL } from './rebar'
 import type { Bar, RingSection } from './rebar'
 import { bondBreaks, impactDuration, sharedFaceArea, stopDeceleration } from './bond-impact'
 import {
@@ -5566,9 +5566,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     bars.forEach(([a], i) => {
       if (cut.includes(i)) return
       const bare = bareAcross(o, p, a, across)
-      sway += barHolds(r.diameter, bare, BAR_SWAY_K, fy, elastic)
+      const bow = p.rt.barBow?.[i] ?? 0
+      sway += barHolds(r.diameter, bare, BAR_SWAY_K, fy, elastic, bow)
       const at = a.reduce((sum, x, k) => (k === along ? sum : sum + x * lean[k]!), 0)
-      const pressed = barHolds(r.diameter, bare, BAR_BUCKLING_K, fy, elastic)
+      const pressed = barHolds(r.diameter, bare, BAR_BUCKLING_K, fy, elastic, bow)
       // each at the limit that turns the way the top leans; on the axis it turns nothing either way
       left.push({ at, pressed, force: at > 1e-6 ? pressed : at < -1e-6 ? -yieldForce : 0 })
     })
@@ -5590,13 +5591,19 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * Newtons a bar of `diameter` bared `bare` metres holds pressed: its yield, or less where it buckles first, by the effective length `k·bare` (Euler past the
    * slenderness where the two meet, Johnson's parabola short of it: a short stocky bar yields, a long slender one bows).
    */
-  const barHolds = (diameter: number, bare: number, k: number, fy: number, elastic: number): number => {
+  const barHolds = (diameter: number, bare: number, k: number, fy: number, elastic: number, bow = 0): number => {
     const area = Math.PI * (diameter / 2) ** 2
     if (bare <= 0) return area * fy
     const slenderness = (k * bare) / (diameter / 4)
     const limit = Math.PI * Math.sqrt((2 * elastic) / fy)
     const stress = slenderness >= limit ? (Math.PI ** 2 * elastic) / slenderness ** 2 : fy - ((fy * slenderness) / (2 * Math.PI)) ** 2 / elastic
-    return area * Math.min(fy, stress)
+    if (bow <= 0) return area * Math.min(fy, stress)
+    // a bar bowed `bow` off straight (a charge bent it): Perry-Robertson, the stress at which the bow, grown by the load, yields its outer fibre (Timoshenko & Gere,
+    // Theory of Elastic Stability, 1961, 1.11; the basis of the buckling curves of EN 1993-1-1 6.3.1.2), η = e·c/r² = 8·e/d for a round bar
+    const euler = (Math.PI ** 2 * elastic) / slenderness ** 2
+    const sum = fy + (1 + (8 * bow) / diameter) * euler
+    const perry = (sum - Math.sqrt(Math.max(0, sum * sum - 4 * fy * euler))) / 2
+    return area * Math.min(fy, stress, perry)
   }
 
   /** The joints a cut through `p` gave at (its hinges'): the bars cross them into the part on the other side. */
@@ -6032,6 +6039,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (qChips) q.rt.chips = qChips
     // one cage across the cut: a bar cut through is cut for both sides
     q.rt.severedBars = p.rt.severedBars ??= []
+    q.rt.barBow = p.rt.barBow ??= {}
     const st = before.st
     const nearCells = cellsOf(false, nearMid)
     st.mass -= q.st.mass
@@ -6888,10 +6896,24 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /**
+   * Metres a bar of `diameter` bared `bare` metres between the concrete either side is left bowed by a blast's reflected impulse `impulse` (Pa·s) on it: the impulse on
+   * its face (`impulse·d` a metre) sets it moving at V₀ = 4·i/(ρ·π·d), and a beam clamped at both ends, rigid-plastic, takes that up bending and stretching to a lasting
+   * deflection W = H·(√(1 + 3λ/4) − 1)/2, λ = ρ·V₀²·L²/(σ₀·H²), L half the span and H its depth (N. Jones, Structural Impact, Cambridge 1989, ch. 7: the fully clamped
+   * beam under a uniform impulsive velocity, membrane forces taken in). A 10 mm bar bared 1 m a span off a 0.76 kg charge bows some 3 cm.
+   */
+  const barBowOf = (impulse: number, bare: number, diameter: number, fy: number, density: number): number => {
+    if (!(impulse > 0) || bare <= 0) return 0
+    const speed = (4 * impulse) / (density * Math.PI * diameter)
+    const lambda = (density * speed * speed * (bare / 2) ** 2) / (fy * diameter * diameter)
+    return (diameter * (Math.sqrt(1 + (3 * lambda) / 4) - 1)) / 2
+  }
+
+  /**
    * A charge cuts the bars of a member it holds explosive enough for: at contact by FM 5-250 (steel cutting, mild steel: P = 3/8 A pounds of TNT, A the bar's section in
    * square inches, 21 g for a 10 mm bar). Further off (the manual gives contact only; this is the game's reach) it takes more as the cube of the distance, the scaled
    * distance of a blast: it cuts each bar whose axis passes within `r·∛(m/P)` of it, `r` the radius of its own sphere of TNT. A 0.76 kg charge set on a pole cuts the
-   * bars within 16 cm of it, those of the face it is on; a 45 g grenade reaches 2.5 cm, short of the bars under the cover, and its case pieces cut them (`severBars`). What stood on the cut leans on the bars left (`reyield`), or drops with none left (`dropAboveCut`).
+   * bars within 16 cm of it, those of the face it is on; a 45 g grenade reaches 2.5 cm, short of the bars under the cover, and its case pieces cut them (`severBars`). A bar it
+   * reaches bared and does not cut it bows (`barBow`). What stood on the cut leans on the bars left (`reyield`), or drops with none left (`dropAboveCut`).
    */
   const cutBarsByCharge = (o: ObjRT, p: PartRT, charge: Vec3, tnt: number, src?: string): void => {
     const r = p.spec.reinforcement
@@ -6901,11 +6923,20 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const at = toLocal(p.pos, p.q, objLocal(o, charge))
     const cut = (p.rt.severedBars ??= [])
     let severed = 0
+    const steel = materials.get(r.material)
+    const fy = (steel?.bending?.yieldMPa ?? STEEL_YIELD_MPA) * 1e6
+    const density = steel?.density ?? STEEL_DENSITY
+    const across = hingeJoints(o, p)
     barsOf(p, r.spacing).forEach(([a, b], i) => {
       if (cut.includes(i)) return
       const ab = vec.sub(b, a)
       const s = clamp(vec.dot(vec.sub(at, a), ab) / Math.max(1e-9, vec.dot(ab, ab)), 0, 1)
-      if (vec.distance(at, vec.madd(a, ab, s)) > reach) return
+      const distance = vec.distance(at, vec.madd(a, ab, s))
+      if (distance > reach) {
+        const bow = barBowOf(blastImpulse(tnt, distance, flexure), bareAcross(o, p, a, across), r.diameter, fy, density)
+        if (bow > 0) (p.rt.barBow ??= {})[i] = (p.rt.barBow?.[i] ?? 0) + bow
+        return
+      }
       cut.push(i)
       severed++
     })

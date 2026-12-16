@@ -8,7 +8,7 @@ export const REBAR_COVER = 0.03
 const COVER = REBAR_COVER
 const MAX_BARS_PER_DIRECTION = 24
 const MAX_MEMBER_BARS_PER_SIDE = 6
-const STEEL_DENSITY = 7850
+export const STEEL_DENSITY = 7850
 
 /** Positions centred on 0 with exact `spacing`, as many as fit inside `length - 2 * cover` (at least two, at most `cap`). */
 const spread = (length: number, cover: number, spacing: number, cap: number): number[] => {

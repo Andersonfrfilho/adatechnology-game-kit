@@ -56,6 +56,20 @@ const fireUntilCut = (round: Round, height: (s: ReturnType<typeof setup>) => num
 
 const middle = (s: ReturnType<typeof setup>): number => (s.bottom + s.top) / 2
 
+/**
+ * The blocks out of the pillar and of the piece a cut parted off it (`<id>.cutN`, game-destruction `partAtCut`), each with the heights (world) of its ends: the cut
+ * gives each piece its own frame, so the blocks are read from the middle of the piece they are in. The wall stands at the origin, unturned.
+ */
+const goneOfPillar = (s: ReturnType<typeof setup>): Array<{ low: number; high: number; y: number }> =>
+  s.world
+    .serialize!()
+    .objects.find((o) => o.id === s.id)!
+    .spec.parts.filter((p) => p.id === PILLAR || p.id.startsWith(`${PILLAR}.cut`))
+    .flatMap((p) => (s.world.part(s.id, p.id)?.chipped ?? []).map((c) => {
+      const y = (p.position as Vec3)[1] + c.center[1]
+      return { y, low: y - c.size[1] / 2, high: y + c.size[1] / 2 }
+    }))
+
 describe('concentrated fire on a pillar', () => {
   it('a rifle cuts a 15 cm pillar in 20 to 30 rounds on the same place, a .50 in 5 to 10', () => {
     const rifle = fireUntilCut(ROUNDS.rifle, middle, 60, 1, 0.15)
@@ -94,10 +108,9 @@ describe('concentrated fire on a pillar', () => {
     expect(chips.length).toBeGreaterThan(0)
     expect(isCut(s)).toBe(false)
     // the blocks that came out are where the rounds landed: within a block of the aim, never the length of the pillar
-    const pillar = s.world.part(s.id, PILLAR)!
-    const local = at - (s.bottom + s.top) / 2
-    for (const c of pillar.chipped ?? []) expect(Math.abs(c.center[1] - local)).toBeLessThanOrEqual(0.1 + 1e-6)
-    expect((pillar.chipped ?? []).length).toBeLessThan(4)
+    const gone = goneOfPillar(s)
+    for (const c of gone) expect(Math.abs(c.y - at)).toBeLessThanOrEqual(0.1 + 1e-6)
+    expect(gone.length).toBeLessThan(4)
   })
 
   it('a pistol or a shotgun practically never cuts it', () => {
@@ -114,20 +127,18 @@ describe('concentrated fire on a pillar', () => {
       const { shots, s, at } = fireUntilCut(ROUNDS.fifty, height, 30)
       expect(shots).not.toBeNull()
       for (let t = 0; t < 3; t += 1 / 30) s.world.update(1 / 30)
-      const pillar = s.world.part(s.id, PILLAR)!
-      const chipped = pillar.chipped ?? []
-      // part space: the pillar's length is its y; what came out is the cut and the blocks the rounds broke off there, the concrete above and under it
-      // stays, bonded to its bars (above it is cast with the bond beam: it hangs from it on the bars, it does not drop off)
-      const local = at - (s.bottom + s.top) / 2
-      const lowestGone = Math.min(...chipped.map((c) => c.center[1] - c.size[1] / 2))
-      const highestGone = Math.max(...chipped.map((c) => c.center[1] + c.size[1] / 2))
+      // what came out is the cut and the blocks the rounds broke off there, the concrete above and under it stays, bonded to its bars (above it is cast with the
+      // bond beam: it hangs from it on the bars, it does not drop off)
+      const gone = goneOfPillar(s)
+      const lowestGone = Math.min(...gone.map((c) => c.low))
+      const highestGone = Math.max(...gone.map((c) => c.high))
       // the cut band and the blocks its crack breaks out past it: concrete fails across a section on a 45° crack, a section's depth along the member, so the face it
       // leaves reaches half the pillar's depth either side of the band (`CUT_CRACK_REACH` of game-destruction), and nothing farther
       const size = (s.world.serialize!().objects.find((o) => o.id === s.id)!.spec.parts.find((p) => p.id === PILLAR)!.shape as { size: number[] }).size
-      const depth = Math.min(...size.filter((v) => v !== Math.max(...size)))
-      expect(lowestGone).toBeGreaterThanOrEqual(local - 0.16 - depth / 2)
-      expect(highestGone).toBeLessThanOrEqual(local + 0.16 + depth / 2)
-      if (below) expect(lowestGone).toBeGreaterThan(-(s.top - s.bottom) / 2 + 0.2)
+      const depth = Math.min(size[0]!, size[2]!)
+      expect(lowestGone).toBeGreaterThanOrEqual(at - 0.16 - depth / 2)
+      expect(highestGone).toBeLessThanOrEqual(at + 0.16 + depth / 2)
+      if (below) expect(lowestGone).toBeGreaterThan(s.bottom + 0.2)
       // the bond beam stays up on the wall and the other pillars: nothing above the cut floats, and it does not fall either
       const beam = s.world.part(s.id, BEAM)!
       expect(['intact', 'damaged']).toContain(beam.status)
@@ -136,19 +147,25 @@ describe('concentrated fire on a pillar', () => {
 })
 
 describe('a 40 mm grenade on the corner of a pillar', () => {
-  it('takes its cover off there and bares its corner bar and stirrups; the pillar stands, its concrete elsewhere stays', () => {
+  // The owner's decision (2026-12-16): the bars a charge bares and does not cut are left bowed by its impulse (N. Jones, Structural Impact, Cambridge 1989, ch. 7, the
+  // clamped beam under an impulsive velocity) and a bowed bar buckles sooner (Perry-Robertson, Timoshenko & Gere 1961, 1.11; EN 1993-1-1 6.3.1.2). The grenade cuts
+  // the band of the 20 cm pillar at its corner and bows the bars it bares there (~1.6 mm over 10 cm, η ≈ 1.3): they no longer hold what stands above and it falls.
+  it('takes its cover off there and bares its corner bar and stirrups, cuts it there and what stood above falls; its concrete elsewhere stays', () => {
     const s = setup()
     // 45 g of TNT (a 40 mm HE grenade) going off a few centimetres off the pillar's corner, at chest height
     s.world.explode([s.x + 0.1, 1.3, s.z + 0.13], 102400, 4, 'test')
     for (let i = 0; i < 10; i++) s.world.update(0.1)
-    const pillar = s.world.part(s.id, PILLAR)!
-    const chipped = pillar.chipped ?? []
-    expect(chipped.length).toBeGreaterThan(0)
+    const gone = goneOfPillar(s)
+    expect(gone.length).toBeGreaterThan(0)
     expect(s.events.some((e) => e.type === 'expose' && e.part === PILLAR)).toBe(true)
-    expect(['intact', 'damaged']).toContain(pillar.status)
-    // only around the blast: part space, the pillar's length is its y
-    const local = 1.3 - (s.bottom + s.top) / 2
-    for (const c of chipped) expect(Math.abs(c.center[1] - local)).toBeLessThanOrEqual(0.5)
+    // parted at the cut: the stub stands, the piece above it falls
+    const sever = s.events.find((e) => e.type === 'sever' && e.part === PILLAR)
+    expect(sever).toBeDefined()
+    const above = sever!.type === 'sever' ? sever!.into : ''
+    expect(s.world.part(s.id, PILLAR)!.status).not.toBe('collapsed')
+    expect(s.world.part(s.id, above)!.status).toBe('collapsed')
+    // only around the blast
+    for (const c of gone) expect(Math.abs(c.y - 1.3)).toBeLessThanOrEqual(0.5)
   })
 })
 
@@ -168,6 +185,8 @@ describe('the cut of a pillar, drawn', () => {
     follower.update()
     const gone = world.part(id, PILLAR)!.chipped!
     expect(gone.length).toBeGreaterThan(0)
+    // the blocks are in the frame of the pillar as it is now: a cut through it parts it, and the stub's middle moves (`partAtCut` of game-destruction)
+    const py = (world.serialize().objects.find((o) => o.id === id)!.spec.parts.find((p) => p.id === PILLAR)!.position as Vec3)[1]
     // broken stones, not boxes: a mesh of their own on the units the breach draws
     const units = root.getObjectByName('breach:wall_0_0')!.getObjectByName('breach-lumps') as THREE.InstancedMesh
     expect(units.geometry.type).not.toBe('BoxGeometry')
@@ -179,7 +198,7 @@ describe('the cut of a pillar, drawn', () => {
       m.decompose(p, q, s)
       p.applyMatrix4(units.matrixWorld)
       // small pieces inside the pillar where its blocks are gone
-      const inGone = gone.some((c) => Math.abs(p.y - (y + c.center[1])) <= c.size[1] / 2 && Math.abs(p.x - (x + c.center[0])) <= c.size[0] / 2)
+      const inGone = gone.some((c) => Math.abs(p.y - (py + c.center[1])) <= c.size[1] / 2 && Math.abs(p.x - (x + c.center[0])) <= c.size[0] / 2)
       if (inGone && Math.abs(p.x - x) <= half[0]! && Math.abs(p.z - z) <= half[2]! && Math.max(s.x, s.y, s.z) <= 0.07) lumps++
     }
     expect(lumps).toBeGreaterThan(0)

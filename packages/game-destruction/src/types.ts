@@ -932,6 +932,8 @@ export interface PartRuntime {
   cellWear?: Record<number, number>
   /** The bars of a reinforced member that rounds cut through where its section was cut (indices into its `rebarBars`): the hinge across the cut holds only the rest. */
   severedBars?: number[]
+  /** Metres the blast of a charge that did not cut a bar of a reinforced member left it bowed, by its index into `rebarBars` (`barBowOf`): it buckles sooner (Perry-Robertson). */
+  barBow?: Record<number, number>
   /** Height (object frame) of the cut through this member whose last bar went (`dropAboveCut`): nothing of it, concrete or steel, stands above it any more. */
   cutThrough?: number
   /** The plastic hinges across a cut through this part (`yield`): the joint each was on, its point and lean (object frame) and the moment it holds; kept on the part, which stays when what leaned on it leaves the object. */
