@@ -106,29 +106,25 @@ const BUN_SEAT = 1.0
 const TAU = Math.PI * 2
 /** The passes at most over the shell that raise its edges clear of the skull (each leaves less lacking than the last: the ends go out along normals that lean apart), and what is lacking under which an edge is clear (two hundredths of a millimetre). */
 const RAISE_PASSES = 5
-/** A face that sags under the skull by less than this (a tenth of a millimetre) is left as it is. */
-const SAG_IGNORED = 1e-4
-/** What the faces that do sag are raised beyond the gap (0.3 mm): the skull is read at the middle of the face with a plane, which is more than the skull's own curve gives it where it bends in the other direction. */
-const SAG_MARGIN = 3e-4
+/** How far every point of a face of the shell stands off the skull at least (half a millimetre): the vertices stand at the 2 mm gap, a face between them may sag under the arc to this. */
+const MIN_CLEAR = 5e-4
+/** What the faces that do sag are raised beyond `MIN_CLEAR` (0.6 mm): the skull is read at the middle of the face with a plane, which is more than the skull's own curve gives it where it bends in the other direction. */
+const SAG_MARGIN = 6e-4
+/** A face whose edges sag under the arc by less than half of what the gap allows (about 0.6 mm) is left as it is without reading the skull under it: the faces of an even grid sag by a tenth of that. */
+const SAG_IGNORED = (SCALP_GAP - MIN_CLEAR - SAG_MARGIN) / 2
 const RAISE_TOLERANCE = 2e-5
-/** The points of a face that are held clear of the skull, as the weights of its three corners: the middle and the quarters of each edge, the middle of the face and the points halfway to each corner. */
+/** The points of a face that are held clear of the skull, as the weights of its three corners: the middle of each edge, the middle of the face and the points towards each corner. */
 const FACE_POINTS: readonly (readonly [number, number, number])[] = [
   [0.5, 0.5, 0],
   [0.5, 0, 0.5],
   [0, 0.5, 0.5],
-  [0.75, 0.25, 0],
-  [0.25, 0.75, 0],
-  [0.75, 0, 0.25],
-  [0.25, 0, 0.75],
-  [0, 0.75, 0.25],
-  [0, 0.25, 0.75],
   [1 / 3, 1 / 3, 1 / 3],
   [2 / 3, 1 / 6, 1 / 6],
   [1 / 6, 2 / 3, 1 / 6],
   [1 / 6, 1 / 6, 2 / 3],
 ]
 /** A vertex pair of the shell's grid before it is drawn: the azimuth and height of the skull under it, the normal there, the thickness, the points of the outer and the inner shell, whether each still follows the skull (the hanging part does not) and how far it is raised off it. */
-type Cell = { readonly y: number; readonly n: V3; readonly thick: number; readonly o: [number, number, number]; readonly i: [number, number, number]; onOuter: boolean; onInner: boolean; raise: number }
+type Cell = { readonly y: number; readonly n: V3; readonly thick: number; readonly o: [number, number, number]; readonly i: [number, number, number]; onOuter: boolean; onInner: boolean; raise: number; moved: boolean }
 
 /** The ring of the head surface at height y (interpolated between the drawn rings; over the top ring, the crown closes as an ellipse to the top of the head). */
 const ringAtOf = (rings: readonly Ring[], top: number) => {
@@ -320,7 +316,7 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
       // out of the ears before the shell is read against the skull: the push along the line from the ear's centre can take a point under the head
       clearOfEars(o, SCALP_GAP + thick)
       clearOfEars(i, SCALP_GAP)
-      const cell: Cell = { y, n, thick, o, i, onOuter: true, onInner: true, raise: 0 }
+      const cell: Cell = { y, n, thick, o, i, onOuter: true, onInner: true, raise: 0, moved: true }
       if (cut.hang !== 0) {
         // gravity: once the column has passed the widest point of the skull it no longer follows the head in, it falls straight down
         const ro = Math.hypot(o[0], o[2])
@@ -368,7 +364,7 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
     const m = normal(a, dOf(y))
     const clear = (x - mid[0]) * m[0] + (u - mid[1]) * m[1] + (z - mid[2]) * m[2]
     // the point gains the raise of each corner that follows the skull, by its share, along the mean normal
-    return Math.max(0, (SCALP_GAP + SAG_MARGIN - clear) / (free * length))
+    return Math.max(0, (MIN_CLEAR + SAG_MARGIN - clear) / (free * length))
   }
   /** Whether a face may sag under the skull by more than `SAG_IGNORED`: the middle of an edge of length L between normals that turn by t is under the arc by about L t / 8 (the faces of an even grid are far under it). */
   const sagsOf = (face: readonly Cell[]): boolean => {
@@ -388,7 +384,8 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
       for (let r = 0; r < rowsN - 1; r++) {
         const [p, q, u, v] = [cells[c]![r]!, cells[c]![r + 1]!, cells[next]![r]!, cells[next]![r + 1]!]
         for (const [face, at] of [[[p, q, u], [a0, a0, a1]], [[u, q, v], [a1, a0, a1]]] as const) {
-          if (!sagsOf(face)) continue
+          // after the first pass only a face with a corner that has just moved can have changed
+          if (!(face[0]!.moved || face[1]!.moved || face[2]!.moved) || !sagsOf(face)) continue
           for (const weight of FACE_POINTS) {
             const lack = lackOf(face, at, weight)
             if (lack > 0) for (let j = 0; j < 3; j++) if (weight[j]! > 0) face[j]!.raise = Math.max(face[j]!.raise, lack)
@@ -402,6 +399,7 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
         // below the brows the hair stays behind the eyes' plane (as the hairline's reach is read): a corner does not go out further forward than that
         if (cell.o[1] < input.brow && cell.n[2] > 0) cell.raise = Math.max(0, Math.min(cell.raise, (input.eyeZ - cell.o[2]) / cell.n[2]))
         raised = Math.max(raised, cell.raise)
+        cell.moved = cell.raise >= RAISE_TOLERANCE
         for (let m = 0; m < 3; m++) {
           if (cell.onOuter) cell.o[m] = cell.o[m]! + cell.n[m]! * cell.raise
           if (cell.onInner) cell.i[m] = cell.i[m]! + cell.n[m]! * cell.raise
