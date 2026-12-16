@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { createMannequin } from '../src/mannequin'
+import { reach } from '../src/mannequin/chest'
 import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 
 /**
@@ -239,4 +240,11 @@ describe('the skin across the underbust', () => {
     expect(Math.max(...steps)).toBeLessThan(0.4 * peak)
     mannequin.dispose()
   })
+})
+
+it('keeps the full neck radius when a sampling ray passes through a shared vertex', () => {
+  const radius = 0.052
+  const angles = Array.from({ length: 96 }, (_, i) => (i / 96) * 2 * Math.PI)
+  const outline = angles.map((a) => [radius * Math.sin(a), radius * Math.cos(a)] as const)
+  for (const a of angles) expect(reach(outline, 0, 0, a)).toBeCloseTo(radius, 10)
 })

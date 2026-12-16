@@ -62,7 +62,8 @@ export const reach = (outline: readonly (readonly [number, number])[], cx: numbe
     const oz = z1 - cz
     const t = (ox * -ez - oz * -ex) / det
     const u = (dx * oz - dz * ox) / det
-    if (t > far && u >= 0 && u <= 1) far = t
+    // At a shared vertex roundoff can put both edge parameters just outside [0, 1].
+    if (t > far && u >= -1e-12 && u <= 1 + 1e-12) far = t
   }
   return far
 }
