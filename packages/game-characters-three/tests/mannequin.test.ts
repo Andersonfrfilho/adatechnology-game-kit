@@ -244,7 +244,12 @@ describe('mannequin skin from the sections', () => {
           expect(maxZ - minZ, `${station.id} front-back`).toBeCloseTo(e.z, 3)
           expect(girth, `${station.id} girth`).toBeGreaterThanOrEqual(section.girth! - GIRTH_TOLERANCE)
         } else {
-          expect(maxX - minX, `${station.id} across the body`).toBeCloseTo(e.x, 3)
+          if (station.id === 'torso.neckBase') {
+            // The stylized shaft is inset at C7 and still scales with the body's measured neck.
+            expect(maxX - minX).toBeCloseTo(0.56 * skeleton.measures.sections.neck.breadth, 3)
+          } else {
+            expect(maxX - minX, `${station.id} across the body`).toBeCloseTo(e.x, 3)
+          }
           expect(maxZ - minZ, `${station.id} front-back`).toBeCloseTo(e.z, 3)
         }
         seen.add(station.id)

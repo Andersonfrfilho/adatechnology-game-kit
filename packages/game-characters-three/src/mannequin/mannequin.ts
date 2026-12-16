@@ -112,6 +112,10 @@ const NECK_SEAT_SOFT = 0.25
 /** A rounding ring of the trunk nearer a level's ring than this is left out (metres): a sliver strip between them turns the light (`torsoRings`). */
 const RING_FROM_MARK = 0.004
 /** The trapezius rounds into the neck above C7: over this share of the neck's length, in this many rings (`thoracic`). */
+/** The drawn shaft is inset under the jaw. The measured section still scales the silhouette for each body. */
+const NECK_SKIN_BREADTH = 0.56
+/** Part of the shoulder-to-C7 rise used for the slope of the trapezius. The remaining rise shows the neck in front view. */
+const SHOULDER_TO_NECK = 0.68
 const TRAPEZIUS_STEPS = 6
 const TRAPEZIUS_OF_NECK = 0.3
 /**
@@ -279,10 +283,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const skull = Math.max(S.neck.back, -face.back(Math.max(y - neckTop, -NAPE_AT * m.headHeight)) * NAPE_INSIDE_SKULL)
     return (skull - S.neck.back) * smooth(y / (neckTop - NAPE_ENDS * m.headHeight))
   }
-  /** The neck's section at `y` from the neck-base joint (its node's frame): the neck's own rings, and the ring the trapezius rounds onto (`thoracic`). */
-  // the neck keeps its own section down into the trunk: the GPT session widened it 16 % at the base, which stood out of the trunk's sides on the child (a collar), and the
-  // trapezius now rounds onto the neck itself (`thoracic`)
-  const neckSection = (y: number, station?: string): Ring => ({ y, breadth: S.neck.breadth, depth: S.neck.depth + nape(y), shape: S.neck.shape, cz: neckCentre(m.cervicaleHeight + y) - nape(y) / 2, station })
+  const neckBreadth = S.neck.breadth * NECK_SKIN_BREADTH
+  /** Height at which the trapezius finishes narrowing into the visible shaft. */
+  const neckShaftHeight = S.torso.shoulders.height + SHOULDER_TO_NECK * (S.torso.neckBase.height - S.torso.shoulders.height)
+  /** Neck sections in the neck node's frame, including the nape and the start of the throat below C7. */
+  const neckSection = (y: number, station?: string): Ring => ({ y, breadth: neckBreadth, depth: S.neck.depth + nape(y), shape: S.neck.shape, cz: neckCentre(m.cervicaleHeight + y) - nape(y) / 2, station })
   /** The rings of a torso piece from global height `lo` to `hi` (node-local y), every level in between a ring; across `zone` (ascending global heights) the rings are those heights. */
   const torsoRings = (base: number, lo: number, hi: number, zone: readonly number[], throatMarks: readonly number[]): Ring[] => {
     const inside = levels.filter((l) => l.height > lo + 1e-9 && l.height < hi - 1e-9)
@@ -296,7 +301,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     marks.sort((a, b) => a - b)
     const shoulder = S.torso.shoulders
     const neckBase = S.torso.neckBase
-    const transition = neckBase.height - shoulder.height
+    const transition = neckShaftHeight - shoulder.height
     const roundShoulder = Array.from({ length: 7 }, (_, k) => shoulder.height + ((k + 1) / 8) * transition)
     // the shoulder's rounding rings are evenly spaced, not at the levels: one a millimetre or two from a level (the measured stations, the notch) made a sliver strip between
     // two rings of a different trim, a band all round the trunk (owner's print dono-boca-preta.png, the seam across the chest and the trapezius)
@@ -312,7 +317,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     // of a millimetre away made slivers whose normals turned the light across the trunk
     const within = inside.map((l) => l.height).filter((h) => h > zoneLo && h < zoneHi)
     const nearest = new Set(within.map((l) => zoned.reduce((best, h) => (Math.abs(h - l) < Math.abs(best - l) ? h : best), Infinity)))
-    const heights = [...regular, ...zoned.filter((h) => !nearest.has(h)), ...within].sort((a, b) => a - b).filter((h, i, all) => i === 0 || h - all[i - 1]! > 1e-9)
+    const heights = [...regular, ...zoned.filter((h) => !nearest.has(h)), ...within, neckShaftHeight].sort((a, b) => a - b).filter((h, i, all) => i === 0 || h - all[i - 1]! > 1e-9)
     return heights.map((h) => {
       // above the notch the front of the trunk stays behind the neck's front: the ring keeps its depth and moves back (the inclined neck base), and the clearance comes off its
       // front only, so the back of the shoulders and the nape stay where the move puts them; a measured level keeps its depth and moves back by the least clearance instead
@@ -322,8 +327,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const trim = station ? 0 : Math.min(NECK_FRONT_CLEARANCE, Math.max(0, gap + NECK_FRONT_CLEARANCE))
       return {
         y: h - base,
-        breadth: transition > 0 && h > shoulder.height && h < neckBase.height
-          ? shoulder.breadth + (neckBase.breadth - shoulder.breadth) * smooth((h - shoulder.height) / transition)
+        breadth: transition > 0 && h > shoulder.height
+          ? shoulder.breadth + (neckBreadth - shoulder.breadth) * smooth((h - shoulder.height) / transition)
           : torsoBreadth(h),
         depth: torsoDepth(h) - trim,
         shape: torsoShape(h),
@@ -630,9 +635,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         // Blend the shoulder seat up to C7. Above C7 the final rows are fitted directly to the moving neck's rest outline below.
         for (let r = 1; r < rings.length; r++) {
           const ring = rings[r]!
-          if (ring.station || base + ring.y < S.torso.neckBase.frontHeight! - 1e-9) continue
+          const height = base + ring.y
+          if (ring.station || height < S.torso.neckBase.frontHeight! - 1e-9) continue
           const neck = fittedNeckRing(ring.y - last.y)
-          rings[r] = { ...ring, outline: unionOutline(ring, quarterOutline(neck, segments), segments, NECK_SEAT_SOFT * S.neck.breadth) }
+          const shoulder = 1 - smooth((height - S.torso.shoulders.height) / (neckShaftHeight - S.torso.shoulders.height))
+          rings[r] = { ...ring, outline: unionOutline(ring, quarterOutline(neck, segments), segments, NECK_SEAT_SOFT * neckBreadth * shoulder) }
         }
         // the chest wall under the mound lies behind the section's front by what the wall loft leaves (none at the seam with the lower trunk, growing to all of it at the fold)
         const fold = nippleHeight - S.chestFront.below
