@@ -47,11 +47,13 @@ const built: Built[] = MANNEQUIN_ROW.map((entry) => {
   const mannequin = createMannequin(skeleton, { THREE })
   const at = (id: string, k: number): number => skeleton.reference[skeleton.index.get(id)! * 3 + k]!
   const face = measureFace(mannequin, at('jaw', 2) - at('head', 2))
-  // the neck's front at the thyroid's height: a ray from in front on the middle line, against the neck's skin
-  const neck = mannequin.nodes.get('neck')!.children.find((child) => child.name === 'skin:neck') as THREE.Mesh
+  // The throat's skin spans the neck and upper trunk meshes.
+  const neck = mannequin.root.getObjectByName('skin:neck') as THREE.Mesh
+  const trunk = mannequin.root.getObjectByName('skin:thoracic') as THREE.Mesh
   const thyroid = neck.userData.throat as Built['thyroid']
-  const ray = new THREE.Raycaster(new THREE.Vector3(0, thyroid?.y ?? 0, 1), new THREE.Vector3(0, 0, -1))
-  const neckFront = ray.intersectObject(new THREE.Mesh(neck.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), false)[0]?.point.z ?? 0
+  mannequin.root.updateMatrixWorld(true)
+  const ray = new THREE.Raycaster(new THREE.Vector3(0, neck.parent!.position.y + (thyroid?.y ?? 0), 1), new THREE.Vector3(0, 0, -1))
+  const neckFront = ray.intersectObjects([neck, trunk], false)[0]?.point.z ?? 0
   // the eye's centre over the chin, as a share of the head's height (vertex to chin)
   const eyeShare = (at('eyeL', 1) - (at('head', 1) + measures.headAboveJoint - measures.headHeight)) / measures.headHeight
   mannequin.dispose()
