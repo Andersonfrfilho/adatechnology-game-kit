@@ -813,6 +813,9 @@ importers:
       '@adatechnology/game-terrain':
         specifier: workspace:^
         version: link:../game-terrain
+      '@adatechnology/game-vehicles':
+        specifier: workspace:^
+        version: link:../game-vehicles
       '@adatechnology/game-vfx':
         specifier: workspace:^
         version: link:../game-vfx

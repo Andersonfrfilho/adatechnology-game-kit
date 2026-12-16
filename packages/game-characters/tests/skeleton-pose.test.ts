@@ -104,10 +104,10 @@ describe('skeleton reference pose (spec 027 T1.1)', () => {
     expect(Math.hypot(...upper), 'upper arm length').toBeCloseTo(m.upperArm, 9)
     expect(Math.hypot(...fore), 'forearm length').toBeCloseTo(m.forearm, 9)
     near(at(sk, out.position, 'wristL'), [shoulder[0] + upper[0] + fore[0], shoulder[1], shoulder[2] - upper[1] - fore[1]], 1e-4, 'arm forward')
-    // elbow 90 on top of that: forearm points up
+    // elbow 90 on top of that: the forearm points straight up, its whole length, since the hinge is square to the tilted forearm (it turns with the rest abduction)
     pose[poseSlot(sk, 'elbowL', 'flexion')] = 90
     poseSkeleton(sk, pose, out)
-    near(at(sk, out.position, 'wristL'), [shoulder[0] + upper[0] + fore[0], shoulder[1] - fore[1], shoulder[2] - upper[1]], 1e-4, 'elbow 90')
+    near(at(sk, out.position, 'wristL'), [shoulder[0] + upper[0], shoulder[1] + Math.hypot(...fore), shoulder[2] - upper[1]], 1e-4, 'elbow 90')
     // knee 90: the shank points back
     pose.fill(0)
     pose[poseSlot(sk, 'kneeL', 'flexion')] = 90

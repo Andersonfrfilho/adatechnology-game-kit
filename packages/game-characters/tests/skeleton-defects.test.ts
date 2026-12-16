@@ -185,10 +185,20 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
       if (m.build <= 1.18 && m.armRestAbduction >= cap) out.push(`rest abduction at the cap ${cap} on a catalogue build`)
       const handX = extentsOf('hand', { breadth: s.hand.breadth, depth: s.hand.thickness }).x
       const wristAlong = m.upperArm + m.forearm
+      // the upper arm's inner edge and medial soft tissue as measured on BodyParts3D: at a share t of it the medial skin lies medial / (lateral + medial) of the breadth from the
+      // joint line, and the humeral shaft lies `shaftLateral` (of the upper arm) lateral of that line
+      const arm = ANTHROPOMETRY_REFERENCE.body.armSections
+      const tableAt = (values: readonly number[], t: number): number => {
+        if (t <= arm.t[0]!) return values[0]!
+        for (let i = 1; i < arm.t.length; i++) if (t <= arm.t[i]!) return values[i - 1]! + ((values[i]! - values[i - 1]!) * (t - arm.t[i - 1]!)) / (arm.t[i]! - arm.t[i - 1]!)
+        return values[values.length - 1]!
+      }
+      const medialShare = (t: number): number => tableAt(arm.medial, t) / (tableAt(arm.lateral, t) + tableAt(arm.medial, t))
       const stations: { along: number; x: number; soft: number }[] = []
       for (const st of ['proximal', 'mid', 'distal'] as LimbStationId[]) {
         const w = extentsOf('upperArm', s.upperArm[st]).x
-        stations.push({ along: s.upperArm[st].at * m.upperArm, x: w, soft: Math.max(0, (w - boneShaftOfEnd * (s.joints.shoulder + (s.joints.elbow - s.joints.shoulder) * s.upperArm[st].at)) / 2) })
+        const t = s.upperArm[st].at
+        stations.push({ along: t * m.upperArm, x: w, soft: Math.max(0, w * medialShare(t) + tableAt(arm.shaftLateral, t) * m.upperArm - (boneShaftOfEnd * (s.joints.shoulder + (s.joints.elbow - s.joints.shoulder) * t)) / 2) })
       }
       for (const st of ['proximal', 'mid', 'distal'] as LimbStationId[]) {
         const w = extentsOf('forearm', s.forearm[st] as LimbSection).x
@@ -248,7 +258,7 @@ describe('skeleton defects (spec 027 Fase 0)', () => {
       // a body AT the cap is past what the people recipe makes (build over 1.18, checked above): the cap is the answer, not a rest
       if (m.armRestAbduction >= cap) return out
       for (let along = 0; along <= wristAlong; along += 0.01) {
-        note(sh.y - along * Math.cos(tilt), sh.x + along * Math.sin(tilt) - at(along, 'x') / (2 * Math.cos(tilt)), at(along, 'soft'))
+        note(sh.y - along * Math.cos(tilt), sh.x + along * Math.sin(tilt) - (at(along, 'x') * (along <= m.upperArm ? medialShare(along / m.upperArm) : 0.5)) / Math.cos(tilt), at(along, 'soft'))
       }
       // the hand hangs straight down from the wrist, palm thickness to the finger roots then a finger breadth
       for (let down = 0; down <= m.handLength; down += 0.01) {

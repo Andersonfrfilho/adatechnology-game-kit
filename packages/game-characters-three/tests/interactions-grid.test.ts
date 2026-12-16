@@ -20,11 +20,20 @@ import { GRID_ROW } from './helpers/mannequin-row'
  */
 const BODIES = pure.interaction.representativeBodies(GRID_ROW.map((body) => ({ id: body.id, skeleton: pure.buildSkeleton(mannequinMeasuresOf(body)) })))
 /**
- * Failing (pair, check, body, joint) rows each interaction still has on the representative set, measured 2026-12-15: the handshake's finger tips 1 to 1.2 cm into the
- * partner's hand as the grip closes and a palm 2 to 4 cm short in the child pairs; the embrace's fingers, wrists and forearms through the partner's back while the arms come
- * round and go back (up to 5.7 cm), and palms up to 9 cm short of the back the first frames of the hold. Lower it when a fix removes some; never raise it.
+ * Failing (pair, check, body, joint) rows each interaction still has on the representative set, measured 2026-12-15 (handshake 16 and embrace 482 when the debt was first
+ * written). The log keeps the worst frame of each row, the first one at a tie, so a miss that lasts a whole hold shows at its first frame. By class:
+ * - handshake (3): the adult's palm up to 1.1 mm past the 2 cm tolerance at the bottom of a pump with a child.
+ * - embrace, palm off the back (36, both roles, up to 11 cm): the same miss over the whole hold. Measured on gynoid_m x gynoid_m: the hand's own points are clear of the partner
+ *   and the shoulder is 0.45 to 0.51 m from the target with the elbow bent 54 to 69 degrees (reach is not the limit); the elbow and forearm sit at the avoidance limit against
+ *   the partner's flank and arms, so the arm does not wrap as far round as the declared spot. Not removed yet: where the arm lies round a partner is the cause to fix next.
+ * - embrace, elbow or forearm into the partner (17, up to 4.8 cm): 13 as the arm comes round the partner's side (0.5 to 0.63 s), 4 as it lets go.
+ * - embrace, trunk surface into trunk (28, 1.3 to 2.9 cm: 17 during the hold, 7 as they let go, 4 in the reach): the two chests pressed together; soft tissue gives there, but it is not modelled, so it
+ *   stays a failure (no wider tolerance).
+ * - embrace, fingers into the partner (62, up to 3.9 cm, 57 as the hands come off the back, 5 during the reach). The release brings the arms down by the sides
+ *   (owner, 2026-12-15: they flung open), which took the debt from 126 to 143: the hands now leave past the partner's shoulder downwards, not out to the sides.
+ * Lower it when a fix removes some; never raise it.
  */
-const DEBT: Readonly<Record<string, number>> = { wave: 0, handshake: 16, embrace: 482, conversation: 0 }
+const DEBT: Readonly<Record<string, number>> = { wave: 0, handshake: 3, embrace: 143, conversation: 0 }
 
 describe('interactions between bodies over the grid of bodies', () => {
   it('picks the representative set by the extremes of stature, mass, age and volume', () => {

@@ -57,6 +57,7 @@
     "@adatechnology/game-render-three": "workspace:^",
     "@adatechnology/game-shapes": "workspace:^",
     "@adatechnology/game-shapes-three": "workspace:^",
+    "@adatechnology/game-vehicles": "workspace:^",
     "@adatechnology/game-vfx": "workspace:^",
     "@adatechnology/game-vfx-three": "workspace:^",
     "@adatechnology/game-physics": "workspace:^",

@@ -26,7 +26,11 @@ const header = (line: string, key: string): string | undefined => {
   return line.startsWith(`# ${key}`) && at > 0 ? line.slice(at + 1).trim() : undefined
 }
 
-export const readObj = (path: string, expectedFileId: string): ObjMesh => {
+/**
+ * `listed`: a BodyParts3D 3.0 file, which carries no header; it is named by its FMA concept id (the file name, `expectedFileId`) and its English name comes from the release's
+ * parts list (parts_list_e.txt), read by the caller as data. A 3.0 file that does carry an id header must still match it.
+ */
+export const readObj = (path: string, expectedFileId: string, listed?: { readonly name: string }): ObjMesh => {
   const size = statSync(path).size
   if (size > MAX_BYTES) throw new Error(`${path}: ${size} bytes, over the ${MAX_BYTES} read limit`)
   const text = readFileSync(path, 'utf8')
@@ -64,6 +68,11 @@ export const readObj = (path: string, expectedFileId: string): ObjMesh => {
         })
       for (let k = 1; k + 1 < corners.length; k++) indices.push(corners[0]!, corners[k]!, corners[k + 1]!)
     }
+  }
+  if (listed && fileId === '') {
+    fileId = expectedFileId
+    name = listed.name
+    conceptId = expectedFileId
   }
   if (fileId !== expectedFileId) throw new Error(`${path}: the file says it is "${fileId}", expected "${expectedFileId}"`)
   if (positions.length === 0 || indices.length === 0) throw new Error(`${path}: no geometry`)

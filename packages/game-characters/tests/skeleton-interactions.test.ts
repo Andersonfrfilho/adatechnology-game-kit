@@ -56,7 +56,9 @@ describe('interactions between bodies: the contract', () => {
   it('stages the bodies at the declared distance: the wave far, the conversation in the personal zone, the handshake at reach, the embrace touching', () => {
     const a = skeletonOf(1.76, 'male', 30)
     const b = skeletonOf(1.63, 'female', 30)
-    const distance = (id: string): number => interaction.stageInteraction(interaction.BODY_INTERACTIONS.find((entry) => entry.id === id)!, [a, b]).distance
+    // the distance is decided before any contact is solved: read without staging, once per interaction
+    const distances = new Map(interaction.BODY_INTERACTIONS.map((entry) => [entry.id, interaction.interactionDistance(entry, [a, b])]))
+    const distance = (id: string): number => distances.get(id)!
     expect(distance('wave')).toBeCloseTo(3, 6)
     expect(distance('conversation')).toBeCloseTo(1, 6)
     // Hall's personal distance (0.45 to 1.2 m): two adults shake hands inside it
@@ -67,19 +69,69 @@ describe('interactions between bodies: the contract', () => {
     expect(distance('embrace')).toBeGreaterThan(0.2)
   })
 
-  it('gives each role an animation of its own that moves the body, in the interactions category', () => {
-    const a = skeletonOf(1.76, 'male', 30)
-    const b = skeletonOf(1.17, 'male', 6)
-    for (const entry of interaction.BODY_INTERACTIONS) {
-      const staged = interaction.stageInteraction(entry, [a, b])
-      expect(staged.animations).toHaveLength(2)
-      staged.animations.forEach((animation, i) => {
-        expect(animation.category).toBe('interactions')
-        expect(animation.duration).toBe(entry.duration)
-        const moved = animation.keys.some((key) => Object.values(key.angles).some((angle) => Math.abs(angle) > 5))
-        expect(moved, `${entry.id} role ${i}`).toBe(true)
+  // one case per interaction: each stages one pair once (the staging solves every contact at 15 samples a second, about a second a pair)
+  it.each(interaction.BODY_INTERACTIONS.map((entry) => [entry.id, entry] as const))('gives each role of "%s" an animation of its own that moves the body, in the interactions category', (_id, entry) => {
+    const staged = interaction.stageInteraction(entry, [skeletonOf(1.76, 'male', 30), skeletonOf(1.17, 'male', 6)])
+    expect(staged.animations).toHaveLength(2)
+    staged.animations.forEach((animation, i) => {
+      expect(animation.category).toBe('interactions')
+      expect(animation.duration).toBe(entry.duration)
+      const moved = animation.keys.some((key) => Object.values(key.angles).some((angle) => Math.abs(angle) > 5))
+      expect(moved, `${entry.id} role ${i}`).toBe(true)
+    })
+  })
+
+  it('arranges an embrace by the two heights (S11): criss-cross near in height, neck-waist far apart', () => {
+    const contactsOf = (who: number) => interaction.EMBRACE.contacts.filter((c): c is pure.interaction.PlaceContact => c.kind === 'place' && c.who === who)
+    const levels = (bodies: { skeleton: ReturnType<typeof skeletonOf> }[], who: number) => contactsOf(who).map((c) => `${c.hand} ${interaction.levelOf(c, bodies)}`).sort()
+    // near in height: each body's right arm over the partner's shoulder onto the upper back, its left arm under the partner's arm
+    const near = [{ skeleton: skeletonOf(1.76, 'male', 30) }, { skeleton: skeletonOf(1.68, 'female', 30) }]
+    for (const who of [0, 1]) expect(levels(near, who)).toEqual(['left middle', 'right upper'])
+    // an adult and a child: the adult's arms over the child's shoulders, the child's around the adult's waist
+    const apart = [{ skeleton: skeletonOf(1.76, 'male', 30) }, { skeleton: skeletonOf(1.25, 'male', 8) }]
+    expect(levels(apart, 0)).toEqual(['left shoulders', 'right shoulders'])
+    expect(levels(apart, 1)).toEqual(['left waist', 'right waist'])
+  })
+
+  it('bends the knees of a body far above a child to shake its hand, the feet planted, and not for a partner of its height', () => {
+    const adult = skeletonOf(1.76, 'male', 30)
+    const grip = (partner: ReturnType<typeof skeletonOf>) => interaction.HANDSHAKE.roles[0]!.keys(adult, partner).find((k) => k.label === 'grip')!
+    const withChild = grip(skeletonOf(1.25, 'male', 8))
+    const withAdult = grip(skeletonOf(1.74, 'male', 30))
+    expect(withChild.angles['kneeR.flexion'] ?? 0).toBeGreaterThan(10)
+    expect(withChild.angles['kneeR.flexion']).toBe(withChild.angles['kneeL.flexion'])
+    expect(withAdult.angles['kneeR.flexion'] ?? 0).toBeLessThan(1)
+    // the bend carries a root that keeps the feet where they stand (the grid check reads the foot, the slide and the balance over every frame)
+    expect(withChild.root).toBeDefined()
+    expect(Math.hypot(withChild.root![0], withChild.root![2])).toBeGreaterThan(0)
+  })
+
+  it('lets go of an embrace with the arms down by the body, never opening them wider than on the way in', () => {
+    const bodies = [skeletonOf(1.76, 'male', 30), skeletonOf(1.25, 'male', 8)]
+    const staged = interaction.stageInteraction(interaction.EMBRACE, bodies)
+    const window = interaction.EMBRACE.contacts[0]!.window
+    staged.participants.forEach((p, i) => {
+      const skeleton = p.skeleton
+      const slots = ['shoulderR', 'shoulderL'].map((id) => {
+        const j = skeleton.index.get(id)!
+        return skeleton.slot[j]! + skeleton.defs[j]!.axes.findIndex((axis) => axis.name === 'abduction')
       })
-    }
+      const pose = pure.createPose(skeleton)
+      const peak = (from: number, to: number): number => {
+        let most = -Infinity
+        for (let t = from; t <= to; t += 1 / 60) {
+          pure.samplePose(staged.compiled[i]!, t, pose)
+          for (const slot of slots) most = Math.max(most, pose[slot]!)
+        }
+        return most
+      }
+      const reach = peak(window.reach, window.hold)
+      const release = peak(window.release, interaction.EMBRACE.duration)
+      // in degrees or radians alike: the release peak is not above the reach peak, and the arms end down by the body
+      expect(release, `body ${i}`).toBeLessThanOrEqual(reach + 1e-9)
+      pure.samplePose(staged.compiled[i]!, window.end, pose)
+      for (const slot of slots) expect(pose[slot]!, `body ${i} at the end of the release`).toBeLessThan(reach / 2)
+    })
   })
 
   it('places a ring of bodies facing its centre, two of them face to face at the distance', () => {

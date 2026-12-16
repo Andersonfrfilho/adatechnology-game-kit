@@ -1,0 +1,35 @@
+{
+  "reference": {
+    "body": "BodyParts3D's one adult man, whose muscles the mannequin's muscle level draws: his muscle is the 1 every factor here is taken from.",
+    "source": "BodyParts3D 4.0 (DBCLS), CC BY 4.0"
+  },
+  "sex": {
+    "source": "Janssen I, Heymsfield SB, Wang ZM, Ross R (2000). Skeletal muscle mass and distribution in 468 men and women aged 18-88 yr. J Appl Physiol 89(1):81-88. doi:10.1152/jappl.2000.89.1.81, PMID 10904038 (abstract, read 2026-12-15 from NCBI E-utilities)",
+    "quote": "Men had significantly (P < 0.001) more SM in comparison to women in both absolute terms (33.0 vs. 21.0 kg) and relative to body mass (38.4 vs. 30.6%). The gender differences were greater in the upper (40%) than lower (33%) body (P < 0.01).",
+    "muscleKg": { "male": 33.0, "female": 21.0 },
+    "shareOfBodyMass": { "male": 0.384, "female": 0.306 },
+    "femaleShortfall": { "upper": 0.4, "lower": 0.33 },
+    "reason": "The kit's woman is already a smaller body (her skeleton and her limbs scale by her own measures), so the factor is her muscle per kilogram of body against the man's, region by region: the region's muscle ratio over the ratio of the two body masses (muscleKg / shareOfBodyMass: 85.9 kg and 68.6 kg). The 40% and 33% are how much less muscle the women have (her muscle is 1 - femaleShortfall of his, region by region): read as his over hers (1.40, 1.33) they would give her at least 33.0 / 1.40 = 23.6 kg, against the 21.0 kg of the same abstract; read as her shortfall they give 33.0 x (1 - 0.33 to 0.40) = 19.8 to 22.1 kg, which holds it. Upper body: the arm and the forearm; lower body: the thigh and the leg."
+  },
+  "age": {
+    "source": "Mitchell WK, Williams J, Atherton P, Larvin M, Lund J, Narici M (2012). Sarcopenia, dynapenia, and the impact of advancing age on human skeletal muscle size and strength; a quantitative review. Front Physiol 3:260. doi:10.3389/fphys.2012.00260, PMC3429036 (full text, read 2026-12-15 from NCBI E-utilities)",
+    "quote": [
+      "The median of values of rate of loss reported across studies is 0.47% per year in men and 0.37% per year in women.",
+      "Longitudinal studies show that in people aged 75 years, muscle mass is lost at a rate of 0.64–0.70% per year in women and 0.80–00.98% per year in men."
+    ],
+    "onsetAge": 50,
+    "onsetSource": "Janssen 2000 (abstract): \"a noticeable decrease in absolute SM mass was not observed until the end of the fifth decade. This decrease was primarily attributed to a decrease in lower body SM.\"",
+    "ratePerYear": { "male": 0.0047, "female": 0.0037 },
+    "lateAge": 75,
+    "lateRatePerYear": { "male": 0.0089, "female": 0.0067 },
+    "reason": "From the onset the muscle falls at Mitchell's median rate of its peak mass a year; from 75 at the middle of the longitudinal range he gives at that age. Janssen says the loss is mostly of the legs but the abstract gives no split, so every region takes the same rate."
+  },
+  "youth": {
+    "reason": "Janssen measured from 18 years. Under 12 no sex factor (no source read), from 12 to 18 it grows to the adult's on the same ramp the kit's measures give the muscle response (skeleton/measures.ts, clamp01((age - 12) / 6)); a child's muscle is otherwise smaller with its smaller body (the skeleton's scale)."
+  },
+  "muscularity": {
+    "source": "anthropometry.json body.muscle (A2): the strong over normal-class girth of each region",
+    "girthOf": { "upperArm": "bicepsFlexed", "forearm": "forearmFlexed", "thigh": "thighCirc", "shank": "calfCirc" },
+    "reason": "A girth ratio is the ratio of the section's radius; it moves the muscle's thickness by the body's muscularity step (estimates.json sections.muscularity), as the skin's sections move."
+  }
+}

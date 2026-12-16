@@ -18,6 +18,8 @@ export const MANNEQUIN_AREA_ID = 'mannequin_area'
 export { mannequinGridOf, mannequinMeasuresOf, mannequinRowOf, MANNEQUIN_BODY_GROUPS } from './mannequin-bodies'
 export type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
 export type MannequinBodyId = string
+/** A body played on the floor: its ground volume and the ground clip (its keys carry the anchors `placeGroundFrame` holds every frame). */
+type GroundFloor = { readonly volume: pure.ground.GroundVolume; readonly animation: pure.ground.GroundAnimation }
 const measuresOfBody = mannequinMeasuresOf
 /** The build class the row names a body by: the thin and full ends of the table, the normal class between them; the child is its own class. */
 const buildClassOf = (body: MannequinBody): string => (body.id === 'child' ? 'child' : /^thin/.test(body.id) ? 'thin' : /^(full|android|gynoid)/.test(body.id) ? 'full' : 'medium')
@@ -46,8 +48,8 @@ const BOARD_BEHIND = 0.9
 const BOARD_HEIGHT = 3.4
 
 const TEXT = {
-  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', skill: 'Skill (punch speed)', skills: { untrained: 'Untrained', trained: 'Trained' }, groupOfBodies: 'Group of bodies', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Skin', skin_translucent: 'Translucent skin', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time', weapon: 'Weapon', hands: 'Hands', handed: 'Handedness', blow: 'Blow', right: 'Right-handed', left: 'Left-handed', oneHand: 'One hand', twoHands: 'Two hands', nothing: 'none (this animation has no tool)', bodyA: 'Body A (interaction)', attack: 'Attack (fight)', defence: 'Defence (fight)', bodyB: 'Body B (interaction)', testGrid: 'Test the whole grid', grid: 'Grid check', anatomy_credits: 'Anatomy credits' },
-  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', skill: 'Habilidade (velocidade do soco)', skills: { untrained: 'Sem treino', trained: 'Treinado' }, groupOfBodies: 'Grupo de corpos', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Pele', skin_translucent: 'Pele translúcida', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência', weapon: 'Arma', hands: 'Mãos', handed: 'Lateralidade', blow: 'Golpe', right: 'Destro', left: 'Canhoto', oneHand: 'Uma mão', twoHands: 'Duas mãos', nothing: 'nenhuma (esta animação não usa ferramenta)', bodyA: 'Corpo A (interação)', attack: 'Ataque (luta)', defence: 'Defesa (luta)', bodyB: 'Corpo B (interação)', testGrid: 'Testar a grade inteira', grid: 'Teste da grade', anatomy_credits: 'Créditos da anatomia' },
+  en: { group: 'Characters', name: 'Anatomical mannequin', category: 'Animation category', sequence: 'Animation', skill: 'Skill (punch speed)', skills: { untrained: 'Untrained', trained: 'Trained' }, groupOfBodies: 'Group of bodies', body: 'Body on the stage', hair: 'Hair', level: 'Body level', level_name: 'Level', levels: { skin: 'Skin', skin_translucent: 'Translucent skin', muscles: 'Muscles (and bones)', skeleton: 'Skeleton (bones)' }, speed: 'Speed', axes: 'Joint axes and limits', centre_of_mass: 'Centre of mass', support: 'Support polygon', trails: 'Hand and foot trails', grazing_side: 'Grazing light from the side', grazing_top: 'Grazing light from above', caption: 'Now', time: 'Sequence time', weapon: 'Weapon', hands: 'Hands', handed: 'Handedness', blow: 'Blow', right: 'Right-handed', left: 'Left-handed', oneHand: 'One hand', twoHands: 'Two hands', nothing: 'none (this animation has no tool)', bodyA: 'Body A (interaction)', attack: 'Attack (fight)', defence: 'Defence (fight)', bodyB: 'Body B (interaction)', testGrid: 'Test the whole grid', grid: 'Grid check', anatomy_credits: 'Anatomy credits' },
+  'pt-BR': { group: 'Personagens', name: 'Boneco anatômico', category: 'Categoria da animação', sequence: 'Animação', skill: 'Habilidade (velocidade do soco)', skills: { untrained: 'Sem treino', trained: 'Treinado' }, groupOfBodies: 'Grupo de corpos', body: 'Corpo no palco', hair: 'Cabelo', level: 'Nível do corpo', level_name: 'Nível', levels: { skin: 'Pele', skin_translucent: 'Pele translúcida', muscles: 'Músculos (e ossos)', skeleton: 'Esqueleto (ossos)' }, speed: 'Velocidade', axes: 'Eixos e limites das juntas', centre_of_mass: 'Centro de massa', support: 'Polígono de apoio', trails: 'Rastros de mãos e pés', grazing_side: 'Luz rasante pelo lado', grazing_top: 'Luz rasante de cima', caption: 'Agora', time: 'Tempo da sequência', weapon: 'Arma', hands: 'Mãos', handed: 'Lateralidade', blow: 'Golpe', right: 'Destro', left: 'Canhoto', oneHand: 'Uma mão', twoHands: 'Duas mãos', nothing: 'nenhuma (esta animação não usa ferramenta)', bodyA: 'Corpo A (interação)', attack: 'Ataque (luta)', defence: 'Defesa (luta)', bodyB: 'Corpo B (interação)', testGrid: 'Testar a grade inteira', grid: 'Teste da grade', anatomy_credits: 'Créditos da anatomia' },
 } as const
 
 export type MannequinTestOptions = {
@@ -93,7 +95,7 @@ export type MannequinTestModule = TestableModule & {
   arrange(ids: readonly MannequinBodyId[], spacing: number, labels?: boolean): void
   /** Puts the whole row back where the area laid it: every body shown at its own place, spaced by its reach, with its label. */
   resetRow(): void
-  /** Sets the body level (an index of `BODY_LEVELS`: skin, translucent skin, skeleton) on the stage and the row. */
+  /** Sets the body level (an index of `BODY_LEVELS`: skin, translucent skin, muscles, skeleton) on the stage and the row. */
   setLevel(level: number): void
   /** The ids of the body levels, in the slider's order. */
   readonly levelIds: readonly string[]
@@ -147,6 +149,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   let stage: Mannequin | null = null
   let stageSkeleton: pure.Skeleton | null = null
   let compiled: pure.CompiledSequence | null = null
+  /** The floor of the stage's animation: null stands the body on its soles, a ground volume puts the whole body on the floor (a ground clip: crouch, kneel, sit). */
+  let stageFloor: GroundFloor | null = null
+  let rowFloors: (GroundFloor | null)[] = []
   let caption = ''
   let label: THREE_NS.Sprite | null = null
   let row: Mannequin[] = []
@@ -196,7 +201,10 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   }
   // --- the animation catalogue: the category and the animation selectors read it; the demo sequences are one category of it -------------------------------
   const locale: 'en' | 'pt-BR' = options.locale === 'en' ? 'en' : 'pt-BR'
-  const sequencesOf = (skeleton: pure.Skeleton): readonly pure.BodyAnimation[] => pure.bodyAnimationsOf(skeleton, settings.skill)
+  const sequencesOf = (skeleton: pure.Skeleton): readonly pure.BodyAnimation[] => [...pure.bodyAnimationsOf(skeleton, settings.skill), ...pure.ground.groundAnimationsOf(skeleton)]
+  /** The ground volume of a body and the clip when the animation puts the whole body on the floor, else null (the soles). */
+  const floorOf = (skeleton: pure.Skeleton, animation: pure.BodyAnimation | pure.ground.GroundAnimation): GroundFloor | null =>
+    pure.ground.isGroundAnimation(animation) ? { volume: pure.ground.groundOf(skeleton).volume, animation } : null
   /** The catalogue as the selectors list it (the sweep of every joint is the same animation in every body: its keys come from the shared ranges). */
   const CATALOGUE = sequencesOf(skeletonOf(settings.body))
   const sequenceIds = CATALOGUE.map((animation) => animation.id)
@@ -351,6 +359,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   }
   const compileRow = (): void => {
     rowCompiled = rowSkeletons.map((skeleton) => pure.compileSequence(skeleton, animationById(skeleton, settings.sequence)))
+    rowFloors = rowSkeletons.map((skeleton, i) => floorOf(skeleton, rowCompiled[i]!.sequence as pure.BodyAnimation))
   }
 
   // --- the weapon in hand: the selectors list what the animation's blows use ------------------------------------------------------------------------------
@@ -458,6 +467,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     row = []
     rowSkeletons = []
     rowCompiled = []
+    rowFloors = []
     rowPoses = []
     rowPosed = []
     rowRest = []
@@ -511,6 +521,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     posed.value = pure.createPosedSkeleton(stageSkeleton)
     pose.value = pure.createPose(stageSkeleton)
     compiled = pure.compileSequence(stageSkeleton, animationById(stageSkeleton, settings.sequence))
+    stageFloor = floorOf(stageSkeleton, compiled.sequence as pure.BodyAnimation)
     compiledDuration = Math.max(1e-6, (compiled.sequence as pure.BodyAnimation).duration)
     settleTool()
     stageRig = holdRig(stageSkeleton, stage)
@@ -540,7 +551,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (!stage || !compiled || !pose.value || !posed.value || !stageSkeleton) return
     if (!settings.paused) settings.time += dt * settings.speed
     const { lids, label: words } = pure.sampleSequence(compiled, settings.time, pose.value)
-    pure.poseSkeleton(stageSkeleton, pose.value, posed.value)
+    pure.poseSkeleton(stageSkeleton, pose.value, posed.value, stageFloor === null)
+    if (stageFloor) pure.ground.placeGroundFrame(stageFloor.volume, stageFloor.animation, settings.time, posed.value)
     stageRig?.apply(pose.value, posed.value, stageRig.tool.motionOf(settings.blow) ?? null, share(settings.time))
     stage.apply(posed.value)
     stage.setEyelids(lids)
@@ -553,7 +565,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     for (let i = 0; i < row.length; i++) {
       const rowBody = row[i]!
       const rowLids = pure.samplePose(rowCompiled[i]!, settings.time, rowPoses[i]!)
-      pure.poseSkeleton(rowSkeletons[i]!, rowPoses[i]!, rowPosed[i]!)
+      pure.poseSkeleton(rowSkeletons[i]!, rowPoses[i]!, rowPosed[i]!, rowFloors[i] === null)
+      if (rowFloors[i]) pure.ground.placeGroundFrame(rowFloors[i]!.volume, rowFloors[i]!.animation, settings.time, rowPosed[i]!)
       rowRigs[i]?.apply(rowPoses[i]!, rowPosed[i]!, rowRigs[i]!.tool.motionOf(settings.blow) ?? null, share(settings.time))
       rowBody.apply(rowPosed[i]!)
       rowBody.setEyelids(rowLids)

@@ -10,7 +10,7 @@ type Names = Readonly<Record<'en' | 'pt-BR', string>>
  * The groups the catalogue sorts the body's animations into. Only the ones with animations show in a selector; the others are declared for the ports that come next
  * (hand uses, liquids, gestures, postures, interactions: `bugs-prints/.../animacoes/inventario.md`, PRs 2 to 5).
  */
-export type AnimationCategory = 'demo' | 'strikes' | 'melee' | 'tools' | 'firearms' | 'hand_uses' | 'liquids' | 'gestures' | 'locomotion' | 'postures' | 'interactions'
+export type AnimationCategory = 'demo' | 'strikes' | 'melee' | 'tools' | 'firearms' | 'hand_uses' | 'liquids' | 'gestures' | 'locomotion' | 'postures' | 'ground' | 'interactions'
 
 export const ANIMATION_CATEGORIES: Readonly<Record<AnimationCategory, Names>> = {
   demo: { en: 'Joint demonstrations', 'pt-BR': 'Demonstrações das juntas' },
@@ -23,6 +23,7 @@ export const ANIMATION_CATEGORIES: Readonly<Record<AnimationCategory, Names>> = 
   gestures: { en: 'Gestures', 'pt-BR': 'Gestos' },
   locomotion: { en: 'Locomotion', 'pt-BR': 'Locomoção' },
   postures: { en: 'Postures', 'pt-BR': 'Posturas' },
+  ground: { en: 'Ground', 'pt-BR': 'Chão' },
   interactions: { en: 'Interactions', 'pt-BR': 'Interações' },
 }
 
@@ -39,6 +40,8 @@ export type BodyAnimation = DemoSequence & {
   readonly captions?: Readonly<Record<string, Names>>
   readonly events: readonly AnimationEvent[]
   readonly source: string
+  /** What stands on the floor: the sole (the default, `poseSkeleton` stands the body on its feet) or the whole body (`ground.groundBody`: a body that kneels, sits or lies). */
+  readonly floor?: 'sole' | 'body'
 }
 
 type PortedClip = {

@@ -1,10 +1,12 @@
+import { plantStance, WALK_STANCE } from './stance'
+import type { Stance } from './stance'
 import type { Skeleton } from './skeleton'
 
 /**
  * Demo sequences for the anatomical mannequin (spec 027 T1.3c): pure data, joint-angle keyframes on the new skeleton, in degrees, `joint.axis` names as in `joints.json`.
  * An angle a key does not name is 0 (the reference pose). Both sides read the same numbers for the same movement (the right side is the mirror); opposite signs make an
  * asymmetric movement. These are DEMO keys to read the skeleton's movement, not the final animation: the run and walk cycles are hand-authored (feet alternate; the pelvis
- * height of each key, `rootOfLeg`, is baked so the lowest drawn foot point of the average adult male mannequin touches the floor at every key: demo data, not a gait model). Between keys and on other bodies `poseSkeleton` stands the body on its sole, so no frame puts a foot under the floor. Every key stays inside the ranges of `joints.json`: `tests/skeleton-demo-sequences.test.ts` poses every sequence and counts zero clamped angles.
+ * height is not keyed: `poseSkeleton` stands the body on its sole, so no frame puts a foot under the floor). Every key stays inside the ranges of `joints.json`: `tests/skeleton-demo-sequences.test.ts` poses every sequence and counts zero clamped angles.
  */
 export type SequenceKey = {
   /** Seconds from the start. The first key is at 0 and the last at `duration`. */
@@ -13,12 +15,18 @@ export type SequenceKey = {
   readonly angles: Readonly<Record<string, number>>
   /** Pelvis translation from the reference position, metres (default 0). */
   readonly root?: readonly [number, number, number]
-  /** Pelvis height above the reference position as a share of the hip height, added to `root` (the demo cycles use it to put the lowest foot point on the floor in any body). */
+  /** Pelvis height above the reference position as a share of the hip height, added to `root` (the ported strike clips carry it; the gait cycles do not: `poseSkeleton` stands the body on its sole). */
   readonly rootOfLeg?: number
   /** Eyelids, 0 open to 1 closed (default 0). */
   readonly lids?: number
   /** A caption that holds until the next key that has one. */
   readonly label?: string
+  /**
+   * An in-between key the body passes through without stopping. The keys between two stopping keys make one transition: its progress u eases (smoothstep) from the first to
+   * the last, the in-between keys stand at even steps of u (their `t` is the stopping key's plus the transition's length times u), and the pose runs through them on a
+   * Catmull-Rom curve: no stop and no kink at an in-between.
+   */
+  readonly through?: boolean
 }
 
 export type DemoSequence = {
@@ -26,6 +34,10 @@ export type DemoSequence = {
   readonly name: Readonly<Record<'en' | 'pt-BR', string>>
   readonly duration: number
   readonly keys: readonly SequenceKey[]
+  /** A gait cycle: the last key continues into the first, so the keys are joined by a periodic cubic (position and velocity continuous through every key and across the seam) instead of easing to rest at each key. */
+  readonly cyclic?: boolean
+  /** A walk: the supporting legs are planted at the pelvis path of `Stance` when the sequence is compiled for a body (`plantStance`). */
+  readonly stance?: Stance
 }
 
 const lr = (name: string, value: number, right = value): Record<string, number> => {
@@ -39,10 +51,24 @@ const fingers = (mcp: number, pip: number, dip: number): Record<string, number> 
   mix(...FINGERS.flatMap((f) => [lr(`${f}MCP.flexion`, mcp), lr(`${f}PIP.flexion`, pip), lr(`${f}DIP.flexion`, dip)]))
 const thumb = (cmcFlex: number, cmcAbd: number, mcp: number, ip: number): Record<string, number> =>
   mix(lr('thumbCMC.flexion', cmcFlex), lr('thumbCMC.abduction', cmcAbd), lr('thumbMCP.flexion', mcp), lr('thumbIP.flexion', ip))
-const sequence = (id: string, en: string, pt: string, keys: readonly SequenceKey[]): DemoSequence => ({ id, name: { en, 'pt-BR': pt }, duration: keys[keys.length - 1]!.t, keys })
+const sequence = (id: string, en: string, pt: string, keys: readonly SequenceKey[], cyclic = false, stance?: Stance): DemoSequence => ({ id, name: { en, 'pt-BR': pt }, duration: keys[keys.length - 1]!.t, keys, ...(cyclic ? { cyclic } : {}), ...(stance ? { stance } : {}) })
 
-/** A cycle of leg rows `[phase, hip, knee, ankle]` (left leg, phase 0..1, closed at 1), the right leg half a cycle later, arms against the legs; `toes` is the toes joint's extension at each of the 8 keys of the left foot (the right foot half a cycle later), `lift` is the pelvis height of the first four keys (the other four repeat them) as a share of the hip height. */
-const cycle = (id: string, en: string, pt: string, seconds: number, rows: readonly (readonly [number, number, number, number])[], arm: { swing: number; elbow: number }, trunk: { lean: number; twist: number }, lift: readonly [number, number, number, number], toes: readonly number[]): DemoSequence => {
+/** Keys per gait cycle: the sampling of the leg curves (22 ms at the walk's 1.1 s), fine enough that the periodic cubic between keys follows them. */
+const CYCLE_KEYS = 50
+
+/** The value at `phase` (0..1, wrapping) of the periodic cubic (Catmull-Rom) through `values` spread evenly over one cycle: continuous in value and slope through every point and across the seam. */
+const periodicAt = (values: readonly number[], phase: number): number => {
+  const n = values.length
+  const x = (((phase % 1) + 1) % 1) * n
+  const i = Math.floor(x)
+  const u = x - i
+  const at = (k: number): number => values[((k % n) + n) % n]!
+  const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)] as const
+  return p1 + 0.5 * u * (p2 - p0 + u * (2 * p0 - 5 * p1 + 4 * p2 - p3 + u * (3 * (p1 - p2) + p3 - p0)))
+}
+
+/** A cycle of leg rows `[phase, hip, knee, ankle]` (left leg, phase 0..1, closed at 1), the right leg half a cycle later, arms against the legs; `toes` is the toes joint's extension at 8 evenly spaced phases of the left foot (the right foot half a cycle later). Sampled at `CYCLE_KEYS` and joined by a periodic cubic (`cyclic`), never eased to rest at a key: a walker's joints do not stop 8 times per stride. */
+const cycle = (id: string, en: string, pt: string, seconds: number, rows: readonly (readonly [number, number, number, number])[], arm: { swing: number; elbow: number }, trunk: { lean: number; twist: number }, toes: readonly number[], stance?: Stance): DemoSequence => {
   const at = (phase: number, column: 1 | 2 | 3): number => {
     const p = ((phase % 1) + 1) % 1
     for (let i = 1; i < rows.length; i++) {
@@ -52,10 +78,9 @@ const cycle = (id: string, en: string, pt: string, seconds: number, rows: readon
     }
     return rows[rows.length - 1]![column]
   }
-  const steps = 8
   const keys: SequenceKey[] = []
-  for (let i = 0; i <= steps; i++) {
-    const p = i / steps
+  for (let i = 0; i <= CYCLE_KEYS; i++) {
+    const p = i / CYCLE_KEYS
     const hipL = at(p, 1)
     const hipR = at(p + 0.5, 1)
     const swingL = hipR / 30 // the left arm goes forward while the right leg does
@@ -66,30 +91,34 @@ const cycle = (id: string, en: string, pt: string, seconds: number, rows: readon
           lr('hip.flexion', hipL, hipR),
           lr('knee.flexion', at(p, 2), at(p + 0.5, 2)),
           lr('ankle.dorsiflexion', at(p, 3), at(p + 0.5, 3)),
-          lr('toes.extension', toes[i % 8]!, toes[(i + 4) % 8]!),
+          lr('toes.extension', periodicAt(toes, p), periodicAt(toes, p + 0.5)),
           lr('shoulder.flexion', arm.swing * swingL, arm.swing * (hipL / 30)),
           lr('elbow.flexion', arm.elbow),
           { 'pelvis.flexion': trunk.lean, 'thoracic.twist': -trunk.twist * Math.sin(p * 2 * Math.PI), 'pelvis.twist': trunk.twist * Math.sin(p * 2 * Math.PI) },
         ),
-        { rootOfLeg: lift[i % 4]!, ...(i === 0 ? { label: en } : {}) },
+        i === 0 ? { label: en } : {},
       ),
     )
   }
-  return sequence(id, en, pt, keys)
+  return sequence(id, en, pt, keys, true, stance)
 }
 
 // Foot: heel strike with the foot dorsiflexed and the toes a little up, flat foot, the shank rolling over the foot, heel-off and push-off with the toes extended so that they lie flat on
 // the floor while the rest of the foot rotates over them (the extension at each key is the one that makes the toes horizontal: 60 degrees at the walk's push-off, 64 in the run, inside
 // the joint's -45 to 70), toe-off with the ankle plantarflexed, then the toes come back to neutral in swing. Demo keys, solved on the average adult male.
-const WALK = cycle('walk', 'Walk cycle (demo keys)', 'Ciclo de caminhada (quadros de demonstração)', 1.1, [[0, 25, 5, 6], [0.15, 15, 15, -2], [0.4, 0, 5, 8], [0.5, -15, 20.5, -12], [0.62, -5, 55, -20], [0.8, 20, 35, 0], [0.92, 28, 10, 5], [1, 25, 5, 6]], { swing: 20, elbow: 20 }, { lean: 3, twist: 5 }, [-0.03483, -0.0122, 0.00295, -0.00307], [8, 0.3, 3, 0.5, 50.5, 60, 40, 8])
-const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de demonstração)', 0.7, [[0, 40, 20, 5], [0.12, 25, 35, -5], [0.35, -10, 20, -10], [0.5, -20, 70, -25], [0.65, 10, 115, -10], [0.82, 45, 80, 5], [0.92, 48, 35, 8], [1, 40, 20, 5]], { swing: 45, elbow: 90 }, { lean: 12, twist: 10 }, [-0.04544, 0.01314, -0.00186, -0.06378], [10, 27, 41, 64, 53, 25, 5, 5])
+const WALK = cycle('walk', 'Walk cycle (demo keys)', 'Ciclo de caminhada (quadros de demonstração)', 1.1, [[0, 28, 5, 6], [0.1, 28, 17, -4], [0.15, 25, 17, -2], [0.4, 0, 5, 8], [0.5, -15, 20.5, -12], [0.6, -7, 40, -18], [0.72, 9, 57, -10], [0.8, 20, 40, -2], [0.92, 28, 10, 5], [1, 28, 5, 6]], { swing: 20, elbow: 20 }, { lean: 3, twist: 5 }, [8, 0.3, 3, 0.5, 50.5, 60, 40, 8], WALK_STANCE)
+const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de demonstração)', 0.7, [[0, 40, 20, 5], [0.12, 25, 35, -5], [0.35, -10, 20, -10], [0.5, -20, 70, -25], [0.65, 10, 115, -10], [0.82, 45, 80, 5], [0.92, 48, 35, 8], [1, 40, 20, 5]], { swing: 45, elbow: 90 }, { lean: 12, twist: 10 }, [10, 27, 41, 64, 53, 25, 5, 5])
 
 /** The same sequence with the arms held out by `degrees` of shoulder abduction (a key that sets its own abduction keeps it): the legs, the hips or the trunk move through where the arms hang. */
 const armsOut = (source: DemoSequence, degrees: number): DemoSequence => ({ ...source, keys: source.keys.map((k) => ({ ...k, angles: { ...lr('shoulder.abduction', degrees), ...k.angles } })) })
 
 const REST = {}
-// arms straight (elbow 0) and pointing at the toes: the trunk folds 130 degrees in all (pelvis 80, lumbar 30, thoracic 20), the arms swing 115 forward against it, the fingertips end within 6 cm of the toe tips (tests/skeleton-demo-sequences.test.ts)
-const toeTouch = mix({ 'pelvis.flexion': 80, 'lumbar.flexion': 30, 'thoracic.flexion': 20, 'neck.flexion': 20 }, lr('hip.flexion', 80), lr('shoulder.flexion', 115), lr('elbow.flexion', 0))
+// arms straight (elbow 0) and pointing at the toes: the trunk folds 130 degrees in all (pelvis 80, lumbar 30, thoracic 20; at T12 that is 110, Esola et al. 1996, Spine 21(1):71-78, measured
+// 111 = hip 69.4 + lumbar 41.6 at full forward bending: the total agrees, the split does not and stays as it is because the groin guard reads the hip), the arms swing 115 forward against it and
+// the shoulder girdles follow the humeral flexion rhythm of Ludewig et al. 2009 (J Bone Joint Surg Am 91(2):378-389, Fig. 5-A, flexion curve read from its first sample at 15 to 115 degrees of
+// humerothoracic elevation): the clavicle retracts 10 and elevates 4.5 at the sternoclavicular joint. Reach: tests/skeleton-demo-sequences.test.ts holds the fingertip against the
+// fingertip-to-floor norm of Tveter et al. 2014 (the fingertips of an adult under 50 reach the floor), with the gap the clip still leaves pinned there
+const toeTouch = mix({ 'pelvis.flexion': 80, 'lumbar.flexion': 30, 'thoracic.flexion': 20, 'neck.flexion': 20 }, lr('hip.flexion', 80), lr('clavicle.protraction', -10), lr('clavicle.elevation', 4.5), lr('shoulder.flexion', 115), lr('elbow.flexion', 0))
 
 export const DEMO_SEQUENCES: readonly DemoSequence[] = [
   sequence('fingers_open_close', 'Fingers: open and close', 'Dedos: abrir e fechar', [key(0, fingers(-25, 0, 0), { label: 'open' }), key(1.2, mix(fingers(80, 90, 65), thumb(25, 0, 45, 70)), { label: 'close' }), key(2.4, fingers(-25, 0, 0))]),
@@ -218,6 +247,10 @@ export type CompiledSequence = {
   /** One dense pose per key. */
   readonly poses: readonly Float64Array[]
   readonly lids: Float64Array
+  /** 1 where the body passes through the key (`through`, an in-between), 0 where it stops. */
+  readonly through: Uint8Array
+  /** For a cyclic sequence, the slope of every pose slot at each key (per second): the central difference of its neighbours, the seam wrapping round. */
+  readonly slopes?: readonly Float64Array[]
 }
 
 /** Resolves the `joint.axis` names to pose slots once; throws on a name the skeleton does not have. */
@@ -235,7 +268,25 @@ export const compileSequence = (skeleton: Skeleton, source: DemoSequence): Compi
     if (k.rootOfLeg) pose[1] = pose[1]! + k.rootOfLeg * skeleton.measures.hipHeight
     return pose
   })
-  return { sequence: source, times: Float64Array.from(source.keys.map((k) => k.t)), poses, lids: Float64Array.from(source.keys.map((k) => k.lids ?? 0)) }
+  const times = Float64Array.from(source.keys.map((k) => k.t))
+  if (source.stance) plantStance(skeleton, source.stance, Array.from(times, (t) => t / source.duration), poses)
+  const last = poses.length - 1
+  const slopes = source.cyclic
+    ? poses.map((pose, i) => {
+        // the last key is the first again: the key before the first is the one before the last, a duration earlier, and the one after the last is the second
+        const before = i === 0 ? poses[last - 1]! : poses[i - 1]!
+        const after = i === last ? poses[1]! : poses[i + 1]!
+        const hBefore = i === 0 ? source.duration - times[last - 1]! : times[i]! - times[i - 1]!
+        const hAfter = i === last ? times[1]! : times[i + 1]! - times[i]!
+        // the Fritsch-Butland slope (as `monotone`): the harmonic mean of the two secants, zero at a turning point, so no angle goes past the keys that bound it
+        return pose.map((value, k) => {
+          const left = (value - before[k]!) / hBefore
+          const right = (after[k]! - value) / hAfter
+          return left * right <= 0 ? 0 : (3 * (hBefore + hAfter)) / ((2 * hAfter + hBefore) / left + (hAfter + 2 * hBefore) / right)
+        })
+      })
+    : undefined
+  return { sequence: source, times, poses, lids: Float64Array.from(source.keys.map((k) => k.lids ?? 0)), through: Uint8Array.from(source.keys.map((k) => (k.through ? 1 : 0))), ...(slopes ? { slopes } : {}) }
 }
 
 /** The caption at time `t` (the last labelled key at or before it), allocation-free. */
@@ -249,19 +300,79 @@ const labelAt = (source: DemoSequence, t: number): string => {
 }
 
 /** Writes the pose at `t` seconds (smoothstep between keys, looping) into `pose` and returns the eyelids; allocates nothing, so every body of a row can play every frame. */
+/** The tangent at a key between the steps `d0` (into it) and `d1` (out of it), per step: zero where they turn back, their mean otherwise, at most three times either. */
+const monotone = (d0: number, d1: number): number => {
+  if (d0 * d1 <= 0) return 0
+  const m = (d0 + d1) / 2
+  const limit = 3 * Math.min(Math.abs(d0), Math.abs(d1))
+  return Math.abs(m) > limit ? Math.sign(m) * limit : m
+}
+
 export const samplePose = (compiled: CompiledSequence, t: number, pose: Float64Array): number => {
-  const { times, poses, lids } = compiled
+  const { times, poses, lids, through } = compiled
   const last = times.length - 1
-  const time = ((t % times[last]!) + times[last]!) % times[last]!
+  let time = ((t % times[last]!) + times[last]!) % times[last]!
   let i = 1
   while (i < last && time > times[i]!) i++
-  const span = times[i]! - times[i - 1]!
-  const u = span > 0 ? (time - times[i - 1]!) / span : 1
-  const s = u * u * (3 - 2 * u)
+  const { slopes } = compiled
+  if (slopes) {
+    // a cyclic sequence: cubic Hermite through the keys with the slopes of `compileSequence`, no stop at a key, no step at the seam
+    const span = times[i]! - times[i - 1]!
+    const u = span > 0 ? (time - times[i - 1]!) / span : 1
+    const u2 = u * u
+    const u3 = u2 * u
+    const h00 = 2 * u3 - 3 * u2 + 1
+    const h10 = u3 - 2 * u2 + u
+    const h01 = -2 * u3 + 3 * u2
+    const h11 = u3 - u2
+    const a = poses[i - 1]!
+    const b = poses[i]!
+    const ma = slopes[i - 1]!
+    const mb = slopes[i]!
+    for (let k = 0; k < pose.length; k++) pose[k] = h00 * a[k]! + h10 * span * ma[k]! + h01 * b[k]! + h11 * span * mb[k]!
+    const s = u * u * (3 - 2 * u)
+    return lids[i - 1]! + (lids[i]! - lids[i - 1]!) * s
+  }
+  if (through[i - 1] !== 1 && through[i] !== 1) {
+    // between two stopping keys: smoothstep
+    const span = times[i]! - times[i - 1]!
+    const u = span > 0 ? (time - times[i - 1]!) / span : 1
+    const s = u * u * (3 - 2 * u)
+    const a = poses[i - 1]!
+    const b = poses[i]!
+    for (let k = 0; k < pose.length; k++) pose[k] = a[k]! + (b[k]! - a[k]!) * s
+    return lids[i - 1]! + (lids[i]! - lids[i - 1]!) * s
+  }
+  // inside a transition with in-betweens: its progress eases over the whole of it, and the pose runs through the in-betweens (even in progress) on a Catmull-Rom curve
+  let first = i - 1
+  while (first > 0 && through[first] === 1) first--
+  let end = i
+  while (end < last && through[end] === 1) end++
+  const span = times[end]! - times[first]!
+  const tau = span > 0 ? (time - times[first]!) / span : 1
+  time = times[first]! + span * tau * tau * (3 - 2 * tau)
+  i = first + 1
+  while (i < end && time > times[i]!) i++
+  const step = times[i]! - times[i - 1]!
+  const v = step > 0 ? (time - times[i - 1]!) / step : 1
+  const v2 = v * v
+  const h00 = 2 * v2 * v - 3 * v2 + 1
+  const h10 = v2 * v - 2 * v2 + v
+  const h01 = -2 * v2 * v + 3 * v2
+  const h11 = v2 * v - v2
   const a = poses[i - 1]!
   const b = poses[i]!
-  for (let k = 0; k < pose.length; k++) pose[k] = a[k]! + (b[k]! - a[k]!) * s
-  return lids[i - 1]! + (lids[i]! - lids[i - 1]!) * s
+  // the tangents (per step), monotone (Fritsch and Carlson): the mean of the steps on both sides, zero where the value turns back, at most three times either step; one-sided
+  // at the ends of the transition. The curve never passes a key's value, so it stays inside the ranges the keys are in
+  const before = i - 1 > first ? poses[i - 2]! : null
+  const after = i < end ? poses[i + 1]! : null
+  for (let k = 0; k < pose.length; k++) {
+    const d = b[k]! - a[k]!
+    const ma = before ? monotone(a[k]! - before[k]!, d) : d
+    const mb = after ? monotone(d, after[k]! - b[k]!) : d
+    pose[k] = h00 * a[k]! + h10 * ma + h01 * b[k]! + h11 * mb
+  }
+  return lids[i - 1]! + (lids[i]! - lids[i - 1]!) * v
 }
 
 /** Writes the pose at `t` seconds (as `samplePose`) and returns the eyelids and the caption. */

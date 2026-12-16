@@ -13,17 +13,18 @@ const stubRenderer = (): THREE.WebGLRenderer => {
 }
 
 /**
- * The levels of the body (spec 027, niveis-musculos-orgaos.md): skin, translucent skin, skeleton, and the bench's slider that walks them. What each level shows of the anatomy is in
- * anatomy-skeleton.test.ts.
+ * The levels of the body (spec 027, niveis-musculos-orgaos.md): skin, translucent skin, muscles, skeleton, and the bench's slider that walks them. What each level shows of the
+ * anatomy is in anatomy-skeleton.test.ts and anatomy-muscles.test.ts.
  */
 describe('body levels', () => {
-  it('are skin, translucent skin and skeleton, from opaque to bare', () => {
-    expect(BODY_LEVELS.map((level) => level.id)).toEqual(['skin', 'skin_translucent', 'skeleton'])
+  it('are skin, translucent skin, muscles and skeleton, from opaque to bare', () => {
+    expect(BODY_LEVELS.map((level) => level.id)).toEqual(['skin', 'skin_translucent', 'muscles', 'skeleton'])
     const opacities = BODY_LEVELS.map((level) => level.skin)
     expect(opacities).toEqual([...opacities].sort((a, b) => b - a))
     expect(opacities[0]).toBe(1)
     expect(opacities.at(-1)).toBe(0)
-    expect(BODY_LEVELS.map((level) => level.bones)).toEqual([false, true, true])
+    expect(BODY_LEVELS.map((level) => level.bones)).toEqual([false, true, true, true])
+    expect(BODY_LEVELS.map((level) => level.muscles)).toEqual([false, false, true, false])
   })
 
   it('the bench slider walks them in order, on the stage and on the row', () => {
@@ -40,7 +41,7 @@ describe('body levels', () => {
     room.bench()!.set('level', 0)
     module.select('run')
     expect(module.stage!.level, 'a rebuilt stage keeps the level').toBe('skin')
-    room.bench()!.set('level', 2)
+    room.bench()!.set('level', ids.indexOf('skeleton'))
     module.setBody('thin_f')
     expect(module.stage!.level, 'a rebuilt stage keeps the level').toBe('skeleton')
     expect(control).toMatchObject({ kind: 'number', min: 0, max: BODY_LEVELS.length - 1, step: 1, default: 0 })

@@ -46,7 +46,7 @@ export type Mannequin = {
   setEyelids(closed: number): void
   setHair(style: HairStyle): void
   setLayers(flags: Partial<ReadingLayers>): void
-  /** The level of the body drawn (`BODY_LEVELS`): the skin, the skin see-through over the bones, the bones alone. The anatomy is loaded and built the first time a level shows it. */
+  /** The level of the body drawn (`BODY_LEVELS`): the skin, the skin see-through over the bones, the muscles over the bones, the bones alone. The anatomy is loaded and built the first time a level shows it. */
   setLevel(id: string): void
   readonly level: string
   /** Resolves when what the current level shows is built (the anatomy asset loads on first use). */
@@ -155,9 +155,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
    * A limb: rings through its stations (joint to joint, hanging along the joint's end offset: the ring centres lean with it, so an arm at rest abduction ends on its elbow), from
    * `fromGap` to `length - toGap`. Each section is read in the part's own frame (`extentsOf`): x across the body, z front-back. With `calf` the front of the limb stays a straight
    * line from the first to the last station and the swelling in between goes behind it (a shank: the calf is behind the shin). A section's `medial` moves its centre towards the
-   * midline. With `junction` the limb starts at its first station (a thigh's rings from the crotch down, for the lower trunk).
+   * midline. With `junction` the limb starts at its first station (a thigh's rings from the crotch down, for the lower trunk). `medialAt` (distance from the joint, breadth there),
+   * when given, is the centre's offset toward the midline all along instead of the stations' `medial`.
    */
-  const limbRings = (i: number, part: pure.SectionPart, sections: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, name: string, length: number, fromGap: number, toGap: number, calf = false, junction = false): Ring[] => {
+  const limbRings = (i: number, part: pure.SectionPart, sections: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, name: string, length: number, fromGap: number, toGap: number, calf = false, junction = false, medialAt?: (d: number, breadth: number) => number): Ring[] => {
     const lean = -end(i)[0] / end(i)[1]
     const toMidline = -Math.sign(reference[i * 3]!)
     const stations: Station[] = (['proximal', 'mid', 'distal'] as const).map((id) => ({ d: sections[id].at * length, breadth: sections[id].breadth, depth: sections[id].depth, shape: sections[id].shape, id: `${name}.${id}` }))
@@ -174,7 +175,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const t = Math.min(1, Math.max(0, (d - ds[0]!) / (ds[2]! - ds[0]!)))
       return (a!.z + (b!.z - a!.z) * t) / 2
     }
-    return samplesBetween(from, to, ds, SUB).map((d) => ({ y: -d, breadth: fx(d), depth: fz(d), shape: fs(d), cx: lean * d + toMidline * fm(d), cz: calf ? frontAt(d) - fz(d) / 2 : 0, station: stations.find((s) => Math.abs(s.d - d) < 1e-9)?.id }))
+    return samplesBetween(from, to, ds, SUB).map((d) => ({ y: -d, breadth: fx(d), depth: fz(d), shape: fs(d), cx: lean * d + toMidline * (medialAt ? medialAt(d, fx(d)) : fm(d)), cz: calf ? frontAt(d) - fz(d) / 2 : 0, station: stations.find((s) => Math.abs(s.d - d) < 1e-9)?.id }))
   }
   const limb = (node: THREE_NS.Object3D, i: number, part: pure.SectionPart, sections: Readonly<Record<pure.LimbStationId, pure.LimbSection>>, name: string, length: number, fromGap: number, toGap: number, calf = false): void => {
     kit.skin(node, limbRings(i, part, sections, name, length, fromGap, toGap, calf), 'body', { name: `skin:${name}` })
@@ -668,7 +669,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         // radius above it), so the joint is inside the arm in every pose and the arm's top meets the trunk's shoulder. A ball in a gap under a flat top left the head and the
         // space round it outside the skin: a loose ball and a band between the arm and the trunk (tests/mannequin-shoulder.test.ts)
         const head = sized('shoulder', S.upperArm.proximal) / 2
-        const rings = limbRings(i, 'upperArm', S.upperArm, 'upperArm', m.upperArm, 0, gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)))
+        // the arm's soft tissue lies lateral of the joint line by its measured share of the breadth (pure.upperArmLateralOf, the same the rest abduction reads); above the
+        // first station the arm closes into the dome about the joint, centred on it at the joint's level
+        const first = S.upperArm.proximal.at * m.upperArm
+        const lateralAt = (d: number, breadth: number): number => -pure.upperArmLateralOf(Math.max(d, first) / m.upperArm) * breadth * Math.min(1, d / first)
+        const rings = limbRings(i, 'upperArm', S.upperArm, 'upperArm', m.upperArm, 0, gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)), false, false, lateralAt)
         const level = rings[0]!
         const dome = Array.from({ length: SHOULDER_DOME_STEPS }, (_, k): Ring => {
           const a = ((SHOULDER_DOME_STEPS - k) / SHOULDER_DOME_STEPS) * (Math.PI / 2)
