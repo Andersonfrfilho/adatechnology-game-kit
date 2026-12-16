@@ -67,6 +67,7 @@ const abducted = (degrees: number, side: number, pivot: { readonly x: number; re
 }
 
 const ARM_CHAIN = /^(elbow|forearm|wrist)$/
+const FOREARM_AXES = /^(elbow|forearm)$/
 const HAND_CHAIN = /^(thumb(CMC|MCP|IP)|(index|middle|ring|little)(MCP|PIP|DIP))$/
 
 const LEG_CHAIN = /^(knee|ankle)$/
@@ -74,7 +75,7 @@ const LEG_CHAIN = /^(knee|ankle)$/
 const referenceOf = (def: JointDef, m: BodyMeasures): Vec => {
   const hanging = hangingReferenceOf(def, m)
   const side = def.side === 'R' ? -1 : 1
-  const arm = (h: Vec): Vec => abducted(m.armRestAbduction, side, { x: m.shoulderJointSpacing / 2, y: m.shoulderHeight }, ...h)
+  const arm = (h: Vec): Vec => abducted(m.armRestAbduction, side, { x: m.shoulderJointSpacing / 2, y: m.shoulderJointHeight }, ...h)
   if (ARM_CHAIN.test(def.base)) return arm(hanging)
   if (HAND_CHAIN.test(def.base)) {
     // the hand hangs straight down from the wrist (the wrist rests in ulnar deviation by the arm's tilt), so the fingers bend in the sagittal plane of the world frames
@@ -99,7 +100,7 @@ const hangingReferenceOf = (def: JointDef, m: BodyMeasures): Vec => {
   const H = m.stature
   const hl = m.handLength
   const sx = (m.shoulderJointSpacing / 2) * s
-  const wristY = m.shoulderHeight - m.upperArm - m.forearm
+  const wristY = m.shoulderJointHeight - m.upperArm - m.forearm
   const hx = (m.hipJointSpacing / 2) * s
   const hand = m.sections.hand
   const finger = /^(index|middle|ring|little)(MCP|PIP|DIP)$/.exec(def.base)
@@ -136,10 +137,10 @@ const hangingReferenceOf = (def: JointDef, m: BodyMeasures): Vec => {
     case 'clavicle':
       return [e.claviclePivot.halfWidth * H * s, m.cervicaleHeight - e.claviclePivot.dropFromC7 * H, e.claviclePivot.forward * H]
     case 'shoulder':
-      return [sx, m.shoulderHeight, 0]
+      return [sx, m.shoulderJointHeight, 0]
     case 'elbow':
     case 'forearm':
-      return [sx, m.shoulderHeight - m.upperArm, 0]
+      return [sx, m.shoulderJointHeight - m.upperArm, 0]
     case 'wrist':
       return [sx, wristY, 0]
     case 'thumbCMC':
@@ -270,8 +271,12 @@ export const buildSkeleton = (measures: BodyMeasures): Skeleton => {
     slot[i] = next
     slotCount[i] = def.axes.length
     next += def.axes.length
+    // the elbow's hinge and the forearm's twist turn with the arm's rest abduction, as the forearm they move does (`referenceOf`): the forearm twists about its own line,
+    // not about the vertical (the wrist's axes stay in the frame of the hand, which hangs straight down)
+    const tilt = FOREARM_AXES.test(def.base) ? ((measures.armRestAbduction * Math.PI) / 180) * (def.side === 'R' ? -1 : 1) : 0
     def.axes.forEach((a, k) => {
-      axis.set(a.axis, i * 9 + k * 3)
+      const [ax, ay, az] = a.axis
+      axis.set([ax * Math.cos(tilt) - ay * Math.sin(tilt), ax * Math.sin(tilt) + ay * Math.cos(tilt), az], i * 9 + k * 3)
       min[i * 3 + k] = a.min.deg
       max[i * 3 + k] = a.max.deg
     })

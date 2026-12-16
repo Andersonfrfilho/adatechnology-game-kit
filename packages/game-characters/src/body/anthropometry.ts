@@ -44,6 +44,24 @@ export type BodyTable = {
     readonly lipProtrusion: { readonly source: string; readonly reason: string; readonly upper: readonly number[]; readonly lower: readonly number[] }
     readonly eyeAxialLength: { readonly sources: readonly string[]; readonly reason: string; readonly ages: readonly number[]; readonly mm: readonly number[] }
   }
+  /**
+   * The upper arm measured on one body (BodyParts3D, BP3D): the skin's lateral and medial distance from the joint line (glenohumeral centre to elbow centre) at shares `t` of it,
+   * over the same length; the glenohumeral centre under the skin of the acromion and the elbow centre over the radiale, over the same length.
+   */
+  readonly armSections: {
+    readonly source: string
+    readonly measured: boolean
+    readonly def: string
+    readonly script: string
+    readonly jointBelowAcromionOfUpperArm: number
+    readonly elbowAboveRadialeOfUpperArm: number
+    readonly medialLayerOfUpperArm: number
+    readonly t: readonly number[]
+    readonly lateral: readonly number[]
+    readonly medial: readonly number[]
+    readonly medialFromSkin: readonly boolean[]
+    readonly shaftLateral: readonly number[]
+  }
   readonly muscle: { readonly male: Readonly<Record<string, number>>; readonly female: Readonly<Record<string, number>>; readonly massOfBmi: Readonly<Record<'male' | 'female', number>> }
 }
 

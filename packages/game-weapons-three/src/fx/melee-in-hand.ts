@@ -193,7 +193,9 @@ export function createMeleeInHand(options: MeleeInHandOptions): MeleeInHand {
   const keepInReach = (body: HoldFrame, other: HoldFrame | null): void => {
     const reach = TOOL_REACH * reachScale(body)
     hand.updateMatrixWorld(true)
-    shoulderA.set(body.position[0], body.position[1], body.position[2])
+    // the reach is measured from the shoulder joint, the pocket the grips are placed from is over it (`HoldFrame.joint`)
+    const from = body.joint ?? body.position
+    shoulderA.set(from[0], from[1], from[2])
     if (!support || !other) {
       pull(gripOf(working, v), shoulderA, reach)
       return
