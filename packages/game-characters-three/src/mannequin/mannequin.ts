@@ -97,9 +97,13 @@ const NAPE_AT = 0.22
 const NAPE_ENDS = 0.17
 const NAPE_SAMPLES = 12
 const NAPE_FROM_SIDE = 0.5
-/** Under the jaw line the neck goes to the head's jaw over this height under the chin plate (`neckSection`, a drawing choice); the jaw's angle is taken at least this far ahead of the head joint (`gonionAngle`). */
+/** Under the jaw line the neck goes to the head's jaw over this height under the chin plate (`neckSection`, a drawing choice). */
 const JAW_TUCK = 0.015
-const JAW_ANGLE_AHEAD = 0.005
+/**
+ * The neck's skin goes with the head (`followHead`) whole from the chin plate up, and less and less down the throat over this share of the way from the chin plate to the sternal
+ * notch, as the skin under the jaw does on a person (a drawing ratio: the skin of the upper neck is drawn by the head's turn, the lower by the neck's).
+ */
+const HEAD_FOLLOW_SHARE = 0.5
 /** The neck's rings inside the head stay this far inside its surface: CLAUDE.md §13, two surfaces at least 2 mm apart (nearer, the depth buffer cannot tell them apart). */
 const NECK_IN_HEAD_CLEARANCE = 0.002
 /** A point of a ring drawn into the head (`insideHead`) eases its neighbours in over this many vertices each side, so the drawn-in outline has no single-vertex spike. */
@@ -455,9 +459,20 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     }
     return side
   })()
-  /** The angle of the jaw (gonion) about the head joint's vertical, and the jaw line's height there: the chin plate straight ahead rising to the mouth's height at the jaw's angle. */
-  const gonionAngle = Math.atan2(S.head.face.mandibular / 2, Math.max(jawHinge[2], JAW_ANGLE_AHEAD))
-  const jawLineAt = (x: number, z: number): number => face.bottom + (face.yMouth - face.bottom) * Math.min(1, Math.abs(Math.atan2(x, z)) / gonionAngle)
+  /**
+   * The jaw line's height in the head joint's frame along (x, z) from its vertical: the mandible's lower border measured on BodyParts3D, from the menton round to the gonion and
+   * up the ramus, on this body's landmarks (`pure.jawLineOf`), linearly between its points by their angle about the vertical and held past either end. Before, it was the chin
+   * plate rising straight to the mouth's height at an unsourced gonion.
+   */
+  const jawLine = pure.jawLineOf(m).border
+  const jawLineAngles = jawLine.map(([x, , z]) => Math.atan2(x, z))
+  const jawLineAt = (x: number, z: number): number => {
+    const a = Math.atan2(Math.abs(x), z)
+    if (a <= jawLineAngles[0]!) return jawLine[0]![1]
+    for (let k = 1; k < jawLine.length; k++)
+      if (a <= jawLineAngles[k]!) return jawLine[k - 1]![1] + ((jawLine[k]![1] - jawLine[k - 1]![1]) * (a - jawLineAngles[k - 1]!)) / (jawLineAngles[k]! - jawLineAngles[k - 1]!)
+    return jawLine[jawLine.length - 1]![1]
+  }
   /**
    * The skull's reach behind the neck's axis along `a` at `y` over the neck-base joint (the head joint's frame, held at `NAPE_AT` of the head's height under the joint, the
    * occiput's lower round): the farthest point of the drawn head along the ray, 0 where the axis is outside it.
@@ -567,11 +582,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   }
   /**
    * A piece under the head never stands beside the face (owner's print 45: the mouth sank into the neck, no jaw line). The neck went up whole to the skull base and the
-   * trunk's top rings rose level all round to the mouth: wider than the lower face, both stood beside it from the chin up. Above the chin plate every point of such a ring that comes
-   * in front of the head joint is
-   * drawn in towards the head joint's vertical until it lies the §13 clearance inside the head's section, for every turn of the head in `turns` (the head's frame is the piece's
-   * frame moved to the head joint at `head` and turned back by the turn). A ring below the chin plate is left whole: the chin bending down over it presses into the neck's
-   * front (the soft tissue under the chin), and hollowing the throat for it bared the neck's joint ball.
+   * trunk's top rings rose level all round to the mouth: wider than the lower face, both stood beside it from the chin up. Above the jaw line (`jawLineAt`, the mandible's lower
+   * border) every point of such a ring that comes in front of the head joint is drawn in towards the head joint's vertical until it lies the §13 clearance inside the head's
+   * section, for every turn of the head in `turns` (the head's frame is the piece's frame moved to the head joint at `head` and turned back by the turn). Under the jaw line the
+   * skin is left whole: it goes on up under the jaw as on a person (the submandibular skin), and a ring below the chin plate is left whole: the chin bending down over it presses
+   * into the neck's front (the soft tissue under the chin), and hollowing the throat for it bared the neck's joint ball.
    */
   const insideHead = (r: Ring, head: V3, turns: readonly THREE_NS.Quaternion[], segments: number): Ring => {
     // a measured section (a ring with a station) keeps its measure
@@ -582,7 +597,12 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       turns.every((turn) => {
         pointInHead.set(x - head[0], r.y - head[1], z - head[2]).applyQuaternion(unturn.copy(turn).invert())
         // behind the head joint is the nape, which meets the skull by its own sweep (`neckField`): only what comes in front of it, under the face, is held to the head
-        return pointInHead.z <= 0 || pointInHead.y <= face.bottom || face.contains(pointInHead.y, pointInHead.x, pointInHead.z, NECK_IN_HEAD_CLEARANCE)
+        // and never in front of the face's middle profile (the nose and the lips stand out of it): a ring inside the nose stood out of the head without it
+        return (
+          pointInHead.z <= 0 ||
+          pointInHead.y <= jawLineAt(pointInHead.x, pointInHead.z) ||
+          (face.contains(pointInHead.y, pointInHead.x, pointInHead.z, NECK_IN_HEAD_CLEARANCE) && pointInHead.z <= face.front(pointInHead.y) - NECK_IN_HEAD_CLEARANCE)
+        )
       })
     const points = Array.from({ length: segments }, (_, k) => r.outline?.[k] ?? ringPoint(r, (k / segments) * Math.PI * 2))
     // each point's share of its distance from the head joint's vertical that it keeps
@@ -612,33 +632,13 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   }
   const pointInHead = new THREE.Vector3()
   const unturn = new THREE.Quaternion()
-  /**
-   * The head's turns relative to the frame of joint `from` at every corner of the given axes (each at its min, 0 and max, every combination), from the skeleton's own posing:
-   * the neck's rings take every corner of the head joint, the trunk's the head's turns about the neck (the twist of the neck and of the head; bending the neck forward brings
-   * the chin down to the trunk's top, a contact this does not take away).
-   */
-  const headTurns = (from: string, axes: readonly (readonly [string, string])[]): THREE_NS.Quaternion[] => {
-    const pose = pure.createPose(skeleton)
-    const posedHere = pure.createPosedSkeleton(skeleton)
-    const fromI = index.get(from)!
-    const slots = axes.map(([joint, name]) => {
-      const j = index.get(joint)!
-      const n = defs[j]!.axes.findIndex((a) => a.name === name)
-      return { slot: skeleton.slot[j]! + n, min: defs[j]!.axes[n]!.min.deg, max: defs[j]!.axes[n]!.max.deg }
-    })
-    const corners = slots.reduce<number[][]>((all, axis) => all.flatMap((values) => [axis.min, 0, axis.max].map((deg) => [...values, deg])), [[]])
-    return corners.map((corner) => {
-      pose.fill(0)
-      corner.forEach((deg, n) => (pose[slots[n]!.slot] = deg))
-      pure.poseSkeleton(skeleton, pose, posedHere)
-      const base = new THREE.Quaternion().fromArray(posedHere.orientation, fromI * 4)
-      return base.invert().multiply(new THREE.Quaternion().fromArray(posedHere.orientation, headI * 4))
-    })
-  }
-  const headRange = headTurns('neck', defs[headI]!.axes.map((a) => ['head', a.name] as const))
-  const headTwists = headTurns('thoracic', [['neck', 'twist'], ['head', 'twist']])
+  /** The skin of the neck's top and of the trunk's top over it goes with the head (`followHead`, `joinNeck`), so their rings are fitted inside the head at rest only. */
+  const headAtRest = [new THREE.Quaternion()]
   const headFromNeck: V3 = [reference[headI * 3]! - reference[neckI * 3]!, neckTop, reference[headI * 3 + 2]! - reference[neckI * 3 + 2]!]
   const fromChin = neckTop + face.bottom
+  /** The share of the head's turn the skin takes at `y` over the neck-base joint: whole from the chin plate up, none `HEAD_FOLLOW_SHARE` of the way down to the sternal notch. */
+  const followFrom = fromChin - HEAD_FOLLOW_SHARE * (fromChin + neckDrop)
+  const headShareAt = (y: number): number => smooth((y - followFrom) / (fromChin - followFrom))
   const thyroid = S.head.face.thyroid
   const reliefY = fromChin - (fromChin + neckDrop) / 3
   const reliefHeight = thyroid.height * 0.85
@@ -659,7 +659,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         return [x, z + bump]
       }),
     }
-    const fitted = insideHead(shaped, headFromNeck, headRange, RING_SEGMENTS)
+    const fitted = insideHead(shaped, headFromNeck, headAtRest, RING_SEGMENTS)
     return { ...fitted, outline: fitted.outline ?? Array.from({ length: RING_SEGMENTS }, (_, k) => ringPoint(fitted, (k / RING_SEGMENTS) * Math.PI * 2)) }
   }
   const seatNeckRings = seatHeights.map(fittedNeckRing)
@@ -847,11 +847,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           return { ...joined[joined.length - 1]!, y, outline: quarterOutline({ y, breadth: 0, depth: 0, outline }, segments), station: undefined }
         }
         const curved = joined.map((ring, r) => (r > from ? curveRing(ring.y) : ring))
-        const fittedTrunk = curved.map((ring) => insideHead(ring, headFromHere, headTwists, segments))
+        const fittedTrunk = curved.map((ring) => insideHead(ring, headFromHere, headAtRest, segments))
         // Use one open boundary for the trunk and neck. The two lofts share its vertices, so there is no rim or strip where the old surfaces overlapped.
         for (const neck of seatNeckRings) {
           const y = last.y + neck.y
-          fittedTrunk.push(neck === seamRing ? { ...neck, y, outline: quarterOutline(neck, segments).map(([x, z]): [number, number] => [x + neckHere[0], z + neckHere[2]]) } : insideHead(curveRing(y), headFromHere, headTwists, segments))
+          fittedTrunk.push(neck === seamRing ? { ...neck, y, outline: quarterOutline(neck, segments).map(([x, z]): [number, number] => [x + neckHere[0], z + neckHere[2]]) } : insideHead(curveRing(y), headFromHere, headAtRest, segments))
         }
         thoracicSkin = kit.skin(node, fittedTrunk, 'body', { start: false, end: false, name: 'skin:thoracic', segments: lowerTop?.length })
         // its top, drawn inside the head over the jaw's room, goes down with the jaw (it stood out through the lower face as the jaw went down and back)
@@ -879,8 +879,12 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         }).filter((height) => seatHeights.every((seat) => Math.abs(height - seat) > 1e-5))
         const neckRings = [...ys.map(fittedNeckRing), ...seatNeckRings].sort((a, b) => a.y - b.y)
         const segments = lowerTop?.length ?? RING_SEGMENTS
-        const exterior = neckRings.filter((ring) => ring.y >= seamRing.y).map((ring): Ring => ({ ...ring, outline: quarterOutline(ring, segments) }))
+        // resampled at equal steps round the ring its points move along it: fitted inside the head again where that took one over the jaw line
+        const exterior = neckRings.filter((ring) => ring.y >= seamRing.y).map((ring): Ring => insideHead({ ...ring, outline: quarterOutline(ring, segments) }, headFromNeck, headAtRest, segments))
         neckSkin = kit.skin(node, exterior, 'body', { start: false, name: 'skin:neck', segments })
+        // the share of the head's turn each vertex takes (`followHead`)
+        const placed = neckSkin.geometry.getAttribute('position')
+        neckSkin.userData.followHead = Float32Array.from({ length: placed.count }, (_, v) => headShareAt(placed.getY(v)))
         if (thyroid.prominence > 0) {
           const base = neckSection(reliefY)
           neckSkin.userData.throat = { y: reliefY, front: (base.cz ?? 0) + base.depth / 2 }
@@ -1080,6 +1084,51 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       position.needsUpdate = true
       smoothNormals(mesh.geometry)
     }
+  }
+  /**
+   * The neck's upper skin goes with the head as it turns on the neck (the skin under the jaw is drawn by the head on a person): each vertex goes its weight
+   * (`userData.followHead`) of the way from where the neck holds it to where the head's turn takes it, M_neck^-1 * M_head * T(neck - head at rest) in the neck's frame. Its rings
+   * are fitted inside the head at rest only, so no groove is left under the jaw for the turns the head could take. The jaw's following (`bendJaw`) starts from where this leaves
+   * the skin. It runs only when the head's turn on the neck changes; nothing is allocated. Returns whether it moved the skin.
+   */
+  const neckFollow = neckSkin?.userData.followHead as Float32Array | undefined
+  const neckSkinPosition = neckSkin?.geometry.getAttribute('position') as THREE_NS.BufferAttribute | undefined
+  const neckRest = neckSkinPosition && Float32Array.from(neckSkinPosition.array as ArrayLike<number>)
+  const headFollowers = neckFollow ? Uint32Array.from(Array.from(neckFollow).flatMap((w, v) => (w > 0 ? [v] : []))) : new Uint32Array()
+  const neckJawRest = neckSkin ? followRest[jawFollowers.indexOf(neckSkin)] : undefined
+  const neckJointNode = at('neck')
+  const headAtRestOnNeck = new THREE.Matrix4().makeTranslation(reference[neckI * 3]! - reference[headI * 3]!, reference[neckI * 3 + 1]! - reference[headI * 3 + 1]!, reference[neckI * 3 + 2]! - reference[headI * 3 + 2]!)
+  const headTurn = new THREE.Matrix4()
+  const lastHeadTurn = new THREE.Matrix4()
+  const neckInverse = new THREE.Matrix4()
+  const followed3 = new THREE.Vector3()
+  const followHead = (): boolean => {
+    if (!neckSkin || !neckFollow || !neckSkinPosition || !neckRest) return false
+    neckJointNode.updateMatrix()
+    headNode.updateMatrix()
+    headTurn.copy(neckInverse.copy(neckJointNode.matrix).invert()).multiply(headNode.matrix).multiply(headAtRestOnNeck)
+    if (headTurn.equals(lastHeadTurn)) return false
+    lastHeadTurn.copy(headTurn)
+    for (let n = 0; n < headFollowers.length; n++) {
+      const v = headFollowers[n]!
+      const w = neckFollow[v]!
+      const x = neckRest[v * 3]!
+      const y = neckRest[v * 3 + 1]!
+      const z = neckRest[v * 3 + 2]!
+      followed3.set(x, y, z).applyMatrix4(headTurn)
+      const fx = x + (followed3.x - x) * w
+      const fy = y + (followed3.y - y) * w
+      const fz = z + (followed3.z - z) * w
+      neckSkinPosition.setXYZ(v, fx, fy, fz)
+      if (neckJawRest) {
+        neckJawRest[v * 3] = fx
+        neckJawRest[v * 3 + 1] = fy
+        neckJawRest[v * 3 + 2] = fz
+      }
+    }
+    neckSkinPosition.needsUpdate = true
+    smoothNormals(neckSkin.geometry)
+    return true
   }
   /** The vertex normals of an indexed surface again from its triangles (three's computeVertexNormals, without its new vectors on every call). */
   const ab = new THREE.Vector3()
@@ -1940,6 +1989,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const fadeFrom = S.torso.shoulders.height - trunkNode.position.y
     const seamY = rest[start * 3 + 1]!
     const first = Math.floor(rest.findIndex((height, i) => i % 3 === 1 && height > fadeFrom) / 3)
+    // the trunk's top over the throat goes with the head as the neck's top does (`followHead`), by the same share at the same height
+    const headShares = Float32Array.from({ length: start }, (_, v) => headShareAt(rest[v * 3 + 1]! + trunkNode.position.y - neckNode.position.y))
+    const headRestFromTrunk = new THREE.Matrix4().makeTranslation(
+      trunkNode.position.x - headNode.position.x,
+      trunkNode.position.y - headNode.position.y,
+      trunkNode.position.z - headNode.position.z,
+    )
+    const headInTrunk = new THREE.Matrix4()
     let joined = false
     return (refresh: boolean, jawChanged: boolean): void => {
       trunkNode.updateMatrix()
@@ -1949,11 +2006,15 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       if (joined && !refresh && previous.equals(toTrunk)) return
       previous.copy(toTrunk)
       relative.copy(toTrunk).multiply(inverseRest)
+      headNode.updateMatrix()
+      headInTrunk.copy(fromTrunk).multiply(headNode.matrix).multiply(headRestFromTrunk)
       if (jawWasOpen) jawInTrunk.copy(fromTrunk).multiply(jawMotion).multiply(trunkNode.matrix)
       for (let v = first; v < start; v++) {
         original.fromArray(rest, v * 3)
         const weight = smooth((original.y - fadeFrom) / (seamY - fadeFrom))
         original.lerp(moved.copy(original).applyMatrix4(relative), weight)
+        const share = headShares[v]!
+        if (share > 0) original.lerp(moved.fromArray(rest, v * 3).applyMatrix4(headInTrunk), share)
         if (jawWasOpen) original.lerp(moved.copy(original).applyMatrix4(jawInTrunk), jawWeights[v]!)
         trunkPosition.setXYZ(v, original.x, original.y, original.z)
       }
@@ -1998,11 +2059,13 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       }
       // first the jaw (it bends the trunk's top too), then the lower trunk, whose seam normals are the thoracic piece's (shareSeamNormals)
       // a call only while the jaw is open or shutting: with the jaw shut (the walk, every sequence but the jaw's) the frame does not spend the optimiser's inlining on it
+      // first the neck's upper skin goes with the head, then the jaw bends it and the face from there
+      const headMoved = followHead()
       const jawChanged = jawWasOpen || posed.angles[jawAngle] !== 0
       if (jawChanged) bendJaw()
       const chestChanged = chestMotion !== undefined && (bounce !== priorBounce || sway !== priorSway)
       if (chestChanged) moveChest(bounce, sway)
-      joinNeck?.(jawChanged || chestChanged, jawChanged)
+      joinNeck?.(jawChanged || chestChanged || headMoved, jawChanged || headMoved)
       if (lower) {
         skinLower(lower, sway)
         shareSeamNormals()
