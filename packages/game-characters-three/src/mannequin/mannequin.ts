@@ -587,7 +587,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       turns.every((turn) => {
         pointInHead.set(x - head[0], r.y - head[1], z - head[2]).applyQuaternion(unturn.copy(turn).invert())
         // behind the head joint is the nape, which meets the skull by its own sweep (`neckField`): only what comes in front of it, under the face, is held to the head
-        return pointInHead.z <= 0 || pointInHead.y <= face.bottom || face.contains(pointInHead.y, pointInHead.x, pointInHead.z, NECK_IN_HEAD_CLEARANCE)
+        return pointInHead.z <= 0 || pointInHead.y <= face.bottom || (m.age >= 18 && pointInHead.y < jawLineAt(pointInHead.x, pointInHead.z) - NECK_IN_HEAD_CLEARANCE) || face.contains(pointInHead.y, pointInHead.x, pointInHead.z, NECK_IN_HEAD_CLEARANCE)
       })
     const points = Array.from({ length: segments }, (_, k) => r.outline?.[k] ?? ringPoint(r, (k / segments) * Math.PI * 2))
     // each point's share of its distance from the head joint's vertical that it keeps
@@ -780,6 +780,12 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const underOutline = under.outline ?? quarterOutline(under, segments)
         const span = seamY - below.y
         const throatSpan = Math.max(2 * THROAT_RING_STEP, neckHere[1] + reliefY - below.y)
+        // The measured neck flares just below the mandible. Let the front of the loft
+        // meet the underside of the rounded chin before it can roll back into the face.
+        const throatBase = neckSection(reliefY)
+        const throatFront = throatBase.cz! + throatBase.depth / 2
+        const jawFront = headOverNeck[2] + face.front(face.bottom)
+        const contact = jawFront - 0.055 * m.headDepth
         const directions = Array.from({ length: SEAT_SEGMENTS }, (_, k) => {
           const a = (k / SEAT_SEGMENTS) * Math.PI * 2
           const sin = Math.sin(a)
@@ -813,9 +819,17 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
             const throat = Math.max(0, difference) + Math.min(0, difference) * belowHead
             // The end radius already includes the nape recess at the shared ring.
             const rear = (backRecess - seamRecess * blend) * Math.max(0, -cos) ** 2
-            const r = radius + throat * front * smooth((y - below.y) / throatSpan) - rear
+            let r = radius + throat * front * smooth((y - below.y) / throatSpan) - rear
+            const h = y - neckHere[1]
+            if (m.age >= 18 && h > reliefY && h <= fromChin + 1e-9 && front > 0) {
+              const t = Math.min(1, (h - reliefY) / (fromChin - reliefY))
+              const lift = 1 - Math.sqrt(Math.max(0, 1 - t * t))
+              const relief = reliefHeight > 0 ? thyroid.prominence * (1 - smooth((h - reliefY) / reliefHeight)) : 0
+              const z = throatFront + relief + (contact - throatFront) * lift
+              r += (z - (cz - neckHere[2]) - r) * front * cos ** 2
+            }
             // Taper the roof of the shoulder into the neck while keeping both end sections.
-            const shoulderTaper = 1 - 0.13 * hollow(u)
+            const shoulderTaper = 1 - (m.age >= 18 ? 0.10 : 0.07) * hollow(u)
             return [neckHere[0] + sin * r * shoulderTaper, cz + cos * r]
           })
           return { ...last, y, outline: quarterOutline({ y, breadth: 0, depth: 0, outline }, segments), station: undefined }
@@ -838,17 +852,12 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const halfSpan = Math.abs(outline[segments / 4]![0])
           const breadth = halfSpan * (0.32 + 0.18 * lower * upper)
           const rise = 0.01 * S.torso.shoulders.depth * lower * upper
-          const between = hollow((height - shoulderAt) / (backEnd - shoulderAt))
-          const shoulderDepth = 0.065 * shoulders.depth * between
-          const rearShoulder = 0.09 * shoulders.depth * between
           return {
             ...section,
             outline: outline.map(([x, z]): [number, number] => {
               const across = smooth(1 - Math.abs(Math.abs(x) - breadth) / (halfSpan * 0.48))
               const rear = smooth((centre - z) / (centre - back) * 2 - 1)
-              const sagittal = (2 * z - centre - back) / (centre - back)
-              const taper = sagittal - 0.4 * Math.max(0, sagittal) ** 2
-              return [x, z - shoulderDepth * taper + rearShoulder * rear - Math.min(rise * across * rear, Math.max(0, z - back))]
+              return [x, z - Math.min(rise * across * rear, Math.max(0, z - back))]
             }),
           }
         })
@@ -858,22 +867,67 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const y = last.y + neck.y
           fittedTrunk.push(neck === seamRing ? { ...neck, y, outline: quarterOutline(neck, segments).map(([x, z]): [number, number] => [x + neckHere[0], z + neckHere[2]]) } : insideHead(curveRing(y), headFromHere, headAtRest, segments))
         }
-        thoracicSkin = kit.skin(node, fittedTrunk, 'body', { start: false, end: false, name: 'skin:thoracic', segments: lowerTop?.length })
-        // Lower the shoulder slope in profile without moving the deltoid attachment or the neck boundary.
-        const shoulderDrop = 0.075 * shoulders.depth
-        const shoulderSkin = thoracicSkin.geometry.getAttribute('position')
-        for (let v = 0; v < shoulderSkin.count; v++) {
-          const y = shoulderSkin.getY(v)
-          const height = base + y
-          const x = Math.abs(shoulderSkin.getX(v)) / shoulderHalfSpan
-          const across = 1 - smooth((x - 0.65) / 0.35)
-          const atShoulder = hollow((height - shoulderAt) / (backEnd - shoulderAt))
-          const aboveNotch = smooth((height - S.torso.neckBase.frontHeight!) / (neckDrop / 2))
-          const front = smooth((shoulderSkin.getZ(v) - neckHere[2]) / (shoulders.depth / 4))
-          shoulderSkin.setY(v, y - shoulderDrop * across * atShoulder * (1 - aboveNotch * front))
+        // Resolve the near-horizontal tangent under the chin between the regular rows.
+        if (m.age >= 18 && fromChin > 0 && fromChin < seatHeight) {
+          for (const angle of [60, 75, 85, 90]) {
+            const y = neckHere[1] + reliefY + (fromChin - reliefY) * Math.sin(angle * Math.PI / 180)
+            if (y > last.y && fittedTrunk.every((ring) => Math.abs(ring.y - y) > 0.00005)) fittedTrunk.push(curveRing(y))
+          }
+          fittedTrunk.sort((a, b) => a.y - b.y)
         }
-        shoulderSkin.needsUpdate = true
-        thoracicSkin.geometry.computeVertexNormals()
+        // Fair each longitudinal strip across the clavicle. A horizontal change of
+        // slope on every strip at once reads as a raised collar across the chest.
+        const shoulderSpan = shoulderAt - S.torso.chest.height
+        const reachUp = Math.min(neckHere[1] + reliefY - below.y, span)
+        if (m.age >= 18 && shoulderSpan > 0 && reachUp > 0) {
+          const radii = fittedTrunk.map((ring) => ring.outline ?? quarterOutline(ring, segments))
+          const upper = below.y + reachUp
+          const lower = below.y - shoulderSpan
+          const sigma = Math.min(0.026, 0.46 * reachUp, 0.3 * shoulderSpan)
+          const fair = fittedTrunk.map((ring, i) => {
+            if (ring.y <= lower || ring.y >= seamY) return radii[i]!
+            const width = ring.y < upper ? sigma : 0.012
+            const weights = fittedTrunk.map(({ y }, j) => {
+              const step = (fittedTrunk[j + 1]?.y ?? y) - (fittedTrunk[j - 1]?.y ?? y)
+              return step * Math.exp(-0.5 * ((y - ring.y) / width) ** 2)
+            })
+            const total = weights.reduce((sum, w) => sum + w, 0)
+            return radii[i]!.map((_, k): [number, number] => {
+              let x = 0
+              let z = 0
+              for (let j = 0; j < weights.length; j++) {
+                x += weights[j]! * radii[j]![k]![0]
+                z += weights[j]! * radii[j]![k]![1]
+              }
+              return [x / total, z / total]
+            })
+          })
+          for (let i = 0; i < fittedTrunk.length; i++) {
+            const ring = fittedTrunk[i]!
+            if (ring.y <= lower || ring.y >= seamY) continue
+            if (ring.y >= upper) {
+              const blend = smooth((ring.y - upper) / Math.max(0.001, neckHere[1] + fromChin - upper)) * smooth((seamY - ring.y) / 0.008)
+              const outline = radii[i]!.map(([x, z], k): [number, number] => {
+                const [fx, fz] = fair[i]![k]!
+                const w = blend * smooth((z - neckHere[2]) / 0.02)
+                return [x + w * (fx - x), z + w * smooth(Math.abs(x) / 0.024) * (fz - z)]
+              })
+              fittedTrunk[i] = insideHead({ ...ring, outline }, headFromHere, headAtRest, segments)
+              continue
+            }
+            const u = (ring.y - below.y) / (ring.y < below.y ? shoulderSpan : reachUp)
+            const blend = 1 - smooth(Math.abs(u))
+            const outline = radii[i]!.map(([x, z], k): [number, number] => {
+              const [fx, fz] = fair[i]![k]!
+              const across = Math.abs(radii[from]![k]![0]) / shoulderHalfSpan
+              const dx = radii[from]![k]![0] - fair[from]![k]![0]
+              const dz = radii[from]![k]![1] - fair[from]![k]![1]
+              return [x + blend * (fx - x + dx * across ** 2), z + blend * (fz - z + dz * (1 - across ** 2))]
+            })
+            fittedTrunk[i] = { ...ring, outline }
+          }
+        }
+        thoracicSkin = kit.skin(node, fittedTrunk, 'body', { start: false, end: false, name: 'skin:thoracic', segments: lowerTop?.length })
         // its top, drawn inside the head over the jaw's room, goes down with the jaw (it stood out through the lower face as the jaw went down and back)
         followJaw(thoracicSkin, i)
         spineDisc(node, def.id, base, joined)
@@ -939,16 +993,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const rings = limbRings(i, 'upperArm', S.upperArm, 'upperArm', m.upperArm, 0, gapOf(sized('elbow', S.upperArm.distal, S.forearm.proximal)), false, false, lateralAt)
         const level = rings[0]!
         const lateral = Math.min(0.8, Math.max(0, (shoulders.breadth - trunkShoulderBreadth) / level.breadth))
-        const byBreadth = shoulderRise / Math.sqrt(1 - lateral ** 2)
-        const domeRise = Math.max(head, shoulderRise + 0.4 * (byBreadth - shoulderRise))
+        const domeRise = Math.max(head, shoulderRise * (0.6 + 0.4 / Math.sqrt(1 - lateral ** 2)))
         const dome = Array.from({ length: SHOULDER_DOME_STEPS }, (_, k): Ring => {
           const a = ((SHOULDER_DOME_STEPS - k) / SHOULDER_DOME_STEPS) * (Math.PI / 2)
-          const y = domeRise * Math.sin(a)
-          const section = Math.cos(a)
-          const jointDiameter = 2 * Math.sqrt(Math.max(0, head ** 2 - y ** 2))
-          const taper = 1 - 0.27 * Math.sin(a) ** 2
-          // Keep the joint covered while taking the excess front-to-back roundness off the cap.
-          return { ...level, y, breadth: Math.max(jointDiameter, level.breadth * section), depth: Math.max(jointDiameter, level.depth * section * taper), station: undefined }
+          return { ...level, y: domeRise * Math.sin(a), breadth: level.breadth * Math.cos(a), depth: level.depth * Math.cos(a), station: undefined }
         })
         kit.skin(node, [...dome, ...rings], 'body', { start: false, name: 'skin:upperArm' })
         break

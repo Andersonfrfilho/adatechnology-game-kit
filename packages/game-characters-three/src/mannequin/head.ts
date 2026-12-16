@@ -261,13 +261,12 @@ export const createFace = (input: FaceInput) => {
     // Keep the chin low and let its underside rise toward the skull base.
     const jawHeight = yGo - bottom
     const rise = Math.max(0, 1 - (y - bottom) / jawHeight) ** 2
-    const jawBack = posterior + Math.max(0, -0.065 * m.headDepth - posterior) * rise
-    const round = chinSpan(y)
-    // The lowest section still reaches back under the jaw. Its front and sides round into it.
-    const underJaw = anterior - (anterior - jawBack) * (0.65 + 0.35 * round)
+    // Round the front in profile while preserving the jaw's bearing surface.
+    // Narrowing the entire ring here pinches the neck as the head turns.
+    const underJaw = posterior + Math.max(0, -0.065 * m.headDepth - posterior) * rise
     return {
       y,
-      breadth: 2 * halfBreadth(y) * (1 - 0.20 * rise) * (0.22 + 0.78 * round),
+      breadth: 2 * halfBreadth(y) * (1 - 0.20 * rise),
       depth: anterior - underJaw,
       cz: (anterior + underJaw) / 2,
       frontPower: frontPower(y),

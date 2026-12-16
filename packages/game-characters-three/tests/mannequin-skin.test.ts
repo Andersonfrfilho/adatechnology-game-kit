@@ -66,6 +66,10 @@ describe('the chin and neck in profile', () => {
       const chinHeight = head.localToWorld(new THREE.Vector3(0, lowest.y, 0)).y
       const chinProfile = profileOf(mannequin, [chinHeight + 0.001, chinHeight + 0.009])
       expect(chinProfile.front[1]! - chinProfile.front[0]!, 'the chin rounds underneath').toBeGreaterThan(0.006)
+      // In the last centimetre under the jaw the throat used to turn back
+      // by several millimetres, leaving a pointed lip in the side silhouette.
+      const throat = profileOf(mannequin, [0.010, 0.007, 0.004, 0.001].map((drop) => chinHeight - drop)).front
+      for (let i = 1; i < throat.length; i++) expect(throat[i]!).toBeGreaterThanOrEqual(throat[i - 1]! - 0.0005)
       mannequin.dispose()
     },
   )
