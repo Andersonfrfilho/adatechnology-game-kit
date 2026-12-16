@@ -2,7 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 
 import type { THREE_NS, Three } from '../three'
 import type { MannequinKit, V3 } from './kit'
-import { loftGeometry, monotone, ringPoint, smooth } from './loft'
+import { loftGeometry, monotone, ringPoint, smooth, smoother } from './loft'
 import type { Ring } from './loft'
 
 /** Where a hair strand roots on the head, in the head joint's frame: the simulated chain of the hair comes later and hangs from these. */
@@ -20,6 +20,12 @@ export type FaceInput = {
   readonly hinge: V3
   /** The jaw's widest opening (the skeleton's limit), in radians: how far the skin that follows turns about the hinge, which sets how gently the following can fade out (`inFrontOfHinge`). */
   readonly jawMax: number
+  /**
+   * The nape under the occiput: `reach(y)`, how far behind the head joint's vertical the skin of the back of the neck stands at height y (the head joint's frame), whole at and
+   * below `from` and none from `to` up. The head's back takes it in place of the skull's round where that stands further back: the occiput's skin turns in to the nape over the
+   * skull-base joint, it does not go on round down to the chin plate.
+   */
+  readonly nape?: { readonly reach: (y: number) => number; readonly from: number; readonly to: number }
 }
 
 const STRANDS_RINGS = 3
@@ -148,6 +154,19 @@ export const createFace = (input: FaceInput) => {
   const halfBreadth = (y: number): number => skullBreadth(y) * (y >= yG ? 1 : taper(Math.max(yGo, y)))
   const ellipsoidFront = (y: number): number => semiL * closing(y)
   const back = (y: number): number => -semiL * closing(y)
+  /**
+   * How far the back half of the ring at height y is drawn in towards its centre `cz`: under the occiput the nape's reach (`input.nape`) in place of the skull's round where that
+   * stands further back, the sides and the front half as they are. Before, the skull's round went on behind down to the chin plate: the back of the head hung 60 mm under the
+   * skull-base joint and 80 mm behind it, and the neck swept out to meet it (a helmet over a neck deeper than the sources, tests/mannequin-neck-measures.test.ts).
+   */
+  const backShare = (y: number, cz: number): number => {
+    const nape = input.nape
+    if (!nape || y >= nape.to) return 1
+    const skull = -back(y)
+    const whole = 1 - smoother((y - nape.from) / (nape.to - nape.from))
+    const reach = skull - Math.max(0, skull - nape.reach(y)) * whole
+    return (reach + cz) / (skull + cz)
+  }
   /** Below the brow the front half of the rings squares up (a flatter face), so the eyes at the side of the face sit on it and not on the curve of an ellipse. */
   const squareness = (y: number): number => 2 + FACE_SQUARENESS * smooth((yBrow - y) / (yBrow - eye.y))
   /**
@@ -305,7 +324,7 @@ export const createFace = (input: FaceInput) => {
       const a = (k / SEGMENTS) * TAU
       // Sample the bridge and nasal wings more closely while keeping the extremities of every section.
       const [x, z] = ringPoint(r, a - 0.16 * Math.sin(2 * a))
-      if (Math.cos(a) <= 0) return [x, z]
+      if (Math.cos(a) <= 0) return [x, (r.cz ?? 0) + (z - (r.cz ?? 0)) * backShare(r.y, r.cz ?? 0)]
       // Keep the detail of the midline while the cheeks read as one curved surface.
       const lateral = Math.abs(x) / (r.breadth / 2)
       const across = smooth(lateral / 0.50)
