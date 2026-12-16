@@ -111,6 +111,8 @@ cases.push(['destruction/spall', () => destroyed(({ world, d }) => world.hitPart
 // in fracture the shadow of a gap is drawn after its rim (`renderOrder` 1.5, the same objects)
 // spall and fracture once more when a pillar, beam or slab drawn rendered came to carry the plaster coat it is drawn with (bugs-rua R34): the blast takes their plaster
 // off first, which the house cuts itself, and knocks fewer units out of what stands by the charge (fracture 1047 -> 985 objects)
+// fracture once more when a cut through a pillar came to part it in two (`partAtCut`), the stretch over the cut to hang from the bond beam by its bars without bearing it,
+// the bars a charge bares and does not cut to bow, and the blocks the crack breaks out round a bar to stay on it (game-destruction, PR #917); the same objects
 cases.push(['destruction/fracture', () => destroyed(({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }))])
 // the specimens include rural typologies: their pack is registered when the first specimen is drawn (after the houses)
 let rural = false

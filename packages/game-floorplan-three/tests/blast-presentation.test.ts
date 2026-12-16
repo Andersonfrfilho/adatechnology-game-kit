@@ -69,7 +69,8 @@ const BLAST_RADIUS = 6
 // is the same but two baseboards (a chip lands on the other one); 31 more spalls of plaster (layer 0) on them, three of them cracked to stage 1, two wall chips fewer
 // Recorded again when a cut through a member came to break along the 45° crack (`CUT_CRACK_REACH`), to part the member in two at the cut (`partAtCut`, the band it
 // opened with the side that stands) and the bars a charge bares and does not cut to bow and buckle sooner (`barBowOf`, Perry-Robertson): game-destruction, PR #917
-const RECORDED_BLAST_OUTCOME = 'af3fdce77d734186291397310634010d539f00ae'
+// And again when the stretch of a pillar over a cut came to hang from its bond beam without bearing it, and the crack of a cut to stay its face (PR #917)
+const RECORDED_BLAST_OUTCOME = '2aca865812a6af6859207999ba2d9c568f362d66'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

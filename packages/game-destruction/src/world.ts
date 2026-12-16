@@ -1233,7 +1233,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const b = j.bears
     if (!b) return -1
     const k = b === true ? (j.ia === r ? j.ib : j.ia) : b === 'a_on_b' ? (j.ia === r ? j.ib : -1) : j.ib === r ? j.ia : -1
+    // a stretch of member that hangs from `r` by its bars (below) holds nothing up: what it hangs from does not stand on it (a loop that would pour the beam's load
+    // into the stretch with nothing under it)
+    if (k >= 0 && hangsFrom(o, j, k) === r) return -1
     if (k >= 0) return j.spec.kind !== 'tie' || partXf(o, o.parts[k]).c[1] > partXf(o, o.parts[r]).c[1] + 1e-6 ? k : -1
+    return hangsFrom(o, j, r)
+  }
+
+  /** The part a standing reinforced member `r` hangs from by its bars over joint `j` (the reinforced part over it, once nothing under it bears it), or -1. */
+  const hangsFrom = (o: ObjRT, j: JointRT, r: number): number => {
     // a standing reinforced member cast into the reinforced part over it (a pillar into its ring beam, `rebar`) hangs from it by its bars when what it stood on is
     // gone: its bars run up into that part, anchored there, and pull (NBR 6118 9.4.2.4; 4 bars of 10 mm hold some 150 kN). The stretch of a pillar over a cut stays
     // on the beam. A beam's bars run along it, not up into the slab over it: a beam does not hang from its slab.
@@ -5460,7 +5468,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   // `d`: the way the blow came (a round's line; a blast's from its point to the part when not given)
   // `drive`: how much more the units go along `d` than out from `wp` (`CHIP_DRIVE`; a blast's wave, `BLAST_DRIVE`)
   // `held`: blocks that come out of the concrete but stay gripped by a bar (`PartRuntime.clinging`): the part opens there and keeps their mass, nothing flies
-  // `ofCut`: the units are the broken face of a cut already open (`breakRagged`): the bands they empty are that cut, not a new one (`cutBandsGone` is not asked)
+  // `ofCut`: the units are the broken face of a cut already open (`breakRagged`): the bands they empty are that cut, not a new one (`cutBandsGone` is not asked), and
+  // the cut bares the bars and settles the structure when both its faces are broken
   const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3, drive = CHIP_DRIVE, severed?: { point: Vec3; normal: Vec3 }, held: readonly number[] = [], ofCut = false): boolean => {
     const [u, v] = planeAxes(p.thin)
     const op = p.st.opening ? toLocal(p.pos, p.q, p.st.opening.center) : null
@@ -5515,9 +5524,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // a band of a member whose blocks all came out has no concrete left across its section: it is cut there (a round through the gap meets no concrete to wear any more);
     // the cut bares the bars itself (`giveAtCut`), once
     const cut = wornLocally(p) && !ofCut && cutBandsGone(o, p, cells, d ?? vec.normalize(vec.sub(partXf(o, p).c, wp), [1, 0, 0]), src)
-    if (p.spec.reinforcement && !cut) exposeRebar(o, p, src)
+    // the face of a cut is bared and the structure settled by the cut itself once both its faces broke (`giveAtCut`), not once per face
+    if (p.spec.reinforcement && !cut && !ofCut) exposeRebar(o, p, src)
     if (bonded) settleBonded(o, p, wp, d ?? null, src)
-    if (p.structural && !isLost(p)) {
+    if (p.structural && !isLost(p) && !ofCut) {
       solveStructure(o)
       collapseCheck(o, src)
     }
