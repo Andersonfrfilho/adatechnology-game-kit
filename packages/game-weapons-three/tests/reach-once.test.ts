@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 
 import { createWeaponsTestModule } from '../src'
 import { roomPhysics } from './support/room-physics'
@@ -22,7 +23,7 @@ const reachesPerFrame = (camera: 'first' | 'third', tool: string): number[] => {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const arms = createFirstPersonArms(THREE, {})
-  const avatar = toRoomAvatar(createPlayerAvatar(THREE, { cascade: false }))
+  const avatar = toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, cascade: false }))
   let reaches = 0
   const reach = avatar.reach?.bind(avatar)
   const counted = { ...avatar, reach: reach ? (...args: Parameters<NonNullable<typeof avatar.reach>>): ReturnType<NonNullable<typeof avatar.reach>> => ((reaches += 1), reach(...args)) : undefined }

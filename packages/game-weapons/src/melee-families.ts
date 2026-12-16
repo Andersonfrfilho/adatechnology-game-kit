@@ -4,6 +4,7 @@
  * plays the two together and lands the hit at the clip's impact. Data in `data/melee-families.json`; a game passes its own families where it takes these.
  */
 import familiesJson from './data/melee-families.json'
+import type { MeleeAttack } from './melee-attacks'
 
 /** One blow of a family: the body's clip, the weapon's motion and their length (seconds). */
 export interface MeleeBlow {
@@ -16,13 +17,24 @@ export interface MeleeBlow {
 export interface MeleeFamily {
   readonly id: string
   readonly weapons: readonly string[]
+  /** The family's blows in the order they follow one another (specs/golpe-na-mira-design.md §2.8). */
+  readonly attacks: readonly MeleeAttack[]
+  /** The attacks as a host cycles through them: the clip, the motion (the attack's id) and the length. */
   readonly blows: readonly MeleeBlow[]
   readonly reset: number
   /** Length of the line the weapon meets a surface along (a bat's or a pipe's barrel), metres; absent: a round face or an edge. */
   readonly contactLength?: number
 }
 
-export const MELEE_FAMILIES: readonly MeleeFamily[] = (familiesJson as { readonly families: readonly MeleeFamily[] }).families
+type FamilyData = Omit<MeleeFamily, 'blows'>
+
+/** A family as the data declares it, with the blows read from its attacks. */
+export const meleeFamilyFrom = (family: FamilyData): MeleeFamily => ({
+  ...family,
+  blows: family.attacks.map((attack) => ({ clip: attack.clip, motion: attack.id, seconds: attack.seconds })),
+})
+
+export const MELEE_FAMILIES: readonly MeleeFamily[] = (familiesJson as unknown as { readonly families: readonly FamilyData[] }).families.map(meleeFamilyFrom)
 
 /** The family a weapon strikes with, or undefined. */
 export const meleeFamilyOf = (weaponId: string, families: readonly MeleeFamily[] = MELEE_FAMILIES): MeleeFamily | undefined =>
@@ -52,17 +64,12 @@ export const createMeleeBlowCycle = (families: readonly MeleeFamily[] = MELEE_FA
 }
 
 /**
- * Which way each motion moves the weapon across what it meets, in the striker's view (shares of its right and of the world's up): a cut runs along it, and a club's
- * barrel lies along it (a bat swung level runs right to left). A motion not listed (a thrust, a punch, a kick) has no sweep.
+ * Which way each blow moves the weapon across what it meets, in the striker's view (shares of its right and of the world's up), read from the attacks (`MeleeAttack.stroke.sweep`):
+ * a cut runs along it, and a club's barrel lies along it (a bat swung level runs right to left). A blow without one (a thrust, a punch, a kick) is not listed.
  */
-export const MOTION_SWEEPS: Readonly<Record<string, { readonly right: number; readonly up: number }>> = {
-  slash: { right: -0.7, up: -0.7 },
-  chop: { right: -0.15, up: -1 },
-  bat_swing: { right: -1, up: 0 },
-  swing: { right: -0.95, up: -0.3 },
-  // a tonfa's long arm spun out round its handle sweeps level across the aim, from the outside of the working arm
-  flip_swing: { right: -1, up: 0 },
-}
+export const MOTION_SWEEPS: Readonly<Record<string, { readonly right: number; readonly up: number }>> = Object.fromEntries(
+  MELEE_FAMILIES.flatMap((family) => family.attacks.flatMap((attack) => (attack.stroke.sweep ? [[attack.id, attack.stroke.sweep] as const] : []))),
+)
 
 type Vec3 = readonly [number, number, number]
 

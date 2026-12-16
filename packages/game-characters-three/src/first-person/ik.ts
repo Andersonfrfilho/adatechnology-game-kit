@@ -17,13 +17,16 @@ export type TwoBone = {
  * across the root-to-target line decides which way the elbow goes). A target nearer than the bones can fold, or farther than they can stretch, is clamped to the nearest reachable point on
  * the same line. All vectors are in one space; `out` (made by `createTwoBone`) is filled and returned, so a frame allocates nothing.
  */
+/** Metres the two bones stay short of folding flat or locking straight (`solveTwoBone`). */
+export const TWO_BONE_EPS = 1e-4
+
 export const solveTwoBone = (root: THREE_NS.Vector3, target: THREE_NS.Vector3, upper: number, lower: number, pole: THREE_NS.Vector3, out: TwoBone): TwoBone => {
   const line = out.line.copy(target).sub(root)
   let distance = line.length()
   if (distance < 1e-6) line.set(0, 0, -1)
   else line.divideScalar(distance)
-  const min = Math.abs(upper - lower) + 1e-4
-  const max = upper + lower - 1e-4
+  const min = Math.abs(upper - lower) + TWO_BONE_EPS
+  const max = upper + lower - TWO_BONE_EPS
   out.clamped = distance > max || distance < min
   distance = Math.min(max, Math.max(min, distance))
   // along the line: the foot of the perpendicular from the joint; across: its height

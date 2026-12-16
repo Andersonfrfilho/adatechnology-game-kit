@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 
 import { createWeaponsTestModule } from '../src'
 import { VIEWMODEL_NODE_NAME } from '../src/laser-raycast'
@@ -26,7 +27,7 @@ describe('a crossbow is cocked by the hand that reloads it', () => {
       const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal, firstPersonArms: createFirstPersonArms(THREE, {}) })
       rooms.push(room)
       expect(room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal })).problems).toEqual([])
-      room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { cascade: false })))
+      room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { phasesOfClip, cascade: false })))
       room.setCameraMode(camera)
       room.look([0, 1.7, 5], [0, 1.7, -11])
       room.setTool('crossbow')
