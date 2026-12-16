@@ -59,6 +59,7 @@ export const DEFERRED_QUEUE_ID = {
   CHARACTERS_STATIC_BATCH: 'characters.static-batch',
   HOUSE_SHADOW_BATCH: 'floorplan.shadow-batch',
   DESTRUCTION_PREFIT: 'destruction.prefit',
+  BLOW_DECISION: 'weapons.blow-decision',
 } as const
 
 /** Default priorities and reserves of the kit's queues; a host may override any of them. */
@@ -78,6 +79,8 @@ export const DEFERRED_PRIORITY = {
   [DEFERRED_QUEUE_ID.CHARACTERS_STATIC_BATCH]: { priority: 60, phase: 'idle', minEveryFrames: 8 },
   [DEFERRED_QUEUE_ID.HOUSE_SHADOW_BATCH]: { priority: 50, phase: 'idle', minEveryFrames: 8 },
   [DEFERRED_QUEUE_ID.DESTRUCTION_PREFIT]: { priority: 40, phase: 'idle', minEveryFrames: 30 },
+  // where a melee blow lands, decided while the tool is held up and aimed, before the attack asks it: what isn't ready by then is decided at once (presentation: the hit is the game's)
+  [DEFERRED_QUEUE_ID.BLOW_DECISION]: { priority: 150, phase: 'idle', minEveryFrames: 2 },
 } as const satisfies Readonly<Record<string, DeferredQueueOptions>>
 
 /** The queues that may register with `mustDrain: true`: a new one needs the owner's decision (CLAUDE.md §15), and `budget.register` throws for any other. */

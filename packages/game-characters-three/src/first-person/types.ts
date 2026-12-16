@@ -1,5 +1,5 @@
 import type { FirstPersonClip, PoseClipEvent } from '@adatechnology/game-characters'
-import type { HandTargets } from '@adatechnology/game-contracts'
+import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import type { THREE_NS } from '../three'
 import type { BodyFoamAmounts, BodyFoamSurface } from '../player/body-foam'
@@ -91,6 +91,11 @@ export type FirstPersonArmsOptions = {
 export type FirstPersonArmsState = {
   /** The player's eye. The arms are drawn in its space, so they cannot leave the view. */
   camera: THREE_NS.Object3D
+  /**
+   * The body the eye belongs to: its shoulder joints in the world. Through a blow (`HandTargets.strike`) the drawn shoulders go to the body's, so the hands reach as far as the
+   * body's arms and no farther. Absent, the arms keep their own shoulders.
+   */
+  body?: { shoulder(side: 'R' | 'L'): THREE_NS.Vector3 } | null
   /** Where the tool in the hands asks them to be (world space), as `ModuleHost.setHandTargets` lends it. */
   targets?: HandTargets | null
   /** `hold` follows the targets; any other stance is a rest pose. Default `relaxed`. */
@@ -123,12 +128,23 @@ export type FirstPersonArms = {
   update(dt: number, state: FirstPersonArmsState): void
   /** The clip's events (`impact` included), at the moment the clock reaches them. Returns the unsubscribe function. */
   on(type: 'event', listener: (event: FirstPersonEvent) => void): () => void
+  /**
+   * Where `update` would draw each hand for these targets with `camera` as the eye, as a `HandPose` in the world (a hand with no target, or one gone behind the eye, where it is drawn
+   * now): the same solve as the drawing, nothing drawn. A tool asks it, as it asks the body's `trialReach`, so it asks the hands the player sees only for what these arms give.
+   * The same objects each call, written in place. `body`: the body's shoulders a blow's arms hang from in the pose tried (a body's own trial at `HandStrike.at`); absent, the last update's.
+   */
+  trial(targets: HandTargets, camera: THREE_NS.Object3D, body?: FirstPersonArmsState['body']): Readonly<Record<'R' | 'L', HandPose>>
   /** The camera-space pose the hand is drawn at (for tests and for hosts that attach things to it). */
   handPose(side: 'R' | 'L'): { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion; grip: number }
   /** Closes the fingers of a hand on the thing seated in it (`held`, drawn in the world), each until it touches it, as far as the hand's grip asks (the body's `grasp`). Call after the thing was seated in the hand; null leaves them. */
   grasp(side: 'R' | 'L', held: THREE_NS.Object3D | null): void
   /** Where the arm is drawn, in the camera's space: the shoulder, the elbow and the wrist (for tests of the way an arm reaches a hand). */
   joints(side: 'R' | 'L'): { shoulder: THREE_NS.Vector3; elbow: THREE_NS.Vector3; wrist: THREE_NS.Vector3 }
+  /**
+   * How near and how far from its shoulder this arm delivers the middle of the palm in a blow, metres (`ArmShell`): in a blow the shoulder is the body's (`FirstPersonArmsState.body`),
+   * so the host intersects this with the body's shell about the same joint. The same object per side, written in place.
+   */
+  shell(side: 'R' | 'L'): { near: number; far: number }
   /** The foam bubbles drawn now on the arms' hands and forearm (`FirstPersonArmsState.foam`). */
   foam(): Readonly<Record<BodyFoamSurface, number>>
   /** How full the water drawn now in the arms' cupped hands is, 0..1 (`HandTargets.water` of the targets they follow). */

@@ -5389,6 +5389,14 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * by a charge at its face throws its bricks out of the far side; the point the wave struck is on the part, and the way from it to each unit lies along the part.
    */
   const awayFromCharge = (o: ObjRT, p: PartRT, charge: Vec3): Vec3 => {
+    // a member (pole, pillar, beam) has no face the wave presses on: it is hit from where the charge lies round its axis, across it, and not along the one axis its section is least in
+    if (isMember(p.dims, p.spec.structure?.role)) {
+      const local = toLocal(p.pos, p.q, objLocal(o, charge))
+      const along = p.dims.indexOf(Math.max(...p.dims))
+      const across: Vec3 = [-local[0], -local[1], -local[2]]
+      across[along] = 0
+      if (Math.hypot(...across) > 1e-6) return rotateVec(partXf(o, p).q, vec.normalize(across))
+    }
     const axis: Vec3 = [0, 0, 0]
     axis[p.thin] = toLocal(p.pos, p.q, objLocal(o, charge))[p.thin] >= 0 ? -1 : 1
     return rotateVec(partXf(o, p).q, axis)

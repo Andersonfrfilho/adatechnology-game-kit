@@ -21,7 +21,7 @@ describe('a street composed from its parts', () => {
     run.dispose()
   })
 
-  it('parks along one street: bays that break no rule, ramps at the driveways, cars by seed from the lent vehicles', () => {
+  it('parks along one street: bays that break no rule, none across a driveway, cars by seed from the lent vehicles', () => {
     const built: string[] = []
     const params = {
       THREE,

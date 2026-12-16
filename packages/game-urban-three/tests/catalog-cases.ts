@@ -1,8 +1,8 @@
 import { defaultPlantSpec } from '@adatechnology/game-kit-defaults'
-import { createUrban, flickerPhaseOf } from '@adatechnology/game-urban'
+import { createUrban, drivewayOf, flickerPhaseOf } from '@adatechnology/game-urban'
 import type { TerrainOptions, UrbanBuilder } from '@adatechnology/game-urban'
 import * as THREE_NS from 'three'
-import { KERB_WIDTH, createPrism, createRoundedBox, createStreetParking, createStreetRunoff, createUrbanTestModule, createUrbanThree, drawKerbs, flickerGroupOf, flickerGroupPhase, flickerLevel } from '../src'
+import { KERB_WIDTH, createPrism, createRoundedBox, createStreetParking, createStreetRunoff, createUrbanTestModule, createUrbanThree, drawKerbs, flickerGroupOf, flickerGroupPhase, flickerLevel, kerbRunsOf } from '../src'
 import { fakeDocument } from './fake-dom'
 import { networkCases } from './network-cases'
 import valley from './fixtures/valley-terrain.json'
@@ -96,6 +96,23 @@ cases.push([
     const { kerb, beds } = drawKerbs(THREE_NS, { kerbs: [[0, 0, 30, KERB_WIDTH]], beds: [[4, -2, 7, -1], [14, -2, 17, -1]] })
     const group = new THREE_NS.Group()
     group.add(kerb, beds)
+    return group as unknown as Root
+  },
+])
+cases.push([
+  `street/kerbs-gutter-lowered`,
+  () => {
+    // both sides of a road: the gutter along each kerb, a vehicle gate's lowered kerb on the first (the full stones leave the gap the tapers fill)
+    const way = drivewayOf({ x0: 10, x1: 13.4 })
+    const kerbs = kerbRunsOf({ x0: 0, x1: 30, z0: -KERB_WIDTH, z1: 0, gaps: [{ x0: way.x0 - way.kerb.flare, x1: way.x1 + way.kerb.flare }] })
+    const { kerb, gutter } = drawKerbs(THREE_NS, {
+      kerbs: [...kerbs, [0, 10, 30, 10 + KERB_WIDTH]],
+      beds: [],
+      lowered: [{ rect: [way.x0, -KERB_WIDTH, way.x1, 0] }],
+      gutters: [{ rect: [0, 0, 30, 0.5], kerbAt: 'z0' }, { rect: [0, 9.5, 30, 10], kerbAt: 'z1' }],
+    })
+    const group = new THREE_NS.Group()
+    group.add(kerb, gutter)
     return group as unknown as Root
   },
 ])

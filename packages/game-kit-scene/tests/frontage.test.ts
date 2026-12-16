@@ -314,12 +314,11 @@ describe('the parking of the street of every typology', () => {
     for (const car of first.cars) expect(ids.has(car.bay)).toBe(true)
   })
 
-  it('lays the lowered kerb as a ramp in the gap of the stone, at a garage gate', () => {
+  it('lays no ramp on the road at a garage gate: the lowered kerb is a gap in the stone, the ramp is the sidewalk\'s (C-0 of the sidewalk project)', () => {
     const site = siteOf('mansion')
     const parking = site.parking()!
     expect(parking.obstacles.driveways.length).toBeGreaterThan(0)
-    const ramps = parking.drawn.root.children.filter((child) => Math.abs((child as THREE.Mesh).rotation.x) > 0.01)
-    expect(ramps).toHaveLength(parking.obstacles.driveways.length)
+    expect(parking.drawn.root.children.filter((child) => Math.abs((child as THREE.Mesh).rotation.x) > 0.01)).toEqual([])
   })
 })
 
