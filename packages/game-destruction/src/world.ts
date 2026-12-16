@@ -13,7 +13,8 @@ import { buildPartGrid, PART_GRID_MIN_PARTS } from './part-grid'
 import type { PartGrid } from './part-grid'
 import { faceAxis, faceOfNormal, layersEnergy, layersThickness, MAX_SPALLS, outerLayer, resolveLayer, thinAxisOf, thinSidesOf, tornPatchAt } from './layers'
 import type { LayerRT, TornPatch } from './layers'
-import { bendBar, clipBarsToBox, clipBarsToDisc, clipBarsToVolume, isMember, memberStirrups, REBAR_COVER, rebarBars, rebarMass, tearBarsByDisc, TORN_BAR_CURL } from './rebar'
+import { bendBar, clipBarsToBox, clipBarsToDisc, clipBarsToVolume, isMember, memberStirrups, REBAR_COVER, rebarBars, rebarMass, ringArea, ringSectionOf, tearBarsByDisc, TORN_BAR_CURL } from './rebar'
+import type { RingSection } from './rebar'
 import { bondBreaks, impactDuration, sharedFaceArea, stopDeceleration } from './bond-impact'
 import {
   GRAVITY, bendGeometry, blastImpulse, isReinforced, isSlender, elasticEnergy, impulseEnergy, isFlexural, lineLoad, momentOfEnergy, resolveFlexure, resolveMasonry, sectionMoments, sectionWidth,
@@ -635,11 +636,22 @@ const lineToSegment = (o: Vec3, d: Vec3, a: Vec3, b: Vec3): { point: Vec3; dista
   return { point, distance: vec.distance(point, vec.madd(o, d, t)) }
 }
 
+/** The wall of a part cast as a tube round its axis (`RingSection`: a spun concrete pole), remembered by the spec; undefined for a solid part. */
+const ringsBySpec = new WeakMap<PartSpec, RingSection | null>()
+const ringOf = (p: PartRT): RingSection | undefined => {
+  let ring = ringsBySpec.get(p.spec)
+  if (ring === undefined) ringsBySpec.set(p.spec, (ring = ringSectionOf(p.spec.shape, p.spec.thickness) ?? null))
+  return ring ?? undefined
+}
+
+/** Distance of a point (part frame) from the axis of a tube (its y). */
+const offAxis = (lp: Vec3): number => Math.hypot(lp[0], lp[2])
+
 /** Share of the bars of a reinforced part not cut through (`PartRuntime.severedBars`). */
 const cageLeft = (p: PartRT): number => {
   const r = p.spec.reinforcement
   if (!r) return 1
-  const total = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).length
+  const total = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role, ringOf(p)).length
   return total > 0 ? Math.max(0, total - (p.rt.severedBars?.length ?? 0)) / total : 1
 }
 const capacityScale = (p: PartRT, borne?: BorneAt, through?: ThroughAt): number => {
@@ -4497,8 +4509,22 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   const gridOf = (p: PartRT): UnitCell[] => {
     let grid = unitGrids.get(p)
-    if (!grid) unitGrids.set(p, (grid = unitGrid(p.dims, p.thin, unitsOf(p), BREACH_GRID_CAP, unitDepth(p))))
+    if (!grid) unitGrids.set(p, (grid = ringCells(p, unitGrid(p.dims, p.thin, unitsOf(p), BREACH_GRID_CAP, unitDepth(p)))))
     return grid
+  }
+
+  /**
+   * The blocks of a tube (`ringOf`) are only those of its wall: a block whose middle lies within a quarter of a block of the ring stays, the ones in the bore and outside
+   * the round are no concrete. A solid part keeps its whole grid.
+   */
+  const ringCells = (p: PartRT, grid: UnitCell[]): UnitCell[] => {
+    const ring = ringOf(p)
+    if (!ring) return grid
+    return grid.filter((cell) => {
+      const r = offAxis(cell.center)
+      const slack = Math.min(cell.size[0], cell.size[2]) / 4
+      return r >= ring.inner - slack && r <= ring.outer + slack
+    })
   }
 
   /** The cells of the part's grid where a member is cast in it (`PartRT.castIn`): no unit is laid there, so none comes out; the member holds what is beside it. */
@@ -4528,12 +4554,26 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const lo = toLocal(p.pos, p.q, objLocal(o, origin))
     const ld = rotateVec(toPart, objLocalDir(o, d))
     const EPS = 1e-4
+    const ring = ringOf(p)
     let t = t0
     let axis = -1
-    for (let step = 0; step < cells.length + 1; step++) {
+    // where the ray last came out of a tube's bore onto its far wall (`ringOf`): the face it meets there looks at the axis
+    let bore: Vec3 | null = null
+    for (let step = 0; step < 2 * cells.length + 2; step++) {
       const at = vec.madd(lo, ld, t + EPS)
       const cell = cells.find((c) => Math.abs(at[0] - c.center[0]) <= c.size[0] / 2 && Math.abs(at[1] - c.center[1]) <= c.size[1] / 2 && Math.abs(at[2] - c.center[2]) <= c.size[2] / 2)
-      if (!cell) break
+      if (!cell) {
+        // past a gap in a tube's wall the ray is in its bore: it crosses it to the far wall, where it meets the concrete (or another gap)
+        // (the wall's blocks are square, the ring is round: past the last block out the ray may stand where no block of the wall is laid, in the bore all the same)
+        const out = ring && offAxis(at) < ring.outer && !inStandingBlock(p, at) ? boreExit(lo, ld, ring.inner) : null
+        if (out === null) break
+        if (out >= t1 - EPS) return 'through'
+        t = out + 2 * EPS
+        bore = vec.madd(lo, ld, t)
+        axis = -1
+        continue
+      }
+      bore = null
       // where the ray leaves this cell: the nearest of the three far faces
       let out = Infinity
       for (let a = 0; a < 3; a++) {
@@ -4549,15 +4589,37 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       // just past the face, in what is left (a point on it would still count as in the gap)
       t = out + 2 * EPS
     }
+    if (bore) {
+      const r = offAxis(bore) || 1
+      return { t, n: rotateVec(o.st.rotation, rotateVec(p.q, [-bore[0] / r, 0, -bore[2] / r])) }
+    }
     if (axis < 0) return null
     const local: Vec3 = [0, 0, 0]
     local[axis] = -Math.sign(ld[axis])
     return { t, n: rotateVec(o.st.rotation, rotateVec(p.q, local)) }
   }
 
+  /** Whether a point (part frame) lies in a block of the part that is still there. */
+  const inStandingBlock = (p: PartRT, lp: Vec3): boolean => {
+    const gone = p.rt.chips ?? {}
+    return gridOf(p).some((c, i) => gone[i] !== -1 && Math.abs(lp[0] - c.center[0]) <= c.size[0] / 2 && Math.abs(lp[1] - c.center[1]) <= c.size[1] / 2 && Math.abs(lp[2] - c.center[2]) <= c.size[2] / 2)
+  }
+
+  /** How far along `ld` from `lo` (part frame) a line inside a tube's bore of radius `inner` reaches its wall again: the far root round the axis (y); null along the axis. */
+  const boreExit = (lo: Vec3, ld: Vec3, inner: number): number | null => {
+    const a = ld[0] * ld[0] + ld[2] * ld[2]
+    if (a < 1e-12) return null
+    const b = 2 * (lo[0] * ld[0] + lo[2] * ld[2])
+    const c = lo[0] * lo[0] + lo[2] * lo[2] - inner * inner
+    const disc = b * b - 4 * a * c
+    return disc < 0 ? null : (-b + Math.sqrt(disc)) / (2 * a)
+  }
+
   /** Where a ray into the gaps a member's cover left meets its core: through the gap as `pastChips` goes, but never past the cover's depth into the member. */
-  const coreBehind = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, t0: number, t1: number): { t: number; n: Vec3 } | null => {
+  const coreBehind = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, t0: number, t1: number): { t: number; n: Vec3 } | 'through' | null => {
     const gap = pastChips(o, p, origin, d, t0, t1)
+    // a tube has no core behind its cover: through a gap in its wall is its bore, and past it the far wall (`pastChips`)
+    if (ringOf(p)) return gap
     const core = Math.min(t1, t0 + REBAR_COVER)
     if (gap === null || (gap !== 'through' && gap.t <= core)) return gap
     return { t: core, n: vec.scale(d, -1) }
@@ -4602,7 +4664,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /** A member whose shots `wearMember` takes where they land (a pillar, a beam, cast with its bars): its hit points do not decide its concrete. */
-  const wornLocally = (p: PartRT): boolean => !!p.spec.reinforcement && !!p.spec.units && p.spec.units.mortar === p.spec.material && isMember(p.dims, p.spec.structure?.role) && p.spec.shape.kind === 'box'
+  const wornLocally = (p: PartRT): boolean => !!p.spec.reinforcement && !!p.spec.units && p.spec.units.mortar === p.spec.material && isMember(p.dims, p.spec.structure?.role) && (p.spec.shape.kind === 'box' || !!ringOf(p))
 
   /** How far along the unit `d` from `from` the line enters the box at `center` of `size` (0 when `from` is inside it); Infinity when it misses it or the box is behind. */
   const rayIntoBox = (from: Vec3, d: Vec3, center: Vec3, size: Vec3): number => {
@@ -4633,7 +4695,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   const wearMember = (o: ObjRT, p: PartRT, entry: Vec3, d: Vec3, E: number, caliber: number, penMm: number | undefined, src?: string): boolean => {
-    if (!p.spec.reinforcement || !p.spec.units || !isMember(p.dims, p.spec.structure?.role) || p.st.stripped || isLost(p) || p.spec.shape.kind !== 'box') return false
+    const ring = ringOf(p)
+    if (!p.spec.reinforcement || !p.spec.units || !isMember(p.dims, p.spec.structure?.role) || p.st.stripped || isLost(p) || (p.spec.shape.kind !== 'box' && !ring)) return false
     const along = p.dims.indexOf(Math.max(...p.dims))
     // the entry lies on the face, where the cells of that side end: a hair along the shot it is inside the block it hit, whatever the rounding (`CHIP_PROBE_DEPTH`)
     const lp = toLocal(p.pos, p.q, objLocal(o, vec.madd(entry, d, CHIP_PROBE_DEPTH)))
@@ -4646,7 +4709,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const h = Math.min(into, depth)
     const r = Math.min((MEMBER_CRATER_CALIBRES * caliber) / 1000, h)
     const volume = (Math.PI / 3) * r * r * h
-    const section = p.dims.reduce((product, size, a) => (a === along ? product : product * size), 1)
+    // a tube's section is the ring of its wall
+    const section = ring ? ringArea(ring) : p.dims.reduce((product, size, a) => (a === along ? product : product * size), 1)
     const bands = Math.max(1, Math.round(p.dims[along] / MEMBER_BAND))
     const band = clamp(Math.floor(((lp[along] + p.dims[along] / 2) / p.dims[along]) * bands), 0, bands - 1)
     const height = p.dims[along] / bands
@@ -4681,13 +4745,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       // and the blocks round it, with no free face to spall from: the craters wear the section there (`MEMBER_CUT_LOSS`), and it goes with the band when that is cut
       const back = rayOutOfBox(lp, vec.scale(ld, -1), p.dims)
       const surface = vec.madd(lp, ld, -back)
+      // a tube's wall has a free face on both sides: a block of its far wall, reached through the bore, spalls off into it as the near one did
       let behind = false
-      for (let i = 0; i < grid.length && !behind; i++) if (gone[i] === -1 && rayIntoBox(surface, ld, grid[i]!.center, grid[i]!.size) < back + nearest) behind = true
+      for (let i = 0; i < grid.length && !behind && !ring; i++) if (gone[i] === -1 && rayIntoBox(surface, ld, grid[i]!.center, grid[i]!.size) < back + nearest) behind = true
       const block = cell.size[0] * cell.size[1] * cell.size[2]
       if (behind || wear[hit]! < MEMBER_UNIT_LOSS * block) return true
       // the cover of the block that broke off goes out of the section whole, not only the craters in it: the concrete of it outside the stirrups (`REBAR_COVER` deep
       // from each face) carries nothing once it spalled. What of it lies inside the cage is core, held by the stirrups, and only goes with the band when that is cut
       const coverOf = (k: number): number => {
+        // a tube's bars stand in the middle of its wall: the half of the block outside them is its cover
+        if (ring) return k * clamp((ring.outer - (ring.inner + ring.outer) / 2) / (ring.outer - ring.inner), 0, 1)
         const inCore = [0, 1, 2].reduce((product, a) => {
           if (a === along) return product * cell.size[a]!
           const half = p.dims[a]! / 2 - REBAR_COVER
@@ -4903,13 +4970,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       releaseOverOpening(o, p, src)
     }
     const [u, v] = planeAxes(p.thin)
-    const all = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role)
+    const all = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role, ringOf(p))
     let bars: Array<[Vec3, Vec3]>
     if (p.st.stripped) bars = all
     else {
       bars = []
-      for (const cell of p.st.chipped ?? []) bars.push(...clipBarsToBox(all, u, v, cell.center, cell.size))
-      for (const box of p.rt.bared ?? []) bars.push(...clipBarsToBox(all, u, v, box.center, box.size))
+      // a tube's blocks lie all round its axis: a bar shows in a block it passes through, not in every block in line with it across the bore
+      const ring = ringOf(p)
+      const clip = (box: { readonly center: Vec3; readonly size: Vec3 }) => (ring ? clipBarsToVolume(all, box.center, box.size) : clipBarsToBox(all, u, v, box.center, box.size))
+      for (const cell of p.st.chipped ?? []) bars.push(...clip(cell))
+      for (const box of p.rt.bared ?? []) bars.push(...clip(box))
       const op = p.st.opening
       if (op) {
         const lc = toLocal(p.pos, p.q, op.center)
@@ -4925,10 +4995,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const bow = bowed ? clamp(((p.st.stress ?? 0) - 1) / 0.5, 0, 1) : 0
     if (bow > 0) bars = bars.flatMap((bar, i) => bendBar(bar, p.thin, bow * BAR_BOW, i))
     // a member's stirrups show where its concrete went, around the bars they hold
-    const stirrups = memberStirrups(p.dims, undefined, p.spec.structure?.role)
+    const stirrups = memberStirrups(p.dims, undefined, p.spec.structure?.role, ringOf(p))
     if (stirrups.length > 0 && bars.length > 0) {
       if (p.st.stripped) bars = [...bars, ...stirrups]
-      else for (const box of [...(p.st.chipped ?? []), ...(p.rt.bared ?? [])]) bars.push(...clipBarsToVolume(stirrups, box.center, box.size))
+      else if (ringOf(p)) {
+        // the hoops of a tube's spiral are chords round it: a leg shows where its middle lay in a block that came out
+        for (const box of [...(p.st.chipped ?? []), ...(p.rt.bared ?? [])]) bars.push(...stirrups.filter(([a, b]) => [0, 1, 2].every((k) => Math.abs((a[k]! + b[k]!) / 2 - box.center[k]!) <= box.size[k]! / 2)))
+      } else for (const box of [...(p.st.chipped ?? []), ...(p.rt.bared ?? [])]) bars.push(...clipBarsToVolume(stirrups, box.center, box.size))
     }
     emit({ ...base(o, src), type: 'expose', part: p.spec.id, bars: worldBars(o, p, belowCut(p, bars)) })
   }
@@ -5376,7 +5449,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   const barsMoment = (p: PartRT, toward: Vec3 | undefined = p.rt.hinges?.[0]?.toward, weight = p.rt.hinges?.[0]?.weight ?? 0): number => {
     const r = p.spec.reinforcement
     if (!r) return 0
-    const bars = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role)
+    const bars = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role, ringOf(p))
     const cut = p.rt.severedBars ?? []
     const along = p.dims.indexOf(Math.max(...p.dims))
     const steel = materials.get(r.material)
@@ -5525,7 +5598,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (across < 1e-6) return null
     const cut = p.rt.severedBars ?? []
     let best: number | null = null
-    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).forEach(([a], i) => {
+    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role, ringOf(p)).forEach(([a], i) => {
       if (cut.includes(i)) return
       const du = a[u] - lo[u]
       const dv = a[v] - lo[v]
@@ -5549,7 +5622,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const reach = r.diameter / 2 + caliber / 2000
     const cut = (p.rt.severedBars ??= [])
     let severed = 0
-    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).forEach(([a, b], i) => {
+    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role, ringOf(p)).forEach(([a, b], i) => {
       if (cut.includes(i)) return
       const near = lineToSegment(lo, ld, a, b)
       if (!near || near.distance > reach) return
@@ -5580,7 +5653,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (across < 1e-6) return
     const cut = (p.rt.severedBars ??= [])
     let severed = 0
-    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).forEach(([a], i) => {
+    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role, ringOf(p)).forEach(([a], i) => {
       if (cut.includes(i)) return
       const du = a[u] - lo[u]
       const dv = a[v] - lo[v]
@@ -5700,7 +5773,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /** The concrete of a reinforced part is gone: the part stays as its rebar cage, with the capacity the reinforcement leaves it. */
   const stripPart = (o: ObjRT, p: PartRT, reinforcement: NonNullable<PartSpec['reinforcement']>, src?: string) => {
-    const bars = rebarBars(p.dims, p.thin, reinforcement.spacing, p.spec.structure?.role)
+    const bars = rebarBars(p.dims, p.thin, reinforcement.spacing, p.spec.structure?.role, ringOf(p))
     p.st.stripped = true
     p.st.hp = p.st.maxHp
     p.st.mass = rebarMass(bars, reinforcement.diameter, materials.get(reinforcement.material)?.density)
@@ -6460,7 +6533,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const at = toLocal(p.pos, p.q, objLocal(o, charge))
     const cut = (p.rt.severedBars ??= [])
     let severed = 0
-    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).forEach(([a, b], i) => {
+    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role, ringOf(p)).forEach(([a, b], i) => {
       if (cut.includes(i)) return
       const ab = vec.sub(b, a)
       const s = clamp(vec.dot(vec.sub(at, a), ab) / Math.max(1e-9, vec.dot(ab, ab)), 0, 1)

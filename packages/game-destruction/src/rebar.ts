@@ -1,4 +1,4 @@
-import type { StructureRole, Vec3 } from './types'
+import type { PartShape, StructureRole, Vec3 } from './types'
 
 /** A bar as two end points. */
 export type Bar = [Vec3, Vec3]
@@ -44,11 +44,62 @@ export const isMember = (dims: Vec3, role?: StructureRole): boolean => {
 export const memberBarCount = (width: number, spacing: number): number => spread(width, COVER, spacing, MAX_MEMBER_BARS_PER_SIDE).length
 
 /**
- * Rebar of a box in the part's own axes. Plates (walls, slabs) get a grid along each of the two large axes at mid thickness; long members get
- * bars along their length at the perimeter of the section. `thin` is the axis the part is thinnest along.
+ * The wall of a member cast hollow round its axis (a spun concrete pole: the concrete flung against the mould leaves a tube, its bore open at the base; DIS-ETE-011 rev. 06
+ * 4.2.2.3 of Neoenergia, after ABNT NBR 8451-1): a cylinder of `radius` with a `thickness` under it is that tube, `inner` to `outer` metres from its axis (its local y).
  */
-export const rebarBars = (dims: Vec3, thin: number, spacing: number, role?: StructureRole): Bar[] => {
+export interface RingSection {
+  readonly inner: number
+  readonly outer: number
+}
+
+/** The ring of a part cast as a tube (`RingSection`): a cylinder whose `thickness` leaves a bore. Undefined for anything else (a solid cylinder, a box). */
+export const ringSectionOf = (shape: PartShape, thickness: number | undefined): RingSection | undefined => {
+  if (shape.kind !== 'cylinder' || thickness === undefined || thickness >= shape.radius - 1e-6 || thickness <= 0) return undefined
+  return { inner: shape.radius - thickness, outer: shape.radius }
+}
+
+/** Area of a ring's section (m²). */
+export const ringArea = (ring: RingSection): number => Math.PI * (ring.outer * ring.outer - ring.inner * ring.inner)
+
+/** Radius the bars of a tube stand on: the middle of its wall, the cover the same both sides (a spun pole's cage is centred in the wall it is cast in). */
+export const ringBarRadius = (ring: RingSection): number => (ring.inner + ring.outer) / 2
+
+/** Sides of the polygon a hoop of a tube's spiral is drawn with. */
+const HOOP_SIDES = 12
+
+/** Bars of a tube: along its axis (y), on the middle of its wall, `spacing` apart round it (at least six), and as long as the member less 2 cm at each end. */
+const ringBars = (dims: Vec3, ring: RingSection, spacing: number): Bar[] => {
+  const radius = ringBarRadius(ring)
+  const count = Math.max(6, Math.round((2 * Math.PI * radius) / spacing))
+  const half = dims[1] / 2 - 0.02
+  return Array.from({ length: count }, (_, i) => {
+    const turn = ((i + 0.5) * 2 * Math.PI) / count
+    const x = radius * Math.sin(turn), z = radius * Math.cos(turn)
+    return [[x, -half, z], [x, half, z]] as Bar
+  })
+}
+
+/** The spiral of a tube as hoops `spacing` apart, each a polygon of `HOOP_SIDES` straight legs round the bars (on the middle of the wall, as the bars). */
+const ringHoops = (dims: Vec3, ring: RingSection, spacing: number): Bar[] => {
+  const radius = ringBarRadius(ring)
   const out: Bar[] = []
+  for (const y of spread(dims[1], 0.05, spacing, 200)) {
+    for (let k = 0; k < HOOP_SIDES; k++) {
+      const a = (k * 2 * Math.PI) / HOOP_SIDES, b = ((k + 1) * 2 * Math.PI) / HOOP_SIDES
+      out.push([[radius * Math.sin(a), y, radius * Math.cos(a)], [radius * Math.sin(b), y, radius * Math.cos(b)]])
+    }
+  }
+  return out
+}
+
+/**
+ * Rebar of a box in the part's own axes. Plates (walls, slabs) get a grid along each of the two large axes at mid thickness; long members get
+ * bars along their length at the perimeter of the section; a member cast as a tube (`ring`) gets them round the middle of its wall. `thin` is the axis the part is
+ * thinnest along.
+ */
+export const rebarBars = (dims: Vec3, thin: number, spacing: number, role?: StructureRole, ring?: RingSection): Bar[] => {
+  const out: Bar[] = []
+  if (ring && isMember(dims, role)) return ringBars(dims, ring, spacing)
   if (isMember(dims, role)) {
     const long = dims.indexOf(Math.max(...dims))
     const [u = 0, v = 0] = [0, 1, 2].filter((i) => i !== long)
@@ -72,8 +123,9 @@ export const STIRRUP_SPACING = 0.15
  * The stirrups of a long member (a column, a beam): a closed rectangle around its perimeter bars every `spacing` metres along its length, each as four
  * straight legs. They hold the bars in place and confine the core; a wall or slab has none.
  */
-export const memberStirrups = (dims: Vec3, spacing = STIRRUP_SPACING, role?: StructureRole): Bar[] => {
+export const memberStirrups = (dims: Vec3, spacing = STIRRUP_SPACING, role?: StructureRole, ring?: RingSection): Bar[] => {
   if (!isMember(dims, role)) return []
+  if (ring) return ringHoops(dims, ring, spacing)
   const long = dims.indexOf(Math.max(...dims))
   const [u = 0, v = 0] = [0, 1, 2].filter((i) => i !== long)
   // the stirrup wraps the bars: its legs run at the cover, a bar's width outside their centres
