@@ -80,8 +80,11 @@ export const unionOutline = (outer: Ring, inner: readonly (readonly [number, num
       const a = ((q + i / FINE) * Math.PI) / 2
       const r1 = reach(own, cx, cz, a)
       const fromFront = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))
-      const r2 = reach(inner, cx, cz, a) * (open > 0 ? smooth((fromFront - open) / open) : 1)
-      const r = (r1 + r2 + Math.sqrt((r1 - r2) ** 2 + soft * soft)) / 2 - soft / 2
+      const share = open > 0 ? smooth((fromFront - open) / open) : 1
+      const r2 = reach(inner, cx, cz, a)
+      // a smooth maximum with compact support: the farther of the two, plus a fillet only where they lie within `soft` of each other (elsewhere a ring is left as it is:
+      // the shoulders' measured ring, 12 cm out of the neck, came out 3 mm wider under a maximum whose rounding never ends)
+      const r = r1 + (Math.max(r1, r2) + Math.max(soft - Math.abs(r1 - r2), 0) ** 2 / (4 * soft) - r1) * share
       return [cx + r * Math.sin(a), cz + r * Math.cos(a)]
     })
     const cum = [0]

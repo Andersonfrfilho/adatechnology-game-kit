@@ -108,7 +108,7 @@ const THROAT_RING_STEP = 0.005
 const NAPE_AT = 0.22
 const NAPE_ENDS = 0.17
 /** The fillet where the neck comes out of the trunk, a share of the neck's breadth, and the front's sector (radians either side of the middle) left to the neck (`thoracic`). Drawing choices. */
-const NECK_SEAT_SOFT = 0.25
+const NECK_SEAT_SOFT = 0.08
 const NECK_SEAT_OPEN = 0.6
 /** A rounding ring of the trunk nearer a level's ring than this is left out (metres): a sliver strip between them turns the light (`torsoRings`). */
 const RING_FROM_MARK = 0.004
@@ -303,10 +303,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     // over the shoulders' rounding its own rings are the samples (the two sets interleaved 3 mm apart)
     const rounding = roundShoulder.filter((h) => h > lo && h < hi && clearOfMarks(h))
     const isMark = (h: number): boolean => marks.some((mark) => Math.abs(mark - h) < 1e-9)
-    // the samples between two marks: none nearer a mark than `RING_FROM_MARK` (two samples between marks 4 mm apart were slivers)
-    const sampled = samplesBetween(lo, hi, marks, 2).filter((h) => isMark(h) || (clearOfMarks(h) && (!rounding.length || h <= shoulder.height + 1e-9 || h >= neckBase.height - 1e-9)))
+    // the samples between two marks: from the notch up none nearer a mark than `RING_FROM_MARK` (there two samples between marks 4 mm apart were slivers across the neck's
+    // seat; lower down, the samples close to the seam with the lower trunk are what carries the light across it, tests/mannequin-chest.test.ts)
+    const sampled = samplesBetween(lo, hi, marks, 2).filter((h) => isMark(h) || ((h < notch - 1e-9 || clearOfMarks(h)) && (!rounding.length || h <= shoulder.height + 1e-9 || h >= neckBase.height - 1e-9)))
     const regular = [...sampled, ...rounding].filter((h) => h <= zoneLo + 1e-9 || h >= zoneHi - 1e-9)
-    const zoned = zone.filter((h) => h > zoneLo + 1e-9 && h < zoneHi - 1e-9 && h > lo + 1e-9 && h < hi - 1e-9 && clearOfMarks(h))
+    const zoned = zone.filter((h) => h > zoneLo + 1e-9 && h < zoneHi - 1e-9 && h > lo + 1e-9 && h < hi - 1e-9)
     // a level inside the zone is a ring at its own height in place of the zone's nearest (the nipple line is one of the zone's heights already): beside it, a ring a fraction
     // of a millimetre away made slivers whose normals turned the light across the trunk
     const within = inside.map((l) => l.height).filter((h) => h > zoneLo && h < zoneHi)
@@ -478,22 +479,25 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   /**
    * The front of a trunk ring above the sternal notch drawn inside the neck's section (its ellipse, the §13 clearance in): fully from C7's height down, fading to nothing at
    * the notch; only the sector in front of the neck's axis (straight ahead to 45 degrees each side, fading out by 75), so the trapezius keeps its slope at the sides and the back.
-   * A measured ring (a station) keeps its measure.
+   * The neck base's measured ring at C7 is drawn in too, to an ellipse whose front is where `torsoRings` already put the ring's (`STATION_FRONT_CLEARANCE` behind the neck's):
+   * its breadth and depth stay, only its corners beside the throat come in. Kept out, they stood 5 mm out of the neck there, one ring between rings drawn inside it, and the
+   * surface turned 70 to 80 degrees over it (a ring round the neck's base, owner's print dono-boca-preta.png, "olha esse pescoço").
    */
   const clearThroat = (r: Ring, base: number, segments: number): Ring => {
     const h = base + r.y
     const rise = smooth((h - S.torso.neckBase.frontHeight!) / neckDrop)
-    if (rise === 0 || r.station) return r
+    if (rise === 0) return r
     const cz = neckCentre(h)
     const a = S.neck.breadth / 2 - 2 * NECK_IN_HEAD_CLEARANCE
-    const b = S.neck.depth / 2 - 2 * NECK_IN_HEAD_CLEARANCE
+    const b = S.neck.depth / 2 - (r.station ? STATION_FRONT_CLEARANCE : 2 * NECK_IN_HEAD_CLEARANCE)
     let moved = false
     const outline = Array.from({ length: segments }, (_, k): [number, number] => {
       const [x, z] = r.outline?.[k] ?? ringPoint(r, (k / segments) * Math.PI * 2)
       const e = Math.sqrt((x / a) ** 2 + ((z - cz) / b) ** 2)
       const front = 1 - smooth((Math.abs(Math.atan2(x, z - cz)) - Math.PI / 3) / (Math.PI / 5))
       const share = rise * front
-      if (e <= 1 || share === 0) return [x, z]
+      // a measured ring keeps its breadth: what lies out beyond the neck's side (its widest points among them) stays
+      if (e <= 1 || share === 0 || (r.station && Math.abs(x) >= a)) return [x, z]
       moved = true
       return [x + (x / e - x) * share, z + (cz + (z - cz) / e - z) * share]
     })
