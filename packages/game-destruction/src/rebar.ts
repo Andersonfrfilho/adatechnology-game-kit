@@ -1,3 +1,4 @@
+import { vec } from './math'
 import type { PartShape, StructureRole, Vec3 } from './types'
 
 /** A bar as two end points. */
@@ -270,4 +271,24 @@ export const rebarMass = (bars: readonly Bar[], diameter: number, density = STEE
   let length = 0
   for (const [a, b] of bars) length += Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2])
   return Math.PI * (diameter / 2) * (diameter / 2) * length * density
+}
+
+/** A stretch of bar a charge left bowed (`PartRuntime.barBow`): the point of the bar nearest the charge, the bar's way, the way it was pushed, the bare span and the bow at its middle. */
+export interface BowedStretch {
+  readonly base: Vec3
+  readonly axis: Vec3
+  readonly push: Vec3
+  readonly span: number
+  readonly bow: number
+}
+
+/**
+ * Metres the bowed stretch `b` moves the point `x` of a bar of `diameter` off straight: the clamped bar's lasting shape W·(1 + cos 2πs/L)/2, `s` along the bar from the
+ * stretch's middle; nothing past the stretch's span, nor on a bar of another line (more than a diameter off the bowed one).
+ */
+export const stretchBow = (b: BowedStretch, x: Vec3, diameter: number): number => {
+  const off = vec.sub(x, b.base)
+  const s = vec.dot(off, b.axis)
+  if (Math.abs(s) >= b.span / 2 || vec.length(vec.madd(off, b.axis, -s)) > diameter) return 0
+  return (b.bow * (1 + Math.cos((2 * Math.PI * s) / b.span))) / 2
 }

@@ -200,6 +200,29 @@ describe.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s under 
     expect(yields.at(-1)!.moment).toBe(0)
   })
 
+  // The bar the world buckles is the bar on screen (CLAUDE.md §17): the stretches a charge bowed are drawn bent the way it pushed them (`blastBowed`), the bars of the
+  // far side bulging out of the ring they were cast on.
+  it('the bars that charge bowed are drawn bowed: those of the far side bulge out past the ring they were cast on', () => {
+    const { world, events, settle } = standUp(spec)
+    for (let i = 0; i < 30; i++) world.shoot([0.04 * ((i % 5) - 2), 1 + 0.01 * (i % 3), -5], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
+    settle(1)
+    // how far off the face of the mast a bar point on the line of the shots is drawn, the taper of the mast taken out (`side` the face: -1 the shots', 1 the far one)
+    const furthest = (side: number): number => {
+      let most = Number.NEGATIVE_INFINITY
+      for (const event of events)
+        if (event.type === 'expose')
+          for (const bar of event.bars) for (const [x, y, z] of bar) if (z * side > 0 && Math.abs(x) <= 0.05 && y >= 0.3 && y <= 1.7) most = Math.max(most, Math.hypot(x, z) - drawnFace(mastOf(spec), y, 0))
+      return most
+    }
+    // the bars the rounds bared are straight: they lie on the ring they were cast on
+    const straight = furthest(-1)
+    expect(straight).toBeGreaterThan(-SPUN_POLE_WALL)
+    events.length = 0
+    world.explode([0, 1, -0.25], C4.energy, C4.radius, 'test')
+    settle(3)
+    expect(furthest(1) - straight, 'the far bars bulge out of their ring by their bow').toBeGreaterThan(0.005)
+  })
+
   it('a rocket at its face breaks the concrete out to the bars there and leaves no bare cage standing', () => {
     const { world, events, settle } = standUp(spec)
     const at = atFace(world, AT)

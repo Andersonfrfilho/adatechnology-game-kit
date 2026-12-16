@@ -13,7 +13,7 @@ import { buildPartGrid, PART_GRID_MIN_PARTS } from './part-grid'
 import type { PartGrid } from './part-grid'
 import { faceAxis, faceOfNormal, layersEnergy, layersThickness, MAX_SPALLS, outerLayer, resolveLayer, thinAxisOf, thinSidesOf, tornPatchAt } from './layers'
 import type { LayerRT, TornPatch } from './layers'
-import { bendBar, clipBarsToBox, clipBarsToDisc, clipBarsToVolume, isMember, memberStirrups, REBAR_COVER, rebarBars, rebarMass, ringArea, ringSectionOf, STEEL_DENSITY, tearBarsByDisc, TORN_BAR_CURL } from './rebar'
+import { bendBar, clipBarsToBox, clipBarsToDisc, clipBarsToVolume, isMember, memberStirrups, REBAR_COVER, rebarBars, rebarMass, ringArea, ringSectionOf, STEEL_DENSITY, stretchBow, tearBarsByDisc, TORN_BAR_CURL } from './rebar'
 import type { Bar, RingSection } from './rebar'
 import { bondBreaks, impactDuration, sharedFaceArea, stopDeceleration } from './bond-impact'
 import {
@@ -5130,12 +5130,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const local = bows.map((b) => ({ base: toLocal(p.pos, p.q, b.base), axis: rotateVec(inv, b.axis), push: rotateVec(inv, b.push), span: b.span, bow: b.bow }))
     const shift = (x: Vec3): Vec3 => {
       let out = x
-      for (const b of local) {
-        const off = vec.sub(x, b.base)
-        const s = vec.dot(off, b.axis)
-        if (Math.abs(s) >= b.span / 2 || vec.length(vec.madd(off, b.axis, -s)) > diameter) continue
-        out = vec.madd(out, b.push, (b.bow * (1 + Math.cos((2 * Math.PI * s) / b.span))) / 2)
-      }
+      for (const b of local) out = vec.madd(out, b.push, stretchBow(b, x, diameter))
       return out
     }
     return bars.flatMap(([a, b]): Array<[Vec3, Vec3]> => {
@@ -5662,15 +5657,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const at = p.rt.hinges?.[0]?.point
     let sum = 0
     for (const b of bows) {
-      const off = vec.sub(start, b.base)
-      const s = vec.dot(off, b.axis)
-      if (vec.length(vec.madd(off, b.axis, -s)) > diameter) continue
       if (!at) {
-        sum += b.bow
+        const off = vec.sub(start, b.base)
+        if (vec.length(vec.madd(off, b.axis, -vec.dot(off, b.axis))) <= diameter) sum += b.bow
         continue
       }
-      const along = vec.dot(vec.sub(at, b.base), b.axis)
-      if (Math.abs(along) < b.span / 2) sum += (b.bow * (1 + Math.cos((2 * Math.PI * along) / b.span))) / 2
+      // the point of this bar level with the cut, across the bowed stretch's way
+      sum += stretchBow(b, vec.madd(start, b.axis, vec.dot(vec.sub(at, start), b.axis)), diameter)
     }
     return sum
   }
@@ -6997,6 +6990,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const at = toLocal(p.pos, p.q, objLocal(o, charge))
     const cut = (p.rt.severedBars ??= [])
     let severed = 0
+    let bowed = 0
     const steel = materials.get(r.material)
     const fy = (steel?.bending?.yieldMPa ?? STEEL_YIELD_MPA) * 1e6
     const density = steel?.density ?? STEEL_DENSITY
@@ -7019,12 +7013,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         const side = vec.length(push)
         if (side < 1e-9) return
         ;(p.rt.barBow ??= []).push({ base: vec.add(p.pos, rotateVec(p.q, near)), axis, push: vec.scale(push, 1 / side), span, bow })
+        bowed++
         return
       }
       cut.push(i)
       severed++
     })
     if (severed > 0) markDamaged(p)
+    // the bars were shown as the blast bared them (`blastUnits`), before it bowed them: shown again, bent (CLAUDE.md §17)
+    if (severed > 0 || bowed > 0) exposeRebar(o, p, src)
     // the blast bared the bars further too: what they hold is measured again, on the side that holds the hinge (the bars are one set across a cut, `partAtCut`)
     const hinged = hingeHolder(o, p)
     const hinge = hinged.rt.hinges?.[0]

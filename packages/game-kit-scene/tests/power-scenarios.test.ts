@@ -185,6 +185,50 @@ describe('a blast', () => {
     expect(top(), 'the top of the pole lies low, not standing on its bowed bars').toBeLessThan(3)
     pack.dispose()
   })
+
+  // The street room's report (2026-12-16): 30 rounds at 1 m and a C4 charge on each face of the mast, and the pieces it left read as gone under the ground (the
+  // piece of `mast_1` and the cut of `mast` at y -1.01, the insulators at -7.7). Those were the origins of the objects the pole split into, which keep the pole's
+  // frame (`splitInto`), not where their parts are: the parts lie on the crater the two charges dug (0.7 m deep under the foot), none of them in it.
+  it('after a burst and a C4 charge on each face, no part of the pole ends under the ground, the crater the charges dug included', async () => {
+    const generated = composeNeighborhood({ plan: town([eastStreet]), lots: eastLots, seed: 9 })
+    const { world, pack } = await attach(generated)
+    const pole = generated.networks.nodes.find((node) => node.id === 'pole:east:03')!
+    pack.promotion.promotePole(pole.id, true)
+    step(world, 30)
+    const [x, , z] = pole.at
+    for (let shot = 0; shot < 30; shot++) world.destruction.world.shoot([x + 0.04 * ((shot % 5) - 2), 1 + 0.01 * (shot % 3), z - 5], [0, 0, 1], 2000, 7.62, 'test')
+    step(world, 240)
+    for (const side of [-1, 1]) {
+      const at: [number, number, number] = [x, 1, z + side * 0.25]
+      const report = world.destruction.world.explode(at, 345600, 18, 'test', { charge: { tnt: 0.76 } })
+      world.destruction.renderer.explode(at, 345600, 18, { report })
+      step(world, 600)
+    }
+    world.view.scene.updateMatrixWorld(true)
+    const vertex = new THREE.Vector3()
+    let deepest = 0
+    let parts = 0
+    let crater = 0
+    world.view.scene.traverse((child) => {
+      const mesh = child as THREE.Mesh
+      if (!mesh.isMesh || !mesh.visible || !child.userData.destructionPart) return
+      const position = mesh.geometry.getAttribute('position')
+      let near = false
+      for (let index = 0; index < position.count; index++) {
+        vertex.fromBufferAttribute(position, index).applyMatrix4(mesh.matrixWorld)
+        if (Math.hypot(vertex.x - x, vertex.z - z) > 12) continue
+        near = true
+        const ground = world.ground.at(vertex.x, vertex.z)
+        crater = Math.min(crater, ground)
+        deepest = Math.max(deepest, ground - vertex.y)
+      }
+      if (near) parts++
+    })
+    expect(parts).toBeGreaterThan(10)
+    expect(crater, 'the charges dug a crater under the foot').toBeLessThan(-0.3)
+    expect(deepest, 'how far the lowest corner of a part is under the ground there').toBeLessThan(0.02)
+    pack.dispose()
+  })
 })
 
 describe('a blast the world tells of', () => {
