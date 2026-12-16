@@ -1157,7 +1157,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       addNormal(n, c)
     }
     for (let v = 0; v < n.length; v += 3) {
-      const length = Math.hypot(n[v]!, n[v + 1]!, n[v + 2]!) || 1
+      // `hypot3`, not Math.hypot: the builtin boxes its numbers, an allocation per vertex every frame the neck moves (tests/mannequin-alloc.test.ts)
+      const length = hypot3(n[v]!, n[v + 1]!, n[v + 2]!) || 1
       n[v] = n[v]! / length
       n[v + 1] = n[v + 1]! / length
       n[v + 2] = n[v + 2]! / length
