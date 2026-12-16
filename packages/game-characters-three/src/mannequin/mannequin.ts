@@ -90,13 +90,12 @@ const BOUND_MARGIN = 0.05
 /**
  * The nape: behind the side the neck sweeps out to the skull's own surface (this share of its reach, a millimetre inside), read at this share of the head's height below the head
  * joint at most (`NAPE_AT`, the occiput's lower round) and reached this share of the head's height below the head joint (`NAPE_ENDS`), from `NAPE_SAMPLES` directions from the side
- * round to straight back, from the side on over this cosine behind it (`NAPE_FROM_SIDE`).
+ * round to straight back. The blend is strongest at the back and fades toward the sides.
  */
 const NAPE_INSIDE_SKULL = 0.99
 const NAPE_AT = 0.22
 const NAPE_ENDS = 0.17
 const NAPE_SAMPLES = 12
-const NAPE_FROM_SIDE = 0.65
 /** Under the jaw line the neck goes to the head's jaw over this height under the chin plate (`neckSection`, a drawing choice). */
 const JAW_TUCK = 0.015
 /**
@@ -526,8 +525,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           r += (Math.min(r, limit) - r) * join
         }
       }
-      const behind = smooth(-cos / NAPE_FROM_SIDE)
-      const recess = backRecess * Math.max(0, -cos) ** 2
+      const behind = Math.max(0, -cos) ** 2
+      const recess = backRecess * behind
       if (sweep === 0 || behind === 0) return r - recess
       const f = ((Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) - Math.PI / 2) / (Math.PI / 2)) * NAPE_SAMPLES
       const k = Math.min(NAPE_SAMPLES - 1, Math.floor(f))
