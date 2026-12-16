@@ -21,6 +21,12 @@ export type SequenceKey = {
   readonly lids?: number
   /** A caption that holds until the next key that has one. */
   readonly label?: string
+  /**
+   * An in-between key the body passes through without stopping. The keys between two stopping keys make one transition: its progress u eases (smoothstep) from the first to
+   * the last, the in-between keys stand at even steps of u (their `t` is the stopping key's plus the transition's length times u), and the pose runs through them on a
+   * Catmull-Rom curve: no stop and no kink at an in-between.
+   */
+  readonly through?: boolean
 }
 
 export type DemoSequence = {
@@ -237,6 +243,8 @@ export type CompiledSequence = {
   /** One dense pose per key. */
   readonly poses: readonly Float64Array[]
   readonly lids: Float64Array
+  /** 1 where the body passes through the key (`through`, an in-between), 0 where it stops. */
+  readonly through: Uint8Array
   /** For a cyclic sequence, the slope of every pose slot at each key (per second): the central difference of its neighbours, the seam wrapping round. */
   readonly slopes?: readonly Float64Array[]
 }
@@ -274,7 +282,7 @@ export const compileSequence = (skeleton: Skeleton, source: DemoSequence): Compi
         })
       })
     : undefined
-  return { sequence: source, times, poses, lids: Float64Array.from(source.keys.map((k) => k.lids ?? 0)), ...(slopes ? { slopes } : {}) }
+  return { sequence: source, times, poses, lids: Float64Array.from(source.keys.map((k) => k.lids ?? 0)), through: Uint8Array.from(source.keys.map((k) => (k.through ? 1 : 0))), ...(slopes ? { slopes } : {}) }
 }
 
 /** The caption at time `t` (the last labelled key at or before it), allocation-free. */
@@ -288,31 +296,79 @@ const labelAt = (source: DemoSequence, t: number): string => {
 }
 
 /** Writes the pose at `t` seconds (smoothstep between keys, looping) into `pose` and returns the eyelids; allocates nothing, so every body of a row can play every frame. */
+/** The tangent at a key between the steps `d0` (into it) and `d1` (out of it), per step: zero where they turn back, their mean otherwise, at most three times either. */
+const monotone = (d0: number, d1: number): number => {
+  if (d0 * d1 <= 0) return 0
+  const m = (d0 + d1) / 2
+  const limit = 3 * Math.min(Math.abs(d0), Math.abs(d1))
+  return Math.abs(m) > limit ? Math.sign(m) * limit : m
+}
+
 export const samplePose = (compiled: CompiledSequence, t: number, pose: Float64Array): number => {
-  const { times, poses, lids } = compiled
+  const { times, poses, lids, through } = compiled
   const last = times.length - 1
-  const time = ((t % times[last]!) + times[last]!) % times[last]!
+  let time = ((t % times[last]!) + times[last]!) % times[last]!
   let i = 1
   while (i < last && time > times[i]!) i++
-  const span = times[i]! - times[i - 1]!
-  const u = span > 0 ? (time - times[i - 1]!) / span : 1
-  const s = u * u * (3 - 2 * u)
-  const a = poses[i - 1]!
-  const b = poses[i]!
   const { slopes } = compiled
   if (slopes) {
-    // cubic Hermite through the keys with the slopes of `compileSequence`: no stop at a key, no step at the seam
+    // a cyclic sequence: cubic Hermite through the keys with the slopes of `compileSequence`, no stop at a key, no step at the seam
+    const span = times[i]! - times[i - 1]!
+    const u = span > 0 ? (time - times[i - 1]!) / span : 1
     const u2 = u * u
     const u3 = u2 * u
     const h00 = 2 * u3 - 3 * u2 + 1
     const h10 = u3 - 2 * u2 + u
     const h01 = -2 * u3 + 3 * u2
     const h11 = u3 - u2
+    const a = poses[i - 1]!
+    const b = poses[i]!
     const ma = slopes[i - 1]!
     const mb = slopes[i]!
     for (let k = 0; k < pose.length; k++) pose[k] = h00 * a[k]! + h10 * span * ma[k]! + h01 * b[k]! + h11 * span * mb[k]!
-  } else for (let k = 0; k < pose.length; k++) pose[k] = a[k]! + (b[k]! - a[k]!) * s
-  return lids[i - 1]! + (lids[i]! - lids[i - 1]!) * s
+    const s = u * u * (3 - 2 * u)
+    return lids[i - 1]! + (lids[i]! - lids[i - 1]!) * s
+  }
+  if (through[i - 1] !== 1 && through[i] !== 1) {
+    // between two stopping keys: smoothstep
+    const span = times[i]! - times[i - 1]!
+    const u = span > 0 ? (time - times[i - 1]!) / span : 1
+    const s = u * u * (3 - 2 * u)
+    const a = poses[i - 1]!
+    const b = poses[i]!
+    for (let k = 0; k < pose.length; k++) pose[k] = a[k]! + (b[k]! - a[k]!) * s
+    return lids[i - 1]! + (lids[i]! - lids[i - 1]!) * s
+  }
+  // inside a transition with in-betweens: its progress eases over the whole of it, and the pose runs through the in-betweens (even in progress) on a Catmull-Rom curve
+  let first = i - 1
+  while (first > 0 && through[first] === 1) first--
+  let end = i
+  while (end < last && through[end] === 1) end++
+  const span = times[end]! - times[first]!
+  const tau = span > 0 ? (time - times[first]!) / span : 1
+  time = times[first]! + span * tau * tau * (3 - 2 * tau)
+  i = first + 1
+  while (i < end && time > times[i]!) i++
+  const step = times[i]! - times[i - 1]!
+  const v = step > 0 ? (time - times[i - 1]!) / step : 1
+  const v2 = v * v
+  const h00 = 2 * v2 * v - 3 * v2 + 1
+  const h10 = v2 * v - 2 * v2 + v
+  const h01 = -2 * v2 * v + 3 * v2
+  const h11 = v2 * v - v2
+  const a = poses[i - 1]!
+  const b = poses[i]!
+  // the tangents (per step), monotone (Fritsch and Carlson): the mean of the steps on both sides, zero where the value turns back, at most three times either step; one-sided
+  // at the ends of the transition. The curve never passes a key's value, so it stays inside the ranges the keys are in
+  const before = i - 1 > first ? poses[i - 2]! : null
+  const after = i < end ? poses[i + 1]! : null
+  for (let k = 0; k < pose.length; k++) {
+    const d = b[k]! - a[k]!
+    const ma = before ? monotone(a[k]! - before[k]!, d) : d
+    const mb = after ? monotone(d, after[k]! - b[k]!) : d
+    pose[k] = h00 * a[k]! + h10 * ma + h01 * b[k]! + h11 * mb
+  }
+  return lids[i - 1]! + (lids[i]! - lids[i - 1]!) * v
 }
 
 /** Writes the pose at `t` seconds (as `samplePose`) and returns the eyelids and the caption. */
