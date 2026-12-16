@@ -506,7 +506,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const skull = sweep > 0 ? Array.from({ length: NAPE_SAMPLES + 1 }, (_, k) => skullReach(y, Math.PI / 2 + (k / NAPE_SAMPLES) * (Math.PI / 2))) : []
     const yh = y - neckTop
     const tuck = smooth((yh - face.bottom + JAW_TUCK) / JAW_TUCK)
-    const tuckFrom = neckTop + face.bottom - JAW_TUCK
+    const tuckFrom = fromChin - JAW_TUCK
+    const underChin = smooth((y - tuckFrom) / JAW_TUCK) * (1 - smooth((y - fromChin) / JAW_TUCK))
     return (a) => {
       // under the C7 section the record runs out onto its own shoulders, which are the trunk's here: the neck keeps the section at C7 down into the trunk
       const s = Math.max(0, neckSectionAt(y, a))
@@ -524,6 +525,12 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           r += (Math.min(r, lower) - r) * tuck * smooth(cos)
           r += (Math.min(r, limit) - r) * join
         }
+      }
+      if (underChin > 0 && cos > 0) {
+        // Reach under the chin's actual lower section so its flat underside does not overhang the throat.
+        const chin = headReachAt(a, face.bottom + NECK_IN_HEAD_CLEARANCE)
+        const support = 0.88 * chin
+        r += Math.max(0, support - r) * underChin * cos ** 4
       }
       const behind = smooth(-cos / NAPE_FROM_SIDE)
       const recess = backRecess * Math.max(0, -cos) ** 2
@@ -814,7 +821,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
             // The end radius already includes the nape recess at the shared ring.
             const rear = (backRecess - seamRecess * blend) * Math.max(0, -cos) ** 2
             const r = radius + throat * front * smooth((y - below.y) / throatSpan) - rear
-            return [neckHere[0] + sin * r, cz + cos * r]
+            // Taper the roof of the shoulder into the neck while keeping both end sections.
+            const shoulderTaper = 1 - 0.14 * hollow(u)
+            return [neckHere[0] + sin * r * shoulderTaper, cz + cos * r]
           })
           return { ...last, y, outline: quarterOutline({ y, breadth: 0, depth: 0, outline }, segments), station: undefined }
         }
@@ -835,13 +844,15 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const back = outline[segments / 2]![1]
           const halfSpan = Math.abs(outline[segments / 4]![0])
           const breadth = halfSpan * (0.32 + 0.18 * lower * upper)
-          const rise = 0.04 * S.torso.shoulders.depth * lower * upper
+          const rise = 0.02 * S.torso.shoulders.depth * lower * upper
+          const shoulderDepth = 0.065 * S.torso.shoulders.depth * hollow((height - S.torso.chest.height) / (backEnd - S.torso.chest.height))
           return {
             ...section,
             outline: outline.map(([x, z]): [number, number] => {
               const across = smooth(1 - Math.abs(Math.abs(x) - breadth) / (halfSpan * 0.48))
               const rear = smooth((centre - z) / (centre - back) * 2 - 1)
-              return [x, z - Math.min(rise * across * rear, Math.max(0, z - back))]
+              const sagittal = (2 * z - centre - back) / (centre - back)
+              return [x, z - shoulderDepth * sagittal - Math.min(rise * across * rear, Math.max(0, z - back))]
             }),
           }
         })

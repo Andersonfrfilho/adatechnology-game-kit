@@ -46,6 +46,23 @@ const skins = (mannequin: Mannequin): THREE.Mesh[] => {
 const hits = (mannequin: Mannequin, origin: readonly [number, number, number], direction: readonly [number, number, number]): THREE.Intersection[] =>
   new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...direction)).intersectObjects(skins(mannequin), false)
 
+describe('throat profile under the jaw', () => {
+  it.each(MANNEQUIN_ROW.filter((body) => body.age >= 18).map((body) => [body.id, body] as const))(
+    'brings the throat up to the underside of the chin on "%s"',
+    (_id, body) => {
+      const { mannequin } = built(body)
+      const head = mannequin.nodes.get('head')!
+      const cranium = head.children.find((piece) => piece.name === 'cranium')!
+      const rings = cranium.userData.rings as { y: number }[]
+      const chin = head.getWorldPosition(new THREE.Vector3()).y + Math.min(...rings.map((ring) => ring.y))
+      // A small overhang rounds the chin. A larger step makes the underside read as a loose edge.
+      const { front: [throat, chinFront] } = profileOf(mannequin, [chin - 0.002, chin + 0.002])
+      expect(chinFront! - throat!).toBeLessThanOrEqual(0.013)
+      mannequin.dispose()
+    },
+  )
+})
+
 describe('pelvis and nape skin', () => {
   it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('puts the back contour of "%s" at the buttock behind the one at the waist by the measured difference', (_id, body) => {
     const { skeleton, mannequin } = built(body)
