@@ -156,6 +156,8 @@ export interface PartVis {
   sagged?: PartSettlement
   /** Parts whose meshes draw this one's marks when it has none of its own (`BindOptions.marksOn`: a pillar under the plaster of its walls). */
   markHosts?: PartVis[]
+  /** The part a cut parted this one off (`sever` event): its meshes are clones of that part's, made by the renderer and dropped on the reset. */
+  cutFrom?: string
 }
 
 /** Coulomb friction coefficients of a piece's surface: what holds it still and what drags it while it slides. */

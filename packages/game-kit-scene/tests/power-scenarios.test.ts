@@ -138,7 +138,11 @@ describe('a blast', () => {
     pack.dispose()
   })
 
-  it('a C4 charge set on a concrete pole bares its bars over half a metre: pressed, they buckle under the top, which leans over them and lies on the ground in 6 s', async () => {
+  // The owner's decision (2026-12-16): the bars a charge bares and does not cut are left bowed by its impulse (N. Jones, Structural Impact, Cambridge 1989, ch. 7, the
+  // clamped beam under an impulsive velocity: λ = m·V₀²·L²/(M₀·H)) and a bowed bar buckles sooner (Perry-Robertson, Timoshenko & Gere 1961, 1.11; EN 1993-1-1
+  // 6.3.1.2). One 0.76 kg charge on the face of the mast cuts the bars of that face and bares and bows those of the far side: bowed, they no longer hold the top
+  // pressed, and it comes down with the first charge (before the decision a second charge on the far side was needed).
+  it('a C4 charge on one face of a spun concrete pole cuts the bars of that face and bows those of the far side, which buckle under the top: it lies on the ground in 12 s', async () => {
     const generated = composeNeighborhood({ plan: town([eastStreet]), lots: eastLots, seed: 9 })
     const { world, pack } = await attach(generated)
     const pole = generated.networks.nodes.find((node) => node.id === 'pole:east:03')!
@@ -154,12 +158,18 @@ describe('a blast', () => {
     })
     const report = world.destruction.world.explode(at, 345600, 18, 'test', { charge: { tnt: 0.76 } })
     world.destruction.renderer.explode(at, 345600, 18, { report })
-    // the top of the mast wherever it is drawn now: on the pole, or on the piece that broke off it
+    // the top stretch of the mast (the one with the highest number, `castInStretches`) wherever it is drawn now: on the pole, or on the piece that broke off it
+    let last = 0
+    world.view.scene.traverse((child) => {
+      const match = /^mast_(\d+)$/.exec(String(child.userData.destructionPart ?? ''))
+      if (match) last = Math.max(last, Number(match[1]))
+    })
+    const topStretch = `mast_${last}`
     const top = (): number => {
       let y = Number.NaN
       world.view.scene.updateMatrixWorld(true)
       world.view.scene.traverse((child) => {
-        if (child.userData.destructionPart !== 'mast_8' || !(child as THREE.Mesh).isMesh) return
+        if (child.userData.destructionPart !== topStretch || !(child as THREE.Mesh).isMesh) return
         const at = new THREE.Box3().setFromObject(child).getCenter(new THREE.Vector3())
         if (Math.hypot(at.x - pole.at[0], at.z - pole.at[2]) < 12) y = at.y
       })
@@ -167,12 +177,56 @@ describe('a blast', () => {
     }
     const standing = top()
     expect(standing).toBeGreaterThan(8)
-    // what the bars still hold pressed over the gap is short of the weight's moment: the top does not stay standing on them, it moves and comes down
-    // the charge cut the bars of its face (FM 5-250) and bared the rest 60 cm: what is left turns less than the weight of the 1.3 t top does once it leans a few
-    // degrees (12.5 kN, 4 m up), where rifle rounds that cut the same section leave 11.8 kN·m (`barsMoment`)
-    expect(moments.at(-1)).toBeLessThan(2000)
+    // the pole is a tube (`SPUN_POLE_WALL`), its bars round the middle of its wall: the charge cuts those within its reach of the face it is on (FM 5-250, 16 cm); the
+    // bars of the far side, bared and bowed some centimetres, hold nothing pressed under the top any more (`barsMoment` 0) and it comes down
+    expect(moments.length).toBeGreaterThan(0)
+    expect(moments.at(-1)).toBe(0)
     step(world, 360)
-    expect(top(), 'the top of the pole lies low, not standing on its bars').toBeLessThan(3)
+    expect(top(), 'the top of the pole lies low, not standing on its bowed bars').toBeLessThan(3)
+    pack.dispose()
+  })
+
+  // The street room's report (2026-12-16): 30 rounds at 1 m and a C4 charge on each face of the mast, and the pieces it left read as gone under the ground (the
+  // piece of `mast_1` and the cut of `mast` at y -1.01, the insulators at -7.7). Those were the origins of the objects the pole split into, which keep the pole's
+  // frame (`splitInto`), not where their parts are: the parts lie on the crater the two charges dug (0.7 m deep under the foot), none of them in it.
+  it('after a burst and a C4 charge on each face, no part of the pole ends under the ground, the crater the charges dug included', async () => {
+    const generated = composeNeighborhood({ plan: town([eastStreet]), lots: eastLots, seed: 9 })
+    const { world, pack } = await attach(generated)
+    const pole = generated.networks.nodes.find((node) => node.id === 'pole:east:03')!
+    pack.promotion.promotePole(pole.id, true)
+    step(world, 30)
+    const [x, , z] = pole.at
+    for (let shot = 0; shot < 30; shot++) world.destruction.world.shoot([x + 0.04 * ((shot % 5) - 2), 1 + 0.01 * (shot % 3), z - 5], [0, 0, 1], 2000, 7.62, 'test')
+    step(world, 240)
+    for (const side of [-1, 1]) {
+      const at: [number, number, number] = [x, 1, z + side * 0.25]
+      const report = world.destruction.world.explode(at, 345600, 18, 'test', { charge: { tnt: 0.76 } })
+      world.destruction.renderer.explode(at, 345600, 18, { report })
+      step(world, 600)
+    }
+    world.view.scene.updateMatrixWorld(true)
+    const vertex = new THREE.Vector3()
+    let deepest = 0
+    let parts = 0
+    let crater = 0
+    world.view.scene.traverse((child) => {
+      const mesh = child as THREE.Mesh
+      if (!mesh.isMesh || !mesh.visible || !child.userData.destructionPart) return
+      const position = mesh.geometry.getAttribute('position')
+      let near = false
+      for (let index = 0; index < position.count; index++) {
+        vertex.fromBufferAttribute(position, index).applyMatrix4(mesh.matrixWorld)
+        if (Math.hypot(vertex.x - x, vertex.z - z) > 12) continue
+        near = true
+        const ground = world.ground.at(vertex.x, vertex.z)
+        crater = Math.min(crater, ground)
+        deepest = Math.max(deepest, ground - vertex.y)
+      }
+      if (near) parts++
+    })
+    expect(parts).toBeGreaterThan(10)
+    expect(crater, 'the charges dug a crater under the foot').toBeLessThan(-0.3)
+    expect(deepest, 'how far the lowest corner of a part is under the ground there').toBeLessThan(0.02)
     pack.dispose()
   })
 })

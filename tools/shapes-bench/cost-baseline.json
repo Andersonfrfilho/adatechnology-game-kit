@@ -3553,7 +3553,7 @@
     },
     "urban/networks-underground": {
       "draws": 5,
-      "triangles": 260,
+      "triangles": 820,
       "materials": 3
     },
     "urban/network-surface-underground": {

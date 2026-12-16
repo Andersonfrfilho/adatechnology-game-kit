@@ -27,6 +27,8 @@ import { drainLiquids } from './liquid'
 import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
 import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
 import { severMesh, unsever } from './sever-mesh'
+import { discardObject3D } from '@adatechnology/game-shapes-three'
+import { craterTubeMesh, holeTubeMesh, isTubeGeometry } from './tube-hole'
 import { builtSolidsOf, isPassable, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
 import { BodyFires } from './body-fires'
@@ -71,6 +73,8 @@ const COLLAPSE_CLOUD_KG = 1000
 /** Colour of bare rebar (the cages' material) and of a bar that came down; the steel of a bar weighs this much per cubic metre when the catalogue has no steel. */
 const REBAR_COLOR = 0x74665c
 const STEEL_DENSITY = 7850
+/** Kilograms a cubic metre of a lump of concrete a bar held, when the catalogue has no density for the part's material. */
+const CONCRETE_DENSITY = 2400
 /** Metres around a unit that came out within which its decals go too: the plaster over it and the ragged edge that breaks with it. */
 const CHIP_DECAL_EDGE = 0.05
 /** How far inside the drawn face a unit's face may sit and still be on it (the drawing is round, the unit a box): its gap is drawn there (`drawChipGap`). */
@@ -2289,6 +2293,9 @@ class Renderer implements DestructionRenderer {
       case 'yield':
         this.onYield(ev)
         break
+      case 'sever':
+        this.onSever(ev)
+        break
       case 'hole':
         this.onHole(ev)
         break
@@ -2375,7 +2382,7 @@ class Renderer implements DestructionRenderer {
         break
       case 'expose':
         this.exposed.set(`${ev.object}|${ev.part}`, ev.bars)
-        if (ev.bars.length > 0) this.cages.set(`${ev.object}|${ev.part}`, ev.bars, this.bounds.get(ev.object)?.root)
+        if (ev.bars.length > 0) this.cages.set(`${ev.object}|${ev.part}`, ev.bars, this.bounds.get(ev.object)?.root, ev.lumps, ev.lumps?.length ? this.lumpLook(ev.object, ev.part) : undefined)
         else this.dropCage(ev.object, ev.part)
         if (ev.bars.length > 0) {
           const [a, b] = ev.bars[0] as [Vec3, Vec3]
@@ -2623,8 +2630,13 @@ class Renderer implements DestructionRenderer {
     const at = this.markedPoint(ev, b, ev.worldPoint)
     const exit = ev.exitPoint ? this.drawnExit(pv, at, this.markedPoint(ev, b, ev.exitPoint)) : undefined
     const round: RoundOfHole = { through: ev.hole.through, ...(ev.direction ? { direction: ev.direction } : {}), ...(ev.energyLeft === undefined ? {} : { energy: ev.energyLeft }) }
-    this.drawHoleMark(pv, at, n, ev.hole.diameter, ev.time, round)
-    if (ev.hole.through && exit) this.drawHoleMark(pv, exit, n.clone().negate(), ev.hole.diameter, ev.time, { ...round, exit: true })
+    // a part drawn as a tube (a spun pole) takes the round as a crater in its wall where it went in and a wider scab where it came out, not a mark on its face
+    if (this.craterTube(pv, at, ev.hole.diameter, false)) {
+      if (ev.hole.through && exit) this.craterTube(pv, exit, ev.hole.diameter, true)
+    } else {
+      this.drawHoleMark(pv, at, n, ev.hole.diameter, ev.time, round)
+      if (ev.hole.through && exit) this.drawHoleMark(pv, exit, n.clone().negate(), ev.hole.diameter, ev.time, { ...round, exit: true })
+    }
     if (look.sparks && !this.metalStrike('hole', ev, pv, def, at, [n.x, n.y, n.z], ev.hole.diameter, ev.direction)) this.vfx.burst('sparks', at, [n.x, n.y, n.z], 6, 3.5)
     if (ev.powder) {
       // what the part holds loose (flakes, flour) puffs out: a little back out of the entry, most out of the exit along the shot
@@ -3016,7 +3028,7 @@ class Renderer implements DestructionRenderer {
     // a part cut through (its bars gone under what stood on them): the drawing goes where the concrete went, down to the stub, and collides so; the gap of what
     // came down is not drawn, there is nothing left there to draw it on
     if (pv && ev.severed) this.sever(pv, ev.object, ev.severed)
-    else if (pv && !plate) this.drawChipGap(pv, ev, center, rotation)
+    else if (pv && !plate && !this.holeTube(pv, ev)) this.drawChipGap(pv, ev, center, rotation)
     // a puff of the unit's own dust; not the bullet impact effect, which would leave its black mark on the hole the unit left
     this.vfx.burst('dust', ev.center, [0, 1, 0], ev.units ? Math.min(40, 8 + ev.units.length) : 8, ev.units ? 1.6 : 0.8, { color })
     this.impactSound(pv?.material ?? '', ev.center, 0.7, ev.blow)
@@ -3060,6 +3072,69 @@ class Renderer implements DestructionRenderer {
         rotation: piece.rotation, velocity: [mean[0] + spread(), mean[1] + spread(), mean[2] + spread()], angularVelocity: [0, 0, 0], mass: density * area * piece.size[2], outline: piece.outline,
       }
     })
+  }
+
+  /**
+   * A part drawn as a tube (`isTubeGeometry`: a spun concrete pole) loses each block the chip took as a gap through its wall, its bore showing through it, and its
+   * statics follow the drawing. False when the part is not drawn as a tube (its gap is drawn on its face, `drawChipGap`).
+   */
+  private holeTube(pv: PartVis, ev: Ev<'chip'>): boolean {
+    if (!pv.meshes.some((mv) => isTubeGeometry(mv.mesh.geometry))) return false
+    // the blocks of each mesh together: the tube is built again once per chip, not once per block of a charge's hundred
+    const byMesh = new Map<MeshVis, Array<{ readonly center: Vec3; readonly size: Vec3 }>>()
+    for (const unit of ev.units ?? [{ center: ev.center, size: ev.size }]) {
+      const mv = this.nearestMesh(pv, new this.THREE.Vector3(unit.center[0], unit.center[1], unit.center[2]))
+      if (mv) byMesh.set(mv, [...(byMesh.get(mv) ?? []), unit])
+    }
+    let changed = false
+    for (const [mv, blocks] of byMesh) if (holeTubeMesh(this.THREE, mv, blocks, ev.fragments[0]?.velocity)) changed = true
+    if (changed) this.staticDirty.add(ev.object)
+    return true
+  }
+
+  /** A round's crater (or its scab, `exit`) in the wall of the tube of `pv` nearest the point (`craterTubeMesh`); false when `pv` is not drawn as a tube there. */
+  private craterTube(pv: PartVis, point: Vec3, diameter: number, exit: boolean): boolean {
+    const mv = this.nearestMesh(pv, new this.THREE.Vector3(point[0], point[1], point[2]))
+    return !!mv && craterTubeMesh(this.THREE, mv, point, diameter, exit)
+  }
+
+  /**
+   * A member the world parted at a cut (`sever`): its meshes draw both sides. Each is cloned for the new part (`into`, its own geometry), the clone cut to the side past the
+   * plane and the mesh to the side before it (`severMesh`), so each side is drawn once and collides as drawn; the clones leave on the reset (`restoreHome`). A part drawn
+   * by a range of a merged mesh gives the new part a mesh of its own copied from its range (`rangeMesh`), cut like a clone, and its range ends at the plane
+   * (`flattenPast`): a part that collides is drawn (CLAUDE.md §12). A range another drawing took over (the breach of a house wall) is that drawing's to cut.
+   */
+  private onSever(ev: Ev<'sever'>): void {
+    const b = this.bounds.get(ev.object)
+    const pv = b?.parts.get(ev.part)
+    if (!b || !pv) return
+    const clones: Mesh[] = []
+    const ranged: MeshVis[] = []
+    for (const mv of pv.meshes) {
+      const mesh = mv.mesh
+      if (mv.hidden || Array.isArray(mesh.material) || !mesh.parent) continue
+      if (mv.host && mv.range && !mv.loose) {
+        if (this.visuals.drawnElsewhere(mv)) continue
+        clones.push(this.visuals.rangeMesh(mv))
+        ranged.push(mv)
+        continue
+      }
+      if (mv.host || mv.range) continue
+      const clone = mesh.clone(false)
+      clone.geometry = mesh.geometry.clone()
+      mesh.parent.add(clone)
+      clones.push(clone)
+    }
+    if (clones.length === 0) return
+    const into = this.makePartVis(pv.home, ev.into, pv.material, clones.map((mesh) => ({ mesh })), new Map())
+    into.cutFrom = ev.part
+    b.parts.set(ev.into, into)
+    this.tagPart(into, ev.object)
+    this.sever(into, ev.object, { point: ev.point, normal: [-ev.normal[0], -ev.normal[1], -ev.normal[2]] })
+    this.sever(pv, ev.object, { point: ev.point, normal: ev.normal })
+    const point = new this.THREE.Vector3(ev.point[0], ev.point[1], ev.point[2])
+    const normal = new this.THREE.Vector3(ev.normal[0], ev.normal[1], ev.normal[2])
+    for (const mv of ranged) if (this.visuals.flattenPast(mv, point, normal)) this.staticDirty.add(ev.object)
   }
 
   /** The part drawn cut through at the plane the world cut it (`severed` of a chip): each of its meshes ends there (`severMesh`), and the statics follow the drawing. */
@@ -3178,7 +3253,26 @@ class Renderer implements DestructionRenderer {
    * ground with a body (`FragmentSystem.spawn` with `lasting`), not as bars left standing in the air.
    */
   private dropCage(objectId: string, partId: string): void {
+    // the lumps of concrete on the bars come down with them (CLAUDE.md §12), as pieces of the part's concrete
+    const lumps = this.cages.takeLumps(`${objectId}|${partId}`)
     const bars = this.cages.take(`${objectId}|${partId}`)
+    if (lumps.length > 0) {
+      const pv = this.partVis(objectId, partId)
+      const def = pv ? this.world.materials.get(pv.material) : undefined
+      const look = this.lumpLook(objectId, partId)
+      const rnd = createRng(hashString(`${objectId}|${partId}|lumps`))
+      lumps.forEach((lump, i) => {
+        // a lump rolls off the bar as fast as it slides sideways (up to 0.2 m/s) over its radius: a small one turns quicker than a big one
+        const radius = Math.max(lump.size[0], lump.size[1], lump.size[2]) / 2
+        const fragment: Fragment = {
+          id: `${partId}#lump${i}`, part: partId, material: pv?.material ?? 'concrete', shape: 'chunk', center: lump.center, size: lump.size, rotation: [...lump.rotation],
+          velocity: [(rnd() - 0.5) * 0.4, 0, (rnd() - 0.5) * 0.4],
+          angularVelocity: [((rnd() - 0.5) * 0.4) / radius, ((rnd() - 0.5) * 0.4) / radius, ((rnd() - 0.5) * 0.4) / radius],
+          mass: (def?.density ?? CONCRETE_DENSITY) * lump.size[0] * lump.size[1] * lump.size[2],
+        }
+        this.fragments.spawn(fragment, look, objectId, this.maxFragments, true)
+      })
+    }
     if (bars.length === 0) return
     const radius = this.cages.barRadius
     const density = this.world.materials.get('steel')?.density ?? STEEL_DENSITY
@@ -3192,6 +3286,13 @@ class Renderer implements DestructionRenderer {
       }
       this.fragments.spawn(fragment, material, objectId, this.maxFragments, true)
     })
+  }
+
+  /** How the lumps of a part's concrete its bars still grip are drawn: the part's own colour, as its fragments are. */
+  private lumpLook(objectId: string, partId: string): THREE_NS.Material {
+    const pv = this.partVis(objectId, partId)
+    const def = pv ? this.world.materials.get(pv.material) : undefined
+    return this.fragments.materialFor(pv?.material ?? 'concrete', (pv ? this.partColor(pv, def) : null) ?? fallbackColor(def), false)
   }
 
   /**
@@ -5151,6 +5252,13 @@ class Renderer implements DestructionRenderer {
       for (const [pid, pv] of [...b.parts]) {
         if (pv.home !== home) continue
         this.settlement.forget(pv)
+        if (pv.cutFrom !== undefined) {
+          // a side of a member a cut parted (`onSever`): the member comes back whole, drawn by its own meshes
+          for (const mv of pv.meshes) this.visuals.restoreMesh(mv)
+          discardObject3D(pv.meshes.map((mv) => mv.mesh))
+          b.parts.delete(pid)
+          continue
+        }
         for (const mv of pv.meshes) {
           uncutPlate(mv)
           unsever(mv)

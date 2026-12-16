@@ -13,7 +13,9 @@ import { buildPartGrid, PART_GRID_MIN_PARTS } from './part-grid'
 import type { PartGrid } from './part-grid'
 import { faceAxis, faceOfNormal, layersEnergy, layersThickness, MAX_SPALLS, outerLayer, resolveLayer, thinAxisOf, thinSidesOf, tornPatchAt } from './layers'
 import type { LayerRT, TornPatch } from './layers'
-import { bendBar, clipBarsToBox, clipBarsToDisc, clipBarsToVolume, isMember, memberStirrups, REBAR_COVER, rebarBars, rebarMass, tearBarsByDisc, TORN_BAR_CURL } from './rebar'
+import type { BowedStretch } from './rebar'
+import { bendBar, clipBarsToBox, clipBarsToDisc, clipBarsToVolume, isMember, memberStirrups, REBAR_COVER, rebarBars, rebarMass, ringArea, ringSectionOf, STEEL_DENSITY, stretchBow, tearBarsByDisc, TORN_BAR_CURL } from './rebar'
+import type { Bar, RingSection } from './rebar'
 import { bondBreaks, impactDuration, sharedFaceArea, stopDeceleration } from './bond-impact'
 import {
   GRAVITY, bendGeometry, blastImpulse, isReinforced, isSlender, elasticEnergy, impulseEnergy, isFlexural, lineLoad, momentOfEnergy, resolveFlexure, resolveMasonry, sectionMoments, sectionWidth,
@@ -156,7 +158,11 @@ const TNT_DENSITY = 1600
 const STEEL_ELASTIC_GPA = 200
 /** Effective length factor of a bar bared across a cut bowing on its own: both ends held fast in the concrete, the block above one for all bars (Euler, fixed-fixed). */
 const BAR_BUCKLING_K = 0.5
-/** Effective length factor of the whole cage swaying over a cut under the weight above: both ends held fast, the top free to move sideways. */
+/**
+ * Effective length factor of the whole cage swaying over a cut under the weight above: both ends held fast against turning (the bars run on into the concrete under the
+ * cut and into the block above, and the block cannot turn on bars that push and pull either side of it), the top free to move sideways: AISC 360-16 Commentary
+ * table C-A-7.1, case (d), K = 1.0.
+ */
 const BAR_SWAY_K = 1
 /** Share of its hit points a blast leaves a reinforced member with: the wave loads it whole, so it weakens it only where it knocks the concrete out (`blastUnits`). */
 const FAR_MEMBER_HP_FLOOR = 0.25
@@ -191,6 +197,14 @@ const PANEL_POINTS_LOADED = 4
 const MEMBER_BAND = 0.1
 const MEMBER_CRATER_CALIBRES = 3.4
 const MEMBER_CUT_LOSS = 0.9
+/**
+ * How far past the band a cut through a member went the concrete of its face breaks out with it (`breakRagged`), as a share of the section's depth: a section that fails
+ * in shear and bending cracks on an incline of about 45° across it (the diagonal crack of the truss analogy, Mörsch; EN 1992-1-1 6.2.3 takes cot θ = 1 at most 2.5, and 1
+ * is the steepest), so the crack runs a section's depth `h` along the member from one face to the other, and its two ends lie `h/2` either side of where it is cut. A block
+ * of the face that far out breaks with it fewer the farther (the share falls straight to none at `h/2`): a 15 cm pillar breaks a hand's width either side, a 38 cm pole
+ * a span. A fixed count of bands broke a pillar as far out as a pole.
+ */
+const CUT_CRACK_REACH = 0.5
 /** Share of a unit of a reinforced member (a block of its concrete between the bars) the craters in it take before it breaks off: about three rifle rounds in one place. */
 const MEMBER_UNIT_LOSS = 0.12
 /**
@@ -277,6 +291,13 @@ const BONDED_REMNANT = 0.25
 const EDGE_REACH = 1.5
 /** Metres a bar of an exposed cage bows out of the part's plane at full overload (stress 1.5 and up), per metre of bar. */
 const BAR_BOW = 0.08
+/** Energy ratio (kinetic over elastic at yield) under which a bar a blast pushes springs back straight (N. Jones, Structural Impact, 1989: rigid-plastic holds above ~3). */
+const BAR_BOW_ENERGY_RATIO = 3
+/** Metres of a bowed bar drawn straight: the bend shows as a chain of pieces this long. */
+const BOW_STEP = 0.04
+
+/** How far (m) a block a bar grips (`PartRuntime.clinging`) is drawn in from its cell: off the faces of the blocks that stand and of the next lump (CLAUDE.md §13). */
+const LUMP_INSET = 0.002
 /** Metres of a joint one bullet shakes loose: a joint longer than this takes only its share of the wear. */
 const BULLET_JOINT_SPAN = 0.3
 /** Metres a part has to go down for the ground loss to report it again (a `subside` event). */
@@ -501,6 +522,10 @@ interface ObjRT {
   hostedHosts?: Set<string>
   /** The cast members of each wall (`markCastMembers`), by wall id: what the halves of a split read instead of looking again (theirs are among these). */
   cast: Map<string, readonly CastEntry[]>
+  /** The spec before a member of it was parted at a cut (`partAtCut`): what `reset` builds again. */
+  origin?: DestructibleSpec
+  /** The part of `origin` each part a cut parted off came from, by the new part's id (`partAtCut`). */
+  cutFrom?: Map<string, string>
 }
 
 interface WindRT {
@@ -635,11 +660,48 @@ const lineToSegment = (o: Vec3, d: Vec3, a: Vec3, b: Vec3): { point: Vec3; dista
   return { point, distance: vec.distance(point, vec.madd(o, d, t)) }
 }
 
+/**
+ * The wall of a part cast as a tube round its axis (`RingSection`: a spun concrete pole, reinforced and cast in blocks), remembered by the spec; undefined for a solid part
+ * and for any other hollow cylinder (a tank, a pipe: a shell, as before).
+ */
+const ringsBySpec = new WeakMap<PartSpec, RingSection | null>()
+const ringOf = (p: PartRT): RingSection | undefined => {
+  let ring = ringsBySpec.get(p.spec)
+  if (ring === undefined) ringsBySpec.set(p.spec, (ring = (p.spec.reinforcement && p.spec.units ? ringSectionOf(p.spec.shape, p.spec.thickness) : undefined) ?? null))
+  return ring ?? undefined
+}
+
+/** A piece a cut parted off a member (`partAtCut`), by its spec: the member's dims, and where the middle of the piece is along it (metres from the member's middle). */
+const cutPieces = new WeakMap<PartSpec, { readonly whole: Vec3; readonly offset: number }>()
+/** The dims a part is classed by (`isMember`, its cage): a piece cut off a member is of the member, however short it is. */
+const memberDims = (p: PartRT): Vec3 => cutPieces.get(p.spec)?.whole ?? p.dims
+/** The axis a part runs along: its longest, or the member's a piece of it was cut from. */
+const alongOf = (p: PartRT): number => {
+  const dims = memberDims(p)
+  return dims.indexOf(Math.max(...dims))
+}
+/** The bars of a part's cage (`rebarBars`): a piece cut off a member has the member's, each the stretch of it inside the piece, so the bars run on across the cut. */
+const barsOf = (p: PartRT, spacing: number): Bar[] => {
+  const piece = cutPieces.get(p.spec)
+  if (!piece) return rebarBars(p.dims, p.thin, spacing, p.spec.structure?.role, ringOf(p))
+  const along = alongOf(p)
+  const half = p.dims[along] / 2
+  const inPiece = (x: Vec3): Vec3 => {
+    const out: Vec3 = [x[0], x[1], x[2]]
+    out[along] = Math.min(half, Math.max(-half, x[along] - piece.offset))
+    return out
+  }
+  return rebarBars(piece.whole, p.thin, spacing, p.spec.structure?.role, ringOf(p)).map(([a, b]): Bar => [inPiece(a), inPiece(b)])
+}
+
+/** Distance of a point (part frame) from the axis of a tube (its y). */
+const offAxis = (lp: Vec3): number => Math.hypot(lp[0], lp[2])
+
 /** Share of the bars of a reinforced part not cut through (`PartRuntime.severedBars`). */
 const cageLeft = (p: PartRT): number => {
   const r = p.spec.reinforcement
   if (!r) return 1
-  const total = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).length
+  const total = barsOf(p, r.spacing).length
   return total > 0 ? Math.max(0, total - (p.rt.severedBars?.length ?? 0)) / total : 1
 }
 const capacityScale = (p: PartRT, borne?: BorneAt, through?: ThroughAt): number => {
@@ -998,6 +1060,36 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return pos
   }
 
+  /** A part's runtime from its spec (`build`), with the state and runtime `c` carried over from the part it was (a split, a member parted at a cut). */
+  const partOf = (ps: PartSpec, c?: { st: PartState; rt: PartRuntime }): PartRT => {
+    const mat = materials.get(ps.material)
+    if (!mat) throw new Error(`unknown material "${ps.material}" on part "${ps.id}"`)
+    const d = derivedOf(ps, mat)
+    const mass0 = d.mass0
+    const maxHp = Math.max(1, ps.hp ?? mass0 * mat.hpPerKg)
+    const fuel0 = mat.thermal.ignitionC !== undefined ? mass0 * (mat.thermal.fuelFraction ?? 0) : 0
+    const staged = !!(ps.layers?.length || ps.reinforcement || ps.units || ps.breach)
+    const layers = (ps.layers ?? []).map((l, i) => {
+      const lm = materials.get(l.material)
+      if (!lm) throw new Error(`unknown material "${l.material}" on layer ${i} of part "${ps.id}"`)
+      return resolveLayer(l, i, lm)
+    })
+    if (ps.reinforcement && !materials.has(ps.reinforcement.material)) throw new Error(`unknown material "${ps.reinforcement.material}" on the reinforcement of part "${ps.id}"`)
+    const pst: PartState = c?.st ?? {
+      id: ps.id, material: ps.material, status: 'intact', hp: maxHp, maxHp, mass: mass0, temperature: ambient, burning: false, fuel: fuel0, char: 0, melt: 0,
+      dents: [], holes: [], cracks: [], group: 0, ...(staged ? { stage: 0 as DamageStage } : {}),
+    }
+    if (!c && ps.contains) pst.liters = ps.contains.liters
+    const p: PartRT = {
+      spec: ps, mat, st: pst, q: [d.q[0], d.q[1], d.q[2], d.q[3]], pos: [ps.position[0], ps.position[1], ps.position[2]], mass0, fuel0, ...fineBurnOf({ ps, mat, mass0, fuel0, area: d.area }), area: d.area, thickness: d.thickness, cutFactor: d.cutFactor,
+      dims: [d.dims[0], d.dims[1], d.dims[2]], bound: d.bound, rt: c?.rt ?? { ...freshRuntime(), prevTemp: pst.temperature },
+      structural: !!ps.structure && ps.structure.role !== 'none', anchored: !!ps.anchored || ps.structure?.role === 'foundation', cap: d.cap, orphan: false,
+      staged, thin: d.thin, layers, span: 0, spanKey: '', restMoment: 0, bendLoad: 0, snap: false,
+      ...(d.bend ? { bend: d.bend } : {}),
+    }
+    return p
+  }
+
   const build = (spec: DestructibleSpec, id: string, pos: Vec3, rot: Quat, carry?: Carry): ObjRT => {
     const st: ObjectState = { id, position: [pos[0], pos[1], pos[2]], rotation: [rot[0], rot[1], rot[2], rot[3]], parts: [], joints: [], groups: [], destroyed: false }
     if (spec.name !== undefined) st.name = spec.name
@@ -1007,38 +1099,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     }
     for (const ps of spec.parts) {
       if (o.byId.has(ps.id)) throw new Error(`duplicate part id "${ps.id}"`)
-      const mat = materials.get(ps.material)
-      if (!mat) throw new Error(`unknown material "${ps.material}" on part "${ps.id}"`)
-      const d = derivedOf(ps, mat)
-      const mass0 = d.mass0
-      const maxHp = Math.max(1, ps.hp ?? mass0 * mat.hpPerKg)
-      const fuel0 = mat.thermal.ignitionC !== undefined ? mass0 * (mat.thermal.fuelFraction ?? 0) : 0
-      const c = carry?.parts.get(ps.id)
-      const staged = !!(ps.layers?.length || ps.reinforcement || ps.units || ps.breach)
-      const layers = (ps.layers ?? []).map((l, i) => {
-        const lm = materials.get(l.material)
-        if (!lm) throw new Error(`unknown material "${l.material}" on layer ${i} of part "${ps.id}"`)
-        return resolveLayer(l, i, lm)
-      })
-      if (ps.reinforcement && !materials.has(ps.reinforcement.material)) throw new Error(`unknown material "${ps.reinforcement.material}" on the reinforcement of part "${ps.id}"`)
-      const pst: PartState = c?.st ?? {
-        id: ps.id, material: ps.material, status: 'intact', hp: maxHp, maxHp, mass: mass0, temperature: ambient, burning: false, fuel: fuel0, char: 0, melt: 0,
-        dents: [], holes: [], cracks: [], group: 0, ...(staged ? { stage: 0 as DamageStage } : {}),
-      }
-      if (!c && ps.contains) pst.liters = ps.contains.liters
-      const p: PartRT = {
-        spec: ps, mat, st: pst, q: [d.q[0], d.q[1], d.q[2], d.q[3]], pos: [ps.position[0], ps.position[1], ps.position[2]], mass0, fuel0, ...fineBurnOf({ ps, mat, mass0, fuel0, area: d.area }), area: d.area, thickness: d.thickness, cutFactor: d.cutFactor,
-        dims: [d.dims[0], d.dims[1], d.dims[2]], bound: d.bound, rt: c?.rt ?? { ...freshRuntime(), prevTemp: pst.temperature },
-        structural: !!ps.structure && ps.structure.role !== 'none', anchored: !!ps.anchored || ps.structure?.role === 'foundation', cap: d.cap, orphan: false,
-        staged, thin: d.thin, layers, span: 0, spanKey: '', restMoment: 0, bendLoad: 0, snap: false,
-        ...(d.bend ? { bend: d.bend } : {}),
-      }
+      const p = partOf(ps, carry?.parts.get(ps.id))
       if (p.structural) o.hasStructure = true
       if (p.rt.chainDue !== undefined && !isLost(p)) primed.set(p, o)
       o.idx.set(ps.id, o.parts.length)
       o.parts.push(p)
       o.byId.set(ps.id, p)
-      o.st.parts.push(pst)
+      o.st.parts.push(p.st)
       o.byPart.set(ps.id, [])
     }
     for (const js of spec.joints ?? []) {
@@ -1166,8 +1233,33 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const b = j.bears
     if (!b) return -1
     const k = b === true ? (j.ia === r ? j.ib : j.ia) : b === 'a_on_b' ? (j.ia === r ? j.ib : -1) : j.ib === r ? j.ia : -1
-    if (k < 0 || j.spec.kind !== 'tie') return k
-    return partXf(o, o.parts[k]).c[1] > partXf(o, o.parts[r]).c[1] + 1e-6 ? k : -1
+    // a stretch of member that hangs from `r` by its bars (below) holds nothing up: what it hangs from does not stand on it (a loop that would pour the beam's load
+    // into the stretch with nothing under it)
+    if (k >= 0 && hangsFrom(o, j, k) === r) return -1
+    if (k >= 0) return j.spec.kind !== 'tie' || partXf(o, o.parts[k]).c[1] > partXf(o, o.parts[r]).c[1] + 1e-6 ? k : -1
+    return hangsFrom(o, j, r)
+  }
+
+  /** The part a standing reinforced member `r` hangs from by its bars over joint `j` (the reinforced part over it, once nothing under it bears it), or -1. */
+  const hangsFrom = (o: ObjRT, j: JointRT, r: number): number => {
+    // a standing reinforced member cast into the reinforced part over it (a pillar into its ring beam, `rebar`) hangs from it by its bars when what it stood on is
+    // gone: its bars run up into that part, anchored there, and pull (NBR 6118 9.4.2.4; 4 bars of 10 mm hold some 150 kN). The stretch of a pillar over a cut stays
+    // on the beam. A beam's bars run along it, not up into the slab over it: a beam does not hang from its slab.
+    const other = j.ia === r ? j.ib : j.ia
+    const p = o.parts[r]!
+    if (j.spec.kind !== 'rebar' || !p.spec.reinforcement || !o.parts[other]!.spec.reinforcement || !isMember(memberDims(p), p.spec.structure?.role)) return -1
+    if (Math.abs(rotateVec(p.q, alongAt(alongOf(p), 1))[1]) < 0.9) return -1
+    const y = partXf(o, p).c[1]
+    if (partXf(o, o.parts[other]!).c[1] <= y + 1e-6) return -1
+    // only once nothing under it bears it: a pillar that still stands on its footing (or on the stretch under it) sends its weight down, not up into the beam (which
+    // would carry it twice and give way with nothing hitting it)
+    if (p.anchored) return -1
+    for (const q of o.byPart.get(p.spec.id) ?? []) {
+      if (q === j || q.st.open || !q.bears || q.spec.kind === 'tie') continue
+      const k = q.bears === true ? (q.ia === r ? q.ib : q.ia) : q.bears === 'a_on_b' ? (q.ia === r ? q.ib : -1) : q.ib === r ? q.ia : -1
+      if (k >= 0 && !isLost(o.parts[k]!) && partXf(o, o.parts[k]!).c[1] < y - 1e-6) return -1
+    }
+    return other
   }
 
   // -------------------------------------------------------------------------------------------------------------------------------------------
@@ -3142,6 +3234,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (o.st.soil) restCarry.soil = o.st.soil
     if (o.soil?.sets.size) restCarry.soilSets = Object.fromEntries(o.soil.sets)
     const rest = build(sub(inOld), o.id, o.soil ? o.base.pos : pos, o.soil ? o.base.rot : rot, restCarry)
+    if (o.origin) {
+      // what `reset` builds again is what is left of the spec as added: each part kept, and each one a cut parted off a piece of that is kept
+      const cutFrom = o.cutFrom ?? new Map<string, string>()
+      const kept = new Set(rest.parts.map((p) => cutFrom.get(p.spec.id) ?? p.spec.id))
+      rest.origin = { ...o.origin, parts: o.origin.parts.filter((ps) => kept.has(ps.id)), joints: (o.origin.joints ?? []).filter((j) => kept.has(j.a) && kept.has(j.b)) }
+      rest.cutFrom = new Map([...cutFrom].filter(([id]) => rest.byId.has(id)))
+    }
     dirtyHosted.delete(o)
     putObject(o.id, rest)
     for (const [nid, object] of fresh) putObject(nid, object)
@@ -3455,6 +3554,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           r.t0 = 0
           r.n = vec.scale(d, -1)
         }
+        // from inside a tube's bore (a round through its near wall) the ray meets the face of the far wall, not the round round both
+        if (r && r.t0 < 0 && r.t1 > 0) inBore(o, p, origin, d, r)
         if (!r || r.t0 < 0 || r.t0 > maxDist) continue
         // the hole a blow opened and the opening of a frame are in the object's frame: the ray's point goes there first
         if (p.st.opening && insideOpening(o, p, objLocal(o, vec.madd(origin, d, r.t0)))) continue
@@ -4497,8 +4598,22 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   const gridOf = (p: PartRT): UnitCell[] => {
     let grid = unitGrids.get(p)
-    if (!grid) unitGrids.set(p, (grid = unitGrid(p.dims, p.thin, unitsOf(p), BREACH_GRID_CAP, unitDepth(p))))
+    if (!grid) unitGrids.set(p, (grid = ringCells(p, unitGrid(p.dims, p.thin, unitsOf(p), BREACH_GRID_CAP, unitDepth(p)))))
     return grid
+  }
+
+  /**
+   * The blocks of a tube (`ringOf`) are only those of its wall: a block whose middle lies within a quarter of a block of the ring stays, the ones in the bore and outside
+   * the round are no concrete. A solid part keeps its whole grid.
+   */
+  const ringCells = (p: PartRT, grid: UnitCell[]): UnitCell[] => {
+    const ring = ringOf(p)
+    if (!ring) return grid
+    return grid.filter((cell) => {
+      const r = offAxis(cell.center)
+      const slack = Math.min(cell.size[0], cell.size[2]) / 4
+      return r >= ring.inner - slack && r <= ring.outer + slack
+    })
   }
 
   /** The cells of the part's grid where a member is cast in it (`PartRT.castIn`): no unit is laid there, so none comes out; the member holds what is beside it. */
@@ -4528,12 +4643,26 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const lo = toLocal(p.pos, p.q, objLocal(o, origin))
     const ld = rotateVec(toPart, objLocalDir(o, d))
     const EPS = 1e-4
+    const ring = ringOf(p)
     let t = t0
     let axis = -1
-    for (let step = 0; step < cells.length + 1; step++) {
+    // where the ray last came out of a tube's bore onto its far wall (`ringOf`): the face it meets there looks at the axis
+    let bore: Vec3 | null = null
+    for (let step = 0; step < 2 * cells.length + 2; step++) {
       const at = vec.madd(lo, ld, t + EPS)
       const cell = cells.find((c) => Math.abs(at[0] - c.center[0]) <= c.size[0] / 2 && Math.abs(at[1] - c.center[1]) <= c.size[1] / 2 && Math.abs(at[2] - c.center[2]) <= c.size[2] / 2)
-      if (!cell) break
+      if (!cell) {
+        // past a gap in a tube's wall the ray is in its bore: it crosses it to the far wall, where it meets the concrete (or another gap)
+        // (the wall's blocks are square, the ring is round: past the last block out the ray may stand where no block of the wall is laid, in the bore all the same)
+        const out = ring && offAxis(at) < ring.outer && !inStandingBlock(p, at) ? boreExit(lo, ld, ring.inner) : null
+        if (out === null) break
+        if (out >= t1 - EPS) return 'through'
+        t = out + 2 * EPS
+        bore = vec.madd(lo, ld, t)
+        axis = -1
+        continue
+      }
+      bore = null
       // where the ray leaves this cell: the nearest of the three far faces
       let out = Infinity
       for (let a = 0; a < 3; a++) {
@@ -4549,15 +4678,74 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       // just past the face, in what is left (a point on it would still count as in the gap)
       t = out + 2 * EPS
     }
+    if (bore) {
+      const r = offAxis(bore) || 1
+      return { t, n: rotateVec(o.st.rotation, rotateVec(p.q, [-bore[0] / r, 0, -bore[2] / r])) }
+    }
     if (axis < 0) return null
     const local: Vec3 = [0, 0, 0]
     local[axis] = -Math.sign(ld[axis])
     return { t, n: rotateVec(o.st.rotation, rotateVec(p.q, local)) }
   }
 
+  /**
+   * A ray that starts inside the round of a tube (`ringOf`, `r`: in its bore, or in its wall heading for the bore): it enters the part where it comes out of the bore onto the
+   * face of the far wall, the face looking at the axis.
+   */
+  const inBore = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, r: { t0: number; t1: number; n: Vec3 }): void => {
+    const ring = ringOf(p)
+    if (!ring) return
+    const lo = toLocal(p.pos, p.q, objLocal(o, origin))
+    const ld = rotateVec(quat.conjugate(p.q), objLocalDir(o, d))
+    // from in the wall itself (a ray that starts inside the concrete leaves it, as from any part) the bore is still ahead when the line crosses it
+    const t = boreExit(lo, ld, ring.inner)
+    if (t === null || t <= 0 || t >= r.t1) return
+    const at = vec.madd(lo, ld, t)
+    const radius = offAxis(at) || 1
+    r.t0 = t
+    r.n = rotateVec(o.st.rotation, rotateVec(p.q, [-at[0] / radius, 0, -at[2] / radius]))
+  }
+
+  /** How far along `d` a round that entered a tube's wall at `entry` (world) crosses it: to the bore from outside, out of the round from the bore. Null for a solid part. */
+  const tubeCrossing = (o: ObjRT, p: PartRT, entry: Vec3, d: Vec3): number | null => {
+    const ring = ringOf(p)
+    if (!ring) return null
+    const lo = toLocal(p.pos, p.q, objLocal(o, entry))
+    const ld = rotateVec(quat.conjugate(p.q), objLocalDir(o, d))
+    const a = ld[0] * ld[0] + ld[2] * ld[2]
+    if (a < 1e-12) return null
+    const b = 2 * (lo[0] * ld[0] + lo[2] * ld[2])
+    const root = (radius: number, far: boolean): number | null => {
+      const disc = b * b - 4 * a * (lo[0] * lo[0] + lo[2] * lo[2] - radius * radius)
+      return disc < 0 ? null : (-b + (far ? 1 : -1) * Math.sqrt(disc)) / (2 * a)
+    }
+    // from outside, the near root of the bore (a round past its edge, missing the bore, goes on to the far side of the round)
+    const intoBore = offAxis(lo) >= ring.inner - 1e-6 ? root(ring.inner, false) : null
+    if (intoBore !== null && intoBore > 0) return intoBore
+    return root(ring.outer, true)
+  }
+
+  /** Whether a point (part frame) lies in a block of the part that is still there. */
+  const inStandingBlock = (p: PartRT, lp: Vec3): boolean => {
+    const gone = p.rt.chips ?? {}
+    return gridOf(p).some((c, i) => gone[i] !== -1 && Math.abs(lp[0] - c.center[0]) <= c.size[0] / 2 && Math.abs(lp[1] - c.center[1]) <= c.size[1] / 2 && Math.abs(lp[2] - c.center[2]) <= c.size[2] / 2)
+  }
+
+  /** How far along `ld` from `lo` (part frame) a line inside a tube's bore of radius `inner` reaches its wall again: the far root round the axis (y); null along the axis. */
+  const boreExit = (lo: Vec3, ld: Vec3, inner: number): number | null => {
+    const a = ld[0] * ld[0] + ld[2] * ld[2]
+    if (a < 1e-12) return null
+    const b = 2 * (lo[0] * ld[0] + lo[2] * ld[2])
+    const c = lo[0] * lo[0] + lo[2] * lo[2] - inner * inner
+    const disc = b * b - 4 * a * c
+    return disc < 0 ? null : (-b + Math.sqrt(disc)) / (2 * a)
+  }
+
   /** Where a ray into the gaps a member's cover left meets its core: through the gap as `pastChips` goes, but never past the cover's depth into the member. */
-  const coreBehind = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, t0: number, t1: number): { t: number; n: Vec3 } | null => {
+  const coreBehind = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, t0: number, t1: number): { t: number; n: Vec3 } | 'through' | null => {
     const gap = pastChips(o, p, origin, d, t0, t1)
+    // a tube has no core behind its cover: through a gap in its wall is its bore, and past it the far wall (`pastChips`)
+    if (ringOf(p)) return gap
     const core = Math.min(t1, t0 + REBAR_COVER)
     if (gap === null || (gap !== 'through' && gap.t <= core)) return gap
     return { t: core, n: vec.scale(d, -1) }
@@ -4573,8 +4761,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * at it) until the member is cut there. `lp`: a point in the part's frame.
    */
   const coreStands = (p: PartRT, lp: Vec3): boolean => {
-    if (!p.spec.reinforcement || !isMember(p.dims, p.spec.structure?.role) || p.st.stripped) return false
-    const along = p.dims.indexOf(Math.max(...p.dims))
+    if (!p.spec.reinforcement || !isMember(memberDims(p), p.spec.structure?.role) || p.st.stripped) return false
+    const along = alongOf(p)
     const bands = Math.max(1, Math.round(p.dims[along] / MEMBER_BAND))
     const band = clamp(Math.floor(((lp[along] + p.dims[along] / 2) / p.dims[along]) * bands), 0, bands - 1)
     return (p.rt.bands?.[band] ?? 0) < MEMBER_CUT_LOSS
@@ -4601,8 +4789,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return point
   }
 
+  /** `point` moved by `by` along the axis `along` (a new copy). */
+  const alongShift = (point: Vec3, along: number, by: number): Vec3 => {
+    const moved: Vec3 = [point[0], point[1], point[2]]
+    moved[along] += by
+    return moved
+  }
+
   /** A member whose shots `wearMember` takes where they land (a pillar, a beam, cast with its bars): its hit points do not decide its concrete. */
-  const wornLocally = (p: PartRT): boolean => !!p.spec.reinforcement && !!p.spec.units && p.spec.units.mortar === p.spec.material && isMember(p.dims, p.spec.structure?.role) && p.spec.shape.kind === 'box'
+  const wornLocally = (p: PartRT): boolean => !!p.spec.reinforcement && !!p.spec.units && p.spec.units.mortar === p.spec.material && isMember(memberDims(p), p.spec.structure?.role) && (p.spec.shape.kind === 'box' || !!ringOf(p))
 
   /** How far along the unit `d` from `from` the line enters the box at `center` of `size` (0 when `from` is inside it); Infinity when it misses it or the box is behind. */
   const rayIntoBox = (from: Vec3, d: Vec3, center: Vec3, size: Vec3): number => {
@@ -4633,8 +4828,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   const wearMember = (o: ObjRT, p: PartRT, entry: Vec3, d: Vec3, E: number, caliber: number, penMm: number | undefined, src?: string): boolean => {
-    if (!p.spec.reinforcement || !p.spec.units || !isMember(p.dims, p.spec.structure?.role) || p.st.stripped || isLost(p) || p.spec.shape.kind !== 'box') return false
-    const along = p.dims.indexOf(Math.max(...p.dims))
+    const ring = ringOf(p)
+    if (!p.spec.reinforcement || !p.spec.units || !isMember(memberDims(p), p.spec.structure?.role) || p.st.stripped || isLost(p) || (p.spec.shape.kind !== 'box' && !ring)) return false
+    const along = alongOf(p)
     // the entry lies on the face, where the cells of that side end: a hair along the shot it is inside the block it hit, whatever the rounding (`CHIP_PROBE_DEPTH`)
     const lp = toLocal(p.pos, p.q, objLocal(o, vec.madd(entry, d, CHIP_PROBE_DEPTH)))
     const ld = rotateVec(quat.conjugate(p.q), objLocalDir(o, d))
@@ -4646,7 +4842,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const h = Math.min(into, depth)
     const r = Math.min((MEMBER_CRATER_CALIBRES * caliber) / 1000, h)
     const volume = (Math.PI / 3) * r * r * h
-    const section = p.dims.reduce((product, size, a) => (a === along ? product : product * size), 1)
+    // a tube's section is the ring of its wall
+    const section = ring ? ringArea(ring) : p.dims.reduce((product, size, a) => (a === along ? product : product * size), 1)
     const bands = Math.max(1, Math.round(p.dims[along] / MEMBER_BAND))
     const band = clamp(Math.floor(((lp[along] + p.dims[along] / 2) / p.dims[along]) * bands), 0, bands - 1)
     const height = p.dims[along] / bands
@@ -4681,13 +4878,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       // and the blocks round it, with no free face to spall from: the craters wear the section there (`MEMBER_CUT_LOSS`), and it goes with the band when that is cut
       const back = rayOutOfBox(lp, vec.scale(ld, -1), p.dims)
       const surface = vec.madd(lp, ld, -back)
+      // a tube's wall has a free face on both sides: a block of its far wall, reached through the bore, spalls off into it as the near one did
       let behind = false
-      for (let i = 0; i < grid.length && !behind; i++) if (gone[i] === -1 && rayIntoBox(surface, ld, grid[i]!.center, grid[i]!.size) < back + nearest) behind = true
+      for (let i = 0; i < grid.length && !behind && !ring; i++) if (gone[i] === -1 && rayIntoBox(surface, ld, grid[i]!.center, grid[i]!.size) < back + nearest) behind = true
       const block = cell.size[0] * cell.size[1] * cell.size[2]
       if (behind || wear[hit]! < MEMBER_UNIT_LOSS * block) return true
       // the cover of the block that broke off goes out of the section whole, not only the craters in it: the concrete of it outside the stirrups (`REBAR_COVER` deep
       // from each face) carries nothing once it spalled. What of it lies inside the cage is core, held by the stirrups, and only goes with the band when that is cut
       const coverOf = (k: number): number => {
+        // a tube's bars stand in the middle of its wall: the half of the block outside them is its cover
+        if (ring) return k * clamp((ring.outer - (ring.inner + ring.outer) / 2) / (ring.outer - ring.inner), 0, 1)
         const inCore = [0, 1, 2].reduce((product, a) => {
           if (a === along) return product * cell.size[a]!
           const half = p.dims[a]! / 2 - REBAR_COVER
@@ -4718,7 +4918,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /** A band of a member whose section the rounds took: its concrete goes; above it the concrete stays on its bars (they hold it, cast with the bond beam on them), only the cut is open. */
   const cutBand = (o: ObjRT, p: PartRT, band: number, grid: readonly UnitCell[], gone: Record<number, number>, worn: Record<number, number>, entry: Vec3, E: number, d: Vec3, src?: string): void => {
-    const along = p.dims.indexOf(Math.max(...p.dims))
+    const along = alongOf(p)
     const bands = Math.max(1, Math.round(p.dims[along] / MEMBER_BAND))
     const height = p.dims[along] / bands
     const bandCenter = -p.dims[along] / 2 + (band + 0.5) * height
@@ -4903,13 +5103,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       releaseOverOpening(o, p, src)
     }
     const [u, v] = planeAxes(p.thin)
-    const all = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role)
+    const all = barsOf(p, r.spacing)
     let bars: Array<[Vec3, Vec3]>
     if (p.st.stripped) bars = all
     else {
       bars = []
-      for (const cell of p.st.chipped ?? []) bars.push(...clipBarsToBox(all, u, v, cell.center, cell.size))
-      for (const box of p.rt.bared ?? []) bars.push(...clipBarsToBox(all, u, v, box.center, box.size))
+      // a tube's blocks lie all round its axis: a bar shows in a block it passes through, not in every block in line with it across the bore
+      const ring = ringOf(p)
+      const clip = (box: { readonly center: Vec3; readonly size: Vec3 }) => (ring ? clipBarsToVolume(all, box.center, box.size) : clipBarsToBox(all, u, v, box.center, box.size))
+      for (const cell of p.st.chipped ?? []) bars.push(...clip(cell))
+      for (const box of p.rt.bared ?? []) bars.push(...clip(box))
       const op = p.st.opening
       if (op) {
         const lc = toLocal(p.pos, p.q, op.center)
@@ -4922,15 +5125,118 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         bars = tearBarsByDisc(bars, { u, v, thin: p.thin }, [tc[u], tc[v]], torn.radius, torn.side * TORN_BAR_CURL)
       }
     }
+    // the stretches a charge bowed are drawn bowed (`barBow`): the bar the world buckles is the bar on screen (CLAUDE.md §17)
+    bars = blastBowed(o, p, bars, r.diameter)
     const bow = bowed ? clamp(((p.st.stress ?? 0) - 1) / 0.5, 0, 1) : 0
+    const straight = bars
+    // the lumps on the bars go where the bars are drawn: bowed by the charge, and bent by the overload as each piece of bar is (`bendBar`)
+    const lumps = clingingLumps(o, p, all, r.diameter, bow > 0 ? (x) => bentAt(straight, x, p.thin, bow * BAR_BOW, r.diameter) : undefined)
     if (bow > 0) bars = bars.flatMap((bar, i) => bendBar(bar, p.thin, bow * BAR_BOW, i))
     // a member's stirrups show where its concrete went, around the bars they hold
-    const stirrups = memberStirrups(p.dims, undefined, p.spec.structure?.role)
+    const stirrups = memberStirrups(p.dims, undefined, p.spec.structure?.role, ringOf(p))
     if (stirrups.length > 0 && bars.length > 0) {
       if (p.st.stripped) bars = [...bars, ...stirrups]
-      else for (const box of [...(p.st.chipped ?? []), ...(p.rt.bared ?? [])]) bars.push(...clipBarsToVolume(stirrups, box.center, box.size))
+      else if (ringOf(p)) {
+        // the hoops of a tube's spiral are chords round it: a leg shows where its middle lay in a block that came out
+        for (const box of [...(p.st.chipped ?? []), ...(p.rt.bared ?? [])]) bars.push(...stirrups.filter(([a, b]) => [0, 1, 2].every((k) => Math.abs((a[k]! + b[k]!) / 2 - box.center[k]!) <= box.size[k]! / 2)))
+      } else for (const box of [...(p.st.chipped ?? []), ...(p.rt.bared ?? [])]) bars.push(...clipBarsToVolume(stirrups, box.center, box.size))
     }
-    emit({ ...base(o, src), type: 'expose', part: p.spec.id, bars: worldBars(o, p, belowCut(p, bars)) })
+    emit({ ...base(o, src), type: 'expose', part: p.spec.id, bars: worldBars(o, p, belowCut(p, bars)), ...(lumps.length > 0 ? { lumps } : {}) })
+  }
+
+  /**
+   * The blocks a bar of `p` still grips (`PartRuntime.clinging`), as boxes in the world: each round the bar it hangs on (the bar's piece through the block, as far as the
+   * bars stand, `belowCut`), moved with the bar where a charge bowed it (`barBow`). A block's box is its cell's drawn 2 mm in (CLAUDE.md §13: no face on the standing
+   * blocks' or the next lump's); a tube's is narrowed across the bar to what lies between the bar and the wall's faces, so it never stands out of the round. A block whose
+   * bar is gone (cut above `cutThrough`) went with it: it is not drawn.
+   */
+  const clingingLumps = (o: ObjRT, p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number, bend?: (x: Vec3) => Vec3): Array<{ center: Vec3; size: Vec3; rotation: Quat }> => {
+    const clinging = p.rt.clinging
+    if (!clinging?.length) return []
+    const grid = gridOf(p)
+    const along = alongOf(p)
+    const ring = ringOf(p)
+    const local = localBows(p)
+    const { c, q } = partXf(o, p)
+    const out: Array<{ center: Vec3; size: Vec3; rotation: Quat }> = []
+    for (const i of clinging) {
+      const cell = grid[i]
+      const bar = cell ? all.findIndex((b) => clipBarsToVolume(belowCut(p, [b]), cell.center, cell.size).length > 0) : -1
+      if (!cell || bar < 0) continue
+      const piece = clipBarsToVolume(belowCut(p, [all[bar]!]), cell.center, cell.size)[0]!
+      const on = vec.scale(vec.add(piece[0], piece[1]), 0.5)
+      const center: Vec3 = [cell.center[0], cell.center[1], cell.center[2]]
+      const size = cell.size.map((v) => Math.max(v - 2 * LUMP_INSET, LUMP_INSET)) as Vec3
+      // the lumps of the bars next to each other end at heights a few mm apart (by the bar), so a bar bowed sideways onto its neighbour's lump shares no plane with it (§13)
+      size[along] = Math.max(cell.size[along]! - 2 * LUMP_INSET * (1 + (bar % 3) * 0.75), LUMP_INSET)
+      if (ring) {
+        const r = offAxis(on)
+        // a square of this half side round the bar lies within the circle of the nearer face, whichever way round the bar it is
+        const half = Math.max((Math.min(r - ring.inner, ring.outer - r) - LUMP_INSET) / Math.SQRT2, diameter / 2 + LUMP_INSET)
+        for (const k of [0, 1, 2]) {
+          if (k === along) continue
+          const lo = Math.max(cell.center[k]! - cell.size[k]! / 2, on[k]! - half) + LUMP_INSET, hi = Math.min(cell.center[k]! + cell.size[k]! / 2, on[k]! + half) - LUMP_INSET
+          center[k] = (lo + hi) / 2
+          size[k] = Math.max(hi - lo, diameter)
+        }
+      }
+      const moved = bowedAt(local, on, diameter)
+      out.push({ center: toWorld(c, q, vec.add(center, vec.sub(bend ? bend(moved) : moved, on))), size, rotation: q })
+    }
+    return out
+  }
+
+  /**
+   * Where the point `x` of a bar (part frame) lying on the pieces `bars` is drawn once each piece is bent at its middle by `amount` of its length (`bendBar`, the
+   * piece's index giving the side): moved across along `thin` as much as the bent piece is there.
+   */
+  const bentAt = (bars: ReadonlyArray<readonly [Vec3, Vec3]>, x: Vec3, thin: number, amount: number, diameter: number): Vec3 => {
+    let best = -1, bestT = 0, bestD = Infinity
+    bars.forEach(([a, b], i) => {
+      const ab = vec.sub(b, a)
+      const t = clamp(vec.dot(vec.sub(x, a), ab) / Math.max(1e-12, vec.dot(ab, ab)), 0, 1)
+      const d = vec.distance(x, vec.madd(a, ab, t))
+      if (d < bestD) [best, bestT, bestD] = [i, t, d]
+    })
+    if (best < 0 || bestD > diameter) return x
+    const [a, b] = bars[best]!
+    const out: Vec3 = [x[0], x[1], x[2]]
+    out[thin] += (best % 2 === 0 ? 1 : -1) * amount * vec.distance(a, b) * (1 - Math.abs(2 * bestT - 1))
+    return out
+  }
+
+  /** The stretches a charge bowed (`barBow`) in the frame of `p`. */
+  const localBows = (p: PartRT): BowedStretch[] => {
+    const inv = quat.conjugate(p.q)
+    return (p.rt.barBow ?? []).map((b) => ({ base: toLocal(p.pos, p.q, b.base), axis: rotateVec(inv, b.axis), push: rotateVec(inv, b.push), span: b.span, bow: b.bow }))
+  }
+
+  /** Where the point `x` of a bar (part frame) is moved to by the stretches bowed (`localBows`). */
+  const bowedAt = (local: readonly BowedStretch[], x: Vec3, diameter: number): Vec3 => {
+    let out = x
+    for (const b of local) out = vec.madd(out, b.push, stretchBow(b, x, diameter))
+    return out
+  }
+
+  /**
+   * The bars of `p` (part frame) bent where a charge bowed them (`barBow`): a piece of bar in a bowed stretch is cut in lengths of `BOW_STEP` and each point moved across
+   * the bar by the clamped bar's lasting shape, W·(1 + cos 2πs/L)/2 the way the blast pushed it.
+   */
+  const blastBowed = (o: ObjRT, p: PartRT, bars: Array<[Vec3, Vec3]>, diameter: number): Array<[Vec3, Vec3]> => {
+    const local = localBows(p)
+    if (local.length === 0) return bars
+    const shift = (x: Vec3): Vec3 => bowedAt(local, x, diameter)
+    return bars.flatMap(([a, b]): Array<[Vec3, Vec3]> => {
+      const length = vec.distance(a, b)
+      const touched = local.some((w) => {
+        const sa = vec.dot(vec.sub(a, w.base), w.axis), sb = vec.dot(vec.sub(b, w.base), w.axis)
+        return Math.min(sa, sb) < w.span / 2 && Math.max(sa, sb) > -w.span / 2 && vec.length(vec.madd(vec.sub(a, w.base), w.axis, -sa)) <= diameter
+      })
+      if (!touched) return [[a, b]]
+      const n = Math.max(1, Math.ceil(length / BOW_STEP))
+      const points = Array.from({ length: n + 1 }, (_, k) => shift(vec.add(a, vec.scale(vec.sub(b, a), k / n))))
+      return points.slice(1).map((q, k) => [points[k]!, q])
+    })
   }
 
   /** The bars (part space) as far as they still stand: up to the cut through the member whose last bar went (`PartRuntime.cutThrough`), all of them while it has none. */
@@ -5169,15 +5475,20 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /** Takes the units `out` (indices of the part's grid) out of a wall of units: they fly from `wp` as clumps, what they leave with nothing under it comes down, and one `chip` says so. */
   // `d`: the way the blow came (a round's line; a blast's from its point to the part when not given)
   // `drive`: how much more the units go along `d` than out from `wp` (`CHIP_DRIVE`; a blast's wave, `BLAST_DRIVE`)
-  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3, drive = CHIP_DRIVE, severed?: { point: Vec3; normal: Vec3 }): boolean => {
+  // `held`: blocks that come out of the concrete but stay gripped by a bar (`PartRuntime.clinging`): the part opens there and keeps their mass, nothing flies
+  // `ofCut`: the units are the broken face of a cut already open (`breakRagged`): the bands they empty are that cut, not a new one (`cutBandsGone` is not asked), and
+  // the cut bares the bars and settles the structure when both its faces are broken
+  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3, drive = CHIP_DRIVE, severed?: { point: Vec3; normal: Vec3 }, held: readonly number[] = [], ofCut = false): boolean => {
     const [u, v] = planeAxes(p.thin)
     const op = p.st.opening ? toLocal(p.pos, p.q, p.st.opening.center) : null
     const grid = gridOf(p)
     const worn = (p.rt.chips ??= {})
     const castHere = castCells(p)
     out = out.filter((i) => !castHere.has(i))
-    if (out.length === 0) return false
-    for (const i of out) worn[i] = -1
+    held = held.filter((i) => !castHere.has(i))
+    if (out.length === 0 && held.length === 0) return false
+    for (const i of [...out, ...held]) worn[i] = -1
+    if (held.length > 0) (p.rt.clinging ??= []).push(...held)
     // laid units over a gap come down; cast concrete (a pillar, a beam: its units are of its own material) is one piece held by its bars, and stands
     const bonded = bondedPlate(o, p)
     const cast = p.spec.units?.mortar === p.spec.material || bonded
@@ -5199,7 +5510,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       ...(fallen.length > 0 ? cellFragments(o, p, clumpUnits(fallen, p.thin, unitSpan(p), fallenClumps), wp, null, 0.3, fallenMass, `${tag}f`, true, holes) : []),
       ...plasterFlakes(o, p, blown, wp, speed, `${tag}p`),
     ]
-    const cells = [...blown, ...fallen]
+    const cells = [...blown, ...fallen, ...held.map((i) => grid[i]!)]
     p.st.holes = p.st.holes.filter((_, k) => !cells.some((cell) => holeInBox(cell.center, cell.size, holes[k]!)))
     const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity]
     for (const cell of cells) {
@@ -5220,10 +5531,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     debris(o, p, p.mat.breakDebris, center, vec.normalize(vec.sub(center, wp), [0, 1, 0]), 14, 3, src)
     // a band of a member whose blocks all came out has no concrete left across its section: it is cut there (a round through the gap meets no concrete to wear any more);
     // the cut bares the bars itself (`giveAtCut`), once
-    const cut = wornLocally(p) && cutBandsGone(o, p, cells, d ?? vec.normalize(vec.sub(partXf(o, p).c, wp), [1, 0, 0]), src)
-    if (p.spec.reinforcement && !cut) exposeRebar(o, p, src)
+    const cut = wornLocally(p) && !ofCut && cutBandsGone(o, p, cells, d ?? vec.normalize(vec.sub(partXf(o, p).c, wp), [1, 0, 0]), src)
+    // the face of a cut is bared and the structure settled by the cut itself once both its faces broke (`giveAtCut`), not once per face
+    if (p.spec.reinforcement && !cut && !ofCut) exposeRebar(o, p, src)
     if (bonded) settleBonded(o, p, wp, d ?? null, src)
-    if (p.structural && !isLost(p)) {
+    if (p.structural && !isLost(p) && !ofCut) {
       solveStructure(o)
       collapseCheck(o, src)
     }
@@ -5232,7 +5544,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /** The bands of a member (`MEMBER_BAND` along it) the `cells` that came out were in, now with no block left in them, are cut: the first one gives way there (`giveAtCut`). */
   const cutBandsGone = (o: ObjRT, p: PartRT, cells: readonly UnitCell[], d: Vec3, src?: string): boolean => {
-    const along = p.dims.indexOf(Math.max(...p.dims))
+    const along = alongOf(p)
     const bands = Math.max(1, Math.round(p.dims[along] / MEMBER_BAND))
     const height = p.dims[along] / bands
     const bandOf = (at: number) => clamp(Math.floor(((at + p.dims[along] / 2) / p.dims[along]) * bands), 0, bands - 1)
@@ -5374,19 +5686,19 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    */
   /**
    * Moment (N·m) the bars of a reinforced member still hold across a cut through its section, the weight above it (`weight`, N) on them. Each bar left (`severedBars`
-   * taken off) carries a force between its yield pulled and what it holds pressed (`barHolds`: buckling over the length of it with no concrete round it, `bareLength`),
+   * taken off) carries a force between its yield pulled and what it holds pressed (`barHolds`: buckling over the length of it with no concrete round it, `bareAcross`),
    * and turns it about the axis by its distance from it along the lean (`toward`, object frame): pressed on the side the top leans to, pulled on the other. The forces
    * add up to the weight (C − T = W); of all the ways they can, the steel holds the one that turns most (the plastic moment): every bar at its limit the way it turns,
    * and the weight taken first by the bars that turn least (those on the axis, then the nearest). With the bars unable to carry the weight, or the whole cage able to
    * sway over the cut under it (`barHolds` with the top free, K = 1, summed), it is 0. A bar bared a band (10 cm) still yields; bared 60 cm by a charge it buckles under
    * half of that, and with the bars of the charge's face cut the top folds toward it. Without `toward` (or a hinge's), half the bars each way at the lever between the rows.
    */
-  const barsMoment = (p: PartRT, toward: Vec3 | undefined = p.rt.hinges?.[0]?.toward, weight = p.rt.hinges?.[0]?.weight ?? 0): number => {
+  const barsMoment = (o: ObjRT, p: PartRT, toward: Vec3 | undefined = p.rt.hinges?.[0]?.toward, weight = p.rt.hinges?.[0]?.weight ?? 0, across: readonly JointRT[] = hingeJoints(o, p)): number => {
     const r = p.spec.reinforcement
     if (!r) return 0
-    const bars = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role)
+    const bars = barsOf(p, r.spacing)
     const cut = p.rt.severedBars ?? []
-    const along = p.dims.indexOf(Math.max(...p.dims))
+    const along = alongOf(p)
     const steel = materials.get(r.material)
     const fy = (steel?.bending?.yieldMPa ?? STEEL_YIELD_MPA) * 1e6
     const yieldForce = Math.PI * (r.diameter / 2) ** 2 * fy
@@ -5400,10 +5712,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     let sway = 0
     bars.forEach(([a], i) => {
       if (cut.includes(i)) return
-      const bare = bareLength(p, a, along)
-      sway += barHolds(r.diameter, bare, BAR_SWAY_K, fy, elastic)
+      const bare = bareAcross(o, p, a, across)
+      const bow = bowAt(o, p, a, r.diameter)
+      sway += barHolds(r.diameter, bare, BAR_SWAY_K, fy, elastic, bow)
       const at = a.reduce((sum, x, k) => (k === along ? sum : sum + x * lean[k]!), 0)
-      const pressed = barHolds(r.diameter, bare, BAR_BUCKLING_K, fy, elastic)
+      const pressed = barHolds(r.diameter, bare, BAR_BUCKLING_K, fy, elastic, bow)
       // each at the limit that turns the way the top leans; on the axis it turns nothing either way
       left.push({ at, pressed, force: at > 1e-6 ? pressed : at < -1e-6 ? -yieldForce : 0 })
     })
@@ -5425,19 +5738,98 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * Newtons a bar of `diameter` bared `bare` metres holds pressed: its yield, or less where it buckles first, by the effective length `k·bare` (Euler past the
    * slenderness where the two meet, Johnson's parabola short of it: a short stocky bar yields, a long slender one bows).
    */
-  const barHolds = (diameter: number, bare: number, k: number, fy: number, elastic: number): number => {
+  const barHolds = (diameter: number, bare: number, k: number, fy: number, elastic: number, bow = 0): number => {
     const area = Math.PI * (diameter / 2) ** 2
     if (bare <= 0) return area * fy
     const slenderness = (k * bare) / (diameter / 4)
     const limit = Math.PI * Math.sqrt((2 * elastic) / fy)
     const stress = slenderness >= limit ? (Math.PI ** 2 * elastic) / slenderness ** 2 : fy - ((fy * slenderness) / (2 * Math.PI)) ** 2 / elastic
-    return area * Math.min(fy, stress)
+    if (bow <= 0) return area * Math.min(fy, stress)
+    // a bar bowed `bow` off straight (a charge bent it): Perry-Robertson, the stress at which the bow, grown by the load, yields its outer fibre (Timoshenko & Gere,
+    // Theory of Elastic Stability, 1961, 1.11; the basis of the buckling curves of EN 1993-1-1 6.3.1.2), η = e·c/r² = 8·e/d for a round bar
+    const euler = (Math.PI ** 2 * elastic) / slenderness ** 2
+    const sum = fy + (1 + (8 * bow) / diameter) * euler
+    const perry = (sum - Math.sqrt(Math.max(0, sum * sum - 4 * fy * euler))) / 2
+    return area * Math.min(fy, stress, perry)
   }
 
-  /** Metres of a bar of a member at `bar` (part frame) with no concrete round it: the longest run along it of heights where every block it runs through came out. */
-  const bareLength = (p: PartRT, bar: Vec3, along: number): number => {
+  /**
+   * Metres the bar of `p` at `bar` (part frame) is bowed where it crosses the cut its hinge is at (`barBow`): the bow of each stretch of that bar a charge bent that
+   * reaches the cut, as the clamped bar's lasting shape W·(1 + cos 2πs/L)/2, `s` from the stretch's middle (the cut anywhere when it has no hinge yet).
+   */
+  const bowAt = (o: ObjRT, p: PartRT, bar: Vec3, diameter: number): number => {
+    const bows = p.rt.barBow
+    if (!bows?.length) return 0
+    const start = vec.add(p.pos, rotateVec(p.q, bar))
+    const at = p.rt.hinges?.[0]?.point
+    let sum = 0
+    for (const b of bows) {
+      if (!at) {
+        const off = vec.sub(start, b.base)
+        if (vec.length(vec.madd(off, b.axis, -vec.dot(off, b.axis))) <= diameter) sum += b.bow
+        continue
+      }
+      // the point of this bar level with the cut, across the bowed stretch's way
+      sum += stretchBow(b, vec.madd(start, b.axis, vec.dot(vec.sub(at, start), b.axis)), diameter)
+    }
+    return sum
+  }
+
+  /** The joints a cut through `p` gave at (its hinges'): the bars cross them into the part on the other side. */
+  const hingeJoints = (o: ObjRT, p: PartRT): JointRT[] => (p.rt.hinges ?? []).flatMap((h) => o.jointMap.get(h.joint) ?? [])
+
+  /**
+   * Metres of the bar of `p` at `bar` (part frame) with no concrete round it across the cut: the longest bare run in `p` (`bareRuns`), or the run that reaches the end of
+   * `p` facing the part across each joint `across` (where the cut gave) and goes on bare into that part from its end, the bar being one bar through both.
+   */
+  const bareAcross = (o: ObjRT, p: PartRT, bar: Vec3, across: readonly JointRT[]): number => {
+    const along = alongOf(p)
+    const own = bareRuns(p, bar, along)
+    let longest = own.longest
+    const self = o.idx.get(p.spec.id)
+    const axis = rotateVec(p.q, alongAt(along, 1))
+    const world = vec.add(p.pos, rotateVec(p.q, bar))
+    for (const j of across) {
+      const q = o.parts[j.ia === self ? j.ib : j.ia]
+      if (!q || q === p || !laidOn(q, axis)) continue
+      const up = vec.dot(vec.sub(q.pos, p.pos), axis) > 0
+      longest = Math.max(longest, (up ? own.high : own.low) + bareOn(o, p, q, world, axis, new Set([p])))
+    }
+    return longest
+  }
+
+  /** `q` is the same member laid on along `axis` (the next stretch of a column, a piece a cut parted off it), reinforced: the bars run straight on into it, not into a beam across it. */
+  const laidOn = (q: PartRT, axis: Vec3): boolean => !!q.spec.units && !!q.spec.reinforcement && Math.abs(vec.dot(axis, rotateVec(q.q, alongAt(alongOf(q), 1)))) >= 0.99
+
+  /**
+   * Metres the bar at `world` (object frame) runs bare into `q` from its end facing `from`, and on into the stretches laid on past `q` while the run goes all through it:
+   * a cut that parted a piece twice (`partAtCut`) leaves one bar bare across all of them, not a run that stops at a seam the cut made.
+   */
+  const bareOn = (o: ObjRT, from: PartRT, q: PartRT, world: Vec3, axis: Vec3, seen: Set<PartRT>): number => {
+    seen.add(q)
+    const qAlong = alongOf(q)
+    const theirs = bareRuns(q, toLocal(q.pos, q.q, world), qAlong)
+    const facing = vec.dot(vec.sub(from.pos, q.pos), rotateVec(q.q, alongAt(qAlong, 1))) > 0
+    const run = facing ? theirs.high : theirs.low
+    if (run < q.dims[qAlong] - 1e-6) return run
+    const away = vec.sub(q.pos, from.pos)
+    const qi = o.idx.get(q.spec.id)
+    let more = 0
+    for (const j of o.byPart.get(q.spec.id) ?? []) {
+      const next = o.parts[j.ia === qi ? j.ib : j.ia]
+      if (!next || seen.has(next) || !laidOn(next, axis) || vec.dot(vec.sub(next.pos, q.pos), away) <= 0) continue
+      more = Math.max(more, bareOn(o, q, next, world, axis, seen))
+    }
+    return run + more
+  }
+
+  /**
+   * Metres of a bar of a member at `bar` (part frame) with no concrete round it: the longest run along it of heights where every block it runs through came out
+   * (`longest`), and the runs from its low end and up to its high end (`low`, `high`: what goes on bare into the part past each end).
+   */
+  const bareRuns = (p: PartRT, bar: Vec3, along: number): { longest: number; low: number; high: number } => {
     const gone = p.rt.chips
-    if (!gone) return 0
+    if (!gone) return { longest: 0, low: 0, high: 0 }
     const [u, v] = [0, 1, 2].filter((k) => k !== along) as [number, number]
     // on a seam between two blocks the bar runs through both
     const levels = new Map<number, { size: number; out: boolean }>()
@@ -5448,16 +5840,20 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     })
     let longest = 0
     let run = 0
+    let low = 0
+    let lowOpen = true
     for (const [, level] of [...levels].sort((x, y) => x[0] - y[0])) {
       run = level.out ? run + level.size : 0
       longest = Math.max(longest, run)
+      if (lowOpen && level.out) low += level.size
+      else lowOpen = false
     }
-    return longest
+    return { longest, low, high: run }
   }
 
   /** The smaller side of a member's section (its long axis left out): a post's width, a pipe's diameter. */
   const memberSide = (p: PartRT): number => {
-    const along = p.dims.indexOf(Math.max(...p.dims))
+    const along = alongOf(p)
     return Math.min(...p.dims.filter((_, a) => a !== along))
   }
 
@@ -5524,8 +5920,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    */
   const barAlong = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, t0: number, t1: number): number | null => {
     const r = p.spec.reinforcement
-    if (!r || !isMember(p.dims, p.spec.structure?.role)) return null
-    const along = p.dims.indexOf(Math.max(...p.dims))
+    if (!r || !isMember(memberDims(p), p.spec.structure?.role)) return null
+    const along = alongOf(p)
     const [u, v] = [0, 1, 2].filter((k) => k !== along) as [number, number]
     const lo = toLocal(p.pos, p.q, objLocal(o, origin))
     const ld = rotateVec(quat.conjugate(p.q), objLocalDir(o, d))
@@ -5533,7 +5929,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (across < 1e-6) return null
     const cut = p.rt.severedBars ?? []
     let best: number | null = null
-    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).forEach(([a], i) => {
+    barsOf(p, r.spacing).forEach(([a], i) => {
       if (cut.includes(i)) return
       const du = a[u] - lo[u]
       const dv = a[v] - lo[v]
@@ -5557,7 +5953,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const reach = r.diameter / 2 + caliber / 2000
     const cut = (p.rt.severedBars ??= [])
     let severed = 0
-    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).forEach(([a, b], i) => {
+    barsOf(p, r.spacing).forEach(([a, b], i) => {
       if (cut.includes(i)) return
       const near = lineToSegment(lo, ld, a, b)
       if (!near || near.distance > reach) return
@@ -5572,15 +5968,28 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       loseCage(o, p, src)
       return
     }
-    if (p.rt.hinges?.length) reyield(o, p, barsMoment(p), src)
+    const hinged = hingeHolder(o, p)
+    if (hinged.rt.hinges?.length) reyield(o, hinged, barsMoment(o, hinged), src)
     solveStructure(o)
     collapseCheck(o, src)
   }
 
+  /** The part that holds the hinge across a cut through `p`: `p`, or the side a cut parted it from (`partAtCut`), joined to it by the bars the hinge sits on. */
+  const hingeHolder = (o: ObjRT, p: PartRT): PartRT => {
+    if (p.rt.hinges?.length) return p
+    const self = o.idx.get(p.spec.id)
+    for (const j of o.byPart.get(p.spec.id) ?? []) {
+      if (!j.st.yields) continue
+      const other = o.parts[j.ia === self ? j.ib : j.ia]
+      if (other?.rt.hinges?.some((h) => h.joint === j.spec.id)) return other
+    }
+    return p
+  }
+
   const severBars = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, caliber: number, src?: string) => {
     const r = p.spec.reinforcement
-    if (!r || isLost(p) || !isMember(p.dims, p.spec.structure?.role)) return
-    const along = p.dims.indexOf(Math.max(...p.dims))
+    if (!r || isLost(p) || !isMember(memberDims(p), p.spec.structure?.role)) return
+    const along = alongOf(p)
     const [u, v] = [0, 1, 2].filter((k) => k !== along) as [number, number]
     const lo = toLocal(p.pos, p.q, objLocal(o, origin))
     const ld = rotateVec(quat.conjugate(p.q), objLocalDir(o, d))
@@ -5588,7 +5997,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (across < 1e-6) return
     const cut = (p.rt.severedBars ??= [])
     let severed = 0
-    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).forEach(([a], i) => {
+    barsOf(p, r.spacing).forEach(([a], i) => {
       if (cut.includes(i)) return
       const du = a[u] - lo[u]
       const dv = a[v] - lo[v]
@@ -5600,8 +6009,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       debris(o, p, 'sparks', at, vec.scale(d, -1), 6, 3, src)
     })
     if (severed === 0) return
-    reyield(o, p, barsMoment(p), src)
-    if (barsMoment(p) <= 0) dropAboveCut(o, p, origin, src)
+    // the bars of a member parted at the cut (`partAtCut`) are one set across it: the hinge is on the side that stands
+    const hinged = hingeHolder(o, p)
+    reyield(o, hinged, barsMoment(o, hinged), src)
+    if (barsMoment(o, hinged) <= 0) dropAboveCut(o, hinged, origin, src)
   }
 
   /**
@@ -5623,8 +6034,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     }))
     // the bars above the cut went with what stood on them: the cage drawn is the stub's (`exposeRebar`), cut there as the concrete is
     p.rt.cutThrough = floor
+    // and the lumps they gripped up there (`clinging`) come down with them, their mass off the stub
+    const falling = (p.rt.clinging ?? []).filter((i) => vec.add(p.pos, rotateVec(p.q, grid[i]!.center))[1] > floor)
+    if (falling.length > 0) p.rt.clinging = p.rt.clinging!.filter((i) => !falling.includes(i))
     const severed = { point: toWorld(o.st.position, o.st.rotation, [p.pos[0], floor, p.pos[2]]), normal: rotateVec(o.st.rotation, [0, 1, 0]) }
-    knockOutUnits(o, p, wp, 0, above, src, [0, -1, 0], 0, severed)
+    knockOutUnits(o, p, wp, 0, [...above, ...falling], src, [0, -1, 0], 0, severed)
     exposeRebar(o, p, src)
   }
 
@@ -5634,7 +6048,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * nothing, a pillar cut under its top lets go of what stood on its top. Under = the support's top below the part's middle (the wall beside a pillar is not).
    */
   const sideStillBorne = (o: ObjRT, p: PartRT, at: Vec3): ((j: JointRT) => boolean) => {
-    const along = p.dims.indexOf(Math.max(...p.dims))
+    const along = alongOf(p)
     const cutAt = at[along]
     const own = aabbOf(p.spec.shape, p.pos, p.q)
     const middle = (own.min[1] + own.max[1]) / 2
@@ -5668,7 +6082,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * the share of `p` itself above the cut.
    */
   const weightAboveCut = (o: ObjRT, p: PartRT, opened: readonly JointRT[], at: Vec3): number => {
-    const along = p.dims.indexOf(Math.max(...p.dims))
+    const along = alongOf(p)
     const up = Math.sign(rotateVec(p.q, alongAt(along, 1))[1]) || 1
     const own = p.st.mass * clamp(0.5 - (up * at[along]) / p.dims[along], 0, 1)
     const carried = opened.reduce((sum, j) => {
@@ -5678,40 +6092,270 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return (own + carried) * GRAVITY
   }
 
+  /**
+   * The face a cast member (`wornLocally`: a pillar, a beam, a spun pole) breaks along where it was cut through at `at` (part frame): concrete fails across a section on
+   * a ragged face, not a sawn plane. What of the cut band still stands goes, and of the blocks either side up to where the crack ends a share (`CUT_CRACK_REACH`), fewer the farther, so
+   * the stub under the cut and what leans over it end in a broken edge, the bars that cross it bared (`exposeRebar`) and a tube's bore open through it.
+   * A block past the band that a bar runs through stays on the bar: the crack runs round it and the bond grips the concrete cast on it (the ring of Tepfers' model, 1979,
+   * some kN on a 10 mm bar against the newtons a block weighs). It is out of the concrete all the same (`PartRuntime.clinging`): the bar is bare across it and buckles as
+   * a bare bar (`bareRuns`), so what stood on the cut drops as it would without it; the lump goes with the bar, drawn on it (`exposeRebar`), never in the air (CLAUDE.md §12).
+   */
+  const breakRagged = (o: ObjRT, p: PartRT, at: Vec3, d: Vec3 | null, src?: string): void => {
+    if (!wornLocally(p) || p.st.stripped || isLost(p)) return
+    const along = alongOf(p)
+    const bands = Math.max(1, Math.round(p.dims[along] / MEMBER_BAND))
+    const height = p.dims[along] / bands
+    const grid = gridOf(p)
+    const gone = p.rt.chips ?? {}
+    const reach = CUT_CRACK_REACH * memberSide(p)
+    const r = p.spec.reinforcement
+    const bars = r ? barsOf(p, r.spacing) : []
+    const out: number[] = []
+    const held: number[] = []
+    for (let i = 0; i < grid.length; i++) {
+      if (gone[i] === -1) continue
+      // metres past the cut band the middle of the block is
+      const past = Math.abs(grid[i]!.center[along] - at[along]!) - height / 2
+      if (past <= 1e-6) out.push(i)
+      else if (past < reach && rnd() < 1 - past / reach) (clipBarsToVolume(bars, grid[i]!.center, grid[i]!.size).length > 0 ? held : out).push(i)
+    }
+    if (out.length === 0 && held.length === 0) return
+    const { c, q } = partXf(o, p)
+    const wp = vec.add(c, rotateVec(q, at))
+    // the crack is the face of this cut: the band past it it empties parts nothing more (the piece past the cut ends there), so it is no second cut
+    knockOutUnits(o, p, wp, 0, out, src, d ?? undefined, CHIP_DRIVE, undefined, held, true)
+  }
+
+  /**
+   * A cast member cut through (`giveAtCut`) parts in two where it was cut, not at a seam it was cast in (`castInStretches` of a spun pole, the joints of a frame): the
+   * concrete between the cut and the next seam is one piece with what stands on it, so what stood above leans and falls from the height of the damage (CLAUDE.md §16). `p`
+   * keeps its id and the side it stands on; the side the joints `lets` reach becomes a new part of the same object (`sever` event) with the blocks, holes and joints that
+   * were on it, joined to `p` by the bars across the cut (a `rebar` joint, which the hinge sits on). The cut runs along the seam between blocks nearest to `at` (part frame),
+   * so no block is split. Null, and nothing done, when the part is posed, not a cast member, the seam is at an end, or `lets` reach both sides of it.
+   */
+  const partAtCut = (o: ObjRT, p: PartRT, at: Vec3, lets: readonly JointRT[], src?: string): { q: PartRT; joint: JointRT; at: Vec3; qAt: Vec3 } | null => {
+    const shape = p.spec.shape
+    if (p.posed || !wornLocally(p) || p.st.stripped || isLost(p) || (shape.kind !== 'box' && shape.kind !== 'cylinder')) return null
+    const along = alongOf(p)
+    if (shape.kind === 'cylinder' && along !== 1) return null
+    const length = p.dims[along]
+    const grid = gridOf(p)
+    const self = o.idx.get(p.spec.id)!
+    const sideOf = (j: JointRT, from: number): number => {
+      const [lo, hi] = contactBox(p, o.parts[j.ia === self ? j.ib : j.ia]!)
+      return (lo[along] + hi[along]) / 2 > from ? 1 : -1
+    }
+    const side = sideOf(lets[0]!, at[along])
+    if (lets.some((j) => sideOf(j, at[along]) !== side)) return null
+    // the band the cut opened stays with the side that stands, its bars and the hinge on them in one part: the new part starts past it
+    const band = length / Math.max(1, Math.round(length / MEMBER_BAND))
+    const target = at[along] + (side * band) / 2
+    let seam = NaN
+    for (const cell of grid) {
+      for (const edge of [cell.center[along] - cell.size[along] / 2, cell.center[along] + cell.size[along] / 2]) {
+        if (Math.abs(edge) < length / 2 - MEMBER_BAND / 2 && (Number.isNaN(seam) || Math.abs(edge - target) < Math.abs(seam - target))) seam = edge
+      }
+    }
+    if (Number.isNaN(seam) || lets.some((j) => sideOf(j, seam) !== side)) return null
+    // read on the whole part, before it is cut
+    const moved = (o.byPart.get(p.spec.id) ?? []).filter((j) => sideOf(j, seam) === side)
+    const far: [number, number] = side > 0 ? [seam, length / 2] : [-length / 2, seam]
+    const near: [number, number] = side > 0 ? [-length / 2, seam] : [seam, length / 2]
+    const farMid = (far[0] + far[1]) / 2, nearMid = (near[0] + near[1]) / 2
+    let k = 1
+    while (o.byId.has(`${p.spec.id}.cut${k}`)) k++
+    const id = `${p.spec.id}.cut${k}`
+    const specOf = (pid: string, [lo, hi]: [number, number]): PartSpec => {
+      const share = (hi - lo) / length
+      const cutShape: PartSpec['shape'] = shape.kind === 'cylinder' ? { ...shape, height: hi - lo } : { kind: 'box', size: shape.size.map((v, a) => (a === along ? hi - lo : v)) as Vec3 }
+      const ps: PartSpec = { ...p.spec, id: pid, shape: cutShape, position: vec.add(p.pos, rotateVec(p.q, alongAt(along, (lo + hi) / 2))) }
+      if (p.spec.mass !== undefined) ps.mass = p.spec.mass * share
+      if (p.spec.hp !== undefined) ps.hp = p.spec.hp * share
+      return ps
+    }
+    const nearSpec = specOf(p.spec.id, near)
+    const farSpec: PartSpec = { ...specOf(id, far), anchored: false }
+    // each piece is of the member still: its section, its cage and the way it runs, however short it is
+    const piece = cutPieces.get(p.spec)
+    const whole = piece?.whole ?? p.dims
+    cutPieces.set(nearSpec, { whole, offset: (piece?.offset ?? 0) + nearMid })
+    cutPieces.set(farSpec, { whole, offset: (piece?.offset ?? 0) + farMid })
+    const { thin, cap } = p
+    const onFar = (local: number): boolean => (local - seam) * side > 0
+    const before = { pos: p.pos, st: p.st, chips: p.rt.chips ?? {}, clinging: new Set(p.rt.clinging), grid }
+    const objectAlong = (point: Vec3): number => toLocal(before.pos, p.q, point)[along]
+    // the blocks of each side, the holes, dents and cracks on it (object frame) and the blocks out of it, in the frame of the side
+    const cellsOf = (keep: boolean, mid: number) => (before.st.chipped ?? []).filter((c) => onFar(c.center[along]) === keep).map((c) => ({ center: alongShift(c.center, along, -mid), size: c.size }))
+    const marks = <T extends { point: Vec3 }>(list: readonly T[], keep: boolean): T[] => list.filter((m) => onFar(objectAlong(m.point)) === keep)
+    // and the blocks out of it a bar still grips (`PartRuntime.clinging`), by the same blocks
+    const chipsOf = (r: PartRT, mid: number): { chips?: Record<number, number>; clinging?: number[] } => {
+      const out: Record<number, number> = {}
+      const clinging: number[] = []
+      let any = false
+      const gone = Object.keys(before.chips).map(Number)
+      gridOf(r).forEach((cell, n) => {
+        const c = alongShift(cell.center, along, mid)
+        const i = gone.find((g) => {
+          const old = before.grid[g]
+          return !!old && [0, 1, 2].every((a) => Math.abs(c[a]! - old.center[a]!) <= old.size[a]! / 2 + 1e-6)
+        })
+        if (i === undefined) return
+        out[n] = before.chips[i]!
+        if (before.clinging.has(i)) clinging.push(n)
+        any = true
+      })
+      return { ...(any ? { chips: out } : {}), ...(clinging.length > 0 ? { clinging } : {}) }
+    }
+    // how much of each band (`MEMBER_BAND`) the rounds took, read by the band of the whole part the middle of each band of a side was in
+    const bandsOf = ([lo, hi]: [number, number]): Record<number, number> | undefined => {
+      const worn = p.rt.bands
+      if (!worn) return undefined
+      const count = Math.max(1, Math.round((hi - lo) / MEMBER_BAND)), whole = Math.max(1, Math.round(length / MEMBER_BAND))
+      const out: Record<number, number> = {}
+      for (let b = 0; b < count; b++) {
+        const was = worn[clamp(Math.floor(((lo + ((b + 0.5) * (hi - lo)) / count + length / 2) / length) * whole), 0, whole - 1)]
+        if (was !== undefined) out[b] = was
+      }
+      return out
+    }
+    const share = (far[1] - far[0]) / length
+    const q = partOf(farSpec)
+    q.thin = thin
+    q.cap = cap
+    const qBands = bandsOf(far)
+    if (qBands) q.rt.bands = qBands
+    q.st.status = before.st.status
+    if (before.st.stage !== undefined) q.st.stage = before.st.stage
+    q.st.mass = before.st.mass * share
+    q.st.maxHp = before.st.maxHp * share
+    q.st.hp = before.st.hp * share
+    q.st.temperature = before.st.temperature
+    q.st.char = before.st.char
+    q.st.holes = marks(before.st.holes, true)
+    q.st.dents = marks(before.st.dents, true)
+    q.st.cracks = marks(before.st.cracks, true)
+    const qCells = cellsOf(true, farMid)
+    if (qCells.length) q.st.chipped = qCells
+    const qChips = chipsOf(q, farMid)
+    if (qChips.chips) q.rt.chips = qChips.chips
+    if (qChips.clinging) q.rt.clinging = qChips.clinging
+    // one cage across the cut: a bar cut through is cut for both sides
+    q.rt.severedBars = p.rt.severedBars ??= []
+    q.rt.barBow = p.rt.barBow ??= []
+    const st = before.st
+    const nearCells = cellsOf(false, nearMid)
+    st.mass -= q.st.mass
+    st.maxHp -= q.st.maxHp
+    st.hp -= q.st.hp
+    st.holes = marks(st.holes, false)
+    st.dents = marks(st.dents, false)
+    st.cracks = marks(st.cracks, false)
+    if (nearCells.length) st.chipped = nearCells
+    else delete st.chipped
+    const orphan = p.orphan
+    Object.assign(p, partOf(nearSpec, { st, rt: p.rt }))
+    p.orphan = orphan
+    p.thin = thin
+    p.cap = cap
+    if (o.unanchored.has(p.spec.id)) p.anchored = false
+    unitGrids.delete(p)
+    castCellSets.delete(p)
+    const pChips = chipsOf(p, nearMid)
+    if (pChips.chips) p.rt.chips = pChips.chips
+    else delete p.rt.chips
+    if (pChips.clinging) p.rt.clinging = pChips.clinging
+    else delete p.rt.clinging
+    const pBands = bandsOf(near)
+    if (pBands) p.rt.bands = pBands
+    // the new part, and the joints of the far side moved onto it
+    const qi = o.parts.length
+    o.idx.set(id, qi)
+    o.parts.push(q)
+    o.byId.set(id, q)
+    o.st.parts.push(q.st)
+    o.unsup.push(false)
+    const movedSpecs = new Map<string, Required<JointSpec>>()
+    for (const j of moved) {
+      const isA = j.spec.a === p.spec.id
+      j.spec = { ...j.spec, ...(isA ? { a: id } : { b: id }) }
+      if (isA) {
+        j.ia = qi
+        j.st.a = id
+      } else {
+        j.ib = qi
+        j.st.b = id
+      }
+      j.pos = jointCentre(j.spec, o.parts[j.ia]!, o.parts[j.ib]!)
+      movedSpecs.set(j.spec.id, j.spec)
+    }
+    const def = JOINT_DEFAULTS.rebar
+    const js = { id: `${p.spec.id}~${id}`, a: p.spec.id, b: id, kind: 'rebar', strength: def.strength, tools: [...def.tools], seconds: def.seconds, bears: true, tears: false } as Required<JointSpec>
+    const joint: JointRT = { spec: js, st: { id: js.id, a: js.a, b: js.b, kind: js.kind, hp: js.strength, maxHp: js.strength, progress: 0, open: false }, ia: self, ib: qi, bears: true, pos: jointCentre(js, p, q), step: 0 }
+    o.byPart.set(p.spec.id, [...(o.byPart.get(p.spec.id) ?? []).filter((j) => !moved.includes(j)), joint])
+    o.byPart.set(id, [...moved, joint])
+    o.joints.push(joint)
+    o.jointMap.set(js.id, joint)
+    o.st.joints.push(joint.st)
+    o.origin ??= o.spec
+    o.cutFrom ??= new Map()
+    o.cutFrom.set(id, o.cutFrom.get(p.spec.id) ?? p.spec.id)
+    o.spec = {
+      ...o.spec,
+      parts: [...o.spec.parts.map((ps) => (ps.id === p.spec.id ? nearSpec : ps)), farSpec],
+      joints: [...(o.spec.joints ?? []).map((j) => movedSpecs.get(j.id ?? `${j.a}~${j.b}`) ?? j), js],
+    }
+    markMoved(o)
+    const plane = vec.add(before.pos, rotateVec(p.q, alongAt(along, seam)))
+    emit({ ...base(o, src), type: 'sever', part: p.spec.id, into: id, point: toWorld(o.st.position, o.st.rotation, plane), normal: rotateVec(o.st.rotation, rotateVec(p.q, alongAt(along, side))) })
+    return { q, joint, at: alongShift(at, along, -nearMid), qAt: alongShift(at, along, -farMid) }
+  }
+
   const giveAtCut = (o: ObjRT, p: PartRT, src?: string, cut?: { at: Vec3; d: Vec3 | null }): boolean => {
     // a bare cage (`stripPart`) has no concrete left across it anywhere: it is cut wherever it is asked
     if (!p.spec.reinforcement || !p.spec.units || (!p.st.stripped && (!p.st.chipped?.length || sectionLoss(p) <= 0))) return false
-    const opened: JointRT[] = []
+    const lets: JointRT[] = []
     const keeps = cut ? sideStillBorne(o, p, cut.at) : null
     for (const j of o.byPart.get(p.spec.id) ?? []) {
       // a joint that bears both ways (`bears: true`, the default between two structural parts) carries down whatever stands above: what lies higher rests on the cut
       if (!j.bears || !holdsAbove(o, p, j)) continue
       if (keeps?.(j)) continue
+      lets.push(j)
+    }
+    if (lets.length === 0) return false
+    const weight = cut ? weightAboveCut(o, p, lets, cut.at) : 0
+    // the member parts at the cut: what stood above stays on the bars across it, not on a seam it was cast in
+    const parted = cut ? partAtCut(o, p, cut.at, lets, src) : null
+    const opened = parted ? [parted.joint] : lets
+    for (const j of opened) {
       j.st.open = true
       j.st.openedBy = 'break'
-      opened.push(j)
     }
-    if (opened.length === 0) return false
     p.st.hp = Math.max(p.st.hp, p.st.maxHp * GIVE_AT_CUT_HP)
     markDamaged(p)
     // the bars still cross the cut: what stood above leans on them, it does not drop off them
     if (cut) {
-      const weight = weightAboveCut(o, p, opened, cut.at)
-      hingeAcross(o, p, opened, { at: cut.at, d: cut.d, behind: memberSide(p) / 2 - REBAR_COVER, moment: barsMoment(p, leanToward(o, cut.d), weight), weight }, src)
+      const at = parted?.at ?? cut.at
+      hingeAcross(o, p, opened, { at, d: cut.d, behind: memberSide(p) / 2 - REBAR_COVER, moment: barsMoment(o, p, leanToward(o, cut.d), weight, opened), weight }, src)
+      breakRagged(o, p, at, cut.d, src)
+      if (parted) breakRagged(o, parted.q, parted.qAt, cut.d, src)
     }
     loosened(o, opened, 'break', src)
     // nothing rests on the bars at the cut any more: they show straight, the hinge bends them as what stood above leans (the host draws that)
     exposeRebar(o, p, src, !cut)
+    if (parted) exposeRebar(o, parted.q, src, false)
     collapseCheck(o, src)
     return true
   }
 
   /** The concrete of a reinforced part is gone: the part stays as its rebar cage, with the capacity the reinforcement leaves it. */
   const stripPart = (o: ObjRT, p: PartRT, reinforcement: NonNullable<PartSpec['reinforcement']>, src?: string) => {
-    const bars = rebarBars(p.dims, p.thin, reinforcement.spacing, p.spec.structure?.role)
+    const bars = barsOf(p, reinforcement.spacing)
     p.st.stripped = true
     p.st.hp = p.st.maxHp
-    p.st.mass = rebarMass(bars, reinforcement.diameter, materials.get(reinforcement.material)?.density)
+    // the cage weighs its steel and the lumps of concrete its bars still grip (`clinging`), drawn on it
+    const grid = gridOf(p)
+    const lumps = (p.rt.clinging ?? []).reduce((sum, i) => sum + (grid[i] ? grid[i].size[0] * grid[i].size[1] * grid[i].size[2] : 0), 0)
+    p.st.mass = rebarMass(bars, reinforcement.diameter, materials.get(reinforcement.material)?.density) + p.mat.density * lumps
     p.st.holes = []
     p.st.burning = false
     p.rt.jet = false
@@ -5850,7 +6494,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       // went (`giveAtCut`), as at a band cut through; it does not stand on a bare cage. The bars bend inside the member, a band (`MEMBER_BAND`) clear of its ends,
       // where the joints to what it holds and stands on are
       if (wornLocally(p) && !isLost(p)) {
-        const along = p.dims.indexOf(Math.max(...p.dims))
+        const along = alongOf(p)
         const end = p.dims[along] / 2 - MEMBER_BAND
         giveAtCut(o, p, src, { at: alongAt(along, clamp(hitLocal[along]!, -end, end)), d: dir })
       }
@@ -6116,9 +6760,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     let shellShare = 0
     const holeWidth = (caliber / 1000) * (mat.ductility >= 0.3 ? 1 : 1.5)
     if (penetrated) {
-      const exitDist = (p.spec.contains || (p.spec.fill !== undefined && p.spec.fill < 0.5) || p.thickness < pathLen * 0.5)
-        ? pathLen
-        : Math.min(pathLen, effM + layersThickness(p.layers, face) / slant + layersThickness(p.layers, -face) / slant)
+      // a tube's wall is crossed into its bore, where the round goes on to the far wall (`inBore`)
+      const tube = tubeCrossing(o, p, entry, d)
+      const exitDist = tube !== null
+        ? clamp(tube, 0, pathLen)
+        : (p.spec.contains || (p.spec.fill !== undefined && p.spec.fill < 0.5) || p.thickness < pathLen * 0.5)
+          ? pathLen
+          : Math.min(pathLen, effM + layersThickness(p.layers, face) / slant + layersThickness(p.layers, -face) / slant)
       exitPoint = vec.madd(entry, d, exitDist)
       const hole = addHole(o, p, entry, n, holeWidth, true, exitPoint, src)
       shellShare = wearsShell(p, hole.diameter * 2)
@@ -6237,7 +6885,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       j.st.open = true
       j.st.openedBy = 'break'
     }
-    const along = p.dims.indexOf(Math.max(...p.dims))
+    const along = alongOf(p)
     hingeAcross(o, p, opened, { at: alongAt(along, toLocal(p.pos, p.q, objLocal(o, entry))[along]), d, behind: memberSide(p) / 2, moment: tubeMoment(p, share) }, src)
     loosened(o, opened, 'break', src)
     collapseCheck(o, src)
@@ -6398,7 +7046,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       // points and takes the concrete out only where it reaches (a charge at contact cuts a band a couple of sections tall, the bars and stirrups bared there)
       const caged = Boolean(p.spec.reinforcement && p.spec.units)
       // a reinforced wall out of the cut reach is not severed at one band either: it keeps its floor and loses the concrete the blast reaches
-      const member = caged && (isMember(p.dims, p.spec.structure?.role) || dist > MEMBER_CUT_REACH * breachReach)
+      const member = caged && (isMember(memberDims(p), p.spec.structure?.role) || dist > MEMBER_CUT_REACH * breachReach)
       // a plate held by its whole back (a tile on its wall) loses the pieces the blast reaches (`blastUnits`), not all of it: what the wave leaves of its hit points is the face it keeps
       const bonded = bondedPlate(o, p)
       const blastRips = !p.spec.explodes && !p.spec.contains && p.thickness <= SHEET_TEAR_MAX && mat.fracture === 'none' && mat.ductility >= 0.5 && (share === 1 || (share !== 0 && rips(p, wave.energy + wave.shock)))
@@ -6455,10 +7103,29 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /**
+   * Metres a bar of `diameter` bared `bare` metres between the concrete either side is left bowed by a blast's reflected impulse `impulse` (Pa·s) on it: the impulse on
+   * its face (`impulse·d` a metre) sets it moving at V₀ = 4·i/(ρ·π·d), and a beam clamped at both ends, rigid-plastic, takes that up bending and stretching to a lasting
+   * deflection W = H·(√(1 + 3λ/4) − 1)/2, λ = m·V₀²·L²/(M₀·H), L half the span, H its depth, m its mass a metre and M₀ its plastic moment (N. Jones, Structural Impact,
+   * Cambridge 1989, ch. 7: the fully clamped beam under a uniform impulsive velocity, membrane forces taken in). For a round bar m = ρπd²/4, M₀ = σ₀d³/6 and H = d, so
+   * λ = (3π/2)·ρ·V₀²·L²/(σ₀·d²). The rigid-plastic answer holds only when the blow brings far more energy than the bar stores springing back (Jones, ch. 1 and 3: the
+   * energy ratio E_r = K/U_e above about 3, U_e = σ₀²/(2E) a cubic metre); short of it the bar mostly springs back straight and keeps no bow. A 10 mm bar bared 1 m a span
+   * off a 0.76 kg charge (V₀ ≈ 44 m/s, E_r ≈ 12) bows some 8 cm.
+   */
+  const barBowOf = (impulse: number, bare: number, diameter: number, fy: number, elastic: number, density: number): number => {
+    if (!(impulse > 0) || bare <= 0) return 0
+    const speed = (4 * impulse) / (density * Math.PI * diameter)
+    // kinetic energy of the bar over what it stores elastic at yield, both a cubic metre: ½ρV₀² against σ₀²/(2E)
+    if ((density * speed * speed * elastic) / (fy * fy) < BAR_BOW_ENERGY_RATIO) return 0
+    const lambda = (1.5 * Math.PI * density * speed * speed * (bare / 2) ** 2) / (fy * diameter * diameter)
+    return (diameter * (Math.sqrt(1 + (3 * lambda) / 4) - 1)) / 2
+  }
+
+  /**
    * A charge cuts the bars of a member it holds explosive enough for: at contact by FM 5-250 (steel cutting, mild steel: P = 3/8 A pounds of TNT, A the bar's section in
    * square inches, 21 g for a 10 mm bar). Further off (the manual gives contact only; this is the game's reach) it takes more as the cube of the distance, the scaled
    * distance of a blast: it cuts each bar whose axis passes within `r·∛(m/P)` of it, `r` the radius of its own sphere of TNT. A 0.76 kg charge set on a pole cuts the
-   * bars within 16 cm of it, those of the face it is on; a 45 g grenade reaches 2.5 cm, short of the bars under the cover, and its case pieces cut them (`severBars`). What stood on the cut leans on the bars left (`reyield`), or drops with none left (`dropAboveCut`).
+   * bars within 16 cm of it, those of the face it is on; a 45 g grenade reaches 2.5 cm, short of the bars under the cover, and its case pieces cut them (`severBars`). A bar it
+   * reaches bared and does not cut it bows (`barBow`). What stood on the cut leans on the bars left (`reyield`), or drops with none left (`dropAboveCut`).
    */
   const cutBarsByCharge = (o: ObjRT, p: PartRT, charge: Vec3, tnt: number, src?: string): void => {
     const r = p.spec.reinforcement
@@ -6468,22 +7135,47 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const at = toLocal(p.pos, p.q, objLocal(o, charge))
     const cut = (p.rt.severedBars ??= [])
     let severed = 0
-    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).forEach(([a, b], i) => {
+    let bowed = 0
+    const steel = materials.get(r.material)
+    const fy = (steel?.bending?.yieldMPa ?? STEEL_YIELD_MPA) * 1e6
+    const density = steel?.density ?? STEEL_DENSITY
+    const elastic = (steel?.bending?.elasticGPa ?? STEEL_ELASTIC_GPA) * 1e9
+    const across = hingeJoints(o, hingeHolder(o, p))
+    barsOf(p, r.spacing).forEach(([a, b], i) => {
       if (cut.includes(i)) return
       const ab = vec.sub(b, a)
       const s = clamp(vec.dot(vec.sub(at, a), ab) / Math.max(1e-9, vec.dot(ab, ab)), 0, 1)
-      if (vec.distance(at, vec.madd(a, ab, s)) > reach) return
+      const near = vec.madd(a, ab, s)
+      const distance = vec.distance(at, near)
+      if (distance > reach) {
+        const span = bareAcross(o, p, a, across)
+        const bow = barBowOf(blastImpulse(tnt, distance, flexure), span, r.diameter, fy, elastic, density)
+        if (bow <= 0) return
+        // the stretch bowed is the bare span about the point of the bar nearest the charge, pushed away from it across the bar (object frame)
+        const axis = rotateVec(p.q, vec.normalize(ab))
+        const off = rotateVec(p.q, vec.sub(near, at))
+        const push = vec.madd(off, axis, -vec.dot(off, axis))
+        const side = vec.length(push)
+        if (side < 1e-9) return
+        ;(p.rt.barBow ??= []).push({ base: vec.add(p.pos, rotateVec(p.q, near)), axis, push: vec.scale(push, 1 / side), span, bow })
+        bowed++
+        return
+      }
       cut.push(i)
       severed++
     })
     if (severed > 0) markDamaged(p)
-    // the blast bared the bars further too: what they hold is measured again
-    const hinge = p.rt.hinges?.[0]
+    // the bars were shown as the blast bared them (`blastUnits`), before it bowed them: shown again, bent (CLAUDE.md §17), in every piece of the cage a cut parted
+    // (`partAtCut`: one list of bows for them all), a bowed stretch running on past the end of `p` into the next
+    if (severed > 0 || bowed > 0) for (const q of o.parts) if (q === p || (bowed > 0 && q.rt.barBow === p.rt.barBow && !isLost(q))) exposeRebar(o, q, src)
+    // the blast bared the bars further too: what they hold is measured again, on the side that holds the hinge (the bars are one set across a cut, `partAtCut`)
+    const hinged = hingeHolder(o, p)
+    const hinge = hinged.rt.hinges?.[0]
     if (!hinge) return
-    const moment = barsMoment(p)
+    const moment = barsMoment(o, hinged)
     if (moment === hinge.moment) return
-    reyield(o, p, moment, src)
-    if (moment <= 0) dropAboveCut(o, p, charge, src)
+    reyield(o, hinged, moment, src)
+    if (moment <= 0) dropAboveCut(o, hinged, charge, src)
   }
 
   /** The charge whose blast is opening a part now (`blastPart`): the opening it makes tears the steel as near as it is. */
@@ -6949,7 +7641,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const start = cur.length
       const out = ballistic(o, p, rh.point, rh.normal, d, E, caliber, rh.pathLen, source, flight ? { ...scaledExtras(E), piece: flight } : scaledExtras(E))
       results.push({ object: o.id, part: p.spec.id, point: rh.point, damage: out.damage, penetrated: out.penetrated, exitEnergy: out.exitEnergy, events: cur.slice(start) })
-      ignore.add(`${o.id}\0${p.spec.id}`)
+      // a round through the near wall of a tube is in its bore: the far wall is the same part, still ahead of it
+      const ring = out.exitPoint ? ringOf(p) : undefined
+      if (!ring || offAxis(toLocal(p.pos, p.q, objLocal(o, out.exitPoint!))) > ring.inner + 1e-3) ignore.add(`${o.id}\0${p.spec.id}`)
       if (!out.penetrated || !out.exitPoint) break
       org = vec.madd(out.exitPoint, d, 0.001)
       E = out.exitEnergy
@@ -8334,7 +9028,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }
       const o = getObj(id)
       dirtyHosted.delete(o)
-      putObject(id, build(o.spec, id, o.base.pos, o.base.rot))
+      putObject(id, build(o.origin ?? o.spec, id, o.base.pos, o.base.rot))
     },
     on(type: DestructionEventType | '*', fn) {
       const known = listeners.get(type) ?? []

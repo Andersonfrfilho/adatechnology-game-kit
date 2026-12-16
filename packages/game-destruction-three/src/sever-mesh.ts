@@ -1,5 +1,7 @@
 import type * as THREE_NS from 'three'
 
+import { tubeGeometry, tubeOf, type TubeData } from '@adatechnology/game-shapes-three'
+
 import { builtSolidsOf, type BuiltSolid } from './built-solids'
 import type { MeshVis } from './internal'
 
@@ -196,6 +198,33 @@ export const severSolids = (THREE: typeof THREE_NS, solids: readonly BuiltSolid[
 }
 
 /**
+ * A tube (`tubeOf`) cut square across its axis at a plane in its geometry's frame (`normal` toward the side that went): the tube that is left, built again as a tube
+ * (its radii where the cut ends fall, its middle where it stands: `offset`), with the holes and craters that were on it, so what breaks it later breaks it as a tube.
+ * 'whole' when the plane misses it, 'gone' when all of it is past, null when the plane is not across its axis.
+ */
+const severTube = (THREE: typeof THREE_NS, tube: TubeData, plane: THREE_NS.Plane): THREE_NS.BufferGeometry | 'whole' | 'gone' | null => {
+  const ny = plane.normal.y
+  if (Math.abs(ny) < 0.99) return null
+  const offset = tube.offset ?? 0
+  const h = tube.height
+  const at = -plane.constant / ny
+  const [lo, hi] = ny > 0 ? [offset - h / 2, Math.min(offset + h / 2, at)] : [Math.max(offset - h / 2, at), offset + h / 2]
+  if (hi - lo >= h - 1e-6) return 'whole'
+  if (hi - lo <= 1e-4) return 'gone'
+  const outerAt = (y: number): number => tube.radiusBottom + ((tube.radiusTop - tube.radiusBottom) * (y - offset + h / 2)) / h
+  const middle = (lo + hi) / 2
+  const half = (hi - lo) / 2
+  const shift = offset - middle
+  const holes = (tube.gaps?.holes ?? []).flatMap((o) => {
+    const y0 = Math.max(-half, o.y0 + shift), y1 = Math.min(half, o.y1 + shift)
+    return y1 - y0 > 1e-4 ? [{ ...o, y0, y1 }] : []
+  })
+  const craters = (tube.gaps?.craters ?? []).flatMap((c) => (Math.abs(c.y + shift) <= half + c.radius ? [{ ...c, y: c.y + shift }] : []))
+  const shape = { radiusTop: outerAt(hi), radiusBottom: outerAt(lo), height: hi - lo, segments: tube.segments, wall: tube.wall, offset: middle }
+  return tubeGeometry(THREE, shape, holes.length > 0 || craters.length > 0 ? { holes, craters } : undefined)
+}
+
+/**
  * Cuts the drawing of `mv` at a world plane (`plane`, `point` on it and `normal` toward the side that went: a part cut through, the chip event's `severed`): what is past it is
  * no longer drawn (`severGeometry`), and the solids the builder listed for the mesh (`userData.solids`) are cut the same (`severSolids`), so the mesh collides as it is
  * drawn. A mesh all past the plane is hidden. A range of a merged mesh, or a mesh drawn with several materials, is left: false then, and when nothing of it was past the plane.
@@ -206,7 +235,9 @@ export const severMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: readonly n
   mesh.updateWorldMatrix(true, false)
   const world = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(normal[0], normal[1], normal[2]).normalize(), new THREE.Vector3(point[0], point[1], point[2]))
   const local = world.clone().applyMatrix4(new THREE.Matrix4().copy(mesh.matrixWorld).invert())
-  const cut = severGeometry(THREE, mesh.geometry, local)
+  const tube = tubeOf(mesh.geometry)
+  const tubeCut = tube ? severTube(THREE, tube, local) : null
+  const cut: Severed = tubeCut === 'whole' ? { kind: 'whole' } : tubeCut === 'gone' ? { kind: 'gone' } : tubeCut ? { kind: 'cut', geometry: tubeCut } : severGeometry(THREE, mesh.geometry, local)
   if (cut.kind === 'whole') return false
   mv.severed ??= { solids: mesh.userData.solids }
   const solids = builtSolidsOf(mesh)
