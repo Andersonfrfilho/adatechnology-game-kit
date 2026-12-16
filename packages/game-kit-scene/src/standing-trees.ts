@@ -29,6 +29,11 @@ export type StandTreesParams = {
 export type StandingTrees = {
   /** The trunk of each tree: centre, radius and height in the world, what a walk stops at while `part` (the one it grows from) stands. */
   trunks(): readonly { readonly id: string; readonly part: string; readonly x: number; readonly z: number; readonly radius: number; readonly height: number }[]
+  /**
+   * Whether the tree is drawn as an object of its own now (something touched it): from then on the renderer collides it by the solids of its drawn parts, a piece cut off it
+   * by its own, and its trunk is no box of the host any more. False for a tree still drawn by the merged lot, and for an id it did not stand.
+   */
+  isDrawn(id: string): boolean
   dispose(): void
 }
 
@@ -39,7 +44,7 @@ export type StandingTrees = {
 export function standTrees(world: TreeWorldHost, { THREE, scene, trees, idPrefix }: StandTreesParams): StandingTrees {
   const lot = trees.lot as Lot | undefined
   const merged = trees.root
-  if (!lot || !merged) return { trunks: () => [], dispose: () => undefined }
+  if (!lot || !merged) return { trunks: () => [], isDrawn: () => false, dispose: () => undefined }
   const { world: destruction, renderer } = world.destruction
   const materials = createVegetationMaterials(THREE as never)
   const waiting = new Map<string, number>()
@@ -66,6 +71,7 @@ export function standTrees(world: TreeWorldHost, { THREE, scene, trees, idPrefix
     renderer.bind(event.object, object)
   })
   return {
+    isDrawn: (id) => stood.some((entry) => entry.id === id) && !waiting.has(id) && destruction.has(id),
     trunks: () => stood.flatMap(({ id, part, collider }) => (collider && part && destruction.has(id) ? [{ id, part, x: collider.x, z: collider.z, radius: collider.r, height: collider.h }] : [])),
     dispose() {
       stop()
