@@ -33,6 +33,8 @@ export type InteractionDistance =
   | { readonly kind: 'reach' }
   /** The front profiles (torso, neck, head) touch, plus `gap` metres: an embrace. */
   | { readonly kind: 'touching'; readonly gap: number }
+  /** As far as the first `strike` contact's fist reaches its target at the contact, the arm a little short of straight; never closer than the front profiles plus `gap`. */
+  | { readonly kind: 'strike'; readonly gap: number }
 
 /** The hands of two participants meet palm to palm half way between them (a handshake; later a high five or a fist bump), at the mean height of their elbows plus `lift`. */
 export type MeetContact = {
@@ -84,16 +86,60 @@ export type AimContact = {
   readonly sway?: { readonly amplitude: number; readonly period: number; readonly roll: number }
 }
 
-export type InteractionContact = MeetContact | PlaceContact | AimContact
+/**
+ * A fist of one participant thrown at the partner's body (a duel): it rides its strike's own path (the gesture's keys) and is moved, from `reach` (the throw) to `hold` (the
+ * contact), onto a point read from the partner's posed body at that frame, so the blow meets whatever the two bodies' heights and the partner's motion:
+ * - `land`: the point is on the partner's `target` (the face, the side of the jaw, the chin from below; the trunk where the face is out of the attacker's reach), the knuckles
+ *   on the skin;
+ * - `block`: the point is on the partner's blocking `guard` (the glove or the forearm of that hand), never the face;
+ * - `miss`: the point is where `target` stood in the partner's opening pose (the line the strike was thrown along); the partner's dodge takes the head off it, and the check
+ *   reads that no knuckle or finger of the fist comes within `margin` metres of the partner's head.
+ * The hand keeps the gesture's turn (a fist stays the strike's fist); only its place is solved.
+ */
+/** On the head (the face, the jaw's side, the chin from below), or the chest (a shove's palms, always on the trunk). */
+export type StrikeTarget = 'face' | 'jaw' | 'chin' | 'chest'
+export type StrikeContact = {
+  readonly kind: 'strike'
+  readonly who: number
+  readonly on: number
+  readonly hand: HandSide
+  readonly window: PhaseWindow
+  readonly target: StrikeTarget
+  readonly outcome: 'land' | 'block' | 'miss'
+  /** The partner's hand that blocks and the part the fist lands on (`block`). */
+  readonly guard?: { readonly hand: HandSide; readonly part: 'glove' | 'forearm' }
+  /** What lands: the fist's knuckles (the default) or the palm, flat (a shove). */
+  readonly with?: 'knuckles' | 'palm'
+  /** How far the fist's skin stays from the partner's head through the whole window (`miss`), metres. */
+  readonly margin?: number
+}
+
+export type InteractionContact = MeetContact | PlaceContact | AimContact | StrikeContact
+
+/**
+ * A foot that leaves its place and lands on another (a stagger step, a step aside): from `from` to `to` seconds it may lift off the floor and move, and it lands `by` metres
+ * away (x to the body's left, z forward, in the body's own frame) from where it stood. Outside its steps a foot stays where it last landed.
+ */
+export type FootStep = { readonly foot: HandSide; readonly from: number; readonly to: number; readonly by: readonly [number, number] }
 
 /** A participant looks at the partner's eyes over these spans (seconds, eased in and out over `ease`), the neck and the head sharing the turn. */
 export type InteractionGaze = { readonly who: number; readonly at: number; readonly spans: readonly (readonly [number, number])[]; readonly ease: number }
+
+export type RoleFeet = { readonly steps: readonly FootStep[]; readonly offBalance: readonly (readonly [number, number])[] }
 
 /** What a body of a role does on its own: its keys for the whole duration, made for this body against its partner (a taller body bends to a child). */
 export type InteractionRole = {
   readonly id: string
   readonly name: Names
   keys(self: Skeleton, partner: Skeleton): readonly SequenceKey[]
+  /** The balance this role keeps, when it is not the interaction's (a body hit in a duel staggers while the other stands). */
+  readonly balance?: InteractionBalance
+  /**
+   * The steps this role's feet take against this partner (none, or no `feet`: both feet stay where they stood), and the spans (seconds) in which its centre of mass may leave
+   * its feet: a body hit off balance (`balance: 'staggering'`) from the blow until its stagger step lands, a step (the body falls onto the foot that lands, as in gait).
+   * Outside them the check holds it over the support. Read from the two bodies (a heavier attacker pushes a lighter body farther).
+   */
+  feet?(self: Skeleton, partner: Skeleton): RoleFeet
 }
 
 /** A phase of the interaction as the check reads it: from `from` to `to` seconds, with its caption. */
