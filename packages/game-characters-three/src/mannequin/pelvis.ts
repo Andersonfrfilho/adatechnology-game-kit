@@ -130,6 +130,8 @@ const CREASE_WIDTH_OF_DEPTH = 0.12
 /** The crease's reach in widths: its compact profile matches exp(-d^2) in depth and curvature at the centre. */
 const CREASE_REACH = Math.sqrt(3)
 const MIDLINE_BAND_OF_HIP = 1.6
+/** How much of the midline's hold on a point a distance `x` from it the pelvis keeps (1 on the midline, 0 past the band): the share of the hips' turn a point takes is the rest of it. `hipX` is the hip joint's x. */
+export const midlineHeldAt = (x: number, hipX: number): number => 1 - smooth(Math.abs(x) / (MIDLINE_BAND_OF_HIP * hipX))
 
 type Topology = {
   /** The two levels: cage -> level 1, level 1 -> level 2 (applied in turn). */
@@ -1059,12 +1061,11 @@ export const lowerTrunk = (spec: LowerTrunkSpec): LowerTrunk => {
   const total = positions.length / 3
   const thighSide = Int8Array.from({ length: total }, (_, v) => sideOf[v] ?? 0)
   const share = new Float32Array(total * 2)
-  const band = MIDLINE_BAND_OF_HIP * hx
   const down = new Float32Array(total).fill(1)
   for (const rows of thighRows) for (let i = 1; i < J; i++) for (const o of rows[i]!) down[o] = junctionAt[i - 1]!
   for (let v = 0; v < total; v++) {
     const x = positions[v * 3]!
-    const held = (1 - smooth(Math.abs(x) / band)) * (thighSide[v] === 0 ? 1 : 1 - smooth(down[v]!))
+    const held = midlineHeldAt(x, hx) * (thighSide[v] === 0 ? 1 : 1 - smooth(down[v]!))
     share[v * 2] = x > 0 ? 1 - held : 0
     share[v * 2 + 1] = x < 0 ? 1 - held : 0
   }

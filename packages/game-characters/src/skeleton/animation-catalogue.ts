@@ -177,7 +177,16 @@ const portedAnimation = (clip: PortedClip, skill: SkillLevel): BodyAnimation => 
   return { id: clip.id, name: entry.name, duration: clip.duration, keys: clip.keys, category: entry.category, loop: clip.loop, captions: ported.captions, events: clip.events, source: ported.source }
 }
 
-const demoAnimation = (sequence: DemoSequence): BodyAnimation => ({ ...sequence, category: 'demo', loop: true, events: [], source: 'packages/game-characters/src/skeleton/demo-sequences.ts' })
+/** The gaits of the body that move it about (the walk and the run stay among the demonstrations, as they were; the crouched gaits are the locomotion's first). */
+const LOCOMOTION_IDS: ReadonlySet<string> = new Set(['crouch_walk', 'crouch_run'])
+
+const demoAnimation = (sequence: DemoSequence): BodyAnimation => ({
+  ...sequence,
+  category: LOCOMOTION_IDS.has(sequence.id) ? 'locomotion' : 'demo',
+  loop: true,
+  events: [],
+  source: sequence.crouch ? 'packages/game-characters/src/skeleton/demo-sequences.ts (Steele et al. 2012, doi:10.1016/j.jbiomech.2012.07.028; Perry & Burnfield 2010)' : 'packages/game-characters/src/skeleton/demo-sequences.ts',
+})
 
 const animationsOf = (skill: SkillLevel): readonly BodyAnimation[] => [...DEMO_SEQUENCES.map(demoAnimation), ...ported.clips.map((clip) => portedAnimation(clip, skill))]
 

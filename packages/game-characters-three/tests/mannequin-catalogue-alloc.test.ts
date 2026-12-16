@@ -14,7 +14,7 @@ import { MANNEQUIN_ROW } from './helpers/mannequin-row'
 const NOISE_BYTES = 512
 const FRAMES = 40
 const MAX_BATCHES = 30
-const PORTED = pure.BODY_ANIMATIONS.filter((animation) => animation.category !== 'demo')
+const PORTED = pure.BODY_ANIMATIONS.filter((animation) => animation.category !== 'demo' && animation.category !== 'locomotion')
 
 describe('the row playing the ported clips allocates nothing per frame', () => {
   it.each(MANNEQUIN_ROW.map((body) => [body.id, body] as const))('"%s" through the 14 ported clips', async (_id, body) => {
