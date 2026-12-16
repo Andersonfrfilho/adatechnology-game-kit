@@ -136,4 +136,41 @@ describe('a breach of many rounds', () => {
     const inner = tops.slice(2, -2)
     expect(Math.max(...inner) - Math.min(...inner)).toBeGreaterThan(0.01)
   })
+  it('a breach through the wall is a torn hole, not the rectangle of its blocks: its sides wander as its top does', () => {
+    // the 30 rifle rounds' patch, three blocks wide and two high (15 by 10 cm), as the street pole has it
+    const r = 0.155
+    const holes = [-1, 0, 1].flatMap((i) => [block((i * 0.05) / r, 0), block((i * 0.05) / r, 0.05)])
+    const g = tubeGeometry(THREE, TUBE, { holes })
+    // how far the opening reaches to the right at each height through it: a rectangle's side is one line
+    const sides: number[] = []
+    for (let y = -0.01; y <= 0.06 + 1e-9; y += 0.005) {
+      let x = 0
+      while (x < 0.12 && openAt(g, x / r, y)) x += 0.002
+      sides.push(x)
+    }
+    expect(Math.min(...sides)).toBeGreaterThan(0.03)
+    expect(Math.max(...sides) - Math.min(...sides), 'the side of the breach runs straight up its column').toBeGreaterThan(0.02)
+  })
+
+  it('round a breach the face is broken off in steps (relief), wider than the hole: not a smooth cone of a centimetre or two', () => {
+    const r = 0.155
+    const holes = [-1, 0, 1].flatMap((i) => [block((i * 0.05) / r, 0), block((i * 0.05) / r, 0.05)])
+    const g = tubeGeometry(THREE, TUBE, { holes })
+    const outer = (y: number): number => TUBE.radiusBottom + ((TUBE.radiusTop - TUBE.radiusBottom) * (y + TUBE.height / 2)) / TUBE.height
+    // how deep the outer face is sunk under the breach, down its middle from the hole's bottom (-2.5 cm) to 10 cm under it
+    const depths: number[] = []
+    for (let y = -0.03; y >= -0.13; y -= 0.002) {
+      const z = firstZ(g, 0, y)
+      if (z !== null) depths.push(outer(y) - z)
+    }
+    // sunk more than a few millimetres 3 cm and more under the hole's edge (the scab is wider than the hole)
+    expect(depths.slice(0, 20).filter((d) => d > 0.004).length, 'no scab round the breach').toBeGreaterThan(8)
+    // in steps: flats at a few depths (4 samples or more on one level) with the face falling between them, not a smooth slope
+    const flats: number[] = []
+    for (let i = 0, run = 0; i + 1 < depths.length; i++) {
+      run = depths[i]! > 0.002 && Math.abs(depths[i + 1]! - depths[i]!) < 0.0005 ? run + 1 : 0
+      if (run === 4 && !flats.some((f) => Math.abs(f - depths[i]!) < 0.004)) flats.push(depths[i]!)
+    }
+    expect(flats.length, 'the scab is a smooth slope, no steps of broken concrete').toBeGreaterThanOrEqual(2)
+  })
 })

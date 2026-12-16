@@ -62,7 +62,7 @@ export const tubeOf = (geometry: THREE_NS.BufferGeometry): TubeData | null => {
 /** Each side of a broken tube is drawn in this many columns, and its broken stretch in rows this high (m): a crater is round to a centimetre, not a side's block. */
 const SUB_COLUMNS = 10
 const FINE_ROW = 0.008
-/** How far past a crater's radius and a hole's size the fine rows reach (shares of them): the seam to the plain wall lies where nothing is broken. */
+/** How far past a crater's radius the fine rows reach (a share of it): the seam to the plain wall lies where nothing is broken (a hole's reach is its scab's). */
 const FINE_PAD = 1.6
 /**
  * A hole's edge: the blocks gone are blurred by a box `HOLE_KERNEL` of their size, and the wall is open where that share passes `HOLE_EDGE` (give or take
@@ -75,6 +75,28 @@ const HOLE_EDGE_NOISE = 0.15
 const HOLE_WARP = 0.035
 /** Times `GRAIN` the edge wanders over: about 4 cm from bulge to notch. */
 const HOLE_WARP_SCALE = 2.2
+/**
+ * A breach tears out in lobes as wide as it is: the blocks gone are also looked up from the point moved by a coarse noise (over `HOLE_TEAR_SCALE` times `GRAIN`,
+ * about 6 cm from lobe to notch), by up to `HOLE_TEAR` metres times the cube of the share of the wall gone round the point (the scab's blur, `SPALL_KERNEL`, over
+ * `SPALL_FULL`): the edge of one block stays round, the side of a breach of many rounds wanders by centimetres, never the line of its column. It only ever opens more.
+ */
+const HOLE_TEAR = 0.07
+const HOLE_TEAR_SCALE = 2.6
+/**
+ * Round a breach both faces spall off (the cone of the entry, the wider scab of the exit: Kennedy 1976, NDRC): the blocks gone blurred by `SPALL_KERNEL` of their
+ * size, the face sunk in full where `SPALL_FULL` of that blur is gone, down to `SPALL_STEPS` of `SPALL_LEVELS` levels of the half wall (the faces never meet there).
+ */
+const SPALL_KERNEL = 2.4
+const SPALL_FULL = 0.35
+const SPALL_STEPS = 3
+/**
+ * Concrete spalls in flakes: every sunk face (a crater, the scab round a breach) is drawn in flats `wall / 2 / SPALL_LEVELS` apart, each flat's edge wandering
+ * with the aggregate by `SPALL_JITTER` of a level, so the broken face is relief in steps of concrete torn off, not a smooth bowl that reads as a grey blur.
+ */
+const SPALL_LEVELS = 4
+const SPALL_JITTER = 0.4
+const FLAKE_ROUND = 0.7
+const FLAKE_LEAST = 0.3
 /** Lattice of the aggregate's noise (m): a broken face is as rough as the stones in it (16 mm aggregate, CRE NTCRE 009/01). */
 const GRAIN = 0.018
 
@@ -184,20 +206,26 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
       // centimetre or so as concrete breaks round the aggregate, instead of running straight along them; what the world took out is always open
       const ws = s + HOLE_WARP * grain(s / HOLE_WARP_SCALE, y / HOLE_WARP_SCALE, 7)
       const wy = y + HOLE_WARP * grain(s / HOLE_WARP_SCALE, y / HOLE_WARP_SCALE, 13)
-      const blocks = (ps: number, py: number): number => {
+      const blocks = (ps: number, py: number, kernel: number): number => {
         let sum = 0
         for (const hole of holes) {
           const high = hole.y1 - hole.y0
-          const across = overlap(turnBetween(ps / r, hole.angle) * r, hole.width, HOLE_KERNEL * hole.width)
-          if (across > 0) sum += across * overlap(py - (hole.y0 + hole.y1) / 2, high, HOLE_KERNEL * high)
+          const across = overlap(turnBetween(ps / r, hole.angle) * r, hole.width, kernel * hole.width)
+          if (across > 0) sum += across * overlap(py - (hole.y0 + hole.y1) / 2, high, kernel * high)
         }
         return sum
       }
-      const mask = holes.length === 0 ? 0 : Math.max(blocks(s, y), blocks(ws, wy))
+      // how much of the wall round the point is gone: the scab's share, and how far the breach tears out there
+      const share = holes.length === 0 ? 0 : Math.min(1, blocks(ws, wy, SPALL_KERNEL) / SPALL_FULL)
+      const tear = HOLE_TEAR * share ** 3
+      // looked up both ways, so a lobe tears out on whichever side of the breach the noise is strong, not only where it happens to point back into it
+      const ts = tear * grain(s / HOLE_TEAR_SCALE, y / HOLE_TEAR_SCALE, 29)
+      const ty = tear * grain(s / HOLE_TEAR_SCALE, y / HOLE_TEAR_SCALE, 31)
+      const torn = tear > 0 ? Math.max(blocks(s + ts, y + ty, HOLE_KERNEL), blocks(s - ts, y - ty, HOLE_KERNEL)) : 0
+      const mask = holes.length === 0 ? 0 : Math.max(blocks(s, y, HOLE_KERNEL), blocks(ws, wy, HOLE_KERNEL), torn)
       const edge = HOLE_EDGE + HOLE_EDGE_NOISE * noise
-      // the wall gives towards a hole from both faces: a cone of broken concrete either side, meeting in the middle of the wall at the hole's edge
-      const toward = Math.min(1, Math.max(0, (mask - 0.12 + 0.08 * noise) / (edge - 0.12)))
-      let out = mask >= edge ? wall / 2 : (wall / 2) * toward ** 1.5
+      // the wall gives towards a hole from both faces: a scab of broken concrete either side, wider than the hole, the deeper the more of the wall round it is gone
+      let out = ((wall / 2) * share * SPALL_STEPS) / SPALL_LEVELS
       let inn = out
       for (const c of craters) {
         const rf = c.face === 1 ? outerAt(y) : innerAt(y)
@@ -212,7 +240,17 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
         if (c.face === 1) out = Math.max(out, depth)
         else inn = Math.max(inn, depth)
       }
-      return { out, inn, open: mask >= edge || out + inn >= wall * 0.98 }
+      const open = mask >= edge || out + inn >= wall * 0.98
+      // the faces broken off in flakes: each sunk face drawn on the flat of its level, the edge of each flat wandering with the aggregate (its own for each face)
+      const level = wall / 2 / SPALL_LEVELS
+      // (a flake comes off whole: a face sunk past `FLAKE_LEAST` of a level is sunk a level at least, so a crater keeps its reach; the two faces' flakes never meet
+      // through the wall where the world kept it)
+      const flake = (d: number, seed: number): number => {
+        const n = Math.max(d > level * FLAKE_LEAST ? 1 : 0, Math.floor(d / level + FLAKE_ROUND + SPALL_JITTER * grain(s, y, seed)))
+        return level * Math.min(Math.ceil(d / level), n)
+      }
+      const fo = flake(out, 41), fi = flake(inn, 43)
+      return open || fo + fi >= wall * 0.96 ? { out, inn, open } : { out: fo, inn: fi, open }
     }
     const at = (i: number, j: number): number => i * (cols + 1) + j
     for (let k = 0; k < n; k++) {
@@ -318,7 +356,8 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
   // the stretch the breaks reach, padded so its seam with the plain wall lies where nothing is broken
   let lo = Infinity, hi = -Infinity
   for (const hole of holes) {
-    const pad = FINE_PAD * Math.max(hole.width, hole.y1 - hole.y0)
+    // (the scab round a hole reaches half its blur past the hole's middle, moved by the edge's noise)
+    const pad = (SPALL_KERNEL / 2) * Math.max(hole.width, hole.y1 - hole.y0) + HOLE_WARP
     lo = Math.min(lo, hole.y0 - pad)
     hi = Math.max(hi, hole.y1 + pad)
   }
