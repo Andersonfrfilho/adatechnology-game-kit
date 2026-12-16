@@ -120,13 +120,13 @@ const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de 
  * Source of the pattern: crouch gait is the one whose knee stays flexed through the stance, 15 to 30 degrees at the least in a mild crouch and 30 to 50 in a moderate one, with the ankle dorsiflexed over
  * 5 degrees (Steele KM, van der Krogt MM, Schwartz MH, Delp SL. How much muscle strength is required to walk in a crouch gait? J Biomech 2012;45(15):2564-2569, doi:10.1016/j.jbiomech.2012.07.028); the
  * timing of the stance and the swing, the pelvis path and the toe clearance are the walk's (`walk-gait.json`, Perry & Burnfield 2010). Declared as design choices (no source gives them for a voluntary
- * crouch walk or run): the depth (the pelvis 20% of the hip height lower in the walk, 17% in the run: a knee flexed past 55 in the stance, deeper than the moderate crouch of the clinic, the ankle at its
- * 20 degrees of dorsiflexion keeping the foot flat), the feet's reach (25% and 20%), the stride shortened to 75% and 85% (the stride of a crouch gait is shorter than the upright one's: Steele et al.
+ * crouch walk or run): the depth (the pelvis 20% of the hip height lower in the walk, 8% in the run: a knee flexed past 30 in the stance, the ankle at its
+ * 20 degrees of dorsiflexion keeping the foot flat), the feet's reach (25% in the walk, none in the run: a deeper run flexes the hip past what the muscle level of the mannequin draws inside the skin), the stride shortened to 75% and 85% (the stride of a crouch gait is shorter than the upright one's: Steele et al.
  * 2012 report no step lengths; a stroke study that walked healthy adults in erect and crouch gait at 0.3 m/s found the patients' steps at 61 to 84% of the controls': Int J Rehabil Res, doi:10.1097/MRR.0000000000000236), the time of
  * the stride (1.15 s, a little slower than the walk's 1.1 s; 0.72 s for the run), the trunk bent 5 at the pelvis and 24 at the spine (14 and 20 in the run), the arms' swing.
  */
-const CROUCH_WALK = cycle('crouch_walk', 'Crouched walk', 'Andar agachado', 1.15, WALK_ROWS, { swing: 12, elbow: 35 }, { lean: 5, twist: 4, spine: 24, gaze: 20 }, [8, 0.3, 3, 0.5, 50.5, 60, 40, 8], { ...WALK_STANCE, fromKeyed: true }, { dropOfHipHeight: 0.2, reachOfHipHeight: 0.25, stepScale: 0.75 })
-const CROUCH_RUN = cycle('crouch_run', 'Crouched run', 'Correr agachado', 0.72, RUN_ROWS, { swing: 30, elbow: 90 }, { lean: 14, twist: 8, spine: 20, gaze: 18 }, [10, 27, 41, 64, 53, 25, 5, 5], undefined, { dropOfHipHeight: 0.17, reachOfHipHeight: 0.2, stepScale: 0.85 })
+const CROUCH_WALK = cycle('crouch_walk', 'Crouched walk', 'Andar agachado', 1.15, WALK_ROWS, { swing: 12, elbow: 35 }, { lean: 5, twist: 4, spine: 24, gaze: 8 }, [8, 0.3, 3, 0.5, 50.5, 60, 40, 8], { ...WALK_STANCE, fromKeyed: true }, { dropOfHipHeight: 0.2, reachOfHipHeight: 0.25, stepScale: 0.75 })
+const CROUCH_RUN = cycle('crouch_run', 'Crouched run', 'Correr agachado', 0.72, RUN_ROWS, { swing: 30, elbow: 90 }, { lean: 14, twist: 8, spine: 20, gaze: 8 }, [10, 27, 41, 64, 53, 25, 5, 5], undefined, { dropOfHipHeight: 0.08, reachOfHipHeight: 0.0, stepScale: 0.85 })
 
 /** The same sequence with the arms held out by `degrees` of shoulder abduction (a key that sets its own abduction keeps it): the legs, the hips or the trunk move through where the arms hang. */
 const armsOut = (source: DemoSequence, degrees: number): DemoSequence => ({ ...source, keys: source.keys.map((k) => ({ ...k, angles: { ...lr('shoulder.abduction', degrees), ...k.angles } })) })

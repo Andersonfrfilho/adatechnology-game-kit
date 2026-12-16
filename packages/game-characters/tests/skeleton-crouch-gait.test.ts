@@ -138,9 +138,9 @@ describe.each(BODIES)('the crouched gaits of the %s', (_name, skeleton) => {
     expect([...new Set(gait.frames.flatMap((f) => f.clamped))]).toEqual([])
   })
 
-  it('the pelvis runs lower than the upright gait: 15% of the hip height in the walk, 10% in the run (the same body, the same cycle)', () => {
+  it('the pelvis runs lower than the upright gait: 15% of the hip height in the walk, 5% in the run (the same body, the same cycle)', () => {
     expect((top(walk) - top(crouchWalk)) / hip, 'walk').toBeGreaterThan(0.15)
-    expect((top(run) - top(crouchRun)) / hip, 'run').toBeGreaterThan(0.1)
+    expect((top(run) - top(crouchRun)) / hip, 'run').toBeGreaterThan(0.05)
   })
 
   it('the knee stays flexed through every stance (30 degrees at least, the moderate crouch of Steele et al. 2012) and the ankle goes over 5 degrees of dorsiflexion', () => {
