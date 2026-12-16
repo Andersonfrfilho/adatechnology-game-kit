@@ -48,8 +48,10 @@ const BODIES = pure.interaction.representativeBodies(GRID_ROW.map((body) => ({ i
  *   goes only as far as its joints' ranges (`dodgeReachOf`), so the duck under a hook of a taller attacker stays in the fist's way, and an untrained body moves at its reaction
  *   (no anticipation), still on the line as the fist comes.
  * - balance and foot: the stagger's steps and the deep duck past what the leg solve holds.
- * After main's tapered arm capsule and crouch/roll stances (#907, #908, merged 2026-12-16) nine duels fell and are lowered here; six rose (fingers of the
- * attacker's fist into the defender's arm around the contact, the guard's elbows), measured and left at their old numbers: they fail until a fix brings them back.
+ * 2026-12-16, after main's tapered arm capsule (#907): six duels rose (the fingers of the attacker's fist into the defender's arm around the contact, the guard's elbows
+ * in its own trunk). Fixed in the staging, for every strike against any body: a two-handed strike keeps its whole hands out of the partner (the shove's fingers were not
+ * avoided); a landed fist stands off the part it lands on for every turn it may land at (the solve turns it only part of the way); and in a fight every arm outside its
+ * contacts keeps out of the other body and of its own trunk (the wind-up passed through the partner's guard and the guard's elbows lay in the ribs, both unsolved). All lowered.
  * Lower each when a fix removes some; never raise it.
  */
 const DEBT: Readonly<Record<string, number>> = {
@@ -57,21 +59,21 @@ const DEBT: Readonly<Record<string, number>> = {
   handshake: 2,
   embrace: 82,
   conversation: 0,
-  'duel.jab.receive': 87,
-  'duel.jab.block': 62,
-  'duel.jab.dodge': 58,
-  'duel.punch_right.receive': 55,
-  'duel.punch_right.block': 11,
-  'duel.punch_right.dodge': 24,
-  'duel.hook.receive': 108,
-  'duel.hook.block': 89,
-  'duel.hook.dodge': 301,
-  'duel.uppercut.receive': 78,
-  'duel.uppercut.block': 51,
+  'duel.jab.receive': 52,
+  'duel.jab.block': 26,
+  'duel.jab.dodge': 38,
+  'duel.punch_right.receive': 46,
+  'duel.punch_right.block': 7,
+  'duel.punch_right.dodge': 14,
+  'duel.hook.receive': 87,
+  'duel.hook.block': 58,
+  'duel.hook.dodge': 237,
+  'duel.uppercut.receive': 76,
+  'duel.uppercut.block': 13,
   'duel.uppercut.dodge': 5,
-  'duel.shove_two_hands.receive': 165,
-  'duel.shove_two_hands.block': 147,
-  'duel.shove_two_hands.dodge': 43,
+  'duel.shove_two_hands.receive': 141,
+  'duel.shove_two_hands.block': 45,
+  'duel.shove_two_hands.dodge': 24,
 }
 
 describe('interactions between bodies over the grid of bodies', () => {

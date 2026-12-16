@@ -7,7 +7,7 @@ import type { BodyInteraction, HandSide, InteractionContact, MeetContact, PhaseW
 import { createReachSolver } from './reach'
 import type { ReachPoint, ReachSolver } from './reach'
 import { PROFILE_BIN, PROFILE_BINS, armTrunkDepths, armTrunkSamples, backPoint, bodyShellOf, depthIn, frontPoint, frontProfile, headPoint, touchingDistance } from './shell'
-import type { BodyShell } from './shell'
+import type { BodyShell, ShellParts } from './shell'
 
 /** Where a participant stands: its own axis at (x, z) on the floor, turned `yaw` radians about the vertical (three.js `rotation.y`: yaw 0 looks to +z). */
 export type Placement = { readonly x: number; readonly z: number; readonly yaw: number }
@@ -285,6 +285,31 @@ export const strikeTrunkHeightOf = (self: Skeleton, on: BodyShell, target: Strik
   return Math.max(torso.iliacCrest.height, Math.min(torso.chest.height, top))
 }
 
+/** Whether a point of body `i`'s arm on `side` and its whole hand (`STRIKE_POINTS`, at `points`: in its own frame) is inside another body as it stands (`posed`) */
+const armInOthers = (i: number, side: HandSide, all: readonly Participant[], posed: readonly PosedSkeleton[], points: Float64Array): boolean => {
+  const self = all[i]!
+  for (let j = 0; j < all.length; j++) {
+    if (j === i) continue
+    for (const k of STRIKE_POINTS[side]) {
+      placeToWorld(self.placement, points[k * 3]!, points[k * 3 + 1]!, points[k * 3 + 2]!, W, 0)
+      worldToPlace(all[j]!.placement, W[0]!, W[1]!, W[2]!, W, 3)
+      if (depthIn(all[j]!.shell, posed[j]!, W[3]!, W[4]!, W[5]!, undefined, self.radii[k]! + AVOID_MARGIN) > 0) return true
+    }
+  }
+  return false
+}
+
+/** The shares of the turn onto the surface a strike's fist stands off for (`standOff`): from none (the gesture's) to all of it. */
+const STAND_OFF_TURNS = [0, 0.5, 1] as const
+/** Whether a point of body `p`'s arm on `side` (at `points`, in its own frame) lies deeper in its own trunk (`posed`) than it does at rest, past the solver's margin. */
+const armInOwnTrunk = (p: Participant, side: HandSide, posed: PosedSkeleton, points: Float64Array): boolean => {
+  for (const k of STRIKE_POINTS[side]) {
+    const r = p.selfRadii[k]!
+    if (r > 0 && depthIn(p.shell, posed, points[k * 3]!, points[k * 3 + 1]!, points[k * 3 + 2]!, TRUNK_ONLY, r) - p.restPoints[k]! > AVOID_MARGIN) return true
+  }
+  return false
+}
+
 const S = new Float64Array(6)
 const V3 = new Float64Array(3)
 /**
@@ -292,7 +317,7 @@ const V3 = new Float64Array(3)
  * arm keeps off a partner, is inside the partner as it stands (`onPosed`): the fist laid as it lands (its front, wrist to the middle knuckle, against the surface), its
  * fingers bent as they are in `selfPosed` (the gesture's, the same in the staging and the check). Moves `S[0..2]` out by it.
  */
-const standOff = (self: Participant, hand: HandSide, selfPosed: PosedSkeleton, on: Participant, onPosed: PosedSkeleton, palm = false): void => {
+const standOff = (self: Participant, hand: HandSide, selfPosed: PosedSkeleton, on: Participant, onPosed: PosedSkeleton, palm = false, parts?: ShellParts): void => {
   const s = sideLetter(hand)
   const { index, reference } = self.skeleton
   const p = selfPosed.position
@@ -329,26 +354,33 @@ const standOff = (self: Participant, hand: HandSide, selfPosed: PosedSkeleton, o
   fx /= l; fy /= l; fz /= l
   const gx = -S[3]!, gy = -S[4]!, gz = -S[5]!
   let ax = fy * gz - fz * gy, ay = fz * gx - fx * gz, az = fx * gy - fy * gx
-  const sin = Math.hypot(ax, ay, az)
-  const cos = fx * gx + fy * gy + fz * gz
-  if (sin > 1e-9) {
-    ax /= sin; ay /= sin; az /= sin
+  const sine = Math.hypot(ax, ay, az)
+  const turn = Math.atan2(sine, fx * gx + fy * gy + fz * gz)
+  if (sine > 1e-9) {
+    ax /= sine; ay /= sine; az /= sine
   }
   const first = handPoint(hand) === 0 ? FIST_FIRST : FIST_FIRST + FIST_JOINTS.length
   for (let pass = 0; pass < 3; pass++) {
     let deepest = 0
-    for (let k = 0; k < FIST_JOINTS.length; k++) {
-      const j = index.get(`${FIST_JOINTS[k]}${s}`)!
-      toPartner(p[j * 3]! - ox, p[j * 3 + 1]! - oy, p[j * 3 + 2]! - oz)
-      let vx = V3[0]!, vy = V3[1]!, vz = V3[2]!
-      if (sin > 1e-9) {
-        const dot = ax * vx + ay * vy + az * vz
-        const cx = ay * vz - az * vy, cy = az * vx - ax * vz, cz = ax * vy - ay * vx
-        vx = vx * cos + cx * sin + ax * dot * (1 - cos)
-        vy = vy * cos + cy * sin + ay * dot * (1 - cos)
-        vz = vz * cos + cz * sin + az * dot * (1 - cos)
+    // the solve holds the knuckles on their point first and turns the fist only as far as the arm can (the wrist stays the gesture's, `STRIKE_TURN_WEIGHT`): the fist lands
+    // anywhere from the gesture's turn to the whole turn, so it stands off for each of them (with the whole turn alone, the fingers of a fist that turned less went 2 to 3 cm into
+    // the chin under an uppercut and into the guarding forearm)
+    for (const share of STAND_OFF_TURNS) {
+      const sin = Math.sin(turn * share)
+      const cos = Math.cos(turn * share)
+      for (let k = 0; k < FIST_JOINTS.length; k++) {
+        const j = index.get(`${FIST_JOINTS[k]}${s}`)!
+        toPartner(p[j * 3]! - ox, p[j * 3 + 1]! - oy, p[j * 3 + 2]! - oz)
+        let vx = V3[0]!, vy = V3[1]!, vz = V3[2]!
+        if (sine > 1e-9) {
+          const dot = ax * vx + ay * vy + az * vz
+          const cx = ay * vz - az * vy, cy = az * vx - ax * vz, cz = ax * vy - ay * vx
+          vx = vx * cos + cx * sin + ax * dot * (1 - cos)
+          vy = vy * cos + cy * sin + ay * dot * (1 - cos)
+          vz = vz * cos + cz * sin + az * dot * (1 - cos)
+        }
+        deepest = Math.max(deepest, depthIn(on.shell, onPosed, S[0]! + vx, S[1]! + vy, S[2]! + vz, parts, self.radii[first + k]! + AVOID_MARGIN + 0.001))
       }
-      deepest = Math.max(deepest, depthIn(on.shell, onPosed, S[0]! + vx, S[1]! + vy, S[2]! + vz, undefined, self.radii[first + k]! + AVOID_MARGIN + 0.001))
     }
     if (deepest <= 0) return
     S[0] = S[0]! + S[3]! * deepest
@@ -403,7 +435,7 @@ const strikeTarget = (contact: StrikeContact, all: readonly Participant[], posed
     for (let c = 0; c < 3; c++) S[c] = S[c]! + S[3 + c]! * skin
   }
   // the whole fist out of what it lands on (a dodged strike goes to the line, whatever stands there now)
-  if (contact.outcome !== 'miss' && posed[contact.who] && posed[contact.on]) standOff(self, contact.hand, posed[contact.who]!, on, posed[contact.on]!, contact.with === 'palm')
+  if (contact.outcome !== 'miss' && posed[contact.who] && posed[contact.on]) standOff(self, contact.hand, posed[contact.who]!, on, posed[contact.on]!, contact.with === 'palm', contact.outcome === 'block' ? undefined : TORSO_AND_HEAD)
   placeToWorld(on.placement, S[0]!, S[1]!, S[2]!, W, 0)
   worldToPlace(self.placement, W[0]!, W[1]!, W[2]!, out, o)
   directionToWorld(on.placement, S[3]!, S[4]!, S[5]!, W, 0)
@@ -912,6 +944,8 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
   }
   // a body with no hand in any contact plays its gesture as it is: its arms are where they will be, and a reaching hand keeps out of them too
   const final = skeletons.map((_, i) => !interaction.contacts.some((c) => (c.kind === 'meet' ? c.who.includes(i) : c.who === i)))
+  // a fight: every arm keeps out of the other body outside its contacts too (see the solve)
+  const strikes = interaction.contacts.some((c) => c.kind === 'strike')
 
   // the sample times: every key of every role, and STAGE_RATE a second over the whole duration (the gaze and the contacts move between keys)
   const times = new Set<number>()
@@ -960,7 +994,14 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
       const slots = [...sides.flatMap((side) => ARM_SLOTS(sideLetter(side)).filter((slot) => wrist || !slot.startsWith('wrist'))), ...trunk]
       return createReachSolver(p.skeleton, slots, p.points, sides.flatMap((side) => avoid[side]))
     }
-    return { right: make(['right']), left: make(['left']), both: make(['right', 'left']), strikeRight: make(['right'], STRIKE_TRUNK_SLOTS, STRIKE_POINTS, false), strikeLeft: make(['left'], STRIKE_TRUNK_SLOTS, STRIKE_POINTS, false) }
+    return { right: make(['right']), left: make(['left']), both: make(['right', 'left']), strikeRight: make(['right'], STRIKE_TRUNK_SLOTS, STRIKE_POINTS, false), strikeLeft: make(['left'], STRIKE_TRUNK_SLOTS, STRIKE_POINTS, false),
+      // a two-handed strike (the shove's palms) keeps both whole hands out of the partner too, fingers included (with the arms' points alone they went 2 to 4 cm into the struck
+      // chest and the guarding arms); its wrists stay free, the palms turning flat onto the chest
+      strikeBoth: make(['right', 'left'], TRUNK_SLOTS, STRIKE_POINTS),
+      // an arm kept out of the other body in a fight, outside any contact: the arm alone moves (the trunk, the wrist and the fingers stay the gesture's)
+      keepRight: make(['right'], TRUNK_SLOTS, STRIKE_POINTS, false),
+      keepLeft: make(['left'], TRUNK_SLOTS, STRIKE_POINTS, false),
+      keepBoth: make(['right', 'left'], TRUNK_SLOTS, STRIKE_POINTS, false) }
   })
   const targets = new Float64Array(all[0]!.points.length * 3 * 4)
   const weights = new Float64Array(64)
@@ -1071,6 +1112,20 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
           active[side] = true
           if (contact.kind === 'strike') striking = true
         }
+        // in a fight every arm is the gesture's outside its contacts, but keeps out of the other body and its own trunk still: the wind-up and the swing of a strike pass by the
+        // partner's guard, the guarding hands by the striking arm, the guard's tucked elbows by the ribs; where the gesture would put a hand or its arm into the other body or
+        // deeper into its own trunk than it rests, that arm is solved toward the gesture with the whole hand kept out (the solve runs only then)
+        // the arms of a body with no contact this sample only: a contact's solve keeps its own arm out already, and its trunk is the gesture's
+        let keeping = false
+        if (strikes && !(active.right || active.left)) {
+          for (const side of ['right', 'left'] as const) {
+            if (!armInOthers(i, side, all, current, targets) && !armInOwnTrunk(all[i]!, side, gesturePosed[i]!, targets)) continue
+            const first = handPoint(side)
+            for (let k = 0; k < HAND_POINTS; k++) weights[first + k] = 1
+            active[side] = true
+            keeping = true
+          }
+        }
         if (!(active.right || active.left)) {
           previousDelta[i]!.fill(0)
           continue
@@ -1079,7 +1134,8 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
         // warm start: the previous sample's correction on top of this sample's gesture (the second pass starts from the first)
         if (pass === 0) for (let s = 0; s < pose.length; s++) pose[s] = pose[s]! + previousDelta[i]![s]!
         const solver =
-          active.right && active.left ? solvers[i]!.both
+          keeping ? (active.right && active.left ? solvers[i]!.keepBoth : active.right ? solvers[i]!.keepRight : solvers[i]!.keepLeft)
+          : active.right && active.left ? (striking ? solvers[i]!.strikeBoth : solvers[i]!.both)
           : striking ? (active.right ? solvers[i]!.strikeRight : solvers[i]!.strikeLeft)
           : active.right ? solvers[i]!.right
           : solvers[i]!.left
