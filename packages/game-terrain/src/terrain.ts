@@ -6,6 +6,7 @@ import { barCoverDepth, barStratumIndex } from './bar-strata'
 import { createDebrisStore } from './debris'
 import { lossOf, SLIDE_LOSS_MIN_LOWERING, tallyLowered, voidUnder } from './ground-loss'
 import type { HeightGrid, LossTally } from './ground-loss'
+import { chunkIsMixed, levelZone } from './zone-level'
 import { blendHeights, cellCoordinate as cellCoordinateOf } from './height-patch'
 import type { HeightPatch } from './height-patch'
 import { createMarkStore } from './marks'
@@ -153,6 +154,8 @@ export function createTerrain(options: TerrainOptions): Terrain {
     for (let row = 0; row <= rows; row++) for (let column = 0; column <= columns; column++) surface[row * stride + column] = options.baseHeight(x0 + column * cellSize, z0 + row * cellSize)
   }
   const base = Float32Array.from(surface)
+  /** `surface` before any zone's `level`, kept once a layout levels the ground: the next layout starts from it, and a vertex that differs from it is not flat ground. */
+  let natural: Float32Array | null = null
   const hasWater = profileList.some((profile) => profile.water)
   /** The water of the pits dug now (`GroundExcavation.water`): the rectangle and the height of its surface. */
   const pitWaters: { readonly rect: readonly [number, number, number, number]; readonly level: number; readonly liquid: string }[] = []
@@ -216,7 +219,11 @@ export function createTerrain(options: TerrainOptions): Terrain {
     currentLayout = layout
     pitWaters.length = 0
     profileIndex.fill(profileId(layout.surface))
-    for (const zone of layout.zones ?? []) {
+    const zones = layout.zones ?? []
+    if (natural) surface.set(natural)
+    else if (zones.some((zone) => zone.level !== undefined)) natural = Float32Array.from(surface)
+    for (const zone of zones) {
+      if (zone.level !== undefined) levelZone(grid, zone, zone.level, natural!, surface)
       const index = profileId(zone.surface)
       const [zx0, zz0, zx1, zz1] = zone.rect
       const column0 = clampIndex(Math.round((zx0 - x0) / cellSize), columns)
@@ -225,24 +232,13 @@ export function createTerrain(options: TerrainOptions): Terrain {
       const row1 = clampIndex(Math.round((zz1 - z0) / cellSize), rows)
       for (let row = row0; row <= row1; row++) profileIndex.fill(index, row * stride + column0, row * stride + column1 + 1)
     }
+    if (natural) base.set(surface)
     if (hasWater) layBeds()
     for (let chunkZ = 0; chunkZ < chunksZ; chunkZ++) {
       for (let chunkX = 0; chunkX < chunksX; chunkX++) {
         const chunk = chunkZ * chunksX + chunkX
-        const first = profileIndex[(chunkZ * chunkCells) * stride + chunkX * chunkCells]
-        const firstDrop = surface[(chunkZ * chunkCells) * stride + chunkX * chunkCells]! - base[(chunkZ * chunkCells) * stride + chunkX * chunkCells]!
-        let isMixed = 0
-        const lastRow = Math.min(rows, (chunkZ + 1) * chunkCells)
-        const lastColumn = Math.min(columns, (chunkX + 1) * chunkCells)
-        for (let row = chunkZ * chunkCells; row <= lastRow && !isMixed; row++) {
-          for (let column = chunkX * chunkCells; column <= lastColumn; column++) {
-            if (profileIndex[row * stride + column] !== first || surface[row * stride + column]! - base[row * stride + column]! !== firstDrop) {
-              isMixed = 1
-              break
-            }
-          }
-        }
-        mixed[chunk] = isMixed
+        const isMixed = chunkIsMixed(grid, chunkCells, chunkX, chunkZ, { profileIndex, surface, base, natural })
+        mixed[chunk] = isMixed ? 1 : 0
         dirty.add(chunk)
       }
     }
@@ -273,7 +269,10 @@ export function createTerrain(options: TerrainOptions): Terrain {
         touchVertex(column, row)
       }
     }
-    if (excavation.water) pitWaters.push({ rect: excavation.rect, level: (options.baseHeight?.((ex0 + ex1) / 2, (ez0 + ez1) / 2) ?? 0) - excavation.water.level, liquid: excavation.water.liquid ?? 'water' })
+    if (excavation.water) {
+      const centre = vertexOf((ex0 + ex1) / 2, (ez0 + ez1) / 2).index
+      pitWaters.push({ rect: excavation.rect, level: (options.baseHeight?.((ex0 + ex1) / 2, (ez0 + ez1) / 2) ?? 0) + (natural ? surface[centre]! - natural[centre]! : 0) - excavation.water.level, liquid: excavation.water.liquid ?? 'water' })
+    }
   }
 
   /** Lowers the ground under the water, in a bank from the edge of each pool. */
