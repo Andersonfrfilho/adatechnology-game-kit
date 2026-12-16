@@ -601,7 +601,6 @@ const aimTargets = (contact: AimContact, t: number, all: readonly Participant[],
   const self = all[contact.who]!
   const side = contact.hand
   const hand = self.hands[side]
-  const m = self.skeleton.measures
   const shoulder = self.skeleton.index.get(`shoulder${sideLetter(side)}`)!
   const outward = -palmFacing(side)
   let sway = 0
@@ -617,7 +616,8 @@ const aimTargets = (contact: AimContact, t: number, all: readonly Participant[],
   const l = Math.hypot(W[0]!, W[2]!)
   const px = W[0]! / l, pz = W[2]! / l
   T[0] = self.skeleton.reference[shoulder * 3]! + outward * (contact.side + sway) * pz + contact.forward * px
-  T[1] = m.shoulderHeight + contact.up
+  // above the shoulder joint as the skeleton has it (the glenohumeral centre, below the acromion's height of the measures), as its x and z
+  T[1] = self.skeleton.reference[shoulder * 3 + 1]! + contact.up
   T[2] = self.skeleton.reference[shoulder * 3 + 2]! - outward * (contact.side + sway) * px + contact.forward * pz
   // fingers up, rolled about the partner direction; the palm to the partner
   T[3] = Math.sin(roll) * outward * pz
@@ -799,7 +799,7 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
   const place = (distance: number): Participant[] => {
     const placements = ringPlacements(count, distance)
     const placed = skeletons.map((skeleton, i) => participantOf(skeleton, placements[i]!, openingOf(skeleton, gesture[i]!)))
-    turnOpenings(interaction, placed, gesture)
+    if (interaction.distance.kind === 'strike') turnOpenings(interaction, placed, gesture)
     return placed
   }
   let distance = distanceOf(interaction, skeletons, gesture)
