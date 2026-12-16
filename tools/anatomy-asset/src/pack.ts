@@ -187,7 +187,8 @@ const sharedFieldSharesOf = (points: readonly V3[], chain: readonly GroupId[], l
  * The muscles that end together in one tendon on the last bone of their chain (the latissimus dorsi and the teres major, inserted side by side in the humerus's intertubercular
  * sulcus, the latissimus's tendon wrapped about the teres's; Moore, Clinically Oriented Anatomy): the share of that bone is the same function of the distance to it for both, the
  * vertex passing to the muscle's other groups over BLEND each side of BLEND from the bone (the nearest bone weighed it by the distance to the other group as well, the thorax for
- * the one, the scapula for the other, and the two tendons slid over each other as the arm swings, §13). Further from the bone, the nearest of the other groups.
+ * the one, the scapula for the other, and the two tendons slid over each other as the arm swings, §13). Further from the bone, the other groups: along the muscle's own long axis
+ * where they are the trunk's (the latissimus's sheet lies far from the vertebral bodies, and the nearest bone folded it on itself over the lower back, `axisSharesOf`), else the nearest.
  */
 const SHARED_INSERTION: ReadonlySet<string> = new Set(['latissimus_dorsi', 'teres_major'])
 const sharedInsertionSharesOf = (id: string, points: readonly V3[], chain: readonly GroupId[], clouds: ReadonlyMap<GroupId, readonly V3[]>, landmarks: Landmarks): Skin[] => {
@@ -199,7 +200,8 @@ const sharedInsertionSharesOf = (id: string, points: readonly V3[], chain: reado
     for (const q of bone) best = Math.min(best, (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2)
     return Math.sqrt(best)
   }
-  const others = rest.length > 1 ? nearestSharesOf(id, points, rest, clouds, landmarks) : points.map((): Skin => [0, 0, 0])
+  const others =
+    rest.length < 2 ? points.map((): Skin => [0, 0, 0]) : rest.every((g) => AXIAL.has(g)) ? axisSharesOf(points, rest, landmarks) : nearestSharesOf(id, points, rest, clouds, landmarks)
   return points.map((p, i): Skin => {
     const share = 1 - smooth(0, BLEND, away(p))
     const [a, b, w] = others[i]!
