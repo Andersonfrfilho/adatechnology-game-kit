@@ -322,8 +322,8 @@ export const createFace = (input: FaceInput) => {
   )
   const noseRing = (r: Ring): Ring => {
     const hasNose = r.y > noseFloor && r.y < yN
-    const height = smooth((r.y - ySn) / (yN - ySn))
-    const halfWidth = F.noseBreadth * (adultFemale ? 0.56 - 0.22 * height : 0.65 - 0.24 * height)
+    const bridgeHeight = smooth((r.y - ySn) / (yN - ySn))
+    const halfWidth = F.noseBreadth * (adultFemale ? 0.56 - 0.22 * bridgeHeight : 0.65 - 0.24 * bridgeHeight)
     const ridge = Math.max(0, noseRidge(r.y) - front(r.y))
     // Ease the bridge into a rounded tip without moving the eye sockets.
     const tip = 1 - smooth(Math.abs(r.y - prn[0]) / (0.65 * F.noseProtrusion))
@@ -343,7 +343,7 @@ export const createFace = (input: FaceInput) => {
       const cheek = (cheekFront + behind + (cheekFront - behind) * round) / 2
       const faceShare = 1 - smooth((r.y - yG) / (0.12 * height))
       const cheekShare = smooth((r.y - yPg) / (ySl - yPg))
-      const blend = across * faceShare * cheekShare * (1 - smooth((lateral - 0.70) / 0.30))
+      const blend = across * faceShare * cheekShare * (1 - smooth((lateral - 0.48) / 0.24))
       const relief = 1 - smooth(Math.hypot((Math.abs(x) - eye.x) / (1.55 * R), (r.y - eye.y) / (1.35 * R)))
       const skin = z + (cheek - z) * blend
       // the skin over the eye held back to the eye's front, by a soft step (a hard max put a crease along the orbit's rim, row after row)

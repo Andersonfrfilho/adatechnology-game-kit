@@ -39,9 +39,9 @@ export const pelvicAnatomy = (THREE: Three, kit: MannequinKit, pelvis: THREE_NS.
       const y = (rest[v + 1]! - base) / unit
       const z = rest[v + 2]! / front
       if (x >= 23 || y <= 0 || y >= 68 || z < 0.3) continue
-      const length = smooth((z - 0.3) / 0.4) * smooth((68 - y) / 36) * smooth(y / 11)
+      const length = smooth((z - 0.3) / 0.4) * smooth((68 - y) / 36) * smooth(y / 33)
       const breadth = 1 - smooth(x / 23)
-      const relief = (7.5 * breadth - 6.5 * Math.exp(-((x / 3.8) ** 2))) * length
+      const relief = (5.5 * breadth - 3.8 * Math.exp(-((x / 5.4) ** 2))) * length
       folds.push(v + 2, unit * relief)
     }
     organ(kit.skin(pelvis, [0, 0.25, 0.5, 0.75, 1].map(t => ({

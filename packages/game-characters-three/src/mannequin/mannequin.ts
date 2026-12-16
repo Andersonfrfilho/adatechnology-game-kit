@@ -804,8 +804,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const headFromHere: V3 = [reference[headI * 3]! - reference[i * 3]!, reference[headI * 3 + 1]! - reference[i * 3 + 1]!, reference[headI * 3 + 2]! - reference[i * 3 + 2]!]
         // Form the upper torso in radial sections from chest and back to the measured
         // neck. Each direction leaves the shoulder with the trunk's own slope.
-        const shoulderAt = S.torso.shoulders.height
-        const from = joined.findIndex((ring) => Math.abs(base + ring.y - shoulderAt) < 1e-9)
+        // On very short necks the shoulder station can lie above this piece.
+        // Keep one last ring for the transition into the neck.
+        const shoulderRow = joined.findIndex(ring => base + ring.y >= S.torso.shoulders.height - 1e-9)
+        const from = Math.min(shoulderRow < 0 ? joined.length - 2 : shoulderRow, joined.length - 2)
+        const shoulderAt = base + joined[from]!.y
         const neckHere: V3 = [reference[neckI * 3]! - reference[i * 3]!, reference[neckI * 3 + 1]! - base, reference[neckI * 3 + 2]! - reference[i * 3 + 2]!]
         const seamY = last.y + seatHeight
         const below = joined[from]!
@@ -1836,13 +1839,13 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     for (let v = 0; v < rest.length; v += 3) {
       const x = rest[v]!, y = rest[v + 1]!, z = rest[v + 2]!
       const lateral = (Math.abs(x) / hips.breadth - 0.253) / 0.215
-      const vertical = (y - hipY + 0.05 * drop) / (0.94 * drop)
+      const vertical = (y - hipY - 0.18 * drop) / (0.80 * drop)
       const q = 1 - lateral ** 2 - vertical ** 2
       if (q <= 0 || z >= 0) continue
       vertices.push(v)
       // Keep the measured hip ring, leaving room for the lower pole below it.
       const room = Math.max(0, hips.back + z) + 0.08 * hips.depth * smooth((hipY - y) / (0.64 * drop))
-      const lift = fullness * 0.125 * hips.depth * q ** 2 * smooth(-z / hips.back)
+      const lift = fullness * 0.10 * hips.depth * q ** 2 * smooth(-z / hips.back)
       offsets.push(room > 0 ? room * (1 - Math.exp(-lift / room)) : 0)
       gluteMotion.mask[v / 3] = 1
     }
