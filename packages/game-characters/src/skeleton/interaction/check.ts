@@ -2,7 +2,7 @@ import { samplePose } from '../demo-sequences'
 import { SUPPORT_STRIDE, createPose, createPosedSkeleton, poseSkeleton } from '../skeleton'
 import type { PosedSkeleton, Skeleton } from '../skeleton'
 import type { BodyInteraction } from './contract'
-import { depthIn, shellPoints } from './shell'
+import { ARM_SAMPLES, armTrunkDepths, armTrunkSamples, depthIn, shellPoints } from './shell'
 import { HAND_POINTS, contactTargets, handPoint, placeToWorld, stageInteraction, weightOf, worldToPlace } from './stage'
 import type { StagedInteraction } from './stage'
 import { createReachSolver } from './reach'
@@ -14,6 +14,8 @@ import { createReachSolver } from './reach'
  * - contact: each contact's hand is on its target, recomputed from the partner's posed body of that frame, from `hold` to `release`; and off it before `reach` and after `end`;
  * - penetration: no joint of one body (hands and fingers included), with the skin's radius around it, and no point of its torso, neck or head surface, inside the other body
  *   (torso, neck, head, arms);
+ * - self: no point of an arm (upper arm, forearm, hand, with its skin's radius) deeper into its OWN trunk than the same point rests in the standing reference pose (the declared soft tissue
+ *   the resting arm presses into, `armRestPress`), by more than the penetration tolerance, at any frame;
  * - feet: both feet on the floor and not sliding (each ankle stays where it stood at the start), and the centre of mass over the support polygon (`balance: 'standing'`);
  * - range: no joint angle had to be clamped to its cited range;
  * - motion: both bodies move (the interaction is animated on both sides, CLAUDE.md §18);
@@ -44,7 +46,7 @@ export const refusalOf = (interaction: BodyInteraction, kinds: readonly BodyKind
   return null
 }
 
-export type CheckName = 'contact' | 'apart' | 'penetration' | 'foot' | 'slide' | 'balance' | 'range' | 'motion' | 'timing'
+export type CheckName = 'contact' | 'apart' | 'penetration' | 'self' | 'foot' | 'slide' | 'balance' | 'range' | 'motion' | 'timing'
 export type InteractionFailure = {
   readonly interaction: string
   readonly pair: string
@@ -194,6 +196,9 @@ export function checkStaged(staged: StagedInteraction, ids: readonly string[], f
   const poses = participants.map((p) => createPose(p.skeleton))
   const posed = participants.map((p) => createPosedSkeleton(p.skeleton))
   const radii = participants.map((p) => jointRadii(p.skeleton))
+  // what each arm may press into its own trunk: as deep as it rests in the standing reference pose (the soft tissue the resting arm presses into), by the same reading
+  const restDepth = participants.map((p) => p.restTrunk)
+  const trunkDepth = participants.map((p) => new Float64Array(armTrunkSamples(p.shell)))
   const solvers = participants.map((p) => createReachSolver(p.skeleton, [], p.points))
   const points = participants.map((p) => new Float64Array(p.points.length * 3))
   const ankles = participants.map((p) => [p.skeleton.index.get('ankleL')!, p.skeleton.index.get('ankleR')!] as const)
@@ -260,6 +265,15 @@ export function checkStaged(staged: StagedInteraction, ids: readonly string[], f
           surface = Math.max(surface, inside(x, y, z, 0))
         })
         if (surface > CHECK_TOLERANCE.penetration) fail('penetration', t, i, `trunk surface in ${ids[j]}`, surface, CHECK_TOLERANCE.penetration)
+      }
+    }
+    // self: an arm never deeper into its own trunk than it rests (a wide body's arm comes round the belly, not through it)
+    for (let i = 0; i < count; i++) {
+      armTrunkDepths(participants[i]!.shell, posed[i]!, trunkDepth[i]!)
+      const depths = trunkDepth[i]!
+      for (let k = 0; k < depths.length; k++) {
+        const over = depths[k]! - restDepth[i]![k]!
+        if (over > CHECK_TOLERANCE.penetration) fail('self', t, i, `${participants[i]!.skeleton.defs[participants[i]!.shell.capsules[Math.floor(k / ARM_SAMPLES) * 3 + 1]!]!.id} in own trunk`, over, CHECK_TOLERANCE.penetration)
       }
     }
     // feet and balance
