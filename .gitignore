@@ -18,6 +18,7 @@ examples/animals-test-area/shots/*.png
 examples/characters-test-area/shots/*.png
 # the interaction prints of the mannequin area (examples/characters-test-area/interactions.mjs): rewritten by every run, only their index.json is kept
 examples/characters-test-area/shots/interactions/*.png
+examples/characters-test-area/shots/ground/*.png
 examples/urban-test-area/shots/*.png
 examples/vegetation-test-area/shots/*.png
 examples/vehicles-test-area/shots/*.png

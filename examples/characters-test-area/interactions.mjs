@@ -26,8 +26,8 @@ if (!chromium) {
 
 /** The moment printed of each interaction, seconds: the hand up, the grip, the hold of the embrace, the first speaker's turn. */
 const MOMENTS = /** @type {Record<string, number>} */ ({ wave: 1.6, handshake: 1.9, embrace: 2.5, conversation: 1.5 })
-/** The pairs, body A then body B (ids of the grid of the area). */
-const PAIRS = /** @type {[string, string][]} */ ([['average_m', 'average_f'], ['average_m', 'child']])
+/** The pairs, body A then body B (ids of the grid of the area): two adults, an adult and a child, and the pair of the grid test with the most embrace failures. */
+const PAIRS = /** @type {[string, string][]} */ ([['average_m', 'average_f'], ['average_m', 'child'], ['gynoid_m', 'gynoid_m']])
 
 const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
 const { page: tab } = opened

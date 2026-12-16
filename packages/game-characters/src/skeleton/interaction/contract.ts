@@ -53,8 +53,9 @@ export type MeetContact = {
 
 /**
  * A hand of one participant rests flat on the partner's back (an embrace; later a pat on the shoulder). `level` is where: `upper` the shoulder blades, `middle` the lower ribs,
- * `overUnder` the taller one's hands on the upper back over the partner's arms and the shorter one's on the middle under them (declared: the two pairs of arms then
- * never cross at the same height). `across` is the share of the back's half breadth from the spine, on the hand's own side.
+ * `overUnder` the arms by the two heights (S11 of the catalogue): near in height criss-cross, each right arm over the partner's shoulder onto the upper back and each left arm
+ * under the partner's arm onto the lower ribs; far apart in height neck-waist, the taller one's hands over the shoulders on the top of the shoulder blades, the shorter one's
+ * around the waist. `across` is the share of the back's half breadth from the spine, on the hand's own side.
  */
 export type PlaceContact = {
   readonly kind: 'place'

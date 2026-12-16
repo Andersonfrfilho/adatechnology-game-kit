@@ -1,0 +1,14 @@
+/**
+ * The body on the floor (owner, 2026-12-15): the volume the floor sees, the inverse kinematics against the floor plane, the ground postures and the ground clips (crouch, kneel, sit),
+ * each solved for one body. Exported as `skeleton.ground`.
+ */
+export { ELEMENT_STRIDE, GROUND_PARTS, centreInto, groundBody, groundVolumeOf, lowestOf, lowestPointOf, partHeights, partIndex, shiftBody, supportPoints } from './volume'
+export type { GroundPart, GroundVolume } from './volume'
+export { BALANCE_MARGIN, CLEAR, STABLE, TOUCH_BAND, declaredPose, lowestOfParts, meets, offSupport, outsideSupport, solveGroundKey, solveGroundPosture } from './solve'
+export type { GroundKeySpec, SolvedKey } from './solve'
+export { GROUND_POSTURES, GROUND_SOURCES } from './postures'
+export type { GroundPostureId } from './postures'
+export { GROUND_CAPTIONS, GROUND_CLIPS, groundAnimationsOf, groundKeysOf, groundOf, isGroundAnimation, placeGroundFrame, timeScaleOf } from './clips'
+export type { GroundAnimation, GroundClipDef, GroundClipKey, GroundSequenceKey } from './clips'
+export { GROUND_CHECK_RATE, SLIDE, checkGround, checkGroundAnimation, groundFailureLine } from './check'
+export type { GroundFailure } from './check'
