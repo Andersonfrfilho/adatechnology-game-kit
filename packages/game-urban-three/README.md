@@ -82,6 +82,8 @@ through `shapeGeometries(THREE)` of `@adatechnology/game-shapes-three`: the same
 
 `drawKerbs(THREE, { kerbs, beds })` lays the kerb stones along a road's edge and four round each planting bed (canteiro), standing on the road's level; the bed's lawn is the ground's own zone.
 
+`lowered` adds the lowered kerb of a vehicle gate (`Driveway.kerb` of `game-urban`): the stone 5 mm over the road across the opening, tapering to the full kerb over the wings (the run of full stones leaves that gap, `kerbRunsOf`); `gutters` lays the gutter (sarjeta) beside the kerb, a concrete strip falling to it at the section's cross fall, continuous across a gate's opening. The access ramp is not drawn here: it is the sidewalk's, of `drivewayOf` (`parking.ts` lays none on the lane).
+
 ## Runoff
 
 `createRunoff` (`game-urban/networks`) is the rain on a street as data: downspouts, sidewalk (2 % fall to the kerb), planting beds (soak first, then run over), gutters running to the inlets (a blocked grate or a broken gallery ponds) with a balance that conserves every litre; `drawRunoff` here draws it (film in the gutter, sheet on the sidewalk, puddles, soaked beds, wet paving).

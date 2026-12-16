@@ -72,3 +72,5 @@ export type { ConePart, ItemBox, LabelPart, Flickering, LightAllowance, LightBud
 export * from './neighbourhoods'
 export * from './terrain'
 export * from './cities'
+export { STREET_SECTION_RULES, drivewayOf, gutterRiseAt, streetSection } from './street-section'
+export type { Driveway, DrivewayZone, SectionBand, SectionBandId, StreetSection, StreetSectionRules } from './street-section'

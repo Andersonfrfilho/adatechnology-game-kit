@@ -115,7 +115,7 @@ export type StreetParking = {
   dispose(): void
 }
 
-/** The parking of one street: bays marked where the rules allow along both kerbs, the ramps of the lowered kerbs, cars standing in some bays (the same for the same seed). */
+/** The parking of one street: bays marked where the rules allow along both kerbs, cars standing in some bays (the same for the same seed). */
 export function createStreetParking({ THREE, scene, frame, inlets, hydrants = [], driveways, corners = [], vehicles, mix = [], share = 0.5, seed }: StreetParkingParams): StreetParking {
   const obstacles: KerbObstacles = {
     x0: frame.x0,
@@ -127,7 +127,7 @@ export function createStreetParking({ THREE, scene, frame, inlets, hydrants = []
     corners,
   }
   const bays = ([0, 1] as const).flatMap((side) => planBays(obstacles, side))
-  const drawn = drawParking(THREE, { bays, kerbZ: [frame.axisZ - frame.halfRoad, frame.axisZ + frame.halfRoad], lowered: driveways })
+  const drawn = drawParking(THREE, { bays, kerbZ: [frame.axisZ - frame.halfRoad, frame.axisZ + frame.halfRoad] })
   scene.add(drawn.root)
   const cars = vehicles ? parkedCarsOf({ bays, seed, share, refs: mix }) : []
   let carsRoot: THREE_NS.Object3D | undefined

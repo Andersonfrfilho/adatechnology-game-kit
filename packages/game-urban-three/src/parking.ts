@@ -2,23 +2,18 @@ import type * as THREE_NS from 'three'
 import { PARKING_RULES, bayKindOf } from '@adatechnology/game-urban/networks'
 import type { ParkingBay } from '@adatechnology/game-urban/networks'
 
-import { KERB_HEIGHT } from './kerbs'
-
 type Three = typeof THREE_NS
 
 export type ParkingDrawParams = {
   readonly bays: readonly ParkingBay[]
   /** z of the road's edge at each kerb (side 0 is the one with the smaller z): the bay lane lies on the road from it. */
   readonly kerbZ: readonly [number, number]
-  /** The lowered kerbs (guia rebaixada): the gap in the kerb stone is the caller's (`kerbRunsOf`), this lays the ramp. */
-  readonly lowered: readonly { readonly x0: number; readonly x1: number; readonly side: 0 | 1 }[]
 }
 
 export type DrawnParking = { readonly root: THREE_NS.Object3D; /** The centre of a bay's lane: where a car stands, or the middle of a bike (x, z). */ centreOf(bay: ParkingBay): readonly [number, number]; dispose(): void }
 
 const PAINT = 0xf0f0ea
 const LINE = 0.1
-const RAMP_WIDTH = 0.5
 const GLYPH_HEIGHT = 0.5
 const GLYPH_WIDTH = 0.34
 const GLYPH_GAP = 0.12
@@ -53,15 +48,12 @@ export function kerbRunsOf({ x0, x1, z0, z1, gaps }: { readonly x0: number; read
 }
 
 /**
- * The bays painted on the road: a line across at each bay's end and one along the lane's inner edge over each run of bays (white, 10 cm), and a ramp laid in the gap of each lowered kerb, falling from the
- * kerb's height to the road. Boxes of two shared materials; nothing per frame.
+ * The bays painted on the road: a line across at each bay's end and one along the lane's inner edge over each run of bays (white, 10 cm). No ramp is laid at a lowered kerb: its access ramp belongs to the sidewalk (`drivewayOf` of game-urban), never to the lane. Flat quads of one shared material; nothing per frame.
  */
-export function drawParking(THREE: Three, { bays, kerbZ, lowered }: ParkingDrawParams): DrawnParking {
+export function drawParking(THREE: Three, { bays, kerbZ }: ParkingDrawParams): DrawnParking {
   const root = new THREE.Group()
   root.name = 'street:parking'
   const paint = new THREE.MeshStandardMaterial({ color: PAINT, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
-  const concrete = new THREE.MeshStandardMaterial({ color: 0xb4b2ab, roughness: 0.9 })
-  const box = new THREE.BoxGeometry(1, 1, 1)
   const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
   const laneEdge = (side: 0 | 1): number => (side === 0 ? kerbZ[0] + PARKING_RULES.bayWidth : kerbZ[1] - PARKING_RULES.bayWidth)
   const laneMid = (side: 0 | 1): number => (side === 0 ? kerbZ[0] + PARKING_RULES.bayWidth / 2 : kerbZ[1] - PARKING_RULES.bayWidth / 2)
@@ -128,23 +120,12 @@ export function drawParking(THREE: Three, { bays, kerbZ, lowered }: ParkingDrawP
     }
     for (const run of motoRuns) for (const bay of run) paintWord(bay, motoFar)
   }
-  for (const way of lowered) {
-    const mesh = new THREE.Mesh(box, concrete)
-    const slope = Math.atan(KERB_HEIGHT / RAMP_WIDTH)
-    const toward = way.side === 0 ? 1 : -1
-    mesh.scale.set(way.x1 - way.x0, 0.03, Math.hypot(RAMP_WIDTH, KERB_HEIGHT))
-    mesh.rotation.x = toward * slope
-    mesh.position.set((way.x0 + way.x1) / 2, KERB_HEIGHT / 2, kerbZ[way.side] + toward * (RAMP_WIDTH / 2))
-    root.add(mesh)
-  }
   return {
     root,
     centreOf: (bay) => [(bay.x0 + bay.x1) / 2, bayKindOf(bay) === 'moto' ? kerbZ[bay.side] + (bay.side === 0 ? 1 : -1) * PARKING_RULES.bikeLength / 2 : laneMid(bay.side)],
     dispose() {
-      box.dispose()
       flat.dispose()
       paint.dispose()
-      concrete.dispose()
       root.removeFromParent()
     },
   }
