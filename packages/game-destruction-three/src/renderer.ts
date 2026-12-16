@@ -3262,9 +3262,12 @@ class Renderer implements DestructionRenderer {
       const look = this.lumpLook(objectId, partId)
       const rnd = createRng(hashString(`${objectId}|${partId}|lumps`))
       lumps.forEach((lump, i) => {
+        // a lump rolls off the bar as fast as it slides sideways (up to 0.2 m/s) over its radius: a small one turns quicker than a big one
+        const radius = Math.max(lump.size[0], lump.size[1], lump.size[2]) / 2
         const fragment: Fragment = {
           id: `${partId}#lump${i}`, part: partId, material: pv?.material ?? 'concrete', shape: 'chunk', center: lump.center, size: lump.size, rotation: [...lump.rotation],
-          velocity: [(rnd() - 0.5) * 0.4, 0, (rnd() - 0.5) * 0.4], angularVelocity: [(rnd() - 0.5) * 1.5, (rnd() - 0.5) * 1.5, (rnd() - 0.5) * 1.5],
+          velocity: [(rnd() - 0.5) * 0.4, 0, (rnd() - 0.5) * 0.4],
+          angularVelocity: [((rnd() - 0.5) * 0.4) / radius, ((rnd() - 0.5) * 0.4) / radius, ((rnd() - 0.5) * 0.4) / radius],
           mass: (def?.density ?? CONCRETE_DENSITY) * lump.size[0] * lump.size[1] * lump.size[2],
         }
         this.fragments.spawn(fragment, look, objectId, this.maxFragments, true)
