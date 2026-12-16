@@ -26,6 +26,7 @@ Fontes que os revisores especialistas (`.claude/agents/`) usam para julgar o kit
 - Dunn, E. C. et al., *PLoS One* 12(12):e0188675 (2017), doi:10.1371/journal.pone.0188675: tempo de quique do boxeador por round (guarda parada, `stances.json` `idle`).
 - Farley, C. T. et al. "Hopping frequency in humans", *Journal of Applied Physiology* 71(6):2127 (1991), doi:10.1152/jappl.1991.71.6.2127: frequência preferida de quique (2,2 Hz).
 - OpenStax, *Clinical Nursing Skills*, 15.6 Respiration: frequência respiratória do adulto em repouso, 12–20/min (respiração da guarda).
+- Dueren, A. L.; Vafeiadou, A.; Edgar, C.; Banissy, M. J. "The influence of duration, arm crossing style, gender, and emotional closeness on hugging behaviour", *Acta Psychologica* 221:103441 (2021): os dois arranjos do abraço, cruzado (um braço por cima do ombro, o outro por baixo) e pescoço-cintura (um por cima dos ombros, o outro na cintura), base do `overUnder` das interações (S11 do catálogo).
 - Williams, R. *The Animator's Survival Kit*; Thomas, F.; Johnston, O. *The Illusion of Life*: peso, antecipação, arco e tempo do movimento.
 - Repositórios e dados: OpenSim (`github.com/opensim-org/opensim-core`, modelos musculoesqueléticos); CMU Graphics Lab Motion Capture Database
   (`mocap.cs.cmu.edu`, captura real para comparar trajetórias).
