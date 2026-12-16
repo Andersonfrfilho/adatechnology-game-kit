@@ -128,6 +128,6 @@ describe('split caches: the same world as measuring everything again', () => {
     // elastic (energy ratio), and to count only across a cut inside the stretch it bowed; and again when a block past the cut band that a bar runs through came to stay
     // gripped by it (`breakRagged`, `PartRuntime.clinging`: out of the concrete, its mass kept, no fragment) and the bare run of a bar to go on through every piece a
     // cut parted (`bareOn`)
-    expect(hash).toBe('a9aba32e6b1a27d4b89d00c21d56515b02481caf62013a2d1ba99e26f292febf')
+    expect(hash).toBe('cfeafea626d85da00fff7cc621a4c4a03475c3520206628c943d8bb599fa848d')
   })
 })

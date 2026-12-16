@@ -127,6 +127,8 @@ describe('concentrated fire on a pillar', () => {
       const { shots, s, at } = fireUntilCut(ROUNDS.fifty, height, 30)
       expect(shots).not.toBeNull()
       for (let t = 0; t < 3; t += 1 / 30) s.world.update(1 / 30)
+      // one cut: the blocks its crack breaks out past the band are its broken face, they do not part the stretch past it a second time
+      expect(s.events.filter((e) => e.type === 'sever').length).toBe(1)
       // what came out is the cut and the blocks the rounds broke off there, the concrete above and under it stays, bonded to its bars (above it is cast with the
       // bond beam: it hangs from it on the bars, it does not drop off)
       const gone = goneOfPillar(s)

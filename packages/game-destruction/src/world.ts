@@ -5460,7 +5460,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   // `d`: the way the blow came (a round's line; a blast's from its point to the part when not given)
   // `drive`: how much more the units go along `d` than out from `wp` (`CHIP_DRIVE`; a blast's wave, `BLAST_DRIVE`)
   // `held`: blocks that come out of the concrete but stay gripped by a bar (`PartRuntime.clinging`): the part opens there and keeps their mass, nothing flies
-  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3, drive = CHIP_DRIVE, severed?: { point: Vec3; normal: Vec3 }, held: readonly number[] = []): boolean => {
+  // `ofCut`: the units are the broken face of a cut already open (`breakRagged`): the bands they empty are that cut, not a new one (`cutBandsGone` is not asked)
+  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3, drive = CHIP_DRIVE, severed?: { point: Vec3; normal: Vec3 }, held: readonly number[] = [], ofCut = false): boolean => {
     const [u, v] = planeAxes(p.thin)
     const op = p.st.opening ? toLocal(p.pos, p.q, p.st.opening.center) : null
     const grid = gridOf(p)
@@ -5513,7 +5514,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     debris(o, p, p.mat.breakDebris, center, vec.normalize(vec.sub(center, wp), [0, 1, 0]), 14, 3, src)
     // a band of a member whose blocks all came out has no concrete left across its section: it is cut there (a round through the gap meets no concrete to wear any more);
     // the cut bares the bars itself (`giveAtCut`), once
-    const cut = wornLocally(p) && cutBandsGone(o, p, cells, d ?? vec.normalize(vec.sub(partXf(o, p).c, wp), [1, 0, 0]), src)
+    const cut = wornLocally(p) && !ofCut && cutBandsGone(o, p, cells, d ?? vec.normalize(vec.sub(partXf(o, p).c, wp), [1, 0, 0]), src)
     if (p.spec.reinforcement && !cut) exposeRebar(o, p, src)
     if (bonded) settleBonded(o, p, wp, d ?? null, src)
     if (p.structural && !isLost(p)) {
@@ -6103,7 +6104,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (out.length === 0 && held.length === 0) return
     const { c, q } = partXf(o, p)
     const wp = vec.add(c, rotateVec(q, at))
-    knockOutUnits(o, p, wp, 0, out, src, d ?? undefined, CHIP_DRIVE, undefined, held)
+    // the crack is the face of this cut: the band past it it empties parts nothing more (the piece past the cut ends there), so it is no second cut
+    knockOutUnits(o, p, wp, 0, out, src, d ?? undefined, CHIP_DRIVE, undefined, held, true)
   }
 
   /**
