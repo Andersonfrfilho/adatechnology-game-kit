@@ -2698,15 +2698,17 @@ class Renderer implements DestructionRenderer {
     // event of the core draws it, sized by the round: a bare part of a material that craters): two patches for one round only spent the mesh's marks. A drawing
     // that breaks its own coat and units (the house's breach on a wall of units, `drawnSpalls`) shows the units under the coat itself, an orange ring laid on them
     // is a second crater; a coated part of one material (a plastered concrete pillar) is left its crater here, where the world breaks only the coat (bugs-rua R34:
-    // the pillar showed bare concrete with black dots and no crater)
-    const worldCrater = def?.hits?.ballistic?.crater === true && this.world.layers(pv.home, pv.id).length === 0
+    // the pillar showed bare concrete with black dots and no crater). A drawing that cuts a plastered concrete member's coat shows the concrete under it but no
+    // crater: the round's crater in a material that craters is drawn here whoever cuts the coat (the gate's pillar showed flat grey patches)
+    const craters = def?.hits?.ballistic?.crater === true
+    const worldCrater = craters && this.world.layers(pv.home, pv.id).length === 0
     const drawnHere = (mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(pv.id) === true
-    const core = look.mark === 'crater' && !worldCrater && !drawnHere ? def?.visual?.innerColor : undefined
+    const core = look.mark === 'crater' && !worldCrater && (craters || !drawnHere) ? def?.visual?.innerColor : undefined
     if (core !== undefined) this.drawCrater(mv, wp, normal, Math.max(CRATER_MIN_RADIUS, diameter * CRATER_RADIUS), core, shot)
     // sheet metal tears into petals bent in round the round, wiped black on the lip, with bare metal out to where the paint chipped off
     if (look.mark === 'dent') {
       const seed = hashNumbers(time, point[0], point[1], point[2], diameter * 1e4)
-      this.visuals.addPuncture(mv, wp, normal, { radius: Math.max(METAL_HOLE_MIN, diameter * 0.5 * METAL_HOLE), paint: this.partColor(pv, def) ?? fallbackColor(def), bare: this.metalRim(pv, def), seed })
+      this.visuals.addPuncture(mv, wp, normal, { radius: Math.max(METAL_HOLE_MIN, diameter * 0.5 * METAL_HOLE), paint: this.partColor(pv, def) ?? fallbackColor(def), bare: this.metalRim(pv, def), seed, ...(def?.ductility === undefined ? {} : { ductility: def.ductility }) })
       return
     }
     // a round through what tears (cloth, foam, paper) tears it: the frayed rim a little wider than the round and what lies behind showing in it, as a coat that tears

@@ -1,5 +1,29 @@
 # @adatechnology/game-characters-three
 
+## 0.26.0
+
+### Minor Changes
+
+- 9b0e62d: Armas brancas e ferramentas na mão do boneco novo (PR 4 do plano de animação).
+
+  - `game-characters` (esqueleto puro): `createArmIk` (o braço alcança o punho por cinemática inversa sobre a própria cinemática direta do esqueleto, então todo limite de junta vale; alvo fora do alcance é reportado pelo erro, nunca cortado em silêncio; o giro em torno do cabo é livre) e `closureOf`/`applyClosure` (os dedos fecham no cabo pelas falanges, uma vez por configuração). `HAND_FRAME`, `palmOfWrist` e `wristOfHand` ligam a mão do jogo ao punho do esqueleto.
+  - `game-weapons-three`: `createMeleeInHand` monta a arma branca na mão pelo mesmo caminho do jogo (modelo, pegada de `holdOfProp`, golpe de `TOOL_MOTIONS` por fração do golpe, destro/canhoto por `mirrorToolMotion`, alcance e pesos de `box-fx`) sem alocar por quadro; `createMannequinTools` lista, para cada animação de golpe, as armas da família (contrato de `game-weapons`) e seus golpes. As 18 armas das famílias e a pá (cavar, aterrar, golpear) entram.
+  - `game-characters-three`: `createHeldRig` põe a arma no nó do punho, o braço no cabo e os dedos fechados; a sala do boneco ganha os seletores de arma, golpe, mãos e lateralidade (opção `tools`), e a fileira também empunha a arma.
+  - Limites declarados (testes e PR): só uma mão (duas precisa de cadeia fechada), sem ferramentas de oficina, arremesso, arco, mira e recarga; o giro da mão de trabalho fica até 1,9 rad do que o placement do jogo pede (os limites das juntas), a solução aloca cerca de 1 KB e o polegar fica a cerca de 1 cm do cabo.
+
+- a5a7694: Rosto do boneco por sexo e idade.
+
+  - Medidas do rosto por sexo e idade (K16S), com o queixo e o násio postos a partir do tragus, os lábios pela linha Sn-Pg' (Legan e Burstone, via Celebi 2013) e o côndilo da ATM a 37,33 graus.
+  - A boca aberta: o leque da placa do queixo usa o peso lido no centro (não a média da borda); o peso que segue a mandíbula decai em ângulo em torno da dobradiça, na largura que a abertura máxima exige; o pescoço por dentro da cabeça não leva a fenda dos lábios; a cavidade da boca tem a largura da boca em toda a altura.
+  - Cabelo: a linha do cabelo sobe da costeleta até sobre a orelha em curva suave.
+
+### Patch Changes
+
+- Updated dependencies [9b0e62d]
+- Updated dependencies [a5a7694]
+  - @adatechnology/game-characters@0.5.0
+  - @adatechnology/game-characters-people@0.7.2
+
 ## 0.25.0
 
 ### Minor Changes

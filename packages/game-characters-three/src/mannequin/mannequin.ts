@@ -5,8 +5,8 @@ import type { THREE_NS, Three } from '../three'
 import { chestZone, quarterOutline, shapeChest } from './chest'
 import { PUPIL, createFace } from './head'
 import type { HairAnchor } from './head'
-import { BODY_LEVELS, createBones } from './bones'
-import type { Bones } from './bones'
+import { createAnatomyLevels } from './anatomy'
+import { BODY_LEVELS } from './bones'
 import { HAIR_STYLES, hairGeometry } from './hair'
 import { createHairGravity } from './hair-gravity'
 import type { HairGravity, HairHang } from './hair-gravity'
@@ -46,9 +46,11 @@ export type Mannequin = {
   setEyelids(closed: number): void
   setHair(style: HairStyle): void
   setLayers(flags: Partial<ReadingLayers>): void
-  /** The level of the body drawn (`BODY_LEVELS`): the skin, the skin see-through over the bones, the bones alone. The bones are built the first time a level shows them. */
+  /** The level of the body drawn (`BODY_LEVELS`): the skin, the skin see-through over the bones, the muscles over the bones, the bones alone. The anatomy is loaded and built the first time a level shows it. */
   setLevel(id: string): void
   readonly level: string
+  /** Resolves when what the current level shows is built (the anatomy asset loads on first use). */
+  levelReady(): Promise<void>
   /** The foot breadth the body was drawn with, metres (the foot measure). */
   readonly footWidth: number
   dispose(): void
@@ -64,8 +66,6 @@ const SPINE_GAP = 0.02
 const SPINE_CORE_OVERLAP = 3
 const FINGER_OF_BREADTH = 0.95
 const THUMB_OF_BREADTH = 0.96
-/** The toe the toes' bone runs along: the middle one. */
-const MIDDLE_TOE = 2
 const SUB = 3
 /** Rings of the upper arm's dome over the humeral head, from its apex (a point) down to the joint's level. */
 const SHOULDER_DOME_STEPS = 8
@@ -878,15 +878,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   }
   setEyelids(0)
 
-  // ---- levels of the body (bones.ts): the skin materials fade or hide, the hardware and the hair hide, the bones show
-  let bones: Bones | undefined
+  // ---- levels of the body (bones.ts): the skin materials fade or hide, the hardware and the hair hide, the anatomy shows (anatomy/)
+  const anatomy = createAnatomyLevels(THREE, skeleton, nodes, (layer) => kit.material(layer))
   let level = BODY_LEVELS[0]!.id
   const setLevel = (id: string): void => {
     const next = BODY_LEVELS.find((entry) => entry.id === id)
     if (!next) throw new Error(`unknown body level "${id}"`)
     level = id
-    if (next.bones && !bones) bones = createBones(THREE, skeleton, nodes, kit.material('bone'), { toesL: [skeleton.sole.toes[MIDDLE_TOE]![0]!.cx, 0, 0], toesR: [-skeleton.sole.toes[MIDDLE_TOE]![0]!.cx, 0, 0] })
-    bones?.setVisible(next.bones)
+    anatomy.show(next)
     for (const key of ['body', 'lid'] as const) {
       const skin = kit.material(key)
       skin.opacity = next.skin
@@ -898,6 +897,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     kit.material('joint').visible = next.hardware
     kit.material('dark').visible = next.hardware
     kit.material('hair').visible = next.hair
+    // the eyes are soft tissue: they go with the skin (the bare skeleton has empty orbits)
+    kit.material('eye').visible = next.skin > 0
+    kit.material('pupil').visible = next.skin > 0
   }
 
   /**
@@ -1608,6 +1610,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         gravity[2] = -e[9]! / length
         hairGravity.follow()
       }
+      anatomy.follow(posed)
       layers.update(posed)
     },
     setEyelids,
@@ -1617,7 +1620,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     get level() {
       return level
     },
+    levelReady: () => anatomy.ready(),
     dispose() {
+      anatomy.dispose()
       root.parent?.remove(root)
       discardObject3D(root)
       kit.materials.clear()

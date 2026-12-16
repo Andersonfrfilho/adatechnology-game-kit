@@ -738,6 +738,8 @@ export interface BuildContext {
   occupied: Aabb[]
   /** The boxes of the lot's walls (outside the Visor's scene): the house's sidewalk and baseboard are laid round where one meets the house. */
   lotWalls: Aabb[]
+  /** The wall a pillar of confined masonry is drawn as part of (`wallPillars`), by the pillar's id: the pillar has no mesh of its own and shows that wall's finish. */
+  drawnIn?: Map<string, string>
   /** The structure's parts of the lot's wall and its supports; kept out of `structureIndex`, which is the house's. */
   lotStructure: { readonly parts: readonly StructurePart[]; readonly supports: readonly Support[] }
   /** What each lot gate hangs on or stands on (`lot/gates`): it stays while every one of them does. */

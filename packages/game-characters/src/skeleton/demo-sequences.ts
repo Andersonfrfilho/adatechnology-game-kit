@@ -1,10 +1,12 @@
+import { plantStance, WALK_STANCE } from './stance'
+import type { Stance } from './stance'
 import type { Skeleton } from './skeleton'
 
 /**
  * Demo sequences for the anatomical mannequin (spec 027 T1.3c): pure data, joint-angle keyframes on the new skeleton, in degrees, `joint.axis` names as in `joints.json`.
  * An angle a key does not name is 0 (the reference pose). Both sides read the same numbers for the same movement (the right side is the mirror); opposite signs make an
  * asymmetric movement. These are DEMO keys to read the skeleton's movement, not the final animation: the run and walk cycles are hand-authored (feet alternate; the pelvis
- * height of each key, `rootOfLeg`, is baked so the lowest drawn foot point of the average adult male mannequin touches the floor at every key: demo data, not a gait model). Between keys and on other bodies `poseSkeleton` stands the body on its sole, so no frame puts a foot under the floor. Every key stays inside the ranges of `joints.json`: `tests/skeleton-demo-sequences.test.ts` poses every sequence and counts zero clamped angles.
+ * height is not keyed: `poseSkeleton` stands the body on its sole, so no frame puts a foot under the floor). Every key stays inside the ranges of `joints.json`: `tests/skeleton-demo-sequences.test.ts` poses every sequence and counts zero clamped angles.
  */
 export type SequenceKey = {
   /** Seconds from the start. The first key is at 0 and the last at `duration`. */
@@ -13,7 +15,7 @@ export type SequenceKey = {
   readonly angles: Readonly<Record<string, number>>
   /** Pelvis translation from the reference position, metres (default 0). */
   readonly root?: readonly [number, number, number]
-  /** Pelvis height above the reference position as a share of the hip height, added to `root` (the demo cycles use it to put the lowest foot point on the floor in any body). */
+  /** Pelvis height above the reference position as a share of the hip height, added to `root` (the ported strike clips carry it; the gait cycles do not: `poseSkeleton` stands the body on its sole). */
   readonly rootOfLeg?: number
   /** Eyelids, 0 open to 1 closed (default 0). */
   readonly lids?: number
@@ -26,6 +28,10 @@ export type DemoSequence = {
   readonly name: Readonly<Record<'en' | 'pt-BR', string>>
   readonly duration: number
   readonly keys: readonly SequenceKey[]
+  /** A gait cycle: the last key continues into the first, so the keys are joined by a periodic cubic (position and velocity continuous through every key and across the seam) instead of easing to rest at each key. */
+  readonly cyclic?: boolean
+  /** A walk: the supporting legs are planted at the pelvis path of `Stance` when the sequence is compiled for a body (`plantStance`). */
+  readonly stance?: Stance
 }
 
 const lr = (name: string, value: number, right = value): Record<string, number> => {
@@ -39,10 +45,24 @@ const fingers = (mcp: number, pip: number, dip: number): Record<string, number> 
   mix(...FINGERS.flatMap((f) => [lr(`${f}MCP.flexion`, mcp), lr(`${f}PIP.flexion`, pip), lr(`${f}DIP.flexion`, dip)]))
 const thumb = (cmcFlex: number, cmcAbd: number, mcp: number, ip: number): Record<string, number> =>
   mix(lr('thumbCMC.flexion', cmcFlex), lr('thumbCMC.abduction', cmcAbd), lr('thumbMCP.flexion', mcp), lr('thumbIP.flexion', ip))
-const sequence = (id: string, en: string, pt: string, keys: readonly SequenceKey[]): DemoSequence => ({ id, name: { en, 'pt-BR': pt }, duration: keys[keys.length - 1]!.t, keys })
+const sequence = (id: string, en: string, pt: string, keys: readonly SequenceKey[], cyclic = false, stance?: Stance): DemoSequence => ({ id, name: { en, 'pt-BR': pt }, duration: keys[keys.length - 1]!.t, keys, ...(cyclic ? { cyclic } : {}), ...(stance ? { stance } : {}) })
 
-/** A cycle of leg rows `[phase, hip, knee, ankle]` (left leg, phase 0..1, closed at 1), the right leg half a cycle later, arms against the legs; `toes` is the toes joint's extension at each of the 8 keys of the left foot (the right foot half a cycle later), `lift` is the pelvis height of the first four keys (the other four repeat them) as a share of the hip height. */
-const cycle = (id: string, en: string, pt: string, seconds: number, rows: readonly (readonly [number, number, number, number])[], arm: { swing: number; elbow: number }, trunk: { lean: number; twist: number }, lift: readonly [number, number, number, number], toes: readonly number[]): DemoSequence => {
+/** Keys per gait cycle: the sampling of the leg curves (22 ms at the walk's 1.1 s), fine enough that the periodic cubic between keys follows them. */
+const CYCLE_KEYS = 50
+
+/** The value at `phase` (0..1, wrapping) of the periodic cubic (Catmull-Rom) through `values` spread evenly over one cycle: continuous in value and slope through every point and across the seam. */
+const periodicAt = (values: readonly number[], phase: number): number => {
+  const n = values.length
+  const x = (((phase % 1) + 1) % 1) * n
+  const i = Math.floor(x)
+  const u = x - i
+  const at = (k: number): number => values[((k % n) + n) % n]!
+  const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)] as const
+  return p1 + 0.5 * u * (p2 - p0 + u * (2 * p0 - 5 * p1 + 4 * p2 - p3 + u * (3 * (p1 - p2) + p3 - p0)))
+}
+
+/** A cycle of leg rows `[phase, hip, knee, ankle]` (left leg, phase 0..1, closed at 1), the right leg half a cycle later, arms against the legs; `toes` is the toes joint's extension at 8 evenly spaced phases of the left foot (the right foot half a cycle later). Sampled at `CYCLE_KEYS` and joined by a periodic cubic (`cyclic`), never eased to rest at a key: a walker's joints do not stop 8 times per stride. */
+const cycle = (id: string, en: string, pt: string, seconds: number, rows: readonly (readonly [number, number, number, number])[], arm: { swing: number; elbow: number }, trunk: { lean: number; twist: number }, toes: readonly number[], stance?: Stance): DemoSequence => {
   const at = (phase: number, column: 1 | 2 | 3): number => {
     const p = ((phase % 1) + 1) % 1
     for (let i = 1; i < rows.length; i++) {
@@ -52,10 +72,9 @@ const cycle = (id: string, en: string, pt: string, seconds: number, rows: readon
     }
     return rows[rows.length - 1]![column]
   }
-  const steps = 8
   const keys: SequenceKey[] = []
-  for (let i = 0; i <= steps; i++) {
-    const p = i / steps
+  for (let i = 0; i <= CYCLE_KEYS; i++) {
+    const p = i / CYCLE_KEYS
     const hipL = at(p, 1)
     const hipR = at(p + 0.5, 1)
     const swingL = hipR / 30 // the left arm goes forward while the right leg does
@@ -66,23 +85,23 @@ const cycle = (id: string, en: string, pt: string, seconds: number, rows: readon
           lr('hip.flexion', hipL, hipR),
           lr('knee.flexion', at(p, 2), at(p + 0.5, 2)),
           lr('ankle.dorsiflexion', at(p, 3), at(p + 0.5, 3)),
-          lr('toes.extension', toes[i % 8]!, toes[(i + 4) % 8]!),
+          lr('toes.extension', periodicAt(toes, p), periodicAt(toes, p + 0.5)),
           lr('shoulder.flexion', arm.swing * swingL, arm.swing * (hipL / 30)),
           lr('elbow.flexion', arm.elbow),
           { 'pelvis.flexion': trunk.lean, 'thoracic.twist': -trunk.twist * Math.sin(p * 2 * Math.PI), 'pelvis.twist': trunk.twist * Math.sin(p * 2 * Math.PI) },
         ),
-        { rootOfLeg: lift[i % 4]!, ...(i === 0 ? { label: en } : {}) },
+        i === 0 ? { label: en } : {},
       ),
     )
   }
-  return sequence(id, en, pt, keys)
+  return sequence(id, en, pt, keys, true, stance)
 }
 
 // Foot: heel strike with the foot dorsiflexed and the toes a little up, flat foot, the shank rolling over the foot, heel-off and push-off with the toes extended so that they lie flat on
 // the floor while the rest of the foot rotates over them (the extension at each key is the one that makes the toes horizontal: 60 degrees at the walk's push-off, 64 in the run, inside
 // the joint's -45 to 70), toe-off with the ankle plantarflexed, then the toes come back to neutral in swing. Demo keys, solved on the average adult male.
-const WALK = cycle('walk', 'Walk cycle (demo keys)', 'Ciclo de caminhada (quadros de demonstração)', 1.1, [[0, 25, 5, 6], [0.15, 15, 15, -2], [0.4, 0, 5, 8], [0.5, -15, 20.5, -12], [0.62, -5, 55, -20], [0.8, 20, 35, 0], [0.92, 28, 10, 5], [1, 25, 5, 6]], { swing: 20, elbow: 20 }, { lean: 3, twist: 5 }, [-0.03483, -0.0122, 0.00295, -0.00307], [8, 0.3, 3, 0.5, 50.5, 60, 40, 8])
-const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de demonstração)', 0.7, [[0, 40, 20, 5], [0.12, 25, 35, -5], [0.35, -10, 20, -10], [0.5, -20, 70, -25], [0.65, 10, 115, -10], [0.82, 45, 80, 5], [0.92, 48, 35, 8], [1, 40, 20, 5]], { swing: 45, elbow: 90 }, { lean: 12, twist: 10 }, [-0.04544, 0.01314, -0.00186, -0.06378], [10, 27, 41, 64, 53, 25, 5, 5])
+const WALK = cycle('walk', 'Walk cycle (demo keys)', 'Ciclo de caminhada (quadros de demonstração)', 1.1, [[0, 28, 5, 6], [0.1, 28, 17, -4], [0.15, 25, 17, -2], [0.4, 0, 5, 8], [0.5, -15, 20.5, -12], [0.6, -7, 40, -18], [0.72, 9, 57, -10], [0.8, 20, 40, -2], [0.92, 28, 10, 5], [1, 28, 5, 6]], { swing: 20, elbow: 20 }, { lean: 3, twist: 5 }, [8, 0.3, 3, 0.5, 50.5, 60, 40, 8], WALK_STANCE)
+const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de demonstração)', 0.7, [[0, 40, 20, 5], [0.12, 25, 35, -5], [0.35, -10, 20, -10], [0.5, -20, 70, -25], [0.65, 10, 115, -10], [0.82, 45, 80, 5], [0.92, 48, 35, 8], [1, 40, 20, 5]], { swing: 45, elbow: 90 }, { lean: 12, twist: 10 }, [10, 27, 41, 64, 53, 25, 5, 5])
 
 /** The same sequence with the arms held out by `degrees` of shoulder abduction (a key that sets its own abduction keeps it): the legs, the hips or the trunk move through where the arms hang. */
 const armsOut = (source: DemoSequence, degrees: number): DemoSequence => ({ ...source, keys: source.keys.map((k) => ({ ...k, angles: { ...lr('shoulder.abduction', degrees), ...k.angles } })) })
@@ -218,6 +237,8 @@ export type CompiledSequence = {
   /** One dense pose per key. */
   readonly poses: readonly Float64Array[]
   readonly lids: Float64Array
+  /** For a cyclic sequence, the slope of every pose slot at each key (per second): the central difference of its neighbours, the seam wrapping round. */
+  readonly slopes?: readonly Float64Array[]
 }
 
 /** Resolves the `joint.axis` names to pose slots once; throws on a name the skeleton does not have. */
@@ -235,7 +256,25 @@ export const compileSequence = (skeleton: Skeleton, source: DemoSequence): Compi
     if (k.rootOfLeg) pose[1] = pose[1]! + k.rootOfLeg * skeleton.measures.hipHeight
     return pose
   })
-  return { sequence: source, times: Float64Array.from(source.keys.map((k) => k.t)), poses, lids: Float64Array.from(source.keys.map((k) => k.lids ?? 0)) }
+  const times = Float64Array.from(source.keys.map((k) => k.t))
+  if (source.stance) plantStance(skeleton, source.stance, Array.from(times, (t) => t / source.duration), poses)
+  const last = poses.length - 1
+  const slopes = source.cyclic
+    ? poses.map((pose, i) => {
+        // the last key is the first again: the key before the first is the one before the last, a duration earlier, and the one after the last is the second
+        const before = i === 0 ? poses[last - 1]! : poses[i - 1]!
+        const after = i === last ? poses[1]! : poses[i + 1]!
+        const hBefore = i === 0 ? source.duration - times[last - 1]! : times[i]! - times[i - 1]!
+        const hAfter = i === last ? times[1]! : times[i + 1]! - times[i]!
+        // the Fritsch-Butland slope (as `monotone`): the harmonic mean of the two secants, zero at a turning point, so no angle goes past the keys that bound it
+        return pose.map((value, k) => {
+          const left = (value - before[k]!) / hBefore
+          const right = (after[k]! - value) / hAfter
+          return left * right <= 0 ? 0 : (3 * (hBefore + hAfter)) / ((2 * hAfter + hBefore) / left + (hAfter + 2 * hBefore) / right)
+        })
+      })
+    : undefined
+  return { sequence: source, times, poses, lids: Float64Array.from(source.keys.map((k) => k.lids ?? 0)), ...(slopes ? { slopes } : {}) }
 }
 
 /** The caption at time `t` (the last labelled key at or before it), allocation-free. */
@@ -260,7 +299,19 @@ export const samplePose = (compiled: CompiledSequence, t: number, pose: Float64A
   const s = u * u * (3 - 2 * u)
   const a = poses[i - 1]!
   const b = poses[i]!
-  for (let k = 0; k < pose.length; k++) pose[k] = a[k]! + (b[k]! - a[k]!) * s
+  const { slopes } = compiled
+  if (slopes) {
+    // cubic Hermite through the keys with the slopes of `compileSequence`: no stop at a key, no step at the seam
+    const u2 = u * u
+    const u3 = u2 * u
+    const h00 = 2 * u3 - 3 * u2 + 1
+    const h10 = u3 - 2 * u2 + u
+    const h01 = -2 * u3 + 3 * u2
+    const h11 = u3 - u2
+    const ma = slopes[i - 1]!
+    const mb = slopes[i]!
+    for (let k = 0; k < pose.length; k++) pose[k] = h00 * a[k]! + h10 * span * ma[k]! + h01 * b[k]! + h11 * span * mb[k]!
+  } else for (let k = 0; k < pose.length; k++) pose[k] = a[k]! + (b[k]! - a[k]!) * s
   return lids[i - 1]! + (lids[i]! - lids[i - 1]!) * s
 }
 

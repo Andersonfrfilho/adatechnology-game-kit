@@ -89,7 +89,7 @@ export interface EntryOptions {
 
 /**
  * The builders only the cost census builds (`--cost`): too slow to time, built once to be counted. The rest of the fleet at the quality the bench times its three
- * (`BENCH_VEHICLES`).
+ * (`BENCH_VEHICLES`), and the mannequin's anatomy levels.
  */
 export function costOnlyEntries(options: EntryOptions = {}): BenchEntry[] {
   const document = stubDocument()
@@ -99,6 +99,24 @@ export function costOnlyEntries(options: EntryOptions = {}): BenchEntry[] {
   const timed = new Set<string>(BENCH_VEHICLES)
   const keys: string[] = Object.values(fleetGroups).flat()
   const entries = keys.filter((key) => !timed.has(key)).map((key): BenchEntry => ({ id: `vehicles/${key}:lite`, run: () => vehicles.build(key, { quality: 'lite', seed: 7 }) }))
+  // the mannequin's anatomy levels (spec 027): the BodyParts3D bones registered on the body, under the see-through skin, under the muscles (one skinned mesh) or alone.
+  // Counted, not timed (each builds the whole body and its anatomy); the asset is preloaded by the CLI, so the level builds in the run
+  const childPreset = getAgePreset('child')
+  if (!childPreset) throw new Error('shapes-bench: the people catalogue has no child age preset')
+  const mannequinRow = mannequinRowOf(childPreset)
+  for (const id of ['child', 'average_f', 'average_m', 'full_f'] as const) {
+    const body = mannequinRow.find((b) => b.id === id)!
+    const skeleton = pureSkeleton.buildSkeleton(pureSkeleton.bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
+    for (const level of ['skin_translucent', 'muscles', 'skeleton'] as const)
+      entries.push({
+        id: `characters/mannequin:${id}:${level}`,
+        run: () => {
+          const mannequin = createMannequin(skeleton, { THREE })
+          mannequin.setLevel(level)
+          return mannequin.root
+        },
+      })
+  }
   const { filter } = options
   return filter ? entries.filter((e) => e.id.includes(filter)) : entries
 }

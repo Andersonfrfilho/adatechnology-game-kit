@@ -109,6 +109,8 @@ cases.push(['destruction/spall', () => destroyed(({ world, d }) => world.hitPart
 // breach and fracture once more when a mark came to go on a drawn face or nowhere (bugs-rua R34/R35): the marks the old code laid in the air beside a piece are gone
 // (breach 900 -> 899, fracture 1024 -> 1020; with them kept the counts match), and the craters and pits of masonry and concrete are ragged outlines, not discs;
 // in fracture the shadow of a gap is drawn after its rim (`renderOrder` 1.5, the same objects)
+// spall and fracture once more when a pillar, beam or slab drawn rendered came to carry the plaster coat it is drawn with (bugs-rua R34): the blast takes their plaster
+// off first, which the house cuts itself, and knocks fewer units out of what stands by the charge (fracture 1047 -> 985 objects)
 cases.push(['destruction/fracture', () => destroyed(({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }))])
 // the specimens include rural typologies: their pack is registered when the first specimen is drawn (after the houses)
 let rural = false

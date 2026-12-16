@@ -175,6 +175,7 @@ export function installHouseWalls(K: Kernel, shared: Shared): void {
       const look = host && looks.get(host.id);
       if (!host || !look) continue;
       cursor.group = isLotPart(e) ? 'lot' : 'f' + e.floor; cursor.pc = pieceRecord(host.id, host.material, host.role, { floor: host.floor });
+      (shared.ctx.drawnIn ??= new Map()).set(e.id, host.id);
       // a pillar at a jamb has its face on the plane of the wall's end there: 4 mm proud into the opening, so the two never fight for the same pixels
       // (at the wall's own ends it stays as it is: nothing stands out of the wall)
       const alongU = host.aabb[2] - host.aabb[0] >= host.aabb[3] - host.aabb[1], k0 = alongU ? 0 : 1, k1 = alongU ? 2 : 3, box = [...e.aabb];

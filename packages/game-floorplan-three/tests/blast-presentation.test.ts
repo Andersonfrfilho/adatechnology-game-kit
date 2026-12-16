@@ -65,7 +65,9 @@ const BLAST_RADIUS = 6
 // Recorded again when every door opening came to be at least 0.8 m (a person passes): other wall pieces beside the doors, other door frames and leaves
 // Recorded again when the bars across a cut pillar came to hold the plastic moment of the bars left with the weight above (pressed bars limited by buckling over
 // their bared length) and a charge to cut the bars it is big enough for (game-destruction `barsMoment`, `cutBarsByCharge`): other moments on the pillars' hinges
-const RECORDED_BLAST_OUTCOME = '4e78c217c4510edea2f4570313ab3aa9e69d830a'
+// Recorded again when the pillars, beams and slabs drawn rendered came to carry the plaster coat they are drawn with (bugs-rua R34): every part's status and hp
+// is the same but two baseboards (a chip lands on the other one); 31 more spalls of plaster (layer 0) on them, three of them cracked to stage 1, two wall chips fewer
+const RECORDED_BLAST_OUTCOME = '3c7265fc774ed040105f9610ddb898f267db6881'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

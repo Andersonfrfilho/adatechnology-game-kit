@@ -1,5 +1,16 @@
 # @adatechnology/game-destruction-three
 
+## 1.12.10
+
+### Patch Changes
+
+- b634e59: Tiro em metal (folha do portão, poste e tubo de aço, chapa): o furo, a mossa e as faíscas de um tiro tocam uma vez o efeito de impacto em metal do kit (`impact_bodywork`, pelo mapa de eventos `hole`/`dent` da família `metal`): faíscas em risco pelo caminho refletido, clarão e lascas da tinta e do aço, no lugar dos pontinhos genéricos.
+- d14d484: Marcas de tiro no reboco (bugs-rua R34). game-floorplan-three: a peça de alvenaria ou concreto que a casa desenha rebocada (pilar do portão, pilar dentro da parede ou do muro, viga de cinta, chapim, laje) leva no mundo de destruição a mesma camada de reboco das paredes (`brick_wall_plastered`, 2 cm, em todas as faces); o tiro tira o reboco antes de chegar ao concreto, como na parede. O pilar desenhado dentro da parede usa o acabamento da parede em que está (`drawnIn`). game-destruction-three: a cratera do tiro num material que forma cratera (concreto) sob o reboco é desenhada mesmo quando a casa recorta o reboco ela mesma.
+- Updated dependencies [b634e59]
+- Updated dependencies [3553933]
+  - @adatechnology/game-vfx@0.25.3
+  - @adatechnology/game-destruction@0.46.1
+
 ## 1.12.9
 
 ### Patch Changes
