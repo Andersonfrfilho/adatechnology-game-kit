@@ -1,7 +1,7 @@
 import type { DemoSequence, SequenceKey } from './demo-sequences'
 import { boxDistance, createProbe, shellPointsOf } from './obstacle-check'
 import type { Penetration, PlacedObstacle } from './obstacle-check'
-import { plansOf, stepOverReach } from './obstacle-plans'
+import { plansOf, stepOverReach, vaultReach } from './obstacle-plans'
 import type { ObstacleKind } from './obstacle-plans'
 import { solvePlan } from './obstacle-solve'
 import type { Obstacle, Plan } from './obstacle-solve'
@@ -53,8 +53,10 @@ export const OBSTACLE_LIMITS = {
   headClearance: 0.03,
   /** A foot passing over the box is at least this clear of it (every point of the sole, all through the move). */
   footClearance: 0.03,
-  /** The pelvis moves at most this between two keys (at 50 Hz, 2.5 m/s): more is a jump, not a move. */
-  pelvisStep: 0.05,
+  /** The torso (the hips first) passes over the box at least this clear of it, in a move that takes the body over the top. */
+  bodyClearance: 0.03,
+  /** The pelvis' step from one key to the next changes by at most this from the step before (at 50 Hz, 50 m/s^2, five times gravity): more is a jump in its path, not a move. */
+  pelvisKick: 0.02,
 } as const
 
 export type MoveReport = {
@@ -66,10 +68,13 @@ export type MoveReport = {
   readonly clamped: readonly string[]
   /** For a beam: the closest the torso, neck or head comes to it over the move; Infinity for the others. */
   readonly headClearance: number
+  /** The closest the torso, neck or head comes to the box over the move, whatever the box. */
+  readonly bodyClearance: number
   /** The closest any point of a sole comes to the box over the move (negative: inside). */
   readonly footClearance: number
-  /** The longest the pelvis moves between two keys. */
+  /** The longest the pelvis moves between two keys, and the most its step changes from one key to the next. */
   readonly pelvisStep: number
+  readonly pelvisKick: number
 }
 
 export type MoveVerdict = { readonly ok: true } | { readonly ok: false; readonly reason: Localized }
@@ -104,11 +109,14 @@ const measure = (skeleton: Skeleton, plan: Plan, obstacle: Obstacle, times: Floa
   const clamped = new Set<string>()
   let soleOff = 0
   let palmOff = Number.NaN
-  let headClearance = Infinity
+  let bodyClearance = Infinity
   let footClearance = Infinity
   let pelvisStep = 0
+  let pelvisKick = 0
   let lastY = Number.NaN
   let lastZ = Number.NaN
+  let stepY = Number.NaN
+  let stepZ = Number.NaN
   const pelvis = skeleton.index.get('pelvis')! * 3
   const hasBeam = (obstacle.base ?? 0) > 0
   const thickness = skeleton.measures.sections.hand.thickness
@@ -122,6 +130,9 @@ const measure = (skeleton: Skeleton, plan: Plan, obstacle: Obstacle, times: Floa
     const y = posed.position[pelvis + 1]!
     const z = posed.position[pelvis + 2]!
     if (k > 0) pelvisStep = Math.max(pelvisStep, Math.hypot(y - lastY, z - lastZ))
+    if (k > 1) pelvisKick = Math.max(pelvisKick, Math.hypot(y - lastY - stepY, z - lastZ - stepZ))
+    stepY = y - lastY
+    stepZ = z - lastZ
     lastY = y
     lastZ = z
     worst.shell = Math.max(worst.shell, here.shell)
@@ -129,7 +140,7 @@ const measure = (skeleton: Skeleton, plan: Plan, obstacle: Obstacle, times: Floa
     worst.legs = Math.max(worst.legs, here.legs)
     worst.feet = Math.max(worst.feet, here.feet)
     worst.floor = Math.max(worst.floor, here.floor)
-    if (hasBeam) shellPointsOf(skeleton, posed, (x, y, z) => { headClearance = Math.min(headClearance, boxDistance(placed, x, y, z)) })
+    shellPointsOf(skeleton, posed, (x, y, z) => { bodyClearance = Math.min(bodyClearance, boxDistance(placed, x, y, z)) })
     for (const support of plan.supports) {
       if (t < support.from || t > support.to) continue
       if (support.kind === 'foot') soleOff = Math.max(soleOff, Math.abs(lowestSupport(skeleton, posed, support.side) - support.y))
@@ -141,10 +152,10 @@ const measure = (skeleton: Skeleton, plan: Plan, obstacle: Obstacle, times: Floa
       }
     }
   })
-  return { penetration: worst, soleOff, palmOff, clamped: [...clamped], headClearance, footClearance, pelvisStep }
+  return { penetration: worst, soleOff, palmOff, clamped: [...clamped], headClearance: hasBeam ? bodyClearance : Infinity, bodyClearance, footClearance, pelvisStep, pelvisKick }
 }
 
-const verdictOf = (report: MoveReport, hasBeam: boolean): MoveVerdict => {
+const verdictOf = (report: MoveReport, hasBeam: boolean, over: boolean): MoveVerdict => {
   const { penetration: p } = report
   const limit = OBSTACLE_LIMITS.penetration
   if (report.clamped.length > 0) return reasonOf(`it would need ${report.clamped[0]} beyond its range`, `exigiria ${report.clamped[0]} além do limite da articulação`)
@@ -154,18 +165,19 @@ const verdictOf = (report: MoveReport, hasBeam: boolean): MoveVerdict => {
   for (const [key, en, pt] of parts) if (p[key] > limit) return reasonOf(`${en} would go ${cm(p[key])} into the obstacle`, `${pt} entraria ${cm(p[key])} no obstáculo`)
   if (p.floor > limit) return reasonOf(`a foot would go ${cm(p.floor)} under the floor`, `um pé entraria ${cm(p.floor)} no chão`)
   if (report.footClearance < OBSTACLE_LIMITS.footClearance) return reasonOf(`a foot would pass ${cm(report.footClearance)} from the obstacle (it needs ${cm(OBSTACLE_LIMITS.footClearance)})`, `um pé passaria a ${cm(report.footClearance)} do obstáculo (precisa de ${cm(OBSTACLE_LIMITS.footClearance)})`)
-  if (report.pelvisStep > OBSTACLE_LIMITS.pelvisStep) return reasonOf(`its pelvis would jump ${cm(report.pelvisStep)} between two keys`, `a pelve saltaria ${cm(report.pelvisStep)} entre dois quadros`)
+  if (report.pelvisKick > OBSTACLE_LIMITS.pelvisKick) return reasonOf(`its pelvis would jump: its step changes by ${cm(report.pelvisKick)} from one key to the next`, `a pelve saltaria: o passo dela muda ${cm(report.pelvisKick)} de um quadro para o seguinte`)
+  if (over && report.bodyClearance < OBSTACLE_LIMITS.bodyClearance) return reasonOf(`its hips would pass ${cm(report.bodyClearance)} over the top (they need ${cm(OBSTACLE_LIMITS.bodyClearance)})`, `o quadril passaria a ${cm(report.bodyClearance)} do topo (precisa de ${cm(OBSTACLE_LIMITS.bodyClearance)})`)
   if (hasBeam && report.headClearance < OBSTACLE_LIMITS.headClearance) return reasonOf('it is too tall to pass under the beam, even crouched as low as its legs allow', 'é alto demais para passar sob a viga, mesmo agachado o máximo que as pernas permitem')
   return { ok: true }
 }
 
 /** The moves that have a plan (`obstacle-plans.ts`). */
-const PLANNED: readonly ObstacleKind[] = ['step_over', 'crouch_under']
+const PLANNED: readonly ObstacleKind[] = ['step_over', 'crouch_under', 'vault']
 
 const cache = new WeakMap<Skeleton, Map<string, ObstacleMove>>()
 
 /** A move with no poses (the body is told why in its verdict). */
-const unplanned = (kind: ObstacleKind, obstacle: Obstacle): Omit<ObstacleMove, 'verdict'> => ({ kind, obstacle, front: 0, duration: 0, times: new Float64Array(0), poses: [], plan: null, report: { penetration: { shell: 0, arms: 0, legs: 0, feet: 0, floor: 0 }, soleOff: 0, palmOff: Number.NaN, clamped: [], headClearance: Infinity, footClearance: Infinity, pelvisStep: 0 } })
+const unplanned = (kind: ObstacleKind, obstacle: Obstacle): Omit<ObstacleMove, 'verdict'> => ({ kind, obstacle, front: 0, duration: 0, times: new Float64Array(0), poses: [], plan: null, report: { penetration: { shell: 0, arms: 0, legs: 0, feet: 0, floor: 0 }, soleOff: 0, palmOff: Number.NaN, clamped: [], headClearance: Infinity, bodyClearance: Infinity, footClearance: Infinity, pelvisStep: 0, pelvisKick: 0 } })
 
 /** The move `kind` for `skeleton` and `obstacle`: solved, read against the box, with its verdict (the result is kept per body and obstacle). */
 export const obstacleMoveOf = (skeleton: Skeleton, kind: ObstacleKind, obstacle: Obstacle): ObstacleMove => {
@@ -189,6 +201,15 @@ export const obstacleMoveOf = (skeleton: Skeleton, kind: ObstacleKind, obstacle:
       return none
     }
   }
+  if (kind === 'vault') {
+    // a top too near its shoulders to push down on: the body is told how far below them it is
+    const reach = vaultReach(skeleton, obstacle)
+    if (!reach.ok) {
+      const none: ObstacleMove = { ...unplanned(kind, obstacle), verdict: reasonOf(`too short for it: the top is ${cm(reach.below)} below its shoulders, and its hands push the body up over it only from ${cm(reach.needs)} below (half its arm)`, `baixo demais para isso: o topo fica ${cm(reach.below)} abaixo dos ombros, e as mãos só empurram o corpo por cima dele a partir de ${cm(reach.needs)} abaixo (meio braço)`) }
+      perBody.set(id, none)
+      return none
+    }
+  }
   // the plans are tried in order: the first the checks pass is the move; when none does, the body is told why the first fails
   let move: ObstacleMove | null = null
   for (const make of plansOf(skeleton, kind, obstacle)) {
@@ -198,7 +219,7 @@ export const obstacleMoveOf = (skeleton: Skeleton, kind: ObstacleKind, obstacle:
     const poses = Array.from({ length: count }, () => new Float64Array(skeleton.poseSize))
     solvePlan(skeleton, plan, times, poses)
     const report = measure(skeleton, plan, obstacle, times, poses)
-    const tried: ObstacleMove = { kind, obstacle, front: plan.front, duration: plan.duration, times, poses, plan, report, verdict: verdictOf(report, (obstacle.base ?? 0) > 0) }
+    const tried: ObstacleMove = { kind, obstacle, front: plan.front, duration: plan.duration, times, poses, plan, report, verdict: verdictOf(report, (obstacle.base ?? 0) > 0, kind === 'vault') }
     if (!move) move = tried
     if (tried.verdict.ok) {
       move = tried

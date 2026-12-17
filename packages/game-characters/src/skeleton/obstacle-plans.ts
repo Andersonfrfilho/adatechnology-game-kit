@@ -1,7 +1,9 @@
 import { createLegIk, dimsOf, trackOf } from './obstacle-solve'
-import type { Dims, FootPlan, Flight, Obstacle, PelvisPath, Plan, Support, Track } from './obstacle-solve'
+import type { Dims, FootPlan, Flight, HandPlan, Obstacle, PelvisPath, Plan, Support, Track } from './obstacle-solve'
+import { GRAVITY } from './motion'
 import type { Side } from './joints'
 import { shellPointsOf } from './obstacle-check'
+import { palmOfWrist } from './hand-grip'
 import { createPosedSkeleton, lowestSupport, poseSkeleton, poseSlot } from './skeleton'
 import type { Skeleton } from './skeleton'
 
@@ -367,9 +369,311 @@ export const stepOverReach = (skeleton: Skeleton, obstacle: Obstacle): { readonl
   return { ok: lift >= needs, lift, needs }
 }
 
+/** The palm's middle on the top at least this far from the front and back faces, and each hand this far out from its shoulder, metres. */
+const VAULT_HAND_IN = 0.08
+/** The palm's middle at least this far short of the back face (the fingers on the top). */
+const VAULT_FINGERS = 0.06
+/** The arm's stretch at the bottom of the crouch with the hands on the top, a share of its length (shoulder to palm). */
+const VAULT_HAND_ARM = 0.96
+const VAULT_HAND_OUT = 0.02
+/** How far the pelvis sinks for the take-off, as a share of the hip height. */
+const LOAD = 0.14
+/** The hands stay on the top while the shoulder is within this share of the arm's length (shoulder to palm) of the palm: the arm a little short of straight. */
+const VAULT_ARM = 0.97
+/** The share of the arm (shoulder to palm) the top must be below the shoulders, standing: the hands are planted with the elbows bent no further than a right angle, and push the body up from there. */
+const VAULT_PLANT = 0.5
+/** The legs reaching down past the back face stay this far over its edge (the shank's radius and a margin), metres. */
+const LEG_OVER = 0.09
+
+/** Whether a body can plant its hands on a box's top and push up over it (`VAULT_PLANT`): how far below its shoulders the top is, and how far it must be. */
+export const vaultReach = (skeleton: Skeleton, obstacle: Obstacle): { readonly ok: boolean; readonly below: number; readonly needs: number } => {
+  const d = dimsOf(skeleton)
+  const below = d.shoulder - ((obstacle.base ?? 0) + obstacle.height)
+  const needs = VAULT_PLANT * d.arm
+  return { ok: below >= needs, below, needs }
+}
+
+/**
+ * The free choices of a vault: how far behind the front face the pelvis is when the feet leave the floor (`behind`, a share of the hip height: far enough that the knees, coming up, stay off the face), how far
+ * past the back face (and the heel) the ankles land (`beyond`) and how far behind the ankles the pelvis is at the touch-down (`lead`), both shares of the hip height; the share of the body's weight the arms carry
+ * while the hands push (`push`).
+ */
+export type VaultChoice = { readonly behind: number; readonly beyond: number; readonly lead: number; readonly push: number }
+export const VAULT: VaultChoice = { behind: 0.55, beyond: 0.18, lead: 0.06, push: 0.6 }
+export const VAULT_CHOICES: readonly VaultChoice[] = [VAULT]
+
+/** The knee's flexion at the tightest tuck the plans ask of a leg, degrees (its range ends at 135, `joints.json`), and the hip-to-ankle distance it leaves. */
+const TUCK_KNEE_MAX = 128
+const foldOf = (d: Dims): number => Math.sqrt(d.thigh ** 2 + d.shank ** 2 - 2 * d.thigh * d.shank * Math.cos(((180 - TUCK_KNEE_MAX) * Math.PI) / 180))
+
+/**
+ * A vault over a parapet (owner, 2026-12-17), a squat vault: an approach step and the trail foot beside it, both hands planted on the top near its front edge (the arm IK, palms flat), a crouch and a two-footed
+ * take-off. The arms push while the back rounds (the shoulders over the hands, the pelvis upright under them) and the legs fold up in front of the body; the hands let go and the body flies on the ballistic parabola
+ * of `GRAVITY` (as the flights of `motion.ts`), the tucked feet pass between where the hands were over the top, come down past the back face, the legs absorb the landing and the body stands up.
+ * The pelvis' highest point is the top, the feet's clearance, the ankle's height and the tightest fold of the leg (`foldOf`) over one another: with less, a foot cannot be over the top while the hip is behind it.
+ * The forward speed in the flight is the one that lands the ankles `beyond` past the back face.
+ */
+export const vault = (skeleton: Skeleton, obstacle: Obstacle, choice: VaultChoice = VAULT): Plan => {
+  const d = dimsOf(skeleton)
+  const H = d.hip
+  const g = GRAVITY
+  const top = (obstacle.base ?? 0) + obstacle.height
+  const front = d.toe + 0.06 + 0.5 * H
+  const back = front + obstacle.depth
+  const length = d.thigh + d.shank
+  const fold = foldOf(d) + 0.06
+  // the feet: the lead (left) steps up to 6 cm short of the face, the trail comes beside it
+  const ballL = front - (d.toe - d.ball) - 0.06
+  const ballR = ballL - 0.03
+  const T = { stepL: 0.2, landL: 0.6, landR: 0.95, plant: 1.2, load: 1.2, takeoff: 1.4 }
+  const yK = H
+  const zK = front - choice.behind * H
+  const clear = top + FOOT_CLEARANCE + 0.01
+  const apexNeed = clear + d.ankle + fold + 0.03
+  const lead = choice.lead * H
+  const ankleLand = back + d.heel + choice.beyond * H
+  const ballLand = ankleLand + d.ball
+  const yB = d.ankle + Math.sqrt((0.96 * length) ** 2 - lead * lead)
+  const zB = ankleLand - lead
+  const gs = g * (1 - choice.push)
+  // the trunk: the pelvis' own lean by a track, and the back's rounding (`bend`: the lumbar spine 60% of it, the thoracic 40%) by a track before the hands are planted and after they let go, solved while
+  // they are on the top so the arm stays at `VAULT_HAND_ARM` of its length (the shoulders come over the hands as the body rises; the hands let go when even the roundest back cannot keep them)
+  const pTrack: Track = [[0, 0], [T.landL, 5], [T.load, 10], [T.takeoff, 5], [T.takeoff + 0.15, -5]]
+  const pushLean = trackOf(pTrack)
+  const BEND_LOAD = 32
+  const BEND_MAX = 90
+  const spine = (bend: number, lean: number): Record<string, number> => levelHead(lean, Math.min(54, 0.6 * bend), Math.min(36, 0.4 * bend), 0.45)
+  const posed = createPosedSkeleton(skeleton)
+  const pose = new Float64Array(skeleton.poseSize)
+  const pelvisJoint = skeleton.index.get('pelvis')! * 3
+  const shoulderJoint = skeleton.index.get('shoulderL')! * 3
+  // the shoulder over the pelvis by the back's rounding, the pelvis level, every 5 degrees (the skeleton's own kinematics); a lean of the pelvis turns it about the hip line
+  const bendTable = Array.from({ length: BEND_MAX / 5 + 1 }, (_, k) => {
+    pose.fill(0)
+    for (const [name, value] of Object.entries(spine(k * 5, 0))) pose[poseSlot(skeleton, name.split('.')[0]!, name.split('.')[1]!)] = value
+    poseSkeleton(skeleton, pose, posed, false)
+    return [posed.position[shoulderJoint + 2]! - posed.position[pelvisJoint + 2]!, posed.position[shoulderJoint + 1]! - posed.position[pelvisJoint + 1]!] as const
+  })
+  const shoulderOf = (lean: number, bend: number): readonly [number, number] => {
+    const x = Math.min(Math.max(bend, 0), BEND_MAX) / 5
+    const k = Math.min(Math.floor(x), bendTable.length - 2)
+    const u = x - k
+    const ahead = bendTable[k]![0] + (bendTable[k + 1]![0] - bendTable[k]![0]) * u
+    const up = bendTable[k]![1] + (bendTable[k + 1]![1] - bendTable[k]![1]) * u
+    const c = Math.cos((lean * Math.PI) / 180)
+    const sn = Math.sin((lean * Math.PI) / 180)
+    return [ahead * c + up * sn, up * c - ahead * sn]
+  }
+  // the hands: as far onto the top as puts the arm at `VAULT_HAND_ARM` of its length at the bottom of the crouch; a flat hand's wrist is the palm's length behind its middle, and the arm reaches the wrist
+  const zLoad = zK - 0.06
+  const yLoad = (1 - LOAD) * H
+  const palmY = top + d.palm / 2
+  const wristBack = palmOfWrist(skeleton, 'L')
+  const armToWrist = d.arm - wristBack
+  const [loadAhead, loadUp] = shoulderOf(pushLean(T.load), BEND_LOAD)
+  const reachAtLoad = Math.sqrt(Math.max(0, (VAULT_HAND_ARM * armToWrist) ** 2 - (yLoad + loadUp - palmY) ** 2 - VAULT_HAND_OUT ** 2))
+  const palm = { x: d.shoulderX + VAULT_HAND_OUT, y: palmY, z: Math.min(back - VAULT_FINGERS, Math.max(front + VAULT_HAND_IN, zLoad + loadAhead + reachAtLoad + wristBack)) }
+  const stretchOf = (z: number, y: number, lean: number, bend: number): number => {
+    const [ahead, up] = shoulderOf(lean, bend)
+    return Math.hypot(VAULT_HAND_OUT, y + up - palm.y, z + ahead - (palm.z - wristBack))
+  }
+  /** The rounding that keeps the arm at `VAULT_HAND_ARM` of its length for the pelvis at (z, y) leaning `lean` (the stretch falls as the back rounds); clamped to the back's range. */
+  const bendFor = (z: number, y: number, lean: number): number => {
+    const want = VAULT_HAND_ARM * armToWrist
+    if (stretchOf(z, y, lean, 0) <= want) return 0
+    if (stretchOf(z, y, lean, BEND_MAX) >= want) return BEND_MAX
+    let lo = 0
+    let hi = BEND_MAX
+    for (let i = 0; i < 18; i++) {
+      const mid = (lo + hi) / 2
+      if (stretchOf(z, y, lean, mid) > want) lo = mid
+      else hi = mid
+    }
+    return (lo + hi) / 2
+  }
+  // forward: the arms bring the pelvis from `START_SPEED` of the flight's speed to all of it during the push
+  const START_SPEED = 0.4
+  type Flight = { vy: number; vz: number; push: number; vR: number; yR: number; zR: number; flight: number; apex: number }
+  /** The flight for a take-off speed `vy`: the hands let go when the shoulder gets out of their reach (`VAULT_ARM` of the arm), the forward speed lands the ankles where they are planned. */
+  const flightOf = (vy: number): Flight => {
+    let vz = 1.5
+    let f: Flight = { vy, vz, push: 0, vR: vy, yR: yK, zR: zK, flight: 0, apex: 0 }
+    for (let pass = 0; pass < 5; pass++) {
+      let push = 0
+      for (; push < 0.5; push += 0.005) {
+        const y = yK + vy * push - (gs * push * push) / 2
+        const z = zK + START_SPEED * vz * push + ((1 - START_SPEED) * vz * push) / 2
+        if (stretchOf(z, y, pushLean(T.takeoff + push), BEND_MAX) > VAULT_ARM * armToWrist || vy - gs * push < 0.3) break
+      }
+      push = Math.max(push, 0.04)
+      const vR = vy - gs * push
+      const yR = yK + vy * push - (gs * push * push) / 2
+      const flight = (vR + Math.sqrt(vR * vR + 2 * g * (yR - yB))) / g
+      vz = (zB - zK) / (((1 + START_SPEED) / 2) * push + flight)
+      f = { vy, vz, push, vR, yR, zR: zK + ((1 + START_SPEED) / 2) * vz * push, flight, apex: yR + (vR * vR) / (2 * g) }
+    }
+    return f
+  }
+  let low = 0.5
+  let high = 6
+  for (let i = 0; i < 24; i++) {
+    const mid = (low + high) / 2
+    if (flightOf(mid).apex >= apexNeed) high = mid
+    else low = mid
+  }
+  const { vy, vz, push, vR, yR, zR, flight } = flightOf(high)
+  const Tr = T.takeoff + push
+  const touch = Tr + flight
+  const apexT = Tr + vR / g
+  const end = touch + 1.3
+  const air = (t: number, out: Float64Array): void => {
+    const tau = t - T.takeoff
+    if (tau <= push) {
+      out[0] = zK + START_SPEED * vz * tau + ((1 - START_SPEED) * vz * tau * tau) / (2 * push)
+      out[1] = yK + vy * tau - (gs * tau * tau) / 2
+      return
+    }
+    const s = tau - push
+    out[0] = zR + vz * s
+    out[1] = yR + vR * s - (g * s * s) / 2
+  }
+  // the feet in the air, from the pelvis: the legs fold up as the body rises (the ankle as far ahead of the hip as the fold needs), the feet held behind the face until they are over the top; once the heels are
+  // past the back face the legs reach down for the landing, the leg from the hip to the ankle over the back edge while the pelvis is short of it
+  const face = front - (d.toe - d.ball) - 0.03
+  const heelPast = back + 0.03
+  const at = new Float64Array(2)
+  const STEP = 0.02
+  const OPEN_RATE = 8
+  const sample = (down: number) => {
+    const z: [number, number][] = []
+    const sole: [number, number][] = []
+    let opened = 0
+    let past = touch
+    for (let t = T.takeoff + STEP; t < touch - 1e-9; t += STEP) {
+      air(t, at)
+      const [hz, hy] = [at[0]!, at[1]!]
+      const folding = smooth((t - T.takeoff) / 0.16)
+      const reach = down < touch ? smooth((t - down) / (touch - down)) : 0
+      let s = Math.min(clear + 0.01, Math.max(0, hy - (yK + (d.ankle + fold - yK) * folding)))
+      // the ankle as far ahead of the hip as the fold needs for that height; once over the top, the legs kick the feet forward past the back face as far as they reach
+      const vertical = hy - (s + d.ankle)
+      let ahead = Math.sqrt(Math.max(0, fold * fold - vertical * vertical))
+      if (opened > 0) ahead = Math.max(ahead, Math.min(heelPast + d.heel + 0.01 - hz, Math.sqrt(Math.max(0, (0.94 * length) ** 2 - vertical * vertical))))
+      // reaching down: the sole and the ankle go to the landing
+      s = s * (1 - reach)
+      ahead = ahead + (ankleLand - hz - ahead) * reach
+      // never lower than the leg reaches from the hip
+      s = Math.max(s, hy - d.ankle - Math.sqrt(Math.max(0, (0.95 * length) ** 2 - ahead * ahead)))
+      const ankleZ = hz + ahead
+      const toBack = back - hz
+      if (toBack > 0 && ankleZ > back) s = Math.max(s, hy - (hy - (top + LEG_OVER)) * ((ankleZ - hz) / toBack) - d.ankle)
+      opened = Math.max(opened + (opened > 0 ? OPEN_RATE * STEP : 0), Math.max(0, s - (clear - 0.005)) * 10)
+      const ball = Math.min(ankleZ + d.ball, face + opened)
+      if (past === touch && ball - d.ball - d.heel >= heelPast) past = t
+      z.push([t, ball])
+      sole.push([t, s])
+    }
+    return { z, sole, past }
+  }
+  const first = sample(touch)
+  const { z: airZ, sole: airSole } = sample(Math.min(first.past, touch - 0.1))
+  const airFoot = (planted: Track, sole: Track): FootPlan => ({
+    z: [...planted, ...airZ, [touch, ballLand], [end, ballLand]],
+    sole: [...sole, [T.takeoff, 0], ...airSole, [touch, 0], [end, 0]],
+    pitch: [[0, 0], [T.load, 0], [T.takeoff, -35], [touch, 0], [end, 0]],
+    ankle: [[0, 0], [T.takeoff, -20], [T.takeoff + 0.16, 10], [touch - 0.06, 5], [touch, 0], [end, 0]],
+    heelRise: true,
+  })
+  const feet = {
+    L: airFoot([[0, d.ball], [T.stepL, d.ball], [T.landL, ballL], [T.takeoff, ballL]], [[0, 0], [T.stepL, 0], [(T.stepL + T.landL) / 2, 0.06], [T.landL, 0]]),
+    R: airFoot([[0, d.ball], [T.landL, d.ball], [T.landR, ballR], [T.takeoff, ballR]], [[0, 0], [T.landL, 0], [(T.landL + T.landR) / 2, 0.06], [T.landR, 0]]),
+  }
+  const hermite = (p0: number, v0: number, p1: number, span: number, u: number, v1 = 0): number => {
+    const x = Math.min(Math.max(u / span, 0), 1)
+    return (2 * x ** 3 - 3 * x ** 2 + 1) * p0 + (x ** 3 - 2 * x ** 2 + x) * span * v0 + (-2 * x ** 3 + 3 * x ** 2) * p1 + (x ** 3 - x ** 2) * span * v1
+  }
+  // the approach: the pelvis comes forward between the feet as the lead lands (riding down a little), sits back and down over them for the load, and the legs and arms push it from rest into the take-off's speed
+  // (a cubic from rest at the load's bottom to that speed, so it does not change in a key)
+  const ankleL = ballL - d.ball
+  const thrust = T.takeoff - T.load
+  const samples = (from: number, span: number, at: (u: number) => number): (readonly [number, number])[] =>
+    Array.from({ length: Math.ceil(span / STEP) + 1 }, (_, k) => [from + Math.min(k * STEP, span), at(Math.min(k * STEP, span))] as const)
+  const pre = standing(
+    d,
+    [[0, 0], [T.stepL, 0], [T.landL, 0.5 * ankleL], [T.landR, zLoad], ...samples(T.load, thrust, (u) => hermite(zLoad, 0, zK, thrust, u, START_SPEED * vz)), [T.takeoff + 0.05, zK + 0.05 * START_SPEED * vz]],
+    [[0, 0.992 * H], [T.stepL, 0.992 * H], [T.landL, 0.95 * H], [T.landR, 0.93 * H], ...samples(T.load, thrust, (u) => hermite(yLoad, 0, yK, thrust, u, vy)), [T.takeoff + 0.05, yK + 0.05 * vy]],
+    feet,
+  )
+  // the landing: the legs take the pelvis from its speed at the touch-down to rest (down `ABSORB` of the hip height, forward `CARRY`), a cubic from that speed so nothing stops in a key; then it stands up over the feet
+  const vDown = vR - g * flight
+  const ABSORB = 0.2
+  const CARRY = 0.12
+  const bottom = 1 - ABSORB
+  const sink = Math.min(0.35, Math.max(0.12, (3.2 * (yB - bottom * H)) / Math.abs(vDown)))
+  const glide = Math.min(0.45, Math.max(0.15, (3 * CARRY) / vz))
+  const landing = (span: number, at: (u: number) => number, rest: number, settle: number): Track => [
+    ...Array.from({ length: Math.ceil(span / STEP) + 1 }, (_, k) => [touch + Math.min(k * STEP, span), at(Math.min(k * STEP, span))] as const),
+    [touch + settle, rest],
+    [end, rest],
+  ]
+  const post = standing(
+    d,
+    landing(glide, (u) => hermite(zB, vz, zB + CARRY, glide, u), ankleLand - 0.03, 0.95),
+    landing(sink, (u) => hermite(yB, vDown, bottom * H, sink, u), 0.992 * H, sink + 0.75),
+    feet,
+  )
+  const pelvis: PelvisPath = (t, out) => {
+    if (t <= T.takeoff) pre(t, out)
+    else if (t >= touch) post(t, out)
+    else air(t, out)
+  }
+  const handOf = (side: Side): HandPlan => ({ side, x: (side === 'L' ? 1 : -1) * palm.x, z: palm.z, y: top, from: 0.8, to: T.plant, release: Tr, until: Tr + 0.1 })
+  // the trunk: leaning in to the plant, the back rounding over the hands in the push (the pelvis upright for the tuck), straightening in the flight, leaning into the landing
+  const after = Math.max(apexT, Tr + 0.08)
+  const p = trackOf([...pTrack, [after, -5], [touch - 0.05, 25], [touch + 0.22, 25], [end - 0.2, 0], [end, 0]])
+  const at2 = new Float64Array(2)
+  const solvedBend = (t: number): number => {
+    pelvis(t, at2)
+    return bendFor(at2[0]!, at2[1]!, p(t))
+  }
+  const bendAfter = trackOf([[Tr, solvedBend(Tr)], [after, 75], [touch, 25], [touch + 0.22, 32], [end - 0.2, 0], [end, 0]])
+  const bendBefore = trackOf([[0, 0], [T.landL, 14], [T.load, BEND_LOAD]])
+  const BLEND = 0.06
+  const bend = (t: number): number => {
+    if (t < T.plant) return bendBefore(t)
+    if (t > Tr) return bendAfter(t)
+    const solved = solvedBend(t)
+    return t < T.plant + BLEND ? bendBefore(t) + (solved - bendBefore(t)) * smooth((t - T.plant) / BLEND) : solved
+  }
+  const flex = trackOf([[0, 0], [0.3, 25], [0.6, 100], [Tr, 80], [Tr + 0.12, 60], [touch, 45], [touch + 0.3, 30], [end - 0.2, 0], [end, 0]])
+  const out = trackOf([[0, 0], [0.6, 10], [Tr + 0.12, 30], [touch, 30], [end - 0.2, 0], [end, 0]])
+  const elbow = trackOf([[0, 0], [0.6, 20], [Tr + 0.12, 25], [end - 0.2, 0], [end, 0]])
+  const supports: Support[] = [
+    { kind: 'foot', side: 'L', from: 0, to: T.stepL, y: 0, on: 'floor' },
+    { kind: 'foot', side: 'L', from: T.landL + 0.02, to: T.takeoff - 0.02, y: 0, on: 'floor' },
+    { kind: 'foot', side: 'R', from: 0, to: T.landL, y: 0, on: 'floor' },
+    { kind: 'foot', side: 'R', from: T.landR + 0.02, to: T.takeoff - 0.02, y: 0, on: 'floor' },
+    { kind: 'hand', side: 'L', from: T.plant, to: Tr, y: top, on: 'top' },
+    { kind: 'hand', side: 'R', from: T.plant, to: Tr, y: top, on: 'top' },
+    { kind: 'foot', side: 'L', from: touch + 0.02, to: end, y: 0, on: 'floor' },
+    { kind: 'foot', side: 'R', from: touch + 0.02, to: end, y: 0, on: 'floor' },
+  ]
+  return {
+    duration: end,
+    front,
+    labels: labelled([0, 'stand'], [T.stepL, 'approach step'], [T.plant, 'hands planted'], [T.takeoff, 'take-off'], [Tr, 'hands let go'], [apexT, 'over'], [touch, 'lands'], [end - 0.1, 'stand']),
+    angles: (t) => ({ ...spine(bend(t), p(t)), ...both('shoulder.flexion', flex(t)), ...both('shoulder.abduction', out(t)), ...both('elbow.flexion', elbow(t)) }),
+    pelvis,
+    feet,
+    hands: [handOf('L'), handOf('R')],
+    supports,
+    flights: [{ from: Tr, to: touch }],
+  }
+}
+
 /** The plans of a move to try for a body, in order: several for a move whose free choices depend on the body's proportions, one for the others. */
 export const plansOf = (skeleton: Skeleton, kind: ObstacleKind, obstacle: Obstacle): readonly (() => Plan)[] =>
-  kind === 'step_over' ? STEP_OVER_CHOICES.map((choice) => () => stepOver(skeleton, obstacle, choice)) : [() => planOf(skeleton, kind, obstacle)]
+  kind === 'step_over' ? STEP_OVER_CHOICES.map((choice) => () => stepOver(skeleton, obstacle, choice)) : kind === 'vault' ? VAULT_CHOICES.map((choice) => () => vault(skeleton, obstacle, choice)) : [() => planOf(skeleton, kind, obstacle)]
 
 export const planOf = (skeleton: Skeleton, kind: ObstacleKind, obstacle: Obstacle): Plan => {
   switch (kind) {
@@ -377,6 +681,8 @@ export const planOf = (skeleton: Skeleton, kind: ObstacleKind, obstacle: Obstacl
       return stepOver(skeleton, obstacle)
     case 'crouch_under':
       return crouchUnder(skeleton, obstacle)
+    case 'vault':
+      return vault(skeleton, obstacle)
     default:
       throw new Error(`obstacle move ${kind}: not planned yet`)
   }

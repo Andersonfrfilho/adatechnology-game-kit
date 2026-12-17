@@ -33,6 +33,9 @@ export type Flight = {
   readonly speed?: number
 }
 
+/** The gravity of a flight unless it says otherwise, m/s^2: every ballistic phase of the kit's moves (these motions and the obstacle moves' flights) falls by it. */
+export const GRAVITY = 9.81
+
 type Slopes = { readonly takeoffIn: number; readonly touchdownOut: number }
 
 /** The value at `t` of the knots' cubic (flat at every knot but the two of the flight, which take the slopes given: the one into the take-off, the one out of the touch-down). */
@@ -91,7 +94,7 @@ export const shapeMotion = (skeleton: Skeleton, motion: Motion, times: Float64Ar
   if (flight) {
     kA = keyAt(flight.takeoff, false)
     kB = keyAt(flight.touchdown, true)
-    const g = flight.gravity ?? 9.81
+    const g = flight.gravity ?? GRAVITY
     const span = flight.touchdown - flight.takeoff
     const heightA = standing[kA]! - through(motion.drop, flight, none, flight.takeoff) * hip
     const heightB = standing[kB]! - through(motion.drop, flight, none, flight.touchdown) * hip

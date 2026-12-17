@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ANTHROPOMETRY_REFERENCE } from '../src/body/anthropometry'
 import { compileSequence, sampleSequence, standOf } from '../src/skeleton/demo-sequences'
+import { GRAVITY } from '../src/skeleton/motion'
 import { bmiFloorOf, bodyMeasuresOf, buildOfBmi } from '../src/skeleton/measures'
 import type { BodyMeasuresInput } from '../src/skeleton/measures'
 import { boxDistance, createProbe, shellPointsOf } from '../src/skeleton/obstacle-check'
@@ -36,7 +37,19 @@ const skeletonOf = (name: string): Skeleton => {
   return skeleton
 }
 
-type Reading = { readonly pen: Penetration; readonly clamped: string[]; readonly soleOff: number; readonly headGap: number; readonly pelvisStep: number; readonly footGap: number }
+type Reading = {
+  readonly pen: Penetration
+  readonly clamped: string[]
+  readonly soleOff: number
+  readonly palmOff: number
+  readonly hands: number
+  readonly headGap: number
+  readonly pelvisStep: number
+  readonly pelvisKick: number
+  /** The worst miss of the pelvis' vertical acceleration from -g while the body is in the air (m/s^2). */
+  readonly flightMiss: number
+  readonly footGap: number
+}
 /** Poses every key of a move and reads it against the box, independently of the move's own report. */
 const read = (skeleton: Skeleton, move: ObstacleMove): Reading => {
   const probe = createProbe(skeleton)
@@ -50,7 +63,12 @@ const read = (skeleton: Skeleton, move: ObstacleMove): Reading => {
   let headGap = Infinity
   let footGap = Infinity
   let pelvisStep = 0
-  let last: readonly [number, number] | null = null
+  let pelvisKick = 0
+  let palmOff = 0
+  let flightMiss = 0
+  const hands = new Set<string>()
+  const thickness = skeleton.measures.sections.hand.thickness
+  const track: (readonly [number, number])[] = []
   move.times.forEach((t, k) => {
     poseSkeleton(skeleton, move.poses[k]!, posed, false)
     for (const name of clampedNames(skeleton, posed)) clamped.add(name)
@@ -60,12 +78,31 @@ const read = (skeleton: Skeleton, move: ObstacleMove): Reading => {
     shellPointsOf(skeleton, posed, (x, y, z) => {
       headGap = Math.min(headGap, boxDistance(placed, x, y, z))
     })
-    for (const support of move.plan!.supports) if (support.kind === 'foot' && t >= support.from && t <= support.to) soleOff = Math.max(soleOff, Math.abs(lowestSupport(skeleton, posed, support.side) - support.y))
-    const now: readonly [number, number] = [posed.position[pelvis * 3 + 1]!, posed.position[pelvis * 3 + 2]!]
-    if (last) pelvisStep = Math.max(pelvisStep, Math.hypot(now[0] - last[0], now[1] - last[1]))
-    last = now
+    for (const support of move.plan!.supports) {
+      if (t < support.from || t > support.to) continue
+      if (support.kind === 'foot') soleOff = Math.max(soleOff, Math.abs(lowestSupport(skeleton, posed, support.side) - support.y))
+      else {
+        // the palm: midway between the wrist and the middle knuckle, half the hand's thickness under them
+        const w = skeleton.index.get(`wrist${support.side}`)! * 3
+        const m = skeleton.index.get(`middleMCP${support.side}`)! * 3
+        palmOff = Math.max(palmOff, Math.abs((posed.position[w + 1]! + posed.position[m + 1]!) / 2 - thickness / 2 - support.y))
+        hands.add(support.side)
+      }
+    }
+    track.push([posed.position[pelvis * 3 + 1]!, posed.position[pelvis * 3 + 2]!])
   })
-  return { pen, clamped: [...clamped], soleOff, headGap, pelvisStep, footGap }
+  const dt = move.times[1]! - move.times[0]!
+  for (let k = 1; k < track.length; k++) {
+    const [y, z] = track[k]!
+    const [y1, z1] = track[k - 1]!
+    pelvisStep = Math.max(pelvisStep, Math.hypot(y - y1, z - z1))
+    if (k < 2) continue
+    const [y2, z2] = track[k - 2]!
+    pelvisKick = Math.max(pelvisKick, Math.hypot(y - 2 * y1 + y2, z - 2 * z1 + z2))
+    const inAir = move.plan!.flights.some((flight) => move.times[k - 2]! >= flight.from && move.times[k]! <= flight.to)
+    if (inAir) flightMiss = Math.max(flightMiss, Math.abs((y - 2 * y1 + y2) / (dt * dt) + GRAVITY))
+  }
+  return { pen, clamped: [...clamped], soleOff, palmOff, hands: hands.size, headGap, pelvisStep, pelvisKick, flightMiss, footGap }
 }
 
 describe('the obstacle presets of the room', () => {
@@ -91,14 +128,16 @@ describe('the obstacle presets of the room', () => {
 })
 
 /** Who is told a move is beyond it, and the words its reason starts with (both measured: see the reports of the moves). */
-const REFUSED: Readonly<Record<'crouch_under' | 'step_over', Readonly<Record<string, string>>>> = {
+const REFUSED: Readonly<Record<'crouch_under' | 'step_over' | 'vault', Readonly<Record<string, string>>>> = {
   // its head reaches the beam's underside even as low as its legs fold
   crouch_under: { tall_m: 'it is too tall' },
   // the box's top is at 70% of its hip height: no posture of its leg inside the ranges lifts a foot over it in a step
   step_over: { child: 'too short for it' },
+  // the parapet's top is 3.4 cm below its shoulders: its hands push the body up over it only from half an arm (18.8 cm) below
+  vault: { child: 'too short for it' },
 }
 
-describe.each(['crouch_under', 'step_over'] as const)('%s: every body of the grid does it inside the targets, or is told why it cannot', (kind) => {
+describe.each(['crouch_under', 'step_over', 'vault'] as const)('%s: every body of the grid does it inside the targets, or is told why it cannot', (kind) => {
   const preset = presetOf(kind)
   it.each(BODIES.map(([name]) => name))('%s', (name) => {
     const skeleton = skeletonOf(name)
@@ -123,8 +162,17 @@ describe.each(['crouch_under', 'step_over'] as const)('%s: every body of the gri
     expect(reading.pen.feet).toBeLessThanOrEqual(limit)
     expect(reading.pen.floor).toBeLessThanOrEqual(limit)
     expect(reading.soleOff).toBeLessThanOrEqual(OBSTACLE_LIMITS.contact)
-    // the pelvis never jumps: at 50 Hz a step of 5 cm is 2.5 m/s
-    expect(reading.pelvisStep).toBeLessThanOrEqual(OBSTACLE_LIMITS.pelvisStep)
+    // the pelvis never jumps: its step changes by at most 2 cm from one key to the next (50 m/s^2); a move on the feet also keeps its speed under 2.5 m/s (5 cm a key)
+    expect(reading.pelvisKick).toBeLessThanOrEqual(OBSTACLE_LIMITS.pelvisKick)
+    if (kind !== 'vault') expect(reading.pelvisStep).toBeLessThanOrEqual(0.05)
+    if (kind === 'vault') {
+      // one or two hands planted on the top, the palm on it; the hips (every point of the body's shell) clear the top; in the air the pelvis falls at g
+      expect(reading.hands).toBeGreaterThanOrEqual(1)
+      expect(reading.palmOff).toBeLessThanOrEqual(OBSTACLE_LIMITS.handContact)
+      expect(reading.headGap).toBeGreaterThanOrEqual(OBSTACLE_LIMITS.bodyClearance)
+      expect(move.plan!.flights.length).toBeGreaterThan(0)
+      expect(reading.flightMiss).toBeLessThan(0.5)
+    }
     if (kind === 'crouch_under') expect(reading.headGap).toBeGreaterThanOrEqual(OBSTACLE_LIMITS.headClearance - 1e-6)
     // a foot that passes over the box is clear of it by the target all the way
     expect(reading.footGap).toBeGreaterThanOrEqual(OBSTACLE_LIMITS.footClearance)
@@ -148,9 +196,9 @@ describe('crouch_under: who fits under the beam at 1.1 m', () => {
   })
 })
 
-describe('vault and mantle', () => {
-  it.each([['vault'], ['mantle']] as const)('%s is not built yet: the body is told so and no animation is made up', (kind) => {
-    const move = obstacleMoveOf(skeletonOf('average_m'), kind, presetOf(kind).obstacle!)
+describe('mantle', () => {
+  it('is not built yet: the body is told so and no animation is made up', () => {
+    const move = obstacleMoveOf(skeletonOf('average_m'), 'mantle', presetOf('mantle').obstacle!)
     expect(move.verdict.ok).toBe(false)
     expect(move.poses).toHaveLength(0)
   })

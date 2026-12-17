@@ -132,9 +132,9 @@ const angleOf = (skeleton: Skeleton, joint: string, axis: string): Angle => {
 
 /** The palm turned down, fingers forward (`HandPose` axes: x along the fingers, y the back of the hand, z across): the same for both hands. */
 const PALM_DOWN: readonly [number, number, number, number] = (() => {
-  // columns x = (0, 0, 1), y = (0, 1, 0), z = x cross y = (-1, 0, 0): a quarter turn about y
+  // columns x = (0, 0, 1), y = (0, 1, 0), z = x cross y = (-1, 0, 0): a quarter turn about y, clockwise seen from above (+90 would point the fingers back, which no arm reaches)
   const h = Math.SQRT1_2
-  return [0, h, 0, h]
+  return [0, -h, 0, h]
 })()
 
 /**
@@ -154,6 +154,9 @@ export type LegIk = {
 const CONE = 0.999
 /** A leg that is this close to its target (metres) is on it: no other start is tried. */
 const MISS_OK = 1e-4
+/** A palm on a surface this close to its place (metres) is on it; one further gets the arm's descent run again up to `ARM_RETRIES` times. */
+const ARM_OK = 0.002
+const ARM_RETRIES = 4
 /** How far inside its dorsiflexion range (degrees) the ankle is held when the heel lifts for it. */
 const HEEL_MARGIN = 1
 
@@ -510,7 +513,9 @@ export const solvePlan = (skeleton: Skeleton, plan: Plan, times: Float64Array, p
       }
       norm = Math.sqrt(norm)
       for (let c = 0; c < 4; c++) targetQuaternion[c] = mixed[c]! / norm
-      const reach = ik.solve(pose, wristPosition, targetQuaternion)
+      let reach = ik.solve(pose, wristPosition, targetQuaternion)
+      // a palm that has just come down may need the descent to go on from where it stopped (each solve starts from the last one)
+      for (let again = 0; again < ARM_RETRIES && weight >= 1 && reach.positionError > ARM_OK; again++) reach = ik.solve(pose, wristPosition, targetQuaternion)
       if (weight >= 1) out.armMiss = Math.max(out.armMiss, reach.positionError)
     }
   })
