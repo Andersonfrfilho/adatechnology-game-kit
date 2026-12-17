@@ -1,5 +1,6 @@
 import type * as THREE_NS from 'three'
 import type { Vec3 } from '@adatechnology/game-destruction'
+import type { LumpCast } from '@adatechnology/game-contracts'
 
 import { hashString } from './math'
 import { lumpFaces, lumpTriangles } from './rebar-lump'
@@ -21,6 +22,8 @@ export interface RebarLump {
   readonly rotation: readonly [number, number, number, number]
   readonly block?: number
   readonly bar?: readonly [Vec3, Vec3]
+  /** The faces of the lump that are the member's own, as cast (`LumpCast`, the lump's frame): the rest of it is cracks. */
+  readonly cast?: LumpCast
   /**
    * The broken solid of the lump as triangles (flat positions, metres, in its own frame round `center`), given back by `takeLumps`: the lump that comes down with its
    * cage is drawn with the faces it had on the bar, never built again another way (CLAUDE.md §17).
@@ -120,7 +123,7 @@ export class RebarCages {
       const frame = new this.THREE.Matrix4().compose(this.mid, this.q, this.scale.set(1, 1, 1))
       const toLump = frame.clone().invert()
       const bar = lump.bar?.map((end) => p.set(end[0], end[1], end[2]).applyMatrix4(toLump).toArray() as Vec3) as [Vec3, Vec3] | undefined
-      const solid = lumpTriangles(lumpFaces(lump.size, bar, this.radius, hashString(`${part}|lump|${lump.block ?? i}`), look.grain))
+      const solid = lumpTriangles(lumpFaces(lump.size, bar, this.radius, hashString(`${part}|lump|${lump.block ?? i}`), look.grain, lump.cast))
       frame.premultiply(toParent)
       for (let v = 0; v < solid.length; v += 3) positions.push(...p.set(solid[v]!, solid[v + 1]!, solid[v + 2]!).applyMatrix4(frame).toArray())
       frames.push({ matrix: frame, size: [...lump.size], solid })

@@ -53,7 +53,7 @@ import type {
   BallisticExtras, ExplosionJob, SweepProbe, CarryHands,
 } from './types'
 import { bodyImpulse, chargeFireball, DEFAULT_BLAST_IMPULSE, fireballDose, fuelFireball, ignitionChance, ignitionDose, resolveIgnitionRules, sideOnOverpressure, sparkTargetFactor } from '@adatechnology/game-contracts'
-import type { Fireball, ProxyBox } from '@adatechnology/game-contracts'
+import type { Fireball, LumpCast, ProxyBox } from '@adatechnology/game-contracts'
 
 /** Hit points removed per joule (before the material's `damageScale`). */
 /** Metres: a ductile part this thin or thinner dishes around a bullet hole. */
@@ -5144,7 +5144,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     let bars = straight
     // the lumps on the bars go where the bars are drawn: bowed by the charge, and bent by the overload as each piece of bar is (`bendBar`)
     const { c, q } = partXf(o, p)
-    const lumps = clingingLumps(p, all, r.diameter, mover, bend).map((l) => ({ center: toWorld(c, q, l.center), size: l.size, rotation: quat.mul(q, l.turn), block: l.index, bar: [toWorld(c, q, l.bar[0]), toWorld(c, q, l.bar[1])] as [Vec3, Vec3] }))
+    const lumps = clingingLumps(p, all, r.diameter, mover, bend).map((l) => ({ center: toWorld(c, q, l.center), size: l.size, rotation: quat.mul(q, l.turn), block: l.index, bar: [toWorld(c, q, l.bar[0]), toWorld(c, q, l.bar[1])] as [Vec3, Vec3], ...(l.cast ? { cast: l.cast } : {}) }))
     if (bow > 0) bars = bars.flatMap((bar, i) => bendBar(bar, p.thin, bow * BAR_BOW, i))
     // a member's stirrups show where its concrete went, around the bars they hold
     const stirrups = memberStirrups(p.dims, undefined, p.spec.structure?.role, ringOf(p))
@@ -5215,14 +5215,17 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    */
   const clingingLumps = (
     p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number, mover: ReturnType<typeof barMover>, bend?: (x: Vec3) => Vec3, apart?: (index: number) => boolean,
-  ): Array<{ index: number; cells: number[]; center: Vec3; size: Vec3; bar: [Vec3, Vec3]; turn: Quat }> => {
+  ): Array<{ index: number; cells: number[]; center: Vec3; size: Vec3; bar: [Vec3, Vec3]; turn: Quat; cast?: LumpCast }> => {
     const clinging = p.rt.clinging
     if (!clinging?.length) return []
     const pieces = p.rt.clingingPiece ?? []
     const grid = gridOf(p)
     const along = alongOf(p)
     const ring = ringOf(p)
-    const out: Array<{ index: number; center: Vec3; size: Vec3; bar: number; piece: number; shift: Vec3; on: [Vec3, Vec3]; turn: Quat }> = []
+    const out: Array<{ index: number; center: Vec3; size: Vec3; bar: number; piece: number; shift: Vec3; on: [Vec3, Vec3]; turn: Quat; cast?: LumpCast }> = []
+    // the faces of the member: the outer sides of its outer blocks
+    const extent = { lo: [Infinity, Infinity, Infinity] as Vec3, hi: [-Infinity, -Infinity, -Infinity] as Vec3 }
+    for (const c of grid) for (const k of [0, 1, 2]) [extent.lo[k], extent.hi[k]] = [Math.min(extent.lo[k]!, c.center[k]! - c.size[k]! / 2), Math.max(extent.hi[k]!, c.center[k]! + c.size[k]! / 2)]
     for (const [n, index] of clinging.entries()) {
       const cell = grid[index]
       const bar = cell ? all.findIndex((b) => clipBarsToVolume(belowCut(p, [b]), cell.center, cell.size).length > 0) : -1
@@ -5238,15 +5241,27 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       // only its ends along the bar: the lumps of the next bars lie across the wall turned a bay round from it, no face of theirs on its planes (CLAUDE.md §13). The blocks are a device of the world: a
       // block's side a few mm from the bar is no crack, and the square across the axes that fit in the round wherever round it the bar was left it 2.5 to 9 mm of cover.
       let radial = quat.identity()
+      let cast: LumpCast | undefined
       if (ring && along === 1) {
         const r = Math.max(offAxis(on), 1e-9)
         radial = quat.fromAxisAngle([0, 1, 0], Math.atan2(-on[2]!, on[0]!))
-        const lo = Math.min(ring.inner + LUMP_INSET - r, -diameter / 2), hi = Math.max(ring.outer - LUMP_INSET - r, diameter / 2)
+        const hi = Math.max(ring.outer - LUMP_INSET - r, diameter / 2)
         const cover = Math.min(r - ring.inner, ring.outer - r)
         const half = Math.max(Math.min(cover, Math.sqrt(Math.max(ring.outer ** 2 - (r + hi) ** 2, 0))) - LUMP_INSET, diameter / 2 + LUMP_INSET)
+        // the inner face is hollow: the box reaches it at the lump's sides, where it comes nearest the axis
+        const lo = Math.min(Math.sqrt(Math.max((ring.inner + LUMP_INSET) ** 2 - half ** 2, 0)) - r, -diameter / 2)
         const mid = r + (lo + hi) / 2
         center = [(on[0]! / r) * mid, cell.center[1]!, (on[2]! / r) * mid]
         size = [hi - lo, size[1], 2 * half]
+        cast = { tube: { axis: [-mid, 0, 0], way: [0, 1, 0], inner: ring.inner + LUMP_INSET, outer: ring.outer - LUMP_INSET } }
+      } else {
+        // the sides of its block on a face of the member, across the bar: the member's own faces, as cast
+        const way = barAxis(all[bar]!)
+        const sides = [0, 1, 2].filter((k) => k !== way).flatMap((k) => [
+          ...(Math.abs(cell.center[k]! - cell.size[k]! / 2 - extent.lo[k]!) <= 1e-6 ? [[k === 0 ? -1 : 0, k === 1 ? -1 : 0, k === 2 ? -1 : 0] as Vec3] : []),
+          ...(Math.abs(cell.center[k]! + cell.size[k]! / 2 - extent.hi[k]!) <= 1e-6 ? [[k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0] as Vec3] : []),
+        ])
+        cast = sides.length > 0 ? { sides } : undefined
       }
       const moved = mover.move(on)
       const shift = vec.sub(bend ? bend(moved) : moved, on)
@@ -5254,7 +5269,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const curl = mover.turn(on)
       const turn = quat.mul(curl, radial)
       const at = (x: Vec3): Vec3 => vec.add(vec.add(on, shift), rotateVec(curl, vec.sub(x, on)))
-      out.push({ index, center: at(center), size, bar, piece: pieces[n] ?? -1 - n, shift, on: [at(piece[0]), at(piece[1])], turn })
+      out.push({ index, center: at(center), size, bar, piece: pieces[n] ?? -1 - n, shift, on: [at(piece[0]), at(piece[1])], turn, ...(cast ? { cast } : {}) })
     }
     // the blocks of a piece on one bar, side by side along it and moved alike, are one lump
     const joined = out.map((_, n) => n)
@@ -5262,22 +5277,29 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     out.forEach((a, n) => {
       const ca = grid[a.index]!
       out.forEach((b, k) => {
-        if (k <= n || a.piece !== b.piece || a.bar !== b.bar || vec.distance(a.shift, b.shift) > 1e-9 || (apart && apart(a.index) !== apart(b.index))) return
+        if (k <= n || a.bar !== b.bar || vec.distance(a.shift, b.shift) > 1e-9 || (apart && apart(a.index) !== apart(b.index))) return
+        // a tube's lumps are laid round their bar, not in their blocks: two blocks the bar runs between, at one height, are the one lump of concrete round it there,
+        // whatever blow broke them out
+        const way = barAxis(all[a.bar]!)
+        if (ring && along === 1 && Math.abs(a.center[way]! - b.center[way]!) < (a.size[way]! + b.size[way]!) / 2 - 1e-6) {
+          joined[root(k)] = root(n)
+          return
+        }
+        if (a.piece !== b.piece) return
         const cb = grid[b.index]!
         // side by side along the bar they are on, which runs along the member (a pillar's, a wall's upright) or across it (a wall's or a slab's cross bar)
-        const way = barAxis(all[a.bar]!)
         const touch = [0, 1, 2].every((ax) => (ax === way ? Math.abs(Math.abs(ca.center[ax]! - cb.center[ax]!) - (ca.size[ax]! + cb.size[ax]!) / 2) <= 1e-6 : Math.abs(ca.center[ax]! - cb.center[ax]!) <= 1e-6))
         if (touch) joined[root(k)] = root(n)
       })
     })
-    const lumps = new Map<number, { index: number; cells: number[]; lo: Vec3; hi: Vec3; bar: Vec3[]; way: number; turn: Quat }>()
+    const lumps = new Map<number, { index: number; cells: number[]; lo: Vec3; hi: Vec3; bar: Vec3[]; way: number; turn: Quat; cast?: LumpCast }>()
     // the box round them all is taken in the lump's own axes (`turn`: a tube's lump lies across the wall), where each block's box is
     out.forEach((l, n) => {
       const turn = lumps.get(root(n))?.turn ?? l.turn
       const mid = rotateVec(quat.conjugate(turn), l.center)
       const lo = vec.madd(mid, l.size, -0.5), hi = vec.madd(mid, l.size, 0.5)
       const lump = lumps.get(root(n))
-      if (!lump) lumps.set(root(n), { index: l.index, cells: [l.index], lo, hi, bar: [...l.on], way: barAxis(all[l.bar]!), turn })
+      if (!lump) lumps.set(root(n), { index: l.index, cells: [l.index], lo, hi, bar: [...l.on], way: barAxis(all[l.bar]!), turn, ...(l.cast ? { cast: l.cast } : {}) })
       else {
         lump.cells.push(l.index)
         lump.bar.push(...l.on)
@@ -5289,7 +5311,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const by = [...points].sort((a, b) => a[way]! - b[way]!)
       return [by[0]!, by[by.length - 1]!]
     }
-    return [...lumps.values()].map(({ index, cells, lo, hi, bar, way, turn }) => ({ index, cells, center: rotateVec(turn, vec.scale(vec.add(lo, hi), 0.5)), size: vec.sub(hi, lo), bar: ends(bar, way), turn }))
+    return [...lumps.values()].map(({ index, cells, lo, hi, bar, way, turn, cast }) => ({ index, cells, center: rotateVec(turn, vec.scale(vec.add(lo, hi), 0.5)), size: vec.sub(hi, lo), bar: ends(bar, way), turn, ...(cast ? { cast } : {}) }))
   }
 
   /**

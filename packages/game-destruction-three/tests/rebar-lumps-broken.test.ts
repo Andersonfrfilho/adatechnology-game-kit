@@ -7,14 +7,17 @@ import { describe, expect, it } from 'vitest'
 import { RebarCages } from '../src/rebar'
 
 /**
- * The lumps of concrete a bar still grips are drawn as what they are: pieces broken out of the member, their faces cracks that ran round the coarse aggregate, not the
- * cut faces of the blocks the world counts them in (the room's 30 rifle rounds drew square windows of equal boxes round the hole).
+ * The lumps of concrete a bar still grips are drawn as what they are: pieces broken out of the member, not the cut faces of the blocks the world counts them in (the
+ * room's 30 rifle rounds drew square windows of equal boxes round the hole). A lump is bounded by the member's own faces where it lies on them and by cracks: across the
+ * bar (fib Model Code 2010, 7.6.4.4) and splitting along it (Tepfers 1979).
  *
- * The limit. Concrete is isotropic: the blocks are a device of the simulation, and a crack has no reason to run along them. For edges pointing every way alike, the share
- * within α of one of three axes is 3(1 − cos α) (the two caps of half-angle α round each axis, over the sphere): 1.1 % for α = 5°. A lump is a convex piece of the box of
- * its blocks, its faces broken off each side of the box and tilted from it by up to one grain over the lump's width (the concrete's `aggregate`), so the edges between two faces
- * of neighbouring sides lean to the box's axes; the bound is three times the share of no preferred way, 3.4 % (the lumps of these runs: 0.9 to 2.4 %). A box, the old
- * drawing, has every edge on an axis (100 %).
+ * The limit, on the edges of the cracks. Concrete is isotropic: the blocks are a device of the simulation, and a crack has no reason to run along them. For edges pointing
+ * every way alike, the share within α of one of three axes is 3(1 − cos α) (the two caps of half-angle α round each axis, over the sphere): 1.1 % for α = 5°; the bound is
+ * three times that, 3.4 %. A box, the old drawing, has every edge on an axis (100 %).
+ *
+ * The edges on the member's own faces (`cast`) are not counted: they are the shape the pole was cast with, not cracks. The pole is a tube spun round its axis, and the bars
+ * run along it, so its outer and inner faces are cylinders whose generatrices run along the bar: drawn as chords, the edges between two chords lie on the round and run
+ * along the bar, and the trace of a crack on the round lies on it. Leaving them in would ask the casting to be cracked.
  */
 const ALIGNED = (5 * Math.PI) / 180
 const LIMIT = 3 * 3 * (1 - Math.cos(ALIGNED))
@@ -67,6 +70,18 @@ const footCharges = (): Expose[] => {
   return lastExposes(events)
 }
 
+type Lump = NonNullable<Expose['lumps']>[number]
+/** Whether the point `p` (the lump's frame) lies on a face of the member the lump was cast with (`cast`): a side of its box on a face of the member, or the tube's round. */
+const onCast = (lump: Lump, p: THREE.Vector3): boolean => {
+  const sides = (lump.cast?.sides ?? []).some((s) => Math.abs(p.dot(new THREE.Vector3(...s)) - Math.abs(new THREE.Vector3(...s).dot(new THREE.Vector3(...lump.size))) / 2) < 1e-6)
+  const tube = lump.cast?.tube
+  if (!tube) return sides
+  const way = new THREE.Vector3(...tube.way).normalize()
+  const off = p.clone().sub(new THREE.Vector3(...tube.axis))
+  const r = off.sub(way.multiplyScalar(off.dot(way))).length()
+  // the chords keep within 0.1 mm of the round (`ROUND_SAG`)
+  return sides || Math.abs(r - tube.outer) < 2e-4 || Math.abs(r - tube.inner) < 2e-4
+}
 /** Each lump of `e` drawn as the renderer draws it, one cage of its own, and the feature edges of its drawing (two faces meeting at more than 1°) in the lump's own axes. */
 const drawnEdges = (e: Expose): Array<{ lump: number; dirs: THREE.Vector3[]; root: THREE.Scene }> => {
   const out: Array<{ lump: number; dirs: THREE.Vector3[]; root: THREE.Scene }> = []
@@ -76,6 +91,7 @@ const drawnEdges = (e: Expose): Array<{ lump: number; dirs: THREE.Vector3[]; roo
     const cages = new RebarCages(THREE, scene)
     cages.set(`pole|${e.part}`, e.bars, undefined, [lump], look)
     const toLump = new THREE.Quaternion(...lump.rotation).invert()
+    const frame = new THREE.Matrix4().compose(new THREE.Vector3(...lump.center), new THREE.Quaternion(...lump.rotation), new THREE.Vector3(1, 1, 1)).invert()
     const dirs: THREE.Vector3[] = []
     for (const mesh of cages.lumpMeshes()) {
       const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry
@@ -107,6 +123,7 @@ const drawnEdges = (e: Expose): Array<{ lump: number; dirs: THREE.Vector3[]; roo
           if (n1 && n0!.dot(n1) > Math.cos((1 * Math.PI) / 180)) continue
           const d = new THREE.Vector3().subVectors(edge.b, edge.a)
           if (d.length() < 1e-5) continue
+          if (onCast(lump, edge.a.clone().applyMatrix4(frame)) && onCast(lump, edge.b.clone().applyMatrix4(frame))) continue
           dirs.push(d.normalize().applyQuaternion(toLump))
         }
       }
@@ -128,6 +145,11 @@ describe('the lumps on the bars are broken pieces, not the boxes of their blocks
   it.each(cases)('%s: their edges keep off the axes of the blocks', (_name, exposes) => {
     const drawn = exposes.flatMap(drawnEdges)
     expect(drawn.length, 'no lump on the bars').toBeGreaterThan(0)
+    // the faces it leaves out are the pole's: its outer and inner round (radius 0.208 m, wall 5 cm), drawn 2 mm in (`LUMP_INSET`)
+    for (const lump of exposes.flatMap((e) => e.lumps ?? [])) {
+      expect(lump.cast?.tube?.outer).toBeCloseTo(0.208 - 0.002, 6)
+      expect(lump.cast?.tube?.inner).toBeCloseTo(0.158 + 0.002, 6)
+    }
     const dirs = drawn.flatMap((d) => d.dirs)
     expect(alignedShare(dirs), `${dirs.length} edges of ${drawn.length} lumps`).toBeLessThan(LIMIT)
   }, 120_000)
