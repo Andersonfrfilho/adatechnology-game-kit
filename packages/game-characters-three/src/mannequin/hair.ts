@@ -115,20 +115,14 @@ const SAG_IGNORED = SCALP_GAP - MIN_CLEAR - SAG_MARGIN
 /** A vertex pair of the shell's grid before it is drawn: the azimuth and height of the skull under it, the normal there, the thickness, the points of the outer and the inner shell, whether each still follows the skull (the hanging part does not) and how far it is raised off it. */
 type Cell = { readonly y: number; readonly n: V3; readonly thick: number; readonly o: [number, number, number]; readonly i: [number, number, number]; onOuter: boolean; onInner: boolean; raise: number }
 
-/**
- * The ring of the head surface at height y (interpolated between the drawn rings; over the top ring, the crown closes as an ellipse to the top of the head), with the drawn
- * outline when the rings carry one: the head draws its skin through outlines (the cheeks, the temples and the brow faired over its sections, head.ts `drawnRings`), up to 3 mm
- * outside the section's superellipse at the temple, and a shell laid on the superellipse went under the skin there (tests/mannequin-hair-skull.test.ts).
- */
+/** The ring of the head surface at height y (interpolated between the drawn rings; over the top ring, the crown closes as an ellipse to the top of the head). */
 const ringAtOf = (rings: readonly Ring[], top: number) => {
   const first = rings[0]!
   return (y: number): Ring => {
     if (y >= first.y) {
       const t = Math.min(1, (y - first.y) / Math.max(1e-6, top - first.y))
       const k = Math.sqrt(Math.max(0, 1 - t * t))
-      const cx = first.cx ?? 0
-      const cz = first.cz ?? 0
-      return { ...first, y, breadth: first.breadth * k, depth: first.depth * k, outline: first.outline?.map(([x, z]): [number, number] => [cx + (x - cx) * k, cz + (z - cz) * k]) }
+      return { ...first, y, breadth: first.breadth * k, depth: first.depth * k }
     }
     let i = 0
     while (i < rings.length - 2 && rings[i + 1]!.y > y) i++
@@ -142,39 +136,8 @@ const ringAtOf = (rings: readonly Ring[], top: number) => {
       depth: mix(a.depth, b.depth),
       cz: mix(a.cz ?? 0, b.cz ?? 0),
       frontPower: mix(a.frontPower ?? 2, b.frontPower ?? 2),
-      outline: a.outline && b.outline ? a.outline.map(([x, z], k): [number, number] => [mix(x, b.outline![k]![0]), mix(z, b.outline![k]![1])]) : undefined,
     }
   }
-}
-
-/**
- * The point of the head surface at the section's angle `a` (`ringPoint`): along the line from the ring's centre through the section's point, out to the drawn outline when there
- * is one (its outermost crossing) and never inside the section itself, which the hanging hair's skull and the head's own checks keep the hair out of (hair-gravity.ts, `insideHead`).
- */
-const surfacePoint = (r: Ring, a: number): [number, number] => {
-  const [px, pz] = ringPoint(r, a)
-  const outline = r.outline
-  if (!outline) return [px, pz]
-  const cx = r.cx ?? 0
-  const cz = r.cz ?? 0
-  const length = Math.hypot(px - cx, pz - cz)
-  if (length < 1e-9) return [px, pz]
-  const ux = (px - cx) / length
-  const uz = (pz - cz) / length
-  let far = -Infinity
-  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
-    const [xi, zi] = outline[i]!
-    const [xj, zj] = outline[j]!
-    const ex = xj - xi
-    const ez = zj - zi
-    const det = ux * -ez + uz * ex
-    if (Math.abs(det) < 1e-12) continue
-    // centre + t u = p_i + s e
-    const t = ((xi - cx) * -ez + (zi - cz) * ex) / det
-    const s = (ux * (zi - cz) - uz * (xi - cx)) / det
-    if (s >= 0 && s <= 1 && t > far) far = t
-  }
-  return far > length ? [cx + ux * far, cz + uz * far] : [px, pz]
 }
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
@@ -201,7 +164,7 @@ const hairlineOf = (input: HairInput, recede: number, edge: number, ringAt: (y: 
   const centre = front + RECEDE_CENTRE_SHARE * recede * (input.top - front)
   // the line comes down from the forehead to the sideburn only where the skull is behind the eyes' plane at every height between the brows and the middle of the ear (hair never
   // comes forward of the face): `reach` is the foremost azimuth of that part of the side of the head
-  const forward = (y: number, a: number): number => surfacePoint(ringAt(y), a)[1] + SCALP_GAP + edge * h
+  const forward = (y: number, a: number): number => ringPoint(ringAt(y), a)[1] + SCALP_GAP + edge * h
   const behind = (a: number): boolean => Array.from({ length: SIDE_HEIGHTS + 1 }, (_, k) => midEar + ((input.brow - midEar) * k) / SIDE_HEIGHTS).every((y) => forward(y, a) <= input.eyeZ)
   let reach = earAt
   while (reach - AZIMUTH_STEP > TEMPLE_FROM * Math.PI + SIDEBURN_AFTER_TEMPLE && behind(reach - AZIMUTH_STEP)) reach -= AZIMUTH_STEP
@@ -232,7 +195,7 @@ export const hairGeometry = (THREE: Three, input: HairInput, style: Exclude<Hair
   const yOf = (d: number): number => (d <= quarter ? input.cy + semiH * Math.cos(d / semiH) : input.cy - (d - quarter))
   const dOf = (y: number): number => (y >= input.cy ? semiH * Math.acos(Math.min(1, (y - input.cy) / semiH)) : quarter + (input.cy - y))
   const surface = (a: number, y: number): V3 => {
-    const [x, z] = surfacePoint(ringAt(y), a)
+    const [x, z] = ringPoint(ringAt(y), a)
     return [x, y, z]
   }
   /** The outward normal of the head surface at (a, y), from the surface's own tangents. */
