@@ -3291,6 +3291,11 @@
       "triangles": 30924,
       "materials": 2
     },
+    "characters/mannequin:child:organs": {
+      "draws": 63,
+      "triangles": 69550,
+      "materials": 5
+    },
     "characters/mannequin:average_f": {
       "draws": 118,
       "triangles": 47970,
@@ -3366,6 +3371,11 @@
       "triangles": 30924,
       "materials": 2
     },
+    "characters/mannequin:average_f:organs": {
+      "draws": 64,
+      "triangles": 69450,
+      "materials": 5
+    },
     "characters/mannequin:average_m": {
       "draws": 118,
       "triangles": 48374,
@@ -3386,6 +3396,11 @@
       "triangles": 30924,
       "materials": 2
     },
+    "characters/mannequin:average_m:organs": {
+      "draws": 66,
+      "triangles": 71022,
+      "materials": 5
+    },
     "characters/mannequin:full_f": {
       "draws": 118,
       "triangles": 47586,
@@ -3405,6 +3420,11 @@
       "draws": 58,
       "triangles": 30924,
       "materials": 2
+    },
+    "characters/mannequin:full_f:organs": {
+      "draws": 64,
+      "triangles": 69450,
+      "materials": 5
     },
     "vegetation/mango_tree": {
       "draws": 90,
