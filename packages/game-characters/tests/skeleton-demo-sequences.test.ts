@@ -70,8 +70,8 @@ describe('demo sequences', () => {
     }
   })
 
-  it('a loop ends where it starts', () => {
-    for (const sequence of sequences) {
+  it('a loop ends where it starts (a move that plays once, `loop: false`, ends where the body is left: see locomotion-transitions.test.ts)', () => {
+    for (const sequence of sequences.filter((candidate) => candidate.loop !== false)) {
       const compiled = compileSequence(skeleton, sequence)
       const first = compiled.poses[0]!
       const end = compiled.poses[compiled.poses.length - 1]!

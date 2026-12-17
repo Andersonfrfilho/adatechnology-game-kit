@@ -1,4 +1,7 @@
+import { monotone as curveThrough } from './monotone'
+import { shapeMotion } from './motion'
 import { crouchLegs, plantStance, WALK_STANCE } from './stance'
+import type { Motion } from './motion'
 import type { Crouch, Stance } from './stance'
 import type { Skeleton } from './skeleton'
 
@@ -40,7 +43,16 @@ export type DemoSequence = {
   readonly stance?: Stance
   /** A crouched gait: the legs of the keys are lowered and moved forward before they are planted (`crouchLegs`). */
   readonly crouch?: Crouch
+  /** A move of the whole body over the floor (a crouch down or up, a jump, a landing): the legs and the root of every key are solved for the body from the pelvis' drop and reach and the flight (`shapeMotion`). */
+  readonly motion?: Motion
+  /** The keys are joined by one C1 curve (no stop at a key), at rest at both ends: the sequence's keys are dense samples of a smooth movement (default false; a cycle is always joined so). */
+  readonly continuous?: boolean
+  /** The sequence plays once (default: it loops). */
+  readonly loop?: boolean
 }
+
+/** How the body is stood on the floor to pose a sequence (`poseSkeleton`'s `stand`): a flight leaves it, so the root height is the sole's height over the floor. */
+export const standOf = (source: DemoSequence): boolean | 'airborne' => (source.motion?.flight ? 'airborne' : true)
 
 const lr = (name: string, value: number, right = value): Record<string, number> => {
   const [joint, axis] = name.split('.') as [string, string]
@@ -150,6 +162,142 @@ const CROUCH_IDLE = ((): DemoSequence => {
   return sequence('crouch_idle', 'Crouched, still', 'Agachado parado', keys, true, undefined, { dropOfHipHeight: 0.285, reachOfHipHeight: 0.4, stepScale: 1, pitchScale: 0 })
 })()
 
+/**
+ * Moves of the body over the floor (owner, 2026-12-17): crouching down and standing up (the two ends are the standing rest pose and the crouch held still, so they chain), a standing jump with the arms swinging, a
+ * jump forward and a landing from a drop. They are dense keys of smooth curves (every 10 ms) with the pelvis' drop and reach and the flight in `motion`: the legs and the root of each are solved for the body (`shapeMotion`).
+ * The numbers are the owner's design targets, declared estimates (no opened source gives the joint angles of these moves): a counter-movement of 0.38 of the hip height lasting 0.4 s, a push of 0.22 s, a flight
+ * of 0.6 s (0.44 m of rise), a landing absorbed in 0.16 to 0.3 s. What is not an estimate is the flight: the pelvis falls at 9.81 m/s^2.
+ */
+const MOVE_HZ = 100
+/** A smooth curve through the points `[t, value]`: it never overshoots them and is at rest at both ends. */
+const track = (...points: readonly (readonly [number, number])[]): ((t: number) => number) => {
+  const first = points[0]!
+  const end = points[points.length - 1]!
+  return curveThrough([first[0] - 1, ...points.map(([t]) => t), end[0] + 1], [first[1], ...points.map(([, v]) => v), end[1]])
+}
+const moveKeys = (seconds: number, angles: (t: number) => Record<string, number>, labels: readonly (readonly [number, string])[]): SequenceKey[] =>
+  Array.from({ length: Math.round(seconds * MOVE_HZ) + 1 }, (_, k) => {
+    const t = k / MOVE_HZ
+    const label = labels.find(([at]) => Math.abs(at - t) < 1e-9)
+    return key(t, angles(t), label ? { label: label[1] } : {})
+  })
+const move = (id: string, en: string, pt: string, seconds: number, angles: (t: number) => Record<string, number>, labels: readonly (readonly [number, string])[], motion: Motion): DemoSequence => {
+  // the take-off and the touch-down are keys twice (the same pose at the same time): the legs and the root change their speed there, and each side keeps its own
+  const breaks = motion.flight ? [motion.flight.takeoff, motion.flight.touchdown].filter((t) => t > 0) : []
+  const keys = moveKeys(seconds, angles, labels).flatMap((k) => (breaks.some((t) => Math.abs(t - k.t) < 1e-9) ? [k, { t: k.t, angles: k.angles }] : [k]))
+  return { ...sequence(id, en, pt, keys), motion, continuous: true, loop: false }
+}
+/** The neck takes this share of a bend the head has to undo, the head the rest (the neck's range of extension is twice the head's, `joints.json`). */
+const NECK_SHARE = 0.65
+/** The trunk's, the neck's and the head's flexions for the trunk bent `pelvis`, `lumbar` and `thoracic` degrees: the neck and the head take the bend back, so the head looks ahead (the sum of the five is 0). */
+const levelHead = (pelvis: number, lumbar: number, thoracic: number): Record<string, number> => ({
+  'pelvis.flexion': pelvis,
+  'lumbar.flexion': lumbar,
+  'thoracic.flexion': thoracic,
+  'neck.flexion': -NECK_SHARE * (pelvis + lumbar + thoracic),
+  'head.flexion': -(1 - NECK_SHARE) * (pelvis + lumbar + thoracic),
+})
+/** The foot pitched down by `ankle` degrees (heel up: the toes joint bends with it so the ball stays on the floor). */
+const heelUp = (ankle: number): Record<string, number> => mix(lr('ankle.dorsiflexion', ankle), lr('toes.extension', -0.9 * Math.min(0, ankle)))
+
+const CROUCH_POSE: Record<string, number> = { ...CROUCH_IDLE.keys[0]!.angles, ...lr('shoulder.abduction', 8) }
+const CROUCH_MOTION = { drop: CROUCH_IDLE.crouch!.dropOfHipHeight, reach: CROUCH_IDLE.crouch!.reachOfHipHeight }
+
+/** Down into the crouch of `crouch_idle` (or up out of it): the upper body goes from the rest pose to that crouch's pose (or back) with the trunk leaning a little further over the feet on the way, the neck and head taking it back. */
+const crouchMove = (id: string, en: string, pt: string, seconds: number, down: boolean): DemoSequence => {
+  const lead = down ? track([0, 0], [seconds * 0.875, 1], [seconds, 1]) : track([0, 1], [seconds * 0.13, 1], [seconds * 0.91, 0], [seconds, 0])
+  const lean = down ? track([0, 0], [seconds / 2, 7], [seconds, 0]) : track([0, 0], [seconds / 3, 8], [seconds, 0])
+  const [from, to] = down ? [0, 1] : [1, 0]
+  const legs = (value: number): readonly (readonly [number, number])[] => [[0, value * from], [seconds, value * to]]
+  return move(
+    id,
+    en,
+    pt,
+    seconds,
+    (t) => {
+      const q = lead(t)
+      const bump = lean(t)
+      return Object.fromEntries(Object.entries(CROUCH_POSE).map(([name, value]) => [name, value * q + (name === 'thoracic.flexion' ? bump : name === 'neck.flexion' ? -NECK_SHARE * bump : name === 'head.flexion' ? -(1 - NECK_SHARE) * bump : 0)]))
+    },
+    down ? [[0, 'stand'], [seconds, 'crouched']] : [[0, 'crouched'], [seconds, 'stand']],
+    { drop: legs(CROUCH_MOTION.drop), reach: legs(CROUCH_MOTION.reach), anchor: down ? 'start' : 'end' },
+  )
+}
+const STAND_TO_CROUCH = crouchMove('stand_to_crouch', 'Crouch down', 'Agachar', 0.8, true)
+const CROUCH_TO_STAND = crouchMove('crouch_to_stand', 'Stand up', 'Levantar', 0.9, false)
+
+/** A standing jump: the arms swing back and the pelvis dips (the counter-movement, to 0.4 s), the legs push and the arms swing up (to the take-off at 0.62 s), 0.6 s in the air with the knees drawn up, the landing on the forefoot absorbed by the hip, knee and ankle, then standing. */
+const JUMP = ((): DemoSequence => {
+  const swing = track([0, 0], [0.4, -40], [0.62, 115], [0.92, 165], [1.22, 75], [1.5, 45], [2.1, 0])
+  const elbow = track([0, 0], [0.4, 15], [0.62, 5], [0.92, 0], [1.22, 10], [1.5, 30], [2.1, 0])
+  const out = track([0, 0], [0.2, 10], [0.4, 10], [0.62, 15], [0.92, 20], [1.22, 15], [1.5, 10], [2.1, 0])
+  const pelvis = track([0, 0], [0.4, 10], [0.62, -2], [1.22, 0], [1.5, 12], [2.1, 0])
+  const lumbar = track([0, 0], [0.4, 14], [0.62, -5], [0.92, -3], [1.22, 2], [1.5, 14], [2.1, 0])
+  const thoracic = track([0, 0], [0.4, 10], [0.62, -5], [0.92, -4], [1.22, 2], [1.5, 10], [2.1, 0])
+  const ankle = track([0, 0], [0.5, 0], [0.62, -35], [1.0, -30], [1.22, -25], [1.34, 0], [2.1, 0])
+  return move(
+    'jump',
+    'Jump',
+    'Pular',
+    2.1,
+    (t) => mix(lr('shoulder.flexion', swing(t)), lr('elbow.flexion', elbow(t)), lr('shoulder.abduction', out(t)), levelHead(pelvis(t), lumbar(t), thoracic(t)), heelUp(ankle(t))),
+    [[0, 'stand'], [0.4, 'push off'], [0.62, 'flight'], [1.22, 'landing'], [1.5, 'recover']],
+    {
+      drop: [[0, 0], [0.4, 0.38], [0.62, 0], [0.92, 0.2], [1.22, 0.06], [1.5, 0.4], [2.1, 0]],
+      reach: [[0, 0], [0.4, 0.3], [0.62, 0], [1.22, 0], [1.5, 0.3], [2.1, 0]],
+      flight: { takeoff: 0.62, touchdown: 1.22 },
+    },
+  )
+})()
+
+/** A jump forward: the standing jump with the push leaning forward (the hips ahead of the feet at the take-off, which sets the root moving at 1.8 m/s), the legs reaching forward for the landing and the body carried over the feet as it absorbs it. */
+const JUMP_FORWARD = ((): DemoSequence => {
+  const swing = track([0, 0], [0.4, -40], [0.62, 115], [0.92, 150], [1.22, 70], [1.5, 45], [2.1, 0])
+  const elbow = track([0, 0], [0.4, 15], [0.62, 5], [0.92, 0], [1.22, 10], [1.5, 30], [2.1, 0])
+  const out = track([0, 0], [0.2, 10], [0.4, 10], [0.62, 15], [0.92, 20], [1.22, 15], [1.5, 10], [2.1, 0])
+  const pelvis = track([0, 0], [0.4, 12], [0.62, 8], [0.92, 6], [1.22, -2], [1.5, 10], [2.1, 0])
+  const lumbar = track([0, 0], [0.4, 14], [0.62, 2], [0.92, 2], [1.22, -2], [1.5, 14], [2.1, 0])
+  const thoracic = track([0, 0], [0.4, 10], [0.62, 0], [0.92, 0], [1.22, -2], [1.5, 10], [2.1, 0])
+  const ankle = track([0, 0], [0.5, 0], [0.62, -35], [1.0, -25], [1.22, -12], [1.34, 0], [2.1, 0])
+  return move(
+    'jump_forward',
+    'Jump forward',
+    'Pular à frente',
+    2.1,
+    (t) => mix(lr('shoulder.flexion', swing(t)), lr('elbow.flexion', elbow(t)), lr('shoulder.abduction', out(t)), levelHead(pelvis(t), lumbar(t), thoracic(t)), heelUp(ankle(t))),
+    [[0, 'stand'], [0.4, 'push off'], [0.62, 'flight'], [1.22, 'landing'], [1.5, 'recover']],
+    {
+      drop: [[0, 0], [0.4, 0.38], [0.62, 0.03], [0.92, 0.2], [1.22, 0.25], [1.5, 0.42], [2.1, 0]],
+      reach: [[0, 0], [0.4, 0.3], [0.62, -0.1], [1.22, 0.4], [1.5, 0.2], [2.1, 0]],
+      flight: { takeoff: 0.62, touchdown: 1.22, speed: 1.8 },
+    },
+  )
+})()
+
+/** A landing from a drop of about a metre: the body is let go in the standing pose, gets its arms out and its feet ready in the 0.44 s of the fall, and the hip, knee and ankle take the speed in 0.16 s. */
+const LAND = ((): DemoSequence => {
+  const swing = track([0, 0], [0.44, 20], [0.62, 55], [1.1, 20], [1.5, 0])
+  const out = track([0, 0], [0.25, 55], [0.44, 45], [0.7, 30], [1.5, 0])
+  const elbow = track([0, 0], [0.44, 20], [0.62, 45], [1.5, 0])
+  const pelvis = track([0, 0], [0.44, 4], [0.62, 12], [1.5, 0])
+  const lumbar = track([0, 0], [0.44, 3], [0.62, 14], [1.5, 0])
+  const thoracic = track([0, 0], [0.44, 3], [0.62, 12], [1.5, 0])
+  const ankle = track([0, 0], [0.3, -18], [0.44, -22], [0.5, -8], [0.56, 0], [1.5, 0])
+  return move(
+    'land',
+    'Land from a drop',
+    'Cair / aterrissar',
+    1.5,
+    (t) => mix(lr('shoulder.flexion', swing(t)), lr('elbow.flexion', elbow(t)), lr('shoulder.abduction', out(t)), levelHead(pelvis(t), lumbar(t), thoracic(t)), heelUp(ankle(t))),
+    [[0, 'fall'], [0.44, 'contact'], [0.6, 'absorb'], [0.9, 'recover']],
+    {
+      drop: [[0, 0], [0.44, 0.12], [0.6, 0.42], [1.5, 0]],
+      reach: [[0, 0], [0.44, 0.05], [0.6, 0.35], [1.5, 0]],
+      flight: { takeoff: 0, touchdown: 0.44, takeoffSpeed: 0 },
+    },
+  )
+})()
+
 /** The same sequence with the arms held out by `degrees` of shoulder abduction (a key that sets its own abduction keeps it): the legs, the hips or the trunk move through where the arms hang. */
 const armsOut = (source: DemoSequence, degrees: number): DemoSequence => ({ ...source, keys: source.keys.map((k) => ({ ...k, angles: { ...lr('shoulder.abduction', degrees), ...k.angles } })) })
 
@@ -249,6 +397,11 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
   armsOut(CROUCH_RUN, 12),
   armsOut(SNEAK_WALK, 8),
   armsOut(CROUCH_IDLE, 8),
+  STAND_TO_CROUCH,
+  CROUCH_TO_STAND,
+  JUMP,
+  JUMP_FORWARD,
+  LAND,
   sequence('blink_jaw', 'Blink and open the jaw', 'Piscar e abrir a boca', [
     key(0, {}, { label: 'blink' }),
     key(0.15, {}, { lids: 1 }),
@@ -316,20 +469,35 @@ export const compileSequence = (skeleton: Skeleton, source: DemoSequence): Compi
   const times = Float64Array.from(source.keys.map((k) => k.t))
   if (source.crouch) crouchLegs(skeleton, source.crouch, poses)
   if (source.stance) plantStance(skeleton, source.stance, Array.from(times, (t) => t / source.duration), poses)
+  if (source.motion) shapeMotion(skeleton, source.motion, times, poses)
   const last = poses.length - 1
-  const slopes = source.cyclic
+  /** The Fritsch-Butland slope: the harmonic mean of the two secants (`left` over the step `hBefore` into the key, `right` over `hAfter` out of it), zero at a turning point, so no angle goes past the keys that bound it. */
+  const slopeOf = (left: number, right: number, hBefore: number, hAfter: number): number => (left * right <= 0 ? 0 : (3 * (hBefore + hAfter)) / ((2 * hAfter + hBefore) / left + (hAfter + 2 * hBefore) / right))
+  const slopes = source.continuous
+    ? // dense keys of one smooth movement: no stop at a key, at rest at both ends. The slope is the mean of the two secants (weighted by the steps), zero where they turn back, so a body at the top of a flight keeps its
+      // height (as `monotone`, the tangent of the through keys); the mean follows a parabola sampled at 10 ms to under a millimetre, which the harmonic mean of the cycles does not. Two keys at one time (the
+      // take-off and the touch-down of a flight, where the legs and the root change their speed at once) are the two ends of a break: each has the slope of its own side, second order, from its three points.
+      poses.map((pose, i) => {
+        if (i === 0 || i === last) return new Float64Array(pose.length)
+        const hBefore = times[i]! - times[i - 1]!
+        const hAfter = times[i + 1]! - times[i]!
+        if (hAfter === 0 && i >= 2) return pose.map((value, k) => (3 * value - 4 * poses[i - 1]![k]! + poses[i - 2]![k]!) / (2 * hBefore))
+        if (hBefore === 0 && i < last - 1) return pose.map((value, k) => (-3 * value + 4 * poses[i + 1]![k]! - poses[i + 2]![k]!) / (2 * hAfter))
+        return pose.map((value, k) => {
+          const left = (value - poses[i - 1]![k]!) / hBefore
+          const right = (poses[i + 1]![k]! - value) / hAfter
+          const mean = (left * hAfter + right * hBefore) / (hBefore + hAfter)
+          return left * right <= 0 ? 0 : Math.sign(mean) * Math.min(Math.abs(mean), 3 * Math.min(Math.abs(left), Math.abs(right)))
+        })
+      })
+    : source.cyclic
     ? poses.map((pose, i) => {
         // the last key is the first again: the key before the first is the one before the last, a duration earlier, and the one after the last is the second
         const before = i === 0 ? poses[last - 1]! : poses[i - 1]!
         const after = i === last ? poses[1]! : poses[i + 1]!
         const hBefore = i === 0 ? source.duration - times[last - 1]! : times[i]! - times[i - 1]!
         const hAfter = i === last ? times[1]! : times[i + 1]! - times[i]!
-        // the Fritsch-Butland slope (as `monotone`): the harmonic mean of the two secants, zero at a turning point, so no angle goes past the keys that bound it
-        return pose.map((value, k) => {
-          const left = (value - before[k]!) / hBefore
-          const right = (after[k]! - value) / hAfter
-          return left * right <= 0 ? 0 : (3 * (hBefore + hAfter)) / ((2 * hAfter + hBefore) / left + (hAfter + 2 * hBefore) / right)
-        })
+        return pose.map((value, k) => slopeOf((value - before[k]!) / hBefore, (after[k]! - value) / hAfter, hBefore, hAfter))
       })
     : undefined
   return { sequence: source, times, poses, lids: Float64Array.from(source.keys.map((k) => k.lids ?? 0)), through: Uint8Array.from(source.keys.map((k) => (k.through ? 1 : 0))), ...(slopes ? { slopes } : {}) }

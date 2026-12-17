@@ -392,10 +392,11 @@ const clampTo = (value: number, low: number, high: number): number => (value < l
  * Forward kinematics. `pose` holds angles in degrees per joint axis (layout in `Skeleton`); each is clamped to its range, the swing of a ball joint to the elliptic cone of
  * its two axes (four quarter-ellipses, one per sign). `out.clamped` marks what was clamped and `out.angles` holds the angles used; the pose itself is not changed.
  * The body stands on the floor: the whole body moves up or down so that the lowest point of the sole (`Skeleton.sole`, the drawn foot and toes) rests on y = 0, whatever the
- * pose's root height (`out.angles[1]` holds the root height used). `stand` false is forward kinematics alone (the pose's root as given). A clip with a flight phase will need
- * to say so; none does yet. Returns how many angles were clamped. No allocation.
+ * pose's root height (`out.angles[1]` holds the root height used). `stand` false is forward kinematics alone (the pose's root as given). `'airborne'` stands the body on its sole as `true` does and then
+ * lifts it by the pose's root height (`pose[1]`, metres, never below 0): the lowest point of the sole is that high over the floor, and the pelvis is where a flight puts it (`Motion.flight`).
+ * Returns how many angles were clamped. No allocation.
  */
-export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedSkeleton, stand = true): number => {
+export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedSkeleton, stand: boolean | 'airborne' = true): number => {
   const { count, parent, offset, endOffset, slot, slotCount, axis, min, max, reference, glide } = skeleton
   const { position, orientation, end, angles, clamped } = out
   clamped.fill(0)
@@ -498,7 +499,7 @@ export const poseSkeleton = (skeleton: Skeleton, pose: Float64Array, out: PosedS
     rotateAdd(end, i * 3, orientation, i * 4, endOffset[i * 3]!, endOffset[i * 3 + 1]!, endOffset[i * 3 + 2]!, position[i * 3]!, position[i * 3 + 1]!, position[i * 3 + 2]!)
   }
   // the floor: the body stands on it. The root moves up or down by what puts the lowest point of the sole on y = 0, whatever the pose's own root height
-  const lift = stand ? -lowestSupport(skeleton, out) : 0
+  const lift = stand ? (stand === 'airborne' ? Math.max(0, pose[1]!) : 0) - lowestSupport(skeleton, out) : 0
   if (lift !== 0) {
     angles[1] = angles[1]! + lift
     for (let i = 0; i < count; i++) {

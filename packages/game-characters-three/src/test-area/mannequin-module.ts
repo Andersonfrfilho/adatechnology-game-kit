@@ -591,7 +591,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (!settings.paused) settings.time += dt * settings.speed
     const inhale = inhaleAt(settings.time)
     const { lids, label: words } = pure.sampleSequence(compiled, settings.time, pose.value)
-    pure.poseSkeleton(stageSkeleton, pose.value, posed.value, stageFloor === null)
+    pure.poseSkeleton(stageSkeleton, pose.value, posed.value, stageFloor === null ? pure.standOf(compiled.sequence) : false)
     if (stageFloor) pure.ground.placeGroundFrame(stageFloor.volume, stageFloor.animation, settings.time, posed.value)
     stageRig?.apply(pose.value, posed.value, stageRig.tool.motionOf(settings.blow) ?? null, share(settings.time))
     // Two footfalls per locomotion cycle, with a small delay after contact. Seeking samples the same deformation as playback.
@@ -610,7 +610,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     for (let i = 0; i < row.length; i++) {
       const rowBody = row[i]!
       const rowLids = pure.samplePose(rowCompiled[i]!, settings.time, rowPoses[i]!)
-      pure.poseSkeleton(rowSkeletons[i]!, rowPoses[i]!, rowPosed[i]!, rowFloors[i] === null)
+      pure.poseSkeleton(rowSkeletons[i]!, rowPoses[i]!, rowPosed[i]!, rowFloors[i] === null ? pure.standOf(rowCompiled[i]!.sequence) : false)
       if (rowFloors[i]) pure.ground.placeGroundFrame(rowFloors[i]!.volume, rowFloors[i]!.animation, settings.time, rowPosed[i]!)
       rowRigs[i]?.apply(rowPoses[i]!, rowPosed[i]!, rowRigs[i]!.tool.motionOf(settings.blow) ?? null, share(settings.time))
       rowBody.apply(rowPosed[i]!, inhale, bounce, sway)
