@@ -72,7 +72,9 @@ const BLAST_RADIUS = 6
 // And again when the stretch of a pillar over a cut came to hang from its bond beam without bearing it, and the crack of a cut to stay its face (PR #917)
 // And again when the crack of a cut came to start where the concrete starts again past a breach (`breakRagged`, PR #921): the crack of wall_column_0_0.cut1 starts
 // two rows further, draws another count from the world's stream, and the rest of the blast is drawn from there
-const RECORDED_BLAST_OUTCOME = '214e5e1ff5de60114d6905a00055a3b3dc158e0d'
+// And again when the blocks a bar grips came to be drawn by the piece of concrete they are part of (`clingingPiece`): neighbours on one bar the blow did not crack apart
+// are one lump, so the bared bars of the blast carry fewer, longer lumps (PR #921)
+const RECORDED_BLAST_OUTCOME = '68f1f321bbde4a9641fdfa0cd1dd94579cffbecc'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
