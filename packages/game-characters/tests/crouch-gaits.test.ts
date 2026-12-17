@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ANTHROPOMETRY_REFERENCE } from '../src/body/anthropometry'
 import { ANIMATION_CATEGORIES, bodyAnimationsOf } from '../src/skeleton/animation-catalogue'
 import { DEMO_SEQUENCES, compileSequence, sampleSequence } from '../src/skeleton/demo-sequences'
+import { centreOfMass } from '../src/skeleton/interaction/check'
 import { bodyMeasuresOf } from '../src/skeleton/measures'
 import type { BodyMeasuresInput } from '../src/skeleton/measures'
 import { buildSkeleton, clampedNames, createPose, createPosedSkeleton, lowestSupport, poseSkeleton, poseSlot } from '../src/skeleton/skeleton'
@@ -10,7 +11,8 @@ import type { Skeleton } from '../src/skeleton/skeleton'
 
 /**
  * The four crouched gaits of the locomotion category (owner, 2026-12-17): the crouched walk, the crouched run, the sneak (`sneak_walk`, "Esgueirar") and the crouch held still (`crouch_idle`,
- * "Agachado parado"). The targets are the owner's design estimates, not measured data (no source gives the joint angles of a voluntary stealth crouch; Steele et al. 2012, J Biomech 45(15):2564-2569,
+ * "Agachado parado"), which is a deep bodyweight squat since the owner's reference of the same day (two profile photos of a person squatting from standing, measured: pelvis about 50% of the standing height,
+ * thigh almost horizontal, hip and knee flexed past 100 degrees, trunk about 35 degrees forward, head level, hands in front of the chest, feet flat or the heels a little up). The gaits keep their own heights (70 to 77%). The targets are the owner's design estimates, not measured data (no source gives the joint angles of a voluntary stealth crouch; Steele et al. 2012, J Biomech 45(15):2564-2569,
  * doi:10.1016/j.jbiomech.2012.07.028, only fixes what a crouch gait is: the knee flexed through the whole stance): pelvis height as a share of the standing one, the head carried level (the neck and
  * head extended against the trunk's bend), little vertical bob, a short step with the foot lifted a few centimetres, bent arms held in front. Read on the child, the woman and the men of the
  * grid the mannequin room shows. The thresholds are the targets; none is loosened to make a gait pass.
@@ -41,6 +43,15 @@ type Reading = {
   readonly bob: number
   readonly knee: Span
   readonly hip: Span
+  /** The pitch of the left thigh from straight down (90 is horizontal, the knee level with the hip), degrees. */
+  readonly thigh: Span
+  /** The shoulder's flexion (the arm held forward), degrees. */
+  readonly shoulder: Span
+  /** How much higher the ankle stands over the lowest sole than it does in the rest pose: the heel's rise as the foot pitches onto its ball, metres. */
+  readonly heelRise: number
+  /** The centre of mass' distance in front of the ankle, mean over the cycle, and the ball of the foot's (toes joint), metres. */
+  readonly comAhead: number
+  readonly ballAhead: number
   /** The largest distance between the ankles along the walking direction, metres. */
   readonly step: number
   /** The highest the swing sole goes while the other foot is down, metres. */
@@ -72,6 +83,8 @@ const read = (skeleton: Skeleton, id: string): Reading => {
   const ankles = [skeleton.index.get('ankleL')!, skeleton.index.get('ankleR')!] as const
   const slot = (joint: string, axis: string): number => poseSlot(skeleton, joint, axis)
   const [lumbar, thoracic, pelvisFlex, neck, headFlex] = [slot('lumbar', 'flexion'), slot('thoracic', 'flexion'), slot('pelvis', 'flexion'), slot('neck', 'flexion'), slot('head', 'flexion')] as const
+  const [hipJoint, kneeJoint] = [skeleton.index.get('hipL')!, skeleton.index.get('kneeL')!] as const
+  const restRise = standing.position[ankles[0] * 3 + 1]! - lowestSupport(skeleton, standing, 'L')
   const knees = [slot('kneeL', 'flexion'), slot('kneeR', 'flexion')] as const
   const hips = [slot('hipL', 'flexion'), slot('hipR', 'flexion')] as const
   const elbows = [slot('elbowL', 'flexion'), slot('elbowR', 'flexion')] as const
@@ -87,6 +100,12 @@ const read = (skeleton: Skeleton, id: string): Reading => {
   const gap: number[] = []
   const elbow: number[] = []
   const shoulder: number[] = []
+  const thigh: number[] = []
+  const comAhead: number[] = []
+  const ballAhead: number[] = []
+  const com = new Float64Array(3)
+  const toes = skeleton.index.get('toesL')!
+  const rise: number[] = []
   const thoracicFlex: number[] = []
   const clamped = new Set<string>()
   const ankleZ: number[][] = [[], []]
@@ -101,6 +120,11 @@ const read = (skeleton: Skeleton, id: string): Reading => {
     trunk.push(pose[pelvisFlex]! + pose[lumbar]! + pose[thoracic]!)
     pitch.push(pose[pelvisFlex]! + pose[lumbar]! + pose[thoracic]! + pose[neck]! + pose[headFlex]!)
     soleLow.push(Math.min(...low))
+    thigh.push((Math.atan2(posed.position[kneeJoint * 3 + 2]! - posed.position[hipJoint * 3 + 2]!, posed.position[hipJoint * 3 + 1]! - posed.position[kneeJoint * 3 + 1]!) * 180) / Math.PI)
+    centreOfMass(skeleton, posed, com)
+    comAhead.push(com[2]! - posed.position[ankles[0] * 3 + 2]!)
+    ballAhead.push(posed.position[toes * 3 + 2]! - posed.position[ankles[0] * 3 + 2]!)
+    rise.push(posed.position[ankles[0] * 3 + 1]! - low[0] - restRise)
     const z = ankles.map((a) => posed.position[a * 3 + 2]! - posed.position[pelvis * 3 + 2]!)
     gap.push(Math.abs(z[0]! - z[1]!))
     for (const side of [0, 1] as const) {
@@ -138,6 +162,11 @@ const read = (skeleton: Skeleton, id: string): Reading => {
     bob: Math.max(...pelvisY) - Math.min(...pelvisY),
     knee: spanOf(knee),
     hip: spanOf(hip),
+    thigh: spanOf(thigh),
+    shoulder: spanOf(shoulder),
+    heelRise: Math.max(...rise),
+    comAhead: mean(comAhead),
+    ballAhead: mean(ballAhead),
     step: Math.max(...gap),
     lift: lift.length > 0 ? Math.max(...lift) : 0,
     soleMax: Math.max(...soleLow),
@@ -245,15 +274,28 @@ describe.each(BODIES)('the crouched gaits of the %s', (_name, measures) => {
     expect(run.creep, 'forward creep of a planted foot, metres').toBeLessThanOrEqual(0.02)
   })
 
-  it('the crouch held still: the sneak posture (pelvis 66 to 74%, knee 70 to 100, hip 70 to 90, trunk 25 to 35 forward), both feet planted side by side and not moving, the chest breathing', () => {
-    expect(idle.pelvisRatio).toBeGreaterThan(0.66)
-    expect(idle.pelvisRatio).toBeLessThan(0.74)
-    expect(idle.knee.least).toBeGreaterThanOrEqual(70)
-    expect(idle.knee.most).toBeLessThanOrEqual(100)
-    expect(idle.hip.least).toBeGreaterThanOrEqual(70)
-    expect(idle.hip.most).toBeLessThanOrEqual(90)
-    expect(idle.trunk.least).toBeGreaterThanOrEqual(25)
-    expect(idle.trunk.most).toBeLessThanOrEqual(35)
+  it('the crouch held still is the owner\'s deep squat: pelvis 48 to 54% of the standing height, thigh near horizontal (80 to 100 from vertical), hip 90 to 110 and knee 105 to 130 of flexion, trunk 30 to 40 forward', () => {
+    expect(idle.pelvisRatio).toBeGreaterThan(0.48)
+    expect(idle.pelvisRatio).toBeLessThan(0.54)
+    expect(idle.pelvisRatio, 'at least 15 points lower than the sneak').toBeLessThan(sneak.pelvisRatio - 0.15)
+    expect(idle.thigh.least, 'least thigh pitch, degrees').toBeGreaterThanOrEqual(80)
+    expect(idle.thigh.most, 'most thigh pitch, degrees').toBeLessThanOrEqual(100)
+    expect(idle.hip.least, 'least hip flexion').toBeGreaterThanOrEqual(90)
+    expect(idle.hip.most, 'most hip flexion').toBeLessThanOrEqual(110)
+    expect(idle.knee.least, 'least knee flexion').toBeGreaterThanOrEqual(105)
+    expect(idle.knee.most, 'most knee flexion').toBeLessThanOrEqual(130)
+    expect(idle.trunk.least, 'least trunk bend').toBeGreaterThanOrEqual(30)
+    expect(idle.trunk.most, 'most trunk bend').toBeLessThanOrEqual(40)
+  })
+
+  it('the crouch held still: hands held forward of the chest, feet flat (the lowest sole within 1 cm of the floor, the heel at most 4 cm up: the ankle stops at its 20 degrees of dorsiflexion), planted side by side and not moving, the chest breathing', () => {
+    expect(idle.shoulder.least, 'arms forward, degrees of shoulder flexion').toBeGreaterThanOrEqual(45)
+    expect(idle.elbow.least, 'least elbow').toBeGreaterThanOrEqual(60)
+    expect(idle.elbow.most, 'most elbow').toBeLessThanOrEqual(100)
+    expect(idle.heelRise, 'the heel\'s rise, metres').toBeLessThanOrEqual(0.04)
+    // the weight over the foot: the centre of mass between the heel (6 cm behind the ankle on a 1.75 m body) and the ball of the foot
+    expect(idle.comAhead, 'centre of mass in front of the ankle, metres').toBeGreaterThanOrEqual(-0.06 * (stature / 1.75))
+    expect(idle.comAhead, 'centre of mass in front of the ankle, metres').toBeLessThanOrEqual(idle.ballAhead)
     expect(idle.ankleTravel, 'how far the ankles move in the pelvis frame, metres').toBeLessThan(0.002)
     expect(idle.step, 'the feet side by side, metres').toBeLessThan(0.02)
     expect(idle.bob, 'pelvis bob, metres').toBeLessThan(0.002)

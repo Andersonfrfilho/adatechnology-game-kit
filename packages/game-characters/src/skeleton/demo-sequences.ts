@@ -152,16 +152,30 @@ const SNEAK_WALK = cycle('sneak_walk', 'Sneak', 'Esgueirar', 1.3, WALK_ROWS, { s
 const CROUCH_WALK = cycle('crouch_walk', 'Crouched walk', 'Andar agachado', 1.0, WALK_ROWS, { swing: 6, elbow: 80, hold: 38 }, { lean: 9, twist: 4, spine: 26, gaze: 32, headShare: 0.35 }, TOES, { ...WALK_STANCE, fromKeyed: true, swingUnderBody: true, excursionOfHipHeight: 0.022, clearanceOfHipHeight: 0.04 }, { dropOfHipHeight: 0.26, reachOfHipHeight: 0.36, stepScale: 0.55, liftCapOfHipHeight: 0.05, pitchScale: 0.3 }, READY_HANDS)
 const CROUCH_RUN_STANCE: Stance = { midstance: 0.25, toeOff: 0.5, initialSwingEnd: 0.6, excursionOfHipHeight: 0.022, midSwingEnd: 0.85, clearanceOfHipHeight: 0.04, fromKeyed: true, swingUnderBody: true }
 const CROUCH_RUN = cycle('crouch_run', 'Crouched run', 'Correr agachado', 0.66, RUN_ROWS, { swing: 18, elbow: 100, hold: 34 }, { lean: 12, twist: 6, spine: 26, gaze: 36, headShare: 0.35 }, [10, 27, 41, 64, 53, 25, 5, 5], CROUCH_RUN_STANCE, { dropOfHipHeight: 0.2, reachOfHipHeight: 0.3, stepScale: 0.5, liftCapOfHipHeight: 0.12, pitchScale: 0.6 }, READY_HANDS)
-/** The sneak held still: the same posture, the feet planted, the chest and shoulders breathing on the three-second cycle the room's breath uses (the key at 1.5 s is the full breath in). */
+/**
+ * The crouch held still is a deep bodyweight squat (owner, 2026-12-17, from two profile photos of a person squatting from standing): the pelvis at about half the standing height, the thigh near horizontal (hip about 100 and
+ * knee about 115 degrees of flexion), the trunk leaning 35 forward with the neck and head extended against it so the gaze is level, the arms held forward of the chest for balance, the feet flat and shoulder width apart
+ * (the ankle's 20 degrees of dorsiflexion is its limit, `joints.json`: a squat this deep leaves the heel a few centimetres up at the bottom, as the photos allow), the weight over the middle of the foot. The sneak and the crouched gaits
+ * keep their own heights (70 to 77%: a walk at half height is a duck walk). The chest and the shoulders breathe on the three-second cycle the room's breath uses (the key at 1.5 s is the full breath in).
+ */
+const SQUAT_DROP = 0.5
+const SQUAT_REACH = 0.38
+/** The squat's trunk, neck, head and arms, in degrees: the trunk leans 10 at the pelvis, 14 at the lumbar and 11 at the thoracic spine (35), the neck and the head take the bend back (the neck 65%, as `NECK_SHARE`), the arms are held forward with the elbows bent. */
+const SQUAT_POSTURE: Record<string, number> = {
+  ...Object.fromEntries(Object.entries(SNEAK_WALK.keys[0]!.angles).filter(([name]) => !/^(hip|knee|ankle|toes|shoulder)[LR]\./.test(name) && !name.endsWith('.twist'))),
+  'pelvis.flexion': 10,
+  'lumbar.flexion': 14,
+  'thoracic.flexion': 11,
+  'neck.flexion': -0.65 * 33.5,
+  'head.flexion': -0.35 * 33.5,
+  ...lr('shoulder.flexion', 55),
+}
 const CROUCH_IDLE = ((): DemoSequence => {
-  // the sneak's trunk, head and arms (the legs are the crouch's: both feet side by side, planted; `crouchLegs` bends them from the standing keys)
-  const upper = Object.fromEntries(Object.entries(SNEAK_WALK.keys[0]!.angles).filter(([name]) => !/^(hip|knee|ankle|toes|shoulder)[LR]\./.test(name) && !name.endsWith('.twist')))
-  const posture = { ...upper, ...lr('shoulder.flexion', 40) }
   const keys = [0, 0.25, 0.5, 0.75, 1].map((p, i) => {
     const breath = (1 - Math.cos(2 * Math.PI * p)) / 2
-    return key(p * 3, { ...posture, 'thoracic.flexion': posture['thoracic.flexion']! - 2 * breath, 'lumbar.flexion': posture['lumbar.flexion']! - breath, ...lr('clavicle.elevation', 2 * breath) }, i === 0 ? { label: 'breathe' } : {})
+    return key(p * 3, { ...SQUAT_POSTURE, 'thoracic.flexion': SQUAT_POSTURE['thoracic.flexion']! - 2 * breath, 'lumbar.flexion': SQUAT_POSTURE['lumbar.flexion']! - breath, ...lr('clavicle.elevation', 2 * breath) }, i === 0 ? { label: 'breathe' } : {})
   })
-  return sequence('crouch_idle', 'Crouched, still', 'Agachado parado', keys, true, undefined, { dropOfHipHeight: 0.285, reachOfHipHeight: 0.4, stepScale: 1, pitchScale: 0 })
+  return sequence('crouch_idle', 'Crouched, still', 'Agachado parado', keys, true, undefined, { dropOfHipHeight: SQUAT_DROP, reachOfHipHeight: SQUAT_REACH, stepScale: 1, pitchScale: 0 })
 })()
 
 /**
@@ -225,8 +239,8 @@ const crouchMove = (id: string, en: string, pt: string, seconds: number, down: b
     { drop: legs(CROUCH_MOTION.drop), reach: legs(CROUCH_MOTION.reach), anchor: down ? 'start' : 'end' },
   )
 }
-const STAND_TO_CROUCH = crouchMove('stand_to_crouch', 'Crouch down', 'Agachar', 0.8, true)
-const CROUCH_TO_STAND = crouchMove('crouch_to_stand', 'Stand up', 'Levantar', 0.9, false)
+const STAND_TO_CROUCH = crouchMove('stand_to_crouch', 'Crouch down', 'Agachar', 1.0, true)
+const CROUCH_TO_STAND = crouchMove('crouch_to_stand', 'Stand up', 'Levantar', 1.1, false)
 
 /** A standing jump: the arms swing back and the pelvis dips (the counter-movement, to 0.4 s), the legs push and the arms swing up (to the take-off at 0.62 s), 0.6 s in the air with the knees drawn up, the landing on the forefoot absorbed by the hip, knee and ankle, then standing. */
 const JUMP = ((): DemoSequence => {

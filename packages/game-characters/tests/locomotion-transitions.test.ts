@@ -139,9 +139,9 @@ describe('the moves in the catalogue', () => {
     expect(ANIMATION_CATEGORIES.locomotion['pt-BR']).toBe('Locomoção')
   })
 
-  it('last as long as the owner asked: 0.8 s down, 0.9 s up, a flight of 0.6 s in the jumps', () => {
-    expect(sequenceOf('stand_to_crouch').duration).toBeCloseTo(0.8, 6)
-    expect(sequenceOf('crouch_to_stand').duration).toBeCloseTo(0.9, 6)
+  it('last as long as the owner asked: 1.0 s down and 1.1 s up (a deep squat is slower than the 0.8 and 0.9 s of the crouch it replaced), a flight of 0.6 s in the jumps', () => {
+    expect(sequenceOf('stand_to_crouch').duration).toBeCloseTo(1.0, 6)
+    expect(sequenceOf('crouch_to_stand').duration).toBeCloseTo(1.1, 6)
     for (const id of ['jump', 'jump_forward']) {
       const { flight } = sequenceOf(id).motion!
       expect(flight!.touchdown - flight!.takeoff, id).toBeCloseTo(0.6, 6)
@@ -193,12 +193,12 @@ describe.each(BODIES)('the moves of the %s', (name, measures) => {
     const reading = readings[id]
     const down = id === 'stand_to_crouch'
     const frames = reading.frames
-    it('the pelvis goes monotonically from 100% to about 71% of the standing height (or back), the feet flat on the floor and planted', () => {
+    it('the pelvis goes monotonically from 100% to about 50% of the standing height (the owner reference deep squat, 48 to 54%), or back, the feet flat on the floor and planted', () => {
       const ratios = frames.map((f) => f.pelvisY / hip)
       const [from, to] = down ? [ratios[0]!, ratios[ratios.length - 1]!] : [ratios[ratios.length - 1]!, ratios[0]!]
       expect(from, 'standing').toBeGreaterThan(0.995)
-      expect(to, 'crouched').toBeGreaterThan(0.66)
-      expect(to, 'crouched').toBeLessThan(0.76)
+      expect(to, 'crouched').toBeGreaterThan(0.48)
+      expect(to, 'crouched').toBeLessThan(0.54)
       for (let i = 1; i < ratios.length; i++) {
         const step = ratios[i]! - ratios[i - 1]!
         // a step against the direction of 1e-4 of the hip height (0.1 mm) is the interpolation of the knee, which has the square root of the pelvis' drop for its angle near a straight leg
@@ -211,7 +211,7 @@ describe.each(BODIES)('the moves of the %s', (name, measures) => {
 
     it('the hips go back over the feet, the trunk leans over them and the head stays level', () => {
       const end = down ? frames[frames.length - 1]! : frames[0]!
-      expect((end.ankleZ - end.pelvisZ) / hip, 'ankles in front of the pelvis at the crouch, share of the hip height').toBeGreaterThan(0.25)
+      expect((end.ankleZ - end.pelvisZ) / hip, 'ankles in front of the pelvis at the crouch, share of the hip height').toBeGreaterThan(0.2)
       const middle = frames[Math.round(frames.length / 2)]!
       const start = down ? frames[0]! : frames[frames.length - 1]!
       expect(Math.abs(middle.ankleZ - middle.pelvisZ), 'hips already back half way').toBeGreaterThan(Math.abs(start.ankleZ - start.pelvisZ) + 0.05)
