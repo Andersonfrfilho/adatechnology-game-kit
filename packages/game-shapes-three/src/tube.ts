@@ -62,7 +62,7 @@ export const tubeOf = (geometry: THREE_NS.BufferGeometry): TubeData | null => {
 /** Each side of a broken tube is drawn in this many columns, and its broken stretch in rows this high (m): a crater is round to a centimetre, not a side's block. */
 const SUB_COLUMNS = 10
 const FINE_ROW = 0.008
-/** How far past a crater's radius and a hole's size the fine rows reach (shares of them): the seam to the plain wall lies where nothing is broken. */
+/** How far past a crater's radius the fine rows reach (a share of it): the seam to the plain wall lies where nothing is broken (a hole's reach is its scab's). */
 const FINE_PAD = 1.6
 /**
  * A hole's edge: the blocks gone are blurred by a box `HOLE_KERNEL` of their size, and the wall is open where that share passes `HOLE_EDGE` (give or take
@@ -71,10 +71,39 @@ const FINE_PAD = 1.6
 const HOLE_KERNEL = 0.8
 const HOLE_EDGE = 0.6
 const HOLE_EDGE_NOISE = 0.15
-/** Metres the edge of a breach can tear out past the rows and columns of the blocks gone, times the noise (about ±0.4): a centimetre and a half, a coarse aggregate. */
+/** Metres the scab round a breach wanders by, times the noise (about ±0.4): a centimetre and a half, a coarse aggregate. */
 const HOLE_WARP = 0.035
 /** Times `GRAIN` the edge wanders over: about 4 cm from bulge to notch. */
 const HOLE_WARP_SCALE = 2.2
+/**
+ * The edge of a breach through the wall is where the two faces' cones meet (Kennedy 1976, NDRC): the entry face gives in a cone of about 45° (it sinks the whole
+ * wall over a lip a wall wide), the exit face in a scab `SCAB_WIDER` times as flat; the wall is open, inside the blocks gone, past the point where the two sunk
+ * faces add up to the wall, `lipIn·lipOut / (lipIn + lipOut)` from the wall still standing. Each lip breaks along the aggregate (a coarse noise of its own over
+ * `HOLE_TEAR_SCALE` times `GRAIN`, about 6 cm from lobe to notch) and is as long as the cube of the share of the wall gone round the point (the scab's blur): the
+ * edge of one block stays the narrow bottom of its round's cones, the side of a breach of many rounds wanders by centimetres into it, never along its rows. It
+ * only ever closes: the wall is open only in the blocks the world took out, never past them where the concrete still stops a round (CLAUDE.md §12). That is the
+ * edge of a breach no round went through (a charge, a cut); in a block a round went through the edge is its rounds' own cones' (`brokenStretch`).
+ */
+const SCAB_WIDER = 1.8
+const HOLE_TEAR_SCALE = 2.6
+/** The cones break round the coarse aggregate (16 mm, CRE NTCRE 009/01): where they meet through the wall the edge passes either side of a stone, by its radius. */
+const STONE = 0.008
+/**
+ * Round a breach both faces spall off (the cone of the entry, the wider scab of the exit: Kennedy 1976, NDRC): the blocks gone blurred by `SPALL_KERNEL` of their
+ * size, the face sunk in full where `SPALL_FULL` of that blur is gone, down to `SPALL_STEPS` of `SPALL_LEVELS` levels of the half wall (the faces never meet there).
+ * Round the blocks rounds went through the faces spall as their craters did, not as a blur of the blocks.
+ */
+const SPALL_KERNEL = 2.4
+const SPALL_FULL = 0.35
+const SPALL_STEPS = 3
+/**
+ * Concrete spalls in flakes: every sunk face (a crater, the scab round a breach) is drawn in flats `wall / 2 / SPALL_LEVELS` apart, each flat's edge wandering
+ * with the aggregate by `SPALL_JITTER` of a level, so the broken face is relief in steps of concrete torn off, not a smooth bowl that reads as a grey blur.
+ */
+const SPALL_LEVELS = 4
+const SPALL_JITTER = 0.4
+const FLAKE_ROUND = 0.7
+const FLAKE_LEAST = 0.3
 /** Lattice of the aggregate's noise (m): a broken face is as rough as the stones in it (16 mm aggregate, CRE NTCRE 009/01). */
 const GRAIN = 0.018
 
@@ -98,6 +127,11 @@ const grain = (s: number, y: number, seed: number): number => {
 
 /** How much of a box kernel `k` wide, centred `d` off the middle of a span `w` wide, overlaps the span: a share of `k`. */
 const overlap = (d: number, w: number, k: number): number => Math.max(0, Math.min((w + k) / 2 - Math.abs(d), w, k)) / k
+
+/** Whether the wall `d` metres round the point (`a` its angle, `y` its height, `r` the radius of the middle of the wall), along it and up it, is all in the holes. */
+const inBlocks = (holes: readonly TubeHole[], a: number, y: number, r: number, d: number): boolean =>
+  [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]].every(([ds, dy]) =>
+    holes.some((hole) => Math.abs(turnBetween(a + ds! / r, hole.angle)) * r <= hole.width / 2 + 1e-9 && y + dy! >= hole.y0 - 1e-9 && y + dy! <= hole.y1 + 1e-9))
 
 /** The shortest turn from `b` to `a` (radians, in [-π, π]). */
 const turnBetween = (a: number, b: number): number => {
@@ -174,31 +208,53 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
   const brokenStretch = (y0: number, y1: number): void => {
     const rows = Math.max(1, Math.ceil((y1 - y0) / FINE_ROW))
     const cols = SUB_COLUMNS
+    // the blocks a round went through: its entry crater and its exit's scab lie in them, one in each face (a block a charge blew out has the scab of its outer face
+    // only, and opens as a blind breach)
+    const shot = holes.map((hole) => {
+      const faces = craters.filter((c) => Math.abs(turnBetween(c.angle, hole.angle)) * (outerAt(c.y) - wall / 2) <= hole.width / 2 && c.y >= hole.y0 && c.y <= hole.y1).map((c) => c.face)
+      return faces.includes(1) && faces.includes(-1)
+    })
+    const blind = holes.filter((_, i) => !shot[i])
     // how far each face is sunk at a point of the wall (`a` its angle, `y` its height), and whether the wall is open there
     const sunk = (a: number, y: number): { out: number; inn: number; open: boolean } => {
       const r = outerAt(y) - wall / 2
       const s = a * r
       const noise = grain(s, y, 1)
-      // the breach is where the blocks went, its edge torn: the blocks are also looked up from the point moved by a coarse noise (`HOLE_WARP` over
-      // `HOLE_WARP_SCALE`), and the wall is as broken as the more broken of the two, so the edge of blocks gone in a row tears out past their rows here and there, by a
-      // centimetre or so as concrete breaks round the aggregate, instead of running straight along them; what the world took out is always open
+      // the scab round the breach is looked up from the point moved by a coarse noise (`HOLE_WARP` over `HOLE_WARP_SCALE`), so its reach wanders with the aggregate
       const ws = s + HOLE_WARP * grain(s / HOLE_WARP_SCALE, y / HOLE_WARP_SCALE, 7)
       const wy = y + HOLE_WARP * grain(s / HOLE_WARP_SCALE, y / HOLE_WARP_SCALE, 13)
-      const blocks = (ps: number, py: number): number => {
+      const blocks = (list: readonly TubeHole[], ps: number, py: number, kernel: number): number => {
         let sum = 0
-        for (const hole of holes) {
+        for (const hole of list) {
           const high = hole.y1 - hole.y0
-          const across = overlap(turnBetween(ps / r, hole.angle) * r, hole.width, HOLE_KERNEL * hole.width)
-          if (across > 0) sum += across * overlap(py - (hole.y0 + hole.y1) / 2, high, HOLE_KERNEL * high)
+          const across = overlap(turnBetween(ps / r, hole.angle) * r, hole.width, kernel * hole.width)
+          if (across > 0) sum += across * overlap(py - (hole.y0 + hole.y1) / 2, high, kernel * high)
         }
         return sum
       }
-      const mask = holes.length === 0 ? 0 : Math.max(blocks(s, y), blocks(ws, wy))
+      // the blocks the world took out round the point: those a round went through (a crater in them) and those that went with no round (a charge, a cut)
+      const inHole = (hole: TubeHole): boolean => Math.abs(turnBetween(a, hole.angle)) * r <= hole.width / 2 && y >= hole.y0 && y <= hole.y1
+      const goneShot = holes.some((hole, i) => shot[i] && inHole(hole))
+      const goneBlind = holes.some((hole, i) => !shot[i] && inHole(hole))
+      // the breach of a block no round went through is open only in the blocks gone (CLAUDE.md §12): its edge rounded and torn into them, never past them
+      const share = blind.length === 0 ? 0 : Math.min(1, blocks(blind, ws, wy, SPALL_KERNEL) / SPALL_FULL)
+      const mask = goneBlind ? blocks(holes, s, y, HOLE_KERNEL) : 0
       const edge = HOLE_EDGE + HOLE_EDGE_NOISE * noise
-      // the wall gives towards a hole from both faces: a cone of broken concrete either side, meeting in the middle of the wall at the hole's edge
-      const toward = Math.min(1, Math.max(0, (mask - 0.12 + 0.08 * noise) / (edge - 0.12)))
-      let out = mask >= edge ? wall / 2 : (wall / 2) * toward ** 1.5
+      // each face's lip, the entry's cone and the exit's flatter scab, wandering with the aggregate: the point stays wall unless it lies deeper in the blocks gone
+      // (from the wall still standing, along the wall and up it) than where the two lips meet through the wall
+      const lip = (wall * share ** 3) / 2
+      const lipOut = lip * (1 + grain(s / HOLE_TEAR_SCALE, y / HOLE_TEAR_SCALE, 71))
+      const lipIn = SCAB_WIDER * lip * (1 + grain(s / HOLE_TEAR_SCALE, y / HOLE_TEAR_SCALE, 73))
+      const bite = goneBlind && lipOut + lipIn > 0 ? Math.max(0, (lipOut * lipIn) / (lipOut + lipIn) + STONE * share ** 3 * grain(s, y, 79)) : 0
+      const torn = bite > 0 && !inBlocks(holes, a, y, r, bite)
+      // the wall gives towards a blind breach from both faces: a scab of broken concrete either side, wider than the hole, the deeper the more of the wall round it is gone
+      let out = ((wall / 2) * share * SPALL_STEPS) / SPALL_LEVELS
       let inn = out
+      // the rounds' craters in each face: each round takes its crater's share of the concrete still there, so the craters of a group dig deeper together than
+      // one alone (`keep`: the share of the face's wall left by them; a model of the kit's own, the sources measure one impact); the deepest one alone (`out`, `inn`)
+      // is what a lone round breaks
+      let keepOut = 1
+      let keepIn = 1
       for (const c of craters) {
         const rf = c.face === 1 ? outerAt(y) : innerAt(y)
         const ds = turnBetween(a, c.angle) * rf, dy = y - c.y
@@ -208,11 +264,47 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
         if (rho >= reach) continue
         const t = rho / reach
         // a crater's floor is rough with the aggregate, its middle as deep as it is said to be: an entry and an exit that add up to the wall meet there
-        const depth = c.depth * (1 - t ** 4) * (1 + 0.2 * t * grain(s, y, c.seed * 97))
-        if (c.face === 1) out = Math.max(out, depth)
-        else inn = Math.max(inn, depth)
+        const rough = 1 + 0.2 * t * grain(s, y, c.seed * 97)
+        const depth = Math.min(wall, c.depth * (1 - t ** 4) * rough)
+        // (what it takes from the wall it shares with the others is its cone: the entry's at 45°, the exit's flatter, falling off evenly from its middle to its edge;
+        // the cone breaks round the coarse aggregate, so its edge passes either side of a stone by its radius)
+        const pds = ds + STONE * grain(s, y, 79), pdy = dy + STONE * grain(s, y, 83)
+        const tc = Math.hypot(pds, pdy) / craterEdge(c, Math.atan2(pdy, pds))
+        // and each face's lip breaks along the aggregate as a blind breach's does (a coarse noise of its own over `HOLE_TEAR_SCALE`), lobe and notch
+        const tear = 1 + grain(s / HOLE_TEAR_SCALE, y / HOLE_TEAR_SCALE, c.face === 1 ? 71 : 73)
+        const cone = tc >= 1 ? 0 : Math.min(wall, c.depth * (1 - tc) * tear)
+        if (c.face === 1) {
+          out = Math.max(out, depth)
+          keepOut *= 1 - cone / wall
+        } else {
+          inn = Math.max(inn, depth)
+          keepIn *= 1 - cone / wall
+        }
       }
-      return { out, inn, open: mask >= edge || out + inn >= wall * 0.98 }
+      // inside a block a round went through, the wall is open where the craters of its rounds meet through it: the edge is their cones' (the entry's at 45°, the
+      // exit's wider scab), ragged with the aggregate, wherever they reach in the block; the block at the edge of the breach opens only as far as they do
+      const groupOut = wall * (1 - keepOut), groupIn = wall * (1 - keepIn)
+      if (goneShot) {
+        out = Math.max(out, groupOut)
+        inn = Math.max(inn, groupIn)
+      }
+      const open = (mask >= edge && !torn) || out + inn >= wall * 0.98
+      // (where the wall stays, the craters of a group never sink its two faces through each other: they stop a flake short of meeting)
+      if (!open && out + inn > wall * 0.96) {
+        const fit = (wall * 0.96) / (out + inn)
+        out *= fit
+        inn *= fit
+      }
+      // the faces broken off in flakes: each sunk face drawn on the flat of its level, the edge of each flat wandering with the aggregate (its own for each face)
+      const level = wall / 2 / SPALL_LEVELS
+      // (a flake comes off whole: a face sunk past `FLAKE_LEAST` of a level is sunk a level at least, so a crater keeps its reach; the two faces' flakes never meet
+      // through the wall where the world kept it)
+      const flake = (d: number, seed: number): number => {
+        const n = Math.max(d > level * FLAKE_LEAST ? 1 : 0, Math.floor(d / level + FLAKE_ROUND + SPALL_JITTER * grain(s, y, seed)))
+        return level * Math.min(Math.ceil(d / level), n)
+      }
+      const fo = flake(out, 41), fi = flake(inn, 43)
+      return open || fo + fi >= wall * 0.96 ? { out, inn, open } : { out: fo, inn: fi, open }
     }
     const at = (i: number, j: number): number => i * (cols + 1) + j
     for (let k = 0; k < n; k++) {
@@ -220,6 +312,9 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
       const outer: Array<[number, number, number]> = []
       const inner: Array<[number, number, number]> = []
       const open: boolean[] = []
+      // how far each face is sunk at each point of the grid: a flake's flat keeps one depth, its broken edge changes it
+      const sunkOut: number[] = []
+      const sunkIn: number[] = []
       for (let i = 0; i <= rows; i++) {
         const y = y0 + ((y1 - y0) * i) / rows
         for (let j = 0; j <= cols; j++) {
@@ -234,6 +329,8 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
           outer.push([x * po, y, z * po])
           inner.push([x * pi, y, z * pi])
           open.push(cut.open)
+          sunkOut.push(outerAt(y) - po)
+          sunkIn.push(pi - innerAt(y))
         }
       }
       // the normal of the side's flat face, leaning by the taper
@@ -241,40 +338,20 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
       const m = Math.hypot((s0 + s1) / 2, (c0 + c1) / 2)
       const ux = (s0 + s1) / 2 / m, uz = (c0 + c1) / 2 / m
       const tilt = Math.hypot(1, slope * m)
-      const face = (grid: ReadonlyArray<readonly [number, number, number]>, out: 1 | -1): void => {
+      const face = (grid: ReadonlyArray<readonly [number, number, number]>, sunkAt: readonly number[], out: 1 | -1): void => {
         const first = positions.length / 3
         const fx = (out * ux) / tilt, fy = (out * slope * m) / tilt, fz = (out * uz) / tilt
+        const rl = Math.hypot(1, slope)
+        // the normal the plain wall is shaded with at a point (`side`: round, leaning by the taper)
+        const round = (p: readonly [number, number, number]): [number, number, number] => {
+          const across = Math.hypot(p[0], p[2]) || 1
+          return [(out * p[0]) / across / rl, (out * slope) / rl, (out * p[2]) / across / rl]
+        }
         for (let i = 0; i <= rows; i++) {
           for (let j = 0; j <= cols; j++) {
             const p = grid[at(i, j)]!
-            // the normal from the grid round the point (one-sided at the side's edges, so they stay sharp)
-            const pu = grid[at(i, Math.min(cols, j + 1))]!, mu = grid[at(i, Math.max(0, j - 1))]!
-            const pv = grid[at(Math.min(rows, i + 1), j)]!, mv = grid[at(Math.max(0, i - 1), j)]!
-            const ux = pu[0] - mu[0], uy = pu[1] - mu[1], uz = pu[2] - mu[2]
-            const vx = pv[0] - mv[0], vy = pv[1] - mv[1], vz = pv[2] - mv[2]
-            // across the round (u) then up the wall (v): u × v points out of the outer face (`out` 1) and into the bore for the face of the bore
-            let nx = (uy * vz - uz * vy) * out, ny = (uz * vx - ux * vz) * out, nz = (ux * vy - uy * vx) * out
-            const len = Math.hypot(nx, ny, nz)
-            if (len < 1e-12) {
-              nx = fx
-              ny = fy
-              nz = fz
-            } else {
-              nx /= len
-              ny /= len
-              nz /= len
-            }
-            // the plain wall is shaded round (`side`: the normal of each corner, blended across the side): the broken face bends that normal by what it bends the
-            // side's flat one, so where nothing is broken the fine stretch shades as the wall over and under it, with no band
-            const across = Math.hypot(p[0], p[2]) || 1
-            const rl = Math.hypot(1, slope)
-            nx += (out * p[0]) / across / rl - fx
-            ny += (out * slope) / rl - fy
-            nz += (out * p[2]) / across / rl - fz
-            const bent = Math.hypot(nx, ny, nz) || 1
-            nx /= bent
-            ny /= bent
-            nz /= bent
+            // a flat of the broken face (or the face not broken) shades as the plain wall round it, with no band of another tone
+            const [nx, ny, nz] = round(p)
             vertex(p[0], p[1], p[2], nx, ny, nz, (k + j / cols) / n, (p[1] + h / 2) / h)
           }
         }
@@ -284,16 +361,40 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
             const a = at(i + 1, j), b = at(i, j), c = at(i + 1, j + 1), d = at(i, j + 1)
             const tri = (p: number, q: number, r: number): void => {
               if (open[p] && open[q] && open[r]) return
-              if (out === 1) index.push(first + p, first + q, first + r)
-              else index.push(first + p, first + r, first + q)
+              const [o1, o2] = out === 1 ? [q, r] : [r, q]
+              const flat = Math.abs(sunkAt[p]! - sunkAt[q]!) < 1e-7 && Math.abs(sunkAt[p]! - sunkAt[r]!) < 1e-7
+              if (flat) {
+                index.push(first + p, first + o1, first + o2)
+                return
+              }
+              // a broken edge of a flake (where the face steps down to the next flat, or falls into the opening) is a facet of its own: shaded by its own slope, sharp
+              // against the flats either side (a normal shared with them would smear the step into a grey blur over the rows round it)
+              const P = grid[p]!, Q = grid[o1]!, R = grid[o2]!
+              const e1x = Q[0] - P[0], e1y = Q[1] - P[1], e1z = Q[2] - P[2]
+              const e2x = R[0] - P[0], e2y = R[1] - P[1], e2z = R[2] - P[2]
+              let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x
+              const len = Math.hypot(nx, ny, nz)
+              if (len < 1e-14) return
+              nx /= len
+              ny /= len
+              nz /= len
+              // bent by what the plain wall's round normal bends the side's flat one, so a facet shades as its slope on the round wall
+              const mid: [number, number, number] = [(P[0] + Q[0] + R[0]) / 3, (P[1] + Q[1] + R[1]) / 3, (P[2] + Q[2] + R[2]) / 3]
+              const rn = round(mid)
+              nx += rn[0] - fx
+              ny += rn[1] - fy
+              nz += rn[2] - fz
+              const bent = Math.hypot(nx, ny, nz) || 1
+              const v = [P, Q, R].map((X, w) => vertex(X[0], X[1], X[2], nx / bent, ny / bent, nz / bent, (k + ((w === 0 ? p : w === 1 ? o1 : o2) % (cols + 1)) / cols) / n, (X[1] + h / 2) / h))
+              index.push(v[0]!, v[1]!, v[2]!)
             }
             tri(a, b, c)
             tri(b, d, c)
           }
         }
       }
-      face(outer, 1)
-      face(inner, -1)
+      face(outer, sunkOut, 1)
+      face(inner, sunkIn, -1)
       // an end of the tube inside the broken stretch: the ring of the wall between the two faces, where they have not met
       const end = (i: number, up: 1 | -1): void => {
         const first = positions.length / 3
@@ -318,7 +419,8 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
   // the stretch the breaks reach, padded so its seam with the plain wall lies where nothing is broken
   let lo = Infinity, hi = -Infinity
   for (const hole of holes) {
-    const pad = FINE_PAD * Math.max(hole.width, hole.y1 - hole.y0)
+    // (the scab round a hole reaches half its blur past the hole's middle, moved by the edge's noise)
+    const pad = (SPALL_KERNEL / 2) * Math.max(hole.width, hole.y1 - hole.y0) + HOLE_WARP
     lo = Math.min(lo, hole.y0 - pad)
     hi = Math.max(hi, hole.y1 + pad)
   }
