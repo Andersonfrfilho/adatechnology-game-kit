@@ -1,5 +1,6 @@
 import type * as THREE_NS from 'three'
 
+import type { Hole } from '@adatechnology/game-contracts'
 import { tubeGeometry, tubeOf, type TubeCrater, type TubeData, type TubeHole } from '@adatechnology/game-shapes-three'
 
 import { builtSolidsOf, type BuiltSolid } from './built-solids'
@@ -110,7 +111,7 @@ export const holeTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, blocks: Readon
     added++
     if (flight) {
       const along = new THREE.Vector3(flight[0], flight[1], flight[2]).transformDirection(toLocal)
-      if (along.x * at.x + along.z * at.z > 0) craters.push({ angle, y: at.y, radius: BLOWN_SCAB * Math.max(width, sy), depth: wall * BLOWN_DEPTH, face: 1, seed: seedOf(at.x, at.y, at.z) })
+      if (along.x * at.x + along.z * at.z > 0) craters.push({ angle, y: at.y, radius: BLOWN_SCAB * Math.max(width, sy), depth: wall * BLOWN_DEPTH, face: 1, seed: seedOf(at.x, at.y, at.z), exit: true })
     }
     if (solids) {
       // the middle of the block, in the middle of the wall: inside the box of its side
@@ -127,10 +128,12 @@ export const holeTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, blocks: Readon
 /**
  * The crater a round left where it went into a face of a tube's wall, or the scab where it came out (`exit`) (world point, the hole's `diameter` the world gives): the
  * cover crushed round it, ragged, in the face the point is on (the outer face, or the bore's from inside); craters that overlap merge, and an entry and an exit that
- * meet open the wall. The collision keeps the wall: a crater does not go through it (`holeTubeMesh` takes out what does). False when the mesh is not its own tube or
+ * meet open the wall. The collision keeps the wall: a crater does not go through it (`holeTubeMesh` takes out what does). With the round's `caliber` and how deep it
+ * went (`penetration`, the world's `Hole`) the entry crushes a tunnel as wide as the round in the middle of its crater, and a round that went in less than the crater's
+ * depth leaves a crater only that deep (modified NDRC, Kennedy 1976: under two calibres in, the crater is the whole of it). False when the mesh is not its own tube or
  * the point is off its wall.
  */
-export const craterTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: readonly number[], diameter: number, exit: boolean): boolean => {
+export const craterTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: readonly number[], diameter: number, exit: boolean, round: Pick<Hole, 'caliber' | 'penetration'> = {}): boolean => {
   const tube = ownTube(mv)
   if (!tube || !(diameter > 0)) return false
   const mesh = mv.mesh
@@ -144,9 +147,12 @@ export const craterTubeMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: reado
     angle: Math.atan2(at.x, at.z),
     y: at.y,
     radius: diameter * CRATER_HOLES * (exit ? SCAB_WIDER : 1),
-    depth: wall * (exit ? SCAB_DEPTH : CRATER_DEPTH),
+    depth: exit ? wall * SCAB_DEPTH : Math.min(wall * CRATER_DEPTH, round.penetration ?? Infinity),
     face: radius > outer - wall / 2 ? 1 : -1,
     seed: seedOf(at.x, at.y, at.z, exit ? 1 : 0),
+    exit,
+    ...(round.caliber === undefined ? {} : { caliber: round.caliber }),
+    ...(exit || round.penetration === undefined ? {} : { penetration: round.penetration }),
   }
   rebuild(THREE, mv, tube, tube.gaps?.holes ?? [], [...(tube.gaps?.craters ?? []), crater])
   return true
