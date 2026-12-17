@@ -36,7 +36,7 @@ const skeletonOf = (name: string): Skeleton => {
   return skeleton
 }
 
-type Reading = { readonly pen: Penetration; readonly clamped: string[]; readonly soleOff: number; readonly headGap: number; readonly pelvisStep: number }
+type Reading = { readonly pen: Penetration; readonly clamped: string[]; readonly soleOff: number; readonly headGap: number; readonly pelvisStep: number; readonly footGap: number }
 /** Poses every key of a move and reads it against the box, independently of the move's own report. */
 const read = (skeleton: Skeleton, move: ObstacleMove): Reading => {
   const probe = createProbe(skeleton)
@@ -48,12 +48,14 @@ const read = (skeleton: Skeleton, move: ObstacleMove): Reading => {
   const pelvis = skeleton.index.get('pelvis')!
   let soleOff = 0
   let headGap = Infinity
+  let footGap = Infinity
   let pelvisStep = 0
   let last: readonly [number, number] | null = null
   move.times.forEach((t, k) => {
     poseSkeleton(skeleton, move.poses[k]!, posed, false)
     for (const name of clampedNames(skeleton, posed)) clamped.add(name)
     probe.measure(posed, placed, here)
+    footGap = Math.min(footGap, probe.soleGap(posed, placed))
     for (const key of ['shell', 'arms', 'legs', 'feet', 'floor'] as const) pen[key] = Math.max(pen[key], here[key])
     shellPointsOf(skeleton, posed, (x, y, z) => {
       headGap = Math.min(headGap, boxDistance(placed, x, y, z))
@@ -63,7 +65,7 @@ const read = (skeleton: Skeleton, move: ObstacleMove): Reading => {
     if (last) pelvisStep = Math.max(pelvisStep, Math.hypot(now[0] - last[0], now[1] - last[1]))
     last = now
   })
-  return { pen, clamped: [...clamped], soleOff, headGap, pelvisStep }
+  return { pen, clamped: [...clamped], soleOff, headGap, pelvisStep, footGap }
 }
 
 describe('the obstacle presets of the room', () => {
@@ -88,18 +90,30 @@ describe('the obstacle presets of the room', () => {
   })
 })
 
-describe.each(['crouch_under', 'step_over'] as const)('%s: every body that can do it does it inside the targets', (kind) => {
+/** Who is told a move is beyond it, and the words its reason starts with (both measured: see the reports of the moves). */
+const REFUSED: Readonly<Record<'crouch_under' | 'step_over', Readonly<Record<string, string>>>> = {
+  // its head reaches the beam's underside even as low as its legs fold
+  crouch_under: { tall_m: 'it is too tall' },
+  // the box's top is at 70% of its hip height: no posture of its leg inside the ranges lifts a foot over it in a step
+  step_over: { child: 'too short for it' },
+}
+
+describe.each(['crouch_under', 'step_over'] as const)('%s: every body of the grid does it inside the targets, or is told why it cannot', (kind) => {
   const preset = presetOf(kind)
   it.each(BODIES.map(([name]) => name))('%s', (name) => {
     const skeleton = skeletonOf(name)
     const move = obstacleMoveOf(skeleton, kind, preset.obstacle!)
-    if (!move.verdict.ok) {
+    const refused = REFUSED[kind][name]
+    if (refused) {
       // a body that cannot is told why, in both languages, and gets no animation
-      expect(move.verdict.reason.en.length).toBeGreaterThan(0)
+      expect(move.verdict.ok).toBe(false)
+      if (move.verdict.ok) return
+      expect(move.verdict.reason.en.startsWith(refused), move.verdict.reason.en).toBe(true)
       expect(move.verdict.reason['pt-BR'].length).toBeGreaterThan(0)
       expect(() => obstacleSequenceOf(skeleton, move)).toThrow()
       return
     }
+    expect(move.verdict.ok, move.verdict.ok ? '' : move.verdict.reason.en).toBe(true)
     const reading = read(skeleton, move)
     const limit = OBSTACLE_LIMITS.penetration
     expect(reading.clamped).toEqual([])
@@ -110,8 +124,10 @@ describe.each(['crouch_under', 'step_over'] as const)('%s: every body that can d
     expect(reading.pen.floor).toBeLessThanOrEqual(limit)
     expect(reading.soleOff).toBeLessThanOrEqual(OBSTACLE_LIMITS.contact)
     // the pelvis never jumps: at 50 Hz a step of 5 cm is 2.5 m/s
-    expect(reading.pelvisStep).toBeLessThanOrEqual(0.05)
+    expect(reading.pelvisStep).toBeLessThanOrEqual(OBSTACLE_LIMITS.pelvisStep)
     if (kind === 'crouch_under') expect(reading.headGap).toBeGreaterThanOrEqual(OBSTACLE_LIMITS.headClearance - 1e-6)
+    // a foot that passes over the box is clear of it by the target all the way
+    expect(reading.footGap).toBeGreaterThanOrEqual(OBSTACLE_LIMITS.footClearance)
   }, 120_000)
 })
 

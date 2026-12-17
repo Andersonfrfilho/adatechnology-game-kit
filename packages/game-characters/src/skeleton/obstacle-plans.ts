@@ -2,7 +2,7 @@ import { createLegIk, dimsOf, trackOf } from './obstacle-solve'
 import type { Dims, FootPlan, Flight, Obstacle, PelvisPath, Plan, Support, Track } from './obstacle-solve'
 import type { Side } from './joints'
 import { shellPointsOf } from './obstacle-check'
-import { createPosedSkeleton, poseSkeleton, poseSlot } from './skeleton'
+import { createPosedSkeleton, lowestSupport, poseSkeleton, poseSlot } from './skeleton'
 import type { Skeleton } from './skeleton'
 
 /**
@@ -39,12 +39,12 @@ const smooth = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 
  * the hip to the ankle, a leg off its surface letting go of that limit over its first 4 cm of lift), so the pelvis rides down when the feet are far apart and the legs never reach past straight.
  */
 const STRETCH = 0.998
-const standing = (dims: Dims, z: Track, wanted: Track, feet: Readonly<Record<Side, FootPlan>>, surface: Readonly<Record<Side, Track>> = { L: [[0, 0]], R: [[0, 0]] }): PelvisPath => {
+const standing = (dims: Dims, z: Track, wanted: Track, feet: Readonly<Record<Side, FootPlan>>, surface: Readonly<Record<Side, Track>> = { L: [[0, 0]], R: [[0, 0]] }, rise = Infinity): PelvisPath => {
   const pz = trackOf(z)
   const py = trackOf(wanted)
   const f = (['L', 'R'] as const).map((side) => ({ z: trackOf(feet[side].z), sole: trackOf(feet[side].sole), pitch: trackOf(feet[side].pitch), surface: trackOf(surface[side]) }))
   const length = dims.thigh + dims.shank
-  return (t, out) => {
+  const heightAt = (t: number): number => {
     const zp = pz(t)
     let y = py(t)
     for (const foot of f) {
@@ -57,60 +57,113 @@ const standing = (dims: Dims, z: Track, wanted: Track, feet: Readonly<Record<Sid
       const limit = ankleY + Math.sqrt(Math.max(0, reach * reach - dz * dz)) + 3 * smooth((foot.sole(t) - foot.surface(t)) / 0.04)
       y = smoothMin(y, limit)
     }
-    out[0] = zp
-    out[1] = y
+    return y
+  }
+  if (!Number.isFinite(rise)) {
+    return (t, out) => {
+      out[0] = pz(t)
+      out[1] = heightAt(t)
+    }
+  }
+  // the height rises no faster than `rise` m/s (a leg that lets go of its limit as its foot lifts would otherwise throw the pelvis up in a key); it falls as fast as the legs make it
+  const end = Math.max(z[z.length - 1]![0], wanted[wanted.length - 1]![0])
+  const table = new Float64Array(Math.ceil(end / TABLE_STEP) + 2)
+  for (let k = 0; k < table.length; k++) {
+    const raw = heightAt(k * TABLE_STEP)
+    table[k] = k === 0 ? raw : Math.min(raw, table[k - 1]! + rise * TABLE_STEP)
+  }
+  return (t, out) => {
+    const x = Math.min(Math.max(t / TABLE_STEP, 0), table.length - 1.000001)
+    const k = Math.floor(x)
+    out[0] = pz(t)
+    out[1] = table[k]! + (table[k + 1]! - table[k]!) * (x - k)
   }
 }
+/** The step a rate-limited height is read at, s. */
+const TABLE_STEP = 0.005
 
 const labelled = (...pairs: readonly (readonly [number, string])[]): readonly (readonly [number, string])[] => pairs
 
 /** The sole's height over a box's top when a foot goes over it, metres: a foot passing over an obstacle is that clear of it. */
 const FOOT_CLEARANCE = 0.04
+/** The trail hip's outward turn (`internalRotation`, degrees) while that leg pushes off and swings over: its knee bends out to the side instead of forward into the box's edge (a hurdler's trail leg). */
+const TRAIL_TURN = -40
+/** And while it is in the air, past the push-off: little, so the swinging foot stays on its own side. */
+const SWING_TURN = -10
+/** The pelvis' fastest rise in a step over, m/s: the trail leg letting go of its limit as it lifts would otherwise throw the pelvis up 7 cm in one key. */
+const STEP_RISE = 0.6
 
-/** A step over a low obstacle (`obstacle.height` up to what the lead leg lifts the foot over): the lead leg steps over and lands beyond it, the trail leg follows, both feet end side by side past it. */
-const stepOver = (skeleton: Skeleton, obstacle: Obstacle): Plan => {
+/**
+ * The free choices of a step over: how far short of the box the toes start (`gap`) and how far past its back face the lead heel lands (`beyond`), both as shares of the hip height; how far the pelvis has come
+ * between the feet when the lead lands (`share` of the stride), and how long after it the trail foot lifts (`lift`, seconds). Measured on the grid of bodies: the trail knee clears the box's front edge only with
+ * the toes that far back, and a heel landing nearer than `beyond` puts the lead knee on the back edge while the pelvis is still behind it.
+ */
+export type StepOverChoice = { readonly gap: number; readonly share: number; readonly lift: number; readonly beyond: number }
+export const STEP_OVER: StepOverChoice = { gap: 0.366, share: 0.55, lift: 0.02, beyond: 0.097 }
+
+/**
+ * A step over a low obstacle (`obstacle.height` up to what the lead leg lifts the foot over): the lead leg steps over and lands beyond it, the trail leg follows, both feet end side by side past it.
+ * The lead foot rises before it goes forward and comes down once its heel is past the back face, its sole `FOOT_CLEARANCE` over the top. The trail leg is the hard part: with the foot planted behind the box and the
+ * pelvis between the feet, its heel lifts (`heelRise`) and its knee bends; bent in the sagittal plane, that knee would go forward onto the box's front edge. So the trail hip turns out (`TRAIL_TURN`; the hip's
+ * abduction is solved to keep the planted ball where it is, `FootPlan.x`) and the knee bends out to the side; the foot then curls up behind the knee (ankle pointed), swings wide over the top behind the hip once
+ * the pelvis is over the lead foot (placed by its ankle, `FootPlan.ankleZ`), turns its toes up and comes down beside the lead foot.
+ */
+export const stepOver = (skeleton: Skeleton, obstacle: Obstacle, choice: StepOverChoice = STEP_OVER): Plan => {
   const d = dimsOf(skeleton)
+  const gap = choice.gap * d.hip
+  const { share, lift } = choice
+  const beyond = choice.beyond * d.hip
   const h = (obstacle.base ?? 0) + obstacle.height
-  const front = d.toe + 0.1
+  const front = d.toe + gap
   const back = front + obstacle.depth
   const clear = h + FOOT_CLEARANCE
-  // where the ankle lands past the back face: the heel a little beyond it
-  const land = back + d.heel + 0.04
-  const edge = front - d.toe - 0.04
+  // where the ankle lands past the back face (the heel a little beyond it), and where a foot may start down (its heel past the face)
+  const land = back + d.heel + beyond
+  const past = back + d.heel + FOOT_CLEARANCE + 0.01
+  // the ankle's z when the toes of a level foot are 2 cm short of the front face: the sole is over the top before the foot goes past it
+  const edge = front - d.toe - 0.02
   const mid = (front + back) / 2
-  const past = back + d.heel + 0.02
-  // the feet are planned by the ankle's z when flat (the ball of the foot is `ball` ahead of it), and held by the ball: a heel that rises turns on it
-  const foot = (z: Track, sole: Track, pitch: Track, ankle?: Track): FootPlan => ({ z: z.map(([t, v]) => [t, v + d.ball] as const), sole, pitch, ...(ankle ? { ankle } : {}) })
-  const lead = foot(
-    [[0, 0], [0.4, 0], [0.65, Math.max(edge, 0.02)], [0.95, mid], [1.15, past], [1.35, land], [3.2, land]],
-    [[0, 0], [0.4, 0], [0.65, clear], [0.95, clear], [1.15, clear * 0.8], [1.35, 0], [3.2, 0]],
-    [[0, 0], [0.4, 0], [0.65, -12], [0.95, -8], [1.15, -4], [1.35, 8], [1.5, 0], [1.75, -32], [2.4, -32], [2.7, 0], [3.2, 0]],
-  )
-  const trail = foot(
-    [[0, 0], [1.55, 0], [1.8, Math.max(edge, 0.02)], [2.1, mid], [2.3, past], [2.55, land - 0.03], [3.2, land - 0.03]],
-    [[0, 0], [1.55, 0], [1.8, clear], [2.1, clear], [2.3, clear * 0.8], [2.55, 0], [3.2, 0]],
-    [[0, 0], [1.25, 0], [1.45, -45], [1.55, -45], [1.8, -12], [2.1, -8], [2.3, -4], [2.55, 8], [2.7, 0], [3.2, 0]],
-    [[0, 5], [1.55, 20], [2.1, 12], [2.55, 5], [3.2, 5]],
-  )
+  const lead: FootPlan = {
+    z: ([[0, 0], [0.35, 0], [0.62, edge], [0.78, edge + 0.04], [0.95, mid], [1.12, past], [1.3, land], [3.0, land]] as const).map(([t, v]) => [t, v + d.ball] as const),
+    sole: [[0, 0], [0.35, 0], [0.62, clear], [0.95, clear + 0.01], [1.12, clear], [1.3, 0], [3.0, 0]],
+    pitch: [[0, 0]],
+    ankle: [[0, 0], [0.35, 10], [0.62, 20], [1.12, 15], [1.3, 0], [3.0, 0]],
+    heelRise: true,
+  }
+  const T = 1.3 + lift
+  // the trail foot curls up behind its knee (the ankle pointed, the knee out to the side), and crosses the box behind the hip once the pelvis is over the lead foot; its ankle's z is planned in the air
+  const wide = -d.ballX - 0.12 * d.hip
+  const trail: FootPlan = {
+    z: ([[0, 0], [T, 0], [T + 0.9, land], [3.0, land]] as const).map(([t, v]) => [t, v + d.ball] as const),
+    ankleZ: [[0, 0], [T, 0], [T + 0.25, 0.02], [T + 0.5, front - d.heel - 0.02], [T + 0.68, mid], [T + 0.82, past], [T + 1.08, land], [3.0, land]],
+    sole: [[0, 0], [T, 0], [T + 0.25, h * 0.9], [T + 0.5, clear + 0.06], [T + 0.68, clear + 0.05], [T + 0.82, clear + 0.01], [T + 1.08, 0], [3.0, 0]],
+    pitch: [[0, 0]],
+    x: [[0, -d.ballX], [T, -d.ballX], [T + 0.25, wide], [T + 0.9, wide], [T + 1.08, -d.ballX], [3.0, -d.ballX]],
+    // pointed while it curls up and over the top, then turned up (toes forward) before it comes down, so the heel and not the toes is the last of it over the back face
+    ankle: [[0, 0], [T, 19], [T + 0.2, -30], [T + 0.55, -30], [T + 0.8, 20], [T + 1.08, 0], [3.0, 0]],
+    heelRise: true,
+  }
   const feet = { L: lead, R: trail }
-  const pelvisZ: Track = [[0, 0], [0.4, 0.02], [0.65, 0.04], [0.95, 0.08], [1.15, 0.16], [1.35, 0.3], [1.55, 0.32], [1.8, 0.34], [2.1, land * 0.5], [2.4, land * 0.8], [2.7, land * 0.98], [2.9, land], [3.2, land]]
-  const wanted: Track = [[0, d.hip * 0.992], [3.2, d.hip * 0.992]]
-  const lean = trackOf([[0, 0], [0.65, 9], [1.15, 12], [1.55, 8], [2.1, 12], [2.55, 7], [3.2, 0]])
-  const arm = trackOf([[0, 0], [0.7, 18], [1.2, 12], [1.9, 18], [2.4, 10], [3.2, 0]])
-  const out = trackOf([[0, 0], [0.7, 14], [1.2, 12], [1.9, 14], [2.4, 10], [3.2, 0]])
-  const elbow = trackOf([[0, 0], [0.7, 20], [2.4, 16], [3.2, 0]])
+  // the pelvis passes over the trail foot while the lead swings, moves toward the middle of the stride when both are down, and rides over the lead foot while the trail swings
+  const pelvisZ: Track = [[0, 0], [0.35, 0.01], [0.62, 0.03], [0.95, land * share * 0.6], [1.3, land * share], [T, land * (share + lift * 0.4)], [T + 0.2, land * (share + lift * 0.4 + 0.05)], [T + 0.5, land * 0.97], [T + 0.8, land + 0.12 * d.hip], [T + 1.08, land + 0.03 * d.hip], [T + 1.4, land], [3.0, land]]
+  const wanted: Track = [[0, d.hip * 0.992], [3.0, d.hip * 0.992]]
+  const turn = trackOf([[0, 0], [0.6, 0], [1.1, TRAIL_TURN], [T, TRAIL_TURN], [T + 0.25, SWING_TURN], [T + 0.9, SWING_TURN], [T + 1.08, 0], [3.0, 0]])
+  const lean = trackOf([[0, 0], [0.6, 8], [1.12, 10], [T, 8], [T + 0.42, 12], [T + 0.9, 6], [3.0, 0]])
+  const arm = trackOf([[0, 0], [0.7, 18], [1.2, 12], [1.9, 18], [2.4, 10], [3.0, 0]])
+  const out = trackOf([[0, 0], [0.7, 14], [1.2, 12], [1.9, 14], [2.4, 10], [3.0, 0]])
+  const elbow = trackOf([[0, 0], [0.7, 20], [2.4, 16], [3.0, 0]])
   const supports: Support[] = [
-    { kind: 'foot', side: 'R', from: 0, to: 1.55, y: 0, on: 'floor' },
-    { kind: 'foot', side: 'L', from: 0, to: 0.4, y: 0, on: 'floor' },
-    { kind: 'foot', side: 'L', from: 1.4, to: 3.2, y: 0, on: 'floor' },
-    { kind: 'foot', side: 'R', from: 2.65, to: 3.2, y: 0, on: 'floor' },
+    { kind: 'foot', side: 'L', from: 0, to: 0.35, y: 0, on: 'floor' },
+    { kind: 'foot', side: 'R', from: 0, to: T, y: 0, on: 'floor' },
+    { kind: 'foot', side: 'L', from: 1.32, to: 3.0, y: 0, on: 'floor' },
+    { kind: 'foot', side: 'R', from: T + 1.1, to: 3.0, y: 0, on: 'floor' },
   ]
   return {
-    duration: 3.2,
+    duration: 3.0,
     front,
-    labels: labelled([0, 'stand'], [0.4, 'lead foot lifts'], [0.95, 'over'], [1.35, 'lead lands'], [1.55, 'trail foot lifts'], [2.1, 'over'], [2.55, 'trail lands'], [3.0, 'stand']),
-    angles: (t) => ({ ...levelHead(0, lean(t) * 0.55, lean(t) * 0.45), ...both('shoulder.flexion', arm(t)), ...both('shoulder.abduction', out(t)), ...both('elbow.flexion', elbow(t)) }),
-    pelvis: standing(d, pelvisZ, wanted, feet),
+    labels: labelled([0, 'stand'], [0.35, 'lead foot lifts'], [0.95, 'over'], [1.3, 'lead lands'], [T, 'trail foot lifts'], [T + 0.72, 'over'], [T + 1.08, 'trail lands'], [2.9, 'stand']),
+    angles: (t) => ({ 'hipR.internalRotation': turn(t), ...levelHead(0, lean(t) * 0.55, lean(t) * 0.45), ...both('shoulder.flexion', arm(t)), ...both('shoulder.abduction', out(t)), ...both('elbow.flexion', elbow(t)) }),
+    pelvis: standing(d, pelvisZ, wanted, feet, undefined, STEP_RISE),
     feet,
     hands: [],
     supports,
@@ -258,6 +311,65 @@ const crouchUnder = (skeleton: Skeleton, obstacle: Obstacle): Plan => {
     flights: [],
   }
 }
+
+/**
+ * The step overs tried for a body, in order (the first the checks pass is the move): the lead heel landing further past the box suits the shorter legs (the pelvis can then ride far enough ahead of the trail
+ * foot for it to pass the back face high), the nearer landing the longer ones (a far one stretches them in the double support).
+ */
+export const STEP_OVER_CHOICES: readonly StepOverChoice[] = [STEP_OVER, { ...STEP_OVER, beyond: 0.14 }, { ...STEP_OVER, share: 0.5, beyond: 0.14 }, { ...STEP_OVER, beyond: 0.18 }]
+
+/**
+ * How high a body lifts the lowest point of a sole in front of it, standing on the other leg with the pelvis at its standing height: the best over its hip's flexion and abduction (inside their cone), its
+ * knee and its ankle (a grid inside their ranges, `joints.json`), with the ankle ahead of the hip by no more than `STEP_REACH` of the hip height (a foot carried over a box in a step, not a straight-legged kick:
+ * the lead ankle of `stepOver` is at most that far ahead of the hip while it is over the box). A box whose top plus `FOOT_CLEARANCE` is above this cannot be stepped over by that body at all, whatever the plan.
+ */
+const STEP_REACH = 0.45
+export const footLiftOf = (skeleton: Skeleton): number => {
+  const posed = createPosedSkeleton(skeleton)
+  const pose = new Float64Array(skeleton.poseSize)
+  const slot = (joint: string, axis: string): number => poseSlot(skeleton, joint, axis)
+  const [flexion, abduction, knee, ankle] = [slot('hipL', 'flexion'), slot('hipL', 'abduction'), slot('kneeL', 'flexion'), slot('ankleL', 'dorsiflexion')]
+  const hip = skeleton.index.get('hipL')!
+  const ankleJoint = skeleton.index.get('ankleL')!
+  const range = (joint: string, k: number): readonly [number, number] => {
+    const i = skeleton.index.get(joint)!
+    return [skeleton.min[i * 3 + k]!, skeleton.max[i * 3 + k]!]
+  }
+  const [, flexMax] = range('hipL', 0)
+  const [, abdMax] = range('hipL', 1)
+  const [, kneeMax] = range('kneeL', 0)
+  const [ankleMin, ankleMax] = range('ankleL', 0)
+  let best = -Infinity
+  const reach = dimsOf(skeleton).hip
+  const STEPS = 12
+  for (let i = 0; i <= STEPS; i++) for (let j = 0; j <= 4; j++) for (let k = 0; k <= STEPS; k++) for (let m = 0; m <= 4; m++) {
+    const f = (flexMax * i) / STEPS
+    const a = (abdMax * j) / 4
+    // inside the hip's cone of flexion and abduction (a hair in, as the solver)
+    if ((f / flexMax) ** 2 + (a / abdMax) ** 2 > 0.999) continue
+    pose[flexion] = f
+    pose[abduction] = a
+    pose[knee] = (kneeMax * k) / STEPS
+    pose[ankle] = ankleMin + ((ankleMax - ankleMin) * m) / 4
+    poseSkeleton(skeleton, pose, posed, false)
+    // a foot in front of the hip, as far as a step carries it (one that steps forward over something)
+    const ahead = posed.position[ankleJoint * 3 + 2]! - posed.position[hip * 3 + 2]!
+    if (ahead < 0 || ahead > STEP_REACH * reach) continue
+    best = Math.max(best, lowestSupport(skeleton, posed, 'L') - posed.position[hip * 3 + 1]!)
+  }
+  return reach + best
+}
+
+/** Whether a body's foot can get over a box at all (`footLiftOf`), and how high it lifts. */
+export const stepOverReach = (skeleton: Skeleton, obstacle: Obstacle): { readonly ok: boolean; readonly lift: number; readonly needs: number } => {
+  const lift = footLiftOf(skeleton)
+  const needs = (obstacle.base ?? 0) + obstacle.height + FOOT_CLEARANCE
+  return { ok: lift >= needs, lift, needs }
+}
+
+/** The plans of a move to try for a body, in order: several for a move whose free choices depend on the body's proportions, one for the others. */
+export const plansOf = (skeleton: Skeleton, kind: ObstacleKind, obstacle: Obstacle): readonly (() => Plan)[] =>
+  kind === 'step_over' ? STEP_OVER_CHOICES.map((choice) => () => stepOver(skeleton, obstacle, choice)) : [() => planOf(skeleton, kind, obstacle)]
 
 export const planOf = (skeleton: Skeleton, kind: ObstacleKind, obstacle: Obstacle): Plan => {
   switch (kind) {

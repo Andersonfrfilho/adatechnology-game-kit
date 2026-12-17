@@ -49,7 +49,13 @@ const LEG_SEGMENTS = [
 ] as const
 
 /** Reads a body against a box: made once per skeleton, `measure` allocates nothing. */
-export const createProbe = (skeleton: Skeleton): { measure(posed: PosedSkeleton, placed: PlacedObstacle, out: Penetration): Penetration } => {
+export type Probe = {
+  measure(posed: PosedSkeleton, placed: PlacedObstacle, out: Penetration): Penetration
+  /** The least distance from the soles' points to the box (negative inside): how clear a foot passing over it is. */
+  soleGap(posed: PosedSkeleton, placed: PlacedObstacle): number
+}
+
+export const createProbe = (skeleton: Skeleton): Probe => {
   const shell = shellOf(skeleton)
   const legs = LEG_SEGMENTS.map(([from, to, part]) => {
     const limb = skeleton.measures.sections[part]
@@ -58,6 +64,29 @@ export const createProbe = (skeleton: Skeleton): { measure(posed: PosedSkeleton,
   })
   const point = new Float64Array(3)
   const half = new Float64Array(3)
+  /** Visits the soles: the eight points around each ring of the support (centre and the two half axes, in the joint's frame). */
+  const visitSoles = (posed: PosedSkeleton, visit: (x: number, y: number, z: number) => void): void => {
+    const { position, orientation } = posed
+    const { support } = skeleton
+    for (let r = 0; r < support.length; r += SUPPORT_STRIDE) {
+      const j = support[r]!
+      for (let k = 0; k < 8; k++) {
+        const angle = (k / 8) * 2 * Math.PI
+        const c = Math.cos(angle)
+        const s = Math.sin(angle)
+        for (let m = 0; m < 3; m++) half[m] = support[r + 1 + m]! + c * support[r + 4 + m]! + s * support[r + 7 + m]!
+        // the joint's rotation of the vector (quaternion at orientation[j])
+        const qx = orientation[j * 4]!, qy = orientation[j * 4 + 1]!, qz = orientation[j * 4 + 2]!, qw = orientation[j * 4 + 3]!
+        const tx = 2 * (qy * half[2]! - qz * half[1]!)
+        const ty = 2 * (qz * half[0]! - qx * half[2]!)
+        const tz = 2 * (qx * half[1]! - qy * half[0]!)
+        point[0] = position[j * 3]! + half[0]! + qw * tx + qy * tz - qz * ty
+        point[1] = position[j * 3 + 1]! + half[1]! + qw * ty + qz * tx - qx * tz
+        point[2] = position[j * 3 + 2]! + half[2]! + qw * tz + qx * ty - qy * tx
+        visit(point[0]!, point[1]!, point[2]!)
+      }
+    }
+  }
   return {
     measure(posed, placed, out) {
       out.shell = 0
@@ -69,7 +98,7 @@ export const createProbe = (skeleton: Skeleton): { measure(posed: PosedSkeleton,
         out.shell = Math.max(out.shell, -boxDistance(placed, x, y, z))
         out.floor = Math.max(out.floor, -y)
       }, 12)
-      const { position, orientation } = posed
+      const { position } = posed
       const capsule = (a: number, b: number, r0: number, r1: number, into: 'arms' | 'legs'): void => {
         for (let k = 0; k < SAMPLES; k++) {
           const u = k / (SAMPLES - 1)
@@ -83,28 +112,18 @@ export const createProbe = (skeleton: Skeleton): { measure(posed: PosedSkeleton,
       const { capsules } = shell
       for (let c = 0; c < capsules.length; c += 4) capsule(capsules[c]!, capsules[c + 1]!, capsules[c + 2]!, capsules[c + 3]!, 'arms')
       for (const leg of legs) capsule(leg.from, leg.to, leg.r0, leg.r1, 'legs')
-      // the soles: the eight points around each ring of the support (centre and the two half axes, in the joint's frame)
-      const { support } = skeleton
-      for (let r = 0; r < support.length; r += SUPPORT_STRIDE) {
-        const j = support[r]!
-        for (let k = 0; k < 8; k++) {
-          const angle = (k / 8) * 2 * Math.PI
-          const c = Math.cos(angle)
-          const s = Math.sin(angle)
-          for (let m = 0; m < 3; m++) half[m] = support[r + 1 + m]! + c * support[r + 4 + m]! + s * support[r + 7 + m]!
-          // the joint's rotation of the vector (quaternion at orientation[j])
-          const qx = orientation[j * 4]!, qy = orientation[j * 4 + 1]!, qz = orientation[j * 4 + 2]!, qw = orientation[j * 4 + 3]!
-          const tx = 2 * (qy * half[2]! - qz * half[1]!)
-          const ty = 2 * (qz * half[0]! - qx * half[2]!)
-          const tz = 2 * (qx * half[1]! - qy * half[0]!)
-          point[0] = position[j * 3]! + half[0]! + qw * tx + qy * tz - qz * ty
-          point[1] = position[j * 3 + 1]! + half[1]! + qw * ty + qz * tx - qx * tz
-          point[2] = position[j * 3 + 2]! + half[2]! + qw * tz + qx * ty - qy * tx
-          out.feet = Math.max(out.feet, -boxDistance(placed, point[0]!, point[1]!, point[2]!))
-          out.floor = Math.max(out.floor, -point[1]!)
-        }
-      }
+      visitSoles(posed, (x, y, z) => {
+        out.feet = Math.max(out.feet, -boxDistance(placed, x, y, z))
+        out.floor = Math.max(out.floor, -y)
+      })
       return out
+    },
+    soleGap(posed, placed) {
+      let gap = Infinity
+      visitSoles(posed, (x, y, z) => {
+        gap = Math.min(gap, boxDistance(placed, x, y, z))
+      })
+      return gap
     },
   }
 }
