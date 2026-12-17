@@ -296,6 +296,11 @@ const BAR_BOW_ENERGY_RATIO = 3
 /** Metres of a bowed bar drawn straight: the bend shows as a chain of pieces this long. */
 const BOW_STEP = 0.04
 
+/** Share of a blow's energy that goes into the speed of what it knocks out of a wall (`knockOutUnits`): the rest crushes, heats and rings the concrete. */
+const KNOCK_SHARE = 0.02
+/** Bond of a bar in concrete (fib Model Code 2010 6.1.1, table 6.1-1, unconfined, good bond): peak stress 2.0·√fck MPa, reached at a slip of 1 mm (m). */
+const BOND_STRESS = 2.0
+const BOND_SLIP = 0.001
 /** How far (m) a block a bar grips (`PartRuntime.clinging`) is drawn in from its cell: off the faces of the blocks that stand and of the next lump (CLAUDE.md §13). */
 const LUMP_INSET = 0.002
 /** Metres of a joint one bullet shakes loose: a joint longer than this takes only its share of the wear. */
@@ -5511,6 +5516,33 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return knockOutUnits(o, p, point, energy, out, src)
   }
 
+  /**
+   * The blocks of `out` a blow at `wp` that throws them with `thrown` joules knocks out of a reinforced member that stay on a bar run through them (`PartRuntime.clinging`): the bond holds the
+   * concrete cast on a bar (fib Model Code 2010 6.1.1, unconfined, good bond: τmax = `BOND_STRESS`·√fck up to a slip of `BOND_SLIP`), so stripping a block off it
+   * takes τ·π·d·ℓ·s of work over the length ℓ of bar in the block. The blow gives a block what it throws with (in `knockOutUnits` the share `KNOCK_SHARE` of its
+   * energy, the speed it gives its pieces; in `failPart` the energy of its fragments) spread over the sphere round where it struck, by the face the block turns to it: the block a round hits or the middle
+   * of a blast is stripped bare, the blocks a few centimetres off a round's crater and those at the edge of a blast's breach stay on their bars, lumps large or
+   * small (CLAUDE.md §16: every blow that bares a bar, not only the crack of a cut, `breakRagged`).
+   */
+  const grippedByBars = (o: ObjRT, p: PartRT, wp: Vec3, thrown: number, out: readonly number[]): number[] => {
+    const r = p.spec.reinforcement
+    const fck = p.mat.strength?.compressiveMPa
+    if (!r || !fck || thrown <= 0 || !wornLocally(p)) return []
+    const bars = barsOf(p, r.spacing)
+    const grid = gridOf(p)
+    const at = toLocal(p.pos, p.q, objLocal(o, wp))
+    const tau = BOND_STRESS * Math.sqrt(fck) * 1e6
+    return out.filter((i) => {
+      const cell = grid[i]!
+      const length = clipBarsToVolume(bars, cell.center, cell.size).reduce((sum, [a, b]) => sum + vec.distance(a, b), 0)
+      if (length <= 0) return false
+      const strip = tau * Math.PI * r.diameter * length * BOND_SLIP
+      const dist = Math.max(vec.distance(cell.center, at), Math.min(...cell.size) / 2)
+      const face = Math.cbrt(cell.size[0] * cell.size[1] * cell.size[2]) ** 2
+      return (thrown * face) / (4 * Math.PI * dist * dist) < strip
+    })
+  }
+
   /** Takes the units `out` (indices of the part's grid) out of a wall of units: they fly from `wp` as clumps, what they leave with nothing under it comes down, and one `chip` says so. */
   // `d`: the way the blow came (a round's line; a blast's from its point to the part when not given)
   // `drive`: how much more the units go along `d` than out from `wp` (`CHIP_DRIVE`; a blast's wave, `BLAST_DRIVE`)
@@ -5526,6 +5558,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const castHere = castCells(p)
     out = out.filter((i) => !castHere.has(i))
     held = held.filter((i) => !castHere.has(i))
+    // what the blow did not throw off the bars stays on them (a cut's own face and what drops off it chose theirs: `breakRagged`, `dropAboveCut`)
+    const gripped = ofCut ? [] : grippedByBars(o, p, wp, energy * KNOCK_SHARE, out.filter((i) => !lumps.has(i)))
+    if (gripped.length > 0) {
+      out = out.filter((i) => !gripped.includes(i))
+      held = [...held, ...gripped]
+    }
     if (out.length === 0 && held.length === 0) return false
     for (const i of [...out, ...held]) worn[i] = -1
     if (held.length > 0) (p.rt.clinging ??= []).push(...held)
@@ -5540,7 +5578,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const blownMass = Math.min(p.st.mass, p.mat.density * volume(blown))
     const lumpMass = Math.min(p.st.mass - blownMass, p.mat.density * volume(lumpCells))
     const fallenMass = Math.min(p.st.mass - blownMass - lumpMass, p.mat.density * volume(fallen))
-    const speed = clamp(Math.sqrt((2 * energy * 0.02) / Math.max(blownMass, 0.05)), 1, 12)
+    const speed = clamp(Math.sqrt((2 * energy * KNOCK_SHARE) / Math.max(blownMass, 0.05)), 1, 12)
     // what flies is bricks and clumps of a few still held by their mortar (at most `unitClumps` of them, a quarter of that for what comes down), and
     // flakes of the plaster that was on them; never slabs of a whole bay
     const { c, q } = partXf(o, p)
@@ -6513,7 +6551,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const hitW = origin ?? c
     const grain = p.spec.grain ? AXIS[p.spec.grain] : undefined
     const hitLocal = toLocal(c, q, hitW)
-    const unitPlan = p.spec.units ? unitFragmentPlan(p, maxFragments * UNIT_FRAGMENT_FACTOR) : []
+    // a reinforced member that breaks keeps on its bars the blocks the blow does not throw off them (`grippedByBars`): the cage it leaves is not bare
+    const gripGrid = p.spec.reinforcement && p.spec.units ? gridOf(p) : []
+    const gripped = gripGrid.length > 0 ? grippedByBars(o, p, hitW, ex ? ex.energy * 0.2 : fragEnergy, gripGrid.flatMap((_, i) => (p.rt.chips?.[i] === -1 ? [] : [i]))) : []
+    if (gripped.length > 0) {
+      const worn = (p.rt.chips ??= {})
+      for (const i of gripped) worn[i] = -1
+      ;(p.rt.clinging ??= []).push(...gripped)
+    }
+    const onBars = (x: Vec3): boolean => gripped.some((i) => [0, 1, 2].every((k) => Math.abs(x[k]! - gripGrid[i]!.center[k]!) <= gripGrid[i]!.size[k]! / 2 + 1e-6))
+    const unitPlan = p.spec.units ? unitFragmentPlan(p, maxFragments * UNIT_FRAGMENT_FACTOR).filter((f) => !onBars(f.center)) : []
     const axis = style === 'splinter' || style === 'snap' ? severAxis(p) : -1
     const cutAt = axis < 0 ? undefined : p.rt.cutAt ?? (origin ? hitLocal[axis] : undefined)
     // wood plans its splinters, sheets and lumps on a stream of its own: how a board comes apart never moves the cracks and spalls the world draws after it
@@ -6530,7 +6577,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const within = p.spec.shape.kind === 'prism' ? planned.filter((f) => distanceToShape(p.spec.shape, f.center) === 0) : planned
     const plan = within.length > 0 ? within : planned
     const holes = p.st.holes.length > 0 ? localHolesOf(p) : []
-    const mass = p.st.mass
+    // (the blocks left on the bars keep their mass with the cage, `stripPart`)
+    const mass = Math.max(0, p.st.mass - p.mat.density * gripped.reduce((sum, i) => sum + gripGrid[i]!.size[0] * gripGrid[i]!.size[1] * gripGrid[i]!.size[2], 0))
     const totW = plan.reduce((s, f) => s + f.weight, 0) || 1
     const energy = ex ? ex.energy * 0.2 : fragEnergy
     const speed = clamp(Math.sqrt((2 * energy) / Math.max(mass, 0.05)), 0.3, ex ? 40 : cap)

@@ -281,3 +281,34 @@ describe('chipped by bursts, then cut by a rocket', () => {
     }
   })
 })
+
+describe('bursts low on the mast, then a rocket: the bars it bares keep lumps of their concrete', () => {
+  // the room's run (a PKM from 5 m at the foot of the pole, then an RPG-7 from 16 m): every bar bared, on the stub, on the faces of the cut and on a cage left on its
+  // own, keeps the blocks its bond held against what the blows threw them with (`grippedByBars`); the old world stripped every block a round or a blast took out
+  it.each(CONCRETE_POLES.flatMap((spec) => [0.6, 1].map((aim) => [spec.id, aim, spec] as const)))('%s, bursts at %s m: the stub, the faces of the cut and a cage left bare keep lumps on their bars', (_id, aim, spec) => {
+    const { world, events, settle } = standUp(spec)
+    for (let i = 0; i < 60; i++) world.shoot([0.04 * ((i % 5) - 2), 1.6, -5], [0, (aim + 0.02 * (i % 4) - 1.6) / 5, 1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
+    settle(1)
+    const [hit] = world.shoot([0, 1.3, -16], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'probe', { penetration: RIFLE.penetration })
+    world.explode([hit!.point![0], hit!.point![1], hit!.point![2]], RPG.energy, RPG.radius, 'test')
+    settle(3)
+    const last = new Map<string, Extract<DestructionEvent, { type: 'expose' }>>()
+    for (const e of events) if (e.type === 'expose') last.set(e.part, e)
+    // the parts the rounds and the rocket bared: the stub, the pieces parted off at the cut, and any piece whose concrete all went (a bare cage)
+    const stub = partHolding(spec, [0, 0.1, 0])
+    const parted = events.flatMap((e) => (e.type === 'sever' ? [e.part, e.into] : []))
+    const bare = [...last.values()].filter((e) => e.bars.length > 0)
+    expect(bare.some((e) => e.part === stub), 'the rocket did not bare the stub').toBe(true)
+    // the stub's bars the bursts bared well under the cut keep lumps there too, not only where the crack of the cut ended (it reaches half the mast's side past
+    // the cut, `CUT_CRACK_REACH`)
+    const cuts = events.flatMap((e) => (e.type === 'sever' && e.part === stub ? [e.point[1]] : []))
+    if (cuts.every((y) => y - aim > 0.3)) {
+      const far = (last.get(stub)?.lumps ?? []).filter((l) => cuts.every((y) => Math.abs(l.center[1] - y) > 0.25))
+      expect(far.length, `${stub}: lumps only where the crack of the cut ended, none where the bursts bared its bars`).toBeGreaterThan(0)
+    }
+    for (const e of bare) {
+      if (e.part !== stub && !parted.includes(e.part) && !world.part('pole', e.part)?.stripped) continue
+      expect((e.lumps ?? []).length, `${e.part}: its bars are bare of concrete`).toBeGreaterThan(0)
+    }
+  })
+})
