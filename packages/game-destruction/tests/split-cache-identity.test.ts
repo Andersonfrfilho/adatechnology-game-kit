@@ -127,7 +127,7 @@ describe('split caches: the same world as measuring everything again', () => {
     // and again when the bow came to take Jones's λ for a round bar (m·V₀²·L²/(M₀·H), 3π/2 of the old one), to need the blow to bring three times what the bar stores
     // elastic (energy ratio), and to count only across a cut inside the stretch it bowed; and again when a block past the cut band that a bar runs through came to stay
     // gripped by it (`breakRagged`, `PartRuntime.clinging`: out of the concrete, its mass kept, no fragment) and the bare run of a bar to go on through every piece a
-    // cut parted (`bareOn`); and again when each block in reach of a cut's crack came to be drawn from its own place, not the world's stream (`breakRagged`, PR #921)
-    expect(hash).toBe('2c3766e24cdf8b9db84ab4ae890cc8262cb33a3fbe089977d8c7de401d201572')
+    // cut parted (`bareOn`)
+    expect(hash).toBe('6ea7226a4db8294af7531daaa450b3def8f399ac8577e2dff24257dddbee198e')
   })
 })

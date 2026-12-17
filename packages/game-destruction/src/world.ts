@@ -6181,18 +6181,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }
       return reached
     })
-    const { c, q } = partXf(o, p)
     for (let i = 0; i < grid.length; i++) {
       if (gone[i] === -1) continue
       // metres past the face of the cut the middle of the block is
       const off = grid[i]!.center[along] - at[along]!
       const past = Math.abs(off) - face[off >= 0 ? 0 : 1]!
       if (past <= 1e-6) out.push(i)
-      // whether a block in reach of the crack goes is drawn from its own place, not the world's stream: how far the crack starts moves no draw of what the world does next
-      // (an operation's blast, the next cut), as `shardsOfCell` does for the shards of a block
-      else if (past < reach && createRng(seedOf(options.seed ?? 1, c[0], c[1], c[2], ...grid[i]!.center)).next() < 1 - past / reach) (clipBarsToVolume(bars, grid[i]!.center, grid[i]!.size).length > 0 ? held : out).push(i)
+      else if (past < reach && rnd() < 1 - past / reach) (clipBarsToVolume(bars, grid[i]!.center, grid[i]!.size).length > 0 ? held : out).push(i)
     }
     if (out.length === 0 && held.length === 0) return
+    const { c, q } = partXf(o, p)
     const wp = vec.add(c, rotateVec(q, at))
     // the crack is the face of this cut: the band past it it empties parts nothing more (the piece past the cut ends there), so it is no second cut
     knockOutUnits(o, p, wp, 0, out, src, d ?? undefined, CHIP_DRIVE, undefined, held, true)
