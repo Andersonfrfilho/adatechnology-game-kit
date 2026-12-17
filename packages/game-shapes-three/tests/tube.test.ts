@@ -396,4 +396,43 @@ describe('the flakes of a sunk face', () => {
     const anyWay = (4 * 2 * TURN) / (2 * Math.PI)
     expect(along / total, `share of the flakes' outline along a row or a column of the drawing (${(along / total).toFixed(2)}; a line of no direction ${anyWay.toFixed(2)})`).toBeLessThan(2 * anyWay)
   })
+
+  it('opens the wall along the line where the two faces\' cones meet, not along the rows and columns of the drawing', () => {
+    // the street's rounds, each exit's scab right behind its entry, so the two meet through the wall
+    const craters = rounds(0).map((c) => (c.face === -1 ? { ...c, y: c.y - 0.2, depth: TUBE.wall * 0.8 } : c))
+    const g = tubeGeometry(THREE, TUBE, { craters }).toNonIndexed()
+    const pos = g.getAttribute('position')
+    const rm = (TUBE.radiusTop + TUBE.radiusBottom) / 2 - TUBE.wall / 2
+    const key = (i: number): string => [pos.getX(i), pos.getY(i), pos.getZ(i)].map((c) => Math.round(c * 1e6)).join(',')
+    // the edge of the opening is where a triangle of the outer face (its normal out of the wall) meets one of the bore's (its normal into it); the risers of
+    // the flakes and the ends of the tube lean neither way
+    const edges = new Map<string, { faces: number[]; du: number; dv: number }>()
+    for (let i = 0; i + 2 < pos.count; i += 3) {
+      const [A, B, C] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos, i + k)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3]
+      const normal = B.clone().sub(A).cross(C.clone().sub(A))
+      if (normal.length() < 1e-12) continue
+      normal.normalize()
+      const centre = A.clone().add(B).add(C).divideScalar(3)
+      const radial = (normal.x * centre.x + normal.z * centre.z) / Math.hypot(centre.x, centre.z)
+      const face = radial > 0.05 ? 1 : radial < -0.05 ? -1 : 0
+      for (let k = 0; k < 3; k++) {
+        const P = [A, B, C][k]!, Q = [A, B, C][(k + 1) % 3]!
+        const at = [key(i + k), key(i + ((k + 1) % 3))].sort().join('|')
+        const e = edges.get(at) ?? { faces: [], du: (Math.atan2(Q.x, Q.z) - Math.atan2(P.x, P.z)) * rm, dv: Q.y - P.y }
+        e.faces.push(face)
+        edges.set(at, e)
+      }
+    }
+    const TURN = (5 * Math.PI) / 180
+    let along = 0, total = 0
+    for (const { faces, du, dv } of edges.values()) {
+      if (!faces.includes(1) || !faces.includes(-1)) continue
+      const len = Math.hypot(du, dv)
+      total += len
+      if (Math.abs(du) <= Math.tan(TURN) * Math.abs(dv) || Math.abs(dv) <= Math.tan(TURN) * Math.abs(du)) along += len
+    }
+    expect(total, 'no opening drawn').toBeGreaterThan(0.1)
+    const anyWay = (4 * 2 * TURN) / (2 * Math.PI)
+    expect(along / total, `share of the opening's edge along a row or a column of the drawing (${(along / total).toFixed(2)}; a line of no direction ${anyWay.toFixed(2)})`).toBeLessThan(2 * anyWay)
+  })
 })
