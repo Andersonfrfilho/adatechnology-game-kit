@@ -5229,7 +5229,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       out.forEach((b, k) => {
         if (k <= n || a.piece !== b.piece || a.bar !== b.bar || vec.distance(a.shift, b.shift) > 1e-9 || (apart && apart(a.index) !== apart(b.index))) return
         const cb = grid[b.index]!
-        if (Math.abs(Math.abs(ca.center[along]! - cb.center[along]!) - (ca.size[along]! + cb.size[along]!) / 2) <= 1e-6) joined[root(k)] = root(n)
+        const touch = [0, 1, 2].every((ax) => (ax === along ? Math.abs(Math.abs(ca.center[ax]! - cb.center[ax]!) - (ca.size[ax]! + cb.size[ax]!) / 2) <= 1e-6 : Math.abs(ca.center[ax]! - cb.center[ax]!) <= 1e-6))
+        if (touch) joined[root(k)] = root(n)
       })
     })
     const lumps = new Map<number, { index: number; cells: number[]; lo: Vec3; hi: Vec3 }>()
