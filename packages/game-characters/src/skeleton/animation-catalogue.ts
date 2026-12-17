@@ -177,8 +177,8 @@ const portedAnimation = (clip: PortedClip, skill: SkillLevel): BodyAnimation => 
   return { id: clip.id, name: entry.name, duration: clip.duration, keys: clip.keys, category: entry.category, loop: clip.loop, captions: ported.captions, events: clip.events, source: ported.source }
 }
 
-/** The gaits of the body that move it about (the walk and the run stay among the demonstrations, as they were; the crouched gaits are the locomotion's first). */
-const LOCOMOTION_IDS: ReadonlySet<string> = new Set(['crouch_walk', 'crouch_run'])
+/** The gaits of the body that move it about (the walk and the run stay among the demonstrations, as they were; the crouched gaits are the locomotion's first: the crouched walk and run, the sneak and the crouch held still). */
+const LOCOMOTION_IDS: ReadonlySet<string> = new Set(['crouch_walk', 'crouch_run', 'sneak_walk', 'crouch_idle'])
 
 const demoAnimation = (sequence: DemoSequence): BodyAnimation => ({
   ...sequence,

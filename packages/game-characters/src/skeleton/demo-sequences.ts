@@ -70,7 +70,7 @@ const periodicAt = (values: readonly number[], phase: number): number => {
 }
 
 /** A cycle of leg rows `[phase, hip, knee, ankle]` (left leg, phase 0..1, closed at 1), the right leg half a cycle later, arms against the legs; `toes` is the toes joint's extension at 8 evenly spaced phases of the left foot (the right foot half a cycle later). Sampled at `CYCLE_KEYS` and joined by a periodic cubic (`cyclic`), never eased to rest at a key: a walker's joints do not stop 8 times per stride. */
-const cycle = (id: string, en: string, pt: string, seconds: number, rows: readonly (readonly [number, number, number, number])[], arm: { swing: number; elbow: number }, trunk: { lean: number; twist: number; spine?: number; gaze?: number }, toes: readonly number[], stance?: Stance, crouch?: Crouch): DemoSequence => {
+const cycle = (id: string, en: string, pt: string, seconds: number, rows: readonly (readonly [number, number, number, number])[], arm: { swing: number; elbow: number; hold?: number }, trunk: { lean: number; twist: number; spine?: number; gaze?: number; headShare?: number }, toes: readonly number[], stance?: Stance, crouch?: Crouch, held: Record<string, number> = {}): DemoSequence => {
   const at = (phase: number, column: 1 | 2 | 3): number => {
     const p = ((phase % 1) + 1) % 1
     for (let i = 1; i < rows.length; i++) {
@@ -94,9 +94,15 @@ const cycle = (id: string, en: string, pt: string, seconds: number, rows: readon
           lr('knee.flexion', at(p, 2), at(p + 0.5, 2)),
           lr('ankle.dorsiflexion', at(p, 3), at(p + 0.5, 3)),
           lr('toes.extension', periodicAt(toes, p), periodicAt(toes, p + 0.5)),
-          lr('shoulder.flexion', arm.swing * swingL, arm.swing * (hipL / 30)),
+          lr('shoulder.flexion', (arm.hold ?? 0) + arm.swing * swingL, (arm.hold ?? 0) + arm.swing * (hipL / 30)),
           lr('elbow.flexion', arm.elbow),
-          { 'pelvis.flexion': trunk.lean, ...(trunk.spine ? { 'lumbar.flexion': trunk.spine * 0.6, 'thoracic.flexion': trunk.spine * 0.4, 'neck.flexion': -(trunk.gaze ?? 0) } : {}), 'thoracic.twist': -trunk.twist * Math.sin(p * 2 * Math.PI), 'pelvis.twist': trunk.twist * Math.sin(p * 2 * Math.PI) },
+          {
+            'pelvis.flexion': trunk.lean,
+            ...(trunk.spine ? { 'lumbar.flexion': trunk.spine * 0.6, 'thoracic.flexion': trunk.spine * 0.4, 'neck.flexion': -(trunk.gaze ?? 0) * (1 - (trunk.headShare ?? 0)), ...(trunk.headShare ? { 'head.flexion': -(trunk.gaze ?? 0) * trunk.headShare } : {}) } : {}),
+            'thoracic.twist': -trunk.twist * Math.sin(p * 2 * Math.PI),
+            'pelvis.twist': trunk.twist * Math.sin(p * 2 * Math.PI),
+          },
+          held,
         ),
         i === 0 ? { label: en } : {},
       ),
@@ -125,8 +131,24 @@ const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de 
  * 2012 report no step lengths; a stroke study that walked healthy adults in erect and crouch gait at 0.3 m/s found the patients' steps at 61 to 84% of the controls': Int J Rehabil Res, doi:10.1097/MRR.0000000000000236), the time of
  * the stride (1.15 s, a little slower than the walk's 1.1 s; 0.72 s for the run), the trunk bent 5 at the pelvis and 24 at the spine (14 and 20 in the run), the arms' swing.
  */
-const CROUCH_WALK = cycle('crouch_walk', 'Crouched walk', 'Andar agachado', 1.15, WALK_ROWS, { swing: 12, elbow: 35 }, { lean: 5, twist: 4, spine: 24, gaze: 8 }, [8, 0.3, 3, 0.5, 50.5, 60, 40, 8], { ...WALK_STANCE, fromKeyed: true }, { dropOfHipHeight: 0.2, reachOfHipHeight: 0.25, stepScale: 0.75 })
-const CROUCH_RUN = cycle('crouch_run', 'Crouched run', 'Correr agachado', 0.72, RUN_ROWS, { swing: 30, elbow: 90 }, { lean: 14, twist: 8, spine: 20, gaze: 8 }, [10, 27, 41, 64, 53, 25, 5, 5], undefined, { dropOfHipHeight: 0.08, reachOfHipHeight: 0.0, stepScale: 0.85 })
+/** The hands of a crouched gait: relaxed and half closed, held ready (the open dangling hand of the upright walk reads as a limp one in a crouch). */
+const READY_HANDS = mix(fingers(25, 30, 20), thumb(10, 10, 15, 10))
+const TOES = [8, 0.3, 3, 0.5, 50.5, 60, 40, 8]
+const SNEAK_WALK = cycle('sneak_walk', 'Sneak', 'Esgueirar', 1.3, WALK_ROWS, { swing: 4, elbow: 80, hold: 40 }, { lean: 8, twist: 3, spine: 24, gaze: 29, headShare: 0.35 }, TOES, { ...WALK_STANCE, fromKeyed: true, swingUnderBody: true, excursionOfHipHeight: 0.018, clearanceOfHipHeight: 0.04 }, { dropOfHipHeight: 0.285, reachOfHipHeight: 0.4, stepScale: 0.35, liftCapOfHipHeight: 0.032, pitchScale: 0.15 }, READY_HANDS)
+const CROUCH_WALK = cycle('crouch_walk', 'Crouched walk', 'Andar agachado', 1.0, WALK_ROWS, { swing: 6, elbow: 80, hold: 38 }, { lean: 9, twist: 4, spine: 26, gaze: 32, headShare: 0.35 }, TOES, { ...WALK_STANCE, fromKeyed: true, swingUnderBody: true, excursionOfHipHeight: 0.022, clearanceOfHipHeight: 0.04 }, { dropOfHipHeight: 0.26, reachOfHipHeight: 0.36, stepScale: 0.55, liftCapOfHipHeight: 0.05, pitchScale: 0.3 }, READY_HANDS)
+const CROUCH_RUN_STANCE: Stance = { midstance: 0.25, toeOff: 0.5, initialSwingEnd: 0.6, excursionOfHipHeight: 0.022, midSwingEnd: 0.85, clearanceOfHipHeight: 0.04, fromKeyed: true, swingUnderBody: true }
+const CROUCH_RUN = cycle('crouch_run', 'Crouched run', 'Correr agachado', 0.66, RUN_ROWS, { swing: 18, elbow: 100, hold: 34 }, { lean: 12, twist: 6, spine: 26, gaze: 36, headShare: 0.35 }, [10, 27, 41, 64, 53, 25, 5, 5], CROUCH_RUN_STANCE, { dropOfHipHeight: 0.2, reachOfHipHeight: 0.3, stepScale: 0.5, liftCapOfHipHeight: 0.12, pitchScale: 0.6 }, READY_HANDS)
+/** The sneak held still: the same posture, the feet planted, the chest and shoulders breathing on the three-second cycle the room's breath uses (the key at 1.5 s is the full breath in). */
+const CROUCH_IDLE = ((): DemoSequence => {
+  // the sneak's trunk, head and arms (the legs are the crouch's: both feet side by side, planted; `crouchLegs` bends them from the standing keys)
+  const upper = Object.fromEntries(Object.entries(SNEAK_WALK.keys[0]!.angles).filter(([name]) => !/^(hip|knee|ankle|toes|shoulder)[LR]\./.test(name) && !name.endsWith('.twist')))
+  const posture = { ...upper, ...lr('shoulder.flexion', 40) }
+  const keys = [0, 0.25, 0.5, 0.75, 1].map((p, i) => {
+    const breath = (1 - Math.cos(2 * Math.PI * p)) / 2
+    return key(p * 3, { ...posture, 'thoracic.flexion': posture['thoracic.flexion']! - 2 * breath, 'lumbar.flexion': posture['lumbar.flexion']! - breath, ...lr('clavicle.elevation', 2 * breath) }, i === 0 ? { label: 'breathe' } : {})
+  })
+  return sequence('crouch_idle', 'Crouched, still', 'Agachado parado', keys, true, undefined, { dropOfHipHeight: 0.285, reachOfHipHeight: 0.4, stepScale: 1, pitchScale: 0 })
+})()
 
 /** The same sequence with the arms held out by `degrees` of shoulder abduction (a key that sets its own abduction keeps it): the legs, the hips or the trunk move through where the arms hang. */
 const armsOut = (source: DemoSequence, degrees: number): DemoSequence => ({ ...source, keys: source.keys.map((k) => ({ ...k, angles: { ...lr('shoulder.abduction', degrees), ...k.angles } })) })
@@ -225,6 +247,8 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
   armsOut(RUN, 12),
   armsOut(CROUCH_WALK, 8),
   armsOut(CROUCH_RUN, 12),
+  armsOut(SNEAK_WALK, 8),
+  armsOut(CROUCH_IDLE, 8),
   sequence('blink_jaw', 'Blink and open the jaw', 'Piscar e abrir a boca', [
     key(0, {}, { label: 'blink' }),
     key(0.15, {}, { lids: 1 }),
