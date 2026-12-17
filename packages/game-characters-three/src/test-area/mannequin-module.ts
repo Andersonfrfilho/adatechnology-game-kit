@@ -5,6 +5,8 @@ import { discardObject3D } from '@adatechnology/game-shapes-three'
 import { CHEST_PROFILES, PROFILES_BY_SEX } from '../mannequin/chest-profiles'
 import type { ChestProfile } from '../mannequin/chest-profiles'
 import { createHeldRig } from '../mannequin/held-tool-rig'
+import { OBSTACLE_MOVE_ID, createObstacleStage } from './mannequin-obstacle'
+import type { MannequinObstacles } from './mannequin-obstacle'
 import type { HeldRig } from '../mannequin/held-tool-rig'
 import type { MannequinTools, ToolChoice } from '../mannequin/held-tool'
 import { HRA_ANATOMY_CREDIT } from '../mannequin/anatomy/credits'
@@ -61,11 +63,17 @@ export type MannequinTestOptions = {
   readonly child?: MannequinChild
   /** The melee weapons and tools a body may hold in the animations that swing them (`createMannequinTools` of game-weapons-three): without it the bodies play those animations empty-handed. */
   readonly tools?: MannequinTools
+  /** What draws a solid of the 'Obstáculo' control (the page gives the kit's `wallPiece`); without it the area has no obstacle control. */
+  readonly obstacles?: MannequinObstacles
 }
 export type MannequinTestModule = TestableModule & {
   /** For the room page and the checks: pauses at `seconds` of the sequence. */
   seek(seconds: number): void
   select(sequenceId: string): void
+  /** Picks the obstacle of the 'Obstáculo' control by id (`none`, `low_box`, `parapet`, `ledge`, `wall`, `beam`); a no-op in a module made without `obstacles`. */
+  setObstacle(id: string): void
+  /** The group that draws the obstacle, or null with none (for the checks). */
+  readonly obstacleGroup: import('three').Object3D | null
   /** The skill level the strikes play at (the area's "Habilidade" control), for the prints of each level. */
   setSkill(level: pure.SkillLevel): void
   durationOf(sequenceId: string): number
@@ -211,6 +219,10 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   }
   // --- the animation catalogue: the category and the animation selectors read it; the demo sequences are one category of it -------------------------------
   const locale: 'en' | 'pt-BR' = options.locale === 'en' ? 'en' : 'pt-BR'
+  /** The obstacle in front of the stage body and the move that crosses it (the control 'Obstáculo'). */
+  const obstacle = options.obstacles ? createObstacleStage(options.obstacles, locale) : null
+  /** Why the stage body does not do the obstacle move (it stays at rest), or null. */
+  let notice: string | null = null
   const sequencesOf = (skeleton: pure.Skeleton): readonly pure.BodyAnimation[] => [...pure.bodyAnimationsOf(skeleton, settings.skill), ...pure.ground.groundAnimationsOf(skeleton)]
   /** The ground volume of a body and the clip when the animation puts the whole body on the floor, else null (the soles). */
   const floorOf = (skeleton: pure.Skeleton, animation: pure.BodyAnimation | pure.ground.GroundAnimation): GroundFloor | null =>
@@ -218,9 +230,12 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   /** The catalogue as the selectors list it (the sweep of every joint is the same animation in every body: its keys come from the shared ranges). */
   const CATALOGUE = sequencesOf(skeletonOf(settings.body))
   const sequenceIds = CATALOGUE.map((animation) => animation.id)
-  const categoryOf = (id: string): pure.AnimationCategory => CATALOGUE.find((animation) => animation.id === id)?.category ?? 'demo'
-  const animationOptions = (category: pure.AnimationCategory) =>
-    CATALOGUE.filter((animation) => animation.category === category).map((animation) => ({ id: animation.id, name: animation.name[locale] }))
+  const categoryOf = (id: string): pure.AnimationCategory => (id === OBSTACLE_MOVE_ID ? 'locomotion' : (CATALOGUE.find((animation) => animation.id === id)?.category ?? 'demo'))
+  const animationOptions = (category: pure.AnimationCategory) => [
+    ...CATALOGUE.filter((animation) => animation.category === category).map((animation) => ({ id: animation.id, name: animation.name[locale] })),
+    // the move that crosses the obstacle picked, listed with the locomotion
+    ...(category === 'locomotion' && obstacle?.move ? [{ id: OBSTACLE_MOVE_ID, name: pure.OBSTACLE_MOVE_NAMES[obstacle.move][locale] }] : []),
+  ]
   const categoryOptions = [
     ...pure.animationCategoriesIn(CATALOGUE).map((category) => ({ id: category, name: pure.ANIMATION_CATEGORIES[category][locale] })),
     { id: 'interactions', name: pure.ANIMATION_CATEGORIES.interactions[locale] },
@@ -228,7 +243,21 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   const interactionOptions = [...INTERACTIONS.map((interaction) => ({ id: interaction.id, name: interaction.name[locale] })), { id: pure.interaction.DUEL_ID, name: pure.interaction.DUEL_NAME[locale] }]
   const attackOptions = pure.interaction.DUEL_ATTACKS.map((attack) => ({ id: attack, name: CATALOGUE.find((animation) => animation.id === attack)?.name[locale] ?? attack }))
   const defenceOptions = pure.interaction.DUEL_DEFENCES.map((defence) => ({ id: defence, name: pure.interaction.DUEL_DEFENCE_NAMES[defence][locale] }))
-  const animationById = (skeleton: pure.Skeleton, id: string): pure.BodyAnimation => sequencesOf(skeleton).find((animation) => animation.id === id) ?? sequencesOf(skeleton)[0]!
+  const animationById = (skeleton: pure.Skeleton, id: string): pure.BodyAnimation => {
+    const all = sequencesOf(skeleton)
+    if (id === OBSTACLE_MOVE_ID) return all.find((animation) => animation.id === 'idle') ?? all[0]!
+    return all.find((animation) => animation.id === id) ?? all[0]!
+  }
+  /** What the stage plays for `skeleton`: the obstacle move when it is the one picked (solved for the body, so the row, which would solve it for every body, plays the rest pose), else the animation. */
+  const stageAnimationOf = (skeleton: pure.Skeleton, id: string): pure.BodyAnimation => {
+    if (id !== OBSTACLE_MOVE_ID || !obstacle) {
+      notice = null
+      return animationById(skeleton, id)
+    }
+    const made = obstacle.animationFor(skeleton, animationById(skeleton, id))
+    notice = made?.notice ?? null
+    return made?.animation ?? animationById(skeleton, id)
+  }
   /** A category picked: the animation selector lists that category's animations and the first one plays. */
   const pickCategory = (category: pure.AnimationCategory): void => {
     if (category === 'interactions') return selectInteraction(pairSettings.interaction)
@@ -556,7 +585,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     scene.add(stage.root)
     posed.value = pure.createPosedSkeleton(stageSkeleton)
     pose.value = pure.createPose(stageSkeleton)
-    compiled = pure.compileSequence(stageSkeleton, animationById(stageSkeleton, settings.sequence))
+    compiled = pure.compileSequence(stageSkeleton, stageAnimationOf(stageSkeleton, settings.sequence))
+    if (obstacle && host) obstacle.build(THREE, scene, stageSkeleton, stageZOf(), yaw)
     stageFloor = floorOf(stageSkeleton, compiled.sequence as pure.BodyAnimation)
     compiledDuration = Math.max(1e-6, (compiled.sequence as pure.BodyAnimation).duration)
     settleTool()
@@ -601,10 +631,11 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     const sway = gait * Math.sin(phase - 0.35)
     stage.apply(posed.value, inhale, bounce, sway)
     stage.setEyelids(lids)
-    if (words !== caption) {
-      caption = words
+    const wanted = notice ?? obstacle?.tooHigh() ?? words
+    if (wanted !== caption) {
+      caption = wanted
       const animation = compiled.sequence as pure.BodyAnimation
-      if (host) drawLabel(host.THREE as Three, label, `${animation.name[locale] ?? animation.id}: ${pure.captionOf(animation, words, locale)}`)
+      if (host) drawLabel(host.THREE as Three, label, notice ?? obstacle?.tooHigh() ?? `${animation.name[locale] ?? animation.id}: ${pure.captionOf(animation, words, locale)}`)
     }
     if (!rowPlays) return
     for (let i = 0; i < row.length; i++) {
@@ -618,6 +649,19 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     }
   }
 
+  /** The obstacle control: the move that crosses the obstacle is listed with the locomotion and plays; no obstacle (or none that a move crosses) takes the list back to the walk. */
+  const pickObstacle = (id: string): void => {
+    if (!obstacle || !obstacle.pick(id)) return
+    const THREE = host?.THREE as Three
+    const scene = host?.scene as THREE_NS.Object3D
+    const wasMove = settings.sequence === OBSTACLE_MOVE_ID
+    host?.bench?.patch('sequence', { options: animationOptions(categoryOf(wasMove ? 'walk' : settings.sequence)) })
+    if (obstacle.move) select(OBSTACLE_MOVE_ID)
+    else if (wasMove) select('walk')
+    else if (host && shown) buildStage(THREE, scene)
+    caption = ''
+  }
+
   const onChange = (change: BenchChange): void => {
     const THREE = host?.THREE as Three
     const scene = host?.scene as THREE_NS.Object3D
@@ -629,6 +673,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     }
     const value = change.value
     switch (change.id) {
+      case 'obstacle':
+        return pickObstacle(String(value))
       case 'category':
         return pickCategory(String(value) as pure.AnimationCategory)
       case 'sequence':
@@ -885,6 +931,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     clearPair(scene)
     clearRow(scene)
     clearRigs()
+    obstacle?.clear(scene)
     if (stage) scene.remove(stage.root)
     stage?.dispose()
     stage = null
@@ -912,6 +959,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       { kind: 'number', id: 'level', name: text.level, min: 1, max: BODY_LEVELS.length, step: 1, default: BODY_LEVELS.length },
       { kind: 'choice', id: 'category', name: text.category, options: categoryOptions, default: categoryOf('walk') },
       { kind: 'choice', id: 'sequence', name: text.sequence, options: animationOptions(categoryOf('walk')), default: 'walk' },
+      ...(obstacle ? ([{ kind: 'choice', id: 'obstacle', name: language === 'en' ? 'Obstacle' : 'Obstáculo', options: obstacle.options, default: 'none' }] as ModuleControl[]) : []),
       { kind: 'choice', id: 'skill', name: text.skill, options: pure.SKILL_LEVELS.map((level) => ({ id: level, name: text.skills[level] })), default: pure.DEFAULT_SKILL },
       choice('group', text.groupOfBodies, MANNEQUIN_BODY_GROUPS, 'current'),
       choice('body', text.body, MANNEQUIN_ROW.map((entry) => entry.id), 'average_m'),
@@ -995,9 +1043,14 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     get rowReaches() {
       return rowReaches
     },
+    setObstacle: pickObstacle,
+    get obstacleGroup() {
+      return obstacle?.group ?? null
+    },
     turn(next) {
       yaw = next
       for (const mannequin of [...row, ...(stage ? [stage] : [])]) mannequin.root.rotation.y = next
+      obstacle?.place(stageZOf(), next)
       if (pair) pair.group.rotation.y = PAIR_YAW + next
     },
     arrange(ids, spacing, labels = true) {
