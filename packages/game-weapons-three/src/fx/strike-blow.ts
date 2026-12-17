@@ -12,9 +12,8 @@ import type { ArmShell, BlowPhases, BodyClearance, DeferredQueue, HandPose, Hand
 import { CHORD_LEAD, HAND_PATH_SAMPLES, HAND_PATH_SHAPES, createHandPath, createStrikeDecision, decideStrike, handPathSectionStart, solveHandPath } from '@adatechnology/game-weapons'
 import type { HandPath, HandPathHold, HandPathInput, HandPathSample, MeleeAttack, StrikeFit, StrikeProbe, StrikeQuery } from '@adatechnology/game-weapons'
 
-import { ARM_POSE_SIZE, ARM_STATE_SIZE, ARM_TARGET_SIZE, armForward, armStep } from '@adatechnology/game-characters'
+import { ARM_POSE_SIZE, ARM_STATE_SIZE, ARM_TARGET_SIZE, armForward, armStep, strikeArmSpecOf } from '@adatechnology/game-characters'
 import type { ArmChainSpec } from '@adatechnology/game-characters'
-import { strikeArmSpecOf } from '@adatechnology/game-characters-three'
 import { edgeDirectionOf, farQuarterOf, strikePointOf } from './strike-point'
 import { createStrikeStroke, sweepInto } from './strike-stroke'
 

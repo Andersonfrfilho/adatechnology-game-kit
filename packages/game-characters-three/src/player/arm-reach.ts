@@ -1,3 +1,4 @@
+import { ARM_REACH } from '@adatechnology/game-characters'
 import { HAND_FIST } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
@@ -8,10 +9,6 @@ import type { Three, THREE_NS } from '../three'
 import { createShaftGrip, type Shaft } from './shaft-grip'
 
 /**
- * Limits of the human arm the reach respects, radians and metres. A hand farther than the arm stretches turns the chest (the support shoulder forward, as a shooter blades the body to a long
- * gun) and then protracts the shoulder blade, before the elbow is allowed to lock.
- */
-/**
  * The axes of `HandPose` (x the fingers' way, y the back of the hand, z across) in the space of the body's hand group, for each hand: the fingers hang along its -y, the palm faces the
  * body (+x for the right hand, -x for the left), the thumb is in front.
  */
@@ -20,51 +17,8 @@ export const HAND_GROUP_BASIS = {
   L: { x: [0, -1, 0], y: [1, 0, 0], z: [0, 0, 1] },
 } as const
 
-export const ARM_REACH = {
-  /** The elbow never straightens past this bend (a locked elbow reads as a stick). */
-  elbowMin: 0.12,
-  /** Full flexion of the elbow. */
-  elbowMax: 2.5,
-  /** The forearm turns (pronation and supination) up to this angle about its own axis. */
-  wristTwist: 1.6,
-  /** How far the elbow may go round the line from the shoulder to the wrist (the upper arm turning in the shoulder), radians. */
-  elbowSwivel: 1.5,
-  /** The first and the last step of the search for that swivel (radians), halved each round. */
-  swivelStep: 0.4,
-  swivelStepMin: 0.05,
-  /** What a radian of the elbow's swivel costs against a radian of the hand off its grip: the default side wins a tie. */
-  swivelCost: 0.05,
-  /** A hand still this far off its grip (radians) after the search from last frame's swivel has the whole range scanned: that search can stop in a hollow. */
-  swivelScanFrom: (0.5 * Math.PI) / 180,
-  /** The most the chest turns to bring the support shoulder toward a far hand. */
-  chestTurn: 0.6,
-  /** The most a shoulder blade slides toward a far hand (protraction and elevation together). */
-  protraction: 0.11,
-  /** A hand is within reach below this fraction of the arm's length. */
-  slack: 0.96,
-  /** The share of the shoulder blade's slide counted on when the left hand looks for a point of a shaft in reach (the rest is margin). */
-  slideProtraction: 0.8,
-  /** Points of a shaft tried for the left hand. */
-  slideSteps: 48,
-  /** Where the elbow points: down and out from the body, a little back (body space, x outward). */
-  elbowPole: [0.55, -1, -0.25] as const,
-  /** The support arm's elbow: under the gun, hardly out of the body (the first-person arms' `elbowPoleLeft`), so the forearm meets the handguard nearer the aim's line. */
-  elbowPoleSupport: [0.1, -1, -0.2] as const,
-  /** From the wrist joint to the middle of the palm, metres of the body. */
-  palm: 0.042,
-  /** In a view the elbow keeps at least this interior bend where a hand is out of reach, the working arm's then the support arm's (the first-person arms' numbers). */
-  viewBend: [1.35, 0.95] as const,
-  /** In a view a hand stays this far before a surface, metres. */
-  contactMargin: 0.005,
-  /** In a view a hand is never nearer than this to the eye, metres. */
-  contactNearest: 0.12,
-  /** How far in front of the eye a surface is looked for, metres. */
-  contactProbe: 1.4,
-  /** How far a hand reaches forward of its middle at least (the thickness of the palm), and per metre of fingers pointing ahead. */
-  contactPalm: 0.03,
-  /** From the middle of the palm to the fingertips. */
-  contactFingers: 0.085,
-} as const
+/** The arm's reach numbers are data of the body (game-characters `arm-ranges`), shared with the pure arm chain. */
+export { ARM_REACH }
 
 type Side = 'R' | 'L'
 const SIDES = ['R', 'L'] as const

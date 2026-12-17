@@ -1,24 +1,9 @@
+import { ARM_JOINT_LIMITS } from '@adatechnology/game-characters'
+
 import type { Three, THREE_NS } from './three'
 
-const DEGREE = Math.PI / 180
-
-/**
- * The range of motion of a human arm, radians: the normal active ranges of the American Academy of Orthopaedic Surgeons (Greene and Heckman, "The Clinical
- * Measurement of Joint Motion", 1994). Every rig that bends an arm (first-person arms, the avatar's reach) keeps its joints inside these, and the tests measure the
- * drawn arms against them.
- */
-export const ARM_JOINT_LIMITS = {
-  /** The hand bends toward the palm. */
-  wristFlexion: 80 * DEGREE,
-  /** The hand bends toward its back. */
-  wristExtension: 70 * DEGREE,
-  /** The hand bends toward the thumb. */
-  wristRadial: 20 * DEGREE,
-  /** The hand bends toward the little finger. */
-  wristUlnar: 30 * DEGREE,
-  /** The elbow folds up to this angle between the upper arm and the forearm (0 is straight; it never bends the other way). */
-  elbowFlexion: 150 * DEGREE,
-} as const
+/** The arm's range of motion is data of the body (game-characters `arm-ranges`), shared with the pure arm chain. */
+export { ARM_JOINT_LIMITS }
 
 /**
  * The angles of a wrist, radians: flexion positive toward the palm (negative is extension), deviation positive toward the little finger (negative toward the thumb). They are the swing of the
