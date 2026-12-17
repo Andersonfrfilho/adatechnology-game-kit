@@ -64,6 +64,7 @@ import type { SettledBatchStats } from './settled-batches'
 import { anchorOnMesh, anchorWorld } from './emitter-anchor'
 import { stampSource } from './vfx-source'
 import type { EmitterAnchor } from './emitter-anchor'
+import { solidVolume } from './rebar-lump'
 
 let rendererCount = 0
 /** Most loose pieces and fragments simulated at once a game loop can start from (`RendererOptions.maxAwakePieces`, `maxAwakeFragments`; the default is no limit). */
@@ -3269,7 +3270,8 @@ class Renderer implements DestructionRenderer {
           id: `${partId}#lump${i}`, part: partId, material: pv?.material ?? 'concrete', shape: 'chunk', center: lump.center, size: lump.size, rotation: [...lump.rotation],
           velocity: [(rnd() - 0.5) * 0.4, 0, (rnd() - 0.5) * 0.4],
           angularVelocity: [((rnd() - 0.5) * 0.4) / radius, ((rnd() - 0.5) * 0.4) / radius, ((rnd() - 0.5) * 0.4) / radius],
-          mass: (def?.density ?? CONCRETE_DENSITY) * lump.size[0] * lump.size[1] * lump.size[2],
+          // the concrete of the broken piece, not of the box it fills (a lump of a tube fills 56 to 66 % of it)
+          mass: (def?.density ?? CONCRETE_DENSITY) * (lump.solid ? solidVolume(lump.solid) : lump.size[0] * lump.size[1] * lump.size[2]),
         }
         // the lump falls as the broken piece it was on the bar (`RebarLump.solid`), not as a shape picked again for a fragment (CLAUDE.md §17)
         this.fragments.spawn(fragment, look, objectId, this.maxFragments, true, lump.solid)

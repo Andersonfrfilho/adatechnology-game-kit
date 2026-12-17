@@ -71,16 +71,25 @@ const footCharges = (): Expose[] => {
 }
 
 type Lump = NonNullable<Expose['lumps']>[number]
-/** Whether the point `p` (the lump's frame) lies on a face of the member the lump was cast with (`cast`): a side of its box on a face of the member, or the tube's round. */
-const onCast = (lump: Lump, p: THREE.Vector3): boolean => {
-  const sides = (lump.cast?.sides ?? []).some((s) => Math.abs(p.dot(new THREE.Vector3(...s)) - Math.abs(new THREE.Vector3(...s).dot(new THREE.Vector3(...lump.size))) / 2) < 1e-6)
+/**
+ * The face of the member the lump was cast with (`cast`) the point `p` (the lump's frame) lies on: a side of its box on a face of the member, or the tube's outer or inner
+ * round; undefined off them.
+ */
+const castFaceOf = (lump: Lump, p: THREE.Vector3): string | undefined => {
+  const side = (lump.cast?.sides ?? []).findIndex((s) => Math.abs(p.dot(new THREE.Vector3(...s)) - Math.abs(new THREE.Vector3(...s).dot(new THREE.Vector3(...lump.size))) / 2) < 1e-6)
+  if (side >= 0) return `side${side}`
   const tube = lump.cast?.tube
-  if (!tube) return sides
+  if (!tube) return undefined
   const way = new THREE.Vector3(...tube.way).normalize()
   const off = p.clone().sub(new THREE.Vector3(...tube.axis))
   const r = off.sub(way.multiplyScalar(off.dot(way))).length()
   // the chords keep within 0.1 mm of the round (`ROUND_SAG`)
-  return sides || Math.abs(r - tube.outer) < 2e-4 || Math.abs(r - tube.inner) < 2e-4
+  return Math.abs(r - tube.outer) < 2e-4 ? 'outer' : Math.abs(r - tube.inner) < 2e-4 ? 'inner' : undefined
+}
+/** Whether the edge from `a` to `b` (the lump's frame) lies on one face of the member as cast: its ends and its middle on the same one (an edge across the wall is a crack's). */
+const onCast = (lump: Lump, a: THREE.Vector3, b: THREE.Vector3): boolean => {
+  const face = castFaceOf(lump, a)
+  return face !== undefined && castFaceOf(lump, b) === face && castFaceOf(lump, a.clone().add(b).multiplyScalar(0.5)) === face
 }
 /** Each lump of `e` drawn as the renderer draws it, one cage of its own, and the feature edges of its drawing (two faces meeting at more than 1°) in the lump's own axes. */
 const drawnEdges = (e: Expose): Array<{ lump: number; dirs: THREE.Vector3[]; root: THREE.Scene }> => {
@@ -123,7 +132,7 @@ const drawnEdges = (e: Expose): Array<{ lump: number; dirs: THREE.Vector3[]; roo
           if (n1 && n0!.dot(n1) > Math.cos((1 * Math.PI) / 180)) continue
           const d = new THREE.Vector3().subVectors(edge.b, edge.a)
           if (d.length() < 1e-5) continue
-          if (onCast(lump, edge.a.clone().applyMatrix4(frame)) && onCast(lump, edge.b.clone().applyMatrix4(frame))) continue
+          if (onCast(lump, edge.a.clone().applyMatrix4(frame), edge.b.clone().applyMatrix4(frame))) continue
           dirs.push(d.normalize().applyQuaternion(toLump))
         }
       }
@@ -151,6 +160,7 @@ describe('the lumps on the bars are broken pieces, not the boxes of their blocks
       expect(lump.cast?.tube?.inner).toBeCloseTo(0.158 + 0.002, 6)
     }
     const dirs = drawn.flatMap((d) => d.dirs)
+    expect(dirs.length, 'no edge of a crack counted').toBeGreaterThan(0)
     expect(alignedShare(dirs), `${dirs.length} edges of ${drawn.length} lumps`).toBeLessThan(LIMIT)
   }, 120_000)
 

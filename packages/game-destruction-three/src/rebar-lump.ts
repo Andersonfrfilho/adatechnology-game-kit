@@ -173,21 +173,26 @@ export function lumpFaces(size: Vec3, bar: readonly [Vec3, Vec3] | undefined, ra
         const side = cross(axis(k), s)
         const way = rnd() < 0.5 ? 1 : -1
         // the front of the radial cracks it starts from (`GRIP_RING`)
-        const grip = radius + rnd() * (peak - radius)
+        let grip = radius + rnd() * (peak - radius)
         const normalAt = (beta: number): Vec3 => unit([s[0] * Math.cos(beta) + way * side[0] * Math.sin(beta), s[1] * Math.cos(beta) + way * side[1] * Math.sin(beta), s[2] * Math.cos(beta) + way * side[2] * Math.sin(beta)])
         const pts = corners(faces)
         const top = Math.max(...pts.map((p) => dot(s, p)))
         const face = pts.filter((p) => dot(s, p) >= top - 1e-9)
         const ends = [onBar(lo), onBar(hi)]
-        const front = Math.max(...ends.map((p) => dot(s, p))) + grip
+        const barSide = Math.max(...ends.map((p) => dot(s, p)))
         // it keeps off the front round the bar, and runs out on its own side of it: across the lump it comes no nearer the bar than the front
+        let held = true
         const fits = (beta: number): boolean => {
           const n = normalAt(beta)
           const d = Math.min(...face.map((p) => dot(n, p)))
-          if (d < Math.max(reachOf(n, lo, hi), Math.max(...ends.map((p) => dot(n, p))) + grip)) return false
+          if (held && d < Math.max(reachOf(n, lo, hi), Math.max(...ends.map((p) => dot(n, p))) + grip)) return false
           const cut = clip(faces, n, d).at(-1) ?? []
-          return cut.every((p) => dot(s, p) >= front - 1e-9)
+          return cut.every((p) => dot(s, p) >= barSide + grip - 1e-9)
         }
+        // a bar nearer the side than the drawn front: the crack starts at the bar itself; a bar out of the side: the cover there is gone, and the crack runs from the
+        // bar's middle (no face of the block is left either way)
+        if (!fits(0)) grip = radius
+        if (!fits(0)) [grip, held] = [0, false]
         let beta = 0
         if (fits(0)) {
           // a crack that leans from its side more than from the next side is the next side's
@@ -197,7 +202,7 @@ export function lumpFaces(size: Vec3, bar: readonly [Vec3, Vec3] | undefined, ra
           beta = a
         }
         const n = normalAt(beta)
-        faces = clip(faces, n, Math.max(Math.min(...face.map((p) => dot(n, p))), reachOf(n, lo, hi)))
+        faces = clip(faces, n, held ? Math.max(Math.min(...face.map((p) => dot(n, p))), reachOf(n, lo, hi)) : Math.min(...face.map((p) => dot(n, p))))
       }
     // the ends of the lump: cracks across the bar through the deepest corner of the end, so no face of the box is left there
     for (const [end, s] of [[j === 0, axis(k, -1)], [j === pieces - 1, axis(k)]] as const) {
@@ -262,4 +267,14 @@ export function lumpTriangles(faces: readonly Face[]): number[] {
   for (const f of faces)
     for (let i = 1; i + 1 < f.length; i++) out.push(...f[0]!, ...f[i]!, ...f[i + 1]!)
   return out
+}
+
+/** Cubic metres inside the closed solid of `triangles` (flat positions, wound to look out of it, as `lumpTriangles` gives them): the sum of the signed tetrahedra each triangle makes with the origin. */
+export function solidVolume(triangles: readonly number[]): number {
+  let six = 0
+  for (let i = 0; i + 8 < triangles.length; i += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = triangles.slice(i, i + 9) as [number, number, number, number, number, number, number, number, number]
+    six += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)
+  }
+  return Math.abs(six) / 6
 }

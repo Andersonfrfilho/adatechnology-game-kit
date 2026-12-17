@@ -32,3 +32,16 @@ describe('a lump a bar grips breaks across at the crack spacing (fib MC2010 7.6.
     expect(pieces(0.05, 0.016)).toBe(7)
   })
 })
+
+describe('a lump a bar grips shows no face of its block', () => {
+  // the faces of the solid that lie on a side of the box, across the bar
+  const boxSides = (size: [number, number, number], at: number): number =>
+    lumpFaces(size, [[at, -0.15, 0], [at, 0.15, 0]], 0.005, 3, 0.019).filter((f) =>
+      [0, 2].some((k) => [1, -1].some((s) => f.every((p) => Math.abs(p[k]! - (s * size[k]!) / 2) < 1e-9)))).length
+  it('breaks off every side across the bar, the bar in the middle or out by the side of its block', () => {
+    expect(boxSides([0.05, 0.3, 0.05], 0)).toBe(0)
+    // a pillar's bar 7 mm and 3 mm in from a side of the block it is counted in (its 5 mm radius out of it)
+    expect(boxSides([0.05, 0.3, 0.05], 0.018)).toBe(0)
+    expect(boxSides([0.05, 0.3, 0.05], 0.022)).toBe(0)
+  })
+})
