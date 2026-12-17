@@ -295,6 +295,22 @@ const BAR_BOW = 0.08
 const BAR_BOW_ENERGY_RATIO = 3
 /** Metres of a bowed bar drawn straight: the bend shows as a chain of pieces this long. */
 const BOW_STEP = 0.04
+/** Radians a curled bar turns over one piece drawn straight (`mouthCurls`), at most: a tight curl is drawn in shorter pieces than `BOW_STEP` (drawing, not physics). */
+const CURL_STEP = Math.PI / 16
+
+/**
+ * The free end of a bar a cut parted (`mouthCurls`), part frame: a point of the bar's line, the axis it runs along, the level (along it) where the concrete still grips it,
+ * the way to the mouth (`sign`), the free length, the curvature the blast left on it (1/m) and the way it bent (unit, across the bar).
+ */
+interface MouthCurl {
+  readonly line: Vec3
+  readonly along: number
+  readonly grip: number
+  readonly sign: 1 | -1
+  readonly length: number
+  readonly kappa: number
+  readonly bend: Vec3
+}
 
 /** Share of a blow's energy that goes into the speed of what it knocks out of a wall (`knockOutUnits`): the rest crushes, heats and rings the concrete. */
 const KNOCK_SHARE = 0.02
@@ -3842,6 +3858,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * operation ends, and the detach events of every change come out then, in the order the changes happened; outside one, at once.
    */
   const loosened = (o: ObjRT, opened: JointRT[], by: 'break' | 'tool' | 'part_lost', src?: string) => {
+    tornAcross(o, opened.filter((j) => ![o.parts[j.ia], o.parts[j.ib]].some((q) => q?.rt.hinges?.some((h) => h.joint === j.spec.id && h.moment > 0))))
     if (runDepth === 0) {
       solveStructure(o)
       recomputeGroups(o)
@@ -5123,20 +5140,22 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       markHostedDirty(o, p.spec.id)
       releaseOverOpening(o, p, src)
     }
-    const { all, straight, bow, bend } = drawnBars(o, p, r, bowed)
+    const { all, straight, bow, bend, mover } = drawnBars(o, p, r, bowed)
     let bars = straight
     // the lumps on the bars go where the bars are drawn: bowed by the charge, and bent by the overload as each piece of bar is (`bendBar`)
     const { c, q } = partXf(o, p)
-    const lumps = clingingLumps(p, all, r.diameter, bend).map((l) => ({ center: toWorld(c, q, l.center), size: l.size, rotation: q, block: l.index, bar: [toWorld(c, q, l.bar[0]), toWorld(c, q, l.bar[1])] as [Vec3, Vec3] }))
+    const lumps = clingingLumps(p, all, r.diameter, mover, bend).map((l) => ({ center: toWorld(c, q, l.center), size: l.size, rotation: quat.mul(q, l.turn), block: l.index, bar: [toWorld(c, q, l.bar[0]), toWorld(c, q, l.bar[1])] as [Vec3, Vec3] }))
     if (bow > 0) bars = bars.flatMap((bar, i) => bendBar(bar, p.thin, bow * BAR_BOW, i))
     // a member's stirrups show where its concrete went, around the bars they hold
     const stirrups = memberStirrups(p.dims, undefined, p.spec.structure?.role, ringOf(p))
     if (stirrups.length > 0 && bars.length > 0) {
-      if (p.st.stripped) bars = [...bars, ...stirrups]
+      const hoops: Array<[Vec3, Vec3]> = []
+      if (p.st.stripped) hoops.push(...stirrups)
       else if (ringOf(p)) {
         // the hoops of a tube's spiral are chords round it: a leg shows where its middle lay in a block that came out
-        for (const box of [...(p.st.chipped ?? []), ...(p.rt.bared ?? [])]) bars.push(...stirrups.filter(([a, b]) => [0, 1, 2].every((k) => Math.abs((a[k]! + b[k]!) / 2 - box.center[k]!) <= box.size[k]! / 2)))
-      } else for (const box of [...(p.st.chipped ?? []), ...(p.rt.bared ?? [])]) bars.push(...clipBarsToVolume(stirrups, box.center, box.size))
+        for (const box of [...(p.st.chipped ?? []), ...(p.rt.bared ?? [])]) hoops.push(...stirrups.filter(([a, b]) => [0, 1, 2].every((k) => Math.abs((a[k]! + b[k]!) / 2 - box.center[k]!) <= box.size[k]! / 2)))
+      } else for (const box of [...(p.st.chipped ?? []), ...(p.rt.bared ?? [])]) hoops.push(...clipBarsToVolume(stirrups, box.center, box.size))
+      bars = [...bars, ...hoops.map(([a, b]): [Vec3, Vec3] => [tiedTo(mover, a), tiedTo(mover, b)])]
     }
     // a hoop's leg in a block that is both knocked out and bared is drawn once (CLAUDE.md §13)
     emit({ ...base(o, src), type: 'expose', part: p.spec.id, bars: worldBars(o, p, belowCut(p, mergeBars(bars))), ...(lumps.length > 0 ? { lumps } : {}) })
@@ -5147,7 +5166,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * units, torn by a charge at contact and bowed by a blast (`barBow`); `all` its whole cage; `bow` how much the overload bends them (`bendBar`) and `bend` where
    * a point of them is drawn then (`bentAt`; none when it does not). What `exposeRebar` draws and where a lump falls from (`dropAboveCut`) are both from here (CLAUDE.md §17).
    */
-  const drawnBars = (o: ObjRT, p: PartRT, r: NonNullable<PartSpec['reinforcement']>, bowed: boolean): { all: Bar[]; straight: Array<[Vec3, Vec3]>; bow: number; bend?: (x: Vec3) => Vec3 } => {
+  const drawnBars = (
+    o: ObjRT, p: PartRT, r: NonNullable<PartSpec['reinforcement']>, bowed: boolean,
+  ): { all: Bar[]; straight: Array<[Vec3, Vec3]>; bow: number; bend?: (x: Vec3) => Vec3; mover: ReturnType<typeof barMover> } => {
     const [u, v] = planeAxes(p.thin)
     const all = barsOf(p, r.spacing)
     let bars: Array<[Vec3, Vec3]>
@@ -5174,9 +5195,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }
     }
     // the stretches a charge bowed are drawn bowed (`barBow`): the bar the world buckles is the bar on screen (CLAUDE.md §17)
-    const straight = blastBowed(o, p, bars, r.diameter)
+    // and the free ends of the bars a cut parted are bent by the same blasts as cantilevers (`mouthCurls`): the stub's and the piece's that came down alike (CLAUDE.md §17)
+    const mover = barMover(o, p, all, r.diameter)
+    const straight = blastBowed(o, p, bars, r.diameter, mover)
     const bow = bowed ? clamp(((p.st.stress ?? 0) - 1) / 0.5, 0, 1) : 0
-    return { all, straight, bow, ...(bow > 0 ? { bend: (x: Vec3) => bentAt(straight, x, p.thin, bow * BAR_BOW, r.diameter) } : {}) }
+    return { all, straight, bow, mover, ...(bow > 0 ? { bend: (x: Vec3) => bentAt(straight, x, p.thin, bow * BAR_BOW, r.diameter) } : {}) }
   }
 
   /**
@@ -5190,15 +5213,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * same side of `apart` (a cut through the piece). `bar` is the piece of the bar it grips, moved as the lump is, from end to end of the lump's blocks: a renderer draws the
    * lump's broken faces round it.
    */
-  const clingingLumps = (p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number, bend?: (x: Vec3) => Vec3, apart?: (index: number) => boolean): Array<{ index: number; cells: number[]; center: Vec3; size: Vec3; bar: [Vec3, Vec3] }> => {
+  const clingingLumps = (
+    p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number, mover: ReturnType<typeof barMover>, bend?: (x: Vec3) => Vec3, apart?: (index: number) => boolean,
+  ): Array<{ index: number; cells: number[]; center: Vec3; size: Vec3; bar: [Vec3, Vec3]; turn: Quat }> => {
     const clinging = p.rt.clinging
     if (!clinging?.length) return []
     const pieces = p.rt.clingingPiece ?? []
     const grid = gridOf(p)
     const along = alongOf(p)
     const ring = ringOf(p)
-    const local = localBows(p)
-    const out: Array<{ index: number; center: Vec3; size: Vec3; bar: number; piece: number; shift: Vec3; on: [Vec3, Vec3] }> = []
+    const out: Array<{ index: number; center: Vec3; size: Vec3; bar: number; piece: number; shift: Vec3; on: [Vec3, Vec3]; turn: Quat }> = []
     for (const [n, index] of clinging.entries()) {
       const cell = grid[index]
       const bar = cell ? all.findIndex((b) => clipBarsToVolume(belowCut(p, [b]), cell.center, cell.size).length > 0) : -1
@@ -5221,9 +5245,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           size[k] = hi - lo
         }
       }
-      const moved = bowedAt(local, on, diameter)
+      const moved = mover.move(on)
       const shift = vec.sub(bend ? bend(moved) : moved, on)
-      out.push({ index, center: vec.add(center, shift), size, bar, piece: pieces[n] ?? -1 - n, shift, on: [vec.add(piece[0], shift), vec.add(piece[1], shift)] })
+      // on the free end of a parted bar the lump turns with the bar it is on (`mouthCurls`): its middle and the piece of bar it grips go round the arc with it
+      const turn = mover.turn(on)
+      const at = (x: Vec3): Vec3 => vec.add(vec.add(on, shift), rotateVec(turn, vec.sub(x, on)))
+      out.push({ index, center: at(center), size, bar, piece: pieces[n] ?? -1 - n, shift, on: [at(piece[0]), at(piece[1])], turn })
     }
     // the blocks of a piece on one bar, side by side along it and moved alike, are one lump
     const joined = out.map((_, n) => n)
@@ -5239,11 +5266,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         if (touch) joined[root(k)] = root(n)
       })
     })
-    const lumps = new Map<number, { index: number; cells: number[]; lo: Vec3; hi: Vec3; bar: Vec3[]; way: number }>()
+    const lumps = new Map<number, { index: number; cells: number[]; lo: Vec3; hi: Vec3; bar: Vec3[]; way: number; turn: Quat }>()
     out.forEach((l, n) => {
       const lo = vec.madd(l.center, l.size, -0.5), hi = vec.madd(l.center, l.size, 0.5)
       const lump = lumps.get(root(n))
-      if (!lump) lumps.set(root(n), { index: l.index, cells: [l.index], lo, hi, bar: [...l.on], way: barAxis(all[l.bar]!) })
+      if (!lump) lumps.set(root(n), { index: l.index, cells: [l.index], lo, hi, bar: [...l.on], way: barAxis(all[l.bar]!), turn: l.turn })
       else {
         lump.cells.push(l.index)
         lump.bar.push(...l.on)
@@ -5255,7 +5282,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const by = [...points].sort((a, b) => a[way]! - b[way]!)
       return [by[0]!, by[by.length - 1]!]
     }
-    return [...lumps.values()].map(({ index, cells, lo, hi, bar, way }) => ({ index, cells, center: vec.scale(vec.add(lo, hi), 0.5), size: vec.sub(hi, lo), bar: ends(bar, way) }))
+    return [...lumps.values()].map(({ index, cells, lo, hi, bar, way, turn }) => ({ index, cells, center: vec.scale(vec.add(lo, hi), 0.5), size: vec.sub(hi, lo), bar: ends(bar, way), turn }))
   }
 
   /**
@@ -5294,10 +5321,33 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return out
   }
 
+  /**
+   * Where a point of a hoop (part frame) is drawn on the free end of the bars a cut parted (`mouthCurls`): a hoop is tied to the bars it rings, so each point of it goes as
+   * the nearest of them goes at its level; elsewhere it stays.
+   */
+  const tiedTo = (mover: ReturnType<typeof barMover>, x: Vec3): Vec3 => {
+    let best: MouthCurl | undefined
+    let bestD = Infinity
+    for (const c of mover.curls) {
+      const s = c.sign * (x[c.along]! - c.grip)
+      if (s < 0 || s > c.length) continue
+      const d = Math.hypot(...[0, 1, 2].filter((k) => k !== c.along).map((k) => x[k]! - c.line[k]!))
+      if (d < bestD) [best, bestD] = [c, d]
+    }
+    if (!best) return x
+    const on: Vec3 = [best.line[0], best.line[1], best.line[2]]
+    on[best.along] = x[best.along]!
+    return vec.add(vec.sub(x, on), mover.move(on))
+  }
+
+  /** Where `p` was cast in its object (its spec's place and turn): the frame the bows of its bars are kept in (`barBow`), which a piece the host moved since still shares. */
+  const restOf = (p: PartRT): { pos: Vec3; q: Quat } => ({ pos: p.spec.position ?? [0, 0, 0], q: quatFromEuler(...(p.spec.rotation ?? [0, 0, 0])) })
+
   /** The stretches a charge bowed (`barBow`) in the frame of `p`. */
   const localBows = (p: PartRT): BowedStretch[] => {
-    const inv = quat.conjugate(p.q)
-    return (p.rt.barBow ?? []).map((b) => ({ base: toLocal(p.pos, p.q, b.base), axis: rotateVec(inv, b.axis), push: rotateVec(inv, b.push), span: b.span, bow: b.bow }))
+    const rest = restOf(p)
+    const inv = quat.conjugate(rest.q)
+    return (p.rt.barBow ?? []).map((b) => ({ base: toLocal(rest.pos, rest.q, b.base), axis: rotateVec(inv, b.axis), push: rotateVec(inv, b.push), span: b.span, bow: b.bow }))
   }
 
   /** Where the point `x` of a bar (part frame) is moved to by the stretches bowed (`localBows`). */
@@ -5308,22 +5358,166 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /**
+   * The joints `opened` between two pieces of one reinforced member laid on along its axis as they were cast (`restOf`): the bars ran on across each and tore there, and each
+   * side keeps that end as a mouth (`PartRuntime.mouths`), whatever becomes of the other side.
+   */
+  const tornAcross = (o: ObjRT, opened: readonly JointRT[]): void => {
+    for (const j of opened) {
+      const a = o.parts[j.ia], b = o.parts[j.ib]
+      if (!a || !b || a === b || !a.spec.reinforcement || !b.spec.reinforcement || !a.spec.units || !b.spec.units) continue
+      for (const [p, q] of [[a, b], [b, a]] as const) {
+        const along = alongOf(p)
+        const mine = restOf(p), theirs = restOf(q)
+        const axis = rotateVec(mine.q, alongAt(along, 1))
+        if (Math.abs(vec.dot(axis, rotateVec(theirs.q, alongAt(alongOf(q), 1)))) < 0.99) continue
+        const sign = vec.dot(vec.sub(theirs.pos, mine.pos), axis) > 0 ? 1 : -1
+        const mouths = (p.rt.mouths ??= [])
+        if (!mouths.some((m) => m.sign === sign)) mouths.push({ at: (sign * p.dims[along]!) / 2, sign, joint: j.spec.id })
+      }
+    }
+  }
+
+  /** The ends of `p` along its axis where a cut parted its bars (part frame, along the axis, and the way out of `p` there): a torn joint (`tornAcross`) or the cut whose last bar went (`cutThrough`). */
+  const mouthsOf = (o: ObjRT, p: PartRT): Array<{ at: number; sign: 1 | -1 }> => {
+    const along = alongOf(p)
+    const half = p.dims[along]! / 2
+    const axis = rotateVec(p.q, alongAt(along, 1))
+    const out = [...(p.rt.mouths ?? [])]
+    const cut = p.rt.cutThrough
+    if (cut !== undefined && Math.abs(axis[1]) > 1e-6) {
+      const at = (cut - p.pos[1]) / axis[1]
+      const sign = axis[1] > 0 ? 1 : -1
+      if (Math.abs(at) < half) return [...out.filter((m) => m.sign !== sign), { at, sign }]
+    }
+    return out
+  }
+
+  /**
+   * The turn (radians, its way the way the bar bends, part frame) a blast of `tnt` kg at `charge` (part frame) gives the free end of the bar of `p` through `line` that a cut
+   * already parted at the end of `p` the way `sign` goes (`mouthsOf`), bare from there for `length` m back to where the concrete grips it. Past the cut the bar is held at one
+   * end only, a cantilever, and nothing stretches it (no membrane force: the clamped bow, `barBowOf`, does not hold there). Rigid-plastic, the kinetic energy the impulse gives
+   * the free stretch, K = ∫½·m·V₀² ds with V₀ = 4·i/(ρ·π·d) at each point from its own distance to the charge (taken only where E_r = ½ρV₀² / (σ₀²/2E) is above
+   * `BAR_BOW_ENERGY_RATIO`, as for the bow), is all spent turning plastic hinges at M₀ = σ₀d³/6: the bar turns Θ = K/M₀ in all (N. Jones, Structural Impact, Cambridge
+   * 1989, ch. 3: the rigid-plastic beam under an impulsive velocity; the cantilever, Parkes 1955, whose plastic hinge travels along it from the free end and leaves it curved
+   * behind), away from the charge across the bar at the middle of the stretch: the bars round a member open out from the charge each its own way, a fan.
+   */
+  const curlTurn = (p: PartRT, line: Vec3, sign: 1 | -1, grip: number, length: number, charge: Vec3, tnt: number): Vec3 => {
+    const r = p.spec.reinforcement
+    if (!r || !(length > 0)) return [0, 0, 0]
+    const steel = materials.get(r.material)
+    const fy = (steel?.bending?.yieldMPa ?? STEEL_YIELD_MPA) * 1e6
+    const density = steel?.density ?? STEEL_DENSITY
+    const elastic = (steel?.bending?.elasticGPa ?? STEEL_ELASTIC_GPA) * 1e9
+    const d = r.diameter
+    const mass = (density * Math.PI * d * d) / 4
+    const along = alongOf(p)
+    const at = (s: number): Vec3 => {
+      const x: Vec3 = [line[0], line[1], line[2]]
+      x[along] = grip + sign * s
+      return x
+    }
+    const n = Math.max(1, Math.ceil(length / BOW_STEP))
+    let energy = 0
+    for (let k = 0; k < n; k++) {
+      const speed = (4 * blastImpulse(tnt, vec.distance(at(((k + 0.5) * length) / n), charge), flexure)) / (density * Math.PI * d)
+      if ((density * speed * speed * elastic) / (fy * fy) >= BAR_BOW_ENERGY_RATIO) energy += (0.5 * mass * speed * speed * length) / n
+    }
+    const toMouth = alongAt(along, sign)
+    const away = vec.sub(at(length / 2), charge)
+    const push = vec.madd(away, toMouth, -vec.dot(away, toMouth))
+    const side = vec.length(push)
+    return energy > 0 && side > 1e-9 ? vec.scale(push, energy / ((fy * d ** 3) / 6) / side) : [0, 0, 0]
+  }
+
+  /** The free stretch of the bar of `p` through `line` (part frame) at each end a cut parted (`mouthsOf`): where the concrete grips it (along the axis) and its length. */
+  const freeEnds = (o: ObjRT, p: PartRT, line: Vec3): Array<{ sign: 1 | -1; grip: number; length: number }> => {
+    const mouths = mouthsOf(o, p)
+    if (mouths.length === 0) return []
+    const along = alongOf(p)
+    const half = p.dims[along]! / 2
+    const runs = bareRuns(p, line, along)
+    // with both ends parted, each end is free as far as the middle between them
+    const reach = mouths.length > 1 ? Math.abs(mouths[0]!.at - mouths[1]!.at) / 2 : Infinity
+    return mouths.flatMap((m) => {
+      const length = Math.min(reach, (m.sign > 0 ? runs.high : runs.low) - (half - m.sign * m.at))
+      return length > 1e-6 ? [{ sign: m.sign, grip: m.at - m.sign * length, length }] : []
+    })
+  }
+
+  /**
+   * The free ends of the bars of `p` (`all`, part frame) as drawn: the turns the blasts left on them (`barCurl`) spread over the free stretch each has now (`freeEnds`) as
+   * one arc, curvature Θ/L (the travelling hinge at M₀ leaves the stretch it crosses curved alike).
+   */
+  const mouthCurls = (o: ObjRT, p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number): MouthCurl[] => {
+    const curls = p.rt.barCurl
+    if (!curls?.length) return []
+    const along = alongOf(p)
+    const out: MouthCurl[] = []
+    for (const bar of all) {
+      if (barAxis(bar) !== along) continue
+      const line = bar[0]
+      for (const end of freeEnds(o, p, line)) {
+        let turn: Vec3 = [0, 0, 0]
+        for (const c of curls) if (c.toMouth[along]! * end.sign > 0.99 && [0, 1, 2].every((k) => k === along || Math.abs(c.line[k]! - line[k]!) <= diameter)) turn = vec.add(turn, c.turn)
+        const angle = vec.length(turn)
+        if (angle > 1e-9) out.push({ line, along, grip: end.grip, sign: end.sign, length: end.length, kappa: angle / end.length, bend: vec.scale(turn, 1 / angle) })
+      }
+    }
+    return out
+  }
+
+  /**
+   * How the bars of `p` are moved where a charge bent them (part frame): `move` a point of a bar to where it is drawn, by the bows of its stretches (`bowedAt`) or, on the
+   * free end of a bar a cut parted (`mouthCurls`), along the arc it was bent into from where the concrete grips it (that point bowed as the rest); `turn` the turn of the bar
+   * there, for what it holds (a lump) to turn with it; `curls` the free ends.
+   */
+  const barMover = (o: ObjRT, p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number): { move: (x: Vec3) => Vec3; turn: (x: Vec3) => Quat; curls: MouthCurl[]; local: BowedStretch[] } => {
+    const local = localBows(p)
+    const curls = mouthCurls(o, p, all, diameter)
+    const curlOf = (x: Vec3): { c: MouthCurl; s: number } | undefined => {
+      for (const c of curls) {
+        const s = c.sign * (x[c.along]! - c.grip)
+        if (s < -1e-9 || s > c.length + 1e-9) continue
+        if ([0, 1, 2].some((k) => k !== c.along && Math.abs(x[k]! - c.line[k]!) > diameter)) continue
+        return { c, s: clamp(s, 0, c.length) }
+      }
+      return undefined
+    }
+    const move = (x: Vec3): Vec3 => {
+      const hit = curlOf(x)
+      if (!hit) return bowedAt(local, x, diameter)
+      const { c, s } = hit
+      const grip: Vec3 = [x[0], x[1], x[2]]
+      grip[c.along] = c.grip
+      const ks = c.kappa * s
+      const out = vec.add(x, vec.sub(bowedAt(local, grip, diameter), grip))
+      return vec.madd(vec.madd(out, alongAt(c.along, c.sign), Math.sin(ks) / c.kappa - s), c.bend, (1 - Math.cos(ks)) / c.kappa)
+    }
+    const turn = (x: Vec3): Quat => {
+      const hit = curlOf(x)
+      return hit ? quat.fromAxisAngle(vec.normalize(vec.cross(alongAt(hit.c.along, hit.c.sign), hit.c.bend)), hit.c.kappa * hit.s) : quat.identity()
+    }
+    return { move, turn, curls, local }
+  }
+
+  /**
    * The bars of `p` (part frame) bent where a charge bowed them (`barBow`): a piece of bar in a bowed stretch is cut in lengths of `BOW_STEP` and each point moved across
    * the bar by the clamped bar's lasting shape, W·(1 + cos 2πs/L)/2 the way the blast pushed it.
    */
-  const blastBowed = (o: ObjRT, p: PartRT, bars: Array<[Vec3, Vec3]>, diameter: number): Array<[Vec3, Vec3]> => {
-    const local = localBows(p)
-    if (local.length === 0) return bars
-    const shift = (x: Vec3): Vec3 => bowedAt(local, x, diameter)
+  const blastBowed = (o: ObjRT, p: PartRT, bars: Array<[Vec3, Vec3]>, diameter: number, mover: ReturnType<typeof barMover>): Array<[Vec3, Vec3]> => {
+    const { local, curls, move } = mover
+    if (local.length === 0 && curls.length === 0) return bars
     return bars.flatMap(([a, b]): Array<[Vec3, Vec3]> => {
       const length = vec.distance(a, b)
       const touched = local.some((w) => {
         const sa = vec.dot(vec.sub(a, w.base), w.axis), sb = vec.dot(vec.sub(b, w.base), w.axis)
         return Math.min(sa, sb) < w.span / 2 && Math.max(sa, sb) > -w.span / 2 && vec.length(vec.madd(vec.sub(a, w.base), w.axis, -sa)) <= diameter
       })
-      if (!touched) return [[a, b]]
-      const n = Math.max(1, Math.ceil(length / BOW_STEP))
-      const points = Array.from({ length: n + 1 }, (_, k) => shift(vec.add(a, vec.scale(vec.sub(b, a), k / n))))
+      // a piece on the free end of a parted bar is drawn along its arc, in pieces that turn by `CURL_STEP` at most
+      const curl = curls.find((c) => [0, 1, 2].every((k) => k === c.along || (Math.abs(a[k]! - c.line[k]!) <= diameter && Math.abs(b[k]! - c.line[k]!) <= diameter)) && Math.max(c.sign * (a[c.along]! - c.grip), c.sign * (b[c.along]! - c.grip)) > 0)
+      if (!touched && !curl) return [[a, b]]
+      const n = Math.max(1, Math.ceil(length / BOW_STEP), curl ? Math.ceil((length * curl.kappa) / CURL_STEP) : 0)
+      const points = Array.from({ length: n + 1 }, (_, k) => move(vec.add(a, vec.scale(vec.sub(b, a), k / n))))
       return points.slice(1).map((q, k) => [points[k]!, q])
     })
   }
@@ -6084,6 +6278,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /** The hinges across a cut through `p` hold `moment` now (a bar cut through, another hole); 0 when nothing holds any more. */
   const reyield = (o: ObjRT, p: PartRT, moment: number, src?: string) => {
+    // the last of what the bars held across the cut is gone: they tore there (`tornAcross`), a hinge still holding meant they only bent
+    if (moment <= 0) tornAcross(o, hingeJoints(o, p))
     for (const h of p.rt.hinges ?? []) h.moment = moment
     for (const j of o.byPart.get(p.spec.id) ?? []) if (j.st.yields) j.st.yields.moment = moment
     emitYields(o, p, src)
@@ -6225,9 +6421,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const r = p.spec.reinforcement
     const hanging = new Map<number, UnitCell>()
     if (r && falling.length > 0) {
-      const { all, bend } = drawnBars(o, p, r, true)
+      const { all, bend, mover } = drawnBars(o, p, r, true)
       // a piece across the cut parts there: what is over it comes down as a lump of its own
-      for (const lump of clingingLumps(p, all, r.diameter, bend, (i) => falling.includes(i))) {
+      for (const lump of clingingLumps(p, all, r.diameter, mover, bend, (i) => falling.includes(i))) {
         const box = { center: lump.center, size: lump.size }
         for (const i of lump.cells) if (falling.includes(i)) hanging.set(i, box)
       }
@@ -7373,6 +7569,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const cut = (p.rt.severedBars ??= [])
     let severed = 0
     let bowed = 0
+    let curled = 0
     const steel = materials.get(r.material)
     const fy = (steel?.bending?.yieldMPa ?? STEEL_YIELD_MPA) * 1e6
     const density = steel?.density ?? STEEL_DENSITY
@@ -7385,16 +7582,28 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const near = vec.madd(a, ab, s)
       const distance = vec.distance(at, near)
       if (distance > reach) {
+        // a bar a cut already parted is free at that end: the blast bends its free stretch as a cantilever (`curlTurn`), not as a beam clamped at both ends
+        const free = freeEnds(o, p, a)
+        if (free.length > 0) {
+          for (const end of free) {
+            const turn = curlTurn(p, a, end.sign, end.grip, end.length, at, tnt)
+            if (vec.length(turn) > 0) (p.rt.barCurl ??= []).push({ line: a, toMouth: alongAt(alongOf(p), end.sign), turn })
+          }
+          curled++
+          return
+        }
         const span = bareAcross(o, p, a, across)
         const bow = barBowOf(blastImpulse(tnt, distance, flexure), span, r.diameter, fy, elastic, density)
         if (bow <= 0) return
         // the stretch bowed is the bare span about the point of the bar nearest the charge, pushed away from it across the bar (object frame)
-        const axis = rotateVec(p.q, vec.normalize(ab))
-        const off = rotateVec(p.q, vec.sub(near, at))
+        // kept where the part was cast (`restOf`): the pieces a cut parts share the list, wherever the host has moved them since
+        const rest = restOf(p)
+        const axis = rotateVec(rest.q, vec.normalize(ab))
+        const off = rotateVec(rest.q, vec.sub(near, at))
         const push = vec.madd(off, axis, -vec.dot(off, axis))
         const side = vec.length(push)
         if (side < 1e-9) return
-        ;(p.rt.barBow ??= []).push({ base: vec.add(p.pos, rotateVec(p.q, near)), axis, push: vec.scale(push, 1 / side), span, bow })
+        ;(p.rt.barBow ??= []).push({ base: vec.add(rest.pos, rotateVec(rest.q, near)), axis, push: vec.scale(push, 1 / side), span, bow })
         bowed++
         return
       }
@@ -7404,7 +7613,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (severed > 0) markDamaged(p)
     // the bars were shown as the blast bared them (`blastUnits`), before it bowed them: shown again, bent (CLAUDE.md §17), in every piece of the cage a cut parted
     // (`partAtCut`: one list of bows for them all), a bowed stretch running on past the end of `p` into the next
-    if (severed > 0 || bowed > 0) for (const q of o.parts) if (q === p || (bowed > 0 && q.rt.barBow === p.rt.barBow && !isLost(q))) exposeRebar(o, q, src)
+    if (severed > 0 || bowed > 0 || curled > 0) for (const q of o.parts) if (q === p || (bowed > 0 && q.rt.barBow === p.rt.barBow && !isLost(q))) exposeRebar(o, q, src)
     // the blast bared the bars further too: what they hold is measured again, on the side that holds the hinge (the bars are one set across a cut, `partAtCut`)
     const hinged = hingeHolder(o, p)
     const hinge = hinged.rt.hinges?.[0]

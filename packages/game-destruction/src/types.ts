@@ -945,6 +945,16 @@ export interface PartRuntime {
    * A bar buckles sooner across a cut inside its bowed stretch (Perry-Robertson), and is drawn bent there. One list for the sides a cut parted (`partAtCut`).
    */
   barBow?: Array<{ readonly base: Vec3; readonly axis: Vec3; readonly push: Vec3; readonly span: number; readonly bow: number }>
+  /**
+   * The free ends of bars a cut had already parted when a blast reached them (`curlTurn`), in the part's own frame (it goes where the piece goes): a point of the bar (`line`), the way from where the concrete
+   * grips it to its torn end (`toMouth`) and the turn the blast left on it (`turn`, radians, its way the way it bent, across the bar), spread over the free stretch as it is drawn.
+   */
+  /**
+   * The ends of this member (along its axis, part frame, and the way out there) where a joint to the next piece of it, as cast, opened (`mouthsOf`): its bars tore across.
+   * Kept on the part: the piece across may leave the object.
+   */
+  mouths?: Array<{ readonly at: number; readonly sign: 1 | -1; readonly joint: string }>
+  barCurl?: Array<{ readonly line: Vec3; readonly toMouth: Vec3; readonly turn: Vec3 }>
   /** Height (object frame) of the cut through this member whose last bar went (`dropAboveCut`): nothing of it, concrete or steel, stands above it any more. */
   cutThrough?: number
   /** The plastic hinges across a cut through this part (`yield`): the joint each was on, its point and lean (object frame) and the moment it holds; kept on the part, which stays when what leaned on it leaves the object. */
