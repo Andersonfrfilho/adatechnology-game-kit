@@ -97,12 +97,11 @@ const SPALL_KERNEL = 2.4
 const SPALL_FULL = 0.35
 const SPALL_STEPS = 3
 /**
- * Concrete spalls in flakes: every sunk face (a crater, the scab round a breach) is drawn in flats `wall / 2 / SPALL_LEVELS` apart, each flat's edge wandering
- * with the aggregate by `SPALL_JITTER` of a level, so the broken face is relief in steps of concrete torn off, not a smooth bowl that reads as a grey blur.
+ * Concrete spalls in flakes: every sunk face (a crater, the scab round a breach) is drawn in flats `wall / 2 / SPALL_LEVELS` apart, each flat's outline where the
+ * face is sunk `FLAKE_LEAST` of a level past the flat above it, give or take as much with the aggregate: the broken face is relief in steps of concrete torn off,
+ * each step's edge running as the fracture does, not a smooth bowl that reads as a grey blur nor a staircase along the drawing's grid.
  */
 const SPALL_LEVELS = 4
-const SPALL_JITTER = 0.4
-const FLAKE_ROUND = 0.7
 const FLAKE_LEAST = 0.3
 /** Lattice of the aggregate's noise (m): a broken face is as rough as the stones in it (16 mm aggregate, CRE NTCRE 009/01). */
 const GRAIN = 0.018
@@ -216,7 +215,7 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
     })
     const blind = holes.filter((_, i) => !shot[i])
     // how far each face is sunk at a point of the wall (`a` its angle, `y` its height), and whether the wall is open there
-    const sunk = (a: number, y: number): { out: number; inn: number; open: boolean } => {
+    const sunk = (a: number, y: number): { out: number; inn: number; open: boolean; fo: number; fi: number; flakes: boolean } => {
       const r = outerAt(y) - wall / 2
       const s = a * r
       const noise = grain(s, y, 1)
@@ -263,16 +262,18 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
         const reach = craterEdge(c, Math.atan2(dy, ds))
         if (rho >= reach) continue
         const t = rho / reach
-        // a crater's floor is rough with the aggregate, its middle as deep as it is said to be: an entry and an exit that add up to the wall meet there
+        // a crater's floor is rough with the aggregate, its middle as deep as it is said to be and nowhere deeper: an entry and an exit that add up to the wall
+        // meet there
         const rough = 1 + 0.2 * t * grain(s, y, c.seed * 97)
-        const depth = Math.min(wall, c.depth * (1 - t ** 4) * rough)
+        const depth = Math.min(wall, c.depth, c.depth * (1 - t ** 4) * rough)
         // (what it takes from the wall it shares with the others is its cone: the entry's at 45°, the exit's flatter, falling off evenly from its middle to its edge;
         // the cone breaks round the coarse aggregate, so its edge passes either side of a stone by its radius)
         const pds = ds + STONE * grain(s, y, 79), pdy = dy + STONE * grain(s, y, 83)
         const tc = Math.hypot(pds, pdy) / craterEdge(c, Math.atan2(pdy, pds))
-        // and each face's lip breaks along the aggregate as a blind breach's does (a coarse noise of its own over `HOLE_TEAR_SCALE`), lobe and notch
+        // and each face's lip breaks along the aggregate as a blind breach's does (a coarse noise of its own over `HOLE_TEAR_SCALE`), lobe and notch: the lobe
+        // takes the full depth further out, never deeper than the crater is said to be
         const tear = 1 + grain(s / HOLE_TEAR_SCALE, y / HOLE_TEAR_SCALE, c.face === 1 ? 71 : 73)
-        const cone = tc >= 1 ? 0 : Math.min(wall, c.depth * (1 - tc) * tear)
+        const cone = tc >= 1 ? 0 : Math.min(wall, c.depth * Math.min(1, (1 - tc) * tear))
         if (c.face === 1) {
           out = Math.max(out, depth)
           keepOut *= 1 - cone / wall
@@ -295,26 +296,34 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
         out *= fit
         inn *= fit
       }
-      // the faces broken off in flakes: each sunk face drawn on the flat of its level, the edge of each flat wandering with the aggregate (its own for each face)
+      // the faces broken off in flakes: each sunk face is cut into flats a level apart along the lines where a field of its depth, wandering with the aggregate
+      // (its own for each face), passes a whole level; the outline of a flake is that line, wherever it runs between the points of the drawing
       const level = wall / 2 / SPALL_LEVELS
-      // (a flake comes off whole: a face sunk past `FLAKE_LEAST` of a level is sunk a level at least, so a crater keeps its reach; the two faces' flakes never meet
-      // through the wall where the world kept it)
-      const flake = (d: number, seed: number): number => {
-        const n = Math.max(d > level * FLAKE_LEAST ? 1 : 0, Math.floor(d / level + FLAKE_ROUND + SPALL_JITTER * grain(s, y, seed)))
-        return level * Math.min(Math.ceil(d / level), n)
+      // (a flake comes off where the face is sunk past `FLAKE_LEAST` of a level, give or take as much by the aggregate: nothing comes off where the face is not
+      // sunk, and no flat lies a whole level under the face it was broken from)
+      const field = (d: number, seed: number): number => {
+        const f = d / level + 1 - FLAKE_LEAST + FLAKE_LEAST * grain(s, y, seed)
+        // (never on a whole level at a point of the drawing: each flake's outline crosses between them)
+        return Math.abs(f - Math.round(f)) < 1e-7 ? Math.round(f) + (f >= Math.round(f) ? 1e-7 : -1e-7) : f
       }
-      const fo = flake(out, 41), fi = flake(inn, 43)
-      return open || fo + fi >= wall * 0.96 ? { out, inn, open } : { out: fo, inn: fi, open }
+      const fo = field(out, 41), fi = field(inn, 43)
+      // the two faces' flakes never meet through the wall where the world kept it: where they would, the face is drawn as it is sunk, not in flats
+      const flakes = !open && level * Math.floor(fo + fi) < wall * 0.96
+      return { out, inn, open, fo, fi, flakes }
     }
     const at = (i: number, j: number): number => i * (cols + 1) + j
     for (let k = 0; k < n; k++) {
       const s0 = Math.sin(angle(k)), c0 = Math.cos(angle(k)), s1 = Math.sin(angle(k + 1)), c1 = Math.cos(angle(k + 1))
+      const level = wall / 2 / SPALL_LEVELS
       const outer: Array<[number, number, number]> = []
       const inner: Array<[number, number, number]> = []
       const open: boolean[] = []
-      // how far each face is sunk at each point of the grid: a flake's flat keeps one depth, its broken edge changes it
-      const sunkOut: number[] = []
-      const sunkIn: number[] = []
+      // each point of the grid on the side's flat face (`x`, `z` a share of the radius, `u` across the side), each face's field of flakes there, and whether its
+      // faces are drawn in flats there
+      const base: Array<readonly [number, number, number, number]> = []
+      const fieldOut: number[] = []
+      const fieldIn: number[] = []
+      const flakes: boolean[] = []
       for (let i = 0; i <= rows; i++) {
         const y = y0 + ((y1 - y0) * i) / rows
         for (let j = 0; j <= cols; j++) {
@@ -322,15 +331,17 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
           const t = j / cols
           const x = s0 + (s1 - s0) * t, z = c0 + (c1 - c0) * t
           const cut = sunk(Math.atan2(x, z), y)
-          // open: both faces end on one line through the wall, where the two cones met
+          // open: both faces end on one line through the wall, where the two cones met; in flats, each face on its flat
           const meet = outerAt(y) - (wall * cut.out) / Math.max(1e-9, cut.out + cut.inn)
-          const po = cut.open ? meet : outerAt(y) - cut.out
-          const pi = cut.open ? meet : innerAt(y) + cut.inn
+          const po = cut.open ? meet : outerAt(y) - (cut.flakes ? level * Math.floor(cut.fo) : cut.out)
+          const pi = cut.open ? meet : innerAt(y) + (cut.flakes ? level * Math.floor(cut.fi) : cut.inn)
           outer.push([x * po, y, z * po])
           inner.push([x * pi, y, z * pi])
           open.push(cut.open)
-          sunkOut.push(outerAt(y) - po)
-          sunkIn.push(pi - innerAt(y))
+          base.push([x, y, z, t])
+          fieldOut.push(cut.fo)
+          fieldIn.push(cut.fi)
+          flakes.push(cut.flakes)
         }
       }
       // the normal of the side's flat face, leaning by the taper
@@ -338,22 +349,84 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
       const m = Math.hypot((s0 + s1) / 2, (c0 + c1) / 2)
       const ux = (s0 + s1) / 2 / m, uz = (c0 + c1) / 2 / m
       const tilt = Math.hypot(1, slope * m)
-      const face = (grid: ReadonlyArray<readonly [number, number, number]>, sunkAt: readonly number[], out: 1 | -1): void => {
-        const first = positions.length / 3
+      /** A point of a face: where it is, its `u` across the side, the flat it lies on (-1: as the face is sunk there, off the flats), the line of flakes it lies on (0: none), and what names it. */
+      interface Point {
+        readonly p: readonly [number, number, number]
+        readonly u: number
+        readonly flat: number
+        readonly cut: number
+        readonly key: string
+      }
+      // the points of a face (`grid`, its field of flakes, outward or into the bore): its grid's own, where its lines of flakes cross the grid's edges, and the steps
+      // of its outline along an edge
+      const pointsOf = (grid: ReadonlyArray<readonly [number, number, number]>, field: readonly number[], out: 1 | -1) => {
+        const corner = (g: number): Point => ({ p: grid[g]!, u: base[g]![3], flat: flakes[g] ? Math.floor(field[g]!) : -1, cut: 0, key: `${g}` })
+        // where the face's field passes the whole level `cut` between the points `g` and `e` of the grid (found the same from either triangle of the edge), on the
+        // flat `flat` either side of it
+        const cross = (g: number, e: number, cut: number, flat: number): Point => {
+          const a = Math.min(g, e), b = Math.max(g, e)
+          const t = (cut - field[a]!) / (field[b]! - field[a]!)
+          const A = base[a]!, B = base[b]!
+          const x = A[0] + (B[0] - A[0]) * t, y = A[1] + (B[1] - A[1]) * t, z = A[2] + (B[2] - A[2]) * t
+          const radius = out === 1 ? outerAt(y) - level * flat : innerAt(y) + level * flat
+          return { p: [x * radius, y, z * radius], u: A[3] + (B[3] - A[3]) * t, flat, cut, key: `${a}:${b}:${cut}` }
+        }
+        // the face's outline from the point `g` of the grid to `o`, past `g`: where the edge between two points in flats crosses a line of flakes, a step down or up
+        // (the same from every triangle of the edge and from the end of the tube)
+        const steps = (g: number, o: number): Point[] => {
+          if (!flakes[g] || !flakes[o]) return []
+          const fg = field[g]!, fe = field[o]!
+          const cuts: number[] = []
+          for (let cut = Math.floor(Math.min(fg, fe)) + 1; cut <= Math.floor(Math.max(fg, fe)); cut++) cuts.push(cut)
+          if (fe < fg) cuts.reverse()
+          return cuts.flatMap((cut) => (fe > fg ? [cross(g, o, cut, cut - 1), cross(g, o, cut, cut)] : [cross(g, o, cut, cut), cross(g, o, cut, cut - 1)]))
+        }
+        return { corner, cross, steps }
+      }
+      const face = (grid: ReadonlyArray<readonly [number, number, number]>, field: readonly number[], out: 1 | -1): void => {
         const fx = (out * ux) / tilt, fy = (out * slope * m) / tilt, fz = (out * uz) / tilt
         const rl = Math.hypot(1, slope)
         // the normal the plain wall is shaded with at a point (`side`: round, leaning by the taper)
-        const round = (p: readonly [number, number, number]): [number, number, number] => {
-          const across = Math.hypot(p[0], p[2]) || 1
-          return [(out * p[0]) / across / rl, (out * slope) / rl, (out * p[2]) / across / rl]
+        const round = (p: readonly number[]): [number, number, number] => {
+          const across = Math.hypot(p[0]!, p[2]!) || 1
+          return [(out * p[0]!) / across / rl, (out * slope) / rl, (out * p[2]!) / across / rl]
         }
-        for (let i = 0; i <= rows; i++) {
-          for (let j = 0; j <= cols; j++) {
-            const p = grid[at(i, j)]!
-            // a flat of the broken face (or the face not broken) shades as the plain wall round it, with no band of another tone
-            const [nx, ny, nz] = round(p)
-            vertex(p[0], p[1], p[2], nx, ny, nz, (k + j / cols) / n, (p[1] + h / 2) / h)
+        const { corner, cross, steps } = pointsOf(grid, field, out)
+        const uvOf = (q: Point): [number, number] => [(k + q.u) / n, (q.p[1] + h / 2) / h]
+        // a flat's points are shared by the triangles of that flat, shaded as the plain wall round it (no band of another tone)
+        const shared = new Map<string, number>()
+        const flatVertex = (q: Point): number => {
+          const name = `${q.key}/${q.flat}`
+          let v = shared.get(name)
+          if (v === undefined) {
+            const [nx, ny, nz] = round(q.p)
+            v = vertex(q.p[0], q.p[1], q.p[2], nx, ny, nz, ...uvOf(q))
+            shared.set(name, v)
           }
+          return v
+        }
+        // a convex piece of a flat, its points in the order its triangle is laid
+        const flatPiece = (poly: readonly Point[]): void => {
+          for (let w = 1; w + 1 < poly.length; w++) index.push(flatVertex(poly[0]!), flatVertex(poly[w]!), flatVertex(poly[w + 1]!))
+        }
+        // a broken face between flats (the riser of a flake, or the face falling into the opening) is a facet of its own: shaded by its own slope, sharp against
+        // the flats either side (a normal shared with them would smear the step into a grey blur over the rows round it)
+        const facet = (P: Point, Q: Point, R: Point): void => {
+          const e1x = Q.p[0] - P.p[0], e1y = Q.p[1] - P.p[1], e1z = Q.p[2] - P.p[2]
+          const e2x = R.p[0] - P.p[0], e2y = R.p[1] - P.p[1], e2z = R.p[2] - P.p[2]
+          let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x
+          const len = Math.hypot(nx, ny, nz)
+          if (len < 1e-14) return
+          nx /= len
+          ny /= len
+          nz /= len
+          // bent by what the plain wall's round normal bends the side's flat one, so a facet shades as its slope on the round wall
+          const rn = round([(P.p[0] + Q.p[0] + R.p[0]) / 3, 0, (P.p[2] + Q.p[2] + R.p[2]) / 3])
+          nx += rn[0] - fx
+          ny += rn[1] - fy
+          nz += rn[2] - fz
+          const bent = Math.hypot(nx, ny, nz) || 1
+          for (const X of [P, Q, R]) index.push(vertex(X.p[0], X.p[1], X.p[2], nx / bent, ny / bent, nz / bent, ...uvOf(X)))
         }
         for (let i = 0; i < rows; i++) {
           for (let j = 0; j < cols; j++) {
@@ -361,54 +434,79 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
             const a = at(i + 1, j), b = at(i, j), c = at(i + 1, j + 1), d = at(i, j + 1)
             const tri = (p: number, q: number, r: number): void => {
               if (open[p] && open[q] && open[r]) return
-              const [o1, o2] = out === 1 ? [q, r] : [r, q]
-              const flat = Math.abs(sunkAt[p]! - sunkAt[q]!) < 1e-7 && Math.abs(sunkAt[p]! - sunkAt[r]!) < 1e-7
-              if (flat) {
-                index.push(first + p, first + o1, first + o2)
+              const corners = out === 1 ? [p, q, r] : [p, r, q]
+              if (corners.every((g) => flakes[g])) {
+                // in flats: the triangle cut along the lines where the field passes a whole level, each piece on its flat, and between two flats the riser where
+                // the flake broke off (the line runs between the points of the grid, as the fracture does, not along their rows and columns)
+                const f = corners.map((g) => field[g]!)
+                const lo = Math.floor(Math.min(...f)), hi = Math.floor(Math.max(...f))
+                for (let lv = lo; lv <= hi; lv++) {
+                  const poly: Point[] = []
+                  for (let e = 0; e < 3; e++) {
+                    const g = corners[e]!, o = corners[(e + 1) % 3]!
+                    const fg = field[g]!, fe = field[o]!
+                    if (fg >= lv && fg < lv + 1) poly.push(corner(g))
+                    const cuts = [lv, lv + 1].filter((cut) => (fg - cut) * (fe - cut) < 0)
+                    if (fe < fg) cuts.reverse()
+                    for (const cut of cuts) poly.push(cross(g, o, cut, lv))
+                  }
+                  if (poly.length >= 3) flatPiece(poly)
+                  // the riser down to the next flat, under the line where this flat ends (laid against this flat's edge along it)
+                  for (let w = 0; w < poly.length; w++) {
+                    const X = poly[w]!, Y = poly[(w + 1) % poly.length]!
+                    if (X.cut !== lv + 1 || Y.cut !== lv + 1) continue
+                    const [xa, xb] = X.key.split(':').map(Number) as [number, number]
+                    const [ya, yb] = Y.key.split(':').map(Number) as [number, number]
+                    const Xd = cross(xa, xb, lv + 1, lv + 1), Yd = cross(ya, yb, lv + 1, lv + 1)
+                    facet(Y, X, Xd)
+                    facet(Y, Xd, Yd)
+                  }
+                }
                 return
               }
-              // a broken edge of a flake (where the face steps down to the next flat, or falls into the opening) is a facet of its own: shaded by its own slope, sharp
-              // against the flats either side (a normal shared with them would smear the step into a grey blur over the rows round it)
-              const P = grid[p]!, Q = grid[o1]!, R = grid[o2]!
-              const e1x = Q[0] - P[0], e1y = Q[1] - P[1], e1z = Q[2] - P[2]
-              const e2x = R[0] - P[0], e2y = R[1] - P[1], e2z = R[2] - P[2]
-              let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x
-              const len = Math.hypot(nx, ny, nz)
-              if (len < 1e-14) return
-              nx /= len
-              ny /= len
-              nz /= len
-              // bent by what the plain wall's round normal bends the side's flat one, so a facet shades as its slope on the round wall
-              const mid: [number, number, number] = [(P[0] + Q[0] + R[0]) / 3, (P[1] + Q[1] + R[1]) / 3, (P[2] + Q[2] + R[2]) / 3]
-              const rn = round(mid)
-              nx += rn[0] - fx
-              ny += rn[1] - fy
-              nz += rn[2] - fz
-              const bent = Math.hypot(nx, ny, nz) || 1
-              const v = [P, Q, R].map((X, w) => vertex(X[0], X[1], X[2], nx / bent, ny / bent, nz / bent, (k + ((w === 0 ? p : w === 1 ? o1 : o2) % (cols + 1)) / cols) / n, (X[1] + h / 2) / h))
-              index.push(v[0]!, v[1]!, v[2]!)
+              // a triangle with a point off the flats (open, or sunk as it is): a fan of facets from that point to its outline, which steps where an edge between two
+              // points in flats crosses a line of flakes (as the triangle beside it does)
+              const ring: Point[] = []
+              for (let e = 0; e < 3; e++) {
+                const g = corners[e]!, o = corners[(e + 1) % 3]!
+                ring.push(corner(g), ...steps(g, o))
+              }
+              const apex = ring.findIndex((q) => q.flat < 0)
+              const fan = [...ring.slice(apex), ...ring.slice(0, apex)]
+              for (let w = 1; w + 1 < fan.length; w++) facet(fan[0]!, fan[w]!, fan[w + 1]!)
             }
             tri(a, b, c)
             tri(b, d, c)
           }
         }
       }
-      face(outer, sunkOut, 1)
-      face(inner, sunkIn, -1)
-      // an end of the tube inside the broken stretch: the ring of the wall between the two faces, where they have not met
+      face(outer, fieldOut, 1)
+      face(inner, fieldIn, -1)
+      // an end of the tube inside the broken stretch: the ring of the wall between the two faces, where they have not met, its edges stepping as each face's
+      // outline does there (the face's flakes cross the end where they cross its last row)
       const end = (i: number, up: 1 | -1): void => {
-        const first = positions.length / 3
         const rim = outerAt(i === 0 ? y0 : y1)
-        for (let j = 0; j <= cols; j++) {
-          const o = outer[at(i, j)]!, q = inner[at(i, j)]!
-          vertex(o[0], o[1], o[2], 0, up, 0, 0.5 + (0.5 * o[0]) / rim, 0.5 + (0.5 * o[2]) / rim)
-          vertex(q[0], q[1], q[2], 0, up, 0, 0.5 + (0.5 * q[0]) / rim, 0.5 + (0.5 * q[2]) / rim)
+        const faces = [pointsOf(outer, fieldOut, 1), pointsOf(inner, fieldIn, -1)]
+        const cap = (P: Point, Q: Point, R: Point): void => {
+          // laid facing up (or down) whichever way round the three come
+          const turn = (Q.p[2] - P.p[2]) * (R.p[0] - P.p[0]) - (Q.p[0] - P.p[0]) * (R.p[2] - P.p[2])
+          for (const X of turn * up >= 0 ? [P, Q, R] : [P, R, Q]) index.push(vertex(X.p[0], X.p[1], X.p[2], 0, up, 0, 0.5 + (0.5 * X.p[0]) / rim, 0.5 + (0.5 * X.p[2]) / rim))
         }
         for (let j = 0; j < cols; j++) {
-          if (open[at(i, j)] && open[at(i, j + 1)]) continue
-          const a = first + 2 * j, b = a + 1, c = a + 2, d = a + 3
-          if (up === 1) index.push(a, c, b, b, c, d)
-          else index.push(a, b, c, b, d, c)
+          const g = at(i, j), o = at(i, j + 1)
+          if (open[g] && open[o]) continue
+          // the two faces' outlines across the side, zipped together along it
+          const [O, Q] = faces.map((f) => [f.corner(g), ...f.steps(g, o), f.corner(o)]) as [Point[], Point[]]
+          let a = 0, b = 0
+          while (a < O.length - 1 || b < Q.length - 1) {
+            if (b === Q.length - 1 || (a < O.length - 1 && O[a + 1]!.u <= Q[b + 1]!.u)) {
+              cap(O[a]!, O[a + 1]!, Q[b]!)
+              a++
+            } else {
+              cap(O[a]!, Q[b + 1]!, Q[b]!)
+              b++
+            }
+          }
         }
       }
       if (y1 >= h / 2 - 1e-6) end(rows, 1)
