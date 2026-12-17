@@ -1,11 +1,11 @@
 import { createTestRoom } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import { BODY_LEVELS } from '../src/mannequin'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
-import { roomPhysics } from './support/room-physics'
+import { roomPhysics, suiteRoomPhysics } from './support/room-physics'
 
 const stubRenderer = (): THREE.WebGLRenderer => {
   const dom = document.createElement('canvas')
@@ -28,9 +28,9 @@ const shown = (body: { level: string; root: THREE.Object3D }): { level: string; 
 
 /** The level of the bench's slider on the two bodies of an interaction (spec 027): set before or after the interaction is picked, on every level, it reaches both bodies. */
 describe('body level in the interactions category', () => {
-  const open = () => {
+  const open = (physics: ReturnType<typeof roomPhysics> = roomPhysics()) => {
     const module = createMannequinTestModule({ child: CHILD_PRESET })
-    const room = createTestRoom({ physics: roomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false })
+    const room = createTestRoom({ physics, THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false })
     expect(room.loadModule(module as never).problems).toEqual([])
     room.openArea(MANNEQUIN_AREA_ID)
     return { module, room }
@@ -39,11 +39,21 @@ describe('body level in the interactions category', () => {
   const firstOf = (module: ReturnType<typeof open>['module']): number => (module.controls!('pt-BR').find((c) => c.id === 'level') as { min: number }).min
   const everyBody = (module: ReturnType<typeof open>['module']) => [module.stage!, ...module.row, ...(module.pair?.bodies ?? [])]
 
-  it('every level reaches both bodies of the pair, set after picking the interaction', async () => {
-    const { module, room } = open()
-    const first = firstOf(module)
-    module.selectInteraction('handshake', 'average_m', 'average_m')
-    for (const [index, level] of BODY_LEVELS.entries()) {
+  /**
+   * One room and one pair for every level, set in order as the slider goes: a test per level (the whole run held the worker past the 60 s vitest gives its own RPC on CI,
+   * "Timeout calling onTaskUpdate"). The room outlives each test, so its world is the suite's (`suiteRoomPhysics`), freed after the last one.
+   */
+  describe('every level reaches both bodies of the pair, set after picking the interaction', () => {
+    let opened: ReturnType<typeof open>
+    let first = 0
+    beforeAll(() => {
+      opened = open(suiteRoomPhysics())
+      first = firstOf(opened.module)
+      opened.module.selectInteraction('handshake', 'average_m', 'average_m')
+    })
+
+    it.each([...BODY_LEVELS.entries()].map(([index, level]) => [level.id, index, level] as const))('%s', async (_id, index, level) => {
+      const { module, room } = opened
       room.bench()!.set('level', first + index)
       await Promise.all(everyBody(module).map((body) => body.levelReady()))
       room.update(1 / 60)
@@ -69,8 +79,8 @@ describe('body level in the interactions category', () => {
       expect(a!.drawn, level.id).toBeGreaterThan(0)
       // the pair bodies draw what the stage body of the same build draws at that level (hidden or not)
       expect(shown(module.stage!).drawn, level.id).toBe(a!.drawn)
-    }
-  }, 600_000)
+    }, 600_000)
+  })
 
   it('a level set before picking the interaction, and a pair rebuilt by another interaction, keep it', async () => {
     const { module, room } = open()

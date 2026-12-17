@@ -104,6 +104,8 @@ export const settleUnderSkin = (positions: Float32Array, skin: RestSkin, relatio
   const grid = new Map<number, number[]>()
   const triPiece: number[] = []
   const triVertices: number[] = []
+  /** Per skin triangle, its box (x0, y0, z0, x1, y1, z1): a triangle whose box is farther than the nearest point found on its piece cannot be nearer. */
+  const triBox: number[] = []
   const lo = skin.positions.map(() => [Infinity, Infinity, Infinity])
   const hi = skin.positions.map(() => [-Infinity, -Infinity, -Infinity])
   for (let s = 0; s < pieces; s++) {
@@ -124,6 +126,7 @@ export const settleUnderSkin = (positions: Float32Array, skin: RestSkin, relatio
         y0 = Math.min(y0, at[v + 1]!); y1 = Math.max(y1, at[v + 1]!)
         z0 = Math.min(z0, at[v + 2]!); z1 = Math.max(z1, at[v + 2]!)
       }
+      triBox.push(x0, y0, z0, x1, y1, z1)
       for (let ix = Math.floor(x0 / REACH); ix <= Math.floor(x1 / REACH); ix++)
         for (let iy = Math.floor(y0 / REACH); iy <= Math.floor(y1 / REACH); iy++)
           for (let iz = Math.floor(z0 / REACH); iz <= Math.floor(z1 / REACH); iz++) {
@@ -141,6 +144,32 @@ export const settleUnderSkin = (positions: Float32Array, skin: RestSkin, relatio
   const room = new Float64Array(count).fill(REACH)
   const best: Hit[] = Array.from({ length: pieces }, () => ({ blocked: false, distance: Infinity, px: 0, py: 0, pz: 0, nx: 0, ny: 0, nz: 0 }))
   const seen = new Int32Array(triPiece.length).fill(-1)
+  /**
+   * Per cell of a vertex, the skin triangles of the 27 cells about it, each once, in the order the cells and their lists give them (the order decides between two triangles as near):
+   * the vertices of one cell share it, so it is gathered once for them instead of once per vertex.
+   */
+  const near = new Map<number, Int32Array>()
+  let gathered = 0
+  const nearOf = (cx: number, cy: number, cz: number): Int32Array => {
+    const key = cellKey(cx * REACH + REACH / 2, cy * REACH + REACH / 2, cz * REACH + REACH / 2, REACH)
+    const known = near.get(key)
+    if (known) return known
+    const list: number[] = []
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dz = -1; dz <= 1; dz++)
+          for (const t of grid.get(cellKey((cx + dx) * REACH + REACH / 2, (cy + dy) * REACH + REACH / 2, (cz + dz) * REACH + REACH / 2, REACH)) ?? []) {
+            if (seen[t] === gathered) continue
+            seen[t] = gathered
+            list.push(t)
+          }
+    gathered++
+    const made = Int32Array.from(list)
+    near.set(key, made)
+    return made
+  }
+  /** The vertex's relation to each skin piece, asked once per vertex and piece (-1: not asked yet). */
+  const related = new Int8Array(pieces)
   const p: number[] = [0, 0, 0]
   const q: number[] = [0, 0, 0]
   const A: number[] = [0, 0, 0]
@@ -151,36 +180,41 @@ export const settleUnderSkin = (positions: Float32Array, skin: RestSkin, relatio
     p[1] = positions[v * 3 + 1]!
     p[2] = positions[v * 3 + 2]!
     for (const hit of best) hit.distance = Infinity
-    const cx = Math.floor(p[0]! / REACH)
-    const cy = Math.floor(p[1]! / REACH)
-    const cz = Math.floor(p[2]! / REACH)
-    for (let dx = -1; dx <= 1; dx++)
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dz = -1; dz <= 1; dz++)
-          for (const t of grid.get(cellKey((cx + dx) * REACH + REACH / 2, (cy + dy) * REACH + REACH / 2, (cz + dz) * REACH + REACH / 2, REACH)) ?? []) {
-            if (seen[t] === v) continue
-            seen[t] = v
-            const s = triPiece[t]!
-            const rel = relation(v, s)
-            if (rel === 0) continue
-            const at = skin.positions[s]!
-            const a = triVertices[t * 3]! * 3
-            const b = triVertices[t * 3 + 1]! * 3
-            const c = triVertices[t * 3 + 2]! * 3
-            A[0] = at[a]!; A[1] = at[a + 1]!; A[2] = at[a + 2]!
-            B[0] = at[b]!; B[1] = at[b + 1]!; B[2] = at[b + 2]!
-            C[0] = at[c]!; C[1] = at[c + 1]!; C[2] = at[c + 2]!
-            closestOnTriangle(p, A, B, C, q)
-            const d = Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!)
-            const hit = best[s]!
-            if (d >= hit.distance) continue
-            hit.blocked = rel === 2
-            hit.distance = d
-            hit.px = q[0]!; hit.py = q[1]!; hit.pz = q[2]!
-            const ux = B[0]! - A[0]!, uy = B[1]! - A[1]!, uz = B[2]! - A[2]!
-            const wx = C[0]! - A[0]!, wy = C[1]! - A[1]!, wz = C[2]! - A[2]!
-            hit.nx = uy * wz - uz * wy; hit.ny = uz * wx - ux * wz; hit.nz = ux * wy - uy * wx
-          }
+    related.fill(-1)
+    const list = nearOf(Math.floor(p[0]! / REACH), Math.floor(p[1]! / REACH), Math.floor(p[2]! / REACH))
+    for (let k = 0; k < list.length; k++) {
+      const t = list[k]!
+      const s = triPiece[t]!
+      // a triangle whose box is past the nearest point already found on its piece is not nearer (the margin keeps rounding out of it): it would change nothing
+      const far = best[s]!.distance
+      if (far !== Infinity) {
+        const o = t * 6
+        const ex = Math.max(triBox[o]! - p[0]!, 0, p[0]! - triBox[o + 3]!)
+        const ey = Math.max(triBox[o + 1]! - p[1]!, 0, p[1]! - triBox[o + 4]!)
+        const ez = Math.max(triBox[o + 2]! - p[2]!, 0, p[2]! - triBox[o + 5]!)
+        if (ex * ex + ey * ey + ez * ez > (far + 1e-9) * (far + 1e-9)) continue
+      }
+      let rel = related[s]!
+      if (rel < 0) rel = related[s] = relation(v, s)
+      if (rel === 0) continue
+      const at = skin.positions[s]!
+      const a = triVertices[t * 3]! * 3
+      const b = triVertices[t * 3 + 1]! * 3
+      const c = triVertices[t * 3 + 2]! * 3
+      A[0] = at[a]!; A[1] = at[a + 1]!; A[2] = at[a + 2]!
+      B[0] = at[b]!; B[1] = at[b + 1]!; B[2] = at[b + 2]!
+      C[0] = at[c]!; C[1] = at[c + 1]!; C[2] = at[c + 2]!
+      closestOnTriangle(p, A, B, C, q)
+      const d = Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!)
+      const hit = best[s]!
+      if (d >= hit.distance) continue
+      hit.blocked = rel === 2
+      hit.distance = d
+      hit.px = q[0]!; hit.py = q[1]!; hit.pz = q[2]!
+      const ux = B[0]! - A[0]!, uy = B[1]! - A[1]!, uz = B[2]! - A[2]!
+      const wx = C[0]! - A[0]!, wy = C[1]! - A[1]!, wz = C[2]! - A[2]!
+      hit.nx = uy * wz - uz * wy; hit.ny = uz * wx - ux * wz; hit.nz = ux * wy - uy * wx
+    }
     for (let s = 0; s < pieces; s++) if (!best[s]!.blocked) room[v] = Math.min(room[v]!, best[s]!.distance)
     // inside the union if inside any piece: by its side of the nearest triangle where one is in reach (a quick way out for the vertices that are inside), and for a vertex that looks outside, by
     // the parity of a ray against every piece whose box holds it (a piece open at its rim has no side there)

@@ -8,7 +8,7 @@ import { GRID_ROW } from './helpers/mannequin-row'
 
 /**
  * Every interaction between bodies over the grid of bodies (owner, 2026-12-15: the interaction tests are among the most important; every pair of the grid, height x weight x
- * age, both roles; no hand inside the partner, no foot off the floor, no contact that misses). ONE generic entry point per interaction, `checkInteraction` of game-characters:
+ * age, both roles; no hand inside the partner, no foot off the floor, no contact that misses). ONE generic entry point per interaction, `checkInteraction` of game-characters (run here pair by pair through `checkPair`, its step for one pair):
  * a new interaction is checked here by declaring itself in `BODY_INTERACTIONS`, with no new test code.
  *
  * The bodies: CI runs the representative set of the grid (`representativeBodies`: the body at each end of stature, mass, age and volume, and the one nearest the middle
@@ -89,13 +89,28 @@ describe('interactions between bodies over the grid of bodies', () => {
     expect(ids).toContain('child')
   })
 
+  /**
+   * One test per ordered pair (a run of a whole interaction holds the worker for a minute and more on CI, past the 60 s vitest gives its own RPC: "Timeout calling onTaskUpdate"),
+   * through `checkPair`, the step `checkInteraction` takes for each pair; then one test per interaction holds the sum of its pairs to its debt, so the debt stays per interaction.
+   */
+  const PAIRS = BODIES.flatMap((a) => BODIES.map((b) => [`${a.id} x ${b.id}`, a, b] as const))
   const lines: string[] = []
-  it.each([...pure.interaction.BODY_INTERACTIONS, ...pure.interaction.DUEL_INTERACTIONS].map((entry) => [entry.id, entry] as const))('"%s": every pair of the representative set, every frame', (id, entry) => {
-    const report = pure.interaction.checkInteraction(entry, BODIES)
-    expect(report.pairs).toBe(BODIES.length * BODIES.length)
-    expect(report.refused).toBe(0)
-    lines.push(`${id}: ${report.pairs} pairs, ${report.frames} frames, ${report.failures.length} failures`, ...report.failures.map(pure.interaction.failureLine))
-    writeFileSync(join(__dirname, 'interactions-grid.log'), `${lines.join('\n')}\n`)
-    expect(report.failures.length, report.failures.slice(0, 12).map(pure.interaction.failureLine).join('\n')).toBeLessThanOrEqual(DEBT[id] ?? 0)
-  }, 600_000)
+  describe.each([...pure.interaction.BODY_INTERACTIONS, ...pure.interaction.DUEL_INTERACTIONS].map((entry) => [entry.id, entry] as const))('"%s"', (id, entry) => {
+    const failures: pure.interaction.InteractionFailure[] = []
+    let pairs = 0
+    let frames = 0
+    it.each(PAIRS)('%s: every frame', (_pair, a, b) => {
+      const read = pure.interaction.checkPair(entry, a, b, failures)
+      expect(read, 'the pair is refused').not.toBeNull()
+      pairs++
+      frames += read!
+    })
+
+    it('every pair of the representative set: no more failures than the debt', () => {
+      expect(pairs).toBe(BODIES.length * BODIES.length)
+      lines.push(`${id}: ${pairs} pairs, ${frames} frames, ${failures.length} failures`, ...failures.map(pure.interaction.failureLine))
+      writeFileSync(join(__dirname, 'interactions-grid.log'), `${lines.join('\n')}\n`)
+      expect(failures.length, failures.slice(0, 12).map(pure.interaction.failureLine).join('\n')).toBeLessThanOrEqual(DEBT[id] ?? 0)
+    })
+  })
 })

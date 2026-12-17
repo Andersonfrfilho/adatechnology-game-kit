@@ -52,18 +52,21 @@ describe('anatomy: the muscle level', () => {
     mannequin.dispose()
   })
 
-  it('shows the real muscles of every region, both sides, on the bodies of the grid', async () => {
+  // one test per body (the four in one test held the worker near the 60 s vitest gives its own RPC on CI)
+  it.each(['child', 'average_f', 'strong_m', 'elder_f'])('shows the real muscles of every region, both sides, on the bodies of the grid: %s', async (id) => {
     const all = ANATOMY_ASSET.pieces.filter((piece) => piece.layer === 'muscle').reduce((n, piece) => n + (piece.sided ? 2 : 1), 0)
-    for (const id of ['child', 'average_f', 'strong_m', 'elder_f']) {
-      const { mannequin } = await mannequinAt(id, 'muscles')
-      const keys = new Set(musclePieces(mannequin.root).map((piece) => piece.key))
-      expect(REQUIRED.filter((key) => !keys.has(key)), `${id}: missing muscles`).toEqual([])
-      expect(keys.size, `${id}: muscles`).toBe(all)
-      mannequin.dispose()
-    }
+    const { mannequin } = await mannequinAt(id, 'muscles')
+    const keys = new Set(musclePieces(mannequin.root).map((piece) => piece.key))
+    expect(REQUIRED.filter((key) => !keys.has(key)), `${id}: missing muscles`).toEqual([])
+    expect(keys.size, `${id}: muscles`).toBe(all)
+    mannequin.dispose()
   })
 
-  it('a strong body\'s limb muscles stand thicker about the same bones than a weak one\'s, and an old body\'s thinner than a young one\'s', async () => {
+  // one test per comparison (both in one test held the worker near the 60 s vitest gives its own RPC on CI)
+  it.each([
+    ['strong_m', 'weak_m'],
+    ['average_m', 'elder_m'],
+  ])('a strong body\'s limb muscles stand thicker about the same bones than a weak one\'s, and an old body\'s thinner than a young one\'s: %s over %s', async (thicker, thinner) => {
     /** The mean distance of the left arm's and thigh's muscles from the line of their bone, at rest. */
     const girthOf = async (id: string): Promise<number> => {
       const { mannequin } = await mannequinAt(id, 'muscles')
@@ -90,8 +93,7 @@ describe('anatomy: the muscle level', () => {
       mannequin.dispose()
       return sum / n
     }
-    expect(await girthOf('strong_m')).toBeGreaterThan(await girthOf('weak_m'))
-    expect(await girthOf('average_m')).toBeGreaterThan(await girthOf('elder_m'))
+    expect(await girthOf(thicker)).toBeGreaterThan(await girthOf(thinner))
   }, 120_000)
 
   it('stays inside the skin in the demo poses on every body of the grid, to the declared tolerance and the ledger', async () => {

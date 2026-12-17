@@ -127,9 +127,11 @@ describe('hair under a head covering (10.13)', () => {
  * inside another closed piece of the covering (the thickness of the brim) is hidden by it and does not count. Before, the hair under a hard hat was pressed up to the top of the ridge and stood beside it, above the crown.
  */
 describe('hair beside a piece standing on a covering (10.19a)', () => {
-  it.each(CROWN_HEAD_STYLES)('no hair stands out of the crown of an open covering, beside a ridge or a strap on it: $style on seed $head.seed', ({ head, style }) => {
-    const counts: Count[] = []
-    for (const item of covering('head').filter((candidate) => (wearSlotsOf(candidate as never) as readonly string[]).length === 1 && candidate.protection?.fit !== 'helmet')) {
+  // one test per head, hair and covering (every covering in one test held the worker near the 60 s vitest gives its own RPC on CI)
+  const OPEN_COVERINGS = covering('head').filter((candidate) => (wearSlotsOf(candidate as never) as readonly string[]).length === 1 && candidate.protection?.fit !== 'helmet')
+  describe.each(CROWN_HEAD_STYLES)('no hair stands out of the crown of an open covering, beside a ridge or a strap on it: $style on seed $head.seed', ({ head, style }) => {
+    it.each(OPEN_COVERINGS.map((item) => [item.id, item] as const))('%s', (_id, item) => {
+      const counts: Count[] = []
       const avatar = body({ ...head, hs: style })
       const space = headOf(avatar)
       const hair = meshesUnder(space).filter((mesh) => mesh.parent === space && (mesh.material as THREE.MeshLambertMaterial).color?.getHex() === HAIR && mesh.geometry.type !== 'BoxGeometry')
@@ -156,9 +158,9 @@ describe('hair beside a piece standing on a covering (10.19a)', () => {
         deepest = Math.max(deepest, out.length() - face)
       }
       counts.push({ name: `${style} under ${item.id} (seed ${head.seed})`, through, of: points.length, deepest })
-    }
-    expect(report(counts), 'hair points out of the crown').toBe('')
-  }, 240_000)
+      expect(report(counts), 'hair points out of the crown').toBe('')
+    }, 240_000)
+  })
 
   it('runs on every head and the short, bun and afro hair', () => {
     expect(CROWN_HEAD_STYLES).toHaveLength(HEADS.length * 3)
@@ -260,34 +262,33 @@ describe('a head covering on the skin (10.19)', () => {
 })
 
 describe('the arms of glasses on the head (10.14)', () => {
-  it('no part of any glasses of the catalogue is inside the skin of any head', () => {
+  // one test per head (every head in one test held the worker near the 60 s vitest gives its own RPC on CI)
+  it.each(HEADS)('no part of any glasses of the catalogue is inside the skin of any head: seed $seed', (head) => {
     const counts: Count[] = []
-    for (const head of HEADS) {
-      for (const item of covering('eyes')) {
-        const avatar = body({ ...head })
-        const space = headOf(avatar)
-        const skin = skinOf(avatar).map((mesh) => trianglesOf(mesh, space))
-        wear(avatar, item)
-        // measured at the vertices: a fitted piece is split fine enough (8 mm) that between them it follows the head's curve
-        const points = avatar.outfit.partsOf(item.id).flatMap((part) => meshesUnder(part.object)).flatMap((mesh) => verticesOf(mesh, space))
-        let through = 0
-        let deepest = 0
-        for (const point of points) {
-          // the skin is several closed meshes that overlap (skull, jaw, ears, nose): inside any one of them is inside the head
-          const depths = skin.flatMap((mesh) => {
-            const ahead = crossings(point, new THREE.Vector3(1, 0, 0), mesh)
-            if (ahead.length % 2 === 0) return []
-            return [Math.min(ahead[0]!, crossings(point, new THREE.Vector3(-1, 0, 0), mesh)[0] ?? Infinity)]
-          })
-          const depth = Math.max(0, ...depths)
-          if (depth <= TOLERANCE) continue
-          through++
-          deepest = Math.max(deepest, depth)
-        }
-        counts.push({ name: `${item.id} (seed ${head.seed})`, through, of: points.length, deepest })
+    for (const item of covering('eyes')) {
+      const avatar = body({ ...head })
+      const space = headOf(avatar)
+      const skin = skinOf(avatar).map((mesh) => trianglesOf(mesh, space))
+      wear(avatar, item)
+      // measured at the vertices: a fitted piece is split fine enough (8 mm) that between them it follows the head's curve
+      const points = avatar.outfit.partsOf(item.id).flatMap((part) => meshesUnder(part.object)).flatMap((mesh) => verticesOf(mesh, space))
+      let through = 0
+      let deepest = 0
+      for (const point of points) {
+        // the skin is several closed meshes that overlap (skull, jaw, ears, nose): inside any one of them is inside the head
+        const depths = skin.flatMap((mesh) => {
+          const ahead = crossings(point, new THREE.Vector3(1, 0, 0), mesh)
+          if (ahead.length % 2 === 0) return []
+          return [Math.min(ahead[0]!, crossings(point, new THREE.Vector3(-1, 0, 0), mesh)[0] ?? Infinity)]
+        })
+        const depth = Math.max(0, ...depths)
+        if (depth <= TOLERANCE) continue
+        through++
+        deepest = Math.max(deepest, depth)
       }
+      counts.push({ name: `${item.id} (seed ${head.seed})`, through, of: points.length, deepest })
     }
-    expect(counts.length).toBeGreaterThanOrEqual(HEADS.length * 2)
+    expect(counts.length).toBeGreaterThanOrEqual(2)
     expect(report(counts), 'glasses points inside the head').toBe('')
   })
 })
