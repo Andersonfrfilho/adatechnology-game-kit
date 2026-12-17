@@ -18,17 +18,22 @@ import {
   partHeights,
   partIndex,
   placeGroundFrame,
+  lateContact,
   planted,
 } from '../src/skeleton/ground/index'
-import { buildSkeleton, createPose, createPosedSkeleton, poseSkeleton } from '../src/skeleton/skeleton'
+import { buildSkeleton, clampedNames, createPose, createPosedSkeleton, poseSkeleton } from '../src/skeleton/skeleton'
 
 /**
  * Lying down, lying face down, crawling on the hands and knees, crawling on the belly and getting up (owner, 2026-12-17). Read on the child and on the adults of the grid (thin, average, full and strong of each sex,
  * the short and the tall). Durations are declared estimates (lie-to-stand median 3.7 s, Schwickert 2016), not measured data.
  *
- * Honest status of the two crawl cycles: the ground checker (floor, joint range, contacts of the keys) passes for every body, and no part of the shell goes under the floor by more than 1 cm; but the planted palms,
- * forearms and knees hover a little in the cycles, The ceilings below are the MEASURED worst of the grid (the target is 1 cm),
- * written down so a regression shows; they are not a claim that the 1 cm is met.
+ * The two crawl cycles are held to the targets, not to what was measured: every part a limb stands on (palm, knee, forearm and elbow, the inner foot of a leopard crawler's pushing leg) within 1 cm of the
+ * floor through its support phase, a planted limb creeping forward over the floor by no more than 2 cm a support phase, no joint clamped, nothing more than 1 cm under the floor. The shapes that make each
+ * crawl read as itself are asserted too, because they are what the eye judges and the contacts alone passed a leopard crawl with the hips up and a shin standing straight up:
+ * - the creep: the back level (pelvis to the base of the neck within 15 degrees of horizontal), the face looking ahead along the floor (15 to 45 degrees below the horizon: the floor 0.6 to 2 m ahead of
+ *   eyes half a metre up), not hanging;
+ * - the leopard crawl: the chest no more than 12 cm off the floor and the pelvis joint (the hips) no more than 8 cm above where it is lying flat face down (12 cm on an adult: the hips 20 cm up at
+ *   most), the shins along the floor (rising no more than 20 degrees from the knee to the ankle, far from the 30 degrees off vertical the first leopard crawl stood them at), the head lifted (the face no more than 50 degrees below the horizon).
  */
 const MEDIAN = ANTHROPOMETRY_REFERENCE.body.referenceStatureMm
 const adult = (sex: 'male' | 'female', extra: Partial<BodyMeasuresInput> = {}): BodyMeasuresInput => ({ stature: MEDIAN[sex] / 1000, sex, age: 30, ...extra })
@@ -45,11 +50,13 @@ const BODIES: readonly (readonly [string, BodyMeasuresInput])[] = [
 ]
 const NEW = ['lie_down', 'prone_idle', 'crawl_hands_knees', 'crawl_prone', 'get_up'] as const
 const FLOOR = 0.01
-/** Measured worst planted height (m) and worst creep of a planted limb per support phase (m), over the grid. */
-const CEILING = {
-  crawl_hands_knees: { planted: 0.035, creep: 0.02, clamped: 0 },
-  crawl_prone: { planted: 0.075, creep: 0.025, clamped: 0 },
-} as const
+/** The targets of the crawl cycles (metres, degrees): a support within `CONTACT` of the floor, a planted limb creeping forward by no more than `CREEP` a support phase, no joint clamped. */
+const CONTACT = 0.01
+const CREEP = 0.02
+const BACK_LEVEL = 15
+const CREEP_FACE: readonly [number, number] = [-45, -15]
+const LEOPARD = { chest: 0.12, hipsOverLying: 0.08, shinRise: 20, face: -50 } as const
+const DEG = 180 / Math.PI
 
 describe('the catalogue', () => {
   it('lists the five new moves in the ground category, named in English and Portuguese', () => {
@@ -118,7 +125,7 @@ describe.each(BODIES)('the ground moves of the %s', (name, measures) => {
     }
   }, 120_000)
 
-  it.each(['crawl_hands_knees', 'crawl_prone'] as const)('%s: no shell part under the floor by more than 1 cm, the planted parts within the measured ceiling, little creep per support phase, joints within range', (id) => {
+  it.each(['crawl_hands_knees', 'crawl_prone'] as const)('%s: the supports within 1 cm of the floor, no creep over 2 cm a support phase, no joint clamped, no shell part under the floor by more than 1 cm', (id) => {
     const animation = animationOf(id)
     const gait = CYCLE_GAITS.find((g) => g.id === id)!
     const compiled = compileSequence(skeleton, animation)
@@ -130,28 +137,29 @@ describe.each(BODIES)('the ground moves of the %s', (name, measures) => {
     const frames = 280
     const run: Record<string, number> = {}
     const last: Record<string, number | null> = {}
-    let worstPlanted = 0
-    let worstCreep = 0
-    let clamped = 0
-    let lowest = 1
-    let fewest = 9
+    const worst = { planted: 0, where: '', creep: 0, creeping: '', clamped: 0, clamps: '', lowest: 1, fewest: 9 }
     for (let f = 0; f < frames; f++) {
       const t = (f / frames) * animation.duration
+      const phase = f / frames
       samplePose(compiled, t, pose)
-      clamped = Math.max(clamped, poseSkeleton(skeleton, pose, posed, false))
+      const clamped = poseSkeleton(skeleton, pose, posed, false)
+      if (clamped > worst.clamped) Object.assign(worst, { clamped, clamps: `${clampedNames(skeleton, posed).join(',')} t=${t.toFixed(3)}` })
       placeGroundFrame(ground.volume, animation, t, posed)
       partHeights(ground.volume, posed, heights)
-      lowest = Math.min(lowest, lowestOf(ground.volume, posed))
+      worst.lowest = Math.min(worst.lowest, lowestOf(ground.volume, posed))
       let supports = 0
       for (const limb of gait.limbs) {
-        const phase = f / frames
         const z = (limbCentreOf(ground.volume, posed, limb.parts, centre), centre[2]! - posed.position[pelvis * 3 + 2]!)
         if (planted(gait, limb, phase)) {
           supports++
-          worstPlanted = Math.max(worstPlanted, ...limb.planted.map((group) => Math.min(...group.map((part) => heights[partIndex(part)]!))))
+          const groups = [...limb.planted, ...(lateContact(gait, limb, phase) ? [limb.late!.parts] : [])]
+          for (const group of groups) {
+            const h = Math.min(...group.map((part) => heights[partIndex(part)]!))
+            if (h > worst.planted) Object.assign(worst, { planted: h, where: `${group.join('/')} t=${t.toFixed(3)}` })
+          }
           if (last[limb.id] != null) {
             run[limb.id] = (run[limb.id] ?? 0) + Math.max(0, z - last[limb.id]!)
-            worstCreep = Math.max(worstCreep, run[limb.id]!)
+            if (run[limb.id]! > worst.creep) Object.assign(worst, { creep: run[limb.id]!, creeping: `${limb.id} t=${t.toFixed(3)}` })
           }
           last[limb.id] = z
         } else {
@@ -159,12 +167,62 @@ describe.each(BODIES)('the ground moves of the %s', (name, measures) => {
           last[limb.id] = null
         }
       }
-      fewest = Math.min(fewest, supports)
+      worst.fewest = Math.min(worst.fewest, supports)
     }
-    expect(lowest, `${name} ${id} lowest point`).toBeGreaterThanOrEqual(-FLOOR)
-    expect(worstPlanted, `${name} ${id} planted height`).toBeLessThanOrEqual(CEILING[id].planted)
-    expect(worstCreep, `${name} ${id} creep`).toBeLessThanOrEqual(CEILING[id].creep)
-    expect(clamped, `${name} ${id} clamped joints`).toBeLessThanOrEqual(CEILING[id].clamped)
-    expect(fewest, `${name} ${id} limbs on the floor`).toBeGreaterThanOrEqual(2)
+    expect(worst.lowest, `${name} ${id} lowest point`).toBeGreaterThanOrEqual(-FLOOR)
+    expect(worst.planted, `${name} ${id} planted height (${worst.where})`).toBeLessThanOrEqual(CONTACT)
+    expect(worst.creep, `${name} ${id} creep (${worst.creeping})`).toBeLessThanOrEqual(CREEP)
+    expect(worst.clamped, `${name} ${id} clamped joints (${worst.clamps})`).toBe(0)
+    expect(worst.fewest, `${name} ${id} limbs on the floor`).toBeGreaterThanOrEqual(2)
+  }, 120_000)
+
+  it.each(['crawl_hands_knees', 'crawl_prone'] as const)("%s: the shape of the crawl (back, head; the leopard crawl's chest, pelvis and shins)", (id) => {
+    const animation = animationOf(id)
+    const compiled = compileSequence(skeleton, animation)
+    const pose = createPose(skeleton)
+    const posed = createPosedSkeleton(skeleton)
+    const heights = new Float64Array(GROUND_PARTS.length)
+    const J = (joint: string): number => skeleton.index.get(joint)!
+    const at = (joint: string): [number, number, number] => [posed.position[J(joint) * 3]!, posed.position[J(joint) * 3 + 1]!, posed.position[J(joint) * 3 + 2]!]
+    /** Degrees a segment rises over the horizontal (negative: falls). */
+    const rise = (from: string, to: string): number => {
+      const a = at(from)
+      const b = at(to)
+      return Math.asin((b[1] - a[1]) / Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])) * DEG
+    }
+    /** Degrees the face looks over the horizon: the head's forward axis (z in the head's frame) in the world. */
+    const face = (): number => {
+      const q = posed.orientation.subarray(J('head') * 4, J('head') * 4 + 4)
+      return Math.asin(Math.max(-1, Math.min(1, 2 * (q[1]! * q[2]! - q[3]! * q[0]!)))) * DEG
+    }
+    const seen = { back: [90, -90], face: [90, -90], chest: 0, pelvis: 0, shin: 0 }
+    const widen = (range: number[], v: number): void => {
+      range[0] = Math.min(range[0]!, v)
+      range[1] = Math.max(range[1]!, v)
+    }
+    for (let f = 0; f < 140; f++) {
+      const t = (f / 140) * animation.duration
+      samplePose(compiled, t, pose)
+      poseSkeleton(skeleton, pose, posed, false)
+      placeGroundFrame(ground.volume, animation, t, posed)
+      partHeights(ground.volume, posed, heights)
+      widen(seen.back, rise('pelvis', 'neck'))
+      widen(seen.face, face())
+      seen.chest = Math.max(seen.chest, heights[partIndex('trunk')]!)
+      seen.pelvis = Math.max(seen.pelvis, at('pelvis')[1])
+      for (const side of ['L', 'R']) seen.shin = Math.max(seen.shin, Math.abs(rise(`knee${side}`, `ankle${side}`)))
+    }
+    const report = `back ${seen.back.map((v) => v.toFixed(1))} face ${seen.face.map((v) => v.toFixed(1))} chest ${seen.chest.toFixed(3)} pelvis ${seen.pelvis.toFixed(3)} shin ${seen.shin.toFixed(1)}`
+    if (id === 'crawl_hands_knees') {
+      expect(Math.max(-seen.back[0]!, seen.back[1]!), `${name} back off level (${report})`).toBeLessThanOrEqual(BACK_LEVEL)
+      expect(seen.face[0], `${name} face lowest (${report})`).toBeGreaterThanOrEqual(CREEP_FACE[0])
+      expect(seen.face[1], `${name} face highest (${report})`).toBeLessThanOrEqual(CREEP_FACE[1])
+    } else {
+      expect(seen.chest, `${name} chest off the floor (${report})`).toBeLessThanOrEqual(LEOPARD.chest)
+      const lying = groundOf(skeleton).posture('prone_rest').posed.position[J('pelvis') * 3 + 1]!
+      expect(seen.pelvis - lying, `${name} hips over lying flat (${report}, lying ${lying.toFixed(3)})`).toBeLessThanOrEqual(LEOPARD.hipsOverLying)
+      expect(seen.shin, `${name} steepest shin (${report})`).toBeLessThanOrEqual(LEOPARD.shinRise)
+      expect(seen.face[0], `${name} face lowest (${report})`).toBeGreaterThanOrEqual(LEOPARD.face)
+    }
   }, 120_000)
 })

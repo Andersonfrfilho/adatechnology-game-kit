@@ -40,9 +40,20 @@ export type GroundKeySpec = {
   readonly start?: Readonly<Record<string, number>>
   /** How hard the declared angles pull, per degree, against the contacts' per metre of 400 (default `W_DECLARED`): a gait key keeps near its posture's pose with more. */
   readonly pull?: number
+  /** How close every contact and place must come for the search to stop before its polish, metres (default half of `TOUCH_BAND`): a gait's keys ask for less, so the curve through them stays within the band. */
+  readonly within?: number
+  /**
+   * How much harder than a contact's gap a part's depth under the floor weighs (default 1). Many contacts that cannot all touch at once share what is left between them, some a little under the floor;
+   * the floor then puts the deepest on it and lifts the rest by that much. A gait's keys weigh the depth more, so what is left stays above the floor where the contacts' band reads it.
+   */
+  readonly floor?: number
 }
 
-export type Place = { readonly parts: readonly GroundPart[]; readonly x?: number; readonly z?: number; readonly height?: number }
+/**
+ * `below` and `above`: the lowest point of the parts no higher, or no lower, than this over the floor, metres (one-sided `height`s: a foot kept low without being put on the floor, a belly kept within a
+ * band of heights over it).
+ */
+export type Place = { readonly parts: readonly GroundPart[]; readonly x?: number; readonly z?: number; readonly height?: number; readonly below?: number; readonly above?: number }
 
 /** How far a cleared part stays off the floor, metres. */
 export const CLEAR = 0.02
@@ -174,7 +185,7 @@ type Context = {
   readonly clear: readonly number[]
   readonly supportParts: readonly number[]
   /** The placed parts of the spec: their elements and the place (see `GroundKeySpec.place`). */
-  readonly places: readonly { readonly elements: Int32Array; readonly x: number | undefined; readonly z: number | undefined; readonly height: number | undefined }[]
+  readonly places: readonly { readonly elements: Int32Array; readonly x: number | undefined; readonly z: number | undefined; readonly height: number | undefined; readonly below: number | undefined; readonly above: number | undefined }[]
   /** The lowest y of each element at the last read. */
   readonly low: Float64Array
   /** The weight on the declared angles: `W_DECLARED`, a tenth of it in the polish that lets the contacts win. */
@@ -196,7 +207,7 @@ const read = (c: Context, x: Float64Array, out: Float64Array): number => {
   for (let e = 0; e < c.volume.count; e++) {
     const y = lowestPointOf(c.volume, c.posed, e, P, 0)
     c.low[e] = y
-    out[r++] = Math.min(0, y) * W_CONTACT
+    out[r++] = Math.min(0, y) * W_CONTACT * (c.spec.floor ?? 1)
   }
   const lowestOf = (parts: readonly number[]): number => {
     let lowest = Infinity
@@ -223,6 +234,8 @@ const read = (c: Context, x: Float64Array, out: Float64Array): number => {
     if (place.x !== undefined) out[r++] = (x / place.elements.length - place.x) * W_CONTACT
     if (place.z !== undefined) out[r++] = (z / place.elements.length - place.z) * W_CONTACT
     if (place.height !== undefined) out[r++] = (lowest - place.height) * W_CONTACT
+    if (place.below !== undefined) out[r++] = Math.max(0, lowest - place.below) * W_CONTACT
+    if (place.above !== undefined) out[r++] = Math.min(0, lowest - place.above) * W_CONTACT
   }
   let cost = 0
   for (let i = 0; i < r; i++) cost += out[i]! * out[i]!
@@ -230,7 +243,8 @@ const read = (c: Context, x: Float64Array, out: Float64Array): number => {
 }
 
 /** The residual rows the places of a spec add. */
-const placeRows = (spec: GroundKeySpec): number => (spec.place ?? []).reduce((sum, place) => sum + (place.x === undefined ? 0 : 1) + (place.z === undefined ? 0 : 1) + (place.height === undefined ? 0 : 1), 0)
+const placeRows = (spec: GroundKeySpec): number =>
+  (spec.place ?? []).reduce((sum, place) => sum + (place.x === undefined ? 0 : 1) + (place.z === undefined ? 0 : 1) + (place.height === undefined ? 0 : 1) + (place.below === undefined ? 0 : 1) + (place.above === undefined ? 0 : 1), 0)
 
 /** Solves `A d = b` for a small symmetric positive definite `A` (n x n, row-major) by Cholesky into `d`; false when `A` is not positive definite. */
 const solveSpd = (A: Float64Array, b: Float64Array, n: number, d: Float64Array): boolean => {
@@ -346,7 +360,7 @@ export function solveGroundKey(volume: GroundVolume, spec: GroundKeySpec, iterat
       const wanted = place.parts.map(partIndex)
       const elements: number[] = []
       for (let e = 0; e < volume.count; e++) if (wanted.includes(volume.elements[e * ELEMENT_STRIDE + 13]!)) elements.push(e)
-      return { elements: Int32Array.from(elements), x: place.x, z: place.z, height: place.height }
+      return { elements: Int32Array.from(elements), x: place.x, z: place.z, height: place.height, below: place.below, above: place.above }
     }),
     low: new Float64Array(volume.count),
     declared: spec.pull ?? W_DECLARED,
@@ -369,7 +383,7 @@ export function solveGroundKey(volume: GroundVolume, spec: GroundKeySpec, iterat
     // the places: the rows after the variables' (the contacts, the balance's, then one per variable)
     const first = contacts + (spec.balance ? 1 : 0) + n
     for (let i = first; i < first + placeRows(spec); i++) worst = Math.max(worst, Math.abs(out[i]!) / W_CONTACT)
-    return worst <= TOUCH_BAND / 2 && (!spec.balance || out[contacts]! === 0)
+    return worst <= (spec.within ?? TOUCH_BAND / 2) && (!spec.balance || out[contacts]! === 0)
   }
   let best: Float64Array | null = null
   let bestCost = Infinity

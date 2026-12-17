@@ -12,5 +12,5 @@ export { BREATH_SECONDS, GROUND_CAPTIONS, GROUND_CLIPS, GROUND_CYCLES, groundAni
 export type { GroundAnimation, GroundClipDef, GroundClipKey, GroundCycleDef, GroundSequenceKey } from './clips'
 export { GROUND_CHECK_RATE, SLIDE, checkGround, checkGroundAnimation, groundFailureLine } from './check'
 export type { GroundFailure } from './check'
-export { CRAWL_HANDS_KNEES, CRAWL_PRONE, CYCLE_GAITS, CYCLE_KEY_SECONDS, cycleKeysOf, limbAt, limbCentreOf, planted } from './crawl'
+export { CRAWL_HANDS_KNEES, CRAWL_PRONE, CYCLE_GAITS, CYCLE_KEY_SECONDS, cycleKeysOf, lateContact, limbAt, limbCentreOf, planted } from './crawl'
 export type { CycleGait, CycleLimb } from './crawl'

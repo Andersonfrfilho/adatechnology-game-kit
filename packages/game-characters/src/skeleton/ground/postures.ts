@@ -102,6 +102,8 @@ const WRIST_BOUNDS = { 'wrist.flexion': [-58, 20] } as const
 const ARM_FREE = ['shoulder.flexion', 'shoulder.abduction', 'shoulder.internalRotation', 'elbow.flexion', 'forearm.pronation', 'wrist.flexion', 'wrist.radialDeviation'] as const
 /** The head carried up in a face-down body: the neck and the head extended as far as their ranges ask, the gaze ahead (down the floor a metre away). */
 const HEAD_UP = { 'neck.flexion': -25, 'head.flexion': -12 } as const
+/** The head of a crawler looking ahead along the floor: the neck and the head a degree short of the ends of their extension (the face 30 to 40 degrees below the horizon over a level back). */
+const HEAD_AHEAD = { 'neck.flexion': -29, 'head.flexion': -14 } as const
 
 /** The postures, each a function of the body (none needs more than the measures today; the strategies of the clips do). */
 export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures) => readonly Spec[]>> = {
@@ -256,10 +258,12 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   // on the hands and knees (owner, 2026-12-17: lie down, crawl, get up): the trunk horizontal, the arms and the thighs vertical, the shanks and the tops of the feet on the floor, the head up
   all_fours: () => [
     {
-      angles: { 'pelvis.flexion': 90, 'hip.flexion': 90, 'knee.flexion': 90, 'ankle.dorsiflexion': -35, 'lumbar.flexion': -5, 'thoracic.flexion': -5, ...HEAD_UP, ...ARMS_DOWN },
+      // the upper back a little extended (as far as it goes), so the head carried ahead looks along the floor and does not hang
+      angles: { 'pelvis.flexion': 90, 'hip.flexion': 90, 'knee.flexion': 90, 'ankle.dorsiflexion': -35, 'lumbar.flexion': -5, 'thoracic.flexion': -9, ...HEAD_AHEAD, ...ARMS_DOWN },
       free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'hip.abduction', 'knee.flexion', 'ankle.dorsiflexion', ...ARM_FREE, 'root.x', 'root.z'],
       touch: [...FLAT_HANDS, ['kneeL'], ['kneeR']],
-      bounds: WRIST_BOUNDS,
+      // the knees under the hips, not drawn together under the body (a strong man's broad thighs pushed his knees 3 cm off the middle line, a base too narrow to crawl on)
+      bounds: { ...WRIST_BOUNDS, 'hip.abduction': [0, 15] },
       balance: true,
     },
   ],
@@ -283,15 +287,16 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
       balance: true,
     },
   ],
-  // the low crawl (leopard crawl), the stance the commando crawl is made of: the weight on the forearms and the knees, the chest low and the hips a little higher, the head up
+  // the low crawl (leopard crawl), the stance the commando crawl is made of: the chest and the belly a few centimetres off the floor, the trunk flat, the weight on the forearms (the elbows out and ahead of
+  // the shoulders, the forearms along the floor) and on the inner side of the knees and feet (the thighs splayed and turned out, the shins along the floor), the head lifted to look ahead
   crawl_low: (m) => [
     {
-      angles: { 'pelvis.flexion': 95, 'hip.flexion': 80, 'hip.abduction': 25, 'knee.flexion': 95, 'ankle.dorsiflexion': -40, 'lumbar.flexion': -6, 'thoracic.flexion': -4, 'neck.flexion': -28, 'head.flexion': -14, 'shoulder.flexion': 50, 'shoulder.abduction': 25, 'elbow.flexion': 115, 'forearm.pronation': 74, 'wrist.flexion': -10 },
-      free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'hip.abduction', 'knee.flexion', 'ankle.dorsiflexion', ...ARM_FREE, 'root.x', 'root.z'],
-      touch: [['forearmL'], ['forearmR'], ['elbowL'], ['elbowR'], ['handL'], ['handR'], ['kneeL'], ['kneeR'], ['shankL', 'toesL', 'ballL'], ['shankR', 'toesR', 'ballR']],
-      // the belly a tenth of the hip height (9 cm on a man) off the floor, the trunk no more than 8 degrees nose-down so the head stays up (the pitch of the head over the floor is asserted in the tests)
-      place: [{ parts: ['trunk'], height: 0.1 * m.hipHeight }],
-      bounds: { ...WRIST_BOUNDS, 'pelvis.flexion': [75, 96], 'lumbar.flexion': [-14, 4], 'thoracic.flexion': [-10, 4] },
+      angles: { 'pelvis.flexion': 90, 'hip.flexion': 25, 'hip.abduction': 30, 'hip.internalRotation': -30, 'knee.flexion': 60, 'ankle.dorsiflexion': -25, 'lumbar.flexion': -8, 'thoracic.flexion': -8, ...HEAD_AHEAD, 'shoulder.flexion': 130, 'shoulder.abduction': 35, 'elbow.flexion': 95, 'forearm.pronation': 74, 'wrist.flexion': 0 },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'hip.abduction', 'hip.internalRotation', 'knee.flexion', 'ankle.dorsiflexion', ...ARM_FREE],
+      touch: [['forearmL'], ['forearmR'], ['elbowL'], ['elbowR'], ['kneeL', 'shankL'], ['kneeR', 'shankR']],
+      // the chest and the belly 2 to 5 % of the hip height (2 to 4.7 cm on a man) off the floor, the front of the pelvis as low
+      place: [{ parts: ['trunk'], above: 0.02 * m.hipHeight, below: 0.05 * m.hipHeight }, { parts: ['pelvis'], above: 0.02 * m.hipHeight, below: 0.04 * m.hipHeight }],
+      bounds: { 'pelvis.flexion': [82, 93], 'lumbar.flexion': [-14, 4], 'thoracic.flexion': [-9, 4], 'hip.abduction': [18, 37], 'hip.internalRotation': [-42, -15], 'knee.flexion': [5, 115], 'wrist.flexion': [-40, 30] },
       balance: true,
     },
   ],
