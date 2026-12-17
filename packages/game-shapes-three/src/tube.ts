@@ -572,6 +572,8 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
       }
       const lerp = (A: readonly number[], B: readonly number[], t: number): [number, number, number, number] => [A[0]! + (B[0]! - A[0]!) * t, A[1]! + (B[1]! - A[1]!) * t, A[2]! + (B[2]! - A[2]!) * t, A[3]! + (B[3]! - A[3]!) * t]
       const tid = (i: number, j: number, half: number): number => (i * total + k * cols + j) * 2 + half
+      // (each edge's crossing of the breach's edge, found once for both faces and the ends)
+      const rims = new Map<string, Point>()
       // the points of a face (`fi`: 0 outward, 1 into the bore) on this side: a spot of a piece as drawn on its flat or rough, and the face's outline along an edge
       const pointsOf = (fi: 0 | 1) => {
         const fl = faces[fi]
@@ -603,8 +605,11 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
         // values would hug its points and step along its rows)
         const rim = (g: number, o: number): Point => {
           const a = Math.min(g, o), b = Math.max(g, o)
+          const key = `o${a}:${b}`
+          const known = rims.get(key)
+          if (known) return known
           let lo = 0, hi = 1
-          for (let w = 0; w < 12; w++) {
+          for (let w = 0; w < 10; w++) {
             const mid = (lo + hi) / 2
             const q = lerp(base[a]!, base[b]!, mid)
             if (sunk(Math.atan2(q[0], q[2]), q[1]).open === open[a]) lo = mid
@@ -612,7 +617,9 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
           }
           const q = lerp(base[a]!, base[b]!, (lo + hi) / 2)
           const radius = outerAt(q[1]) - wall * sunk(Math.atan2(q[0], q[2]), q[1]).frac
-          return { p: [q[0] * radius, q[1], q[2] * radius], b: q, u: q[3], flat: -1, key: `o${a}:${b}` }
+          const point: Point = { p: [q[0] * radius, q[1], q[2] * radius], b: q, u: q[3], flat: -1, key }
+          rims.set(key, point)
+          return point
         }
         // the face's outline along the edge from `g` to `o`, `g` itself first where the wall stays there: where the field passes a level, the step between the
         // two flakes (one point where both are rough)
