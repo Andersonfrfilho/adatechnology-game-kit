@@ -212,6 +212,13 @@ export interface MaterialDef {
   /** Fragment size range in metres (default `[0.04, 0.2]`). */
   fragmentSize?: [number, number]
   /**
+   * Largest grain of the aggregate the material is made with, metres: structural concrete is cast with gravel no. 1 (brita 1), 19 mm (NBR 7211 table 6; NBR 6118
+   * 7.4.7.6 sizes the cover by it), mortar with sand up to 4.8 mm (NBR 7211 table 2). A crack runs round the grains it meets, not through them, so a broken face of
+   * the material strays from a plane by about one grain: a renderer draws the lumps of it a bar still grips that rough. Omit for a material with no grain (it breaks
+   * along planes).
+   */
+  aggregate?: number
+  /**
    * How a wood-based material comes apart when it breaks and where a blow tears it (see `SplitForm`); the renderer draws its splinters, sheets and lumps
    * by it. Omit for a material that is not made of wood fibre.
    */
@@ -938,6 +945,16 @@ export interface PartRuntime {
    * A bar buckles sooner across a cut inside its bowed stretch (Perry-Robertson), and is drawn bent there. One list for the sides a cut parted (`partAtCut`).
    */
   barBow?: Array<{ readonly base: Vec3; readonly axis: Vec3; readonly push: Vec3; readonly span: number; readonly bow: number }>
+  /**
+   * The free ends of bars a cut had already parted when a blast reached them (`curlTurn`), in the part's own frame (it goes where the piece goes): a point of the bar (`line`), the way from where the concrete
+   * grips it to its torn end (`toMouth`) and the turn the blast left on it (`turn`, radians, its way the way it bent, across the bar), spread over the free stretch as it is drawn.
+   */
+  /**
+   * The ends of this member (along its axis, part frame, and the way out there) where a joint to the next piece of it, as cast, opened (`mouthsOf`): its bars tore across.
+   * Kept on the part: the piece across may leave the object.
+   */
+  mouths?: Array<{ readonly at: number; readonly sign: 1 | -1; readonly joint: string }>
+  barCurl?: Array<{ readonly line: Vec3; readonly toMouth: Vec3; readonly turn: Vec3 }>
   /** Height (object frame) of the cut through this member whose last bar went (`dropAboveCut`): nothing of it, concrete or steel, stands above it any more. */
   cutThrough?: number
   /** The plastic hinges across a cut through this part (`yield`): the joint each was on, its point and lean (object frame) and the moment it holds; kept on the part, which stays when what leaned on it leaves the object. */
@@ -949,6 +966,11 @@ export interface PartRuntime {
    * (`bareRuns`), but still gripped by the bar they were cast on (Tepfers 1979), drawn on it (`expose` lumps) and moved with it where it bows.
    */
   clinging?: number[]
+  /**
+   * The piece of concrete each block of `clinging` is part of (same order): blocks of one blow on one bar whose joint the blow did not crack (`grippedByBars`) are
+   * one piece, drawn as one lump; a block on its own has a piece of its own.
+   */
+  clingingPiece?: number[]
   /** Mass in kg that left the part in a breach. */
   removed?: number
   /** Damage taken by each band across a long wooden part (`splinter`), by band index from its negative end: the band that runs out breaks it there. */
