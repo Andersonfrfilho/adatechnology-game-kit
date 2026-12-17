@@ -81,39 +81,29 @@ const named = (mannequin: Mannequin, name: string): THREE.Mesh[] => {
 }
 
 /**
- * The trunk below the neck as one mesh in the lower trunk's frame: the lower trunk, open at its top, and the thoracic piece, open at its bottom, which carries the same skin on from
- * the shared ring (its first `seam` vertices are the lower trunk's first, tests/mannequin-seam-caps.test.ts): the ring's vertices are taken once, from the lower trunk. Closed only
- * together, so the closed-surface checks read the two. The thoracic piece is open at its top too: the neck carries the skin on from its top ring (the same vertices in place,
- * mannequin.ts `joinNeck`), so with `neck` its vertices join on and the neck's first ring is taken from the thoracic piece's last.
+ * The thoracic skin has two open boundaries. Join both the lower trunk
+ * and the neck at their shared rings before checking the closed surface.
  */
-const joinedTrunk = (lower: THREE.Mesh, thoracic: THREE.Mesh, neck?: THREE.Mesh): THREE.Mesh => {
+const joinedTrunk = (lower: THREE.Mesh, thoracic: THREE.Mesh, neck: THREE.Mesh): THREE.Mesh => {
   const seam = (lower.userData.rings as { outline: unknown[] }[])[0]!.outline.length
-  const into = lower.matrixWorld.clone().invert().multiply(thoracic.matrixWorld)
-  const a = lower.geometry.getAttribute('position')
-  const b = thoracic.geometry.getAttribute('position')
-  const positions = Array.from(a.array as Float32Array)
-  const p = new THREE.Vector3()
-  for (let v = 0; v < b.count; v++) {
-    p.fromBufferAttribute(b, v).applyMatrix4(into)
-    positions.push(p.x, p.y, p.z)
-  }
+  const positions = Array.from(lower.geometry.getAttribute('position').array as Float32Array)
   const index = Array.from({ length: lower.geometry.index!.count }, (_, i) => lower.geometry.index!.getX(i))
-  for (let i = 0; i < thoracic.geometry.index!.count; i++) {
-    const v = thoracic.geometry.index!.getX(i)
-    index.push(v < seam ? v : a.count + v)
-  }
-  if (neck) {
-    const n = neck.geometry.getAttribute('position')
-    const intoNeck = lower.matrixWorld.clone().invert().multiply(neck.matrixWorld)
-    const from = positions.length / 3
-    for (let v = 0; v < n.count; v++) {
-      p.fromBufferAttribute(n, v).applyMatrix4(intoNeck)
-      positions.push(p.x, p.y, p.z)
+  const p = new THREE.Vector3()
+  for (const mesh of [thoracic, neck]) {
+    const into = lower.matrixWorld.clone().invert().multiply(mesh.matrixWorld)
+    const attr = mesh.geometry.getAttribute('position')
+    const start = positions.length / 3
+    const shared = mesh === thoracic ? 0 : start - seam
+    for (let v = 0; v < attr.count; v++) {
+      p.fromBufferAttribute(attr, v).applyMatrix4(into)
+      if (v < seam) {
+        const offset = (shared + v) * 3
+        if (p.distanceTo(new THREE.Vector3().fromArray(positions, offset)) > 0.0001) throw Error('Open skin seam at ' + mesh.name)
+      } else positions.push(p.x, p.y, p.z)
     }
-    const top = a.count + b.count - seam
-    for (let i = 0; i < neck.geometry.index!.count; i++) {
-      const v = neck.geometry.index!.getX(i)
-      index.push(v < seam ? top + v : from + v)
+    for (let i = 0; i < mesh.geometry.index!.count; i++) {
+      const v = mesh.geometry.index!.getX(i)
+      index.push(v < seam ? shared + v : start + v - seam)
     }
   }
   const geometry = new THREE.BufferGeometry()
@@ -209,6 +199,7 @@ const crossings = (points: readonly THREE.Vector3[], triangles: readonly [number
   const order = triangles.map((_, i) => i).sort((a, b) => boxes[a]!.min.x - boxes[b]!.min.x)
   const ray = new THREE.Ray()
   const hit = new THREE.Vector3()
+  const bounds = new THREE.Box3()
   const edgeThrough = (from: number, to: number, t: readonly [number, number, number]): boolean => {
     const a = points[from]!
     const b = points[to]!
@@ -216,7 +207,10 @@ const crossings = (points: readonly THREE.Vector3[], triangles: readonly [number
     if (length < 1e-9) return false
     ray.set(a, b.clone().sub(a).normalize())
     const found = ray.intersectTriangle(points[t[0]]!, points[t[1]]!, points[t[2]]!, false, hit)
-    return found !== null && a.distanceTo(hit) < length - 1e-7 && a.distanceTo(hit) > 1e-7
+    // Nearly coplanar facets can return a ray hit outside the opposite
+    // triangle. A valid intersection must be inside both bounding boxes.
+    if (found === null || !bounds.setFromPoints(t.map(v => points[v]!)).expandByScalar(1e-9).containsPoint(hit)) return false
+    return a.distanceTo(hit) < length - 1e-7 && a.distanceTo(hit) > 1e-7
   }
   let count = 0
   for (let i = 0; i < order.length; i++) {
@@ -258,7 +252,7 @@ describe('lower trunk: one closed branching surface', () => {
     const restNormals = normalsOf(joinedTrunk(piece, thoracic, neck))
     for (const [label, pose] of poses) {
       show(pose)
-      // closed with the thoracic piece, which carries the skin on from the lower trunk's open top, and the neck, which carries it on from the thoracic piece's
+      // closed with the thoracic piece, which carries the skin on from the lower trunk's open top
       const trunk = joinedTrunk(piece, thoracic, neck)
       const turned = turnedInside(trunk, restNormals)
       if (process.env.LOWER_TABLE && turned) console.log(`TURNED ${body.id} ${label} ${turned}`)
@@ -282,10 +276,11 @@ describe('lower trunk: one closed branching surface', () => {
     const { mannequin, show, hipPose } = posedBody(MANNEQUIN_ROW[0]!)
     const lower = named(mannequin, 'skin:pelvis')[0]!
     const thoracic = named(mannequin, 'skin:thoracic')[0]!
+    const neck = named(mannequin, 'skin:neck')[0]!
     show(hipPose({}))
-    const restNormals = normalsOf(joinedTrunk(lower, thoracic))
+    const restNormals = normalsOf(joinedTrunk(lower, thoracic, neck))
     show(hipPose({ flexion: 90 }))
-    const piece = joinedTrunk(lower, thoracic)
+    const piece = joinedTrunk(lower, thoracic, neck)
     expect(turnedInside(piece, restNormals)).toBe(0)
     const index = piece.geometry.index!
     for (let t = 0; t < index.count; t += 3) {

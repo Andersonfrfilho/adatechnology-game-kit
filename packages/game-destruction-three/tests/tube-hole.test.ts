@@ -51,14 +51,16 @@ const build = (marked = true) => {
   renderer.bind('pole', root, { parts: { stretch: mesh } })
   const chips: Array<Extract<DestructionEvent, { type: 'chip' }>> = []
   world.on('chip', (e) => chips.push(e as Extract<DestructionEvent, { type: 'chip' }>))
-  const rifle = (rounds: number): void => {
-    for (let i = 0; i < rounds; i++) {
-      world.shoot([0, Y, 6], [0, 0, -1], 2000, 7.62, 'test')
-      for (let k = 0; k < 4; k++) {
-        world.update(1 / 60)
-        renderer.update(1 / 60)
-      }
+  /** One rifle round from the street at `from`, straight in, and the frames the world and the drawing take over it. */
+  const shoot = (from: readonly [number, number, number]): void => {
+    world.shoot([...from], [0, 0, -1], 2000, 7.62, 'test')
+    for (let k = 0; k < 4; k++) {
+      world.update(1 / 60)
+      renderer.update(1 / 60)
     }
+  }
+  const rifle = (rounds: number): void => {
+    for (let i = 0; i < rounds; i++) shoot([0, Y, 6])
   }
   /** Where a look from the street at `[x, y]` first meets the drawn tube (z), or null. */
   const firstFace = (x = 0, y = Y): number | null => {
@@ -66,7 +68,7 @@ const build = (marked = true) => {
     const hit = new THREE.Raycaster(new THREE.Vector3(x, y, 6), new THREE.Vector3(0, 0, -1)).intersectObject(mesh, false)[0]
     return hit ? hit.point.z : null
   }
-  return { mesh, chips, rifle, firstFace }
+  return { mesh, chips, rifle, shoot, firstFace }
 }
 
 describe('a block knocked out of the wall of a tube the renderer draws', () => {
@@ -74,9 +76,10 @@ describe('a block knocked out of the wall of a tube the renderer draws', () => {
     const { chips, rifle, firstFace } = build()
     expect(firstFace()).toBeCloseTo(OUTER, 2)
     rifle(4)
-    const chip = chips.find((c) => !c.torn)!
-    // through the middle of the block that went: past the near wall and its bore, the inside face of the far wall, or nothing when the round holed that one too
-    const seen = firstFace(chip.center[0], chip.center[1])
+    expect(chips.some((c) => !c.torn)).toBe(true)
+    // along the rounds' line, through the block that went (it opens where their cones broke it through, not as its square): past the near wall and its bore, the
+    // inside face of the far wall, or nothing when the round holed that one too
+    const seen = firstFace(0, Y)
     expect(seen === null || seen < -(OUTER - WALL) + 0.01).toBe(true)
   })
 
@@ -135,6 +138,96 @@ describe('a block knocked out of the wall of a tube the renderer draws', () => {
     const chip = chips.find((c) => !c.torn)!
     expect(firstFace(chip.center[0], chip.center[1])).toBeCloseTo(OUTER, 1)
   })
+})
+
+describe('a breach that rifle rounds knock through the wall of a tube', () => {
+  /**
+   * Thirty rounds a metre up a pole, as a shooter keeps on its face (the street of the houses room: five lanes 4 cm apart, three heights a centimetre apart). The
+   * world knocks out the blocks they wear through; the drawing opens the wall inside them only where the rounds' cones broke it through (the entry's at 45°, the
+   * exit's wider scab, the aggregate), so the blocks at the edge of the breach open only in part, and the edge does not run along their rows or their columns.
+   */
+  it('is drawn as the rounds broke it, not as the blocks went: its edge keeps to no row or column of them, and it stays inside them (§12)', () => {
+    const { mesh, shoot } = build()
+    for (let i = 0; i < 30; i++) shoot([0.04 * ((i % 5) - 2), Y + 0.01 * (i % 3), 6])
+    const tube = tubeOf(mesh.geometry)!
+    // the near wall's blocks gone (the street side, round +z), in the tube's own frame: u along the round (m, at the middle of the wall), v up it
+    const rm = OUTER - WALL / 2
+    const gone = (tube.gaps?.holes ?? []).filter((h) => Math.cos(h.angle) > 0).map((h) => ({ u0: h.angle * rm - h.width / 2, u1: h.angle * rm + h.width / 2, v0: h.y0, v1: h.y1 }))
+    expect(gone.length, 'the rounds knocked no block out of the near wall').toBeGreaterThan(3)
+    const inGone = (u: number, v: number): boolean => gone.some((b) => u >= b.u0 && u <= b.u1 && v >= b.v0 && v <= b.v1)
+    // whether the drawn wall is open at (u, v): a look from the axis out passes it
+    const look = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+    const ray = new THREE.Raycaster()
+    const openAt = (u: number, v: number): boolean => {
+      const a = u / rm
+      ray.set(new THREE.Vector3(0, v, 0), new THREE.Vector3(Math.sin(a), 0, Math.cos(a)))
+      return ray.intersectObject(look, false).length === 0
+    }
+    const STEP = 0.003
+    const u0 = Math.min(...gone.map((b) => b.u0)), u1 = Math.max(...gone.map((b) => b.u1))
+    const v0 = Math.min(...gone.map((b) => b.v0)), v1 = Math.max(...gone.map((b) => b.v1))
+    // the drawn opening, sampled over the blocks gone and round them: open only where a block went (§12, a millimetre for the ray)
+    const past: string[] = []
+    let open = 0
+    for (let u = u0 - 0.01; u <= u1 + 0.01; u += STEP) {
+      for (let v = v0 - 0.01; v <= v1 + 0.01; v += STEP) {
+        const o = openAt(u, v)
+        if (!o) continue
+        open++
+        if (![[0, 0], [0.001, 0], [-0.001, 0], [0, 0.001], [0, -0.001]].some(([du, dv]) => inGone(u + du!, v + dv!))) past.push(`${(u * 100).toFixed(1)} cm along, ${(v * 100).toFixed(1)} cm up`)
+      }
+    }
+    expect(past, 'open where the concrete still stands').toEqual([])
+    expect(open, 'the breach is not drawn open').toBeGreaterThan(0)
+    // where each round went in through a block it knocked out, the wall is open: a look along its line passes the near wall
+    const entries = (tube.gaps?.craters ?? []).filter((c) => c.face === 1 && Math.cos(c.angle) > 0 && inGone(c.angle * rm, c.y))
+    expect(entries.length).toBeGreaterThan(0)
+    expect(entries.filter((c) => !openAt(c.angle * rm, c.y)).map((c) => `${(c.angle * rm * 100).toFixed(1)} cm along, ${(c.y * 100).toFixed(1)} cm up`), 'shut where a round went through').toEqual([])
+    // its broken faces, stepped and faceted, have no two faces on one plane (CLAUDE.md §13)
+    expect(coincidentFacesOf(mesh as never, { maxHits: Number.POSITIVE_INFINITY })).toEqual([])
+    // how far in from the edge of the blocks gone the opening ends, along each column (its top and bottom) and each row (its two sides): the inset of a straight edge
+    // that keeps to a row or a column of the blocks is one number along it, the edge the cones broke wanders off it
+    const insets: number[][] = []
+    const edge = (along: 'columns' | 'rows'): void => {
+      const [a0, a1, b0, b1] = along === 'columns' ? [u0, u1, v0, v1] : [v0, v1, u0, u1]
+      const lo: number[] = [], hi: number[] = []
+      for (let x = a0; x <= a1; x += STEP) {
+        const at = (y: number): [number, number] => (along === 'columns' ? [x, y] : [y, x])
+        const opened: number[] = []
+        for (let y = b0; y <= b1; y += STEP / 2) if (openAt(...at(y))) opened.push(y)
+        if (opened.length === 0) continue
+        const top = Math.max(...opened), bottom = Math.min(...opened)
+        // the edge of the blocks gone past the opening, along the same line
+        let gt = top, gb = bottom
+        while (inGone(...at(gt + STEP / 2))) gt += STEP / 2
+        while (inGone(...at(gb - STEP / 2))) gb -= STEP / 2
+        hi.push(gt - top)
+        lo.push(bottom - gb)
+      }
+      insets.push(hi, lo)
+    }
+    edge('columns')
+    edge('rows')
+    // the longest stretch of each edge that keeps within a stone of the aggregate (16 mm) of one line along the row or the column: an edge that keeps to the blocks
+    // runs so over a whole block and on into the next (the square of the blocks, inset: the whole breach), an edge the cones broke turns off it before (the blocks
+    // the world cut the wall in, as wide and high as they are; a line of rounds may leave a level stretch of its own, shorter than that)
+    const STONE = 0.016
+    const block = [...gone.map((b) => Math.min(b.u1 - b.u0, b.v1 - b.v0))].sort((p, q) => p - q)[Math.floor(gone.length / 2)]!
+    const runs = insets.map((xs) => {
+      let best = 0
+      for (let i = 0; i < xs.length; i++) {
+        let lo = xs[i]!, hi = xs[i]!, j = i
+        while (j + 1 < xs.length && Math.max(hi, xs[j + 1]!) - Math.min(lo, xs[j + 1]!) <= STONE) {
+          j++
+          lo = Math.min(lo, xs[j]!)
+          hi = Math.max(hi, xs[j]!)
+        }
+        best = Math.max(best, (j - i) * STEP)
+      }
+      return best
+    })
+    expect(Math.max(...runs), `an edge of the opening keeps to a row or a column of the blocks gone over two blocks (${runs.map((x) => (x * 100).toFixed(1)).join(', ')} cm; a block ${(block * 100).toFixed(1)} cm)`).toBeLessThan(2 * block)
+  }, 180000)
 })
 
 describe('a tube cut through', () => {

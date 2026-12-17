@@ -18,7 +18,7 @@ import { MANNEQUIN_ROW } from './helpers/mannequin-row'
  * trapezius and up the neck into the head is seen whole, and from the skull-base joint the one in front, from the chest over the sternal notch and the throat to the chin. The curve is cut into
  * steps of `ARC` along its length from where it is under `FROM_ACROMION` of the shoulders' half breadth out (and above `BELOW_NOTCH` under the notch) to `ONTO_HEAD` along the
  * head's skin, and it may not turn more than `MAX_TURN` between two steps: a crease turns at once, a round (the cervicomental angle, the shoulder's top) over many steps. At
- * rest and with the head at each end of each of its axes (the neck's top goes with the head).
+ * rest and with the head at each end of each of its axes (the neck's rings above the chin are held inside the head over the head's whole range).
  */
 const { bodyMeasuresOf, buildSkeleton, createPose, createPosedSkeleton, poseSkeleton } = pure
 const MAX_TURN = 30
@@ -29,16 +29,12 @@ const BELOW_NOTCH = 0.04
 const ONTO_HEAD = 0.015
 const LINES = { front: 0, beside: 45, side: 90, behind: 135, back: 180 } as const
 /**
- * Open debt, only goes down: per body the worst turn (degrees) of any line in any pose that still passes `MAX_TURN`. The neck's top now goes with the head and is fitted under
- * the measured jaw line at rest only (it was fitted inside the head for every turn the head could take, a groove under the jaw and the occiput: 118-150 degrees). What is left:
- * - the chin's underside with the head turned or bent (the front line, 77-99 degrees): the drawn head closes under the mouth as the skull's ellipse does (head.ts, its gonion at the
- *   mouth's height with no opened source), so its edge is rounded off above the measured jaw line and the neck meets a flat plate under the chin;
- * - the trunk at the shoulders' level, the same in every pose (behind and beside on the women, 51-93 degrees at the sternal notch's height; beside on the fullest man, 96 at the
- *   shoulders): the trunk's own sections under the trapezius' curve;
- * - the child (145, was 130): its chin plate is under C7, the band where the skin goes from the neck's turn to the head's (`HEAD_FOLLOW_SHARE`) is 21 mm and the trunk's top over
- *   it turns with the head at the side.
+ * Open debt, only goes down: per body the worst turn (degrees) of any line in any pose that still passes `MAX_TURN`. All of it is where the neck meets the head: the neck's
+ * rings over the chin plate are drawn inside the head for every turn the head can take (`insideHead`), which at rest leaves a groove under the jaw and the occiput (at the
+ * shoulders' level on the women, the trunk's own sections under the trapezius). The way out is the neck's upper rows going with the head as it turns, so they need fitting at
+ * rest only; then these come off.
  */
-const OPEN: Readonly<Record<string, number>> = { child: 145, thin_f: 82, average_f: 94, full_f: 94, strong_f: 99, thin_m: 93, average_m: 86, full_m: 106, strong_m: 89 }
+const OPEN: Readonly<Record<string, number>> = { child: 130, thin_f: 123, average_f: 118, full_f: 118, strong_f: 119, thin_m: 141, average_m: 148, full_m: 146, strong_m: 150 }
 /** With `NECK_PROFILE_DUMP=<file>`, every curve is written there (one line per curve: body, pose, line, then the points as height and distance out in millimetres and the piece hit). */
 const DUMP = process.env.NECK_PROFILE_DUMP
 
