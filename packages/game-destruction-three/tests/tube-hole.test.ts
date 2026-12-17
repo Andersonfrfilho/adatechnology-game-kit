@@ -287,3 +287,23 @@ describe('a tube cut through', () => {
     expect(new THREE.Box3().setFromObject(above).min.y).toBeCloseTo(0.5, 3)
   })
 })
+
+describe('a round in a tube\'s wall', () => {
+  it('leaves the round\'s own tunnel and depth in its crater (the world\'s hole): its caliber, how deep it went, and the scab of its exit', () => {
+    const visuals = new Visuals(THREE, false, 1000)
+    const mesh = tubeMesh(true)
+    new THREE.Group().add(mesh).updateMatrixWorld(true)
+    const mv = visuals.makeMeshVis(mesh, 'pole')
+    const wall = tubeOf(mesh.geometry)!.wall
+    // a 7.62 mm round through the wall: its hole 1.5 calibres wide, its path the wall
+    expect(craterTubeMesh(THREE, mv, [0, 0.4, OUTER], 0.0114, false, { caliber: 0.0076, penetration: wall })).toBe(true)
+    expect(craterTubeMesh(THREE, mv, [0, 0.4, OUTER - wall], 0.0114, true, { caliber: 0.0076, penetration: wall })).toBe(true)
+    // a pistol round stopped 6 mm in: a crater that deep only (modified NDRC: under two calibres in, the crater is the whole of it)
+    expect(craterTubeMesh(THREE, mv, [0, 0.8, OUTER], 0.009, false, { caliber: 0.009, penetration: 0.006 })).toBe(true)
+    const [entry, exit, stopped] = tubeOf(mesh.geometry)!.gaps!.craters!
+    expect(entry).toMatchObject({ face: 1, exit: false, caliber: 0.0076, penetration: wall })
+    expect(exit).toMatchObject({ face: -1, exit: true, caliber: 0.0076 })
+    expect(exit!.penetration).toBeUndefined()
+    expect(stopped!.depth).toBeCloseTo(0.006, 6)
+  })
+})

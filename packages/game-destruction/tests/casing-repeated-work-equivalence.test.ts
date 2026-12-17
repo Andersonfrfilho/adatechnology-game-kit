@@ -93,16 +93,18 @@ const NEWER_POW = Number(process.versions.node.split('.')[0]) >= 24
 // recorded again when a blast came to loosen only the joints within the stretch it breaks of a long part, not every joint of it (the roof's rafters lost their far bolts), and when a
 // brittle plate came to break at its elastic limit (`failureWork`: the house's panes and tiles), and when a round came to meet a solid part's depth across the face it came in by
 // (`solidDepthAlong`: the turned object's hashes; the unturned cases did not change), and when a crater in a bare face came to say the face it is in (`normal` of its
-// `spall`) and to be as wide as the one a round breaks through a unit (`craterAcross`), bugs-rua R34: the events alone changed, the same in number and order
+// `spall`) and to be as wide as the one a round breaks through a unit (`craterAcross`), bugs-rua R34: the events alone changed, the same in number and order; and when a
+// hole came to say its round's caliber and how deep it went (`Hole.caliber`, `penetration`: the modified NDRC's depth, through `Math.pow`, gives longWall/m67/3 one
+// hash for each Node too): without those two fields every hash is the one before
 const PINNED: Record<string, string> = {
-  'house/m67/3': NEWER_POW ? '56cd98f016956b252e003487cce1cc6de6308309c5a601bc6b7d02b687c57b79' : '56cd98f016956b252e003487cce1cc6de6308309c5a601bc6b7d02b687c57b79',
-  'house/m67/11': NEWER_POW ? '6e8ef1f38e40556271d3fce36f3ef865b9b5db908656c669cedea182b64efc5f' : '6e8ef1f38e40556271d3fce36f3ef865b9b5db908656c669cedea182b64efc5f',
-  'house/pipe_bomb/3': NEWER_POW ? '52ffaa42feb7dd75425af7a7f51a113a039d7116c35e719a925f8d3fc692dd04' : '77ab8793b6bc2b59f2f4b99c55baad36fd940e138cbd830ba1f7de563c01a957',
-  'house/pipe_bomb/11': NEWER_POW ? '1d6456169bc9bb1bb4e483b4cbd81bb4e833af23b96dd492751a27eef65d68d6' : 'e7535f5a6861dcd72074f85009c0804b2114ac651ce1686ff5555b3c1e446709',
-  'longWall/m67/3': '2e922665e5031ee62c438b812af3a85c881008316186a58a8bd6b333009898a8',
-  'longWall/m67/11': 'c38f7e3bdca6bf341195bfecb36b84b6dc759dc037af74254002679256e1e05d',
-  'longWall/pipe_bomb/3': '1d49c9b3555d43247d71a353f22e491d5f236d6cca070b8c72ecfa89de160e15',
-  'longWall/pipe_bomb/11': 'eadd863d582d3d75a36e835b79fc75fd085f4a23667bf682a259662e7f6d61c3',
+  'house/m67/3': '39b2873b5cb1b640e150843d0d8904cd23bd8ec1d44c89da0835e72f9cf6527c',
+  'house/m67/11': NEWER_POW ? 'de84ed5643409039561dd666a5403accf33b5918ddd3139a52dbd95d57b891d5' : '3f98281c7b258a731c3f36b8738a60ea3933208160c6e68a72d7ab63d68832ed',
+  'house/pipe_bomb/3': NEWER_POW ? '721ba1761a9cbb16d4632881afca088d009b3032175f16d6ed01bf9f1677da0f' : '7a26774323e4b0d78300a3ccd16f7f992328d842f54e1539df0bdfde60e979de',
+  'house/pipe_bomb/11': NEWER_POW ? '3991591ec692a1cea497f5cb91522a5d01c0f81d9b1ea59b7e1c37cb9fd0a2a5' : '23e7d30c11497add872f50ebaba22c27f7fd1a35df7eb2fb66ef44a1d385db26',
+  'longWall/m67/3': NEWER_POW ? '2e2a8707f37696a30f489a712e220cabbbc5b3fe88bf61d42d7f3cd01516ddb4' : 'bce85281a1a9ad625e9bc72f0e33c33687ff89ea86639df4646a2e4b110b5bf3',
+  'longWall/m67/11': 'c8c12ea8aac4f765e13a2f9ed7319f9e54c89cc18dcf4dcf2fdbfb70cce74f06',
+  'longWall/pipe_bomb/3': 'd3a25f6c1873a94f7893543a1545440c1c5afced01f60b5ef0dd5a63f546f639',
+  'longWall/pipe_bomb/11': '18ae39dfb16beb06bd7a39620faa346952d7942c1ecbb1d629ce114ec9acf9e2',
 }
 
 describe('a casing blast measures the same as measuring everything again at every hit', () => {

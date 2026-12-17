@@ -28,8 +28,11 @@ export interface TubeHole {
 }
 
 /**
- * A crater in one face of the wall: where a round went in (a cone of crushed cover) or came out (a wider scab). `face` 1 is the outer face, -1 the face of the bore;
- * `radius` and `depth` in metres, `seed` its own ragged edge and rough floor. Two that overlap are one crater; an entry and an exit that meet through the wall open it.
+ * A crater in one face of the wall: where a round went in (a cone of crushed cover) or came out (`exit`: a wider scab). `face` 1 is the outer face, -1 the face of the
+ * bore (a round through the far wall of the bore goes in by the bore's face and out by the outer one); `radius` and `depth` in metres, `seed` its own ragged edge and
+ * rough floor. `caliber` is the round's diameter and `penetration` how deep it went into the wall there (metres, as the world has it): the tunnel it crushed in the
+ * middle of its crater, as wide as the round and as deep as it went (none without them: a charge's scab). Two that overlap are one crater; an entry and an exit that
+ * meet through the wall open it.
  */
 export interface TubeCrater {
   readonly angle: number
@@ -38,6 +41,9 @@ export interface TubeCrater {
   readonly depth: number
   readonly face: 1 | -1
   readonly seed: number
+  readonly exit?: boolean
+  readonly caliber?: number
+  readonly penetration?: number
 }
 
 /** What broke a tube's wall: the blocks gone through it and the craters in its faces. */
@@ -110,8 +116,6 @@ const FLAKE_THIN = 0.00475
 const AGGREGATE = 0.016
 const FLAKE_WIDE = 0.008
 const FLAKE_LEAST = 0.3
-/** The floor a round crushed in the middle of its crater, a share of the crater's radius: the scab rises from it to the rim. */
-const CRATER_FLOOR = 0.15
 /** Lattice of the aggregate's noise (m): a broken face is as rough as the stones in it (16 mm aggregate, CRE NTCRE 009/01). */
 const GRAIN = 0.018
 
@@ -274,13 +278,17 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
         const reach = craterEdge(c, Math.atan2(dy, ds))
         if (rho >= reach) continue
         const t = rho / reach
-        // a crater's floor is rough with the aggregate, its middle as deep as it is said to be and nowhere deeper: an entry and an exit that add up to the wall
-        // meet there. The entry's cone rises steep from the floor the round crushed (`CRATER_FLOOR` of its radius) and flattens to a grazing lip at the rim, where
-        // its fracture leaves the face: wide shallow flakes at the rim, steep broken concrete by the hole; the exit's scab is a plate torn off the back face, as
-        // deep nearly to its edge (Kennedy 1976)
+        // a crater's floor is rough with the aggregate. In its middle lies the tunnel the round crushed (modified NDRC, Kennedy 1976; Li et al. 2005, IJIE 31: a
+        // crater cone, then a tunnel as wide as the round down to the depth it went, `penetration`): as wide as its caliber, as deep as the crater or the round
+        // went, whichever is deeper. The entry's cone rises steep from the tunnel and flattens to a grazing lip at the rim, where its fracture leaves the face:
+        // wide shallow flakes at the rim, steep broken concrete by the hole. The exit's scab is the hole the shear plug left (the same sources: a truncated cone
+        // from the tunnel to the scab's rim on the back face, its side straight): as deep as the scab at the tunnel, shallower evenly to nothing at the rim
+        const tunnel = (c.caliber ?? 0) / 2 / reach
         const rough = 1 + 0.2 * t * grain(s, y, c.seed * 97)
-        const bowl = c.face === 1 ? Math.min(1, (1 - t) / (1 - CRATER_FLOOR)) ** 2 : 1 - t ** 2.2
-        const depth = Math.min(wall, c.depth, c.depth * bowl * rough)
+        const fall = Math.min(1, (1 - t) / (1 - Math.min(tunnel, 0.99)))
+        const bowl = c.exit ? fall : fall ** 2
+        const deepest = Math.min(wall, c.exit ? c.depth : Math.max(c.depth, c.penetration ?? 0))
+        const depth = t <= tunnel ? deepest : Math.min(wall, c.depth, c.depth * bowl * rough)
         // (what it takes from the wall it shares with the others is its cone: the entry's at 45°, the exit's flatter, falling off evenly from its middle to its edge;
         // the cone breaks round the coarse aggregate, so its edge passes either side of a stone by its radius)
         const pds = ds + STONE * grain(s, y, 79), pdy = dy + STONE * grain(s, y, 83)
@@ -292,11 +300,11 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
         if (c.face === 1) {
           out = Math.max(out, depth)
           keepOut *= 1 - cone / wall
-          floorOut = Math.max(floorOut === Infinity ? 0 : floorOut, Math.min(wall, c.depth))
+          floorOut = Math.max(floorOut === Infinity ? 0 : floorOut, deepest)
         } else {
           inn = Math.max(inn, depth)
           keepIn *= 1 - cone / wall
-          floorIn = Math.max(floorIn === Infinity ? 0 : floorIn, Math.min(wall, c.depth))
+          floorIn = Math.max(floorIn === Infinity ? 0 : floorIn, deepest)
         }
       }
       // inside a block a round went through, the wall is open where the craters of its rounds meet through it: the edge is their cones' (the entry's at 45°, the
@@ -421,8 +429,10 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
       }
       return poly
     }
-    // each flake of a face: the pieces of its level joined across the edges of the triangles and round their points, and whether it is drawn as a flat
-    const LEVELS = 64
+    // each flake of a face: the pieces of its level joined across the edges of the triangles and round their points, and whether it is drawn as a flat. A
+    // piece is keyed by its triangle and its level, one key a level of either face: a face's field never passes its cuts (`flakesDown`), so a wall of any
+    // thickness has a key for every flake (64 fixed levels ran out past ~0.29 m of wall, 4.75 mm flakes, and joined flakes of two triangles)
+    const LEVELS = Math.max(...faces.map((fl) => fl.cuts.length)) + 1
     const flakeOf = faces.map((fl) => {
       const parent = new Map<number, number>()
       const find = (x: number): number => {

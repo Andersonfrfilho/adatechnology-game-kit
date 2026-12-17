@@ -86,18 +86,38 @@ describe('a tube whose wall is broken', () => {
   })
 
   it('opens the wall where a round\'s entry crater meets the scab of its exit from the bore', () => {
-    const g = tubeGeometry(THREE, TUBE, { craters: [{ angle: 0, y: 0, radius: 0.026, depth: 0.021, face: 1, seed: 0.1 }, { angle: 0, y: 0, radius: 0.047, depth: 0.03, face: -1, seed: 0.7 }] })
+    const g = tubeGeometry(THREE, TUBE, { craters: [{ angle: 0, y: 0, radius: 0.026, depth: 0.021, face: 1, seed: 0.1, caliber: 0.0076, penetration: 0.05 }, { angle: 0, y: 0, radius: 0.047, depth: 0.03, face: -1, seed: 0.7, exit: true, caliber: 0.0076 }] })
     expect(openAt(g, 0, 0)).toBe(true)
-    // the scab is wider than the crater: inside, past the crater's edge, the face of the bore is sunk
-    const inner = fromAxis(g, 0.035 / 0.13, 0)!
-    expect(inner).toBeGreaterThan(0.13 + 0.003)
+    // the scab is wider than the crater: out from the hole, the face of the bore is sunk (3 mm and more) further than the outer face is, bearing by bearing on
+    // average (each edge is ragged of its own)
+    const reach = (sunk: (x: number, y: number) => boolean): number => {
+      let sum = 0
+      for (let k = 0; k < 8; k++) {
+        const phi = (k / 8) * Math.PI * 2
+        let r = 0
+        while (r < 0.08 && sunk(Math.cos(phi) * r, Math.sin(phi) * r)) r += 0.001
+        sum += r / 8
+      }
+      return sum
+    }
+    const bore = 0.13
+    const boreSunk = (x: number, y: number): boolean => {
+      const d = fromAxis(g, x / bore, y)
+      return d === null || d > (bore * Math.cos(Math.PI / 16)) / Math.cos((((x / bore) % (Math.PI / 8)) + Math.PI / 8) % (Math.PI / 8) - Math.PI / 16) + 0.003
+    }
+    const whole = tubeGeometry(THREE, TUBE)
+    const outerSunk = (x: number, y: number): boolean => {
+      const z = firstZ(g, x, y)
+      return z === null || z < firstZ(whole, x, y)! - 0.003
+    }
+    expect(reach(boreSunk), `the scab's reach (outer face's ${(reach(outerSunk) * 100).toFixed(1)} cm)`).toBeGreaterThan(reach(outerSunk))
   })
 
   it('opens a block a charge blew out of the face as it opens a block gone with no crater: the scab of its outer face alone is no round that went through', () => {
     const r = 0.155
     const holes = [block(0, 0), block(0.05 / r, 0)]
     // the scab a charge leaves round a block blown out of the face (game-destruction-three `holeTubeMesh`: a block and a half wide, a third of the wall deep)
-    const blown = holes.map((h, i) => ({ angle: h.angle, y: 0, radius: 0.075, depth: TUBE.wall * 0.35, face: 1 as const, seed: 0.3 + i * 0.2 }))
+    const blown = holes.map((h, i) => ({ angle: h.angle, y: 0, radius: 0.075, depth: TUBE.wall * 0.35, face: 1 as const, seed: 0.3 + i * 0.2, exit: true }))
     const opened = (g: THREE.BufferGeometry): number => {
       let n = 0
       for (let a = -0.03 / r; a <= 0.08 / r; a += 0.004 / r) for (let y = -0.024; y <= 0.024; y += 0.004) if (openAt(g, a, y)) n++
@@ -108,8 +128,52 @@ describe('a tube whose wall is broken', () => {
     expect(opened(tubeGeometry(THREE, TUBE, { holes, craters: blown }))).toBeGreaterThanOrEqual(bare)
   })
 
+  /** How deep a face is sunk at the bearing `phi` and the distance `r` from a crater's middle at the angle 0 and the height 0, the mean over eight bearings at `r`. */
+  const meanSunk = (g: THREE.BufferGeometry, tube: typeof TUBE, face: 1 | -1, r: number): number => {
+    const outer = (tube.radiusTop + tube.radiusBottom) / 2
+    const base = face === 1 ? outer : outer - tube.wall
+    let sum = 0
+    for (let k = 0; k < 8; k++) {
+      const phi = (k / 8) * Math.PI * 2
+      const a = (Math.cos(phi) * r) / base, y = Math.sin(phi) * r
+      // the side's chord at that angle, as the plain wall is drawn
+      const step = (Math.PI * 2) / tube.segments
+      const chord = Math.cos(step / 2) / Math.cos((((a % step) + step) % step) - step / 2)
+      const ray = new THREE.Raycaster(new THREE.Vector3(0, y, 0), new THREE.Vector3(Math.sin(a), 0, Math.cos(a)))
+      const hits = ray.intersectObject(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), false).map((h) => Math.hypot(h.point.x, h.point.z))
+      // the bore's face is the first the look from the axis meets, the outer face the last
+      const d = face === 1 ? (hits.length ? hits[hits.length - 1]! : base - tube.wall) : (hits[0] ?? base + tube.wall)
+      sum += (face === 1 ? base * chord - d : d - base * chord) / 8
+    }
+    return sum
+  }
+
+  it('crushes a tunnel in the middle of a round\'s crater as wide as the round and as deep as it went (modified NDRC: a crater, then a tunnel)', () => {
+    // a 5 cm crater 2 cm deep, the round 3.5 cm in: in the tunnel the face is sunk as deep as the round went; a round three times wider crushes a tunnel as much wider
+    const crater = (caliber: number) => ({ angle: 0, y: 0, radius: 0.05, depth: 0.02, face: 1 as const, seed: 0.42, caliber, penetration: 0.035 })
+    const small = tubeGeometry(THREE, TUBE, { craters: [crater(0.0076)] })
+    const wide = tubeGeometry(THREE, TUBE, { craters: [crater(0.024)] })
+    // (the drawing's cells are 7 by 8 mm: a 7.62 mm tunnel lies between its points, a 24 mm one spans them)
+    expect(meanSunk(wide, TUBE, 1, 0.004), 'the tunnel of a 24 mm round, 4 mm off its axis').toBeGreaterThan(0.03)
+    expect(meanSunk(wide, TUBE, 1, 0.008), 'the tunnel of a 24 mm round, 8 mm off its axis').toBeGreaterThan(0.03)
+    expect(meanSunk(small, TUBE, 1, 0.008), 'past the 7.62 mm tunnel, 8 mm off its axis: the crater\'s cone').toBeLessThan(0.025)
+  })
+
+  it('leaves the scab of an exit as the shear plug left it: a cone cut off at the tunnel, its side straight, not a plate as deep nearly to its rim', () => {
+    // a thick wall, so its flakes (4.75 to 16 mm) step a deep scab finely: 20 cm of wall, a scab 20 cm across and 12 cm deep
+    const thick = { radiusTop: 0.6, radiusBottom: 0.6, height: 1.2, segments: 24, wall: 0.2 }
+    const scab = { angle: 0, y: 0, radius: 0.2, depth: 0.12, face: -1 as const, seed: 0.37, exit: true, caliber: 0.0076 }
+    const g = tubeGeometry(THREE, thick, { craters: [scab] })
+    const middle = meanSunk(g, thick, -1, 0.004)
+    // the straight side halves the depth halfway out (its rim ragged by a sixth either way); the plate kept four fifths of it there (1 - t^2.2)
+    const half = meanSunk(g, thick, -1, 0.1)
+    expect(middle, 'the scab at its tunnel').toBeGreaterThan(0.1)
+    expect(half / middle, `the scab halfway out, a share of its depth at the tunnel (${(half * 1000).toFixed(0)} of ${(middle * 1000).toFixed(0)} mm)`).toBeLessThan(0.65)
+    expect(half / middle).toBeGreaterThan(0.3)
+  })
+
   it('has no two faces on one plane (CLAUDE.md §13), broken or whole', () => {
-    const g = tubeGeometry(THREE, TUBE, { holes: [block(0, 0), block(0.3, 0.05)], craters: [{ angle: 0.1, y: 0.02, radius: 0.03, depth: 0.02, face: 1, seed: 0.5 }, { angle: Math.PI, y: 0, radius: 0.05, depth: 0.03, face: -1, seed: 0.2 }] })
+    const g = tubeGeometry(THREE, TUBE, { holes: [block(0, 0), block(0.3, 0.05)], craters: [{ angle: 0.1, y: 0.02, radius: 0.03, depth: 0.02, face: 1, seed: 0.5 }, { angle: Math.PI, y: 0, radius: 0.05, depth: 0.03, face: -1, seed: 0.2, exit: true }] })
     expect(coincidentFacesOf(new THREE.Mesh(g, new THREE.MeshBasicMaterial()) as never, { maxHits: Number.POSITIVE_INFINITY })).toEqual([])
     expect(triangles(g).every((t) => Number.isFinite(t.normal.x) && t.normal.lengthSq() > 0.5)).toBe(true)
   })
@@ -268,12 +332,12 @@ describe('the flakes of a sunk face', () => {
    * punched slabs). The share of its length that runs along the wall's rows or columns (within `TURN` of one) is the share a line of no preferred direction
    * has there, `4 · 2·TURN / 2π`, give or take; a flake drawn as the drawing's own cells (a staircase of pixels, a voxel look) runs along them nearly all its length.
    */
-  /** The street's rounds (five lanes 4 cm apart, three heights a centimetre apart) at the height `y`: each an entry crater in the outer face and, a hand higher, the scab of its exit from the bore. */
+  /** The street's rounds (7.62 mm, five lanes 4 cm apart, three heights a centimetre apart) at the height `y`: each an entry crater in the outer face, its tunnel through the wall, and, a hand higher, the scab of its exit from the bore (as game-destruction-three `craterTubeMesh` gives them). */
   const rounds = (y: number) => {
     const r = 0.155
     return [-2, -1, 0, 1, 2].flatMap((lane) => [0, 1, 2].flatMap((row) => [
-      { angle: (lane * 0.04) / r, y: y + row * 0.01, radius: 0.026, depth: TUBE.wall * 0.42, face: 1 as const, seed: 0.13 * (lane + 3) + 0.05 * row },
-      { angle: (lane * 0.04) / r, y: y + 0.2 + row * 0.01, radius: 0.047, depth: TUBE.wall * 0.6, face: -1 as const, seed: 0.71 * (lane + 3) + 0.03 * row },
+      { angle: (lane * 0.04) / r, y: y + row * 0.01, radius: 0.026, depth: TUBE.wall * 0.42, face: 1 as const, seed: 0.13 * (lane + 3) + 0.05 * row, caliber: 0.0076, penetration: TUBE.wall },
+      { angle: (lane * 0.04) / r, y: y + 0.2 + row * 0.01, radius: 0.047, depth: TUBE.wall * 0.6, face: -1 as const, seed: 0.71 * (lane + 3) + 0.03 * row, exit: true, caliber: 0.0076 },
     ]))
   }
 
@@ -306,16 +370,16 @@ describe('the flakes of a sunk face', () => {
   })
 
   /** The flats of a broken face: each a piece of the face sunk alike (by `depth`, below the outer face or over the bore's), with its area and its outline's length. */
-  const flatsOf = (g: THREE.BufferGeometry): Array<{ depth: number; outer: boolean; area: number; edge: number }> => {
-    const n = TUBE.segments
-    const outerAt = (y: number): number => TUBE.radiusBottom + ((TUBE.radiusTop - TUBE.radiusBottom) * (y + TUBE.height / 2)) / TUBE.height
+  const flatsOf = (g: THREE.BufferGeometry, tube: typeof TUBE = TUBE): Array<{ depth: number; outer: boolean; area: number; edge: number }> => {
+    const n = tube.segments
+    const outerAt = (y: number): number => tube.radiusBottom + ((tube.radiusTop - tube.radiusBottom) * (y + tube.height / 2)) / tube.height
     const pos = g.toNonIndexed().getAttribute('position')
     const sunk = (x: number, y: number, z: number): [number, boolean] => {
       const a = Math.atan2(x, z)
       const step = (Math.PI * 2) / n
       const chord = Math.cos(step / 2) / Math.cos((((a % step) + step) % step) - step / 2)
       const r = Math.hypot(x, z) / chord
-      return r > outerAt(y) - TUBE.wall / 2 ? [outerAt(y) - r, true] : [r - (outerAt(y) - TUBE.wall), false]
+      return r > outerAt(y) - tube.wall / 2 ? [outerAt(y) - r, true] : [r - (outerAt(y) - tube.wall), false]
     }
     const key = (i: number): string => [pos.getX(i), pos.getY(i), pos.getZ(i)].map((c) => Math.round(c * 1e6)).join(',')
     // the triangles of the flats, joined where they share an edge at the same depth
@@ -352,6 +416,17 @@ describe('the flakes of a sunk face', () => {
     }
     return [...flats.values()]
   }
+
+  it('breaks a wall of any thickness into its own flakes: a metre of wall, flakes as deep as its scab goes, no two faces on one plane (§13)', () => {
+    // a piece of a flake is keyed by its triangle and its level: 64 fixed levels ran out past ~0.29 m of the thinnest flakes (4.75 mm); now as many as the cuts
+    // (the scab a charge leaves in the face: a cone 2 m across and 80 cm deep, its side flat enough for flakes all the way down)
+    const thick = { radiusTop: 1.2, radiusBottom: 1.2, height: 3.6, segments: 24, wall: 1 }
+    const g = tubeGeometry(THREE, thick, { craters: [{ angle: 0, y: 0, radius: 1, depth: 0.8, face: 1, seed: 0.21, exit: true }] })
+    const position = g.getAttribute('position').array as ArrayLike<number>
+    expect(Array.from(position).every(Number.isFinite)).toBe(true)
+    expect(Math.max(...flatsOf(g, thick).map((f) => f.depth)), 'the deepest flat').toBeGreaterThan(0.3)
+    expect(coincidentFacesOf(new THREE.Mesh(g, new THREE.MeshBasicMaterial()) as never, { maxHits: Number.POSITIVE_INFINITY })).toEqual([])
+  }, 120000)
 
   it('breaks off flakes of many thicknesses, as the stones they tear round: the steps between its flats are not all one height (a map of contour lines)', () => {
     const flats = flatsOf(tubeGeometry(THREE, TUBE, { craters: rounds(0) }))
