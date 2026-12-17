@@ -5396,7 +5396,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * The turn (radians, its way the way the bar bends, part frame) a blast of `tnt` kg at `charge` (part frame) gives the free end of the bar of `p` through `line` that a cut
    * already parted at the end of `p` the way `sign` goes (`mouthsOf`), bare from there for `length` m back to where the concrete grips it. Past the cut the bar is held at one
    * end only, a cantilever, and nothing stretches it (no membrane force: the clamped bow, `barBowOf`, does not hold there). Rigid-plastic, the kinetic energy the impulse gives
-   * the free stretch, K = ∫½·m·V₀² ds with V₀ = 4·i/(ρ·π·d) at each point from its own distance to the charge (taken only where E_r = ½ρV₀² / (σ₀²/2E) is above
+   * the free stretch, K = ∫½·m·V₀² ds with V₀ = 4·i·sin φ/(ρ·π·d) at each point from its own distance to the charge, φ the angle between the bar and the line from the charge (only the impulse across the bar bends it) (taken only where E_r = ½ρV₀² / (σ₀²/2E) is above
    * `BAR_BOW_ENERGY_RATIO`, as for the bow), is all spent turning plastic hinges at M₀ = σ₀d³/6: the bar turns Θ = K/M₀ in all (N. Jones, Structural Impact, Cambridge
    * 1989, ch. 3: the rigid-plastic beam under an impulsive velocity; the cantilever, Parkes 1955, whose plastic hinge travels along it from the free end and leaves it curved
    * behind), away from the charge across the bar at the middle of the stretch: the bars round a member open out from the charge each its own way, a fan.
@@ -5417,12 +5417,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       return x
     }
     const n = Math.max(1, Math.ceil(length / BOW_STEP))
+    const toMouth = alongAt(along, sign)
     let energy = 0
     for (let k = 0; k < n; k++) {
-      const speed = (4 * blastImpulse(tnt, vec.distance(at(((k + 0.5) * length) / n), charge), flexure)) / (density * Math.PI * d)
+      const from = vec.sub(at(((k + 0.5) * length) / n), charge)
+      const distance = vec.length(from)
+      // only the share of the impulse across the bar bends it: the blast comes in along the line from the charge, and what runs along the bar does no bending work
+      const across = distance > 1e-9 ? vec.length(vec.madd(from, toMouth, -vec.dot(from, toMouth))) / distance : 1
+      const speed = (4 * blastImpulse(tnt, distance, flexure) * across) / (density * Math.PI * d)
       if ((density * speed * speed * elastic) / (fy * fy) >= BAR_BOW_ENERGY_RATIO) energy += (0.5 * mass * speed * speed * length) / n
     }
-    const toMouth = alongAt(along, sign)
     const away = vec.sub(at(length / 2), charge)
     const push = vec.madd(away, toMouth, -vec.dot(away, toMouth))
     const side = vec.length(push)
@@ -5445,6 +5449,39 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /**
+   * The turn (radians, at most `full`) the free end of the bar of `p` through `line` (part frame) curls to before its arc, from where the concrete grips it (`end`) the way
+   * `bend`, meets something solid: the ground (`groundHeight`) or a block of the member's concrete still cast (its cells, not bared). There the bar strikes and stops: the
+   * energy left goes into the blow, not into bending it on through (CLAUDE.md §12: nothing passes through what is there). Arcs of a growing turn are tried in steps of
+   * `CURL_STEP` / 2, each at points `BOW_STEP` / 2 apart.
+   */
+  const curlStop = (o: ObjRT, p: PartRT, line: Vec3, end: { sign: 1 | -1; grip: number; length: number }, bend: Vec3, full: number, diameter: number): number => {
+    const along = alongOf(p)
+    const gone = p.rt.chips
+    const root: Vec3 = [line[0], line[1], line[2]]
+    root[along] = end.grip
+    // the blocks still cast within the free length of where the bar leaves the concrete: the only ones its arc can reach
+    const cast = gridOf(p).filter((cell, i) => gone?.[i] !== -1 && [0, 1, 2].every((k) => Math.abs(cell.center[k]! - root[k]!) <= cell.size[k]! / 2 + end.length))
+    const { c, q } = partXf(o, p)
+    const ground = options.groundHeight ?? 0
+    const toMouth = alongAt(along, end.sign)
+    const points = Math.max(2, Math.ceil(end.length / (BOW_STEP / 2)))
+    const solid = (x: Vec3): boolean =>
+      toWorld(c, q, x)[1] < ground || cast.some((cell) => [0, 1, 2].every((k) => Math.abs(x[k]! - cell.center[k]!) < cell.size[k]! / 2 - diameter / 2))
+    const steps = Math.max(1, Math.ceil(full / (CURL_STEP / 2)))
+    let clear = 0
+    for (let k = 1; k <= steps; k++) {
+      const turn = (full * k) / steps
+      const kappa = turn / end.length
+      for (let j = 1; j <= points; j++) {
+        const s = (end.length * j) / points
+        if (solid(vec.madd(vec.madd(root, toMouth, Math.sin(kappa * s) / kappa), bend, (1 - Math.cos(kappa * s)) / kappa))) return clear
+      }
+      clear = turn
+    }
+    return full
+  }
+
+  /**
    * The free ends of the bars of `p` (`all`, part frame) as drawn: the turns the blasts left on them (`barCurl`) spread over the free stretch each has now (`freeEnds`) as
    * one arc, curvature Θ/L (the travelling hinge at M₀ leaves the stretch it crosses curved alike).
    */
@@ -5459,8 +5496,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       for (const end of freeEnds(o, p, line)) {
         let turn: Vec3 = [0, 0, 0]
         for (const c of curls) if (c.toMouth[along]! * end.sign > 0.99 && [0, 1, 2].every((k) => k === along || Math.abs(c.line[k]! - line[k]!) <= diameter)) turn = vec.add(turn, c.turn)
-        const angle = vec.length(turn)
-        if (angle > 1e-9) out.push({ line, along, grip: end.grip, sign: end.sign, length: end.length, kappa: angle / end.length, bend: vec.scale(turn, 1 / angle) })
+        const full = vec.length(turn)
+        if (!(full > 1e-9)) continue
+        const bend = vec.scale(turn, 1 / full)
+        const angle = curlStop(o, p, line, end, bend, full, diameter)
+        if (angle > 1e-9) out.push({ line, along, grip: end.grip, sign: end.sign, length: end.length, kappa: angle / end.length, bend })
       }
     }
     return out
@@ -5483,19 +5523,23 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }
       return undefined
     }
-    const move = (x: Vec3): Vec3 => {
+    const turn = (x: Vec3): Quat => {
       const hit = curlOf(x)
-      if (!hit) return bowedAt(local, x, diameter)
+      return hit ? quat.fromAxisAngle(vec.normalize(vec.cross(alongAt(hit.c.along, hit.c.sign), hit.c.bend)), hit.c.kappa * hit.s) : quat.identity()
+    }
+    const move = (x: Vec3): Vec3 => {
+      const bowed = bowedAt(local, x, diameter)
+      const hit = curlOf(x)
+      if (!hit) return bowed
       const { c, s } = hit
       const grip: Vec3 = [x[0], x[1], x[2]]
       grip[c.along] = c.grip
       const ks = c.kappa * s
-      const out = vec.add(x, vec.sub(bowedAt(local, grip, diameter), grip))
-      return vec.madd(vec.madd(out, alongAt(c.along, c.sign), Math.sin(ks) / c.kappa - s), c.bend, (1 - Math.cos(ks)) / c.kappa)
-    }
-    const turn = (x: Vec3): Quat => {
-      const hit = curlOf(x)
-      return hit ? quat.fromAxisAngle(vec.normalize(vec.cross(alongAt(hit.c.along, hit.c.sign), hit.c.bend)), hit.c.kappa * hit.s) : quat.identity()
+      const gripMoved = vec.sub(bowedAt(local, grip, diameter), grip)
+      const out = vec.add(x, gripMoved)
+      const onArc = vec.madd(vec.madd(out, alongAt(c.along, c.sign), Math.sin(ks) / c.kappa - s), c.bend, (1 - Math.cos(ks)) / c.kappa)
+      // the bow an earlier blast left on the stretch stays in it (a plastic set is kept): the arc carries it round, turned as the bar is there
+      return vec.add(onArc, rotateVec(turn(x), vec.sub(vec.sub(bowed, x), gripMoved)))
     }
     return { move, turn, curls, local }
   }

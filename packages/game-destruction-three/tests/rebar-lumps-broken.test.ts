@@ -147,7 +147,8 @@ describe('the lumps on the bars are broken pieces, not the boxes of their blocks
         const [mesh] = cages.lumpMeshes()
         const where = `${e.part}: the lump at ${lump.center.map((v) => v.toFixed(3)).join(', ')}`
         const toLump = new THREE.Matrix4().compose(new THREE.Vector3(...lump.center), new THREE.Quaternion(...lump.rotation), new THREE.Vector3(1, 1, 1)).invert()
-        const box = new THREE.Box3().setFromBufferAttribute(mesh!.geometry.getAttribute('position') as THREE.BufferAttribute).applyMatrix4(toLump)
+        // its points brought into its own frame first: the box round a turned lump, turned back, is bigger than the lump
+        const box = new THREE.Box3().setFromBufferAttribute(mesh!.geometry.clone().applyMatrix4(toLump).getAttribute('position') as THREE.BufferAttribute)
         for (const k of [0, 1, 2] as const) {
           expect(box.min.getComponent(k), `${where} is out of its blocks`).toBeGreaterThanOrEqual(-lump.size[k] / 2 - 1e-6)
           expect(box.max.getComponent(k), `${where} is out of its blocks`).toBeLessThanOrEqual(lump.size[k] / 2 + 1e-6)
