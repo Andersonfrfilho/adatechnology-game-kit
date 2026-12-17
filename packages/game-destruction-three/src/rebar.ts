@@ -1,6 +1,5 @@
 import type * as THREE_NS from 'three'
 import type { Vec3 } from '@adatechnology/game-destruction'
-import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import { hashString } from './math'
 import { lumpFaces, lumpTriangles } from './rebar-lump'
@@ -173,11 +172,15 @@ export class RebarCages {
     return [...this.lumps.values()].map((held) => held.mesh)
   }
 
-  /** The lumps of `key` leave the scene for good (CLAUDE.md §8): their solids are the cage's own; the part's concrete stays while the scene still draws with it. */
+  /**
+   * The lumps of `key` leave the scene for good (CLAUDE.md §8). `dispose()` of their geometry and not `discardObject3D`: the only resource of their own is the geometry of
+   * their solids; the material is the part's concrete from the fragments' cache (`FragmentSystem.materialFor`), which the cache keeps for the next lump or fragment.
+   */
   private dropLumps(key: string): void {
     const held = this.lumps.get(key)
     if (!held) return
-    discardObject3D(held.mesh)
+    held.mesh.removeFromParent()
+    held.mesh.geometry.dispose()
     this.lumps.delete(key)
   }
 

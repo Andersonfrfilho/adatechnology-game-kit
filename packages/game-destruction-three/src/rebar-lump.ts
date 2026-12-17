@@ -152,11 +152,15 @@ export function lumpFaces(size: Vec3, bar: readonly [Vec3, Vec3] | undefined, ra
       const d = Math.min(...face.map((p) => dot(n, p)))
       faces = clip(faces, n, clear(n, d, lo, hi))
     }
-    // the corners knocked off, each up to a grain deep
+    // the corners knocked off, each up to a grain deep, along a crack that strays from square to the corner as a face's does (no two lumps share its plane, CLAUDE.md §13)
     for (const sx of [-1, 1])
       for (const sy of [-1, 1])
         for (const sz of [-1, 1]) {
-          const n = unit([sx, sy, sz])
+          const c = unit([sx, sy, sz])
+          const turn = 2 * Math.PI * rnd()
+          const t = unit(cross(c, [Math.cos(turn), Math.sin(turn), 0.5]))
+          const slope = (rnd() * grain) / Math.max(width, grain)
+          const n = unit([c[0] + slope * t[0], c[1] + slope * t[1], c[2] + slope * t[2]])
           const pts = corners(faces)
           const top = Math.max(...pts.map((p) => dot(n, p)))
           faces = clip(faces, n, clear(n, top - rnd() * grain, lo, hi))
