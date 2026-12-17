@@ -305,6 +305,82 @@ describe('the flakes of a sunk face', () => {
     }
   })
 
+  /** The flats of a broken face: each a piece of the face sunk alike (by `depth`, below the outer face or over the bore's), with its area and its outline's length. */
+  const flatsOf = (g: THREE.BufferGeometry): Array<{ depth: number; outer: boolean; area: number; edge: number }> => {
+    const n = TUBE.segments
+    const outerAt = (y: number): number => TUBE.radiusBottom + ((TUBE.radiusTop - TUBE.radiusBottom) * (y + TUBE.height / 2)) / TUBE.height
+    const pos = g.toNonIndexed().getAttribute('position')
+    const sunk = (x: number, y: number, z: number): [number, boolean] => {
+      const a = Math.atan2(x, z)
+      const step = (Math.PI * 2) / n
+      const chord = Math.cos(step / 2) / Math.cos((((a % step) + step) % step) - step / 2)
+      const r = Math.hypot(x, z) / chord
+      return r > outerAt(y) - TUBE.wall / 2 ? [outerAt(y) - r, true] : [r - (outerAt(y) - TUBE.wall), false]
+    }
+    const key = (i: number): string => [pos.getX(i), pos.getY(i), pos.getZ(i)].map((c) => Math.round(c * 1e6)).join(',')
+    // the triangles of the flats, joined where they share an edge at the same depth
+    const parent = new Map<number, number>()
+    const find = (t: number): number => {
+      while (parent.get(t) !== t) t = parent.get(t)!
+      return t
+    }
+    const tris: Array<{ depth: number; outer: boolean; area: number; edges: string[] }> = []
+    const byEdge = new Map<string, number[]>()
+    for (let i = 0; i + 2 < pos.count; i += 3) {
+      const d = [0, 1, 2].map((k) => sunk(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k)))
+      if (Math.max(...d.map((q) => q[0])) - Math.min(...d.map((q) => q[0])) > 1e-6 || d[0]![0] < 1e-5) continue
+      const A = new THREE.Vector3().fromBufferAttribute(pos, i), B = new THREE.Vector3().fromBufferAttribute(pos, i + 1), C = new THREE.Vector3().fromBufferAttribute(pos, i + 2)
+      const area = B.clone().sub(A).cross(C.clone().sub(A)).length() / 2
+      if (area < 1e-12) continue
+      const t = tris.length
+      const edges = [0, 1, 2].map((k) => [key(i + k), key(i + ((k + 1) % 3))].sort().join('|') + `|${d[0]![0].toFixed(5)}`)
+      tris.push({ depth: d[0]![0], outer: d[0]![1], area, edges })
+      parent.set(t, t)
+      for (const e of edges) byEdge.set(e, [...(byEdge.get(e) ?? []), t])
+    }
+    for (const list of byEdge.values()) for (const t of list.slice(1)) parent.set(find(t), find(list[0]!))
+    const flats = new Map<number, { depth: number; outer: boolean; area: number; edge: number }>()
+    for (const [t, tri] of tris.entries()) {
+      const f = flats.get(find(t)) ?? { depth: tri.depth, outer: tri.outer, area: 0, edge: 0 }
+      f.area += tri.area
+      flats.set(find(t), f)
+    }
+    for (const [e, list] of byEdge) {
+      if (list.length !== 1) continue
+      const [p, q] = e.split('|').slice(0, 2).map((k) => k.split(',').map((c) => Number(c) / 1e6))
+      flats.get(find(list[0]!))!.edge += Math.hypot(p![0]! - q![0]!, p![1]! - q![1]!, p![2]! - q![2]!)
+    }
+    return [...flats.values()]
+  }
+
+  it('breaks off flakes of many thicknesses, as the stones they tear round: the steps between its flats are not all one height (a map of contour lines)', () => {
+    const flats = flatsOf(tubeGeometry(THREE, TUBE, { craters: rounds(0) }))
+    // the steps from each face down to each flat under it and from flat to flat (each depth once)
+    const steps: number[] = []
+    for (const outer of [true, false]) {
+      const depths = [...new Set(flats.filter((f) => f.outer === outer).map((f) => Math.round(f.depth * 1e5)))].sort((a, b) => a - b).map((d) => d / 1e5)
+      depths.forEach((d, i) => steps.push(d - (i === 0 ? 0 : depths[i - 1]!)))
+    }
+    expect(steps.length, 'no flats drawn').toBeGreaterThanOrEqual(4)
+    const mean = steps.reduce((a, b) => a + b, 0) / steps.length
+    const cv = Math.sqrt(steps.reduce((a, b) => a + (b - mean) ** 2, 0) / steps.length) / mean
+    // a staircase of one height has none; a flake is from 4.75 to 16 mm thick (the grading of the coarse aggregate, NBR 7211, CRE NTCRE 009/01), which spreads its
+    // thicknesses by 0.31 of their mean: the steps keep at least a third of that
+    expect(cv, `spread of the steps' heights (${steps.map((d) => (d * 1000).toFixed(1)).join(', ')} mm)`).toBeGreaterThan(0.31 / 3)
+  })
+
+  it('has no flat smaller than a flake: the least is a stone\'s face across (16 mm aggregate) and a stone\'s radius wide, round the rounds and round a breach', () => {
+    const r = 0.155
+    const breach = [-1, 0, 1].flatMap((i) => [{ angle: (i * 0.05) / r, width: 0.05, y0: -0.025, y1: 0.025 }, { angle: (i * 0.05) / r, width: 0.05, y0: 0.025, y1: 0.075 }])
+    for (const gaps of [{ craters: rounds(0) }, { holes: breach }]) {
+      const flats = flatsOf(tubeGeometry(THREE, TUBE, gaps))
+      expect(flats.length).toBeGreaterThan(0)
+      const STONE = 0.008
+      const small = flats.filter((f) => f.area < Math.PI * STONE ** 2 || (2 * f.area) / f.edge < STONE)
+      expect(small.map((f) => `${(f.area * 1e6).toFixed(0)} mm² ${((2 * f.area * 1000) / f.edge).toFixed(1)} mm wide at ${(f.depth * 1000).toFixed(1)} mm`), 'flats smaller than a flake').toEqual([])
+    }
+  })
+
   it('has the outline of each flake curved by the fracture, not stepped along the rows and columns of the drawing', () => {
     // the rounds of the houses room's street, the exits a hand higher so the two do not meet through the wall
     const craters = rounds(0)
