@@ -12,12 +12,15 @@ import { RebarCages } from '../src/rebar'
  *
  * The limit. Concrete is isotropic: the blocks are a device of the simulation, and a crack has no reason to run along them. For edges pointing every way alike, the share
  * within α of one of three axes is 3(1 − cos α) (the two caps of half-angle α round each axis, over the sphere): 1.1 % for α = 5°. A lump is a convex piece of the box of
- * its blocks, its faces broken off each side of the box and tilted from it by up to one grain over the lump's width (`COARSE_AGGREGATE`), so the edges between two faces
+ * its blocks, its faces broken off each side of the box and tilted from it by up to one grain over the lump's width (the concrete's `aggregate`), so the edges between two faces
  * of neighbouring sides lean to the box's axes; the bound is three times the share of no preferred way, 3.4 % (the lumps of these runs: 0.9 to 2.4 %). A box, the old
  * drawing, has every edge on an axis (100 %).
  */
 const ALIGNED = (5 * Math.PI) / 180
 const LIMIT = 3 * 3 * (1 - Math.cos(ALIGNED))
+
+/** The largest grain of the concrete's aggregate (`MaterialDef.aggregate`), which the renderer roughens the lumps by. */
+const GRAIN = createDestruction().materials.get('concrete')!.aggregate!
 
 const RIFLE = { energy: 0.5 * 0.0097 * 850 * 850, caliber: 7.62, penetration: { concrete: 120, steel: 5 } }
 const C4 = { energy: 345_600, radius: 18 }
@@ -67,7 +70,7 @@ const footCharges = (): Expose[] => {
 /** Each lump of `e` drawn as the renderer draws it, one cage of its own, and the feature edges of its drawing (two faces meeting at more than 1°) in the lump's own axes. */
 const drawnEdges = (e: Expose): Array<{ lump: number; dirs: THREE.Vector3[]; root: THREE.Scene }> => {
   const out: Array<{ lump: number; dirs: THREE.Vector3[]; root: THREE.Scene }> = []
-  const look = new THREE.MeshStandardMaterial()
+  const look = { material: new THREE.MeshStandardMaterial(), grain: GRAIN }
   ;(e.lumps ?? []).forEach((lump, n) => {
     const scene = new THREE.Scene()
     const cages = new RebarCages(THREE, scene)
@@ -131,7 +134,7 @@ describe('the lumps on the bars are broken pieces, not the boxes of their blocks
 
   it.each(cases)('%s: each lump is round its bar and within its blocks, and no face of one lies on another (CLAUDE.md §13)', (_name, exposes) => {
     const all = new THREE.Scene()
-    const look = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })
+    const look = { material: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), grain: GRAIN }
     for (const e of exposes) {
       // the lumps only: the bars are not drawn by this
       const drawn = new RebarCages(THREE, all)

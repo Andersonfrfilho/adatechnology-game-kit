@@ -2,13 +2,6 @@ import type { Vec3 } from '@adatechnology/game-destruction'
 
 import { createRng } from './math'
 
-/**
- * Largest grain of the coarse aggregate of structural concrete, metres: gravel no. 1 (brita 1), 19 mm (NBR 7211 table 6; NBR 6118 7.4.7.6 sizes the cover by it). A crack
- * in concrete runs round the grains it meets, not through them, so a broken face strays from a plane by about one grain: that is how deep and how steep the faces of a
- * lump are drawn.
- */
-export const COARSE_AGGREGATE = 0.019
-
 type Face = Vec3[]
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -80,7 +73,7 @@ const corners = (faces: readonly Face[]): Vec3[] => faces.flat()
 
 /**
  * A lump of concrete broken out of a member that still grips its bar, as the faces of its solid in its own frame (metres, round its middle; the box `size` it fills is the
- * block, or the blocks in a row, the world says it is). Concrete breaks round its coarse aggregate (`COARSE_AGGREGATE`), so no face of the lump is the cut face of a block:
+ * block, or the blocks in a row, the world says it is). Concrete breaks round its coarse aggregate (`grain`, the largest grain of the material, `MaterialDef.aggregate`), so no face of the lump is the cut face of a block:
  * - along its bar it is broken across into pieces about as long as they are wide (a fragment of a brittle solid is, on average, a box with six faces: Domokos et al.,
  *   PNAS 117, 2020), across cracks that stray from square to the bar by up to one grain over the width of the lump;
  * - each face of the box is broken off along a crack through its deepest corner that strays from the face by up to one grain over its width (never deeper than half the
@@ -89,10 +82,9 @@ const corners = (faces: readonly Face[]): Vec3[] => faces.flat()
  * The cracks never cut into the bar where the lump grips it (`bar`, in the lump's frame, `radius` the bar's): over the lump's length but the grain at each end, the bar is
  * inside it. `seed` picks the cracks: the same block gives the same lump.
  */
-export function lumpFaces(size: Vec3, bar: readonly [Vec3, Vec3] | undefined, radius: number, seed: number): Face[] {
+export function lumpFaces(size: Vec3, bar: readonly [Vec3, Vec3] | undefined, radius: number, seed: number, grain: number): Face[] {
   const rnd = createRng(seed)
   const e: Vec3 = [size[0] / 2, size[1] / 2, size[2] / 2]
-  const grain = COARSE_AGGREGATE
   // along the bar (the axis it runs most along), or the lump's longest axis
   const raw = bar ? sub(bar[1], bar[0]) : axis(size.indexOf(Math.max(...size)))
   const k = [0, 1, 2].reduce((best, i) => (Math.abs(raw[i]!) > Math.abs(raw[best]!) ? i : best), 0)

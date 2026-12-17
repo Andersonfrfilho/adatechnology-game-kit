@@ -528,6 +528,7 @@
   },
   {
     "id": "concrete",
+    "aggregate": 0.019,
     "density": 2300,
     "hpPerKg": 14,
     "penetration": 18,
@@ -1216,6 +1217,7 @@
   },
   {
     "id": "mortar",
+    "aggregate": 0.0048,
     "density": 1900,
     "hpPerKg": 10,
     "penetration": 12,

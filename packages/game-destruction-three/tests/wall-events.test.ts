@@ -288,6 +288,12 @@ describe('exposed rebar', () => {
     }
     // in the colour of the wall's concrete, not the steel's
     expect((drawn[0]!.material as THREE.MeshLambertMaterial).color.getHex()).not.toBe(0x74665c)
+    // the broken solid on the bar, in the lump's own frame (it is not turned): what comes down must be this piece, not another shape (CLAUDE.md §17)
+    const vertices = (g: THREE.BufferGeometry, m: THREE.Matrix4): string[] => {
+      const pos = g.getAttribute('position')
+      return Array.from({ length: pos.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(m).toArray().map((x) => (Math.abs(x) < 5e-5 ? 0 : x).toFixed(4)).join(',')).sort()
+    }
+    const held = vertices(drawn[0]!.geometry, drawn[0]!.matrixWorld.clone().premultiply(new THREE.Matrix4().makeTranslation(-lumps[0]!.center[0], -lumps[0]!.center[1], -lumps[0]!.center[2])))
     world.emit({ type: 'expose', object: 'o1', part: 'wall', bars: [] })
     for (let t = 0; t < 30; t += 1 / 60) renderer.update(1 / 60)
     const left: THREE.Object3D[] = []
@@ -297,6 +303,8 @@ describe('exposed rebar', () => {
     scene.traverse((c) => { if (c instanceof THREE.Mesh && c.name === 'fragment' && kitOriginOf(c)?.id === 'concrete') fallen.push(c) })
     expect(fallen).toHaveLength(1)
     expect(fallen[0]!.position.y).toBeLessThan(0.1)
+    // the same faces it had on the bar, in its own frame (scaled as the fragment is): one solid, built once (`lumpFaces`), on the bar and on the ground
+    expect(vertices(fallen[0]!.geometry, new THREE.Matrix4().makeScale(...fallen[0]!.scale.toArray()))).toEqual(held)
   })
 
   it('the bars of a part that comes down with its piece go with it', () => {

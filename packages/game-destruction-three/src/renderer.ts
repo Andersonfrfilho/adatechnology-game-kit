@@ -46,6 +46,7 @@ import type { PieceSweepHit } from './pieces'
 import { KIT_RULE } from './kit-energy'
 import type { KitRuleTally } from './kit-energy'
 import { RebarCages } from './rebar'
+import type { LumpLook } from './rebar'
 import { HingeBars } from './hinge-bars'
 import { partHintOf, specFrameInverse } from './spec'
 import { surfaceOf } from './friction'
@@ -3259,7 +3260,7 @@ class Renderer implements DestructionRenderer {
     if (lumps.length > 0) {
       const pv = this.partVis(objectId, partId)
       const def = pv ? this.world.materials.get(pv.material) : undefined
-      const look = this.lumpLook(objectId, partId)
+      const look = this.lumpLook(objectId, partId).material
       const rnd = createRng(hashString(`${objectId}|${partId}|lumps`))
       lumps.forEach((lump, i) => {
         // a lump rolls off the bar as fast as it slides sideways (up to 0.2 m/s) over its radius: a small one turns quicker than a big one
@@ -3270,7 +3271,8 @@ class Renderer implements DestructionRenderer {
           angularVelocity: [((rnd() - 0.5) * 0.4) / radius, ((rnd() - 0.5) * 0.4) / radius, ((rnd() - 0.5) * 0.4) / radius],
           mass: (def?.density ?? CONCRETE_DENSITY) * lump.size[0] * lump.size[1] * lump.size[2],
         }
-        this.fragments.spawn(fragment, look, objectId, this.maxFragments, true)
+        // the lump falls as the broken piece it was on the bar (`RebarLump.solid`), not as a shape picked again for a fragment (CLAUDE.md §17)
+        this.fragments.spawn(fragment, look, objectId, this.maxFragments, true, lump.solid)
       })
     }
     if (bars.length === 0) return
@@ -3288,11 +3290,11 @@ class Renderer implements DestructionRenderer {
     })
   }
 
-  /** How the lumps of a part's concrete its bars still grip are drawn: the part's own colour, as its fragments are. */
-  private lumpLook(objectId: string, partId: string): THREE_NS.Material {
+  /** How the lumps of a part's concrete its bars still grip are drawn: the part's own colour, as its fragments are, and broken round the grain of its aggregate. */
+  private lumpLook(objectId: string, partId: string): LumpLook {
     const pv = this.partVis(objectId, partId)
     const def = pv ? this.world.materials.get(pv.material) : undefined
-    return this.fragments.materialFor(pv?.material ?? 'concrete', (pv ? this.partColor(pv, def) : null) ?? fallbackColor(def), false)
+    return { material: this.fragments.materialFor(pv?.material ?? 'concrete', (pv ? this.partColor(pv, def) : null) ?? fallbackColor(def), false), grain: def?.aggregate ?? 0 }
   }
 
   /**

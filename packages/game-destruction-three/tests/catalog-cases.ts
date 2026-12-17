@@ -2,6 +2,7 @@ import * as THREE from 'three'
 
 import { FragmentSystem } from '../src/fragments'
 import type { FragmentSystemOptions } from '../src/fragments'
+import { drawCages, pillarCut, poleShot } from './rebar-cage-scenes'
 
 /**
  * Debris as it lies after a break: a dozen fragments of each shape and material falling on the same spot of a solid floor and settling,
@@ -30,4 +31,9 @@ function settle(shape: (typeof SHAPES)[number], material: (typeof MATERIALS)[num
   return scene
 }
 
-export const cases: Case[] = SHAPES.flatMap((shape) => MATERIALS.map((material): Case => [`${shape}/${material[0]}`, () => settle(shape, material)]))
+export const cases: Case[] = [
+  ...SHAPES.flatMap((shape) => MATERIALS.map((material): Case => [`${shape}/${material[0]}`, () => settle(shape, material)])),
+  // the bare cages of reinforced members as drawn (`RebarCages`): their bars and the lumps of concrete the bars grip (`lumpFaces`)
+  ['rebar-cage/pillar-cut', () => drawCages(pillarCut(7))],
+  ['rebar-cage/pole-shot', () => drawCages(poleShot())],
+]

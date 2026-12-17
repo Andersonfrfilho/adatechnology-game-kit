@@ -21,12 +21,23 @@ export interface RebarLump {
   readonly rotation: readonly [number, number, number, number]
   readonly block?: number
   readonly bar?: readonly [Vec3, Vec3]
+  /**
+   * The broken solid of the lump as triangles (flat positions, metres, in its own frame round `center`), given back by `takeLumps`: the lump that comes down with its
+   * cage is drawn with the faces it had on the bar, never built again another way (CLAUDE.md §17).
+   */
+  readonly solid?: readonly number[]
+}
+
+/** How the lumps of a part are drawn: the part's concrete (`material`) and the largest grain of its aggregate (`MaterialDef.aggregate`), metres, that roughens their faces. */
+export interface LumpLook {
+  readonly material: THREE_NS.Material
+  readonly grain: number
 }
 
 /** The lumps of one cage: one mesh of their broken solids, and where each lump's frame is in the mesh (to give them back where they are, `takeLumps`). */
 interface HeldLumps {
   readonly mesh: THREE_NS.Mesh
-  readonly frames: ReadonlyArray<{ readonly matrix: THREE_NS.Matrix4; readonly size: Vec3 }>
+  readonly frames: ReadonlyArray<{ readonly matrix: THREE_NS.Matrix4; readonly size: Vec3; readonly solid: readonly number[] }>
 }
 
 /**
@@ -77,7 +88,7 @@ export class RebarCages {
    * by default), so it goes where the part goes: a beam that comes down takes its bare bars with it.
    */
   // `lumps` (with the `look` of the part's concrete): the blocks its bars still grip, drawn with them
-  set(key: string, bars: ReadonlyArray<readonly [Vec3, Vec3]>, holder?: THREE_NS.Object3D, lumps: readonly RebarLump[] = [], look?: THREE_NS.Material): void {
+  set(key: string, bars: ReadonlyArray<readonly [Vec3, Vec3]>, holder?: THREE_NS.Object3D, lumps: readonly RebarLump[] = [], look?: LumpLook): void {
     this.remove(key)
     if (bars.length === 0) return
     const parent = holder ?? this.scene
@@ -101,7 +112,7 @@ export class RebarCages {
     // the part the lumps are of (`object|part`): a lump keeps its faces when its part goes over to an object of its own
     const part = key.slice(key.indexOf('|') + 1)
     const positions: number[] = []
-    const frames: Array<{ matrix: THREE_NS.Matrix4; size: Vec3 }> = []
+    const frames: Array<{ matrix: THREE_NS.Matrix4; size: Vec3; solid: number[] }> = []
     const p = new this.THREE.Vector3()
     lumps.forEach((lump, i) => {
       this.mid.set(lump.center[0], lump.center[1], lump.center[2])
@@ -109,15 +120,15 @@ export class RebarCages {
       const frame = new this.THREE.Matrix4().compose(this.mid, this.q, this.scale.set(1, 1, 1))
       const toLump = frame.clone().invert()
       const bar = lump.bar?.map((end) => p.set(end[0], end[1], end[2]).applyMatrix4(toLump).toArray() as Vec3) as [Vec3, Vec3] | undefined
-      const solid = lumpTriangles(lumpFaces(lump.size, bar, this.radius, hashString(`${part}|lump|${lump.block ?? i}`)))
+      const solid = lumpTriangles(lumpFaces(lump.size, bar, this.radius, hashString(`${part}|lump|${lump.block ?? i}`), look.grain))
       frame.premultiply(toParent)
       for (let v = 0; v < solid.length; v += 3) positions.push(...p.set(solid[v]!, solid[v + 1]!, solid[v + 2]!).applyMatrix4(frame).toArray())
-      frames.push({ matrix: frame, size: [...lump.size] })
+      frames.push({ matrix: frame, size: [...lump.size], solid })
     })
     const geometry = new this.THREE.BufferGeometry()
     geometry.setAttribute('position', new this.THREE.Float32BufferAttribute(positions, 3))
     geometry.computeVertexNormals()
-    const held = new this.THREE.Mesh(geometry, look)
+    const held = new this.THREE.Mesh(geometry, look.material)
     held.castShadow = true
     held.name = 'rebar-lumps'
     parent.add(held)
@@ -154,14 +165,18 @@ export class RebarCages {
     return bars
   }
 
-  /** Takes the lumps on the cage of `key` away (with `take`, before it) and gives them where they are in the world now: centre, turn and size. */
+  /** Takes the lumps on the cage of `key` away (with `take`, before it) and gives them where they are in the world now: centre, turn and size, and the solid each was drawn with. */
   takeLumps(key: string): RebarLump[] {
     const held = this.lumps.get(key)
     if (!held) return []
     held.mesh.updateWorldMatrix(true, false)
-    const out: RebarLump[] = held.frames.map(({ matrix, size }) => {
+    const out: RebarLump[] = held.frames.map(({ matrix, size, solid }) => {
       this.m.copy(matrix).premultiply(held.mesh.matrixWorld).decompose(this.mid, this.q, this.scale)
-      return { center: [this.mid.x, this.mid.y, this.mid.z], rotation: [this.q.x, this.q.y, this.q.z, this.q.w], size: [size[0] * this.scale.x, size[1] * this.scale.y, size[2] * this.scale.z] }
+      const scale: Vec3 = [this.scale.x, this.scale.y, this.scale.z]
+      return {
+        center: [this.mid.x, this.mid.y, this.mid.z], rotation: [this.q.x, this.q.y, this.q.z, this.q.w], size: [size[0] * scale[0], size[1] * scale[1], size[2] * scale[2]],
+        solid: solid.map((x, n) => x * scale[n % 3]!),
+      }
     })
     this.dropLumps(key)
     return out

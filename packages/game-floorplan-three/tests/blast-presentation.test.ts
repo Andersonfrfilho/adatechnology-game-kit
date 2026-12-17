@@ -76,7 +76,9 @@ const BLAST_RADIUS = 6
 // are one lump, so the bared bars of the blast carry fewer, longer lumps (PR #921)
 // And again when each lump came to name its block and the bar it grips (`expose` lumps `block`, `bar`), drawn as a broken piece round it, and the block a blow
 // strikes square on to be driven the way the blow came (`grippedByBars`)
-const RECORDED_BLAST_OUTCOME = '7de89588a3c6232acb53a3c8bfdf1278d8490a6d'
+// And again when every stretch of bared steel came to be drawn once (`mergeBars`: a bar in a knocked-out block, a bared box and the opening is one piece), the
+// blocks on a bar joined along that bar's own axis, and the way of the blow left out again (no blow strikes a block's middle)
+const RECORDED_BLAST_OUTCOME = '0bd82a80c37dd0cc1d70092369519d7c78df74cc'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

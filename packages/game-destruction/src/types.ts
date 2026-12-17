@@ -212,6 +212,13 @@ export interface MaterialDef {
   /** Fragment size range in metres (default `[0.04, 0.2]`). */
   fragmentSize?: [number, number]
   /**
+   * Largest grain of the aggregate the material is made with, metres: structural concrete is cast with gravel no. 1 (brita 1), 19 mm (NBR 7211 table 6; NBR 6118
+   * 7.4.7.6 sizes the cover by it), mortar with sand up to 4.8 mm (NBR 7211 table 2). A crack runs round the grains it meets, not through them, so a broken face of
+   * the material strays from a plane by about one grain: a renderer draws the lumps of it a bar still grips that rough. Omit for a material with no grain (it breaks
+   * along planes).
+   */
+  aggregate?: number
+  /**
    * How a wood-based material comes apart when it breaks and where a blow tears it (see `SplitForm`); the renderer draws its splinters, sheets and lumps
    * by it. Omit for a material that is not made of wood fibre.
    */
