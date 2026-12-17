@@ -24,6 +24,15 @@ export const obstacleBoxesOf = (obstacle: pure.Obstacle, front: number): readonl
   return [solid, { x: -(obstacle.width / 2 + POST / 2), y: 0, z, w: POST, h: base + obstacle.height, d: obstacle.depth }]
 }
 
+/** How far ahead of a body at rest the obstacle stands when no move places it (no move, or a body the move is not for): clear of the toes of every body of the grid. */
+const REST_FRONT = 0.6
+/** Where the obstacle's front face is drawn for this body: where its move places it, or `REST_FRONT` when the move is refused (a refused move places nothing, and the box would stand on the body's feet). */
+export const drawnFrontOf = (skeleton: pure.Skeleton, preset: pure.ObstaclePreset): number => {
+  if (!preset.obstacle || !preset.move) return REST_FRONT
+  const move = pure.obstacleMoveOf(skeleton, preset.move, preset.obstacle)
+  return move.verdict.ok ? move.front : REST_FRONT
+}
+
 /** The obstacle of the area: which one is picked, the group that draws it, and the move it gives the body on the stage. */
 export type ObstacleStage = {
   readonly presetId: string
@@ -79,7 +88,7 @@ export const createObstacleStage = (drawer: MannequinObstacles, locale: 'en' | '
     build(THREE, scene, skeleton, z, yaw) {
       this.clear(scene)
       if (!preset.obstacle) return
-      const front = preset.move ? pure.obstacleMoveOf(skeleton, preset.move, preset.obstacle).front : 0.6
+      const front = drawnFrontOf(skeleton, preset)
       const made = new THREE.Group()
       made.name = `obstacle_${preset.id}`
       for (const box of obstacleBoxesOf(preset.obstacle, front)) {

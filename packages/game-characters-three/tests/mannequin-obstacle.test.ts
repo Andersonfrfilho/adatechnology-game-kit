@@ -3,7 +3,7 @@ import { createTestRoom } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { OBSTACLE_MOVE_ID, obstacleBoxesOf } from '../src/test-area/mannequin-obstacle'
+import { OBSTACLE_MOVE_ID, drawnFrontOf, obstacleBoxesOf } from '../src/test-area/mannequin-obstacle'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
@@ -110,5 +110,20 @@ describe('the obstacle of the mannequin area', () => {
     // the post stands beside the lintel, not in it: no two boxes share a face plane over the same area
     expect(Math.abs(boxes[1]!.x) - boxes[1]!.w / 2).toBeGreaterThanOrEqual(beam.width / 2)
     expect(obstacleBoxesOf(pure.OBSTACLE_PRESETS.find((entry) => entry.id === 'low_box')!.obstacle!, 0.3)).toHaveLength(1)
+  })
+
+  it('draws the obstacle ahead of a body the move is refused to, never on its feet', () => {
+    const child = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.17, sex: 'male', age: 6 }))
+    const lowBox = pure.OBSTACLE_PRESETS.find((entry) => entry.id === 'low_box')!
+    expect(pure.obstacleMoveOf(child, 'step_over', lowBox.obstacle!).verdict.ok).toBe(false)
+    expect(drawnFrontOf(child, lowBox)).toBeCloseTo(0.6, 9)
+  })
+
+  it.each([['low_box', 'Step over'], ['parapet', 'Vault'], ['ledge', 'Climb onto'], ['beam', 'Crouch under']] as const)('lists the move the %s allows with the locomotion, by its name', (id, name) => {
+    const { room, module } = open(drawer)
+    module.setObstacle(id)
+    const sequence = room.bench()!.controls().find((entry) => entry.id === 'sequence')!
+    const options = (sequence as { readonly options?: readonly { readonly id: string; readonly name: string }[] }).options ?? []
+    expect(options.find((option) => option.id === OBSTACLE_MOVE_ID)?.name).toBe(name)
   })
 })
