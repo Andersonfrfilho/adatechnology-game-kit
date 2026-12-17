@@ -105,7 +105,10 @@ describe('a cast member cut through breaks along a ragged face', () => {
         // the blocks a bar runs through came out of the concrete (the bar is bare there) but hang on the bar: one lump drawn on a drawn bar for each
         const held = past.filter(pierced)
         expect(held.length, `seed ${seed}: no block past the band was on a bar`).toBeGreaterThan(0)
-        expect(lumps.length, `seed ${seed}: the blocks on the bars are not drawn on them`).toBe(held.length)
+        expect(lumps.length, `seed ${seed}: the blocks on the bars are not drawn on them`).toBeGreaterThanOrEqual(held.length)
+        // and the bars bared across the band the rounds cut keep lumps too: a round strips the block it hits, not the blocks a bar runs through a few centimetres off
+        // its crater (the bond holds them against what the blow throws them with, `grippedByBars`); the old world left the bars clean there
+        expect(lumps.filter(({ lump }) => Math.abs(lump.center[1] - Y) <= 0.05 + 1e-6).length, `seed ${seed}: the bars across the cut band are clean`).toBeGreaterThan(0)
         for (const { lump, drawn } of [...lumps, ...drawnAll]) {
           const inside = (x: readonly number[]) => [0, 1, 2].every((k) => Math.abs(x[k]! - lump.center[k]!) <= lump.size[k]! / 2 + 1e-6)
           // a bar drawn through the lump: some point of a drawn bar inside its box (the part is not turned: its axes are the world's)

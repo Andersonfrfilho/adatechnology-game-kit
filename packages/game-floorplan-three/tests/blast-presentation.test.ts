@@ -70,9 +70,9 @@ const BLAST_RADIUS = 6
 // Recorded again when a cut through a member came to break along the 45° crack (`CUT_CRACK_REACH`), to part the member in two at the cut (`partAtCut`, the band it
 // opened with the side that stands) and the bars a charge bares and does not cut to bow and buckle sooner (`barBowOf`, Perry-Robertson): game-destruction, PR #917
 // And again when the stretch of a pillar over a cut came to hang from its bond beam without bearing it, and the crack of a cut to stay its face (PR #917)
-// And again when the wave came to strike a member (pillar, beam) from where the charge lies round its axis, not along the one axis its section is least in
-// (game-destruction `awayFromCharge`, PR #914): the house's pillars and beams take the blast from the charge's side; without that block the old hash comes back
-const RECORDED_BLAST_OUTCOME = '88209d390e1c259f7c74628fea7f7f961e50423f'
+// And again when the crack of a cut came to start where the concrete starts again past a breach (`breakRagged`, PR #921): the crack of wall_column_0_0.cut1 starts
+// two rows further, draws another count from the world's stream, and the rest of the blast is drawn from there
+const RECORDED_BLAST_OUTCOME = '214e5e1ff5de60114d6905a00055a3b3dc158e0d'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
