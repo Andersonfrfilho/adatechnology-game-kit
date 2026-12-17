@@ -74,7 +74,9 @@ const BLAST_RADIUS = 6
 // two rows further, draws another count from the world's stream, and the rest of the blast is drawn from there
 // And again when the blocks a bar grips came to be drawn by the piece of concrete they are part of (`clingingPiece`): neighbours on one bar the blow did not crack apart
 // are one lump, so the bared bars of the blast carry fewer, longer lumps (PR #921)
-const RECORDED_BLAST_OUTCOME = '68f1f321bbde4a9641fdfa0cd1dd94579cffbecc'
+// And again when each lump came to name its block and the bar it grips (`expose` lumps `block`, `bar`), drawn as a broken piece round it, and the block a blow
+// strikes square on to be driven the way the blow came (`grippedByBars`)
+const RECORDED_BLAST_OUTCOME = '7de89588a3c6232acb53a3c8bfdf1278d8490a6d'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

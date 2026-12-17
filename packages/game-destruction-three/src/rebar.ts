@@ -1,5 +1,9 @@
 import type * as THREE_NS from 'three'
 import type { Vec3 } from '@adatechnology/game-destruction'
+import { discardObject3D } from '@adatechnology/game-shapes-three'
+
+import { hashString } from './math'
+import { lumpFaces, lumpTriangles } from './rebar-lump'
 
 /** A bar of a cage, in world space. */
 export interface RebarBar {
@@ -8,21 +12,31 @@ export interface RebarBar {
   readonly length: number
 }
 
-/** A lump of concrete a bar still grips (`expose` lumps), in world space: its middle, its size in its own axes and its turn. */
+/**
+ * A lump of concrete a bar still grips (`expose` lumps), in world space: its middle, its size in its own axes and its turn; `block` the block of the part it is known by
+ * and `bar` the piece of bar it grips (world space), which its broken faces are drawn round (`lumpFaces`).
+ */
 export interface RebarLump {
   readonly center: Vec3
   readonly size: Vec3
   readonly rotation: readonly [number, number, number, number]
+  readonly block?: number
+  readonly bar?: readonly [Vec3, Vec3]
+}
+
+/** The lumps of one cage: one mesh of their broken solids, and where each lump's frame is in the mesh (to give them back where they are, `takeLumps`). */
+interface HeldLumps {
+  readonly mesh: THREE_NS.Mesh
+  readonly frames: ReadonlyArray<{ readonly matrix: THREE_NS.Matrix4; readonly size: Vec3 }>
 }
 
 /**
- * Bare rebar of reinforced parts: one instanced cylinder mesh per part, replaced whenever the part exposes more (or less) of its cage, and one instanced box mesh of the
- * lumps of concrete its bars still grip, which goes where the cage goes.
+ * Bare rebar of reinforced parts: one instanced cylinder mesh per part, replaced whenever the part exposes more (or less) of its cage, and one mesh of the lumps of
+ * concrete its bars still grip, each a broken piece round its bar (`lumpFaces`), which goes where the cage goes.
  */
 export class RebarCages {
   private readonly cages = new Map<string, THREE_NS.InstancedMesh>()
-  private readonly lumps = new Map<string, THREE_NS.InstancedMesh>()
-  private readonly box: THREE_NS.BoxGeometry
+  private readonly lumps = new Map<string, HeldLumps>()
   private readonly geometry: THREE_NS.CylinderGeometry
   private readonly material: THREE_NS.MeshStandardMaterial
   private readonly up: THREE_NS.Vector3
@@ -38,7 +52,6 @@ export class RebarCages {
     private readonly radius = 0.004,
   ) {
     this.geometry = new THREE.CylinderGeometry(radius, radius, 1, 6)
-    this.box = new THREE.BoxGeometry(1, 1, 1)
     this.material = new THREE.MeshStandardMaterial({ color: 0x74665c, roughness: 0.55, metalness: 0.6 })
     this.up = new THREE.Vector3(0, 1, 0)
     this.dir = new THREE.Vector3()
@@ -86,18 +99,30 @@ export class RebarCages {
     parent.add(mesh)
     this.cages.set(key, mesh)
     if (lumps.length === 0 || !look) return
-    const held = new this.THREE.InstancedMesh(this.box, look, lumps.length)
+    // the part the lumps are of (`object|part`): a lump keeps its faces when its part goes over to an object of its own
+    const part = key.slice(key.indexOf('|') + 1)
+    const positions: number[] = []
+    const frames: Array<{ matrix: THREE_NS.Matrix4; size: Vec3 }> = []
+    const p = new this.THREE.Vector3()
     lumps.forEach((lump, i) => {
       this.mid.set(lump.center[0], lump.center[1], lump.center[2])
       this.q.set(lump.rotation[0], lump.rotation[1], lump.rotation[2], lump.rotation[3])
-      this.m.compose(this.mid, this.q, this.scale.set(lump.size[0], lump.size[1], lump.size[2])).premultiply(toParent)
-      held.setMatrixAt(i, this.m)
+      const frame = new this.THREE.Matrix4().compose(this.mid, this.q, this.scale.set(1, 1, 1))
+      const toLump = frame.clone().invert()
+      const bar = lump.bar?.map((end) => p.set(end[0], end[1], end[2]).applyMatrix4(toLump).toArray() as Vec3) as [Vec3, Vec3] | undefined
+      const solid = lumpTriangles(lumpFaces(lump.size, bar, this.radius, hashString(`${part}|lump|${lump.block ?? i}`)))
+      frame.premultiply(toParent)
+      for (let v = 0; v < solid.length; v += 3) positions.push(...p.set(solid[v]!, solid[v + 1]!, solid[v + 2]!).applyMatrix4(frame).toArray())
+      frames.push({ matrix: frame, size: [...lump.size] })
     })
-    held.instanceMatrix.needsUpdate = true
+    const geometry = new this.THREE.BufferGeometry()
+    geometry.setAttribute('position', new this.THREE.Float32BufferAttribute(positions, 3))
+    geometry.computeVertexNormals()
+    const held = new this.THREE.Mesh(geometry, look)
     held.castShadow = true
     held.name = 'rebar-lumps'
     parent.add(held)
-    this.lumps.set(key, held)
+    this.lumps.set(key, { mesh: held, frames })
   }
 
   /** The cage of `from` now belongs to `to` (a part that left its object for one of its own) and hangs from `holder`, where it is in the world now. */
@@ -111,7 +136,7 @@ export class RebarCages {
     holder.attach(mesh)
     this.cages.set(to, mesh)
     if (!held) return
-    holder.attach(held)
+    holder.attach(held.mesh)
     this.lumps.set(to, held)
   }
 
@@ -134,22 +159,26 @@ export class RebarCages {
   takeLumps(key: string): RebarLump[] {
     const held = this.lumps.get(key)
     if (!held) return []
-    held.updateWorldMatrix(true, false)
-    const out: RebarLump[] = []
-    for (let i = 0; i < held.count; i++) {
-      held.getMatrixAt(i, this.m)
-      this.m.premultiply(held.matrixWorld).decompose(this.mid, this.q, this.scale)
-      out.push({ center: [this.mid.x, this.mid.y, this.mid.z], rotation: [this.q.x, this.q.y, this.q.z, this.q.w], size: [this.scale.x, this.scale.y, this.scale.z] })
-    }
-    held.removeFromParent()
-    held.dispose()
-    this.lumps.delete(key)
+    held.mesh.updateWorldMatrix(true, false)
+    const out: RebarLump[] = held.frames.map(({ matrix, size }) => {
+      this.m.copy(matrix).premultiply(held.mesh.matrixWorld).decompose(this.mid, this.q, this.scale)
+      return { center: [this.mid.x, this.mid.y, this.mid.z], rotation: [this.q.x, this.q.y, this.q.z, this.q.w], size: [size[0] * this.scale.x, size[1] * this.scale.y, size[2] * this.scale.z] }
+    })
+    this.dropLumps(key)
     return out
   }
 
   /** Meshes of the lumps of concrete drawn on the cages (tests). */
-  lumpMeshes(): THREE_NS.InstancedMesh[] {
-    return [...this.lumps.values()]
+  lumpMeshes(): THREE_NS.Mesh[] {
+    return [...this.lumps.values()].map((held) => held.mesh)
+  }
+
+  /** The lumps of `key` leave the scene for good (CLAUDE.md §8): their solids are the cage's own; the part's concrete stays while the scene still draws with it. */
+  private dropLumps(key: string): void {
+    const held = this.lumps.get(key)
+    if (!held) return
+    discardObject3D(held.mesh)
+    this.lumps.delete(key)
   }
 
   /** Radius of the bars drawn, metres. */
@@ -158,12 +187,7 @@ export class RebarCages {
   }
 
   remove(key: string): void {
-    const held = this.lumps.get(key)
-    if (held) {
-      held.removeFromParent()
-      held.dispose()
-      this.lumps.delete(key)
-    }
+    this.dropLumps(key)
     const mesh = this.cages.get(key)
     if (!mesh) return
     mesh.removeFromParent()
@@ -183,7 +207,6 @@ export class RebarCages {
   dispose(): void {
     this.clear()
     this.geometry.dispose()
-    this.box.dispose()
     this.material.dispose()
   }
 }

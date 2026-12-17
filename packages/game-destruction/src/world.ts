@@ -5127,7 +5127,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     let bars = straight
     // the lumps on the bars go where the bars are drawn: bowed by the charge, and bent by the overload as each piece of bar is (`bendBar`)
     const { c, q } = partXf(o, p)
-    const lumps = clingingLumps(p, all, r.diameter, bend).map((l) => ({ center: toWorld(c, q, l.center), size: l.size, rotation: q }))
+    const lumps = clingingLumps(p, all, r.diameter, bend).map((l) => ({ center: toWorld(c, q, l.center), size: l.size, rotation: q, block: l.index, bar: [toWorld(c, q, l.bar[0]), toWorld(c, q, l.bar[1])] as [Vec3, Vec3] }))
     if (bow > 0) bars = bars.flatMap((bar, i) => bendBar(bar, p.thin, bow * BAR_BOW, i))
     // a member's stirrups show where its concrete went, around the bars they hold
     const stirrups = memberStirrups(p.dims, undefined, p.spec.structure?.role, ringOf(p))
@@ -5184,9 +5184,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * is narrowed across the bar to what lies between the bar and the wall's faces, so it never stands out of the round. A block whose bar is gone (cut above
    * `cutThrough`) went with it: it is not drawn. The blocks of one piece (`clingingPiece`) next to each other on the same bar are one lump, the box round them all, where the
    * bar holds them alike (a bar bent or bowed between two of them cracked the concrete there: the concrete takes no strain the steel's bend asks of it) and on the
-   * same side of `apart` (a cut through the piece).
+   * same side of `apart` (a cut through the piece). `bar` is the piece of the bar it grips, moved as the lump is, from end to end of the lump's blocks: a renderer draws the
+   * lump's broken faces round it.
    */
-  const clingingLumps = (p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number, bend?: (x: Vec3) => Vec3, apart?: (index: number) => boolean): Array<{ index: number; cells: number[]; center: Vec3; size: Vec3 }> => {
+  const clingingLumps = (p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number, bend?: (x: Vec3) => Vec3, apart?: (index: number) => boolean): Array<{ index: number; cells: number[]; center: Vec3; size: Vec3; bar: [Vec3, Vec3] }> => {
     const clinging = p.rt.clinging
     if (!clinging?.length) return []
     const pieces = p.rt.clingingPiece ?? []
@@ -5194,7 +5195,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const along = alongOf(p)
     const ring = ringOf(p)
     const local = localBows(p)
-    const out: Array<{ index: number; center: Vec3; size: Vec3; bar: number; piece: number; shift: Vec3 }> = []
+    const out: Array<{ index: number; center: Vec3; size: Vec3; bar: number; piece: number; shift: Vec3; on: [Vec3, Vec3] }> = []
     for (const [n, index] of clinging.entries()) {
       const cell = grid[index]
       const bar = cell ? all.findIndex((b) => clipBarsToVolume(belowCut(p, [b]), cell.center, cell.size).length > 0) : -1
@@ -5219,7 +5220,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }
       const moved = bowedAt(local, on, diameter)
       const shift = vec.sub(bend ? bend(moved) : moved, on)
-      out.push({ index, center: vec.add(center, shift), size, bar, piece: pieces[n] ?? -1 - n, shift })
+      out.push({ index, center: vec.add(center, shift), size, bar, piece: pieces[n] ?? -1 - n, shift, on: [vec.add(piece[0], shift), vec.add(piece[1], shift)] })
     }
     // the blocks of a piece on one bar, side by side along it and moved alike, are one lump
     const joined = out.map((_, n) => n)
@@ -5233,17 +5234,23 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         if (touch) joined[root(k)] = root(n)
       })
     })
-    const lumps = new Map<number, { index: number; cells: number[]; lo: Vec3; hi: Vec3 }>()
+    const lumps = new Map<number, { index: number; cells: number[]; lo: Vec3; hi: Vec3; bar: Vec3[] }>()
     out.forEach((l, n) => {
       const lo = vec.madd(l.center, l.size, -0.5), hi = vec.madd(l.center, l.size, 0.5)
       const lump = lumps.get(root(n))
-      if (!lump) lumps.set(root(n), { index: l.index, cells: [l.index], lo, hi })
+      if (!lump) lumps.set(root(n), { index: l.index, cells: [l.index], lo, hi, bar: [...l.on] })
       else {
         lump.cells.push(l.index)
+        lump.bar.push(...l.on)
         for (const k of [0, 1, 2]) [lump.lo[k], lump.hi[k]] = [Math.min(lump.lo[k]!, lo[k]!), Math.max(lump.hi[k]!, hi[k]!)]
       }
     })
-    return [...lumps.values()].map(({ index, cells, lo, hi }) => ({ index, cells, center: vec.scale(vec.add(lo, hi), 0.5), size: vec.sub(hi, lo) }))
+    // the bar through a lump of blocks in a row along it: from its lowest end to its highest along the member
+    const ends = (points: Vec3[]): [Vec3, Vec3] => {
+      const by = [...points].sort((a, b) => a[along]! - b[along]!)
+      return [by[0]!, by[by.length - 1]!]
+    }
+    return [...lumps.values()].map(({ index, cells, lo, hi, bar }) => ({ index, cells, center: vec.scale(vec.add(lo, hi), 0.5), size: vec.sub(hi, lo), bar: ends(bar) }))
   }
 
   /**
@@ -5557,7 +5564,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * of a blast is stripped bare, the blocks a few centimetres off a round's crater and those at the edge of a blast's breach stay on their bars, lumps large or
    * small (CLAUDE.md §16: every blow that bares a bar, not only the crack of a cut, `breakRagged`).
    */
-  const grippedByBars = (o: ObjRT, p: PartRT, wp: Vec3, thrown: number, out: readonly number[]): { cells: number[]; piece: number[] } => {
+  // `d`: the way the blow came (world): the block it struck square on is driven that way
+  const grippedByBars = (o: ObjRT, p: PartRT, wp: Vec3, thrown: number, out: readonly number[], d?: Vec3 | null): { cells: number[]; piece: number[] } => {
     const r = p.spec.reinforcement
     const fck = p.mat.strength?.compressiveMPa
     if (!r || !fck || thrown <= 0 || !wornLocally(p)) return { cells: [], piece: [] }
@@ -5566,6 +5574,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const along = alongOf(p)
     const at = toLocal(p.pos, p.q, objLocal(o, wp))
     const tau = BOND_STRESS * Math.sqrt(fck) * 1e6
+    const blow = d && vec.length(d) > 1e-9 ? vec.normalize(rotateVec(quat.conjugate(p.q), objLocalDir(o, d))) : null
     const kept: Array<{ i: number; on: Set<number>; v: Vec3; m: number }> = []
     for (const i of out) {
       const cell = grid[i]!
@@ -5583,11 +5592,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const face = Math.cbrt(cell.size[0] * cell.size[1] * cell.size[2]) ** 2
       const energy = (thrown * face) / (4 * Math.PI * dist * dist)
       if (energy >= strip) continue
-      // the speed the blow drives it with, out from where it struck, before its bar stops it
+      // the speed the blow drives it with, out from where it struck (the block it struck square on, the way it came), before its bar stops it
       const m = p.mat.density * cell.size[0] * cell.size[1] * cell.size[2]
       const away = vec.sub(cell.center, at)
       const len = vec.length(away)
-      kept.push({ i, on, m, v: len > 1e-9 ? vec.scale(away, Math.sqrt((2 * energy) / m) / len) : [0, 0, 0] })
+      const way = len > 1e-9 ? vec.scale(away, 1 / len) : blow
+      kept.push({ i, on, m, v: way ? vec.scale(way, Math.sqrt((2 * energy) / m)) : [0, 0, 0] })
     }
     // two blocks next to each other along a bar they both sit on stay one piece unless the blow drives them apart with more than the crack between them takes
     // (relative kinetic energy ½·μ·|Δv|² against G_F over the face they share): far from the blow, where neighbours are driven alike, the lump is long; next to it, a block
@@ -5646,7 +5656,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     out = out.filter((i) => !castHere.has(i))
     held = held.filter((i) => !castHere.has(i))
     // what the blow did not throw off the bars stays on them (a cut's own face and what drops off it chose theirs: `breakRagged`, `dropAboveCut`)
-    const gripped = ofCut ? { cells: [], piece: [] } : grippedByBars(o, p, wp, energy * KNOCK_SHARE, out.filter((i) => !lumps.has(i)))
+    const gripped = ofCut ? { cells: [], piece: [] } : grippedByBars(o, p, wp, energy * KNOCK_SHARE, out.filter((i) => !lumps.has(i)), d)
     if (gripped.cells.length > 0) out = out.filter((i) => !gripped.cells.includes(i))
     if (out.length === 0 && held.length === 0 && gripped.cells.length === 0) return false
     for (const i of [...out, ...held, ...gripped.cells]) worn[i] = -1
@@ -6656,7 +6666,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const hitLocal = toLocal(c, q, hitW)
     // a reinforced member that breaks keeps on its bars the blocks the blow does not throw off them (`grippedByBars`): the cage it leaves is not bare
     const gripGrid = p.spec.reinforcement && p.spec.units ? gridOf(p) : []
-    const grip = gripGrid.length > 0 ? grippedByBars(o, p, hitW, ex ? ex.energy * 0.2 : fragEnergy, gripGrid.flatMap((_, i) => (p.rt.chips?.[i] === -1 ? [] : [i]))) : { cells: [], piece: [] }
+    const grip = gripGrid.length > 0 ? grippedByBars(o, p, hitW, ex ? ex.energy * 0.2 : fragEnergy, gripGrid.flatMap((_, i) => (p.rt.chips?.[i] === -1 ? [] : [i])), dir) : { cells: [], piece: [] }
     const gripped = grip.cells
     if (gripped.length > 0) {
       const worn = (p.rt.chips ??= {})

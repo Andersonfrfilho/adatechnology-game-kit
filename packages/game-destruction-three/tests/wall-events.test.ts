@@ -274,16 +274,18 @@ describe('exposed rebar', () => {
     const lumps = [{ center: [0, 0.7, 0] as [number, number, number], size: [0.046, 0.096, 0.046] as [number, number, number], rotation: [0, 0, 0, 1] as [number, number, number, number] }]
     world.emit({ type: 'expose', object: 'o1', part: 'wall', bars, lumps })
     renderer.update(0.016)
-    const drawn: THREE.InstancedMesh[] = []
-    scene.traverse((c) => { if (c instanceof THREE.InstancedMesh && c.name === 'rebar-lumps') drawn.push(c) })
+    const drawn: THREE.Mesh[] = []
+    scene.traverse((c) => { if (c instanceof THREE.Mesh && c.name === 'rebar-lumps') drawn.push(c) })
     expect(drawn).toHaveLength(1)
-    const m = new THREE.Matrix4()
-    drawn[0]!.getMatrixAt(0, m)
-    m.premultiply(drawn[0]!.matrixWorld)
-    const position = new THREE.Vector3(), quaternion = new THREE.Quaternion(), scale = new THREE.Vector3()
-    m.decompose(position, quaternion, scale)
-    expect(position.toArray().map((v) => +v.toFixed(6))).toEqual([0, 0.7, 0])
-    expect(scale.toArray().map((v) => +v.toFixed(6))).toEqual([0.046, 0.096, 0.046])
+    // a broken piece within the box of its blocks, round its middle (`lumpFaces`)
+    drawn[0]!.updateWorldMatrix(true, false)
+    const box = new THREE.Box3().setFromObject(drawn[0]!)
+    for (const [k, mid, size] of [[0, 0, 0.046], [1, 0.7, 0.096], [2, 0, 0.046]] as const) {
+      expect(box.min.getComponent(k)).toBeGreaterThanOrEqual(mid - size / 2 - 1e-6)
+      expect(box.max.getComponent(k)).toBeLessThanOrEqual(mid + size / 2 + 1e-6)
+      expect(box.min.getComponent(k)).toBeLessThan(mid)
+      expect(box.max.getComponent(k)).toBeGreaterThan(mid)
+    }
     // in the colour of the wall's concrete, not the steel's
     expect((drawn[0]!.material as THREE.MeshLambertMaterial).color.getHex()).not.toBe(0x74665c)
     world.emit({ type: 'expose', object: 'o1', part: 'wall', bars: [] })
