@@ -70,7 +70,9 @@ const BLAST_RADIUS = 6
 // Recorded again when a cut through a member came to break along the 45° crack (`CUT_CRACK_REACH`), to part the member in two at the cut (`partAtCut`, the band it
 // opened with the side that stands) and the bars a charge bares and does not cut to bow and buckle sooner (`barBowOf`, Perry-Robertson): game-destruction, PR #917
 // And again when the stretch of a pillar over a cut came to hang from its bond beam without bearing it, and the crack of a cut to stay its face (PR #917)
-const RECORDED_BLAST_OUTCOME = '2aca865812a6af6859207999ba2d9c568f362d66'
+// And again when the crack of a cut came to start where the concrete starts again past a breach, each block in its reach drawn from its own place and not the
+// world's stream (`breakRagged`: before, one block more or less in it moved every draw of the rest of the blast), PR #921
+const RECORDED_BLAST_OUTCOME = 'b9385169b35a76b639ae63c79666530cc82dbe35'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
