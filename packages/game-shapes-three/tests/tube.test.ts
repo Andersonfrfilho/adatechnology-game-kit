@@ -93,6 +93,21 @@ describe('a tube whose wall is broken', () => {
     expect(inner).toBeGreaterThan(0.13 + 0.003)
   })
 
+  it('opens a block a charge blew out of the face as it opens a block gone with no crater: the scab of its outer face alone is no round that went through', () => {
+    const r = 0.155
+    const holes = [block(0, 0), block(0.05 / r, 0)]
+    // the scab a charge leaves round a block blown out of the face (game-destruction-three `holeTubeMesh`: a block and a half wide, a third of the wall deep)
+    const blown = holes.map((h, i) => ({ angle: h.angle, y: 0, radius: 0.075, depth: TUBE.wall * 0.35, face: 1 as const, seed: 0.3 + i * 0.2 }))
+    const opened = (g: THREE.BufferGeometry): number => {
+      let n = 0
+      for (let a = -0.03 / r; a <= 0.08 / r; a += 0.004 / r) for (let y = -0.024; y <= 0.024; y += 0.004) if (openAt(g, a, y)) n++
+      return n
+    }
+    const bare = opened(tubeGeometry(THREE, TUBE, { holes }))
+    expect(bare).toBeGreaterThan(0)
+    expect(opened(tubeGeometry(THREE, TUBE, { holes, craters: blown }))).toBeGreaterThanOrEqual(bare)
+  })
+
   it('has no two faces on one plane (CLAUDE.md §13), broken or whole', () => {
     const g = tubeGeometry(THREE, TUBE, { holes: [block(0, 0), block(0.3, 0.05)], craters: [{ angle: 0.1, y: 0.02, radius: 0.03, depth: 0.02, face: 1, seed: 0.5 }, { angle: Math.PI, y: 0, radius: 0.05, depth: 0.03, face: -1, seed: 0.2 }] })
     expect(coincidentFacesOf(new THREE.Mesh(g, new THREE.MeshBasicMaterial()) as never, { maxHits: Number.POSITIVE_INFINITY })).toEqual([])
