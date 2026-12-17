@@ -1,6 +1,6 @@
 import { createTestRoom } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import { BODY_LEVELS } from '../src/mannequin'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
@@ -39,11 +39,21 @@ describe('body level in the interactions category', () => {
   const firstOf = (module: ReturnType<typeof open>['module']): number => (module.controls!('pt-BR').find((c) => c.id === 'level') as { min: number }).min
   const everyBody = (module: ReturnType<typeof open>['module']) => [module.stage!, ...module.row, ...(module.pair?.bodies ?? [])]
 
-  it('every level reaches both bodies of the pair, set after picking the interaction', async () => {
-    const { module, room } = open()
-    const first = firstOf(module)
-    module.selectInteraction('handshake', 'average_m', 'average_m')
-    for (const [index, level] of BODY_LEVELS.entries()) {
+  /**
+   * One room and one pair for every level, set in order as the slider goes: a test per level (the whole run held the worker past the 60 s vitest gives its own RPC on CI,
+   * "Timeout calling onTaskUpdate").
+   */
+  describe('every level reaches both bodies of the pair, set after picking the interaction', () => {
+    let opened: ReturnType<typeof open>
+    let first = 0
+    beforeAll(() => {
+      opened = open()
+      first = firstOf(opened.module)
+      opened.module.selectInteraction('handshake', 'average_m', 'average_m')
+    })
+
+    it.each([...BODY_LEVELS.entries()].map(([index, level]) => [level.id, index, level] as const))('%s', async (_id, index, level) => {
+      const { module, room } = opened
       room.bench()!.set('level', first + index)
       await Promise.all(everyBody(module).map((body) => body.levelReady()))
       room.update(1 / 60)
@@ -69,8 +79,8 @@ describe('body level in the interactions category', () => {
       expect(a!.drawn, level.id).toBeGreaterThan(0)
       // the pair bodies draw what the stage body of the same build draws at that level (hidden or not)
       expect(shown(module.stage!).drawn, level.id).toBe(a!.drawn)
-    }
-  }, 600_000)
+    }, 600_000)
+  })
 
   it('a level set before picking the interaction, and a pair rebuilt by another interaction, keep it', async () => {
     const { module, room } = open()
