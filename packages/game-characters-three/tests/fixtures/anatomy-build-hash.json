@@ -1,0 +1,38 @@
+{
+  "child": {
+    "muscle": "8c2ee11a494927644bf32a9ccf2b54c0f47c3290895814c5ccc17f782f590187",
+    "organ": "8f08666b51140ebb645f3df913f8c638fabd8408e4b52e12da0c94e85b237716"
+  },
+  "thin_f": {
+    "muscle": "b3aac5b3d7bd8d2417f1448f9b1bb98cc667db7c08725d2416917787f60805e4",
+    "organ": "dc1afdd2b1199a5233c559725ef395d0823cbd0fdd86eb38a1365e2856f901a5"
+  },
+  "average_f": {
+    "muscle": "77a68b31e0b75a34dc65bfd6bbb0a72f542754c1dc1e92f39082562c0af1b09c",
+    "organ": "f27bad58032c4ccb221844e24e7465a73aa83554b02676e10e35d14377073b81"
+  },
+  "full_f": {
+    "muscle": "79e593ac4d82369681b20a7a60b4514264a2cfdd31adbaf2bf9936f6d6d5b9ad",
+    "organ": "6a529b8b030c64315bfe78a1fc67b3f337141b85ceb18efa0bcb773c0c79f339"
+  },
+  "strong_f": {
+    "muscle": "10dd940e559b3122ce233f44937abaea48e3943a8abbbe8dc90a9b88f37b836b",
+    "organ": "9610ffefaf048cfd9af180df00df98daa7b8312aa9e346cd2b932b1979526c68"
+  },
+  "thin_m": {
+    "muscle": "d1d4fdecc32982bf29bd9bf8a7a41ab5a925608032c5837786843acff7dfe52f",
+    "organ": "709e66d2bf08287426f32baaa18e5355d4999a2dfb9d4226ca052b4f796dd533"
+  },
+  "average_m": {
+    "muscle": "12f3f4132ed409e50214e15bd1b2ff14d351faee273d6351cd1146ba07229743",
+    "organ": "5341fb8133f8bda04ff2beebc9c09d685a6986c9a3521fb764aff10713584364"
+  },
+  "full_m": {
+    "muscle": "96d89d09309e537f0945d2f08f01ba1679cd85a4983293c147879e65e6f6cbb7",
+    "organ": "dece0f3a8ca8df1e55ae4caac7b24b812a12fe8b363b0c38f0093a440a9f506f"
+  },
+  "strong_m": {
+    "muscle": "2d72e36bbaf969d4e2360fdbc4fc5e783688623b807414bd27eda11613660b26",
+    "organ": "b37113409b79421b5647fac6c9a558ee7dd4c99294652b51c437aabfd07bba78"
+  }
+}

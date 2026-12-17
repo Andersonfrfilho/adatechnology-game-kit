@@ -21,6 +21,8 @@ const FACING = Math.cos((2 * Math.PI) / 180)
 /** Overlaps under this (m²) are edge contacts nobody sees. */
 const MIN_AREA = 1e-6
 const CELL = 0.02
+/** A cell of the grid as one number (a string key per lookup was most of the parting's time): one to one for cells within 32768 of the origin, 655 m at CELL. */
+const cellKey = (x: number, y: number, z: number): number => (x + 32768) * 4294967296 + (y + 32768) * 65536 + (z + 32768)
 
 export type SheetMesh = {
   readonly positions: Float32Array | Float64Array
@@ -77,7 +79,17 @@ const separationOf = (p: SheetMesh['positions'], f: Face, g: Face): number | und
   return g.normal[0] * point[0] + g.normal[1] * point[1] + g.normal[2] * point[2] - (g.normal[0] * ga[0] + g.normal[1] * ga[1] + g.normal[2] * ga[2])
 }
 
-/** Pushes the face behind of every flush pair `CLEARANCE` in, in place; returns how many pairs it parted. A few passes part the pairs a push makes. */
+/** A flush pair a pass found: its faces, the face behind, and the first cell (x, y, z) of `f`'s box the grid met `g` in, which ordered the pushes when every face looked through its cells. */
+type Found = { readonly i: number; readonly j: number; readonly x: number; readonly y: number; readonly z: number; readonly behind: Face }
+
+/**
+ * Pushes the face behind of every flush pair `CLEARANCE` in, in place; returns how many pairs it parted. A few passes part the pairs a push makes.
+ *
+ * Only a pair with a face that changed can be found again: the first pass looks at every pair the grid puts together, each later one at the pairs with a face that has a vertex of a pair the
+ * pass before found (the vertices pushed, and the faces about them), against every face. A pair of faces that did not change gives what it gave the last time it was looked at, which was nothing.
+ * The pushes add up in the order the first pass met the pairs (by `f`, then the first cell of `f`'s box that holds `g`, then `g`), so the result is the same, to the bit, as looking at every
+ * pair every pass.
+ */
 export const separateSheets = (mesh: SheetMesh, passes = 6): number => {
   const { positions: p, owner, depths } = mesh
   /** Which of two flush faces lies behind: the deeper muscle's when both declare a depth and differ, else the one deeper in `f`'s outward direction (a tie: `g`). */
@@ -88,48 +100,101 @@ export const separateSheets = (mesh: SheetMesh, passes = 6): number => {
     return along * f.outward <= 0 ? g : f
   }
   let parted = 0
+  /** Per vertex, whether a pair the pass before found holds it (none: the first pass, every face is looked at). */
+  let touched: Uint8Array | undefined
   for (let pass = 0; pass < passes; pass++) {
     const faces = facesOf(mesh)
-    const grid = new Map<string, number[]>()
-    const key = (x: number, y: number, z: number): string => `${x},${y},${z}`
-    // a face goes in every cell its box reaches, `FLUSH` over: a face nearer than that falls in a cell the other one looks in
+    const count = faces.length
+    /** Per face, the cells its box reaches (x0, y0, z0, x1, y1, z1), and the ones it reaches `FLUSH` over: a face nearer than that falls in a cell the other one looks in. */
+    const own = new Int32Array(count * 6)
+    const wide = new Int32Array(count * 6)
     faces.forEach((f, i) => {
-      for (let x = Math.floor((f.lo[0] - FLUSH) / CELL); x <= Math.floor((f.hi[0] + FLUSH) / CELL); x++)
-        for (let y = Math.floor((f.lo[1] - FLUSH) / CELL); y <= Math.floor((f.hi[1] + FLUSH) / CELL); y++)
-          for (let z = Math.floor((f.lo[2] - FLUSH) / CELL); z <= Math.floor((f.hi[2] + FLUSH) / CELL); z++) {
-            const at = key(x, y, z)
-            const list = grid.get(at)
-            if (list) list.push(i)
-            else grid.set(at, [i])
-          }
+      for (let c = 0; c < 3; c++) {
+        own[i * 6 + c] = Math.floor(f.lo[c]! / CELL)
+        own[i * 6 + 3 + c] = Math.floor(f.hi[c]! / CELL)
+        wide[i * 6 + c] = Math.floor((f.lo[c]! - FLUSH) / CELL)
+        wide[i * 6 + 3 + c] = Math.floor((f.hi[c]! + FLUSH) / CELL)
+      }
     })
-    const push = new Float64Array(p.length)
-    let found = 0
-    faces.forEach((f, i) => {
-      const seen = new Set<number>()
-      for (let x = Math.floor(f.lo[0] / CELL); x <= Math.floor(f.hi[0] / CELL); x++)
-        for (let y = Math.floor(f.lo[1] / CELL); y <= Math.floor(f.hi[1] / CELL); y++)
-          for (let z = Math.floor(f.lo[2] / CELL); z <= Math.floor(f.hi[2] / CELL); z++)
-            for (const j of grid.get(key(x, y, z)) ?? []) {
-              if (j <= i || seen.has(j)) continue
-              seen.add(j)
-              const g = faces[j]!
-              if (f.normal[0] * g.normal[0] + f.normal[1] * g.normal[1] + f.normal[2] * g.normal[2] < FACING) continue
-              const above = separationOf(p, f, g)
-              if (above === undefined || Math.abs(above) > FLUSH) continue
-              // the middle of the overlap stands `above` over g's plane: g is behind f when it is positive
-              const along = -above
-              const behind = behindOf(f, g, along)
-              for (const v of [behind.a, behind.b, behind.c]) {
-                push[v * 3] = push[v * 3]! - behind.outward * behind.normal[0]
-                push[v * 3 + 1] = push[v * 3 + 1]! - behind.outward * behind.normal[1]
-                push[v * 3 + 2] = push[v * 3 + 2]! - behind.outward * behind.normal[2]
-              }
-              found++
+    const gridOf = (range: Int32Array, wanted: (i: number) => boolean): Map<number, number[]> => {
+      const grid = new Map<number, number[]>()
+      for (let i = 0; i < count; i++) {
+        if (!wanted(i)) continue
+        const r = i * 6
+        for (let x = range[r]!; x <= range[r + 3]!; x++)
+          for (let y = range[r + 1]!; y <= range[r + 4]!; y++)
+            for (let z = range[r + 2]!; z <= range[r + 5]!; z++) {
+              const at = cellKey(x, y, z)
+              const list = grid.get(at)
+              if (list) list.push(i)
+              else grid.set(at, [i])
             }
-    })
-    if (found === 0) break
-    parted += found
+      }
+      return grid
+    }
+    const changed = touched ? faces.map((f) => touched![f.a] === 1 || touched![f.b] === 1 || touched![f.c] === 1) : undefined
+    const found: Found[] = []
+    const look = (i: number, j: number): void => {
+      const f = faces[i]!
+      const g = faces[j]!
+      if (f.normal[0] * g.normal[0] + f.normal[1] * g.normal[1] + f.normal[2] * g.normal[2] < FACING) return
+      const above = separationOf(p, f, g)
+      if (above === undefined || Math.abs(above) > FLUSH) return
+      // the middle of the overlap stands `above` over g's plane: g is behind f when it is positive
+      const x = Math.max(own[i * 6]!, wide[j * 6]!)
+      const y = Math.max(own[i * 6 + 1]!, wide[j * 6 + 1]!)
+      const z = Math.max(own[i * 6 + 2]!, wide[j * 6 + 2]!)
+      found.push({ i, j, x, y, z, behind: behindOf(f, g, -above) })
+    }
+    // as `f`: every face after it in the cells of its box, the grid holding each face in the cells it reaches FLUSH over
+    const wideGrid = gridOf(wide, () => true)
+    const seen = new Int32Array(count).fill(-1)
+    for (let i = 0; i < count; i++) {
+      if (changed && !changed[i]) continue
+      const r = i * 6
+      for (let x = own[r]!; x <= own[r + 3]!; x++)
+        for (let y = own[r + 1]!; y <= own[r + 4]!; y++)
+          for (let z = own[r + 2]!; z <= own[r + 5]!; z++)
+            for (const j of wideGrid.get(cellKey(x, y, z)) ?? []) {
+              if (j <= i || seen[j] === i) continue
+              seen[j] = i
+              look(i, j)
+            }
+    }
+    // as `g`, a face that changed after one that did not (one that did is looked at above): every unchanged face before it whose box's cells its wide cells reach, the same pairs
+    if (changed) {
+      const ownGrid = gridOf(own, (i) => !changed[i])
+      seen.fill(-1)
+      for (let j = 0; j < count; j++) {
+        if (!changed[j]) continue
+        const r = j * 6
+        for (let x = wide[r]!; x <= wide[r + 3]!; x++)
+          for (let y = wide[r + 1]!; y <= wide[r + 4]!; y++)
+            for (let z = wide[r + 2]!; z <= wide[r + 5]!; z++)
+              for (const i of ownGrid.get(cellKey(x, y, z)) ?? []) {
+                if (i >= j || seen[i] === j) continue
+                seen[i] = j
+                look(i, j)
+              }
+      }
+    }
+    if (found.length === 0) break
+    parted += found.length
+    found.sort((m, n) => m.i - n.i || m.x - n.x || m.y - n.y || m.z - n.z || m.j - n.j)
+    const push = new Float64Array(p.length)
+    touched = new Uint8Array(p.length / 3)
+    for (const { i, j, behind } of found) {
+      for (const v of [behind.a, behind.b, behind.c]) {
+        push[v * 3] = push[v * 3]! - behind.outward * behind.normal[0]
+        push[v * 3 + 1] = push[v * 3 + 1]! - behind.outward * behind.normal[1]
+        push[v * 3 + 2] = push[v * 3 + 2]! - behind.outward * behind.normal[2]
+      }
+      for (const face of [faces[i]!, faces[j]!]) {
+        touched[face.a] = 1
+        touched[face.b] = 1
+        touched[face.c] = 1
+      }
+    }
     for (let v = 0; v < push.length; v += 3) {
       const n = Math.sqrt(push[v]! ** 2 + push[v + 1]! ** 2 + push[v + 2]! ** 2)
       if (n === 0) continue
