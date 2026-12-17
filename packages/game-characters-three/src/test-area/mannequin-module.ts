@@ -5,7 +5,7 @@ import { discardObject3D } from '@adatechnology/game-shapes-three'
 import { CHEST_PROFILES, PROFILES_BY_SEX } from '../mannequin/chest-profiles'
 import type { ChestProfile } from '../mannequin/chest-profiles'
 import { createHeldRig } from '../mannequin/held-tool-rig'
-import { OBSTACLE_MOVE_ID, createObstacleStage } from './mannequin-obstacle'
+import { createObstacleStage, isObstacleMoveId } from './mannequin-obstacle'
 import type { MannequinObstacles } from './mannequin-obstacle'
 import type { HeldRig } from '../mannequin/held-tool-rig'
 import type { MannequinTools, ToolChoice } from '../mannequin/held-tool'
@@ -230,11 +230,11 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   /** The catalogue as the selectors list it (the sweep of every joint is the same animation in every body: its keys come from the shared ranges). */
   const CATALOGUE = sequencesOf(skeletonOf(settings.body))
   const sequenceIds = CATALOGUE.map((animation) => animation.id)
-  const categoryOf = (id: string): pure.AnimationCategory => (id === OBSTACLE_MOVE_ID ? 'locomotion' : (CATALOGUE.find((animation) => animation.id === id)?.category ?? 'demo'))
+  const categoryOf = (id: string): pure.AnimationCategory => (isObstacleMoveId(id) ? 'locomotion' : (CATALOGUE.find((animation) => animation.id === id)?.category ?? 'demo'))
   const animationOptions = (category: pure.AnimationCategory) => [
     ...CATALOGUE.filter((animation) => animation.category === category).map((animation) => ({ id: animation.id, name: animation.name[locale] })),
-    // the move that crosses the obstacle picked, listed with the locomotion
-    ...(category === 'locomotion' && obstacle?.move ? [{ id: OBSTACLE_MOVE_ID, name: pure.OBSTACLE_MOVE_NAMES[obstacle.move][locale] }] : []),
+    // the moves that cross (or climb) the obstacle picked, listed with the locomotion
+    ...(category === 'locomotion' && obstacle ? obstacle.moves.map((move) => ({ id: move.id, name: move.name })) : []),
   ]
   const categoryOptions = [
     ...pure.animationCategoriesIn(CATALOGUE).map((category) => ({ id: category, name: pure.ANIMATION_CATEGORIES[category][locale] })),
@@ -245,16 +245,17 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   const defenceOptions = pure.interaction.DUEL_DEFENCES.map((defence) => ({ id: defence, name: pure.interaction.DUEL_DEFENCE_NAMES[defence][locale] }))
   const animationById = (skeleton: pure.Skeleton, id: string): pure.BodyAnimation => {
     const all = sequencesOf(skeleton)
-    if (id === OBSTACLE_MOVE_ID) return all.find((animation) => animation.id === 'idle') ?? all[0]!
+    if (isObstacleMoveId(id)) return all.find((animation) => animation.id === 'idle') ?? all[0]!
     return all.find((animation) => animation.id === id) ?? all[0]!
   }
   /** What the stage plays for `skeleton`: the obstacle move when it is the one picked (solved for the body, so the row, which would solve it for every body, plays the rest pose), else the animation. */
   const stageAnimationOf = (skeleton: pure.Skeleton, id: string): pure.BodyAnimation => {
-    if (id !== OBSTACLE_MOVE_ID || !obstacle) {
+    const kind = obstacle?.kindOf(id) ?? null
+    if (!kind || !obstacle) {
       notice = null
       return animationById(skeleton, id)
     }
-    const made = obstacle.animationFor(skeleton, animationById(skeleton, id))
+    const made = obstacle.animationFor(skeleton, animationById(skeleton, id), kind)
     notice = made?.notice ?? null
     return made?.animation ?? animationById(skeleton, id)
   }
@@ -586,7 +587,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     posed.value = pure.createPosedSkeleton(stageSkeleton)
     pose.value = pure.createPose(stageSkeleton)
     compiled = pure.compileSequence(stageSkeleton, stageAnimationOf(stageSkeleton, settings.sequence))
-    if (obstacle && host) obstacle.build(THREE, scene, stageSkeleton, stageZOf(), yaw)
+    if (obstacle && host) obstacle.build(THREE, scene, stageSkeleton, stageZOf(), yaw, obstacle.kindOf(settings.sequence) ?? obstacle.move)
     stageFloor = floorOf(stageSkeleton, compiled.sequence as pure.BodyAnimation)
     compiledDuration = Math.max(1e-6, (compiled.sequence as pure.BodyAnimation).duration)
     settleTool()
@@ -654,9 +655,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (!obstacle || !obstacle.pick(id)) return
     const THREE = host?.THREE as Three
     const scene = host?.scene as THREE_NS.Object3D
-    const wasMove = settings.sequence === OBSTACLE_MOVE_ID
+    const wasMove = isObstacleMoveId(settings.sequence)
     host?.bench?.patch('sequence', { options: animationOptions(categoryOf(wasMove ? 'walk' : settings.sequence)) })
-    if (obstacle.move) select(OBSTACLE_MOVE_ID)
+    if (obstacle.moves.length > 0) select(obstacle.moves[0]!.id)
     else if (wasMove) select('walk')
     else if (host && shown) buildStage(THREE, scene)
     caption = ''

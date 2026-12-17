@@ -25,7 +25,7 @@ export const levelHead = (pelvis: number, lumbar: number, thoracic: number, leve
   'neck.flexion': -level * NECK_SHARE * (pelvis + lumbar + thoracic),
   'head.flexion': -level * (1 - NECK_SHARE) * (pelvis + lumbar + thoracic),
 })
-const both = (name: string, value: number): Record<string, number> => {
+export const both = (name: string, value: number): Record<string, number> => {
   const [joint, axis] = name.split('.') as [string, string]
   return { [`${joint}L.${axis}`]: value, [`${joint}R.${axis}`]: value }
 }
@@ -34,14 +34,14 @@ const smoothMin = (a: number, b: number, k = 0.003): number => {
   const m = Math.min(a, b)
   return m - k * Math.log(Math.exp(-(a - m) / k) + Math.exp(-(b - m) / k))
 }
-const smooth = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
+export const smooth = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 
 /**
  * The pelvis' path when the body is on its feet: its z along a track and its height as the plan wants it (`wanted`, metres), never higher than the planted legs allow (each leg at most `STRETCH` of its length from
  * the hip to the ankle, a leg off its surface letting go of that limit over its first 4 cm of lift), so the pelvis rides down when the feet are far apart and the legs never reach past straight.
  */
 const STRETCH = 0.998
-const standing = (dims: Dims, z: Track, wanted: Track, feet: Readonly<Record<Side, FootPlan>>, surface: Readonly<Record<Side, Track>> = { L: [[0, 0]], R: [[0, 0]] }, rise = Infinity): PelvisPath => {
+export const standing = (dims: Dims, z: Track, wanted: Track, feet: Readonly<Record<Side, FootPlan>>, surface: Readonly<Record<Side, Track>> = { L: [[0, 0]], R: [[0, 0]] }, rise = Infinity): PelvisPath => {
   const pz = trackOf(z)
   const py = trackOf(wanted)
   const f = (['L', 'R'] as const).map((side) => ({ z: trackOf(feet[side].z), sole: trackOf(feet[side].sole), pitch: trackOf(feet[side].pitch), surface: trackOf(surface[side]) }))
@@ -84,16 +84,16 @@ const standing = (dims: Dims, z: Track, wanted: Track, feet: Readonly<Record<Sid
 /** The step a rate-limited height is read at, s. */
 const TABLE_STEP = 0.005
 
-const labelled = (...pairs: readonly (readonly [number, string])[]): readonly (readonly [number, string])[] => pairs
+export const labelled = (...pairs: readonly (readonly [number, string])[]): readonly (readonly [number, string])[] => pairs
 
 /** The sole's height over a box's top when a foot goes over it, metres: a foot passing over an obstacle is that clear of it. */
-const FOOT_CLEARANCE = 0.04
+export const FOOT_CLEARANCE = 0.04
 /** The trail hip's outward turn (`internalRotation`, degrees) while that leg pushes off and swings over: its knee bends out to the side instead of forward into the box's edge (a hurdler's trail leg). */
 const TRAIL_TURN = -40
 /** And while it is in the air, past the push-off: little, so the swinging foot stays on its own side. */
 const SWING_TURN = -10
 /** The pelvis' fastest rise in a step over, m/s: the trail leg letting go of its limit as it lifts would otherwise throw the pelvis up 7 cm in one key. */
-const STEP_RISE = 0.6
+export const STEP_RISE = 0.6
 
 /**
  * The free choices of a step over: how far short of the box the toes start (`gap`) and how far past its back face the lead heel lands (`beyond`), both as shares of the hip height; how far the pelvis has come
@@ -369,6 +369,33 @@ export const stepOverReach = (skeleton: Skeleton, obstacle: Obstacle): { readonl
   return { ok: lift >= needs, lift, needs }
 }
 
+/**
+ * The shoulder joint's place over the pelvis (ahead, up; metres) for the back rounded `bend` degrees by `spine(bend, 0)` and the pelvis leaning `lean` degrees: read from the skeleton's own kinematics every
+ * 5 degrees of the rounding up to `max` (the pelvis level), a lean of the pelvis turning it about the hip line.
+ */
+export const shoulderTableOf = (skeleton: Skeleton, spine: (bend: number, lean: number) => Record<string, number>, max: number): ((lean: number, bend: number) => readonly [number, number]) => {
+  const posed = createPosedSkeleton(skeleton)
+  const pose = new Float64Array(skeleton.poseSize)
+  const pelvisJoint = skeleton.index.get('pelvis')! * 3
+  const shoulderJoint = skeleton.index.get('shoulderL')! * 3
+  const table = Array.from({ length: max / 5 + 1 }, (_, k) => {
+    pose.fill(0)
+    for (const [name, value] of Object.entries(spine(k * 5, 0))) pose[poseSlot(skeleton, name.split('.')[0]!, name.split('.')[1]!)] = value
+    poseSkeleton(skeleton, pose, posed, false)
+    return [posed.position[shoulderJoint + 2]! - posed.position[pelvisJoint + 2]!, posed.position[shoulderJoint + 1]! - posed.position[pelvisJoint + 1]!] as const
+  })
+  return (lean, bend) => {
+    const x = Math.min(Math.max(bend, 0), max) / 5
+    const k = Math.min(Math.floor(x), table.length - 2)
+    const u = x - k
+    const ahead = table[k]![0] + (table[k + 1]![0] - table[k]![0]) * u
+    const up = table[k]![1] + (table[k + 1]![1] - table[k]![1]) * u
+    const c = Math.cos((lean * Math.PI) / 180)
+    const sn = Math.sin((lean * Math.PI) / 180)
+    return [ahead * c + up * sn, up * c - ahead * sn]
+  }
+}
+
 /** The palm's middle on the top at least this far from the front and back faces, and each hand this far out from its shoulder, metres. */
 const VAULT_HAND_IN = 0.08
 /** The palm's middle at least this far short of the back face (the fingers on the top). */
@@ -403,8 +430,8 @@ export const VAULT: VaultChoice = { behind: 0.55, beyond: 0.18, lead: 0.06, push
 export const VAULT_CHOICES: readonly VaultChoice[] = [VAULT]
 
 /** The knee's flexion at the tightest tuck the plans ask of a leg, degrees (its range ends at 135, `joints.json`), and the hip-to-ankle distance it leaves. */
-const TUCK_KNEE_MAX = 128
-const foldOf = (d: Dims): number => Math.sqrt(d.thigh ** 2 + d.shank ** 2 - 2 * d.thigh * d.shank * Math.cos(((180 - TUCK_KNEE_MAX) * Math.PI) / 180))
+export const TUCK_KNEE_MAX = 128
+export const foldOf = (d: Dims): number => Math.sqrt(d.thigh ** 2 + d.shank ** 2 - 2 * d.thigh * d.shank * Math.cos(((180 - TUCK_KNEE_MAX) * Math.PI) / 180))
 
 /**
  * A vault over a parapet (owner, 2026-12-17), a squat vault: an approach step and the trail foot beside it, both hands planted on the top near its front edge (the arm IK, palms flat), a crouch and a two-footed
@@ -443,27 +470,7 @@ export const vault = (skeleton: Skeleton, obstacle: Obstacle, choice: VaultChoic
   const BEND_LOAD = 32
   const BEND_MAX = 90
   const spine = (bend: number, lean: number): Record<string, number> => levelHead(lean, Math.min(54, 0.6 * bend), Math.min(36, 0.4 * bend), 0.45)
-  const posed = createPosedSkeleton(skeleton)
-  const pose = new Float64Array(skeleton.poseSize)
-  const pelvisJoint = skeleton.index.get('pelvis')! * 3
-  const shoulderJoint = skeleton.index.get('shoulderL')! * 3
-  // the shoulder over the pelvis by the back's rounding, the pelvis level, every 5 degrees (the skeleton's own kinematics); a lean of the pelvis turns it about the hip line
-  const bendTable = Array.from({ length: BEND_MAX / 5 + 1 }, (_, k) => {
-    pose.fill(0)
-    for (const [name, value] of Object.entries(spine(k * 5, 0))) pose[poseSlot(skeleton, name.split('.')[0]!, name.split('.')[1]!)] = value
-    poseSkeleton(skeleton, pose, posed, false)
-    return [posed.position[shoulderJoint + 2]! - posed.position[pelvisJoint + 2]!, posed.position[shoulderJoint + 1]! - posed.position[pelvisJoint + 1]!] as const
-  })
-  const shoulderOf = (lean: number, bend: number): readonly [number, number] => {
-    const x = Math.min(Math.max(bend, 0), BEND_MAX) / 5
-    const k = Math.min(Math.floor(x), bendTable.length - 2)
-    const u = x - k
-    const ahead = bendTable[k]![0] + (bendTable[k + 1]![0] - bendTable[k]![0]) * u
-    const up = bendTable[k]![1] + (bendTable[k + 1]![1] - bendTable[k]![1]) * u
-    const c = Math.cos((lean * Math.PI) / 180)
-    const sn = Math.sin((lean * Math.PI) / 180)
-    return [ahead * c + up * sn, up * c - ahead * sn]
-  }
+  const shoulderOf = shoulderTableOf(skeleton, spine, BEND_MAX)
   // the hands: as far onto the top as puts the arm at `VAULT_HAND_ARM` of its length at the bottom of the crouch; a flat hand's wrist is the palm's length behind its middle, and the arm reaches the wrist
   const zLoad = zK - 0.06
   const yLoad = (1 - LOAD) * H

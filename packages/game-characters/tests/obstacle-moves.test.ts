@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { ANTHROPOMETRY_REFERENCE } from '../src/body/anthropometry'
+import { bodyAnimationsOf } from '../src/skeleton/animation-catalogue'
 import { compileSequence, sampleSequence, standOf } from '../src/skeleton/demo-sequences'
 import { GRAVITY } from '../src/skeleton/motion'
 import { bmiFloorOf, bodyMeasuresOf, buildOfBmi } from '../src/skeleton/measures'
@@ -9,7 +10,7 @@ import { boxDistance, createProbe, shellPointsOf } from '../src/skeleton/obstacl
 import type { Penetration } from '../src/skeleton/obstacle-check'
 import { OBSTACLE_LIMITS, OBSTACLE_PRESETS, OBSTACLE_TOO_HIGH, obstacleMoveOf, obstacleSequenceOf } from '../src/skeleton/obstacle-moves'
 import type { ObstacleKind, ObstacleMove } from '../src/skeleton/obstacle-moves'
-import { buildSkeleton, clampedNames, createPosedSkeleton, lowestSupport, poseSkeleton } from '../src/skeleton/skeleton'
+import { buildSkeleton, clampedNames, createPose, createPosedSkeleton, lowestSupport, poseSkeleton } from '../src/skeleton/skeleton'
 import type { Skeleton } from '../src/skeleton/skeleton'
 
 /**
@@ -107,13 +108,13 @@ const read = (skeleton: Skeleton, move: ObstacleMove): Reading => {
 
 describe('the obstacle presets of the room', () => {
   it('offer none, the low box, the parapet, the ledge, the high wall and the beam, each with its box and the move that crosses it', () => {
-    expect(OBSTACLE_PRESETS.map((preset) => [preset.id, preset.obstacle?.height ?? null, preset.obstacle?.base ?? null, preset.move])).toEqual([
-      ['none', null, null, null],
-      ['low_box', 0.4, null, 'step_over'],
-      ['parapet', 0.9, null, 'vault'],
-      ['ledge', 1.2, null, 'mantle'],
-      ['wall', 1.8, null, null],
-      ['beam', 0.2, 1.1, 'crouch_under'],
+    expect(OBSTACLE_PRESETS.map((preset) => [preset.id, preset.obstacle?.height ?? null, preset.obstacle?.base ?? null, preset.move, preset.moves])).toEqual([
+      ['none', null, null, null, []],
+      ['low_box', 0.4, null, 'step_over', ['step_over', 'mantle']],
+      ['parapet', 0.9, null, 'vault', ['vault', 'mantle']],
+      ['ledge', 1.2, null, 'mantle', ['mantle']],
+      ['wall', 1.8, null, null, []],
+      ['beam', 0.2, 1.1, 'crouch_under', ['crouch_under']],
     ])
     for (const preset of OBSTACLE_PRESETS) {
       expect(preset.name.en.length).toBeGreaterThan(0)
@@ -123,6 +124,7 @@ describe('the obstacle presets of the room', () => {
 
   it('give the high wall no move: the room says it is too high', () => {
     expect(OBSTACLE_PRESETS.find((preset) => preset.id === 'wall')!.move).toBeNull()
+    expect(OBSTACLE_PRESETS.find((preset) => preset.id === 'wall')!.moves).toEqual([])
     expect(OBSTACLE_TOO_HIGH['pt-BR']).toBe('Obstáculo alto demais')
   })
 })
@@ -196,12 +198,96 @@ describe('crouch_under: who fits under the beam at 1.1 m', () => {
   })
 })
 
-describe('mantle', () => {
-  it('is not built yet: the body is told so and no animation is made up', () => {
-    const move = obstacleMoveOf(skeletonOf('average_m'), 'mantle', presetOf('mantle').obstacle!)
-    expect(move.verdict.ok).toBe(false)
-    expect(move.poses).toHaveLength(0)
+/** Who is told the mantle is beyond it on each top that offers it, and the words its reason starts with (measured: see the report of the move). */
+const MANTLE_REFUSED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  // a 0.4 m top is 70% of its hip height: no step of its leg lifts a foot onto it (as for step_over), and the hand mantle's press cannot keep its palms on so low a top (the measured miss is the reason)
+  low_box: { child: 'its arms cannot keep a palm on the surface' },
+}
+
+describe.each(OBSTACLE_PRESETS.filter((preset) => preset.moves.includes('mantle')).map((preset) => [preset.id, preset] as const))('mantle onto the %s: every body of the grid climbs on and stands on the top, or is told why it cannot', (id, preset) => {
+  it.each(BODIES.map(([name]) => name))('%s', (name) => {
+    const skeleton = skeletonOf(name)
+    const obstacle = preset.obstacle!
+    const move = obstacleMoveOf(skeleton, 'mantle', obstacle)
+    const refused = MANTLE_REFUSED[id]?.[name]
+    if (refused) {
+      expect(move.verdict.ok).toBe(false)
+      if (move.verdict.ok) return
+      expect(move.verdict.reason.en.startsWith(refused), move.verdict.reason.en).toBe(true)
+      expect(move.verdict.reason['pt-BR'].length).toBeGreaterThan(0)
+      expect(() => obstacleSequenceOf(skeleton, move)).toThrow()
+      return
+    }
+    expect(move.verdict.ok, move.verdict.ok ? '' : move.verdict.reason.en).toBe(true)
+    const reading = read(skeleton, move)
+    const limit = OBSTACLE_LIMITS.penetration
+    expect(reading.clamped).toEqual([])
+    for (const key of ['shell', 'arms', 'legs', 'feet', 'floor'] as const) expect(reading.pen[key], key).toBeLessThanOrEqual(limit)
+    expect(reading.soleOff).toBeLessThanOrEqual(OBSTACLE_LIMITS.contact)
+    expect(reading.pelvisKick).toBeLessThanOrEqual(OBSTACLE_LIMITS.pelvisKick)
+    expect(reading.pelvisStep).toBeLessThanOrEqual(0.05)
+    const plan = move.plan!
+    if (plan.hands.length > 0) {
+      // the hand mantle: both palms on the top while they support, the hop to them ballistic
+      expect(reading.hands).toBe(2)
+      expect(reading.palmOff).toBeLessThanOrEqual(OBSTACLE_LIMITS.handContact)
+      expect(plan.flights.length).toBe(1)
+      expect(reading.flightMiss).toBeLessThan(0.5)
+    } else expect(plan.flights).toEqual([])
+    // it ends at rest on the top: both feet on it, the pelvis at standing height over it
+    const top = (obstacle.base ?? 0) + obstacle.height
+    const last = move.poses.length - 1
+    const posed = createPosedSkeleton(skeleton)
+    poseSkeleton(skeleton, move.poses[last]!, posed, false)
+    for (const side of ['L', 'R'] as const) expect(Math.abs(lowestSupport(skeleton, posed, side) - top), side).toBeLessThanOrEqual(OBSTACLE_LIMITS.contact)
+    const pelvis = skeleton.index.get('pelvis')! * 3
+    expect(posed.position[pelvis + 1]! - top).toBeGreaterThan(0.97 * skeleton.measures.hipHeight)
+    // and every foot that supports is on the top or the floor
+    for (const support of plan.supports) if (support.kind === 'foot') expect([0, top]).toContain(support.y)
+  }, 120_000)
+})
+
+describe('the high wall: no move', () => {
+  it('offers neither the mantle nor any other move', () => {
+    const wall = OBSTACLE_PRESETS.find((preset) => preset.id === 'wall')!
+    expect(wall.moves).toEqual([])
   })
+})
+
+/** Every move the room lists with the locomotion for a body: the catalogue's locomotion and the moves of every obstacle preset the body can do. */
+describe.each(BODIES.map(([name]) => [name] as const))('acceptance: every locomotion of the catalogue and every obstacle move on the %s', (name) => {
+  it('keeps every joint inside its range and the soles off the floor at every sample', () => {
+    const skeleton = skeletonOf(name)
+    const pose = createPose(skeleton)
+    const posed = createPosedSkeleton(skeleton)
+    const sequences = [
+      ...bodyAnimationsOf(skeleton).filter((animation) => animation.category === 'locomotion').map((animation) => [animation.id, animation] as const),
+      ...OBSTACLE_PRESETS.flatMap((preset) =>
+        preset.moves.flatMap((kind) => {
+          const move = obstacleMoveOf(skeleton, kind, preset.obstacle!)
+          return move.verdict.ok ? [[`${preset.id}:${kind}`, obstacleSequenceOf(skeleton, move)] as const] : []
+        }),
+      ),
+    ]
+    expect(sequences.length).toBeGreaterThan(5)
+    const failures: string[] = []
+    for (const [id, sequence] of sequences) {
+      const compiled = compileSequence(skeleton, sequence)
+      const stand = standOf(sequence)
+      const clamped = new Set<string>()
+      let lowest = Infinity
+      for (let t = 0; t <= sequence.duration; t += Math.min(1 / 50, sequence.duration / 40)) {
+        sampleSequence(compiled, t, pose)
+        poseSkeleton(skeleton, pose, posed, stand)
+        for (const joint of clampedNames(skeleton, posed)) clamped.add(joint)
+        lowest = Math.min(lowest, lowestSupport(skeleton, posed))
+      }
+      if (clamped.size > 0) failures.push(`${id}: clamped ${[...clamped].join(', ')}`)
+      // the soles never sink under the floor beyond the contact tolerance of the moves (1 cm)
+      if (lowest < -OBSTACLE_LIMITS.penetration) failures.push(`${id}: a sole ${(-lowest * 100).toFixed(1)} cm under the floor`)
+    }
+    expect(failures).toEqual([])
+  }, 300_000)
 })
 
 describe('an obstacle move as a sequence the room plays', () => {

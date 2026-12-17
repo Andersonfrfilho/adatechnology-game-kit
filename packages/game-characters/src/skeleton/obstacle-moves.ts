@@ -1,6 +1,7 @@
 import type { DemoSequence, SequenceKey } from './demo-sequences'
 import { boxDistance, createProbe, shellPointsOf } from './obstacle-check'
 import type { Penetration, PlacedObstacle } from './obstacle-check'
+import { mantlePlans, mantleReach } from './obstacle-mantle'
 import { plansOf, stepOverReach, vaultReach } from './obstacle-plans'
 import type { ObstacleKind } from './obstacle-plans'
 import { solvePlan } from './obstacle-solve'
@@ -18,8 +19,11 @@ export { OBSTACLE_KINDS } from './obstacle-plans'
 
 type Localized = Readonly<Record<'en' | 'pt-BR', string>>
 
-/** What a choice of the room's 'Obstáculo' control is: the box (none for no obstacle) and the move that crosses it (none when no move applies). */
-export type ObstaclePreset = { readonly id: string; readonly name: Localized; readonly obstacle: Obstacle | null; readonly move: ObstacleKind | null }
+/**
+ * What a choice of the room's 'Obstáculo' control is: the box (none for no obstacle), the move that crosses it (none when no move applies) and every move the room offers for it, that one first (a top a body
+ * can stand on is also climbed onto: `mantle`).
+ */
+export type ObstaclePreset = { readonly id: string; readonly name: Localized; readonly obstacle: Obstacle | null; readonly move: ObstacleKind | null; readonly moves: readonly ObstacleKind[] }
 
 export const OBSTACLE_MOVE_NAMES: Readonly<Record<ObstacleKind, Localized>> = {
   step_over: { en: 'Step over', 'pt-BR': 'Passar por cima' },
@@ -28,14 +32,43 @@ export const OBSTACLE_MOVE_NAMES: Readonly<Record<ObstacleKind, Localized>> = {
   crouch_under: { en: 'Crouch under', 'pt-BR': 'Passar por baixo' },
 }
 
+/** The phase captions of the moves (the labels of their plans), in both languages. */
+export const OBSTACLE_CAPTIONS: Readonly<Record<string, Localized>> = {
+  stand: { en: 'stand', 'pt-BR': 'em pé' },
+  'lead foot lifts': { en: 'lead foot lifts', 'pt-BR': 'pé da frente sobe' },
+  over: { en: 'over', 'pt-BR': 'por cima' },
+  'lead lands': { en: 'lead lands', 'pt-BR': 'pé da frente pousa' },
+  'trail foot lifts': { en: 'trail foot lifts', 'pt-BR': 'pé de trás sobe' },
+  'trail lands': { en: 'trail lands', 'pt-BR': 'pé de trás pousa' },
+  crouched: { en: 'crouched', 'pt-BR': 'agachado' },
+  steps: { en: 'steps', 'pt-BR': 'passos' },
+  'under the beam': { en: 'under the beam', 'pt-BR': 'sob a viga' },
+  'stands up': { en: 'stands up', 'pt-BR': 'levanta' },
+  'approach step': { en: 'approach step', 'pt-BR': 'passo de aproximação' },
+  'hands planted': { en: 'hands planted', 'pt-BR': 'mãos apoiadas' },
+  'take-off': { en: 'take-off', 'pt-BR': 'impulso' },
+  'hands let go': { en: 'hands let go', 'pt-BR': 'mãos soltam' },
+  lands: { en: 'lands', 'pt-BR': 'pousa' },
+  'lead foot up': { en: 'lead foot up', 'pt-BR': 'pé da frente sobe' },
+  'lead foot on top': { en: 'lead foot on top', 'pt-BR': 'pé da frente no topo' },
+  'trail foot up': { en: 'trail foot up', 'pt-BR': 'pé de trás sobe' },
+  'both feet on top': { en: 'both feet on top', 'pt-BR': 'os dois pés no topo' },
+  'stands on top': { en: 'stands on top', 'pt-BR': 'em pé no topo' },
+  dip: { en: 'dip', 'pt-BR': 'agacha' },
+  hop: { en: 'hop', 'pt-BR': 'pulo' },
+  'hands on top': { en: 'hands on top', 'pt-BR': 'mãos no topo' },
+  press: { en: 'press', 'pt-BR': 'empurra com os braços' },
+  'knee up': { en: 'knee up', 'pt-BR': 'joelho sobe' },
+}
+
 /** The obstacles of the room: the depth of each is what its move needs (a box to step over is shallow, a ledge to climb is deep enough to stand on). */
 export const OBSTACLE_PRESETS: readonly ObstaclePreset[] = [
-  { id: 'none', name: { en: 'None', 'pt-BR': 'Nenhum' }, obstacle: null, move: null },
-  { id: 'low_box', name: { en: 'Low box 0.4 m', 'pt-BR': 'Caixa baixa 0,4 m' }, obstacle: { height: 0.4, depth: 0.15, width: 1.2 }, move: 'step_over' },
-  { id: 'parapet', name: { en: 'Parapet 0.9 m', 'pt-BR': 'Mureta 0,9 m' }, obstacle: { height: 0.9, depth: 0.3, width: 1.2 }, move: 'vault' },
-  { id: 'ledge', name: { en: 'Ledge 1.2 m', 'pt-BR': 'Platô 1,2 m' }, obstacle: { height: 1.2, depth: 0.8, width: 1.2 }, move: 'mantle' },
-  { id: 'wall', name: { en: 'High wall 1.8 m', 'pt-BR': 'Muro alto 1,8 m' }, obstacle: { height: 1.8, depth: 0.3, width: 1.2 }, move: null },
-  { id: 'beam', name: { en: 'Low beam at 1.1 m', 'pt-BR': 'Viga baixa a 1,1 m' }, obstacle: { height: 0.2, depth: 0.2, width: 1.4, base: 1.1 }, move: 'crouch_under' },
+  { id: 'none', name: { en: 'None', 'pt-BR': 'Nenhum' }, obstacle: null, move: null, moves: [] },
+  { id: 'low_box', name: { en: 'Low box 0.4 m', 'pt-BR': 'Caixa baixa 0,4 m' }, obstacle: { height: 0.4, depth: 0.15, width: 1.2 }, move: 'step_over', moves: ['step_over', 'mantle'] },
+  { id: 'parapet', name: { en: 'Parapet 0.9 m', 'pt-BR': 'Mureta 0,9 m' }, obstacle: { height: 0.9, depth: 0.3, width: 1.2 }, move: 'vault', moves: ['vault', 'mantle'] },
+  { id: 'ledge', name: { en: 'Ledge 1.2 m', 'pt-BR': 'Platô 1,2 m' }, obstacle: { height: 1.2, depth: 0.8, width: 1.2 }, move: 'mantle', moves: ['mantle'] },
+  { id: 'wall', name: { en: 'High wall 1.8 m', 'pt-BR': 'Muro alto 1,8 m' }, obstacle: { height: 1.8, depth: 0.3, width: 1.2 }, move: null, moves: [] },
+  { id: 'beam', name: { en: 'Low beam at 1.1 m', 'pt-BR': 'Viga baixa a 1,1 m' }, obstacle: { height: 0.2, depth: 0.2, width: 1.4, base: 1.1 }, move: 'crouch_under', moves: ['crouch_under'] },
 ]
 
 /** What the room says when an obstacle has no move that crosses it. */
@@ -155,7 +188,7 @@ const measure = (skeleton: Skeleton, plan: Plan, obstacle: Obstacle, times: Floa
   return { penetration: worst, soleOff, palmOff, clamped: [...clamped], headClearance: hasBeam ? bodyClearance : Infinity, bodyClearance, footClearance, pelvisStep, pelvisKick }
 }
 
-const verdictOf = (report: MoveReport, hasBeam: boolean, over: boolean): MoveVerdict => {
+const verdictOf = (report: MoveReport, hasBeam: boolean, over: boolean, onto: boolean): MoveVerdict => {
   const { penetration: p } = report
   const limit = OBSTACLE_LIMITS.penetration
   if (report.clamped.length > 0) return reasonOf(`it would need ${report.clamped[0]} beyond its range`, `exigiria ${report.clamped[0]} além do limite da articulação`)
@@ -164,7 +197,8 @@ const verdictOf = (report: MoveReport, hasBeam: boolean, over: boolean): MoveVer
   const parts = [['shell', 'the body', 'o corpo'], ['arms', 'an arm', 'um braço'], ['legs', 'a leg', 'uma perna'], ['feet', 'a foot', 'um pé']] as const
   for (const [key, en, pt] of parts) if (p[key] > limit) return reasonOf(`${en} would go ${cm(p[key])} into the obstacle`, `${pt} entraria ${cm(p[key])} no obstáculo`)
   if (p.floor > limit) return reasonOf(`a foot would go ${cm(p.floor)} under the floor`, `um pé entraria ${cm(p.floor)} no chão`)
-  if (report.footClearance < OBSTACLE_LIMITS.footClearance) return reasonOf(`a foot would pass ${cm(report.footClearance)} from the obstacle (it needs ${cm(OBSTACLE_LIMITS.footClearance)})`, `um pé passaria a ${cm(report.footClearance)} do obstáculo (precisa de ${cm(OBSTACLE_LIMITS.footClearance)})`)
+  // a move that ends standing on the top has its soles on it: they are read against it by the penetration and the contact, not by a clearance
+  if (!onto && report.footClearance < OBSTACLE_LIMITS.footClearance) return reasonOf(`a foot would pass ${cm(report.footClearance)} from the obstacle (it needs ${cm(OBSTACLE_LIMITS.footClearance)})`, `um pé passaria a ${cm(report.footClearance)} do obstáculo (precisa de ${cm(OBSTACLE_LIMITS.footClearance)})`)
   if (report.pelvisKick > OBSTACLE_LIMITS.pelvisKick) return reasonOf(`its pelvis would jump: its step changes by ${cm(report.pelvisKick)} from one key to the next`, `a pelve saltaria: o passo dela muda ${cm(report.pelvisKick)} de um quadro para o seguinte`)
   if (over && report.bodyClearance < OBSTACLE_LIMITS.bodyClearance) return reasonOf(`its hips would pass ${cm(report.bodyClearance)} over the top (they need ${cm(OBSTACLE_LIMITS.bodyClearance)})`, `o quadril passaria a ${cm(report.bodyClearance)} do topo (precisa de ${cm(OBSTACLE_LIMITS.bodyClearance)})`)
   if (hasBeam && report.headClearance < OBSTACLE_LIMITS.headClearance) return reasonOf('it is too tall to pass under the beam, even crouched as low as its legs allow', 'é alto demais para passar sob a viga, mesmo agachado o máximo que as pernas permitem')
@@ -172,7 +206,7 @@ const verdictOf = (report: MoveReport, hasBeam: boolean, over: boolean): MoveVer
 }
 
 /** The moves that have a plan (`obstacle-plans.ts`). */
-const PLANNED: readonly ObstacleKind[] = ['step_over', 'crouch_under', 'vault']
+const PLANNED: readonly ObstacleKind[] = ['step_over', 'crouch_under', 'vault', 'mantle']
 
 const cache = new WeakMap<Skeleton, Map<string, ObstacleMove>>()
 
@@ -210,16 +244,25 @@ export const obstacleMoveOf = (skeleton: Skeleton, kind: ObstacleKind, obstacle:
       return none
     }
   }
+  if (kind === 'mantle') {
+    // a top neither a step nor the hands at the top of the highest hop reach: the body is told how high its shoulder gets and how far its arm reaches
+    const reach = mantleReach(skeleton, obstacle)
+    if (!reach.ok) {
+      const none: ObstacleMove = { ...unplanned(kind, obstacle), verdict: reasonOf(`too short for it: at the top of its highest hop its shoulder is at ${cm(reach.shoulder)} and its arm reaches ${cm(reach.reach)} from it, ${cm(reach.shoulder + reach.reach)} in all, under the top at ${cm(reach.top)}`, `baixo demais para isso: no pulo mais alto o ombro fica a ${cm(reach.shoulder)} e o braço alcança ${cm(reach.reach)} a partir dele, ${cm(reach.shoulder + reach.reach)} ao todo, abaixo do topo a ${cm(reach.top)}`) }
+      perBody.set(id, none)
+      return none
+    }
+  }
   // the plans are tried in order: the first the checks pass is the move; when none does, the body is told why the first fails
   let move: ObstacleMove | null = null
-  for (const make of plansOf(skeleton, kind, obstacle)) {
+  for (const make of kind === 'mantle' ? mantlePlans(skeleton, obstacle) : plansOf(skeleton, kind, obstacle)) {
     const plan = make()
     const count = Math.round(plan.duration * OBSTACLE_MOVE_HZ) + 1
     const times = Float64Array.from({ length: count }, (_, k) => k / OBSTACLE_MOVE_HZ)
     const poses = Array.from({ length: count }, () => new Float64Array(skeleton.poseSize))
     solvePlan(skeleton, plan, times, poses)
     const report = measure(skeleton, plan, obstacle, times, poses)
-    const tried: ObstacleMove = { kind, obstacle, front: plan.front, duration: plan.duration, times, poses, plan, report, verdict: verdictOf(report, (obstacle.base ?? 0) > 0, kind === 'vault') }
+    const tried: ObstacleMove = { kind, obstacle, front: plan.front, duration: plan.duration, times, poses, plan, report, verdict: verdictOf(report, (obstacle.base ?? 0) > 0, kind === 'vault', kind === 'mantle') }
     if (!move) move = tried
     if (tried.verdict.ok) {
       move = tried

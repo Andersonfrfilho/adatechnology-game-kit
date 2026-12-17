@@ -3,7 +3,7 @@ import { createTestRoom } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { OBSTACLE_MOVE_ID, drawnFrontOf, obstacleBoxesOf } from '../src/test-area/mannequin-obstacle'
+import { OBSTACLE_MOVE_ID, drawnFrontOf, obstacleBoxesOf, obstacleMoveIdOf } from '../src/test-area/mannequin-obstacle'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
@@ -125,5 +125,35 @@ describe('the obstacle of the mannequin area', () => {
     const sequence = room.bench()!.controls().find((entry) => entry.id === 'sequence')!
     const options = (sequence as { readonly options?: readonly { readonly id: string; readonly name: string }[] }).options ?? []
     expect(options.find((option) => option.id === OBSTACLE_MOVE_ID)?.name).toBe(name)
+  })
+
+  it.each([['low_box', ['Step over', 'Climb onto']], ['parapet', ['Vault', 'Climb onto']], ['ledge', ['Climb onto']], ['wall', []], ['beam', ['Crouch under']]] as const)(
+    'lists every move the %s offers, the climb onto a top a body can stand on among them',
+    (id, names) => {
+      const { room, module } = open(drawer)
+      module.setObstacle(id)
+      const sequence = room.bench()!.controls().find((entry) => entry.id === 'sequence')!
+      const options = (sequence as { readonly options?: readonly { readonly id: string; readonly name: string }[] }).options ?? []
+      expect(options.filter((option) => option.id.startsWith(OBSTACLE_MOVE_ID)).map((option) => option.name)).toEqual(names)
+    },
+  )
+
+  it('plays the climb onto the parapet (its second move) with its phase captions (named in both languages)', () => {
+    const { room, module } = open(drawer)
+    module.setObstacle('parapet')
+    const parapet = pure.OBSTACLE_PRESETS.find((entry) => entry.id === 'parapet')!
+    const id = obstacleMoveIdOf(parapet, 'mantle')
+    expect(id).toBe(`${OBSTACLE_MOVE_ID}:mantle`)
+    module.select(id)
+    const captions = new Set<string>()
+    for (let t = 0; t < 5.2; t += 0.25) {
+      module.seek(t)
+      room.update(1 / 60)
+      captions.add(String(room.metrics().module.caption))
+    }
+    const english = new Set(Object.values(pure.OBSTACLE_CAPTIONS).map((caption) => caption.en))
+    expect([...captions].filter((caption) => english.has(caption)).length).toBeGreaterThanOrEqual(4)
+    expect(captions.has(pure.OBSTACLE_CAPTIONS['hands on top']!.en)).toBe(true)
+    for (const caption of Object.values(pure.OBSTACLE_CAPTIONS)) expect(caption['pt-BR'].length).toBeGreaterThan(0)
   })
 })
