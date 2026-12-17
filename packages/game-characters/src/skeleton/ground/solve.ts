@@ -1,7 +1,7 @@
 import { centreOfMass, outsideHull } from '../interaction/check'
 import { createPose, createPosedSkeleton, poseSkeleton } from '../skeleton'
 import type { PosedSkeleton, Skeleton } from '../skeleton'
-import { ELEMENT_STRIDE, groundBody, lowestPointOf, partIndex, supportPoints } from './volume'
+import { ELEMENT_STRIDE, centreInto, groundBody, lowestPointOf, partIndex, supportPoints } from './volume'
 import type { GroundPart, GroundVolume } from './volume'
 
 /**
@@ -21,6 +21,8 @@ export type GroundKeySpec = {
   readonly free?: readonly string[]
   /** Where a free angle may go, by the name used in `free`, degrees `[min, max]` inside its joint's range: the span the posture's source measured, so the contacts cannot pull the body into another posture. */
   readonly bounds?: Readonly<Record<string, readonly [number, number]>>
+  /** Degrees kept inside both ends of every joint's range, so the curve through the keys does not run past the limit between two keys that sit at it. */
+  readonly margin?: number
   /** Parts that rest on the floor; an inner list is one contact made by whichever of its parts is lowest. */
   readonly touch?: readonly (GroundPart | readonly GroundPart[])[]
   /** Parts held at least `CLEAR` off the floor (the heels of a squat on the balls of the feet). */
@@ -29,7 +31,18 @@ export type GroundKeySpec = {
   readonly balance?: boolean
   /** The parts `balance` reads the support over, when not every touch part: an in-between keeps the parts of its near end on the floor while its weight moves over the parts both ends share. */
   readonly support?: readonly GroundPart[]
+  /**
+   * Parts placed over the floor plane: the mean centre of the elements of `parts` at `x` and `z` where given (the root's x and z are not free then: the frame is the pelvis'), and, with `height`,
+   * their lowest point that high over the floor (a swinging hand, a knee lifted a few centimetres, a belly kept off the floor). A gait's planted limb moves back in this frame, a swinging one forward.
+   */
+  readonly place?: readonly Place[]
+  /** The angles the search starts from, by the names of `free` (default: the declared angles): the declared ones keep pulling the pose, so a key solved from its neighbour's answer stays the same key. */
+  readonly start?: Readonly<Record<string, number>>
+  /** How hard the declared angles pull, per degree, against the contacts' per metre of 400 (default `W_DECLARED`): a gait key keeps near its posture's pose with more. */
+  readonly pull?: number
 }
+
+export type Place = { readonly parts: readonly GroundPart[]; readonly x?: number; readonly z?: number; readonly height?: number }
 
 /** How far a cleared part stays off the floor, metres. */
 export const CLEAR = 0.02
@@ -56,7 +69,7 @@ export type SolvedKey = {
   readonly posed: PosedSkeleton
 }
 
-type Variable = { readonly slots: readonly number[]; readonly min: number; readonly max: number; readonly declared: number }
+type Variable = { readonly name: string; readonly slots: readonly number[]; readonly min: number; readonly max: number; readonly declared: number }
 
 const slotsOf = (skeleton: Skeleton, name: string): { slots: number[]; min: number; max: number; ids: string[]; axis: string } => {
   const [joint, axis] = name.split('.') as [string, string]
@@ -78,10 +91,11 @@ const slotsOf = (skeleton: Skeleton, name: string): { slots: number[]; min: numb
 /** The free variables of a spec, and the root's height always (the solver holds the body at a height and keeps every part out of the floor; the floor puts it down after). */
 const parseVariables = (skeleton: Skeleton, spec: GroundKeySpec): Variable[] =>
   [...(spec.free ?? []), 'root.y'].map((name) => {
-    if (name.startsWith('root.')) return { slots: [name === 'root.x' ? 0 : name === 'root.y' ? 1 : 2], min: -5, max: 5, declared: 0 }
+    if (name.startsWith('root.')) return { name, slots: [name === 'root.x' ? 0 : name === 'root.y' ? 1 : 2], min: -5, max: 5, declared: 0 }
     const { slots, min, max, ids, axis } = slotsOf(skeleton, name)
     const [low, high] = spec.bounds?.[name] ?? [min, max]
-    return { slots, min: Math.max(min, low), max: Math.min(max, high), declared: spec.angles[`${ids[0]}.${axis}`] ?? spec.angles[name] ?? 0 }
+    const m = spec.margin ?? 0
+    return { name, slots, min: Math.max(min + m, low), max: Math.min(max - m, high), declared: spec.angles[`${ids[0]}.${axis}`] ?? spec.angles[name] ?? 0 }
   })
 
 /** The pose of the declared angles (both `joint.axis` of a sided joint and a base name for both sides are accepted). */
@@ -159,6 +173,8 @@ type Context = {
   readonly touch: readonly (readonly number[])[]
   readonly clear: readonly number[]
   readonly supportParts: readonly number[]
+  /** The placed parts of the spec: their elements and the place (see `GroundKeySpec.place`). */
+  readonly places: readonly { readonly elements: Int32Array; readonly x: number | undefined; readonly z: number | undefined; readonly height: number | undefined }[]
   /** The lowest y of each element at the last read. */
   readonly low: Float64Array
   /** The weight on the declared angles: `W_DECLARED`, a tenth of it in the polish that lets the contacts win. */
@@ -193,10 +209,28 @@ const read = (c: Context, x: Float64Array, out: Float64Array): number => {
   c.vars.forEach((v, k) => {
     out[r++] = v.slots[0] === 1 ? 0 : v.slots[0]! < 3 ? (x[k]! - v.declared) * W_ROOT : (x[k]! - v.declared) * c.declared
   })
+  for (const place of c.places) {
+    let x = 0
+    let z = 0
+    let lowest = Infinity
+    for (let k = 0; k < place.elements.length; k++) {
+      const e = place.elements[k]!
+      centreInto(c.volume, c.posed, e, P, 0)
+      x += P[0]!
+      z += P[2]!
+      if (c.low[e]! < lowest) lowest = c.low[e]!
+    }
+    if (place.x !== undefined) out[r++] = (x / place.elements.length - place.x) * W_CONTACT
+    if (place.z !== undefined) out[r++] = (z / place.elements.length - place.z) * W_CONTACT
+    if (place.height !== undefined) out[r++] = (lowest - place.height) * W_CONTACT
+  }
   let cost = 0
   for (let i = 0; i < r; i++) cost += out[i]! * out[i]!
   return cost
 }
+
+/** The residual rows the places of a spec add. */
+const placeRows = (spec: GroundKeySpec): number => (spec.place ?? []).reduce((sum, place) => sum + (place.x === undefined ? 0 : 1) + (place.z === undefined ? 0 : 1) + (place.height === undefined ? 0 : 1), 0)
 
 /** Solves `A d = b` for a small symmetric positive definite `A` (n x n, row-major) by Cholesky into `d`; false when `A` is not positive definite. */
 const solveSpd = (A: Float64Array, b: Float64Array, n: number, d: Float64Array): boolean => {
@@ -229,7 +263,7 @@ const solveSpd = (A: Float64Array, b: Float64Array, n: number, d: Float64Array):
 const descend = (c: Context, x: Float64Array, iterations: number, tolerance = 1e-4): number => {
   const { vars } = c
   const n = vars.length
-  const m = c.volume.count + c.touch.length + c.clear.length + (c.spec.balance ? 1 : 0) + n
+  const m = c.volume.count + c.touch.length + c.clear.length + (c.spec.balance ? 1 : 0) + n + placeRows(c.spec)
   const r = new Float64Array(m)
   const rStep = new Float64Array(m)
   const J = new Float64Array(m * n)
@@ -308,24 +342,33 @@ export function solveGroundKey(volume: GroundVolume, spec: GroundKeySpec, iterat
     touch: (spec.touch ?? []).map(partsOf),
     clear: (spec.clear ?? []).map(partIndex),
     supportParts: spec.support ? spec.support.map(partIndex) : (spec.touch ?? []).flatMap(partsOf),
+    places: (spec.place ?? []).map((place) => {
+      const wanted = place.parts.map(partIndex)
+      const elements: number[] = []
+      for (let e = 0; e < volume.count; e++) if (wanted.includes(volume.elements[e * ELEMENT_STRIDE + 13]!)) elements.push(e)
+      return { elements: Int32Array.from(elements), x: place.x, z: place.z, height: place.height }
+    }),
     low: new Float64Array(volume.count),
-    declared: W_DECLARED,
+    declared: spec.pull ?? W_DECLARED,
     band: SOLVE_BAND,
   }
   const n = vars.length
-  const declared = Float64Array.from(vars.map((v) => Math.min(v.max, Math.max(v.min, base[v.slots[0]!] ?? 0))))
+  const declared = Float64Array.from(vars.map((v) => Math.min(v.max, Math.max(v.min, spec.start?.[v.name] ?? base[v.slots[0]!] ?? 0))))
   // the root's height that puts the declared pose on the floor
   poseSkeleton(skeleton, base, posed, false)
   declared[n - 1] = groundBody(volume, posed)
   // the starts: the declared angles, then every free angle up, every one down, and alternating both ways (deterministic: the same body gets the same key)
   const patterns: readonly ((k: number) => number)[] = [() => 0, () => 1, () => -1, (k) => (k % 2 === 0 ? 1 : -1), (k) => (k % 2 === 0 ? -1 : 1)]
-  const out = new Float64Array(context.volume.count + context.touch.length + context.clear.length + (spec.balance ? 1 : 0) + n)
+  const out = new Float64Array(context.volume.count + context.touch.length + context.clear.length + (spec.balance ? 1 : 0) + n + placeRows(spec))
   const contacts = volume.count + context.touch.length + context.clear.length
   // met: nothing under the floor, every contact within half the band, the balance held
   const held = (x: Float64Array): boolean => {
     read(context, x, out)
     let worst = 0
     for (let i = 0; i < contacts; i++) worst = Math.max(worst, Math.abs(out[i]!) / W_CONTACT)
+    // the places: the rows after the variables' (the contacts, the balance's, then one per variable)
+    const first = contacts + (spec.balance ? 1 : 0) + n
+    for (let i = first; i < first + placeRows(spec); i++) worst = Math.max(worst, Math.abs(out[i]!) / W_CONTACT)
     return worst <= TOUCH_BAND / 2 && (!spec.balance || out[contacts]! === 0)
   }
   let best: Float64Array | null = null
@@ -345,7 +388,7 @@ export function solveGroundKey(volume: GroundVolume, spec: GroundKeySpec, iterat
   // still short: the declared angles pull against the contacts; polish the best with a tenth of their weight, so the contacts win and the declared pose only breaks ties, and
   // over the support polygon the check reads (the wider band of the starts can count a part as support that the check does not)
   if (!held(best!)) {
-    context.declared = W_DECLARED / 10
+    context.declared = (spec.pull ?? W_DECLARED) / 10
     context.band = TOUCH_BAND
     descend(context, best!, iterations * 2, 1e-6)
   }
