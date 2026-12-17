@@ -867,8 +867,8 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       ragLighting.seat(reached[side === 'L' ? 'R' : 'L'] ?? null)
       const held = heldHold()
       const got = reached[side]
-      // through a family blow the stroke's table is the tool's turn: the arm follows it, the tool is not turned to the arm (`createStrikeBlow`)
-      if (!model || !def || !held || !got || !RIGID_IN_HAND.has(def.action.kind) || strikeBlow.active) return false
+      // through a family blow the tool is where the marched arm holds it (§13.4): the seat finds nothing to turn
+      if (!model || !def || !held || !got || !RIGID_IN_HAND.has(def.action.kind)) return false
       hand.updateMatrixWorld(true)
       const asked = targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)[side]
       if (!asked) return false
@@ -1003,12 +1003,12 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         // the wind-up is in the body's own frame (its facing), not the tool's placement, which the hold turned
         windUp({ hand, frame: windFrame.fromArray(body.quaternion), charge: options.tool?.().charge ?? 0, way: 'body', mirror: side === 'L', turnAboutGrip })
         applySpin()
-        // a family blow is in both arms' reach by its path and turned by what the arm gives (`createStrikeBlow`): the corrections are for the authored motions
-        const stroking = motion !== null && strikeBlow.place(motion.elapsed, hand)
-        if (rigid && !stroking) clearOfHead(body)
-        if (motion && !stroking) keepInReach(body)
-        if (rigid && !stroking) clearOfHead(body)
-        if (motion && support && carried && !stroking && !options.firstPerson?.()) askTheArm(body, carried)
+        // a family blow writes the tool where the marched arm holds it (`createStrikeBlow`, specs/golpe-na-mira-design.md §13.4): the corrections stay on and find nothing to correct
+        if (motion) strikeBlow.place(motion.elapsed, hand)
+        if (rigid) clearOfHead(body)
+        if (motion) keepInReach(body)
+        if (rigid) clearOfHead(body)
+        if (motion && support && carried && !options.firstPerson?.()) askTheArm(body, carried)
       }
       stow(dt)
       lastBlow.since += dt

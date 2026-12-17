@@ -855,3 +855,25 @@ They passed separately and failed together because of the two sources in 13.1. W
 ### 13.7 Status (2026-12-17)
 
 Design only. No code changed in this round, so the base counts of 13.1 stand. What blocks steps 1 and 2 from landing one at a time is measured in 13.1 and in #797: the arm drawn on the track misses the aim until the impact is decided on the same chain.
+
+### 13.8 First implementation round (2026-12-17, WIP): the chain is shorter than the shells
+
+Built in one WIP commit, in §13.6's order: the new guard `strike-on-arm.test.ts` (striking point of drawn hand · G within 25 mm of the aim; fails 47/60 on the base), the 3p/1p arms
+playing the track (d014ff72b reapplied), `holdAtImpact` held on the chain (`heldOnChain`: `armStep` dt = Infinity, wrist gap ≤ 10 mm), the march pinned at the impact
+(`armPinAt`, with `arm-pin.test.ts`), the tool drawn from the track (`drawnByArm`) and `seat`, `keepInReach`, `askTheArm`, `clearOfHead` switched back on in the blow.
+
+| variant | strike-on-arm | aim-strike | melee-grip | hands-first | side-handle | clear-of-body | tool-grip | two-hand-seat | 7 suites |
+|---|---|---|---|---|---|---|---|---|---|
+| base (96c930510) | 47 | 18 | 66 | 23 | 2 | 13 | 1 | 11 | 134 |
+| WIP | 57 | 120 | 55 | 16 | 1 | 23 | 7 | 13 | 235 |
+
+Measured (3p, right hand, machete chop aimed level, a throwaway probe):
+- One hand: the tool stays rigid in the drawn hand through the blow (0 mm, 0°), and at the impact sample the pinned arm's wrist is 10 mm from the asked one. The rigid part works.
+- **The cause of aim-strike 18 → 120: the decision's reach is the shells', the chain's is shorter.** The impact's wrist on the eye's line asks 0.67–0.79 m from the shell's joint;
+  the chain reaches `upper + fore` = 0.554 m (plus the palm). Every hold on the eye's line leaves a 117–236 mm wrist gap, so the first pass finds none and the second (along the
+  line from the pivot, R3) lands off the eye's line: 485 mm off it, 242 mm at a surface. The shells reach farther by the shoulder blade (`ARM_REACH.protraction` 0.11 m) and the
+  trunk's turn toward the far hand (`turnChest`), which the chain's fixed shoulder does not have.
+- Two hands (baseball bat): the working hand's grip on the tool drifts 170 mm (0° turn) as the track's share ramps in (frames 1–8), constant after. Not traced yet.
+
+Next (design, not a limit): one reach model. Either the chain carries the shoulder blade (the shoulder slid toward the wrist by up to `protraction`, in the march and in the
+playback, as the reverted 5ad3d2499 did), or the shells' `far` becomes the chain's. Then trace the two-hand drift.
