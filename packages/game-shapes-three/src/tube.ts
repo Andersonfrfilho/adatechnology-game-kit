@@ -71,17 +71,22 @@ const FINE_PAD = 1.6
 const HOLE_KERNEL = 0.8
 const HOLE_EDGE = 0.6
 const HOLE_EDGE_NOISE = 0.15
-/** Metres the edge of a breach can tear out past the rows and columns of the blocks gone, times the noise (about ±0.4): a centimetre and a half, a coarse aggregate. */
+/** Metres the scab round a breach wanders by, times the noise (about ±0.4): a centimetre and a half, a coarse aggregate. */
 const HOLE_WARP = 0.035
 /** Times `GRAIN` the edge wanders over: about 4 cm from bulge to notch. */
 const HOLE_WARP_SCALE = 2.2
 /**
- * A breach tears out in lobes as wide as it is: the blocks gone are also looked up from the point moved by a coarse noise (over `HOLE_TEAR_SCALE` times `GRAIN`,
- * about 6 cm from lobe to notch), by up to `HOLE_TEAR` metres times the cube of the share of the wall gone round the point (the scab's blur, `SPALL_KERNEL`, over
- * `SPALL_FULL`): the edge of one block stays round, the side of a breach of many rounds wanders by centimetres, never the line of its column. It only ever opens more.
+ * The edge of a breach through the wall is where the two faces' cones meet (Kennedy 1976, NDRC): the entry face gives in a cone of about 45° (it sinks the whole
+ * wall over a lip a wall wide), the exit face in a scab `SCAB_WIDER` times as flat; the wall is open, inside the blocks gone, past the point where the two sunk
+ * faces add up to the wall, `lipIn·lipOut / (lipIn + lipOut)` from the wall still standing. Each lip breaks along the aggregate (a coarse noise of its own over
+ * `HOLE_TEAR_SCALE` times `GRAIN`, about 6 cm from lobe to notch) and is as long as the cube of the share of the wall gone round the point (the scab's blur): the
+ * edge of one block stays the narrow bottom of its round's cones, the side of a breach of many rounds wanders by centimetres into it, never along its rows. It
+ * only ever closes: the wall is open only in the blocks the world took out, never past them where the concrete still stops a round (CLAUDE.md §12).
  */
-const HOLE_TEAR = 0.07
+const SCAB_WIDER = 1.8
 const HOLE_TEAR_SCALE = 2.6
+/** The cones break round the coarse aggregate (16 mm, CRE NTCRE 009/01): where they meet through the wall the edge passes either side of a stone, by its radius. */
+const STONE = 0.008
 /**
  * Round a breach both faces spall off (the cone of the entry, the wider scab of the exit: Kennedy 1976, NDRC): the blocks gone blurred by `SPALL_KERNEL` of their
  * size, the face sunk in full where `SPALL_FULL` of that blur is gone, down to `SPALL_STEPS` of `SPALL_LEVELS` levels of the half wall (the faces never meet there).
@@ -120,6 +125,11 @@ const grain = (s: number, y: number, seed: number): number => {
 
 /** How much of a box kernel `k` wide, centred `d` off the middle of a span `w` wide, overlaps the span: a share of `k`. */
 const overlap = (d: number, w: number, k: number): number => Math.max(0, Math.min((w + k) / 2 - Math.abs(d), w, k)) / k
+
+/** Whether the wall `d` metres round the point (`a` its angle, `y` its height, `r` the radius of the middle of the wall), along it and up it, is all in the holes. */
+const inBlocks = (holes: readonly TubeHole[], a: number, y: number, r: number, d: number): boolean =>
+  [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]].every(([ds, dy]) =>
+    holes.some((hole) => Math.abs(turnBetween(a + ds! / r, hole.angle)) * r <= hole.width / 2 + 1e-9 && y + dy! >= hole.y0 - 1e-9 && y + dy! <= hole.y1 + 1e-9))
 
 /** The shortest turn from `b` to `a` (radians, in [-π, π]). */
 const turnBetween = (a: number, b: number): number => {
@@ -201,9 +211,7 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
       const r = outerAt(y) - wall / 2
       const s = a * r
       const noise = grain(s, y, 1)
-      // the breach is where the blocks went, its edge torn: the blocks are also looked up from the point moved by a coarse noise (`HOLE_WARP` over
-      // `HOLE_WARP_SCALE`), and the wall is as broken as the more broken of the two, so the edge of blocks gone in a row tears out past their rows here and there, by a
-      // centimetre or so as concrete breaks round the aggregate, instead of running straight along them; what the world took out is always open
+      // the scab round the breach is looked up from the point moved by a coarse noise (`HOLE_WARP` over `HOLE_WARP_SCALE`), so its reach wanders with the aggregate
       const ws = s + HOLE_WARP * grain(s / HOLE_WARP_SCALE, y / HOLE_WARP_SCALE, 7)
       const wy = y + HOLE_WARP * grain(s / HOLE_WARP_SCALE, y / HOLE_WARP_SCALE, 13)
       const blocks = (ps: number, py: number, kernel: number): number => {
@@ -215,15 +223,19 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
         }
         return sum
       }
-      // how much of the wall round the point is gone: the scab's share, and how far the breach tears out there
+      // the breach is open only in the blocks the world took out (CLAUDE.md §12): its edge rounded and torn into them, never past them
+      const gone = holes.some((hole) => Math.abs(turnBetween(a, hole.angle)) * r <= hole.width / 2 && y >= hole.y0 && y <= hole.y1)
+      // how much of the wall round the point is gone: the scab's share, and how far the breach tears in there
       const share = holes.length === 0 ? 0 : Math.min(1, blocks(ws, wy, SPALL_KERNEL) / SPALL_FULL)
-      const tear = HOLE_TEAR * share ** 3
-      // looked up both ways, so a lobe tears out on whichever side of the breach the noise is strong, not only where it happens to point back into it
-      const ts = tear * grain(s / HOLE_TEAR_SCALE, y / HOLE_TEAR_SCALE, 29)
-      const ty = tear * grain(s / HOLE_TEAR_SCALE, y / HOLE_TEAR_SCALE, 31)
-      const torn = tear > 0 ? Math.max(blocks(s + ts, y + ty, HOLE_KERNEL), blocks(s - ts, y - ty, HOLE_KERNEL)) : 0
-      const mask = holes.length === 0 ? 0 : Math.max(blocks(s, y, HOLE_KERNEL), blocks(ws, wy, HOLE_KERNEL), torn)
+      const mask = gone ? blocks(s, y, HOLE_KERNEL) : 0
       const edge = HOLE_EDGE + HOLE_EDGE_NOISE * noise
+      // each face's lip, the entry's cone and the exit's flatter scab, wandering with the aggregate: the point stays wall unless it lies deeper in the blocks gone
+      // (from the wall still standing, along the wall and up it) than where the two lips meet through the wall
+      const lip = (wall * share ** 3) / 2
+      const lipOut = lip * (1 + grain(s / HOLE_TEAR_SCALE, y / HOLE_TEAR_SCALE, 71))
+      const lipIn = SCAB_WIDER * lip * (1 + grain(s / HOLE_TEAR_SCALE, y / HOLE_TEAR_SCALE, 73))
+      const bite = gone && lipOut + lipIn > 0 ? Math.max(0, (lipOut * lipIn) / (lipOut + lipIn) + STONE * share ** 3 * grain(s, y, 79)) : 0
+      const torn = bite > 0 && !inBlocks(holes, a, y, r, bite)
       // the wall gives towards a hole from both faces: a scab of broken concrete either side, wider than the hole, the deeper the more of the wall round it is gone
       let out = ((wall / 2) * share * SPALL_STEPS) / SPALL_LEVELS
       let inn = out
@@ -240,7 +252,7 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
         if (c.face === 1) out = Math.max(out, depth)
         else inn = Math.max(inn, depth)
       }
-      const open = mask >= edge || out + inn >= wall * 0.98
+      const open = (mask >= edge && !torn) || out + inn >= wall * 0.98
       // the faces broken off in flakes: each sunk face drawn on the flat of its level, the edge of each flat wandering with the aggregate (its own for each face)
       const level = wall / 2 / SPALL_LEVELS
       // (a flake comes off whole: a face sunk past `FLAKE_LEAST` of a level is sunk a level at least, so a crater keeps its reach; the two faces' flakes never meet

@@ -119,38 +119,73 @@ describe('the broken stretch, shaded', () => {
 })
 
 describe('a breach of many rounds', () => {
-  it('has a torn edge, not the rows of the blocks gone: the top of a breach three blocks wide wanders up and down along it', () => {
-    // 30 rifle rounds within ±8 cm of one point: the world knocks out a patch three blocks wide and two high (15 by 10 cm)
-    const r = 0.155
-    const holes = [-1, 0, 1].flatMap((i) => [block((i * 0.05) / r, 0), block((i * 0.05) / r, 0.05)])
-    const g = tubeGeometry(THREE, TUBE, { holes })
-    const tops: number[] = []
-    for (let a = -0.06; a <= 0.06 + 1e-9; a += 0.01) {
-      let y = 0
-      while (y < 0.12 && openAt(g, a / r, y)) y += 0.002
-      tops.push(y)
+  // 30 rifle rounds within ±8 cm of one point: the world knocks out a patch three blocks wide and two high (15 by 10 cm, -7.5 to 7.5 cm across, -2.5 to 7.5 cm up).
+  // The opening lies inside those blocks (CLAUDE.md §12, the test below); its edge is where the entry's cone and the exit's scab meet through the wall, so inside
+  // the blocks it wanders with the aggregate: it neither runs along their rows and columns nor is their rectangle.
+  const PATCH_R = 0.155
+  const patch = (): ReturnType<typeof block>[] => [-1, 0, 1].flatMap((i) => [block((i * 0.05) / PATCH_R, 0), block((i * 0.05) / PATCH_R, 0.05)])
+
+  /**
+   * How far in from the edge of the blocks gone the opening ends, out from the middle of the patch (2.5 cm up), at each point 2.5 cm and more from its corners (the
+   * blocks' blur rounds 2 cm of each corner, torn or not), off the seam of two sides at its middle: along the rows (up to the top, down to the bottom) or along the
+   * columns (out to either side). The rectangle of the blocks is their edge moved in evenly, give or take the grain of its blur (6 mm at most).
+   */
+  const insets = (g: THREE.BufferGeometry, along: 'rows' | 'columns'): number[] => {
+    const out: number[] = []
+    for (let t = -0.0475; t <= 0.0475 + 1e-9; t += 0.005) {
+      for (const dir of [1, -1] as const) {
+        if (along === 'rows') {
+          let y = 0.025
+          while (Math.abs(y - 0.025) < 0.1 && openAt(g, t / PATCH_R, y)) y += dir * 0.001
+          out.push(0.05 - dir * (y - 0.025))
+        } else if (Math.abs(t) <= 0.025 + 1e-9) {
+          let x = 0
+          while (x < 0.12 && openAt(g, (dir * x) / PATCH_R, 0.025 + t)) x += 0.001
+          out.push(0.075 - x)
+        }
+      }
     }
-    // open through the middle of the breach
-    expect(Math.min(...tops)).toBeGreaterThan(0.04)
-    // the old drawing's top ran level along the row (within the kernel's rounding at the ends); torn, it goes up and down by a centimetre and more
-    const inner = tops.slice(2, -2)
-    expect(Math.max(...inner) - Math.min(...inner)).toBeGreaterThan(0.01)
+    return out
+  }
+
+  it('has a torn edge inside the blocks gone, not their rows: its top and bottom wander up and down along them, never past them', () => {
+    const inset = insets(tubeGeometry(THREE, TUBE, { holes: patch() }), 'rows')
+    expect(Math.min(...inset), 'open past the top or bottom row of the blocks gone').toBeGreaterThanOrEqual(-0.001)
+    expect(Math.max(...inset), 'shut through the middle of the patch').toBeLessThan(0.045)
+    // torn by the cones, the edge lies in from the rows by more than a centimetre more in places than in others; the rectangle's runs level along them
+    expect(Math.max(...inset) - Math.min(...inset), 'the top and bottom of the opening run level along the rows').toBeGreaterThan(0.01)
   })
-  it('a breach through the wall is a torn hole, not the rectangle of its blocks: its sides wander as its top does', () => {
-    // the 30 rifle rounds' patch, three blocks wide and two high (15 by 10 cm), as the street pole has it
+
+  it('a breach through the wall is a torn hole inside its blocks, not their rectangle: its sides wander as its top does, never past the columns', () => {
+    const inset = insets(tubeGeometry(THREE, TUBE, { holes: patch() }), 'columns')
+    expect(Math.min(...inset), 'open past the side columns of the blocks gone').toBeGreaterThanOrEqual(-0.001)
+    expect(Math.max(...inset), 'shut through the middle of the patch').toBeLessThan(0.07)
+    expect(Math.max(...inset) - Math.min(...inset), 'the sides of the opening run straight up the columns').toBeGreaterThan(0.01)
+  })
+
+  it('is open only where the world took blocks out (CLAUDE.md §12): its torn edge runs into the breach, never past it where the concrete still stops a round', () => {
     const r = 0.155
-    const holes = [-1, 0, 1].flatMap((i) => [block((i * 0.05) / r, 0), block((i * 0.05) / r, 0.05)])
-    const g = tubeGeometry(THREE, TUBE, { holes })
-    // how far the opening reaches to the right at each height through it: a rectangle's side is one line
-    const sides: number[] = []
-    for (let y = -0.01; y <= 0.06 + 1e-9; y += 0.005) {
-      let x = 0
-      while (x < 0.12 && openAt(g, x / r, y)) x += 0.002
-      sides.push(x)
+    const outer = (y: number): number => TUBE.radiusBottom + ((TUBE.radiusTop - TUBE.radiusBottom) * (y + TUBE.height / 2)) / TUBE.height
+    const breaches = [
+      [-1, 0, 1].flatMap((i) => [block((i * 0.05) / r, 0), block((i * 0.05) / r, 0.05)]),
+      [block(0, 0)],
+      [block(0, 0), block(0.05 / r, 0), block(0, 0.05)],
+    ]
+    for (const holes of breaches) {
+      const g = tubeGeometry(THREE, TUBE, { holes })
+      // a look out through the wall at (a, y) that passes it must pass where a block went: the middle of the wall at that angle inside one of them (a mm for the ray)
+      const past: string[] = []
+      for (let a = -0.15 / r; a <= 0.15 / r; a += 0.003 / r) {
+        for (let y = -0.06; y <= 0.11; y += 0.003) {
+          if (!openAt(g, a, y)) continue
+          const rm = outer(y) - TUBE.wall / 2
+          const gone = holes.some((hole) => Math.abs(a - hole.angle) * rm <= hole.width / 2 + 0.001 && y >= hole.y0 - 0.001 && y <= hole.y1 + 0.001)
+          if (!gone) past.push(`${(a * rm * 100).toFixed(1)} cm across, ${(y * 100).toFixed(1)} cm up`)
+        }
+      }
+      expect(past, `open where the concrete still stands (${holes.length} blocks gone)`).toEqual([])
     }
-    expect(Math.min(...sides)).toBeGreaterThan(0.03)
-    expect(Math.max(...sides) - Math.min(...sides), 'the side of the breach runs straight up its column').toBeGreaterThan(0.02)
-  })
+  }, 60000)
 
   it('round a breach the face is broken off in steps (relief), wider than the hole: not a smooth cone of a centimetre or two', () => {
     const r = 0.155
