@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { BODY_LEVELS } from '../src/mannequin'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
-import { roomPhysics } from './support/room-physics'
+import { roomPhysics, suiteRoomPhysics } from './support/room-physics'
 
 const stubRenderer = (): THREE.WebGLRenderer => {
   const dom = document.createElement('canvas')
@@ -28,9 +28,9 @@ const shown = (body: { level: string; root: THREE.Object3D }): { level: string; 
 
 /** The level of the bench's slider on the two bodies of an interaction (spec 027): set before or after the interaction is picked, on every level, it reaches both bodies. */
 describe('body level in the interactions category', () => {
-  const open = () => {
+  const open = (physics: ReturnType<typeof roomPhysics> = roomPhysics()) => {
     const module = createMannequinTestModule({ child: CHILD_PRESET })
-    const room = createTestRoom({ physics: roomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false })
+    const room = createTestRoom({ physics, THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false })
     expect(room.loadModule(module as never).problems).toEqual([])
     room.openArea(MANNEQUIN_AREA_ID)
     return { module, room }
@@ -41,13 +41,13 @@ describe('body level in the interactions category', () => {
 
   /**
    * One room and one pair for every level, set in order as the slider goes: a test per level (the whole run held the worker past the 60 s vitest gives its own RPC on CI,
-   * "Timeout calling onTaskUpdate").
+   * "Timeout calling onTaskUpdate"). The room outlives each test, so its world is the suite's (`suiteRoomPhysics`), freed after the last one.
    */
   describe('every level reaches both bodies of the pair, set after picking the interaction', () => {
     let opened: ReturnType<typeof open>
     let first = 0
     beforeAll(() => {
-      opened = open()
+      opened = open(suiteRoomPhysics())
       first = firstOf(opened.module)
       opened.module.selectInteraction('handshake', 'average_m', 'average_m')
     })
