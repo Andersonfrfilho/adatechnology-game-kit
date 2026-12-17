@@ -49,10 +49,12 @@ export type DemoSequence = {
   readonly continuous?: boolean
   /** The sequence plays once (default: it loops). */
   readonly loop?: boolean
+  /** The root of every key is a place in the world (an obstacle move: the body crosses a box that stands where the plan put it), so the body is posed by forward kinematics alone, not stood on the floor. */
+  readonly absolute?: boolean
 }
 
 /** How the body is stood on the floor to pose a sequence (`poseSkeleton`'s `stand`): a flight leaves it, so the root height is the sole's height over the floor. */
-export const standOf = (source: DemoSequence): boolean | 'airborne' => (source.motion?.flight ? 'airborne' : true)
+export const standOf = (source: DemoSequence): boolean | 'airborne' => (source.absolute ? false : source.motion?.flight ? 'airborne' : true)
 
 const lr = (name: string, value: number, right = value): Record<string, number> => {
   const [joint, axis] = name.split('.') as [string, string]
