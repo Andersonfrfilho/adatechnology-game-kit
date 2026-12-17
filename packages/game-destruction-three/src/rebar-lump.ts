@@ -71,11 +71,29 @@ const clip = (faces: readonly Face[], n: Vec3, d: number): Face[] => {
 
 const corners = (faces: readonly Face[]): Vec3[] => faces.flat()
 
+/** Share of the tensile strength of concrete the mean bond stress of a bar is while the cracks form under a short load (fib Model Code 2010, table 7.6-2: τ_bms = 1.8·f_ctm). */
+const BOND_OVER_TENSILE = 1.8
+
+/**
+ * Metres between the cracks across a bar of `radius` through a lump of `size` (`across` the two axes across the bar, `line` the bar in the lump's frame): the transfer
+ * length l_s,max = c + φ/(4·1.8·ρ_s,ef) (fib Model Code 2010, 7.6.4.4, eq. 7.6-4), the least distance from a crack at which the bond builds the tension in the concrete
+ * back up to its strength, so the nearest the next crack can open. A blast cracks the concrete wherever it can: as close as that.
+ */
+const crackSpacing = (size: Vec3, across: readonly [number, number], line: readonly [Vec3, Vec3], radius: number): number => {
+  const middle: Vec3 = [(line[0][0] + line[1][0]) / 2, (line[0][1] + line[1][1]) / 2, (line[0][2] + line[1][2]) / 2]
+  const cover = Math.max(0, Math.min(...across.map((i) => size[i]! / 2 - Math.abs(middle[i]!))) - radius)
+  const ratio = (Math.PI * radius * radius) / Math.max(size[across[0]]! * size[across[1]]!, 1e-9)
+  const transfer = cover + (2 * radius) / (4 * BOND_OVER_TENSILE * ratio)
+  return Math.max(transfer, 1e-6)
+}
+
 /**
  * A lump of concrete broken out of a member that still grips its bar, as the faces of its solid in its own frame (metres, round its middle; the box `size` it fills is the
  * block, or the blocks in a row, the world says it is). Concrete breaks round its coarse aggregate (`grain`, the largest grain of the material, `MaterialDef.aggregate`), so no face of the lump is the cut face of a block:
- * - along its bar it is broken across into pieces about as long as they are wide (a fragment of a brittle solid is, on average, a box with six faces: Domokos et al.,
- *   PNAS 117, 2020), across cracks that stray from square to the bar by up to one grain over the width of the lump;
+ * - along its bar it is broken across where the concrete round a bar cracks across it: the cracks of a tie come between l_s,max and 2·l_s,max apart (fib Model Code 2010,
+ *   7.6.4.4, eq. 7.6-4: l_s,max = k·c + ¼·(f_ctm/τ_bms)·φ/ρ_s,ef, k = 1, τ_bms = 1.8·f_ctm under a short load, table 7.6-2; s_r,max = 2·l_s,max), `c` the cover of the bar in
+ *   the lump, `φ` its diameter and ρ_s,ef its section over the lump's; a blast cracks it as densely as it can, l_s,max apart (`crackSpacing`). The cracks stray from square to
+ *   the bar by up to one grain over the width of the lump. A lump with no bar is one piece (a fragment of a brittle solid is, on average, a box with six faces: Domokos et al., PNAS 117, 2020);
  * - each face of the box is broken off along a crack through its deepest corner that strays from the face by up to one grain over its width (never deeper than half the
  *   lump), in a way of its own;
  * - each corner is knocked off up to one grain deep.
@@ -90,8 +108,8 @@ export function lumpFaces(size: Vec3, bar: readonly [Vec3, Vec3] | undefined, ra
   const k = [0, 1, 2].reduce((best, i) => (Math.abs(raw[i]!) > Math.abs(raw[best]!) ? i : best), 0)
   const across = [0, 1, 2].filter((i) => i !== k) as [number, number]
   const width = (size[across[0]]! + size[across[1]]!) / 2
-  const pieces = Math.max(1, Math.round(size[k]! / Math.max(width, 1e-6)))
   const line = bar ?? ([axis(k, -e[k]!), axis(k, e[k]!)] as const)
+  const pieces = bar ? Math.max(1, Math.round(size[k]! / crackSpacing(size, across, line, radius))) : 1
   const dir = unit(sub(line[1], line[0]))
   const onBar = (z: number): Vec3 => {
     const t = (z - line[0][k]!) / (line[1][k]! - line[0][k]!)
