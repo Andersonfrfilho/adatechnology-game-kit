@@ -48,12 +48,6 @@ export const quarterOutline = (ring: Ring, n: number): [number, number][] => {
   return out
 }
 
-/**
- * How far past its ends an edge still takes the ray (a share of the edge): a ray through a vertex meets the two edges that share it at their ends, and rounding put both just
- * outside them. The ray missed the outline and the trunk's top drew in to the neck's axis there, a hole as the head turned (tests/mannequin-neck-seat.test.ts, the full man).
- */
-const AT_VERTEX = 1e-9
-
 /** The farthest point along the ray from (cx, cz) at angle `a` (sin to x, cos to z, as `ringPoint`) where it leaves the closed outline, or 0 when it misses it. */
 export const reach = (outline: readonly (readonly [number, number])[], cx: number, cz: number, a: number): number => {
   const dx = Math.sin(a)
@@ -70,44 +64,10 @@ export const reach = (outline: readonly (readonly [number, number])[], cx: numbe
     const oz = z1 - cz
     const t = (ox * -ez - oz * -ex) / det
     const u = (dx * oz - dz * ox) / det
-    if (t > far && u >= -AT_VERTEX && u <= 1 + AT_VERTEX) far = t
+    // At a shared vertex roundoff can put both edge parameters just outside [0, 1].
+    if (t > far && u >= -1e-12 && u <= 1 + 1e-12) far = t
   }
   return far
-}
-
-/**
- * The outline of `outer` grown smoothly over `inner` (both closed, about `outer`'s centre): along each direction from the centre the farther of the two, by a smooth maximum of
- * width `soft` (metres), so where `inner` comes out of `outer` the two run into each other by a fillet, not a crease. Resampled like `quarterOutline` (each quarter at equal
- * steps of length, from the front), so it lofts against the rings above and below it vertex for vertex.
- */
-export const unionOutline = (outer: Ring, inner: readonly (readonly [number, number])[], n: number, soft: number): [number, number][] => {
-  const own = quarterOutline(outer, n)
-  const cx = outer.cx ?? 0
-  const cz = outer.cz ?? 0
-  const quarter = n / 4
-  const out: [number, number][] = []
-  for (let q = 0; q < 4; q++) {
-    const pts = Array.from({ length: FINE + 1 }, (_, i): [number, number] => {
-      const a = ((q + i / FINE) * Math.PI) / 2
-      const r1 = reach(own, cx, cz, a)
-      const r2 = reach(inner, cx, cz, a)
-      // The throat carries its own relief at the front; the fillet blends in towards the sides.
-      const width = soft * smooth(Math.abs(Math.sin(a)) * 2)
-      const blend = Math.max(0, width - Math.abs(r1 - r2))
-      const r = Math.max(r1, r2) + (width > 0 ? (blend * blend) / (4 * width) : 0)
-      return [cx + r * Math.sin(a), cz + r * Math.cos(a)]
-    })
-    const cum = [0]
-    for (let i = 1; i <= FINE; i++) cum.push(cum[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]))
-    for (let s = 0; s < quarter; s++) {
-      const target = (s / quarter) * cum[FINE]!
-      let i = 0
-      while (i < FINE - 1 && cum[i + 1]! < target) i++
-      const t = (target - cum[i]!) / (cum[i + 1]! - cum[i]! || 1)
-      out.push([pts[i]![0] + (pts[i + 1]![0] - pts[i]![0]) * t, pts[i]![1] + (pts[i + 1]![1] - pts[i]![1]) * t])
-    }
-  }
-  return out
 }
 
 export type ChestShaping = {
