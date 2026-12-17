@@ -301,6 +301,13 @@ const KNOCK_SHARE = 0.02
 /** Bond of a bar in concrete (fib Model Code 2010 6.1.1, table 6.1-1, unconfined, good bond): peak stress 2.0·√fck MPa, reached at a slip of 1 mm (m). */
 const BOND_STRESS = 2.0
 const BOND_SLIP = 0.001
+/**
+ * Fracture energy of concrete (fib Model Code 2010 5.1.5.2, eq. 5.1-9): G_F = 73·fcm^0.18 N/m, with the mean strength fcm = fck + 8 MPa (eq. 5.1-1). Two blocks a blow
+ * knocks out next to each other on one bar part only where it drives them apart with more than G_F over the face they share (`grippedByBars`).
+ */
+const FRACTURE_ENERGY = 73
+const FRACTURE_ENERGY_POWER = 0.18
+const MEAN_STRENGTH_MARGIN = 8
 /** How far (m) a block a bar grips (`PartRuntime.clinging`) is drawn in from its cell: off the faces of the blocks that stand and of the next lump (CLAUDE.md §13). */
 const LUMP_INSET = 0.002
 /** Metres of a joint one bullet shakes loose: a joint longer than this takes only its share of the wear. */
@@ -5175,17 +5182,20 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * box is its cell's drawn in (CLAUDE.md §13: no face on the standing blocks' or the next lump's) by `LUMP_INSET` times one more than the class of its bar
    * (`lumpRow`, by where the bar lies in the section), in all three axes: a bar bowed onto the next bar's lump, either way across the section, is 2 mm off each of its faces. A tube's
    * is narrowed across the bar to what lies between the bar and the wall's faces, so it never stands out of the round. A block whose bar is gone (cut above
-   * `cutThrough`) went with it: it is not drawn.
+   * `cutThrough`) went with it: it is not drawn. The blocks of one piece (`clingingPiece`) next to each other on the same bar are one lump, the box round them all, where the
+   * bar holds them alike (a bar bent or bowed between two of them cracked the concrete there: the concrete takes no strain the steel's bend asks of it) and on the
+   * same side of `apart` (a cut through the piece).
    */
-  const clingingLumps = (p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number, bend?: (x: Vec3) => Vec3): Array<{ index: number; center: Vec3; size: Vec3 }> => {
+  const clingingLumps = (p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number, bend?: (x: Vec3) => Vec3, apart?: (index: number) => boolean): Array<{ index: number; cells: number[]; center: Vec3; size: Vec3 }> => {
     const clinging = p.rt.clinging
     if (!clinging?.length) return []
+    const pieces = p.rt.clingingPiece ?? []
     const grid = gridOf(p)
     const along = alongOf(p)
     const ring = ringOf(p)
     const local = localBows(p)
-    const out: Array<{ index: number; center: Vec3; size: Vec3 }> = []
-    for (const index of clinging) {
+    const out: Array<{ index: number; center: Vec3; size: Vec3; bar: number; piece: number; shift: Vec3 }> = []
+    for (const [n, index] of clinging.entries()) {
       const cell = grid[index]
       const bar = cell ? all.findIndex((b) => clipBarsToVolume(belowCut(p, [b]), cell.center, cell.size).length > 0) : -1
       if (!cell || bar < 0) continue
@@ -5208,9 +5218,31 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         }
       }
       const moved = bowedAt(local, on, diameter)
-      out.push({ index, center: vec.add(center, vec.sub(bend ? bend(moved) : moved, on)), size })
+      const shift = vec.sub(bend ? bend(moved) : moved, on)
+      out.push({ index, center: vec.add(center, shift), size, bar, piece: pieces[n] ?? -1 - n, shift })
     }
-    return out
+    // the blocks of a piece on one bar, side by side along it and moved alike, are one lump
+    const joined = out.map((_, n) => n)
+    const root = (n: number): number => (joined[n] === n ? n : (joined[n] = root(joined[n]!)))
+    out.forEach((a, n) => {
+      const ca = grid[a.index]!
+      out.forEach((b, k) => {
+        if (k <= n || a.piece !== b.piece || a.bar !== b.bar || vec.distance(a.shift, b.shift) > 1e-9 || (apart && apart(a.index) !== apart(b.index))) return
+        const cb = grid[b.index]!
+        if (Math.abs(Math.abs(ca.center[along]! - cb.center[along]!) - (ca.size[along]! + cb.size[along]!) / 2) <= 1e-6) joined[root(k)] = root(n)
+      })
+    })
+    const lumps = new Map<number, { index: number; cells: number[]; lo: Vec3; hi: Vec3 }>()
+    out.forEach((l, n) => {
+      const lo = vec.madd(l.center, l.size, -0.5), hi = vec.madd(l.center, l.size, 0.5)
+      const lump = lumps.get(root(n))
+      if (!lump) lumps.set(root(n), { index: l.index, cells: [l.index], lo, hi })
+      else {
+        lump.cells.push(l.index)
+        for (const k of [0, 1, 2]) [lump.lo[k], lump.hi[k]] = [Math.min(lump.lo[k]!, lo[k]!), Math.max(lump.hi[k]!, hi[k]!)]
+      }
+    })
+    return [...lumps.values()].map(({ index, cells, lo, hi }) => ({ index, cells, center: vec.scale(vec.add(lo, hi), 0.5), size: vec.sub(hi, lo) }))
   }
 
   /**
@@ -5524,24 +5556,78 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * of a blast is stripped bare, the blocks a few centimetres off a round's crater and those at the edge of a blast's breach stay on their bars, lumps large or
    * small (CLAUDE.md §16: every blow that bares a bar, not only the crack of a cut, `breakRagged`).
    */
-  const grippedByBars = (o: ObjRT, p: PartRT, wp: Vec3, thrown: number, out: readonly number[]): number[] => {
+  const grippedByBars = (o: ObjRT, p: PartRT, wp: Vec3, thrown: number, out: readonly number[]): { cells: number[]; piece: number[] } => {
     const r = p.spec.reinforcement
     const fck = p.mat.strength?.compressiveMPa
-    if (!r || !fck || thrown <= 0 || !wornLocally(p)) return []
+    if (!r || !fck || thrown <= 0 || !wornLocally(p)) return { cells: [], piece: [] }
     const bars = barsOf(p, r.spacing)
     const grid = gridOf(p)
+    const along = alongOf(p)
     const at = toLocal(p.pos, p.q, objLocal(o, wp))
     const tau = BOND_STRESS * Math.sqrt(fck) * 1e6
-    return out.filter((i) => {
+    const kept: Array<{ i: number; on: Set<number>; v: Vec3; m: number }> = []
+    for (const i of out) {
       const cell = grid[i]!
-      const length = clipBarsToVolume(bars, cell.center, cell.size).reduce((sum, [a, b]) => sum + vec.distance(a, b), 0)
-      if (length <= 0) return false
+      const on = new Set<number>()
+      let length = 0
+      bars.forEach((bar, n) => {
+        for (const [a, b] of clipBarsToVolume([bar], cell.center, cell.size)) {
+          length += vec.distance(a, b)
+          on.add(n)
+        }
+      })
+      if (length <= 0) continue
       const strip = tau * Math.PI * r.diameter * length * BOND_SLIP
       const dist = Math.max(vec.distance(cell.center, at), Math.min(...cell.size) / 2)
       const face = Math.cbrt(cell.size[0] * cell.size[1] * cell.size[2]) ** 2
-      return (thrown * face) / (4 * Math.PI * dist * dist) < strip
+      const energy = (thrown * face) / (4 * Math.PI * dist * dist)
+      if (energy >= strip) continue
+      // the speed the blow drives it with, out from where it struck, before its bar stops it
+      const m = p.mat.density * cell.size[0] * cell.size[1] * cell.size[2]
+      const away = vec.sub(cell.center, at)
+      const len = vec.length(away)
+      kept.push({ i, on, m, v: len > 1e-9 ? vec.scale(away, Math.sqrt((2 * energy) / m) / len) : [0, 0, 0] })
+    }
+    // two blocks next to each other along a bar they both sit on stay one piece unless the blow drives them apart with more than the crack between them takes
+    // (relative kinetic energy ½·μ·|Δv|² against G_F over the face they share): far from the blow, where neighbours are driven alike, the lump is long; next to it, a block
+    const gf = FRACTURE_ENERGY * (fck + MEAN_STRENGTH_MARGIN) ** FRACTURE_ENERGY_POWER
+    const piece = kept.map((_, n) => n)
+    const root = (n: number): number => (piece[n] === n ? n : (piece[n] = root(piece[n]!)))
+    kept.forEach((a, n) => {
+      const ca = grid[a.i]!
+      kept.forEach((b, k) => {
+        if (k <= n || ![...a.on].some((bar) => b.on.has(bar))) return
+        const cb = grid[b.i]!
+        const touch = [0, 1, 2].every((ax) => (ax === along ? Math.abs(Math.abs(ca.center[ax]! - cb.center[ax]!) - (ca.size[ax]! + cb.size[ax]!) / 2) <= 1e-6 : Math.abs(ca.center[ax]! - cb.center[ax]!) <= 1e-6))
+        if (!touch) return
+        const shared = [0, 1, 2].reduce((area, ax) => (ax === along ? area : area * Math.min(ca.size[ax]!, cb.size[ax]!)), 1)
+        const mu = (a.m * b.m) / (a.m + b.m)
+        const dv = vec.sub(a.v, b.v)
+        if (0.5 * mu * vec.dot(dv, dv) < gf * shared) piece[root(k)] = root(n)
+      })
     })
+    return { cells: kept.map((c) => c.i), piece: kept.map((_, n) => root(n)) }
   }
+
+  /**
+   * Hangs the blocks `cells` on the bars of `p` (`PartRuntime.clinging`): `piece` (same order) says which of them are one piece of concrete (equal labels), each block its own piece
+   * when not given. A piece's label is new to the part (`clingingPiece`).
+   */
+  const holdOnBars = (p: PartRT, cells: readonly number[], piece?: readonly number[]) => {
+    if (cells.length === 0) return
+    const labels = (p.rt.clingingPiece ??= [])
+    let next = labels.reduce((most, l) => Math.max(most, l + 1), 0)
+    // a block hung before pieces were kept is a piece of its own
+    while (labels.length < (p.rt.clinging?.length ?? 0)) labels.push(next++)
+    const fresh = new Map<number, number>()
+    cells.forEach((_, n) => {
+      const local = piece?.[n] ?? n
+      if (!fresh.has(local)) fresh.set(local, next + fresh.size)
+      labels.push(fresh.get(local)!)
+    })
+    ;(p.rt.clinging ??= []).push(...cells)
+  }
+
 
   /** Takes the units `out` (indices of the part's grid) out of a wall of units: they fly from `wp` as clumps, what they leave with nothing under it comes down, and one `chip` says so. */
   // `d`: the way the blow came (a round's line; a blast's from its point to the part when not given)
@@ -5549,7 +5635,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   // `held`: blocks that come out of the concrete but stay gripped by a bar (`PartRuntime.clinging`): the part opens there and keeps their mass, nothing flies
   // `ofCut`: the units are the broken face of a cut already open (`breakRagged`): the bands they empty are that cut, not a new one (`cutBandsGone` is not asked), and
   // the cut bares the bars and settles the structure when both its faces are broken
-  // `lumps`: units of `out` a bar gripped (`clinging`) and where they hang drawn on it (part frame): each comes down on its own from there, not clumped with the concrete
+  // `lumps`: units of `out` a bar gripped (`clinging`) and the lump each hangs in drawn on it (part frame; the blocks of one lump share it): each lump comes down on its own from there, not clumped with the concrete
   const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3, drive = CHIP_DRIVE, severed?: { point: Vec3; normal: Vec3 }, held: readonly number[] = [], ofCut = false, lumps: ReadonlyMap<number, UnitCell> = new Map()): boolean => {
     const [u, v] = planeAxes(p.thin)
     const op = p.st.opening ? toLocal(p.pos, p.q, p.st.opening.center) : null
@@ -5559,14 +5645,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     out = out.filter((i) => !castHere.has(i))
     held = held.filter((i) => !castHere.has(i))
     // what the blow did not throw off the bars stays on them (a cut's own face and what drops off it chose theirs: `breakRagged`, `dropAboveCut`)
-    const gripped = ofCut ? [] : grippedByBars(o, p, wp, energy * KNOCK_SHARE, out.filter((i) => !lumps.has(i)))
-    if (gripped.length > 0) {
-      out = out.filter((i) => !gripped.includes(i))
-      held = [...held, ...gripped]
-    }
-    if (out.length === 0 && held.length === 0) return false
-    for (const i of [...out, ...held]) worn[i] = -1
-    if (held.length > 0) (p.rt.clinging ??= []).push(...held)
+    const gripped = ofCut ? { cells: [], piece: [] } : grippedByBars(o, p, wp, energy * KNOCK_SHARE, out.filter((i) => !lumps.has(i)))
+    if (gripped.cells.length > 0) out = out.filter((i) => !gripped.cells.includes(i))
+    if (out.length === 0 && held.length === 0 && gripped.cells.length === 0) return false
+    for (const i of [...out, ...held, ...gripped.cells]) worn[i] = -1
+    // the crack of a cut runs round the blocks it leaves on a bar, not between two of them on the same bar: they are one piece; those a blow left on the bars are
+    // in the pieces it did not crack apart
+    holdOnBars(p, held, held.map(() => 0))
+    holdOnBars(p, gripped.cells, gripped.piece)
+    held = [...held, ...gripped.cells]
     // laid units over a gap come down; cast concrete (a pillar, a beam: its units are of its own material) is one piece held by its bars, and stands
     const bonded = bondedPlate(o, p)
     const cast = p.spec.units?.mortar === p.spec.material || bonded
@@ -5588,7 +5675,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const fragments = [
       ...cellFragments(o, p, clumpUnits(blown, p.thin, unitSpan(p), unitClumps), wp, d ?? null, speed, blownMass, tag, true, holes, drive),
       ...(fallen.length > 0 ? cellFragments(o, p, clumpUnits(fallen, p.thin, unitSpan(p), fallenClumps), wp, null, 0.3, fallenMass, `${tag}f`, true, holes) : []),
-      ...(lumpCells.length > 0 ? cellFragments(o, p, out.flatMap((i) => lumps.get(i) ?? []), wp, null, 0.3, lumpMass, `${tag}l`, true, holes) : []),
+      ...(lumpCells.length > 0 ? cellFragments(o, p, [...new Set(out.flatMap((i) => lumps.get(i) ?? []))], wp, null, 0.3, lumpMass, `${tag}l`, true, holes) : []),
       ...plasterFlakes(o, p, blown, wp, speed, `${tag}p`),
     ]
     const cells = [...out.map((i) => grid[i]!), ...fallen, ...held.map((i) => grid[i]!)]
@@ -6123,10 +6210,18 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const hanging = new Map<number, UnitCell>()
     if (r && falling.length > 0) {
       const { all, bend } = drawnBars(o, p, r, true)
-      for (const lump of clingingLumps(p, all, r.diameter, bend)) if (falling.includes(lump.index)) hanging.set(lump.index, { center: lump.center, size: lump.size })
+      // a piece across the cut parts there: what is over it comes down as a lump of its own
+      for (const lump of clingingLumps(p, all, r.diameter, bend, (i) => falling.includes(i))) {
+        const box = { center: lump.center, size: lump.size }
+        for (const i of lump.cells) if (falling.includes(i)) hanging.set(i, box)
+      }
     }
     p.rt.cutThrough = floor
-    if (falling.length > 0) p.rt.clinging = p.rt.clinging!.filter((i) => !falling.includes(i))
+    if (falling.length > 0) {
+      const pieces = p.rt.clingingPiece
+      if (pieces) p.rt.clingingPiece = pieces.filter((_, n) => !falling.includes(p.rt.clinging![n]!))
+      p.rt.clinging = p.rt.clinging!.filter((i) => !falling.includes(i))
+    }
     const severed = { point: toWorld(o.st.position, o.st.rotation, [p.pos[0], floor, p.pos[2]]), normal: rotateVec(o.st.rotation, [0, 1, 0]) }
     knockOutUnits(o, p, wp, 0, [...above, ...falling], src, [0, -1, 0], 0, severed, [], false, hanging)
     exposeRebar(o, p, src)
@@ -6290,15 +6385,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     cutPieces.set(farSpec, { whole, offset: (piece?.offset ?? 0) + farMid })
     const { thin, cap } = p
     const onFar = (local: number): boolean => (local - seam) * side > 0
-    const before = { pos: p.pos, st: p.st, chips: p.rt.chips ?? {}, clinging: new Set(p.rt.clinging), grid }
+    const before = { pos: p.pos, st: p.st, chips: p.rt.chips ?? {}, clinging: new Map((p.rt.clinging ?? []).map((i, n) => [i, p.rt.clingingPiece?.[n] ?? -1 - n])), grid }
     const objectAlong = (point: Vec3): number => toLocal(before.pos, p.q, point)[along]
     // the blocks of each side, the holes, dents and cracks on it (object frame) and the blocks out of it, in the frame of the side
     const cellsOf = (keep: boolean, mid: number) => (before.st.chipped ?? []).filter((c) => onFar(c.center[along]) === keep).map((c) => ({ center: alongShift(c.center, along, -mid), size: c.size }))
     const marks = <T extends { point: Vec3 }>(list: readonly T[], keep: boolean): T[] => list.filter((m) => onFar(objectAlong(m.point)) === keep)
     // and the blocks out of it a bar still grips (`PartRuntime.clinging`), by the same blocks
-    const chipsOf = (r: PartRT, mid: number): { chips?: Record<number, number>; clinging?: number[] } => {
+    const chipsOf = (r: PartRT, mid: number): { chips?: Record<number, number>; clinging?: number[]; clingingPiece?: number[] } => {
       const out: Record<number, number> = {}
       const clinging: number[] = []
+      const clingingPiece: number[] = []
       let any = false
       const gone = Object.keys(before.chips).map(Number)
       gridOf(r).forEach((cell, n) => {
@@ -6309,10 +6405,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         })
         if (i === undefined) return
         out[n] = before.chips[i]!
-        if (before.clinging.has(i)) clinging.push(n)
+        if (before.clinging.has(i)) {
+          clinging.push(n)
+          clingingPiece.push(before.clinging.get(i)!)
+        }
         any = true
       })
-      return { ...(any ? { chips: out } : {}), ...(clinging.length > 0 ? { clinging } : {}) }
+      return { ...(any ? { chips: out } : {}), ...(clinging.length > 0 ? { clinging, clingingPiece } : {}) }
     }
     // how much of each band (`MEMBER_BAND`) the rounds took, read by the band of the whole part the middle of each band of a side was in
     const bandsOf = ([lo, hi]: [number, number]): Record<number, number> | undefined => {
@@ -6346,7 +6445,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (qCells.length) q.st.chipped = qCells
     const qChips = chipsOf(q, farMid)
     if (qChips.chips) q.rt.chips = qChips.chips
-    if (qChips.clinging) q.rt.clinging = qChips.clinging
+    if (qChips.clinging) [q.rt.clinging, q.rt.clingingPiece] = [qChips.clinging, qChips.clingingPiece!]
     // one cage across the cut: a bar cut through is cut for both sides
     q.rt.severedBars = p.rt.severedBars ??= []
     q.rt.barBow = p.rt.barBow ??= []
@@ -6371,8 +6470,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const pChips = chipsOf(p, nearMid)
     if (pChips.chips) p.rt.chips = pChips.chips
     else delete p.rt.chips
-    if (pChips.clinging) p.rt.clinging = pChips.clinging
-    else delete p.rt.clinging
+    if (pChips.clinging) [p.rt.clinging, p.rt.clingingPiece] = [pChips.clinging, pChips.clingingPiece!]
+    else {
+      delete p.rt.clinging
+      delete p.rt.clingingPiece
+    }
     const pBands = bandsOf(near)
     if (pBands) p.rt.bands = pBands
     // the new part, and the joints of the far side moved onto it
@@ -6553,11 +6655,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const hitLocal = toLocal(c, q, hitW)
     // a reinforced member that breaks keeps on its bars the blocks the blow does not throw off them (`grippedByBars`): the cage it leaves is not bare
     const gripGrid = p.spec.reinforcement && p.spec.units ? gridOf(p) : []
-    const gripped = gripGrid.length > 0 ? grippedByBars(o, p, hitW, ex ? ex.energy * 0.2 : fragEnergy, gripGrid.flatMap((_, i) => (p.rt.chips?.[i] === -1 ? [] : [i]))) : []
+    const grip = gripGrid.length > 0 ? grippedByBars(o, p, hitW, ex ? ex.energy * 0.2 : fragEnergy, gripGrid.flatMap((_, i) => (p.rt.chips?.[i] === -1 ? [] : [i]))) : { cells: [], piece: [] }
+    const gripped = grip.cells
     if (gripped.length > 0) {
       const worn = (p.rt.chips ??= {})
       for (const i of gripped) worn[i] = -1
-      ;(p.rt.clinging ??= []).push(...gripped)
+      holdOnBars(p, gripped, grip.piece)
     }
     const onBars = (x: Vec3): boolean => gripped.some((i) => [0, 1, 2].every((k) => Math.abs(x[k]! - gripGrid[i]!.center[k]!) <= gripGrid[i]!.size[k]! / 2 + 1e-6))
     const unitPlan = p.spec.units ? unitFragmentPlan(p, maxFragments * UNIT_FRAGMENT_FACTOR).filter((f) => !onBars(f.center)) : []

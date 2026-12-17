@@ -949,6 +949,11 @@ export interface PartRuntime {
    * (`bareRuns`), but still gripped by the bar they were cast on (Tepfers 1979), drawn on it (`expose` lumps) and moved with it where it bows.
    */
   clinging?: number[]
+  /**
+   * The piece of concrete each block of `clinging` is part of (same order): blocks of one blow on one bar whose joint the blow did not crack (`grippedByBars`) are
+   * one piece, drawn as one lump; a block on its own has a piece of its own.
+   */
+  clingingPiece?: number[]
   /** Mass in kg that left the part in a breach. */
   removed?: number
   /** Damage taken by each band across a long wooden part (`splinter`), by band index from its negative end: the band that runs out breaks it there. */
