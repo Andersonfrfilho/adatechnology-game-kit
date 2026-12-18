@@ -59,10 +59,12 @@ describe('the assisted mode on the mannequin area', () => {
     expect(controls.some((control) => control.kind === 'action' && control.id === ASSISTED_SWAP)).toBe(true)
   })
 
-  it.each(['punch_right', 'wave', 'conversation'])('"%s": settles in, plays, is back to the wait, and the bodies never move', (actionId) => {
+  it.each(['punch_right', 'wave', 'conversation'])('"%s": settles in, plays, is back to the wait, and the bodies never move', async (actionId) => {
     const { module, room } = open()
     expect(module.assisted).toBeNull()
     module.act(actionId)
+    // the staging is solved off the frame; the pair comes on the stage when it is back
+    await module.ready()
     expect(module.pair).not.toBeNull()
     expect(module.assisted).toMatchObject({ action: actionId, actor: 'a', phase: 'in' })
     const duration = module.pair!.staged.interaction.duration
@@ -82,18 +84,39 @@ describe('the assisted mode on the mannequin area', () => {
     expect(worstStep, 'metres moved in any frame').toBeLessThan(1e-9)
   })
 
-  it('a second press plays another action without rebuilding the bodies, and swapping gives the other body the first role', () => {
+  it('a second press plays another action without rebuilding the bodies, and swapping gives the other body the first role', async () => {
     const { module, room } = open()
     module.act('jab')
+    await module.ready()
     for (let frame = 0; frame < 60; frame++) room.update(1 / 60)
     const bodies = [...module.pair!.bodies]
     module.act('handshake')
+    // while it is solved the bodies wait at rest where they stand
+    expect(module.pair!.bodies).toEqual(bodies)
+    expect(module.assisted).toMatchObject({ action: 'handshake', actor: 'a', phase: 'idle' })
+    room.update(1 / 60)
+    await module.ready()
     expect(module.pair!.bodies).toEqual(bodies)
     expect(module.assisted).toMatchObject({ action: 'handshake', actor: 'a', phase: 'in' })
     module.swapActor()
+    await module.ready()
     expect(module.assisted).toMatchObject({ action: 'handshake', actor: 'b', phase: 'in' })
     module.swapActor()
-    expect(module.assisted!.actor).toBe('a')
+    expect(module.assisted).toMatchObject({ action: 'handshake', actor: 'a', phase: 'in' })
+  })
+
+  it('a press of an action already staged for these bodies plays at once, from the cache', async () => {
+    const { module } = open()
+    module.act('wave')
+    await module.ready()
+    module.act('handshake')
+    await module.ready()
+    const staged = module.pair!.staged
+    module.act('wave')
+    expect(module.preparing).toBe('')
+    expect(module.assisted).toMatchObject({ action: 'wave', phase: 'in' })
+    expect(module.pair!.staged).not.toBe(staged)
+    expect(module.pair!.staged.interaction.id).toBe('wave')
   })
 
   it('picking another animation category leaves the assisted mode', () => {

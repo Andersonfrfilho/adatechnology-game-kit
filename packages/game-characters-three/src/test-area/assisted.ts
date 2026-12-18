@@ -13,6 +13,8 @@ export type AssistedAction = {
   readonly name: Readonly<Record<Locale, string>>
   /** The interaction the press stages: the duel of the strike against the defence picked, or the declared interaction. */
   readonly interactionOf: (skill: pure.SkillLevel, defence: pure.interaction.DuelDefenceChoice) => pure.interaction.BodyInteraction
+  /** The same interaction named as plain data, for the staging in a worker (`characters.stage-interaction`). */
+  readonly refOf: (skill: pure.SkillLevel, defence: pure.interaction.DuelDefenceChoice) => pure.InteractionRef
 }
 
 const STRIKE_NAMES: Readonly<Record<string, Readonly<Record<Locale, string>>>> = {
@@ -28,9 +30,16 @@ const combat = (attack: string): AssistedAction => ({
   group: 'combat',
   name: STRIKE_NAMES[attack] ?? { en: attack, 'pt-BR': attack },
   interactionOf: (skill, defence) => pure.interaction.duelInteraction(attack, defence, skill, 'relaxed'),
+  refOf: (skill, defence) => ({ kind: 'duel', attack, defence, skill, stance: 'relaxed' }),
 })
 
-const social = (interaction: pure.interaction.BodyInteraction): AssistedAction => ({ id: interaction.id, group: 'social', name: interaction.name, interactionOf: () => interaction })
+const social = (interaction: pure.interaction.BodyInteraction): AssistedAction => ({
+  id: interaction.id,
+  group: 'social',
+  name: interaction.name,
+  interactionOf: () => interaction,
+  refOf: () => ({ kind: 'catalogue', id: interaction.id }),
+})
 
 /** Every action of the panel, in order: the strikes of the duel, then the interactions between bodies. */
 /** The embrace is not offered: it asks the bodies to stand 0.31 m apart and they keep the strikes' distance (about 0.75 m), where the arms do not reach. */
@@ -68,7 +77,11 @@ export const assistedPhaseOf = (elapsed: number, duration: number, blendIn: numb
  * body walks in or away between presses. A strike that wants more or less reaches with its trunk and arm, or lands a little short or past.
  */
 export const assistedDistanceOf = (skeletons: readonly pure.Skeleton[], skill: pure.SkillLevel): number => {
-  const asked = pure.interaction.DUEL_ATTACKS.map((attack) => pure.interaction.interactionDistance(pure.interaction.duelInteraction(attack, 'receive', skill, 'relaxed'), skeletons))
+  const asked = assistedDistanceRefs(skill).map((ref) => pure.interaction.interactionDistance(pure.interactionOfRef(ref), skeletons))
   return asked.reduce((sum, distance) => sum + distance, 0) / asked.length
 }
+
+/** The strikes `assistedDistanceOf` reads the distance from, as plain data: the staging in a worker reads the same mean there (`StageInteractionJob` `distance.meanOf`). */
+export const assistedDistanceRefs = (skill: pure.SkillLevel): pure.InteractionRef[] =>
+  pure.interaction.DUEL_ATTACKS.map((attack) => ({ kind: 'duel', attack, defence: 'receive', skill, stance: 'relaxed' }))
 
