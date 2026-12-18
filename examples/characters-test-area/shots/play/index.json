@@ -1,0 +1,228 @@
+{
+  "prints": [
+    {
+      "file": "first-standing-facing.png",
+      "note": "first person, standing 1.6 m from the woman, facing her (ring and name on her)"
+    },
+    {
+      "file": "third-standing-facing.png",
+      "note": "third person, standing 1.6 m from the woman, facing her (ring and name on her)"
+    },
+    {
+      "file": "first-looking-down.png",
+      "note": "first person, standing, looking down at the own body (head hidden from the eye)"
+    },
+    {
+      "file": "third-walking-room-speed.png",
+      "note": "third person, walking with W at the room's walk speed (3.4 m/s): clip run at rate 0.85"
+    },
+    {
+      "file": "first-walking-room-speed.png",
+      "note": "first person, walking with W at the room's walk speed (3.4 m/s): clip run at rate 0.76"
+    },
+    {
+      "file": "third-walking-1.1ms.png",
+      "note": "third person, walking to the tall man at 1.1 m/s (scripted): clip walk at rate 0.42"
+    },
+    {
+      "file": "first-walking-1.1ms.png",
+      "note": "first person, walking to the tall man at 1.1 m/s (scripted): clip walk at rate 0.51"
+    },
+    {
+      "file": "third-crouched.png",
+      "note": "third person, crouched still in front of the child: clip crouch_idle"
+    },
+    {
+      "file": "first-crouched.png",
+      "note": "first person, crouched still in front of the child: clip crouch_idle"
+    },
+    {
+      "file": "third-jab-player-acts.png",
+      "note": "third person, jab-player-acts, 1.04 s into the interaction"
+    },
+    {
+      "file": "side-jab-player-acts.png",
+      "note": "side view (debug camera), jab-player-acts, 1.04 s into the interaction"
+    },
+    {
+      "file": "first-jab-player-acts.png",
+      "note": "first person, jab-player-acts, 1.04 s into the interaction"
+    },
+    {
+      "file": "third-jab-they-act.png",
+      "note": "third person, jab-they-act, 1.04 s into the interaction"
+    },
+    {
+      "file": "side-jab-they-act.png",
+      "note": "side view (debug camera), jab-they-act, 1.04 s into the interaction"
+    },
+    {
+      "file": "first-jab-they-act.png",
+      "note": "first person, jab-they-act, 1.04 s into the interaction"
+    },
+    {
+      "file": "third-handshake.png",
+      "note": "third person, handshake, 1.9 s into the interaction"
+    },
+    {
+      "file": "side-handshake.png",
+      "note": "side view (debug camera), handshake, 1.9 s into the interaction"
+    },
+    {
+      "file": "third-conversation.png",
+      "note": "third person, conversation, 2.5 s into the interaction"
+    },
+    {
+      "file": "side-conversation.png",
+      "note": "side view (debug camera), conversation, 2.5 s into the interaction"
+    },
+    {
+      "file": "pair-1.png",
+      "note": "first person, the pair on its own (conversation, then a jab each way), 1"
+    },
+    {
+      "file": "pair-2.png",
+      "note": "first person, the pair on its own (conversation, then a jab each way), 2"
+    },
+    {
+      "file": "pair-3.png",
+      "note": "first person, the pair on its own (conversation, then a jab each way), 3"
+    }
+  ],
+  "measures": [
+    {
+      "step": "enter play (bodies laid, player clips compiled)",
+      "ms": 1348,
+      "worstGapMs": 243,
+      "longTasks": 8,
+      "longestTaskMs": 6067
+    },
+    {
+      "step": "jab-player-acts (first press)",
+      "waitedForStagingMs": 705,
+      "worstGapMs": 530,
+      "longTasks": 1,
+      "longestTaskMs": 138
+    },
+    {
+      "step": "jab-player-acts (second press)",
+      "waitedForStagingMs": 4,
+      "worstGapMs": 295,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "jab-they-act (first press)",
+      "waitedForStagingMs": 730,
+      "worstGapMs": 539,
+      "longTasks": 1,
+      "longestTaskMs": 153
+    },
+    {
+      "step": "jab-they-act (second press)",
+      "waitedForStagingMs": 4,
+      "worstGapMs": 291,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "handshake (first press)",
+      "waitedForStagingMs": 511,
+      "worstGapMs": 583,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "handshake (second press)",
+      "waitedForStagingMs": 3,
+      "worstGapMs": 294,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "conversation (first press)",
+      "waitedForStagingMs": 37,
+      "worstGapMs": 349,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "conversation (second press)",
+      "waitedForStagingMs": 3,
+      "worstGapMs": 306,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "punch_right (first press)",
+      "waitedForStagingMs": 736,
+      "worstGapMs": 569,
+      "longTasks": 1,
+      "longestTaskMs": 219
+    },
+    {
+      "step": "punch_right (second press)",
+      "waitedForStagingMs": 4,
+      "worstGapMs": 539,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "hook (first press)",
+      "waitedForStagingMs": 584,
+      "worstGapMs": 577,
+      "longTasks": 1,
+      "longestTaskMs": 162
+    },
+    {
+      "step": "hook (second press)",
+      "waitedForStagingMs": 4,
+      "worstGapMs": 572,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "uppercut (first press)",
+      "waitedForStagingMs": 749,
+      "worstGapMs": 769,
+      "longTasks": 1,
+      "longestTaskMs": 240
+    },
+    {
+      "step": "uppercut (second press)",
+      "waitedForStagingMs": 5,
+      "worstGapMs": 580,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "shove_two_hands (first press)",
+      "waitedForStagingMs": 1150,
+      "worstGapMs": 579,
+      "longTasks": 1,
+      "longestTaskMs": 220
+    },
+    {
+      "step": "shove_two_hands (second press)",
+      "waitedForStagingMs": 3,
+      "worstGapMs": 542,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "wave (first press)",
+      "waitedForStagingMs": 1840,
+      "worstGapMs": 557,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    },
+    {
+      "step": "wave (second press)",
+      "waitedForStagingMs": 1987,
+      "worstGapMs": 643,
+      "longTasks": 0,
+      "longestTaskMs": 0
+    }
+  ],
+  "status": "Mulher — 1 Jab · 2 Soco · 3 Gancho · 4 Uppercut · 5 Empurrão · 6 Aceno (cumprimento à distância) · 7 Aperto de mão · 8 Conversa · 9 eu ajo"
+}
