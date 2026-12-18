@@ -10,6 +10,7 @@ import type { MannequinTools, ToolChoice } from '../mannequin/held-tool'
 import { HRA_ANATOMY_CREDIT } from '../mannequin/anatomy/credits'
 import { ANATOMY_CREDITS, BODY_LEVELS, createMannequin, defaultHairOf, hairCutOf, hairCutsFor, wearerOf } from '../mannequin'
 import type { HairStyle, Mannequin } from '../mannequin'
+import { ASSISTED_ACTIONS, ASSISTED_PREFIX, ASSISTED_SWAP, assistedDistanceOf, assistedPhaseOf } from './assisted'
 import { groundSweepOf, jointReachOf, rowCentres } from './mannequin-layout'
 import { MANNEQUIN_BODY_GROUPS, mannequinGridOf, mannequinMeasuresOf, mannequinRowOf } from './mannequin-bodies'
 import type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
@@ -121,6 +122,15 @@ export type MannequinTestModule = TestableModule & {
   readonly interactionIds: readonly string[]
   /** Plays an interaction between bodies `a` and `b` of the grid (ids of `gridIds`; the current ones when left out) on the stage, in place of the stage body. */
   selectInteraction(id: string, a?: MannequinBodyId, b?: MannequinBodyId): void
+  /**
+   * The assisted mode: the two bodies of the pair wait in the rest pose, breathing, and this plays one action (an id of `assistedActionIds`) on them: the body that acts (A until
+   * `swapActor`) does it, the other answers, and both are back to the wait when it ends. Also what the bench's `act_<id>` buttons call.
+   */
+  act(actionId: string): void
+  swapActor(): void
+  readonly assistedActionIds: readonly string[]
+  /** The assisted mode as it is now (null outside it): the action, which body acts (`a` or `b`) and where in its time it is. */
+  readonly assisted: { readonly action: string; readonly actor: 'a' | 'b'; readonly phase: 'in' | 'play' | 'out' | 'idle'; readonly distance: number } | null
   /** The two bodies of the interaction on the stage, their staging (placements, animations) and the group that turns them, or null outside the category. */
   readonly pair: { readonly bodies: readonly Mannequin[]; readonly staged: pure.interaction.StagedInteraction; readonly group: THREE_NS.Group } | null
   /** Every body of every group once (the grid the interaction check runs on), by id. */
@@ -201,6 +211,11 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     id === pure.interaction.DUEL_ID ? pure.interaction.duelInteraction(pairSettings.attack, pairSettings.defence, settings.skill) : (INTERACTIONS.find((entry) => entry.id === id) ?? INTERACTIONS[0]!)
   /** Whether the stage plays an interaction (the category `interactions` is picked). */
   let pairMode = false
+  /** The assisted mode (null outside it): the action pressed, when it was pressed on the pair's clock, which body takes which role and each body's wait pose (at rest, the head towards the other). */
+  let assist: { actionId: string; startedAt: number; order: number[]; idle: Float64Array[]; phase: 'in' | 'play' | 'out' | 'idle' } | null = null
+  /** The distance the pair keeps in the assisted mode, read once for these two bodies and skill (it asks the five strikes what they want). */
+  let assistDistance: { key: string; value: number } | null = null
+  let actorIsA = true
   let pair: { bodies: Mannequin[]; skeletons: pure.Skeleton[]; staged: pure.interaction.StagedInteraction; group: THREE_NS.Group; poses: Float64Array[]; posed: pure.PosedSkeleton[] } | null = null
   /** The pair faces across x (seen side on from the front camera); `turn` turns the pair about the stage's centre on top of it. */
   const PAIR_YAW = Math.PI / 2
@@ -573,7 +588,23 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       if (!settings.paused) settings.time += dt * settings.speed
       let words = ''
       const inhale = inhaleAt(settings.time)
-      for (let i = 0; i < pair.bodies.length; i++) {
+      if (assist) {
+        // the wait is the rest pose breathing, the head towards the other body; a press settles the bodies into the action's first pose, plays it and settles them back to the wait
+        const when = assistedPhaseOf(settings.time - assist.startedAt, pair.staged.interaction.duration)
+        assist.phase = when.phase
+        for (let i = 0; i < pair.bodies.length; i++) {
+          const role = assist.order.indexOf(i)
+          const pose = pair.poses[i]!
+          const idle = assist.idle[i]!
+          const sampled = pure.sampleSequence(pair.staged.compiled[role]!, when.local, pose)
+          for (let slot = 0; slot < pose.length; slot++) pose[slot] = idle[slot]! + (pose[slot]! - idle[slot]!) * when.weight
+          pure.poseSkeleton(pair.skeletons[i]!, pose, pair.posed[i]!)
+          pair.bodies[i]!.apply(pair.posed[i]!, inhale)
+          pair.bodies[i]!.setEyelids(sampled.lids)
+          if (role === 0 && when.phase === 'play') words = sampled.label
+        }
+      }
+      for (let i = 0; i < pair.bodies.length && !assist; i++) {
         const sampled = pure.sampleSequence(pair.staged.compiled[i]!, settings.time, pair.poses[i]!)
         pure.poseSkeleton(pair.skeletons[i]!, pair.poses[i]!, pair.posed[i]!)
         pair.bodies[i]!.apply(pair.posed[i]!, inhale)
@@ -624,6 +655,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (change.kind === 'layer') return applyLayers()
     if (change.kind === 'action') {
       if (change.id === 'restart') settings.time = 0
+      if (change.id === ASSISTED_SWAP) return swapActor()
+      if (change.id.startsWith(ASSISTED_PREFIX)) return act(change.id.slice(ASSISTED_PREFIX.length))
       if (change.id === 'test_grid') void checkGrid()
       return
     }
@@ -792,6 +825,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     label?.position.set(0, Math.max(...skeletons.map((skeleton) => skeleton.measures.stature)) + 0.3, stageZOf())
     caption = ''
     settings.time = 0
+    if (assist) restage()
     applyLayers()
     applyLevel()
     step(0)
@@ -800,9 +834,54 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   const leavePair = (): void => {
     if (!pairMode) return
     pairMode = false
+    assist = null
     if (host) clearPair(host.scene as THREE_NS.Object3D)
     if (stage) stage.root.visible = true
     rowPlays = true
+  }
+  /** Stages the action pressed on the pair, on the distance the pair keeps (the bodies stay where they are): the acting body takes the first role. */
+  const restage = (): void => {
+    if (!pair || !assist) return
+    const action = ASSISTED_ACTIONS.find((entry) => entry.id === assist!.actionId)!
+    const order = actorIsA ? [0, 1] : [1, 0]
+    const key = `${pairSettings.a}|${pairSettings.b}|${settings.skill}`
+    if (assistDistance?.key !== key) assistDistance = { key, value: assistedDistanceOf(pair.skeletons, settings.skill) }
+    const skeletons = order.map((index) => pair!.skeletons[index]!)
+    const staged = pure.interaction.stageInteraction(action.interactionOf(settings.skill, pairSettings.defence), skeletons, assistDistance.value)
+    order.forEach((index, role) => {
+      const { x, z, yaw } = staged.participants[role]!.placement
+      pair!.bodies[index]!.root.position.set(x, 0, z)
+      pair!.bodies[index]!.root.rotation.y = yaw
+    })
+    // the wait, by body: the rest pose (arms down, head and eyes straight: the bodies face each other, so they look at each other)
+    assist.idle = [0, 1].map((index) => pure.createPose(pair!.skeletons[index]!))
+    pair.staged = staged
+    assist.order = order
+    assist.startedAt = settings.time
+    assist.phase = 'in'
+    caption = ''
+  }
+  /** The assisted mode: plays one action on the pair (entering the pair first when it is not on the stage). */
+  const act = (actionId: string): void => {
+    const action = ASSISTED_ACTIONS.find((entry) => entry.id === actionId)
+    if (!action) return
+    if (action.group === 'combat') {
+      pairSettings.attack = action.id
+      host?.bench?.patch('attack', { value: action.id })
+    }
+    const interactionId = action.group === 'combat' ? pure.interaction.DUEL_ID : action.id
+    if (assist) assist.actionId = action.id
+    else assist = { actionId: action.id, startedAt: 0, order: [0, 1], idle: [], phase: 'idle' }
+    if (pair) {
+      pairSettings.interaction = interactionId
+      host?.bench?.patch('sequence', { value: interactionId })
+      restage()
+    } else selectInteraction(interactionId)
+  }
+  /** Changes which body of the pair acts; the action in hand plays again with the roles turned. */
+  const swapActor = (): void => {
+    actorIsA = !actorIsA
+    if (assist && pair) restage()
   }
   /** Plays an interaction on the stage: the pair replaces the stage body and the row stands at rest beside it. */
   const selectInteraction = (id: string, a?: MannequinBodyId, b?: MannequinBodyId): void => {
@@ -940,6 +1019,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       choice('body_b', text.bodyB, GRID.map((entry) => entry.id), pairSettings.b),
       { kind: 'choice', id: 'attack', name: text.attack, options: attackOptions, default: pairSettings.attack },
       { kind: 'choice', id: 'defence', name: text.defence, options: defenceOptions, default: pairSettings.defence },
+      ...ASSISTED_ACTIONS.map((action): ModuleControl => ({ kind: 'action', id: ASSISTED_PREFIX + action.id, name: `${action.group === 'combat' ? (locale === 'en' ? 'Fight' : 'Luta') : locale === 'en' ? 'Social' : 'Social'}: ${action.name[locale]}` })),
+      { kind: 'action', id: ASSISTED_SWAP, name: locale === 'en' ? 'Swap who acts (A/B)' : 'Trocar quem age (A/B)' },
       { kind: 'action', id: 'test_grid', name: text.testGrid },
     ],
     layers: (): ModuleLayer[] => (['axes', 'centre_of_mass', 'support', 'trails', 'grazing_side', 'grazing_top'] as const).map((id) => ({ id, name: text[id], default: false })),
@@ -1066,6 +1147,12 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     },
     interactionIds: CHECKED.map((interaction) => interaction.id),
     selectInteraction,
+    act,
+    swapActor,
+    assistedActionIds: ASSISTED_ACTIONS.map((action) => action.id),
+    get assisted() {
+      return assist ? { action: assist.actionId, actor: actorIsA ? ('a' as const) : ('b' as const), phase: assist.phase, distance: assistDistance?.value ?? 0 } : null
+    },
     get pair() {
       return pair
     },
