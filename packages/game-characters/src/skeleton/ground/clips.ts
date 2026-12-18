@@ -182,7 +182,8 @@ export const GROUND_CLIPS: readonly GroundClipDef[] = [
   },
   // Lie down and get up (owner, 2026-12-17). Down: the left foot ahead and the right knee down (a crouch), both knees, the hands down, the legs sent back onto the toes (the push-up position), the body lowered flat
   // onto the floor, face down; the way up is the same postures the other way, ending in the half crouch and standing. No source opened times the descent: 2 s from standing to lying is a declared estimate
-  // (Schwickert et al. 2016 time the whole rise from lying, 3.7 s median at 20 to 50 years, supine: the prone rise here takes 3 s).
+  // (Schwickert et al. 2016 time the whole rise from lying, 3.7 s median at 20 to 50 years, supine). The way up takes 6.5 s: measured on the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, free for all
+  // uses; single subject per trial, so a range): "Get Up From Ground" 139_16 5.5 s, "...Laying on Back" 139_18 7.1 s, "Get Up Face Down" 140_01 6.9 s, "...Laying on Side" 140_03 8.5 s; the face-down rise is this clip's.
   {
     id: 'lie_down',
     name: { en: 'Lie down (face down)', 'pt-BR': 'Deitar' },
@@ -207,11 +208,11 @@ export const GROUND_CLIPS: readonly GroundClipDef[] = [
     startsWhere: 'lie_down',
     keys: () => [
       key('prone_rest', 0, 'prone'),
-      key('plank', 0.6, 'push', { anchor: HAND_PARTS, carried: true }),
-      key('all_fours', 0.5, 'fours', { anchor: HAND_PARTS, carried: true }),
-      key('kneel_both', 0.5, 'knees', { anchor: ['kneeL', 'kneeR'], carried: true }),
-      key('crouch_half', 0.7, 'crouch', { anchor: ['toesL', 'toesR'], carried: true }),
-      key('stand', 0.7, 'stand', { anchor: FEET }),
+      key('plank', 1.33, 'push', { anchor: HAND_PARTS, carried: true }),
+      key('all_fours', 1.1, 'fours', { anchor: HAND_PARTS, carried: true }),
+      key('kneel_both', 1.1, 'knees', { anchor: ['kneeL', 'kneeR'], carried: true }),
+      key('crouch_half', 1.5, 'crouch', { anchor: ['toesL', 'toesR'], carried: true }),
+      key('stand', 1.47, 'stand', { anchor: FEET }),
     ],
   },
 ]

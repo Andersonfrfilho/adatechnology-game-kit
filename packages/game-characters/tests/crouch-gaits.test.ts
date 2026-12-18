@@ -4,7 +4,7 @@ import { ANTHROPOMETRY_REFERENCE } from '../src/body/anthropometry'
 import { ANIMATION_CATEGORIES, bodyAnimationsOf } from '../src/skeleton/animation-catalogue'
 import { DEMO_SEQUENCES, compileSequence, sampleSequence } from '../src/skeleton/demo-sequences'
 import { centreOfMass } from '../src/skeleton/interaction/check'
-import { bodyMeasuresOf } from '../src/skeleton/measures'
+import { bmiFloorOf, bodyMeasuresOf, buildOfBmi } from '../src/skeleton/measures'
 import type { BodyMeasuresInput } from '../src/skeleton/measures'
 import { buildSkeleton, clampedNames, createPose, createPosedSkeleton, lowestSupport, poseSkeleton, poseSlot } from '../src/skeleton/skeleton'
 import type { Skeleton } from '../src/skeleton/skeleton'
@@ -12,10 +12,15 @@ import type { Skeleton } from '../src/skeleton/skeleton'
 /**
  * The four crouched gaits of the locomotion category (owner, 2026-12-17): the crouched walk, the crouched run, the sneak (`sneak_walk`, "Esgueirar") and the crouch held still (`crouch_idle`,
  * "Agachado parado"), which is a deep bodyweight squat since the owner's reference of the same day (two profile photos of a person squatting from standing, measured: pelvis about 50% of the standing height,
- * thigh almost horizontal, hip and knee flexed past 100 degrees, trunk about 35 degrees forward, head level, hands in front of the chest, feet flat or the heels a little up). The gaits keep their own heights (70 to 77%). The targets are the owner's design estimates, not measured data (no source gives the joint angles of a voluntary stealth crouch; Steele et al. 2012, J Biomech 45(15):2564-2569,
- * doi:10.1016/j.jbiomech.2012.07.028, only fixes what a crouch gait is: the knee flexed through the whole stance): pelvis height as a share of the standing one, the head carried level (the neck and
- * head extended against the trunk's bend), little vertical bob, a short step with the foot lifted a few centimetres, bent arms held in front. Read on the child, the woman and the men of the
- * grid the mannequin room shows. The thresholds are the targets; none is loosened to make a gait pass.
+ * thigh almost horizontal, hip and knee flexed past 100 degrees, trunk about 35 degrees forward, head level, hands in front of the chest, feet flat or the heels a little up).
+ *
+ * The sneak is held to measured data: CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu (free for all uses), the "sneaking" trials 139_29..139_34, 143_41, 17_03 and 17_04, each ONE subject, so the numbers
+ * are ranges across trials, not norms: pelvis 87 to 96% of that subject's upright pelvis height (mean 92%), the pelvis' vertical oscillation 4.7 to 14.3 cm (typically 5 to 8), the trunk leaning 34 to 56 degrees
+ * (typically 42), the knee flexed 28 to 87 degrees over the cycle (in stance about 40 to 70), a cycle of 0.79 to 3.8 s (0.92 to 1.89 s in the 139 series, typically 1.2 to 1.5), the feet at most 0.49 to 0.81 m apart (the 139 series
+ * 0.49 to 0.61, the owner's target 0.5 to 0.55 on a 1.75 m body), the swing foot rising 12 to 16 cm (143_41: 6, 17_03/04: 23 to 25). The thresholds are those ranges (distances scaled by the stature over 1.75 m: the
+ * subjects were adults); none is loosened to make a gait pass. The crouched walk and run keep the owner's deliberate game depth (the pelvis at 73% and 77%, deeper than any CMU sneak; Steele et al. 2012, J Biomech 45(15):2564-2569,
+ * doi:10.1016/j.jbiomech.2012.07.028, only fixes what a crouch gait is: the knee flexed through the whole stance), with the foot's lift taken to what the sneak trials show (8 cm or more; the sneak trials rise 12 to 16 cm) and the
+ * pelvis' bob kept where the stance's contacts allow it: the CMU-like 4 to 6 cm of bob at that depth makes the planted foot creep 6 to 10 cm and breaks the flat-foot phase (tests/skeleton-crouch-gait.test.ts), so the walk keeps its 2 cm and the run 3 cm. Read on the child, the woman and the men of the grid the mannequin room shows.
  */
 const MEDIAN = ANTHROPOMETRY_REFERENCE.body.referenceStatureMm
 const BODIES: readonly (readonly [string, BodyMeasuresInput])[] = [
@@ -23,6 +28,10 @@ const BODIES: readonly (readonly [string, BodyMeasuresInput])[] = [
   ['average_f', { stature: MEDIAN.female / 1000, sex: 'female', age: 30 }],
   ['average_m', { stature: MEDIAN.male / 1000, sex: 'male', age: 30 }],
   ['strong_m', { stature: MEDIAN.male / 1000, sex: 'male', age: 30, muscularity: 'strong' }],
+  ['thin_f', { stature: MEDIAN.female / 1000, sex: 'female', age: 30, build: buildOfBmi(bmiFloorOf('female'), 'female') }],
+  ['full_m', { stature: MEDIAN.male / 1000, sex: 'male', age: 30, build: buildOfBmi(ANTHROPOMETRY_REFERENCE.body.bmi.classCentres.male[3]!, 'male') }],
+  ['tall_m', { stature: ANTHROPOMETRY_REFERENCE.body.variants.statureMm.male.p95 / 1000, sex: 'male', age: 30 }],
+  ['short_f', { stature: ANTHROPOMETRY_REFERENCE.body.variants.statureMm.female.p5 / 1000, sex: 'female', age: 30 }],
 ]
 const FRAMES = 400
 /** A sole counts as on the floor within this, metres. */
@@ -214,30 +223,35 @@ describe.each(BODIES)('the crouched gaits of the %s', (_name, measures) => {
     expect(readings[id].pitch.most, 'most head pitch, degrees').toBeLessThanOrEqual(8)
   })
 
-  it('the sneak: pelvis 70% of the standing height (66 to 74), the head joint 72% of the stature (68 to 76)', () => {
-    expect(sneak.pelvisRatio).toBeGreaterThan(0.66)
-    expect(sneak.pelvisRatio).toBeLessThan(0.74)
-    expect(sneak.headOfStature).toBeGreaterThan(0.68)
-    expect(sneak.headOfStature).toBeLessThan(0.76)
+  it('the sneak (CMU 139_29..34, 143_41, 17_03/04): pelvis 87 to 96% of the standing height, 90 to 93 the target; the head carried level (pitch within 8, above)', () => {
+    expect(sneak.pelvisRatio).toBeGreaterThanOrEqual(0.87)
+    expect(sneak.pelvisRatio).toBeLessThanOrEqual(0.96)
+    expect(sneak.pelvisRatio, 'the 90 to 93% target').toBeGreaterThanOrEqual(0.9)
+    expect(sneak.pelvisRatio, 'the 90 to 93% target').toBeLessThanOrEqual(0.93)
   })
 
-  it('the sneak: knee 70 to 100 and hip 70 to 90 degrees in the stance, the trunk 25 to 35 forward', () => {
-    expect(sneak.knee.least, 'least knee in stance').toBeGreaterThanOrEqual(70)
-    expect(sneak.knee.most, 'most knee in stance').toBeLessThanOrEqual(100)
-    expect(sneak.hip.least, 'least hip in stance').toBeGreaterThanOrEqual(70)
-    expect(sneak.hip.most, 'most hip in stance').toBeLessThanOrEqual(90)
-    expect(sneak.trunk.least, 'least trunk bend').toBeGreaterThanOrEqual(25)
-    expect(sneak.trunk.most, 'most trunk bend').toBeLessThanOrEqual(35)
+  it('the sneak: the trunk leans 34 to 56 degrees (38 to 45 the target) and the knee is flexed 28 to 87 degrees in stance (CMU), the stance mean in the 40 to 70 the trials show', () => {
+    expect(sneak.trunk.least, 'least trunk bend').toBeGreaterThanOrEqual(34)
+    expect(sneak.trunk.most, 'most trunk bend').toBeLessThanOrEqual(56)
+    expect(sneak.trunk.least, 'the 38 to 45 target').toBeGreaterThanOrEqual(38)
+    expect(sneak.trunk.most, 'the 38 to 45 target').toBeLessThanOrEqual(45)
+    expect(sneak.knee.least, 'least knee in stance').toBeGreaterThanOrEqual(28)
+    expect(sneak.knee.most, 'most knee in stance').toBeLessThanOrEqual(87)
+    expect((sneak.knee.least + sneak.knee.most) / 2, 'middle of the knee range in stance').toBeGreaterThanOrEqual(40)
+    expect((sneak.knee.least + sneak.knee.most) / 2, 'middle of the knee range in stance').toBeLessThanOrEqual(70)
   })
 
-  it('the sneak: pelvis bob 2 cm at most, a step of about 0.3 m on the median man (15 to 20% of the stature), 1.3 s a cycle, the foot lifted 3 to 5 cm (scaled by the stature), no sliding beyond 2 cm', () => {
-    expect(sneak.bob, 'pelvis bob, metres').toBeLessThanOrEqual(0.02)
-    expect(sneak.step / stature, 'step as a share of the stature').toBeGreaterThan(0.145)
-    expect(sneak.step / stature, 'step as a share of the stature').toBeLessThan(0.2)
-    expect(sneak.duration, 'seconds a cycle').toBeGreaterThanOrEqual(1.2)
-    expect(sneak.duration, 'seconds a cycle').toBeLessThanOrEqual(1.4)
-    expect(sneak.lift / (stature / 1.75), 'foot lift scaled to a 1.75 m body, metres').toBeGreaterThanOrEqual(0.03)
-    expect(sneak.lift / (stature / 1.75), 'foot lift scaled to a 1.75 m body, metres').toBeLessThanOrEqual(0.05)
+  it('the sneak: pelvis bob 4.7 to 14.3 cm, the feet 0.49 to 0.81 m apart at most (0.5 to 0.55 the target on a 1.75 m body, held to 0.6), a cycle of 0.92 to 1.89 s (1.3 the target), the swing foot lifted 12 to 25 cm (12 to 15 the target), no sliding beyond 2 cm (all distances scaled to a 1.75 m body)', () => {
+    const scale = stature / 1.75
+    expect(sneak.bob / scale, 'pelvis bob, metres').toBeGreaterThanOrEqual(0.047)
+    expect(sneak.bob / scale, 'pelvis bob, metres').toBeLessThanOrEqual(0.143)
+    expect(sneak.step / scale, 'foot to foot, metres').toBeGreaterThanOrEqual(0.49)
+    expect(sneak.step / scale, 'foot to foot, metres').toBeLessThanOrEqual(0.81)
+    expect(sneak.step / scale, 'near the 0.5 to 0.55 target, metres').toBeLessThanOrEqual(0.6)
+    expect(sneak.duration, 'seconds a cycle').toBeGreaterThanOrEqual(0.92)
+    expect(sneak.duration, 'seconds a cycle').toBeLessThanOrEqual(1.89)
+    expect(sneak.lift / scale, 'foot lift, metres').toBeGreaterThanOrEqual(0.12)
+    expect(sneak.lift / scale, 'foot lift, metres').toBeLessThanOrEqual(0.25)
     expect(sneak.creep, 'forward creep of a planted foot, metres').toBeLessThanOrEqual(0.02)
   })
 
@@ -250,25 +264,28 @@ describe.each(BODIES)('the crouched gaits of the %s', (_name, measures) => {
     expect(run.elbow.least, 'least elbow of the run').toBeGreaterThan(90)
   })
 
-  it('the crouched walk: the same posture family, a little higher (pelvis 71 to 76%), faster and with a longer step than the sneak, bob 3 cm at most, no sliding', () => {
+  it('the crouched walk: the owner\'s deeper game crouch (pelvis 71 to 76%, deeper than the sneak), faster than the sneak, bob 3 cm at most, the foot lifted 8 cm or more (CMU-like, scaled to a 1.75 m body), no sliding', () => {
+    const scale = stature / 1.75
     expect(walk.pelvisRatio).toBeGreaterThan(0.71)
     expect(walk.pelvisRatio).toBeLessThan(0.76)
-    expect(walk.pelvisRatio).toBeGreaterThan(sneak.pelvisRatio)
+    expect(walk.pelvisRatio, 'at least 10 points deeper than the sneak').toBeLessThan(sneak.pelvisRatio - 0.1)
     expect(walk.duration).toBeLessThan(sneak.duration)
-    expect(walk.step).toBeGreaterThan(sneak.step)
     expect(walk.trunk.least).toBeGreaterThanOrEqual(25)
     expect(walk.trunk.most).toBeLessThanOrEqual(40)
     expect(walk.bob, 'pelvis bob, metres').toBeLessThanOrEqual(0.03)
+    expect(walk.lift / scale, 'foot lift, metres').toBeGreaterThanOrEqual(0.08)
     expect(walk.knee.least, 'least knee in stance').toBeGreaterThanOrEqual(50)
     expect(walk.knee.most, 'most knee in stance').toBeLessThanOrEqual(110)
     expect(walk.creep, 'forward creep of a planted foot, metres').toBeLessThanOrEqual(0.02)
   })
 
-  it('the crouched run: the pelvis 75 to 80% of the standing height all through the stride, bob 4 cm at most, the trunk more inclined than the sneak, faster than the walk, no sliding', () => {
+  it('the crouched run: the pelvis 75 to 80% of the standing height all through the stride, bob 4 cm at most (3 cm: a bigger one makes the planted foot creep), the foot lifted 8 cm or more, the trunk more inclined than the walk, faster than the walk, no sliding', () => {
+    const scale = stature / 1.75
     expect(run.pelvisRatio).toBeGreaterThanOrEqual(0.75)
     expect(run.pelvisRatio).toBeLessThanOrEqual(0.8)
     expect(run.bob, 'pelvis bob, metres').toBeLessThanOrEqual(0.04)
-    expect(run.trunk.least, 'least trunk bend of the run').toBeGreaterThan(sneak.trunk.most + 2)
+    expect(run.lift / scale, 'foot lift, metres').toBeGreaterThanOrEqual(0.08)
+    expect(run.trunk.least, 'least trunk bend of the run').toBeGreaterThan(walk.trunk.most + 2)
     expect(run.duration).toBeLessThan(walk.duration)
     expect(run.step).toBeGreaterThan(walk.step)
     expect(run.creep, 'forward creep of a planted foot, metres').toBeLessThanOrEqual(0.02)

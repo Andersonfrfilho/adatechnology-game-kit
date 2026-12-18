@@ -148,9 +148,9 @@ const RUN = cycle('run', 'Run cycle (demo keys)', 'Ciclo de corrida (quadros de 
 /** The hands of a crouched gait: relaxed and half closed, held ready (the open dangling hand of the upright walk reads as a limp one in a crouch). */
 const READY_HANDS = mix(fingers(25, 30, 20), thumb(10, 10, 15, 10))
 const TOES = [8, 0.3, 3, 0.5, 50.5, 60, 40, 8]
-const SNEAK_WALK = cycle('sneak_walk', 'Sneak', 'Esgueirar', 1.3, WALK_ROWS, { swing: 4, elbow: 80, hold: 40 }, { lean: 8, twist: 3, spine: 24, gaze: 29, headShare: 0.35 }, TOES, { ...WALK_STANCE, fromKeyed: true, swingUnderBody: true, excursionOfHipHeight: 0.018, clearanceOfHipHeight: 0.04 }, { dropOfHipHeight: 0.285, reachOfHipHeight: 0.4, stepScale: 0.35, liftCapOfHipHeight: 0.032, pitchScale: 0.15 }, READY_HANDS)
-const CROUCH_WALK = cycle('crouch_walk', 'Crouched walk', 'Andar agachado', 1.0, WALK_ROWS, { swing: 6, elbow: 80, hold: 38 }, { lean: 9, twist: 4, spine: 26, gaze: 32, headShare: 0.35 }, TOES, { ...WALK_STANCE, fromKeyed: true, swingUnderBody: true, excursionOfHipHeight: 0.022, clearanceOfHipHeight: 0.04 }, { dropOfHipHeight: 0.26, reachOfHipHeight: 0.36, stepScale: 0.55, liftCapOfHipHeight: 0.05, pitchScale: 0.3 }, READY_HANDS)
-const CROUCH_RUN_STANCE: Stance = { midstance: 0.25, toeOff: 0.5, initialSwingEnd: 0.6, excursionOfHipHeight: 0.022, midSwingEnd: 0.85, clearanceOfHipHeight: 0.04, fromKeyed: true, swingUnderBody: true }
+const SNEAK_WALK = cycle('sneak_walk', 'Sneak', 'Esgueirar', 1.3, WALK_ROWS, { swing: 4, elbow: 80, hold: 40 }, { lean: 10, twist: 3, spine: 32, gaze: 39, headShare: 0.35 }, TOES, { ...WALK_STANCE, fromKeyed: true, swingUnderBody: true, excursionOfHipHeight: 0.06, clearanceOfHipHeight: 0.07 }, { dropOfHipHeight: 0.10, reachOfHipHeight: 0.0, stepScale: 0.74, liftCapOfHipHeight: 0.06, pitchScale: 0.4 }, READY_HANDS)
+const CROUCH_WALK = cycle('crouch_walk', 'Crouched walk', 'Andar agachado', 1.0, WALK_ROWS, { swing: 6, elbow: 80, hold: 38 }, { lean: 9, twist: 4, spine: 26, gaze: 32, headShare: 0.35 }, TOES, { ...WALK_STANCE, fromKeyed: true, swingUnderBody: true, excursionOfHipHeight: 0.022, clearanceOfHipHeight: 0.06 }, { dropOfHipHeight: 0.26, reachOfHipHeight: 0.36, stepScale: 0.55, liftCapOfHipHeight: 0.06, pitchScale: 0.3 }, READY_HANDS)
+const CROUCH_RUN_STANCE: Stance = { midstance: 0.25, toeOff: 0.5, initialSwingEnd: 0.6, excursionOfHipHeight: 0.03, midSwingEnd: 0.85, clearanceOfHipHeight: 0.09, fromKeyed: true, swingUnderBody: true }
 const CROUCH_RUN = cycle('crouch_run', 'Crouched run', 'Correr agachado', 0.66, RUN_ROWS, { swing: 18, elbow: 100, hold: 34 }, { lean: 12, twist: 6, spine: 26, gaze: 36, headShare: 0.35 }, [10, 27, 41, 64, 53, 25, 5, 5], CROUCH_RUN_STANCE, { dropOfHipHeight: 0.2, reachOfHipHeight: 0.3, stepScale: 0.5, liftCapOfHipHeight: 0.12, pitchScale: 0.6 }, READY_HANDS)
 /**
  * The crouch held still is a deep bodyweight squat (owner, 2026-12-17, from two profile photos of a person squatting from standing): the pelvis at about half the standing height, the thigh near horizontal (hip about 100 and
@@ -242,53 +242,53 @@ const crouchMove = (id: string, en: string, pt: string, seconds: number, down: b
 const STAND_TO_CROUCH = crouchMove('stand_to_crouch', 'Crouch down', 'Agachar', 1.0, true)
 const CROUCH_TO_STAND = crouchMove('crouch_to_stand', 'Stand up', 'Levantar', 1.1, false)
 
-/** A standing jump: the arms swing back and the pelvis dips (the counter-movement, to 0.4 s), the legs push and the arms swing up (to the take-off at 0.62 s), 0.6 s in the air with the knees drawn up, the landing on the forefoot absorbed by the hip, knee and ankle, then standing. */
-const JUMP = ((): DemoSequence => {
-  const swing = track([0, 0], [0.4, -40], [0.62, 115], [0.92, 165], [1.22, 75], [1.5, 45], [2.1, 0])
-  const elbow = track([0, 0], [0.4, 15], [0.62, 5], [0.92, 0], [1.22, 10], [1.5, 30], [2.1, 0])
-  const out = track([0, 0], [0.2, 10], [0.4, 10], [0.62, 15], [0.92, 20], [1.22, 15], [1.5, 10], [2.1, 0])
-  const pelvis = track([0, 0], [0.4, 10], [0.62, -2], [1.22, 0], [1.5, 12], [2.1, 0])
-  const lumbar = track([0, 0], [0.4, 14], [0.62, -5], [0.92, -3], [1.22, 2], [1.5, 14], [2.1, 0])
-  const thoracic = track([0, 0], [0.4, 10], [0.62, -5], [0.92, -4], [1.22, 2], [1.5, 10], [2.1, 0])
-  const ankle = track([0, 0], [0.5, 0], [0.62, -35], [1.0, -30], [1.22, -25], [1.34, 0], [2.1, 0])
+/**
+ * A standing jump of `air` seconds in the air (the counter-movement to 0.4 s, the push to the take-off at 0.62 s, the flight with the knees drawn up, the landing on the forefoot absorbed by the hip, knee and
+ * ankle in 0.28 s, then standing at `touchdown + 0.88`). The numbers are measured on the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu; free for all uses; a single subject per trial, so a range, not a norm):
+ * standing jumps 16_01..16_05 and 13_39..13_41 give a flight of 0.29 to 0.53 s, the pelvis' apex 26 to 31 cm over the upright pelvis for the plain jump (0.29 to 0.36 s of flight) and 39 to 52 cm for the high
+ * one (0.43 to 0.53 s), the dip before the take-off to 65 to 82% of the upright pelvis, the knee 58 to 98 degrees at the landing. `dip` is the counter-movement's drop and `landing` the absorption's, both as a
+ * share of the hip height (`crouchLegs`); the flight is physics (9.81 m/s^2), so its rise follows from its length and from the heights of the pelvis at the take-off and the touch-down.
+ */
+type JumpShape = { readonly id: string; readonly en: string; readonly pt: string; readonly air: number; readonly dip: number; readonly landing: number; readonly swing: number; readonly forward?: boolean; readonly touchdownDrop?: number }
+const jumpOf = ({ id, en, pt, air, dip, landing, swing: swingPeak, forward, touchdownDrop = 0.02 }: JumpShape): DemoSequence => {
+  const takeoff = 0.62
+  const touchdown = takeoff + air
+  const mid = takeoff + air / 2
+  const settle = touchdown + 0.28
+  const end = touchdown + 0.88
+  const release = touchdown + 0.12
+  const swing = track([0, 0], [0.4, -40], [takeoff, 115], [mid, swingPeak], [touchdown, forward ? 70 : 75], [settle, 45], [end, 0])
+  const elbow = track([0, 0], [0.4, 15], [takeoff, 5], [mid, 2], [touchdown, 10], [settle, 30], [end, 0])
+  const out = track([0, 0], [0.2, 10], [0.4, 10], [takeoff, 15], [mid, 20], [touchdown, 15], [settle, 10], [end, 0])
+  const pelvis = forward ? track([0, 0], [0.4, 12], [takeoff, 8], [mid, 6], [touchdown, -2], [settle, 10], [end, 0]) : track([0, 0], [0.4, 10], [takeoff, -2], [touchdown, 0], [settle, 12], [end, 0])
+  const lumbar = forward ? track([0, 0], [0.4, 14], [takeoff, 2], [mid, 2], [touchdown, -2], [settle, 14], [end, 0]) : track([0, 0], [0.4, 14], [takeoff, -5], [mid, -3], [touchdown, 2], [settle, 14], [end, 0])
+  const thoracic = forward ? track([0, 0], [0.4, 10], [takeoff, 0], [mid, 0], [touchdown, -2], [settle, 10], [end, 0]) : track([0, 0], [0.4, 10], [takeoff, -5], [mid, -4], [touchdown, 2], [settle, 10], [end, 0])
+  const ankle = forward ? track([0, 0], [0.5, 0], [takeoff, -35], [mid, -25], [touchdown, -12], [release, 0], [end, 0]) : track([0, 0], [0.5, 0], [takeoff, -35], [mid, -30], [touchdown - 0.03, -25], [release, 0], [end, 0])
   return move(
-    'jump',
-    'Jump',
-    'Pular',
-    2.1,
-    (t) => mix(lr('shoulder.flexion', swing(t)), lr('elbow.flexion', elbow(t)), lr('shoulder.abduction', out(t)), levelHead(pelvis(t), lumbar(t), thoracic(t)), heelUp(ankle(t))),
-    [[0, 'stand'], [0.4, 'push off'], [0.62, 'flight'], [1.22, 'landing'], [1.5, 'recover']],
-    {
-      drop: [[0, 0], [0.4, 0.38], [0.62, 0], [0.92, 0.2], [1.22, 0.06], [1.5, 0.4], [2.1, 0]],
-      reach: [[0, 0], [0.4, 0.3], [0.62, 0], [1.22, 0], [1.5, 0.3], [2.1, 0]],
-      flight: { takeoff: 0.62, touchdown: 1.22 },
-    },
+    id,
+    en,
+    pt,
+    end,
+    (t) => mix(lr('shoulder.flexion', swing(t)), lr('elbow.flexion', Math.max(0, elbow(t))), lr('shoulder.abduction', out(t)), levelHead(pelvis(t), lumbar(t), thoracic(t)), heelUp(ankle(t))),
+    [[0, 'stand'], [0.4, 'push off'], [takeoff, 'flight'], [touchdown, 'landing'], [settle, 'recover']],
+    forward
+      ? {
+          drop: [[0, 0], [0.4, dip], [takeoff, 0.03], [mid, 0.2], [touchdown, 0.12], [settle, landing], [end, 0]],
+          reach: [[0, 0], [0.4, 0.3], [takeoff, -0.1], [touchdown, 0.4], [settle, 0.2], [end, 0]],
+          flight: { takeoff, touchdown, speed: 1.1 / air },
+        }
+      : {
+          drop: [[0, 0], [0.4, dip], [takeoff, 0], [mid, 0.2], [touchdown, touchdownDrop], [settle, landing], [end, 0]],
+          reach: [[0, 0], [0.4, 0.3], [takeoff, 0], [touchdown, 0], [settle, 0.3], [end, 0]],
+          flight: { takeoff, touchdown },
+        },
   )
-})()
-
-/** A jump forward: the standing jump with the push leaning forward (the hips ahead of the feet at the take-off, which sets the root moving at 1.8 m/s), the legs reaching forward for the landing and the body carried over the feet as it absorbs it. */
-const JUMP_FORWARD = ((): DemoSequence => {
-  const swing = track([0, 0], [0.4, -40], [0.62, 115], [0.92, 150], [1.22, 70], [1.5, 45], [2.1, 0])
-  const elbow = track([0, 0], [0.4, 15], [0.62, 5], [0.92, 0], [1.22, 10], [1.5, 30], [2.1, 0])
-  const out = track([0, 0], [0.2, 10], [0.4, 10], [0.62, 15], [0.92, 20], [1.22, 15], [1.5, 10], [2.1, 0])
-  const pelvis = track([0, 0], [0.4, 12], [0.62, 8], [0.92, 6], [1.22, -2], [1.5, 10], [2.1, 0])
-  const lumbar = track([0, 0], [0.4, 14], [0.62, 2], [0.92, 2], [1.22, -2], [1.5, 14], [2.1, 0])
-  const thoracic = track([0, 0], [0.4, 10], [0.62, 0], [0.92, 0], [1.22, -2], [1.5, 10], [2.1, 0])
-  const ankle = track([0, 0], [0.5, 0], [0.62, -35], [1.0, -25], [1.22, -12], [1.34, 0], [2.1, 0])
-  return move(
-    'jump_forward',
-    'Jump forward',
-    'Pular à frente',
-    2.1,
-    (t) => mix(lr('shoulder.flexion', swing(t)), lr('elbow.flexion', elbow(t)), lr('shoulder.abduction', out(t)), levelHead(pelvis(t), lumbar(t), thoracic(t)), heelUp(ankle(t))),
-    [[0, 'stand'], [0.4, 'push off'], [0.62, 'flight'], [1.22, 'landing'], [1.5, 'recover']],
-    {
-      drop: [[0, 0], [0.4, 0.38], [0.62, 0.03], [0.92, 0.2], [1.22, 0.25], [1.5, 0.42], [2.1, 0]],
-      reach: [[0, 0], [0.4, 0.3], [0.62, -0.1], [1.22, 0.4], [1.5, 0.2], [2.1, 0]],
-      flight: { takeoff: 0.62, touchdown: 1.22, speed: 1.8 },
-    },
-  )
-})()
+}
+const JUMP = jumpOf({ id: 'jump', en: 'Jump', pt: 'Pular', air: 0.45, dip: 0.27, landing: 0.3, swing: 165 })
+/** The high jump: the same move with a deeper counter-movement and a longer flight (0.52 s: the high end of the CMU standing jumps, 0.43 to 0.53 s). */
+const JUMP_HIGH = jumpOf({ id: 'jump_high', en: 'Jump high', pt: 'Pular alto', air: 0.53, dip: 0.33, landing: 0.3, swing: 170, touchdownDrop: 0 })
+/** A jump forward: the standing jump with the push leaning forward (the hips ahead of the feet at the take-off, which sets the root moving at 2.2 m/s), the legs reaching forward for the landing and the body carried over the feet as it absorbs it. */
+const JUMP_FORWARD = jumpOf({ id: 'jump_forward', en: 'Jump forward', pt: 'Pular à frente', air: 0.5, dip: 0.27, landing: 0.21, swing: 150, forward: true })
 
 /** A landing from a drop of about a metre: the body is let go in the standing pose, gets its arms out and its feet ready in the 0.44 s of the fall, and the hip, knee and ankle take the speed in 0.16 s. */
 const LAND = ((): DemoSequence => {
@@ -416,6 +416,7 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [
   STAND_TO_CROUCH,
   CROUCH_TO_STAND,
   JUMP,
+  JUMP_HIGH,
   JUMP_FORWARD,
   LAND,
   sequence('blink_jaw', 'Blink and open the jaw', 'Piscar e abrir a boca', [

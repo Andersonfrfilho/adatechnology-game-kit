@@ -25,7 +25,8 @@ import { buildSkeleton, clampedNames, createPose, createPosedSkeleton, poseSkele
 
 /**
  * Lying down, lying face down, crawling on the hands and knees, crawling on the belly and getting up (owner, 2026-12-17). Read on the child and on the adults of the grid (thin, average, full and strong of each sex,
- * the short and the tall). Durations are declared estimates (lie-to-stand median 3.7 s, Schwickert 2016), not measured data.
+ * the short and the tall). The way up (`get_up`) lasts as long as the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu; free for all uses) shows: "Get Up From Ground" 139_16 5.5 s, "...Laying on Back" 139_18 7.1 s,
+ * "Get Up Face Down" 140_01 6.9 s, "...Laying on Side" 140_03 8.5 s (single subjects, so a range of 5.5 to 8.5 s; this clip rises from face down, 6.5 s). The other durations (the way down, the crawl cycles, the breath) are declared estimates (Schwickert 2016 time the lie-to-stand rise at 3.7 s median), not measured data.
  *
  * The two crawl cycles are held to the targets, not to what was measured: every part a limb stands on (palm, knee, forearm and elbow, the inner foot of a leopard crawler's pushing leg) within 1 cm of the
  * floor through its support phase, a planted limb creeping forward over the floor by no more than 2 cm a support phase, no joint clamped, nothing more than 1 cm under the floor. The shapes that make each
@@ -96,10 +97,12 @@ describe.each(BODIES)('the ground moves of the %s', (name, measures) => {
     }
   }, 240_000)
 
-  it('last as asked: 1.8 to 2.2 s down, 3 s up, a 4 s breath, 1.4 s and 1.6 s a crawl cycle; the cycles loop and the others play once', () => {
+  it('last as asked: 1.8 to 2.2 s down, 6.5 s up (inside the CMU 5.5 to 8.5 s), a 4 s breath, 1.4 s and 1.6 s a crawl cycle; the cycles loop and the others play once', () => {
     expect(animationOf('lie_down').duration).toBeGreaterThanOrEqual(1.8)
     expect(animationOf('lie_down').duration).toBeLessThanOrEqual(2.2)
-    expect(animationOf('get_up').duration).toBeCloseTo(3, 6)
+    expect(animationOf('get_up').duration).toBeCloseTo(6.5, 6)
+    expect(animationOf('get_up').duration, 'inside the CMU range of the rise from the floor, seconds').toBeGreaterThanOrEqual(5.5)
+    expect(animationOf('get_up').duration).toBeLessThanOrEqual(8.5)
     expect(animationOf('prone_idle').duration).toBeCloseTo(4, 6)
     expect(animationOf('crawl_hands_knees').duration).toBeCloseTo(1.4, 6)
     expect(animationOf('crawl_prone').duration).toBeCloseTo(1.6, 6)
