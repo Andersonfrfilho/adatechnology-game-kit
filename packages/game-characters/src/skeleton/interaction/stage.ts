@@ -928,7 +928,7 @@ export function interactionDistance(interaction: BodyInteraction, skeletons: rea
  * `STAGE_RATE` samples a second (and at every key), turns the heads to the partners' eyes, and returns one ordinary animation per body. Done once when the bodies are
  * chosen; playing it is `samplePose` and `poseSkeleton`, as any animation of the catalogue (nothing allocated per frame).
  */
-export function stageInteraction(interaction: BodyInteraction, skeletons: readonly Skeleton[]): StagedInteraction {
+export function stageInteraction(interaction: BodyInteraction, skeletons: readonly Skeleton[], distanceOverride?: number): StagedInteraction {
   const count = skeletons.length
   const { roleKeys, gesture } = gesturesOf(interaction, skeletons)
   // the bodies placed at a distance, each one's opening pose with its gaze at 0 s turned (the head a strike is thrown at looks at the attacker)
@@ -938,10 +938,11 @@ export function stageInteraction(interaction: BodyInteraction, skeletons: readon
     if (interaction.distance.kind === 'strike') turnOpenings(interaction, placed, gesture)
     return placed
   }
-  let distance = distanceOf(interaction, skeletons, gesture)
+  // `distanceOverride`: the bodies stand where the caller keeps them (a panel of actions played on the same two bodies, none walking in or away), the contacts solved from there
+  let distance = distanceOverride ?? distanceOf(interaction, skeletons, gesture)
   let all = place(distance)
   // a strike's reach is read again from the openings as they look at each other
-  if (interaction.distance.kind === 'strike') {
+  if (distanceOverride === undefined && interaction.distance.kind === 'strike') {
     distance = distanceOf(interaction, skeletons, gesture, all.map((p) => p.opening))
     all = place(distance)
   }
@@ -1275,7 +1276,7 @@ export const gazeWeight = (spans: readonly (readonly [number, number])[], ease: 
 }
 
 const EYES = new Float64Array(6)
-/** Turns the neck (60 %) and the head (40 %) of `who` toward the eyes of `at` by `w`, added to the angles the pose already has (a nod stays a nod). */
+/** Turns the neck (60 %) and the head (40 %) of `who` toward the eyes of `at` by `w`: only what the pose's own trunk, neck and head leave to turn, added to the angles it already has. */
 const turnGaze = (all: readonly Participant[], poses: readonly Float64Array[], posedOf: readonly PosedSkeleton[], who: number, at: number, w: number): void => {
   const self = all[who]!
   const skeleton = self.skeleton
@@ -1291,8 +1292,8 @@ const turnGaze = (all: readonly Participant[], poses: readonly Float64Array[], p
   eyesOf(posedOf[at]!, other.skeleton, EYES, 3)
   placeToWorld(other.placement, EYES[3]!, EYES[4]!, EYES[5]!, W, 0)
   worldToPlace(self.placement, W[0]!, W[1]!, W[2]!, W, 3)
-  // the direction in the thoracic frame (the trunk may lean or turn)
-  const th = skeleton.index.get('thoracic')!
+  // the direction in the head's own frame: what is left to turn after the pose's own trunk, neck and head (a guard that already looks at the partner asks for nothing more)
+  const th = skeleton.index.get('head')!
   const q = posed.orientation
   const qx = -q[th * 4]!, qy = -q[th * 4 + 1]!, qz = -q[th * 4 + 2]!, qw = q[th * 4 + 3]!
   const vx = W[3]! - EYES[0]!, vy = W[4]! - EYES[1]!, vz = W[5]! - EYES[2]!
