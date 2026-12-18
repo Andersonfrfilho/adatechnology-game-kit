@@ -45,7 +45,23 @@ export function loadInto(room, options = {}) {
   // the anatomical mannequin (spec 027): its own area beside the characters, opened with `?area=mannequin_area`; the checks reach it as `window.__mannequin`
   // the melee weapons and tools of the arsenal in the hands of the bodies, assembled by the weapons SDK as the game does (selectors: weapon, blow, hands, handedness)
   const tools = createMannequinTools({ arsenal: createArsenal({ locale: lang }), items: itemModels })
-  const mannequin = createMannequinTestModule({ locale: lang, child: AGE_PRESETS.find((preset) => preset.id === 'child'), tools, obstacles: { box: (THREE, { w, h, d }) => wallPiece(THREE, { w, h, thickness: d }).build(THREE) } })
+  // the area's play mode walks the player as one of its mannequins: it hands its body to the room and, leaving, gives the room back the body it had
+  /** @type {import('@adatechnology/game-test-room').RoomAvatar | null} */
+  let roomBody = null
+  let playing = false
+  const playerAvatar = {
+    set: (/** @type {unknown} */ avatar) => {
+      if (!playing) roomBody = room.avatar
+      playing = true
+      room.setAvatar(/** @type {import('@adatechnology/game-test-room').RoomAvatar} */ (avatar))
+    },
+    clear: () => {
+      room.setAvatar(roomBody)
+      roomBody = null
+      playing = false
+    },
+  }
+  const mannequin = createMannequinTestModule({ locale: lang, child: AGE_PRESETS.find((preset) => preset.id === 'child'), tools, playerAvatar, obstacles: { box: (THREE, { w, h, d }) => wallPiece(THREE, { w, h, thickness: d }).build(THREE) } })
   room.loadModule(mannequin)
   globalThis.__mannequin = mannequin
   const area = new URLSearchParams(globalThis.location?.search ?? '').get('area') === MANNEQUIN_AREA_ID ? MANNEQUIN_AREA_ID : CHARACTERS_AREA_ID

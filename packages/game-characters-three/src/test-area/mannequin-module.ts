@@ -15,12 +15,17 @@ import type { HairStyle, Mannequin } from '../mannequin'
 import { ASSISTED_ACTIONS, ASSISTED_PREFIX, ASSISTED_SWAP, assistedDistanceRefs, assistedPhaseOf } from './assisted'
 import { groundSweepOf, jointReachOf, rowCentres } from './mannequin-layout'
 import { createOffFrame } from './off-frame'
+import { createMannequinPlay } from './mannequin-play'
+import type { MannequinPlay, MannequinPlayerSlot } from './mannequin-play'
 import { MANNEQUIN_BODY_GROUPS, mannequinGridOf, mannequinMeasuresOf, mannequinRowOf } from './mannequin-bodies'
 import type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
 import { rankedRatiosOf } from './ranked-ratios'
 import type { THREE_NS, Three } from '../three'
 
 export const MANNEQUIN_AREA_ID = 'mannequin_area'
+/** The bench's button that enters and leaves the play mode, and its choice of the player's body. */
+export const PLAY_TOGGLE = 'play'
+export const PLAY_BODY = 'play_body'
 
 export { mannequinGridOf, mannequinMeasuresOf, mannequinRowOf, MANNEQUIN_BODY_GROUPS } from './mannequin-bodies'
 export type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
@@ -67,6 +72,8 @@ export type MannequinTestOptions = {
   readonly tools?: MannequinTools
   /** What draws a solid of the 'Obstáculo' control (the page gives the kit's `wallPiece`); without it the area has no obstacle control. */
   readonly obstacles?: MannequinObstacles
+  /** The room's player body (`TestRoom.setAvatar`, passed in by the page: the module imports no room): with it the area has a play mode ('Jogar' on the bench, `play`). */
+  readonly playerAvatar?: MannequinPlayerSlot
 }
 export type MannequinTestModule = TestableModule & {
   /** For the room page and the checks: pauses at `seconds` of the sequence. */
@@ -157,6 +164,8 @@ export type MannequinTestModule = TestableModule & {
   ready(): Promise<void>
   /** What is being solved now (`preparando 3/10`), or '' with nothing pending. */
   readonly preparing: string
+  /** The play mode (the player walks as a mannequin among others and acts on the one in front), or null in a module made without `playerAvatar`. */
+  readonly play: MannequinPlay | null
 }
 
 /**
@@ -830,19 +839,39 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     caption = ''
   }
 
+  // ---- the play mode: the player walks as a mannequin among others (the row, the stage and the board are put away meanwhile) ------------------------------------------------
+  const playMode: MannequinPlay | null = options.playerAvatar
+    ? createMannequinPlay({ locale, host: () => (shown ? host : null), slot: options.playerAvatar, solve: solveOff, ready: offFrame.ready, grid: GRID, skeletonOf: skeletonOfBody, skill: () => settings.skill, animationOf: (skeleton, id) => sequencesOf(skeleton).find((animation) => animation.id === id) })
+    : null
+  /** Shows or puts away what the area lays for its other modes: the row with its labels, the board, the stage body or pair, the caption and the obstacle. */
+  const setClutter = (visible: boolean): void => {
+    for (const object of [...row.map((mannequin) => mannequin.root), ...rowLabels, board, pair?.group, label, obstacle?.group]) if (object) object.visible = visible
+    if (stage) stage.root.visible = visible && !pairMode
+  }
+  const togglePlay = (): void => {
+    if (!playMode) return
+    if (playMode.active) playMode.exit()
+    else playMode.enter()
+    setClutter(!playMode.active)
+  }
+
   const onChange = (change: BenchChange): void => {
     const THREE = host?.THREE as Three
     const scene = host?.scene as THREE_NS.Object3D
     if (change.kind === 'layer') return applyLayers()
     if (change.kind === 'action') {
       if (change.id === 'restart') settings.time = 0
-      if (change.id === ASSISTED_SWAP) return swapActor()
-      if (change.id.startsWith(ASSISTED_PREFIX)) return act(change.id.slice(ASSISTED_PREFIX.length))
+      if (change.id === PLAY_TOGGLE) return togglePlay()
+      // in play the action buttons act on the body in front of the player, and the swap turns who acts
+      if (change.id === ASSISTED_SWAP) return playMode?.active ? playMode.toggleTheyAct() : swapActor()
+      if (change.id.startsWith(ASSISTED_PREFIX)) return void (playMode?.active ? playMode.act(change.id.slice(ASSISTED_PREFIX.length)) : act(change.id.slice(ASSISTED_PREFIX.length)))
       if (change.id === 'test_grid') void checkGrid()
       return
     }
     const value = change.value
     switch (change.id) {
+      case PLAY_BODY:
+        return playMode?.setBody(String(value))
       case 'obstacle':
         return pickObstacle(String(value))
       case 'category':
@@ -1229,6 +1258,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   /** Takes the row, the caption and the stage out of the host's scene (and its lights back): the host clears for another area, or the module is detached. */
   const hide = (): void => {
     if (!host || !shown) return
+    playMode?.exit()
     const scene = host.scene as THREE_NS.Object3D
     shown = false
     clearPair(scene)
@@ -1259,6 +1289,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       return { placements: [], view: { eye: [0, 1.4, Math.max(VIEW_MIN_DISTANCE, (VIEW_DISTANCE_PER_HALF_WIDTH * rowExtent()) / 2 + stageZOf())], target: [0, 0.95, stageZOf() / 2] } }
     },
     controls: (): ModuleControl[] => [
+      ...(playMode?.controls(PLAY_TOGGLE, PLAY_BODY) ?? []),
       { kind: 'number', id: 'level', name: text.level, min: 1, max: BODY_LEVELS.length, step: 1, default: BODY_LEVELS.length },
       { kind: 'choice', id: 'category', name: text.category, options: categoryOptions, default: categoryOf('walk') },
       { kind: 'choice', id: 'sequence', name: text.sequence, options: animationOptions(categoryOf('walk')), default: 'walk' },
@@ -1303,6 +1334,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       { id: 'grid_check', name: text.grid, read: () => gridStatus },
       // what is solved off the frame now (a ground clip's keys, a staging): '' with nothing pending
       { id: 'preparing', name: text.preparing_metric, read: () => preparing },
+      ...(playMode ? [playMode.metric] : []),
       // CC BY 4.0 asks for the credit wherever the pieces are shown: the bones are BodyParts3D's
       { id: 'anatomy_credits', name: text.anatomy_credits, read: () => levelId() === 'organs' ? `${ANATOMY_CREDITS.attribution} · ${HRA_ANATOMY_CREDIT}` : ANATOMY_CREDITS.attribution },
     ],
@@ -1441,6 +1473,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     get preparing() {
       return preparing
     },
+    play: playMode,
     get row() {
       return row
     },
@@ -1449,6 +1482,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
       const stopChange = lent.bench?.onChange(onChange)
       const stopFrame = lent.onFrame((dt) => {
         if (!shown) return
+        if (playMode?.active) return playMode.step(dt)
         step(dt)
         if (dimmed.size > 0 || sun) applyGrazing()
       })
