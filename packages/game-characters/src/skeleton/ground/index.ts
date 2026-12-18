@@ -8,7 +8,7 @@ export { BALANCE_MARGIN, CLEAR, STABLE, TOUCH_BAND, declaredPose, lowestOfParts,
 export type { GroundKeySpec, SolvedKey } from './solve'
 export { GROUND_POSTURES, GROUND_SOURCES } from './postures'
 export type { GroundPostureId } from './postures'
-export { BREATH_SECONDS, GROUND_CAPTIONS, GROUND_CLIPS, GROUND_CYCLES, groundAnimationsOf, groundKeysOf, groundOf, isGroundAnimation, placeGroundFrame, timeScaleOf } from './clips'
+export { BREATH_SECONDS, GROUND_CAPTIONS, GROUND_CLIPS, GROUND_CYCLES, groundAnimationsOf, groundKeysOf, groundKeysReady, groundOf, isGroundAnimation, placeGroundFrame, seedGroundKeys, timeScaleOf } from './clips'
 export type { GroundAnimation, GroundClipDef, GroundClipKey, GroundCycleDef, GroundSequenceKey } from './clips'
 export { GROUND_CHECK_RATE, SLIDE, checkGround, checkGroundAnimation, groundFailureLine } from './check'
 export type { GroundFailure } from './check'

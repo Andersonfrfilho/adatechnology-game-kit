@@ -14,6 +14,7 @@ export const DIST_SUBPATHS = /** @type {Record<string, string[]>} */ ({
   'game-destruction-three': ['worker-kinds'],
   'game-shapes': ['worker-kinds'],
   'game-vehicles': ['worker-kinds'],
+  'game-characters': ['worker-kinds'],
   'game-kit-defaults': ['world'],
   'game-player': ['hud'],
 })

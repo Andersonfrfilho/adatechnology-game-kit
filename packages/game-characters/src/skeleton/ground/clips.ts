@@ -491,6 +491,28 @@ export type GroundAnimation = Omit<BodyAnimation, 'keys' | 'floor'> & { readonly
 
 const CATEGORY: AnimationCategory = 'ground'
 const ANIMATIONS = new WeakMap<Skeleton, readonly GroundAnimation[]>()
+/** The keys of each ground clip of a body, by clip id: solved on first read, or seeded with keys solved elsewhere (a worker, `seedGroundKeys`). */
+const KEYS = new WeakMap<Skeleton, Map<string, readonly GroundSequenceKey[]>>()
+const keysOf = (skeleton: Skeleton): Map<string, readonly GroundSequenceKey[]> => {
+  let keys = KEYS.get(skeleton)
+  if (!keys) {
+    keys = new Map()
+    KEYS.set(skeleton, keys)
+  }
+  return keys
+}
+
+/**
+ * Hands a body the keys of one of its ground clips solved elsewhere (the `characters.ground-keys` kind in a worker, for a skeleton of the same measures): the clip's `keys` and
+ * `duration` read them instead of solving. Keys already there (solved or seeded) are kept: they are the same.
+ */
+export const seedGroundKeys = (skeleton: Skeleton, clip: string, keys: readonly GroundSequenceKey[]): void => {
+  const all = keysOf(skeleton)
+  if (!all.has(clip)) all.set(clip, keys)
+}
+
+/** Whether a ground clip's keys of this body are there already (solved or seeded): reading them costs nothing. */
+export const groundKeysReady = (skeleton: Skeleton, clip: string): boolean => keysOf(skeleton).has(clip)
 
 /** A cycle of the floor: a gait of four limbs (`crawl.ts`) or a breath, made around one posture and looping. */
 export type GroundCycleDef = {
@@ -533,8 +555,15 @@ export const groundAnimationsOf = (skeleton: Skeleton): readonly GroundAnimation
   if (cached) return cached
   const byId = new Map<string, GroundAnimation>()
   const animation = (id: string, name: Names, sources: readonly (keyof typeof GROUND_SOURCES)[], loop: boolean, cyclic: boolean, make: () => readonly GroundSequenceKey[]): GroundAnimation => {
-    let keys: readonly GroundSequenceKey[] | null = null
-    const solve = (): readonly GroundSequenceKey[] => (keys ??= make())
+    const store = keysOf(skeleton)
+    const solve = (): readonly GroundSequenceKey[] => {
+      let keys = store.get(id)
+      if (!keys) {
+        keys = make()
+        store.set(id, keys)
+      }
+      return keys
+    }
     const made: GroundAnimation = {
       id,
       name,

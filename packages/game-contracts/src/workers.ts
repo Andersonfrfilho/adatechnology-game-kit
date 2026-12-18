@@ -178,6 +178,8 @@ export const WORKER_KIND_ID = {
   VEHICLE_HULL_PLAN: 'vehicles.hull-plan',
   VEHICLE_DOOR_SKIN: 'vehicles.door-skin',
   VEHICLE_DOOR_TEAR: 'vehicles.door-tear',
+  CHARACTER_GROUND_KEYS: 'characters.ground-keys',
+  CHARACTER_STAGE_INTERACTION: 'characters.stage-interaction',
 } as const
 
 /** Default schedule of the kit's kinds; each kind carries its own copy, a game overrides any of them by id. */
@@ -192,6 +194,11 @@ export const WORKER_KIND_DEFAULTS = {
   [WORKER_KIND_ID.VEHICLE_DOOR_SKIN]: { lane: 'build', priority: 110, late: 'keep-waiting' },
   // a torn door's cut after the blast's dent: the leaf leaves in a fixed frame, so the lane is `sim` (the same bytes with or without a worker); 12 frames = 200 ms at 60 Hz, sized from the kernel measured in a real worker (80-93 ms, plus the copy and one turn of the event loop)
   [WORKER_KIND_ID.VEHICLE_DOOR_TEAR]: { lane: 'sim', priority: 260, latencyFrames: 11, late: 'sync' },
+  // a body's ground clip and a staged interaction between two bodies: generation the page asks for when an animation or an action is picked, awaited (the body stands at rest
+  // until its keys come). `build`, never a frame's deadline; `keep-waiting`: a solve takes 0.05 to 27 s, and with a worker it must never fall back onto the main thread (with no
+  // worker the coordinator still runs it there, one job per macrotask). The action pressed is one job the user waits for: ahead of the clips of a whole row.
+  [WORKER_KIND_ID.CHARACTER_GROUND_KEYS]: { lane: 'build', priority: 115, late: 'keep-waiting' },
+  [WORKER_KIND_ID.CHARACTER_STAGE_INTERACTION]: { lane: 'build', priority: 125, late: 'keep-waiting' },
 } as const satisfies Readonly<Record<string, WorkerKindSchedule>>
 
 /** The name of the error an awaited job with a transferred input (`transferAwaitedInput`) rejects with when its worker died holding it. */
