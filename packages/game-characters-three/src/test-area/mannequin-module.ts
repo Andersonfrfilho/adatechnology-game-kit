@@ -1,5 +1,5 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
-import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TaskKind, TestableModule } from '@adatechnology/game-contracts'
+import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableModule } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import { CHEST_PROFILES, PROFILES_BY_SEX } from '../mannequin/chest-profiles'
@@ -14,6 +14,7 @@ import { ANATOMY_CREDITS, BODY_LEVELS, createMannequin, defaultHairOf, hairCutOf
 import type { HairStyle, Mannequin } from '../mannequin'
 import { ASSISTED_ACTIONS, ASSISTED_PREFIX, ASSISTED_SWAP, assistedDistanceRefs, assistedPhaseOf } from './assisted'
 import { groundSweepOf, jointReachOf, rowCentres } from './mannequin-layout'
+import { createOffFrame } from './off-frame'
 import { MANNEQUIN_BODY_GROUPS, mannequinGridOf, mannequinMeasuresOf, mannequinRowOf } from './mannequin-bodies'
 import type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
 import { rankedRatiosOf } from './ranked-ratios'
@@ -252,62 +253,9 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
   const skeletonOf = (id: MannequinBodyId): pure.Skeleton => skeletonOfBody(MANNEQUIN_ROW.find((entry) => entry.id === id)!)
 
   // ---- the heavy solves off the frame (CLAUDE.md §14): a ground clip's keys and an interaction's staging take 0.05 to 27 s a body ----------------------------------------
-  /** Jobs asked for and not back yet; `ready()` resolves when none is left. */
-  let outstanding = 0
-  let waiting: (() => void)[] = []
-  /** Jobs with no worker to take them: run here one per macrotask, in order (the page draws between them); one no longer wanted when its turn comes is skipped. */
-  const mainQueue: { readonly run: () => void; readonly skip: () => void; readonly wanted: () => boolean }[] = []
-  let mainTimer = false
-  const drainMain = (): void => {
-    const job = mainQueue.shift()
-    if (job) {
-      if (job.wanted()) job.run()
-      else job.skip()
-    }
-    mainTimer = mainQueue.length > 0
-    if (mainTimer) setTimeout(drainMain, 0)
-  }
-  const onMain = <Out>(run: () => Out, wanted: () => boolean): Promise<Out | null> =>
-    new Promise((resolve, reject) => {
-      mainQueue.push({
-        wanted,
-        run: () => {
-          try {
-            resolve(run())
-          } catch (error) {
-            reject(error)
-          }
-        },
-        skip: () => resolve(null),
-      })
-      if (!mainTimer) {
-        mainTimer = true
-        setTimeout(drainMain, 0)
-      }
-    })
-  /**
-   * Solves one job off the frame: in the page's coordinator (`host.workers`, lane `build`), or without one (or when its worker fails it) here, one job per macrotask, by `here`:
-   * the same solve on the area's own skeletons (the same bytes as the kernel's, with the postures the body already solved reused). `apply` gets the answer (not when the job was
-   * skipped as no longer wanted); `ready()` resolves only after it.
-   */
-  const solveOff = <In, Out>(kind: TaskKind<In, Out>, input: In, here: () => Out, wanted: () => boolean, apply: (out: Out) => void, settled: () => void): void => {
-    outstanding++
-    const workers = host?.workers
-    const solving = workers ? workers.run(kind, input).catch(() => onMain(here, wanted)) : onMain(here, wanted)
-    void solving
-      .then((out) => {
-        if (out !== null) apply(out)
-      })
-      .catch((error: unknown) => console.warn(`mannequin area: ${kind.id} failed`, error))
-      .finally(() => {
-        settled()
-        outstanding--
-        if (outstanding > 0) return
-        const done = waiting
-        waiting = []
-        for (const resolve of done) resolve()
-      })
-  }
+  const offFrame = createOffFrame(() => host?.workers, 'mannequin area')
+  /** The fallback here solves on the area's own skeletons, reusing the postures a body already solved. */
+  const solveOff = offFrame.solve
   /** The ground clips asked for each body and not back yet. */
   const asked = new WeakMap<pure.Skeleton, Set<string>>()
   /**
@@ -1489,7 +1437,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     },
     gridIds: GRID.map((body) => body.id),
     checkGrid,
-    ready: () => (outstanding === 0 ? Promise.resolve() : new Promise<void>((resolve) => waiting.push(resolve))),
+    ready: offFrame.ready,
     get preparing() {
       return preparing
     },
