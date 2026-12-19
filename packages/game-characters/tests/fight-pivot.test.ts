@@ -12,8 +12,8 @@ const man = buildSkeleton(bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, 
 const hip = Math.abs(man.reference[man.index.get('ankleL')! * 3]!)
 
 /**
- * A fighter's pivot (`fightPivotOf`): a turn of the whole body about the ball of the lead foot, the back foot stepping round, the feet in a fighting stance (`FIGHT_BASE`, measured on the
- * guard clip) at the start and at the end. The legs are solved by the same solver as a step turn's (`steppingKeysOf`).
+ * A fighter's pivot (`fightPivotOf`): a turn of the whole body about the middle of its base, each foot planted on its ball while the other steps, the feet in a fighting stance (`FIGHT_BASE`,
+ * measured on the guard clip) at the start and at the end. The legs are solved by the same solver as a step turn's (`steppingKeysOf`).
  */
 const solved = (plan: Stepping): ReturnType<typeof compileSequence> =>
   compileSequence(man, { id: 'pivot', name: { en: 'pivot', 'pt-BR': 'pivot' }, duration: plan.duration, keys: steppingKeysOf(man, plan), continuous: true, loop: false })
@@ -83,26 +83,78 @@ describe('a fighter\'s pivot', () => {
     expect(end.ankle[1]![1] - end.ankle[0]![1]).toBeGreaterThan(0.03)
   })
 
-  it('pivots on the ball of the lead foot (it slides under 7 cm at most, the ankle going round it by a straight chord, about 4 cm of that) while the back foot steps round and is lifted', () => {
-    for (const lead of ['L', 'R'] as const) {
-      const plan = fightPivotOf(90 * DEG, hip, lead)
-      const compiled = solved(plan)
-      const foot = lead === 'L' ? 0 : 1
-      const first = feetAt(plan, compiled, 0).ball[foot]!
-      let worst = 0
-      let lifted = 0
-      let at = 0
-      for (let t = 0; t <= plan.duration; t += 1 / 120) {
-        const now = feetAt(plan, compiled, t)
-        worst = Math.max(worst, Math.hypot(now.ball[foot]![0] - first[0], now.ball[foot]![2] - first[2]))
-        lifted = Math.max(lifted, now.ankle[1 - foot]![1])
-        at = Math.max(at, now.ankle[foot]![1])
+  it('turns about the middle of its base: the pelvis moves under 15 cm at a quarter turn (8 cm), and an opponent at its side ends in front, at the same distance within 10 cm', () => {
+    for (const degrees of [30, 60, 90, FIGHT_PIVOT_MAX, -90]) {
+      for (const lead of ['L', 'R'] as const) {
+        const plan = fightPivotOf(degrees * DEG, hip, lead)
+        const end = steppingFrameAt(plan, plan.duration)
+        expect(Math.hypot(end.x, end.z)).toBeLessThanOrEqual(0.15 * Math.min(1, Math.abs(degrees) / 90) + 1e-9)
+        // an opponent `degrees` to the left, a metre off: after the pivot it is in front within 6 degrees, a metre off within 10 cm (a fighter's range is not lost by turning)
+        for (const distance of [0.8, 1.2]) {
+          const x = distance * Math.sin(degrees * DEG) - end.x
+          const z = distance * Math.cos(degrees * DEG) - end.z
+          const ahead = x * Math.sin(end.yaw) + z * Math.cos(end.yaw)
+          const left = x * Math.cos(end.yaw) - z * Math.sin(end.yaw)
+          expect(Math.abs(Math.atan2(left, ahead) / DEG)).toBeLessThan(8)
+          expect(Math.abs(Math.hypot(x, z) - distance)).toBeLessThan(0.1)
+        }
       }
-      // the ankle goes round the ball along a chord (a move is a straight, eased step: `FootMove.by`), which leaves the ball up to 0.3 of its distance from the ankle (4 cm) off its place at the middle of a quarter turn, and the legs solved 1 to 2 cm
-      expect(worst).toBeLessThan(0.07)
-      // the back foot goes clear of the floor for its swing
-      expect(lifted).toBeGreaterThan(feetAt(plan, compiled, 0).ankle[1 - foot]![1] + 0.015)
-      expect(at).toBeGreaterThan(0)
+    }
+    // the old pivot about the ball of the lead foot swung the pelvis 0.57 m at a quarter turn
+    expect(Math.hypot(...fightPivotOf(90 * DEG, hip, 'L').pelvis.shift)).toBeLessThan(0.1)
+  })
+
+  it('a planted foot stands on its ball: one foot steps round while the other turns on its ball, then the other way round (the back foot first to the lead\'s side); the ball slides 1 cm at most', () => {
+    for (const lead of ['L', 'R'] as const) {
+      for (const degrees of [30, 60, 90, FIGHT_PIVOT_MAX, -30, -60, -90, -FIGHT_PIVOT_MAX]) {
+        const plan = fightPivotOf(degrees * DEG, hip, lead)
+        const compiled = solved(plan)
+        // the foot that stands through the first half (it turns on its ball, not lifted): the lead turning to its own side, the back foot turning to its
+        const standing = plan.moves.find((move) => move.from === 0 && move.to > 0 && move.lift === 0)!.foot
+        expect(standing).toBe((degrees > 0) === (lead === 'L') ? lead : lead === 'L' ? 'R' : 'L')
+        const ahead = standing === 'L' ? 0 : 1
+        const split = plan.duration / 2
+        // one foot planted through the first half, the other through the second (from its landing)
+        const slideOf = (foot: number, from: number, to: number): number => {
+          const first = feetAt(plan, compiled, from).ball[foot]!
+          let worst = 0
+          for (let t = from; t <= to + 1e-9; t += 1 / 240) {
+            const now = feetAt(plan, compiled, t).ball[foot]!
+            worst = Math.max(worst, Math.hypot(now[0] - first[0], now[2] - first[2]))
+          }
+          return worst
+        }
+        expect(slideOf(ahead, 0, split)).toBeLessThanOrEqual(0.01)
+        expect(slideOf(1 - ahead, split, plan.duration)).toBeLessThanOrEqual(0.01)
+        // each foot goes clear of the floor for its own step
+        let back = 0
+        let front = 0
+        for (let t = 0; t <= plan.duration; t += 1 / 120) {
+          const now = feetAt(plan, compiled, t)
+          if (t < split) back = Math.max(back, now.ankle[1 - ahead]![1])
+          else front = Math.max(front, now.ankle[ahead]![1])
+        }
+        const start = feetAt(plan, compiled, 0)
+        expect(back).toBeGreaterThan(start.ankle[1 - ahead]![1] + 0.015)
+        expect(front).toBeGreaterThan(start.ankle[ahead]![1] + 0.015)
+      }
+    }
+  })
+
+  it('starts and ends at the height of the guard: the pelvis within 1 cm of `fight_guard`\'s on the first and the last frame', () => {
+    const guard = BODY_ANIMATIONS.find((animation) => animation.id === 'fight_guard')!
+    const pose = createPose(man)
+    const posed = createPosedSkeleton(man)
+    samplePose(compileSequence(man, guard), 0, pose)
+    poseSkeleton(man, pose, posed)
+    const height = posed.position[1]!
+    for (const lead of ['L', 'R'] as const) {
+      for (const degrees of [30, 90, FIGHT_PIVOT_MAX, -60]) {
+        const plan = fightPivotOf(degrees * DEG, hip, lead)
+        const compiled = solved(plan)
+        expect(Math.abs(feetAt(plan, compiled, 0).pelvis - height)).toBeLessThanOrEqual(0.01)
+        expect(Math.abs(feetAt(plan, compiled, plan.duration).pelvis - height)).toBeLessThanOrEqual(0.01)
+      }
     }
   })
 

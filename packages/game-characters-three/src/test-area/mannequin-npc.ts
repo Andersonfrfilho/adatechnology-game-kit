@@ -65,10 +65,20 @@ export const TURN_ANGLES: readonly number[] = [45, 90]
  * limit, it pivots as soon as the opponent is more than this off its front (degrees).
  */
 export const FIGHT_TURN_OVER = 15
-/** The pivots a body in a fight makes (degrees, `fightPivotOf`): the nearest to the opponent's bearing, at least the first; a bearing past 100 degrees is the largest and then the next ones, one after the other. */
+/** The pivots a body in a fight makes (degrees, `fightPivotOf`): the nearest to the opponent's bearing, at least the first; a bearing past 100 degrees is the largest and then the next ones, one after the other (`pivotFor`). */
 export const PIVOT_ANGLES: readonly number[] = [30, 60, 90, 100]
 /** How long a body stays in the fight after the player struck at it and it saw it, or after a blow of the player landed (seconds): it keeps facing the player. */
 export const ENGAGED_FOR = 3
+/**
+ * A body hears and feels a blow being thrown at it from behind (the step in, the breath, the swish of the arm) when the player throws it within this of it (metres; the owner's "uns 1,5 m":
+ * close enough to hear the feet and the cloth): it is in the fight, and turns to the player, without seeing it.
+ */
+export const HEAR_DISTANCE = 1.5
+/**
+ * The time from that sound to the start of the turn (seconds). Chosen, not measured: a simple reaction to a sound is 0.14 to 0.16 s and to a startle-and-orient about 0.2 to 0.3 s; a turn to a
+ * threat at the back is a choice (which way, how far), so the middle of the owner's 0.2 to 0.3 s. A blow quicker than this and the pivot lands on the back still.
+ */
+export const HEAR_REACTION = 0.25
 /** A body sees what is within this angle of where its head points (radians, +-60 degrees: the central field of the eyes with the eyes' own turn). */
 export const VIEW_CONE = 60 * DEG
 
@@ -121,37 +131,10 @@ export const turnFor = (range: pure.GazeRange, yaw: number, catching = false): n
 }
 
 /**
- * Where the opponent is from a body that has pivoted by `angle` degrees (`plan` is the pivot's, `bearing` the opponent's degrees to the left of the front and `distance` metres away before it):
- * the pivot is round the lead foot, so the body moves too (`steppingFrameAt`) and the bearing after it is not the bearing before less the angle.
+ * The pivot a body in a fight makes toward an opponent `yaw` degrees to its left (negative: right): none within `FIGHT_TURN_OVER` of its front, else the one of `PIVOT_ANGLES` nearest to it,
+ * to its side. A pivot turns the body about the middle of its base (`fightPivotOf`: the pelvis moves 8 cm at a quarter turn), so the opponent ends where the angle puts it: a bearing of 90 is a
+ * pivot of 90. A bearing past the largest pivot is the largest, and the next call, once it is done, the rest.
  */
-export const bearingAfter = (plan: pure.Stepping, bearing: number, distance: number): number => {
-  const frame = pure.steppingFrameAt(plan, plan.duration)
-  const x = distance * Math.sin(bearing * DEG) - frame.x
-  const z = distance * Math.cos(bearing * DEG) - frame.z
-  return Math.atan2(x * Math.cos(frame.yaw) - z * Math.sin(frame.yaw), x * Math.sin(frame.yaw) + z * Math.cos(frame.yaw)) / DEG
-}
-
-/**
- * The pivot a body in a fight makes toward an opponent `yaw` degrees to its left (negative: right) and `distance` metres away: none within `FIGHT_TURN_OVER` of its front, else the one of
- * `PIVOT_ANGLES`, to the side of it, that leaves the opponent nearest its front once it is done (the pivot swings the body round its lead foot, so it is not the nearest to `yaw`: `bearingAfter`).
- * A bearing past the largest pivot is the largest, and the next call, once it is done, the rest.
- */
-export const pivotToward = (yaw: number, distance: number, skeleton: pure.Skeleton, lead: 'L' | 'R' = 'L'): number => {
-  if (Math.abs(yaw) <= FIGHT_TURN_OVER) return 0
-  let best = 0
-  let least = Infinity
-  for (const degrees of PIVOT_ANGLES) {
-    const angle = Math.sign(yaw) * degrees
-    const left = Math.abs(bearingAfter(planOf(`pivot:${angle}:${lead}`, skeleton), yaw, distance))
-    if (left < least - 1e-9) {
-      least = left
-      best = angle
-    }
-  }
-  return best
-}
-
-/** The pivot toward an opponent `yaw` degrees to the left with the body not moving (a pivot about the pelvis): the one of `PIVOT_ANGLES` nearest to it, none within `FIGHT_TURN_OVER`. */
 export const pivotFor = (yaw: number): number => {
   if (Math.abs(yaw) <= FIGHT_TURN_OVER) return 0
   let angle = PIVOT_ANGLES[0]!
@@ -308,29 +291,45 @@ export const planOf = (id: StepPlanId, skeleton: pure.Skeleton): pure.Stepping =
 export type StepClip = { readonly plan: pure.Stepping; readonly compiled: pure.CompiledSequence }
 
 /**
- * The step clips of a body, solved a sample at a time (`work()` a few times a frame: a sample is a millisecond or two once the solver is warm): `want(id)` asks for one, `clip(id)` has
- * it when it is done. Plans that are asked for are solved in the order they were asked.
+ * The step clips of a body, solved a sample at a time (`work()` a few times a frame: a sample is a millisecond or a few once the solver is warm): `want(id)` asks for one, `clip(id)` has
+ * it when it is done. Plans that are asked for are solved in the order they were asked; `later(id)` asks for one that waits for every clip asked with `want` (of this body and, as `work(true)` is
+ * called after the others' `work()`, of the others), and `want` of a clip that waits so jumps it to the front (the body needs it now).
  */
 export type StepClips = {
   /** Asks for the clip `id`: of its plan by name (`planOf`), or of `plan` when one is given (a plan that is not a name: `id` is then only its key). */
   want(id: StepPlanId, plan?: pure.Stepping): void
+  /** Asks for the clip `id` once nothing else is asked for (`work(true)`): a clip the body may need, not one it needs to start. */
+  later(id: StepPlanId): void
   clip(id: StepPlanId): StepClip | null
-  /** Solves the next sample of the plan being solved (starting the next plan asked for when none is); answers whether it did any work. */
-  work(): boolean
+  /** Solves the next sample of the plan being solved (starting the next plan asked for when none is, and with `later` one asked for later when none is); answers whether it did any work. */
+  work(later?: boolean): boolean
+  /** The clips asked for that are not done yet (being solved, asked, asked for later). */
+  readonly waiting: number
 }
 
 export const createStepClips = (skeleton: pure.Skeleton): StepClips => {
   const done = new Map<StepPlanId, StepClip>()
-  const queue: { readonly id: StepPlanId; readonly plan: pure.Stepping | undefined }[] = []
+  type Entry = { readonly id: StepPlanId; readonly plan: pure.Stepping | undefined }
+  const queue: Entry[] = []
+  const waits: Entry[] = []
   let job: { readonly id: StepPlanId; readonly plan: pure.Stepping; readonly solver: pure.SteppingSolver; readonly keys: pure.SequenceKey[]; next: number } | null = null
+  const asked = (id: StepPlanId): boolean => done.has(id) || job?.id === id || queue.some((entry) => entry.id === id)
   return {
     want(id, plan) {
-      if (!done.has(id) && !queue.some((entry) => entry.id === id) && job?.id !== id) queue.push({ id, plan })
+      const waiting = waits.findIndex((entry) => entry.id === id)
+      if (waiting >= 0) queue.unshift(...waits.splice(waiting, 1))
+      else if (!asked(id)) queue.push({ id, plan })
+    },
+    later(id) {
+      if (!asked(id) && !waits.some((entry) => entry.id === id)) waits.push({ id, plan: undefined })
     },
     clip: (id) => done.get(id) ?? null,
-    work() {
+    get waiting() {
+      return queue.length + waits.length + (job ? 1 : 0)
+    },
+    work(later = false) {
       if (!job) {
-        const next = queue.shift()
+        const next = queue.shift() ?? (later ? waits.shift() : undefined)
         if (!next) return false
         const plan = next.plan ?? planOf(next.id, skeleton)
         job = { id: next.id, plan, solver: pure.steppingSolverOf(skeleton, plan), keys: [], next: 0 }
