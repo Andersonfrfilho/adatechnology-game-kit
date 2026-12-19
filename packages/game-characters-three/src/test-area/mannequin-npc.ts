@@ -60,6 +60,15 @@ export const TRUNK_HELP = 0.4
 export const TURN_LEFTOVER = 30
 /** The turns the body makes (degrees, a step-turn each): the least that brings the head back within `TURN_LEFTOVER`, then the larger; a bigger look is turns one after the other. */
 export const TURN_ANGLES: readonly number[] = [45, 90]
+/**
+ * A body in a fight (struck at, in guard, fighting) faces its opponent (owner, 2026-12-19: "pode ser suave em outro momento mas, no ataque é crítico"): it does not wait for the head to pass its
+ * limit, it pivots as soon as the opponent is more than this off its front (degrees).
+ */
+export const FIGHT_TURN_OVER = 15
+/** The pivots a body in a fight makes (degrees, `fightPivotOf`): the nearest to the opponent's bearing, at least the first; a bearing past 100 degrees is the largest and then the next ones, one after the other. */
+export const PIVOT_ANGLES: readonly number[] = [30, 60, 90, 100]
+/** How long a body stays in the fight after the player struck at it and it saw it, or after a blow of the player landed (seconds): it keeps facing the player. */
+export const ENGAGED_FOR = 3
 /** A body sees what is within this angle of where its head points (radians, +-60 degrees: the central field of the eyes with the eyes' own turn). */
 export const VIEW_CONE = 60 * DEG
 
@@ -108,6 +117,45 @@ export const turnFor = (range: pure.GazeRange, yaw: number, catching = false): n
   if (need < TURN_ANGLES[0]! / 2) return 0
   let angle = TURN_ANGLES[0]!
   for (const candidate of TURN_ANGLES) if (Math.abs(candidate - need) < Math.abs(angle - need)) angle = candidate
+  return Math.sign(yaw) * angle
+}
+
+/**
+ * Where the opponent is from a body that has pivoted by `angle` degrees (`plan` is the pivot's, `bearing` the opponent's degrees to the left of the front and `distance` metres away before it):
+ * the pivot is round the lead foot, so the body moves too (`steppingFrameAt`) and the bearing after it is not the bearing before less the angle.
+ */
+export const bearingAfter = (plan: pure.Stepping, bearing: number, distance: number): number => {
+  const frame = pure.steppingFrameAt(plan, plan.duration)
+  const x = distance * Math.sin(bearing * DEG) - frame.x
+  const z = distance * Math.cos(bearing * DEG) - frame.z
+  return Math.atan2(x * Math.cos(frame.yaw) - z * Math.sin(frame.yaw), x * Math.sin(frame.yaw) + z * Math.cos(frame.yaw)) / DEG
+}
+
+/**
+ * The pivot a body in a fight makes toward an opponent `yaw` degrees to its left (negative: right) and `distance` metres away: none within `FIGHT_TURN_OVER` of its front, else the one of
+ * `PIVOT_ANGLES`, to the side of it, that leaves the opponent nearest its front once it is done (the pivot swings the body round its lead foot, so it is not the nearest to `yaw`: `bearingAfter`).
+ * A bearing past the largest pivot is the largest, and the next call, once it is done, the rest.
+ */
+export const pivotToward = (yaw: number, distance: number, skeleton: pure.Skeleton, lead: 'L' | 'R' = 'L'): number => {
+  if (Math.abs(yaw) <= FIGHT_TURN_OVER) return 0
+  let best = 0
+  let least = Infinity
+  for (const degrees of PIVOT_ANGLES) {
+    const angle = Math.sign(yaw) * degrees
+    const left = Math.abs(bearingAfter(planOf(`pivot:${angle}:${lead}`, skeleton), yaw, distance))
+    if (left < least - 1e-9) {
+      least = left
+      best = angle
+    }
+  }
+  return best
+}
+
+/** The pivot toward an opponent `yaw` degrees to the left with the body not moving (a pivot about the pelvis): the one of `PIVOT_ANGLES` nearest to it, none within `FIGHT_TURN_OVER`. */
+export const pivotFor = (yaw: number): number => {
+  if (Math.abs(yaw) <= FIGHT_TURN_OVER) return 0
+  let angle = PIVOT_ANGLES[0]!
+  for (const candidate of PIVOT_ANGLES) if (Math.abs(candidate - Math.abs(yaw)) < Math.abs(angle - Math.abs(yaw))) angle = candidate
   return Math.sign(yaw) * angle
 }
 
@@ -240,12 +288,14 @@ export const glancingAt = (plan: pure.Stepping, t: number): boolean =>
 
 /**
  * The plans of the steps a body makes, by name: the cache key of the clip solved for a body. `turn:<degrees>` turns by two steps, `back:<count>` backs away by `BACK_STEP` steps,
- * `step:<centimetres>` goes that far straight ahead (negative: back) in the fewest steps of at most `BACK_STEP`; `stance:<key>` is a plan given with it (the feet to a stance).
+ * `step:<centimetres>` goes that far straight ahead (negative: back) in the fewest steps of at most `BACK_STEP`; `pivot:<degrees>:<lead>` is a fighter's pivot (`fightPivotOf`) in the stance with
+ * its lead on that side; `stance:<key>` is a plan given with it (the feet to a stance).
  */
-export type StepPlanId = `turn:${number}` | `back:${number}` | `step:${number}` | `stance:${string}`
+export type StepPlanId = `turn:${number}` | `pivot:${number}:${'L' | 'R'}` | `back:${number}` | `step:${number}` | `stance:${string}`
 export const planOf = (id: StepPlanId, skeleton: pure.Skeleton): pure.Stepping => {
   const hip = Math.abs(skeleton.reference[skeleton.index.get('ankleL')! * 3]!)
-  const [kind, value] = id.split(':') as ['turn' | 'back' | 'step' | 'stance', string]
+  const [kind, value, side] = id.split(':') as ['turn' | 'pivot' | 'back' | 'step' | 'stance', string, 'L' | 'R' | undefined]
+  if (kind === 'pivot') return pure.fightPivotOf(Number(value) * DEG, hip, side === 'R' ? 'R' : 'L')
   if (kind === 'stance') throw new Error(`the steps of ${id} are given with it (StepClips.want)`)
   if (kind === 'turn') return pure.stepTurnOf(Number(value) * DEG, hip)
   if (kind === 'back') return pure.stepBackOf(Number(value), BACK_STEP)

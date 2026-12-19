@@ -121,6 +121,10 @@ if (!process.env.SKIP_MANNEQUIN) await import('./mannequin.mjs')
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_INTERACTIONS) await import('./interactions.mjs')
 // the fighting guard and three blows of the mannequin (front, side, above; man, woman, child): shots/guarda
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GUARDA) await import('./guarda.mjs')
+// blows to the body in the play mode (the stomach and the ribs, the low guard, the reactions, the first-person dip): shots/golpes-baixo
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GOLPES_BAIXO) await import('./golpes-baixo.mjs')
+// a fighter struck at from the side or behind pivots to face the player (0.3 s a quarter turn): shots/giro
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GIRO) await import('./giro.mjs')
 // the ground clips (crouch, kneel, sit): the man, the woman and the child in each held posture, front, side and three quarters, in shots/ground
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_GROUND) await import('./ground.mjs')
 // the mannequin's hair cuts: every cut of each body in shots/mannequin-hair, and the toe-touch with the hair falling

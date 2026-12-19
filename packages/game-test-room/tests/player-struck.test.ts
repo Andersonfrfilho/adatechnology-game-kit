@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import type { RoomAvatar, RoomBodyHit } from '../src'
-import { BLOW_JOLT } from '../src/player'
+import { BLOW_JOLT, blowJoltOf } from '../src/player'
 import { makeRoom, stubRenderer } from './helpers'
 
 /**
@@ -77,6 +77,33 @@ describe('a blow on the player', () => {
     room.strikePlayer({ direction: [1, 0, 0], strength: 1 })
     frames(room, 0.05)
     expect(forward().x).toBeGreaterThan(0.05)
+  })
+
+  it('a blow to the stomach folds the body: the view jolts down (not back up), as far as a blow of its strength snaps it, and comes back', () => {
+    // the pure jolt: a straight blow into the face throws the view up; the same blow folding the body takes it down, with no turn or roll
+    const straight = blowJoltOf({ direction: [0, 0, 1], strength: 1 }, 0)
+    const folded = blowJoltOf({ direction: [0, 0, 1], strength: 1, fold: true }, 0)
+    expect(straight.pitch).toBeGreaterThan(0)
+    expect(folded.pitch).toBeCloseTo(-(BLOW_JOLT.maxDeg * Math.PI) / 180, 9)
+    expect(folded.yaw).toBe(0)
+    expect(folded.roll).toBe(0)
+    expect(blowJoltOf({ direction: [1, 0, 0], strength: 0, fold: true }, 1.2).pitch).toBeCloseTo(-(BLOW_JOLT.minDeg * Math.PI) / 180, 9)
+    // in the room: the view's forward dips below the level, then comes back
+    const room = makeRoom()
+    const avatar = fakeAvatar()
+    room.setAvatar(avatar)
+    room.look([0, 1.6, 0], [0, 1.6, -3])
+    frames(room, 0.2)
+    const forward = (): THREE.Vector3 => new THREE.Vector3(0, 0, -1).applyQuaternion(room.camera.quaternion)
+    room.strikePlayer({ direction: [0, -0.2, 0.98], strength: 0.8, place: 'stomach', fold: true })
+    let lowest = 0
+    frames(room, 0.1, () => void (lowest = Math.min(lowest, forward().y)))
+    console.log(`struck: a blow to the stomach dipped the view to ${((Math.asin(lowest) * 180) / Math.PI).toFixed(2)} degrees`)
+    expect(lowest).toBeLessThan(-0.05)
+    frames(room, 0.3)
+    expect(Math.abs(forward().y)).toBeLessThan(0.002)
+    expect(avatar.hits[0]).toMatchObject({ place: 'stomach', fold: true })
+    expect(room.log.entries({ type: 'player_struck' })[0]?.data).toMatchObject({ place: 'stomach', fold: true })
   })
 
   it('the right button with bare hands holds the body\'s guard up while held; with a thing in the hand it throws', () => {
