@@ -25,6 +25,12 @@ describe('the clip the player body walks with', () => {
     expect(locomotionOf({ ...still, speed: 3.4 }, SPEEDS).id).toBe('run')
     expect(locomotionOf({ ...still, speed: 3.4 }, SPEEDS).rate).toBeCloseTo(3.4 / 2.4, 9)
   })
+  it('by the key, a walk fast enough to pass for a run stays the walk until Shift', () => {
+    expect(locomotionOf({ ...still, speed: 3.4 }, SPEEDS, 'walk', true).id).toBe('walk')
+    expect(locomotionOf({ ...still, speed: 1.3, running: true }, SPEEDS, 'walk', true).id).toBe('run')
+    expect(locomotionOf({ ...still, speed: 1.3, crouch: true }, SPEEDS, 'crouch_walk', true).id).toBe('crouch_walk')
+  })
+
   it('crouches still or moving, and lies prone when down', () => {
     expect(locomotionOf({ ...still, crouch: true }, SPEEDS).id).toBe('crouch_idle')
     expect(locomotionOf({ ...still, crouch: true, speed: 0.6 }, SPEEDS)).toEqual({ id: 'crouch_walk', rate: 1 })

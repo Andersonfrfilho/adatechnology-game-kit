@@ -42,8 +42,11 @@ export const MAX_RATE = 2
 /** Seconds of the cross-fade from one clip to the next. */
 export const CROSS_FADE = 0.2
 
-/** The clip and the rate the room's state asks for, after `previous` (the hysteresis of starting, stopping and changing gait). */
-export const locomotionOf = (state: MannequinAvatarState, speeds: GaitSpeeds, previous: LocomotionClipId = 'idle'): LocomotionChoice => {
+/**
+ * The clip and the rate the room's state asks for, after `previous` (the hysteresis of starting, stopping and changing gait). `byKey`: the room walks the body at the gaits it
+ * declares (`RoomAvatar.gaits`), so Shift alone picks the run; without it a fast enough speed picks the run too (a body walked at speeds it did not choose).
+ */
+export const locomotionOf = (state: MannequinAvatarState, speeds: GaitSpeeds, previous: LocomotionClipId = 'idle', byKey = false): LocomotionChoice => {
   if (state.down) return { id: 'prone', rate: 1 }
   const wasMoving = previous !== 'idle' && previous !== 'crouch_idle' && previous !== 'prone'
   const moving = state.speed > (wasMoving ? MOVING_OFF : MOVING_ON)
@@ -51,7 +54,7 @@ export const locomotionOf = (state: MannequinAvatarState, speeds: GaitSpeeds, pr
   if (!moving) return { id: state.crouch ? 'crouch_idle' : 'idle', rate: 1 }
   const between = Math.sqrt(speeds[slow] * speeds[fast])
   const wasFast = previous === fast
-  const id = state.running || state.speed > between * (wasFast ? 1 - GAIT_HYSTERESIS : 1 + GAIT_HYSTERESIS) ? fast : slow
+  const id = state.running || (!byKey && state.speed > between * (wasFast ? 1 - GAIT_HYSTERESIS : 1 + GAIT_HYSTERESIS)) ? fast : slow
   return { id, rate: Math.min(MAX_RATE, Math.max(MIN_RATE, state.speed / speeds[id])) }
 }
 
@@ -205,7 +208,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   }
   const choose = (state: MannequinAvatarState): void => {
     const previous = choice.id
-    choice = locomotionOf(state, speeds, previous)
+    // the room walks this body at `PLAYER_GAITS`: the key picks the gait, a bump of the measured speed never does
+    choice = locomotionOf(state, speeds, previous, true)
     // a crouch changed standing still: the move down or up plays once, then the crouch (or the stand) held
     if ((previous === 'idle' && choice.id === 'crouch_idle') || (previous === 'crouch_idle' && choice.id === 'idle')) {
       const id = choice.id === 'crouch_idle' ? CROUCH_MOVES.down : CROUCH_MOVES.up
