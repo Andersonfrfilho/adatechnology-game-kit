@@ -65,3 +65,9 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   (`characters.stage-interaction`) stages an interaction named as plain data (`InteractionRef`: a catalogue id or a duel) for two bodies' measures, at a given distance or the
   mean of what other interactions ask (`MeanDistance`), and `skeleton.interaction.stagedInteractionOf(interaction, skeletons, keys)` places the bodies and compiles the keys.
   Lane `build`, `keep-waiting`; the same bytes as on the main thread (`tests/skeleton-worker-kinds.test.ts`, `checkTaskKind`).
+- Blows to the body (`skeleton/body-blows.ts`): `skeleton.guardLevelOf(pitchDeg)` and `skeleton.blowHeightOf(pitchDeg)` (looking down past `LOW_LOOK` degrees, the guard and the
+  punches go low); `skeleton.guardCoversBlow(level, height)` (the high guard covers the face, the low one the trunk); `skeleton.blowHeightFor(read)` (a high guard that stopped
+  `HIGH_GUARD_TESTS` face blow, or `FACE_BLOCKS_TO_GO_LOW` face blows blocked in a row, send a fighter to the body), `skeleton.bodyLeadOf(reaching, last)` (it takes turns between the stomach and the ribs) and
+  `skeleton.bodyComboOf(strike)` (the body blow, then the other hand to the face); `skeleton.bodyBlowPointOf` (the stomach or the ribs on the trunk's front), `skeleton.lowGuardPoseOf`
+  (elbows on the flanks, forearms over the stomach, solved by reach) and `skeleton.lowBlockPointOf` (where a body blow stops on the forearm); `skeleton.createBodyBlowLayer(skeleton)`
+  lays the reaction (`BODY_BLOW_REACTION`, degrees: to the stomach the trunk folds and the hips go back over still feet, to the ribs it bends over the side hit).

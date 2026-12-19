@@ -22,6 +22,9 @@ export type { AnimationCategory, AnimationEvent, BodyAnimation, SkillLevel, Stri
 export { createArmIk } from './arm-ik'
 export type { ArmIk, ArmReach } from './arm-ik'
 export { createStrikeArm } from './strike-arm'
+export { BODY_BLOW_AT, BODY_BLOW_REACTION, FACE_BLOCKS_TO_GO_LOW, HIGH_GUARD_TESTS, LOW_GUARD, LOW_GUARD_STATURE, LOW_GUARD_TRUNK, LOW_GUARD_TWIST, LOW_LOOK, blowHeightFor, blowHeightOf, bodyBlowHeightOf, bodyBlowOf, bodyBlowPlaceOf, bodyBlowPointOf, bodyComboOf,
+  bodyLeadOf, bodyHurtPlaceOf, bodyTargetOf, createBodyBlowLayer, guardCoversBlow, guardLevelOf, lowBlockPointOf, lowGuardPoseOf } from './body-blows'
+export type { BlowHeight, BodyBlowLayer, BodyBlowPlace, BodyBlowTarget, GuardLevel, GuardRead } from './body-blows'
 export type { StrikeArm } from './strike-arm'
 export { HAND_FRAME, applyClosure, closureOf, handFrameQuaternion, palmOfWrist, wristOfHand } from './hand-grip'
 export type { Closure, Haft } from './hand-grip'
