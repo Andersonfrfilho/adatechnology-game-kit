@@ -5925,7 +5925,7 @@
     "scenario": "partition",
     "time": 0,
     "joint": "wall_back~c0",
-    "by": "break"
+    "by": "part_lost"
    }
   },
   {
@@ -5934,7 +5934,7 @@
     "scenario": "partition",
     "time": 0,
     "joint": "wall_back~c1",
-    "by": "break"
+    "by": "part_lost"
    }
   },
   {

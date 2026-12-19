@@ -328,6 +328,8 @@ const MEAN_STRENGTH_MARGIN = 8
 const LUMP_INSET = 0.002
 /** Metres of a joint one bullet shakes loose: a joint longer than this takes only its share of the wear. */
 const BULLET_JOINT_SPAN = 0.3
+/** Half the stretch of a long joint a blow breaks where it lands (m), beyond its contact: the bricks of one or two courses either side of the knock. */
+const BLOW_JOINT_SPAN = 0.25
 /** Metres a part has to go down for the ground loss to report it again (a `subside` event). */
 const SUBSIDE_MIN = 0.001
 /** A part cracks again from settlement only when the distortion grows past this times what it already took. */
@@ -3592,11 +3594,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           r.n = vec.scale(d, -1)
         }
         // a bare cage (`PartState.stripped`: its concrete gone) is its bars, not the shape the concrete filled: a round still meets the part and goes on through it,
-        // cutting the bars it meets (`ballistic`, `cutCageBars`); any other ray (sight, a body flying, a sweep) meets the first bar standing along it, from where it
-        // starts, or passes between them. The pole whose base was stripped stood in the way as an invisible tube of its old concrete
+        // cutting the bars it meets (`ballistic`, `cutCageBars`); any other ray (sight, a body flying, a sweep) meets the first bar standing along it (`cageAlong`),
+        // from where it starts, or passes between them. The pole whose base was stripped stood in the way as an invisible tube of its old concrete
         const bare = !passed && p.st.stripped === true
         if (r && bare) {
-          const bar = r.t1 > 0 ? barAlong(o, p, origin, d, Math.max(0, r.t0), r.t1) : null
+          const bar = r.t1 > 0 ? cageAlong(o, p, origin, d, Math.max(0, r.t0), r.t1) : null
           if (bar === null) continue
           r.t0 = bar
           r.n = vec.scale(d, -1)
@@ -4109,15 +4111,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return len
   }
 
-  /**
-   * Wears the joints of `p` by `amount`. `span` (metres) is how much of a joint's length the blow reaches: a joint longer than that takes only its share
-   * (a bullet loosens the mortar bed under it, not the whole bed of a ten-metre wall), so a row of shots does not bring a wall down. A blow breaks at
-   * most that stretch: however hard, it takes no more than its share of the joint's strength, so the bed of a wall gives way once blows broke it all along.
-   */
   /** A joint of a part laid on its foundation (a wall on its ground beam): the bed the whole wall stands on. */
   const onFoundation = (o: ObjRT, j: JointRT): boolean => o.parts[j.ia].spec.structure?.role === 'foundation' || o.parts[j.ib].spec.structure?.role === 'foundation'
 
-  /** The stretches of each long joint blasts have broken, along its length (the mortar bed of a wall): a blast breaks its own stretch, not the whole bed. */
+  /** The stretches of each long joint blasts and blows have broken, along its length (the mortar bed of a wall), merged: each breaks its own stretch, not the whole bed. */
   const wornStretches = new WeakMap<JointRT, Array<[number, number]>>()
   /**
    * Share of the joint's length the blasts have broken, with the one at `point`: the `span` around where each fell along the joint. Three grenades at three
@@ -4131,7 +4128,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (length <= span) return 1
     const at = clamp(point[axis]!, lo[axis]!, hi[axis]!)
     const from = Math.max(lo[axis]!, at - span / 2), to = Math.min(hi[axis]!, at + span / 2)
-    const worn = [...(wornStretches.get(j) ?? []), [from, to] as [number, number]].sort((x, y) => x[0] - y[0])
+    // the stretches kept merged: a wall struck again and again where it was struck keeps one stretch there, not one per blow
+    const worn: Array<[number, number]> = []
+    for (const [a, b] of [...(wornStretches.get(j) ?? []), [from, to] as [number, number]].sort((x, y) => x[0] - y[0])) {
+      const last = worn[worn.length - 1]
+      if (last && a <= last[1]) last[1] = Math.max(last[1], b)
+      else worn.push([a, b])
+    }
     wornStretches.set(j, worn)
     let covered = 0, end = -Infinity
     for (const [a, b] of worn) {
@@ -4201,6 +4204,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return (a.embedded === true && a.spec.hostedIn === b.spec.id && a.st.exposed !== true) || (b.embedded === true && b.spec.hostedIn === a.spec.id && b.st.exposed !== true)
   }
 
+  /**
+   * Wears the joints of `p` by `amount`. `span` (metres) is how much of a joint's length the blow reaches: a joint longer than that takes only its share
+   * (a bullet loosens the mortar bed under it, not the whole bed of a ten-metre wall), so a row of shots does not bring a wall down. A blow breaks at
+   * most that stretch: however hard, it takes no more than its share of the joint's strength, so the bed of a wall gives way once blows broke it all along.
+   */
   const wearJoints = (o: ObjRT, p: PartRT, amount: number, near?: Vec3, radius = 0.06, src?: string, split = false, span?: number, blast?: { point: Vec3; reach: number }, blow?: Vec3) => {
     if (amount <= 0) return
     const mine = o.byPart.get(p.spec.id)
@@ -4225,6 +4233,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       j.st.hp -= span === undefined ? shaken : Math.min(shaken, j.st.maxHp) * Math.min(1, span / Math.max(jointLength(o, j), 1e-6))
       // the bed of a wall on its foundation holds while most of its length is whole: blasts at a few places along it break those stretches, not the bed
       if (j.st.hp <= 0 && blast && span !== undefined && onFoundation(o, j) && wornShare(o, j, blast.point, span) < JOINT_OPEN_SHARE) j.st.hp = Math.min(j.st.maxHp, 1)
+      // so do the beds of a wall laid in units (on its ground beam, under its bond beam) under blows: a pole that fell against the end of a 10 m garden wall tore both
+      // its beds whole, and the whole wall went over
+      if (j.st.hp <= 0 && blow && span !== undefined && wornShare(o, j, blow, span) < JOINT_OPEN_SHARE) j.st.hp = Math.min(j.st.maxHp, 1)
       if (j.st.hp <= 0) {
         j.st.hp = 0
         j.st.open = true
@@ -6410,6 +6421,28 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /**
+   * Where a ray meets the bars still standing in a bare cage (`PartState.stripped`): the distance along it to the first bar it passes within half the bar's diameter
+   * of, between `t0` and `t1`, or null when it passes between them. Every bar the cage is drawn with counts (the columns' long bars, a slab's or a wall's mesh both
+   * ways: `barsOf`, the bars `cutCageBars` cuts), not only a member's long bars (`barAlong`): a slab stripped bare is a mesh a body lands on.
+   */
+  const cageAlong = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, t0: number, t1: number): number | null => {
+    const r = p.spec.reinforcement
+    if (!r) return null
+    const lo = toLocal(p.pos, p.q, objLocal(o, origin))
+    const ld = vec.normalize(rotateVec(quat.conjugate(p.q), objLocalDir(o, d)))
+    const cut = p.rt.severedBars ?? []
+    let best: number | null = null
+    barsOf(p, r.spacing).forEach(([a, b], i) => {
+      if (cut.includes(i)) return
+      const near = lineToSegment(lo, ld, a, b)
+      if (!near || near.distance > r.diameter / 2) return
+      const t = vec.dot(vec.sub(near.point, lo), ld)
+      if (t >= t0 && t <= t1 && (best === null || t < best)) best = t
+    })
+    return best
+  }
+
+  /**
    * A round or a piece of a case through a bare cage (`PartState.stripped`) cuts each bar its line passes within half the bar's and half its own diameter of,
    * with sparks: the cage holds by the bars it has left (`cageLeft`); what stood on it leans on what is left of them (`reyield`) or, with every bar cut, the
    * cage is gone and what stood on it falls.
@@ -7461,7 +7494,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // a blow shakes the joints of the part it lands on, except on the terrain a structure stands on (an anchored part tagged `terrain`): a piece that lands on the
     // ground does not loosen every wall that stands on it
     if (kind === 'blunt') {
-      if (!(p.anchored && p.spec.tags?.includes('terrain'))) wearJoints(o, p, E * 0.3, undefined, 0, src, false, undefined, undefined, point)
+      // a blow on a wall laid in units breaks the stretch of its beds where it lands (`BLOW_JOINT_SPAN` either side of its contact), as a round does
+      if (!(p.anchored && p.spec.tags?.includes('terrain'))) wearJoints(o, p, E * 0.3, undefined, 0, src, false, p.spec.units && !p.spec.reinforcement ? 2 * Math.max(contactR, BLOW_JOINT_SPAN) : undefined, undefined, point)
     } else wearJoints(o, p, E * 0.3, point, 0.06, src)
     if (kind === 'blunt' && E > 0 && p.layers.length > 0) spallOuter(o, p, point, faceOf(o, p, n), n, Math.max(contactR, 0.05), src)
     const scale = mat.damageScale?.[kind] ?? 1

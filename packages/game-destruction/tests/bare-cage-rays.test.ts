@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createDestruction } from '../src'
 import type { DestructibleSpec, DestructionEvent, Vec3 } from '../src'
+import { wallWorld } from './wall-helpers'
 
 const RPG = { energy: 200000 }
 
@@ -45,5 +46,26 @@ describe('a bare cage is met at its bars, never at the concrete that is gone', (
     expect(Math.abs(onBar!.point[2] - Math.min(...bars.filter(([a]) => Math.abs(a[0] - xs[0]!) < 1e-3).map(([a]) => a[2]))), 'where the bar is, not the face the concrete had').toBeLessThan(0.02)
     const swept = world.sweepBox({ min: [gap - 0.01, 0.99, -1.01], max: [gap + 0.01, 1.01, -0.99] }, [0, 0, 1], 2)
     expect(swept?.object === id ? swept.part : null, 'a small body thrown through the gap is not stopped by air').toBe(null)
+  })
+
+  it('a reinforced wall stripped to its mesh is met at the bars of the mesh, both ways, and passed between them', () => {
+    const w = wallWorld('reinforced_concrete')
+    w.world.hit(w.objectId, { type: 'blunt', point: [0, 1, 0.1], direction: [0, 0, -1], energy: 5e6, radius: 0.05 })
+    expect(w.world.part(w.objectId, 'wall')!.stripped, 'the concrete is gone: the wall is its mesh').toBe(true)
+    const bars = w.events.flatMap((e) => (e.type === 'expose' && e.part === 'wall' ? e.bars : [])) as [Vec3, Vec3][]
+    const vertical = bars.filter(([a, b]) => Math.abs(b[1] - a[1]) > 1)
+    const horizontal = bars.filter(([a, b]) => Math.abs(b[1] - a[1]) < 1e-6)
+    expect(vertical.length > 1 && horizontal.length > 1, 'a mesh of bars both ways').toBe(true)
+    const xs = [...new Set(vertical.map(([a]) => a[0]))].sort((a, b) => a - b)
+    const ys = [...new Set(horizontal.map(([a]) => a[1]))].sort((a, b) => a - b)
+    const k = Math.floor(xs.length / 2)
+    const j = ys.findIndex((y) => y > 1)
+    const gapX = (xs[k]! + xs[k + 1]!) / 2
+    const gapY = (ys[j - 1]! + ys[j]!) / 2
+    const z = vertical[0]![0][2]
+    const across = (x: number, y: number) => w.world.raycast([x, y, z + 2], [0, 0, -1], 4)
+    expect(across(xs[k]!, gapY)?.part, 'a ray at a standing bar of the mesh meets it').toBe('wall')
+    expect(across(gapX, ys[j]!)?.part, 'and at a bar across it').toBe('wall')
+    expect(across(gapX, gapY)?.part ?? null, 'between the bars it passes: no concrete is there').not.toBe('wall')
   })
 })
