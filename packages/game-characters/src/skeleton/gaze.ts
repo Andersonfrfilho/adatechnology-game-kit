@@ -82,3 +82,46 @@ export const applyGaze = (skeleton: Skeleton, pose: Float64Array, look: { readon
   }
   return { yaw: at('thoracic.twist') + at('lumbar.twist') + at('neck.twist') + at('head.twist'), pitch: at('neck.flexion') + at('head.flexion') }
 }
+
+/** The posed skeleton the head's direction is read through (made once per skeleton), and the head's world turn at the rest pose. */
+const DIRECTION = new WeakMap<Skeleton, { readonly posed: PosedSkeleton; readonly rest: readonly [number, number, number, number] }>()
+
+/**
+ * Where the head of `pose` points, from the body's front: yaw to the left and pitch down, degrees. Read off the posed skeleton (the head's turn against its turn at rest, applied to the
+ * front, +z), so it counts everything that turned it: the trunk, the hips, the neck and the head of a clip, a guard or a staged track.
+ */
+export const headDirectionOf = (skeleton: Skeleton, pose: Float64Array): { readonly yaw: number; readonly pitch: number } => {
+  let entry = DIRECTION.get(skeleton)
+  const head = skeleton.index.get('head')!
+  if (!entry) {
+    const posed = createPosedSkeleton(skeleton)
+    poseSkeleton(skeleton, new Float64Array(pose.length), posed)
+    const o = posed.orientation
+    entry = { posed, rest: [o[head * 4]!, o[head * 4 + 1]!, o[head * 4 + 2]!, o[head * 4 + 3]!] }
+    DIRECTION.set(skeleton, entry)
+  }
+  poseSkeleton(skeleton, pose, entry.posed)
+  const o = entry.posed.orientation
+  // q = now * inverse(rest): the head's turn away from where it points at rest
+  const [ax, ay, az, aw] = [o[head * 4]!, o[head * 4 + 1]!, o[head * 4 + 2]!, o[head * 4 + 3]!]
+  const [bx, by, bz, bw] = [-entry.rest[0], -entry.rest[1], -entry.rest[2], entry.rest[3]]
+  const qx = aw * bx + ax * bw + ay * bz - az * by
+  const qy = aw * by - ax * bz + ay * bw + az * bx
+  const qz = aw * bz + ax * by - ay * bx + az * bw
+  const qw = aw * bw - ax * bx - ay * by - az * bz
+  // the front (+z) turned by q
+  const fx = 2 * (qx * qz + qw * qy)
+  const fy = 2 * (qy * qz - qw * qx)
+  const fz = 1 - 2 * (qx * qx + qy * qy)
+  return { yaw: (Math.atan2(fx, fz) * 180) / Math.PI, pitch: (Math.atan2(-fy, Math.hypot(fx, fz)) * 180) / Math.PI }
+}
+
+/**
+ * A look at a direction from the body's front, whatever the pose already turned the head to (a guard turns the trunk to the side, a staged track turns the head to where its partner
+ * stood): the neck, the head and the eyes take what is left between where the head points and `look`. Answers where the head points after, from the body's front, degrees.
+ */
+export const applyGazeToward = (skeleton: Skeleton, pose: Float64Array, look: { readonly yaw: number; readonly pitch: number; readonly trunk?: number }): { readonly yaw: number; readonly pitch: number } => {
+  const now = headDirectionOf(skeleton, pose)
+  applyGaze(skeleton, pose, { yaw: look.yaw - now.yaw, pitch: look.pitch - now.pitch, ...(look.trunk === undefined ? {} : { trunk: look.trunk }) })
+  return headDirectionOf(skeleton, pose)
+}
