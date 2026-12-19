@@ -4,8 +4,10 @@ import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import { createMannequin, defaultHairOf } from '../mannequin'
 import type { Mannequin } from '../mannequin'
-import { ASSISTED_ACTIONS } from './assisted'
+import { ASSISTED_ACTIONS, ASSISTED_BLEND_OUT } from './assisted'
 import type { AssistedAction } from './assisted'
+import { FIGHT_BLEND_IN, FIGHT_STRIKES } from './mannequin-fight'
+import type { Fight } from './mannequin-fight'
 import { createMannequinAvatar, naturalSpeedOf, PRONE_CLIP } from './mannequin-avatar'
 import type { MannequinAvatar } from './mannequin-avatar'
 import type { MannequinBody } from './mannequin-bodies'
@@ -54,7 +56,7 @@ export type MannequinPlay = {
   /** Changes the player's body (in play, at once). */
   setBody(bodyId: string): void
   readonly bodyId: string
-  /** Plays the action `id` (an id of `ASSISTED_ACTIONS`) with the body the player faces; `theyAct` makes the other body act on the player (default: the toggle of key 9). False when no body is faced. */
+  /** Throws the strike `id` (keys 1 to 5: `FIGHT_STRIKES`) at once in the air, or plays the action `id` (keys 6 to 8, an id of `ASSISTED_ACTIONS`) with the body the player faces; `theyAct` makes the other body act on the player (default: the toggle of key 9). False when no body is faced. */
   act(id: string, options?: { readonly theyAct?: boolean }): boolean
   /** Turns the toggle of who acts (key 9). */
   toggleTheyAct(): void
@@ -64,7 +66,13 @@ export type MannequinPlay = {
   /** The bodies standing about and the pair, where they are now. */
   readonly others: readonly { readonly id: string; readonly x: number; readonly z: number; readonly yaw: number; readonly pair: boolean }[]
   readonly action: MannequinPlayAction | null
+  /** The player's fighting layer: its state, the strike playing (or the last), the strikes started and contacts reached, the bodies hit and the ones reacting now. */
+  readonly fight: { readonly state: Fight['state']; readonly strike: string | null; readonly started: number; readonly contacts: number; readonly hits: number; readonly reacting: readonly string[] }
   readonly avatar: MannequinAvatar | null
+  /** How far the fist of strike `id` goes from the player's feet at its contact (metres, measured on the posed body); 0 before the clip is compiled. */
+  strikeReach(id: string): number
+  /** The pose (live) of the body `id` standing about or of the pair, or null: the tests read a reaction off it. */
+  poseOf(id: string): Float64Array | null
   /** The status line: the body faced and the keys, or what is being prepared. */
   readonly status: string
   /** Resolves when the bodies are built, the player's clips compiled and nothing is solved off the frame. */
@@ -98,6 +106,10 @@ const PAIR_SCRIPT: readonly { readonly action: string; readonly order: readonly 
   { action: 'jab', order: [1, 0] },
 ]
 const PAIR_SKILL_DEFENCE: pure.interaction.DuelDefenceChoice = 'receive'
+/** A strike reaches this much farther than the fist does at its contact (metres, from the feet): the body is a disc, not a point. */
+const HIT_REACH_EXTRA = 0.3
+/** A body is hit when it is within this angle of where the player looks (radians, about 35 degrees). */
+const HIT_ANGLE = (35 * Math.PI) / 180
 /** Stagings kept (the oldest goes first). */
 const STAGED_KEPT = 48
 
@@ -113,8 +125,8 @@ const NAMES: Readonly<Record<string, Readonly<Record<Locale, string>>>> = {
   strong_f: { en: 'Strong woman', 'pt-BR': 'Mulher forte' },
 }
 const TEXT = {
-  en: { preparing: 'preparing', nobody: 'Walk up to someone (within 2 m, in front of you)', theyAct: 'they act on me', iAct: 'I act', keys: 'keys', building: 'laying the bodies' },
-  'pt-BR': { preparing: 'preparando', nobody: 'Chegue perto de alguém (até 2 m, à sua frente)', theyAct: 'ele age em mim', iAct: 'eu ajo', keys: 'teclas', building: 'montando os corpos' },
+  en: { preparing: 'preparing', air: 'strikes in the air', ahead: 'with whoever is in front (within 2 m)', hit: 'hit', theyAct: 'they act on me', iAct: 'I act', building: 'laying the bodies' },
+  'pt-BR': { preparing: 'preparando', air: 'golpes no ar', ahead: 'com quem está à frente (até 2 m)', hit: 'acertou', theyAct: 'ele age em mim', iAct: 'eu ajo', building: 'montando os corpos' },
 } as const
 
 const inhaleAt = (seconds: number): number => (1 - Math.cos((2 * Math.PI * seconds) / 3)) / 2
@@ -134,6 +146,8 @@ type Other = {
   readonly breath: number
 }
 type Staged = pure.interaction.StagedInteraction
+/** A body taking a blow: the receiver's track of the staged strike, on the spot, from the strike's contact on; `from` is the pose it had when the blow came, blended out of in `FIGHT_BLEND_IN`. */
+type Reaction = { readonly staged: Staged; readonly from: Float64Array; local: number; blend: number }
 type Running = {
   readonly action: AssistedAction
   readonly other: Other
@@ -169,6 +183,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let pending: { readonly action: AssistedAction; readonly other: Other; readonly theyAct: boolean; readonly key: string; readonly at: { x: number; z: number } } | null = null
   let facing: Other | null = null
   let status = ''
+  let hits = 0
+  let lastHit = ''
+  const reactions = new Map<Other, Reaction>()
   /** Building the mode one piece per frame (a body drawn, a clip compiled), so entering never holds a frame for all of it. */
   let queue: (() => void)[] = []
   const waiters: (() => void)[] = []
@@ -298,6 +315,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     avatar = made
     options.slot.set(made)
     previous?.dispose()
+    made.onStrikeContact((id) => hit(id))
     // the clips the body walks with, one per frame, before the bodies about are drawn: the first walk or crouch never waits for its clip
     const prepare = (): void => {
       if (avatar === made && made.prepare()) queue.unshift(prepare)
@@ -380,6 +398,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     others = []
     pair = null
     facing = null
+    reactions.clear()
     clearMarker()
     options.slot.clear()
     avatar?.dispose()
@@ -429,7 +448,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     context.fillText(words, 256, 62)
     context.fillStyle = '#ffffff'
     context.font = '30px sans-serif'
-    context.fillText(`${text.keys} 1-8 · 9: ${theyAct ? text.theyAct : text.iAct}`, 256, 108)
+    context.fillText(`1-${FIGHT_STRIKES.length} ${text.air} · ${FIGHT_STRIKES.length + 1}-8 · 9: ${theyAct ? text.theyAct : text.iAct}`, 256, 108)
     const material = marker.label.material as THREE_NS.SpriteMaterial
     material.map?.dispose()
     material.map = new THREE.CanvasTexture(canvas)
@@ -453,6 +472,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
 
   // ---- the actions -----------------------------------------------------------------------------------------------------------------------------------------------------
+  /** The keys, as the status and the marker say them. */
+  const hintOf = (): string => `1-${FIGHT_STRIKES.length} ${text.air} · ${FIGHT_STRIKES.length + 1}-8 ${text.ahead} · 9 ${theyAct ? text.theyAct : text.iAct}`
   const playerBody = (): [MannequinBody, pure.Skeleton] | null => (avatar ? [gridBody(bodyId) ?? options.grid[0]!, avatar.skeleton] : null)
   const begin = (action: AssistedAction, other: Other, onMe: boolean, staged: Staged): void => {
     if (!avatar) return
@@ -475,11 +496,49 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     avatar?.setAction(null)
     avatar?.holdYaw(null)
   }
+  /** The body a strike of `id` reaches now: the nearest within the fist's reach plus `HIT_REACH_EXTRA` and `HIT_ANGLE` of the view; the pair's bodies count. */
+  const targetOf = (id: string): Other | null => {
+    if (!avatar) return null
+    const bodies = [...others, ...(pair?.bodies ?? [])]
+    const reach = (avatar.fight.reachOf(id) || 1) + HIT_REACH_EXTRA
+    return bodies[facingIndexOf(playerPlace(), bodies.map((other) => other.place), reach, HIT_ANGLE)] ?? null
+  }
+  /** The staging of the strike `id` on `other`, from the cache; asked for off the frame when it is not there. */
+  const stagingOfStrike = (id: string, other: Other): Staged | null => {
+    const player = playerBody()
+    const action = ASSISTED_ACTIONS.find((entry) => entry.id === id)
+    if (!player || !action) return null
+    const staging = stagingOf(action, [player, [other.body, other.skeleton]])
+    if (!staging.staged) staging.ask(() => undefined)
+    return staging.staged
+  }
+  /** A strike reached its contact: the body in reach reacts where it stands, from the cached staging (not cached yet: asked for, no reaction this time). */
+  const hit = (id: string): void => {
+    const other = targetOf(id)
+    if (!other || other === running?.other) return
+    hits++
+    lastHit = nameOf(other.body)
+    const staged = stagingOfStrike(id, other)
+    if (!staged) return
+    // the receiver's own clock puts the contact of the blow at now: it starts at the contact of the duel's strike; a body already reacting blends from the pose it has
+    reactions.set(other, { staged, from: new Float64Array(other.pose), local: pure.interaction.strikePhasesOf(id, options.skill()).contact, blend: reactions.has(other) ? 0 : 1 })
+  }
+  /** Strikes 1 to 5: thrown at once in the air, whatever is in front; the staged action that plays (if any) settles back. */
+  const strike = (id: string): boolean => {
+    if (!active || !avatar || avatar.strike(id) === null) return false
+    pending = null
+    if (running && running.at.phase !== 'done') cancelTimeline(running.timeline, clock, running.staged.interaction.duration)
+    // the staging of the body in reach is asked for now, so it is there by the contact
+    const other = targetOf(id)
+    if (other) stagingOfStrike(id, other)
+    return true
+  }
   const act = (id: string, actOptions: { readonly theyAct?: boolean } = {}): boolean => {
+    if (FIGHT_STRIKES.includes(id)) return strike(id)
     const action = ASSISTED_ACTIONS.find((entry) => entry.id === id)
     const player = playerBody()
     if (!active || !action || !player || !facing) {
-      status = active && !facing ? text.nobody : status
+      status = active && !facing ? hintOf() : status
       return false
     }
     // one action at a time: a press while one plays is let go
@@ -576,6 +635,28 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     })
   }
 
+  /** The bodies taking a blow: the receiver's track on the spot (the body stays where it stands), eased in from the pose it had and out after the track ends. */
+  const stepReactions = (dt: number): void => {
+    for (const [other, reaction] of reactions) {
+      reaction.local += dt
+      const duration = reaction.staged.interaction.duration
+      const over = reaction.local - duration
+      if (over >= ASSISTED_BLEND_OUT) {
+        reactions.delete(other)
+        continue
+      }
+      reaction.blend = Math.min(1, reaction.blend + dt / FIGHT_BLEND_IN)
+      const into = reaction.blend * reaction.blend * (3 - 2 * reaction.blend)
+      const out = over <= 0 ? 1 : 1 - (over / ASSISTED_BLEND_OUT) ** 2 * (3 - (2 * over) / ASSISTED_BLEND_OUT)
+      const lids = pure.samplePose(reaction.staged.compiled[1]!, Math.min(reaction.local, duration - 1e-6), other.pose)
+      for (let k = 0; k < other.pose.length; k++) {
+        const track = other.rest[k]! + (other.pose[k]! - other.rest[k]!) * out
+        other.pose[k] = reaction.from[k]! + (track - reaction.from[k]!) * into
+      }
+      poseOther(other, lids * out)
+    }
+  }
+
   // ---- every frame -------------------------------------------------------------------------------------------------------------------------------------------------------
   const settle = (): void => {
     if (queue.length > 0 || !active) {
@@ -591,8 +672,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     queue.shift()?.()
     const player = playerPlace()
     if (running) stepAction(running, dt)
-    for (const other of others) if (other !== running?.other) waitOther(other, dt, player)
+    for (const other of others) if (other !== running?.other && !reactions.has(other)) waitOther(other, dt, player)
     if (pair) stepPair(pair)
+    stepReactions(dt)
     facing = running ? running.other : (others[facingIndexOf(player, others.map((other) => other.place))] ?? null)
     showMarker()
     status =
@@ -600,11 +682,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         ? text.building
         : pending
           ? `${text.preparing}: ${pending.action.name[locale]}`
-          : facing && !running
-            ? `${nameOf(facing.body)} — ${ASSISTED_ACTIONS.slice(0, 8).map((action, i) => `${i + 1} ${action.name[locale]}`).join(' · ')} · 9 ${theyAct ? text.theyAct : text.iAct}`
-            : running
-              ? `${running.action.name[locale]} (${running.theyAct ? text.theyAct : text.iAct})`
-              : text.nobody
+          : avatar && avatar.fight.state !== 'off'
+            ? `${ASSISTED_ACTIONS.find((action) => action.id === avatar!.fight.strike)?.name[locale] ?? ''}${lastHit && reactions.size > 0 ? ` — ${text.hit}: ${lastHit}` : ''} · ${hintOf()}`
+            : facing && !running
+              ? `${nameOf(facing.body)} — ${ASSISTED_ACTIONS.slice(FIGHT_STRIKES.length, 8).map((action, i) => `${FIGHT_STRIKES.length + 1 + i} ${action.name[locale]}`).join(' · ')} · ${hintOf()}`
+              : running
+                ? `${running.action.name[locale]} (${running.theyAct ? text.theyAct : text.iAct})`
+                : hintOf()
     settle()
   }
 
@@ -637,12 +721,18 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     get others() {
       return [...others.map((other) => ({ id: other.body.id, ...other.place, pair: false })), ...(pair?.bodies ?? []).map((other) => ({ id: other.body.id, ...other.place, pair: true }))]
     },
+    get fight() {
+      const fight = avatar?.fight
+      return { state: fight?.state ?? 'off', strike: fight?.strike ?? null, started: fight?.started ?? 0, contacts: fight?.contacts ?? 0, hits, reacting: [...reactions.keys()].map((other) => other.body.id) }
+    },
     get action() {
       return running ? { id: running.action.id, other: running.other.body.id, theyAct: running.theyAct, phase: running.at.phase, local: running.at.local } : null
     },
     get avatar() {
       return avatar
     },
+    strikeReach: (id) => avatar?.fight.reachOf(id) ?? 0,
+    poseOf: (id) => [...others, ...(pair?.bodies ?? [])].find((other) => other.body.id === id)?.pose ?? null,
     get status() {
       return status
     },

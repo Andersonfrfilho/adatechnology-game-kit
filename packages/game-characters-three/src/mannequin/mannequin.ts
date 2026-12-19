@@ -24,6 +24,7 @@ import { pelvicAnatomy } from './pelvic-anatomy'
 import { CHEST_PROFILES, PROFILES_BY_SEX, profileForBody } from './chest-profiles'
 import type { ChestProfile } from './chest-profiles'
 import { lowerTrunk, midlineHeldAt } from './pelvis'
+import { createBlinker } from './blink'
 
 export { HAIR_STYLES, MANNEQUIN_COLORS }
 export type { HairAnchor, HairStyle, MannequinColors }
@@ -42,6 +43,11 @@ export type MannequinOptions = {
   readonly layers?: Partial<ReadingLayers>
   /** Points kept by each hand and foot trail (default 90). */
   readonly trailLength?: number
+  /**
+   * The body's own blinks (`blink.ts`), laid over the lids asked for by `setEyelids` (the more closed wins): on by default, on the page's clock, each body its own schedule.
+   * `false` leaves the lids to `setEyelids` alone (a still print); `clock` (seconds) and `seed` make it repeatable.
+   */
+  readonly blink?: false | { readonly clock?: () => number; readonly seed?: number }
 }
 
 export type Mannequin = {
@@ -142,6 +148,12 @@ type Station = { readonly d: number; readonly breadth: number; readonly depth: n
  * section beside them), a face with a jaw that hinges and test hair. Each scene node is a joint of the skeleton; `apply(posed)` copies the joint transforms and nothing
  * else writes them.
  */
+/** The page's clock in seconds, for the blinks of a body made without one. */
+const pageSeconds = (): number => (globalThis.performance?.now() ?? Date.now()) / 1000
+/** Each body made gets the next seed, so no two blink in step. */
+let blinkSeeds = 0
+const nextBlinkSeed = (): number => (blinkSeeds = (blinkSeeds + 0x9e3779b1) >>> 0)
+
 export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptions): Mannequin => {
   const { THREE } = options
   const colors = { ...MANNEQUIN_COLORS, ...options.colors }
@@ -1310,8 +1322,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     normal.needsUpdate = true
   }
 
+  const blinkClock = options.blink === false ? null : (options.blink?.clock ?? pageSeconds)
+  const blinker = blinkClock ? createBlinker(options.blink === false ? 0 : (options.blink?.seed ?? nextBlinkSeed())) : null
   const setEyelids = (closed: number): void => {
-    const c = Math.min(1, Math.max(0, closed))
+    const c = Math.min(1, Math.max(0, blinker && blinkClock ? Math.max(closed, blinker.at(blinkClock())) : closed))
     // every frame: an index, not an iterator (the iterator is an object a frame whenever this small function is not yet optimised)
     const angle = -0.86 * Math.PI * (1 - c)
     for (let i = 0; i < lids.length; i++) lids[i]!.rotation.x = angle

@@ -1,6 +1,8 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
 import { createHeadHider } from '../player/head-hiding'
+import { createFight } from './mannequin-fight'
+import type { Fight } from './mannequin-fight'
 import type { Mannequin } from '../mannequin'
 import type { THREE_NS, Three } from '../three'
 
@@ -121,6 +123,16 @@ export type MannequinAvatar = {
   readonly locomotion: LocomotionChoice
   /** Lays an action over the walk (null takes it off). */
   setAction(source: AvatarActionSource | null): void
+  /**
+   * Throws strike `id` (`FIGHT_STRIKES`) at once, in the air, from whatever the body does; after it the body holds the fighting guard for `GUARD_HOLD` s, then eases back. A press after
+   * the contact of the strike playing starts the next at once, one before it waits for the contact. The trunk, neck, head, clavicles and arms take the pose always, the pelvis and
+   * legs only while the body stands still. Answers the seconds until the contact, or null for an id that is not a strike or whose clip is missing.
+   */
+  strike(id: string): number | null
+  /** The fighting layer (its state, the strike playing, the contacts reached, the reach of each strike): read-only for whoever plays the strikes. */
+  readonly fight: Fight
+  /** Calls `listener` at the contact of every strike (null stops it). */
+  onStrikeContact(listener: ((id: string) => void) | null): void
   /** Holds the body turned to this yaw (the room's `rotation.y`) whatever the view does, null gives it back to the view: an action keeps the body facing the other body while the player looks round. */
   holdYaw(yaw: number | null): void
   dispose(): void
@@ -173,6 +185,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let fade = 1
   let clock = 0
   let source: AvatarActionSource | null = null
+  let contactListener: ((id: string) => void) | null = null
+  const fight = createFight({ skeleton, animationOf: options.animationOf, onContact: (id) => contactListener?.(id) })
   let heldYaw: number | null = null
   /** Where the room put the feet last frame, and whether the body went backwards (the gait then plays backwards: the clips walk forward). */
   let feet: { x: number; z: number } | null = null
@@ -247,6 +261,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (action[k]! - pose[k]!) * laid.weight
         lids = laid.lids
       }
+      fight.step(dt, choice.id !== 'idle' && choice.id !== 'crouch_idle')
+      if (fight.weight > 0 && choice.id !== 'prone') {
+        const weight = fight.weight
+        for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (fight.pose[k]! - pose[k]!) * weight * fight.mask[k]!
+      }
       const ground = playing.id === PRONE_CLIP && playing.compiled ? pure.ground.groundOf(skeleton).volume : null
       pure.poseSkeleton(skeleton, pose, posed, ground ? false : playing.compiled ? pure.standOf(playing.compiled.sequence) : true)
       if (ground && playing.compiled) pure.ground.placeGroundFrame(ground, playing.compiled.sequence as pure.ground.GroundAnimation, playing.time, posed)
@@ -278,7 +297,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     prepare() {
       const next = AVATAR_CLIPS.find((id) => !compiledClips.has(id) && options.animationOf(id))
-      if (next === undefined) return false
+      if (next === undefined) return fight.prepare()
       compiledOf(next)
       return true
     },
@@ -288,12 +307,18 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     setAction(next) {
       source = next
     },
+    strike: (id) => fight.press(id),
+    fight,
+    onStrikeContact(listener) {
+      contactListener = listener
+    },
     holdYaw(yaw) {
       heldYaw = yaw
     },
     /** Frees the drawn body; whoever added `root` to a scene takes it out first (the room does on `setAvatar`). */
     dispose() {
       source = null
+      contactListener = null
       mannequin.dispose()
     },
   }

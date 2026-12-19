@@ -244,21 +244,100 @@ try {
       }
     }
   }
-  // the jab lands at 1.035 s of the duel (its contact's hold), the handshake holds from 1.15 to 2.75 s
-  await action('jab', false, 'average_f', 1.04, 'jab-player-acts')
-  await action('jab', true, 'average_f', 1.04, 'jab-they-act')
+  // the handshake holds from 1.15 to 2.75 s
   await action('handshake', false, 'elder_m', 1.9, 'handshake')
   await action('conversation', false, 'tall_m', 2.5, 'conversation')
-  // the other strikes and the wave, measured (no print)
-  for (const id of ['punch_right', 'hook', 'uppercut', 'shove_two_hands', 'wave']) {
-    for (const round of ['first', 'second']) {
-      await faceBody('average_f', 1.4)
-      await tab.waitForTimeout(300)
-      const pressed = await press(id, false, `${id} (${round} press)`)
-      await untilIdle()
-      measures.push({ step: pressed.label, waitedForStagingMs: pressed.waited, ...(await lap()) })
-    }
+  // the wave, measured (no print)
+  for (const round of ['first', 'second']) {
+    await faceBody('average_f', 1.4)
+    await tab.waitForTimeout(300)
+    const pressed = await press('wave', false, `wave (${round} press)`)
+    await untilIdle()
+    measures.push({ step: pressed.label, waitedForStagingMs: pressed.waited, ...(await lap()) })
   }
+
+  // ---- the strikes (keys 1-5): thrown at once in the air, the guard after them, a combo, a jab that lands --------------------------------------------------------------
+  /** @param {string} label @param {string} id */
+  const strike = async (label, id) => {
+    await lap()
+    await run((a) => /** @type {any} */ (window).__mannequin.play.act(a), id)
+    measures.push({ step: label, ...(await lap()) })
+  }
+  /** Holds the room paused for the prints of both cameras (and the side view when asked) and lets it go. @param {string} tag @param {string} note @param {boolean} side */
+  const both = async (tag, note, side) => {
+    await run(() => /** @type {any} */ (window).__testRoom.pause())
+    for (const mode of /** @type {const} */ (['third', 'first'])) {
+      await run((m) => /** @type {any} */ (window).__testRoom.setCameraMode(m), mode)
+      await tab.waitForTimeout(600)
+      await shot(`${mode}-${tag}.png`, `${mode} person, ${note}`)
+    }
+    if (side) {
+      await run((m) => /** @type {any} */ (window).__testRoom.setCameraMode(m), 'third')
+      await run(() => {
+        const w = /** @type {any} */ (window)
+        const me = w.__mannequin.play.avatar.root.position
+        // from the player's right side, level with the fist
+        const yaw = w.__mannequin.play.avatar.root.rotation.y
+        w.__testRoom.setDebugCamera({ position: [me.x + Math.cos(yaw) * -2.4 + Math.sin(yaw) * 0.4, 1.3, me.z + Math.sin(yaw) * 2.4 + Math.cos(yaw) * 0.4], target: [me.x + Math.sin(yaw) * 0.5, 1.2, me.z + Math.cos(yaw) * 0.5], fov: 50 })
+      })
+      await tab.waitForTimeout(700)
+      await shot(`side-${tag}.png`, `side view (debug camera), ${note}`)
+      await run(() => /** @type {any} */ (window).__testRoom.setDebugCamera(null))
+    }
+    await run(() => /** @type {any} */ (window).__testRoom.resume())
+  }
+  const fightState = () => run(() => /** @type {any} */ (window).__mannequin.play.fight)
+  // facing away from every body: the blow is in the air
+  await run(() => {
+    const w = /** @type {any} */ (window)
+    const at = w.__testRoom.playerPosition
+    w.__testRoom.look([at[0], w.__mannequin.play.avatar.eye().y, at[2]], [at[0], 1.4, at[2] + 5])
+  })
+  await tab.waitForTimeout(800)
+  await strike('jab in the air (press to the next frame)', 'jab')
+  const early = await fightState()
+  console.log(`play: right after the press the fight is ${JSON.stringify(early)}`)
+  // the software renderer runs the game slower than the clock: wait for the state, not for seconds
+  await tab.waitForFunction(() => /** @type {any} */ (window).__mannequin.play.fight.state === 'guard', null, { timeout: 20000, polling: 'raf' })
+  await tab.waitForTimeout(300)
+  await both('guard-after-strike', 'in the fighting guard after a jab in the air (nobody in front)', true)
+  const hold = await fightState()
+  console.log(`play: guard check ${JSON.stringify(hold)}`)
+  await tab.waitForFunction(() => /** @type {any} */ (window).__mannequin.play.fight.state === 'off', null, { timeout: 60000, polling: 100 })
+  console.log(`play: after the hold ${JSON.stringify(await fightState())}`)
+  // a combo: jab, cross, hook mashed, printed in the second strike
+  await strike('combo jab', 'jab')
+  await tab.waitForFunction(() => /** @type {any} */ (window).__mannequin.play.fight.state === 'strike', null, { timeout: 5000, polling: 'raf' })
+  await strike('combo punch_right', 'punch_right')
+  await tab.waitForFunction(() => /** @type {any} */ (window).__mannequin.play.fight.started >= 2 && /** @type {any} */ (window).__mannequin.play.fight.strike === 'punch_right', null, { timeout: 5000, polling: 'raf' })
+  await tab.waitForTimeout(60)
+  await both('combo-mid', 'in the middle of a mashed combo (jab, then the cross, the hook pressed next)', true)
+  await strike('combo hook', 'hook')
+  await tab.waitForTimeout(3000)
+  // a jab that lands on the woman: the first press asks for the staging, the second reacts
+  const reach = await run(() => /** @type {any} */ (window).__mannequin.play.strikeReach('jab'))
+  measures.push({ step: 'jab reach from the feet, metres', reach })
+  for (const round of ['first', 'second']) {
+    await faceBody('average_f', reach - 0.1)
+    await tab.waitForTimeout(1200)
+    await strike(`jab on the woman (${round} press)`, 'jab')
+    if (round === 'first') {
+      await tab.waitForTimeout(2500)
+      continue
+    }
+    await tab.waitForFunction(() => /** @type {any} */ (window).__mannequin.play.fight.reacting.includes('average_f'), null, { timeout: 5000, polling: 'raf' })
+    await tab.waitForTimeout(200)
+    console.log(`play: the hit ${JSON.stringify(await fightState())}`)
+    await both('jab-lands', 'a jab landing on the woman, 0.2 s after its contact (she reacts where she stands)', true)
+  }
+  await tab.waitForTimeout(3000)
+  // the remaining strikes, measured (no print)
+  for (const id of ['punch_right', 'uppercut', 'shove_two_hands']) {
+    await strike(`${id} in the air`, id)
+    await tab.waitForTimeout(1200)
+  }
+  const status2 = await run(() => /** @type {any} */ (window).__mannequin.play.status)
+  console.log(`play: status after the strikes — ${status2}`)
 
   // ---- the pair, seen from 3 m -------------------------------------------------------------------------------------------------------------------------------------------
   await run(() => {

@@ -3,6 +3,7 @@
 // Aim at a body and click to shoot it with the tool in hand; the bench "Hit" button fires the chosen load at the body you shot last. The 13 undead types stand in the back row,
 // the professions in the front row and the five in the lane are the first five professions; the crowd stands in the east field and is filled by the bench.
 import { createCharacters } from '@adatechnology/game-characters'
+import { THIRD_PERSON_DEFAULTS } from '@adatechnology/game-test-room'
 import { AGE_PRESETS, createPeoplePack, PROFESSIONS } from '@adatechnology/game-characters-people'
 import { bloodLookOfAge } from '@adatechnology/game-characters-three'
 import { BODY_MATERIAL_DEF, CHARACTERS_AREA_ID, MANNEQUIN_AREA_ID, createCharactersTestModule, createMannequinTestModule, registerBodyMaterial } from '@adatechnology/game-characters-three/testing'
@@ -40,6 +41,8 @@ export function createModule(options = {}) {
 export function loadInto(room, options = {}) {
   const lang = options.locale ?? (new URLSearchParams(globalThis.location?.search ?? '').get('lang') === 'en' ? 'en' : 'pt-BR')
   // the world's materials are a read-only map to the rest of the kit; the room's own world takes the body material before the module loads
+  // crouching in third person moves the body, not the camera: the shoulder view keeps its standing height (the room's default lowers it, as the team game did)
+  room.setThirdPerson?.({ crouchUp: THIRD_PERSON_DEFAULTS.up })
   registerBodyMaterial(/** @type {{ readonly materials: Map<string, unknown> }} */ (/** @type {unknown} */ (room.world)))
   const report = room.loadModule(createModule({ fluids: room.fluids, film: room.film, ...options, locale: lang }))
   // the anatomical mannequin (spec 027): its own area beside the characters, opened with `?area=mannequin_area`; the checks reach it as `window.__mannequin`
