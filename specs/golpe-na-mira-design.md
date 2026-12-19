@@ -788,3 +788,92 @@ aim-strike 18, strike-clear-of-body 13, edge-forward 129/129, tool-grip-body 0. 
   The counts show that the hold tests (melee-grip, two-hand-seat, clear-of-body) currently pass partly *because* the arm takes the end or hollow nearest the asked turn each sample. A continuous arm
   must trade some of those holds unless the asked path is made continuous first (§12.17: the lay is per sample). Owner decision: either the asked path is laid arm-aware first (2, 3), or the
   count rule allows the trade.
+
+## 13. The path projected on the arm (owner's decision 2026-12-17, "Projetar o caminho")
+
+Owner's ruling: the blow keeps landing where it is aimed, and the tool's path is rebuilt with the arm in it (§12.18, items 1–3). #797 is not reverted and its drawing is not switched off.
+
+### 13.1 Cause, measured on the base (PR #922, 09db3911d)
+
+`box-fx.ts` draws a family blow by `strike-blow.ts`'s table (`strikeBlow.place` sets the tool) and, while `strikeBlow.active`, switches off `seat`, `clearOfHead`, `keepInReach` and `askTheArm`. The arms then reach for grips on a tool whose path was laid sample by sample (§12.17: neighbouring held samples 93–118° of tool turn apart, on opposite ends of the forearm's twist) and slerped between samples (`strike-stroke` `betweenInto`). No continuous arm joins those holds, so the drawn palm leaves the handle by 2–5 cm and the tool turns 20–107° in the fist. Seven suites of game-weapons-three, one vitest at a time:
+
+| variant | aim-strike | melee-grip | hands-first | side-handle | clear-of-body | tool-grip | two-hand-seat | total |
+|---|---|---|---|---|---|---|---|---|
+| base | 18 | 66 | 23 | 2 | 13 | 1 | 11 | 134 |
+| `seat` on in the blow (3p) | 61 | 52 | 16 | 2 | 12 | 1 | 11 | 155 |
+| no table (`strikeBlow.begin` not called, pre-#797 drawing) | 124 | 0 | 0 | 0 | 16 | 0 | 0 | 140 |
+| table only from strike to impact | 18 | 57 | 18 | 4 | 15 | 1 | 11 | 124 |
+
+The two middle rows are the whole conflict. With the arm's corrections the tool is in the hand and misses the aim by 7–11 cm (past reach) and 44–51 cm (two-hand hammer and hatchet on a surface): the drawn arm at the impact is not the arm the table was decided on. Without them the tool is on the aim and out of the hand. Both have one cause: **two sources for one pose**. The table owns the tool, the arm owns the hand, and nothing makes them the same object.
+
+### 13.2 Principle
+
+The arm is the only thing that moves. A blow is a sequence of arm states, and the tool is never placed on its own:
+
+- **State.** The working arm's chain state `S` (`HAND_STRIKE_TRACK_STATE`: the wrist in the chest's frame, the elbow's swivel, the forearm's twist unwrapped, the wrist's two swings), with `ArmChainSpec` from `strikeArmSpecOf` (game-characters), inside `ARM_JOINT_LIMITS` and `ARM_REACH`, at most `STRIKE_JOINT_RATE` per joint.
+- **Tool.** `tool(t) = chest(t) · FK(S(t)) · G`. `FK` is `armForward`. `G` is the contract's grip (§19, `HoldSpec`), the tool's pose in the palm, fixed for the whole blow. The palm cannot leave the handle and the tool cannot turn in the fist, because nothing writes the tool except through `G`.
+- **Aim.** The aim gives the impact point `P` and the impact time (`impactOnStep`). Only the impact sample is solved against `P`. Every other sample is solved against the clip's authored motion, and the arm wins wherever the two disagree (the residual is reported, never hidden: `armStep`'s `residual`).
+
+### 13.3 How the path is resolved (once per blow, in `strike-blow` `decide`)
+
+1. **Impact state, by IK on the chain.** `holdAtImpact`'s search keeps its two variables (the tool's roll about the family's sweep, the wrist's cock within ±`cock`/2) and its score (the edge's lead over the sweep, `CHORD_LEAD`). What changes is the hold test. Today it asks the body's trial (`trialReach`). From now on it solves the chain for `H = T · G⁻¹` (`T` the tool with its striking point on `P`) with `armStep(dt = Infinity)` and accepts the candidate whose `|FK(S) · G · strikePoint − P|` is ≤ `ON_AIM / 2` (25 mm) and whose hand turn residual is ≤ 1°. The decision's reach and the drawn reach become one model (#797's 8–11 cm "past reach" at the impact was the shells' reach against the chain's).
+2. **Out of reach: the body first, then the nearest point.** When no candidate holds at `P`, the shoulder is carried by the trunk the body trial gives at `at` (step and commit: the existing `strike-decision-step` halvings), and step 1 is asked again. When the full step still leaves `P` out, `P` slides back along the aim line by bisection (5 mm) to the farthest point the chain holds. That point is on the aim line, so `aim-strike`'s "aimed past its reach" (on the line, before the eye, at the arm's reach) holds by construction.
+3. **Key states.** Rest (the carry's hold, `restOnBody` grip pose), windup end and strike start (the clip's authored tool motion at those phases, carried by the trial chest), impact (step 1), follow-through (the impact state carried by the family's follow turn), and recovery back to rest. Each key except the impact is a target, not a constraint.
+4. **March, both ways.** `armTrack` marches from rest toward each key at the clip's sample times with `armStep` (rate-bounded, so no flip of twist or swivel: §12.18's guard is held by construction). The impact is pinned. The windup is marched backward from the impact to the rest and forward from the rest, and the two are blended by share, so the arm arrives at the impact state on time. The recovery is marched forward from the impact. A windup key the arm cannot reach in time is given up (its residual reported), never the impact.
+5. **Clearance.** `BodyClearance` (§12.11 R7) is a constraint on each marched state: a state whose FK'd tool parts go into a sphere or capsule is carried out along the shape's outward normal (`awayFromBody`) as a moved wrist target and stepped again. The tool is never moved after the arm.
+6. **Support hand.** In two hands the support grip is read off the FK'd tool (σ along the haft, `supportShift`). Where it falls out of the support arm's shell, the working state at that sample is pulled toward the support shoulder (today's `keepInReach`, done on the wrist target in the chest's frame), and the sample is stepped again. This is the only coupling between the two arms.
+7. **First person.** The same march, on the 1p rig's shoulders and bones (the view's arms). The 1p arms play the track instead of `swivelForWrist`'s fresh scan, or the 1p fist leaves the haft (§12.4, §12.18).
+
+### 13.4 How it is drawn
+
+- `strikeBlow.place(time)` blends the two states about `time` with `armBlend` (the joints, never the hand's turn), carries them by the live chest, and writes the hand group as `FK · G`.
+- The body's arm (3p `arm-reach`, 1p `first-person/arms`) plays `HandStrike.track` at `track.time` instead of reaching. The contract for this is already there (`HandStrikeTrack`, `HAND_STRIKE_TRACK_VERSION`).
+- `seat`, `keepInReach`, `askTheArm` and `clearOfHead` stay switched on in the blow. On a track that the drawn arm plays, they find nothing to correct (seat turn 0, both hands in reach, tool clear). They become guards, not corrections. If any of them moves the tool in a blow, that is a bug in the march and is reported (`blows_corrected` counter), not hidden.
+
+### 13.5 What each guard checks and why they pass together
+
+| guard | what it checks | why the projected path passes it |
+|---|---|---|
+| melee-grip | palm ≤ 2 cm off the handle; tool ≤ 12° loose in the fist; hand in view | the tool is `FK · G`, and the drawn arm is the same `FK` |
+| melee-hands-first | 1p fist and support fist on the haft | 1p arms play the same track (13.3.7); support from 13.3.6 |
+| side-handle-baton | fist on the side handle at the impact | `G` is the side handle's grip |
+| two-hand-seat | the room seats the working hand by < 12° | seat has nothing to turn (13.4) |
+| tool-grip-body, strike-clear-of-body | no tool vertex in the trunk, legs or head | clearance is a constraint of the march (13.3.5) |
+| aim-strike | the striking point on the aim line (≤ 5 cm), at the surface or at the arm's reach | the impact state is solved for `P` on the chain the arm draws (13.3.1–2), and the impact time is a sample (`impactOnStep`) |
+| edge-forward | the edge leads the head's chord | `holdAtImpact`'s score is kept, and the strike is marched, not slerped |
+
+They passed separately and failed together because of the two sources in 13.1. With the arm as the only source, every guard reads the same pose.
+
+### 13.6 Order of work (each step starts with its failing test)
+
+1. **One arm model.** The 3p drawn arm plays `HandStrike.track` (`strike-arm-playback` ceiling 72 → 0). The guard is `strike-arm-playback`. #797's three tries at this (eb5a90583, bc29a9cb7, 29f90ed84) were reverted because aim-strike fell. That fall is expected while step 2 is missing (the table is still decided on the body trial), so steps 1 and 2 land together.
+2. **The impact solved on the chain** (13.3.1–2). New test: for every family × hand × camera × aim (high, level, low, surface, past reach), `|FK(S_imp) · G · strikePoint − P| ≤ 25 mm`, or `P` on the aim line at the chain's reach.
+3. **March with the pinned impact** (13.3.3–4), then clearance (13.3.5) and support (13.3.6).
+4. **1p plays the track** (13.3.7).
+5. **Switch the corrections back on in the blow** (13.4) with the `blows_corrected` counter at 0 as the guard.
+
+### 13.7 Status (2026-12-17)
+
+Design only. No code changed in this round, so the base counts of 13.1 stand. What blocks steps 1 and 2 from landing one at a time is measured in 13.1 and in #797: the arm drawn on the track misses the aim until the impact is decided on the same chain.
+
+### 13.8 First implementation round (2026-12-17, WIP): the chain is shorter than the shells
+
+Built in one WIP commit, in §13.6's order: the new guard `strike-on-arm.test.ts` (striking point of drawn hand · G within 25 mm of the aim; fails 47/60 on the base), the 3p/1p arms
+playing the track (d014ff72b reapplied), `holdAtImpact` held on the chain (`heldOnChain`: `armStep` dt = Infinity, wrist gap ≤ 10 mm), the march pinned at the impact
+(`armPinAt`, with `arm-pin.test.ts`), the tool drawn from the track (`drawnByArm`) and `seat`, `keepInReach`, `askTheArm`, `clearOfHead` switched back on in the blow.
+
+| variant | strike-on-arm | aim-strike | melee-grip | hands-first | side-handle | clear-of-body | tool-grip | two-hand-seat | 7 suites |
+|---|---|---|---|---|---|---|---|---|---|
+| base (96c930510) | 47 | 18 | 66 | 23 | 2 | 13 | 1 | 11 | 134 |
+| WIP | 57 | 120 | 55 | 16 | 1 | 23 | 7 | 13 | 235 |
+
+Measured (3p, right hand, machete chop aimed level, a throwaway probe):
+- One hand: the tool stays rigid in the drawn hand through the blow (0 mm, 0°), and at the impact sample the pinned arm's wrist is 10 mm from the asked one. The rigid part works.
+- **The cause of aim-strike 18 → 120: the decision's reach is the shells', the chain's is shorter.** The impact's wrist on the eye's line asks 0.67–0.79 m from the shell's joint;
+  the chain reaches `upper + fore` = 0.554 m (plus the palm). Every hold on the eye's line leaves a 117–236 mm wrist gap, so the first pass finds none and the second (along the
+  line from the pivot, R3) lands off the eye's line: 485 mm off it, 242 mm at a surface. The shells reach farther by the shoulder blade (`ARM_REACH.protraction` 0.11 m) and the
+  trunk's turn toward the far hand (`turnChest`), which the chain's fixed shoulder does not have.
+- Two hands (baseball bat): the working hand's grip on the tool drifts 170 mm (0° turn) as the track's share ramps in (frames 1–8), constant after. Not traced yet.
+
+Next (design, not a limit): one reach model. Either the chain carries the shoulder blade (the shoulder slid toward the wrist by up to `protraction`, in the march and in the
+playback, as the reverted 5ad3d2499 did), or the shells' `far` becomes the chain's. Then trace the two-hand drift.
