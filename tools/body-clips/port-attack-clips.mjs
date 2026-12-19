@@ -236,7 +236,7 @@ const mirrorRich = (q) => {
 const SHOVE_LEGS = [[-0.3, 0.3, 0.25, 0.3], [-0.38, 0.55, 0.32, 0.7], [-0.45, 0.5, 0.5, 0.08], [-0.42, 0.46, 0.46, 0.1], [-0.3, 0.3, 0.25, 0.3]]
 
 /** A pose authored on top of the guard (stances.json `strikes.clips.<id>.load|impact`, `idle`): `set` gives a joint axis its value, `add` adds to it, `heelLift` raises a heel. */
-/** @typedef {{ at: 'chin' | 'nose' | 'sternum', across: number, forward: number, up: number }} HandTarget */
+/** @typedef {{ at: 'chin' | 'nose' | 'sternum', across: number, forward: number, up: number, frame?: 'chest' | 'line', point?: Vec, palm?: Vec }} HandTarget */
 /** @typedef {{ set?: Record<string, number>, add?: Record<string, number>, hand?: Partial<Record<'L' | 'R', HandTarget>>, heelLift?: Partial<Record<'L' | 'R', number>>, pivot?: Partial<Record<'L' | 'R', number>>, drop?: number }} Authored */
 /** @param {Float64Array} pose @param {Authored | undefined} authored @param {(joint: string) => boolean} which */
 const applyAuthored = (pose, authored, which) => {
@@ -263,18 +263,58 @@ const landmarkOf = (at) => {
   return add(pos('head'), rotate('head', [0, y, z]))
 }
 /**
- * Where a hand target puts the wrist: from the landmark, in the chest's frame, `across` shares of the shoulder breadth toward the hand's own side, `forward` and `up` shares of
+ * Where a hand target puts the wrist: from the landmark, in the chest's frame (or, `frame: 'line'`, the level frame of the line to the opponent), `across` shares of the shoulder breadth toward the hand's own side, `forward` and `up` shares of
  * the stature. A hand placed this way stays at the chin or the sternum whatever the arm's lengths and the shoulder's place (the arm's angles are solved, not fixed).
  * @param {'L' | 'R'} side @param {HandTarget} target @returns {Vec}
  */
 const handTargetOf = (side, target) => {
   const H = sk.measures.stature
   const toSide = side === 'L' ? 1 : -1
-  const across = rotate('thoracic', [1, 0, 0])
-  const forward = rotate('thoracic', [0, 0, 1])
-  const up = rotate('thoracic', [0, 1, 0])
+  // `line`: the line to the opponent (the body's own front, level), whatever way the trunk turns: a guard's fists stand in front of the face as it looks at the opponent
+  const line = target.frame === 'line'
+  const across = line ? [1, 0, 0] : rotate('thoracic', [1, 0, 0])
+  const forward = line ? [0, 0, 1] : rotate('thoracic', [0, 0, 1])
+  const up = line ? [0, 1, 0] : rotate('thoracic', [0, 1, 0])
   const at = landmarkOf(target.at)
   return [0, 1, 2].map((k) => at[k] + toSide * target.across * sk.measures.biacromial * across[k] + target.forward * H * forward[k] + target.up * H * up[k])
+}
+/**
+ * The wrist's turn (world, a unit quaternion) that points the hand from the wrist to the knuckles along `point` and its palm along `palm` (the level frame of the line to the opponent;
+ * `palm` is made square to `point`): the reference hand hangs, its knuckles below the wrist and its palm to the midline (`-x` the left, `+x` the right), turned by the reference's identity.
+ * @param {'L' | 'R'} side @param {Vec} point @param {Vec} palm @returns {Float64Array}
+ */
+const handTurnOf = (side, point, palm) => {
+  const r = sk.reference
+  const w = jointOf(`wrist${side}`) * 3
+  const k = jointOf(`middleMCP${side}`) * 3
+  const f0 = unit([r[k] - r[w], r[k + 1] - r[w + 1], r[k + 2] - r[w + 2]])
+  const square = (/** @type {Vec} */ f, /** @type {Vec} */ n) => {
+    const d = f[0] * n[0] + f[1] * n[1] + f[2] * n[2]
+    const m = unit([n[0] - d * f[0], n[1] - d * f[1], n[2] - d * f[2]])
+    return [f, m, [f[1] * m[2] - f[2] * m[1], f[2] * m[0] - f[0] * m[2], f[0] * m[1] - f[1] * m[0]]]
+  }
+  const from = square(f0, [side === 'L' ? -1 : 1, 0, 0])
+  const to = square(unit(point), palm)
+  // the turn's matrix: to * from^T (columns the frames' axes)
+  /** @type {number[][]} */
+  const m = [0, 1, 2].map((a) => [0, 1, 2].map((b) => to[0][a] * from[0][b] + to[1][a] * from[1][b] + to[2][a] * from[2][b]))
+  const trace = m[0][0] + m[1][1] + m[2][2]
+  /** @type {number[]} */
+  let q
+  if (trace > 0) {
+    const s2 = Math.sqrt(trace + 1) * 2
+    q = [(m[2][1] - m[1][2]) / s2, (m[0][2] - m[2][0]) / s2, (m[1][0] - m[0][1]) / s2, s2 / 4]
+  } else if (m[0][0] > m[1][1] && m[0][0] > m[2][2]) {
+    const s2 = Math.sqrt(1 + m[0][0] - m[1][1] - m[2][2]) * 2
+    q = [s2 / 4, (m[0][1] + m[1][0]) / s2, (m[0][2] + m[2][0]) / s2, (m[2][1] - m[1][2]) / s2]
+  } else if (m[1][1] > m[2][2]) {
+    const s2 = Math.sqrt(1 + m[1][1] - m[0][0] - m[2][2]) * 2
+    q = [(m[0][1] + m[1][0]) / s2, s2 / 4, (m[1][2] + m[2][1]) / s2, (m[0][2] - m[2][0]) / s2]
+  } else {
+    const s2 = Math.sqrt(1 + m[2][2] - m[0][0] - m[1][1]) * 2
+    q = [(m[0][2] + m[2][0]) / s2, (m[1][2] + m[2][1]) / s2, s2 / 4, (m[1][0] - m[0][1]) / s2]
+  }
+  return Float64Array.from(q)
 }
 const ARM_IK = { L: S.createArmIk(sk, 'L'), R: S.createArmIk(sk, 'R') }
 /** The arm's IK stops on a range's edge; the key keeps its angles a little inside (`project`), so their rounding to 0.1 degree never crosses it. @param {Float64Array} pose @param {'L' | 'R'} side */
@@ -286,7 +326,7 @@ const reach = (pose, side, target) => {
   S.poseSkeleton(sk, pose, posed)
   const position = Float64Array.from(handTargetOf(side, target))
   const i = jointOf(`wrist${side}`)
-  const quaternion = Float64Array.from([0, 1, 2, 3].map((k) => posed.orientation[i * 4 + k]))
+  const quaternion = target.point && target.palm ? handTurnOf(side, target.point, target.palm) : Float64Array.from([0, 1, 2, 3].map((k) => posed.orientation[i * 4 + k]))
   ARM_IK[side].reset()
   const result = ARM_IK[side].solve(pose, position, quaternion)
   insideRanges(pose, side)

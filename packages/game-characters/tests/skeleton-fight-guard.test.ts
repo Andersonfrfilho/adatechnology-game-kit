@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import attackClips from '../src/skeleton/clips/attack-clips.json'
 import stances from '../src/skeleton/clips/stances.json'
 import strikeTiming from '../src/skeleton/clips/strike-timing.json'
-import { BODY_ANIMATIONS, DEFAULT_SKILL, SKILL_LEVELS, bodyAnimationsOf } from '../src/skeleton/animation-catalogue'
+import { BODY_ANIMATIONS, DEFAULT_SKILL, SKILL_LEVELS, bodyAnimationsOf, fightGuardOf } from '../src/skeleton/animation-catalogue'
 import type { BodyAnimation, SkillLevel } from '../src/skeleton/animation-catalogue'
 import { compileSequence, samplePose } from '../src/skeleton/demo-sequences'
 import { bodyMeasuresOf } from '../src/skeleton/measures'
@@ -80,6 +80,42 @@ describe('fighting guard', () => {
       const wrist = at(skeleton, posed, `wrist${side}`)
       const above = (wrist[1] - (shoulderL[1] + shoulderR[1]) / 2) / skeleton.measures.stature
       expect(inRange(above, limits.fistAboveShoulderOverStature), `fist ${side} at the cheek, ${above.toFixed(3)} of the stature above the shoulders`).toBe(true)
+    }
+  })
+
+  // owner, 2026-12-19 ("a guarda real"): the hands were together in front of the face, as in prayer. Measured from the middle of the eyes in the level frame of the line to the
+  // opponent (+z ahead, +x the body's left): the lead (left) fist out in front of the face at the eyes and the cheek, the rear fist at the cheek and the jaw, the hands apart, the
+  // elbows below the shoulders.
+  it.each(BODIES.slice(0, 2))('%s: lead fist out in front of the face, rear fist at the cheek, hands apart, elbows down', (_name, skeleton) => {
+    const { posed } = posedAt(skeleton, animationOf('fight_guard'), 0)
+    const eyeL = at(skeleton, posed, 'eyeL')
+    const eyeR = at(skeleton, posed, 'eyeR')
+    const eye: Vec = [(eyeL[0] + eyeR[0]) / 2, (eyeL[1] + eyeR[1]) / 2, (eyeL[2] + eyeR[2]) / 2]
+    const lead = at(skeleton, posed, 'middleMCPL')
+    const rear = at(skeleton, posed, 'middleMCPR')
+    const cm = (v: number): string => `${(v * 100).toFixed(1)} cm`
+    expect(inRange(lead[2] - eye[2], limits.guardLeadAheadOfEyesM), `lead fist ${cm(lead[2] - eye[2])} ahead of the eyes`).toBe(true)
+    expect(inRange(eye[1] - lead[1], limits.guardLeadBelowEyesM), `lead fist ${cm(eye[1] - lead[1])} below the eyes`).toBe(true)
+    expect(lead[0] - eye[0], 'lead fist on its own side of the face').toBeGreaterThan(0)
+    expect(inRange(eye[0] - rear[0], limits.guardRearOffMidlineM), `rear fist ${cm(eye[0] - rear[0])} off the face's midline`).toBe(true)
+    expect(inRange(eye[1] - rear[1], limits.guardRearBelowEyesM), `rear fist ${cm(eye[1] - rear[1])} below the eyes`).toBe(true)
+    expect(inRange(rear[2] - eye[2], limits.guardRearAheadOfEyesM), `rear fist ${cm(rear[2] - eye[2])} ahead of the eyes`).toBe(true)
+    expect(lead[0] - rear[0], `hands ${cm(lead[0] - rear[0])} apart side to side`).toBeGreaterThanOrEqual(limits.guardHandsApartAcrossM)
+    for (const side of ['L', 'R']) expect(at(skeleton, posed, `elbow${side}`)[1], `elbow ${side} below its shoulder`).toBeLessThan(at(skeleton, posed, `shoulder${side}`)[1] - 0.08)
+  })
+
+  it('a southpaw guard is the mirror of the orthodox one: the right fist out in front of the face, the left at the cheek', () => {
+    const [, skeleton] = BODIES[0]!
+    const orthodox = posedAt(skeleton, animationOf('fight_guard'), 0).posed
+    const southpaw = posedAt(skeleton, fightGuardOf(animationOf('fight_guard'), 'R'), 0).posed
+    expect(fightGuardOf(animationOf('fight_guard'), 'L')).toBe(animationOf('fight_guard'))
+    for (const [a, b] of [['middleMCPL', 'middleMCPR'], ['middleMCPR', 'middleMCPL'], ['elbowL', 'elbowR']] as const) {
+      const p = at(skeleton, orthodox, a)
+      const q = at(skeleton, southpaw, b)
+      // the skeleton is not quite symmetric at rest (its root sits a hair off the midline): the mirror is within a centimetre
+      expect(Math.abs(p[0] + q[0]), `${a} x mirrored`).toBeLessThan(0.01)
+      expect(Math.abs(p[1] - q[1]), `${a} y`).toBeLessThan(0.01)
+      expect(Math.abs(p[2] - q[2]), `${a} z`).toBeLessThan(0.01)
     }
   })
 

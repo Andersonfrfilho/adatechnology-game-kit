@@ -62,7 +62,15 @@ export function loadInto(room, options = {}) {
       roomBody = null
       playing = false
     },
+    // a blow of a body about landed on the player: the room jolts the view, flashes the edge of the screen and the body flinches
+    struck: (/** @type {import('@adatechnology/game-test-room').RoomBodyHit} */ hit) => room.strikePlayer?.(hit),
   }
+  // the page's own keys in the room's help (F1): the mannequin's strikes and actions on the digits, its guard on the right button
+  room.addKeyHelp?.(
+    lang === 'en'
+      ? '1-5: the mannequin\'s strikes (jab, punch, hook, uppercut, shove) · 6-8: with whoever is in front (wave, handshake, conversation) · 9: who acts (me / them on me) · 0: the old body / the mannequin · RMB with bare hands: guard (blocks their punches) · S or A/D as their punch winds up: dodge'
+      : '1-5: golpes do boneco (jab, soco, gancho, uppercut, empurrão) · 6-8: com quem está à frente (aceno, aperto de mão, conversa) · 9: quem age (eu / ele em mim) · 0: corpo antigo / boneco · botão direito com as mãos livres: guarda (bloqueia os socos deles) · S ou A/D no preparo do soco deles: esquiva',
+  )
   // on this page the room's body is the mannequin from the start (the old one only on the bench's button or the 0 key, to compare): in the mannequin area with the bodies about and the
   // pair, in the characters area alone. The digit row throws the mannequin's strikes and actions (the numpad too); with the old body the digits are the room's tool bar again.
   const mannequin = createMannequinTestModule({ locale: lang, child: AGE_PRESETS.find((preset) => preset.id === 'child'), defaultBody: true, tools, playerAvatar, obstacles: { box: (THREE, { w, h, d }) => wallPiece(THREE, { w, h, thickness: d }).build(THREE) } })

@@ -66,7 +66,7 @@ import { createRoomGpuSwitch, gpuChoiceOf } from './gpu-switch'
 import { createNarrator } from './narrate'
 import { bindDebrisToPlayer } from './debris-contacts'
 import { withSweep } from './strike-sweep'
-import { createPlayer, PLAYER_RADIUS, type PlayerSlam } from './player'
+import { BLOW_JOLT, createPlayer, PLAYER_RADIUS, type PlayerSlam } from './player'
 import { createModuleBlockers } from './module-blockers'
 import { createSceneryBlocking } from './scenery-blocking'
 import { createRoomPush, PUSH_REACH } from './furniture-push'
@@ -113,7 +113,7 @@ import { createFootprints, waterLift, type TerrainLoad } from '@adatechnology/ga
 import { terrainProfileName } from '@adatechnology/game-terrain-three'
 import { DEFAULT_HAND_STANCES, DEFAULT_STRIKE_CLIPS, THIRD_PERSON_DEFAULTS, isRoomBodySlot, thirdPersonPose } from './avatar'
 import { SHOVEL, biteShareOf, digsWith, shovelful, toolConditionOf, type ShovelMode, type ToolCondition } from './shovel'
-import type { CameraMode, RoomAvatar, RoomAvatarState, ThirdPersonOptions, ThirdPersonPose } from './avatar'
+import type { CameraMode, RoomAvatar, RoomAvatarState, RoomBodyHit, ThirdPersonOptions, ThirdPersonPose } from './avatar'
 import { resolveStrings } from './locale'
 import { createCornerImage } from './corner-image'
 import { createUi } from './ui'
@@ -578,6 +578,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       if (entry) log.coalesce(`kick:${pc.objectId}`, { channel: 'action', type: 'kick', text: t('act.kick', { name: entry.name, speed: num(impulse / pc.mass, 1) }), objectId: pc.objectId, itemId: entry.so.itemId, data: { massKg: Math.round(pc.mass * 100) / 100, impulseNs: Math.round(impulse * 1000) / 1000 } }, 1)
     },
   })
+  /** The body whose guard the right button holds up now (`RoomAvatar.guard`), or null. */
+  let guarding: RoomAvatar | null = null
+  /** Nothing in the hands, no weapon or tool: bare hands. */
+  const bareHands = (): boolean => !heldPiece && !offHand.piece && !carriedTool && !offTool && (tool.def.id === 'hand' || tool.def.id === 'fists')
   const player = createPlayer(THREE, {
     camera,
     dom,
@@ -619,9 +623,15 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
           return
         }
         if (entries.held || carriedTool) charge.begin('throw', simTime)
+        // bare hands, a body with a guard: the right button raises it while held (`RoomAvatar.guard`)
+        else if (bareHands() && avatar?.guard?.(true) === true) guarding = avatar
         else grab()
       },
       secondaryUp: () => {
+        if (guarding) {
+          guarding.guard?.(false)
+          guarding = null
+        }
         throwCharged()
         if (!offHeld) return
         offHeld = false
@@ -938,7 +948,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     THREE, entries, fluids, handUses: handUseDefs, pieces: rendererPieces, world, catalog: catalogMap,
     heldId: () => (heldPiece ? entries.heldId : null),
     ...roomBodyOf({ player, camera, avatar: () => avatar }),
-    handsFree: () => !heldPiece && !offHand.piece && !carriedTool && !offTool && (tool.def.id === 'hand' || tool.def.id === 'fists'), // bare hands: nothing held, no weapon or tool
+    handsFree: bareHands,
     quench: (liquid, litres) => (vitals.drank((fluids.liquids.get(liquid)?.drink?.thirst ?? 0) * litres), litres),
     drawnOf: (root) => wrapped.get(root) ?? root,
     spawn: (itemId, position, rotationY) => spawn(itemId, position, rotationY).objectId,
@@ -1587,6 +1597,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   })
   const setAvatar = (next: RoomAvatar | null): void => {
     if (avatar === next) return
+    guarding?.guard?.(false)
+    guarding = null
     avatar?.setView?.('third', null)
     // eslint-disable-next-line kit/no-bare-remove -- the avatar belongs to the host that set it (the player module), which may set it again or dispose it
     avatar?.root.removeFromParent()
@@ -1603,6 +1615,28 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       stepAvatar(0)
     }
     ui?.hud(hudState())
+  }
+  /** The blows the player's body took (`strikePlayer`). */
+  let playerHitCount = 0
+  let lastPlayerHit: RoomBodyHit | null = null
+  const strikePlayer = (hit: RoomBodyHit): void => {
+    playerHitCount++
+    lastPlayerHit = hit
+    const strength = Math.min(1, Math.max(0, hit.strength))
+    // the head snaps the way the blow went, seen from the view: across it turns the head (a blow going to the view's right turns it right: the yaw goes down), into the face throws it back (up)
+    const [dx, , dz] = hit.direction
+    const across = dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)
+    const back = dx * Math.sin(player.yaw) + dz * Math.cos(player.yaw)
+    const length = Math.hypot(across, back)
+    const angle = ((BLOW_JOLT.minDeg + (BLOW_JOLT.maxDeg - BLOW_JOLT.minDeg) * strength) * Math.PI) / 180
+    const a = length > 1e-6 ? across / length : 0
+    const b = length > 1e-6 ? back / length : 1
+    // a blow across rolls the head a little with the turn; the whole snap is `angle`
+    const whole = Math.hypot(b, a, 0.4 * a)
+    player.jolt((angle * b) / whole, (-angle * a) / whole, (-0.4 * angle * a) / whole, BLOW_JOLT.seconds)
+    ui?.hurtFlash(0.35 + 0.65 * strength)
+    avatar?.hitBy?.(hit)
+    action('player_struck', t('act.player_struck', { strength: num(strength, 2) }), { data: { strength, place: hit.place ?? 'face', direction: [...hit.direction] } })
   }
   const stepAvatar = (dt: number): void => {
     if (!avatar) return
@@ -4991,6 +5025,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     get avatar() {
       return avatar
     },
+    strikePlayer,
+    get playerHits() {
+      const j = player.jolted
+      return { count: playerHitCount, last: lastPlayerHit, jolt: (Math.hypot(j.pitch, j.yaw, j.roll) * 180) / Math.PI }
+    },
+    addKeyHelp: (text) => ui?.addHelp(text) ?? (() => undefined),
     setAvatarState(state) {
       if (state.crouch !== undefined) {
         crouchForced = state.crouch

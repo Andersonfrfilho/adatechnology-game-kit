@@ -6,17 +6,21 @@ import { createMannequin, defaultHairOf } from '../mannequin'
 import type { Mannequin } from '../mannequin'
 import { ASSISTED_ACTIONS, ASSISTED_BLEND_OUT } from './assisted'
 import type { AssistedAction } from './assisted'
-import { FIGHT_BLEND_IN, FIGHT_STRIKES, GUARD_CLIP, legSlotsOf } from './mannequin-fight'
+import { FIGHT_BLEND_IN, FIGHT_STRIKES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import type { Fight } from './mannequin-fight'
-import { createMannequinAvatar, naturalSpeedOf, PRONE_CLIP } from './mannequin-avatar'
-import type { MannequinAvatar, StrikeAim } from './mannequin-avatar'
+import { aimWeightOf, createMannequinAvatar, naturalSpeedOf, PRONE_CLIP } from './mannequin-avatar'
+import type { AvatarHit, MannequinAvatar, StrikeAim } from './mannequin-avatar'
 import type { MannequinBody } from './mannequin-bodies'
 import {
-  ARM_SLOTS,
+  AIM_COMMIT,
   BACK_AT,
+  CORNERED_FOR,
+  LEAD_STRIKES,
+  RANGE_STEPS,
+  rangeStepOf,
+  STEP_IN,
   WARY_LEVEL,
-  carriedPoint,
-  FLINCH,
+  createHurtHand,
   GUARD_DISTANCE,
   GUARD_UP,
   HAND_DOWN,
@@ -31,6 +35,8 @@ import {
   glancingAt,
   hurtPlaceOf,
   hurtWeightOf,
+  layFlinch,
+  leadWaitOf,
   lookWanted,
   newGaze,
   sees,
@@ -38,7 +44,7 @@ import {
   stepGaze,
   turnFor,
 } from './mannequin-npc'
-import type { BlowNews, Casting, Defence, GazeState, HurtPlace, StepClip, StepClips, StepPlanId, Style, Temperament } from './mannequin-npc'
+import type { BlowNews, Casting, Defence, GazeState, HurtHand, HurtPlace, StepClip, StepClips, StepPlanId, Style, Temperament } from './mannequin-npc'
 import { CANCEL_DISTANCE, cancelTimeline, facingIndexOf, newTimeline, otherPlaceOf, playPhaseOf, stepToward, yawDelta } from './mannequin-play-logic'
 import type { FloorPlace, PlayPhase, PlayTimeline } from './mannequin-play-logic'
 import { pairPlacesOf, pairStepsOf, stanceStepsOf } from './mannequin-pair'
@@ -50,7 +56,9 @@ import type { THREE_NS, Three } from '../three'
  * The play mode of the mannequin area: the player walks as one of the area's bodies (the room's own controller, both cameras: `MannequinAvatar` is the room's avatar), other bodies
  * stand around breathing, a pair talks and spars on its own, and the body in front of the player takes an action from the bench or the keys 1 to 8 (the assisted mode's list: the
  * duel's strikes, the wave, the handshake, the conversation): the other body steps to the place the staging gives it beside the player (the player is not moved), both play their
- * roles and settle back. 9 turns who acts (the player, or the other body on the player). Moving cuts an action short.
+ * roles and settle back. 9 turns who acts (the player, or the other body on the player). Moving cuts an action short. The bodies about strike the player too: a fighter counters a blow it
+ * answered and strikes first at a player in guard near it (`lead`), a defensive body only when cornered, with the player's own fighting layer and arm aiming (`createStrikeArm`) at the player's
+ * face, or at its guard when it holds it up (the right button); a blow that lands is the room's (`MannequinPlayerSlot.struck`).
  */
 
 /** How the area hands its body to the room (`TestRoom.setAvatar`, passed in by the page so the module imports no room). */
@@ -58,6 +66,11 @@ export type MannequinPlayerSlot = {
   set(avatar: MannequinAvatar): void
   /** Gives the room back the body it had before `set`. */
   clear(): void
+  /**
+   * A blow of a body standing about landed on the player (`TestRoom.strikePlayer`: the view jolts in the first person, the edge of the screen flashes, the room's body flinches). Left out, the
+   * player's body is told directly (`MannequinAvatar.hitBy`).
+   */
+  struck?(hit: AvatarHit): void
 }
 
 type Locale = 'en' | 'pt-BR'
@@ -87,8 +100,8 @@ export type MannequinPlayAction = { readonly id: string; readonly other: string;
 export type MannequinNpcState = {
   readonly temperament: Temperament
   readonly style: Style
-  /** `idle`, `guard` (hands up), `reacting` (answering or taking a blow), `hurt`, `backing`, `turning`, `wary`. */
-  readonly state: 'idle' | 'guard' | 'reacting' | 'hurt' | 'backing' | 'turning' | 'wary'
+  /** `idle`, `guard` (hands up), `reacting` (answering or taking a blow), `hurt`, `backing`, `turning`, `wary`, `striking` (a blow of its own at the player), `stepping` (one step in to reach). */
+  readonly state: 'idle' | 'guard' | 'reacting' | 'hurt' | 'backing' | 'turning' | 'wary' | 'striking' | 'stepping'
   /** The look as it is drawn, degrees from the body's front: yaw to the left, pitch down (the trunk's, the neck's and the head's together). */
   readonly head: { readonly yaw: number; readonly pitch: number }
   /** Where the head points in the room's yaw (radians): the body's yaw plus the head's. */
@@ -107,6 +120,28 @@ export type MannequinNpcState = {
   readonly hurt: HurtPlace | null
   /** The body's skeleton, to read its shown pose with. */
   readonly skeleton: pure.Skeleton
+  /** Its own blow at the player playing (a counter or one it throws first), or null. */
+  readonly striking: { readonly id: string; readonly kind: OwnKind; readonly hand: 'L' | 'R'; readonly shortBy: number } | null
+  /** Its last own blow at the contact: how far its knuckles were from where they went on the player (the face, or the guard when the player held it up), and what came of it. */
+  readonly lastBlow: OwnBlow | null
+  /** The seconds the player has been near it in guard (a fighter strikes first past `leadWait`) and that wait. */
+  readonly lead: number
+  readonly leadWait: number
+  /** How far it stands from the player (its place from the player's, metres) and its punching range (where its jab lands at full extension: `CROWDED`), once its clips are compiled. */
+  readonly range: { readonly distance: number; readonly punching: number } | null
+}
+
+/** A body's own blow: a counter (after it dodged or blocked one) or one it throws first (`lead`). */
+export type OwnKind = 'counter' | 'lead'
+/** What a body's own blow came to at its contact: `landed` on the player's face, `blocked` on the player's guard, `missed` (the fist stopped short, or the player moved out). */
+export type OwnBlow = {
+  readonly id: string
+  readonly kind: OwnKind
+  readonly off: number
+  readonly outcome: 'landed' | 'blocked' | 'missed'
+  /** Where it was thrown from at the contact: the body's place from the player's (metres), and its punching range then. */
+  readonly distance: number
+  readonly range: number
 }
 
 export type MannequinPlay = {
@@ -139,9 +174,16 @@ export type MannequinPlay = {
     /** Of those, the ones taken, blocked and dodged, the counters thrown at the player, and those of them that were within reach of the player. */
     readonly landed: number
     readonly blocked: number
+    /** Of the blocked, those a body's raised guard stopped without a staged block (`guardCovers`). */
+    readonly guardStops: number
     readonly dodged: number
     readonly counters: number
     readonly counterHits: number
+    /** The blows the bodies about threw first, and of all their blows (counters too) the ones that landed on the player, were blocked by its guard, or missed. */
+    readonly attacks: number
+    readonly taken: number
+    readonly guarded: number
+    readonly missed: number
   }
   readonly avatar: MannequinAvatar | null
   /** How far the fist of strike `id` goes from the player's feet at its contact (metres, measured on the posed body); 0 before the clip is compiled. */
@@ -187,13 +229,22 @@ const STANDING_APART = 2
 const PAIR_AHEAD = 6.5
 /** A body is a disc of this radius the player cannot walk into (metres). */
 const BODY_RADIUS = 0.2
+/**
+ * Two bodies' places never come nearer than this (metres; the player's disc of the room, 0.3, and a body's, `BODY_RADIUS`): a trunk is 0.15 m deep in front of its spine at most (the chest's
+ * `front` of the measures), so two trunks facing each other keep 20 cm of air at the least. A body about that a step of its own would bring nearer is held off (`keepApart`).
+ */
+const SEPARATION = 0.5
 /** A body standing about looks at the player within this distance (metres): the head first, the body when the head cannot follow (`mannequin-npc.ts`). */
 const NOTICE_DISTANCE = 4
 /** The seconds after a blow a fighter that answered it counters, and after which a defensive body steps back. */
 const COUNTER_AFTER = 0.3
 const BACK_AFTER = 0.5
-/** A counter is thrown only at a player within this angle of the front of the body (degrees): it is played on the spot, so it must face the player. */
+/** A body's own blow (a counter, or one it throws first) is thrown only at a player within this angle of the front of the body (degrees): it is thrown on the spot, so it must face the player. */
 const COUNTER_ANGLE = 20
+/** The player's guard covers a blow from a body within this angle of the front of the player's body (radians, 60 degrees). */
+const GUARD_COVER = (60 * Math.PI) / 180
+/** How hard each blow lands on the player (0 to 1, declared: the jab is the light one; `AvatarHit.strength`). */
+const BLOW_STRENGTH: Readonly<Record<string, number>> = { jab: 0.5, punch_right: 0.8, hook: 0.75, uppercut: 0.75, shove_two_hands: 0.4 }
 /** Samples of the step clips solved a frame (a sample is a millisecond or two once the solver is warm). */
 const CLIP_SAMPLES_A_FRAME = 2
 /** The pair's script: the conversation, then a jab each way. */
@@ -224,8 +275,8 @@ const NAMES: Readonly<Record<string, Readonly<Record<Locale, string>>>> = {
   strong_f: { en: 'Strong woman', 'pt-BR': 'Mulher forte' },
 }
 const TEXT = {
-  en: { preparing: 'preparing', air: 'strikes in the air', ahead: 'with whoever is in front (within 2 m)', hit: 'hit', theyAct: 'they act on me', iAct: 'I act', building: 'laying the bodies', counter: 'counters' },
-  'pt-BR': { preparing: 'preparando', air: 'golpes no ar', ahead: 'com quem está à frente (até 2 m)', hit: 'acertou', theyAct: 'ele age em mim', iAct: 'eu ajo', building: 'montando os corpos', counter: 'contra-ataca' },
+  en: { preparing: 'preparing', air: 'strikes in the air', ahead: 'with whoever is in front (within 2 m)', hit: 'hit', theyAct: 'they act on me', iAct: 'I act', building: 'laying the bodies', counter: 'counters', lead: 'attacks', taken: 'blows taken', blocked: 'blocked' },
+  'pt-BR': { preparing: 'preparando', air: 'golpes no ar', ahead: 'com quem está à frente (até 2 m)', hit: 'acertou', theyAct: 'ele age em mim', iAct: 'eu ajo', building: 'montando os corpos', counter: 'contra-ataca', lead: 'ataca', taken: 'golpes levados', blocked: 'bloqueados' },
 } as const
 
 const DEG = Math.PI / 180
@@ -253,6 +304,12 @@ type Other = {
 }
 /** A step clip playing: the clip, where the body stood when it began, and its clock. */
 type Run = { readonly clip: StepClip; readonly start: FloorPlace; t: number; /** The shoulder a body backing away looks over: +1 the left, -1 the right (away from the player). */ readonly shoulder: 1 | -1 }
+/** Where a body stands: its feet, its turn (the room's `rotation.y`: the front is +z turned by it). */
+type Frame = { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number }
+/** A body a blow is thrown at: its skeleton as drawn, where it stands. */
+type Target = { readonly skeleton: pure.Skeleton; readonly posed: pure.PosedSkeleton; readonly frame: Frame }
+/** A body's own blow playing: the strike, its hand, the fight layer's count when it began, where the fist goes (world: followed until `AIM_COMMIT` before the contact, then kept), the contact reached this frame. */
+type OwnStrike = { readonly id: string; readonly hand: 'L' | 'R'; readonly kind: OwnKind; readonly started: number; readonly aim: Float64Array; frozen: boolean; contact: boolean; shortBy: number }
 type Npc = {
   casting: Casting
   readonly range: pure.GazeRange
@@ -261,9 +318,24 @@ type Npc = {
   readonly scratch: Float64Array
   readonly legs: Uint8Array
   guard: Float64Array | null
-  readonly arms: { L?: pure.interaction.ReachSolver; R?: pure.interaction.ReachSolver }
-  /** The arm's angles from the last solve of the hand on the place hurt (warm start of the next). */
-  armSolved: Float64Array | null
+  /** The hand on the place hurt. */
+  readonly hand: HurtHand
+  /** Its own blows: the fighting layer the player's body throws with (made at its first), the arm that aims them (`createStrikeArm`, the player's own), the one playing and the last's end. */
+  fight: Fight | null
+  readonly strikeArms: Partial<Record<'L' | 'R', pure.StrikeArm>>
+  attack: OwnStrike | null
+  lastBlow: OwnBlow | null
+  /** Seconds the player has been near it in guard, the wait before it strikes first (`leadWaitOf`), the blows thrown so far (the wait's seed), and whether it stepped in for this one. */
+  lead: number
+  leadWait: number
+  leads: number
+  stepped: boolean
+  /** Seconds a defensive body has blocked with the player within its arm's reach. */
+  cornered: number
+  /** Its punching range from the player as they stand (metres, `punchingOf`), NaN before its jab's clip is compiled. */
+  punching: number
+  /** One step in toward the player, to reach it. */
+  advance: Run | null
   /** The look as it is drawn: yaw to the left and pitch down from the front, degrees (the trunk's turn, the neck's and the head's). */
   head: { yaw: number; pitch: number }
   /** The guard's weight, 0 to 1, and until when (seconds on the mode's clock) it is held up. */
@@ -365,9 +437,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   let hits = 0
   let landed = 0
   let blocked = 0
+  let guardStops = 0
   let dodged = 0
   let counters = 0
   let counterHits = 0
+  let attacks = 0
+  let taken = 0
+  let guarded = 0
+  let missed = 0
   let lastHit = ''
   const reactions = new Map<Other, Reaction>()
   /** Building the mode one piece per frame (a body drawn, a clip compiled), so entering never holds a frame for all of it. */
@@ -430,8 +507,18 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     scratch: pure.createPose(skeleton),
     legs: legSlotsOf(skeleton),
     guard: null,
-    arms: {},
-    armSolved: null,
+    hand: createHurtHand(skeleton),
+    fight: null,
+    strikeArms: {},
+    attack: null,
+    lastBlow: null,
+    lead: 0,
+    leadWait: leadWaitOf(body.id, 0),
+    leads: 0,
+    stepped: false,
+    cornered: 0,
+    punching: NaN,
+    advance: null,
     head: { yaw: 0, pitch: 0 },
     armed: 0,
     armedUntil: 0,
@@ -476,43 +563,21 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     other.mannequin.setEyelids(lids)
   }
   // ---- the people standing about -----------------------------------------------------------------------------------------------------------------------------------
-  const TARGET = new Float64Array(3)
-  const REACH_WEIGHT = Float64Array.of(1)
-  /** The mode's clock when the last counter was thrown, and by whom (for the status line). */
+  /** The mode's clock when the last own blow of a body was thrown, by whom, and which (for the status line). */
   let counterAt = -10
   let counterBy = ''
+  let counterKind: OwnKind = 'counter'
   const guardPoseOf = (other: Other, npc: Npc): Float64Array | null => {
     if (npc.guard) return npc.guard
     const animation = options.animationOf(other.skeleton, GUARD_CLIP)
     if (!animation) return null
     const guard = pure.createPose(other.skeleton)
-    pure.samplePose(pure.compileSequence(other.skeleton, animation), 0, guard)
+    // the guard on its lead side (orthodox unless cast southpaw)
+    pure.samplePose(pure.compileSequence(other.skeleton, pure.ground.isGroundAnimation(animation) ? animation : pure.fightGuardOf(animation, npc.casting.lead ?? 'L')), 0, guard)
     npc.guard = guard
     return guard
   }
-  /** The hand of the hurt body on the place it was hit: the arm solved to the place carried by the head (or the chest) as the body shows it, eased in by `w`. */
-  const reachHurt = (other: Other, npc: Npc, w: number): void => {
-    const hurt = npc.hurt!
-    const { skeleton, shown } = other
-    let solver = npc.arms[hurt.place.side]
-    if (!solver) {
-      const palm = skeleton.index.get(`middleMCP${hurt.place.side}`)!
-      solver = pure.interaction.createReachSolver(skeleton, ARM_SLOTS(hurt.place.side), [{ joint: `wrist${hurt.place.side}`, at: [skeleton.reference[palm * 3]!, skeleton.reference[palm * 3 + 1]!, skeleton.reference[palm * 3 + 2]!] }])
-      npc.arms[hurt.place.side] = solver
-    }
-    pure.poseSkeleton(skeleton, shown, other.posed)
-    carriedPoint(other.posed, skeleton.index.get(hurt.place.joint)!, hurt.place.at, TARGET)
-    const slots = Array.from(solver.slots)
-    const before = slots.map((slot) => shown[slot]!)
-    if (npc.armSolved) slots.forEach((slot, i) => (shown[slot] = npc.armSolved![i]!))
-    solver.solve(shown, TARGET, REACH_WEIGHT, other.rest, undefined, 14)
-    npc.armSolved = Float64Array.from(slots.map((slot) => shown[slot]!))
-    const hand = new Float64Array(3)
-    solver.pointsOf(shown, hand)
-    npc.handError = Math.hypot(hand[0]! - TARGET[0]!, hand[1]! - TARGET[1]!, hand[2]! - TARGET[2]!)
-    slots.forEach((slot, i) => (shown[slot] = before[i]! + (shown[slot]! - before[i]!) * w))
-  }
-  /** The body's own layers over the track it plays: the guard, the flinch, the steps of a turn or of backing away, the look, and the hand on the place hurt. */
+  /** The body's own layers over the track it plays: the guard, its own blow, the flinch, the steps of a turn, of backing away or of stepping in, the look, the aimed fist and the hand on the place hurt. */
   const layerNpc = (other: Other, npc: Npc): void => {
     const { skeleton, shown } = other
     const reaction = reactions.get(other)
@@ -522,15 +587,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const pose = guardPoseOf(other, npc)
       if (pose) for (let k = 0; k < shown.length; k++) if (!npc.legs[k]) shown[k] = shown[k]! + (pose[k]! - shown[k]!) * guard
     }
+    // its own blow: the fighting layer, as the player's body lays it
+    const fight = npc.fight
+    if (fight && fight.weight > 0) for (let k = 0; k < shown.length; k++) shown[k] = shown[k]! + (fight.pose[k]! - shown[k]!) * fight.weight * fight.mask[k]!
     const hurtWeight = npc.hurt ? hurtWeightOf(npc.hurt.t) : 0
-    if (hurtWeight > 0) {
-      for (const [name, value] of Object.entries(FLINCH)) {
-        const [joint, axis] = name.split('.') as [string, string]
-        const slot = pure.poseSlot(skeleton, joint, axis)
-        if (slot >= 0) shown[slot] = shown[slot]! + value * hurtWeight
-      }
-    }
-    const run = npc.turn ?? npc.back
+    layFlinch(skeleton, shown, hurtWeight)
+    const run = npc.turn ?? npc.back ?? npc.advance
     if (run) {
       pure.samplePose(run.clip.compiled, Math.min(run.t, run.clip.plan.duration - 1e-6), npc.scratch)
       for (let k = 0; k < shown.length; k++) if (npc.legs[k]) shown[k] = npc.scratch[k]!
@@ -539,10 +601,11 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     // toward the player from wherever the guard, a staged track or a step left the head (a guard turns the trunk to the side; added on top, the look went past the player)
     npc.head = pure.applyGazeToward(skeleton, shown, lookWanted(npc.range, npc.gaze.yaw, npc.gaze.pitch))
-    if (npc.hurt && hurtWeight > 0.001) reachHurt(other, npc, hurtWeight)
+    if (npc.attack) aimOwn(other, npc, npc.attack)
+    if (npc.hurt && hurtWeight > 0.001) npc.handError = npc.hand.reach(shown, other.posed, other.rest, npc.hurt.place, hurtWeight)
     else npc.handError = null
   }
-  const startRun = (other: Other, npc: Npc, id: StepPlanId, as: 'turn' | 'back'): boolean => {
+  const startRun = (other: Other, npc: Npc, id: StepPlanId, as: 'turn' | 'back' | 'advance'): boolean => {
     npc.clips.want(id)
     const clip = npc.clips.clip(id)
     if (!clip) return false
@@ -559,36 +622,236 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (distance <= 0 || near > distance || !sees(other.place.yaw + npc.head.yaw * DEG, bearing)) return false
     return avatar !== null && avatar.fight.state !== 'off'
   }
-  /** The counter of a fighter that answered a blow: its own strike, played on the spot at the player. True when it is over (thrown or given up), false while the staging is not there. */
+
+  // ---- the blows of the bodies about at the player: the player's own fighting layer and arm, aimed at its face (or its guard) ----------------------------------------------
+  const SHOULDER = new Float64Array(3)
+  const LOCAL = new Float64Array(3)
+  const KNUCKLE_AT = new Float64Array(3)
+  const FACE_AT = new Float64Array(3)
+  const fightOf = (other: Other, npc: Npc): Fight => {
+    npc.fight ??= createFight({
+      skeleton: other.skeleton,
+      animationOf: (id) => options.animationOf(other.skeleton, id),
+      onContact: () => {
+        if (npc.attack) npc.attack.contact = true
+      },
+    })
+    return npc.fight
+  }
+  /** The player's body as a target: its skeleton, as drawn, where it stands. */
+  const playerTarget = (me: MannequinAvatar): Target => ({ skeleton: me.skeleton, posed: me.drawn, frame: { x: me.root.position.x, y: me.root.position.y, z: me.root.position.z, yaw: me.root.rotation.y } })
+  /** The player holds its guard up against a blow of `other`: the guard held (the right button) and nothing else played, the body striking within `GUARD_COVER` of the player's front. */
+  const playerBlocks = (other: Other): boolean => {
+    const me = avatar
+    if (!me || !me.fight.guarding || me.fight.state !== 'guard') return false
+    return Math.abs(yawDelta(me.root.rotation.y, bearingTo({ x: me.root.position.x, z: me.root.position.z }, other.place))) <= GUARD_COVER
+  }
+  /** Where the knuckles of `other`'s blow go on the player now (world, into `out`): its face, or its guard when it holds it up (`landingOn`). */
+  const ownLandingOf = (other: Other, attack: OwnStrike, block: boolean, out: Float64Array): boolean => {
+    const me = avatar
+    const kind = pure.interaction.strikeKindOf(attack.id)
+    if (!me || !kind) return false
+    const j = other.skeleton.index.get(`shoulder${attack.hand}`)! * 3
+    toWorld(frameOf(other), other.posed.position.subarray(j, j + 3), SHOULDER)
+    landingOn(other.skeleton, other.place.yaw, attack.hand, SHOULDER, playerTarget(me), kind, block, out)
+    return true
+  }
+  /**
+   * How far past its arm's reach the player's face is for the fist of `id` thrown by `other` from where it stands (metres; negative inside it): the arm's reach from the shoulder as its clip has
+   * it at the contact (`FistOf`), against the face where the duel's staging lands the fist. Infinity before its clip is compiled.
+   */
+  const ownExcessOf = (other: Other, npc: Npc, id: string): number => {
+    const fist = npc.fight?.fistOf(id)
+    const kind = pure.interaction.strikeKindOf(id)
+    const me = avatar
+    if (!fist || !kind || !me) return Infinity
+    const frame = frameOf(other)
+    toWorld(frame, fist.shoulder, SHOULDER)
+    landingOn(other.skeleton, other.place.yaw, fist.hand, SHOULDER, playerTarget(me), kind, false, FACE_AT)
+    return Math.hypot(FACE_AT[0]! - SHOULDER[0]!, FACE_AT[1]! - SHOULDER[1]!, FACE_AT[2]! - SHOULDER[2]!) - fist.arm
+  }
+  /** How far short of the player's face the fist of `id` stops thrown by `other` from where it stands (metres, 0 when it gets there; `ownExcessOf`). */
+  const ownShortOf = (other: Other, npc: Npc, id: string): number => Math.max(0, ownExcessOf(other, npc, id))
+  /** The place-to-place distance of `other` from the player, metres. */
+  const distanceOf = (other: Other): number => {
+    const player = playerPlace()
+    return Math.hypot(player.x - other.place.x, player.z - other.place.z)
+  }
+  /**
+   * `other`'s punching range from the player (metres): the distance of their places at which its jab lands at full extension (`CROWDED`). The face moves along the line between the two as
+   * they come nearer or go apart, so it is the distance now less how far past the arm the face is. NaN before the jab's clip is compiled.
+   */
+  const punchingOf = (other: Other, npc: Npc): number => {
+    const excess = ownExcessOf(other, npc, 'jab')
+    return Number.isFinite(excess) ? distanceOf(other) - excess : NaN
+  }
+  /** Throws `other`'s own blow `id` at the player (`kind`: a counter, or first). False when it cannot now (a blow of its own playing, its clip missing). */
+  const throwOwn = (other: Other, npc: Npc, id: string, kind: OwnKind): boolean => {
+    const fight = fightOf(other, npc)
+    if (!avatar || fight.state === 'strike' || fight.press(id) === null) return false
+    const fist = fight.fistOf(id)
+    if (!fist) return false
+    npc.attack = { id, hand: fist.hand, kind, started: fight.started, aim: new Float64Array(3), frozen: false, contact: false, shortBy: 0 }
+    npc.strikeArms[fist.hand]?.reset()
+    npc.armedUntil = clock + 3
+    npc.lead = 0
+    npc.stepped = false
+    npc.cornered = 0
+    npc.leadWait = leadWaitOf(other.body.id, ++npc.leads)
+    if (kind === 'counter') counters++
+    else attacks++
+    counterAt = clock
+    counterBy = nameOf(other.body)
+    counterKind = kind
+    return true
+  }
+  /**
+   * The arm of `other`'s blow taken from its clip to the player (`createStrikeArm`, the player's own aiming): to the player's face or guard as it is now until `AIM_COMMIT` before the contact,
+   * then to where it was. At the contact: the blow lands if the knuckles are within `FIST_TOLERANCE` of the face (or of the guard held up: blocked), else it missed.
+   */
+  const aimOwn = (other: Other, npc: Npc, attack: OwnStrike): void => {
+    const fight = npc.fight
+    const timeline = fight?.timeline
+    const fist = fight?.fistOf(attack.id)
+    if (!fight || !timeline || !fist || fight.started !== attack.started) {
+      npc.attack = null
+      return
+    }
+    const times = timeline.times
+    const toContact = times.contact - times.start - timeline.time
+    if (!attack.frozen) {
+      if (!ownLandingOf(other, attack, playerBlocks(other), attack.aim)) return
+      if (toContact <= AIM_COMMIT) attack.frozen = true
+    }
+    const weight = fight.weight * aimWeightOf(timeline.time, times.contact - times.start, times.end - times.start)
+    const arm = (npc.strikeArms[attack.hand] ??= pure.createStrikeArm(other.skeleton, attack.hand))
+    if (weight >= 1e-3) {
+      toFrame(frameOf(other), attack.aim, LOCAL)
+      attack.shortBy = arm.aim(other.shown, true, LOCAL, weight, fist.knuckle)
+    }
+    if (!attack.contact) return
+    attack.contact = false
+    landOwn(other, npc, attack, arm)
+  }
+  /** `other`'s blow at its contact: on the player's guard (blocked), on its face (the room is told: `struck`), or nowhere (missed). */
+  const landOwn = (other: Other, npc: Npc, attack: OwnStrike, arm: pure.StrikeArm): void => {
+    const me = avatar
+    const kind = pure.interaction.strikeKindOf(attack.id)
+    if (!me || !kind) return
+    toWorld(frameOf(other), arm.knuckle, KNUCKLE_AT)
+    const offOf = (block: boolean): number => (ownLandingOf(other, attack, block, FACE_AT) ? Math.hypot(KNUCKLE_AT[0]! - FACE_AT[0]!, KNUCKLE_AT[1]! - FACE_AT[1]!, KNUCKLE_AT[2]! - FACE_AT[2]!) : Infinity)
+    const onGuard = playerBlocks(other) ? offOf(true) : Infinity
+    const onFace = offOf(false)
+    const outcome = onGuard <= FIST_TOLERANCE ? 'blocked' : onFace <= FIST_TOLERANCE ? 'landed' : 'missed'
+    npc.lastBlow = { id: attack.id, kind: attack.kind, off: outcome === 'blocked' ? onGuard : onFace, outcome, distance: distanceOf(other), range: punchingOf(other, npc) }
+    if (attack.kind === 'counter' && outcome !== 'missed') counterHits++
+    if (outcome === 'missed') {
+      missed++
+      return
+    }
+    if (outcome === 'blocked') {
+      guarded++
+      return
+    }
+    taken++
+    // the way the fist went: from its shoulder to the knuckles
+    const j = other.skeleton.index.get(`shoulder${attack.hand}`)! * 3
+    toWorld(frameOf(other), other.posed.position.subarray(j, j + 3), SHOULDER)
+    const dx = KNUCKLE_AT[0]! - SHOULDER[0]!
+    const dy = KNUCKLE_AT[1]! - SHOULDER[1]!
+    const dz = KNUCKLE_AT[2]! - SHOULDER[2]!
+    const length = Math.hypot(dx, dy, dz) || 1
+    const hit: AvatarHit = { direction: [dx / length, dy / length, dz / length], strength: BLOW_STRENGTH[attack.id] ?? 0.6, place: kind.target }
+    if (options.slot.struck) options.slot.struck(hit)
+    else me.hitBy(hit)
+  }
+  /** The counter of a fighter that answered a blow: its own strike at the player, aimed as the player's are. True when it is over (thrown or given up), false while its clip is not there. */
   const counter = (other: Other, npc: Npc, attack: string): boolean => {
     const answered = reactions.get(other)
     const player = playerPlace()
     const err = Math.abs(yawDelta(other.place.yaw, bearingTo(other.place, player))) / DEG
-    const action = ASSISTED_ACTIONS.find((entry) => entry.id === attack)
-    const me = playerBody()
-    if (!answered?.defence || !me || !action || err > COUNTER_ANGLE) return true
-    const skill = skillOf(npc.casting.temperament)
-    const staging = stagingOf(action, [[other.body, other.skeleton], me], 'receive', skill)
-    if (!staging.staged) {
-      staging.ask(() => undefined)
-      return false
-    }
-    const staged = staging.staged
-    const phases = pure.interaction.strikePhasesOf(attack, skill)
-    const origin = new Float64Array(other.skeleton.poseSize)
-    pure.samplePose(staged.compiled[0]!, 0, origin)
-    // the strike starts at its set-up, a tenth of a second early to blend in from the guard the answer left it in
-    reactions.set(other, { staged, role: 0, from: new Float64Array(other.pose), defence: null, legs: 'delta', layered: false, origin, end: phases.guard + 0.35, blendIn: 0.12, local: phases.setup - 0.1, blend: 0 })
-    npc.armedUntil = clock + 3
-    counters++
-    counterAt = clock
-    counterBy = nameOf(other.body)
-    // the fist reaches the player when the player is within the strike's reach, scaled from the player's body to this one's
-    const reach = (avatar?.fight.reachOf(attack) || 1) * (other.skeleton.measures.stature / (avatar?.skeleton.measures.stature ?? other.skeleton.measures.stature)) + HIT_REACH_EXTRA
-    if (Math.hypot(player.x - other.place.x, player.z - other.place.z) <= reach) counterHits++
+    if (!answered?.defence || !avatar || err > COUNTER_ANGLE) return true
+    if (npc.fight?.state === 'strike') return false
+    throwOwn(other, npc, attack, 'counter')
     return true
   }
-  /** One frame of a body standing about: where it looks, whether its body has to turn, its guard, its hurt, what it does next. */
+  /**
+   * The blows a body throws first (owner, 2026-12-19: "eu não vi o NPC me dando murro também"): only at a player fighting (in guard or striking: walking up to a body stays peaceful), that it
+   * faces, and never chasing it. A fighter strikes once the player has been within its strike's reach and a step (`STEP_IN`) for its wait (`leadWaitOf`, 1.5 to 3 s): the jab when it reaches,
+   * else the cross, else one step in and then whichever reaches (none: it gives up until its next wait). A defensive body strikes (a jab) only cornered: blocking with the player within its
+   * arm's reach for `CORNERED_FOR`. An untrained body never strikes.
+   */
+  const lead = (other: Other, npc: Npc, dt: number, err: number): void => {
+    const temperament = npc.casting.temperament
+    if (npc.advance) return
+    const fighting = avatar !== null && avatar.fight.state !== 'off'
+    const free = !npc.hurt && !npc.turn && !npc.back && !npc.after && !npc.attack && !reactions.has(other) && Math.abs(err) <= COUNTER_ANGLE
+    if (temperament === 'untrained' || !fighting || !free) {
+      npc.lead = 0
+      npc.cornered = 0
+      npc.stepped = false
+      return
+    }
+    fightOf(other, npc)
+    // a fighter keeps its range: a player that crowds it inside `CROWDED` of its punching range is stepped back from (one step, then it looks again)
+    if (temperament === 'fighter') {
+      npc.punching = punchingOf(other, npc)
+      const back = rangeStepOf(distanceOf(other), npc.punching)
+      if (back) {
+        // crowded, it strikes nothing from there: it steps back first (or waits for the step's clip, solved off the frame)
+        if (startRun(other, npc, back, 'advance')) {
+          npc.lead = 0
+          npc.stepped = false
+        }
+        return
+      }
+    }
+    if (temperament === 'defensive') {
+      npc.cornered = npc.armed > 0.85 && ownShortOf(other, npc, 'jab') <= FIST_TOLERANCE ? npc.cornered + dt : 0
+      if (npc.cornered > CORNERED_FOR) throwOwn(other, npc, 'jab', 'lead')
+      return
+    }
+    const shorts = LEAD_STRIKES.map((id) => ownShortOf(other, npc, id))
+    const nearest = Math.min(...shorts)
+    if (nearest > STEP_IN && !npc.stepped) {
+      npc.lead = 0
+      return
+    }
+    npc.lead += dt
+    if (npc.lead < npc.leadWait && !npc.stepped) return
+    const pick = LEAD_STRIKES.find((_, i) => shorts[i]! <= FIST_TOLERANCE)
+    if (pick) {
+      throwOwn(other, npc, pick, 'lead')
+      return
+    }
+    if (npc.stepped) {
+      // one step in was all it takes: it does not chase
+      npc.stepped = false
+      npc.lead = 0
+      npc.leadWait = leadWaitOf(other.body.id, ++npc.leads)
+      return
+    }
+    if (startRun(other, npc, nearest <= STEP_IN / 2 ? `step:${Math.round(STEP_IN * 50)}` : `step:${Math.round(STEP_IN * 100)}`, 'advance')) npc.stepped = true
+  }
+  /**
+   * Holds a body about off the player and off every other body (`SEPARATION` between their places): its own steps (a turn, a step in, backing away) never carry its trunk into another one. Only
+   * the body about moves: the player stops on its own at the same distance (`blockedBy`).
+   */
+  const keepApart = (other: Other): void => {
+    const player = playerPlace()
+    const away = (x: number, z: number): void => {
+      const dx = other.place.x - x
+      const dz = other.place.z - z
+      const d = Math.hypot(dx, dz)
+      if (d >= SEPARATION) return
+      const ux = d > 1e-6 ? dx / d : -Math.sin(other.place.yaw)
+      const uz = d > 1e-6 ? dz / d : -Math.cos(other.place.yaw)
+      other.place = { ...other.place, x: x + ux * SEPARATION, z: z + uz * SEPARATION }
+    }
+    if (avatar) away(player.x, player.z)
+    for (const body of [...others, ...(pair?.bodies ?? [])]) if (body !== other) away(body.place.x, body.place.z)
+  }
+  /** One frame of a body standing about: where it looks, whether its body has to turn, its guard, its hurt, its own blows, what it does next. */
   const npcStep = (other: Other, npc: Npc, dt: number, player: { x: number; z: number; yaw: number }): void => {
     const near = Math.hypot(player.x - other.place.x, player.z - other.place.z)
     const bearing = bearingTo(other.place, player)
@@ -600,13 +863,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const glance = npc.back && glancingAt(npc.back.clip.plan, npc.back.t) ? npc.back.shoulder * GLANCE_YAW : null
     stepGaze(npc.gaze, glance !== null ? lookWanted(npc.range, glance, 0) : noticing ? lookWanted(npc.range, err, pitch) : { yaw: 0, pitch: 0 }, dt)
     // the body turns, by steps, only when the look is past what the head and the trunk reach, and stops when the head is back within its leftover of the front
-    if (noticing && !npc.turn && !npc.back && !npc.hurt && !reactions.has(other)) {
+    if (noticing && !npc.turn && !npc.back && !npc.advance && !npc.hurt && !npc.attack && !reactions.has(other)) {
       const angle = turnFor(npc.range, err, npc.catching)
       npc.catching = angle !== 0
       if (angle !== 0) startRun(other, npc, `turn:${angle}`, 'turn')
     }
     if (!noticing) npc.catching = false
-    for (const as of ['turn', 'back'] as const) {
+    for (const as of ['turn', 'back', 'advance'] as const) {
       const run = npc[as]
       if (!run) continue
       run.t += dt
@@ -620,6 +883,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         npc.steps += as === 'turn' ? 2 : plan.moves.length
       }
     }
+    keepApart(other)
     // the guard comes up when the body expects a blow, stays a while, goes down; half up while wary
     if (expectsBlow(other, npc, near, bearing)) npc.armedUntil = Math.max(npc.armedUntil, clock + 1.5)
     const level = clock < npc.armedUntil ? 1 : npc.wary > 0 ? WARY_LEVEL : 0
@@ -630,14 +894,16 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (!npc.hurt.backed && npc.hurt.t >= BACK_AT && !npc.turn && !npc.back && startRun(other, npc, `back:${npc.hurt.count}`, 'back')) npc.hurt.backed = true
       if (npc.hurt.t >= HAND_HELD + HAND_DOWN) {
         npc.hurt = null
-        npc.armSolved = null
+        npc.hand.reset()
         npc.wary = WARY_FOR
       }
     }
     if (npc.after && clock >= npc.after.at) {
       const after = npc.after
-      if (after.kind === 'counter' ? counter(other, npc, after.attack) : !npc.turn && !npc.back && startRun(other, npc, `back:${after.count}`, 'back')) npc.after = null
+      if (after.kind === 'counter' ? counter(other, npc, after.attack) : !npc.turn && !npc.back && !npc.advance && startRun(other, npc, `back:${after.count}`, 'back')) npc.after = null
     }
+    lead(other, npc, dt, err)
+    npc.fight?.step(dt, npc.turn !== null || npc.back !== null || npc.advance !== null)
   }
 
   /** A body stepping to `target`: the walk at the rate of its step, in place on its way. */
@@ -733,7 +999,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       })
     }
   }
-  const blockedBy = (x: number, z: number, radius: number): boolean => [...others, ...(pair?.bodies ?? [])].some((other) => Math.hypot(other.place.x - x, other.place.z - z) < radius + BODY_RADIUS)
+  const blockedBy = (x: number, z: number, radius: number): boolean => [...others, ...(pair?.bodies ?? [])].some((other) => Math.hypot(other.place.x - x, other.place.z - z) < Math.max(radius + BODY_RADIUS, SEPARATION))
   const keyOf = (event: KeyboardEvent): void => {
     if (!active || event.ctrlKey || event.metaKey || event.altKey) return
     const target = event.target as { tagName?: string; isContentEditable?: boolean } | null
@@ -868,6 +1134,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (other.npc) {
       other.npc.turn = null
       other.npc.back = null
+      other.npc.advance = null
+      other.npc.attack = null
     }
     avatar.holdYaw(yaw)
     avatar.setAction((pose) => {
@@ -897,55 +1165,93 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const AIM = new Float64Array(6)
   const AIM_WORLD = new Float64Array(3)
   let shoulderVector: THREE_NS.Vector3 | null = null
-  /** A point of `other`'s frame (`AIM[0..2]`) carried to the world by its place, into `out`. */
-  const aimToWorld = (other: Other, out: Float64Array): void => {
-    const c = Math.cos(other.place.yaw)
-    const s = Math.sin(other.place.yaw)
-    out[0] = other.place.x + AIM[0]! * c + AIM[2]! * s
-    out[1] = AIM[1]!
-    out[2] = other.place.z - AIM[0]! * s + AIM[2]! * c
+  /** A point of `frame` carried to the world, into `out`; and back. */
+  const toWorld = (frame: Frame, p: ArrayLike<number>, out: Float64Array): void => {
+    const c = Math.cos(frame.yaw)
+    const s = Math.sin(frame.yaw)
+    const x = p[0]!
+    const y = p[1]!
+    const z = p[2]!
+    out[0] = frame.x + x * c + z * s
+    out[1] = frame.y + y
+    out[2] = frame.z - x * s + z * c
+  }
+  const toFrame = (frame: Frame, p: ArrayLike<number>, out: Float64Array): void => {
+    const c = Math.cos(frame.yaw)
+    const s = Math.sin(frame.yaw)
+    const dx = p[0]! - frame.x
+    const dz = p[2]! - frame.z
+    const y = p[1]! - frame.y
+    out[0] = dx * c - dz * s
+    out[1] = y
+    out[2] = dx * s + dz * c
+  }
+  const frameOf = (other: Other): Frame => ({ x: other.place.x, y: 0, z: other.place.z, yaw: other.place.yaw })
+  const LANDING_SHOULDER = new Float64Array(3)
+  /**
+   * Where the knuckles of a strike of `kind` thrown with `hand` by a body of `skeleton` turned to `yaw` go on `target` (world, into `out`), whoever throws it at whom (the player at a body about,
+   * a body about at the player): on the target's guard across from the fist when `block` (the defender's hand on the fist's side as it faces it, the part the duel blocks it with: the glove or the
+   * forearm, from the fist's `shoulder`, world: `strikeGuardPointOf`), else where the duel's staging lands it (`strikeLandingOf`: the face's point of the strike, the jaw's side facing the fist for a
+   * hook, the trunk when the face is out of reach).
+   */
+  const landingOn = (skeleton: pure.Skeleton, yaw: number, hand: 'L' | 'R', shoulder: ArrayLike<number>, target: Target, kind: NonNullable<ReturnType<typeof pure.interaction.strikeKindOf>>, block: boolean, out: Float64Array): void => {
+    const skin = pure.interaction.strikeSkinOf(skeleton)
+    if (block) {
+      toFrame(target.frame, shoulder, LANDING_SHOULDER)
+      pure.interaction.strikeGuardPointOf(target.skeleton, target.posed, { hand: hand === 'R' ? 'left' : 'right', part: kind.block }, LANDING_SHOULDER[0]!, LANDING_SHOULDER[1]!, LANDING_SHOULDER[2]!, skin, AIM)
+    } else {
+      // which side of the target faces the fist: the hand's own side (its x, outward: the right hand is at -x) seen from the target
+      const outward = hand === 'R' ? -1 : 1
+      const wx = outward * Math.cos(yaw)
+      const wz = -outward * Math.sin(yaw)
+      const side = Math.sign(wx * Math.cos(target.frame.yaw) - wz * Math.sin(target.frame.yaw)) || 1
+      pure.interaction.strikeLandingOf(skeleton, shellOf(target.skeleton), target.posed, kind.target, side, skin, AIM)
+    }
+    toWorld(target.frame, AIM, out)
   }
   /**
-   * Where the knuckles of strike `id`, thrown with `hand`, go on the body in reach (`targetOf`), every frame until its end: the place the duel's staging lands it on the body as it stands now (the
-   * face's point of the strike, the jaw's side facing the fist for a hook, the trunk when the face is out of reach: `strikeLandingOf`); on a block, the guard it stops on (the glove or the forearm
-   * across from the fist: `strikeGuardPointOf`); on a dodge, where the face was when the strike started, which the head has left. Null with nobody in reach: the strike goes in the air.
+   * Whether `other`'s raised guard covers the line of a strike to its head (owner, 2026-12-19: "a guarda levantada bloqueia de verdade"): the player within `GUARD_COVER` of its front, its guard
+   * up (`armed`, as `answerBlow` reads it), not
+   * throwing a blow of its own (its arm is out), not hurt, and no staged answer playing (a block or a dodge of its own has its arms). The fist then goes to the glove or the forearm that covers the
+   * line (`landingOn` with `block`: the duel's block point on the body as it is drawn), never through it to the face.
+   */
+  const guardCovers = (other: Other, id: string): boolean => {
+    const npc = other.npc
+    const target = pure.interaction.strikeKindOf(id)?.target
+    if (npc === null || target === undefined || target === 'chest' || npc.armed <= 0.85 || npc.attack || npc.hurt || reactions.has(other)) return false
+    // a guard covers what comes from in front of the body (as the player's: `GUARD_COVER`), not a blow from behind it
+    return Math.abs(yawDelta(other.place.yaw, bearingTo(other.place, playerPlace()))) <= GUARD_COVER
+  }
+  /**
+   * Where the knuckles of strike `id`, thrown with `hand`, go on the body in reach (`targetOf`), every frame until its end: the place the duel's staging lands it on the body as it stands now
+   * (`landingOn`); on a block, the guard it stops on; on a dodge, where the face was when the strike started, which the head has left. Null with nobody in reach: the strike goes in the air.
    */
   const strikeAimOf = (id: string, hand: 'L' | 'R', undefended = false): StrikeAim | null => {
     const other = targetOf(id)
     const kind = pure.interaction.strikeKindOf(id)
     const me = avatar
     if (!other || !kind || !me || other === running?.other) return null
-    const skin = pure.interaction.strikeSkinOf(me.skeleton)
-    // the guard across from the fist: the defender's hand on the fist's side as it faces the player (the attacker's right is met by the defender's left), the part the duel blocks it with
-    const guard = { hand: hand === 'R' ? 'left' : 'right', part: kind.block } as const
     const shoulder = me.mannequin.nodes.get(`shoulder${hand}`)
+    const at = new Float64Array(3)
     let dodged: Float64Array | null = null
     return (out) => {
       if (!active || avatar !== me) return false
-      const defence = undefended ? null : (reactions.get(other)?.defence ?? null)
+      const defence = undefended ? null : (reactions.get(other)?.defence ?? (guardCovers(other, id) ? 'block' : null))
+      const target: Target = { skeleton: other.skeleton, posed: other.posed, frame: frameOf(other) }
       if (defence === 'block' && shoulder) {
-        // the fist's shoulder, in the guarding body's frame
-        const at = shoulder.getWorldPosition((shoulderVector ??= new THREE.Vector3()))
-        const c = Math.cos(other.place.yaw)
-        const s = Math.sin(other.place.yaw)
-        const dx = at.x - other.place.x
-        const dz = at.z - other.place.z
-        pure.interaction.strikeGuardPointOf(other.skeleton, other.posed, guard, dx * c - dz * s, at.y, dx * s + dz * c, skin, AIM)
-        aimToWorld(other, out)
+        // the fist's shoulder, where the guard is met from
+        const world = shoulder.getWorldPosition((shoulderVector ??= new THREE.Vector3()))
+        at[0] = world.x
+        at[1] = world.y
+        at[2] = world.z
+        landingOn(me.skeleton, me.root.rotation.y, hand, at, target, kind, true, out)
         return true
       }
       if (defence === 'dodge' && dodged) {
         out.set(dodged)
         return true
       }
-      // which side of the body faces the fist: the hand's own side (the player's x, outward: the right hand is at -x) seen from the body
-      const outward = hand === 'R' ? -1 : 1
-      const yaw = me.root.rotation.y
-      const wx = outward * Math.cos(yaw)
-      const wz = -outward * Math.sin(yaw)
-      const side = Math.sign(wx * Math.cos(other.place.yaw) - wz * Math.sin(other.place.yaw)) || 1
-      pure.interaction.strikeLandingOf(me.skeleton, shellOf(other.skeleton), other.posed, kind.target, side, skin, AIM)
-      aimToWorld(other, out)
+      landingOn(me.skeleton, me.root.rotation.y, hand, at, target, kind, false, out)
       if (defence === 'dodge') dodged = Float64Array.from(out)
       return true
     }
@@ -988,7 +1294,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const aimed = pure.interaction.strikeKindOf(id)?.target ?? 'face'
     const target = aimed !== 'chest' && avatar && pure.interaction.strikeTrunkHeightOf(avatar.skeleton, pure.interaction.bodyShellOf(other.skeleton), aimed) !== null ? 'chest' : aimed
     npc.hurt = { t: 0, place: hurtPlaceOf(other.skeleton, target), count: temperament === 'untrained' ? 2 : 1, backed: false }
-    npc.armSolved = null
+    npc.hand.reset()
     npc.after = null
   }
   /** What a body does once it dodged or blocked: a fighter counters, the others step back. */
@@ -1005,15 +1311,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const answerBlow = (other: Other, npc: Npc, id: string, toContact: number, reached: boolean): void => {
     const player = playerPlace()
     const news: BlowNews = { attack: id, toContact, armed: npc.armed > 0.85, sees: sees(other.place.yaw + npc.head.yaw * DEG, bearingTo(other.place, player)), inReach: reached }
-    const defence = defenceOf(npc.casting, news)
+    // a body throwing its own blow is committed to it: it takes the player's
+    const defence = npc.attack ? 'receive' : defenceOf(npc.casting, news)
     npc.outcome = null
     const action = ASSISTED_ACTIONS.find((entry) => entry.id === id)
     const me = playerBody()
     if (defence === 'receive' || !action || !me) return
     const skill = skillOf(npc.casting.temperament)
-    // the counter's staging is asked for with it, so it is there when the answer is over
-    const counterAction = ASSISTED_ACTIONS.find((entry) => entry.id === counterOf(defence))
-    if (npc.casting.temperament === 'fighter' && counterAction) stagingOf(counterAction, [[other.body, other.skeleton], me], 'receive', skill).ask(() => undefined)
     const staging = stagingOf(action, [me, [other.body, other.skeleton]], defence, skill)
     if (!staging.staged) {
       staging.ask(() => undefined)
@@ -1048,6 +1352,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (shortOf(id, other, false) > FIST_TOLERANCE) return
     hits++
     lastHit = nameOf(other.body)
+    // the raised guard covered the line: the fist stopped on it (`strikeAimOf` aimed there), the body answers as after a block
+    if (other.npc && guardCovers(other, id)) {
+      blocked++
+      guardStops++
+      answeredBlow(other.npc, 'block')
+      return
+    }
     const answered = reactions.get(other)
     if (answered?.defence && other.npc) {
       if (answered.defence === 'block') blocked++
@@ -1079,7 +1390,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const prewarmKeys = new Set<string>()
   /**
    * Asks, off the frame, every staging the player's strikes 1 to 5 can need on `other` in its temperament's responses, with the player's body as the attacker: the blow taken (at the
-   * bench's skill: `hit`), the defences it can answer with (a defensive body blocks; a fighter dodges and blocks, its style first) at its own skill, and the counters of a fighter.
+   * bench's skill: `hit`) and the defences it can answer with (a defensive body blocks; a fighter dodges and blocks, its style first) at its own skill. Its own blows (the counters, the
+   * blows it throws first) need no staging: they are its fighting layer, aimed.
    * Without them the first strike on each body would find no staging in the cache (`answerBlow`, `hit`) and be answered by nothing.
    */
   const prewarmOf = (other: Other): void => {
@@ -1100,12 +1412,17 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       ask(stagingOf(action, [me, them]))
       for (const defence of defences) ask(stagingOf(action, [me, them], defence, skill))
     }
-    if (temperament === 'fighter') {
-      for (const attack of [counterOf('dodge'), counterOf('block')]) {
-        const action = ASSISTED_ACTIONS.find((entry) => entry.id === attack)
-        if (action) ask(stagingOf(action, [them, me], 'receive', skill))
-      }
-    }
+    if (temperament !== 'untrained') prepareOwn(other, npc)
+  }
+  /**
+   * The clips of a body's own blows (its fighting layer: compiled one a frame once the mode is laid, `step`) and the steps it steps in with: a body that strikes never waits for them at its first
+   * blow. They are not the mode's building (`ready` does not wait on them): a blow thrown before its clip is compiled compiles it then.
+   */
+  const prepareOwn = (other: Other, npc: Npc): void => {
+    for (const id of [`step:${Math.round(STEP_IN * 50)}`, `step:${Math.round(STEP_IN * 100)}`] as const) npc.clips.want(id)
+    // and the steps back it keeps its range with (`rangeStepOf`)
+    if (npc.casting.temperament === 'fighter') for (const cm of RANGE_STEPS) npc.clips.want(`step:${-cm}`)
+    fightOf(other, npc)
   }
   /** One body of the others a frame: the mode is laid first, its stagings follow, and `ready()` waits for them. */
   const prewarm = (): void => {
@@ -1359,6 +1676,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     let budget = CLIP_SAMPLES_A_FRAME
     for (const other of others) while (budget > 0 && other.npc?.clips.work()) budget--
     for (const walker of pair?.walkers ?? []) while (budget > 0 && walker.clips.work()) budget--
+    // the clips of the bodies' own blows, one a frame once the mode is laid
+    if (queue.length === 0) others.some((other) => other.npc?.fight?.prepare() === true)
     if (running) stepAction(running, dt)
     // every body not in an action starts the frame at rest, then the track it plays (a blow taken or answered) over it, then its own layers
     for (const other of others) {
@@ -1381,12 +1700,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         : pending
           ? `${text.preparing}: ${pending.action.name[locale]}`
           : avatar && avatar.fight.state !== 'off'
-            ? `${ASSISTED_ACTIONS.find((action) => action.id === avatar!.fight.strike)?.name[locale] ?? ''}${lastHit && reactions.size > 0 ? ` — ${text.hit}: ${lastHit}` : ''}${clock - counterAt < 2 ? ` — ${counterBy}: ${text.counter}` : ''} · ${hintOf()}`
+            ? `${ASSISTED_ACTIONS.find((action) => action.id === avatar!.fight.strike)?.name[locale] ?? ''}${lastHit && reactions.size > 0 ? ` — ${text.hit}: ${lastHit}` : ''}${clock - counterAt < 2 ? ` — ${counterBy}: ${counterKind === 'counter' ? text.counter : text.lead}` : ''} · ${hintOf()}`
             : facing && !running
               ? `${nameOf(facing.body)} — ${ASSISTED_ACTIONS.slice(FIGHT_STRIKES.length, 8).map((action, i) => `${FIGHT_STRIKES.length + 1 + i} ${action.name[locale]}`).join(' · ')} · ${hintOf()}`
               : running
                 ? `${running.action.name[locale]} (${running.theyAct ? text.theyAct : text.iAct})`
                 : hintOf()
+    // the blows the player took (they will be its damage), and the ones its guard stopped
+    if (queue.length === 0 && (taken > 0 || guarded > 0)) status += ` · ${text.taken}: ${taken}${guarded > 0 ? ` (${text.blocked}: ${guarded})` : ''}`
     settle()
   }
 
@@ -1423,7 +1744,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     },
     get fight() {
       const fight = avatar?.fight
-      return { state: fight?.state ?? 'off', strike: fight?.strike ?? null, started: fight?.started ?? 0, contacts: fight?.contacts ?? 0, hits, reacting: [...reactions.keys()].map((other) => other.body.id), landed, blocked, dodged, counters, counterHits }
+      return { state: fight?.state ?? 'off', strike: fight?.strike ?? null, started: fight?.started ?? 0, contacts: fight?.contacts ?? 0, hits, reacting: [...reactions.keys()].map((other) => other.body.id), landed, blocked, guardStops, dodged, counters, counterHits, attacks, taken, guarded, missed }
     },
     get action() {
       return running ? { id: running.action.id, other: running.other.body.id, theyAct: running.theyAct, phase: running.at.phase, local: running.at.local } : null
@@ -1438,7 +1759,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const other = others.find((entry) => entry.body.id === id)
       const npc = other?.npc
       if (!other || !npc) return null
-      const state = npc.hurt ? 'hurt' : npc.back ? 'backing' : npc.turn ? 'turning' : reactions.has(other) ? 'reacting' : npc.armed > 0.85 ? 'guard' : npc.wary > 0 ? 'wary' : 'idle'
+      const state = npc.hurt ? 'hurt' : npc.attack ? 'striking' : npc.advance ? 'stepping' : npc.back ? 'backing' : npc.turn ? 'turning' : reactions.has(other) ? 'reacting' : npc.armed > 0.85 ? 'guard' : npc.wary > 0 ? 'wary' : 'idle'
       return {
         temperament: npc.casting.temperament,
         style: npc.casting.style,
@@ -1454,12 +1775,18 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         handError: npc.handError,
         hurt: npc.hurt?.place ?? null,
         skeleton: other.skeleton,
+        striking: npc.attack ? { id: npc.attack.id, kind: npc.attack.kind, hand: npc.attack.hand, shortBy: npc.attack.shortBy } : null,
+        lastBlow: npc.lastBlow,
+        lead: npc.lead,
+        leadWait: npc.leadWait,
+        range: npc.fight?.fistOf('jab') && avatar ? { distance: distanceOf(other), punching: punchingOf(other, npc) } : null,
       }
     },
     cast(id, temperament, style) {
       const npc = others.find((other) => other.body.id === id)?.npc
       if (!npc) return false
-      npc.casting = { temperament, style: style ?? npc.casting.style }
+      npc.casting = { ...npc.casting, temperament, style: style ?? npc.casting.style }
+      npc.guard = null
       queue.push(() => prewarmOf(others.find((other) => other.npc === npc)!))
       return true
     },

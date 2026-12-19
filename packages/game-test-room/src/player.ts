@@ -144,6 +144,13 @@ export interface Player {
   look(position: Vec3, target: Vec3): void
   /** Camera kick in degrees. */
   kick(pitchDeg: number, yawDeg: number): void
+  /**
+   * Jolts the view (the head snapped by a blow): `pitch`, `yaw` and `roll` radians, reached in `JOLT_RISE` s and all of it back over `seconds` (the aim, the yaw and the pitch the player set do not move:
+   * only the eye's turn). A jolt over one playing takes its place.
+   */
+  jolt(pitch: number, yaw: number, roll: number, seconds: number): void
+  /** The jolt's turn of the view now (radians), or zeros. */
+  readonly jolted: { readonly pitch: number; readonly yaw: number; readonly roll: number }
   /** Turns the view by radians that do not come back on their own (a tired arm's sway: the next step turns it back). */
   turnBy(pitch: number, yaw: number): void
   /** Move the player by a world offset on the floor plane, stopped by the colliders and the arena limit (scripted walks). */
@@ -209,6 +216,10 @@ const LYING_PITCH_FACE_DOWN = -1.05
 const STUN_PITCH = 0.05
 const STUN_ROLL = 0.08
 const STUN_FULL = 2
+/** Seconds a jolt of the view takes to snap the head over (`Player.jolt`; declared: a blow's snap is a few hundredths of a second). */
+export const JOLT_RISE = 0.04
+/** How far a blow on the player snaps the view (degrees, a touch to a full blow: `RoomBodyHit.strength`) and the seconds it takes to come back (`TestRoom.strikePlayer`; declared). */
+export const BLOW_JOLT = { minDeg: 3, maxDeg: 6, seconds: 0.25 } as const
 
 /**
  * First-person controller: WASD, Shift, Space, mouse look with pointer lock, and a drag-to-look fallback for pages where the lock is not
@@ -254,6 +265,17 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     crouchPress = null
   }
   const euler = new THREE.Euler(0, 0, 0, 'YXZ')
+  /** The jolt playing: its full turn, its clock and its way back (`jolt`). */
+  const jolt = { pitch: 0, yaw: 0, roll: 0, t: 0, seconds: 0 }
+  const jolted = { pitch: 0, yaw: 0, roll: 0 }
+  const joltShare = (): number => {
+    if (jolt.seconds <= 0) return 0
+    const ease = (x: number): number => {
+      const c = Math.min(1, Math.max(0, x))
+      return c * c * (3 - 2 * c)
+    }
+    return jolt.t < JOLT_RISE ? ease(jolt.t / JOLT_RISE) : 1 - ease((jolt.t - JOLT_RISE) / jolt.seconds)
+  }
   const lent: Array<() => BodyId | null> = []
   const ownBodies = (): readonly BodyId[] => {
     const own: BodyId[] = []
@@ -285,7 +307,11 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     const sway = Math.min(1, stunLeft / STUN_FULL)
     const swayPitch = STUN_PITCH * sway * Math.sin(stunPhase * 1.3)
     const swayRoll = STUN_ROLL * sway * Math.sin(stunPhase * 0.9 + 1)
-    euler.set(pitch - nod * (1 - fallen) + ((knockedForward ? LYING_PITCH_FACE_DOWN : LYING_PITCH) - pitch) * fallen + swayPitch, yaw, LYING_ROLL * rollSide * fallen + swayRoll, 'YXZ')
+    const share = joltShare()
+    jolted.pitch = jolt.pitch * share
+    jolted.yaw = jolt.yaw * share
+    jolted.roll = jolt.roll * share
+    euler.set(pitch - nod * (1 - fallen) + ((knockedForward ? LYING_PITCH_FACE_DOWN : LYING_PITCH) - pitch) * fallen + swayPitch + jolted.pitch, yaw + jolted.yaw, LYING_ROLL * rollSide * fallen + swayRoll + jolted.roll, 'YXZ')
     cam.quaternion.setFromEuler(euler)
     const standing = eye - CROUCH_DROP * crouch - squatShoulder(squatNow, squatMove)[0] - bend + riseNow
     const posY = locomotion.flying ? locomotion.drawnFeet + standing : locomotion.drawnFeet + standing + (LYING_EYE - standing) * fallen
@@ -605,6 +631,10 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     },
     update(dt) {
       returnRecoil(dt)
+      if (jolt.seconds > 0) {
+        jolt.t += dt
+        if (jolt.t >= JOLT_RISE + jolt.seconds) jolt.seconds = 0
+      }
       if (stunLeft > 0) {
         stunLeft = Math.max(0, stunLeft - dt)
         stunPhase += dt * 2.4
@@ -666,6 +696,17 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       nod = radians
       // turned between the room's steps, right before the held thing is placed against the view: the body's eyes go back at once
       applyMoved()
+    },
+    jolt(p, y, r, seconds) {
+      jolt.pitch = p
+      jolt.yaw = y
+      jolt.roll = r
+      jolt.t = 0
+      jolt.seconds = Math.max(1e-3, seconds)
+      applyMoved()
+    },
+    get jolted() {
+      return jolted
     },
     kick(pitchDeg, yawDeg) {
       const before = pitch
