@@ -5033,6 +5033,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
     push: { begin: () => push.begin(), end: () => push.end(), setWalk: (walk) => push.setWalk(walk), get state() { return push.state } },
     setCameraMode,
+    setThirdPerson(next) {
+      Object.assign(third, next)
+    },
+    get thirdPerson() {
+      return third
+    },
     get cameraMode() {
       return cameraMode
     },

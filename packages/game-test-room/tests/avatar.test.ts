@@ -57,6 +57,29 @@ describe('thirdPersonPose (the team game shoulder camera)', () => {
   it('crouching lowers the pivot to 1.4 m', () => {
     expect(thirdPersonPose({ x: 0, z: 0, feet: 0, yaw: 0, pitch: 0, crouch: true }, THIRD_PERSON_DEFAULTS, free).pivot[1]).toBeCloseTo(1.4)
   })
+  it('a page can keep the pivot where it was when the body crouches', () => {
+    const standing = thirdPersonPose({ x: 0, z: 0, feet: 0, yaw: 0, pitch: 0, crouch: false }, { ...THIRD_PERSON_DEFAULTS, crouchUp: THIRD_PERSON_DEFAULTS.up }, free)
+    const crouched = thirdPersonPose({ x: 0, z: 0, feet: 0, yaw: 0, pitch: 0, crouch: true }, { ...THIRD_PERSON_DEFAULTS, crouchUp: THIRD_PERSON_DEFAULTS.up }, free)
+    expect(crouched.pivot[1]).toBeCloseTo(standing.pivot[1])
+    // the room takes it: crouched in third person, the camera is drawn from where it stood
+    const drawnY = (): number => {
+      const back = r2.applyCamera()
+      const y = r2.camera.position.y
+      back()
+      return y
+    }
+    const r2 = room()
+    r2.setThirdPerson({ crouchUp: THIRD_PERSON_DEFAULTS.up })
+    r2.setAvatar(fakeAvatar())
+    r2.setCameraMode('third')
+    for (let i = 0; i < 30; i++) r2.update(1 / 60)
+    const before = drawnY()
+    key('KeyC')
+    for (let i = 0; i < 30; i++) r2.update(1 / 60)
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyC' }))
+    expect(drawnY()).toBeCloseTo(before, 2)
+    expect(before).toBeGreaterThan(1.9)
+  })
   it('a wall pulls the camera in 0.3 m short, never closer than 0.2 m', () => {
     const wall = (distance: number) => () => distance
     const input = { x: 0, z: 0, feet: 0, yaw: 0, pitch: 0, crouch: false }

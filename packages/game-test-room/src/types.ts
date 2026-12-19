@@ -779,6 +779,10 @@ export interface TestRoom {
   body(): BodyVitalsState
   /** `first` (the camera is the eye) or `third` (over the shoulder). V toggles it when a body is set. Logged as a `camera` action. */
   setCameraMode(mode: CameraMode): void
+  /** Changes the over-the-shoulder view from now on (`TestRoomOptions.thirdPerson`): a page that keeps the camera's height when the body crouches sets `crouchUp` to `up`. */
+  setThirdPerson(options: ThirdPersonOptions): void
+  /** The over-the-shoulder view as it is now (`setThirdPerson`). */
+  readonly thirdPerson: Readonly<Required<ThirdPersonOptions>>
   readonly cameraMode: CameraMode
   /** Room counters and the active module's metrics, read now. */
   /**
