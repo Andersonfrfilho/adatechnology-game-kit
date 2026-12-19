@@ -42,8 +42,11 @@ export const probeOf = (m: BodyMeasures): GuardProbe => {
   }
 }
 
+const bodiesOfStature = function* (stature: number): Generator<BodyMeasures> {
+  for (const sex of SEXES) for (const group of AGE_GROUPS) for (const build of BUILDS) for (const muscularity of MUSCULARITIES) yield bodyMeasuresOf({ stature, sex, age: group.years, build, muscularity })
+}
 const allBodies = function* (): Generator<BodyMeasures> {
-  for (const stature of sweepStatures()) for (const sex of SEXES) for (const group of AGE_GROUPS) for (const build of BUILDS) for (const muscularity of MUSCULARITIES) yield bodyMeasuresOf({ stature, sex, age: group.years, build, muscularity })
+  for (const stature of sweepStatures()) yield* bodiesOfStature(stature)
 }
 
 const crosses = (m: BodyMeasures): Cross[] => {
@@ -54,15 +57,21 @@ const crosses = (m: BodyMeasures): Cross[] => {
 vi.setConfig({ testTimeout: 60_000 })
 
 describe('body sections (spec 027 Fase 0)', () => {
-  it('passes every anatomical rule on every body the catalogue can ask for', () => {
+  // one test per stature, then the count over all of them (the whole sweep in one test held the worker near the 60 s vitest gives its own RPC on CI)
+  describe('passes every anatomical rule on every body the catalogue can ask for', () => {
     let bodies = 0
-    const failed: string[] = []
-    for (const m of allBodies()) {
-      bodies++
-      for (const rule of guardFailures(probeOf(m))) failed.push(`${m.sex} H${m.stature} age${m.age} b${m.build} ${m.muscularity}: ${rule}`)
-    }
-    expect(bodies).toBeGreaterThan(2000)
-    expect(failed.slice(0, 10)).toEqual([])
+    it.each(sweepStatures())('at %s m', (stature) => {
+      const failed: string[] = []
+      for (const m of bodiesOfStature(stature)) {
+        bodies++
+        for (const rule of guardFailures(probeOf(m))) failed.push(`${m.sex} H${m.stature} age${m.age} b${m.build} ${m.muscularity}: ${rule}`)
+      }
+      expect(failed.slice(0, 10)).toEqual([])
+    })
+
+    it('over more than 2000 bodies', () => {
+      expect(bodies).toBeGreaterThan(2000)
+    })
   })
 
   it('stacks the torso levels upward and keeps every measure positive', () => {

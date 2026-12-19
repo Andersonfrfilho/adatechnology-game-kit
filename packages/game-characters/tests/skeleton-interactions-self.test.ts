@@ -23,17 +23,18 @@ const BODIES = [
 ]
 
 describe('an arm stays out of its own trunk in every interaction', () => {
-  it.each(interaction.BODY_INTERACTIONS.map((entry) => [entry.id, entry] as const))('"%s": no arm skin inside the own trunk, any body, any frame', (_id, entry) => {
-    // each body against the middle one (the partner's width is not the question), in the role of the first and the second
-    const failures = []
-    for (const body of BODIES) {
+  // one test per interaction and body (every body in one test held the worker near the 60 s vitest gives its own RPC on CI)
+  describe.each(interaction.BODY_INTERACTIONS.map((entry) => [entry.id, entry] as const))('"%s": no arm skin inside the own trunk, any body, any frame', (_id, entry) => {
+    it.each(BODIES.map((body) => [body.id, body] as const))('%s', (_body, body) => {
+      // each body against the middle one (the partner's width is not the question), in the role of the first and the second
+      const failures = []
       for (const [a, b] of [[body, BODIES[1]!], [BODIES[1]!, body]] as const) {
         const staged = interaction.stageInteraction(entry, [a.skeleton, b.skeleton])
         const found: pure.interaction.InteractionFailure[] = []
         interaction.checkStaged(staged, [a.id, b.id], found)
         failures.push(...found.filter((f) => f.check === 'self'))
       }
-    }
-    expect(failures.length, failures.slice(0, 10).map(interaction.failureLine).join('\n')).toBe(0)
-  }, 300_000)
+      expect(failures.length, failures.slice(0, 10).map(interaction.failureLine).join('\n')).toBe(0)
+    }, 300_000)
+  })
 })
