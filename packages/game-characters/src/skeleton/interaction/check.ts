@@ -393,18 +393,25 @@ export function checkInteraction(interaction: BodyInteraction, bodies: readonly 
   for (const a of bodies) {
     for (const b of bodies) {
       pairs++
-      // a pair whose kinds do not take part is refused before any staging (a zombie does not shake hands)
-      if (refusalOf(interaction, [a.kind ?? 'mannequin', b.kind ?? 'mannequin']) !== null) {
-        refused++
-        onPair?.(pairs, total)
-        continue
-      }
-      const staged = stageInteraction(interaction, [a.skeleton, b.skeleton])
-      frames += checkStaged(staged, [a.id, b.id], failures)
+      const read = checkPair(interaction, a, b, failures)
+      if (read === null) refused++
+      else frames += read
       onPair?.(pairs, total)
     }
   }
   return { interaction: interaction.id, pairs, frames, refused, failures }
+}
+
+/**
+ * Checks `interaction` on one ordered pair (`a` in the first role, `b` in the second), the step `checkInteraction` takes for each pair: appends its failures to `failures` and
+ * returns the frames read, or null when the pair's kinds do not take part (refused by `refusalOf`, never staged). A caller that cannot run every pair at once (a test that must
+ * give the event loop back between pairs) checks them one by one through this, with the same result.
+ */
+export function checkPair(interaction: BodyInteraction, a: CheckBody, b: CheckBody, failures: InteractionFailure[]): number | null {
+  // a pair whose kinds do not take part is refused before any staging (a zombie does not shake hands)
+  if (refusalOf(interaction, [a.kind ?? 'mannequin', b.kind ?? 'mannequin']) !== null) return null
+  const staged = stageInteraction(interaction, [a.skeleton, b.skeleton])
+  return checkStaged(staged, [a.id, b.id], failures)
 }
 
 /** One line per failure: interaction, pair, check, frame, body, joint, value and limit. */

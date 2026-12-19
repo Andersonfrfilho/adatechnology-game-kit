@@ -13,6 +13,12 @@ const stubRenderer = (): THREE.WebGLRenderer => {
   return { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
 }
 
+/**
+ * Gives the event loop back between the steps of a long walk through the area: each walk below is one room whose state carries from step to step, so it stays one test, and
+ * held the worker past the 60 s vitest gives its own RPC on CI ("Timeout calling onTaskUpdate") when it never yielded.
+ */
+const yieldToLoop = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
 /** The mannequin area (spec 027 T1.3c): the row of the extremes and the stage that plays every demo sequence. */
 describe('mannequin area', () => {
   it('loads, lays the row and plays every sequence', async () => {
@@ -27,6 +33,7 @@ describe('mannequin area', () => {
     expect(module.row).toHaveLength(MANNEQUIN_ROW.length)
     expect(module.stage).not.toBeNull()
     for (const id of module.sequenceIds) {
+      await yieldToLoop()
       module.select(id)
       // a ground clip's keys are solved off the frame (one body per macrotask here, with no coordinator): the bodies play it once they are back
       await module.ready()
@@ -38,7 +45,7 @@ describe('mannequin area', () => {
     // the same solves the area always made (a belly crawl is 15 to 20 s a body in Node), now off the frame: awaited, so the time counts (a synchronous test was never timed out)
   }, 900_000)
 
-  it('swaps the row for each group of bodies and back, keeping the stage and leaking nothing', () => {
+  it('swaps the row for each group of bodies and back, keeping the stage and leaking nothing', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false })
@@ -48,6 +55,7 @@ describe('mannequin area', () => {
     const scene = module.stage!.root.parent!
     const before = scene.children.length
     for (const group of [...MANNEQUIN_BODY_GROUPS, 'current' as const]) {
+      await yieldToLoop()
       module.setGroup(group)
       for (let i = 0; i < 5; i++) room.update(1 / 60)
       expect(module.bodyGroup).toBe(group)
@@ -127,6 +135,7 @@ describe('mannequin area', () => {
     expect(module.stage!.root.visible).toBe(false)
     const withPair = sceneChildren()
     for (const id of module.interactionIds) {
+      await yieldToLoop()
       module.selectInteraction(id)
       await module.ready()
       for (let i = 0; i < 5; i++) room.update(1 / 60)
