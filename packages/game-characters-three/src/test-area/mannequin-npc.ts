@@ -13,7 +13,7 @@ const DEG = Math.PI / 180
 
 /**
  * What a body does when it is struck at (declared: the owner's cast):
- * - `fighter`: trained; keeps its guard up before the player squares up, dodges or blocks the blow and counters;
+ * - `fighter`: trained; puts its guard up when the player near it fights (a blow thrown, the guard held after), dodges or blocks the blow and counters;
  * - `defensive`: blocks when it has the guard up, then steps back;
  * - `untrained`: takes the blow, puts a hand where it hurts, backs away and stays wary.
  */
@@ -125,7 +125,7 @@ export const sees = (headYaw: number, bearing: number): boolean => Math.abs(yawD
 export const UNARMED_EXTRA = 0.15
 /** The guard comes up in this long when the body expects a blow (seconds to 95 %, declared: a hand covers 0.3 m in a quarter of a second). */
 export const GUARD_UP = 0.25
-/** A body expects a blow, and holds its guard up, when the player is within this of it (metres) and in front of it (fighters when the player faces them, the others when the player is in guard). */
+/** A body expects a blow, and holds its guard up, when the player is within this of it (metres), seen, and in guard (a blow thrown or the guard held after it): walking up to it is no blow. */
 export const GUARD_DISTANCE: Readonly<Record<Temperament, number>> = { fighter: 2.2, defensive: 1.6, untrained: 0 }
 
 export type Defence = 'dodge' | 'block' | 'receive'

@@ -161,6 +161,11 @@ export interface RoomAvatar {
    * never goes where the body would show its inside. The room keeps `player.pitch` within it (a seat's own limits still rule while seated). Left out, the room's default (about 86 degrees each way).
    */
   pitchRange?(): { readonly down: number; readonly up: number }
+  /**
+   * True when this body draws its own arms in the first-person view (its arms are seen from its eyes and play its blows): the room then never draws the page's first-person arms
+   * (`RoomOptions.firstPersonArms`) while it is worn, so no second pair of arms plays a blow over the body's. Left out, the page's arms are the ones of the view.
+   */
+  readonly ownArms?: boolean
   /** Hides the head and neck from `camera` while the view is `first` (shadows, mirrors and other cameras keep seeing them). */
   setView?(mode: CameraMode, camera: THREE_NS.Object3D | null, options?: { readonly arms?: boolean }): void
   /**

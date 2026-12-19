@@ -103,7 +103,7 @@ describe('the mannequin as the room body from the start, on this page', () => {
     expect(play.others.filter((other) => !other.pair)).toHaveLength(4)
   })
 
-  it('swaps to the old body and back (the bench button and the numpad 0 key), off by default', async () => {
+  it('swaps to the old body and back (the bench button and the 0 key of the numpad), off by default', async () => {
     const { module, room, play, old, frames, settle } = open()
     frames(2)
     await settle()
@@ -124,18 +124,34 @@ describe('the mannequin as the room body from the start, on this page', () => {
     expect(room.avatar).toBe(play.avatar)
   })
 
-  it('keeps the room digit keys for its tool bar: the digit row does not throw a strike, the numpad does', async () => {
-    const { room, play, frames, settle } = open()
+  it('the digit row throws the strikes (the numpad too) and 0 swaps the body; with the old body the digits are the room tool bar again', async () => {
+    const { module, room, play, frames, settle } = open()
     frames(2)
     await settle()
     const at = room.playerPosition
     room.look([at[0], 1.6, at[2]], [at[0], 1.6, at[2] + 5])
     frames(2)
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1' }))
-    expect(play.fight.started).toBe(0)
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Numpad1' }))
+    const press = (code: string): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', { code, cancelable: true })
+      window.dispatchEvent(event)
+      return event
+    }
+    // the room never sees the digit: it is the strike, not the tool of that slot
+    expect(press('Digit1').defaultPrevented).toBe(true)
     expect(play.fight.started).toBe(1)
-    expect(play.status).toContain('Num 1-5')
+    frames(90)
+    press('Numpad2')
+    expect(play.fight.started).toBe(2)
+    expect(play.status).toContain('1-5')
+    expect(play.status).not.toContain('Num')
+    frames(200)
+    expect(press('Digit0').defaultPrevented).toBe(true)
+    expect(module.oldBody).toBe(true)
+    expect(play.active).toBe(false)
+    // the old body: the digit is the room's again
+    expect(press('Digit1').defaultPrevented).toBe(false)
+    press('Digit0')
+    expect(module.oldBody).toBe(false)
   })
 })
 

@@ -1536,13 +1536,16 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
 
   const thirdActive = (): boolean => cameraMode === 'third' && avatar !== null
-  const firstPersonArms = options.firstPersonArms ?? null
-  if (firstPersonArms) {
-    firstPersonArms.root.visible = cameraMode === 'first'
-    scene.add(firstPersonArms.root)
+  const pageArms = options.firstPersonArms ?? null
+  if (pageArms) {
+    pageArms.root.visible = cameraMode === 'first'
+    scene.add(pageArms.root)
   }
+  // the page's first-person arms, unless the body worn draws its own arms in that view (`RoomAvatar.ownArms`): then the old arms are never drawn, nor play a blow over the body's
+  let firstPersonArms = pageArms
   const syncAvatarVisible = (): void => {
-    if (firstPersonArms) firstPersonArms.root.visible = cameraMode === 'first'
+    firstPersonArms = avatar?.ownArms ? null : pageArms
+    if (pageArms) pageArms.root.visible = firstPersonArms !== null && cameraMode === 'first'
     if (!avatar) return
     // one body for both views: in first person the camera sits at its eyes and only the head (and the arms, when the view draws arms of its own) is kept out of that camera
     avatar.root.visible = cameraMode === 'third' || (!!avatar.eye && !eyeInBody())
@@ -1591,6 +1594,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     player.setPitchRange(next?.pitchRange?.() ?? null)
     feetPrev = null
     wornOutfit.redress()
+    if (!avatar) syncAvatarVisible()
     if (avatar) {
       // the weapon's contact and laser rays leave from the eye, inside the body: they must not stop at the chest
       avatar.root.userData.viewmodel = true

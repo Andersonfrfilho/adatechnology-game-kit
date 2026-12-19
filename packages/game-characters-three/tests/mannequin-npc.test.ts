@@ -291,7 +291,17 @@ describe('the bodies standing about, as people', () => {
       const a = body.yaw + bearing
       room.look([body.x + Math.sin(a) * distance, 1.6, body.z + Math.cos(a) * distance], [body.x, 1.4, body.z])
     }
-    return { room, play, frames, settle, bodyOf, standAt }
+    /** The player squares up to the body: a jab thrown in the air out of its reach (the player then holds the guard, `GUARD_HOLD`), then `distance` metres in front of it, a second on. */
+    const squareUp = (id: string, distance: number): void => {
+      standAt(id, 3.2, 0)
+      frames(2)
+      expect(play.act('jab')).toBe(true)
+      frames(45)
+      standAt(id, distance, 0)
+      frames(60)
+      expect(play.fight.state).not.toBe('off')
+    }
+    return { room, play, frames, settle, bodyOf, standAt, squareUp }
   }
   /** The world position of the ankles of a body as drawn now: its shown pose posed, then carried to its place and yaw. */
   const anklesOf = (play: ReturnType<typeof open>['play'], id: string): [number, number, number][] => {
@@ -428,7 +438,7 @@ describe('the bodies standing about, as people', () => {
   }, 120000)
 
   it('a fighter in reach and facing the player answers the blow and counters it; a body facing away is hit; none walks toward the player', async () => {
-    const { play, frames, settle, bodyOf, standAt, room } = open()
+    const { play, frames, settle, bodyOf, standAt, squareUp, room } = open()
     play.enter()
     await settle()
     const id = 'average_f'
@@ -443,9 +453,13 @@ describe('the bodies standing about, as people', () => {
     await play.ready()
     frames(200)
     expect(play.fight.hits).toBe(1)
-    // a fighter squared up to with the guard up: it sees the player and has its hands up
+    // only walking up to it and facing it, no blow thrown for a while: its hands stay down (a body near the player is not a blow coming)
     standAt(id, distance, 0)
-    frames(120)
+    frames(300)
+    expect(play.fight.state).toBe('off')
+    expect(play.npcOf(id)!.armed).toBeLessThan(0.1)
+    // the player throws a jab in the air out of its reach and comes up in guard: it sees the player and has its hands up
+    squareUp(id, distance)
     expect(play.npcOf(id)!.armed).toBeGreaterThan(0.85)
     const at = { x: bodyOf(id).x, z: bodyOf(id).z, yaw: bodyOf(id).yaw }
     const before = { landed: play.fight.landed, hits: play.fight.hits, counters: play.fight.counters, dodged: play.fight.dodged }
@@ -476,14 +490,12 @@ describe('the bodies standing about, as people', () => {
     // as a blocker, against a hook
     expect(play.cast(id, 'fighter', 'block')).toBe(true)
     frames(240)
-    standAt(id, distance, 0)
-    frames(120)
+    squareUp(id, distance)
     expect(play.act('hook')).toBe(true)
     frames(5)
     await play.ready()
     frames(200)
-    standAt(id, distance, 0)
-    frames(120)
+    squareUp(id, distance)
     const counters = play.fight.counters
     const blocked = play.fight.blocked
     expect(play.act('hook')).toBe(true)

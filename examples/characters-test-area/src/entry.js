@@ -63,8 +63,8 @@ export function loadInto(room, options = {}) {
       playing = false
     },
   }
-  // on this page the room's body is the mannequin from the start (the old one only on the bench's button or Num 0, to compare): in the mannequin area with the bodies about and the pair,
-  // in the characters area alone. The room's digit keys keep its tool bar (1 hand, 2 kick, 3 shove, weapons); the mannequin's strikes and actions are on the numpad.
+  // on this page the room's body is the mannequin from the start (the old one only on the bench's button or the 0 key, to compare): in the mannequin area with the bodies about and the
+  // pair, in the characters area alone. The digit row throws the mannequin's strikes and actions (the numpad too); with the old body the digits are the room's tool bar again.
   const mannequin = createMannequinTestModule({ locale: lang, child: AGE_PRESETS.find((preset) => preset.id === 'child'), defaultBody: true, tools, playerAvatar, obstacles: { box: (THREE, { w, h, d }) => wallPiece(THREE, { w, h, thickness: d }).build(THREE) } })
   mannequin.bodyIn(characters)
   const report = room.loadModule(characters)

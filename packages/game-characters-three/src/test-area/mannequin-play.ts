@@ -71,7 +71,7 @@ export type MannequinPlayOptions = {
   readonly skeletonOf: (body: MannequinBody) => pure.Skeleton
   readonly animationOf: (skeleton: pure.Skeleton, id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
   readonly skill: () => pure.SkillLevel
-  /** Which keys throw the strikes and the staged actions: the digit row (default, the room's own tool keys give way while the mode is on) or the numpad (the room's tool bar keeps the digit row). */
+  /** Which keys throw the strikes and the staged actions: the digit row and the numpad (default, the room's own tool keys give way while the mode is on) or the numpad alone (the room's tool bar keeps the digit row). */
   readonly keys?: 'digits' | 'numpad'
 }
 
@@ -179,8 +179,6 @@ const PAIR_AHEAD = 6.5
 const BODY_RADIUS = 0.2
 /** A body standing about looks at the player within this distance (metres): the head first, the body when the head cannot follow (`mannequin-npc.ts`). */
 const NOTICE_DISTANCE = 4
-/** How far ahead of a body's front a player has to be, in the player's view, for a fighter to put its guard up (radians, as `HIT_ANGLE`). */
-const SQUARING_ANGLE = (35 * Math.PI) / 180
 /** The seconds after a blow a fighter that answered it counters, and after which a defensive body steps back. */
 const COUNTER_AFTER = 0.3
 const BACK_AFTER = 0.5
@@ -523,12 +521,14 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     npc[as] = { clip, start: other.place, t: 0, shoulder: yawDelta(other.place.yaw, bearingTo(other.place, player)) > 0 ? -1 : 1 }
     return true
   }
-  /** Whether the body has its guard up for the player: the player in guard near it, or (a fighter) the player squaring up to it, and the body seeing the player. */
-  const expectsBlow = (other: Other, npc: Npc, player: { x: number; z: number; yaw: number }, near: number, bearing: number): boolean => {
+  /**
+   * Whether the body has its guard up for the player: the player near it in guard (striking, or holding the guard after a blow) and the body seeing the player. Only walking up to it and
+   * facing it is no blow coming: the hands stay down until the player fights.
+   */
+  const expectsBlow = (other: Other, npc: Npc, near: number, bearing: number): boolean => {
     const distance = GUARD_DISTANCE[npc.casting.temperament]
     if (distance <= 0 || near > distance || !sees(other.place.yaw + npc.head.yaw * DEG, bearing)) return false
-    if (avatar && avatar.fight.state !== 'off') return true
-    return npc.casting.temperament === 'fighter' && Math.abs(yawDelta(player.yaw + Math.PI, bearingTo(player, other.place))) <= SQUARING_ANGLE
+    return avatar !== null && avatar.fight.state !== 'off'
   }
   /** The counter of a fighter that answered a blow: its own strike, played on the spot at the player. True when it is over (thrown or given up), false while the staging is not there. */
   const counter = (other: Other, npc: Npc, attack: string): boolean => {
@@ -592,7 +592,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       }
     }
     // the guard comes up when the body expects a blow, stays a while, goes down; half up while wary
-    if (expectsBlow(other, npc, player, near, bearing)) npc.armedUntil = Math.max(npc.armedUntil, clock + 1.5)
+    if (expectsBlow(other, npc, near, bearing)) npc.armedUntil = Math.max(npc.armedUntil, clock + 1.5)
     const level = clock < npc.armedUntil ? 1 : npc.wary > 0 ? WARY_LEVEL : 0
     npc.armed += (level - npc.armed) * (1 - Math.exp((-dt * 4.74) / GUARD_UP))
     if (npc.wary > 0 && !npc.hurt) npc.wary = Math.max(0, npc.wary - dt)
@@ -706,7 +706,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!active || event.ctrlKey || event.metaKey || event.altKey) return
     const target = event.target as { tagName?: string; isContentEditable?: boolean } | null
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName ?? ''))) return
-    const digit = (options.keys === 'numpad' ? /^Numpad([1-9])$/ : /^Digit([1-9])$/).exec(event.code)
+    const digit = (options.keys === 'numpad' ? /^Numpad([1-9])$/ : /^(?:Digit|Numpad)([1-9])$/).exec(event.code)
     if (!digit) return
     const n = Number(digit[1])
     // on the digit row the room's own digits pick the tool in hand: in play they are the actions (on the numpad they are not)

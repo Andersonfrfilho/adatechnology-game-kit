@@ -188,6 +188,8 @@ export type MannequinAvatar = {
   eye(out?: THREE_NS.Vector3): THREE_NS.Vector3
   setView(mode: 'first' | 'third', camera: THREE_NS.Object3D | null): void
   footfall(): 'left' | 'right' | null
+  /** Draws its own arms in the first-person view (`RoomAvatar.ownArms`): the room hides the page's first-person arms while it is worn. */
+  readonly ownArms: true
   /** The speeds the room walks the player at (`PLAYER_GAITS`, `RoomAvatar.gaits`): W walks, Shift runs, and what share of them it goes backwards and sideways. */
   gaits(): typeof PLAYER_GAITS
   /** How far the view may pitch with this body (`RoomAvatar.pitchRange`): its neck, head and eyes' range, so the first-person view never looks into the trunk. */
@@ -475,6 +477,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     mannequin,
     skeleton,
     gaits: () => PLAYER_GAITS,
+    // its own arms are seen from its eyes and throw its blows: the page's first-person arms stay hidden while it is worn
+    ownArms: true,
     pitchRange: () => pitchLimits,
     get air() {
       return air?.committed ? { clip: air.clip, phase: air.phase, time: air.clipTime } : null
