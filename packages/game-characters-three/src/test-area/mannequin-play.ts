@@ -15,6 +15,8 @@ import {
   AIM_COMMIT,
   BACK_AT,
   CORNERED_FOR,
+  ENGAGED_FOR,
+  PIVOT_ANGLES,
   LEAD_STRIKES,
   RANGE_STEPS,
   rangeStepOf,
@@ -40,6 +42,7 @@ import {
   leadWaitOf,
   lookWanted,
   newGaze,
+  pivotToward,
   sees,
   skillOf,
   stepGaze,
@@ -334,7 +337,7 @@ type Other = {
   readonly npc: Npc | null
 }
 /** A step clip playing: the clip, where the body stood when it began, and its clock. */
-type Run = { readonly clip: StepClip; readonly start: FloorPlace; t: number; /** The shoulder a body backing away looks over: +1 the left, -1 the right (away from the player). */ readonly shoulder: 1 | -1 }
+type Run = { readonly clip: StepClip; readonly start: FloorPlace; t: number; /** A fighter's pivot (not a step turn). */ readonly pivot: boolean; /** The shoulder a body backing away looks over: +1 the left, -1 the right (away from the player). */ readonly shoulder: 1 | -1 }
 /** Where a body stands: its feet, its turn (the room's `rotation.y`: the front is +z turned by it). */
 type Frame = { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number }
 /** A body a blow is thrown at: its skeleton as drawn, where it stands. */
@@ -372,6 +375,8 @@ type Npc = {
   /** The guard's weight, 0 to 1, and until when (seconds on the mode's clock) it is held up. */
   armed: number
   armedUntil: number
+  /** Until when (seconds on the mode's clock) the player's blow at it keeps it in the fight (`ENGAGED_FOR`): it faces the player by pivots, not by the slow turn. */
+  engagedUntil: number
   turn: Run | null
   /** The body has turned and its head is still off the front: it goes on turning until the head is near it. */
   catching: boolean
@@ -573,6 +578,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     head: { yaw: 0, pitch: 0 },
     armed: 0,
     armedUntil: 0,
+    engagedUntil: 0,
     turn: null,
     catching: false,
     back: null,
@@ -686,7 +692,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const clip = npc.clips.clip(id)
     if (!clip) return false
     const player = playerPlace()
-    npc[as] = { clip, start: other.place, t: 0, shoulder: yawDelta(other.place.yaw, bearingTo(other.place, player)) > 0 ? -1 : 1 }
+    npc[as] = { clip, start: other.place, t: 0, pivot: id.startsWith('pivot:'), shoulder: yawDelta(other.place.yaw, bearingTo(other.place, player)) > 0 ? -1 : 1 }
     return true
   }
   /**
@@ -972,6 +978,16 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (avatar) away(player.x, player.z)
     for (const body of [...others, ...(pair?.bodies ?? [])]) if (body !== other) away(body.place.x, body.place.z)
   }
+  /**
+   * Whether the body is in a fight and knows where the player is, so it faces the player by pivots: a blow of the player landed on it a moment ago, or the player struck at it while it saw the
+   * player (the head within `VIEW_CONE` of it), or it is hurt or fighting (its own blow thrown, its fighting layer on) and sees the player. A body whose fight is behind it does not turn to a player
+   * it cannot see until a blow lands; one that only has its guard up because the player fights near it is not in the fight (it turns as it did, the head first).
+   */
+  const engagedOf = (other: Other, npc: Npc, bearing: number): boolean => {
+    if (clock < npc.engagedUntil) return true
+    const fighting = npc.hurt !== null || npc.attack !== null || (npc.fight !== null && npc.fight.state !== 'off')
+    return fighting && sees(other.place.yaw + npc.head.yaw * DEG, bearing)
+  }
   /** One frame of a body standing about: where it looks, whether its body has to turn, its guard, its hurt, its own blows, what it does next. */
   const npcStep = (other: Other, npc: Npc, dt: number, player: { x: number; z: number; yaw: number }): void => {
     const near = Math.hypot(player.x - other.place.x, player.z - other.place.z)
@@ -984,7 +1000,16 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const glance = npc.back && glancingAt(npc.back.clip.plan, npc.back.t) ? npc.back.shoulder * GLANCE_YAW : null
     stepGaze(npc.gaze, glance !== null ? lookWanted(npc.range, glance, 0) : noticing ? lookWanted(npc.range, err, pitch) : { yaw: 0, pitch: 0 }, dt)
     // the body turns, by steps, only when the look is past what the head and the trunk reach, and stops when the head is back within its leftover of the front
-    if (noticing && !npc.turn && !npc.back && !npc.advance && !npc.hurt && !npc.attack && !reactions.has(other)) {
+    // in a fight it is the body that faces the player, at once (`pivotFor`: past 15 degrees, a pivot of a fighter on its lead foot, one after the other past 100), whatever the head can reach
+    // a slow turn that was on its way is let go at the yaw it has reached: the pivot goes on from there
+    if (npc.turn && !npc.turn.pivot && engagedOf(other, npc, bearing)) npc.turn = null
+    // (a blow taken plays its track over the trunk and the arms for a second or more: the legs are the pivot's, so a body that took it turns while it plays; one that answers it does not)
+    if (noticing && !npc.turn && !npc.back && !npc.advance && !npc.attack && !reactions.get(other)?.defence && engagedOf(other, npc, bearing)) {
+      const side = npc.casting.lead ?? 'L'
+      const angle = pivotToward(err, near, other.skeleton, side)
+      if (angle !== 0) startRun(other, npc, `pivot:${angle}:${side}`, 'turn')
+      npc.catching = false
+    } else if (noticing && !npc.turn && !npc.back && !npc.advance && !npc.hurt && !npc.attack && !reactions.has(other)) {
       const angle = turnFor(npc.range, err, npc.catching)
       npc.catching = angle !== 0
       if (angle !== 0) startRun(other, npc, `turn:${angle}`, 'turn')
@@ -1112,6 +1137,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         queue.push(() => void walkOf(other))
         // the step clips it will turn and back away with, solved a few samples a frame behind the mode's own building
         for (const id of ['turn:45', 'turn:-45', 'back:1', 'back:2'] as const) other.npc!.clips.want(id)
+        // and the pivots it faces the player with once it is in a fight
+        for (const degrees of PIVOT_ANGLES) for (const sign of [1, -1]) other.npc!.clips.want(`pivot:${sign * degrees}:${other.npc!.casting.lead ?? 'L'}`)
       })
     })
     const pairBodies = PAIR_IDS.map(gridBody).filter((body): body is MannequinBody => body !== undefined)
@@ -1449,6 +1476,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /** The blow `id` taken by `other` standing about: a fighter shakes it off with its guard up; the others hold the place hurt, back away, and stay wary. */
   const takenBlow = (other: Other, npc: Npc, id: string): void => {
+    npc.engagedUntil = clock + ENGAGED_FOR
     npc.outcome = 'receive'
     landed++
     const temperament = npc.casting.temperament
@@ -1468,6 +1496,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
    * place; the untrained back away two steps, the defensive one, a fighter keeps its ground with its guard up.
    */
   const takenBody = (other: Other, npc: Npc, place: pure.BodyBlowPlace): void => {
+    npc.engagedUntil = clock + ENGAGED_FOR
     npc.outcome = 'receive'
     landed++
     bodyLanded++
@@ -1651,6 +1680,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // the staging of the body in reach is asked for now, so it is there by the contact; the body answers the blow if it can (a blow to the body with its low guard)
     const other = targetOf(id)
     if (other) {
+      if (other.npc && sees(other.place.yaw + other.npc.head.yaw * DEG, bearingTo(other.place, playerPlace()))) other.npc.engagedUntil = clock + ENGAGED_FOR
       if (!body) stagingOfStrike(id, other)
       const reached = shortOf(id, other, true) <= FIST_TOLERANCE
       if (other.npc && body) answerLow(other, other.npc, id, toContact, reached, playerStrikes)
