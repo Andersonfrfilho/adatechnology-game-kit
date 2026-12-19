@@ -19,6 +19,9 @@ export interface RoomAvatarItemUse {
   readonly hand?: 'L'
 }
 
+/** The speeds a body walks, runs and walks crouched at, m/s (`RoomAvatar.gaits`). */
+export type RoomAvatarGaits = { readonly walk: number; readonly run: number; readonly crouchWalk: number }
+
 /** What the room tells the avatar every frame. */
 export interface RoomAvatarState {
   /** Ground speed of the player, m/s (from the movement of the feet, jumps ignored). */
@@ -135,6 +138,11 @@ export interface RoomAvatar {
    * before the blow lands (`strikeClips`); an avatar without `strike`, or one that answers null, gets the blow at the click.
    */
   strike?(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): number | null
+  /**
+   * The ground speeds this body's own gaits cover with the feet on the floor (m/s): the walk, the run (Shift) and the crouched walk. While the body is set, the player walks at
+   * them instead of the room's own, so the walk key walks and Shift runs. Left out (or null), the room's speeds.
+   */
+  gaits?(): RoomAvatarGaits | null
   /** The strike, impact and recover seconds of a strike clip, from its events: the room sends them with the tool's `motion`, so the tool strikes on the body's beat. */
   strikePhases?(clipId: string): BlowPhases | null
   /**

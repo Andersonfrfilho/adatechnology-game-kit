@@ -188,6 +188,39 @@ describe('the play mode on the mannequin area', () => {
     expect(module.row.filter((mannequin) => mannequin.root.visible)).toHaveLength(shown)
   })
 
+  it('W walks at the speed of the body own walk and plays the walk; Shift runs', async () => {
+    const { room, play, frames, settle } = open()
+    play.enter()
+    await settle()
+    // out of the way of the bodies about (they stand ahead): face the other way
+    const at = room.playerPosition
+    room.look([at[0], 1.6, at[2]], [at[0], 1.6, at[2] + 5])
+    frames(2)
+    const gaits = play.avatar!.gaits()
+    // a person's walk and run, not the room's 3.4 m/s jog
+    expect(gaits.walk).toBeGreaterThan(1)
+    expect(gaits.walk).toBeLessThan(1.6)
+    expect(gaits.run).toBeGreaterThan(gaits.walk * 2)
+    const press = (type: 'keydown' | 'keyup', code: string) => window.dispatchEvent(new KeyboardEvent(type, { code }))
+    const speedOver = (count: number): number => {
+      const [x0, , z0] = room.playerPosition
+      frames(count)
+      const [x1, , z1] = room.playerPosition
+      return Math.hypot(x1 - x0, z1 - z0) / (count / 60)
+    }
+    press('keydown', 'KeyW')
+    frames(30)
+    expect(speedOver(30)).toBeCloseTo(gaits.walk, 1)
+    expect(play.avatar!.locomotion.id).toBe('walk')
+    press('keydown', 'ShiftLeft')
+    frames(30)
+    expect(speedOver(30)).toBeGreaterThan(gaits.walk * 1.4)
+    expect(play.avatar!.locomotion.id).toBe('run')
+    press('keyup', 'ShiftLeft')
+    press('keyup', 'KeyW')
+    frames(2)
+  })
+
   it('a press with a body in front steps that body to its place, plays both roles and gives the player back; a second press is instant', async () => {
     const { room, play, frames, settle } = open()
     play.enter()

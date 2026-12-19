@@ -54,6 +54,8 @@ export interface PlayerOptions {
   limit: number
   start: Vec3
   hooks: PlayerHooks
+  /** The walk, run and crouched-walk speeds of the body the player wears (`RoomAvatar.gaits`), asked every step: null keeps the room's own. */
+  gaitsOf?: () => { readonly walk: number; readonly run: number; readonly crouchWalk: number } | null
   /** `KeyboardEvent.code`s that crouch (default `['KeyC']`): a tap stays crouched until the next tap, a longer press crouches while held. Ctrl is not one by default: Ctrl+W closes the tab and no page can stop it. */
   crouchKeys?: readonly string[]
   /** Height of the ground the player walks on (a crater, a heap). Default flat at 0. */
@@ -607,7 +609,8 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       const run = !crouched && !walkHeld && (keys.has('ShiftLeft') || keys.has('ShiftRight'))
       const jump = keys.has('Space')
       if ((walkX || walkZ || jump) && eye !== EYE) eye = EYE
-      locomotion.update(dt, { walkX, walkZ, speed: crouched ? CROUCH_WALK : run ? RUN : WALK, running: run, jump, walkHeld, crouched: isCrouched(), rise: 0 })
+      const gaits = o.gaitsOf?.() ?? null
+      locomotion.update(dt, { walkX, walkZ, speed: crouched ? (gaits?.crouchWalk ?? CROUCH_WALK) : run ? (gaits?.run ?? RUN) : (gaits?.walk ?? WALK), running: run, jump, walkHeld, crouched: isCrouched(), rise: 0 })
       apply()
     },
     setPose(position, yw, pt) {

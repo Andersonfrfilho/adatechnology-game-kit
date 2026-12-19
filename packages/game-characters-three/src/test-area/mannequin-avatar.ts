@@ -110,6 +110,8 @@ export type MannequinAvatar = {
   eye(out?: THREE_NS.Vector3): THREE_NS.Vector3
   setView(mode: 'first' | 'third', camera: THREE_NS.Object3D | null): void
   footfall(): 'left' | 'right' | null
+  /** The speeds the room walks the player at (`PLAYER_GAITS`, `RoomAvatar.gaits`): W walks, Shift runs. */
+  gaits(): { readonly walk: number; readonly run: number; readonly crouchWalk: number }
   /**
    * Compiles the next clip the body walks with that is not compiled yet (one per call: a gait clip takes up to 35 ms, so a caller spreads them over frames) and answers whether
    * one was left. A clip not compiled when it is first asked for is compiled then.
@@ -135,6 +137,12 @@ const inhaleAt = (seconds: number): number => (1 - Math.cos((2 * Math.PI * secon
  * down then shows the dark joint disc on top of the chest; hiding that disc as well opens the hollow trunk shell.
  */
 const HEAD_NODES = ['neck', 'head', 'jaw', 'eyeL', 'eyeR'] as const
+
+/**
+ * The speeds the room walks the player body at (m/s, `RoomAvatar.gaits`): an ordinary walk, a run and a crouched walk (declared, a person's usual pace). The clips cover less at
+ * rate 1 (walk about 1.0, run 2.4, crouched 0.6 on the average man): the rate (`locomotionOf`) speeds the cadence up to them, so the feet stay on the floor.
+ */
+export const PLAYER_GAITS = { walk: 1.3, run: 3.6, crouchWalk: 0.8 } as const
 
 export const createMannequinAvatar = (options: MannequinAvatarOptions): MannequinAvatar => {
   const { skeleton, mannequin } = options
@@ -221,6 +229,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     sex: options.sex,
     mannequin,
     skeleton,
+    gaits: () => PLAYER_GAITS,
     update(dt, state) {
       clock += dt
       choose(state)
