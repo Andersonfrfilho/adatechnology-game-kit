@@ -13,6 +13,10 @@ export const FIGHT_STRIKES: readonly string[] = pure.interaction.DUEL_ATTACKS
 export const FIGHT_KICKS: readonly string[] = ['front_kick']
 /** Everything the layer throws: the duel's strikes (keys 1 to 5) and the kicks. */
 export const FIGHT_MOVES: readonly string[] = [...FIGHT_STRIKES, ...FIGHT_KICKS]
+/** A kick of the layer: the catalogue's front kick, or a kick clip made for the body (`pure.KICK_CLIPS`: the front kick, the side kick, the roundhouse and the sweep, of either leg and guard). */
+export const isFightKick = (id: string): boolean => FIGHT_KICKS.includes(id) || pure.isKickClip(id)
+/** A move the layer throws: `FIGHT_MOVES` or a body's kick clip. */
+export const isFightMove = (id: string): boolean => FIGHT_MOVES.includes(id) || pure.isKickClip(id)
 /** The idle loop the body stays in after a strike, its first pose is the guard the strikes start and end on. */
 export const GUARD_CLIP = 'fight_guard'
 /** Seconds the guard is held after the last strike (declared: long enough to throw the next without raising the guard again, short enough not to look stuck). */
@@ -116,6 +120,22 @@ export const strikeFistOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSeq
   return { hand, knuckle: posed.position.slice(knuckles[k]!, knuckles[k]! + 3), shoulder: posed.position.slice(shoulder, shoulder + 3), arm: 0.99 * rest }
 }
 
+/** The leg a body's kick clip is thrown with, the kind, and its striking point at the contact (`pure.kickPointOf`), in the body's frame as it stands. */
+export type FootOf = { readonly leg: 'L' | 'R'; readonly kind: pure.KickKind; readonly point: Float64Array }
+
+/** The striking point of kick clip `id` at its contact (`FootOf`), measured on the posed clip; null for an id that is not a kick clip. */
+export const kickFootOf = (skeleton: pure.Skeleton, id: string, compiled: pure.CompiledSequence, contact: number): FootOf | null => {
+  const kick = pure.kickOfClip(id)
+  if (!kick) return null
+  const pose = pure.createPose(skeleton)
+  const posed = pure.createPosedSkeleton(skeleton)
+  pure.samplePose(compiled, contact, pose)
+  pure.poseSkeleton(skeleton, pose, posed, true)
+  const point = new Float64Array(3)
+  pure.carriedPointOf(skeleton, posed, pure.kickPointOf(skeleton, kick.kind, kick.side), point)
+  return { leg: kick.side, kind: kick.kind, point }
+}
+
 export type FightOptions = {
   readonly skeleton: pure.Skeleton
   /** The animation of the catalogue for this body by id. */
@@ -146,6 +166,13 @@ export type Fight = {
   reachOf(id: string): number
   /** The hand strike `id` is thrown with and its knuckles at the contact (`strikeFistOf`), or null for a kick or before its clip is compiled. */
   fistOf(id: string): FistOf | null
+  /** The leg kick clip `id` is thrown with and its striking point at the contact (`kickFootOf`), or null for a strike or before its clip is compiled. */
+  footOf(id: string): FootOf | null
+  /**
+   * Turns the kick playing into kick `id` before its contact (a second press of the kick key: the front kick becomes the side kick), from the same share of the way to the contact. False when no
+   * kick plays, its contact is past, or `id`'s clip is not there.
+   */
+  morph(id: string): boolean
   /** The stroke, impact and recovery seconds of move `id` from its start (`blowPhasesOf`), or null for an id that is not thrown here or whose clip is missing. */
   phasesOf(id: string): { readonly strike: number; readonly impact: number; readonly recover: number } | null
   /**
@@ -166,6 +193,7 @@ export const createFight = (options: FightOptions): Fight => {
   const compiled = new Map<string, pure.CompiledSequence>()
   const reaches = new Map<string, number>()
   const fists = new Map<string, FistOf>()
+  const feet = new Map<string, FootOf>()
   const compiledOf = (id: string): pure.CompiledSequence | null => {
     const hit = compiled.get(id)
     if (hit) return hit
@@ -177,6 +205,8 @@ export const createFight = (options: FightOptions): Fight => {
       reaches.set(id, strikeReachOf(skeleton, made, strikeTimesOf(animation).contact))
       fists.set(id, strikeFistOf(skeleton, made, strikeTimesOf(animation)))
     }
+    const foot = pure.isKickClip(id) ? kickFootOf(skeleton, id, made, strikeTimesOf(animation).contact) : null
+    if (foot) feet.set(id, foot)
     return made
   }
   const legs = legSlotsOf(skeleton)
@@ -247,7 +277,7 @@ export const createFight = (options: FightOptions): Fight => {
     pose,
     mask,
     press(id) {
-      const made = FIGHT_MOVES.includes(id) ? compiledOf(id) : null
+      const made = isFightMove(id) ? compiledOf(id) : null
       if (!made || !compiledOf(GUARD_CLIP)) return null
       const own = strikeTimesOf(made.sequence)
       const toContact = own.contact - own.start
@@ -260,7 +290,7 @@ export const createFight = (options: FightOptions): Fight => {
     },
     step(dt, walking) {
       // a kick is thrown with the legs: they are the layer's even while the body walks
-      const moving = walking && !(state === 'strike' && strike !== null && FIGHT_KICKS.includes(strike))
+      const moving = walking && !(state === 'strike' && strike !== null && isFightKick(strike))
       legsWeight = Math.min(1, Math.max(0, legsWeight + (moving ? -dt : dt) / LEGS_BLEND))
       const legsShare = smoothstep(legsWeight)
       for (let k = 0; k < mask.length; k++) mask[k] = legs[k] ? legsShare : 1
@@ -297,13 +327,14 @@ export const createFight = (options: FightOptions): Fight => {
       sample()
     },
     prepare() {
-      const next = [...FIGHT_MOVES, GUARD_CLIP].find((id) => !compiled.has(id) && options.animationOf(id))
+      // the kick clips made for the body come as their keys are solved (off the frame): each is compiled once it is there
+      const next = [...FIGHT_MOVES, GUARD_CLIP, ...pure.KICK_CLIPS].find((id) => !compiled.has(id) && options.animationOf(id))
       if (next === undefined) return false
       compiledOf(next)
       return true
     },
     phasesOf(id) {
-      const made = FIGHT_MOVES.includes(id) ? compiledOf(id) : null
+      const made = isFightMove(id) ? compiledOf(id) : null
       return made ? blowPhasesOf(made.sequence) : null
     },
     guard(on) {
@@ -329,6 +360,19 @@ export const createFight = (options: FightOptions): Fight => {
     },
     reachOf: (id) => reaches.get(id) ?? 0,
     fistOf: (id) => fists.get(id) ?? null,
+    footOf: (id) => feet.get(id) ?? null,
+    morph(id) {
+      if (state !== 'strike' || contacted || strike === null || !isFightKick(strike) || !pure.isKickClip(id) || id === strike) return false
+      const made = compiledOf(id)
+      if (!made || !times) return false
+      const share = time / Math.max(1e-6, times.contact - times.start)
+      clip = made
+      times = strikeTimesOf(made.sequence)
+      time = share * (times.contact - times.start)
+      strike = id
+      buffered = null
+      return true
+    },
     get timeline() {
       return state === 'strike' && times ? { time, times } : null
     },

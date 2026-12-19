@@ -3,6 +3,8 @@ import type { TaskKind } from '@adatechnology/game-contracts'
 
 import type { SkillLevel } from './animation-catalogue'
 import { groundAnimationsOf } from './ground/clips'
+import { solveKickKeys } from './kicks'
+import type { SequenceKey } from './demo-sequences'
 import type { GroundSequenceKey } from './ground/clips'
 import { BODY_INTERACTIONS } from './interaction/catalogue'
 import type { BodyInteraction } from './interaction/contract'
@@ -35,6 +37,21 @@ export const groundKeysKind: TaskKind<GroundKeysJob, GroundKeysResult> = Object.
   kind: 'task' as const,
   ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_GROUND_KEYS],
   run: solveGroundKeys,
+})
+
+/** One kick clip of one body: the body's measures and the clip's id (`KICK_CLIPS`). */
+export type KickKeysJob = { readonly measures: BodyMeasures; readonly clip: string }
+export type KickKeysResult = { readonly clip: string; readonly keys: readonly SequenceKey[] }
+
+/** The kernel of `characters.kick-keys`: the kick clip's keys solved for a body of these measures (what `kickAnimationOf(skeleton, clip)` solves on its first read). */
+export const solveKickKeysJob = (job: KickKeysJob): KickKeysResult => ({ clip: job.clip, keys: solveKickKeys(buildSkeleton(job.measures), job.clip) })
+
+/** A body's kick clip solved ahead of time (`characters.kick-keys`, lane `build`): the keys come back and `seedKickKeys` hands them to the body's own skeleton. */
+export const kickKeysKind: TaskKind<KickKeysJob, KickKeysResult> = Object.freeze({
+  id: WORKER_KIND_ID.CHARACTER_KICK_KEYS,
+  kind: 'task' as const,
+  ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_KICK_KEYS],
+  run: solveKickKeysJob,
 })
 
 /** An interaction named as plain data: one of the catalogue (`BODY_INTERACTIONS`, by id) or a duel (`duelInteraction` of these arguments). */

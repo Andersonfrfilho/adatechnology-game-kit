@@ -180,6 +180,7 @@ export const WORKER_KIND_ID = {
   VEHICLE_DOOR_TEAR: 'vehicles.door-tear',
   CHARACTER_GROUND_KEYS: 'characters.ground-keys',
   CHARACTER_STAGE_INTERACTION: 'characters.stage-interaction',
+  CHARACTER_KICK_KEYS: 'characters.kick-keys',
 } as const
 
 /** Default schedule of the kit's kinds; each kind carries its own copy, a game overrides any of them by id. */
@@ -199,6 +200,8 @@ export const WORKER_KIND_DEFAULTS = {
   // worker the coordinator still runs it there, one job per macrotask). The action pressed is one job the user waits for: ahead of the clips of a whole row.
   [WORKER_KIND_ID.CHARACTER_GROUND_KEYS]: { lane: 'build', priority: 115, late: 'keep-waiting' },
   [WORKER_KIND_ID.CHARACTER_STAGE_INTERACTION]: { lane: 'build', priority: 125, late: 'keep-waiting' },
+  // a body's kick clip (`characters.kick-keys`): solved when a body takes its guard, before it kicks; the same lane and wait as its ground clips (a solve takes 2 to 20 ms a clip)
+  [WORKER_KIND_ID.CHARACTER_KICK_KEYS]: { lane: 'build', priority: 118, late: 'keep-waiting' },
 } as const satisfies Readonly<Record<string, WorkerKindSchedule>>
 
 /** The name of the error an awaited job with a transferred input (`transferAwaitedInput`) rejects with when its worker died holding it. */
