@@ -2,6 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 
 import { createHeadHider } from '../player/head-hiding'
 import { FIGHT_MOVES, createFight } from './mannequin-fight'
+import { createHurtHand, HAND_DOWN, HAND_HELD, hurtPlaceOf, hurtWeightOf, layFlinch } from './mannequin-npc'
 import type { Fight } from './mannequin-fight'
 import type { Mannequin } from '../mannequin'
 import type { THREE_NS, Three } from '../three'
@@ -182,6 +183,9 @@ export const aimWeightOf = (time: number, contact: number, end: number): number 
   return time <= contact ? smoothstep(clamp(time / contact)) : 1 - smoothstep(clamp((time - contact) / Math.max(1e-6, end - contact)))
 }
 
+/** A blow that landed on the body (`RoomBodyHit` of the room, restated): the way it went (world, unit), how hard (0 to 1) and where (`StrikeTarget`: the face, the jaw, the chin, the chest). */
+export type AvatarHit = { readonly direction: readonly [number, number, number]; readonly strength: number; readonly place?: string }
+
 /** The limb the room asks a blow with (`RoomAvatar.strike`). */
 export type StrikeLimb = { readonly leg?: 'left' | 'right'; readonly hand?: 'left' | 'right' }
 
@@ -248,6 +252,17 @@ export type MannequinAvatar = {
   aimStrikes(source: StrikeAimSource | null): void
   /** The aimed strike playing, or null (a strike in the air, or none). */
   readonly aimed: AimedStrike | null
+  /**
+   * Raises the bare-handed guard while `on` (the fighting layer's `fight_guard` held: `Fight.guard`), lowers it with false (`RoomAvatar.guard`: the room's right button with nothing in the hands).
+   * Answers true: this body has a guard.
+   */
+  guard(on: boolean): boolean
+  /** A blow landed on the body (`RoomAvatar.hitBy`): it flinches and puts a hand where it was hit, as the bodies standing about do (`FLINCH`, `createHurtHand`). */
+  hitBy(hit: AvatarHit): void
+  /** The hurt playing: seconds since the blow and how much of it shows (0 to 1), or null. */
+  readonly hurt: { readonly t: number; readonly weight: number; readonly place: string } | null
+  /** The body as it was drawn last (its skeleton posed, in the frame of `root`): a body striking at it aims at its face or its guard from it. */
+  readonly drawn: pure.PosedSkeleton
   /** Holds the body turned to this yaw (the room's `rotation.y`) whatever the view does, null gives it back to the view: an action keeps the body facing the other body while the player looks round. */
   holdYaw(yaw: number | null): void
   dispose(): void
@@ -284,9 +299,6 @@ export const pitchShare = (flexion: number, at: { readonly neck: number; readonl
 }
 
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
-/** The solves of an aimed arm a frame, and the miss of the knuckles (metres) that ends them sooner (`aimArm`). */
-const AIM_PASSES = 4
-const AIM_TOLERANCE = 0.002
 /** The way each sideways clip goes: to the body's left or to its right. */
 const SIDE_TOWARD: ReadonlyMap<string, 'left' | 'right'> = new Map([
   ['side_step', 'left'],
@@ -342,6 +354,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     return compiled
   }
   const pose = pure.createPose(skeleton)
+  const rest = pure.createPose(skeleton)
   const target = pure.createPose(skeleton)
   const from = pure.createPose(skeleton)
   const action = pure.createPose(skeleton)
@@ -361,6 +374,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let strikeListener: ((id: string, toContact: number) => void) | null = null
   const fight = createFight({ skeleton, animationOf: options.animationOf, onContact: (id) => contactListener?.(id) })
   let heldYaw: number | null = null
+  /** The blow taken last, while it shows: seconds since it, where it landed. */
+  let hurt: { t: number; readonly place: ReturnType<typeof hurtPlaceOf>; readonly target: string } | null = null
+  const hurtHand = createHurtHand(skeleton)
   let aimSource: StrikeAimSource | null = null
   /** The aim of the strike playing (picked at its start), the strike it was picked for (`fight.started`), and the last weight and shortfall. */
   let aim: { readonly id: string; readonly hand: 'L' | 'R'; readonly knuckle: Float64Array; readonly point: StrikeAim } | null = null
@@ -368,13 +384,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** The aimed strike as `aimed` reads it: one object, filled every frame (null while none is aimed). */
   const aimState: { id: string; hand: 'L' | 'R'; weight: number; shortBy: number } = { id: '', hand: 'L', weight: 0, shortBy: 0 }
   let aimed: typeof aimState | null = null
-  const arms: Partial<Record<'L' | 'R', pure.ArmIk>> = {}
-  const free = pure.createPosedSkeleton(skeleton)
+  const arms: Partial<Record<'L' | 'R', pure.StrikeArm>> = {}
   const aimPoint = new Float64Array(3)
-  const wristAt = new Float64Array(3)
-  /** Where the knuckles are asked to go this frame (the body's frame as it stands), before the arm's reach. */
-  const wanted = new Float64Array(3)
-  const wristTurn = new Float64Array(4)
+  const aimLocal = new Float64Array(3)
   /** Where the room put the feet last frame, and whether the body went backwards (the gait then plays backwards: the clips walk forward). */
   let feet: { x: number; z: number } | null = null
   let backwards = false
@@ -545,84 +557,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     const s = Math.sin(root.rotation.y)
     const dx = aimPoint[0]! - root.position.x
     const dz = aimPoint[2]! - root.position.z
-    const ax = dx * c - dz * s
-    const ay = aimPoint[1]! - root.position.y
-    const az = dx * s + dz * c
-    pure.poseSkeleton(skeleton, pose, posed, stand)
-    pure.poseSkeleton(skeleton, pose, free, false)
-    const lift = posed.position[1]! - free.position[1]!
-    const side = aim.hand
-    const knuckle = skeleton.index.get(`middleMCP${side}`)! * 3
-    const wrist = skeleton.index.get(`wrist${side}`)! * 3
-    const shoulder = skeleton.index.get(`shoulder${side}`)! * 3
-    const p = posed.position
-    // where the clip has the knuckles now, moved by the share of the way from the clip's knuckles at the contact to the aim
-    let kx = p[knuckle]! + weight * (ax - aim.knuckle[0]!)
-    let ky = p[knuckle + 1]! + weight * (ay - aim.knuckle[1]!)
-    let kz = p[knuckle + 2]! + weight * (az - aim.knuckle[2]!)
-    wanted[0] = kx
-    wanted[1] = ky
-    wanted[2] = kz
-    // never past the arm's reach: an aim out of it is pointed at, the arm straight
-    const reach = armReachOf(side)
-    const ox = kx - p[shoulder]!, oy = ky - p[shoulder + 1]!, oz = kz - p[shoulder + 2]!
-    const out = Math.hypot(ox, oy, oz)
-    if (out > reach) {
-      kx = p[shoulder]! + (ox * reach) / out
-      ky = p[shoulder + 1]! + (oy * reach) / out
-      kz = p[shoulder + 2]! + (oz * reach) / out
-    }
-    // the fist turned with the line it is thrown along: the turn that takes the clip's shoulder-to-knuckles line onto the aimed one, laid on the clip's hand (a fist aimed higher or lower
-    // keeps its knuckles first; the clip's turn alone would bend the wrist past its range and the arm would stop short to spare it)
-    const ux = p[knuckle]! - p[shoulder]!, uy = p[knuckle + 1]! - p[shoulder + 1]!, uz = p[knuckle + 2]! - p[shoulder + 2]!
-    const vx = kx - p[shoulder]!, vy = ky - p[shoulder + 1]!, vz = kz - p[shoulder + 2]!
-    const lu = Math.hypot(ux, uy, uz)
-    const lv = Math.hypot(vx, vy, vz)
-    // the shortest turn from u to v as a unit quaternion: (u x v, |u||v| + u.v), normalised
-    let qx = uy * vz - uz * vy, qy = uz * vx - ux * vz, qz = ux * vy - uy * vx
-    let qw = lu * lv + ux * vx + uy * vy + uz * vz
-    const lq = Math.hypot(qx, qy, qz, qw)
-    if (lq > 1e-9) {
-      qx /= lq; qy /= lq; qz /= lq; qw /= lq
-    } else {
-      qx = 0; qy = 0; qz = 0; qw = 1
-    }
-    // the hand's offset from the wrist to the knuckles, turned the same way: the wrist goes where it puts the knuckles there, in the solve's frame
-    const hx = p[knuckle]! - p[wrist]!, hy = p[knuckle + 1]! - p[wrist + 1]!, hz = p[knuckle + 2]! - p[wrist + 2]!
-    const tx = 2 * (qy * hz - qz * hy), ty = 2 * (qz * hx - qx * hz), tz = 2 * (qx * hy - qy * hx)
-    wristAt[0] = kx - (hx + qw * tx + qy * tz - qz * ty)
-    wristAt[1] = ky - (hy + qw * ty + qz * tx - qx * tz) - lift
-    wristAt[2] = kz - (hz + qw * tz + qx * ty - qy * tx)
-    const w4 = (wrist / 3) * 4
-    const cx = posed.orientation[w4]!, cy = posed.orientation[w4 + 1]!, cz = posed.orientation[w4 + 2]!, cw = posed.orientation[w4 + 3]!
-    wristTurn[0] = qw * cx + qx * cw + qy * cz - qz * cy
-    wristTurn[1] = qw * cy - qx * cz + qy * cw + qz * cx
-    wristTurn[2] = qw * cz + qx * cy - qy * cx + qz * cw
-    wristTurn[3] = qw * cw - qx * cx - qy * cy - qz * cz
-    const ik = (arms[side] ??= pure.createArmIk(skeleton, side))
-    // the wrist's turn binds before its place (its ranges): where the hand then ends the knuckles miss by its turn's error, so the wrist is moved by the miss and solved again
-    for (let pass = 0; pass < AIM_PASSES; pass++) {
-      ik.solve(pose, wristAt, wristTurn)
-      pure.poseSkeleton(skeleton, pose, posed, stand)
-      const ex = kx - posed.position[knuckle]!, ey = ky - posed.position[knuckle + 1]!, ez = kz - posed.position[knuckle + 2]!
-      if (Math.hypot(ex, ey, ez) < AIM_TOLERANCE) break
-      wristAt[0] = wristAt[0]! + ex
-      wristAt[1] = wristAt[1]! + ey
-      wristAt[2] = wristAt[2]! + ez
-    }
-    aimState.shortBy = Math.hypot(posed.position[knuckle]! - wanted[0]!, posed.position[knuckle + 1]! - wanted[1]!, posed.position[knuckle + 2]! - wanted[2]!)
-  }
-  /** How far the knuckles of the arm of `side` go from its shoulder at most (metres): the arm straight, as the reference pose holds it, a hair short so the elbow keeps a trace of its bend. */
-  const reaches: Partial<Record<'L' | 'R', number>> = {}
-  const armReachOf = (side: 'L' | 'R'): number => {
-    const known = reaches[side]
-    if (known !== undefined) return known
-    const r = skeleton.reference
-    const k = skeleton.index.get(`middleMCP${side}`)! * 3
-    const sh = skeleton.index.get(`shoulder${side}`)! * 3
-    const reach = 0.99 * Math.hypot(r[k]! - r[sh]!, r[k + 1]! - r[sh + 1]!, r[k + 2]! - r[sh + 2]!)
-    reaches[side] = reach
-    return reach
+    aimLocal[0] = dx * c - dz * s
+    aimLocal[1] = aimPoint[1]! - root.position.y
+    aimLocal[2] = dx * s + dz * c
+    aimState.shortBy = (arms[aim.hand] ??= pure.createStrikeArm(skeleton, aim.hand)).aim(pose, stand, aimLocal, weight, aim.knuckle)
   }
   return {
     root: mannequin.root,
@@ -714,6 +652,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const fought = fight.weight > 0 && choice.id !== 'prone' ? fight.weight : 0
       const pitchWeight = choice.id === 'prone' || air?.committed ? 0 : 1 - Math.max(weightOfAction, fought)
       layPitch(dt, state.pitch ?? 0, pitchWeight)
+      // a blow taken: the flinch, and the hand on the place hit (not while the hands fight: the guard and the strikes keep them)
+      if (hurt) {
+        hurt.t += dt
+        const w = choice.id === 'prone' ? 0 : hurtWeightOf(hurt.t)
+        layFlinch(skeleton, pose, w)
+        const hand = w * (1 - fought)
+        if (hand > 0.001) hurtHand.reach(pose, posed, rest, hurt.place, hand)
+        if (hurt.t >= HAND_HELD + HAND_DOWN) hurt = null
+      }
       const ground = playing.id === PRONE_CLIP && playing.compiled ? pure.ground.groundOf(skeleton).volume : null
       const stand = ground ? false : air?.committed ? true : side ? pure.standOf(side.sequence) : playing.compiled ? pure.standOf(playing.compiled.sequence) : true
       aimArm(stand)
@@ -786,6 +733,20 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     holdYaw(yaw) {
       heldYaw = yaw
     },
+    guard(on) {
+      fight.guard(on)
+      return true
+    },
+    hitBy(hit) {
+      const known = ['face', 'jaw', 'chin', 'chest'] as const
+      const place = known.find((entry) => entry === hit.place) ?? 'face'
+      hurt = { t: 0, place: hurtPlaceOf(skeleton, place), target: place }
+      hurtHand.reset()
+    },
+    get hurt() {
+      return hurt ? { t: hurt.t, weight: hurtWeightOf(hurt.t), place: hurt.target } : null
+    },
+    drawn: posed,
     /** Frees the drawn body; whoever added `root` to a scene takes it out first (the room does on `setAvatar`). */
     dispose() {
       source = null

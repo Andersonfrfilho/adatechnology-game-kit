@@ -21,6 +21,8 @@ export type { MoveReport, MoveVerdict, Obstacle, ObstacleKind, ObstacleMove, Obs
 export type { AnimationCategory, AnimationEvent, BodyAnimation, SkillLevel, StrikePhase } from './animation-catalogue'
 export { createArmIk } from './arm-ik'
 export type { ArmIk, ArmReach } from './arm-ik'
+export { createStrikeArm } from './strike-arm'
+export type { StrikeArm } from './strike-arm'
 export { HAND_FRAME, applyClosure, closureOf, handFrameQuaternion, palmOfWrist, wristOfHand } from './hand-grip'
 export type { Closure, Haft } from './hand-grip'
 export { groundKeysKind, interactionOfRef, meanDistanceOf, solveGroundKeys, solveStagedKeys, stageInteractionKind } from './kinds'

@@ -113,6 +113,16 @@ const ROOM_BODY_SLOTS: ReadonlySet<string> = new Set<RoomBodySlot>(['hip', 'belt
 
 export const isRoomBodySlot = (name: string): name is RoomBodySlot => ROOM_BODY_SLOTS.has(name)
 
+/**
+ * A blow that landed on the player's body (`TestRoom.strikePlayer`): the way it went (world, a unit vector: from the striker's shoulder to its fist), how hard (0 a touch to 1 a full blow) and where
+ * it landed (`face`, `jaw`, `chin`, `chest`...; left out, the face).
+ */
+export interface RoomBodyHit {
+  readonly direction: readonly [number, number, number]
+  readonly strength: number
+  readonly place?: string
+}
+
 /** A body the room can show. The room puts `root` at the player's feet turned to where the player looks: the body's front is +z (as the catalogue items'), so `rotation.y` is the player's yaw plus pi. */
 export interface RoomAvatar {
   root: THREE_NS.Object3D
@@ -173,6 +183,13 @@ export interface RoomAvatar {
    * before the blow lands (`strikeClips`); an avatar without `strike`, or one that answers null, gets the blow at the click.
    */
   strike?(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): number | null
+  /**
+   * Raises (`on`) or lowers the body's bare-handed guard: the room's right button held with nothing in the hands and no weapon or tool (bare hands) raises it while held, instead of grabbing.
+   * Answers whether the body took it (false: the right button grabs as without it). Left out, the right button grabs.
+   */
+  guard?(on: boolean): boolean
+  /** A blow landed on the body (`TestRoom.strikePlayer`): the body plays its hit reaction (a flinch, a hand to the place hit), in both views. */
+  hitBy?(hit: RoomBodyHit): void
   /**
    * The ground speeds this body's own gaits cover with the feet on the floor (m/s): the walk, the run (Shift) and the crouched walk. While the body is set, the player walks at
    * them instead of the room's own, so the walk key walks and Shift runs. Left out (or null), the room's speeds.

@@ -17,6 +17,8 @@ export const FIGHT_MOVES: readonly string[] = [...FIGHT_STRIKES, ...FIGHT_KICKS]
 export const GUARD_CLIP = 'fight_guard'
 /** Seconds the guard is held after the last strike (declared: long enough to throw the next without raising the guard again, short enough not to look stuck). */
 export const GUARD_HOLD = 3
+/** Seconds the guard stays up once let go (`Fight.guard`): the hands come down at once, not after a strike's `GUARD_HOLD`. */
+export const GUARD_RELEASE = 0.15
 /** Seconds to blend into a strike from whatever the body does (the rest, the walk, the guard). */
 export const FIGHT_BLEND_IN = 0.08
 /** Seconds to blend from one strike into the next, pressed after the first one's contact: its fist is out, so the way back to the guard is the way the retraction takes (the measured 0.12 to 0.21 s of the strikes). */
@@ -146,6 +148,13 @@ export type Fight = {
   fistOf(id: string): FistOf | null
   /** The stroke, impact and recovery seconds of move `id` from its start (`blowPhasesOf`), or null for an id that is not thrown here or whose clip is missing. */
   phasesOf(id: string): { readonly strike: number; readonly impact: number; readonly recover: number } | null
+  /**
+   * Holds the guard up (`on`) for as long as it is held, from whatever the body does (a strike playing ends on it); let go, it eases back after `GUARD_RELEASE` s. The player's guard
+   * on the right button with bare hands.
+   */
+  guard(on: boolean): void
+  /** The guard is held (`guard(true)`). */
+  readonly guarding: boolean
   /** The clock of the strike playing and its times, for the measures. */
   readonly timeline: { readonly time: number; readonly times: StrikeTimes } | null
 }
@@ -190,6 +199,7 @@ export const createFight = (options: FightOptions): Fight => {
   let legsWeight = 1
   let started = 0
   let contacts = 0
+  let guarding = false
 
   const begin = (id: string): void => {
     const made = compiledOf(id)!
@@ -272,6 +282,9 @@ export const createFight = (options: FightOptions): Fight => {
           time -= times!.end - times!.start
           hold = GUARD_HOLD
         }
+      } else if (guarding) {
+        hold = GUARD_HOLD
+        leaving = false
       } else if (!leaving) {
         hold -= dt
         if (hold <= 0) leaving = true
@@ -292,6 +305,27 @@ export const createFight = (options: FightOptions): Fight => {
     phasesOf(id) {
       const made = FIGHT_MOVES.includes(id) ? compiledOf(id) : null
       return made ? blowPhasesOf(made.sequence) : null
+    },
+    guard(on) {
+      if (on === guarding) return
+      guarding = on
+      if (!on) {
+        hold = Math.min(hold, GUARD_RELEASE)
+        return
+      }
+      const clipOfGuard = compiledOf(GUARD_CLIP)
+      if (!clipOfGuard) return
+      leaving = false
+      if (state !== 'off') return
+      // up from the rest or the walk: the weight's rise blends it in
+      state = 'guard'
+      clip = clipOfGuard
+      time = 0
+      fade = 1
+      hold = GUARD_HOLD
+    },
+    get guarding() {
+      return guarding
     },
     reachOf: (id) => reaches.get(id) ?? 0,
     fistOf: (id) => fists.get(id) ?? null,
