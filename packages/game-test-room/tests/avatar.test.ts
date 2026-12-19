@@ -85,6 +85,24 @@ describe('room avatar', () => {
     expect(r.scene.children).not.toContain(a.root)
   })
 
+  it('tells the avatar the feet are off the floor through a jump, and on it again after', () => {
+    const r = room()
+    const a = fakeAvatar()
+    r.setAvatar(a)
+    for (let i = 0; i < 30; i++) r.update(1 / 60)
+    expect(a.calls.at(-1)!.state.airborne).toBe(false)
+    key('Space')
+    const seen: boolean[] = []
+    for (let i = 0; i < 20; i++) {
+      r.update(1 / 60)
+      seen.push(a.calls.at(-1)!.state.airborne === true)
+    }
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }))
+    expect(seen.some(Boolean)).toBe(true)
+    for (let i = 0; i < 120; i++) r.update(1 / 60)
+    expect(a.calls.at(-1)!.state.airborne).toBe(false)
+  })
+
   it('gives the avatar speed, running, armed, pitch and the state a module sets', () => {
     const r = room()
     const a = fakeAvatar()

@@ -28,6 +28,8 @@ export interface RoomAvatarState {
   speed: number
   /** Shift held. */
   running: boolean
+  /** The feet are off the floor: a jump or a fall (not a ladder, not flying). An avatar plays its jump and its landing by it; left out, on the floor. */
+  airborne?: boolean
   crouch: boolean
   /** How deep the body squats for a hand reaching low, 0 standing to 1 the deepest (`REACH.squat` of game-player). */
   squat?: number
