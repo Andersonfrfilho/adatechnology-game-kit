@@ -22,9 +22,9 @@ const BODIES: readonly [string, Skeleton][] = [
   ['tall', buildSkeleton(bodyMeasuresOf({ stature: 1.9, sex: 'male', age: 30 }))],
   ['heavy', buildSkeleton(bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, build: 1.35 }))],
 ]
-const ROLLS = ['roll_forward', 'roll_backward', 'roll_log']
+const ROLLS = ['roll_forward', 'roll_backward', 'roll_log', 'roll_side_right', 'roll_side_left']
 const POSTURES = Object.keys(GROUND_POSTURES) as GroundPostureId[]
-const ROLL_POSTURES: readonly GroundPostureId[] = ['roll_set', 'roll_tuck', 'roll_over', 'roll_shoulders', 'roll_back', 'roll_sit', 'roll_crouch', 'stand_turned', 'lie_supine', 'lie_side', 'lie_prone', 'lie_side_far', 'lie_supine_turned']
+const ROLL_POSTURES: readonly GroundPostureId[] = ['roll_set', 'roll_tuck', 'roll_over', 'roll_shoulders', 'roll_back', 'roll_sit', 'roll_crouch', 'stand_turned', 'lie_supine', 'lie_folded', 'lie_side', 'lie_prone', 'lie_side_far', 'lie_supine_turned', 'crouch_guard', ...(['drop', 'shoulder', 'back', 'hip', 'land', 'crouch', 'stand'] as const).flatMap((p) => [`side_roll_${p}_r`, `side_roll_${p}_l`] as const)]
 
 describe('the rolls in the catalogue', () => {
   it('are in the ground category, named in both languages, sourced, captioned and made of postures that exist', () => {
@@ -93,7 +93,7 @@ const travelOf = (skeleton: Skeleton, id: string, rate: number): { readonly path
  * fastest frame under 3 m/s: no jump), and the loop does not jump either (the last frame to the first is a step like any other).
  */
 describe.each(BODIES.slice(0, 3))('the rolls carry "%s" over the floor', (name, skeleton) => {
-  it.each([['roll_forward', 1, 2.5], ['roll_backward', 1, 2.5], ['roll_log', 0, 1.8]] as const)('%s: travels %i, no frame faster than 4 m/s, the loop closes', (id, axis, least) => {
+  it.each([['roll_forward', 1, 2.5], ['roll_backward', 1, 2.5], ['roll_log', 0, 1.8], ['roll_side_right', 0, 1.5], ['roll_side_left', 0, 1.5]] as const)('%s: travels %i, no frame faster than 4 m/s, the loop closes', (id, axis, least) => {
     const { path, hertz } = travelOf(skeleton, id, 60)
     let fastest = 0
     let furthest = 0
