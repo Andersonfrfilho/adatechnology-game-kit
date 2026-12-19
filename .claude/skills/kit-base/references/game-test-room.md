@@ -102,6 +102,7 @@ A sala cria um motor de `@adatechnology/game-audio` (opção `audio`, `false` pa
 ## Corpo do jogador e câmera em 3ª pessoa
 - `room.setAvatar(corpo | null)` põe um corpo no formato `RoomAvatar` (`root`, `update(dt, state)`, `hand?('R' | 'L')`) nos pés do jogador; `toRoomAvatar(createPlayerAvatar(THREE))` do `game-characters-three` é um deles.
 - `room.setAvatarState({ crouch, down })` leva agachar e cair; `room.setCameraMode('first' | 'third')` troca a câmera (evento `camera`). A tecla **V** alterna 1ª e 3ª pessoa quando há corpo; **Shift+V** chuta com corpo, e sem corpo chuta direto.
+- `room.strikePlayer({ direction, strength, place? })` (`RoomBodyHit`) é o golpe de um corpo de módulo no jogador: a vista dá um tranco de 3 a 6 graus na 1ª pessoa (`BLOW_JOLT`), a borda da tela pisca, o corpo reage (`RoomAvatar.hitBy`), e conta em `room.playerHits` (log `player_struck`). Com as mãos livres, o botão direito levanta a guarda do corpo que tem `RoomAvatar.guard(on)` (com algo na mão continua arremessando). `room.addKeyHelp(texto)` põe as teclas da página na ajuda (F1).
 - `examples/test-room` abre em 3ª pessoa com `?cam=third`.
 
 ## Cuidados

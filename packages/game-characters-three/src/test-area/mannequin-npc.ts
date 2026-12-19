@@ -310,3 +310,73 @@ export const carriedPoint = (posed: pure.PosedSkeleton, j: number, at: readonly 
 
 /** The level of the guard a wary body keeps (a share of the guard clip). */
 export const WARY_LEVEL = 0.4
+
+/** Lays the flinch of a blow taken (`FLINCH`) over `pose`, `weight` of it (`hurtWeightOf`). */
+export const layFlinch = (skeleton: pure.Skeleton, pose: Float64Array, weight: number): void => {
+  if (weight <= 0) return
+  for (const [name, value] of Object.entries(FLINCH)) {
+    const [joint, axis] = name.split('.') as [string, string]
+    const slot = pure.poseSlot(skeleton, joint, axis)
+    if (slot >= 0) pose[slot] = pose[slot]! + value * weight
+  }
+}
+
+/** The hand of a body hurt on the place it was hit, any body's (the ones standing about and the player's): `reach` and how far the hand is from the place after it. */
+export type HurtHand = {
+  /**
+   * Takes the arm of the side of `place` in `pose` (the body as it is drawn, `posed` its posed skeleton, filled here) to the place carried by its joint, eased in by `w`; `rest` is what the arm
+   * is held near. Answers the distance of the hand from the place (metres).
+   */
+  reach(pose: Float64Array, posed: pure.PosedSkeleton, rest: Float64Array, place: HurtPlace, w: number): number
+  /** Forgets the last solve (a new blow). */
+  reset(): void
+}
+
+export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
+  const solvers: { L?: pure.interaction.ReachSolver; R?: pure.interaction.ReachSolver } = {}
+  const target = new Float64Array(3)
+  const hand = new Float64Array(3)
+  const weight = Float64Array.of(1)
+  let solved: Float64Array | null = null
+  return {
+    reset: () => void (solved = null),
+    reach(pose, posed, rest, place, w) {
+      let solver = solvers[place.side]
+      if (!solver) {
+        const palm = skeleton.index.get(`middleMCP${place.side}`)!
+        solver = pure.interaction.createReachSolver(skeleton, ARM_SLOTS(place.side), [{ joint: `wrist${place.side}`, at: [skeleton.reference[palm * 3]!, skeleton.reference[palm * 3 + 1]!, skeleton.reference[palm * 3 + 2]!] }])
+        solvers[place.side] = solver
+      }
+      pure.poseSkeleton(skeleton, pose, posed)
+      carriedPoint(posed, skeleton.index.get(place.joint)!, place.at, target)
+      const slots = Array.from(solver.slots)
+      const before = slots.map((slot) => pose[slot]!)
+      // warm start: the arm where the last solve left it
+      if (solved) slots.forEach((slot, i) => (pose[slot] = solved![i]!))
+      solver.solve(pose, target, weight, rest, undefined, 14)
+      solved = Float64Array.from(slots.map((slot) => pose[slot]!))
+      solver.pointsOf(pose, hand)
+      const error = Math.hypot(hand[0]! - target[0]!, hand[1]! - target[1]!, hand[2]! - target[2]!)
+      slots.forEach((slot, i) => (pose[slot] = before[i]! + (pose[slot]! - before[i]!) * w))
+      return error
+    },
+  }
+}
+
+// ---- the blows a body throws first ---------------------------------------------------------------------------------------------------------------------------------------
+
+/** A fighter strikes first at a player in guard near it after this many seconds of it, drawn for each body and each blow (`leadWaitOf`; declared: the owner's 1.5 to 3 s). */
+export const LEAD_WAIT = { min: 1.5, max: 3 } as const
+/** The wait before the `n`th blow body `id` throws first: within `LEAD_WAIT`, the same every time for the same body and count (a hash, no random). */
+export const leadWaitOf = (id: string, n: number): number => LEAD_WAIT.min + (LEAD_WAIT.max - LEAD_WAIT.min) * (hashOf(`${id}:lead:${n}`) / 0x100000000)
+/** The blows a fighter throws first: the jab when the player is within its reach, the cross (the rear hand, the farther one) when only that reaches. */
+export const LEAD_STRIKES: readonly string[] = ['jab', 'punch_right']
+/** A fighter strikes first at a player within its strike's reach and this much more (metres): one step in, never more (it does not chase). */
+export const STEP_IN = 0.3
+/** A defensive body blocking with the player within its arm's reach this long (seconds) is cornered: it strikes (a jab) to get out. */
+export const CORNERED_FOR = 2
+/**
+ * The fist follows the face it is thrown at until this long before the contact, then goes where the face was (seconds; declared: a correction guided by the eyes takes 0.1 to 0.15 s): a player
+ * who moves out in the last of it is missed.
+ */
+export const AIM_COMMIT = 0.15
