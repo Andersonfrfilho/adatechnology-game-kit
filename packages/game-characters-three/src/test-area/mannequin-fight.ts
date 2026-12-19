@@ -83,11 +83,19 @@ export const strikeReachOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSe
   return reach
 }
 
+export type FistOf = {
+  readonly hand: 'L' | 'R'
+  readonly knuckle: Float64Array
+  /** The hand's shoulder at the contact, in the same frame, and how far the knuckles go from it at most (metres). */
+  readonly shoulder: Float64Array
+  readonly arm: number
+}
+
 /**
  * The hand a strike is thrown with and where its knuckles (the middle finger's knuckle, the point the duel's staging lands a fist with: `KNUCKLE`) are at the contact, in the body's frame as it
  * stands (`poseSkeleton` standing on its sole): the hand whose knuckles travel the farther from the set-up to the contact. Measured on the posed clip.
  */
-export const strikeFistOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSequence, times: StrikeTimes): { readonly hand: 'L' | 'R'; readonly knuckle: Float64Array } => {
+export const strikeFistOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSequence, times: StrikeTimes): FistOf => {
   const pose = pure.createPose(skeleton)
   const posed = pure.createPosedSkeleton(skeleton)
   const knuckles = [skeleton.index.get('middleMCPL')! * 3, skeleton.index.get('middleMCPR')! * 3]
@@ -98,7 +106,12 @@ export const strikeFistOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSeq
   pure.poseSkeleton(skeleton, pose, posed, true)
   const travel = knuckles.map((j, k) => Math.hypot(posed.position[j]! - before[k]![0]!, posed.position[j + 1]! - before[k]![1]!, posed.position[j + 2]! - before[k]![2]!))
   const k = travel[0]! > travel[1]! ? 0 : 1
-  return { hand: k === 0 ? 'L' : 'R', knuckle: posed.position.slice(knuckles[k]!, knuckles[k]! + 3) }
+  const hand = k === 0 ? 'L' : 'R'
+  const shoulder = skeleton.index.get(`shoulder${hand}`)! * 3
+  const r = skeleton.reference
+  const rest = Math.hypot(r[knuckles[k]!]! - r[shoulder]!, r[knuckles[k]! + 1]! - r[shoulder + 1]!, r[knuckles[k]! + 2]! - r[shoulder + 2]!)
+  // the shoulder at the contact is the clip's (the trunk turns in the blow); the arm reaches as far as `armReachOf` of the avatar lets the aimed fist go: the arm straight, a hair short
+  return { hand, knuckle: posed.position.slice(knuckles[k]!, knuckles[k]! + 3), shoulder: posed.position.slice(shoulder, shoulder + 3), arm: 0.99 * rest }
 }
 
 export type FightOptions = {
@@ -130,7 +143,7 @@ export type Fight = {
   /** The reach of strike `id` (`strikeReachOf`), or 0 before its clip is compiled. */
   reachOf(id: string): number
   /** The hand strike `id` is thrown with and its knuckles at the contact (`strikeFistOf`), or null for a kick or before its clip is compiled. */
-  fistOf(id: string): { readonly hand: 'L' | 'R'; readonly knuckle: Float64Array } | null
+  fistOf(id: string): FistOf | null
   /** The stroke, impact and recovery seconds of move `id` from its start (`blowPhasesOf`), or null for an id that is not thrown here or whose clip is missing. */
   phasesOf(id: string): { readonly strike: number; readonly impact: number; readonly recover: number } | null
   /** The clock of the strike playing and its times, for the measures. */
@@ -143,7 +156,7 @@ export const createFight = (options: FightOptions): Fight => {
   const { skeleton } = options
   const compiled = new Map<string, pure.CompiledSequence>()
   const reaches = new Map<string, number>()
-  const fists = new Map<string, { readonly hand: 'L' | 'R'; readonly knuckle: Float64Array }>()
+  const fists = new Map<string, FistOf>()
   const compiledOf = (id: string): pure.CompiledSequence | null => {
     const hit = compiled.get(id)
     if (hit) return hit

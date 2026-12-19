@@ -176,6 +176,42 @@ describe('the player punches the face of the body in front', () => {
     expect(offClip).toBeLessThan(0.01)
   }, 300000)
 
+  it('a jab whose fist stops short of the child hits nothing: no hit counted, the child not hurt; in reach it is hit', async () => {
+    const { play, frames, settle, standAt, throwAt } = open()
+    play.enter()
+    await settle()
+    const id = 'child'
+    expect(play.cast(id, 'untrained')).toBe(true)
+    const reach = play.strikeReach('jab')
+    // the stagings the blow needs are cached before: a blow that did arrive would be answered
+    const ready = play.ready()
+    frames(60)
+    await ready
+    // the fist stops about 20 cm short of the face (the arm is straight): the child sees it come and is not hit
+    standAt(id, 1.0)
+    frames(240)
+    const before = { hits: play.fight.hits, landed: play.fight.landed, counterHits: play.fight.counterHits }
+    const far = throwAt('jab', () => null)
+    frames(60)
+    console.log(`aim: jab at the child from 1.00 m (reach ${reach.toFixed(3)} m): arm short by ${fmt(far.shortBy)}`)
+    expect(far.shortBy).toBeGreaterThan(0.15)
+    expect(far.shortBy).toBeLessThan(0.25)
+    expect(play.fight.hits).toBe(before.hits)
+    expect(play.fight.landed).toBe(before.landed)
+    expect(play.fight.counterHits).toBe(before.counterHits)
+    expect(play.npcOf(id)!.hurt).toBeNull()
+    expect(play.npcOf(id)!.outcome).not.toBe('receive')
+    // in reach the same blow lands: counted, the child hurt
+    standAt(id, 0.7)
+    frames(240)
+    const near = throwAt('jab', () => null)
+    frames(60)
+    expect(near.shortBy).toBeLessThan(0.03)
+    expect(play.fight.hits).toBe(before.hits + 1)
+    expect(play.fight.landed).toBe(before.landed + 1)
+    expect(play.npcOf(id)!.hurt).not.toBeNull()
+  }, 300000)
+
   it('a blocked jab and hook stop on the guard, in front of the face, never in it', async () => {
     const { play, frames, settle, standAt, landingOf, depthOf, throwAt, posedOf, toWorld, toBody, bodyOf, jointOf, avatar } = open()
     play.enter()

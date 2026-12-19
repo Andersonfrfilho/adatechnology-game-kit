@@ -197,6 +197,8 @@ const PAIR_SKILL_DEFENCE: pure.interaction.DuelDefenceChoice = 'receive'
 const HIT_REACH_EXTRA = 0.3
 /** A body is hit when it is within this angle of where the player looks (radians, about 35 degrees). */
 const HIT_ANGLE = (35 * Math.PI) / 180
+/** A fist lands only if the arm's reach takes the knuckles to within this of the point they are aimed at (metres): past it the blow stops short and hits nothing. */
+const FIST_TOLERANCE = 0.03
 /** Stagings kept (the oldest goes first). */
 const STAGED_KEPT = 128
 
@@ -865,6 +867,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     return shell
   }
   const AIM = new Float64Array(6)
+  const AIM_WORLD = new Float64Array(3)
   let shoulderVector: THREE_NS.Vector3 | null = null
   /** A point of `other`'s frame (`AIM[0..2]`) carried to the world by its place, into `out`. */
   const aimToWorld = (other: Other, out: Float64Array): void => {
@@ -879,7 +882,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
    * face's point of the strike, the jaw's side facing the fist for a hook, the trunk when the face is out of reach: `strikeLandingOf`); on a block, the guard it stops on (the glove or the forearm
    * across from the fist: `strikeGuardPointOf`); on a dodge, where the face was when the strike started, which the head has left. Null with nobody in reach: the strike goes in the air.
    */
-  const strikeAimOf = (id: string, hand: 'L' | 'R'): StrikeAim | null => {
+  const strikeAimOf = (id: string, hand: 'L' | 'R', undefended = false): StrikeAim | null => {
     const other = targetOf(id)
     const kind = pure.interaction.strikeKindOf(id)
     const me = avatar
@@ -891,7 +894,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     let dodged: Float64Array | null = null
     return (out) => {
       if (!active || avatar !== me) return false
-      const defence = reactions.get(other)?.defence ?? null
+      const defence = undefended ? null : (reactions.get(other)?.defence ?? null)
       if (defence === 'block' && shoulder) {
         // the fist's shoulder, in the guarding body's frame
         const at = shoulder.getWorldPosition((shoulderVector ??= new THREE.Vector3()))
@@ -918,6 +921,22 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (defence === 'dodge') dodged = Float64Array.from(out)
       return true
     }
+  }
+  /**
+   * How far short of the point strike `id` aims at on `other` the player's knuckles stop (metres, 0 when they reach it): the arm's reach from the shoulder as the clip has it at the contact
+   * (`FistOf`), against the aim in the body's frame as it stands. `undefended` aims at the body as it stands undefended (before the contact, when the body has not answered yet).
+   */
+  const shortOf = (id: string, other: Other, undefended: boolean): number => {
+    const me = avatar
+    const fist = me?.fight.fistOf(id)
+    const point = me && fist ? strikeAimOf(id, fist.hand, undefended) : null
+    if (!me || !fist || !point || !point(AIM_WORLD)) return 0
+    const c = Math.cos(me.root.rotation.y)
+    const s = Math.sin(me.root.rotation.y)
+    const dx = AIM_WORLD[0]! - me.root.position.x
+    const dz = AIM_WORLD[2]! - me.root.position.z
+    const out = Math.hypot((dx * c - dz * s) - fist.shoulder[0]!, (AIM_WORLD[1]! - me.root.position.y) - fist.shoulder[1]!, (dx * s + dz * c) - fist.shoulder[2]!)
+    return Math.max(0, out - fist.arm)
   }
   /** The staging of the strike `id` on `other`, from the cache; asked for off the frame when it is not there. */
   const stagingOfStrike = (id: string, other: Other): Staged | null => {
@@ -955,9 +974,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
    * reaches it, and with the time left for the defence (`defenceOf`). The defence is the body's track of the duel's staging, started so that it is in place at the contact; when the
    * staging is not there yet (asked for now) the body answers nothing and takes the blow.
    */
-  const answerBlow = (other: Other, npc: Npc, id: string, toContact: number): void => {
+  const answerBlow = (other: Other, npc: Npc, id: string, toContact: number, reached: boolean): void => {
     const player = playerPlace()
-    const news: BlowNews = { attack: id, toContact, armed: npc.armed > 0.85, sees: sees(other.place.yaw + npc.head.yaw * DEG, bearingTo(other.place, player)), inReach: true }
+    const news: BlowNews = { attack: id, toContact, armed: npc.armed > 0.85, sees: sees(other.place.yaw + npc.head.yaw * DEG, bearingTo(other.place, player)), inReach: reached }
     const defence = defenceOf(npc.casting, news)
     npc.outcome = null
     const action = ASSISTED_ACTIONS.find((entry) => entry.id === id)
@@ -997,6 +1016,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!FIGHT_STRIKES.includes(id)) return
     const other = targetOf(id)
     if (!other || other === running?.other) return
+    // the fist stopped short of the point it aims at: the blow does not arrive
+    if (shortOf(id, other, false) > FIST_TOLERANCE) return
     hits++
     lastHit = nameOf(other.body)
     const answered = reactions.get(other)
@@ -1072,7 +1093,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const other = targetOf(id)
     if (other) {
       stagingOfStrike(id, other)
-      if (other.npc) answerBlow(other, other.npc, id, toContact)
+      if (other.npc) answerBlow(other, other.npc, id, toContact, shortOf(id, other, true) <= FIST_TOLERANCE)
     }
   }
   /** Strikes 1 to 5: thrown at once in the air, whatever is in front (`struck` runs through the avatar's own listener). */
