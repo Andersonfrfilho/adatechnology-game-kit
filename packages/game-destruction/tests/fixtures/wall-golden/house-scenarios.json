@@ -120,7 +120,7 @@
     "scenario": "one_pillar",
     "time": 0.1,
     "part": "c0",
-    "stress": 3.7802,
+    "stress": 234.2711,
     "load": 4212.3719
    }
   },
@@ -217,7 +217,7 @@
     "scenario": "one_pillar",
     "time": 0.7,
     "part": "c0",
-    "stress": 3.7802,
+    "stress": 234.2711,
     "load": 4212.3719
    }
   },
@@ -314,7 +314,7 @@
     "scenario": "one_pillar",
     "time": 1.3,
     "part": "c0",
-    "stress": 3.7802,
+    "stress": 234.2711,
     "load": 4212.3719
    }
   },
@@ -858,7 +858,7 @@
     "scenario": "two_pillars",
     "time": 0.1,
     "part": "c0",
-    "stress": 3.7802,
+    "stress": 234.2711,
     "load": 4212.3719
    }
   },
@@ -900,7 +900,7 @@
     "scenario": "two_pillars",
     "time": 0.1,
     "part": "c1",
-    "stress": 3.7802,
+    "stress": 234.2711,
     "load": 4212.3719
    }
   },
@@ -1052,7 +1052,7 @@
     "scenario": "two_pillars",
     "time": 0.7,
     "part": "c0",
-    "stress": 3.7802,
+    "stress": 234.2711,
     "load": 4212.3719
    }
   },
@@ -1094,7 +1094,7 @@
     "scenario": "two_pillars",
     "time": 0.7,
     "part": "c1",
-    "stress": 3.7802,
+    "stress": 234.2711,
     "load": 4212.3719
    }
   },
@@ -1246,7 +1246,7 @@
     "scenario": "two_pillars",
     "time": 1.3,
     "part": "c0",
-    "stress": 3.7802,
+    "stress": 234.2711,
     "load": 4212.3719
    }
   },
@@ -1288,7 +1288,7 @@
     "scenario": "two_pillars",
     "time": 1.3,
     "part": "c1",
-    "stress": 3.7802,
+    "stress": 234.2711,
     "load": 4212.3719
    }
   },
@@ -5041,7 +5041,7 @@
     "scenario": "two_pillars",
     "time": 8.3,
     "part": "c2",
-    "stress": 6.3973,
+    "stress": 396.4555,
     "load": 7128.5719
    }
   },
@@ -5098,7 +5098,7 @@
     "scenario": "two_pillars",
     "time": 8.3,
     "part": "c3",
-    "stress": 6.3973,
+    "stress": 396.4555,
     "load": 7128.5719
    }
   },
@@ -5265,7 +5265,7 @@
     "scenario": "two_pillars",
     "time": 8.9,
     "part": "c2",
-    "stress": 6.3973,
+    "stress": 396.4555,
     "load": 7128.5719
    }
   },
@@ -5322,7 +5322,7 @@
     "scenario": "two_pillars",
     "time": 8.9,
     "part": "c3",
-    "stress": 6.3973,
+    "stress": 396.4555,
     "load": 7128.5719
    }
   },
@@ -5489,7 +5489,7 @@
     "scenario": "two_pillars",
     "time": 9.5,
     "part": "c2",
-    "stress": 6.3973,
+    "stress": 396.4555,
     "load": 7128.5719
    }
   },
@@ -5546,7 +5546,7 @@
     "scenario": "two_pillars",
     "time": 9.5,
     "part": "c3",
-    "stress": 6.3973,
+    "stress": 396.4555,
     "load": 7128.5719
    }
   },

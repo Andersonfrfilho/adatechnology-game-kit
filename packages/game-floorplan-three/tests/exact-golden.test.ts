@@ -113,6 +113,8 @@ cases.push(['destruction/spall', () => destroyed(({ world, d }) => world.hitPart
 // off first, which the house cuts itself, and knocks fewer units out of what stands by the charge (fracture 1047 -> 985 objects)
 // fracture once more when a cut through a pillar came to part it in two (`partAtCut`), the stretch over the cut to hang from the bond beam by its bars without bearing it,
 // the bars a charge bares and does not cut to bow, and the blocks the crack breaks out round a bar to stay on it (game-destruction, PR #917); the same objects
+// fracture once more when the bars of a cage came to yield at their grade (CA-50, 500 MPa: game-destruction `rebarYield`): the blast curls the free ends of the bars it bares
+// at the cut of the pillar a little less (two `expose` of the 423 events differ, every part's status and hp the same); the same objects
 cases.push(['destruction/fracture', () => destroyed(({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }))])
 // the specimens include rural typologies: their pack is registered when the first specimen is drawn (after the houses)
 let rural = false

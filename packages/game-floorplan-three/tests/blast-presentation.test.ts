@@ -78,7 +78,9 @@ const BLAST_RADIUS = 6
 // strikes square on to be driven the way the blow came (`grippedByBars`)
 // And again when every stretch of bared steel came to be drawn once (`mergeBars`: a bar in a knocked-out block, a bared box and the opening is one piece), the
 // blocks on a bar joined along that bar's own axis, and the way of the blow left out again (no blow strikes a block's middle)
-const RECORDED_BLAST_OUTCOME = 'b889536a53811f8568b0c5790247bcd338160466'
+// And again when the bars of a cage came to yield at their grade (CA-50, 500 MPa: game-destruction `rebarYield`): the free ends of the bars the blast bares at the cut
+// of wall_column_0_0 curl a little less (`curlTurn`); every event, part status and hp the same
+const RECORDED_BLAST_OUTCOME = 'ccd291d03a2dc8041236023101b302bf3f6c09f5'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

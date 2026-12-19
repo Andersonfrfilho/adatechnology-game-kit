@@ -48,6 +48,32 @@ describe('a bare cage is met at its bars, never at the concrete that is gone', (
     expect(swept?.object === id ? swept.part : null, 'a small body thrown through the gap is not stopped by air').toBe(null)
   })
 
+  it('a box swept at a bare cage is stopped by any bar within its half size, wherever it lines up: the gaps between the sweep\'s rays are no way through', () => {
+    // a house pillar's cage (`MEMBER_CAGE`: 10 mm bars 10 cm apart), stripped by the RPG-7; a body 30 cm across swept at it from every offset across it
+    const world = createDestruction({ seed: 5 })
+    const id = world.add({
+      parts: [
+        { id: 'f', material: 'concrete', shape: { kind: 'box', size: [0.8, 0.3, 0.8] }, position: [0, -0.15, 0], structure: { role: 'foundation' } },
+        { id: 'col', material: 'concrete', shape: { kind: 'box', size: [0.3, 3, 0.3] }, position: [0, 1.5, 0], structure: { role: 'column' }, reinforcement: { material: 'steel', spacing: 0.1, diameter: 0.01 }, breach: {} },
+      ],
+      joints: [{ a: 'col', b: 'f', kind: 'rebar', bears: 'a_on_b' }],
+    })
+    const events: DestructionEvent[] = []
+    world.on('*', (e) => events.push(e))
+    world.hit(id, { type: 'explosive', point: [0, 1.5, 0.15], energy: RPG.energy, radius: 1.5 })
+    expect(world.part(id, 'col')!.stripped).toBe(true)
+    const bars = (events.flatMap((e) => (e.type === 'expose' && e.part === 'col' ? e.bars : [])) as [Vec3, Vec3][]).filter(([a, b]) => Math.abs(b[1] - a[1]) > 1)
+    const front = Math.min(...bars.map(([a]) => a[2]))
+    const passed: number[] = []
+    for (let x = -0.2; x <= 0.2001; x += 0.02) {
+      const swept = world.sweepBox({ min: [x - 0.15, 0.85, -1.2], max: [x + 0.15, 1.15, -0.9] }, [0, 0, 1], 2)
+      if (swept?.object !== id) passed.push(Math.round(x * 100) / 100)
+      // it stops where its face reaches the front row of bars (their axes, as a ray meets them), not short of it at the face the concrete had
+      else expect(Math.abs(-0.9 + swept.distance - front), `box at x = ${x.toFixed(2)}`).toBeLessThan(0.02)
+    }
+    expect(passed, 'offsets at which the box went through the cage').toEqual([])
+  })
+
   it('a reinforced wall stripped to its mesh is met at the bars of the mesh, both ways, and passed between them', () => {
     const w = wallWorld('reinforced_concrete')
     w.world.hit(w.objectId, { type: 'blunt', point: [0, 1, 0.1], direction: [0, 0, -1], energy: 5e6, radius: 0.05 })
