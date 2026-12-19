@@ -69,7 +69,12 @@ export type MannequinPlayOptions = {
   readonly skeletonOf: (body: MannequinBody) => pure.Skeleton
   readonly animationOf: (skeleton: pure.Skeleton, id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
   readonly skill: () => pure.SkillLevel
+  /** Which keys throw the strikes and the staged actions: the digit row (default, the room's own tool keys give way while the mode is on) or the numpad (the room's tool bar keeps the digit row). */
+  readonly keys?: 'digits' | 'numpad'
 }
+
+/** What `enter` lays: the bodies standing about and the pair (default), or the player's body alone. */
+export type MannequinEnterOptions = { readonly crowd?: boolean }
 
 /** The action playing: its id, the other body, who acts, where it is (`phase`) and the seconds into the interaction's own clock (`local`). */
 export type MannequinPlayAction = { readonly id: string; readonly other: string; readonly theyAct: boolean; readonly phase: PlayPhase['phase']; readonly local: number }
@@ -103,7 +108,7 @@ export type MannequinNpcState = {
 export type MannequinPlay = {
   readonly active: boolean
   /** Enters the play mode as `bodyId` (a grid id; the last one picked, else the average man). */
-  enter(bodyId?: string): void
+  enter(bodyId?: string, options?: MannequinEnterOptions): void
   exit(): void
   /** Changes the player's body (in play, at once). */
   setBody(bodyId: string): void
@@ -145,13 +150,15 @@ export type MannequinPlay = {
   npcOf(id: string): MannequinNpcState | null
   /** Casts the body `id` standing about as `temperament` (and `style` for a fighter): the default is `castingOf` of its id. False for a body that is not standing about. */
   cast(id: string, temperament: Temperament, style?: Style): boolean
+  /** The stagings asked for ahead of the first blow, and how many of them are in the cache (the tests wait on both). */
+  readonly prewarmed: { readonly asked: number; readonly cached: number }
   /** The status line: the body faced and the keys, or what is being prepared. */
   readonly status: string
   /** Resolves when the bodies are built, the player's clips compiled and nothing is solved off the frame. */
   ready(): Promise<void>
   step(dt: number): void
   /** The bench's controls of the mode: the button that enters and leaves it (`toggle`) and the choice of the player's body (`body`). */
-  controls(toggle: string, body: string): ModuleControl[]
+  controls(toggle: string, body: string, replacing?: { readonly id: string; readonly name: string }): ModuleControl[]
   /** The status line on the bench. */
   readonly metric: ModuleMetric
 }
@@ -191,7 +198,7 @@ const HIT_REACH_EXTRA = 0.3
 /** A body is hit when it is within this angle of where the player looks (radians, about 35 degrees). */
 const HIT_ANGLE = (35 * Math.PI) / 180
 /** Stagings kept (the oldest goes first). */
-const STAGED_KEPT = 48
+const STAGED_KEPT = 128
 
 const NAMES: Readonly<Record<string, Readonly<Record<Locale, string>>>> = {
   average_m: { en: 'Man', 'pt-BR': 'Homem' },
@@ -646,6 +653,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     options.slot.set(made)
     previous?.dispose()
     made.onStrikeContact((id) => hit(id))
+    // every blow thrown, the key's or the room's own (its punch and its kick): the bodies in reach answer it
+    made.onStrike((id, toContact) => struck(id, toContact))
     // the clips the body walks with, one per frame, before the bodies about are drawn: the first walk or crouch never waits for its clip
     const prepare = (): void => {
       if (avatar === made && made.prepare()) queue.unshift(prepare)
@@ -672,6 +681,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       })
     })
     const pairBodies = PAIR_IDS.map(gridBody).filter((body): body is MannequinBody => body !== undefined)
+    queue.push(prewarm)
     if (pairBodies.length === 2) {
       queue.push(() => {
         const centre = at(PAIR_AHEAD, 0)
@@ -691,17 +701,17 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (!active || event.ctrlKey || event.metaKey || event.altKey) return
     const target = event.target as { tagName?: string; isContentEditable?: boolean } | null
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName ?? ''))) return
-    const digit = /^Digit([1-9])$/.exec(event.code)
+    const digit = (options.keys === 'numpad' ? /^Numpad([1-9])$/ : /^Digit([1-9])$/).exec(event.code)
     if (!digit) return
     const n = Number(digit[1])
-    // the room's own digits pick the tool in hand: in play they are the actions
+    // on the digit row the room's own digits pick the tool in hand: in play they are the actions (on the numpad they are not)
     event.preventDefault()
     event.stopImmediatePropagation()
     if (event.repeat) return
     if (n === 9) toggleTheyAct()
     else if (ASSISTED_ACTIONS[n - 1]) act(ASSISTED_ACTIONS[n - 1]!.id)
   }
-  const enter = (id?: string): void => {
+  const enter = (id?: string, enterOptions: MannequinEnterOptions = {}): void => {
     const host = options.host()
     if (active || !host) return
     THREE = host.THREE as Three
@@ -709,7 +719,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     active = true
     clock = 0
     buildAvatar()
-    lay()
+    if (enterOptions.crowd !== false) lay()
     const stopBlocker = host.addBlocker?.(blockedBy)
     if (stopBlocker) cleanups.push(stopBlocker)
     const target = globalThis as { addEventListener?: (type: string, listener: (event: KeyboardEvent) => void, capture: boolean) => void; removeEventListener?: (type: string, listener: (event: KeyboardEvent) => void, capture: boolean) => void }
@@ -725,6 +735,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     endAction()
     pending = null
     queue = []
+    prewarmKeys.clear()
     for (const stop of cleanups.splice(0)) stop()
     for (const other of [...others, ...(pair?.bodies ?? [])]) disposeOther(other)
     others = []
@@ -780,7 +791,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     context.fillText(words, 256, 62)
     context.fillStyle = '#ffffff'
     context.font = '30px sans-serif'
-    context.fillText(`1-${FIGHT_STRIKES.length} ${text.air} · ${FIGHT_STRIKES.length + 1}-8 · 9: ${theyAct ? text.theyAct : text.iAct}`, 256, 108)
+    context.fillText(`${keyName}1-${FIGHT_STRIKES.length} ${text.air} · ${FIGHT_STRIKES.length + 1}-8 · 9: ${theyAct ? text.theyAct : text.iAct}`, 256, 108)
     const material = marker.label.material as THREE_NS.SpriteMaterial
     material.map?.dispose()
     material.map = new THREE.CanvasTexture(canvas)
@@ -805,7 +816,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
 
   // ---- the actions -----------------------------------------------------------------------------------------------------------------------------------------------------
   /** The keys, as the status and the marker say them. */
-  const hintOf = (): string => `1-${FIGHT_STRIKES.length} ${text.air} · ${FIGHT_STRIKES.length + 1}-8 ${text.ahead} · 9 ${theyAct ? text.theyAct : text.iAct}`
+  const keyName = options.keys === 'numpad' ? 'Num ' : ''
+  const hintOf = (): string => `${keyName}1-${FIGHT_STRIKES.length} ${text.air} · ${keyName}${FIGHT_STRIKES.length + 1}-8 ${text.ahead} · ${keyName}9 ${theyAct ? text.theyAct : text.iAct}`
   const playerBody = (): [MannequinBody, pure.Skeleton] | null => (avatar ? [gridBody(bodyId) ?? options.grid[0]!, avatar.skeleton] : null)
   const begin = (action: AssistedAction, other: Other, onMe: boolean, staged: Staged): void => {
     if (!avatar) return
@@ -913,6 +925,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /** A strike reached its contact: the body in reach reacts where it stands (answered at the blow's set-up, or from the cached staging; not cached yet: asked for, no reaction this time). */
   const hit = (id: string): void => {
+    // a kick has no duel staging: nobody takes or answers it (`struck`)
+    if (!FIGHT_STRIKES.includes(id)) return
     const other = targetOf(id)
     if (!other || other === running?.other) return
     hits++
@@ -944,20 +958,59 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     })
     if (npc) takenBlow(other, npc, id)
   }
-  /** Strikes 1 to 5: thrown at once in the air, whatever is in front; the staged action that plays (if any) settles back. */
-  const strike = (id: string): boolean => {
-    if (!active || !avatar) return false
-    const toContact = avatar.strike(id)
-    if (toContact === null) return false
+  // ---- the stagings the first blow needs, asked for while the mode is laid ---------------------------------------------------------------------------------------------
+  const prewarmKeys = new Set<string>()
+  /**
+   * Asks, off the frame, every staging the player's strikes 1 to 5 can need on `other` in its temperament's responses, with the player's body as the attacker: the blow taken (at the
+   * bench's skill: `hit`), the defences it can answer with (a defensive body blocks; a fighter dodges and blocks, its style first) at its own skill, and the counters of a fighter.
+   * Without them the first strike on each body would find no staging in the cache (`answerBlow`, `hit`) and be answered by nothing.
+   */
+  const prewarmOf = (other: Other): void => {
+    const me = playerBody()
+    const npc = other.npc
+    if (!active || !me || !npc) return
+    const them: [MannequinBody, pure.Skeleton] = [other.body, other.skeleton]
+    const { temperament, style } = npc.casting
+    const skill = skillOf(temperament)
+    const defences: pure.interaction.DuelDefenceChoice[] = temperament === 'untrained' ? [] : temperament === 'defensive' ? ['block'] : style === 'dodge' ? ['dodge', 'block'] : ['block', 'dodge']
+    const ask = (staging: ReturnType<typeof stagingOf>): void => {
+      prewarmKeys.add(staging.key)
+      staging.ask(() => undefined)
+    }
+    for (const attack of FIGHT_STRIKES) {
+      const action = ASSISTED_ACTIONS.find((entry) => entry.id === attack)
+      if (!action) continue
+      ask(stagingOf(action, [me, them]))
+      for (const defence of defences) ask(stagingOf(action, [me, them], defence, skill))
+    }
+    if (temperament === 'fighter') {
+      for (const attack of [counterOf('dodge'), counterOf('block')]) {
+        const action = ASSISTED_ACTIONS.find((entry) => entry.id === attack)
+        if (action) ask(stagingOf(action, [them, me], 'receive', skill))
+      }
+    }
+  }
+  /** One body of the others a frame: the mode is laid first, its stagings follow, and `ready()` waits for them. */
+  const prewarm = (): void => {
+    for (const other of others) if (other.npc) queue.push(() => prewarmOf(other))
+  }
+
+  /** A blow `id` was thrown, `toContact` seconds from its contact: the staged action that plays (if any) settles back, and the body in reach answers it if it can. A kick has no duel staging: nobody answers it. */
+  const struck = (id: string, toContact: number): void => {
     pending = null
     if (running && running.at.phase !== 'done') cancelTimeline(running.timeline, clock, running.staged.interaction.duration)
+    if (!FIGHT_STRIKES.includes(id)) return
     // the staging of the body in reach is asked for now, so it is there by the contact; the body answers the blow if it can
     const other = targetOf(id)
     if (other) {
       stagingOfStrike(id, other)
       if (other.npc) answerBlow(other, other.npc, id, toContact)
     }
-    return true
+  }
+  /** Strikes 1 to 5: thrown at once in the air, whatever is in front (`struck` runs through the avatar's own listener). */
+  const strike = (id: string): boolean => {
+    if (!active || !avatar) return false
+    return avatar.strike(id) !== null
   }
   const act = (id: string, actOptions: { readonly theyAct?: boolean } = {}): boolean => {
     if (FIGHT_STRIKES.includes(id)) return strike(id)
@@ -1151,6 +1204,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (!active) return
       endAction()
       buildAvatar()
+      // the stagings are of the player's body: asked again for the new one
+      prewarm()
     },
     get bodyId() {
       return bodyId
@@ -1207,13 +1262,17 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const npc = others.find((other) => other.body.id === id)?.npc
       if (!npc) return false
       npc.casting = { temperament, style: style ?? npc.casting.style }
+      queue.push(() => prewarmOf(others.find((other) => other.npc === npc)!))
       return true
+    },
+    get prewarmed() {
+      return { asked: prewarmKeys.size, cached: [...prewarmKeys].filter((key) => stagedCache.has(key)).length }
     },
     get status() {
       return status
     },
-    controls: (toggle, body) => [
-      { kind: 'action', id: toggle, name: locale === 'en' ? 'Play (walk as a mannequin) / exit' : 'Jogar (andar como boneco) / sair' },
+    controls: (toggle, body, replacing) => [
+      replacing ? { kind: 'action', ...replacing } : { kind: 'action', id: toggle, name: locale === 'en' ? 'Play (walk as a mannequin) / exit' : 'Jogar (andar como boneco) / sair' },
       { kind: 'choice', id: body, name: locale === 'en' ? 'Your body (play)' : 'Seu corpo (jogar)', options: options.grid.map((entry) => ({ id: entry.id, name: entry.id })), default: bodyId },
     ],
     metric: { id: 'play_status', name: locale === 'en' ? 'Play' : 'Jogar', read: () => status },

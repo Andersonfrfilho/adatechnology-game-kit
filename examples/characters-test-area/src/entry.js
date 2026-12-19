@@ -43,11 +43,11 @@ export function loadInto(room, options = {}) {
   // crouching in third person moves the body, not the camera: the shoulder view keeps its standing height (the room's default lowers it, as the team game did)
   if (room.setThirdPerson && room.thirdPerson) room.setThirdPerson({ crouchUp: room.thirdPerson.up })
   registerBodyMaterial(/** @type {{ readonly materials: Map<string, unknown> }} */ (/** @type {unknown} */ (room.world)))
-  const report = room.loadModule(createModule({ fluids: room.fluids, film: room.film, ...options, locale: lang }))
+  const characters = createModule({ fluids: room.fluids, film: room.film, ...options, locale: lang })
   // the anatomical mannequin (spec 027): its own area beside the characters, opened with `?area=mannequin_area`; the checks reach it as `window.__mannequin`
   // the melee weapons and tools of the arsenal in the hands of the bodies, assembled by the weapons SDK as the game does (selectors: weapon, blow, hands, handedness)
   const tools = createMannequinTools({ arsenal: createArsenal({ locale: lang }), items: itemModels })
-  // the area's play mode walks the player as one of its mannequins: it hands its body to the room and, leaving, gives the room back the body it had
+  // the mannequin walks the player as the room's body: it hands its body to the room and, leaving (the old body on the bench), gives the room back the body it had
   /** @type {import('@adatechnology/game-test-room').RoomAvatar | null} */
   let roomBody = null
   let playing = false
@@ -63,7 +63,11 @@ export function loadInto(room, options = {}) {
       playing = false
     },
   }
-  const mannequin = createMannequinTestModule({ locale: lang, child: AGE_PRESETS.find((preset) => preset.id === 'child'), tools, playerAvatar, obstacles: { box: (THREE, { w, h, d }) => wallPiece(THREE, { w, h, thickness: d }).build(THREE) } })
+  // on this page the room's body is the mannequin from the start (the old one only on the bench's button or Num 0, to compare): in the mannequin area with the bodies about and the pair,
+  // in the characters area alone. The room's digit keys keep its tool bar (1 hand, 2 kick, 3 shove, weapons); the mannequin's strikes and actions are on the numpad.
+  const mannequin = createMannequinTestModule({ locale: lang, child: AGE_PRESETS.find((preset) => preset.id === 'child'), defaultBody: true, tools, playerAvatar, obstacles: { box: (THREE, { w, h, d }) => wallPiece(THREE, { w, h, thickness: d }).build(THREE) } })
+  mannequin.bodyIn(characters)
+  const report = room.loadModule(characters)
   room.loadModule(mannequin)
   globalThis.__mannequin = mannequin
   const area = new URLSearchParams(globalThis.location?.search ?? '').get('area') === MANNEQUIN_AREA_ID ? MANNEQUIN_AREA_ID : CHARACTERS_AREA_ID

@@ -437,7 +437,7 @@ describe('the bodies standing about, as people', () => {
     const distance = reach - 0.1
     standAt(id, distance, 0)
     frames(60)
-    // the first blow asks for the stagings off the frame; it finds none and lands untouched
+    // the stagings were asked for while the mode was laid (the prewarm), so even the first blow finds them: she answers it
     expect(play.act('jab')).toBe(true)
     frames(90)
     await play.ready()
@@ -448,7 +448,7 @@ describe('the bodies standing about, as people', () => {
     frames(120)
     expect(play.npcOf(id)!.armed).toBeGreaterThan(0.85)
     const at = { x: bodyOf(id).x, z: bodyOf(id).z, yaw: bodyOf(id).yaw }
-    const before = { landed: play.fight.landed, hits: play.fight.hits, counters: play.fight.counters }
+    const before = { landed: play.fight.landed, hits: play.fight.hits, counters: play.fight.counters, dodged: play.fight.dodged }
     const player = { x: room.playerPosition[0], z: room.playerPosition[2] }
     const distances: number[] = []
     const places: { x: number; z: number; yaw: number }[] = []
@@ -462,7 +462,7 @@ describe('the bodies standing about, as people', () => {
     expect(dodged.outcome).toBe('dodge')
     expect(play.fight.hits - before.hits).toBe(1)
     expect(play.fight.landed).toBe(before.landed)
-    expect(play.fight.dodged).toBe(1)
+    expect(play.fight.dodged - before.dodged).toBe(1)
     expect(play.fight.counters - before.counters).toBe(1)
     // it never moved: not toward the player, not at all
     for (const place of places) {
@@ -485,10 +485,11 @@ describe('the bodies standing about, as people', () => {
     standAt(id, distance, 0)
     frames(120)
     const counters = play.fight.counters
+    const blocked = play.fight.blocked
     expect(play.act('hook')).toBe(true)
     frames(240)
     expect(play.npcOf(id)!.outcome).toBe('block')
-    expect(play.fight.blocked).toBe(1)
+    expect(play.fight.blocked).toBe(blocked + 1)
     expect(play.fight.counters).toBe(counters + 1)
 
     // a body facing away is hit: the player appears behind it, its head is not on the player, it sees nothing coming

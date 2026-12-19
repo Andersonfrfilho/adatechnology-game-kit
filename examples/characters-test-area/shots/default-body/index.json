@@ -1,0 +1,142 @@
+{
+  "prints": [
+    {
+      "file": "01-characters-third-standing.png",
+      "note": "characters area, third person, the mannequin is the body without pressing Jogar"
+    },
+    {
+      "file": "02-characters-first-standing.png",
+      "note": "characters area, first person, standing"
+    },
+    {
+      "file": "03-room-punch-on-cook-third.png",
+      "note": "the room punch (tool hand) on a character body, third person, at the clip contact"
+    },
+    {
+      "file": "03b-room-punch-on-cook-side.png",
+      "note": "the same punch seen from the side (debug camera): the fist on the cook's chest"
+    },
+    {
+      "file": "04-room-punch-on-cook-first.png",
+      "note": "the room jab (left hand) on a character body, first person, at the clip contact"
+    },
+    {
+      "file": "05-room-kick-on-cook-third.png",
+      "note": "the room kick on a character body, third person, at the impact"
+    },
+    {
+      "file": "05b-room-kick-on-cook-side.png",
+      "note": "the same kick seen from the side (debug camera): the foot on the cook's thigh"
+    },
+    {
+      "file": "06-room-kick-on-cook-first.png",
+      "note": "the room kick, first person, at the impact"
+    },
+    {
+      "file": "07-mannequin-third-standing.png",
+      "note": "mannequin area, third person, standing among the bodies about, without pressing Jogar"
+    },
+    {
+      "file": "08-mannequin-first-standing.png",
+      "note": "mannequin area, first person, standing"
+    },
+    {
+      "file": "09-first-jab-on-woman-third.png",
+      "note": "the first jab on the woman, third person, a moment after the contact: her answer"
+    },
+    {
+      "file": "09b-first-jab-on-woman-side.png",
+      "note": "the same moment from the side (debug camera): the jab and her answer"
+    },
+    {
+      "file": "10-second-jab-on-woman-first.png",
+      "note": "the second jab on the woman, first person, a moment after the contact"
+    }
+  ],
+  "measures": {
+    "charactersArea": {
+      "body": true,
+      "others": 0,
+      "oldBody": false,
+      "status": "Num 1-5 golpes no ar · Num 6-8 com quem está à frente (até 2 m) · Num 9 eu ajo"
+    },
+    "playerAtCook": [
+      0.05000000074505806,
+      0,
+      7.841095924377441
+    ],
+    "charactersStrikes": [
+      {
+        "text": "mão: punch_right com a mão direita começa, impacto em 0,50 s",
+        "impactIn": 0.5019999999999998
+      },
+      {
+        "text": "mão: punch_right com a mão esquerda começa, impacto em 0,54 s",
+        "impactIn": 0.5350000000000001
+      },
+      {
+        "text": "chute: front_kick com a perna direita começa, impacto em 0,32 s",
+        "impactIn": 0.3200000000000003
+      },
+      {
+        "text": "chute: front_kick com a perna esquerda começa, impacto em 0,32 s",
+        "impactIn": 0.3200000000000003
+      }
+    ],
+    "charactersMelee": [
+      "mão: golpe, 25 J, acertou Cozinheiro(a) › torso (flesh) a 0,6 m",
+      "mão: golpe, 25 J, acertou Cozinheiro(a) › torso (flesh) a 0,6 m",
+      "chute: golpe, 250 J, acertou Cozinheiro(a) › thighR (flesh) a 0,6 m",
+      "chute: golpe, 250 J, acertou Cozinheiro(a) › thighR (flesh) a 0,6 m"
+    ],
+    "charactersErrors": [],
+    "mannequinArea": {
+      "body": true,
+      "bodies": 4,
+      "pair": 2,
+      "prewarmed": {
+        "asked": 49,
+        "cached": 49
+      },
+      "status": "Num 1-5 golpes no ar · Num 6-8 com quem está à frente (até 2 m) · Num 9 eu ajo"
+    },
+    "firstJab": {
+      "before": {
+        "state": "off",
+        "strike": null,
+        "started": 0,
+        "contacts": 0,
+        "hits": 0,
+        "reacting": [],
+        "landed": 0,
+        "blocked": 0,
+        "dodged": 0,
+        "counters": 0,
+        "counterHits": 0
+      },
+      "after": {
+        "fight": {
+          "state": "strike",
+          "strike": "jab",
+          "started": 1,
+          "contacts": 1,
+          "hits": 1,
+          "reacting": [
+            "average_f"
+          ],
+          "landed": 0,
+          "blocked": 0,
+          "dodged": 1,
+          "counters": 0,
+          "counterHits": 0
+        },
+        "woman": {
+          "state": "reacting",
+          "outcome": "dodge",
+          "temperament": "fighter"
+        }
+      }
+    },
+    "mannequinErrors": []
+  }
+}

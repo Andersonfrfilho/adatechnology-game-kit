@@ -17,7 +17,7 @@ export { handUseDrivers, locomotionDriver, pickUpDrivers } from './testing/actio
 export type { TimedUse, UseSubject } from './testing/action-drivers'
 export { MANNEQUIN_AREA_ID, MANNEQUIN_BODY_GROUPS, mannequinGridOf, mannequinMeasuresOf, mannequinRowOf, createMannequinTestModule } from './test-area/mannequin-module'
 export type { MannequinBody, MannequinBodyGroup, MannequinBodyId, MannequinChild, MannequinTestModule, MannequinTestOptions } from './test-area/mannequin-module'
-export { PLAY_BODY, PLAY_TOGGLE } from './test-area/mannequin-module'
+export { OLD_BODY_TOGGLE, PLAY_BODY, PLAY_TOGGLE } from './test-area/mannequin-module'
 export { AVATAR_CLIPS, createMannequinAvatar, locomotionOf, naturalSpeedOf } from './test-area/mannequin-avatar'
 export type { GaitSpeeds, LocomotionChoice, LocomotionClipId, MannequinAvatar, MannequinAvatarOptions, MannequinAvatarState } from './test-area/mannequin-avatar'
 export type { MannequinPlay, MannequinPlayAction, MannequinPlayerSlot } from './test-area/mannequin-play'

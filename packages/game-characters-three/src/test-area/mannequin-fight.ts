@@ -9,6 +9,10 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 
 /** The strikes thrown in the air: the catalogue clips of the duel's attacks (`DUEL_ATTACKS`), each starting and ending on the guard. */
 export const FIGHT_STRIKES: readonly string[] = pure.interaction.DUEL_ATTACKS
+/** The kicks thrown through the same layer (the room's kick): the catalogue's front kick, which starts and ends on the guard and takes the legs even while the body walks. */
+export const FIGHT_KICKS: readonly string[] = ['front_kick']
+/** Everything the layer throws: the duel's strikes (keys 1 to 5) and the kicks. */
+export const FIGHT_MOVES: readonly string[] = [...FIGHT_STRIKES, ...FIGHT_KICKS]
 /** The idle loop the body stays in after a strike, its first pose is the guard the strikes start and end on. */
 export const GUARD_CLIP = 'fight_guard'
 /** Seconds the guard is held after the last strike (declared: long enough to throw the next without raising the guard again, short enough not to look stuck). */
@@ -27,13 +31,24 @@ export type FightState = 'off' | 'guard' | 'strike'
 /** Where a strike clip's own clock is: it starts at its `setup` key (the guard before it is the idle), makes contact at `contact` and ends on the guard at the clip's end. */
 export type StrikeTimes = { readonly start: number; readonly contact: number; readonly end: number }
 
-export const strikeTimesOf = (animation: { readonly id: string; readonly duration: number; readonly keys: readonly { readonly t: number; readonly label?: string }[] }): StrikeTimes => {
+export const strikeTimesOf = (animation: { readonly id: string; readonly duration: number; readonly keys: readonly { readonly t: number; readonly label?: string }[]; readonly events?: readonly { readonly t: number; readonly type: string }[] }): StrikeTimes => {
   const at = (label: string): number => {
     const key = animation.keys.find((entry) => entry.label === label)
     if (!key) throw new Error(`strikeTimesOf: ${animation.id} has no ${label} key`)
     return key.t
   }
-  return { start: at('setup'), contact: at('contact'), end: animation.duration }
+  // a kick carries no `contact` key: its impact event is where the foot lands
+  const impact = animation.events?.find((event) => event.type === 'impact')
+  const contact = animation.keys.some((entry) => entry.label === 'contact') ? at('contact') : impact?.t
+  if (contact === undefined) throw new Error(`strikeTimesOf: ${animation.id} has no contact key or impact event`)
+  return { start: at('setup'), contact, end: animation.duration }
+}
+
+/** The seconds, from the start of a blow's clip, of its stroke, its impact and its recovery (`BlowPhases` of the room): the keys labelled `throw` or `strike`, the contact, and `retraction` or `recover`. */
+export const blowPhasesOf = (animation: Parameters<typeof strikeTimesOf>[0]): { readonly strike: number; readonly impact: number; readonly recover: number } => {
+  const times = strikeTimesOf(animation)
+  const labelled = (...labels: string[]): number => animation.keys.find((entry) => entry.label !== undefined && labels.includes(entry.label))?.t ?? times.contact
+  return { strike: labelled('throw', 'strike') - times.start, impact: times.contact - times.start, recover: labelled('retraction', 'recover') - times.start }
 }
 
 const LEG_BASES: ReadonlySet<string> = new Set(['pelvis', 'hip', 'knee', 'ankle', 'toes'])
@@ -88,7 +103,7 @@ export type Fight = {
   /** The layer's pose, and its per-slot mask (1 the layer, below 1 where the legs keep the gait). */
   readonly pose: Float64Array
   readonly mask: Float64Array
-  /** Throws strike `id` now, or after the contact of the one playing: answers the seconds until its contact; null for an id that is not a strike or whose clip is missing. */
+  /** Throws strike or kick `id` now, or after the contact of the one playing: answers the seconds until its contact; null for an id that is not thrown here or whose clip is missing. */
   press(id: string): number | null
   /** Advances the layer; `moving` is whether the body walks. */
   step(dt: number, moving: boolean): void
@@ -96,6 +111,8 @@ export type Fight = {
   prepare(): boolean
   /** The reach of strike `id` (`strikeReachOf`), or 0 before its clip is compiled. */
   reachOf(id: string): number
+  /** The stroke, impact and recovery seconds of move `id` from its start (`blowPhasesOf`), or null for an id that is not thrown here or whose clip is missing. */
+  phasesOf(id: string): { readonly strike: number; readonly impact: number; readonly recover: number } | null
   /** The clock of the strike playing and its times, for the measures. */
   readonly timeline: { readonly time: number; readonly times: StrikeTimes } | null
 }
@@ -183,7 +200,7 @@ export const createFight = (options: FightOptions): Fight => {
     pose,
     mask,
     press(id) {
-      const made = FIGHT_STRIKES.includes(id) ? compiledOf(id) : null
+      const made = FIGHT_MOVES.includes(id) ? compiledOf(id) : null
       if (!made || !compiledOf(GUARD_CLIP)) return null
       const own = strikeTimesOf(made.sequence)
       const toContact = own.contact - own.start
@@ -194,7 +211,9 @@ export const createFight = (options: FightOptions): Fight => {
       begin(id)
       return toContact
     },
-    step(dt, moving) {
+    step(dt, walking) {
+      // a kick is thrown with the legs: they are the layer's even while the body walks
+      const moving = walking && !(state === 'strike' && strike !== null && FIGHT_KICKS.includes(strike))
       legsWeight = Math.min(1, Math.max(0, legsWeight + (moving ? -dt : dt) / LEGS_BLEND))
       const legsShare = smoothstep(legsWeight)
       for (let k = 0; k < mask.length; k++) mask[k] = legs[k] ? legsShare : 1
@@ -228,10 +247,14 @@ export const createFight = (options: FightOptions): Fight => {
       sample()
     },
     prepare() {
-      const next = [...FIGHT_STRIKES, GUARD_CLIP].find((id) => !compiled.has(id) && options.animationOf(id))
+      const next = [...FIGHT_MOVES, GUARD_CLIP].find((id) => !compiled.has(id) && options.animationOf(id))
       if (next === undefined) return false
       compiledOf(next)
       return true
+    },
+    phasesOf(id) {
+      const made = FIGHT_MOVES.includes(id) ? compiledOf(id) : null
+      return made ? blowPhasesOf(made.sequence) : null
     },
     reachOf: (id) => reaches.get(id) ?? 0,
     get timeline() {

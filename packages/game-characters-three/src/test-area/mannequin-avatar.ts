@@ -1,7 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
 import { createHeadHider } from '../player/head-hiding'
-import { createFight } from './mannequin-fight'
+import { FIGHT_MOVES, createFight } from './mannequin-fight'
 import type { Fight } from './mannequin-fight'
 import type { Mannequin } from '../mannequin'
 import type { THREE_NS, Three } from '../three'
@@ -134,6 +134,19 @@ export type MannequinAvatarOptions = {
   readonly animationOf: (id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
 }
 
+/** The limb the room asks a blow with (`RoomAvatar.strike`). */
+export type StrikeLimb = { readonly leg?: 'left' | 'right'; readonly hand?: 'left' | 'right' }
+
+/**
+ * The move of the fighting layer that plays the room's blow `clipId` with `limb`: the room's punch (`punch_right`) is the right hand's, the left hand's is the jab (the lead hand of the
+ * guard); the kick is the front kick (its clip kicks with the right leg, so the left leg's kick plays the same one); the shove and the duel's own ids go through. Null for a clip this
+ * body does not throw (a melee tool's swing).
+ */
+export const fightMoveOf = (clipId: string, limb?: StrikeLimb): string | null => {
+  if (!FIGHT_MOVES.includes(clipId)) return null
+  return clipId === 'punch_right' && limb?.hand === 'left' ? 'jab' : clipId
+}
+
 export type MannequinAvatar = {
   readonly root: THREE_NS.Object3D
   readonly sex: 'male' | 'female'
@@ -161,11 +174,16 @@ export type MannequinAvatar = {
   /** Lays an action over the walk (null takes it off). */
   setAction(source: AvatarActionSource | null): void
   /**
-   * Throws strike `id` (`FIGHT_STRIKES`) at once, in the air, from whatever the body does; after it the body holds the fighting guard for `GUARD_HOLD` s, then eases back. A press after
-   * the contact of the strike playing starts the next at once, one before it waits for the contact. The trunk, neck, head, clavicles and arms take the pose always, the pelvis and
-   * legs only while the body stands still. Answers the seconds until the contact, or null for an id that is not a strike or whose clip is missing.
+   * Throws strike `id` (`FIGHT_STRIKES`) or kick (`FIGHT_KICKS`) at once, in the air, from whatever the body does; after it the body holds the fighting guard for `GUARD_HOLD` s, then
+   * eases back. A press after the contact of the strike playing starts the next at once, one before it waits for the contact. The trunk, neck, head, clavicles and arms take the pose
+   * always, the pelvis and legs only while the body stands still (a kick takes them always). Answers the seconds until the contact, or null for an id that is not thrown here or whose
+   * clip is missing. This is the room's own call (`RoomAvatar.strike`) too: the room's clip ids and its `hand` or `leg` are read by `fightMoveOf`.
    */
-  strike(id: string): number | null
+  strike(clipId: string, options?: StrikeLimb): number | null
+  /** The stroke, impact and recovery seconds of the room's blow `clipId` on this body (`RoomAvatar.strikePhases`), or null for a clip it does not throw. */
+  strikePhases(clipId: string): { readonly strike: number; readonly impact: number; readonly recover: number } | null
+  /** Calls `listener` with the id and the seconds to contact of every strike or kick thrown, whoever asked (null stops it). */
+  onStrike(listener: ((id: string, toContact: number) => void) | null): void
   /** The fighting layer (its state, the strike playing, the contacts reached, the reach of each strike): read-only for whoever plays the strikes. */
   readonly fight: Fight
   /** Calls `listener` at the contact of every strike (null stops it). */
@@ -253,6 +271,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let clock = 0
   let source: AvatarActionSource | null = null
   let contactListener: ((id: string) => void) | null = null
+  let strikeListener: ((id: string, toContact: number) => void) | null = null
   const fight = createFight({ skeleton, animationOf: options.animationOf, onContact: (id) => contactListener?.(id) })
   let heldYaw: number | null = null
   /** Where the room put the feet last frame, and whether the body went backwards (the gait then plays backwards: the clips walk forward). */
@@ -468,7 +487,19 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     setAction(next) {
       source = next
     },
-    strike: (id) => fight.press(id),
+    strike(clipId, limb) {
+      const id = fightMoveOf(clipId, limb)
+      const toContact = id === null ? null : fight.press(id)
+      if (id !== null && toContact !== null) strikeListener?.(id, toContact)
+      return toContact
+    },
+    strikePhases(clipId) {
+      const id = fightMoveOf(clipId)
+      return id === null ? null : fight.phasesOf(id)
+    },
+    onStrike(listener) {
+      strikeListener = listener
+    },
     fight,
     onStrikeContact(listener) {
       contactListener = listener
@@ -480,6 +511,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     dispose() {
       source = null
       contactListener = null
+      strikeListener = null
       mannequin.dispose()
     },
   }
