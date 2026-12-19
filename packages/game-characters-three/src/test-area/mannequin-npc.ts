@@ -20,7 +20,8 @@ const DEG = Math.PI / 180
 export type Temperament = 'fighter' | 'defensive' | 'untrained'
 /** How a fighter answers first: by taking the head off the line or by covering it. */
 export type Style = 'dodge' | 'block'
-export type Casting = { readonly temperament: Temperament; readonly style: Style }
+/** `lead`: the side of the lead fist and foot in its guard (`L` orthodox, the default; `R` southpaw, the guard's mirror: `fightGuardOf`). */
+export type Casting = { readonly temperament: Temperament; readonly style: Style; readonly lead?: 'L' | 'R' }
 
 /** The cast of the bodies the area stands about, by grid id; any other body is cast from a hash of its id (`castingOf`), the same each time. */
 const CAST: Readonly<Record<string, Casting>> = {
@@ -380,3 +381,28 @@ export const CORNERED_FOR = 2
  * who moves out in the last of it is missed.
  */
 export const AIM_COMMIT = 0.15
+
+// ---- the fighting distance ---------------------------------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The fighting distance a fighter keeps (owner, 2026-12-19: "a distância de luta"): the punching range is where its jab lands at full extension (the arm straight from the shoulder as the
+ * clip turns it at the contact, `FistOf.arm`, to the face where the duel's staging lands the fist), read off the two bodies as they stand. Boxers throw the jab from about 1.2 arm lengths
+ * between the toes and the target down to about 0.45 (Hristovski R, Davids K, Araujo D, Button C. How boxers decide to punch a target: emergent behaviour in nonlinear dynamical movement
+ * systems. J Sports Sci Med 2006;5(CSSI):60-73, PMC3863932: the jab first appears at a scaled distance of 1.2 and is gone by 0.45; hooks come in at 0.9, uppercuts at 0.8 and 0.65): the
+ * full-extension range here is the long end of that, and a player who comes inside `CROWDED` of it is too close for the long punches: a fighter steps back to it (declared: the owner's
+ * 70 %, the middle of the scaled band where the jab gives way to the hooks).
+ */
+export const CROWDED = 0.7
+/** The lengths a fighter steps back by to keep its range (centimetres, the step clips it has solved): the nearest to what it needs, at most a step (`BACK_STEP`). */
+export const RANGE_STEPS: readonly number[] = [10, 20, 30]
+/**
+ * The step back a fighter takes standing `distance` from the player whose punching range is `range` (metres): none outside `CROWDED` of the range, else the step of `RANGE_STEPS` nearest
+ * to what brings it back to the range (`step:-<cm>`, straight back along its front).
+ */
+export const rangeStepOf = (distance: number, range: number): StepPlanId | null => {
+  if (!(range > 0) || distance >= CROWDED * range) return null
+  const need = (range - distance) * 100
+  let best = RANGE_STEPS[0]!
+  for (const cm of RANGE_STEPS) if (Math.abs(cm - need) < Math.abs(best - need)) best = cm
+  return `step:${-best}`
+}

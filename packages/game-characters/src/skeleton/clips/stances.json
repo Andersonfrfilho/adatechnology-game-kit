@@ -16,11 +16,11 @@
  "guard": {
   "kind": "estimate",
   "source": ["boxingwiki", "balazs"],
-  "reason": "orthodox guard (left foot and left fist forward): elbows low and closed against the ribs, at the side of the trunk and in front of it, forearms nearly vertical, fists at the cheek and the chin, chin down. The shoulder is flexed 50 degrees, 8 degrees across (adducted), turned in 40 degrees, the elbow at 140: on an upright 1.756 m man the elbows land just inside the shoulder line (x 0.17 m, 17 cm below the shoulder, in front of the ribs) and the knuckles at the cheek (x 0.10 m, 8 cm above the shoulder, in front of the chin). The lead (left) arm is `lead` over `arm`: shoulder 55, elbow 125, so its fist stands a few centimetres further out in front of the face than the rear one, as the guard of the texts has it (the same fist at the cheek went into the face of a child, whose head is larger for the arm).",
+  "reason": "orthodox guard (left foot and left fist forward; a southpaw is its mirror): the lead fist out in front of the face at the height of the eyes and the cheek, about 25 cm ahead of the eyes, its forearm up and its elbow down under it; the rear fist at the cheek and the jaw, touching distance, its forearm angled up and in from the elbow, which stays down at the rear ribs; the hands apart (about 15 cm side to side), never together in front of the face; elbows below the shoulders, chin down. Owner, 2026-12-19 (\"a guarda real\"): the old guard had both fists together in front of the face (the lead fist 11 cm ahead of the eyes on the midline, 7.6 cm side to side from the rear one). The `arm` and `lead` angles only start the arm's search; the fists are placed by `hands`.",
   "arm": { "shoulder": { "flexion": 50, "abduction": -8, "internalRotation": 40 }, "elbow": { "flexion": 140 } },
-  "lead": { "shoulder": { "flexion": 55 }, "elbow": { "flexion": 125 } },
-  "hands": { "L": { "at": "chin", "across": 0.2, "forward": 0.075, "up": 0.015 }, "R": { "at": "chin", "across": 0.31, "forward": 0.045, "up": 0.005 } },
-  "handsReason": "where the fists stand, on the body's landmarks (the arm's angles are solved to them, the `arm` and `lead` angles only start the search): from the chin (gnathion), in the chest's frame, `across` shares of the shoulder breadth toward the hand's side, `forward` and `up` shares of the stature. The lead fist in front of the chin and out toward its own side (off the rear fist's lane: nearer the midline, the cross came back through it), the rear fist at the cheek. A change of the arm's lengths or of the shoulder's place leaves the fists where they are and changes the angles."
+  "lead": { "shoulder": { "flexion": 70 }, "elbow": { "flexion": 100 } },
+  "hands": { "L": { "at": "chin", "frame": "line", "across": 0.15, "forward": 0.138, "up": 0.009, "point": [0, 0.85, 0.5], "palm": [-1, 0, 0] }, "R": { "at": "chin", "frame": "line", "across": 0.3, "forward": 0.03, "up": -0.023, "point": [0.35, 0.9, 0.2], "palm": [1, 0, 0] } },
+  "handsReason": "where the fists stand, on the body's landmarks (the arm's angles are solved to them): the wrist from the chin (gnathion), in the level frame of the line to the opponent (`frame: line`: the face looks at the opponent whatever way the trunk is turned, so a fist placed in the chest's frame went across the face), `across` shares of the shoulder breadth toward the hand's side, `forward` and `up` shares of the stature; `point` is the way from the wrist to the knuckles and `palm` the palm's facing in that frame (the lead fist up and forward, the rear one up and in, both palms in). A change of the arm's lengths or of the shoulder's place leaves the fists where they are and changes the angles."
  },
  "stance": {
   "kind": "estimate",
@@ -110,6 +110,12 @@
   "wristExtensionAtContactDeg": [55, 65],
   "shoveWristHeightOverStature": [0.7, 0.86],
   "palmFacesForwardWithinDeg": 40,
-  "reason": "ranges around the sourced or declared values above; the wrist interval is around the 60 degrees of Ryu 1991 and inside the 70 of joints.json (the joint reaches 70, the tasks of the study need 60); side to side is the ankle spacing over the biacromial breadth (0.374 m on the 1.756 m man): 'a little more than shoulder width' of the texts."
+  "guardLeadAheadOfEyesM": [0.2, 0.32],
+  "guardLeadBelowEyesM": [-0.03, 0.06],
+  "guardRearOffMidlineM": [0.05, 0.11],
+  "guardRearBelowEyesM": [0.03, 0.1],
+  "guardRearAheadOfEyesM": [0, 0.09],
+  "guardHandsApartAcrossM": 0.12,
+  "reason": "the guard's fists (`guard*M`, metres from the middle of the eyes in the level frame of the line to the opponent, adult bodies) are the owner's guard of 2026-12-19: the lead fist 25 to 30 cm in front of the face at the eyes and the cheek, the rear fist at the cheek and the jaw, the hands 15 to 20 cm apart (12 cm side to side at least); ranges around the sourced or declared values above; the wrist interval is around the 60 degrees of Ryu 1991 and inside the 70 of joints.json (the joint reaches 70, the tasks of the study need 60); side to side is the ankle spacing over the biacromial breadth (0.374 m on the 1.756 m man): 'a little more than shoulder width' of the texts."
  }
 }
