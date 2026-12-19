@@ -129,7 +129,8 @@ describe('split caches: the same world as measuring everything again', () => {
     // gripped by it (`breakRagged`, `PartRuntime.clinging`: out of the concrete, its mass kept, no fragment) and the bare run of a bar to go on through every piece a
     // cut parted (`bareOn`); and again when the blocks a bar grips came to keep which piece of concrete each is part of (`PartRuntime.clingingPiece`); and again when
     // the bars of a cage came to yield at their grade (CA-50, `rebarYield`: the hinges hold twice what they held at 250 MPa) and the cage of a standing member where its
-    // concrete is gone to hold no more than its bars hold bare over that length (`cageHolds`)
-    expect(hash).toBe('a9aeadfcf17500219cc6ef51d6b4b7f2cadabd9ccef6b795e440492757c53e03')
+    // concrete is gone to hold no more than its bars hold bare over that length (`cageHolds`); and again when the blocks a blow throws off a member's bars came to leave
+    // the bond zone round each bar on it (`bondShells`, `PartRuntime.clingingBox`: the cover round the bar stays as a lump, the rest of the block flies)
+    expect(hash).toBe('d0b53e07bdd707c43d5eb6b048f30e56fdd417e1799ab09eab24becec8ea8877')
   })
 })

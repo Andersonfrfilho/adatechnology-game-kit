@@ -996,6 +996,11 @@ export interface PartRuntime {
    * one piece, drawn as one lump; a block on its own has a piece of its own.
    */
   clingingPiece?: number[]
+  /**
+   * The concrete each block of `clinging` left on its bar (same order; part frame), where the blow threw the rest of the block (`bondShells`): the bond zone round a bar
+   * (its ribs and a cover round it), smaller than the block. `null` where the whole block hangs.
+   */
+  clingingBox?: Array<{ center: Vec3; size: Vec3 } | null>
   /** Mass in kg that left the part in a breach. */
   removed?: number
   /** Damage taken by each band across a long wooden part (`splinter`), by band index from its negative end: the band that runs out breaks it there. */

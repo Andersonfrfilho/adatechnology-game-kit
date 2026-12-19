@@ -41,6 +41,9 @@ import { physicsOption } from './setup-physics'
  *
  * Recorded again when a rafter of the structure came to be the beam laid on its slope instead of the box from the eave to the ridge's height round it (shots
  * from above met that box before the tiles): the four specimens with a roof draw their rafters from the spec, so only the rafters' meshes moved; same objects.
+ *
+ * Recorded again when the blocks a blow throws off a member's bars came to leave the bond zone round each bar on it (game-destruction `bondShells`): only
+ * `destruction/fracture` changed, the lumps on the bared bars of its broken members drawn (six objects more).
  */
 const FIXTURE = join(process.cwd(), 'tests/fixtures/exact-floorplan.json')
 

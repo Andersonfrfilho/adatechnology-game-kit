@@ -7,7 +7,7 @@ import { chainDelayOf, drawChainDelay, FIRE_PRIME_C, shotDamageFractionOf } from
 import type { ChainTrigger } from './chain'
 import { planFragments } from './fracture'
 import type { PlannedFragment } from './fracture'
-import { BREACH_GRID_CAP, cellsOutside, cellsWithin, clumpUnits, holeInBox, marksInBox, planeAxes, unitGrid, unitRowsWithin, unsupportedCells } from './breach'
+import { BREACH_GRID_CAP, boxMinus, cellsOutside, cellsWithin, clumpPieces, clumpUnits, holeInBox, marksInBox, planeAxes, unitGrid, unitRowsWithin, unsupportedCells } from './breach'
 import type { LocalHole, UnitCell } from './breach'
 import { buildPartGrid, PART_GRID_MIN_PARTS } from './part-grid'
 import type { PartGrid } from './part-grid'
@@ -4524,20 +4524,21 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * Unit-sized fragments of `cells` (part-local), thrown from `hitW`; the holes that fell on a unit stay on it as `marks`. `inner`: drawn in the colour of
    * the inside of the material (a brick knocked out of its plaster), not the part's paint.
    */
-  const cellFragments = (o: ObjRT, p: PartRT, cells: ReadonlyArray<UnitCell & { turn?: Quat }>, hitW: Vec3, dir: Vec3 | null, speed: number, mass: number, tag: string, inner = false, knownHoles?: readonly LocalHole[], drive = CHIP_DRIVE): Fragment[] => {
+  // `of`: the middle of the block a piece broke from (`bondShells`): it flies the way the blow drove its block, and takes its share of `mass` by its volume, not its face
+  const cellFragments = (o: ObjRT, p: PartRT, cells: ReadonlyArray<UnitCell & { turn?: Quat; of?: Vec3 }>, hitW: Vec3, dir: Vec3 | null, speed: number, mass: number, tag: string, inner = false, knownHoles?: readonly LocalHole[], drive = CHIP_DRIVE): Fragment[] => {
     const { c, q } = partXf(o, p)
     const holes = knownHoles ?? (p.st.holes.length > 0 ? localHolesOf(p) : [])
     const [u, v] = planeAxes(p.thin)
-    const faceArea = (cell: UnitCell) => cell.size[u] * cell.size[v]
+    const faceArea = (cell: UnitCell & { of?: Vec3 }) => (cell.of ? cell.size[0] * cell.size[1] * cell.size[2] : cell.size[u] * cell.size[v])
     const total = cells.reduce((sum, cell) => sum + faceArea(cell), 0) || 1
     const shape = p.spec.units ? 'chunk' : FRAGMENT_SHAPE[p.mat.fracture as keyof typeof FRAGMENT_SHAPE] ?? 'chunk'
     // laid units come out whole at their joints: their faces are the units' own, not a broken inside (cast concrete is broken through)
     const laid = !!p.spec.units && p.spec.units.mortar !== p.spec.material
     // a covering that shatters (a ceramic tile on its floor or wall) does not come off in the blocks the world counts it by: each breaks into shards of sizes that vary
-    const pieces: ReadonlyArray<UnitCell & { turn?: Quat }> = shape === 'shard' && bondedPlate(o, p) ? cells.flatMap((cell) => shardsOfCell(cell, u, v)) : cells
+    const pieces: ReadonlyArray<UnitCell & { turn?: Quat; of?: Vec3 }> = shape === 'shard' && bondedPlate(o, p) ? cells.flatMap((cell) => shardsOfCell(cell, u, v)) : cells
     return pieces.map((cell, i) => {
       const cw = toWorld(c, q, cell.center)
-      const out = vec.normalize(vec.sub(cw, hitW), [0, 1, 0])
+      const out = vec.normalize(vec.sub(cell.of ? toWorld(c, q, cell.of) : cw, hitW), [0, 1, 0])
       const dv = dir ? vec.normalize(vec.madd(out, dir, drive)) : out
       const k = speed * (0.6 + 0.8 * rnd())
       const marks = marksInBox(cell.center, cell.size, undefined, holes)
@@ -5277,24 +5278,26 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * is narrowed across the bar to what lies between the bar and the wall's faces, so it never stands out of the round. A block whose bar is gone (cut above
    * `cutThrough`) went with it: it is not drawn. The blocks of one piece (`clingingPiece`) next to each other on the same bar are one lump, the box round them all, where the
    * bar holds them alike (a bar bent or bowed between two of them cracked the concrete there: the concrete takes no strain the steel's bend asks of it) and on the
-   * same side of `apart` (a cut through the piece). `bar` is the piece of the bar it grips, moved as the lump is, from end to end of the lump's blocks: a renderer draws the
-   * lump's broken faces round it.
+   * same side of `apart` (a cut through the piece, asked by the block's place in `clinging`). Where the bar kept only the bond zone of a block (`clingingBox`) that box is
+   * drawn in place of the block's. `bar` is the piece of the bar it grips, moved as the lump is, from end to end of the lump's blocks: a renderer draws the
+   * lump's broken faces round it. `entries` are the places in `clinging` of the blocks of each lump.
    */
   const clingingLumps = (
-    p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number, mover: ReturnType<typeof barMover>, bend?: (x: Vec3) => Vec3, apart?: (index: number) => boolean,
-  ): Array<{ index: number; cells: number[]; center: Vec3; size: Vec3; bar: [Vec3, Vec3]; turn: Quat; cast?: LumpCast }> => {
+    p: PartRT, all: ReadonlyArray<readonly [Vec3, Vec3]>, diameter: number, mover: ReturnType<typeof barMover>, bend?: (x: Vec3) => Vec3, apart?: (entry: number) => boolean,
+  ): Array<{ index: number; cells: number[]; entries: number[]; center: Vec3; size: Vec3; bar: [Vec3, Vec3]; turn: Quat; cast?: LumpCast }> => {
     const clinging = p.rt.clinging
     if (!clinging?.length) return []
     const pieces = p.rt.clingingPiece ?? []
+    const kept = p.rt.clingingBox ?? []
     const grid = gridOf(p)
     const along = alongOf(p)
     const ring = ringOf(p)
-    const out: Array<{ index: number; center: Vec3; size: Vec3; bar: number; piece: number; shift: Vec3; on: [Vec3, Vec3]; turn: Quat; cast?: LumpCast }> = []
+    const out: Array<{ index: number; entry: number; box: UnitCell; center: Vec3; size: Vec3; bar: number; piece: number; shift: Vec3; on: [Vec3, Vec3]; turn: Quat; cast?: LumpCast }> = []
     // the faces of the member: the outer sides of its outer blocks
     const extent = { lo: [Infinity, Infinity, Infinity] as Vec3, hi: [-Infinity, -Infinity, -Infinity] as Vec3 }
     for (const c of grid) for (const k of [0, 1, 2]) [extent.lo[k], extent.hi[k]] = [Math.min(extent.lo[k]!, c.center[k]! - c.size[k]! / 2), Math.max(extent.hi[k]!, c.center[k]! + c.size[k]! / 2)]
     for (const [n, index] of clinging.entries()) {
-      const cell = grid[index]
+      const cell = grid[index] ? (kept[n] ?? grid[index]) : undefined
       const bar = cell ? all.findIndex((b) => clipBarsToVolume(belowCut(p, [b]), cell.center, cell.size).length > 0) : -1
       if (!cell || bar < 0) continue
       const piece = clipBarsToVolume(belowCut(p, [all[bar]!]), cell.center, cell.size)[0]!
@@ -5336,15 +5339,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const curl = mover.turn(on)
       const turn = quat.mul(curl, radial)
       const at = (x: Vec3): Vec3 => vec.add(vec.add(on, shift), rotateVec(curl, vec.sub(x, on)))
-      out.push({ index, center: at(center), size, bar, piece: pieces[n] ?? -1 - n, shift, on: [at(piece[0]), at(piece[1])], turn, ...(cast ? { cast } : {}) })
+      out.push({ index, entry: n, box: cell, center: at(center), size, bar, piece: pieces[n] ?? -1 - n, shift, on: [at(piece[0]), at(piece[1])], turn, ...(cast ? { cast } : {}) })
     }
     // the blocks of a piece on one bar, side by side along it and moved alike, are one lump
     const joined = out.map((_, n) => n)
     const root = (n: number): number => (joined[n] === n ? n : (joined[n] = root(joined[n]!)))
     out.forEach((a, n) => {
-      const ca = grid[a.index]!
+      const ca = a.box
       out.forEach((b, k) => {
-        if (k <= n || a.bar !== b.bar || vec.distance(a.shift, b.shift) > 1e-9 || (apart && apart(a.index) !== apart(b.index))) return
+        if (k <= n || a.bar !== b.bar || vec.distance(a.shift, b.shift) > 1e-9 || (apart && apart(a.entry) !== apart(b.entry))) return
         // a tube's lumps are laid round their bar, not in their blocks: two blocks the bar runs between, at one height, are the one lump of concrete round it there,
         // whatever blow broke them out
         const way = barAxis(all[a.bar]!)
@@ -5353,22 +5356,23 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           return
         }
         if (a.piece !== b.piece) return
-        const cb = grid[b.index]!
+        const cb = b.box
         // side by side along the bar they are on, which runs along the member (a pillar's, a wall's upright) or across it (a wall's or a slab's cross bar)
         const touch = [0, 1, 2].every((ax) => (ax === way ? Math.abs(Math.abs(ca.center[ax]! - cb.center[ax]!) - (ca.size[ax]! + cb.size[ax]!) / 2) <= 1e-6 : Math.abs(ca.center[ax]! - cb.center[ax]!) <= 1e-6))
         if (touch) joined[root(k)] = root(n)
       })
     })
-    const lumps = new Map<number, { index: number; cells: number[]; lo: Vec3; hi: Vec3; bar: Vec3[]; way: number; turn: Quat; cast?: LumpCast }>()
+    const lumps = new Map<number, { index: number; cells: number[]; entries: number[]; lo: Vec3; hi: Vec3; bar: Vec3[]; way: number; turn: Quat; cast?: LumpCast }>()
     // the box round them all is taken in the lump's own axes (`turn`: a tube's lump lies across the wall), where each block's box is
     out.forEach((l, n) => {
       const turn = lumps.get(root(n))?.turn ?? l.turn
       const mid = rotateVec(quat.conjugate(turn), l.center)
       const lo = vec.madd(mid, l.size, -0.5), hi = vec.madd(mid, l.size, 0.5)
       const lump = lumps.get(root(n))
-      if (!lump) lumps.set(root(n), { index: l.index, cells: [l.index], lo, hi, bar: [...l.on], way: barAxis(all[l.bar]!), turn, ...(l.cast ? { cast: l.cast } : {}) })
+      if (!lump) lumps.set(root(n), { index: l.index, cells: [l.index], entries: [l.entry], lo, hi, bar: [...l.on], way: barAxis(all[l.bar]!), turn, ...(l.cast ? { cast: l.cast } : {}) })
       else {
         lump.cells.push(l.index)
+        lump.entries.push(l.entry)
         lump.bar.push(...l.on)
         for (const k of [0, 1, 2]) [lump.lo[k], lump.hi[k]] = [Math.min(lump.lo[k]!, lo[k]!), Math.max(lump.hi[k]!, hi[k]!)]
       }
@@ -5378,7 +5382,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const by = [...points].sort((a, b) => a[way]! - b[way]!)
       return [by[0]!, by[by.length - 1]!]
     }
-    return [...lumps.values()].map(({ index, cells, lo, hi, bar, way, turn, cast }) => ({ index, cells, center: rotateVec(turn, vec.scale(vec.add(lo, hi), 0.5)), size: vec.sub(hi, lo), bar: ends(bar, way), turn, ...(cast ? { cast } : {}) }))
+    return [...lumps.values()].map(({ index, cells, entries, lo, hi, bar, way, turn, cast }) => ({ index, cells, entries, center: rotateVec(turn, vec.scale(vec.add(lo, hi), 0.5)), size: vec.sub(hi, lo), bar: ends(bar, way), turn, ...(cast ? { cast } : {}) }))
   }
 
   /**
@@ -5970,14 +5974,21 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /**
    * Hangs the blocks `cells` on the bars of `p` (`PartRuntime.clinging`): `piece` (same order) says which of them are one piece of concrete (equal labels), each block its own piece
-   * when not given. A piece's label is new to the part (`clingingPiece`).
+   * when not given. A piece's label is new to the part (`clingingPiece`). `boxes` (same order) is the concrete of each the bar keeps where the rest of its block flew
+   * (`bondShells`); the whole block when not given (`clingingBox`).
    */
-  const holdOnBars = (p: PartRT, cells: readonly number[], piece?: readonly number[]) => {
+  const holdOnBars = (p: PartRT, cells: readonly number[], piece?: readonly number[], boxes?: ReadonlyArray<UnitCell | null>) => {
     if (cells.length === 0) return
     const labels = (p.rt.clingingPiece ??= [])
     let next = labels.reduce((most, l) => Math.max(most, l + 1), 0)
     // a block hung before pieces were kept is a piece of its own
     while (labels.length < (p.rt.clinging?.length ?? 0)) labels.push(next++)
+    const kept = (p.rt.clingingBox ??= [])
+    while (kept.length < (p.rt.clinging?.length ?? 0)) kept.push(null)
+    for (const [n] of cells.entries()) {
+      const box = boxes?.[n]
+      kept.push(box ? { center: [box.center[0], box.center[1], box.center[2]], size: [box.size[0], box.size[1], box.size[2]] } : null)
+    }
     const fresh = new Map<number, number>()
     cells.forEach((_, n) => {
       const local = piece?.[n] ?? n
@@ -5988,14 +5999,79 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
 
+  /**
+   * The concrete of the blocks `cells` of a reinforced member a blow knocks out that stays on the bars run through them: the bond zone of a deformed bar, the concrete locked
+   * between its ribs and in the corners of its stirrups, a cover round it (`REBAR_COVER`, NBR 6118 7.4.7.6; past the bar's radius), is not thrown with the block: the
+   * block breaks round it (Tepfers 1979: the bond cracks run out from the bar through the cover, not along its ribs) and the rest of it flies. Each block keeps one box per
+   * bar through it (along the bar as far as it runs in the block, across it the bar's radius and the cover either side, within the block); boxes of one block that overlap
+   * (a bar and the stirrup across it) are one lump, the box round both. A box as large as its block is the whole block. `flying` is what of the blocks flies, as boxes
+   * (`boxMinus`), each with the middle of its block (`of`: it flies as the blow drove the block); `piece`, for each box, the bar it is on: the shells of one blow on one
+   * bar are one piece of concrete along it.
+   */
+  const bondShells = (p: PartRT, cells: readonly number[]): { cells: number[]; boxes: UnitCell[]; piece: number[]; flying: Array<UnitCell & { of: Vec3 }>; whole: number[] } => {
+    const r = p.spec.reinforcement
+    const none = { cells: [], boxes: [], piece: [], flying: [], whole: [] }
+    if (!r || cells.length === 0 || !wornLocally(p)) return none
+    const bars = barsOf(p, r.spacing)
+    const grid = gridOf(p)
+    const half = r.diameter / 2 + REBAR_COVER
+    const out: { cells: number[]; boxes: UnitCell[]; piece: number[]; flying: Array<UnitCell & { of: Vec3 }>; whole: number[] } = { cells: [], boxes: [], piece: [], flying: [], whole: [] }
+    for (const i of cells) {
+      const cell = grid[i]!
+      const lo0 = [0, 1, 2].map((k) => cell.center[k]! - cell.size[k]! / 2)
+      const hi0 = [0, 1, 2].map((k) => cell.center[k]! + cell.size[k]! / 2)
+      let zones: Array<{ lo: number[]; hi: number[]; bar: number }> = []
+      bars.forEach((bar, n) => {
+        for (const [a, b] of clipBarsToVolume(belowCut(p, [bar]), cell.center, cell.size)) {
+          const way = barAxis(bar)
+          const mid = vec.scale(vec.add(a, b), 0.5)
+          zones.push({
+            lo: [0, 1, 2].map((k) => Math.max(lo0[k]!, k === way ? Math.min(a[k]!, b[k]!) : mid[k]! - half)),
+            hi: [0, 1, 2].map((k) => Math.min(hi0[k]!, k === way ? Math.max(a[k]!, b[k]!) : mid[k]! + half)),
+            bar: n,
+          })
+        }
+      })
+      // the zones of one block that overlap are one lump of it
+      for (let merged = true; merged; ) {
+        merged = false
+        for (let a = 0; a < zones.length && !merged; a++) {
+          for (let b = a + 1; b < zones.length && !merged; b++) {
+            const za = zones[a]!, zb = zones[b]!
+            if (![0, 1, 2].every((k) => za.lo[k]! < zb.hi[k]! - 1e-9 && zb.lo[k]! < za.hi[k]! - 1e-9)) continue
+            zones[a] = { lo: za.lo.map((v, k) => Math.min(v, zb.lo[k]!)), hi: za.hi.map((v, k) => Math.max(v, zb.hi[k]!)), bar: Math.min(za.bar, zb.bar) }
+            zones = zones.filter((_, k) => k !== b)
+            merged = true
+          }
+        }
+      }
+      zones = zones.filter((z) => [0, 1, 2].every((k) => z.hi[k]! - z.lo[k]! > 1e-9))
+      if (zones.length === 0) continue
+      const boxes = zones.map((z): UnitCell => ({ center: [(z.lo[0]! + z.hi[0]!) / 2, (z.lo[1]! + z.hi[1]!) / 2, (z.lo[2]! + z.hi[2]!) / 2], size: [z.hi[0]! - z.lo[0]!, z.hi[1]! - z.lo[1]!, z.hi[2]! - z.lo[2]!] }))
+      const flying = boxes.reduce<UnitCell[]>((left, box) => left.flatMap((piece) => boxMinus(piece, box)), [cell])
+      if (flying.length === 0) {
+        out.whole.push(i)
+        continue
+      }
+      boxes.forEach((box, n) => {
+        out.cells.push(i)
+        out.boxes.push(box)
+        out.piece.push(zones[n]!.bar)
+      })
+      out.flying.push(...flying.map((piece) => ({ ...piece, of: cell.center })))
+    }
+    return out
+  }
+
   /** Takes the units `out` (indices of the part's grid) out of a wall of units: they fly from `wp` as clumps, what they leave with nothing under it comes down, and one `chip` says so. */
   // `d`: the way the blow came (a round's line; a blast's from its point to the part when not given)
   // `drive`: how much more the units go along `d` than out from `wp` (`CHIP_DRIVE`; a blast's wave, `BLAST_DRIVE`)
   // `held`: blocks that come out of the concrete but stay gripped by a bar (`PartRuntime.clinging`): the part opens there and keeps their mass, nothing flies
   // `ofCut`: the units are the broken face of a cut already open (`breakRagged`): the bands they empty are that cut, not a new one (`cutBandsGone` is not asked), and
   // the cut bares the bars and settles the structure when both its faces are broken
-  // `lumps`: units of `out` a bar gripped (`clinging`) and the lump each hangs in drawn on it (part frame, turned by `turn` into its own axes; the blocks of one lump share it): each lump comes down on its own from there, not clumped with the concrete
-  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3, drive = CHIP_DRIVE, severed?: { point: Vec3; normal: Vec3 }, held: readonly number[] = [], ofCut = false, lumps: ReadonlyMap<number, UnitCell & { turn?: Quat }> = new Map()): boolean => {
+  // `lumps`: units of `out` a bar gripped (`clinging`) and the lumps they hang in drawn on it (part frame, turned by `turn` into its own axes; the blocks of one lump share it), and
+  // `lumpVolume` the concrete in them (a block's, or what of it its bar kept: `clingingBox`): each lump comes down on its own from there, not clumped with the concrete
+  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3, drive = CHIP_DRIVE, severed?: { point: Vec3; normal: Vec3 }, held: readonly number[] = [], ofCut = false, lumps: ReadonlyMap<number, ReadonlyArray<UnitCell & { turn?: Quat }>> = new Map(), lumpVolume = 0): boolean => {
     const [u, v] = planeAxes(p.thin)
     const op = p.st.opening ? toLocal(p.pos, p.q, p.st.opening.center) : null
     const grid = gridOf(p)
@@ -6006,23 +6082,31 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // what the blow did not throw off the bars stays on them (a cut's own face and what drops off it chose theirs: `breakRagged`, `dropAboveCut`)
     const gripped = ofCut ? { cells: [], piece: [] } : grippedByBars(o, p, wp, energy * KNOCK_SHARE, out.filter((i) => !lumps.has(i)))
     if (gripped.cells.length > 0) out = out.filter((i) => !gripped.cells.includes(i))
-    if (out.length === 0 && held.length === 0 && gripped.cells.length === 0) return false
-    for (const i of [...out, ...held, ...gripped.cells]) worn[i] = -1
+    // of the blocks it throws off the bars, the bond zone round each bar stays on it (`bondShells`): the rest of the block flies
+    const shells = ofCut || energy <= 0 ? bondShells(p, []) : bondShells(p, out.filter((i) => !lumps.has(i)))
+    const shelled = new Set([...shells.cells, ...shells.whole])
+    if (shelled.size > 0) out = out.filter((i) => !shelled.has(i))
+    if (out.length === 0 && held.length === 0 && gripped.cells.length === 0 && shelled.size === 0) return false
+    for (const i of [...out, ...held, ...gripped.cells, ...shelled]) worn[i] = -1
     // the crack of a cut runs round the blocks it leaves on a bar, not between two of them on the same bar: they are one piece; those a blow left on the bars are
     // in the pieces it did not crack apart
     holdOnBars(p, held, held.map(() => 0))
     holdOnBars(p, gripped.cells, gripped.piece)
-    held = [...held, ...gripped.cells]
+    holdOnBars(p, shells.whole)
+    holdOnBars(p, shells.cells, shells.piece, shells.boxes)
+    held = [...held, ...gripped.cells, ...shelled]
     // laid units over a gap come down; cast concrete (a pillar, a beam: its units are of its own material) is one piece held by its bars, and stands
     const bonded = bondedPlate(o, p)
     const cast = p.spec.units?.mortar === p.spec.material || bonded
     const loose = cast ? [] : wedgedUnder(o, p, unsupportedCells(grid, p.thin, p.dims, (i) => worn[i] !== -1 && !(op && p.st.opening && Math.hypot(grid[i]!.center[u] - op[u], grid[i]!.center[v] - op[v]) <= p.st.opening.radius))).filter((i) => !castHere.has(i))
     for (const i of loose) worn[i] = -1
     const blown = out.filter((i) => !lumps.has(i)).map((i) => grid[i]!), fallen = loose.map((i) => grid[i]!)
-    const lumpCells = out.filter((i) => lumps.has(i)).map((i) => grid[i]!)
+    const hasLumps = out.some((i) => lumps.has(i))
     const volume = (cells: readonly UnitCell[]) => cells.reduce((sum, cell) => sum + cell.size[0] * cell.size[1] * cell.size[2], 0)
-    const blownMass = Math.min(p.st.mass, p.mat.density * volume(blown))
-    const lumpMass = Math.min(p.st.mass - blownMass, p.mat.density * volume(lumpCells))
+    // what of a shelled block flies is the block round the concrete its bars keep (`shells.flying`): its own pieces, not clumped with whole blocks into boxes round the kept concrete
+    const blownMass = Math.min(p.st.mass, p.mat.density * (volume(blown) + volume(shells.flying)))
+    const shellMass = blownMass > 0 ? (blownMass * volume(shells.flying)) / (volume(blown) + volume(shells.flying)) : 0
+    const lumpMass = Math.min(p.st.mass - blownMass, p.mat.density * lumpVolume)
     const fallenMass = Math.min(p.st.mass - blownMass - lumpMass, p.mat.density * volume(fallen))
     const speed = clamp(Math.sqrt((2 * energy * KNOCK_SHARE) / Math.max(blownMass, 0.05)), 1, 12)
     // what flies is bricks and clumps of a few still held by their mortar (at most `unitClumps` of them, a quarter of that for what comes down), and
@@ -6032,10 +6116,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const tag = `x${chipped.length}_`
     const holes = localHolesOf(p)
     const fragments = [
-      ...cellFragments(o, p, clumpUnits(blown, p.thin, unitSpan(p), unitClumps), wp, d ?? null, speed, blownMass, tag, true, holes, drive),
+      ...cellFragments(o, p, clumpUnits(blown, p.thin, unitSpan(p), unitClumps), wp, d ?? null, speed, blownMass - shellMass, tag, true, holes, drive),
+      ...(shells.flying.length > 0 ? cellFragments(o, p, clumpPieces(shells.flying, p.thin, unitSpan(p), unitClumps), wp, d ?? null, speed, shellMass, `${tag}s`, true, holes, drive) : []),
       ...(fallen.length > 0 ? cellFragments(o, p, clumpUnits(fallen, p.thin, unitSpan(p), fallenClumps), wp, null, 0.3, fallenMass, `${tag}f`, true, holes) : []),
-      ...(lumpCells.length > 0 ? cellFragments(o, p, [...new Set(out.flatMap((i) => lumps.get(i) ?? []))], wp, null, 0.3, lumpMass, `${tag}l`, true, holes) : []),
-      ...plasterFlakes(o, p, blown, wp, speed, `${tag}p`),
+      ...(hasLumps ? cellFragments(o, p, [...new Set(out.flatMap((i) => lumps.get(i) ?? []))], wp, null, 0.3, lumpMass, `${tag}l`, true, holes) : []),
+      ...plasterFlakes(o, p, [...blown, ...[...new Set(shells.cells)].map((i) => grid[i]!)], wp, speed, `${tag}p`),
     ]
     const cells = [...out.map((i) => grid[i]!), ...fallen, ...held.map((i) => grid[i]!)]
     p.st.holes = p.st.holes.filter((_, k) => !cells.some((cell) => holeInBox(cell.center, cell.size, holes[k]!)))
@@ -6776,25 +6861,46 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // the bars above the cut went with what stood on them: the cage drawn is the stub's (`exposeRebar`), cut there as the concrete is
     // and the lumps they gripped up there (`clinging`) come down with them, their mass off the stub, each from where it is drawn on its bar (a bar a charge bowed
     // carried it off the block it was cast in: `drawnBars`, as `exposeRebar` draws it), before the bars go
-    const falling = (p.rt.clinging ?? []).filter((i) => vec.add(p.pos, rotateVec(p.q, grid[i]!.center))[1] > floor)
+    // (each by the concrete it is: the block, or what of it its bar kept, `clingingBox`)
+    const keptBox = p.rt.clingingBox ?? []
+    const lumpOf = (n: number): UnitCell => keptBox[n] ?? grid[p.rt.clinging![n]!]!
+    const fallingAt = new Set((p.rt.clinging ?? []).flatMap((_, n) => (vec.add(p.pos, rotateVec(p.q, lumpOf(n).center))[1] > floor ? [n] : [])))
+    const falling = [...new Set([...fallingAt].map((n) => p.rt.clinging![n]!))]
     const r = p.spec.reinforcement
-    const hanging = new Map<number, UnitCell & { turn: Quat }>()
+    const hanging = new Map<number, Array<UnitCell & { turn: Quat }>>()
+    const drawn = new Set<number>()
     if (r && falling.length > 0) {
       const { all, bend, mover } = drawnBars(o, p, r, true)
       // a piece across the cut parts there: what is over it comes down as a lump of its own
-      for (const lump of clingingLumps(p, all, r.diameter, mover, bend, (i) => falling.includes(i))) {
+      for (const lump of clingingLumps(p, all, r.diameter, mover, bend, (n) => fallingAt.has(n))) {
         const box = { center: lump.center, size: lump.size, turn: lump.turn }
-        for (const i of lump.cells) if (falling.includes(i)) hanging.set(i, box)
+        lump.entries.forEach((n, k) => {
+          const i = lump.cells[k]!
+          if (!fallingAt.has(n)) return
+          drawn.add(n)
+          const boxes = hanging.get(i) ?? []
+          if (!boxes.includes(box)) boxes.push(box)
+          hanging.set(i, boxes)
+        })
       }
     }
+    // what of a block its bar kept comes down as that lump though it is not drawn on a bar (its bar torn off it): not as the whole block
+    for (const n of fallingAt) {
+      if (drawn.has(n) || !keptBox[n]) continue
+      drawn.add(n)
+      const i = p.rt.clinging![n]!
+      hanging.set(i, [...(hanging.get(i) ?? []), { center: keptBox[n].center, size: keptBox[n].size, turn: quat.identity() }])
+    }
+    const lumpVolume = [...drawn].reduce((sum, n) => sum + lumpOf(n).size[0] * lumpOf(n).size[1] * lumpOf(n).size[2], 0)
     p.rt.cutThrough = floor
-    if (falling.length > 0) {
-      const pieces = p.rt.clingingPiece
-      if (pieces) p.rt.clingingPiece = pieces.filter((_, n) => !falling.includes(p.rt.clinging![n]!))
-      p.rt.clinging = p.rt.clinging!.filter((i) => !falling.includes(i))
+    if (fallingAt.size > 0) {
+      const stays = (_: unknown, n: number): boolean => !fallingAt.has(n)
+      if (p.rt.clingingPiece) p.rt.clingingPiece = p.rt.clingingPiece.filter(stays)
+      if (p.rt.clingingBox) p.rt.clingingBox = p.rt.clingingBox.filter(stays)
+      p.rt.clinging = p.rt.clinging!.filter(stays)
     }
     const severed = { point: toWorld(o.st.position, o.st.rotation, [p.pos[0], floor, p.pos[2]]), normal: rotateVec(o.st.rotation, [0, 1, 0]) }
-    knockOutUnits(o, p, wp, 0, [...above, ...falling], src, [0, -1, 0], 0, severed, [], false, hanging)
+    knockOutUnits(o, p, wp, 0, [...above, ...falling], src, [0, -1, 0], 0, severed, [], false, hanging, lumpVolume)
     exposeRebar(o, p, src)
   }
 
@@ -6956,16 +7062,17 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     cutPieces.set(farSpec, { whole, offset: (piece?.offset ?? 0) + farMid })
     const { thin, cap } = p
     const onFar = (local: number): boolean => (local - seam) * side > 0
-    const before = { pos: p.pos, st: p.st, chips: p.rt.chips ?? {}, clinging: new Map((p.rt.clinging ?? []).map((i, n) => [i, p.rt.clingingPiece?.[n] ?? -1 - n])), grid }
+    const before = { pos: p.pos, st: p.st, chips: p.rt.chips ?? {}, clinging: (p.rt.clinging ?? []).map((i, n) => ({ i, piece: p.rt.clingingPiece?.[n] ?? -1 - n, box: p.rt.clingingBox?.[n] ?? null })), grid }
     const objectAlong = (point: Vec3): number => toLocal(before.pos, p.q, point)[along]
     // the blocks of each side, the holes, dents and cracks on it (object frame) and the blocks out of it, in the frame of the side
     const cellsOf = (keep: boolean, mid: number) => (before.st.chipped ?? []).filter((c) => onFar(c.center[along]) === keep).map((c) => ({ center: alongShift(c.center, along, -mid), size: c.size }))
     const marks = <T extends { point: Vec3 }>(list: readonly T[], keep: boolean): T[] => list.filter((m) => onFar(objectAlong(m.point)) === keep)
-    // and the blocks out of it a bar still grips (`PartRuntime.clinging`), by the same blocks
-    const chipsOf = (r: PartRT, mid: number): { chips?: Record<number, number>; clinging?: number[]; clingingPiece?: number[] } => {
+    // and the blocks out of it a bar still grips (`PartRuntime.clinging`), by the same blocks, and what of each its bar kept (`clingingBox`) in the frame of the side
+    const chipsOf = (r: PartRT, mid: number): { chips?: Record<number, number>; clinging?: number[]; clingingPiece?: number[]; clingingBox?: Array<{ center: Vec3; size: Vec3 } | null> } => {
       const out: Record<number, number> = {}
       const clinging: number[] = []
       const clingingPiece: number[] = []
+      const clingingBox: Array<{ center: Vec3; size: Vec3 } | null> = []
       let any = false
       const gone = Object.keys(before.chips).map(Number)
       gridOf(r).forEach((cell, n) => {
@@ -6976,13 +7083,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         })
         if (i === undefined) return
         out[n] = before.chips[i]!
-        if (before.clinging.has(i)) {
+        for (const entry of before.clinging) {
+          if (entry.i !== i) continue
           clinging.push(n)
-          clingingPiece.push(before.clinging.get(i)!)
+          clingingPiece.push(entry.piece)
+          clingingBox.push(entry.box ? { center: alongShift(entry.box.center, along, -mid), size: [entry.box.size[0], entry.box.size[1], entry.box.size[2]] } : null)
         }
         any = true
       })
-      return { ...(any ? { chips: out } : {}), ...(clinging.length > 0 ? { clinging, clingingPiece } : {}) }
+      return { ...(any ? { chips: out } : {}), ...(clinging.length > 0 ? { clinging, clingingPiece, clingingBox } : {}) }
     }
     // how much of each band (`MEMBER_BAND`) the rounds took, read by the band of the whole part the middle of each band of a side was in
     const bandsOf = ([lo, hi]: [number, number]): Record<number, number> | undefined => {
@@ -7016,7 +7125,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (qCells.length) q.st.chipped = qCells
     const qChips = chipsOf(q, farMid)
     if (qChips.chips) q.rt.chips = qChips.chips
-    if (qChips.clinging) [q.rt.clinging, q.rt.clingingPiece] = [qChips.clinging, qChips.clingingPiece!]
+    if (qChips.clinging) [q.rt.clinging, q.rt.clingingPiece, q.rt.clingingBox] = [qChips.clinging, qChips.clingingPiece!, qChips.clingingBox!]
     // one cage across the cut: a bar cut through is cut for both sides
     q.rt.severedBars = p.rt.severedBars ??= []
     q.rt.bentBars = p.rt.bentBars ??= []
@@ -7043,10 +7152,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const pChips = chipsOf(p, nearMid)
     if (pChips.chips) p.rt.chips = pChips.chips
     else delete p.rt.chips
-    if (pChips.clinging) [p.rt.clinging, p.rt.clingingPiece] = [pChips.clinging, pChips.clingingPiece!]
+    if (pChips.clinging) [p.rt.clinging, p.rt.clingingPiece, p.rt.clingingBox] = [pChips.clinging, pChips.clingingPiece!, pChips.clingingBox!]
     else {
       delete p.rt.clinging
       delete p.rt.clingingPiece
+      delete p.rt.clingingBox
     }
     const pBands = bandsOf(near)
     if (pBands) p.rt.bands = pBands
@@ -7137,7 +7247,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     p.st.hp = p.st.maxHp
     // the cage weighs its steel and the lumps of concrete its bars still grip (`clinging`), drawn on it
     const grid = gridOf(p)
-    const lumps = (p.rt.clinging ?? []).reduce((sum, i) => sum + (grid[i] ? grid[i].size[0] * grid[i].size[1] * grid[i].size[2] : 0), 0)
+    const lumps = (p.rt.clinging ?? []).reduce((sum, i, n) => {
+      const box = grid[i] ? (p.rt.clingingBox?.[n] ?? grid[i]) : undefined
+      return sum + (box ? box.size[0] * box.size[1] * box.size[2] : 0)
+    }, 0)
     p.st.mass = rebarMass(bars, reinforcement.diameter, materials.get(reinforcement.material)?.density) + p.mat.density * lumps
     p.st.holes = []
     p.st.burning = false

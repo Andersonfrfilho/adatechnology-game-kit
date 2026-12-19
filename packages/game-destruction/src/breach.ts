@@ -299,3 +299,87 @@ export const clumpUnits = (cells: readonly UnitCell[], thin: number, unit: reado
   }
 }
 
+/**
+ * What is left of the box `a` once the box `b` is taken out of it (both axis-aligned, same frame): `a` itself when they do not overlap, nothing when `b` covers it,
+ * else up to six boxes, cut off `a` across x first, then y, then z, so a corner taken out leaves three.
+ */
+export const boxMinus = (a: UnitCell, b: UnitCell): UnitCell[] => {
+  const lo = [0, 1, 2].map((k) => a.center[k]! - a.size[k]! / 2)
+  const hi = [0, 1, 2].map((k) => a.center[k]! + a.size[k]! / 2)
+  const blo = [0, 1, 2].map((k) => Math.max(lo[k]!, b.center[k]! - b.size[k]! / 2))
+  const bhi = [0, 1, 2].map((k) => Math.min(hi[k]!, b.center[k]! + b.size[k]! / 2))
+  if ([0, 1, 2].some((k) => bhi[k]! - blo[k]! <= 1e-9)) return [a]
+  const out: UnitCell[] = []
+  const box = (l: number[], h: number[]) => {
+    if ([0, 1, 2].every((k) => h[k]! - l[k]! > 1e-9)) out.push({ center: [(l[0]! + h[0]!) / 2, (l[1]! + h[1]!) / 2, (l[2]! + h[2]!) / 2], size: [h[0]! - l[0]!, h[1]! - l[1]!, h[2]! - l[2]!] })
+  }
+  const l = [...lo], h = [...hi]
+  for (const k of [0, 1, 2]) {
+    box(l.map((v, j) => (j === k ? lo[k]! : v)), h.map((v, j) => (j === k ? blo[k]! : v)))
+    box(l.map((v, j) => (j === k ? bhi[k]! : v)), h.map((v, j) => (j === k ? hi[k]! : v)))
+    ;[l[k], h[k]] = [blo[k]!, bhi[k]!]
+  }
+  return out
+}
+
+/**
+ * At most `cap` pieces of `pieces` (part-local boxes of concrete, each with the middle `of` of the block it broke from) where they can be joined without taking in
+ * anything that is not theirs: two pieces in one bin of whole units (as `clumpUnits` bins them, growing a course and a unit at a time) that touch face to face across
+ * the whole face are one piece, the box round both, flying as the blocks it came from (`of` their middle, by volume). As many as cannot be joined so when the bins
+ * hold the whole lot: a clump never takes in the concrete a bar kept between them.
+ */
+export const clumpPieces = <T extends UnitCell & { of: Vec3 }>(pieces: readonly T[], thin: number, unit: readonly [number, number], cap: number): Array<UnitCell & { of: Vec3 }> => {
+  if (pieces.length <= cap) return [...pieces]
+  const [u, v] = planeAxes(thin)
+  let lo0 = Infinity, lo1 = Infinity, hi0 = -Infinity, hi1 = -Infinity
+  for (const piece of pieces) {
+    lo0 = Math.min(lo0, piece.center[u] - piece.size[u] / 2)
+    lo1 = Math.min(lo1, piece.center[v] - piece.size[v] / 2)
+    hi0 = Math.max(hi0, piece.center[u] + piece.size[u] / 2)
+    hi1 = Math.max(hi1, piece.center[v] + piece.size[v] / 2)
+  }
+  const volume = (b: UnitCell) => b.size[0] * b.size[1] * b.size[2]
+  // the box round two boxes that touch over the whole of a face, or null
+  const joined = (a: UnitCell & { of: Vec3 }, b: UnitCell & { of: Vec3 }): (UnitCell & { of: Vec3 }) | null => {
+    const across = [0, 1, 2].filter((k) => Math.abs(a.center[k]! - b.center[k]!) > 1e-9 || Math.abs(a.size[k]! - b.size[k]!) > 1e-9)
+    if (across.length !== 1) return null
+    const k = across[0]!
+    if (Math.abs(Math.abs(a.center[k]! - b.center[k]!) - (a.size[k]! + b.size[k]!) / 2) > 1e-9) return null
+    const lo = Math.min(a.center[k]! - a.size[k]! / 2, b.center[k]! - b.size[k]! / 2), hi = Math.max(a.center[k]! + a.size[k]! / 2, b.center[k]! + b.size[k]! / 2)
+    const center: Vec3 = [a.center[0], a.center[1], a.center[2]]
+    const size: Vec3 = [a.size[0], a.size[1], a.size[2]]
+    center[k] = (lo + hi) / 2
+    size[k] = hi - lo
+    const [va, vb] = [volume(a), volume(b)]
+    const of = [0, 1, 2].map((j) => (a.of[j]! * va + b.of[j]! * vb) / (va + vb)) as Vec3
+    return { center, size, of }
+  }
+  let along = 1, up = 1
+  let out: Array<UnitCell & { of: Vec3 }> = [...pieces]
+  for (let grow = 0; ; grow++) {
+    const bins = new Map<string, Array<UnitCell & { of: Vec3 }>>()
+    for (const piece of pieces) {
+      const key = `${Math.floor((piece.center[u] - lo0) / (along * unit[0]))}:${Math.floor((piece.center[v] - lo1) / (up * unit[1]))}`
+      bins.set(key, [...(bins.get(key) ?? []), piece])
+    }
+    out = [...bins.values()].flatMap((bin) => {
+      const left = [...bin]
+      for (let merged = true; merged; ) {
+        merged = false
+        for (let a = 0; a < left.length && !merged; a++) {
+          for (let b = a + 1; b < left.length && !merged; b++) {
+            const both = joined(left[a]!, left[b]!)
+            if (!both) continue
+            left[a] = both
+            left.splice(b, 1)
+            merged = true
+          }
+        }
+      }
+      return left
+    })
+    if (out.length <= cap || (along * unit[0] >= hi0 - lo0 && up * unit[1] >= hi1 - lo1)) return out
+    if (grow % 2 === 0) up++
+    else along++
+  }
+}

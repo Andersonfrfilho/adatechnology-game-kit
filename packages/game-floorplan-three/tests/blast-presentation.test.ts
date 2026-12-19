@@ -80,7 +80,9 @@ const BLAST_RADIUS = 6
 // blocks on a bar joined along that bar's own axis, and the way of the blow left out again (no blow strikes a block's middle)
 // And again when the bars of a cage came to yield at their grade (CA-50, 500 MPa: game-destruction `rebarYield`): the free ends of the bars the blast bares at the cut
 // of wall_column_0_0 curl a little less (`curlTurn`); every event, part status and hp the same
-const RECORDED_BLAST_OUTCOME = 'ccd291d03a2dc8041236023101b302bf3f6c09f5'
+// And again when the blocks a blow throws off a member's bars came to leave the bond zone round each bar on it (game-destruction `bondShells`): the blocks the
+// blast knocks out of the cast members fly as what is left of them round that concrete, which stays on the bars as lumps (`expose` lumps, the parts' mass)
+const RECORDED_BLAST_OUTCOME = '1f2a54aba10bb25fb08d23771da0e9a2bb542a9c'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
