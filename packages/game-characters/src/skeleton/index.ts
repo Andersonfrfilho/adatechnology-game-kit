@@ -32,7 +32,7 @@ export { groundKeysKind, interactionOfRef, meanDistanceOf, solveGroundKeys, solv
 export type { GroundKeysJob, GroundKeysResult, InteractionRef, MeanDistance, StageInteractionJob } from './kinds'
 export * as interaction from './interaction/index'
 export * as ground from './ground/index'
-export { STEPPING_RATE, STEP_LIFT, stepBackOf, stepTurnOf, steppingFrameAt, steppingKeysOf, steppingSolverOf } from './stepping'
+export { FIGHT_BASE, FIGHT_BASE_HIP, FIGHT_PIVOT_MAX, FIGHT_PIVOT_TIME, STEPPING_RATE, STEP_LIFT, fightPivotOf, stepBackOf, stepTurnOf, steppingFrameAt, steppingKeysOf, steppingSolverOf } from './stepping'
 export type { FootMove, Stepping, SteppingSolver } from './stepping'
 export { applyGaze, applyGazeToward, gazeRangeOf, headDirectionOf } from './gaze'
 export type { GazeRange } from './gaze'

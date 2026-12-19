@@ -37,7 +37,15 @@ export type FootMove = {
 export type Stepping = {
   readonly duration: number
   /** `rise`: how far the pelvis goes up over the feet (negative: down, a stance on bent knees), metres, eased as the shift; none keeps it at the rest's height. */
-  readonly pelvis: { readonly from: number; readonly to: number; readonly shift: readonly [number, number]; readonly turn: number; readonly rise?: number }
+  readonly pelvis: {
+    readonly from: number
+    readonly to: number
+    readonly shift: readonly [number, number]
+    readonly turn: number
+    readonly rise?: number
+    /** How far the pelvis already stands up over the feet from the first sample, metres (negative: down; a stance the plan starts in, as a fighter's, where `rise` is eased in). */
+    readonly held?: number
+  }
   readonly moves: readonly FootMove[]
 }
 
@@ -52,6 +60,8 @@ const smooth = (u: number): number => {
   const c = Math.min(1, Math.max(0, u))
   return c * c * (3 - 2 * c)
 }
+/** A move's share done at `t`: eased from `from` to `to`; a move with no length (`to <= from`) is made the moment `from` is reached (a foot that starts in its stance). */
+const easeOf = (t: number, from: number, to: number): number => (to > from ? smooth((t - from) / (to - from)) : t >= from ? 1 : 0)
 const turned = (x: number, z: number, yaw: number): [number, number] => [x * Math.cos(yaw) + z * Math.sin(yaw), -x * Math.sin(yaw) + z * Math.cos(yaw)]
 
 /** The pelvis over the floor at `t`: its shift and its yaw in the starting frame. */
@@ -88,6 +98,64 @@ export const stepTurnOf = (angle: number, hip: number): Stepping => {
       // then the pivot foot steps to its place turned the rest, and the free foot turns on its ankle with the pelvis
       { foot: pivot, from: first, to: swing * 2, by: goes(pivot), turn: angle * (1 - TURN_SPLIT), lift: STEP_LIFT },
       { foot: free, from: first, to: swing * 2, by: [0, 0], turn: angle * (1 - TURN_SPLIT), lift: 0 },
+    ],
+  }
+}
+
+/**
+ * A fighter's stance as the steps from the rest stance (feet side by side, hip width) put the feet, measured on the guard (`fight_guard`, orthodox: the left fist and foot ahead) of
+ * the adult male body of 1.76 m, build 1 (`stanceStepsOf` of the test area: the left foot 0.199 m out and 0.150 m ahead, the right 0.021 m in and 0.299 m back, turned 45 degrees out and on its
+ * ball 0.059 m, the pelvis 0.069 m down; the ball of the foot 0.136 m ahead of its ankle). The numbers are for that body's `FIGHT_BASE_HIP`; another body's are those by its hip over it (a body's stance scales with its size).
+ */
+export const FIGHT_BASE = { lead: { out: 0.199, ahead: 0.15, turn: -0.026 }, back: { in: 0.021, behind: 0.299, turn: -0.784, heel: 0.059 }, down: 0.069, ball: 0.136 } as const
+/** Half the distance between the feet of the body `FIGHT_BASE` was measured on (the ankles, metres). */
+export const FIGHT_BASE_HIP = 0.0851
+/** A pivot of a fighter lasts this long at a quarter turn (seconds). Declared, not measured: no fighting pivot is in the body-clips measures or in the CMU trials read (the pivoting trials are
+ * a basketball pivot, a swing of 0.4 to 0.5 s, and walking turns of 0.55 s); a boxer's is quicker, the owner asked for 0.3 to 0.4 s a quarter turn and a blow at the side is critical, so the quick end: 0.3 s. */
+export const FIGHT_PIVOT_TIME = 0.3
+/** The pivot of the least angle takes this much of `FIGHT_PIVOT_TIME`, the rest by the angle (a pivot of a few degrees is no slower than a step's worth). */
+const FIGHT_PIVOT_FLOOR = 0.55
+/** The largest angle one pivot turns by, degrees (a larger turn is pivots one after the other, as `stepTurnOf`'s). */
+export const FIGHT_PIVOT_MAX = 100
+
+/**
+ * A fighter's pivot by `angle` radians (positive to the left, up to `FIGHT_PIVOT_MAX` degrees: a larger turn is pivots one after the other): the body turns about the ball of the lead foot, which
+ * stays where it is put and turns on it, while the back foot steps round to its place, so the feet end in the same stance (`FIGHT_BASE`, the lead on `lead`'s side, as `fightGuardOf`) turned by
+ * `angle`. The feet start in the stance (the plan holds it from its first sample: its legs go with the guard's), not at the rest's. `hip` is half the distance between the feet at rest.
+ * The turn takes `FIGHT_PIVOT_TIME` at a quarter turn and less for less.
+ */
+export const fightPivotOf = (angle: number, hip: number, lead: 'L' | 'R' = 'L'): Stepping => {
+  const k = hip / FIGHT_BASE_HIP
+  const sign = lead === 'L' ? 1 : -1
+  const back: 'L' | 'R' = lead === 'L' ? 'R' : 'L'
+  const base = FIGHT_BASE
+  // the stance as the rest's feet go to it: each foot's step, its turn and the ankle's place (x to the body's left, z ahead) in the pelvis's frame
+  const leadBy: [number, number] = [sign * base.lead.out * k, base.lead.ahead * k]
+  const backBy: [number, number] = [-sign * base.back.in * k, -base.back.behind * k]
+  const leadTurn = sign * base.lead.turn
+  const backTurn = sign * base.back.turn
+  const leadAt: [number, number] = [sign * hip + leadBy[0], leadBy[1]]
+  const backAt: [number, number] = [-sign * hip + backBy[0], backBy[1]]
+  // the ball of the lead foot, ahead of its ankle along its toes
+  const [bx, bz] = turned(0, base.ball * k, leadTurn)
+  const ball: [number, number] = [leadAt[0] + bx, leadAt[1] + bz]
+  // the stance turned by `angle` about the ball: where a point of the body goes, as a step from where it stood
+  const goes = (at: readonly [number, number]): [number, number] => {
+    const [x, z] = turned(at[0] - ball[0], at[1] - ball[1], angle)
+    return [ball[0] + x - at[0], ball[1] + z - at[1]]
+  }
+  const size = Math.min(1, Math.abs(angle) / (Math.PI / 2))
+  const duration = FIGHT_PIVOT_TIME * (FIGHT_PIVOT_FLOOR + (1 - FIGHT_PIVOT_FLOOR) * size)
+  return {
+    duration,
+    pelvis: { from: 0, to: duration, shift: goes([0, 0]), turn: angle, held: -base.down * k },
+    moves: [
+      // into the stance: no time, the feet are there at the first sample
+      { foot: lead, from: 0, to: 0, by: leadBy, turn: leadTurn, lift: 0 },
+      { foot: back, from: 0, to: 0, by: backBy, turn: backTurn, lift: 0, heel: base.back.heel * k },
+      // the lead foot turns on its ball (its ankle goes round it), the back foot steps round to its place
+      { foot: lead, from: 0, to: duration, by: goes(leadAt), turn: angle, lift: 0 },
+      { foot: back, from: 0, to: duration, by: goes(backAt), turn: angle, lift: STEP_LIFT },
     ],
   }
 }
@@ -145,7 +213,7 @@ export const steppingSolverOf = (skeleton: Skeleton, plan: Stepping, iterations 
   }
   // a pelvis that goes up or down is a point of the root held at its height (the body stands on its sole, so the knees bend under it)
   const root = skeleton.defs[0]!.id
-  const points = [...pointsOf('L'), ...pointsOf('R'), ...(plan.pelvis.rise ? [{ joint: root, at: ref(root) }] : [])]
+  const points = [...pointsOf('L'), ...pointsOf('R'), ...(plan.pelvis.rise || plan.pelvis.held ? [{ joint: root, at: ref(root) }] : [])]
   const solver = createReachSolver(skeleton, [...LEG_SLOTS('L'), ...LEG_SLOTS('R')], points)
   const pose = createPose(skeleton)
   const rest = createPose(skeleton)
@@ -175,7 +243,7 @@ export const steppingSolverOf = (skeleton: Skeleton, plan: Stepping, iterations 
         let heel = 0
         for (const move of plan.moves) {
           if (move.foot !== side) continue
-          const u = smooth((t - move.from) / (move.to - move.from))
+          const u = easeOf(t, move.from, move.to)
           dx += move.by[0] * u
           dz += move.by[1] * u
           yaw += move.turn * u
@@ -194,9 +262,9 @@ export const steppingSolverOf = (skeleton: Skeleton, plan: Stepping, iterations 
           targets[o + 2] = lz
         }
       }
-      if (plan.pelvis.rise) {
+      if (plan.pelvis.rise || plan.pelvis.held) {
         targets[18] = start[18]!
-        targets[19] = start[19]! + plan.pelvis.rise * smooth((t - plan.pelvis.from) / (plan.pelvis.to - plan.pelvis.from))
+        targets[19] = start[19]! + (plan.pelvis.held ?? 0) + (plan.pelvis.rise ?? 0) * smooth((t - plan.pelvis.from) / (plan.pelvis.to - plan.pelvis.from))
         targets[20] = start[20]!
       }
       solver.solve(pose, targets, weights, rest, undefined, iterations)
