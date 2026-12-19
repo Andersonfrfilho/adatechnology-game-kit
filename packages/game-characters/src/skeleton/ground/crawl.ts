@@ -1,5 +1,5 @@
 import type { Skeleton } from '../skeleton'
-import type { GroundSequenceKey } from './clips'
+import type { GroundSequenceKey } from './sequence-key'
 import { GROUND_POSTURES } from './postures'
 import type { GroundPostureId } from './postures'
 import { solveGroundKey } from './solve'

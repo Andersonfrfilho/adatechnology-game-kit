@@ -1,10 +1,10 @@
 import type { AnimationCategory, BodyAnimation } from '../animation-catalogue'
 import { centreOfMass } from '../interaction/check'
-import type { SequenceKey } from '../demo-sequences'
 import type { BodyMeasures } from '../measures'
 import type { PosedSkeleton, Skeleton } from '../skeleton'
 import { GROUND_POSTURES, GROUND_SOURCES } from './postures'
 import type { GroundPostureId } from './postures'
+import type { GroundSequenceKey } from './sequence-key'
 import { CRAWL_HANDS_KNEES, CRAWL_PRONE, cycleKeysOf } from './crawl'
 import type { CycleGait } from './crawl'
 import { TOUCH_BAND, meets, solveGroundKey, solveGroundPosture } from './solve'
@@ -342,16 +342,7 @@ export const groundOf = (
  * A key of a ground clip solved for a body: the pose key of the catalogue, the posture, the span it is held over, and the anchor of the transition that ends at it: the elements
  * (indices of the volume) whose mean centre stays at `anchorAt` (x, z) from the key before to this one, or null.
  */
-export type GroundSequenceKey = SequenceKey & {
-  readonly posture: GroundPostureId
-  readonly holdUntil: number
-  readonly anchor: Int32Array | null
-  readonly anchorAt: readonly [number, number]
-  /** An in-between key of a transition (`GROUND_BETWEEN` of them before each posture key), not a posture of its own. */
-  readonly between: boolean
-  /** The transition into this key is not quasi-static (`GroundClipKey.dynamic`, a roll): the floor checks that read the weight's place do not apply. */
-  readonly dynamic: boolean
-}
+export type { GroundSequenceKey } from './sequence-key'
 
 const COM = new Float64Array(3)
 const DEG = Math.PI / 180
