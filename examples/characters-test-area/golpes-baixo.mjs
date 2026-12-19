@@ -141,6 +141,7 @@ const moment = async (id, tag, note, views, numbers, then) => {
 const nextBlowOf = async (id, target, timeout = 60000) => {
   const before = await run((who) => JSON.stringify(/** @type {any} */ (window).__mannequin.play.npcOf(who).lastBlow), id)
   await tab.waitForFunction(
+    /** @param {[string, string, string | null]} args */
     ([who, was, t]) => {
       const last = /** @type {any} */ (window).__mannequin.play.npcOf(who).lastBlow
       return last && JSON.stringify(last) !== was && (t === null || last.target === t)
@@ -245,7 +246,7 @@ try {
     await tab.waitForTimeout(800)
     const landed = (await fight()).bodyLanded
     await run((s) => /** @type {any} */ (window).__mannequin.play.act(s), strike)
-    await tab.waitForFunction((n) => /** @type {any} */ (window).__mannequin.play.fight.bodyLanded > n, landed, { timeout: 20000, polling: 'raf' })
+    await tab.waitForFunction(/** @param {number} n */ (n) => /** @type {any} */ (window).__mannequin.play.fight.bodyLanded > n, landed, { timeout: 20000, polling: 'raf' })
     // the fold near its height, in the room's time (held in the frame it shows)
     await tab.waitForFunction(() => {
       const w = /** @type {any} */ (window)
@@ -267,7 +268,7 @@ try {
   await tab.waitForTimeout(700)
   const stops = (await fight()).lowStops
   await run(() => /** @type {any} */ (window).__mannequin.play.act('jab'))
-  await tab.waitForFunction((n) => { const p = /** @type {any} */ (window).__mannequin.play; return p.fight.lowStops > n || p.npcOf('tall_m').low > 0.9 }, stops, { timeout: 20000, polling: 'raf' })
+  await tab.waitForFunction(/** @param {number} n */ (n) => { const p = /** @type {any} */ (window).__mannequin.play; return p.fight.lowStops > n || p.npcOf('tall_m').low > 0.9 }, stops, { timeout: 20000, polling: 'raf' })
   await moment('tall_m', 'npc-bloqueio-baixo', 'the tall man read the player\'s body jab and dropped his elbows: the fist on his forearm', ['side', 'npcFront', 'third', 'first'], { low: await run(() => /** @type {any} */ (window).__mannequin.play.npcOf('tall_m').low), fight: await fight() })
   await stopHold()
 

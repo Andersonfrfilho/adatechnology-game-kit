@@ -132,7 +132,7 @@ try {
       const start = await frames(0)
       await run(() => /** @type {any} */ (window).__mannequin.play.act('jab'))
       let at = 0
-      /** @type {{ time: number, error: number, state: string }[]} */
+      /** @type {{ time: number, error: number, distance: number, state: string }[]} */
       const track = []
       let faced = -1
       for (const time of timesFor(around)) {
