@@ -36,7 +36,9 @@ export const GAIT_CLIPS = ['walk', 'run', 'crouch_walk', 'crouch_run'] as const
 /** The moves into and out of the crouch, played once when the crouch changes standing still. */
 export const CROUCH_MOVES = { down: 'stand_to_crouch', up: 'crouch_to_stand' } as const
 /** Every clip of the catalogue the body uses, in the order they are prepared (the ones looked at first). */
-export const AVATAR_CLIPS: readonly string[] = ['walk', 'run', 'crouch_idle', 'crouch_walk', 'crouch_run', CROUCH_MOVES.down, CROUCH_MOVES.up, 'jump', 'jump_forward', 'land']
+export const AVATAR_CLIPS: readonly string[] = ['walk', 'run', 'crouch_idle', 'crouch_walk', 'crouch_run', CROUCH_MOVES.down, CROUCH_MOVES.up, 'jump', 'jump_forward', 'land', 'side_step', 'side_step_right', 'side_run', 'side_run_right']
+/** The sideways clips: the step-close walk and the gallop, travelling to the body's left or to its right (the right ones are the left ones mirrored, in the catalogue's data). */
+export const SIDE_CLIPS = { walk: { left: 'side_step', right: 'side_step_right' }, run: { left: 'side_run', right: 'side_run_right' } } as const
 /** The jump clips: a jump standing, a jump moving (at take-off faster than `JUMP_MOVING`), and the landing from a fall. */
 export const JUMP_CLIPS = { standing: 'jump', moving: 'jump_forward', fall: 'land' } as const
 /** The room's physics jump on the spot, seconds from the feet leaving the floor to meeting it (measured in the test room, `tests/mannequin-avatar-body.test.ts`): the clip's flight is stretched or squeezed onto it. */
@@ -91,25 +93,55 @@ export const locomotionOf = (state: MannequinAvatarState, speeds: GaitSpeeds, pr
  * the body at the speed the body would go forward. Read from the posed clip: the backward speed of the lower ankle between samples where the same foot is the lower one, the
  * median over the cycle.
  */
-export const naturalSpeedOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSequence, samples = 96): number => {
+export const naturalSpeedOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSequence, samples = 96, toward: 'front' | 'left' | 'right' = 'front'): number => {
   const pose = pure.createPose(skeleton)
   const posed = pure.createPosedSkeleton(skeleton)
   const feet = [skeleton.index.get('ankleL')!, skeleton.index.get('ankleR')!]
   const duration = compiled.sequence.duration
   const step = duration / samples
   const speeds: number[] = []
-  let before = null as { foot: number; z: number } | null
+  let before = null as { foot: number; at: number } | null
+  // the foot on the floor goes back along the travel: along -z for the front, -x for the left (+x), +x for the right
+  const along = toward === 'front' ? 2 : 0
+  const sign = toward === 'right' ? -1 : 1
   for (let k = 0; k <= samples; k++) {
     pure.samplePose(compiled, k * step, pose)
     pure.poseSkeleton(skeleton, pose, posed, pure.standOf(compiled.sequence))
     const foot = posed.position[feet[0]! * 3 + 1]! <= posed.position[feet[1]! * 3 + 1]! ? feet[0]! : feet[1]!
-    const z = posed.position[foot * 3 + 2]!
-    if (before?.foot === foot) speeds.push(-(z - before.z) / step)
-    before = { foot, z }
+    const at = posed.position[foot * 3 + along]!
+    if (before?.foot === foot) speeds.push((-sign * (at - before.at)) / step)
+    before = { foot, at }
   }
   speeds.sort((a, b) => a - b)
   return Math.max(0.1, speeds[speeds.length >> 1] ?? 1)
 }
+
+/**
+ * The way a body went in its own frame (its front is +z turned by `yaw`, its left +x turned by it), as a unit vector: how much along its front and how much to its left. Null for a step too
+ * short to tell.
+ */
+export const travelOf = (moved: { readonly x: number; readonly z: number }, yaw: number): { readonly front: number; readonly left: number } | null => {
+  const length = Math.hypot(moved.x, moved.z)
+  if (length < 1e-4) return null
+  return { front: (moved.x * Math.sin(yaw) + moved.z * Math.cos(yaw)) / length, left: (moved.x * Math.cos(yaw) - moved.z * Math.sin(yaw)) / length }
+}
+
+/**
+ * How a gait and its sideways clip share a travel at `front` and `left` (the unit vector of `travelOf`, signs aside): `side` and `gait` weights of the two poses, and `perMetre`, the cycles of the
+ * shared phase a metre of the travel takes. The feet of each clip go back under the body at its own stride (`strides`, metres a cycle: the natural speed times the duration), so the pose blended by
+ * these weights has the feet going back at `|front|` and `|left|` of the speed on each axis: no slide in the blend.
+ */
+export const sideBlendOf = (front: number, left: number, strides: { readonly gait: number; readonly side: number }): { readonly gait: number; readonly side: number; readonly perMetre: number } => {
+  const forward = Math.abs(front) / strides.gait
+  const sideways = Math.abs(left) / strides.side
+  const perMetre = forward + sideways
+  return perMetre > 0 ? { gait: forward / perMetre, side: sideways / perMetre, perMetre } : { gait: 1, side: 0, perMetre: 1 / strides.gait }
+}
+
+/** The sideways clip is blended in above this share of the travel along the body's left or right (below it the body walks straight: a few degrees off the line is the view's own wobble). */
+export const SIDE_FROM = 0.05
+/** The seconds the way the body went is smoothed over: a key pressed or released turns the travel in a few frames, the clips blend over this. */
+const TRAVEL_FOLLOW = 0.08
 
 /**
  * Whether a body went backwards by this step of its feet (`moved`, metres) facing `yaw` (its root's `rotation.y`: the front is +z turned by it): the step's share along the front
@@ -156,8 +188,8 @@ export type MannequinAvatar = {
   eye(out?: THREE_NS.Vector3): THREE_NS.Vector3
   setView(mode: 'first' | 'third', camera: THREE_NS.Object3D | null): void
   footfall(): 'left' | 'right' | null
-  /** The speeds the room walks the player at (`PLAYER_GAITS`, `RoomAvatar.gaits`): W walks, Shift runs. */
-  gaits(): { readonly walk: number; readonly run: number; readonly crouchWalk: number }
+  /** The speeds the room walks the player at (`PLAYER_GAITS`, `RoomAvatar.gaits`): W walks, Shift runs, and what share of them it goes backwards and sideways. */
+  gaits(): typeof PLAYER_GAITS
   /** How far the view may pitch with this body (`RoomAvatar.pitchRange`): its neck, head and eyes' range, so the first-person view never looks into the trunk. */
   pitchRange(): { readonly down: number; readonly up: number }
   /** The jump or the fall being played, or null: `flight` while the feet are off the floor, `land` for the landing after. */
@@ -171,6 +203,8 @@ export type MannequinAvatar = {
   prepare(): boolean
   /** The clip playing now and its rate. */
   readonly locomotion: LocomotionChoice
+  /** The sideways clip blended into the gait now and its weight (0 to 1: the share of the pose that is the side step's), or null while the body goes straight. */
+  readonly side: { readonly clip: string; readonly weight: number } | null
   /** Lays an action over the walk (null takes it off). */
   setAction(source: AvatarActionSource | null): void
   /**
@@ -224,6 +258,15 @@ export const pitchShare = (flexion: number, at: { readonly neck: number; readonl
 }
 
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
+/** The way each sideways clip goes: to the body's left or to its right. */
+const SIDE_TOWARD: ReadonlyMap<string, 'left' | 'right'> = new Map([
+  ['side_step', 'left'],
+  ['side_step_right', 'right'],
+  ['side_run', 'left'],
+  ['side_run_right', 'right'],
+])
+/** A change of side (a key to the other one) is taken above this share of the travel along the other side. */
+const SIDE_SWITCH = 0.15
 /** The guard's three-second breathing cycle, as the area's bodies breathe. */
 const inhaleAt = (seconds: number): number => (1 - Math.cos((2 * Math.PI * seconds) / 3)) / 2
 /**
@@ -237,12 +280,25 @@ const HEAD_NODES = ['neck', 'head', 'jaw', 'eyeL', 'eyeR'] as const
  * The speeds the room walks the player body at (m/s, `RoomAvatar.gaits`): an ordinary walk, a run and a crouched walk (declared, a person's usual pace). The clips cover less at
  * rate 1 (walk about 1.0, run 2.4, crouched 0.6 on the average man): the rate (`locomotionOf`) speeds the cadence up to them, so the feet stay on the floor.
  */
-export const PLAYER_GAITS = { walk: 1.3, run: 3.6, crouchWalk: 0.8 } as const
+export const PLAYER_GAITS = {
+  walk: 1.3,
+  run: 3.6,
+  crouchWalk: 0.8,
+  /**
+   * The share of the speed this body goes backwards and sideways at, walking and running (`RoomAvatar.gaits`): the speed of the stretches of the 100STYLE Dataset (Ian Mason, CC BY 4.0, "The 100STYLE Dataset - Ian Mason":
+   * one actor in ten styles, so proportions, not speeds), median over the styles, backward over forward 0.72 walking (BW/FW, 0.63 to 0.88) and 0.74 running (BR/FR, 0.67 to 0.89), sideways over forward 0.47 / 0.84 = 0.56
+   * walking (SW/FW) and 1.13 / 1.34 = 0.84 running (SR/FR); the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu) backward trials are 0.9 to 1.2 of the forward ones at 0.6 to 1.1 m/s, one subject each.
+   */
+  backward: { walk: 0.72, run: 0.74 },
+  sideways: { walk: 0.56, run: 0.84 },
+} as const
 
 export const createMannequinAvatar = (options: MannequinAvatarOptions): MannequinAvatar => {
   const { skeleton, mannequin } = options
   const compiledClips = new Map<string, pure.CompiledSequence>()
   const speeds: Record<keyof GaitSpeeds, number> = { walk: 1, run: 2.4, crouch_walk: 0.6, crouch_run: 1.3 }
+  /** The metres a cycle of each sideways clip takes the body (its natural speed times its duration). */
+  const sideStrides = new Map<string, number>()
   const compiledOf = (id: string): pure.CompiledSequence | null => {
     const hit = compiledClips.get(id)
     if (hit) return hit
@@ -252,6 +308,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     const compiled = pure.compileSequence(skeleton, animation)
     compiledClips.set(id, compiled)
     if ((GAIT_CLIPS as readonly string[]).includes(id)) speeds[id as keyof GaitSpeeds] = naturalSpeedOf(skeleton, compiled)
+    const toward = SIDE_TOWARD.get(id)
+    if (toward) sideStrides.set(id, naturalSpeedOf(skeleton, compiled, 96, toward) * compiled.sequence.duration)
     return compiled
   }
   const pose = pure.createPose(skeleton)
@@ -277,6 +335,13 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** Where the room put the feet last frame, and whether the body went backwards (the gait then plays backwards: the clips walk forward). */
   let feet: { x: number; z: number } | null = null
   let backwards = false
+  /** The way the feet went, in the body's frame, smoothed (`TRAVEL_FOLLOW`): along its front and to its left, a unit vector. */
+  const travel = { front: 1, left: 0 }
+  /** The side the body goes to while it goes sideways (kept between `SIDE_SWITCH`), and the sideways clip playing with its weight. */
+  let sideToward: 'left' | 'right' = 'left'
+  let sideClip: string | null = null
+  let sideWeight = 0
+  const sidePose = pure.createPose(skeleton)
   let lowFoot = -1
   let stepped: 'left' | 'right' | null = null
   const pitchLimits = pitchRangeOf(skeleton)
@@ -422,12 +487,58 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       stepAir(dt, state)
       if (!air?.committed) choose(state)
       const root = mannequin.root
-      if (feet && dt > 0) backwards = walkedBackwards({ x: root.position.x - feet.x, z: root.position.z - feet.z }, root.rotation.y, backwards)
+      if (feet && dt > 0) {
+        const moved = { x: root.position.x - feet.x, z: root.position.z - feet.z }
+        backwards = walkedBackwards(moved, root.rotation.y, backwards)
+        const way = travelOf(moved, root.rotation.y)
+        if (way) {
+          const follow = 1 - Math.exp(-dt / TRAVEL_FOLLOW)
+          travel.front += (way.front - travel.front) * follow
+          travel.left += (way.left - travel.left) * follow
+          const length = Math.hypot(travel.front, travel.left)
+          travel.front /= length
+          travel.left /= length
+        }
+      }
       feet = { x: root.position.x, z: root.position.z }
-      if (!air?.committed) playing.time += dt * (move ? 1 : choice.rate * (backwards && isGait(playing.id) ? -1 : 1))
+      // an upright gait whose travel is across the body's front blends in the sideways clip of the same pace (the phase is shared: the left foot lands at 0 in both)
+      let side: pure.CompiledSequence | null = null
+      let sideOffset = 0
+      let rate = choice.rate
+      sideWeight = 0
+      if (!air?.committed && !move && (choice.id === 'walk' || choice.id === 'run') && Math.abs(travel.left) > SIDE_FROM && playing.compiled) {
+        if (Math.abs(travel.left) > SIDE_SWITCH) sideToward = travel.left > 0 ? 'left' : 'right'
+        // a gait played backwards plays the sideways clip of the other side backwards: its feet then go the way of this travel
+        const variant = (sideToward === 'left') !== (backwards && isGait(playing.id)) ? 'left' : 'right'
+        const id = SIDE_CLIPS[choice.id][variant]
+        side = compiledOf(id)
+        const gaitStride = speeds[choice.id] * playing.compiled.sequence.duration
+        const sideStride = sideStrides.get(id)
+        if (side && sideStride) {
+          const blend = sideBlendOf(travel.front, travel.left, { gait: gaitStride, side: sideStride })
+          sideWeight = blend.side
+          sideOffset = variant === 'right' ? 0.5 : 0
+          // the shared phase advances so that the blended feet go back at the speed of the body: the gait clip's own rate is that phase's, over its duration
+          rate = Math.min(MAX_RATE, Math.max(MIN_RATE, state.speed * blend.perMetre * playing.compiled.sequence.duration))
+          if (id !== sideClip) {
+            if (sideClip !== null && sideWeight > 0.1) {
+              from.set(pose)
+              fade = 0
+              fadeSeconds = CROSS_FADE
+            }
+            sideClip = id
+          }
+        } else side = null
+      }
+      if (!side) sideClip = null
+      if (!air?.committed) playing.time += dt * (move ? 1 : rate * (backwards && isGait(playing.id) ? -1 : 1))
       else if (air.phase === 'land') playing.time += dt
       fade = Math.min(1, fade + dt / fadeSeconds)
       sample(target)
+      if (side && playing.compiled) {
+        pure.samplePose(side, (playing.time / playing.compiled.sequence.duration + sideOffset) * side.sequence.duration, sidePose)
+        for (let k = 0; k < target.length; k++) target[k] = target[k]! + (sidePose[k]! - target[k]!) * sideWeight
+      }
       const w = smoothstep(fade)
       for (let k = 0; k < pose.length; k++) pose[k] = from[k]! + (target[k]! - from[k]!) * w
       let lids = 0
@@ -447,7 +558,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const pitchWeight = choice.id === 'prone' || air?.committed ? 0 : 1 - Math.max(weightOfAction, fought)
       layPitch(dt, state.pitch ?? 0, pitchWeight)
       const ground = playing.id === PRONE_CLIP && playing.compiled ? pure.ground.groundOf(skeleton).volume : null
-      pure.poseSkeleton(skeleton, pose, posed, ground ? false : air?.committed ? true : playing.compiled ? pure.standOf(playing.compiled.sequence) : true)
+      pure.poseSkeleton(skeleton, pose, posed, ground ? false : air?.committed ? true : side ? pure.standOf(side.sequence) : playing.compiled ? pure.standOf(playing.compiled.sequence) : true)
       if (ground && playing.compiled) pure.ground.placeGroundFrame(ground, playing.compiled.sequence as pure.ground.GroundAnimation, playing.time, posed)
       const gait = playing.id === 'walk' ? 0.72 : playing.id === 'run' ? 1 : 0
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
@@ -483,6 +594,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     get locomotion() {
       return choice
+    },
+    get side() {
+      return sideClip !== null && sideWeight > 0 ? { clip: sideClip, weight: sideWeight } : null
     },
     setAction(next) {
       source = next

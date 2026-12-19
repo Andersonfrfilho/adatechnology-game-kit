@@ -217,6 +217,24 @@ const smooth = (x: number): number => {
 /** How much of the hurt (the hand on the place, the flinch) shows `t` seconds after the contact: 0 to 1. */
 export const hurtWeightOf = (t: number): number => smooth((t - HAND_AT) / HAND_UP) * (1 - smooth((t - HAND_HELD) / HAND_DOWN))
 
+/**
+ * Looking back over the shoulder while stepping back (owner, 2026-12-18): a body that walks backwards turns its head toward where it is going for part of the time, step by step, and looks at
+ * what it is walking away from in between. Measured on the 100STYLE Dataset (Ian Mason, CC BY 4.0, "The 100STYLE Dataset - Ian Mason": ONE actor, the Neutral style; the other nine looked back
+ * 0 to 0.84 of the time, the median over the styles 0.00, since some walk backwards looking where they step from the start): in the Neutral backward walk the head is turned more than 30 degrees
+ * from the trunk 0.69 of the time at a median of 44.6 degrees (BW; BR 0.84 of the time). A backward step here is a swing of 0.3 to 0.4 s, so the look goes over the shoulder from `GLANCE_FROM`
+ * of each step to `GLANCE_TO` of it and comes back to the player in between, `GLANCE_YAW` degrees to the shoulder on the side away from the player. The head takes 0.3 s to settle (`GAZE_SETTLE`), so
+ * a glance that lasts 0.85 of each step has the head more than 30 degrees off the front about 0.6 of the time, which is what the data has.
+ */
+export const GLANCE_YAW = 44
+export const GLANCE_FROM = 0
+export const GLANCE_TO = 0.85
+/** Whether a body stepping back by `plan` looks over its shoulder `t` seconds into it: inside the glance window of one of its steps. */
+export const glancingAt = (plan: pure.Stepping, t: number): boolean =>
+  plan.moves.some((move) => {
+    const u = (t - move.from) / (move.to - move.from)
+    return u >= GLANCE_FROM && u <= GLANCE_TO
+  })
+
 // ---- the steps ---------------------------------------------------------------------------------------------------------------------------------------------------------
 
 /** The plans of the steps a body makes, by name: the cache key of the clip solved for a body. */

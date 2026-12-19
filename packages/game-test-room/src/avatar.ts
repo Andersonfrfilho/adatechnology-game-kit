@@ -19,8 +19,31 @@ export interface RoomAvatarItemUse {
   readonly hand?: 'L'
 }
 
-/** The speeds a body walks, runs and walks crouched at, m/s (`RoomAvatar.gaits`). */
-export type RoomAvatarGaits = { readonly walk: number; readonly run: number; readonly crouchWalk: number }
+/**
+ * The speeds a body walks, runs and walks crouched at, m/s (`RoomAvatar.gaits`), and, left out when it goes at the same speed every way, the share of them it goes backwards and sideways at (walking and
+ * running): a body goes slower back and to the side than forward, by the gait of its own clips. The room slows the player by the direction of the keys against the view: straight ahead is 1, straight
+ * back `backward`, straight across `sideways`, a diagonal in between (the speed envelope is an ellipse through those, `directionFactorOf`).
+ */
+export type RoomAvatarGaits = {
+  readonly walk: number
+  readonly run: number
+  readonly crouchWalk: number
+  readonly backward?: { readonly walk: number; readonly run: number }
+  readonly sideways?: { readonly walk: number; readonly run: number }
+}
+
+/**
+ * The share of the gait's speed the player goes at when the keys ask `forward` (W minus S) and `right` (D minus A): 1 for a body without direction factors, and else the ellipse through 1 ahead, `backward`
+ * behind and `sideways` across (`1 / hypot(forward / ahead, right / across)` on the unit direction). Crouched, the room's own speed stands.
+ */
+export const directionFactorOf = (gaits: RoomAvatarGaits | null, running: boolean, forward: number, right: number): number => {
+  if (!gaits || (!gaits.backward && !gaits.sideways) || (!forward && !right)) return 1
+  const kind = running ? 'run' : 'walk'
+  const length = Math.hypot(forward, right)
+  const ahead = forward < 0 ? (gaits.backward?.[kind] ?? 1) : 1
+  const across = gaits.sideways?.[kind] ?? 1
+  return 1 / Math.hypot(forward / length / ahead, right / length / across)
+}
 
 /** What the room tells the avatar every frame. */
 export interface RoomAvatarState {

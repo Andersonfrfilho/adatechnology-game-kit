@@ -5,6 +5,8 @@ import type { Vec3 } from '@adatechnology/game-destruction'
 import type { BodyId, PhysicsServices } from '@adatechnology/game-physics'
 import type { Scheduler } from '@adatechnology/game-runtime'
 
+import { directionFactorOf } from './avatar'
+import type { RoomAvatarGaits } from './avatar'
 import { LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED } from './locomotion'
 import type { Locomotion } from './locomotion'
 import { createOwnLocomotion } from './own-locomotion'
@@ -55,7 +57,7 @@ export interface PlayerOptions {
   start: Vec3
   hooks: PlayerHooks
   /** The walk, run and crouched-walk speeds of the body the player wears (`RoomAvatar.gaits`), asked every step: null keeps the room's own. */
-  gaitsOf?: () => { readonly walk: number; readonly run: number; readonly crouchWalk: number } | null
+  gaitsOf?: () => RoomAvatarGaits | null
   /** `KeyboardEvent.code`s that crouch (default `['KeyC']`): a tap stays crouched until the next tap, a longer press crouches while held. Ctrl is not one by default: Ctrl+W closes the tab and no page can stop it. */
   crouchKeys?: readonly string[]
   /** Height of the ground the player walks on (a crater, a heap). Default flat at 0. */
@@ -306,9 +308,13 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     { phase: 'present', order: -100, id: 'player.present' },
   )
 
+  /** The keys' forward (W minus S) and right (D minus A), each -1, 0 or 1, against the view. */
+  const walkAxes = (): readonly [number, number] => [
+    (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0),
+    (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0),
+  ]
   const walkKeys = (): readonly [number, number] => {
-    const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0)
-    const r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0)
+    const [f, r] = walkAxes()
     if (!f && !r) return [0, 0]
     const len = Math.hypot(f, r)
     return [(-Math.sin(yaw) * f + Math.cos(yaw) * r) / len, (-Math.cos(yaw) * f - Math.sin(yaw) * r) / len]
@@ -626,7 +632,10 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       const jump = keys.has('Space')
       if ((walkX || walkZ || jump) && eye !== EYE) eye = EYE
       const gaits = o.gaitsOf?.() ?? null
-      locomotion.update(dt, { walkX, walkZ, speed: crouched ? (gaits?.crouchWalk ?? CROUCH_WALK) : run ? (gaits?.run ?? RUN) : (gaits?.walk ?? WALK), running: run, jump, walkHeld, crouched: isCrouched(), rise: 0 })
+      const speed = crouched ? (gaits?.crouchWalk ?? CROUCH_WALK) : run ? (gaits?.run ?? RUN) : (gaits?.walk ?? WALK)
+      // a body that goes slower back and to the side (`RoomAvatarGaits.backward`, `sideways`): by the keys against the view, not the way the room turns them
+      const factor = crouched ? 1 : directionFactorOf(gaits, run, ...walkAxes())
+      locomotion.update(dt, { walkX, walkZ, speed: speed * factor, running: run, jump, walkHeld, crouched: isCrouched(), rise: 0 })
       apply()
     },
     setPose(position, yw, pt) {

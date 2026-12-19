@@ -531,6 +531,9 @@ describe('the bodies standing about, as people', () => {
     let hurtSeen = false
     let backedSeen = false
     let wary = false
+    // where the head points (degrees to the left of the front) while the body steps back, and after
+    const looks: number[] = []
+    const afterLooks: number[] = []
     // the shown pose, ankles and the hand against the place hurt, as the body is drawn
     const posed = pure.createPosedSkeleton(play.npcOf(id)!.skeleton)
     const point = new Float64Array(3)
@@ -543,7 +546,10 @@ describe('the bodies standing about, as people', () => {
       moved.push(Math.hypot(body.x - last.x, body.z - last.z) > 1e-9)
       last = { x: body.x, z: body.z, yaw: body.yaw }
       if (state.state === 'hurt') hurtSeen = true
-      if (state.backing) backedSeen = true
+      if (state.backing) {
+        backedSeen = true
+        looks.push(state.head.yaw)
+      } else if (backedSeen) afterLooks.push(state.head.yaw)
       if (state.state === 'wary') wary = true
       if (state.hurt) {
         pure.poseSkeleton(state.skeleton, play.shownPoseOf(id)!, posed)
@@ -587,6 +593,18 @@ describe('the bodies standing about, as people', () => {
     }
     console.log(`npc: untrained backing away: the worst slide of a planted foot ${(worst * 100).toFixed(2)} cm`)
     expect(worst).toBeLessThan(0.03)
+    // it looks back over the shoulder while it steps back, a part of the time (the 100STYLE Dataset's Neutral backward walk: more than 30 degrees from the trunk 0.69 of the time, median 44.6 degrees),
+    // always over the same shoulder (the one away from the player: the player is dead ahead, so the right), and returns to the player once the steps are done
+    const glanced = looks.filter((yaw) => Math.abs(yaw) > 30)
+    console.log(`npc: untrained backing away: ${looks.length} frames backing, ${glanced.length} of them looking over the shoulder (${((glanced.length / looks.length) * 100).toFixed(0)} %), the head furthest at ${Math.max(...looks.map(Math.abs)).toFixed(1)} degrees`)
+    expect(glanced.length / looks.length).toBeGreaterThan(0.45)
+    expect(glanced.length / looks.length).toBeLessThan(0.9)
+    expect(Math.max(...looks.map(Math.abs))).toBeGreaterThan(35)
+    expect(Math.max(...looks.map(Math.abs))).toBeLessThan(60)
+    expect(new Set(glanced.map(Math.sign)).size).toBe(1)
+    expect(Math.min(...looks.map(Math.abs))).toBeLessThan(30)
+    expect(afterLooks.length).toBeGreaterThan(60)
+    expect(Math.abs(afterLooks.at(-1)!)).toBeLessThan(10)
     // wary afterwards, still looking at the player
     expect(wary).toBe(true)
     expect(Math.abs(state.head.yaw)).toBeLessThan(75)

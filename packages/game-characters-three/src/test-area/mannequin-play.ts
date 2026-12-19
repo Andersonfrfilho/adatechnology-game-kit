@@ -25,8 +25,10 @@ import {
   bearingTo,
   castingOf,
   counterOf,
+  GLANCE_YAW,
   createStepClips,
   defenceOf,
+  glancingAt,
   hurtPlaceOf,
   hurtWeightOf,
   lookWanted,
@@ -240,7 +242,7 @@ type Other = {
   readonly npc: Npc | null
 }
 /** A step clip playing: the clip, where the body stood when it began, and its clock. */
-type Run = { readonly clip: StepClip; readonly start: FloorPlace; t: number }
+type Run = { readonly clip: StepClip; readonly start: FloorPlace; t: number; /** The shoulder a body backing away looks over: +1 the left, -1 the right (away from the player). */ readonly shoulder: 1 | -1 }
 type Npc = {
   casting: Casting
   readonly range: pure.GazeRange
@@ -517,7 +519,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     npc.clips.want(id)
     const clip = npc.clips.clip(id)
     if (!clip) return false
-    npc[as] = { clip, start: other.place, t: 0 }
+    const player = playerPlace()
+    npc[as] = { clip, start: other.place, t: 0, shoulder: yawDelta(other.place.yaw, bearingTo(other.place, player)) > 0 ? -1 : 1 }
     return true
   }
   /** Whether the body has its guard up for the player: the player in guard near it, or (a fighter) the player squaring up to it, and the body seeing the player. */
@@ -564,7 +567,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const noticing = near < NOTICE_DISTANCE
     // the head leads: to the player's eyes by the yaw and the pitch (the player's eyes against its own), as far as the neck, the head and a little of the trunk go
     const pitch = Math.atan2(-(playerEyeY - other.skeleton.measures.eyeHeight), Math.max(near, 0.05)) / DEG
-    stepGaze(npc.gaze, noticing ? lookWanted(npc.range, err, pitch) : { yaw: 0, pitch: 0 }, dt)
+    // stepping back, the look goes over the shoulder in each step (`glancingAt`) and returns to the player between them
+    const glance = npc.back && glancingAt(npc.back.clip.plan, npc.back.t) ? npc.back.shoulder * GLANCE_YAW : null
+    stepGaze(npc.gaze, glance !== null ? lookWanted(npc.range, glance, 0) : noticing ? lookWanted(npc.range, err, pitch) : { yaw: 0, pitch: 0 }, dt)
     // the body turns, by steps, only when the look is past what the head and the trunk reach, and stops when the head is back within its leftover of the front
     if (noticing && !npc.turn && !npc.back && !npc.hurt && !reactions.has(other)) {
       const angle = turnFor(npc.range, err, npc.catching)

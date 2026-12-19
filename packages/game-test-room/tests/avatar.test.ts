@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { createTestRoom } from '../src'
 import type { DestructibleSpec } from '@adatechnology/game-destruction'
-import type { RoomAvatar, RoomAvatarState, TestRoom, TestRoomOptions } from '../src'
+import type { RoomAvatar, RoomAvatarGaits, RoomAvatarState, TestRoom, TestRoomOptions } from '../src'
 import { thirdPersonPose, THIRD_PERSON_DEFAULTS } from '../src/avatar'
 import { stubRenderer } from './helpers'
 import { roomPhysics } from './support/room-physics'
@@ -150,6 +150,56 @@ describe('room avatar', () => {
     r.setAvatarState({ armed: null })
     r.update(1 / 60)
     expect(a.calls.at(-1)!.state.armed).toBe(true)
+  })
+
+  describe('the speed by the direction of the keys', () => {
+    const GAITS: RoomAvatarGaits = { walk: 1.3, run: 3.6, crouchWalk: 0.8, backward: { walk: 0.72, run: 0.74 }, sideways: { walk: 0.56, run: 0.84 } }
+    /** The speed the player goes at (m/s) holding `codes` for half a second, after 0.2 s to get up to it, looking down -z. */
+    const speedOf = (codes: readonly string[], gaits: RoomAvatarGaits | null): number => {
+      const r = room()
+      const avatar: RoomAvatar = gaits ? { ...fakeAvatar(), gaits: () => gaits } : fakeAvatar()
+      r.setAvatar(avatar)
+      r.look([0, 1.7, 0], [0, 1.7, -10])
+      for (let i = 0; i < 5; i++) r.update(1 / 60)
+      for (const code of codes) window.dispatchEvent(new KeyboardEvent('keydown', { code }))
+      for (let i = 0; i < 12; i++) r.update(1 / 60)
+      const from = [...r.playerPosition]
+      for (let i = 0; i < 30; i++) r.update(1 / 60)
+      const to = r.playerPosition
+      for (const code of codes) window.dispatchEvent(new KeyboardEvent('keyup', { code }))
+      return Math.hypot(to[0]! - from[0]!, to[2]! - from[2]!) / 0.5
+    }
+    it('goes at the declared share of the walk back, across and on the diagonals, and at the run\'s share with Shift', () => {
+      const ahead = speedOf(['KeyW'], GAITS)
+      expect(ahead).toBeCloseTo(GAITS.walk, 1)
+      expect(speedOf(['KeyS'], GAITS) / ahead).toBeCloseTo(0.72, 2)
+      expect(speedOf(['KeyA'], GAITS) / ahead).toBeCloseTo(0.56, 2)
+      expect(speedOf(['KeyD'], GAITS) / ahead).toBeCloseTo(0.56, 2)
+      // a diagonal is between its two axes, the ellipse through them: forward-left slower than forward, faster than left
+      const diagonal = speedOf(['KeyW', 'KeyA'], GAITS) / ahead
+      expect(diagonal).toBeLessThan(1)
+      expect(diagonal).toBeGreaterThan(0.56)
+      expect(diagonal).toBeCloseTo(1 / Math.hypot(Math.SQRT1_2, Math.SQRT1_2 / 0.56), 2)
+      const backLeft = speedOf(['KeyS', 'KeyA'], GAITS) / ahead
+      expect(backLeft).toBeLessThan(0.72)
+      expect(backLeft).toBeGreaterThan(0.56 * 0.9)
+      // running: the run's own shares (backward 0.74, across 0.84) of 3.6 m/s
+      const run = speedOf(['ShiftLeft', 'KeyW'], GAITS)
+      expect(run).toBeCloseTo(GAITS.run, 1)
+      expect(speedOf(['ShiftLeft', 'KeyS'], GAITS) / run).toBeCloseTo(0.74, 2)
+      expect(speedOf(['ShiftLeft', 'KeyA'], GAITS) / run).toBeCloseTo(0.84, 2)
+    })
+    it('a body without the factors, or with the gaits alone, goes the same every way', () => {
+      const plain: RoomAvatarGaits = { walk: 1.3, run: 3.6, crouchWalk: 0.8 }
+      const ahead = speedOf(['KeyW'], plain)
+      expect(speedOf(['KeyS'], plain)).toBeCloseTo(ahead, 3)
+      expect(speedOf(['KeyA'], plain)).toBeCloseTo(ahead, 3)
+      expect(speedOf(['KeyW', 'KeyD'], plain)).toBeCloseTo(ahead, 3)
+      // and no body at all: the room's own walk, every way alike
+      const own = speedOf(['KeyW'], null)
+      expect(speedOf(['KeyS'], null)).toBeCloseTo(own, 3)
+      expect(speedOf(['KeyA'], null)).toBeCloseTo(own, 3)
+    })
   })
 
   it('a teleport is not a stride', () => {
