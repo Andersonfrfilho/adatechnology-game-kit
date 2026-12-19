@@ -155,14 +155,36 @@ describe('a breach that rifle rounds knock through the wall of a tube', () => {
     const gone = (tube.gaps?.holes ?? []).filter((h) => Math.cos(h.angle) > 0).map((h) => ({ u0: h.angle * rm - h.width / 2, u1: h.angle * rm + h.width / 2, v0: h.y0, v1: h.y1 }))
     expect(gone.length, 'the rounds knocked no block out of the near wall').toBeGreaterThan(3)
     const inGone = (u: number, v: number): boolean => gone.some((b) => u >= b.u0 && u <= b.u1 && v >= b.v0 && v <= b.v1)
-    // whether the drawn wall is open at (u, v): a look from the axis out passes it
-    const look = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
-    const ray = new THREE.Raycaster()
-    const openAt = (u: number, v: number): boolean => {
-      const a = u / rm
-      ray.set(new THREE.Vector3(0, v, 0), new THREE.Vector3(Math.sin(a), 0, Math.cos(a)))
-      return ray.intersectObject(look, false).length === 0
+    // whether the drawn wall is open at (u, v): a look from the axis out passes it, so no triangle of the drawing, seen from the axis by its bearing and height,
+    // covers (u, v) (the triangles kept in cells of `CELL`, so a look tests only the few round it, not the whole broken tube as a ray cast does)
+    const position = mesh.geometry.getAttribute('position')
+    const index = mesh.geometry.getIndex()
+    const CELL = 0.005
+    const cells = new Map<string, Array<readonly number[]>>()
+    const corners = index ? index.count : position.count
+    for (let t = 0; t + 2 < corners; t += 3) {
+      const p = [0, 1, 2].map((k) => (index ? index.getX(t + k) : t + k)).map((i) => [Math.atan2(position.getX(i), position.getZ(i)) * rm, position.getY(i)] as const)
+      const us = p.map((q) => q[0]), vs = p.map((q) => q[1])
+      // (a triangle across the back of the tube, where the bearing turns round, is never where the near wall is looked at; one seen edge on covers nothing)
+      if (Math.max(...us) - Math.min(...us) > Math.PI * rm) continue
+      const area = (p[1]![0] - p[0]![0]) * (p[2]![1] - p[0]![1]) - (p[2]![0] - p[0]![0]) * (p[1]![1] - p[0]![1])
+      if (Math.abs(area) < 1e-14) continue
+      const tri = [p[0]![0], p[0]![1], p[1]![0], p[1]![1], p[2]![0], p[2]![1], area]
+      for (let i = Math.floor(Math.min(...us) / CELL); i <= Math.floor(Math.max(...us) / CELL); i++) {
+        for (let j = Math.floor(Math.min(...vs) / CELL); j <= Math.floor(Math.max(...vs) / CELL); j++) {
+          const list = cells.get(`${i},${j}`)
+          if (list) list.push(tri)
+          else cells.set(`${i},${j}`, [tri])
+        }
+      }
     }
+    const covers = (tri: readonly number[], u: number, v: number): boolean => {
+      const [ax, ay, bx, by, cx, cy, area] = tri as [number, number, number, number, number, number, number]
+      const s = ((bx - u) * (cy - v) - (cx - u) * (by - v)) / area
+      const t = ((cx - u) * (ay - v) - (ax - u) * (cy - v)) / area
+      return s >= -1e-9 && t >= -1e-9 && 1 - s - t >= -1e-9
+    }
+    const openAt = (u: number, v: number): boolean => !(cells.get(`${Math.floor(u / CELL)},${Math.floor(v / CELL)}`) ?? []).some((tri) => covers(tri, u, v))
     const STEP = 0.003
     const u0 = Math.min(...gone.map((b) => b.u0)), u1 = Math.max(...gone.map((b) => b.u1))
     const v0 = Math.min(...gone.map((b) => b.v0)), v1 = Math.max(...gone.map((b) => b.v1))
@@ -263,5 +285,25 @@ describe('a tube cut through', () => {
     const tube = tubeOf(above.geometry)!
     expect(crater.y + (tube.offset ?? 0) + Y).toBeCloseTo(0.9, 4)
     expect(new THREE.Box3().setFromObject(above).min.y).toBeCloseTo(0.5, 3)
+  })
+})
+
+describe('a round in a tube\'s wall', () => {
+  it('leaves the round\'s own tunnel and depth in its crater (the world\'s hole): its caliber, how deep it went, and the scab of its exit', () => {
+    const visuals = new Visuals(THREE, false, 1000)
+    const mesh = tubeMesh(true)
+    new THREE.Group().add(mesh).updateMatrixWorld(true)
+    const mv = visuals.makeMeshVis(mesh, 'pole')
+    const wall = tubeOf(mesh.geometry)!.wall
+    // a 7.62 mm round through the wall: its hole 1.5 calibres wide, its path the wall
+    expect(craterTubeMesh(THREE, mv, [0, 0.4, OUTER], 0.0114, false, { caliber: 0.0076, penetration: wall })).toBe(true)
+    expect(craterTubeMesh(THREE, mv, [0, 0.4, OUTER - wall], 0.0114, true, { caliber: 0.0076, penetration: wall })).toBe(true)
+    // a pistol round stopped 6 mm in: a crater that deep only (modified NDRC: under two calibres in, the crater is the whole of it)
+    expect(craterTubeMesh(THREE, mv, [0, 0.8, OUTER], 0.009, false, { caliber: 0.009, penetration: 0.006 })).toBe(true)
+    const [entry, exit, stopped] = tubeOf(mesh.geometry)!.gaps!.craters!
+    expect(entry).toMatchObject({ face: 1, exit: false, caliber: 0.0076, penetration: wall })
+    expect(exit).toMatchObject({ face: -1, exit: true, caliber: 0.0076 })
+    expect(exit!.penetration).toBeUndefined()
+    expect(stopped!.depth).toBeCloseTo(0.006, 6)
   })
 })

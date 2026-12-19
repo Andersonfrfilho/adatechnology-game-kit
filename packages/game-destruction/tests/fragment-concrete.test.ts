@@ -115,6 +115,22 @@ describe('the pieces of a case against a concrete slab', () => {
     }
   })
 
+  it('each hole says the piece\'s caliber and how deep it went: the slab under it where it stopped (modified NDRC), the slab\'s path where it went through', () => {
+    for (const [thickness, seed] of [[0.3, 1], [0.05, 1]] as const) {
+      const world = createDestruction({ seed })
+      world.add({ parts: [{ id: 'slab', material: 'concrete', shape: { kind: 'box', size: [4, thickness, 4] }, position: [0, 0, 0], thickness, anchored: true }] }, { id: 'slab', position: [0, 0.4, 0] })
+      const holes = world.explode([0, 0.4 + thickness / 2 + 0.25, 0], 1, 15, 'test', { charge: M67 }).flatMap((result) => result.events)
+        .filter((event) => event.type === 'hole' && event.object === 'slab').map((event) => (event as { hole: { through: boolean; caliber?: number; penetration?: number } }).hole)
+      expect(holes.length).toBeGreaterThan(0)
+      for (const hole of holes) {
+        // none of an M67's pieces goes deeper than the NDRC depth of its heaviest at the case's first speed (113 mm, 4.5 g)
+        expect(hole.caliber).toBeGreaterThan(0)
+        if (hole.through) expect(hole.penetration).toBeGreaterThanOrEqual(thickness - 1e-9)
+        else expect(hole.penetration! > 0 && hole.penetration! <= 0.12, `stopped ${hole.penetration} m in`).toBe(true)
+      }
+    }
+  })
+
   it('the heavy pieces still go through a 50 mm concrete element', () => {
     for (const charge of [M67, PIPE_BOMB]) {
       let through = 0
@@ -164,6 +180,7 @@ describe('a gun round against concrete and brick is what it was', () => {
     }))
     // changes only if a gun round's path changes (shootRay without a flight, ballistic without a piece): it is origin/main's, recorded again when the crater in the bare
     // concrete came to say the face it is in (the `normal` of its `spall`) and to be as wide as the one a round breaks through a unit (bugs-rua R34): the path is the same
-    expect(hashOf(JSON.stringify(shots))).toBe('eca828cab5e02')
+    // (recorded again when a hole came to say its round's caliber and how deep it went: without those two the hash is the one before, eca828cab5e02)
+    expect(hashOf(JSON.stringify(shots))).toBe('9cb23577daef1')
   })
 })
