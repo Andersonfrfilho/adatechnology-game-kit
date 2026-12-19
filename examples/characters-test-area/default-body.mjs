@@ -51,7 +51,7 @@ const openPage = async (query) => {
   }
   /** @param {'first' | 'third'} mode */
   const camera = async (mode) => {
-    await tab.evaluate((m) => /** @type {any} */ (window).__testRoom.setCameraMode(m), mode)
+    await tab.evaluate((/** @type {string} */ m) => /** @type {any} */ (window).__testRoom.setCameraMode(m), mode)
     await tab.waitForTimeout(600)
   }
   return { ...opened, tab, shot, camera }
@@ -59,7 +59,7 @@ const openPage = async (query) => {
 
 /** Lets the room run until the player's fighting layer has reached `contacts` contacts, then holds it there (paused) for the print. @param {any} tab @param {number} contacts */
 const atContact = async (tab, contacts) => {
-  await tab.waitForFunction((n) => /** @type {any} */ (window).__mannequin.play.avatar.fight.contacts >= n, contacts, { timeout: 20000, polling: 'raf' }).catch(async () => {
+  await tab.waitForFunction((/** @type {number} */ n) => /** @type {any} */ (window).__mannequin.play.avatar.fight.contacts >= n, contacts, { timeout: 20000, polling: 'raf' }).catch(async () => {
     console.log('default-body: the contact never came', JSON.stringify(await strikeLog(tab)))
     throw new Error('no contact')
   })
@@ -67,17 +67,17 @@ const atContact = async (tab, contacts) => {
   await tab.waitForTimeout(700)
 }
 /** Presses the room's kick (or use) until its cooldown lets it go (the software-drawn page runs slower than real time). @param {any} tab @param {'kick' | 'use'} what */
-const pressWhenReady = (tab, what) => tab.waitForFunction((w) => /** @type {any} */ (window).__testRoom[w]() !== false, what, { timeout: 60000, polling: 500 })
+const pressWhenReady = (tab, what) => tab.waitForFunction((/** @type {string} */ w) => /** @type {any} */ (window).__testRoom[w]() !== false, what, { timeout: 60000, polling: 500 })
 /** Stands the player `distance` metres from the cook's chest looking at height `y` of it (a kick is aimed lower: its ray leaves the hip). @param {any} tab @param {number} y */
 const faceCook = (tab, y) =>
-  tab.evaluate((ty) => {
+  tab.evaluate((/** @type {number} */ ty) => {
     const w = /** @type {any} */ (window)
     const cook = w.__testRoom.scene.children.find((/** @type {any} */ c) => c.name === 'person_cook' && Math.abs(c.position.z - 7) < 0.5)
     w.__testRoom.look([cook.position.x, w.__mannequin.play.avatar.eye().y, cook.position.z + 0.7], [cook.position.x, ty, cook.position.z])
   }, y)
 /** A print from the side of the player and the cook (the room's debug camera), where the arm or the leg and what it reaches are seen. @param {any} tab @param {(file: string, note: string) => Promise<void>} shot @param {string} file @param {string} note */
 const sideShot = async (tab, shot, file, note, who = 'cook') => {
-  await tab.evaluate((id) => {
+  await tab.evaluate((/** @type {string} */ id) => {
     const w = /** @type {any} */ (window)
     const room = w.__testRoom
     const [px, , pz] = room.playerPosition

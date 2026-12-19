@@ -64,7 +64,7 @@ const camera = async (mode) => {
 }
 /** Waits until the action is `seconds` into its own clock, holds the room there (paused) for the print, and lets it go after. @param {number} seconds @param {() => Promise<void>} print */
 const atMoment = async (seconds, print) => {
-  await tab.waitForFunction((t) => {
+  await tab.waitForFunction((/** @type {number} */ t) => {
     const action = /** @type {any} */ (window).__mannequin.play.action
     return action && (action.phase === 'play' || action.phase === 'out') && action.local >= t
   }, seconds, { timeout: 120000, polling: 'raf' })
