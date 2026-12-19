@@ -27,3 +27,7 @@ export { groundKeysKind, interactionOfRef, meanDistanceOf, solveGroundKeys, solv
 export type { GroundKeysJob, GroundKeysResult, InteractionRef, MeanDistance, StageInteractionJob } from './kinds'
 export * as interaction from './interaction/index'
 export * as ground from './ground/index'
+export { STEPPING_RATE, STEP_LIFT, stepBackOf, stepTurnOf, steppingFrameAt, steppingKeysOf, steppingSolverOf } from './stepping'
+export type { FootMove, Stepping, SteppingSolver } from './stepping'
+export { applyGaze, gazeRangeOf } from './gaze'
+export type { GazeRange } from './gaze'

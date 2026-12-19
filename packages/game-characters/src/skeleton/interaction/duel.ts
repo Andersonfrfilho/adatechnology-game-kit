@@ -67,6 +67,13 @@ const REACTION = duelTiming.reaction as Readonly<Record<SkillLevel, Timing>>
 const MOVE = duelTiming.move as Readonly<Record<'block' | 'dodge', Timing>>
 const ENERGY = duelTiming.energy as unknown as Readonly<Record<string, number>>
 
+/** The seconds a defender of `skill` takes to start answering a strike (`clips/duel-timing.json`: the first thing it sees is the set-up). */
+export const duelReactionOf = (skill: SkillLevel): number => REACTION[skill].ms / 1000
+/** The seconds a defence takes to be in place once it starts (`clips/duel-timing.json`). */
+export const duelMoveOf = (defence: 'block' | 'dodge'): number => MOVE[defence].ms / 1000
+/** Where `attack` lands (`face`, `jaw`, `chin`, `chest`), how it is dodged (`slip`, `duck`, `pull`) and blocked (`glove`, `forearm`), or undefined for a strike the duel does not throw. */
+export const strikeKindOf = (attack: string): { readonly target: StrikeTarget; readonly dodge: 'slip' | 'duck' | 'pull'; readonly block: 'glove' | 'forearm' } | undefined => STRIKE_OF[attack]
+
 /** The guard before the set-up, seconds (declared: one breath of the guard idle, so the duel starts on the guard and shows it). */
 const LEAD = 0.5
 /** A dodged fist's skin keeps this far off the head through the whole strike, metres (declared: a slip that leaves the fist brushing the head is not a dodge). */
