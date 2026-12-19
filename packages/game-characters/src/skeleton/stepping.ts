@@ -31,10 +31,13 @@ export type FootMove = {
   readonly turn: number
   /** How high the foot rises at the middle of the move, metres. */
   readonly lift: number
+  /** How high the heel ends off the floor, the foot on its ball (a fighter's back foot), metres; none: flat. */
+  readonly heel?: number
 }
 export type Stepping = {
   readonly duration: number
-  readonly pelvis: { readonly from: number; readonly to: number; readonly shift: readonly [number, number]; readonly turn: number }
+  /** `rise`: how far the pelvis goes up over the feet (negative: down, a stance on bent knees), metres, eased as the shift; none keeps it at the rest's height. */
+  readonly pelvis: { readonly from: number; readonly to: number; readonly shift: readonly [number, number]; readonly turn: number; readonly rise?: number }
   readonly moves: readonly FootMove[]
 }
 
@@ -92,6 +95,7 @@ export const stepTurnOf = (angle: number, hip: number): Stepping => {
 /**
  * `count` steps straight back (along -z of the starting frame), each `length` metres, then the trailing foot closes up: the feet end side by side, `count * length` behind where they
  * stood, the pelvis with them. The foot on the right goes first (a swing of 0.4 s), the feet pass each other, and the closing swing is 0.3 s: a body backing away from a threat.
+ * A negative `length` steps forward the same way (a body closing in on another).
  */
 export const stepBackOf = (count: number, length: number): Stepping => {
   const swing = 0.4
@@ -104,8 +108,8 @@ export const stepBackOf = (count: number, length: number): Stepping => {
     moves.push({ foot, from: swing * k, to: swing * (k + 1), by: [0, -(k + 1) * length - z[foot]], turn: 0, lift: STEP_LIFT })
     z[foot] = -(k + 1) * length
   }
-  // the foot behind closes up to the one in front
-  const trailing = z.L > z.R ? 'L' : 'R'
+  // the foot that lags on the way closes up to the one that went farthest
+  const trailing = (length >= 0) === (z.L > z.R) ? 'L' : 'R'
   const from = swing * count
   moves.push({ foot: trailing, from, to: from + closing, by: [0, -count * length - z[trailing]], turn: 0, lift: STEP_LIFT })
   const duration = from + closing
@@ -139,7 +143,9 @@ export const steppingSolverOf = (skeleton: Skeleton, plan: Stepping, iterations 
       { joint: `ankle${s}`, at: [ankle[0] + (s === 'L' ? 0.04 : -0.04), ankle[1], ankle[2]] },
     ]
   }
-  const points = [...pointsOf('L'), ...pointsOf('R')]
+  // a pelvis that goes up or down is a point of the root held at its height (the body stands on its sole, so the knees bend under it)
+  const root = skeleton.defs[0]!.id
+  const points = [...pointsOf('L'), ...pointsOf('R'), ...(plan.pelvis.rise ? [{ joint: root, at: ref(root) }] : [])]
   const solver = createReachSolver(skeleton, [...LEG_SLOTS('L'), ...LEG_SLOTS('R')], points)
   const pose = createPose(skeleton)
   const rest = createPose(skeleton)
@@ -166,12 +172,14 @@ export const steppingSolverOf = (skeleton: Skeleton, plan: Stepping, iterations 
         let dz = 0
         let yaw = 0
         let lift = 0
+        let heel = 0
         for (const move of plan.moves) {
           if (move.foot !== side) continue
           const u = smooth((t - move.from) / (move.to - move.from))
           dx += move.by[0] * u
           dz += move.by[1] * u
           yaw += move.turn * u
+          heel += (move.heel ?? 0) * u
           if (t > move.from && t < move.to) lift = Math.max(lift, move.lift * Math.sin((Math.PI * (t - move.from)) / (move.to - move.from)))
         }
         const anchor = foot * 9
@@ -181,9 +189,15 @@ export const steppingSolverOf = (skeleton: Skeleton, plan: Stepping, iterations 
           const [rx, rz] = turned(start[o]! - start[anchor]!, start[o + 2]! - start[anchor + 2]!, yaw)
           const [lx, lz] = turned(start[anchor]! + dx + rx - frame.x, start[anchor + 2]! + dz + rz - frame.z, -frame.yaw)
           targets[o] = lx
-          targets[o + 1] = start[o + 1]! + lift
+          // the heel up: the ankle and the point at its side rise, the ball stays
+          targets[o + 1] = start[o + 1]! + lift + (p === 1 ? 0 : heel)
           targets[o + 2] = lz
         }
+      }
+      if (plan.pelvis.rise) {
+        targets[18] = start[18]!
+        targets[19] = start[19]! + plan.pelvis.rise * smooth((t - plan.pelvis.from) / (plan.pelvis.to - plan.pelvis.from))
+        targets[20] = start[20]!
       }
       solver.solve(pose, targets, weights, rest, undefined, iterations)
       poseSkeleton(skeleton, pose, posed)

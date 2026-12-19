@@ -237,12 +237,20 @@ export const glancingAt = (plan: pure.Stepping, t: number): boolean =>
 
 // ---- the steps ---------------------------------------------------------------------------------------------------------------------------------------------------------
 
-/** The plans of the steps a body makes, by name: the cache key of the clip solved for a body. */
-export type StepPlanId = `turn:${number}` | `back:${number}`
+/**
+ * The plans of the steps a body makes, by name: the cache key of the clip solved for a body. `turn:<degrees>` turns by two steps, `back:<count>` backs away by `BACK_STEP` steps,
+ * `step:<centimetres>` goes that far straight ahead (negative: back) in the fewest steps of at most `BACK_STEP`; `stance:<key>` is a plan given with it (the feet to a stance).
+ */
+export type StepPlanId = `turn:${number}` | `back:${number}` | `step:${number}` | `stance:${string}`
 export const planOf = (id: StepPlanId, skeleton: pure.Skeleton): pure.Stepping => {
   const hip = Math.abs(skeleton.reference[skeleton.index.get('ankleL')! * 3]!)
-  const [kind, value] = id.split(':') as ['turn' | 'back', string]
-  return kind === 'turn' ? pure.stepTurnOf(Number(value) * DEG, hip) : pure.stepBackOf(Number(value), BACK_STEP)
+  const [kind, value] = id.split(':') as ['turn' | 'back' | 'step' | 'stance', string]
+  if (kind === 'stance') throw new Error(`the steps of ${id} are given with it (StepClips.want)`)
+  if (kind === 'turn') return pure.stepTurnOf(Number(value) * DEG, hip)
+  if (kind === 'back') return pure.stepBackOf(Number(value), BACK_STEP)
+  const metres = Number(value) / 100
+  const count = Math.max(1, Math.ceil(Math.abs(metres) / BACK_STEP - 1e-9))
+  return pure.stepBackOf(count, -metres / count)
 }
 
 /** A step clip of a body: the plan, its legs compiled, and the slots they write. */
@@ -253,7 +261,8 @@ export type StepClip = { readonly plan: pure.Stepping; readonly compiled: pure.C
  * it when it is done. Plans that are asked for are solved in the order they were asked.
  */
 export type StepClips = {
-  want(id: StepPlanId): void
+  /** Asks for the clip `id`: of its plan by name (`planOf`), or of `plan` when one is given (a plan that is not a name: `id` is then only its key). */
+  want(id: StepPlanId, plan?: pure.Stepping): void
   clip(id: StepPlanId): StepClip | null
   /** Solves the next sample of the plan being solved (starting the next plan asked for when none is); answers whether it did any work. */
   work(): boolean
@@ -261,19 +270,19 @@ export type StepClips = {
 
 export const createStepClips = (skeleton: pure.Skeleton): StepClips => {
   const done = new Map<StepPlanId, StepClip>()
-  const queue: StepPlanId[] = []
+  const queue: { readonly id: StepPlanId; readonly plan: pure.Stepping | undefined }[] = []
   let job: { readonly id: StepPlanId; readonly plan: pure.Stepping; readonly solver: pure.SteppingSolver; readonly keys: pure.SequenceKey[]; next: number } | null = null
   return {
-    want(id) {
-      if (!done.has(id) && !queue.includes(id) && job?.id !== id) queue.push(id)
+    want(id, plan) {
+      if (!done.has(id) && !queue.some((entry) => entry.id === id) && job?.id !== id) queue.push({ id, plan })
     },
     clip: (id) => done.get(id) ?? null,
     work() {
       if (!job) {
-        const id = queue.shift()
-        if (!id) return false
-        const plan = planOf(id, skeleton)
-        job = { id, plan, solver: pure.steppingSolverOf(skeleton, plan), keys: [], next: 0 }
+        const next = queue.shift()
+        if (!next) return false
+        const plan = next.plan ?? planOf(next.id, skeleton)
+        job = { id: next.id, plan, solver: pure.steppingSolverOf(skeleton, plan), keys: [], next: 0 }
       }
       job.keys.push(job.solver.solve(job.next++))
       if (job.next > job.solver.samples) {
