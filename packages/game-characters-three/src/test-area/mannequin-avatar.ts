@@ -14,7 +14,16 @@ import type { THREE_NS, Three } from '../three'
  */
 
 /** What the room tells the body every frame (the part of `RoomAvatarState` this body reads). */
-export type MannequinAvatarState = { readonly speed: number; readonly running: boolean; readonly crouch: boolean; readonly down: boolean }
+export type MannequinAvatarState = {
+  readonly speed: number
+  readonly running: boolean
+  readonly crouch: boolean
+  readonly down: boolean
+  /** The feet are off the floor (a jump or a fall); left out, on the floor. */
+  readonly airborne?: boolean
+  /** The view's pitch, radians, positive looking up: the neck and the head follow it; left out, level. */
+  readonly pitch?: number
+}
 
 /** The clips the body walks with; `idle` is the rest pose breathing (no clip of the catalogue), `prone` the ground clip `prone_idle`. */
 export type LocomotionClipId = 'idle' | 'walk' | 'run' | 'crouch_idle' | 'crouch_walk' | 'crouch_run' | 'prone'
@@ -27,7 +36,26 @@ export const GAIT_CLIPS = ['walk', 'run', 'crouch_walk', 'crouch_run'] as const
 /** The moves into and out of the crouch, played once when the crouch changes standing still. */
 export const CROUCH_MOVES = { down: 'stand_to_crouch', up: 'crouch_to_stand' } as const
 /** Every clip of the catalogue the body uses, in the order they are prepared (the ones looked at first). */
-export const AVATAR_CLIPS: readonly string[] = ['walk', 'run', 'crouch_idle', 'crouch_walk', 'crouch_run', CROUCH_MOVES.down, CROUCH_MOVES.up]
+export const AVATAR_CLIPS: readonly string[] = ['walk', 'run', 'crouch_idle', 'crouch_walk', 'crouch_run', CROUCH_MOVES.down, CROUCH_MOVES.up, 'jump', 'jump_forward', 'land']
+/** The jump clips: a jump standing, a jump moving (at take-off faster than `JUMP_MOVING`), and the landing from a fall. */
+export const JUMP_CLIPS = { standing: 'jump', moving: 'jump_forward', fall: 'land' } as const
+/** The room's physics jump on the spot, seconds from the feet leaving the floor to meeting it (measured in the test room, `tests/mannequin-avatar-body.test.ts`): the clip's flight is stretched or squeezed onto it. */
+export const ROOM_JUMP_AIR = 0.8
+/** The body is taken as moving at the take-off above this ground speed (m/s): it jumps forward. */
+export const JUMP_MOVING = 0.6
+/** The feet have risen this much (m) by the time the flight is taken: it is a jump (a fall has gone down). */
+const JUMP_RISE = 0.02
+/** The feet must be off the floor this long (s) before the body takes the flight pose: a step down a stair or a bump does not play a jump. */
+export const AIR_DEBOUNCE = 0.08
+/** Seconds the flight takes to blend in from the gait, and the touch-down to blend onto the landing (the clip's own pose is where the feet meet the floor). */
+export const AIR_BLEND = 0.08
+/** Seconds the landing is played once the feet meet the floor, standing still and moving (then the gait takes over, cross-faded). */
+export const LAND_STILL = 0.55
+export const LAND_MOVING = 0.3
+/** The fall's flight pose is held this far before the landing clip's contact (s). */
+const FALL_HOLD = 0.05
+/** The rate (1/s) the head follows the view's pitch at: its time constant is about 45 ms, so a 60 Hz mouse does not jitter the head. */
+export const PITCH_FOLLOW = 22
 /** The ground clip of a body that is down (its keys are solved off the frame: `groundKeysKind`). */
 export const PRONE_CLIP = 'prone_idle'
 
@@ -117,6 +145,12 @@ export type MannequinAvatar = {
   footfall(): 'left' | 'right' | null
   /** The speeds the room walks the player at (`PLAYER_GAITS`, `RoomAvatar.gaits`): W walks, Shift runs. */
   gaits(): { readonly walk: number; readonly run: number; readonly crouchWalk: number }
+  /** How far the view may pitch with this body (`RoomAvatar.pitchRange`): its neck, head and eyes' range, so the first-person view never looks into the trunk. */
+  pitchRange(): { readonly down: number; readonly up: number }
+  /** The jump or the fall being played, or null: `flight` while the feet are off the floor, `land` for the landing after. */
+  readonly air: { readonly clip: string; readonly phase: 'flight' | 'land'; readonly time: number } | null
+  /** The pitch the neck and the head are at now (radians, positive up): the view's, smoothed. */
+  readonly headPitch: number
   /**
    * Compiles the next clip the body walks with that is not compiled yet (one per call: a gait clip takes up to 35 ms, so a caller spreads them over frames) and answers whether
    * one was left. A clip not compiled when it is first asked for is compiled then.
@@ -142,6 +176,34 @@ export type MannequinAvatar = {
 }
 
 type Playing = { readonly id: string; readonly compiled: pure.CompiledSequence | null; time: number }
+
+const DEG = Math.PI / 180
+/** How far the view may pitch with this body, radians: the neck's and the head's flexion (down) or extension (up) and the eyes' depression or elevation in the head, from the skeleton's joint ranges. */
+export const pitchRangeOf = (skeleton: pure.Skeleton): { readonly down: number; readonly up: number } => {
+  const ends = (name: string): { readonly min: number; readonly max: number } => {
+    const i = skeleton.index.get(name)!
+    return { min: skeleton.min[i * 3]!, max: skeleton.max[i * 3]! }
+  }
+  const [neck, head, eye] = [ends('neck'), ends('head'), ends('eyeL')]
+  return { down: (neck.max + head.max - eye.min) * DEG, up: (-neck.min - head.min + eye.max) * DEG }
+}
+
+/**
+ * Where a view's pitch goes in the pose: the flexion (degrees, positive bending forward and so looking down) to add to the neck, the head and the thoracic, each within its own range
+ * about what the pose already holds there (`at`, degrees). The neck takes its share of what the cervical spine does (its range over the neck's and the head's), the head the rest,
+ * and what they cannot reach past their ranges falls to the thoracic joint.
+ */
+export const pitchShare = (flexion: number, at: { readonly neck: number; readonly head: number; readonly thoracic: number }, ranges: { readonly neck: { readonly min: number; readonly max: number }; readonly head: { readonly min: number; readonly max: number }; readonly thoracic: { readonly min: number; readonly max: number } }): { readonly neck: number; readonly head: number; readonly thoracic: number } => {
+  const room = (joint: 'neck' | 'head' | 'thoracic', amount: number): number => Math.max(ranges[joint].min - at[joint], Math.min(ranges[joint].max - at[joint], amount))
+  const span = (joint: 'neck' | 'head'): number => (flexion >= 0 ? ranges[joint].max : -ranges[joint].min)
+  const neckWish = (flexion * span('neck')) / Math.max(1e-9, span('neck') + span('head'))
+  const neck = room('neck', neckWish)
+  const head = room('head', flexion - neck)
+  // the head could not take its part: the neck takes it back up to its own range
+  const neckMore = room('neck', flexion - head)
+  const cervical = head + neckMore
+  return { neck: neckMore, head, thoracic: room('thoracic', flexion - cervical) }
+}
 
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
 /** The guard's three-second breathing cycle, as the area's bodies breathe. */
@@ -186,6 +248,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** A move into or out of the crouch playing once over the choice. */
   let move: Playing | null = null
   let fade = 1
+  /** Seconds the cross-fade into the clip just started takes (`CROSS_FADE`; a flight and a landing blend faster). */
+  let fadeSeconds = CROSS_FADE
   let clock = 0
   let source: AvatarActionSource | null = null
   let contactListener: ((id: string) => void) | null = null
@@ -196,12 +260,27 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let backwards = false
   let lowFoot = -1
   let stepped: 'left' | 'right' | null = null
+  const pitchLimits = pitchRangeOf(skeleton)
+  const slotOf = (name: string): number => skeleton.slot[skeleton.index.get(name)!]!
+  const jointRange = (name: string): { readonly min: number; readonly max: number } => {
+    const i = skeleton.index.get(name)!
+    return { min: skeleton.min[i * 3]!, max: skeleton.max[i * 3]! }
+  }
+  const pitchSlots = { neck: slotOf('neck'), head: slotOf('head'), thoracic: slotOf('thoracic') }
+  const pitchRanges = { neck: jointRange('neck'), head: jointRange('head'), thoracic: jointRange('thoracic') }
+  let headPitch: number | null = null
+  /** The jump or the fall in play: the clip, its flight window, how long the feet have been off the floor, and whether the room's jump left the floor (it rose) or the body walked off an edge. */
+  type Air = { clip: string; phase: 'flight' | 'land'; elapsed: number; landed: number; committed: boolean; jump: boolean; moving: boolean; clipTime: number; fromY: number }
+  let air: Air | null = null
+  let wasAirborne = false
+  let feetY = 0
   /** The gait phase carries over a change of gait (walk to run), so the legs go on from where they were. */
   const isGait = (id: string): boolean => (GAIT_CLIPS as readonly string[]).includes(id)
   const clipIdOf = (id: LocomotionClipId): string => (id === 'prone' ? PRONE_CLIP : id)
   const start = (next: Playing): void => {
     from.set(pose)
     fade = 0
+    fadeSeconds = CROSS_FADE
     const before = playing.compiled
     if (before && next.compiled && isGait(playing.id) && isGait(next.id)) next.time = (playing.time / before.sequence.duration) * next.compiled.sequence.duration
     playing = next
@@ -242,26 +321,101 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     if (lowFoot >= 0 && low !== lowFoot) stepped = low === 0 ? 'left' : 'right'
     lowFoot = low
   }
+  /** Bends the neck, the head and the thoracic joint of `pose` to the view's pitch (smoothed), `weight` of it: 0 leaves them to the clip (a body down, in the air, striking or in an action). */
+  const layPitch = (dt: number, pitch: number, weight: number): void => {
+    headPitch = headPitch === null || dt <= 0 ? pitch : headPitch + (pitch - headPitch) * (1 - Math.exp(-PITCH_FOLLOW * dt))
+    if (weight <= 0) return
+    const flexion = -Math.max(-pitchLimits.down, Math.min(pitchLimits.up, headPitch)) / DEG
+    const share = pitchShare(flexion * weight, { neck: pose[pitchSlots.neck]!, head: pose[pitchSlots.head]!, thoracic: pose[pitchSlots.thoracic]! }, pitchRanges)
+    pose[pitchSlots.neck] = pose[pitchSlots.neck]! + share.neck
+    pose[pitchSlots.head] = pose[pitchSlots.head]! + share.head
+    pose[pitchSlots.thoracic] = pose[pitchSlots.thoracic]! + share.thoracic
+  }
+  const flightOf = (compiled: pure.CompiledSequence): { readonly takeoff: number; readonly touchdown: number } => compiled.sequence.motion?.flight ?? { takeoff: 0, touchdown: compiled.sequence.duration }
+  /** Where the clip's own clock is while the feet are off the floor: a jump's flight window stretched onto the room's flight time, a fall's first part held short of its contact. */
+  const flightTime = (a: Air, compiled: pure.CompiledSequence): number => {
+    const flight = flightOf(compiled)
+    if (a.jump) return flight.takeoff + (flight.touchdown - flight.takeoff) * Math.min(1, a.elapsed / ROOM_JUMP_AIR) - 1e-3 * (a.elapsed >= ROOM_JUMP_AIR ? 1 : 0)
+    return Math.min(a.elapsed, flight.touchdown - FALL_HOLD)
+  }
+  const startAir = (a: Air): void => {
+    const compiled = compiledOf(a.clip)
+    if (!compiled) return
+    a.committed = true
+    start({ id: a.clip, compiled, time: flightTime(a, compiled) })
+    fadeSeconds = AIR_BLEND
+  }
+  const stepAir = (dt: number, state: MannequinAvatarState): void => {
+    const airborne = state.airborne === true && !state.down
+    const y = mannequin.root.position.y
+    if (airborne && !wasAirborne) {
+      // which it is (a jump rises, a walk off an edge falls) is told when the flight is taken, from where the feet went
+      air = { clip: JUMP_CLIPS.fall, phase: 'flight', elapsed: 0, landed: 0, committed: false, jump: false, moving: state.speed > JUMP_MOVING, clipTime: 0, fromY: feetY }
+    }
+    if (state.down) air = null
+    if (air && airborne) {
+      air.phase = 'flight'
+      air.elapsed += dt
+      if (!air.committed && air.elapsed >= AIR_DEBOUNCE) {
+        air.jump = y - air.fromY > JUMP_RISE
+        air.clip = air.jump ? (air.moving ? JUMP_CLIPS.moving : JUMP_CLIPS.standing) : JUMP_CLIPS.fall
+        startAir(air)
+      }
+      const compiled = air.committed ? compiledOf(air.clip) : null
+      if (compiled) air.clipTime = playing.time = flightTime(air, compiled)
+    } else if (air && !airborne && wasAirborne) {
+      // touch-down: a flight that was played goes on into the landing, one the debounce never let start is dropped
+      if (!air.committed) air = null
+      else {
+        const compiled = compiledOf(air.clip)!
+        const flight = flightOf(compiled)
+        air.phase = 'land'
+        air.landed = 0
+        air.moving = state.speed > JUMP_MOVING
+        // the feet meet the floor on the room's frame: the clip goes to its own touch-down (a fall, to its contact) if it had not got there
+        start({ id: air.clip, compiled, time: Math.max(playing.time, flight.touchdown) })
+        air.clipTime = playing.time
+        fadeSeconds = AIR_BLEND
+      }
+    } else if (air && air.phase === 'land') {
+      air.landed += dt
+      air.clipTime = playing.time
+      if (air.landed >= (state.speed > JUMP_MOVING ? LAND_MOVING : LAND_STILL)) air = null
+    }
+    wasAirborne = airborne
+    feetY = y
+  }
   return {
     root: mannequin.root,
     sex: options.sex,
     mannequin,
     skeleton,
     gaits: () => PLAYER_GAITS,
+    pitchRange: () => pitchLimits,
+    get air() {
+      return air?.committed ? { clip: air.clip, phase: air.phase, time: air.clipTime } : null
+    },
+    get headPitch() {
+      return headPitch ?? 0
+    },
     update(dt, state) {
       clock += dt
-      choose(state)
+      stepAir(dt, state)
+      if (!air?.committed) choose(state)
       const root = mannequin.root
       if (feet && dt > 0) backwards = walkedBackwards({ x: root.position.x - feet.x, z: root.position.z - feet.z }, root.rotation.y, backwards)
       feet = { x: root.position.x, z: root.position.z }
-      playing.time += dt * (move ? 1 : choice.rate * (backwards && isGait(playing.id) ? -1 : 1))
-      fade = Math.min(1, fade + dt / CROSS_FADE)
+      if (!air?.committed) playing.time += dt * (move ? 1 : choice.rate * (backwards && isGait(playing.id) ? -1 : 1))
+      else if (air.phase === 'land') playing.time += dt
+      fade = Math.min(1, fade + dt / fadeSeconds)
       sample(target)
       const w = smoothstep(fade)
       for (let k = 0; k < pose.length; k++) pose[k] = from[k]! + (target[k]! - from[k]!) * w
       let lids = 0
+      let weightOfAction = 0
       if (source) {
         const laid = source(action, dt)
+        weightOfAction = laid.weight
         for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (action[k]! - pose[k]!) * laid.weight
         lids = laid.lids
       }
@@ -270,8 +424,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const weight = fight.weight
         for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (fight.pose[k]! - pose[k]!) * weight * fight.mask[k]!
       }
+      const fought = fight.weight > 0 && choice.id !== 'prone' ? fight.weight : 0
+      const pitchWeight = choice.id === 'prone' || air?.committed ? 0 : 1 - Math.max(weightOfAction, fought)
+      layPitch(dt, state.pitch ?? 0, pitchWeight)
       const ground = playing.id === PRONE_CLIP && playing.compiled ? pure.ground.groundOf(skeleton).volume : null
-      pure.poseSkeleton(skeleton, pose, posed, ground ? false : playing.compiled ? pure.standOf(playing.compiled.sequence) : true)
+      pure.poseSkeleton(skeleton, pose, posed, ground ? false : air?.committed ? true : playing.compiled ? pure.standOf(playing.compiled.sequence) : true)
       if (ground && playing.compiled) pure.ground.placeGroundFrame(ground, playing.compiled.sequence as pure.ground.GroundAnimation, playing.time, posed)
       const gait = playing.id === 'walk' ? 0.72 : playing.id === 'run' ? 1 : 0
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0

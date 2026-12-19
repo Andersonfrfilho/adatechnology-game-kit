@@ -133,6 +133,11 @@ export interface RoomAvatar {
    * for it when something stands closer to the middle than the eye. Without it the room slides the eye straight back toward the middle at its height.
    */
   eyeWithin?(ahead: number, out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /**
+   * How far the view may pitch while this body is set, radians from the level (`down` below it, `up` above it): the body's own anatomy (the neck, the head and the eyes), so the view
+   * never goes where the body would show its inside. The room keeps `player.pitch` within it (a seat's own limits still rule while seated). Left out, the room's default (about 86 degrees each way).
+   */
+  pitchRange?(): { readonly down: number; readonly up: number }
   /** Hides the head and neck from `camera` while the view is `first` (shadows, mirrors and other cameras keep seeing them). */
   setView?(mode: CameraMode, camera: THREE_NS.Object3D | null, options?: { readonly arms?: boolean }): void
   /**

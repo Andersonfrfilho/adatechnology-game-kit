@@ -164,6 +164,8 @@ export interface Player {
   setNod(radians: number): void
   /** Keeps the view within `range` radians of `yaw`, and the pitch between `pitchMin` and `pitchMax` when given; null frees it. */
   setLookLimit(limit: LookLimit | null): void
+  /** How far the view may pitch (radians, positive up) while no seat limits it, the body's own range (`RoomAvatar.pitchRange`); null gives back the default. The pitch is brought inside it at once. */
+  setPitchRange(range: { readonly down: number; readonly up: number } | null): void
   /** The floor offset the player tried to walk (keys, `moveBy`, `walk`) since the last call, blocked or not; the call resets it. */
   takeWish(): [number, number]
   /** Walk by hand (tests): moves the player `forward` and `right` metres along its facing. */
@@ -193,6 +195,8 @@ const BEND_RATE = 7
 const CROUCH_TAP = 0.25
 const RUN = 6.2
 const LOOK = 0.0022
+/** How far the view pitches up or down when no body limits it, radians. */
+const PITCH_LIMIT = 1.5
 /** Height of the eye (m above the floor) of a body lying on its back, where the view turns up to (radians above the level), and how far it rolls to one side. */
 const LYING_EYE = 0.3
 const LYING_PITCH = 1.05
@@ -221,7 +225,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     const back = { pitch: recoilDebt.pitch * k, yaw: recoilDebt.yaw * k }
     recoilDebt.pitch -= back.pitch
     recoilDebt.yaw -= back.yaw
-    pitch = Math.max(-1.5, Math.min(1.5, pitch - back.pitch))
+    pitch = clampPitch(pitch - back.pitch)
     yaw -= back.yaw
     apply()
   }
@@ -318,13 +322,17 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
 
   let walkHeld = false
   let lookLimit: LookLimit | null = null
+  /** The pitch the view may reach: the default ends, or the body's (`setPitchRange`). */
+  let pitchLow = -PITCH_LIMIT
+  let pitchHigh = PITCH_LIMIT
+  const clampPitch = (value: number): number => Math.max(pitchLow, Math.min(pitchHigh, value))
   const look = (dx: number, dy: number): void => {
     yaw -= dx * LOOK
     if (lookLimit) {
       const off = Math.atan2(Math.sin(yaw - lookLimit.yaw), Math.cos(yaw - lookLimit.yaw))
       yaw = lookLimit.yaw + Math.max(-lookLimit.range, Math.min(lookLimit.range, off))
     }
-    pitch = Math.max(lookLimit?.pitchMin ?? -1.5, Math.min(lookLimit?.pitchMax ?? 1.5, pitch - dy * LOOK))
+    pitch = Math.max(lookLimit?.pitchMin ?? pitchLow, Math.min(lookLimit?.pitchMax ?? pitchHigh, pitch - dy * LOOK))
   }
   const onLockChange = (): void => {
     locked = document.pointerLockElement === o.dom
@@ -491,6 +499,14 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     setLookLimit(limit) {
       lookLimit = limit
     },
+    setPitchRange(range) {
+      pitchLow = range ? -range.down : -PITCH_LIMIT
+      pitchHigh = range ? range.up : PITCH_LIMIT
+      const clamped = clampPitch(pitch)
+      if (clamped === pitch) return
+      pitch = clamped
+      applyMoved()
+    },
     get yaw() {
       return yaw
     },
@@ -644,14 +660,14 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     },
     kick(pitchDeg, yawDeg) {
       const before = pitch
-      pitch = Math.max(-1.5, Math.min(1.5, pitch + (pitchDeg * Math.PI) / 180))
+      pitch = clampPitch(pitch + (pitchDeg * Math.PI) / 180)
       yaw += (yawDeg * Math.PI) / 180
       recoilDebt.pitch += (pitch - before) * recoilReturn.share
       recoilDebt.yaw += ((yawDeg * Math.PI) / 180) * recoilReturn.share
       applyMoved()
     },
     turnBy(dPitch, dYaw) {
-      pitch = Math.max(-1.5, Math.min(1.5, pitch + dPitch))
+      pitch = clampPitch(pitch + dPitch)
       yaw += dYaw
       applyMoved()
     },

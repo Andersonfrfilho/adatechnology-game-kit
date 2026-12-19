@@ -1588,6 +1588,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // eslint-disable-next-line kit/no-bare-remove -- the avatar belongs to the host that set it (the player module), which may set it again or dispose it
     avatar?.root.removeFromParent()
     avatar = next
+    player.setPitchRange(next?.pitchRange?.() ?? null)
     feetPrev = null
     wornOutfit.redress()
     if (avatar) {

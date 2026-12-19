@@ -292,3 +292,63 @@ describe('room avatar', () => {
     expect(crateRoot.position.distanceTo(hand)).toBeLessThan(0.6)
   })
 })
+
+describe('the view a body lets the player pitch', () => {
+  const lockedRoom = (): { r: TestRoom; a: Fake; look: (dy: number) => void } => {
+    const renderer = stubRenderer()
+    const r = room({ renderer })
+    const a = fakeAvatar()
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => renderer.domElement })
+    document.dispatchEvent(new Event('pointerlockchange'))
+    const look = (dy: number): void => {
+      const event = new MouseEvent('mousemove')
+      Object.defineProperty(event, 'movementX', { value: 0 })
+      Object.defineProperty(event, 'movementY', { value: dy })
+      window.dispatchEvent(event)
+      r.update(1 / 60)
+    }
+    return { r, a, look }
+  }
+  const pitchOf = (a: Fake): number => a.calls.at(-1)!.state.pitch
+  const unlock = (): void => {
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => null })
+    document.dispatchEvent(new Event('pointerlockchange'))
+  }
+
+  it('keeps the view within the range the body declares, down and up, and brings a pitch already past it inside at once', () => {
+    const { r, a, look } = lockedRoom()
+    a.pitchRange = () => ({ down: 1.0, up: 0.6 })
+    r.setAvatar(a)
+    look(-300) // 0.66 rad up
+    expect(pitchOf(a)).toBeCloseTo(0.6, 6)
+    look(5000) // far down
+    expect(pitchOf(a)).toBeCloseTo(-1.0, 6)
+    look(-100)
+    expect(pitchOf(a)).toBeCloseTo(-1.0 + 100 * 0.0022, 6)
+    // already past the range when a body is set: brought inside it that frame
+    r.setAvatar(null)
+    look(-2000)
+    r.setAvatar(a)
+    r.update(1 / 60)
+    expect(pitchOf(a)).toBeCloseTo(0.6, 6)
+    unlock()
+  })
+
+  it('a body without a range keeps the room limits (about 86 degrees each way), and so does the room once the ranged body is taken away', () => {
+    const { r, a, look } = lockedRoom()
+    r.setAvatar(a)
+    look(-5000)
+    expect(pitchOf(a)).toBeCloseTo(1.5, 6)
+    look(10000)
+    expect(pitchOf(a)).toBeCloseTo(-1.5, 6)
+    const ranged = fakeAvatar()
+    ranged.pitchRange = () => ({ down: 0.5, up: 0.5 })
+    r.setAvatar(ranged)
+    look(0)
+    expect(pitchOf(ranged)).toBeCloseTo(-0.5, 6)
+    r.setAvatar(a)
+    look(10000)
+    expect(pitchOf(a)).toBeCloseTo(-1.5, 6)
+    unlock()
+  })
+})
