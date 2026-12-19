@@ -22,6 +22,7 @@ export type {
   DestructionEvent,
   DestructionEventType,
   FluidKind,
+  LumpCast,
   Fragment,
   FragmentMark,
   FractureStyle,

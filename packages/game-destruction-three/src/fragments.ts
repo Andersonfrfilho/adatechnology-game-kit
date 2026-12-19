@@ -603,6 +603,15 @@ export class FragmentSystem {
     return g
   }
 
+  /** A fragment's own solid (`spawn`'s `solid`, metres) in shares of its scale `sc`: its geometry is its own, freed when it goes (`dropOwn`). */
+  private solidGeometry(solid: readonly number[], sc: THREE_NS.Vector3): THREE_NS.BufferGeometry {
+    const g = new this.THREE.BufferGeometry()
+    g.setAttribute('position', new this.THREE.Float32BufferAttribute(solid.map((x, n) => x / sc.getComponent(n % 3)), 3))
+    g.computeVertexNormals()
+    g.userData.fragmentOwn = true
+    return g
+  }
+
   /** Frees the geometry a fragment owns (its outline's) once its mesh has left the scene for good. */
   private dropOwn(f: Live): void {
     if (f.mesh.geometry.userData.fragmentOwn === true) f.mesh.geometry.dispose()
@@ -665,9 +674,11 @@ export class FragmentSystem {
    */
   /**
    * Throws `f` into the scene, within `maxAllowed` live fragments (the oldest small ones make room first). A `lasting` fragment (a steel bar) is debris that
-   * stays: it has a body the player and the pieces run into, however thin it is, and it never fades.
+   * stays: it has a body the player and the pieces run into, however thin it is, and it never fades. `solid`: the fragment's own solid as triangles (flat positions,
+   * metres, in its frame round `center`), drawn instead of a shape picked for it: a piece that was drawn before it fell (a lump on a bar, `RebarCages.takeLumps`) falls
+   * as the piece it was (CLAUDE.md §17).
    */
-  spawn(f: Fragment, material: THREE_NS.Material, home: string, maxAllowed: number, lasting = false): THREE_NS.Mesh | null {
+  spawn(f: Fragment, material: THREE_NS.Material, home: string, maxAllowed: number, lasting = false, solid?: readonly number[]): THREE_NS.Mesh | null {
     if (this.list.length >= maxAllowed) {
       let alive = 0
       let oldest: Live | undefined
@@ -686,12 +697,12 @@ export class FragmentSystem {
         this.activate(oldest)
       }
     }
-    const geo = this.geometryOf(f)
+    const sz = f.size
+    const sc = new this.THREE.Vector3(Math.max(0.005, sz[0]), Math.max(0.005, sz[1]), Math.max(0.003, sz[2]))
+    const geo = solid && solid.length >= 9 ? this.solidGeometry(solid, sc) : this.geometryOf(f)
     const mesh = new this.THREE.Mesh(geo, material)
     mesh.position.set(f.center[0], f.center[1], f.center[2])
     mesh.quaternion.set(f.rotation[0], f.rotation[1], f.rotation[2], f.rotation[3]).normalize()
-    const sz = f.size
-    const sc = new this.THREE.Vector3(Math.max(0.005, sz[0]), Math.max(0.005, sz[1]), Math.max(0.003, sz[2]))
     mesh.scale.copy(sc)
     mesh.castShadow = true
     // pure visual debris: a host that picks with a raycast can skip it
