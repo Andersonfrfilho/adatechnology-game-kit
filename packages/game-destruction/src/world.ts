@@ -3591,9 +3591,23 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           r.t0 = 0
           r.n = vec.scale(d, -1)
         }
+        // a bare cage (`PartState.stripped`: its concrete gone) is its bars, not the shape the concrete filled: a round still meets the part and goes on through it,
+        // cutting the bars it meets (`ballistic`, `cutCageBars`); any other ray (sight, a body flying, a sweep) meets the first bar standing along it, from where it
+        // starts, or passes between them. The pole whose base was stripped stood in the way as an invisible tube of its old concrete
+        const bare = !passed && p.st.stripped === true
+        if (r && bare) {
+          const bar = r.t1 > 0 ? barAlong(o, p, origin, d, Math.max(0, r.t0), r.t1) : null
+          if (bar === null) continue
+          r.t0 = bar
+          r.n = vec.scale(d, -1)
+        }
         // from inside a tube's bore (a round through its near wall) the ray meets the face of the far wall, not the round round both
-        if (r && r.t0 < 0 && r.t1 > 0) inBore(o, p, origin, d, r)
+        else if (r && r.t0 < 0 && r.t1 > 0) inBore(o, p, origin, d, r)
         if (!r || r.t0 < 0 || r.t0 > maxDist) continue
+        if (bare) {
+          if (!best || r.t0 < best.distance) best = keepBest(into, o.id, p.spec.id, vec.madd(origin, d, r.t0), copyOf(r.n), r.t0, p.spec.reinforcement?.diameter ?? 0)
+          continue
+        }
         // the hole a blow opened and the opening of a frame are in the object's frame: the ray's point goes there first
         if (p.st.opening && insideOpening(o, p, objLocal(o, vec.madd(origin, d, r.t0)))) continue
         if (p.spec.apertures && throughAperture(p, objLocal(o, vec.madd(origin, d, r.t0)))) continue
