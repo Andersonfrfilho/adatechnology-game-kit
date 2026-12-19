@@ -23,7 +23,7 @@ export function jointReachOf(skeleton: pure.Skeleton): number {
     const samples = Math.min(MAX_SAMPLES, Math.ceil(sequence.duration * SAMPLES_PER_SECOND))
     for (let k = 0; k <= samples; k++) {
       pure.sampleSequence(compiled, (k / samples) * sequence.duration, pose)
-      pure.poseSkeleton(skeleton, pose, posed)
+      pure.poseSkeleton(skeleton, pose, posed, pure.standOf(sequence))
       read()
     }
   }

@@ -40,6 +40,8 @@ const result = await esbuild.build({
   legalComments: 'none',
   alias: {
     ...Object.fromEntries(names.map((p) => [`@adatechnology/${p}`, join(pkg(p), 'dist/index.js')])),
+    // the worker's kinds (game-kit-defaults' kit worker): a second entry of the package, which the alias of the package would resolve under dist/index.js
+    '@adatechnology/game-characters/worker-kinds': join(pkg('game-characters'), 'dist/worker-kinds.js'),
     '@adatechnology/game-characters-three/testing': join(pkg('game-characters-three'), 'dist/testing.js'),
     '@adatechnology/game-player/testing': join(pkg('game-player'), 'dist/testing.js'),
   },

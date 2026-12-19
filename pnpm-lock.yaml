@@ -464,6 +464,9 @@ importers:
       '@adatechnology/game-weapons':
         specifier: workspace:^
         version: link:../game-weapons
+      '@adatechnology/game-workers':
+        specifier: workspace:^
+        version: link:../game-workers
       '@types/node':
         specifier: ^22.10.7
         version: 22.20.5
@@ -1564,6 +1567,9 @@ importers:
       '@adatechnology/game-audio':
         specifier: workspace:^
         version: link:../game-audio
+      '@adatechnology/game-characters':
+        specifier: workspace:^
+        version: link:../game-characters
       '@adatechnology/game-characters-people':
         specifier: workspace:^
         version: link:../game-characters-people

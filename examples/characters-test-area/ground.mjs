@@ -62,7 +62,7 @@ try {
   // the three bodies in the row, playing the clip with the stage (which stays hidden)
   await run((ids) => { const m = /** @type {any} */ (window).__mannequin; m.setStageVisible(false); m.setRowVisible(true); m.setRowPlays(true); m.arrange(ids, 1.3) }, BODIES)
   for (const [id, seconds] of HOLDS) {
-    await run(([s, t]) => { const m = /** @type {any} */ (window).__mannequin; m.select(s); m.seek(t) }, [id, seconds])
+    await run(async ([s, t]) => { const m = /** @type {any} */ (window).__mannequin; m.select(s); await m.ready(); m.seek(t) }, [id, seconds])
     await tab.waitForTimeout(500)
     for (const [view, yaw] of VIEWS) {
       await run((y) => /** @type {any} */ (window).__mannequin.turn(y), yaw)

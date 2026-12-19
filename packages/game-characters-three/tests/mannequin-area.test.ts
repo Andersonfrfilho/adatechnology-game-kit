@@ -15,7 +15,7 @@ const stubRenderer = (): THREE.WebGLRenderer => {
 
 /** The mannequin area (spec 027 T1.3c): the row of the extremes and the stage that plays every demo sequence. */
 describe('mannequin area', () => {
-  it('loads, lays the row and plays every sequence', () => {
+  it('loads, lays the row and plays every sequence', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false })
@@ -28,11 +28,15 @@ describe('mannequin area', () => {
     expect(module.stage).not.toBeNull()
     for (const id of module.sequenceIds) {
       module.select(id)
+      // a ground clip's keys are solved off the frame (one body per macrotask here, with no coordinator): the bodies play it once they are back
+      await module.ready()
+      expect(module.preparing).toBe('')
       for (const t of [0, 0.4, 1.1]) module.seek(t)
       expect(module.stage!.root.parent).not.toBeNull()
     }
     expect(room.metrics().module.caption).not.toBeUndefined()
-  })
+    // the same solves the area always made (a belly crawl is 15 to 20 s a body in Node), now off the frame: awaited, so the time counts (a synchronous test was never timed out)
+  }, 900_000)
 
   it('swaps the row for each group of bodies and back, keeping the stage and leaking nothing', () => {
     const container = document.createElement('div')
@@ -99,7 +103,7 @@ describe('mannequin area', () => {
    * The interactions between two bodies (category "interactions"): the pair is staged by game-characters and laid on the stage in place of the stage body, only in this area;
    * another category, another area or the module's clear takes it away, with nothing left in the scene.
    */
-  it('plays an interaction between two bodies on the stage, only in its own area, and takes the pair away', () => {
+  it('plays an interaction between two bodies on the stage, only in its own area, and takes the pair away', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false })
@@ -113,6 +117,10 @@ describe('mannequin area', () => {
     expect(module.pair).toBeNull()
     room.openArea(MANNEQUIN_AREA_ID)
     const sceneChildren = (): number => room.scene.children.length
+    // the staging is solved off the frame: the stage is empty and says so until it is back
+    expect(module.pair).toBeNull()
+    expect(module.preparing).not.toBe('')
+    await module.ready()
     expect(module.pair).not.toBeNull()
     expect(module.pair!.bodies).toHaveLength(2)
     expect(module.pair!.group.parent).toBe(room.scene)
@@ -120,12 +128,13 @@ describe('mannequin area', () => {
     const withPair = sceneChildren()
     for (const id of module.interactionIds) {
       module.selectInteraction(id)
+      await module.ready()
       for (let i = 0; i < 5; i++) room.update(1 / 60)
       expect(module.pair!.staged.interaction.id).toBe(id)
       // one pair at a time: a new interaction replaces the old pair
       expect(sceneChildren()).toBe(withPair)
     }
-    // another area: the pair goes; back: it comes again
+    // another area: the pair goes; back: it comes again, at once (the staging is kept)
     room.openArea('another_area')
     expect(module.pair).toBeNull()
     room.openArea(MANNEQUIN_AREA_ID)
@@ -136,5 +145,6 @@ describe('mannequin area', () => {
     expect(module.pair).toBeNull()
     expect(module.stage!.root.visible).toBe(true)
     expect(sceneChildren()).toBe(withPair - 1)
-  })
+    // every interaction and duel staged once, awaited (the same solves the area always made)
+  }, 600_000)
 })

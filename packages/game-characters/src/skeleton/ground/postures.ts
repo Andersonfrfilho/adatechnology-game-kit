@@ -44,6 +44,10 @@ export type GroundPostureId =
   | 'lie_prone'
   | 'lie_side_far'
   | 'lie_supine_turned'
+  | 'all_fours'
+  | 'plank'
+  | 'prone_rest'
+  | 'crawl_low'
 
 export const GROUND_SOURCES = {
   hemmerich2006: 'Hemmerich A et al. Hip, knee, and ankle kinematics of high range of motion activities of daily living. J Orthop Res 2006;24(4):770-781, doi:10.1002/jor.20114',
@@ -88,6 +92,18 @@ const TUCKED = { 'lumbar.flexion': 40, 'thoracic.flexion': 25, 'neck.flexion': 2
 const lying = (flexion: number, twist: number): readonly Spec[] => [
   { angles: { 'pelvis.flexion': flexion, 'pelvis.twist': twist, 'shoulder.flexion': 170, 'shoulder.abduction': 10, 'ankle.dorsiflexion': -15 }, free: ['root.x', 'root.z'] },
 ]
+
+/** Palms flat on the floor: the palm and the finger joints both touch it. */
+export const FLAT_HANDS: readonly (readonly GroundPart[])[] = [['handL'], ['fingersL'], ['handR'], ['fingersR']]
+/** The arms the quadruped positions share (every angle by `joint.axis`): the arm straight down from the shoulder, the palm turned down, the wrist extended. */
+const ARMS_DOWN = { 'shoulder.flexion': 95, 'elbow.flexion': 5, 'forearm.pronation': 74, 'wrist.flexion': -55 } as const
+/** The wrist stays 12 degrees short of its 70 of extension: a palm flat under a vertical forearm would ask for 90, so the arm leans forward over the hand, and the curve between two keys has room. */
+const WRIST_BOUNDS = { 'wrist.flexion': [-58, 20] } as const
+const ARM_FREE = ['shoulder.flexion', 'shoulder.abduction', 'shoulder.internalRotation', 'elbow.flexion', 'forearm.pronation', 'wrist.flexion', 'wrist.radialDeviation'] as const
+/** The head carried up in a face-down body: the neck and the head extended as far as their ranges ask, the gaze ahead (down the floor a metre away). */
+const HEAD_UP = { 'neck.flexion': -25, 'head.flexion': -12 } as const
+/** The head of a crawler looking ahead along the floor: the neck and the head a degree short of the ends of their extension (the face 30 to 40 degrees below the horizon over a level back). */
+const HEAD_AHEAD = { 'neck.flexion': -29, 'head.flexion': -14 } as const
 
 /** The postures, each a function of the body (none needs more than the measures today; the strategies of the clips do). */
 export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures) => readonly Spec[]>> = {
@@ -176,7 +192,7 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
     },
     // a body whose weight sits behind the seat (a child's big head, a heavy trunk) props itself on the hands beside the hips
     {
-      angles: { 'pelvis.flexion': -15, 'hipL.flexion': 80, 'hipR.flexion': 70, 'hip.abduction': 30, 'hip.internalRotation': -62, 'kneeL.flexion': 120, 'kneeR.flexion': 128, 'ankle.dorsiflexion': -10, 'ankle.inversion': 3, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'shoulder.flexion': -25, 'shoulder.abduction': 15, 'elbow.flexion': 5, 'forearm.pronation': 80, 'wrist.flexion': -60 },
+      angles: { 'pelvis.flexion': -15, 'hipL.flexion': 80, 'hipR.flexion': 70, 'hip.abduction': 30, 'hip.internalRotation': -62, 'kneeL.flexion': 120, 'kneeR.flexion': 128, 'ankle.dorsiflexion': -10, 'ankle.inversion': 3, 'lumbar.flexion': 15, 'thoracic.flexion': 10, 'shoulder.flexion': -25, 'shoulder.abduction': 15, 'elbow.flexion': 5, 'forearm.pronation': 74, 'wrist.flexion': -60 },
       free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hipL.flexion', 'hipR.flexion', 'hip.abduction', 'hip.internalRotation', 'kneeL.flexion', 'kneeR.flexion', 'ankle.dorsiflexion', 'shoulder.flexion', 'shoulder.abduction', 'shoulder.internalRotation', 'elbow.flexion', 'forearm.pronation', 'wrist.flexion', 'root.x', 'root.z'],
       // Ganokroj 2021: hip flexion 87.7, abduction 28.9 cross-legged
       bounds: CROSS_LEGGED,
@@ -239,9 +255,54 @@ export const GROUND_POSTURES: Readonly<Record<GroundPostureId, (m: BodyMeasures)
   lie_prone: () => lying(-90, 180),
   lie_side_far: () => lying(-90, 270),
   lie_supine_turned: () => lying(-90, 360),
+  // on the hands and knees (owner, 2026-12-17: lie down, crawl, get up): the trunk horizontal, the arms and the thighs vertical, the shanks and the tops of the feet on the floor, the head up
+  all_fours: () => [
+    {
+      // the upper back a little extended (as far as it goes), so the head carried ahead looks along the floor and does not hang
+      angles: { 'pelvis.flexion': 90, 'hip.flexion': 90, 'knee.flexion': 90, 'ankle.dorsiflexion': -35, 'lumbar.flexion': -5, 'thoracic.flexion': -9, ...HEAD_AHEAD, ...ARMS_DOWN },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'hip.abduction', 'knee.flexion', 'ankle.dorsiflexion', ...ARM_FREE, 'root.x', 'root.z'],
+      touch: [...FLAT_HANDS, ['kneeL'], ['kneeR']],
+      // the knees under the hips, not drawn together under the body (a strong man's broad thighs pushed his knees 3 cm off the middle line, a base too narrow to crawl on)
+      bounds: { ...WRIST_BOUNDS, 'hip.abduction': [0, 15] },
+      balance: true,
+    },
+  ],
+  // the push-up position: the hands under the shoulders, the body straight from the head to the toes, the balls of the feet on the floor
+  plank: () => [
+    {
+      angles: { 'pelvis.flexion': 75, 'ankle.dorsiflexion': -35, 'toes.extension': 40, 'lumbar.flexion': 0, ...HEAD_UP, ...ARMS_DOWN },
+      free: ['pelvis.flexion', 'ankle.dorsiflexion', 'toes.extension', 'hip.flexion', 'hip.abduction', ...ARM_FREE, 'root.x', 'root.z'],
+      touch: [...FLAT_HANDS, ['ballL', 'toesL'], ['ballR', 'toesR']],
+      bounds: WRIST_BOUNDS,
+      balance: true,
+    },
+  ],
+  // lying face down on the floor, the legs straight, the hands flat beside the chest, the head lifted with the neck extended
+  prone_rest: () => [
+    {
+      angles: { 'pelvis.flexion': 90, 'hip.flexion': 8, 'knee.flexion': 5, 'lumbar.flexion': -4, 'thoracic.flexion': -2, 'ankle.dorsiflexion': -45, ...HEAD_UP, 'shoulder.flexion': -10, 'shoulder.abduction': 35, 'elbow.flexion': 135, 'forearm.pronation': 74, 'wrist.flexion': -40 },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'knee.flexion', 'ankle.dorsiflexion', ...ARM_FREE, 'root.x', 'root.z'],
+      touch: [['trunk'], ['pelvis'], ['thighL'], ['thighR'], ['kneeL'], ['kneeR'], ...FLAT_HANDS],
+      bounds: { ...WRIST_BOUNDS, 'forearm.pronation': [-80, 76] },
+      balance: true,
+    },
+  ],
+  // the low crawl (leopard crawl), the stance the commando crawl is made of: the chest and the belly a few centimetres off the floor, the trunk flat, the weight on the forearms (the elbows out and ahead of
+  // the shoulders, the forearms along the floor) and on the inner side of the knees and feet (the thighs splayed and turned out, the shins along the floor), the head lifted to look ahead
+  crawl_low: (m) => [
+    {
+      angles: { 'pelvis.flexion': 90, 'hip.flexion': 25, 'hip.abduction': 30, 'hip.internalRotation': -30, 'knee.flexion': 60, 'ankle.dorsiflexion': -25, 'lumbar.flexion': -8, 'thoracic.flexion': -8, ...HEAD_AHEAD, 'shoulder.flexion': 130, 'shoulder.abduction': 35, 'elbow.flexion': 95, 'forearm.pronation': 74, 'wrist.flexion': 0 },
+      free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'hip.abduction', 'hip.internalRotation', 'knee.flexion', 'ankle.dorsiflexion', ...ARM_FREE],
+      touch: [['forearmL'], ['forearmR'], ['elbowL'], ['elbowR'], ['kneeL', 'shankL'], ['kneeR', 'shankR']],
+      // the chest and the belly 2 to 5 % of the hip height (2 to 4.7 cm on a man) off the floor, the front of the pelvis as low
+      place: [{ parts: ['trunk'], above: 0.02 * m.hipHeight, below: 0.05 * m.hipHeight }, { parts: ['pelvis'], above: 0.02 * m.hipHeight, below: 0.04 * m.hipHeight }],
+      bounds: { 'pelvis.flexion': [82, 93], 'lumbar.flexion': [-14, 4], 'thoracic.flexion': [-9, 4], 'hip.abduction': [18, 37], 'hip.internalRotation': [-42, -15], 'knee.flexion': [5, 115], 'wrist.flexion': [-40, 30] },
+      balance: true,
+    },
+  ],
   sit_long: (): readonly Spec[] => [
     {
-      angles: { 'pelvis.flexion': -25, 'hip.flexion': 65, 'ankle.dorsiflexion': -20, 'lumbar.flexion': 10, 'shoulder.flexion': -10, 'shoulder.abduction': 15, 'elbow.flexion': 5, 'forearm.pronation': 80, 'wrist.flexion': -60, 'neck.flexion': 10 },
+      angles: { 'pelvis.flexion': -25, 'hip.flexion': 65, 'ankle.dorsiflexion': -20, 'lumbar.flexion': 10, 'shoulder.flexion': -10, 'shoulder.abduction': 15, 'elbow.flexion': 5, 'forearm.pronation': 74, 'wrist.flexion': -60, 'neck.flexion': 10 },
       free: ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'shoulder.flexion', 'shoulder.abduction', 'elbow.flexion', 'forearm.pronation', 'wrist.flexion', 'wrist.radialDeviation', 'root.x', 'root.z'],
       touch: ['buttockL', 'buttockR', ['heelL', 'shankL'], ['heelR', 'shankR'], ['handL', 'fingersL'], ['handR', 'fingersR']],
       balance: true,

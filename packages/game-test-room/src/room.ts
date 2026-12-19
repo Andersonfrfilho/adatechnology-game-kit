@@ -589,6 +589,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     floorAt: terrain.footAt,
     speedAt: terrain.walkFactorAt,
     start: arena.playerStart,
+    gaitsOf: () => avatar?.gaits?.() ?? null,
     crouchKeys: options.crouch?.keys, afterView: () => placeEye(), ...(kit.physics.services ? { engine: { services: kit.physics.services, scheduler, stepHeight: STEP_UP, fall: { report: invariants.playerFell, tileAt: (x, z) => renderer.groundTileAt(x, z), frame: () => { const stats = scheduler.stats(); return { substeps: stats.substepsLastFrame, droppedSeconds: stats.droppedSeconds } } } } } : {}),
     onSlam: (event) => slamPlayer(event),
     onFeet: (event) => {
@@ -1535,13 +1536,16 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
 
   const thirdActive = (): boolean => cameraMode === 'third' && avatar !== null
-  const firstPersonArms = options.firstPersonArms ?? null
-  if (firstPersonArms) {
-    firstPersonArms.root.visible = cameraMode === 'first'
-    scene.add(firstPersonArms.root)
+  const pageArms = options.firstPersonArms ?? null
+  if (pageArms) {
+    pageArms.root.visible = cameraMode === 'first'
+    scene.add(pageArms.root)
   }
+  // the page's first-person arms, unless the body worn draws its own arms in that view (`RoomAvatar.ownArms`): then the old arms are never drawn, nor play a blow over the body's
+  let firstPersonArms = pageArms
   const syncAvatarVisible = (): void => {
-    if (firstPersonArms) firstPersonArms.root.visible = cameraMode === 'first'
+    firstPersonArms = avatar?.ownArms ? null : pageArms
+    if (pageArms) pageArms.root.visible = firstPersonArms !== null && cameraMode === 'first'
     if (!avatar) return
     // one body for both views: in first person the camera sits at its eyes and only the head (and the arms, when the view draws arms of its own) is kept out of that camera
     avatar.root.visible = cameraMode === 'third' || (!!avatar.eye && !eyeInBody())
@@ -1587,8 +1591,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // eslint-disable-next-line kit/no-bare-remove -- the avatar belongs to the host that set it (the player module), which may set it again or dispose it
     avatar?.root.removeFromParent()
     avatar = next
+    player.setPitchRange(next?.pitchRange?.() ?? null)
     feetPrev = null
     wornOutfit.redress()
+    if (!avatar) syncAvatarVisible()
     if (avatar) {
       // the weapon's contact and laser rays leave from the eye, inside the body: they must not stop at the chest
       avatar.root.userData.viewmodel = true
@@ -1610,6 +1616,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     feetPrev = [x, z]
     avatarState.running = !player.crouching && (player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))
+    avatarState.airborne = !player.grounded && !player.flying && !climbing.step
     avatarState.crouch = crouchForced || player.crouching || push.isBent; avatarState.squat = player.squat; avatarState.rise = player.rise; avatarState.pitchPaced = handWork.nodding
     avatarState.down = downForced || Boolean(player.knocked?.down || (player.knocked?.lying ?? 0) > 0.5)
     // a blast falls the body the way it pushed it; a module's own knock-down keeps the avatar's pick
@@ -5031,6 +5038,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
     push: { begin: () => push.begin(), end: () => push.end(), setWalk: (walk) => push.setWalk(walk), get state() { return push.state } },
     setCameraMode,
+    setThirdPerson(next) {
+      Object.assign(third, next)
+    },
+    get thirdPerson() {
+      return third
+    },
     get cameraMode() {
       return cameraMode
     },

@@ -41,6 +41,8 @@ const result = await esbuild.build({
     '@adatechnology/game-kit-defaults': join(pkg('game-kit-defaults'), 'dist/index.js'),
     '@adatechnology/game-stories': join(pkg('game-stories'), 'dist/index.js'),
     '@adatechnology/game-stories/testing': join(pkg('game-stories'), 'dist/testing.js'),
+    // the worker's kinds (game-kit-defaults' kit worker): a second entry of the package, which the alias of the package would resolve under dist/index.js
+    '@adatechnology/game-characters/worker-kinds': join(pkg('game-characters'), 'dist/worker-kinds.js'),
     '@adatechnology/game-characters': join(pkg('game-characters'), 'dist/index.js'),
     '@adatechnology/game-characters-people': join(pkg('game-characters-people'), 'dist/index.js'),
     '@adatechnology/game-contracts': join(pkg('game-contracts'), 'dist/index.js'),

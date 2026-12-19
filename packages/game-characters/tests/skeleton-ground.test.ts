@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ANIMATION_CATEGORIES } from '../src/skeleton/animation-catalogue'
 import {
   GROUND_CLIPS,
+  GROUND_CYCLES,
   GROUND_POSTURES,
   GROUND_SOURCES,
   STABLE,
@@ -47,7 +48,7 @@ describe('ground clips: the catalogue', () => {
     expect(ANIMATION_CATEGORIES.ground).toEqual({ en: 'Ground', 'pt-BR': 'Chão' })
     const [, skeleton] = BODIES[0]!
     const animations = groundAnimationsOf(skeleton)
-    expect(animations.map((a) => a.id)).toEqual(GROUND_CLIPS.map((c) => c.id))
+    expect(animations.map((a) => a.id)).toEqual([...GROUND_CLIPS, ...GROUND_CYCLES].map((c) => c.id))
     for (const def of GROUND_CLIPS) {
       expect(def.name.en.length, def.id).toBeGreaterThan(0)
       expect(def.name['pt-BR'].length, def.id).toBeGreaterThan(0)
@@ -65,7 +66,7 @@ describe('ground clips: the catalogue', () => {
     const skeleton = buildSkeleton(bodyMeasuresOf({ stature: 1.7, sex: 'female', age: 40 }))
     const started = performance.now()
     const animations = groundAnimationsOf(skeleton)
-    expect(animations.map((a) => a.id).length).toBe(GROUND_CLIPS.length)
+    expect(animations.map((a) => a.id).length).toBe(GROUND_CLIPS.length + GROUND_CYCLES.length)
     expect(performance.now() - started).toBeLessThan(50)
   })
 })
@@ -84,7 +85,8 @@ describe.each(BODIES)('ground clips on "%s"', (name, skeleton) => {
   it('every clip, sampled at 30 Hz: nothing under the floor, nothing clamped, the held postures touching and balanced', () => {
     const failures = checkGround(skeleton)
     expect(failures.slice(0, 5).map((f) => groundFailureLine(name, f))).toEqual([])
-  })
+    // every clip of the body is solved here the first time, the crawl cycles (a gait of 32 keys solved three times) among them: seconds, not the default 5
+  }, 240_000)
 
   it('the clips run at real time: an older body takes longer (Schwickert 2016), a younger one the reference', () => {
     const scale = timeScaleOf(skeleton.measures)

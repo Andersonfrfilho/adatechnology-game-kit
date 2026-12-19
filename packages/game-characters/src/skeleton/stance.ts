@@ -26,6 +26,8 @@ export type Stance = {
   readonly clearanceOfHipHeight: number
   /** Solve each key of the stance from its own keyed angles instead of from the key before (default false): a crouched gait's keys are already near the answer, and the key before may sit on a joint's limit. */
   readonly fromKeyed?: boolean
+  /** Keep the swing leg no longer than the pelvis path from toe-off to heel strike (default false): a low, short stride has the swing leg, keyed for a high walk, reach the floor before the stance leg and hold the pelvis up (a bob). */
+  readonly swingUnderBody?: boolean
 }
 
 export const WALK_STANCE: Stance = { midstance: walk.midstance.value, toeOff: walk.toeOff.value, initialSwingEnd: walk.initialSwingEnd.value, excursionOfHipHeight: walk.comExcursionOfHipHeight.value, midSwingEnd: walk.midSwingEnd.value, clearanceOfHipHeight: walk.toeClearanceOfHipHeight.value }
@@ -88,7 +90,15 @@ const legProbeOf = (skeleton: Skeleton): { readonly posed: PosedSkeleton; legSta
  * its cycle scaled by `stepScale` (a shorter stride). The two-link leg is solved for the ankle's new place (the law of cosines, the knee forward) and the ankle for the foot's pitch as it was keyed, at every
  * key of both legs, the swing too; each angle moves by what the thigh's and the shank's pitch change, so every other angle of the key stays. The last key is the first again.
  */
-export type Crouch = { readonly dropOfHipHeight: number; readonly reachOfHipHeight: number; readonly stepScale: number }
+export type Crouch = {
+  readonly dropOfHipHeight: number
+  readonly reachOfHipHeight: number
+  readonly stepScale: number
+  /** The highest the swing foot is lifted over the lowest point of its path, as a share of the hip height (default: as keyed). The lift is compressed with a tanh, so the small lifts around toe-off and heel strike stay as keyed (the stance planting needs them) and only the mid-swing peak is held down: a sneak lifts the foot a few centimetres, not a stride's worth. */
+  readonly liftCapOfHipHeight?: number
+  /** How much of the keyed foot pitch (the heel rocker, the heel rise) is kept (default 1): a quiet gait rolls the flat foot, it does not strike with the heel or rise onto the ball. */
+  readonly pitchScale?: number
+}
 export const crouchLegs = (skeleton: Skeleton, crouch: Crouch, poses: readonly Float64Array[]): void => {
   const { posed, legState } = legProbeOf(skeleton)
   const joints = legJointsOf(skeleton)
@@ -97,6 +107,7 @@ export const crouchLegs = (skeleton: Skeleton, crouch: Crouch, poses: readonly F
   const at = new Float64Array(6)
   const lower = crouch.dropOfHipHeight * skeleton.measures.hipHeight
   const forward = crouch.reachOfHipHeight * skeleton.measures.hipHeight
+  const cap = (crouch.liftCapOfHipHeight ?? 0) * skeleton.measures.hipHeight
   /** The sagittal pitch of the thigh and of the shank (from straight down, the knee and the ankle forward positive) and the hip's and the ankle's z and y into `at`. */
   const pitches = (pose: Float64Array, side: Side): void => {
     legState(pose, side, now)
@@ -122,14 +133,18 @@ export const crouchLegs = (skeleton: Skeleton, crouch: Crouch, poses: readonly F
     const [hipJoint, kneeJoint, ankleJoint] = joints[side] as [Joint, Joint, Joint]
     const kneeAt = skeleton.index.get(`knee${side}`)! * 3
     let middle = 0
+    // the lowest the ankle goes over the cycle (the stance's height): the swing foot's lift is measured from it
+    let floorAnkle = Infinity
     for (let i = 0; i < poses.length - 1; i++) {
-      legState(poses[i]!, side, now)
+      pitches(poses[i]!, side)
       middle += now[1]! / (poses.length - 1)
+      floorAnkle = Math.min(floorAnkle, at[5]!)
     }
     for (let i = 0; i < poses.length - 1; i++) {
       const pose = poses[i]!
       pitches(pose, side)
       keyed.set(now)
+      keyed[2] = keyed[2]! * (crouch.pitchScale ?? 1)
       const [thigh, shank, hipZ, hipY, ankleZ, ankleY] = at as unknown as [number, number, number, number, number, number]
       const kneeZ = posed.position[kneeAt + 2]!
       const kneeY = posed.position[kneeAt + 1]!
@@ -139,7 +154,7 @@ export const crouchLegs = (skeleton: Skeleton, crouch: Crouch, poses: readonly F
       const thighSlope = slopeOf(pose, hipJoint, () => (pitches(pose, side), at[0]!)) > 0 ? 1 : -1
       const kneeSlope = slopeOf(pose, kneeJoint, () => (pitches(pose, side), at[0]! - at[1]!)) > 0 ? 1 : -1
       const dz = ankleZ + (middle + (keyed[1]! - middle) * crouch.stepScale + forward - keyed[1]!) - hipZ
-      const dy = ankleY + lower - hipY
+      const dy = floorAnkle + (cap ? cap * Math.tanh((ankleY - floorAnkle) / cap) : ankleY - floorAnkle) + lower - hipY
       const reach = Math.min(Math.hypot(dz, dy), (lengthThigh + lengthShank) * 0.9995)
       const line = Math.atan2(dz, -dy)
       const bend = Math.acos(Math.min(1, Math.max(-1, (lengthThigh * lengthThigh + reach * reach - lengthShank * lengthShank) / (2 * lengthThigh * reach))))
@@ -268,8 +283,9 @@ export const plantStance = (skeleton: Skeleton, stance: Stance, phases: readonly
     order.forEach((i, r) => {
       const p = legPhase(phases[i]!, side)
       // the swing foot clears the floor through the mid-swing; in the terminal swing it comes down to the heel strike
-      if (p < stance.initialSwingEnd || p > stance.midSwingEnd) return
-      const need = clearance
+      const inMidSwing = p >= stance.initialSwingEnd && p <= stance.midSwingEnd
+      if (!inMidSwing && !(stance.swingUnderBody && p >= stance.toeOff)) return
+      const need = inMidSwing ? clearance : 0
       const pose = poses[i]!
       const body = height(p)
       work.set(pose)
@@ -305,7 +321,7 @@ export const plantStance = (skeleton: Skeleton, stance: Stance, phases: readonly
       more[r] = top
     })
     // what the clearance asks for is the larger of two curves where the keys scrape the floor and nothing where they do not: spread it over the neighbouring keys (the largest of them, then their mean, never less than the key asks), inside the swing only, so the knee does not jump between keys and the legs in contact are left alone
-    const swingStart = order.findIndex((i) => legPhase(phases[i]!, side) >= stance.initialSwingEnd)
+    const swingStart = order.findIndex((i) => legPhase(phases[i]!, side) >= (stance.swingUnderBody ? stance.toeOff : stance.initialSwingEnd))
     const spread = (values: Float64Array, width: number, mean: boolean): Float64Array =>
       values.map((_, r) => {
         if (r < swingStart) return 0

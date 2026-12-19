@@ -1,0 +1,302 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
+
+/**
+ * The fighting layer of the player's body in the play mode of the mannequin area: a strike (keys 1 to 5: the duel's strikes) is thrown at once, in the air, from whatever the body is
+ * doing; after it the body stays in the fighting guard for a few seconds, then eases back to the rest or the walk. A press after the contact of a strike starts the next one at once
+ * (a short cross-fade from the pose it has), a press before it waits for the contact (one slot). The layer is a pose and a per-slot mask: the trunk, the neck, the head, the
+ * clavicles and the arms always take it, the pelvis and the legs only while the body stands still (walking, the legs keep the gait).
+ */
+
+/** The strikes thrown in the air: the catalogue clips of the duel's attacks (`DUEL_ATTACKS`), each starting and ending on the guard. */
+export const FIGHT_STRIKES: readonly string[] = pure.interaction.DUEL_ATTACKS
+/** The kicks thrown through the same layer (the room's kick): the catalogue's front kick, which starts and ends on the guard and takes the legs even while the body walks. */
+export const FIGHT_KICKS: readonly string[] = ['front_kick']
+/** Everything the layer throws: the duel's strikes (keys 1 to 5) and the kicks. */
+export const FIGHT_MOVES: readonly string[] = [...FIGHT_STRIKES, ...FIGHT_KICKS]
+/** The idle loop the body stays in after a strike, its first pose is the guard the strikes start and end on. */
+export const GUARD_CLIP = 'fight_guard'
+/** Seconds the guard is held after the last strike (declared: long enough to throw the next without raising the guard again, short enough not to look stuck). */
+export const GUARD_HOLD = 3
+/** Seconds to blend into a strike from whatever the body does (the rest, the walk, the guard). */
+export const FIGHT_BLEND_IN = 0.08
+/** Seconds to blend from one strike into the next, pressed after the first one's contact: its fist is out, so the way back to the guard is the way the retraction takes (the measured 0.12 to 0.21 s of the strikes). */
+export const FIGHT_BLEND_CHAIN = 0.2
+/** Seconds to ease out of the guard back to the rest or the walk. */
+export const FIGHT_BLEND_OUT = 0.4
+/** Seconds the legs take to pass between the gait (walking) and the fight pose (standing still). */
+export const LEGS_BLEND = 0.15
+
+export type FightState = 'off' | 'guard' | 'strike'
+
+/** Where a strike clip's own clock is: it starts at its `setup` key (the guard before it is the idle), makes contact at `contact` and ends on the guard at the clip's end. */
+export type StrikeTimes = { readonly start: number; readonly contact: number; readonly end: number }
+
+export const strikeTimesOf = (animation: { readonly id: string; readonly duration: number; readonly keys: readonly { readonly t: number; readonly label?: string }[]; readonly events?: readonly { readonly t: number; readonly type: string }[] }): StrikeTimes => {
+  const at = (label: string): number => {
+    const key = animation.keys.find((entry) => entry.label === label)
+    if (!key) throw new Error(`strikeTimesOf: ${animation.id} has no ${label} key`)
+    return key.t
+  }
+  // a kick carries no `contact` key: its impact event is where the foot lands
+  const impact = animation.events?.find((event) => event.type === 'impact')
+  const contact = animation.keys.some((entry) => entry.label === 'contact') ? at('contact') : impact?.t
+  if (contact === undefined) throw new Error(`strikeTimesOf: ${animation.id} has no contact key or impact event`)
+  return { start: at('setup'), contact, end: animation.duration }
+}
+
+/** The seconds, from the start of a blow's clip, of its stroke, its impact and its recovery (`BlowPhases` of the room): the keys labelled `throw` or `strike`, the contact, and `retraction` or `recover`. */
+export const blowPhasesOf = (animation: Parameters<typeof strikeTimesOf>[0]): { readonly strike: number; readonly impact: number; readonly recover: number } => {
+  const times = strikeTimesOf(animation)
+  const labelled = (...labels: string[]): number => animation.keys.find((entry) => entry.label !== undefined && labels.includes(entry.label))?.t ?? times.contact
+  return { strike: labelled('throw', 'strike') - times.start, impact: times.contact - times.start, recover: labelled('retraction', 'recover') - times.start }
+}
+
+const LEG_BASES: ReadonlySet<string> = new Set(['pelvis', 'hip', 'knee', 'ankle', 'toes'])
+
+/** The pose slots of the pelvis and the legs (the root translation, the pelvis, the hips, the knees, the ankles, the toes): 1 there, 0 elsewhere. Built once per skeleton. */
+export const legSlotsOf = (skeleton: pure.Skeleton): Uint8Array => {
+  const legs = new Uint8Array(skeleton.poseSize)
+  legs.fill(1, 0, 3)
+  skeleton.defs.forEach((def, i) => {
+    if (LEG_BASES.has(def.base)) legs.fill(1, skeleton.slot[i]!, skeleton.slot[i]! + skeleton.slotCount[i]!)
+  })
+  return legs
+}
+
+/**
+ * How far the strike's hand goes from the feet at its contact, metres: the farthest of the two hands' ends from the middle of the ankles, along the floor. Measured on the posed
+ * body (the guard's legs and the strike's trunk), not guessed.
+ */
+export const strikeReachOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSequence, contact: number): number => {
+  const pose = pure.createPose(skeleton)
+  const posed = pure.createPosedSkeleton(skeleton)
+  pure.samplePose(compiled, contact, pose)
+  pure.poseSkeleton(skeleton, pose, posed, true)
+  const [al, ar] = [skeleton.index.get('ankleL')! * 3, skeleton.index.get('ankleR')! * 3]
+  const x = (posed.position[al]! + posed.position[ar]!) / 2
+  const z = (posed.position[al + 2]! + posed.position[ar + 2]!) / 2
+  let reach = 0
+  for (const hand of ['wristL', 'wristR']) {
+    const j = skeleton.index.get(hand)! * 3
+    reach = Math.max(reach, Math.hypot(posed.end[j]! - x, posed.end[j + 2]! - z))
+  }
+  return reach
+}
+
+export type FistOf = {
+  readonly hand: 'L' | 'R'
+  readonly knuckle: Float64Array
+  /** The hand's shoulder at the contact, in the same frame, and how far the knuckles go from it at most (metres). */
+  readonly shoulder: Float64Array
+  readonly arm: number
+}
+
+/**
+ * The hand a strike is thrown with and where its knuckles (the middle finger's knuckle, the point the duel's staging lands a fist with: `KNUCKLE`) are at the contact, in the body's frame as it
+ * stands (`poseSkeleton` standing on its sole): the hand whose knuckles travel the farther from the set-up to the contact. Measured on the posed clip.
+ */
+export const strikeFistOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSequence, times: StrikeTimes): FistOf => {
+  const pose = pure.createPose(skeleton)
+  const posed = pure.createPosedSkeleton(skeleton)
+  const knuckles = [skeleton.index.get('middleMCPL')! * 3, skeleton.index.get('middleMCPR')! * 3]
+  pure.samplePose(compiled, times.start, pose)
+  pure.poseSkeleton(skeleton, pose, posed, true)
+  const before = knuckles.map((j) => [posed.position[j]!, posed.position[j + 1]!, posed.position[j + 2]!])
+  pure.samplePose(compiled, times.contact, pose)
+  pure.poseSkeleton(skeleton, pose, posed, true)
+  const travel = knuckles.map((j, k) => Math.hypot(posed.position[j]! - before[k]![0]!, posed.position[j + 1]! - before[k]![1]!, posed.position[j + 2]! - before[k]![2]!))
+  const k = travel[0]! > travel[1]! ? 0 : 1
+  const hand = k === 0 ? 'L' : 'R'
+  const shoulder = skeleton.index.get(`shoulder${hand}`)! * 3
+  const r = skeleton.reference
+  const rest = Math.hypot(r[knuckles[k]!]! - r[shoulder]!, r[knuckles[k]! + 1]! - r[shoulder + 1]!, r[knuckles[k]! + 2]! - r[shoulder + 2]!)
+  // the shoulder at the contact is the clip's (the trunk turns in the blow); the arm reaches as far as `armReachOf` of the avatar lets the aimed fist go: the arm straight, a hair short
+  return { hand, knuckle: posed.position.slice(knuckles[k]!, knuckles[k]! + 3), shoulder: posed.position.slice(shoulder, shoulder + 3), arm: 0.99 * rest }
+}
+
+export type FightOptions = {
+  readonly skeleton: pure.Skeleton
+  /** The animation of the catalogue for this body by id. */
+  readonly animationOf: (id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
+  /** Called when a strike reaches its contact (once a strike). */
+  readonly onContact?: (id: string) => void
+}
+
+export type Fight = {
+  readonly state: FightState
+  /** The strike playing (also in the guard after it: the last one), null before the first. */
+  readonly strike: string | null
+  /** Strikes started and contacts reached since the layer was made. */
+  readonly started: number
+  readonly contacts: number
+  /** How much of the layer the body takes, 0 to 1, eased. */
+  readonly weight: number
+  /** The layer's pose, and its per-slot mask (1 the layer, below 1 where the legs keep the gait). */
+  readonly pose: Float64Array
+  readonly mask: Float64Array
+  /** Throws strike or kick `id` now, or after the contact of the one playing: answers the seconds until its contact; null for an id that is not thrown here or whose clip is missing. */
+  press(id: string): number | null
+  /** Advances the layer; `moving` is whether the body walks. */
+  step(dt: number, moving: boolean): void
+  /** Compiles the next clip not compiled yet (one per call) and answers whether one was left. */
+  prepare(): boolean
+  /** The reach of strike `id` (`strikeReachOf`), or 0 before its clip is compiled. */
+  reachOf(id: string): number
+  /** The hand strike `id` is thrown with and its knuckles at the contact (`strikeFistOf`), or null for a kick or before its clip is compiled. */
+  fistOf(id: string): FistOf | null
+  /** The stroke, impact and recovery seconds of move `id` from its start (`blowPhasesOf`), or null for an id that is not thrown here or whose clip is missing. */
+  phasesOf(id: string): { readonly strike: number; readonly impact: number; readonly recover: number } | null
+  /** The clock of the strike playing and its times, for the measures. */
+  readonly timeline: { readonly time: number; readonly times: StrikeTimes } | null
+}
+
+const smoothstep = (x: number): number => x * x * (3 - 2 * x)
+
+export const createFight = (options: FightOptions): Fight => {
+  const { skeleton } = options
+  const compiled = new Map<string, pure.CompiledSequence>()
+  const reaches = new Map<string, number>()
+  const fists = new Map<string, FistOf>()
+  const compiledOf = (id: string): pure.CompiledSequence | null => {
+    const hit = compiled.get(id)
+    if (hit) return hit
+    const animation = options.animationOf(id)
+    if (!animation || pure.ground.isGroundAnimation(animation)) return null
+    const made = pure.compileSequence(skeleton, animation)
+    compiled.set(id, made)
+    if (FIGHT_STRIKES.includes(id)) {
+      reaches.set(id, strikeReachOf(skeleton, made, strikeTimesOf(animation).contact))
+      fists.set(id, strikeFistOf(skeleton, made, strikeTimesOf(animation)))
+    }
+    return made
+  }
+  const legs = legSlotsOf(skeleton)
+  const pose = pure.createPose(skeleton)
+  const from = pure.createPose(skeleton)
+  const target = pure.createPose(skeleton)
+  const mask = new Float64Array(skeleton.poseSize).fill(1)
+  let state: FightState = 'off'
+  let strike: string | null = null
+  let times: StrikeTimes | null = null
+  let clip: pure.CompiledSequence | null = null
+  let time = 0
+  let contacted = false
+  let buffered: string | null = null
+  let hold = 0
+  let leaving = false
+  let raw = 0
+  let fade = 1
+  let fadeLength = FIGHT_BLEND_IN
+  let legsWeight = 1
+  let started = 0
+  let contacts = 0
+
+  const begin = (id: string): void => {
+    const made = compiledOf(id)!
+    // from whatever the body does: the layer's own pose when it is on, else the weight's rise does the blending
+    if (raw > 0.001) {
+      from.set(pose)
+      fade = 0
+      fadeLength = state === 'strike' ? FIGHT_BLEND_CHAIN : FIGHT_BLEND_IN
+    } else fade = 1
+    clip = made
+    times = strikeTimesOf(made.sequence)
+    time = 0
+    contacted = false
+    buffered = null
+    leaving = false
+    state = 'strike'
+    strike = id
+    started++
+  }
+  const sample = (): void => {
+    if (clip) {
+      const t = state === 'strike' ? times!.start + Math.min(time, times!.end - times!.start - 1e-6) : time
+      pure.samplePose(clip, t, target)
+    }
+    const w = smoothstep(fade)
+    for (let k = 0; k < pose.length; k++) pose[k] = from[k]! + (target[k]! - from[k]!) * w
+  }
+
+  return {
+    get state() {
+      return state
+    },
+    get strike() {
+      return strike
+    },
+    get started() {
+      return started
+    },
+    get contacts() {
+      return contacts
+    },
+    get weight() {
+      return smoothstep(raw)
+    },
+    pose,
+    mask,
+    press(id) {
+      const made = FIGHT_MOVES.includes(id) ? compiledOf(id) : null
+      if (!made || !compiledOf(GUARD_CLIP)) return null
+      const own = strikeTimesOf(made.sequence)
+      const toContact = own.contact - own.start
+      if (state === 'strike' && !contacted) {
+        buffered = id
+        return times!.contact - times!.start - time + toContact
+      }
+      begin(id)
+      return toContact
+    },
+    step(dt, walking) {
+      // a kick is thrown with the legs: they are the layer's even while the body walks
+      const moving = walking && !(state === 'strike' && strike !== null && FIGHT_KICKS.includes(strike))
+      legsWeight = Math.min(1, Math.max(0, legsWeight + (moving ? -dt : dt) / LEGS_BLEND))
+      const legsShare = smoothstep(legsWeight)
+      for (let k = 0; k < mask.length; k++) mask[k] = legs[k] ? legsShare : 1
+      if (state === 'off') return
+      time += dt
+      fade = Math.min(1, fade + dt / fadeLength)
+      raw = Math.min(1, Math.max(0, raw + (leaving ? -dt / FIGHT_BLEND_OUT : dt / FIGHT_BLEND_IN)))
+      if (state === 'strike') {
+        if (!contacted && time >= times!.contact - times!.start) {
+          contacted = true
+          contacts++
+          options.onContact?.(strike!)
+        }
+        if (buffered && contacted) begin(buffered)
+        else if (time >= times!.end - times!.start) {
+          // the strike ends on the guard, which is where the guard idle begins
+          state = 'guard'
+          clip = compiledOf(GUARD_CLIP)
+          time -= times!.end - times!.start
+          hold = GUARD_HOLD
+        }
+      } else if (!leaving) {
+        hold -= dt
+        if (hold <= 0) leaving = true
+      }
+      if (leaving && raw <= 0) {
+        state = 'off'
+        leaving = false
+        return
+      }
+      sample()
+    },
+    prepare() {
+      const next = [...FIGHT_MOVES, GUARD_CLIP].find((id) => !compiled.has(id) && options.animationOf(id))
+      if (next === undefined) return false
+      compiledOf(next)
+      return true
+    },
+    phasesOf(id) {
+      const made = FIGHT_MOVES.includes(id) ? compiledOf(id) : null
+      return made ? blowPhasesOf(made.sequence) : null
+    },
+    reachOf: (id) => reaches.get(id) ?? 0,
+    fistOf: (id) => fists.get(id) ?? null,
+    get timeline() {
+      return state === 'strike' && times ? { time, times } : null
+    },
+  }
+}

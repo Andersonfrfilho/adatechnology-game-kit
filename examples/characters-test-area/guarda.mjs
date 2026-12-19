@@ -72,7 +72,7 @@ try {
   const clip = { x: Math.round((viewport.width - SIZE) / 2), y: Math.round((viewport.height - SIZE) / 2), width: SIZE, height: SIZE }
   /** One PNG of the stage body at `t` of `id`, three tiles (front, side, above). @param {string} bodyId @param {string} id @param {number} t @param {string} file */
   const print = async (bodyId, id, t, file) => {
-    await run(([s, at]) => { const m = /** @type {any} */ (window).__mannequin; m.select(s); m.seek(at) }, [id, t])
+    await run(async ([s, at]) => { const m = /** @type {any} */ (window).__mannequin; m.select(s); await m.ready(); m.seek(at) }, [id, t])
     await tab.waitForTimeout(400)
     const tiles = []
     for (const [, yaw, direction] of VIEWS) {

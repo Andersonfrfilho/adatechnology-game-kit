@@ -1,0 +1,228 @@
+{
+  "range": {
+    "downDeg": 75,
+    "upDeg": 70
+  },
+  "prints": [
+    {
+      "file": "jump-0-standing.png",
+      "note": "third person, side view, standing before the jump",
+      "measure": {
+        "y": 0
+      }
+    },
+    {
+      "file": "jump-spot-1-takeoff.png",
+      "note": "third person, side: jump on the spot, the flight just taken",
+      "measure": {
+        "air": {
+          "clip": "jump",
+          "phase": "flight",
+          "time": 0.71375
+        },
+        "y": 0.6342375874519348
+      }
+    },
+    {
+      "file": "jump-spot-2-apex.png",
+      "note": "third person, side: jump on the spot, at the top",
+      "measure": {
+        "air": {
+          "clip": "jump",
+          "phase": "flight",
+          "time": 0.7699624999999992
+        },
+        "y": 0.771637499332428
+      }
+    },
+    {
+      "file": "jump-spot-3-coming-down.png",
+      "note": "third person, side: jump on the spot, 0.12 m over the floor on the way down",
+      "measure": {
+        "air": {
+          "clip": "jump",
+          "phase": "flight",
+          "time": 1.0418374999999995
+        },
+        "y": 0.052800070494413376
+      }
+    },
+    {
+      "file": "jump-spot-4-landing.png",
+      "note": "third person, side: jump on the spot, absorbing the landing",
+      "measure": {
+        "air": {
+          "clip": "jump",
+          "phase": "land",
+          "time": 1.2366666666666664
+        },
+        "y": 1.4901161193847656e-8
+      }
+    },
+    {
+      "file": "jump-moving-1-takeoff.png",
+      "note": "third person, side: jump while walking, the flight just taken",
+      "measure": {
+        "air": {
+          "clip": "jump_forward",
+          "phase": "flight",
+          "time": 0.71375
+        },
+        "y": 0.6018000841140747
+      }
+    },
+    {
+      "file": "jump-moving-2-apex.png",
+      "note": "third person, side: jump while walking, at the top",
+      "measure": {
+        "air": {
+          "clip": "jump_forward",
+          "phase": "flight",
+          "time": 0.7866666666666666
+        },
+        "y": 0.771637499332428
+      }
+    },
+    {
+      "file": "jump-moving-3-coming-down.png",
+      "note": "third person, side: jump while walking, 0.12 m over the floor on the way down",
+      "measure": {
+        "air": {
+          "clip": "jump_forward",
+          "phase": "land",
+          "time": 1.12
+        },
+        "y": 1.4901161193847656e-8
+      }
+    },
+    {
+      "file": "jump-moving-4-landing.png",
+      "note": "third person, side: jump while walking, absorbing the landing",
+      "measure": {
+        "air": {
+          "clip": "jump_forward",
+          "phase": "land",
+          "time": 1.2366666666666666
+        },
+        "y": 1.4901161193847656e-8
+      }
+    },
+    {
+      "file": "head-third--60.png",
+      "note": "third person, side: the view at -60 degrees",
+      "measure": {
+        "viewPitchDeg": -60,
+        "headPitchDeg": -60,
+        "eye": [
+          1.426,
+          1.528,
+          50.704
+        ]
+      }
+    },
+    {
+      "file": "head-third-0.png",
+      "note": "third person, side: the view at 0 degrees",
+      "measure": {
+        "viewPitchDeg": 0,
+        "headPitchDeg": -0.1,
+        "eye": [
+          1.288,
+          1.646,
+          50.704
+        ]
+      }
+    },
+    {
+      "file": "head-third-55.png",
+      "note": "third person, side: the view at 55 degrees",
+      "measure": {
+        "viewPitchDeg": 55,
+        "headPitchDeg": 54.9,
+        "eye": [
+          1.115,
+          1.667,
+          50.704
+        ]
+      }
+    },
+    {
+      "file": "first-down-limit-standing.png",
+      "note": "first person, standing, looking down to the body's limit (75 degrees)",
+      "measure": {
+        "viewPitchDeg": -75,
+        "headPitchDeg": -75,
+        "eye": [
+          1.213,
+          1.462,
+          50.414
+        ]
+      }
+    },
+    {
+      "file": "first-down-50-standing.png",
+      "note": "first person, standing, 25 degrees above the limit",
+      "measure": {
+        "viewPitchDeg": -50,
+        "headPitchDeg": -50,
+        "eye": [
+          1.213,
+          1.56,
+          50.55
+        ]
+      }
+    },
+    {
+      "file": "first-up-limit-standing.png",
+      "note": "first person, standing, looking up to the body's limit (70 degrees)",
+      "measure": {
+        "viewPitchDeg": 70,
+        "headPitchDeg": 70,
+        "eye": [
+          1.213,
+          1.663,
+          50.819
+        ]
+      }
+    },
+    {
+      "file": "first-down-limit-crouched.png",
+      "note": "first person, crouched, looking down to the body's limit (75 degrees)",
+      "measure": {
+        "viewPitchDeg": -75,
+        "headPitchDeg": -75,
+        "eye": [
+          1.213,
+          0.998,
+          50.324
+        ]
+      }
+    },
+    {
+      "file": "first-down-50-crouched.png",
+      "note": "first person, crouched, 25 degrees above the limit",
+      "measure": {
+        "viewPitchDeg": -50,
+        "headPitchDeg": -50,
+        "eye": [
+          1.213,
+          1.038,
+          50.31
+        ]
+      }
+    },
+    {
+      "file": "first-level-crouched.png",
+      "note": "first person, crouched, level",
+      "measure": {
+        "viewPitchDeg": 0,
+        "headPitchDeg": 0,
+        "eye": [
+          1.213,
+          1.124,
+          50.345
+        ]
+      }
+    }
+  ]
+}

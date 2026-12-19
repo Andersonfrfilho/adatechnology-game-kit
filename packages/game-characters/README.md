@@ -59,3 +59,9 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   or is an estimate with its reason. The right side is the left mirrored in code.
 - `skeleton.buildSkeleton(measures)` and `skeleton.poseSkeleton(skeleton, pose, out)`: reference pose (y up, +z forward, left = +x), forward kinematics from swing-twist and
   hinge angles in degrees, clamped to the ranges (the swing to an elliptic cone); returns how many angles it clamped, no allocation per call.
+- Heavy solves in a worker (CLAUDE.md §14), both on the entry `@adatechnology/game-characters/worker-kinds` (and in the kit worker of `game-kit-defaults`):
+  `skeleton.groundKeysKind` (`characters.ground-keys`) solves a ground clip's keys for a body from its measures (0.05 s for a half crouch, 15 to 30 s for a belly crawl), and
+  `skeleton.ground.seedGroundKeys(skeleton, clip, keys)` hands them to the body's own skeleton (`groundKeysReady` says whether they are there); `skeleton.stageInteractionKind`
+  (`characters.stage-interaction`) stages an interaction named as plain data (`InteractionRef`: a catalogue id or a duel) for two bodies' measures, at a given distance or the
+  mean of what other interactions ask (`MeanDistance`), and `skeleton.interaction.stagedInteractionOf(interaction, skeletons, keys)` places the bodies and compiles the keys.
+  Lane `build`, `keep-waiting`; the same bytes as on the main thread (`tests/skeleton-worker-kinds.test.ts`, `checkTaskKind`).
