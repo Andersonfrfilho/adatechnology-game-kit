@@ -56,4 +56,22 @@ describe('a blow breaks the stretch of a long joint where it lands, not the join
     expect(world.part(id, 'bond_beam')!.status, 'the beam is crushed where it was struck, not broken whole').toBe('damaged')
     expect(world.part(id, 'wall')!.status).not.toBe('collapsed')
   })
+
+  it('a blow on a cast member (a bond beam in blocks round its cage) takes out its blocks where it lands: it is never stripped whole', () => {
+    for (const energy of [40000, 60000, 150000]) {
+      const world = createDestruction({ seed: 2 })
+      const spec = gardenWall()
+      spec.parts = spec.parts.map((p) => (p.id === 'bond_beam' ? { ...p, units: { size: [0.1, 0.1, 0.14], bond: 'stack' as const, mortar: 'concrete' } } : p))
+      const id = world.add(spec)
+      const events: DestructionEvent[] = []
+      world.on('*', (e) => events.push(e))
+      world.hit(id, { type: 'blunt', point: [-2.5, 2.35, 0.07], energy, radius: 0.2, part: 'bond_beam' })
+      for (let t = 0; t < 1; t += 1 / 60) world.update(1 / 60)
+      const beam = world.part(id, 'bond_beam')!
+      expect(beam.stripped ?? false, `${energy / 1000} kJ: the concrete of the 10 m beam away from the blow is still there`).toBe(false)
+      expect(events.some((e) => e.type === 'chip' && e.part === 'bond_beam'), `${energy / 1000} kJ: its blocks come out where it was struck`).toBe(true)
+      expect(beam.status, `${energy / 1000} kJ`).toBe('damaged')
+      expect(world.state(id)!.joints.filter((j) => j.open).map((j) => j.id), `${energy / 1000} kJ: it stays on its wall and pillars`).toEqual([])
+    }
+  })
 })

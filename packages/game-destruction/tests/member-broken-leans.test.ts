@@ -29,7 +29,9 @@ describe('a member cast in blocks broken by a blow does not hold up what stood o
     world.on('*', (e) => events.push(e))
     world.hitPart('m', 'column', { type: 'blunt', point: [0, 0.5, -0.15], direction: [0, 0, 1], energy: CRASH_J, radius: 0.4 })
     for (let t = 0; t < 3; t += 1 / 60) world.update(1 / 60)
-    expect(events.some((e) => e.type === 'fracture' && e.part === 'column')).toBe(true)
+    // the blow crushes the concrete where it lands and cuts the member there (`crushMember`): it is not broken whole
+    expect(events.some((e) => e.type === 'chip' && e.part === 'column')).toBe(true)
+    expect(events.some((e) => e.type === 'sever' && e.part === 'column')).toBe(true)
     const collapse = events.find((e): e is Extract<DestructionEvent, { type: 'collapse' }> => e.type === 'collapse')
     expect(collapse, 'the mast still stands on the bare cage of its foot').toBeDefined()
     expect(collapse!.parts).toContain('above')
@@ -38,5 +40,23 @@ describe('a member cast in blocks broken by a blow does not hold up what stood o
     expect(lean, 'no hinge at the break').toBeDefined()
     expect(Math.abs(lean!.toward[2])).toBeGreaterThan(0.5)
     expect(lean!.moment).toBeGreaterThan(0)
+  })
+
+  it('blows of a few kJ each at the foot of a mast crush it further each time, into the blocks past the gap and the bars bared there, until the mast comes down', () => {
+    const world = createDestruction({ seed: 5 })
+    world.add({ name: 'mast', fixed: true, parts: [column, above], joints: [{ a: 'column', b: 'above', kind: 'rebar' }] }, { id: 'm' })
+    const events: DestructionEvent[] = []
+    world.on('*', (e) => events.push(e))
+    // a sledgehammer swung hard lands some 8 kJ: two blocks of the 30 cm mast a blow (`hits.blunt.unitJoules` of concrete)
+    let blows = 0
+    for (; blows < 30 && !events.some((e) => e.type === 'collapse'); blows++) {
+      world.hitPart('m', 'column', { type: 'blunt', point: [0, 0.5, -0.15], direction: [0, 0, 1], energy: 8000, radius: 0.2 })
+      for (let t = 0; t < 0.5; t += 1 / 60) world.update(1 / 60)
+    }
+    expect(blows, 'the first blow only takes the blocks where it lands').toBeGreaterThan(1)
+    expect(events.filter((e) => e.type === 'chip' && e.part === 'column').length, 'each blow takes blocks of its own').toBeGreaterThanOrEqual(blows)
+    const collapse = events.find((e): e is Extract<DestructionEvent, { type: 'collapse' }> => e.type === 'collapse')
+    expect(collapse?.parts, 'the mast still stands on its foot crushed through').toContain('above')
+    expect(world.part('m', 'column')!.stripped ?? false, 'the foot is crushed where it was struck, not stripped whole').toBe(false)
   })
 })

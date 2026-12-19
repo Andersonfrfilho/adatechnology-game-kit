@@ -18,6 +18,12 @@ const MEANING = ['fracture', 'collapse', 'hole', 'leak', 'explode']
  * crack and not a fall. The kit's world (P-I, `waveWork`) damages the walls near it and brings nothing down, so the page's collapses are not asked for.
  */
 const NOT_PHYSICAL: Readonly<Record<string, readonly string[]>> = { house_gas_explodes: ['collapse'] }
+/**
+ * Events the page saw that the kit's world shows as another. On the page a blow broke the corner pillar whole (`fracture`); in the kit a blow on a member cast in blocks round
+ * its cage crushes it where it lands, as far as its energy goes, and never breaks it whole (`crushMember` of game-destruction, the owner's decision of 2026-12-19): the 3 MJ
+ * of the scenario take all its concrete and kink its bars, which the world tells as the blocks that came out (`chip`).
+ */
+const SHOWN_AS: Readonly<Record<string, Readonly<Record<string, string>>>> = { house_one_pillar: { fracture: 'chip' } }
 
 type Recorded = { id: string; passed: number; failed: number; checks: boolean[]; events: number }
 const recorded = golden.events.filter((event) => event.type === 'scenario').map((event) => event.data as unknown as Recorded)
@@ -39,7 +45,7 @@ describe('team golden: the house area scenarios', () => {
       const checks: boolean[] = []
       await scenario.run({ room, step, expect: (ok) => checks.push(ok) })
       expect(checks).toEqual(entry.checks)
-      for (const type of meaningOf(entry.id).filter((type) => !NOT_PHYSICAL[entry.id]?.includes(type))) expect(seen.has(type), `${entry.id}: the page saw "${type}"`).toBe(true)
+      for (const type of meaningOf(entry.id).filter((type) => !NOT_PHYSICAL[entry.id]?.includes(type))) expect(seen.has(SHOWN_AS[entry.id]?.[type] ?? type), `${entry.id}: the page saw "${type}"`).toBe(true)
     })
   }
 })

@@ -5649,6 +5649,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     lc[p.thin] = 0
     const { c, q } = partXf(o, p)
     const worldCenter = toWorld(c, q, lc)
+    // a cast member (`wornLocally`: a pillar, a bond beam, a pole) is concrete in blocks round its cage, not laid units: the blow takes out its blocks within the
+    // breach and it is cut where a band has none left (`knockOutUnits`, `cutBandsGone`), as rounds do. Broken as a whole (`failPart`) it was stripped all along:
+    // a pole knocking a garden wall's 7.6 m bond beam left all of it a bare cage, which its load then crushed
+    if (wornLocally(p)) {
+      const grid = gridOf(p)
+      const inside = new Set(cellsWithin(grid.filter((_, i) => laidAt(p, p.rt.chips, i)), p.thin, lc, radius))
+      knockOutUnits(o, p, worldCenter, energy, grid.flatMap((cell, i) => (inside.has(cell) ? [i] : [])), src, dir ?? undefined)
+      return
+    }
     if (2 * radius >= Math.min(p.dims[u], p.dims[v])) {
       failPart(o, p, worldCenter, dir, energy, 12, src)
       return
@@ -6058,6 +6067,93 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }
     }
     return false
+  }
+
+  /**
+   * A blow on a member cast in blocks round its cage (`wornLocally`: a pillar, a beam, a pole) crushes what is nearest where it lands, as far as its energy goes. Crushing a
+   * brittle solid takes energy in proportion to the volume crushed (Kick's law of comminution, 1885): `hits.blunt.unitJoules` per kilogram of the material, so a blow of `energy`
+   * takes V = (E − `floor`) / (unitJoules·ρ) of the concrete, the blocks nearest it first, and its crater reaches as the cube root of its energy. Where the blocks at the point
+   * are gone already the blow goes on into those behind and beside the gap, as the next round goes on into the block behind (`wearMember`). A bar it bares on its way is kinked
+   * out of line, held by the concrete either side: plastic hinges at M₀ = σ₀d³/6 at both ends and twice in the middle turn a right angle, 4·M₀·π/2 of work (N. Jones, Structural
+   * Impact, 1989, as `curlTurn`); kinked, it carries nothing across the cut (`severedBars`, as a round that cuts it: `severBars`), and what stood on the cut leans on the bars
+   * left (`reyield`) or comes down (`dropAboveCut`). A member with no concrete and no bar left is gone (`loseCage`). What a block could not take of the blow wears it for the next
+   * (`PartRuntime.chips`, as `chipUnits`). It is crushed where it was struck, never stripped whole (`stripPart`).
+   */
+  const crushMember = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, d: Vec3, src?: string): void => {
+    const r = p.spec.reinforcement
+    const rule = p.mat.hits?.blunt
+    const perM3 = (rule?.unitJoules ?? chipEnergy) * p.mat.density
+    let budget = energy - (rule?.floor ?? 0)
+    if (!r || perM3 <= 0 || budget <= 0 || isLost(p)) return
+    const lp = toLocal(p.pos, p.q, objLocal(o, wp))
+    const grid = gridOf(p)
+    const worn = (p.rt.chips ??= {})
+    const steel = materials.get(r.material)
+    const kink = 2 * Math.PI * (((steel?.bending?.yieldMPa ?? STEEL_YIELD_MPA) * 1e6 * r.diameter ** 3) / 6)
+    const cutBefore = p.rt.severedBars ?? []
+    const items: Array<{ at: number; cell: number } | { at: number; bar: number; point: Vec3 }> = []
+    grid.forEach((cell, i) => {
+      if (!laidAt(p, worn, i)) return
+      items.push({ at: Math.hypot(...[0, 1, 2].map((k) => Math.max(0, Math.abs(lp[k]! - cell.center[k]!) - cell.size[k]! / 2))), cell: i })
+    })
+    barsOf(p, r.spacing).forEach(([a, b], i) => {
+      if (cutBefore.includes(i)) return
+      const ab = vec.sub(b, a)
+      const point = vec.madd(a, ab, clamp(vec.dot(vec.sub(lp, a), ab) / Math.max(vec.dot(ab, ab), 1e-12), 0, 1))
+      items.push({ at: vec.distance(lp, point), bar: i, point })
+    })
+    items.sort((x, y) => x.at - y.at)
+    const out: number[] = []
+    const kinked: Array<{ bar: number; point: Vec3 }> = []
+    const taken = new Set<number>()
+    // a bar is bared where no block it is cast in is left (the blocks nearer the blow than the bar went before it is reached)
+    const inConcrete = (x: Vec3): boolean => grid.some((cell, i) => worn[i] !== -1 && !taken.has(i) && [0, 1, 2].every((k) => Math.abs(x[k]! - cell.center[k]!) <= cell.size[k]! / 2 + 1e-6))
+    for (const item of items) {
+      if ('bar' in item) {
+        if (inConcrete(item.point)) continue
+        if (budget < kink) break
+        budget -= kink
+        kinked.push(item)
+        continue
+      }
+      const cell = grid[item.cell]!
+      const cost = perM3 * cell.size[0] * cell.size[1] * cell.size[2] - Math.max(0, worn[item.cell] ?? 0)
+      if (budget < cost) {
+        worn[item.cell] = Math.max(0, worn[item.cell] ?? 0) + budget
+        break
+      }
+      budget -= cost
+      taken.add(item.cell)
+      out.push(item.cell)
+    }
+    markDamaged(p)
+    // where the bars are kinked, in the world: the blocks out may cut the member there (`cutBandsGone`), and the piece over the cut is a part of its own then (`partAtCut`)
+    const { c, q } = partXf(o, p)
+    const sparks = kinked.map(({ point }) => toWorld(c, q, point))
+    const before = o.parts.length
+    if (out.length > 0) knockOutUnits(o, p, wp, energy, out, src, d)
+    if (isLost(p)) return
+    // the bars of a member cut through are one set across the cut (`barsOf`: every piece has the member's, by the same index): a bar kinked there carries nothing
+    // from one piece to the other, whichever of them it was kinked in
+    const hinged = hingeHolder(o, p)
+    const pieces = new Set([p, hinged, ...o.parts.slice(before).filter((piece) => cutPieces.has(piece.spec)), ...hingeJoints(o, hinged).map((j) => o.parts[j.ia === o.idx.get(hinged.spec.id) ? j.ib : j.ia]!)])
+    for (const piece of kinked.length > 0 ? pieces : []) {
+      const cut = (piece.rt.severedBars ??= [])
+      for (const { bar } of kinked) if (!cut.includes(bar)) cut.push(bar)
+      markDamaged(piece)
+    }
+    for (const at of sparks) debris(o, p, 'sparks', at, vec.scale(d, -1), 6, 3, src)
+    if (kinked.length > 0 && hinged.rt.hinges?.length) {
+      const moment = barsMoment(o, hinged)
+      reyield(o, hinged, moment, src)
+      if (moment <= 0) dropAboveCut(o, hinged, wp, src)
+    }
+    // a piece with no concrete and no bar left is gone; the others show the bars kinked
+    for (const piece of pieces) {
+      if (isLost(piece)) continue
+      if (cageLeft(piece) <= 0 && gridOf(piece).every((_, i) => !laidAt(piece, piece.rt.chips, i))) loseCage(o, piece, src)
+      else if (kinked.length > 0) exposeRebar(o, piece, src)
+    }
   }
 
   /**
@@ -7147,8 +7243,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // a bullet or a blast sets a chained part off after its delay instead of tearing it apart on the spot
     if (chained && p.st.hp <= 0 && p.rt.chainDue === undefined) p.st.hp = Math.min(prev, 1)
     if (p.st.hp <= 0 && p.mat.fracture === 'none' && !p.spec.explodes && !sheetRips) p.st.hp = Math.min(prev, 1)
-    // rounds on a reinforced member take its concrete where they land (`wearMember`), block by block, and cut it there: they never strip it whole
-    if (p.st.hp <= 0 && type === 'ballistic' && wornLocally(p)) p.st.hp = Math.min(prev, 1)
+    // rounds and blows on a reinforced member take its concrete where they land (`wearMember`, `crushMember`, `openBreach`), block by block, and cut it where a band
+    // has none left (`cutBandsGone`): they never strip it whole. A pole knocking a garden wall's bond beam stripped all 7.6 m of it, and its bare cage gave way under its load
+    // (a load the member cannot bear, `blunt` with no point, still breaks it as a whole)
+    if (p.st.hp <= 0 && origin && (type === 'ballistic' || type === 'blunt') && wornLocally(p)) p.st.hp = Math.min(prev, 1)
     // a round, a blow or a blast breaks a plate held by its back where it lands (`chipUnits`, `blastUnits`), the bits there: the rest of it stays on the wall
     // until little of it is left (`settleBonded`)
     if (p.st.hp <= 0 && type !== 'fire' && type !== 'heat' && bondedPlate(o, p)) p.st.hp = Math.min(prev, 1)
@@ -7509,9 +7607,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     sheetRips = ripped
     const done = applyDamage(o, p, ripped ? Math.max(amount, p.st.hp + 1) : amount, kind, point, d, E * 0.1, 12, src)
     sheetRips = false
-    addBreach(o, p, point, breachAreaOf(p, done, false), E, d, src)
-    // a blow that did not open the wall wears the units it lands on
-    if (kind === 'blunt') chipUnits(o, p, 'blunt', point, E, d, Math.max(contactR, 0.03), src)
+    // a blow on a member cast in blocks round its cage crushes it where it lands, as far as its energy goes (`crushMember`): no breach of a wall, no units of one
+    if (kind === 'blunt' && wornLocally(p) && !p.st.stripped) crushMember(o, p, point, E, d, src)
+    else {
+      addBreach(o, p, point, breachAreaOf(p, done, false), E, d, src)
+      // a blow that did not open the wall wears the units it lands on
+      if (kind === 'blunt') chipUnits(o, p, 'blunt', point, E, d, Math.max(contactR, 0.03), src)
+    }
     if (E > 0 && !isLost(p)) tearAt(o, p, kind, point, undefined, d, E, clamp(contactR * 0.2, 0.006, 0.02), src)
     return done
   }
