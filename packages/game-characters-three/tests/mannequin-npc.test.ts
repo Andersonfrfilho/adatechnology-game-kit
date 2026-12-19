@@ -18,6 +18,7 @@ import {
   lookLimitsOf,
   lookWanted,
   newGaze,
+  planOf,
   sees,
   stepGaze,
   turnFor,
@@ -121,6 +122,15 @@ describe('the steps of a body that turns and backs away', () => {
       return [frame.x + x * Math.cos(frame.yaw) + z * Math.sin(frame.yaw), posed.position[i * 3 + 1]!, frame.z - x * Math.sin(frame.yaw) + z * Math.cos(frame.yaw)]
     })
   }
+  /** The steps into the jab's stance of the pair's staging, as the play mode lays them (`stanceStepsOf`): the left foot ahead and out, the right back, turned out and on its ball. */
+  const STANCE: pure.Stepping = {
+    duration: 0.8,
+    pelvis: { from: 0, to: 0.4, shift: [0, 0], turn: 0, rise: -0.069 },
+    moves: [
+      { foot: 'L', from: 0, to: 0.4, by: [0.199, 0.15], turn: -0.026, lift: pure.STEP_LIFT },
+      { foot: 'R', from: 0.4, to: 0.8, by: [-0.021, -0.299], turn: -0.784, lift: pure.STEP_LIFT, heel: 0.059 },
+    ],
+  }
   const solved = (plan: pure.Stepping): pure.CompiledSequence => pure.compileSequence(average, { id: 'steps', name: { en: 's', 'pt-BR': 's' }, duration: plan.duration, keys: pure.steppingKeysOf(average, plan), continuous: true, loop: false })
 
   for (const [name, plan] of [
@@ -129,6 +139,9 @@ describe('the steps of a body that turns and backs away', () => {
     ['a 90 degree turn to the right', pure.stepTurnOf(-90 * DEG, hip)],
     ['one step back', pure.stepBackOf(1, 0.3)],
     ['two steps back', pure.stepBackOf(2, 0.3)],
+    ['two steps forward', pure.stepBackOf(2, -0.25)],
+    ['the steps of 18 cm ahead', planOf('step:18', average)],
+    ['into a fighter\'s stance, the pelvis down and the back foot on its ball', STANCE],
   ] as const) {
     it(`${name}: the feet stand where they were put (no slide above 2 cm) and step to the stance the plan gives`, () => {
       const compiled = solved(plan)
@@ -180,6 +193,16 @@ describe('the steps of a body that turns and backs away', () => {
     expect(backEnd[1]![2]).toBeCloseTo(-0.6, 2)
     expect(backEnd[0]![0]).toBeCloseTo(hip, 2)
     expect(backEnd[1]![0]).toBeCloseTo(-hip, 2)
+    // into the stance the pelvis goes down on the bent knees, at least half the way asked for (the legs, flat or on the ball, keep it from all of it)
+    const keys = pure.steppingKeysOf(average, STANCE)
+    expect(keys.at(-1)!.root![1]).toBeLessThan(-0.069 / 2)
+    // forward the same way: the foot that lags closes up, the feet end side by side under the pelvis, ahead
+    const ahead = planOf('step:45', average)
+    expect(ahead.moves.filter((move) => move.lift > 0)).toHaveLength(3)
+    const aheadEnd = ankleWorld(ahead, solved(ahead), ahead.duration)
+    expect(pure.steppingFrameAt(ahead, ahead.duration).z).toBeCloseTo(0.45, 9)
+    expect(aheadEnd[0]![2]).toBeCloseTo(0.45, 2)
+    expect(aheadEnd[1]![2]).toBeCloseTo(0.45, 2)
   })
 })
 

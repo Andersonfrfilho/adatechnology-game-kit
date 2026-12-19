@@ -592,6 +592,102 @@ describe('the play mode on the mannequin area', () => {
     expect(play.action).toBeNull()
   })
 
+  it('the pair plays its script where it stands: nobody crosses to the other side, a change of distance is taken by steps, no planted foot slides, and each staging plays as staged', async () => {
+    const { play, frames, settle } = open()
+    play.enter()
+    await settle()
+    type Row = { entry: number; action: string | null; phase: string; steps: number; places: { x: number; z: number; yaw: number }[]; feet: [number, number, number][][]; fist: number }
+    const ankles = (body: NonNullable<typeof play.pair>['bodies'][number]): [number, number, number][] => {
+      const posed = pure.createPosedSkeleton(body.skeleton)
+      pure.poseSkeleton(body.skeleton, body.pose, posed)
+      const { x: px, z: pz, yaw } = body.place
+      return ['ankleL', 'ankleR'].map((joint) => {
+        const i = body.skeleton.index.get(joint)!
+        const x = posed.position[i * 3]!
+        const z = posed.position[i * 3 + 2]!
+        return [px + x * Math.cos(yaw) + z * Math.sin(yaw), posed.position[i * 3 + 1]!, pz - x * Math.sin(yaw) + z * Math.cos(yaw)]
+      })
+    }
+    /** The nearest of either fist of body `a` to the head of body `b`, metres (world). */
+    const worldOf = (body: NonNullable<typeof play.pair>['bodies'][number], joint: string): [number, number, number] => {
+      const posed = pure.createPosedSkeleton(body.skeleton)
+      pure.poseSkeleton(body.skeleton, body.pose, posed)
+      const i = body.skeleton.index.get(joint)!
+      const x = posed.position[i * 3]!
+      const z = posed.position[i * 3 + 2]!
+      const { x: px, z: pz, yaw } = body.place
+      return [px + x * Math.cos(yaw) + z * Math.sin(yaw), posed.position[i * 3 + 1]!, pz - x * Math.sin(yaw) + z * Math.cos(yaw)]
+    }
+    const fistToHead = (a: NonNullable<typeof play.pair>['bodies'][number], b: NonNullable<typeof play.pair>['bodies'][number]): number => {
+      const head = worldOf(b, 'head')
+      return Math.min(...['middleMCPL', 'middleMCPR'].map((joint) => Math.hypot(...(worldOf(a, joint).map((v, k) => v - head[k]!) as [number, number, number]))))
+    }
+    const rows: Row[] = []
+    // a whole round of the script (from its first entry to the first of the next round) read every frame, then two more rounds
+    for (let chunk = 0; chunk < 1200 && (play.pair?.entry ?? 0) < 10; chunk++) {
+      for (let i = 0; i < 15; i++) {
+        frames(1)
+        const pair = play.pair!
+        if (pair.entry < 1 || pair.entry > 3) continue
+        const [a, b] = pair.bodies
+        rows.push({ entry: pair.entry, action: pair.action, phase: pair.phase, steps: pair.steps, places: pair.bodies.map((body) => ({ ...body.place })), feet: pair.bodies.map(ankles), fist: pair.entry === 2 ? fistToHead(a!, b!) : pair.entry === 3 ? fistToHead(b!, a!) : Infinity })
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    expect(play.pair!.entry).toBeGreaterThanOrEqual(10)
+    // the pair stays where it was laid over the rounds: the steps that close in and back off even out
+    const middle = (places: readonly { x: number; z: number }[]): { x: number; z: number } => ({ x: (places[0]!.x + places[1]!.x) / 2, z: (places[0]!.z + places[1]!.z) / 2 })
+    const laid = middle(rows[0]!.places)
+    const now = middle(play.pair!.bodies.map((body) => body.place))
+    expect(Math.hypot(now.x - laid.x, now.z - laid.z)).toBeLessThan(0.15)
+    // nobody crosses: the second body stays on its side of the first along the axis they stood on at the start
+    const first = rows[0]!.places
+    const axis = { x: first[1]!.x - first[0]!.x, z: first[1]!.z - first[0]!.z }
+    for (const row of rows) expect((row.places[1]!.x - row.places[0]!.x) * axis.x + (row.places[1]!.z - row.places[0]!.z) * axis.z).toBeGreaterThan(0)
+    // no planted foot slides more than 2 cm, over the whole round (steps, settling in and out, the stagings)
+    let worst = 0
+    let lifted = 0
+    for (let body = 0; body < 2; body++) {
+      for (let foot = 0; foot < 2; foot++) {
+        const floor = Math.min(...rows.map((row) => row.feet[body]![foot]![1]))
+        let planted: [number, number, number] | null = null
+        for (const row of rows) {
+          const at = row.feet[body]![foot]!
+          if (at[1] - floor < 0.012) {
+            planted ??= at
+            worst = Math.max(worst, Math.hypot(at[0] - planted[0], at[2] - planted[2]))
+          } else planted = null
+        }
+        lifted = Math.max(lifted, Math.max(...rows.map((row) => row.feet[body]![foot]![1])) - floor)
+      }
+    }
+    // every change of the distance between the two over 5 cm, from one staging to the next, is taken by steps
+    const distance = (row: Row): number => Math.hypot(row.places[1]!.x - row.places[0]!.x, row.places[1]!.z - row.places[0]!.z)
+    const changes: string[] = []
+    for (let entry = 1; entry <= 3; entry++) {
+      const of = rows.filter((row) => row.entry === entry)
+      const playing = of.filter((row) => row.phase === 'play')
+      expect(playing.length, `entry ${entry}`).toBeGreaterThan(0)
+      const before = of[0]!
+      const change = Math.abs(distance(playing[0]!) - distance(before))
+      const steps = playing[0]!.steps - before.steps
+      changes.push(`${before.action}: ${(change * 100).toFixed(1)} cm, ${steps} steps`)
+      if (change > 0.05) expect(steps, `entry ${entry}`).toBeGreaterThan(0)
+      // the staging plays at its own distance, the two facing each other (the contacts it solved are where it solved them)
+      for (const row of playing) {
+        const [a, b] = row.places
+        const toB = Math.atan2(b!.x - a!.x, b!.z - a!.z)
+        expect(Math.abs(Math.sin((a!.yaw - toB) / 2) * 2), `entry ${entry} faces`).toBeLessThan(0.35)
+        expect(Math.abs(Math.sin((b!.yaw - toB - Math.PI) / 2) * 2), `entry ${entry} faces`).toBeLessThan(0.35)
+      }
+    }
+    const jabs = [2, 3].map((entry) => Math.min(...rows.filter((row) => row.entry === entry && row.phase === 'play').map((row) => row.fist)))
+    console.log(`pair: the worst slide of a planted foot ${(worst * 100).toFixed(2)} cm, highest foot lifted ${(lifted * 100).toFixed(1)} cm, ${play.pair!.steps} steps; ${changes.join('; ')}; the jab's fist nearest the head ${jabs.map((d) => (d * 100).toFixed(1)).join(' / ')} cm`)
+    expect(worst).toBeLessThan(0.02)
+    // the jab reaches the face both ways (the head joint is within the skull: a fist on the face is within 15 cm of it)
+    for (const d of jabs) expect(d).toBeLessThan(0.15)
+  }, 240000)
+
   it('offers nothing with nobody in front', async () => {
     const { room, play, frames, settle } = open()
     play.enter()

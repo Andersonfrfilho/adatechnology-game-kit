@@ -1,15 +1,16 @@
 import type { AnimationCategory, BodyAnimation } from '../animation-catalogue'
 import { centreOfMass } from '../interaction/check'
 import type { BodyMeasures } from '../measures'
+import { createPosedSkeleton, poseSkeleton } from '../skeleton'
 import type { PosedSkeleton, Skeleton } from '../skeleton'
 import { GROUND_POSTURES, GROUND_SOURCES } from './postures'
 import type { GroundPostureId } from './postures'
 import type { GroundSequenceKey } from './sequence-key'
 import { CRAWL_HANDS_KNEES, CRAWL_PRONE, cycleKeysOf } from './crawl'
 import type { CycleGait } from './crawl'
-import { TOUCH_BAND, meets, solveGroundKey, solveGroundPosture } from './solve'
+import { TOUCH_BAND, declaredPose, meets, solveGroundKey, solveGroundPosture } from './solve'
 import type { GroundKeySpec, SolvedKey } from './solve'
-import { ELEMENT_STRIDE, GROUND_PARTS, centreInto, groundBody, groundVolumeOf, partHeights, partIndex, shiftBody } from './volume'
+import { ELEMENT_STRIDE, GROUND_PARTS, centreInto, groundBody, groundVolumeOf, lowestPointOf, partHeights, partIndex, shiftBody } from './volume'
 import type { GroundPart, GroundVolume } from './volume'
 
 type Names = Readonly<Record<'en' | 'pt-BR', string>>
@@ -47,8 +48,9 @@ export type GroundClipKey = {
   /** The transition into this key is not quasi-static (the weight goes over the support, as in a roll): it has no balanced in-betweens, and the floor checks that read the weight's place and the parts that stay put do not apply to it (the body must rest on the floor in every frame). */
   readonly dynamic?: boolean
   /**
-   * The transition into this key rolls the body over the floor about this axis of the pelvis (`flexion`: forward, `lateralFlexion` and `twist`: sideways), dynamic too: it plays in place, the
-   * centre of mass over the place the clip started at (the cycles of the mannequin all play in place: a roll that travelled would leave the stage, and snap back where it loops).
+   * The transition into this key rolls the body over the floor about this axis of the pelvis (`flexion`: forward, `lateralFlexion` and `twist`: sideways), dynamic too. A forward roll's keys
+   * go over the floor by the height of the centre of mass times the turn; a sideways roll gets an in-between key every `ROLL_STEP` degrees, each placed so the point of the body on the
+   * floor does not slide (`rollKeys`).
    */
   readonly roll?: 'flexion' | 'lateralFlexion' | 'twist'
   /** The body goes back to the place the clip started at on the way into this key (a loop of a roll, which travels): at a walking pace, standing, nothing else about it changes. */
@@ -79,6 +81,7 @@ export const GROUND_CAPTIONS: Readonly<Record<string, Names>> = {
   set: { en: 'hands down', 'pt-BR': 'apoiar as mãos' },
   tuck: { en: 'tuck the chin, hips up', 'pt-BR': 'queixo no peito, quadril alto' },
   roll: { en: 'roll', 'pt-BR': 'rolar' },
+  tip: { en: 'over the foot', 'pt-BR': 'tombar sobre o pé' },
   land: { en: 'feet down', 'pt-BR': 'pés no chão' },
   rise: { en: 'rise', 'pt-BR': 'levantar' },
   back: { en: 'back to the mark', 'pt-BR': 'voltar à marca' },
@@ -105,6 +108,37 @@ const downAndUp = (target: GroundPostureId, after: number, anchor: readonly Grou
   key(target, after, 'hold', { anchor, hold }),
   key('stand', after, 'stand', { anchor, hold: 0.6 }),
 ]
+
+/**
+ * The combat side roll (owner, 2026-12-19), to the body's right or left: from standing into the guard crouch, over the foot on that side onto the back of the shoulder, across the upper
+ * back to the other hip, up on the feet facing the way it faced, standing; then back to the mark at a walking pace, standing, so the loop does not jump. It goes over the floor by what it
+ * rolls over (`rollKeys`), about 1.5 to 2 m to the side on an adult. Times measured on the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, free for all uses), subject 90
+ * "wide leg roll" 90_33 to 90_36, the free roll nearest to it (a forward roll from a straddle stand; none on disk rolls sideways; ACCAD's sets on disk are kicks, 100STYLE walks): from
+ * leaving the stance to standing again 1.78, 1.85, 1.92 and 1.83 s, the pelvis under 45 cm 0.63 to 0.70 s of it (the roll over the floor), 2.2 to 2.3 m travelled. Here 1.9 s from the guard
+ * to standing, 0.6 s of it from the shoulder down to the foot landing. Single subject, one style: a measured pace, not a range.
+ */
+function sideRollClip(side: 'r' | 'l'): GroundClipDef {
+  const right = side === 'r'
+  const p = (name: 'drop' | 'shoulder' | 'back' | 'hip' | 'land' | 'crouch' | 'stand'): GroundPostureId => `side_roll_${name}_${side}`
+  return {
+    id: right ? 'roll_side_right' : 'roll_side_left',
+    name: right ? { en: 'Combat side roll (right)', 'pt-BR': 'Rolamento lateral de combate (direita)' } : { en: 'Combat side roll (left)', 'pt-BR': 'Rolamento lateral de combate (esquerda)' },
+    sources: ['cmu90', 'lockhart2022'],
+    keys: () => [
+      key('stand', 0, 'stand', { hold: 0.4 }),
+      key('crouch_guard', 0.45, 'crouch', { anchor: FEET, hold: 0.3 }),
+      key(p('drop'), 0.3, 'tip', { roll: 'lateralFlexion', through: true }),
+      key(p('shoulder'), 0.3, 'roll', { roll: 'lateralFlexion', through: true }),
+      key(p('back'), 0.2, 'roll', { roll: 'lateralFlexion', through: true }),
+      key(p('hip'), 0.2, 'roll', { roll: 'lateralFlexion', through: true }),
+      key(p('land'), 0.2, 'land', { roll: 'lateralFlexion', through: true }),
+      // the roll ends in the crouch (not through it): the ease of the roll is its own, the rise to standing another
+      key(p('crouch'), 0.25, 'crouch', { roll: 'lateralFlexion' }),
+      key(p('stand'), 0.45, 'stand', { anchor: FEET, hold: 0.5 }),
+      key(p('stand'), 2, 'back', { returns: true }),
+    ],
+  }
+}
 
 export const GROUND_CLIPS: readonly GroundClipDef[] = [
   {
@@ -170,16 +204,25 @@ export const GROUND_CLIPS: readonly GroundClipDef[] = [
     id: 'roll_log',
     name: { en: 'Roll on the floor (lying, sideways)', 'pt-BR': 'Rolar no chão (deitado, de lado)' },
     sources: ['lockhart2022'],
-    // lying on the back, the arms overhead, a whole turn about the long axis, a quarter at a time; no source gives the pace of it: declared, a turn in 2.4 s
+    // lying on the back, the arms come onto the chest, a whole turn about the long axis to the body's left, a whole turn back to its right (the mirror: the loop closes where it started, no
+    // slide back to the mark), the arms down again. It goes over the floor by what it rolls over (`rollKeys`): about the girth of the trunk a turn. No source opened times a log roll (the
+    // free motion capture on disk has none: the CMU database's rolls are forward rolls, ACCAD's sets kicks, 100STYLE walks): declared, a turn in 1.8 s, a brisk roll a person keeps up
     keys: () => [
       key('lie_supine', 0, 'lie', { hold: 0.5 }),
-      key('lie_side', 0.6, 'side', { roll: 'twist', through: true }),
-      key('lie_prone', 0.6, 'prone', { roll: 'twist', through: true }),
-      key('lie_side_far', 0.6, 'side', { roll: 'twist', through: true }),
-      key('lie_supine_turned', 0.6, 'lie', { roll: 'twist', hold: 0.5 }),
-      key('lie_supine_turned', 2.2, 'back', { returns: true }),
+      key('lie_folded', 0.5, 'roll', { hold: 0.2, dynamic: true }),
+      key('lie_side', 0.45, 'side', { roll: 'twist', through: true }),
+      key('lie_prone', 0.45, 'prone', { roll: 'twist', through: true }),
+      key('lie_side_far', 0.45, 'side', { roll: 'twist', through: true }),
+      key('lie_supine_turned', 0.45, 'lie', { roll: 'twist', hold: 0.4 }),
+      key('lie_side_far', 0.45, 'roll', { roll: 'twist', through: true }),
+      key('lie_prone', 0.45, 'prone', { roll: 'twist', through: true }),
+      key('lie_side', 0.45, 'side', { roll: 'twist', through: true }),
+      key('lie_folded', 0.45, 'lie', { roll: 'twist', hold: 0.2 }),
+      key('lie_supine', 0.5, 'lie', { hold: 0.3, dynamic: true }),
     ],
   },
+  sideRollClip('r'),
+  sideRollClip('l'),
   // Lie down and get up (owner, 2026-12-17). Down: the left foot ahead and the right knee down (a crouch), both knees, the hands down, the legs sent back onto the toes (the push-up position), the body lowered flat
   // onto the floor, face down; the way up is the same postures the other way, ending in the half crouch and standing. No source opened times the descent: 2 s from standing to lying is a declared estimate
   // (Schwickert et al. 2016 time the whole rise from lying, 3.7 s median at 20 to 50 years, supine). The way up takes 6.5 s: measured on the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, free for all
@@ -346,8 +389,6 @@ export type { GroundSequenceKey } from './sequence-key'
 
 const COM = new Float64Array(3)
 const DEG = Math.PI / 180
-/** The side a log roll goes for a growing twist (the lying body turns towards its right: x < 0 for a body facing up). */
-const LOG_SIDE = 1
 const P = new Float64Array(3)
 const Q = new Float64Array(3)
 const R = new Float64Array(3)
@@ -374,6 +415,50 @@ const anchorOf = (volume: GroundVolume, posed: PosedSkeleton, elements: Int32Arr
 }
 
 /**
+ * How many degrees of turn a sideways roll goes between two of its in-between keys: close enough that the curve through them keeps the body rolling where they do (measured at 120 Hz on the bodies
+ * of `skeleton-ground-side-roll.test.ts`: a point on the floor slides at most a millimetre over a log roll, 1.2 cm over a side roll, the toes as the body tips over them; 7.5 degrees let them slide 2.2 cm).
+ */
+const ROLL_STEP = 5
+
+/** Rotates `v` by the unit quaternion at `q[o..o+3]` (x, y, z, w), or by its inverse, into `out`. */
+const rotateBy = (q: Float64Array, o: number, v: readonly number[], inverse: boolean, out: number[]): void => {
+  const s = inverse ? -1 : 1
+  const qx = s * q[o]!, qy = s * q[o + 1]!, qz = s * q[o + 2]!, qw = q[o + 3]!
+  const [x, y, z] = v as [number, number, number]
+  const tx = 2 * (qy * z - qz * y)
+  const ty = 2 * (qz * x - qx * z)
+  const tz = 2 * (qx * y - qy * x)
+  out[0] = x + qw * tx + qy * tz - qz * ty
+  out[1] = y + qw * ty + qz * tx - qx * tz
+  out[2] = z + qw * tz + qx * ty - qy * tx
+}
+
+/** The point of a posed body on the floor (the lowest point of its lowest element) as a point of the body: the joint that carries it and where it is in that joint's frame. */
+const contactOf = (volume: GroundVolume, posed: PosedSkeleton): { readonly joint: number; readonly local: readonly number[] } => {
+  let lowest = Infinity
+  let element = 0
+  for (let e = 0; e < volume.count; e++) {
+    const y = lowestPointOf(volume, posed, e, P, 0)
+    if (y < lowest) {
+      lowest = y
+      element = e
+    }
+  }
+  lowestPointOf(volume, posed, element, P, 0)
+  const joint = volume.elements[element * ELEMENT_STRIDE]!
+  const local = [0, 0, 0]
+  rotateBy(posed.orientation, joint * 4, [P[0]! - posed.position[joint * 3]!, P[1]! - posed.position[joint * 3 + 1]!, P[2]! - posed.position[joint * 3 + 2]!], true, local)
+  return { joint, local }
+}
+
+/** Where a point of the body (`contactOf`) is in a posed body, x and z. */
+const pointOf = (posed: PosedSkeleton, point: { readonly joint: number; readonly local: readonly number[] }): [number, number] => {
+  const out = [0, 0, 0]
+  rotateBy(posed.orientation, point.joint * 4, point.local, false, out)
+  return [posed.position[point.joint * 3]! + out[0]!, posed.position[point.joint * 3 + 2]! + out[2]!]
+}
+
+/**
  * The keys of a chain of ground keys for a body, starting at time `start` with the root at (x, z) = `at` for the first key: each key's root moves the body over the floor so its
  * anchored parts stay where they were in the key before. Every time is scaled by `timeScaleOf` the body.
  */
@@ -396,12 +481,50 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
    * body (a continuous angle: 50, 100, 150 ... 360 degrees in a forward roll), its sign the direction: forward for a growing flexion, to the side the twist turns the lying body towards.
    * Across the roll (a forward roll's x, a log roll's z) the body keeps the place it had.
    */
-  const rollPlace = (solved: Solved, axis: 'flexion' | 'lateralFlexion' | 'twist'): [number, number] => {
+  const rollPlace = (solved: Solved, axis: 'flexion'): [number, number] => {
     centreOfMass(skeleton, solved.posed, COM)
     const turn = ((solved.angles[`pelvis.${axis}`] ?? 0) - (previous!.solved.angles[`pelvis.${axis}`] ?? 0)) * DEG
     const radius = (COM[1]! + previous!.height) / 2
-    if (axis === 'flexion') return [previous!.dx + previous!.solved.root[0] - solved.root[0], previous!.com[2]! + radius * turn - COM[2]!]
-    return [previous!.com[0]! - radius * turn * LOG_SIDE - COM[0]!, previous!.dz + previous!.solved.root[2] - solved.root[2]]
+    return [previous!.dx + previous!.solved.root[0] - solved.root[0], previous!.com[2]! + radius * turn - COM[2]!]
+  }
+  /** The body of `angles` posed with its root over the origin and put on the floor. */
+  const grounded = (angles: Readonly<Record<string, number>>): PosedSkeleton => {
+    const posed = createPosedSkeleton(skeleton)
+    poseSkeleton(skeleton, declaredPose(skeleton, angles), posed, false)
+    groundBody(ground.volume, posed)
+    return posed
+  }
+  /**
+   * A sideways roll (the log roll's twist, the shoulder roll's lateral flexion) from the key before to `solved`, as in-between keys every `ROLL_STEP` degrees of the turn: the angles blend,
+   * the body rests on the floor, and it goes over the floor as it rolls without slipping (owner, 2026-12-19: the log roll turned like a spit, in place). From one step to the next the point
+   * of the body that touched the floor stays where it was, and the point that touches now was where it is a step before (their mean: the contact point does not slide; the body travels by
+   * what it rolls over, a turn of the trunk's girth for a log roll). Returns the keys and where the last one (the posture's own) puts the root over the floor.
+   */
+  const rollKeys = (solved: Solved, axis: 'lateralFlexion' | 'twist', t0: number, span: number, posture: GroundPostureId): { keys: GroundSequenceKey[]; at: [number, number] } => {
+    const from = previous!.solved.angles
+    const to = solved.angles
+    const turn = Math.abs((to[`pelvis.${axis}`] ?? 0) - (from[`pelvis.${axis}`] ?? 0))
+    const steps = Math.max(2, Math.ceil(turn / ROLL_STEP))
+    const names = [...new Set([...Object.keys(from), ...Object.keys(to)])]
+    let at: [number, number] = [previous!.solved.root[0] + previous!.dx, previous!.solved.root[2] + previous!.dz]
+    let before = grounded(from)
+    const out: GroundSequenceKey[] = []
+    for (let s = 1; s <= steps; s++) {
+      const u = s / steps
+      const angles: Record<string, number> = {}
+      for (const name of names) angles[name] = (from[name] ?? 0) * (1 - u) + (to[name] ?? 0) * u
+      const posed = grounded(angles)
+      const was = contactOf(ground.volume, before)
+      const is = contactOf(ground.volume, posed)
+      const [wasX, wasZ] = pointOf(before, was)
+      const [wasNowX, wasNowZ] = pointOf(posed, was)
+      const [isX, isZ] = pointOf(posed, is)
+      const [isThenX, isThenZ] = pointOf(before, is)
+      at = [at[0] + (wasX - wasNowX + isThenX - isX) / 2, at[1] + (wasZ - wasNowZ + isThenZ - isZ) / 2]
+      if (s < steps) out.push({ t: t0 + span * u, angles, root: [at[0], posed.angles[1]!, at[1]], posture, holdUntil: 0, anchor: null, anchorAt: [0, 0], through: true, between: true, dynamic: true })
+      before = posed
+    }
+    return { keys: out, at }
   }
   for (const k of keys) {
     const solved = ground.posture(k.posture)
@@ -438,7 +561,13 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
         })
       }
     }
-    const [dx, dz]: [number, number] = k.returns && previous ? [at[0] - solved.root[0], at[1] - solved.root[2]] : k.roll && previous ? rollPlace(solved, k.roll) : place(solved, anchor, anchorAt)
+    let rolled: [number, number] | null = null
+    if (previous && span > 0 && (k.roll === 'twist' || k.roll === 'lateralFlexion')) {
+      const roll = rollKeys(solved, k.roll, t, span, k.posture)
+      out.push(...roll.keys)
+      rolled = [roll.at[0] - solved.root[0], roll.at[1] - solved.root[2]]
+    }
+    const [dx, dz]: [number, number] = k.returns && previous ? [at[0] - solved.root[0], at[1] - solved.root[2]] : rolled ? rolled : k.roll === 'flexion' && previous ? rollPlace(solved, k.roll) : place(solved, anchor, anchorAt)
     t += span
     const root = [solved.root[0] + dx, solved.root[1], solved.root[2] + dz] as const
     const holdUntil = t + (k.hold ?? 0) * scale

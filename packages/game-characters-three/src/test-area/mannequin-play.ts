@@ -41,6 +41,8 @@ import {
 import type { BlowNews, Casting, Defence, GazeState, HurtPlace, StepClip, StepClips, StepPlanId, Style, Temperament } from './mannequin-npc'
 import { CANCEL_DISTANCE, cancelTimeline, facingIndexOf, newTimeline, otherPlaceOf, playPhaseOf, stepToward, yawDelta } from './mannequin-play-logic'
 import type { FloorPlace, PlayPhase, PlayTimeline } from './mannequin-play-logic'
+import { pairPlacesOf, pairStepsOf, stanceStepsOf } from './mannequin-pair'
+import type { PairWalker } from './mannequin-pair'
 import type { OffFrame } from './off-frame'
 import type { THREE_NS, Three } from '../three'
 
@@ -152,6 +154,14 @@ export type MannequinPlay = {
   npcOf(id: string): MannequinNpcState | null
   /** Casts the body `id` standing about as `temperament` (and `style` for a fighter): the default is `castingOf` of its id. False for a body that is not standing about. */
   cast(id: string, temperament: Temperament, style?: Style): boolean
+  /** The pair playing its script: the entry it is on (counted from 1), its phase (`approach`: the bodies stepping to their places), the steps its bodies took, and each body; or null. */
+  readonly pair: {
+    readonly entry: number
+    readonly action: string | null
+    readonly phase: PlayPhase['phase']
+    readonly steps: number
+    readonly bodies: readonly { readonly id: string; readonly place: FloorPlace; readonly pose: Float64Array; readonly skeleton: pure.Skeleton }[]
+  } | null
   /** The stagings asked for ahead of the first blow, and how many of them are in the cache (the tests wait on both). */
   readonly prewarmed: { readonly asked: number; readonly cached: number }
   /** The status line: the body faced and the keys, or what is being prepared. */
@@ -312,7 +322,23 @@ type Running = {
   readonly timeline: PlayTimeline
   at: PlayPhase
 }
-type PairPlay = { readonly bodies: readonly [Other, Other]; readonly centre: FloorPlace; index: number; staged: Staged | null; timeline: PlayTimeline; at: PlayPhase; from: FloorPlace[] }
+/**
+ * The pair: the entry of the script it plays, the staging and its clock, and where each body stands for it (`to`, by body). Between two stagings (the timeline's approach) the bodies
+ * walk to their places by steps (`walkers`); `from` is where they stood when the staging began to settle in.
+ */
+type PairPlay = {
+  readonly bodies: readonly [Other, Other]
+  readonly walkers: readonly [PairWalker, PairWalker]
+  index: number
+  staged: Staged | null
+  timeline: PlayTimeline
+  at: PlayPhase
+  from: FloorPlace[]
+  to: FloorPlace[]
+  /** Where the pair was laid (the middle between the two): the steps keep it there over the rounds. */
+  readonly home: { readonly x: number; readonly z: number }
+  steps: number
+}
 
 export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPlay => {
   const { locale } = options
@@ -511,7 +537,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       shown[0] = 0
       shown[2] = 0
     }
-    npc.head = pure.applyGaze(skeleton, shown, lookWanted(npc.range, npc.gaze.yaw, npc.gaze.pitch))
+    // toward the player from wherever the guard, a staged track or a step left the head (a guard turns the trunk to the side; added on top, the look went past the player)
+    npc.head = pure.applyGazeToward(skeleton, shown, lookWanted(npc.range, npc.gaze.yaw, npc.gaze.pitch))
     if (npc.hurt && hurtWeight > 0.001) reachHurt(other, npc, hurtWeight)
     else npc.handError = null
   }
@@ -701,7 +728,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
           const spot = { x: centre.x + side.x * sign * 0.5, z: centre.z + side.z * sign * 0.5 }
           return makeOther(body, { ...spot, yaw: axis + (i === 0 ? 0 : Math.PI) }, 0.3 + i)
         }) as [Other, Other]
-        pair = { bodies, centre: { ...centre, yaw: axis }, index: 0, staged: null, timeline: newTimeline(), at: { phase: 'done', weight: 0, local: 0 }, from: bodies.map((body) => body.place) }
+        const walkers = bodies.map((other): PairWalker => ({ clips: createStepClips(other.skeleton), legs: legSlotsOf(other.skeleton), scratch: pure.createPose(other.skeleton), base: new Float64Array(other.rest), queue: [], run: null, stance: null })) as [PairWalker, PairWalker]
+        pair = { bodies, walkers, index: 0, staged: null, timeline: newTimeline(), at: { phase: 'done', weight: 0, local: 0 }, from: bodies.map((body) => body.place), to: bodies.map((body) => body.place), home: { x: centre.x, z: centre.z }, steps: 0 }
       })
     }
   }
@@ -1158,47 +1186,127 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
 
   // ---- the pair that plays on its own ------------------------------------------------------------------------------------------------------------------------------------
-  const pairPlaceOf = (play: PairPlay, placement: FloorPlace): FloorPlace => {
-    const { centre } = play
-    const x = placement.x * Math.cos(centre.yaw) + placement.z * Math.sin(centre.yaw)
-    const z = -placement.x * Math.sin(centre.yaw) + placement.z * Math.cos(centre.yaw)
-    // the staging's frame lays its roles along z; the centre's yaw lays that along the pair's axis (across the player's first view)
-    return { x: centre.x + x, z: centre.z + z, yaw: centre.yaw + placement.yaw }
+  /** One frame of a pair body walking to its place: the step clip it takes (the legs, its place over the floor by the clip's frame), else standing breathing. True while it has steps to take. */
+  const walkPair = (play: PairPlay, i: number, dt: number): boolean => {
+    const other = play.bodies[i]!
+    const walker = play.walkers[i]!
+    if (!walker.run && walker.queue.length > 0) {
+      const next = walker.queue[0]!
+      const clip = walker.clips.clip(next.id)
+      // the clip still being solved: the body waits where it stands
+      if (clip) {
+        walker.queue.shift()
+        // played back, the clip begins where it ended: the place it began from is where the body stands less the pelvis's way
+        const end = pure.steppingFrameAt(clip.plan, clip.plan.duration)
+        const place = other.place
+        const yaw = place.yaw - (next.backward ? end.yaw : 0)
+        const start = next.backward ? { x: place.x - end.x * Math.cos(yaw) - end.z * Math.sin(yaw), z: place.z + end.x * Math.sin(yaw) - end.z * Math.cos(yaw), yaw } : place
+        walker.run = { id: next.id, clip, start, backward: next.backward, t: 0 }
+        if (next.backward) {
+          walker.stance = null
+          walker.base.set(other.rest)
+        }
+      }
+    }
+    const run = walker.run
+    other.pose.set(walker.base)
+    if (run) {
+      run.t += dt
+      const plan = run.clip.plan
+      const t = Math.min(run.t, plan.duration)
+      const at = run.backward ? plan.duration - t : t
+      const frame = pure.steppingFrameAt(plan, at)
+      const c = Math.cos(run.start.yaw)
+      const sn = Math.sin(run.start.yaw)
+      other.place = { x: run.start.x + frame.x * c + frame.z * sn, z: run.start.z - frame.x * sn + frame.z * c, yaw: run.start.yaw + frame.yaw }
+      pure.samplePose(run.clip.compiled, Math.min(Math.max(at, 0), plan.duration - 1e-6), walker.scratch)
+      for (let k = 0; k < other.pose.length; k++) if (walker.legs[k]) other.pose[k] = walker.scratch[k]!
+      other.pose[0] = 0
+      other.pose[2] = 0
+      if (run.t >= plan.duration) {
+        walker.run = null
+        play.steps += plan.moves.filter((move) => move.lift > 0).length
+        // into a stance, the body stands in it until it steps back out (its legs as the clip ends)
+        if (!run.backward && run.id.startsWith('stance:')) {
+          walker.stance = run.id
+          for (let k = 0; k < other.pose.length; k++) if (walker.legs[k]) walker.base[k] = other.pose[k]!
+        }
+      }
+    }
+    poseOther(other, 0)
+    return walker.run !== null || walker.queue.length > 0
   }
-  const stepPair = (play: PairPlay): void => {
+  const stepPair = (play: PairPlay, dt: number): void => {
     if (play.at.phase === 'done') {
       // the next entry of the script, once its staging is here (asked for until then; the bodies wait facing each other)
-      const entry = PAIR_SCRIPT[play.index % PAIR_SCRIPT.length]!
+      const scriptIndex = play.index % PAIR_SCRIPT.length
+      const entry = PAIR_SCRIPT[scriptIndex]!
       const action = ASSISTED_ACTIONS.find((candidate) => candidate.id === entry.action)!
       const staging = stagingOf(action, entry.order.map((index) => [play.bodies[index]!.body, play.bodies[index]!.skeleton] as const))
       if (!staging.staged) {
         staging.ask(() => undefined)
-        for (const other of play.bodies) {
-          other.pose.set(other.rest)
+        play.bodies.forEach((other, i) => {
+          other.pose.set(play.walkers[i]!.base)
           poseOther(other, 0)
-        }
+        })
         return
       }
-      play.staged = staging.staged
-      play.from = play.bodies.map((other) => other.place)
+      const staged = staging.staged
+      play.staged = staged
+      // where the bodies stand once out of the stance the last staging left them in
+      const standing = play.bodies.map((other, i) => {
+        const walker = play.walkers[i]!
+        const clip = walker.stance ? walker.clips.clip(walker.stance) : null
+        if (!clip) return other.place
+        const end = pure.steppingFrameAt(clip.plan, clip.plan.duration)
+        const yaw = other.place.yaw - end.yaw
+        return { x: other.place.x - end.x * Math.cos(yaw) - end.z * Math.sin(yaw), z: other.place.z + end.x * Math.sin(yaw) - end.z * Math.cos(yaw), yaw }
+      })
+      play.to = pairPlacesOf(standing, staged, entry.order, play.home)
+      // out of the stance, the steps to the places and into this staging's stance, their clips asked for now (solved a few samples a frame); the staging plays once the bodies are there
+      entry.order.forEach((index, role) => {
+        const walker = play.walkers[index]!
+        const other = play.bodies[index]!
+        walker.queue = walker.stance ? [{ id: walker.stance, backward: true }] : []
+        for (const id of pairStepsOf(standing[index]!, play.to[index]!)) {
+          walker.clips.want(id)
+          walker.queue.push({ id, backward: false })
+        }
+        const stance = stanceStepsOf(other.skeleton, other.rest, staged.compiled[role]!)
+        if (stance) {
+          const id: StepPlanId = `stance:${scriptIndex}`
+          walker.clips.want(id, stance)
+          walker.queue.push({ id, backward: false })
+        }
+      })
       play.timeline = newTimeline()
-      play.timeline.arrivedAt = clock
       play.index++
     }
     const staged = play.staged!
     const entry = PAIR_SCRIPT[(play.index - 1) % PAIR_SCRIPT.length]!
     play.at = playPhaseOf(play.timeline, clock, staged.interaction.duration)
+    if (play.at.phase === 'approach') {
+      const walking = play.bodies.map((_, i) => walkPair(play, i, dt)).some(Boolean)
+      if (walking) return
+      play.timeline.arrivedAt = clock
+      play.from = play.bodies.map((other) => other.place)
+      play.at = playPhaseOf(play.timeline, clock, staged.interaction.duration)
+    }
     if (play.at.phase === 'done') return
-    // settling in, the bodies slide from where the last staging left them to where this one places them
-    const settle = play.at.phase === 'in' ? play.at.weight : 1
+    /*
+     * The track comes in over the pose the body stands in (its stance), and the place with it: the pelvis the track moves is where the stance's steps took it, so the place goes to the
+     * staging's as the track's pelvis comes in (the two add up to where it stands), and back as it goes out; what is left of the way to the places goes with them (under 2 cm a body).
+     */
     entry.order.forEach((index, role) => {
       const other = play.bodies[index]!
-      const to = pairPlaceOf(play, staged.participants[role]!.placement)
+      const base = play.walkers[index]!.base
+      const to = play.to[index]!
       const from = play.from[index]!
-      other.place = { x: from.x + (to.x - from.x) * settle, z: from.z + (to.z - from.z) * settle, yaw: from.yaw + yawDelta(from.yaw, to.yaw) * settle }
+      const w = play.at.weight
+      other.place = { x: from.x + (to.x - from.x) * w, z: from.z + (to.z - from.z) * w, yaw: from.yaw + yawDelta(from.yaw, to.yaw) * w }
       const lids = pure.samplePose(staged.compiled[role]!, play.at.local, other.pose)
-      for (let k = 0; k < other.pose.length; k++) other.pose[k] = other.rest[k]! + (other.pose[k]! - other.rest[k]!) * play.at.weight
-      poseOther(other, lids * play.at.weight)
+      for (let k = 0; k < other.pose.length; k++) other.pose[k] = base[k]! + (other.pose[k]! - base[k]!) * w
+      poseOther(other, lids * w)
     })
   }
 
@@ -1250,6 +1358,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // the step clips of the bodies about, a few samples a frame
     let budget = CLIP_SAMPLES_A_FRAME
     for (const other of others) while (budget > 0 && other.npc?.clips.work()) budget--
+    for (const walker of pair?.walkers ?? []) while (budget > 0 && walker.clips.work()) budget--
     if (running) stepAction(running, dt)
     // every body not in an action starts the frame at rest, then the track it plays (a blow taken or answered) over it, then its own layers
     for (const other of others) {
@@ -1257,7 +1366,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       other.pose.set(other.rest)
       other.lids = 0
     }
-    if (pair) stepPair(pair)
+    if (pair) stepPair(pair, dt)
     stepReactions(dt)
     for (const other of others) {
       if (other === running?.other) continue
@@ -1353,6 +1462,16 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       npc.casting = { temperament, style: style ?? npc.casting.style }
       queue.push(() => prewarmOf(others.find((other) => other.npc === npc)!))
       return true
+    },
+    get pair() {
+      if (!pair) return null
+      return {
+        entry: pair.index,
+        action: pair.index > 0 ? PAIR_SCRIPT[(pair.index - 1) % PAIR_SCRIPT.length]!.action : null,
+        phase: pair.at.phase,
+        steps: pair.steps,
+        bodies: pair.bodies.map((other) => ({ id: other.body.id, place: other.place, pose: other.pose, skeleton: other.skeleton })),
+      }
     },
     get prewarmed() {
       return { asked: prewarmKeys.size, cached: [...prewarmKeys].filter((key) => stagedCache.has(key)).length }
