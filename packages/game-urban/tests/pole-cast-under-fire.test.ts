@@ -312,3 +312,26 @@ describe('bursts low on the mast, then a rocket: the bars it bares keep lumps of
     }
   })
 })
+
+describe('a burst at the foot of the pole, a charge, then another: the lumps left on the bars are large and small', () => {
+  // the room's run (30 rifle rounds from 1 m at the foot, a C4 there, 20 s, another C4). A blow cracks two blocks it knocks out next to each other on one bar apart only
+  // where it drives them apart with more than the fracture energy of the face they share (fib MC2010 5.1.5.2): far from it neighbours go alike and stay one lump, next to
+  // it each block is a lump; the old world drew every gripped block as a lump of its own, all one block long, small plates of one size
+  it.each(CONCRETE_POLES.map((spec) => [spec.id, spec] as const))('%s: some lumps run several blocks along their bar, others are one block', (_id, spec) => {
+    const { world, events, settle } = standUp(spec)
+    for (let i = 0; i < 30; i++) world.shoot([0.04 * ((i % 5) - 2), 0.3 + 0.01 * (i % 3), -1], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })
+    settle(1)
+    world.explode([0, 0.3, -0.25], C4.energy, C4.radius, 'test')
+    settle(20)
+    world.explode([0, 0.3, -0.25], C4.energy, C4.radius, 'test')
+    settle(3)
+    const last = new Map<string, Extract<DestructionEvent, { type: 'expose' }>>()
+    for (const e of events) if (e.type === 'expose') last.set(e.part, e)
+    // a lump's length along its bar (the mast's axis, the part's y)
+    const lengths = [...last.values()].flatMap((e) => (e.lumps ?? []).map((l) => l.size[1]))
+    expect(lengths.length, 'no lump is left on the bars').toBeGreaterThan(0)
+    const block = Math.min(...lengths)
+    expect(block, 'a block next to the blows is a lump of its own').toBeLessThan(0.05)
+    expect(Math.max(...lengths), 'no lump is longer than one block: every lump is a plate of the same size').toBeGreaterThan(2 * block)
+  })
+})

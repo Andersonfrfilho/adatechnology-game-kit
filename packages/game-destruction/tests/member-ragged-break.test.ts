@@ -114,8 +114,9 @@ describe('a cast member cut through breaks along a ragged face', () => {
           // a bar drawn through the lump: some point of a drawn bar inside its box (the part is not turned: its axes are the world's)
           const on = drawn.some(([a, b]) => Array.from({ length: 21 }, (_, n) => [0, 1, 2].map((k) => a[k]! + ((b[k]! - a[k]!) * n) / 20)).some(inside))
           expect(on, `seed ${seed}: a lump at ${lump.center.map((v) => v.toFixed(3))} is on no bar`).toBe(true)
-          // and it is no bigger than the block it was
-          expect(Math.max(...lump.size)).toBeLessThanOrEqual(block + 1e-6)
+          // and it is no wider than the block it was; along its bar, the blocks the crack left on it side by side are one piece (`clingingPiece`): as long as they are
+          expect(Math.max(lump.size[0], lump.size[2])).toBeLessThanOrEqual(block + 1e-6)
+          expect(lump.size[1]).toBeLessThanOrEqual(block * held.length + 1e-6)
         }
       }
     })

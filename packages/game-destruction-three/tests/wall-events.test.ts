@@ -274,18 +274,26 @@ describe('exposed rebar', () => {
     const lumps = [{ center: [0, 0.7, 0] as [number, number, number], size: [0.046, 0.096, 0.046] as [number, number, number], rotation: [0, 0, 0, 1] as [number, number, number, number] }]
     world.emit({ type: 'expose', object: 'o1', part: 'wall', bars, lumps })
     renderer.update(0.016)
-    const drawn: THREE.InstancedMesh[] = []
-    scene.traverse((c) => { if (c instanceof THREE.InstancedMesh && c.name === 'rebar-lumps') drawn.push(c) })
+    const drawn: THREE.Mesh[] = []
+    scene.traverse((c) => { if (c instanceof THREE.Mesh && c.name === 'rebar-lumps') drawn.push(c) })
     expect(drawn).toHaveLength(1)
-    const m = new THREE.Matrix4()
-    drawn[0]!.getMatrixAt(0, m)
-    m.premultiply(drawn[0]!.matrixWorld)
-    const position = new THREE.Vector3(), quaternion = new THREE.Quaternion(), scale = new THREE.Vector3()
-    m.decompose(position, quaternion, scale)
-    expect(position.toArray().map((v) => +v.toFixed(6))).toEqual([0, 0.7, 0])
-    expect(scale.toArray().map((v) => +v.toFixed(6))).toEqual([0.046, 0.096, 0.046])
+    // a broken piece within the box of its blocks, round its middle (`lumpFaces`)
+    drawn[0]!.updateWorldMatrix(true, false)
+    const box = new THREE.Box3().setFromObject(drawn[0]!)
+    for (const [k, mid, size] of [[0, 0, 0.046], [1, 0.7, 0.096], [2, 0, 0.046]] as const) {
+      expect(box.min.getComponent(k)).toBeGreaterThanOrEqual(mid - size / 2 - 1e-6)
+      expect(box.max.getComponent(k)).toBeLessThanOrEqual(mid + size / 2 + 1e-6)
+      expect(box.min.getComponent(k)).toBeLessThan(mid)
+      expect(box.max.getComponent(k)).toBeGreaterThan(mid)
+    }
     // in the colour of the wall's concrete, not the steel's
     expect((drawn[0]!.material as THREE.MeshLambertMaterial).color.getHex()).not.toBe(0x74665c)
+    // the broken solid on the bar, in the lump's own frame (it is not turned): what comes down must be this piece, not another shape (CLAUDE.md §17)
+    const vertices = (g: THREE.BufferGeometry, m: THREE.Matrix4): string[] => {
+      const pos = g.getAttribute('position')
+      return Array.from({ length: pos.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(m).toArray().map((x) => (Math.abs(x) < 5e-5 ? 0 : x).toFixed(4)).join(',')).sort()
+    }
+    const held = vertices(drawn[0]!.geometry, drawn[0]!.matrixWorld.clone().premultiply(new THREE.Matrix4().makeTranslation(-lumps[0]!.center[0], -lumps[0]!.center[1], -lumps[0]!.center[2])))
     world.emit({ type: 'expose', object: 'o1', part: 'wall', bars: [] })
     for (let t = 0; t < 30; t += 1 / 60) renderer.update(1 / 60)
     const left: THREE.Object3D[] = []
@@ -295,6 +303,8 @@ describe('exposed rebar', () => {
     scene.traverse((c) => { if (c instanceof THREE.Mesh && c.name === 'fragment' && kitOriginOf(c)?.id === 'concrete') fallen.push(c) })
     expect(fallen).toHaveLength(1)
     expect(fallen[0]!.position.y).toBeLessThan(0.1)
+    // the same faces it had on the bar, in its own frame (scaled as the fragment is): one solid, built once (`lumpFaces`), on the bar and on the ground
+    expect(vertices(fallen[0]!.geometry, new THREE.Matrix4().makeScale(...fallen[0]!.scale.toArray()))).toEqual(held)
   })
 
   it('the bars of a part that comes down with its piece go with it', () => {
