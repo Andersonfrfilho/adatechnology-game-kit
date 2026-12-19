@@ -28,9 +28,11 @@ describe('mannequin area: no body enters another over any sequence', () => {
   room.openArea(MANNEQUIN_AREA_ID)
   for (let i = 0; i < 4; i++) room.update(1 / 60)
 
-  const sweep = (sequenceId: string, body: (typeof MANNEQUIN_ROW)[number]['id']): THREE.Box3[] => {
+  const sweep = async (sequenceId: string, body: (typeof MANNEQUIN_ROW)[number]['id']): Promise<THREE.Box3[]> => {
     module.setBody(body)
     module.select(sequenceId)
+    // a ground clip's keys are solved off the frame: the bodies play it once they are back
+    await module.ready()
     const bodies = [module.stage!, ...module.row]
     const swept = bodies.map(() => new THREE.Box3().makeEmpty())
     const box = new THREE.Box3()
@@ -47,20 +49,21 @@ describe('mannequin area: no body enters another over any sequence', () => {
 
   // one test per sequence: the whole row is skinned at every sample, twice, and a synchronous test of all of them (63-65 s on CI after the groin's chains and thigh contact,
   // groin.ts, 2026-12-15) held the worker past vitest's 60 s RPC timeout ("Timeout calling onTaskUpdate", an unhandled error that fails the run with every test green)
-  it.each(module.sequenceIds.map((id) => [id] as const))('the stage body never meets a row body, whichever body is on the stage: %s', (id) => {
+  it.each(module.sequenceIds.map((id) => [id] as const))('the stage body never meets a row body, whichever body is on the stage: %s', async (id) => {
     const meetings: string[] = []
     for (const body of [MANNEQUIN_ROW[0]!.id, 'average_m' as const]) {
-      const [stage, ...row] = sweep(id, body)
+      const [stage, ...row] = await sweep(id, body)
       row.forEach((rowBox, i) => {
         if (rowBox.intersectsBox(stage!)) meetings.push(`${id} / stage ${body} meets row ${MANNEQUIN_ROW[i]!.id}`)
       })
     }
     expect(meetings).toEqual([])
-  })
+    // a ground clip's keys for the whole row are awaited now (a belly crawl: 15 to 20 s a body in Node), so the time counts
+  }, 600_000)
 
-  it.each(module.sequenceIds.map((id) => [id] as const))('no row body meets another: %s', (id) => {
+  it.each(module.sequenceIds.map((id) => [id] as const))('no row body meets another: %s', async (id) => {
     const meetings: string[] = []
-    const [, ...row] = sweep(id, 'average_m')
+    const [, ...row] = await sweep(id, 'average_m')
     for (let i = 0; i < row.length; i++) for (let j = i + 1; j < row.length; j++) if (row[i]!.intersectsBox(row[j]!)) meetings.push(`${id}: ${MANNEQUIN_ROW[i]!.id} meets ${MANNEQUIN_ROW[j]!.id}`)
     expect(meetings).toEqual([])
   })

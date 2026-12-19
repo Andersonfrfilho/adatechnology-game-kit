@@ -44,8 +44,8 @@ export type StrikeComboOption = {
   readonly steps: ReadonlyArray<{ readonly clip: string; readonly hand?: 'left' | 'right' }>
   readonly reset: number
 }
-export type { RoomAvatar, RoomAvatarState, RoomFirstPersonState, RoomReachView, CameraMode, KickLeg, PunchHand, ThirdPersonOptions } from './avatar'
-import type { CameraMode, KickLeg, PunchHand, RoomAvatar, RoomAvatarState, ThirdPersonOptions } from './avatar'
+export type { RoomAvatar, RoomBodyHit, RoomAvatarGaits, RoomAvatarState, RoomFirstPersonState, RoomReachView, CameraMode, KickLeg, PunchHand, ThirdPersonOptions } from './avatar'
+import type { CameraMode, KickLeg, PunchHand, RoomAvatar, RoomAvatarState, RoomBodyHit, ThirdPersonOptions } from './avatar'
 import type { TestTable, TestTableOptions } from './test-table'
 
 export type ThreeNamespace = typeof THREE_NS
@@ -765,6 +765,15 @@ export interface TestRoom {
    */
   setAvatar(avatar: RoomAvatar | null): void
   readonly avatar: RoomAvatar | null
+  /**
+   * A blow landed on the player's body (a module's body striking it): in the first person the view jolts along it (the head snapped `PLAYER_JOLT` degrees by its strength, back in a quarter of a
+   * second), the edge of the screen flashes, the body plays its hit reaction (`RoomAvatar.hitBy`, in both views), and it is counted (`playerHits`) and logged.
+   */
+  strikePlayer(hit: RoomBodyHit): void
+  /** The blows the player's body took (`strikePlayer`), the last one, and the jolt of the view now (degrees). */
+  readonly playerHits: { readonly count: number; readonly last: RoomBodyHit | null; readonly jolt: number }
+  /** Adds a line to the key help (F1 or ?) for what a page adds to the room's keys (its digits, its buttons): answers the function that takes it off. */
+  addKeyHelp(text: string): () => void
   /** Crouch and knocked-down state a player module drives (merged over what is set; the room fills the rest). `armed` forces the armed arms (`null`: follow the tool in hand again). */
   setAvatarState(state: { crouch?: boolean; down?: boolean; armed?: boolean | null }): void
   /** What the first-person arms were last given: the stance, how far the trigger finger is curled (0 extended to 1 pulled) and the targets. Read it on each shot to see the finger. */
@@ -779,6 +788,10 @@ export interface TestRoom {
   body(): BodyVitalsState
   /** `first` (the camera is the eye) or `third` (over the shoulder). V toggles it when a body is set. Logged as a `camera` action. */
   setCameraMode(mode: CameraMode): void
+  /** Changes the over-the-shoulder view from now on (`TestRoomOptions.thirdPerson`): a page that keeps the camera's height when the body crouches sets `crouchUp` to `up`. */
+  setThirdPerson(options: ThirdPersonOptions): void
+  /** The over-the-shoulder view as it is now (`setThirdPerson`). */
+  readonly thirdPerson: Readonly<Required<ThirdPersonOptions>>
   readonly cameraMode: CameraMode
   /** Room counters and the active module's metrics, read now. */
   /**

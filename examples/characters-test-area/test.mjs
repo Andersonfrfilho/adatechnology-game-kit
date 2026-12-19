@@ -131,3 +131,11 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_MANNEQUIN_FACE) await impor
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ANATOMY) await import('./anatomy-levels.mjs')
 // the body groups of the mannequin area (heights, ages, fat, muscle): front and side prints of each group's row, walking and bent to the toes
 if (!process.env.SKIP_VARIACOES) await import('./variacoes.mjs')
+// the mannequin as the player's body (play mode): the strikes, the pair and the bodies standing about, in shots/play
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_PLAY) await import('./play.mjs')
+// the mannequin as the room's body from the start: the room's punch and kick through it, first and third person, in shots/default-body
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_DEFAULT_BODY) await import('./default-body.mjs')
+// the player body's jump, landing, head pitch and the first-person look down, in shots/play
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_BODY_VIEWS) await import('./body-views.mjs')
+// the player body's sideways gaits (side step, side run, diagonal, backwards), in shots/side
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_SIDE) await import('./side.mjs')

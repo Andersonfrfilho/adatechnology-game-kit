@@ -1,0 +1,32 @@
+{
+  "prints": [
+    {
+      "file": "side-step-open.png",
+      "note": "side step to the left, feet apart (the lead foot landed), seen from the front (side side_step 1.00, walk)"
+    },
+    {
+      "file": "side-step-closed.png",
+      "note": "side step to the left, feet together (the trail foot closed), seen from the front (side side_step 1.00, walk)"
+    },
+    {
+      "file": "side-step-side-view.png",
+      "note": "side step to the left, seen from the body right side, feet apart (side side_step 1.00, walk)"
+    },
+    {
+      "file": "side-run-flight.png",
+      "note": "side run (Shift + A) in flight, both feet off the ground, seen from the front (side side_run 1.00, run)"
+    },
+    {
+      "file": "diagonal.png",
+      "note": "forward and left (W + A): the gait and the side step blended, seen from the body right side (side side_step 0.68, walk)"
+    },
+    {
+      "file": "backward.png",
+      "note": "backward walk (S), seen from the body right side (side none, walk)"
+    },
+    {
+      "file": "first-person-sideways.png",
+      "note": "first person, moving left (A): the view as the body side steps"
+    }
+  ]
+}

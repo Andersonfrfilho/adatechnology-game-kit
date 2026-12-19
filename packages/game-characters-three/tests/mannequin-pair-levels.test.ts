@@ -46,10 +46,11 @@ describe('body level in the interactions category', () => {
   describe('every level reaches both bodies of the pair, set after picking the interaction', () => {
     let opened: ReturnType<typeof open>
     let first = 0
-    beforeAll(() => {
+    beforeAll(async () => {
       opened = open(suiteRoomPhysics())
       first = firstOf(opened.module)
       opened.module.selectInteraction('handshake', 'average_m', 'average_m')
+      await opened.module.ready()
     })
 
     it.each([...BODY_LEVELS.entries()].map(([index, level]) => [level.id, index, level] as const))('%s', async (_id, index, level) => {
@@ -86,9 +87,11 @@ describe('body level in the interactions category', () => {
     const { module, room } = open()
     room.bench()!.set('level', firstOf(module) + BODY_LEVELS.length - 1)
     module.selectInteraction('embrace', 'average_m', 'average_m')
+    await module.ready()
     await Promise.all(module.pair!.bodies.map((body) => body.levelReady()))
     expect(module.pair!.bodies.map((body) => body.level)).toEqual([BODY_LEVELS.at(-1)!.id, BODY_LEVELS.at(-1)!.id])
     module.selectInteraction('wave')
+    await module.ready()
     await Promise.all(module.pair!.bodies.map((body) => body.levelReady()))
     expect(module.pair!.bodies.map((body) => body.level)).toEqual([BODY_LEVELS.at(-1)!.id, BODY_LEVELS.at(-1)!.id])
     room.update(1 / 60)

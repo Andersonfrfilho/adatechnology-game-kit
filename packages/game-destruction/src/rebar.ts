@@ -161,6 +161,75 @@ export const clipBarsToVolume = (bars: readonly Bar[], center: Vec3, size: Vec3)
   return out
 }
 
+/** The axis a bar runs most along (0, 1 or 2). */
+export const barAxis = ([a, b]: readonly [Vec3, Vec3]): number => [0, 1, 2].reduce((best, k) => (Math.abs(b[k]! - a[k]!) > Math.abs(b[best]! - a[best]!) ? k : best), 0)
+
+/**
+ * The pieces `bars` with every stretch of steel in them once: pieces of one bar that overlap (the same bar clipped to a knocked-out block and to the opening round it,
+ * or to two boxes that share it) are one piece from the lowest end to the highest. Two cylinders drawn over the same stretch of bar are faces in the same place
+ * (CLAUDE.md §13). A piece that runs along no one axis (a tube's hoop chord) is kept once. Pieces keep the order of the first of them.
+ */
+export const mergeBars = (bars: readonly Bar[]): Bar[] => {
+  const lines = new Map<string, { axis: number; lo: number; hi: number; from: Vec3; bar: Bar; alone: boolean }[]>()
+  const order: Array<{ key: string } | { bar: Bar }> = []
+  const seen = new Set<string>()
+  const r = (x: number) => Math.round(x * 1e6)
+  for (const [a, b] of bars) {
+    const moving = [0, 1, 2].filter((k) => Math.abs(a[k]! - b[k]!) > 1e-9)
+    if (moving.length !== 1) {
+      const key = [...a, ...b].map(r).join(',')
+      const back = [...b, ...a].map(r).join(',')
+      if (seen.has(key) || seen.has(back)) continue
+      seen.add(key)
+      order.push({ bar: [a, b] })
+      continue
+    }
+    const axis = moving[0]!
+    const key = `${axis}|${[0, 1, 2].filter((k) => k !== axis).map((k) => r(a[k]!)).join(',')}`
+    const lo = Math.min(a[axis]!, b[axis]!), hi = Math.max(a[axis]!, b[axis]!)
+    let line = lines.get(key)
+    if (!line) {
+      line = []
+      lines.set(key, line)
+      order.push({ key })
+    }
+    line.push({ axis, lo, hi, from: a, bar: [a, b], alone: true })
+  }
+  const out: Bar[] = []
+  for (const entry of order) {
+    if ('bar' in entry) {
+      out.push(entry.bar)
+      continue
+    }
+    const pieces = lines.get(entry.key)!.sort((p, q) => p.lo - q.lo)
+    let run = { ...pieces[0]! }
+    // a piece that overlaps none is given back as it came (its ends in its own order: a torn bar's stub starts where the bar was torn)
+    const flush = () => {
+      if (run.alone) {
+        out.push(run.bar)
+        return
+      }
+      const p: Vec3 = [run.from[0], run.from[1], run.from[2]], q: Vec3 = [run.from[0], run.from[1], run.from[2]]
+      p[run.axis] = run.lo
+      q[run.axis] = run.hi
+      out.push([p, q])
+    }
+    for (const piece of pieces.slice(1)) {
+      // overlapping: one stretch of steel; only touching end to end, two pieces (their caps face each other)
+      if (piece.lo < run.hi - 1e-6) {
+        run.hi = Math.max(run.hi, piece.hi)
+        run.alone = false
+      }
+      else {
+        flush()
+        run = { ...piece }
+      }
+    }
+    flush()
+  }
+  return out
+}
+
 /** The part of each bar that lies inside a box of `size` centred on `center` (part axes), in the plane of axes `u` and `v`; bars that miss it are dropped. */
 export const clipBarsToBox = (bars: readonly Bar[], u: number, v: number, center: Vec3, size: Vec3): Bar[] => {
   const out: Bar[] = []

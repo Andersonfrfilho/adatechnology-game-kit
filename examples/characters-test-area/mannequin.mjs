@@ -54,7 +54,7 @@ const frame = async (target, span, fov, direction = [0, 0, 1]) => {
 }
 /** @param {string | null} id the sequence to select first, or null to keep the selected one @param {number} seconds */
 const seek = async (id, seconds) => {
-  await run(([s, t]) => { const m = /** @type {any} */ (window).__mannequin; if (s) m.select(s); m.seek(t) }, [id, seconds])
+  await run(async ([s, t]) => { const m = /** @type {any} */ (window).__mannequin; if (s) m.select(s); await m.ready(); m.seek(t) }, [id, seconds])
   await tab.waitForTimeout(500)
 }
 /** @param {string} file */
@@ -68,7 +68,7 @@ const stageZ = () => run(() => /** @type {any} */ (window).__mannequin.stageZ)
 const where = (joint) => run((id) => { const n = /** @type {any} */ (window).__mannequin.stage.nodes.get(id); const p = n.getWorldPosition(new n.position.constructor()); return [p.x, p.y, p.z] }, joint)
 /** A strip: `FRAMES` clips of the middle of the frame side by side (at the given phases of the sequence, by default evenly), one PNG. @param {string} file @param {string} id @param {number} clipMetres @param {number} span @param {number[]} [phases] @param {(() => Promise<void>) | null} [follow] */
 const strip = async (file, id, clipMetres, span, phases = Array.from({ length: FRAMES }, (_, k) => k / FRAMES), follow = null) => {
-  const duration = await run((s) => { const m = /** @type {any} */ (window).__mannequin; m.select(s); return m.durationOf(s) }, id)
+  const duration = await run(async (s) => { const m = /** @type {any} */ (window).__mannequin; m.select(s); await m.ready(); return m.durationOf(s) }, id)
   const clipWidth = Math.round((WIDTH * clipMetres) / ((span * 16) / 9))
   const clip = { x: Math.round((WIDTH - clipWidth) / 2), y: 0, width: clipWidth, height: HEIGHT }
   const tiles = []

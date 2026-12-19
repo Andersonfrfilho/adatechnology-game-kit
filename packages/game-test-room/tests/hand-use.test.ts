@@ -114,6 +114,29 @@ describe('melee families in the room', () => {
     expect(played).toEqual(['punch_right', 'shove_two_hands', 'front_kick'])
   })
 
+  it('a body that draws its own arms in the view hides the page first-person arms and they play no blow; the arms come back with a body without', () => {
+    const played: string[] = []
+    const arms = { root: new THREE.Group(), update: () => undefined, dispose: () => undefined, play: (clip: string) => played.push(clip) > 0 }
+    const room = makeRoom({ firstPersonArms: arms })
+    expect(arms.root.visible).toBe(true)
+    const own = { root: new THREE.Group(), update: () => undefined, hand: () => new THREE.Object3D(), strike: () => 0.2, ownArms: true }
+    room.setAvatar(own)
+    expect(arms.root.visible).toBe(false)
+    room.setTool('fists')
+    run(room, 0.6)
+    room.use()
+    run(room, 0.8)
+    room.kick()
+    run(room, 0.8)
+    expect(played).toEqual([])
+    expect(arms.root.visible).toBe(false)
+    room.setAvatar({ root: new THREE.Group(), update: () => undefined, hand: () => new THREE.Object3D(), strike: () => 0.2 })
+    expect(arms.root.visible).toBe(true)
+    room.use()
+    run(room, 0.8)
+    expect(played).toEqual(['punch_right'])
+  })
+
   it('cuts then thrusts with a knife, swings a bat with its own swing, an axe as the shovel and chops with a machete', () => {
     expect(struckBy('knife', 3)).toEqual(['knife_slash', 'knife_stab', 'knife_slash'])
     expect(struckBy('baseball_bat', 1)).toEqual(['bat_swing'])

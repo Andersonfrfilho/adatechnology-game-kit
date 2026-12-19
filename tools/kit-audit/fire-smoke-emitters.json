@@ -30,6 +30,13 @@
       "what": "Legenda de texto do boneco anatômico (rótulo sob cada corpo da fila e a legenda da sequência), não fogo nem fumaça"
     },
     {
+      "file": "packages/game-characters-three/src/test-area/mannequin-play.ts",
+      "emitter": "three:Sprite",
+      "count": 1,
+      "class": "other",
+      "what": "Marcador de texto do modo de jogo do boneco (quem age e as teclas sobre o corpo), não fogo nem fumaça"
+    },
+    {
       "file": "packages/game-characters-three/src/rich/best-builder.ts",
       "emitter": "three:Sprite",
       "count": 1,

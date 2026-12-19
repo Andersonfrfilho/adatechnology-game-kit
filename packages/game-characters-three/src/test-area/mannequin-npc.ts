@@ -1,0 +1,408 @@
+import { skeleton as pure } from '@adatechnology/game-characters'
+
+import { yawDelta } from './mannequin-play-logic'
+
+/**
+ * The bodies that stand about in the play mode of the mannequin area, as people: where they look (the head first, the body after), what they do when the player strikes at them
+ * and what they do once it landed. Plain numbers and the skeleton's own data, no drawing: `mannequin-play.ts` plays it.
+ */
+
+const DEG = Math.PI / 180
+
+// ---- who they are -------------------------------------------------------------------------------------------------------------------------------------------------------
+
+/**
+ * What a body does when it is struck at (declared: the owner's cast):
+ * - `fighter`: trained; puts its guard up when the player near it fights (a blow thrown, the guard held after), dodges or blocks the blow and counters;
+ * - `defensive`: blocks when it has the guard up, then steps back;
+ * - `untrained`: takes the blow, puts a hand where it hurts, backs away and stays wary.
+ */
+export type Temperament = 'fighter' | 'defensive' | 'untrained'
+/** How a fighter answers first: by taking the head off the line or by covering it. */
+export type Style = 'dodge' | 'block'
+/** `lead`: the side of the lead fist and foot in its guard (`L` orthodox, the default; `R` southpaw, the guard's mirror: `fightGuardOf`). */
+export type Casting = { readonly temperament: Temperament; readonly style: Style; readonly lead?: 'L' | 'R' }
+
+/** The cast of the bodies the area stands about, by grid id; any other body is cast from a hash of its id (`castingOf`), the same each time. */
+const CAST: Readonly<Record<string, Casting>> = {
+  average_f: { temperament: 'fighter', style: 'dodge' },
+  child: { temperament: 'untrained', style: 'block' },
+  elder_m: { temperament: 'defensive', style: 'block' },
+  tall_m: { temperament: 'fighter', style: 'block' },
+  strong_m: { temperament: 'fighter', style: 'block' },
+}
+const TEMPERAMENTS: readonly Temperament[] = ['fighter', 'defensive', 'untrained']
+
+/** A 32-bit FNV-1a hash of `text` (the seed of a body that is not in the cast). */
+const hashOf = (text: string): number => {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)
+  return h >>> 0
+}
+
+export const castingOf = (id: string, seed = 0): Casting => {
+  const known = CAST[id]
+  if (known) return known
+  const h = hashOf(`${id}:${seed}`)
+  return { temperament: TEMPERAMENTS[h % TEMPERAMENTS.length]!, style: (h >>> 8) % 2 === 0 ? 'dodge' : 'block' }
+}
+
+/** The skill a temperament fights at (`duel-timing.json` has a reaction time for each). */
+export const skillOf = (temperament: Temperament): pure.SkillLevel => (temperament === 'fighter' ? 'trained' : 'untrained')
+
+// ---- the look ---------------------------------------------------------------------------------------------------------------------------------------------------------
+
+/** The head leads: it reaches a new look in about this long (seconds to 95 % of the way; a head saccade of 60 degrees takes 0.2 to 0.4 s at 200 to 400 degrees a second). */
+export const GAZE_SETTLE = 0.3
+/** What the trunk helps the neck and the head with when the look is past their range: this share of the trunk's own range. */
+export const TRUNK_HELP = 0.4
+/** The body turns when the look is past the neck, the head and the trunk's help, and stops when the head is back within this of the front (degrees). */
+export const TURN_LEFTOVER = 30
+/** The turns the body makes (degrees, a step-turn each): the least that brings the head back within `TURN_LEFTOVER`, then the larger; a bigger look is turns one after the other. */
+export const TURN_ANGLES: readonly number[] = [45, 90]
+/** A body sees what is within this angle of where its head points (radians, +-60 degrees: the central field of the eyes with the eyes' own turn). */
+export const VIEW_CONE = 60 * DEG
+
+/** The state of a look, degrees from the body's front: yaw to the left, pitch down, and their speeds. */
+export type GazeState = { yaw: number; pitch: number; yawSpeed: number; pitchSpeed: number }
+export const newGaze = (): GazeState => ({ yaw: 0, pitch: 0, yawSpeed: 0, pitchSpeed: 0 })
+
+/** A critically damped step of `value` toward `target`: the head reaches 95 % of the way in `GAZE_SETTLE`. */
+const damped = (value: number, speed: number, target: number, dt: number): [number, number] => {
+  const omega = 4.74 / GAZE_SETTLE
+  const x = value - target
+  const e = Math.exp(-omega * dt)
+  const carry = speed + omega * x
+  return [target + (x + carry * dt) * e, (speed - omega * carry * dt) * e]
+}
+
+export const stepGaze = (gaze: GazeState, want: { readonly yaw: number; readonly pitch: number }, dt: number): void => {
+  ;[gaze.yaw, gaze.yawSpeed] = damped(gaze.yaw, gaze.yawSpeed, want.yaw, dt)
+  ;[gaze.pitch, gaze.pitchSpeed] = damped(gaze.pitch, gaze.pitchSpeed, want.pitch, dt)
+}
+
+/** How far the look goes before the body has to turn: the neck's and the head's range and what the trunk helps with, to each side (degrees, read from the skeleton's joints). */
+export const lookLimitsOf = (range: pure.GazeRange): { readonly left: number; readonly right: number } => ({
+  left: range.yaw.left + TRUNK_HELP * range.trunk.left,
+  right: range.yaw.right + TRUNK_HELP * range.trunk.right,
+})
+
+/** The look wanted for a target `yaw` degrees to the left of the body's front and `pitch` degrees below: as far as the limits let the head go. */
+export const lookWanted = (range: pure.GazeRange, yaw: number, pitch: number): { readonly yaw: number; readonly pitch: number; readonly trunk: number } => {
+  const limits = lookLimitsOf(range)
+  const clamped = Math.max(-limits.right, Math.min(limits.left, yaw))
+  const own = clamped >= 0 ? range.yaw.left : range.yaw.right
+  const past = Math.max(0, Math.abs(clamped) - own)
+  return { yaw: clamped, pitch: Math.max(-range.pitch.up, Math.min(range.pitch.down, pitch)), trunk: Math.sign(clamped) * past }
+}
+
+/**
+ * The turn of the body a look asks for (degrees, positive to the left): none while the target is within the look's limits; past them, the one of `TURN_ANGLES` that brings the head
+ * nearest to `TURN_LEFTOVER` of the front, to the side of the target. A body that is `catching` up (it turned and the head is still off the front) goes on turning while a turn brings the
+ * head nearer to its leftover than it is, and stops when none does: the head is then within `TURN_LEFTOVER` and half the smallest turn of the front.
+ */
+export const turnFor = (range: pure.GazeRange, yaw: number, catching = false): number => {
+  const limits = lookLimitsOf(range)
+  if (!catching && yaw <= limits.left && yaw >= -limits.right) return 0
+  const need = Math.abs(yaw) - TURN_LEFTOVER
+  if (need < TURN_ANGLES[0]! / 2) return 0
+  let angle = TURN_ANGLES[0]!
+  for (const candidate of TURN_ANGLES) if (Math.abs(candidate - need) < Math.abs(angle - need)) angle = candidate
+  return Math.sign(yaw) * angle
+}
+
+/** The bearing of a point from a body at (x, z), as the room's yaw (0 looks +z, positive toward +x). */
+export const bearingTo = (from: { readonly x: number; readonly z: number }, to: { readonly x: number; readonly z: number }): number => Math.atan2(to.x - from.x, to.z - from.z)
+
+/** Whether a body whose head points along `headYaw` sees a thing at `bearing` (both the room's yaw, radians). */
+export const sees = (headYaw: number, bearing: number): boolean => Math.abs(yawDelta(headYaw, bearing)) <= VIEW_CONE
+
+// ---- the answer to a blow -------------------------------------------------------------------------------------------------------------------------------------------
+
+/**
+ * A body with its hands down needs this much longer to answer with a block or a dodge than the data says (seconds; declared: `duel-timing.json` times the defence from the guard,
+ * and the hands going up from the sides to the guard overlap the reaction time but not all of it).
+ */
+export const UNARMED_EXTRA = 0.15
+/** The guard comes up in this long when the body expects a blow (seconds to 95 %, declared: a hand covers 0.3 m in a quarter of a second). */
+export const GUARD_UP = 0.25
+/** A body expects a blow, and holds its guard up, when the player is within this of it (metres), seen, and in guard (a blow thrown or the guard held after it): walking up to it is no blow. */
+export const GUARD_DISTANCE: Readonly<Record<Temperament, number>> = { fighter: 2.2, defensive: 1.6, untrained: 0 }
+
+export type Defence = 'dodge' | 'block' | 'receive'
+export type BlowNews = {
+  readonly attack: string
+  /** Seconds from the set-up of the blow (the first thing the defender sees) to its contact. */
+  readonly toContact: number
+  /** The guard is up already. */
+  readonly armed: boolean
+  /** The blow is seen: the head points within `VIEW_CONE` of the player. */
+  readonly sees: boolean
+  /** The blow reaches the body: it is within the strike's reach (and the margin). */
+  readonly inReach: boolean
+}
+
+/**
+ * What the body answers a blow with. It answers only a blow it sees, that reaches it, and that is slower than its reaction time (`duelReactionOf` for its skill: 0.15 s
+ * trained, 0.22 s untrained); then the defence it can have in place before the contact (reaction, the hands going up when the guard is not up, the move: `duelMoveOf`, 0.2 s the block
+ * and 0.32 s the dodge): a fighter by its style first, the other when only that one is in time; a defensive body blocks; an untrained one takes it.
+ */
+export const defenceOf = (casting: Casting, news: BlowNews): Defence => {
+  if (!news.sees || !news.inReach) return 'receive'
+  const skill = skillOf(casting.temperament)
+  const reaction = pure.interaction.duelReactionOf(skill)
+  if (reaction >= news.toContact) return 'receive'
+  const spent = reaction + (news.armed ? 0 : UNARMED_EXTRA)
+  const fits = (defence: 'block' | 'dodge'): boolean => spent + pure.interaction.duelMoveOf(defence) <= news.toContact
+  if (casting.temperament === 'untrained') return 'receive'
+  if (casting.temperament === 'defensive') return fits('block') ? 'block' : 'receive'
+  const order: ('block' | 'dodge')[] = casting.style === 'dodge' ? ['dodge', 'block'] : ['block', 'dodge']
+  return order.find(fits) ?? 'receive'
+}
+
+/** The strike a fighter counters with, by how it answered. */
+export const counterOf = (defence: Defence): string => (defence === 'dodge' ? 'punch_right' : 'jab')
+
+// ---- where it hurts -----------------------------------------------------------------------------------------------------------------------------------------------------
+
+/** Where a blow landed on the body, as a point carried by a joint: the hand goes there. */
+export type HurtPlace = { readonly joint: string; readonly at: readonly [number, number, number]; readonly side: 'L' | 'R' }
+
+/**
+ * The place on the body's own skin a blow to `target` hurts, from its measures: the cheek under the eye for the face, the jaw's side for the hook (the hand on the side of the
+ * jaw's far from the fist: the left), under the lip for the chin, the breastbone for the chest. Offsets are from the carrying joint's reference position, which the joint's frame follows.
+ */
+export const hurtPlaceOf = (skeleton: pure.Skeleton, target: pure.interaction.StrikeTarget): HurtPlace => {
+  const ref = (id: string): [number, number, number] => {
+    const j = skeleton.index.get(id)!
+    return [skeleton.reference[j * 3]!, skeleton.reference[j * 3 + 1]!, skeleton.reference[j * 3 + 2]!]
+  }
+  const head = ref('head')
+  const eyeL = ref('eyeL')
+  const eyeR = ref('eyeR')
+  const eye: [number, number, number] = [(eyeL[0] + eyeR[0]) / 2, (eyeL[1] + eyeR[1]) / 2, (eyeL[2] + eyeR[2]) / 2]
+  // the face's front is a little ahead of the eyes: the palm lies on it, half a thumb's thickness out
+  const front = eye[2] + 0.02
+  const offset = (p: [number, number, number], joint: [number, number, number]): [number, number, number] => [p[0] - joint[0], p[1] - joint[1], p[2] - joint[2]]
+  if (target === 'chest') {
+    const thoracic = ref('thoracic')
+    return { joint: 'thoracic', at: offset([0, skeleton.measures.suprasternaleHeight - 0.1, thoracic[2] + 0.1], thoracic), side: 'R' }
+  }
+  if (target === 'jaw') return { joint: 'head', at: offset([skeleton.measures.headBreadth / 2 - 0.01, eye[1] - 0.09, front - 0.03], head), side: 'L' }
+  if (target === 'chin') return { joint: 'head', at: offset([0, eye[1] - 0.12, front - 0.01], head), side: 'R' }
+  return { joint: 'head', at: offset([0, eye[1] - 0.05, front], head), side: 'R' }
+}
+
+/** The pose slots of the arm of `side` that reach for a place on the body: the clavicle, the shoulder, the elbow, the forearm and the wrist. */
+export const ARM_SLOTS = (side: 'L' | 'R'): string[] => [`clavicle${side}.elevation`, `clavicle${side}.protraction`, `shoulder${side}.flexion`, `shoulder${side}.abduction`, `shoulder${side}.internalRotation`, `elbow${side}.flexion`, `forearm${side}.pronation`, `wrist${side}.flexion`, `wrist${side}.radialDeviation`]
+
+/** The angles of the flinch of a blow taken (degrees, declared: the trunk folds around it, the neck drops and the shoulders come up); scaled by how far into it the body is. */
+export const FLINCH: Readonly<Record<string, number>> = { 'lumbar.flexion': 12, 'thoracic.flexion': 9, 'neck.flexion': 8, 'clavicleL.elevation': 8, 'clavicleR.elevation': 8 }
+
+/** How the hurt hand rises and falls with the seconds from the contact: up over `HAND_UP` from `HAND_AT`, held to `HAND_HELD`, down over `HAND_DOWN`. */
+export const HAND_AT = 0.12
+export const HAND_UP = 0.3
+export const HAND_HELD = 2.4
+export const HAND_DOWN = 0.7
+/** The body backs away this long after the contact (seconds), by one or two steps by how hard it was hit (a hit this hard or harder, 2). */
+export const BACK_AT = 0.8
+export const BACK_STEP = 0.3
+/** How long a body stays wary after (seconds), its guard half up. */
+export const WARY_FOR = 4
+
+const smooth = (x: number): number => {
+  const c = Math.min(1, Math.max(0, x))
+  return c * c * (3 - 2 * c)
+}
+
+/** How much of the hurt (the hand on the place, the flinch) shows `t` seconds after the contact: 0 to 1. */
+export const hurtWeightOf = (t: number): number => smooth((t - HAND_AT) / HAND_UP) * (1 - smooth((t - HAND_HELD) / HAND_DOWN))
+
+/**
+ * Looking back over the shoulder while stepping back (owner, 2026-12-18): a body that walks backwards turns its head toward where it is going for part of the time, step by step, and looks at
+ * what it is walking away from in between. Measured on the 100STYLE Dataset (Ian Mason, CC BY 4.0, "The 100STYLE Dataset - Ian Mason": ONE actor, the Neutral style; the other nine looked back
+ * 0 to 0.84 of the time, the median over the styles 0.00, since some walk backwards looking where they step from the start): in the Neutral backward walk the head is turned more than 30 degrees
+ * from the trunk 0.69 of the time at a median of 44.6 degrees (BW; BR 0.84 of the time). A backward step here is a swing of 0.3 to 0.4 s, so the look goes over the shoulder from `GLANCE_FROM`
+ * of each step to `GLANCE_TO` of it and comes back to the player in between, `GLANCE_YAW` degrees to the shoulder on the side away from the player. The head takes 0.3 s to settle (`GAZE_SETTLE`), so
+ * a glance that lasts 0.85 of each step has the head more than 30 degrees off the front about 0.6 of the time, which is what the data has.
+ */
+export const GLANCE_YAW = 44
+export const GLANCE_FROM = 0
+export const GLANCE_TO = 0.85
+/** Whether a body stepping back by `plan` looks over its shoulder `t` seconds into it: inside the glance window of one of its steps. */
+export const glancingAt = (plan: pure.Stepping, t: number): boolean =>
+  plan.moves.some((move) => {
+    const u = (t - move.from) / (move.to - move.from)
+    return u >= GLANCE_FROM && u <= GLANCE_TO
+  })
+
+// ---- the steps ---------------------------------------------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The plans of the steps a body makes, by name: the cache key of the clip solved for a body. `turn:<degrees>` turns by two steps, `back:<count>` backs away by `BACK_STEP` steps,
+ * `step:<centimetres>` goes that far straight ahead (negative: back) in the fewest steps of at most `BACK_STEP`; `stance:<key>` is a plan given with it (the feet to a stance).
+ */
+export type StepPlanId = `turn:${number}` | `back:${number}` | `step:${number}` | `stance:${string}`
+export const planOf = (id: StepPlanId, skeleton: pure.Skeleton): pure.Stepping => {
+  const hip = Math.abs(skeleton.reference[skeleton.index.get('ankleL')! * 3]!)
+  const [kind, value] = id.split(':') as ['turn' | 'back' | 'step' | 'stance', string]
+  if (kind === 'stance') throw new Error(`the steps of ${id} are given with it (StepClips.want)`)
+  if (kind === 'turn') return pure.stepTurnOf(Number(value) * DEG, hip)
+  if (kind === 'back') return pure.stepBackOf(Number(value), BACK_STEP)
+  const metres = Number(value) / 100
+  const count = Math.max(1, Math.ceil(Math.abs(metres) / BACK_STEP - 1e-9))
+  return pure.stepBackOf(count, -metres / count)
+}
+
+/** A step clip of a body: the plan, its legs compiled, and the slots they write. */
+export type StepClip = { readonly plan: pure.Stepping; readonly compiled: pure.CompiledSequence }
+
+/**
+ * The step clips of a body, solved a sample at a time (`work()` a few times a frame: a sample is a millisecond or two once the solver is warm): `want(id)` asks for one, `clip(id)` has
+ * it when it is done. Plans that are asked for are solved in the order they were asked.
+ */
+export type StepClips = {
+  /** Asks for the clip `id`: of its plan by name (`planOf`), or of `plan` when one is given (a plan that is not a name: `id` is then only its key). */
+  want(id: StepPlanId, plan?: pure.Stepping): void
+  clip(id: StepPlanId): StepClip | null
+  /** Solves the next sample of the plan being solved (starting the next plan asked for when none is); answers whether it did any work. */
+  work(): boolean
+}
+
+export const createStepClips = (skeleton: pure.Skeleton): StepClips => {
+  const done = new Map<StepPlanId, StepClip>()
+  const queue: { readonly id: StepPlanId; readonly plan: pure.Stepping | undefined }[] = []
+  let job: { readonly id: StepPlanId; readonly plan: pure.Stepping; readonly solver: pure.SteppingSolver; readonly keys: pure.SequenceKey[]; next: number } | null = null
+  return {
+    want(id, plan) {
+      if (!done.has(id) && !queue.some((entry) => entry.id === id) && job?.id !== id) queue.push({ id, plan })
+    },
+    clip: (id) => done.get(id) ?? null,
+    work() {
+      if (!job) {
+        const next = queue.shift()
+        if (!next) return false
+        const plan = next.plan ?? planOf(next.id, skeleton)
+        job = { id: next.id, plan, solver: pure.steppingSolverOf(skeleton, plan), keys: [], next: 0 }
+      }
+      job.keys.push(job.solver.solve(job.next++))
+      if (job.next > job.solver.samples) {
+        const sequence: pure.DemoSequence = { id: job.id, name: { en: job.id, 'pt-BR': job.id }, duration: job.plan.duration, keys: job.keys, continuous: true, loop: false }
+        done.set(job.id, { plan: job.plan, compiled: pure.compileSequence(skeleton, sequence) })
+        job = null
+      }
+      return true
+    },
+  }
+}
+
+/** The world position of the point `at` (an offset in the joint's own frame, aligned with the world in the reference pose) carried by joint `j` of a posed skeleton, into `out`. */
+export const carriedPoint = (posed: pure.PosedSkeleton, j: number, at: readonly [number, number, number], out: Float64Array): void => {
+  const q = posed.orientation
+  const qx = q[j * 4]!, qy = q[j * 4 + 1]!, qz = q[j * 4 + 2]!, qw = q[j * 4 + 3]!
+  const [x, y, z] = at
+  const tx = 2 * (qy * z - qz * y)
+  const ty = 2 * (qz * x - qx * z)
+  const tz = 2 * (qx * y - qy * x)
+  out[0] = posed.position[j * 3]! + x + qw * tx + qy * tz - qz * ty
+  out[1] = posed.position[j * 3 + 1]! + y + qw * ty + qz * tx - qx * tz
+  out[2] = posed.position[j * 3 + 2]! + z + qw * tz + qx * ty - qy * tx
+}
+
+/** The level of the guard a wary body keeps (a share of the guard clip). */
+export const WARY_LEVEL = 0.4
+
+/** Lays the flinch of a blow taken (`FLINCH`) over `pose`, `weight` of it (`hurtWeightOf`). */
+export const layFlinch = (skeleton: pure.Skeleton, pose: Float64Array, weight: number): void => {
+  if (weight <= 0) return
+  for (const [name, value] of Object.entries(FLINCH)) {
+    const [joint, axis] = name.split('.') as [string, string]
+    const slot = pure.poseSlot(skeleton, joint, axis)
+    if (slot >= 0) pose[slot] = pose[slot]! + value * weight
+  }
+}
+
+/** The hand of a body hurt on the place it was hit, any body's (the ones standing about and the player's): `reach` and how far the hand is from the place after it. */
+export type HurtHand = {
+  /**
+   * Takes the arm of the side of `place` in `pose` (the body as it is drawn, `posed` its posed skeleton, filled here) to the place carried by its joint, eased in by `w`; `rest` is what the arm
+   * is held near. Answers the distance of the hand from the place (metres).
+   */
+  reach(pose: Float64Array, posed: pure.PosedSkeleton, rest: Float64Array, place: HurtPlace, w: number): number
+  /** Forgets the last solve (a new blow). */
+  reset(): void
+}
+
+export const createHurtHand = (skeleton: pure.Skeleton): HurtHand => {
+  const solvers: { L?: pure.interaction.ReachSolver; R?: pure.interaction.ReachSolver } = {}
+  const target = new Float64Array(3)
+  const hand = new Float64Array(3)
+  const weight = Float64Array.of(1)
+  let solved: Float64Array | null = null
+  return {
+    reset: () => void (solved = null),
+    reach(pose, posed, rest, place, w) {
+      let solver = solvers[place.side]
+      if (!solver) {
+        const palm = skeleton.index.get(`middleMCP${place.side}`)!
+        solver = pure.interaction.createReachSolver(skeleton, ARM_SLOTS(place.side), [{ joint: `wrist${place.side}`, at: [skeleton.reference[palm * 3]!, skeleton.reference[palm * 3 + 1]!, skeleton.reference[palm * 3 + 2]!] }])
+        solvers[place.side] = solver
+      }
+      pure.poseSkeleton(skeleton, pose, posed)
+      carriedPoint(posed, skeleton.index.get(place.joint)!, place.at, target)
+      const slots = Array.from(solver.slots)
+      const before = slots.map((slot) => pose[slot]!)
+      // warm start: the arm where the last solve left it
+      if (solved) slots.forEach((slot, i) => (pose[slot] = solved![i]!))
+      solver.solve(pose, target, weight, rest, undefined, 14)
+      solved = Float64Array.from(slots.map((slot) => pose[slot]!))
+      solver.pointsOf(pose, hand)
+      const error = Math.hypot(hand[0]! - target[0]!, hand[1]! - target[1]!, hand[2]! - target[2]!)
+      slots.forEach((slot, i) => (pose[slot] = before[i]! + (pose[slot]! - before[i]!) * w))
+      return error
+    },
+  }
+}
+
+// ---- the blows a body throws first ---------------------------------------------------------------------------------------------------------------------------------------
+
+/** A fighter strikes first at a player in guard near it after this many seconds of it, drawn for each body and each blow (`leadWaitOf`; declared: the owner's 1.5 to 3 s). */
+export const LEAD_WAIT = { min: 1.5, max: 3 } as const
+/** The wait before the `n`th blow body `id` throws first: within `LEAD_WAIT`, the same every time for the same body and count (a hash, no random). */
+export const leadWaitOf = (id: string, n: number): number => LEAD_WAIT.min + (LEAD_WAIT.max - LEAD_WAIT.min) * (hashOf(`${id}:lead:${n}`) / 0x100000000)
+/** The blows a fighter throws first: the jab when the player is within its reach, the cross (the rear hand, the farther one) when only that reaches. */
+export const LEAD_STRIKES: readonly string[] = ['jab', 'punch_right']
+/** A fighter strikes first at a player within its strike's reach and this much more (metres): one step in, never more (it does not chase). */
+export const STEP_IN = 0.3
+/** A defensive body blocking with the player within its arm's reach this long (seconds) is cornered: it strikes (a jab) to get out. */
+export const CORNERED_FOR = 2
+/**
+ * The fist follows the face it is thrown at until this long before the contact, then goes where the face was (seconds; declared: a correction guided by the eyes takes 0.1 to 0.15 s): a player
+ * who moves out in the last of it is missed.
+ */
+export const AIM_COMMIT = 0.15
+
+// ---- the fighting distance ---------------------------------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The fighting distance a fighter keeps (owner, 2026-12-19: "a distância de luta"): the punching range is where its jab lands at full extension (the arm straight from the shoulder as the
+ * clip turns it at the contact, `FistOf.arm`, to the face where the duel's staging lands the fist), read off the two bodies as they stand. Boxers throw the jab from about 1.2 arm lengths
+ * between the toes and the target down to about 0.45 (Hristovski R, Davids K, Araujo D, Button C. How boxers decide to punch a target: emergent behaviour in nonlinear dynamical movement
+ * systems. J Sports Sci Med 2006;5(CSSI):60-73, PMC3863932: the jab first appears at a scaled distance of 1.2 and is gone by 0.45; hooks come in at 0.9, uppercuts at 0.8 and 0.65): the
+ * full-extension range here is the long end of that, and a player who comes inside `CROWDED` of it is too close for the long punches: a fighter steps back to it (declared: the owner's
+ * 70 %, the middle of the scaled band where the jab gives way to the hooks).
+ */
+export const CROWDED = 0.7
+/** The lengths a fighter steps back by to keep its range (centimetres, the step clips it has solved): the nearest to what it needs, at most a step (`BACK_STEP`). */
+export const RANGE_STEPS: readonly number[] = [10, 20, 30]
+/**
+ * The step back a fighter takes standing `distance` from the player whose punching range is `range` (metres): none outside `CROWDED` of the range, else the step of `RANGE_STEPS` nearest
+ * to what brings it back to the range (`step:-<cm>`, straight back along its front).
+ */
+export const rangeStepOf = (distance: number, range: number): StepPlanId | null => {
+  if (!(range > 0) || distance >= CROWDED * range) return null
+  const need = (range - distance) * 100
+  let best = RANGE_STEPS[0]!
+  for (const cm of RANGE_STEPS) if (Math.abs(cm - need) < Math.abs(best - need)) best = cm
+  return `step:${-best}`
+}

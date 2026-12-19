@@ -701,6 +701,10 @@ export interface Hole {
   diameter: number
   /** The projectile went through. */
   through: boolean
+  /** m: the diameter of the round that made it, when a round did (the hole of a brittle part is wider than the round). */
+  caliber?: number
+  /** m: how deep the round went into the part there: the path it crossed when it went through, else as far as the world let it in (its penetration). */
+  penetration?: number
   /** An opening made on purpose (`DestructionWorld.vent`: a valve, a tap), not damage: `seal` closes it. */
   vent?: boolean
 }
@@ -958,6 +962,16 @@ interface EventBase {
   blow?: DamageType
 }
 
+/**
+ * The faces of a lump of concrete a bar grips (`expose` lumps) that are the member's own, as cast, in the lump's frame (round its `center`, turned by its `rotation`):
+ * `sides`, the sides of its box that lie on a plane face of the member (a pillar's, a wall's: unit axes of the frame), and `tube`, the round faces of a hollow member it
+ * lies across (a spun pole): a point on the tube's axis, the way the axis runs, and the radii of its inner and outer faces as drawn.
+ */
+export interface LumpCast {
+  readonly sides?: readonly Vec3[]
+  readonly tube?: { readonly axis: Vec3; readonly way: Vec3; readonly inner: number; readonly outer: number }
+}
+
 /** Points in events are in world space. */
 export type DestructionEvent =
   | (EventBase & { type: 'damage'; part: string; amount: number; hp: number; damageType: DamageType })
@@ -1045,9 +1059,11 @@ export type DestructionEvent =
   | (EventBase & { type: 'reveal'; part: string; host: string })
   /**
    * Rebar of a reinforced part is bare: segments in world space. Empty `bars` means the cage is gone. `lumps`: blocks of the part's concrete that broke out of it but
-   * still grip a bar (`center` in world space, `size` in the part's axes, turned by `rotation`): drawn on the bars, they go where the cage goes.
+   * still grip a bar (`center` in world space, `size` in the part's axes, turned by `rotation`): drawn on the bars, they go where the cage goes. `block` is the part's block
+   * the lump is known by (its broken faces are drawn the same from one `expose` to the next) and `bar` the piece of bar it grips, end to end, in world space. `cast`: the
+   * faces of the lump that are the member's own, as cast (`LumpCast`); the rest of it is cracks.
    */
-  | (EventBase & { type: 'expose'; part: string; bars: readonly [Vec3, Vec3][]; lumps?: readonly { center: Vec3; size: Vec3; rotation: Quat }[] })
+  | (EventBase & { type: 'expose'; part: string; bars: readonly [Vec3, Vec3][]; lumps?: readonly { center: Vec3; size: Vec3; rotation: Quat; block?: number; bar?: readonly [Vec3, Vec3]; cast?: LumpCast }[] })
   /** A living body changed: a wound, a broken or severed limb, a destroyed segment, a split torso, limp, crawl, stun or death. `below` lists the parts that fall with a severed one. */
   | (EventBase & {
       type: 'body'

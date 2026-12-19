@@ -77,9 +77,11 @@ try {
       const clip = { x: Math.round((WIDTH - clipWidth) / 2), y: 0, width: clipWidth, height: HEIGHT }
       const tiles = []
       for (const walking of [false, true]) {
-        await run(([walk, phase, motion]) => {
+        await run(async ([walk, phase, motion]) => {
           const m = /** @type {any} */ (window).__mannequin
           m.select(motion)
+          // a ground clip's keys are solved off the frame: the bodies play it once they are back
+          await m.ready()
           // selecting a sequence rebuilds the stage body, visible: hidden again, so only the framed row body is drawn
           m.setStageVisible(false)
           m.setRowPlays(walk)

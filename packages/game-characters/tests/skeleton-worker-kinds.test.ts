@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+
+import { WORKER_KIND_DEFAULTS, WORKER_KIND_ID } from '@adatechnology/game-contracts'
+import { checkTaskKind, firstDifference } from '@adatechnology/game-workers'
+import { nodeSpawn } from '@adatechnology/game-workers/node'
+
+import { skeleton as pure } from '../src/index'
+
+const measuresOf = (stature: number, sex: 'male' | 'female', age: number, build = 1): pure.BodyMeasures => pure.bodyMeasuresOf({ stature, sex, age, build, muscularity: 'medium' })
+const MAN = measuresOf(1.75, 'male', 30)
+const WOMAN = measuresOf(1.62, 'female', 30, 1.2)
+const OLD = measuresOf(1.7, 'male', 70)
+const JAB: pure.InteractionRef = { kind: 'duel', attack: 'jab', defence: 'receive', skill: 'trained', stance: 'relaxed' }
+const WORKER = new URL('./fixtures/skeleton-worker.mjs', import.meta.url)
+
+describe('the skeleton’s solves in a worker (CLAUDE.md §14)', () => {
+  it('solves a ground clip in a worker_threads worker to the same bytes as on the main thread', async () => {
+    const samples: pure.GroundKeysJob[] = [
+      { measures: MAN, clip: 'crouch_half' },
+      { measures: WOMAN, clip: 'squat_full' },
+      { measures: OLD, clip: 'crouch_half' },
+    ]
+    const report = await checkTaskKind(pure.groundKeysKind, samples, [nodeSpawn(WORKER)])
+    expect(report.problems).toEqual([])
+  }, 180000)
+
+  it('stages an interaction in a worker_threads worker to the same bytes as on the main thread', async () => {
+    const samples: pure.StageInteractionJob[] = [
+      { interaction: { kind: 'catalogue', id: 'handshake' }, measures: [MAN, WOMAN], distance: 0.8 },
+      // the distance read in the kernel: the mean of what two strikes ask for these bodies
+      { interaction: { kind: 'catalogue', id: 'handshake' }, measures: [WOMAN, MAN], distance: { meanOf: [JAB, { ...JAB, attack: 'hook' }], measures: [MAN, WOMAN] } },
+      { interaction: { kind: 'duel', attack: 'jab', defence: 'receive', skill: pure.DEFAULT_SKILL, stance: 'relaxed' }, measures: [WOMAN, MAN], distance: 0.8 },
+    ]
+    const report = await checkTaskKind(pure.stageInteractionKind, samples, [nodeSpawn(WORKER)])
+    expect(report.problems).toEqual([])
+  }, 180000)
+
+  it('gives a body the same ground clip seeded from the kernel as solved on its own skeleton', () => {
+    for (const clip of ['crouch_half', 'squat_full', 'get_up']) {
+      const seeded = pure.buildSkeleton(WOMAN)
+      expect(pure.ground.groundKeysReady(seeded, clip)).toBe(false)
+      pure.ground.seedGroundKeys(seeded, clip, structuredClone(pure.solveGroundKeys({ measures: WOMAN, clip })).keys)
+      expect(pure.ground.groundKeysReady(seeded, clip)).toBe(true)
+      const direct = pure.ground.groundAnimationsOf(pure.buildSkeleton(WOMAN)).find((animation) => animation.id === clip)!
+      const read = pure.ground.groundAnimationsOf(seeded).find((animation) => animation.id === clip)!
+      expect(firstDifference(read.keys, direct.keys)).toBeNull()
+      expect(read.duration).toBe(direct.duration)
+      expect(firstDifference(pure.compileSequence(seeded, read), pure.compileSequence(pure.buildSkeleton(WOMAN), direct))).toBeNull()
+    }
+  }, 60000)
+
+  it('makes from the kernel’s keys the same staging stageInteraction gives: placements, openings, keys and compiled sequences', () => {
+    const cases: { job: pure.StageInteractionJob; interaction: pure.interaction.BodyInteraction }[] = [
+      { job: { interaction: { kind: 'catalogue', id: 'wave' }, measures: [MAN, OLD] }, interaction: pure.interaction.WAVE },
+      { job: { interaction: { kind: 'duel', attack: 'hook', defence: 'block', skill: pure.DEFAULT_SKILL, stance: 'relaxed' }, measures: [MAN, WOMAN], distance: 0.75 }, interaction: pure.interaction.duelInteraction('hook', 'block', pure.DEFAULT_SKILL, 'relaxed') },
+    ]
+    for (const { job, interaction } of cases) {
+      const solved = structuredClone(pure.solveStagedKeys(job))
+      const made = pure.interaction.stagedInteractionOf(interaction, job.measures.map(pure.buildSkeleton), solved)
+      const direct = pure.interaction.stageInteraction(interaction, job.measures.map(pure.buildSkeleton), typeof job.distance === 'number' ? job.distance : undefined)
+      expect(made.distance).toBe(direct.distance)
+      expect(made.participants.map((p) => p.placement)).toEqual(direct.participants.map((p) => p.placement))
+      made.participants.forEach((p, i) => expect(firstDifference(p.opening, direct.participants[i]!.opening)).toBeNull())
+      expect(firstDifference(made.animations.map((a) => a.keys), direct.animations.map((a) => a.keys))).toBeNull()
+      made.compiled.forEach((c, i) => expect(firstDifference({ times: c.times, poses: c.poses, lids: c.lids, through: c.through }, { times: direct.compiled[i]!.times, poses: direct.compiled[i]!.poses, lids: direct.compiled[i]!.lids, through: direct.compiled[i]!.through })).toBeNull())
+    }
+  }, 60000)
+
+  it('reads a mean distance as the mean of what each interaction declares for these bodies, summed in order', () => {
+    const refs: pure.InteractionRef[] = [JAB, { ...JAB, attack: 'hook' }, { ...JAB, attack: 'uppercut' }]
+    const skeletons = [MAN, OLD].map(pure.buildSkeleton)
+    const asked = refs.map((ref) => pure.interaction.interactionDistance(pure.interactionOfRef(ref), skeletons))
+    expect(pure.meanDistanceOf({ meanOf: refs, measures: [MAN, OLD] })).toBe(asked.reduce((sum, d) => sum + d, 0) / asked.length)
+    expect(pure.solveStagedKeys({ interaction: { kind: 'catalogue', id: 'conversation' }, measures: [MAN, OLD], distance: { meanOf: refs, measures: [MAN, OLD] } }).distance).toBe(pure.meanDistanceOf({ meanOf: refs, measures: [MAN, OLD] }))
+  }, 60000)
+
+  it('are kinds of the build lane that keep waiting, with the schedule of the kit', () => {
+    expect(pure.groundKeysKind).toMatchObject({ id: WORKER_KIND_ID.CHARACTER_GROUND_KEYS, ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_GROUND_KEYS], lane: 'build', late: 'keep-waiting' })
+    expect(pure.stageInteractionKind).toMatchObject({ id: WORKER_KIND_ID.CHARACTER_STAGE_INTERACTION, ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_STAGE_INTERACTION], lane: 'build', late: 'keep-waiting' })
+  })
+})

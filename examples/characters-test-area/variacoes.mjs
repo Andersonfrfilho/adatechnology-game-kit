@@ -53,7 +53,7 @@ try {
     const spacing = 1.1
     const span = Math.max(3.4, ((count * spacing + 0.6) * 9) / 16)
     for (const [animation, share] of POSES) {
-      await run(([a, s]) => { const m = /** @type {any} */ (window).__mannequin; m.select(a); m.setStageVisible(false); m.seek(m.durationOf(a) * s) }, [animation, share])
+      await run(async ([a, s]) => { const m = /** @type {any} */ (window).__mannequin; m.select(a); await m.ready(); m.setStageVisible(false); m.seek(m.durationOf(a) * s) }, [animation, share])
       for (const [view, yaw] of VIEWS) {
         await run(([y]) => { const m = /** @type {any} */ (window).__mannequin; m.turn(y) }, [yaw])
         const distance = span / 2 / Math.tan((FOV * Math.PI) / 360)
