@@ -1,7 +1,7 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
 import { createHeadHider } from '../player/head-hiding'
-import { FIGHT_MOVES, createFight } from './mannequin-fight'
+import { FIGHT_MOVES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import { createHurtHand, HAND_DOWN, HAND_HELD, hurtPlaceOf, hurtWeightOf, layFlinch } from './mannequin-npc'
 import type { Fight } from './mannequin-fight'
 import type { Mannequin } from '../mannequin'
@@ -183,8 +183,11 @@ export const aimWeightOf = (time: number, contact: number, end: number): number 
   return time <= contact ? smoothstep(clamp(time / contact)) : 1 - smoothstep(clamp((time - contact) / Math.max(1e-6, end - contact)))
 }
 
-/** A blow that landed on the body (`RoomBodyHit` of the room, restated): the way it went (world, unit), how hard (0 to 1) and where (`StrikeTarget`: the face, the jaw, the chin, the chest). */
-export type AvatarHit = { readonly direction: readonly [number, number, number]; readonly strength: number; readonly place?: string }
+/**
+ * A blow that landed on the body (`RoomBodyHit` of the room, restated): the way it went (world, unit), how hard (0 to 1), where (`StrikeTarget`: the face, the jaw, the chin, the chest; or a
+ * `BodyBlowPlace`: the stomach, the ribs of a side) and whether it folds the body (the stomach: the first-person view jolts down).
+ */
+export type AvatarHit = { readonly direction: readonly [number, number, number]; readonly strength: number; readonly place?: string; readonly fold?: boolean }
 
 /** The limb the room asks a blow with (`RoomAvatar.strike`). */
 export type StrikeLimb = { readonly leg?: 'left' | 'right'; readonly hand?: 'left' | 'right' }
@@ -257,7 +260,13 @@ export type MannequinAvatar = {
    * Answers true: this body has a guard.
    */
   guard(on: boolean): boolean
-  /** A blow landed on the body (`RoomAvatar.hitBy`): it flinches and puts a hand where it was hit, as the bodies standing about do (`FLINCH`, `createHurtHand`). */
+  /**
+   * The level of the guard (owner, 2026-12-19: "guarda baixa"): held while the view looks lower than `LOW_LOOK` degrees it drops to the trunk (`lowGuardPoseOf`: the elbows on the flanks, the
+   * forearms in front of the stomach), else it is the high guard; and how much of the low guard shows (0 to 1, eased over a block's move, `duelMoveOf`).
+   */
+  readonly guardLevel: pure.GuardLevel
+  readonly lowGuard: number
+  /** A blow landed on the body (`RoomAvatar.hitBy`): it flinches and puts a hand where it was hit, as the bodies standing about do (`FLINCH`, `createHurtHand`); a blow to the body folds it (`createBodyBlowLayer`). */
   hitBy(hit: AvatarHit): void
   /** The hurt playing: seconds since the blow and how much of it shows (0 to 1), or null. */
   readonly hurt: { readonly t: number; readonly weight: number; readonly place: string } | null
@@ -375,8 +384,24 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const fight = createFight({ skeleton, animationOf: options.animationOf, onContact: (id) => contactListener?.(id) })
   let heldYaw: number | null = null
   /** The blow taken last, while it shows: seconds since it, where it landed. */
-  let hurt: { t: number; readonly place: ReturnType<typeof hurtPlaceOf>; readonly target: string } | null = null
+  let hurt: { t: number; readonly place: ReturnType<typeof hurtPlaceOf>; readonly target: string; readonly body: pure.BodyBlowPlace | null } | null = null
   const hurtHand = createHurtHand(skeleton)
+  const bodyBlow = pure.createBodyBlowLayer(skeleton)
+  /** The low guard: its pose (solved once, from the first pose of the guard clip), the level the view asks for and how much of it shows. */
+  let lowPose: Float64Array | null = null
+  let guardLevel: pure.GuardLevel = 'high'
+  let lowGuard = 0
+  const legs = legSlotsOf(skeleton)
+  const lowPoseOf = (): Float64Array | null => {
+    if (lowPose) return lowPose
+    const animation = options.animationOf(GUARD_CLIP)
+    if (!animation || pure.ground.isGroundAnimation(animation)) return null
+    const guard = pure.createPose(skeleton)
+    pure.samplePose(pure.compileSequence(skeleton, animation), 0, guard)
+    lowPose = pure.createPose(skeleton)
+    pure.lowGuardPoseOf(skeleton, pure.interaction.bodyShellOf(skeleton), guard, lowPose)
+    return lowPose
+  }
   let aimSource: StrikeAimSource | null = null
   /** The aim of the strike playing (picked at its start), the strike it was picked for (`fight.started`), and the last weight and shortfall. */
   let aim: { readonly id: string; readonly hand: 'L' | 'R'; readonly knuckle: Float64Array; readonly point: StrikeAim } | null = null
@@ -649,6 +674,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const weight = fight.weight
         for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (fight.pose[k]! - pose[k]!) * weight * fight.mask[k]!
       }
+      // the guard held while the view looks down drops to the trunk (not while a strike plays: it is thrown from the guard and ends on it)
+      guardLevel = pure.guardLevelOf(((state.pitch ?? 0) * 180) / Math.PI)
+      const lowWanted = fight.guarding && fight.state === 'guard' && guardLevel === 'low' && choice.id !== 'prone' ? 1 : 0
+      lowGuard += (lowWanted - lowGuard) * (1 - Math.exp((-dt * 3) / pure.interaction.duelMoveOf('block')))
+      if (lowGuard > 0.001 && fight.weight > 0) {
+        const low = lowPoseOf()
+        const w = lowGuard * fight.weight
+        if (low) for (let k = 0; k < pose.length; k++) if (!legs[k]) pose[k] = pose[k]! + (low[k]! - pose[k]!) * w
+      }
       const fought = fight.weight > 0 && choice.id !== 'prone' ? fight.weight : 0
       const pitchWeight = choice.id === 'prone' || air?.committed ? 0 : 1 - Math.max(weightOfAction, fought)
       layPitch(dt, state.pitch ?? 0, pitchWeight)
@@ -656,7 +690,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (hurt) {
         hurt.t += dt
         const w = choice.id === 'prone' ? 0 : hurtWeightOf(hurt.t)
-        layFlinch(skeleton, pose, w)
+        if (hurt.body) bodyBlow.lay(pose, hurt.body, w)
+        else layFlinch(skeleton, pose, w)
         const hand = w * (1 - fought)
         if (hand > 0.001) hurtHand.reach(pose, posed, rest, hurt.place, hand)
         if (hurt.t >= HAND_HELD + HAND_DOWN) hurt = null
@@ -738,10 +773,22 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return true
     },
     hitBy(hit) {
-      const known = ['face', 'jaw', 'chin', 'chest'] as const
-      const place = known.find((entry) => entry === hit.place) ?? 'face'
-      hurt = { t: 0, place: hurtPlaceOf(skeleton, place), target: place }
+      const body = pure.bodyBlowOf(hit.place)
+      if (body) {
+        const place = pure.bodyBlowPlaceOf(body.target, body.side)
+        hurt = { t: 0, place: pure.bodyHurtPlaceOf(skeleton, place), target: place, body: place }
+      } else {
+        const known = ['face', 'jaw', 'chin', 'chest'] as const
+        const place = known.find((entry) => entry === hit.place) ?? 'face'
+        hurt = { t: 0, place: hurtPlaceOf(skeleton, place), target: place, body: null }
+      }
       hurtHand.reset()
+    },
+    get guardLevel() {
+      return guardLevel
+    },
+    get lowGuard() {
+      return lowGuard
     },
     get hurt() {
       return hurt ? { t: hurt.t, weight: hurtWeightOf(hurt.t), place: hurt.target } : null

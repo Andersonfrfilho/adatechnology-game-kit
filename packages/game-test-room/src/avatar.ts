@@ -115,12 +115,14 @@ export const isRoomBodySlot = (name: string): name is RoomBodySlot => ROOM_BODY_
 
 /**
  * A blow that landed on the player's body (`TestRoom.strikePlayer`): the way it went (world, a unit vector: from the striker's shoulder to its fist), how hard (0 a touch to 1 a full blow) and where
- * it landed (`face`, `jaw`, `chin`, `chest`...; left out, the face).
+ * it landed (`face`, `jaw`, `chin`, `chest`, `stomach`, `ribsL`, `ribsR`...; left out, the face). `fold`: the blow folds the body over it (one to the stomach): the head drops with the trunk instead
+ * of snapping along the blow, so the first-person view jolts down.
  */
 export interface RoomBodyHit {
   readonly direction: readonly [number, number, number]
   readonly strength: number
   readonly place?: string
+  readonly fold?: boolean
 }
 
 /** A body the room can show. The room puts `root` at the player's feet turned to where the player looks: the body's front is +z (as the catalogue items'), so `rotation.y` is the player's yaw plus pi. */

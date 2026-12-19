@@ -222,6 +222,26 @@ export const JOLT_RISE = 0.04
 export const BLOW_JOLT = { minDeg: 3, maxDeg: 6, seconds: 0.25 } as const
 
 /**
+ * The jolt of the view a blow on the player makes (`TestRoom.strikePlayer`), radians, for a player looking along `yaw`: the head snaps the way the blow went, seen from the view (across it the
+ * head turns, a blow going to the view's right turning it right, with a little roll; into the face the head goes back and the view up), `BLOW_JOLT` degrees by its strength. A blow that folds the
+ * body (`fold`: one to the stomach) takes the head down with the trunk: the view jolts down by as much.
+ */
+export const blowJoltOf = (hit: { readonly direction: readonly [number, number, number]; readonly strength: number; readonly fold?: boolean }, yaw: number): { readonly pitch: number; readonly yaw: number; readonly roll: number } => {
+  const strength = Math.min(1, Math.max(0, hit.strength))
+  const angle = ((BLOW_JOLT.minDeg + (BLOW_JOLT.maxDeg - BLOW_JOLT.minDeg) * strength) * Math.PI) / 180
+  if (hit.fold) return { pitch: -angle, yaw: 0, roll: 0 }
+  const [dx, , dz] = hit.direction
+  const across = dx * Math.cos(yaw) - dz * Math.sin(yaw)
+  const back = dx * Math.sin(yaw) + dz * Math.cos(yaw)
+  const length = Math.hypot(across, back)
+  const a = length > 1e-6 ? across / length : 0
+  const b = length > 1e-6 ? back / length : 1
+  // a blow across rolls the head a little with the turn; the whole snap is `angle`
+  const whole = Math.hypot(b, a, 0.4 * a)
+  return { pitch: (angle * b) / whole, yaw: (-angle * a) / whole, roll: (-0.4 * angle * a) / whole }
+}
+
+/**
  * First-person controller: WASD, Shift, Space, mouse look with pointer lock, and a drag-to-look fallback for pages where the lock is not
  * available (iframes, headless browsers, touch). In the fallback a press that does not move is a click (tool use), a drag looks around.
  */
