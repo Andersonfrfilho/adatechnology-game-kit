@@ -9,7 +9,7 @@ import type { AssistedAction } from './assisted'
 import { FIGHT_BLEND_IN, FIGHT_STRIKES, GUARD_CLIP, legSlotsOf } from './mannequin-fight'
 import type { Fight } from './mannequin-fight'
 import { createMannequinAvatar, naturalSpeedOf, PRONE_CLIP } from './mannequin-avatar'
-import type { MannequinAvatar } from './mannequin-avatar'
+import type { MannequinAvatar, StrikeAim } from './mannequin-avatar'
 import type { MannequinBody } from './mannequin-bodies'
 import {
   ARM_SLOTS,
@@ -658,6 +658,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     options.slot.set(made)
     previous?.dispose()
     made.onStrikeContact((id) => hit(id))
+    // every strike goes at the body in reach: its face (or its guard, when it blocks)
+    made.aimStrikes((id, hand) => strikeAimOf(id, hand))
     // every blow thrown, the key's or the room's own (its punch and its kick): the bodies in reach answer it
     made.onStrike((id, toContact) => struck(id, toContact))
     // the clips the body walks with, one per frame, before the bodies about are drawn: the first walk or crouch never waits for its clip
@@ -855,6 +857,67 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const bodies = [...others, ...(pair?.bodies ?? [])]
     const reach = (avatar.fight.reachOf(id) || 1) + HIT_REACH_EXTRA
     return bodies[facingIndexOf(playerPlace(), bodies.map((other) => other.place), reach, HIT_ANGLE)] ?? null
+  }
+  const shells = new Map<pure.Skeleton, pure.interaction.BodyShell>()
+  const shellOf = (skeleton: pure.Skeleton): pure.interaction.BodyShell => {
+    let shell = shells.get(skeleton)
+    if (!shell) shells.set(skeleton, (shell = pure.interaction.bodyShellOf(skeleton)))
+    return shell
+  }
+  const AIM = new Float64Array(6)
+  let shoulderVector: THREE_NS.Vector3 | null = null
+  /** A point of `other`'s frame (`AIM[0..2]`) carried to the world by its place, into `out`. */
+  const aimToWorld = (other: Other, out: Float64Array): void => {
+    const c = Math.cos(other.place.yaw)
+    const s = Math.sin(other.place.yaw)
+    out[0] = other.place.x + AIM[0]! * c + AIM[2]! * s
+    out[1] = AIM[1]!
+    out[2] = other.place.z - AIM[0]! * s + AIM[2]! * c
+  }
+  /**
+   * Where the knuckles of strike `id`, thrown with `hand`, go on the body in reach (`targetOf`), every frame until its end: the place the duel's staging lands it on the body as it stands now (the
+   * face's point of the strike, the jaw's side facing the fist for a hook, the trunk when the face is out of reach: `strikeLandingOf`); on a block, the guard it stops on (the glove or the forearm
+   * across from the fist: `strikeGuardPointOf`); on a dodge, where the face was when the strike started, which the head has left. Null with nobody in reach: the strike goes in the air.
+   */
+  const strikeAimOf = (id: string, hand: 'L' | 'R'): StrikeAim | null => {
+    const other = targetOf(id)
+    const kind = pure.interaction.strikeKindOf(id)
+    const me = avatar
+    if (!other || !kind || !me || other === running?.other) return null
+    const skin = pure.interaction.strikeSkinOf(me.skeleton)
+    // the guard across from the fist: the defender's hand on the fist's side as it faces the player (the attacker's right is met by the defender's left), the part the duel blocks it with
+    const guard = { hand: hand === 'R' ? 'left' : 'right', part: kind.block } as const
+    const shoulder = me.mannequin.nodes.get(`shoulder${hand}`)
+    let dodged: Float64Array | null = null
+    return (out) => {
+      if (!active || avatar !== me) return false
+      const defence = reactions.get(other)?.defence ?? null
+      if (defence === 'block' && shoulder) {
+        // the fist's shoulder, in the guarding body's frame
+        const at = shoulder.getWorldPosition((shoulderVector ??= new THREE.Vector3()))
+        const c = Math.cos(other.place.yaw)
+        const s = Math.sin(other.place.yaw)
+        const dx = at.x - other.place.x
+        const dz = at.z - other.place.z
+        pure.interaction.strikeGuardPointOf(other.skeleton, other.posed, guard, dx * c - dz * s, at.y, dx * s + dz * c, skin, AIM)
+        aimToWorld(other, out)
+        return true
+      }
+      if (defence === 'dodge' && dodged) {
+        out.set(dodged)
+        return true
+      }
+      // which side of the body faces the fist: the hand's own side (the player's x, outward: the right hand is at -x) seen from the body
+      const outward = hand === 'R' ? -1 : 1
+      const yaw = me.root.rotation.y
+      const wx = outward * Math.cos(yaw)
+      const wz = -outward * Math.sin(yaw)
+      const side = Math.sign(wx * Math.cos(other.place.yaw) - wz * Math.sin(other.place.yaw)) || 1
+      pure.interaction.strikeLandingOf(me.skeleton, shellOf(other.skeleton), other.posed, kind.target, side, skin, AIM)
+      aimToWorld(other, out)
+      if (defence === 'dodge') dodged = Float64Array.from(out)
+      return true
+    }
   }
   /** The staging of the strike `id` on `other`, from the cache; asked for off the frame when it is not there. */
   const stagingOfStrike = (id: string, other: Other): Staged | null => {

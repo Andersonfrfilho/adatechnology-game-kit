@@ -271,7 +271,7 @@ export const STRIKE_REACH_UP = 0.5
 /** Where on the head each target is (`headPoint`: share of the half height, share of the half breadth on the fist's side), declared from the face's landmarks: the mouth, the jaw's angle, the chin from below. */
 export const STRIKE_HEAD_TARGETS: Readonly<Record<StrikeContact['target'], readonly [number, number]>> = { face: [-0.3, 0], jaw: [-0.45, 0.7], chin: [-0.7, 0], chest: [-0.3, 0] }
 /** A target on the trunk sits on its front, the hook's on the fist's side (declared: the ribs under the arm). */
-const TRUNK_ACROSS: Readonly<Record<StrikeContact['target'], number>> = { face: 0, jaw: 0.75, chin: 0, chest: 0.5 }
+export const TRUNK_ACROSS: Readonly<Record<StrikeContact['target'], number>> = { face: 0, jaw: 0.75, chin: 0, chest: 0.5 }
 
 /**
  * The height a strike of `self` on `on` lands at on the trunk, reference metres, or null when it lands on the head: the face (the mouth's height on the head's ellipsoid) within
@@ -389,6 +389,48 @@ const standOff = (self: Participant, hand: HandSide, selfPosed: PosedSkeleton, o
   }
 }
 
+/** The knuckles' skin of a strike thrown by `self`: the radius its knuckle point keeps out of a partner with (`radiiOf`: half the hand's thickness), and the margin. */
+export const strikeSkinOf = (self: Skeleton): number => self.measures.sections.hand.thickness / 2 + STRIKE_SKIN
+
+/**
+ * Where the knuckles of a strike of `self` at `target` land on a partner (`on`, as it stands: `onPosed`), in the partner's frame: the head's point of the target (`STRIKE_HEAD_TARGETS`), or the
+ * trunk's front at the fist's height when the face is out of its reach (`strikeTrunkHeightOf`), `side` (+1 or -1) the side of the partner that faces the fist (a hook's jaw), moved out along the
+ * surface's normal by `skin`. `out[0..2]` the point, `out[3..5]` the outward normal.
+ */
+export function strikeLandingOf(self: Skeleton, on: BodyShell, onPosed: PosedSkeleton, target: StrikeContact['target'], side: number, skin: number, out: Float64Array): void {
+  const trunk = strikeTrunkHeightOf(self, on, target)
+  if (trunk === null) {
+    const [up, across] = STRIKE_HEAD_TARGETS[target]
+    headPoint(on, onPosed, up, side * across, out)
+  } else frontPoint(on, onPosed, trunk, side * TRUNK_ACROSS[target], out)
+  for (let c = 0; c < 3; c++) out[c] = out[c]! + out[3 + c]! * skin
+}
+
+/**
+ * Where the knuckles of a blocked strike stop on the partner's guard (`on`, as it stands: `onPosed`), in the partner's frame: the glove's middle, or the forearm's third nearest the wrist, of
+ * `guard.hand`, then out of it toward the fist's shoulder (`fromX`, `fromY`, `fromZ`, in the partner's frame) by the part's radius and `skin`. `out[0..2]` the point, `out[3..5]` the way out.
+ */
+export function strikeGuardPointOf(on: Skeleton, onPosed: PosedSkeleton, guard: { readonly hand: HandSide; readonly part: 'glove' | 'forearm' }, fromX: number, fromY: number, fromZ: number, skin: number, out: Float64Array): void {
+  const g = sideLetter(guard.hand)
+  const index = on.index
+  const [from, to] = guard.part === 'glove' ? [index.get(`wrist${g}`)!, index.get(`middleMCP${g}`)!] : [index.get(`elbow${g}`)!, index.get(`wrist${g}`)!]
+  // the glove's middle, or the forearm's third nearest the wrist, then out of it toward the fist's shoulder by the part's radius and the knuckles' skin
+  const share = guard.part === 'glove' ? 0.5 : 0.7
+  const p = onPosed.position
+  for (let c = 0; c < 3; c++) out[c] = p[from * 3 + c]! + share * (p[to * 3 + c]! - p[from * 3 + c]!)
+  let dx = fromX - out[0]!, dy = fromY - out[1]!, dz = fromZ - out[2]!
+  const l = Math.hypot(dx, dy, dz)
+  dx /= l; dy /= l; dz /= l
+  const s = on.measures.sections
+  const radius = guard.part === 'glove' ? s.hand.thickness / 2 : Math.min(s.forearm.mid.breadth, s.forearm.mid.depth) / 2
+  out[0] = out[0]! + dx * (radius + skin)
+  out[1] = out[1]! + dy * (radius + skin)
+  out[2] = out[2]! + dz * (radius + skin)
+  out[3] = dx
+  out[4] = dy
+  out[5] = dz
+}
+
 /**
  * The point (`out[o..o+2]`, in `self`'s frame) the knuckles of a strike go to, and the outward normal of what they land on (`out[o+3..o+5]`), read from `posed` (the partner
  * as it stands now) or, for a miss, from the partner's opening pose. The side of a hook's jaw (or ribs) is the side of the partner that faces the fist.
@@ -400,39 +442,16 @@ const strikeTarget = (contact: StrikeContact, all: readonly Participant[], posed
   const skin = self.radii[handPoint(contact.hand) + strikeLeadOf(contact)]! + STRIKE_SKIN
   if (contact.outcome === 'block') {
     const guard = contact.guard ?? { hand: contact.hand === 'right' ? 'left' : 'right', part: 'glove' as const }
-    const g = sideLetter(guard.hand)
-    const index = on.skeleton.index
-    const [from, to] = guard.part === 'glove' ? [index.get(`wrist${g}`)!, index.get(`middleMCP${g}`)!] : [index.get(`elbow${g}`)!, index.get(`wrist${g}`)!]
-    // the glove's middle, or the forearm's third nearest the wrist, then out of it toward the fist's shoulder by the part's radius and the knuckles' skin
-    const share = guard.part === 'glove' ? 0.5 : 0.7
-    const p = posed[contact.on]!.position
-    for (let c = 0; c < 3; c++) S[c] = p[from * 3 + c]! + share * (p[to * 3 + c]! - p[from * 3 + c]!)
     const shoulder = self.skeleton.index.get(`shoulder${sideLetter(contact.hand)}`)!
     placeToWorld(self.placement, self.skeleton.reference[shoulder * 3]!, self.skeleton.reference[shoulder * 3 + 1]!, self.skeleton.reference[shoulder * 3 + 2]!, W, 0)
     worldToPlace(on.placement, W[0]!, W[1]!, W[2]!, W, 3)
-    let dx = W[3]! - S[0]!, dy = W[4]! - S[1]!, dz = W[5]! - S[2]!
-    const l = Math.hypot(dx, dy, dz)
-    dx /= l; dy /= l; dz /= l
-    const s = on.skeleton.measures.sections
-    const radius = guard.part === 'glove' ? s.hand.thickness / 2 : Math.min(s.forearm.mid.breadth, s.forearm.mid.depth) / 2
-    S[0] = S[0]! + dx * (radius + skin)
-    S[1] = S[1]! + dy * (radius + skin)
-    S[2] = S[2]! + dz * (radius + skin)
-    S[3] = dx
-    S[4] = dy
-    S[5] = dz
+    strikeGuardPointOf(on.skeleton, posed[contact.on]!, guard, W[3]!, W[4]!, W[5]!, skin, S)
   } else {
     // which side of the partner faces the fist: the hand's own side (its body's x, outward) seen from the partner
     directionToWorld(self.placement, -palmFacing(contact.hand), 0, 0, W, 0)
     directionToPlace(on.placement, W[0]!, 0, W[2]!, W, 3)
     const side = Math.sign(W[3]!) || 1
-    const at = contact.outcome === 'miss' ? on.opening : posed[contact.on]!
-    const trunk = strikeTrunkHeightOf(self.skeleton, on.shell, contact.target)
-    if (trunk === null) {
-      const [up, across] = STRIKE_HEAD_TARGETS[contact.target]
-      headPoint(on.shell, at, up, side * across, S)
-    } else frontPoint(on.shell, at, trunk, side * TRUNK_ACROSS[contact.target], S)
-    for (let c = 0; c < 3; c++) S[c] = S[c]! + S[3 + c]! * skin
+    strikeLandingOf(self.skeleton, on.shell, contact.outcome === 'miss' ? on.opening : posed[contact.on]!, contact.target, side, skin, S)
   }
   // the whole fist out of what it lands on (a dodged strike goes to the line, whatever stands there now)
   if (contact.outcome !== 'miss' && posed[contact.who] && posed[contact.on]) standOff(self, contact.hand, posed[contact.who]!, on, posed[contact.on]!, contact.with === 'palm', contact.outcome === 'block' ? undefined : TORSO_AND_HEAD)

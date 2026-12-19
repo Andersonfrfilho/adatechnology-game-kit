@@ -83,6 +83,24 @@ export const strikeReachOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSe
   return reach
 }
 
+/**
+ * The hand a strike is thrown with and where its knuckles (the middle finger's knuckle, the point the duel's staging lands a fist with: `KNUCKLE`) are at the contact, in the body's frame as it
+ * stands (`poseSkeleton` standing on its sole): the hand whose knuckles travel the farther from the set-up to the contact. Measured on the posed clip.
+ */
+export const strikeFistOf = (skeleton: pure.Skeleton, compiled: pure.CompiledSequence, times: StrikeTimes): { readonly hand: 'L' | 'R'; readonly knuckle: Float64Array } => {
+  const pose = pure.createPose(skeleton)
+  const posed = pure.createPosedSkeleton(skeleton)
+  const knuckles = [skeleton.index.get('middleMCPL')! * 3, skeleton.index.get('middleMCPR')! * 3]
+  pure.samplePose(compiled, times.start, pose)
+  pure.poseSkeleton(skeleton, pose, posed, true)
+  const before = knuckles.map((j) => [posed.position[j]!, posed.position[j + 1]!, posed.position[j + 2]!])
+  pure.samplePose(compiled, times.contact, pose)
+  pure.poseSkeleton(skeleton, pose, posed, true)
+  const travel = knuckles.map((j, k) => Math.hypot(posed.position[j]! - before[k]![0]!, posed.position[j + 1]! - before[k]![1]!, posed.position[j + 2]! - before[k]![2]!))
+  const k = travel[0]! > travel[1]! ? 0 : 1
+  return { hand: k === 0 ? 'L' : 'R', knuckle: posed.position.slice(knuckles[k]!, knuckles[k]! + 3) }
+}
+
 export type FightOptions = {
   readonly skeleton: pure.Skeleton
   /** The animation of the catalogue for this body by id. */
@@ -111,6 +129,8 @@ export type Fight = {
   prepare(): boolean
   /** The reach of strike `id` (`strikeReachOf`), or 0 before its clip is compiled. */
   reachOf(id: string): number
+  /** The hand strike `id` is thrown with and its knuckles at the contact (`strikeFistOf`), or null for a kick or before its clip is compiled. */
+  fistOf(id: string): { readonly hand: 'L' | 'R'; readonly knuckle: Float64Array } | null
   /** The stroke, impact and recovery seconds of move `id` from its start (`blowPhasesOf`), or null for an id that is not thrown here or whose clip is missing. */
   phasesOf(id: string): { readonly strike: number; readonly impact: number; readonly recover: number } | null
   /** The clock of the strike playing and its times, for the measures. */
@@ -123,6 +143,7 @@ export const createFight = (options: FightOptions): Fight => {
   const { skeleton } = options
   const compiled = new Map<string, pure.CompiledSequence>()
   const reaches = new Map<string, number>()
+  const fists = new Map<string, { readonly hand: 'L' | 'R'; readonly knuckle: Float64Array }>()
   const compiledOf = (id: string): pure.CompiledSequence | null => {
     const hit = compiled.get(id)
     if (hit) return hit
@@ -130,7 +151,10 @@ export const createFight = (options: FightOptions): Fight => {
     if (!animation || pure.ground.isGroundAnimation(animation)) return null
     const made = pure.compileSequence(skeleton, animation)
     compiled.set(id, made)
-    if (FIGHT_STRIKES.includes(id)) reaches.set(id, strikeReachOf(skeleton, made, strikeTimesOf(animation).contact))
+    if (FIGHT_STRIKES.includes(id)) {
+      reaches.set(id, strikeReachOf(skeleton, made, strikeTimesOf(animation).contact))
+      fists.set(id, strikeFistOf(skeleton, made, strikeTimesOf(animation)))
+    }
     return made
   }
   const legs = legSlotsOf(skeleton)
@@ -257,6 +281,7 @@ export const createFight = (options: FightOptions): Fight => {
       return made ? blowPhasesOf(made.sequence) : null
     },
     reachOf: (id) => reaches.get(id) ?? 0,
+    fistOf: (id) => fists.get(id) ?? null,
     get timeline() {
       return state === 'strike' && times ? { time, times } : null
     },
