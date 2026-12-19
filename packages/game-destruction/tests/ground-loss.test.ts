@@ -406,7 +406,9 @@ describe('the structural re-review: arches and slabs over a void', () => {
       world.hitPart(id, 's_cinta', { type: 'blunt', point: [5, 2.9, 0], energy: 5e7, radius: 0.1, source: 'test' })
       for (const p of ['s_p0', 's_p1', 's_p2', 's_p3']) world.hitPart(id, p, { type: 'blunt', point: [0, 1.4, 0], energy: 5e7, radius: 0.1, source: 'test' })
       runFor(world, 10)
-      expect(world.part(id, 's_cinta')!.status).toMatch(/broken|collapsed/)
+      // the blow takes the concrete of the south bond beam off (its cage lies on the wall, the bed of which a blow breaks only where it lands) or breaks it
+      const cinta = world.part(id, 's_cinta')!
+      expect(cinta.stripped === true || /broken|collapsed/.test(cinta.status), 'the south bond beam carries no slab any more').toBe(true)
       expect(world.part(id, 'slab')!.status === 'collapsed').toBe(falls)
     }
   })

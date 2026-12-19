@@ -330,6 +330,8 @@ const LUMP_INSET = 0.002
 const BULLET_JOINT_SPAN = 0.3
 /** Half the stretch of a long joint a blow breaks where it lands (m), beyond its contact: the bricks of one or two courses either side of the knock. */
 const BLOW_JOINT_SPAN = 0.25
+/** A wall laid in units with no cage (brick, block): the beds it is laid on and the bond beam on it are mortar along its whole length. */
+const laidInUnits = (spec: PartSpec): boolean => !!spec.units && !spec.reinforcement
 /** Metres a part has to go down for the ground loss to report it again (a `subside` event). */
 const SUBSIDE_MIN = 0.001
 /** A part cracks again from settlement only when the distortion grows past this times what it already took. */
@@ -4230,12 +4232,14 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (blast && jointReach(o, j, blast.point) > Math.max(blast.reach, jointReachLimit(o, j))) continue
       // a blow is taken where it lands: a joint past the contact region takes less of it the farther it is (a knock at the foot of a trunk leaves its crown, 6 m up, on)
       const shaken = blow ? amount * bluntShare(Math.max(0, jointReach(o, j, blow) - jointReachLimit(o, j))) : amount
-      j.st.hp -= span === undefined ? shaken : Math.min(shaken, j.st.maxHp) * Math.min(1, span / Math.max(jointLength(o, j), 1e-6))
+      // a blow takes a stretch of a bed of a wall laid in units (`laidInUnits`) whichever side of it is struck, the wall or the bond beam on it; any other joint it wears whole
+      const stretch = blow && !laidInUnits(o.parts[j.ia].spec) && !laidInUnits(o.parts[j.ib].spec) ? undefined : span
+      j.st.hp -= stretch === undefined ? shaken : Math.min(shaken, j.st.maxHp) * Math.min(1, stretch / Math.max(jointLength(o, j), 1e-6))
       // the bed of a wall on its foundation holds while most of its length is whole: blasts at a few places along it break those stretches, not the bed
       if (j.st.hp <= 0 && blast && span !== undefined && onFoundation(o, j) && wornShare(o, j, blast.point, span) < JOINT_OPEN_SHARE) j.st.hp = Math.min(j.st.maxHp, 1)
       // so do the beds of a wall laid in units (on its ground beam, under its bond beam) under blows: a pole that fell against the end of a 10 m garden wall tore both
       // its beds whole, and the whole wall went over
-      if (j.st.hp <= 0 && blow && span !== undefined && wornShare(o, j, blow, span) < JOINT_OPEN_SHARE) j.st.hp = Math.min(j.st.maxHp, 1)
+      if (j.st.hp <= 0 && blow && stretch !== undefined && wornShare(o, j, blow, stretch) < JOINT_OPEN_SHARE) j.st.hp = Math.min(j.st.maxHp, 1)
       if (j.st.hp <= 0) {
         j.st.hp = 0
         j.st.open = true
@@ -7495,7 +7499,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // ground does not loosen every wall that stands on it
     if (kind === 'blunt') {
       // a blow on a wall laid in units breaks the stretch of its beds where it lands (`BLOW_JOINT_SPAN` either side of its contact), as a round does
-      if (!(p.anchored && p.spec.tags?.includes('terrain'))) wearJoints(o, p, E * 0.3, undefined, 0, src, false, p.spec.units && !p.spec.reinforcement ? 2 * Math.max(contactR, BLOW_JOINT_SPAN) : undefined, undefined, point)
+      if (!(p.anchored && p.spec.tags?.includes('terrain'))) wearJoints(o, p, E * 0.3, undefined, 0, src, false, 2 * Math.max(contactR, BLOW_JOINT_SPAN), undefined, point)
     } else wearJoints(o, p, E * 0.3, point, 0.06, src)
     if (kind === 'blunt' && E > 0 && p.layers.length > 0) spallOuter(o, p, point, faceOf(o, p, n), n, Math.max(contactR, 0.05), src)
     const scale = mat.damageScale?.[kind] ?? 1

@@ -39,4 +39,21 @@ describe('a blow breaks the stretch of a long joint where it lands, not the join
     expect(world.part(id, 'wall')!.status).toBe('damaged')
     expect(events.filter((e) => e.type === 'fracture' && /^(bond_beam|pillar_)/.test(e.part)).map((e) => e.type === 'fracture' && e.part), 'the bond beam and the pillars stand whole').toEqual([])
   })
+
+  it('a pole knocking the bond beam over the end of the wall crushes the beam there: its bed on the wall holds and the beam stays on the wall', () => {
+    const world = createDestruction({ seed: 2 })
+    const spec = gardenWall()
+    // the bond beam as the houses cast it: its concrete in 10 cm blocks round its cage (`MEMBER_CAGE` of game-floorplan-structure), worn where it is struck
+    spec.parts = spec.parts.map((p) => (p.id === 'bond_beam' ? { ...p, units: { size: [0.1, 0.1, 0.14], bond: 'stack' as const, mortar: 'concrete' } } : p))
+    const id = world.add(spec)
+    const events: DestructionEvent[] = []
+    world.on('*', (e) => events.push(e))
+    for (const energy of [40000, 60000]) {
+      world.hit(id, { type: 'blunt', point: [-4.5, 2.35, 0.07], energy, radius: 0.2, part: 'bond_beam' })
+      for (let t = 0; t < 1; t += 1 / 60) world.update(1 / 60)
+    }
+    expect(world.state(id)!.joints.filter((j) => j.open).map((j) => j.id), 'the 10 m bed of the bond beam on the wall holds').toEqual([])
+    expect(world.part(id, 'bond_beam')!.status, 'the beam is crushed where it was struck, not broken whole').toBe('damaged')
+    expect(world.part(id, 'wall')!.status).not.toBe('collapsed')
+  })
 })
