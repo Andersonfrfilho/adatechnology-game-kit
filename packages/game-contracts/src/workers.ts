@@ -174,6 +174,7 @@ export const WORKER_KIND_ID = {
   PIECE_BOXES: 'destruction.piece-boxes',
   STATIC_COLLIDERS: 'destruction.static-colliders',
   SHAPES_GENERATE: 'shapes.generate',
+  SHAPES_TUBE: 'shapes.tube',
   WORLD_REGION: 'world.region',
   VEHICLE_HULL_PLAN: 'vehicles.hull-plan',
   VEHICLE_DOOR_SKIN: 'vehicles.door-skin',
@@ -191,6 +192,10 @@ export const WORKER_KIND_DEFAULTS = {
   [WORKER_KIND_ID.PIECE_BOXES]: { lane: 'sim', priority: 200, latencyFrames: 2, late: 'sync' },
   [WORKER_KIND_ID.STATIC_COLLIDERS]: { lane: 'build', priority: 150, late: 'sync' },
   [WORKER_KIND_ID.SHAPES_GENERATE]: { lane: 'build', priority: 100, late: 'sync' },
+  // a broken tube's drawing (a spun pole after a round, a block knocked out, a cut): presentation the page waits for while the old drawing stays, ahead of the colliders and
+  // the shapes of a load. `keep-waiting`: with a worker it never falls back onto the main thread by itself (a stretch broken all over is 0.2 to 0.7 s); the renderer that asked
+  // takes it here itself when something must read the drawing at once, or when it is past its due frames (`TUBE_DUE_FRAMES`, game-destruction-three)
+  [WORKER_KIND_ID.SHAPES_TUBE]: { lane: 'build', priority: 160, late: 'keep-waiting' },
   [WORKER_KIND_ID.WORLD_REGION]: { lane: 'background', priority: 10, latencyFrames: 10, late: 'drop' },
   [WORKER_KIND_ID.VEHICLE_HULL_PLAN]: { lane: 'build', priority: 120, late: 'keep-waiting' },
   [WORKER_KIND_ID.VEHICLE_DOOR_SKIN]: { lane: 'build', priority: 110, late: 'keep-waiting' },
