@@ -68,7 +68,7 @@ export type MannequinStreetOptions = {
   /** The player's body where it stands now, or null (not in play). */
   readonly player: () => StreetPlayer | null
   /** A walker bumped the player: the push it took (`MannequinPlay.pushPlayer`). */
-  readonly pushPlayer: (push: { readonly away: readonly [number, number]; readonly energy: number; readonly cause: 'bump'; readonly spin: number }) => pure.BumpKind | null
+  readonly pushPlayer: (push: { readonly away: readonly [number, number]; readonly energy: number; readonly cause: 'bump'; readonly spin: number; readonly balance: pure.ShoveBalance; readonly give: number }) => pure.BumpKind | null
   /** The kinds of the flow (default `STREET_KINDS`, their masses replaced by their bodies'), what each wants (default the flow's `WALKERS`) and the body that draws a kind (default the grid body of its id). */
   readonly kinds?: readonly PedestrianKind[]
   readonly behaviour?: PedestrianBehaviour
@@ -406,8 +406,8 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     if (!reaction) return
     const clips = walker.clips
     if (reaction.outcome.kind === 'stagger' && reaction.stagger?.recovery) {
-      // a bump's stumble keeps its arms by the body and turns the chest (the shoulder bump); the open arms are a shove's
-      const recovery = pure.bumpRecoveryOf(reaction.stagger.recovery, reaction.request.direction, reaction.outcome)
+      // a bump's stumble keeps its arms by the body and turns the chest (the shoulder bump: `staggerOf` gives the bump's recovery); the open arms are a shove's
+      const recovery = reaction.stagger.recovery
       const sector = pure.shoveSectorOf(reaction.request.direction)
       askSteps(clips, sector, recovery.count)
       walker.stagger = { key: `${sector}:${recovery.count}`, plan: shovePlanOf(sector, recovery.count), recovery, start: [agent.x, agent.z, agent.yaw], t: 0, fallback: false, moved: false }
@@ -592,7 +592,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     const reaction = bump.bump.b
     const length = Math.hypot(reaction.kick[0], reaction.kick[1])
     if (length < 1e-9) return
-    options.pushPlayer({ away: [reaction.kick[0] / length, reaction.kick[1] / length], energy: reaction.request.energy, cause: 'bump', spin: reaction.request.spin })
+    options.pushPlayer({ away: [reaction.kick[0] / length, reaction.kick[1] / length], energy: reaction.request.energy, cause: 'bump', spin: reaction.request.spin, balance: reaction.request.balance, give: reaction.request.give })
   }
 
   const clear = (): void => {

@@ -47,6 +47,23 @@ export type BumpRules = {
   /** The arm on the side of the contact folds in and goes back (degrees by `joint.axis`, the joint's base name: both sides are named by the caller), the other swings a little forward with the turn. Never out to the side: the arms open only in a hard stumble. */
   readonly armContact: Readonly<Record<string, number>>
   readonly armFree: Readonly<Record<string, number>>
+  /**
+   * A bump from behind (the push throws the body forward: the other walked into its back, or it backed into the other) is a jolt in the back, not a shoulder turned back: the trunk goes forward over a
+   * recovery step and the arms stay by the body, a little ahead of it (`armBehind`), the arm of the free side the only one that comes out a little for balance, low (`armBalance`). Never open in a cross.
+   */
+  readonly armBehind: Readonly<Record<string, number>>
+  readonly armBalance: Readonly<Record<string, number>>
+  /** A push that throws the body forward at least this much (the unit way's front share) is a bump from behind. */
+  readonly behindFrom: number
+  /** A body that saw the bump coming sets its trunk against the turn: it keeps this share of the turn off (the one who did not see it is the one spun). */
+  readonly braceTurn: number
+  /**
+   * A light bump a body shrugs off without turning its trunk (`none`): a push under `shrugBelow` of its margin (times its `give`, `BumpBody.give`) with a turn under `shrugSpin` (share of the full). So
+   * of two bodies that meet, sometimes the one turns, sometimes the other, sometimes both: by the energy each takes, who walked into whom, who saw it, and how loose each one is. When both would shrug
+   * a contact that is felt, the one it reached the more takes it (`bumpOf`): a felt bump never passes with neither turning.
+   */
+  readonly shrugBelow: number
+  readonly shrugSpin: number
   /** The head turns to the one who bumped it, late (`headDelay` s after the contact), by `joint.axis` at the peak. */
   readonly head: Readonly<Record<string, number>>
   readonly headDelay: number
@@ -79,6 +96,12 @@ export const BUMP_RULES: BumpRules = Object.freeze({
   thoracicMax: 24,
   armContact: Object.freeze({ 'shoulder.flexion': -22, 'shoulder.abduction': -8, 'elbow.flexion': 6 }),
   armFree: Object.freeze({ 'shoulder.flexion': 10, 'shoulder.abduction': -2, 'elbow.flexion': 14 }),
+  armBehind: Object.freeze({ 'shoulder.flexion': 12, 'shoulder.abduction': -4, 'elbow.flexion': 24 }),
+  armBalance: Object.freeze({ 'shoulder.flexion': 18, 'shoulder.abduction': 10, 'elbow.flexion': 30 }),
+  behindFrom: 0.5,
+  braceTurn: 0.5,
+  shrugBelow: 0.15,
+  shrugSpin: 0.12,
   head: Object.freeze({ 'neck.twist': 24, 'head.twist': 10 }),
   headDelay: 0.2,
   lean: 6,
@@ -89,7 +112,11 @@ export const BUMP_RULES: BumpRules = Object.freeze({
   look: 1.6,
 })
 
-/** A body as it meets another: where it stands (world x and z), its velocity (world, m/s), where it faces (`yaw`, radians: its front is (sin yaw, cos yaw)), its mass (kg), whether it saw the contact coming and how tired it is (0 to 1). */
+/**
+ * A body as it meets another: where it stands (world x and z), its velocity (world, m/s), where it faces (`yaw`, radians: its front is (sin yaw, cos yaw)), its mass (kg), whether it saw the contact
+ * coming and how tired it is (0 to 1). `give` (0 to 1, default 1) is how loose its trunk is at that moment: the share of the turn it lets in, and of a light push it notices (a flow draws it from its
+ * seed per contact, so the same street gives the same bodies turning). Over 1 it notices a push it would shrug off (`bumpOf` gives it so to the one a contact reached the more when both would shrug).
+ */
 export type BumpBody = {
   readonly place: readonly [number, number]
   readonly velocity: readonly [number, number]
@@ -97,6 +124,7 @@ export type BumpBody = {
   readonly mass: number
   readonly prepared?: boolean
   readonly tiredness?: number
+  readonly give?: number
 }
 
 /** What a bump does to one body: the outcome (`BumpOutcome`), the request a fall or a stumble is asked with (`fallOf`, `staggerOf` of the cause `bump`), and how long it looks at the other. */
@@ -108,6 +136,7 @@ export type BumpReaction = {
     readonly energy: number
     readonly balance: ShoveBalance
     readonly spin: number
+    readonly give: number
   }
   /** The speed it changed by (m/s, world): the normal impulse over its mass, the way it was thrown. */
   readonly kick: readonly [number, number]
@@ -159,12 +188,17 @@ export const bumpOutcomeOf = (
   spin = 0,
   rules: BumpRules = BUMP_RULES,
   shove: ShoveRules = SHOVE_RULES,
+  give = 1,
 ): BumpOutcome => {
   const outcome: ShoveOutcome = shoveOutcomeOf(energy, direction, balance, shove)
   const base = { ratio: outcome.ratio, margin: outcome.margin, side: outcome.side, spin }
   if (outcome.kind === 'fall') return { ...base, kind: 'fall', steps: 0, hard: outcome.hard }
   if (energy < rules.feltFrom && Math.abs(spin) < 0.05) return { ...base, kind: 'none', steps: 0, hard: false }
-  if (outcome.kind === 'resist' || outcome.ratio < rules.twistBelow) return { ...base, kind: 'twist', steps: 0, hard: false }
+  if (outcome.kind === 'resist' || outcome.ratio < rules.twistBelow) {
+    // a light one with little turn in it is shrugged off: the trunk does not turn (the other body may)
+    if (outcome.ratio * give < rules.shrugBelow && Math.abs(spin) < rules.shrugSpin) return { ...base, kind: 'none', steps: 0, hard: false }
+    return { ...base, kind: 'twist', steps: 0, hard: false }
+  }
   const steps = outcome.ratio < rules.stepsUpTo[0] ? 1 : outcome.ratio < rules.stepsUpTo[1] ? 2 : shove.maxSteps
   return { ...base, kind: 'stagger', steps, hard: false }
 }
@@ -198,7 +232,7 @@ export const bumpOf = (a: BumpBody, b: BumpBody, rules: BumpRules = BUMP_RULES, 
   const slide = Math.hypot(tx, tz)
   const tangentImpulse = Math.min(rules.friction * normalImpulse, slide * reduced * (1 - rules.absorb))
   const t: readonly [number, number] = slide > 1e-9 ? [tx / slide, tz / slide] : [0, 0]
-  const reactionOf = (body: BumpBody, away: readonly [number, number], drag: readonly [number, number]): BumpReaction => {
+  const reactionOf = (body: BumpBody, away: readonly [number, number], drag: readonly [number, number], loose = false): BumpReaction => {
     const direction = bumpFrameOf(away, body.yaw)
     const toward: readonly [number, number] = [-away[0], -away[1]]
     const share = strideShareOf(body.velocity, toward, rules)
@@ -209,15 +243,29 @@ export const bumpOf = (a: BumpBody, b: BumpBody, rules: BumpRules = BUMP_RULES, 
     const r = bumpFrameOf(toward, body.yaw)
     const f = bumpFrameOf(drag, body.yaw)
     const torque = r[1] * f[0] - r[0] * f[1]
-    const spin = Math.max(-1, Math.min(1, (Math.sign(torque) * tangentImpulse) / rules.twistFull))
-    const outcome = bumpOutcomeOf(energy, direction, balance, spin, rules, shove)
+    // what of the turn the body lets in: its own give, less what its stride carries through (the one who walked into the other keeps its line) and less when it braced for it
+    const own = loose ? 1 : Math.max(0, Math.min(1, body.give ?? 1))
+    const keep = own * (1 - share) * (body.prepared === true ? 1 - rules.braceTurn : 1)
+    const spin = Math.max(-1, Math.min(1, (Math.sign(torque) * tangentImpulse) / rules.twistFull)) * keep
+    // taken loose (the other shrugged it off too): its give lifts the push just over the shrug, so it turns
+    const ratio = shoveOutcomeOf(energy, direction, balance, shove).ratio
+    const give = loose ? Math.max(1, (rules.shrugBelow / Math.max(1e-6, ratio)) * 1.001) : own
+    const outcome = bumpOutcomeOf(energy, direction, balance, spin, rules, shove, give)
     const dv = normalImpulse / Math.max(1e-6, body.mass)
-    return { outcome, request: { direction, cause: 'bump', energy, balance, spin }, kick: [away[0] * dv, away[1] * dv] }
+    return { outcome, request: { direction, cause: 'bump', energy, balance, spin, give }, kick: [away[0] * dv, away[1] * dv] }
   }
   // a is thrown back along -n and dragged against the tangent; b along n and with it
+  let ra = reactionOf(a, [-n[0], -n[1]], [-t[0], -t[1]])
+  let rb = reactionOf(b, n, t)
+  // both shrugged it off: the one it reached the more (its push over its margin, then its turn) takes it as loose as it can (give 1), so a contact felt turns at least one of the two
+  if (ra.outcome.kind === 'none' && rb.outcome.kind === 'none' && Math.max(ra.request.energy, rb.request.energy) >= rules.feltFrom) {
+    const strengthOf = (r: BumpReaction): number => r.outcome.ratio * r.request.give + Math.abs(r.outcome.spin)
+    if (strengthOf(ra) >= strengthOf(rb)) ra = reactionOf(a, [-n[0], -n[1]], [-t[0], -t[1]], true)
+    else rb = reactionOf(b, n, t, true)
+  }
   return {
-    a: reactionOf(a, [-n[0], -n[1]], [-t[0], -t[1]]),
-    b: reactionOf(b, n, t),
+    a: ra,
+    b: rb,
     normalImpulse,
     tangentImpulse,
     closing,
@@ -236,16 +284,22 @@ export const bumpTurnOf = (ratio: number, rules: BumpRules = BUMP_RULES): number
 /** `joint.axis` of a base name for one side of a body (`L` its left): `shoulder.flexion` -> `shoulderL.flexion`. */
 const sidedName = (name: string, side: 'L' | 'R'): string => name.replace('.', `${side}.`)
 
-/** The angles of the shoulder bump's chest: the turn split over lumbar, thoracic and pelvis (`side` + the front to the left: the shoulder of the contact goes back), and the arms by `share` (0 to 1). */
-const shoulderAnglesOf = (turn: number, side: 1 | -1, share: number, rules: BumpRules): Record<string, number> => {
+/** Whether a push throwing the body `direction` (its frame) is a bump from behind (`BUMP_RULES.behindFrom`). */
+export const bumpFromBehind = (direction: readonly [number, number], rules: BumpRules = BUMP_RULES): boolean => shoveWayOf(direction)[1] >= rules.behindFrom
+
+/**
+ * The angles of the shoulder bump's chest: the turn split over lumbar, thoracic and pelvis (`side` + the front to the left: the shoulder of the contact goes back), and the arms by `share` (0 to 1). From
+ * `behind` the arms are the jolt in the back's (`armBehind`, the free side's `armBalance`): by the body and a little ahead of it, never back nor open.
+ */
+const shoulderAnglesOf = (turn: number, side: 1 | -1, share: number, rules: BumpRules, behind = false): Record<string, number> => {
   const lumbar = Math.min(rules.lumbarMax, turn * 0.2)
   const thoracic = Math.min(rules.thoracicMax, turn - lumbar)
   const angles: Record<string, number> = { 'lumbar.twist': side * lumbar, 'thoracic.twist': side * thoracic, 'pelvis.twist': side * (turn - lumbar - thoracic) }
   const scale = 0.6 + 0.4 * share
   const hit: 'L' | 'R' = side > 0 ? 'L' : 'R'
   const free: 'L' | 'R' = side > 0 ? 'R' : 'L'
-  for (const [name, value] of Object.entries(rules.armContact)) angles[sidedName(name, hit)] = value * scale
-  for (const [name, value] of Object.entries(rules.armFree)) angles[sidedName(name, free)] = value * scale
+  for (const [name, value] of Object.entries(behind ? rules.armBehind : rules.armContact)) angles[sidedName(name, hit)] = value * scale
+  for (const [name, value] of Object.entries(behind ? rules.armBalance : rules.armFree)) angles[sidedName(name, free)] = value * scale
   return angles
 }
 
@@ -260,7 +314,7 @@ export const bumpTwistOf = (direction: readonly [number, number], outcome: Pick<
   // the lean: back (negative flexion) when thrown back (z < 0), forward from behind, half of it across
   const sign = z <= -0.2 ? 1 : z >= 0.2 ? -1 : 0.5
   const side = bumpSideOf(direction, outcome.spin)
-  const angles = shoulderAnglesOf(bumpTurnOf(outcome.ratio, rules), side, Math.min(1, outcome.ratio), rules)
+  const angles = shoulderAnglesOf(bumpTurnOf(outcome.ratio, rules), side, Math.min(1, outcome.ratio), rules, bumpFromBehind(direction, rules))
   angles['thoracic.flexion'] = -rules.lean * share * sign * 0.6
   angles['lumbar.flexion'] = -rules.lean * share * sign * 0.4
   const late: Record<string, number> = {}
@@ -275,7 +329,7 @@ export const bumpTwistOf = (direction: readonly [number, number], outcome: Pick<
  */
 export const bumpRecoveryOf = (recovery: ShoveRecovery, direction: readonly [number, number], outcome: Pick<BumpOutcome, 'ratio' | 'spin'>, rules: BumpRules = BUMP_RULES): ShoveRecovery => {
   const side = bumpSideOf(direction, outcome.spin)
-  const all = shoulderAnglesOf(bumpTurnOf(outcome.ratio, rules), side, Math.min(1, outcome.ratio), rules)
+  const all = shoulderAnglesOf(bumpTurnOf(outcome.ratio, rules), side, Math.min(1, outcome.ratio), rules, bumpFromBehind(direction, rules))
   const arms: Record<string, number> = {}
   const trunk: Record<string, number> = { ...recovery.trunk }
   for (const [name, value] of Object.entries(all)) (name.startsWith('shoulder') || name.startsWith('elbow') ? arms : trunk)[name] = value

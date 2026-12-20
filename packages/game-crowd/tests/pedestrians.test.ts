@@ -5,6 +5,8 @@ import type { PhysicsWorld } from '@adatechnology/game-physics'
 import { createJoltEngine } from '@adatechnology/game-physics-jolt'
 import type { JoltEngine } from '@adatechnology/game-physics-jolt'
 
+import { skeleton } from '@adatechnology/game-characters'
+
 import { PEDESTRIAN_DEFAULTS, STREET_KINDS, WALKERS, createPedestrianFlow } from '../src'
 import type { FlowExternal, Pedestrian, PedestrianBump, PedestrianFlow, PedestrianFlowOptions } from '../src'
 
@@ -57,7 +59,8 @@ describe('the pedestrian flow', () => {
     // engine walks them (2026-12-20): two capsules never sink into each other, they touch only pressed at the engine's skin, and the separation turns them before that; 15 since the end of
     // a stumble walks the body to where its steps left it instead of putting it there
     // 19 since a body that stands has no velocity for the others to read (and the bumper is who advanced); 14 before; 14 was since the stop-and-stare draw left the flow's stream for the aftermath's own (`aftermath.ts`) and the bodies' radius grew 3 cm to the width over the hanging arms (2026-12-20)
-    expect(one.stats.bumps).toBe(19)
+    // 26 since a light bump is shrugged off by a body with little give or who walked into the other or braced (`BumpRules.shrugBelow`, `give` drawn per contact): it walks on at its pace instead of slowing for a jolt (2026-12-20)
+    expect(one.stats.bumps).toBe(26)
     // each bump is two reactions (the one who bumps feels it too): jolts, stumbles, falls or nothing felt
     const s = one.stats
     expect(s.none + s.twists + s.staggers + s.falls).toBeLessThanOrEqual(s.bumps * 2)
@@ -98,6 +101,34 @@ describe('the pedestrian flow', () => {
     expect(lapses).toBeLessThan(blind)
     // the separation is the crowd's
     expect(PEDESTRIAN_DEFAULTS.separation).toBeGreaterThan(0)
+  })
+
+  it('turns sometimes the one, sometimes the other, sometimes both of two that meet, the same for the same seed (each body\'s give drawn from it)', { timeout: 60000 }, async () => {
+    const tally = async (): Promise<string> => {
+      const { frame } = await walk({ seed: 1, count: 30 })
+      const kinds = { one: 0, other: 0, both: 0, neither: 0, unfelt: 0 }
+      const gives: number[] = []
+      for (let f = 0; f < 60 * 60; f++)
+        for (const bump of frame(1 / 60)) {
+          const a = bump.bump.a.outcome.kind !== 'none'
+          const b = bump.bump.b.outcome.kind !== 'none'
+          // a contact neither body felt (`feltFrom`) is not a bump of anyone's
+          const felt = Math.max(bump.bump.a.request.energy, bump.bump.b.request.energy) >= skeleton.BUMP_RULES.feltFrom
+          kinds[a && b ? 'both' : a ? 'one' : b ? 'other' : felt ? 'neither' : 'unfelt']++
+          gives.push(bump.bump.a.request.give, bump.bump.b.request.give)
+        }
+      expect(Math.min(...gives)).toBeGreaterThanOrEqual(PEDESTRIAN_DEFAULTS.give[0])
+      return JSON.stringify(kinds)
+    }
+    const first = await tally()
+    console.log(`pedestrians: who turned of the two in each bump (seed 1): ${first}`)
+    const kinds = JSON.parse(first) as Record<string, number>
+    expect(kinds.one!).toBeGreaterThan(0)
+    expect(kinds.other!).toBeGreaterThan(0)
+    expect(kinds.both!).toBeGreaterThan(0)
+    // a felt contact turns at least one of the two
+    expect(kinds.neither).toBe(0)
+    expect(await tally()).toBe(first)
   })
 
   it('makes the one bumped look at the other, and the bumps are told with what they did to each', { timeout: 60000 }, async () => {
