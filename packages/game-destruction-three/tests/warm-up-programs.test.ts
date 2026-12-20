@@ -119,6 +119,27 @@ describe('what a blast draws is linked by the warm-up probes', () => {
     renderer.dispose()
   })
 
+  it('two bound hosts that differ only in a roughness map get two painted probes', () => {
+    const { renderer, world, scene } = setup()
+    const texture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
+    texture.needsUpdate = true
+    for (const [id, extra] of [['a', {}], ['b', { roughnessMap: texture }]] as const) {
+      world.addObject(id, [partState('leaf', 'concrete')])
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 0.1), new THREE.MeshStandardMaterial({ color: 0xcfc8b8, ...extra }))
+      leaf.castShadow = true
+      const root = new THREE.Group()
+      root.add(leaf)
+      scene.add(root)
+      renderer.bind(id, root, { parts: { leaf } })
+    }
+    const group = renderer.warmUpProbes().group as THREE.Group
+    // the mast of `setup` is a third plain one: the two plain hosts share a probe, the roughness map is its own
+    const painted = group.children.filter((child) => (child as THREE.Mesh).geometry?.getAttribute('color') && (child as THREE.Mesh).geometry.getAttribute('normal')) as THREE.Mesh[]
+    expect(painted).toHaveLength(2)
+    expect(painted.filter((mesh) => (mesh.material as THREE.MeshStandardMaterial).roughnessMap)).toHaveLength(1)
+    renderer.dispose()
+  })
+
   it('the warm-up draws what it is for: a scene without it links the programs the probes then keep', () => {
     const cold = setup()
     cold.world.emit({ type: 'expose', object: 'pole', part: 'mast', bars: [[[-0.1, 3, 0], [-0.1, 4, 0]]] })

@@ -74,10 +74,10 @@ export const SUGGESTED_MAX_AWAKE_FRAGMENTS = 64
 /** Mass (kg) a collapse of furniture must bring down to raise the collapse effect's cloud; less (a shelf with its books) raises a puff of dust. */
 const COLLAPSE_CLOUD_KG = 1000
 /** Colour of bare rebar (the cages' material) and of a bar that came down; the steel of a bar weighs this much per cubic metre when the catalogue has no steel. */
-/** Kinds of host material the warm-up draws painted (vertex colours on): a world has a handful, a cap keeps a catalogue of hundreds from drawing hundreds of probes. */
-const MAX_PAINTED_PROBES = 32
 const REBAR_COLOR = 0x74665c
 const STEEL_DENSITY = 7850
+/** Kinds of host material the warm-up draws painted (vertex colours on): a world has a handful, a cap keeps a catalogue of hundreds from drawing hundreds of probes. */
+const MAX_PAINTED_PROBES = 32
 /** Kilograms a cubic metre of a lump of concrete a bar held, when the catalogue has no density for the part's material. */
 const CONCRETE_DENSITY = 2400
 /** Metres around a unit that came out within which its decals go too: the plaster over it and the ragged edge that breaks with it. */
@@ -5491,7 +5491,11 @@ class Renderer implements DestructionRenderer {
         for (const source of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
           const lit = source as THREE_NS.MeshStandardMaterial
           if (!('vertexColors' in lit) || kinds.size >= MAX_PAINTED_PROBES) continue
-          const key = [lit.type, lit.side, lit.transparent, lit.flatShading, lit.alphaTest > 0, lit.depthWrite, !!lit.map, !!lit.normalMap, !!lit.alphaMap, !!lit.envMap, mesh.castShadow, mesh.receiveShadow].join('|')
+          // everything that makes another program: the kind, the state, each texture slot that is filled (`...Map`: map, normal, roughness, emissive, ao, bump...), the fog, the defines and the host's own key
+          const maps = Object.keys(lit).filter((name) => name.endsWith('Map') && (lit as unknown as Record<string, unknown>)[name]).sort()
+          const extras = [lit.map ? 'map' : '', lit.aoMap ? 'ao' : '', lit.lightMap ? 'light' : ''].join()
+          const defines = Object.entries((lit as { defines?: Record<string, unknown> }).defines ?? {}).map(([name, value]) => `${name}=${String(value)}`).sort().join(',')
+          const key = [lit.type, lit.side, lit.transparent, lit.flatShading, lit.alphaTest > 0, lit.depthWrite, lit.fog, maps.join(), extras, defines, lit.customProgramCacheKey(), mesh.castShadow, mesh.receiveShadow].join('|')
           if (kinds.has(key)) continue
           const material = lit.clone()
           material.vertexColors = true
