@@ -258,6 +258,7 @@ export const severMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: readonly n
 
 /** The mesh drawn whole again (the world was reset): the solids its builder listed come back; the geometry and visibility go back with the mesh's own (`Visuals.restoreMesh`). */
 export const unsever = (mv: MeshVis): void => {
+  delete mv.pendingTube
   if (!mv.severed) return
   if (mv.severed.solids === undefined) delete mv.mesh.userData.solids
   else mv.mesh.userData.solids = mv.severed.solids

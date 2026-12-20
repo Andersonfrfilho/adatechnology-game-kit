@@ -1540,6 +1540,32 @@ export class Visuals {
 
   /** Within a batch (`batchRebuilds`): the merged meshes written once already, and whether a change since is still to be written. */
   private rebuildBatch: Map<HostVis, { stale: boolean; urgent: boolean }> | null = null
+  /** Within a batch: the tubes asked to be drawn again with new gaps (`deferTube`), each built once at its end, the latest ask of each. */
+  private readonly tubeBuilds = new Map<MeshVis, () => void>()
+
+  /** Builds the tube of `mv` again (`build`): at once outside a batch, once at the end of it within one (`batchRebuilds`), or when `flushTubes` asks for it before. */
+  deferTube(mv: MeshVis, build: () => void): void {
+    if (!this.rebuildBatch) {
+      build()
+      return
+    }
+    this.tubeBuilds.set(mv, build)
+  }
+
+  /** Whether a batch holds tubes not built yet (`deferTube`). */
+  holdsTubes(): boolean {
+    return this.tubeBuilds.size > 0
+  }
+
+  /** Builds now the tubes a batch is holding (those of `meshes` only, when given): something is about to read or replace their geometry. */
+  flushTubes(meshes?: readonly MeshVis[]): void {
+    if (this.tubeBuilds.size === 0) return
+    for (const [mv, build] of [...this.tubeBuilds]) {
+      if (meshes && !meshes.includes(mv)) continue
+      this.tubeBuilds.delete(mv)
+      build()
+    }
+  }
 
   /**
    * Runs `work`, writing a merged mesh into its geometry for the first change it sees and once more at the end if others followed, not once per change. The geometry is a function of what
@@ -1556,6 +1582,11 @@ export class Visuals {
       work()
     } finally {
       this.rebuildBatch = null
+      try {
+        this.flushTubes()
+      } catch (error) {
+        failure ??= { error }
+      }
       // a host that fails to write neither skips the others nor replaces the error `work` threw
       for (const [host, state] of hosts) {
         if (!state.stale) continue

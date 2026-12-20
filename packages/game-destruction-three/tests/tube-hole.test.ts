@@ -132,6 +132,19 @@ describe('a block knocked out of the wall of a tube the renderer draws', () => {
     expect(coincidentFacesOf(mesh as never, { maxHits: Number.POSITIVE_INFINITY })).toEqual([])
   })
 
+  it('builds the tube once for the craters and blocks of a round in a row, not once for each (a burst rebuilt a broken stretch some forty times a second)', () => {
+    const { mesh, shoot } = build()
+    let builds = 0
+    let current = mesh.geometry
+    Object.defineProperty(mesh, 'geometry', { configurable: true, get: () => current, set: (g: THREE.BufferGeometry) => { builds++; current = g } })
+    shoot([0, Y, 6])
+    const craters = tubeOf(mesh.geometry)!.gaps!.craters ?? []
+    // the round went through the near wall (its crater in the outer face, its scab in the bore's) and into the far wall. Six builds when each crater and block built
+    // it; now the craters of a hole wait together and are built before what reads the drawn wall: the next hole finding its exit on it, and the spalls laid on it
+    expect(craters.length).toBeGreaterThanOrEqual(2)
+    expect(builds).toBeLessThanOrEqual(4)
+  })
+
   it('a part not drawn as a tube keeps its face whole and takes the patch on it', () => {
     const { rifle, chips, firstFace } = build(false)
     rifle(4)
