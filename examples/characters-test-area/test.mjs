@@ -133,6 +133,8 @@ if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_NOCAUTE) await import('./no
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_EMPURRAO) await import('./empurrao.mjs')
 // bumps on a street of walkers (the flow from above with 10 and 30, two shoulders brushing, the player running into a walker in both cameras, the one bumped looking) and the cost of 10/30/60: .omc/esbarroes
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ESBARROES) await import('./esbarroes.mjs')
+// the shoulder bump (two bodies twisting chest and head, arms by the body, light and medium, close third person; the three things done after it; the player bumping in both cameras): .omc/esbarrao-ombro
+if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_ESBARRAO_OMBRO) await import('./esbarrao-ombro.mjs')
 // lying down with C twice, crawling, getting up, the dive and a shove from behind ending prone (first, third person and side): .omc/chao-c-duplo
 if (!process.env.SKIP_MANNEQUIN && !process.env.SKIP_DEITAR) await import('./deitar.mjs')
 // the falls and the rises after them (a sweep, knockouts to the back and the side, shoves back and to the side, a bump), the player's body in both cameras: QUEDAS_OUT or shots/quedas

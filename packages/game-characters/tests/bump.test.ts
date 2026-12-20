@@ -26,9 +26,9 @@ describe('the bump threshold', () => {
       const plan = pure.staggerOf(side.request)!
       expect(plan.twist).toBeDefined()
       expect(plan.recovery).toBeUndefined()
-      // the trunk turns about the spine (degrees) and the head turns back to keep on the way
+      // the chest turns about the spine (degrees) and the head turns to the other, late (not with the chest: `bump-shoulder.test.ts`)
       expect(Math.abs(plan.trunk['thoracic.twist']!)).toBeGreaterThan(3)
-      expect(Math.sign(plan.trunk['neck.twist']!)).toBe(-Math.sign(plan.trunk['thoracic.twist']!))
+      expect(plan.twist!.late['neck.twist']).toBeDefined()
       // a short jolt: up and back within a second, its weight 0 at both ends and 1 at the top
       expect(plan.seconds).toBeLessThan(1)
       expect(pure.bumpTwistWeightAt(plan.twist!, 0)).toBe(0)

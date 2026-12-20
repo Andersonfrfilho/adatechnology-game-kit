@@ -59,6 +59,7 @@ export const DEFERRED_QUEUE_ID = {
   CHARACTERS_STATIC_BATCH: 'characters.static-batch',
   HOUSE_SHADOW_BATCH: 'floorplan.shadow-batch',
   DESTRUCTION_PREFIT: 'destruction.prefit',
+  DESTRUCTION_TUBES: 'destruction.tubes',
   BLOW_DECISION: 'weapons.blow-decision',
 } as const
 
@@ -79,6 +80,8 @@ export const DEFERRED_PRIORITY = {
   [DEFERRED_QUEUE_ID.CHARACTERS_STATIC_BATCH]: { priority: 60, phase: 'idle', minEveryFrames: 8 },
   [DEFERRED_QUEUE_ID.HOUSE_SHADOW_BATCH]: { priority: 50, phase: 'idle', minEveryFrames: 8 },
   [DEFERRED_QUEUE_ID.DESTRUCTION_PREFIT]: { priority: 40, phase: 'idle', minEveryFrames: 30 },
+  // the broken tubes a worker did not draw within their kind's `latencyFrames` (shapes.tube), built here one per unit: they show before the draw, at least one a frame
+  [DEFERRED_QUEUE_ID.DESTRUCTION_TUBES]: { priority: 240, phase: 'present', minEveryFrames: 1 },
   // where a melee blow lands, decided while the tool is held up and aimed, before the attack asks it: what isn't ready by then is decided at once (presentation: the hit is the game's)
   [DEFERRED_QUEUE_ID.BLOW_DECISION]: { priority: 150, phase: 'idle', minEveryFrames: 2 },
 } as const satisfies Readonly<Record<string, DeferredQueueOptions>>

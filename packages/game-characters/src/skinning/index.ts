@@ -1,0 +1,5 @@
+export { BONE_FLOATS, BONE_TEXELS, ORIGIN, bindOf, extendPose, packBones, skinVertex, transformByBone } from './bones'
+export type { BodyPlace, BonePose, HelperBone, SkinBind } from './bones'
+export { SKIN_INFLUENCES, fitSkinWeights } from './fit'
+export type { SkinFit, SkinFitInput, SkinFitStats } from './fit'
+export { skinWeightsKind } from './kind'

@@ -4,8 +4,8 @@ import { installWorkerHost } from '@adatechnology/game-workers'
 import { nodeWorkerScope } from '@adatechnology/game-workers/node'
 
 import { registerGenerator } from '../../dist/index.js'
-import { shapesGenerateKind } from '../../dist/worker-kinds.js'
+import { shapesGenerateKind, shapesTubeKind } from '../../dist/worker-kinds.js'
 import { rocks } from './rocks.mjs'
 
 registerGenerator('test.rocks', rocks)
-installWorkerHost(nodeWorkerScope(), [shapesGenerateKind])
+installWorkerHost(nodeWorkerScope(), [shapesGenerateKind, shapesTubeKind])
