@@ -336,10 +336,13 @@ describe('the sweep', () => {
     expect(pure.groundPelvisHeightAt(WOMAN, plan.up, up.duration - 1e-3)).toBeGreaterThan(0.9 * pelvis)
   }, 120000)
 
-  it('keeps one contract for every fall and stagger: the sweep, the knockout and the shove are made, a bump answers null until it is (a knockout never staggers)', () => {
-    expect(pure.FALL_CAUSES_MADE).toEqual(['sweep', 'knockout', 'shove'])
-    expect(pure.fallOf(MAN, { direction: [0, -1], cause: 'bump', energy: 1 })).toBeNull()
-    expect(pure.staggerOf({ direction: [0, -1], cause: 'bump', energy: 0.2 })).toBeNull()
+  it('keeps one contract for every fall and stagger: the sweep, the knockout, the shove and the bump are made (a knockout never staggers)', () => {
+    expect(pure.FALL_CAUSES_MADE).toEqual(['sweep', 'knockout', 'shove', 'bump'])
+    // a bump answers by its energy as a shove does: a hard one falls and does not stumble, a weaker one stumbles and does not fall
+    expect(pure.fallOf(MAN, { direction: [0, -1], cause: 'bump', energy: 1 })).not.toBeNull()
+    expect(pure.staggerOf({ direction: [0, -1], cause: 'bump', energy: 1 })).toBeNull()
+    expect(pure.fallOf(MAN, { direction: [0, -1], cause: 'bump', energy: 0.2 })).toBeNull()
+    expect(pure.staggerOf({ direction: [0, -1], cause: 'bump', energy: 0.2 })).not.toBeNull()
     // a shove answers by its energy: a weak one a stumble and no fall, a strong one a fall and no stumble
     expect(pure.fallOf(MAN, { direction: [0, -1], cause: 'shove', energy: 0.2 })).toBeNull()
     expect(pure.staggerOf({ direction: [0, -1], cause: 'shove', energy: 0.2 })).not.toBeNull()

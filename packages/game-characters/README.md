@@ -88,7 +88,7 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   the generic fall takes it down. Tests: `tests/kicks.test.ts`.
 - Falls and staggers (`skeleton/falls.ts`), one contract for every cause that takes a body off its feet: `fallOf(skeleton, { direction, cause, energy })` answers a `FallPlan` (the ground clips
   `FALL_CLIPS`: `lie_down` then `get_up`, the way down played at `fallRateOf(skeleton)`, lying `FALL_LIE` s) and `staggerOf(request, leg?)` the stumble a body recovers from (`StaggerPlan`: angles
-  for the leg that goes, the other and the trunk, and its seconds). Causes: `sweep`, `knockout` and `shove` (made: `FALL_CAUSES_MADE`), `bump` (the contract's, answering null until it is made).
+  for the leg that goes, the other and the trunk, and its seconds). Causes: `sweep`, `knockout`, `shove` and `bump` (all made: `FALL_CAUSES_MADE`).
   A knockout falls limp to the side the blow pushes (`knockoutSideOf(direction)`: `KNOCKOUT_CLIPS` back, left or right; the knees give, the arms do not cushion, the head follows), slightly
   slower than a sweep (`FALL_MEASURED_KNOCKOUT`: the pelvis under 45 % within 0.32 s, a body that does not brace), lies `KNOCKOUT_LIE` (4 s) and gets up slowly in 3.7 to 3.8 s
   (`knockout_get_up_back`, `_left`, `_right`); a sweep's `get_up` rises in 4.0 s (the owner's 3 to 5 s, near the 3.7 s lie-to-stand median of Schwickert 2016). `fallClipIdsOf(cause)` lists the
@@ -100,6 +100,12 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   events (strike, defend, contact, knockout, step, rise, end).
   Held to CMU 90_17 and 90_18 (`FALL_MEASURED`: the pelvis under 45 % of the stature about 0.27 s after the body leaves its feet); `fallReady` says whether a body's fall clips are there (solve
   them off the frame with `groundKeysKind`). Besides the face-first falls, the shove's (`SHOVE_CLIPS`: `shove_fall_back`, `_flat`, `_left`, `_right`, `_forward` with their get-ups) go backwards, sideways or flat with the hands cushioning the floor.
+
+## Bumps (`bump.ts`)
+
+Two bodies that meet on their feet (owner, 2026-12-20: "esbarrões"). `bumpOf(a, b)` takes each body's place, velocity, yaw, mass, whether it saw the contact coming (`prepared`) and its tiredness, and answers both reactions (the one who bumps feels it too): the impulse is the inelastic one along the line between them (reduced mass × closing speed) less the share the contact absorbs (`absorb`); each body's push is that impulse over its own mass as a shove's energy, less what its stride carries off when it walks into it (`stride`), read against its base (`bumpBaseOf`: braced when prepared, turned when hit from behind, on one leg when running). Friction along the tangent turns the trunk (`spin`): a grazing contact turns more and pushes less than a frontal one. `bumpOutcomeOf` reuses the shove's threshold (`shoveOutcomeOf`): under `twistBelow` of the margin it is a jolt the body walks through (`twist`: `bumpTwistOf`, trunk turned about the spine, head kept on the way, `bumpTwistWeightAt`), over it a stumble of 1 to 3 steps (`stepsUpTo`, the steps are the shove's `shoveRecoveryOf`), at the margin the shove's fall. `fallOf`/`staggerOf` with `cause: 'bump'` (and `spin`) give the plans. Every number is in `BUMP_RULES`, all *chosen*.
+
+`steppingKeysKind` (`characters.stepping-keys`, lane `build`) solves a stepping plan's keys off the frame (a stumble's steps by way and count: `shoveSectorPlanOf`); the caller compiles them for its skeleton.
 
 ## Shoves (`shove.ts`)
 
