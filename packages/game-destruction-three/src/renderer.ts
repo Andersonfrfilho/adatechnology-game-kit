@@ -5446,7 +5446,7 @@ class Renderer implements DestructionRenderer {
   }
 
   // The last warm-up keeps its materials until the next one: a material that does not use lights keeps the program of the lights it was first drawn with, so each warm-up needs materials of its own.
-  private warmProbes: { readonly group: THREE_NS.Group; readonly geometry: THREE_NS.BufferGeometry; readonly materials: THREE_NS.Material[] } | undefined
+  private warmProbes: { readonly group: THREE_NS.Group; readonly geometry: readonly THREE_NS.BufferGeometry[]; readonly materials: THREE_NS.Material[] } | undefined
 
   warmUpProbes(): WarmUpProbes {
     this.releaseWarmProbes()
@@ -5454,18 +5454,22 @@ class Renderer implements DestructionRenderer {
     const T = this.THREE
     const geometry = new T.BufferGeometry()
     geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(6), 3))
-    const materials = [kit.discMaterial().clone(), kit.patchMaterial(0x808080).clone(), kit.lineMaterial(0x000000).clone()]
+    // the tear a round opens in a cloth cover is drawn with vertex colours (`tearDecal`): its own program, with no uv
+    const tearGeometry = new T.BufferGeometry()
+    tearGeometry.setAttribute('position', new T.BufferAttribute(new Float32Array(9), 3))
+    tearGeometry.setAttribute('color', new T.BufferAttribute(new Float32Array(9), 3))
+    const materials = [kit.discMaterial().clone(), kit.patchMaterial(0x808080).clone(), kit.lineMaterial(0x000000).clone(), kit.tearMaterial().clone()]
     const group = new T.Group()
-    group.add(new T.Mesh(kit.discGeometry(), materials[0]), new T.Mesh(kit.discGeometry(), materials[1]), new T.LineSegments(geometry, materials[2] as THREE_NS.LineBasicMaterial))
+    group.add(new T.Mesh(kit.discGeometry(), materials[0]), new T.Mesh(kit.discGeometry(), materials[1]), new T.LineSegments(geometry, materials[2] as THREE_NS.LineBasicMaterial), new T.Mesh(tearGeometry, materials[3]))
     group.add(...this.fragments.warmMeshes())
     for (const probe of group.children) probe.frustumCulled = false
-    this.warmProbes = { group, geometry, materials }
+    this.warmProbes = { group, geometry: [geometry, tearGeometry], materials }
     return { group, dispose: () => {} }
   }
 
   private releaseWarmProbes(): void {
     if (!this.warmProbes) return
-    this.warmProbes.geometry.dispose()
+    for (const geometry of this.warmProbes.geometry) geometry.dispose()
     for (const material of this.warmProbes.materials) material.dispose()
     this.warmProbes = undefined
   }
