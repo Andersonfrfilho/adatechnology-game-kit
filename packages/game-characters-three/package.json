@@ -54,6 +54,7 @@
     "@adatechnology/game-characters": "workspace:^",
     "@adatechnology/game-characters-people": "workspace:^",
     "@adatechnology/game-contracts": "workspace:^",
+    "@adatechnology/game-crowd": "workspace:^",
     "@adatechnology/game-fluids": "workspace:^",
     "@adatechnology/game-player": "workspace:^",
     "@adatechnology/game-render-three": "workspace:^",

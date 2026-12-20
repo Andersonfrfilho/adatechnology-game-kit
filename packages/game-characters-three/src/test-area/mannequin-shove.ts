@@ -28,11 +28,7 @@ export const SHOVE_SECTORS_AHEAD: readonly number[] = [4, 2, 6]
 /** The id of the clip of the steps of a stumble toward `sector` with `count` steps (the `stance:` ids are given their plan with them: `StepClips.want`). */
 export const shovePlanIdOf = (sector: number, count: number): StepPlanId => `stance:shove:${sector}:${count}`
 /** The plan of a stumble the SDK makes for a way and a count: the way of its sector, an outcome that takes `count` steps. */
-export const shovePlanOf = (sector: number, count: number): pure.Stepping => {
-  const way = pure.shoveSectorWay(sector)
-  const outcome: pure.ShoveOutcome = { kind: 'stagger', ratio: count / pure.SHOVE_RULES.maxSteps, margin: 1, steps: count, hard: false, side: pure.shoveSideOf(way) }
-  return pure.shoveRecoveryOf(way, outcome)!.steps
-}
+export const shovePlanOf = (sector: number, count: number): pure.Stepping => pure.shoveSectorPlanOf(sector, count)
 
 /** A world way (unit, x and z of the floor) in the frame of a body facing `yaw`: x its left, z its front (the SDK's `direction`). */
 export const wayInFrame = (way: readonly [number, number], yaw: number): readonly [number, number] => {

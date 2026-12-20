@@ -308,6 +308,11 @@ export type MannequinPlay = {
   shove(options?: { readonly impulse?: number }): boolean
   /** A body of the area shoving the player at once (the tests): `from` the body `id`; false when no such body. */
   shoveFrom(id: string, impulse?: number): boolean
+  /**
+   * The player pushed from outside the area's bodies (a walker of the street bumping it: `mannequin-street.ts`): `away` the way it is thrown (world x, z, unit), `energy` the push (0 to 1,
+   * `pure.shoveEnergyOf`), `cause` a shove or a bump (a light bump is a jolt: the view sways, the player keeps walking). Answers what it did, or null when the player cannot take it now.
+   */
+  pushPlayer(push: { readonly away: readonly [number, number]; readonly energy: number; readonly cause: 'shove' | 'bump'; readonly spin?: number }): pure.BumpKind | null
   /** The shoves: thrown by the player, landed on a body and what each did (stumbled, stood firm, fell), thrown at the player and how each went (stumbled, stood firm, felled it). */
   readonly shoves: { readonly thrown: number; readonly landed: number; readonly staggered: number; readonly resisted: number; readonly felled: number; readonly atPlayer: number; readonly playerStaggered: number; readonly playerResisted: number; readonly playerFelled: number; readonly byNpc: number }
   /** What a shove did to the body `id` standing about right now (its outcome, its steps, seconds into it), or null. */
@@ -2066,30 +2071,41 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** A body of the area shoved the player (`impulse` N s): it stumbles in steps (its body plays them, the view snaps back and sways), stands firm, or goes down. */
   const playerShoved = (from: Other, impulse: number): void => {
     const me = avatar
-    if (!me || playerDown || playerShoveFall || playerVitals.state.knockedOut) return
-    shoveCount.atPlayer++
+    if (!me) return
     fightAt = clock
-    const away = wayOf(from.place, playerPlace())
+    playerPushed(wayOf(from.place, playerPlace()), pure.shoveEnergyOf(impulse, me.skeleton.measures.mass), 'shove')
+  }
+  /** The player pushed along `away` (world) with `energy`: a shove's outcome (or a bump's, whose light end is a jolt the view sways with), as `playerShoved`. */
+  const playerPushed = (away: readonly [number, number], energy: number, cause: 'shove' | 'bump', spin = 0): pure.BumpKind | null => {
+    const me = avatar
+    if (!me || playerDown || playerShoveFall || playerVitals.state.knockedOut) return null
+    if (cause === 'shove') shoveCount.atPlayer++
     const direction = wayInFrame(away, me.root.rotation.y)
-    const energy = pure.shoveEnergyOf(impulse, me.skeleton.measures.mass)
     const kicking = me.fight.state === 'strike' && me.fight.strike !== null && pure.isKickClip(me.fight.strike)
     const balance = shoveBalanceOf({ guarding: me.fight.guarding, onOneLeg: kicking, turnedAway: direction[1] > 0.5, tiredness: playerVitals.tiredness() })
-    const outcome = pure.shoveOutcomeOf(energy, direction, balance)
+    const shoved = pure.shoveOutcomeOf(energy, direction, balance)
+    const bumped = cause === 'bump' ? pure.bumpOutcomeOf(energy, direction, balance, spin) : null
     askPlayerFall()
+    if (bumped && (bumped.kind === 'twist' || bumped.kind === 'none')) {
+      // a bump's jolt: the view sways a little, the player walks on
+      if (bumped.kind === 'twist') options.slot.shoved?.({ away: [away[0], 0, away[1]], distance: 0.02, seconds: pure.BUMP_RULES.twistSeconds, strength: Math.min(0.4, bumped.ratio) })
+      return bumped.kind
+    }
+    const outcome: pure.ShoveOutcome = bumped && bumped.kind === 'stagger' ? { ...shoved, kind: 'stagger', steps: bumped.steps } : shoved
     if (outcome.kind === 'fall') {
-      shoveCount.playerFelled++
+      if (cause === 'shove') shoveCount.playerFelled++
       playerShoveFall = { way: direction, energy, balance, away, at: clock }
       fellPlayerByShove()
-      return
+      return 'fall'
     }
     if (outcome.kind === 'resist') {
       shoveCount.playerResisted++
       options.slot.shoved?.({ away: [away[0], 0, away[1]], distance: 0.03, seconds: 0.4, strength: 0.3 })
-      return
+      return 'twist'
     }
     const recovery = pure.shoveRecoveryOf(direction, outcome)
-    if (!recovery) return
-    shoveCount.playerStaggered++
+    if (!recovery) return null
+    if (cause === 'shove') shoveCount.playerStaggered++
     const sector = pure.shoveSectorOf(direction)
     const id = shovePlanIdOf(sector, outcome.steps)
     const plan = shovePlanOf(sector, outcome.steps)
@@ -2098,6 +2114,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (clip && playerShoveLayer) me.setStumble(stumbleSourceOf(me.skeleton, clip, recovery, playerShoveLayer))
     playerStumble = { steps: outcome.steps, t: 0, end: recovery.end }
     options.slot.shoved?.({ away: [away[0], 0, away[1]], distance: Math.hypot(plan.pelvis.shift[0], plan.pelvis.shift[1]), seconds: plan.duration, strength: Math.min(1, outcome.ratio) })
+    return 'stagger'
   }
   /** The player shoved down falls (once its clips are there): its body plays the shove's ground clips (`setDown`), the room lays the first-person view on the floor, the screen stays lit. */
   const fellPlayerByShove = (): boolean => {
@@ -3302,6 +3319,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       ownImpulse = impulse ?? null
       return shoveOwn(other, other.npc)
     },
+    pushPlayer: (push) => playerPushed(push.away, push.energy, push.cause, push.spin ?? 0),
     get shoves() {
       return { ...shoveCount }
     },
