@@ -1,9 +1,10 @@
 import type * as THREE_NS from 'three'
 
-import { tubeGeometry, tubeOf, type TubeData } from '@adatechnology/game-shapes-three'
+import { tubeOf, type TubeData } from '@adatechnology/game-shapes-three'
 
 import { builtSolidsOf, type BuiltSolid } from './built-solids'
 import type { MeshVis } from './internal'
+import { buildTube, type TubeBuild } from './tube-hole'
 
 /** Metres two ends of the cut across a mesh may be apart and still be one point of the edge of its section (`severGeometry`). */
 const SEAM = 1e-5
@@ -199,10 +200,11 @@ export const severSolids = (THREE: typeof THREE_NS, solids: readonly BuiltSolid[
 
 /**
  * A tube (`tubeOf`) cut square across its axis at a plane in its geometry's frame (`normal` toward the side that went): the tube that is left, built again as a tube
- * (its radii where the cut ends fall, its middle where it stands: `offset`), with the holes and craters that were on it, so what breaks it later breaks it as a tube.
+ * (its radii where the cut ends fall, its middle where it stands: `offset`), with the holes and craters that were on it, so what breaks it later breaks it as a tube. It is
+ * the tube asked for, not drawn yet (`buildTube`): a tube whose gaps wait for the end of a batch is cut from what it is asked to be, and built once.
  * 'whole' when the plane misses it, 'gone' when all of it is past, null when the plane is not across its axis.
  */
-const severTube = (THREE: typeof THREE_NS, tube: TubeData, plane: THREE_NS.Plane): THREE_NS.BufferGeometry | 'whole' | 'gone' | null => {
+const severTube = (tube: TubeData, plane: THREE_NS.Plane): TubeData | 'whole' | 'gone' | null => {
   const ny = plane.normal.y
   if (Math.abs(ny) < 0.99) return null
   const offset = tube.offset ?? 0
@@ -221,7 +223,7 @@ const severTube = (THREE: typeof THREE_NS, tube: TubeData, plane: THREE_NS.Plane
   })
   const craters = (tube.gaps?.craters ?? []).flatMap((c) => (Math.abs(c.y + shift) <= half + c.radius ? [{ ...c, y: c.y + shift }] : []))
   const shape = { radiusTop: outerAt(hi), radiusBottom: outerAt(lo), height: hi - lo, segments: tube.segments, wall: tube.wall, offset: middle }
-  return tubeGeometry(THREE, shape, holes.length > 0 || craters.length > 0 ? { holes, craters } : undefined)
+  return holes.length > 0 || craters.length > 0 ? { ...shape, gaps: { holes, craters } } : shape
 }
 
 /**
@@ -229,29 +231,36 @@ const severTube = (THREE: typeof THREE_NS, tube: TubeData, plane: THREE_NS.Plane
  * no longer drawn (`severGeometry`), and the solids the builder listed for the mesh (`userData.solids`) are cut the same (`severSolids`), so the mesh collides as it is
  * drawn. A mesh all past the plane is hidden. A range of a merged mesh, or a mesh drawn with several materials, is left: false then, and when nothing of it was past the plane.
  */
-export const severMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: readonly number[], normal: readonly number[]): boolean => {
+export const severMesh = (THREE: typeof THREE_NS, mv: MeshVis, point: readonly number[], normal: readonly number[], when: TubeBuild = (_mv, build) => build()): boolean => {
   const mesh = mv.mesh
   if (mv.host || mv.range || mv.hidden || Array.isArray(mesh.material)) return false
   mesh.updateWorldMatrix(true, false)
   const world = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(normal[0], normal[1], normal[2]).normalize(), new THREE.Vector3(point[0], point[1], point[2]))
   const local = world.clone().applyMatrix4(new THREE.Matrix4().copy(mesh.matrixWorld).invert())
-  const tube = tubeOf(mesh.geometry)
-  const tubeCut = tube ? severTube(THREE, tube, local) : null
-  const cut: Severed = tubeCut === 'whole' ? { kind: 'whole' } : tubeCut === 'gone' ? { kind: 'gone' } : tubeCut ? { kind: 'cut', geometry: tubeCut } : severGeometry(THREE, mesh.geometry, local)
+  const tube = mv.pendingTube ?? tubeOf(mesh.geometry)
+  const tubeCut = tube ? severTube(tube, local) : null
+  const cut: Severed | { readonly kind: 'tube'; readonly tube: TubeData } =
+    tubeCut === 'whole' ? { kind: 'whole' } : tubeCut === 'gone' ? { kind: 'gone' } : tubeCut ? { kind: 'tube', tube: tubeCut } : severGeometry(THREE, mesh.geometry, local)
   if (cut.kind === 'whole') return false
   mv.severed ??= { solids: mesh.userData.solids }
   const solids = builtSolidsOf(mesh)
   if (cut.kind === 'gone') {
+    delete mv.pendingTube
     mesh.visible = false
     mv.hidden = true
     if (solids) mesh.userData.solids = []
     return true
   }
-  if (mv.ownGeo) mesh.geometry.dispose()
-  mesh.geometry = cut.geometry
-  mv.ownGeo = true
-  mv.work = new Float32Array(cut.geometry.getAttribute('position').array as ArrayLike<number>)
-  mv.shapeVersion++
+  if (cut.kind === 'tube') {
+    mv.pendingTube = cut.tube
+    when(mv, () => buildTube(THREE, mv))
+  } else {
+    if (mv.ownGeo) mesh.geometry.dispose()
+    mesh.geometry = cut.geometry
+    mv.ownGeo = true
+    mv.work = new Float32Array(cut.geometry.getAttribute('position').array as ArrayLike<number>)
+    mv.shapeVersion++
+  }
   if (solids) mesh.userData.solids = severSolids(THREE, solids, local)
   return true
 }

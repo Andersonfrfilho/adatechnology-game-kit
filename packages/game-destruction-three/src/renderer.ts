@@ -426,10 +426,10 @@ const PRIMED_FIRE_RADIUS = 0.2
 /** The joints that tear and still hold two parts that are in different groups of the object: the pairs of parts that are about to go apart. */
 /**
  * Events that leave the tubes a batch holds unbuilt (`Visuals.deferTube`): a round's hole (it builds those of its own part first when it finds its exit on the drawing),
- * a block knocked out that cuts nothing, and those that draw nothing on a mesh. Any other may read or replace a mesh's geometry, so the tubes are built before it.
+ * a block knocked out, also one that cuts (`severMesh` cuts the tube asked of the mesh, built once with the rest), and those that draw nothing on a mesh. Any other may read or replace a mesh's geometry, so the tubes are built before it.
  */
 const leavesTubesWaiting = (ev: DestructionEvent): boolean =>
-  ev.type === 'hole' || (ev.type === 'chip' && !ev.severed) || ev.type === 'damage' || ev.type === 'expose' || ev.type === 'ricochet' || ev.type === 'debris' || ev.type === 'stage'
+  ev.type === 'hole' || ev.type === 'chip' || ev.type === 'damage' || ev.type === 'expose' || ev.type === 'ricochet' || ev.type === 'debris' || ev.type === 'stage'
 
 function tornPairsOf(state: ObjectState): Array<readonly [string, string]> {
   const groupOf = new Map<string, number>()
@@ -3164,7 +3164,7 @@ class Renderer implements DestructionRenderer {
   /** The part drawn cut through at the plane the world cut it (`severed` of a chip): each of its meshes ends there (`severMesh`), and the statics follow the drawing. */
   private sever(pv: PartVis, object: string, severed: { readonly point: Vec3; readonly normal: Vec3 }): void {
     let changed = false
-    for (const mv of pv.meshes) if (severMesh(this.THREE, mv, severed.point, severed.normal)) changed = true
+    for (const mv of pv.meshes) if (severMesh(this.THREE, mv, severed.point, severed.normal, this.tubeBuild)) changed = true
     if (changed) this.staticDirty.add(object)
   }
 
