@@ -1,6 +1,7 @@
 import { skinning } from '@adatechnology/game-characters'
 import type { skeleton as pure } from '@adatechnology/game-characters'
-import type { TaskKind } from '@adatechnology/game-contracts'
+import { drainDetached } from '@adatechnology/game-contracts'
+import type { DeferredQueue, TaskKind } from '@adatechnology/game-contracts'
 
 import type { HairStyle } from '../mannequin/hair'
 import type { THREE_NS, Three } from '../three'
@@ -102,20 +103,36 @@ export const bakeOf = (THREE: Three, skeleton: pure.Skeleton, look: CrowdLook, o
   byLook.set(key, entry)
   if (options.now) {
     const t0 = performance.now()
-    while (run.phase !== 'fit' && run.phase !== 'done') run.step(Infinity)
+    while (run.phase !== 'fit' && run.phase !== 'done') run.step()
     if (run.phase === 'fit') run.takeFit(skinning.fitSkinWeights(run.fitJob()))
-    run.step(Infinity)
+    run.step()
     entry.baked = run.baked
     entry.ms = entry.longestSliceMs = performance.now() - t0
     resolve()
     return entry
   }
-  const sliceMs = options.sliceMs ?? DEFAULT_SLICE_MS
+  const waiting = (): boolean => run.phase !== 'fit' && run.phase !== 'done'
+  // the units of the bake as a deferred queue: `drainDetached` (the sanctioned clock outside game-runtime, CLAUDE.md §15) says how many go in a slice
+  const queue: DeferredQueue = {
+    id: 'characters.mannequin-bake',
+    pending: () => (waiting() ? 1 : 0),
+    run(deadline, clock) {
+      let ran = 0
+      while (waiting() && (ran === 0 || clock() < deadline)) {
+        run.step()
+        ran++
+      }
+      return ran
+    },
+    flush() {
+      while (waiting()) run.step()
+    },
+  }
   const solve = options.solve ?? solveLater
   const slice = (): void => {
     const t0 = performance.now()
     try {
-      run.step(t0 + sliceMs)
+      drainDetached(queue, options.sliceMs ?? DEFAULT_SLICE_MS)
     } catch (error) {
       byLook.delete(key)
       reject(error)

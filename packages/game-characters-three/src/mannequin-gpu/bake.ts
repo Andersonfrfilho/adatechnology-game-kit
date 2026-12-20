@@ -10,7 +10,7 @@ import type { THREE_NS, Three } from '../three'
  * differ beyond colour (the matte skin and joints drawn from the front, the dark of the mouth and the spine cores from both sides). A batch of these (`batch.ts`) draws every body of one
  * kind in one call per group.
  *
- * The bake is a run of slices (`startBake`, `BakeRun.step` up to a deadline) so no frame waits for it (CLAUDE.md §14):
+ * The bake is a run of slices (`startBake`, one `BakeRun.step` per unit; whoever owns the frame times them) so no frame waits for it (CLAUDE.md §14):
  * - one slice builds the rich mannequin: the one long slice, 100 to 300 ms like any rich mannequin, which is why the street warms its kinds when the area opens;
  * - one gathers its pieces;
  * - the training poses go one per slice, each posed on the rich mannequin and the pieces it deforms on the CPU read (about 12 ms each);
@@ -136,8 +136,8 @@ export type BakePhase = 'create' | 'gather' | 'train' | 'job' | 'fit' | 'merge' 
 /** One bake in slices (see the file's note). */
 export type BakeRun = {
   readonly phase: BakePhase
-  /** Works until `performance.now()` passes `deadline` (at least one unit of work: building the rich mannequin is one), unless it waits for the fit. */
-  step(deadline: number): void
+  /** Runs one unit of work (building the rich mannequin is one), unless it waits for the fit or is done. The caller times the units: it holds the frame's clock (CLAUDE.md §15). */
+  step(): void
   /** In the phase `fit`: the job of the worker (the vertices that did not follow their own joint). */
   fitJob(): skinning.SkinFitInput
   /** The worker's answer: the run goes on to `merge`. */
@@ -454,15 +454,12 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
     get phase() {
       return phase
     },
-    step(deadline) {
-      do {
-        if (phase === 'create') create()
-        else if (phase === 'gather' && mannequin) gather(mannequin)
-        else if (phase === 'train' && mannequin && bind) train(mannequin, bind)
-        else if (phase === 'job' && mannequin) toFit(mannequin)
-        else if (phase === 'merge' && bind && fit && job) merge(bind, fit, job.vertices)
-        else break
-      } while (performance.now() < deadline)
+    step() {
+      if (phase === 'create') create()
+      else if (phase === 'gather' && mannequin) gather(mannequin)
+      else if (phase === 'train' && mannequin && bind) train(mannequin, bind)
+      else if (phase === 'job' && mannequin) toFit(mannequin)
+      else if (phase === 'merge' && bind && fit && job) merge(bind, fit, job.vertices)
     },
     fitJob() {
       if (!job) throw new Error('bakeMannequin: no fit job before the training is done')
@@ -481,9 +478,9 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
 /** Bakes the mannequin of `skeleton` at once (see the file's note): the slices back to back, the fit on this thread. */
 export const bakeMannequin = (THREE: Three, skeleton: pure.Skeleton, options: BakeOptions): BakedMannequin => {
   const run = startBake(THREE, skeleton, options)
-  while (run.phase !== 'fit' && run.phase !== 'done') run.step(Infinity)
+  while (run.phase !== 'fit' && run.phase !== 'done') run.step()
   if (run.phase === 'fit') run.takeFit(skinning.fitSkinWeights(run.fitJob()))
-  run.step(Infinity)
+  run.step()
   if (!run.baked) throw new Error('bakeMannequin: the bake did not finish')
   return run.baked
 }
