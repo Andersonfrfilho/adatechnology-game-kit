@@ -57,7 +57,7 @@ describe('room basics', () => {
   it('weapons: hotbar tools come from the arsenal and any arsenal id can be equipped', () => {
     const room = makeRoom()
     room.setTool('pistol_9mm')
-    room.update(0.4)
+    room.update(2)
     expect(room.tool.def.id).toBe('pistol_9mm')
     room.equip('baseball_bat')
     expect(room.tool.def.id).toBe('baseball_bat')
