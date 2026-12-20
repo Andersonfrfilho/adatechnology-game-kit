@@ -111,6 +111,7 @@
       ],
       "assembly": [
         "packages/game-kit-scene/src/street.ts",
+        "packages/game-kit-scene/src/street-stretch.ts",
         "packages/game-urban-three/src/trees.ts"
       ],
       "use": "guia, canteiro, árvore de calçada, vaga, carro estacionado e enxurrada por attachStreet de game-kit-scene"
@@ -121,7 +122,8 @@
         "\\bstreets\\.(road|grid)\\s*\\("
       ],
       "assembly": [
-        "packages/game-urban/src/neighbourhoods/composers.ts"
+        "packages/game-urban/src/neighbourhoods/composers.ts",
+        "packages/game-kit-scene/src/street-stretch.ts"
       ],
       "use": "um caminho só para asfalto e calçada da rua (hoje há peças de game-urban e zonas de terreno)"
     },
@@ -265,16 +267,6 @@
       "catalogue": "street_pavement",
       "file": "examples/reference-district/src/game/assemble/streets.ts",
       "cause": "o distrito desenha a rua como peças de game-urban, a rua das casas como zonas de terreno"
-    },
-    {
-      "catalogue": "street_pavement",
-      "file": "packages/game-characters-three/src/test-area/mannequin-street.ts",
-      "cause": "o cenário de pedestres da sala de personagens desenha o asfalto da rua pelas peças de game-urban: attachStreet pede um mundo inteiro (KitWorld, redes geradas) que a sala de personagens não tem"
-    },
-    {
-      "catalogue": "street_furniture",
-      "file": "packages/game-characters-three/src/test-area/mannequin-street.ts",
-      "cause": "o cenário de pedestres da sala de personagens assenta o meio-fio pelo drawKerbs de game-urban-three: sem o mundo de attachStreet não há como montar a guia pelo mesmo caminho"
     },
     {
       "catalogue": "street_pavement",

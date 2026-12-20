@@ -7,6 +7,7 @@ import { AGE_PRESETS, createPeoplePack, PROFESSIONS } from '@adatechnology/game-
 import { bloodLookOfAge } from '@adatechnology/game-characters-three'
 import { BODY_MATERIAL_DEF, CHARACTERS_AREA_ID, MANNEQUIN_AREA_ID, createCharactersTestModule, createMannequinTestModule, registerBodyMaterial } from '@adatechnology/game-characters-three/testing'
 import { wallPiece } from '@adatechnology/game-floorplan-three'
+import { attachStreetStretch } from '@adatechnology/game-kit-scene/stretch'
 import { createArsenal } from '@adatechnology/game-weapons'
 import { createMannequinTools } from '@adatechnology/game-weapons-three'
 import { itemModels } from '@adatechnology/game-items-three'
@@ -83,7 +84,7 @@ export function loadInto(room, options = {}) {
   )
   // on this page the room's body is the mannequin from the start (the old one only on the bench's button or the 0 key, to compare): in the mannequin area with the bodies about and the
   // pair, in the characters area alone. The digit row throws the mannequin's strikes and actions (the numpad too); with the old body the digits are the room's tool bar again.
-  const mannequin = createMannequinTestModule({ locale: lang, child: AGE_PRESETS.find((preset) => preset.id === 'child'), defaultBody: true, tools, playerAvatar, obstacles: { box: (THREE, { w, h, d }) => wallPiece(THREE, { w, h, thickness: d }).build(THREE) } })
+  const mannequin = createMannequinTestModule({ locale: lang, child: AGE_PRESETS.find((preset) => preset.id === 'child'), defaultBody: true, tools, playerAvatar, obstacles: { box: (THREE, { w, h, d }) => wallPiece(THREE, { w, h, thickness: d }).build(THREE) }, streetGround: attachStreetStretch })
   mannequin.bodyIn(characters)
   const report = room.loadModule(characters)
   room.loadModule(mannequin)

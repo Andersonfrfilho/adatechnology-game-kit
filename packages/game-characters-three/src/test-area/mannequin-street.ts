@@ -2,9 +2,8 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import type { ModuleControl, ModuleHost } from '@adatechnology/game-contracts'
 import { STREET_KINDS, createPedestrianFlow } from '@adatechnology/game-crowd'
 import type { Pedestrian, PedestrianBehaviour, PedestrianBump, PedestrianFlow, PedestrianKind, PedestrianStats, StreetLayout } from '@adatechnology/game-crowd'
-import { discardObject3D } from '@adatechnology/game-shapes-three'
-import { createUrban } from '@adatechnology/game-urban'
-import { KERB_WIDTH, createUrbanThree, drawKerbs } from '@adatechnology/game-urban-three'
+import { isPhysicsServices } from '@adatechnology/game-physics'
+import type { PhysicsLoop } from '@adatechnology/game-physics'
 
 import { createMannequin, defaultHairOf } from '../mannequin'
 import type { Mannequin } from '../mannequin'
@@ -31,12 +30,27 @@ import type { THREE_NS, Three } from '../three'
  * clips the worker solved, the bodies built. That is the main thread's time, not the GPU's.
  */
 
+/**
+ * What lays the ground of the street: the page gives game-kit-scene's `attachStreetStretch` (game-urban's asphalt and the kerbs of `attachStreet`, CLAUDE.md §17), the one way the kit lays a
+ * street; this package does not depend on the scene preset (it would close a cycle of packages). Without it the walkers cross the room's floor.
+ */
+export type StreetGround = (params: {
+  readonly THREE: Three
+  readonly scene: THREE_NS.Object3D
+  readonly frame: { readonly x0: number; readonly x1: number; readonly axisZ: number; readonly halfRoad: number }
+  readonly seed: number
+  readonly roadColor?: number
+}) => { dispose(): void }
+
 export type StreetPlayer = { readonly x: number; readonly z: number; readonly yaw: number; readonly mass: number }
 
 export type MannequinStreetOptions = {
   /** The host's three.js (read when the street is laid: the module is made before the room lends it). */
   readonly THREE: () => Three
   readonly scene: () => THREE_NS.Object3D | null
+  /** The host's physics loop the walkers walk in (`ModuleHost.physics`), or null: without it the street is not laid. */
+  readonly physics: () => PhysicsLoop | null
+  readonly ground?: StreetGround
   readonly grid: readonly MannequinBody[]
   readonly skeletonOf: (body: MannequinBody) => pure.Skeleton
   readonly animationOf: (skeleton: pure.Skeleton, id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined
@@ -56,7 +70,10 @@ export type MannequinStreetOptions = {
 /** What the street spends on the main thread, averaged over the frames since `resetTiming` (milliseconds), and the work handed to the worker. */
 export type StreetTiming = {
   readonly frames: number
+  /** The flow inside the physics loop (its decisions and the engine's sweeps of its capsules: `PedestrianFlow.frameMs`) and the street's draining of it. */
   readonly flowMs: number
+  /** The whole world's fixed steps per frame (`PhysicsLoop.frame.stepMs`: every body of the room, the walkers' shadows among them). */
+  readonly physicsMs: number
   readonly poseMs: number
   readonly applyMs: number
   /** Per body drawn: its pose and its drawing. */
@@ -118,12 +135,16 @@ export type StreetPlay = {
 }
 
 /** The street as a mode of the play mode of the mannequin area: the room's three.js, scene and player read through `host`, the player's push through `play`. */
-export const createStreetMode = (options: Omit<MannequinStreetOptions, 'THREE' | 'scene' | 'player' | 'pushPlayer'> & { readonly play: StreetPlay; readonly host: () => ModuleHost | null }): MannequinStreet => {
+export const createStreetMode = (options: Omit<MannequinStreetOptions, 'THREE' | 'scene' | 'physics' | 'player' | 'pushPlayer'> & { readonly play: StreetPlay; readonly host: () => ModuleHost | null }): MannequinStreet => {
   const { play, host, ...rest } = options
   return createMannequinStreet({
     ...rest,
     THREE: () => host()?.THREE as Three,
     scene: () => (host()?.scene as THREE_NS.Object3D | undefined) ?? null,
+    physics: () => {
+      const services = host()?.physics
+      return isPhysicsServices(services) ? services.loop : null
+    },
     player: () => {
       const me = play.avatar
       const player = host()?.player()
@@ -186,8 +207,7 @@ const DEG = 180 / Math.PI
 export const createMannequinStreet = (options: MannequinStreetOptions): MannequinStreet => {
   let flow: PedestrianFlow | null = null
   let walkers: Walker[] = []
-  let floor: THREE_NS.Group | null = null
-let floorDispose: (() => void) | null = null
+  let floor: { dispose(): void } | null = null
   let active = false
   let clock = 0
   const bodyClips = new Map<pure.Skeleton, BodyClips>()
@@ -199,6 +219,7 @@ let floorDispose: (() => void) | null = null
   // the timing window
   let frames = 0
   let flowMs = 0
+  let physicsMs = 0
   let poseMs = 0
   let applyMs = 0
   let drawn = 0
@@ -485,13 +506,9 @@ let floorDispose: (() => void) | null = null
     }
     walkers = []
     queue = []
-    if (floor) {
-      floor.parent?.remove(floor)
-      discardObject3D(floor)
-      floorDispose?.()
-      floor = null
-      floorDispose = null
-    }
+    floor?.dispose()
+    floor = null
+    flow?.dispose()
     flow = null
     bumps.length = 0
     for (const resolve of waiters.splice(0)) resolve()
@@ -503,6 +520,7 @@ let floorDispose: (() => void) | null = null
     return {
       frames,
       flowMs: flowMs * per,
+      physicsMs: physicsMs * per,
       poseMs: poseMs * per,
       applyMs: applyMs * per,
       poseMsPerBody: drawn > 0 ? poseMs / drawn : 0,
@@ -516,7 +534,7 @@ let floorDispose: (() => void) | null = null
   }
   const resetTiming = (): void => {
     frames = 0
-    flowMs = poseMs = applyMs = 0
+    flowMs = poseMs = applyMs = physicsMs = 0
     drawn = 0
     windowSeconds = 0
     windowClips = 0
@@ -544,35 +562,15 @@ let floorDispose: (() => void) | null = null
       const centre = startOptions.centre ?? (player ? ([player.x + Math.sin(player.yaw) * 6, player.z + Math.cos(player.yaw) * 6] as const) : ([0, 6] as const))
       const length = startOptions.length ?? 20
       const width = startOptions.width ?? 7
-      flow = createPedestrianFlow({ seed: startOptions.seed ?? 1, count, kinds, ...(options.behaviour ? { behaviour: options.behaviour } : {}), street: { centre, length, width } })
+      // the walkers walk in the host's physics (game-crowd's flow: capsules of the engine); a host without it gets no street
+      const loop = options.physics()
+      if (!loop) return
+      flow = createPedestrianFlow({ seed: startOptions.seed ?? 1, count, kinds, ...(options.behaviour ? { behaviour: options.behaviour } : {}), street: { centre, length, width }, physics: { loop } })
       active = true
       clock = 0
-      // the street of game-urban: its road plane (2 cm up, so the group is lowered to leave it 2 mm over the floor, rule 13) and the kerb stones just outside the walkers' band
+      // the street as the kit lays it (game-kit-scene's bare stretch: game-urban's asphalt and the kerbs of `attachStreet`), the kerb stones just outside the walkers' band
       const scene = options.scene()
-      if (scene) {
-        const THREE = options.THREE()
-        const urban = createUrban({ streets: { road: { color: 0x9a968c } } })
-        const b = urban.builder({ seed: startOptions.seed ?? 1 })
-        urban.streets.road(b, 0, 0, width, length, 'x')
-        const drawnRoad = createUrbanThree(THREE).draw(b.scene())
-        drawnRoad.root.position.y = -0.018
-        const kerbs = drawKerbs(THREE, {
-          kerbs: [
-            [-length / 2, -width / 2 - KERB_WIDTH, length / 2, -width / 2],
-            [-length / 2, width / 2, length / 2, width / 2 + KERB_WIDTH],
-          ],
-          beds: [],
-        })
-        floor = new THREE.Group()
-        floor.name = 'street-ground'
-        floor.add(drawnRoad.root, kerbs.kerb)
-        floor.position.set(centre[0], 0, centre[1])
-        floorDispose = () => {
-          drawnRoad.dispose()
-          kerbs.dispose()
-        }
-        scene.add(floor)
-      }
+      if (scene && options.ground) floor = options.ground({ THREE: options.THREE(), scene, frame: { x0: centre[0] - length / 2, x1: centre[0] + length / 2, axisZ: centre[1], halfRoad: width / 2 }, seed: startOptions.seed ?? 1, roadColor: 0x9a968c })
       walkers = flow.agents.map((agent, index): Walker => {
         const body = bodyOf(agent.kind)
         const skeleton = options.skeletonOf(body)
@@ -627,7 +625,8 @@ let floorDispose: (() => void) | null = null
       } else flow.setExternal(null)
       const f0 = performance.now()
       const made = flow.step(dt)
-      flowMs += performance.now() - f0
+      flowMs += performance.now() - f0 + flow.frameMs
+      physicsMs += options.physics()?.frame.stepMs ?? 0
       for (const bump of made) {
         const a = bump.bump.a.outcome.kind
         const b = bump.bump.b.outcome.kind

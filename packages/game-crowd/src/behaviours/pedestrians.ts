@@ -1,4 +1,5 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
+import type { CharacterId, PhysicsLoop } from '@adatechnology/game-physics'
 
 import { CROWD_DEFAULTS } from '../crowd'
 import { createRng } from '../rng'
@@ -7,7 +8,9 @@ import { createRng } from '../rng'
  * People walking a street (owner, 2026-12-20: "o teste de esbarrões poderia ser feito em um cenário de várias pessoas caminhando"): N walkers crossing a stretch of pavement each to a destination
  * of its own, looking ahead and stepping round each other, and now and then failing to (a walker looking at its phone, one coming from behind it): the bodies that touch bump
  * (`skeleton.bumpOf` of game-characters: the jolt, the stumble or the fall of each, the one who bumps included), the one bumped looks at the other and, now and then, stops and stares.
- * Pure and seeded, no drawing: the same seed gives the same walks and the same bumps at any frame rate (a fixed step inside `step`).
+ * Seeded, no drawing: the same seed gives the same walks and the same bumps at any frame rate. The bodies walk in the engine (`physics.loop` of game-physics, CLAUDE.md §1, regra 12): each is a
+ * walking capsule (`createCharacter`, shadow on the `character` layer, so walkers, the player and the props stop one another), the flow decides the velocity each one wants (the steering is
+ * this file's, pure) and hands it to `moveCharacter` in the loop's `actors` phase; the engine moves it, keeps it out of the others and of the world, and the flow reads where it went.
  *
  * What the crowd already had and is reused: the separation of the horde (`CROWD_DEFAULTS.numbers.separation` and `separationPush`, the rule of `crowd.update`: neighbours closer than
  * `separation x (build_i + build_j) x sqrt(1.6)` push each other apart) and the seeded stream (`createRng`). What the horde's update does not do and is made here: walking to a destination
@@ -89,7 +92,7 @@ export type PedestrianBehaviour = {
 
 /** The numbers of the flow (CHOSEN, except the separation: the crowd's). */
 export type PedestrianNumbers = {
-  /** The fixed step (seconds). */
+  /** The flow's step (seconds): how often it decides, rounded to a whole number of the engine's fixed steps. */
   readonly step: number
   /** How far ahead a walker looks (seconds of closest approach) and how far (metres), within its field of view (degrees each side of its front). */
   readonly horizon: number
@@ -117,6 +120,14 @@ export type PedestrianNumbers = {
   readonly releaseGap: number
   /** Seconds a fall holds a body (down, lying, getting up: the shove's fall clips, about 0.5 + `SHOVE_LIE` + 3) when the drawing does not say. */
   readonly downSeconds: number
+  /** The engine's capsule of a body: its height (metres, its radius the kind's shoulders) and the most force it pushes a loose thing with (N, `CharacterDesc.strength`). */
+  readonly height: number
+  readonly strength: number
+  /**
+   * Shoulders this close (metres beyond the two radii) touch: the engine keeps two capsules its skin apart (Jolt's character padding, 2 cm) and never inside each other, so a pair pressed
+   * together stands at the skin; 2 mm over it. Wider counts the brushes of two walkers sliding past each other as bumps (5 cm doubled the bumps of seed 1 and left no stumble).
+   */
+  readonly touch: number
 }
 
 export const PEDESTRIAN_DEFAULTS: PedestrianNumbers = Object.freeze({
@@ -138,6 +149,9 @@ export const PEDESTRIAN_DEFAULTS: PedestrianNumbers = Object.freeze({
   pairCooldown: 1.5,
   releaseGap: 0.12,
   downSeconds: 4.5,
+  height: 1.7,
+  strength: 400,
+  touch: 0.022,
 })
 
 /** The street's kinds when none are given: adults of a typical spread (mass, shoulders: half the biacromial breadth, ~0.2 m; walking 1.1 to 1.6 m/s, the usual range of free walking). */
@@ -188,8 +202,12 @@ export const WALKERS: PedestrianBehaviour = Object.freeze({
   },
 })
 
+/** The engine the bodies walk in: the host's loop (its world steps them: the flow never steps it) and the height of the floor they are put on (metres, default 0). */
+export type PedestrianPhysics = { readonly loop: PhysicsLoop; readonly floor?: number }
+
 export type PedestrianFlowOptions = {
   readonly seed: number
+  readonly physics: PedestrianPhysics
   readonly count: number
   readonly street?: Partial<StreetLayout>
   readonly kinds?: readonly PedestrianKind[]
@@ -205,17 +223,24 @@ export type PedestrianFlow = {
   readonly agents: readonly Pedestrian[]
   readonly street: StreetLayout
   readonly behaviour: PedestrianBehaviour
-  /** Seconds of flow time (fixed steps taken x the step). */
+  /** Seconds of flow time (the flow's steps taken x its step). */
   readonly time: number
   readonly stats: Readonly<PedestrianStats>
-  /** Advances the flow `dt` seconds in fixed steps; answers the bumps those steps made (the player's reaction is in `bump.bump.b` of a bump whose `b` is `'player'`). */
+  /**
+   * The bumps the loop's fixed steps made since the last call (the player's reaction is in `bump.bump.b` of a bump whose `b` is `'player'`). The flow moves inside the host's loop: whoever owns
+   * the loop steps it (`loop.step(dt)`), and `dt` is not read here.
+   */
   step(dt: number): readonly PedestrianBump[]
   /** The bodies outside the flow it walks among this frame (the player: `'player'` in the bumps), or null. */
   setExternal(external: FlowExternal | null): void
   /** Holds body `id` in its state `seconds` more (the drawing knows how long its fall clips really last). */
   holdFor(id: number, seconds: number): void
-  /** Moves body `id` by (dx, dz) world metres (where a getting up left it). */
+  /** Moves body `id` by (dx, dz) world metres (where a getting up left it): the engine puts it there (`teleportCharacter`), inside the street. */
   moveBy(id: number, dx: number, dz: number): void
+  /** Milliseconds the flow spent inside the loop's last frame: its decisions and the engine moving its bodies (`moveCharacter`, the sweeps of each capsule). A measure, never an input. */
+  readonly frameMs: number
+  /** Takes the bodies out of the engine and the flow out of the loop. */
+  dispose(): void
 }
 
 /** A flow of `count` bodies on a street, seeded (`seed`): `kinds` and `behaviour` say who they are and what they want (`STREET_KINDS` and `WALKERS` by default). */
@@ -226,6 +251,12 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   const behaviour = options.behaviour ?? WALKERS
   const rules = options.bump ?? pure.BUMP_RULES
   const random = createRng(options.seed)
+  const loop = options.physics.loop
+  const world = loop.world
+  const floor = options.physics.floor ?? 0
+  // the flow decides every `every` steps of the engine (its own step, a whole number of the world's), the engine moves the bodies every step
+  const every = Math.max(1, Math.round(N.step / world.fixedStep))
+  const flowStep = every * world.fixedStep
   const between = (range: readonly [number, number]): number => range[0] + random() * (range[1] - range[0])
   const kindOf = (): PedestrianKind => {
     let roll = random() * kinds.reduce((sum, kind) => sum + kind.share, 0)
@@ -252,10 +283,30 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     agent.vz = Math.cos(agent.yaw) * agent.cruise
     agents.push(agent)
   }
+  // each body a walking capsule of the engine, its feet on the floor
+  const bodies: CharacterId[] = agents.map((agent) =>
+    world.createCharacter({ position: [agent.x, floor, agent.z], radius: agent.kind.radius, halfHeight: Math.max(0, N.height / 2 - agent.kind.radius), mass: agent.kind.mass, strength: N.strength, shadow: 'character' }),
+  )
+  const feet = new Float64Array(3)
+  /** Where the engine has each body now. */
+  const readBodies = (): void => {
+    for (let i = 0; i < agents.length; i++) {
+      world.readCharacter(bodies[i]!, feet, 0)
+      agents[i]!.x = feet[0]!
+      agents[i]!.z = feet[2]!
+    }
+  }
+  /** Puts body `i` at (x, z) inside the street at once (the end of a stumble's steps, where a getting up left it). */
+  const placeAt = (i: number, x: number, z: number): void => {
+    const agent = agents[i]!
+    agent.x = Math.max(street.centre[0] - hl, Math.min(street.centre[0] + hl, x))
+    agent.z = Math.max(street.centre[1] - hw, Math.min(street.centre[1] + hw, z))
+    world.readCharacter(bodies[i]!, feet, 0)
+    world.teleportCharacter(bodies[i]!, [agent.x, feet[1]!, agent.z])
+  }
   let external: FlowExternal | null = null
   let time = 0
   let steps = 0
-  let carry = 0
   const stats: PedestrianStats = { bumps: 0, playerBumps: 0, none: 0, twists: 0, staggers: 0, falls: 0, stares: 0 }
   /** The flow time each pair last touched (key `a:b`, `a:player`): a pair still touching does not bump again. */
   const touched = new Map<string, number>()
@@ -321,7 +372,7 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
 
   const tick = (dt: number): PedestrianBump[] => {
     const bumps: PedestrianBump[] = []
-    time = (steps + 1) * N.step
+    time = (steps + 1) * flowStep
     // ---- the wanted velocity of each walker ------------------------------------------------------------------------------------------------------------------------------
     const wanted: [number, number][] = []
     for (const agent of agents) {
@@ -428,18 +479,23 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
       if (external) separate(external.x, external.z, external.radius)
       wanted.push([wx + sx * N.separationPush, wz + sz * N.separationPush])
     }
-    // ---- move and turn ---------------------------------------------------------------------------------------------------------------------------------------------------
+    // ---- the velocity it walks at (the engine moves it) and its turn ----------------------------------------------------------------------------------------------------
     const k = 1 - Math.exp(-dt * N.follow)
+    /** The share of `v` that keeps a body at `p` inside [lo, hi] for the next step: at an edge it walks along it, never past it (and, pushed past it, back in at its own speed). */
+    const inside = (v: number, p: number, lo: number, hi: number, most: number): number => {
+      const ahead = p + v * dt
+      if (ahead > hi) return Math.max(-most, (hi - p) / dt)
+      if (ahead < lo) return Math.min(most, (lo - p) / dt)
+      return v
+    }
     for (const [i, agent] of agents.entries()) {
       const [wx, wz] = wanted[i]!
       if (agent.state === 'stagger' || agent.state === 'fall' || agent.state === 'staring') continue
       agent.vx += (wx - agent.vx) * k
       agent.vz += (wz - agent.vz) * k
-      agent.x += agent.vx * dt
-      agent.z += agent.vz * dt
       // the street's edges hold it in
-      agent.x = Math.max(street.centre[0] - hl, Math.min(street.centre[0] + hl, agent.x))
-      agent.z = Math.max(street.centre[1] - hw, Math.min(street.centre[1] + hw, agent.z))
+      agent.vx = inside(agent.vx, agent.x, street.centre[0] - hl, street.centre[0] + hl, agent.cruise)
+      agent.vz = inside(agent.vz, agent.z, street.centre[1] - hw, street.centre[1] + hw, agent.cruise)
       const speed = Math.hypot(agent.vx, agent.vz)
       if (speed > 0.2) {
         const want = Math.atan2(agent.vx, agent.vz)
@@ -448,28 +504,14 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
         agent.yaw += Math.max(-most, Math.min(most, delta))
       }
     }
-    // ---- contacts: the bodies whose shoulders meet bump (once a touch), and are pushed apart -------------------------------------------------------------------------
+    // ---- contacts: the bodies whose shoulders meet bump (once a touch); the engine keeps them apart -----------------------------------------------------------------
     const contact = (a: Pedestrian, bx: number, bz: number, bvx: number, bvz: number, byaw: number, bmass: number, bradius: number, key: string, b: number | 'player'): pure.Bump | null => {
-      const dx = bx - a.x
-      const dz = bz - a.z
-      const d = Math.hypot(dx, dz)
-      const reach = a.kind.radius + bradius
+      const d = Math.hypot(bx - a.x, bz - a.z)
+      const reach = a.kind.radius + bradius + N.touch
       // a pair stays touching until it is a hand apart again (`releaseGap`): only a new touch bumps
       if (d >= reach) {
         if (d > reach + N.releaseGap) inContact.delete(key)
         return null
-      }
-      // apart again, by the masses (the lighter moves more); the player is the room's and does not move here
-      const overlap = reach - d
-      const nx = d > 1e-6 ? dx / d : Math.sin(a.yaw)
-      const nz = d > 1e-6 ? dz / d : Math.cos(a.yaw)
-      const share = b === 'player' ? 1 : bmass / (a.kind.mass + bmass)
-      a.x -= nx * overlap * share
-      a.z -= nz * overlap * share
-      if (b !== 'player') {
-        const other = agents[b]!
-        other.x += nx * overlap * (1 - share)
-        other.z += nz * overlap * (1 - share)
       }
       const last = touched.get(key)
       touched.set(key, time)
@@ -513,27 +555,56 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
   /** A stumble's steps end: the body stands where they left it. */
   const endSteps = (agent: Pedestrian): void => {
     if (agent.shift[0] === 0 && agent.shift[1] === 0) return
-    agent.x += agent.shift[0]
-    agent.z += agent.shift[1]
+    placeAt(agent.id, agent.x + agent.shift[0], agent.z + agent.shift[1])
     agent.shift = [0, 0]
   }
+
+  // the flow in the host's loop: before each step of the engine, where the bodies went; every `every` steps the flow decides; then each body walks this step at the velocity it wants
+  const pending: PedestrianBump[] = []
+  let engineSteps = 0
+  let spent = 0
+  let frameMs = 0
+  const removePhase = loop.add(
+    {
+      beforeStep: (h) => {
+        const began = performance.now()
+        readBodies()
+        if (engineSteps++ % every === 0) pending.push(...tick(flowStep))
+        for (let i = 0; i < agents.length; i++) {
+          const agent = agents[i]!
+          const walks = agent.state === 'walking' || agent.state === 'twist'
+          world.moveCharacter(bodies[i]!, walks ? agent.vx : 0, walks ? agent.vz : 0, h)
+        }
+        spent += performance.now() - began
+      },
+    },
+    'actors',
+  )
+  // once a frame, after the steps (the loop runs `afterSteps` of the `contacts` and `rules` phases only): where the bodies ended, for the drawing, and what the frame cost
+  const removeRead = loop.add(
+    {
+      afterSteps: () => {
+        readBodies()
+        frameMs = spent
+        spent = 0
+      },
+    },
+    'contacts',
+  )
 
   return {
     agents,
     street,
     behaviour,
     get time() {
-      return steps * N.step
+      return steps * flowStep
     },
     stats,
-    step(dt) {
-      carry += Math.min(dt, 0.25)
-      const out: PedestrianBump[] = []
-      while (carry >= N.step - 1e-9) {
-        carry -= N.step
-        out.push(...tick(N.step))
-      }
-      return out
+    step() {
+      return pending.splice(0)
+    },
+    get frameMs() {
+      return frameMs
     },
     setExternal(next) {
       external = next
@@ -544,9 +615,14 @@ export const createPedestrianFlow = (options: PedestrianFlowOptions): Pedestrian
     },
     moveBy(id, dx, dz) {
       const agent = agents[id]
-      if (!agent) return
-      agent.x += dx
-      agent.z += dz
+      if (agent) placeAt(id, agent.x + dx, agent.z + dz)
+    },
+    dispose() {
+      removePhase()
+      removeRead()
+      for (const body of bodies) world.removeCharacter(body)
+      bodies.length = 0
+      pending.length = 0
     },
   }
 }

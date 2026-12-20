@@ -27,6 +27,9 @@
       "@adatechnology/game-urban/networks": [
         "packages/game-urban/dist/networks/index.d.ts"
       ],
+      "@adatechnology/game-kit-scene/stretch": [
+        "packages/game-kit-scene/dist/stretch.d.ts"
+      ],
       "@adatechnology/*": [
         "packages/*/dist/index.d.ts"
       ],

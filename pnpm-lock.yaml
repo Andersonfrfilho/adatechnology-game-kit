@@ -522,6 +522,9 @@ importers:
       '@adatechnology/game-fluids':
         specifier: workspace:^
         version: link:../game-fluids
+      '@adatechnology/game-physics':
+        specifier: workspace:^
+        version: link:../game-physics
       '@adatechnology/game-player':
         specifier: workspace:^
         version: link:../game-player
@@ -534,12 +537,6 @@ importers:
       '@adatechnology/game-shapes-three':
         specifier: workspace:^
         version: link:../game-shapes-three
-      '@adatechnology/game-urban':
-        specifier: workspace:^
-        version: link:../game-urban
-      '@adatechnology/game-urban-three':
-        specifier: workspace:^
-        version: link:../game-urban-three
     devDependencies:
       '@adatechnology/game-characters-undead':
         specifier: workspace:^
@@ -559,9 +556,6 @@ importers:
       '@adatechnology/game-kit-defaults':
         specifier: workspace:^
         version: link:../game-kit-defaults
-      '@adatechnology/game-physics':
-        specifier: workspace:^
-        version: link:../game-physics
       '@adatechnology/game-physics-jolt':
         specifier: workspace:^
         version: link:../game-physics-jolt

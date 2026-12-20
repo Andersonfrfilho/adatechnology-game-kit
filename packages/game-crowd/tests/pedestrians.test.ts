@@ -1,47 +1,80 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+
+import { KIT_WORLD, createPhysicsLoop } from '@adatechnology/game-physics'
+import { createJoltEngine } from '@adatechnology/game-physics-jolt'
+import type { JoltEngine } from '@adatechnology/game-physics-jolt'
 
 import { PEDESTRIAN_DEFAULTS, STREET_KINDS, WALKERS, createPedestrianFlow } from '../src'
-import type { FlowExternal, PedestrianFlow } from '../src'
+import type { FlowExternal, PedestrianBump, PedestrianFlow, PedestrianFlowOptions } from '../src'
 
 /**
  * People walking a street (owner, 2026-12-20: "o teste de esbarrões poderia ser feito em um cenário de várias pessoas caminhando"): seeded walkers crossing a street, stepping round each other and
- * now and then failing to, without drawing. The same seed gives the same bumps at any frame rate.
+ * now and then failing to, without drawing. The bodies walk in the engine (Jolt, the kit's world: a floor and nothing else); the same seed gives the same bumps at any frame rate.
  */
-const run = (flow: PedestrianFlow, seconds: number, dt = 1 / 60): PedestrianFlow => {
-  for (let t = 0; t < seconds - 1e-9; t += dt) flow.step(dt)
-  return flow
+let engine: JoltEngine | null = null
+const made: (() => void)[] = []
+afterEach(() => {
+  for (const dispose of made.splice(0)) dispose()
+})
+
+/** A flow on a bare floor of the kit's world; `frame(dt)` steps the host's loop (the room's job) and answers the bumps of that frame. */
+type Walked = { readonly flow: PedestrianFlow; readonly bodies: () => number; frame(dt: number): readonly PedestrianBump[] }
+const walk = async (options: Omit<PedestrianFlowOptions, 'physics'>): Promise<Walked> => {
+  engine ??= await createJoltEngine()
+  const world = engine.createWorld(KIT_WORLD)
+  world.createBody({ shape: { kind: 'box', half: [60, 0.5, 60] }, motion: 'static', position: [0, -0.5, 0], user: -1 })
+  const loop = createPhysicsLoop(world)
+  const flow = createPedestrianFlow({ ...options, physics: { loop } })
+  made.push(() => {
+    flow.dispose()
+    world.dispose()
+  })
+  return {
+    flow,
+    bodies: () => world.bodyCount,
+    frame: (dt) => {
+      loop.step(dt)
+      return flow.step(dt)
+    },
+  }
+}
+const run = async (options: Omit<PedestrianFlowOptions, 'physics'>, seconds: number, dt = 1 / 60): Promise<PedestrianFlow> => {
+  const walked = await walk(options)
+  for (let t = 0; t < seconds - 1e-9; t += dt) walked.frame(dt)
+  return walked.flow
 }
 
 describe('the pedestrian flow', () => {
-  it('gives the same number of bumps for the same seed: 30 walkers, 60 simulated seconds', () => {
-    const one = run(createPedestrianFlow({ seed: 1, count: 30 }), 60)
-    const two = run(createPedestrianFlow({ seed: 1, count: 30 }), 60)
+  it('gives the same number of bumps for the same seed: 30 walkers, 60 simulated seconds', { timeout: 60000 }, async () => {
+    const one = await run({ seed: 1, count: 30 }, 60)
+    const two = await run({ seed: 1, count: 30 }, 60)
     expect(one.time).toBeCloseTo(60, 6)
     expect({ ...one.stats }).toEqual({ ...two.stats })
     expect(one.agents.map((a) => [a.x, a.z, a.state])).toEqual(two.agents.map((a) => [a.x, a.z, a.state]))
-    // the number this seed makes (recorded: it changes only when the flow or BUMP_RULES change on purpose)
-    expect(one.stats.bumps).toBe(25)
+    // the number this seed makes (recorded: it changes only when the flow or BUMP_RULES change on purpose). 25 when the flow moved the bodies itself and pushed overlaps apart; 16 since the
+    // engine walks them (2026-12-20): two capsules never sink into each other, they touch only pressed at the engine's skin, and the separation turns them before that
+    expect(one.stats.bumps).toBe(16)
     // each bump is two reactions (the one who bumps feels it too): jolts, stumbles, falls or nothing felt
     const s = one.stats
     expect(s.none + s.twists + s.staggers + s.falls).toBeLessThanOrEqual(s.bumps * 2)
     expect(s.twists).toBeGreaterThan(s.staggers)
     // another seed, other walks
-    expect(run(createPedestrianFlow({ seed: 7, count: 30 }), 60).stats.bumps).not.toBe(one.stats.bumps)
+    expect((await run({ seed: 7, count: 30 }, 60)).stats.bumps).not.toBe(one.stats.bumps)
   })
 
-  it('walks the same at any frame rate (a fixed step inside)', () => {
-    const at60 = run(createPedestrianFlow({ seed: 5, count: 20 }), 20, 1 / 60)
-    const at30 = run(createPedestrianFlow({ seed: 5, count: 20 }), 20, 1 / 30)
+  it('walks the same at any frame rate (the fixed steps of the engine)', { timeout: 60000 }, async () => {
+    const at60 = await run({ seed: 5, count: 20 }, 20, 1 / 60)
+    const at30 = await run({ seed: 5, count: 20 }, 20, 1 / 30)
     expect(at30.time).toBeCloseTo(at60.time, 9)
     expect({ ...at30.stats }).toEqual({ ...at60.stats })
     expect(at30.agents.map((a) => +a.x.toFixed(9))).toEqual(at60.agents.map((a) => +a.x.toFixed(9)))
   })
 
-  it('crosses the street in every way and keeps the walkers on it', () => {
-    const flow = createPedestrianFlow({ seed: 3, count: 30 })
+  it('crosses the street in every way and keeps the walkers on it', { timeout: 60000 }, async () => {
+    const { flow, frame } = await walk({ seed: 3, count: 30 })
     const headings = new Set<number>()
     for (let f = 0; f < 60 * 30; f++) {
-      flow.step(1 / 60)
+      frame(1 / 60)
       for (const a of flow.agents) if (Math.hypot(a.vx, a.vz) > 0.5) headings.add(Math.round((Math.atan2(a.vx, a.vz) / Math.PI) * 4))
     }
     // the ways cross: at least six of the eight compass sectors are walked
@@ -53,28 +86,31 @@ describe('the pedestrian flow', () => {
     }
   })
 
-  it('bumps less when nobody is distracted: the avoidance works and the lapses make it fail', () => {
-    const lapses = run(createPedestrianFlow({ seed: 2, count: 30 }), 60).stats.bumps
-    const attentive = run(createPedestrianFlow({ seed: 2, count: 30, numbers: { distractedChance: 0 } }), 60).stats.bumps
-    const blind = run(createPedestrianFlow({ seed: 2, count: 30, behaviour: { ...WALKERS, id: 'blind', anticipates: false } }), 60).stats.bumps
+  it('bumps less when nobody is distracted: the avoidance works and the lapses make it fail', { timeout: 60000 }, async () => {
+    const lapses = (await run({ seed: 2, count: 30 }, 60)).stats.bumps
+    const attentive = (await run({ seed: 2, count: 30, numbers: { distractedChance: 0 } }, 60)).stats.bumps
+    const blind = (await run({ seed: 2, count: 30, behaviour: { ...WALKERS, id: 'blind', anticipates: false } }, 60)).stats.bumps
     expect(attentive).toBeLessThan(lapses)
     expect(lapses).toBeLessThan(blind)
     // the separation is the crowd's
     expect(PEDESTRIAN_DEFAULTS.separation).toBeGreaterThan(0)
   })
 
-  it('makes the one bumped look at the other, and the bumps are told with what they did to each', () => {
-    const flow = createPedestrianFlow({ seed: 1, count: 30 })
+  it('makes the one bumped look at the other, and the bumps are told with what they did to each', { timeout: 60000 }, async () => {
+    const { flow, frame } = await walk({ seed: 1, count: 30 })
     let seen = 0
     for (let f = 0; f < 60 * 60; f++) {
-      for (const bump of flow.step(1 / 60)) {
-        const a = flow.agents[bump.a]!
-        // its reaction to this bump (a body down or stumbling keeps the one it is playing)
-        const reacted = a.reaction !== null && a.reaction.with === bump.b && a.held === 0
-        if (reacted && a.reaction!.outcome.kind !== 'twist') {
-          expect(a.lookAt).toBe(bump.b)
-          expect(a.look).toBeGreaterThan(0)
-          seen++
+      for (const bump of frame(1 / 60)) {
+        // each body of the bump (either may be the one bumped): its reaction to this bump (a body down or stumbling keeps the one it is playing)
+        const sides = bump.b === 'player' ? [[bump.a, bump.b] as const] : ([[bump.a, bump.b], [bump.b, bump.a]] as const)
+        for (const [id, other] of sides) {
+          const body = flow.agents[id]!
+          const reacted = body.reaction !== null && body.reaction.with === other && body.held === 0
+          if (reacted && body.reaction!.outcome.kind !== 'twist') {
+            expect(body.lookAt).toBe(other)
+            expect(body.look).toBeGreaterThan(0)
+            seen++
+          }
         }
         expect(bump.bump.a.request.cause).toBe('bump')
       }
@@ -82,10 +118,30 @@ describe('the pedestrian flow', () => {
     expect(seen).toBeGreaterThan(0)
   })
 
-  it('lets a body from outside run through it: the walker it runs into falls or stumbles, the runner feels less', () => {
-    const flow = createPedestrianFlow({ seed: 4, count: 1, numbers: { distractedChance: 1, distracted: [100, 100], attentionEvery: [0.01, 0.01] } })
+  it('walks the bodies in the engine: no two sink into each other, and dispose takes them out of it', { timeout: 60000 }, async () => {
+    const { flow, frame, bodies } = await walk({ seed: 1, count: 30 })
+    // the floor and one shadow capsule per walker
+    expect(bodies()).toBe(31)
+    let least = Infinity
+    for (let f = 0; f < 60 * 30; f++) {
+      frame(1 / 60)
+      for (let i = 0; i < flow.agents.length; i++)
+        for (let j = i + 1; j < flow.agents.length; j++) {
+          const a = flow.agents[i]!
+          const b = flow.agents[j]!
+          least = Math.min(least, Math.hypot(a.x - b.x, a.z - b.z) - a.kind.radius - b.kind.radius)
+        }
+    }
+    // the flow that moved them itself let shoulders sink 4 cm into each other before pushing them apart; the engine keeps its skin between them
+    expect(least).toBeGreaterThan(0)
+    flow.dispose()
+    expect(bodies()).toBe(1)
+  })
+
+  it('lets a body from outside run through it: the walker it runs into falls or stumbles, the runner feels less', async () => {
+    const { flow, frame } = await walk({ seed: 4, count: 1, numbers: { distractedChance: 1, distracted: [100, 100], attentionEvery: [0.01, 0.01] } })
     const walker = flow.agents[0]!
-    flow.step(1 / 30)
+    frame(1 / 30)
     // the runner comes at the walker from its side at 4.5 m/s
     const side = walker.yaw + Math.PI / 2
     let x = walker.x + Math.sin(side) * 1.5
@@ -97,7 +153,7 @@ describe('the pedestrian flow', () => {
       const d = Math.hypot(dx, dz) || 1
       const runner: FlowExternal = { x, z, vx: (dx / d) * 4.5, vz: (dz / d) * 4.5, yaw: Math.atan2(dx, dz), mass: 78, radius: 0.22 }
       flow.setExternal(runner)
-      for (const bump of flow.step(1 / 30)) if (bump.b === 'player') reactions.push(bump.bump)
+      for (const bump of frame(1 / 30)) if (bump.b === 'player') reactions.push(bump.bump)
       x += runner.vx / 30
       z += runner.vz / 30
     }

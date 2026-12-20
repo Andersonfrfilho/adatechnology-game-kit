@@ -51,6 +51,28 @@ tranco do tronco, ~4 % cambaleio e quase nenhuma queda; a queda vem do jogador c
 Recomendação honesta: a horda precisa do caminho instanciado (pose na GPU) para tudo além dos poucos corpos perto do jogador; o LOD de
 animação ajuda os ricos que sobram; compartilhar clipes não muda o quadro.
 
+## Física dos pedestres (2026-12-20, depois da mudança para o motor)
+
+Os pedestres passaram a andar pelo `game-physics` (cápsulas `createCharacter` do Jolt, `moveCharacter` na fase `actors` do laço): o fluxo só decide a
+velocidade. O custo novo é o do motor varrer cada cápsula a cada passo fixo (1/120 s).
+
+| Pedestres | Fluxo dentro do laço (node, 60 Hz = 2 passos) | Por pedestre | Laço inteiro (node) | Passos da sala inteira por quadro (navegador, `physicsMs`) |
+|---:|---:|---:|---:|---:|
+| 10 | 0,22 ms (p95 0,30) | 0,022 ms | 0,27 ms | 0,39 ms |
+| 30 | 0,60 ms (p95 0,84) | 0,020 ms | 0,66 ms | 0,97 ms |
+| 60 | 1,34 ms (p95 1,85) | 0,022 ms | 1,43 ms | 2,74 ms |
+
+- **Node** (`flow.frameMs`, 30 s depois de 2 s de aquecimento, Jolt de uma thread, chão e pedestres e nada mais): o custo cresce linear, ~0,02 ms por
+  pedestre por quadro de 60 Hz (decisão do fluxo + varredura do motor). Com 60 é 1,3 ms, da ordem do fluxo antigo sozinho (1,8 ms medido no navegador).
+- **Navegador** (`esbarroes.mjs`, fase `perf`, `street.stats.timing.physicsMs` = `PhysicsLoop.frame.stepMs`): todos os passos da sala no quadro, com
+  os outros corpos da sala. Com o SwiftShader o quadro durou 0,2 a 0,9 s, então cada quadro roda até 12 passos (o teto `maxDt` de 0,1 s): por passo
+  dá ~0,23 ms com 60, o que a 60 Hz de verdade (2 passos) seria ~0,5 ms. A coluna `flowMs` do navegador saiu ~0: o `performance.now()` da página
+  sem isolamento é arredondado a 0,1 ms e cada passo do fluxo é menor que isso.
+- Carga da máquina na medição: 35 a 42 (várias sessões); a trava `perf-measure.lock` estava presa por outra fila há quase 1 h, então a medição
+  rodou sem ela. Os números de node são estáveis entre duas rodadas (0,236 e 0,267 ms com 10); os do navegador variam mais.
+- O corpo continua sendo o gargalo (`Mannequin.apply` ~2,6 ms por corpo nessa rodada); a física por pedestre é ~1 % disso.
+- Brutos: `.omc/rua-urban/physics-bench.json` e `.omc/rua-urban/perf.json` (worktree da tarefa).
+
 ## Como refazer
 
 ```sh

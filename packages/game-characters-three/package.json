@@ -56,12 +56,11 @@
     "@adatechnology/game-contracts": "workspace:^",
     "@adatechnology/game-crowd": "workspace:^",
     "@adatechnology/game-fluids": "workspace:^",
+    "@adatechnology/game-physics": "workspace:^",
     "@adatechnology/game-player": "workspace:^",
     "@adatechnology/game-render-three": "workspace:^",
     "@adatechnology/game-shapes": "workspace:^",
-    "@adatechnology/game-shapes-three": "workspace:^",
-    "@adatechnology/game-urban": "workspace:^",
-    "@adatechnology/game-urban-three": "workspace:^"
+    "@adatechnology/game-shapes-three": "workspace:^"
   },
   "peerDependencies": {
     "three": "^0.160.0"
@@ -73,7 +72,6 @@
     "@adatechnology/game-items-goods": "workspace:^",
     "@adatechnology/game-items-three": "workspace:^",
     "@adatechnology/game-kit-defaults": "workspace:^",
-    "@adatechnology/game-physics": "workspace:^",
     "@adatechnology/game-physics-jolt": "workspace:^",
     "@adatechnology/game-test-room": "workspace:^",
     "@adatechnology/golden-tool": "workspace:^",
