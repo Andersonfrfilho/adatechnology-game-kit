@@ -10,6 +10,7 @@ import type { RoomAvatarGaits } from './avatar'
 import { LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED } from './locomotion'
 import type { Locomotion } from './locomotion'
 import { createOwnLocomotion } from './own-locomotion'
+import { createWheelState, wheelDeltaPx, wheelStep } from './wheel-steps'
 import { createEngineLocomotion } from './player-body'
 import type { EngineBody } from './player-body'
 import { servicesIgnoringOwnShadow } from './thrower-ignores-own-shadow'
@@ -466,9 +467,11 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       }
     }
   }
+  const wheel = createWheelState()
   const onWheel = (e: WheelEvent): void => {
     e.preventDefault()
-    o.hooks.wheel(e.deltaY > 0 ? 1 : -1)
+    const dir = wheelStep(wheel, wheelDeltaPx(e.deltaY, e.deltaMode), performance.now())
+    if (dir) o.hooks.wheel(dir)
   }
   const typing = (e: Event): boolean => {
     const t = e.target as HTMLElement | null

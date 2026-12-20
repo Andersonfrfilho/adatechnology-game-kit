@@ -462,7 +462,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   })
 
   const reports = kit.reports
-  reports.on((report) => log.add({ channel: 'action', ...report, text: report.text ?? report.type, ...(report.data ? { data: { ...report.data } } : {}) }))
+  reports.on((report) => {
+    const entry = { channel: 'action' as const, ...report, text: report.text ?? report.type, ...(report.data ? { data: { ...report.data } } : {}) }
+    // a quick run of weapon changes (the wheel, the number keys) is one line: the last weapon equipped
+    if (report.type === 'tool') log.coalesce('tool', entry, 1)
+    else log.add(entry)
+  })
   const action = (type: string, text: string, extra: Partial<{ objectId: string; itemId: string; part: string; data: Record<string, unknown>; material: string }> = {}): void => reports.emit({ type, text, ...extra })
 
   // ---------------------------------------------------------------------------------------------------------------------------------------
