@@ -90,4 +90,22 @@ describe('a member cast in blocks gives way where it was worn, not whole (giveAt
     expect(part('pillar')?.status, 'the stub stands').not.toMatch(/broken|collapsed/)
     for (const p of state.parts.filter((q) => q.id.startsWith('pillar.cut'))) expect(p.status, `${p.id} came down`).toMatch(/broken|collapsed/)
   })
+  it('a pillar crushed past its cage\'s residual at two places gives where that residual carries least for the load through it, the section its capacity reads', () => {
+    // nearly all the concrete gone 1.7 m up and most of it 0.3 m up: where the concrete left is less than the cage's residual share, the cage carries that share
+    // (`sectionCarries`), so the lower section under nearly all the weight governs; the raw concrete left would have picked the top, where little is over it
+    const { events, part } = run(
+      {
+        parts: [
+          FOOTING,
+          { id: 'pillar', material: 'concrete', shape: { kind: 'box', size: [0.4, 2.1, 0.4] }, position: [0, 1.05, 0], structure: { role: 'column', capacity: 800 }, reinforcement: { ...CAGE }, units: UNITS },
+        ],
+        joints: [{ a: 'pillar', b: 'footing', kind: 'rebar', bears: 'a_on_b' }],
+      },
+      [{ point: [0.2, 1.75, 0], energy: 1e5 }, { point: [0.2, 0.35, 0], energy: 3e4 }],
+    )
+    const cuts = events.flatMap((e) => (e.type === 'sever' && e.part.startsWith('pillar') ? [e.point[1]] : []))
+    expect(cuts.length, 'the overload parted the pillar').toBeGreaterThan(0)
+    for (const y of cuts) expect(y, 'at the lower section, the one its capacity reads').toBeLessThan(1)
+    expect(part('pillar')?.status, 'the stub stands').not.toMatch(/broken|collapsed/)
+  })
 })

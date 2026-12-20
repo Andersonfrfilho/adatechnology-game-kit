@@ -787,12 +787,19 @@ const sectionKept = (p: PartRT, residual: () => number, borne?: BorneAt, through
   forEachSection(p, borne, (c, along, gone) => {
     const share = through?.(c.center, along) ?? 1
     if (share <= 0) return
-    // the cage's share is asked only where the concrete left carries less than it could
-    const left = 1 - gone
-    const r = p.spec.reinforcement
-    kept = Math.min(kept, Math.max(r && left < (r.residualCapacity ?? RESIDUAL_CAPACITY) ? residual() : 0, left) / share)
+    kept = Math.min(kept, sectionCarries(p, gone, share, residual))
   })
   return kept
+}
+/**
+ * What one section of a part carries for the load through it: the concrete left there, or the cage's `residual` where that is less (asked only then),
+ * over the `share` of the load that goes through it. The one ratio both the capacity (`sectionKept`) and the place an overloaded member gives way
+ * (`weakestCut`) read, so the section that fails is the one that governs.
+ */
+const sectionCarries = (p: PartRT, gone: number, share: number, residual: () => number): number => {
+  const left = 1 - gone
+  const r = p.spec.reinforcement
+  return Math.max(r && left < (r.residualCapacity ?? RESIDUAL_CAPACITY) ? residual() : 0, left) / share
 }
 const sectionLoss = (p: PartRT, borne?: BorneAt): number => {
   let worst = 0
@@ -7258,7 +7265,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /**
    * Where a member cast in blocks round its cage (`wornLocally`) that its load overloaded gives way: at the place along it whose section left carries least for the load
-   * that goes through it, (1 − gone) / share (`throughOf`), the ratio `sectionKept` reads its capacity by; not merely the place the blows took most of: a stretch worn
+   * that goes through it (`throughOf`), by the ratio `sectionKept` reads its capacity by (`sectionCarries`, the cage's residual under a section whose concrete is gone); not merely the place the blows took most of: a stretch worn
    * less low down, under all the weight over it, gives before one worn more near the top that carries little. What stood on it comes down onto the stub there or hangs
    * on the bars across it (`giveAtCut`); the member does not crumble whole, the sound concrete below that place with it. Undefined for any other part and for a member no
    * blow took a block out of.
@@ -7266,12 +7273,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   const weakestCut = (p: PartRT): { at: Vec3; d: Vec3 | null } | undefined => {
     if (!wornLocally(p) || !p.st.chipped?.length) return undefined
     const through = throughOf(p)
+    let residual: number | undefined
+    // the cage's residual share, as far as its bars hold bare, the floor `capacityScale` puts under a section whose concrete is gone
+    const floor = (): number => (residual ??= Math.min(p.spec.reinforcement?.residualCapacity ?? RESIDUAL_CAPACITY, cageHolds(p)))
     let least = Infinity
     let at: Vec3 | undefined
     forEachSection(p, undefined, (c, along, gone) => {
       const share = through?.(c.center, along) ?? 1
       if (share <= 0) return
-      const kept = (1 - gone) / share
+      const kept = sectionCarries(p, gone, share, floor)
       if (kept >= least) return
       least = kept
       at = alongAt(along, c.center[along])
