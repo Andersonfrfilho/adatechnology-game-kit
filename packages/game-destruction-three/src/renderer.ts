@@ -821,7 +821,7 @@ class Renderer implements DestructionRenderer {
     const maxParticles = Math.max(8, Math.floor((o.maxParticles ?? 2500) * (this.low ? 0.5 : 1)))
     this.visuals = new Visuals(THREE, this.low, 600)
     this.visuals.tubeWorkers = o.tubeWorkers ?? null
-    // the kernel warm in every worker before the first pole breaks (CLAUDE.md §14): a cold one may take past `TUBE_DUE_FRAMES` and be built here after all
+    // the kernel warm in every worker before the first pole breaks (CLAUDE.md §14): a cold one may take past the kind's `latencyFrames` and be built here after all
     o.tubeWorkers?.warm([shapesTubeKind]).catch(() => undefined)
     this.settlement = new SettlementView(THREE, this.visuals)
     this.ground = new GroundSpots(THREE, o.scene, this.groundAt, 48)
@@ -1691,6 +1691,7 @@ class Renderer implements DestructionRenderer {
       { queue: this.eventQueue, options: { ...DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.DESTRUCTION_EVENTS], mustDrain: true } },
       { queue: this.prefitQueue, options: DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.DESTRUCTION_PREFIT] },
       { queue: this.settledBatches.queue, options: DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.SETTLED_BATCH] },
+      { queue: this.visuals.tubeQueue, options: DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.DESTRUCTION_TUBES] },
     ]
   }
 

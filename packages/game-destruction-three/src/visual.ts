@@ -14,24 +14,23 @@ import { pushFittedBoxes } from './fitted-boxes'
 import { stairCrackPath, stairCrackStrip } from './stair-crack'
 import { raggedHoleGeometry, sameTear, tearDecal, type TearLook } from './cloth-tear'
 import { CRATER_VARIANTS, craterFan, craterOutline, craterPose } from './crater-look'
-import type { WorkerCoordinator } from '@adatechnology/game-contracts'
+import { DEFERRED_QUEUE_ID } from '@adatechnology/game-contracts'
+import type { DeferredQueue, WorkerCoordinator } from '@adatechnology/game-contracts'
 import { shapesTubeKind } from '@adatechnology/game-shapes/worker-kinds'
 import { tubeGeometry, type TubeArrays, type TubeData } from '@adatechnology/game-shapes-three'
 import { buildTube, takeTube, tubeDataOf } from './tube-hole'
 
 /**
- * Updates a tube handed to the workers (`shapes.tube`) may wait for its drawing before it is built here: a stretch broken all over takes 0.2 to 0.7 s in a worker (spec of the
- * kind), so a second at 60 Hz is a worker that is stuck or gone, not one that is slow. Counted in the renderer's updates, not in time (CLAUDE.md §15: no clock of its own).
+ * A tube handed to the workers: what it was asked as (the mesh's `pendingTube` then), how to drop it, the updates it has waited, its arrays once they are back, and whether it is
+ * past its kind's `latencyFrames` and waits for its turn in `Visuals.tubeQueue` (`due`).
  */
-export const TUBE_DUE_FRAMES = 60
-
-/** A tube handed to the workers: what it was asked as (the mesh's `pendingTube` then), how to drop it, the updates it has waited, and its arrays once they are back. */
 interface TubeJobState {
   readonly tube: TubeData
   readonly abort: AbortController
   waited: number
   arrays: TubeArrays | null
   failed: boolean
+  due: boolean
 }
 
 type Mesh = THREE_NS.Mesh
@@ -1677,7 +1676,7 @@ export class Visuals {
       }
       this.dropTube(mv)
       const { gaps, ...shape } = tube
-      const job: TubeJobState = { tube, abort: new AbortController(), waited: 0, arrays: null, failed: false }
+      const job: TubeJobState = { tube, abort: new AbortController(), waited: 0, arrays: null, failed: false, due: false }
       this.tubeJobs.set(mv, job)
       this.tubeWorkers.run(shapesTubeKind, gaps ? { shape, gaps } : { shape }, job.abort.signal).then(
         (arrays) => {
@@ -1695,14 +1694,62 @@ export class Visuals {
     const job = this.tubeJobs.get(mv)
     if (!job) return
     this.tubeJobs.delete(mv)
+    if (job.due) this.overdueTubes.splice(this.overdueTubes.indexOf(mv), 1)
     job.abort.abort()
+  }
+
+  /** The tubes past their kind's `latencyFrames` with no answer (or whose worker failed), in the order they fell due: each is one unit of `tubeQueue`. */
+  private readonly overdueTubes: MeshVis[] = []
+  /** Whether a frame budget runs `tubeQueue`; with none, `takeTubes` builds one overdue tube an update. */
+  private isTubeQueueAttached = false
+  /**
+   * The overdue tubes as a `DeferredQueue` for the host's frame budget (id `destruction.tubes`), one tube built per unit, so the tubes of a batch that fall due together are
+   * spread over frames within the budget instead of built all in one frame. The worker's answer, when it comes before a tube's turn, is still drawn instead.
+   */
+  readonly tubeQueue: DeferredQueue = {
+    id: DEFERRED_QUEUE_ID.DESTRUCTION_TUBES,
+    pending: () => this.overdueTubes.length,
+    run: (deadline, clock) => {
+      let ran = 0
+      while (this.overdueTubes.length > 0) {
+        this.buildOverdue()
+        ran++
+        if (clock() >= deadline) break
+      }
+      return ran
+    },
+    flush: () => {
+      while (this.overdueTubes.length > 0) this.buildOverdue()
+    },
+    attach: () => {
+      this.isTubeQueueAttached = true
+    },
+    detach: () => {
+      this.isTubeQueueAttached = false
+    },
+  }
+
+  /** The updates a tube may wait for its worker: `latencyFrames` of `shapes.tube` as this coordinator runs it (a game changes it by id, CLAUDE.md §14). */
+  private tubeDueFrames(): number {
+    return (this.tubeWorkers ? this.tubeWorkers.scheduleOf(shapesTubeKind).latencyFrames : shapesTubeKind.latencyFrames) ?? 1
+  }
+
+  /** The first overdue tube drawn: from its arrays if they came back meanwhile, else built here. */
+  private buildOverdue(): void {
+    const mv = this.overdueTubes[0]!
+    const job = this.tubeJobs.get(mv)!
+    this.dropTube(mv)
+    const arrays = job.arrays
+    this.redrawTube(mv, arrays ? () => takeTube(this.THREE, mv, job.tube, arrays) : () => buildTube(this.THREE, mv))
   }
 
   /**
    * Once an update, before anything reads the meshes: each tube whose arrays came back is drawn with them (`takeTube`: the same geometry built here); one the mesh was asked
-   * again or restored since is thrown away; one whose worker failed, or that waited `TUBE_DUE_FRAMES` updates, is built here.
+   * again or restored since is thrown away; one whose worker failed, or that waited its kind's `latencyFrames` updates, joins `tubeQueue` (with no frame budget running it,
+   * one of them is built here each update).
    */
   takeTubes(): void {
+    const due = this.tubeDueFrames()
     for (const [mv, job] of [...this.tubeJobs]) {
       if (mv.pendingTube !== job.tube) {
         this.dropTube(mv)
@@ -1710,14 +1757,15 @@ export class Visuals {
       }
       if (job.arrays) {
         const arrays = job.arrays
-        this.tubeJobs.delete(mv)
+        this.dropTube(mv)
         this.redrawTube(mv, () => takeTube(this.THREE, mv, job.tube, arrays))
         continue
       }
-      if (!job.failed && ++job.waited <= TUBE_DUE_FRAMES) continue
-      this.dropTube(mv)
-      this.redrawTube(mv, () => buildTube(this.THREE, mv))
+      if (job.due || (!job.failed && ++job.waited <= due)) continue
+      job.due = true
+      this.overdueTubes.push(mv)
     }
+    if (!this.isTubeQueueAttached && this.overdueTubes.length > 0) this.buildOverdue()
   }
 
   /** Plain tubes of the tubes asked (their shapes with no gaps), for what reads a tube's place and not its drawing (`tubeShapeOf`). Never drawn: nothing on the GPU to free. */

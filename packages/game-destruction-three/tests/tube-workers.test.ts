@@ -5,11 +5,11 @@ import { tubeGeometry, tubeOf } from '@adatechnology/game-shapes-three'
 import type { DestructibleSpec, DestructionEvent } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '../src/renderer'
 import { craterTubeMesh } from '../src/tube-hole'
-import { TUBE_DUE_FRAMES } from '../src/visual'
 import { Visuals } from '../src/visual'
 import { physicsOption } from './setup-physics'
 import { createWorkerCoordinator, inThreadSpawn } from '@adatechnology/game-workers'
 import { shapesTubeKind } from '@adatechnology/game-shapes/worker-kinds'
+import { DEFERRED_QUEUE_ID, checkDeferredQueue } from '@adatechnology/game-contracts'
 import type { WorkerCoordinator } from '@adatechnology/game-contracts'
 
 /**
@@ -192,14 +192,14 @@ describe('a tube drawn in a worker (shapes.tube, CLAUDE.md §14)', () => {
     expect(builds(), 'the late answer is not drawn again').toBe(0)
   })
 
-  it('is built here after TUBE_DUE_FRAMES updates with no answer (a worker stuck or gone), with the same bytes', () => {
+  it('is built here after the latencyFrames of shapes.tube with no answer (a worker stuck or gone), with the same bytes', () => {
     const here = build()
     roundWith(here)
     const there = build(true, coordinator())
     roundWith(there)
     const before = bytesOf(there.mesh.geometry)
     // no turn of the event loop: the in-thread worker never gets to answer
-    for (let i = 0; i < TUBE_DUE_FRAMES - 1; i++) there.renderer.update(1 / 60)
+    for (let i = 0; i < shapesTubeKind.latencyFrames! - 1; i++) there.renderer.update(1 / 60)
     expect(bytesOf(there.mesh.geometry)).toBe(before)
     there.renderer.update(1 / 60)
     there.renderer.update(1 / 60)
@@ -216,6 +216,80 @@ describe('a tube drawn in a worker (shapes.tube, CLAUDE.md §14)', () => {
     const met = trace(there)
     expect(met?.distance).toBe(trace(here)?.distance)
     expect(bytesOf(there.mesh.geometry)).toBe(bytesOf(here.mesh.geometry))
+  })
+
+  it('waits the latencyFrames the game gives shapes.tube by id, not a number of its own', () => {
+    const c = createWorkerCoordinator({ spawn: inThreadSpawn([shapesTubeKind]), workers: 1, kinds: { [shapesTubeKind.id]: { latencyFrames: 3 } } })
+    made.push(c)
+    const here = build()
+    roundWith(here)
+    const there = build(true, c)
+    roundWith(there)
+    const before = bytesOf(there.mesh.geometry)
+    for (let i = 0; i < 3; i++) there.renderer.update(1 / 60)
+    expect(bytesOf(there.mesh.geometry)).toBe(before)
+    there.renderer.update(1 / 60)
+    expect(bytesOf(there.mesh.geometry)).toBe(bytesOf(here.mesh.geometry))
+  })
+
+  it('builds the tubes that fall due together one per unit of the destruction.tubes queue in the frame budget, the worker answer drawn when it comes first', async () => {
+    const poles = ['a', 'b', 'c']
+    const run = (tubeWorkers?: WorkerCoordinator) => {
+      const world = createDestruction({ seed: 3 })
+      const scene = new THREE.Scene()
+      const meshes = poles.map((id, i) => {
+        world.add(tubeSpec(), { id, position: [i * 2, 0, 0] })
+        const root = new THREE.Group()
+        root.position.x = i * 2
+        const mesh = tubeMesh(true)
+        root.add(mesh)
+        scene.add(root)
+        root.updateMatrixWorld(true)
+        return { id, root, mesh }
+      })
+      const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world, eventBudgetMs: Infinity, ...(tubeWorkers ? { tubeWorkers } : {}) })
+      for (const { id, root, mesh } of meshes) renderer.bind(id, root, { parts: { stretch: mesh } })
+      for (let i = 0; i < poles.length; i++) world.shoot([i * 2, Y, 6], [0, 0, -1], 2000, 7.62, 'test')
+      world.update(1 / 60)
+      renderer.update(1 / 60)
+      return { renderer, meshes }
+    }
+    const here = run()
+    const stuck = createWorkerCoordinator({ spawn: inThreadSpawn([shapesTubeKind]), workers: 1, kinds: { [shapesTubeKind.id]: { latencyFrames: 2 } } })
+    made.push(stuck)
+    const there = run(stuck)
+    const queue = there.renderer.deferredQueues().find((r) => r.queue.id === DEFERRED_QUEUE_ID.DESTRUCTION_TUBES)!.queue
+    queue.attach?.()
+    const before = there.meshes.map((m) => bytesOf(m.mesh.geometry))
+    // no turn of the event loop: none answers; all three fall due in the same update and none is built in it
+    for (let i = 0; i < 3; i++) there.renderer.update(1 / 60)
+    expect(queue.pending()).toBe(3)
+    expect(there.meshes.map((m) => bytesOf(m.mesh.geometry))).toEqual(before)
+    // a unit with the deadline already past builds exactly one
+    expect(queue.run(0, () => 1)).toBe(1)
+    const drawn = there.meshes.filter((m, i) => bytesOf(m.mesh.geometry) !== before[i])
+    expect(drawn).toHaveLength(1)
+    expect(queue.pending()).toBe(2)
+    // the answers that come before their turn are drawn as they are: the same bytes, nothing left to build
+    await turns()
+    there.renderer.update(1 / 60)
+    expect(queue.pending()).toBe(0)
+    expect(there.meshes.map((m) => bytesOf(m.mesh.geometry))).toEqual(here.meshes.map((m) => bytesOf(m.mesh.geometry)))
+  })
+
+  it('keeps the DeferredQueue contract (destruction.tubes)', () => {
+    const c = createWorkerCoordinator({ spawn: inThreadSpawn([shapesTubeKind]), workers: 1, kinds: { [shapesTubeKind.id]: { latencyFrames: 1 } } })
+    made.push(c)
+    const poles: Array<ReturnType<typeof build>> = []
+    const queue = (): ReturnType<ReturnType<typeof build>['renderer']['deferredQueues']>[number]['queue'] => poles[0]!.renderer.deferredQueues().find((r) => r.queue.id === DEFERRED_QUEUE_ID.DESTRUCTION_TUBES)!.queue
+    poles.push(build(true, c))
+    const fill = (): void => {
+      queue().attach?.()
+      roundWith(poles[0]!)
+      roundWith(poles[0]!, [{ type: 'sever', object: 'pole', part: 'stretch', into: 'stretch.cut1', point: [0, 0.9, 0], normal: [0, 1, 0] } as unknown as DestructionEvent])
+      for (let i = 0; i < 3; i++) poles[0]!.renderer.update(1 / 60)
+    }
+    expect(checkDeferredQueue(queue(), fill)).toEqual({ ok: true, problems: [] })
   })
 
   it('gives what the bodies are made of from the tube, not its drawing: the box of a cut tube is the same before its drawing comes and after', async () => {
