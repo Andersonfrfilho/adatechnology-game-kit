@@ -191,9 +191,10 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
   }
 
   /**
-   * Plays the effect and draws each frame with frustum culling off for everything the effect made: it plays at a point of the world the camera may be looking away
-   * from at load, and a mesh the camera does not see (a shock's shell and ring, a solid particle) links its program only when it is drawn, which would then be the
-   * first blast of play. Objects an effect makes in a step are caught by the next frame's pass; the undo puts culling back on the ones that had it.
+   * Plays the effect and draws each frame with frustum culling off for everything under `drawn` (the effect's `root`; the whole scene when it has none, which then is drawn
+   * whole each frame too): it plays at a point of the world the camera may be looking away from at load, and a mesh the camera does not see (a shock's shell and ring, a
+   * solid particle) links its program only when it is drawn, which would then be the first blast of play. What a step makes is picked in the same frame, after the step and
+   * before the draw; the undo puts culling back on the ones that had it.
    */
   function playFrames(renderer: WarmupRenderer, scene: Scene, camera: Camera, effect: EffectWarmup, surface: WebGLRenderTarget, drawn: Object3D): void {
     const culled = new Set<Object3D>()
