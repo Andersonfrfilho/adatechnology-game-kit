@@ -618,6 +618,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     const timeline = fight.timeline
     if (!aim || !timeline || fight.strike !== aim.id || choice.id === 'prone') {
       aimed = null
+      // a blow the clip alone throws (nothing to aim at): its hand never goes back behind the plane of the chest either
+      const thrown = fight.state === 'strike' && fight.strike !== null && choice.id !== 'prone' ? fight.fistOf(fight.strike) : null
+      if (thrown) (arms[thrown.hand] ??= pure.createStrikeArm(skeleton, thrown.hand)).lock(pose, stand)
       return
     }
     const times = timeline.times

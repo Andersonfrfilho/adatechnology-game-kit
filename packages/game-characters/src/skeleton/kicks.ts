@@ -49,7 +49,8 @@ export const KICK_MEASURED = {
 /**
  * How each kick is made (declared, chosen inside the measured ranges): the seconds of the knee coming up to its armed place (`chamber`), of the leg going out (`extension`) and of the way back
  * to the foot on the floor (`retraction`, the knee armed again at `rechamber` of it); the height of the striking point at the extension (share of the stature; the sweep's in metres); the turn of the
- * pelvis toward the kicking side at the extension (`twist`, degrees: the hip of the kicking leg comes round), how far the standing foot turns on its ball (`pivot`), the tilt of the whole body
+ * pelvis toward the kicking side at the extension (`twist`, degrees: the hip of the kicking leg comes round), how far the standing foot turns on its ball (`pivot`), the pelvis's lateral tilt (`tilt`, toward the
+ * kicking side negative: the kicking hip rises, the leg lifts out to the side past the hip's own 40 degrees of abduction), the tilt of the whole body
  * back, away from the kick (`lean`, negative: the hip lifts the leg higher, the spine straightens against part of it), the turn of the chest (`chest`, toward the kicking side: the side kick turns
  * the chest away from it, sideways to the opponent) and the kicking hip's turn about the thigh at the knee armed and at the extension (`hipTurn`, internal rotation: the roundhouse's shin lies
  * level out to the side and whips across, the side kick's foot lies flat as a blade).
@@ -58,11 +59,11 @@ export const KICK_MEASURED = {
  * the hip, and the measured heights are reached only with the leg raised in front, in flexion (up to 120). The standing foot still turns on its ball as measured (its hip turns out under the pelvis).
  */
 export const KICK_PLAN = {
-  front: { chamber: 0.19, extension: 0.11, retraction: 0.32, rechamber: 0.35, height: 0.72, twist: 8, pivot: 8, lean: -10, chest: 10, hipTurn: [0, 0] },
-  side: { chamber: 0.3, extension: 0.1, retraction: 0.4, rechamber: 0.35, height: 0.74, twist: 16, pivot: 55, lean: -14, chest: -25, hipTurn: [30, 42] },
-  round: { chamber: 0.28, extension: 0.1, retraction: 0.4, rechamber: 0.35, height: 0.76, twist: 16, pivot: 50, lean: -12, chest: 20, hipTurn: [42, 40] },
-  sweep: { chamber: 0.2, extension: 0.14, retraction: 0.45, rechamber: 0.25, height: 0.12, twist: 25, pivot: 20, lean: 4, chest: 15, hipTurn: [-15, 25] },
-} as const satisfies Readonly<Record<KickKind, { readonly chamber: number; readonly extension: number; readonly retraction: number; readonly rechamber: number; readonly height: number; readonly twist: number; readonly pivot: number; readonly lean: number; readonly chest: number; readonly hipTurn: readonly [number, number] }>>
+  front: { chamber: 0.19, extension: 0.11, retraction: 0.32, rechamber: 0.35, height: 0.72, twist: 8, pivot: 8, tilt: 0, lean: -10, chest: 10, hipTurn: [0, 0] },
+  side: { chamber: 0.3, extension: 0.1, retraction: 0.4, rechamber: 0.35, height: 0.74, twist: 16, pivot: 55, tilt: 0, lean: -14, chest: -25, hipTurn: [30, 42] },
+  round: { chamber: 0.28, extension: 0.1, retraction: 0.4, rechamber: 0.35, height: 0.76, twist: 70, pivot: 70, tilt: -45, lean: -18, chest: 20, hipTurn: [42, 40] },
+  sweep: { chamber: 0.2, extension: 0.14, retraction: 0.45, rechamber: 0.25, height: 0.12, twist: 25, pivot: 20, tilt: 0, lean: 4, chest: 15, hipTurn: [-15, 25] },
+} as const satisfies Readonly<Record<KickKind, { readonly chamber: number; readonly extension: number; readonly retraction: number; readonly rechamber: number; readonly height: number; readonly twist: number; readonly pivot: number; readonly tilt: number; readonly lean: number; readonly chest: number; readonly hipTurn: readonly [number, number] }>>
 
 /** The seconds a kick takes from the guard back to the guard. */
 export const kickDurationOf = (kind: KickKind): number => KICK_PLAN[kind].chamber + KICK_PLAN[kind].extension + KICK_PLAN[kind].retraction
@@ -138,6 +139,9 @@ const SUPPORT_KNEE = 22
 /** The leg reaches out to this share of its straight length at the extension (a hair short of locking the knee). */
 const EXTEND = 0.97
 
+/** How hard the solve holds the standing foot's ankle and ball where the guard had them, against the kicking leg's points (declared: the planted foot does not slide, the leg gives first). */
+const SUPPORT_WEIGHT: Readonly<Record<KickKind, number>> = { front: 10, side: 10, round: 10, sweep: 10 }
+
 /** The kicking leg's angles the solve moves (its hip's turn about the thigh is the plan's), and the standing leg's. */
 const LEG_SLOTS = (side: Side): string[] => [`hip${side}.flexion`, `hip${side}.abduction`, `knee${side}.flexion`]
 const SUPPORT_SLOTS = (side: Side): string[] => [`hip${side}.flexion`, `hip${side}.abduction`, `hip${side}.internalRotation`, `knee${side}.flexion`, `ankle${side}.dorsiflexion`, `ankle${side}.inversion`]
@@ -208,6 +212,7 @@ export const kickKeysOf = (skeleton: Skeleton, kind: KickKind, side: Side, guard
     pose[slot(`hip${side}`, 'internalRotation')] = hipTurn
     pose[slot('pelvis', 'twist')] = guard[slot('pelvis', 'twist')]! * (1 - share) + turn * plan.twist * share
     pose[slot('pelvis', 'flexion')] = guard[slot('pelvis', 'flexion')]! + plan.lean * share
+    pose[slot('pelvis', 'lateralFlexion')] = turn * plan.tilt * share
     // the chest turns back toward the opponent (the thoracic spine carries most of it) and the spine straightens against the pelvis's tilt back, so the head stays over the hips
     const chest = -turn * plan.chest * share
     pose[slot('thoracic', 'twist')] = clamp(guard[slot('thoracic', 'twist')]! * (1 - share) + chest * 0.8, -25, 25)
@@ -236,8 +241,8 @@ export const kickKeysOf = (skeleton: Skeleton, kind: KickKind, side: Side, guard
     weights.fill(0)
     targets.set(ankle, 0)
     targets.set(ball, 3)
-    weights[0] = 10
-    weights[1] = 10
+    weights[0] = SUPPORT_WEIGHT[kind]
+    weights[1] = SUPPORT_WEIGHT[kind]
     place(hip, targets, weights)
     const miss = solver.solve(pose, targets, weights, new Float64Array(pose), undefined, 80)
     misses?.push(miss)
@@ -295,11 +300,18 @@ export const kickKeysOf = (skeleton: Skeleton, kind: KickKind, side: Side, guard
   const armed = stage(0.75, FOOT[kind].chamber, plan.hipTurn[0], chamber)
   const out = stage(1, FOOT[kind].contact, plan.hipTurn[1], extension)
   const back = stage(0.6, FOOT[kind].chamber, plan.hipTurn[0], chamber)
+  // the way into the knee armed and the way back to the guard get in-betweens solved the same way (the standing foot planted on its ball, turned by the share of the pivot of that moment): blending
+  // the guard and the armed keys alone swings the foot's ball 20 cm along the floor in the kicks that turn it far (the roundhouse, the side kick, the sweep)
+  const between = (from: number, to: number, share: number, f: number, angles: readonly [number, number], hipTurn: number): SequenceKey =>
+    keyOf(skeleton, stage(share * f, angles, hipTurn * f, chamber), from + (to - from) * f, undefined, true)
+  const mids: readonly number[] = plan.pivot > 20 ? [0.25, 0.5, 0.75] : []
   return [
     keyOf(skeleton, guard, 0, 'setup'),
+    ...mids.map((f) => between(0, tStrike, 0.75, f, FOOT[kind].chamber, plan.hipTurn[0])),
     keyOf(skeleton, armed, tStrike, 'strike'),
     keyOf(skeleton, out, tContact, 'contact'),
     keyOf(skeleton, back, tBack, 'retraction', true),
+    ...mids.map((f) => between(total, tBack, 0.6, 1 - f, FOOT[kind].chamber, plan.hipTurn[0])),
     keyOf(skeleton, guard, total),
   ]
 }

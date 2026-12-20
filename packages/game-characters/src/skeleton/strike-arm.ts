@@ -13,6 +13,52 @@ import type { PosedSkeleton, Skeleton } from './skeleton'
 /** The solves a frame, and the miss of the knuckles (metres) that ends them sooner. */
 const AIM_PASSES = 4
 const AIM_TOLERANCE = 0.002
+const RAD = 180 / Math.PI
+
+/** How far to the side of the chest's front an aim is taken (degrees, either way, in the floor plane): past it the blow goes straight ahead, never round the body. */
+export const STRIKE_AIM_CONE = 60
+
+/** The same on the side the arm crosses its own chest to (a right fist aimed to the left): the forearm and hand reach the trunk's shell at about 45 degrees from the chest's front, 5 cm into it at 55. */
+export const STRIKE_AIM_CONE_ACROSS = 45
+
+/**
+ * The aim kept inside the cone in front of the chest (`cone` degrees either side of the chest's front `centre`, the body's frame, +z forward): inside it, the aim itself; outside, held at the
+ * cone's edge on the side it lies (the same height and distance), so the fist never jumps as the aim crosses the edge. `across` (-1 right, 1 left, 0 none) is the side the arm crosses its own chest to,
+ * where the cone is `acrossCone`. Written to `out`; answers whether the aim was moved.
+ */
+export const aimInConeOf = (aim: ArrayLike<number>, out: Float64Array, cone: number = STRIKE_AIM_CONE, centre = 0, across = 0, acrossCone: number = cone): boolean => {
+  const x = aim[0]!
+  const z = aim[2]!
+  out[0] = x
+  out[1] = aim[1]!
+  out[2] = z
+  let beside = Math.atan2(x, z) * RAD - centre
+  beside -= 360 * Math.round(beside / 360)
+  const limit = Math.sign(beside) === across ? acrossCone : cone
+  if (Math.abs(beside) <= limit) return false
+  const edge = (centre + Math.sign(beside) * limit) / RAD
+  const length = Math.hypot(x, z)
+  out[0] = length * Math.sin(edge)
+  out[2] = length * Math.cos(edge)
+  return true
+}
+
+/** The most the trunk turns toward an aim past the cone (degrees): the chest comes round to an aim at 60 to 90 degrees before the blow, a little, the arm does not go there alone. */
+export const STRIKE_TRUNK_MAX = 30
+
+/**
+ * How far the trunk turns for an aim (the body's frame, +z forward, +x left): 0 inside the cone round the chest's front `centre` (degrees, the trunk's own twist as the clip has it), then the aim's
+ * angle past the cone's edge up to `STRIKE_TRUNK_MAX`, degrees, positive to the left.
+ */
+export const strikeTrunkTurnOf = (aim: ArrayLike<number>, cone: number = STRIKE_AIM_CONE, centre = 0, across = 0, acrossCone: number = cone): number => {
+  let beside = Math.atan2(aim[0]!, aim[2]!) * RAD - centre
+  beside -= 360 * Math.round(beside / 360)
+  const past = Math.abs(beside) - (Math.sign(beside) === across ? acrossCone : cone)
+  return past <= 0 ? 0 : Math.sign(beside) * Math.min(past, STRIKE_TRUNK_MAX)
+}
+
+/** How far ahead of the plane of the shoulders (metres) the wrist and the knuckles of a blow stay: a hand never crosses back behind the chest. The clips' own blows keep 0.18 m or more. */
+export const STRIKE_AHEAD = 0.1
 
 export type StrikeArm = {
   readonly side: Side
@@ -23,6 +69,11 @@ export type StrikeArm = {
    * knuckles at the contact (`contactKnuckle`, the same frame) to it. Answers how far the knuckles stopped from where they were asked to go (metres): 0 within reach and range.
    */
   aim(pose: Float64Array, stand: boolean | 'airborne', aim: ArrayLike<number>, weight: number, contactKnuckle: ArrayLike<number>): number
+  /**
+   * Keeps the wrist and the knuckles of `pose`'s arm at least `STRIKE_AHEAD` ahead of the plane of the shoulders (the arm solved again for a wrist pushed forward). For a blow the clip alone throws, which
+   * `aim` does not take; `aim` does it itself. Answers whether the arm was moved.
+   */
+  lock(pose: Float64Array, stand: boolean | 'airborne'): boolean
   /** Where the knuckles are after the last `aim` (the body's frame as it stands). */
   readonly knuckle: Float64Array
   /** Forgets the last solution (a new strike). */
@@ -42,12 +93,91 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
   const wristAt = new Float64Array(3)
   const wristTurn = new Float64Array(4)
   const at = new Float64Array(3)
+  const inCone = new Float64Array(3)
+  const turnedContact = new Float64Array(3)
+  // the side this arm crosses its own chest to: a right arm to the left (+), a left arm to the right (-)
+  const across = side === 'R' ? 1 : -1
+  const otherShoulder = skeleton.index.get(`shoulder${side === 'L' ? 'R' : 'L'}`)! * 3
+  const wristPlace = new Float64Array(3)
+  const wristNow = new Float64Array(4)
+  const trunkRange = (joint: string): { lo: number; hi: number; slot: number } => {
+    const i = skeleton.index.get(joint)!
+    const k = skeleton.defs[i]!.axes.findIndex((a) => a.name === 'twist')
+    return { lo: skeleton.min[i * 3 + k]!, hi: skeleton.max[i * 3 + k]!, slot: skeleton.slot[i]! + k }
+  }
+  const thoracic = trunkRange('thoracic')
+  const lumbar = trunkRange('lumbar')
+  /** Adds `turn` degrees (left positive) of twist to the trunk of `pose`, the upper joint and the lower by their ranges; answers what the joints could turn of it (`apply` false: only the answer). */
+  const twistTrunk = (pose: Float64Array, turn: number, apply = true): number => {
+    const upper = turn > 0 ? thoracic.hi / (thoracic.hi + lumbar.hi) : thoracic.lo / (thoracic.lo + lumbar.lo)
+    let given = 0
+    const to = [0, 0]
+    // each joint its share of its range; what one joint's range cannot take goes to the other
+    for (const pass of [0, 1]) {
+      for (const [k, joint, share] of [[0, thoracic, upper], [1, lumbar, 1 - upper]] as const) {
+        const want = pass === 0 ? turn * share : turn - given
+        const now = Math.max(joint.lo, Math.min(joint.hi, pose[joint.slot]! + to[k]! + want))
+        const step = now - pose[joint.slot]! - to[k]!
+        to[k] = to[k]! + step
+        given += step
+      }
+    }
+    if (apply) {
+      pose[thoracic.slot] = pose[thoracic.slot]! + to[0]!
+      pose[lumbar.slot] = pose[lumbar.slot]! + to[1]!
+    }
+    return given
+  }
+  /** The wrist and the knuckles ahead of the shoulders' plane by `STRIKE_AHEAD`: the arm of `pose` solved again for a wrist pushed forward by what they lack; answers whether it moved. */
+  const lock = (pose: Float64Array, stand: boolean | 'airborne'): boolean => {
+    poseSkeleton(skeleton, pose, posed, stand)
+    const p = posed.position
+    const lx = p[shoulder]! - p[otherShoulder]!
+    const lz = p[shoulder + 2]! - p[otherShoulder + 2]!
+    const length = Math.hypot(lx, lz)
+    if (length < 1e-9) return false
+    // the chest's front: the line from the other shoulder to this one turned a quarter (+x left, +z forward; the right arm's line points the other way)
+    const sign = side === 'L' ? 1 : -1
+    const fx = (-lz / length) * sign
+    const fz = (lx / length) * sign
+    const ahead = (joint: number): number => (p[joint]! - p[shoulder]!) * fx + (p[joint + 2]! - p[shoulder + 2]!) * fz
+    const lack = STRIKE_AHEAD - Math.min(ahead(wrist), ahead(knuckle))
+    if (lack <= 0) return false
+    poseSkeleton(skeleton, pose, free, false)
+    const lift = p[1]! - free.position[1]!
+    wristPlace[0] = p[wrist]! + fx * lack
+    wristPlace[1] = p[wrist + 1]! - lift
+    wristPlace[2] = p[wrist + 2]! + fz * lack
+    const w4 = (wrist / 3) * 4
+    for (let k = 0; k < 4; k++) wristNow[k] = posed.orientation[w4 + k]!
+    ik.solve(pose, wristPlace, wristNow)
+    poseSkeleton(skeleton, pose, posed, stand)
+    return true
+  }
   return {
     side,
     reach,
     knuckle: at,
     reset: () => ik.reset(),
-    aim(pose, stand, aim, weight, contactKnuckle) {
+    lock,
+    aim(pose, stand, wide, weight, contactKnuckle) {
+      // an aim past the cone is not followed by the arm alone (it would cross the body's own trunk): the trunk turns toward it, a little, as far as the blow's weight, and the arm goes where the chest now
+      // points (the cone taken round the chest's turn); what is still past it goes straight ahead of the chest
+      // the cone is the chest's real front (the clip's own twist, the guard may have turned it already) and the whole turn the joints can give, not the weighted one: the cone does not move with the
+      // weight, and an aim past it is held at its edge, never thrown straight ahead (the fist would jump as the aim crosses the edge)
+      const front = pose[thoracic.slot]! + pose[lumbar.slot]!
+      const demand = strikeTrunkTurnOf(wide, STRIKE_AIM_CONE, front, across, STRIKE_AIM_CONE_ACROSS)
+      const whole = twistTrunk(pose, demand, false)
+      const turned = twistTrunk(pose, demand * weight)
+      aimInConeOf(wide, inCone, STRIKE_AIM_CONE, front + whole, across, STRIKE_AIM_CONE_ACROSS)
+      const aim = inCone
+      // the clip's knuckles at the contact turned with the trunk (about the body's vertical)
+      const sin = Math.sin(turned / RAD)
+      const cos = Math.cos(turned / RAD)
+      turnedContact[0] = contactKnuckle[0]! * cos + contactKnuckle[2]! * sin
+      turnedContact[1] = contactKnuckle[1]!
+      turnedContact[2] = -contactKnuckle[0]! * sin + contactKnuckle[2]! * cos
+      contactKnuckle = turnedContact
       poseSkeleton(skeleton, pose, posed, stand)
       poseSkeleton(skeleton, pose, free, false)
       // the solve is the skeleton's own frame, its root where the pose puts it: the two differ by a lift
@@ -105,6 +235,8 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
         wristAt[1] = wristAt[1]! + ey
         wristAt[2] = wristAt[2]! + ez
       }
+      // never back behind the plane of the chest
+      lock(pose, stand)
       at[0] = posed.position[knuckle]!
       at[1] = posed.position[knuckle + 1]!
       at[2] = posed.position[knuckle + 2]!
