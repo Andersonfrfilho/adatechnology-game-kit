@@ -30,6 +30,8 @@ limbs.launch({ x, z, kind: 'leg', color, blood: { color, dried, bleeds: true } }
 | `bakeBody(THREE, builders, spec, lod)` / `bakeVariants` | assa um corpo rico numa malha instanciável; variantes por tipo |
 | `lodAt(distancia)` | 0, 1 ou 2 (18 m e 55 m) |
 | `createFlyingLimbs(THREE, { random, effects })` | membros que voam, quicam e ficam; `onLaunch`/`onSplat` ligam o sangue |
+| `mannequinGpu.createMannequinCrowd(THREE, scene, { solve, maxRows })` | o manequim anatômico em multidão com a pose na GPU: `warm(skeleton, look)` na carga da área, `add(skeleton, { hair }, capacidade)` (null enquanto assa), `set(corpo, posed, { x, z, yaw })` a cada quadro, `commit()`, `remove(corpo)` (o último do lote ocupa a linha); uma chamada de desenho por tipo de corpo e superfície (2), um lote a mais a cada `maxRows` corpos; sem WebGL2 `supported` vira false e a rua desenha rico |
+| `mannequinGpu.startBake` / `bakeMannequin` / `createSkinnedBatch` | assa o manequim rico em fatias fora do quadro (o ajuste dos pesos vai ao worker: `skinning.skinWeightsKind` do game-characters) numa malha com 4 ossos por vértice; lote com textura de ossos por instância |
 
 ## Som (`audio/*`)
 `createCharacterSound(sink, { style?, voices?, body? })` (o `sink` é o `host.audio`; registra o banco no motor): `voice(tipo, 'idle' | 'alert' | 'special', posição)`, `body(evento, posição)` (ferimento = `flesh`/`flesh_head`, corte = `sever`, estouro e divisão = `gore`), `player('grab' | 'bite' | 'hurt')`, `update(dt)` (a sequência do Gritador: inspira, 1,5 s depois grita).

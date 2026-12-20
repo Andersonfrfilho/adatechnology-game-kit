@@ -111,6 +111,25 @@ the old path made them.
 
 The bench's "Rua: pedestres (esbarrões)" (`street`: 10, 30 or 60) enters the play mode with the player's body alone and lays a street of walking mannequins in front of it (`src/test-area/mannequin-street.ts`, `__mannequin.street`): the flow is `createPedestrianFlow` of `game-crowd` (the walkers are capsules of the room's physics loop, `host.physics`), the ground is game-kit-scene's `attachStreetStretch` handed in by the page (`streetGround`), the drawing plays each walker's walk at its speed and the reaction the SDK made for a bump (the jolt of the trunk over the walk, the steps of a stumble solved in the worker by `steppingKeysKind`, the shove's fall and getting up by `groundKeysKind`) and the look at whoever bumped it (`lookWanted`, `stepGaze`, `applyGazeToward`). The player walks or runs through: a walker bumping it pushes it (`play.pushPlayer`: a jolt sways the view, a stumble or a fall as a shove's). `kinds`, `behaviour` and `bodyOf` of `createMannequinStreet` are the point of extension (hordes, undead types, a rush). `street.stats.timing` measures the main thread (flow, pose and `Mannequin.apply` per body); prints and the 10/30/60 table: `examples/characters-test-area/esbarroes.mjs`.
 
+## The mannequin on the GPU (crowds and hordes)
+
+`mannequinGpu` (`src/mannequin-gpu/`) draws many anatomical mannequins with the pose on the GPU. A bake (`startBake`, `bakeMannequin` at once) takes the very mannequin of `createMannequin` once per kind of body (skeleton, hair and extra clips) and merges its 113 pieces into one geometry in the body's space, the colour per vertex, two surfaces (the matte front and the double-sided dark). Each vertex gets four bones and weights fitted off the rich mannequin itself: the rich mannequin is shown the demo clips and some poses within the ranges, and the weights put each vertex nearest where it went (`skinning.fitSkinWeights` of game-characters). A vertex of a piece that only went where its joint took it (or a piece of hair, by its name) is that joint's alone. Halfway helper bones sit at the hips, the waist and the neck (`MANNEQUIN_HELPERS`, `skinning.extendPose`).
+
+The bake runs off the frame (CLAUDE.md §14): slices of at most 8 ms between frames (building the rich mannequin is one slice), and the fit goes to the worker as `skinning.skinWeightsKind` through the area's `solve`. `crowd.warm(skeleton, look)` (the street's `warm()`, called when the area opens) starts it before the bodies are wanted; `add` gives null until it is done.
+
+`createSkinnedBatch` draws every body of a kind in one call per surface: a float texture with a row of bones per body (`packBones`, three texels a bone), read by `gl_InstanceID` in the vertex shader of three's own `MeshStandardMaterial`. A batch is culled by a sphere around its bodies' places and ignores rays. `createMannequinCrowd(THREE, scene, { solve, maxRows })` keeps the bakes per skeleton and the batches per kind: a kind gets another batch past `maxRows` bodies (the bone texture's rows: give it the renderer's `capabilities.maxTextureSize`, default 2048, the least WebGL2 allows). `remove(body)` moves the last body of the batch into its row. The batches of a kind share the bake's attributes, which go when the last batch leaves.
+
+**Fallback.** Without WebGL2 (no float texture read by `texelFetch`), a batch reports `supported: false` after its first frame and the street draws every walker rich instead (`drawing: 'rich'`). The whole bone texture goes up on each frame with bodies: three r160 has no partial texture upload.
+
+The street draws on it by default (`drawing: 'gpu'`; `'rich'` the mannequin per body, `'both'` for a comparison with `showDrawing`; `pin(id, { clip, t })` holds a walker in a demo pose for the prints): 60 walkers are 10 draw calls instead of ~6 800.
+
+What differs from the rich mannequin:
+- the lower trunk's fold is linear blend skinning: a millimetre or so, the crotch line up to a few centimetres in the walk and more in a deep crouch;
+- the hair does not swing with gravity;
+- the lids do not blink.
+
+Numbers, prints and the method: `docs/desempenho-pedestres-esbarroes.md`, `examples/characters-test-area/hordas-gpu.mjs`.
+
 ## Shoves in the play mode
 
 Shift + left click shoves the body in front within reach (`play.shove({ impulse? })`); a fighter or untrained body pressed against the player (< 0.6 m) may shove it (`play.shoveFrom`). The body stumbles in real steps (`stance:shove:<sector>:<count>` plans over the step clips), stands firm in a guard or falls with its hands out (`pure.shoveOutcomeOf`; code in `src/test-area/mannequin-shove.ts`). The player takes it too: its body in third person (`avatar.setStumble`, the fall through `setDown`), the room's view in first person (`room.shovePlayer`: recoil and sway, then the floor). Numbers on `play.shoves`, `play.shovedOf(id)`, `play.playerStumble`.
