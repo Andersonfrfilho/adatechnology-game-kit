@@ -95,6 +95,30 @@ describe('what a blast draws is linked by the warm-up probes', () => {
     renderer.dispose()
   })
 
+  it('a bound host with a map and DoubleSide, painted by heat, makes no program after the warm-up (one probe per kind of host material)', () => {
+    const { fake, world, renderer, scene, draw, warmUp } = setup()
+    const texture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
+    texture.needsUpdate = true
+    const material = () => new THREE.MeshStandardMaterial({ color: 0xcfc8b8, map: texture, side: THREE.DoubleSide })
+    world.addObject('gate', [partState('leaf', 'concrete')])
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 0.1), material())
+    leaf.castShadow = true
+    const root = new THREE.Group()
+    root.add(leaf)
+    scene.add(root)
+    renderer.bind('gate', root, { parts: { leaf } })
+    warmUp()
+    const linked = fake.linked()
+    const geometry = new THREE.BoxGeometry(1, 1, 1)
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 3).fill(1), 3))
+    const painted = new THREE.Mesh(geometry, Object.assign(material(), { vertexColors: true }))
+    painted.castShadow = true
+    scene.add(painted)
+    draw()
+    expect(fake.linked()).toBe(linked)
+    renderer.dispose()
+  })
+
   it('the warm-up draws what it is for: a scene without it links the programs the probes then keep', () => {
     const cold = setup()
     cold.world.emit({ type: 'expose', object: 'pole', part: 'mast', bars: [[[-0.1, 3, 0], [-0.1, 4, 0]]] })

@@ -74,6 +74,8 @@ export const SUGGESTED_MAX_AWAKE_FRAGMENTS = 64
 /** Mass (kg) a collapse of furniture must bring down to raise the collapse effect's cloud; less (a shelf with its books) raises a puff of dust. */
 const COLLAPSE_CLOUD_KG = 1000
 /** Colour of bare rebar (the cages' material) and of a bar that came down; the steel of a bar weighs this much per cubic metre when the catalogue has no steel. */
+/** Kinds of host material the warm-up draws painted (vertex colours on): a world has a handful, a cap keeps a catalogue of hundreds from drawing hundreds of probes. */
+const MAX_PAINTED_PROBES = 32
 const REBAR_COLOR = 0x74665c
 const STEEL_DENSITY = 7850
 /** Kilograms a cubic metre of a lump of concrete a bar held, when the catalogue has no density for the part's material. */
@@ -5458,21 +5460,47 @@ class Renderer implements DestructionRenderer {
     const tearGeometry = new T.BufferGeometry()
     tearGeometry.setAttribute('position', new T.BufferAttribute(new Float32Array(9), 3))
     tearGeometry.setAttribute('color', new T.BufferAttribute(new Float32Array(9), 3))
-    // a merged host mesh painted by heat or char gets its own copy of the host's material with `vertexColors` on (`visual.ts`, `ensureColors`): a lit material with colours per vertex
+    // a merged host mesh painted by heat or char gets its own copy of the host's material with `vertexColors` on (`visual.ts`, `ensureColors`): one probe per kind of material the
+    // bound hosts have (a map, DoubleSide, a transparent or flat-shaded one are other programs), and a plain lit one for a world that bound none yet
     const paintedGeometry = new T.BufferGeometry()
     for (const name of ['position', 'normal', 'color']) paintedGeometry.setAttribute(name, new T.BufferAttribute(new Float32Array(9), 3))
-    const painted = new T.MeshStandardMaterial({ vertexColors: true })
-    const materials = [kit.discMaterial().clone(), kit.patchMaterial(0x808080).clone(), kit.lineMaterial(0x000000).clone(), kit.tearMaterial().clone(), painted]
+    paintedGeometry.setAttribute('uv', new T.BufferAttribute(new Float32Array(6), 2))
+    const painted = this.paintedHostMaterials()
+    const materials = [kit.discMaterial().clone(), kit.patchMaterial(0x808080).clone(), kit.lineMaterial(0x000000).clone(), kit.tearMaterial().clone(), ...painted.map((each) => each.material)]
     const group = new T.Group()
     group.add(new T.Mesh(kit.discGeometry(), materials[0]), new T.Mesh(kit.discGeometry(), materials[1]), new T.LineSegments(geometry, materials[2] as THREE_NS.LineBasicMaterial), new T.Mesh(tearGeometry, materials[3]))
-    const paintedMesh = new T.Mesh(paintedGeometry, painted)
-    paintedMesh.castShadow = true
-    paintedMesh.receiveShadow = true
-    group.add(paintedMesh)
+    for (const { material, cast, receive } of painted) {
+      const mesh = new T.Mesh(paintedGeometry, material)
+      mesh.castShadow = cast
+      mesh.receiveShadow = receive
+      group.add(mesh)
+    }
     group.add(...this.fragments.warmMeshes())
     for (const probe of group.children) probe.frustumCulled = false
     this.warmProbes = { group, geometry: [geometry, tearGeometry, paintedGeometry], materials }
     return { group, dispose: () => {} }
+  }
+
+  /** A clone with `vertexColors` on of each kind of material the bound hosts are drawn with (by what makes another program), and whether such a mesh casts and receives shadows. */
+  private paintedHostMaterials(): Array<{ material: THREE_NS.Material; cast: boolean; receive: boolean }> {
+    const kinds = new Map<string, { material: THREE_NS.Material; cast: boolean; receive: boolean }>()
+    for (const bound of this.bounds.values()) {
+      bound.root.traverse((object) => {
+        const mesh = object as THREE_NS.Mesh
+        if (mesh.isMesh !== true || (mesh as THREE_NS.InstancedMesh).isInstancedMesh === true || (mesh as THREE_NS.SkinnedMesh).isSkinnedMesh === true) return
+        for (const source of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+          const lit = source as THREE_NS.MeshStandardMaterial
+          if (!('vertexColors' in lit) || kinds.size >= MAX_PAINTED_PROBES) continue
+          const key = [lit.type, lit.side, lit.transparent, lit.flatShading, lit.alphaTest > 0, lit.depthWrite, !!lit.map, !!lit.normalMap, !!lit.alphaMap, !!lit.envMap, mesh.castShadow, mesh.receiveShadow].join('|')
+          if (kinds.has(key)) continue
+          const material = lit.clone()
+          material.vertexColors = true
+          kinds.set(key, { material, cast: mesh.castShadow, receive: mesh.receiveShadow })
+        }
+      })
+    }
+    if (kinds.size === 0) kinds.set('plain', { material: new this.THREE.MeshStandardMaterial({ vertexColors: true }), cast: true, receive: true })
+    return [...kinds.values()]
   }
 
   private releaseWarmProbes(): void {
