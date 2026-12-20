@@ -211,8 +211,12 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
         renderer.render(scene, camera)
       }
     } finally {
-      effect.stop()
-      culled.forEach((object) => (object.frustumCulled = true))
+      // culling comes back even when the effect's `stop` throws
+      try {
+        effect.stop()
+      } finally {
+        culled.forEach((object) => (object.frustumCulled = true))
+      }
     }
   }
 

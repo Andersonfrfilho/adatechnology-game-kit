@@ -177,6 +177,19 @@ describe('ProgramWarmup.warmUp', () => {
     expect([early.frustumCulled, offCulling.frustumCulled, made.frustumCulled]).toEqual([true, false, true])
   })
 
+  it('puts frustum culling back even when the effect\'s stop throws', () => {
+    const scene = new THREE.Scene()
+    const effects = new THREE.Group()
+    const puff = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial())
+    effects.add(puff)
+    scene.add(effects)
+    const { renderer } = fakeRenderer()
+    const warmup = createProgramWarmup(THREE)
+    warmup.registerEffect({ id: 'm67', frames: 1, root: () => effects, play: vi.fn(), step: vi.fn(), stop: () => { throw new Error('stop failed') } })
+    expect(() => warmup.warmUp(renderer, scene, new THREE.PerspectiveCamera())).toThrow('stop failed')
+    expect(puff.frustumCulled).toBe(true)
+  })
+
   it('refuses an instanced shadow caster with a depth material but no distance material', () => {
     const scene = new THREE.Scene()
     const { renderer } = fakeRenderer()
