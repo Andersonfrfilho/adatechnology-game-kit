@@ -17,6 +17,7 @@ import { roomPhysics } from './support/room-physics'
  */
 const MAN = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, build: 1, muscularity: 'medium' }))
 
+// clips made up: only the fields the driver reads are there, hence the cast through unknown
 const clip = (id: string, duration: number, postures: readonly [number, pure.ground.GroundPostureId][]): pure.ground.GroundAnimation =>
   ({
     id,
@@ -33,9 +34,9 @@ const CLIPS: Record<string, pure.ground.GroundAnimation> = {
   [PRONE_CLIPS.crawl]: clip(PRONE_CLIPS.crawl, 1.6, [[0, 'crawl_low'], [1.6, 'crawl_low']]),
 }
 
-const driverOf = (state: { moves: boolean; speed: number }) => {
+const driverOf = (state: { moves: boolean; speed: number }, crawlReady = true) => {
   const views: (ProneView | null)[] = []
-  const driver = createProneDriver({ skeleton: MAN, animationOf: (id) => CLIPS[id], speed: () => state.speed, moves: () => state.moves, tell: (view) => views.push(view), ready: () => true })
+  const driver = createProneDriver({ skeleton: MAN, animationOf: (id) => CLIPS[id], speed: () => state.speed, moves: () => state.moves, tell: (view) => views.push(view), ready: () => true, crawlReady: () => crawlReady })
   const pose = pure.createPose(MAN)
   const run = (seconds: number, dt = 1 / 30): void => {
     for (let t = 0; t < seconds - 1e-9; t += dt) driver.source(pose, dt)
@@ -90,6 +91,17 @@ describe('the driver of the body on the floor', () => {
     // a rise that ends crouched stops at the half crouch key (3 s), not at the stand
     run(2.1)
     expect(driver.stance.state).toBe('up')
+  })
+
+  it('takes a press with the crawl not solved yet, and a body that moves then lies still: the breath is drawn and the room is not told to walk it', () => {
+    const state = { moves: true, speed: 0 }
+    const { driver, views, run } = driverOf(state, false)
+    driver.press(0, { running: false, crouched: false })
+    expect(driver.press(0.1, { running: false, crouched: false })).toEqual({ swallow: true })
+    run(2.3)
+    expect(driver.stance.state).toBe('crawling')
+    expect(driver.playing?.clip).toBe(PRONE_CLIPS.idle)
+    expect(views.at(-1)!.speed).toBe(0)
   })
 
   it('takes a fall that ended on the hands and knees from the key of the hands and knees, and one that ended lying as lying', () => {
@@ -223,7 +235,7 @@ describe('the stance from every state on its feet (owner, 2026-12-20: with the g
     }
     frames(60)
     const standing = pelvisY()
-    // one C with the guard armed (the right button): the legs crouch within a quarter of a second, as they do without the guard
+    // one C with the guard armed (`guard(true)`, what the room's right button does with bare hands): the legs crouch within a quarter of a second, as they do without the guard
     tap()
     frames(15)
     const bare = pelvisY()
@@ -231,7 +243,6 @@ describe('the stance from every state on its feet (owner, 2026-12-20: with the g
     tap()
     frames(90)
     await apart()
-    window.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true }))
     body().guard(true)
     frames(20)
     expect(body().fight.guarding).toBe(true)

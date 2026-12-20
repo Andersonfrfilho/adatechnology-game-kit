@@ -62,7 +62,7 @@ import type { BlowNews, Casting, Defence, GazeState, HurtHand, HurtPlace, StepCl
 import { CANCEL_DISTANCE, cancelTimeline, facingIndexOf, newTimeline, otherPlaceOf, playPhaseOf, stepToward, yawDelta } from './mannequin-play-logic'
 import type { FloorPlace, PlayPhase, PlayTimeline } from './mannequin-play-logic'
 import { pairPlacesOf, pairStepsOf, stanceStepsOf } from './mannequin-pair'
-import { PRONE_CLIP_IDS, PRONE_EYE, PRONE_EYE_STATURE, createProneDriver } from './mannequin-prone'
+import { PRONE_CLIPS, PRONE_PRESS_CLIPS, PRONE_EYE, PRONE_EYE_STATURE, createProneDriver } from './mannequin-prone'
 import type { ProneDriver } from './mannequin-prone'
 import type { PairWalker } from './mannequin-pair'
 import type { OffFrame } from './off-frame'
@@ -2307,7 +2307,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     held.clear()
     keptC = false
     // the clips of lying down, the crawl and getting up, solved off the frame (the crawl's cycle takes a while): the keys of C take no press before
-    askFallClips(skeleton, () => undefined, () => undefined, PRONE_CLIP_IDS.slice(3), PRONE_CLIP_IDS.slice(0, 3))
+    askFallClips(skeleton, () => undefined, () => undefined, [PRONE_CLIPS.crawl], PRONE_PRESS_CLIPS)
     playerVitals = createFightVitals()
     playerDown = null
     playerKnockedWay = null
@@ -2383,9 +2383,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const pressC = (now: number): boolean => {
     if (!active || !prone || playerDown || playerShoveFall || playerStumble || playerVitals.state.knockedOut) return false
     if (!prone.ready()) {
-      status = locale === 'en' ? 'Lying down: the movements are being prepared' : 'Deitar: preparando os movimentos'
+      // told on the second press of a double press, not on every C
+      if (now - lastCAt <= pure.PRONE_RULES.doubleTap) status = locale === 'en' ? 'Lying down: the movements are being prepared' : 'Deitar: preparando os movimentos'
+      lastCAt = now
       return false
     }
+    if (status.startsWith('Deitar: preparando') || status.startsWith('Lying down: the movements')) status = ''
     const player = options.host()?.player()
     // the crouch the player had before the first press of the pair (the room latches or unlatches it on that press's release): the body lies down and gets up in that one
     if (prone.stance.state === 'up' && now - lastCAt > pure.PRONE_RULES.doubleTap) crouchBefore = player?.crouching === true
@@ -2774,7 +2777,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const s = Math.sin(me.root.rotation.y)
     const dx = AIM_WORLD[0]! - me.root.position.x
     const dz = AIM_WORLD[2]! - me.root.position.z
-    const out = Math.hypot((dx * c - dz * s) - fist.shoulder[0]!, (AIM_WORLD[1]! - me.root.position.y) - fist.shoulder[1]!, (dx * s + dz * c) - fist.shoulder[2]!)
+    // crouched, the shoulder is lower than the clip's (it is the standing pose's): the joint's height now
+    const joint = me.locomotion.id.startsWith('crouch') ? me.mannequin.nodes.get(`shoulder${fist.hand}`) : undefined
+    const shoulderY = joint ? joint.getWorldPosition((eyeVector ??= new THREE.Vector3())).y - me.root.position.y : fist.shoulder[1]!
+    const out = Math.hypot((dx * c - dz * s) - fist.shoulder[0]!, (AIM_WORLD[1]! - me.root.position.y) - shoulderY, (dx * s + dz * c) - fist.shoulder[2]!)
     return Math.max(0, out - fist.arm)
   }
   /** The staging of the strike `id` on `other`, from the cache; asked for off the frame when it is not there. */
