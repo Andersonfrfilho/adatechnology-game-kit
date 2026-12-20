@@ -212,10 +212,11 @@ try {
       await until((w) => w.__mannequin.play.prone?.state === 'prone', 30000).catch(() => console.log(`quedas: ${scene.tag}: did not end lying under the keys`))
       await wait(600)
       // the speed of the pelvis (m/s) frame by frame: at the hand-off (the phase changes) it must not stand out of the frames around it
+      /** @type {{ phase: string, step: number, dt: number, speed: number, change: boolean }[]} */
       const track = await run(() => {
         const t = /** @type {any} */ (window).__pelvisTrack
         t.on = false
-        return /** @type {{ phase: string, step: number, dt: number }[]} */ (t.steps).map((s, i, all) => ({ ...s, speed: s.step / Math.max(s.dt, 1e-3), change: i > 0 && all[i - 1].phase !== s.phase }))
+        return /** @type {{ phase: string, step: number, dt: number }[]} */ (t.steps).map((s, /** @type {number} */ i, /** @type {{ phase: string }[]} */ all) => ({ ...s, speed: s.step / Math.max(s.dt, 1e-3), change: i > 0 && all[i - 1].phase !== s.phase }))
       })
       const handoffs = track.flatMap((s, i) => (s.change ? [track.slice(Math.max(0, i - 2), i + 3).map((x) => `${x.phase} ${x.speed.toFixed(2)} m/s (${(x.step * 100).toFixed(1)} cm)`).join(' | ')] : []))
       console.log(`quedas: ${scene.tag}: the pelvis around each hand-off (${track.length} frames): ${handoffs.join(' || ') || 'no hand-off seen'}`)
