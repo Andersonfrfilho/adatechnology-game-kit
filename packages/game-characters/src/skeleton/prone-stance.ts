@@ -163,5 +163,5 @@ export const FALL_ENDS_PRONE: Readonly<Record<string, 'all_fours' | null>> = {
   shove_fall_forward: 'all_fours',
 }
 
-/** Whether the fall of `plan` ends where the player takes the body over lying face down (`FALL_ENDS_PRONE`), and the posture of `lie_down` to continue from (null: none to continue). */
-export const fallEndsProne = (plan: Pick<FallPlan, 'down'>): { readonly from: 'all_fours' | null } | null => (plan.down in FALL_ENDS_PRONE ? { from: FALL_ENDS_PRONE[plan.down]! } : null)
+/** Whether the fall of `plan` ends where the player takes the body over lying face down (`FALL_ENDS_PRONE`; a partial fall gets straight up: never), and the posture of `lie_down` to continue from (null: none to continue). */
+export const fallEndsProne = (plan: Pick<FallPlan, 'down' | 'partial'>): { readonly from: 'all_fours' | null } | null => (!plan.partial && plan.down in FALL_ENDS_PRONE ? { from: FALL_ENDS_PRONE[plan.down]! } : null)

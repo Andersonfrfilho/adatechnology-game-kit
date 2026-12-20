@@ -29,7 +29,7 @@ if (!chromium) {
 /**
  * The scenes: a fall of the player's body (`fallPlayer`: the cause and the way it is thrown in its own frame, +x its left, +z its front), the seconds after it to print the fall at, and the
  * seconds of its rise to print it at (the rise of a sweep is the player's own, on C, from lying face down).
- * @type {{ tag: string, note: string, request: { cause: string, direction: [number, number], energy?: number }, guard?: boolean, fall: number[], rise: number[], onC?: boolean }[]}
+ * @type {{ tag: string, note: string, request: { cause: string, direction: [number, number], energy?: number, outcome?: 'partial' | 'complete' }, guard?: boolean, fall: number[], rise: number[], onC?: boolean }[]}
  */
 const SCENES = [
   { tag: 'rasteira', note: 'sweep: face first, the hands take it; rise from the face (C)', request: { cause: 'sweep', direction: [0, 1] }, fall: [0.08, 0.2, 0.3, 0.38, 0.48, 0.7, 1.1], rise: [0.6, 1.2, 1.8, 2.1, 2.4, 3.0, 3.6], onC: true },
@@ -37,6 +37,8 @@ const SCENES = [
   { tag: 'nocaute-lado', note: 'knockout from the guard onto the left side; rise from the side', request: { cause: 'knockout', direction: [1, -0.2] }, guard: true, fall: [0.06, 0.18, 0.3, 0.42, 0.55, 0.7, 1.0], rise: [0.4, 0.8, 1.3, 2.1, 2.3, 2.8, 3.3] },
   { tag: 'empurrao-tras', note: 'shove back: seated on the hands; rise from the seat', request: { cause: 'shove', direction: [0, -1], energy: 0.7 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.5, 0.9, 1.3, 1.9, 2.7, 3.0, 3.6] },
   { tag: 'empurrao-lado', note: 'shove to the right: on the hip, the hand props it; rise from the hip', request: { cause: 'shove', direction: [-1, 0], energy: 0.9 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.4, 0.75, 1.1, 1.8, 2.3, 2.7, 3.3] },
+  { tag: 'parcial-rasteira', note: 'a light sweep caught on the hands and knees: up again from there', request: { cause: 'sweep', direction: [0, 1], energy: 0.4, outcome: 'partial' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.0], rise: [0.3, 0.85, 1.0, 1.1, 1.25, 1.7, 2.2] },
+  { tag: 'parcial-empurrao', note: 'a shove from behind caught on the hands and knees: up again from there', request: { cause: 'shove', direction: [0, 1], energy: 0.9, outcome: 'partial' }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.0], rise: [0.3, 0.85, 1.0, 1.1, 1.25, 1.7, 2.2] },
   { tag: 'esbarrao', note: 'a hard bump from the right: down on the left hip; rise from the hip', request: { cause: 'bump', direction: [1, 0.2], energy: 1 }, fall: [0.08, 0.2, 0.32, 0.44, 0.56, 0.75, 1.1], rise: [0.4, 0.75, 1.1, 1.8, 2.3, 2.7, 3.3] },
 ]
 
@@ -170,8 +172,8 @@ try {
   await tab.keyboard.up('KeyW')
   await until((w) => w.__mannequin.play.prone?.ready === true, 240000)
 
-  // QUEDAS_ONLY=<tag> plays that scene alone
-  for (const scene of SCENES.filter((s) => !process.env.QUEDAS_ONLY || s.tag === process.env.QUEDAS_ONLY)) {
+  // QUEDAS_ONLY=<tag>,<tag> plays those scenes alone
+  for (const scene of SCENES.filter((s) => !process.env.QUEDAS_ONLY || process.env.QUEDAS_ONLY.split(',').includes(s.tag))) {
     // the clips of the fall: asked by the first call, the fall goes once they are there
     await run(() => /** @type {any} */ (window).__mannequin.play.avatar.fight.guard(false))
     await wait(800)
@@ -188,8 +190,8 @@ try {
       const play = w.__mannequin.play
       const node = play.avatar.mannequin.nodes.get('pelvis')
       const vector = new (play.avatar.root.position.constructor)()
-      /** @type {{ steps: { phase: string, step: number, dt: number }[], last: number[] | null, at: number, on: boolean }} */
-      const track = { steps: [], last: null, at: performance.now(), on: true }
+      /** @type {{ steps: { phase: string, step: number, root: number, dt: number }[], last: number[] | null, root: number[] | null, at: number, on: boolean }} */
+      const track = { steps: [], last: null, root: null, at: performance.now(), on: true }
       w.__pelvisTrack = track
       const step = () => {
         if (!track.on) return
@@ -198,9 +200,14 @@ try {
           play.avatar.root.updateMatrixWorld(true)
           const p = node.getWorldPosition(vector).toArray()
           const phase = `${play.playerDown ?? '-'}/${play.prone?.state ?? '-'}`
-          if (track.last) track.steps.push({ phase, step: Math.hypot(p[0] - track.last[0], p[1] - track.last[1], p[2] - track.last[2]), dt: (time - track.at) / 1000 })
+          const r = play.avatar.root.position
+          if (track.last && track.root) track.steps.push({ phase, step: Math.hypot(p[0] - track.last[0], p[1] - track.last[1], p[2] - track.last[2]), root: Math.hypot(r.x - track.root[0], r.z - track.root[1]), dt: (time - track.at) / 1000 })
           track.last = p
-        } else track.last = null
+          track.root = [r.x, r.z]
+        } else {
+          track.last = null
+          track.root = null
+        }
         track.at = time
         requestAnimationFrame(step)
       }
@@ -212,13 +219,13 @@ try {
       await until((w) => w.__mannequin.play.prone?.state === 'prone', 30000).catch(() => console.log(`quedas: ${scene.tag}: did not end lying under the keys`))
       await wait(600)
       // the speed of the pelvis (m/s) frame by frame: at the hand-off (the phase changes) it must not stand out of the frames around it
-      /** @type {{ phase: string, step: number, dt: number, speed: number, change: boolean }[]} */
+      /** @type {{ phase: string, step: number, root: number, dt: number, speed: number, change: boolean }[]} */
       const track = await run(() => {
         const t = /** @type {any} */ (window).__pelvisTrack
         t.on = false
-        return /** @type {{ phase: string, step: number, dt: number }[]} */ (t.steps).map((s, /** @type {number} */ i, /** @type {{ phase: string }[]} */ all) => ({ ...s, speed: s.step / Math.max(s.dt, 1e-3), change: i > 0 && all[i - 1].phase !== s.phase }))
+        return /** @type {{ phase: string, step: number, root: number, dt: number }[]} */ (t.steps).map((s, /** @type {number} */ i, /** @type {{ phase: string }[]} */ all) => ({ ...s, speed: s.step / Math.max(s.dt, 1e-3), change: i > 0 && all[i - 1].phase !== s.phase }))
       })
-      const handoffs = track.flatMap((s, i) => (s.change ? [track.slice(Math.max(0, i - 2), i + 3).map((x) => `${x.phase} ${x.speed.toFixed(2)} m/s (${(x.step * 100).toFixed(1)} cm)`).join(' | ')] : []))
+      const handoffs = track.flatMap((s, i) => (s.change ? [track.slice(Math.max(0, i - 2), i + 3).map((x) => `${x.phase} ${x.speed.toFixed(2)} m/s (${(x.step * 100).toFixed(1)} cm, root ${(x.root * 100).toFixed(1)} cm)`).join(' | ')] : []))
       console.log(`quedas: ${scene.tag}: the pelvis around each hand-off (${track.length} frames): ${handoffs.join(' || ') || 'no hand-off seen'}`)
       await run(() => /** @type {any} */ (window).__mannequin.play.pressC(performance.now() / 1000))
     } else await until((w) => w.__mannequin.play.playerDown === 'rise', 30000).catch(() => console.log(`quedas: ${scene.tag}: no rise`))
