@@ -4,6 +4,7 @@ import { createHeadHider } from '../player/head-hiding'
 import { FIGHT_MOVES, GUARD_CLIP, createFight, legSlotsOf } from './mannequin-fight'
 import { createHurtHand, HAND_DOWN, HAND_HELD, hurtPlaceOf, hurtWeightOf, layFlinch } from './mannequin-npc'
 import type { Fight } from './mannequin-fight'
+import type { ProneView } from './mannequin-prone'
 import type { Mannequin } from '../mannequin'
 import type { THREE_NS, Three } from '../three'
 
@@ -234,7 +235,7 @@ export type MannequinAvatar = {
   /** Draws its own arms in the first-person view (`RoomAvatar.ownArms`): the room hides the page's first-person arms while it is worn. */
   readonly ownArms: true
   /** The room's walk of a body lying face down (`RoomAvatar.prone`): what `setProne` gave. */
-  prone(): { readonly speed: number; readonly eye: number } | null
+  prone(): ProneView | null
   /** The speeds the room walks the player at (`PLAYER_GAITS`, `RoomAvatar.gaits`): W walks, Shift runs, and what share of them it goes backwards and sideways. */
   gaits(): typeof PLAYER_GAITS
   /** How far the view may pitch with this body (`RoomAvatar.pitchRange`): its neck, head and eyes' range, so the first-person view never looks into the trunk. */
@@ -259,7 +260,7 @@ export type MannequinAvatar = {
   /** The body is down by `setDown` now. */
   readonly down: boolean
   /** The room's walk of a body lying face down (`RoomAvatar.prone`): the speed it crawls at and the eye's height over the feet; null on its feet. */
-  setProne(prone: { readonly speed: number; readonly eye: number } | null): void
+  setProne(prone: ProneView | null): void
   /** Lays the stumble of a shove over the gait (the legs, the arms and the trunk of `source`, by its weight); it ends itself when the source says it is `done`. Null takes it off. */
   setStumble(source: AvatarStumbleSource | null): void
   /** The body is stumbling by `setStumble` now. */
@@ -414,7 +415,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let clock = 0
   let source: AvatarActionSource | null = null
   let downSource: AvatarDownSource | null = null
-  let proneNow: { readonly speed: number; readonly eye: number } | null = null
+  let proneNow: ProneView | null = null
   const pelvis = skeleton.index.get('pelvis')!
   let stumbleSource: AvatarStumbleSource | null = null
   let isDown = false
@@ -670,6 +671,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         mannequin.apply(posed, inhaleAt(clock))
         mannequin.setEyelids(laid.lids)
         from.set(pose)
+        // the body is where the room has it: the walk's detector of travel starts from here when it gets up, not from where it stood before it lay down
+        feet = { x: mannequin.root.position.x, z: mannequin.root.position.z }
         return
       }
       stepAir(dt, state)
