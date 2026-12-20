@@ -1127,8 +1127,9 @@ const NEAR_MARGIN = 1
  * What the stretch's points and flakes are there is read from the gaps alone (the flakes that reach there followed across the stretch as far as they go), not from
  * the whole stretch drawn. So a ray cast on these meets what it meets on the tube drawn (`tubeArrays`), at the same point with the same face, for a fraction of the
  * build: what reads where a round meets a tube asked of a worker reads it here, without drawing the tube (CLAUDE.md §14). Its index numbers its own vertices.
+ * With `reach` (metres) it lays too the cells within that of the segment: the face under a mark laid on the tube, round where it is laid.
  */
-export function tubeArraysNear(tube: TubeShape, gaps: TubeGaps | undefined, from: readonly [number, number, number], to: readonly [number, number, number]): TubeArrays {
+export function tubeArraysNear(tube: TubeShape, gaps: TubeGaps | undefined, from: readonly [number, number, number], to: readonly [number, number, number], reach = 0): TubeArrays {
   const f = frameOf(tube, gaps)
   const o = tubeOut()
   const offset = tube.offset ?? 0
@@ -1157,12 +1158,12 @@ export function tubeArraysNear(tube: TubeShape, gaps: TubeGaps | undefined, from
       const root = Math.sqrt(disc)
       return [(-qb - root) / qa, (-qb + root) / qa]
     }
-    const band = between(y0 - row, y1 + row, fy, dy)
-    const reach = within(rMax)
+    const band = between(y0 - row - reach, y1 + row + reach, fy, dy)
+    const near = within(rMax + reach)
     const spans: Array<[number, number]> = []
-    if (band && reach) {
-      const lo = Math.max(0, band[0], reach[0]), hi = Math.min(1, band[1], reach[1])
-      const hollow = rMin > 0 ? within(rMin) : null
+    if (band && near) {
+      const lo = Math.max(0, band[0], near[0]), hi = Math.min(1, band[1], near[1])
+      const hollow = rMin - reach > 0 ? within(rMin - reach) : null
       if (hi >= lo) {
         if (!hollow || hollow[1] <= lo || hollow[0] >= hi) spans.push([lo, hi])
         else {
@@ -1185,17 +1186,19 @@ export function tubeArraysNear(tube: TubeShape, gaps: TubeGaps | undefined, from
     const rowsOf: Array<readonly [number, number, Uint8Array]> = []
     for (const [u0, u1] of spans) {
       const ya = fy + dy * u0, yb = fy + dy * u1
-      const iLo = Math.max(0, Math.floor((Math.min(ya, yb) - y0) / row) - NEAR_MARGIN)
-      const iHi = Math.min(rows - 1, Math.floor((Math.max(ya, yb) - y0) / row) + NEAR_MARGIN)
+      const iLo = Math.max(0, Math.floor((Math.min(ya, yb) - reach - y0) / row) - NEAR_MARGIN)
+      const iHi = Math.min(rows - 1, Math.floor((Math.max(ya, yb) + reach - y0) / row) + NEAR_MARGIN)
       if (iHi < iLo) continue
       const columns = new Uint8Array(total)
       const xa = fx + dx * u0, za = fz + dz * u0, xb = fx + dx * u1, zb = fz + dz * u1
-      // a span that may pass the axis turns all round; otherwise it turns less than half round, one way, from its first point to its last
-      const all = rMin <= 1e-9
+      // a span that may pass the axis turns all round; otherwise it turns less than half round, one way, from its first point to its last, and a point within
+      // `reach` of it and no nearer the axis than the stretch's points is turned at most `aside` past either end
+      const all = rMin <= reach + 1e-9
+      const aside = all ? 0 : Math.asin(reach / rMin)
       const start = mod(Math.atan2(xa, za))
       const sweep = turnBetween(Math.atan2(xb, zb), Math.atan2(xa, za))
-      const from0 = sweep < 0 ? mod(start + sweep) : start
-      const length = Math.abs(sweep) + 1e-9
+      const from0 = mod((sweep < 0 ? start + sweep : start) - aside)
+      const length = Math.abs(sweep) + 2 * aside + 1e-9
       for (let J = 0; J < total; J++) {
         const width = mod(turns[J + 1]! - turns[J]!)
         if (!all && mod(turns[J]! - from0) > length && mod(from0 - turns[J]!) > width + 1e-9) continue

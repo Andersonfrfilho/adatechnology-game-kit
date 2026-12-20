@@ -607,3 +607,72 @@ describe('the marks on a tube drawn anew', () => {
     expect(mv.decals).toEqual([far])
   })
 })
+
+describe('a mark laid on a pole whose tube is asked and not drawn yet (CLAUDE.md §12, §13)', () => {
+  const never = (): WorkerCoordinator => ({ run: () => new Promise(() => {}), warm: () => Promise.resolve(), scheduleOf: (k: unknown) => k }) as unknown as WorkerCoordinator
+  const at = new THREE.Vector3(OUTER, Y + 0.3, 0)
+  const n = new THREE.Vector3(1, 0, 0)
+  /** A spall 3 cm round on the side of the pole a round left whole, laid while its tube waits in a worker, and the same laid once the tube is drawn. */
+  const inWorker = () => {
+    const b = build(true, never())
+    const visuals = (b.renderer as unknown as { visuals: Visuals }).visuals
+    const mv = (b.renderer as unknown as { bounds: Map<string, { parts: Map<string, { meshes: ReturnType<Visuals['makeMeshVis']>[] }> }> }).bounds.get('pole')!.parts.get('stretch')!.meshes[0]!
+    b.world.shoot([0, Y, 6], [0, 0, -1], 2000, 7.62, 'test')
+    b.world.update(1 / 60)
+    b.renderer.update(1 / 60)
+    const waiting = !!(visuals as unknown as { askedTubeOf: (m: THREE.Mesh) => unknown }).askedTubeOf(b.mesh)
+    visuals.addSpall(mv, at, n, 0.03, 0x888888, 5)
+    const mark = mv.decals[mv.decals.length - 1]!
+    visuals.flushTubes()
+    visuals.addSpall(mv, at, n, 0.03, 0x888888, 5)
+    return { mesh: b.mesh, waiting, mark, after: mv.decals[mv.decals.length - 1]! }
+  }
+  /** The same, laid in the batch that holds the tube a round's crater asked (as while a round's events are applied), drawn at its end. */
+  const inBatch = () => {
+    const visuals = new Visuals(THREE, false, 1000)
+    const mesh = tubeMesh(true)
+    new THREE.Group().add(mesh).updateMatrixWorld(true)
+    const mv = visuals.makeMeshVis(mesh, 'pole')
+    const sink = (b: () => void) => (visuals as unknown as { deferTube: (m: unknown, b: () => void) => void }).deferTube(mv, b)
+    let waiting = false
+    let mark: (typeof mv.decals)[number] | undefined
+    visuals.batchRebuilds(() => {
+      expect(craterTubeMesh(THREE, mv, [0, Y, OUTER], 0.0114, false, { caliber: 0.0076, penetration: WALL }, (_m, build) => sink(build))).toBe(true)
+      waiting = !!(visuals as unknown as { askedTubeOf: (m: THREE.Mesh) => unknown }).askedTubeOf(mesh)
+      visuals.addSpall(mv, at, n, 0.03, 0x888888, 5)
+      mark = mv.decals[mv.decals.length - 1]
+    })
+    visuals.addSpall(mv, at, n, 0.03, 0x888888, 5)
+    return { mesh, waiting, mark: mark!, after: mv.decals[mv.decals.length - 1]! }
+  }
+  /** How far off the drawn face each vertex of `mark` lies, along the mark's normal (metres; Infinity where no face is under it). */
+  const offFace = (mesh: THREE.Mesh, mark: { obj: THREE.Object3D }, n: THREE.Vector3): number[] => {
+    mesh.updateMatrixWorld(true)
+    mark.obj.updateMatrix()
+    const pa = (mark.obj as THREE.Mesh).geometry.getAttribute('position')
+    const ray = new THREE.Raycaster()
+    const out: number[] = []
+    for (let i = 0; i < pa.count; i++) {
+      const p = new THREE.Vector3().fromBufferAttribute(pa, i).applyMatrix4(mark.obj.matrix).applyMatrix4(mesh.matrixWorld)
+      ray.set(p.clone().addScaledVector(n, 0.01), n.clone().negate())
+      ray.far = 0.03
+      const hit = ray.intersectObject(mesh, false)[0]
+      out.push(hit ? hit.distance - 0.01 : Infinity)
+    }
+    return out
+  }
+  for (const where of ['in a worker', 'held by the batch'] as const) {
+    it(`is laid over the face of the tube asked ${where}, not as a flat plate: each vertex within lift + 0.5 mm of the face once drawn, as a mark laid then`, () => {
+      const { mesh, waiting, mark, after } = where === 'in a worker' ? inWorker() : inBatch()
+      expect(waiting, 'the tube waits when the mark is laid').toBe(true)
+      expect((mark as { geometry?: unknown }).geometry, 'conformed').toBeTruthy()
+      const lift = (mark as { lift?: number }).lift ?? 0
+      expect(mark).not.toBe(after)
+      for (const off of offFace(mesh, mark, n)) {
+        expect(off).toBeGreaterThanOrEqual(0)
+        expect(off).toBeLessThanOrEqual(lift + 0.0005)
+      }
+      expect(Array.from((mark.obj as THREE.Mesh).geometry.getAttribute('position').array)).toEqual(Array.from((after.obj as THREE.Mesh).geometry.getAttribute('position').array))
+    })
+  }
+})

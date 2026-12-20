@@ -876,8 +876,8 @@ export class Visuals {
     }
     // `drawn`: something drawn is there (the mesh, or what a drawing shows in its place), even a face turned across the shot (a leafy crown, a rounded
     // cushion: the mark stays on the world's point, on the drawing); with nothing within reach, the world's point is in the air beside the drawing
-    // (a face of the tube asked numbers the vertices of the triangles read near the ray, not the mesh's: no face of the mesh to read its normals from)
-    return { point: best ? best.point : worldPoint, hit: best?.object === mesh && !asked ? best : null, drawn: met }
+    // (a face of the tube asked numbers the vertices of the triangles read near the ray, not the mesh's: `conformed` reads it again on the tube asked round the mark)
+    return { point: best ? best.point : worldPoint, hit: best?.object === mesh ? best : null, drawn: met }
   }
 
   /** The part drawn by `mesh` when it waits for a tube held by the batch or in a worker (`waitsTube`), else null. Nothing waiting walks nothing. */
@@ -889,9 +889,9 @@ export class Visuals {
   }
 
   /** Whether `hit`, the face a mark was just laid on (`onFace`), is a curved one: its corners' normals part (a pole drawn smooth), where a flat face's are one. */
-  private isCurvedFace(mesh: Mesh, hit: THREE_NS.Intersection | null): boolean {
+  private isCurvedFace(mesh: Mesh, geometry: THREE_NS.BufferGeometry, hit: THREE_NS.Intersection | null): boolean {
     const face = hit?.object === mesh ? hit.face : null
-    const normals = mesh.geometry.getAttribute('normal') as THREE_NS.BufferAttribute | undefined
+    const normals = geometry.getAttribute('normal') as THREE_NS.BufferAttribute | undefined
     if (!face || !normals) return false
     const t = this.conform
     t.a.fromBufferAttribute(normals, face.a)
@@ -1145,8 +1145,6 @@ export class Visuals {
     const mesh = mv.mesh
     const { base, lift, face } = look
     if ((mv.host && !mv.loose) || !(mesh as { isMesh?: boolean }).isMesh || !mesh.geometry?.attributes?.position) return null
-    // only a curved face (a pole, a pipe drawn smooth) needs the mark laid over it: on a flat one (a wall, a slab) the plate is the mark, and nothing is read
-    if (!this.isCurvedFace(mesh, face)) return null
     this.flushRebuilds(false, mesh)
     mesh.updateWorldMatrix(true, false)
     disc.updateMatrix()
@@ -1157,10 +1155,82 @@ export class Visuals {
     t.centre.set(0, 0, 0).applyMatrix4(t.toWorld)
     const radius = t.at.set(1, 0, 0).applyMatrix4(t.toWorld).distanceTo(t.centre)
     const probe = Math.min(radius, DECAL_SNAP) + DECAL_SNAP
+    // a mesh that waits for a tube is laid on as the tube asked (`onFaceHit`), so the mark is laid over that tube's face round it, not the old drawing's
+    // (CLAUDE.md §12, §13): only its triangles within reach of the mark are laid, as a round's are, and the face under the mark is read on them
+    const asked = this.askedTubeOf(mesh)
+    const shape = asked ? this.askedAround(asked, t.centre, t.normal, radius + probe) : mesh.geometry
+    try {
+      const under = asked ? this.askedFace(mesh, face, t.normal) : face
+      // only a curved face (a pole, a pipe drawn smooth) needs the mark laid over it: on a flat one (a wall, a slab) the plate is the mark, and nothing is read
+      if (!this.isCurvedFace(mesh, shape, under)) return null
+      return this.laidOver(mesh, shape, under, { base, lift, radius, probe })
+    } finally {
+      if (asked) this.releaseStand()
+    }
+  }
+
+  /**
+   * The tube `mv` is asked to be drawn as, laid on the stand-in (`standOf`) round a mark: the triangles of it within `reach` (world) of the segment through `centre`
+   * along `normal` (game-shapes `tubeArraysNear`, the numbers and order `tubeArrays` gives them, moved by its offset as `tubeGeometryOf` moves them), with their
+   * normals. Held until `releaseStand`.
+   */
+  private askedAround(mv: MeshVis, centre: THREE_NS.Vector3, normal: THREE_NS.Vector3, reach: number): THREE_NS.BufferGeometry {
+    const t = this.standOf()
+    const tube = mv.pendingTube!
+    const mesh = mv.mesh
+    t.inverse.copy(mesh.matrixWorld).invert()
+    const from = t.from.copy(centre).addScaledVector(normal, reach).applyMatrix4(t.inverse)
+    const to = t.to.copy(centre).addScaledVector(normal, -reach).applyMatrix4(t.inverse)
+    const arrays = tubeArraysNear(tube, tube.gaps, [from.x, from.y, from.z], [to.x, to.y, to.z], reach / (mesh.matrixWorld.getMaxScaleOnAxis() || 1))
+    const position = new this.THREE.BufferAttribute(arrays.positions, 3)
+    const offset = tube.offset ?? 0
+    if (offset !== 0) position.applyMatrix4(t.lift.makeTranslation(0, offset, 0))
+    t.geometry.setAttribute('position', position)
+    t.geometry.setAttribute('normal', new this.THREE.BufferAttribute(arrays.normals, 3))
+    t.geometry.setIndex(new this.THREE.BufferAttribute(arrays.index, 1))
+    return t.geometry
+  }
+
+  /** The stand-in lets go of the tube laid on it (`askedAround`): it keeps nothing of a mesh that may be discarded later (CLAUDE.md §8). */
+  private releaseStand(): void {
+    const t = this.standOf()
+    t.geometry.deleteAttribute('position')
+    t.geometry.deleteAttribute('normal')
+    t.geometry.setIndex(null)
+    t.mesh.material = t.idle
+  }
+
+  /**
+   * The face `hit` (met on the tube asked, `onFaceHit`) among the triangles laid on the stand-in round the mark (`askedAround`): met again by the same ray along the
+   * mark's `normal`, the one nearest where `onFaceHit` looks and turned to it, as it picks.
+   */
+  private askedFace(mesh: Mesh, hit: THREE_NS.Intersection | null, normal: THREE_NS.Vector3): THREE_NS.Intersection | null {
+    if (hit?.object !== mesh) return null
+    const t = this.standOf()
+    t.mesh.material = mesh.material
+    t.mesh.matrixWorld.copy(mesh.matrixWorld)
+    this.ray.set(t.from.copy(hit.point).addScaledVector(normal, DECAL_SNAP), t.to.copy(normal).negate())
+    this.ray.near = 0
+    this.ray.far = 2 * DECAL_SNAP
+    const hits: THREE_NS.Intersection[] = []
+    t.mesh.raycast(this.ray, hits)
+    let best: THREE_NS.Intersection | null = null
+    for (const h of hits) {
+      if (h.face && h.face.normal.clone().transformDirection(mesh.matrixWorld).dot(normal) <= 0.3) continue
+      if (!best || Math.abs(h.distance - DECAL_SNAP) < Math.abs(best.distance - DECAL_SNAP)) best = h
+    }
+    if (best) best.object = mesh
+    return best
+  }
+
+  /** `conformed` past its checks: the mark laid over the curved face `face` of `shape` (the mesh's geometry, or the tube it is asked as), placed as `mesh`. */
+  private laidOver(mesh: Mesh, shape: THREE_NS.BufferGeometry, face: THREE_NS.Intersection | null, look: { base: THREE_NS.BufferGeometry | undefined; lift: number; radius: number; probe: number }): THREE_NS.BufferGeometry | null {
+    const { base, lift, radius, probe } = look
+    const t = this.conform
     this.ray.near = 0
     this.ray.far = 2 * probe
     // the triangles of the face under the mark, read once (a pole's stretch is a few hundred): each vertex of the mark is then tried against those only
-    const tris = this.trianglesNear(mesh, t.centre, radius + probe)
+    const tris = this.trianglesNear(mesh, shape, t.centre, radius + probe)
     const ray = this.ray.ray
     /** Lays the point `t.at` on the face along the mark's normal, `lift` off it; false when the face is not under it. */
     const layOnFace = (): boolean => {
@@ -1186,7 +1256,7 @@ export class Visuals {
       return true
     }
     const grid = this.trianglesOver(tris, t.fromWorld)
-    const steps = conformSteps(radius, this.faceBend(mesh, face))
+    const steps = conformSteps(radius, this.faceBend(mesh, shape, face))
     const geometry = base ? base.clone() : new this.THREE.RingGeometry(0, 1, steps.sides, steps.rings)
     const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
     let bent = false
@@ -1211,11 +1281,11 @@ export class Visuals {
     return geometry
   }
 
-  /** The world corners (9 numbers a triangle) of the triangles of `mesh` whose box comes within `reach` of `centre`. */
-  private trianglesNear(mesh: Mesh, centre: THREE_NS.Vector3, reach: number): number[] {
+  /** The world corners (9 numbers a triangle) of the triangles of `geometry`, placed as `mesh`, whose box comes within `reach` of `centre`. */
+  private trianglesNear(mesh: Mesh, geometry: THREE_NS.BufferGeometry, centre: THREE_NS.Vector3, reach: number): number[] {
     const out: number[] = []
-    const position = mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute
-    const index = mesh.geometry.getIndex()
+    const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
+    const index = geometry.getIndex()
     const count = index ? index.count : position.count
     const corner = (k: number, v: THREE_NS.Vector3): THREE_NS.Vector3 => v.fromBufferAttribute(position, index ? index.getX(k) : k).applyMatrix4(mesh.matrixWorld)
     const t = this.conform
@@ -1260,10 +1330,10 @@ export class Visuals {
   }
 
   /** How much `hit`, the curved face a mark is laid on, bends: radians its drawn normal turns a metre across it (1 / its radius for a pole). */
-  private faceBend(mesh: Mesh, hit: THREE_NS.Intersection | null): number {
+  private faceBend(mesh: Mesh, geometry: THREE_NS.BufferGeometry, hit: THREE_NS.Intersection | null): number {
     const face = hit?.object === mesh ? hit.face : null
-    const normals = mesh.geometry.getAttribute('normal') as THREE_NS.BufferAttribute | undefined
-    const position = mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute
+    const normals = geometry.getAttribute('normal') as THREE_NS.BufferAttribute | undefined
+    const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
     if (!face || !normals) return 0
     const t = this.conform
     const corners = [face.a, face.b, face.c] as const

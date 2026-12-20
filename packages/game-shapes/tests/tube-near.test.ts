@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { tubeArrays, tubeArraysNear } from '../src'
 import type { TubeArrays, TubeGaps, TubeShape } from '../src'
-import { burstGaps, POLES } from './fixtures/tube-gaps'
+import { burstGaps, POLES, seeded } from './fixtures/tube-gaps'
 import { rayAt, raysOf } from './fixtures/tube-rays'
 
 /** A geometry of a tube's arrays as game-shapes-three's `tubeGeometryOf` makes it: the arrays as they are, moved by the tube's `offset`. */
@@ -112,6 +112,45 @@ describe('a tube read near a ray (tubeArraysNear): the faces the drawn tube has,
           const next = (at.get(key) ?? []).find((i) => i > last)
           expect(next, `seed ${seed}: a triangle read near the crater at ${c.angle.toFixed(3)}, ${c.y.toFixed(3)} is not the drawing's next one`).toBeDefined()
           last = next!
+        }
+      }
+    }
+  }, 300_000)
+
+  it('with a reach, lays every triangle of the drawing whose box comes within it of where a mark is laid round a crater, in its order (the face under the mark)', () => {
+    for (const seed of [3, 8, 21, 47, 60]) {
+      const tube = POLES[seed % POLES.length]!
+      const gaps = burstGaps(seed, tube, [1, 4, 12, 30, 60][seed % 5]!)
+      const whole = tubeArrays(tube, gaps)
+      const keys = trianglesOf(whole)
+      const at = new Map<string, number[]>()
+      keys.forEach((key, i) => (at.get(key) ?? at.set(key, []).get(key)!).push(i))
+      const off = tube.offset ?? 0
+      const rnd = seeded(seed * 7 + 1)
+      for (const c of gaps.craters ?? []) {
+        // a mark 1 to 4 cm round laid on the outer face a few centimetres from the crater, read as `conformed` reads it: its radius and a probe of 2 cm
+        const angle = c.angle + (rnd() - 0.5) * 0.4
+        const y = c.y + (rnd() - 0.5) * 0.08
+        const r = tube.radiusBottom + ((tube.radiusTop - tube.radiusBottom) * (y + tube.height / 2)) / tube.height
+        const centre = [Math.sin(angle) * r, y, Math.cos(angle) * r] as const
+        const normal = [Math.sin(angle), 0, Math.cos(angle)] as const
+        const reach = 0.01 + rnd() * 0.03 + 0.02
+        const read = trianglesOf(tubeArraysNear(tube, gaps, [centre[0] + normal[0] * reach, y + off, centre[2] + normal[2] * reach], [centre[0] - normal[0] * reach, y + off, centre[2] - normal[2] * reach], reach))
+        let last = -1
+        for (const key of read) {
+          const next = (at.get(key) ?? []).find((i) => i > last)
+          expect(next, `seed ${seed}: a triangle read round the mark is not the drawing's next one`).toBeDefined()
+          last = next!
+        }
+        const near = new Set(read)
+        for (let t = 0; t < whole.index.length; t += 3) {
+          let gap2 = 0
+          for (let axis = 0; axis < 3; axis++) {
+            const v = [0, 1, 2].map((k) => whole.positions[whole.index[t + k]! * 3 + axis]!)
+            const d = Math.max(Math.min(...v) - centre[axis]!, 0, centre[axis]! - Math.max(...v))
+            gap2 += d * d
+          }
+          if (gap2 <= reach * reach) expect(near.has(keys[t / 3]!), `seed ${seed}: a triangle within ${reach.toFixed(3)} m of the mark at ${angle.toFixed(3)}, ${y.toFixed(3)} is not read`).toBe(true)
         }
       }
     }
