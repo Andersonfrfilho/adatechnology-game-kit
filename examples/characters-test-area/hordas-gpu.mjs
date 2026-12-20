@@ -1,11 +1,13 @@
 // The walkers of the street drawn on the GPU (spec of the hordes, 2026-12-20: `mannequin-gpu/` of game-characters-three) against the rich mannequins, in the browser (CLAUDE.md §5, §9).
 // 1. compare: the same bodies in the same frame drawn both ways (`drawing: 'both'`, `showDrawing`), third person, first person and from the side, walking and fallen; per view a print of each,
 //    the pixels that differ between them and a sheet (old on the left, new on the right).
-// 2. perf: 10, 30, 60, 150 and 300 walkers on the GPU and 10, 30 and 60 rich (the method of docs/desempenho-pedestres-esbarroes.md: the main thread per frame from the DevTools protocol, the
+// 2. crouch: one walker held in a deep crouch (`crouch_idle`), drawn both ways, third person (side, front) and first person: the crotch line is where the GPU skin differs most.
+// 3. bake: the frames while the street's kinds bake off the frame (the area's `warm`), the longest slice of each bake.
+// 4. perf: 10, 30, 60, 150 and 300 walkers on the GPU and 10, 30 and 60 rich (the method of docs/desempenho-pedestres-esbarroes.md: the main thread per frame from the DevTools protocol, the
 //    street's own step, the draw calls of the bodies and of the page), the street grown with the count so the density stays that of 60 on 20 x 7 m.
 // Software GL (SwiftShader): the frame time here is not the GPU's, only the main thread's numbers mean anything.
-// Prints go to .omc/hordas-gpu/shots (or HORDAS_OUT/shots), the numbers to .omc/hordas-gpu/perf.json. Phases: HORDAS_PHASES=compare,perf (default both); HORDAS_COUNTS=10,30 and
-// HORDAS_RICH=10,30,60 choose the counts.
+// Prints go to .omc/hordas-gpu/shots (or HORDAS_OUT/shots), the numbers to .omc/hordas-gpu/perf.json. Phases: HORDAS_PHASES=bake,compare,crouch,perf (default all); HORDAS_COUNTS=10,30
+// and HORDAS_RICH=10,30,60 choose the counts. The perf phase measures under the machine's measure lock (tools/gpu/measure-lock.mjs) and waits for a quiet machine first.
 // Run: node build.mjs && node hordas-gpu.mjs. File:// with the network blocked.
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -13,12 +15,15 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { openRoomPage } from '../../tools/check-area/contact-sheet.mjs'
+import { flockExists, lockDecision, rerunUnderLock, waitForQuietMachine } from '../../tools/gpu/measure-lock.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const page = join(here, 'dist/sala-personagens.html')
 const root = process.env.HORDAS_OUT ?? join(here, '../../.omc/hordas-gpu')
 const out = join(root, 'shots')
-const phases = new Set((process.env.HORDAS_PHASES ?? 'compare,perf').split(','))
+const phases = new Set((process.env.HORDAS_PHASES ?? 'bake,compare,crouch,perf').split(','))
+// the numbers of one measure at a time on this machine (a run that only takes prints does not wait for it)
+if (phases.has('perf') && lockDecision({ env: process.env, hasFlock: flockExists() }) === 'reexec') process.exit(rerunUnderLock(fileURLToPath(import.meta.url), process.argv.slice(2)))
 const gpuCounts = (process.env.HORDAS_COUNTS ?? '10,30,60,150,300').split(',').map(Number)
 const richCounts = (process.env.HORDAS_RICH ?? '10,30,60').split(',').filter(Boolean).map(Number)
 if (!existsSync(page)) {
@@ -35,6 +40,20 @@ if (!chromium) {
 
 const opened = await openRoomPage({ chromium, pageFile: page, query: '?area=mannequin_area' })
 const { page: tab } = opened
+// the frames from the page's opening on: the street's kinds bake off the frame meanwhile (the area's `warm`)
+await tab.evaluate(() => {
+  const w = /** @type {any} */ (window)
+  w.__bakeFrames = []
+  let last = performance.now()
+  const go = () => {
+    if (!w.__bakeFrames) return
+    const now = performance.now()
+    w.__bakeFrames.push(now - last)
+    last = now
+    requestAnimationFrame(go)
+  }
+  requestAnimationFrame(go)
+})
 /** @param {(...args: any[]) => any} fn @param {any} [arg] */
 const run = (fn, arg) => tab.evaluate(fn, arg)
 const pause = () => run(() => /** @type {any} */ (window).__testRoom.pause())
@@ -153,6 +172,19 @@ const compare = async (tag, note) => {
 
 const report = /** @type {Record<string, unknown>} */ ({})
 try {
+  if (phases.has('bake')) {
+    const began = Date.now()
+    await run(() => /** @type {any} */ (window).__mannequin.street.warm())
+    const frames = await run(() => {
+      const w = /** @type {any} */ (window)
+      const list = /** @type {number[]} */ (w.__bakeFrames)
+      w.__bakeFrames = null
+      return list
+    })
+    const sorted = [...frames].sort((/** @type {number} */ a, /** @type {number} */ b) => a - b)
+    report.bake = { waitedSeconds: +((Date.now() - began) / 1000).toFixed(1), frames: frames.length, frameMaxMs: +(sorted[sorted.length - 1] ?? 0).toFixed(1), frameP95Ms: +(sorted[Math.floor(sorted.length * 0.95)] ?? 0).toFixed(1), framesOver50: frames.filter((/** @type {number} */ f) => f > 50).length }
+    console.log(`hordas-gpu: bake ${JSON.stringify(report.bake)}`)
+  }
   await run(() => {
     const w = /** @type {any} */ (window)
     const canvas = document.querySelector('canvas')
@@ -266,7 +298,58 @@ try {
     report.compare = comparisons
   }
 
+  if (phases.has('crouch')) {
+    // ---- 3. a deep crouch: one walker held in `crouch_idle` in front of the player, drawn both ways
+    const crouch = /** @type {Record<string, unknown>} */ ({})
+    for (const mode of modes) {
+      await street(3, 'both', CENTRE, { away: 3, seed: 11 })
+      await camera(mode)
+      await resume()
+      // a few steps: the first person's eye is laid on the body once the player moves
+      await tab.keyboard.down('KeyW')
+      await tab.waitForTimeout(700)
+      await tab.keyboard.up('KeyW')
+      await tab.waitForTimeout(300)
+      const at = await run(([cx, cz]) => {
+        const w = /** @type {any} */ (window)
+        const street = w.__mannequin.street
+        const p = w.__testRoom.playerPosition
+        // the way the player looks: at the street's centre
+        const yaw = Math.atan2(cx - p[0], cz - p[2])
+        const agents = street.flow.agents
+        // the others far off; walker 0 1.6 m in front of the player, facing it, held there
+        const x = p[0] + Math.sin(yaw) * 1.6
+        const z = p[2] + Math.cos(yaw) * 1.6
+        Object.assign(agents[0], { x, z, yaw: yaw + Math.PI, vx: 0, vz: 0, reaction: null, look: 0, lookAt: null })
+        Object.assign(agents[1], { x: x + 30, z })
+        Object.assign(agents[2], { x: x - 30, z })
+        street.flow.holdFor(0, 1e3)
+        street.pin(0, { clip: 'crouch_idle', t: 0.5 })
+        w.__testRoom.look([p[0], p[1], p[2]], [x, 0.55, z])
+        return { x, z, eye: p }
+      }, CENTRE)
+      await tab.waitForTimeout(800)
+      await pause()
+      await frames()
+      if (mode === 'third') {
+        await debugCamera([at.x + 1.5, 0.75, at.z - 1.1], [at.x, 0.5, at.z], 45)
+        crouch['side-3a'] = await compare('03-agachado-lado-3a', 'deep crouch (crouch_idle), third person, from the side')
+        // the walker faces the player (toward -z here): the front and the crotch from low in front, the back and the waist from behind
+        await debugCamera([at.x - 0.25, 0.45, at.z - 1.3], [at.x, 0.4, at.z], 45)
+        crouch['front-3a'] = await compare('03-agachado-frente-3a', 'deep crouch (crouch_idle), third person, the front and the crotch')
+        await debugCamera([at.x - 0.2, 0.7, at.z + 1.4], [at.x, 0.45, at.z], 45)
+        crouch['back-3a'] = await compare('03-agachado-costas-3a', 'deep crouch (crouch_idle), third person, the back and the waist')
+        await clearDebug()
+      } else crouch['first'] = await compare('03-agachado-1a', 'deep crouch (crouch_idle), first person')
+      await run(() => /** @type {any} */ (window).__mannequin.street.pin(0, null))
+      await resume()
+    }
+    await camera('third')
+    report.crouch = crouch
+  }
+
   if (phases.has('perf')) {
+    const quiet = await waitForQuietMachine({ label: 'hordas-gpu' })
     // ---- the cost of each count (all in view from above, the player off the street) ---------------------------------------------------------------------------------------------------
     const cdp = await opened.context.newCDPSession(tab)
     await cdp.send('Performance.enable')
@@ -341,7 +424,7 @@ try {
         poseMsPerBody: +numbers.street.timing.poseMsPerBody.toFixed(4),
         applyMsPerBody: +numbers.street.timing.applyMsPerBody.toFixed(4),
         bodyDrawCalls: numbers.street.bodyDrawCalls,
-        gpuKinds: numbers.street.gpu.map((/** @type {any} */ k) => ({ bodies: k.bodies, vertices: k.vertices, bakeMs: Math.round(k.bakeMs), fitRmsMm: +(k.fit.rmsError * 1000).toFixed(2), fitMaxMm: +(k.fit.maxError * 1000).toFixed(1) })),
+        gpuKinds: numbers.street.gpu.map((/** @type {any} */ k) => ({ bodies: k.bodies, batches: k.batches, vertices: k.vertices, bakeMs: Math.round(k.bakeMs), longestSliceMs: +k.longestSliceMs.toFixed(1), fitRmsMm: +(k.fit.rmsError * 1000).toFixed(2), fitMaxMm: +(k.fit.maxError * 1000).toFixed(1) })),
         jsHeapMB: +(after.JSHeapUsedSize / 1048576).toFixed(1),
         jsHeapOverBaselineMB: +((after.JSHeapUsedSize - baseline.JSHeapUsedSize) / 1048576).toFixed(1),
         gl: numbers.gl,
@@ -350,7 +433,7 @@ try {
       console.log(`hordas-gpu: perf ${JSON.stringify(row)}`)
       await clearDebug()
     }
-    report.perf = { note: 'Chromium headless with SwiftShader (software GL): frame times include the GPU work done on the CPU in another process and are not a GPU measure; mainThreadMsPerFrame is the page main thread (DevTools TaskDuration), streetStepMs the street module alone (flow + pose + drawing of every body).', windowMs: WINDOW_MS, rows }
+    report.perf = { load: quiet, note: 'Chromium headless with SwiftShader (software GL): frame times include the GPU work done on the CPU in another process and are not a GPU measure; mainThreadMsPerFrame is the page main thread (DevTools TaskDuration), streetStepMs the street module alone (flow + pose + drawing of every body).', windowMs: WINDOW_MS, rows }
     writeFileSync(join(root, 'perf.json'), `${JSON.stringify(report.perf, null, 2)}\n`)
   }
 

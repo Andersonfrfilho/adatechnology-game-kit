@@ -113,7 +113,22 @@ The bench's "Rua: pedestres (esbarrões)" (`street`: 10, 30 or 60) enters the pl
 
 ## The mannequin on the GPU (crowds and hordes)
 
-`mannequinGpu` (`src/mannequin-gpu/`) draws many anatomical mannequins with the pose on the GPU. `bakeMannequin` builds the very mannequin of `createMannequin` once per kind of body (skeleton and hair) and merges its 113 pieces into one geometry in the body's space, the colour per vertex, two surfaces (the matte front and the double-sided dark); each vertex gets four bones and weights fitted off the rich mannequin itself (`fitSkinWeights`: the rich mannequin is shown the demo clips and some poses within the ranges, the weights put each vertex nearest where it went; a vertex that went where its joint took it is that joint's alone), with halfway helper bones at the hips, the waist and the neck (`MANNEQUIN_HELPERS`, `extendPose`). `createSkinnedBatch` draws every body of a kind in one call per surface: a float texture with a row of bones per body (`packBones`, three texels a bone), read by `gl_InstanceID` in the vertex shader of three's own `MeshStandardMaterial`. `createMannequinCrowd` keeps a batch per kind and the bakes per skeleton (about half a second each, once). The street draws on it by default (`drawing: 'gpu'`; `'rich'` the mannequin per body, `'both'` for a comparison with `showDrawing`): 60 walkers are 10 draw calls instead of ~6 800. What differs from the rich mannequin: the lower trunk's fold is linear blend skinning (a millimetre or so; the crotch line up to a few centimetres in the walk, more in a deep crouch), the hair does not swing with gravity and the lids do not blink. Numbers, prints and the method: `docs/desempenho-pedestres-esbarroes.md`, `examples/characters-test-area/hordas-gpu.mjs`.
+`mannequinGpu` (`src/mannequin-gpu/`) draws many anatomical mannequins with the pose on the GPU. A bake (`startBake`, `bakeMannequin` at once) takes the very mannequin of `createMannequin` once per kind of body (skeleton, hair and extra clips) and merges its 113 pieces into one geometry in the body's space, the colour per vertex, two surfaces (the matte front and the double-sided dark). Each vertex gets four bones and weights fitted off the rich mannequin itself: the rich mannequin is shown the demo clips and some poses within the ranges, and the weights put each vertex nearest where it went (`skinning.fitSkinWeights` of game-characters). A vertex of a piece that only went where its joint took it (or a piece of hair, by its name) is that joint's alone. Halfway helper bones sit at the hips, the waist and the neck (`MANNEQUIN_HELPERS`, `skinning.extendPose`).
+
+The bake runs off the frame (CLAUDE.md §14): slices of at most 8 ms between frames (building the rich mannequin is one slice), and the fit goes to the worker as `skinning.skinWeightsKind` through the area's `solve`. `crowd.warm(skeleton, look)` (the street's `warm()`, called when the area opens) starts it before the bodies are wanted; `add` gives null until it is done.
+
+`createSkinnedBatch` draws every body of a kind in one call per surface: a float texture with a row of bones per body (`packBones`, three texels a bone), read by `gl_InstanceID` in the vertex shader of three's own `MeshStandardMaterial`. A batch is culled by a sphere around its bodies' places and ignores rays. `createMannequinCrowd(THREE, scene, { solve, maxRows })` keeps the bakes per skeleton and the batches per kind: a kind gets another batch past `maxRows` bodies (the bone texture's rows: give it the renderer's `capabilities.maxTextureSize`, default 2048, the least WebGL2 allows). `remove(body)` moves the last body of the batch into its row. The batches of a kind share the bake's attributes, which go when the last batch leaves.
+
+**Fallback.** Without WebGL2 (no float texture read by `texelFetch`), a batch reports `supported: false` after its first frame and the street draws every walker rich instead (`drawing: 'rich'`). The whole bone texture goes up on each frame with bodies: three r160 has no partial texture upload.
+
+The street draws on it by default (`drawing: 'gpu'`; `'rich'` the mannequin per body, `'both'` for a comparison with `showDrawing`; `pin(id, { clip, t })` holds a walker in a demo pose for the prints): 60 walkers are 10 draw calls instead of ~6 800.
+
+What differs from the rich mannequin:
+- the lower trunk's fold is linear blend skinning: a millimetre or so, the crotch line up to a few centimetres in the walk and more in a deep crouch;
+- the hair does not swing with gravity;
+- the lids do not blink.
+
+Numbers, prints and the method: `docs/desempenho-pedestres-esbarroes.md`, `examples/characters-test-area/hordas-gpu.mjs`.
 
 ## Shoves in the play mode
 

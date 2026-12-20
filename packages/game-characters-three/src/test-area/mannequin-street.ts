@@ -6,7 +6,7 @@ import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import { createMannequin, defaultHairOf } from '../mannequin'
 import type { Mannequin } from '../mannequin'
-import { createMannequinCrowd } from '../mannequin-gpu'
+import { bakeOf, createMannequinCrowd } from '../mannequin-gpu'
 import type { CrowdBody, MannequinCrowd } from '../mannequin-gpu'
 import type { MannequinBody } from './mannequin-bodies'
 import { naturalSpeedOf } from './mannequin-avatar'
@@ -87,6 +87,10 @@ export type MannequinStreet = {
   start(count: number, options?: { readonly seed?: number; readonly centre?: readonly [number, number]; readonly length?: number; readonly width?: number; readonly drawing?: StreetDrawing }): void
   /** With `drawing: 'both'`: which of the two drawings shows (the same bodies in the same pose). */
   showDrawing(which: 'gpu' | 'rich'): void
+  /** Bakes the street's kinds of body for the GPU off the frame (the area's load, before the street is laid); resolves when they are baked. */
+  warm(): Promise<void>
+  /** Holds walker `id` in a demo clip's pose at `t` seconds (the comparison prints: a deep crouch), or lets it go (null). Drawing only: the flow still moves it. */
+  pin(id: number, pose: { readonly clip: string; readonly t: number } | null): void
   stop(): void
   step(dt: number): void
   /** Resolves when every walker is built and the clips asked so far are back. */
@@ -172,6 +176,7 @@ type Walker = {
   /** Its draw calls as a rich mannequin (its pieces' groups), counted when it is built. */
   richCalls: number
   gpu: CrowdBody | null
+  pinned: { readonly compiled: pure.CompiledSequence; readonly t: number } | null
   readonly place: { x: number; z: number; yaw: number }
   readonly pose: Float64Array
   readonly shown: Float64Array
@@ -315,33 +320,46 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     return pose
   }
 
-  /** Builds a walker's drawing; true when it baked a new kind of body for the GPU (the frame's budget is spent). */
-  const build = (walker: Walker): boolean => {
-    const hair = defaultHairOf(walker.body)
-    let baked = false
-    if (drawing !== 'gpu') {
-      const mannequin = createMannequin(walker.clips.skeleton, { THREE: options.THREE(), chestProfile: 'auto', hair })
-      mannequin.root.name = `street-${walker.agent.id}-${walker.body.id}`
-      mannequin.root.visible = drawing === 'rich' || showing === 'rich'
-      options.scene()?.add(mannequin.root)
-      walker.mannequin = mannequin
-      let calls = 0
-      mannequin.root.traverse((object) => {
-        const mesh = object as THREE_NS.Mesh
-        if (!mesh.isMesh) return
-        for (let up: THREE_NS.Object3D | null = mesh; up && up !== mannequin.root; up = up.parent) if (!up.visible) return
-        calls += Array.isArray(mesh.material) ? Math.max(1, mesh.geometry.groups.length) : 1
-      })
-      walker.richCalls = calls
+  /** The street's GPU bodies (made on the first walker drawn on the GPU). */
+  const crowdOf = (): MannequinCrowd => (crowd ??= createMannequinCrowd(options.THREE(), options.scene, { solve: options.solve }))
+  const lookOf = (walker: Walker): { readonly hair: ReturnType<typeof defaultHairOf>; readonly extra: readonly pure.CompiledSequence[] } => ({ hair: defaultHairOf(walker.body), extra: [walker.clips.walk] })
+
+  /** Builds a walker's drawing: `rich` when it made a rich mannequin (the frame's budget is spent), `wait` when its kind of body still bakes off the frame (it stays in the queue). */
+  const build = (walker: Walker): 'rich' | 'gpu' | 'wait' => {
+    const look = lookOf(walker)
+    if (drawing !== 'rich' && !walker.gpu) {
+      const body = crowdOf().add(walker.clips.skeleton, look, kindCounts.get(walker.clips.skeleton)?.get(look.hair) ?? 1)
+      if (!body) return 'wait'
+      walker.gpu = body
+      crowdOf().setVisible(drawing === 'gpu' || showing === 'gpu')
     }
-    if (drawing !== 'rich') {
-      crowd ??= createMannequinCrowd(options.THREE(), options.scene)
-      const kinds = crowd.kinds.length
-      walker.gpu = crowd.add(walker.clips.skeleton, { hair, extra: [walker.clips.walk] }, kindCounts.get(walker.clips.skeleton)?.get(hair) ?? 1)
-      baked = crowd.kinds.length > kinds
-      crowd.setVisible(drawing === 'gpu' || showing === 'gpu')
+    if (drawing === 'gpu') return 'gpu'
+    const mannequin = createMannequin(walker.clips.skeleton, { THREE: options.THREE(), chestProfile: 'auto', hair: look.hair })
+    mannequin.root.name = `street-${walker.agent.id}-${walker.body.id}`
+    mannequin.root.visible = drawing === 'rich' || showing === 'rich'
+    options.scene()?.add(mannequin.root)
+    walker.mannequin = mannequin
+    let calls = 0
+    mannequin.root.traverse((object) => {
+      const mesh = object as THREE_NS.Mesh
+      if (!mesh.isMesh) return
+      for (let up: THREE_NS.Object3D | null = mesh; up && up !== mannequin.root; up = up.parent) if (!up.visible) return
+      calls += Array.isArray(mesh.material) ? Math.max(1, mesh.geometry.groups.length) : 1
+    })
+    walker.richCalls = calls
+    return 'rich'
+  }
+
+  /** The renderer cannot draw the GPU bodies (no WebGL2): every walker is drawn rich instead (README, "The mannequin on the GPU"). */
+  const fallBackToRich = (): void => {
+    crowd?.dispose()
+    crowd = null
+    drawing = 'rich'
+    showing = 'rich'
+    for (const walker of walkers) {
+      walker.gpu = null
+      if (!walker.mannequin && !queue.includes(walker)) queue.push(walker)
     }
-    return baked || drawing !== 'gpu'
   }
 
   const startBlend = (walker: Walker, seconds: number): void => {
@@ -407,7 +425,12 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     const t0 = performance.now()
     let place: [number, number, number] = [agent.x, agent.z, agent.yaw]
     let grounded = false
-    if (walker.down) {
+    if (walker.pinned) {
+      // held in a demo pose (the comparison prints)
+      pure.samplePose(walker.pinned.compiled, walker.pinned.t, walker.shown)
+      pure.poseSkeleton(skeleton, walker.shown, walker.posed)
+      grounded = true
+    } else if (walker.down) {
       // a fall: down at the plan's rate, the lie, the getting up; on its feet it stands where the getting up left it
       const down = walker.down
       down.t += dt
@@ -626,6 +649,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
           mannequin: null,
           richCalls: 0,
           gpu: null,
+          pinned: null,
           place: { x: agent.x, z: agent.z, yaw: agent.yaw },
           pose: pure.createPose(skeleton),
           shown: pure.createPose(skeleton),
@@ -654,8 +678,14 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       if (!active || !flow) return
       const begin = performance.now()
       clock += dt
-      // one rich body built a frame (a mannequin takes some hundred milliseconds); bodies on the GPU until one bakes a new kind (about half a second, once per kind)
-      for (let next = queue.shift(); next; next = queue.shift()) if (build(next)) break
+      // one rich body built a frame (a mannequin takes some hundred milliseconds); the bodies on the GPU whose kind is baked (the others wait for their bake, off the frame)
+      const waiting: Walker[] = []
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        const built = build(next)
+        if (built === 'wait') waiting.push(next)
+        if (built === 'rich') break
+      }
+      queue.unshift(...waiting)
       settle()
       // the player among the walkers: its place and speed this frame
       const player = options.player()
@@ -682,6 +712,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         const c0 = performance.now()
         crowd.commit()
         applyMs += performance.now() - c0
+        if (!crowd.supported) fallBackToRich()
       }
       frames++
       windowSeconds += dt
@@ -715,6 +746,27 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
       showing = which
       for (const walker of walkers) if (walker.mannequin) walker.mannequin.root.visible = which === 'rich'
       crowd?.setVisible(which === 'gpu')
+    },
+    warm() {
+      if ((options.drawing ?? 'gpu') === 'rich') return Promise.resolve()
+      const THREE = options.THREE()
+      const baking = new Map<string, Promise<void>>()
+      for (const kind of kinds) {
+        const body = bodyOf(kind)
+        const skeleton = options.skeletonOf(body)
+        const animation = options.animationOf(skeleton, 'walk')
+        if (!animation) continue
+        const look = { hair: defaultHairOf(body), extra: [pure.compileSequence(skeleton, animation)] }
+        const key = `${body.id}|${look.hair}`
+        if (!baking.has(key)) baking.set(key, bakeOf(THREE, skeleton, look, { solve: options.solve }).done)
+      }
+      return Promise.all(baking.values()).then(() => undefined)
+    },
+    pin(id, pose) {
+      const walker = walkers[id]
+      if (!walker) return
+      const sequence = pose ? pure.DEMO_SEQUENCES.find((s) => s.id === pose.clip) : undefined
+      walker.pinned = pose && sequence ? { compiled: pure.compileSequence(walker.clips.skeleton, sequence), t: pose.t } : null
     },
     resetTiming,
     walker(id) {

@@ -1,10 +1,12 @@
-import { skeleton as pure } from '@adatechnology/game-characters'
+import { skeleton as pure, skinning } from '@adatechnology/game-characters'
+import { STREET_KINDS } from '@adatechnology/game-crowd'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { createMannequin } from '../src/mannequin'
-import { BONE_FLOATS, ORIGIN, bakedMannequinOf, createMannequinCrowd, extendPose, fitSkinWeights, packBones, skinVertex, transformByBone } from '../src/mannequin-gpu'
+import { bakeOf, bakedMannequinOf, createMannequinCrowd } from '../src/mannequin-gpu'
 import { SKIN_BASE, SKIN_NORMAL, SKIN_POSITION, createSkinnedBatch } from '../src/mannequin-gpu/batch'
+import { createMannequinStreet } from '../src/test-area/mannequin-street'
 import { mannequinMeasuresOf } from '../src/testing'
 import { GRID_ROW } from './helpers/mannequin-row'
 
@@ -12,6 +14,8 @@ import { GRID_ROW } from './helpers/mannequin-row'
  * The mannequins drawn on the GPU (spec of the hordes, 2026-12-20): the bones packed for the shader, the weights fitted off the rich mannequin, the bake against the rich mannequin
  * vertex by vertex, and the draw calls of a crowd. The drawing itself (the shader in a browser) is measured by `examples/characters-test-area/hordas-gpu.mjs`, outside the CI (§9).
  */
+const { BONE_FLOATS, ORIGIN, extendPose, fitSkinWeights, packBones, skinVertex, transformByBone } = skinning
+
 const skeletonOf = (id: string): pure.Skeleton => pure.buildSkeleton(mannequinMeasuresOf(GRID_ROW.find((body) => body.id === id)!))
 
 describe('packBones', () => {
@@ -160,6 +164,40 @@ describe('the baked mannequin against the rich one', () => {
   })
 })
 
+describe('the seams between pieces', () => {
+  it('stay closed in a deep crouch: vertices at the same place at rest are skinned to the same place (the waist, the neck)', () => {
+    const skeleton = skeletonOf('average_f')
+    const { baked } = bakedMannequinOf(THREE, skeleton, {})
+    const posed = pure.createPosedSkeleton(skeleton)
+    const pose = pure.createPose(skeleton)
+    pure.samplePose(pure.compileSequence(skeleton, pure.DEMO_SEQUENCES.find((s) => s.id === 'crouch_idle')!), 0.5, pose)
+    pure.poseSkeleton(skeleton, pose, posed)
+    const extended = { position: new Float64Array(baked.bones * 3), orientation: new Float64Array(baked.bones * 4) }
+    extendPose(posed, skeleton.count, baked.helpers, extended)
+    const bones = new Float32Array(baked.bones * BONE_FLOATS)
+    packBones(baked.bind, extended, ORIGIN, bones)
+    const position = baked.geometry.getAttribute('position')
+    const index = baked.geometry.getAttribute('gSkinIndex').array as Uint16Array
+    const weight = baked.geometry.getAttribute('gSkinWeight').array as Float32Array
+    const first = new Map<string, [number, number, number]>()
+    const out = new Float64Array(3)
+    let shared = 0
+    let worst = 0
+    for (let v = 0; v < position.count; v++) {
+      const key = `${Math.round(position.getX(v) * 1e4)},${Math.round(position.getY(v) * 1e4)},${Math.round(position.getZ(v) * 1e4)}`
+      skinVertex(bones, index, weight, v, position.getX(v), position.getY(v), position.getZ(v), out)
+      const seen = first.get(key)
+      if (!seen) first.set(key, [out[0]!, out[1]!, out[2]!])
+      else {
+        shared++
+        worst = Math.max(worst, Math.hypot(out[0]! - seen[0], out[1]! - seen[1], out[2]! - seen[2]))
+      }
+    }
+    expect(shared).toBeGreaterThan(0)
+    expect(worst).toBeLessThan(1e-4)
+  })
+})
+
 describe('draw calls', () => {
   it('a crowd draws one call per kind of body and surface, whatever its size: 60 bodies of 3 kinds are 6 calls (the rich mannequins were ~113 each)', () => {
     const scene = new THREE.Scene()
@@ -170,13 +208,20 @@ describe('draw calls', () => {
       pure.poseSkeleton(skeleton, pure.createPose(skeleton), out)
       return out
     })
+    for (const skeleton of kinds) bakedMannequinOf(THREE, skeleton, {})
     const bodies = Array.from({ length: 60 }, (_, n) => ({ kind: n % 3, body: crowd.add(kinds[n % 3]!, {}, 20) }))
-    for (const [n, { kind, body }] of bodies.entries()) crowd.set(body, posed[kind]!, { x: n, z: 0, yaw: 0 })
+    for (const [n, { kind, body }] of bodies.entries()) {
+      expect(body).not.toBeNull()
+      if (body) crowd.set(body, posed[kind]!, { x: n, z: 0, yaw: 0 })
+    }
     expect(crowd.drawCalls).toBe(0)
     crowd.commit()
     expect(crowd.drawCalls).toBe(6)
     expect(scene.children.filter((child) => child.name === 'mannequin-gpu-batch')).toHaveLength(3)
-    expect(() => crowd.add(kinds[0]!, {}, 20)).toThrow(/capacity/)
+    // past its capacity a kind opens another batch (two calls more)
+    expect(crowd.add(kinds[0]!, {}, 20)?.batch).toBe(1)
+    crowd.commit()
+    expect(crowd.drawCalls).toBe(8)
     crowd.setVisible(false)
     expect(crowd.drawCalls).toBe(0)
     crowd.dispose()
@@ -197,4 +242,201 @@ describe('draw calls', () => {
     expect(texture.value.image.height).toBe(4)
     batch.dispose()
   })
+})
+
+/** The bone texture of a batch's mesh (its materials' uniform, read the way the renderer reads it). */
+const bonesOf = (mesh: THREE.Mesh): THREE.DataTexture => {
+  const material = (mesh.material as THREE.Material[])[0]!
+  const shader = { uniforms: {} as Record<string, unknown>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }
+  material.onBeforeCompile(shader as unknown as Parameters<THREE.Material['onBeforeCompile']>[0], undefined as unknown as THREE.WebGLRenderer)
+  return (shader.uniforms.gBones as { value: THREE.DataTexture }).value
+}
+const restOf = (skeleton: pure.Skeleton): pure.PosedSkeleton => {
+  const out = pure.createPosedSkeleton(skeleton)
+  pure.poseSkeleton(skeleton, pure.createPose(skeleton), out)
+  return out
+}
+const batchesIn = (scene: THREE.Object3D): THREE.Mesh[] => scene.children.filter((child): child is THREE.Mesh => child.name === 'mannequin-gpu-batch')
+
+describe('a batch', () => {
+  const skeleton = skeletonOf('average_f')
+  const { baked } = bakedMannequinOf(THREE, skeleton, {})
+
+  it('frees its bone texture, its materials and (alone) its geometry when it goes', () => {
+    const batch = createSkinnedBatch(THREE, baked, 2)
+    const freed: string[] = []
+    bonesOf(batch.mesh).addEventListener('dispose', () => freed.push('texture'))
+    for (const material of batch.mesh.material as THREE.Material[]) material.addEventListener('dispose', () => freed.push('material'))
+    batch.mesh.geometry.addEventListener('dispose', () => freed.push('geometry'))
+    batch.dispose()
+    expect(freed.sort()).toEqual(['geometry', 'material', 'material', 'texture'])
+  })
+
+  it('is not hit by rays (its geometry is the rest body at the origin) and is culled by a sphere around the bodies it draws', () => {
+    const batch = createSkinnedBatch(THREE, baked, 2)
+    const posed = restOf(skeleton)
+    batch.set(0, posed, { x: 10, z: 4, yaw: 0 })
+    batch.set(1, posed, { x: 14, z: 4, yaw: 1 })
+    batch.commit(2)
+    const scene = new THREE.Scene()
+    scene.add(batch.mesh)
+    scene.updateMatrixWorld(true)
+    const ray = new THREE.Raycaster(new THREE.Vector3(0, 5, 0), new THREE.Vector3(0, -1, 0))
+    expect(ray.intersectObject(batch.mesh)).toHaveLength(0)
+    expect(batch.mesh.frustumCulled).toBe(true)
+    const sphere = batch.mesh.geometry.boundingSphere!
+    for (const x of [10, 14]) expect(sphere.containsPoint(new THREE.Vector3(x, 1.7, 4))).toBe(true)
+    expect(sphere.containsPoint(new THREE.Vector3(0, 1, 0))).toBe(false)
+    batch.dispose()
+  })
+
+  it('knows when the renderer cannot draw it (no WebGL2)', () => {
+    const batch = createSkinnedBatch(THREE, baked, 1)
+    expect(batch.supported).toBe(true)
+    const draw = (isWebGL2: boolean): void =>
+      batch.mesh.onBeforeRender({ capabilities: { isWebGL2 } } as unknown as THREE.WebGLRenderer, new THREE.Scene(), new THREE.Camera(), batch.mesh.geometry, (batch.mesh.material as THREE.Material[])[0]!, null as unknown as THREE.Group)
+    draw(true)
+    expect(batch.supported).toBe(true)
+    draw(false)
+    expect(batch.supported).toBe(false)
+    batch.dispose()
+  })
+})
+
+describe('the crowd', () => {
+  const skeleton = skeletonOf('average_f')
+  const posed = restOf(skeleton)
+  const { baked } = bakedMannequinOf(THREE, skeleton, {})
+
+  it('splits a kind into batches of at most `maxRows` bodies (the bone texture\'s rows: the renderer\'s maxTextureSize)', () => {
+    const scene = new THREE.Scene()
+    const crowd = createMannequinCrowd(THREE, () => scene, { maxRows: 4 })
+    const bodies = Array.from({ length: 10 }, () => crowd.add(skeleton, {}, 10))
+    expect(bodies.map((body) => body?.batch)).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 2, 2])
+    const batches = batchesIn(scene)
+    expect(batches).toHaveLength(3)
+    for (const mesh of batches) expect(bonesOf(mesh).image.height).toBeLessThanOrEqual(4)
+    crowd.commit()
+    expect(crowd.drawCalls).toBe(6)
+    expect(crowd.kinds[0]).toMatchObject({ bodies: 10, batches: 3 })
+    crowd.dispose()
+  })
+
+  it('takes a body out by moving the last body of its batch into its row', () => {
+    const scene = new THREE.Scene()
+    const crowd = createMannequinCrowd(THREE, () => scene)
+    const [a, b, c] = [0, 1, 2].map(() => crowd.add(skeleton, {}, 3))
+    if (!a || !b || !c) throw new Error('the kind is baked: add gives a body')
+    for (const [n, body] of [a, b, c].entries()) crowd.set(body, posed, { x: n * 10, z: 0, yaw: 0 })
+    const data: unknown = bonesOf(batchesIn(scene)[0]!).image.data
+    if (!(data instanceof Float32Array)) throw new Error('the bone texture is of floats')
+    const row = baked.bones * BONE_FLOATS
+    const lastRow = data.slice(2 * row, 3 * row)
+    crowd.remove(a)
+    expect(c.slot).toBe(0)
+    expect(a.slot).toBe(-1)
+    expect(b.slot).toBe(1)
+    expect(data.slice(0, row)).toEqual(lastRow)
+    crowd.commit()
+    expect(crowd.kinds[0]!.bodies).toBe(2)
+    // a body taken out twice, or the last one, is fine
+    crowd.remove(a)
+    crowd.remove(b)
+    expect(c.slot).toBe(0)
+    expect(crowd.kinds[0]!.bodies).toBe(1)
+    crowd.dispose()
+  })
+
+  it('frees the attributes of a kind only when its last batch leaves (two crowds share them)', () => {
+    const sceneA = new THREE.Scene()
+    const sceneB = new THREE.Scene()
+    const first = createMannequinCrowd(THREE, () => sceneA)
+    const second = createMannequinCrowd(THREE, () => sceneB)
+    first.add(skeleton, {}, 1)
+    second.add(skeleton, {}, 1)
+    const [meshA] = batchesIn(sceneA)
+    const [meshB] = batchesIn(sceneB)
+    expect(meshA!.geometry.getAttribute('position')).toBe(meshB!.geometry.getAttribute('position'))
+    const freed: string[] = []
+    meshA!.geometry.addEventListener('dispose', () => freed.push('a'))
+    meshB!.geometry.addEventListener('dispose', () => freed.push('b'))
+    first.dispose()
+    expect(freed).toEqual([])
+    second.dispose()
+    expect(freed.sort()).toEqual(['a', 'b'])
+  })
+
+  it('bakes a kind off the frame: no body until it is baked, the fit sent as the worker\'s kind, the same bytes as the bake at once', async () => {
+    const body = GRID_ROW.find((entry) => entry.id === 'average_m')!
+    const offFrame = pure.buildSkeleton(mannequinMeasuresOf(body))
+    const kinds: string[] = []
+    const crowd = createMannequinCrowd(THREE, () => null, {
+      solve: (kind, input, here, wanted, apply, settled) => {
+        kinds.push(kind.id)
+        setTimeout(() => {
+          if (wanted()) apply(here())
+          settled()
+        }, 0)
+      },
+    })
+    expect(crowd.add(offFrame, {}, 1)).toBeNull()
+    await crowd.warm(offFrame, {})
+    expect(kinds).toEqual([skinning.skinWeightsKind.id])
+    expect(crowd.add(offFrame, {}, 1)).not.toBeNull()
+    const sliced = crowd.kinds[0]!
+    // the slices of the bake: building the rich mannequin is one; the rest (the training poses, the merge) a few milliseconds each
+    expect(sliced.longestSliceMs).toBeGreaterThan(0)
+    const atOnce = bakedMannequinOf(THREE, pure.buildSkeleton(mannequinMeasuresOf(body)), {}).baked
+    const weights = (b: typeof atOnce): Float32Array => b.geometry.getAttribute('gSkinWeight').array as Float32Array
+    const offBaked = bakeOf(THREE, offFrame, {}).baked!
+    expect(Buffer.from(weights(offBaked).buffer).equals(Buffer.from(weights(atOnce).buffer))).toBe(true)
+    expect(offBaked.unboned).toBe(0)
+    crowd.dispose()
+  }, 180_000)
+})
+
+describe('the street drawn on the GPU', () => {
+  it('bakes its kinds at warm, draws its walkers in a batch per kind (two calls), and stop takes every batch away', async () => {
+    const skeletons = new Map<string, pure.Skeleton>()
+    const skeletonOfBody = (body: (typeof GRID_ROW)[number]): pure.Skeleton => {
+      let found = skeletons.get(body.id)
+      if (!found) skeletons.set(body.id, (found = pure.buildSkeleton(mannequinMeasuresOf(body))))
+      return found
+    }
+    const scene = new THREE.Scene()
+    const street = createMannequinStreet({
+      THREE: () => THREE,
+      scene: () => scene,
+      grid: GRID_ROW,
+      skeletonOf: skeletonOfBody,
+      animationOf: (skeleton, id) => [...pure.bodyAnimationsOf(skeleton), ...pure.ground.groundAnimationsOf(skeleton)].find((animation) => animation.id === id),
+      solve: (_kind, _input, here, wanted, apply, settled) =>
+        setTimeout(() => {
+          if (wanted()) apply(here())
+          settled()
+        }, 0),
+      player: () => null,
+      pushPlayer: () => null,
+      kinds: [STREET_KINDS[0]!],
+    })
+    await street.warm()
+    street.start(6, { seed: 3, centre: [0, 0], drawing: 'gpu' })
+    for (let f = 0; f < 5; f++) street.step(1 / 60)
+    const stats = street.stats
+    expect(stats.drawing).toBe('gpu')
+    expect(stats.built).toBe(6)
+    expect(stats.bodyDrawCalls).toBe(2)
+    expect(stats.gpu).toHaveLength(1)
+    expect(stats.gpu[0]!.bodies).toBe(6)
+    const [mesh] = batchesIn(scene)
+    expect(mesh).toBeDefined()
+    const freed: string[] = []
+    bonesOf(mesh!).addEventListener('dispose', () => freed.push('texture'))
+    mesh!.geometry.addEventListener('dispose', () => freed.push('geometry'))
+    street.stop()
+    expect(batchesIn(scene)).toHaveLength(0)
+    expect(scene.children).toHaveLength(0)
+    expect(freed.sort()).toEqual(['geometry', 'texture'])
+    expect(street.stats.bodyDrawCalls).toBe(0)
+  }, 180_000)
 })

@@ -1,10 +1,10 @@
-import { transformByBone } from './bone-pack'
+import { transformByBone } from './bones'
 
 /**
  * The weights of a mannequin skinned on the GPU, read off the mannequin itself (spec of the hordes, 2026-12-20). The rich mannequin deforms some pieces on the CPU each frame (the lower
  * trunk's fold, the neck under the head, the face under the jaw, the hair); the GPU draws linear blend skinning: per vertex four bones and four weights. So the bake shows the rich mannequin
  * a set of poses, records where each vertex went, and fits per vertex the weights (non-negative, summing to 1, at most four bones) that put it nearest there over all the poses. A vertex
- * that went exactly where its own joint took it (the rigid pieces: limbs, hands, head) is that joint's alone. Pure: no three.js.
+ * that went exactly where its own joint took it (the rigid pieces: limbs, hands, head) is that joint's alone. Pure: no three.js; the kernel of `characters.skin-weights` (`kind.ts`).
  */
 
 /** Bones a vertex may blend (the shader reads four). */
@@ -37,6 +37,8 @@ export type SkinFitStats = {
   readonly vertices: number
   readonly rigid: number
   readonly fitted: number
+  /** Vertices whose system was singular, left with their own joint (counted apart from the rigid ones). */
+  readonly failed: number
   /** Over the fitted vertices and the training poses: the largest and the root mean square distance (metres) from where the rich mannequin put a vertex. */
   readonly maxError: number
   readonly rmsError: number
@@ -127,6 +129,7 @@ export const fitSkinWeights = (input: SkinFitInput): SkinFit => {
   const right = new Float64Array(maxCandidates + 1)
   let rigid = 0
   let fitted = 0
+  let failed = 0
   let maxError = 0
   let squared = 0
   let samples = 0
@@ -205,7 +208,7 @@ export const fitSkinWeights = (input: SkinFitInput): SkinFit => {
     }
     if (!ok) {
       weight[v * 4] = 1
-      rigid++
+      failed++
       continue
     }
     fitted++
@@ -228,5 +231,5 @@ export const fitSkinWeights = (input: SkinFitInput): SkinFit => {
       if (e2 > maxError * maxError) maxError = Math.sqrt(e2)
     }
   }
-  return { index, weight, stats: { vertices, rigid, fitted, maxError, rmsError: samples > 0 ? Math.sqrt(squared / samples) : 0 } }
+  return { index, weight, stats: { vertices, rigid, fitted, failed, maxError, rmsError: samples > 0 ? Math.sqrt(squared / samples) : 0 } }
 }
