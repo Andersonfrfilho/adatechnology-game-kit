@@ -337,15 +337,19 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
         renderer.setRenderTarget(null)
         yield 'yield'
       }
-      scene.fog = originalFog
       if (options.scope !== 'scene') {
-        for (const effect of effects) {
-          playEffect(renderer, scene, camera, effect, surface)
-          renderer.setRenderTarget(null)
-          yield 'yield'
+        // an effect's programs are keyed by the fog like the scene's: it is played in each state the scene was drawn in
+        for (const state of states) {
+          setFog(scene, state)
+          for (const effect of effects) {
+            playEffect(renderer, scene, camera, effect, surface)
+            renderer.setRenderTarget(null)
+            yield 'yield'
+          }
         }
         for (const texture of textures) renderer.initTexture(texture)
       }
+      scene.fog = originalFog
     } finally {
       restoreDraws()
       scene.fog = originalFog

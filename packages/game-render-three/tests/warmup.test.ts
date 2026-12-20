@@ -190,6 +190,18 @@ describe('ProgramWarmup.warmUp', () => {
     expect(puff.frustumCulled).toBe(true)
   })
 
+  it('plays each effect in every fog state the scene is warmed in, then puts the scene fog back', () => {
+    const scene = new THREE.Scene()
+    const { renderer } = fakeRenderer()
+    const warmup = createProgramWarmup(THREE)
+    const fogs: string[] = []
+    const fogOf = (): string => (scene.fog === null ? 'none' : (scene.fog as { isFogExp2?: boolean }).isFogExp2 === true ? 'exp2' : 'linear')
+    warmup.registerEffect({ id: 'm67', frames: 1, play: () => fogs.push(fogOf()), step: vi.fn(), stop: vi.fn() })
+    warmup.warmUp(renderer, scene, new THREE.PerspectiveCamera(), { fogStates: ['none', 'linear', 'exp2'] })
+    expect(fogs).toEqual(['none', 'linear', 'exp2'])
+    expect(scene.fog).toBeNull()
+  })
+
   it('refuses an instanced shadow caster with a depth material but no distance material', () => {
     const scene = new THREE.Scene()
     const { renderer } = fakeRenderer()
