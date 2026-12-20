@@ -33,7 +33,8 @@ test('a path outside the map runs every suite', () => {
 test('a leaf package runs the areas that load it and the room, not the others', () => {
   const ids = idsFor(['packages/game-weather-three/src/rain.ts'])
   for (const id of ['weather-test-area', 'interactables-test-area', ...ROOM_SUITES]) assert.ok(ids.includes(id), id)
-  for (const id of ['audio-test-area', 'vfx-test-area', 'characters-test-area', 'stories-test-area']) assert.ok(!ids.includes(id), id)
+  // the characters area loads game-kit-scene (its bare street stretch, which the package's weather comes with), so it runs on a weather change; the player area does not load it
+  for (const id of ['audio-test-area', 'vfx-test-area', 'player-test-area', 'stories-test-area']) assert.ok(!ids.includes(id), id)
 })
 
 test('a package runs the areas of the packages that depend on it', () => {

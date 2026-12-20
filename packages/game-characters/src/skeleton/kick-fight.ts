@@ -1,5 +1,7 @@
 import { BODY_BLOW_AT, bodyBlowHeightOf, createBodyBlowLayer } from './body-blows'
 import { compileSequence, samplePose } from './demo-sequences'
+import { DEFENCE_READING, kickAnswerOf, readingOutcomeOf } from './defence-read'
+import type { DefenceReading } from './defence-read'
 import { createReachSolver } from './interaction/reach'
 import type { ReachSolver } from './interaction/reach'
 import { frontPoint } from './interaction/shell'
@@ -203,28 +205,34 @@ export const weightOnFootOf = (skeleton: Skeleton, posed: PosedSkeleton, side: S
 // ---- the defence ----------------------------------------------------------------------------------------------------------------------------------------------------------
 
 /**
- * How a body meets a kick: the forearm over the trunk or the ribs (`forearm`, the low guard), the shin raised in its way (`check`: the front kick and the low kicks), a step back out of its
- * reach (`back`), a step out to the side of it (`slip`), the foot lifted off the floor from a sweep (`lift`), or nothing (`take`).
+ * How a body meets a kick: the shin raised in its way (`check`: the front kick and the low kicks), a step back out of its reach (`back`), the foot lifted off the floor from a sweep (`lift`), the
+ * forearm over the trunk or the ribs (`forearm`, the low guard: never what `kickAnswerOf` reads, only the fall back of the body whose check or step clip is not ready yet), or nothing (`take`).
+ * A kick is not slipped: the head cannot leave a leg's line as it leaves a fist's.
  */
-export type KickDefence = 'forearm' | 'check' | 'back' | 'slip' | 'lift' | 'take'
+export type KickDefence = 'forearm' | 'check' | 'back' | 'lift' | 'take'
 
-/** The defences that meet a kick of `kind` at `target`, the likeliest first (declared from how a fighter is taught to meet each one). */
+/**
+ * The defences that can meet a kick of `kind` at `target`, the likeliest first (declared from how a fighter is taught to meet each one). `kickAnswerOf` picks the first that is not the `forearm`:
+ * the forearm is listed as the answer when the others are not ready (the caller's fall back), never read.
+ */
 export const kickDefencesOf = (kind: KickKind, target: KickTarget): readonly KickDefence[] => {
   if (kind === 'sweep') return ['lift', 'back']
   if (target === 'thigh') return ['check', 'back']
-  if (kind === 'front') return ['forearm', 'check', 'back', 'slip']
-  return ['forearm', 'back', 'slip']
+  if (kind === 'front') return ['check', 'back', 'forearm']
+  return ['back', 'forearm']
 }
 
-/** The share of kicks a body standing in a fight lets through (declared): the rest it meets, one of its defences picked by the roll. */
-export const KICK_TAKEN = 0.3
+/** The share of kicks an untrained body lets through by misreading them (`DEFENCE_READING.untrained.error`); a trained one's is `DEFENCE_READING.trained.error`. */
+export const KICK_TAKEN = DEFENCE_READING.untrained.error
 
-/** The defence of a body against a kick of `kind` at `target`, from a roll in [0, 1): below `KICK_TAKEN` it takes it, above it one of `kickDefencesOf`, evenly. */
-export const kickDefenceOf = (kind: KickKind, target: KickTarget, roll: number): KickDefence => {
-  if (roll < KICK_TAKEN) return 'take'
-  const options = kickDefencesOf(kind, target)
-  const at = Math.min(options.length - 1, Math.floor(((roll - KICK_TAKEN) / (1 - KICK_TAKEN)) * options.length))
-  return options[at]!
+/**
+ * The defence of a body against a kick of `kind` at `target`, by what it reads (`kickAnswerOf`: the shin raised to check a front kick or a kick to the thigh, a step back from a kick that comes round,
+ * the foot lifted from a sweep) and not by a draw: `roll` in [0, 1) is the body's failing only, a misread kick (below `reading.error`) or one seen too late (`toContact` within `reading.reaction`) is
+ * taken. A kick that goes for the trunk or the ribs a check cannot reach is met with the forearm over the body when the step back is not there (the caller's fall back).
+ */
+export const kickDefenceOf = (kind: KickKind, target: KickTarget, roll: number, reading: DefenceReading = DEFENCE_READING.trained, toContact = Infinity): KickDefence => {
+  if (readingOutcomeOf(reading, toContact, roll) !== 'meets') return 'take'
+  return kickAnswerOf({ kind, target })
 }
 
 /** How high the foot comes off the floor lifted from a sweep, a share of the check (the knee up as in the check, less). */

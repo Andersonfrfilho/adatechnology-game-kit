@@ -1,5 +1,7 @@
 import { skeleton as pure, skinning } from '@adatechnology/game-characters'
 import { STREET_KINDS } from '@adatechnology/game-crowd'
+import { KIT_WORLD, createPhysicsLoop } from '@adatechnology/game-physics'
+import { createJoltEngine } from '@adatechnology/game-physics-jolt'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -404,9 +406,14 @@ describe('the street drawn on the GPU', () => {
       return found
     }
     const scene = new THREE.Scene()
+    // the walkers walk in the host's physics: a bare floor of the kit's world, its loop stepped before the street (the room's job)
+    const world = (await createJoltEngine()).createWorld(KIT_WORLD)
+    world.createBody({ shape: { kind: 'box', half: [60, 0.5, 60] }, motion: 'static', position: [0, -0.5, 0], user: -1 })
+    const loop = createPhysicsLoop(world)
     const street = createMannequinStreet({
       THREE: () => THREE,
       scene: () => scene,
+      physics: () => loop,
       grid: GRID_ROW,
       skeletonOf: skeletonOfBody,
       animationOf: (skeleton, id) => [...pure.bodyAnimationsOf(skeleton), ...pure.ground.groundAnimationsOf(skeleton)].find((animation) => animation.id === id),
@@ -421,7 +428,14 @@ describe('the street drawn on the GPU', () => {
     })
     await street.warm()
     street.start(6, { seed: 3, centre: [0, 0], drawing: 'gpu' })
-    for (let f = 0; f < 5; f++) street.step(1 / 60)
+    const start = street.walker(0)
+    for (let f = 0; f < 30; f++) {
+      loop.step(1 / 60)
+      street.step(1 / 60)
+    }
+    // they walk (in the physics): a walker moved
+    const moved = street.walker(0)
+    expect(Math.hypot(moved!.x - start!.x, moved!.z - start!.z)).toBeGreaterThan(0.05)
     const stats = street.stats
     expect(stats.drawing).toBe('gpu')
     expect(stats.built).toBe(6)
@@ -438,5 +452,6 @@ describe('the street drawn on the GPU', () => {
     expect(scene.children).toHaveLength(0)
     expect(freed.sort()).toEqual(['geometry', 'texture'])
     expect(street.stats.bodyDrawCalls).toBe(0)
+    world.dispose()
   }, 180_000)
 })

@@ -6,7 +6,7 @@
 // 4. perf: 10, 30, 60, 150 and 300 walkers on the GPU and 10, 30 and 60 rich (the method of docs/desempenho-pedestres-esbarroes.md: the main thread per frame from the DevTools protocol, the
 //    street's own step, the draw calls of the bodies and of the page), the street grown with the count so the density stays that of 60 on 20 x 7 m.
 // Software GL (SwiftShader): the frame time here is not the GPU's, only the main thread's numbers mean anything.
-// Prints go to .omc/hordas-gpu/shots (or HORDAS_OUT/shots), the numbers to .omc/hordas-gpu/perf.json. Phases: HORDAS_PHASES=bake,compare,crouch,perf (default all); HORDAS_COUNTS=10,30
+// Prints go to .omc/hordas-gpu/shots (or HORDAS_OUT/shots), the numbers to .omc/hordas-gpu/perf.json. Phases: HORDAS_PHASES=bake,compare,crouch,rua,perf (default all); HORDAS_COUNTS=10,30
 // and HORDAS_RICH=10,30,60 choose the counts. The perf phase measures under the machine's measure lock (tools/gpu/measure-lock.mjs) and waits for a quiet machine first.
 // Run: node build.mjs && node hordas-gpu.mjs. File:// with the network blocked.
 import { createRequire } from 'node:module'
@@ -21,7 +21,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const page = join(here, 'dist/sala-personagens.html')
 const root = process.env.HORDAS_OUT ?? join(here, '../../.omc/hordas-gpu')
 const out = join(root, 'shots')
-const phases = new Set((process.env.HORDAS_PHASES ?? 'bake,compare,crouch,perf').split(','))
+const phases = new Set((process.env.HORDAS_PHASES ?? 'bake,compare,crouch,rua,perf').split(','))
 // the numbers of one measure at a time on this machine (a run that only takes prints does not wait for it)
 if (phases.has('perf') && lockDecision({ env: process.env, hasFlock: flockExists() }) === 'reexec') process.exit(rerunUnderLock(fileURLToPath(import.meta.url), process.argv.slice(2)))
 const gpuCounts = (process.env.HORDAS_COUNTS ?? '10,30,60,150,300').split(',').map(Number)
@@ -301,6 +301,25 @@ try {
     }
     await camera('third')
     report.compare = comparisons
+  }
+
+  if (phases.has('rua')) {
+    // ---- 30 walkers on the GPU seen from above, walking in the room's physics: where they stood and where they are 3 s later, two prints
+    await street(30, 'gpu', CENTRE)
+    await debugCamera([CENTRE[0], 16, CENTRE[1] - 6], [CENTRE[0], 0, CENTRE[1]], 60)
+    await resume()
+    const places = () => run(() => { const s = /** @type {any} */ (window).__mannequin.street; return Array.from({ length: s.stats.count }, (_, i) => s.walker(i)).map((w) => [w.x, w.z]) })
+    const before = await places()
+    await tab.screenshot({ path: join(out, '04-rua-30-gpu-a.png') })
+    await tab.waitForTimeout(3000)
+    const after = await places()
+    await tab.screenshot({ path: join(out, '04-rua-30-gpu-b.png') })
+    const moved = before.map((/** @type {number[]} */ p, /** @type {number} */ i) => Math.hypot(after[i][0] - p[0], after[i][1] - p[1])).sort((/** @type {number} */ a, /** @type {number} */ b) => a - b)
+    const s = await stats()
+    report.rua = { walkers: s.count, built: s.built, bodyDrawCalls: s.bodyDrawCalls, movedMedianM: +moved[Math.floor(moved.length / 2)].toFixed(2), movedMinM: +moved[0].toFixed(2), simSeconds: +s.time.toFixed(1) }
+    prints.push({ file: '04-rua-30-gpu-b.png', note: '30 walkers on the GPU from above, 3 s after 04-rua-30-gpu-a.png' })
+    console.log(`hordas-gpu: rua ${JSON.stringify(report.rua)}`)
+    await clearDebug()
   }
 
   if (phases.has('crouch')) {

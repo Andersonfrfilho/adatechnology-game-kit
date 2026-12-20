@@ -89,12 +89,15 @@ import { MAX_WORKER_THREADS, createJoltEngine } from '@adatechnology/game-physic
 // ?joltBuild=single|multithread forces one, ?joltThreads=N|auto job threads besides the main one,
 // ?joltContacts=off the kit's JS contact listener off (only to measure: Jolt calls it from the job threads, where it does not exist). Anything that cannot run here
 // falls back to the single-threaded build, said in the console and in window.__joltInfo
+// the file sits beside the room's page at the site's root (dist/); an area's page sits one folder down (dist/<area>/, a link to examples/<area>/dist), as the
+// weapon thumbnails it asks for at ../weapon-svg/. Read beside an area's page, the file is a 404 and every area ran on the single build, without SIMD
+const joltDir = () => (location.pathname.endsWith('/test-room.html') ? '' : '../')
 const threadingOf = (q) => {
   const raw = q.get('joltThreads')
   const workerThreads = raw === 'auto' ? Math.min(MAX_WORKER_THREADS, Math.max(0, (navigator.hardwareConcurrency || 1) - 1)) : Number(raw ?? 0)
   const asked = q.get('joltBuild')
   const build = asked === 'multithread' || workerThreads > 0 || (asked !== 'single' && self.crossOriginIsolated === true) ? 'multithread' : 'single'
-  return { build, workerThreads, contactCallbacks: q.get('joltContacts') === 'off' ? 'none' : 'js', moduleUrl: new URL('jolt-physics.multithread.wasm-compat.js', location.href).href }
+  return { build, workerThreads, contactCallbacks: q.get('joltContacts') === 'off' ? 'none' : 'js', moduleUrl: new URL(\`\${joltDir()}jolt-physics.multithread.wasm-compat.js\`, location.href).href }
 }
 window.__joltBoot = () => (() => {
   const asked = threadingOf(new URLSearchParams(location.search))

@@ -109,7 +109,9 @@ const stageShoulder = async (stopAt) => {
     const place = (/** @type {number} */ i, /** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ gx) => {
       const one = s.flow.agents[i]
       const yaw = gx > x ? Math.PI / 2 : -Math.PI / 2
-      Object.assign(one, { x, z, goal: [gx, z], yaw, vx: Math.sin(yaw) * one.cruise, vz: 0, state: 'walking', hold: 0, held: 0, reaction: null, look: 0, lookAt: null, distracted: 1000, nextRoll: 1000, shift: [0, 0] })
+      // the bodies walk in the engine: it puts them there (a write of x and z would be read over by where the engine has them)
+      s.flow.moveBy(i, x - one.x, z - one.z)
+      Object.assign(one, { goal: [gx, z], yaw, vx: Math.sin(yaw) * one.cruise, vz: 0, state: 'walking', hold: 0, held: 0, reaction: null, look: 0, lookAt: null, distracted: 1000, nextRoll: 1000, shift: [0, 0] })
     }
     place(0, cx - 3, cz + off / 2, cx + 9)
     place(1, cx + 3, cz - off / 2, cx - 9)
@@ -202,7 +204,8 @@ try {
         const place = (/** @type {number} */ i, /** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ gx, /** @type {number} */ gz) => {
           const one = agents[i]
           const yaw = Math.atan2(gx - x, gz - z)
-          Object.assign(one, { x, z, goal: [gx, gz], yaw, vx: Math.sin(yaw) * one.cruise, vz: Math.cos(yaw) * one.cruise, state: 'walking', hold: 0, held: 0, reaction: null, look: 0, lookAt: null, distracted: 1000, nextRoll: 1000, shift: [0, 0] })
+          w.__mannequin.street.flow.moveBy(i, x - one.x, z - one.z)
+          Object.assign(one, { goal: [gx, gz], yaw, vx: Math.sin(yaw) * one.cruise, vz: Math.cos(yaw) * one.cruise, state: 'walking', hold: 0, held: 0, reaction: null, look: 0, lookAt: null, distracted: 1000, nextRoll: 1000, shift: [0, 0] })
         }
         place(0, cx + 0.15, cz - 1.5, cx + 0.15, cz - 30)
         place(1, cx + 5, cz + 2.5, cx - 9, cz + 2.5)
@@ -307,6 +310,7 @@ try {
         streetStepMs: +numbers.street.timing.stepMs.toFixed(2),
         streetStepP95Ms: +numbers.street.timing.stepP95.toFixed(2),
         flowMs: +numbers.street.timing.flowMs.toFixed(3),
+        physicsMs: +numbers.street.timing.physicsMs.toFixed(3),
         poseMsPerBody: +numbers.street.timing.poseMsPerBody.toFixed(3),
         applyMsPerBody: +numbers.street.timing.applyMsPerBody.toFixed(3),
         clipsSolved: numbers.street.clipsDone,

@@ -18,7 +18,7 @@ import { createOffFrame } from './off-frame'
 import { createMannequinPlay, PLAY_BOUT } from './mannequin-play'
 import type { MannequinPlay, MannequinPlayerSlot } from './mannequin-play'
 import { STREET_CONTROL, createStreetMode, streetControlOf } from './mannequin-street'
-import type { MannequinStreet } from './mannequin-street'
+import type { MannequinStreet, StreetGround } from './mannequin-street'
 import { MANNEQUIN_BODY_GROUPS, mannequinGridOf, mannequinMeasuresOf, mannequinRowOf } from './mannequin-bodies'
 import type { MannequinBody, MannequinBodyGroup, MannequinChild } from './mannequin-bodies'
 import { rankedRatiosOf } from './ranked-ratios'
@@ -95,6 +95,8 @@ export type MannequinTestOptions = {
   readonly tools?: MannequinTools
   /** What draws a solid of the 'Obstáculo' control (the page gives the kit's `wallPiece`); without it the area has no obstacle control. */
   readonly obstacles?: MannequinObstacles
+  /** What lays the street of the play mode's walkers (the page gives game-kit-scene's `attachStreetStretch`); without it they cross the room's floor. */
+  readonly streetGround?: StreetGround
   /** The room's player body (`TestRoom.setAvatar`, passed in by the page: the module imports no room): with it the area has a play mode ('Jogar' on the bench, `play`). */
   readonly playerAvatar?: MannequinPlayerSlot
   /**
@@ -886,7 +888,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     ? createMannequinPlay({ locale, host: () => (shown || bodyArea || playMode?.active ? host : null), slot: options.playerAvatar, solve: solveOff, ready: offFrame.ready, grid: GRID, skeletonOf: skeletonOfBody, skill: () => settings.skill, animationOf: (skeleton, id) => (pure.isKickClip(id) ? (pure.kickKeysReady(skeleton, id) ? pure.kickAnimationOf(skeleton, id) : undefined) : sequencesOf(skeleton).find((animation) => animation.id === id)) })
     : null
   // the street: walkers crossing in front of the player and the bumps, a mode of the play mode (its body, cameras and push): `mannequin-street.ts`
-  const street: MannequinStreet | null = playMode ? createStreetMode({ play: playMode, host: () => host, grid: GRID, skeletonOf: skeletonOfBody, animationOf: (skeleton, id) => sequencesOf(skeleton).find((animation) => animation.id === id), solve: solveOff }) : null
+  const street: MannequinStreet | null = playMode ? createStreetMode({ play: playMode, host: () => host, ...(options.streetGround ? { ground: options.streetGround } : {}), grid: GRID, skeletonOf: skeletonOfBody, animationOf: (skeleton, id) => sequencesOf(skeleton).find((animation) => animation.id === id), solve: solveOff }) : null
   /** Shows or puts away what the area lays for its other modes: the row with its labels, the board, the stage body or pair, the caption and the obstacle. */
   const setClutter = (visible: boolean): void => {
     for (const object of [...row.map((mannequin) => mannequin.root), ...rowLabels, board, pair?.group, label, obstacle?.group]) if (object) object.visible = visible

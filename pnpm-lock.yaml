@@ -522,6 +522,9 @@ importers:
       '@adatechnology/game-fluids':
         specifier: workspace:^
         version: link:../game-fluids
+      '@adatechnology/game-physics':
+        specifier: workspace:^
+        version: link:../game-physics
       '@adatechnology/game-player':
         specifier: workspace:^
         version: link:../game-player
@@ -553,9 +556,6 @@ importers:
       '@adatechnology/game-kit-defaults':
         specifier: workspace:^
         version: link:../game-kit-defaults
-      '@adatechnology/game-physics':
-        specifier: workspace:^
-        version: link:../game-physics
       '@adatechnology/game-physics-jolt':
         specifier: workspace:^
         version: link:../game-physics-jolt

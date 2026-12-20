@@ -2,7 +2,7 @@ import type * as THREE_NS from 'three'
 
 import { planBeds, treeSiteOf } from '@adatechnology/game-urban/networks'
 import type { GeneratedNetworks } from '@adatechnology/game-urban/networks'
-import { createStreetLeaks, createStreetParking, createStreetRunoff, createStreetSewers, createStreetTrees, drawKerbs, kerbRunsOf } from '@adatechnology/game-urban-three'
+import { createStreetLeaks, createStreetParking, createStreetRunoff, createStreetSewers, createStreetTrees } from '@adatechnology/game-urban-three'
 import type { DrawnKerbs, ParkedVehicles, StreetFrame, StreetLeaks, StreetLeaksParams, StreetParking, StreetPowerGrid, StreetRunoff, StreetSewers, StreetTrees, StreetVegetation } from '@adatechnology/game-urban-three'
 import * as GameVegetation from '@adatechnology/game-vegetation'
 import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
@@ -14,6 +14,7 @@ import { installFleet, parkedMixOf } from '@adatechnology/game-vehicles-fleet'
 import { createVehiclesThree } from '@adatechnology/game-vehicles-three'
 
 import { standVehicle } from './parked-vehicle'
+import { drawStreetKerbs } from './street-stretch'
 import type { StandingVehicle, VehicleWorldHost } from './parked-vehicle'
 import { standTrees } from './standing-trees'
 import type { StandingTrees } from './standing-trees'
@@ -184,9 +185,7 @@ export function attachStreet(world: KitWorld, { THREE, generated, streets, house
   const trees = options.trees === false ? [] : streets.flatMap((street) => {
     const beds = bedsFor.get(street.id) ?? []
     const { frame } = street
-    const road = frame.axisZ - frame.halfRoad
-    const gaps = (street.driveways ?? []).filter((way) => way.side === 0)
-    const drawn = drawKerbs(THREE, { kerbs: [...kerbRunsOf({ x0: frame.x0, x1: frame.x1, z0: road - 0.15, z1: road, gaps }), [frame.x0, frame.axisZ + frame.halfRoad, frame.x1, frame.axisZ + frame.halfRoad + 0.15]], beds })
+    const drawn = drawStreetKerbs(THREE, frame, { gaps: street.driveways ?? [], beds })
     scene.add(drawn.kerb, drawn.beds)
     kerbs.push(drawn)
     const own = parking.find((entry) => entry.id === street.id)

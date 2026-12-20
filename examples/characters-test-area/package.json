@@ -18,6 +18,7 @@
     "@adatechnology/game-contracts": "workspace:*",
     "@adatechnology/game-floorplan-three": "workspace:*",
     "@adatechnology/game-items-three": "workspace:*",
+    "@adatechnology/game-kit-scene": "workspace:*",
     "@adatechnology/game-weapons": "workspace:*",
     "@adatechnology/game-weapons-three": "workspace:*"
   }
