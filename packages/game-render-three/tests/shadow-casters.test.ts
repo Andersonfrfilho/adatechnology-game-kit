@@ -55,16 +55,16 @@ describe('ProgramWarmup shadow casters', () => {
     return { scene, caster, receiver }
   }
 
-  it('draws every object of the scene in every fog state, culling off (casters into the shadow maps too), and gives the culling back', () => {
+  it('draws every object of the scene in the first fog state, culling off (casters into the shadow maps too), and gives the culling back', () => {
     const { scene, caster, receiver } = sceneWithFarCaster()
     const renderer = fakeRenderer()
     const seen: Array<[boolean, boolean]> = []
     renderer.render.mockImplementation(() => seen.push([caster.frustumCulled, receiver.frustumCulled]))
     createProgramWarmup(THREE).warmUp(renderer, scene, new THREE.PerspectiveCamera(), { fogStates: ['none', 'linear'] })
-    // every object is drawn whole in every fog state: a mesh that casts no shadow, outside the camera, links its program in play otherwise
+    // every object is drawn whole in the first fog state (the compile covers the fog variants): a mesh that casts no shadow, outside the camera, links its program in play otherwise
     expect(seen).toEqual([
       [false, false],
-      [false, false],
+      [true, true],
     ])
     expect(caster.frustumCulled).toBe(true)
     expect(receiver.frustumCulled).toBe(true)

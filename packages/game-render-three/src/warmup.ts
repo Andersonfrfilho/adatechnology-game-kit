@@ -50,6 +50,9 @@ function chunksOf<TItem>(items: readonly TItem[], size: number): TItem[][] {
 const WARM_FOG_DENSITY = 0.01
 const WARM_FOG_FAR = 100
 
+/** Programs kept to name what linked after the warm-up (`linkedKeysSince`): the count goes on, but a context that links for hours does not hold every freed `WebGLProgram` (CLAUDE.md §8). */
+const KEPT_LINKED_PROGRAMS = 64
+
 type LinkCounter = { count: number; readonly programs: WebGLProgram[] }
 type BuiltProbe = { readonly probe: WarmupProbe; readonly built: ReturnType<WarmupProbe['build']> }
 
@@ -70,7 +73,7 @@ function countLinks(context: WarmupContext, counters: WeakMap<WarmupContext, Lin
   const original = context.linkProgram.bind(context)
   context.linkProgram = (program) => {
     counter.count++
-    counter.programs.push(program)
+    if (counter.programs.length < KEPT_LINKED_PROGRAMS) counter.programs.push(program)
     original(program)
   }
 }
@@ -266,7 +269,8 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
   }
 
   function drawState(renderer: WarmupRenderer, scene: Scene, camera: Camera, at: { readonly index: number; readonly options: WarmupOptions; readonly surface: WebGLRenderTarget }): void {
-    const restoreCulling = drawEverything(scene, at.options.shadowCasters !== 'visible')
+    // the compile already covers the fog variants: later states only draw what they drew, and shadow maps and GPU uploads are not redone for nothing
+    const restoreCulling = at.index === 0 ? drawEverything(scene, at.options.shadowCasters !== 'visible') : (): void => undefined
     try {
       draw(renderer, scene, camera, at.surface)
     } finally {

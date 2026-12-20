@@ -215,6 +215,15 @@ describe('ProgramWarmup.warmUp', () => {
     expect(warmup.linkedKeysSince(renderer)).toEqual(['shock-shell,fog:none', '(program no longer held)'])
   })
 
+  it('keeps at most 64 linked programs to name, but counts them all', () => {
+    const { renderer, context } = fakeRenderer()
+    const warmup = createProgramWarmup(THREE)
+    warmup.warmUp(renderer, new THREE.Scene(), new THREE.PerspectiveCamera())
+    for (let index = 0; index < 100; index++) context.linkProgram({} as WebGLProgram)
+    expect(warmup.linkedSince(renderer)).toBe(100)
+    expect(warmup.linkedKeysSince(renderer)).toHaveLength(64)
+  })
+
   it('refuses an instanced shadow caster with a depth material but no distance material', () => {
     const scene = new THREE.Scene()
     const { renderer } = fakeRenderer()
