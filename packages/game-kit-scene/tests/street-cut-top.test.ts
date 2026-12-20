@@ -7,17 +7,25 @@ import { makeHousesRoom } from './houses-scene-helper'
 
 type Room = Awaited<ReturnType<typeof makeHousesRoom>>
 
-/** The box (world) of each drawn part of the object's id, wherever its meshes are now (in the object or in a piece cut off it). */
+/**
+ * The box (world) of each drawn part of the object's id, wherever its meshes are now (in the object or in a piece cut off it). A part the cut parted in two (`mast_1` and
+ * `mast_1.cut1`, game-destruction `partAtCut`) counts as one: both halves together. Only the part's own drawing, vertex by vertex: the marks hung on it (`destructionDebris`) are no body.
+ */
 function partHeights(room: Room, parts: ReadonlySet<string>, near: readonly [number, number]): Map<string, THREE.Box3> {
   const out = new Map<string, THREE.Box3>()
   const box = new THREE.Box3()
+  const point = new THREE.Vector3()
   const scene = room.world.view.scene
   scene.updateMatrixWorld(true)
   scene.traverse((object) => {
     const mesh = object as THREE.Mesh
-    const part: unknown = object.userData.destructionPart
-    if (!mesh.isMesh || typeof part !== 'string' || !parts.has(part) || !mesh.visible) return
-    box.setFromObject(mesh)
+    const drawn: unknown = object.userData.destructionPart
+    const part = typeof drawn === 'string' ? drawn.replace(/\.cut\d+$/, '') : undefined
+    if (!mesh.isMesh || part === undefined || !parts.has(part) || !mesh.visible || object.userData.destructionDebris) return
+    // its vertices where they are drawn (the box of its geometry turned with it would grow with the turn, and a stretch drawn again after a cut is turned otherwise)
+    box.makeEmpty()
+    const position = mesh.geometry.getAttribute('position')
+    for (let i = 0; i < position.count; i++) box.expandByPoint(point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld))
     if (box.isEmpty() || Math.hypot((box.min.x + box.max.x) / 2 - near[0], (box.min.z + box.max.z) / 2 - near[1]) > 4) return
     out.set(part, (out.get(part) ?? new THREE.Box3()).union(box))
   })
@@ -72,10 +80,12 @@ describe('a member cut on the street', () => {
     }
     expect(cut).not.toBeNull()
     // a top born inside the street's box of the whole pole was thrown out of it in that frame: 0.36 m aside here, 4.19 m up on the page
+    // (how far any part is drawn past the box it was drawn in the frame before: the blow of that frame crushes concrete off it and its box shrinks, a part moved
+    // goes past it on some side)
     let jump = 0
     for (const [part, box] of cut!) {
       const was = before.get(part)
-      if (was) jump = Math.max(jump, box.min.distanceTo(was.min), box.max.distanceTo(was.max))
+      if (was) for (const k of ['x', 'y', 'z'] as const) jump = Math.max(jump, was.min[k] - box.min[k], box.max[k] - was.max[k])
     }
     expect(jump).toBeLessThan(0.02)
     let highest = -Infinity
