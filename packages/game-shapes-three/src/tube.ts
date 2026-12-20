@@ -227,6 +227,17 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
       return faces.includes(1) && faces.includes(-1)
     })
     const blind = holes.filter((_, i) => !shot[i])
+    // the craters that may reach a height: past 1.35 of its radius up or down none does (`sunk` passes it), so a row asks only its own, not every round of a
+    // burst; the rows ask in turn, so the last height's are kept
+    let craterY = NaN
+    let craterList: readonly TubeCrater[] = craters
+    const cratersAt = (y: number): readonly TubeCrater[] => {
+      if (y !== craterY) {
+        craterY = y
+        craterList = craters.filter((c) => Math.abs(y - c.y) < c.radius * 1.35)
+      }
+      return craterList
+    }
     // how far each face is sunk at a point of the wall (`a` its angle, `y` its height), and whether the wall is open there
     const sunk = (a: number, y: number): { out: number; inn: number; open: boolean; phi: number; frac: number; s: number; y: number; floorOut: number; floorIn: number } => {
       const r = outerAt(y) - wall / 2
@@ -270,7 +281,7 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
       // (the floor of each face there: the deepest a crater over the point is said to go, where its round crushed the concrete)
       let floorOut = Infinity
       let floorIn = Infinity
-      for (const c of craters) {
+      for (const c of cratersAt(y)) {
         const rf = c.face === 1 ? outerAt(y) : innerAt(y)
         const ds = turnBetween(a, c.angle) * rf, dy = y - c.y
         const rho = Math.hypot(ds, dy)
@@ -434,27 +445,30 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
     // thickness has a key for every flake (64 fixed levels ran out past ~0.29 m of wall, 4.75 mm flakes, and joined flakes of two triangles)
     const LEVELS = Math.max(...faces.map((fl) => fl.cuts.length)) + 1
     const flakeOf = faces.map((fl) => {
-      const parent = new Map<number, number>()
+      // (a flat array over every key, not a map: a stretch broken all over has some fifty thousand triangles, and the map was most of a build)
+      const parent = new Int32Array(tris.length * LEVELS).fill(-1)
       const find = (x: number): number => {
         let r = x
-        while (parent.get(r)! !== r) r = parent.get(r)!
-        while (parent.get(x)! !== r) {
-          const next = parent.get(x)!
-          parent.set(x, r)
+        while (parent[r]! !== r) r = parent[r]!
+        while (parent[x]! !== r) {
+          const next = parent[x]!
+          parent[x] = r
           x = next
         }
         return r
       }
       const join = (x: number, y: number): void => {
         const a = find(x), b = find(y)
-        if (a !== b) parent.set(a, b)
+        if (a !== b) parent[a] = b
       }
       const F = (g: number): number => fl.field[g]!
-      tris.forEach((t, id) => {
-        if (!whole[id]) return
-        const f = t.map(F)
-        for (let lv = Math.floor(Math.min(...f)); lv <= Math.floor(Math.max(...f)); lv++) parent.set(id * LEVELS + lv, id * LEVELS + lv)
-      })
+      for (let id = 0; id < tris.length; id++) {
+        if (!whole[id]) continue
+        const t = tris[id]!
+        const f0 = F(t[0]), f1 = F(t[1]), f2 = F(t[2])
+        const top = Math.floor(Math.max(f0, f1, f2))
+        for (let lv = Math.floor(Math.min(f0, f1, f2)); lv <= top; lv++) parent[id * LEVELS + lv] = id * LEVELS + lv
+      }
       for (const [key, list] of byEdge) {
         if (list.length < 2 || !whole[list[0]!] || !whole[list[1]!]) continue
         const g = Math.floor(key / N), o = key % N
@@ -474,17 +488,22 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
     })
     const flat = faces.map((fl, fi) => {
       const { find, F } = flakeOf[fi]!
-      const area = new Map<number, number>()
-      const edge = new Map<number, number>()
-      const levelOf = new Map<number, number>()
-      const deep = new Set<number>()
+      // (by the flake's key, flat arrays: maps of these were a third of a build)
+      const keys = tris.length * LEVELS
+      const area = new Float64Array(keys)
+      const edge = new Float64Array(keys)
+      const levelOf = new Int32Array(keys)
+      const seen = new Uint8Array(keys)
+      const deep = new Uint8Array(keys)
       tris.forEach((t, id) => {
         if (!whole[id]) return
-        const f = t.map(F)
-        for (let lv = Math.floor(Math.min(...f)); lv <= Math.floor(Math.max(...f)); lv++) {
+        const f0 = F(t[0]), f1 = F(t[1]), f2 = F(t[2])
+        const top = Math.floor(Math.max(f0, f1, f2))
+        for (let lv = Math.floor(Math.min(f0, f1, f2)); lv <= top; lv++) {
           const root = find(id * LEVELS + lv)
-          levelOf.set(root, lv)
-          if (t.some((g) => fl.cuts[lv]! > fl.floor[g]!)) deep.add(root)
+          levelOf[root] = lv
+          seen[root] = 1
+          if (t.some((g) => fl.cuts[lv]! > fl.floor[g]!)) deep[root] = 1
           const poly = pieceOf(t, F, lv)
           const ps = poly.map((S) => {
             const w = S.g === S.o ? 0 : (S.cut - F(S.g)) / (F(S.o) - F(S.g))
@@ -499,7 +518,7 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
             const e1 = [Q[0] - P[0], Q[1] - P[1], Q[2] - P[2]], e2 = [R[0] - P[0], R[1] - P[1], R[2] - P[2]]
             a += Math.hypot(e1[1]! * e2[2]! - e1[2]! * e2[1]!, e1[2]! * e2[0]! - e1[0]! * e2[2]!, e1[0]! * e2[1]! - e1[1]! * e2[0]!) / 2
           }
-          area.set(root, (area.get(root) ?? 0) + a)
+          area[root] += a
           // (its outline: the lines where the field passes its levels, and the edges of the triangle with no piece of it across them)
           let p = 0
           for (let w = 0; w < poly.length; w++) {
@@ -512,16 +531,20 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
             const P = ps[w]!, Q = ps[(w + 1) % ps.length]!
             p += Math.hypot(Q[0] - P[0], Q[1] - P[1], Q[2] - P[2])
           }
-          edge.set(root, (edge.get(root) ?? 0) + p)
+          edge[root] += p
         }
       })
       // (the face itself, sunk nothing, is never rough; a flake is a flat when it is a stone's face across and a stone's radius wide, `2·area/outline`, with a
       // hair to spare for the round of the wall)
-      const flat = new Map<number, boolean>()
-      for (const [root, a] of area) flat.set(root, levelOf.get(root) === 0 || (a >= 1.02 * Math.PI * STONE ** 2 && (2 * a) / edge.get(root)! >= 1.02 * FLAKE_WIDE && !deep.has(root)))
+      const flat = new Uint8Array(keys)
+      for (let root = 0; root < keys; root++) {
+        if (!seen[root]) continue
+        const a = area[root]!
+        flat[root] = levelOf[root] === 0 || (a >= 1.02 * Math.PI * STONE ** 2 && (2 * a) / edge[root]! >= 1.02 * FLAKE_WIDE && !deep[root]) ? 1 : 0
+      }
       return flat
     })
-    const flatAt = (fi: number, id: number, lv: number): boolean => lv === 0 || flat[fi]!.get(flakeOf[fi]!.find(id * LEVELS + lv))!
+    const flatAt = (fi: number, id: number, lv: number): boolean => lv === 0 || flat[fi]![flakeOf[fi]!.find(id * LEVELS + lv)] === 1
     // the two faces' flats never meet through the wall where the world kept it: where a flat would come closer to the other face than a twenty-fifth of the
     // wall, its flake is drawn rough (a flat only ever leaves, so one pass sees them all)
     tris.forEach((t, id) => {
@@ -537,7 +560,7 @@ export function tubeGeometry(THREE: Three, tube: TubeShape, gaps?: TubeGaps): TH
       })
       faces.forEach((fl, fi) => {
         for (let lv = Math.max(1, levels[fi]![0]); lv <= levels[fi]![1]; lv++) {
-          if (flatAt(fi, id, lv) && fl.cuts[lv]! + deepest[1 - fi]! >= wall * 0.96) flat[fi]!.set(flakeOf[fi]!.find(id * LEVELS + lv), false)
+          if (flatAt(fi, id, lv) && fl.cuts[lv]! + deepest[1 - fi]! >= wall * 0.96) (flat[fi]![flakeOf[fi]!.find(id * LEVELS + lv)] = 0)
         }
       })
     })
