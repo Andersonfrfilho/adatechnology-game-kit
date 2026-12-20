@@ -106,25 +106,31 @@ describe('the steel left across a cut holds what stood above it as a plastic hin
     expect(world.state('mast')!.joints.find((j) => j.id === all[0]!.joint)!.yields).toBeDefined()
   })
 
-  it('a grenade at the foot: in contact or close it cuts the pole where it went off and the bars hold the rest as a hinge; half a metre off it only chips it; two metres off nothing breaks', () => {
-    const cuts = (distance: number): Yield[] => {
+  it('a charge at the foot crushes the face toward it by the work its wave does there: a grenade in contact chips it, a block of C4 in contact cuts it where it went off and the bars hold the rest as a hinge; half a metre off neither breaks it', () => {
+    const blast = (distance: number, energy: number, tnt?: number) => {
       const world = createDestruction({ seed: 3 })
       world.add(pole(), { id: 'pole' })
       const events: DestructionEvent[] = []
       world.on('*', (e) => events.push(e))
-      // an M67: 0.18 kg of Composition B, 0.24 kg of TNT
-      world.explode([distance, 0.8, 0], 200000, 15, 'test')
+      world.explode([distance, 0.8, 0], energy, 15, 'test', tnt === undefined ? undefined : { charge: { tnt } })
       settle(world, 2)
-      return yields(events)
+      const chips = world.state('pole')!.parts.flatMap((p) => p.chipped ?? [])
+      return { yields: yields(events), chips }
     }
-    const near = cuts(0.135)
-    expect(near.length, 'at contact').toBeGreaterThan(0)
+    // an M67 (0.18 kg of Composition B, 0.24 kg of TNT) on a 26 cm pole: a scaled thickness of 0.42 m/kg^(1/3), half as thick again as the thickest slab (0.28) of the
+    // Universität der Bundeswehr München contact detonation series on the passage from spall to breach: the work of its wave on the face (`WaveWork.shock`) crushes a
+    // crater by Kick's law, it does not cut it
+    const grenade = blast(0.135, 200000)
+    expect(grenade.yields, 'a grenade in contact: chips only').toEqual([])
+    expect(grenade.chips.length, 'it crushes the face it went off on').toBeGreaterThan(0)
+    expect(blast(0.5, 200000).chips, 'half a metre off: nothing comes out').toEqual([])
+    expect(blast(2, 200000).chips).toEqual([])
+    // 0.76 kg of C4 in contact: 0.29 m/kg^(1/3), at the thick end of that series: the face it crushes takes the section where it went off
+    const near = blast(0.135, 345600, 0.76).yields
+    expect(near.length, 'C4 in contact cuts it').toBeGreaterThan(0)
     for (const y of near) expect(Math.abs(y.point[1] - 0.8), 'at the height of the charge').toBeLessThan(0.3)
-    // the blast bares the bars a few bands up and down from the charge: pressed, they buckle over that length (`barsMoment`) under their yield (the 11.8 kN·m of
-    // the same cut by rifle rounds), and still hold the 200 kg above upright, many times what its weight turns at the hinge
+    // the blast bares the bars a band or two up and down from the charge: pressed, they buckle over that length (`barsMoment`), and still hold the 200 kg above upright
     expect(near[0]!.moment, 'the bars still hold it: it does not drop off them').toBeGreaterThan(3000)
-    expect(cuts(0.2).length, '20 cm off').toBeGreaterThan(0)
-    expect(cuts(0.5), 'half a metre off: chips only').toEqual([])
-    expect(cuts(2)).toEqual([])
+    expect(blast(0.5, 345600, 0.76).yields, 'C4 half a metre off: no cut').toEqual([])
   })
 })

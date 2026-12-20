@@ -149,12 +149,13 @@ describe('concentrated fire on a pillar', () => {
 })
 
 describe('a 40 mm grenade on the corner of a pillar', () => {
-  // The owner's decision (2026-12-16): the bars a charge bares and does not cut are left bowed by its impulse (N. Jones, Structural Impact, Cambridge 1989, ch. 7, the
-  // clamped beam under an impulsive velocity) and a bowed bar buckles sooner (Perry-Robertson, Timoshenko & Gere 1961, 1.11; EN 1993-1-1 6.3.1.2). The grenade cuts
-  // the band of the 20 cm pillar at its corner: the bars across the cut no longer hold what stands above pressed, but the stretch of pillar over the cut is cast into
-  // the bond beam, its bars anchored there (NBR 6118 9.4.2.4), and the beam stands on the rest of the wall: the stretch hangs from it, and nothing collapses. The
-  // state stays one: a stretch that collapsed with its joint to the beam still shut was the bug the review found.
-  it('takes its cover off there and bares its corner bar and stirrups, cuts it there, and the stretch above hangs from the bond beam; its concrete elsewhere stays', () => {
+  // The owner's decision (2026-12-16) on the bars a charge bares and does not cut (bowed by its impulse, N. Jones, Structural Impact, Cambridge 1989, ch. 7; a bowed bar
+  // buckles sooner, Perry-Robertson) stands. What changed is how much concrete the grenade takes: its wave crushes the face toward it by the law of a blow (`crushMember`
+  // with `WaveWork.shock` of game-destruction, Kick's law on the work Kingery-Bulmash gives for its TNT), not a disc of fixed reach through the pillar. Told no charge, the
+  // blast's 102.4 kJ stand for 0.12 kg of TNT at the arsenal's scale (the round's own 45 g crushes less still): on 20 cm of concrete a scaled thickness of 0.41 m/kg^(1/3),
+  // half as thick again as the thickest slab (0.28) of the Universität der Bundeswehr München contact detonation series on the passage from spall to breach: it crushes
+  // the corner, it does not cut the pillar, and nothing over it moves.
+  it('takes its cover off at the corner and bares its corner bar; it does not cut the pillar, nothing collapses, and its concrete elsewhere stays', () => {
     const s = setup()
     // 45 g of TNT (a 40 mm HE grenade) going off a few centimetres off the pillar's corner, at chest height
     s.world.explode([s.x + 0.1, 1.3, s.z + 0.13], 102400, 4, 'test')
@@ -162,16 +163,9 @@ describe('a 40 mm grenade on the corner of a pillar', () => {
     const gone = goneOfPillar(s)
     expect(gone.length).toBeGreaterThan(0)
     expect(s.events.some((e) => e.type === 'expose' && e.part === PILLAR)).toBe(true)
-    // parted at the cut: the stub stands, the piece above it hangs from the beam, its joint to it shut
-    const sever = s.events.find((e) => e.type === 'sever' && e.part === PILLAR)
-    expect(sever).toBeDefined()
-    const above = sever!.type === 'sever' ? sever!.into : ''
+    expect(s.events.some((e) => e.type === 'sever' && e.part === PILLAR), 'a crater, not a cut').toBe(false)
     expect(s.world.part(s.id, PILLAR)!.status).not.toBe('collapsed')
-    expect(s.world.part(s.id, above)!.status).not.toBe('collapsed')
-    expect(s.events.some((e) => e.type === 'collapse' && e.parts.includes(above))).toBe(false)
-    const beam = s.world.state(s.id)!.joints.find((j) => j.a === 'plate_0_0' && j.b === above)
-    expect(beam).toBeDefined()
-    expect(beam!.open).toBe(false)
+    expect(s.events.some((e) => e.type === 'collapse' && e.parts.includes(PILLAR))).toBe(false)
     // only around the blast
     for (const c of gone) expect(Math.abs(c.y - 1.3)).toBeLessThanOrEqual(0.5)
   })

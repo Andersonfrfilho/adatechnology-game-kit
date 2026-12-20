@@ -83,7 +83,8 @@ describe('the padrão of the whole house under rifle fire and grenades at its ba
   it('grenades that go off in the hole the first ones broke out of the base (where the next rounds strike) still cut its bars: their pieces fly from inside it', () => {
     const h = setUp()
     h.grenade(0)
-    for (let i = 1; i < 10 && h.yields().at(-1)?.moment !== 0; i++) h.grenade(i, 0.12)
+    // each 45 g round crushes about a third of a block of the base by the work of its wave on the face (`crushMember`): as many rounds as at its face (above)
+    for (let i = 1; i < 12 && h.yields().at(-1)?.moment !== 0; i++) h.grenade(i, 0.12)
     expect(h.yields().length).toBeGreaterThan(1)
     expect(h.yields().at(-1)!.moment).toBe(0)
     expect(h.events.some((e) => e.type === 'collapse')).toBe(true)

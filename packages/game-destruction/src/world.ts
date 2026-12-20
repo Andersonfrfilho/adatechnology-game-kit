@@ -6262,7 +6262,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * stretches the kinked bars it reaches until they tear: the energy of a blow is all spent. It is crushed where
    * it was struck, never stripped whole (`stripPart`).
    */
-  const crushMember = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, d: Vec3, src?: string): void => {
+  // `drive`: how much more the blocks go along `d` than out from `wp` (`knockOutUnits`; a blast's wave, `BLAST_DRIVE`)
+  const crushMember = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, d: Vec3, src?: string, drive = CHIP_DRIVE): void => {
     const r = p.spec.reinforcement
     const rule = p.mat.hits?.blunt
     const perM3 = (rule?.unitJoules ?? chipEnergy) * p.mat.density
@@ -6323,7 +6324,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const { c, q } = partXf(o, p)
     const sparks = kinked.map(({ point }) => toWorld(c, q, point))
     const before = o.parts.length
-    if (out.length > 0) knockOutUnits(o, p, wp, energy, out, src, d)
+    if (out.length > 0) knockOutUnits(o, p, wp, energy, out, src, d, drive)
     if (isLost(p)) return
     // the bars of a member cut through are one set across the cut (`barsOf`: every piece has the member's, by the same index): a bar kinked there is kinked for
     // every piece of that member, whichever of them it was kinked in. Only its pieces: a cut that could not part it (`partAtCut`) hinges on its joints to other
@@ -8075,7 +8076,18 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }
       // the blast takes the concrete it reaches out of a member block by block; the bars show there and the cage holds the member to what it rests on
       else if (member || bonded) {
-        blastUnits(o, p, wp, energy, dist, src, point)
+        // a member cast in blocks round its cage (`wornLocally`) is crushed by the law of a blow (`crushMember`), with the work the wave does crushing and spalling the
+        // face next to the charge (`WaveWork.shock`: Kingery-Bulmash by the charge's TNT, its fall with the scaled distance and the share of the sphere the member takes),
+        // from the point of its face nearest the charge, the nearest blocks first: the face toward the charge loses the most and the far face only once the near one is gone
+        // (`blastUnits` emptied every layer behind a disc of fixed reach on the plane of its thin axis, the far face as much as the near one). A hollow member (a spun pole,
+        // `ringOf`) is a shell a few centimetres thick: its scaled thickness, 0.05 m over the cube root of the kit's 45 g to 0.8 kg of TNT, is 0.05 to 0.14 m/kg^(1/3), thinner
+        // than the thinnest reinforced slab (0.16 m/kg^(1/3)) of the contact detonation series of the Universität der Bundeswehr München on the passage from spall to
+        // breach (a breach forms where the crater and the spall of the far side meet), and once its near wall is open the products blow the far wall from inside the
+        // void: it opens as a breach (`blastUnits`). The share of a thin wall a breach takes is not crushed by Kick's law, and this model has no other for it yet
+        if (wornLocally(p) && !ringOf(p)) {
+          // a charge gone off inside its box (in the hole earlier blasts or rounds broke out of it) crushes from where it is, not from the face of the box nearest it
+          if (!p.st.stripped) crushMember(o, p, dist > 0 ? wp : point, wave.shock, awayFromCharge(o, p, point), src, BLAST_DRIVE)
+        } else blastUnits(o, p, wp, energy, dist, src, point)
         if (member) cutBarsByCharge(o, p, point, energy * blastTntPerJoule, src)
       }
       else if (dist <= breachReach) {
