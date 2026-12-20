@@ -146,7 +146,7 @@ const kickState = (id) => run((who) => /** @type {any} */ (window).__mannequin.p
 /** Waits until the player's kick playing reaches `phase` (`strike`: the knee armed, `impact`: the leg out, `recover`: the knee armed again), the room held there. @param {'strike' | 'impact' | 'recover'} phase */
 const kickAt = (phase) =>
   tab.waitForFunction(
-    (ph) => {
+    (/** @type {string} */ ph) => {
       const w = /** @type {any} */ (window)
       const avatar = w.__mannequin.play.avatar
       const timeline = avatar.fight.timeline
@@ -162,7 +162,7 @@ const kickAt = (phase) =>
 /** Waits for `test` (run in the page each frame) and holds the room there. @param {(...args: any[]) => any} test @param {any} [arg] @param {number} [timeout] */
 const until = (test, arg, timeout = 20000) =>
   tab.waitForFunction(
-    ([source, a]) => {
+    (/** @type {[string, unknown]} */ [source, a]) => {
       const w = /** @type {any} */ (window)
       // eslint-disable-next-line no-new-func
       if (!new Function('w', 'a', `return (${source})(w, a)`)(w, a)) return false
@@ -180,7 +180,7 @@ const press = async (code, mods = {}) => {
   if (mods.alt) await tab.keyboard.up('Alt')
   if (mods.shift) await tab.keyboard.up('Shift')
 }
-const roll = (value) => run((v) => /** @type {any} */ (window).__mannequin.play.setKickRoll(v === null ? null : () => v), value)
+const roll = (/** @type {number | null} */ value) => run((v) => /** @type {any} */ (window).__mannequin.play.setKickRoll(v === null ? null : () => v), value)
 
 try {
   await run(() => {
