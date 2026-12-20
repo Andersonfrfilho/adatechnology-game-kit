@@ -442,7 +442,9 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     if (!grounded && !walker.stagger && agent.after?.gesture) {
       // what it does after the bump (stop and complain, glance back walking, apologise): the gesture's angles laid over the pose
       const after = agent.after
-      const layer = pure.ground.declaredPose(skeleton, pure.afterGestureAt(after.gesture!, after.side, after.t, after.seconds))
+      const other = agent.lookAt === 'player' ? options.player() : agent.lookAt !== null ? flow?.agents[agent.lookAt] : null
+      const gap = other ? Math.hypot(other.x - agent.x, other.z - agent.z) : Infinity
+      const layer = pure.ground.declaredPose(skeleton, pure.afterGestureAt(after.gesture!, after.side, after.t, after.seconds, undefined, gap))
       for (let k = 3; k < walker.shown.length; k++) if (layer[k] !== 0) walker.shown[k] = walker.shown[k]! + layer[k]!
     }
     if (!grounded) {

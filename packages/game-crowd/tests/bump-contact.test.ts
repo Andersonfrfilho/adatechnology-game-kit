@@ -99,21 +99,23 @@ const gapOf = (a: Capsule[], b: Capsule[]): { gap: number; pair: string } => {
 }
 
 /** The angles an agent's body shows now: the jolt's layer (`twist`) or the stumble's (`stagger`), the place its steps carry it to. */
-const showOf = (agent: Pedestrian): { angles: Record<string, number>; place: [number, number, number] } => {
+const showOf = (agent: Pedestrian, other: Pedestrian): { angles: Record<string, number>; place: [number, number, number] } => {
   const place: [number, number, number] = [agent.x, agent.z, agent.yaw]
   const angles: Record<string, number> = {}
+  // what it does after the bump, over the reaction (the gesture folds its arm in when the other is near)
+  if (agent.after?.gesture) Object.assign(angles, pure.afterGestureAt(agent.after.gesture, agent.after.side, agent.after.t, agent.after.seconds, undefined, Math.hypot(other.x - agent.x, other.z - agent.z)))
   const reaction = agent.reaction
   if (!reaction?.stagger) return { angles, place }
   const plan = reaction.stagger
   if (plan.twist) {
     const w = pure.bumpTwistWeightAt(plan.twist, agent.held)
     const late = pure.bumpLateWeightAt(plan.twist, agent.held)
-    for (const [name, value] of Object.entries(plan.twist.angles)) angles[name] = value * w
+    for (const [name, value] of Object.entries(plan.twist.angles)) angles[name] = (angles[name] ?? 0) + value * w
     for (const [name, value] of Object.entries(plan.twist.late)) angles[name] = (angles[name] ?? 0) + value * late
   } else if (plan.recovery) {
     const recovery = pure.bumpRecoveryOf(plan.recovery, reaction.request.direction, reaction.outcome)
     const w = pure.shoveLayerWeightAt(recovery, agent.held)
-    for (const [name, value] of Object.entries({ ...recovery.arms, ...recovery.trunk })) angles[name] = value * w
+    for (const [name, value] of Object.entries({ ...recovery.arms, ...recovery.trunk })) angles[name] = (angles[name] ?? 0) + value * w
     const frame = pure.steppingFrameAt(pure.shoveSectorPlanOf(pure.shoveSectorOf(reaction.request.direction), recovery.count), Math.min(agent.held, recovery.end))
     const c = Math.cos(agent.yaw)
     const s = Math.sin(agent.yaw)
@@ -137,20 +139,31 @@ const stage = (speed: number, offset: number): PedestrianFlow => {
 }
 
 describe('two walkers passing shoulder to shoulder', () => {
-  it.each([
-    ['light', 1.4, 0.36],
-    ['light, closer', 1.4, 0.3],
-    ['medium', 2.8, 0.36],
-    ['medium, closer', 2.8, 0.3],
-  ])('never put a body inside the other (%s)', (_, speed, offset) => {
+  // the passes, alone and with a gesture of what comes after played from the contact on (the worst time: the bodies are at their nearest)
+  const gestures = [null, 'glance', 'apologise', 'complain'] as const
+  it.each(
+    [['light', 1.4, 0.36], ['light, closer', 1.4, 0.3], ['medium', 2.8, 0.36], ['medium, closer', 2.8, 0.3]].flatMap(([name, speed, offset]) =>
+      gestures.map((gesture) => [`${name}${gesture ? `, ${gesture}` : ''}`, speed as number, offset as number, gesture] as const),
+    ),
+  )('never put a body inside the other (%s)', (_, speed, offset, gesture) => {
     const flow = stage(speed, offset)
     let bumped = false
     let least = { gap: Infinity, pair: '' }
-    for (let t = 0; t < 5; t += 1 / 60) {
-      if (flow.step(1 / 60).length > 0) bumped = true
-      const [a, b] = flow.agents.map(showOf) as [ReturnType<typeof showOf>, ReturnType<typeof showOf>]
+    for (let t = 0; t < 7; t += 1 / 60) {
+      if (flow.step(1 / 60).length > 0 && !bumped) {
+        bumped = true
+        if (gesture) {
+          for (const agent of flow.agents) {
+            const other = flow.agents.find((x) => x !== agent)!
+            const side = (other.x - agent.x) * Math.cos(agent.yaw) - (other.z - agent.z) * Math.sin(agent.yaw) >= 0 ? 1 : -1
+            agent.after = { kind: gesture === 'apologise' ? 'apologise' : 'complain-walk', gesture, seconds: 2.2, side, t: 0 }
+          }
+        }
+      }
+      const [pa, pb] = flow.agents as [Pedestrian, Pedestrian]
+      const a = showOf(pa, pb)
+      const b = showOf(pb, pa)
       const g = gapOf(capsulesOf(a.angles, ...a.place), capsulesOf(b.angles, ...b.place))
-      if (process.env.DBG && Math.round(t * 60) % 6 === 0) console.log(t.toFixed(2), g.gap.toFixed(3), g.pair, flow.agents.map((x) => x.state).join(','))
       if (g.gap < least.gap) least = g
     }
     expect(bumped).toBe(true)

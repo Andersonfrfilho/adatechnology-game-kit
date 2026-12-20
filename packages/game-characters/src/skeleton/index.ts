@@ -36,7 +36,7 @@ export { FALL_CAUSES_MADE, FALL_CLIPS, FALL_LIE, FALL_MEASURED, FALL_MEASURED_KN
 export { SHOVE_NPC, SHOVE_RULES, SHOVE_SECTORS, npcWantsShove, shoveDirectionShareOf, shoveEnergyOf, shoveLayerWeightAt, shoveOutcomeOf, shoveRecoveryOf, shoveResistAt, shoveSectorOf, shoveSectorPlanOf, shoveSectorWay, shoveSideOf, shoveStepsOf, shoveWayOf } from './shove'
 export type { NpcShoveInput, NpcShoveRules, ShoveBalance, ShoveBase, ShoveKind, ShoveOutcome, ShoveRecovery, ShoveRules, ShoveSide } from './shove'
 export type { FallCause, FallPlan, FallRequest, StaggerPlan } from './falls'
-export { AFTER_GESTURES, afterGestureAt, afterGestureWeightAt } from './after-bump'
+export { AFTER_GESTURES, AFTER_GESTURE_REACH, afterGestureAt, afterGestureWeightAt } from './after-bump'
 export type { AfterGesture, AfterGestureRules } from './after-bump'
 export { BUMP_RULES, bumpBaseOf, bumpFrameOf, bumpOf, bumpOutcomeOf, bumpLateWeightAt, bumpRecoveryOf, bumpSideOf, bumpTurnOf, bumpTwistOf, bumpTwistWeightAt } from './bump'
 export type { Bump, BumpBody, BumpKind, BumpOutcome, BumpReaction, BumpRules, BumpTwist } from './bump'

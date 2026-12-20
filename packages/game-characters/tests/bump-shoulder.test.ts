@@ -73,6 +73,13 @@ describe('the shoulder bump', () => {
         const hand = at(posed, `wrist${id}`)
         expect(hand[1]).toBeLessThan(at(posed, `shoulder${id}`)[1])
         expect(Math.abs(hand[0] - at(posed, `hip${id}`)[0])).toBeLessThanOrEqual(0.25)
+        // neither arm opens: from the shoulder the hand is within 32 degrees of straight down (the free arm swings a little forward with the turn, the contact arm goes back), and the layer's own abduction is small
+        const from = at(posed, `shoulder${id}`)
+        const reach = Math.hypot(hand[0] - from[0], hand[1] - from[1], hand[2] - from[2])
+        expect((Math.acos((from[1] - hand[1]) / reach) * 180) / Math.PI).toBeLessThanOrEqual(32)
+      }
+      for (const [name, value] of Object.entries({ ...angles, ...arms })) {
+        if (name.includes('abduction')) expect(Math.abs(value)).toBeLessThanOrEqual(15)
       }
     }
   })
@@ -124,5 +131,15 @@ describe('what a body does after the bump', () => {
     const posed = posedOf(sorry)
     expect(at(posed, 'shoulderL')[0]).toBeGreaterThan(0)
     expect(at(posed, 'wristR')[1]).toBeGreaterThan(at(posed, 'hipR')[1] + 0.3)
+  })
+
+  it('folds the arm of the gesture in when the other body is near (the head and the chest keep their part)', () => {
+    const far = pure.afterGestureAt('complain', 1, 0.8, 2, undefined, 2)
+    const at08 = pure.afterGestureAt('complain', 1, 0.8, 2, undefined, 0.8)
+    const near = pure.afterGestureAt('complain', 1, 0.8, 2, undefined, 0.4)
+    expect(far['shoulderL.abduction']).toBeGreaterThan(40)
+    expect(at08['shoulderL.abduction']!).toBeLessThan(far['shoulderL.abduction']! * 0.5)
+    expect(near['shoulderL.abduction']).toBe(0)
+    expect(near['thoracic.flexion']).toBe(far['thoracic.flexion'])
   })
 })

@@ -49,6 +49,12 @@ export const AFTER_GESTURES: Readonly<Record<AfterGesture, AfterGestureRules>> =
   }),
 })
 
+/**
+ * How far the arm of a gesture reaches when the other body is near (metres between the two bodies' centres): under `near` the arm is only `least` of its peak (hanging: it does not go into the
+ * other's body), over `far` all of it, smooth between (at 0.8 m it is about a third: short, folded). The body and the head are not scaled.
+ */
+export const AFTER_GESTURE_REACH = Object.freeze({ near: 0.5, far: 1.2, least: 0 })
+
 const smooth = (u: number): number => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u))
 
 /** The weight (0 to 1) of a gesture `seconds` into its `duration`: up in its `up`, held, down in its `down` before the end. */
@@ -60,7 +66,7 @@ export const afterGestureWeightAt = (gesture: AfterGesture, seconds: number, dur
 
 /**
  * The angles of `gesture` `seconds` into its `duration` for a body whose other party is on `side` (+1 its left, -1 its right): the peak angles times the weight (`afterGestureWeightAt`), the arm of that
- * side named `L` or `R`, the head's shake on top. Turn (`.twist`) angles of the body follow the side's sign. Empty before and after.
+ * side named `L` or `R`, the head's shake on top. Turn (`.twist`) angles of the body follow the side's sign. Empty before and after. `gap` is the distance to the other body: the arm folds in when it is near (`AFTER_GESTURE_REACH`).
  */
 export const afterGestureAt = (
   gesture: AfterGesture,
@@ -68,6 +74,7 @@ export const afterGestureAt = (
   seconds: number,
   duration: number,
   rules: Readonly<Record<AfterGesture, AfterGestureRules>> = AFTER_GESTURES,
+  gap = Infinity,
 ): Readonly<Record<string, number>> => {
   const w = afterGestureWeightAt(gesture, seconds, duration, rules)
   if (w <= 0) return {}
@@ -75,7 +82,8 @@ export const afterGestureAt = (
   const arm: 'L' | 'R' = side > 0 ? 'L' : 'R'
   const angles: Record<string, number> = {}
   for (const [name, value] of Object.entries(r.body)) angles[name] = value * w * (name.endsWith('.twist') ? side : 1)
-  for (const [name, value] of Object.entries(r.arm)) angles[name.replace('.', `${arm}.`)] = value * w
+  const reach = AFTER_GESTURE_REACH.least + (1 - AFTER_GESTURE_REACH.least) * smooth((gap - AFTER_GESTURE_REACH.near) / (AFTER_GESTURE_REACH.far - AFTER_GESTURE_REACH.near))
+  for (const [name, value] of Object.entries(r.arm)) angles[name.replace('.', `${arm}.`)] = value * w * reach
   if (r.shake > 0) angles['neck.twist'] = (angles['neck.twist'] ?? 0) + r.shake * w * Math.sin(2 * Math.PI * r.shakeHz * seconds)
   return angles
 }
