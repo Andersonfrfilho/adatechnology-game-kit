@@ -97,18 +97,33 @@ const CENTRE = /** @type {[number, number]} */ ([0, 14])
  */
 const stageShoulder = async (speed0, stopAt) => {
   await street(2, CENTRE, 14, 1)
-  await pause()
-  const staged = await run(([cx, cz, v0]) => {
+  // the bodies walk in the engine: the flow puts them at their places by walking them there (`moveBy`, a few seconds), then they are fresh walkers
+  const staged = await run(async ([cx, cz, v0]) => {
     const w = /** @type {any} */ (window)
     const s = w.__mannequin.street
     const off = 0.42
-    const place = (/** @type {number} */ i, /** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ gx, /** @type {number} */ speed) => {
-      const one = s.flow.agents[i]
-      const yaw = gx > x ? Math.PI / 2 : -Math.PI / 2
-      Object.assign(one, { x, z, goal: [gx, z], yaw, cruise: speed, vx: Math.sin(yaw) * speed, vz: 0, state: 'walking', hold: 0, held: 0, reaction: null, look: 0, lookAt: null, distracted: 1000, nextRoll: 1000, shift: [0, 0], pending: null, after: null })
+    const spots = [[cx - 3, cz + off / 2], [cx + 3, cz - off / 2]]
+    if (w.__testRoom.paused) w.__testRoom.resume()
+    for (let f = 0; f < 900; f++) {
+      let arrived = true
+      for (const [i, [x, z]] of spots.entries()) {
+        const one = s.flow.agents[i]
+        if (Math.hypot(x - one.x, z - one.z) > 0.04) {
+          arrived = false
+          s.flow.moveBy(i, x - one.x, z - one.z)
+        }
+      }
+      if (arrived) break
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
     }
-    place(0, cx - 3, cz + off / 2, cx + 9, v0)
-    place(1, cx + 3, cz - off / 2, cx - 9, 1.3)
+    w.__testRoom.pause()
+    const place = (/** @type {number} */ i, /** @type {number} */ gx, /** @type {number} */ speed) => {
+      const one = s.flow.agents[i]
+      const yaw = gx > one.x ? Math.PI / 2 : -Math.PI / 2
+      Object.assign(one, { goal: [gx, one.z], yaw, cruise: speed, vx: Math.sin(yaw) * speed, vz: 0, state: 'walking', hold: 0, held: 0, reaction: null, look: 0, lookAt: null, distracted: 1000, nextRoll: 1000, shift: [0, 0], pending: null, after: null })
+    }
+    place(0, cx + 9, v0)
+    place(1, cx - 9, 1.3)
     return s.stats.time
   }, [...CENTRE, speed0])
   await resume()
@@ -205,14 +220,29 @@ try {
   // ---- 3. the player walks into a walker's shoulder: first person (and third)
   for (const mode of /** @type {const} */ (['first', 'third'])) {
     await street(2, CENTRE, 3, 11)
-    await run(([cx, cz]) => {
+    await run(async ([cx, cz]) => {
       const w = /** @type {any} */ (window)
       const agents = w.__mannequin.street.flow.agents
       const place = (/** @type {number} */ i, /** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ gx, /** @type {number} */ gz) => {
         const one = agents[i]
         const yaw = Math.atan2(gx - x, gz - z)
-        Object.assign(one, { x, z, goal: [gx, gz], yaw, vx: Math.sin(yaw) * one.cruise, vz: Math.cos(yaw) * one.cruise, state: 'walking', hold: 0, held: 0, reaction: null, look: 0, lookAt: null, distracted: 1000, nextRoll: 1000, shift: [0, 0], pending: null, after: null })
+        Object.assign(one, { goal: [gx, gz], yaw, vx: Math.sin(yaw) * one.cruise, vz: Math.cos(yaw) * one.cruise, state: 'walking', hold: 0, held: 0, reaction: null, look: 0, lookAt: null, distracted: 1000, nextRoll: 1000, shift: [0, 0], pending: null, after: null })
       }
+      const spots = [[cx + 0.3, cz + 1.5], [cx - 6, cz + 4]]
+      if (w.__testRoom.paused) w.__testRoom.resume()
+      for (let f = 0; f < 900; f++) {
+        let arrived = true
+        for (const [i, [x, z]] of spots.entries()) {
+          const one = agents[i]
+          if (Math.hypot(x - one.x, z - one.z) > 0.04) {
+            arrived = false
+            w.__mannequin.street.flow.moveBy(i, x - one.x, z - one.z)
+          }
+        }
+        if (arrived) break
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
+      }
+      w.__testRoom.pause()
       place(0, cx + 0.3, cz + 1.5, cx + 0.3, cz - 30)
       place(1, cx - 6, cz + 4, cx + 9, cz + 4)
     }, CENTRE)

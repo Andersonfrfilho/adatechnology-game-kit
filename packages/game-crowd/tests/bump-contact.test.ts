@@ -1,8 +1,10 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import { describe, expect, it } from 'vitest'
 
-import { STREET_KINDS, WALKERS, createPedestrianFlow } from '../src'
-import type { Pedestrian, PedestrianFlow } from '../src'
+import { STREET_KINDS, WALKERS } from '../src'
+import type { Pedestrian } from '../src'
+import { place, walk } from './street-walk'
+import type { Walked } from './street-walk'
 
 /**
  * Two walkers passing shoulder to shoulder (owner, 2026-12-20: "ombro com ombro com deslocamento lateral, os corpos nunca se interpenetram"): the trajectories go side by side 0.3 to 0.45 m between
@@ -126,16 +128,17 @@ const showOf = (agent: Pedestrian, other: Pedestrian): { angles: Record<string, 
   return { angles, place }
 }
 
-const stage = (speed: number, offset: number): PedestrianFlow => {
-  const flow = createPedestrianFlow({ seed: 1, count: 2, street: { length: 14, width: 6 }, kinds: [STREET_KINDS[0]!], behaviour: { ...WALKERS, anticipates: false } })
-  const [a, b] = flow.agents
-  const set = (one: Pedestrian, x: number, z: number, gx: number, v: number): void => {
-    const yaw = gx > x ? Math.PI / 2 : -Math.PI / 2
-    Object.assign(one, { x, z, goal: [gx, z], yaw, cruise: v, vx: Math.sin(yaw) * v, vz: 0, distracted: 1000, nextRoll: 1000 })
+const stage = async (speed: number, offset: number): Promise<Walked> => {
+  const walked = await walk({ seed: 1, count: 2, street: { length: 14, width: 6 }, kinds: [STREET_KINDS[0]!], behaviour: { ...WALKERS, anticipates: false } })
+  place(walked, [[0, -3, offset / 2], [1, 3, -offset / 2]])
+  const [a, b] = walked.flow.agents
+  const set = (one: Pedestrian, gx: number, v: number): void => {
+    const yaw = gx > one.x ? Math.PI / 2 : -Math.PI / 2
+    Object.assign(one, { goal: [gx, one.z], yaw, cruise: v, vx: Math.sin(yaw) * v, vz: 0 })
   }
-  set(a!, -3, offset / 2, 6, speed)
-  set(b!, 3, -offset / 2, -6, 1.3)
-  return flow
+  set(a!, 6, speed)
+  set(b!, -6, 1.3)
+  return walked
 }
 
 describe('two walkers passing shoulder to shoulder', () => {
@@ -145,12 +148,13 @@ describe('two walkers passing shoulder to shoulder', () => {
     [['light', 1.4, 0.36], ['light, closer', 1.4, 0.3], ['medium', 2.8, 0.36], ['medium, closer', 2.8, 0.3]].flatMap(([name, speed, offset]) =>
       gestures.map((gesture) => [`${name}${gesture ? `, ${gesture}` : ''}`, speed as number, offset as number, gesture] as const),
     ),
-  )('never put a body inside the other (%s)', (_, speed, offset, gesture) => {
-    const flow = stage(speed, offset)
+  )('never put a body inside the other (%s)', { timeout: 60000 }, async (_, speed, offset, gesture) => {
+    const walked = await stage(speed, offset)
+    const { flow } = walked
     let bumped = false
     let least = { gap: Infinity, pair: '' }
     for (let t = 0; t < 7; t += 1 / 60) {
-      if (flow.step(1 / 60).length > 0 && !bumped) {
+      if (walked.frame(1 / 60).length > 0 && !bumped) {
         bumped = true
         if (gesture) {
           for (const agent of flow.agents) {

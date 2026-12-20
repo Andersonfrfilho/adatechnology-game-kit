@@ -17,6 +17,7 @@ export const DIST_SUBPATHS = /** @type {Record<string, string[]>} */ ({
   'game-characters': ['worker-kinds'],
   'game-kit-defaults': ['world'],
   'game-player': ['hud'],
+  'game-kit-scene': ['stretch'],
 })
 
 /** Other dist files the build reads (inlined as a classic script). */
