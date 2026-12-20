@@ -1651,6 +1651,8 @@ export class Visuals {
 
   /** Builds now the tubes asked and not drawn yet (those of `meshes` only, when given), here, the workers' jobs dropped: something is about to read or replace their geometry. */
   flushTubes(meshes?: readonly MeshVis[]): void {
+    // called on every round the world traces (`traceSurface`): nothing waiting allocates nothing
+    if (this.tubeBuilds.size === 0 && this.tubeJobs.size === 0) return
     for (const [mv, build] of [...this.tubeBuilds]) {
       if (meshes && !meshes.includes(mv)) continue
       this.tubeBuilds.delete(mv)
@@ -1749,6 +1751,8 @@ export class Visuals {
    * one of them is built here each update).
    */
   takeTubes(): void {
+    // called every update: nothing in the workers allocates nothing
+    if (this.tubeJobs.size === 0) return
     const due = this.tubeDueFrames()
     for (const [mv, job] of [...this.tubeJobs]) {
       if (mv.pendingTube !== job.tube) {

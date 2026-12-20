@@ -311,6 +311,23 @@ describe('a tube drawn in a worker (shapes.tube, CLAUDE.md §14)', () => {
   })
 })
 
+describe('the tubes waiting, read every update and every round (no allocation per frame, CLAUDE.md §15)', () => {
+  it('takeTubes and flushTubes walk nothing when no tube waits', () => {
+    const b = build(true)
+    const visuals = (b.renderer as unknown as { visuals: Visuals }).visuals
+    const walked: string[] = []
+    for (const name of ['tubeJobs', 'tubeBuilds'] as const) {
+      const map = (visuals as unknown as Record<string, Map<unknown, unknown>>)[name]!
+      const own = map[Symbol.iterator].bind(map)
+      Object.defineProperty(map, Symbol.iterator, { configurable: true, value: () => (walked.push(name), own()) })
+    }
+    visuals.takeTubes()
+    visuals.flushTubes()
+    visuals.flushTubes([])
+    expect(walked).toEqual([])
+  })
+})
+
 describe('the marks on a tube drawn anew', () => {
   it('a mark laid on the wall before a crater sank the face under it goes; one elsewhere on the wall stays (nothing hangs over a hole, §12)', () => {
     const visuals = new Visuals(THREE, false, 1000)
